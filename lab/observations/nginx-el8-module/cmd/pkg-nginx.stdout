@@ -1,0 +1,23 @@
+Name        : nginx
+Epoch       : 1
+Version     : 1.24.0
+Release     : 3.module+el8.10.0+40144+38158758
+Architecture: x86_64
+Install Date: Fri Dec 25 05:32:15 2026
+Group       : System Environment/Daemons
+Size        : 1771184
+License     : BSD
+Signature   : RSA/SHA256, Wed Apr  8 11:03:04 2026, Key ID 15af5dac6d745a60
+Source RPM  : nginx-1.24.0-3.module+el8.10.0+40144+38158758.src.rpm
+Build Date  : Wed Apr  8 10:57:33 2026
+Build Host  : ord1-prod-x86build006.svc.aws.rockylinux.org
+Relocations : (not relocatable)
+Packager    : infrastructure@rockylinux.org
+Vendor      : Rocky
+URL         : http://nginx.org/
+Bug URL     : https://bugs.rockylinux.org
+Summary     : A high performance web server and reverse proxy server
+Description :
+Nginx is a web server and a reverse proxy server for HTTP, SMTP, POP3 and
+IMAP protocols, with a strong focus on high concurrency, performance and low
+memory usage.

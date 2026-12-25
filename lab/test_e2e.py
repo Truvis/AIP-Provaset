@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import copy
 import io
 import json
 import os
@@ -92,6 +93,36 @@ class CompareReportTest(unittest.TestCase):
         self.assertEqual(statuses(recs)[0], ("verdict", "CVE-A", "alt"))
         self.assertEqual(statuses(recs, "counts"), [("counts", "", "pass")])
 
+    def test_a_known_limit_counts_apart(self):
+        limits = {"CVE-A": {"answer": "affected_exposure_unknown", "instead_of": {"affected_not_exposed"}, "why": "no fact shows it"}}
+        exp = {"CVE-A": ["affected_not_exposed"], "CVE-B": ["not_applicable"], "CVE-C": ["not_applicable"]}
+
+        def result(verdict, expected=None, **finding):
+            rep = report([("CVE-A", verdict)], {verdict: 1, "not_applicable": 2})
+            rep["targets"][0]["findings"][0].update(finding)
+            return e2e.compare_report(rep, DETS, {**exp, **(expected or {})}, limits=limits)[0]["status"]
+
+        self.assertEqual(result("affected_exposure_unknown", missing_facts=["nginx"]), "limit")
+        self.assertEqual(result("affected_not_exposed"), "pass")
+        # An unknown still has to name what it lacks.
+        self.assertEqual(result("affected_exposure_unknown"), "fail")
+        # Another answer than that of the limit, and a state it does not cover.
+        self.assertEqual(result("exposed"), "fail")
+        self.assertEqual(result("affected_exposure_unknown", {"CVE-A": ["exposed"]}, missing_facts=["nginx"]), "fail")
+        self.assertEqual(result("affected_exposure_unknown", {"CVE-A": ["not_affected"]}, missing_facts=["nginx"]), "fail")
+
+    def test_a_limit_never_hides_anything(self):
+        path = Path("expected.yaml")
+        good = {"detections": ["CVE-A"], "answer": "exposed", "why": "version only"}
+        self.assertEqual(e2e.load_limits([good], path, DETS)["CVE-A"]["instead_of"], {"affected_not_exposed", "affected_exposure_unknown"})
+        self.assertEqual(e2e.load_limits(None, path, DETS), {})
+        for bad in (
+            {**good, "answer": "affected_not_exposed"}, {**good, "answer": "not_affected"}, {**good, "answer": "version_unknown"},
+            {**good, "why": " "}, {**good, "detections": ["CVE-X"]}, {**good, "detections": ["CVE-A", "CVE-A"]}, {"detections": ["CVE-A"]},
+        ):
+            with self.assertRaises(e2e.LabError, msg=bad):
+                e2e.load_limits([bad], path, DETS)
+
     def test_counts_swap_is_caught(self):
         # Expected one not_affected and two not_applicable; the report says three not_applicable.
         exp = {"CVE-A": ["not_affected"], "CVE-B": ["not_applicable"], "CVE-C": ["not_applicable"]}
@@ -171,11 +202,14 @@ class CompareReportTest(unittest.TestCase):
         rep = report([("CVE-A", "affected_exposure_unknown")], counts)
         finding = rep["targets"][0]["findings"][0]
         for facts, wanted, status in (
-            (None, [], "fail"),
-            ([], [], "fail"),
-            (["proc.sshd"], [], "pass"),
-            (["proc.sshd"], ["kv./etc/x"], "fail"),
-            (["kv./etc/x", "proc.sshd"], ["kv./etc/x"], "pass"),
+            (None, {}, "fail"),
+            ([], {}, "fail"),
+            (["proc.sshd"], {}, "pass"),
+            (["proc.sshd"], {"all_of": ["kv./etc/x"]}, "fail"),
+            (["proc.sshd"], {"all_of": ["kv./etc/x", "proc.sshd"]}, "fail"),
+            (["kv./etc/x", "proc.sshd"], {"all_of": ["kv./etc/x"]}, "pass"),
+            (["proc.sshd"], {"any_of": ["kv./etc/x", "proc.sshd"]}, "pass"),
+            (["proc.sshd"], {"any_of": ["kv./etc/x", "sshd"]}, "fail"),
         ):
             finding["missing_facts"] = facts
             recs = e2e.compare_report(rep, DETS, exp, {"CVE-A": wanted})
@@ -300,6 +334,11 @@ class SmallHelpersTest(unittest.TestCase):
             e2e.parse_json_output("")
         with self.assertRaises(ValueError):
             e2e.parse_json_output("warning\n{}")
+
+    def test_marker_problem(self):
+        self.assertEqual(e2e.marker_problem('{"evidence": "passwd_mode"}'), "")
+        for text in ("mysql://webmin:lab-marker-secret@db", "Match User LAB-MARKER"):
+            self.assertIn("planted", e2e.marker_problem(text))
 
     def test_print_table(self):
         out = io.StringIO()
@@ -522,10 +561,53 @@ class LoadExpectedTest(unittest.TestCase):
                 self.load(None, False, **rest)
 
     def test_unknown_keys_and_missing_facts(self):
-        self.assertEqual(self.load({"missing_facts": ["proc.x"]}, False)["fixtures"]["f"]["verdicts"]["CVE-A"]["missing_facts"], ["proc.x"])
-        for verdict in ({"offline": "exposed"}, {"missing_facts": []}, {"missing_facts": "proc.x"}):
+        def missing(value):
+            return self.load({"missing_facts": value}, False)["fixtures"]["f"]["verdicts"]["CVE-A"]["missing_facts"]
+
+        self.assertEqual(missing(["proc.x"]), {view: {"all_of": ["proc.x"]} for view in ("live", "user", "rootfs")})
+        self.assertEqual(missing({"any_of": ["a", "b"]})["user"], {"any_of": ["a", "b"]})
+        self.assertEqual(missing({"user": ["a"], "rootfs": {"any_of": ["b"]}}), {"user": {"all_of": ["a"]}, "rootfs": {"any_of": ["b"]}})
+        for verdict in (
+            {"offline": "exposed"}, {"missing_facts": []}, {"missing_facts": "proc.x"}, {"missing_facts": {}},
+            {"missing_facts": {"any_of": []}}, {"missing_facts": {"ssh": ["a"]}}, {"user": "maybe"},
+        ):
             with self.assertRaises(e2e.LabError, msg=verdict):
                 self.load(verdict, False)
+
+
+    def test_the_account_without_root(self):
+        same = self.load({}, False)["fixtures"]["f"]["verdicts"]["CVE-A"]
+        self.assertEqual(same["user"], ["exposed"])
+        entry = self.load({"user": ["affected_exposure_unknown", "exposed"]}, False)["fixtures"]["f"]["verdicts"]["CVE-A"]
+        views = {("docker", "root"): "live", ("user", "root"): "user", ("rootfs", "labscan"): "rootfs", ("ssh", "root"): "live", ("ssh", "labscan"): "user"}
+        for (mode, account), view in views.items():
+            self.assertEqual(e2e.expected_for_mode(entry, mode, account), entry[view], (mode, account))
+
+
+class LoadFixturesTest(unittest.TestCase):
+    BASE = {"dockerfile": "Dockerfile", "family": "rpm", "ready": ["true"]}
+
+    def load(self, *fixtures):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "Dockerfile").write_text("")
+            path = Path(tmp) / "fixtures.yaml"
+            path.write_text(json.dumps({"fixtures": [{**self.BASE, **fx} for fx in fixtures]}))
+            return e2e.load_fixtures(path)
+
+    def test_shared_state_and_build_args(self):
+        a, b, c = ({"name": n, "argv": ["true"], "equals": ""} for n in "abc")
+        (fx,) = self.load({"name": "x", "state": [[a, b], c], "build_args": {"K": "v"}})
+        self.assertEqual([st["name"] for st in fx["state"]], ["a", "b", "c"])
+        self.assertEqual(fx["build_args"], {"K": "v"})
+        for bad in ({"state": [[{"name": "a"}]]}, {"build_args": {"K": 1}}, {"build_args": ["K=v"]}):
+            with self.assertRaises(e2e.LabError, msg=bad):
+                self.load({"name": "x", **bad})
+
+    def test_like(self):
+        self.assertEqual([fx["like"] for fx in self.load({"name": "x"}, {"name": "y", "like": "x"})], [None, "x"])
+        for bad in ([{"name": "x", "like": "x"}], [{"name": "y", "like": "x"}, {"name": "x"}], [{"name": "x"}, {"name": "y", "like": "x"}, {"name": "z", "like": "y"}]):
+            with self.assertRaises(e2e.LabError, msg=bad):
+                self.load(*bad)
 
 
 def rows_report(findings, counts, incomplete=()):
@@ -649,14 +731,20 @@ class MarkerTest(unittest.TestCase):
 class ConfigFilesTest(unittest.TestCase):
     """The committed fixtures.yaml and expected.yaml are consistent."""
 
-    def setUp(self):
-        self.fixtures = e2e.load_fixtures(LAB / "fixtures" / "fixtures.yaml")
-        self.expected = e2e.load_expected(LAB / "expected.yaml", self.fixtures)
-        self.content = {p.stem: json.loads(p.read_text()) for p in (LAB.parent / "content" / "detections").glob("*.json")}
+    @classmethod
+    def setUpClass(cls):
+        cls.fixtures = e2e.load_fixtures(LAB / "fixtures" / "fixtures.yaml")
+        cls.expected = e2e.load_expected(LAB / "expected.yaml", cls.fixtures)
+        cls.content = {p.stem: json.loads(p.read_text()) for p in (LAB.parent / "content" / "detections").glob("*.json")}
+        cls.by_name = {fx["name"]: fx for fx in cls.fixtures}
 
     def test_every_fixture_has_every_detection(self):
-        self.assertEqual(sorted(self.expected["detections"]), sorted(self.content))
-        self.assertEqual(len(self.expected["detections"]), 7)
+        self.assertEqual(set(self.content) - set(self.expected["detections"]), set())
+        # The verdicts of a new CVE are written from its dossier, before or
+        # next to its detection. e2e.py does not start without the detection.
+        dossiers = {p.parent.name for p in (LAB.parent / "content" / "dossiers").glob("*/states.yaml")}
+        self.assertLessEqual(set(self.expected["detections"]) - set(self.content), dossiers)
+        self.assertEqual(len(self.expected["detections"]), 19)
         for fx in self.fixtures:
             verdicts = self.expected["fixtures"][fx["name"]]["verdicts"]
             self.assertEqual(sorted(verdicts), sorted(self.expected["detections"]))
@@ -673,7 +761,10 @@ class ConfigFilesTest(unittest.TestCase):
             "alpine", "rpm",
         ):
             self.assertIn(required, names)
-        self.assertEqual([f["name"] for f in self.fixtures if f["ssh"]], ["ssh-vuln", "ssh-fixed", "ssh-vuln-lgt0"])
+        self.assertEqual(
+            [f["name"] for f in self.fixtures if f["ssh"]],
+            ["ssh-vuln", "ssh-fixed", "ssh-vuln-lgt0", "musl-ssh-default", "bookworm-ssh-default", "el9-ssh-strict"],
+        )
 
     def test_core_expectations(self):
         fx = self.expected["fixtures"]
@@ -731,14 +822,14 @@ class ConfigFilesTest(unittest.TestCase):
 
     def observed(self, name: str) -> tuple[str, str, dict[str, tuple[str, str]], bool]:
         """os-release id and version, installed packages (version, source) and whether nginx runs, as observed."""
-        base = LAB / "observations" / name
+        base = LAB / "observations" / (self.by_name[name]["like"] or name)
         manifest = json.loads((base / "manifest.json").read_text())
         osr = e2e.parse_os_release((base / "cmd" / "os-release.stdout").read_text())
         packages = {}
         for line in (base / "cmd" / "packages.stdout").read_text().splitlines():
             if manifest["family"] == "debian":
                 binary, version, source, _, _, status = line.split("\t")
-                if status.startswith("ii"):
+                if status.startswith(("ii", "hi")):  # installed, or installed and held back
                     packages[binary.split(":")[0]] = (version, source)
             elif manifest["family"] == "alpine":
                 m = re.match(r"^(\S+)-([^-\s]+-r[0-9]+) \S+ \{(\S+)\}", line)
@@ -748,10 +839,14 @@ class ConfigFilesTest(unittest.TestCase):
                 if binary != "gpg-pubkey":
                     packages[binary] = (f"{epoch}:{version}-{release}" if epoch != "0" else f"{version}-{release}", source.rsplit("-", 2)[0])
         nginx = any(c["name"] == "nginx-v" and c["exit_code"] == 0 for c in manifest["commands"])
+        nginx = nginx or name == "nginx-source-1-28-3"  # in /usr/local/nginx, not in PATH
         return osr["ID"], osr["VERSION_ID"], packages, nginx
 
     def test_expected_facts_match_the_observations(self):
         for name, entry in self.expected["fixtures"].items():
+            if self.by_name[name]["like"]:
+                self.assertEqual(entry["facts"], {}, name)
+                continue
             distro, release, packages, _ = self.observed(name)
             self.assertEqual(entry["facts"]["os"], {"id": distro, "version_id": release}, name)
             for pkg, want in entry["facts"]["pkg"].items():
@@ -764,31 +859,186 @@ class ConfigFilesTest(unittest.TestCase):
         # Which detections apply, and which have no row for the platform,
         # follows from the rows and the recorded package lists. This finds a
         # row that was added or removed without a change to expected.yaml. It
-        # compares no versions, so it cannot tell affected from fixed.
-        def row_applies(row, packages, nginx):
-            if row["ecosystem"] == "product":
-                return row["package"] == "nginx" and nginx
+        # compares versions for product rows only, so it cannot tell affected
+        # from fixed.
+        def installed(row, packages):
             if row["package_kind"] == "source":
-                return any(source == row["package"] for _, source in packages.values())
-            return row["package"] in packages
+                binaries = row.get("binaries")
+                return [binary for binary, (_, source) in packages.items() if source == row["package"] and (not binaries or binary in binaries)]
+            return [row["package"]] if row["package"] in packages else []
+
+        def number(version):
+            return tuple(int(n) for n in re.match(r"[0-9.]+", version.split(":")[-1]).group(0).rstrip(".").split("."))
+
+        def nginx_version(packages):
+            return next((number(packages[p][0]) for p in ("nginx-common", "nginx-core", "nginx") if p in packages), (1, 28, 3))
+
+        def answer(rows, distro, release, packages, nginx):
+            """not_applicable, version_unknown or "a verdict", as SPEC section 5 has it."""
+            package_rows = [r for r in rows if r["ecosystem"] != "product"]
+            here = [r for r in package_rows if r["distro"] == distro and f"{release}.".startswith(f"{r['release']}.")]
+            # Rows do not model module streams.
+            if any(".module" not in packages[p][0] for r in here for p in installed(r, packages)):
+                return "a verdict"
+            product = [r for r in rows if r["ecosystem"] == "product" and r["package"] == "nginx" and nginx]
+            if product:
+                version = nginx_version(packages)
+                if not any(number(r["introduced"] or "0") <= version < number(r["fixed"]) for r in product):
+                    return "a verdict"  # a fixed upstream version settles it
+                # Affected: only for a build that is not the distribution's.
+                shipped = any(re.match(r"nginx(-(common|core|full|light|extras))?$", p) for p in packages)
+                if not shipped or any(r["package"].startswith("nginx") for r in here):
+                    return "a verdict"
+                return "version_unknown"
+            return "version_unknown" if any(installed(r, packages) for r in package_rows) else "not_applicable"
 
         for name, entry in self.expected["fixtures"].items():
             distro, release, packages, nginx = self.observed(name)
             for det, v in entry["verdicts"].items():
-                rows = [r for r in self.content[det]["applicability"]["rows"] if row_applies(r, packages, nginx)]
-                here = [
-                    r for r in rows
-                    if r["ecosystem"] == "product" or (r["distro"] == distro and f"{release}.".startswith(f"{r['release']}."))
-                ]
-                want = "not_applicable" if not rows else "a verdict" if here else "version_unknown"
-                (live,) = v["live"]
-                self.assertEqual(live if live in ("not_applicable", "version_unknown") else "a verdict", want, (name, det))
+                if det not in self.content or "Known gap: " in v["why"]:
+                    continue  # no detection yet, or a gap that may be a missing row
+                want = answer(self.content[det]["applicability"]["rows"], distro, release, packages, nginx)
+                accepted = {live if live in ("not_applicable", "version_unknown") else "a verdict" for live in v["live"]}
+                with self.subTest(fixture=name, detection=det):
+                    self.assertIn(want, accepted)
 
     def test_unknown_exposure_names_its_facts(self):
+        # Where the verdicts come from a dossier, the contract does not always
+        # decide which fact the condition will miss, so it may be left out.
+        dossiers = {p.parent.name for p in (LAB.parent / "content" / "dossiers").glob("*/states.yaml")}
         for name, entry in self.expected["fixtures"].items():
             for det, v in entry["verdicts"].items():
-                unknown = "affected_exposure_unknown" in v["live"] + v["rootfs"]
-                self.assertEqual(unknown, "missing_facts" in v, (name, det))
+                unknown = {view for view in e2e.VIEWS if "affected_exposure_unknown" in v[view]}
+                if "missing_facts" in v:
+                    self.assertTrue(unknown, (name, det))
+                elif det not in dossiers:
+                    self.assertEqual(unknown, set(), (name, det))
+
+    def states(self, det: str) -> dict[str, dict]:
+        """The states of a dossier in one form, whichever group wrote it.
+
+        answers       per view the verdicts that are right, the wanted one first.
+                      None where the table says the answer in words
+        exact         the table lists every answer that it tolerates
+        never         what rejects a detection in this state
+        truth         what is so on the machine
+        offline_only  the state is the rootfs view of another fixture
+        gap           the expected answer is not the truth, and no fact shows it
+
+        A dossier of a version-only detection can hold the answers of a
+        condition that does not exist yet. It then has "version_only_answer":
+        the answer for every affected build, whatever the setting is.
+        """
+        doc = e2e.yaml.safe_load((LAB.parent / "content" / "dossiers" / det / "states.yaml").read_text())
+        out = {}
+        for state in doc["states"]:
+            entry = {"never": set(state.get("never", [])), "offline_only": state.get("covers") == "offline", "gap": "known_gap" in state, "configuration": state["configuration"]}
+            if "scanner" in state:
+                scanner = state["scanner"]
+                entry["exact"] = True
+                entry["truth"] = "exposed" if state["truth"]["exposed"] else "not_exposed"
+                entry["answers"] = {
+                    view: list(dict.fromkeys([scanner[column], *scanner.get("tolerated", [])]))
+                    for view, column in {"live": "live", "user": "live_no_root", "rootfs": "offline"}.items()
+                }
+            else:
+                truth = state["truth"]
+                if isinstance(truth, dict):  # one value per moment or per part of the machine
+                    truth = truth.get("machine") or ("exposed" if "exposed" in truth.values() else truth.get("now"))
+                entry["exact"] = False
+                entry["truth"] = str(truth)
+                entry["answers"] = {}
+                for view, column in {"live": "live_root", "user": "live_user", "rootfs": "offline"}.items():
+                    answer = state["answer"].get(column) if isinstance(state["answer"], dict) else state["answer"]
+                    answer = answer["any_of"] if isinstance(answer, dict) else [answer]
+                    if "version_only_answer" in doc and "affected_exposure_unknown" in answer:
+                        answer = ["exposed"]
+                    entry["answers"][view] = answer if set(answer) <= set(e2e.VERDICTS) else None
+            out[state["id"]] = entry
+        return out
+
+    def test_verdicts_follow_the_state_table(self):
+        # "why" names the state of the dossier. What the state table never
+        # accepts must not be accepted here. Where the table lists everything
+        # it tolerates, the verdicts are that list. Elsewhere every verdict is
+        # one the table gives, with two exceptions: "exposed" may be added
+        # where it is the truth, and on an affected build "unknown" may be
+        # added, because it costs noise and hides nothing. A fixture without a
+        # state has no row for the CVE or nothing that the CVE is about.
+        dets = [d for d in self.expected["detections"] if (LAB.parent / "content" / "dossiers" / d / "states.yaml").is_file()]
+        self.assertEqual(len(dets), 12)
+        allowed = {"exposed": {"exposed", "affected_exposure_unknown"}, "not_exposed": {"affected_exposure_unknown"}}
+        for det in dets:
+            states = self.states(det)
+            seen = set()
+            for name, entry in self.expected["fixtures"].items():
+                v = entry["verdicts"][det]
+                named = re.match(r"^states? ([0-9A-Za-z.-]*[0-9A-Za-z])", v["why"])
+                if named is None:
+                    for view in e2e.VIEWS:
+                        self.assertIn(v[view], (["not_applicable"], ["version_unknown"]), (name, det, view))
+                    continue
+                state = states[named.group(1)]
+                seen.add(named.group(1))
+                for view, answers in state["answers"].items():
+                    where = (name, det, named.group(1), view)
+                    self.assertFalse(set(v[view]) & state["never"], where)
+                self.assertEqual("Known gap: " in v["why"], state["gap"] if state["exact"] else False, (name, det))
+                for view, answers in state["answers"].items():
+                    where = (name, det, named.group(1), view)
+                    if answers is None:
+                        continue
+                    if state["exact"]:
+                        self.assertEqual(v[view], answers, where)
+                    else:
+                        extra = next((more for truth, more in allowed.items() if state["truth"].startswith(truth)), set())
+                        self.assertLessEqual(set(v[view]), set(answers) | extra, where)
+            if all(state["exact"] for state in states.values()):
+                # The offline states are the rootfs view of another fixture.
+                self.assertEqual({i for i, state in states.items() if not state["offline_only"]} - seen, set(), det)
+            self.assertGreater(len(seen), 9, det)
+
+    def test_limits_fit_the_detections_and_the_state_tables(self):
+        # Version-only means exposed for every affected build. A detection with
+        # a condition says unknown where it cannot say "not exposed". Neither
+        # may stand where the state table calls the answer wrong.
+        limits = self.expected["limits"]
+        self.assertTrue(limits)
+        for det, limit in limits.items():
+            self.assertEqual(limit["answer"] == "exposed", self.content[det]["validation"]["tier"] == "T2", det)
+            self.assertEqual(limit["answer"] == "exposed", self.content[det]["exposure"] is None, det)
+            states = self.states(det)
+            for name, entry in self.expected["fixtures"].items():
+                v = entry["verdicts"][det]
+                named = re.match(r"^states? ([0-9A-Za-z.-]*[0-9A-Za-z])", v["why"])
+                for view in e2e.VIEWS:
+                    if limit["answer"] not in v[view] and e2e.within_limit(limit["answer"], v[view], limit):
+                        self.assertNotIn(limit["answer"], states[named.group(1)]["never"], (name, det, view))
+
+    def test_configurations_are_those_of_the_state_table(self):
+        # The rules files are the text of the state table, word for word.
+        found = 0
+        folders = {det: LAB / "fixtures" / "nginx-rules" / det for det in ("CVE-2026-42945", "CVE-2026-9256", "CVE-2019-11043")}
+        for det, folder in {**folders, "CVE-2025-62168": LAB / "fixtures" / "squid-rules"}.items():
+            states = self.states(det)
+            for path in sorted(folder.glob("*.conf")):
+                self.assertEqual(path.read_text(), states[path.stem]["configuration"] + "\n", path)
+                found += 1
+        self.assertGreater(found, 50)
+
+    def test_fixtures_that_share_an_image(self):
+        for fx in self.fixtures:
+            if not fx["like"]:
+                self.assertTrue((LAB / "observations" / fx["name"] / "manifest.json").is_file(), fx["name"])
+                continue
+            other = self.by_name[fx["like"]]
+
+            def packages(f):
+                return f["dockerfile"], {k: v for k, v in f["build_args"].items() if not k.startswith("LAB_")}
+
+            self.assertEqual(packages(fx), packages(other), fx["name"])
+            self.assertNotEqual(fx["build_args"], other["build_args"], fx["name"])
+            self.assertFalse((LAB / "observations" / fx["name"]).exists(), fx["name"])
 
     def test_offline_product_facts_are_decided(self):
         # A host without nginx is not_applicable offline as it is live. A host
@@ -806,30 +1056,54 @@ class ConfigFilesTest(unittest.TestCase):
         affected = {"exposed", "affected_not_exposed", "affected_exposure_unknown"}
         for name, entry in self.expected["fixtures"].items():
             for det, v in entry["verdicts"].items():
-                if set(v["live"]) & affected:
-                    self.assertFalse(set(v["rootfs"]) & set(e2e.UNLISTED), (name, det))
+                if v["live"][0] in affected:
+                    self.assertFalse(set(v["rootfs"] + v["user"]) & set(e2e.UNLISTED), (name, det))
 
-    def test_dockerfiles_pin_their_base(self):
+    def test_less_sight_never_gives_more_certainty(self):
+        # Where root gets nothing but unknown or exposed, an account without
+        # root must not get "not exposed". The one exception is a live fact
+        # that hides more than the file does (sshd -T and Match blocks).
+        for name, entry in self.expected["fixtures"].items():
+            for det, v in entry["verdicts"].items():
+                if "affected_not_exposed" in v["user"] and (name, det) != ("musl-ssh-off", "CVE-2026-123158"):
+                    self.assertIn("affected_not_exposed", v["live"], (name, det))
+
+    def test_dockerfiles_pin_what_they_fetch(self):
         for fx in self.fixtures + e2e.load_fixtures(LAB / "fixtures" / "coverage.yaml"):
             text = (LAB / "fixtures" / fx["dockerfile"]).read_text()
-            from_lines = [line for line in text.splitlines() if line.startswith("FROM ")]
-            self.assertEqual(len(from_lines), 1, fx["name"])
-            self.assertIn("@sha256:", from_lines[0], fx["name"])
+            stages = set()
+            for line in (line for line in text.splitlines() if line.startswith("FROM ")):
+                words = line.split()
+                self.assertTrue("@sha256:" in words[1] or words[1] == "scratch" or words[1] in stages, (fx["name"], line))
+                stages.update(words[3:4])
+            self.assertIn("@sha256:", [line for line in text.splitlines() if line.startswith("FROM ")][-1], fx["name"])
+            for line in (line for line in text.splitlines() if line.startswith("ADD ")):
+                self.assertIn("--checksum=sha256:", line, fx["name"])
             self.assertNotIn("\u2014", text)
+
+    def test_no_private_key_in_the_lab(self):
+        for path in (LAB / "observations").rglob("*"):
+            if path.is_file():
+                self.assertNotIn(b"PRIVATE KEY-----", path.read_bytes(), path)
 
 
 class CoverageFilesTest(ConfigFilesTest):
     """The same checks for the second part of the lab, coverage.yaml, and some of its own."""
 
-    def setUp(self):
-        self.fixtures = e2e.load_fixtures(LAB / "fixtures" / "coverage.yaml")
-        self.expected = e2e.load_expected(LAB / "coverage.yaml", self.fixtures)
-        self.content = {p.stem: json.loads(p.read_text()) for p in (LAB / "content" / "detections").glob("*.json")}
-        self.content["CVE-2024-6387"] = json.loads((LAB.parent / "content" / "detections" / "CVE-2024-6387.json").read_text())
-        self.lines = {}
+    @classmethod
+    def setUpClass(cls):
+        cls.fixtures = e2e.load_fixtures(LAB / "fixtures" / "coverage.yaml")
+        cls.expected = e2e.load_expected(LAB / "coverage.yaml", cls.fixtures)
+        cls.content = {p.stem: json.loads(p.read_text()) for p in (LAB / "content" / "detections").glob("*.json")}
+        cls.content["CVE-2024-6387"] = json.loads((LAB.parent / "content" / "detections" / "CVE-2024-6387.json").read_text())
+        cls.by_name = {fx["name"]: fx for fx in cls.fixtures}
+        cls.lines = {}
         for path in (LAB / "content" / "rows").glob("*.jsonl"):
             header, *lines = [json.loads(line) for line in path.read_text().splitlines()]
-            self.lines[(header["distro"], header["release"])] = lines
+            cls.lines[(header["distro"], header["release"])] = lines
+
+    def setUp(self):
+        self.expected = copy.deepcopy(type(self).expected)  # some tests take entries out
 
     def test_every_fixture_has_every_detection(self):
         self.assertEqual(sorted(self.expected["detections"]), sorted(self.content))
@@ -837,6 +1111,7 @@ class CoverageFilesTest(ConfigFilesTest):
     # These are about the sample detections and have no counterpart here.
     test_required_states_are_present = test_core_expectations = test_lab_validated_detections_name_the_right_fixtures = None
     test_http_results_follow_the_probes = test_offline_product_facts_are_decided = None
+    test_limits_fit_the_detections_and_the_state_tables = test_verdicts_follow_the_state_table = None
 
     def test_unknown_exposure_names_its_facts(self):
         for name, entry in self.expected["fixtures"].items():
@@ -908,6 +1183,7 @@ class CoverageFilesTest(ConfigFilesTest):
     def test_releases_without_support_are_expected(self):
         ends = {(p["distro"], p["release"]): p["end_of_support"] for p in json.loads((LAB.parent / "content" / "platforms.json").read_text())["platforms"]}
         for expected, fixtures in ((self.expected, self.fixtures), (e2e.load_expected(LAB / "expected.yaml", f := e2e.load_fixtures(LAB / "fixtures" / "fixtures.yaml")), f)):
+            self.by_name = {fx["name"]: fx for fx in fixtures}
             for fx in fixtures:
                 distro, release, _, _ = self.observed(fx["name"])
                 end = next((e for (d, r), e in ends.items() if d == distro and f"{release}.".startswith(f"{r}.")), "9999")

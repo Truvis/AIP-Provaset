@@ -66,7 +66,7 @@ func newEstate(t *testing.T) *estateOf {
 	}
 	must(installed.Close())
 	cfg.ReviewDir = filepath.Join(dir, "review")
-	must(os.CopyFS(cfg.ReviewDir, os.DirFS("../../content/detections")))
+	copySamples(t, cfg.ReviewDir)
 	here := netip.MustParsePrefix("127.91.0.0/24")
 	cfg.Network.Allowed = append(cfg.Network.Allowed, here)
 	cfg.Network.Discovery = []netip.Prefix{netip.MustParsePrefix("127.91.0.8/29"), here}

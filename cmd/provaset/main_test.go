@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -110,7 +111,7 @@ func TestLintAndTest(t *testing.T) {
 		t.Fatal("no samples")
 	}
 	samples = append(samples, repoFile(t, "examples", "detections", "PROVASET-EXAMPLE-0001.json"))
-	provaset(t, append([]string{"lint"}, samples...)...).want(t, 0, "8 of 8 detections pass", "")
+	provaset(t, append([]string{"lint"}, samples...)...).want(t, 0, fmt.Sprintf("%d of %d detections pass", len(samples), len(samples)), "")
 	provaset(t, append([]string{"test"}, samples...)...).want(t, 0, ", 0 failed\n", "")
 
 	dir := t.TempDir()

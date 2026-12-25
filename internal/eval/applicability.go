@@ -94,7 +94,9 @@ type rowDecision struct {
 //     which build of it runs and the one on disk has the fix;
 //   - the version of the source package is only partly known;
 //   - the package has the fix, and the program that is in use is another build or
-//     a process from before the update (running.go).
+//     a process from before the update (running.go);
+//   - a second program of a product is on the target and its version is unknown
+//     (builds.go).
 //
 // Kernels are a case of their own, see package kernels. A row that names the
 // kernel source is compared with the packages that hold a kernel image, also
@@ -137,6 +139,9 @@ func decideApplicability(det *model.Detection, facts *model.Facts, opts Options)
 				return rowDecision{}, err
 			}
 		}
+	}
+	if err := a.otherBuilds(rows); err != nil {
+		return rowDecision{}, err
 	}
 	d := a.result()
 	if why := a.runsOther(d, watched(det)); why != "" {
@@ -660,7 +665,7 @@ func (a *applicability) productRow(row *model.Row, rows []model.Row) error {
 	if err != nil {
 		return err
 	}
-	if d.state == model.ApplicabilityAffected && shipped != nil && !foreign && !a.knowsPackageOf(row.Package, rows) {
+	if d.state == model.ApplicabilityAffected && shipped != nil && !foreign && (shipped.moduleBuild() || !a.knowsPackageOf(row.Package, rows)) {
 		a.doubted[row.Package] = true
 		a.open = append(a.open, openMatch{installedMatch: *shipped, doubt: true, why: fmt.Sprintf(
 			"%s reports version %s, which is in the affected upstream range, but it comes from the package %s %s, which may carry the fix, and no row covers that package on %s",
@@ -725,9 +730,14 @@ func (a *applicability) result() rowDecision {
 			if affected == nil {
 				affected = d
 			} else {
-				others = append(others, d.pkg+" "+d.installed)
+				if d.pkg != affected.pkg || d.installed != affected.installed {
+					others = append(others, d.pkg+" "+d.installed)
+				}
 				for _, p := range d.affected {
-					if !slices.Contains(affected.affected, p) {
+					// Two rows can call one build affected. The first one names the fix.
+					if !slices.ContainsFunc(affected.affected, func(q model.AffectedPackage) bool {
+						return q.Package == p.Package && q.InstalledVersion == p.InstalledVersion && q.Ecosystem == p.Ecosystem && q.Source == p.Source && q.Module == p.Module
+					}) {
 						affected.affected = append(affected.affected, p)
 					}
 				}

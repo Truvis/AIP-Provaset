@@ -1,0 +1,26 @@
+Name        : systemd-udev
+Version     : 257.5
+Release     : 1.4.hs+fb.el10
+Architecture: x86_64
+Install Date: Fri Dec 25 07:05:27 2026
+Group       : Unspecified
+Size        : 12575288
+License     : LGPL-2.1-or-later
+Signature   :
+              RSA/SHA256, Mon May 19 10:43:14 2025, Key ID 2a01fa2aeb3dac40
+Source RPM  : systemd-257.5-1.4.hs+fb.el10.src.rpm
+Build Date  : Mon May 19 09:06:08 2025
+Build Host  : doogie-n6.rdu2.centos.org
+Packager    : CBS <cbs@centos.org>
+Vendor      : CentOS Hyperscale SIG
+URL         : https://systemd.io
+Summary     : Rule-based device node and kernel event manager
+Description :
+This package contains systemd-udev and the rules and hardware database needed to
+manage device nodes. This package is necessary on physical machines and in
+virtual machines, but not in containers.
+
+This package also provides systemd-timesyncd, a network time protocol daemon.
+
+It also contains tools to manage encrypted home areas and secrets bound to the
+machine, and to create or grow partitions and make file systems automatically.

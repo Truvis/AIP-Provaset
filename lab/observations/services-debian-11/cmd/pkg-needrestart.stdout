@@ -1,0 +1,46 @@
+Package: needrestart
+Status: install ok installed
+Priority: optional
+Section: admin
+Installed-Size: 293
+Maintainer: Patrick Matthäi <pmatthaei@debian.org>
+Architecture: all
+Version: 3.5-4+deb11u3
+Depends: perl:any, dpkg (>= 1.16.0), gettext-base, libintl-perl, libproc-processtable-perl, libsort-naturally-perl, libmodule-scandeps-perl, libterm-readkey-perl, libmodule-find-perl, binutils, xz-utils
+Recommends: libpam-systemd | sysvinit-core
+Suggests: needrestart-session | libnotify-bin, iucode-tool
+Enhances: intel-microcode
+Conffiles:
+ /etc/apt/apt.conf.d/99needrestart c04ae6629632795828b90dc04b67c6a4
+ /etc/dpkg/dpkg.cfg.d/needrestart 53f557552f8e6f1c8512d71eb89b7638
+ /etc/needrestart/conf.d/README.needrestart a1ef1575bfa695c11492ff7457e5c93e
+ /etc/needrestart/hook.d/10-dpkg 0350df665552fca4b2e371d8ec546101
+ /etc/needrestart/hook.d/20-rpm 7157aa9de873c3c7ad5bf62b5768adb9
+ /etc/needrestart/hook.d/30-pacman d4aec918125ddccf66216cedc89fb20d
+ /etc/needrestart/hook.d/90-none 3892c7ecdbc590a1a0dee8a0df6d5695
+ /etc/needrestart/iucode.sh 080c4c295dbcffce6d9ab3ecb85ec5b6
+ /etc/needrestart/needrestart.conf 2f2079c66e8294f9717d330b382fa835
+ /etc/needrestart/notify.conf 1e3d19b4157f3d5af960b65cb368b5ba
+ /etc/needrestart/notify.d/200-write c20841e6085d2a10670abe1f7e6727ba
+ /etc/needrestart/notify.d/400-notify-send 41277b2de49abda1fc9c376a31f8ca7d
+ /etc/needrestart/notify.d/600-mail 115d1a872e0da1ffcd5fcd2f9d78dbcf
+ /etc/needrestart/notify.d/README.needrestart ca287f2c1d0b1f4937c72564b28551b2
+ /etc/needrestart/restart.d/README.needrestart 5b5904ab8d65eaae3644a8d97b1584bb
+ /etc/needrestart/restart.d/dbus.service 940803081e96774ab4721937a963b66b
+ /etc/needrestart/restart.d/systemd-manager b22b648806843de869331c587f5138c0
+ /etc/needrestart/restart.d/sysv-init 57d64c59621664a915f6a8e9b672c815
+Description: check which daemons need to be restarted after library upgrades
+ needrestart checks which daemons need to be restarted after library upgrades.
+ It is inspired by checkrestart from the debian-goodies package.
+ .
+ Features:
+  - supports (but does not require) systemd
+  - binary blacklisting (i.e. display managers)
+  - tries to detect required restarts of interpreter based daemons
+    (supports Java, Perl, Python, Ruby)
+  - tries to detect required restarts of containers (docker, LXC)
+  - tries to detect pending kernel upgrades
+  - tries to detect pending microcode upgrades for Intel CPUs
+  - could be used as nagios check_command
+  - fully integrated into apt/dpkg using hooks
+Homepage: https://github.com/liske/needrestart

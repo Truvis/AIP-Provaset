@@ -348,9 +348,9 @@ func cause(err error) string {
 	return printable(err.Error(), 200)
 }
 
-// commands is the closed set of programs collectors may run. Transports use
-// a few more for file access (stat, head, find, readlink), which never pass
-// through here.
+// commands is the closed set of programs collectors may run, together with
+// productFiles. Transports use a few more for file access (stat, head, find,
+// readlink), which never pass through here.
 var commands = map[string]bool{
 	"systemctl":  true,
 	"rc-service": true,
@@ -371,7 +371,7 @@ var commands = map[string]bool{
 // package. Parameters from content reach it only after validation and only
 // as separate arguments.
 func (c *collector) run(ctx context.Context, argv ...string) (*CommandResult, error) {
-	if len(argv) == 0 || !commands[argv[0]] {
+	if len(argv) == 0 || !commands[argv[0]] && !productFiles[argv[0]] {
 		return nil, fmt.Errorf("%w: command is not in the collector's list", errInvalidArgv)
 	}
 	if err := validateArgv(argv); err != nil {

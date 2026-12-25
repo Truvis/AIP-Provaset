@@ -1,0 +1,20 @@
+Package: webmin
+Status: install ok installed
+Priority: optional
+Section: admin
+Installed-Size: 166020
+Maintainer: Jamie Cameron <jcameron@webmin.com>
+Architecture: all
+Version: 1.883
+Replaces: webmin-adsl, webmin-apache, webmin-bandwidth, webmin-bind, webmin-burner, webmin-cfengine, webmin-cluster, webmin-core, webmin-cpan, webmin-dhcpd, webmin-exim, webmin-exports, webmin-fetchmail, webmin-firewall, webmin-freeswan, webmin-frox, webmin-fsdump, webmin-grub, webmin-heartbeat, webmin-htaccess, webmin-inetd, webmin-jabber, webmin-ldap-netgroups, webmin-ldap-user-simple, webmin-ldap-useradmin, webmin-lilo, webmin-logrotate, webmin-lpadmin, webmin-lvm, webmin-mailboxes, webmin-mon, webmin-mysql, webmin-nis, webmin-openslp, webmin-postfix, webmin-postgresql, webmin-ppp, webmin-pptp-client, webmin-pptp-server, webmin-procmail, webmin-proftpd, webmin-pserver, webmin-quota, webmin-samba, webmin-sarg, webmin-sendmail, webmin-shorewall, webmin-slbackup, webmin-smart-status, webmin-snort, webmin-software, webmin-spamassassin, webmin-squid, webmin-sshd, webmin-status, webmin-stunnel, webmin-updown, webmin-usermin, webmin-vgetty, webmin-webalizer, webmin-wuftpd, webmin-wvdial, webmin-xinetd, webmin-filemin, webmin-authentic-theme
+Provides: webmin
+Depends: perl, libnet-ssleay-perl, openssl, libauthen-pam-perl, libpam-runtime, libio-pty-perl, apt-show-versions, python
+Pre-Depends: perl
+Conffiles:
+ /etc/pam.d/webmin 7d932afdbc1605586ab8c31de78b7dc2
+ /etc/init.d/webmin b0a58538e75a6ca981ef52ffd964141a
+Description: web-based administration interface for Unix systems
+  Using Webmin you can configure DNS, Samba, NFS, local/remote filesystems
+  and more using your web browser.  After installation, enter the URL
+  https://localhost:10000/ into your browser and login as root with your root
+  password.

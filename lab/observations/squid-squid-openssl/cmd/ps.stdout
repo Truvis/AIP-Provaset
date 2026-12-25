@@ -1,0 +1,7 @@
+    PID    PPID USER     COMMAND         COMMAND
+      1       0 root     sleep           sleep infinity
+      8       1 root     squid           /usr/sbin/squid -sYC
+     10       8 proxy    squid           (squid-1) --kid squid-1 -sYC
+     11      10 proxy    log_file_daemon (logfile-daemon) /var/log/squid/access.log
+     18      10 proxy    pinger          (pinger)
+    189       0 root     ps              ps -e -o pid,ppid,user,comm,args

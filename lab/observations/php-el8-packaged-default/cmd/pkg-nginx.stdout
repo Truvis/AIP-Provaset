@@ -1,0 +1,22 @@
+Name        : nginx
+Epoch       : 1
+Version     : 1.14.1
+Release     : 9.module_el8.0.0+184+e34fea82
+Architecture: x86_64
+Install Date: Fri Dec 25 05:20:41 2026
+Group       : System Environment/Daemons
+Size        : 1734583
+License     : BSD
+Signature   : RSA/SHA256, Wed Oct  9 21:44:27 2019, Key ID 05b555b38483c65d
+Source RPM  : nginx-1.14.1-9.module_el8.0.0+184+e34fea82.src.rpm
+Build Date  : Mon Oct  7 21:17:55 2019
+Build Host  : x86-02.mbox.centos.org
+Relocations : (not relocatable)
+Packager    : CentOS Buildsys <bugs@centos.org>
+Vendor      : CentOS
+URL         : http://nginx.org/
+Summary     : A high performance web server and reverse proxy server
+Description :
+Nginx is a web server and a reverse proxy server for HTTP, SMTP, POP3 and
+IMAP protocols, with a strong focus on high concurrency, performance and low
+memory usage.

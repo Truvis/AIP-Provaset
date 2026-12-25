@@ -586,6 +586,7 @@ A fact that could not be collected is listed in the facts document under `unknow
 | `ini.<path>#<key>` | one setting of that file |
 | `httpd`, `httpd.version`, `httpd.modules`, `httpd.directives.<name>` | the httpd fact, or one part |
 | `php` | the php fact |
+| `product.<name>.others` | the version of a second program of a product, for example a hand-built nginx next to the package |
 
 Logic over unknowns is three-valued:
 

@@ -1,0 +1,5 @@
+[Unit]
+Description=Remote console session
+[Service]
+ExecStart=-/usr/sbin/telnetd
+StandardInput=socket

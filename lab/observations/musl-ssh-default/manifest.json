@@ -1,0 +1,137 @@
+{
+  "fixture": "musl-ssh-default",
+  "family": "alpine",
+  "proves": "affected build with the packaged configuration, password logins on, every vendor condition met",
+  "note": "Listener ports on 127.0.0.11 belong to Docker's embedded DNS and change on every start. Process ids change too.",
+  "commands": [
+    {
+      "name": "os-release",
+      "argv": [
+        "cat",
+        "/etc/os-release"
+      ],
+      "exit_code": 0,
+      "stdout": "cmd/os-release.stdout"
+    },
+    {
+      "name": "packages",
+      "argv": [
+        "apk",
+        "list",
+        "--installed"
+      ],
+      "exit_code": 0,
+      "note": "name-version arch {origin} (licence) [installed]",
+      "stdout": "cmd/packages.stdout"
+    },
+    {
+      "name": "pkg-openssh-server",
+      "argv": [
+        "awk",
+        "-v",
+        "want=P:openssh-server",
+        "BEGIN{RS=\"\";ORS=\"\\n\\n\"} { split($0, l, \"\\n\"); for (i in l) if (l[i] == want) print }",
+        "/lib/apk/db/installed"
+      ],
+      "exit_code": 0,
+      "note": "the package entry in /lib/apk/db/installed, including its file list lines",
+      "stdout": "cmd/pkg-openssh-server.stdout"
+    },
+    {
+      "name": "sshd-T",
+      "argv": [
+        "sshd",
+        "-T"
+      ],
+      "exit_code": 0,
+      "note": "effective configuration; fails without host keys",
+      "stdout": "cmd/sshd-T.stdout"
+    },
+    {
+      "name": "sshd-V",
+      "argv": [
+        "sshd",
+        "-V"
+      ],
+      "exit_code": 0,
+      "note": "version; older releases print 'unknown option' first and exit 1",
+      "stderr": "cmd/sshd-V.stderr"
+    },
+    {
+      "name": "ss-lntu",
+      "argv": [
+        "ss",
+        "-H",
+        "-lntu"
+      ],
+      "exit_code": null,
+      "tool_missing": true,
+      "note": "ss is not installed in this fixture, so listeners cannot be collected live"
+    },
+    {
+      "name": "unit-symlinks",
+      "argv": [
+        "sh",
+        "-c",
+        "for d in /etc/systemd/system/*.wants; do [ -d \"$d\" ] || continue; for l in \"$d\"/*; do [ -L \"$l\" ] && printf '%s -> %s\\n' \"$l\" \"$(readlink \"$l\")\"; done; done"
+      ],
+      "exit_code": 0,
+      "note": "enablement symlinks, the fallback source for unit.enabled"
+    },
+    {
+      "name": "runlevels",
+      "argv": [
+        "sh",
+        "-c",
+        "for l in /etc/runlevels/*/*; do [ -L \"$l\" ] && printf '%s -> %s\\n' \"$l\" \"$(readlink \"$l\")\"; done; true"
+      ],
+      "exit_code": 0,
+      "note": "enabled OpenRC services",
+      "stdout": "cmd/runlevels.stdout"
+    },
+    {
+      "name": "ps",
+      "argv": [
+        "ps",
+        "-o",
+        "pid,ppid,user,comm,args"
+      ],
+      "exit_code": 0,
+      "stdout": "cmd/ps.stdout"
+    }
+  ],
+  "files": [
+    {
+      "path": "/etc/os-release",
+      "exists": true,
+      "mode": "0777",
+      "size": 21,
+      "type": "symbolic link",
+      "symlink_to": "../usr/lib/os-release"
+    },
+    {
+      "path": "/lib/apk/db/installed",
+      "exists": true,
+      "mode": "0644",
+      "size": 28903,
+      "type": "regular file",
+      "copy": "files/lib/apk/db/installed"
+    },
+    {
+      "path": "/etc/ssh/sshd_config",
+      "exists": true,
+      "mode": "0644",
+      "size": 3542,
+      "type": "regular file",
+      "copy": "files/etc/ssh/sshd_config"
+    },
+    {
+      "path": "/etc/conf.d/sshd",
+      "exists": true,
+      "mode": "0644",
+      "size": 687,
+      "type": "regular file",
+      "copy": "files/etc/conf.d/sshd"
+    }
+  ]
+}

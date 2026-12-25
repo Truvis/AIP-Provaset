@@ -5,7 +5,8 @@
 #
 # The vault tree of a finished point release no longer changes, so a
 # name-version-release installed from it is reproducible. Packages are
-# signature-checked with the key that ships in the base image.
+# signature-checked with the Rocky Linux 9 key that ships in the base image,
+# or with the key file named in LAB_GPG_KEY.
 #
 # A CA bundle mounted at /run/lab/ca.crt (BuildKit secret "lab_ca") is trusted
 # for the build only, and HTTPS_PROXY is passed on. The temporary repository
@@ -21,6 +22,7 @@ shift
 
 ca=/run/lab/ca.crt
 repo=/etc/yum.repos.d/lab-build.repo
+key=${LAB_GPG_KEY:-/etc/pki/rpm-gpg/RPM-GPG-KEY-Rocky-9}
 proxy_url=${HTTPS_PROXY:-${https_proxy:-}}
 
 {
@@ -29,7 +31,7 @@ proxy_url=${HTTPS_PROXY:-${https_proxy:-}}
     echo "baseurl=https://dl.rockylinux.org/vault/rocky/$release/BaseOS/\$basearch/os/"
     echo 'enabled=1'
     echo 'gpgcheck=1'
-    echo 'gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-Rocky-9'
+    echo "gpgkey=file://$key"
     if [ -s "$ca" ]; then
         echo "sslcacert=$ca"
     fi

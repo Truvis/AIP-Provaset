@@ -1,0 +1,30 @@
+Name        : squid
+Epoch       : 7
+Version     : 4.15
+Release     : 10.module+el8.10.0+2080+49064dbd.9
+Architecture: x86_64
+Install Date: Fri Dec 25 05:27:52 2026
+Group       : Unspecified
+Size        : 11661875
+License     : GPLv2+ and (LGPLv2+ and MIT and BSD and Public Domain)
+Signature   : RSA/SHA256, Mon Oct 27 19:50:27 2025, Key ID 15af5dac6d745a60
+Source RPM  : squid-4.15-10.module+el8.10.0+2080+49064dbd.9.src.rpm
+Build Date  : Mon Oct 27 19:39:43 2025
+Build Host  : ord1-prod-x86build010.svc.aws.rockylinux.org
+Relocations : (not relocatable)
+Packager    : infrastructure@rockylinux.org
+Vendor      : Rocky
+URL         : http://www.squid-cache.org
+Bug URL     : https://bugs.rockylinux.org
+Summary     : The Squid proxy caching server
+Description :
+Squid is a high-performance proxy caching server for Web clients,
+supporting FTP and HTTP data objects. Unlike traditional
+caching software, Squid handles all requests in a single,
+non-blocking, I/O-driven process. Squid keeps meta data and especially
+hot objects cached in RAM, caches DNS lookups, supports non-blocking
+DNS lookups, and implements negative caching of failed requests.
+
+Squid consists of a main server program squid, a Domain Name System
+lookup program (dnsserver), a program for retrieving FTP data
+(ftpget), and some management and client tools.

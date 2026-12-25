@@ -524,6 +524,7 @@ const DefaultCommandTimeout, DefaultMaxFileBytes, DefaultMaxOutputBytes   // 15 
 - Offline, a product is absent when no known binary of it exists and unknown when one does (SPEC section 4).
 - `SSHHostKey` runs before authentication. An error ends the connection before the server learns the user name or a key, and the error of `Open` wraps it. With it no host certificate is asked for, so the key is always a plain one. Together with `SSHInsecureHostKey` it is an error.
 - `OpenOptions` can hold a private key through `SSHSigner`. Never print it.
+- `Product[name].Others` holds the versions of further programs of a product in the known places. `product.<name>.others` is listed as unknown when there is one whose version cannot be read.
 - `http://` and `https://` targets are probe-only. `Open` rejects them with `ErrUnsupportedTarget`. The scan layer routes them to `probe.Run`.
 
 ## 8. `internal/content`

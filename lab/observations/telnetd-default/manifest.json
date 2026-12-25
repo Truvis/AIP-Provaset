@@ -1,0 +1,137 @@
+{
+  "fixture": "telnetd-default",
+  "family": "debian",
+  "proves": "affected telnetd as packaged. The line in /etc/inetd.conf is switched off and nothing starts it",
+  "note": "Listener ports on 127.0.0.11 belong to Docker's embedded DNS and change on every start. Process ids change too.",
+  "commands": [
+    {
+      "name": "os-release",
+      "argv": [
+        "cat",
+        "/etc/os-release"
+      ],
+      "exit_code": 0,
+      "stdout": "cmd/os-release.stdout"
+    },
+    {
+      "name": "packages",
+      "argv": [
+        "dpkg-query",
+        "-W",
+        "-f",
+        "${binary:Package}\\t${Version}\\t${source:Package}\\t${source:Version}\\t${Architecture}\\t${db:Status-Abbrev}\\n"
+      ],
+      "exit_code": 0,
+      "note": "columns: binary package, version, source package, source version, architecture, status (ii = installed)",
+      "stdout": "cmd/packages.stdout"
+    },
+    {
+      "name": "pkg-inetutils-telnetd",
+      "argv": [
+        "dpkg-query",
+        "-s",
+        "inetutils-telnetd"
+      ],
+      "exit_code": 0,
+      "note": "the package's entry in /var/lib/dpkg/status",
+      "stdout": "cmd/pkg-inetutils-telnetd.stdout"
+    },
+    {
+      "name": "pkg-inetutils-inetd",
+      "argv": [
+        "dpkg-query",
+        "-s",
+        "inetutils-inetd"
+      ],
+      "exit_code": 0,
+      "note": "the package's entry in /var/lib/dpkg/status",
+      "stdout": "cmd/pkg-inetutils-inetd.stdout"
+    },
+    {
+      "name": "ss-lntu",
+      "argv": [
+        "ss",
+        "-H",
+        "-lntu"
+      ],
+      "exit_code": 0,
+      "note": "the command in the SPEC fact catalogue",
+      "stdout": "cmd/ss-lntu.stdout"
+    },
+    {
+      "name": "ss-lntup",
+      "argv": [
+        "ss",
+        "-H",
+        "-lntup"
+      ],
+      "exit_code": 0,
+      "note": "with process names (needs root)",
+      "stdout": "cmd/ss-lntup.stdout"
+    },
+    {
+      "name": "unit-symlinks",
+      "argv": [
+        "sh",
+        "-c",
+        "for d in /etc/systemd/system/*.wants; do [ -d \"$d\" ] || continue; for l in \"$d\"/*; do [ -L \"$l\" ] && printf '%s -> %s\\n' \"$l\" \"$(readlink \"$l\")\"; done; done"
+      ],
+      "exit_code": 0,
+      "note": "enablement symlinks, the fallback source for unit.enabled",
+      "stdout": "cmd/unit-symlinks.stdout"
+    },
+    {
+      "name": "ps",
+      "argv": [
+        "ps",
+        "-e",
+        "-o",
+        "pid,ppid,user,comm,args"
+      ],
+      "exit_code": 0,
+      "stdout": "cmd/ps.stdout"
+    }
+  ],
+  "files": [
+    {
+      "path": "/etc/os-release",
+      "exists": true,
+      "mode": "0777",
+      "size": 21,
+      "type": "symbolic link",
+      "symlink_to": "../usr/lib/os-release"
+    },
+    {
+      "path": "/var/lib/dpkg/status",
+      "exists": true,
+      "mode": "0644",
+      "size": 110228,
+      "type": "regular file",
+      "note": "not copied for this fixture; see cmd/packages.stdout and the pkg-* entries"
+    },
+    {
+      "path": "/etc/inetd.conf",
+      "exists": true,
+      "mode": "0644",
+      "size": 1133,
+      "type": "regular file",
+      "copy": "files/etc/inetd.conf"
+    },
+    {
+      "path": "/etc/my-inetd.conf",
+      "exists": false
+    },
+    {
+      "path": "/etc/xinetd.d/telnet",
+      "exists": false
+    },
+    {
+      "path": "/etc/xinetd.conf",
+      "exists": false
+    },
+    {
+      "path": "/etc/default/xinetd",
+      "exists": false
+    }
+  ]
+}

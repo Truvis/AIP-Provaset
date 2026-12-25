@@ -1,0 +1,31 @@
+Name        : systemd
+Version     : 239
+Release     : 82.el8_10.21
+Architecture: x86_64
+Install Date: Wed Dec 23 06:58:14 2026
+Group       : Unspecified
+Size        : 11299164
+License     : LGPLv2+ and MIT and GPLv2+
+Signature   : RSA/SHA256, Thu Nov 26 09:31:31 2026, Key ID 199e2f91fd431d51
+Source RPM  : systemd-239-82.el8_10.21.src.rpm
+Build Date  : Mon Nov  9 13:09:13 2026
+Build Host  : x86-037.brew-001.prod.iad2.dc.redhat.com
+Relocations : (not relocatable)
+Packager    : Red Hat, Inc. <http://bugzilla.redhat.com/bugzilla>
+Vendor      : Red Hat, Inc.
+URL         : http://www.freedesktop.org/wiki/Software/systemd
+Summary     : System and Service Manager
+Description :
+systemd is a system and service manager that runs as PID 1 and starts
+the rest of the system. It provides aggressive parallelization
+capabilities, uses socket and D-Bus activation for starting services,
+offers on-demand starting of daemons, keeps track of processes using
+Linux control groups, maintains mount and automount points, and
+implements an elaborate transactional dependency-based service control
+logic. systemd supports SysV and LSB init scripts and works as a
+replacement for sysvinit. Other parts of this package are a logging daemon,
+utilities to control basic system configuration like the hostname,
+date, locale, maintain a list of logged-in users, system accounts,
+runtime directories and settings, and daemons to manage simple network
+configuration, network time synchronization, log forwarding, and name
+resolution.

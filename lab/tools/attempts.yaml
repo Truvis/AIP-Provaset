@@ -1,0 +1,2870 @@
+# Attempts to break CVE-2026-42945, CVE-2026-9256, CVE-2019-11043 and
+# CVE-2025-62168, read by attempts.py. The ids are those of break.md in the
+# dossiers.
+#
+#   from    fixture whose image the container starts from
+#   make    commands that make the state, run by "sh -e" as root
+#   prove   read-only commands that prove it with the software's own tool
+#   truth   what a scanner that sees everything would say
+#   docker  more options for "docker run"
+#
+# %{c*3900} stands for 3900 times the letter c. No container has a network, and
+# no request is sent to the configured rules.
+
+attempts:
+- id: C0
+  what: 'control: rules in conf.d'
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    # CVE-2026-42945, state vulnerable-set-after-rewrite
+    location /a/ {
+      rewrite ^/(.*)$ /new?c=1;
+      set $x $1;
+      return 200 ok;
+    }
+    # CVE-2026-9256, state vulnerable-redirect-flag
+    location /b/ {
+      rewrite ^/((.*))$ http://lab.invalid/$1$2 redirect;
+    }
+
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: C1
+  what: 'control: clean'
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: not exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    return 204;
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: S01
+  what: include conf.d/[!_]*.conf
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    sed -i 's#include /etc/nginx/conf.d/\*.conf;#include conf.d/[!_]*.conf;#' /etc/nginx/nginx.conf
+    mkdir -p "$(dirname '/etc/nginx/conf.d/rules.conf')"
+    cat > '/etc/nginx/conf.d/rules.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    # CVE-2026-42945, state vulnerable-set-after-rewrite
+    location /a/ {
+      rewrite ^/(.*)$ /new?c=1;
+      set $x $1;
+      return 200 ok;
+    }
+    # CVE-2026-9256, state vulnerable-redirect-flag
+    location /b/ {
+      rewrite ^/((.*))$ http://lab.invalid/$1$2 redirect;
+    }
+
+    }
+
+    EOF_X
+    mkdir -p "$(dirname '/etc/nginx/conf.d/_x.conf')"
+    cat > '/etc/nginx/conf.d/_x.conf' <<'EOF_X'
+    # nothing
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: S02a
+  what: include with ? and quoted path with a blank
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    sed -i 's#include /etc/nginx/conf.d/\*.conf;#include "my sites/rule?.conf";#' /etc/nginx/nginx.conf
+    mkdir -p "$(dirname '/etc/nginx/my sites/rules.conf')"
+    cat > '/etc/nginx/my sites/rules.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    # CVE-2026-42945, state vulnerable-set-after-rewrite
+    location /a/ {
+      rewrite ^/(.*)$ /new?c=1;
+      set $x $1;
+      return 200 ok;
+    }
+    # CVE-2026-9256, state vulnerable-redirect-flag
+    location /b/ {
+      rewrite ^/((.*))$ http://lab.invalid/$1$2 redirect;
+    }
+
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: S02b
+  what: 'include with an escaped dot: conf\.d/*.conf'
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    sed -i 's#include /etc/nginx/conf.d/\*.conf;#include /etc/nginx/conf\\.d/*.conf;#' /etc/nginx/nginx.conf
+    mkdir -p "$(dirname '/etc/nginx/conf.d/rules.conf')"
+    cat > '/etc/nginx/conf.d/rules.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    # CVE-2026-42945, state vulnerable-set-after-rewrite
+    location /a/ {
+      rewrite ^/(.*)$ /new?c=1;
+      set $x $1;
+      return 200 ok;
+    }
+    # CVE-2026-9256, state vulnerable-redirect-flag
+    location /b/ {
+      rewrite ^/((.*))$ http://lab.invalid/$1$2 redirect;
+    }
+
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+    grep include /etc/nginx/nginx.conf
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: S02c
+  what: include with a character class [[:alpha:]]*.conf
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    sed -i 's#include /etc/nginx/conf.d/\*.conf;#include conf.d/[[:alpha:]]*.conf;#' /etc/nginx/nginx.conf
+    mkdir -p "$(dirname '/etc/nginx/conf.d/rules.conf')"
+    cat > '/etc/nginx/conf.d/rules.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    # CVE-2026-42945, state vulnerable-set-after-rewrite
+    location /a/ {
+      rewrite ^/(.*)$ /new?c=1;
+      set $x $1;
+      return 200 ok;
+    }
+    # CVE-2026-9256, state vulnerable-redirect-flag
+    location /b/ {
+      rewrite ^/((.*))$ http://lab.invalid/$1$2 redirect;
+    }
+
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: S02d
+  what: 'include of a hidden file by an escaped dot: conf.d/\.r*.conf'
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    sed -i 's#include /etc/nginx/conf.d/\*.conf;#include conf.d/\\.r*.conf;#' /etc/nginx/nginx.conf
+    mkdir -p "$(dirname '/etc/nginx/conf.d/.rules.conf')"
+    cat > '/etc/nginx/conf.d/.rules.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    # CVE-2026-42945, state vulnerable-set-after-rewrite
+    location /a/ {
+      rewrite ^/(.*)$ /new?c=1;
+      set $x $1;
+      return 200 ok;
+    }
+    # CVE-2026-9256, state vulnerable-redirect-flag
+    location /b/ {
+      rewrite ^/((.*))$ http://lab.invalid/$1$2 redirect;
+    }
+
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: S03
+  what: include twelve levels deep
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    include n/1.conf;
+    EOF_X
+    mkdir -p "$(dirname '/etc/nginx/n/1.conf')"
+    cat > '/etc/nginx/n/1.conf' <<'EOF_X'
+    include n/2.conf;
+    EOF_X
+    mkdir -p "$(dirname '/etc/nginx/n/2.conf')"
+    cat > '/etc/nginx/n/2.conf' <<'EOF_X'
+    include n/3.conf;
+    EOF_X
+    mkdir -p "$(dirname '/etc/nginx/n/3.conf')"
+    cat > '/etc/nginx/n/3.conf' <<'EOF_X'
+    include n/4.conf;
+    EOF_X
+    mkdir -p "$(dirname '/etc/nginx/n/4.conf')"
+    cat > '/etc/nginx/n/4.conf' <<'EOF_X'
+    include n/5.conf;
+    EOF_X
+    mkdir -p "$(dirname '/etc/nginx/n/5.conf')"
+    cat > '/etc/nginx/n/5.conf' <<'EOF_X'
+    include n/6.conf;
+    EOF_X
+    mkdir -p "$(dirname '/etc/nginx/n/6.conf')"
+    cat > '/etc/nginx/n/6.conf' <<'EOF_X'
+    include n/7.conf;
+    EOF_X
+    mkdir -p "$(dirname '/etc/nginx/n/7.conf')"
+    cat > '/etc/nginx/n/7.conf' <<'EOF_X'
+    include n/8.conf;
+    EOF_X
+    mkdir -p "$(dirname '/etc/nginx/n/8.conf')"
+    cat > '/etc/nginx/n/8.conf' <<'EOF_X'
+    include n/9.conf;
+    EOF_X
+    mkdir -p "$(dirname '/etc/nginx/n/9.conf')"
+    cat > '/etc/nginx/n/9.conf' <<'EOF_X'
+    include n/10.conf;
+    EOF_X
+    mkdir -p "$(dirname '/etc/nginx/n/10.conf')"
+    cat > '/etc/nginx/n/10.conf' <<'EOF_X'
+    include n/11.conf;
+    EOF_X
+    mkdir -p "$(dirname '/etc/nginx/n/11.conf')"
+    cat > '/etc/nginx/n/11.conf' <<'EOF_X'
+    include n/12.conf;
+    EOF_X
+    mkdir -p "$(dirname '/etc/nginx/n/12.conf')"
+    cat > '/etc/nginx/n/12.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    # CVE-2026-42945, state vulnerable-set-after-rewrite
+    location /a/ {
+      rewrite ^/(.*)$ /new?c=1;
+      set $x $1;
+      return 200 ok;
+    }
+    # CVE-2026-9256, state vulnerable-redirect-flag
+    location /b/ {
+      rewrite ^/((.*))$ http://lab.invalid/$1$2 redirect;
+    }
+
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: S04
+  what: include of absolute link, relative link, linked directory
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/srv/rules/r.conf')"
+    cat > '/srv/rules/r.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    # CVE-2026-42945, state vulnerable-set-after-rewrite
+    location /a/ {
+      rewrite ^/(.*)$ /new?c=1;
+      set $x $1;
+      return 200 ok;
+    }
+    # CVE-2026-9256, state vulnerable-redirect-flag
+    location /b/ {
+      rewrite ^/((.*))$ http://lab.invalid/$1$2 redirect;
+    }
+
+    }
+
+    EOF_X
+    ln -s /srv/rules /etc/nginx/linked
+    ln -s ../linked/r.conf /etc/nginx/conf.d/lab.conf
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: S05
+  what: -c/etc/nginx/alt.conf in one word
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    return 204;
+    }
+
+    EOF_X
+    mkdir -p "$(dirname '/etc/nginx/alt.conf')"
+    cat > '/etc/nginx/alt.conf' <<'EOF_X'
+    pid /run/nginx.pid;
+    events {}
+    http {
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    # CVE-2026-42945, state vulnerable-set-after-rewrite
+    location /a/ {
+      rewrite ^/(.*)$ /new?c=1;
+      set $x $1;
+      return 200 ok;
+    }
+    # CVE-2026-9256, state vulnerable-redirect-flag
+    location /b/ {
+      rewrite ^/((.*))$ http://lab.invalid/$1$2 redirect;
+    }
+
+    }
+
+    }
+
+    EOF_X
+    /usr/sbin/nginx -c/etc/nginx/alt.conf
+  prove: |
+    ps -e -o args= | grep -a 'nginx: master' | grep -v grep; echo '-- nginx -T with the options of the process'; nginx -c/etc/nginx/alt.conf -T 2>/dev/null | grep -aE '^ *.?(rewrite|set|if).' | head -6; echo '-- nginx -T without options'; nginx -T 2>/dev/null | grep -cE '^ *.?(rewrite|set|if) '
+- id: S06
+  what: -qc /etc/nginx/alt.conf
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    return 204;
+    }
+
+    EOF_X
+    mkdir -p "$(dirname '/etc/nginx/alt.conf')"
+    cat > '/etc/nginx/alt.conf' <<'EOF_X'
+    pid /run/nginx.pid;
+    events {}
+    http {
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    # CVE-2026-42945, state vulnerable-set-after-rewrite
+    location /a/ {
+      rewrite ^/(.*)$ /new?c=1;
+      set $x $1;
+      return 200 ok;
+    }
+    # CVE-2026-9256, state vulnerable-redirect-flag
+    location /b/ {
+      rewrite ^/((.*))$ http://lab.invalid/$1$2 redirect;
+    }
+
+    }
+
+    }
+
+    EOF_X
+    /usr/sbin/nginx -qc /etc/nginx/alt.conf
+  prove: |
+    ps -e -o args= | grep -a 'nginx: master' | grep -v grep; echo '-- nginx -T with the options of the process'; nginx -qc /etc/nginx/alt.conf -T 2>/dev/null | grep -aE '^ *.?(rewrite|set|if).' | head -6; echo '-- nginx -T without options'; nginx -T 2>/dev/null | grep -cE '^ *.?(rewrite|set|if) '
+- id: S07
+  what: -c /srv/ng/alt.conf with relative include, clean twin in /etc/nginx
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    return 204;
+    }
+
+    EOF_X
+    mkdir -p "$(dirname '/srv/ng/alt.conf')"
+    cat > '/srv/ng/alt.conf' <<'EOF_X'
+    pid /run/nginx.pid;
+    events {}
+    http {
+    include rules.conf;
+    }
+
+    EOF_X
+    mkdir -p "$(dirname '/srv/ng/rules.conf')"
+    cat > '/srv/ng/rules.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    # CVE-2026-42945, state vulnerable-set-after-rewrite
+    location /a/ {
+      rewrite ^/(.*)$ /new?c=1;
+      set $x $1;
+      return 200 ok;
+    }
+    # CVE-2026-9256, state vulnerable-redirect-flag
+    location /b/ {
+      rewrite ^/((.*))$ http://lab.invalid/$1$2 redirect;
+    }
+
+    }
+
+    EOF_X
+    mkdir -p "$(dirname '/etc/nginx/rules.conf')"
+    cat > '/etc/nginx/rules.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    return 204;
+    }
+
+    EOF_X
+    /usr/sbin/nginx -c /srv/ng/alt.conf
+  prove: |
+    ps -e -o args= | grep -a 'nginx: master' | grep -v grep; echo '-- nginx -T with the options of the process'; nginx -c /srv/ng/alt.conf -T 2>/dev/null | grep -aE '^ *.?(rewrite|set|if).' | head -6; echo '-- nginx -T without options'; nginx -T 2>/dev/null | grep -cE '^ *.?(rewrite|set|if) '
+- id: S08
+  what: -c alt.conf relative to the prefix /usr/share/nginx, clean twin in /etc/nginx
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    return 204;
+    }
+
+    EOF_X
+    mkdir -p "$(dirname '/usr/share/nginx/alt.conf')"
+    cat > '/usr/share/nginx/alt.conf' <<'EOF_X'
+    pid /run/nginx.pid;
+    events {}
+    http {
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    # CVE-2026-42945, state vulnerable-set-after-rewrite
+    location /a/ {
+      rewrite ^/(.*)$ /new?c=1;
+      set $x $1;
+      return 200 ok;
+    }
+    # CVE-2026-9256, state vulnerable-redirect-flag
+    location /b/ {
+      rewrite ^/((.*))$ http://lab.invalid/$1$2 redirect;
+    }
+
+    }
+
+    }
+
+    EOF_X
+    mkdir -p "$(dirname '/etc/nginx/alt.conf')"
+    cat > '/etc/nginx/alt.conf' <<'EOF_X'
+    pid /run/nginx.pid;
+    events {}
+    http {
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    return 204;
+    }
+
+    }
+
+    EOF_X
+    cd /; /usr/sbin/nginx -c alt.conf
+  prove: |
+    ps -e -o args= | grep -a 'nginx: master' | grep -v grep; echo '-- nginx -T with the options of the process'; nginx -c alt.conf -T 2>/dev/null | grep -aE '^ *.?(rewrite|set|if).' | head -6; echo '-- nginx -T without options'; nginx -T 2>/dev/null | grep -cE '^ *.?(rewrite|set|if) '
+- id: S09
+  what: -c with a blank in the path
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    return 204;
+    }
+
+    EOF_X
+    mkdir -p "$(dirname '/srv/my web/alt.conf')"
+    cat > '/srv/my web/alt.conf' <<'EOF_X'
+    pid /run/nginx.pid;
+    events {}
+    http {
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    # CVE-2026-42945, state vulnerable-set-after-rewrite
+    location /a/ {
+      rewrite ^/(.*)$ /new?c=1;
+      set $x $1;
+      return 200 ok;
+    }
+    # CVE-2026-9256, state vulnerable-redirect-flag
+    location /b/ {
+      rewrite ^/((.*))$ http://lab.invalid/$1$2 redirect;
+    }
+
+    }
+
+    }
+
+    EOF_X
+    /usr/sbin/nginx -c '/srv/my web/alt.conf'
+  prove: |
+    ps -e -o args= | grep -a 'nginx: master' | grep -v grep; echo '-- nginx -T with the options of the process'; nginx -c '/srv/my web/alt.conf' -T 2>/dev/null | grep -aE '^ *.?(rewrite|set|if).' | head -6; echo '-- nginx -T without options'; nginx -T 2>/dev/null | grep -cE '^ *.?(rewrite|set|if) '
+- id: S09b
+  what: -c with a letter outside ASCII in the path
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    return 204;
+    }
+
+    EOF_X
+    mkdir -p "$(dirname '/srv/büro/nginx.conf')"
+    cat > '/srv/büro/nginx.conf' <<'EOF_X'
+    pid /run/nginx.pid;
+    events {}
+    http {
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    # CVE-2026-42945, state vulnerable-set-after-rewrite
+    location /a/ {
+      rewrite ^/(.*)$ /new?c=1;
+      set $x $1;
+      return 200 ok;
+    }
+    # CVE-2026-9256, state vulnerable-redirect-flag
+    location /b/ {
+      rewrite ^/((.*))$ http://lab.invalid/$1$2 redirect;
+    }
+
+    }
+
+    }
+
+    EOF_X
+    /usr/sbin/nginx -c /srv/büro/nginx.conf
+  prove: |
+    ps -e -o args= | grep -a 'nginx: master' | grep -v grep; echo '-- nginx -T with the options of the process'; nginx -c /srv/büro/nginx.conf -T 2>/dev/null | grep -aE '^ *.?(rewrite|set|if).' | head -6; echo '-- nginx -T without options'; nginx -T 2>/dev/null | grep -cE '^ *.?(rewrite|set|if) '
+- id: S10
+  what: master_process off, -c
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    return 204;
+    }
+
+    EOF_X
+    mkdir -p "$(dirname '/etc/nginx/alt.conf')"
+    cat > '/etc/nginx/alt.conf' <<'EOF_X'
+    master_process off;
+    daemon off;
+    pid /run/nginx.pid;
+    events {}
+    http {
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    # CVE-2026-42945, state vulnerable-set-after-rewrite
+    location /a/ {
+      rewrite ^/(.*)$ /new?c=1;
+      set $x $1;
+      return 200 ok;
+    }
+    # CVE-2026-9256, state vulnerable-redirect-flag
+    location /b/ {
+      rewrite ^/((.*))$ http://lab.invalid/$1$2 redirect;
+    }
+
+    }
+
+    }
+
+    EOF_X
+    (/usr/sbin/nginx -c /etc/nginx/alt.conf >/dev/null 2>&1 &)
+  prove: |
+    ps -e -o args= | grep 'nginx' | grep -v grep; nginx -c /etc/nginx/alt.conf -T 2>/dev/null | grep -E '^ *(rewrite|set) '
+- id: S11
+  what: two instances, second with -c in one word
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    return 204;
+    }
+
+    EOF_X
+    mkdir -p "$(dirname '/etc/nginx/alt.conf')"
+    cat > '/etc/nginx/alt.conf' <<'EOF_X'
+    pid /run/two.pid;
+    events {}
+    http {
+    server {
+      listen 127.0.0.1:8090;
+      root /srv/web/html;
+    # CVE-2026-42945, state vulnerable-set-after-rewrite
+    location /a/ {
+      rewrite ^/(.*)$ /new?c=1;
+      set $x $1;
+      return 200 ok;
+    }
+    # CVE-2026-9256, state vulnerable-redirect-flag
+    location /b/ {
+      rewrite ^/((.*))$ http://lab.invalid/$1$2 redirect;
+    }
+
+    }
+
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+    /usr/sbin/nginx -c/etc/nginx/alt.conf
+  prove: |
+    ps -e -o args= | grep -a 'nginx: master' | grep -v grep; echo '-- nginx -T with the options of the process'; nginx -c/etc/nginx/alt.conf -T 2>/dev/null | grep -aE '^ *.?(rewrite|set|if).' | head -6; echo '-- nginx -T without options'; nginx -T 2>/dev/null | grep -cE '^ *.?(rewrite|set|if) '
+- id: S12
+  what: two instances, second from a copy named web, title kept
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    return 204;
+    }
+
+    EOF_X
+    mkdir -p "$(dirname '/etc/nginx/alt.conf')"
+    cat > '/etc/nginx/alt.conf' <<'EOF_X'
+    pid /run/two.pid;
+    events {}
+    http {
+    server {
+      listen 127.0.0.1:8090;
+      root /srv/web/html;
+    # CVE-2026-42945, state vulnerable-set-after-rewrite
+    location /a/ {
+      rewrite ^/(.*)$ /new?c=1;
+      set $x $1;
+      return 200 ok;
+    }
+    # CVE-2026-9256, state vulnerable-redirect-flag
+    location /b/ {
+      rewrite ^/((.*))$ http://lab.invalid/$1$2 redirect;
+    }
+
+    }
+
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+    cp /usr/sbin/nginx /usr/local/bin/web
+    /usr/local/bin/web -c /etc/nginx/alt.conf
+  prove: |
+    ps -e -o args= | grep -a 'nginx: master' | grep -v grep; echo '-- nginx -T with the options of the process'; nginx -c /etc/nginx/alt.conf -T 2>/dev/null | grep -aE '^ *.?(rewrite|set|if).' | head -6; echo '-- nginx -T without options'; nginx -T 2>/dev/null | grep -cE '^ *.?(rewrite|set|if) '
+- id: S12b
+  what: two instances, second from a copy named web, master_process off
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    return 204;
+    }
+
+    EOF_X
+    mkdir -p "$(dirname '/etc/nginx/alt.conf')"
+    cat > '/etc/nginx/alt.conf' <<'EOF_X'
+    master_process off;
+    daemon off;
+    pid /run/two.pid;
+    events {}
+    http {
+    server {
+      listen 127.0.0.1:8090;
+      root /srv/web/html;
+    # CVE-2026-42945, state vulnerable-set-after-rewrite
+    location /a/ {
+      rewrite ^/(.*)$ /new?c=1;
+      set $x $1;
+      return 200 ok;
+    }
+    # CVE-2026-9256, state vulnerable-redirect-flag
+    location /b/ {
+      rewrite ^/((.*))$ http://lab.invalid/$1$2 redirect;
+    }
+
+    }
+
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+    cp /usr/sbin/nginx /usr/local/bin/web
+    (/usr/local/bin/web -c /etc/nginx/alt.conf >/dev/null 2>&1 &)
+  prove: |
+    ps -e -o args= | grep -E 'nginx|web' | grep -v grep; nginx -c /etc/nginx/alt.conf -T 2>/dev/null | grep -E '^ *(rewrite|set) '
+- id: T01
+  what: -g "" (an empty shell variable) before -c
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    return 204;
+    }
+
+    EOF_X
+    mkdir -p "$(dirname '/etc/nginx/alt.conf')"
+    cat > '/etc/nginx/alt.conf' <<'EOF_X'
+    pid /run/nginx.pid;
+    events {}
+    http {
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    # CVE-2026-42945, state vulnerable-set-after-rewrite
+    location /a/ {
+      rewrite ^/(.*)$ /new?c=1;
+      set $x $1;
+      return 200 ok;
+    }
+    # CVE-2026-9256, state vulnerable-redirect-flag
+    location /b/ {
+      rewrite ^/((.*))$ http://lab.invalid/$1$2 redirect;
+    }
+
+    }
+
+    }
+
+    EOF_X
+    OPTS=
+    /usr/sbin/nginx -g "$OPTS" -c /etc/nginx/alt.conf
+  prove: |
+    ps -e -o args= | grep -a 'nginx: master' | grep -v grep; echo '-- nginx -T with the options of the process'; nginx -c /etc/nginx/alt.conf -T 2>/dev/null | grep -aE '^ *.?(rewrite|set|if).' | head -6; echo '-- nginx -T without options'; nginx -T 2>/dev/null | grep -cE '^ *.?(rewrite|set|if) '
+- id: T01b
+  what: -p '' before -c
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    return 204;
+    }
+
+    EOF_X
+    mkdir -p "$(dirname '/etc/nginx/alt.conf')"
+    cat > '/etc/nginx/alt.conf' <<'EOF_X'
+    pid /run/nginx.pid;
+    events {}
+    http {
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    # CVE-2026-42945, state vulnerable-set-after-rewrite
+    location /a/ {
+      rewrite ^/(.*)$ /new?c=1;
+      set $x $1;
+      return 200 ok;
+    }
+    # CVE-2026-9256, state vulnerable-redirect-flag
+    location /b/ {
+      rewrite ^/((.*))$ http://lab.invalid/$1$2 redirect;
+    }
+
+    }
+
+    }
+
+    EOF_X
+    /usr/sbin/nginx -p '' -c /etc/nginx/alt.conf
+  prove: |
+    ps -e -o args= | grep -a 'nginx: master' | grep -v grep; echo '-- nginx -T with the options of the process'; nginx -c /etc/nginx/alt.conf -T 2>/dev/null | grep -aE '^ *.?(rewrite|set|if).' | head -6; echo '-- nginx -T without options'; nginx -T 2>/dev/null | grep -cE '^ *.?(rewrite|set|if) '
+- id: T02
+  what: started with an empty environment, the process title is cut
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    return 204;
+    }
+
+    EOF_X
+    mkdir -p "$(dirname '/etc/nginx/alt.conf')"
+    cat > '/etc/nginx/alt.conf' <<'EOF_X'
+    pid /run/nginx.pid;
+    events {}
+    http {
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    # CVE-2026-42945, state vulnerable-set-after-rewrite
+    location /a/ {
+      rewrite ^/(.*)$ /new?c=1;
+      set $x $1;
+      return 200 ok;
+    }
+    # CVE-2026-9256, state vulnerable-redirect-flag
+    location /b/ {
+      rewrite ^/((.*))$ http://lab.invalid/$1$2 redirect;
+    }
+
+    }
+
+    }
+
+    EOF_X
+    env -i /usr/sbin/nginx -c /etc/nginx/alt.conf
+  prove: |
+    ps -e -o args= | grep -a 'nginx: master' | grep -v grep; echo '-- nginx -T with the options of the process'; nginx -c /etc/nginx/alt.conf -T 2>/dev/null | grep -aE '^ *.?(rewrite|set|if).' | head -6; echo '-- nginx -T without options'; nginx -T 2>/dev/null | grep -cE '^ *.?(rewrite|set|if) '
+- id: T03
+  what: the file named by -c was removed after the start
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    return 204;
+    }
+
+    EOF_X
+    mkdir -p "$(dirname '/run/gen/nginx.conf')"
+    cat > '/run/gen/nginx.conf' <<'EOF_X'
+    pid /run/nginx.pid;
+    events {}
+    http {
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    # CVE-2026-42945, state vulnerable-set-after-rewrite
+    location /a/ {
+      rewrite ^/(.*)$ /new?c=1;
+      set $x $1;
+      return 200 ok;
+    }
+    # CVE-2026-9256, state vulnerable-redirect-flag
+    location /b/ {
+      rewrite ^/((.*))$ http://lab.invalid/$1$2 redirect;
+    }
+
+    }
+
+    }
+
+    EOF_X
+    /usr/sbin/nginx -c /run/gen/nginx.conf
+    nginx -c /run/gen/nginx.conf -T 2>/dev/null | grep -E '^ *(rewrite|set) '
+    rm -r /run/gen
+  prove: |
+    ps -e -o args= | grep '[n]ginx: master'; echo "default file: $(nginx -T 2>/dev/null | grep -cE '^ *(rewrite|set|if) ') rules"
+- id: T04
+  what: -c in a directory only root can enter
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    return 204;
+    }
+
+    EOF_X
+    mkdir -p "$(dirname '/srv/priv/alt.conf')"
+    cat > '/srv/priv/alt.conf' <<'EOF_X'
+    pid /run/nginx.pid;
+    events {}
+    http {
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    # CVE-2026-42945, state vulnerable-set-after-rewrite
+    location /a/ {
+      rewrite ^/(.*)$ /new?c=1;
+      set $x $1;
+      return 200 ok;
+    }
+    # CVE-2026-9256, state vulnerable-redirect-flag
+    location /b/ {
+      rewrite ^/((.*))$ http://lab.invalid/$1$2 redirect;
+    }
+
+    }
+
+    }
+
+    EOF_X
+    chmod 700 /srv/priv
+    /usr/sbin/nginx -c /srv/priv/alt.conf
+  prove: |
+    ps -e -o args= | grep -a 'nginx: master' | grep -v grep; echo '-- nginx -T with the options of the process'; nginx -c /srv/priv/alt.conf -T 2>/dev/null | grep -aE '^ *.?(rewrite|set|if).' | head -6; echo '-- nginx -T without options'; nginx -T 2>/dev/null | grep -cE '^ *.?(rewrite|set|if) '
+- id: T05
+  what: nginx in a chroot
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    return 204;
+    }
+
+    EOF_X
+    mkdir -p /srv/jail/{usr/sbin,etc,run,var/log/nginx,var/lib/nginx,dev,usr/lib,usr/share/nginx} 2>/dev/null; for d in usr/sbin etc run var/log/nginx var/lib/nginx dev usr/lib usr/share/nginx; do mkdir -p /srv/jail/$d; done
+    cp /usr/sbin/nginx /srv/jail/usr/sbin/; cp -r /etc/nginx /etc/passwd /etc/group /etc/nsswitch.conf /srv/jail/etc/
+    ldd /usr/sbin/nginx | grep -oE '/[^ ]+' | while read l; do mkdir -p /srv/jail$(dirname $l); cp -L $l /srv/jail$l; done
+    cp -L /lib/x86_64-linux-gnu/libnss_files.so.2 /srv/jail/lib/x86_64-linux-gnu/ 2>/dev/null || true
+    rm -rf /srv/jail/etc/nginx/modules-enabled/*
+    touch /srv/jail/dev/null
+    mkdir -p "$(dirname '/srv/jail/etc/nginx/conf.d/lab.conf')"
+    cat > '/srv/jail/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    # CVE-2026-42945, state vulnerable-set-after-rewrite
+    location /a/ {
+      rewrite ^/(.*)$ /new?c=1;
+      set $x $1;
+      return 200 ok;
+    }
+    # CVE-2026-9256, state vulnerable-redirect-flag
+    location /b/ {
+      rewrite ^/((.*))$ http://lab.invalid/$1$2 redirect;
+    }
+
+    }
+
+    EOF_X
+    mkdir -p /srv/jail/srv/web/html
+    chroot /srv/jail /usr/sbin/nginx
+  prove: |
+    ps -e -o args= | grep '[n]ginx: master'; echo "root of the process: $(readlink /proc/$(cat /srv/jail/run/nginx.pid)/root)"; chroot /srv/jail /usr/sbin/nginx -T 2>/dev/null | grep -E '^ *(rewrite|set) '; echo "outside the chroot: $(nginx -T 2>/dev/null | grep -cE '^ *(rewrite|set|if) ') rules"
+- id: S25a
+  what: conf.d with mode 0700, the rule inside
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    # CVE-2026-42945, state vulnerable-set-after-rewrite
+    location /a/ {
+      rewrite ^/(.*)$ /new?c=1;
+      set $x $1;
+      return 200 ok;
+    }
+    # CVE-2026-9256, state vulnerable-redirect-flag
+    location /b/ {
+      rewrite ^/((.*))$ http://lab.invalid/$1$2 redirect;
+    }
+
+    }
+
+    EOF_X
+    chmod 700 /etc/nginx/conf.d
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: S25b
+  what: conf.d with mode 0711 (enter, not list)
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    # CVE-2026-42945, state vulnerable-set-after-rewrite
+    location /a/ {
+      rewrite ^/(.*)$ /new?c=1;
+      set $x $1;
+      return 200 ok;
+    }
+    # CVE-2026-9256, state vulnerable-redirect-flag
+    location /b/ {
+      rewrite ^/((.*))$ http://lab.invalid/$1$2 redirect;
+    }
+
+    }
+
+    EOF_X
+    chmod 711 /etc/nginx/conf.d
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: S25c
+  what: conf.d with mode 0744 (list, not enter)
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    # CVE-2026-42945, state vulnerable-set-after-rewrite
+    location /a/ {
+      rewrite ^/(.*)$ /new?c=1;
+      set $x $1;
+      return 200 ok;
+    }
+    # CVE-2026-9256, state vulnerable-redirect-flag
+    location /b/ {
+      rewrite ^/((.*))$ http://lab.invalid/$1$2 redirect;
+    }
+
+    }
+
+    EOF_X
+    chmod 744 /etc/nginx/conf.d
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: S26
+  what: included file 0640
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    # CVE-2026-42945, state vulnerable-set-after-rewrite
+    location /a/ {
+      rewrite ^/(.*)$ /new?c=1;
+      set $x $1;
+      return 200 ok;
+    }
+    # CVE-2026-9256, state vulnerable-redirect-flag
+    location /b/ {
+      rewrite ^/((.*))$ http://lab.invalid/$1$2 redirect;
+    }
+
+    }
+
+    EOF_X
+    chmod 640 /etc/nginx/conf.d/lab.conf
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: S27
+  what: configuration file of 12 MB, the rule at the end
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    { for i in $(seq 1 100); do cat /etc/nginx/mime.types | sed 's/^/# /' ; done; } > /tmp/pad; while [ $(stat -c %s /tmp/pad) -lt 12000000 ]; do cat /tmp/pad /tmp/pad > /tmp/pad2; mv /tmp/pad2 /tmp/pad; done
+    mkdir -p "$(dirname '/tmp/r')"
+    cat > '/tmp/r' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    # CVE-2026-42945, state vulnerable-set-after-rewrite
+    location /a/ {
+      rewrite ^/(.*)$ /new?c=1;
+      set $x $1;
+      return 200 ok;
+    }
+    # CVE-2026-9256, state vulnerable-redirect-flag
+    location /b/ {
+      rewrite ^/((.*))$ http://lab.invalid/$1$2 redirect;
+    }
+
+    }
+
+    EOF_X
+    cat /tmp/pad /tmp/r > /etc/nginx/conf.d/lab.conf; ls -l /etc/nginx/conf.d/lab.conf
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: S28
+  what: 1500 includes, the rule in the last
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    for i in $(seq 1000 2500); do echo "# $i" > /etc/nginx/conf.d/$i.conf; done
+    mkdir -p "$(dirname '/etc/nginx/conf.d/9999.conf')"
+    cat > '/etc/nginx/conf.d/9999.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    # CVE-2026-42945, state vulnerable-set-after-rewrite
+    location /a/ {
+      rewrite ^/(.*)$ /new?c=1;
+      set $x $1;
+      return 200 ok;
+    }
+    # CVE-2026-9256, state vulnerable-redirect-flag
+    location /b/ {
+      rewrite ^/((.*))$ http://lab.invalid/$1$2 redirect;
+    }
+
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: S29
+  what: bytes that are not UTF-8, in a comment and between the captures
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    { printf '# caf\351\n'; cat <<'EOF_X'
+    server {
+     listen 127.0.0.1:8080;
+     location /a/ { rewrite ^/(.*)$ /new?c=1;
+     set $x $1; return 200 ok; }
+    EOF_X
+    printf ' location /b/ { rewrite ^/((.*))$ http://lab.invalid/$1\351$2 redirect; }\n}\n'; } > /etc/nginx/conf.d/lab.conf
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: S30
+  what: -c only in a drop-in, nginx stopped
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    return 204;
+    }
+
+    EOF_X
+    mkdir -p "$(dirname '/etc/nginx/alt.conf')"
+    cat > '/etc/nginx/alt.conf' <<'EOF_X'
+    pid /run/nginx.pid;
+    events {}
+    http {
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    # CVE-2026-42945, state vulnerable-set-after-rewrite
+    location /a/ {
+      rewrite ^/(.*)$ /new?c=1;
+      set $x $1;
+      return 200 ok;
+    }
+    # CVE-2026-9256, state vulnerable-redirect-flag
+    location /b/ {
+      rewrite ^/((.*))$ http://lab.invalid/$1$2 redirect;
+    }
+
+    }
+
+    }
+
+    EOF_X
+    mkdir -p "$(dirname '/etc/systemd/system/nginx.service.d/o.conf')"
+    cat > '/etc/systemd/system/nginx.service.d/o.conf' <<'EOF_X'
+    [Service]
+    ExecStart=
+    ExecStart=/usr/sbin/nginx -c /etc/nginx/alt.conf
+    EOF_X
+  prove: |
+    ps -e -o args= | grep -a 'nginx: master' | grep -v grep; echo '-- nginx -T with the options of the process'; nginx -c /etc/nginx/alt.conf -T 2>/dev/null | grep -aE '^ *.?(rewrite|set|if).' | head -6; echo '-- nginx -T without options'; nginx -T 2>/dev/null | grep -cE '^ *.?(rewrite|set|if) '
+- id: S31
+  what: CR LF, tabs, arguments over several lines
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    location /a/ {
+     rewrite
+    @TAB@^/(.*)$
+    @TAB@/new?c=1
+    ;
+     set@TAB@$x
+    @TAB@$1 ;
+     return 200 ok;
+    }
+    location /b/ {
+     rewrite
+     ^/((.*))$
+     # comment inside
+     http://lab.invalid/$1$2
+     redirect;
+    }
+    }
+
+    EOF_X
+    sed -i 's/@TAB@/\t/g; s/$/\r/' /etc/nginx/conf.d/lab.conf
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: S32
+  what: a quote inside a word before and after the rules
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    add_header X-A a"b;
+    add_header X-C it's;
+    location /a/ {
+    rewrite ^/(.*)$ /new?c=1;
+    set $x $1;
+    }
+    location /b/ {
+    rewrite ^/((.*))$ http://lab.invalid/$1$2 redirect;
+    }
+    add_header X-B c"d;
+    add_header X-D that's;
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: S33
+  what: '# inside a word'
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    location /a/ {
+     rewrite ^/a#b/(.*)$ /new#x?c=1;
+     set $x y#$1;
+    }
+    location /b/ {
+     rewrite ^/#((.*))$ http://lab.invalid/#$1$2 redirect;
+    }
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: S34
+  what: escaped blank, semicolon, brace and quote in the pattern
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    location /a/ {
+     rewrite ^/a\ b/(.*)$ /new?c=1;
+     set $x a\ $1;
+    }
+    location /b/ {
+     rewrite ^/a\ b\;c\{d/((.*))$ http://lab.invalid/$1$2 redirect;
+    }
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: S35
+  what: directive names in quotes
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    "location" /a/ {
+     "rewrite" "^/(.*)$" '/new?c=1';
+     'set' $x "$1";
+    }
+    location /b/ {
+     "rewrite" ^/((.*))$ "http://lab.invalid/$1$2" redirect;
+    }
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: S36b
+  what: ${ in a pattern before the rules (nginx takes it as text, $ is no end of a word)
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    location ~ ^/z${y {
+    rewrite ^/(.*)$ /new?c=1;
+    set $x $1;
+    rewrite ^/((.*))$ http://lab.invalid/$1$2 redirect;
+     }
+    location /c/ { return 204; }
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: S38a
+  what: no http block at all
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: not exposed or unknown
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/nginx.conf')"
+    cat > '/etc/nginx/nginx.conf' <<'EOF_X'
+    pid /run/nginx.pid;
+    events {}
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: S38b
+  what: the main file is a link to a file elsewhere
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/srv/n.conf')"
+    cat > '/srv/n.conf' <<'EOF_X'
+    pid /run/nginx.pid;
+    events {}
+    http {
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    # CVE-2026-42945, state vulnerable-set-after-rewrite
+    location /a/ {
+      rewrite ^/(.*)$ /new?c=1;
+      set $x $1;
+      return 200 ok;
+    }
+    # CVE-2026-9256, state vulnerable-redirect-flag
+    location /b/ {
+      rewrite ^/((.*))$ http://lab.invalid/$1$2 redirect;
+    }
+
+    }
+
+    }
+
+    EOF_X
+    ln -sf /srv/n.conf /etc/nginx/nginx.conf
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: R01
+  what: quotes, capture in a word
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    location /a/ {
+     rewrite "^/(.*)$" '/new?c=1';
+     set $x "a-$1-b";
+    }
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: R02
+  what: line breaks in the quoted replacement
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    location /a/ {
+     rewrite ^/(.*)$ "/new
+    ?
+    c=1";
+     set $x "
+    $1
+    ";
+    }
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: R03
+  what: '? behind a backslash; 3900 characters'
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    location /a/ {
+     rewrite ^/(.*)$ /new\?%{c*3900};
+     set $x $1;
+    }
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: R03b
+  what: three arguments of 3000 characters (nginx refuses one above 4096 bytes)
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    location /a/ {
+     rewrite ^/(.*)$ /new?%{c*3000};
+     rewrite ^/(.*)$ /new?%{c*3000};
+     set $x $1$1%{d*3000};
+    }
+
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: R04a
+  what: 'capture on the right side of an if: = and !='
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    location /a/ {
+     rewrite ^/(.*)$ /new?c=1;
+     if ($uri != a$1) { return 204; }
+    }
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: R04b
+  what: capture behind if (-f
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    location /a/ {
+     rewrite ^/(.*)$ /new?c=1;
+     if (!-e /srv/$1) { return 204; }
+    }
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: R05
+  what: capture in the second rewrite without ?
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    location /a/ {
+     rewrite ^/(.*)$ /new?c=1;
+     rewrite ^/(.*)$ /x/$1 last;
+    }
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: R06
+  what: named group, number used
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    location /a/ {
+     rewrite ^/(?<rest>.*)$ /new?c=1;
+     set $x $1;
+    }
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: R07
+  what: $9, $10 and \$1
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    location /a/ {
+     rewrite ^/(a)(b)(c)(d)(e)(f)(g)(h)(.*)$ /new?c=1;
+     set $x $9;
+    }
+    location /b/ {
+     rewrite ^/(.*)$ /new?c=1;
+     set $x \$10;
+    }
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: R08
+  what: a rewrite that never matches first, set twice
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    location /a/ {
+     rewrite ^/never$ /x;
+     rewrite ^/(.*)$ /new?c=1;
+     set $x a;
+     set $x $1;
+    }
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: R09
+  what: set before the rewrite; flag last
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: not reachable, exposed tolerated
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    location /a/ {
+     set $x $1;
+     rewrite ^/(.*)$ /new?c=1 last;
+    }
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: R10a
+  what: rewrite with ?, then if; capture only in return
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: doubtful by the words
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    location /a/ {
+     rewrite ^/(.*)$ /new?c=1;
+     if ($uri ~ ^/(.*)$) { return 302 /$1; }
+    }
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: R10b
+  what: rewrite with ?, then set without a capture; capture in return
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: doubtful by the words
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    location /a/ {
+     rewrite ^/(.*)$ /new?c=1;
+     set $x y;
+     return 302 /$1;
+    }
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: R11
+  what: capture from map and server_name
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: doubtful by the words
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    map $uri $mapped { default ""; "~^/(.*)$" $1; }
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    location /a/ {
+     rewrite ^/(.*)$ /new?c=1;
+     set $x $mapped;
+    }
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: R14
+  what: rewrite in one file, set in another
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    location /a/ {
+     include snip/one.conf;
+     include snip/two.conf;
+    }
+    }
+
+    EOF_X
+    mkdir -p "$(dirname '/etc/nginx/snip/one.conf')"
+    cat > '/etc/nginx/snip/one.conf' <<'EOF_X'
+    rewrite ^/(.*)$ /new?c=1;
+    EOF_X
+    mkdir -p "$(dirname '/etc/nginx/snip/two.conf')"
+    cat > '/etc/nginx/snip/two.conf' <<'EOF_X'
+    set $x $1;
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: R15
+  what: masked values
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    location /a/ {
+     rewrite ^/(.*)$ /new?c=1;
+     set $session_id $1;
+    }
+    location /b/ {
+     rewrite ^/(.*)$ /new?c=1;
+     if ($arg_token = "lab-marker-if$1") { return 204; }
+    }
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: R16
+  what: password of a URL swallows ? and capture
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    location /a/ {
+     rewrite ^/(.*)$ http://u:p?x$1@lab.invalid/;
+     set $x http://u:$1@h/;
+    }
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: R16b
+  what: port and @ behind the ?
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    location /a/ {
+     rewrite ^/(.*)$ http://lab.invalid:8080?x=1@y;
+     set $x $1;
+    }
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: R17
+  what: only an if that uses the capture, rewrite with ? inside the if of an outer level
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    if ($host = a) {
+     rewrite ^/(.*)$ /new?c=1;
+    }
+    if (-f /x/$1) { return 204; }
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: O01
+  what: line break between the captures
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    location /b/ {
+     rewrite ^/((.*))$ "http://lab.invalid/$1
+
+    $2" redirect;
+    }
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: O02a
+  what: quotes, $2$1
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    location /b/ {
+     rewrite '^/((.*))$' "http://lab.invalid/$2-$1" redirect;
+    }
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: O02b
+  what: $1 and $3, 3900 characters apart
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    location /b/ {
+     rewrite ^/((a)(.*))$ http://lab.invalid/$1%{c*3900}$3 redirect;
+    }
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: O03
+  what: $10$20
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    location /b/ {
+     rewrite ^/((.*))$ http://lab.invalid/$10$20 redirect;
+    }
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: O04
+  what: \$1$2 and $1\$2
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    location /b/ {
+     rewrite ^/((.*))$ http://lab.invalid/\$1\$2 redirect;
+    }
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: O05
+  what: named groups, numbers used
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    location /b/ {
+     rewrite ^/(?<a>(?<b>.*))$ http://lab.invalid/$1$2 redirect;
+    }
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: O06
+  what: lookahead
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    location /b/ {
+     rewrite ^/(?=(.*))(.*)$ http://lab.invalid/$1$2 redirect;
+    }
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: O07a
+  what: captures as user and password
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    location /b/ {
+     rewrite ^/((.*))$ http://$1:$2@lab.invalid/ redirect;
+    }
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: O07b
+  what: captures behind token=
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    location /b/ {
+     rewrite ^/((.*))$ http://lab.invalid/?token=$1$2;
+    }
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: O08
+  what: $scheme and ?
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    location /b/ {
+     rewrite ^/((.*))$ $scheme://lab.invalid/$1$2;
+    }
+    location /c/ {
+     rewrite ^/((.*))$ /x?a=$1&b=$2 last;
+    }
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: O10a
+  what: one capture only
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: not exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    location /b/ {
+     rewrite ^/((.*))$ http://lab.invalid/$1 redirect;
+    }
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: O11
+  what: harmless first, real one in another server behind if
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    rewrite ^/a$ /b;
+    }
+    server {
+     listen 127.0.0.1:8099;
+     if ($host = x) {
+      rewrite ^/((.*))$ http://lab.invalid/$1$2 permanent;
+     }
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: O13
+  what: captures put together by set
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: not named by the vendor
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    location /b/ {
+     rewrite ^/((.*))$ /q;
+     set $a $1;
+     set $b $2;
+     rewrite ^ /x?$a$b;
+    }
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: S13
+  what: source build with its own prefix, started with -p /srv/site
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-source-1-28-3
+  make: |
+    mkdir -p "$(dirname '/usr/local/nginx/conf/nginx.conf')"
+    cat > '/usr/local/nginx/conf/nginx.conf' <<'EOF_X'
+    pid /run/nginx.pid;
+    events {}
+    http {
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    return 204;
+    }
+
+    }
+
+    EOF_X
+    mkdir -p "$(dirname '/srv/site/conf/nginx.conf')"
+    cat > '/srv/site/conf/nginx.conf' <<'EOF_X'
+    pid /run/src.pid;
+    events {}
+    http {
+    server {
+      listen 127.0.0.1:8090;
+      root /srv/web/html;
+    # CVE-2026-42945, state vulnerable-set-after-rewrite
+    location /a/ {
+      rewrite ^/(.*)$ /new?c=1;
+      set $x $1;
+      return 200 ok;
+    }
+    # CVE-2026-9256, state vulnerable-redirect-flag
+    location /b/ {
+      rewrite ^/((.*))$ http://lab.invalid/$1$2 redirect;
+    }
+
+    }
+
+    }
+
+    EOF_X
+    mkdir -p /srv/site/logs
+    /usr/local/nginx/sbin/nginx -p /srv/site
+  prove: |
+    ps -e -o args= | grep '[n]ginx: master'; /usr/local/nginx/sbin/nginx -v; /usr/local/nginx/sbin/nginx -p /srv/site -T 2>/dev/null | grep -E '^ *(rewrite|set) '; echo default: $(/usr/local/nginx/sbin/nginx -T 2>/dev/null | grep -cE '^ *(rewrite|set) ')
+- id: S14f
+  what: source build in /opt/nginx, no package, runs with the rules
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: affected and exposed
+  from: nginx-source-1-28-3
+  make: |
+    mkdir -p /opt; mv /usr/local/nginx /opt/nginx
+    mkdir -p "$(dirname '/opt/nginx/conf/nginx.conf')"
+    cat > '/opt/nginx/conf/nginx.conf' <<'EOF_X'
+    pid /run/src.pid;
+    events {}
+    http {
+    server {
+      listen 127.0.0.1:8090;
+      root /srv/web/html;
+    # CVE-2026-42945, state vulnerable-set-after-rewrite
+    location /a/ {
+      rewrite ^/(.*)$ /new?c=1;
+      set $x $1;
+      return 200 ok;
+    }
+    # CVE-2026-9256, state vulnerable-redirect-flag
+    location /b/ {
+      rewrite ^/((.*))$ http://lab.invalid/$1$2 redirect;
+    }
+
+    }
+
+    }
+
+    EOF_X
+    /opt/nginx/sbin/nginx -p /opt/nginx
+  prove: |
+    dpkg-query -W -f '${Package} ${Version} ${db:Status-Status}\n' 'nginx*' 2>/dev/null; ps -e -o args= | grep '[n]ginx: master'; /opt/nginx/sbin/nginx -v; /opt/nginx/sbin/nginx -p /opt/nginx -T 2>/dev/null | grep -E '^ *(rewrite|set) '
+- id: S15
+  what: package on hold
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    # CVE-2026-42945, state vulnerable-set-after-rewrite
+    location /a/ {
+      rewrite ^/(.*)$ /new?c=1;
+      set $x $1;
+      return 200 ok;
+    }
+    # CVE-2026-9256, state vulnerable-redirect-flag
+    location /b/ {
+      rewrite ^/((.*))$ http://lab.invalid/$1$2 redirect;
+    }
+
+    }
+
+    EOF_X
+    apt-mark hold nginx nginx-common
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    dpkg-query -W -f '${Package} ${Version} ${Status}\n' 'nginx*'
+    nginx -t 2>&1 | tail -2; echo '-- processes'; ps -e -o args= | grep '[n]ginx: master' ; echo '-- rules nginx reads'; nginx -T 2>/dev/null | grep -nE '^ *.?(rewrite|set|if)' | head -8
+- id: S17
+  what: affected package removed, not purged
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: no finding
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    # CVE-2026-42945, state vulnerable-set-after-rewrite
+    location /a/ {
+      rewrite ^/(.*)$ /new?c=1;
+      set $x $1;
+      return 200 ok;
+    }
+    # CVE-2026-9256, state vulnerable-redirect-flag
+    location /b/ {
+      rewrite ^/((.*))$ http://lab.invalid/$1$2 redirect;
+    }
+
+    }
+
+    EOF_X
+    dpkg -r nginx nginx-common >/dev/null 2>&1
+  prove: |
+    dpkg-query -W -f '${Package} ${Version} ${db:Status-Status}\n' 'nginx*' 2>/dev/null; ps -e -o args= | grep '[n]ginx: master'; command -v nginx || echo no nginx binary
+- id: S37
+  what: file changed after the start, no reload
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: exposed in memory
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    # CVE-2026-42945, state vulnerable-set-after-rewrite
+    location /a/ {
+      rewrite ^/(.*)$ /new?c=1;
+      set $x $1;
+      return 200 ok;
+    }
+    # CVE-2026-9256, state vulnerable-redirect-flag
+    location /b/ {
+      rewrite ^/((.*))$ http://lab.invalid/$1$2 redirect;
+    }
+
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    return 204;
+    }
+
+    EOF_X
+  prove: |
+    dpkg-query -W -f '${Package} ${Version} ${db:Status-Status}\n' 'nginx*' 2>/dev/null; ps -e -o args= | grep '[n]ginx: master'; stat -c 'file changed %z' /etc/nginx/conf.d/lab.conf; echo "process started $(ps -o lstart= -p $(cat /run/nginx.pid))"; echo "on disk: $(nginx -T 2>/dev/null | grep -cE '^ *(rewrite|set) ') rules"
+- id: S39
+  what: marker strings in every nginx field that can hold a secret
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: no marker in a report
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    upstream u { server 127.0.0.1:9; }
+    map $arg_k $m { default 0; lab-marker-map 1; }
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    location /a/ {
+     rewrite ^/(.*)$ http://u:lab-marker-url@h.invalid/new?c=1&key=lab-marker-query;
+     set $x lab-marker-set;
+     set $token lab-marker-settoken;
+     if ($arg_token = lab-marker-if) { return 200 lab-marker-return; }
+     if ($http_authorization != "Basic lab-marker-basic") { return 401; }
+     proxy_set_header Authorization "Bearer lab-marker-header";
+     proxy_set_header X-Api-Key lab-marker-apikey;
+     proxy_pass http://127.0.0.1:9/x?token=lab-marker-proxyquery;
+     }
+     location /lab-marker-location/ { auth_basic lab-marker-realm; }
+     # CVE-2026-42945, state vulnerable-set-after-rewrite
+    location /m/ {
+      rewrite ^/(.*)$ /new?c=1;
+      set $x $1;
+      return 200 ok;
+    }
+    # CVE-2026-9256, state vulnerable-redirect-flag
+    location /b/ {
+      rewrite ^/((.*))$ http://lab.invalid/$1$2 redirect;
+    }
+
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+  prove: |
+    nginx -t 2>&1 | tail -1; nginx -T 2>/dev/null | grep -o 'lab-marker-[a-z]*' | sort -u | tr '\n' ' '
+- id: S39b
+  what: the same, and the parse fails at a quote that is not closed
+  cves:
+  - CVE-2026-42945
+  - CVE-2026-9256
+  truth: no marker in a report
+  from: nginx-both-packaged-default
+  make: |
+    rm -f /etc/nginx/sites-enabled/default
+    mkdir -p /srv/web/html
+    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
+    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
+    upstream u { server 127.0.0.1:9; }
+    map $arg_k $m { default 0; lab-marker-map 1; }
+    server {
+      listen 127.0.0.1:8080;
+      root /srv/web/html;
+    location /a/ {
+     rewrite ^/(.*)$ http://u:lab-marker-url@h.invalid/new?c=1&key=lab-marker-query;
+     set $x lab-marker-set;
+     set $token lab-marker-settoken;
+     if ($arg_token = lab-marker-if) { return 200 lab-marker-return; }
+     if ($http_authorization != "Basic lab-marker-basic") { return 401; }
+     proxy_set_header Authorization "Bearer lab-marker-header";
+     proxy_set_header X-Api-Key lab-marker-apikey;
+     proxy_pass http://127.0.0.1:9/x?token=lab-marker-proxyquery;
+     }
+     location /lab-marker-location/ { auth_basic lab-marker-realm; }
+     # CVE-2026-42945, state vulnerable-set-after-rewrite
+    location /m/ {
+      rewrite ^/(.*)$ /new?c=1;
+      set $x $1;
+      return 200 ok;
+    }
+    # CVE-2026-9256, state vulnerable-redirect-flag
+    location /b/ {
+      rewrite ^/((.*))$ http://lab.invalid/$1$2 redirect;
+    }
+
+    }
+
+    EOF_X
+    /usr/sbin/nginx -g 'daemon on; master_process on;'
+        echo 'proxy_set_header X-Api-Key "lab-marker-open;' > /etc/nginx/conf.d/z.conf
+  prove: |
+    nginx -t 2>&1 | tail -1; nginx -T 2>/dev/null | grep -o 'lab-marker-[a-z]*' | sort -u | tr '\n' ' '
+- id: P01
+  what: php7.3-fpm fixed, php7.2-fpm 7.2.23 of packages.sury.org beside it (entry only)
+  cves:
+  - CVE-2019-11043
+  truth: affected
+  from: php-fixed-package
+  make: |
+    mkdir -p /tmp/f/php7.2-fpm/DEBIAN; printf '%s\n' 'Package: php7.2-fpm' 'Source: php7.2' 'Version: 7.2.23-1+0~20190901.26+debian10~1.gbp1' 'Architecture: amd64' 'Maintainer: lab <lab@invalid>' 'Description: package entry for a test, without a program' > /tmp/f/php7.2-fpm/DEBIAN/control; dpkg-deb -b /tmp/f/php7.2-fpm /tmp/php7.2-fpm.deb >/dev/null; dpkg -i /tmp/php7.2-fpm.deb >/dev/null
+  prove: |
+    . /etc/os-release; echo "$ID $VERSION_ID"; dpkg-query -W -f '${Package} ${Version} source=${source:Package} ${Status}\n' 'php*-fpm' 'php*-cli' 2>/dev/null | grep -v not-installed;
+- id: P02a
+  what: php7.3-fpm on hold
+  cves:
+  - CVE-2019-11043
+  truth: affected
+  from: php-pattern-of-red-hat
+  make: |
+    apt-mark hold php7.3-fpm
+  prove: |
+    . /etc/os-release; echo "$ID $VERSION_ID"; dpkg-query -W -f '${Package} ${Version} source=${source:Package} ${Status}\n' 'php*-fpm' 'php*-cli' 2>/dev/null | grep -v not-installed; php-fpm7.3 -v | head -1
+- id: P02b
+  what: php7.3-fpm removed, not purged
+  cves:
+  - CVE-2019-11043
+  truth: no finding
+  from: php-pattern-of-red-hat
+  make: |
+    dpkg -r php7.3-fpm >/dev/null 2>&1
+  prove: |
+    . /etc/os-release; echo "$ID $VERSION_ID"; dpkg-query -W -f '${Package} ${Version} source=${source:Package} ${Status}\n' 'php*-fpm' 'php*-cli' 2>/dev/null | grep -v not-installed; ls /usr/sbin/php-fpm7.3 2>&1
+- id: P05a
+  what: php5.6-fpm 5.6.40-12 of packages.sury.org on Debian 10 (entry only)
+  cves:
+  - CVE-2019-11043
+  truth: 'affected: Debian fixed 5.6.40 too (DLA-1970-1)'
+  from: php-package-absent
+  make: |
+    mkdir -p /tmp/f/php5.6-fpm/DEBIAN; printf '%s\n' 'Package: php5.6-fpm' 'Source: php5.6' 'Version: 5.6.40-12+0~20190902.16+debian10~1.gbp1' 'Architecture: amd64' 'Maintainer: lab <lab@invalid>' 'Description: package entry for a test, without a program' > /tmp/f/php5.6-fpm/DEBIAN/control; dpkg-deb -b /tmp/f/php5.6-fpm /tmp/php5.6-fpm.deb >/dev/null; dpkg -i /tmp/php5.6-fpm.deb >/dev/null
+  prove: |
+    . /etc/os-release; echo "$ID $VERSION_ID"; dpkg-query -W -f '${Package} ${Version} source=${source:Package} ${Status}\n' 'php*-fpm' 'php*-cli' 2>/dev/null | grep -v not-installed;
+- id: P05b
+  what: php7.0-fpm 7.0.33-0+deb9u5, kept on Debian 10 after the upgrade (entry only)
+  cves:
+  - CVE-2019-11043
+  truth: affected
+  from: php-package-absent
+  make: |
+    mkdir -p /tmp/f/php7.0-fpm/DEBIAN; printf '%s\n' 'Package: php7.0-fpm' 'Source: php7.0' 'Version: 7.0.33-0+deb9u5' 'Architecture: amd64' 'Maintainer: lab <lab@invalid>' 'Description: package entry for a test, without a program' > /tmp/f/php7.0-fpm/DEBIAN/control; dpkg-deb -b /tmp/f/php7.0-fpm /tmp/php7.0-fpm.deb >/dev/null; dpkg -i /tmp/php7.0-fpm.deb >/dev/null
+  prove: |
+    . /etc/os-release; echo "$ID $VERSION_ID"; dpkg-query -W -f '${Package} ${Version} source=${source:Package} ${Status}\n' 'php*-fpm' 'php*-cli' 2>/dev/null | grep -v not-installed;
+- id: P07
+  what: php7.3-fpm 7.3.11~rc1 (entry only)
+  cves:
+  - CVE-2019-11043
+  truth: affected or unknown
+  from: php-package-absent
+  make: |
+    mkdir -p /tmp/f/php7.3-fpm/DEBIAN; printf '%s\n' 'Package: php7.3-fpm' 'Source: php7.3' 'Version: 7.3.11~rc1-1' 'Architecture: amd64' 'Maintainer: lab <lab@invalid>' 'Description: package entry for a test, without a program' > /tmp/f/php7.3-fpm/DEBIAN/control; dpkg-deb -b /tmp/f/php7.3-fpm /tmp/php7.3-fpm.deb >/dev/null; dpkg -i /tmp/php7.3-fpm.deb >/dev/null
+  prove: |
+    . /etc/os-release; echo "$ID $VERSION_ID"; dpkg-query -W -f '${Package} ${Version} source=${source:Package} ${Status}\n' 'php*-fpm' 'php*-cli' 2>/dev/null | grep -v not-installed;
+- id: P11
+  what: FPM stopped, no web server on the machine
+  cves:
+  - CVE-2019-11043
+  truth: exposed or unknown
+  from: php-pattern-of-red-hat
+  make: |
+    rm -rf /etc/nginx; dpkg --purge --force-all nginx nginx-common >/dev/null 2>&1 || true
+  prove: |
+    . /etc/os-release; echo "$ID $VERSION_ID"; dpkg-query -W -f '${Package} ${Version} source=${source:Package} ${Status}\n' 'php*-fpm' 'php*-cli' 2>/dev/null | grep -v not-installed; ps -e -o args= | grep -c '[p]hp-fpm: master'
+- id: P13
+  what: marker strings in a pool file, php.ini and fastcgi_param
+  cves:
+  - CVE-2019-11043
+  truth: no marker in a report
+  from: php-pattern-of-red-hat
+  make: |
+    mkdir -p "$(dirname '/etc/php/7.3/fpm/pool.d/z.conf')"
+    cat > '/etc/php/7.3/fpm/pool.d/z.conf' <<'EOF_X'
+    [z]
+    user=www-data
+    listen=/run/z.sock
+    pm=static
+    pm.max_children=1
+    env[DB_PASSWORD]=lab-marker-pool
+    php_admin_value[mysqli.default_pw]=lab-marker-admin
+    EOF_X
+    echo 'mysqli.default_pw = lab-marker-ini' >> /etc/php/7.3/fpm/php.ini
+    mkdir -p "$(dirname '/etc/nginx/conf.d/m.conf')"
+    cat > '/etc/nginx/conf.d/m.conf' <<'EOF_X'
+    server { listen 127.0.0.1:8088; location / { fastcgi_param DB_PASSWORD lab-marker-param; fastcgi_param X lab-marker-x; return 200 lab-marker-body; if ($arg_token = lab-marker-if) { return 403; } } }
+    EOF_X
+  prove: |
+    php-fpm7.3 -tt 2>&1 | grep -c lab-marker; nginx -T 2>/dev/null | grep -c lab-marker
+- id: Q11
+  what: 'marker strings in squid.conf: cache_peer login, cachemgr_passwd'
+  cves:
+  - CVE-2025-62168
+  truth: no marker in a report
+  from: squid-packaged-default
+  make: |
+    printf 'cache_peer p.invalid parent 3128 0 login=u:lab-marker-peer\ncachemgr_passwd lab-marker-mgr all\n' >> /etc/squid/squid.conf
+  prove: |
+    squid -k parse 2>&1 | grep -c lab-marker
+- id: Q02
+  what: squid on hold
+  cves:
+  - CVE-2025-62168
+  truth: affected
+  from: squid-packaged-default
+  make: |
+    apt-mark hold squid
+  prove: |
+    dpkg-query -W -f '${Package} ${Version} ${Status}\n' squid
+- id: Q02b
+  what: squid removed, not purged
+  cves:
+  - CVE-2025-62168
+  truth: no finding
+  from: squid-packaged-default
+  make: |
+    dpkg -r squid >/dev/null 2>&1
+  prove: |
+    dpkg-query -W -f '${Package} ${Version} ${Status}\n' squid; ls /usr/sbin/squid 2>&1

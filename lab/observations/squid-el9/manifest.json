@@ -1,0 +1,151 @@
+{
+  "fixture": "squid-el9",
+  "family": "rpm",
+  "proves": "vulnerable default on RHEL 9.6, and only root and the group can read squid.conf",
+  "note": "Listener ports on 127.0.0.11 belong to Docker's embedded DNS and change on every start. Process ids change too.",
+  "commands": [
+    {
+      "name": "os-release",
+      "argv": [
+        "cat",
+        "/etc/os-release"
+      ],
+      "exit_code": 0,
+      "stdout": "cmd/os-release.stdout"
+    },
+    {
+      "name": "packages",
+      "argv": [
+        "rpm",
+        "-qa",
+        "--qf",
+        "%{NAME}\\t%{EPOCHNUM}\\t%{VERSION}\\t%{RELEASE}\\t%{ARCH}\\t%{SOURCERPM}\\n"
+      ],
+      "exit_code": 0,
+      "note": "columns: name, epoch (0 when unset), version, release, architecture, source rpm. gpg-pubkey rows are keys, not packages. The database itself is /var/lib/rpm/rpmdb.sqlite (binary, not copied).",
+      "stdout": "cmd/packages.stdout"
+    },
+    {
+      "name": "rpmdb-files",
+      "argv": [
+        "ls",
+        "-l",
+        "/var/lib/rpm"
+      ],
+      "exit_code": 0,
+      "stdout": "cmd/rpmdb-files.stdout"
+    },
+    {
+      "name": "pkg-squid",
+      "argv": [
+        "rpm",
+        "-qi",
+        "squid"
+      ],
+      "exit_code": 0,
+      "note": "the package's header as rpm prints it",
+      "stdout": "cmd/pkg-squid.stdout"
+    },
+    {
+      "name": "ss-lntu",
+      "argv": [
+        "ss",
+        "-H",
+        "-lntu"
+      ],
+      "exit_code": 0,
+      "note": "the command in the SPEC fact catalogue",
+      "stdout": "cmd/ss-lntu.stdout"
+    },
+    {
+      "name": "ss-lntup",
+      "argv": [
+        "ss",
+        "-H",
+        "-lntup"
+      ],
+      "exit_code": 0,
+      "note": "with process names (needs root)",
+      "stdout": "cmd/ss-lntup.stdout"
+    },
+    {
+      "name": "systemctl-is-enabled-squid.service",
+      "argv": [
+        "systemctl",
+        "is-enabled",
+        "squid.service"
+      ],
+      "exit_code": 0,
+      "stdout": "cmd/systemctl-is-enabled-squid.service.stdout"
+    },
+    {
+      "name": "systemctl-is-active-squid.service",
+      "argv": [
+        "systemctl",
+        "is-active",
+        "squid.service"
+      ],
+      "exit_code": 1,
+      "stderr": "cmd/systemctl-is-active-squid.service.stderr"
+    },
+    {
+      "name": "unit-symlinks",
+      "argv": [
+        "sh",
+        "-c",
+        "for d in /etc/systemd/system/*.wants; do [ -d \"$d\" ] || continue; for l in \"$d\"/*; do [ -L \"$l\" ] && printf '%s -> %s\\n' \"$l\" \"$(readlink \"$l\")\"; done; done"
+      ],
+      "exit_code": 0,
+      "note": "enablement symlinks, the fallback source for unit.enabled",
+      "stdout": "cmd/unit-symlinks.stdout"
+    },
+    {
+      "name": "unit-file-squid.service",
+      "argv": [
+        "sh",
+        "-c",
+        "for p in /etc/systemd/system /usr/lib/systemd/system /lib/systemd/system; do [ -e \"$p/squid.service\" ] && echo \"$p/squid.service\"; done; true"
+      ],
+      "exit_code": 0,
+      "note": "where the unit file exists",
+      "stdout": "cmd/unit-file-squid.service.stdout"
+    },
+    {
+      "name": "ps",
+      "argv": [
+        "ps",
+        "-e",
+        "-o",
+        "pid,ppid,user,comm,args"
+      ],
+      "exit_code": 0,
+      "stdout": "cmd/ps.stdout"
+    }
+  ],
+  "files": [
+    {
+      "path": "/etc/os-release",
+      "exists": true,
+      "mode": "0777",
+      "size": 21,
+      "type": "symbolic link",
+      "symlink_to": "../usr/lib/os-release"
+    },
+    {
+      "path": "/etc/squid/squid.conf",
+      "exists": true,
+      "mode": "0640",
+      "size": 2488,
+      "type": "regular file",
+      "copy": "files/etc/squid/squid.conf"
+    },
+    {
+      "path": "/etc/sysconfig/squid",
+      "exists": true,
+      "mode": "0644",
+      "size": 100,
+      "type": "regular file",
+      "copy": "files/etc/sysconfig/squid"
+    }
+  ]
+}
