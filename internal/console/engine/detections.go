@@ -13,6 +13,7 @@ import (
 	"provaset/internal/content"
 	"provaset/internal/eval"
 	"provaset/internal/model"
+	"provaset/internal/origin"
 	"provaset/internal/rows"
 )
 
@@ -29,6 +30,8 @@ type searchList struct {
 	platforms, packages, products, groups, types, tags []string
 	files                                              []rows.ListedFile
 	words                                              *content.Words
+	// through has the detection that answers for a CVE among its aliases.
+	through map[string]string
 }
 
 // searchEntry is one id. There are sixty thousand and more, so it holds
@@ -157,7 +160,7 @@ func newSearchList(a *activeSet) *searchList {
 		products, tags, moreInText []string
 	}
 	owns := map[string]*own{}
-	through := map[string]string{}
+	l.through = map[string]string{}
 	for i, det := range a.set.Detections {
 		o := &own{det: det, row: a.rows[i]}
 		if t := det.Taxonomy; t != nil {
@@ -168,8 +171,8 @@ func newSearchList(a *activeSet) *searchList {
 		o.moreInText = det.Aliases
 		owns[det.ID] = o
 		for _, id := range det.OtherCVEs() {
-			if through[id] == "" {
-				through[id] = det.ID
+			if l.through[id] == "" {
+				l.through[id] = det.ID
 			}
 		}
 		platforms.add(o.row.Platforms...)
@@ -234,7 +237,7 @@ func newSearchList(a *activeSet) *searchList {
 			delete(owns, e.id)
 			continue
 		}
-		e.through = through[e.id]
+		e.through = l.through[e.id]
 		l.entries = append(l.entries, e)
 	}
 	for _, o := range owns {
@@ -628,6 +631,11 @@ func (c *Content) Detection(ctx context.Context, p core.Principal, id string) (c
 	}
 	l := a.list()
 	i, ok := l.byID[id]
+	if by := l.through[id]; !ok && by != "" {
+		// No version data names the CVE. The detection is all there is.
+		id = by
+		i, ok = l.byID[id]
+	}
 	if !ok {
 		if a.catalogue != nil {
 			for _, t := range a.catalogue.TakenBack {
@@ -838,7 +846,9 @@ func feedsOf(bundles []model.BundleInfo) []core.FeedStatus {
 			f.ApprovedBy = append(f.ApprovedBy, b.ApprovedBy)
 		}
 		if b.Kind == model.BundleRows {
-			f.Platforms = append(f.Platforms, strings.TrimSpace(b.Distro+" "+b.Release))
+			if !origin.Developing(b.Release) { // no machine runs the line that a distribution develops on
+				f.Platforms = append(f.Platforms, strings.TrimSpace(b.Distro+" "+b.Release))
+			}
 			if b.Complete == nil || !*b.Complete {
 				problem(b.Path + ": the feed was not read in full, so a flaw without a row can still affect a machine")
 			}
@@ -872,7 +882,9 @@ func rowsStatus(bundles []model.BundleInfo) *core.RowsStatus {
 		if out == nil {
 			out = &core.RowsStatus{}
 		}
-		out.Platforms++
+		if !origin.Developing(b.Release) {
+			out.Platforms++
+		}
 		who = append(who, b.ApprovedBy)
 		if out.ReadAt.IsZero() || b.FeedTime.Before(out.ReadAt) {
 			out.ReadAt = b.FeedTime

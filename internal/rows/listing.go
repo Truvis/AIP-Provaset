@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"provaset/internal/model"
+	"provaset/internal/origin"
 )
 
 // Listing is every CVE that the files can make a finding of, for a list that
@@ -45,6 +46,12 @@ type ListedFile struct {
 	Lists bool
 }
 
+// releases are the files about releases. The line that a distribution develops
+// on helps to judge a build, and no machine is said to run it.
+func (d *Data) releases() []*table {
+	return slices.DeleteFunc(slices.Clone(d.tables), func(t *table) bool { return origin.Developing(t.File.Entry.Release) })
+}
+
 // Listing goes through all rows once. With two million of them that takes
 // about a second, so a caller keeps the result.
 func (d *Data) Listing() *Listing {
@@ -52,6 +59,7 @@ func (d *Data) Listing() *Listing {
 	if d == nil {
 		return l
 	}
+	tables := d.releases()
 	type row struct {
 		id   ID
 		rest uint64 // file, package and whether a fixed version exists
@@ -62,7 +70,7 @@ func (d *Data) Listing() *Listing {
 		fileShift = 40
 	)
 	numbers := map[string]uint32{}
-	for _, t := range d.tables {
+	for _, t := range tables {
 		for _, lines := range t.File.packages {
 			numbers[lines[0].name] = 0
 		}
@@ -75,11 +83,11 @@ func (d *Data) Listing() *Listing {
 		numbers[name] = uint32(i)
 	}
 	total := 0
-	for _, t := range d.tables {
+	for _, t := range tables {
 		total += t.File.Rows
 	}
 	all := make([]row, 0, total)
-	for i, t := range d.tables {
+	for i, t := range tables {
 		e := t.File.Entry
 		l.Files = append(l.Files, ListedFile{Distro: e.Distro, Release: e.Release, Feed: e.Feed, FeedTime: e.FeedTime, URL: e.URL, Licence: e.Licence, Complete: e.Complete != nil && *e.Complete})
 		for _, lines := range t.File.packages {

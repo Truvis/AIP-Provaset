@@ -116,18 +116,42 @@ func openStates() []core.FindingState {
 // searchCVE answers the question whether a flaw is on the machines.
 func (s *Server) searchCVE(ctx context.Context, r *Request, id string) (*cveAnswer, error) {
 	services, p := s.opts.Services, r.Principal
-	out := &cveAnswer{ID: id, Href: "/detections/" + id, Record: "https://www.cve.org/CVERecord?id=" + id, Covered: true}
+	out := &cveAnswer{ID: id, Record: "https://www.cve.org/CVERecord?id=" + id, Covered: true}
 	det, err := services.Content.Detection(ctx, p, id)
 	if errors.Is(err, core.ErrNotFound) {
 		out.Covered = false
 	} else if err != nil {
 		return nil, err
 	}
+	// Another detection can have the CVE among its aliases. The machines are
+	// then among the findings of that one, and "no open finding" would be wrong.
+	by, more := id, ""
+	switch other := det.Row.AnsweredBy; {
+	case other != "":
+		own, err := services.Findings.Total(ctx, p, core.FindingFilter{DetectionID: id, States: openStates()})
+		if err != nil {
+			return nil, err
+		}
+		if own.N > 0 {
+			more = " In other packages the detection " + core.Visible(other, 60) + " answers for it."
+			break
+		}
+		if det, err = services.Content.Detection(ctx, p, other); err != nil {
+			return nil, err
+		}
+		by = other
+	case out.Covered && det.Row.ID != id:
+		by = det.Row.ID
+	}
+	if by != id {
+		more = " The detection " + core.Visible(by, 60) + " answers for this CVE too."
+	}
+	out.Href = "/detections/" + url.PathEscape(by)
 	state, err := services.Dashboard.State(ctx, p)
 	if err != nil {
 		return nil, err
 	}
-	f := core.FindingFilter{DetectionID: id, States: openStates()}
+	f := core.FindingFilter{DetectionID: by, States: openStates()}
 	list, err := services.Findings.List(ctx, p, f, core.SortFindingUrgency, core.Descending, core.Page{Limit: core.MaxPageSize})
 	if err != nil {
 		return nil, err
@@ -145,6 +169,7 @@ func (s *Server) searchCVE(ctx context.Context, r *Request, id string) (*cveAnsw
 			if state.NotChecked > 0 {
 				out.Text += plural(state.NotChecked, " 1 was not, so this says nothing about it.", " %s were not, so this says nothing about them.")
 			}
+			out.Text += more
 			out.Detection = howItChecks(det)
 		}
 		return out, nil
@@ -162,7 +187,7 @@ func (s *Server) searchCVE(ctx context.Context, r *Request, id string) (*cveAnsw
 		}
 	}
 	out.Shown, out.Lead, out.Text = cveWords(id, numbers, accepted, state)
-	out.Text = core.Visible(strings.TrimSuffix(out.Title, "."), 300) + ". " + out.Text
+	out.Text = core.Visible(strings.TrimSuffix(out.Title, "."), 300) + ". " + out.Text + more
 	sortForWork(list.Items)
 	for _, x := range list.Items[:min(len(list.Items), searchCVE)] {
 		h := newHost(x.Machine.Name, "/findings/"+x.ID)
@@ -173,7 +198,7 @@ func (s *Server) searchCVE(ctx context.Context, r *Request, id string) (*cveAnsw
 		out.Rows = append(out.Rows, row)
 	}
 	out.All = address("/findings", core.EncodeFindingFilter(f))
-	fixes, err := services.Findings.Fixes(ctx, p, ofUpdates(core.FindingFilter{DetectionID: id, States: []core.FindingState{core.FindingOpen}}), core.Page{Limit: searchRows})
+	fixes, err := services.Findings.Fixes(ctx, p, ofUpdates(core.FindingFilter{DetectionID: by, States: []core.FindingState{core.FindingOpen}}), core.Page{Limit: searchRows})
 	if err != nil {
 		return nil, err
 	}

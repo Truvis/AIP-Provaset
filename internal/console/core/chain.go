@@ -101,6 +101,8 @@ func ChainOf(f *model.Finding, det *model.Detection, os string) Chain {
 		version.Outcome = ChainUnknown
 		if f.Verdict == model.VerdictPotential {
 			version.Reads = append(version.Reads, rest...)
+		} else {
+			version.Text = WhyNotCompared(f)
 		}
 		c.Links = []ChainLink{version}
 		return c
@@ -194,6 +196,16 @@ func ChainOf(f *model.Finding, det *model.Detection, os string) Chain {
 	}
 	c.Links = append(c.Links, condition, mitigation)
 	return c
+}
+
+// WhyNotCompared says why nobody can tell from its version whether an installed
+// package has the fix: no data for the release, a build that is from somewhere
+// else, a feed without an answer. The scanner puts the reason first.
+func WhyNotCompared(f *model.Finding) string {
+	if f == nil || f.Verdict != model.VerdictVersionUnknown || len(f.Notes) == 0 {
+		return ""
+	}
+	return Visible(strings.TrimSuffix(strings.TrimSpace(f.Notes[0]), "."), 500) + "."
 }
 
 // factName is how an expression names a fact: the part before the first dot

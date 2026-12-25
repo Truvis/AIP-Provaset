@@ -350,15 +350,14 @@ type Statement struct {
 	FeedTime     time.Time
 }
 
-// Statements returns what the files say about one CVE, by platform and
-// package.
+// Statements returns what the files say about one CVE, by release and package.
 func (d *Data) Statements(id string) []Statement {
 	c, ok := ParseCVE(id)
 	if d == nil || !ok {
 		return nil
 	}
 	var out []Statement
-	for _, t := range d.tables {
+	for _, t := range d.releases() {
 		for _, lines := range t.File.packages {
 			for _, line := range lines {
 				if _, has := slices.BinarySearch(line.all, c); !has {

@@ -34,6 +34,7 @@ type detectionLine struct {
 	Marked []Piece
 	Titled bool
 	Found  string // the address of its findings
+	Answer string // the address of the detection that answers for it
 	// Beside says what it checks beside the version, Checks the same in a word.
 	Beside, Checks string
 	Package        string
@@ -43,6 +44,9 @@ type detectionLine struct {
 func newDetectionLine(d core.DetectionRow, find string) detectionLine {
 	x := detectionLine{DetectionRow: d, Href: "/detections/" + url.PathEscape(d.ID), Marked: marked(d.Title, find, 300), Found: address("/findings", url.Values{"detection": {d.ID}}), Checks: "Version"}
 	x.Titled = d.Title != "" && d.Title != d.ID
+	if d.AnsweredBy != "" {
+		x.Answer = "/detections/" + url.PathEscape(d.AnsweredBy)
+	}
 	var beside []string
 	if d.Conditions {
 		beside = append(beside, "1 condition")
@@ -506,6 +510,7 @@ type detectionPage struct {
 	N        int
 	Found    string
 	Update   *Segment
+	Answer   *Segment // the detection that answers for it
 	CVSS     string
 	Vector   []string
 	Trust    []Pair
@@ -647,6 +652,15 @@ func (s *Server) detectionHits(ctx context.Context, r *Request, page *detectionP
 	}
 	if state.NotChecked > 0 {
 		page.Checked = plural(state.NotChecked, "1 machine was not checked in the last scan.", "%s machines were not checked in the last scan.")
+	}
+	if by := core.Visible(page.Row.AnsweredBy, 60); by != "" {
+		// "Found on none" would be about this id alone.
+		page.Answer = &Segment{Text: "Open " + by, Href: "/detections/" + url.PathEscape(page.Row.AnsweredBy)}
+		if page.N == 0 {
+			page.Lead, page.Text = "The detection "+by+" answers for this CVE.", "Both are in the same packages. The machines that have it are listed there, with what their settings say."
+			return nil
+		}
+		page.Text = strings.TrimSpace(page.Text + " This is about packages for which the detection " + by + " has no answer. The other machines are listed there.")
 	}
 	if page.N == 0 {
 		page.Text = strings.TrimSpace(page.Text + " " + cmp.Or(page.Checked, "All of them were checked in the last scan."))
@@ -840,6 +854,9 @@ func asksFor(expr string, f model.FactRequest) bool {
 	if f.Fact == model.FactListeners {
 		fact = "listening"
 	}
+	if f.Fact == model.FactInstances { // any_instance("sshd", ...)
+		return strings.Contains(strings.ReplaceAll(expr, " ", ""), `_instance("`+f.Name+`"`)
+	}
 	if name := cmp.Or(f.Path, f.Name); name != "" {
 		return strings.Contains(expr, fact+`["`+name+`"`) || strings.Contains(expr, `"`+name+`" in `+fact)
 	}
@@ -901,6 +918,8 @@ func requestFrom(f model.FactRequest) string {
 		return "/proc/sys"
 	case model.FactProduct:
 		return "the program itself, with its version"
+	case model.FactInstances:
+		return "processes, units and start scripts"
 	}
 	return "the machine"
 }
@@ -910,7 +929,7 @@ func blindSpots(d *model.Detection) []string {
 	out := []string{"A firewall or a filter in front of the machine. Exposed means: on the machine nothing prevents it."}
 	runtime := false
 	for _, f := range d.Requires {
-		runtime = runtime || f.Fact == model.FactProc || f.Fact == model.FactListeners || f.Fact == model.FactUnit
+		runtime = runtime || f.Fact == model.FactProc || f.Fact == model.FactListeners || f.Fact == model.FactUnit || f.Fact == model.FactInstances
 	}
 	if runtime {
 		out = append(out, "An image that is read offline has no running processes. A program that is installed but not set to start then gives exposure unknown.")

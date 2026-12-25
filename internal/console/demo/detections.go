@@ -90,6 +90,9 @@ var flaws = sync.OnceValues(func() (map[string]*flawRow, []*flawRow) {
 	if f := by["CVE-2026-115506"]; f != nil {
 		f.fixed = maps.Clone(expatFixes)
 	}
+	// A CVE that a detection has among its aliases.
+	by["CVE-2022-41742"] = &flawRow{DetectionRow: core.DetectionRow{ID: "CVE-2022-41742", Title: "nginx ngx_http_mp4_module memory disclosure when reading a crafted mp4 file", Severity: model.LevelHigh, Tier: model.TierT2,
+		Origin: core.OriginFeed, ApprovedBy: batchName, Packages: []string{"nginx"}, AnsweredBy: "CVE-2022-41741"}, cvss: 7.1, fixed: map[string]string{"debian 12": "1.22.1-1", "debian 13": "1.22.1-1", "ubuntu 22.04": "1.18.0-6ubuntu14.3"}}
 	for _, f := range by {
 		f.Platforms = platformsOf(f.fixed)
 	}
@@ -184,9 +187,9 @@ func (w *World) findDetections(f core.DetectionFilter) ([]core.DetectionRow, map
 	fits := func(r *core.DetectionRow) bool {
 		r.OpenFindings = len(open[r.ID])
 		return (f.Origin == "" || f.Origin == r.Origin) && (f.Severity == "" || f.Severity == r.Severity) && (f.Tier == "" || f.Tier == r.Tier) &&
-			flag(f.KEV, r.KEV) && flag(f.Reviewed, r.Reviewed) && flag(f.Probe, r.Probe) && flag(f.Conditions, r.Conditions || r.Mitigations > 0) && flag(f.Found, r.OpenFindings > 0) &&
+			flag(f.KEV, r.KEV) && flag(f.Reviewed, r.Reviewed) && flag(f.Probe, r.Probe) && flag(f.Conditions, r.Conditions || r.Mitigations > 0) && flag(f.Found, r.OpenFindings > 0 || len(open[r.AnsweredBy]) > 0) &&
 			(f.Platform == "" || slices.Contains(r.Platforms, f.Platform)) &&
-			(f.Query == "" || contains(r.ID, f.Query) || contains(r.Title, f.Query) || slices.ContainsFunc(r.Packages, func(p string) bool { return contains(p, f.Query) }))
+			(f.Query == "" || contains(r.ID, f.Query) || contains(r.Title, f.Query) || alsoCalled(r.ID, f.Query) || slices.ContainsFunc(r.Packages, func(p string) bool { return contains(p, f.Query) }))
 	}
 	out := []core.DetectionRow{}
 	for _, id := range load().ids {
@@ -204,6 +207,12 @@ func (w *World) findDetections(f core.DetectionFilter) ([]core.DetectionRow, map
 	}
 	slices.SortStableFunc(out, func(a, b core.DetectionRow) int { return b.OpenFindings - a.OpenFindings })
 	return out, open
+}
+
+// alsoCalled reports whether an alias of a detection has the text in it.
+func alsoCalled(id, text string) bool {
+	d := load().detections[id]
+	return d != nil && slices.ContainsFunc(d.Aliases, func(a string) bool { return contains(a, text) })
 }
 
 // hostileRow is a row as content under attack would have it.

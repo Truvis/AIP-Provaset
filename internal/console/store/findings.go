@@ -412,7 +412,7 @@ func (t *tx) textFilter(ctx context.Context, c *conds, text string) (some bool, 
 	var args, lists []any
 	open := 0
 	for _, x := range []struct{ column, query, table, index string }{
-		{"detection", `SELECT seq FROM detections WHERE id LIKE ?1 ESCAPE '\' OR title LIKE ?1 ESCAPE '\'`, "open_by_detection", "findings_open_detection"},
+		{"detection", `SELECT seq FROM detections WHERE id LIKE ?1 ESCAPE '\' OR title LIKE ?1 ESCAPE '\' OR also LIKE ?1 ESCAPE '\'`, "open_by_detection", "findings_open_detection"},
 		{"package", `SELECT seq FROM packages WHERE name LIKE ?1 ESCAPE '\'`, "open_by_package", "findings_open_package"},
 		{"machine", `SELECT seq FROM machines WHERE name LIKE ?1 ESCAPE '\'`, "open_by_machine", "findings_open_machine"},
 	} {

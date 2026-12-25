@@ -278,7 +278,8 @@ CREATE TABLE detections (
     seq   INTEGER PRIMARY KEY,
     id    TEXT NOT NULL UNIQUE,
     title TEXT NOT NULL,                               -- that of the last scan
-    text  TEXT NOT NULL DEFAULT ''                     -- what version data says about the flaw itself: core.ResultText as JSON
+    text  TEXT NOT NULL DEFAULT '',                    -- what version data says about the flaw itself: core.ResultText as JSON
+    also  TEXT NOT NULL DEFAULT ''                     -- further CVEs that the detection answers for, so that a search for one finds it
 ) STRICT;
 CREATE TABLE packages (
     seq  INTEGER PRIMARY KEY,

@@ -21,8 +21,11 @@ func sourcesOf(dets []*model.Detection, facts *model.Facts, strict bool) []core.
 	for _, a := range scan.AskedOf(dets, facts, strict) {
 		for _, r := range a.Requests {
 			name := r.Fact
-			if r.Path != "" && r.Fact != model.FactFile {
+			switch {
+			case r.Path != "" && r.Fact != model.FactFile:
 				name += "." + r.Path
+			case r.Fact == model.FactInstances:
+				name += "." + r.Name
 			}
 			x := lines[name]
 			if x == nil {
@@ -130,6 +133,8 @@ func whatOf(f *model.Facts, name string) (n int, value string) {
 		return len(f.JSONConf[file]), ""
 	case model.FactYAMLConf:
 		return len(f.YAMLConf[file]), ""
+	case model.FactInstances:
+		return len(f.Instances[file]), ""
 	}
 	return 0, ""
 }

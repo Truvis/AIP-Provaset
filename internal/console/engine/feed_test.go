@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"fmt"
 	"os"
@@ -334,7 +335,7 @@ func TestSearchOverEverything(t *testing.T) {
 	})
 	debian := model.Row{ID: "debian-12", Ecosystem: model.EcosystemDeb, Distro: "debian", Release: "12", Package: "nginx", PackageKind: model.PackageSource, Status: model.StatusFixed, Fixed: "1.22.1-9"}
 	set.Detections = []*model.Detection{
-		{ID: "CVE-2099-0001", Title: "The resolver reads too far", Severity: model.Severity{Label: model.LevelCritical}, Aliases: []string{"CVE-2099-0002", "NGX-1"}, Exposure: &model.Condition{Expr: "true"},
+		{ID: "CVE-2099-0001", Title: "The resolver reads too far", Severity: model.Severity{Label: model.LevelCritical}, Aliases: []string{"CVE-2099-0002", "CVE-2099-0088", "NGX-1"}, Exposure: &model.Condition{Expr: "true"},
 			Taxonomy: &model.Taxonomy{Type: "configuration", Products: []string{"nginx"}, Tags: []string{"code-execution"}}, Applicability: model.ApplicabilityRows{Rows: []model.Row{debian}}},
 		{ID: "CHK-2026-0001", Title: "Not sorted yet", Severity: model.Severity{Label: model.LevelLow}},
 	}
@@ -413,6 +414,29 @@ func TestSearchOverEverything(t *testing.T) {
 	no(t, err)
 	if _, own := b.findings(m)["CVE-2099-0002"]; own || other.Row.AnsweredBy != "CVE-2099-0001" || other.Row.OpenFindings != 0 {
 		t.Errorf("a CVE that another detection answers for: %+v", other.Row)
+	}
+	if same, err := b.content.Detection(bg, viewer, "CVE-2099-0088"); err != nil || same.Row.ID != "CVE-2099-0001" {
+		t.Errorf("a CVE that only an alias names: %+v %v", same.Row, err)
+	}
+	if same, err := b.content.Detection(bg, viewer, "NGX-1"); err == nil {
+		t.Errorf("a nickname is no CVE: %+v", same.Row)
+	}
+	search := func() (out []string) {
+		no(t, b.store.View(bg, func(r core.Reader) error {
+			list, err := r.Findings(bg, core.FindingFilter{Query: "2099-0002"}, core.SortFindingUrgency, core.Descending, core.Page{})
+			for _, f := range list.Items {
+				out = append(out, f.DetectionID)
+			}
+			hits, more := r.Search(bg, "CVE-2099-0002")
+			for _, h := range hits.Detections {
+				out = append(out, fmt.Sprint(h.ID, " on ", h.Open))
+			}
+			return cmp.Or(err, more)
+		}))
+		return out
+	}
+	if got := search(); !slices.Equal(got, []string{"CVE-2099-0001", "CVE-2099-0001 on 1"}) {
+		t.Errorf("a search for it finds %q", got)
 	}
 	one, err := b.content.Detection(bg, viewer, "CVE-2099-0003")
 	no(t, err)

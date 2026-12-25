@@ -207,6 +207,7 @@ func (t *tx) learnNames(ctx context.Context, changes []core.FindingChange) error
 	var titles jsonRows
 	detections, packages, fixes := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	var snapshots []core.FindingSnapshot
+	var alone []string // answer for one id only, now
 	for _, c := range changes {
 		if c.OnlySeen && len(c.Events) == 0 {
 			continue
@@ -220,7 +221,13 @@ func (t *tx) learnNames(ctx context.Context, changes []core.FindingChange) error
 			text = string(data)
 		}
 		if !detections[c.Finding.DetectionID] {
-			titles.add(c.Finding.DetectionID, c.Finding.Title, text)
+			also := ""
+			if c.Result != nil {
+				if also = strings.Join(c.Result.Aliases, " "); also == "" {
+					alone = append(alone, c.Finding.DetectionID)
+				}
+			}
+			titles.add(c.Finding.DetectionID, c.Finding.Title, text, also)
 		}
 		detections[c.Finding.DetectionID], packages[c.Finding.Package], fixes[core.StoredFix(c.Finding.Fix)] = true, true, true
 		for _, e := range c.Events {
@@ -236,10 +243,15 @@ func (t *tx) learnNames(ctx context.Context, changes []core.FindingChange) error
 	// A finding that somebody works on comes with its title, but an empty one
 	// never replaces a title. A detection of our own leaves the text of the
 	// version data alone.
-	if err := t.insertJSON(ctx, "detections (id, title, text)", 3, &titles, `ON CONFLICT (id) DO UPDATE SET title = CASE WHEN excluded.title != '' THEN excluded.title ELSE title END,
-		text = CASE WHEN excluded.text != '' THEN excluded.text ELSE text END
-		WHERE title != excluded.title AND excluded.title != '' OR text != excluded.text AND excluded.text != ''`); err != nil {
+	if err := t.insertJSON(ctx, "detections (id, title, text, also)", 4, &titles, `ON CONFLICT (id) DO UPDATE SET title = CASE WHEN excluded.title != '' THEN excluded.title ELSE title END,
+		text = CASE WHEN excluded.text != '' THEN excluded.text ELSE text END, also = CASE WHEN excluded.also != '' THEN excluded.also ELSE also END
+		WHERE title != excluded.title AND excluded.title != '' OR text != excluded.text AND excluded.text != '' OR also != excluded.also AND excluded.also != ''`); err != nil {
 		return err
+	}
+	if len(alone) > 0 {
+		if _, err := t.exec(ctx, "UPDATE detections SET also = '' WHERE id IN (SELECT value FROM json_each(?)) AND also != ''", asJSON{alone}); err != nil {
+			return err
+		}
 	}
 	for _, x := range []struct {
 		table, column string

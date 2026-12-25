@@ -126,6 +126,8 @@ func readFrom(fact string, eco model.Ecosystem) string {
 		return "process list"
 	case strings.HasPrefix(fact, "listen"):
 		return "ss -H -lntu"
+	case strings.HasPrefix(fact, "instances"):
+		return "processes, units and start scripts"
 	case strings.HasPrefix(fact, "nginx"):
 		return "nginx configuration, includes followed"
 	case strings.HasPrefix(fact, "product.nginx"):
@@ -336,8 +338,8 @@ func newChain(in chainInput) []ChainLink {
 	switch f.Verdict {
 	case model.VerdictVersionUnknown:
 		rows, _ := readings(base, nil, eco)
-		first := ChainLink{Name: "Version", State: "Cannot be compared.", Text: "No vendor data of this detection covers the release.", Class: "gap-here", Node: "gap", Reads: rows}
-		if d != nil {
+		first := ChainLink{Name: "Version", State: "Cannot be compared.", Text: "No vendor data fits this build.", Class: "gap-here", Node: "gap", Reads: rows}
+		if first.Says = core.WhyNotCompared(r); first.Says == "" && d != nil {
 			first.Says = fmt.Sprintf("The detection has data for %d releases. %s is not one of them, so nobody can say from this data whether the installed version has the fix.", len(d.Applicability.Rows), core.Visible(in.system(), 80))
 		}
 		end.Class, end.Node, end.Text = "after-gap", "endn", "The package is installed. Whether it has the flaw is not known."

@@ -414,7 +414,7 @@ func (b *builder) versionLink(x *Link, f frozen.Finding, c frozen.Chain, l froze
 	pkg := vis(f.Package, 100)
 	switch {
 	case f.Verdict == model.VerdictVersionUnknown:
-		check("Cannot be compared.", "No vendor data of this detection covers the release.")
+		check("Cannot be compared.", "No vendor data fits this build.")
 		for _, r := range l.Reads[:min(len(l.Reads), 6)] {
 			x.Reads = append(x.Reads, read(r))
 		}
@@ -425,7 +425,11 @@ func (b *builder) versionLink(x *Link, f frozen.Finding, c frozen.Chain, l froze
 		if c.Platform != "" {
 			system = shortOS(c.Platform)
 		}
-		x.Rests = one(plain("The detection has no version data for " + system + ", so nobody can say from it whether the installed version has the fix."))
+		why := "The detection has no version data for " + system + ", so nobody can say from it whether the installed version has the fix."
+		if l.Text != "" {
+			why = vis(l.Text, 500)
+		}
+		x.Rests = one(plain(why))
 	case f.Verdict == model.VerdictPotential:
 		check("Older than the fix, by banner.", "The server names this version itself.")
 		old, fixed := versions(f.Installed, f.Fixed)

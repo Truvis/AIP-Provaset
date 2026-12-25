@@ -7,6 +7,7 @@ import (
 
 	"provaset/internal/console/core"
 	"provaset/internal/console/demo"
+	"provaset/internal/model"
 )
 
 // The smaller promises of the pages, each of which was broken once.
@@ -150,5 +151,38 @@ func TestEveryFormatOfAReport(t *testing.T) {
 		if a := v.get(path + "/files/" + f); a.Status != 200 {
 			t.Errorf("%s: status %d", f, a.Status)
 		}
+	}
+}
+
+// A CVE that a detection answers for under an alias has one answer: that of
+// the detection, and never "found nowhere".
+func TestAnotherDetectionAnswers(t *testing.T) {
+	v := visit(t, demo.Options{Size: demo.Large}, "j.hale")
+	a := v.get("/detections/CVE-2022-41742").has(t, 200, "The detection CVE-2022-41741 answers for this CVE.", "Open CVE-2022-41741")
+	if strings.Contains(a.text(), "Found on none") {
+		t.Error("the page says that no machine has it")
+	}
+	v.get("/detections?q=CVE-2022-41742").has(t, 200, "See CVE-2022-41741")
+	v.get("/search?q=CVE-2022-41742").has(t, 200, "Yes, CVE-2022-41742 is on your machines.", "The detection CVE-2022-41741 answers for this CVE too.")
+	v.get("/search?q=mp4").has(t, 200, "See CVE-2022-41741")
+	v.get("/detections/CVE-2022-41741").has(t, 200, "Also called CVE-2022-41742", "Your machines")
+}
+
+// The page says why a version cannot be judged, in the words of the scanner.
+func TestWhyAVersionIsUnknown(t *testing.T) {
+	f := core.FindingDetail{Finding: core.Finding{Verdict: model.VerdictVersionUnknown}, Result: &model.Finding{Verdict: model.VerdictVersionUnknown,
+		Notes: []string{"openssl 3.5.0-1 was built for Debian 13 and not for Debian 12, so nobody can say whether it has the fix"}}}
+	if c := newChain(chainInput{detail: f}); c[0].Says != f.Result.Notes[0]+"." {
+		t.Errorf("%+v", c[0])
+	}
+	f.Result.Notes, f.Detection = nil, &model.Detection{}
+	if c := newChain(chainInput{detail: f}); !strings.Contains(c[0].Says, "The detection has data for 0 releases") {
+		t.Errorf("%+v", c[0])
+	}
+	if !asksFor(`any_instance( "sshd", i, i.running)`, model.FactRequest{Fact: model.FactInstances, Name: "sshd"}) || asksFor(`any_instance("nginx", i, true)`, model.FactRequest{Fact: model.FactInstances, Name: "sshd"}) {
+		t.Error("which server an expression asks for")
+	}
+	if row := newSourceRow(core.AccessSource{Fact: "instances.sshd", Read: true, N: 2}, model.EcosystemDeb); row.Name != "Places that start a server, sshd" || row.Result.Text != "2 places" || row.From == "" {
+		t.Errorf("%+v", row)
 	}
 }

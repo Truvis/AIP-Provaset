@@ -218,7 +218,7 @@ func (t *tx) Search(ctx context.Context, text string) (core.SearchResult, error)
 	}
 	detections, err := all(ctx, t, func(row scanner) (d core.DetectionHit, err error) { return d, row.Scan(&d.ID, &d.Title, &d.Open) },
 		`SELECT id, title, (SELECT coalesce(sum(n), 0) FROM open_by_detection WHERE detection = d.seq) FROM (
-			SELECT seq, id, title FROM detections WHERE id LIKE ?1 ESCAPE '\' OR title LIKE ?1 ESCAPE '\'
+			SELECT seq, id, title FROM detections WHERE id LIKE ?1 ESCAPE '\' OR title LIKE ?1 ESCAPE '\' OR also LIKE ?1 ESCAPE '\'
 			ORDER BY id LIKE ?2 ESCAPE '\' DESC, id DESC LIMIT ?3) d`, like, prefix, core.MaxSearchHits+1)
 	if err != nil {
 		return out, err

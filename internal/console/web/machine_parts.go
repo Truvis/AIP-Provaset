@@ -162,6 +162,8 @@ func sourceName(fact string) string {
 		return "Modules of the kernel"
 	case "http":
 		return "Name and version of the web server"
+	case "instances":
+		return "Places that start a server"
 	}
 	file, ok := settingsFile(fact)
 	if !ok {
@@ -205,6 +207,9 @@ func sourceShort(fact string) string {
 	if file, ok := settingsFile(fact); ok {
 		return core.Visible(path.Base(file), 40)
 	}
+	if name, ok := strings.CutPrefix(fact, "instances."); ok {
+		return "places that start " + core.Visible(name, 40)
+	}
 	return core.Visible(fact, 40)
 }
 
@@ -241,6 +246,9 @@ func sourceFrom(fact string, eco model.Ecosystem) (text string, mono bool) {
 	if file, ok := settingsFile(fact); ok {
 		return core.Visible(file, 200), true
 	}
+	if strings.HasPrefix(fact, "instances") {
+		return "processes, units and start scripts", false
+	}
 	return "", false
 }
 
@@ -256,8 +264,9 @@ type SourceRow struct {
 func newSourceRow(x core.AccessSource, eco model.Ecosystem) SourceRow {
 	row := SourceRow{Name: sourceName(x.Fact), Result: Mark{Icon: "check"}}
 	row.From, row.Mono = sourceFrom(x.Fact, eco)
-	nouns := map[string][2]string{"pkg": {"package", "packages"}, "unit": {"service", "services"}, "listeners": {"port", "ports"}, "listening": {"port", "ports"}, "proc": {"program", "programs"}, "file": {"file", "files"}, "kmod": {"module", "modules"}}
-	noun, ok := nouns[x.Fact]
+	nouns := map[string][2]string{"pkg": {"package", "packages"}, "unit": {"service", "services"}, "listeners": {"port", "ports"}, "listening": {"port", "ports"}, "proc": {"program", "programs"}, "file": {"file", "files"}, "kmod": {"module", "modules"}, "instances": {"place", "places"}}
+	kind, _, _ := strings.Cut(x.Fact, ".")
+	noun, ok := nouns[kind]
 	if !ok {
 		noun = [2]string{"setting", "settings"}
 	}

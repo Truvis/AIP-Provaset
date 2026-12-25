@@ -277,7 +277,7 @@ func answerOf(f core.Finding) string {
 	case model.VerdictAffectedNotExposed:
 		return "This machine has the flaw, but its settings keep the affected code from being reached."
 	case model.VerdictVersionUnknown:
-		return "The package is installed, and there is no vendor data for this release to compare it with."
+		return "The package is installed, and nobody can say whether this build has the fix."
 	case model.VerdictPotential:
 		return "The version in the banner is affected. A banner is not proof."
 	}
