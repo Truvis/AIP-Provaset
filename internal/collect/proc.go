@@ -39,7 +39,9 @@ type procSnapshot struct {
 
 // collectProc fills facts.Proc[name]. The name is compared with the kernel's
 // process name (comm), which is cut to 15 bytes, so a longer requested name
-// matches on its first 15 bytes. Offline it is unknown.
+// matches on its first 15 bytes. A process has the name of the link that it
+// was started by, so "not running" is only said when no process has the program
+// file of that name either. Offline it is unknown.
 func (c *collector) collectProc(ctx context.Context, r model.FactRequest) error {
 	if err := recheck(r, model.FactProc); err != nil {
 		return err
@@ -61,6 +63,19 @@ func (c *collector) collectProc(ctx context.Context, r model.FactRequest) error 
 	if !running && !c.procs.complete {
 		c.unknown(unknownPath, "the process list is incomplete for this account (process 1 is not visible), so a missing name proves nothing")
 		return nil
+	}
+	if d := c.discoverProcesses(ctx); !running {
+		reason := ""
+		switch {
+		case d.table != nil:
+			running, reason = d.runs(r.Name)
+		case !isNotExist(d.tableErr):
+			reason = d.tableWhy
+		}
+		if !running && reason != "" {
+			c.unknown(unknownPath, reason)
+			return nil
+		}
 	}
 	if c.facts.Proc == nil {
 		c.facts.Proc = map[string]model.ProcFact{}

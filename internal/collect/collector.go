@@ -71,6 +71,14 @@ type collector struct {
 
 	// spent is what the request that is being served has used up.
 	spent spending
+
+	// traced collects the paths that were looked at, when somebody wants to
+	// know them.
+	traced map[string]bool
+
+	// found is what the instances collector found out about the target, which
+	// is the same for every program.
+	found *discovery
 }
 
 // Collect gathers os and pkg, which are always collected, and every
@@ -246,6 +254,8 @@ func (c *collector) collectOne(ctx context.Context, r model.FactRequest) error {
 		return c.collectHTTPD(ctx, r)
 	case model.FactPHP:
 		return c.collectPHP(ctx, r)
+	case model.FactInstances:
+		return c.collectInstances(ctx, r)
 	}
 	return fmt.Errorf("invalid fact request: fact %q has no collector", r.Fact)
 }
@@ -392,6 +402,7 @@ func (c *collector) readFile(ctx context.Context, p string, maxBytes int64) ([]b
 		return nil, err
 	}
 	p = cleanAbs(p)
+	c.trace(p)
 	if model.DeniedPath(p) {
 		return nil, fmt.Errorf("%s: %w", p, errDenied)
 	}
@@ -498,6 +509,21 @@ func goPattern(seg string) (string, error) {
 	return string(out), nil
 }
 
+// withoutEscapes removes the backslash in front of any character.
+func withoutEscapes(s string) string {
+	if !strings.Contains(s, "\\") {
+		return s
+	}
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\\' && i+1 < len(s) {
+			i++
+		}
+		b.WriteByte(s[i])
+	}
+	return b.String()
+}
+
 func hasGlobMeta(s string) bool { return strings.ContainsAny(s, "*?[") }
 
 // glob expands an absolute pattern with *, ? and [...] in any component,
@@ -519,6 +545,7 @@ func (c *collector) glob(ctx context.Context, pattern string) ([]string, error) 
 		}
 		var next []string
 		if !hasGlobMeta(seg) {
+			seg = withoutEscapes(seg) // glob(3) drops the backslash of "conf\\.d"
 			for _, d := range dirs {
 				next = append(next, path.Join(d, seg))
 			}
@@ -563,7 +590,7 @@ func (c *collector) glob(ctx context.Context, pattern string) ([]string, error) 
 			unseen = append(unseen, d)
 		}
 	}
-	c.prestat(ctx, unseen)
+	c.look(ctx, unseen)
 	var out []string
 	for _, d := range dirs {
 		if listed[d] {

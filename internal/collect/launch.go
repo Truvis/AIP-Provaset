@@ -26,6 +26,9 @@ type program struct {
 	units []string // systemd units and, without ".service", init scripts
 	env   string   // prefix of the environment variables that set something, "" for none
 	vars  []string // more environment variables that set something, by name
+	// known are its names in the catalogue of the fact instances, which finds
+	// its processes under any name.
+	known []string
 }
 
 // sets reports whether an environment variable is one of the program.
@@ -151,14 +154,31 @@ func (c *collector) processLaunches(ctx context.Context, p program, hasUnit bool
 	}
 	var out []launch
 	seen := map[string]int{} // index in out
-	for _, name := range p.names {
-		comm := name
-		if len(comm) > commLen {
-			comm = comm[:commLen]
+	list := p.names
+	known, whyKnown, isKnown := []string(nil), "", false
+	if len(p.known) > 0 {
+		known, whyKnown, isKnown = c.programPids(ctx, p.known)
+	}
+	if isKnown {
+		if whyKnown != "" {
+			return nil, fmt.Errorf("%s: %w", whyKnown, errConfSyntax)
 		}
-		pids, err := c.masters(ctx, snap.pids[comm])
-		if err != nil {
-			return nil, fmt.Errorf("the processes of %s: %w", name, err)
+		if len(known) > maxLaunches {
+			return nil, fmt.Errorf("the processes of %s: there are more than %d that no other one started", p.names[0], maxLaunches)
+		}
+		list = p.names[:1]
+	}
+	for _, name := range list {
+		pids := known
+		if !isKnown {
+			comm := name
+			if len(comm) > commLen {
+				comm = comm[:commLen]
+			}
+			var err error
+			if pids, err = c.masters(ctx, snap.pids[comm]); err != nil {
+				return nil, fmt.Errorf("the processes of %s: %w", name, err)
+			}
 		}
 		for _, pid := range pids {
 			if c.inOtherContainer(ctx, pid) {
@@ -583,7 +603,7 @@ func systemdLines(text string) []string {
 		if strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, ";") {
 			continue
 		}
-		if body, more := strings.CutSuffix(line, "\\"); more {
+		if body, more := strings.CutSuffix(line, "\\"); more && !oddBackslashes(body) {
 			current = append(append(current, body...), ' ')
 			continued = true
 			continue
@@ -595,6 +615,12 @@ func systemdLines(text string) []string {
 		flush()
 	}
 	return out
+}
+
+// oddBackslashes reports whether a text ends with an odd number of
+// backslashes. One more after them is then a plain backslash.
+func oddBackslashes(s string) bool {
+	return (len(s)-len(strings.TrimRight(s, "\\")))%2 == 1
 }
 
 // systemdWords splits a value into words. Quotes group a part, a backslash

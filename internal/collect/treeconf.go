@@ -200,7 +200,7 @@ func jsonSetting(value any) (model.Setting, bool) {
 
 // --- MongoDB -----------------------------------------------------------------
 
-var mongodProgram = program{names: []string{"mongod"}, units: []string{"mongod.service", "mongodb.service"}}
+var mongodProgram = program{names: []string{"mongod"}, units: []string{"mongod.service", "mongodb.service"}, known: []string{"mongod"}}
 
 // mongodFlags maps options of mongod to the key they set. An option that is
 // not here makes every key unknown, because it may set any of them.
@@ -266,13 +266,21 @@ func readMongod(ctx context.Context, c *collector, path string, keys []string) (
 			return nil, otherFile(l, file)
 		}
 	}
-	text, err := c.readText(ctx, path)
-	if err != nil {
-		return nil, err
-	}
-	values, err := parseMongodYAML(text)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
+	return mongodSettings(ctx, c, path, keys, overridden)
+}
+
+// mongodSettings reads one mongod.conf, or none for an empty path. overridden
+// holds the settings that the command line sets, with who sets them.
+func mongodSettings(ctx context.Context, c *collector, path string, keys []string, overridden map[string]string) (*confAnswer, error) {
+	values := map[string]yamlValue{}
+	if path != "" {
+		text, err := c.readText(ctx, path)
+		if err != nil {
+			return nil, err
+		}
+		if values, err = parseMongodYAML(text); err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
 	}
 	newMongodNames(values)
 	out := newConfAnswer()

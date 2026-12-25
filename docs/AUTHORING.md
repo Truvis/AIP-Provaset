@@ -265,7 +265,7 @@ These are the only things a detection can ask for. `os` and `pkg` are always col
 | `{"fact":"kv","path":P,"format":F}` | `kv` | `kv[P][key]`, a list of tokens. Keys are lower-case. The last assignment wins | file read | same |
 | `{"fact":"file","path":P}` | `file` | `file[P].exists`, `.mode` (for example `"0644"`), `.size` | stat | same |
 | `{"fact":"sysctl","key":K}` | `sysctl` | `sysctl[K]`, a string | `/proc/sys` | unknown |
-| `{"fact":"proc","name":N}` | `proc` | `proc[N].running` | process list | unknown |
+| `{"fact":"proc","name":N}` | `proc` | `proc[N].running`: a process has this name, or runs the program file of this name under another one | process list | unknown |
 | `{"fact":"product","name":N}` | `product` | `product[N].version` | fixed version commands: `nginx -v`, `sshd -V`, `httpd -v`. For `tomcat` the file `lib/catalina.jar` | absent when none of the product's known binaries exists, else unknown. `tomcat`: same as live |
 | `{"fact":"kernel"}` | `kernel` | `kernel.release`, `.package`, `.package_version`, `.newer_installed`, `.args[name]` | `/proc`, `rpm -qa` on rpm systems | unknown |
 | `{"fact":"kmod","name":N}` | `kmod` | `kmod[N].loaded`, `.builtin`, `.available`, `.blocked`, `.blacklisted`, all booleans. Helper `kmod_usable(name)` | `/proc/modules`, `/lib/modules`, `modprobe.d` | `loaded` unknown |
@@ -276,8 +276,11 @@ These are the only things a detection can ask for. `os` and `pkg` are always col
 | `{"fact":"php","keys":[...]}` | `php` | `php.sapis`, each with `name`, `pool`, `version`, `settings[key]` | file read | same |
 | `{"fact":"jsonconf","path":P,"format":"docker","keys":[...]}` | `jsonconf` | `jsonconf[P]["a.b"]`, a list of settings | file read, and the options of the service | same, without processes |
 | `{"fact":"yamlconf","path":P,"format":"mongod","keys":[...]}` | `yamlconf` | `yamlconf[P]["a.b.c"]`, a list of settings | same | same |
+| `{"fact":"instances","name":N,"keys":[...]}` | none, only the helpers `every_instance`, `any_instance` and `no_instance` | for each place that runs or can start the program: `.start`, `.name`, `.enabled`, `.running`, `.exe`, `.replaced`, `.args`, `.config`, `.listen`, `.settings[key]` | processes, units, init scripts, inetd, cron | the same without processes, never complete |
 
 The facts from `kernel` on are described in section 3.1, each with an example.
+
+**A fact with one configuration file or one version speaks for one server.** `sshd`, `nginx`, `httpd`, `ini`, `directives`, `yamlconf` and `product` say what the usual server of the host has. When a process shows that this is not the whole truth, because another server runs with another file, another build runs, or this account cannot tell, they are unknown. A second service that is only set up to start does not make them unknown. "Not exposed" from a configuration, and "not exposed" because a server is stopped, need the fact `instances`.
 
 `format` for `kv` is `space` (`Key value value`) or `equals` (`key = value`).
 
@@ -295,6 +298,9 @@ Helpers available in every expression:
 | `setting(list, "default")` | the value of a setting, or the default you name when it is not set. Unknown when several places set different values |
 | `setting_on(list, true)` | the setting read as a switch, or the default you name. Unknown when the value is neither on nor off |
 | `kmod_usable(name)` | true when the module is loaded, built in, or there and not blocked |
+| `any_instance("sshd", i, <condition>)` | true when a place that runs or starts the program has the condition |
+| `every_instance("sshd", i, <condition>)` | true when each of them has it, and none can have been missed |
+| `no_instance("sshd")` | true when nothing runs the program and nothing starts it on its own |
 
 Parameter rules, checked by the schema, the lint and again by the scanner:
 
@@ -303,6 +309,7 @@ Parameter rules, checked by the schema, the lint and again by the scanner:
 - A path is absolute and clean (no `..`, no `//`, no `/./`, no trailing slash) and starts with one of `/etc/`, `/usr/lib/systemd/`, `/lib/systemd/`, `/usr/local/etc/`, `/opt/`, `/proc/sys/`.
 - Always denied: `/etc/shadow`, `/etc/gshadow` and their backup copies, SSH host private keys under `/etc/ssh/`, and any file ending `.key` or `.pem`.
 - Product names are a closed list: `nginx`, `openssh`, `httpd`, `tomcat`.
+- The names of `instances` are a closed list too, see section 3.1.
 - A module name is written with `_`, never with `-`: the kernel treats them as the same.
 - `keys` names 1 to 32 settings of at most 100 characters. Only their values are returned.
 
@@ -347,6 +354,66 @@ Rules that protect against a wrong "not exposed":
 
 What a program can change while it runs, for example with `CONFIG SET` in Redis, is not seen.
 
+#### instances
+
+Every place that runs a program or can start it. The packaged service of a program can be safe or stopped while the same program runs elsewhere: from a second unit, for a socket, through a link with another name, with options from a drop-in. A condition that ends in "not exposed" has to look at all of them.
+
+```json
+{"requires": [{"fact": "instances", "name": "sshd", "keys": ["passwordauthentication"]}],
+ "expr": "every_instance(\"sshd\", i, setting(i.settings[\"passwordauthentication\"], \"yes\") == \"no\")"}
+```
+
+Three helpers read the fact, and nothing else does. The first argument is the program as a literal string, the second the name of a variable for one instance.
+
+| Helper | True | Unknown |
+| --- | --- | --- |
+| `any_instance(P, i, x)` | an instance in use has `x` | none is known to have it, and one is not understood or the list may miss one |
+| `every_instance(P, i, x)` | every instance in use has `x` | none is known to fail, and one is not understood or the list may miss one |
+| `no_instance(P)` | no instance is in use | the same |
+
+**In use** means that it runs, or starts on its own: at boot, for a connection, at a time. A unit that an administrator has to start by hand does not count. `every_instance` is true when there is no instance at all, so for "exposed" write `any_instance`. **Not understood** means that the arguments, the environment, the program file or the configuration file of an instance are not known in full: such an instance never counts as safe, and never proves "exposed" either.
+
+| Program | Is | Keys as in |
+| --- | --- | --- |
+| `sshd` | the OpenSSH server | the keywords of `sshd` |
+| `nginx` | nginx | the names of its directives |
+| `httpd` | Apache, also as `apache2` | `httpd` |
+| `smbd`, `nmbd`, `winbindd`, `samba` | the servers of Samba, also those that `samba` starts | `ini`, format `samba` |
+| `squid`, `redis-server`, `postfix` | Squid, Redis and Valkey, the master daemon of Postfix | `directives` |
+| `miniserv` | `miniserv.pl` of Webmin and Usermin | `directives`, format `miniserv` |
+| `mongod` | MongoDB | `yamlconf` |
+| `php-fpm`, `named`, `tomcat`, `telnetd` | PHP, BIND, Tomcat, telnetd of GNU inetutils | no keys |
+
+| Field | Meaning |
+| --- | --- |
+| `i.start` | `process` (a running one that nothing accounts for), `systemd`, `socket`, `openrc`, `sysv`, `upstart`, `inetd`, `xinetd`, `cron`, `script` |
+| `i.name` | the unit, job or file |
+| `i.enabled`, `i.running` | booleans. `running` is also true while something listens for it |
+| `i.exe` | the program file, links followed |
+| `i.replaced` | true when the program was updated or removed after it had started, so the old code still runs |
+| `i.args` | the arguments. One that is not known to be harmless is `<redacted>`, so test for options that the engine shows, and never for the absence of one |
+| `i.config` | the main configuration files, by the rules of the program |
+| `i.listen` | the sockets of a running instance: `proto`, `address`, `port` |
+| `i.settings[key]` | the settings that the request names, from the file of this instance, with its options and variables. The helpers `setting` and `setting_on` read them |
+
+Patterns:
+
+```
+every_instance("nginx", i, !("rewrite" in i.settings))                    no running or enabled nginx has the directive
+any_instance("sshd", i, i.running && i.replaced)                          an old daemon runs after the update
+no_instance("telnetd")                                                    nothing answers with telnetd
+any_instance("miniserv", i, setting(i.settings["passwd_mode"], "0") == "2")
+```
+
+- `sshd`: as root the settings are what `sshd -T` prints for the file and the options of this instance. Without root they come from the files. A keyword whose default depends on the release has no place then, and a list that begins with `+`, `-` or `^` is unknown. A value from a `Match` block is one more place with the context `match`, because it counts for some connections: `setting()` is unknown when it differs, so ask with `exists` and `all` where a block matters.
+- A configuration file or a unit that was changed after a process started, without a reload that the engine can see, makes the settings of this instance unknown: the process works with what was there before.
+- Looked at are: the processes; the units of systemd in every directory of its search path with all drop-ins, the environment of the manager, environment files, templates, aliases, socket units, timers and paths; the services of OpenRC with `conf.d` and `rc.conf`; `/etc/init.d` with its run levels; Upstart with overrides; inetd and xinetd; `@reboot` and timed lines of cron; `rc.local` and `inittab`. Scripts are followed as far as a shell script can be read without running it. Where a script depends on something that is not known, the instance is there and not understood.
+- **Offline the list is never complete**, because nobody knows what runs. `any_instance` can be true, `every_instance` and `no_instance` cannot.
+- Without root: the command line of a process can be read, its program file and environment cannot. The file is worked out from the command line and the directories of commands. When that fails for one process, the list is not complete, and "not exposed" becomes unknown.
+- Limits: a program that was built from other sources and has another name, and writes no title, is not recognised. What a supervisor of its own (runit, s6, supervisord) starts is reported as not understood. Units of a user manager, what D-Bus or udev starts, and scripts in other languages than the shell are found only while the program runs. `Condition...=` lines of a unit are not evaluated: the unit counts as one that starts. Processes in a container on the target belong to the container and are left out.
+
+In a test, the facts of an instance are written as in `docs/SPEC.md` section 4, and a list that may miss one as the unknown path `instances.<program>.complete`.
+
 #### kernel
 
 The running kernel. `package` is the installed package it came from and `package_version` the version of the build that runs. `newer_installed` is true when a newer kernel of the same kind is installed and waits for a restart: a fixed kernel on disk does not make a running old kernel fixed.
@@ -386,14 +453,14 @@ Formats: `samba` (`smb.conf`), `grafana` (`grafana.ini`), `airflow` (`airflow.cf
  "expr": "ini[\"/etc/samba/smb.conf\"][\"*/vfs objects\"].exists(s, \"fruit\" in s.args && !ini[\"/etc/samba/smb.conf\"][\"*/fruit:metadata\"].exists(m, m.block == s.block && m.value == \"stream\"))"}
 ```
 
-- `samba`: names ignore case and white space, and other names of a parameter count (`public` is `guest ok`, `writeable = yes` is `read only = no`). A share has the value it sets, else the one `[global]` set before the share begins. Ask for `*/key` to see shares and `[global]` together. A domain controller has other defaults: `vfs objects` is then `dfs_samba4 acl_xattr`. Unknown: registry configuration, `include` with a `%` variable, `copy`, another file in `SMB_CONF_PATH`. When accounts have made shares with `net usershare`, or the directory of these shares cannot be listed, every key for all sections (`*/key`) is unknown.
+- `samba`: names ignore case and white space, and other names of a parameter count (`public` is `guest ok`, `writeable = yes` is `read only = no`). A share has the value it sets, else the one `[global]` set before the share begins. Ask for `*/key` to see shares and `[global]` together. A domain controller has other defaults: `vfs objects` is then `dfs_samba4 acl_xattr`. Unknown: registry configuration, `include` with a `%` variable, `copy`, another file in `SMB_CONF_PATH`. Samba has no comments behind a value and no quotes around one: a switch or a choice with something else behind it (`server schannel = yes # why`) is not a value that it takes, and the file is unknown. Only the white space of ASCII counts: `[global]` with a no-break space in it is the name of a share, and a parameter with one in front of it is none. A choice is returned as `testparm` prints it, in lower case: `server role = dc` is `active directory domain controller`. The evidence does not show the names of shares. When accounts have made shares with `net usershare`, or the directory of these shares cannot be listed, every key for all sections (`*/key`) is unknown.
 - `grafana`: the variable `GF_SECTION_KEY` goes before the file, and `cfg:section.key=value` on the command line before both. An empty value counts as not set. A value with `${...}` or `$__file{...}` is unknown.
 - `airflow`: the variable `AIRFLOW__SECTION__KEY` goes before the file. When `AIRFLOW_CONFIG` or `AIRFLOW_HOME` names another file, the fact is unknown. A key that is taken from a command or a secrets backend is unknown.
 - Without root: `smb.conf` can be read. `grafana.ini` is 0640 and unknown. The environment of a process belongs to its owner, so Grafana and Airflow are unknown when no unit tells how they start, as in a container.
 
 #### directives
 
-Formats: `redis` (also for Valkey), `postfix` (`main.cf`), `squid`. A key is the name of a directive.
+Formats: `redis` (also for Valkey), `postfix` (`main.cf`), `squid`, `miniserv` (`miniserv.conf` of Webmin and Usermin). A key is the name of a directive.
 
 ```json
 {"requires": [{"fact": "directives", "path": "/etc/postfix/main.cf", "format": "postfix",
@@ -404,6 +471,7 @@ Formats: `redis` (also for Valkey), `postfix` (`main.cf`), `squid`. A key is the
 - `redis`: the last line counts, except for `user`, `rename-command`, `save`, `loadmodule` and `client-output-buffer-limit`, which add up. Older names (`slave-read-only`) and newer ones are the same key. Passwords and hashes in `user` lines the new name in `rename-command`, the password of a `sentinel` line and the arguments of a module are replaced by `<redacted>`; an empty new name stays, because it switches the command off. With `aclfile`, the key `user` comes from that file. Without a line for `default`, the user `default` may do everything without a password. Redis writes over its command line, so it is unknown when no systemd unit started it, as in the official container image. In a test container, set `set-proc-title no` or run systemd. It is also unknown when more servers run than units start, and when a unit made from `redis-server@.service` is there.
 - `postfix`: the last line counts, `$name` is filled in when `main.cf` sets that name, else the setting is unknown. A service in `master.cf` can replace a parameter with `-o`: such a place has the service as its context, for example `submission/inet`, and `setting()` is unknown when it differs from `main.cf`.
 - `squid`: other names of a directive count (`udp_port` is `icp_port`, `redirect_program` is `url_rewrite_program`). For a directive that takes `on` or `off` the last line counts. Every other directive is returned with all its lines, in order. Anything inside `if ... endif` or with a macro is unknown.
+- `miniserv`: names keep their case, as they do for the program: `Passwd_Mode` is another key than `passwd_mode`. The last line counts. The fact says what the file has, whichever server reads it. For what the running servers have, ask `instances`.
 - Without root: `main.cf` can be read. `redis.conf` is 0640 on Debian and on the Red Hat family, `squid.conf` on the Red Hat family. They are unknown.
 
 #### httpd

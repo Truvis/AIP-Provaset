@@ -72,9 +72,10 @@ var confReaders = map[string]map[string]confReader{
 		model.IniAirflow: readAirflow,
 	},
 	model.FactDirectives: {
-		model.DirectivesRedis:   readRedis,
-		model.DirectivesPostfix: readPostfix,
-		model.DirectivesSquid:   readSquid,
+		model.DirectivesRedis:    readRedis,
+		model.DirectivesPostfix:  readPostfix,
+		model.DirectivesSquid:    readSquid,
+		model.DirectivesMiniserv: readMiniserv,
 	},
 	model.FactXMLConf: {
 		model.XMLTomcatServer: readTomcatXML,
@@ -115,6 +116,12 @@ func (c *collector) collectConf(ctx context.Context, r model.FactRequest) error 
 	if err != nil {
 		c.unknown(model.UnknownConf(r.Fact, r.Path), confReason(err))
 		return nil
+	}
+	if servers := confServers[r.Format]; servers != nil {
+		if why := c.otherServer(ctx, servers, r.Path, nil); why != "" {
+			c.unknown(model.UnknownConf(r.Fact, r.Path), why)
+			return nil
+		}
 	}
 	settings := model.Settings{}
 	for _, key := range keys {
@@ -422,6 +429,9 @@ func wordSet(words ...string) map[string]bool {
 // readText reads a configuration file and checks that it is text.
 func (c *collector) readText(ctx context.Context, p string) (string, error) {
 	data, err := c.readCounted(ctx, p, DefaultMaxFileBytes)
+	if err == nil {
+		err = c.notMountedHere(data)
+	}
 	if err != nil {
 		return "", fmt.Errorf("%s: %w", p, err)
 	}

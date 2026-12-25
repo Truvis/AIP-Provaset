@@ -47,6 +47,10 @@ func (r factRef) settingKey() string {
 		if len(r.quals) > 1 && r.quals[0] == "settings" {
 			return r.quals[1]
 		}
+	case model.FactInstances:
+		if len(r.quals) > 2 && r.quals[1] == "settings" {
+			return r.quals[2]
+		}
 	}
 	return ""
 }
@@ -250,6 +254,11 @@ func (s *session) addSettingFacts(data map[string]any) {
 // settingsValue converts one group of settings for CEL.
 func settingsValue(settings model.Settings) ref.Val {
 	m := newAskedMap("the setting %q was not asked for in requires")
+	fillSettings(m, settings)
+	return m.value()
+}
+
+func fillSettings(m *askedMap, settings model.Settings) {
 	for key, places := range settings {
 		list := make([]any, len(places))
 		for i, p := range places {
@@ -265,7 +274,6 @@ func settingsValue(settings model.Settings) ref.Val {
 		}
 		m.put(key, list, len(places) > 0)
 	}
-	return m.value()
 }
 
 // settingArgs returns the parts of a value: those the collector gave, else
@@ -308,6 +316,9 @@ type askedMap struct {
 	values map[string]any
 	reason string // of the error, with one %q for the key
 	open   bool   // every key counts as asked for
+	// why holds the keys that were asked for and are not known, with the
+	// reason. They are an error too.
+	why map[string]string
 }
 
 func newAskedMap(reason string) *askedMap {
@@ -328,6 +339,9 @@ func (m *askedMap) value() ref.Val {
 
 func (m *askedMap) notAsked(key ref.Val) ref.Val {
 	if k, ok := key.(types.String); ok {
+		if why := m.why[string(k)]; why != "" {
+			return types.NewErr("the setting %q is not known, %s", string(k), why)
+		}
 		if _, asked := m.set[string(k)]; asked || m.open {
 			return nil
 		}
@@ -417,6 +431,10 @@ func (w *walker) refuseHas(e celast.Expr) bool {
 		return false
 	}
 	group := sel.Operand()
+	if t := w.ast.GetType(group.ID()); t != nil && t.IsExactType(cel.ObjectType(typeInstance)) {
+		w.fail(model.IssueCELCompile, "has() cannot tell whether %q of an instance is known: read it, and the result is unknown when it is not", sel.FieldName())
+		return true
+	}
 	field := func(fact, name string) bool {
 		return group.Kind() == celast.SelectKind && group.AsSelect().FieldName() == name &&
 			group.AsSelect().Operand().Kind() == celast.IdentKind && group.AsSelect().Operand().AsIdent() == fact
@@ -445,6 +463,9 @@ func (w *walker) phpSetting(group celast.Expr, key string, literal, membership b
 	if w.rootedInFact(group) {
 		return false // the chain of the fact reports what is wrong with it
 	}
+	if w.instanceSetting(group, key, literal, membership) {
+		return true
+	}
 	if !literal {
 		w.failLiteral()
 		return true
@@ -465,7 +486,7 @@ func (w *walker) rootedInFact(e celast.Expr) bool {
 		switch e.Kind() {
 		case celast.IdentKind:
 			name := e.AsIdent()
-			return isFactVariable(name) && name != model.FactPHP
+			return isFactVariable(name) && name != model.FactPHP && name != model.FactInstances
 		case celast.SelectKind:
 			e = e.AsSelect().Operand()
 		case celast.CallKind:
@@ -486,7 +507,7 @@ func (w *walker) checkSettingCall(name string, args []celast.Expr) {
 	if len(args) != 2 {
 		return
 	}
-	probe := &walker{ast: w.ast, out: &analysis{}}
+	probe := &walker{ast: w.ast, out: &analysis{}, programs: w.programs}
 	probe.walk(args[0], 0)
 	for _, r := range probe.out.refs {
 		if key := r.settingKey(); key != "" && model.SecretSetting(key) {
@@ -573,6 +594,24 @@ func settingOnImpl(places, def ref.Val) ref.Val {
 	return types.NewErr("setting_on: the value is neither on nor off")
 }
 
+// plainSections are sections that every installation has.
+var plainSections = []string{"global", "homes", "printers", "print$", "netlogon", "sysvol", "ipc$", "default"}
+
+// shownContext returns the context of a setting for a report. A section of an
+// ini file can be the share of a person or a customer and have the name. Only a
+// section that the detection itself names, and those that every installation
+// has, are shown.
+func shownContext(fact, key, context string) string {
+	if fact != model.FactIni {
+		return context
+	}
+	section, _, _ := strings.Cut(key, "/")
+	if strings.EqualFold(section, context) || slices.Contains(plainSections, strings.ToLower(context)) {
+		return context
+	}
+	return "another section"
+}
+
 // settingEvidence is evidence for the facts of this file.
 func (s *session) settingEvidence(r factRef, add func(path string, value any)) {
 	f := s.facts
@@ -598,7 +637,7 @@ func (s *session) settingEvidence(r factRef, add func(path string, value any)) {
 					items[i] = "<redacted>"
 				}
 				if p.Context != "" {
-					items[i] += " [" + p.Context + "]"
+					items[i] += " [" + shownContext(r.fact, k, p.Context) + "]"
 				}
 			}
 			add(path, capList(items))

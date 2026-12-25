@@ -341,6 +341,33 @@ func checkAccounted(t *testing.T, facts *model.Facts, reqs []model.FactRequest) 
 					exactlyOne(model.UnknownHTTPDDirective(key), has)
 				}
 			}
+		case model.FactInstances:
+			list, ok := facts.Instances[r.Name]
+			exactlyOne(model.UnknownInstances(r.Name), ok)
+			for _, i := range list {
+				part := func(name string, collected bool) {
+					t.Helper()
+					if unknown := i.WhyUnknown(name) != ""; unknown == collected {
+						t.Errorf("%s of %s %q: collected %v, unknown %v", name, r.Name, i.Name, collected, unknown)
+					}
+				}
+				part(model.InstanceEnabled, i.Enabled != nil)
+				part(model.InstanceRunning, i.Running != nil)
+				part(model.InstanceReplaced, i.Replaced != nil)
+				part(model.InstanceExe, i.Exe != "")
+				part(model.InstanceArgs, i.Args != nil)
+				part(model.InstanceConfig, i.Config != nil)
+				part(model.InstanceListen, i.Listen != nil)
+				if r.Keys != "" {
+					part(model.InstanceSettings, i.Settings != nil)
+				}
+				for _, key := range r.Keys.List() {
+					if i.Settings != nil {
+						_, has := i.Settings[key]
+						part(model.InstanceSetting(key), has)
+					}
+				}
+			}
 		case model.FactPHP:
 			exactlyOne(model.UnknownPHP, facts.PHP != nil)
 			if facts.PHP != nil {

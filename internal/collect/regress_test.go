@@ -265,21 +265,18 @@ func TestNginxRunningConfiguration(t *testing.T) {
 			}
 		})
 	}
-	t.Run("without ps", func(t *testing.T) {
-		files := map[string]string{"proc/7/cmdline": "nginx: master process nginx -c /srv/app.conf\x00\x00", "proc/8/cmdline": "", "proc/x": ""}
-		for name, content := range map[string]string{"etc/os-release": "ID=debian\n", "etc/nginx/nginx.conf": "events {}\n",
-			"srv/app.conf": "http { resolver 127.0.0.11; }\n"} {
-			files[name] = content
-		}
-		tr := liveTree(t, writeTree(t, files), map[string]fakeCmd{"nginx -V": {stderr: build}})
-		tr.overlay["/proc/1/status"], tr.overlay["/proc/7/status"], tr.overlay["/proc/7/comm"] = statusOf(0), statusOf(0), "nginx\n"
-		facts := collectOK(t, tr, model.FactRequest{Fact: model.FactNginx})
+	t.Run("from /proc", func(t *testing.T) {
+		files := map[string]string{"/etc/os-release": "ID=debian\n", "/etc/nginx/nginx.conf": "events {}\n", "/srv/app.conf": "http { resolver 127.0.0.11; }\n",
+			"/usr/sbin/nginx": strings.Repeat("nginx", 5000)}
+		master := fakeProc{pid: 7, ppid: 1, comm: "nginx", exe: "/usr/sbin/nginx", argv: []string{"nginx: master process nginx -c /srv/app.conf"}}
+		cmds := map[string]fakeCmd{"nginx -V": {stderr: build}}
+		facts := collectOK(t, fakeHost(t, withProcs(files, master), cmds), model.FactRequest{Fact: model.FactNginx})
 		if facts.Nginx == nil || !hasDirective(facts.Nginx.Directives, "resolver") {
 			t.Errorf("nginx %+v, unknown %v", facts.Nginx, facts.Unknown)
 		}
 		// The same process of an ordinary account, next to a default file.
-		tr.overlay["/proc/7/status"] = statusOf(1000)
-		facts = collectOK(t, tr, model.FactRequest{Fact: model.FactNginx})
+		master.uid = 1000
+		facts = collectOK(t, fakeHost(t, withProcs(files, master), cmds), model.FactRequest{Fact: model.FactNginx})
 		wantUnknown(t, facts, model.UnknownNginx, "not started by the account that runs the services")
 	})
 }
