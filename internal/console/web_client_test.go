@@ -20,6 +20,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -401,8 +402,9 @@ func sshServer(t *testing.T, addr string) *fakeSSH {
 }
 
 // signSample signs the sample detections and the sample version data as a
-// version of the content, with a catalogue.
-func signSample(t *testing.T, dir string, key model.PrivateKey, version int64) {
+// version of the content, with a catalogue. changed detections get one more
+// line, so that their digest is another one.
+func signSample(t *testing.T, dir string, key model.PrivateKey, version int64, changed ...string) {
 	t.Helper()
 	x := model.Index{SchemaVersion: model.SchemaVersion, ContentVersion: version, GeneratedAt: time.Now().UTC().Add(-time.Hour), ExpiresAt: time.Now().UTC().AddDate(0, 0, 14), MinEngine: "0.2.0"}
 	files, _ := filepath.Glob("../../content/detections/*.json")
@@ -421,6 +423,9 @@ func signSample(t *testing.T, dir string, key model.PrivateKey, version int64) {
 		must(err)
 		var det model.Detection
 		must(json.Unmarshal(raw, &det))
+		if slices.Contains(changed, det.ID) {
+			raw = append(raw, '\n')
+		}
 		must(os.WriteFile(filepath.Join(dir, model.EntryPath(det.ID)), raw, 0o644))
 		x.Entries = append(x.Entries, model.IndexEntry{ID: det.ID, Path: model.EntryPath(det.ID), SHA256: fmt.Sprintf("%x", sha256.Sum256(raw)), Size: int64(len(raw)), Tier: det.Validation.Tier})
 	}
