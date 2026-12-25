@@ -160,7 +160,7 @@
       "path": "/etc/nginx/conf.d/lab-proxy.conf",
       "exists": true,
       "mode": "0644",
-      "size": 347,
+      "size": 470,
       "type": "regular file",
       "copy": "files/etc/nginx/conf.d/lab-proxy.conf"
     }

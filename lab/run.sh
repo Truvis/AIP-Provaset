@@ -1,7 +1,7 @@
 #!/bin/sh
-# Entry point of "make e2e": runs the lab harness with the repository defaults
-# (bin/vscan, image vscan:dev, content/). Arguments are passed on to
-# lab/e2e.py, for example:
+# Runs the lab harness with the repository defaults (bin/vscan, image vscan:dev,
+# dist/content), without building or signing anything first as "make e2e" does.
+# Arguments are passed on to lab/e2e.py, for example:
 #
 #   lab/run.sh --dry-run
 #   lab/run.sh --fixtures ssh-vuln,ssh-fixed --modes docker

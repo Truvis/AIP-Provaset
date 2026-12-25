@@ -920,6 +920,8 @@ class Lab:
             return
         ids = self.expected["detections"]
         content = Path(self.args.content)
+        if not content.is_dir():
+            raise LabError(f"content directory {content} does not exist (sign a copy of the content with 'make content-release-dev')")
         missing = [d for d in ids if not (content / "detections" / f"{d}.json").is_file()]
         if missing:
             raise LabError(f"content directory {content} has no detection file for: {', '.join(missing)}")
@@ -1802,7 +1804,7 @@ def parse_args(argv=None):
     )
     p.add_argument("--binary", default=str(REPO_DIR / "bin" / "vscan"), help="scanner binary for the docker: target (default: bin/vscan)")
     p.add_argument("--image", default="vscan:dev", help="scanner container image for the rootfs:, ssh:// and http:// targets (default: vscan:dev)")
-    p.add_argument("--content", default=str(REPO_DIR / "content"), help="content directory handed to --content (default: content)")
+    p.add_argument("--content", default=str(REPO_DIR / "dist" / "content"), help="signed content directory handed to --content (default: dist/content, which 'make content-release-dev' writes)")
     p.add_argument("--fixtures", default="", help="comma-separated fixture names (default: all)")
     p.add_argument("--modes", default=",".join(MODES), help="comma-separated scan modes: docker, rootfs, ssh, http (default: all)")
     p.add_argument("--jobs", type=int, default=min(MAX_DEFAULT_JOBS, os.cpu_count() or 1), metavar="N", help=f"fixtures handled at the same time (default: the number of CPUs, at most {MAX_DEFAULT_JOBS})")
@@ -1914,6 +1916,7 @@ def main(argv=None) -> int:
     summary = summarise(lab.records)
     results = {
         "schema": "vscan-lab-results/1",
+        "run_id": lab.run_id,
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "dry_run": bool(args.dry_run),
         "modes": args.modes,

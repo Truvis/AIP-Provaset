@@ -117,6 +117,34 @@ fixtures:
         argv: ["sh", "-c", "grep -r -i '^[[:space:]]*VerifyHostKeyDNS' /etc/ssh || echo none"]
         equals: "none"
 
+  - name: ssh-vuln-off
+    dockerfile: ssh-vuln-off/Dockerfile
+    family: debian
+    proves: affected package with ssh.service disabled and no sshd process
+    ready: ["sh", "-c", "command -v sshd"]
+    packages: [openssh-server]
+    units: [ssh.service]
+    files: [/etc/ssh/sshd_config, "/etc/ssh/sshd_config.d/*.conf", /etc/ssh/ssh_config, "/etc/ssh/ssh_config.d/*.conf"]
+    state:
+      - name: openssh-server version
+        argv: ["dpkg-query", "-W", "-f", "${Version}", "openssh-server"]
+        equals: "1:9.2p1-2+deb12u2"
+      - name: no enablement link for an ssh or sshd unit
+        argv: ["sh", "-c", "find /etc/systemd/system -name 'ssh*' | grep . || echo none"]
+        equals: "none"
+      - name: the unit file is still installed
+        argv: ["sh", "-c", "ls /lib/systemd/system/ssh.service"]
+        equals: "/lib/systemd/system/ssh.service"
+      - name: no sshd process
+        argv: ["sh", "-c", "pgrep -x sshd || echo none"]
+        equals: "none"
+      - name: nothing listens on tcp 22
+        argv: ["sh", "-c", "ss -H -lnt | grep ':22 ' || echo none"]
+        equals: "none"
+      - name: sshd_config does not set LoginGraceTime
+        argv: ["sh", "-c", "grep -r -i '^[[:space:]]*LoginGraceTime' /etc/ssh || echo none"]
+        equals: "none"
+
   # ---- CVE-2024-47176, cups-browsed on Debian 12 ---------------------------
 
   - name: cups-vuln
@@ -262,7 +290,7 @@ fixtures:
         argv: ["sh", "-c", "nginx -T 2>/dev/null | grep -c '^[[:space:]]*resolver[[:space:]]' || true"]
         equals: "0"
       - name: a commented-out resolver line is present
-        argv: ["grep", "-c", "^# resolver ", "/etc/nginx/conf.d/lab-proxy.conf"]
+        argv: ["grep", "-c", "^[[:space:]]*# resolver ", "/etc/nginx/conf.d/lab-proxy.conf"]
         equals: "1"
 
   - name: nginx-fixed-on

@@ -16,6 +16,11 @@ BIN     := bin/vscan
 IMAGE   ?= vscan:dev
 KEY_ID  ?= dev-1
 
+# Development copy of the content: the detections of content/, signed with a
+# development key. It is git-ignored, so that an index signed with a throwaway
+# key cannot be committed by accident.
+DEV_CONTENT := dist/content
+
 # Directory of this Makefile, with a trailing slash. Used where a path must
 # not depend on the working directory.
 ROOT := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
@@ -52,12 +57,13 @@ REVISION ?= $(shell git rev-parse HEAD 2>/dev/null || echo unknown)
 CREATED  ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 DOCKER_BUILD_ARGS ?=
 
-# Extra options for the lab harness.
-E2E_ARGS ?=
+# Extra options for the lab harness and for the demo.
+E2E_ARGS  ?=
+DEMO_ARGS ?=
 
 .PHONY: all help build test vet fmt-check schema-check lint-content lint-examples \
 	check-packaging pytest dev-keys content-release-dev content-release \
-	content-draft content-publish docker e2e clean
+	content-draft content-publish docker e2e demo clean
 
 all: vet test build
 
@@ -120,21 +126,25 @@ dev-keys:
 		echo "dev-keys: .dev-keys/$(KEY_ID).private.json already exists"; \
 	else $(GO) run ./internal/tools/devkeys -out .dev-keys -key-id $(KEY_ID); fi
 
-## content-release-dev: rebuild content/index.json and sign it with the development key
-# The release stage lints every detection with bin/vscan first, refuses
-# drafts, and writes the public key to content/keys/$(KEY_ID).json when it is
-# not there yet. Never serve content signed this way to scanners you do not
-# own.
+## content-release-dev: copy the detections to dist/content and sign them with the development key
+# For your own lab only. content/ is not touched. --allow-unreviewed lets
+# detections through that no person has reviewed yet and prints a warning that
+# names them. It works only with a key id that starts with "dev-" and never
+# lets a draft through. The release stage lints every detection with bin/vscan
+# first. Each run raises content_version by one.
 content-release-dev: build dev-keys
-	@if [ ! -f pipeline/pyproject.toml ]; then \
-		echo "content-release-dev: pipeline/ has no pyproject.toml yet"; \
-	else \
-		set -e; \
-		$(VFORGE) release --content content --key-file .dev-keys/$(KEY_ID).private.json --require-vscan \
-			$(foreach id,$(REVOKE),--revoke $(id)) $(RELEASE_ARGS); \
-		echo "content-release-dev: content/index.json is signed with development key $(KEY_ID)"; \
-		echo "content-release-dev: check it with: $(BIN) content pull --source content --trust content/keys --state <empty directory>"; \
-	fi
+	@set -e; \
+	mkdir -p $(DEV_CONTENT)/detections; \
+	for f in $(DEV_CONTENT)/detections/*.json; do \
+		if [ -e "$$f" ] && [ ! -e "content/detections/$${f##*/}" ]; then \
+			echo "content-release-dev: $$f is no longer in content/detections. Run 'make clean' first."; exit 2; \
+		fi; \
+	done; \
+	cp content/detections/*.json $(DEV_CONTENT)/detections/; \
+	$(VFORGE) release --content $(DEV_CONTENT) --key-file .dev-keys/$(KEY_ID).private.json --require-vscan \
+		--allow-unreviewed $(foreach id,$(REVOKE),--revoke $(id)) $(RELEASE_ARGS); \
+	echo "content-release-dev: $(DEV_CONTENT) is signed with development key $(KEY_ID)"; \
+	echo "content-release-dev: check it with: $(BIN) content pull --source $(DEV_CONTENT) --trust $(DEV_CONTENT)/keys --state <empty directory>"
 
 ## content-release: rebuild and sign content/index.json with the key in VFORGE_SIGNING_KEY (CI)
 content-release: build
@@ -164,14 +174,18 @@ docker:
 		--build-arg CREATED=$(CREATED) \
 		$(DOCKER_BUILD_ARGS) -t $(IMAGE) .
 
-## e2e: run the lab end-to-end harness (needs Docker, the image from "make docker" and signed content)
-# E2E_ARGS passes options through, for example E2E_ARGS="--fixtures ssh-vuln --modes docker".
-e2e: build
-	@if [ -x lab/run.sh ]; then \
-		lab/run.sh --binary $(BIN) --image $(IMAGE) $(E2E_ARGS); \
-	elif [ -f lab/e2e.py ]; then \
-		$(PYTHON) lab/e2e.py --binary $(BIN) --image $(IMAGE) $(E2E_ARGS); \
-	else echo "e2e: the lab harness does not exist yet"; fi
+## e2e: run the lab end-to-end harness (needs Docker and the image from "make docker")
+# Signs dist/content again first, so the lab always tests the detections as
+# they are now. E2E_ARGS passes options through, for example
+# E2E_ARGS="--fixtures ssh-vuln --modes docker".
+e2e: content-release-dev
+	$(PYTHON) lab/e2e.py --binary $(BIN) --image $(IMAGE) --content $(DEV_CONTENT) $(E2E_ARGS)
+
+## demo: the signed content loop and the pipeline loop, start to end (needs Docker and "make docker")
+# Works in a temporary directory with its own throwaway keys and cleans up
+# after itself. docs/DEMO.md shows a run.
+demo: build
+	PYTHON="$(PYTHON)" lab/demo.sh --binary $(BIN) --image $(IMAGE) $(DEMO_ARGS)
 
 ## clean: remove the built binary and the dist directory
 # Fixed paths below this Makefile's directory. It does not touch .dev-keys,

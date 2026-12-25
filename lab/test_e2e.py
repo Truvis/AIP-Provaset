@@ -527,7 +527,7 @@ class ConfigFilesTest(unittest.TestCase):
     def test_required_states_are_present(self):
         names = {f["name"] for f in self.fixtures}
         for required in (
-            "ssh-vuln", "ssh-fixed", "ssh-vuln-lgt0",
+            "ssh-vuln", "ssh-fixed", "ssh-vuln-lgt0", "ssh-vuln-off",
             "cups-vuln", "cups-fixed", "cups-vuln-off", "cups-vuln-systemd",
             "nginx-vuln-on", "nginx-vuln-off", "nginx-fixed-on",
             "alpine", "rpm",
@@ -540,10 +540,22 @@ class ConfigFilesTest(unittest.TestCase):
         self.assertEqual(fx["ssh-vuln"]["verdicts"]["CVE-2024-6387"]["live"], ["exposed"])
         self.assertEqual(fx["ssh-fixed"]["verdicts"]["CVE-2024-6387"]["live"], ["not_affected"])
         self.assertEqual(fx["ssh-vuln-lgt0"]["verdicts"]["CVE-2024-6387"]["rootfs"], ["affected_not_exposed"])
+        self.assertEqual(fx["ssh-vuln-off"]["verdicts"]["CVE-2024-6387"]["live"], ["affected_not_exposed"])
         self.assertEqual(fx["cups-vuln"]["verdicts"]["CVE-2024-47176"]["rootfs"], ["exposed"])
         self.assertEqual(fx["cups-vuln-off"]["verdicts"]["CVE-2024-47176"]["live"], ["affected_not_exposed"])
         self.assertEqual(fx["nginx-vuln-on"]["verdicts"]["CVE-2021-23017"]["live"], ["exposed"])
         self.assertEqual(fx["nginx-backport"]["verdicts"]["CVE-2021-23017"]["live"], ["not_affected"])
+
+    def test_lab_validated_detections_name_the_right_fixtures(self):
+        # Tier T1 claims that the lab proved the vulnerable, the fixed and the
+        # feature-off state, so the fixtures it names have to be those states.
+        for name, det in self.content.items():
+            listed = det["validation"]["fixtures"]
+            if det["validation"]["tier"] != "T1":
+                self.assertEqual(listed, [], name)
+                continue
+            live = {v for f in listed for v in self.expected["fixtures"][f]["verdicts"][name]["live"]}
+            self.assertEqual(live, {"exposed", "not_affected", "affected_not_exposed"}, name)
 
     def test_http_results_follow_the_probes(self):
         # Exactly the detections with a probe say what an http scan finds, and

@@ -193,6 +193,45 @@ fixtures:
         openssh-client: {version: "1:9.2p1-2+deb12u2", source: openssh, manager: dpkg}
         libc6: {version: "2.36-9+deb12u7", source: glibc}
 
+  ssh-vuln-off:
+    verdicts:
+      CVE-2024-6387:
+        live: affected_not_exposed
+        rootfs: affected_exposure_unknown
+        missing_facts: [proc.sshd]
+        why: openssh deb12u2 is below the fix, but no ssh or sshd unit is enabled and no sshd process runs, so the condition is false live; offline the process list cannot be read, false or unknown is unknown, and LoginGraceTime is the default 120, so no mitigation applies
+      CVE-2024-47176:
+        live: not_applicable
+        rootfs: not_applicable
+        why: no package built from cups-filters is installed
+      CVE-2021-23017:
+        live: not_applicable
+        rootfs: not_applicable
+        why: no nginx package and no nginx binary, so neither the package rows nor the product row have anything to decide
+      CVE-2022-41741:
+        live: not_applicable
+        rootfs: not_applicable
+        why: neither nginx-common nor a package built from nginx is installed
+      CVE-2023-4911:
+        live: not_affected
+        rootfs: not_affected
+        why: glibc 2.36-9+deb12u7 is above the Debian 12 fix 2.36-9+deb12u3
+      CVE-2021-3156:
+        live: not_applicable
+        rootfs: not_applicable
+        why: sudo is not installed
+      CVE-2025-26465:
+        live: affected_exposure_unknown
+        rootfs: affected_exposure_unknown
+        missing_facts: [kv./etc/ssh/ssh_config]
+        why: openssh deb12u2 is below the fix deb12u5 and the client is installed, but the packaged ssh_config does not set VerifyHostKeyDNS, so the lookup fails and the condition is unknown; the file is the same live and offline
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        openssh-server: {version: "1:9.2p1-2+deb12u2", source: openssh, manager: dpkg}
+        openssh-client: {version: "1:9.2p1-2+deb12u2", source: openssh, manager: dpkg}
+        libc6: {version: "2.36-9+deb12u7", source: glibc}
+
   cups-vuln:
     verdicts:
       CVE-2024-6387:
