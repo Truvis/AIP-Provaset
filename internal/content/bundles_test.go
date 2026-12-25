@@ -482,7 +482,9 @@ func TestRevocationInLastGoodCopy(t *testing.T) {
 	bad := rowsBundle(t, "12", feedTime.Add(time.Hour), line)
 	bad.entry.Records = 5
 	f.publish(2, threeDetections(t), f.withBundles(bad), func(idx *model.Index) {
-		idx.Revoked = append(idx.Revoked, "CVE-2099-0001")
+		idx.SchemaVersion, idx.MinEngine = model.IndexSchema12, model.IndexMinEngine12
+		idx.Revoked = append(idx.Revoked, "CVE-2099-0003") // the check only, and its row stays
+		idx.Withdrawn = []model.Withdrawn{{ID: "CVE-2099-0001", Reason: "rejected"}}
 		idx.RevokedRows = []model.RevokedRow{{ID: "CVE-2099-0002", Distro: "debian", Release: "12", Package: "openssl"}}
 	})
 	set := f.mustPull()

@@ -429,7 +429,7 @@ func signSample(t *testing.T, dir string, key model.PrivateKey, version int64) {
 	must(err)
 	var sample model.Index
 	must(json.Unmarshal(raw, &sample))
-	x.Bundles, x.Platforms, x.SchemaVersion = sample.Bundles, sample.Platforms, sample.SchemaVersion
+	x.Bundles, x.Platforms, x.SchemaVersion, x.MinEngine = sample.Bundles, sample.Platforms, sample.SchemaVersion, sample.MinEngine
 	for _, b := range x.Bundles {
 		raw, err := os.ReadFile(filepath.Join(bundles, b.Path))
 		must(err)

@@ -389,6 +389,8 @@ func requestJSON(id string) string {
 	switch fact {
 	case model.FactUnit, model.FactProc, model.FactProduct, model.FactKmod:
 		return fmt.Sprintf(`{"fact":%q,"name":%q}`, fact, param)
+	case model.FactInstances:
+		return fmt.Sprintf(`{"fact":%q,"name":%q}, with "keys" for the settings it reads`, fact, param)
 	case model.FactIni, model.FactDirectives, model.FactXMLConf, model.FactJSONConf, model.FactYAMLConf:
 		return fmt.Sprintf(`{"fact":%q,"path":%q,"format":one of %v,"keys":[...]}`, fact, param, model.FormatsOf(fact))
 	case model.FactHTTPD, model.FactPHP:

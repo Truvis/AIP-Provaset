@@ -95,6 +95,9 @@ func TestMongodOracle(t *testing.T) {
 		"net.tls.allowInvalidCertificates", "net.tls.mode"}
 	compared, unknown := 0, 0
 	for i, c := range cases {
+		files := map[string]string{mongodConf: c.YAML}
+		notEmpty(files)
+		c.YAML = files[mongodConf]
 		facts := mongodFacts(t, map[string]string{mongodConf: c.YAML,
 			"/lib/systemd/system/mongod.service": "[Service]\nExecStart=/usr/bin/mongod --config /etc/mongod.conf " + strings.Join(c.Args, " ") + "\n"}, keys...)
 		s, known := facts.YAMLConf[mongodConf]

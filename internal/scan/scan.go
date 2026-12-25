@@ -27,11 +27,15 @@ package scan
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -73,6 +77,30 @@ func Validate(raw []byte) (*model.Detection, []model.Issue) {
 	}
 	return det, issues
 }
+
+// Checks names the checks of Validate and the program that makes them: the
+// engine version and the digest of the running program. content remembers under
+// this name which detections passed. Two builds with one version have different
+// names, so that a repaired check looks at every detection again. It is empty,
+// and nothing is remembered, when the program cannot read its own file.
+var Checks = sync.OnceValue(func() string {
+	file := "/proc/self/exe" // right also after the file was replaced by an upgrade
+	if _, err := os.Stat(file); err != nil {
+		if file, err = os.Executable(); err != nil {
+			return ""
+		}
+	}
+	f, err := os.Open(file)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return ""
+	}
+	return model.EngineVersion + " " + hex.EncodeToString(h.Sum(nil))
+})
 
 // Options configures Run and Facts.
 type Options struct {
@@ -263,11 +291,16 @@ func Run(ctx context.Context, set *content.Set, targets []string, opts Options) 
 	started := s.opts.Now()
 	s.data, s.started, s.skipped = set.Rows, started, map[string]string{}
 	for _, x := range set.Skipped {
-		s.skipped[x.ID] = x.Reason
+		if !takenBack(set.Index, x.ID) {
+			s.skipped[x.ID] = x.Reason
+		}
 	}
 	stale := set.Stale || set.Index != nil && started.After(set.Index.ExpiresAt)
 	strict := opts.Strict || stale
 	s.eval = eval.Options{Strict: strict, ContentExpired: stale}
+	if s.data.HasRows() {
+		s.eval.Feeds = s.data
+	}
 	if s.opts.ProbeInsecureTLS && s.opts.Warn != nil && anyHTTPS(targets) {
 		fmt.Fprintln(s.opts.Warn, "warning: TLS certificates of https targets are not verified (--probe-insecure-tls). Anyone on the path can fake the answer. Use this option only in a lab.")
 	}
@@ -301,6 +334,12 @@ func Run(ctx context.Context, set *content.Set, targets []string, opts Options) 
 	rep.Normalize()
 	rep.Tally()
 	return rep, nil
+}
+
+// takenBack reports whether the index says that a detection does not count any
+// more. The loader leaves it out like one that failed a check.
+func takenBack(idx *model.Index, id string) bool {
+	return idx != nil && (slices.Contains(idx.Revoked, id) || slices.ContainsFunc(idx.Withdrawn, func(w model.Withdrawn) bool { return w.ID == id }))
 }
 
 // target scans one target. It always returns an entry for the report.

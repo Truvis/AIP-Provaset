@@ -246,6 +246,8 @@ func (s *session) evidence(c *compiled) []model.FactValue {
 			default:
 				add("product."+key+".version", p.Version)
 			}
+		case model.FactInstances:
+			s.instanceEvidence(r, add)
 		default:
 			s.settingEvidence(r, add)
 		}

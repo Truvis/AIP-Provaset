@@ -51,7 +51,8 @@ func (r factRef) path() string {
 func keyedFact(fact string) bool {
 	switch fact {
 	case model.FactUnit, model.FactKV, model.FactFile, model.FactSysctl, model.FactProc, model.FactProduct,
-		model.FactKmod, model.FactIni, model.FactDirectives, model.FactXMLConf, model.FactJSONConf, model.FactYAMLConf:
+		model.FactKmod, model.FactIni, model.FactDirectives, model.FactXMLConf, model.FactJSONConf, model.FactYAMLConf,
+		model.FactInstances:
 		return true
 	}
 	return false
@@ -112,6 +113,11 @@ func (r factRef) canonical() []string {
 	case model.FactKernel, model.FactKmod, model.FactIni, model.FactDirectives, model.FactHTTPD, model.FactXMLConf,
 		model.FactJSONConf, model.FactYAMLConf:
 		return r.canonicalSettings(key, field)
+	case model.FactInstances:
+		if field == fieldComplete {
+			return []string{model.UnknownInstancesComplete(key)}
+		}
+		return []string{model.UnknownInstances(key)}
 	}
 	// php and os, pkg, listeners and sshd have one path for the whole fact.
 	return []string{r.fact}
@@ -165,8 +171,8 @@ type analysis struct {
 // analyse walks a checked expression and collects its fact references. It
 // fails when a reference cannot be tied to the catalogue: a keyed fact used
 // without a literal key, or a comprehension variable that hides a fact.
-func analyse(ast *celast.AST) (*analysis, *exprError) {
-	w := &walker{ast: ast, out: &analysis{}}
+func analyse(ast *celast.AST, programs map[int64]string) (*analysis, *exprError) {
+	w := &walker{ast: ast, out: &analysis{}, programs: programs}
 	w.walk(ast.Expr(), 0)
 	if w.err != nil {
 		return nil, w.err
@@ -178,6 +184,8 @@ type walker struct {
 	ast *celast.AST
 	out *analysis
 	err *exprError
+	// programs is what bindPrograms found.
+	programs map[int64]string
 }
 
 func (w *walker) fail(code, format string, args ...any) {
@@ -195,7 +203,7 @@ func (w *walker) walk(e celast.Expr, depth int) {
 		if e.Kind() == celast.SelectKind && w.refuseHas(e) {
 			return
 		}
-		if w.chain(e, "", depth) || w.settingsRead(e, depth) {
+		if w.chain(e, "", depth) || w.settingsRead(e, depth) || w.instanceField(e) {
 			return
 		}
 		if e.Kind() == celast.SelectKind {
@@ -279,11 +287,14 @@ func (w *walker) walk(e celast.Expr, depth int) {
 				w.fail(model.IssueCELCompile, "the comprehension variable %q hides the fact of the same name", name)
 			}
 		}
-		depth++
+		outer := depth
+		if _, instances := instancesRange(c.IterRange()); !instances {
+			depth++
+		}
 		if depth > w.out.nesting {
 			w.out.nesting = depth
 		}
-		w.walk(c.IterRange(), depth-1)
+		w.walk(c.IterRange(), outer)
 		w.walk(c.AccuInit(), depth)
 		w.walk(c.LoopCondition(), depth)
 		w.walk(c.LoopStep(), depth)

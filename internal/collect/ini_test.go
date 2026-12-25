@@ -164,7 +164,7 @@ func TestSamba(t *testing.T) {
 		"*/vfs objects":              `acl_xattr@global | "fruit", streams_xattr@mac | acl_xattr@win | acl_xattr@homes`,
 		"*/read only":                "no@mac | no@homes",
 		"*/writable":                 "yes@mac | yes@homes",
-		"global/server role":         "Active Directory Domain Controller@global",
+		"global/server role":         "active directory domain controller@global",
 		"global/wins hook":           "",
 		"MAC/path":                   "/srv/mac@mac",
 		"homes/vfs object":           "acl_xattr@homes",

@@ -40,6 +40,9 @@ type Question struct {
 	Packages []string
 	// Distro and Release are those of the row that the finding rests on.
 	Distro, Release string
+	// Except are source packages that a detection answers for, under an alias.
+	// Rows for them are left out.
+	Except map[string]bool
 }
 
 // Answer decides an earlier finding.
@@ -59,6 +62,8 @@ type Answer struct {
 //   - A package of the finding that could not be compared leaves it open,
 //     whatever other packages say.
 //   - A row that was compared settles it, and so does a package that is gone.
+//     Compared means by the rule of package origin: a row of another release
+//     than that of the build settles nothing.
 //   - A feed that was read in full and has no row any more takes its statement
 //     back. A feed that was not read in full does not.
 func (d *Data) Answer(r *HostResult, q Question) Answer {
@@ -77,7 +82,7 @@ func (d *Data) Answer(r *HostResult, q Question) Answer {
 	if !ok {
 		return withdrawn("the content has no detection with this id any more")
 	}
-	if len(r.affected[id]) > 0 || len(r.undecided[id]) > 0 {
+	if state := r.State(q.ID, q.Except); state == Affected || state == Undetermined {
 		return Answer{Outcome: Open}
 	}
 	if d.revoked[id] {
@@ -85,6 +90,10 @@ func (d *Data) Answer(r *HostResult, q Question) Answer {
 	}
 	tables := d.tablesFor(os)
 	if len(tables) == 0 {
+		// The rows of another release decide about the builds that are from it.
+		if f := r.compared(id, q.Packages); f != nil {
+			return Answer{Outcome: Settled, Finding: f}
+		}
 		if lost := d.missingFor(os); len(lost) > 0 {
 			return notLooked("the version data " + lost[0].Entry.Path + " cannot be used: " + lost[0].Reason)
 		}
@@ -129,14 +138,28 @@ func gone(id string) *model.Finding {
 	return f
 }
 
+// compared returns the row that settles a CVE when every one of the packages is
+// installed and was compared with one, and no other package can have the flaw.
+func (r *HostResult) compared(id ID, packages []string) (f *model.Finding) {
+	if _, open := r.stillOpen(id, packages); open {
+		return nil
+	}
+	for _, name := range packages {
+		if f, _ = r.settle(id, name); f == nil || f.MatchedRow == nil {
+			return nil
+		}
+	}
+	return f
+}
+
 // leaveOpen notes a package that was not compared under all names that a row
 // can have for it.
 func (r *HostResult) leaveOpen(name, why string) {
-	r.open[name] = why
+	r.uncompared[name] = why
 	if fact, ok := r.facts.Pkg[name]; ok {
 		source, _ := kernels.Alias(fact.EffectiveSource(name), "")
-		if _, known := r.open[source]; !known {
-			r.open[source] = why
+		if _, known := r.uncompared[source]; !known {
+			r.uncompared[source] = why
 		}
 	}
 }
@@ -145,8 +168,8 @@ func (r *HostResult) leaveOpen(name, why string) {
 // CVE: one that the finding was about, or one that some release has a row of
 // the CVE for.
 func (r *HostResult) stillOpen(id ID, packages []string) (why string, open bool) {
-	names := make([]string, 0, len(r.open))
-	for name := range r.open {
+	names := make([]string, 0, len(r.uncompared))
+	for name := range r.uncompared {
 		names = append(names, name)
 	}
 	slices.Sort(names)
@@ -159,14 +182,17 @@ func (r *HostResult) stillOpen(id ID, packages []string) (why string, open bool)
 			_, about = slices.BinarySearch(r.data.known[name], id)
 		}
 		if about {
-			return name + " could not be compared: " + r.open[name], true
+			return name + " could not be compared: " + r.uncompared[name], true
 		}
+	}
+	if r.open[id] { // a kernel, and its rows are not in the data any more
+		return "the kernel could not be compared", true
 	}
 	return "", false
 }
 
 func (r *HostResult) isKernel(name string) bool {
-	for _, t := range r.data.tablesFor(r.facts.OS) {
+	for _, t := range r.data.tablesOf(r.facts.OS.ID) {
 		if kernels.IsSource(t.File.ecosystem, name) || kernels.IsImage(t.File.ecosystem, name) {
 			return true
 		}
@@ -176,15 +202,24 @@ func (r *HostResult) isKernel(name string) bool {
 
 // settle looks for the row that says that a package does not have a CVE.
 // installed is false when no package of that name is there.
+//
+// The builds of a package can be from several releases. A feed that was read in
+// full may be silent about some of them, and any other has to answer for all.
 func (r *HostResult) settle(id ID, name string) (f *model.Finding, installed bool) {
 	list := slices.Concat(r.looked[lineKey(name, false)], r.looked[lineKey(name, true)])
+	silent := false
 	for _, x := range list {
-		if f := x.settled(id); f != nil {
-			return f, true
+		one := r.settledBy(x, id)
+		silent = silent || one == nil && !x.binary
+		if f == nil {
+			f = one
 		}
 	}
 	if len(list) > 0 {
-		return nil, true
+		if silent && !r.data.Complete(r.facts.OS) {
+			f = nil
+		}
+		return f, true
 	}
 	if !r.present[name] {
 		return nil, false
@@ -200,10 +235,16 @@ func (r *HostResult) settle(id ID, name string) (f *model.Finding, installed boo
 	return nil, true
 }
 
-// settled returns the statement about a CVE that decided for the package, nil
-// when no line has one. The first line decides: that of the most specific
-// release.
-func (x *looked) settled(id ID) *model.Finding {
+// settledBy returns the statement about a CVE that decided for the builds of a
+// package, nil when no line has one. The first line decides: that of the most
+// specific release. When it cannot speak for the build, the row of another
+// release did.
+func (r *HostResult) settledBy(x *looked, id ID) *model.Finding {
+	for _, h := range r.elsewhere[id] {
+		if h.pkg == x.installed {
+			return h.settled(id)
+		}
+	}
 	for i, line := range x.lines {
 		if _, has := slices.BinarySearch(line.all, id); !has || x.comp == nil {
 			continue
@@ -219,7 +260,10 @@ func (x *looked) settled(id ID) *model.Finding {
 					bin = b
 				}
 			}
-			h := &hit{file: x.files[i], pkg: x.pkg, line: line, g: g, bin: *bin}
+			h := &hit{file: x.files[i], pkg: x.installed, line: line, g: g, bin: *bin}
+			if x.why != "" {
+				h.note = bin.name + " " + bin.installed() + " " + x.why
+			}
 			return h.settled(id)
 		}
 	}
@@ -240,7 +284,7 @@ func (r *HostResult) Settled(id string) *model.Finding {
 	slices.Sort(keys)
 	for _, key := range keys {
 		for _, x := range r.looked[key] {
-			if f := x.settled(c); f != nil {
+			if f := r.settledBy(x, c); f != nil {
 				return f
 			}
 		}
@@ -256,8 +300,11 @@ func (h *hit) settled(id ID) *model.Finding {
 	}
 	f := &model.Finding{ID: id.String(), Title: id.String(), Kind: model.FindingRows, Verdict: model.VerdictNotAffected, Basis: model.BasisVersion, Confidence: model.ConfidenceLocal,
 		Severity: model.Severity{Label: model.LevelUnknown}, Priority: model.LevelUnknown, Tier: model.TierT2,
-		MatchedRow: row, Package: h.bin.name, InstalledVersion: h.bin.version, FixedVersion: h.g.fixed,
+		MatchedRow: row, Package: h.bin.name, InstalledVersion: h.bin.installed(), FixedVersion: h.g.fixed,
 		Origin: &model.RowOrigin{Digest: digest([]*hit{h}, nil), Row: row}}
+	if h.note != "" {
+		f.Notes = []string{h.note}
+	}
 	if b := h.file.File.Entry.Batch; b != nil {
 		f.Origin.ApprovedBy = strings.TrimSpace(b.ApprovedBy)
 	}
@@ -271,7 +318,7 @@ func digest(hits, open []*hit) string {
 	texts := make([]string, 0, len(hits)+len(open))
 	for _, h := range slices.Concat(hits, open) {
 		e := h.file.File.Entry
-		texts = append(texts, strings.Join([]string{e.Distro, e.Release, e.Feed, h.pkg.name, h.pkg.module, fmt.Sprint(h.g.kind, h.pkg.binary), h.g.introduced, h.g.fixed}, "\x00"))
+		texts = append(texts, strings.Join([]string{e.Distro, e.Release, e.Feed, h.pkg.name, h.pkg.module, fmt.Sprint(h.g.kind, h.pkg.binary, h.doubt), h.g.introduced, h.g.fixed}, "\x00"))
 	}
 	slices.Sort(texts)
 	sum := sha256.Sum256([]byte(strings.Join(slices.Compact(texts), "\x01")))

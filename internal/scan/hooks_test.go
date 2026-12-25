@@ -280,3 +280,64 @@ func TestOnResultOfRows(t *testing.T) {
 		t.Errorf("a release that was left behind: %+v", x)
 	}
 }
+
+// A CVE that a detection answers for under an alias has one answer, also for a
+// caller that knows it from the version rows. And what the index takes back is
+// no detection that could not be loaded.
+func TestEarlierFindingsOfAnAlias(t *testing.T) {
+	const id, alias = "CVE-2099-0001", "CVE-2099-0002"
+	check := detection(t, id, withKV("/etc/demo.conf", "space"), func(doc map[string]any) { doc["aliases"] = []string{alias} })
+	files := map[string][]string{"debian 12": {`{"package":"bundler","fixed":{"2.0-1":["2099-0002"]}}`, `{"package":"demo","fixed":{"2.0-1":["2099-0001","2099-0002"]}}`}}
+	demo := [3]string{"demo", "1.0-1", ""}
+	back := func(idx *model.Index) *model.Index { idx.Revoked = []string{id}; return idx }
+	for _, c := range []struct {
+		name    string
+		dets    [][]byte
+		idx     *model.Index
+		pkgs    [][3]string
+		earlier []Earlier
+		want    string
+	}{
+		{"the rows had it before the detection came", [][]byte{check}, nil, [][3]string{demo}, []Earlier{{ID: alias, Packages: []string{"demo"}}},
+			id + "=affected_not_exposed, " + alias + "=gone: the detection CVE-2099-0001 answers for this CVE"},
+		{"it was about another package, which has the fix", [][]byte{check}, nil, [][3]string{demo, {"bundler", "2.0-1", ""}}, []Earlier{{ID: alias, Packages: []string{"bundler"}}},
+			id + "=affected_not_exposed, " + alias + "=not_affected"},
+		{"which is gone", [][]byte{check}, nil, [][3]string{demo}, []Earlier{{ID: alias, Packages: []string{"bundler"}}}, id + "=affected_not_exposed, " + alias + "=not_applicable"},
+		{"which has the flaw", [][]byte{check}, nil, [][3]string{demo, {"bundler", "1.0-1", ""}}, []Earlier{{ID: alias, Packages: []string{"demo"}}}, id + "=affected_not_exposed, " + alias + "=exposed"},
+		{"the detection is revoked", nil, back(&model.Index{}), [][3]string{demo}, []Earlier{{ID: id, Packages: []string{"demo"}}, {ID: alias, Packages: []string{"demo"}}}, id + "=exposed, " + alias + "=exposed"},
+		{"and the update is there", nil, back(&model.Index{}), [][3]string{{"demo", "2.0-1", ""}}, []Earlier{{ID: id, Packages: []string{"demo"}}}, id + "=not_affected"},
+		{"the id is withdrawn", nil, back(&model.Index{Withdrawn: []model.Withdrawn{{ID: id, Reason: "rejected"}}}), [][3]string{demo}, []Earlier{{ID: id, Packages: []string{"demo"}}},
+			alias + "=exposed, " + id + "=gone: the content takes back everything about this CVE"},
+	} {
+		h := hostWith(debian12, c.pkgs...)
+		h.files["etc/demo.conf"] = "Mode closed\n"
+		set := withRows(t, contentSet(t, c.dets...), c.idx, files)
+		if c.idx != nil { // as the loader does it
+			c.idx.ExpiresAt = rowsTime.AddDate(10, 0, 0)
+			set.Index = c.idx
+			set.Skipped = append(set.Skipped, model.SkippedDetection{ID: id, Reason: "revoked by the index"})
+		}
+		for i := range c.earlier {
+			c.earlier[i].Distro, c.earlier[i].Release = "debian", "12"
+		}
+		var got []string
+		scanOne(t, set, h, func(o *Options) {
+			o.Earlier = func(string) []Earlier { return c.earlier }
+			o.OnResult = func(_ string, r Result) {
+				s := r.DetectionID + "="
+				switch {
+				case r.Finding != nil:
+					s += string(r.Finding.Verdict)
+				case r.Gone:
+					s += "gone: " + r.Reason
+				default:
+					s += "open: " + r.Reason
+				}
+				got = append(got, s)
+			}
+		})
+		if strings.Join(got, ", ") != c.want {
+			t.Errorf("%s:\ngot  %s\nwant %s", c.name, strings.Join(got, ", "), c.want)
+		}
+	}
+}

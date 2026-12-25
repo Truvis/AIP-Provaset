@@ -1,9 +1,9 @@
-nginx-core	1	1.20.1	14.el9_2.1	x86_64	nginx-1.20.1-14.el9_2.1.src.rpm
-openssh-server	(none)	8.7p1	38.el9	x86_64	openssh-8.7p1-38.el9.src.rpm
-openssh	(none)	8.7p1	38.el9	x86_64	openssh-8.7p1-38.el9.src.rpm
-glibc	(none)	2.34	100.el9_4.2	x86_64	glibc-2.34-100.el9_4.2.src.rpm
-httpd	(none)	2.4.57	8.el9	x86_64	httpd-2.4.57-8.el9.src.rpm
-perl-Example	4	1.30	5.el9	noarch	perl-5.32.1-481.el9.src.rpm
-kernel-core	(none)	5.14.0	427.20.1.el9_4	x86_64	kernel-5.14.0-427.20.1.el9_4.src.rpm
-kernel-core	(none)	5.14.0	427.13.1.el9_4	x86_64	kernel-5.14.0-427.13.1.el9_4.src.rpm
-gpg-pubkey	(none)	350d275d	6279464b	(none)	(none)
+nginx-core	1	1.20.1	14.el9_2.1	x86_64	nginx-1.20.1-14.el9_2.1.src.rpm	(none)	NGINX Packaging <nginx-packaging@f5.com>
+openssh-server	(none)	8.7p1	38.el9	x86_64	openssh-8.7p1-38.el9.src.rpm	(none)	Rocky Enterprise Software Foundation
+openssh	(none)	8.7p1	38.el9	x86_64	openssh-8.7p1-38.el9.src.rpm	(none)	Rocky Enterprise Software Foundation
+glibc	(none)	2.34	100.el9_4.2	x86_64	glibc-2.34-100.el9_4.2.src.rpm	(none)	Rocky Enterprise Software Foundation
+httpd	(none)	2.4.57	8.el9	x86_64	httpd-2.4.57-8.el9.src.rpm	(none)	Rocky Enterprise Software Foundation
+perl-Example	4	1.30	5.el9	noarch	perl-5.32.1-481.el9.src.rpm	(none)	(none)
+kernel-core	(none)	5.14.0	427.20.1.el9_4	x86_64	kernel-5.14.0-427.20.1.el9_4.src.rpm	(none)	Rocky Enterprise Software Foundation
+kernel-core	(none)	5.14.0	427.13.1.el9_4	x86_64	kernel-5.14.0-427.13.1.el9_4.src.rpm	(none)	Rocky Enterprise Software Foundation
+gpg-pubkey	(none)	350d275d	6279464b	(none)	(none)	(none)	(none)

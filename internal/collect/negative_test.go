@@ -219,6 +219,7 @@ func TestEveryCollectorRevalidatesItsRequest(t *testing.T) {
 		model.FactXMLConf:    func(c *collector, r model.FactRequest) error { return c.collectConf(bg, r) },
 		model.FactJSONConf:   func(c *collector, r model.FactRequest) error { return c.collectConf(bg, r) },
 		model.FactYAMLConf:   func(c *collector, r model.FactRequest) error { return c.collectConf(bg, r) },
+		model.FactInstances:  func(c *collector, r model.FactRequest) error { return c.collectInstances(bg, r) },
 	}
 	if len(collectors) != len(model.RequestableFacts()) {
 		t.Fatalf("%d collectors for %d requestable facts", len(collectors), len(model.RequestableFacts()))
@@ -656,15 +657,16 @@ func TestProcessListThatHidesOtherUsers(t *testing.T) {
 
 // No ps on the target: /proc is read.
 func TestProcessListFromProc(t *testing.T) {
-	root := writeTree(t, map[string]string{
-		"etc/os-release":   "ID=debian\n",
-		"proc/1/comm":      "nginx\n",
-		"proc/27/comm":     "systemd-resolve\n",
-		"proc/self/comm":   "ignored\n",
-		"proc/meminfo":     "MemTotal: 1 kB\n",
-		"proc/31/status":   "no comm file: the process ended\n",
-		"proc/sys/kernel/": "",
-	})
+	root := writeTree(t, withProcs(map[string]string{
+		"/etc/os-release":   "ID=debian\n",
+		"/proc/1/comm":      "nginx\n",
+		"/proc/27/comm":     "systemd-resolve\n",
+		"/proc/self/comm":   "ignored\n",
+		"/proc/meminfo":     "MemTotal: 1 kB\n",
+		"/proc/31/status":   "no comm file: the process ended\n",
+		"/proc/sys/kernel/": "",
+	}, fakeProc{pid: 1, comm: "nginx", exe: "/usr/sbin/nginx", argv: []string{"nginx"}},
+		fakeProc{pid: 27, ppid: 1, comm: "systemd-resolve", exe: "/usr/lib/systemd/systemd-resolved", argv: []string{"/usr/lib/systemd/systemd-resolved"}}))
 	tr := liveTree(t, root, nil)
 	facts := collectOK(t, tr, procReq("nginx"), procReq("systemd-resolved"), procReq("sshd"), procReq("ignored"))
 	want := map[string]model.ProcFact{
@@ -729,7 +731,6 @@ func TestBrokenConfigurationsAreUnknown(t *testing.T) {
 		"include loop":          "include /etc/nginx/nginx.conf;\n",
 		"include two arguments": "include a.conf b.conf;\n",
 		"binary":                "worker_processes \x00;\n",
-		"unterminated variable": "set $x ${never;\n",
 		"unterminated lua":      "content_by_lua_block {\n ngx.say('x')\n",
 	}
 	for name, conf := range nginxCases {

@@ -1,0 +1,4762 @@
+{
+"version": 239,
+"environment": "GLOBAL=everywhere\nLANG=C.UTF-8\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin\n",
+"show": "MainPID=0\nExecStart={ path=/srv/case/201/program ; argv[]=/srv/case/201/program $A ${B} ; ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }\nId=case-201.service\nActiveState=failed\nFragmentPath=/etc/systemd/system/case-201.service\nDropInPaths=/etc/systemd/system/case-.service.d/p.conf /etc/systemd/system/service.d/t.conf\nUnitFileState=static\n",
+"common": {
+"/etc/systemd/system/case-.service.d/p.conf": "[Service]\nEnvironment=PREFIX=1\n",
+"/etc/systemd/system/service.d/t.conf": "[Service]\nEnvironment=TYPE=1\n"
+},
+"cases": [
+{
+"unit": "case-0.service",
+"program": "/srv/case/0/program",
+"files": {
+"/etc/systemd/system/case-0.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/0/program a b\n"
+},
+"runs": [
+{
+"args": [
+"a",
+"b"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-1.service",
+"program": "/srv/case/1/program",
+"files": {
+"/etc/systemd/system/case-1.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/1/program a  b\tc\n"
+},
+"runs": [
+{
+"args": [
+"a",
+"b",
+"c"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-2.service",
+"program": "/srv/case/2/program",
+"files": {
+"/etc/systemd/system/case-2.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/2/program \"a b\" c\n"
+},
+"runs": [
+{
+"args": [
+"a b",
+"c"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-3.service",
+"program": "/srv/case/3/program",
+"files": {
+"/etc/systemd/system/case-3.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/3/program 'a b' c\n"
+},
+"runs": [
+{
+"args": [
+"a b",
+"c"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-4.service",
+"program": "/srv/case/4/program",
+"files": {
+"/etc/systemd/system/case-4.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/4/program a\"b c\"d\n"
+},
+"runs": [
+{
+"args": [
+"ab cd"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-5.service",
+"program": "/srv/case/5/program",
+"files": {
+"/etc/systemd/system/case-5.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/5/program \"a\"\"b\"\n"
+},
+"runs": [
+{
+"args": [
+"ab"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-6.service",
+"program": "/srv/case/6/program",
+"files": {
+"/etc/systemd/system/case-6.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/6/program 'a\\'b'\n"
+},
+"runs": [
+{
+"args": [
+"a'b"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-7.service",
+"program": "/srv/case/7/program",
+"files": {
+"/etc/systemd/system/case-7.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/7/program \"a\\\"b\"\n"
+},
+"runs": [
+{
+"args": [
+"a\"b"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-8.service",
+"program": "/srv/case/8/program",
+"files": {
+"/etc/systemd/system/case-8.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/8/program a\\ b\n"
+},
+"runs": [
+{
+"args": [
+"a\\ b"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-9.service",
+"program": "/srv/case/9/program",
+"files": {
+"/etc/systemd/system/case-9.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/9/program a\\tb\n"
+},
+"runs": [
+{
+"args": [
+"a\tb"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-10.service",
+"program": "/srv/case/10/program",
+"files": {
+"/etc/systemd/system/case-10.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/10/program \"a\\tb\"\n"
+},
+"runs": [
+{
+"args": [
+"a\tb"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-11.service",
+"program": "/srv/case/11/program",
+"files": {
+"/etc/systemd/system/case-11.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/11/program a\\x41b\n"
+},
+"runs": [
+{
+"args": [
+"aAb"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-12.service",
+"program": "/srv/case/12/program",
+"files": {
+"/etc/systemd/system/case-12.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/12/program \\101\n"
+},
+"runs": [
+{
+"args": [
+"A"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-13.service",
+"program": "/srv/case/13/program",
+"files": {
+"/etc/systemd/system/case-13.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/13/program \\u00e9\n"
+},
+"runs": [
+{
+"args": [
+"é"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-14.service",
+"program": "/srv/case/14/program",
+"files": {
+"/etc/systemd/system/case-14.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/14/program a\\\\b\n"
+},
+"runs": [
+{
+"args": [
+"a\\b"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-15.service",
+"program": "/srv/case/15/program",
+"files": {
+"/etc/systemd/system/case-15.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/15/program \"\" b\n"
+},
+"runs": [
+{
+"args": [
+"",
+"b"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-16.service",
+"program": "/srv/case/16/program",
+"files": {
+"/etc/systemd/system/case-16.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/16/program ''\n"
+},
+"runs": [
+{
+"args": [
+""
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-17.service",
+"program": "/srv/case/17/program",
+"files": {
+"/etc/systemd/system/case-17.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/17/program a;b\n"
+},
+"runs": [
+{
+"args": [
+"a;b"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-18.service",
+"program": "/srv/case/18/program",
+"files": {
+"/etc/systemd/system/case-18.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/18/program a ; b\n"
+},
+"runs": []
+},
+{
+"unit": "case-19.service",
+"program": "/srv/case/19/program",
+"files": {
+"/etc/systemd/system/case-19.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/19/program a \\; b\n"
+},
+"runs": [
+{
+"args": [
+"a",
+";",
+"b"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-20.service",
+"program": "/srv/case/20/program",
+"files": {
+"/etc/systemd/system/case-20.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/20/program \"a;b\"\n"
+},
+"runs": [
+{
+"args": [
+"a;b"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-21.service",
+"program": "/srv/case/21/program",
+"files": {
+"/etc/systemd/system/case-21.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/21/program #a b\n"
+},
+"runs": [
+{
+"args": [
+"#a",
+"b"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-22.service",
+"program": "/srv/case/22/program",
+"files": {
+"/etc/systemd/system/case-22.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/22/program a #b\n"
+},
+"runs": [
+{
+"args": [
+"a",
+"#b"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-23.service",
+"program": "/srv/case/23/program",
+"files": {
+"/etc/systemd/system/case-23.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/23/program a\\sb\n"
+},
+"runs": [
+{
+"args": [
+"a b"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-24.service",
+"program": "/srv/case/24/program",
+"files": {
+"/etc/systemd/system/case-24.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/24/program -a --b=c \"--d=e f\"\n"
+},
+"runs": [
+{
+"args": [
+"-a",
+"--b=c",
+"--d=e f"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-25.service",
+"program": "/srv/case/25/program",
+"files": {
+"/etc/systemd/system/case-25.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/25/program a='b c'\n"
+},
+"runs": [
+{
+"args": [
+"a=b c"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-26.service",
+"program": "/srv/case/26/program",
+"files": {
+"/etc/systemd/system/case-26.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/26/program $A\n"
+},
+"runs": [
+{
+"args": [
+"1"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-27.service",
+"program": "/srv/case/27/program",
+"files": {
+"/etc/systemd/system/case-27.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/27/program ${A}\n"
+},
+"runs": [
+{
+"args": [
+"1"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-28.service",
+"program": "/srv/case/28/program",
+"files": {
+"/etc/systemd/system/case-28.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/28/program \"$A\"\n"
+},
+"runs": [
+{
+"args": [
+"1"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-29.service",
+"program": "/srv/case/29/program",
+"files": {
+"/etc/systemd/system/case-29.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/29/program \"${A}\"\n"
+},
+"runs": [
+{
+"args": [
+"1"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-30.service",
+"program": "/srv/case/30/program",
+"files": {
+"/etc/systemd/system/case-30.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/30/program x$A\n"
+},
+"runs": [
+{
+"args": [
+"x$A"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-31.service",
+"program": "/srv/case/31/program",
+"files": {
+"/etc/systemd/system/case-31.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/31/program x${A}y\n"
+},
+"runs": [
+{
+"args": [
+"x1y"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-32.service",
+"program": "/srv/case/32/program",
+"files": {
+"/etc/systemd/system/case-32.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/32/program $A$B\n"
+},
+"runs": [
+{
+"args": [],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-33.service",
+"program": "/srv/case/33/program",
+"files": {
+"/etc/systemd/system/case-33.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/33/program ${A}${B}\n"
+},
+"runs": [
+{
+"args": [
+"12"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-34.service",
+"program": "/srv/case/34/program",
+"files": {
+"/etc/systemd/system/case-34.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/34/program $$A\n"
+},
+"runs": [
+{
+"args": [
+"$A"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-35.service",
+"program": "/srv/case/35/program",
+"files": {
+"/etc/systemd/system/case-35.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/35/program $${A}\n"
+},
+"runs": [
+{
+"args": [
+"${A}"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-36.service",
+"program": "/srv/case/36/program",
+"files": {
+"/etc/systemd/system/case-36.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/36/program $NONE x\n"
+},
+"runs": [
+{
+"args": [
+"x"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-37.service",
+"program": "/srv/case/37/program",
+"files": {
+"/etc/systemd/system/case-37.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/37/program ${NONE} x\n"
+},
+"runs": [
+{
+"args": [
+"",
+"x"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-38.service",
+"program": "/srv/case/38/program",
+"files": {
+"/etc/systemd/system/case-38.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/38/program \"${NONE}\" x\n"
+},
+"runs": [
+{
+"args": [
+"",
+"x"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-39.service",
+"program": "/srv/case/39/program",
+"files": {
+"/etc/systemd/system/case-39.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/39/program x${NONE}y\n"
+},
+"runs": [
+{
+"args": [
+"xy"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-40.service",
+"program": "/srv/case/40/program",
+"files": {
+"/etc/systemd/system/case-40.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/40/program $SP\n"
+},
+"runs": [
+{
+"args": [
+"x",
+"y",
+"z"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-41.service",
+"program": "/srv/case/41/program",
+"files": {
+"/etc/systemd/system/case-41.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/41/program ${SP}\n"
+},
+"runs": [
+{
+"args": [
+"x  y z"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-42.service",
+"program": "/srv/case/42/program",
+"files": {
+"/etc/systemd/system/case-42.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/42/program \"$SP\"\n"
+},
+"runs": [
+{
+"args": [
+"x",
+"y",
+"z"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-43.service",
+"program": "/srv/case/43/program",
+"files": {
+"/etc/systemd/system/case-43.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/43/program $Q\n"
+},
+"runs": [
+{
+"args": [
+"a b",
+"c"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-44.service",
+"program": "/srv/case/44/program",
+"files": {
+"/etc/systemd/system/case-44.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/44/program ${Q}\n"
+},
+"runs": [
+{
+"args": [
+"'a b' c"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-45.service",
+"program": "/srv/case/45/program",
+"files": {
+"/etc/systemd/system/case-45.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/45/program $E x\n"
+},
+"runs": [
+{
+"args": [
+"x"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-46.service",
+"program": "/srv/case/46/program",
+"files": {
+"/etc/systemd/system/case-46.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/46/program ${E} x\n"
+},
+"runs": [
+{
+"args": [
+"",
+"x"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-47.service",
+"program": "/srv/case/47/program",
+"files": {
+"/etc/systemd/system/case-47.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/47/program '$SP'\n"
+},
+"runs": [
+{
+"args": [
+"x",
+"y",
+"z"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-48.service",
+"program": "/srv/case/48/program",
+"files": {
+"/etc/systemd/system/case-48.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/48/program '${SP}'\n"
+},
+"runs": [
+{
+"args": [
+"x  y z"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-49.service",
+"program": "/srv/case/49/program",
+"files": {
+"/etc/systemd/system/case-49.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/49/program $A-b\n"
+},
+"runs": [
+{
+"args": [],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-50.service",
+"program": "/srv/case/50/program",
+"files": {
+"/etc/systemd/system/case-50.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/50/program ${A-b}\n"
+},
+"runs": [
+{
+"args": [
+""
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-51.service",
+"program": "/srv/case/51/program",
+"files": {
+"/etc/systemd/system/case-51.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/51/program $1\n"
+},
+"runs": [
+{
+"args": [],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-52.service",
+"program": "/srv/case/52/program",
+"files": {
+"/etc/systemd/system/case-52.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/52/program $\n"
+},
+"runs": [
+{
+"args": [],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-53.service",
+"program": "/srv/case/53/program",
+"files": {
+"/etc/systemd/system/case-53.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/53/program a$\n"
+},
+"runs": [
+{
+"args": [
+"a$"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-54.service",
+"program": "/srv/case/54/program",
+"files": {
+"/etc/systemd/system/case-54.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/54/program ${A\n"
+},
+"runs": [
+{
+"args": [
+"${A"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-55.service",
+"program": "/srv/case/55/program",
+"files": {
+"/etc/systemd/system/case-55.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/55/program $A.b\n"
+},
+"runs": [
+{
+"args": [],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-56.service",
+"program": "/srv/case/56/program",
+"files": {
+"/etc/systemd/system/case-56.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/56/program %%\n"
+},
+"runs": [
+{
+"args": [
+"%"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-57.service",
+"program": "/srv/case/57/program",
+"files": {
+"/etc/systemd/system/case-57.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/57/program %%A\n"
+},
+"runs": [
+{
+"args": [
+"%A"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-58.service",
+"program": "/srv/case/58/program",
+"files": {
+"/etc/systemd/system/case-58.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/58/program %n\n"
+},
+"runs": [
+{
+"args": [
+"case-58.service"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-59.service",
+"program": "/srv/case/59/program",
+"files": {
+"/etc/systemd/system/case-59.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/59/program %N\n"
+},
+"runs": [
+{
+"args": [
+"case-59"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-60.service",
+"program": "/srv/case/60/program",
+"files": {
+"/etc/systemd/system/case-60.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/60/program %p x\n"
+},
+"runs": [
+{
+"args": [
+"case-60",
+"x"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-61.service",
+"program": "/srv/case/61/program",
+"files": {
+"/etc/systemd/system/case-61.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/61/program %i.\n"
+},
+"runs": [
+{
+"args": [
+"."
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-62.service",
+"program": "/srv/case/62/program",
+"files": {
+"/etc/systemd/system/case-62.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/62/program %u\n"
+},
+"runs": [
+{
+"args": [
+"root"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-63.service",
+"program": "/srv/case/63/program",
+"files": {
+"/etc/systemd/system/case-63.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/63/program %U\n"
+},
+"runs": [
+{
+"args": [
+"0"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-64.service",
+"program": "/srv/case/64/program",
+"files": {
+"/etc/systemd/system/case-64.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/64/program %h\n"
+},
+"runs": [
+{
+"args": [
+"/root"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-65.service",
+"program": "/srv/case/65/program",
+"files": {
+"/etc/systemd/system/case-65.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/65/program %t\n"
+},
+"runs": [
+{
+"args": [
+"/run"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-66.service",
+"program": "/srv/case/66/program",
+"files": {
+"/etc/systemd/system/case-66.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/66/program %m0\n"
+},
+"runs": [
+{
+"args": [
+"1897b2e5caa247dfb2a78370afdc22b90"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-67.service",
+"program": "/srv/case/67/program",
+"files": {
+"/etc/systemd/system/case-67.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/67/program %Z\n"
+},
+"runs": []
+},
+{
+"unit": "case-68.service",
+"program": "/srv/case/68/program",
+"files": {
+"/etc/systemd/system/case-68.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/68/program %q\n"
+},
+"runs": []
+},
+{
+"unit": "case-69.service",
+"program": "/srv/case/69/program",
+"files": {
+"/etc/systemd/system/case-69.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/69/program \"%n\"\n"
+},
+"runs": [
+{
+"args": [
+"case-69.service"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-70.service",
+"program": "/srv/case/70/program",
+"files": {
+"/etc/systemd/system/case-70.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/70/program %%n\n"
+},
+"runs": [
+{
+"args": [
+"%n"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-71.service",
+"program": "/srv/case/71/program",
+"files": {
+"/etc/systemd/system/case-71.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/71/program 50%\n"
+},
+"runs": [
+{
+"args": [
+"50%"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-72.service",
+"program": "/srv/case/72/program",
+"files": {
+"/etc/systemd/system/case-72.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/72/program *\n"
+},
+"runs": [
+{
+"args": [
+"*"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-73.service",
+"program": "/srv/case/73/program",
+"files": {
+"/etc/systemd/system/case-73.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/73/program ~\n"
+},
+"runs": [
+{
+"args": [
+"~"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-74.service",
+"program": "/srv/case/74/program",
+"files": {
+"/etc/systemd/system/case-74.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/74/program a\\\n"
+},
+"runs": [
+{
+"args": [
+"a"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-75.service",
+"program": "/srv/case/75/program",
+"files": {
+"/etc/systemd/system/case-75.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/75/program é\n"
+},
+"runs": [
+{
+"args": [
+"é"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-76.service",
+"program": "/srv/case/76/program",
+"files": {
+"/etc/systemd/system/case-76.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2 \"SP=x  y z\" \"Q='a b' c\" E=\nExecStart=/srv/case/76/program  a \n"
+},
+"runs": [
+{
+"args": [
+"a"
+],
+"env": {
+"A": "1",
+"B": "2",
+"SP": "x  y z",
+"Q": "'a b' c",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-77.service",
+"program": "/srv/case/77/program",
+"files": {
+"/etc/systemd/system/case-77.service": "[Service]\nType=oneshot\nEnvironment=A=1\nExecStart=-/srv/case/77/program $A b\n"
+},
+"runs": [
+{
+"args": [
+"1",
+"b"
+],
+"env": {
+"A": "1",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-78.service",
+"program": "/srv/case/78/program",
+"files": {
+"/etc/systemd/system/case-78.service": "[Service]\nType=oneshot\nEnvironment=A=1\nExecStart=@/srv/case/78/program $A b\n"
+},
+"runs": [
+{
+"args": [
+"b"
+],
+"env": {
+"A": "1",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-79.service",
+"program": "/srv/case/79/program",
+"files": {
+"/etc/systemd/system/case-79.service": "[Service]\nType=oneshot\nEnvironment=A=1\nExecStart=+/srv/case/79/program $A b\n"
+},
+"runs": [
+{
+"args": [
+"1",
+"b"
+],
+"env": {
+"A": "1",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-80.service",
+"program": "/srv/case/80/program",
+"files": {
+"/etc/systemd/system/case-80.service": "[Service]\nType=oneshot\nEnvironment=A=1\nExecStart=!/srv/case/80/program $A b\n"
+},
+"runs": [
+{
+"args": [
+"1",
+"b"
+],
+"env": {
+"A": "1",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-81.service",
+"program": "/srv/case/81/program",
+"files": {
+"/etc/systemd/system/case-81.service": "[Service]\nType=oneshot\nEnvironment=A=1\nExecStart=!!/srv/case/81/program $A b\n"
+},
+"runs": [
+{
+"args": [
+"1",
+"b"
+],
+"env": {
+"A": "1",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-82.service",
+"program": "/srv/case/82/program",
+"files": {
+"/etc/systemd/system/case-82.service": "[Service]\nType=oneshot\nEnvironment=A=1\nExecStart=:/srv/case/82/program $A b\n"
+},
+"runs": []
+},
+{
+"unit": "case-83.service",
+"program": "/srv/case/83/program",
+"files": {
+"/etc/systemd/system/case-83.service": "[Service]\nType=oneshot\nEnvironment=A=1\nExecStart=-:/srv/case/83/program $A b\n"
+},
+"runs": []
+},
+{
+"unit": "case-84.service",
+"program": "/srv/case/84/program",
+"files": {
+"/etc/systemd/system/case-84.service": "[Service]\nType=oneshot\nEnvironment=A=1\nExecStart=-@/srv/case/84/program $A b\n"
+},
+"runs": [
+{
+"args": [
+"b"
+],
+"env": {
+"A": "1",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-85.service",
+"program": "/srv/case/85/program",
+"files": {
+"/etc/systemd/system/case-85.service": "[Service]\nType=oneshot\nEnvironment=A=1\nExecStart=@-/srv/case/85/program $A b\n"
+},
+"runs": [
+{
+"args": [
+"b"
+],
+"env": {
+"A": "1",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-86.service",
+"program": "/srv/case/86/program",
+"files": {
+"/etc/systemd/system/case-86.service": "[Service]\nType=oneshot\nEnvironment=A=1\nExecStart=|/srv/case/86/program $A b\n"
+},
+"runs": []
+},
+{
+"unit": "case-87.service",
+"program": "/srv/case/87/program",
+"files": {
+"/etc/systemd/system/case-87.service": "[Service]\nType=oneshot\nExecStart=/srv/case/87/program\n"
+},
+"runs": [
+{
+"args": [],
+"env": {
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-88.service",
+"program": "/srv/case/88/program",
+"files": {
+"/etc/systemd/system/case-88.service": "[Service]\nType=oneshot\nExecStart=\"/srv/case/88/program\" a\n"
+},
+"runs": [
+{
+"args": [
+"a"
+],
+"env": {
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-89.service",
+"program": "/srv/case/89/program",
+"files": {
+"/etc/systemd/system/case-89.service": "[Service]\nType=oneshot\nExecStart='/srv/case/89/program' a\n"
+},
+"runs": [
+{
+"args": [
+"a"
+],
+"env": {
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-90.service",
+"program": "/srv/case/90/program",
+"files": {
+"/etc/systemd/system/case-90.service": "[Service]\nType=oneshot\nExecStart=/srv/case/90/program a\nExecStart=/srv/case/90/program b\n"
+},
+"runs": [
+{
+"args": [
+"a"
+],
+"env": {
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+},
+{
+"args": [
+"b"
+],
+"env": {
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-91.service",
+"program": "/srv/case/91/program",
+"files": {
+"/etc/systemd/system/case-91.service": "[Service]\nType=oneshot\nExecStart=/srv/case/91/program a\nExecStart=\nExecStart=/srv/case/91/program b\n"
+},
+"runs": [
+{
+"args": [
+"b"
+],
+"env": {
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-92.service",
+"program": "/srv/case/92/program",
+"files": {
+"/etc/systemd/system/case-92.service": "[Service]\nType=oneshot\nExecStart=/srv/case/92/program a \\\n  b\n"
+},
+"runs": [
+{
+"args": [
+"a",
+"b"
+],
+"env": {
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-93.service",
+"program": "/srv/case/93/program",
+"files": {
+"/etc/systemd/system/case-93.service": "[Service]\nType=oneshot\nExecStart=/srv/case/93/program a \\\n# note\n  b\n"
+},
+"runs": []
+},
+{
+"unit": "case-94.service",
+"program": "/srv/case/94/program",
+"files": {
+"/etc/systemd/system/case-94.service": "[Service]\nType=oneshot\nExecStart=/srv/case/94/program a \\\n; note\n  b\n"
+},
+"runs": []
+},
+{
+"unit": "case-95.service",
+"program": "/srv/case/95/program",
+"files": {
+"/etc/systemd/system/case-95.service": "[Service]\nType=oneshot\nExecStart=/srv/case/95/program a \\\n\n  b\n"
+},
+"runs": []
+},
+{
+"unit": "case-96.service",
+"program": "/srv/case/96/program",
+"files": {
+"/etc/systemd/system/case-96.service": "[Service]\nType=oneshot\nExecStart=/srv/case/96/program a\\\nb\n"
+},
+"runs": [
+{
+"args": [
+"a",
+"b"
+],
+"env": {
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-97.service",
+"program": "/srv/case/97/program",
+"files": {
+"/etc/systemd/system/case-97.service": "[Service]\nType=oneshot\nExecStart=/srv/case/97/program a\n[Unit]\nDescription=x\n[Service]\nEnvironment=Z=9\n"
+},
+"runs": [
+{
+"args": [
+"a"
+],
+"env": {
+"GLOBAL": "everywhere",
+"Z": "9",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-98.service",
+"program": "/srv/case/98/program",
+"files": {
+"/etc/systemd/system/case-98.service": "[Service]\nType=oneshot\nEnvironment=A=1\nExecStart=/srv/case/98/program $A ${B}\n"
+},
+"runs": [
+{
+"args": [
+"1",
+""
+],
+"env": {
+"A": "1",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-99.service",
+"program": "/srv/case/99/program",
+"files": {
+"/etc/systemd/system/case-99.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2\nExecStart=/srv/case/99/program $A ${B}\n"
+},
+"runs": [
+{
+"args": [
+"1",
+"2"
+],
+"env": {
+"A": "1",
+"B": "2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-100.service",
+"program": "/srv/case/100/program",
+"files": {
+"/etc/systemd/system/case-100.service": "[Service]\nType=oneshot\nEnvironment=\"A=1 2\"\nExecStart=/srv/case/100/program $A ${B}\n"
+},
+"runs": [
+{
+"args": [
+"1",
+"2",
+""
+],
+"env": {
+"A": "1 2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-101.service",
+"program": "/srv/case/101/program",
+"files": {
+"/etc/systemd/system/case-101.service": "[Service]\nType=oneshot\nEnvironment=A=\"1 2\"\nExecStart=/srv/case/101/program $A ${B}\n"
+},
+"runs": [
+{
+"args": [
+"1",
+"2",
+""
+],
+"env": {
+"A": "1 2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-102.service",
+"program": "/srv/case/102/program",
+"files": {
+"/etc/systemd/system/case-102.service": "[Service]\nType=oneshot\nEnvironment='A=1 2' B=3\nExecStart=/srv/case/102/program $A ${B}\n"
+},
+"runs": [
+{
+"args": [
+"1",
+"2",
+"3"
+],
+"env": {
+"A": "1 2",
+"B": "3",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-103.service",
+"program": "/srv/case/103/program",
+"files": {
+"/etc/systemd/system/case-103.service": "[Service]\nType=oneshot\nEnvironment=A=1\nEnvironment=A=2\nExecStart=/srv/case/103/program $A ${B}\n"
+},
+"runs": [
+{
+"args": [
+"2",
+""
+],
+"env": {
+"A": "2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-104.service",
+"program": "/srv/case/104/program",
+"files": {
+"/etc/systemd/system/case-104.service": "[Service]\nType=oneshot\nEnvironment=A=1\nEnvironment=\nExecStart=/srv/case/104/program $A ${B}\n"
+},
+"runs": [
+{
+"args": [
+""
+],
+"env": {
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-105.service",
+"program": "/srv/case/105/program",
+"files": {
+"/etc/systemd/system/case-105.service": "[Service]\nType=oneshot\nEnvironment=A=1\nEnvironment=\nEnvironment=B=2\nExecStart=/srv/case/105/program $A ${B}\n"
+},
+"runs": [
+{
+"args": [
+"2"
+],
+"env": {
+"B": "2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-106.service",
+"program": "/srv/case/106/program",
+"files": {
+"/etc/systemd/system/case-106.service": "[Service]\nType=oneshot\nEnvironment=A=$B B=2\nExecStart=/srv/case/106/program $A ${B}\n"
+},
+"runs": [
+{
+"args": [
+"$B",
+"2"
+],
+"env": {
+"A": "$B",
+"B": "2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-107.service",
+"program": "/srv/case/107/program",
+"files": {
+"/etc/systemd/system/case-107.service": "[Service]\nType=oneshot\nEnvironment=A=a\\tb\nExecStart=/srv/case/107/program $A ${B}\n"
+},
+"runs": [
+{
+"args": [
+"a",
+"b",
+""
+],
+"env": {
+"A": "a\tb",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-108.service",
+"program": "/srv/case/108/program",
+"files": {
+"/etc/systemd/system/case-108.service": "[Service]\nType=oneshot\nEnvironment=A=a\\\\b\nExecStart=/srv/case/108/program $A ${B}\n"
+},
+"runs": [
+{
+"args": [
+"ab",
+""
+],
+"env": {
+"A": "a\\b",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-109.service",
+"program": "/srv/case/109/program",
+"files": {
+"/etc/systemd/system/case-109.service": "[Service]\nType=oneshot\nEnvironment=\"A=a\\\"b\"\nExecStart=/srv/case/109/program $A ${B}\n"
+},
+"runs": [
+{
+"args": [
+"ab",
+""
+],
+"env": {
+"A": "a\"b",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-110.service",
+"program": "/srv/case/110/program",
+"files": {
+"/etc/systemd/system/case-110.service": "[Service]\nType=oneshot\nEnvironment=A=\nExecStart=/srv/case/110/program $A ${B}\n"
+},
+"runs": [
+{
+"args": [
+""
+],
+"env": {
+"A": "",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-111.service",
+"program": "/srv/case/111/program",
+"files": {
+"/etc/systemd/system/case-111.service": "[Service]\nType=oneshot\nEnvironment=A\nExecStart=/srv/case/111/program $A ${B}\n"
+},
+"runs": [
+{
+"args": [
+""
+],
+"env": {
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-112.service",
+"program": "/srv/case/112/program",
+"files": {
+"/etc/systemd/system/case-112.service": "[Service]\nType=oneshot\nEnvironment=1A=2\nExecStart=/srv/case/112/program $A ${B}\n"
+},
+"runs": [
+{
+"args": [
+""
+],
+"env": {
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-113.service",
+"program": "/srv/case/113/program",
+"files": {
+"/etc/systemd/system/case-113.service": "[Service]\nType=oneshot\nEnvironment=A-B=1 A=2\nExecStart=/srv/case/113/program $A ${B}\n"
+},
+"runs": [
+{
+"args": [
+"2",
+""
+],
+"env": {
+"A": "2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-114.service",
+"program": "/srv/case/114/program",
+"files": {
+"/etc/systemd/system/case-114.service": "[Service]\nType=oneshot\nEnvironment=A=1 \\\n  B=2\nExecStart=/srv/case/114/program $A ${B}\n"
+},
+"runs": [
+{
+"args": [
+"1",
+"2"
+],
+"env": {
+"A": "1",
+"B": "2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-115.service",
+"program": "/srv/case/115/program",
+"files": {
+"/etc/systemd/system/case-115.service": "[Service]\nType=oneshot\nEnvironment=A=%n\nExecStart=/srv/case/115/program $A ${B}\n"
+},
+"runs": [
+{
+"args": [
+"case-115.service",
+""
+],
+"env": {
+"A": "case-115.service",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-116.service",
+"program": "/srv/case/116/program",
+"files": {
+"/etc/systemd/system/case-116.service": "[Service]\nType=oneshot\nEnvironment=A=%%\nExecStart=/srv/case/116/program $A ${B}\n"
+},
+"runs": [
+{
+"args": [
+"%",
+""
+],
+"env": {
+"A": "%",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-117.service",
+"program": "/srv/case/117/program",
+"files": {
+"/etc/systemd/system/case-117.service": "[Service]\nType=oneshot\nEnvironment=\"A=x;y\"\nExecStart=/srv/case/117/program $A ${B}\n"
+},
+"runs": [
+{
+"args": [
+"x;y",
+""
+],
+"env": {
+"A": "x;y",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-118.service",
+"program": "/srv/case/118/program",
+"files": {
+"/etc/systemd/system/case-118.service": "[Service]\nType=oneshot\nEnvironment=A=1#2\nExecStart=/srv/case/118/program $A ${B}\n"
+},
+"runs": [
+{
+"args": [
+"1#2",
+""
+],
+"env": {
+"A": "1#2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-119.service",
+"program": "/srv/case/119/program",
+"files": {
+"/etc/systemd/system/case-119.service": "[Service]\nType=oneshot\nEnvironment=A=1 #B=2\nExecStart=/srv/case/119/program $A ${B}\n"
+},
+"runs": [
+{
+"args": [
+"1",
+""
+],
+"env": {
+"A": "1",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-120.service",
+"program": "/srv/case/120/program",
+"files": {
+"/etc/systemd/system/case-120.service": "[Service]\nType=oneshot\nEnvironment=A==\nExecStart=/srv/case/120/program $A ${B}\n"
+},
+"runs": [
+{
+"args": [
+"=",
+""
+],
+"env": {
+"A": "=",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-121.service",
+"program": "/srv/case/121/program",
+"files": {
+"/etc/systemd/system/case-121.service": "[Service]\nType=oneshot\nEnvironment=\"A = 1\"\nExecStart=/srv/case/121/program $A ${B}\n"
+},
+"runs": [
+{
+"args": [
+""
+],
+"env": {
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-122.service",
+"program": "/srv/case/122/program",
+"files": {
+"/etc/systemd/system/case-122.service": "[Service]\nType=oneshot\nEnvironment=A=1;B=2\nExecStart=/srv/case/122/program $A ${B}\n"
+},
+"runs": [
+{
+"args": [
+"1;B=2",
+""
+],
+"env": {
+"A": "1;B=2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-123.service",
+"program": "/srv/case/123/program",
+"files": {
+"/etc/systemd/system/case-123.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/123/env\nExecStart=/srv/case/123/program $A ${B}\n",
+"/srv/case/123/env": "A=1\n"
+},
+"runs": [
+{
+"args": [
+"1",
+""
+],
+"env": {
+"A": "1",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-124.service",
+"program": "/srv/case/124/program",
+"files": {
+"/etc/systemd/system/case-124.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/124/env\nExecStart=/srv/case/124/program $A ${B}\n",
+"/srv/case/124/env": "A=1"
+},
+"runs": [
+{
+"args": [
+"1",
+""
+],
+"env": {
+"A": "1",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-125.service",
+"program": "/srv/case/125/program",
+"files": {
+"/etc/systemd/system/case-125.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/125/env\nExecStart=/srv/case/125/program $A ${B}\n",
+"/srv/case/125/env": "A=1\nB=2\n"
+},
+"runs": [
+{
+"args": [
+"1",
+"2"
+],
+"env": {
+"A": "1",
+"B": "2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-126.service",
+"program": "/srv/case/126/program",
+"files": {
+"/etc/systemd/system/case-126.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/126/env\nExecStart=/srv/case/126/program $A ${B}\n",
+"/srv/case/126/env": "A=\"1 2\"\n"
+},
+"runs": [
+{
+"args": [
+"1",
+"2",
+""
+],
+"env": {
+"A": "1 2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-127.service",
+"program": "/srv/case/127/program",
+"files": {
+"/etc/systemd/system/case-127.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/127/env\nExecStart=/srv/case/127/program $A ${B}\n",
+"/srv/case/127/env": "A='1 2'\n"
+},
+"runs": [
+{
+"args": [
+"1",
+"2",
+""
+],
+"env": {
+"A": "1 2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-128.service",
+"program": "/srv/case/128/program",
+"files": {
+"/etc/systemd/system/case-128.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/128/env\nExecStart=/srv/case/128/program $A ${B}\n",
+"/srv/case/128/env": "A=1 2\n"
+},
+"runs": [
+{
+"args": [
+"1",
+"2",
+""
+],
+"env": {
+"A": "1 2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-129.service",
+"program": "/srv/case/129/program",
+"files": {
+"/etc/systemd/system/case-129.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/129/env\nExecStart=/srv/case/129/program $A ${B}\n",
+"/srv/case/129/env": "A = 1\n"
+},
+"runs": [
+{
+"args": [
+"1",
+""
+],
+"env": {
+"A": "1",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-130.service",
+"program": "/srv/case/130/program",
+"files": {
+"/etc/systemd/system/case-130.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/130/env\nExecStart=/srv/case/130/program $A ${B}\n",
+"/srv/case/130/env": " A=1\n"
+},
+"runs": [
+{
+"args": [
+"1",
+""
+],
+"env": {
+"A": "1",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-131.service",
+"program": "/srv/case/131/program",
+"files": {
+"/etc/systemd/system/case-131.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/131/env\nExecStart=/srv/case/131/program $A ${B}\n",
+"/srv/case/131/env": "\tA=1\n"
+},
+"runs": [
+{
+"args": [
+"1",
+""
+],
+"env": {
+"A": "1",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-132.service",
+"program": "/srv/case/132/program",
+"files": {
+"/etc/systemd/system/case-132.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/132/env\nExecStart=/srv/case/132/program $A ${B}\n",
+"/srv/case/132/env": "A= 1 \n"
+},
+"runs": [
+{
+"args": [
+"1",
+""
+],
+"env": {
+"A": "1",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-133.service",
+"program": "/srv/case/133/program",
+"files": {
+"/etc/systemd/system/case-133.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/133/env\nExecStart=/srv/case/133/program $A ${B}\n",
+"/srv/case/133/env": "A=\"1\"2\n"
+},
+"runs": [
+{
+"args": [
+"12",
+""
+],
+"env": {
+"A": "12",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-134.service",
+"program": "/srv/case/134/program",
+"files": {
+"/etc/systemd/system/case-134.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/134/env\nExecStart=/srv/case/134/program $A ${B}\n",
+"/srv/case/134/env": "A=1\"2 3\"\n"
+},
+"runs": [
+{
+"args": [
+"12 3",
+""
+],
+"env": {
+"A": "1\"2 3\"",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-135.service",
+"program": "/srv/case/135/program",
+"files": {
+"/etc/systemd/system/case-135.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/135/env\nExecStart=/srv/case/135/program $A ${B}\n",
+"/srv/case/135/env": "A=\"1\n2\"\n"
+},
+"runs": [
+{
+"args": [
+"1",
+"2",
+""
+],
+"env": {
+"A": "1\n2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-136.service",
+"program": "/srv/case/136/program",
+"files": {
+"/etc/systemd/system/case-136.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/136/env\nExecStart=/srv/case/136/program $A ${B}\n",
+"/srv/case/136/env": "A=1\\\n2\n"
+},
+"runs": [
+{
+"args": [
+"12",
+""
+],
+"env": {
+"A": "12",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-137.service",
+"program": "/srv/case/137/program",
+"files": {
+"/etc/systemd/system/case-137.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/137/env\nExecStart=/srv/case/137/program $A ${B}\n",
+"/srv/case/137/env": "A=\"1\\\n2\"\n"
+},
+"runs": [
+{
+"args": [
+"12",
+""
+],
+"env": {
+"A": "12",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-138.service",
+"program": "/srv/case/138/program",
+"files": {
+"/etc/systemd/system/case-138.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/138/env\nExecStart=/srv/case/138/program $A ${B}\n",
+"/srv/case/138/env": "A='1\\\n2'\n"
+},
+"runs": [
+{
+"args": [
+"12",
+""
+],
+"env": {
+"A": "12",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-139.service",
+"program": "/srv/case/139/program",
+"files": {
+"/etc/systemd/system/case-139.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/139/env\nExecStart=/srv/case/139/program $A ${B}\n",
+"/srv/case/139/env": "A=1\\t2\n"
+},
+"runs": [
+{
+"args": [
+"1t2",
+""
+],
+"env": {
+"A": "1t2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-140.service",
+"program": "/srv/case/140/program",
+"files": {
+"/etc/systemd/system/case-140.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/140/env\nExecStart=/srv/case/140/program $A ${B}\n",
+"/srv/case/140/env": "A=\"1\\t2\"\n"
+},
+"runs": [
+{
+"args": [
+"1t2",
+""
+],
+"env": {
+"A": "1t2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-141.service",
+"program": "/srv/case/141/program",
+"files": {
+"/etc/systemd/system/case-141.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/141/env\nExecStart=/srv/case/141/program $A ${B}\n",
+"/srv/case/141/env": "A=\"1\\\"2\"\n"
+},
+"runs": [
+{
+"args": [
+"12",
+""
+],
+"env": {
+"A": "1\"2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-142.service",
+"program": "/srv/case/142/program",
+"files": {
+"/etc/systemd/system/case-142.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/142/env\nExecStart=/srv/case/142/program $A ${B}\n",
+"/srv/case/142/env": "A='1\\'2'\n"
+},
+"runs": [
+{
+"args": [
+"12",
+""
+],
+"env": {
+"A": "1'2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-143.service",
+"program": "/srv/case/143/program",
+"files": {
+"/etc/systemd/system/case-143.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/143/env\nExecStart=/srv/case/143/program $A ${B}\n",
+"/srv/case/143/env": "A=1\\ 2\n"
+},
+"runs": [
+{
+"args": [
+"1",
+"2",
+""
+],
+"env": {
+"A": "1 2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-144.service",
+"program": "/srv/case/144/program",
+"files": {
+"/etc/systemd/system/case-144.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/144/env\nExecStart=/srv/case/144/program $A ${B}\n",
+"/srv/case/144/env": "A=\"$B\" \nB=2\n"
+},
+"runs": [
+{
+"args": [
+"$B",
+"2"
+],
+"env": {
+"A": "$B",
+"B": "2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-145.service",
+"program": "/srv/case/145/program",
+"files": {
+"/etc/systemd/system/case-145.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/145/env\nExecStart=/srv/case/145/program $A ${B}\n",
+"/srv/case/145/env": "A=$B\nB=2\n"
+},
+"runs": [
+{
+"args": [
+"$B",
+"2"
+],
+"env": {
+"A": "$B",
+"B": "2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-146.service",
+"program": "/srv/case/146/program",
+"files": {
+"/etc/systemd/system/case-146.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/146/env\nExecStart=/srv/case/146/program $A ${B}\n",
+"/srv/case/146/env": "A=`id`\n"
+},
+"runs": [
+{
+"args": [
+"`id`",
+""
+],
+"env": {
+"A": "`id`",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-147.service",
+"program": "/srv/case/147/program",
+"files": {
+"/etc/systemd/system/case-147.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/147/env\nExecStart=/srv/case/147/program $A ${B}\n",
+"/srv/case/147/env": "A=\"a\\$b\"\n"
+},
+"runs": [
+{
+"args": [
+"a$b",
+""
+],
+"env": {
+"A": "a$b",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-148.service",
+"program": "/srv/case/148/program",
+"files": {
+"/etc/systemd/system/case-148.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/148/env\nExecStart=/srv/case/148/program $A ${B}\n",
+"/srv/case/148/env": "A=\"a\\`b\"\n"
+},
+"runs": [
+{
+"args": [
+"a`b",
+""
+],
+"env": {
+"A": "a`b",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-149.service",
+"program": "/srv/case/149/program",
+"files": {
+"/etc/systemd/system/case-149.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/149/env\nExecStart=/srv/case/149/program $A ${B}\n",
+"/srv/case/149/env": "A=\"a\\\\b\"\n"
+},
+"runs": [
+{
+"args": [
+"ab",
+""
+],
+"env": {
+"A": "a\\b",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-150.service",
+"program": "/srv/case/150/program",
+"files": {
+"/etc/systemd/system/case-150.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/150/env\nExecStart=/srv/case/150/program $A ${B}\n",
+"/srv/case/150/env": "A=\"a\\nb\"\n"
+},
+"runs": [
+{
+"args": [
+"anb",
+""
+],
+"env": {
+"A": "anb",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-151.service",
+"program": "/srv/case/151/program",
+"files": {
+"/etc/systemd/system/case-151.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/151/env\nExecStart=/srv/case/151/program $A ${B}\n",
+"/srv/case/151/env": "#A=1\nB=2\n"
+},
+"runs": [
+{
+"args": [
+"2"
+],
+"env": {
+"B": "2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-152.service",
+"program": "/srv/case/152/program",
+"files": {
+"/etc/systemd/system/case-152.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/152/env\nExecStart=/srv/case/152/program $A ${B}\n",
+"/srv/case/152/env": ";A=1\nB=2\n"
+},
+"runs": [
+{
+"args": [
+"2"
+],
+"env": {
+"B": "2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-153.service",
+"program": "/srv/case/153/program",
+"files": {
+"/etc/systemd/system/case-153.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/153/env\nExecStart=/srv/case/153/program $A ${B}\n",
+"/srv/case/153/env": " #A=1\nB=2\n"
+},
+"runs": [
+{
+"args": [
+"2"
+],
+"env": {
+"B": "2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-154.service",
+"program": "/srv/case/154/program",
+"files": {
+"/etc/systemd/system/case-154.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/154/env\nExecStart=/srv/case/154/program $A ${B}\n",
+"/srv/case/154/env": "# x \\\nA=1\nB=2\n"
+},
+"runs": [
+{
+"args": [
+"2"
+],
+"env": {
+"B": "2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-155.service",
+"program": "/srv/case/155/program",
+"files": {
+"/etc/systemd/system/case-155.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/155/env\nExecStart=/srv/case/155/program $A ${B}\n",
+"/srv/case/155/env": "; x \\\nA=1\nB=2\n"
+},
+"runs": [
+{
+"args": [
+"2"
+],
+"env": {
+"B": "2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-156.service",
+"program": "/srv/case/156/program",
+"files": {
+"/etc/systemd/system/case-156.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/156/env\nExecStart=/srv/case/156/program $A ${B}\n",
+"/srv/case/156/env": "A=1 # note\n"
+},
+"runs": [
+{
+"args": [
+"1",
+"#",
+"note",
+""
+],
+"env": {
+"A": "1 # note",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-157.service",
+"program": "/srv/case/157/program",
+"files": {
+"/etc/systemd/system/case-157.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/157/env\nExecStart=/srv/case/157/program $A ${B}\n",
+"/srv/case/157/env": "A=1#note\n"
+},
+"runs": [
+{
+"args": [
+"1#note",
+""
+],
+"env": {
+"A": "1#note",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-158.service",
+"program": "/srv/case/158/program",
+"files": {
+"/etc/systemd/system/case-158.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/158/env\nExecStart=/srv/case/158/program $A ${B}\n",
+"/srv/case/158/env": "A=\"1\" # note\n"
+},
+"runs": [
+{
+"args": [
+"1#",
+"note",
+""
+],
+"env": {
+"A": "1# note",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-159.service",
+"program": "/srv/case/159/program",
+"files": {
+"/etc/systemd/system/case-159.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/159/env\nExecStart=/srv/case/159/program $A ${B}\n",
+"/srv/case/159/env": "A=1 ;note\n"
+},
+"runs": [
+{
+"args": [
+"1",
+";note",
+""
+],
+"env": {
+"A": "1 ;note",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-160.service",
+"program": "/srv/case/160/program",
+"files": {
+"/etc/systemd/system/case-160.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/160/env\nExecStart=/srv/case/160/program $A ${B}\n",
+"/srv/case/160/env": "export A=1\n"
+},
+"runs": [
+{
+"args": [
+""
+],
+"env": {
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-161.service",
+"program": "/srv/case/161/program",
+"files": {
+"/etc/systemd/system/case-161.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/161/env\nExecStart=/srv/case/161/program $A ${B}\n",
+"/srv/case/161/env": "export A=1\nB=2\n"
+},
+"runs": [
+{
+"args": [
+"2"
+],
+"env": {
+"B": "2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-162.service",
+"program": "/srv/case/162/program",
+"files": {
+"/etc/systemd/system/case-162.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/162/env\nExecStart=/srv/case/162/program $A ${B}\n",
+"/srv/case/162/env": "A=1\nA=2\n"
+},
+"runs": [
+{
+"args": [
+"2",
+""
+],
+"env": {
+"A": "2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-163.service",
+"program": "/srv/case/163/program",
+"files": {
+"/etc/systemd/system/case-163.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/163/env\nExecStart=/srv/case/163/program $A ${B}\n",
+"/srv/case/163/env": "A=1\r\nB=2\r\n"
+},
+"runs": [
+{
+"args": [
+"1",
+"2"
+],
+"env": {
+"A": "1",
+"B": "2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-164.service",
+"program": "/srv/case/164/program",
+"files": {
+"/etc/systemd/system/case-164.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/164/env\nExecStart=/srv/case/164/program $A ${B}\n",
+"/srv/case/164/env": "﻿A=1\nB=2\n"
+},
+"runs": [
+{
+"args": [
+"2"
+],
+"env": {
+"B": "2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-165.service",
+"program": "/srv/case/165/program",
+"files": {
+"/etc/systemd/system/case-165.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/165/env\nExecStart=/srv/case/165/program $A ${B}\n",
+"/srv/case/165/env": "A\nB=2\n"
+},
+"runs": [
+{
+"args": [
+"2"
+],
+"env": {
+"B": "2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-166.service",
+"program": "/srv/case/166/program",
+"files": {
+"/etc/systemd/system/case-166.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/166/env\nExecStart=/srv/case/166/program $A ${B}\n",
+"/srv/case/166/env": "A B=2\nB=3\n"
+},
+"runs": [
+{
+"args": [
+"3"
+],
+"env": {
+"B": "3",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-167.service",
+"program": "/srv/case/167/program",
+"files": {
+"/etc/systemd/system/case-167.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/167/env\nExecStart=/srv/case/167/program $A ${B}\n",
+"/srv/case/167/env": "=1\nB=2\n"
+},
+"runs": [
+{
+"args": [
+"2"
+],
+"env": {
+"B": "2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-168.service",
+"program": "/srv/case/168/program",
+"files": {
+"/etc/systemd/system/case-168.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/168/env\nExecStart=/srv/case/168/program $A ${B}\n",
+"/srv/case/168/env": "1A=1\nB=2\n"
+},
+"runs": [
+{
+"args": [
+"2"
+],
+"env": {
+"B": "2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-169.service",
+"program": "/srv/case/169/program",
+"files": {
+"/etc/systemd/system/case-169.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/169/env\nExecStart=/srv/case/169/program $A ${B}\n",
+"/srv/case/169/env": "A.B=1\nB=2\n"
+},
+"runs": [
+{
+"args": [
+"2"
+],
+"env": {
+"B": "2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-170.service",
+"program": "/srv/case/170/program",
+"files": {
+"/etc/systemd/system/case-170.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/170/env\nExecStart=/srv/case/170/program $A ${B}\n",
+"/srv/case/170/env": "A=\nB=2\n"
+},
+"runs": [
+{
+"args": [
+"2"
+],
+"env": {
+"A": "",
+"B": "2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-171.service",
+"program": "/srv/case/171/program",
+"files": {
+"/etc/systemd/system/case-171.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/171/env\nExecStart=/srv/case/171/program $A ${B}\n",
+"/srv/case/171/env": "A=\"\"\nB=2\n"
+},
+"runs": [
+{
+"args": [
+"2"
+],
+"env": {
+"A": "",
+"B": "2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-172.service",
+"program": "/srv/case/172/program",
+"files": {
+"/etc/systemd/system/case-172.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/172/env\nExecStart=/srv/case/172/program $A ${B}\n",
+"/srv/case/172/env": "A=\"1\nB=2\n"
+},
+"runs": [
+{
+"args": [
+"1",
+"B=2",
+""
+],
+"env": {
+"A": "1\nB=2\n",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-173.service",
+"program": "/srv/case/173/program",
+"files": {
+"/etc/systemd/system/case-173.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/173/env\nExecStart=/srv/case/173/program $A ${B}\n",
+"/srv/case/173/env": "A='1\nB=2\n"
+},
+"runs": [
+{
+"args": [
+"1",
+"B=2",
+""
+],
+"env": {
+"A": "1\nB=2\n",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-174.service",
+"program": "/srv/case/174/program",
+"files": {
+"/etc/systemd/system/case-174.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/174/env\nExecStart=/srv/case/174/program $A ${B}\n",
+"/srv/case/174/env": "A=1\\\n"
+},
+"runs": [
+{
+"args": [
+"1",
+""
+],
+"env": {
+"A": "1",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-175.service",
+"program": "/srv/case/175/program",
+"files": {
+"/etc/systemd/system/case-175.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/175/env\nExecStart=/srv/case/175/program $A ${B}\n",
+"/srv/case/175/env": "A=1\\"
+},
+"runs": [
+{
+"args": [
+"1",
+""
+],
+"env": {
+"A": "1",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-176.service",
+"program": "/srv/case/176/program",
+"files": {
+"/etc/systemd/system/case-176.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/176/env\nExecStart=/srv/case/176/program $A ${B}\n",
+"/srv/case/176/env": "A=\"1 \\\n  2\"\n"
+},
+"runs": [
+{
+"args": [
+"1",
+"2",
+""
+],
+"env": {
+"A": "1   2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-177.service",
+"program": "/srv/case/177/program",
+"files": {
+"/etc/systemd/system/case-177.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/177/env\nExecStart=/srv/case/177/program $A ${B}\n",
+"/srv/case/177/env": "A=1 \\\n  2\n"
+},
+"runs": [
+{
+"args": [
+"1",
+"2",
+""
+],
+"env": {
+"A": "1   2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-178.service",
+"program": "/srv/case/178/program",
+"files": {
+"/etc/systemd/system/case-178.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/178/env\nExecStart=/srv/case/178/program $A ${B}\n",
+"/srv/case/178/env": "A=1\n\n\nB=2\n"
+},
+"runs": [
+{
+"args": [
+"1",
+"2"
+],
+"env": {
+"A": "1",
+"B": "2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-179.service",
+"program": "/srv/case/179/program",
+"files": {
+"/etc/systemd/system/case-179.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/179/env\nExecStart=/srv/case/179/program $A ${B}\n",
+"/srv/case/179/env": "A=1;B=2\n"
+},
+"runs": [
+{
+"args": [
+"1;B=2",
+""
+],
+"env": {
+"A": "1;B=2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-180.service",
+"program": "/srv/case/180/program",
+"files": {
+"/etc/systemd/system/case-180.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/180/env\nExecStart=/srv/case/180/program $A ${B}\n",
+"/srv/case/180/env": "A=1 B=2\n"
+},
+"runs": [
+{
+"args": [
+"1",
+"B=2",
+""
+],
+"env": {
+"A": "1 B=2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-181.service",
+"program": "/srv/case/181/program",
+"files": {
+"/etc/systemd/system/case-181.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/181/env\nExecStart=/srv/case/181/program $A ${B}\n",
+"/srv/case/181/env": "A=a=b\n"
+},
+"runs": [
+{
+"args": [
+"a=b",
+""
+],
+"env": {
+"A": "a=b",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-182.service",
+"program": "/srv/case/182/program",
+"files": {
+"/etc/systemd/system/case-182.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/182/env\nExecStart=/srv/case/182/program $A ${B}\n",
+"/srv/case/182/env": "A=\"a\" \"b\"\n"
+},
+"runs": [
+{
+"args": [
+"ab",
+""
+],
+"env": {
+"A": "ab",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-183.service",
+"program": "/srv/case/183/program",
+"files": {
+"/etc/systemd/system/case-183.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/183/env\nExecStart=/srv/case/183/program $A ${B}\n",
+"/srv/case/183/env": "A='a'b\"c\"\n"
+},
+"runs": [
+{
+"args": [
+"abc",
+""
+],
+"env": {
+"A": "ab\"c\"",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-184.service",
+"program": "/srv/case/184/program",
+"files": {
+"/etc/systemd/system/case-184.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/184/env\nExecStart=/srv/case/184/program $A ${B}\n",
+"/srv/case/184/env": "A=\\\n1\n"
+},
+"runs": [
+{
+"args": [
+"1",
+""
+],
+"env": {
+"A": "1",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-185.service",
+"program": "/srv/case/185/program",
+"files": {
+"/etc/systemd/system/case-185.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/185/env\nExecStart=/srv/case/185/program $A ${B}\n",
+"/srv/case/185/env": "A\\\n=1\nB=2\n"
+},
+"runs": [
+{
+"args": [
+"2"
+],
+"env": {
+"B": "2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-186.service",
+"program": "/srv/case/186/program",
+"files": {
+"/etc/systemd/system/case-186.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/186/env\nExecStart=/srv/case/186/program $A ${B}\n",
+"/srv/case/186/env": "A=é\n"
+},
+"runs": [
+{
+"args": [
+"é",
+""
+],
+"env": {
+"A": "é",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-187.service",
+"program": "/srv/case/187/program",
+"files": {
+"/etc/systemd/system/case-187.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/187/env\nExecStart=/srv/case/187/program $A ${B}\n",
+"/srv/case/187/env": "B=2\nA=\" x \"\n"
+},
+"runs": [
+{
+"args": [
+"x",
+"2"
+],
+"env": {
+"A": " x ",
+"B": "2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-188.service",
+"program": "/srv/case/188/program",
+"files": {
+"/etc/systemd/system/case-188.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/188/env\nExecStart=/srv/case/188/program $A ${B}\n",
+"/srv/case/188/env": "A='x'  \nB=2\n"
+},
+"runs": [
+{
+"args": [
+"x",
+"2"
+],
+"env": {
+"A": "x",
+"B": "2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-189.service",
+"program": "/srv/case/189/program",
+"files": {
+"/etc/systemd/system/case-189.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/189/env\nExecStart=/srv/case/189/program $A ${B}\n",
+"/srv/case/189/env": "A= \"x y\" \n"
+},
+"runs": [
+{
+"args": [
+"x",
+"y",
+""
+],
+"env": {
+"A": "x y",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-190.service",
+"program": "/srv/case/190/program",
+"files": {
+"/etc/systemd/system/case-190.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/190/env\nExecStart=/srv/case/190/program $A ${B}\n",
+"/srv/case/190/env": "A=~\n"
+},
+"runs": [
+{
+"args": [
+"~",
+""
+],
+"env": {
+"A": "~",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-191.service",
+"program": "/srv/case/191/program",
+"files": {
+"/etc/systemd/system/case-191.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/191/env\nExecStart=/srv/case/191/program $A ${B}\n",
+"/srv/case/191/env": "A=*\n"
+},
+"runs": [
+{
+"args": [
+"*",
+""
+],
+"env": {
+"A": "*",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-192.service",
+"program": "/srv/case/192/program",
+"files": {
+"/etc/systemd/system/case-192.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/192/env\nExecStart=/srv/case/192/program $A ${B}\n",
+"/srv/case/192/env": "A=%n\n"
+},
+"runs": [
+{
+"args": [
+"%n",
+""
+],
+"env": {
+"A": "%n",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-193.service",
+"program": "/srv/case/193/program",
+"files": {
+"/etc/systemd/system/case-193.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/193/env\nExecStart=/srv/case/193/program $A ${B}\n",
+"/srv/case/193/env": "#\\\n\nA=1\n"
+},
+"runs": [
+{
+"args": [
+"1",
+""
+],
+"env": {
+"A": "1",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-194.service",
+"program": "/srv/case/194/program",
+"files": {
+"/etc/systemd/system/case-194.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/194/env\nExecStart=/srv/case/194/program $A ${B}\n",
+"/srv/case/194/env": "# a\\\\\nA=1\nB=2\n"
+},
+"runs": [
+{
+"args": [
+"1",
+"2"
+],
+"env": {
+"A": "1",
+"B": "2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-195.service",
+"program": "/srv/case/195/program",
+"files": {
+"/etc/systemd/system/case-195.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/195/env\nExecStart=/srv/case/195/program $A ${B}\n",
+"/srv/case/195/env": "#a\\\n#b\nA=1\nB=2\n"
+},
+"runs": [
+{
+"args": [
+"1",
+"2"
+],
+"env": {
+"A": "1",
+"B": "2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-196.service",
+"program": "/srv/case/196/program",
+"files": {
+"/etc/systemd/system/case-196.service": "[Service]\nType=oneshot\nEnvironment=A=1\nEnvironmentFile=/srv/case/196/env\nExecStart=/srv/case/196/program $A ${B}\n",
+"/srv/case/196/env": "A=2\nB=3\n"
+},
+"runs": [
+{
+"args": [
+"2",
+"3"
+],
+"env": {
+"A": "2",
+"B": "3",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-197.service",
+"program": "/srv/case/197/program",
+"files": {
+"/etc/systemd/system/case-197.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/197/env\nEnvironment=A=1\nExecStart=/srv/case/197/program $A ${B}\n",
+"/srv/case/197/env": "A=2\nB=3\n"
+},
+"runs": [
+{
+"args": [
+"2",
+"3"
+],
+"env": {
+"A": "2",
+"B": "3",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-198.service",
+"program": "/srv/case/198/program",
+"files": {
+"/etc/systemd/system/case-198.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/198/env\nEnvironmentFile=/srv/case/198/two\nExecStart=/srv/case/198/program $A ${B}\n",
+"/srv/case/198/env": "A=2\nB=3\n",
+"/srv/case/198/two": "A=4\n"
+},
+"runs": [
+{
+"args": [
+"4",
+"3"
+],
+"env": {
+"A": "4",
+"B": "3",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-199.service",
+"program": "/srv/case/199/program",
+"files": {
+"/etc/systemd/system/case-199.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/199/env\nEnvironmentFile=\nEnvironmentFile=/srv/case/199/two\nExecStart=/srv/case/199/program $A ${B}\n",
+"/srv/case/199/env": "A=2\nB=3\n",
+"/srv/case/199/two": "A=4\n"
+},
+"runs": [
+{
+"args": [
+"4",
+""
+],
+"env": {
+"A": "4",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-200.service",
+"program": "/srv/case/200/program",
+"files": {
+"/etc/systemd/system/case-200.service": "[Service]\nType=oneshot\nEnvironmentFile=-/srv/case/200/none\nEnvironment=A=1\nExecStart=/srv/case/200/program $A ${B}\n"
+},
+"runs": [
+{
+"args": [
+"1",
+""
+],
+"env": {
+"A": "1",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-201.service",
+"program": "/srv/case/201/program",
+"files": {
+"/etc/systemd/system/case-201.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/201/none\nEnvironment=A=1\nExecStart=/srv/case/201/program $A ${B}\n"
+},
+"runs": []
+},
+{
+"unit": "case-202.service",
+"program": "/srv/case/202/program",
+"files": {
+"/etc/systemd/system/case-202.service": "[Service]\nType=oneshot\nEnvironmentFile=/srv/case/202/e*.conf\nExecStart=/srv/case/202/program $A ${B}\n",
+"/srv/case/202/e1.conf": "A=1\nB=1\n",
+"/srv/case/202/e2.conf": "B=2\n"
+},
+"runs": [
+{
+"args": [
+"1",
+"2"
+],
+"env": {
+"A": "1",
+"B": "2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-203.service",
+"program": "/srv/case/203/program",
+"files": {
+"/etc/systemd/system/case-203.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2\nUnsetEnvironment=A\nExecStart=/srv/case/203/program $A ${B}\n"
+},
+"runs": [
+{
+"args": [
+"2"
+],
+"env": {
+"B": "2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-204.service",
+"program": "/srv/case/204/program",
+"files": {
+"/etc/systemd/system/case-204.service": "[Service]\nType=oneshot\nEnvironment=A=1 B=2\nUnsetEnvironment=A=2 B=2\nExecStart=/srv/case/204/program $A ${B}\n"
+},
+"runs": [
+{
+"args": [
+"1",
+""
+],
+"env": {
+"A": "1",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-205.service",
+"program": "/srv/case/205/program",
+"files": {
+"/etc/systemd/system/case-205.service": "[Service]\nType=oneshot\nPassEnvironment=GLOBAL\nExecStart=/srv/case/205/program $GLOBAL ${B}\n"
+},
+"runs": [
+{
+"args": [
+"everywhere",
+""
+],
+"env": {
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-206.service",
+"program": "/srv/case/206/program",
+"files": {
+"/etc/systemd/system/case-206.service": "[Service]\nType=oneshot\nExecStart=/srv/case/206/program $GLOBAL $B\n"
+},
+"runs": [
+{
+"args": [
+"everywhere"
+],
+"env": {
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-207.service",
+"program": "/srv/case/207/program",
+"files": {
+"/etc/systemd/system/case-207.service": "[Service]\nType=oneshot\nEnvironment=GLOBAL=own\nExecStart=/srv/case/207/program $GLOBAL $B\n"
+},
+"runs": [
+{
+"args": [
+"own"
+],
+"env": {
+"GLOBAL": "own",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-208.service",
+"program": "/srv/case/208/program",
+"files": {
+"/etc/systemd/system/case-208.service": "[Service]\nType=oneshot\nUnsetEnvironment=GLOBAL\nExecStart=/srv/case/208/program $GLOBAL $B\n"
+},
+"runs": [
+{
+"args": [],
+"env": {
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-209.service",
+"program": "/srv/case/209/program",
+"files": {
+"/etc/systemd/system/case-209.service": "[Service]\nType=oneshot\nExecStart=/srv/case/209/program $PATH\n"
+},
+"runs": [
+{
+"args": [
+"/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin"
+],
+"env": {
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-210.service",
+"program": "/srv/case/210/program",
+"files": {
+"/etc/systemd/system/case-210.service": "[Service]\nType=oneshot\nExecStart=/srv/case/210/program $LANG\n"
+},
+"runs": [
+{
+"args": [
+"C.UTF-8"
+],
+"env": {
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-211.service",
+"program": "/srv/case/211/program",
+"files": {
+"/etc/systemd/system/case-211.service": "[Service]\nType=oneshot\nExecStart=/srv/case/211/program $A\n",
+"/etc/systemd/system/case-211.service.d/x.conf": "[Service]\nEnvironment=A=1\n"
+},
+"runs": [
+{
+"args": [
+"1"
+],
+"env": {
+"A": "1",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-212.service",
+"program": "/srv/case/212/program",
+"files": {
+"/etc/systemd/system/case-212.service": "[Service]\nType=oneshot\nExecStart=/srv/case/212/program $A\n",
+"/run/systemd/system/case-212.service.d/x.conf": "[Service]\nEnvironment=A=1\n"
+},
+"runs": [
+{
+"args": [
+"1"
+],
+"env": {
+"A": "1",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-213.service",
+"program": "/srv/case/213/program",
+"files": {
+"/etc/systemd/system/case-213.service": "[Service]\nType=oneshot\nExecStart=/srv/case/213/program $A\n",
+"/etc/systemd/system/case-213.service.d/x.conf": "[Service]\nEnvironment=A=1\n",
+"/run/systemd/system/case-213.service.d/x.conf": "[Service]\nEnvironment=A=2\n"
+},
+"runs": [
+{
+"args": [
+"1"
+],
+"env": {
+"A": "1",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-214.service",
+"program": "/srv/case/214/program",
+"files": {
+"/etc/systemd/system/case-214.service": "[Service]\nType=oneshot\nExecStart=/srv/case/214/program $A\n",
+"/etc/systemd/system/case-214.service.d/10.conf": "[Service]\nEnvironment=A=1\n",
+"/run/systemd/system/case-214.service.d/20.conf": "[Service]\nEnvironment=A=2\n"
+},
+"runs": [
+{
+"args": [
+"2"
+],
+"env": {
+"A": "2",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-215.service",
+"program": "/srv/case/215/program",
+"files": {
+"/etc/systemd/system/case-215.service": "[Service]\nType=oneshot\nExecStart=/srv/case/215/program $A\n",
+"/etc/systemd/system/case-215.service.d/20.conf": "[Service]\nEnvironment=A=1\n",
+"/usr/local/lib/systemd/system/case-215.service.d/10.conf": "[Service]\nEnvironment=A=2\n"
+},
+"runs": [
+{
+"args": [
+"1"
+],
+"env": {
+"A": "1",
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-216.service",
+"program": "/srv/case/216/program",
+"files": {
+"/etc/systemd/system/case-216.service": "[Service]\nType=oneshot\nExecStart=/srv/case/216/program $A\n",
+"/etc/systemd/system/case-216.service.d/x.conf": "[Service]\nExecStart=\nExecStart=/srv/case/216/program new\n"
+},
+"runs": [
+{
+"args": [
+"new"
+],
+"env": {
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-217.service",
+"program": "/srv/case/217/program",
+"files": {
+"/etc/systemd/system/case-217.service": "[Service]\nType=oneshot\nExecStart=/srv/case/217/program $A\n",
+"/etc/systemd/system/case-217.service.d/x.txt": "[Service]\nEnvironment=A=1\n"
+},
+"runs": [
+{
+"args": [],
+"env": {
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-218.service",
+"program": "/srv/case/218/program",
+"files": {
+"/etc/systemd/system/case-218.service": "[Service]\nType=oneshot\nExecStart=/srv/case/218/program $A\n",
+"/etc/systemd/system/case-218.service.d/x.conf": "Environment=A=1\n"
+},
+"runs": [
+{
+"args": [],
+"env": {
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-219.service",
+"program": "/srv/case/219/program",
+"files": {
+"/etc/systemd/system/case-219.service": "[Service]\nType=oneshot\nExecStart=/srv/case/219/program $A\n",
+"/usr/lib/systemd/system/case-219.service.d/x.conf": "[Service]\nEnvironment=A=1\n",
+"/etc/systemd/system/case-219.service.d/x.conf": "-> /dev/null"
+},
+"runs": [
+{
+"args": [],
+"env": {
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-220.service",
+"program": "/srv/case/220/program",
+"files": {
+"/etc/systemd/system/case-220.service": "[Service]\nType=oneshot\nExecStart=/srv/case/220/program $A\n",
+"/usr/lib/systemd/system/case-220.service.d/x.conf": "[Service]\nEnvironment=A=1\n",
+"/etc/systemd/system/case-220.service.d/x.conf": ""
+},
+"runs": [
+{
+"args": [],
+"env": {
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+},
+{
+"unit": "case-221.service",
+"program": "/srv/case/221/program",
+"files": {
+"/etc/systemd/system/case-221.service": "[Service]\nType=oneshot\nEnvironment=A=1\nExecStart=/srv/case/221/program $A\n",
+"/etc/systemd/system/case-221.service.d/a.conf": "[Service]\nEnvironment=\n"
+},
+"runs": [
+{
+"args": [],
+"env": {
+"GLOBAL": "everywhere",
+"PREFIX": "1",
+"TYPE": "1"
+}
+}
+]
+}
+]
+}

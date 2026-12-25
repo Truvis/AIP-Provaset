@@ -304,14 +304,30 @@ func checkIndex(idx *model.Index) error {
 // sizes are within their caps, also together, and the table of platforms does
 // not contradict itself.
 func checkBundles(idx *model.Index) error {
+	if len(idx.Withdrawn) > 0 {
+		if idx.SchemaVersion != model.IndexSchema12 {
+			return fmt.Errorf("%w: withdrawn needs schema_version %s", ErrInvalidIndex, model.IndexSchema12)
+		}
+		gone := map[string]bool{}
+		for i, w := range idx.Withdrawn {
+			if gone[w.ID] {
+				return fmt.Errorf("%w: withdrawn %d: %s is listed twice", ErrInvalidIndex, i, clip(w.ID, 80))
+			}
+			gone[w.ID] = true
+		}
+	}
 	if idx.SchemaVersion == model.IndexSchema10 {
 		if len(idx.Bundles)+len(idx.RevokedRows)+len(idx.Platforms) > 0 {
 			return fmt.Errorf("%w: bundles, revoked_rows and platforms need schema_version %s", ErrInvalidIndex, model.IndexSchema11)
 		}
 		return nil
 	}
-	if cmp, err := model.CompareEngineVersions(idx.MinEngine, model.IndexMinEngine11); err != nil || cmp < 0 {
-		return fmt.Errorf("%w: min_engine %s: an index of version %s needs %s or later", ErrInvalidIndex, clip(idx.MinEngine, 40), model.IndexSchema11, model.IndexMinEngine11)
+	least := model.IndexMinEngine11
+	if idx.SchemaVersion == model.IndexSchema12 {
+		least = model.IndexMinEngine12
+	}
+	if cmp, err := model.CompareEngineVersions(idx.MinEngine, least); err != nil || cmp < 0 {
+		return fmt.Errorf("%w: min_engine %s: an index of version %s needs %s or later", ErrInvalidIndex, clip(idx.MinEngine, 40), clip(idx.SchemaVersion, 10), least)
 	}
 	paths := map[string]bool{}
 	var total int64

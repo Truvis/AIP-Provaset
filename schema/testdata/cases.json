@@ -4245,6 +4245,99 @@
   }
  },
  {
+  "name": "request ok: {\"fact\": \"instances\", \"name\": \"sshd\"}",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": true,
+  "doc": {
+   "fact": "instances",
+   "name": "sshd"
+  }
+ },
+ {
+  "name": "request ok: {\"fact\": \"instances\", \"name\": \"php-fpm\"}",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": true,
+  "doc": {
+   "fact": "instances",
+   "name": "php-fpm"
+  }
+ },
+ {
+  "name": "request ok: {\"fact\": \"instances\", \"keys\": [\"ciphers\", \"macs\"], \"name\": \"sshd\"}",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": true,
+  "doc": {
+   "fact": "instances",
+   "name": "sshd",
+   "keys": [
+    "ciphers",
+    "macs"
+   ]
+  }
+ },
+ {
+  "name": "request ok: {\"fact\": \"instances\", \"keys\": [\"global/server role\", \"*/vfs objects\"], \"name\": \"smbd\"}",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": true,
+  "doc": {
+   "fact": "instances",
+   "name": "smbd",
+   "keys": [
+    "global/server role",
+    "*/vfs objects"
+   ]
+  }
+ },
+ {
+  "name": "request ok: {\"fact\": \"instances\", \"keys\": [\"rewrite\"], \"name\": \"nginx\"}",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": true,
+  "doc": {
+   "fact": "instances",
+   "name": "nginx",
+   "keys": [
+    "rewrite"
+   ]
+  }
+ },
+ {
+  "name": "request ok: {\"fact\": \"instances\", \"keys\": [\"net.compression.compressors\"], \"name\": \"mongod\"}",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": true,
+  "doc": {
+   "fact": "instances",
+   "name": "mongod",
+   "keys": [
+    "net.compression.compressors"
+   ]
+  }
+ },
+ {
+  "name": "request ok: {\"fact\": \"instances\", \"keys\": [\"passwd_mode\"], \"name\": \"miniserv\"}",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": true,
+  "doc": {
+   "fact": "instances",
+   "name": "miniserv",
+   "keys": [
+    "passwd_mode"
+   ]
+  }
+ },
+ {
+  "name": "request ok: {\"fact\": \"directives\", \"format\": \"miniserv\", \"keys\": [\"passwd_mode\"], \"path\": \"/etc/webmin/miniserv.conf\"}",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": true,
+  "doc": {
+   "fact": "directives",
+   "path": "/etc/webmin/miniserv.conf",
+   "format": "miniserv",
+   "keys": [
+    "passwd_mode"
+   ]
+  }
+ },
+ {
   "name": "request rejected: kernel with keys",
   "ref": "facts.schema.json#/$defs/fact_request",
   "valid": false,
@@ -4713,6 +4806,147 @@
   }
  },
  {
+  "name": "request rejected: instances without a program",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "instances"
+  }
+ },
+ {
+  "name": "request rejected: instances of a program that is not on the list",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "instances",
+   "name": "bash"
+  }
+ },
+ {
+  "name": "request rejected: instances with a path",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "instances",
+   "name": "sshd",
+   "path": "/etc/ssh/sshd_config"
+  }
+ },
+ {
+  "name": "request rejected: instances with a format",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "instances",
+   "name": "smbd",
+   "format": "samba"
+  }
+ },
+ {
+  "name": "request rejected: instances with a key",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "instances",
+   "name": "smbd",
+   "key": "a.b"
+  }
+ },
+ {
+  "name": "request rejected: instances with no keys in the list",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "instances",
+   "name": "sshd",
+   "keys": []
+  }
+ },
+ {
+  "name": "request rejected: instances with keys of a program nothing reads",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "instances",
+   "name": "named",
+   "keys": [
+    "listen-on"
+   ]
+  }
+ },
+ {
+  "name": "request rejected: instances with an sshd keyword in capitals",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "instances",
+   "name": "sshd",
+   "keys": [
+    "Ciphers"
+   ]
+  }
+ },
+ {
+  "name": "request rejected: instances with a Samba key without a section",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "instances",
+   "name": "smbd",
+   "keys": [
+    "server role"
+   ]
+  }
+ },
+ {
+  "name": "request rejected: instances with an nginx key with a dash",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "instances",
+   "name": "nginx",
+   "keys": [
+    "a-b"
+   ]
+  }
+ },
+ {
+  "name": "request rejected: instances with a mongod key with an empty part",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "instances",
+   "name": "mongod",
+   "keys": [
+    "net..port"
+   ]
+  }
+ },
+ {
+  "name": "request rejected: instances with a key twice",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "instances",
+   "name": "sshd",
+   "keys": [
+    "macs",
+    "macs"
+   ]
+  }
+ },
+ {
+  "name": "request rejected: sshd with keys",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "sshd",
+   "keys": [
+    "macs"
+   ]
+  }
+ },
+ {
   "name": "unknown path ok: kernel",
   "ref": "facts.schema.json#/$defs/unknown_path",
   "valid": true,
@@ -4767,6 +5001,18 @@
   "doc": "yamlconf./etc/mongod.conf#net.port"
  },
  {
+  "name": "unknown path ok: instances.sshd",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": true,
+  "doc": "instances.sshd"
+ },
+ {
+  "name": "unknown path ok: instances.php-fpm.complete",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": true,
+  "doc": "instances.php-fpm.complete"
+ },
+ {
   "name": "unknown path rejected: kernel.version",
   "ref": "facts.schema.json#/$defs/unknown_path",
   "valid": false,
@@ -4819,6 +5065,36 @@
   "ref": "facts.schema.json#/$defs/unknown_path",
   "valid": false,
   "doc": "kv./etc/x#a"
+ },
+ {
+  "name": "unknown path rejected: instances",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": false,
+  "doc": "instances"
+ },
+ {
+  "name": "unknown path rejected: instances.",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": false,
+  "doc": "instances."
+ },
+ {
+  "name": "unknown path rejected: instances.sshd.list",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": false,
+  "doc": "instances.sshd.list"
+ },
+ {
+  "name": "unknown path rejected: instances.SSHD",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": false,
+  "doc": "instances.SSHD"
+ },
+ {
+  "name": "unknown path rejected: instances.sshd.complete.x",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": false,
+  "doc": "instances.sshd.complete.x"
  },
  {
   "name": "rows line: about a source package",

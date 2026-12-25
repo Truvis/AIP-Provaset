@@ -34,8 +34,9 @@ target ssh://scan@deb (ssh, id deb)
   unknown   linux    6.1.140-1         1         0
   unknown   openssl  3.0.11-1~deb12u1  1         0
 
-  undetermined: the feed names the package and has no answer yet about 1 CVE
+  undetermined: 1 CVE, and nobody can say whether this target has the flaw
     nodejs 18.20.4+dfsg-1~deb12u1: CVE-2099-0012
+      the feed names debian 12 for this CVE and has no answer about nodejs: it has not decided yet, or its fixed version cannot be read
 
   The table shows one line per update. Use --all, or the JSON report, for every CVE.
   counts: exposed 6, potential 0, affected_exposure_unknown 0, affected_not_exposed 0, version_unknown 1, not_affected 2, not_applicable 0

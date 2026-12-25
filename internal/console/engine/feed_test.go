@@ -377,12 +377,12 @@ func TestSearchOverEverything(t *testing.T) {
 		want string
 	}{
 		// What has open findings comes first, then the newest id.
-		{core.DetectionFilter{}, "0004 0003 0002 0001 CHK-2026-0001"},
+		{core.DetectionFilter{}, "0004 0003 0001 0002 CHK-2026-0001"},
 		{core.DetectionFilter{Query: "ngx-1"}, "0001"},
 		{core.DetectionFilter{Query: "OPENSSL"}, "0004 0003"},
 		{core.DetectionFilter{Query: "handshake"}, "0003"},
 		{core.DetectionFilter{Query: "2099-0009"}, ""}, // not affected anywhere: nobody can have it
-		{core.DetectionFilter{Group: "web"}, "0002 0001"},
+		{core.DetectionFilter{Group: "web"}, "0001 0002"},
 		{core.DetectionFilter{Product: "openssl", Platform: "ubuntu 24.04"}, "0003"},
 		{core.DetectionFilter{Type: "version"}, "0004 0003 0002"},
 		{core.DetectionFilter{Type: "configuration"}, "0001"},
@@ -407,6 +407,12 @@ func TestSearchOverEverything(t *testing.T) {
 	no(t, err)
 	if len(words.Groups) != 2 || words.Groups[0].Label != "Cryptography" || words.Products[0].Group != "web" || words.Tags[0].Word != "code-execution" {
 		t.Errorf("the words: %+v", words)
+	}
+	// 0001 answers for 0002 too, so nothing says that no machine has it.
+	other, err := b.content.Detection(bg, viewer, "CVE-2099-0002")
+	no(t, err)
+	if _, own := b.findings(m)["CVE-2099-0002"]; own || other.Row.AnsweredBy != "CVE-2099-0001" || other.Row.OpenFindings != 0 {
+		t.Errorf("a CVE that another detection answers for: %+v", other.Row)
 	}
 	one, err := b.content.Detection(bg, viewer, "CVE-2099-0003")
 	no(t, err)

@@ -4344,6 +4344,8 @@ components:
             type: string
         open_findings:
           type: integer
+        answered_by:
+          type: string
     DetectionRowList:
       type: object
       required:
@@ -4872,6 +4874,12 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/Setting'
+        instances:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              $ref: '#/components/schemas/Instance'
         unknown:
           type: array
           items:
@@ -5529,6 +5537,51 @@ components:
           type: array
           items:
             type: string
+    Instance:
+      type: object
+      required:
+        - start
+      properties:
+        start:
+          type: string
+        name:
+          type: string
+        enabled:
+          anyOf:
+            - type: boolean
+            - type: "null"
+        running:
+          anyOf:
+            - type: boolean
+            - type: "null"
+        exe:
+          type: string
+        replaced:
+          anyOf:
+            - type: boolean
+            - type: "null"
+        args:
+          type: array
+          items:
+            type: string
+        config:
+          type: array
+          items:
+            type: string
+        listen:
+          type: array
+          items:
+            $ref: '#/components/schemas/Listener'
+        settings:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              $ref: '#/components/schemas/Setting'
+        unknown:
+          type: array
+          items:
+            $ref: '#/components/schemas/UnknownFact'
     KernelFact:
       type: object
       properties:
@@ -6028,6 +6081,8 @@ components:
         arch:
           type: string
         module:
+          type: string
+        vendor:
           type: string
     PlatformCoverage:
       type: object
@@ -7039,6 +7094,10 @@ components:
       properties:
         id:
           type: string
+        aliases:
+          type: array
+          items:
+            type: string
         kind:
           type: string
         title:

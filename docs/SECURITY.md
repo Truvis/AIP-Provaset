@@ -162,6 +162,8 @@ Why this order:
 - **Hash before parsing.** A detection parser never sees bytes the index does not name.
 - **Lint on the scanner, not only in CI.** The engine defends itself against content. A detection that asks for a fact outside the catalogue is rejected by the scanner even when it is validly signed.
 - **Self-test before activation.** A set that verifies but does not behave as its own tests say is not used.
+- **A check is spared, a digest never.** The state directory remembers which files passed schema, lint and tests with the scanner program that runs now, so that a start with 1,000 detections does not repeat them. That memory is not signed and gives nothing: the signature of the index and the digest of every file are checked each time, and a remembered digest counts only for a file that the signed index lists with it. Whoever can write to the state directory could at most let a signed detection run whose tests fail on this scanner.
+- **Taking back is a reviewed act.** An index can silence a CVE as a whole only through `withdrawn`, and the step that signs compares that list with `content/withdrawn.yaml`, entry by entry and with the reason. Code that builds the index cannot add one.
 - **Stale is not clean.** Old content keeps working, but nothing is lowered on its word.
 
 Verification failures map to exit code 3 so that automation can tell "content could not be trusted" from "the scan found something" (1) and from a usage or runtime error (2).

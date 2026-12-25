@@ -143,6 +143,11 @@ func (f *Facts) settingGroups() []Settings {
 			out = append(out, s.Settings)
 		}
 	}
+	for _, list := range f.Instances {
+		for _, i := range list {
+			out = append(out, i.Settings)
+		}
+	}
 	return out
 }
 
@@ -175,6 +180,8 @@ const (
 	DirectivesRedis   = "redis"   // redis.conf and valkey.conf
 	DirectivesPostfix = "postfix" // main.cf
 	DirectivesSquid   = "squid"   // squid.conf
+	// DirectivesMiniserv is miniserv.conf of Webmin and Usermin.
+	DirectivesMiniserv = "miniserv"
 
 	XMLTomcatServer = "tomcat-server" // server.xml
 	XMLTomcatWeb    = "tomcat-web"    // web.xml
@@ -193,7 +200,7 @@ func FormatsOf(fact string) []string {
 	case FactIni:
 		return []string{IniSamba, IniGrafana, IniAirflow}
 	case FactDirectives:
-		return []string{DirectivesRedis, DirectivesPostfix, DirectivesSquid}
+		return []string{DirectivesRedis, DirectivesPostfix, DirectivesSquid, DirectivesMiniserv}
 	case FactXMLConf:
 		return []string{XMLTomcatServer, XMLTomcatWeb, XMLImageMagick, XMLActiveMQ}
 	case FactJSONConf:
@@ -284,6 +291,8 @@ func (k *KeyList) UnmarshalJSON(data []byte) error {
 var (
 	iniKeyRE    = regexp.MustCompile(`^(\*|[A-Za-z0-9_][A-Za-z0-9_.@:+ -]*)/[A-Za-z0-9_][A-Za-z0-9_.@:+ -]*$`)
 	wordKeyRE   = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.@:+-]*$`)
+	sshdKeyRE   = regexp.MustCompile(`^[a-z0-9]{1,64}$`)
+	nginxKeyRE  = regexp.MustCompile(`^[a-z0-9_]{1,64}$`)
 	httpdKeyRE  = regexp.MustCompile(`^[a-z0-9_]{1,64}$`)
 	phpKeyRE    = regexp.MustCompile(`^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)*$`)
 	treeKeyRE   = regexp.MustCompile(`^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$`)
@@ -379,6 +388,10 @@ func validateKeys(r FactRequest) error {
 func validateKey(fact, format, key string) error {
 	ok, form := false, ""
 	switch fact {
+	case FactSSHD:
+		ok, form = sshdKeyRE.MatchString(key), "a keyword of sshd_config in lower case"
+	case FactNginx:
+		ok, form = nginxKeyRE.MatchString(key), "the name of a directive"
 	case FactIni:
 		ok, form = iniKeyRE.MatchString(key), `"section/key", with "*" for every section`
 	case FactDirectives:

@@ -269,7 +269,7 @@ func TestShellCommand(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `'env' 'LC_ALL=C' 'LANG=C' 'PATH=` + commandPath + `' 'systemctl' 'is-enabled' '--' 'cups-browsed.service'`
+	want := `'env' 'LC_ALL=C' 'LANG=C' 'TZ=UTC' 'PATH=` + commandPath + `' 'systemctl' 'is-enabled' '--' 'cups-browsed.service'`
 	if line != want {
 		t.Errorf("command line:\n got %s\nwant %s", line, want)
 	}

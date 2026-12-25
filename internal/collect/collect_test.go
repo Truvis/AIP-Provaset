@@ -555,9 +555,10 @@ func TestCollectAlpineOffline(t *testing.T) {
 		t.Errorf("os = %+v", facts.OS)
 	}
 	wantPkg := map[string]model.PkgFact{
-		"musl":                  {Version: "1.2.4_git20230717-r4", Source: "musl", Manager: "apk", Arch: "x86_64"},
-		"busybox":               {Version: "1.36.1-r15", Source: "busybox", Manager: "apk", Arch: "x86_64"},
-		"nginx":                 {Version: "1.24.0-r15", Source: "nginx", Manager: "apk", Arch: "x86_64"},
+		"musl":    {Version: "1.2.4_git20230717-r4", Source: "musl", Manager: "apk", Arch: "x86_64"},
+		"busybox": {Version: "1.36.1-r15", Source: "busybox", Manager: "apk", Arch: "x86_64"},
+		// No commit in the database, as in the packages of nginx.org.
+		"nginx":                 {Version: "1.24.0-r15", Source: "nginx", Manager: "apk", Arch: "x86_64", Vendor: model.NoVendor},
 		"openssh-server":        {Version: "9.6_p1-r0", Source: "openssh", Manager: "apk", Arch: "x86_64"},
 		"openssh-server-common": {Version: "9.6_p1-r0", Source: "openssh", Manager: "apk", Arch: "x86_64"},
 		"ssl_client":            {Version: "1.36.1-r15", Source: "busybox", Manager: "apk", Arch: "x86_64"},
@@ -731,7 +732,7 @@ func TestCollectRockyLiveUsesRPMQuery(t *testing.T) {
 		got, _ := json.MarshalIndent(facts.Pkg, "", " ")
 		t.Errorf("pkg from rpm -qa = %s", got)
 	}
-	if want := `rpm -qa --qf %{NAME}\t%{EPOCH}\t%{VERSION}\t%{RELEASE}\t%{ARCH}\t%{SOURCERPM}\t%{MODULARITYLABEL}\n`; rpmLine != want {
+	if want := `rpm -qa --qf %{NAME}\t%{EPOCH}\t%{VERSION}\t%{RELEASE}\t%{ARCH}\t%{SOURCERPM}\t%{MODULARITYLABEL}\t%{VENDOR}\n`; rpmLine != want {
 		t.Errorf("rpm argv = %q, want %q", rpmLine, want)
 	}
 	wantProduct := map[string]model.ProductFact{

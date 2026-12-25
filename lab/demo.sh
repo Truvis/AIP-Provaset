@@ -453,6 +453,6 @@ EOT
 t 1 0 provaset eval --detection "$WORK/content/detections/CVE-2021-23017.json" --facts "$WORK/nginx-org.json"
 is "$(tools field "$WORK/out" verdict)" exposed "the sample, which has a product row and rows on nginx-common"
 t 0 0 provaset eval --detection "$WORK/www/pipeline/content/detections/CVE-2021-23017.json" --facts "$WORK/nginx-org.json"
-is "$(tools field "$WORK/out" verdict)" not_affected "the pipeline's detection, WRONG: a known limit, see docs/LIMITS.md"
+is "$(tools field "$WORK/out" verdict)" version_unknown "the pipeline's detection does not take it for Debian's"
 
 printf '\n\ndemo: passed, %d checks in %d s\n' "$CHECKS" "$(($(date +%s) - STARTED))"

@@ -50,7 +50,8 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answe
 			continue
 		}
 		tr.DetectionsEvaluated++
-		*found = append(*found, results.detection(det, finding))
+		*found = append(*found, Result{DetectionID: det.ID}) // finish knows the answer
+		results.answer(det, finding, eval.Decides(det, facts, s.eval))
 	}
 	results.finish(tr, s.started)
 	if s.opts.OnResult != nil {

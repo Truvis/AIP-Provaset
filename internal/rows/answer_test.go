@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"provaset/internal/model"
+	"provaset/internal/origin"
+	"provaset/internal/vercmp"
 )
 
 // What became of an earlier finding. The dangerous mistake is to call one
@@ -25,6 +27,7 @@ func TestAnswer(t *testing.T) {
 		return Question{ID: "CVE-" + id, Packages: packages, Distro: "debian", Release: "12"}
 	}
 	revoked := &model.Index{Revoked: []string{"CVE-2099-0001"}}
+	withdrawn := &model.Index{Withdrawn: []model.Withdrawn{{ID: "CVE-2099-0001", Reason: "rejected"}}}
 	row := &model.Index{RevokedRows: []model.RevokedRow{{ID: "CVE-2099-0001", Distro: "debian", Release: "12", Package: "openssl"}}}
 	partial := deb(openssl)
 	no := false
@@ -61,10 +64,11 @@ func TestAnswer(t *testing.T) {
 		{"the feed dropped the row", data(nil, deb(openssl)), host("libssl3 openssl 3.0.11-1"), ask("2099-0008", "openssl"), Withdrawn, "no longer names openssl"},
 		{"the feed dropped the package", data(nil, deb(openssl)), host("vim vim 9"), ask("2099-0001", "vim"), Withdrawn, "no longer names vim"},
 		{"a feed that was not read in full dropped the row", data(nil, partial), host("libssl3 openssl 3.0.11-1"), ask("2099-0008", "openssl"), NotLooked, "not read in full"},
-		{"the id is revoked", data(revoked, deb(openssl)), host("libssl3 openssl 3.0.11-1"), ask("2099-0001", "openssl"), Withdrawn, "takes back"},
+		{"the id is withdrawn", data(withdrawn, deb(openssl)), host("libssl3 openssl 3.0.11-1"), ask("2099-0001", "openssl"), Withdrawn, "takes back"},
+		{"a detection is revoked, and the rows speak again", data(revoked, deb(openssl)), host("libssl3 openssl 3.0.11-1"), ask("2099-0001", "openssl"), Open, ""},
 		{"the row is revoked", data(row, deb(openssl)), host("libssl3 openssl 3.0.11-1"), ask("2099-0001", "openssl"), Withdrawn, "no longer names"},
 		{"a version that cannot be compared", data(nil, deb(openssl)), host("libssl3 openssl x:1-1"), ask("2099-0001", "openssl"), NotLooked, "openssl could not be compared"},
-		{"a build from backports", data(nil, deb(openssl)), host("libssl3 openssl 3.4.0-1~bpo12+1"), ask("2099-0001", "openssl"), NotLooked, "backports"},
+		{"a build from backports, and a fix from the line that Debian develops on", data(nil, deb(openssl)), host("libssl3 openssl 3.4.0-1~bpo12+1"), ask("2099-0001", "openssl"), Settled, "not_affected 3.4.0-1~bpo12+1 3.0.13-1 fixed"},
 		{"a build from backports of a package without rows", data(nil, deb(openssl)), host("vim vim 9.1-1~bpo12+1"), ask("2099-0001", "vim"), Withdrawn, "no longer names vim"},
 		{"another package with the flaw could not be compared", data(nil, brokenLine, other), host("libssl3 openssl 3.0.14-1", "zlib1g zlib 1.2"), ask("2099-0001", "openssl"), NotLooked, "zlib could not be compared"},
 		{"and one without the flaw does not matter", data(nil, brokenLine, other), host("libssl3 openssl 3.0.14-1", "zlib1g zlib 1.2"), ask("2099-0002", "openssl"), Settled, "not_affected 3.0.14-1 3.0.13-1 fixed"},
@@ -95,6 +99,109 @@ func TestAnswer(t *testing.T) {
 		}
 		if (a.Outcome == Settled) != (a.Finding != nil) || (a.Outcome == NotLooked || a.Outcome == Withdrawn) != (a.Reason != "") {
 			t.Errorf("%s: inconsistent: %+v", c.name, a)
+		}
+	}
+}
+
+// agree checks that Answer says about every CVE of the data what the host result
+// says, whatever release a build is from. The row that it shows for a CVE that
+// is gone has to be one that shows it.
+func agree(t *testing.T, d *Data, r *HostResult) {
+	t.Helper()
+	packages := map[string]bool{}
+	for name, p := range r.facts.Pkg {
+		packages[p.EffectiveSource(name)] = true
+	}
+	for source := range packages {
+		ids := map[ID]bool{}
+		for _, t := range d.tablesOf(r.facts.OS.ID) {
+			for _, line := range t.File.packages[source] {
+				for _, id := range line.all {
+					ids[id] = true
+				}
+			}
+		}
+		for id := range ids {
+			a := d.Answer(r, Question{ID: id.String(), Packages: []string{source}, Distro: r.facts.OS.ID, Release: r.facts.OS.VersionID})
+			open := len(r.affected[id])+len(r.undecided[id]) > 0
+			switch {
+			case open != (a.Outcome == Open), a.Outcome == Settled && !r.isClean(id):
+				t.Errorf("%s: answer %+v, open %t, clean %t", id, a, open, r.isClean(id))
+			case a.Outcome != Settled && r.isClean(id):
+				t.Errorf("%s: the host does not have it, and the answer is %+v", id, a)
+			case a.Outcome != Settled:
+				continue
+			}
+			f := a.Finding
+			if f == nil || f.MatchedRow == nil {
+				continue // an error, or a kernel that does not run
+			}
+			row, v := f.MatchedRow, f.InstalledVersion
+			proves := row.Status == model.StatusNotAffected
+			for _, bound := range []struct {
+				version string
+				is      int
+			}{{row.Fixed, 1}, {row.Introduced, -1}} {
+				if bound.version != "" {
+					c, err := vercmp.Compare(row.Ecosystem.Scheme(), origin.WithoutBackport(v), bound.version)
+					proves = proves || err == nil && (c == bound.is || c == 0 && bound.is == 1)
+				}
+			}
+			if !proves {
+				t.Errorf("%s: %s %s is not affected by %+v", id, f.Package, v, row)
+			}
+			if said := r.Settled(id.String()); said == nil || said.MatchedRow == nil {
+				t.Errorf("%s: no row for a detection that asks: %+v", id, said)
+			}
+		}
+	}
+}
+
+// Builds from another release than that of the host. The row that decides is
+// the one of the release that the build is from.
+func TestAnswerByOrigin(t *testing.T) {
+	bookworm := `{"package":"openssl","published":["3.0.11-1~deb12u1","3.0.17-1~deb12u3"],"fixed":{"3.0.13-1~deb12u1":["2099-0001"]},"not_affected":["2099-0002"]}`
+	trixie := published(t, "debian", "13", "latest", `{"package":"openssl","published":["3.5.4-1~deb13u1"],"fixed":{"3.2.0-1":["2099-0001"],"3.5.1-1":["2099-0002"]}}`)
+	twelve, thirteen := published(t, "debian", "12", "latest", bookworm), trixie
+	incomplete := published(t, "debian", "12", "latest", `{"package":"openssl","published":["3.0.11-1~deb12u1","3.0.17-1~deb12u3"],"unfixed":["2099-0009"]}`)
+	no := false
+	incomplete.Entry.Complete = &no
+	ssl := func(release string, versions ...string) *model.Facts {
+		pkgs := map[string]model.PkgFact{}
+		for i, v := range versions {
+			pkgs[[]string{"libssl3", "openssl"}[i]] = pkg(v, "openssl", "")
+		}
+		return hostFacts("debian", release, pkgs)
+	}
+	for _, c := range []struct {
+		name    string
+		files   []*File
+		facts   *model.Facts
+		id      string
+		outcome Outcome
+		says    string // release and fixed version of the row, or a part of the reason
+	}{
+		{"the build of the release", []*File{twelve, thirteen}, ssl("12", "3.0.17-1~deb12u3"), "2099-0001", Settled, "12 3.0.13-1~deb12u1"},
+		{"trixie on bookworm", []*File{twelve, thirteen}, ssl("12", "3.5.4-1~deb13u1"), "2099-0001", Settled, "13 3.2.0-1"},
+		{"the row of bookworm does not speak for it", []*File{twelve, thirteen}, ssl("12", "3.5.0-1~deb13u1"), "2099-0002", Open, ""},
+		{"a build of nobody knows where", []*File{twelve}, ssl("12", "3.4.0-1"), "2099-0001", Open, ""},
+		{"and with a newer release that has the fix", []*File{twelve, thirteen}, ssl("12", "3.4.0-1"), "2099-0001", Settled, "13 3.2.0-1"},
+		{"a machine without version data, and a build that has some", []*File{twelve, thirteen}, ssl("11", "3.0.17-1~deb12u3"), "2099-0001", Settled, "12 3.0.13-1~deb12u1"},
+		{"the same with a second build that nobody knows", []*File{twelve, thirteen}, ssl("11", "3.0.17-1~deb12u3", "1.1.1w-0+deb11u1"), "2099-0001", NotLooked, "no version data for debian 11"},
+		{"two builds, and the feed of the release is not complete", []*File{incomplete, thirteen}, ssl("12", "3.0.17-1~deb12u3", "3.5.4-1~deb13u1"), "2099-0001", NotLooked, "not read in full"},
+	} {
+		d := data(nil, c.files...)
+		r := d.Host(c.facts)
+		a := d.Answer(r, Question{ID: "CVE-" + c.id, Packages: []string{"openssl"}, Distro: "debian", Release: "12"})
+		got := a.Reason
+		if a.Finding != nil && a.Finding.MatchedRow != nil {
+			got = a.Finding.MatchedRow.Release + " " + a.Finding.MatchedRow.Fixed
+		}
+		if a.Outcome != c.outcome || !strings.Contains(got, c.says) {
+			t.Errorf("%s: outcome %d, %q", c.name, a.Outcome, got)
+		}
+		if c.outcome != NotLooked {
+			agree(t, d, r)
 		}
 	}
 }

@@ -20,9 +20,10 @@ from typing import Any
 from .. import config, versions
 from ..feeds import BINARY, split_kind, valid_package
 from ..util import parse_json, sha256_hex
-from .model import FIXED, NOT_AFFECTED, RANGE, SUBSCRIPTION, UNDETERMINED, UNFIXED, FeedError, ReleaseRows, file_order
+from .model import ALL, FIXED, LATEST, NOT_AFFECTED, RANGE, SUBSCRIPTION, UNDETERMINED, UNFIXED, FeedError, ReleaseRows, file_order
 
 FORMAT = "1.0"
+ROWS_FORMAT = "1.1"  # a rows file that tells which versions the release has published
 _GZIP_HEAD = b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x02\xff"
 _ID_RE = re.compile(r"[0-9]{4}-(?:[0-9]{4}|[1-9][0-9]{4,11})", re.ASCII)
 _COPIED = ("distro", "release", "year", "feed", "feed_time", "url", "licence")
@@ -57,7 +58,7 @@ def unpack(packed: bytes, raw_size: int) -> bytes:
 # --- lines ---------------------------------------------------------------------------
 
 
-def package_line(package: str, module: str, cves: dict[str, tuple[str, str]]) -> dict[str, Any]:
+def package_line(package: str, module: str, cves: dict[str, tuple[str, str]], published: list[str] | None = None) -> dict[str, Any]:
     """One line of a rows file, keys in the order of the SPEC."""
     by_status: dict[str, dict[str, list[str]]] = {}
     for cve in sorted(cves):
@@ -69,6 +70,8 @@ def package_line(package: str, module: str, cves: dict[str, tuple[str, str]]) ->
         line["module"] = module
     if is_binary:
         line["package_kind"] = "binary"
+    if published:
+        line["published"] = sorted(published)
     for status in (FIXED, SUBSCRIPTION):
         if status in by_status:
             line[status] = {version: by_status[status][version] for version in sorted(by_status[status])}
@@ -85,9 +88,12 @@ def package_line(package: str, module: str, cves: dict[str, tuple[str, str]]) ->
 
 def rows_raw(rows: ReleaseRows, header: dict[str, Any]) -> tuple[bytes, int]:
     """(text of a rows file, number of its package lines)."""
+    if rows.how:
+        header = {**header, "schema_version": ROWS_FORMAT, "published": rows.how}
     lines = [dump(header)]
     for package, module in sorted(rows.packages, key=file_order):
-        line = dump(package_line(package, module, rows.packages[(package, module)]))
+        published = rows.published.get(package) if rows.how and not module else None
+        line = dump(package_line(package, module, rows.packages[(package, module)], published))
         if len(line) > config.MAX_BUNDLE_LINE_BYTES:
             raise FeedError(f"{rows.path}: the line of {package} has {len(line)} bytes, over the cap of {config.MAX_BUNDLE_LINE_BYTES}")
         lines.append(line)
@@ -134,12 +140,19 @@ def _raw_of(directory: Path, entry: dict[str, Any]) -> bytes:
         raise FeedError(f"{path} {exc}") from None
 
 
+def format_of(directory: Path, entry: dict[str, Any]) -> str:
+    """The version of the format of a bundle file, which decides what engine can read it."""
+    raw = _raw_of(directory, entry)
+    return str(parse_json(raw if entry["kind"] == "signals" else raw.partition(b"\n")[0]).get("schema_version"))
+
+
 def _lines(raw: bytes, entry: dict[str, Any]) -> list[bytes]:
     lines = raw.split(b"\n")
     if lines.pop() != b"" or len(lines) != entry["records"] + 1:
         raise FeedError(f"{entry['path']} does not have {entry['records']} lines after its header")
     header = parse_json(lines[0])
-    if header.get("schema_version") != FORMAT or header.get("kind") != entry["kind"] or any(header.get(key) != entry.get(key) for key in _COPIED):
+    formats = (FORMAT, ROWS_FORMAT) if entry["kind"] == "rows" else (FORMAT,)
+    if header.get("schema_version") not in formats or header.get("kind") != entry["kind"] or any(header.get(key) != entry.get(key) for key in _COPIED):
         raise FeedError(f"{entry['path']}: the header is not the one of its entry")
     return lines
 
@@ -156,6 +169,9 @@ def read_rows(directory: Path, entry: dict[str, Any]) -> ReleaseRows:
     if ecosystem not in (versions.DEB, versions.RPM, versions.APK) or header.get("package_kind") != "source":
         raise FeedError(f"{entry['path']}: the header names another kind of package")
     rows = ReleaseRows(entry["distro"], entry["release"])
+    rows.how = header.get("published", "")
+    if (header["schema_version"] == ROWS_FORMAT) != (rows.how in (ALL, LATEST)):
+        raise FeedError(f"{entry['path']}: published does not fit the version of the format")
     last = ("", "", False)
     for number, raw in enumerate(lines[1:], 2):
         try:
@@ -163,7 +179,7 @@ def read_rows(directory: Path, entry: dict[str, Any]) -> ReleaseRows:
             if line.get("package_kind", "binary") != "binary" or not valid_package(line["package"]):
                 raise ValueError("the kind or the name of the package is wrong")
             key = ((BINARY if "package_kind" in line else "") + line["package"], line.get("module", ""))
-            if file_order(key) <= last or set(line) - {"package", "module", "package_kind", FIXED, SUBSCRIPTION, UNFIXED, NOT_AFFECTED, UNDETERMINED, "ranges"}:
+            if file_order(key) <= last or set(line) - {"package", "module", "package_kind", FIXED, SUBSCRIPTION, UNFIXED, NOT_AFFECTED, UNDETERMINED, "ranges", *(("published",) if rows.how else ())}:
                 raise ValueError("the order or the keys are wrong")
             last = file_order(key)
             cves: dict[str, tuple[str, str]] = {}
@@ -191,6 +207,11 @@ def read_rows(directory: Path, entry: dict[str, Any]) -> ReleaseRows:
                 take(RANGE, " ".join(limits), item["ids"])
             if not cves:
                 raise ValueError("no statement")
+            if "published" in line:
+                listed = line["published"]
+                if not listed or not _ascending(listed) or not all(versions.usable(ecosystem, v) for v in listed) or "module" in line:
+                    raise ValueError("published is no list of versions in order")
+                rows.published[key[0]] = listed
         except (ValueError, KeyError, TypeError, AttributeError) as exc:
             raise FeedError(f"{entry['path']}, line {number}: {exc}") from None
         rows.packages[key] = cves

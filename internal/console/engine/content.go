@@ -93,7 +93,7 @@ func NewContent(opts ContentOptions) *Content {
 	if c.opts.pull == nil {
 		c.opts.pull = func(ctx context.Context) (*content.Set, error) {
 			return content.Pull(ctx, content.PullOptions{Source: opts.Source, TrustDir: opts.TrustDir, StateDir: opts.StateDir,
-				Validate: scan.Validate, SelfTest: eval.RunTests, MaxContentAge: opts.MaxAge, Now: c.now})
+				Validate: scan.Validate, SelfTest: eval.RunTests, Checks: scan.Checks(), MaxContentAge: opts.MaxAge, Now: c.now})
 		}
 	}
 	if c.opts.catalogue == nil {
@@ -108,11 +108,7 @@ func NewContent(opts ContentOptions) *Content {
 	}
 	if c.opts.load == nil {
 		c.opts.load = func() (*content.Set, error) {
-			set, err := content.LoadActive(opts.StateDir)
-			if err != nil {
-				return nil, err
-			}
-			return set, set.Revalidate(scan.Validate)
+			return content.LoadActiveChecked(opts.StateDir, scan.Validate, scan.Checks())
 		}
 	}
 	return c
@@ -166,9 +162,9 @@ func newActiveSet(set *content.Set, since time.Time, catalogue *content.Catalogu
 	if set.Index != nil {
 		a.version = set.Index.ContentVersion
 		// Every entry of the index is in the content, also one that was skipped
-		// because it failed a check. A revoked one is not.
+		// because it failed a check. One that was taken back is not.
 		for _, e := range set.Index.Entries {
-			if slices.Contains(set.Index.Revoked, e.ID) {
+			if slices.Contains(set.Index.Revoked, e.ID) || slices.ContainsFunc(set.Index.Withdrawn, func(w model.Withdrawn) bool { return w.ID == e.ID }) {
 				continue
 			}
 			det := a.byID[e.ID]

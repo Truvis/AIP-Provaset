@@ -75,6 +75,12 @@
     "php": {"$ref": "#/$defs/php"},
     "jsonconf": {"$ref": "#/$defs/conf"},
     "yamlconf": {"$ref": "#/$defs/conf"},
+    "instances": {
+      "description": "Every place that runs a program or can start it, by the name of the program. When the list may miss some, instances.<program>.complete is in unknown.",
+      "type": "object",
+      "propertyNames": {"$ref": "#/$defs/program_name"},
+      "additionalProperties": {"type": "array", "maxItems": 256, "items": {"$ref": "#/$defs/instance"}}
+    },
     "unknown": {
       "type": "array",
       "items": {"$ref": "#/$defs/unknown_item"}
@@ -145,6 +151,10 @@
         {"not": {"type": "string", "pattern": "\\.([kK][eE][yY]|[pP][eE][mM])$"}}
       ]
     },
+    "program_name": {
+      "description": "The programs that the fact instances knows.",
+      "enum": ["sshd", "nginx", "httpd", "smbd", "nmbd", "winbindd", "samba", "php-fpm", "squid", "redis-server", "postfix", "named", "mongod", "tomcat", "telnetd", "miniserv"]
+    },
     "tree_key": {"description": "Names joined by dots, from the top of the document.", "pattern": "^[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*$"},
     "fact_request": {
       "description": "One entry of the closed fact catalogue. os and pkg are always collected and cannot be requested.",
@@ -152,10 +162,10 @@
       "additionalProperties": false,
       "required": ["fact"],
       "properties": {
-        "fact": {"enum": ["unit", "listeners", "sshd", "nginx", "kv", "file", "sysctl", "proc", "product", "kernel", "kmod", "ini", "directives", "httpd", "xmlconf", "php", "jsonconf", "yamlconf"]},
+        "fact": {"enum": ["unit", "listeners", "sshd", "nginx", "kv", "file", "sysctl", "proc", "product", "kernel", "kmod", "ini", "directives", "httpd", "xmlconf", "php", "jsonconf", "yamlconf", "instances"]},
         "name": {"$ref": "#/$defs/name"},
         "path": {"$ref": "#/$defs/path"},
-        "format": {"enum": ["space", "equals", "samba", "grafana", "airflow", "redis", "postfix", "squid", "tomcat-server", "tomcat-web", "imagemagick", "activemq", "docker", "mongod"]},
+        "format": {"enum": ["space", "equals", "samba", "grafana", "airflow", "redis", "postfix", "squid", "miniserv", "tomcat-server", "tomcat-web", "imagemagick", "activemq", "docker", "mongod"]},
         "key": {"$ref": "#/$defs/sysctl_key"},
         "keys": {"$ref": "#/$defs/keys"}
       },
@@ -163,7 +173,41 @@
         {
           "if": {"required": ["fact"], "properties": {"fact": {"enum": ["ini", "directives", "httpd", "xmlconf", "php", "jsonconf", "yamlconf"]}}},
           "then": {"required": ["keys"]},
-          "else": {"properties": {"keys": false}}
+          "else": {
+            "if": {"required": ["fact"], "properties": {"fact": {"const": "instances"}}},
+            "else": {"properties": {"keys": false}}
+          }
+        },
+        {
+          "if": {"required": ["fact"], "properties": {"fact": {"const": "instances"}}},
+          "then": {
+            "required": ["name"],
+            "properties": {"name": {"$ref": "#/$defs/program_name"}, "path": false, "format": false, "key": false}
+          }
+        },
+        {
+          "if": {"required": ["fact", "name"], "properties": {"fact": {"const": "instances"}, "name": {"const": "sshd"}}},
+          "then": {"properties": {"keys": {"items": {"pattern": "^[a-z0-9]{1,64}$"}}}}
+        },
+        {
+          "if": {"required": ["fact", "name"], "properties": {"fact": {"const": "instances"}, "name": {"enum": ["nginx", "httpd"]}}},
+          "then": {"properties": {"keys": {"items": {"pattern": "^[a-z0-9_]{1,64}$"}}}}
+        },
+        {
+          "if": {"required": ["fact", "name"], "properties": {"fact": {"const": "instances"}, "name": {"enum": ["smbd", "nmbd", "winbindd", "samba"]}}},
+          "then": {"properties": {"keys": {"items": {"pattern": "^(\\*|[A-Za-z0-9_][A-Za-z0-9_.@:+ -]*)/[A-Za-z0-9_][A-Za-z0-9_.@:+ -]*$"}}}}
+        },
+        {
+          "if": {"required": ["fact", "name"], "properties": {"fact": {"const": "instances"}, "name": {"enum": ["squid", "redis-server", "postfix", "miniserv"]}}},
+          "then": {"properties": {"keys": {"items": {"pattern": "^[A-Za-z0-9_][A-Za-z0-9_.@:+-]*$"}}}}
+        },
+        {
+          "if": {"required": ["fact", "name"], "properties": {"fact": {"const": "instances"}, "name": {"const": "mongod"}}},
+          "then": {"properties": {"keys": {"items": {"$ref": "#/$defs/tree_key"}}}}
+        },
+        {
+          "if": {"required": ["fact", "name"], "properties": {"fact": {"const": "instances"}, "name": {"enum": ["php-fpm", "named", "tomcat", "telnetd"]}}},
+          "then": {"not": {"required": ["keys"]}}
         },
         {
           "if": {"required": ["fact"], "properties": {"fact": {"enum": ["ini", "directives", "xmlconf", "jsonconf", "yamlconf"]}}},
@@ -183,7 +227,7 @@
         {
           "if": {"required": ["fact"], "properties": {"fact": {"const": "directives"}}},
           "then": {"properties": {
-            "format": {"enum": ["redis", "postfix", "squid"]},
+            "format": {"enum": ["redis", "postfix", "squid", "miniserv"]},
             "keys": {"items": {"pattern": "^[A-Za-z0-9_][A-Za-z0-9_.@:+-]*$"}}
           }}
         },
@@ -278,7 +322,7 @@
       "description": "Canonical path of a fact that could not be collected.",
       "type": "string",
       "maxLength": 320,
-      "pattern": "^(os|pkg|listeners|sshd|nginx|nginx\\.version|nginx\\.modules|unit\\.[A-Za-z0-9_][A-Za-z0-9_.@:+-]*\\.(enabled|active)|(kv|file)\\./[A-Za-z0-9_.@:+/-]+|(sysctl|proc|product)\\.[A-Za-z0-9_][A-Za-z0-9_.@:+-]*|kernel(\\.(release|package|package_version|newer_installed|args))?|kmod\\.[A-Za-z0-9_]{1,64}\\.(loaded|builtin|available|blocked|blacklisted)|(ini|directives|xmlconf|jsonconf|yamlconf)\\./[A-Za-z0-9_.@:+/-]+(#[A-Za-z0-9_*][A-Za-z0-9_.@:+/* -]{0,99})?|httpd(\\.(version|modules|directives\\.[a-z0-9_]{1,64}))?|php)$"
+      "pattern": "^(os|pkg|listeners|sshd|nginx|nginx\\.version|nginx\\.modules|unit\\.[A-Za-z0-9_][A-Za-z0-9_.@:+-]*\\.(enabled|active)|(kv|file)\\./[A-Za-z0-9_.@:+/-]+|(sysctl|proc|product)\\.[A-Za-z0-9_][A-Za-z0-9_.@:+-]*|kernel(\\.(release|package|package_version|newer_installed|args))?|kmod\\.[A-Za-z0-9_]{1,64}\\.(loaded|builtin|available|blocked|blacklisted)|(ini|directives|xmlconf|jsonconf|yamlconf)\\./[A-Za-z0-9_.@:+/-]+(#[A-Za-z0-9_*][A-Za-z0-9_.@:+/* -]{0,99})?|httpd(\\.(version|modules|directives\\.[a-z0-9_]{1,64}))?|php|instances\\.[a-z-]{1,32}(\\.complete)?)$"
     },
     "unknown_item": {
       "type": "object",
@@ -320,7 +364,8 @@
         "source_version": {"description": "Source package version when it differs from version.", "type": "string", "maxLength": 256},
         "manager": {"enum": ["dpkg", "rpm", "apk"]},
         "arch": {"type": "string", "maxLength": 64},
-        "module": {"description": "Module stream an rpm was built for, name:stream. Absent for every other package.", "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9+._-]{0,63}:[A-Za-z0-9][A-Za-z0-9+._-]{0,63}$"}
+        "module": {"description": "Module stream an rpm was built for, name:stream. Absent for every other package.", "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9+._-]{0,63}:[A-Za-z0-9][A-Za-z0-9+._-]{0,63}$"},
+        "vendor": {"description": "Who built the package: VENDOR of an rpm, Origin of a deb. (none) for an rpm that names nobody and for an apk without the commit of a package tree. Absent when it is not known.", "type": "string", "minLength": 1, "maxLength": 128}
       }
     },
     "unit": {
@@ -484,6 +529,36 @@
               "version": {"type": "string", "maxLength": 32},
               "config": {"description": "The main configuration file of FPM, or the php.ini of another interface, that was read.", "type": "string", "maxLength": 512},
               "settings": {"$ref": "#/$defs/settings"}
+            }
+          }
+        }
+      }
+    },
+    "instance": {
+      "description": "One place that runs a program or can start it. A field that is absent is listed in unknown of this instance.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["start"],
+      "properties": {
+        "start": {"enum": ["process", "systemd", "socket", "openrc", "sysv", "upstart", "inetd", "xinetd", "cron", "script"]},
+        "name": {"description": "The unit, job or file that starts it, or the name of the process.", "type": "string", "maxLength": 512},
+        "enabled": {"description": "It starts on its own: at boot, for a connection or at a time.", "type": "boolean"},
+        "running": {"description": "A process of it runs, or something listens for it now.", "type": "boolean"},
+        "exe": {"description": "The program file with every link followed.", "type": "string", "minLength": 1, "maxLength": 4096},
+        "replaced": {"description": "The program file was replaced or removed after the start.", "type": "boolean"},
+        "args": {"description": "The arguments. One that may hold a secret is <redacted>.", "type": "array", "maxItems": 256, "items": {"type": "string", "maxLength": 4096}},
+        "config": {"description": "The main configuration files.", "type": "array", "maxItems": 64, "items": {"type": "string", "minLength": 1, "maxLength": 4096}},
+        "listen": {"description": "The sockets a running instance listens on.", "type": "array", "items": {"$ref": "#/$defs/listener"}},
+        "settings": {"$ref": "#/$defs/settings"},
+        "unknown": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "reason"],
+            "properties": {
+              "path": {"type": "string", "maxLength": 128, "pattern": "^(args|environment|config|exe|enabled|running|replaced|listen|settings(#[A-Za-z0-9_*][A-Za-z0-9_.@:+/* -]{0,99})?)$"},
+              "reason": {"type": "string", "minLength": 1, "maxLength": 500}
             }
           }
         }

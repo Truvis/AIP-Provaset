@@ -63,9 +63,13 @@ func (c *collector) collectNginx(ctx context.Context, r model.FactRequest) error
 	fact := &model.NginxFact{}
 	build := &nginxBuild{}
 	versionReason, modulesReason := "", ""
+	asked := "nginx" // the program that is asked for its version
 
 	if c.live {
-		info, err := c.nginxBuildInfo(ctx)
+		info, bin, err := c.nginxBuildInfo(ctx)
+		if bin != "" {
+			asked = bin
+		}
 		switch {
 		case err != nil:
 			versionReason = "nginx -V: " + why(err)
@@ -107,10 +111,17 @@ func (c *collector) collectNginx(ctx context.Context, r model.FactRequest) error
 		}
 	}
 	if c.live {
-		running, err := c.nginxRunningConfig(ctx, build, found)
-		if err != nil {
-			c.unknown(model.UnknownNginx, why(err))
+		running, reason, ok := c.nginxRunning(ctx, found)
+		if reason != "" {
+			c.unknown(model.UnknownNginx, reason)
 			return nil
+		}
+		if !ok {
+			var err error
+			if running, err = c.nginxRunningConfig(ctx, build, found); err != nil {
+				c.unknown(model.UnknownNginx, why(err))
+				return nil
+			}
 		}
 		if running != "" {
 			found = running
@@ -123,10 +134,21 @@ func (c *collector) collectNginx(ctx context.Context, r model.FactRequest) error
 		c.unknown(model.UnknownNginx, "no nginx configuration file found in the known locations")
 		return nil
 	}
+	c.traced = map[string]bool{}
 	parser := &nginxParser{c: c, confDir: path.Dir(found)}
-	if err := parser.parseFile(ctx, found, nil, 0); err != nil {
+	err := parser.parseFile(ctx, found, nil, 0)
+	read := sortedKeys(c.traced)
+	c.traced = nil
+	if err != nil {
 		c.unknown(model.UnknownNginx, why(err))
 		return nil
+	}
+	if reason := c.otherServer(ctx, []string{"nginx"}, found, read); reason != "" {
+		c.unknown(model.UnknownNginx, reason)
+		return nil
+	}
+	if reason := c.otherBuild(ctx, "nginx", asked); reason != "" {
+		fact.Version, versionReason, modulesReason = "", reason, reason
 	}
 	fact.Directives = parser.out
 	if fact.Directives == nil {
@@ -321,7 +343,7 @@ func nginxConfigPath(build *nginxBuild, conf, prefix string) (string, error) {
 
 // nginxBuildInfo runs "nginx -V", which prints the version and the configure
 // arguments to stderr and changes nothing.
-func (c *collector) nginxBuildInfo(ctx context.Context) (*nginxBuild, error) {
+func (c *collector) nginxBuildInfo(ctx context.Context) (*nginxBuild, string, error) {
 	var lastErr error
 	for _, bin := range nginxBinaries {
 		res, err := c.run(ctx, bin, "-V")
@@ -330,15 +352,15 @@ func (c *collector) nginxBuildInfo(ctx context.Context) (*nginxBuild, error) {
 			if errors.Is(err, ErrCommandNotFound) {
 				continue
 			}
-			return nil, err
+			return nil, bin, err
 		}
 		out := string(res.Stderr) + "\n" + string(res.Stdout)
 		if res.ExitCode != 0 {
-			return nil, fmt.Errorf("exit code %d: %s", res.ExitCode, firstLine(res.Stderr))
+			return nil, bin, fmt.Errorf("exit code %d: %s", res.ExitCode, firstLine(res.Stderr))
 		}
-		return parseNginxBuild(out), nil
+		return parseNginxBuild(out), bin, nil
 	}
-	return nil, lastErr
+	return nil, "", lastErr
 }
 
 // parseNginxBuild reads "nginx -V" output.
@@ -513,6 +535,9 @@ func (p *nginxParser) parseFile(ctx context.Context, file string, blocks []nginx
 		return fmt.Errorf("more than %d configuration files: %w", maxNginxFiles, ErrTooLarge)
 	}
 	data, err := p.c.readFile(ctx, file, DefaultMaxFileBytes)
+	if err == nil {
+		err = p.c.notMountedHere(data)
+	}
 	if err != nil {
 		return fmt.Errorf("%s: %w", file, err)
 	}
@@ -522,10 +547,15 @@ func (p *nginxParser) parseFile(ctx context.Context, file string, blocks []nginx
 	if bytes.IndexByte(data, 0) >= 0 {
 		return fmt.Errorf("%s: not a text file: %w", file, errNginxSyntax)
 	}
+	return p.parseText(ctx, file, string(data), blocks, depth)
+}
+
+// parseText parses the text of one file, or of the option -g.
+func (p *nginxParser) parseText(ctx context.Context, file, text string, blocks []nginxBlock, depth int) error {
 	p.stack = append(p.stack, file)
 	defer func() { p.stack = p.stack[:len(p.stack)-1] }()
 
-	lex := &nginxLexer{src: string(data)}
+	lex := &nginxLexer{src: text}
 	base := len(blocks)
 	blocks = append([]nginxBlock{}, blocks...)
 	opaque := 0 // nesting depth inside an opaque block, 0 when outside
@@ -652,7 +682,7 @@ const (
 // nginxLexer splits configuration text into words, ";", "{" and "}". It
 // follows the rules of nginx's own reader: "#" starts a comment where a
 // token could start, a word may be in single or double quotes, a backslash
-// keeps the next character, and "${" inside a word does not open a block.
+// keeps the next character, and "{" behind "$" does not open a block.
 type nginxLexer struct {
 	src string
 	pos int
@@ -714,13 +744,15 @@ func (l *nginxLexer) bare() (string, int, error) {
 		case ch == '\\' && l.pos+1 < len(l.src):
 			b.WriteString(unescapeNginx(l.src[l.pos+1]))
 			l.pos += 2
-		case ch == '$' && l.pos+1 < len(l.src) && l.src[l.pos+1] == '{':
-			end := strings.IndexByte(l.src[l.pos:], '}')
-			if end < 0 {
-				return "", 0, fmt.Errorf("a variable reference is not closed: %w", errNginxSyntax)
+		case ch == '$':
+			// "{" right behind "$" does not open a block. nginx looks for no
+			// closing bracket: what follows is read as before.
+			for {
+				b.WriteByte(l.src[l.pos])
+				if l.pos++; l.pos >= len(l.src) || l.src[l.pos] != '{' {
+					break
+				}
 			}
-			b.WriteString(l.src[l.pos : l.pos+end+1])
-			l.pos += end + 1
 		case ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n' || ch == ';' || ch == '{':
 			return b.String(), nginxWord, nil
 		default:

@@ -235,7 +235,7 @@ class Builder:
     def debian(self) -> None:
         def read(state: FeedState) -> FeedData:
             stored = self._get(state, config.DEBIAN_TRACKER_DATA_URL, config.MAX_DEBIAN_TRACKER_BYTES)
-            return readers.read_debian(self.downloads.path(stored), self.releases[DEBIAN])
+            return readers.read_debian(self.downloads.path(stored), (*self.releases[DEBIAN], config.DEVELOPMENT[DEBIAN]))
 
         self._rows_feed(DEBIAN, read)
 
@@ -262,12 +262,23 @@ class Builder:
         self._rows_feed(REDHAT, read)
 
     def alpine(self) -> None:
-        for release in self.releases[ALPINE]:
+        for release in (*self.releases[ALPINE], config.DEVELOPMENT[ALPINE]):
             def read(state: FeedState, release: str = release) -> FeedData:
                 paths = {}
                 for repo in config.ALPINE_REPOS:
-                    stored = self._get(state, config.ALPINE_SECDB_URL.format(release=release, repo=repo), config.MAX_SMALL_FEED_BYTES)
+                    stored = self._get(state, alpine.address(config.ALPINE_SECDB_URL, release, repo), config.MAX_SMALL_FEED_BYTES)
                     paths[repo] = self.downloads.path(stored)
+                indexes: list[Path] = []
+                try:
+                    for repo in config.ALPINE_REPOS:
+                        stored = self.downloads.get(alpine.address(config.ALPINE_INDEX_URL, release, repo), config.MAX_SMALL_FEED_BYTES)
+                        state.files.append({"url": stored.url, "size": stored.size, "sha256": stored.sha256})
+                        indexes.append(self.downloads.path(stored))
+                    return readers.read_alpine(paths, release, indexes=indexes)
+                except FeedError as exc:
+                    # The fixes are worth more than the list of what is published. The time of the data is that of
+                    # the fixes in any case.
+                    warn(f"alpine {release}: the rows do not say which versions the release has: {exc}")
                 return readers.read_alpine(paths, release)
 
             self._rows_feed(ALPINE, read, release)

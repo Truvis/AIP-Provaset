@@ -301,7 +301,7 @@ func TestSettingEvidence(t *testing.T) {
 		"directives./etc/redis/redis.conf#requirepass": `[<redacted>]`,
 		"directives./etc/redis/redis.conf#bind":        `[127.0.0.1 -::1]`,
 		"directives./etc/redis/redis.conf#port":        `false`,
-		"ini./etc/samba/smb.conf#*/vfs objects":        `[fruit streams_xattr [mac] acl_xattr [win]]`,
+		"ini./etc/samba/smb.conf#*/vfs objects":        `[fruit streams_xattr [another section] acl_xattr [another section]]`,
 		"kmod.esp4.available":                          `true`,
 		"kernel.newer_installed":                       `true`,
 		"kernel.args.nokaslr":                          `true`,

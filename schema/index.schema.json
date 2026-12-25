@@ -7,7 +7,7 @@
   "additionalProperties": false,
   "required": ["schema_version", "content_version", "generated_at", "expires_at", "min_engine", "entries", "revoked"],
   "properties": {
-    "schema_version": {"description": "1.1 adds bundles, revoked_rows and platforms. An index of version 1.0 has none of them.", "enum": ["1.0", "1.1"]},
+    "schema_version": {"description": "1.1 adds bundles, revoked_rows and platforms, 1.2 adds withdrawn. An index of a lower version has none of what a higher one adds.", "enum": ["1.0", "1.1", "1.2"]},
     "content_version": {
       "description": "Monotonic. A lower value than the last accepted one is a rollback.",
       "type": "integer",
@@ -29,10 +29,26 @@
       "items": {"$ref": "#/$defs/bundle"}
     },
     "revoked": {
-      "description": "Detection ids that must not be loaded, even from an older set. They hold for rows in bundles too.",
+      "description": "Ids of detections that must not be loaded, even from an older set. Rows in bundles that name the same CVE still count.",
       "type": "array",
       "uniqueItems": true,
       "items": {"$ref": "detection.schema.json#/$defs/id"}
+    },
+    "withdrawn": {
+      "description": "Ids under which nothing may be reported, neither by a detection nor by rows, for example because the CVE was rejected. Each entry stands in content/withdrawn.yaml with a sentence for the customer.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 20000,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "reason"],
+        "properties": {
+          "id": {"$ref": "detection.schema.json#/$defs/id"},
+          "reason": {"description": "A word from the reasons in content/taxonomy.yaml.", "$ref": "detection.schema.json#/$defs/word"}
+        }
+      }
     },
     "revoked_rows": {
       "description": "Single rows of bundles that are taken back.",
@@ -52,6 +68,10 @@
     {
       "if": {"required": ["schema_version"], "properties": {"schema_version": {"const": "1.0"}}},
       "then": {"properties": {"bundles": false, "revoked_rows": false, "platforms": false}}
+    },
+    {
+      "if": {"required": ["schema_version"], "properties": {"schema_version": {"enum": ["1.0", "1.1"]}}},
+      "then": {"properties": {"withdrawn": false}}
     }
   ],
   "$defs": {

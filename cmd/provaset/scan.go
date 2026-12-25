@@ -229,14 +229,14 @@ func (a *app) scan(ctx context.Context, args []string) (int, error) {
 	return report.ExitCode(rep), nil
 }
 
-// loadSet loads the detections of a scan and lints them. Loading checks
-// hashes and signatures only.
+// loadSet loads the detections of a scan and lints them. A state directory
+// remembers which ones passed before.
 func (a *app) loadSet(contentDir, stateDir, trustDir string, allowUnsigned bool) (*content.Set, error) {
 	var set *content.Set
 	var err error
 	switch {
 	case stateDir != "":
-		set, err = content.LoadActive(stateDir)
+		set, err = content.LoadActiveChecked(stateDir, scan.Validate, scan.Checks())
 	case trustDir != "":
 		set, err = content.LoadDirTrusted(contentDir, trustDir)
 	default:
@@ -252,6 +252,9 @@ func (a *app) loadSet(contentDir, stateDir, trustDir string, allowUnsigned bool)
 		a.warnf("the active content set could not be loaded. The previous one, version %d, is used.", set.Index.ContentVersion)
 	case contentDir != "" && trustDir == "":
 		fmt.Fprintf(a.stderr, "note: the content signature was checked against the keys inside %s. That shows that the directory is intact, not who made it. --trust or --state checks it against your own keys.\n", oneLine(contentDir))
+	}
+	if stateDir != "" {
+		return set, nil // LoadActiveChecked has linted it
 	}
 	if err := set.Revalidate(scan.Validate); err != nil {
 		return nil, err

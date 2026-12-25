@@ -48,7 +48,7 @@ func (c *collector) collectSSHD(ctx context.Context, r model.FactRequest) error 
 		res, err := c.run(ctx, "sshd", "-T")
 		if err == nil && res.ExitCode == 0 {
 			if conf, perr := parseSSHDDump(res.Stdout); perr == nil && len(conf) > 0 {
-				c.facts.SSHD = conf
+				c.setSSHD(ctx, conf)
 				return nil
 			}
 		}
@@ -58,8 +58,17 @@ func (c *collector) collectSSHD(ctx context.Context, r model.FactRequest) error 
 		c.unknown(model.UnknownSSHD, why(err))
 		return nil
 	}
-	c.facts.SSHD = conf
+	c.setSSHD(ctx, conf)
 	return nil
+}
+
+// setSSHD fills the fact when it speaks for every sshd that runs.
+func (c *collector) setSSHD(ctx context.Context, conf map[string]string) {
+	if why := c.sshdElsewhere(ctx, conf); why != "" {
+		c.unknown(model.UnknownSSHD, why)
+		return
+	}
+	c.facts.SSHD = conf
 }
 
 // parseSSHDDump reads "sshd -T" output: one "keyword value" line per
@@ -199,9 +208,12 @@ const (
 
 // sshdParser carries the state of one parse across included files.
 type sshdParser struct {
-	c       *collector
-	conf    map[string]string // global lines
-	all     map[string]string // sshdMatchable keywords after "Match all"
+	c    *collector
+	conf map[string]string // global lines
+	all  map[string]string // sshdMatchable keywords after "Match all"
+	// some holds the values that conditional Match blocks set, when somebody
+	// wants them.
+	some    map[string][]string
 	matches int
 	files   int
 }
@@ -250,6 +262,9 @@ func (p *sshdParser) parseFile(ctx context.Context, file, baseDir string, scope 
 		return fmt.Errorf("more than %d configuration files", maxSSHDFiles)
 	}
 	data, err := p.c.readFile(ctx, file, DefaultMaxFileBytes)
+	if err == nil {
+		err = p.c.notMountedHere(data)
+	}
 	if err != nil {
 		return fmt.Errorf("%s: %w", file, err)
 	}
@@ -274,6 +289,15 @@ func (p *sshdParser) parseFile(ctx context.Context, file, baseDir string, scope 
 			continue
 		}
 		if scope == sshdSome {
+			if p.some == nil {
+				continue
+			}
+			if key == "include" {
+				return fmt.Errorf("%s: a file is included for some connections only: %w", file, errConfSyntax)
+			}
+			if len(p.some[key]) < maxSettingPlaces {
+				p.some[key] = append(p.some[key], normalizeSSHDValue(key, args))
+			}
 			continue
 		}
 		if key == "include" {

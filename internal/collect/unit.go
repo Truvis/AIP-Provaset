@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 
 	"provaset/internal/model"
@@ -360,11 +361,14 @@ func (c *collector) vendorWants(ctx context.Context, name string) (string, error
 	return "", nil
 }
 
-func uniqueStrings(a, b string) []string {
-	if a == b {
-		return []string{a}
+func uniqueStrings(list ...string) []string {
+	var out []string
+	for _, s := range list {
+		if !slices.Contains(out, s) {
+			out = append(out, s)
+		}
 	}
-	return []string{a, b}
+	return out
 }
 
 // unitHasInstallSection reports whether a unit file has an [Install]

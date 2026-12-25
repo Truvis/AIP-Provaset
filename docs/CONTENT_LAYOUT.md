@@ -97,9 +97,9 @@ Moving a product to another group changes one line in `taxonomy.yaml` and no che
 - Two branches that take the same `CHK` number get a merge conflict on the file name, so the clash cannot pass unseen [M].
 - `PLATFORM-EOL` and `PROVASET-EXAMPLE-...` are no content. The first is made by the scanner itself, the second is the example of the authoring guide.
 
-**Two gaps in the engine, found here [M]:**
+**Two gaps in the engine, found here [M].** The first is closed since engine 0.3.0:
 
-1. *Several CVEs, one check.* `CVE-2022-41741` answers for `CVE-2022-41742` too. On an Ubuntu 22.04 with an old nginx and the module switched off, engine 0.2.0 of the branch `coverage` reports the first as "not exposed" and the second as "exposed", because only the id of a check outranks the rows of a feed and not its aliases. Rule 7 in `docs/COVERAGE.md` section 1 has to say "the id and the CVE ids among the aliases".
+1. *Several CVEs, one check.* `CVE-2022-41741` answers for `CVE-2022-41742` too. On an Ubuntu 22.04 with an old nginx and the module switched off, engine 0.2.0 of the branch `coverage` reports the first as "not exposed" and the second as "exposed", because only the id of a check outranks the rows of a feed and not its aliases. *Done:* the CVE ids among the aliases outrank them too, for the packages that the check decides about. Rule 7 in `docs/COVERAGE.md` section 1 says so.
 2. *Policy checks.* A trial policy check (`PermitRootLogin yes`, no CVE) passes the lint, so the format can carry it. But it needs one row per release that claims every version is "affected", and a good setting is reported as "affected, not exposed". Policy checks need their own words for a verdict before the first one is released.
 
 ## 5. Dossiers, fixtures and observations
@@ -155,24 +155,26 @@ A breaker must not see the research before writing its own attacks (`docs/COVERA
 | `takes_back` | Meaning | Example |
 | --- | --- | --- |
 | `detection` | our own check is wrong, the data of the distributions still counts | a condition called an exposed machine safe |
-| `id` | nothing may be reported under this id | the CVE was rejected |
+| `id` | nothing may be reported under this id, whether from a check, a row or an alias | the CVE was rejected |
 | `row` | one row of a feed is wrong | one package on one release |
 
-The difference between the first two matters [M]: on a machine with an affected nginx, revoking `CVE-2022-41741` in the index made the CVE **disappear from the report**, although the machine is affected. Taking only the check away brought the row of the feed back as "exposed". Today the release step knows only the first way as long as the file exists.
+In the index the three are `revoked`, `revoked` and `withdrawn` with the reason, and `revoked_rows`.
+
+The difference between the first two matters [M]: on a machine with an affected nginx, revoking `CVE-2022-41741` in the index made the CVE **disappear from the report**, although the machine is affected. Taking only the check away brought the row of the feed back as "exposed". Engine 0.3.0 does the second for everything that is revoked, and the first only for an id in `withdrawn`.
 
 - The file of a withdrawn check stays where it is. It is marked by the list and not moved.
 - The catalogue carries the reason, so the console can answer "where did my finding go?".
 - A catalogue is refused when the index revokes an id and the list gives no reason.
 - **Speed:** signing and pulling takes 5 to 8 s. The real wait is until a scanner asks, up to 70 minutes with the example configuration [R2].
 
-Not done yet: the release step does not read the list. That is step 4 of section 10.
+The release step reads the list and revokes what it names. The step that signs reads it again with a reader of its own, which knows only the plain form shown at the head of the file and refuses everything else. So `takes_back: id` cannot come from an option, from the code that built the index, or from a line that two readers understand differently. An entry that disappears from the list is an error until somebody names the id with `--unrevoke`.
 
 ## 8. Growth
 
 | Limit | Where it lies | What happens then |
 | --- | --- | --- |
 | **100,000 searchable entries** | almost there: 74,342 CVEs from feeds today | no problem. They are rows in 67 packed files of 9.1 MB together and one local list, never files in git [R2] |
-| Checks per scan start | 300 take 14 s, 1,000 take 45 s [R2] | **the first real limit.** The scanner must remember that a file with this digest passed its self-test. The layout does not help here |
+| Checks per scan start | 300 took 14 s, 1,000 took 45 s [R2]. 1,000 now take 1.1 to 1.2 s at a load of 23, and 12 s once after each update of the scanner [M] | the scanner remembers which files passed, by digest and by scanner program |
 | Files in git | 300 checks: about 34,000 files, 28 MB packed [R2] | fine |
 | Signed index, cap 5 MB | about 26,000 [R2] to 28,000 [R1] own checks | far away. Then one index per year |
 | Catalogue, cap 64 MB | about 38,000 own checks: 1.65 KB per entry over the 19 checks we have [M] | split by year |
@@ -222,16 +224,16 @@ Each step can be merged by itself, and no team has to stop.
 | Step | What | When | Who is touched | How to see that it worked |
 | --- | --- | --- | --- | --- |
 | 0, done on this branch | field `taxonomy` in the schema and the engine, `taxonomy.yaml`, `withdrawn.yaml`, `provaforge catalogue`, the 7 checks labelled. Nothing moved | now | nobody | `make schema-check lint-content lint-taxonomy catalogue` |
-| 1 | merge this branch to `main`, and `main` into `coverage`, `console` and `vm-kit`. **Then raise the engine version and `min_engine`**, see below | next | all, without conflicts in the text | the lint of each branch passes on the 7 checks |
+| 1 | merge this branch to `main`, and `main` into `coverage`, `console` and `vm-kit`. **Then raise the engine version and `min_engine`**, see below | done, engine 0.3.0 | all, without conflicts in the text | the lint of each branch passes on the 7 checks |
 | 2 | merge `det-1a`, `det-1b`, `det-1c`. Add the labels of the table below. Fix the three checks that the lint of `coverage` refuses (`kv_unfit`, found by R2) | after 1 | detection teams, `lab/` | `make lint-taxonomy` without a warning |
 | 3 | releases are built in `dist/` and published as release files. The workflow `content-release` no longer commits the index to `main` and reads the previous one from the last release | **before the first daily feed run** | `coverage`, release workflow, `docs/RUNBOOK.md` | `git status` is clean after a release |
-| 4 | the release step reads `withdrawn.yaml` and builds the catalogue. The signing job checks and signs it. The engine lets the aliases of a check outrank the rows of a feed | after 3 | `coverage` | the two cases of sections 4 and 7 as tests |
+| 4 | the release step reads `withdrawn.yaml`, the signing step checks it, and the engine lets the aliases of a check outrank the rows of a feed: **done**. The release step builds the catalogue, and the signing job signs it: open | after 3 | `coverage` | the two cases of sections 4 and 7 as tests |
 | 5 | the move to `<year>/<ID>/`, dossiers included, and one file per check and fixture in the lab | on one day, after 2 | lab, pipeline, tests, see below | the catalogue has the same sha256 before and after |
 | 6 | `kev` leaves the checks, once the signals file is used everywhere. A missing `taxonomy` becomes an error | after 4 and 5 | authors, `assemble` | lint |
 | 7, done on the branch `console` | the console builds its search list from the catalogue and the bundles and gets filters for type, product group, product, platform and tag | after 4 | `console` | the queries of R2 stay under 300 ms: with 74,394 entries of real feeds the slowest takes 72 ms at the 95th percentile (`TestSearchTimes` in `internal/console/engine`) |
-| 8 | the scanner remembers self-tests by digest. Checks are shipped in bundles | before 300, then before 500 checks | `coverage` | scan start under 2 s |
+| 8 | the scanner remembers self-tests by digest: **done**. Checks are shipped in bundles: open | before 500 checks | `coverage` | scan start under 2 s |
 
-**Step 1, the trap.** The engine refuses fields it does not know. The scanner that the branch `coverage` built today, version 0.2.0, refuses all 7 labelled checks [M]. A scanner skips such checks and says so in the report, it does not fail. No engine was given to a customer yet, so this costs nothing now. After the merge the engine needs a new version number, and `min_engine` of every release has to name it.
+**Step 1, the trap.** The engine refuses fields it does not know. The scanner that the branch `coverage` built today, version 0.2.0, refuses all 7 labelled checks [M]. A scanner skips such checks and says so in the report, it does not fail. No engine was given to a customer yet, so this costs nothing now. The engine is 0.3.0 now, and `provaforge release` raises `min_engine` to it when the content needs it.
 
 **Step 2, proposed labels.** They pass the check on a copy of all 19 detections [M]. The authors decide.
 

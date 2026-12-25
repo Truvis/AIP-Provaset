@@ -2,11 +2,11 @@ package scan
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
 
-	"provaset/internal/eval"
 	"provaset/internal/kernels"
 	"provaset/internal/model"
 	"provaset/internal/rows"
@@ -38,8 +38,15 @@ type results struct {
 	data  *rows.Data
 	facts *model.Facts
 	rows  *rows.HostResult
-	// done holds the CVEs a detection has answered.
+	// answers are the results of the detections, and decided the source packages
+	// that they decide about, by CVE.
+	answers []answer
+	decided map[string]map[string]bool
+	// done holds the CVEs a detection has answered, said what it said, and
+	// through the detection that answers for a CVE among its aliases.
 	done     map[string]bool
+	said     map[string]Result
+	through  map[string]string
 	findings []model.Finding
 	counts   model.Counts
 	// without corrects the number of CVEs without a row: a detection may
@@ -48,7 +55,30 @@ type results struct {
 }
 
 func newResults(data *rows.Data, facts *model.Facts) *results {
-	return &results{data: data, facts: facts, rows: data.Host(facts), done: map[string]bool{}}
+	return &results{data: data, facts: facts, rows: data.Host(facts), decided: map[string]map[string]bool{}, done: map[string]bool{}, said: map[string]Result{}, through: map[string]string{}}
+}
+
+// answer is the result of one detection.
+type answer struct {
+	det     *model.Detection
+	finding *model.Finding
+}
+
+// answer notes the result of one detection. decides are the source packages that
+// it decides about. A detection answers for the CVE of its id and for those among
+// its aliases, and several detections can name one CVE, each for another product.
+// What the feeds have to say can therefore only be told when all of them are
+// known.
+func (r *results) answer(det *model.Detection, f *model.Finding, decides map[string]bool) {
+	r.answers = append(r.answers, answer{det, f})
+	for _, id := range det.CVEs() {
+		if r.decided[id] == nil {
+			r.decided[id] = map[string]bool{}
+		}
+		for source := range decides {
+			r.decided[id][source] = true
+		}
+	}
 }
 
 func (r *results) add(f *model.Finding) {
@@ -58,14 +88,40 @@ func (r *results) add(f *model.Finding) {
 	}
 }
 
+// aliases adds what the feeds say about the other CVEs that a detection answers
+// for. Their rows for the packages that a detection decides about are not used:
+// the CVEs share the condition of the detection, and the row does not know it.
+// Another package can still have the flaw.
+func (r *results) aliases(det *model.Detection, ids map[string]bool) {
+	for _, id := range det.CVEs() {
+		except := r.decided[id]
+		if ids[id] || r.done[id] || len(except) == 0 {
+			continue // it has a detection of its own, or no detection says anything about it here
+		}
+		r.done[id] = true
+		if r.rows.WithoutRow(id) {
+			r.without--
+		}
+		r.through[id] = det.ID
+		if f := r.data.Finding(r.rows, id, except); f != nil {
+			f.Notes = append(f.Notes, fmt.Sprintf("the detection %s answers for this CVE in the packages built from %s", det.ID, sources(except)))
+			r.add(f)
+		}
+	}
+}
+
+func sources(set map[string]bool) string { return strings.Join(slices.Sorted(maps.Keys(set)), ", ") }
+
 // detection adds the result of one single detection and returns it. The
-// detection decides about the packages it has rows for on this platform. When
-// the feed data has an affected row for another package, the CVE is affected
-// there too, and the more urgent of the two answers is the finding.
+// detections decide about the packages they have rows for on this platform. When the feed data has
+// an affected row for another package, the CVE is affected there too, and the
+// more urgent of the two answers is the finding.
 func (r *results) detection(det *model.Detection, f *model.Finding) Result {
-	r.data.Mark(f)
+	for _, id := range det.CVEs() {
+		r.data.Mark(f, id)
+	}
 	r.done[det.ID] = true
-	except := eval.Decides(det, r.facts)
+	except := r.decided[det.ID]
 	state := r.rows.State(det.ID, except)
 	open := r.rows.WithoutRow(det.ID)
 	switch {
@@ -105,6 +161,9 @@ func (r *results) detection(det *model.Detection, f *model.Finding) Result {
 func (r *results) follow(found answers, earlier []Earlier, skipped map[string]string) answers {
 	place := make(map[string]int, len(found))
 	for i, x := range found {
+		if said, evaluated := r.said[x.DetectionID]; evaluated {
+			found[i] = said
+		}
 		place[x.DetectionID] = i
 	}
 	for i := range r.findings {
@@ -140,6 +199,16 @@ func (r *results) follow(found answers, earlier []Earlier, skipped map[string]st
 // detection has a result for.
 func (r *results) became(e Earlier) Result {
 	out := Result{DetectionID: e.ID}
+	// A detection that answers for the CVE under one of its aliases has the
+	// answer for its packages. The CVE has no second one.
+	through, except := r.through[e.ID], map[string]bool(nil)
+	if through != "" {
+		except = r.decided[e.ID]
+		if !slices.ContainsFunc(e.Packages, func(p string) bool { return !except[p] }) {
+			out.Gone, out.Reason = true, "the detection "+through+" answers for this CVE"
+			return out
+		}
+	}
 	if e.ID == model.PlatformEOLID {
 		os := r.facts.OS
 		_, listed := r.data.Support(os)
@@ -156,7 +225,7 @@ func (r *results) became(e Earlier) Result {
 		}
 		return out
 	}
-	a := r.data.Answer(r.rows, rows.Question{ID: e.ID, Packages: e.Packages, Distro: e.Distro, Release: e.Release})
+	a := r.data.Answer(r.rows, rows.Question{ID: e.ID, Packages: e.Packages, Distro: e.Distro, Release: e.Release, Except: except})
 	switch a.Outcome {
 	case rows.Settled:
 		out.Finding = a.Finding
@@ -165,7 +234,7 @@ func (r *results) became(e Earlier) Result {
 	case rows.NotLooked:
 		out.Reason = a.Reason
 	case rows.Open: // it is among the findings
-		out.Finding = r.data.Finding(r.rows, e.ID, nil)
+		out.Finding = r.data.Finding(r.rows, e.ID, except)
 	}
 	return out
 }
@@ -199,7 +268,7 @@ func (r *results) merged(det *model.Detection, f, row *model.Finding) *model.Fin
 	}
 	// The row is more urgent. It knows nothing about conditions, so the
 	// answer of the detection for its own packages goes along.
-	row.Title, row.Severity, row.Priority = f.Title, f.Severity, f.Severity.Label
+	row.Title, row.Severity, row.Priority, row.Aliases = f.Title, f.Severity, f.Severity.Label, f.Aliases
 	for _, ref := range f.References {
 		if !slices.Contains(row.References, ref) {
 			row.References = append(row.References, ref)
@@ -235,6 +304,16 @@ func names(list []model.AffectedPackage) string {
 // finish adds the CVEs that only the feed data knows and the finding about
 // the release, and writes everything into the target report.
 func (r *results) finish(tr *model.TargetReport, now time.Time) {
+	ids := map[string]bool{}
+	for _, a := range r.answers {
+		ids[a.det.ID] = true
+	}
+	for _, a := range r.answers {
+		r.said[a.det.ID] = r.detection(a.det, a.finding)
+	}
+	for _, a := range r.answers {
+		r.aliases(a.det, ids)
+	}
 	for _, id := range r.rows.IDs() {
 		if !r.done[id] {
 			r.add(r.data.Finding(r.rows, id, nil))

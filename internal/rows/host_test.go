@@ -19,7 +19,9 @@ func TestVersionsDecide(t *testing.T) {
 		{"3.0.11-1~deb12u2", "2099-0002 2099-0003 2099-0004", "2099-0001 2099-0005 2099-0006 2099-0007"},
 		{"3.0.13-1~deb12u1", "2099-0003 2099-0004 2099-0006 2099-0007", "2099-0001 2099-0002 2099-0005"},
 		{"3.0.5-1", "2099-0001 2099-0002 2099-0003 2099-0004 2099-0006", "2099-0005 2099-0007"},
-		{"3.1-1", "2099-0004 2099-0007", "2099-0001 2099-0002 2099-0003 2099-0005 2099-0006"},
+		{"3.1-1~deb12u1", "2099-0004 2099-0007", "2099-0001 2099-0002 2099-0003 2099-0005 2099-0006"},
+		// Not built for Debian 12. Two of the fixes were made for the release alone.
+		{"3.1-1", "2099-0004 2099-0007", "2099-0003 2099-0005 2099-0006"},
 	} {
 		t.Run(c.installed, func(t *testing.T) {
 			r := d.Host(hostFacts("debian", "12", map[string]model.PkgFact{"libssl3": pkg(c.installed, "openssl", ""), "vim": pkg("1", "vim", "")}))
@@ -155,10 +157,10 @@ func TestTheKernelThatRunsDecides(t *testing.T) {
 			&model.KernelFact{Release: "6.1.0-17-amd64"}, model.UnknownKernelPackage, "", "2099-0009", "running kernel: 6.1.0-17-amd64", "the kernel that runs was not checked"},
 		{"the kernel from backports runs", deb, "debian", "12", backports,
 			&model.KernelFact{Release: "6.12.12+bpo-amd64", Package: "linux-image-6.12.12+bpo-amd64", PackageVersion: "6.12.12-1~bpo12+1", NewerInstalled: no}, "",
-			"", "2099-0009", "linux-image-6.12.12+bpo-amd64: backports", "1 installed package(s)"},
+			"2099-0003", "2099-0009", "linux-image-6.12.12+bpo-amd64: backports", "1 installed package(s)"},
 		{"the kernel from backports is on disk and does not run", deb, "debian", "12", backports,
 			&model.KernelFact{Release: "6.1.0-50-amd64", Package: "linux-image-6.1.0-50-amd64", PackageVersion: "6.1.200-1", NewerInstalled: no}, "",
-			"2099-0003", "2024-1086 2099-0002 2099-0004 2099-0009", "linux-image-6.12.12+bpo-amd64: backports", "1 installed package(s)"},
+			"2099-0003", "2024-1086 2099-0002 2099-0004 2099-0009", "", ""},
 		{"which build of the package runs is not known", deb, "debian", "12", fixed,
 			&model.KernelFact{Release: "6.1.0-50-amd64", Package: "linux-image-6.1.0-50-amd64"}, model.UnknownKernelVersion, "2099-0003", "2099-0004 2099-0009", "linux-image-6.1.0-50-amd64: which build of it runs is not known", "1 installed package(s)"},
 		{"which build runs is not known, and the one on disk has the flaw", deb, "debian", "12", map[string]model.PkgFact{"linux-image-6.1.0-13-amd64": image("6.1.55-1")},
@@ -442,13 +444,6 @@ func TestNotComparable(t *testing.T) {
 	if len(r.NotChecked) != 1 || r.NotChecked[0].Package != "openssl" {
 		t.Errorf("not checked: %+v", r.NotChecked)
 	}
-	// The rows of a release say nothing about its backports archive.
-	r = d.Host(hostFacts("debian", "12", map[string]model.PkgFact{"openssl": pkg("3.5.1-1~bpo12+1", "openssl", ""), "tool": pkg("2~bpo12+1", "tool", "")}))
-	expect(t, r, "", "", "")
-	if len(r.NotChecked) != 1 {
-		t.Fatalf("not checked: %+v", r.NotChecked)
-	}
-	contains(t, "reason", r.NotChecked[0].Reason, "backports")
 }
 
 // The name of a source rpm has no epoch.
@@ -488,7 +483,7 @@ func TestHalfFinishedUpgrade(t *testing.T) {
 
 func TestRevocation(t *testing.T) {
 	idx := &model.Index{
-		Revoked: []string{"CVE-2099-0001", "PROVASET-TEST-0001"},
+		Withdrawn: []model.Withdrawn{{ID: "CVE-2099-0001", Reason: "rejected"}, {ID: "PROVASET-TEST-0001", Reason: "wrong"}},
 		RevokedRows: []model.RevokedRow{
 			{ID: "CVE-2099-0002", Distro: "debian", Release: "12", Package: "openssl"},
 			{ID: "CVE-2099-0003", Distro: "rhel", Release: "8", Package: "nodejs", Module: "nodejs:18"},
@@ -517,6 +512,9 @@ func TestRevocation(t *testing.T) {
 	if rows := d.Bundles()[0].Rows; rows != 2 {
 		t.Errorf("the report counts %d rows of debian 12, want 2", rows)
 	}
+	// A detection that is taken back takes no row with it.
+	own := data(&model.Index{Revoked: []string{"CVE-2099-0001"}}, parseRows(t, "debian", "12", line))
+	expect(t, own.Host(hostFacts("debian", "12", openssl)), "2099-0001 2099-0002 2099-0003", "", "")
 }
 
 // A single detection decides about the packages it has rows for.
@@ -564,7 +562,7 @@ func TestExampleFinding(t *testing.T) {
 		t.Errorf("affected %+v, review %q", f.Affected, f.Review)
 	}
 	contains(t, "notes", strings.Join(f.Notes, "\n"), "only for Ubuntu Pro")
-	// CVE-2099-0010 is revoked in the index.
+	// CVE-2099-0010 is withdrawn in the index.
 	r = d.Host(hostFacts("debian", "12", map[string]model.PkgFact{"linux-image-6.1.0-18-amd64": pkg("6.1.76-1", "linux-signed-amd64", "6.1.76+1")}))
 	expect(t, r, "2099-0008 2099-0009 2099-0011", "", "")
 }
@@ -644,17 +642,18 @@ func TestReleasesOfThePlatformTable(t *testing.T) {
 func TestMark(t *testing.T) {
 	_, d := example(t)
 	f := &model.Finding{ID: "CVE-2099-0009"}
-	d.Mark(f)
+	d.Mark(f, "CVE-2099-0002") // not in the catalogue
+	d.Mark(f, f.ID)
 	if !f.KEV || f.Exploited == nil || f.Exploited.Added != "2099-02-03" || f.Exploited.Ransomware {
 		t.Errorf("%+v", f)
 	}
 	f = &model.Finding{ID: "CVE-2099-0002", KEV: true}
-	d.Mark(f)
+	d.Mark(f, f.ID)
 	if !f.KEV || f.Exploited != nil {
 		t.Error("the catalogue took back what the detection says")
 	}
 	var none *Data
-	none.Mark(f)
+	none.Mark(f, f.ID)
 }
 
 // The real case: Debian lists pam for CVE-2025-8941 and has not decided
@@ -738,7 +737,9 @@ func TestPackageFromALaterMinorRelease(t *testing.T) {
 		{"9.4", "8.7p1-43.el9_5.2", "2099-0001"}, // above the fix of 9.4 and without the fix
 		{"9.4", "8.7p1-45.el9_6", ""},
 		{"9.4", "8.7p1-38.el9_2.9", "2099-0001"}, // an older branch: the row of the host decides
-		{"9.4", "8.7p1-44.el9", ""},              // nothing tells the minor release
+		{"9.4", "8.7p1-44.el9", "2099-0001"},     // no update of the fix for 9.4, so it was built for the main stream
+		{"9.4", "8.7p1-45.el9", "2099-0001"},
+		{"9.4", "8.7p1-46.el9", ""},
 		{"9.10", "8.7p1-43.el9_5.2", "2099-0001"},
 		{"10.0", "9.9p1-9.el10_1.3", "2099-0001"},
 		{"10.0", "9.9p1-7.el10_0", ""},

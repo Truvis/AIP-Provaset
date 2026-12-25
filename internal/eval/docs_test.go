@@ -51,7 +51,7 @@ func TestAuthoringExamples(t *testing.T) {
 		}
 	}
 	for _, fact := range []string{model.FactKernel, model.FactKmod, model.FactIni, model.FactDirectives, model.FactHTTPD,
-		model.FactXMLConf, model.FactPHP, model.FactJSONConf, model.FactYAMLConf} {
+		model.FactXMLConf, model.FactPHP, model.FactJSONConf, model.FactYAMLConf, model.FactInstances} {
 		if !covered[fact] {
 			t.Errorf("no example for the fact %s", fact)
 		}
@@ -62,12 +62,21 @@ func TestAuthoringExamples(t *testing.T) {
 	for _, inline := range []string{
 		`httpd.directives["directory"].exists(d, d.args == ["/"] && httpd.directives["require"].exists(r, r.block == d.block && r.args == ["all", "denied"]))`,
 		`nginx.named["dav_methods"].exists(d, nginx.named["alias"].exists(a, a.block == d.block))`,
+		`every_instance("nginx", i, !("rewrite" in i.settings))`,
+		`any_instance("sshd", i, i.running && i.replaced)`,
+		`no_instance("telnetd")`,
+		`any_instance("miniserv", i, setting(i.settings["passwd_mode"], "0") == "2")`,
 	} {
 		if !strings.Contains(string(text), inline) {
 			t.Errorf("the guide does not have %s", inline)
 		}
 		if _, err := compile(inline); err != nil {
 			t.Errorf("%s: %s", inline, err.msg)
+		}
+	}
+	for _, p := range model.Programs() {
+		if !strings.Contains(string(text), "`"+p.Name+"`") {
+			t.Errorf("the guide does not name the program %s", p.Name)
 		}
 	}
 	for _, format := range slices.Concat(model.FormatsOf(model.FactIni), model.FormatsOf(model.FactDirectives), model.FormatsOf(model.FactXMLConf)) {

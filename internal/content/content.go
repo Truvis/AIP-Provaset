@@ -184,6 +184,11 @@ type PullOptions struct {
 	// SelfTest runs embedded tests for rule 5. Nil means Validate already
 	// ran them, which is true for eval.Lint.
 	SelfTest SelfTester
+	// Checks names what Validate and SelfTest do, and the program that does it.
+	// The state directory then remembers which files passed, and a file that
+	// did is not checked again by the same program. Empty means that every file
+	// is checked every time. scan.Checks has the name for the scanner.
+	Checks string
 	// MaxContentAge makes stale content fatal when the index's generated_at
 	// is older than this. Zero means stale content is used and flagged.
 	// Content that is not past expires_at is never refused for its age.

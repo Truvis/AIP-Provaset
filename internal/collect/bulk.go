@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -24,6 +25,7 @@ type fileMemo struct {
 	dirs  map[string]answer[[]DirEntry]
 	files map[string][]byte
 	bytes int
+	ids   map[string]fileID // zero for a path without an answer
 }
 
 // maxMemoBytes bounds the content that is kept.
@@ -31,7 +33,15 @@ const maxMemoBytes = 32 << 20
 
 func remembers(p string) bool { return !strings.HasPrefix(p, "/proc/") }
 
+// trace notes a path for whoever wants to know what a reader looked at.
+func (c *collector) trace(p string) {
+	if c.traced != nil {
+		c.traced[p] = true
+	}
+}
+
 func (c *collector) stat(ctx context.Context, p string) (FileInfo, error) {
+	c.trace(p)
 	if !remembers(p) {
 		return c.t.Stat(ctx, p)
 	}
@@ -39,6 +49,7 @@ func (c *collector) stat(ctx context.Context, p string) (FileInfo, error) {
 }
 
 func (c *collector) readDir(ctx context.Context, p string) ([]DirEntry, error) {
+	c.trace(p)
 	if !remembers(p) {
 		return c.t.ReadDir(ctx, p)
 	}
@@ -65,9 +76,6 @@ type bulkReader interface {
 	// in full, by the path that was asked for. It leaves out every file on
 	// the deny list, by its own name or by the name it resolves to.
 	readMany(ctx context.Context, paths []string, maxBytes int64) map[string][]byte
-	// statMany follows links and returns what Stat returns for each path.
-	// When one of them has no answer, it returns nil.
-	statMany(ctx context.Context, paths []string) map[string]FileInfo
 }
 
 // bulkSize is the number of files of one batch. It stays below maxArgs.
@@ -100,60 +108,6 @@ func (c *collector) prefetch(ctx context.Context, paths []string) {
 	}
 }
 
-// prestat looks at files that are about to be looked at one after the other,
-// such as the links of a directory.
-func (c *collector) prestat(ctx context.Context, paths []string) {
-	bulk, ok := c.t.(bulkReader)
-	if !ok {
-		return
-	}
-	var want []string
-	for _, p := range paths {
-		if _, have := c.memo.stats[p]; !have && remembers(p) && p == cleanAbs(p) {
-			want = append(want, p)
-		}
-	}
-	for len(want) > 1 {
-		n := min(len(want), bulkSize)
-		for p, fi := range bulk.statMany(ctx, want[:n]) {
-			if c.memo.stats == nil {
-				c.memo.stats = map[string]answer[FileInfo]{}
-			}
-			c.memo.stats[p] = answer[FileInfo]{value: fi}
-		}
-		want = want[n:]
-	}
-}
-
-// statMany implements bulkReader with one command. Any output that does not
-// have the expected form ends the batch without a result.
-func (r remoteFS) statMany(ctx context.Context, paths []string) map[string]FileInfo {
-	for _, p := range paths {
-		if checkTargetPath(p) != nil {
-			return nil
-		}
-	}
-	res, err := r.run(ctx, append([]string{"stat", "-L", "-c", "%s %f", "--"}, paths...), DefaultCommandTimeout, 0)
-	if err != nil || res.ExitCode != 0 {
-		return nil
-	}
-	lines := strings.Split(strings.TrimSuffix(string(res.Stdout), "\n"), "\n")
-	if len(lines) != len(paths) {
-		return nil
-	}
-	out := map[string]FileInfo{}
-	for i, line := range lines {
-		size, mode, _ := strings.Cut(line, " ")
-		n, err1 := strconv.ParseInt(size, 10, 64)
-		m, err2 := strconv.ParseUint(mode, 16, 32)
-		if err1 != nil || err2 != nil || n < 0 {
-			return nil
-		}
-		out[paths[i]] = FileInfo{Size: n, Mode: fileModeOf(uint32(m)), IsDir: uint32(m)&sIFMT == sIFDIR}
-	}
-	return out
-}
-
 // readMany implements bulkReader with three commands: readlink -f, stat -L and
 // head, each with all paths. Any output that does not have the expected form
 // ends the batch without a result.
@@ -169,7 +123,7 @@ func (r remoteFS) readMany(ctx context.Context, paths []string, maxBytes int64) 
 		}
 		return out
 	}
-	resolved := lines(append([]string{"readlink", "-f", "--"}, paths...))
+	resolved := r.realPaths(ctx, paths)
 	if resolved == nil {
 		return nil
 	}
@@ -210,6 +164,28 @@ func (r remoteFS) readMany(ctx context.Context, paths []string, maxBytes int64) 
 		return nil
 	}
 	return splitHeads(res.Stdout, names, read, sizes)
+}
+
+// realPaths follows the links of many paths. The answer has one path for each,
+// also for one whose last part is not there, or is nil.
+//
+// "readlink" of BusyBox takes one path only. Its "realpath" takes many, and
+// takes "--" for one of them. Every path begins with "/", so none is an option.
+func (r remoteFS) realPaths(ctx context.Context, paths []string) []string {
+	for _, command := range [][]string{{"readlink", "-f", "--"}, {"realpath"}} {
+		res, err := r.run(ctx, append(command, paths...), DefaultCommandTimeout, 0)
+		if err != nil || res.ExitCode != 0 {
+			if ctx.Err() != nil {
+				return nil
+			}
+			continue
+		}
+		out := strings.Split(strings.TrimSuffix(string(res.Stdout), "\n"), "\n")
+		if len(out) == len(paths) && !slices.ContainsFunc(out, func(p string) bool { return !strings.HasPrefix(p, "/") }) {
+			return out
+		}
+	}
+	return nil
 }
 
 // optionCount is the number of words in front of the paths, "--" included.

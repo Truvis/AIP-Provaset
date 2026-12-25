@@ -70,6 +70,10 @@ type Options struct {
 	// fake here. It is used for the applicability rows and for the vercmp
 	// helper in expressions.
 	Compare model.CompareFunc
+	// Feeds are the version rows of the content. Nil when there are none. Then
+	// only the versions themselves and the rows of the detection show where an
+	// installed build comes from.
+	Feeds Feeds
 }
 
 // comparator returns the comparator to use for these options.
@@ -202,13 +206,14 @@ func EvaluateContext(ctx context.Context, det *model.Detection, facts *model.Fac
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", det.ID, err)
 	}
-	decision, err := decideApplicability(det, facts, opts.comparator())
+	decision, err := decideApplicability(det, facts, opts)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", det.ID, err)
 	}
 
 	finding := &model.Finding{
 		ID:               det.ID,
+		Aliases:          det.OtherCVEs(),
 		Kind:             model.FindingDetection,
 		Title:            det.Title,
 		Confidence:       model.ConfidenceLocal,

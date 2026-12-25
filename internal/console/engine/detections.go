@@ -52,6 +52,8 @@ type searchEntry struct {
 	text string
 	// approved is who approved the batches behind it, for version data.
 	approved string
+	// through is the detection that answers for the CVE under an alias.
+	through string
 }
 
 // numbered collects names and gives out their places. The places are those of
@@ -155,6 +157,7 @@ func newSearchList(a *activeSet) *searchList {
 		products, tags, moreInText []string
 	}
 	owns := map[string]*own{}
+	through := map[string]string{}
 	for i, det := range a.set.Detections {
 		o := &own{det: det, row: a.rows[i]}
 		if t := det.Taxonomy; t != nil {
@@ -164,6 +167,11 @@ func newSearchList(a *activeSet) *searchList {
 		}
 		o.moreInText = det.Aliases
 		owns[det.ID] = o
+		for _, id := range det.OtherCVEs() {
+			if through[id] == "" {
+				through[id] = det.ID
+			}
+		}
 		platforms.add(o.row.Platforms...)
 		packages.add(o.row.Packages...)
 		products.add(o.products...)
@@ -226,6 +234,7 @@ func newSearchList(a *activeSet) *searchList {
 			delete(owns, e.id)
 			continue
 		}
+		e.through = through[e.id]
 		l.entries = append(l.entries, e)
 	}
 	for _, o := range owns {
@@ -267,7 +276,7 @@ func pick[T ~uint16 | ~uint32](names []string, places []T) []string {
 // row is an entry as a page shows it.
 func (l *searchList) row(e *searchEntry, open int) core.DetectionRow {
 	r := core.DetectionRow{ID: e.id, Title: e.title, Severity: e.severity, KEV: e.kev, Tier: model.TierT2, Origin: core.OriginFeed, ApprovedBy: e.approved,
-		Platforms: pick(l.platforms, e.releases), Packages: pick(l.packages, e.packages), Products: pick(l.products, e.products), Groups: pick(l.groups, e.groups), Tags: pick(l.tags, e.tags), OpenFindings: open}
+		Platforms: pick(l.platforms, e.releases), Packages: pick(l.packages, e.packages), Products: pick(l.products, e.products), Groups: pick(l.groups, e.groups), Tags: pick(l.tags, e.tags), OpenFindings: open, AnsweredBy: e.through}
 	if e.what >= 0 {
 		r.Type = l.types[e.what]
 	}
@@ -381,6 +390,7 @@ func (c *Content) openFindings(ctx context.Context) (map[string]int, error) {
 // found is an entry that a filter leaves, with its open findings.
 type found struct {
 	at, open int
+	hits     bool // a machine has it, also when another detection says so
 }
 
 // matches returns the entries that a filter leaves: those with the most open
@@ -409,14 +419,15 @@ func (c *Content) matches(ctx context.Context, f core.DetectionFilter) (*searchL
 			continue
 		}
 		n := open[e.id]
-		if f.Found != nil && *f.Found != (n > 0) {
+		hits := n > 0 || e.through != "" && open[e.through] > 0
+		if f.Found != nil && *f.Found != hits {
 			continue
 		}
 		// The entries are in the second order already.
 		if n > 0 {
-			hit = append(hit, found{i, n})
+			hit = append(hit, found{i, n, hits})
 		} else {
-			rest = append(rest, found{i, 0})
+			rest = append(rest, found{i, 0, hits})
 		}
 	}
 	slices.SortStableFunc(hit, func(a, b found) int { return cmp.Compare(b.open, a.open) })
@@ -491,9 +502,12 @@ func (c *Content) Counts(ctx context.Context, p core.Principal, f core.Detection
 				}
 			}
 		}
-		if x.open > 0 {
+		if x.hits {
 			n.Found++
-			hit[e.id] = true
+			hit[e.id] = x.open > 0
+			if e.through != "" {
+				hit[e.through] = true
+			}
 		}
 		if e.what >= 0 {
 			types[e.what]++

@@ -63,7 +63,7 @@ def test_the_index_names_the_approver_and_the_report(made, capsys):
     content, out, digest = made
     summary = sign(made)
     index = index_of(content)
-    assert (index["schema_version"], index["min_engine"], summary["bundles"]) == ("1.1", "0.2.0", len(index["bundles"]))
+    assert (index["schema_version"], index["min_engine"], summary["bundles"]) == ("1.1", "0.3.0", len(index["bundles"]))
     assert all(b["batch"] == {"approved_by": "Jane Example", "report_sha256": digest} for b in index["bundles"])
     for bundle in index["bundles"]:
         assert sha256_hex((content / bundle["path"]).read_bytes()) == bundle["sha256"]

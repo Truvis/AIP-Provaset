@@ -57,6 +57,7 @@ type rpmRecord struct {
 	Arch    string `json:"a,omitempty"`
 	Source  string `json:"s,omitempty"`
 	Module  string `json:"m,omitempty"` // MODULARITYLABEL
+	Vendor  string `json:"b,omitempty"`
 	Done    bool   `json:"done,omitempty"`
 	Error   string `json:"error,omitempty"`
 }
@@ -102,7 +103,7 @@ func rpmReaderMain(file, memory string) {
 		}
 	}
 	for _, p := range pkgs {
-		r := rpmRecord{Name: p.Name, Version: p.Version, Release: p.Release, Arch: p.Arch, Source: p.SourceRpm, Module: p.Modularitylabel}
+		r := rpmRecord{Name: p.Name, Version: p.Version, Release: p.Release, Arch: p.Arch, Source: p.SourceRpm, Module: p.Modularitylabel, Vendor: p.Vendor}
 		if p.Epoch != nil {
 			r.Epoch = *p.Epoch
 		}

@@ -170,6 +170,11 @@ type DetectionRow struct {
 	Tags     []string `json:"tags"`
 	// OpenFindings is the number of machines it hits now.
 	OpenFindings int `json:"open_findings"`
+	// AnsweredBy is the detection that has this CVE among its aliases. It
+	// answers for the CVE in the packages that it has rows for, so the machines
+	// are among its findings, and OpenFindings has only those with the flaw in
+	// another package. "" for every CVE with one answer of its own.
+	AnsweredBy string `json:"answered_by,omitempty"`
 }
 
 // DetectionFilter selects detections. A zero field selects everything.

@@ -25,9 +25,11 @@ var errKVShape = errors.New("file cannot be parsed as keys and values")
 // collectKV fills facts.KV[path] with the keys and token lists of one file.
 // The file content itself is never stored.
 //
-// A file that does not exist is a known, empty map. A file that exists and
-// cannot be read completely (permission, size cap, binary content) is
-// unknown. On an offline target a path under /proc is unknown, because it
+// A file that does not exist is a known, empty map. A link that leads to
+// nothing is unknown: the file is on a file system that is not there now. So is
+// an empty file of an offline target, because that is what the place of a
+// mounted file looks like. A file that exists and cannot be read completely
+// (permission, size cap, binary content) is unknown. On an offline target a path under /proc is unknown, because it
 // is runtime state.
 func (c *collector) collectKV(ctx context.Context, r model.FactRequest) error {
 	if err := recheck(r, model.FactKV); err != nil {
@@ -44,10 +46,17 @@ func (c *collector) collectKV(ctx context.Context, r model.FactRequest) error {
 		}
 		c.facts.KV[r.Path] = m
 	}
+	absent := func() {
+		if link := c.linkToNothing(ctx, r.Path); link != "" {
+			c.unknown(unknownPath, link+" is a link to a file that is not there")
+			return
+		}
+		set(map[string][]string{})
+	}
 	resolved, err := c.resolveRequested(ctx, r.Path)
 	if err != nil {
 		if isNotExist(err) {
-			set(map[string][]string{})
+			absent()
 			return nil
 		}
 		c.unknown(unknownPath, why(err))
@@ -56,10 +65,14 @@ func (c *collector) collectKV(ctx context.Context, r model.FactRequest) error {
 	data, err := c.t.ReadFile(ctx, resolved, DefaultMaxFileBytes)
 	if err != nil {
 		if isNotExist(err) {
-			set(map[string][]string{})
+			absent()
 			return nil
 		}
 		c.unknown(unknownPath, why(err))
+		return nil
+	}
+	if err := c.notMountedHere(data); err != nil {
+		c.unknown(unknownPath, reasonAt(r.Path, err))
 		return nil
 	}
 	parsed, err := parseKV(data, r.Format)
@@ -68,6 +81,36 @@ func (c *collector) collectKV(ctx context.Context, r model.FactRequest) error {
 		return nil
 	}
 	set(parsed)
+	return nil
+}
+
+// linkToNothing returns the first name on the way to a path that is a link, ""
+// when none is. It is asked for a path that is not there.
+func (c *collector) linkToNothing(ctx context.Context, p string) string {
+	parts := splitPath(p)
+	for i := range parts {
+		name := "/" + strings.Join(parts[:i+1], "/")
+		if have, _, err := c.exists(ctx, name); err != nil || have {
+			continue
+		}
+		if _, err := c.t.ReadLink(ctx, name); err == nil {
+			return name
+		}
+		return ""
+	}
+	return ""
+}
+
+// errMountedElsewhere marks an empty file in the tree of an offline target. The
+// export of a container and an image have such a file in the place of one that
+// is mounted when the system runs.
+var errMountedElsewhere = errors.New("the file is empty here, as the place of a file that is mounted there looks")
+
+// notMountedHere refuses an empty configuration file of an offline target.
+func (c *collector) notMountedHere(data []byte) error {
+	if !c.live && len(data) == 0 {
+		return errMountedElsewhere
+	}
 	return nil
 }
 

@@ -441,13 +441,13 @@ exit code 1
   [ok] the sample, which has a product row and rows on nginx-common: exposed
 
 $ provaset eval --detection $WORK/www/pipeline/content/detections/CVE-2021-23017.json --facts $WORK/nginx-org.json
-  [ok] the pipeline's detection, WRONG: a known limit, see docs/LIMITS.md: not_affected
+  [ok] the pipeline's detection does not take it for Debian's: version_unknown
 ```
 
 What the differences mean:
 
 - **CVE-2021-23017: no firm verdict on any of the five fixtures.** The pipeline had no row for Debian 10, Debian 11 or Alpine 3.19, and no product row, because the CVE record names the product in free text ("nginx web server, nginx plus"). It says `version_unknown`, which is honest and not useful.
-- **CVE-2021-23017 on a package from nginx.org: a wrong verdict.** The drafted row on the source package `nginx` takes nginx.org's build for Debian's and calls it fixed. This is the known limit in `docs/LIMITS.md` section 7.1.
+- **CVE-2021-23017 on a package from nginx.org: no answer, where the sample has one.** The drafted row on the source package `nginx` is about Debian's build. Since engine 0.3.0 the scanner sees that this one is not Debian's and says so. Before, the row called it fixed, which was wrong.
 - **CVE-2024-6387 and CVE-2024-47176: the same verdict on every fixture, with conditions that are not the same.** The fixtures do not cover what separates them. These cases were checked by hand with `provaset eval`, on Debian 12 with the affected package:
 
 | Case | Sample | Pipeline |

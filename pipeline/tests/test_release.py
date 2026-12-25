@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import shutil
 import stat
 import subprocess
 import sys
@@ -15,9 +16,9 @@ from conftest import CVES, NOW, REPO_ROOT, fake_provaset, run_stages
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
-from provaforge import cli, config
+from provaforge import cli, config, taxonomy
 from provaforge.release import SigningKey, check_index, keygen, load_signing_key, release
-from provaforge.signing import SigningError, parse_signing_key, sign_index, signature_document
+from provaforge.signing import SigningError, parse_signing_key, read_withdrawn, sign_index, signature_document
 from provaforge.util import PipelineError, pretty_json, read_json, rfc3339, sha256_hex
 
 DEV = SigningKey("dev-test", Ed25519PrivateKey.from_private_bytes(bytes(range(32))))
@@ -424,7 +425,7 @@ def test_an_index_is_built_in_one_place_and_signed_in_another(content, tmp_path)
     assert code == 2 and f"{CVES[0]} is newly revoked, and --revoke does not name it" in err and tree(content) == before
     code, out, err = _python("-m", "provaforge.signing", "--index", unsigned, "--content", content, "--revoke", f" {CVES[0]} ", env=env)
     assert code == 0, err
-    assert json.loads(out) == {"content_version": 2, "entries": 1, "revoked": [CVES[0]], "key_id": "release-2026"}
+    assert json.loads(out) == {"content_version": 2, "entries": 1, "revoked": [CVES[0]], "withdrawn": [], "key_id": "release-2026"}
     after = tree(content)
     assert after["index.json"] == unsigned.read_bytes()
     assert check_index(after["index.json"], after["index.json.sig"], [PROD.public_document()]) == "ok"
@@ -541,6 +542,150 @@ def test_the_signer_checks_the_current_index_too(content, tmp_path):
     with pytest.raises(SigningError, match="does not verify against a key"):
         sign_index(unsigned, content, PROD)
     assert sign_index(unsigned, content, PROD, accept_unverified_previous=True)["content_version"] == 2
+
+
+def take_back(content, *entries):
+    """Write withdrawn.yaml. Each entry is (id, takes_back, reason, row or "")."""
+    shutil.copyfile(REPO_ROOT / "content" / "taxonomy.yaml", content / "taxonomy.yaml")
+    lines = ["# a comment", "format: provaset-withdrawn/1", "entries:" if entries else "entries: []"]
+    for name, what, reason, row in entries:
+        lines += [f"  - id: {name}", f"    takes_back: {what}", *([f"    row: {row}"] if row else []), "    date: 2026-12-25", f"    reason: {reason}", "    note: The vendor's sentence for the customer."]
+    (content / "withdrawn.yaml").write_text("\n".join(lines) + "\n")
+
+
+def test_taking_a_check_back_and_taking_an_id_back(content, tmp_path):
+    release(content, key=PROD, now=NOW)
+    take_back(content, (CVES[0], "detection", "wrong", ""))
+    assert release(content, key=PROD, now=NOW)["withdrawn"] == []
+    index = index_of(content)
+    # Our own check is gone. The rows of the feeds are not, and the list says why.
+    assert (index["schema_version"], index["revoked"], [e["id"] for e in index["entries"]]) == ("1.0", [CVES[0]], [CVES[1]]) and "withdrawn" not in index
+
+    take_back(content, ("CVE-2099-0001", "id", "rejected", ""), ("CVE-2099-0002", "row", "source-changed", "debian/12/openssh"), (CVES[0], "id", "rejected", ""))
+    with pytest.raises(PipelineError, match="stands behind"):  # the order of the list
+        release(content, key=PROD, now=NOW)
+    entries = sorted([("CVE-2099-0001", "id", "rejected", ""), ("CVE-2099-0002", "row", "source-changed", "debian/12/openssh"), (CVES[0], "id", "wrong", "")])
+    take_back(content, *entries)
+    assert release(content, key=PROD, now=NOW)["withdrawn"] == [CVES[0], "CVE-2099-0001"]
+    index = index_of(content)
+    assert (index["schema_version"], index["min_engine"]) == ("1.2", "0.3.0")
+    assert index["withdrawn"] == [{"id": CVES[0], "reason": "wrong"}, {"id": "CVE-2099-0001", "reason": "rejected"}]
+    assert index["revoked"] == [CVES[0], "CVE-2099-0001"] and index["revoked_rows"] == [{"id": "CVE-2099-0002", "distro": "debian", "release": "12", "package": "openssh"}]
+
+    # An option cannot bring back what the reviewed list takes back, and an entry that disappears is noticed.
+    with pytest.raises(PipelineError, match=f"still takes {CVES[0]} back"):
+        release(content, key=PROD, now=NOW, unrevoke=[CVES[0]])
+    take_back(content, *entries[1:])
+    with pytest.raises(PipelineError, match=f"{CVES[0]} is withdrawn in the index in use"):
+        release(content, key=PROD, now=NOW)
+    release(content, key=PROD, now=NOW, unrevoke=[CVES[0]])
+    assert [e["id"] for e in index_of(content)["entries"]] == sorted(CVES[:2]) and index_of(content)["revoked"] == ["CVE-2099-0001"]
+
+    # --revoke takes the check back and never the id.
+    summary = release(content, key=PROD, now=NOW, revoke=[CVES[1]])
+    assert summary["withdrawn"] == ["CVE-2099-0001"] and CVES[1] in summary["revoked"]
+
+
+def test_an_id_that_a_pending_release_withdraws_is_not_forgotten(content, tmp_path):
+    release(content, key=PROD, now=NOW)
+    pending = tmp_path / "pending"
+    shutil.copytree(content, pending)
+    take_back(pending, ("CVE-2099-0001", "id", "rejected", ""))
+    release(pending, key=PROD, now=NOW)
+    with pytest.raises(PipelineError, match="CVE-2099-0001 is withdrawn in the index in use"):
+        release(content, key=PROD, now=NOW, pending=pending)
+    take_back(content, ("CVE-2099-0001", "id", "rejected", ""))
+    assert release(content, key=PROD, now=NOW, pending=pending)["withdrawn"] == ["CVE-2099-0001"]
+
+
+def test_the_signer_reads_the_list_of_what_was_taken_back(content, tmp_path):
+    release(content, key=PROD)
+    take_back(content, ("CVE-2099-0001", "id", "rejected", ""), ("CVE-2099-0002", "row", "source-changed", "debian/12/openssh"), ("CVE-2099-0003", "detection", "wrong", ""))
+    unsigned = tmp_path / "unsigned.json"
+    release(content, key=None, index_out=unsigned)
+    good = read_json(unsigned)
+
+    def signed(change):
+        document = json.loads(json.dumps(good))
+        change(document)
+        unsigned.write_bytes(pretty_json(document))
+        return sign_index(unsigned, content, PROD)
+
+    for change, message in (
+        (lambda d: d["withdrawn"].append({"id": "CVE-2099-0009", "reason": "rejected"}), "CVE-2099-0009 is withdrawn in the index, and withdrawn.yaml has no entry"),
+        (lambda d: d["withdrawn"].append({"id": "CVE-2099-0003", "reason": "wrong"}), "CVE-2099-0003 is withdrawn in the index"),  # only the check is taken back
+        (lambda d: d["withdrawn"][0].update(reason="wrong"), "for 'wrong' in the index and for 'rejected' in withdrawn.yaml"),
+        (lambda d: d.pop("withdrawn"), "withdrawn.yaml withdraws CVE-2099-0001, and the index does not"),
+        (lambda d: d["revoked"].remove("CVE-2099-0003"), "withdrawn.yaml takes CVE-2099-0003 back, and the index does not revoke it"),
+        (lambda d: d.pop("revoked_rows"), "takes the row CVE-2099-0002/debian/12/openssh back, and the index does not"),
+        (lambda d: d["revoked"].append("CVE-2099-0002"), "CVE-2099-0002 is newly revoked"),  # one row of it is taken back and no more
+        (lambda d: d["revoked"].append("CVE-2099-0008"), "CVE-2099-0008 is newly revoked, and --revoke does not name it"),
+        (lambda d: d["revoked_rows"].append({"id": "CVE-2099-0002", "distro": "debian", "release": "13", "package": "openssh"}), "debian/13/openssh is newly revoked"),
+    ):
+        with pytest.raises(SigningError, match=message):
+            signed(change)
+    # What the reviewed list names needs no option.
+    assert signed(lambda d: None)["withdrawn"] == ["CVE-2099-0001"]
+
+
+@pytest.mark.parametrize("text, message", [
+    ("format: provaset-withdrawn/1\nentries: []\n  - id: CVE-2099-0001\n", "line 3"),
+    ("format: provaset-withdrawn/2\nentries: []\n", "line 1"),
+    ("entries: []\n", "no format line"),
+    ("format: provaset-withdrawn/1\n", "no format line or no entries"),
+    ("format: provaset-withdrawn/1\nentries:\n  - {id: CVE-2099-0001, takes_back: id}\n", "line 3"),
+    ("format: provaset-withdrawn/1\nentries:\n  - id: CVE-2099-0001 # really\n", "line 3"),
+    ("format: provaset-withdrawn/1\nentries:\n  - id: 'CVE-2099-0001'\n", "line 3"),
+    ("format: provaset-withdrawn/1\nentries:\n  - id: CVE-2099-0001 \n", "line 3"),
+    ("format: provaset-withdrawn/1\nentries:\n  - id: CVE-2099-0001\n    note: one: two\n", "line 4"),
+    ("format: provaset-withdrawn/1\nentries:\n  - id: CVE-2099-0001\n    note: >\n      two lines\n", "line 4"),
+    ("format: provaset-withdrawn/1\nentries:\n  - id: &a CVE-2099-0001\n", "line 3"),
+    ("format: provaset-withdrawn/1\nentries:\n  - id: CVE-2099-0001\n    takes_back: id\n    takes_back: detection\n", "line 5"),
+    ("format: provaset-withdrawn/1\nentries:\n    takes_back: id\n", "line 3"),
+    ("format: provaset-withdrawn/1\nentries:\n  - id: CVE-2099-0001\n    takes_back: id\n    reason: wrong\n", "is not complete"),
+    ("format: provaset-withdrawn/1\nentries:\n  - id: CVE-2099-0001\n    takes_back: row\n    reason: wrong\n    note: x\n", "is not complete"),
+    ("format: provaset-withdrawn/1\nentries:\nentries: []\n", "line 3"),
+])
+def test_the_signer_skips_nothing_in_the_list(text, message):
+    """It has no YAML library. What it does not understand in full stops the signature."""
+    with pytest.raises(SigningError, match=message):
+        read_withdrawn(text)
+
+
+def test_the_release_step_refuses_a_list_that_the_signer_reads_differently(content, monkeypatch):
+    take_back(content, ("CVE-2099-0001", "id", "rejected", ""))
+    path = content / "withdrawn.yaml"
+    path.write_text(path.read_text().replace("note: The vendor's sentence for the customer.", 'note: "Quoted: with a colon."'))
+    with pytest.raises(PipelineError, match="line 8: not in the plain form"):
+        release(content, key=PROD)
+    take_back(content, ("CVE-2099-0001", "id", "rejected", ""))
+    with monkeypatch.context() as patch:
+        patch.setattr("provaforge.signing.load_withdrawn", lambda _: [])
+        with pytest.raises(PipelineError, match="the signing step reads other entries than a YAML reader"):
+            release(content, key=PROD)
+    shipped = REPO_ROOT / "content" / "withdrawn.yaml"
+    assert read_withdrawn(shipped.read_text()) == taxonomy.load_withdrawn(REPO_ROOT / "content", taxonomy.load_taxonomy(REPO_ROOT / "content"))
+
+
+def test_new_words_in_a_detection_need_the_new_engine(content):
+    release(content, key=PROD)
+    assert index_of(content)["min_engine"] == "0.1.0"
+    for change in (
+        lambda d: d.update(taxonomy={"type": "configuration", "products": ["cups"]}),
+        lambda d: next(iter(d["tests"][0]["facts"]["pkg"].values())).update(vendor="Example"),
+        lambda d: d["requires"].append({"fact": "jsonconf", "path": "/etc/new.json", "format": "new", "keys": ["a"]}),
+    ):
+        path = content / "detections" / f"{CVES[0]}.json"
+        before = path.read_bytes()
+        edit(content, CVES[0], change)
+        try:
+            release(content, key=PROD)
+            assert index_of(content)["min_engine"] == "0.3.0"
+            release(content, key=PROD, min_engine="0.4.0")
+            assert index_of(content)["min_engine"] == "0.4.0"
+        except PipelineError as exc:
+            assert "new" in str(exc)  # a format that the schema does not know either
+        path.write_bytes(before)
 
 
 def test_the_signing_step_loads_nothing_but_cryptography():

@@ -173,11 +173,11 @@ func TestEveryRoute(t *testing.T) {
 	started.follow("Machines with the tag web")
 	c.want("/api/v1/scans/" + scanID + "/progress")
 	eventually(t, "the end of the scan", ended(scanID))
-	if s := c.want("/api/v1/scans/" + scanID); text(s, "state") != "completed" || at(s, "opened") != 13.0 || at(s, "scope.tags.0") != "web" {
+	if s := c.want("/api/v1/scans/" + scanID); text(s, "state") != "completed" || at(s, "opened") != 14.0 || at(s, "scope.tags.0") != "web" {
 		t.Errorf("the scan: %v", s)
 	}
-	c.page("/scans/"+scanID, "Completed, all 3 machines were checked", "13 are new", "Read in part")
-	c.page("/scans?state=completed", "Tag web", "3 of 3 13 0")
+	c.page("/scans/"+scanID, "Completed, all 3 machines were checked", "14 are new", "Read in part")
+	c.page("/scans?state=completed", "Tag web", "3 of 3 14 0")
 	c.want("/api/v1/scans/" + scanID + "/targets?state=completed")
 	c.want("/api/v1/scans/" + scanID + "/changes?kind=opened")
 	c.want("/api/v1/scans/" + scanID + "/progress")
@@ -201,8 +201,8 @@ func TestEveryRoute(t *testing.T) {
 			t.Errorf("GET %s: %d", path, a.status)
 		}
 	}
-	c.page("/findings", "13 findings in 9 detections", "Known exploited")
-	c.page("/findings?group=machine", "13 findings on 3 machines")
+	c.page("/findings", "14 findings in 9 detections", "Known exploited")
+	c.page("/findings?group=machine", "14 findings on 3 machines")
 	c.page("/findings?group=none&sort=priority&order=desc", "The highest priority first Group by", "High")
 	c.page("/findings?state=open&state=resolved&kev=false&owner=", "2 machines were not checked, so something may be missing here")
 	found := c.want("/api/v1/findings?detection=CVE-2024-6387&machine=" + mounts["debian12"])
@@ -235,7 +235,7 @@ func TestEveryRoute(t *testing.T) {
 	c.want("/api/v1/trend?tag=web")
 	for path, begins := range map[string]string{"/findings/export?state=open": "finding_id,", "/findings/export?format=json": "{", "/api/v1/findings/export?format=xlsx&columns=machine,verdict": "PK"} {
 		a = c.send("GET", path, "", nil)
-		if a.status != 200 || a.header.Get("Provaset-Rows") != "13" || !strings.Contains(a.header.Get("Content-Disposition"), "-13-rows.") || !strings.HasPrefix(string(a.body), begins) {
+		if a.status != 200 || a.header.Get("Provaset-Rows") != "14" || !strings.Contains(a.header.Get("Content-Disposition"), "-14-rows.") || !strings.HasPrefix(string(a.body), begins) {
 			t.Errorf("%s: %d %v %.200s", path, a.status, a.header, a.body)
 		}
 	}
@@ -265,8 +265,8 @@ func TestEveryRoute(t *testing.T) {
 		submit("/findings/change", url.Values{"owner": {"Platform"}}, 303, "/findings").follow("2 findings belong to Platform now")
 	both.Set("do", "due")
 	c.page("/findings").submit("/findings/selection", both, 200, "").submit("/findings/change", url.Values{"due": {"tomorrow"}}, 400, "").has("Give a date as year, month and day")
-	c.page("/findings/selection?state=open", "Change all 13 findings that match the filter").submit("/findings/change", url.Values{"do": {"note"}, "note": {"seen by the team"}}, 303, "/findings")
-	if n := c.want("/api/v1/findings?limit=200"); !strings.Contains(fmt.Sprint(n), "waits for the window") || strings.Count(fmt.Sprint(n), "seen by the team") != 13 {
+	c.page("/findings/selection?state=open", "Change all 14 findings that match the filter").submit("/findings/change", url.Values{"do": {"note"}, "note": {"seen by the team"}}, 303, "/findings")
+	if n := c.want("/api/v1/findings?limit=200"); !strings.Contains(fmt.Sprint(n), "waits for the window") || strings.Count(fmt.Sprint(n), "seen by the team") != 14 {
 		t.Errorf("a note for all of them: %v", n)
 	}
 	filter := c.page("/findings/save-filter?kev=true", "Matches now 1 finding")

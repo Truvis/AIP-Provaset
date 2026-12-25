@@ -13,6 +13,8 @@ import (
 
 // productProbe is the fixed way to ask one product for its version.
 type productProbe struct {
+	// program is its name in the catalogue of the fact instances.
+	program string
 	// commands are tried in order until one is found on the target. Each
 	// only prints a version and exits.
 	commands [][]string
@@ -31,15 +33,18 @@ type productProbe struct {
 // option it does not know. Both end without starting a daemon.
 var productProbes = map[string]productProbe{
 	model.ProductNginx: {
+		program:  "nginx",
 		commands: [][]string{{"nginx", "-v"}, {"/usr/local/nginx/sbin/nginx", "-v"}},
 		version:  nginxVersionRE,
 		other:    nginxOtherRE,
 	},
 	model.ProductOpenSSH: {
+		program:  "sshd",
 		commands: [][]string{{"sshd", "-V"}},
 		version:  regexp.MustCompile(`(?m)^OpenSSH_([0-9]+\.[0-9]+(?:\.[0-9]+)?(?:p[0-9]+)?)`),
 	},
 	model.ProductHTTPD: {
+		program:  "httpd",
 		commands: [][]string{{"httpd", "-v"}, {"apache2", "-v"}, {"/usr/local/apache2/bin/httpd", "-v"}},
 		version:  regexp.MustCompile(`(?m)^Server version: Apache/([0-9]+\.[0-9]+\.[0-9]+)`),
 	},
@@ -95,6 +100,10 @@ func (c *collector) collectProduct(ctx context.Context, r model.FactRequest) err
 		}
 		out := string(res.Stderr) + "\n" + string(res.Stdout)
 		if m := probe.version.FindStringSubmatch(out); m != nil && productVerRE.MatchString(m[1]) {
+			if why := c.otherBuild(ctx, probe.program, argv[0]); why != "" {
+				c.unknown(unknownPath, why)
+				return nil
+			}
 			ensure()
 			c.facts.Product[r.Name] = model.ProductFact{Version: m[1]}
 			return nil
