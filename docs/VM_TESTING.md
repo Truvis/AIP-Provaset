@@ -279,7 +279,7 @@ The scripts were run on 25 December 2026 in fresh Debian 12 and Ubuntu 24.04 con
 | Tested there | Not tested |
 | --- | --- |
 | The installation with a second run, `--dry-run`, and refusals | A real virtual machine, hardware, or an ARM processor |
-| Lines 4.1 to 4.21 as they stand here on Ubuntu, and nearly all of them on Debian | A restart of a whole machine. The container was restarted, not a kernel |
+| Lines 4.1 to 4.21 as they stand here, on both systems. Line 4.20 with a new build on Ubuntu only | A restart of a whole machine. The container was restarted, not a kernel |
 | `prepare-target.sh` with login, scan and `--undo` on Debian 12, Ubuntu 24.04, Alpine 3.22 and a RHEL 9.3 system | The same with SELinux switched on, and with an SSH server that limits who may log in |
 | Another machine on the network cannot reach the test targets | A desktop system, other versions of Debian and Ubuntu, Docker without root |
 | An account with sudo with and without a password, an account in the group `docker`, and root | `--directory` with the disk of a virtual machine. Only plain directories were tried |
