@@ -1,0 +1,89 @@
+# What the scanner cannot read yet, as work orders (F13). Version 1, 2026-12-25.
+#
+# The front half writes one of these when a claim needs it, and counts the flaws that asked. The list was made from
+# section 9 of docs/DETECTION_ENGINE.md. A program that is not here and has no reader gets the order "wo-config-of-NAME"
+# from code, with the words of "any" below.
+#
+# programs   the programs whose configuration it reads, by the names of names.py
+# modules    true when the order is asked for modules of the program and not for settings
+version: 1
+orders:
+  - id: wo-sudoers
+    kind: fact
+    programs: [sudo, sudoedit, sudoers]
+    title: The rules and options of sudo
+    wanted: The rules and Defaults of /etc/sudoers with every included file, with aliases and host lists worked out, one entry for each rule with its users, hosts, run-as list, tags and command.
+    unknown_when: [A file or an included directory cannot be read., An alias is not defined., Rules come from LDAP or SSSD., A line is not understood.]
+    truth: "cvtsudoers -f json, and sudo -l -U NAME for single accounts"
+    still_blocked_by: [Rules from LDAP and SSSD are not in a file.]
+  - id: wo-proftpd-modules
+    kind: format
+    programs: [proftpd]
+    title: The configuration of ProFTPD with its modules
+    wanted: The directives of proftpd.conf after its includes and conditions, and the modules that LoadModule names or that are built in.
+    unknown_when: [An include cannot be read., The program cannot be asked for its built-in modules.]
+    truth: "proftpd -t -c FILE, and proftpd -l for built-in modules"
+    still_blocked_by: []
+  - id: wo-exim-config
+    kind: format
+    programs: [exim, exim4]
+    title: The configuration of Exim
+    wanted: The main options and the options of routers, transports and access lists, after macros and includes.
+    unknown_when: [A macro or an include cannot be worked out., An option is made by an expansion that depends on a message.]
+    truth: "exim -bP NAME"
+    still_blocked_by: []
+  - id: wo-named-config
+    kind: format
+    programs: [named]
+    title: The configuration of BIND, in every instance
+    wanted: The options, views and zones of named.conf after includes, for each named that runs or starts.
+    unknown_when: [An include cannot be read., The file is not the one that the process was started with.]
+    truth: "named-checkconf -px FILE"
+    still_blocked_by: []
+  - id: wo-perl-config
+    kind: format
+    programs: [needrestart]
+    title: The settings of needrestart
+    wanted: The values of the hash nrconf in /etc/needrestart/needrestart.conf and conf.d, only where they are plain assignments.
+    unknown_when: [A value is made by code., A file in conf.d cannot be read.]
+    truth: "needrestart -v prints what it uses"
+    still_blocked_by: [The file is a Perl program and can do anything.]
+  - id: wo-activemq-product
+    kind: product
+    programs: [activemq]
+    title: ActiveMQ outside of packages, with its instances
+    wanted: The version from the name of the archive activemq-broker, and the home and base directory of each instance.
+    unknown_when: [Two versions of the archive lie in one directory., The directory of a running instance cannot be read.]
+    truth: "activemq --version"
+    still_blocked_by: []
+  - id: wo-dockerd-instances
+    kind: instances
+    programs: [dockerd]
+    title: Every dockerd that runs or starts, with its options
+    wanted: The options of the command line and of daemon.json for each instance, in the way of the fact instances.
+    unknown_when: [The options of a unit come from a variable that is not known., The file is not readable.]
+    truth: "docker info, and dockerd --validate --config-file FILE"
+    still_blocked_by: []
+  - id: wo-tomcat-instances
+    kind: instances
+    programs: [tomcat]
+    title: The settings of every Tomcat, applications included
+    wanted: The attributes of server.xml and context.xml and the servlets of web.xml for each instance, the files of the applications too.
+    unknown_when: [An application archive is not unpacked., A value comes from a system property that is not known.]
+    truth: "the log of a start, which names each connector"
+    still_blocked_by: []
+  - id: wo-library-of-a-program
+    kind: fact
+    programs: []
+    title: Which library a program loads, and its version
+    wanted: For a named program the shared libraries that the running process has mapped, with the package that owns each file.
+    unknown_when: [The maps of the process cannot be read., The program does not run., A library is loaded later on demand.]
+    truth: "lsof -p PID, and the owner of the file by the package manager"
+    still_blocked_by: []
+any:
+  kind: format
+  title: The configuration of {name}
+  wanted: The settings of {name} with every place that can set them, in the order in which the program reads them, and which instance uses which file.
+  unknown_when: [A file or an include cannot be read., The options of a running process are not known., A value is made by a variable or by code.]
+  truth: the own test command of {name}, which the documents or its manual name
+  still_blocked_by: []
