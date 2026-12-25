@@ -1,7 +1,9 @@
 """OSV records for Ubuntu (https://api.osv.dev/v1/vulns/UBUNTU-<CVE id>).
 
 Canonical publishes one record per CVE with an "affected" entry per release
-and source package. A release that is not affected has no entry.
+and source package. A release that is not affected has no entry, and neither
+has one that nobody has looked at. The record does not tell the two apart, so
+no row is made for such a release and the gap is listed.
 """
 
 from __future__ import annotations
@@ -60,9 +62,13 @@ def _range(affected: dict[str, Any]) -> tuple[str | None, str | None] | str:
 
 
 def rows_from(
-    cve_id: str, document: dict[str, Any], source_url: str
+    cve_id: str, document: dict[str, Any], source_url: str, releases: tuple[str, ...] = ()
 ) -> tuple[list[dict[str, Any]], list[dict[str, str]], dict[str, list[str]]]:
-    """Rows, skipped items and binary package hints ({source package: [binary names]})."""
+    """Rows, skipped items and binary package hints ({source package: [binary names]}).
+
+    releases are the Ubuntu releases that should have a row. One without an
+    entry for a package that the record lists elsewhere is a skipped item.
+    """
     rows: list[dict[str, Any]] = []
     skipped: list[dict[str, str]] = []
     binaries: dict[str, list[str]] = {}
@@ -124,6 +130,15 @@ def rows_from(
                 licence=LICENCE,
             )
         )
+    covered = set(grouped)
+    for name in sorted({name for _, name in grouped}):
+        for release in releases:
+            if (release, name) not in covered:
+                skipped.append(
+                    skip(SOURCE_NAME, f"ubuntu {release}: {name}",
+                         "the record has no entry for this release, which usually means not affected; "
+                         "without a row the scanner answers version_unknown there")
+                )
     for names in binaries.values():
         names.sort()
     return rows, skipped, binaries

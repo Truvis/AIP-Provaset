@@ -9,7 +9,7 @@ from conftest import CVES, FIXTURES, NOW, FixtureFetcher
 
 from vforge import config
 from vforge.config import HostPolicy
-from vforge.research import advisory_candidates, load_evidence, research
+from vforge.research import OMISSION_MARK, advisory_candidates, load_evidence, research, select_text
 from vforge.util import PipelineError, sha256_hex
 
 
@@ -107,10 +107,63 @@ def test_unpublished_or_missing_record_stops_the_stage(work, scope):
 
 
 def test_text_over_the_cap_is_cut_and_marked(work, scope, monkeypatch):
-    monkeypatch.setattr(config, "MAX_ITEM_TEXT_CHARS", 200)
+    monkeypatch.setattr(config, "MAX_ITEM_TEXT_CHARS", 700)
     bundle = research(work, "CVE-2024-6387", fetcher=FixtureFetcher(), scope=scope)
+    directory = work / "CVE-2024-6387" / "evidence"
     long_items = [i for i in bundle["items"] if i.get("truncated")]
-    assert long_items and all(i["text_chars"] == 200 for i in long_items)
+    assert {i["text_selection"] for i in long_items} == {"mentions", "start"}
+    slack = 800 + 5 * (len(OMISSION_MARK) + 2)  # both edges of a passage move to a line end
+    for item in long_items:
+        text = (directory / item["text_file"]).read_text()
+        assert len(text) == item["text_chars"] and len(text) <= 700 + slack
+        assert text.endswith(OMISSION_MARK)
+        if item["text_selection"] == "mentions":
+            assert "CVE-2024-6387" in text
+    gaps = load_evidence(work, "CVE-2024-6387").gaps()
+    assert all(any(i["url"] in gap for gap in gaps) for i in long_items)
+
+
+def test_the_passage_about_the_cve_is_kept_wherever_it_is():
+    """A project page lists years of flaws. Cut at the end, it would lose the one this is about."""
+    filler = [f"CVE-2020-{n:05d}: some other flaw, fixed in 1.{n}." for n in range(3000)]
+    passage = "CVE-2020-0123: the flaw. Only affects servers that set the option example_option."
+    page = "\n".join(["Security page", *filler[:2500], passage, *filler[2500:]])
+    text, how = select_text(page, "CVE-2020-0123", 20_000)
+    assert how == "mentions" and passage in text and text.startswith("Security page") and OMISSION_MARK in text
+    assert len(text) <= 20_000 + 3 * len(OMISSION_MARK) + 6
+    assert select_text(page, "CVE-2020-9999", 20_000)[1] == "start"
+    assert select_text("short", "CVE-2020-0123", 20_000) == ("short", "whole")
+    # Mentions all over the page: the passages shrink and the size still holds.
+    many = "\n".join(line + (" See CVE-2020-0123." if i % 100 == 0 else "") for i, line in enumerate(filler))
+    text, how = select_text(many, "CVE-2020-0123", 20_000)
+    assert how == "mentions" and 5_000 < len(text) <= 20_000 + 40 * (len(OMISSION_MARK) + 2)
+
+
+def test_evidence_names_the_address_that_answered(work, scope):
+    """The hash and the quotes belong to the page a redirect led to."""
+    fetcher = FixtureFetcher(HostPolicy(extra_advisory_hosts=scope.advisory_hosts))
+    bundle = research(work, "CVE-2024-6387", fetcher=fetcher, scope=scope)
+    moved = [i for i in bundle["items"] if i.get("requested_url")]
+    assert moved and all(i["url"] == i["final_url"] != i["requested_url"] for i in moved)
+    assert "https://www.openssh.org/txt/release-9.8" in {d["url"] for d in load_evidence(work, "CVE-2024-6387").documents()}
+
+
+def test_malformed_references_do_not_stop_the_stage(work, scope):
+    cve_url = config.CVE_RECORD_URL.format(id="CVE-2021-23017")
+    document = json.loads(FixtureFetcher().get(cve_url, max_bytes=10**7, purpose="feed").body)
+    document["containers"]["cna"]["references"] += [
+        {"url": u} for u in ("https://[broken/", "https://nginx.org:99999/x", "https://nginx.org:abc/x", "https://\u2100.example/", "//", "")
+    ]
+    bundle = research(work, "CVE-2021-23017", fetcher=FixtureFetcher(extra={cve_url: {"body": json.dumps(document).encode()}}), scope=scope)
+    assert sum(1 for i in bundle["items"] if i["status"] == "ok") >= 7
+
+
+def test_a_deeply_nested_feed_is_a_recorded_failure(work, scope):
+    url = config.REDHAT_CVE_URL.format(id="CVE-2021-23017")
+    fetcher = FixtureFetcher(extra={url: {"body": b"[" * 200_000 + b"]" * 200_000}})
+    bundle = research(work, "CVE-2021-23017", fetcher=fetcher, scope=scope)
+    assert next(i for i in bundle["items"] if i["kind"] == "redhat")["status"] == "failed"
+    assert any("redhat" in f for f in load_evidence(work, "CVE-2021-23017").failed_feeds())
 
 
 def test_oversized_feed_is_a_recorded_failure(work, scope, monkeypatch):

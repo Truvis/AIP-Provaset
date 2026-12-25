@@ -39,6 +39,13 @@ def test_body_to_text_picks_the_decoder_by_content_type():
     assert body_to_text(b"a\x00b\x07c", "text/plain") == "abc"
 
 
+def test_a_charset_a_page_names_cannot_break_the_decoder():
+    """Python has codecs that raise on ordinary input (idna, punycode) or are no charsets (rot13, hex)."""
+    body = ("a" * 80 + ".text caf\u00e9").encode()
+    for name in ("idna", "punycode", "rot13", "hex", "zlib", "undefined", "unicode_escape", "utf-7", "nonsense"):
+        assert body_to_text(body, f"text/plain; charset={name}") == body.decode()
+
+
 def test_captured_text_fixtures_are_stable_under_the_same_reduction():
     for path in sorted((FIXTURES / "http").glob("*.txt")):
         text = path.read_text(encoding="utf-8")

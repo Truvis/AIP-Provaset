@@ -58,6 +58,7 @@ class FixtureFetcher:
         url = normalise_url(url)
         check_url(url, self.policy, purpose)
         self.requested.append(url)
+        final_url = url
         if url in self.extra:
             entry = self.extra[url]
             body = entry["body"]
@@ -69,13 +70,14 @@ class FixtureFetcher:
                 raise FetchError("http_status", f"{url}: HTTP 404", status=404)
             if "error" in entry:
                 raise FetchError(entry["error"]["kind"], f"{url}: recorded failure", status=entry["error"].get("status"))
+            final_url = entry["final_url"]
             body = (FIXTURES / "http" / entry["file"]).read_bytes()
             content_type = entry["content_type"]
             fetched_at = entry["fetched_at"]
         if len(body) > max_bytes:
             raise FetchError("too_large", f"{url}: body is over the cap of {max_bytes} bytes")
         return FetchResult(
-            url=url, final_url=url, status=200, content_type=content_type, body=body,
+            url=url, final_url=final_url, status=200, content_type=content_type, body=body,
             fetched_at=fetched_at, sha256=sha256_hex(body),
         )
 
@@ -105,7 +107,7 @@ def replay_dir():
     return FIXTURES / "replay"
 
 
-def run_stages(work, scope, cve_id, upto="rows", fetcher=None, backend=None):
+def run_stages(work, scope, cve_id, upto="rows", fetcher=None, backend=None, vscan_bin=None):
     """Run the pipeline for one fixture CVE up to and including the named stage."""
     from vforge.assemble import assemble
     from vforge.extract import extract
@@ -126,7 +128,7 @@ def run_stages(work, scope, cve_id, upto="rows", fetcher=None, backend=None):
             work, cve_id, backend=backend, model="claude-opus-5-6", effort="medium", max_tokens=16000
         )
     if last >= 3:
-        out["assemble"] = assemble(work, cve_id, scope=scope)
+        out["assemble"] = assemble(work, cve_id, scope=scope, vscan_bin=str(vscan_bin) if vscan_bin else None)
     return out
 
 

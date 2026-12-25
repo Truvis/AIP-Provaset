@@ -16,11 +16,13 @@ from vforge.assemble import (
     build_tests,
     build_title,
     local_problems,
+    run_vscan,
     severity_label,
     version_below,
 )
 from vforge.prompt import PROMPT_VERSION
 from vforge.research import load_evidence
+from vforge.rows import rows
 from vforge.scope import Scope
 from vforge.util import PipelineError, read_json, sha256_hex
 
@@ -140,8 +142,19 @@ def test_require_vscan_fails_when_the_binary_is_absent(work, scope):
     assert not (directory / "CVE-2021-23017.json").exists()
     assert (directory / "CVE-2021-23017.rejected.json").exists()
     assert read_json(directory / "assemble.json")["status"] == "failed"
-    with pytest.raises(PipelineError, match="--require-vscan"):
-        assemble(work, "CVE-2021-23017", scope=scope, require_vscan=True, vscan_bin=str(work / "missing-binary"))
+
+
+@pytest.mark.parametrize("require", [False, True])
+def test_a_scanner_that_is_named_but_missing_is_an_error(work, scope, monkeypatch, require):
+    """A typing mistake in VSCAN_BIN must not turn into a skipped check."""
+    run_stages(work, scope, "CVE-2021-23017", upto="extract")
+    missing = str(work / "missing-binary")
+    with pytest.raises(PipelineError, match="--vscan-bin names .*missing-binary, which is not an executable file"):
+        assemble(work, "CVE-2021-23017", scope=scope, require_vscan=require, vscan_bin=missing)
+    monkeypatch.setenv("VSCAN_BIN", missing)
+    with pytest.raises(PipelineError, match="VSCAN_BIN names .*missing-binary, which is not an executable file"):
+        assemble(work, "CVE-2021-23017", scope=scope, require_vscan=require)
+    assert not (work / "CVE-2021-23017" / "detection" / "CVE-2021-23017.json").exists()
 
 
 def test_vscan_lint_and_test_are_run_through_vscan_bin(work, scope, tmp_path, monkeypatch, capsys):
@@ -177,14 +190,74 @@ def test_real_scanner_accepts_the_assembled_detection(work, scope, cve_id, real_
 
 def test_real_scanner_rejects_a_broken_detection(work, scope, real_vscan):
     """The accepting test means something only when the same program can say no."""
+    report = run_stages(work, scope, "CVE-2021-23017", upto="assemble", vscan_bin=real_vscan)["assemble"]
+    assert report["vscan"]["status"] == "passed"
+    path = work / "CVE-2021-23017" / "detection" / "CVE-2021-23017.json"
+    document = read_json(path)
+    document["exposure"]["expr"] = 'nginx_has("resolver"'
+    path.write_text(json.dumps(document))
+    outcome = run_vscan(real_vscan, path)
+    assert outcome["status"] == "failed" and outcome["lint"]["exit_code"] != 0
+
+
+def _edit(path, change):
+    document = read_json(path)
+    change(document)
+    path.write_text(json.dumps(document))
+
+
+@pytest.mark.parametrize("where, change", [
+    ("extract/extraction.json", lambda d: d["output"]["exposure"].update(expr='nginx_has("resolver") && false')),
+    ("extract/extraction.json", lambda d: d["output"]["exposure"]["evidence"][0].update(quote="This sentence is in no document at all.")),
+    ("extract/run-a.json", lambda d: d["clean"]["exposure"].update(expr='nginx_has("resolver") && false')),
+])
+def test_an_edited_draft_is_not_assembled(work, scope, where, change):
+    """The files between two stages are ordinary files. What assemble uses is what the checks saw."""
     run_stages(work, scope, "CVE-2021-23017", upto="extract")
-    path = work / "CVE-2021-23017" / "extract" / "extraction.json"
-    extraction = read_json(path)
-    extraction["output"]["exposure"]["expr"] = 'nginx_has("resolver"'
-    path.write_text(json.dumps(extraction))
-    with pytest.raises(PipelineError, match="vscan lint"):
-        assemble(work, "CVE-2021-23017", scope=scope, vscan_bin=real_vscan)
-    assert not (work / "CVE-2021-23017" / "detection" / "CVE-2021-23017.json").exists()
+    _edit(work / "CVE-2021-23017" / where, change)
+    with pytest.raises(PipelineError, match="run vforge extract again"):
+        assemble(work, "CVE-2021-23017", scope=scope)
+
+
+def test_a_draft_of_older_evidence_is_not_assembled(work, scope):
+    """Research ran again and the page that is quoted says something else now."""
+    run_stages(work, scope, "CVE-2021-23017", upto="extract")
+    evidence = work / "CVE-2021-23017" / "evidence"
+    item = next(i for i in read_json(evidence / "bundle.json")["items"] if i["url"].startswith("https://mailman.nginx.org/"))
+    text = (evidence / item["text_file"]).read_text()
+    (evidence / item["text_file"]).write_text(text.replace("resolver", "resolv3r"))
+    with pytest.raises(PipelineError, match="evidence"):
+        assemble(work, "CVE-2021-23017", scope=scope)
+    (evidence / item["text_file"]).write_text(text)
+    assert assemble(work, "CVE-2021-23017", scope=scope)["status"] == "ok"
+
+
+def _fail_feed(work, cve_id, kind):
+    def change(bundle):
+        for item in bundle["items"]:
+            if item["kind"] == kind:
+                item.update(status="failed", error="HTTP 503")
+                item.pop("data_file", None)
+
+    _edit(work / cve_id / "evidence" / "bundle.json", change)
+
+
+@pytest.mark.parametrize("kind", ["redhat", "kev", "debian_tracker"])
+def test_a_feed_that_failed_is_not_the_same_as_no_entry(work, scope, kind):
+    cve_id = "CVE-2021-23017"
+    run_stages(work, scope, cve_id, upto="extract")
+    _fail_feed(work, cve_id, kind)
+    rows(work, cve_id, scope=scope)
+    with pytest.raises(PipelineError, match=f"{kind}.*HTTP 503"):
+        assemble(work, cve_id, scope=scope, rows_only=True)
+    report = assemble(work, cve_id, scope=scope, rows_only=True, allow_missing_feeds=True)
+    assert report["status"] == "ok" and any(kind in w and "HTTP 503" in w for w in report["warnings"])
+
+
+def test_the_report_carries_what_the_rows_left_out(work, scope):
+    report = run_stages(work, scope, "CVE-2021-23017", upto="assemble")["assemble"]
+    assert report["skipped"] == read_json(work / "CVE-2021-23017" / "rows.json")["skipped"]
+    assert any("module stream" in s["reason"] for s in report["skipped"])
 
 
 # --- pieces ---------------------------------------------------------------------------
@@ -234,8 +307,8 @@ def _row(row_id, ecosystem, status, fixed=None, introduced=None, distro="debian"
 
 
 def test_tests_for_rows_without_a_fix():
-    rows = [_row("debian-12", "deb", "unfixed"), _row("debian-13", "deb", "not_affected", release="13")]
-    tests, warnings = build_tests(rows, None, Scope(), {})
+    unfixed = [_row("debian-12", "deb", "unfixed"), _row("debian-13", "deb", "not_affected", release="13")]
+    tests, warnings = build_tests(unfixed, None, Scope(), {})
     assert [(t["name"], t["expect"]["verdict"]) for t in tests] == [
         ("debian-12: no fix released", "exposed"),
         ("debian-13: release not affected", "not_affected"),
@@ -255,7 +328,7 @@ def test_product_rows_add_a_product_request_and_product_facts(work, scope):
     assert {"fact": "product", "name": "nginx"} in document["requires"] and {"fact": "nginx"} in document["requires"]
     assert document["tests"][0]["facts"]["product"] == {"nginx": {"version": "0.6.18"}}
     assert document["tests"][1]["facts"]["product"] == {"nginx": {"version": "1.20.1"}}
-    assert "pkg" not in document["tests"][0]["facts"]
+    assert document["tests"][0]["facts"]["pkg"] == {}  # no distribution package: the only case in which the product row counts
     assert independent_schema_errors(document) == []
 
 

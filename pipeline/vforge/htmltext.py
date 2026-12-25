@@ -73,14 +73,19 @@ def html_to_text(html: str) -> str:
     return tidy_text(parser.text())
 
 
+# The charsets a page may name. Python knows many more codecs, and some of
+# them raise on input they do not like ("idna") or transform it ("rot13").
+_CHARSETS = {
+    "utf-8": "utf-8", "utf8": "utf-8", "us-ascii": "ascii", "ascii": "ascii",
+    "iso-8859-1": "windows-1252", "latin1": "windows-1252", "windows-1252": "windows-1252", "cp1252": "windows-1252",
+}
+
+
 def decode_body(body: bytes, content_type: str) -> str:
-    """Decode a response body using the charset of its content type, UTF-8 otherwise."""
-    match = re.search(r"charset=([A-Za-z0-9._-]+)", content_type or "", re.IGNORECASE)
-    encoding = match.group(1) if match else "utf-8"
-    try:
-        return body.decode(encoding, errors="replace")
-    except LookupError:
-        return body.decode("utf-8", errors="replace")
+    """Decode a response body using the charset of its content type when it is a common one, UTF-8 otherwise."""
+    match = re.search(r"charset=[\"']?([A-Za-z0-9._-]+)", content_type or "", re.IGNORECASE)
+    encoding = _CHARSETS.get(match.group(1).lower(), "utf-8") if match else "utf-8"
+    return body.decode(encoding, errors="replace")
 
 
 def body_to_text(body: bytes, content_type: str) -> str:

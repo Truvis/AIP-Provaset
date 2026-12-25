@@ -1,17 +1,24 @@
 {
-  "key": "c7caba3bd7b1170ded6995ef7fe4b306069d65358861e6d033e6060b63e09c5c",
+  "key": "22dd3d472eadc4fc99e9db939ee94f8a74a480e82b91d660ac2d43816917630b",
   "label": "CVE-2024-6387",
-  "sample": 0,
+  "sample": 1,
   "model": "claude-opus-5-6",
-  "prompt_version": "2026-12-24.1",
+  "prompt_version": "2026-12-25.1",
   "recorded_from": "authored",
   "result": {
     "status": "ok",
     "output": {
       "requires": [
         {
-          "fact": "unit",
-          "name": "ssh.service",
+          "fact": "sshd",
+          "name": null,
+          "path": null,
+          "format": null,
+          "key": null
+        },
+        {
+          "fact": "proc",
+          "name": "sshd",
           "path": null,
           "format": null,
           "key": null
@@ -25,74 +32,63 @@
         },
         {
           "fact": "unit",
+          "name": "ssh.service",
+          "path": null,
+          "format": null,
+          "key": null
+        },
+        {
+          "fact": "unit",
           "name": "ssh.socket",
-          "path": null,
-          "format": null,
-          "key": null
-        },
-        {
-          "fact": "proc",
-          "name": "sshd",
-          "path": null,
-          "format": null,
-          "key": null
-        },
-        {
-          "fact": "sshd",
-          "name": null,
           "path": null,
           "format": null,
           "key": null
         }
       ],
       "exposure": {
-        "expr": "unit[\"ssh.service\"].enabled || unit[\"sshd.service\"].enabled || unit[\"ssh.socket\"].enabled || proc[\"sshd\"].running",
-        "description": "The OpenSSH server is set to start (service or socket unit enabled) or an sshd process is running",
+        "expr": "unit['ssh.service'].enabled || unit['sshd.service'].enabled || unit['ssh.socket'].enabled || proc['sshd'].running",
+        "description": "sshd is enabled through its service or socket unit, or is running now",
         "origin": "model",
         "evidence": [
           {
-            "quote": "A security regression (CVE-2006-5051) was discovered in OpenSSH's server (sshd).",
+            "quote": "An unauthenticated, remote attacker may be able to trigger it by failing to authenticate within a set time period.",
             "url": "https://cveawg.mitre.org/api/cve/CVE-2024-6387"
-          },
-          {
-            "quote": "A critical vulnerability in sshd(8) was present in Portable OpenSSH versions between 8.5p1 and 9.7p1 (inclusive) that may allow arbitrary code execution with root privileges.",
-            "url": "https://www.openssh.com/txt/release-9.8"
           }
         ]
       },
       "mitigations": [
         {
           "id": "m1",
-          "expr": "sshd[\"logingracetime\"] == \"0\"",
-          "description": "LoginGraceTime is 0, so the signal handler that holds the race is never reached",
+          "expr": "sshd[\"logingracetime\"]==\"0\"",
+          "description": "sshd runs with LoginGraceTime 0",
           "origin": "quoted",
           "evidence": [
             {
-              "quote": "Set LoginGraceTime to 0 in /etc/ssh/sshd_config. This makes sshd vulnerable to a denial of service (the exhaustion of all MaxStartups connections), but it makes it safe from this vulnerability.",
-              "url": "https://ubuntu.com/security/CVE-2024-6387"
+              "quote": "As the problematic code is only reached when the LoginGraceTime signal-based timer fires, this vulnerability can be eliminated by setting this configuration option to 0 (indefinite).",
+              "url": "https://ubuntu.com/blog/ubuntu-regresshion-security-fix"
             },
             {
-              "quote": "The below process can protect against a Remote Code Execution attack by disabling the LoginGraceTime parameter on Red Hat Enterprise Linux 9.",
-              "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2024-6387.json"
+              "quote": "Setting LoginGraceTime to 0 disables the SSHD server's ability to drop connections if authentication is not completed within the specified timeout.",
+              "url": "https://cveawg.mitre.org/api/cve/CVE-2024-6387"
             }
           ]
         }
       ],
       "scenarios": [
         {
-          "name": "sshd enabled with the default LoginGraceTime",
+          "name": "default server install",
           "expect": "exposed",
           "facts": {
             "unit": [
               {
                 "name": "ssh.service",
-                "enabled": true,
-                "active": true
+                "enabled": false,
+                "active": false
               },
               {
                 "name": "sshd.service",
-                "enabled": false,
-                "active": false
+                "enabled": true,
+                "active": true
               },
               {
                 "name": "ssh.socket",
@@ -121,19 +117,60 @@
           "unknown": []
         },
         {
-          "name": "LoginGraceTime set to 0",
-          "expect": "affected_not_exposed",
+          "name": "socket activated sshd",
+          "expect": "exposed",
           "facts": {
             "unit": [
               {
                 "name": "ssh.service",
-                "enabled": true,
-                "active": true
+                "enabled": false,
+                "active": false
               },
               {
                 "name": "sshd.service",
                 "enabled": false,
                 "active": false
+              },
+              {
+                "name": "ssh.socket",
+                "enabled": true,
+                "active": true
+              }
+            ],
+            "listeners": null,
+            "sshd": [
+              {
+                "key": "logingracetime",
+                "value": "120"
+              }
+            ],
+            "nginx": null,
+            "kv": [],
+            "file": [],
+            "sysctl": [],
+            "proc": [
+              {
+                "name": "sshd",
+                "running": false
+              }
+            ]
+          },
+          "unknown": []
+        },
+        {
+          "name": "workaround applied",
+          "expect": "affected_not_exposed",
+          "facts": {
+            "unit": [
+              {
+                "name": "ssh.service",
+                "enabled": false,
+                "active": false
+              },
+              {
+                "name": "sshd.service",
+                "enabled": true,
+                "active": true
               },
               {
                 "name": "ssh.socket",
@@ -162,7 +199,7 @@
           "unknown": []
         },
         {
-          "name": "sshd neither enabled nor running",
+          "name": "client only host",
           "expect": "affected_not_exposed",
           "facts": {
             "unit": [
@@ -203,7 +240,7 @@
           "unknown": []
         },
         {
-          "name": "offline image with no unit enabled, process state unknown",
+          "name": "offline image, nothing enabled",
           "expect": "affected_exposure_unknown",
           "facts": {
             "unit": [
@@ -237,11 +274,14 @@
             "proc": []
           },
           "unknown": [
-            "proc.sshd"
+            "proc.sshd",
+            "unit.ssh.service.active",
+            "unit.sshd.service.active",
+            "unit.ssh.socket.active"
           ]
         }
       ],
-      "notes": "The OpenSSH release notes say exploitation was demonstrated on 32-bit Linux/glibc systems and that OpenBSD is not vulnerable. The catalogue has no fact for the C library or the word size, so the draft does not narrow on them."
+      "notes": "Exploitation is described for glibc systems only. That cannot be expressed with the catalogue."
     },
     "model": "authored-fixture (written by the build agent, not an API response)",
     "backend": "authored",

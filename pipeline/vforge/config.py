@@ -48,6 +48,9 @@ OSV_UBUNTU_URL = "https://api.osv.dev/v1/vulns/UBUNTU-{id}"
 
 ALPINE_REPOS = ("main", "community")
 DEFAULT_ALPINE_RELEASES = ("3.22", "3.23", "3.24", "3.25")
+# Long-term support releases in their standard support period. A release that
+# the feed does not mention is reported to the reviewer as a gap.
+DEFAULT_UBUNTU_RELEASES = ("22.04", "24.04", "26.04")
 
 # --- size caps (bytes unless stated) --------------------------------------
 
@@ -192,13 +195,3 @@ class HostPolicy:
     def allows_feed(self, host: str) -> bool:
         host = host.lower().rstrip(".")
         return not host_is_denied(host) and host in self.feed_hosts
-
-    def allows_redirect_target(self, host: str, purpose: str) -> bool:
-        """A redirect may only land on a host that the same purpose could have named."""
-        host = host.lower().rstrip(".")
-        if host_is_denied(host):
-            return False
-        if purpose == "feed":
-            return host in self.feed_hosts
-        known = {rule_host for rule_host, _ in self.advisory_rules} | set(self.extra_advisory_hosts)
-        return host in known

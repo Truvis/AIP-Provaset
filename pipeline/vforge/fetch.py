@@ -10,11 +10,13 @@ fetching again.
 from __future__ import annotations
 
 import json
+import re
+import zlib
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Callable, Protocol
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import unquote, urljoin
 
 import httpx
 
@@ -26,7 +28,7 @@ from .config import (
     HostPolicy,
     host_is_denied,
 )
-from .util import parse_rfc3339, rfc3339, sha256_hex, utc_now, write_bytes_atomic, write_json
+from .util import parse_rfc3339, rfc3339, sha256_hex, split_url, utc_now, write_bytes_atomic, write_json
 
 PURPOSE_FEED = "feed"
 PURPOSE_ADVISORY = "advisory"
@@ -68,8 +70,16 @@ def normalise_url(url: str) -> str:
 
 
 def check_url(url: str, policy: HostPolicy, purpose: str, *, redirect: bool = False) -> None:
-    """Raise FetchError unless the policy allows this URL for this purpose."""
-    parts = urlsplit(url)
+    """Raise FetchError unless the policy allows this URL for this purpose.
+
+    The path is judged as the HTTP client will send it. A path with "." or
+    ".." segments, plain or percent-encoded, is refused: the client resolves
+    them after the check, and a rule for one mailing list would let another
+    one through.
+    """
+    parts = split_url(url)
+    if parts is None or re.search(r"[\x00-\x20\x7f\\]", url):
+        raise FetchError("url", f"{url!r} is not a usable URL")
     if parts.scheme != "https":
         raise FetchError("scheme", f"{url}: only https is fetched")
     if parts.username or parts.password:
@@ -81,18 +91,73 @@ def check_url(url: str, policy: HostPolicy, purpose: str, *, redirect: bool = Fa
         raise FetchError("port", f"{url}: only the default port is fetched")
     if host_is_denied(host):
         raise FetchError("denied_host", f"{host} is excluded by the clean-room rule")
-    if redirect:
-        if not policy.allows_redirect_target(host, purpose):
-            raise FetchError("redirect_host", f"redirect to {host} is outside the allowlist")
-        return
+    try:
+        sent = httpx.URL(url)
+        path = sent.raw_path.decode("ascii").partition("?")[0]
+    except (httpx.InvalidURL, ValueError):
+        raise FetchError("url", f"{url!r} is not a usable URL") from None
+    decoded = unquote(unquote(parts.path))
+    if any(segment in (".", "..") for segment in re.split(r"[/\\]", decoded)) or (sent.host or "").lower() != host:
+        raise FetchError("url", f"{url}: a path with . or .. segments is refused")
     if purpose == PURPOSE_FEED:
         if not policy.allows_feed(host):
-            raise FetchError("host_not_allowed", f"{host} is not a feed host")
+            kind, what = ("redirect_host", "redirect to ") if redirect else ("host_not_allowed", "")
+            raise FetchError(kind, f"{what}{host} is not a feed host")
     elif purpose == PURPOSE_ADVISORY:
-        if policy.advisory_rank(host, parts.path) is None:
+        if policy.advisory_rank(host, path) is None:
+            if redirect:
+                raise FetchError("redirect_host", f"redirect to {url} is outside the advisory allowlist")
             raise FetchError("host_not_allowed", f"{url} is not on the advisory allowlist")
     else:
         raise FetchError("purpose", f"unknown fetch purpose {purpose!r}")
+
+
+def _read_body(response: httpx.Response, url: str, max_bytes: int) -> bytes:
+    """The decoded body, never more than max_bytes of it in memory.
+
+    The body is read as it comes over the wire and decompressed here in
+    pieces that cannot pass the cap. The client library would decode every
+    coding a server names and hold a whole decoded chunk, so a few kilobytes
+    could grow to gigabytes before a cap is looked at. One layer of gzip is
+    what the request asks for and all that is accepted.
+    """
+    coding = response.headers.get("content-encoding", "").strip().lower()
+    if coding not in ("", "identity", "gzip", "x-gzip"):
+        raise FetchError("encoding", f"{url}: content coding {coding[:60]!r} was not asked for")
+    declared = response.headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > max_bytes:
+        raise FetchError("too_large", f"{url}: {declared} bytes is over the cap of {max_bytes}")
+    over = FetchError("too_large", f"{url}: body is over the cap of {max_bytes} bytes")
+
+    def new_decoder():
+        return zlib.decompressobj(16 + zlib.MAX_WBITS)
+
+    decoder = new_decoder() if coding in ("gzip", "x-gzip") else None
+    parts: list[bytes] = []
+    received = total = 0
+    for chunk in response.iter_raw():
+        received += len(chunk)
+        if received > max_bytes:
+            raise over
+        if decoder is None:
+            total += len(chunk)
+            parts.append(chunk)
+            continue
+        while chunk:
+            if decoder.eof:
+                decoder = new_decoder()  # a gzip body may have several members
+            try:
+                out = decoder.decompress(chunk, max_bytes - total + 1)
+            except zlib.error as exc:
+                raise FetchError("encoding", f"{url}: the gzip body is damaged: {exc}") from None
+            total += len(out)
+            if total > max_bytes:
+                raise over
+            parts.append(out)
+            chunk = decoder.unused_data if decoder.eof else decoder.unconsumed_tail
+    if decoder is not None and received and not decoder.eof:
+        raise FetchError("encoding", f"{url}: the gzip body ends early")
+    return b"".join(parts)
 
 
 class HttpFetcher:
@@ -124,7 +189,8 @@ class HttpFetcher:
         self._client = httpx.Client(
             timeout=HTTP_TIMEOUT_SECONDS,
             follow_redirects=False,
-            headers={"User-Agent": USER_AGENT, "Accept": "application/json, text/html;q=0.9, text/plain;q=0.8"},
+            headers={"User-Agent": USER_AGENT, "Accept": "application/json, text/html;q=0.9, text/plain;q=0.8",
+                     "Accept-Encoding": "gzip"},
             transport=transport,
         )
 
@@ -197,6 +263,9 @@ class HttpFetcher:
         check_url(url, self._policy, purpose)
         cached = self._from_cache(url, max_bytes)
         if cached is not None:
+            if cached.final_url != url:
+                # The policy may have changed since the redirect was followed.
+                check_url(cached.final_url, self._policy, purpose, redirect=True)
             return cached
         if self._offline:
             raise FetchError("offline", f"{url}: not in the HTTP cache, and offline mode opens no connection")
@@ -217,18 +286,7 @@ class HttpFetcher:
                         raise FetchError(
                             "http_status", f"{current}: HTTP {response.status_code}", status=response.status_code
                         )
-                    declared = response.headers.get("content-length", "")
-                    encoded = response.headers.get("content-encoding", "")
-                    if declared.isdigit() and not encoded and int(declared) > max_bytes:
-                        raise FetchError("too_large", f"{current}: {declared} bytes is over the cap of {max_bytes}")
-                    chunks: list[bytes] = []
-                    total = 0
-                    for chunk in response.iter_bytes():
-                        total += len(chunk)
-                        if total > max_bytes:
-                            raise FetchError("too_large", f"{current}: body is over the cap of {max_bytes} bytes")
-                        chunks.append(chunk)
-                    body = b"".join(chunks)
+                    body = _read_body(response, current, max_bytes)
                     result = FetchResult(
                         url=url,
                         final_url=current,
@@ -238,6 +296,8 @@ class HttpFetcher:
                         fetched_at=rfc3339(self._clock()),
                         sha256=sha256_hex(body),
                     )
+            except (httpx.InvalidURL, ValueError) as exc:
+                raise FetchError("url", f"{current!r} is not a usable URL: {exc}") from exc
             except httpx.HTTPError as exc:
                 raise FetchError("network", f"{current}: {type(exc).__name__}: {exc}") from exc
             self._to_cache(result)

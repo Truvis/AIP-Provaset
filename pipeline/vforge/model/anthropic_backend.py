@@ -51,15 +51,19 @@ class AnthropicBackend:
 
     def _params(self, request: ModelRequest) -> dict[str, Any]:
         system = [{"type": "text", "text": text} for text in request.system]
-        # Cache breakpoint on the last stable block. Everything before the
-        # per-CVE evidence is identical across requests and is read from the
-        # prompt cache after the first call.
+        # Two cache breakpoints. The first is on the last stable block: the
+        # task and the catalogue are the same for every CVE. The second is on
+        # the evidence, because the second draft of a CVE sends the same
+        # request again right after the first one and then reads all of it
+        # from the cache. Writing costs 1.25 times the input price and
+        # reading a small fraction of it.
         system[-1]["cache_control"] = {"type": "ephemeral"}
+        evidence = {"type": "text", "text": request.user, "cache_control": {"type": "ephemeral"}}
         return {
             "model": request.model,
             "max_tokens": request.max_tokens,
             "system": system,
-            "messages": [{"role": "user", "content": request.user}],
+            "messages": [{"role": "user", "content": [evidence]}],
             "thinking": {"type": "adaptive"},
             "output_config": {
                 "effort": request.effort,

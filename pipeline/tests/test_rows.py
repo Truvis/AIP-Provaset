@@ -8,7 +8,8 @@ import pytest
 from conftest import CVES, run_stages
 
 from vforge import schemas
-from vforge.rows import ROW_REF, assign_ids
+from vforge.rows import ROW_REF, assign_ids, rows
+from vforge.scope import load_scope, parse_scope
 
 EXPECTED = {
     "CVE-2024-6387": [
@@ -116,3 +117,83 @@ def test_row_ids_stay_unique_when_two_packages_share_a_release():
     ]
     assign_ids(rows)
     assert [r["id"] for r in rows] == ["debian-12-cups-filters", "debian-12-cups-browsed", "debian-13", "nginx-upstream"]
+
+
+# --- one CVE, many packages ---------------------------------------------------------------------
+
+
+def write_bundle(work, cve_id, items):
+    """An evidence directory as research writes it, with the given feed documents."""
+    directory = work / cve_id / "evidence"
+    directory.mkdir(parents=True)
+    listed = []
+    for number, (kind, url, data) in enumerate(items, 1):
+        (directory / f"e{number:02d}.json").write_text(json.dumps(data))
+        listed.append({"id": f"e{number:02d}", "kind": kind, "url": url, "final_url": url, "status": "ok", "fetched_at": "2026-12-25T00:00:00Z",
+                       "sha256": "0" * 64, "bytes": 1, "content_type": "application/json", "data_file": f"e{number:02d}.json"})
+    (directory / "bundle.json").write_text(json.dumps({"cve": cve_id, "created_at": "2026-12-25T00:00:00Z", "items": listed, "summary": {}}))
+
+
+# Trimmed from the feeds for CVE-2023-44487 (HTTP/2 rapid reset), which name 47 source packages in Debian alone.
+RAPID_RESET = [
+    ("cve_record", "https://cveawg.mitre.org/api/cve/CVE-2023-44487",
+     {"cveMetadata": {"cveId": "CVE-2023-44487", "state": "PUBLISHED"}, "containers": {"cna": {"affected": [{"product": "n/a"}]}}}),
+    ("debian_tracker", "https://security-tracker.debian.org/tracker/data/json", {
+        name: {"releases": {"bookworm": {"status": "resolved", "fixed_version": fixed, "urgency": "unimportant", "repositories": {"bookworm": fixed}}}}
+        for name, fixed in {"nginx": "1.22.1-9+deb12u11", "haproxy": "2.6.12-1+deb12u1", "nghttp2": "1.52.0-1+deb12u1"}.items()}),
+    ("redhat", "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2023-44487.json", {"affected_release": [
+        {"product_name": "Red Hat Enterprise Linux 9", "package": "nghttp2-0:1.43.0-5.el9_2.1"},
+        {"product_name": "Red Hat Enterprise Linux 9", "package": "nginx-1:1.20.1-14.el9_2.1"},
+        {"product_name": "Red Hat Enterprise Linux 9", "package": "nginx:1.22-9020020231011100034.9"},
+        {"product_name": "Red Hat Enterprise Linux 8", "package": "nodejs:18-8080020231011100034.8"},
+    ]}),
+]
+
+
+def test_a_cve_in_many_packages_gives_rows_for_the_scope_only(work, scope):
+    write_bundle(work, "CVE-2023-44487", RAPID_RESET)
+    result = rows(work, "CVE-2023-44487", scope=scope)
+    assert {r["package"] for r in result["rows"]} == {"nginx"}
+    assert [(r["id"], r["fixed"]) for r in result["rows"]] == [("debian-12", "1.22.1-9+deb12u11"), ("rhel-9", "1:1.20.1-14.el9_2.1")]
+    reasons = {s["item"]: s["reason"] for s in result["skipped"]}
+    assert "not in scope: 1 rows left out" in reasons["haproxy"] and "not in scope" in reasons["nghttp2"]
+    assert any("module stream" in s["reason"] and "nginx:1.22" in s["item"] for s in result["skipped"])
+
+
+def test_an_id_given_by_hand_keeps_every_row(work):
+    """Nothing in scope: the person asked for this CVE, so nothing is left out."""
+    write_bundle(work, "CVE-2023-44487", RAPID_RESET)
+    other = parse_scope({"packages": [{"name": "sudo", "match": ["sudo"]}]})
+    result = rows(work, "CVE-2023-44487", scope=other)
+    assert {r["package"] for r in result["rows"]} == {"nginx", "haproxy", "nghttp2"}
+
+
+def test_the_scanner_decides_each_package_of_a_multi_package_detection(work, real_vscan):
+    """Embedded tests of a detection with rows for three packages on one release, run by the scanner's engine."""
+    from vforge.assemble import assemble
+
+    write_bundle(work, "CVE-2023-44487", RAPID_RESET)
+    other = parse_scope({"packages": [{"name": "sudo", "match": ["sudo"]}]})
+    rows(work, "CVE-2023-44487", scope=other)
+    report = assemble(work, "CVE-2023-44487", scope=other, rows_only=True, allow_missing_feeds=True, vscan_bin=real_vscan, require_vscan=True)
+    assert report["vscan"]["status"] == "passed", report["vscan"]
+
+
+def test_a_module_build_has_no_row_and_is_named(work, scope):
+    """RHEL 9 ships nginx 1.24 as a module next to the mainline package. Its build number says nothing about the mainline row."""
+    write_bundle(work, "CVE-2024-7347", [
+        ("cve_record", "https://cveawg.mitre.org/api/cve/CVE-2024-7347", {
+            "cveMetadata": {"cveId": "CVE-2024-7347", "state": "PUBLISHED"}, "containers": {"cna": {"affected": [
+                {"vendor": "F5", "product": "NGINX Open Source", "versions": [
+                    {"version": "1.5.13", "lessThan": "1.27.1", "status": "affected", "changes": [{"at": "1.26.2", "status": "unaffected"}]}]}]}}}),
+        ("redhat", "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2024-7347.json", {"affected_release": [
+            {"product_name": "Red Hat Enterprise Linux 9", "package": "nginx-2:1.20.1-22.el9_6.2"},
+            {"product_name": "Red Hat Enterprise Linux 9", "package": "nginx:1.24-9050020250115110853.9"},
+            {"product_name": "Red Hat Enterprise Linux 9", "package": "nginx:1.26-9060020250115110853.9"},
+        ]}),
+    ])
+    result = rows(work, "CVE-2024-7347", scope=load_scope(None))
+    assert [(r["id"], r["introduced"], r["fixed"]) for r in result["rows"]] == [
+        ("rhel-9", None, "2:1.20.1-22.el9_6.2"), ("nginx-upstream", "1.5.13", "1.26.2")]
+    streams = [s["item"] for s in result["skipped"] if "module stream" in s["reason"]]
+    assert len(streams) == 2 and any("1.24" in s for s in streams) and any("1.26" in s for s in streams)

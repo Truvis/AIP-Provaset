@@ -3,9 +3,13 @@
 # packages: source package names as the distribution feeds spell them.
 #   match     words a CVE record or a KEV entry may use for the software
 #   binaries  a binary package to use in generated tests
-# products: products the scanner has a version command for.
+# products: products the scanner has a version command for. match lists the
+#   exact product names a CVE record uses, in lower case. "NGINX Plus" is
+#   another product with its own version numbers and does not belong here.
 # alpine_releases: Alpine releases whose secdb files are read. Keep this
 #   list on the releases Alpine still supports.
+# ubuntu_releases: Ubuntu releases that should have a row. One the feed does
+#   not mention is reported to the reviewer. It has no effect on the rows.
 packages:
   - name: openssh
     match: [openssh]
@@ -36,11 +40,12 @@ packages:
     binaries: [openssl]
 products:
   - name: nginx
-    match: [nginx]
+    match: [nginx, nginx open source]
   - name: openssh
     match: [openssh]
   - name: httpd
     match: [apache http server, httpd]
 alpine_releases: ["3.22", "3.23", "3.24", "3.25"]
+ubuntu_releases: ["22.04", "24.04", "26.04"]
 advisory_hosts: []
 extra_advisories: {}

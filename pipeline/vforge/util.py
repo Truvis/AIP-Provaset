@@ -11,6 +11,9 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import SplitResult, urlsplit
+
+_SECRET_VARIABLES = {"VFORGE_SIGNING_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"}
 
 CVE_ID_RE = re.compile(r"^CVE-[0-9]{4}-[0-9]{4,19}$")
 
@@ -52,6 +55,44 @@ def sha256_hex(data: bytes) -> str:
 def normalize_ws(text: str) -> str:
     """Collapse every run of whitespace to one space and strip the ends."""
     return " ".join(text.split())
+
+
+def split_url(url: str) -> SplitResult | None:
+    """urlsplit for a URL that came from outside: None when it cannot be parsed.
+
+    urlsplit raises ValueError for some malformed URLs, and the port
+    attribute raises for others when it is read. One bad reference in one
+    record must not end a run.
+    """
+    try:
+        parts = urlsplit(url)
+        parts.port
+    except ValueError:
+        return None
+    return parts
+
+
+def host_of(url: str) -> str:
+    """Lower-case host name of a URL, "" when there is none."""
+    parts = split_url(url)
+    return (parts.hostname or "").lower() if parts else ""
+
+
+def parse_json(data: bytes | str) -> Any:
+    """json.loads for a document from outside. Every failure is a ValueError.
+
+    A document of a hundred thousand opening brackets makes the parser raise
+    RecursionError, which is not one.
+    """
+    try:
+        return json.loads(data.decode("utf-8") if isinstance(data, bytes) else data)
+    except RecursionError:
+        raise ValueError("nested too deeply") from None
+
+
+def child_env() -> dict[str, str]:
+    """The environment for a program this package starts: without the signing key and the API credentials."""
+    return {name: value for name, value in os.environ.items() if name not in _SECRET_VARIABLES}
 
 
 def canonical_json(value: Any) -> bytes:

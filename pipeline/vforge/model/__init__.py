@@ -36,8 +36,9 @@ class ModelRequest:
     """Everything that defines one model call.
 
     system holds the stable blocks: the task prompt and the fact catalogue.
-    The last block gets the prompt-cache breakpoint. user holds the evidence,
-    which changes with every CVE and therefore comes last. schema is the JSON
+    The last block gets a prompt-cache breakpoint. user holds the evidence,
+    which changes with every CVE and therefore comes last. It gets the second
+    breakpoint for the second sample of the same request. schema is the JSON
     Schema of the wanted output. sample tells two independent runs of the
     same request apart; it is not sent to the API.
     """

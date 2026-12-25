@@ -8,8 +8,8 @@ what a model drafted before anything is assembled:
   carries the fact names, the parameter rules, the path allowlist and the
   deny list;
 - every expression is tokenised and checked: only catalogue variables and
-  helpers, no version comparison, parameterised facts indexed by a string
-  literal, and every fact that is read has a matching "requires" entry.
+  helpers, nothing that carries a version, parameterised facts indexed by a
+  string literal, and every fact that is read has a matching "requires" entry.
 
 The scanner's own lint (vscan lint) type-checks the CEL later. The checks
 here are deliberately stricter and simpler, so that a hostile or confused
@@ -49,21 +49,31 @@ ALWAYS_VARIABLES = ("os", "pkg")
 # Helper functions of the scanner's CEL environment and the fact each one reads.
 HELPER_FACT = {"listening": "listeners", "nginx_has": "nginx"}
 # Present in the scanner, but not allowed in a model draft: version ranges
-# never come from a model (SPEC section 1).
+# never come from a model (SPEC section 1). A plain string comparison of a
+# version is as much version logic as vercmp() is, and a wrong one: "1.9" is
+# above "1.18" as text. So a draft cannot read a version at all.
 FORBIDDEN_FUNCTIONS = ("vercmp",)
+FORBIDDEN_MEMBERS = {
+    "version": "a version", "source_version": "a version", "version_id": "the release of the operating system",
+    "pretty_name": "the release of the operating system",
+}
+# The product fact has nothing but a version. It exists for version rows.
+FORBIDDEN_FACTS = ("product",)
+# Files that state the release of the distribution.
+_RELEASE_FILE_RE = re.compile(r"^/etc/([A-Za-z0-9_.-]*release|debian_version|issue(\.net)?|system-release-cpe)$")
 # CEL built-ins a draft may call as plain functions.
 PLAIN_FUNCTIONS = ("size", "has", "int", "string")
 # Names allowed after a dot: fields of the fact shapes, string methods, list macros.
 MEMBER_NAMES = frozenset(
     {
-        # unit, proc, file, product, nginx
-        "enabled", "active", "running", "exists", "mode", "size", "version", "modules", "directives",
+        # unit, proc, file, nginx
+        "enabled", "active", "running", "exists", "mode", "size", "modules", "directives",
         # nginx directive
         "name", "args", "context",
         # listener
         "proto", "address", "port", "process",
-        # os and pkg
-        "id", "version_id", "family", "pretty_name", "source", "source_version", "manager", "arch",
+        # os
+        "id", "family",
         # string methods
         "startsWith", "endsWith", "contains", "matches",
         # list macros
@@ -156,6 +166,16 @@ def clean_request(request: dict[str, Any]) -> dict[str, Any]:
         if value is not None and value != "":
             out[key] = value
     return out
+
+
+def draft_request_errors(request: dict[str, Any]) -> list[str]:
+    """Why a request that the scanner would accept may not appear in a draft."""
+    fact = request.get("fact")
+    if fact in FORBIDDEN_FACTS:
+        return [f"{fact} carries a version, and version logic comes from feeds"]
+    if fact in ("kv", "file") and _RELEASE_FILE_RE.match(str(request.get("path", ""))):
+        return [f"{request['path']} states the release of the system, and version logic comes from feeds"]
+    return []
 
 
 # --- expressions -------------------------------------------------------------
@@ -288,7 +308,9 @@ def expression_problems(expr: str, requires_ids: set[str]) -> tuple[list[str], s
         previous = tokens[index - 1] if index > 0 else None
         following = tokens[index + 1] if index + 1 < len(tokens) else None
         if previous is not None and previous.kind == "op" and previous.text == ".":
-            if name not in MEMBER_NAMES and name not in MACROS:
+            if name in FORBIDDEN_MEMBERS:
+                problems.append(f".{name} is {FORBIDDEN_MEMBERS[name]} and is not allowed in a drafted expression: version logic comes from feeds")
+            elif name not in MEMBER_NAMES and name not in MACROS:
                 problems.append(f"unknown field or method .{name}")
             continue
         if name in KEYWORDS:
@@ -301,10 +323,29 @@ def expression_problems(expr: str, requires_ids: set[str]) -> tuple[list[str], s
             elif name not in PLAIN_FUNCTIONS:
                 problems.append(f"unknown function {name}()")
             continue
-        if name in bound or name in ALWAYS_VARIABLES:
+        if name in bound:
+            continue
+        if name == "pkg":
+            # Only "is this package installed". Every field of a package
+            # either is a version or tells one build from another.
+            if not (
+                previous is not None and previous.kind == "id" and previous.text == "in"
+                and index >= 2 and tokens[index - 2].kind == "str"
+                and (following is None or following.text not in (".", "["))
+            ):
+                problems.append('pkg may only be used as "name" in pkg')
+            continue
+        if name in ALWAYS_VARIABLES:
+            if following is None or following.text != ".":
+                problems.append(f"{name} must be followed by a field, for example {name}.id")
+            continue
+        if name in FORBIDDEN_FACTS:
+            problems.append(f"{name} is not allowed in a drafted expression: version logic comes from feeds")
             continue
         if name in PLAIN_FACTS:
             refs.add(name)
+            if name == "nginx" and (following is None or following.text != "."):
+                problems.append("nginx must be followed by a field, for example nginx.directives")
             continue
         if name in PARAM_FIELD:
             literal = tokens[index + 2] if index + 2 < len(tokens) else None
@@ -346,11 +387,13 @@ Each requires entry and the CEL variable it provides:
   {"fact":"sshd"}
       sshd[k] (string): effective sshd configuration. k is the keyword in lower case and the value is what "sshd -T" prints, for example sshd["permitrootlogin"] == "no".
   {"fact":"nginx"}
-      nginx.version (string), nginx.modules (list of string), nginx.directives (list of {name: string, args: list of string, context: string}).
+      nginx.modules (list of string), nginx.directives (list of {name: string, args: list of string, context: string}).
       Helper nginx_has(name) is true when a directive with that name appears anywhere in the parsed configuration.
   {"fact":"kv","path":P,"format":"space" or "equals"}
       kv[P][key]: list of string tokens, for a file of "Key value value" lines (format "space") or "key = value value" lines (format "equals").
       Keys are lower case. The last assignment of a key wins. Test a token with: "token" in kv[P]["key"].
+      In a file with [section] lines (format "equals") use the key "section.key", for example kv[P]["auth.anonymous.enabled"]. A plain key that two sections set is unknown when it is read.
+      The value of a key that names a secret is replaced by "<redacted>". Test only whether such a key is set.
       Reading a key that the file does not set gives unknown. Test for the key first with: "key" in kv[P].
   {"fact":"file","path":P}
       file[P].exists (bool), file[P].mode (string of four octal digits such as "0644"), file[P].size (int). Metadata only, never content.
@@ -358,10 +401,10 @@ Each requires entry and the CEL variable it provides:
       sysctl[K] (string), for example sysctl["kernel.unprivileged_userns_clone"] == "1".
   {"fact":"proc","name":N}
       proc[N].running (bool): a process with that name is running.
-  {"fact":"product","name":N}
-      product[N].version (string). N is one of: nginx, openssh, httpd. It exists for version rows. Do not use it in an expression.
 
-Always available without a request: os.id, os.version_id, os.family (strings) and pkg, a map from binary package name to {version, source, manager, arch}. "name" in pkg is true when that binary package is installed.
+Always available without a request: os.id and os.family (strings), and the test "name" in pkg, which is true when that binary package is installed. Nothing else of pkg can be read.
+
+Versions are not in this catalogue. The scanner compares them itself, with the version rows. Files that state the release of the system, such as /etc/os-release, cannot be requested.
 
 Parameter rules
 - name: letters, digits and the characters _ . @ : + -, starting with a letter, digit or underscore. No slash and no "..".
@@ -383,14 +426,16 @@ What an offline image can and cannot tell
 """
 
 
+def draft_facts(catalogue: Catalogue) -> tuple[str, ...]:
+    """The fact names a draft may request: the catalogue without the facts that only carry a version."""
+    return tuple(name for name in catalogue.fact_names if name not in FORBIDDEN_FACTS)
+
+
 def check_prompt_covers(catalogue: Catalogue) -> None:
-    """Fail when the catalogue text for the prompt misses a fact or a product of the schema."""
-    for fact in catalogue.fact_names:
+    """Fail when the catalogue text for the prompt misses a fact that a draft may request."""
+    for fact in draft_facts(catalogue):
         if f'{{"fact":"{fact}"' not in CATALOGUE_PROMPT:
             raise CatalogueDriftError(f"the prompt's catalogue text does not describe the fact {fact!r}")
-    for product in catalogue.products:
-        if product not in CATALOGUE_PROMPT:
-            raise CatalogueDriftError(f"the prompt's catalogue text does not name the product {product!r}")
     for fmt in catalogue.kv_formats:
         if f'"{fmt}"' not in CATALOGUE_PROMPT:
             raise CatalogueDriftError(f"the prompt's catalogue text does not name the kv format {fmt!r}")

@@ -47,7 +47,8 @@ def test_output_schema_lists_exactly_the_catalogue_facts():
     catalogue = load_catalogue()
     schema = output_schema(catalogue)
     request = schema["$defs"]["FactRequestDraft"]
-    assert request["properties"]["fact"]["enum"] == list(catalogue.fact_names)
+    # Everything but the product fact, which has nothing but a version.
+    assert request["properties"]["fact"]["enum"] == [name for name in catalogue.fact_names if name != "product"]
     assert request["additionalProperties"] is False
     assert "title" not in json.dumps(schema)
 
@@ -168,6 +169,44 @@ BAD = [
     ("", "empty"),
     ('true || ' + '"x" == "x" || ' * 300 + "true", "longer than 2000"),
 ]
+
+
+VERSION_LOGIC = [
+    'pkg["nginx"].version < "1.20.1"',
+    'pkg["nginx"].source_version < "1.20.1"',
+    '"nginx" in pkg && pkg["nginx"].arch == "amd64"',
+    'pkg.exists(p, pkg[p].version == "1")',
+    "size(pkg) > 10",
+    'nginx.version == "1.18.0"',
+    '!nginx.version.startsWith("1.2")',
+    'nginx["version"] < "1.20.1"',
+    'product["nginx"].version < "1.20.1"',
+    '"nginx" in product',
+    'os.version_id == "12"',
+    'os.pretty_name.contains("bookworm")',
+    'os["version_id"] == "12"',
+    'vercmp("generic", "1", "2") < 0',
+]
+
+
+@pytest.mark.parametrize("expr", VERSION_LOGIC)
+def test_a_draft_cannot_read_a_version(expr):
+    """Version logic comes from feeds, also when it is spelled as a string comparison."""
+    problems, _ = expression_problems(expr, {"nginx", "product:nginx"})
+    assert problems, expr
+
+
+@pytest.mark.parametrize("request_doc", [
+    {"fact": "product", "name": "nginx"},
+    {"fact": "kv", "path": "/etc/os-release", "format": "equals"},
+    {"fact": "kv", "path": "/etc/redhat-release", "format": "space"},
+    {"fact": "kv", "path": "/etc/debian_version", "format": "space"},
+    {"fact": "file", "path": "/etc/issue"},
+])
+def test_requests_that_state_a_version_are_not_for_drafts(request_doc):
+    assert load_catalogue().request_errors(request_doc) == []
+    assert cat_module.draft_request_errors(request_doc) != []
+    assert cat_module.draft_request_errors({"fact": "kv", "path": "/etc/app/release.conf", "format": "space"}) == []
 
 
 @pytest.mark.parametrize("expr, fragment", BAD)

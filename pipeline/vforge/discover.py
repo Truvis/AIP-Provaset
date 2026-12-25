@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -12,7 +11,7 @@ from .feeds import cve as cve_feed
 from .feeds import deltalog, kev
 from .fetch import PURPOSE_FEED, FetchError, Fetcher
 from .scope import Scope
-from .util import PipelineError, read_json, require_cve_id, rfc3339, utc_now, write_json
+from .util import PipelineError, parse_json, read_json, require_cve_id, rfc3339, utc_now, write_json
 from .workdir import WorkDir
 
 SOURCES = ("ids", "kev", "delta")
@@ -25,7 +24,7 @@ def _load_json(fetcher: Fetcher, url: str, max_bytes: int) -> Any:
     except FetchError as exc:
         raise PipelineError(f"cannot fetch {url}: {exc}") from exc
     try:
-        return json.loads(result.body.decode("utf-8"))
+        return parse_json(result.body)
     except ValueError as exc:
         raise PipelineError(f"{url}: not JSON: {exc}") from exc
 
@@ -139,6 +138,9 @@ def discover(
                 record = cve_feed.parse_cve_record(_load_json(fetcher, url, config.MAX_CVE_RECORD_BYTES))
             except PipelineError as exc:
                 errors.append({"id": change["id"], "error": str(exc)})
+                continue
+            except Exception as exc:  # one odd record must not stop the feed for good
+                errors.append({"id": change["id"], "error": f"unexpected {type(exc).__name__}: {exc}"[:500]})
                 continue
             if record.state != "PUBLISHED":
                 out_of_scope += 1

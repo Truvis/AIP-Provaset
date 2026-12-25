@@ -80,6 +80,7 @@ def test_the_request_on_the_wire():
     assert set(body["output_config"]) == {"effort", "format"} and body["output_config"]["effort"] == "medium"
     assert [m["role"] for m in body["messages"]] == ["user"]
     assert ["cache_control" in block for block in body["system"]] == [False, True]
+    assert ["cache_control" in block for block in body["messages"][0]["content"]] == [True]
 
 
 def test_the_request_without_the_refusal_fallback():

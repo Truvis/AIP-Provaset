@@ -106,3 +106,22 @@ def test_a_difference_in_logic_is_a_disagreement(clean_pair, change, field):
     assert result["agree"] is False
     disagreeing = [f["field"] for f in result["fields"] if f["status"] == "disagree"]
     assert field in disagreeing
+
+
+def test_a_different_kv_format_is_a_disagreement(clean_pair):
+    """The format decides how the scanner reads the file, so two drafts that differ in it do not agree."""
+    a, b = (copy.deepcopy(d) for d in clean_pair)
+    a["requires"].append({"fact": "kv", "path": "/etc/app.conf", "format": "equals"})
+    b["requires"].append({"fact": "kv", "path": "/etc/app.conf", "format": "space"})
+    result = compare_drafts(a, b)
+    assert result["agree"] is False
+    assert [f["field"] for f in result["fields"] if f["status"] == "disagree"] == ["requires"]
+
+
+def test_a_quote_may_not_run_over_a_gap_in_an_excerpt():
+    from vforge.research import OMISSION_MARK
+
+    documents = [{"id": "e01", "kind": "advisory", "url": URL, "text": f"The first passage ends here.\n{OMISSION_MARK}\nThe second passage starts here."}]
+    assert quote_problem("The first passage ends here.", URL, documents) is None
+    for quote in (OMISSION_MARK, f"ends here. {OMISSION_MARK} The second", "ends here. The second passage"):
+        assert "verbatim" in quote_problem(quote, URL, documents)

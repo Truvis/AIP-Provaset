@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from ..rpmversion import highest
 from . import make_row, skip, valid_package, valid_version
 
 SOURCE_NAME = "redhat-security-data"
@@ -68,6 +69,8 @@ def rows_from(cve_id: str, document: dict[str, Any], source_url: str) -> tuple[l
         raw = str(entry.get("package", ""))
         parsed = parse_package(raw)
         if parsed is None:
+            # The plain row for the same release and package stays. The scanner
+            # does not compare a module build with it (SPEC section 5).
             skipped.append(skip(SOURCE_NAME, f"{product}: {raw}", "module stream or container image, not an RPM version"))
             continue
         name, evr = parsed
@@ -94,15 +97,17 @@ def rows_from(cve_id: str, document: dict[str, Any], source_url: str) -> tuple[l
     for (release, package), versions in fixes.items():
         mainline_versions = [v for v, is_main in versions.items() if is_main]
         candidates = mainline_versions or list(versions)
-        if len(candidates) != 1:
-            # Two different fixed builds for one release and package. Picking
-            # either could call an unfixed host fixed, so emit no row.
+        # Two fixed builds for one release and package, for example one per
+        # minor release. The higher one never calls an unfixed host fixed. It
+        # does report a host that stays on the older minor release and has
+        # the lower build, so the choice is written down for the reviewer.
+        fixed = highest(sorted(candidates))
+        if len(candidates) > 1:
+            others = ", ".join(sorted(c for c in candidates if c != fixed))
             skipped.append(
-                skip(SOURCE_NAME, f"rhel {release}: {package}", "conflicting fixed versions: " + ", ".join(sorted(candidates)))
+                skip(SOURCE_NAME, f"rhel {release}: {package}", f"the row holds the highest fixed version {fixed}; {others} is a fix as well")
             )
-            decided.add((release, package))
-            continue
-        rows.append(make_row(fixed=candidates[0], status="fixed", **common(release, package)))
+        rows.append(make_row(fixed=fixed, status="fixed", **common(release, package)))
         decided.add((release, package))
 
     for entry in document.get("package_state") or []:

@@ -108,8 +108,10 @@ def test_stable_prefix_is_cached_and_evidence_comes_last():
     assert [block["text"] for block in system] == [SYSTEM_TASK, CATALOGUE_PROMPT]
     assert "cache_control" not in system[0]
     assert system[1]["cache_control"] == {"type": "ephemeral"}
-    assert kwargs["messages"] == [{"role": "user", "content": request().user}]
-    assert "Description: a flaw." in kwargs["messages"][0]["content"]
+    # The evidence has the second breakpoint: run b sends the same bytes again.
+    assert kwargs["messages"] == [{"role": "user", "content": [
+        {"type": "text", "text": request().user, "cache_control": {"type": "ephemeral"}}]}]
+    assert "Description: a flaw." in kwargs["messages"][0]["content"][0]["text"]
     assert "CVE-2099-0001" not in system[0]["text"] + system[1]["text"]
     assert kwargs["messages"][-1]["role"] == "user"  # no assistant prefill
 

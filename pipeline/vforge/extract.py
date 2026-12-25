@@ -29,6 +29,7 @@ from . import schemas
 from .catalogue import (
     Catalogue,
     clean_request,
+    draft_request_errors,
     expression_problems,
     load_catalogue,
     normalize_expr,
@@ -37,9 +38,9 @@ from .catalogue import (
 from .config import MAX_QUOTE_CHARS, MIN_QUOTE_CHARS
 from .extraction import VERDICTS, output_model
 from .model import ModelBackend, ModelResult
-from .prompt import PROMPT_VERSION, build_request
-from .research import load_evidence
-from .util import PipelineError, normalize_ws, read_json, write_json
+from .prompt import PROMPT_VERSION, build_request, select_documents
+from .research import OMISSION_MARK, Evidence, load_evidence
+from .util import PipelineError, canonical_json, normalize_ws, read_json, write_json
 from .workdir import WorkDir
 
 STATUS_AGREED = "agreed"
@@ -68,7 +69,9 @@ def quote_problem(quote: str, url: str, documents: list[dict[str, str]]) -> str 
     matching = [d for d in documents if d["url"] == url]
     if not matching:
         return f"quote names {url!r}, which is not a document of the evidence bundle"
-    if not any(wanted in normalize_ws(d["text"]) for d in matching):
+    # A page that was cut to excerpts is several passages. The marker between
+    # them is not text of the source.
+    if not any(wanted in normalize_ws(part) for d in matching for part in d["text"].split(OMISSION_MARK)):
         return "quote does not appear verbatim in the document it names"
     return None
 
@@ -203,6 +206,10 @@ def validate_draft(
         if errors:
             problems.append(f"requires[{index}] {request!r} is outside the fact catalogue: {errors[0]}")
             continue
+        errors = draft_request_errors(request)
+        if errors:
+            problems.append(f"requires[{index}] {request!r} is not allowed in a draft: {errors[0]}")
+            continue
         rid = request_id(request)
         if request["fact"] == "kv":
             if formats.setdefault(request["path"], request["format"]) != request["format"]:
@@ -286,6 +293,10 @@ def _field(name: str, a: Any, b: Any, blocking: bool = True) -> dict[str, Any]:
     return {"field": name, "status": status, "a": a, "b": b}
 
 
+def _requests(draft: dict[str, Any]) -> list[str]:
+    return sorted(canonical_json(clean_request(r)).decode("utf-8") for r in draft["requires"])
+
+
 def compare_drafts(a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any]:
     """Field-by-field comparison of two cleaned drafts.
 
@@ -309,7 +320,8 @@ def compare_drafts(a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any]:
         _field("exposure.present", a["exposure"] is not None, b["exposure"] is not None),
         _field("exposure.expr", expr(a["exposure"]), expr(b["exposure"])),
         _field("exposure.origin", (a["exposure"] or {}).get("origin"), (b["exposure"] or {}).get("origin")),
-        _field("requires", sorted(request_id(r) for r in a["requires"]), sorted(request_id(r) for r in b["requires"])),
+        # The whole request, not its id: the kv format decides how a file is read.
+        _field("requires", _requests(a), _requests(b)),
         _field("mitigations.expr", sorted(mitigations(a)), sorted(mitigations(b))),
         _field("mitigations.origin", mitigations(a), mitigations(b)),
         _field(
@@ -350,7 +362,12 @@ def extract(
     catalogue = catalogue or load_catalogue()
     layout = WorkDir(Path(work)).cve(cve_id)
     evidence = load_evidence(work, cve_id)
-    documents = evidence.documents()
+    # Quotes are checked against what the model was given. A quote from a
+    # document that was left out cannot have been read there.
+    available = evidence.documents()
+    documents, left_out = select_documents(available)
+    if not documents:
+        raise PipelineError(f"{cve_id}: the evidence bundle has no text to read")
     layout.extract.mkdir(parents=True, exist_ok=True)
     for stale in (layout.extraction, layout.agreement, layout.extract_status):
         if stale.exists():
@@ -360,7 +377,7 @@ def extract(
     reasons: list[str] = []
     for sample, label in enumerate(RUN_LABELS):
         request = build_request(
-            cve_id, documents, catalogue, model=model, effort=effort, max_tokens=max_tokens, sample=sample
+            cve_id, available, catalogue, model=model, effort=effort, max_tokens=max_tokens, sample=sample
         )
         result: ModelResult = backend.complete(request)
         clean, problems = (None, [f"model call did not produce a draft: {result.status}: {result.detail}"])
@@ -371,6 +388,7 @@ def extract(
             "run": label,
             "request_key": request.key(),
             "prompt_version": PROMPT_VERSION,
+            "evidence_sha256": evidence.documents_sha256(),
             "result": result.to_dict(),
             "problems": problems,
             "clean": clean,
@@ -386,6 +404,12 @@ def extract(
         "requested_model": model,
         "status": STATUS_FAILED,
         "reasons": reasons,
+        "evidence": {
+            "sha256": evidence.documents_sha256(),
+            "sent": [d["url"] for d in documents],
+            "excerpts": [d["url"] for d in documents if d["total_chars"] > len(d["text"])],
+            "left_out": [d["url"] for d in left_out],
+        },
     }
     if not reasons:
         agreement = compare_drafts(runs["a"]["clean"], runs["b"]["clean"])
@@ -413,10 +437,30 @@ def _write_extraction(layout, runs: dict[str, dict[str, Any]], chosen: str, back
             "model": result.get("model", ""),
             "fallback_used": bool(result.get("fallback_used")),
             "accepted_run": chosen,
+            "evidence_sha256": runs[chosen].get("evidence_sha256", ""),
             "request_keys": [runs[label]["request_key"] for label in RUN_LABELS if label in runs],
             "output": runs[chosen]["clean"],
         },
     )
+
+
+def check_accepted(cve_id: str, run: dict[str, Any], evidence: Evidence) -> dict[str, Any]:
+    """The draft of a recorded run, checked again against the evidence as it is now.
+
+    The files of the work directory can change between two stages: research
+    may have been run again, or a file may have been edited. A quote that is
+    no longer in the evidence, or an expression that no check has seen, must
+    not reach a detection. Returns the cleaned draft.
+    """
+    if run.get("evidence_sha256") != evidence.documents_sha256():
+        raise PipelineError(f"{cve_id}: the evidence changed after the draft was made; run vforge extract again")
+    documents, _ = select_documents(evidence.documents())
+    clean, problems = validate_draft((run.get("result") or {}).get("output"), documents, load_catalogue())
+    if clean is None:
+        raise PipelineError(f"{cve_id}: the recorded draft no longer passes its checks: " + "; ".join(problems[:3]))
+    if clean != run.get("clean"):
+        raise PipelineError(f"{cve_id}: the recorded draft was changed after it was checked; run vforge extract again")
+    return clean
 
 
 def accept_run(work: Path, cve_id: str, label: str, reviewer: str) -> dict[str, Any]:
@@ -439,6 +483,7 @@ def accept_run(work: Path, cve_id: str, label: str, reviewer: str) -> dict[str, 
         raise PipelineError(f"{layout.run_file(label)} does not exist; run vforge extract first")
     if runs[label]["problems"] or runs[label]["clean"] is None:
         raise PipelineError(f"run {label} failed its checks and cannot be accepted: {runs[label]['problems'][:3]}")
+    check_accepted(cve_id, runs[label], load_evidence(work, cve_id))
     status_doc = read_json(layout.extract_status) if layout.extract_status.is_file() else {"cve": cve_id}
     status_doc.update(status=STATUS_ACCEPTED, accepted_run=label, accepted_by=reviewer.strip())
     _write_extraction(layout, runs, label, str(status_doc.get("backend", "")))

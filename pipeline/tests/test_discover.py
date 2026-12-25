@@ -143,6 +143,33 @@ def test_delta_log_matches_records_against_the_scope(work, scope):
     assert read_json(work / "state.json") == {"delta_last_fetch_time": "2026-12-24T10:30:00.000Z"}
 
 
+def test_a_record_that_breaks_the_parser_does_not_stop_the_feed(work, scope, monkeypatch):
+    """The mark moves on, or one odd record would end discovery for good."""
+    log = [delta_run(20, new=["CVE-2099-0001", "CVE-2099-0002"])]
+    bad = record("CVE-2099-0001", "OpenBSD", "OpenSSH")
+    fetcher = delta_fetcher(log, {"CVE-2099-0001": bad, "CVE-2099-0002": record("CVE-2099-0002", "OpenBSD", "OpenSSH")})
+    fetcher.extra[config.CVE_RECORD_URL.format(id="CVE-2099-0001")] = {"body": b"[" * 100_000}
+    result = discover(work, source="delta", scope=scope, fetcher=fetcher)
+    assert ids(result) == ["CVE-2099-0002"] and [e["id"] for e in result["errors"]] == ["CVE-2099-0001"]
+
+    from vforge.feeds import cve as cve_feed
+
+    real = cve_feed.parse_cve_record
+
+    def fragile(document):
+        parsed = real(document)
+        if parsed.id == "CVE-2099-0001":
+            raise AttributeError("'str' object has no attribute 'get'")
+        return parsed
+
+    monkeypatch.setattr(cve_feed, "parse_cve_record", fragile)
+    del fetcher.extra[config.CVE_RECORD_URL.format(id="CVE-2099-0001")]
+    fetcher.extra[config.CVE_RECORD_URL.format(id="CVE-2099-0001")] = {"body": json.dumps(bad).encode()}
+    result = discover(work, source="delta", scope=scope, fetcher=fetcher, since="2026-12-24T10:00:00.000Z")
+    assert ids(result) == ["CVE-2099-0002"] and "unexpected AttributeError" in result["errors"][0]["error"]
+    assert read_json(work / "state.json")["delta_last_fetch_time"] == log[0]["fetchTime"]
+
+
 def test_the_next_delta_run_continues_after_the_mark(work, scope):
     records = {i: record(i, "OpenBSD", "OpenSSH") for i in ("CVE-2099-0001", "CVE-2099-0002")}
     first = [delta_run(10, new=["CVE-2099-0001"])]

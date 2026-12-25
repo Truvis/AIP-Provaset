@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from . import config, schemas
-from .feeds import alpine, debian, osv, redhat
+from .feeds import alpine, debian, osv, redhat, skip
 from .feeds import cve as cve_feed
 from .research import (
     KIND_ALPINE,
@@ -39,11 +39,12 @@ def _release_parts(release: str) -> list[int]:
 def _sort_key(row: dict[str, Any]) -> tuple:
     """Distribution rows first, a minor release before its major release, product rows last.
 
-    The scanner lets the first matching row decide, and "9" also matches a
-    host on 9.2, so the more specific row has to come first.
+    Among rows for one package the scanner lets the first match decide, and
+    "9" also matches a host on 9.2, so the more specific row has to come
+    first. Rows for different packages do not hide each other.
     """
     if row["ecosystem"] == "product":
-        return (9, 0, 0, [], row["package"])
+        return (9, 0, 0, _release_parts(row["introduced"] or "0"), row["package"])
     parts = _release_parts(row["release"])
     order = _DISTRO_ORDER.get(row["distro"], 8)
     specific_first = -len(parts) if row["distro"] == "rhel" else 0
@@ -74,6 +75,32 @@ def assign_ids(rows: list[dict[str, Any]]) -> None:
         row["id"] = final
 
 
+def _in_scope(rows: list[dict[str, Any]], scope: Scope) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+    """Keep the rows of packages in scope when the CVE affects one of them.
+
+    One CVE can list dozens of packages. The condition that is drafted later
+    is about the software in scope, and it says nothing about the others: a
+    detection for nginx with a row for haproxy would judge haproxy by the
+    nginx configuration. Without any package in scope, which happens for an id
+    given by hand, every row stays.
+    """
+    if not any(row["ecosystem"] != "product" and scope.has_package(row["package"]) for row in rows):
+        return rows, []
+    kept: list[dict[str, Any]] = []
+    left_out: dict[tuple[str, str], int] = {}
+    for row in rows:
+        if row["ecosystem"] == "product" or scope.has_package(row["package"]):
+            kept.append(row)
+        else:
+            key = (row["source"]["name"], row["package"])
+            left_out[key] = left_out.get(key, 0) + 1
+    skipped = [
+        skip(source, package, f"the CVE affects this package too and it is not in scope: {count} rows left out")
+        for (source, package), count in sorted(left_out.items())
+    ]
+    return kept, skipped
+
+
 def build_rows(evidence: Evidence, scope: Scope) -> dict[str, Any]:
     """Rows, skipped feed items and hints for one evidence bundle. A pure function of the bundle."""
     cve_id = evidence.cve
@@ -87,7 +114,7 @@ def build_rows(evidence: Evidence, scope: Scope) -> dict[str, Any]:
         skipped += skips
 
     for item in evidence.items(KIND_OSV):
-        new, skips, hints = osv.rows_from(cve_id, evidence.data(item) or {}, item["url"])
+        new, skips, hints = osv.rows_from(cve_id, evidence.data(item) or {}, item["url"], scope.ubuntu_releases)
         rows += new
         skipped += skips
         for package, names in hints.items():
@@ -110,6 +137,8 @@ def build_rows(evidence: Evidence, scope: Scope) -> dict[str, Any]:
         rows += new
         skipped += skips
 
+    rows, out_of_scope = _in_scope(rows, scope)
+    skipped += out_of_scope
     rows.sort(key=_sort_key)
     assign_ids(rows)
 

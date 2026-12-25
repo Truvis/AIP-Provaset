@@ -10,6 +10,7 @@ A YAML document, for example:
       - name: nginx              # a product the scanner has a version command for
         match: [nginx]
     alpine_releases: ["3.20", "3.21", "3.22"]
+    ubuntu_releases: ["22.04", "24.04"]   # releases that should have a row
     advisory_hosts: []           # extra hosts advisory pages may be fetched from
     extra_advisories:            # vendor bulletins that no structured record links to
       CVE-2024-47176:
@@ -25,17 +26,16 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
 
 import yaml
 
-from .config import DEFAULT_ALPINE_RELEASES, host_is_denied
-from .util import PipelineError, is_cve_id
+from .config import DEFAULT_ALPINE_RELEASES, DEFAULT_UBUNTU_RELEASES, host_is_denied
+from .util import PipelineError, is_cve_id, split_url
 
 _NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9+._-]{0,127}$")
 _HOST_RE = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$")
 _RELEASE_RE = re.compile(r"^[0-9]+\.[0-9]+$")
-_TOP_KEYS = {"packages", "products", "alpine_releases", "advisory_hosts", "extra_advisories"}
+_TOP_KEYS = {"packages", "products", "alpine_releases", "ubuntu_releases", "advisory_hosts", "extra_advisories"}
 _ENTRY_KEYS = {"name", "match", "binaries"}
 
 
@@ -59,6 +59,7 @@ class Scope:
     packages: tuple[ScopeEntry, ...] = ()
     products: tuple[ScopeEntry, ...] = ()
     alpine_releases: tuple[str, ...] = DEFAULT_ALPINE_RELEASES
+    ubuntu_releases: tuple[str, ...] = DEFAULT_UBUNTU_RELEASES
     advisory_hosts: tuple[str, ...] = ()
     extra_advisories: dict[str, tuple[str, ...]] = field(default_factory=dict)
     path: str = ""
@@ -74,6 +75,10 @@ class Scope:
             if entry.name == package:
                 return entry.binaries
         return ()
+
+    def has_package(self, package: str) -> bool:
+        """True when the scope names this source package."""
+        return any(entry.name == package for entry in self.packages)
 
     def product_matches(self) -> dict[str, list[str]]:
         return {entry.name: list(entry.match) for entry in self.products}
@@ -118,11 +123,13 @@ def parse_scope(document: Any, source: str = "scope") -> Scope:
     if unknown:
         raise PipelineError(f"{source}: unknown keys {sorted(unknown)}")
 
-    releases = document.get("alpine_releases")
-    if releases is None:
-        releases = list(DEFAULT_ALPINE_RELEASES)
-    if not isinstance(releases, list) or not all(isinstance(r, str) and _RELEASE_RE.match(r) for r in releases):
-        raise PipelineError(f'{source}: alpine_releases must be a list of strings such as "3.20"')
+    def release_list(key: str, default: tuple[str, ...], example: str) -> tuple[str, ...]:
+        releases = document.get(key)
+        if releases is None:
+            return default
+        if not isinstance(releases, list) or not all(isinstance(r, str) and _RELEASE_RE.match(r) for r in releases):
+            raise PipelineError(f'{source}: {key} must be a list of strings such as "{example}"')
+        return tuple(releases)
 
     hosts = document.get("advisory_hosts") or []
     if not isinstance(hosts, list):
@@ -143,8 +150,8 @@ def parse_scope(document: Any, source: str = "scope") -> Scope:
         if not isinstance(urls, list) or not all(isinstance(u, str) for u in urls):
             raise PipelineError(f"{source}: extra_advisories[{cve_id}] must be a list of URLs")
         for url in urls:
-            parts = urlsplit(url)
-            if parts.scheme != "https" or not parts.hostname:
+            parts = split_url(url)
+            if parts is None or parts.scheme != "https" or not parts.hostname:
                 raise PipelineError(f"{source}: extra advisory {url!r} is not an https URL")
             if host_is_denied(parts.hostname):
                 raise PipelineError(f"{source}: extra advisory {url!r} is excluded by the clean-room rule")
@@ -153,7 +160,8 @@ def parse_scope(document: Any, source: str = "scope") -> Scope:
     return Scope(
         packages=_entries(document.get("packages"), "packages", source),
         products=_entries(document.get("products"), "products", source),
-        alpine_releases=tuple(releases),
+        alpine_releases=release_list("alpine_releases", DEFAULT_ALPINE_RELEASES, "3.20"),
+        ubuntu_releases=release_list("ubuntu_releases", DEFAULT_UBUNTU_RELEASES, "24.04"),
         advisory_hosts=tuple(hosts),
         extra_advisories=extra,
         path=source,

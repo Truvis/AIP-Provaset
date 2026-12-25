@@ -5,7 +5,7 @@ shape them:
 
 - The fact names and kv formats are enumerations read from
   schema/facts.schema.json, so the response schema itself is limited to the
-  catalogue.
+  catalogue. The product fact is left out, because it only carries a version.
 - No field is a dictionary. Structured outputs cannot express free-form keys,
   so maps (kv files, sshd settings, units) are lists of named items here and
   are turned into the facts shape when a detection is assembled.
@@ -20,7 +20,7 @@ from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, create_model
 
-from .catalogue import Catalogue
+from .catalogue import Catalogue, draft_facts
 
 VERDICTS = ("exposed", "affected_not_exposed", "affected_exposure_unknown")
 
@@ -123,7 +123,7 @@ class Scenario(_Strict):
 @lru_cache(maxsize=4)
 def output_model(catalogue: Catalogue) -> type[BaseModel]:
     """The top-level output model, with the fact enumeration taken from the schema file."""
-    fact_name = Literal[catalogue.fact_names]  # type: ignore[valid-type]
+    fact_name = Literal[draft_facts(catalogue)]  # type: ignore[valid-type]
     kv_format = Literal[catalogue.kv_formats]  # type: ignore[valid-type]
     fact_request = create_model(
         "FactRequestDraft",

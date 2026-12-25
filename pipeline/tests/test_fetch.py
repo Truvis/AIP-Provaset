@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import gzip
+import tracemalloc
 from datetime import datetime, timedelta, timezone
 
 import httpx
 import pytest
 
 from vforge.config import HostPolicy, host_is_denied
-from vforge.fetch import PURPOSE_ADVISORY, PURPOSE_FEED, FetchError, HttpFetcher, check_url, normalise_url
+from vforge.fetch import PURPOSE_ADVISORY, PURPOSE_FEED, FetchError, FetchResult, HttpFetcher, check_url, normalise_url
 from vforge.util import sha256_hex
 
 FEED = "https://api.osv.dev/v1/vulns/UBUNTU-CVE-2024-6387"
@@ -19,7 +21,9 @@ def make(handler, tmp_path=None, **kwargs):
 
     def wrapped(request: httpx.Request) -> httpx.Response:
         calls.append(str(request.url))
-        return handler(request)
+        answer = handler(request)
+        # As from a network: the body has not been read or decoded yet.
+        return httpx.Response(answer.status_code, headers=answer.headers, stream=answer.stream)
 
     fetcher = HttpFetcher(
         HostPolicy(), tmp_path / "cache" if tmp_path else None, transport=httpx.MockTransport(wrapped), **kwargs
@@ -194,3 +198,115 @@ def test_offline_serves_the_cache_at_any_age_and_never_connects(tmp_path):
     assert offline_calls == [] and len(calls) == 1
     with pytest.raises(ValueError):
         HttpFetcher(HostPolicy(), tmp_path, offline=True, refresh=True)
+
+
+# --- what the policy judges is what is requested ------------------------------------------------
+
+
+LISTS = "https://lists.debian.org/debian-lts-announce/2023/10/msg00020.html"
+
+
+@pytest.mark.parametrize("path", [
+    "debian-lts-announce/../debian-user/2024/01/msg1.html", "debian-lts-announce/./x", "debian-lts-announce/%2e%2e/debian-user/x",
+    "debian-lts-announce/%2E./debian-user/x", "debian-lts-announce/..%2fdebian-user/x", "debian-lts-announce/%252e%252e/debian-user/x",
+    "debian-lts-announce/..\\debian-user/x",
+])
+def test_a_path_that_climbs_out_of_a_rule_is_refused(tmp_path, path):
+    """The HTTP client resolves dot segments after the check, so the rule has to see through them."""
+    fetcher, calls = make(lambda request: httpx.Response(200, content=b"x"), tmp_path)
+    check_url(LISTS, HostPolicy(), PURPOSE_ADVISORY)
+    with pytest.raises(FetchError) as caught:
+        fetcher.get(f"https://lists.debian.org/{path}", max_bytes=1000, purpose=PURPOSE_ADVISORY)
+    assert caught.value.kind == "url" and calls == []
+
+
+@pytest.mark.parametrize("target, kind", [
+    ("https://lists.debian.org/debian-user/2024/01/msg00001.html", "redirect_host"),
+    ("https://ubuntu.com/pricing", "redirect_host"),
+    ("https://github.com/acme/app/raw/main/file", "redirect_host"),
+    ("/debian-lts-announce/../debian-user/x", "redirect_host"),
+])
+def test_a_redirect_has_to_match_a_path_rule_too(tmp_path, target, kind):
+    fetcher, calls = make(lambda request: httpx.Response(302, headers={"location": target}), tmp_path)
+    with pytest.raises(FetchError) as caught:
+        fetcher.get(LISTS, max_bytes=1000, purpose=PURPOSE_ADVISORY)
+    assert caught.value.kind == kind and calls == [LISTS]
+
+
+def test_a_cached_redirect_is_judged_by_the_policy_of_today(tmp_path):
+    def handler(request):
+        if request.url.host == "ubuntu.com":
+            return httpx.Response(302, headers={"location": "https://advisories.example.org/x"})
+        return httpx.Response(200, content=b"text", headers={"content-type": "text/plain"})
+
+    url = "https://ubuntu.com/security/notices/USN-1-1"
+    wide = HttpFetcher(HostPolicy(extra_advisory_hosts=("advisories.example.org",)), tmp_path / "cache", transport=httpx.MockTransport(handler))
+    # The transport of this test returns read responses; only the cache matters here.
+    wide._to_cache(FetchResult(url=url, final_url="https://advisories.example.org/x", status=200, content_type="text/plain", body=b"text",
+                               fetched_at="2026-12-25T00:00:00Z", sha256=sha256_hex(b"text")))
+    assert wide.get(url, max_bytes=100, purpose=PURPOSE_ADVISORY).final_url == "https://advisories.example.org/x"
+    narrow = HttpFetcher(HostPolicy(), tmp_path / "cache", offline=True)
+    with pytest.raises(FetchError) as caught:
+        narrow.get(url, max_bytes=100, purpose=PURPOSE_ADVISORY)
+    assert caught.value.kind == "redirect_host"
+
+
+@pytest.mark.parametrize("url", [
+    "https://[broken/", "https://ubuntu.com:99999/security/notices/USN-1-1", "https://ubuntu.com:abc/x", "https://\u2100.example/x",
+    "https://ubuntu.com/security/notices/USN-1-1\x00", "https://" + "a" * 70 + ".example/x", "https://xn--\u00e4.example/",
+])
+def test_an_unusable_url_is_a_fetch_error(tmp_path, url):
+    fetcher, calls = make(lambda request: httpx.Response(200, content=b"x"), tmp_path)
+    with pytest.raises(FetchError):
+        fetcher.get(url, max_bytes=1000, purpose=PURPOSE_ADVISORY)
+    assert calls == []
+
+
+@pytest.mark.parametrize("location", ["https://[broken/", "https://ubuntu.com:99999/", "https://\u2100.example/".encode().decode("latin-1")])
+def test_an_unusable_redirect_is_a_fetch_error(tmp_path, location):
+    fetcher, _ = make(lambda request: httpx.Response(302, headers={"location": location.encode("latin-1", "replace")}), tmp_path)
+    with pytest.raises(FetchError):
+        fetcher.get("https://ubuntu.com/security/notices/USN-1-1", max_bytes=1000, purpose=PURPOSE_ADVISORY)
+
+
+# --- compressed bodies ----------------------------------------------------------------------------
+
+
+def coded(body, coding):
+    return lambda request: httpx.Response(200, stream=httpx.ByteStream(body), headers={"content-encoding": coding})
+
+
+def test_gzip_is_decoded_and_hashed_after_decoding(tmp_path):
+    plain = b'{"a": 1}' * 100
+    for body in (gzip.compress(plain), gzip.compress(plain[:300]) + gzip.compress(plain[300:])):
+        fetcher, _ = make(coded(body, "gzip"))
+        result = fetcher.get(FEED, max_bytes=1000, purpose=PURPOSE_FEED)
+        assert result.body == plain and result.sha256 == sha256_hex(plain)
+
+
+def test_a_compressed_bomb_stays_within_the_cap():
+    """200 MB of zeros in 200 KB. Decoding stops at the cap instead of after the fact."""
+    bomb = gzip.compress(b"\0" * 200_000_000, 1)
+    assert len(bomb) < 2_000_000
+    fetcher, _ = make(coded(bomb, "gzip"))
+    tracemalloc.start()
+    try:
+        with pytest.raises(FetchError) as caught:
+            fetcher.get(FEED, max_bytes=2_000_000, purpose=PURPOSE_FEED)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert caught.value.kind == "too_large" and peak < 20_000_000
+
+
+@pytest.mark.parametrize("body, coding", [
+    (gzip.compress(gzip.compress(b"\0" * 1000)), "gzip, gzip"),  # a layer in a layer
+    (b"x", "br"), (b"x", "deflate"), (b"x", "zstd"),
+    (b"not gzip at all", "gzip"),
+    (gzip.compress(b"x" * 1000)[:-9], "gzip"),
+])
+def test_other_codings_and_damaged_bodies_are_refused(body, coding):
+    fetcher, _ = make(coded(body, coding))
+    with pytest.raises(FetchError) as caught:
+        fetcher.get(FEED, max_bytes=100_000, purpose=PURPOSE_FEED)
+    assert caught.value.kind == "encoding"

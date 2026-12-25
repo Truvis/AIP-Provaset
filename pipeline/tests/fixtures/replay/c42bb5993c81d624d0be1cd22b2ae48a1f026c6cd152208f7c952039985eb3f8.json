@@ -1,40 +1,36 @@
 {
-  "key": "4fadec15a75b464f82381f6b4c97c0052260b1b2627c10cfcce944c38298c0ce",
+  "key": "c42bb5993c81d624d0be1cd22b2ae48a1f026c6cd152208f7c952039985eb3f8",
   "label": "CVE-2024-47176",
-  "sample": 1,
+  "sample": 0,
   "model": "claude-opus-5-6",
-  "prompt_version": "2026-12-24.1",
+  "prompt_version": "2026-12-25.1",
   "recorded_from": "authored",
   "result": {
     "status": "ok",
     "output": {
       "requires": [
         {
-          "fact": "kv",
-          "name": null,
-          "path": "/etc/cups/cups-browsed.conf",
-          "format": "space",
-          "key": null
-        },
-        {
           "fact": "unit",
           "name": "cups-browsed.service",
           "path": null,
           "format": null,
           "key": null
+        },
+        {
+          "fact": "kv",
+          "name": null,
+          "path": "/etc/cups/cups-browsed.conf",
+          "format": "space",
+          "key": null
         }
       ],
       "exposure": {
-        "expr": "(unit[\"cups-browsed.service\"].enabled||unit[\"cups-browsed.service\"].active) &&\n  ( !(\"browseremoteprotocols\" in kv[\"/etc/cups/cups-browsed.conf\"]) || \"cups\" in kv[\"/etc/cups/cups-browsed.conf\"][\"browseremoteprotocols\"] )",
-        "description": "The cups-browsed service is enabled or active and the legacy CUPS browsing protocol is on (explicitly, or by default)",
+        "expr": "(unit[\"cups-browsed.service\"].enabled || unit[\"cups-browsed.service\"].active) && (!(\"browseremoteprotocols\" in kv[\"/etc/cups/cups-browsed.conf\"]) || \"cups\" in kv[\"/etc/cups/cups-browsed.conf\"][\"browseremoteprotocols\"])",
+        "description": "cups-browsed is enabled or running, and BrowseRemoteProtocols includes cups or is left at its default",
         "origin": "quoted",
         "evidence": [
           {
-            "quote": "If this directive has the value “cups” in the configuration file, the system is vulnerable.",
-            "url": "https://access.redhat.com/security/vulnerabilities/RHSB-2024-002"
-          },
-          {
-            "quote": "To achieve a successful attack, the victim must have the cups-browsed service running, which scans for available printers.",
+            "quote": "If systemctl indicates that the service is “running” or “enabled”, examine /etc/cups/cups-browsed.conf and search for the “BrowseRemoteProtocols” directive. If this directive has the value “cups” in the configuration file, the system is vulnerable.",
             "url": "https://access.redhat.com/security/vulnerabilities/RHSB-2024-002"
           },
           {
@@ -46,14 +42,14 @@
       "mitigations": [],
       "scenarios": [
         {
-          "name": "shipped configuration, service enabled",
+          "name": "cups-browsed enabled with the legacy cups protocol",
           "expect": "exposed",
           "facts": {
             "unit": [
               {
                 "name": "cups-browsed.service",
                 "enabled": true,
-                "active": false
+                "active": true
               }
             ],
             "listeners": null,
@@ -80,7 +76,33 @@
           "unknown": []
         },
         {
-          "name": "mitigated example from the bulletin",
+          "name": "cups-browsed enabled and BrowseRemoteProtocols not set",
+          "expect": "exposed",
+          "facts": {
+            "unit": [
+              {
+                "name": "cups-browsed.service",
+                "enabled": true,
+                "active": true
+              }
+            ],
+            "listeners": null,
+            "sshd": null,
+            "nginx": null,
+            "kv": [
+              {
+                "path": "/etc/cups/cups-browsed.conf",
+                "entries": []
+              }
+            ],
+            "file": [],
+            "sysctl": [],
+            "proc": []
+          },
+          "unknown": []
+        },
+        {
+          "name": "BrowseRemoteProtocols none",
           "expect": "affected_not_exposed",
           "facts": {
             "unit": [
@@ -113,7 +135,7 @@
           "unknown": []
         },
         {
-          "name": "service disabled",
+          "name": "cups-browsed disabled and stopped",
           "expect": "affected_not_exposed",
           "facts": {
             "unit": [
@@ -147,30 +169,43 @@
           "unknown": []
         },
         {
-          "name": "configuration file unreadable",
+          "name": "offline image, unit disabled, running state unknown",
           "expect": "affected_exposure_unknown",
           "facts": {
             "unit": [
               {
                 "name": "cups-browsed.service",
-                "enabled": true,
-                "active": true
+                "enabled": false,
+                "active": null
               }
             ],
             "listeners": null,
             "sshd": null,
             "nginx": null,
-            "kv": [],
+            "kv": [
+              {
+                "path": "/etc/cups/cups-browsed.conf",
+                "entries": [
+                  {
+                    "key": "browseremoteprotocols",
+                    "tokens": [
+                      "dnssd",
+                      "cups"
+                    ]
+                  }
+                ]
+              }
+            ],
             "file": [],
             "sysctl": [],
             "proc": []
           },
           "unknown": [
-            "kv./etc/cups/cups-browsed.conf"
+            "unit.cups-browsed.service.active"
           ]
         }
       ],
-      "notes": "A firewall on UDP 631 is named as a barrier but cannot be collected."
+      "notes": "The Ubuntu article says a firewall or NAT router that blocks UDP port 631 prevents the remote attack. The catalogue has no firewall fact, so that barrier is not part of the draft."
     },
     "model": "authored-fixture (written by the build agent, not an API response)",
     "backend": "authored",

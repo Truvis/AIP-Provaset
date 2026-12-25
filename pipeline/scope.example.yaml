@@ -37,12 +37,14 @@ packages:
     binaries: [openssl]
 products:
   - name: nginx
-    match: [nginx]
+    match: [nginx, nginx open source]
   - name: openssh
     match: [openssh]
   - name: httpd
     match: [apache http server, httpd]
 alpine_releases: ["3.22", "3.23", "3.24", "3.25"]
+# Releases that should have a row. One the feed does not mention is reported.
+ubuntu_releases: ["22.04", "24.04", "26.04"]
 advisory_hosts: []
 # Vendor bulletins that no structured record links to, by CVE id. The host
 # must be on the advisory allowlist or in advisory_hosts above.

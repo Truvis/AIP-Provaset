@@ -1,9 +1,9 @@
 {
-  "key": "4b306440f0dbde62f0d31d3dbf647778745d819c34b25fe36a73ae9a6525ed7d",
+  "key": "3fdf65f00e9284d8c9949b69b1767f878e5ddb91ffaaa324a097849902e19fb9",
   "label": "CVE-2021-23017",
-  "sample": 1,
+  "sample": 0,
   "model": "claude-opus-5-6",
-  "prompt_version": "2026-12-24.1",
+  "prompt_version": "2026-12-25.1",
   "recorded_from": "authored",
   "result": {
     "status": "ok",
@@ -18,12 +18,12 @@
         }
       ],
       "exposure": {
-        "expr": "nginx_has( 'resolver' )",
-        "description": "A resolver directive is configured in nginx",
+        "expr": "nginx_has(\"resolver\")",
+        "description": "The nginx configuration uses the resolver directive",
         "origin": "quoted",
         "evidence": [
           {
-            "quote": "The issue only affects nginx if the \"resolver\" directive is used in the configuration file. Further, the attack is only possible if an attacker is able to forge UDP packets from the DNS server.",
+            "quote": "The issue only affects nginx if the \"resolver\" directive is used in the configuration file.",
             "url": "https://mailman.nginx.org/pipermail/nginx-announce/2021/000300.html"
           }
         ]
@@ -31,7 +31,7 @@
       "mitigations": [],
       "scenarios": [
         {
-          "name": "resolver set in a server block",
+          "name": "resolver directive present",
           "expect": "exposed",
           "facts": {
             "unit": [],
@@ -41,10 +41,49 @@
               "modules": [],
               "directives": [
                 {
+                  "name": "worker_processes",
+                  "args": [
+                    "auto"
+                  ],
+                  "context": "main"
+                },
+                {
                   "name": "resolver",
                   "args": [
-                    "10.0.0.2",
-                    "valid=30s"
+                    "127.0.0.53"
+                  ],
+                  "context": "http"
+                }
+              ]
+            },
+            "kv": [],
+            "file": [],
+            "sysctl": [],
+            "proc": []
+          },
+          "unknown": []
+        },
+        {
+          "name": "no resolver directive",
+          "expect": "affected_not_exposed",
+          "facts": {
+            "unit": [],
+            "listeners": null,
+            "sshd": null,
+            "nginx": {
+              "modules": [],
+              "directives": [
+                {
+                  "name": "worker_processes",
+                  "args": [
+                    "auto"
+                  ],
+                  "context": "main"
+                },
+                {
+                  "name": "listen",
+                  "args": [
+                    "80"
                   ],
                   "context": "http/server"
                 }
@@ -58,33 +97,7 @@
           "unknown": []
         },
         {
-          "name": "static upstreams only",
-          "expect": "affected_not_exposed",
-          "facts": {
-            "unit": [],
-            "listeners": null,
-            "sshd": null,
-            "nginx": {
-              "modules": [],
-              "directives": [
-                {
-                  "name": "proxy_pass",
-                  "args": [
-                    "http://127.0.0.1:8080"
-                  ],
-                  "context": "http/server/location"
-                }
-              ]
-            },
-            "kv": [],
-            "file": [],
-            "sysctl": [],
-            "proc": []
-          },
-          "unknown": []
-        },
-        {
-          "name": "configuration unknown",
+          "name": "nginx configuration could not be read",
           "expect": "affected_exposure_unknown",
           "facts": {
             "unit": [],
@@ -101,7 +114,7 @@
           ]
         }
       ],
-      "notes": "Forging DNS responses is a precondition that cannot be collected from the host."
+      "notes": "The advisory adds that the attacker must be able to forge UDP packets from the DNS server. The catalogue has no fact for that network position."
     },
     "model": "authored-fixture (written by the build agent, not an API response)",
     "backend": "authored",

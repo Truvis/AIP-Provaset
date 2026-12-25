@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 
+import pytest
 from conftest import CVES, fixture_json
 
 from vforge import config
@@ -81,21 +82,63 @@ def test_product_rows_need_an_exclusive_upper_bound():
     assert skipped == []
 
 
-def test_product_rows_refuse_free_text_and_multiple_ranges():
+def _record(*affected):
+    document = {"cveMetadata": {"cveId": "CVE-2099-0002", "state": "PUBLISHED"}, "containers": {"cna": {"affected": list(affected)}}}
+    return cve_feed.parse_cve_record(document)
+
+
+def _ranges(rows):
+    return [(r["introduced"], r["fixed"]) for r in rows]
+
+
+def test_product_rows_refuse_free_text():
     record = cve_feed.parse_cve_record(_cve("CVE-2021-23017"))
     rows, skipped = cve_feed.product_rows(record, {"nginx": ["nginx web server, nginx plus"]}, "https://example.org/r")
     assert rows == [] and len(skipped) == 1
 
-    document = {
-        "cveMetadata": {"cveId": "CVE-2099-0002", "state": "PUBLISHED"},
-        "containers": {"cna": {"affected": [{"product": "nginx", "versions": [
-            {"version": "1.20.0", "lessThan": "1.20.2", "status": "affected"},
-            {"version": "1.21.0", "lessThan": "1.21.4", "status": "affected"},
-        ]}]}},
-    }
-    rows, skipped = cve_feed.product_rows(cve_feed.parse_cve_record(document), {"nginx": ["nginx"]}, "https://example.org/r")
-    assert rows == []
-    assert "2 version ranges" in skipped[0]["reason"]
+
+def test_several_ranges_of_one_product_are_several_rows():
+    record = _record({"product": "nginx", "versions": [
+        {"version": "1.20.0", "lessThan": "1.20.2", "status": "affected"},
+        {"version": "1.21.0", "lessThan": "1.21.4", "status": "affected"},
+        {"version": "1.21.0", "lessThan": "1.21.4", "status": "affected"},
+    ]})
+    rows, skipped = cve_feed.product_rows(record, {"nginx": ["nginx"]}, "https://example.org/r")
+    assert _ranges(rows) == [("1.20.0", "1.20.2"), ("1.21.0", "1.21.4")] and skipped == []
+
+
+@pytest.mark.parametrize("version, expected, reason", [
+    # The fix on the stable branch is inside the range that ends with the fix on mainline.
+    ({"version": "1.5.13", "lessThan": "1.27.1", "changes": [{"at": "1.26.2", "status": "unaffected"}]}, [("1.5.13", "1.26.2")], ""),
+    ({"version": "0", "lessThan": "1.27.1", "changes": [{"at": "1.26.2", "status": "unaffected"}, {"at": "1.27.0", "status": "affected"}]},
+     [(None, "1.26.2"), ("1.27.0", "1.27.1")], ""),
+    ({"version": "1.0", "lessThan": "*", "changes": [{"at": "1.2", "status": "unaffected"}]}, [("1.0", "1.2")], ""),
+    ({"version": "1.0", "lessThan": "*", "changes": [{"at": "1.2", "status": "unaffected"}, {"at": "1.4", "status": "affected"}]}, [], "no exclusive upper bound"),
+    ({"version": "1.0", "lessThan": "2.0", "changes": [{"at": "1.2", "status": "unknown"}]}, [], "no usable status"),
+    ({"version": "1.0", "lessThan": "2.0", "changes": "1.2"}, [], "not a list"),
+])
+def test_changes_inside_a_range_are_followed(version, expected, reason):
+    record = _record({"product": "nginx", "versions": [{"status": "affected", **version}]})
+    rows, skipped = cve_feed.product_rows(record, {"nginx": ["nginx"]}, "https://example.org/r")
+    assert _ranges(rows) == expected
+    assert (skipped == []) if not reason else reason in skipped[0]["reason"]
+
+
+def test_the_current_nginx_product_name_is_known_and_a_near_miss_is_listed():
+    from vforge.scope import load_scope
+
+    record = _record(
+        {"vendor": "F5", "product": "NGINX Open Source", "versions": [{"version": "1.25.3", "lessThan": "1.25.4", "status": "affected"}]},
+        {"vendor": "F5", "product": "NGINX Plus", "versions": [{"version": "R30", "lessThan": "R31 P1", "status": "affected"}]},
+    )
+    rows, skipped = cve_feed.product_rows(record, load_scope(None).product_matches(), "https://example.org/r")
+    assert [(r["package"], r["introduced"], r["fixed"]) for r in rows] == [("nginx", "1.25.3", "1.25.4")]
+    assert [s["item"] for s in skipped] == ["NGINX Plus"] and "looks like nginx" in skipped[0]["reason"]
+
+
+def test_a_malformed_reference_url_is_dropped():
+    urls = ["https://[x/", "https://nginx.org:99999/en/security_advisories.html", "https://nginx.org/ok", "not a url", "https://"]
+    assert cve_feed.clean_urls(urls) == (["https://nginx.org/ok"], 0)
 
 
 # --- Debian ----------------------------------------------------------------------
@@ -179,7 +222,7 @@ def test_redhat_module_streams_are_skipped_not_guessed():
     assert all("module stream" in s["reason"] for s in skipped)
 
 
-def test_redhat_conflicting_fixed_versions_give_no_row():
+def test_redhat_two_fixed_builds_for_one_release_give_the_higher_one():
     document = {"affected_release": [
         {"product_name": "Red Hat Enterprise Linux 9", "package": "foo-0:1.0-1.el9"},
         {"product_name": "Red Hat Enterprise Linux 9", "package": "foo-0:1.0-2.el9"},
@@ -194,12 +237,53 @@ def test_redhat_conflicting_fixed_versions_give_no_row():
     ]}
     rows, skipped = redhat.rows_from("CVE-2099-0001", document, "https://example.org/rh")
     assert sorted(_key(rows)) == sorted([
+        ("rhel", "9", "foo", "0:1.0-2.el9", "fixed"),
         ("rhel", "8", "foo", "0:0.9-5.el8", "fixed"),
         ("rhel", "7", "foo", "0:0.5-1.el7", "fixed"),
         ("rhel", "6", "foo", None, "unfixed"),
     ])
     reasons = " | ".join(s["reason"] for s in skipped)
-    assert "conflicting fixed versions" in reasons and "Under investigation" in reasons
+    assert "the row holds the highest fixed version 0:1.0-2.el9; 0:1.0-1.el9 is a fix as well" in reasons
+    assert "Under investigation" in reasons
+
+
+def test_redhat_nghttp2_of_cve_2023_44487():
+    """Two mainline builds as the API lists them. Without a row, RHEL 9 had no answer at all."""
+    document = {"affected_release": [
+        {"product_name": "Red Hat Enterprise Linux 9", "package": "nghttp2-0:1.43.0-5.el9_2.1"},
+        {"product_name": "Red Hat Enterprise Linux 9", "package": "nghttp2-0:1.43.0-5.el9_3.1"},
+        {"product_name": "Red Hat Enterprise Linux 9", "package": "nginx-1:1.20.1-14.el9_2.1"},
+        {"product_name": "Red Hat Enterprise Linux 9", "package": "nginx:1.22-9020020231011100034.9"},
+    ]}
+    rows, skipped = redhat.rows_from("CVE-2023-44487", document, "https://example.org/rh")
+    assert sorted(_key(rows)) == [
+        ("rhel", "9", "nghttp2", "0:1.43.0-5.el9_3.1", "fixed"), ("rhel", "9", "nginx", "1:1.20.1-14.el9_2.1", "fixed"),
+    ]
+    assert any("module stream" in s["reason"] and "nginx:1.22" in s["item"] for s in skipped)
+
+
+@pytest.mark.parametrize("low, high", [
+    ("1.43.0-5.el9_2.1", "1.43.0-5.el9_3.1"), ("0:1.0-9", "0:1.0-10"), ("9:1-1", "10:1-1"), ("2.0-1", "1:1.0-1"),
+    ("1.0~rc1-1", "1.0-1"), ("1.0-1", "1.0^git1-1"), ("1.0^git1-1", "1.0.1-1"), ("1.0a-1", "1.0.1-1"), ("1.0-1.el9", "1.0-1.el9_1"),
+    ("1.0-1.fc1", "1.0-1.1"),
+])
+def test_rpm_order(low, high):
+    from vforge.rpmversion import compare, highest
+
+    assert compare(low, high) == -1 and compare(high, low) == 1 and compare(low, low) == 0
+    assert highest([high, low]) == highest([low, high]) == high
+
+
+def test_an_ubuntu_release_without_an_entry_is_listed():
+    """OSV leaves out a release that is not affected. The scanner then says version_unknown, and the reviewer should know."""
+    document = {"affected": [
+        {"package": {"ecosystem": "Ubuntu:22.04:LTS", "name": "openssh"}, "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "1:8.9p1-3ubuntu0.3"}]}]},
+        {"package": {"ecosystem": "Ubuntu:24.04:LTS", "name": "openssh-ssh1"}, "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}]}]},
+    ]}
+    rows, skipped, _ = osv.rows_from("CVE-2023-38408", document, "https://example.org/osv", ("22.04", "24.04"))
+    assert len(rows) == 2
+    assert [s["item"] for s in skipped] == ["ubuntu 24.04: openssh", "ubuntu 22.04: openssh-ssh1"]
+    assert all("version_unknown" in s["reason"] for s in skipped)
 
 
 def test_redhat_text_and_references():

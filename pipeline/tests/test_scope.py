@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 from conftest import FIXTURES
 
+from vforge import config
 from vforge.scope import DEFAULT_SCOPE_FILE, load_scope, parse_scope
 from vforge.util import PipelineError
 
@@ -62,3 +63,11 @@ def test_unreadable_or_invalid_yaml(tmp_path):
     bad.write_text("packages: [unclosed")
     with pytest.raises(PipelineError, match="not valid YAML"):
         load_scope(bad)
+
+
+def test_ubuntu_releases_and_package_names():
+    scope = parse_scope({"packages": [{"name": "nginx", "match": ["nginx"]}], "ubuntu_releases": ["24.04"]})
+    assert scope.ubuntu_releases == ("24.04",) and parse_scope({"packages": [{"name": "nginx", "match": ["nginx"]}]}).ubuntu_releases == config.DEFAULT_UBUNTU_RELEASES
+    assert scope.has_package("nginx") and not scope.has_package("nginx-mod") and not scope.has_package("haproxy")
+    with pytest.raises(PipelineError, match="ubuntu_releases must be a list"):
+        parse_scope({"packages": [{"name": "nginx", "match": ["nginx"]}], "ubuntu_releases": [24.04]})

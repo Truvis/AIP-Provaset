@@ -141,9 +141,39 @@ def test_prompt_evidence_is_capped(work, scope, monkeypatch):
     documents = load_evidence(work, "CVE-2024-47176").documents()
     monkeypatch.setattr(prompt_module, "MAX_PROMPT_EVIDENCE_CHARS", 4000)
     message = build_user_message("CVE-2024-47176", documents)
-    assert message.count(" BEGIN ") < len(documents) + 1 and len(message) < 6000
+    assert message.count(" BEGIN ") < len(documents) + 1 and len(message) < 7000
     with pytest.raises(PipelineError, match="no text to read"):
         build_user_message("CVE-2024-47176", [])
+
+
+def test_what_did_not_fit_is_named_and_cannot_be_quoted(work, scope, monkeypatch):
+    """A document that the model did not get is listed in the message, in the status and nowhere as a source of a quote."""
+    import vforge.prompt as prompt_module
+
+    run_stages(work, scope, "CVE-2021-23017", upto="rows")
+    documents = load_evidence(work, "CVE-2021-23017").documents()
+    monkeypatch.setattr(prompt_module, "MAX_PROMPT_EVIDENCE_CHARS", 3000)
+    sent, left_out = prompt_module.select_documents(documents)
+    assert sent and left_out and {d["url"] for d in sent} | {d["url"] for d in left_out} == {d["url"] for d in documents}
+    message = build_user_message("CVE-2021-23017", documents)
+    assert all(d["url"] in message for d in left_out)
+    draft = authored("CVE-2021-23017", "a")
+    lost = left_out[-1]
+    draft["exposure"]["evidence"] = [{"url": lost["url"], "quote": " ".join(lost["text"].split())[:80]}]
+    assert validate_draft(draft, documents, load_catalogue())[0] is not None  # with everything sent, the quote is fine
+    status = extract(work, "CVE-2021-23017", backend=ScriptedBackend(copy.deepcopy(draft), draft), **MODEL)
+    assert status["status"] == STATUS_FAILED and any("evidence" in r for r in status["reasons"])
+    assert set(status["evidence"]["left_out"]) == {d["url"] for d in left_out}
+
+
+def test_accept_checks_the_run_again(work, scope):
+    run_stages(work, scope, "CVE-2021-23017", upto="extract")
+    path = work / "CVE-2021-23017" / "extract" / "run-b.json"
+    document = read_json(path)
+    document["clean"]["exposure"]["expr"] = "true"
+    path.write_text(json.dumps(document))
+    with pytest.raises(PipelineError, match="run vforge extract again"):
+        accept_run(work, "CVE-2021-23017", "b", "reviewer-one")
 
 
 # --- failures and disagreement ------------------------------------------------------------

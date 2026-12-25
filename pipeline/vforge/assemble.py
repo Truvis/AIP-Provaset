@@ -14,14 +14,13 @@ import re
 import subprocess
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
 
 from . import __version__, config, schemas
-from .extract import STATUS_ACCEPTED, STATUS_AGREED
+from .extract import STATUS_ACCEPTED, STATUS_AGREED, check_accepted
 from .prompt import PROMPT_VERSION
 from .research import KIND_ADVISORY, KIND_DEBIAN, KIND_OSV, KIND_REDHAT, Evidence, load_evidence
 from .scope import Scope
-from .util import PipelineError, loud_warning, pretty_json, read_json, sha256_hex, truncate, write_bytes_atomic, write_json
+from .util import PipelineError, child_env, host_of, loud_warning, pretty_json, read_json, sha256_hex, truncate, write_bytes_atomic, write_json
 from .workdir import WorkDir
 
 _URL_RE = re.compile(r"^https?://[^\s]+$")
@@ -101,7 +100,7 @@ def build_references(cve_id: str, evidence: Evidence, scope: Scope) -> list[dict
     for url in evidence.summary.get("references", []):
         if others >= MAX_OTHER_REFERENCES:
             break
-        if (urlsplit(url).hostname or "").lower() in vendor_hosts and url not in seen:
+        if host_of(url) in vendor_hosts and url not in seen:
             add(url, "other")
             others += 1
     return out
@@ -164,9 +163,14 @@ def _test_binary(row: dict[str, Any], scope: Scope, hints: dict[str, Any]) -> st
 
 
 def _version_facts(row: dict[str, Any], version: str, scope: Scope, hints: dict[str, Any]) -> dict[str, Any]:
-    """The os, pkg and product facts that make one row apply with one installed version."""
+    """The os, pkg and product facts that make one row apply with one installed version.
+
+    A product row is tested on a host where no package ships the product. A
+    package row is tested with every product known to be absent, because the
+    scanner does not call a host unaffected while a product is unknown.
+    """
     if row["ecosystem"] == "product":
-        return {"os": {"id": "linux"}, "product": {row["package"]: {"version": version}}}
+        return {"os": {"id": "linux"}, "pkg": {}, "product": {row["package"]: {"version": version}}}
     entry: dict[str, Any] = {"version": version}
     if row["package_kind"] == "source":
         entry["source"] = row["package"]
@@ -174,6 +178,7 @@ def _version_facts(row: dict[str, Any], version: str, scope: Scope, hints: dict[
     return {
         "os": {"id": row["distro"], "version_id": row["release"]},
         "pkg": {_test_binary(row, scope, hints): entry},
+        **({"product": {}} if hints.get("product_rows") else {}),
     }
 
 
@@ -197,6 +202,7 @@ def build_tests(
     one at it. The draft's scenarios are added on the first of those rows.
     """
     warnings: list[str] = []
+    hints = {**hints, "product_rows": any(row["ecosystem"] == "product" for row in rows)}
     scenarios = (draft or {}).get("scenarios") or []
     exposed_scenario = next((s for s in scenarios if s["expect"] == "exposed"), None)
     base_facts = exposed_scenario["facts"] if exposed_scenario else {}
@@ -337,14 +343,19 @@ def local_problems(document: dict[str, Any]) -> list[str]:
 
 
 def find_vscan(explicit: str | None = None) -> str | None:
-    """Path of the scanner binary from the argument or VSCAN_BIN, or None when there is none to run."""
+    """Path of the scanner binary from the argument or VSCAN_BIN, or None when neither is given.
+
+    A path that is given and is not a program is an error. Treating a typing
+    mistake as "no scanner" would switch the lint and the tests off.
+    """
     candidate = explicit or os.environ.get(config.ENV_VSCAN_BIN, "").strip()
     if not candidate:
         return None
     path = Path(candidate)
-    if path.is_file() and os.access(path, os.X_OK):
-        return str(path)
-    return None
+    if not (path.is_file() and os.access(path, os.X_OK)):
+        origin = "--vscan-bin" if explicit else config.ENV_VSCAN_BIN
+        raise PipelineError(f"{origin} names {candidate}, which is not an executable file")
+    return str(path)
 
 
 def run_vscan(binary: str, detection: Path) -> dict[str, Any]:
@@ -358,6 +369,7 @@ def run_vscan(binary: str, detection: Path) -> dict[str, Any]:
                 text=True,
                 timeout=VSCAN_TIMEOUT_SECONDS,
                 check=False,
+                env=child_env(),
             )
             entry = {"exit_code": done.returncode, "output": (done.stdout + done.stderr)[-4000:]}
         except (OSError, subprocess.TimeoutExpired) as exc:
@@ -371,6 +383,16 @@ def run_vscan(binary: str, detection: Path) -> dict[str, Any]:
 # --- the stage ----------------------------------------------------------------------
 
 
+def require_feeds(evidence: Evidence, allow_missing: bool) -> None:
+    """Raise when a structured feed failed for this CVE, unless the operator accepts that."""
+    failed = evidence.failed_feeds()
+    if failed and not allow_missing:
+        raise PipelineError(
+            f"{evidence.cve}: {len(failed)} structured feeds could not be read, so rows or the KEV flag may be wrong: "
+            + "; ".join(failed[:3]) + ". Run vforge research again, or pass --allow-missing-feeds."
+        )
+
+
 def assemble(
     work: Path,
     cve_id: str,
@@ -379,15 +401,21 @@ def assemble(
     rows_only: bool = False,
     vscan_bin: str | None = None,
     require_vscan: bool = False,
+    allow_missing_feeds: bool = False,
 ) -> dict[str, Any]:
     """Write <work>/<id>/detection/<id>.json and assemble.json. Returns the report.
 
     Raises PipelineError when the detection cannot be assembled or fails a
     check. With rows_only the draft is ignored and a T2 detection is built
-    from the version rows alone.
+    from the version rows alone. A structured feed that failed stops the
+    stage, because "no row" and "not in KEV" would then be guesses.
+    allow_missing_feeds turns that into a warning. The report lists what the
+    feeds and pages did not give, for the reviewer.
     """
     layout = WorkDir(Path(work)).cve(cve_id)
     evidence = load_evidence(work, cve_id)
+    binary = find_vscan(vscan_bin)
+    require_feeds(evidence, allow_missing_feeds)
     if not layout.rows.is_file():
         raise PipelineError(f"{layout.rows} does not exist; run vforge rows first")
     rows_doc = read_json(layout.rows)
@@ -406,8 +434,21 @@ def assemble(
                 "person resolves it with vforge extract --accept, or use --rows-only for a T2 detection."
             )
         extraction = read_json(layout.extraction)
+        run_file = layout.run_file(str(extraction.get("accepted_run", "")))
+        if not run_file.is_file():
+            raise PipelineError(f"{cve_id}: {run_file} does not exist; run vforge extract again")
+        # The draft is taken from the recorded run and checked again, not
+        # believed from the file that says it was accepted.
+        clean = check_accepted(cve_id, read_json(run_file), evidence)
+        if clean != extraction.get("output"):
+            raise PipelineError(f"{cve_id}: {layout.extraction} does not hold the draft that was checked; run vforge extract again")
 
     document, warnings = build_detection(evidence, rows_doc, extraction, scope)
+    warnings = [f"feed failed, its data is missing: {f}" for f in evidence.failed_feeds()] + warnings
+    warnings += evidence.gaps()
+    if extraction:
+        left_out = (read_json(layout.extract_status).get("evidence") or {}).get("left_out") or []
+        warnings += [f"{url} did not fit into the prompt, the model did not read it" for url in left_out]
     data = pretty_json(document)
     rejected = layout.detection_dir / f"{cve_id}.rejected.json"
     for stale in (layout.detection, rejected, layout.assemble_report):
@@ -423,6 +464,7 @@ def assemble(
         "bytes": len(data),
         "sha256": sha256_hex(data),
         "warnings": warnings,
+        "skipped": rows_doc.get("skipped", []),
         "problems": [],
         "vscan": {"status": "not_run"},
     }
@@ -443,16 +485,15 @@ def assemble(
         fail(problems)
 
     write_bytes_atomic(layout.detection, data)
-    binary = find_vscan(vscan_bin)
     if binary is None:
         if require_vscan:
             layout.detection.unlink()
-            fail([f"--require-vscan is set and no scanner binary was found ({config.ENV_VSCAN_BIN} is unset or not executable)"])
+            fail([f"--require-vscan is set and no scanner binary is named ({config.ENV_VSCAN_BIN} is unset)"])
         loud_warning(
             f"{cve_id}: vscan lint and vscan test were SKIPPED because no scanner binary was found. "
             f"Set {config.ENV_VSCAN_BIN} to the vscan binary. The detection has only passed schema validation."
         )
-        report["vscan"] = {"status": "skipped", "reason": f"{config.ENV_VSCAN_BIN} is unset or not executable"}
+        report["vscan"] = {"status": "skipped", "reason": f"{config.ENV_VSCAN_BIN} is unset"}
     else:
         report["vscan"] = run_vscan(binary, layout.detection)
         if report["vscan"]["status"] != "passed":
