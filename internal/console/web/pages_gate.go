@@ -122,6 +122,7 @@ func (s *Server) setupAdmin(w http.ResponseWriter, r *Request) error {
 		in, err = s.opts.Services.Setup.CreateAdmin(r.Context(), core.SetupRequest{Token: form.Get("token"), Name: form.Get("name"), Password: form.Values.Get("pw")}, r.Client)
 	}
 	if form.Refuse(slowed(err, "token")) {
+		form.Values.Del("token") // a secret, like the password
 		return s.setupForm(w, r, statusOf(err), form)
 	}
 	if err != nil {

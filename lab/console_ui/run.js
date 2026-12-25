@@ -20,6 +20,7 @@ function options(argv) {
       default: console.error(fs.readFileSync(path.join(__dirname, "README.md"), "utf8").split("```")[1]); process.exit(2);
     }
   }
+  if (o.js === "off") o.axe = false; // axe-core waits for a script of the page and never ends without
   return o;
 }
 

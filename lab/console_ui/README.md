@@ -21,6 +21,7 @@ Both end with status 1 when something is wrong and 2 when they could not run.
 | --- | --- |
 | `pages.js` | Every page and state that is opened, with its page of the design. **Add yours here** |
 | `pages_work.js`, `behave_work.js` | The same for the pages about the work on findings: fixes, exceptions, closed findings, saved filters, search, detections, review |
+| `pages_office.js`, `behave_office.js` | The same for reports, planned reports, templates and brands, the settings, the account, first start, sign-in and the error pages |
 | `pages_access.js`, `behave_access.js` | The same for machines, "Add a machine", import, access, host keys, SSH keys, discovery, scans and schedules |
 | `checks.js` | What is checked on each: width, cut text, contrast, size of targets, ids, banned words, links that change something, the mark for sample data, errors in the console (a violation of the Content Security Policy is one), requests to other hosts, axe-core |
 | `compare.js` | Turns the `main` of two pages into outlines and compares them. It counts how much of the design is there, in any order. `--diff` prints the lines in their order |

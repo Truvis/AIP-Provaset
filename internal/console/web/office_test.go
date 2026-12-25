@@ -114,8 +114,8 @@ func TestSetup(t *testing.T) {
 	a.has(t, 400, "No user was made. 1 field needs a look: the repeated password.")
 	a = v.post("/setup", url.Values{"token": {"wrong"}, "name": {"a b"}, "pw": {"short"}, "pw2": {"short"}})
 	a.has(t, 400, "No user was made. 3 fields need a look: the setup token, the user name and the password.", "A restart makes a new one")
-	if !strings.Contains(a.Body, `value="a b"`) || strings.Contains(a.Body, `"short"`) {
-		t.Error("the name must stay and the password must not")
+	if !strings.Contains(a.Body, `value="a b"`) || strings.Contains(a.Body, `"short"`) || strings.Contains(a.Body, `"wrong"`) {
+		t.Error("the name must stay, and the password and the token must not")
 	}
 	v.checkPage(a)
 	v.post("/setup", url.Values{"token": {demo.SetupToken}, "name": {"m.okafor"}, "pw": {demo.Password}, "pw2": {demo.Password}}).has(t, 200, "The first admin is made, and you are signed in.")
