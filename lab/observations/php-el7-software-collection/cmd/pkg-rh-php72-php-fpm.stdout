@@ -1,0 +1,21 @@
+Name        : rh-php72-php-fpm
+Version     : 7.2.10
+Release     : 3.el7
+Architecture: x86_64
+Install Date: Fri Dec 25 05:21:41 2026
+Group       : Development/Languages
+Size        : 4864616
+License     : PHP and Zend and BSD and MIT and ASL 1.0 and NCSA
+Signature   : RSA/SHA1, Wed Dec  5 23:56:51 2018, Key ID 4eb84e71f2ee9d55
+Source RPM  : rh-php72-php-7.2.10-3.el7.src.rpm
+Build Date  : Fri Nov 16 15:36:35 2018
+Build Host  : c1bk.rdu2.centos.org
+Relocations : (not relocatable)
+Packager    : CBS <cbs@centos.org>
+Vendor      : CentOS
+URL         : http://www.php.net/
+Summary     : PHP FastCGI Process Manager
+Description :
+PHP-FPM (FastCGI Process Manager) is an alternative PHP FastCGI
+implementation with some additional features useful for sites of
+any size, especially busier sites.

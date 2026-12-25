@@ -1,0 +1,18 @@
+Package: squidclient
+Status: install ok installed
+Priority: optional
+Section: web
+Installed-Size: 305
+Maintainer: Luigi Gangitano <luigi@debian.org>
+Architecture: amd64
+Source: squid
+Version: 5.7-2+deb12u3
+Depends: libc6 (>= 2.34), libgcc-s1 (>= 3.0), libgnutls30 (>= 3.7.5), libgssapi-krb5-2 (>= 1.17), libnettle8, libstdc++6 (>= 9)
+Recommends: ssl-cert, ca-certificates
+Description: Full featured Web Proxy cache (HTTP proxy) - HTTP(S) message utility
+ Squid is a high-performance proxy caching server for web clients, supporting
+ FTP, gopher, ICY and HTTP data objects.
+ .
+ This package contains a small utility that can be used to get URLs from the
+ command line.
+Homepage: http://www.squid-cache.org

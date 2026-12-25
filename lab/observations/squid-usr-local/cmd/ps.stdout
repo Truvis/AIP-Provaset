@@ -1,0 +1,5 @@
+    PID    PPID USER     COMMAND         COMMAND
+      1       0 root     sleep           sleep infinity
+      8       1 root     squid           /usr/local/squid/sbin/squid -YC -f /usr/local/squid/etc/squid.conf
+     14       8 proxy    squid           (squid-1) --kid squid-1 -YC -f /usr/local/squid/etc/squid.conf
+    176       0 root     ps              ps -e -o pid,ppid,user,comm,args

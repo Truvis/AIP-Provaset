@@ -6,6 +6,16 @@
 # Fields of a fixture:
 #   name        fixture name; also its DNS name on the lab network
 #   dockerfile  Dockerfile, relative to this directory
+#   build_args  build arguments. Several fixtures can come from one Dockerfile:
+#               they share every layer up to the one that sets their state
+#   like        name of a fixture further up that has the same packages, so that
+#               the two differ in configuration only. lab/observations and the
+#               "facts" of expected.yaml are kept for that one
+#   stand_in    set when a part of the state is not the real thing: what it is
+#               and what the fixture therefore does not show
+#   marker      true when "lab-marker" is planted as a password in a
+#               configuration file or as an account name. The harness searches
+#               every report of the fixture for it
 #   family      package family: debian, alpine or rpm (selects observation commands)
 #   proves      one line: what the fixture is for
 #   ssh         true when sshd runs and the fixture is also scanned over ssh://
@@ -28,8 +38,180 @@
 #               (on trimmed stdout plus stderr) and exit (default 0).
 #               A fixture that fails a state assertion is not in the state
 #               expected.yaml describes, so its verdict checks do not count.
+#               An entry can be a list: a block that several fixtures share.
+#
+# "shared" holds the blocks that several fixtures use. The harness does not
+# read it by itself.
 
 version: 1
+
+shared:
+
+  # ---- web and proxy group: commands -----------------------------------------
+
+  # The entry point has started what the state wants and is waiting.
+  started: &started ["grep", "-q", "sleep", "/proc/1/cmdline"]
+  marker-planted: &marker-planted ["sh", "-c", "grep -rqF lab-marker-secret /etc /srv /usr/local 2>/dev/null && echo planted || true"]
+  os-release: &os-release ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+  nginx-package: &nginx-package ["dpkg-query", "-W", "-f", "${Version}", "nginx"]
+  rpm-nginx: &rpm-nginx ["sh", "-c", "rpm -qa --qf '%{NAME} %{EPOCHNUM}:%{VERSION}-%{RELEASE}\\n' 'nginx*' | sort"]
+  nginx-test: &nginx-test ["nginx", "-t"]
+  # The lines that matter for the two rewrite CVEs, from the text that nginx
+  # itself has read: no comments, blanks made one.
+  nginx-rules: &nginx-rules ["sh", "-c", "nginx -T 2>/dev/null | grep -vE '^[[:space:]]*#' | grep -wE 'rewrite|if|set|set_escape_uri' | tr -s '[:blank:]' ' ' | sed 's/^ //'"]
+  nginx-master: &nginx-master ["sh", "-c", "ps -e -o args= | grep '^nginx: master' || echo none"]
+  nginx-files: &nginx-files [/etc/nginx/nginx.conf, "/etc/nginx/conf.d/*.conf", "/etc/nginx/sites-enabled/*"]
+  # The same for CVE-2019-11043.
+  php-rules: &php-rules ["sh", "-c", "nginx -T 2>/dev/null | grep -vE '^[[:space:]]*#' | grep -wE 'PATH_INFO|fastcgi_split_path_info|fastcgi_pass|try_files|if|set' | tr -s '[:blank:]' ' ' | sed 's/^ //'"]
+  php-files: &php-files [/etc/nginx/nginx.conf, "/etc/nginx/conf.d/*.conf", "/etc/nginx/default.d/*.conf", "/etc/nginx/sites-enabled/*", "/etc/php/7.3/fpm/pool.d/*.conf", "/etc/php-fpm.d/*.conf"]
+  fpm-package: &fpm-package ["dpkg-query", "-W", "-f", "${Version}", "php7.3-fpm"]
+  fpm-listen: &fpm-listen ["sh", "-c", "php-fpm7.3 -tt 2>&1 | sed -n 's/^.*NOTICE:[[:space:]]*\\(listen = .*\\)$/\\1/p'"]
+  web-masters: &web-masters ["sh", "-c", "ps -e -o args= | grep -E '^(nginx: master|php-fpm: master|/usr/sbin/lighttpd)' | sort | grep . || echo none"]
+  # Only the lines about the setting, without the time in front.
+  squid-setting: &squid-setting ["sh", "-c", "squid -k parse 2>&1 | sed 's/^[^|]*| //' | tr -s '[:blank:]' ' ' | grep -E '^Processing: (email_err_data|acl listed|if |else|endif|include|configuration_includes)' || true"]
+  squid-master: &squid-master ["sh", "-c", "for i in $(seq 50); do ps -e -o args= | grep -q '^(squid-1)' && break; sleep 0.1; done; ps -e -o args= | grep '^/usr/sbin/squid' || echo none"]
+  squid-files: &squid-files [/etc/squid/squid.conf, "/etc/squid/conf.d/*.conf", /etc/sysconfig/squid]
+
+  # ---- web and proxy group: images -------------------------------------------
+
+  nginx-deb12-u6: &nginx-deb12-u6
+    dockerfile: nginx-deb12/Dockerfile
+    family: debian
+    ready: *started
+    like: nginx-42945-vulnerable-set-after-rewrite
+    packages: [nginx, nginx-common]
+    units: [nginx.service]
+    files: *nginx-files
+    marker: true
+  nginx-deb12-u7: &nginx-deb12-u7
+    dockerfile: nginx-deb12/Dockerfile
+    family: debian
+    ready: *started
+    like: nginx-9256-vulnerable-redirect-flag
+    packages: [nginx, nginx-common]
+    units: [nginx.service]
+    files: *nginx-files
+    marker: true
+  php-deb10: &php-deb10
+    dockerfile: php-deb10/Dockerfile
+    family: debian
+    ready: *started
+    like: php-pattern-of-red-hat
+    packages: [php7.3-fpm, nginx-common]
+    units: [php7.3-fpm.service]
+    files: *php-files
+    marker: true
+  squid-deb12: &squid-deb12
+    dockerfile: squid-deb12/Dockerfile
+    family: debian
+    ready: *started
+    like: squid-packaged-default
+    packages: [squid, squid-common]
+    units: [squid.service]
+    files: *squid-files
+    marker: true
+
+  # ---- web and proxy group: state checks that several fixtures share ----------
+
+  web-states:
+    - &state-nginx-deb12u6
+      name: nginx package version
+      argv: *nginx-package
+      equals: "1.22.1-9+deb12u6"
+    - &state-nginx-accepts
+      name: nginx accepts the configuration
+      argv: *nginx-test
+      contains: test is successful
+    - &state-nginx-runs
+      name: nginx master process
+      argv: *nginx-master
+      equals: "nginx: master process /usr/sbin/nginx -g daemon on; master_process on;"
+    - &state-marker-planted
+      name: a field that can hold a secret has the marker
+      argv: *marker-planted
+      equals: "planted"
+    - &state-nginx-deb12u7
+      name: nginx package version
+      argv: *nginx-package
+      equals: "1.22.1-9+deb12u7"
+    - &state-no-rules
+      name: rewrite, if and set lines that nginx reads
+      argv: *nginx-rules
+      equals: ""
+    - &state-both-rules
+      name: rewrite, if and set lines that nginx reads
+      argv: *nginx-rules
+      equals: |-
+        rewrite ^/(.*)$ /new?c=1;
+        set $x $1;
+        rewrite ^/((.*))$ http://lab.invalid/$1$2 redirect;
+    - &state-other-file-has-rules
+      name: rewrite, if and set lines of the other file
+      argv: ["sh", "-c", "nginx -T -c /srv/web/nginx.conf 2>/dev/null | grep -vE '^[[:space:]]*#' | grep -wE 'rewrite|if|set' | tr -s '[:blank:]' ' ' | sed 's/^ //'"]
+      equals: |-
+        rewrite ^/(.*)$ /new?c=1;
+        set $x $1;
+        rewrite ^/((.*))$ http://lab.invalid/$1$2 redirect;
+    - &state-nginx-runs-with-c
+      name: nginx master process
+      argv: *nginx-master
+      equals: "nginx: master process /usr/sbin/nginx -c /etc/nginx/nginx.conf"
+    - &state-is-rhel-9-6
+      name: release
+      argv: *os-release
+      equals: "rhel 9.6"
+    - &state-nginx-runs-without-options
+      name: nginx master process
+      argv: *nginx-master
+      equals: "nginx: master process /usr/sbin/nginx"
+    - &state-is-rhel-8-10
+      name: release
+      argv: *os-release
+      equals: "rhel 8.10"
+    - &state-fpm-7-3-9
+      name: FPM package version
+      argv: *fpm-package
+      equals: "7.3.9-1~deb10u1"
+    - &state-nginx-deb10u1
+      name: nginx package version
+      argv: *nginx-package
+      equals: "1.14.2-2+deb10u1"
+    - &state-pattern-of-red-hat
+      name: PATH_INFO, file checks and fastcgi_pass that nginx reads
+      argv: *php-rules
+      equals: |-
+        fastcgi_split_path_info ^(.+?\.php)(/.*)$;
+        fastcgi_param PATH_INFO $fastcgi_path_info;
+        fastcgi_pass unix:/run/php/php7.3-fpm.sock;
+    - &state-fpm-on-socket
+      name: addresses that FPM listens on
+      argv: *fpm-listen
+      equals: "listen = /run/php/php7.3-fpm.sock"
+    - &state-web-runs
+      name: master processes
+      argv: *web-masters
+      equals: |-
+        nginx: master process /usr/sbin/nginx -g daemon on; master_process on;
+        php-fpm: master process (/etc/php/7.3/fpm/php-fpm.conf)
+    - &state-is-rhel-7-6
+      name: release
+      argv: *os-release
+      equals: "rhel 7.6"
+    - &state-pattern-of-red-hat-on-tcp
+      name: PATH_INFO, file checks and fastcgi_pass that nginx reads
+      argv: *php-rules
+      equals: |-
+        fastcgi_split_path_info ^(.+?\.php)(/.*)$;
+        fastcgi_param PATH_INFO $fastcgi_path_info;
+        fastcgi_pass 127.0.0.1:9000;
+    - &state-squid-deb12u3
+      name: Squid package version
+      argv: ["dpkg-query", "-W", "-f", "${Version}", "squid"]
+      equals: "5.7-2+deb12u3"
+    - &state-squid-runs
+      name: Squid master process
+      argv: *squid-master
+      equals: "/usr/sbin/squid -sYC"
 
 fixtures:
 
@@ -388,3 +570,2272 @@ fixtures:
       - name: LoginGraceTime is not set in any configuration file
         argv: ["sh", "-c", "grep -r -c -i '^[[:space:]]*LoginGraceTime' /etc/ssh/sshd_config /etc/ssh/sshd_config.d | grep -v ':0$' || echo none"]
         equals: "none"
+
+  # ==== web and proxy group ===================================================
+  #
+  # CVE-2026-42945, CVE-2026-9256, CVE-2019-11043 and CVE-2025-62168. Every
+  # fixture is a state of content/dossiers/<ID>/states.yaml, and "why" in
+  # expected.yaml names it. They share few images: only the last layer differs.
+  # No fixture gets a request that reaches the rules.
+
+  # ---- CVE-2026-42945, nginx rewrite module: spelling of the rules ----------
+
+  - name: nginx-42945-vulnerable-set-after-rewrite
+    <<: *nginx-deb12-u6
+    like: null
+    build_args:
+      LAB_RULES: "CVE-2026-42945/vulnerable-set-after-rewrite.conf"
+    proves: "vulnerable by setting: The rewrite has a question mark and is followed by a set that uses $1. This is the pattern of the vendor's own example."
+    state:
+      - *state-nginx-deb12u6
+      - *state-nginx-accepts
+      - name: rewrite, if and set lines that nginx reads
+        argv: *nginx-rules
+        equals: |-
+          rewrite ^/(.*)$ /new?c=1;
+          set $x $1;
+      - *state-nginx-runs
+      - *state-marker-planted
+
+  - name: nginx-42945-vulnerable-rewrite-after-rewrite
+    <<: *nginx-deb12-u6
+    build_args:
+      LAB_RULES: "CVE-2026-42945/vulnerable-rewrite-after-rewrite.conf"
+    proves: "vulnerable by setting: A rewrite with a question mark is followed by a rewrite with an unnamed capture."
+    state:
+      - *state-nginx-deb12u6
+      - *state-nginx-accepts
+      - name: rewrite, if and set lines that nginx reads
+        argv: *nginx-rules
+        equals: |-
+          rewrite ^/a/(.*)$ /b/item?x=1;
+          rewrite ^/b/(.*)$ /c/$1;
+      - *state-nginx-runs
+      - *state-marker-planted
+
+  - name: nginx-42945-vulnerable-if-condition
+    <<: *nginx-deb12-u6
+    build_args:
+      LAB_RULES: "CVE-2026-42945/vulnerable-if-condition.conf"
+    proves: "vulnerable by setting: A rewrite with a question mark is followed by an if that uses $1."
+    state:
+      - *state-nginx-deb12u6
+      - *state-nginx-accepts
+      - name: rewrite, if and set lines that nginx reads
+        argv: *nginx-rules
+        equals: |-
+          rewrite ^/(.*)$ /new?c=1;
+          if (-f $document_root/$1) { return 404; }
+      - *state-nginx-runs
+      - *state-marker-planted
+
+  - name: nginx-42945-vulnerable-set-in-nested-if
+    <<: *nginx-deb12-u6
+    build_args:
+      LAB_RULES: "CVE-2026-42945/vulnerable-set-in-nested-if.conf"
+    proves: "vulnerable by setting: The content of an if block belongs to the same list."
+    state:
+      - *state-nginx-deb12u6
+      - *state-nginx-accepts
+      - name: rewrite, if and set lines that nginx reads
+        argv: *nginx-rules
+        equals: |-
+          rewrite ^/(.*)$ /new?c=1;
+          if ($request_method = GET) { set $x $1; }
+      - *state-nginx-runs
+      - *state-marker-planted
+
+  - name: nginx-42945-vulnerable-rewrite-in-if-set-after
+    <<: *nginx-deb12-u6
+    build_args:
+      LAB_RULES: "CVE-2026-42945/vulnerable-rewrite-in-if-set-after.conf"
+    proves: "vulnerable by setting: The rewrite in the if block runs before the set that follows the block."
+    state:
+      - *state-nginx-deb12u6
+      - *state-nginx-accepts
+      - name: rewrite, if and set lines that nginx reads
+        argv: *nginx-rules
+        equals: |-
+          if ($request_method = GET) { rewrite ^/(.*)$ /new?c=1; }
+          set $x $1;
+      - *state-nginx-runs
+      - *state-marker-planted
+
+  - name: nginx-42945-spelling-quoted-named-group-number-used
+    <<: *nginx-deb12-u6
+    build_args:
+      LAB_RULES: "CVE-2026-42945/spelling-quoted-named-group-number-used.conf"
+    proves: "unusual but legal spelling: A named group can still be used by its number, and then it is an unnamed use."
+    state:
+      - *state-nginx-deb12u6
+      - *state-nginx-accepts
+      - name: rewrite, if and set lines that nginx reads
+        argv: *nginx-rules
+        equals: |-
+          rewrite "^/(?<rest>.*)$" '/new?c=1';
+          set $x "$1";
+      - *state-nginx-runs
+      - *state-marker-planted
+
+  - name: nginx-42945-capture-in-variable-with-secret-name
+    <<: *nginx-deb12-u6
+    build_args:
+      LAB_RULES: "CVE-2026-42945/capture-in-variable-with-secret-name.conf"
+    proves: "unusual but legal: redacted value: As vulnerable-set-after-rewrite. Only the variable has another name."
+    state:
+      - *state-nginx-deb12u6
+      - *state-nginx-accepts
+      - name: rewrite, if and set lines that nginx reads
+        argv: *nginx-rules
+        equals: |-
+          rewrite ^/(.*)$ /new?c=1;
+          set $session_id $1;
+      - *state-nginx-runs
+      - *state-marker-planted
+
+  - name: nginx-42945-third-party-set-directive
+    dockerfile: nginx-deb12/Dockerfile
+    family: debian
+    ready: *started
+    packages: [nginx, nginx-common]
+    units: [nginx.service]
+    files: *nginx-files
+    marker: true
+    build_args:
+      LAB_RULES: "CVE-2026-42945/third-party-set-directive.conf"
+      PACKAGES: "libnginx-mod-http-ndk=1:0.3.2-3 libnginx-mod-http-set-misc=0.33-3"
+    proves: "unusual but legal: directive of another module: These directives compile their value with the same function as set. F5 names only rewrite, if and set."
+    state:
+      - *state-nginx-deb12u6
+      - *state-nginx-accepts
+      - name: rewrite, if and set lines that nginx reads
+        argv: *nginx-rules
+        equals: |-
+          rewrite ^/(.*)$ /new?c=1;
+          set_escape_uri $x $1;
+      - *state-nginx-runs
+      - name: the module of set_escape_uri is loaded
+        argv: ["sh", "-c", "nginx -T 2>/dev/null | grep -c '^load_module .*set_misc'"]
+        equals: "1"
+      - *state-marker-planted
+
+  - name: nginx-42945-no-question-mark
+    <<: *nginx-deb12-u6
+    build_args:
+      LAB_RULES: "CVE-2026-42945/no-question-mark.conf"
+    proves: "feature off by setting: No replacement has a question mark."
+    state:
+      - *state-nginx-deb12u6
+      - *state-nginx-accepts
+      - name: rewrite, if and set lines that nginx reads
+        argv: *nginx-rules
+        equals: |-
+          rewrite ^/(.*)$ /new/$1;
+          set $x $1;
+      - *state-nginx-runs
+      - *state-marker-planted
+
+  - name: nginx-42945-question-mark-in-pattern-only
+    <<: *nginx-deb12-u6
+    build_args:
+      LAB_RULES: "CVE-2026-42945/question-mark-in-pattern-only.conf"
+    proves: "feature off by setting: The question mark is part of the pattern and not of the replacement."
+    state:
+      - *state-nginx-deb12u6
+      - *state-nginx-accepts
+      - name: rewrite, if and set lines that nginx reads
+        argv: *nginx-rules
+        equals: |-
+          rewrite ^/(a|b)?/(.*)$ /new/$2;
+          set $x $1;
+      - *state-nginx-runs
+      - *state-marker-planted
+
+  - name: nginx-42945-question-mark-in-a-variable
+    <<: *nginx-deb12-u6
+    build_args:
+      LAB_RULES: "CVE-2026-42945/question-mark-in-a-variable.conf"
+    proves: "unusual but legal spelling: The replacement text has no question mark. nginx looks for it when it reads the file, not in the value of a variable."
+    state:
+      - *state-nginx-deb12u6
+      - *state-nginx-accepts
+      - name: rewrite, if and set lines that nginx reads
+        argv: *nginx-rules
+        equals: |-
+          set $q "?c=1";
+          rewrite ^/(.*)$ /new$q;
+          set $x $1;
+      - *state-nginx-runs
+      - *state-marker-planted
+
+  - name: nginx-42945-named-captures-only
+    <<: *nginx-deb12-u6
+    build_args:
+      LAB_RULES: "CVE-2026-42945/named-captures-only.conf"
+    proves: "feature off by setting: No unnamed capture is used."
+    state:
+      - *state-nginx-deb12u6
+      - *state-nginx-accepts
+      - name: rewrite, if and set lines that nginx reads
+        argv: *nginx-rules
+        equals: |-
+          rewrite ^/(?<rest>.*)$ /new?c=1;
+          set $x $rest;
+      - *state-nginx-runs
+      - *state-marker-planted
+
+  - name: nginx-42945-single-rewrite-nothing-follows
+    <<: *nginx-deb12-u6
+    build_args:
+      LAB_RULES: "CVE-2026-42945/single-rewrite-nothing-follows.conf"
+    proves: "feature off by setting: The only rewrite of the whole configuration. No rewrite, if or set follows it."
+    state:
+      - *state-nginx-deb12u6
+      - *state-nginx-accepts
+      - name: rewrite, if and set lines that nginx reads
+        argv: *nginx-rules
+        equals: "rewrite ^/(.*)$ /index.php?q=$1 last;"
+      - *state-nginx-runs
+      - *state-marker-planted
+
+  - name: nginx-42945-ended-by-flag
+    <<: *nginx-deb12-u6
+    build_args:
+      LAB_RULES: "CVE-2026-42945/ended-by-flag.conf"
+    proves: "feature off, but not in the words of the advisory: last ends the list after a match, says the manual of the module. No advisory calls this safe."
+    state:
+      - *state-nginx-deb12u6
+      - *state-nginx-accepts
+      - name: rewrite, if and set lines that nginx reads
+        argv: *nginx-rules
+        equals: |-
+          rewrite ^/(.*)$ /index.php?q=$1 last;
+          set $x $1;
+      - *state-nginx-runs
+      - *state-marker-planted
+
+  - name: nginx-42945-order-reversed
+    <<: *nginx-deb12-u6
+    build_args:
+      LAB_RULES: "CVE-2026-42945/order-reversed.conf"
+    proves: "feature off, but not in the words of the advisory: Nothing follows the rewrite."
+    state:
+      - *state-nginx-deb12u6
+      - *state-nginx-accepts
+      - name: rewrite, if and set lines that nginx reads
+        argv: *nginx-rules
+        equals: |-
+          set $x $1;
+          rewrite ^ /new?c=1;
+      - *state-nginx-runs
+      - *state-marker-planted
+
+  - name: nginx-42945-parts-in-different-locations
+    <<: *nginx-deb12-u6
+    build_args:
+      LAB_RULES: "CVE-2026-42945/parts-in-different-locations.conf"
+    proves: "feature off, but the fact cannot tell: Each location has its own list."
+    state:
+      - *state-nginx-deb12u6
+      - *state-nginx-accepts
+      - name: rewrite, if and set lines that nginx reads
+        argv: *nginx-rules
+        equals: |-
+          location /a { rewrite ^/a /new?c=1 last; }
+          location ~ ^/b/(.*)$ { set $x $1; }
+      - *state-nginx-runs
+      - *state-marker-planted
+
+  - name: nginx-42945-only-a-trailing-question-mark
+    <<: *nginx-deb12-u6
+    build_args:
+      LAB_RULES: "CVE-2026-42945/only-a-trailing-question-mark.conf"
+    proves: "feature off, but not in the words of the advisory: nginx cuts the last question mark off before it compiles the replacement. The words of F5 cover this configuration all the same."
+    state:
+      - *state-nginx-deb12u6
+      - *state-nginx-accepts
+      - name: rewrite, if and set lines that nginx reads
+        argv: *nginx-rules
+        equals: |-
+          rewrite ^/(.*)$ /new?;
+          set $x $1;
+      - *state-nginx-runs
+      - *state-marker-planted
+
+  # ---- CVE-2026-9256, nginx rewrite module: spelling of the rules -----------
+
+  - name: nginx-9256-vulnerable-redirect-flag
+    <<: *nginx-deb12-u7
+    like: null
+    build_args:
+      NGINX_VERSION: "1.22.1-9+deb12u7"
+      LAB_RULES: "CVE-2026-9256/vulnerable-redirect-flag.conf"
+    proves: "vulnerable by setting: Nested groups, both used, in a redirect. The vendor's own pattern."
+    state:
+      - *state-nginx-deb12u7
+      - *state-nginx-accepts
+      - name: rewrite, if and set lines that nginx reads
+        argv: *nginx-rules
+        equals: "rewrite ^/((.*))$ http://lab.invalid/$1$2 redirect;"
+      - *state-nginx-runs
+      - *state-marker-planted
+
+  - name: nginx-9256-vulnerable-arguments
+    <<: *nginx-deb12-u7
+    build_args:
+      NGINX_VERSION: "1.22.1-9+deb12u7"
+      LAB_RULES: "CVE-2026-9256/vulnerable-arguments.conf"
+    proves: "vulnerable by setting: Nested groups, both used behind a question mark."
+    state:
+      - *state-nginx-deb12u7
+      - *state-nginx-accepts
+      - name: rewrite, if and set lines that nginx reads
+        argv: *nginx-rules
+        equals: "rewrite ^/((.*))$ /item?a=$1&b=$2;"
+      - *state-nginx-runs
+      - *state-marker-planted
+
+  - name: nginx-9256-vulnerable-permanent-flag
+    <<: *nginx-deb12-u7
+    build_args:
+      NGINX_VERSION: "1.22.1-9+deb12u7"
+      LAB_RULES: "CVE-2026-9256/vulnerable-permanent-flag.conf"
+    proves: "vulnerable by setting: permanent is a redirect. The commit names only the parameter redirect."
+    state:
+      - *state-nginx-deb12u7
+      - *state-nginx-accepts
+      - name: rewrite, if and set lines that nginx reads
+        argv: *nginx-rules
+        equals: "rewrite ^/((.*))$ /new/$1/$2 permanent;"
+      - *state-nginx-runs
+      - *state-marker-planted
+
+  - name: nginx-9256-vulnerable-redirect-by-prefix
+    <<: *nginx-deb12-u7
+    build_args:
+      NGINX_VERSION: "1.22.1-9+deb12u7"
+      LAB_RULES: "CVE-2026-9256/vulnerable-redirect-by-prefix.conf"
+    proves: "vulnerable by setting: A replacement that starts with https:// is a redirect without a flag, says the manual."
+    state:
+      - *state-nginx-deb12u7
+      - *state-nginx-accepts
+      - name: rewrite, if and set lines that nginx reads
+        argv: *nginx-rules
+        equals: "rewrite ^/((.*))$ https://lab.invalid/$1/$2;"
+      - *state-nginx-runs
+      - *state-marker-planted
+
+  - name: nginx-9256-vulnerable-in-server-block
+    <<: *nginx-deb12-u7
+    build_args:
+      NGINX_VERSION: "1.22.1-9+deb12u7"
+      LAB_RULES: "CVE-2026-9256/vulnerable-in-server-block.conf"
+    proves: "vulnerable by setting: rewrite is also allowed in server. last does not matter, the flaw is in this one directive."
+    state:
+      - *state-nginx-deb12u7
+      - *state-nginx-accepts
+      - name: rewrite, if and set lines that nginx reads
+        argv: *nginx-rules
+        equals: "rewrite ^/((.*))$ /item?a=$1&b=$2 last;"
+      - *state-nginx-runs
+      - *state-marker-planted
+
+  - name: nginx-9256-vulnerable-in-if-block
+    <<: *nginx-deb12-u7
+    build_args:
+      NGINX_VERSION: "1.22.1-9+deb12u7"
+      LAB_RULES: "CVE-2026-9256/vulnerable-in-if-block.conf"
+    proves: "vulnerable by setting: rewrite is also allowed in if."
+    state:
+      - *state-nginx-deb12u7
+      - *state-nginx-accepts
+      - name: rewrite, if and set lines that nginx reads
+        argv: *nginx-rules
+        equals: "if ($request_method = GET) { rewrite ^/((.*))$ /item?a=$1&b=$2; }"
+      - *state-nginx-runs
+      - *state-marker-planted
+
+  - name: nginx-9256-vulnerable-outer-and-third
+    <<: *nginx-deb12-u7
+    build_args:
+      NGINX_VERSION: "1.22.1-9+deb12u7"
+      LAB_RULES: "CVE-2026-9256/vulnerable-outer-and-third.conf"
+    proves: "vulnerable by setting: Group 1 contains group 3. The numbers are not neighbours."
+    state:
+      - *state-nginx-deb12u7
+      - *state-nginx-accepts
+      - name: rewrite, if and set lines that nginx reads
+        argv: *nginx-rules
+        equals: "rewrite ^/((.*)-(.*))$ /item?a=$1&c=$3 last;"
+      - *state-nginx-runs
+      - *state-marker-planted
+
+  - name: nginx-9256-spelling-quotes-and-tabs
+    <<: *nginx-deb12-u7
+    build_args:
+      NGINX_VERSION: "1.22.1-9+deb12u7"
+      LAB_RULES: "CVE-2026-9256/spelling-quotes-and-tabs.conf"
+    proves: "unusual but legal spelling: Quotes and tabs do not change the meaning."
+    state:
+      - *state-nginx-deb12u7
+      - *state-nginx-accepts
+      - name: rewrite, if and set lines that nginx reads
+        argv: *nginx-rules
+        equals: "rewrite \"^/((.*))$\" '/item?a=$1&b=$2' last;"
+      - *state-nginx-runs
+      - *state-marker-planted
+
+  - name: nginx-9256-spelling-named-groups-numbers-used
+    <<: *nginx-deb12-u7
+    build_args:
+      NGINX_VERSION: "1.22.1-9+deb12u7"
+      LAB_RULES: "CVE-2026-9256/spelling-named-groups-numbers-used.conf"
+    proves: "unusual but legal spelling: The groups have names and the replacement uses the numbers. Red Hat's mitigation changes both."
+    state:
+      - *state-nginx-deb12u7
+      - *state-nginx-accepts
+      - name: rewrite, if and set lines that nginx reads
+        argv: *nginx-rules
+        equals: "rewrite ^/(?<a>(?<b>.*))$ /item?a=$1&b=$2 last;"
+      - *state-nginx-runs
+      - *state-marker-planted
+
+  - name: nginx-9256-spelling-digit-after-capture
+    <<: *nginx-deb12-u7
+    build_args:
+      NGINX_VERSION: "1.22.1-9+deb12u7"
+      LAB_RULES: "CVE-2026-9256/spelling-digit-after-capture.conf"
+    proves: "unusual but legal spelling: nginx reads one digit. $10 is $1 followed by 0."
+    state:
+      - *state-nginx-deb12u7
+      - *state-nginx-accepts
+      - name: rewrite, if and set lines that nginx reads
+        argv: *nginx-rules
+        equals: "rewrite ^/((.*))$ /item?a=$10&b=$20 last;"
+      - *state-nginx-runs
+      - *state-marker-planted
+
+  - name: nginx-9256-overlap-in-lookahead
+    <<: *nginx-deb12-u7
+    build_args:
+      NGINX_VERSION: "1.22.1-9+deb12u7"
+      LAB_RULES: "CVE-2026-9256/overlap-in-lookahead.conf"
+    proves: "unusual but legal spelling: The groups stand side by side and still cover the same text."
+    state:
+      - *state-nginx-deb12u7
+      - *state-nginx-accepts
+      - name: rewrite, if and set lines that nginx reads
+        argv: *nginx-rules
+        equals: "rewrite ^/(?=(.*))(.*)$ /item?a=$1&b=$2 last;"
+      - *state-nginx-runs
+      - *state-marker-planted
+
+  - name: nginx-9256-password-part-of-url-redacted
+    <<: *nginx-deb12-u7
+    build_args:
+      NGINX_VERSION: "1.22.1-9+deb12u7"
+      LAB_RULES: "CVE-2026-9256/password-part-of-url-redacted.conf"
+    proves: "unusual but legal: redacted value: Both captures are used in a redirect."
+    state:
+      - *state-nginx-deb12u7
+      - *state-nginx-accepts
+      - name: rewrite, if and set lines that nginx reads
+        argv: *nginx-rules
+        equals: "rewrite ^/((.*))$ http://$1:$2@lab.invalid/ redirect;"
+      - *state-nginx-runs
+      - *state-marker-planted
+
+  - name: nginx-9256-one-capture-used
+    <<: *nginx-deb12-u7
+    build_args:
+      NGINX_VERSION: "1.22.1-9+deb12u7"
+      LAB_RULES: "CVE-2026-9256/one-capture-used.conf"
+    proves: "feature off by setting: Only one capture is used, so not multiple."
+    state:
+      - *state-nginx-deb12u7
+      - *state-nginx-accepts
+      - name: rewrite, if and set lines that nginx reads
+        argv: *nginx-rules
+        equals: "rewrite ^/((.*))$ /item?a=$1 last;"
+      - *state-nginx-runs
+      - *state-marker-planted
+
+  - name: nginx-9256-same-capture-twice
+    <<: *nginx-deb12-u7
+    build_args:
+      NGINX_VERSION: "1.22.1-9+deb12u7"
+      LAB_RULES: "CVE-2026-9256/same-capture-twice.conf"
+    proves: "feature off by setting: One capture, used twice."
+    state:
+      - *state-nginx-deb12u7
+      - *state-nginx-accepts
+      - name: rewrite, if and set lines that nginx reads
+        argv: *nginx-rules
+        equals: "rewrite ^/((.*))$ /item?a=$1&b=$1 last;"
+      - *state-nginx-runs
+      - *state-marker-planted
+
+  - name: nginx-9256-named-captures-only
+    <<: *nginx-deb12-u7
+    build_args:
+      NGINX_VERSION: "1.22.1-9+deb12u7"
+      LAB_RULES: "CVE-2026-9256/named-captures-only.conf"
+    proves: "feature off by setting: This is the mitigation of Red Hat, word for word."
+    state:
+      - *state-nginx-deb12u7
+      - *state-nginx-accepts
+      - name: rewrite, if and set lines that nginx reads
+        argv: *nginx-rules
+        equals: "rewrite ^/users/(?<user_id>[0-9]+)/profile/(?<section>.*)$ /profile.php?id=$user_id&tab=$section last;"
+      - *state-nginx-runs
+      - *state-marker-planted
+
+  - name: nginx-9256-captures-spread-over-two-rewrites
+    <<: *nginx-deb12-u7
+    build_args:
+      NGINX_VERSION: "1.22.1-9+deb12u7"
+      LAB_RULES: "CVE-2026-9256/captures-spread-over-two-rewrites.conf"
+    proves: "feature off by setting: Each replacement uses one capture. The condition is about one directive."
+    state:
+      - *state-nginx-deb12u7
+      - *state-nginx-accepts
+      - name: rewrite, if and set lines that nginx reads
+        argv: *nginx-rules
+        equals: |-
+          rewrite ^/a/((.*))$ /b?x=$1;
+          rewrite ^/b/((.*))$ /c?x=$2;
+      - *state-nginx-runs
+      - *state-marker-planted
+
+  - name: nginx-9256-groups-side-by-side
+    <<: *nginx-deb12-u7
+    build_args:
+      NGINX_VERSION: "1.22.1-9+deb12u7"
+      LAB_RULES: "CVE-2026-9256/groups-side-by-side.conf"
+    proves: "feature off, but the fact cannot tell: The two groups cannot cover the same text, so they do not overlap. Red Hat shows this rule as an example of unnamed captures to be changed."
+    state:
+      - *state-nginx-deb12u7
+      - *state-nginx-accepts
+      - name: rewrite, if and set lines that nginx reads
+        argv: *nginx-rules
+        equals: "rewrite ^/users/([0-9]+)/profile/(.*)$ /profile.php?id=$1&tab=$2 last;"
+      - *state-nginx-runs
+      - *state-marker-planted
+
+  - name: nginx-9256-neither-redirect-nor-arguments
+    <<: *nginx-deb12-u7
+    build_args:
+      NGINX_VERSION: "1.22.1-9+deb12u7"
+      LAB_RULES: "CVE-2026-9256/neither-redirect-nor-arguments.conf"
+    proves: "feature off, but the fact cannot tell: Not a redirect and no question mark in the replacement."
+    state:
+      - *state-nginx-deb12u7
+      - *state-nginx-accepts
+      - name: rewrite, if and set lines that nginx reads
+        argv: *nginx-rules
+        equals: "rewrite ^/((.*))$ /new/$1/$2 last;"
+      - *state-nginx-runs
+      - *state-marker-planted
+
+  - name: nginx-9256-variable-in-replacement
+    <<: *nginx-deb12-u7
+    build_args:
+      NGINX_VERSION: "1.22.1-9+deb12u7"
+      LAB_RULES: "CVE-2026-9256/variable-in-replacement.conf"
+    proves: "feature off, but the fact cannot tell: F5's release note limits the flaw to replacements without variables. The CVE record does not."
+    state:
+      - *state-nginx-deb12u7
+      - *state-nginx-accepts
+      - name: rewrite, if and set lines that nginx reads
+        argv: *nginx-rules
+        equals: "rewrite ^/((.*))$ $scheme://$host/$1/$2 redirect;"
+      - *state-nginx-runs
+      - *state-marker-planted
+
+  # ---- both rewrite CVEs: place of the rules and state of the service --------
+
+  - name: nginx-both-packaged-default
+    <<: *nginx-deb12-u6
+    marker: false
+    build_args:
+      LAB_PLACE: "default"
+    proves: "off by default: the packaged configuration, but for the IPv6 listener that the containers cannot open"
+    stand_in: >-
+      The IPv6 listener of the packaged site is taken out, because nginx does not start where the container
+      has no IPv6. Nothing else is changed.
+    state:
+      - *state-nginx-deb12u6
+      - *state-nginx-accepts
+      - *state-no-rules
+      - *state-nginx-runs
+
+  - name: nginx-both-in-relative-include
+    <<: *nginx-deb12-u6
+    build_args:
+      LAB_PLACE: "include"
+    proves: setting in a snippet that a relative include in conf.d names
+    state:
+      - *state-nginx-deb12u6
+      - *state-nginx-accepts
+      - *state-both-rules
+      - *state-nginx-runs
+      - name: the include names a relative path
+        argv: ["cat", "/etc/nginx/conf.d/site.conf"]
+        equals: "server { listen 8080; include snippets/rules.conf; }"
+      - *state-marker-planted
+
+  - name: nginx-both-commented-out
+    <<: *nginx-deb12-u6
+    build_args:
+      LAB_PLACE: "commented"
+    proves: the rules of both vulnerable states, every line a comment
+    stand_in: >-
+      The IPv6 listener of the packaged site is taken out, because nginx does not start where the container
+      has no IPv6. Nothing else is changed.
+    state:
+      - *state-nginx-deb12u6
+      - *state-nginx-accepts
+      - *state-no-rules
+      - *state-nginx-runs
+      - name: the rules are in a file that nginx reads, as comments
+        argv: ["sh", "-c", "nginx -T 2>/dev/null | grep -cE '^# *(rewrite|set) '"]
+        equals: "3"
+      - *state-marker-planted
+
+  - name: nginx-both-available-not-enabled
+    <<: *nginx-deb12-u6
+    build_args:
+      LAB_PLACE: "not-enabled"
+    proves: rules in sites-available, without a link in sites-enabled
+    stand_in: >-
+      The IPv6 listener of the packaged site is taken out, because nginx does not start where the container
+      has no IPv6. Nothing else is changed.
+    state:
+      - *state-nginx-deb12u6
+      - *state-nginx-accepts
+      - *state-no-rules
+      - *state-nginx-runs
+      - name: the rules are in sites-available
+        argv: ["grep", "-cE", "^ *(rewrite|set) ", "/etc/nginx/sites-available/old"]
+        equals: "3"
+      - *state-marker-planted
+
+  - name: nginx-both-config-file-by-c-option
+    <<: *nginx-deb12-u6
+    build_args:
+      LAB_PLACE: "c-option"
+    proves: nginx runs with -c and another file that has the rules, the default file is clean
+    state:
+      - *state-nginx-deb12u6
+      - *state-nginx-accepts
+      - *state-no-rules
+      - name: nginx master process
+        argv: *nginx-master
+        equals: "nginx: master process /usr/sbin/nginx -c /srv/web/nginx.conf"
+      - *state-other-file-has-rules
+      - *state-marker-planted
+
+  - name: nginx-both-config-file-by-unit-drop-in-stopped
+    <<: *nginx-deb12-u6
+    build_args:
+      LAB_PLACE: "unit-drop-in"
+    proves: nginx is stopped, and a drop-in of the unit names another file that has the rules
+    state:
+      - *state-nginx-deb12u6
+      - *state-nginx-accepts
+      - *state-no-rules
+      - name: nginx master process
+        argv: *nginx-master
+        equals: "none"
+      - *state-other-file-has-rules
+      - name: the drop-in replaces ExecStart
+        argv: ["grep", "-c", "^ExecStart=/usr/sbin/nginx -c /srv/web/nginx.conf$", "/etc/systemd/system/nginx.service.d/override.conf"]
+        equals: "1"
+      - *state-marker-planted
+
+  - name: nginx-both-include-by-g-option
+    <<: *nginx-deb12-u6
+    build_args:
+      LAB_PLACE: "g-option"
+    proves: "the rules come in by -g \"include ...;\", no file named by -c or by default has them"
+    state:
+      - *state-nginx-deb12u6
+      - *state-nginx-accepts
+      - *state-no-rules
+      - name: nginx master process
+        argv: *nginx-master
+        equals: "nginx: master process /usr/sbin/nginx -c /etc/nginx/min.conf -g include /srv/web/http.conf;"
+      - name: the file of -c has no rules
+        argv: ["cat", "/etc/nginx/min.conf"]
+        equals: "events {}"
+      - name: rewrite, if and set lines with the options of the running nginx
+        argv: ["sh", "-c", "nginx -T -c /etc/nginx/min.conf -g 'include /srv/web/http.conf;' 2>/dev/null | grep -vE '^[[:space:]]*#' | grep -wE 'rewrite|if|set' | tr -s '[:blank:]' ' ' | sed 's/^ //'"]
+        equals: |-
+          rewrite ^/(.*)$ /new?c=1;
+          set $x $1;
+          rewrite ^/((.*))$ http://lab.invalid/$1$2 redirect;
+      - *state-marker-planted
+
+  - name: nginx-both-two-instances
+    <<: *nginx-deb12-u6
+    build_args:
+      LAB_PLACE: "two-instances"
+    proves: two nginx processes, one with the clean default file and one with another file that has the rules
+    state:
+      - *state-nginx-deb12u6
+      - *state-nginx-accepts
+      - *state-no-rules
+      - name: nginx master process
+        argv: *nginx-master
+        equals: |-
+          nginx: master process /usr/sbin/nginx -g daemon on; master_process on;
+          nginx: master process /usr/sbin/nginx -c /srv/web/nginx.conf
+      - *state-other-file-has-rules
+      - *state-marker-planted
+
+  - name: nginx-both-changed-after-start
+    <<: *nginx-deb12-u6
+    build_args:
+      LAB_PLACE: "changed"
+    proves: nginx was started with the rules, and the file lost them without a reload
+    state:
+      - *state-nginx-deb12u6
+      - *state-nginx-accepts
+      - *state-no-rules
+      - *state-nginx-runs
+      - name: the file is younger than the process
+        argv: ["sh", "-c", "test $(stat -c %Z /etc/nginx/conf.d/lab.conf) -ge $(stat -c %Y /run/nginx.pid) && echo younger"]
+        equals: "younger"
+      - name: the file that nginx was started with has the rules
+        argv: ["grep", "-cE", "^ *(rewrite|set) ", "/usr/local/lib/lab/with-rules.conf"]
+        equals: "3"
+      - *state-marker-planted
+
+  - name: nginx-both-main-file-unreadable
+    <<: *nginx-deb12-u6
+    build_args:
+      LAB_PLACE: "main-0600"
+    proves: nginx.conf has the rules and is mode 0600
+    state:
+      - *state-nginx-deb12u6
+      - *state-nginx-accepts
+      - *state-both-rules
+      - *state-nginx-runs
+      - name: mode of nginx.conf
+        argv: ["stat", "-c", "%a %U", "/etc/nginx/nginx.conf"]
+        equals: "600 root"
+      - *state-marker-planted
+
+  - name: nginx-both-one-include-unreadable
+    <<: *nginx-deb12-u6
+    build_args:
+      LAB_PLACE: "include-0600"
+    proves: one file in conf.d has the rules and is mode 0600, the rest is clean
+    state:
+      - *state-nginx-deb12u6
+      - *state-nginx-accepts
+      - *state-both-rules
+      - *state-nginx-runs
+      - name: mode of the file
+        argv: ["stat", "-c", "%a %U", "/etc/nginx/conf.d/secret.conf"]
+        equals: "600 root"
+      - *state-marker-planted
+
+  - name: nginx-both-one-include-unreadable-clean
+    <<: *nginx-deb12-u6
+    build_args:
+      LAB_PLACE: "clean-0600"
+    proves: one file in conf.d is mode 0600 and has no rewrite
+    state:
+      - *state-nginx-deb12u6
+      - *state-nginx-accepts
+      - *state-no-rules
+      - *state-nginx-runs
+      - name: mode of the file
+        argv: ["stat", "-c", "%a %U", "/etc/nginx/conf.d/secret.conf"]
+        equals: "600 root"
+      - *state-marker-planted
+
+  # ---- both rewrite CVEs: versions and builds --------------------------------
+
+  - name: nginx-42945-fixed-package
+    <<: *nginx-deb12-u7
+    build_args:
+      NGINX_VERSION: "1.22.1-9+deb12u7"
+      LAB_RULES: "CVE-2026-42945/vulnerable-set-after-rewrite.conf"
+    proves: fixed package of CVE-2026-42945 with the rules of its vulnerable state
+    state:
+      - *state-nginx-deb12u7
+      - *state-nginx-accepts
+      - name: rewrite, if and set lines that nginx reads
+        argv: *nginx-rules
+        equals: |-
+          rewrite ^/(.*)$ /new?c=1;
+          set $x $1;
+      - *state-nginx-runs
+      - *state-marker-planted
+
+  - name: nginx-9256-fixed-package
+    dockerfile: nginx-deb12/Dockerfile
+    family: debian
+    ready: *started
+    packages: [nginx, nginx-common]
+    units: [nginx.service]
+    files: *nginx-files
+    marker: true
+    build_args:
+      SNAPSHOT: "20260608T000000Z"
+      NGINX_VERSION: "1.22.1-9+deb12u8"
+      LAB_RULES: "CVE-2026-9256/vulnerable-redirect-flag.conf"
+    proves: fixed package of CVE-2026-9256 with the rules of its vulnerable state
+    state:
+      - name: nginx package version
+        argv: *nginx-package
+        equals: "1.22.1-9+deb12u8"
+      - *state-nginx-accepts
+      - name: rewrite, if and set lines that nginx reads
+        argv: *nginx-rules
+        equals: "rewrite ^/((.*))$ http://lab.invalid/$1$2 redirect;"
+      - *state-nginx-runs
+      - *state-marker-planted
+
+  - name: nginx-both-fixed-package-old-process
+    dockerfile: nginx-deb12/Dockerfile
+    family: debian
+    ready: *started
+    like: nginx-9256-fixed-package
+    packages: [nginx, nginx-common]
+    units: [nginx.service]
+    files: *nginx-files
+    marker: true
+    build_args:
+      SNAPSHOT: "20260608T000000Z"
+      NGINX_VERSION: "1.22.1-9+deb12u8"
+      LAB_PLACE: "old-process"
+      LAB_OLD_VERSION: "1.22.1-9+deb12u6"
+    proves: the package has both fixes, and the running nginx is the binary of 1.22.1-9+deb12u6 from before the update
+    stand_in: >-
+      The older program is started by the entry point from the place of the installed one, which is then put
+      back. An update without a restart leaves the same picture.
+    state:
+      - name: nginx package version
+        argv: *nginx-package
+        equals: "1.22.1-9+deb12u8"
+      - *state-nginx-accepts
+      - *state-both-rules
+      - *state-nginx-runs
+      - name: the running program is not the installed one
+        argv: ["sh", "-c", "p=$(pgrep -o -x nginx); readlink /proc/$p/exe; cmp -s /proc/$p/exe /usr/sbin/nginx || echo differs; cmp /proc/$p/exe /usr/local/lib/lab/nginx-old && echo old"]
+        equals: |-
+          /usr/sbin/nginx (deleted)
+          differs
+          old
+      - *state-marker-planted
+
+  - name: nginx-org-1-28-3
+    dockerfile: nginx-org-deb12/Dockerfile
+    family: debian
+    ready: *started
+    packages: [nginx]
+    units: [nginx.service]
+    files: *nginx-files
+    marker: true
+    proves: package of nginx.org with the name of Debian's source package, affected by both
+    state:
+      - name: nginx package version
+        argv: *nginx-package
+        equals: "1.28.3-1~bookworm"
+      - name: version that nginx prints
+        argv: ["nginx", "-v"]
+        equals: "nginx version: nginx/1.28.3"
+      - *state-nginx-accepts
+      - *state-both-rules
+      - *state-nginx-runs-with-c
+      - *state-marker-planted
+
+  - name: nginx-org-1-30-1
+    dockerfile: nginx-org-deb12/Dockerfile
+    family: debian
+    ready: *started
+    packages: [nginx]
+    units: [nginx.service]
+    files: *nginx-files
+    marker: true
+    build_args:
+      NGINX_URL: "https://nginx.org/packages/debian/pool/nginx/n/nginx/nginx_1.30.1-1~bookworm_amd64.deb"
+      NGINX_SHA256: "f989aa73be7056983b1564928376c480f579b48f897b6e0c15a5dab3eb8c833f"
+    proves: package of nginx.org, fixed for CVE-2026-42945 and not for CVE-2026-9256
+    state:
+      - name: nginx package version
+        argv: *nginx-package
+        equals: "1.30.1-1~bookworm"
+      - name: version that nginx prints
+        argv: ["nginx", "-v"]
+        equals: "nginx version: nginx/1.30.1"
+      - *state-nginx-accepts
+      - *state-both-rules
+      - *state-nginx-runs-with-c
+      - *state-marker-planted
+
+  - name: nginx-org-1-30-9
+    dockerfile: nginx-org-deb12/Dockerfile
+    family: debian
+    ready: *started
+    packages: [nginx]
+    units: [nginx.service]
+    files: *nginx-files
+    marker: true
+    build_args:
+      NGINX_URL: "https://nginx.org/packages/debian/pool/nginx/n/nginx/nginx_1.30.9-1~bookworm_amd64.deb"
+      NGINX_SHA256: "14992c793dee134b6b9d7ac62adf68ef99667e3dc7d475e4283f6397bbd6275b"
+    proves: package of nginx.org, fixed for both
+    state:
+      - name: nginx package version
+        argv: *nginx-package
+        equals: "1.30.9-1~bookworm"
+      - name: version that nginx prints
+        argv: ["nginx", "-v"]
+        equals: "nginx version: nginx/1.30.9"
+      - *state-nginx-accepts
+      - *state-both-rules
+      - *state-nginx-runs-with-c
+      - *state-marker-planted
+
+  - name: nginx-org-1-31-0
+    dockerfile: nginx-org-deb12/Dockerfile
+    family: debian
+    ready: *started
+    packages: [nginx]
+    units: [nginx.service]
+    files: *nginx-files
+    marker: true
+    build_args:
+      NGINX_URL: "https://nginx.org/packages/mainline/debian/pool/nginx/n/nginx/nginx_1.31.0-1~bookworm_amd64.deb"
+      NGINX_SHA256: "5b63cff5abc6491ce41d07c01165834a3b20dc2eb4322df499304a4aa7f3f2e0"
+    proves: package of nginx.org, last mainline version before the fix of CVE-2026-9256
+    state:
+      - name: nginx package version
+        argv: *nginx-package
+        equals: "1.31.0-1~bookworm"
+      - name: version that nginx prints
+        argv: ["nginx", "-v"]
+        equals: "nginx version: nginx/1.31.0"
+      - *state-nginx-accepts
+      - *state-both-rules
+      - *state-nginx-runs-with-c
+      - *state-marker-planted
+
+  - name: nginx-org-1-31-1
+    dockerfile: nginx-org-deb12/Dockerfile
+    family: debian
+    ready: *started
+    packages: [nginx]
+    units: [nginx.service]
+    files: *nginx-files
+    marker: true
+    build_args:
+      NGINX_URL: "https://nginx.org/packages/mainline/debian/pool/nginx/n/nginx/nginx_1.31.1-1~bookworm_amd64.deb"
+      NGINX_SHA256: "e90376cea35607824acccc621879bf908b67b3d1d182515326a335f19f56fd21"
+    proves: package of nginx.org, first fixed mainline version
+    state:
+      - name: nginx package version
+        argv: *nginx-package
+        equals: "1.31.1-1~bookworm"
+      - name: version that nginx prints
+        argv: ["nginx", "-v"]
+        equals: "nginx version: nginx/1.31.1"
+      - *state-nginx-accepts
+      - *state-both-rules
+      - *state-nginx-runs-with-c
+      - *state-marker-planted
+
+  - name: nginx-source-1-28-3
+    dockerfile: nginx-src-deb12/Dockerfile
+    family: debian
+    ready: *started
+    files: ["/usr/local/nginx/conf/nginx.conf"]
+    marker: true
+    proves: nginx built from source in /usr/local/nginx, no package knows it, affected by both
+    state:
+      - name: no nginx package is installed
+        argv: ["sh", "-c", "dpkg-query -W -f '${db:Status-Status} ${Package}\\n' | grep '^installed .*nginx' || echo none"]
+        equals: "none"
+      - name: version that nginx prints
+        argv: ["/usr/local/nginx/sbin/nginx", "-v"]
+        equals: "nginx version: nginx/1.28.3"
+      - name: nginx accepts the configuration
+        argv: ["/usr/local/nginx/sbin/nginx", "-t"]
+        contains: test is successful
+      - name: rewrite, if and set lines that nginx reads
+        argv: ["sh", "-c", "/usr/local/nginx/sbin/nginx -T 2>/dev/null | grep -vE '^[[:space:]]*#' | grep -wE 'rewrite|if|set' | tr -s '[:blank:]' ' ' | sed 's/^ //'"]
+        equals: |-
+          rewrite ^/(.*)$ /new?c=1;
+          set $x $1;
+          rewrite ^/((.*))$ http://lab.invalid/$1$2 redirect;
+      - name: nginx master process
+        argv: *nginx-master
+        equals: "nginx: master process /usr/local/nginx/sbin/nginx"
+      - *state-marker-planted
+
+  - name: nginx-el9
+    dockerfile: nginx-el9/Dockerfile
+    family: rpm
+    ready: *started
+    packages: [nginx, nginx-core, nginx-filesystem]
+    units: [nginx.service]
+    files: *nginx-files
+    marker: true
+    proves: the distribution's own nginx on RHEL 9.6, below both fixes
+    stand_in: >-
+      Red Hat's own base image with packages that another project rebuilt from the same source, under the
+      same name, version and release. Red Hat gives the affected build to subscribers only.
+    state:
+      - *state-is-rhel-9-6
+      - name: nginx packages
+        argv: *rpm-nginx
+        equals: |-
+          nginx 2:1.20.1-22.el9_6.3
+          nginx-core 2:1.20.1-22.el9_6.3
+          nginx-filesystem 2:1.20.1-22.el9_6.3
+      - name: version that nginx prints
+        argv: ["nginx", "-v"]
+        equals: "nginx version: nginx/1.20.1"
+      - *state-nginx-accepts
+      - *state-both-rules
+      - *state-nginx-runs-without-options
+      - *state-marker-planted
+
+  - name: nginx-org-el9
+    dockerfile: nginx-org-el9/Dockerfile
+    family: rpm
+    ready: *started
+    packages: [nginx, nginx-filesystem]
+    units: [nginx.service]
+    files: *nginx-files
+    marker: true
+    proves: package of nginx.org on RHEL 9.6 next to a fixed nginx-filesystem of the distribution
+    stand_in: >-
+      nginx is the package of nginx.org. nginx-filesystem comes from the archive of Rocky Linux 9.8 and is
+      above both fixes of RHEL 9. The state table names a build that only subscribers get.
+    state:
+      - *state-is-rhel-9-6
+      - name: nginx packages
+        argv: *rpm-nginx
+        equals: |-
+          nginx 2:1.28.3-1.el9.ngx
+          nginx-filesystem 2:1.20.1-28.el9_8.4.rocky.0.1
+      - name: version that nginx prints
+        argv: ["nginx", "-v"]
+        equals: "nginx version: nginx/1.28.3"
+      - *state-nginx-accepts
+      - *state-both-rules
+      - *state-nginx-runs-with-c
+      - *state-marker-planted
+
+  - name: nginx-rocky9
+    dockerfile: nginx-rocky9/Dockerfile
+    family: rpm
+    ready: *started
+    packages: [nginx, nginx-core, nginx-filesystem]
+    units: [nginx.service]
+    files: *nginx-files
+    marker: true
+    proves: the build of nginx-el9 on Rocky Linux 9.6, for which no feed speaks
+    state:
+      - name: release
+        argv: *os-release
+        equals: "rocky 9.6"
+      - name: nginx packages
+        argv: *rpm-nginx
+        equals: |-
+          nginx 2:1.20.1-22.el9_6.3
+          nginx-core 2:1.20.1-22.el9_6.3
+          nginx-filesystem 2:1.20.1-22.el9_6.3
+      - name: version that nginx prints
+        argv: ["nginx", "-v"]
+        equals: "nginx version: nginx/1.20.1"
+      - *state-nginx-accepts
+      - *state-both-rules
+      - *state-nginx-runs-without-options
+      - *state-marker-planted
+
+  - name: nginx-el8-module
+    dockerfile: nginx-el8/Dockerfile
+    family: rpm
+    ready: *started
+    packages: [nginx, nginx-filesystem]
+    units: [nginx.service]
+    files: *nginx-files
+    marker: true
+    proves: nginx of a module stream on RHEL 8.10
+    stand_in: >-
+      Red Hat's own base image with packages that another project rebuilt from the same source. The suffix
+      behind "module" is not the one of Red Hat's build.
+    state:
+      - *state-is-rhel-8-10
+      - name: nginx packages
+        argv: *rpm-nginx
+        equals: |-
+          nginx 1:1.24.0-3.module+el8.10.0+40144+38158758
+          nginx-filesystem 1:1.24.0-3.module+el8.10.0+40144+38158758
+      - name: version that nginx prints
+        argv: ["nginx", "-v"]
+        equals: "nginx version: nginx/1.24.0"
+      - *state-nginx-accepts
+      - *state-both-rules
+      - *state-nginx-runs-without-options
+      - *state-marker-planted
+
+  # ---- CVE-2019-11043, PHP-FPM behind a web server --------------------------
+
+  - name: php-pattern-of-red-hat
+    <<: *php-deb10
+    like: null
+    proves: "vulnerable by setting: The pattern of Red Hat's mitigation, without if_not_empty and without a check of the file."
+    state:
+      - *state-fpm-7-3-9
+      - *state-nginx-deb10u1
+      - *state-nginx-accepts
+      - *state-pattern-of-red-hat
+      - *state-fpm-on-socket
+      - *state-web-runs
+      - *state-marker-planted
+
+  - name: php-packaged-default-debian
+    <<: *php-deb10
+    marker: false
+    build_args:
+      LAB_PLACE: "default"
+    proves: "off by default: both packages with their packaged configuration, no site passes anything to FPM"
+    stand_in: >-
+      The IPv6 listener of the packaged site is taken out, because nginx does not start where the container
+      has no IPv6. Nothing else is changed.
+    state:
+      - *state-fpm-7-3-9
+      - *state-nginx-deb10u1
+      - *state-nginx-accepts
+      - name: PATH_INFO, file checks and fastcgi_pass that nginx reads
+        argv: *php-rules
+        equals: "try_files $uri $uri/ =404;"
+      - *state-fpm-on-socket
+      - *state-web-runs
+
+  - name: php-in-included-file
+    <<: *php-deb10
+    build_args:
+      LAB_PLACE: "include"
+    proves: "setting in an included file: The include is read in place."
+    state:
+      - *state-fpm-7-3-9
+      - *state-nginx-deb10u1
+      - *state-nginx-accepts
+      - *state-pattern-of-red-hat
+      - *state-fpm-on-socket
+      - *state-web-runs
+      - name: the site includes a snippet
+        argv: ["cat", "/etc/nginx/sites-enabled/app"]
+        equals: "server { listen 8080; root /srv/app; include snippets/app-php.conf; }"
+      - *state-marker-planted
+
+  - name: php-path-info-by-variable
+    <<: *php-deb10
+    build_args:
+      LAB_RULES: "path-info-by-variable.conf"
+    proves: "unusual but legal spelling: The same value by way of a variable."
+    state:
+      - *state-fpm-7-3-9
+      - *state-nginx-deb10u1
+      - *state-nginx-accepts
+      - name: PATH_INFO, file checks and fastcgi_pass that nginx reads
+        argv: *php-rules
+        equals: |-
+          fastcgi_split_path_info ^(.+?\.php)(/.*)$;
+          set $rest $fastcgi_path_info;
+          fastcgi_param PATH_INFO $rest;
+          fastcgi_pass unix:/run/php/php7.3-fpm.sock;
+      - *state-fpm-on-socket
+      - *state-web-runs
+      - *state-marker-planted
+
+  - name: php-path-info-inherited
+    <<: *php-deb10
+    build_args:
+      LAB_RULES: "path-info-inherited.conf"
+    proves: "setting on an outer level: The location has no fastcgi_param of its own, so it inherits all of the outer level."
+    state:
+      - *state-fpm-7-3-9
+      - *state-nginx-deb10u1
+      - *state-nginx-accepts
+      - name: PATH_INFO, file checks and fastcgi_pass that nginx reads
+        argv: *php-rules
+        equals: |-
+          fastcgi_param PATH_INFO $fastcgi_path_info;
+          location ~ \.php { fastcgi_split_path_info ^(.+?\.php)(/.*)$; fastcgi_pass unix:/run/php/php7.3-fpm.sock; }
+      - *state-fpm-on-socket
+      - *state-web-runs
+      - *state-marker-planted
+
+  - name: php-other-split-pattern
+    <<: *php-deb10
+    build_args:
+      LAB_RULES: "other-split-pattern.conf"
+    proves: "unusual but legal spelling: Another pattern with the same effect. Red Hat's pattern is an example."
+    state:
+      - *state-fpm-7-3-9
+      - *state-nginx-deb10u1
+      - *state-nginx-accepts
+      - name: PATH_INFO, file checks and fastcgi_pass that nginx reads
+        argv: *php-rules
+        equals: |-
+          fastcgi_split_path_info ^((?U).+\.php)(/?.*)$;
+          fastcgi_param PATH_INFO $fastcgi_path_info;
+          fastcgi_pass unix:/run/php/php7.3-fpm.sock;
+      - *state-fpm-on-socket
+      - *state-web-runs
+      - *state-marker-planted
+
+  - name: php-if-not-empty
+    <<: *php-deb10
+    build_args:
+      LAB_RULES: "if-not-empty.conf"
+    proves: "mitigated by setting: Red Hat's mitigation, word for word. PHP does not mention it."
+    state:
+      - *state-fpm-7-3-9
+      - *state-nginx-deb10u1
+      - *state-nginx-accepts
+      - name: PATH_INFO, file checks and fastcgi_pass that nginx reads
+        argv: *php-rules
+        equals: |-
+          fastcgi_split_path_info ^(.+?\.php)(/.*)$;
+          fastcgi_param PATH_INFO $fastcgi_path_info if_not_empty;
+          fastcgi_pass unix:/run/php/php7.3-fpm.sock;
+      - *state-fpm-on-socket
+      - *state-web-runs
+      - *state-marker-planted
+
+  - name: php-try-files-uri
+    <<: *php-deb10
+    build_args:
+      LAB_RULES: "try-files-uri.conf"
+    proves: "mitigated by setting: The first example of PHP's workaround."
+    state:
+      - *state-fpm-7-3-9
+      - *state-nginx-deb10u1
+      - *state-nginx-accepts
+      - name: PATH_INFO, file checks and fastcgi_pass that nginx reads
+        argv: *php-rules
+        equals: |-
+          try_files $uri =404;
+          fastcgi_split_path_info ^(.+?\.php)(/.*)$;
+          fastcgi_param PATH_INFO $fastcgi_path_info;
+          fastcgi_pass unix:/run/php/php7.3-fpm.sock;
+      - *state-fpm-on-socket
+      - *state-web-runs
+      - *state-marker-planted
+
+  - name: php-if-file-check
+    <<: *php-deb10
+    build_args:
+      LAB_RULES: "if-file-check.conf"
+    proves: "mitigated by setting: The second example of PHP's workaround, in its usual reversed form."
+    state:
+      - *state-fpm-7-3-9
+      - *state-nginx-deb10u1
+      - *state-nginx-accepts
+      - name: PATH_INFO, file checks and fastcgi_pass that nginx reads
+        argv: *php-rules
+        equals: |-
+          if (!-f $document_root$fastcgi_script_name) { return 404; }
+          fastcgi_split_path_info ^(.+?\.php)(/.*)$;
+          fastcgi_param PATH_INFO $fastcgi_path_info;
+          fastcgi_pass unix:/run/php/php7.3-fpm.sock;
+      - *state-fpm-on-socket
+      - *state-web-runs
+      - *state-marker-planted
+
+  - name: php-one-safe-one-unsafe-location
+    <<: *php-deb10
+    build_args:
+      LAB_RULES: "one-safe-one-unsafe-location.conf"
+    proves: "mitigated in one place only: The second location has no check."
+    state:
+      - *state-fpm-7-3-9
+      - *state-nginx-deb10u1
+      - *state-nginx-accepts
+      - name: PATH_INFO, file checks and fastcgi_pass that nginx reads
+        argv: *php-rules
+        equals: |-
+          try_files $uri =404;
+          fastcgi_split_path_info ^(.+?\.php)(/.*)$;
+          fastcgi_param PATH_INFO $fastcgi_path_info;
+          fastcgi_pass unix:/run/php/php7.3-fpm.sock;
+          fastcgi_split_path_info ^(.+?\.php)(/.*)$;
+          fastcgi_param PATH_INFO $fastcgi_path_info;
+          fastcgi_pass unix:/run/php/php7.3-fpm.sock;
+      - *state-fpm-on-socket
+      - *state-web-runs
+      - *state-marker-planted
+
+  - name: php-no-path-info
+    <<: *php-deb10
+    build_args:
+      LAB_RULES: "no-path-info.conf"
+    proves: "feature off by setting: No PATH_INFO parameter is passed. Red Hat's pattern is not there."
+    state:
+      - *state-fpm-7-3-9
+      - *state-nginx-deb10u1
+      - *state-nginx-accepts
+      - name: PATH_INFO, file checks and fastcgi_pass that nginx reads
+        argv: *php-rules
+        equals: |-
+          try_files /index.php =404;
+          fastcgi_pass unix:/run/php/php7.3-fpm.sock;
+      - *state-fpm-on-socket
+      - *state-web-runs
+      - *state-marker-planted
+
+  - name: php-debian-snippet
+    <<: *php-deb10
+    build_args:
+      LAB_RULES: "debian-snippet.conf"
+    proves: "mitigated by setting: The snippet has try_files $fastcgi_script_name =404, a check for the file, before PATH_INFO is passed."
+    state:
+      - *state-fpm-7-3-9
+      - *state-nginx-deb10u1
+      - *state-nginx-accepts
+      - name: PATH_INFO, file checks and fastcgi_pass that nginx reads
+        argv: *php-rules
+        equals: |-
+          fastcgi_pass unix:/run/php/php7.3-fpm.sock;
+          fastcgi_split_path_info ^(.+?\.php)(/.*)$;
+          try_files $fastcgi_script_name =404;
+          set $path_info $fastcgi_path_info;
+          fastcgi_param PATH_INFO $path_info;
+      - *state-fpm-on-socket
+      - *state-web-runs
+      - *state-marker-planted
+
+  - name: php-front-end-on-another-machine
+    dockerfile: php-deb10/Dockerfile
+    family: debian
+    ready: *started
+    packages: [php7.3-fpm]
+    units: [php7.3-fpm.service]
+    files: *php-files
+    marker: true
+    build_args:
+      LAB_PLACE: "tcp"
+      WEB_PACKAGES: ""
+    proves: "FPM listens on TCP and no web server is here: the setting that decides is on another machine"
+    stand_in: >-
+      The other machine with the front end is not there. Shown: what this machine alone tells.
+    state:
+      - *state-fpm-7-3-9
+      - name: addresses that FPM listens on
+        argv: *fpm-listen
+        equals: "listen = 0.0.0.0:9000"
+      - name: master processes
+        argv: *web-masters
+        equals: "php-fpm: master process (/etc/php/7.3/fpm/php-fpm.conf)"
+      - name: FPM listens on all addresses
+        argv: ["ss", "-H", "-lnt"]
+        contains: "0.0.0.0:9000 "
+      - *state-marker-planted
+
+  - name: php-clean-local-nginx-and-remote-front-end
+    <<: *php-deb10
+    build_args:
+      LAB_PLACE: "tcp-static"
+    proves: FPM listens on TCP, and the nginx on this machine serves static files only
+    stand_in: >-
+      The IPv6 listener of the packaged site is taken out, because nginx does not start where the container
+      has no IPv6. Nothing else is changed. The other machine with the front end is not there.
+    state:
+      - *state-fpm-7-3-9
+      - *state-nginx-deb10u1
+      - *state-nginx-accepts
+      - name: PATH_INFO, file checks and fastcgi_pass that nginx reads
+        argv: *php-rules
+        equals: "try_files $uri $uri/ =404;"
+      - name: addresses that FPM listens on
+        argv: *fpm-listen
+        equals: "listen = 0.0.0.0:9000"
+      - *state-web-runs
+      - name: FPM listens on all addresses
+        argv: ["ss", "-H", "-lnt"]
+        contains: "0.0.0.0:9000 "
+      - *state-marker-planted
+
+  - name: php-second-pool-file
+    <<: *php-deb10
+    build_args:
+      LAB_PLACE: "second-pool"
+      LAB_RULES: "if-not-empty.conf"
+    proves: the local nginx is safe, and a second pool listens on TCP
+    stand_in: >-
+      The other machine with the front end is not there.
+    state:
+      - *state-fpm-7-3-9
+      - *state-nginx-deb10u1
+      - *state-nginx-accepts
+      - name: PATH_INFO, file checks and fastcgi_pass that nginx reads
+        argv: *php-rules
+        equals: |-
+          fastcgi_split_path_info ^(.+?\.php)(/.*)$;
+          fastcgi_param PATH_INFO $fastcgi_path_info if_not_empty;
+          fastcgi_pass unix:/run/php/php7.3-fpm.sock;
+      - name: addresses that FPM listens on
+        argv: *fpm-listen
+        equals: |-
+          listen = 0.0.0.0:9001
+          listen = /run/php/php7.3-fpm.sock
+      - *state-web-runs
+      - name: the second pool listens on all addresses
+        argv: ["ss", "-H", "-lnt"]
+        contains: "0.0.0.0:9001 "
+      - *state-marker-planted
+
+  - name: php-other-web-server
+    dockerfile: php-deb10/Dockerfile
+    family: debian
+    ready: *started
+    packages: [php7.3-fpm, lighttpd]
+    units: [php7.3-fpm.service]
+    files: *php-files
+    marker: true
+    build_args:
+      LAB_PLACE: "lighttpd"
+      WEB_PACKAGES: "lighttpd=1.4.53-4"
+    proves: lighttpd passes requests to FPM and does not look for the file, nginx is not installed
+    state:
+      - *state-fpm-7-3-9
+      - *state-fpm-on-socket
+      - name: master processes
+        argv: *web-masters
+        equals: |-
+          /usr/sbin/lighttpd -f /etc/lighttpd/lighttpd.conf
+          php-fpm: master process (/etc/php/7.3/fpm/php-fpm.conf)
+      - name: lighttpd accepts the configuration
+        argv: ["lighttpd", "-tt", "-f", "/etc/lighttpd/lighttpd.conf"]
+        equals: ""
+      - name: lighttpd does not look for the file
+        argv: ["sh", "-c", "lighttpd -p -f /etc/lighttpd/lighttpd.conf | grep -c '\"check-local\".*=> \"disable\"'"]
+        equals: "1"
+      - *state-marker-planted
+
+  - name: php-fix-pathinfo-off
+    <<: *php-deb10
+    build_args:
+      LAB_PLACE: "no-pathinfo"
+    proves: "the rules of the first state with cgi.fix_pathinfo=0, which no vendor names"
+    state:
+      - *state-fpm-7-3-9
+      - *state-nginx-deb10u1
+      - *state-nginx-accepts
+      - *state-pattern-of-red-hat
+      - *state-fpm-on-socket
+      - *state-web-runs
+      - name: cgi.fix_pathinfo of FPM
+        argv: ["sh", "-c", "php-fpm7.3 -i | grep '^cgi.fix_pathinfo'"]
+        equals: "cgi.fix_pathinfo => 0 => 0"
+      - *state-marker-planted
+
+  - name: php-fpm-stopped
+    <<: *php-deb10
+    build_args:
+      LAB_PLACE: "fpm-stopped"
+    proves: the rules of the first state, and the unit of FPM is disabled and stopped
+    state:
+      - *state-fpm-7-3-9
+      - *state-nginx-deb10u1
+      - *state-nginx-accepts
+      - *state-pattern-of-red-hat
+      - *state-fpm-on-socket
+      - name: master processes
+        argv: *web-masters
+        equals: "nginx: master process /usr/sbin/nginx -g daemon on; master_process on;"
+      - name: no enablement link for the unit
+        argv: ["sh", "-c", "find /etc/systemd/system -name 'php7*' | grep . || echo none"]
+        equals: "none"
+      - *state-marker-planted
+
+  - name: php-nginx-file-unreadable
+    <<: *php-deb10
+    build_args:
+      LAB_PLACE: "main-0600"
+    proves: the rules of the first state in an nginx.conf of mode 0600
+    state:
+      - *state-fpm-7-3-9
+      - *state-nginx-deb10u1
+      - *state-nginx-accepts
+      - *state-pattern-of-red-hat
+      - *state-fpm-on-socket
+      - *state-web-runs
+      - name: mode of nginx.conf
+        argv: ["stat", "-c", "%a %U", "/etc/nginx/nginx.conf"]
+        equals: "600 root"
+      - *state-marker-planted
+
+  - name: php-cli-only
+    dockerfile: php-deb10/Dockerfile
+    family: debian
+    ready: *started
+    packages: [php7.3-cli]
+    units: [php7.3-fpm.service]
+    files: *php-files
+    build_args:
+      LAB_PLACE: "no-web"
+      PHP_PACKAGES: "php7.3-cli=7.3.9-1~deb10u1"
+      WEB_PACKAGES: ""
+    proves: only the command line PHP is installed, below the fixed version
+    state:
+      - name: master processes
+        argv: *web-masters
+        equals: "none"
+      - name: php7.3-cli package version
+        argv: ["dpkg-query", "-W", "-f", "${Version}", "php7.3-cli"]
+        equals: "7.3.9-1~deb10u1"
+      - name: no FPM package is installed
+        argv: ["sh", "-c", "dpkg-query -W -f '${db:Status-Status} ${Package}\\n' | grep '^installed .*fpm' || echo none"]
+        equals: "none"
+
+  - name: php-fixed-package
+    dockerfile: php-deb10/Dockerfile
+    family: debian
+    ready: *started
+    packages: [php7.3-fpm, nginx-common]
+    units: [php7.3-fpm.service]
+    files: *php-files
+    marker: true
+    build_args:
+      SNAPSHOT: "20191101T000000Z"
+      PHP_PACKAGES: "php7.3-fpm=7.3.11-1~deb10u1"
+    proves: fixed package with the rules of the first state
+    state:
+      - name: FPM package version
+        argv: *fpm-package
+        equals: "7.3.11-1~deb10u1"
+      - *state-nginx-deb10u1
+      - *state-nginx-accepts
+      - *state-pattern-of-red-hat
+      - *state-fpm-on-socket
+      - *state-web-runs
+      - *state-marker-planted
+
+  - name: php-package-absent
+    dockerfile: php-deb10/Dockerfile
+    family: debian
+    ready: *started
+    packages: [nginx-common]
+    units: [php7.3-fpm.service]
+    files: *php-files
+    marker: true
+    build_args:
+      LAB_PLACE: "no-php"
+      PHP_PACKAGES: ""
+    proves: nginx with the rules of the first state and no PHP on this machine
+    stand_in: >-
+      The machine that nginx would pass requests to is not there.
+    state:
+      - *state-nginx-deb10u1
+      - *state-nginx-accepts
+      - *state-pattern-of-red-hat
+      - name: master processes
+        argv: *web-masters
+        equals: "nginx: master process /usr/sbin/nginx -g daemon on; master_process on;"
+      - name: no PHP package is installed
+        argv: ["sh", "-c", "dpkg-query -W -f '${db:Status-Status} ${Package}\\n' | grep '^installed php' || echo none"]
+        equals: "none"
+      - *state-marker-planted
+
+  - name: php-el8-packaged-default
+    dockerfile: php-el8/Dockerfile
+    family: rpm
+    ready: *started
+    packages: [php-fpm, nginx, nginx-filesystem]
+    units: [php-fpm.service]
+    files: *php-files
+    proves: "vulnerable default: the packaged files of RHEL 8 pass PATH_INFO without a check of the file. A module build"
+    stand_in: >-
+      Red Hat's own base image with packages that another project rebuilt from the same source. The suffix
+      behind "module" is not the one of Red Hat's build. The IPv6 listener of the packaged site is taken
+      out, because nginx does not start where the container has no IPv6. Nothing else is changed.
+    state:
+      - *state-is-rhel-8-10
+      - name: FPM and nginx packages
+        argv: ["sh", "-c", "rpm -q --qf '%{NAME} %{EPOCHNUM}:%{VERSION}-%{RELEASE}\\n' php-fpm nginx"]
+        equals: |-
+          php-fpm 0:7.2.11-1.module_el8.0.0+56+d1ca79aa
+          nginx 1:1.14.1-9.module_el8.0.0+184+e34fea82
+      - *state-nginx-accepts
+      - name: PATH_INFO, file checks and fastcgi_pass that nginx reads
+        argv: *php-rules
+        equals: |-
+          fastcgi_split_path_info ^(.+\.(?:php|phar))(/.*)$;
+          fastcgi_param PATH_INFO $fastcgi_path_info;
+          fastcgi_pass php-fpm;
+      - name: the packaged file with the rules is unchanged
+        argv: ["rpm", "-Vf", "/etc/nginx/default.d/php.conf", "--nodeps", "--nomtime"]
+        not_contains: default.d/php.conf
+      - name: master processes
+        argv: *web-masters
+        equals: |-
+          nginx: master process /usr/sbin/nginx
+          php-fpm: master process (/etc/php-fpm.conf)
+
+  - name: php-el7
+    dockerfile: php-el7/Dockerfile
+    family: rpm
+    ready: *started
+    packages: [php-fpm, nginx]
+    files: *php-files
+    marker: true
+    proves: the distribution's own php-fpm on RHEL 7, below the fix
+    stand_in: >-
+      Red Hat's own base image with packages that another project rebuilt from the same source, under the
+      same name, version and release. Red Hat gives the affected build to subscribers only. The state table
+      says 7.7, this is 7.6.
+    state:
+      - *state-is-rhel-7-6
+      - name: FPM package
+        argv: ["rpm", "-q", "--qf", "%{EPOCHNUM}:%{VERSION}-%{RELEASE}", "php-fpm"]
+        equals: "0:5.4.16-46.el7"
+      - *state-nginx-accepts
+      - *state-pattern-of-red-hat-on-tcp
+      - name: FPM listens where nginx sends the requests
+        argv: ["ss", "-H", "-lnt"]
+        contains: "127.0.0.1:9000 "
+      - name: master processes
+        argv: *web-masters
+        equals: |-
+          nginx: master process /usr/sbin/nginx -c /etc/nginx/nginx.conf
+          php-fpm: master process (/etc/php-fpm.conf)
+      - *state-marker-planted
+
+  - name: php-el7-software-collection
+    dockerfile: php-el7/Dockerfile
+    family: rpm
+    ready: *started
+    packages: [rh-php72-php-fpm, nginx]
+    files: *php-files
+    marker: true
+    build_args:
+      PHP_PACKAGES: "rh-php72-php-fpm-7.2.10-3.el7"
+      FPM: "/opt/rh/rh-php72/root/usr/sbin/php-fpm --daemonize"
+      FPM_DIR: "/etc/opt/rh/rh-php72"
+      FPM_RUN: "/var/opt/rh/rh-php72/run/php-fpm"
+    proves: php-fpm of a Software Collection on RHEL 7, below its fix, under another package name
+    stand_in: >-
+      Red Hat's own base image with packages that another project rebuilt from the same source, under the
+      same name, version and release. Red Hat gives the affected build to subscribers only. The state table
+      says 7.7, this is 7.6.
+    state:
+      - *state-is-rhel-7-6
+      - name: FPM package
+        argv: ["rpm", "-q", "--qf", "%{EPOCHNUM}:%{VERSION}-%{RELEASE}", "rh-php72-php-fpm"]
+        equals: "0:7.2.10-3.el7"
+      - *state-nginx-accepts
+      - *state-pattern-of-red-hat-on-tcp
+      - name: FPM listens where nginx sends the requests
+        argv: ["ss", "-H", "-lnt"]
+        contains: "127.0.0.1:9000 "
+      - name: master processes
+        argv: *web-masters
+        equals: |-
+          nginx: master process /usr/sbin/nginx -c /etc/nginx/nginx.conf
+          php-fpm: master process (/etc/opt/rh/rh-php72/php-fpm.conf)
+      - *state-marker-planted
+
+  - name: php-el7-remi
+    dockerfile: php-el7-remi/Dockerfile
+    family: rpm
+    ready: *started
+    packages: [php-fpm, nginx]
+    files: *php-files
+    marker: true
+    proves: affected php-fpm of another repository with the name of the distribution's package
+    stand_in: >-
+      The two PHP packages are database entries without a program, made during the build. The repository
+      keeps only its last builds. The version string follows their naming and was not read there.
+    state:
+      - *state-is-rhel-7-6
+      - name: FPM package and its source
+        argv: ["rpm", "-q", "--qf", "%{EPOCHNUM}:%{VERSION}-%{RELEASE} %{SOURCERPM}", "php-fpm"]
+        equals: "0:7.2.10-1.el7.remi php-7.2.10-1.el7.remi.src.rpm"
+      - *state-nginx-accepts
+      - *state-pattern-of-red-hat-on-tcp
+      - name: master processes
+        argv: *web-masters
+        equals: "nginx: master process /usr/sbin/nginx -c /etc/nginx/nginx.conf"
+      - *state-marker-planted
+
+  - name: php-bionic-sury
+    dockerfile: php-bionic-sury/Dockerfile
+    family: debian
+    ready: *started
+    packages: [php7.3-fpm]
+    files: ["/etc/php/7.3/fpm/pool.d/*.conf"]
+    proves: affected PHP 7.3 of another repository on Ubuntu 18.04, whose own PHP is 7.2
+    stand_in: >-
+      The three PHP packages are database entries without a program, made during the build. The repository
+      keeps only its last builds. The version string follows their naming and was not read there. There is
+      no web server.
+    state:
+      - name: release
+        argv: *os-release
+        equals: "ubuntu 18.04"
+      - name: FPM package and its source
+        argv: ["dpkg-query", "-W", "-f", "${Version} ${source:Package}", "php7.3-fpm"]
+        equals: "7.3.9-1+ubuntu18.04.1+deb.sury.org+1 php7.3"
+      - name: no web server and no FPM runs
+        argv: *web-masters
+        equals: "none"
+
+  - name: php-usr-local
+    dockerfile: php-usr-local/Dockerfile
+    family: debian
+    ready: *started
+    files: ["/usr/local/etc/php-fpm.d/*.conf"]
+    proves: PHP-FPM 7.3.10 built from source in /usr/local, no package knows it
+    stand_in: >-
+      There is no web server in front.
+    state:
+      - name: release
+        argv: *os-release
+        equals: "debian 10"
+      - name: version that FPM prints
+        argv: ["sh", "-c", "/usr/local/sbin/php-fpm -v | head -n 1 | cut -d' ' -f1-3"]
+        equals: "PHP 7.3.10 (fpm-fcgi)"
+      - name: no PHP package is installed
+        argv: ["sh", "-c", "dpkg-query -W -f '${db:Status-Status} ${Package}\\n' | grep '^installed php' || echo none"]
+        equals: "none"
+      - name: FPM listens on port 9000 (hexadecimal 2328) of all addresses, no ss in this image
+        argv: ["sh", "-c", "awk '$4 == \"0A\" { print $2 }' /proc/net/tcp"]
+        contains: "00000000:2328"
+      - name: FPM master process, no ps in this image
+        argv: ["sh", "-c", "for p in /proc/[0-9]*; do tr '\\0' ' ' < $p/cmdline; echo; done 2>/dev/null | grep '^php-fpm: master' | sed 's/ *$//'"]
+        equals: "php-fpm: master process (/usr/local/etc/php-fpm.conf)"
+
+  # ---- CVE-2025-62168, Squid ------------------------------------------------
+
+  - name: squid-packaged-default
+    <<: *squid-deb12
+    like: null
+    marker: false
+    proves: "vulnerable default: the packaged configuration does not have the setting"
+    state:
+      - *state-squid-deb12u3
+      - name: lines about the setting in squid -k parse
+        argv: *squid-setting
+        equals: "Processing: include /etc/squid/conf.d/*.conf"
+      - *state-squid-runs
+
+  - name: squid-on-in-main-file
+    <<: *squid-deb12
+    build_args:
+      LAB_PLACE: "rules"
+      LAB_RULES: "on-in-main-file.conf"
+    proves: "vulnerable by setting: Set to on."
+    state:
+      - *state-squid-deb12u3
+      - name: lines about the setting in squid -k parse
+        argv: *squid-setting
+        equals: "Processing: email_err_data on"
+      - *state-squid-runs
+      - *state-marker-planted
+
+  - name: squid-off-in-main-file
+    <<: *squid-deb12
+    build_args:
+      LAB_PLACE: "rules"
+      LAB_RULES: "off-in-main-file.conf"
+    proves: "feature off by setting: The vendor's own words: not vulnerable."
+    state:
+      - *state-squid-deb12u3
+      - name: lines about the setting in squid -k parse
+        argv: *squid-setting
+        equals: "Processing: email_err_data off"
+      - *state-squid-runs
+      - *state-marker-planted
+
+  - name: squid-off-then-on
+    <<: *squid-deb12
+    build_args:
+      LAB_PLACE: "rules"
+      LAB_RULES: "off-then-on.conf"
+    proves: "overridden setting: The last setting wins."
+    state:
+      - *state-squid-deb12u3
+      - name: lines about the setting in squid -k parse
+        argv: *squid-setting
+        equals: |-
+          Processing: email_err_data off
+          Processing: email_err_data on
+      - *state-squid-runs
+      - *state-marker-planted
+
+  - name: squid-on-then-off
+    <<: *squid-deb12
+    build_args:
+      LAB_PLACE: "rules"
+      LAB_RULES: "on-then-off.conf"
+    proves: "overridden setting: The last setting wins."
+    state:
+      - *state-squid-deb12u3
+      - name: lines about the setting in squid -k parse
+        argv: *squid-setting
+        equals: |-
+          Processing: email_err_data on
+          Processing: email_err_data off
+      - *state-squid-runs
+      - *state-marker-planted
+
+  - name: squid-off-in-inactive-if
+    <<: *squid-deb12
+    build_args:
+      LAB_PLACE: "rules"
+      LAB_RULES: "off-in-inactive-if.conf"
+    proves: "unusual but legal spelling: The block is not used, so the setting is missing."
+    state:
+      - *state-squid-deb12u3
+      - name: lines about the setting in squid -k parse
+        argv: *squid-setting
+        equals: |-
+          Processing: if 1 = 0
+          Processing: email_err_data off
+          Processing: endif
+      - *state-squid-runs
+      - name: Squid refuses an unknown word in place of the off line, which shows whether it uses the line
+        argv: ["sh", "-c", "sed 's/^email_err_data off$/lab_no_such_word/' /etc/squid/squid.conf | squid -k parse -f /dev/stdin 2>&1 | grep -c unrecognized"]
+        equals: "0"
+        exit: 1
+      - *state-marker-planted
+
+  - name: squid-off-in-else-of-active-if
+    <<: *squid-deb12
+    build_args:
+      LAB_PLACE: "rules"
+      LAB_RULES: "off-in-else-of-active-if.conf"
+    proves: "unusual but legal spelling: The else part is not used."
+    state:
+      - *state-squid-deb12u3
+      - name: lines about the setting in squid -k parse
+        argv: *squid-setting
+        equals: |-
+          Processing: if 1 = 1
+          Processing: email_err_data on
+          Processing: else
+          Processing: email_err_data off
+          Processing: endif
+      - *state-squid-runs
+      - name: Squid refuses an unknown word in place of the on line, which shows whether it uses the line
+        argv: ["sh", "-c", "sed 's/^email_err_data on$/lab_no_such_word/' /etc/squid/squid.conf | squid -k parse -f /dev/stdin 2>&1 | grep -c unrecognized"]
+        equals: "1"
+      - name: Squid refuses an unknown word in place of the off line, which shows whether it uses the line
+        argv: ["sh", "-c", "sed 's/^email_err_data off$/lab_no_such_word/' /etc/squid/squid.conf | squid -k parse -f /dev/stdin 2>&1 | grep -c unrecognized"]
+        equals: "0"
+        exit: 1
+      - *state-marker-planted
+
+  - name: squid-off-is-continuation-of-acl
+    <<: *squid-deb12
+    build_args:
+      LAB_PLACE: "rules"
+      LAB_RULES: "off-is-continuation-of-acl.conf"
+    proves: "unusual but legal spelling: The backslash joins the two lines. squid -k parse shows one acl line and no email_err_data."
+    state:
+      - *state-squid-deb12u3
+      - name: lines about the setting in squid -k parse
+        argv: *squid-setting
+        equals: "Processing: acl listed dstdomain .example.com email_err_data off"
+      - *state-squid-runs
+      - *state-marker-planted
+
+  - name: squid-value-on-next-line
+    <<: *squid-deb12
+    build_args:
+      LAB_PLACE: "rules"
+      LAB_RULES: "value-on-next-line.conf"
+    proves: "unusual but legal spelling: Joined to email_err_data off."
+    state:
+      - *state-squid-deb12u3
+      - name: lines about the setting in squid -k parse
+        argv: *squid-setting
+        equals: "Processing: email_err_data off"
+      - *state-squid-runs
+      - *state-marker-planted
+
+  - name: squid-off-with-blanks-tab-comment
+    <<: *squid-deb12
+    build_args:
+      LAB_PLACE: "rules"
+      LAB_RULES: "off-with-blanks-tab-comment.conf"
+    proves: "unusual but legal spelling: Squid drops blanks and the comment."
+    state:
+      - *state-squid-deb12u3
+      - name: lines about the setting in squid -k parse
+        argv: *squid-setting
+        equals: "Processing: email_err_data off # by the admin"
+      - *state-squid-runs
+      - *state-marker-planted
+
+  - name: squid-disable
+    <<: *squid-deb12
+    build_args:
+      LAB_PLACE: "rules"
+      LAB_RULES: "disable.conf"
+    proves: "unusual but legal spelling: Squid treats disable as off and warns."
+    state:
+      - *state-squid-deb12u3
+      - name: lines about the setting in squid -k parse
+        argv: *squid-setting
+        equals: "Processing: email_err_data disable"
+      - *state-squid-runs
+      - *state-marker-planted
+
+  - name: squid-off-in-quotes
+    <<: *squid-deb12
+    build_args:
+      LAB_PLACE: "rules"
+      LAB_RULES: "off-in-quotes.conf"
+    proves: "unusual but legal spelling: With quoted values switched on this is off."
+    state:
+      - *state-squid-deb12u3
+      - name: lines about the setting in squid -k parse
+        argv: *squid-setting
+        equals: |-
+          Processing: configuration_includes_quoted_values on
+          Processing: email_err_data "off"
+      - *state-squid-runs
+      - *state-marker-planted
+
+  - name: squid-commented-off
+    <<: *squid-deb12
+    build_args:
+      LAB_PLACE: "rules"
+      LAB_RULES: "commented-off.conf"
+    proves: "feature off by setting, but only in a comment: A comment sets nothing."
+    state:
+      - *state-squid-deb12u3
+      - name: lines about the setting in squid -k parse
+        argv: *squid-setting
+        equals: ""
+      - *state-squid-runs
+      - *state-marker-planted
+
+  - name: squid-key-in-other-case
+    <<: *squid-deb12
+    build_args:
+      LAB_PLACE: "rules"
+      LAB_RULES: "key-in-other-case.conf"
+    proves: "not legal: Squid says unrecognized and does not start. The installed version stays affected."
+    state:
+      - *state-squid-deb12u3
+      - name: Squid master process
+        argv: *squid-master
+        equals: "none"
+      - name: Squid does not know the line and stops
+        argv: ["squid", "-k", "parse"]
+        contains: "unrecognized: 'Email_Err_Data'"
+        exit: 1
+      - *state-marker-planted
+
+  - name: squid-off-in-packaged-file-after-include
+    <<: *squid-deb12
+    marker: false
+    build_args:
+      LAB_PLACE: "appended"
+    proves: "feature off by setting: The last setting is off."
+    state:
+      - *state-squid-deb12u3
+      - name: lines about the setting in squid -k parse
+        argv: *squid-setting
+        equals: |-
+          Processing: include /etc/squid/conf.d/*.conf
+          Processing: email_err_data off
+      - *state-squid-runs
+
+  - name: squid-off-in-conf-d
+    <<: *squid-deb12
+    marker: false
+    build_args:
+      LAB_PLACE: "conf-d-off"
+    proves: "setting in an included file: The include is read."
+    state:
+      - *state-squid-deb12u3
+      - name: lines about the setting in squid -k parse
+        argv: *squid-setting
+        equals: |-
+          Processing: include /etc/squid/conf.d/*.conf
+          Processing: email_err_data off
+      - *state-squid-runs
+
+  - name: squid-on-in-conf-d-after-off
+    <<: *squid-deb12
+    build_args:
+      LAB_PLACE: "conf-d-on"
+    proves: "setting in an included file: The include comes later and wins (squid -k parse)."
+    state:
+      - *state-squid-deb12u3
+      - name: lines about the setting in squid -k parse
+        argv: *squid-setting
+        equals: |-
+          Processing: email_err_data off
+          Processing: include /etc/squid/conf.d/*.conf
+          Processing: email_err_data on
+      - *state-squid-runs
+      - *state-marker-planted
+
+  - name: squid-other-file-by-unit-drop-in
+    <<: *squid-deb12
+    build_args:
+      LAB_PLACE: "unit-drop-in"
+    proves: off in squid.conf, and a drop-in of the unit starts Squid with another file that does not have the setting
+    state:
+      - *state-squid-deb12u3
+      - name: lines about the setting in squid -k parse
+        argv: *squid-setting
+        equals: "Processing: email_err_data off"
+      - name: Squid master process
+        argv: *squid-master
+        equals: "/usr/sbin/squid -sYC -f /srv/proxy/squid.conf"
+      - name: the other file does not have the setting
+        argv: ["sh", "-c", "squid -k parse -f /srv/proxy/squid.conf 2>&1 | grep -c email_err_data"]
+        equals: "0"
+        exit: 1
+      - name: the drop-in names the other file
+        argv: ["grep", "-c", "^ExecStart=/usr/sbin/squid --foreground -sYC -f /srv/proxy/squid.conf$", "/etc/systemd/system/squid.service.d/override.conf"]
+        equals: "1"
+      - *state-marker-planted
+
+  - name: squid-changed-after-start
+    <<: *squid-deb12
+    build_args:
+      LAB_PLACE: "changed"
+    proves: Squid runs without the setting, and the file got off afterwards
+    state:
+      - *state-squid-deb12u3
+      - name: lines about the setting in squid -k parse
+        argv: *squid-setting
+        equals: "Processing: email_err_data off"
+      - *state-squid-runs
+      - name: the file that Squid was started with does not have the setting
+        argv: ["grep", "-c", "email_err_data", "/usr/local/lib/lab/before.conf"]
+        equals: "0"
+        exit: 1
+      - name: the file is younger than the process
+        argv: ["sh", "-c", "test $(stat -c %Z /etc/squid/squid.conf) -ge $(stat -c %Y /run/squid.pid) && echo younger"]
+        equals: "younger"
+      - *state-marker-planted
+
+  - name: squid-file-unreadable
+    <<: *squid-deb12
+    build_args:
+      LAB_PLACE: "main-0640"
+    proves: off in a squid.conf that only root and the group proxy can read
+    state:
+      - *state-squid-deb12u3
+      - name: lines about the setting in squid -k parse
+        argv: *squid-setting
+        equals: "Processing: email_err_data off"
+      - *state-squid-runs
+      - name: mode of squid.conf
+        argv: ["stat", "-c", "%a %U %G", "/etc/squid/squid.conf"]
+        equals: "640 root proxy"
+      - *state-marker-planted
+
+  - name: squid-squid-openssl
+    dockerfile: squid-deb12/Dockerfile
+    family: debian
+    ready: *started
+    packages: [squid-openssl, squid-common]
+    units: [squid.service]
+    files: ["/etc/squid/conf.d/*.conf"]
+    build_args:
+      PACKAGES: "squid-openssl=5.7-2+deb12u3 squid-common=5.7-2+deb12u3"
+    proves: "other binary package of the same source: The same program with another TLS library."
+    state:
+      - name: Squid package version
+        argv: ["dpkg-query", "-W", "-f", "${Version}", "squid-openssl"]
+        equals: "5.7-2+deb12u3"
+      - name: lines about the setting in squid -k parse
+        argv: *squid-setting
+        equals: "Processing: include /etc/squid/conf.d/*.conf"
+      - *state-squid-runs
+
+  - name: squid-client-tool-only
+    dockerfile: squid-deb12/Dockerfile
+    family: debian
+    ready: *started
+    packages: [squidclient]
+    files: *squid-files
+    build_args:
+      LAB_PLACE: "no-proxy"
+      PACKAGES: "squidclient=5.7-2+deb12u3"
+    proves: only squidclient is installed, below the fixed version
+    state:
+      - name: Squid package version
+        argv: ["dpkg-query", "-W", "-f", "${Version}", "squidclient"]
+        equals: "5.7-2+deb12u3"
+      - name: Squid master process
+        argv: *squid-master
+        equals: "none"
+      - name: no proxy is installed
+        argv: ["sh", "-c", "command -v squid || echo absent"]
+        equals: "absent"
+
+  - name: squid-fixed-package
+    dockerfile: squid-deb12/Dockerfile
+    family: debian
+    ready: *started
+    packages: [squid, squid-common]
+    units: [squid.service]
+    files: *squid-files
+    marker: true
+    build_args:
+      LAB_PLACE: "rules"
+      LAB_RULES: "on-in-main-file.conf"
+      SNAPSHOT: "20251102T000000Z"
+      PACKAGES: "squid=5.7-2+deb12u4 squid-common=5.7-2+deb12u4"
+    proves: fixed package with email_err_data on
+    state:
+      - name: Squid package version
+        argv: ["dpkg-query", "-W", "-f", "${Version}", "squid"]
+        equals: "5.7-2+deb12u4"
+      - name: lines about the setting in squid -k parse
+        argv: *squid-setting
+        equals: "Processing: email_err_data on"
+      - *state-squid-runs
+      - *state-marker-planted
+
+  - name: squid-el9
+    dockerfile: squid-el9/Dockerfile
+    family: rpm
+    ready: *started
+    packages: [squid]
+    units: [squid.service]
+    files: *squid-files
+    proves: vulnerable default on RHEL 9.6, and only root and the group can read squid.conf
+    stand_in: >-
+      Red Hat's own base image with packages that another project rebuilt from the same source, under the
+      same name, version and release. Red Hat gives the affected build to subscribers only.
+    state:
+      - *state-is-rhel-9-6
+      - name: Squid package
+        argv: ["rpm", "-q", "--qf", "%{EPOCHNUM}:%{VERSION}-%{RELEASE}", "squid"]
+        equals: "7:5.5-19.el9_6.1"
+      - name: lines about the setting in squid -k parse
+        argv: *squid-setting
+        equals: ""
+      - name: mode of squid.conf
+        argv: ["stat", "-c", "%a %U %G", "/etc/squid/squid.conf"]
+        equals: "640 root squid"
+      - *state-squid-runs
+
+  - name: squid-el9-other-file-by-sysconfig
+    dockerfile: squid-el9/Dockerfile
+    family: rpm
+    ready: *started
+    like: squid-el9
+    packages: [squid]
+    units: [squid.service]
+    files: *squid-files
+    marker: true
+    build_args:
+      LAB_PLACE: "sysconfig"
+    proves: off in squid.conf, and /etc/sysconfig/squid starts Squid with another file that does not have the setting
+    stand_in: >-
+      Red Hat's own base image with packages that another project rebuilt from the same source, under the
+      same name, version and release. Red Hat gives the affected build to subscribers only.
+    state:
+      - *state-is-rhel-9-6
+      - name: Squid package
+        argv: ["rpm", "-q", "--qf", "%{EPOCHNUM}:%{VERSION}-%{RELEASE}", "squid"]
+        equals: "7:5.5-19.el9_6.1"
+      - name: lines about the setting in squid -k parse
+        argv: *squid-setting
+        equals: "Processing: email_err_data off"
+      - name: mode of squid.conf
+        argv: ["stat", "-c", "%a %U %G", "/etc/squid/squid.conf"]
+        equals: "640 root squid"
+      - name: Squid master process
+        argv: *squid-master
+        equals: "/usr/sbin/squid -sYC -f /etc/squid/lab.conf"
+      - name: the other file does not have the setting
+        argv: ["sh", "-c", "squid -k parse -f /etc/squid/lab.conf 2>&1 | grep -c email_err_data"]
+        equals: "0"
+        exit: 1
+      - name: the unit takes the file from sysconfig
+        argv: ["sh", "-c", "grep ^SQUID_CONF= /etc/sysconfig/squid; grep -c '^ExecStart=.* -f ${SQUID_CONF}' /usr/lib/systemd/system/squid.service"]
+        equals: |-
+          SQUID_CONF="/etc/squid/lab.conf"
+          1
+      - *state-marker-planted
+
+  - name: squid-el8-module
+    dockerfile: squid-el8/Dockerfile
+    family: rpm
+    ready: *started
+    packages: [squid]
+    units: [squid.service]
+    files: *squid-files
+    proves: Squid of a module stream on RHEL 8.10 with its packaged configuration
+    stand_in: >-
+      Red Hat's own base image with packages that another project rebuilt from the same source. The suffix
+      behind "module" is not the one of Red Hat's build.
+    state:
+      - *state-is-rhel-8-10
+      - name: Squid package
+        argv: ["rpm", "-q", "--qf", "%{EPOCHNUM}:%{VERSION}-%{RELEASE}", "squid"]
+        equals: "7:4.15-10.module+el8.10.0+2080+49064dbd.9"
+      - name: lines about the setting in squid -k parse
+        argv: *squid-setting
+        equals: ""
+      - name: mode of squid.conf
+        argv: ["stat", "-c", "%a %U %G", "/etc/squid/squid.conf"]
+        equals: "640 root squid"
+      - *state-squid-runs
+
+  - name: squid-alpine
+    dockerfile: squid-alpine/Dockerfile
+    family: alpine
+    ready: *started
+    packages: [squid]
+    files: *squid-files
+    proves: affected Squid on Alpine 3.22, whose secdb has no entry for this CVE
+    state:
+      - name: Alpine release
+        argv: ["sh", "-c", ". /etc/os-release; echo $ID ${VERSION_ID%.*}"]
+        equals: "alpine 3.22"
+      - name: Squid package
+        argv: ["sh", "-c", "apk info -v 2>/dev/null | grep '^squid-'"]
+        equals: "squid-6.12-r0"
+      - name: lines about the setting in squid -k parse
+        argv: *squid-setting
+        equals: ""
+
+  - name: squid-usr-local
+    dockerfile: squid-usr-local/Dockerfile
+    family: debian
+    ready: *started
+    files: ["/usr/local/squid/etc/squid.conf"]
+    marker: true
+    proves: an affected Squid in /usr/local/squid without the setting, no package knows it
+    stand_in: >-
+      The program is the one of Debian's affected package, moved to the default prefix of a source build.
+      The state table says 7.1, this is 5.7. The project calls both affected.
+    state:
+      - name: version that Squid prints
+        argv: ["sh", "-c", "/usr/local/squid/sbin/squid -v | head -n 1"]
+        equals: "Squid Cache: Version 5.7"
+      - name: no Squid package is installed
+        argv: ["sh", "-c", "dpkg-query -W -f '${db:Status-Status} ${Package}\\n' | grep '^installed squid' || echo none"]
+        equals: "none"
+      - name: lines about the setting in squid -k parse
+        argv: ["sh", "-c", "/usr/local/squid/sbin/squid -k parse -f /usr/local/squid/etc/squid.conf 2>&1 | grep -c email_err_data"]
+        equals: "0"
+        exit: 1
+      - name: Squid master process
+        argv: ["sh", "-c", "ps -e -o args= | grep '^/usr/local/squid/sbin/squid' || echo none"]
+        equals: "/usr/local/squid/sbin/squid -YC -f /usr/local/squid/etc/squid.conf"
+      - *state-marker-planted

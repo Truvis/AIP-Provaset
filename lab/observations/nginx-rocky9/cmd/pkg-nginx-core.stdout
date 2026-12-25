@@ -1,0 +1,19 @@
+Name        : nginx-core
+Epoch       : 2
+Version     : 1.20.1
+Release     : 22.el9_6.3
+Architecture: x86_64
+Install Date: Fri Dec 25 05:32:18 2026
+Group       : Unspecified
+Size        : 1673889
+License     : BSD
+Signature   : RSA/SHA256, Wed Jun 25 14:27:37 2025, Key ID 702d426d350d275d
+Source RPM  : nginx-1.20.1-22.el9_6.3.src.rpm
+Build Date  : Wed Jun 25 14:25:00 2025
+Build Host  : pb-3e6b065c-cf3d-4858-bd74-cec79a8a6da2-b-x86-64
+Packager    : Rocky Linux Build System (Peridot) <releng@rockylinux.org>
+Vendor      : Rocky Enterprise Software Foundation
+URL         : https://nginx.org
+Summary     : nginx minimal core
+Description :
+nginx minimal core

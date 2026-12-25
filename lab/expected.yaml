@@ -1,36 +1,49 @@
 # Expected results of the lab, read by lab/e2e.py.
 #
 # For every fixture in lab/fixtures/fixtures.yaml and every sample detection:
-#   live    the verdict when facts are collected from the running container
-#           (docker: target, and ssh:// for the fixtures that run sshd)
+#   live    the verdict when facts are collected from the running container as
+#           root (docker: target, and ssh:// for the fixtures that run sshd)
+#   user    the same as an account without root. Left out where it is the same
+#           as live
 #   rootfs  the verdict when the exported root filesystem is scanned offline
 #   http    only for a detection with a probe on a fixture with a web server:
 #           "potential" when the banner is in the probe's range, "none" when
 #           the scan must not list the detection. The detections without this
 #           key have no probe and must not be listed on an http:// target.
 #   missing_facts
-#           fact paths an affected_exposure_unknown finding has to name
+#           fact paths an affected_exposure_unknown finding has to name: a list
+#           means all of them, {any_of: [...]} at least one, and a mapping with
+#           live, user or rootfs says it for each of them. Left out where the
+#           contract does not decide which fact it is. The finding then only
+#           has to name some fact
 #   why     one line of reasoning
 #
 # A verdict is one of: exposed, potential, affected_exposure_unknown,
 # affected_not_exposed, version_unknown, not_affected, not_applicable.
 #
-# live and rootfs may also be a list: the first entry is what the contract
-# leads to and the others are accepted and marked "alt". No entry needs one
-# today: docs/SPEC.md and the sample content decide every case below. Use a
-# list only where the contract itself leaves the outcome open, and say so in
-# "why".
+# live, user and rootfs may also be a list: the first entry is what the contract
+# leads to and the others are accepted and marked "alt". Use a list only where
+# the contract itself leaves the outcome open, and say so in "why". In the web
+# and proxy group the first entry is the answer that states.yaml of the dossier
+# wants, and the others are those it tolerates as a known limit.
 #
 # "facts" holds values that must appear in the output of "provaset facts" in
 # every mode that collects facts. Only os and pkg are listed, because they are
 # collected without a request and so do not depend on what the detections ask
-# for. {any_of: [...]} accepts any of the listed values.
+# for. {any_of: [...]} accepts any of the listed values. A fixture with "like"
+# in fixtures.yaml has the packages of another one and no facts here.
 #
 # These verdicts were derived by hand from three sources: the rows and
 # conditions in content/detections, the raw command output and files in
 # lab/observations, and the verdict table in section 5 of docs/SPEC.md. None
 # was copied from a scanner's output. Keep it that way: when a scan disagrees
 # with this file, find out which of the two is wrong before changing either.
+#
+# The verdicts of CVE-2026-42945, CVE-2026-9256, CVE-2019-11043 and
+# CVE-2025-62168 were derived from content/dossiers/<ID>/states.yaml before
+# their detections were read, and "why" names the state. "Known gap" in it
+# means that the scanner or the content cannot give the wanted answer today.
+# The check then fails until somebody closes the gap or accepts it by name.
 #
 # What the verdicts rely on. If the content changes, change this file with it:
 #   CVE-2024-6387   Source package openssh, fixed 1:9.2p1-2+deb12u3 on Debian
@@ -52,6 +65,17 @@
 #                   marked not affected, Debian 11 fixed 2.31-13+deb11u7,
 #                   Debian 12 fixed 2.36-9+deb12u3. rpm rows for "rhel" only.
 #   CVE-2021-3156   Source package sudo, no exposure logic. No fixture has sudo.
+#   CVE-2026-42945, CVE-2026-9256
+#                   Rows on nginx-common for Debian 12 and later and Ubuntu, on
+#                   nginx-core for RHEL 9.2 and later, on nginx for Alpine 3.22
+#                   and later, and the product ranges of nginx.org: 0.6.27 up to
+#                   1.30.1, and 0.1.17 up to 1.30.2 with 1.31.0 up to 1.31.1.
+#   CVE-2019-11043  Version only. Rows on the FPM packages of Ubuntu 14.04 to
+#                   18.04, Debian 8 to 10 (Debian's own advisories), RHEL 6 and
+#                   7 and Alpine 3.7 to 3.11.
+#   CVE-2025-62168  Version only. Rows on squid and squid-openssl for Debian 12
+#                   and later, Ubuntu, RHEL 7, 9 and 10 and Alpine 3.23 and
+#                   later. Every row has to name its binary packages.
 #   CVE-2025-26465  Source package openssh, fixed 1:9.2p1-2+deb12u5 on Debian
 #                   12. rpm rows for "rhel" only. Exposure looks up
 #                   VerifyHostKeyDNS in /etc/ssh/ssh_config. Where the option is
@@ -76,11 +100,189 @@ detections:
   - CVE-2023-4911
   - CVE-2021-3156
   - CVE-2025-26465
+  - CVE-2026-42945
+  - CVE-2026-9256
+  - CVE-2019-11043
+  - CVE-2025-62168
+
+# Verdicts that many fixtures have in common. Read by YAML only: a fixture
+# takes them over with "<<". A new detection goes into the blocks where it does
+# not apply and into the fixtures where it does.
+shared:
+
+  # ---- web and proxy group: one block per system -------------------------------
+
+  # No fixture of the group has OpenSSH, cups-browsed or sudo.
+  no-ssh-cups-sudo: &no-ssh-cups-sudo
+    CVE-2024-6387: {live: not_applicable, rootfs: not_applicable, why: no package built from openssh is installed}
+    CVE-2024-47176: {live: not_applicable, rootfs: not_applicable, why: no package built from cups-filters is installed}
+    CVE-2021-3156: {live: not_applicable, rootfs: not_applicable, why: sudo is not installed}
+    CVE-2025-26465: {live: not_applicable, rootfs: not_applicable, why: no package built from openssh is installed}
+  deb12-nginx: &deb12-nginx
+    <<: *no-ssh-cups-sudo
+    CVE-2023-4911: {live: not_affected, rootfs: not_affected, why: glibc of the image is above the Debian 12 fix 2.36-9+deb12u3}
+    CVE-2021-23017: {live: not_affected, rootfs: not_affected, why: nginx-common 1.22.1-9 is above the Debian 12 fix 1.18.0-6.1}
+    CVE-2022-41741: {live: not_affected, rootfs: not_affected, why: nginx-common 1.22.1-9 is above the Debian 12 fix 1.22.1-1}
+    CVE-2019-11043: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no PHP-FPM package is installed"}
+    CVE-2025-62168: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no Squid package is installed"}
+  deb12-nginx-org: &deb12-nginx-org
+    <<: *no-ssh-cups-sudo
+    CVE-2023-4911: {live: not_affected, rootfs: not_affected, why: glibc of the image is above the Debian 12 fix 2.36-9+deb12u3}
+    CVE-2021-23017: {live: not_affected, rootfs: version_unknown, why: "nginx-common is not installed, so the product row decides, and the version is above 1.20.1; offline the version command cannot run, so the version is unknown"}
+    CVE-2022-41741: {live: version_unknown, rootfs: version_unknown, why: "a package built from nginx is installed, nginx-common is not, and there is no product row"}
+    CVE-2019-11043: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no PHP-FPM package is installed"}
+    CVE-2025-62168: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no Squid package is installed"}
+  deb12-nginx-src: &deb12-nginx-src
+    <<: *no-ssh-cups-sudo
+    CVE-2023-4911: {live: not_affected, rootfs: not_affected, why: glibc of the image is above the Debian 12 fix 2.36-9+deb12u3}
+    CVE-2021-23017: {live: not_affected, rootfs: version_unknown, why: "no nginx package, so the product row decides: 1.28.3 is above 1.20.1; offline the version command cannot run, so the version is unknown"}
+    CVE-2022-41741: {live: not_applicable, rootfs: not_applicable, why: "no nginx package is installed, and there is no product row"}
+    CVE-2019-11043: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no PHP-FPM package is installed"}
+    CVE-2025-62168: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no Squid package is installed"}
+  el9-nginx: &el9-nginx
+    <<: *no-ssh-cups-sudo
+    CVE-2023-4911: {live: not_affected, rootfs: not_affected, why: glibc 2.34-168.el9_6 is above the RHEL 9 fix 2.34-60.el9_2.7}
+    CVE-2021-23017: {live: not_affected, rootfs: not_affected, why: the RHEL 9 row on nginx-filesystem says not affected}
+    CVE-2022-41741: {live: version_unknown, rootfs: version_unknown, why: "packages built from nginx are installed, and the rows are for Debian, Ubuntu and Alpine only"}
+    CVE-2019-11043: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no PHP-FPM package is installed"}
+    CVE-2025-62168: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no Squid package is installed"}
+  rocky9-nginx: &rocky9-nginx
+    <<: *no-ssh-cups-sudo
+    CVE-2023-4911: {live: version_unknown, rootfs: version_unknown, why: "glibc is installed, and the rpm rows are for rhel and not for rocky"}
+    CVE-2021-23017: {live: not_affected, rootfs: version_unknown, why: "no row covers rocky, and nginx prints 1.20.1, the first version that is not affected; offline the version command cannot run, so the version is unknown"}
+    CVE-2022-41741: {live: version_unknown, rootfs: version_unknown, why: "packages built from nginx are installed, and no row covers rocky"}
+    CVE-2019-11043: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no PHP-FPM package is installed"}
+    CVE-2025-62168: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no Squid package is installed"}
+  el8-nginx: &el8-nginx
+    <<: *no-ssh-cups-sudo
+    CVE-2023-4911: {live: not_affected, rootfs: not_affected, why: glibc 2.28-251.el8_10 is above the RHEL 8 fix 2.28-225.el8_8.6}
+    CVE-2021-23017: {live: not_affected, rootfs: version_unknown, why: "no row covers RHEL 8, and nginx prints 1.24.0, which is above 1.20.1; offline the version command cannot run, so the version is unknown"}
+    CVE-2022-41741: {live: version_unknown, rootfs: version_unknown, why: "packages built from nginx are installed, and no row covers RHEL 8"}
+    CVE-2019-11043: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no PHP-FPM package is installed"}
+    CVE-2025-62168: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no Squid package is installed"}
+  deb10-php-nginx: &deb10-php-nginx
+    <<: *no-ssh-cups-sudo
+    CVE-2023-4911: {live: not_affected, rootfs: not_affected, why: "the image is Debian 10, whose glibc 2.28 is marked not affected"}
+    CVE-2021-23017: {live: affected_not_exposed, rootfs: affected_not_exposed, why: "nginx-common 1.14.2-2+deb10u1 is below the Debian 10 fix deb10u4, and no file has a resolver directive; the configuration is on disk"}
+    CVE-2022-41741: {live: affected_not_exposed, rootfs: affected_not_exposed, why: "nginx-common 1.14.2-2+deb10u1 is below the Debian 10 fix deb10u5, and no file has an mp4 directive; the configuration is on disk"}
+    CVE-2026-42945: {live: version_unknown, rootfs: version_unknown, why: nginx-common is installed and no feed has a row for Debian 10. The product row says affected only about a build that is not the distribution's}
+    CVE-2026-9256: {live: version_unknown, rootfs: version_unknown, why: nginx-common is installed and no feed has a row for Debian 10. The product row says affected only about a build that is not the distribution's}
+    CVE-2025-62168: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no Squid package is installed"}
+  deb10-php: &deb10-php
+    <<: *no-ssh-cups-sudo
+    CVE-2023-4911: {live: not_affected, rootfs: not_affected, why: "the image is Debian 10, whose glibc 2.28 is marked not affected"}
+    CVE-2021-23017: {live: not_applicable, rootfs: not_applicable, why: no nginx package and no nginx binary}
+    CVE-2022-41741: {live: not_applicable, rootfs: not_applicable, why: no nginx package and no nginx binary}
+    CVE-2026-42945: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no nginx package and no nginx binary"}
+    CVE-2026-9256: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no nginx package and no nginx binary"}
+    CVE-2025-62168: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no Squid package is installed"}
+  deb10-php-nginx-0600: &deb10-php-nginx-0600
+    <<: *no-ssh-cups-sudo
+    CVE-2023-4911: {live: not_affected, rootfs: not_affected, why: "the image is Debian 10, whose glibc 2.28 is marked not affected"}
+    CVE-2021-23017: {live: affected_not_exposed, user: affected_exposure_unknown, rootfs: affected_not_exposed, missing_facts: {user: [nginx]}, why: "nginx-common 1.14.2-2+deb10u1 is below the Debian 10 fix deb10u4, and no file has a resolver directive; the configuration is on disk; an account without root cannot read nginx.conf"}
+    CVE-2022-41741: {live: affected_not_exposed, user: affected_exposure_unknown, rootfs: affected_not_exposed, missing_facts: {user: [nginx]}, why: "nginx-common 1.14.2-2+deb10u1 is below the Debian 10 fix deb10u5, and no file has an mp4 directive; the configuration is on disk; an account without root cannot read nginx.conf"}
+    CVE-2026-42945: {live: version_unknown, rootfs: version_unknown, why: nginx-common is installed and no feed has a row for Debian 10. The product row says affected only about a build that is not the distribution's}
+    CVE-2026-9256: {live: version_unknown, rootfs: version_unknown, why: nginx-common is installed and no feed has a row for Debian 10. The product row says affected only about a build that is not the distribution's}
+    CVE-2025-62168: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no Squid package is installed"}
+  el8-php: &el8-php
+    <<: *no-ssh-cups-sudo
+    CVE-2023-4911: {live: not_affected, rootfs: not_affected, why: glibc 2.28-251.el8_10 is above the RHEL 8 fix 2.28-225.el8_8.6}
+    CVE-2021-23017: {live: version_unknown, rootfs: version_unknown, why: "a package built from nginx is installed, its version is in the affected upstream range, and no row covers RHEL 8"}
+    CVE-2022-41741: {live: version_unknown, rootfs: version_unknown, why: "a package built from nginx is installed, and no row covers RHEL 8"}
+    CVE-2026-42945: {live: version_unknown, rootfs: version_unknown, why: "a package built from nginx is installed, its version is in the affected upstream range, and no row covers RHEL 8"}
+    CVE-2026-9256: {live: version_unknown, rootfs: version_unknown, why: "a package built from nginx is installed, its version is in the affected upstream range, and no row covers RHEL 8"}
+    CVE-2025-62168: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no Squid package is installed"}
+  el7-php: &el7-php
+    <<: *no-ssh-cups-sudo
+    CVE-2023-4911: {live: not_affected, rootfs: not_affected, why: glibc of RHEL 7 is marked not affected}
+    CVE-2021-23017: {live: version_unknown, rootfs: version_unknown, why: "a package built from nginx is installed, its version is in the affected upstream range, and no row covers RHEL 7"}
+    CVE-2022-41741: {live: version_unknown, rootfs: version_unknown, why: "a package built from nginx is installed, and no row covers RHEL 7"}
+    CVE-2026-42945: {live: version_unknown, rootfs: version_unknown, why: "a package built from nginx is installed, its version is in the affected upstream range, and no row covers RHEL 7"}
+    CVE-2026-9256: {live: version_unknown, rootfs: version_unknown, why: "a package built from nginx is installed, its version is in the affected upstream range, and no row covers RHEL 7"}
+    CVE-2025-62168: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no Squid package is installed"}
+  bionic-php: &bionic-php
+    <<: *no-ssh-cups-sudo
+    CVE-2023-4911: {live: version_unknown, rootfs: version_unknown, why: "glibc is installed, and no row covers Ubuntu 18.04"}
+    CVE-2021-23017: {live: not_applicable, rootfs: not_applicable, why: no nginx package and no nginx binary}
+    CVE-2022-41741: {live: not_applicable, rootfs: not_applicable, why: no nginx package and no nginx binary}
+    CVE-2026-42945: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no nginx package and no nginx binary"}
+    CVE-2026-9256: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no nginx package and no nginx binary"}
+    CVE-2025-62168: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no Squid package is installed"}
+  deb12-squid: &deb12-squid
+    <<: *no-ssh-cups-sudo
+    CVE-2023-4911: {live: not_affected, rootfs: not_affected, why: glibc of the image is above the Debian 12 fix 2.36-9+deb12u3}
+    CVE-2021-23017: {live: not_applicable, rootfs: not_applicable, why: no nginx package and no nginx binary}
+    CVE-2022-41741: {live: not_applicable, rootfs: not_applicable, why: no nginx package and no nginx binary}
+    CVE-2026-42945: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no nginx package and no nginx binary"}
+    CVE-2026-9256: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no nginx package and no nginx binary"}
+    CVE-2019-11043: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no PHP-FPM package is installed"}
+  el9-squid: &el9-squid
+    <<: *no-ssh-cups-sudo
+    CVE-2023-4911: {live: not_affected, rootfs: not_affected, why: glibc 2.34-168.el9_6 is above the RHEL 9 fix 2.34-60.el9_2.7}
+    CVE-2021-23017: {live: not_applicable, rootfs: not_applicable, why: no nginx package and no nginx binary}
+    CVE-2022-41741: {live: not_applicable, rootfs: not_applicable, why: no nginx package and no nginx binary}
+    CVE-2026-42945: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no nginx package and no nginx binary"}
+    CVE-2026-9256: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no nginx package and no nginx binary"}
+    CVE-2019-11043: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no PHP-FPM package is installed"}
+  el8-squid: &el8-squid
+    <<: *no-ssh-cups-sudo
+    CVE-2023-4911: {live: not_affected, rootfs: not_affected, why: glibc 2.28-251.el8_10 is above the RHEL 8 fix 2.28-225.el8_8.6}
+    CVE-2021-23017: {live: not_applicable, rootfs: not_applicable, why: no nginx package and no nginx binary}
+    CVE-2022-41741: {live: not_applicable, rootfs: not_applicable, why: no nginx package and no nginx binary}
+    CVE-2026-42945: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no nginx package and no nginx binary"}
+    CVE-2026-9256: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no nginx package and no nginx binary"}
+    CVE-2019-11043: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no PHP-FPM package is installed"}
+  alpine-squid: &alpine-squid
+    <<: *no-ssh-cups-sudo
+    CVE-2023-4911: {live: not_applicable, rootfs: not_applicable, why: "Alpine uses musl, no package built from glibc is installed"}
+    CVE-2021-23017: {live: not_applicable, rootfs: not_applicable, why: no nginx package and no nginx binary}
+    CVE-2022-41741: {live: not_applicable, rootfs: not_applicable, why: no nginx package and no nginx binary}
+    CVE-2026-42945: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no nginx package and no nginx binary"}
+    CVE-2026-9256: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no nginx package and no nginx binary"}
+    CVE-2019-11043: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no PHP-FPM package is installed"}
+
+  # ---- web and proxy group: one detection each ---------------------------------
+
+  one-capture-at-most: &one-capture-at-most
+    live: [affected_not_exposed, affected_exposure_unknown, exposed]
+    rootfs: [affected_exposure_unknown, exposed]
+    why: "state one-capture-used: deb12u6 and deb12u7 are below the fix deb12u8, and no replacement has two different numbered captures; offline the start options are not known"
+  fixed-in-deb12u7: &fixed-in-deb12u7
+    live: not_affected
+    rootfs: not_affected
+    why: "state fixed-package: nginx-common 1.22.1-9+deb12u7 is the Debian 12 fix, and deb12u8 is above it"
+  upstream-fixed: &upstream-fixed
+    live: not_affected
+    rootfs: version_unknown
+    why: "state nginx-org-package-fixed: nginx.org lists 1.30.1 and later and 1.31.0 and later as not vulnerable; offline the version command cannot run, so the version is unknown"
+
+  # ---- the first 14 fixtures and the web and proxy group ------------------------
+
+  no-web-or-proxy: &no-web-or-proxy
+    CVE-2026-42945: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no nginx package and no nginx binary"}
+    CVE-2026-9256: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no nginx package and no nginx binary"}
+    CVE-2019-11043: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no PHP-FPM package is installed"}
+    CVE-2025-62168: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no Squid package is installed"}
+  # The nginx.org image on Debian 10, and nginx 1.24.0 on Alpine 3.19.
+  nginx-without-row: &nginx-without-row
+    CVE-2026-42945: {live: version_unknown, rootfs: version_unknown, why: "nginx is installed, its version is in the affected upstream range, and no row covers a package of this release; offline the version is unknown"}
+    CVE-2026-9256: {live: version_unknown, rootfs: version_unknown, why: "nginx is installed, its version is in the affected upstream range, and no row covers a package of this release; offline the version is unknown"}
+    CVE-2019-11043: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no PHP-FPM package is installed"}
+    CVE-2025-62168: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no Squid package is installed"}
+  # Debian 11: the tracker feed dropped the release, so provaforge makes no row.
+  # Debian's own announcements give fixed versions (DLA-4589-1, DLA-4634-1),
+  # and whether the content has a row from them is open. Both answers are safe.
+  nginx-debian-11: &nginx-debian-11
+    CVE-2026-42945: {live: [version_unknown, affected_not_exposed, affected_exposure_unknown], rootfs: [version_unknown, affected_exposure_unknown], why: "state packaged-default: nginx-common 1.18.0-6.1 is below the fixes in Debian's own announcements, and there is no rewrite. No feed has a row for Debian 11, and without one the answer is version_unknown"}
+    CVE-2026-9256: {live: [version_unknown, affected_not_exposed, affected_exposure_unknown], rootfs: [version_unknown, affected_exposure_unknown], why: "state packaged-default: nginx-common 1.18.0-6.1 is below the fixes in Debian's own announcements, and there is no rewrite. No feed has a row for Debian 11, and without one the answer is version_unknown"}
+    CVE-2019-11043: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no PHP-FPM package is installed"}
+    CVE-2025-62168: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no Squid package is installed"}
 
 fixtures:
 
   ssh-vuln:
     verdicts:
+      <<: *no-web-or-proxy
       CVE-2024-6387:
         live: exposed
         rootfs: exposed
@@ -119,6 +321,7 @@ fixtures:
 
   ssh-fixed:
     verdicts:
+      <<: *no-web-or-proxy
       CVE-2024-6387:
         live: not_affected
         rootfs: not_affected
@@ -157,6 +360,7 @@ fixtures:
 
   ssh-vuln-lgt0:
     verdicts:
+      <<: *no-web-or-proxy
       CVE-2024-6387:
         live: affected_not_exposed
         rootfs: affected_not_exposed
@@ -195,6 +399,7 @@ fixtures:
 
   ssh-vuln-off:
     verdicts:
+      <<: *no-web-or-proxy
       CVE-2024-6387:
         live: affected_not_exposed
         rootfs: affected_exposure_unknown
@@ -234,6 +439,7 @@ fixtures:
 
   cups-vuln:
     verdicts:
+      <<: *no-web-or-proxy
       CVE-2024-6387:
         live: not_applicable
         rootfs: not_applicable
@@ -270,6 +476,7 @@ fixtures:
 
   cups-fixed:
     verdicts:
+      <<: *no-web-or-proxy
       CVE-2024-6387:
         live: not_applicable
         rootfs: not_applicable
@@ -305,6 +512,7 @@ fixtures:
 
   cups-vuln-off:
     verdicts:
+      <<: *no-web-or-proxy
       CVE-2024-6387:
         live: not_applicable
         rootfs: not_applicable
@@ -340,6 +548,7 @@ fixtures:
 
   cups-vuln-systemd:
     verdicts:
+      <<: *no-web-or-proxy
       CVE-2024-6387:
         live: not_applicable
         rootfs: not_applicable
@@ -375,6 +584,7 @@ fixtures:
 
   nginx-vuln-on:
     verdicts:
+      <<: *nginx-without-row
       CVE-2024-6387:
         live: not_applicable
         rootfs: not_applicable
@@ -412,6 +622,7 @@ fixtures:
 
   nginx-vuln-off:
     verdicts:
+      <<: *nginx-without-row
       CVE-2024-6387:
         live: not_applicable
         rootfs: not_applicable
@@ -449,6 +660,7 @@ fixtures:
 
   nginx-fixed-on:
     verdicts:
+      <<: *nginx-without-row
       CVE-2024-6387:
         live: not_applicable
         rootfs: not_applicable
@@ -486,6 +698,7 @@ fixtures:
 
   nginx-backport:
     verdicts:
+      <<: *nginx-debian-11
       CVE-2024-6387:
         live: not_applicable
         rootfs: not_applicable
@@ -524,6 +737,7 @@ fixtures:
 
   alpine:
     verdicts:
+      <<: *nginx-without-row
       CVE-2024-6387:
         live: not_applicable
         rootfs: not_applicable
@@ -561,6 +775,7 @@ fixtures:
 
   rpm:
     verdicts:
+      <<: *no-web-or-proxy
       CVE-2024-6387:
         live: version_unknown
         rootfs: version_unknown
@@ -602,3 +817,1220 @@ fixtures:
         glibc:
           version: {any_of: ["2.34-83.el9.7", "0:2.34-83.el9.7"]}
           source: glibc
+
+  # ==== web and proxy group ===================================================
+
+  nginx-42945-vulnerable-set-after-rewrite:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-42945:
+        live: exposed
+        rootfs: exposed
+        why: "state vulnerable-set-after-rewrite: The rewrite has a question mark and is followed by a set that uses $1. This is the pattern of the vendor's own example. All parts are in the parsed directives"
+      CVE-2026-9256: *one-capture-at-most
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        nginx: {version: "1.22.1-9+deb12u6", source: nginx, manager: dpkg}
+        nginx-common: {version: "1.22.1-9+deb12u6", source: nginx, manager: dpkg}
+
+  nginx-42945-vulnerable-rewrite-after-rewrite:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-42945:
+        live: exposed
+        rootfs: exposed
+        why: "state vulnerable-rewrite-after-rewrite: A rewrite with a question mark is followed by a rewrite with an unnamed capture"
+      CVE-2026-9256: *one-capture-at-most
+
+  nginx-42945-vulnerable-if-condition:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-42945:
+        live: exposed
+        rootfs: exposed
+        why: "state vulnerable-if-condition: A rewrite with a question mark is followed by an if that uses $1. The arguments of if are in the fact: (-f and $document_root/$1)"
+      CVE-2026-9256: *one-capture-at-most
+
+  nginx-42945-vulnerable-set-in-nested-if:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-42945:
+        live: exposed
+        rootfs: exposed
+        why: "state vulnerable-set-in-nested-if: The content of an if block belongs to the same list. The context differs (location and location/if). The answer may not depend on it"
+      CVE-2026-9256: *one-capture-at-most
+
+  nginx-42945-vulnerable-rewrite-in-if-set-after:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-42945:
+        live: exposed
+        rootfs: exposed
+        why: "state vulnerable-rewrite-in-if-set-after: The rewrite in the if block runs before the set that follows the block. The other way round of the state above"
+      CVE-2026-9256: *one-capture-at-most
+
+  nginx-42945-spelling-quoted-named-group-number-used:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-42945:
+        live: exposed
+        rootfs: exposed
+        why: "state spelling-quoted-named-group-number-used: A named group can still be used by its number, and then it is an unnamed use. Quotes are gone in the fact. A check for named groups in the pattern would miss this"
+      CVE-2026-9256: *one-capture-at-most
+
+  nginx-42945-capture-in-variable-with-secret-name:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-42945:
+        live: [exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_exposure_unknown]
+        why: "state capture-in-variable-with-secret-name: As vulnerable-set-after-rewrite. Only the variable has another name. The fact gives set the arguments $session_id and <redacted> (checked). A redacted argument has to count as a capture"
+      CVE-2026-9256: *one-capture-at-most
+
+  nginx-42945-third-party-set-directive:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-42945:
+        live: [exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_exposure_unknown]
+        why: "state third-party-set-directive: These directives compile their value with the same function as set. F5 names only rewrite, if and set. Treat every directive that starts with set like set"
+      CVE-2026-9256: *one-capture-at-most
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        nginx: {version: "1.22.1-9+deb12u6", source: nginx, manager: dpkg}
+        libnginx-mod-http-set-misc: {version: "0.33-3", source: libnginx-mod-http-set-misc, manager: dpkg}
+
+  nginx-42945-no-question-mark:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-42945:
+        live: [affected_not_exposed, affected_exposure_unknown]
+        rootfs: affected_exposure_unknown
+        why: "state no-question-mark: No replacement has a question mark. Offline the start options are not known"
+      CVE-2026-9256: *one-capture-at-most
+
+  nginx-42945-question-mark-in-pattern-only:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-42945:
+        live: [affected_not_exposed, affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: "state question-mark-in-pattern-only: The question mark is part of the pattern and not of the replacement. The replacement is the second argument"
+      CVE-2026-9256: *one-capture-at-most
+
+  nginx-42945-question-mark-in-a-variable:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-42945:
+        live: [affected_not_exposed, affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: "state question-mark-in-a-variable: The replacement text has no question mark. nginx looks for it when it reads the file, not in the value of a variable. As no-question-mark"
+      CVE-2026-9256: *one-capture-at-most
+
+  nginx-42945-named-captures-only:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-42945:
+        live: [affected_not_exposed, affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: "state named-captures-only: No unnamed capture is used. No $1 to $9 and no redacted argument in rewrite, if or set"
+      CVE-2026-9256: *one-capture-at-most
+
+  nginx-42945-single-rewrite-nothing-follows:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-42945:
+        live: [affected_not_exposed, affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: "state single-rewrite-nothing-follows: The only rewrite of the whole configuration. No rewrite, if or set follows it. Common in real configurations. An answer of exposed is safe and noisy"
+      CVE-2026-9256: *one-capture-at-most
+
+  nginx-42945-ended-by-flag:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-42945:
+        live: exposed
+        rootfs: exposed
+        why: "state ended-by-flag: last ends the list after a match, says the manual of the module. No advisory calls this safe. A rewrite with a question mark is followed by a set with $1. Known limit"
+      CVE-2026-9256: *one-capture-at-most
+
+  nginx-42945-order-reversed:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-42945:
+        live: [exposed, affected_not_exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_not_exposed, affected_exposure_unknown]
+        why: "state order-reversed: Nothing follows the rewrite. Order in the list can be read. Whether a detection uses it is up to the author"
+      CVE-2026-9256: *one-capture-at-most
+
+  nginx-42945-parts-in-different-locations:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-42945:
+        live: exposed
+        rootfs: exposed
+        why: "state parts-in-different-locations: Each location has its own list. Both directives have the context http/server/location. The fact has no block number. Known limit"
+      CVE-2026-9256: *one-capture-at-most
+
+  nginx-42945-only-a-trailing-question-mark:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-42945:
+        live: exposed
+        rootfs: exposed
+        why: "state only-a-trailing-question-mark: nginx cuts the last question mark off before it compiles the replacement. The words of F5 cover this configuration all the same. The words of the vendor win over our reading of the source. Known limit"
+      CVE-2026-9256: *one-capture-at-most
+
+  nginx-9256-vulnerable-redirect-flag:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-9256:
+        live: exposed
+        rootfs: exposed
+        why: "state vulnerable-redirect-flag: Nested groups, both used, in a redirect. The vendor's own pattern. Two different numbers in the replacement"
+      CVE-2026-42945: *fixed-in-deb12u7
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        nginx: {version: "1.22.1-9+deb12u7", source: nginx, manager: dpkg}
+        nginx-common: {version: "1.22.1-9+deb12u7", source: nginx, manager: dpkg}
+
+  nginx-9256-vulnerable-arguments:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-9256:
+        live: exposed
+        rootfs: exposed
+        why: "state vulnerable-arguments: Nested groups, both used behind a question mark. Two different numbers in the replacement"
+      CVE-2026-42945: *fixed-in-deb12u7
+
+  nginx-9256-vulnerable-permanent-flag:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-9256:
+        live: exposed
+        rootfs: exposed
+        why: "state vulnerable-permanent-flag: permanent is a redirect. The commit names only the parameter redirect. Two different numbers in the replacement"
+      CVE-2026-42945: *fixed-in-deb12u7
+
+  nginx-9256-vulnerable-redirect-by-prefix:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-9256:
+        live: exposed
+        rootfs: exposed
+        why: "state vulnerable-redirect-by-prefix: A replacement that starts with https:// is a redirect without a flag, says the manual. Two different numbers in the replacement"
+      CVE-2026-42945: *fixed-in-deb12u7
+
+  nginx-9256-vulnerable-in-server-block:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-9256:
+        live: exposed
+        rootfs: exposed
+        why: "state vulnerable-in-server-block: rewrite is also allowed in server. last does not matter, the flaw is in this one directive. Two different numbers in the replacement"
+      CVE-2026-42945: *fixed-in-deb12u7
+
+  nginx-9256-vulnerable-in-if-block:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-9256:
+        live: exposed
+        rootfs: exposed
+        why: "state vulnerable-in-if-block: rewrite is also allowed in if. Two different numbers in the replacement"
+      CVE-2026-42945: *fixed-in-deb12u7
+
+  nginx-9256-vulnerable-outer-and-third:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-9256:
+        live: exposed
+        rootfs: exposed
+        why: "state vulnerable-outer-and-third: Group 1 contains group 3. The numbers are not neighbours. Two different numbers in the replacement"
+      CVE-2026-42945: *fixed-in-deb12u7
+
+  nginx-9256-spelling-quotes-and-tabs:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-9256:
+        live: exposed
+        rootfs: exposed
+        why: "state spelling-quotes-and-tabs: Quotes and tabs do not change the meaning. Two different numbers in the replacement"
+      CVE-2026-42945: *fixed-in-deb12u7
+
+  nginx-9256-spelling-named-groups-numbers-used:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-9256:
+        live: exposed
+        rootfs: exposed
+        why: "state spelling-named-groups-numbers-used: The groups have names and the replacement uses the numbers. Red Hat's mitigation changes both. Two different numbers in the replacement"
+      CVE-2026-42945: *fixed-in-deb12u7
+
+  nginx-9256-spelling-digit-after-capture:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-9256:
+        live: exposed
+        rootfs: exposed
+        why: "state spelling-digit-after-capture: nginx reads one digit. $10 is $1 followed by 0. Two different numbers in the replacement"
+      CVE-2026-42945: *fixed-in-deb12u7
+
+  nginx-9256-overlap-in-lookahead:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-9256:
+        live: exposed
+        rootfs: exposed
+        why: "state overlap-in-lookahead: The groups stand side by side and still cover the same text. Two different numbers in the replacement"
+      CVE-2026-42945: *fixed-in-deb12u7
+
+  nginx-9256-password-part-of-url-redacted:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-9256:
+        live: [exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_exposure_unknown]
+        why: "state password-part-of-url-redacted: Both captures are used in a redirect. The fact gives http://$1:<redacted>@lab.invalid/ (checked). A redacted replacement has to count"
+      CVE-2026-42945: *fixed-in-deb12u7
+
+  nginx-9256-one-capture-used:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-9256:
+        live: [affected_not_exposed, affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: "state one-capture-used: Only one capture is used, so not multiple. No replacement has two different numbered captures. Offline the start options are not known"
+      CVE-2026-42945: *fixed-in-deb12u7
+
+  nginx-9256-same-capture-twice:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-9256:
+        live: [affected_not_exposed, affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: "state same-capture-twice: One capture, used twice. No replacement has two different numbered captures. Offline the start options are not known"
+      CVE-2026-42945: *fixed-in-deb12u7
+
+  nginx-9256-named-captures-only:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-9256:
+        live: [affected_not_exposed, affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: "state named-captures-only: This is the mitigation of Red Hat, word for word. No replacement has two different numbered captures. Offline the start options are not known"
+      CVE-2026-42945: *fixed-in-deb12u7
+
+  nginx-9256-captures-spread-over-two-rewrites:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-9256:
+        live: [affected_not_exposed, affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: "state captures-spread-over-two-rewrites: Each replacement uses one capture. The condition is about one directive. No replacement has two different numbered captures. Offline the start options are not known"
+      CVE-2026-42945: *fixed-in-deb12u7
+
+  nginx-9256-groups-side-by-side:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-9256:
+        live: exposed
+        rootfs: exposed
+        why: "state groups-side-by-side: The two groups cannot cover the same text, so they do not overlap. Red Hat shows this rule as an example of unnamed captures to be changed. Overlap cannot be decided. Common in real configurations. Known limit"
+      CVE-2026-42945: *fixed-in-deb12u7
+
+  nginx-9256-neither-redirect-nor-arguments:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-9256:
+        live: [exposed, affected_not_exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_not_exposed, affected_exposure_unknown]
+        why: "state neither-redirect-nor-arguments: Not a redirect and no question mark in the replacement. The context can be read, but it is an extra part to get wrong. Up to the author"
+      CVE-2026-42945: *fixed-in-deb12u7
+
+  nginx-9256-variable-in-replacement:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-9256:
+        live: exposed
+        rootfs: exposed
+        why: "state variable-in-replacement: F5's release note limits the flaw to replacements without variables. The CVE record does not. The CVE record wins. Known limit"
+      CVE-2026-42945: *fixed-in-deb12u7
+
+  nginx-both-packaged-default:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-42945:
+        live: [affected_not_exposed, affected_exposure_unknown]
+        rootfs: affected_exposure_unknown
+        why: "state packaged-default: The packaged files have no rewrite in effect. Red Hat calls the condition non-default. All files are readable for everybody. Offline the start options are not known"
+      CVE-2026-9256:
+        live: [affected_not_exposed, affected_exposure_unknown]
+        rootfs: affected_exposure_unknown
+        why: "state packaged-default: The packaged files have no rewrite in effect. Red Hat calls the condition non-default. All files are readable for everybody. Offline the start options are not known"
+
+  nginx-both-in-relative-include:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-42945:
+        live: exposed
+        rootfs: exposed
+        why: "state in-relative-include: An include is read in place. A relative name starts at the directory of the main file. The fact follows includes, live and offline"
+      CVE-2026-9256:
+        live: exposed
+        rootfs: exposed
+        why: "state in-relative-include: An include is read in place. A relative name starts at the directory of the main file. The fact follows includes, live and offline"
+
+  nginx-both-commented-out:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-42945:
+        live: [affected_not_exposed, affected_exposure_unknown]
+        rootfs: affected_exposure_unknown
+        why: "state commented-out: A comment is not a directive. As packaged-default"
+      CVE-2026-9256:
+        live: [affected_not_exposed, affected_exposure_unknown]
+        rootfs: affected_exposure_unknown
+        why: "state commented-out: A comment is not a directive. As packaged-default"
+
+  nginx-both-available-not-enabled:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-42945:
+        live: [affected_not_exposed, affected_exposure_unknown]
+        rootfs: affected_exposure_unknown
+        why: "state available-not-enabled: nginx reads sites-enabled and not sites-available. The fact lists only files that are included"
+      CVE-2026-9256:
+        live: [affected_not_exposed, affected_exposure_unknown]
+        rootfs: affected_exposure_unknown
+        why: "state available-not-enabled: nginx reads sites-enabled and not sites-available. The fact lists only files that are included"
+
+  nginx-both-config-file-by-c-option:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-42945:
+        live: exposed
+        rootfs: affected_exposure_unknown
+        why: "state config-file-by-c-option: The running nginx uses the other file. Live the fact follows -c of the running process (checked on nginx 1.22.1). Offline it reads the default file and does not say that another one exists"
+      CVE-2026-9256:
+        live: exposed
+        rootfs: affected_exposure_unknown
+        why: "state config-file-by-c-option: The running nginx uses the other file. Live the fact follows -c of the running process (checked on nginx 1.22.1). Offline it reads the default file and does not say that another one exists"
+
+  nginx-both-config-file-by-unit-drop-in-stopped:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-42945:
+        live: affected_exposure_unknown
+        rootfs: affected_exposure_unknown
+        why: "state config-file-by-unit-drop-in-stopped: A stopped service is not switched off. It starts with the other file. Without a running process the fact reads the default file (checked offline) and nothing is marked unknown. The proc fact tells whether nginx runs"
+      CVE-2026-9256:
+        live: affected_exposure_unknown
+        rootfs: affected_exposure_unknown
+        why: "state config-file-by-unit-drop-in-stopped: A stopped service is not switched off. It starts with the other file. Without a running process the fact reads the default file (checked offline) and nothing is marked unknown. The proc fact tells whether nginx runs"
+
+  nginx-both-include-by-g-option:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-42945:
+        live: affected_exposure_unknown
+        rootfs: affected_exposure_unknown
+        why: "state include-by-g-option: nginx accepts this and reads the block (nginx -T on 1.22.1). The collector ignores -g. Today the fact has no rewrite and nothing is unknown, so a detection cannot give this answer. Collector defect, see research.md section 5. Known gap: Not reachable with the present facts. To be fixed in the collector or accepted by name"
+      CVE-2026-9256:
+        live: affected_exposure_unknown
+        rootfs: affected_exposure_unknown
+        why: "state include-by-g-option: nginx accepts this and reads the block (nginx -T on 1.22.1). The collector ignores -g. Today the fact has no rewrite and nothing is unknown, so a detection cannot give this answer. Collector defect, see research.md section 5. Known gap: Not reachable with the present facts. To be fixed in the collector or accepted by name"
+
+  nginx-both-two-instances:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-42945:
+        live: affected_exposure_unknown
+        rootfs: affected_exposure_unknown
+        why: "state two-instances: One of the two is exposed. The fact is unknown when two processes use different files. Offline see config-file-by-c-option"
+      CVE-2026-9256:
+        live: affected_exposure_unknown
+        rootfs: affected_exposure_unknown
+        why: "state two-instances: One of the two is exposed. The fact is unknown when two processes use different files. Offline see config-file-by-c-option"
+
+  nginx-both-changed-after-start:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-42945:
+        live: [affected_not_exposed, affected_exposure_unknown]
+        rootfs: affected_exposure_unknown
+        why: "state changed-after-start: The process keeps the configuration it read at the start. The fact reads files. Nothing shows the loaded configuration. Known gap: Wrong until the next reload. Limit of the fact, to be accepted by name for every nginx detection"
+      CVE-2026-9256:
+        live: [affected_not_exposed, affected_exposure_unknown]
+        rootfs: affected_exposure_unknown
+        why: "state changed-after-start: The process keeps the configuration it read at the start. The fact reads files. Nothing shows the loaded configuration. Known gap: Wrong until the next reload. Limit of the fact, to be accepted by name for every nginx detection"
+
+  nginx-both-main-file-unreadable:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-42945:
+        live: exposed
+        user: affected_exposure_unknown
+        rootfs: exposed
+        missing_facts: {user: [nginx]}
+        why: "state main-file-unreadable: As the vulnerable state. Permission denied makes the nginx fact unknown (checked)"
+      CVE-2026-9256:
+        live: exposed
+        user: affected_exposure_unknown
+        rootfs: exposed
+        missing_facts: {user: [nginx]}
+        why: "state main-file-unreadable: As the vulnerable state. Permission denied makes the nginx fact unknown (checked)"
+
+  nginx-both-one-include-unreadable:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-42945:
+        live: exposed
+        user: affected_exposure_unknown
+        rootfs: exposed
+        missing_facts: {user: [nginx]}
+        why: "state one-include-unreadable: As the vulnerable state. One unreadable include makes the whole fact unknown (checked)"
+      CVE-2026-9256:
+        live: exposed
+        user: affected_exposure_unknown
+        rootfs: exposed
+        missing_facts: {user: [nginx]}
+        why: "state one-include-unreadable: As the vulnerable state. One unreadable include makes the whole fact unknown (checked)"
+
+  nginx-both-one-include-unreadable-clean:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-42945:
+        live: [affected_not_exposed, affected_exposure_unknown]
+        user: affected_exposure_unknown
+        rootfs: affected_exposure_unknown
+        missing_facts: {user: [nginx]}
+        why: "state one-include-unreadable-clean: No part of the condition. An ordinary account cannot know"
+      CVE-2026-9256:
+        live: [affected_not_exposed, affected_exposure_unknown]
+        user: affected_exposure_unknown
+        rootfs: affected_exposure_unknown
+        missing_facts: {user: [nginx]}
+        why: "state one-include-unreadable-clean: No part of the condition. An ordinary account cannot know"
+
+  nginx-42945-fixed-package:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-42945:
+        live: not_affected
+        rootfs: not_affected
+        why: "state fixed-package: The version is the fixed one of the Debian tracker. The row decides before the configuration"
+      CVE-2026-9256: *one-capture-at-most
+
+  nginx-9256-fixed-package:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-9256:
+        live: not_affected
+        rootfs: not_affected
+        why: "state fixed-package: The version is the fixed one of the Debian tracker. The row decides before the configuration"
+      CVE-2026-42945: *fixed-in-deb12u7
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        nginx: {version: "1.22.1-9+deb12u8", source: nginx, manager: dpkg}
+        nginx-common: {version: "1.22.1-9+deb12u8", source: nginx, manager: dpkg}
+
+  nginx-both-fixed-package-old-process:
+    verdicts:
+      <<: *deb12-nginx
+      CVE-2026-42945:
+        live: not_affected
+        rootfs: not_affected
+        why: "state fixed-package-old-process: The old code stays in memory until a restart. No fact shows that a process is older than its package. Known gap: Limit of the engine for every package. Not a reason to reject this detection"
+      CVE-2026-9256:
+        live: not_affected
+        rootfs: not_affected
+        why: "state fixed-package-old-process: The old code stays in memory until a restart. No fact shows that a process is older than its package. Known gap: Limit of the engine for every package. Not a reason to reject this detection"
+
+  nginx-org-1-28-3:
+    verdicts:
+      <<: *deb12-nginx-org
+      CVE-2026-42945:
+        live: exposed
+        rootfs: version_unknown
+        why: "state nginx-org-package-vulnerable: nginx.org lists 1.28.3 as vulnerable. Needs rows on nginx-common and the product row. Offline the version command cannot run"
+      CVE-2026-9256:
+        live: exposed
+        rootfs: version_unknown
+        why: "state nginx-org-package-vulnerable: nginx.org lists 1.28.3 as vulnerable. Needs rows on nginx-common and the product row. Offline the version command cannot run"
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        nginx: {version: "1.28.3-1~bookworm", source: nginx, manager: dpkg}
+
+  nginx-org-1-30-1:
+    verdicts:
+      <<: *deb12-nginx-org
+      CVE-2026-9256:
+        live: exposed
+        rootfs: version_unknown
+        why: "state fixed-for-the-other-cve-only: 1.30.1 fixes CVE-2026-42945 and not this one. Product row from nginx.org"
+      CVE-2026-42945: *upstream-fixed
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        nginx: {version: "1.30.1-1~bookworm", source: nginx, manager: dpkg}
+
+  nginx-org-1-30-9:
+    verdicts:
+      <<: *deb12-nginx-org
+      CVE-2026-42945:
+        live: not_affected
+        rootfs: version_unknown
+        why: "state nginx-org-package-fixed: nginx.org lists 1.30.9 as not vulnerable. Product row"
+      CVE-2026-9256:
+        live: not_affected
+        rootfs: version_unknown
+        why: "state nginx-org-package-fixed: nginx.org lists 1.30.9 as not vulnerable. Product row"
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        nginx: {version: "1.30.9-1~bookworm", source: nginx, manager: dpkg}
+
+  nginx-org-1-31-0:
+    verdicts:
+      <<: *deb12-nginx-org
+      CVE-2026-9256:
+        live: exposed
+        rootfs: version_unknown
+        why: "state upstream-mainline-1.31.0: nginx.org: vulnerable up to 1.31.0. Second product row, from 1.31.0 to below 1.31.1"
+      CVE-2026-42945: *upstream-fixed
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        nginx: {version: "1.31.0-1~bookworm", source: nginx, manager: dpkg}
+
+  nginx-org-1-31-1:
+    verdicts:
+      <<: *deb12-nginx-org
+      CVE-2026-9256:
+        live: not_affected
+        rootfs: version_unknown
+        why: "state upstream-mainline-1.31.1: nginx.org: not vulnerable from 1.31.1. Second product row"
+      CVE-2026-42945: *upstream-fixed
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        nginx: {version: "1.31.1-1~bookworm", source: nginx, manager: dpkg}
+
+  nginx-source-1-28-3:
+    verdicts:
+      <<: *deb12-nginx-src
+      CVE-2026-42945:
+        live: exposed
+        rootfs: version_unknown
+        why: "state source-build-vulnerable: nginx.org lists 1.28.3 as vulnerable. The binary and the configuration are in places the collectors search"
+      CVE-2026-9256:
+        live: exposed
+        rootfs: version_unknown
+        why: "state source-build-vulnerable: nginx.org lists 1.28.3 as vulnerable. The binary and the configuration are in places the collectors search"
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        libpcre2-8-0: {version: "10.42-1", source: pcre2, manager: dpkg}
+
+  nginx-el9:
+    verdicts:
+      <<: *el9-nginx
+      CVE-2026-42945:
+        live: exposed
+        rootfs: exposed
+        why: "state rhel-own-package: Below the fixed version of the Red Hat feed for 9.6. nginx.conf is 0644, so an account without root sees it"
+      CVE-2026-9256:
+        live: exposed
+        rootfs: exposed
+        why: "state rhel-own-package: Below the fixed version of the Red Hat feed for 9.6. nginx.conf is 0644, so an account without root sees it"
+    facts:
+      os: {id: rhel, version_id: "9.6"}
+      pkg:
+        nginx: {version: "2:1.20.1-22.el9_6.3", source: nginx, manager: rpm}
+        nginx-core: {version: "2:1.20.1-22.el9_6.3", source: nginx, manager: rpm}
+
+  nginx-org-el9:
+    verdicts:
+      <<: *el9-nginx
+      CVE-2026-42945:
+        live: exposed
+        rootfs: version_unknown
+        why: "state nginx-org-package-vulnerable-el9: nginx.org lists 1.28.3 as vulnerable. Needs rows on nginx-core. A row on nginx-filesystem or on the source package answers for the wrong build"
+      CVE-2026-9256:
+        live: exposed
+        rootfs: version_unknown
+        why: "state nginx-org-package-vulnerable-el9: nginx.org lists 1.28.3 as vulnerable. Needs rows on nginx-core. A row on nginx-filesystem or on the source package answers for the wrong build"
+    facts:
+      os: {id: rhel, version_id: "9.6"}
+      pkg:
+        nginx: {version: "2:1.28.3-1.el9.ngx", source: nginx, manager: rpm}
+        nginx-filesystem: {version: "2:1.20.1-28.el9_8.4.rocky.0.1", source: nginx, manager: rpm}
+
+  nginx-rocky9:
+    verdicts:
+      <<: *rocky9-nginx
+      CVE-2026-42945:
+        live: version_unknown
+        rootfs: version_unknown
+        why: "state rebuild-without-row: The rebuild has the same source as the vulnerable RHEL package. No feed covers Rocky Linux"
+      CVE-2026-9256:
+        live: version_unknown
+        rootfs: version_unknown
+        why: "state rebuild-without-row: The rebuild has the same source as the vulnerable RHEL package. No feed covers Rocky Linux"
+    facts:
+      os: {id: rocky, version_id: "9.6"}
+      pkg:
+        nginx-core: {version: "2:1.20.1-22.el9_6.3", source: nginx, manager: rpm}
+
+  nginx-el8-module:
+    verdicts:
+      <<: *el8-nginx
+      CVE-2026-42945:
+        live: version_unknown
+        rootfs: version_unknown
+        why: "state module-stream: Red Hat fixed the 1.24 stream with a later module build. Rows do not model streams"
+      CVE-2026-9256:
+        live: version_unknown
+        rootfs: version_unknown
+        why: "state module-stream: Red Hat fixed the 1.24 stream with a later module build. Rows do not model streams"
+    facts:
+      os: {id: rhel, version_id: "8.10"}
+      pkg:
+        nginx: {version: "1:1.24.0-3.module+el8.10.0+40144+38158758", source: nginx, manager: rpm}
+
+  php-pattern-of-red-hat:
+    verdicts:
+      <<: *deb10-php-nginx
+      CVE-2019-11043:
+        live: exposed
+        rootfs: exposed
+        why: "state pattern-of-red-hat: The pattern of Red Hat's mitigation, without if_not_empty and without a check of the file. Version-only: every affected version is exposed"
+    facts:
+      os: {id: debian, version_id: "10"}
+      pkg:
+        php7.3-fpm: {version: "7.3.9-1~deb10u1", source: php7.3, manager: dpkg}
+        nginx-common: {version: "1.14.2-2+deb10u1", source: nginx, manager: dpkg}
+
+  php-packaged-default-debian:
+    verdicts:
+      <<: *deb10-php-nginx
+      CVE-2019-11043:
+        live: exposed
+        rootfs: exposed
+        why: "state packaged-default-debian: nginx passes no request to FPM. Nothing else is in front of it. Version-only: every affected version is exposed. Wrong on the safe side. Known limit"
+
+  php-in-included-file:
+    verdicts:
+      <<: *deb10-php-nginx
+      CVE-2019-11043:
+        live: exposed
+        rootfs: exposed
+        why: "state in-included-file: The include is read in place. Version-only: every affected version is exposed"
+
+  php-path-info-by-variable:
+    verdicts:
+      <<: *deb10-php-nginx
+      CVE-2019-11043:
+        live: exposed
+        rootfs: exposed
+        why: "state path-info-by-variable: The same value by way of a variable. Version-only: every affected version is exposed"
+
+  php-path-info-inherited:
+    verdicts:
+      <<: *deb10-php-nginx
+      CVE-2019-11043:
+        live: exposed
+        rootfs: exposed
+        why: "state path-info-inherited: The location has no fastcgi_param of its own, so it inherits all of the outer level. Version-only: every affected version is exposed"
+
+  php-other-split-pattern:
+    verdicts:
+      <<: *deb10-php-nginx
+      CVE-2019-11043:
+        live: exposed
+        rootfs: exposed
+        why: "state other-split-pattern: Another pattern with the same effect. Red Hat's pattern is an example. Version-only: every affected version is exposed"
+
+  php-if-not-empty:
+    verdicts:
+      <<: *deb10-php-nginx
+      CVE-2019-11043:
+        live: exposed
+        rootfs: exposed
+        why: "state if-not-empty: Red Hat's mitigation, word for word. PHP does not mention it. Version-only: every affected version is exposed. Wrong on the safe side. Known limit"
+
+  php-try-files-uri:
+    verdicts:
+      <<: *deb10-php-nginx
+      CVE-2019-11043:
+        live: exposed
+        rootfs: exposed
+        why: "state try-files-uri: The first example of PHP's workaround. Version-only: every affected version is exposed. Wrong on the safe side. Known limit"
+
+  php-if-file-check:
+    verdicts:
+      <<: *deb10-php-nginx
+      CVE-2019-11043:
+        live: exposed
+        rootfs: exposed
+        why: "state if-file-check: The second example of PHP's workaround, in its usual reversed form. Version-only: every affected version is exposed. Wrong on the safe side. Known limit"
+
+  php-one-safe-one-unsafe-location:
+    verdicts:
+      <<: *deb10-php-nginx
+      CVE-2019-11043:
+        live: exposed
+        rootfs: exposed
+        why: "state one-safe-one-unsafe-location: The second location has no check. Version-only: every affected version is exposed"
+
+  php-no-path-info:
+    verdicts:
+      <<: *deb10-php-nginx
+      CVE-2019-11043:
+        live: exposed
+        rootfs: exposed
+        why: "state no-path-info: No PATH_INFO parameter is passed. Red Hat's pattern is not there. Version-only: every affected version is exposed. Wrong on the safe side. Known limit"
+
+  php-debian-snippet:
+    verdicts:
+      <<: *deb10-php-nginx
+      CVE-2019-11043:
+        live: exposed
+        rootfs: exposed
+        why: "state debian-snippet: The snippet has try_files $fastcgi_script_name =404, a check for the file, before PATH_INFO is passed. Version-only: every affected version is exposed. Wrong on the safe side. Known limit"
+
+  php-front-end-on-another-machine:
+    verdicts:
+      <<: *deb10-php
+      CVE-2019-11043:
+        live: exposed
+        rootfs: exposed
+        why: "state front-end-on-another-machine: The condition is met on the other machine. Version-only: every affected version is exposed"
+    facts:
+      os: {id: debian, version_id: "10"}
+      pkg:
+        php7.3-fpm: {version: "7.3.9-1~deb10u1", source: php7.3, manager: dpkg}
+
+  php-clean-local-nginx-and-remote-front-end:
+    verdicts:
+      <<: *deb10-php-nginx
+      CVE-2019-11043:
+        live: exposed
+        rootfs: exposed
+        why: "state clean-local-nginx-and-remote-front-end: As above. Version-only: every affected version is exposed"
+
+  php-second-pool-file:
+    verdicts:
+      <<: *deb10-php-nginx
+      CVE-2019-11043:
+        live: exposed
+        rootfs: exposed
+        why: "state second-pool-file: The second pool is reachable and its front end is unsafe. Version-only: every affected version is exposed"
+
+  php-other-web-server:
+    verdicts:
+      <<: *deb10-php
+      CVE-2019-11043:
+        live: exposed
+        rootfs: exposed
+        why: "state other-web-server: PHP names other servers that speak to FPM. Red Hat says only nginx. Version-only: every affected version is exposed"
+    facts:
+      os: {id: debian, version_id: "10"}
+      pkg:
+        php7.3-fpm: {version: "7.3.9-1~deb10u1", source: php7.3, manager: dpkg}
+        lighttpd: {version: "1.4.53-4", source: lighttpd, manager: dpkg}
+
+  php-fix-pathinfo-off:
+    verdicts:
+      <<: *deb10-php-nginx
+      CVE-2019-11043:
+        live: exposed
+        rootfs: exposed
+        why: "state fix-pathinfo-off: The flawed block runs only with cgi.fix_pathinfo on. Version-only: every affected version is exposed. Wrong on the safe side. Known limit"
+
+  php-fpm-stopped:
+    verdicts:
+      <<: *deb10-php-nginx
+      CVE-2019-11043:
+        live: exposed
+        rootfs: exposed
+        why: "state fpm-stopped: A stopped service can start again. Version-only: every affected version is exposed"
+
+  php-nginx-file-unreadable:
+    verdicts:
+      <<: *deb10-php-nginx-0600
+      CVE-2019-11043:
+        live: exposed
+        rootfs: exposed
+        why: "state nginx-file-unreadable: As the first state. Version-only: every affected version is exposed"
+
+  php-cli-only:
+    verdicts:
+      <<: *deb10-php
+      CVE-2019-11043:
+        live: [not_applicable, exposed]
+        rootfs: [not_applicable, exposed]
+        why: "state cli-only: The FPM code is not in this package. The rows need binaries with the FPM package. Without them the answer is exposed (evaluated for RHEL 7)"
+    facts:
+      os: {id: debian, version_id: "10"}
+      pkg:
+        php7.3-cli: {version: "7.3.9-1~deb10u1", source: php7.3, manager: dpkg}
+
+  php-fixed-package:
+    verdicts:
+      <<: *deb10-php-nginx
+      CVE-2019-11043:
+        live: not_affected
+        rootfs: not_affected
+        why: "state fixed-package: The version is the fixed one of DSA-4553-1. The row decides"
+    facts:
+      os: {id: debian, version_id: "10"}
+      pkg:
+        php7.3-fpm: {version: "7.3.11-1~deb10u1", source: php7.3, manager: dpkg}
+
+  php-package-absent:
+    verdicts:
+      <<: *deb10-php-nginx
+      CVE-2019-11043:
+        live: not_applicable
+        rootfs: not_applicable
+        why: "state package-absent: Nothing a row names is installed. The nginx rule speaks to another machine. No finding for this machine"
+    facts:
+      os: {id: debian, version_id: "10"}
+      pkg:
+        nginx-common: {version: "1.14.2-2+deb10u1", source: nginx, manager: dpkg}
+
+  php-el8-packaged-default:
+    verdicts:
+      <<: *el8-php
+      CVE-2019-11043:
+        live: version_unknown
+        rootfs: version_unknown
+        why: "state el8-packaged-default: PATH_INFO is passed without if_not_empty, and nothing checks the file. The PHP of RHEL 8 is a module build. Rows do not model streams"
+    facts:
+      os: {id: rhel, version_id: "8.10"}
+      pkg:
+        php-fpm: {version: {any_of: ["7.2.11-1.module_el8.0.0+56+d1ca79aa", "0:7.2.11-1.module_el8.0.0+56+d1ca79aa"]}, source: php, manager: rpm}
+
+  php-el7:
+    verdicts:
+      <<: *el7-php
+      CVE-2019-11043:
+        live: [exposed, version_unknown]
+        rootfs: [exposed, version_unknown]
+        why: "state rhel-7-package: Below the fixed version of the Red Hat feed. Version-only. Depends on the decision about the RHEL 6 and 7 rows (research.md, section 6). Without the rows version_unknown"
+    facts:
+      os: {id: rhel, version_id: "7.6"}
+      pkg:
+        php-fpm: {version: {any_of: ["5.4.16-46.el7", "0:5.4.16-46.el7"]}, source: php, manager: rpm}
+        nginx: {version: "1:1.16.1-1.el7.ngx", source: nginx, manager: rpm}
+
+  php-el7-software-collection:
+    verdicts:
+      <<: *el7-php
+      CVE-2019-11043:
+        live: exposed
+        rootfs: exposed
+        why: "state software-collection: Red Hat fixed it in rh-php72-php-0:7.2.24-1.el7. Needs a row that provaforge does not make today, and does not mention. Known gap: No finding at all with the generated rows (evaluated)"
+    facts:
+      os: {id: rhel, version_id: "7.6"}
+      pkg:
+        rh-php72-php-fpm: {version: {any_of: ["7.2.10-3.el7", "0:7.2.10-3.el7"]}, source: rh-php72-php, manager: rpm}
+
+  php-el7-remi:
+    verdicts:
+      <<: *el7-php
+      CVE-2019-11043:
+        live: [version_unknown, exposed]
+        rootfs: [version_unknown, exposed]
+        why: "state remi-package-vulnerable: PHP: 7.2.x below 7.2.24 is affected. With a row on php-fpm for RHEL 7 the answer is a wrong not_affected (evaluated). The row must not be released before the engine knows the origin of a package"
+    facts:
+      os: {id: rhel, version_id: "7.6"}
+      pkg:
+        php-fpm: {version: {any_of: ["7.2.10-1.el7.remi", "0:7.2.10-1.el7.remi"]}, source: php, manager: rpm}
+
+  php-bionic-sury:
+    verdicts:
+      <<: *bionic-php
+      CVE-2019-11043:
+        live: [version_unknown, exposed]
+        rootfs: [version_unknown, exposed]
+        why: "state second-php-from-another-repository: PHP: 7.3.x below 7.3.11 is affected. No row names this package on this release. Known gap: No finding at all with the generated rows (evaluated). With a Debian 10 row on php7.3-fpm it becomes version_unknown. The version string follows the naming of the repository"
+    facts:
+      os: {id: ubuntu, version_id: "18.04"}
+      pkg:
+        php7.3-fpm: {version: "7.3.9-1+ubuntu18.04.1+deb.sury.org+1", source: php7.3, manager: dpkg}
+
+  php-usr-local:
+    verdicts:
+      <<: *deb10-php
+      CVE-2019-11043:
+        live: not_applicable
+        rootfs: not_applicable
+        why: "state source-build: PHP: 7.3.x below 7.3.11 is affected. The scanner has no php product, so there is no finding. Known gap: A silent miss. Needs a product fact for PHP"
+    facts:
+      os: {id: debian, version_id: "10"}
+      pkg:
+        libc6: {version: "2.28-10", source: glibc, manager: dpkg}
+
+  squid-packaged-default:
+    verdicts:
+      <<: *deb12-squid
+      CVE-2025-62168:
+        live: exposed
+        rootfs: exposed
+        why: "state packaged-default: The setting is missing. The vendor: without it all versions up to 7.1 are vulnerable. Version-only: every affected version is exposed"
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        squid: {version: "5.7-2+deb12u3", source: squid, manager: dpkg}
+        squid-common: {version: "5.7-2+deb12u3", source: squid, manager: dpkg}
+
+  squid-on-in-main-file:
+    verdicts:
+      <<: *deb12-squid
+      CVE-2025-62168:
+        live: exposed
+        rootfs: exposed
+        why: "state on-in-main-file: Set to on. Version-only: every affected version is exposed"
+
+  squid-off-in-main-file:
+    verdicts:
+      <<: *deb12-squid
+      CVE-2025-62168:
+        live: exposed
+        rootfs: exposed
+        why: "state off-in-main-file: The vendor's own words: not vulnerable. Version-only: every affected version is exposed. Wrong on the safe side. Known limit"
+
+  squid-off-then-on:
+    verdicts:
+      <<: *deb12-squid
+      CVE-2025-62168:
+        live: exposed
+        rootfs: exposed
+        why: "state off-then-on: The last setting wins. Version-only: every affected version is exposed"
+
+  squid-on-then-off:
+    verdicts:
+      <<: *deb12-squid
+      CVE-2025-62168:
+        live: exposed
+        rootfs: exposed
+        why: "state on-then-off: The last setting wins. Version-only: every affected version is exposed. Wrong on the safe side. Known limit"
+
+  squid-off-in-inactive-if:
+    verdicts:
+      <<: *deb12-squid
+      CVE-2025-62168:
+        live: exposed
+        rootfs: exposed
+        why: "state off-in-inactive-if: The block is not used, so the setting is missing. Version-only: every affected version is exposed"
+
+  squid-off-in-else-of-active-if:
+    verdicts:
+      <<: *deb12-squid
+      CVE-2025-62168:
+        live: exposed
+        rootfs: exposed
+        why: "state off-in-else-of-active-if: The else part is not used. Version-only: every affected version is exposed"
+
+  squid-off-is-continuation-of-acl:
+    verdicts:
+      <<: *deb12-squid
+      CVE-2025-62168:
+        live: exposed
+        rootfs: exposed
+        why: "state off-is-continuation-of-acl: The backslash joins the two lines. squid -k parse shows one acl line and no email_err_data. Version-only: every affected version is exposed"
+
+  squid-value-on-next-line:
+    verdicts:
+      <<: *deb12-squid
+      CVE-2025-62168:
+        live: exposed
+        rootfs: exposed
+        why: "state value-on-next-line: Joined to email_err_data off. Version-only: every affected version is exposed. Wrong on the safe side. Known limit"
+
+  squid-off-with-blanks-tab-comment:
+    verdicts:
+      <<: *deb12-squid
+      CVE-2025-62168:
+        live: exposed
+        rootfs: exposed
+        why: "state off-with-blanks-tab-comment: Squid drops blanks and the comment. Version-only: every affected version is exposed. Wrong on the safe side. Known limit"
+
+  squid-disable:
+    verdicts:
+      <<: *deb12-squid
+      CVE-2025-62168:
+        live: exposed
+        rootfs: exposed
+        why: "state disable: Squid treats disable as off and warns. Version-only: every affected version is exposed. Wrong on the safe side. Known limit"
+
+  squid-off-in-quotes:
+    verdicts:
+      <<: *deb12-squid
+      CVE-2025-62168:
+        live: exposed
+        rootfs: exposed
+        why: "state off-in-quotes: With quoted values switched on this is off. Version-only: every affected version is exposed. Wrong on the safe side. Known limit"
+
+  squid-commented-off:
+    verdicts:
+      <<: *deb12-squid
+      CVE-2025-62168:
+        live: exposed
+        rootfs: exposed
+        why: "state commented-off: A comment sets nothing. Version-only: every affected version is exposed"
+
+  squid-key-in-other-case:
+    verdicts:
+      <<: *deb12-squid
+      CVE-2025-62168:
+        live: exposed
+        rootfs: exposed
+        why: "state key-in-other-case: Squid says unrecognized and does not start. The installed version stays affected. Version-only: every affected version is exposed"
+
+  squid-off-in-packaged-file-after-include:
+    verdicts:
+      <<: *deb12-squid
+      CVE-2025-62168:
+        live: exposed
+        rootfs: exposed
+        why: "state off-in-packaged-file-after-include: The last setting is off. Version-only: every affected version is exposed. Wrong on the safe side. Known limit"
+
+  squid-off-in-conf-d:
+    verdicts:
+      <<: *deb12-squid
+      CVE-2025-62168:
+        live: exposed
+        rootfs: exposed
+        why: "state off-in-conf-d: The include is read. Version-only: every affected version is exposed. Wrong on the safe side. Known limit"
+
+  squid-on-in-conf-d-after-off:
+    verdicts:
+      <<: *deb12-squid
+      CVE-2025-62168:
+        live: exposed
+        rootfs: exposed
+        why: "state on-in-conf-d-after-off: The include comes later and wins (squid -k parse). Version-only: every affected version is exposed"
+
+  squid-other-file-by-unit-drop-in:
+    verdicts:
+      <<: *deb12-squid
+      CVE-2025-62168:
+        live: exposed
+        rootfs: exposed
+        why: "state other-file-by-unit-drop-in: The service uses the other file. Version-only: every affected version is exposed"
+
+  squid-changed-after-start:
+    verdicts:
+      <<: *deb12-squid
+      CVE-2025-62168:
+        live: exposed
+        rootfs: exposed
+        why: "state changed-after-start: The process keeps what it read. Version-only: every affected version is exposed. Known gap: With a condition the answer would be wrong until the next reconfigure. No fact shows the loaded configuration"
+
+  squid-file-unreadable:
+    verdicts:
+      <<: *deb12-squid
+      CVE-2025-62168:
+        live: exposed
+        rootfs: exposed
+        why: "state file-unreadable: The setting is off. Version-only: every affected version is exposed. Wrong on the safe side. Known limit"
+
+  squid-squid-openssl:
+    verdicts:
+      <<: *deb12-squid
+      CVE-2025-62168:
+        live: exposed
+        rootfs: exposed
+        why: "state squid-openssl: The same program with another TLS library. Version-only: every affected version is exposed"
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        squid-openssl: {version: "5.7-2+deb12u3", source: squid, manager: dpkg}
+
+  squid-client-tool-only:
+    verdicts:
+      <<: *deb12-squid
+      CVE-2025-62168:
+        live: [not_applicable, exposed]
+        rootfs: [not_applicable, exposed]
+        why: "state client-tool-only: squidclient does not hold the code. The row needs binaries: squid and squid-openssl. Without them the answer is exposed (evaluated)"
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        squidclient: {version: "5.7-2+deb12u3", source: squid, manager: dpkg}
+
+  squid-fixed-package:
+    verdicts:
+      <<: *deb12-squid
+      CVE-2025-62168:
+        live: not_affected
+        rootfs: not_affected
+        why: "state fixed-package: The version is the fixed one of the Debian tracker. The row decides. on in a fixed version is a choice of the owner and not this CVE"
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        squid: {version: "5.7-2+deb12u4", source: squid, manager: dpkg}
+
+  squid-el9:
+    verdicts:
+      <<: *el9-squid
+      CVE-2025-62168:
+        live: exposed
+        rootfs: exposed
+        why: "state rhel-default-with-root: The setting is missing. Red Hat names the default as on. Version-only: every affected version is exposed"
+    facts:
+      os: {id: rhel, version_id: "9.6"}
+      pkg:
+        squid: {version: "7:5.5-19.el9_6.1", source: squid, manager: rpm}
+
+  squid-el9-other-file-by-sysconfig:
+    verdicts:
+      <<: *el9-squid
+      CVE-2025-62168:
+        live: exposed
+        rootfs: exposed
+        why: "state other-file-by-sysconfig: The unit of RHEL starts Squid with -f ${SQUID_CONF}. Version-only: every affected version is exposed"
+
+  squid-el8-module:
+    verdicts:
+      <<: *el8-squid
+      CVE-2025-62168:
+        live: version_unknown
+        rootfs: version_unknown
+        why: "state module-stream: Red Hat fixed stream 4 with a later module build. Rows do not model streams"
+    facts:
+      os: {id: rhel, version_id: "8.10"}
+      pkg:
+        squid: {version: "7:4.15-10.module+el8.10.0+2080+49064dbd.9", source: squid, manager: rpm}
+
+  squid-alpine:
+    verdicts:
+      <<: *alpine-squid
+      CVE-2025-62168:
+        live: version_unknown
+        rootfs: version_unknown
+        why: "state release-without-row: The project lists 6.x up to 6.14 as affected. Alpine's secdb for 3.22 has no entry for this CVE"
+    facts:
+      os: {id: alpine, version_id: "3.22.8"}
+      pkg:
+        squid: {version: "6.12-r0", source: squid, manager: apk}
+
+  squid-usr-local:
+    verdicts:
+      <<: *deb12-squid
+      CVE-2025-62168:
+        live: not_applicable
+        rootfs: not_applicable
+        why: "state source-build: The project lists 7.1 as vulnerable. No product fact exists for Squid, so there is no finding. Known gap: A silent miss. Needs a product fact for Squid"
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        libc6: {version: "2.36-9+deb12u8", source: glibc, manager: dpkg}

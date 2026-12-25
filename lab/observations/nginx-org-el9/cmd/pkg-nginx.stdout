@@ -1,0 +1,19 @@
+Name        : nginx
+Epoch       : 2
+Version     : 1.28.3
+Release     : 1.el9.ngx
+Architecture: x86_64
+Install Date: Fri Dec 25 05:31:49 2026
+Group       : System Environment/Daemons
+Size        : 3614112
+License     : 2-clause BSD-like license
+Signature   : RSA/SHA256, Tue Mar 24 20:40:55 2026, Key ID 2fd21310b49f6b46
+Source RPM  : nginx-1.28.3-1.el9.ngx.src.rpm
+Build Date  : Tue Mar 24 19:45:08 2026
+Build Host  : ip-10-1-17-224.eu-central-1.compute.internal
+Vendor      : NGINX Packaging <nginx-packaging@f5.com>
+URL         : https://nginx.org/
+Summary     : High performance web server
+Description :
+nginx [engine x] is an HTTP and reverse proxy server, as well as
+a mail proxy server.

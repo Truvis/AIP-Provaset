@@ -1,0 +1,8 @@
+    PID    PPID USER     COMMAND         COMMAND
+      1       0 root     sleep           /usr/bin/coreutils --coreutils-prog-shebang=sleep /usr/bin/sleep infinity
+      8       1 root     nginx           nginx: master process /usr/sbin/nginx
+      9       8 nginx    nginx           nginx: worker process
+     10       8 nginx    nginx           nginx: worker process
+     11       8 nginx    nginx           nginx: worker process
+     12       8 nginx    nginx           nginx: worker process
+    279       0 root     ps              ps -e -o pid,ppid,user,comm,args

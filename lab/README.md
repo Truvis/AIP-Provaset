@@ -5,8 +5,9 @@ Docker containers in known states, and a harness that scans them and compares ev
 | Path | What it is |
 | --- | --- |
 | `fixtures/fixtures.yaml` | What to build, how to run it, and read-only assertions on the state each container must be in |
-| `fixtures/<name>/Dockerfile` | One fixture. Base images are pinned by digest, packages by exact version |
-| `expected.yaml` | The verdict of every detection on every fixture, live and offline, with one line of reasoning each |
+| `fixtures/<name>/Dockerfile` | One fixture, or one software with many states: then a script in `fixtures/common/` makes each state. Base images are pinned by digest, packages by exact version, single files by checksum |
+| `fixtures/nginx-rules/`, `fixtures/squid-rules/` | The configurations of the web and proxy group, word for word those of the state tables in `content/dossiers` |
+| `expected.yaml` | The verdict of every detection on every fixture, as root, without root and offline, with one line of reasoning each |
 | `observations/` | Raw command output and configuration files from each fixture, recorded without the scanner. Parsers and expectations are written against these |
 | `e2e.py`, `run.sh` | The harness. `make e2e` calls `run.sh`, which calls `e2e.py` |
 | `selftest.py`, `selftest/fake-provaset` | A test of the harness with a stand-in that prints canned reports |
@@ -34,6 +35,36 @@ The harness scans containers it starts itself, on a Docker network with no route
 | `alpine` | Alpine 3.19.1 with nginx 1.24.0-r16, no service running | The apk database, and a system without glibc |
 | `rpm` | Rocky Linux 9.3 with openssh-server 8.7p1-34.el9_3.3, sshd not running | The sqlite rpm database, and `version_unknown` for a distribution the content has no rows for |
 
+### Web and proxy
+
+117 fixtures for CVE-2026-42945, CVE-2026-9256, CVE-2019-11043 and CVE-2025-62168, made from 18 Dockerfiles. Each fixture is one row of `content/dossiers/<ID>/states.yaml`, and `why` in `expected.yaml` names the row. `proves` in `fixtures.yaml` says in one line what each one is for.
+
+| Fixtures | Software | States |
+| --- | --- | --- |
+| `nginx-42945-*`, `nginx-9256-*` | Debian 12, nginx 1.22.1-9+deb12u6, u7 and u8 | One spelling of the rules each, and the fixed packages |
+| `nginx-both-*` | The same | The rules of both CVEs in another place: include, comment, `sites-available`, `-c`, a drop-in of the unit, `-g`, a second instance, a file changed after the start, files of mode 0600, a process older than its package |
+| `nginx-org-1-*` | Debian 12 with the packages of nginx.org | 1.28.3, 1.30.1, 1.30.9, 1.31.0 and 1.31.1: before, between and after the two fixes, on both branches |
+| `nginx-source-1-28-3` | nginx built into `/usr/local/nginx` | No package knows it |
+| `nginx-el9`, `nginx-org-el9`, `nginx-el8-module`, `nginx-rocky9` | RHEL 9.6, RHEL 8.10, Rocky Linux 9.6 | The distribution's build, the one of nginx.org next to `nginx-filesystem`, a module build, a release without a row |
+| `php-*` | Debian 10, PHP-FPM 7.3 | Behind nginx with one form of the rules each, behind lighttpd, on TCP without a web server, stopped, fixed, absent |
+| `php-el8-packaged-default`, `php-el7*` | RHEL 8.10 and 7.6 | The vulnerable packaged default, the distribution's `php-fpm`, a Software Collection, the remi package |
+| `php-bionic-sury`, `php-usr-local` | Ubuntu 18.04, Debian 10 | PHP of another repository, PHP outside the package manager |
+| `squid-*` | Debian 12, Squid 5.7 | Each way to set, override or miswrite `email_err_data`, another file, `squid-openssl`, `squidclient` alone, fixed, outside the package manager |
+| `squid-el9*`, `squid-el8-module`, `squid-alpine` | RHEL 9.6 and 8.10, Alpine 3.22 | A `squid.conf` that only root can read, the file named in `/etc/sysconfig/squid`, a module build, a release without a row |
+
+The rules are configurations that a vendor names as the condition. No fixture holds exploit code, and none gets a request that reaches the rules. The state is proven by the software's own tool: `nginx -t` and `-T`, `php-fpm -tt`, `lighttpd -tt`, `squid -k parse`. Squid also prints the lines of an `if` block that it does not use. There the check puts an unknown word in place of the setting, which Squid refuses only where it uses the line.
+
+Some states are not the real thing in one part. `stand_in` in `fixtures.yaml` says which:
+
+- **RHEL.** Red Hat's own base images with packages of Rocky Linux and CentOS, which have the same name, version and source. Red Hat gives the affected builds to subscribers only. The suffix of a module build differs.
+- **The packages of remi and packages.sury.org** are database entries without a program. Both repositories keep only their last builds.
+- **The packaged site of nginx** is short of its IPv6 listener, because nginx does not start where the container has no IPv6.
+- **The Squid outside the package manager** is Debian's program moved to `/usr/local/squid`, not a build from source.
+
+Some answers that the state table wants cannot be given today. `why` then ends with "Known gap" and says what is missing: a collector that notices `-g "include ...;"` (`nginx-both-include-by-g-option`), or a row that the pipeline does not make (`php-el7-software-collection`, `php-bionic-sury`). Those checks fail until somebody closes the gap or accepts it by name.
+
+### Tier T1
+
 Three detections have fixtures for the vulnerable, the fixed and the feature-off state and are tier `T1`: CVE-2024-6387, CVE-2024-47176 and CVE-2021-23017. `test_e2e.py` checks that the fixtures a `T1` detection names are those three states.
 
 No fixture has sudo installed. CVE-2021-3156 is therefore only checked for not being reported.
@@ -42,19 +73,21 @@ No fixture has sudo installed. CVE-2021-3156 is therefore only checked for not b
 
 | Mode | How the scanner runs | Target |
 | --- | --- | --- |
-| `docker` | `bin/provaset` on the host | `docker:<container>`, live facts |
+| `docker` | `bin/provaset` on the host | `docker:<container>`, live facts as root |
+| `user` | The same, with a `docker` wrapper in front that adds `--user 65534:65534` to `docker exec` | Live facts that an account without root can read |
 | `rootfs` | The scanner image, no network, read-only | `rootfs:/target`, the exported file system mounted read-only |
 | `ssh` | The scanner image on the lab network | `ssh://root@<fixture>:22` with a key pair and a `known_hosts` file made for the run |
 | `http` | The scanner image on the lab network | `http://<fixture>:<port>`, probes only |
 
-`docker` and `rootfs` cover all 14 fixtures, `ssh` the three that run sshd, `http` the four that run nginx.
+`docker`, `user` and `rootfs` cover all 131 fixtures, `ssh` the three that run sshd, `http` four that run nginx.
 
 For each scan the harness checks:
 
 - the verdict of every detection, or for `http` whether there is a `potential` finding. An `affected_exposure_unknown` finding has to name the facts it lacks;
 - the counts by verdict, which is how `not_affected` and `not_applicable` are told apart, because a report does not list them;
 - the exit code against the findings in the report;
-- `provaset facts`: operating system and package versions (not for `http`);
+- `provaset facts`: operating system and package versions (not for `http`, and once for the fixtures that share their packages);
+- on fixtures with a planted marker (`marker: true`: a password in a configuration file): it does not appear in the output of the scan;
 - for `http`, the web server's own access log: the scan sent at least one request, at most three for each detection with a probe, and only `GET`, `HEAD` or `OPTIONS`. Without this, a scan that never asked would pass for the fixed nginx.
 
 ## Run it
@@ -80,16 +113,18 @@ Exit code 0 means every check passed, 1 that at least one did not, 2 that the ha
 
 Useful options:
 
+- `--fixtures`: names or patterns, for example `--fixtures 'squid-*,nginx-both-*'`.
 - `--jobs N`: fixtures handled at the same time. The default is the number of CPUs, at most 4. Each phase (build, start, export, scan and so on) runs over the fixtures in parallel. The checks of one fixture run one after the other. The table, `results.json` and the log are always in the order of `fixtures.yaml`; only the measured times differ between runs.
 - `--keep`: leave containers, network and exports in place for a look around. `--purge` removes the containers and networks of every lab run on the machine later, also those of a run that was killed or of somebody else.
 - `--scan-arg ARG`: an extra argument for `provaset scan`.
-- `--observe`: record `observations/` again after a fixture changed. Process ids and the ports of Docker's DNS change every time.
+- `--name-prefix`, `--image-prefix`: names of containers, networks and images, for a machine that several people share.
+- `--observe`: record `observations/` again after a fixture changed. Fixtures with `like` are left out, because they have the packages of another one. Process ids and the ports of Docker's DNS change every time.
 
 `Ctrl-C` and `SIGTERM` stop the run within seconds and still clean up. Do not start two runs of `selftest.py`, or one next to `e2e.py`: it checks that no lab container is left on the machine.
 
 ### Run time
 
-Measured on 25 December 2026 on 4 CPUs, base images present and builds cached.
+Measured on 25 December 2026 on 4 CPUs, base images present and builds cached, with the first 14 fixtures and before the `user` mode existed.
 
 | Run | Time |
 | --- | --- |
@@ -108,7 +143,9 @@ The `docker:` scans take most of the time of a full run: each file and command i
 
 `test_e2e.py` checks it against `observations/` and `content/detections`: package versions, which detections apply to a fixture at all, which have no row for its distribution, and which banner is in a probe's range. A changed row or a new detection shows up there before any scan.
 
-To add a detection: add its id and a verdict for every fixture. To add a fixture: write the Dockerfile, describe it in `fixtures.yaml` with assertions for the state it claims, run `--dry-run --observe`, then add its verdicts.
+A verdict has three views: `live` as root, `user` without root (left out when it is the same) and `rootfs`. Where a dossier exists, the verdicts are those of its `states.yaml`, and `test_e2e.py` compares the two: the wanted answer comes first, and the answers that the table tolerates as a known limit follow and count as `alt`.
+
+To add a detection: add its id, a verdict in the blocks under `shared` for the fixtures it does not concern, and verdicts for the others. To add a fixture: write the Dockerfile, or a state in the script of an existing one, describe it in `fixtures.yaml` with assertions for the state it claims, run `--dry-run --observe`, then add its verdicts. In a Dockerfile with build arguments, declare those of the state after the packages are installed. A build argument that is declared earlier is part of the cache key of every step after it.
 
 ## Limits
 
@@ -119,7 +156,7 @@ To add a detection: add its id and a verdict for every fixture. To add a fixture
 - **`docker:` is a lab transport.** The `ssh` mode is the one that resembles use on real hosts, and only three fixtures have it. RPM and Alpine systems are not scanned over SSH.
 - **Same-named packages.** The nginx.org package is called `nginx`, like Debian's source package. The content tells them apart through `nginx-common`. See `docs/LIMITS.md`.
 - **One architecture.** The fixtures were built and checked on amd64 only.
-- **Old packages must stay available.** Builds fetch from snapshot.debian.org, dl.rockylinux.org and the Alpine v3.19 repository. The first two keep old versions for good. Alpine keeps only the last build of a package, which no longer changes for this release.
+- **Old packages must stay available.** Builds fetch from snapshot.debian.org, dl.rockylinux.org, vault.centos.org, nginx.org, registry.access.redhat.com and the Alpine v3.19 and v3.22 repositories. All but the last keep old versions. Alpine keeps only the last build of a package. That no longer changes for v3.19, and it can for v3.22: then `squid-alpine` stops building.
 
 The fixtures are vulnerable on purpose. Do not publish their ports or push the images. `cups-vuln-systemd` runs privileged, so prefer a disposable machine for the lab.
 
