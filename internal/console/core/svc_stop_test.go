@@ -3,6 +3,9 @@ package core_test
 import (
 	"context"
 	"errors"
+	"io"
+	"net"
+	"net/netip"
 	"slices"
 	"strings"
 	"testing"
@@ -318,5 +321,55 @@ func TestStopAndReview(t *testing.T) {
 	wantError(t, err, core.CodeConflict, "Everything is stopped")
 	if len(b.audit()) != n {
 		t.Error("the audit log says that a detection was tried")
+	}
+}
+
+// slowStoreFor makes every change wait, as a backup does that holds the
+// database.
+type slowStoreFor struct {
+	core.Store
+	wait time.Duration
+}
+
+func (s slowStoreFor) Update(ctx context.Context, do func(core.Tx) error) error {
+	time.Sleep(s.wait)
+	return s.Store.Update(ctx, do)
+}
+
+// TestStopDoesNotWait: a connection that nobody ends is closed within a second,
+// although the database takes three to store the stop.
+func TestStopDoesNotWait(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	no(t, err)
+	defer ln.Close()
+	ended := make(chan time.Time, 1)
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		io.Copy(io.Discard, c)
+		ended <- time.Now()
+	}()
+	dialer := core.NewDialer(core.NetworkPolicy{Allowed: []netip.Prefix{netip.MustParsePrefix("127.0.0.1/32")}})
+	b := newBench(t)
+	scans := core.NewScanService(slowStoreFor{b.store, 3 * time.Second}, b.engine, b.now)
+	scans.SetStop(core.StopOptions{Gate: dialer.Gate()})
+	conn, err := dialer.DialContext(bg, "tcp", ln.Addr().String())
+	no(t, err)
+	defer conn.Close()
+	began := time.Now()
+	stop, err := scans.StopAll(bg, operator, "storage alarm")
+	no(t, err)
+	select {
+	case at := <-ended:
+		if took := at.Sub(began); took > time.Second {
+			t.Errorf("the connection was closed after %s", took)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("the connection is open after the stop")
+	}
+	if stop.Unstored {
+		t.Error("the stop was not stored")
 	}
 }
