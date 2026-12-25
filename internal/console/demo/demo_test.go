@@ -47,7 +47,7 @@ func TestEveryMethodIsThere(t *testing.T) {
 	services := reflect.ValueOf(Services(New(Options{Size: Empty})))
 	// Only the engine calls these.
 	left := []string{"SavedFilters.Pins", "SavedFilters.SetPins", "HostKeys.Verify", "Credentials.Use", "Exceptions.Sweep"}
-	later := []string{"Appearances", "Teams", "Tasks", "Comments", "Inbox", "Requests", "Groups", "Activity"}
+	later := []string{"Appearances", "Teams", "Tasks", "Comments", "Inbox", "Requests", "Groups", "Activity", "Start", "Walls", "OwnReports"}
 	for i := range services.NumField() {
 		name := services.Type().Field(i).Name
 		if slices.Contains(later, name) {

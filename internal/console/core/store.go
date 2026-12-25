@@ -49,6 +49,9 @@ type Reader interface {
 	RequestReader
 	GroupReader
 	ActivityReader
+	StartReader
+	WallReader
+	OwnReportReader
 }
 
 // Tx has every query and every change. Queries see the changes made before
@@ -84,4 +87,6 @@ type Tx interface {
 	CommentWriter
 	InboxWriter
 	RequestWriter
+	WallWriter
+	OwnReportWriter
 }

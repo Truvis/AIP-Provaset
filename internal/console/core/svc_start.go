@@ -1,0 +1,1089 @@
+package core
+
+import (
+	"cmp"
+	"context"
+	"net/url"
+	"slices"
+	"strings"
+	"time"
+
+	"provaset/internal/model"
+)
+
+// StartService implements Start.
+type StartService struct {
+	UnimplementedStart
+	store    Store
+	content  Content
+	board    Dashboard
+	activity *ActivityService
+	looks    Appearances
+	now      func() time.Time
+}
+
+// NewStartService makes the service. now may be nil.
+func NewStartService(store Store, content Content, board Dashboard, activity *ActivityService, looks Appearances, now func() time.Time) *StartService {
+	return &StartService{store: store, content: content, board: board, activity: activity, looks: looks, now: clock(now)}
+}
+
+// Sizes of the lists in the blocks. Each block links to the whole list.
+const (
+	startFlaws    = 10
+	startUpdates  = 8
+	startGroups   = 8
+	startTasks    = 10
+	startEvents   = 8
+	startReports  = 5
+	startDays     = 30  // of the trend and of "before"
+	startPeriod   = 90  // of the dates kept
+	startMonths   = 12  // of the coverage
+	startClosed   = 14  // days
+	startMovement = 7   // days
+	longTrendDays = 90  // for the management
+	maxFlawsCount = 200 // flaws whose machines are added up one by one
+)
+
+// run computes the blocks of one page. What several blocks need is computed
+// once, so two blocks can never show two numbers for the same thing.
+type run struct {
+	s      *StartService
+	p      Principal
+	q      StartQuery
+	now    time.Time
+	base   FindingFilter // open findings of the page
+	places map[string]bool
+	status ContentStatus
+
+	machines []BoardMachine
+	asked    bool
+	numbers  *GroupNumbers
+	trends   map[int][]TrendPoint
+}
+
+func (s *StartService) Page(ctx context.Context, p Principal, q StartQuery) (StartPage, error) {
+	if err := p.Require(RoleViewer); err != nil {
+		return StartPage{}, err
+	}
+	out := StartPage{Views: StartViews(), Teams: []TeamRef{}, Blocks: []Block{}}
+	var problems Problems
+	if q.View != "" && !slices.Contains(StartViews(), q.View) {
+		problems.Addf("view", "The start pages are %s.", join(StartViews()))
+	}
+	if q.Group == "" {
+		q.Group = ByOwner
+	}
+	if !slices.Contains([]GroupBy{ByOwner, ByUnit, BySystem, ByTag}, q.Group) {
+		problems.Addf("group", "Machines are grouped by owner, unit, system or tag.")
+	}
+	for _, b := range q.Blocks {
+		if !slices.Contains(Catalogue(), b) {
+			problems.Addf("block", "There is no block %q.", Visible(string(b), 40))
+		}
+	}
+	if set := count([]string{q.Tag, q.Owner, q.TeamID}, func(s string) bool { return s != "" }); set > 1 {
+		problems.Addf("tag", "Choose a tag, an owner or a team, one of them.")
+	}
+	if err := problems.Err(); err != nil {
+		return out, err
+	}
+	if q.View == "" {
+		look, err := s.looks.State(ctx, p)
+		if err != nil {
+			return out, err
+		}
+		q.View = look.Shown.Start
+	}
+	out.View, out.Tag, out.Owner = q.View, q.Tag, q.Owner
+	var err error
+	if out.State, err = s.board.State(ctx, p); err != nil {
+		return out, err
+	}
+	r := &run{s: s, p: p, now: s.now(), base: FindingFilter{States: []FindingState{FindingOpen}}, trends: map[int][]TrendPoint{}}
+	if r.status, err = s.content.Status(ctx, p); err != nil {
+		return out, err
+	}
+	blocks := q.Blocks
+	if len(blocks) == 0 {
+		blocks = StartBlocks(q.View)
+	}
+	return query(ctx, s.store, func(ctx context.Context, rd Reader) (StartPage, error) {
+		if err := r.scope(ctx, rd, &q, &out); err != nil {
+			return out, err
+		}
+		r.q = q
+		for _, id := range blocks {
+			b, err := r.block(ctx, rd, id)
+			if err != nil {
+				return out, err
+			}
+			out.Blocks = append(out.Blocks, b)
+		}
+		return out, nil
+	})
+}
+
+// scope turns the filter of the page into one for findings.
+func (r *run) scope(ctx context.Context, rd Reader, q *StartQuery, out *StartPage) error {
+	if r.p.UserID != "" {
+		ids, err := rd.TeamsOf(ctx, r.p.UserID)
+		if err != nil {
+			return err
+		}
+		for _, id := range ids {
+			t, err := rd.Team(ctx, id)
+			if err != nil {
+				return err
+			}
+			out.Teams = append(out.Teams, t.Ref())
+		}
+	}
+	if q.View == StartWork && q.TeamID == "" && q.Tag == "" && q.Owner == "" && len(out.Teams) > 0 {
+		q.TeamID = out.Teams[0].ID
+	}
+	values := url.Values{}
+	switch {
+	case q.TeamID != "":
+		if err := checkID(q.TeamID, "team"); err != nil {
+			return err
+		}
+		t, err := rd.Team(ctx, q.TeamID)
+		if err != nil {
+			return err
+		}
+		ref := t.Ref()
+		out.Team = &ref
+		// A team that is known by its owners alone is a filter that every list
+		// has. With tags it is the machines one by one.
+		if len(t.Tags) == 0 {
+			r.base.Owners = t.Owners
+			values["owner"] = t.Owners
+			break
+		}
+		if r.base.Machines, err = rd.MachinesOfTeam(ctx, q.TeamID); err != nil {
+			return err
+		}
+		if len(r.base.Machines) == 0 {
+			r.base.Machines = []string{"none"} // no machine has this id
+		}
+		values["owner"] = t.Owners // the nearest filter that an address can have
+	case q.Tag != "":
+		r.base.Tags = []string{q.Tag}
+		values.Set("tag", q.Tag)
+	case q.Owner != "":
+		r.base.Owners = []string{q.Owner}
+		values.Set("owner", q.Owner)
+	}
+	out.Query = values.Encode()
+	return nil
+}
+
+// all reports whether the page is about every machine.
+func (r *run) all() bool {
+	return len(r.base.Machines) == 0 && len(r.base.Tags) == 0 && len(r.base.Owners) == 0
+}
+
+func (r *run) spans() SpanFilter {
+	return SpanFilter{Scope: Scope{Machines: r.base.Machines, Tags: r.base.Tags, Owners: r.base.Owners}, Verdicts: []model.Verdict{model.VerdictExposed}}
+}
+
+// more is the address of a list with the filter of the page.
+func (r *run) more(path string, parameters ...string) string {
+	v := url.Values{}
+	switch {
+	case len(r.base.Tags) > 0:
+		v["tag"] = r.base.Tags
+	case r.q.TeamID != "" && len(r.base.Machines) > 0:
+	case len(r.base.Owners) > 0:
+		v["owner"] = r.base.Owners
+	}
+	for i := 0; i+1 < len(parameters); i += 2 {
+		v.Add(parameters[i], parameters[i+1])
+	}
+	if len(v) == 0 {
+		return path
+	}
+	return path + "?" + v.Encode()
+}
+
+// board reads the machines of the page with their worst state.
+func (r *run) boardMachines(ctx context.Context, rd Reader) ([]BoardMachine, error) {
+	if r.asked {
+		return r.machines, nil
+	}
+	tag, owner := "", ""
+	if len(r.base.Tags) == 1 {
+		tag = r.base.Tags[0]
+	}
+	if len(r.base.Owners) == 1 {
+		owner = r.base.Owners[0]
+	}
+	list, err := rd.BoardMachines(ctx, tag, owner)
+	if err != nil {
+		return nil, err
+	}
+	if len(r.base.Machines) > 0 || len(r.base.Owners) > 1 {
+		list = slices.DeleteFunc(list, func(m BoardMachine) bool {
+			if len(r.base.Machines) > 0 {
+				return !slices.Contains(r.base.Machines, m.Machine.ID)
+			}
+			return !slices.ContainsFunc(r.base.Owners, func(o string) bool { return strings.EqualFold(o, m.Owner) })
+		})
+	}
+	r.machines, r.asked, r.places = list, true, map[string]bool{}
+	for _, m := range list {
+		r.places[m.Machine.ID] = true
+	}
+	return list, nil
+}
+
+// totals are the numbers of all open findings of the page.
+func (r *run) totals(ctx context.Context, rd Reader) (GroupNumbers, error) {
+	if r.numbers != nil {
+		return *r.numbers, nil
+	}
+	cells, err := rd.GroupCells(ctx, r.base, ByAttacks, ByNothing)
+	if err != nil {
+		return GroupNumbers{}, err
+	}
+	r.numbers = &GroupNumbers{Verdicts: map[model.Verdict]int{}}
+	for _, c := range cells {
+		r.numbers.add(c)
+	}
+	return *r.numbers, nil
+}
+
+func (r *run) trend(ctx context.Context, rd Reader, days int) ([]TrendPoint, error) {
+	if have := r.trends[days]; have != nil {
+		return have, nil
+	}
+	today := DayOf(r.now)
+	list, err := rd.Trend(ctx, r.spans(), DayOf(today.Time().AddDate(0, 0, 1-days)), today, FreshDays)
+	r.trends[days] = list
+	return list, err
+}
+
+func (r *run) block(ctx context.Context, rd Reader, id BlockID) (b Block, err error) {
+	b.ID = id
+	switch id {
+	case BlockAnswer:
+		b.More = r.more("/findings", "state", "open")
+		b.Answer, err = r.answer(ctx, rd)
+	case BlockFigures:
+		b.More = r.more("/findings", "state", "open", "verdict", string(model.VerdictExposed))
+		b.Figures, err = r.figures(ctx, rd)
+	case BlockAttacks:
+		b.More = r.more("/findings", "state", "open", "kev", "true")
+		b.Attacks, err = r.attacks(ctx, rd)
+	case BlockInstall:
+		b.More = r.more("/fixes")
+		b.Install, err = r.install(ctx, rd)
+	case BlockBlind:
+		b.More = r.more("/machines", "checked", "false")
+		b.Blind, err = r.blind(ctx, rd)
+	case BlockReadLess:
+		b.More = r.more("/machines", "read_less", "true")
+		b.ReadLess, err = r.readLess(ctx, rd)
+	case BlockTrend:
+		b.More = "/activity"
+		b.Trend, err = r.trendBlock(ctx, rd)
+	case BlockMovement:
+		b.More = "/activity?kind=finding"
+		b.Movement, err = r.movement(ctx, rd)
+	case BlockGroups:
+		b.More = r.more("/findings", "group", string(r.q.Group), "then", string(ByFix))
+		b.Groups, err = r.groups(ctx, rd)
+	case BlockOnTime:
+		b.More = r.more("/findings", "overdue", "true")
+		b.OnTime, err = r.onTime(ctx, rd)
+	case BlockDecisions:
+		b.More = "/exceptions"
+		b.Decisions, err = r.decisions(ctx, rd)
+	case BlockTasks:
+		b.More = "/tasks"
+		b.Tasks, err = r.tasks(ctx, rd)
+	case BlockActivity:
+		b.More = "/activity"
+		b.Activity, err = r.lastDay(ctx, rd)
+	case BlockNews:
+		b.More = "/activity"
+		b.News, err = r.news(ctx, rd)
+	case BlockContent:
+		b.More = "/settings/content"
+		b.Content, err = r.content(ctx, rd)
+	case BlockCoverage:
+		b.More = "/scans"
+		b.Coverage, err = r.coverage(ctx, rd)
+	case BlockBoard:
+		b.More = r.more("/machines")
+		var list []BoardMachine
+		if list, err = r.boardMachines(ctx, rd); err == nil {
+			board := NewBoard(r.q.Group, list)
+			b.Board = &board
+		}
+	case BlockReports:
+		b.More = "/reports"
+		b.Reports, err = r.reports(ctx, rd)
+	case BlockClosed:
+		b.More = r.more("/findings/closed")
+		b.Closed, err = r.closed(ctx, rd)
+	}
+	return b, err
+}
+
+// usedNow selects the open findings of a flaw that attackers use, unless a
+// setting keeps it off.
+func usedNow(f FindingFilter) FindingFilter {
+	yes := true
+	f.KEV = &yes
+	f.Verdicts = slices.DeleteFunc(ShownVerdicts(), func(v model.Verdict) bool { return v == model.VerdictAffectedNotExposed })
+	return f
+}
+
+func (r *run) answer(ctx context.Context, rd Reader) (*AnswerBlock, error) {
+	n, err := r.totals(ctx, rd)
+	if err != nil {
+		return nil, err
+	}
+	machines, err := r.boardMachines(ctx, rd)
+	if err != nil {
+		return nil, err
+	}
+	a := &AnswerBlock{Machines: len(machines), ContentStale: !r.status.Active || r.status.Info.Stale || r.status.Refused}
+	for _, m := range machines {
+		switch {
+		case !m.Checked:
+			a.NotChecked++
+		case m.Uncovered:
+			a.Uncovered++
+		}
+	}
+	flaws, err := rd.GroupCells(ctx, usedNow(r.base), ByDetection, ByMachine)
+	if err != nil {
+		return nil, err
+	}
+	names, worst := map[string]bool{}, map[string]int{}
+	for _, c := range flaws {
+		if c.N == 0 {
+			continue
+		}
+		names[c.Key] = true
+		rank := 1
+		switch c.Verdict {
+		case model.VerdictExposed:
+			rank = 3
+		case ExposedByVersion:
+			rank = 2
+		}
+		worst[c.Sub] = max(worst[c.Sub], rank)
+	}
+	a.UsedFlaws, a.UsedMachines = len(names), len(worst)
+	for _, w := range worst {
+		switch w {
+		case 3:
+			a.UsedProven++
+		case 2:
+			a.UsedVersion++
+		default:
+			a.UsedUndecided++
+		}
+	}
+	fresh := true
+	if a.NotChecked == 0 {
+		yes := true
+		oldest, err := rd.Machines(ctx, MachineFilter{Enabled: &yes}, SortMachineLastScan, Ascending, Page{Limit: 1})
+		if err != nil {
+			return nil, err
+		}
+		fresh = len(oldest.Items) > 0 && r.now.Sub(oldest.Items[0].LastGoodScanAt) <= FreshDays*24*time.Hour
+	}
+	switch {
+	case a.Machines == 0:
+		a.Case = AnswerNoMachine
+	case a.UsedProven+a.UsedVersion+a.UsedUndecided > 0:
+		a.Case = AnswerAttacked
+	case n.Exposed > 0:
+		a.Case = AnswerExposed
+	case n.ByVersion > 0:
+		a.Case = AnswerByVersion
+	case n.Findings > n.Verdicts[model.VerdictAffectedNotExposed]:
+		a.Case = AnswerUndecided
+	case a.NotChecked == a.Machines:
+		a.Case = AnswerNotScanned
+	case a.NotChecked > 0 || a.Uncovered > 0 || a.ContentStale || !fresh || len(r.status.Info.DetectionsSkipped) > 0 || n.Findings > 0:
+		a.Case = AnswerGaps
+	default:
+		a.Case = AnswerClean
+	}
+	return a, nil
+}
+
+func (r *run) figures(ctx context.Context, rd Reader) (*FiguresBlock, error) {
+	n, err := r.totals(ctx, rd)
+	if err != nil {
+		return nil, err
+	}
+	machines, err := r.boardMachines(ctx, rd)
+	if err != nil {
+		return nil, err
+	}
+	f := &FiguresBlock{ByVersion: n.ByVersion, Late: n.Late, Machines: len(machines)}
+	f.Exposed.Now, f.Used.Now = n.Exposed, n.Used
+	for _, m := range machines {
+		if m.Exposed+m.ExposedUsed > 0 {
+			f.ExposedMachines++
+		}
+		if m.ExposedUsed > 0 {
+			f.UsedProven++
+		}
+		if m.ExposedUsed+m.VersionUsed > 0 {
+			f.UsedMachines++
+		}
+		if !m.Checked {
+			f.NotChecked.Now++
+		}
+	}
+	late := r.base
+	late.Overdue, late.Verdicts = true, []model.Verdict{model.VerdictExposed}
+	total, err := rd.TotalFindings(ctx, late, MaxTotal)
+	if err != nil {
+		return nil, err
+	}
+	f.LateExposed = total.N
+	line, err := r.trend(ctx, rd, startDays)
+	if err != nil {
+		return nil, err
+	}
+	if first := line[0]; first.Checked > 0 {
+		f.Exposed.Before, f.Exposed.BeforeDay, f.Exposed.Known = first.Total(), first.Day, true
+		f.NotChecked.Before, f.NotChecked.BeforeDay, f.NotChecked.Known = first.Machines-first.Checked, first.Day, true
+	}
+	return f, nil
+}
+
+func (r *run) attacks(ctx context.Context, rd Reader) (*AttacksBlock, error) {
+	used := usedNow(r.base)
+	out := &AttacksBlock{Flaws: []AttackedFlaw{}}
+	list, err := rd.FindingsByDetection(ctx, used, Page{Limit: maxFlawsCount})
+	if err != nil {
+		return nil, err
+	}
+	out.Total = len(list.Items)
+	sizes, err := rd.GroupSizes(ctx, used, ByNothing, ByNothing)
+	if err != nil {
+		return nil, err
+	}
+	for _, s := range sizes {
+		out.Machines += s.Machines
+	}
+	slices.SortStableFunc(list.Items, func(a, b DetectionGroup) int {
+		return cmp.Or(b.Verdicts[model.VerdictExposed]-a.Verdicts[model.VerdictExposed], b.Machines-a.Machines)
+	})
+	var ids []string
+	for i, g := range list.Items {
+		for _, n := range g.Verdicts {
+			out.Findings += n
+		}
+		if i < startFlaws {
+			ids = append(ids, g.DetectionID)
+			out.Flaws = append(out.Flaws, AttackedFlaw{DetectionID: g.DetectionID, Title: g.Title, Machines: g.Machines, Exposed: g.Verdicts[model.VerdictExposed], ByVersion: g.Verdicts[ExposedByVersion], Owners: []OwnerCount{}, Reports: []Linked{}})
+			f := &out.Flaws[i]
+			for v, n := range g.Verdicts {
+				if v != model.VerdictExposed && v != ExposedByVersion {
+					f.Undecided += n
+				}
+			}
+		}
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	narrow := used
+	narrow.Detections = ids
+	owners, err := rd.GroupSizes(ctx, narrow, ByDetection, ByOwner)
+	if err != nil {
+		return nil, err
+	}
+	first, err := rd.FirstFindings(ctx, used, GroupDetection, ids, 5)
+	if err != nil {
+		return nil, err
+	}
+	var asked []string
+	for _, id := range ids {
+		for _, f := range first[id] {
+			asked = append(asked, f.ID)
+		}
+	}
+	tasks, err := rd.TasksOfFindings(ctx, asked)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out.Flaws {
+		f := &out.Flaws[i]
+		for _, s := range owners {
+			if s.Key != f.DetectionID {
+				continue
+			}
+			if s.Sub == "" {
+				f.NoOwner += s.Machines
+			} else {
+				f.Owners = append(f.Owners, OwnerCount{Owner: s.Sub, Machines: s.Machines})
+			}
+		}
+		slices.SortStableFunc(f.Owners, func(a, b OwnerCount) int {
+			return cmp.Or(b.Machines-a.Machines, cmp.Compare(strings.ToLower(a.Owner), strings.ToLower(b.Owner)))
+		})
+		var products []string
+		for k, x := range first[f.DetectionID] {
+			if k == 0 {
+				f.Package, f.FixKey = cmp.Or(x.Fix.Package, x.Package), x.Fix.Key()
+				result, err := rd.FindingResult(ctx, x.ID)
+				if err != nil {
+					return nil, err
+				}
+				if result != nil && result.Exploited != nil {
+					if d := Day(result.Exploited.Added); !d.Time().IsZero() {
+						f.Since = d
+					}
+					f.Ransomware = result.Exploited.Ransomware
+				}
+			}
+			f.DueAt = earlier(f.DueAt, x.DueAt)
+			if p := x.Fix.Package; p != "" && !slices.Contains(products, p) {
+				products = append(products, p)
+			}
+			if t, ok := tasks[x.ID]; ok && f.Task == nil {
+				f.Task = &t
+			}
+		}
+		if f.Task == nil {
+			out.Unassigned++
+		}
+		linked, err := linkedTo(ctx, rd, LinkedTo{CVEs: []string{f.DetectionID}, Products: products}, r.now)
+		if err != nil {
+			return nil, err
+		}
+		f.Reports = linked.Open
+	}
+	return out, nil
+}
+
+func (r *run) install(ctx context.Context, rd Reader) (*InstallBlock, error) {
+	f := r.base
+	f.FixKinds = []FixKind{FixUpdate}
+	list, err := rd.FindingsByFix(ctx, f, Page{Limit: startUpdates})
+	if err != nil {
+		return nil, err
+	}
+	out := &InstallBlock{Rows: []InstallRow{}}
+	if out.Total, _, err = rd.CountFixes(ctx, f); err != nil {
+		return nil, err
+	}
+	used := usedNow(f)
+	if out.UsedTotal, _, err = rd.CountFixes(ctx, used); err != nil {
+		return nil, err
+	}
+	if _, out.NoUpdate, err = rd.FindingsWithoutUpdate(ctx, r.base, 1); err != nil {
+		return nil, err
+	}
+	open, err := rd.OpenTasks(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	for _, g := range list.Items {
+		row := InstallRow{FixGroup: g, Kernel: g.Fix.Kernel(), Due: DueSpanOf(g.DueAt, r.now)}
+		if !r.all() {
+			installed, err := rd.InstalledPackages(ctx, g.Fix, "")
+			if err != nil {
+				return nil, err
+			}
+			row.Installed = installed
+			row.Command = UpdateCommand(g.Ecosystem, g.Distro, g.Release, installed)
+		}
+		if i := slices.IndexFunc(open, func(t Task) bool { return t.FixKey == g.Key && t.State.Open() }); i >= 0 {
+			ref := open[i].Ref()
+			row.Task = &ref
+		}
+		out.Rows = append(out.Rows, row)
+	}
+	return out, nil
+}
+
+func (r *run) blind(ctx context.Context, rd Reader) (*BlindBlock, error) {
+	if _, err := r.boardMachines(ctx, rd); err != nil {
+		return nil, err
+	}
+	list, err := issues(ctx, rd)
+	if err != nil {
+		return nil, err
+	}
+	list = slices.DeleteFunc(list, func(x MachineIssue) bool { return !r.places[x.Machine.ID] })
+	out := &BlindBlock{Total: len(list), Groups: GroupIssues(list), Machines: []MachineIssue{}}
+	if len(list) <= MaxIssues {
+		out.Machines = list
+	}
+	return out, nil
+}
+
+func (r *run) readLess(ctx context.Context, rd Reader) (*ReadLessBlock, error) {
+	if _, err := r.boardMachines(ctx, rd); err != nil {
+		return nil, err
+	}
+	yes := true
+	list, err := rd.SelectedMachines(ctx, MachineSelection{Filter: &MachineFilter{Enabled: &yes, ReadLess: true}})
+	if err != nil {
+		return nil, err
+	}
+	out := &ReadLessBlock{Machines: []MachineRef{}}
+	for _, m := range list {
+		if r.places[m.ID] {
+			if out.Total++; len(out.Machines) < MaxIssues {
+				out.Machines = append(out.Machines, m.Ref())
+			}
+		}
+	}
+	return out, nil
+}
+
+func (r *run) trendBlock(ctx context.Context, rd Reader) (*TrendBlock, error) {
+	days := startDays
+	if r.q.View == StartManagement {
+		days = longTrendDays
+	}
+	line, err := r.trend(ctx, rd, days)
+	if err != nil {
+		return nil, err
+	}
+	n, err := r.totals(ctx, rd)
+	if err != nil {
+		return nil, err
+	}
+	out := &TrendBlock{Days: line, Content: []ContentVersion{}, Apart: n.Exposed - line[len(line)-1].Total()}
+	versions, err := rd.ContentVersions(ctx, Page{Limit: 50})
+	for _, v := range versions.Items {
+		if v.Opened > 0 && !v.ActivatedAt.Before(line[0].Day.Time()) {
+			out.Content = append(out.Content, v)
+		}
+	}
+	return out, err
+}
+
+func (r *run) movement(ctx context.Context, rd Reader) (*Movement, error) {
+	if _, err := r.boardMachines(ctx, rd); err != nil {
+		return nil, err
+	}
+	line, err := r.trend(ctx, rd, startMovement+1)
+	if err != nil {
+		return nil, err
+	}
+	from, to := line[0].Day, line[len(line)-1].Day
+	end := func(d Day) time.Time { return EndOfDay(d.Time()).Add(time.Second - time.Millisecond) }
+	moves, err := rd.ExposedMoves(ctx, end(from), end(to))
+	if err != nil {
+		return nil, err
+	}
+	if !r.all() {
+		moves = slices.DeleteFunc(moves, func(m ExposedMove) bool { return !r.places[m.Machine.ID] })
+	}
+	m := NewMovement(from, to, line[0].Total(), line[len(line)-1].Total(), moves)
+	return &m, nil
+}
+
+func (r *run) groups(ctx context.Context, rd Reader) (*GroupsBlock, error) {
+	g, err := groupFindings(ctx, rd, GroupQuery{Filter: r.base, By: r.q.Group, Open: []string{}}, Page{Limit: startGroups})
+	if err != nil {
+		return nil, err
+	}
+	out := &GroupsBlock{By: r.q.Group, Groups: g.Items, Total: g.Total}
+	if r.q.View == StartProgramme {
+		// Late work first, and not the raw number: a team with more machines
+		// would always lose.
+		whole, err := groupFindings(ctx, rd, GroupQuery{Filter: r.base, By: r.q.Group, Open: []string{}}, Page{Limit: MaxPageSize})
+		if err != nil {
+			return nil, err
+		}
+		slices.SortStableFunc(whole.Items, func(a, b Group) int { return b.Late - a.Late })
+		out.Groups = whole.Items[:min(len(whole.Items), startGroups)]
+	}
+	return out, nil
+}
+
+func (r *run) onTime(ctx context.Context, rd Reader) (*OnTimeBlock, error) {
+	since := DayOf(r.now.AddDate(0, 0, -startPeriod))
+	out := &OnTimeBlock{Since: since, Cells: []OnTimeCell{}, Share: -1}
+	policy, err := rd.TargetPolicy(ctx)
+	if err != nil && AsError(err).Code != CodeNotFound {
+		return nil, err
+	}
+	out.Off, out.Policy = err != nil || policy.Off, policy.Version
+	if out.Cells, err = rd.OnTime(ctx, r.base, since.Time()); err != nil {
+		return nil, err
+	}
+	add := func(sum *OnTimeCell, c OnTimeCell) {
+		sum.Open, sum.Late, sum.MonthLate, sum.Met, sum.Missed = sum.Open+c.Open, sum.Late+c.Late, sum.MonthLate+c.MonthLate, sum.Met+c.Met, sum.Missed+c.Missed
+	}
+	for _, c := range out.Cells {
+		add(&out.Sum, c)
+	}
+	if n := out.Sum.Met + out.Sum.Missed; n > 0 {
+		out.Share = 100 * out.Sum.Met / n
+	}
+	exposed := r.base
+	exposed.Verdicts = []model.Verdict{model.VerdictExposed}
+	cells, err := rd.OnTime(ctx, exposed, since.Time())
+	for _, c := range cells {
+		add(&out.Exposed, c)
+	}
+	return out, err
+}
+
+func (r *run) decisions(ctx context.Context, rd Reader) (*DecisionsBlock, error) {
+	machines, err := r.boardMachines(ctx, rd)
+	if err != nil {
+		return nil, err
+	}
+	yes := true
+	out := &DecisionsBlock{Ending: []Exception{}, Asked: []Request{}}
+	if out.InForce, err = rd.CountExceptions(ctx, ExceptionFilter{InForce: &yes, Kind: ExceptionAcceptedRisk}); err != nil {
+		return nil, err
+	}
+	ending, err := rd.Exceptions(ctx, ExceptionFilter{InForce: &yes, EndsWithin: 30}, Page{Limit: MaxPageSize})
+	if err != nil {
+		return nil, err
+	}
+	slices.SortStableFunc(ending.Items, func(a, b Exception) int { return a.ExpiresAt.Compare(b.ExpiresAt) })
+	for _, x := range ending.Items {
+		if (r.all() || x.Machine != nil && r.places[x.Machine.ID]) && len(out.Ending) < startEvents {
+			out.Ending = append(out.Ending, x)
+		}
+	}
+	list, err := issues(ctx, rd)
+	if err != nil {
+		return nil, err
+	}
+	for _, x := range list {
+		if !r.places[x.Machine.ID] {
+			continue
+		}
+		switch x.Trouble {
+		case TroubleKeyWaits, TroubleKeyChanged:
+			out.HostKeys++
+		case TroubleNotSetUp:
+			out.NotSetUp++
+		}
+	}
+	for _, m := range machines {
+		if m.Owner == "" {
+			out.NoOwner++
+		}
+	}
+	if len(r.base.Owners) == 0 {
+		free := r.base
+		free.NoOwner = true
+		total, err := rd.TotalFindings(ctx, free, MaxTotal)
+		if err != nil {
+			return nil, err
+		}
+		out.NoOwnerFindings = total.N
+	}
+	asked, err := rd.Requests(ctx, time.Time{})
+	if err != nil {
+		return nil, err
+	}
+	out.Asked = append(out.Asked, asked[:min(len(asked), startEvents)]...)
+	return out, nil
+}
+
+func (r *run) tasks(ctx context.Context, rd Reader) (*TasksBlock, error) {
+	open := []TaskState{TaskToDo, TaskInProgress, TaskWaiting}
+	list, all, v, err := tasksFor(ctx, rd, r.p, TaskFilter{States: open}, SortTaskUrgency, r.now)
+	if err != nil {
+		return nil, err
+	}
+	out := &TasksBlock{Counts: countTasks(all, v, r.now), Teams: []TeamTasks{}, Mine: []Task{}, Waiting: []Task{}}
+	teams, err := rd.Teams(ctx)
+	if err != nil {
+		return nil, err
+	}
+	place := map[string]int{}
+	for _, t := range list {
+		// A task of a person counts for the team of the person.
+		var team *TeamRef
+		if t.Assignee.Team != nil {
+			team = t.Assignee.Team
+		} else if u := t.Assignee.User; u != nil {
+			if i := slices.IndexFunc(teams, func(x Team) bool { return x.has(u.ID) }); i >= 0 {
+				ref := teams[i].Ref()
+				team = &ref
+			}
+		}
+		key := ""
+		if team != nil {
+			key = team.ID
+		}
+		i, known := place[key]
+		if !known {
+			i = len(out.Teams)
+			place[key] = i
+			out.Teams = append(out.Teams, TeamTasks{Team: team})
+		}
+		x := &out.Teams[i]
+		switch t.State {
+		case TaskToDo:
+			x.ToDo++
+		case TaskInProgress:
+			x.InProgress++
+		case TaskWaiting:
+			x.Waiting++
+		}
+		if t.Overdue(r.now) {
+			x.Late++
+		}
+		own := TaskFilter{MyTeam: true}.matches(t, v, r.now)
+		if r.q.TeamID != "" {
+			own = key == r.q.TeamID
+		}
+		if r.q.View == StartWork && own {
+			if t.State == TaskWaiting && len(out.Waiting) < startTasks {
+				out.Waiting = append(out.Waiting, t)
+			} else if t.State != TaskWaiting && len(out.Mine) < startTasks {
+				out.Mine = append(out.Mine, t)
+			}
+		}
+	}
+	slices.SortStableFunc(out.Teams, func(a, b TeamTasks) int {
+		return cmp.Or(b.Late-a.Late, b.ToDo+b.InProgress+b.Waiting-a.ToDo-a.InProgress-a.Waiting)
+	})
+	ended, err := rd.EndedTasks(ctx, r.now.AddDate(0, 0, -TaskEndedDays), maxEndedListed)
+	if err != nil {
+		return nil, err
+	}
+	out.Done = count(ended, func(t Task) bool { return t.State == TaskDone })
+	for page := (Page{Limit: MaxPageSize}); ; {
+		schedules, err := rd.Schedules(ctx, page)
+		if err != nil {
+			return nil, err
+		}
+		for _, x := range schedules.Items {
+			if x.Enabled {
+				out.NextScanAt = earlier(out.NextScanAt, x.NextRunAt)
+			}
+		}
+		if page.Cursor = schedules.Next; page.Cursor == "" {
+			return out, nil
+		}
+	}
+}
+
+// activityFilter is the filter of the page for the time line.
+func (r *run) activityFilter() ActivityFilter {
+	f := ActivityFilter{}
+	if len(r.base.Tags) > 0 {
+		f.Tag = r.base.Tags[0]
+	} else if len(r.base.Owners) > 0 {
+		f.Owner = r.base.Owners[0]
+	}
+	return f
+}
+
+func (r *run) lastDay(ctx context.Context, rd Reader) (*ActivityBlock, error) {
+	f := r.activityFilter()
+	f.Days = 2
+	if r.q.View == StartAudit {
+		f.Days, f.Kinds = startDays, []ActivityKind{ActivityPerson, ActivityAccess}
+	}
+	page, err := r.s.activity.list(ctx, rd, r.p, f, Page{Limit: MaxPageSize})
+	if err != nil {
+		return nil, err
+	}
+	out := &ActivityBlock{Entries: []ActivityEntry{}}
+	for _, e := range page.Items {
+		if r.q.View == StartAudit || r.now.Sub(e.At) <= 24*time.Hour {
+			if out.Total++; len(out.Entries) < startEvents {
+				out.Entries = append(out.Entries, e)
+			}
+		}
+	}
+	if r.q.View == StartAudit {
+		out.Total = page.Total
+	}
+	return out, nil
+}
+
+func (r *run) news(ctx context.Context, rd Reader) (*NewsBlock, error) {
+	out := &NewsBlock{Entries: []ActivityEntry{}, Items: []InboxItem{}}
+	var err error
+	if r.p.UserID != "" {
+		if out.Since, err = rd.LastVisit(ctx, r.p.UserID); err != nil {
+			return nil, err
+		}
+	}
+	if out.Since.IsZero() {
+		out.First, out.Since = true, r.now.AddDate(0, 0, -1)
+	}
+	// Somebody who was away for a season gets the last three months.
+	if oldest := r.now.AddDate(0, 0, 1-MaxActivityDays); out.Since.Before(oldest) {
+		out.Since = oldest
+	}
+	f := r.activityFilter()
+	f.Days = min(int(DayOf(r.now).Time().Sub(DayOf(out.Since).Time())/(24*time.Hour))+1, MaxActivityDays)
+	f.Kinds = []ActivityKind{ActivityScan, ActivityFinding, ActivityAccess, ActivityContent, ActivityAttackers}
+	for page := (Page{Limit: MaxPageSize}); ; {
+		list, err := r.s.activity.list(ctx, rd, r.p, f, page)
+		if err != nil {
+			return nil, err
+		}
+		for _, e := range list.Items {
+			if !e.At.After(out.Since) {
+				list.Next = ""
+				break
+			}
+			if e.Kind == ActivityScan {
+				out.Opened, out.Closed = out.Opened+e.Opened, out.Closed+e.Closed
+				if !e.Problem {
+					continue // the numbers say it
+				}
+			}
+			if out.Total++; len(out.Entries) < startEvents {
+				out.Entries = append(out.Entries, e)
+			}
+		}
+		if page.Cursor = list.Next; page.Cursor == "" {
+			break
+		}
+	}
+	if r.p.UserID == "" {
+		return out, nil
+	}
+	items, err := rd.InboxItems(ctx, r.p.UserID, Page{Limit: startEvents})
+	for _, x := range items.Items {
+		if !x.Read && x.At.After(out.Since) {
+			out.Items = append(out.Items, x)
+		}
+	}
+	return out, err
+}
+
+func (r *run) content(ctx context.Context, rd Reader) (*ContentBlock, error) {
+	out := &ContentBlock{Status: r.status, FalseAlarms: []FalseAlarms{}}
+	scans, err := rd.Scans(ctx, ScanFilter{Kind: KindScan, States: []ScanState{ScanCompleted, ScanCompletedWithErrors}}, Page{Limit: 1})
+	if err != nil {
+		return nil, err
+	}
+	if len(scans.Items) > 0 {
+		out.ScanID = scans.Items[0].ID
+		if out.FailedMachines, out.FailedDetections, err = rd.FailedIn(ctx, out.ScanID); err != nil {
+			return nil, err
+		}
+	}
+	alarms := map[string]int{}
+	for page := (Page{Limit: MaxPageSize}); ; {
+		list, err := rd.Exceptions(ctx, ExceptionFilter{Kind: ExceptionFalseAlarm}, page)
+		if err != nil {
+			return nil, err
+		}
+		page.Cursor = list.Next
+		for _, x := range list.Items {
+			if r.now.Sub(x.CreatedAt) > startDays*24*time.Hour {
+				page.Cursor = "" // the newest come first
+				break
+			}
+			alarms[x.DetectionID]++
+		}
+		if page.Cursor == "" {
+			break
+		}
+	}
+	for id, n := range alarms {
+		out.FalseAlarms = append(out.FalseAlarms, FalseAlarms{id, n})
+	}
+	slices.SortFunc(out.FalseAlarms, func(a, b FalseAlarms) int {
+		return cmp.Or(b.N-a.N, cmp.Compare(a.DetectionID, b.DetectionID))
+	})
+	out.FalseAlarms = out.FalseAlarms[:min(len(out.FalseAlarms), startEvents)]
+	return out, nil
+}
+
+func (r *run) coverage(ctx context.Context, rd Reader) (*CoverageBlock, error) {
+	y, m, _ := r.now.UTC().Date()
+	from := time.Date(y, m, 1, 0, 0, 0, 0, time.UTC).AddDate(0, 1-startMonths, 0)
+	out := &CoverageBlock{}
+	var err error
+	if out.Population, err = rd.Population(ctx, from, r.now); err != nil {
+		return nil, err
+	}
+	if out.Months, err = rd.ScanMonths(ctx, from); err != nil {
+		return nil, err
+	}
+	place := map[string]int{}
+	for i, x := range out.Months {
+		place[x.Month] = i
+	}
+	for t := from; !t.After(r.now); t = t.AddDate(0, 1, 0) {
+		if k := t.Format("2006-01"); !slices.ContainsFunc(out.Months, func(x CoverageMonth) bool { return x.Month == k }) {
+			place[k] = len(out.Months)
+			out.Months = append(out.Months, CoverageMonth{Month: k}) // a month without a scan is a gap, and stands there
+		}
+	}
+	line, err := rd.Trend(ctx, SpanFilter{Verdicts: []model.Verdict{model.VerdictExposed}}, DayOf(from), DayOf(r.now), FreshDays)
+	if err != nil {
+		return nil, err
+	}
+	for _, d := range line {
+		i, ok := place[string(d.Day)[:7]]
+		if !ok || d.Machines == d.Checked {
+			continue
+		}
+		x := &out.Months[i]
+		if x.Gaps++; d.Machines-d.Checked > x.WorstMachines {
+			x.WorstMachines, x.WorstDay = d.Machines-d.Checked, d.Day
+		}
+	}
+	slices.SortFunc(out.Months, func(a, b CoverageMonth) int { return cmp.Compare(b.Month, a.Month) })
+	return out, nil
+}
+
+func (r *run) reports(ctx context.Context, rd Reader) (*ReportsBlock, error) {
+	out := &ReportsBlock{Ready: []Report{}}
+	list, err := rd.Reports(ctx, Page{Limit: DefaultPageSize})
+	if err != nil {
+		return nil, err
+	}
+	for _, x := range list.Items {
+		if x.State == ReportReady && len(out.Ready) < startReports {
+			out.Ready = append(out.Ready, x)
+		}
+	}
+	if !r.p.Roles.Has(RoleOperator) {
+		return out, nil // the list of plans needs operator
+	}
+	for page := (Page{Limit: MaxPageSize}); ; {
+		plans, err := rd.ReportPlans(ctx, page)
+		if err != nil {
+			return nil, err
+		}
+		for _, x := range plans.Items {
+			if x.Enabled && !x.NextRunAt.IsZero() && (out.NextAt.IsZero() || x.NextRunAt.Before(out.NextAt)) {
+				out.NextName, out.NextAt = x.Name, x.NextRunAt
+			}
+		}
+		if page.Cursor = plans.Next; page.Cursor == "" {
+			return out, nil
+		}
+	}
+}
+
+func (r *run) closed(ctx context.Context, rd Reader) (*ClosedBlock, error) {
+	n, err := r.totals(ctx, rd)
+	if err != nil {
+		return nil, err
+	}
+	f := r.base
+	f.States, f.ClosedWithin = []FindingState{FindingResolved}, startClosed
+	total, err := rd.TotalFindings(ctx, f, MaxTotal)
+	if err != nil {
+		return nil, err
+	}
+	list, err := rd.Findings(ctx, f, SortFindingClosed, Descending, Page{Limit: startReports})
+	return &ClosedBlock{Days: startClosed, Closed: total.N, First: list.Items, Open: n.Findings, ByVersion: n.ByVersion}, err
+}

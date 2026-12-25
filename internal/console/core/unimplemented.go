@@ -929,6 +929,57 @@ func (UnimplementedNotifier) Notify(context.Context, Tx, Notice) (err error) {
 	return
 }
 
+// UnimplementedOwnReports answers every method of OwnReports with an error of code
+// not_implemented. Embed it in an implementation.
+type UnimplementedOwnReports struct{}
+
+var _ OwnReports = UnimplementedOwnReports{}
+
+func (UnimplementedOwnReports) List(context.Context, Principal, OwnReportFilter, Page) (_ List[OwnReport], err error) {
+	err = NotImplemented("OwnReports.List")
+	return
+}
+
+func (UnimplementedOwnReports) Get(context.Context, Principal, string) (_ OwnReport, err error) {
+	err = NotImplemented("OwnReports.Get")
+	return
+}
+
+func (UnimplementedOwnReports) For(context.Context, Principal, LinkedTo) (_ LinkedReports, err error) {
+	err = NotImplemented("OwnReports.For")
+	return
+}
+
+func (UnimplementedOwnReports) Save(context.Context, Principal, []OwnReportInput) (_ []OwnReport, err error) {
+	err = NotImplemented("OwnReports.Save")
+	return
+}
+
+func (UnimplementedOwnReports) Delete(context.Context, Principal, []string) (_ int, err error) {
+	err = NotImplemented("OwnReports.Delete")
+	return
+}
+
+func (UnimplementedOwnReports) PreviewImport(context.Context, Principal, io.Reader) (_ OwnReportImport, err error) {
+	err = NotImplemented("OwnReports.PreviewImport")
+	return
+}
+
+func (UnimplementedOwnReports) Import(context.Context, Principal, io.Reader, bool) (_ int, err error) {
+	err = NotImplemented("OwnReports.Import")
+	return
+}
+
+func (UnimplementedOwnReports) Settings(context.Context, Principal) (_ OwnReportSettings, err error) {
+	err = NotImplemented("OwnReports.Settings")
+	return
+}
+
+func (UnimplementedOwnReports) SaveSettings(context.Context, Principal, OwnReportSettings) (_ OwnReportSettings, err error) {
+	err = NotImplemented("OwnReports.SaveSettings")
+	return
+}
+
 // UnimplementedReports answers every method of Reports with an error of code
 // not_implemented. Embed it in an implementation.
 type UnimplementedReports struct{}
@@ -1213,6 +1264,17 @@ func (UnimplementedSchedules) RunNow(context.Context, Principal, string) (_ Scan
 	return
 }
 
+// UnimplementedStart answers every method of Start with an error of code
+// not_implemented. Embed it in an implementation.
+type UnimplementedStart struct{}
+
+var _ Start = UnimplementedStart{}
+
+func (UnimplementedStart) Page(context.Context, Principal, StartQuery) (_ StartPage, err error) {
+	err = NotImplemented("Start.Page")
+	return
+}
+
 // UnimplementedTargets answers every method of Targets with an error of code
 // not_implemented. Embed it in an implementation.
 type UnimplementedTargets struct{}
@@ -1420,5 +1482,31 @@ func (UnimplementedVault) Open(context.Context, SecretRef, Sealed) (_ []byte, er
 
 func (UnimplementedVault) Rotate(context.Context, Store, string) (_ int, err error) {
 	err = NotImplemented("Vault.Rotate")
+	return
+}
+
+// UnimplementedWalls answers every method of Walls with an error of code
+// not_implemented. Embed it in an implementation.
+type UnimplementedWalls struct{}
+
+var _ Walls = UnimplementedWalls{}
+
+func (UnimplementedWalls) List(context.Context, Principal) (_ []Wall, err error) {
+	err = NotImplemented("Walls.List")
+	return
+}
+
+func (UnimplementedWalls) Create(context.Context, Principal, WallInput) (_ Wall, _ string, err error) {
+	err = NotImplemented("Walls.Create")
+	return
+}
+
+func (UnimplementedWalls) Revoke(context.Context, Principal, string) (err error) {
+	err = NotImplemented("Walls.Revoke")
+	return
+}
+
+func (UnimplementedWalls) Screen(context.Context, string, Client) (_ WallScreen, err error) {
+	err = NotImplemented("Walls.Screen")
 	return
 }

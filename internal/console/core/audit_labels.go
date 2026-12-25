@@ -149,6 +149,13 @@ var actionLabels = map[Action]string{
 
 	ActionActivityExport: "Exported the time line",
 
+	ActionWallCreate:        "Made a key for a wall screen",
+	ActionWallRevoke:        "Revoked the key of a wall screen",
+	ActionOwnReportSave:     "Saved a link to an own report",
+	ActionOwnReportDelete:   "Deleted links to own reports",
+	ActionOwnReportImport:   "Imported links to own reports",
+	ActionOwnReportSettings: "Changed the settings of own reports",
+
 	// Written by internal/console/report.
 	"report.create":          "Asked for a report",
 	"report.release":         "Stopped keeping a report",

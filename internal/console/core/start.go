@@ -1,6 +1,18 @@
 package core
 
-// StartView is one of the five start pages (CONSOLE_NEXT.md N3).
+import (
+	"context"
+	"slices"
+	"time"
+
+	"provaset/internal/model"
+)
+
+// The start pages (CONSOLE_NEXT.md N3, audiences.md 1.2 to 1.9): five ordered
+// lists from one catalogue of blocks. A block is computed in one place, so the
+// same number stands on every page. A view is no permission.
+
+// StartView is one of the five start pages.
 type StartView string
 
 const (
@@ -14,4 +26,499 @@ const (
 // StartViews returns every view in the order of the tabs.
 func StartViews() []StartView {
 	return []StartView{StartManagement, StartProgramme, StartSecurity, StartWork, StartAudit}
+}
+
+// BlockID names a block of the catalogue.
+type BlockID string
+
+const (
+	BlockAnswer    BlockID = "answer"    // are we in danger, and what do we not know
+	BlockFigures   BlockID = "figures"   // exposed, used by attackers, late, not checked
+	BlockAttacks   BlockID = "attacks"   // each flaw that attackers use, once
+	BlockInstall   BlockID = "install"   // updates by urgency
+	BlockBlind     BlockID = "blind"     // machines without an answer, by cause
+	BlockReadLess  BlockID = "read_less" // machines that are read less well than before
+	BlockTrend     BlockID = "trend"
+	BlockMovement  BlockID = "movement"  // why the number moved
+	BlockGroups    BlockID = "groups"    // by owner or unit
+	BlockOnTime    BlockID = "on_time"   // dates kept
+	BlockDecisions BlockID = "decisions" // what waits for a person
+	BlockTasks     BlockID = "tasks"
+	BlockActivity  BlockID = "activity" // the last 24 hours
+	BlockNews      BlockID = "news"     // since the last visit
+	BlockContent   BlockID = "content"
+	BlockCoverage  BlockID = "coverage" // population, and which months have gaps
+	BlockBoard     BlockID = "board"    // all machines as a picture
+	BlockReports   BlockID = "reports"
+	// BlockAsk is the box "Are we affected by ...?". It has no data of its own.
+	BlockAsk BlockID = "ask"
+	// BlockClosed counts what a scan has proven to be repaired.
+	BlockClosed BlockID = "closed"
+)
+
+// StartBlocks is the order of the blocks of a view.
+func StartBlocks(v StartView) []BlockID {
+	switch v {
+	case StartManagement:
+		return []BlockID{BlockAnswer, BlockFigures, BlockAttacks, BlockGroups, BlockOnTime, BlockTrend, BlockDecisions, BlockReports}
+	case StartProgramme:
+		return []BlockID{BlockFigures, BlockTasks, BlockAttacks, BlockMovement, BlockGroups, BlockOnTime, BlockDecisions, BlockBlind, BlockReadLess}
+	case StartSecurity:
+		return []BlockID{BlockFigures, BlockBoard, BlockNews, BlockAttacks, BlockAsk, BlockInstall, BlockTrend, BlockMovement, BlockBlind, BlockReadLess, BlockActivity, BlockContent}
+	case StartWork:
+		return []BlockID{BlockTasks, BlockInstall, BlockBlind, BlockClosed}
+	case StartAudit:
+		return []BlockID{BlockCoverage, BlockOnTime, BlockDecisions, BlockClosed, BlockActivity}
+	}
+	return nil
+}
+
+// Catalogue returns every block.
+func Catalogue() []BlockID {
+	var out []BlockID
+	for _, v := range StartViews() {
+		for _, b := range StartBlocks(v) {
+			if !slices.Contains(out, b) {
+				out = append(out, b)
+			}
+		}
+	}
+	return out
+}
+
+// Term is a word that every reader gets in the own language.
+type Term string
+
+const (
+	TermKnownExploited Term = "known_exploited"
+	TermExposed        Term = "exposed"
+	TermByVersion      Term = "by_version"
+	TermUnknown        Term = "unknown"
+	TermNotChecked     Term = "not_checked"
+	TermPastDue        Term = "past_due"
+	TermAccepted       Term = "accepted"
+	TermClosed         Term = "closed"
+)
+
+// Terms returns every term.
+func Terms() []Term {
+	return []Term{TermKnownExploited, TermExposed, TermByVersion, TermUnknown, TermNotChecked, TermPastDue, TermAccepted, TermClosed}
+}
+
+// words has audiences.md 1.9 in its order: management, security, my work,
+// audit. Programme speaks like security.
+var words = map[Term][4]string{
+	TermKnownExploited: {"Attackers use this flaw", "Known exploited", "Attackers use this flaw. Install first", "On the CISA list"},
+	TermExposed:        {"Open to attack", "Exposed", "Has to be repaired", "Exposed"},
+	TermByVersion:      {"Old version, not proven open to attack", "Exposed by version", "Old version", "Judged by version alone"},
+	TermUnknown:        {"Not known. Counts as open", "Affected, exposure unknown", "We could not look", "Not determined"},
+	TermNotChecked:     {"Not checked, so the number may be higher", "Not checked", "The scanner does not get in", "In the population, not tested"},
+	TermPastDue:        {"Later than we promised", "Past due", "Was due", "Outside of the target"},
+	TermAccepted:       {"We carry this risk", "Exception, accepted risk", "Decided: leave it", "Accepted"},
+	TermClosed:         {"Repaired and checked", "Resolved", "Gone, proven by a scan", "Closed by a scan"},
+}
+
+// Word is a term in the language of a view.
+func Word(v StartView, t Term) string {
+	i := map[StartView]int{StartManagement: 0, StartWork: 2, StartAudit: 3}[v]
+	if v == StartProgramme || v == StartSecurity {
+		i = 1
+	}
+	return words[t][i]
+}
+
+// StartQuery asks for a start page.
+type StartQuery struct {
+	// View is "" for the one that the person starts with.
+	View StartView
+	// Tag or Owner filter the whole page. TeamID does the same with the
+	// machines of a team. The view "work" takes the first own team unless one of
+	// the three is set.
+	Tag, Owner, TeamID string
+	// Group is what the board and the block "groups" are grouped by: owner,
+	// unit, system or tag. "" means owner.
+	Group GroupBy
+	// Blocks asks for some blocks only, in this order. Empty means those of the
+	// view.
+	Blocks []BlockID
+}
+
+// StartPage is a start page.
+type StartPage struct {
+	View  StartView   `json:"view"`
+	Views []StartView `json:"views"`
+	Tag   string      `json:"tag,omitempty"`
+	Owner string      `json:"owner,omitempty"`
+	// Team is the team whose machines the page is about, Teams those that the
+	// person can choose first: the own ones.
+	Team  *TeamRef  `json:"team,omitempty"`
+	Teams []TeamRef `json:"teams"`
+	// Query are the parameters that carry the filter of the page into a list of
+	// findings or machines.
+	Query string `json:"query,omitempty"`
+	// State is the line at the top of every page.
+	State  DataState `json:"state"`
+	Blocks []Block   `json:"blocks"`
+}
+
+// Block is one block. Exactly one of the pointers is set, that of its ID, and
+// none for BlockAsk.
+type Block struct {
+	ID BlockID `json:"id"`
+	// More is the page behind "See all".
+	More string `json:"more,omitempty"`
+
+	Answer    *AnswerBlock    `json:"answer,omitempty"`
+	Figures   *FiguresBlock   `json:"figures,omitempty"`
+	Attacks   *AttacksBlock   `json:"attacks,omitempty"`
+	Install   *InstallBlock   `json:"install,omitempty"`
+	Blind     *BlindBlock     `json:"blind,omitempty"`
+	ReadLess  *ReadLessBlock  `json:"read_less,omitempty"`
+	Trend     *TrendBlock     `json:"trend,omitempty"`
+	Movement  *Movement       `json:"movement,omitempty"`
+	Groups    *GroupsBlock    `json:"groups,omitempty"`
+	OnTime    *OnTimeBlock    `json:"on_time,omitempty"`
+	Decisions *DecisionsBlock `json:"decisions,omitempty"`
+	Tasks     *TasksBlock     `json:"tasks,omitempty"`
+	Activity  *ActivityBlock  `json:"activity,omitempty"`
+	News      *NewsBlock      `json:"news,omitempty"`
+	Content   *ContentBlock   `json:"content,omitempty"`
+	Coverage  *CoverageBlock  `json:"coverage,omitempty"`
+	Board     *Board          `json:"board,omitempty"`
+	Reports   *ReportsBlock   `json:"reports,omitempty"`
+	Closed    *ClosedBlock    `json:"closed,omitempty"`
+}
+
+// AnswerCase is what the first sentence has to say. The page writes it.
+type AnswerCase string
+
+const (
+	AnswerNoMachine  AnswerCase = "no_machine"  // nothing is known yet
+	AnswerNotScanned AnswerCase = "not_scanned" // machines, and no good scan of any
+	AnswerAttacked   AnswerCase = "attacked"    // attackers use a flaw that is open here
+	AnswerExposed    AnswerCase = "exposed"
+	AnswerByVersion  AnswerCase = "by_version"
+	AnswerUndecided  AnswerCase = "undecided"
+	// AnswerGaps: nothing is open where we looked, and we did not look
+	// everywhere. It is never green.
+	AnswerGaps  AnswerCase = "gaps"
+	AnswerClean AnswerCase = "clean"
+)
+
+// AnswerBlock is one sentence and how much was not checked.
+type AnswerBlock struct {
+	Case AnswerCase `json:"case"`
+	// UsedFlaws is how many different flaws attackers use, UsedMachines the
+	// machines that have one of them: UsedProven of them proven to be exposed,
+	// UsedVersion by version alone. UsedUndecided have one, and nobody can say
+	// whether it can be reached.
+	UsedFlaws     int `json:"used_flaws"`
+	UsedMachines  int `json:"used_machines"`
+	UsedProven    int `json:"used_proven"`
+	UsedVersion   int `json:"used_version"`
+	UsedUndecided int `json:"used_undecided"`
+	Machines      int `json:"machines"`
+	NotChecked    int `json:"not_checked"`
+	// Uncovered counts checked machines of which the version data does not cover
+	// everything. ContentStale is true when the content is old.
+	Uncovered    int  `json:"uncovered"`
+	ContentStale bool `json:"content_stale"`
+}
+
+// Figure is a number now and 30 days ago.
+type Figure struct {
+	Now int `json:"now"`
+	// Before is the number at the end of BeforeDay. Known is false when there
+	// was nothing to compare with.
+	Before    int  `json:"before"`
+	BeforeDay Day  `json:"before_day,omitempty"`
+	Known     bool `json:"known"`
+}
+
+// FiguresBlock are the four figures.
+type FiguresBlock struct {
+	Exposed         Figure `json:"exposed"`
+	ExposedMachines int    `json:"exposed_machines"`
+	ByVersion       int    `json:"by_version"`
+	// Used counts findings, UsedMachines machines, UsedProven those of them that
+	// are exposed.
+	Used         Figure `json:"used"`
+	UsedMachines int    `json:"used_machines"`
+	UsedProven   int    `json:"used_proven"`
+	Late         int    `json:"late"`
+	LateExposed  int    `json:"late_exposed"`
+	NotChecked   Figure `json:"not_checked"`
+	Machines     int    `json:"machines"`
+}
+
+// AttackedFlaw is a flaw that attackers use and that is open here.
+type AttackedFlaw struct {
+	DetectionID string `json:"detection_id"`
+	Title       string `json:"title"`
+	Package     string `json:"package,omitempty"`
+	Machines    int    `json:"machines"`
+	Exposed     int    `json:"exposed"`
+	ByVersion   int    `json:"by_version"`
+	Undecided   int    `json:"undecided"`
+	// Owners are the owners of the machines, NoOwner counts machines without
+	// one.
+	Owners  []OwnerCount `json:"owners"`
+	NoOwner int          `json:"no_owner"`
+	// Since is the day on which it came on the list of known exploited flaws.
+	// Ransomware is true when ransomware is known to use it.
+	Since      Day       `json:"since,omitempty"`
+	Ransomware bool      `json:"ransomware,omitempty"`
+	DueAt      time.Time `json:"due_at,omitzero"`
+	// FixKey is the update that ends it on the first machine. Task is an open
+	// task for one of its findings.
+	FixKey string   `json:"fix,omitempty"`
+	Task   *TaskRef `json:"task,omitempty"`
+	// Reports are the links of the organisation for the flaw and its product.
+	Reports []Linked `json:"reports"`
+}
+
+// AttacksBlock lists them, those with exposed machines first.
+type AttacksBlock struct {
+	Flaws []AttackedFlaw `json:"flaws"`
+	Total int            `json:"total"`
+	// Findings and Machines are of all of them.
+	Findings int `json:"findings"`
+	Machines int `json:"machines"`
+	// Unassigned counts flaws of Flaws without a task.
+	Unassigned int `json:"unassigned"`
+}
+
+// InstallRow is an update with what a person types.
+type InstallRow struct {
+	FixGroup
+	// Command is only there when the page is about one owner or team.
+	Command string  `json:"command,omitempty"`
+	Kernel  bool    `json:"kernel,omitempty"`
+	Due     DueSpan `json:"due"`
+	// Task is an open task for the update.
+	Task *TaskRef `json:"task,omitempty"`
+}
+
+// InstallBlock are the updates by urgency.
+type InstallBlock struct {
+	Rows  []InstallRow `json:"rows"`
+	Total int          `json:"total"`
+	// UsedTotal is how many updates end a flaw that attackers use.
+	UsedTotal int `json:"used_total"`
+	// NoUpdate is how many findings no update ends.
+	NoUpdate int `json:"no_update"`
+}
+
+// BlindBlock are the machines without an answer.
+type BlindBlock struct {
+	Total  int          `json:"total"`
+	Groups []IssueGroup `json:"groups"`
+	// Machines has all of them when there are at most MaxIssues.
+	Machines []MachineIssue `json:"machines"`
+}
+
+// ReadLessBlock are the machines that are read less well than before.
+type ReadLessBlock struct {
+	Total    int          `json:"total"`
+	Machines []MachineRef `json:"machines"`
+}
+
+// TrendBlock is the line of the exposed findings with the machines checked.
+type TrendBlock struct {
+	Days []TrendPoint `json:"days"`
+	// Content are versions in the period that opened findings.
+	Content []ContentVersion `json:"content"`
+	// Apart is what the figure "exposed" has more than the end of the line. It
+	// is 0 unless the page is about one owner or team and some findings were
+	// given to another owner than their machine: the past is known by machine.
+	Apart int `json:"apart,omitempty"`
+}
+
+// GroupsBlock are the groups that need help first.
+type GroupsBlock struct {
+	By     GroupBy `json:"by"`
+	Groups []Group `json:"groups"`
+	Total  int     `json:"total"`
+}
+
+// OnTimeCell counts findings of one importance and priority.
+type OnTimeCell struct {
+	Importance Importance  `json:"importance"`
+	Priority   model.Level `json:"priority"`
+	// Open have a date and are open: Late of them past it, MonthLate for more
+	// than 30 days.
+	Open      int `json:"open"`
+	Late      int `json:"late"`
+	MonthLate int `json:"month_late"`
+	// Met and Missed were closed in the period, before their date or after it.
+	Met    int `json:"met"`
+	Missed int `json:"missed"`
+}
+
+// OnTimeBlock says whether the dates are kept.
+type OnTimeBlock struct {
+	// Off is true without a target policy: nothing has a date then.
+	Off bool `json:"off"`
+	// Policy is the version in force.
+	Policy int64 `json:"policy,omitempty"`
+	// Since is the first day of the period for Met and Missed.
+	Since Day          `json:"since"`
+	Cells []OnTimeCell `json:"cells"`
+	Sum   OnTimeCell   `json:"sum"`
+	// Exposed is the same for exposed findings alone.
+	Exposed OnTimeCell `json:"exposed"`
+	// Share is the part of the findings closed in the period that were closed
+	// before their date, in percent. -1 without any.
+	Share int `json:"share"`
+}
+
+// DecisionsBlock is what waits for a person.
+type DecisionsBlock struct {
+	// Ending are accepted risks and false alarms that end within 30 days, the
+	// first ones first. InForce is how many accepted risks there are.
+	Ending  []Exception `json:"ending"`
+	InForce int         `json:"in_force"`
+	// HostKeys, NotSetUp and NoOwner count machines, NoOwnerFindings the open
+	// findings on those without an owner.
+	HostKeys        int `json:"host_keys"`
+	NotSetUp        int `json:"not_set_up"`
+	NoOwner         int `json:"no_owner"`
+	NoOwnerFindings int `json:"no_owner_findings"`
+	// Asked are open questions about a date or an owner.
+	Asked []Request `json:"asked"`
+}
+
+// TeamTasks are the open tasks of a team. Team is nil for those that nobody
+// has.
+type TeamTasks struct {
+	Team       *TeamRef `json:"team,omitempty"`
+	ToDo       int      `json:"todo"`
+	InProgress int      `json:"in_progress"`
+	Waiting    int      `json:"waiting"`
+	Late       int      `json:"late"`
+}
+
+// TasksBlock are the tasks. Mine are those of the person and of the own teams,
+// Waiting those that wait for a check. Both are empty in the view of the
+// programme, which has Teams.
+type TasksBlock struct {
+	Counts  TaskCounts  `json:"counts"`
+	Teams   []TeamTasks `json:"teams"`
+	Mine    []Task      `json:"mine"`
+	Waiting []Task      `json:"waiting"`
+	// Done is how many ended with a proof in TaskEndedDays.
+	Done int `json:"done"`
+	// NextScanAt is when the next schedule scans, zero for none.
+	NextScanAt time.Time `json:"next_scan_at,omitzero"`
+}
+
+// ActivityBlock are the last entries of the time line.
+type ActivityBlock struct {
+	Entries []ActivityEntry `json:"entries"`
+	Total   int             `json:"total"`
+}
+
+// NewsBlock is what changed since the last visit.
+type NewsBlock struct {
+	// Since is the end of the visit before. First is true for the first visit:
+	// the block then has the last day.
+	Since   time.Time       `json:"since"`
+	First   bool            `json:"first"`
+	Entries []ActivityEntry `json:"entries"`
+	Total   int             `json:"total"`
+	// Items are news for the person alone: mentions, answers, tasks.
+	Items []InboxItem `json:"items"`
+	// Opened and Closed count findings.
+	Opened int `json:"opened"`
+	Closed int `json:"closed"`
+}
+
+// FalseAlarms is a detection with the exceptions that call it a false alarm.
+type FalseAlarms struct {
+	DetectionID string `json:"detection_id"`
+	N           int    `json:"n"`
+}
+
+// ContentBlock is the quality of the content in short.
+type ContentBlock struct {
+	Status ContentStatus `json:"status"`
+	// FailedMachines and FailedDetections are of the last scan: detections that
+	// ended with an error on some machines.
+	ScanID           string `json:"scan_id,omitempty"`
+	FailedMachines   int    `json:"failed_machines"`
+	FailedDetections int    `json:"failed_detections"`
+	// FalseAlarms were reported in the last 30 days, by detection.
+	FalseAlarms []FalseAlarms `json:"false_alarms"`
+}
+
+// Population is the inventory over a period. Start + Added - Removed is End.
+type Population struct {
+	From    Day `json:"from"`
+	To      Day `json:"to"`
+	Start   int `json:"start"`
+	Added   int `json:"added"`
+	Removed int `json:"removed"`
+	End     int `json:"end"`
+}
+
+// CoverageMonth is one month of scans.
+type CoverageMonth struct {
+	Month string `json:"month"` // "2026-12"
+	// Scans ended in the month. Checked and NotChecked add up their machines,
+	// LeftOver those for which the window was too short.
+	Scans      int `json:"scans"`
+	Checked    int `json:"checked"`
+	NotChecked int `json:"not_checked"`
+	LeftOver   int `json:"left_over"`
+	// Gaps counts days on which a machine had no good scan for more than
+	// FreshDays, WorstDay is the one with the most such machines.
+	Gaps          int `json:"gaps"`
+	WorstDay      Day `json:"worst_day,omitempty"`
+	WorstMachines int `json:"worst_machines"`
+}
+
+// CoverageBlock is the proof of coverage of the last 12 months.
+type CoverageBlock struct {
+	Population Population      `json:"population"`
+	Months     []CoverageMonth `json:"months"`
+}
+
+// ReportsBlock are the last reports and the next planned one.
+type ReportsBlock struct {
+	Ready []Report `json:"ready"`
+	// NextName and NextAt are the next planned report. They are empty without a
+	// plan, and for somebody who may not see the plans.
+	NextName string    `json:"next_name,omitempty"`
+	NextAt   time.Time `json:"next_at,omitzero"`
+}
+
+// ClosedBlock counts what is gone, each proven by a scan.
+type ClosedBlock struct {
+	Days   int `json:"days"`
+	Closed int `json:"closed"`
+	// First are some of them, with the scan that closed each.
+	First []Finding `json:"first"`
+	// Open and ByVersion are still there.
+	Open      int `json:"open"`
+	ByVersion int `json:"by_version"`
+}
+
+// Start computes the start pages. It needs viewer. Everybody can open every
+// view. internal/console/core implements it.
+//
+//console:service
+type Start interface {
+	Page(ctx context.Context, p Principal, q StartQuery) (StartPage, error)
+}
+
+// StartReader has the queries that only the start pages need.
+type StartReader interface {
+	// OnTime counts the findings with a date by importance and priority, and
+	// those closed since then.
+	OnTime(ctx context.Context, f FindingFilter, closedSince time.Time) ([]OnTimeCell, error)
+	// FailedIn counts the machines of a scan on which a detection failed.
+	FailedIn(ctx context.Context, scanID string) (machines, detections int, err error)
+	// Population counts machines, ScanMonths scans by month.
+	Population(ctx context.Context, from, to time.Time) (Population, error)
+	ScanMonths(ctx context.Context, from time.Time) ([]CoverageMonth, error)
 }

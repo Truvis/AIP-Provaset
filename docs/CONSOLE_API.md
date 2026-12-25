@@ -738,6 +738,35 @@ type DestinationWriter interface {
 }
 ```
 
+`ownreport.go`:
+
+```go
+type OwnReports interface {
+	List(ctx context.Context, p Principal, f OwnReportFilter, page Page) (List[OwnReport], error)
+	Get(ctx context.Context, p Principal, id string) (OwnReport, error)
+	For(ctx context.Context, p Principal, to LinkedTo) (LinkedReports, error)
+	Save(ctx context.Context, p Principal, in []OwnReportInput) ([]OwnReport, error)
+	Delete(ctx context.Context, p Principal, ids []string) (int, error)
+	PreviewImport(ctx context.Context, p Principal, csv io.Reader) (OwnReportImport, error)
+	Import(ctx context.Context, p Principal, csv io.Reader, goodOnly bool) (int, error)
+	Settings(ctx context.Context, p Principal) (OwnReportSettings, error)
+	SaveSettings(ctx context.Context, p Principal, in OwnReportSettings) (OwnReportSettings, error)
+}
+
+type OwnReportReader interface {
+	OwnReport(ctx context.Context, id string) (OwnReport, error)
+	OwnReports(ctx context.Context, f OwnReportFilter, page Page) (List[OwnReport], error)
+	CountOwnReports(ctx context.Context) (int, error)
+	OwnReportsFor(ctx context.Context, to LinkedTo) ([]OwnReport, error)
+	OwnReportByExternalID(ctx context.Context, externalID string, kind LinkTarget, target string) (OwnReport, error)
+}
+
+type OwnReportWriter interface {
+	SaveOwnReport(ctx context.Context, r OwnReport) error
+	DeleteOwnReports(ctx context.Context, ids []string) (int, error)
+}
+```
+
 `report.go`:
 
 ```go
@@ -940,6 +969,21 @@ type SpanWriter interface {
 }
 ```
 
+`start.go`:
+
+```go
+type Start interface {
+	Page(ctx context.Context, p Principal, q StartQuery) (StartPage, error)
+}
+
+type StartReader interface {
+	OnTime(ctx context.Context, f FindingFilter, closedSince time.Time) ([]OnTimeCell, error)
+	FailedIn(ctx context.Context, scanID string) (machines, detections int, err error)
+	Population(ctx context.Context, from, to time.Time) (Population, error)
+	ScanMonths(ctx context.Context, from time.Time) ([]CoverageMonth, error)
+}
+```
+
 `store.go`:
 
 ```go
@@ -1128,6 +1172,28 @@ type Vault interface {
 
 type SecretWriter interface {
 	WalkSecrets(ctx context.Context, f func(ref SecretRef, sealed Sealed) (Sealed, error)) (int, error)
+}
+```
+
+`wall.go`:
+
+```go
+type Walls interface {
+	List(ctx context.Context, p Principal) ([]Wall, error)
+	Create(ctx context.Context, p Principal, in WallInput) (Wall, string, error)
+	Revoke(ctx context.Context, p Principal, id string) error
+	Screen(ctx context.Context, key string, c Client) (WallScreen, error)
+}
+
+type WallReader interface {
+	Walls(ctx context.Context) ([]Wall, error)
+	WallByHash(ctx context.Context, hash [32]byte) (Wall, error)
+}
+
+type WallWriter interface {
+	InsertWall(ctx context.Context, w Wall, hash [32]byte) error
+	RevokeWall(ctx context.Context, id string, at time.Time) error
+	TouchWall(ctx context.Context, id, address string, at time.Time) error
 }
 ```
 

@@ -124,50 +124,54 @@ func (s *ActivityService) List(ctx context.Context, p Principal, f ActivityFilte
 	if err := p.Require(RoleViewer); err != nil {
 		return ActivityPage{}, err
 	}
-	return query(ctx, s.store, func(ctx context.Context, r Reader) (ActivityPage, error) {
-		out := ActivityPage{Kinds: map[ActivityKind]int{}, ScanKinds: map[ActivityScanKind]int{}, People: []ActivityActor{}, Days: []ActivityDay{}, List: List[ActivityEntry]{Items: []ActivityEntry{}}}
-		from, to, all, keep, mine, err := s.entries(ctx, r, p, f)
-		if err != nil {
-			return out, err
-		}
-		out.From, out.To = from, to
-		days := map[Day]int{}
-		for d := from; d.Before(to); d = d.AddDate(0, 0, 1) {
-			days[DayOf(d)] = len(out.Days)
-			out.Days = append(out.Days, ActivityDay{Day: DayOf(d), Kinds: map[ActivityKind]int{}})
-		}
-		people := map[string]int{}
-		for _, e := range all {
-			out.Kinds[e.Kind]++
-			if e.Kind == ActivityScan && e.ScanKind != "" {
-				out.ScanKinds[e.ScanKind]++
-			}
-			if e.Problem {
-				out.Problems++
-			}
-			if mine.with(e) {
-				out.Mine++
-			}
-			if i, ok := days[DayOf(e.At)]; ok {
-				out.Days[i].Kinds[e.Kind]++
-			}
-			if e.By.Kind == KindUser && e.Kind != ActivityScan && e.Kind != ActivityReport {
-				i, known := people[e.By.ID]
-				if !known {
-					i = len(out.People)
-					people[e.By.ID] = i
-					out.People = append(out.People, ActivityActor{By: e.By})
-				}
-				out.People[i].N++
-			}
-		}
-		slices.SortStableFunc(out.People, func(a, b ActivityActor) int { return cmp.Or(b.N-a.N, cmp.Compare(a.By.Name, b.By.Name)) })
-		out.People = out.People[:min(len(out.People), 20)]
-		list := slices.DeleteFunc(slices.Clone(all), func(e ActivityEntry) bool { return !keep(e) })
-		out.Total = len(list)
-		out.List, err = s.page(list, page)
+	return query(ctx, s.store, func(ctx context.Context, r Reader) (ActivityPage, error) { return s.list(ctx, r, p, f, page) })
+}
+
+// list is List on a snapshot that is open already. The start pages use it: a
+// second connection for each page could leave none for anybody.
+func (s *ActivityService) list(ctx context.Context, r Reader, p Principal, f ActivityFilter, page Page) (ActivityPage, error) {
+	out := ActivityPage{Kinds: map[ActivityKind]int{}, ScanKinds: map[ActivityScanKind]int{}, People: []ActivityActor{}, Days: []ActivityDay{}, List: List[ActivityEntry]{Items: []ActivityEntry{}}}
+	from, to, all, keep, mine, err := s.entries(ctx, r, p, f)
+	if err != nil {
 		return out, err
-	})
+	}
+	out.From, out.To = from, to
+	days := map[Day]int{}
+	for d := from; d.Before(to); d = d.AddDate(0, 0, 1) {
+		days[DayOf(d)] = len(out.Days)
+		out.Days = append(out.Days, ActivityDay{Day: DayOf(d), Kinds: map[ActivityKind]int{}})
+	}
+	people := map[string]int{}
+	for _, e := range all {
+		out.Kinds[e.Kind]++
+		if e.Kind == ActivityScan && e.ScanKind != "" {
+			out.ScanKinds[e.ScanKind]++
+		}
+		if e.Problem {
+			out.Problems++
+		}
+		if mine.with(e) {
+			out.Mine++
+		}
+		if i, ok := days[DayOf(e.At)]; ok {
+			out.Days[i].Kinds[e.Kind]++
+		}
+		if e.By.Kind == KindUser && e.Kind != ActivityScan && e.Kind != ActivityReport {
+			i, known := people[e.By.ID]
+			if !known {
+				i = len(out.People)
+				people[e.By.ID] = i
+				out.People = append(out.People, ActivityActor{By: e.By})
+			}
+			out.People[i].N++
+		}
+	}
+	slices.SortStableFunc(out.People, func(a, b ActivityActor) int { return cmp.Or(b.N-a.N, cmp.Compare(a.By.Name, b.By.Name)) })
+	out.People = out.People[:min(len(out.People), 20)]
+	list := slices.DeleteFunc(slices.Clone(all), func(e ActivityEntry) bool { return !keep(e) })
+	out.Total = len(list)
+	out.List, err = s.page(list, page)
+	return out, err
 }
 
 // page cuts one page. The cursor is the time and the id of the last entry: a
