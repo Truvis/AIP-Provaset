@@ -86,8 +86,10 @@ def _sources(packages: list[Any], stream: str) -> tuple[dict[tuple[str, str], st
     """((source, module) -> fixed version, (binary, module) -> fixed version, what cannot be used).
 
     The name of a source rpm has no epoch. It is that of the binary packages
-    with the same version. A source whose binary packages all have versions of
-    their own keeps the statements about these.
+    with the same version, as long as they agree: mod_ssl is 1:2.4.62 and httpd,
+    from the same source, 2.4.62. With the wrong one of the two every fixed httpd
+    would stay affected for ever, or every old mod_ssl be fixed. Without a clear
+    answer the statements are about the binary packages.
     """
     builds: dict[tuple[str, str], dict[str, dict[str, set[str]]]] = defaultdict(lambda: defaultdict(lambda: defaultdict(set)))
     unusable: list[tuple[str, str]] = []
@@ -117,7 +119,7 @@ def _sources(packages: list[Any], stream: str) -> tuple[dict[tuple[str, str], st
     for (source_name, module), by_build in builds.items():
         for build, names in by_build.items():
             whole = {v for found in names.values() for v in found if v.partition(":")[2] == build or v == build}
-            if whole:
+            if len(whole) == 1:
                 best = versions.highest(versions.RPM, sorted(whole))
                 sources[(source_name, module)] = _higher((FIXED, sources[(source_name, module)]) if (source_name, module) in sources else None, best)[1]
                 continue
@@ -234,23 +236,29 @@ def _events(affected: dict[str, Any]) -> tuple[str, str, str] | str:
 def read_rocky(paths: Iterable[Path], release: str, *, least: int | None = None) -> FeedData:
     """The advisories of one major release, from the lists of its repositories.
 
-    One advisory stands in several lists, each with the packages of that repository.
+    One advisory stands in several lists, each with the packages of that repository. They are put together first:
+    which epoch a source has shows only when all of its packages are there.
     """
     rows = ReleaseRows(ROCKY, release)
     data = FeedData(rows=[rows])
+    whole: dict[str, dict[str, Any]] = {}
     for path in paths:
         try:
             with gzip.open(path) as handle:
                 for advisory in updateinfo.read(Capped(handle, config.MAX_UPDATEINFO_UNPACKED_BYTES)):  # type: ignore[arg-type]
-                    data.entries += 1
-                    identifier = advisory["id"]
-                    cves = sorted({short for c in advisory["cves"] if (short := short_id(c))})
-                    if not cves:
-                        data.notes.add("advisory without a CVE", identifier)
-                        continue
-                    _take(data, rows, identifier, cves, advisory["packages"], _stream(advisory), advisory["title"])
+                    known = whole.setdefault(advisory["id"], advisory)
+                    if known is not advisory:
+                        known["cves"] += advisory["cves"]
+                        known["packages"] += advisory["packages"]
         except (OSError, EOFError, zlib.error, updateinfo.UpdateinfoError) as exc:
             raise FeedError(f"rocky {release}: {Path(path).name} is no readable list of advisories: {exc}") from None
+    for identifier, advisory in whole.items():
+        data.entries += 1
+        cves = sorted({short for c in advisory["cves"] if (short := short_id(c))})
+        if not cves:
+            data.notes.add("advisory without a CVE", identifier)
+            continue
+        _take(data, rows, identifier, cves, advisory["packages"], _stream(advisory), advisory["title"])
     data.check(f"rocky {release}", LEAST_ROCKY.get(release, 1) if least is None else least)
     return data
 

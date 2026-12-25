@@ -64,6 +64,21 @@ def test_almalinux_source_without_a_package_of_its_version_keeps_the_packages(tm
     assert said(data, "almalinux", "9", B + "perl-IO") == {"2024-1111": ("fixed", "1.43-481.el9")}
 
 
+def test_packages_of_one_source_with_different_epochs(tmp_path):
+    """mod_ssl has an epoch of its own. Taken for that of the source, every fixed httpd stays affected for ever."""
+    build = "httpd-2.4.62-13.el9_8.9"
+    packages = [package("httpd-core", "2.4.62", "13.el9_8.9", build), package("mod_ssl", "2.4.62", "13.el9_8.9", build, epoch="1"), package("mod_lua", "2.4.62", "13.el9_8.9", build)]
+    want = {"httpd-core": "2.4.62-13.el9_8.9", "mod_lua": "2.4.62-13.el9_8.9", "mod_ssl": "1:2.4.62-13.el9_8.9"}
+    data = alma(tmp_path, advisory("ALSA-1", ["CVE-2024-1111"], packages))
+    # The repositories of Rocky Linux divide the packages of an advisory. Each half alone would look clear.
+    halves = [[update("RLSA-1", ["CVE-2024-1111"], packages[:1])], [update("RLSA-1", ["CVE-2024-1111"], packages[1:2]), update("RLSA-2", ["CVE-2024-2222"], packages[2:])]]
+    split = rocky(tmp_path, *halves)
+    assert said(data, "almalinux", "9", "httpd") == {} and said(split, "rocky", "9", "httpd") == {"2024-2222": ("fixed", "2.4.62-13.el9_8.9")}
+    for name, version in want.items():
+        assert said(data, "almalinux", "9", B + name) == {"2024-1111": ("fixed", version)}
+    assert said(split, "rocky", "9", B + "mod_ssl") == {"2024-1111": ("fixed", want["mod_ssl"])}
+
+
 def test_almalinux_the_highest_version_stands_whatever_comes_first(tmp_path):
     low = advisory("ALSA-1", ["CVE-2024-1111"], [package("vim", "9.1", "2.el9_4", "vim-9.1-2.el9_4")])
     high = advisory("ALSA-2", ["CVE-2024-1111"], [package("vim", "9.1", "10.el9_5", "vim-9.1-10.el9_5")])

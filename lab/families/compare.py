@@ -40,6 +40,7 @@ import gzip
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -76,7 +77,8 @@ MANAGERS = {
                   "if [ $rc = 103 ]; then zypper -q --non-interactive patch --with-update --no-recommends --auto-agree-with-licenses; fi; true",
     },
     "tdnf": {
-        "setup": "grep -q sslcacert /etc/tdnf/tdnf.conf || echo sslcacert=/ca.crt >> /etc/tdnf/tdnf.conf",
+        # tdnf asks each repository for its certificates and does not look at its own file.
+        "setup": r"cat /ca.crt >> /etc/pki/tls/certs/ca-bundle.crt 2>/dev/null; sed -i 's|^enabled=1.*|&\nsslcacert=/ca.crt|' /etc/yum.repos.d/*.repo",
         "load": "tdnf -q -y makecache",
         "list": "tdnf -q updateinfo list 2>/dev/null; true",
         "all": "tdnf -q updateinfo list 2>/dev/null; true",
@@ -116,8 +118,19 @@ def logged() -> dict[str, set[str]]:
     return out
 
 
-def scan(scanner: str, content: str, into: Path) -> dict:
-    done = subprocess.run([scanner, "scan", "--target", f"docker:{NAME}", "--content", content, "--output", str(into)], capture_output=True, text=True)
+def scan(scanner: str, content: str, into: Path, offline: bool = False) -> dict:
+    target = f"docker:{NAME}"
+    if offline:
+        # Only what a scan of a mounted disk needs: the release and the list of packages.
+        root = into.with_suffix(".root")
+        (root / "etc").mkdir(parents=True)
+        (root / "etc/os-release").write_text(inside("cat /etc/os-release"))
+        for path in ("var/lib/rpm", "usr/lib/sysimage/rpm"):
+            if inside(f"if [ -d /{path} ] && [ ! -L /{path} ]; then echo yes; fi").strip():
+                (root / path).parent.mkdir(parents=True, exist_ok=True)
+                sh("docker", "cp", f"{NAME}:/{path}", str(root / path))
+        target = f"rootfs:{root}"
+    done = subprocess.run([scanner, "scan", "--target", target, "--content", content, "--output", str(into)], capture_output=True, text=True)
     if done.returncode not in (0, 1):
         raise RuntimeError(f"scan: {done.stderr[-400:]}")
     return json.loads(into.read_text())["targets"][0]
@@ -223,6 +236,8 @@ def main() -> int:
     parser.add_argument("--content", default="dist/content")
     parser.add_argument("--show", type=int, default=5, help="how many differences of each kind to print")
     parser.add_argument("--before", default="", metavar="COMMAND", help="run this in the container first, for example: echo latest > /etc/dnf/vars/releasever")
+    parser.add_argument("--newer", default="", metavar="IMAGE", help="for an image without repositories: a newer image of the same release, whose change logs answer in place of an update")
+    parser.add_argument("--offline", action="store_true", help="scan a copy of the package list. Then an installed kernel counts, which does not run in a container")
     parser.add_argument("--no-update", action="store_true", help="do not install the updates and ask a second time")
     parser.add_argument("--out", type=Path, help="write the counts to this file as JSON")
     parser.add_argument("--redhat", type=Path, help="directory with rows/rhel-*.jsonl.gz, to explain what Rocky Linux offers")
@@ -233,14 +248,24 @@ def main() -> int:
         for image in args.images:
             print(image, flush=True)
             try:
+                newer: dict[str, set[str]] = {}
+                if args.newer:
+                    start(args.newer)
+                    newer = logged()
+                    subprocess.run(["docker", "rm", "-f", NAME], capture_output=True)
                 start(image)
+                if args.newer:
+                    logs, had = logged(), set(inside(r"rpm -qa --qf '%{NAME}\n'").split())
+                    new = {cve: {f"{cve} log of {n}" for n in fresh} for cve, names in newer.items() if (fresh := (names & had) - logs.get(cve, set()))}
+                    rows.append(compare(f"{image}, by the change logs of {args.newer}", scan(args.scanner, args.content, Path(tmp) / "a.json", args.offline), new, args.show, redhat, args.content))
+                    continue
                 manager = next(m for m in ("zypper", "tdnf", "dnf", "yum") if subprocess.run(["docker", "exec", NAME, "sh", "-c", f"command -v {m}"], capture_output=True).returncode == 0)
                 do = MANAGERS[manager]
                 if args.before:
                     inside(args.before)
                 inside(do["setup"])
                 inside(do["load"])
-                first = scan(args.scanner, args.content, Path(tmp) / "a.json")
+                first = scan(args.scanner, args.content, Path(tmp) / "a.json", args.offline)
                 by_log = manager in ("zypper", "tdnf") and not CVE.search(inside(do["all"], check=False))
                 if by_log and args.no_update:
                     raise RuntimeError("the repositories have no advisories, and the change logs need the update")
@@ -251,17 +276,22 @@ def main() -> int:
                     had = set(inside(r"rpm -qa --qf '%{NAME}\n'").split())  # a package that came with the update had no flaw to repair
                     inside(do["update"])
                     changed = inside("rpm -qa | sort") != before
+                    if by_log and not changed:
+                        raise RuntimeError("the update has changed no package, so the change logs show nothing")
                     if by_log:
                         new = {cve: {f"{cve} log of {n}" for n in fresh} for cve, names in logged().items() if (fresh := (names & had) - logs.get(cve, set()))}
                         rows.append(compare(f"{image} as it is, by change logs", first, new, args.show, redhat, args.content))
                     elif rows[-1]["theirs"] and not changed:
                         raise RuntimeError("the update has changed no package")
-                    rows.append(compare(f"{image} updated", scan(args.scanner, args.content, Path(tmp) / "b.json"), {} if by_log else offered(inside(do["list"])), args.show, redhat, args.content))
+                    shutil.rmtree(Path(tmp) / "a.root", ignore_errors=True)
+                    rows.append(compare(f"{image} updated", scan(args.scanner, args.content, Path(tmp) / "b.json", args.offline), {} if by_log else offered(inside(do["list"])), args.show, redhat, args.content))
             except (RuntimeError, StopIteration, subprocess.TimeoutExpired) as exc:
                 print(f"  not compared: {type(exc).__name__}: {exc}")
                 rows.append({"image": image, "error": str(exc)[:300]})
             finally:
                 subprocess.run(["docker", "rm", "-f", NAME], capture_output=True)
+                for rest in Path(tmp).glob("*.root"):
+                    shutil.rmtree(rest, ignore_errors=True)
     if args.out:
         args.out.write_text(json.dumps(rows, indent=1) + "\n")
     return 1 if any(r.get("missed") for r in rows) else 0
