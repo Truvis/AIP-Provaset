@@ -1,12 +1,12 @@
 """Writes every page of design/: python3 build.py. Nothing in the pages is typed twice."""
 import os, shutil, sys
 import themes, icons, model, parts, story, findings, finding, cve, start, work, actions, gate, sheets
-import fixes, exceptions, machines, logs, setup_
+import fixes, exceptions, machines, logs, setup_, scans, activity, tasks, detections
 from intel import INTEL
 OUT = parts.OUT
 def estate(n):
     w = story.tell(model.Estate(n)); findings.pins(w); start.build(w); findings.build(w); work.build(w); actions.build(w)
-    for part in (fixes, exceptions, machines, logs, setup_): part.build(w)
+    for part in (fixes, exceptions, machines, logs, setup_, scans, activity, tasks, detections): part.build(w)
     # the states of a finding that no list shows first, and the first eight of each list that a finding can come from
     for t in [w.finding("CVE-2024-6387", "bastion-02"), w.finding("CVE-2024-47176", "print-gw-01"), next(f for f in w.f if f["v"] == "banner"), w.finding("CVE-2023-4911", "payments-ledger"), w.finding("CVE-2024-6387", "payments-ledger")] + w.closed + w.accepted: findings.fhref(w, t)
     did = set()
@@ -16,7 +16,7 @@ def estate(n):
         for (key, kind, name), v in todo:
             did.add((key, kind, name))
             if f"{n}/{name}" in parts.PAGES: continue
-            {"finding": lambda: finding.build(w, name, v), "cve": lambda: cve.build(w, name, v), "list": lambda: findings.filtered(w, name, v), "fix": lambda: fixes.fix(w, name, v), "task": lambda: stub(w, name)}[kind]()
+            {"finding": lambda: finding.build(w, name, v), "cve": lambda: cve.build(w, name, v), "list": lambda: findings.filtered(w, name, v), "fix": lambda: fixes.fix(w, name, v), "task": lambda: tasks.task(w, name, v)}[kind]()
     return w
 def stub(w, name): parts.page(w, name, name, parts.head(name, "Not drawn yet"), "")
 def missing(w):
