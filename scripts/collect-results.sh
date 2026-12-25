@@ -124,7 +124,7 @@ fi
 find "$out" -type f ! -name '*.json' -exec sed -i "s#$HOME#~#g" {} +
 
 # The last net: nothing that looks like a secret leaves this machine.
-grep -r -l -a -E -e 'PRIVATE KEY' -e '"private_key"' -e 'gh[pousr]_[A-Za-z0-9]{20}' -e 'github_pat_' -e 'sk-ant-' -e 'AKIA[0-9A-Z]{16}' -e '[Bb]earer [A-Za-z0-9._-]{16}' "$out" |
+grep -r -l -a -E -e 'PRIVATE KEY' -e '"private_key"' -e 'gh[pousr]_[A-Za-z0-9]{20}' -e 'provaset_[a-z0-9]{40}' -e 'github_pat_' -e 'sk-ant-' -e 'AKIA[0-9A-Z]{16}' -e '[Bb]earer [A-Za-z0-9._-]{16}' "$out" |
     while IFS= read -r file; do
         rm -f -- "$file"
         say "${file#"$out"/} was left out: it had text that looks like a key or a token." >>"$out/about.txt"

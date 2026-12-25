@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"provaset/internal/console/core"
@@ -125,6 +126,11 @@ func ResetPassword(ctx context.Context, cfg *Config, opts Options, user string, 
 	defer c.Close()
 	users, by := c.parts.services.Users, core.System("command line")
 	password, err := users.ResetPassword(ctx, by, user)
+	if errors.Is(err, core.ErrNotFound) {
+		// Whoever can run this command can read the database as well, and may have
+		// forgotten the name too.
+		return "", fmt.Errorf("%w The admins are: %s", err, admins(ctx, users, by))
+	}
 	if err != nil || !codes {
 		return password, err
 	}
@@ -133,6 +139,33 @@ func ResetPassword(ctx context.Context, cfg *Config, opts Options, user string, 
 		return "", err
 	}
 	return password, nil
+}
+
+// admins names the users with the role admin, those that are disabled marked.
+func admins(ctx context.Context, users core.Users, p core.Principal) string {
+	var names []string
+	for page := (core.Page{Limit: core.MaxPageSize}); ; {
+		list, err := users.List(ctx, p, page)
+		if err != nil {
+			return "not known"
+		}
+		for _, u := range list.Items {
+			if slices.Contains(u.Roles, core.RoleAdmin) {
+				name := core.Visible(u.Name, 100)
+				if u.Disabled {
+					name += " (disabled)"
+				}
+				names = append(names, name)
+			}
+		}
+		if page.Cursor = list.Next; page.Cursor == "" {
+			break
+		}
+	}
+	if len(names) == 0 {
+		return "nobody, the setup was never finished"
+	}
+	return strings.Join(names, ", ")
 }
 
 // hasDatabase stops a subcommand that would otherwise make an empty database,

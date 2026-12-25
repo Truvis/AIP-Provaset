@@ -208,6 +208,10 @@ type Earlier struct {
 	// a program that no package manager installed.
 	Distro, Release string
 	Packages        []string
+	// Feed is true when the finding came from version data and not from a
+	// detection. Such a finding ends only when the package was compared and has
+	// the fix, when it is gone, or when the content takes the statement back.
+	Feed bool
 }
 
 // answers collects the results of one target until it is known whether the

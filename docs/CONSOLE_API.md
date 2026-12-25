@@ -1405,11 +1405,12 @@ The engine calls `scan.Run` **once per machine** with one target. Every machine 
 **Row bundles** (`docs/COVERAGE.md` section 1): a machine is compared with tens of thousands of CVEs, and `OnResult` is not called for each. It gets a result for
 
 1. every CVE that a row hits, with the finding, its package and the row, and `Finding.Origin` with the approval of the batch and a digest of what the row says. The digest is that of the statement and not that of the file: a new bundle of the next day changes nothing on findings whose rows are the same.
-2. every CVE that `Earlier` names and that no row hits now. `rows.Data.Answer` says why: a version is installed that has the fix or lies below the flaw (`resolved`), the package could not be compared or there is no data this time ("not checked", the finding stays open), or the feed has taken the statement back (`Gone`, `retired`).
+2. every CVE that `Earlier` names and that no row hits now. `rows.Data.Answer` says why. A finding of version data (`Earlier.Feed`) closes only when its package was compared with a row of the release that it is from and has the fix or lies below the flaw, or when it is gone (`resolved`). When the content takes the CVE or the row back by name, or no feed names the CVE any more, it is `Gone` (`retired`). Everything else is a `Reason`, and the finding stays open as "not checked": a package that could not be compared, a file that is missing or damaged, a feed that lost a row while other data still has the CVE.
+3. A CVE that a detection answers for under an alias gets no result of its own unless a row names another package. An earlier finding of it is `Gone`, and the reason names the detection.
 
 A CVE without a finding and without a hit gets nothing, and the entry of the bundle in the `DetectionSet` stands for all of them. When a CVE gets a detection of its own, the detection speaks for it from then on, and the finding stays the same one (decision 12). It moves back when the detection leaves the content.
 
-A feed file that is complete and has no row for a CVE is an answer. One that is not complete (`Incomplete`), or missing, is none.
+For a finding of a detection that has left the content, a feed file that is complete and has no row for the CVE is an answer: the finding is retired. One that is not complete (`Incomplete`), or missing, is none.
 
 ### 9.2 Formats that two packages share
 

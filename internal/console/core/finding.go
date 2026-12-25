@@ -737,6 +737,7 @@ type FindingReader interface {
 // EarlierFinding is a finding as the scanner has to know it.
 type EarlierFinding struct {
 	DetectionID string
+	Origin      Origin
 	Fix         Fix
 }
 

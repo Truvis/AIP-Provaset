@@ -36,8 +36,12 @@ type Data struct {
 	// known lists, per source package, every CVE that some release has an
 	// affected row for.
 	known map[string][]ID
-	// revoked are the CVEs that the index takes back.
-	revoked map[ID]bool
+	// revoked are the CVEs that the index takes back, and rowsBack the single
+	// rows.
+	revoked  map[ID]bool
+	rowsBack map[rowKey]bool
+	// named is every CVE that a file names, made when it is first asked for.
+	named func() map[ID]struct{}
 }
 
 type meta struct {
@@ -98,6 +102,7 @@ func New(loaded []Loaded, idx *model.Index) *Data {
 		sortReleases(list)
 	}
 	d.index()
+	d.named = sync.OnceValue(d.names)
 	return d
 }
 
@@ -114,8 +119,8 @@ func (d *Data) revoke(idx *model.Index) {
 			ids[id] = true
 		}
 	}
-	d.revoked = ids
 	keys := map[rowKey]bool{}
+	d.revoked, d.rowsBack = ids, keys
 	names := map[string]bool{}
 	for _, r := range idx.RevokedRows {
 		if id, ok := ParseCVE(r.ID); ok {
@@ -157,6 +162,33 @@ func (d *Data) revoke(idx *model.Index) {
 		})
 	}
 	wg.Wait()
+}
+
+// names collects every CVE that a file has a statement about.
+func (d *Data) names() map[ID]struct{} {
+	out := map[ID]struct{}{}
+	for _, t := range d.tables {
+		for _, lines := range t.File.packages {
+			for _, line := range lines {
+				for _, id := range line.all {
+					out[id] = struct{}{}
+				}
+			}
+		}
+	}
+	return out
+}
+
+// stillNames reports whether some release or package has a statement about a
+// CVE. It says yes when a file or a line could not be read: what is missing
+// there is no statement.
+func (d *Data) stillNames(id ID) bool {
+	if _, ok := d.named()[id]; ok {
+		return true
+	}
+	return slices.ContainsFunc(d.loaded, func(l Loaded) bool {
+		return l.Entry.Kind == model.BundleRows && (l.File == nil || len(l.File.Skipped) > 0)
+	})
 }
 
 // index builds known. A release whose feed has no row for a CVE of an

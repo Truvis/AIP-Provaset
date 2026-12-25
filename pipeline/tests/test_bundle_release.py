@@ -198,6 +198,23 @@ def test_an_approval_needs_a_name_and_the_report_that_was_read(made):
     refuse(made, "belong to --bundles", bundles=None)
 
 
+def test_a_lab_may_use_a_batch_that_nobody_has_approved(made):
+    """The index then names nobody. Nothing pretends that a person has read the report."""
+    nobody = {"batch_approved_by": "", "batch_report": ""}
+    refuse(made, "with the name of the person", **nobody)
+    refuse(made, "development", key=PROD, allow_unreviewed=True, **nobody)
+    refuse(made, "with the name of the person", allow_unreviewed=True, batch_approved_by="")
+    refuse(made, "is not the report that was approved", allow_unreviewed=True, batch_report="")
+    sign(made, allow_unreviewed=True, **nobody)
+    assert [b for b in index_of(made[0])["bundles"] if "batch" in b] == []
+    # The same files, and now somebody has read the report.
+    content, out, _ = made
+    from provaforge.bundles.build import build as again
+    summary = again(out, downloads=Site(pages()).downloads(out.parent / "downloads"), content=content, releases=RELEASES, now=NOW)
+    sign((content, out, summary["report_sha256"]))
+    assert {b["batch"]["approved_by"] for b in index_of(content)["bundles"]} == {"Jane Example"}
+
+
 def test_nothing_may_change_after_the_report(made):
     """The report is made again from the files. Any other file, entry or text gives another report."""
     content, out, digest = made

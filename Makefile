@@ -82,12 +82,13 @@ DOCKER_BUILD_ARGS ?=
 E2E_ARGS  ?=
 COVERAGE_ARGS ?=
 CONSOLE_E2E_ARGS ?=
+KIT_ARGS ?=
 DEMO_ARGS ?=
 
 .PHONY: all help build test vet fmt-check schema-check lint-content lint-examples \
 	check-packaging check-scripts pytest dev-keys content-release-dev content-release \
 	content-release-index content-bundle lock content-draft content-publish docker e2e e2e-detections e2e-coverage console-e2e demo clean \
-	console-demo console-ui-test
+	console-demo console-ui-test console-kit
 
 all: vet test build
 
@@ -166,6 +167,7 @@ check-packaging:
 # and runs shellcheck on them when it is installed.
 check-scripts:
 	$(PYTHON) scripts/tests/test_scripts.py
+	$(PYTHON) scripts/tests/test_console.py
 
 ## pytest: run the pipeline tests (no network, no API key)
 # Runs from the root, so that PYTHON=.venv/bin/python works.
@@ -286,6 +288,12 @@ e2e-coverage: build dev-keys
 # too, with a release of "make content-release-dev" that has bundles.
 console-e2e:
 	$(GO) run ./lab/console_e2e $(CONSOLE_E2E_ARGS)
+
+## console-kit: the scripts for the console for real, in a fresh Ubuntu and a fresh Debian system (needs Docker, privileged containers and 6 GB)
+# KIT_ARGS passes options through, for example KIT_ARGS=--with-lists. See lab/console_kit/run.sh.
+console-kit:
+	lab/console_kit/run.sh ubuntu $(KIT_ARGS)
+	lab/console_kit/run.sh debian $(KIT_ARGS)
 
 ## demo: the signed content loop and the pipeline loop, start to end (needs Docker and "make docker")
 # Works in a temporary directory with its own throwaway keys and cleans up

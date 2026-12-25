@@ -1,6 +1,7 @@
 package rows
 
 import (
+	"maps"
 	"strings"
 	"testing"
 
@@ -66,7 +67,7 @@ func TestAnswer(t *testing.T) {
 		{"a feed that was not read in full dropped the row", data(nil, partial), host("libssl3 openssl 3.0.11-1"), ask("2099-0008", "openssl"), NotLooked, "not read in full"},
 		{"the id is withdrawn", data(withdrawn, deb(openssl)), host("libssl3 openssl 3.0.11-1"), ask("2099-0001", "openssl"), Withdrawn, "takes back"},
 		{"a detection is revoked, and the rows speak again", data(revoked, deb(openssl)), host("libssl3 openssl 3.0.11-1"), ask("2099-0001", "openssl"), Open, ""},
-		{"the row is revoked", data(row, deb(openssl)), host("libssl3 openssl 3.0.11-1"), ask("2099-0001", "openssl"), Withdrawn, "no longer names"},
+		{"the row is revoked", data(row, deb(openssl)), host("libssl3 openssl 3.0.11-1"), ask("2099-0001", "openssl"), Withdrawn, "takes back what it said"},
 		{"a version that cannot be compared", data(nil, deb(openssl)), host("libssl3 openssl x:1-1"), ask("2099-0001", "openssl"), NotLooked, "openssl could not be compared"},
 		{"a build from backports, and a fix from the line that Debian develops on", data(nil, deb(openssl)), host("libssl3 openssl 3.4.0-1~bpo12+1"), ask("2099-0001", "openssl"), Settled, "not_affected 3.4.0-1~bpo12+1 3.0.13-1 fixed"},
 		{"a build from backports of a package without rows", data(nil, deb(openssl)), host("vim vim 9.1-1~bpo12+1"), ask("2099-0001", "vim"), Withdrawn, "no longer names vim"},
@@ -99,6 +100,80 @@ func TestAnswer(t *testing.T) {
 		}
 		if (a.Outcome == Settled) != (a.Finding != nil) || (a.Outcome == NotLooked || a.Outcome == Withdrawn) != (a.Reason != "") {
 			t.Errorf("%s: inconsistent: %+v", c.name, a)
+		}
+	}
+}
+
+// A finding that rests on version data closes only when its package was compared
+// and has the fix, or is gone. Everything else leaves it open: a package or a
+// file that cannot be used, a feed that lost a row, data that is missing. The
+// content can take a statement back, and then the finding is retired.
+//
+// Two teams wrote a rule for this, one in the console and one in its
+// installation kit. The cases are those of both.
+func TestVersionDataClosesOnlyWhatWasCompared(t *testing.T) {
+	const line, other = `{"package":"openssl","fixed":{"3.0-2":["2099-0001"]}}`, `{"package":"vim","fixed":{"9-2":["2099-0001"]}}`
+	file := func(release string, lines ...string) *File { return parseRows(t, "debian", release, lines...) }
+	partial := file("12", other)
+	no := false
+	partial.Entry.Complete = &no
+	one := func(name, source, version string) map[string]model.PkgFact {
+		return map[string]model.PkgFact{name: pkg(version, source, "")}
+	}
+	with := func(a, b map[string]model.PkgFact) map[string]model.PkgFact {
+		out := maps.Clone(a)
+		maps.Copy(out, b)
+		return out
+	}
+	ssl, vim := func(v string) map[string]model.PkgFact { return one("libssl3", "openssl", v) }, func(v string) map[string]model.PkgFact { return one("vim", "vim", v) }
+	custom := hostFacts("debian", "12", one("linux-image-6.1.0-18-amd64", "linux", "6.1.76-1"))
+	custom.Kernel = &model.KernelFact{Release: "6.9.1-custom"}
+	unread := hostFacts("debian", "12", nil)
+	unread.Pkg = nil
+	back := &model.Index{RevokedRows: []model.RevokedRow{{ID: "CVE-2099-0001", Distro: "debian", Release: "12", Package: "openssl"}}}
+	for _, c := range []struct {
+		name    string
+		data    *Data
+		facts   *model.Facts
+		about   string
+		outcome Outcome
+		says    string // the verdict or a part of the reason
+	}{
+		// Compared, or gone.
+		{"the fix is installed", data(nil, file("12", line)), hostFacts("debian", "12", ssl("3.0-2")), "openssl", Settled, "not_affected"},
+		{"still affected", data(nil, file("12", line)), hostFacts("debian", "12", ssl("3.0-1")), "openssl", Open, ""},
+		{"the package is gone", data(nil, file("12", line)), hostFacts("debian", "12", vim("9-1")), "openssl", Settled, "not_applicable"},
+		{"gone, and the feed has no row about it any more", data(nil, file("12", other)), hostFacts("debian", "12", vim("9-2")), "openssl", Settled, "not_applicable"},
+		{"the kernel is gone and its headers are left", data(nil, file("12", `{"package":"linux","fixed":{"6.1.80-1":["2099-0001"]}}`)), hostFacts("debian", "12", one("linux-libc-dev", "linux", "6.1.76-1")), "linux", Settled, "not_affected"},
+		// Not compared.
+		{"the package cannot be compared, another one has the fix", data(nil, file("12", line, other)), hostFacts("debian", "12", with(ssl("x:1"), vim("9-2"))), "openssl", NotLooked, "openssl could not be compared"},
+		{"another package with the flaw cannot be compared", data(nil, file("12", line, other)), hostFacts("debian", "12", with(ssl("3.0-2"), vim("x:1"))), "openssl", NotLooked, "vim could not be compared"},
+		{"a kernel of somebody else runs", data(nil, file("12", `{"package":"linux","fixed":{"6.1.70-1":["2099-0001"]}}`)), custom, "linux", NotLooked, "running kernel could not be compared"},
+		{"the packages could not be read", data(nil, file("12", line)), unread, "openssl", NotLooked, "list of installed packages"},
+		{"the file is damaged", New([]Loaded{{Entry: rowsEntry("debian", "12", 1), Status: model.BundleMissing, Reason: "sha256 mismatch"}}, nil), hostFacts("debian", "12", ssl("3.0-2")), "openssl", NotLooked, "sha256 mismatch"},
+		{"one of two files is damaged", New([]Loaded{{Entry: rowsEntry("rhel", "9.4", 1), Status: model.BundleMissing, Reason: "sha256 mismatch"}, {Entry: rowsEntry("rhel", "9", 1), File: parseRows(t, "rhel", "9", `{"package":"openssl","fixed":{"1:3.0.7-1.el9":["2099-0001"]}}`), Status: model.BundleCurrent}}, nil),
+			hostFacts("rhel", "9.4", ssl("1:3.0.7-2.el9")), "openssl", NotLooked, "sha256 mismatch"},
+		// The data says less than before.
+		{"only a row for another package is left, and that one has the fix", data(nil, file("12", other)), hostFacts("debian", "12", with(ssl("3.0-1"), vim("9-2"))), "openssl", NotLooked, "says nothing about this CVE and openssl any more"},
+		{"only another release has it now", data(nil, file("12", `{"package":"vim","unfixed":["2099-0009"]}`), file("13", line)), hostFacts("debian", "12", ssl("3.0-1")), "openssl", NotLooked, "says nothing about this CVE"},
+		{"a line that cannot be read may have it", data(nil, file("12", `{"package":"vim","fixed":{"not a version":["2099-0001"]}}`, `{"package":"zlib","unfixed":["2099-0009"]}`)), hostFacts("debian", "12", ssl("3.0-1")), "openssl", NotLooked, "says nothing about this CVE"},
+		{"the feed was not read in full", data(nil, partial), hostFacts("debian", "12", ssl("3.0-1")), "openssl", NotLooked, "not read in full"},
+		{"a release without data", data(nil, file("12", line)), hostFacts("debian", "13", ssl("3.0-1")), "openssl", NotLooked, "no version data for debian 13"},
+		{"the data of the release is gone", data(nil, file("13", line)), hostFacts("debian", "12", ssl("3.0-1")), "openssl", NotLooked, "no version data for debian 12 any more"},
+		{"all version data is gone", nil, hostFacts("debian", "12", ssl("3.0-1")), "openssl", NotLooked, "no version data any more"},
+		// The content takes it back.
+		{"no feed names the CVE any more", data(nil, file("12", `{"package":"openssl","fixed":{"3.0-2":["2099-0009"]}}`)), hostFacts("debian", "12", ssl("3.0-1")), "openssl", Withdrawn, "no longer names openssl"},
+		{"the row is revoked", data(back, file("12", line), file("13", line)), hostFacts("debian", "12", ssl("3.0-1")), "openssl", Withdrawn, "takes back what it said about this CVE and openssl"},
+		{"the row is revoked and the feed is not complete", data(back, func() *File { f := file("12", line); f.Entry.Complete = &no; return f }()), hostFacts("debian", "12", ssl("3.0-1")), "openssl", Withdrawn, "takes back"},
+		{"the CVE is withdrawn", data(&model.Index{Withdrawn: []model.Withdrawn{{ID: "CVE-2099-0001", Reason: "rejected"}}}, file("12", line)), hostFacts("debian", "12", ssl("3.0-1")), "openssl", Withdrawn, "takes back everything"},
+	} {
+		a := c.data.Answer(c.data.Host(c.facts), Question{ID: "CVE-2099-0001", Packages: []string{c.about}, Distro: c.facts.OS.ID, Release: "12", Feed: true})
+		got := a.Reason
+		if a.Finding != nil {
+			got = string(a.Finding.Verdict)
+		}
+		if a.Outcome != c.outcome || !strings.Contains(got, c.says) {
+			t.Errorf("%s: outcome %d, %q", c.name, a.Outcome, got)
 		}
 	}
 }

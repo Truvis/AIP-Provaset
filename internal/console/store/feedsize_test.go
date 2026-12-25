@@ -151,7 +151,7 @@ func feedScan(tx core.Tx, scanID string, m core.Machine, h feedHost, policy *cor
 	}
 	earlier := make([]core.EarlierFinding, 0, len(current))
 	for id, f := range current {
-		earlier = append(earlier, core.EarlierFinding{DetectionID: id, Fix: f.Fix})
+		earlier = append(earlier, core.EarlierFinding{DetectionID: id, Origin: f.Origin, Fix: f.Fix})
 	}
 	begin := time.Now()
 	inv := h.inventory()

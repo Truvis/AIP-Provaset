@@ -6,6 +6,7 @@
 !pipeline/provaforge/
 !schema/
 !scripts/tools/show_report.py
+!scripts/tools/show_batch.py
 
 **/__pycache__/
 **/*.private.json

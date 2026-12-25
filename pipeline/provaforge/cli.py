@@ -122,7 +122,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--pending", type=Path, default=None, metavar="DIR", help="directory with index.json and index.json.sig of a release that is not merged yet; the new version is above it and its revocations are kept")
     p.add_argument("--index-out", type=Path, default=None, metavar="FILE", help="write the finished index unsigned to FILE and change nothing in the content directory; python -m provaforge.signing signs it")
     p.add_argument("--bundles", type=Path, default=None, metavar="DIR", help="row bundles made by provaforge bundle; they replace all bundles in use. Development keys only until the batch review is decided")
-    p.add_argument("--batch-approved-by", default="", metavar="NAME", help="the person who read the change report of --bundles; it is recorded in the index")
+    p.add_argument("--batch-approved-by", default="", metavar="NAME", help="the person who read the change report of --bundles; it is recorded in the index. With --allow-unreviewed it can be left out together with --batch-report: the index then says that nobody approved the batch")
     p.add_argument("--batch-report", default="", metavar="SHA256", help="sha256 of the report.md that person read")
     p.add_argument("--drop-bundle", action="append", default=[], metavar="PATH", help="take a bundle out of the index in use, for example rows/debian-12.jsonl.gz, repeatable")
     p.add_argument("--revoke-row", action="append", default=[], metavar="ROW", help="take one row of a bundle back: CVE/distro/release/package, and /module:stream for a module, repeatable")

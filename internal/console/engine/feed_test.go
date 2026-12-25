@@ -216,17 +216,31 @@ func TestVersionData(t *testing.T) {
 		t.Errorf("and without it: %+v, %q", f, b.history(f))
 	}
 
-	// The feed takes a row back, and another one cannot be read.
-	b.pull(feedSet(t, 6, map[string][]string{"debian 12": {strings.Replace(openssl, `"unfixed":["2099-0004"],`, "", 1), `{"package":"vim","fixed":{"not a version":["2099-0007"]}}`, `{"package":"zlib","unfixed":["2099-0006"]}`}, "meta": meta}))
-	b.scan(m)
-	b.says(m, "a row is gone and a line is bad",
-		"0001 resolved exposed_by_version update fixed_version",
-		"0002 resolved exposed_by_version update fixed_version",
-		"0003 open exposed_by_version subscription",
-		"0004 retired exposed_by_version no_fix",
-		"0005 open version_unknown unknown",
-		"0006 resolved exposed_by_version no_fix package_gone",
-		"0007 open exposed_by_version no_fix unchecked")
+	// The feed names a flaw for another package only: a row can get lost on the
+	// way, so the finding stays. Then no feed has the flaw any more. And then a
+	// line cannot be read.
+	less := strings.Replace(openssl, `"unfixed":["2099-0004"],`, "", 1)
+	for i, step := range []struct{ name, vim, lost, bad string }{
+		{"the row is for another package now", `{"package":"vim","unfixed":["2099-0004","2099-0007"]}`, "open exposed_by_version no_fix", ""},
+		{"the row moved to a package that is not here", `{"package":"vim","unfixed":["2099-0007"]}`, "open exposed_by_version no_fix unchecked", ""},
+		{"no feed has the flaw", `{"package":"vim","unfixed":["2099-0007"]}`, "retired exposed_by_version no_fix", ""},
+		{"a line is bad", `{"package":"vim","fixed":{"not a version":["2099-0007"]}}`, "retired exposed_by_version no_fix", " unchecked"},
+	} {
+		zlib := `{"package":"zlib","unfixed":["2099-0006"]}`
+		if i == 1 {
+			zlib = `{"package":"zlib","unfixed":["2099-0004","2099-0006"]}`
+		}
+		b.pull(feedSet(t, int64(6+i), map[string][]string{"debian 12": {less, step.vim, zlib}, "meta": meta}))
+		b.scan(m)
+		b.says(m, step.name,
+			"0001 resolved exposed_by_version update fixed_version",
+			"0002 resolved exposed_by_version update fixed_version",
+			"0003 open exposed_by_version subscription",
+			"0004 "+step.lost,
+			"0005 open version_unknown unknown",
+			"0006 resolved exposed_by_version no_fix package_gone",
+			"0007 open exposed_by_version no_fix"+step.bad)
+	}
 	machine = b.read(m)
 	if machine.VersionState != core.VersionPartial || machine.Versions.NotCheckedN != 1 || machine.Versions.NotChecked[0].Package != "vim" {
 		t.Errorf("a package that was not compared: %+v", machine.Versions)

@@ -180,7 +180,12 @@ func (r *results) follow(found answers, earlier []Earlier, skipped map[string]st
 	}
 	first := len(found)
 	for _, e := range earlier {
-		if _, known := place[e.ID]; known {
+		if at, known := place[e.ID]; known {
+			if e.Feed && found[at].Gone {
+				// A detection of the same id has nothing to say here, and the
+				// finding rests on the version data: that has to answer.
+				found[at] = r.became(e)
+			}
 			continue
 		}
 		place[e.ID] = len(found)
@@ -225,7 +230,7 @@ func (r *results) became(e Earlier) Result {
 		}
 		return out
 	}
-	a := r.data.Answer(r.rows, rows.Question{ID: e.ID, Packages: e.Packages, Distro: e.Distro, Release: e.Release, Except: except})
+	a := r.data.Answer(r.rows, rows.Question{ID: e.ID, Packages: e.Packages, Distro: e.Distro, Release: e.Release, Feed: e.Feed, Except: except})
 	switch a.Outcome {
 	case rows.Settled:
 		out.Finding = a.Finding

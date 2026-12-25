@@ -156,6 +156,13 @@ if [ "$docker_answers" = yes ]; then
             lacks "detection content (scripts/update-content.sh signs and loads it)"
         fi
         if [ -n "$(compose_service ps --status running -q 2>/dev/null)" ]; then ok "the scanner runs in the background"; else info "the scanner does not run in the background. install.sh starts it"; fi
+        if [ -e "$DATA_DIR/console/console.yaml" ]; then
+            case $(dk container inspect -f '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}' provaset-console 2>/dev/null) in
+                "running healthy" | "running starting") ok "the web console runs. scripts/start-console.sh says how to open it" ;;
+                running*) info "the web console runs and does not answer as it should: sudo docker logs --tail 20 provaset-console" ;;
+                *) info "the web console does not run. scripts/start-console.sh starts it" ;;
+            esac
+        fi
     fi
 fi
 

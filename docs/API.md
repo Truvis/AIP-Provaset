@@ -636,7 +636,7 @@ func (*HostResult) Counts() (affected, undetermined, notAffected, withoutRow int
 func (*Data) Finding(r *HostResult, id string, except map[string]bool) *model.Finding
 func (*HostResult) Settled(id string) *model.Finding             // the row that shows that the host does not have the CVE
 func (*Data) Answer(r *HostResult, q Question) Answer            // what became of an earlier finding: Open, Settled, NotLooked, Withdrawn
-type Question struct { ID string; Packages []string; Distro, Release string; Except map[string]bool }
+type Question struct { ID string; Packages []string; Distro, Release string; Feed bool; Except map[string]bool }
 type Answer struct { Outcome Outcome; Finding *model.Finding; Reason string }
 
 // rows: for people who search, without a host
@@ -663,7 +663,7 @@ func Note(facts *model.Facts, name string, images int) string
 ```
 
 - `Finding` gives verdict `exposed` when an installed package is affected, and `version_unknown` with basis `undetermined` when a feed names one and has no answer. The second kind has no `affected` packages and no matched row, and the notes name the packages.
-- `Answer` never says that a flaw is gone unless a row was compared or the package is not installed any more. A package that could not be compared leaves every CVE open that it can have, whatever other packages say. A feed that was read in full and has no row any more takes its statement back (`Withdrawn`), and one that was not read in full does not.
+- `Answer` never says that a flaw is gone unless a row was compared or the package is not installed any more. A package that could not be compared leaves every CVE open that it can have, whatever other packages say. With `Feed`, for a finding that rests on version data, nothing else closes it. The content takes a statement back (`Withdrawn`) when the index names the CVE or the row, or when every file was read in full and none names the CVE. A row that is gone while other data still has the CVE, and data that is gone as a whole, leave it open. `TestVersionDataClosesOnlyWhatWasCompared` has the cases. Without `Feed` the finding came from a detection that has left the content, and silence of the rows ends it.
 - `Answer` and `Settled` follow the origin rule of `internal/origin`: a build is judged by the rows of the release that it is from, and the row in the answer is the one that decided. `TestBuildsFromElsewhere` compares both with `Host` for every CVE of its data.
 - A finding with basis `undetermined` can also say that the installed build is not from the release of the row. A kernel of which nobody can say that is in `NotChecked` instead: it has thousands of rows.
 - `except` holds the source packages that single detections decide about (`eval.Decides`). Rows for those are left out.
@@ -748,7 +748,7 @@ type Result struct {
     Reason      string                    // why Finding is nil
     Gone        bool                      // Finding is nil because the content makes no statement about it here any more
 }
-type Earlier struct { ID, Distro, Release string; Packages []string }   // of the version row that the finding rested on
+type Earlier struct { ID, Distro, Release string; Packages []string; Feed bool }   // of the version row that the finding rested on
 
 func Run(ctx context.Context, set *content.Set, targets []string, opts Options) (*model.Report, error)
 func Facts(ctx context.Context, target string, dets []*model.Detection, opts Options) (*model.Facts, error)
@@ -783,7 +783,7 @@ Inside `Run`, for each target that is not http or https:
 
 For an http or https target it calls `probe.Run` for every detection that has probes. It stops after the first detection when the target never answered, and after two in a row that got no answer later on.
 
-- **A caller that follows findings from scan to scan** passes them in `Earlier`. Version rows are about tens of thousands of CVEs, so a report says nothing about those that a target does not have. For each earlier one `OnResult` gets one of four answers: the finding, a finding with verdict `not_affected` or `not_applicable` and the row that shows it, a `Reason` (nobody could tell this time), or `Gone` (the row or the detection was taken out, and nothing shows that the flaw is gone). `rows.Data.Answer` decides that. `Finding.Kind` says whether a detection or a row gave the answer, and `Finding.Origin` who approved the batch and a digest of the rows behind it.
+- **A caller that follows findings from scan to scan** passes them in `Earlier`. Version rows are about tens of thousands of CVEs, so a report says nothing about those that a target does not have. For each earlier one `OnResult` gets one of four answers: the finding, a finding with verdict `not_affected` or `not_applicable` and the row that shows it, a `Reason` (nobody could tell this time), or `Gone` (the row or the detection was taken out, and nothing shows that the flaw is gone). `rows.Data.Answer` decides that. `Earlier.Feed` marks a finding that rests on version data: it closes only when the package was compared and has the fix, or is gone. `Finding.Kind` says whether a detection or a row gave the answer, and `Finding.Origin` who approved the batch and a digest of the rows behind it.
 - `Run` returns an error only when there is nothing to report: no set, no target, a target of an unknown form, a cancelled context. A target that fails is a `TargetReport` with `Error` set. A panic in a transport, a detection or a probe is contained in the same way.
 - `cmd/provaset` holds one file per group of commands. `app` carries the output streams and the clock, so tests run command lines in the test process. `service` is the `run` loop with its clock, wait, jitter, pull and scan as fields, so tests drive it without waiting.
 

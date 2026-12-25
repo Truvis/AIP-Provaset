@@ -287,7 +287,13 @@ func TestOnResultOfRows(t *testing.T) {
 func TestEarlierFindingsOfAnAlias(t *testing.T) {
 	const id, alias = "CVE-2099-0001", "CVE-2099-0002"
 	check := detection(t, id, withKV("/etc/demo.conf", "space"), func(doc map[string]any) { doc["aliases"] = []string{alias} })
-	files := map[string][]string{"debian 12": {`{"package":"bundler","fixed":{"2.0-1":["2099-0002"]}}`, `{"package":"demo","fixed":{"2.0-1":["2099-0001","2099-0002"]}}`}}
+	elsewhere := detection(t, "CVE-2099-0005", func(doc map[string]any) {
+		doc["applicability"].(map[string]any)["rows"].([]any)[0].(map[string]any)["release"] = "13"
+		for _, tc := range doc["tests"].([]any) {
+			tc.(map[string]any)["facts"].(map[string]any)["os"].(map[string]any)["version_id"] = "13"
+		}
+	})
+	files := map[string][]string{"debian 13": {`{"package":"demo","unfixed":["2099-0005"]}`}, "debian 12": {`{"package":"bundler","fixed":{"2.0-1":["2099-0002"]}}`, `{"package":"demo","fixed":{"2.0-1":["2099-0001","2099-0002"]}}`}}
 	demo := [3]string{"demo", "1.0-1", ""}
 	back := func(idx *model.Index) *model.Index { idx.Revoked = []string{id}; return idx }
 	for _, c := range []struct {
@@ -308,6 +314,11 @@ func TestEarlierFindingsOfAnAlias(t *testing.T) {
 		{"and the update is there", nil, back(&model.Index{}), [][3]string{{"demo", "2.0-1", ""}}, []Earlier{{ID: id, Packages: []string{"demo"}}}, id + "=not_affected"},
 		{"the id is withdrawn", nil, back(&model.Index{Withdrawn: []model.Withdrawn{{ID: id, Reason: "rejected"}}}), [][3]string{demo}, []Earlier{{ID: id, Packages: []string{"demo"}}},
 			alias + "=exposed, " + id + "=gone: the content takes back everything about this CVE"},
+		// The detection has no row for the release, and its feed is silent too.
+		{"a detection without an answer, and a finding of a detection", [][]byte{elsewhere}, nil, [][3]string{demo}, []Earlier{{ID: "CVE-2099-0005", Packages: []string{"demo"}}},
+			"CVE-2099-0005=gone: neither the detection nor the feed has a row for this release, " + id + "=exposed, " + alias + "=exposed"},
+		{"a detection without an answer, and a finding of version data", [][]byte{elsewhere}, nil, [][3]string{demo}, []Earlier{{ID: "CVE-2099-0005", Packages: []string{"demo"}, Feed: true}},
+			"CVE-2099-0005=open: the feed for debian 12 says nothing about this CVE and demo any more, and other version data still has the CVE, " + id + "=exposed, " + alias + "=exposed"},
 	} {
 		h := hostWith(debian12, c.pkgs...)
 		h.files["etc/demo.conf"] = "Mode closed\n"

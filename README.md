@@ -37,7 +37,7 @@ Scan only systems you are authorised to scan.
 
 ## Quick start
 
-**To try the scanner on a virtual machine without being a developer**, follow `docs/VM_TESTING.md`. Its scripts in `scripts/` install what is needed, scan this machine, others over SSH, images and web servers, and explain the result in plain words. The rest of this section is for developers.
+**To try the scanner on a virtual machine without being a developer**, follow `docs/VM_TESTING.md`. Its scripts in `scripts/` install what is needed, scan this machine, others over SSH, images and web servers, and explain the result in plain words. `scripts/start-console.sh` starts the web console, and `docs/CONSOLE_GUIDE.md` is its guide. The rest of this section is for developers.
 
 You need Go 1.27, Python 3.11 or later, GNU make, and Docker for the image and the lab.
 

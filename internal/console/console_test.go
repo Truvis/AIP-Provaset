@@ -570,7 +570,7 @@ func TestSubcommands(t *testing.T) {
 	if err := Backup(ctx, cfg, filepath.Join(dir, "copy.db")); err != nil {
 		t.Error(err)
 	}
-	if _, err := ResetPassword(ctx, cfg, Options{}, "ben", false); !errors.Is(err, core.ErrNotFound) {
+	if _, err := ResetPassword(ctx, cfg, Options{}, "ben", false); !errors.Is(err, core.ErrNotFound) || !strings.HasSuffix(err.Error(), "The admins are: anna") {
 		t.Errorf("a user who does not exist: %v", err)
 	}
 	once, err := ResetPassword(ctx, cfg, Options{}, "Anna", false)

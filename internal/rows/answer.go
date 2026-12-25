@@ -40,6 +40,9 @@ type Question struct {
 	Packages []string
 	// Distro and Release are those of the row that the finding rests on.
 	Distro, Release string
+	// Feed is true for a finding that rests on version data and not on a
+	// detection. Nothing but the rows can close it.
+	Feed bool
 	// Except are source packages that a detection answers for, under an alias.
 	// Rows for them are left out.
 	Except map[string]bool
@@ -64,15 +67,26 @@ type Answer struct {
 //   - A row that was compared settles it, and so does a package that is gone.
 //     Compared means by the rule of package origin: a row of another release
 //     than that of the build settles nothing.
-//   - A feed that was read in full and has no row any more takes its statement
-//     back. A feed that was not read in full does not.
+//   - The content takes a statement back by name (withdrawn, revoked_rows), or
+//     when a feed that was read in full names the CVE nowhere any more. While it
+//     still names the CVE for another package or release, a finding of the
+//     version data stays open: a row can get lost on the way. The same goes for
+//     data that is gone as a whole.
+//   - A finding of a detection that has left the content (Question.Feed is
+//     false) ends when the rows have nothing to say about it.
 func (d *Data) Answer(r *HostResult, q Question) Answer {
 	notLooked := func(why string) Answer { return Answer{Outcome: NotLooked, Reason: clip(why, 400)} }
 	withdrawn := func(why string) Answer { return Answer{Outcome: Withdrawn, Reason: clip(why, 400)} }
+	silence := func(why string) Answer {
+		if q.Feed {
+			return notLooked(why)
+		}
+		return withdrawn(why)
+	}
 	os := r.facts.OS
 	switch {
 	case d == nil:
-		return withdrawn("the content has no version data any more")
+		return silence("the content has no version data any more")
 	case os == nil:
 		return notLooked("the distribution could not be read")
 	case r.facts.Pkg == nil:
@@ -88,17 +102,20 @@ func (d *Data) Answer(r *HostResult, q Question) Answer {
 	if d.revoked[id] {
 		return withdrawn("the content takes back everything about this CVE")
 	}
+	if d.rowTakenBack(id, os, q.Packages) && !r.isClean(id) {
+		return withdrawn("the content takes back what it said about this CVE and " + strings.Join(q.Packages, ", "))
+	}
+	if lost := d.missingFor(os); len(lost) > 0 {
+		return notLooked("the version data " + lost[0].Entry.Path + " cannot be used: " + lost[0].Reason)
+	}
 	tables := d.tablesFor(os)
 	if len(tables) == 0 {
 		// The rows of another release decide about the builds that are from it.
 		if f := r.compared(id, q.Packages); f != nil {
 			return Answer{Outcome: Settled, Finding: f}
 		}
-		if lost := d.missingFor(os); len(lost) > 0 {
-			return notLooked("the version data " + lost[0].Entry.Path + " cannot be used: " + lost[0].Reason)
-		}
 		if q.Distro == os.ID && model.ReleaseMatches(q.Release, os.VersionID) {
-			return withdrawn("the content has no version data for " + platform(os) + " any more")
+			return silence("the content has no version data for " + platform(os) + " any more")
 		}
 		return notLooked("the content has no version data for " + platform(os))
 	}
@@ -106,7 +123,7 @@ func (d *Data) Answer(r *HostResult, q Question) Answer {
 		return notLooked(why)
 	}
 	if len(q.Packages) == 0 {
-		return withdrawn("the content has no check for this program any more")
+		return silence("the content has no check for this program any more")
 	}
 	var settled *model.Finding
 	silent := "" // an installed package that no row names for this CVE
@@ -127,8 +144,21 @@ func (d *Data) Answer(r *HostResult, q Question) Answer {
 		return Answer{Outcome: Settled, Finding: gone(q.ID)}
 	case !d.Complete(os):
 		return notLooked("the feed for " + platform(os) + " was not read in full and has no row about " + silent + " for this CVE")
+	case q.Feed && d.stillNames(id):
+		return notLooked("the feed for " + platform(os) + " says nothing about this CVE and " + silent + " any more, and other version data still has the CVE")
 	}
 	return withdrawn("the feed for " + platform(os) + " no longer names " + silent + " for this CVE")
+}
+
+// rowTakenBack reports whether the index takes back the row that a finding about
+// one of the packages rests on.
+func (d *Data) rowTakenBack(id ID, os *model.OSFact, packages []string) bool {
+	for key := range d.rowsBack {
+		if key.id == id && key.distro == os.ID && model.ReleaseMatches(key.release, os.VersionID) && slices.Contains(packages, key.name) {
+			return true
+		}
+	}
+	return false
 }
 
 func gone(id string) *model.Finding {

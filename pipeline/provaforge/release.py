@@ -279,15 +279,21 @@ def _row_key(row: dict[str, str]) -> tuple[str, ...]:
     return tuple(row.get(key, "") for key in ("id", "distro", "release", "package", "module"))
 
 
-def _take_bundles(directory: Path, content: Path, previous: dict[str, Any], approved_by: str, report_sha256: str) -> list[dict[str, Any]]:
+def _take_bundles(
+    directory: Path, content: Path, previous: dict[str, Any], approved_by: str, report_sha256: str, *, unapproved: bool = False,
+) -> list[dict[str, Any]]:
     """The index entries of a directory made by "provaforge bundle", after checking that it is what was approved.
 
     An entry whose file did not change keeps the approval it has. Every other
     one gets the given name and report.
+
+    unapproved is for a lab: nobody has read the report, no name is given, and
+    the index names none. Every other check is the same, the gate included.
     """
     directory = Path(directory)
     name = " ".join(approved_by.split())
-    if not name or schemas.schema_errors(schemas.INDEX_REF + "#/$defs/person", name):
+    nobody = unapproved and not name and not report_sha256
+    if not nobody and (not name or schemas.schema_errors(schemas.INDEX_REF + "#/$defs/person", name)):
         raise PipelineError("--bundles needs --batch-approved-by with the name of the person who read the change report")
     try:
         manifest = read_json(directory / MANIFEST)
@@ -298,7 +304,7 @@ def _take_bundles(directory: Path, content: Path, previous: dict[str, Any], appr
         compared_with = manifest["previous"]
     except (OSError, ValueError, KeyError, TypeError) as exc:
         raise PipelineError(f"{directory} was not made by provaforge bundle: {type(exc).__name__}: {exc}") from None
-    if not report_sha256 or sha256_hex(text) != report_sha256.strip().lower():
+    if not nobody and (not report_sha256 or sha256_hex(text) != report_sha256.strip().lower()):
         raise PipelineError(
             f"--batch-report has to be the sha256 of {directory / REPORT}, the change report that was read. "
             "The file has another digest than the one given, so it is not the report that was approved."
@@ -327,8 +333,8 @@ def _take_bundles(directory: Path, content: Path, previous: dict[str, Any], appr
     known = {(e["path"], e["sha256"]): e.get("batch") for e in previous["bundles"]}
     out = []
     for entry in entries:
-        batch = known.get((entry["path"], entry["sha256"])) or {"approved_by": name, "report_sha256": sha256_hex(text)}
-        out.append({**{k: v for k, v in entry.items() if k != "batch"}, "batch": batch})
+        batch = known.get((entry["path"], entry["sha256"])) or (None if nobody else {"approved_by": name, "report_sha256": sha256_hex(text)})
+        out.append({**{k: v for k, v in entry.items() if k != "batch"}, **({"batch": batch} if batch else {})})
     return out
 
 
@@ -422,7 +428,8 @@ def release(
 
     bundles is a directory made by "provaforge bundle". Its files replace all
     bundles in use, after batch_approved_by and batch_report (the sha256 of its
-    change report) were checked. Without it the bundles of the index in use
+    change report) were checked. With allow_unreviewed both may be missing, and
+    the index then names nobody. Without bundles those of the index in use
     stay, except those in drop_bundles. revoke_rows and unrevoke_rows change
     the list of single rows that are taken back.
     """
@@ -530,7 +537,7 @@ def release(
     if bundles is not None:
         if drop_bundles:
             raise PipelineError("--drop-bundle takes a bundle out of the index in use. With --bundles, leave it out when they are made")
-        listed = _take_bundles(bundles, content, previous, batch_approved_by, batch_report)
+        listed = _take_bundles(bundles, content, previous, batch_approved_by, batch_report, unapproved=allow_unreviewed)
     else:
         if batch_approved_by or batch_report:
             raise PipelineError("--batch-approved-by and --batch-report belong to --bundles")
