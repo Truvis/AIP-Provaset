@@ -1,6 +1,7 @@
 package demo
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/base64"
@@ -14,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"provaset/internal/console/core"
 	"provaset/internal/model"
@@ -306,7 +308,14 @@ func (w *World) credentialNamed(name string) (core.Credential, bool) {
 }
 
 func (w *World) preview(file io.Reader, opts core.ImportOptions) (core.ImportPreview, error) {
-	r := csv.NewReader(file)
+	data, err := io.ReadAll(file)
+	if err != nil {
+		return core.ImportPreview{}, err
+	}
+	if !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
+		return core.ImportPreview{}, core.Invalidf("csv", "The file is not written in UTF-8. Save it again as \"CSV UTF-8\".")
+	}
+	r := csv.NewReader(bytes.NewReader(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))))
 	r.FieldsPerRecord, r.TrimLeadingSpace = -1, true
 	rows, err := r.ReadAll()
 	if err != nil || len(rows) == 0 || !slices.Contains(rows[0], "address") {

@@ -156,24 +156,31 @@ func (s machines) Neighbours(ctx context.Context, p core.Principal, id string, f
 	return neighbours(list, func(m core.Machine) string { return m.ID }, id), nil
 }
 
-// table writes a list in one of the formats that need no library.
+// table writes a list in one of the formats of an export.
 func table(out io.Writer, opts core.ExportOptions, list any, columns []string, rows [][]any) (int, error) {
+	var t core.TableWriter
+	var err error
+	book := core.NewWorkbook(out)
 	switch opts.Format {
 	case core.ExportJSON:
 		return len(rows), json.NewEncoder(out).Encode(list)
-	case core.ExportCSV:
-		t, err := core.NewCSV(out, columns)
-		if err != nil {
+	case core.ExportXLSX:
+		t, err = book.Sheet("List", columns)
+	default:
+		t, err = core.NewCSV(out, columns)
+	}
+	if err != nil {
+		return 0, err
+	}
+	for _, r := range rows {
+		if err := t.Row(r...); err != nil {
 			return 0, err
 		}
-		for _, r := range rows {
-			if err := t.Row(r...); err != nil {
-				return 0, err
-			}
-		}
-		return len(rows), t.Close()
 	}
-	return 0, core.NotImplemented("An export of the sample as a spreadsheet")
+	if err := t.Close(); err != nil || opts.Format != core.ExportXLSX {
+		return len(rows), err
+	}
+	return len(rows), book.Close()
 }
 
 func (s machines) Export(ctx context.Context, p core.Principal, f core.MachineFilter, opts core.ExportOptions, out io.Writer) (int, error) {

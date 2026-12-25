@@ -1,7 +1,9 @@
 package web
 
 import (
+	"bytes"
 	"fmt"
+	"mime/multipart"
 	"net/url"
 	"regexp"
 	"strings"
@@ -546,4 +548,52 @@ func TestProofOfKeysAndHostKeys(t *testing.T) {
 		form.Add(m[1], strings.ReplaceAll(strings.ReplaceAll(m[2], "&#43;", "+"), "&amp;", "&"))
 	}
 	v.post("/reauth", form).has(t, 200, "A new machine was started at this address.", "The old legacy-billing-02 is retired.", "machine removed")
+}
+
+// TestInventoryExports: a list as a file has every row of its filter.
+func TestInventoryExports(t *testing.T) {
+	v := visit(t, demo.Options{Size: demo.Large, Hostile: true}, "l.costa")
+	for _, tc := range []struct{ path, kind, start string }{
+		{"/machines/export?tag=database", "text/csv", "name,target,os"},
+		{"/machines/export?format=json", "application/json", "[{"},
+		{"/machines/export?format=xlsx", "application/vnd.openxmlformats", "PK"},
+		{"/scans/export", "text/csv", "id,kind,state"},
+		{"/scans/export?format=xlsx&state=completed", "application/vnd.openxmlformats", "PK"},
+	} {
+		a := v.get(tc.path)
+		if a.Status != 200 || !strings.HasPrefix(a.Header.Get("Content-Type"), tc.kind) || !strings.HasPrefix(strings.TrimPrefix(a.Body, "\ufeff"), tc.start) || !strings.Contains(a.Header.Get("Content-Disposition"), "attachment") {
+			t.Errorf("%s: %d %s %q %.40q", tc.path, a.Status, a.Header.Get("Content-Type"), a.Header.Get("Content-Disposition"), a.Body)
+		}
+		// A cell that begins like a formula is a text.
+		if strings.HasPrefix(tc.kind, "text/csv") && regexp.MustCompile(`(?m)(^|,)"?[=+@]`).MatchString(a.Body) {
+			t.Errorf("%s has a cell that a spreadsheet would run", tc.path)
+		}
+	}
+	if n := strings.Count(v.get("/machines/export").Body, "\n"); n < 500 {
+		t.Errorf("%d rows for 500 machines", n)
+	}
+	v.get("/machines/export?format=exe").has(t, 400)
+	v.get("/machines/export?nonsense=1").has(t, 400)
+}
+
+// TestImportFile sends a file the way a browser does.
+func TestImportFile(t *testing.T) {
+	v := visit(t, demo.Options{Size: demo.Usual}, "j.hale")
+	send := func(content string) answer {
+		var body bytes.Buffer
+		w := multipart.NewWriter(&body)
+		part, err := w.CreateFormFile("csv", "../../machines.csv")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = part.Write([]byte(content))
+		_ = w.WriteField("lines", "")
+		_ = w.WriteField("dkey", "none")
+		_ = w.WriteField("dtag", "new")
+		_ = w.Close()
+		return v.send("POST", "/machines/import", &body, map[string]string{"Content-Type": w.FormDataContentType(), "Origin": "https://console.example.com", "Sec-Fetch-Site": "same-origin"})
+	}
+	send("\ufeffaddress,name\r\n10.20.1.15,web-05\r\n").has(t, 200, "1 line, and it is ready", "web-05", "new", "Add 1 machine")
+	send(strings.Repeat("x", ImportMaxBody+1)).has(t, 413)
+	send("\x00\x01\x02PK\x03\x04").has(t, 400, "Nothing was stored.")
 }
