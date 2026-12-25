@@ -17,7 +17,7 @@ Start with `index.html`. Direction B ("command centre"), with the finding page o
 | `first/` | The first design. Binding for the pages that are not drawn here yet, for the printed reports (`first/report-docs/`) and for the console that runs today, whose tests read it. A page leaves it when it has been drawn again |
 
 ```
-python3 design/src/build.py           # writes all pages, about two seconds, standard library only
+python3 design/src/build.py           # writes all pages in two seconds. Python 3.12 or later, no package
 python3 design/src/check/links.py     # no link leads nowhere
 node design/src/check/check.mjs harbour:light:1440 cobalt:dark:390     # contrast, width, cut text, targets, requests
 AXE=axe.min.js node design/src/check/check.mjs --axe harbour:light:1440
@@ -231,4 +231,13 @@ Used without a fallback: `light-dark()`, `:has()`, container queries, `color-mix
 
 ## 12. Checked
 
-@@CHECKED@@
+With Chromium, under the Content Security Policy of the console, on 25 December 2026. "No problem" means what the tools below look for.
+
+- **Contrast** of the tokens on every surface of every theme, light and dark: `src/themes.py`, and it stops the build. Contrast of every text on the page against what lies behind it: lowest 5.06.
+- **axe-core 4** (WCAG 2.0 to 2.2 A and AA, best practice): all 380 pages in harbour light at 1440 px and in cobalt dark at 390 px. 22 main pages in every theme, light and dark, at 1440 px with every fold open. No violation.
+- **Width, cut text, overlap, targets of 24 px, smallest text 11 px**: 110 pages at 360, 768, 1024, 1280, 1600 and 1920 px, half of them dark, with every fold open. No problem. Links inside of a sentence are smaller than 24 px, which WCAG allows.
+- **Links**: about 55,000, none leads to a page or a part that is not there. No request to another host, no error in the browser.
+- **Without a script**: 110 pages at 1440 and 390 px. Groups, menus, the filter of the discussion and the menu on a phone work, and nothing is shown that needs the script.
+- **Keyboard**: 12 pages, every stop has a ring and is in view, the skip link is the first. The drawer takes the focus, closes with Escape and gives it back.
+
+**Not tested:** a screen reader, a real phone, Firefox and Safari, forced colours, printing, text at 200 percent, machine names of 180 characters, more than 500 machines (the bar in place of marks above 1,500 is a rule here and has not been drawn). The commands for a machine were not run. No user has seen the pages.

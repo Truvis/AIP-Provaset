@@ -194,7 +194,7 @@ def page(w, name, title, body, nav, sub="", palette="harbour", theme="", drawer=
     me_ = f'<details class="menu me"><summary class="round">{avatar(me[0], False)}<span class="sr">{me[0]}, your account</span></summary><div class="pop"><p><b>{me[0]}</b><br>{me[1]}</p><a href="settings.html">{ic("user")}Account</a><a href="{start}">{ic("start")}Start page: {first}</a><a href="../login-out.html">{ic("lock")}Sign out</a></div></details>'
     tabs = [NAV[0], NAV[1], NAV[5], NAV[3]]; rest = [x for x in NAV if x not in tabs] + [("settings", "Settings", "settings.html")]
     bottom = f'<nav class="tabbar" aria-label="Main, small window">{"".join(f"<a href={Q}{h or start}{Q}{cur if i == nav else str()}>{ic(i)}<span>{t}</span></a>" for i, t, h in tabs)}<details class="menu up"><summary{" class=" + Q + "on" + Q if nav in [r[0] for r in rest] else ""}>{ic("more")}<span>More</span></summary><div class="pop">{"".join(f"<a href={Q}{h}{Q}{cur if i == nav else str()}>{ic(i)}{t}</a>" for i, t, h in rest)}</div></details></nav>'
-    subnav = f'<div class="only-narrow">{seg([(s, a, "", s == sub) for s, a in SUB[nav]], NAV[[x[0] for x in NAV].index(nav)][1])}</div>' if sub and nav in SUB else ""
+    subnav = f'<div class="only-narrow">{seg([(s, a, "", s == sub) for s, a in SUB[nav]], NAV[[x[0] for x in NAV].index(nav)][1])}</div>' if sub and nav == "findings" else ""   # Work has the same choice at its head
     t = f'''<a class="skip" href="#main">Skip to the content</a>
 <div class="frame">{rail}
 <div class="desk"><header class="top"><a class="logo only-phone" href="{start}" aria-label="Provaset, start page">{LOGO}</a>{find("")}
