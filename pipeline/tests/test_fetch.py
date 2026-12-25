@@ -240,7 +240,8 @@ def test_a_cached_redirect_is_judged_by_the_policy_of_today(tmp_path):
         return httpx.Response(200, content=b"text", headers={"content-type": "text/plain"})
 
     url = "https://ubuntu.com/security/notices/USN-1-1"
-    wide = HttpFetcher(HostPolicy(extra_advisory_hosts=("advisories.example.org",)), tmp_path / "cache", transport=httpx.MockTransport(handler))
+    now = datetime(2026, 12, 25, 1, tzinfo=timezone.utc)  # an hour after the page was fetched, so the cache still holds it
+    wide = HttpFetcher(HostPolicy(extra_advisory_hosts=("advisories.example.org",)), tmp_path / "cache", transport=httpx.MockTransport(handler), clock=lambda: now)
     # The transport of this test returns read responses; only the cache matters here.
     wide._to_cache(FetchResult(url=url, final_url="https://advisories.example.org/x", status=200, content_type="text/plain", body=b"text",
                                fetched_at="2026-12-25T00:00:00Z", sha256=sha256_hex(b"text")))

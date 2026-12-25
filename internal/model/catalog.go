@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -21,6 +22,17 @@ const (
 	FactSysctl    = "sysctl"
 	FactProc      = "proc"
 	FactProduct   = "product"
+	// The facts below came later (docs/COVERAGE.md section 3). Their rules
+	// are in settings.go.
+	FactKernel     = "kernel"
+	FactKmod       = "kmod"
+	FactIni        = "ini"
+	FactDirectives = "directives"
+	FactHTTPD      = "httpd"
+	FactXMLConf    = "xmlconf"
+	FactPHP        = "php"
+	FactJSONConf   = "jsonconf"
+	FactYAMLConf   = "yamlconf"
 )
 
 // FactNames returns every fact group in document order.
@@ -28,6 +40,8 @@ func FactNames() []string {
 	return []string{
 		FactOS, FactPkg, FactUnit, FactListeners, FactSSHD, FactNginx,
 		FactKV, FactFile, FactSysctl, FactProc, FactProduct,
+		FactKernel, FactKmod, FactIni, FactDirectives, FactHTTPD, FactXMLConf,
+		FactPHP, FactJSONConf, FactYAMLConf,
 	}
 }
 
@@ -37,6 +51,8 @@ func RequestableFacts() []string {
 	return []string{
 		FactUnit, FactListeners, FactSSHD, FactNginx, FactKV,
 		FactFile, FactSysctl, FactProc, FactProduct,
+		FactKernel, FactKmod, FactIni, FactDirectives, FactHTTPD, FactXMLConf,
+		FactPHP, FactJSONConf, FactYAMLConf,
 	}
 }
 
@@ -46,17 +62,19 @@ const (
 	KVEquals = "equals" // "key = value value": key, '=', then whitespace-separated tokens
 )
 
-// Products the engine has a fixed version command for. A product request or a
-// product row may only name one of these.
+// Products whose version the engine can tell, by a fixed version command or
+// from a file of the installation. A product request or a product row may
+// only name one of these.
 const (
 	ProductNginx   = "nginx"   // nginx -v
 	ProductOpenSSH = "openssh" // sshd -V
 	ProductHTTPD   = "httpd"   // httpd -v, or apache2 -v on Debian-family systems
+	ProductTomcat  = "tomcat"  // read from the files of the installation, no command runs
 )
 
 // KnownProducts returns the product names the catalogue accepts.
 func KnownProducts() []string {
-	return []string{ProductNginx, ProductOpenSSH, ProductHTTPD}
+	return []string{ProductNginx, ProductOpenSSH, ProductHTTPD, ProductTomcat}
 }
 
 // IsKnownProduct reports whether name is in KnownProducts.
@@ -243,12 +261,19 @@ func ValidatePath(p string) error {
 //	{"fact":"sysctl","key":K}
 //	{"fact":"proc","name":N}
 //	{"fact":"product","name":N}
+//	{"fact":"kernel"}
+//	{"fact":"kmod","name":N}
+//	{"fact":"ini"|"directives"|"xmlconf"|"jsonconf"|"yamlconf","path":P,"format":F,"keys":[...]}
+//	{"fact":"httpd"|"php","keys":[...]}
 type FactRequest struct {
 	Fact   string `json:"fact"`
 	Name   string `json:"name,omitempty"`
 	Path   string `json:"path,omitempty"`
 	Format string `json:"format,omitempty"`
 	Key    string `json:"key,omitempty"`
+	// Keys names the settings whose values the request asks for. Nothing
+	// else of the configuration is returned.
+	Keys KeyList `json:"keys,omitempty"`
 }
 
 // Validate checks the request against the catalogue: a known fact, exactly the
@@ -268,6 +293,8 @@ func (r FactRequest) Validate() error {
 				v = r.Format
 			case "key":
 				v = r.Key
+			case "keys":
+				v = string(r.Keys)
 			}
 			if v != "" {
 				return fmt.Errorf("fact %q does not take %q", r.Fact, f)
@@ -280,6 +307,11 @@ func (r FactRequest) Validate() error {
 			return fmt.Errorf("fact %q: %w", r.Fact, err)
 		}
 		return nil
+	}
+	if !usesKeys(r.Fact) {
+		if err := unused("keys"); err != nil {
+			return err
+		}
 	}
 	switch r.Fact {
 	case FactUnit, FactProc:
@@ -298,8 +330,29 @@ func (r FactRequest) Validate() error {
 			return fmt.Errorf("fact %q: product %q is not one of %v", r.Fact, r.Name, KnownProducts())
 		}
 		return nil
-	case FactListeners, FactSSHD, FactNginx:
+	case FactListeners, FactSSHD, FactNginx, FactKernel:
 		return unused("name", "path", "format", "key")
+	case FactKmod:
+		if err := unused("path", "format", "key"); err != nil {
+			return err
+		}
+		return wrap(ValidateModuleName(r.Name))
+	case FactIni, FactDirectives, FactXMLConf, FactJSONConf, FactYAMLConf:
+		if err := unused("name", "key"); err != nil {
+			return err
+		}
+		if formats := FormatsOf(r.Fact); !slices.Contains(formats, r.Format) {
+			return fmt.Errorf("fact %q: format must be one of %v, got %q", r.Fact, formats, r.Format)
+		}
+		if err := ValidatePath(r.Path); err != nil {
+			return wrap(err)
+		}
+		return wrap(validateKeys(r))
+	case FactHTTPD, FactPHP:
+		if err := unused("name", "path", "format", "key"); err != nil {
+			return err
+		}
+		return wrap(validateKeys(r))
 	case FactKV:
 		if err := unused("name", "key"); err != nil {
 			return err
@@ -330,9 +383,9 @@ func (r FactRequest) Validate() error {
 // facts that take none.
 func (r FactRequest) Param() string {
 	switch r.Fact {
-	case FactUnit, FactProc, FactProduct:
+	case FactUnit, FactProc, FactProduct, FactKmod:
 		return r.Name
-	case FactKV, FactFile:
+	case FactKV, FactFile, FactIni, FactDirectives, FactXMLConf, FactJSONConf, FactYAMLConf:
 		return r.Path
 	case FactSysctl:
 		return r.Key
@@ -345,6 +398,9 @@ func (r FactRequest) Param() string {
 // "kv:/etc/cups/cups-browsed.conf". The kv format is not part of the identity
 // because facts are keyed by path alone. Two kv requests for one path with
 // different formats conflict and the collector reports that path as unknown.
+// The same holds for the formats of the later facts. Their keys are not part
+// of the identity either: the collector serves the keys of all requests for
+// one path together.
 func (r FactRequest) ID() string {
 	if p := r.Param(); p != "" {
 		return r.Fact + ":" + p
@@ -375,6 +431,16 @@ func (r FactRequest) UnknownPaths() []string {
 		return []string{UnknownProc(r.Name)}
 	case FactProduct:
 		return []string{UnknownProduct(r.Name)}
+	case FactKernel, FactHTTPD, FactPHP:
+		return []string{r.Fact}
+	case FactKmod:
+		var out []string
+		for _, field := range KmodFields() {
+			out = append(out, UnknownKmod(r.Name, field))
+		}
+		return out
+	case FactIni, FactDirectives, FactXMLConf, FactJSONConf, FactYAMLConf:
+		return []string{UnknownConf(r.Fact, r.Path)}
 	}
 	return nil
 }

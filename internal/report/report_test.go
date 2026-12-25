@@ -154,7 +154,7 @@ func TestWriteJSONFromCode(t *testing.T) {
 	if !strings.HasSuffix(out, "}\n") || strings.HasSuffix(out, "\n\n") {
 		t.Error("output must end with exactly one newline")
 	}
-	if !strings.Contains(out, "\n  \"schema_version\": \"1.0\"") {
+	if !strings.Contains(out, "\n  \"schema_version\": \"1.1\"") {
 		t.Errorf("output is not indented with two spaces or lacks schema_version:\n%.200s", out)
 	}
 	if !strings.Contains(out, "Synthetic fixture: <banner> & probe") {
@@ -164,7 +164,7 @@ func TestWriteJSONFromCode(t *testing.T) {
 		t.Errorf("a nil slice was written as null:\n%s", out)
 	}
 	// Normalize ran on the caller's report, as documented.
-	if r.SchemaVersion != model.SchemaVersion || r.Targets[2].Findings == nil || r.Content.DetectionsSkipped == nil {
+	if r.SchemaVersion != model.ReportSchemaVersion || r.Targets[2].Findings == nil || r.Content.DetectionsSkipped == nil {
 		t.Error("WriteJSON did not normalize the report")
 	}
 
@@ -513,7 +513,7 @@ func TestExitCode(t *testing.T) {
 		r := decode(t, in.data)
 		want := model.ExitOK
 		switch in.name {
-		case "report.example", "mixed":
+		case "report.example", "report.rows", "mixed":
 			want = model.ExitFindings
 		}
 		if got := ExitCode(r); got != want {

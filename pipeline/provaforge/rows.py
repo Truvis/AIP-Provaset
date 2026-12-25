@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from . import config, schemas
-from .feeds import alpine, debian, osv, redhat, skip
+from .feeds import alpine, debian, osv, redhat, redhat_vex, skip
 from .feeds import cve as cve_feed
 from .research import (
     KIND_ALPINE,
@@ -20,6 +20,8 @@ from .research import (
     KIND_DEBIAN,
     KIND_OSV,
     KIND_REDHAT,
+    KIND_REDHAT_VEX,
+    VEX_MAJORS,
     Evidence,
     load_evidence,
 )
@@ -48,7 +50,7 @@ def _sort_key(row: dict[str, Any]) -> tuple:
     parts = _release_parts(row["release"])
     order = _DISTRO_ORDER.get(row["distro"], 8)
     specific_first = -len(parts) if row["distro"] == "rhel" else 0
-    return (order, parts[0], specific_first, parts, row["package"])
+    return (order, parts[0], specific_first, parts, row["package"], row.get("module") or "")
 
 
 def _slug(text: str) -> str:
@@ -66,6 +68,8 @@ def assign_ids(rows: list[dict[str, Any]]) -> None:
     used: set[str] = set()
     for row, base in zip(rows, bases):
         candidate = base if bases.count(base) == 1 else f"{base}-{_slug(row['package'])}"
+        if row.get("module"):
+            candidate += "-" + _slug(row["module"].partition(":")[2])
         candidate = candidate[:60] or "row"
         final, counter = candidate, 2
         while final in used:
@@ -121,10 +125,22 @@ def build_rows(evidence: Evidence, scope: Scope) -> dict[str, Any]:
             binaries.setdefault(package, [])
             binaries[package] = sorted(set(binaries[package]) | set(names))
 
-    for item in evidence.items(KIND_REDHAT):
-        new, skips = redhat.rows_from(cve_id, evidence.data(item) or {}, item["url"])
+    vex = evidence.items(KIND_REDHAT_VEX)
+    for item in vex:
+        new, skips = redhat_vex.rows_from(cve_id, evidence.data(item) or {}, item["url"], VEX_MAJORS)
         rows += new
         skipped += skips
+    for item in evidence.items(KIND_REDHAT):
+        new, skips = redhat.rows_from(cve_id, evidence.data(item) or {}, item["url"])
+        if vex:
+            # The VEX document decides about the current major releases, with
+            # module streams. The API still knows the older ones.
+            new = [row for row in new if row["release"].split(".")[0] not in VEX_MAJORS]
+            skips = [s for s in skips if "module stream" not in s["reason"]]
+        rows += new
+        skipped += skips
+    for item in evidence.items(KIND_REDHAT_VEX, status="failed"):
+        skipped.append(skip(redhat_vex.SOURCE_NAME, item["url"], f"could not be read, so the rows come from the API and have no module streams: {item.get('error', '')}"))
 
     alpine_files = [{"url": item["url"], "document": evidence.data(item) or {}} for item in evidence.items(KIND_ALPINE)]
     new, skips = alpine.rows_from(cve_id, alpine_files)

@@ -1,0 +1,261 @@
+"""Large feed files on disk: conditional requests, resuming, size caps.
+
+A file is written as it arrives and never held in memory. A transfer that
+breaks off keeps what it has, and the next request asks for the rest. The
+server is asked with the validators of the last answer, so a file that did
+not change is not sent again.
+
+What this does not do: try again when a site refuses. An answer such as 401,
+403 or 404 ends the attempt with a message, and the old bundles stay.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import time
+from dataclasses import asdict, dataclass
+from email.utils import parsedate_to_datetime
+from pathlib import Path
+from typing import Callable
+
+import httpx
+
+from ..config import HTTP_MAX_REDIRECTS, HTTP_TIMEOUT_SECONDS, USER_AGENT, HostPolicy
+from ..fetch import PURPOSE_FEED, FetchError, check_url, normalise_url
+from ..util import info, rfc3339, sha256_hex, utc_now, write_json
+from .model import FeedError
+
+ATTEMPTS = 4
+LONGEST_WAIT_SECONDS = 120
+
+
+@dataclass(frozen=True)
+class Stored:
+    """A complete file and what the server said about it."""
+
+    url: str
+    file: str
+    sha256: str
+    size: int
+    etag: str
+    last_modified: str  # as the server wrote it, for the next conditional request
+    fetched_at: str
+
+    @property
+    def time(self) -> str:
+        """When the data was last changed, RFC 3339. The time of the download when the server does not say."""
+        try:
+            return rfc3339(parsedate_to_datetime(self.last_modified))
+        except (TypeError, ValueError):
+            return self.fetched_at
+
+
+class _Again(Exception):
+    """Worth another attempt, after wait seconds."""
+
+    def __init__(self, message: str, wait: float) -> None:
+        super().__init__(message)
+        self.wait = wait
+
+
+def _digest(path: Path) -> str:
+    with open(path, "rb") as handle:
+        return hashlib.file_digest(handle, "sha256").hexdigest()
+
+
+class Downloads:
+    """A directory of feed files, one per URL.
+
+    offline answers from the directory only, whatever the age of a file.
+    """
+
+    def __init__(
+        self,
+        directory: Path,
+        *,
+        policy: HostPolicy | None = None,
+        offline: bool = False,
+        transport: httpx.BaseTransport | None = None,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
+        self.directory = Path(directory)
+        self._policy = policy or HostPolicy()
+        self._offline = offline
+        self._sleep = sleep
+        self._client = httpx.Client(
+            timeout=HTTP_TIMEOUT_SECONDS, follow_redirects=False, transport=transport,
+            # Without a coding, so that a transfer can be resumed at a byte.
+            headers={"User-Agent": USER_AGENT, "Accept": "*/*", "Accept-Encoding": "identity"},
+        )
+
+    def close(self) -> None:
+        self._client.close()
+
+    def path(self, stored: Stored) -> Path:
+        return self.directory / stored.file
+
+    # -- the directory ---------------------------------------------------------------
+
+    @staticmethod
+    def file_name(url: str) -> str:
+        """A name with the end of the URL in it, for people and for the reader that looks at the suffix."""
+        tail = re.sub(r"[^A-Za-z0-9._-]+", "-", "-".join(url.split("/")[-2:]))[-80:].lstrip(".-")
+        return f"{sha256_hex(url.encode('utf-8'))[:12]}-{tail}"
+
+    def _stored(self, url: str) -> Stored | None:
+        name = self.file_name(url)
+        try:
+            known = Stored(**json.loads((self.directory / f"{name}.json").read_text(encoding="utf-8")))
+            path = self.directory / name
+            if known.url == url and known.file == name and path.stat().st_size == known.size and _digest(path) == known.sha256:
+                return known
+        except (OSError, ValueError, TypeError):
+            pass
+        return None
+
+    # -- the network -------------------------------------------------------------------
+
+    def get(self, url: str, max_bytes: int, *, sha256: str | None = None) -> Stored:
+        """The current file at url. sha256 is the digest the publisher states, when it states one."""
+        url = normalise_url(url)
+        known = self._stored(url)
+        if self._offline:
+            if known is None:
+                raise FeedError(f"{url} is not in {self.directory}, and offline mode opens no connection")
+        else:
+            self.directory.mkdir(parents=True, exist_ok=True)
+            for attempt in range(1, ATTEMPTS + 1):
+                try:
+                    known = self._request(url, max_bytes, known)
+                    break
+                except FetchError as exc:
+                    raise FeedError(str(exc)) from None
+                except _Again as exc:
+                    if attempt == ATTEMPTS:
+                        raise FeedError(f"{exc}. Gave up after {ATTEMPTS} attempts") from None
+                    info(f"{exc}. Trying again in {exc.wait:.0f} s")
+                    self._sleep(exc.wait)
+        assert known is not None
+        if known.size > max_bytes:
+            raise FeedError(f"{url}: {known.size} bytes is over the cap of {max_bytes}")
+        if sha256 is not None and known.sha256 != sha256.lower():
+            self.forget(known)
+            raise FeedError(f"{url}: the file has sha256 {known.sha256} and its publisher states {sha256}")
+        return known
+
+    def forget(self, stored: Stored) -> None:
+        """Delete a download that cannot be used, so that the next run asks for the whole file and not only for changes."""
+        for name in (stored.file, f"{stored.file}.json"):
+            (self.directory / name).unlink(missing_ok=True)
+
+    def text(self, url: str, max_bytes: int = 64 * 1024) -> str:
+        """A small text file."""
+        try:
+            return self.path(self.get(url, max_bytes)).read_bytes().decode("utf-8")
+        except UnicodeDecodeError:
+            raise FeedError(f"{url} is not text") from None
+
+    def drop_older(self, current: Stored, same_series: str) -> list[str]:
+        """Delete the downloads that current replaces, and return their names.
+
+        For a file whose name changes with every edition: without this each
+        one would stay on disk. same_series is a pattern for the end of the
+        URL. Only files that this class made are looked at, by the form of
+        their name.
+        """
+        name = re.compile(rf"[0-9a-f]{{12}}-[A-Za-z0-9_-]*{same_series}(?:\.sha256)?(?:\.part)?(?:\.json)?")
+        tail = current.file.partition("-")[2]
+        gone = sorted(p.name for p in self.directory.iterdir() if p.is_file() and name.fullmatch(p.name) and tail not in p.name)
+        for old in gone:
+            (self.directory / old).unlink()
+        return gone
+
+    def _request(self, url: str, max_bytes: int, known: Stored | None) -> Stored:
+        part = self.directory / f"{self.file_name(url)}.part"
+        note = self.directory / f"{self.file_name(url)}.part.json"
+        headers: dict[str, str] = {}
+        have = 0
+        try:
+            begun = json.loads(note.read_text(encoding="utf-8"))
+            validator = begun["etag"] if begun["etag"].startswith('"') else begun["last_modified"]
+            if part.stat().st_size and validator:
+                have = part.stat().st_size
+                headers = {"Range": f"bytes={have}-", "If-Range": validator}
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            pass
+        if not have and known is not None:
+            if known.etag:
+                headers["If-None-Match"] = known.etag
+            if known.last_modified:
+                headers["If-Modified-Since"] = known.last_modified
+
+        current = url
+        for _hop in range(HTTP_MAX_REDIRECTS + 1):
+            check_url(current, self._policy, PURPOSE_FEED, redirect=current != url)
+            try:
+                with self._client.stream("GET", current, headers=headers) as response:
+                    if response.status_code in (301, 302, 303, 307, 308) and response.headers.get("location"):
+                        current = normalise_url(str(httpx.URL(current).join(response.headers["location"])))
+                        continue
+                    return self._answer(url, response, have, part, note, max_bytes, known)
+            except httpx.InvalidURL as exc:
+                raise FeedError(f"{current}: redirect to an unusable address: {exc}") from None
+            except httpx.HTTPError as exc:
+                raise _Again(f"{current}: {type(exc).__name__}: {exc}", 5) from None
+        raise FeedError(f"{url}: more than {HTTP_MAX_REDIRECTS} redirects")
+
+    def _answer(self, url: str, response: httpx.Response, have: int, part: Path, note: Path, max_bytes: int, known: Stored | None) -> Stored:
+        status, headers = response.status_code, response.headers
+        if status == 304 and known is not None and not have:
+            return known
+        if status == 416 and have:
+            part.unlink(missing_ok=True)
+            raise _Again(f"{url}: the server cannot continue the transfer, it starts again", 1)
+        if status in (429, 503):
+            wait = headers.get("retry-after", "")
+            seconds = int(wait) if wait.isdigit() else 30
+            if seconds > LONGEST_WAIT_SECONDS:
+                raise FeedError(f"{url}: HTTP {status}, the site asks to wait {seconds} s. Run again later")
+            raise _Again(f"{url}: HTTP {status}", max(seconds, 1))
+        if status in (500, 502, 504):
+            raise _Again(f"{url}: HTTP {status}", 10)
+        if status not in (200, 206):
+            raise FeedError(f"{url}: HTTP {status}")
+        if headers.get("content-encoding", "identity").strip().lower() not in ("", "identity"):
+            raise FeedError(f"{url}: content coding {headers['content-encoding'][:40]!r} was not asked for")
+
+        total: int | None = None
+        if status == 206:
+            match = re.fullmatch(r"bytes ([0-9]+)-[0-9]+/([0-9]+)", headers.get("content-range", "").strip())
+            if not have or match is None or int(match.group(1)) != have:
+                part.unlink(missing_ok=True)
+                raise _Again(f"{url}: the server sent another part than the one asked for, the transfer starts again", 1)
+            total = int(match.group(2))
+        else:
+            have = 0
+            if headers.get("content-length", "").isdigit():
+                total = int(headers["content-length"])
+        if total is not None and total > max_bytes:
+            raise FeedError(f"{url}: {total} bytes is over the cap of {max_bytes}")
+        if status == 200:
+            write_json(note, {"etag": headers.get("etag", ""), "last_modified": headers.get("last-modified", "")})
+        with open(part, "ab" if have else "wb") as handle:
+            for chunk in response.iter_raw():
+                have += len(chunk)
+                if have > max_bytes:
+                    break
+                handle.write(chunk)
+        if have > max_bytes:
+            part.unlink(missing_ok=True)
+            raise FeedError(f"{url}: the body is over the cap of {max_bytes} bytes")
+        if total is not None and have != total:
+            raise _Again(f"{url}: {have} of {total} bytes arrived", 5)
+        begun = json.loads(note.read_text(encoding="utf-8"))
+        name = self.file_name(url)
+        stored = Stored(url=url, file=name, sha256=_digest(part), size=have, etag=begun["etag"], last_modified=begun["last_modified"], fetched_at=rfc3339(utc_now()))
+        part.replace(self.directory / name)
+        write_json(self.directory / f"{name}.json", asdict(stored))
+        note.unlink(missing_ok=True)
+        return stored

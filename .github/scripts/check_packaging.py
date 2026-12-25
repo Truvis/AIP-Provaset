@@ -4,9 +4,10 @@
 Run from anywhere:  python3 .github/scripts/check_packaging.py   (or: make check-packaging)
                     python3 .github/scripts/check_packaging.py --root <other tree>
 
-It reads files and runs "make -n" (a dry run that executes no recipe). It
-builds nothing, starts no container and contacts no network. It exits
-non-zero when a check fails.
+It reads files and runs "make -n" (a dry run that executes no recipe), "sh -n"
+(reads a script and executes nothing) and shellcheck. It builds nothing,
+starts no container and contacts no network. It exits non-zero when a check
+fails.
 
 What it checks:
   dockerfile   multi-stage, static build, non-root, healthcheck, labels,
@@ -14,6 +15,9 @@ What it checks:
                the build context that .dockerignore allows
   compose      every compose file: command, hardening, memory limit, the mounts
   examples     the example configurations use only documented keys
+  scripts      every script in scripts/: mode, first line, "set -eu", help,
+               syntax, the switches and habits that no script may have, and
+               the helper image. Runs shellcheck when it is installed
   workflows    triggers, least-privilege permissions, pinned actions, where
                each secret may appear, what may run next to the signing key
   locks        the pinned Python packages of the workflows with a secret
@@ -85,6 +89,7 @@ REQUIRED_FILES = [
     "docs/SECURITY.md",
     "docs/RUNBOOK.md",
     "docs/LIMITS.md",
+    "docs/VM_TESTING.md",
     "examples/README.md",
     "examples/provaset.yaml",
     "examples/host-rootfs/docker-compose.yml",
@@ -105,6 +110,7 @@ DOC_FILES = [
     "docs/SECURITY.md",
     "docs/RUNBOOK.md",
     "docs/LIMITS.md",
+    "docs/VM_TESTING.md",
     "examples/README.md",
 ]
 
@@ -136,7 +142,7 @@ def owned_text_files() -> list[str]:
         "README.md",
     ]
     out += [f for f in DOC_FILES if f not in out]
-    for base in ("examples", ".github"):
+    for base in ("examples", "scripts", ".github"):
         out += listed_files(base)
     return [f for f in out if exists(f)]
 
@@ -413,6 +419,101 @@ def check_configs() -> None:
 
 
 # --------------------------------------------------------------------------
+# Scripts for the person who installs and tries the scanner
+# --------------------------------------------------------------------------
+
+SCRIPT_DIR = "scripts"
+SCRIPT_NAMES = [
+    "check-machine.sh", "collect-results.sh", "install.sh", "prepare-target.sh", "scan-image.sh", "scan-ssh.sh",
+    "scan-this-machine.sh", "scan-web.sh", "start-console.sh", "start-test-targets.sh", "stop-console.sh",
+    "stop-test-targets.sh", "update-content.sh",
+]
+# What no script may contain, whatever the reason.
+SCRIPT_NEVER = [
+    (re.compile(r"\b(curl|wget)\b[^\n]*\|\s*(sudo\s+)?(env\s+)?(ba|da)?sh\b"), "pipes a download into a shell"),
+    (re.compile(r"\bcurl\b[^\n]*\s(-[a-zA-Z]*k[a-zA-Z]*|--insecure)\b"), "downloads without checking the certificate"),
+    (re.compile(r"--no-check-certificate|--allow-unauthenticated|--allow-insecure-repositories|--force-yes|trusted=yes|--no-gpg-check|--nosignature", re.I),
+     "switches the check of a package or certificate off"),
+    (re.compile(r"--ssh-insecure-host-key|--probe-insecure-tls|--allow-unsigned|--accept-unverified-previous"), "switches a check of the scanner off"),
+    (re.compile(r"StrictHostKeyChecking|UserKnownHostsFile", re.I), "changes how a host key is checked"),
+    (re.compile(r"--privileged|--cap-add|docker\.sock"), "gives a container rights on the machine"),
+    (re.compile(r"NOPASSWD|usermod\s+-aG\s+docker"), "gives an account the rights of an administrator"),
+    (re.compile(r"chmod\s+(-R\s+)?(0?777|a\+rwx|o\+w)"), "opens files to everybody"),
+    (re.compile(r"\beval\b"), "uses eval"),
+    (re.compile(r"\brm\s+-[a-z]*r[a-z]*f?\s+(--\s+)?(/|~|\$HOME|\"\$HOME\"|\"?\$DATA_DIR\"?|\"?\$PROJECT_DIR\"?)(\s|$)"), "removes a whole home, data or project directory"),
+]
+# None when it is not installed. The self-test sets it to None for most cases,
+# because one run takes seconds.
+SHELLCHECK = shutil.which("shellcheck")
+SHELLCHECK_ARGS = ["--external-sources", "--source-path=SCRIPTDIR"]
+
+
+def check_scripts() -> None:
+    found = sorted(rel.split("/", 1)[1] for rel in listed_files(SCRIPT_DIR) if re.match(rf"^{SCRIPT_DIR}/[^/]+\.sh$", rel))
+    check(found == SCRIPT_NAMES, f"scripts: expected {SCRIPT_NAMES}, found {found}")
+    guide = read("docs/VM_TESTING.md") if exists("docs/VM_TESTING.md") else ""
+    shell_files = [f"{SCRIPT_DIR}/{name}" for name in found]
+    libraries = [rel for rel in listed_files(f"{SCRIPT_DIR}/lib") if rel.endswith(".sh")]
+
+    for rel in shell_files:
+        text = read(rel)
+        name = rel.split("/")[-1]
+        check((ROOT / rel).stat().st_mode & 0o111 == 0o111, f"{rel}: is not executable")
+        check(text.startswith("#!/bin/sh\n# "), f"{rel}: must start with #!/bin/sh and a comment that says what it does")
+        check(re.search(r"^set -eu$", text, re.M) is not None, f"{rel}: set -eu is missing")
+        block = text.split("\n", 1)[1].split("\nset -eu\n")[0]
+        check(all(line.startswith("#") for line in block.splitlines()), f"{rel}: only the help text may stand before set -eu")
+        for needed in ("--help", "Exit code"):
+            check(needed in block, f"{rel}: the help text does not mention: {needed}")
+        check("-h | --help)" in text, f"{rel}: has no --help")
+        check(f"{SCRIPT_DIR}/{name}" in guide, f"docs/VM_TESTING.md: does not mention {SCRIPT_DIR}/{name}")
+        if name != "prepare-target.sh":  # it is copied to another machine alone
+            check('. "$SCRIPTS_DIR/lib/common.sh"' in text, f"{rel}: must use lib/common.sh")
+    check("lib/common.sh" not in read(f"{SCRIPT_DIR}/prepare-target.sh"), f"{SCRIPT_DIR}/prepare-target.sh: must work as a single file")
+
+    for rel in shell_files + libraries:
+        lines = re.sub(r"\\\n", " ", read(rel)).splitlines()  # a continued command is one line
+        for pattern, what in SCRIPT_NEVER:
+            hits = [line.strip()[:80] for line in lines if pattern.search(line)]
+            check(not hits, f"{rel}: {what}: {hits[:1]}")
+        if not rel.endswith("/update-content.sh"):
+            check("--allow-unreviewed" not in read(rel), f"{rel}: only update-content.sh may sign detections that no person has reviewed")
+        shell = shutil.which("sh")
+        if shell:
+            proc = subprocess.run([shell, "-n", str(ROOT / rel)], capture_output=True, text=True, timeout=60)
+            check(proc.returncode == 0, f"{rel}: syntax: {proc.stderr.strip()[:200]}")
+    check("9DC858229FC7DD38854AE2D88D81803C0EBFCD88" in read(f"{SCRIPT_DIR}/install.sh"), f"{SCRIPT_DIR}/install.sh: must compare the key of the Docker repository with its fingerprint")
+
+    # Every script that the guide or the README tells a person to start exists.
+    for rel in ("docs/VM_TESTING.md", "README.md"):
+        if exists(rel):
+            for name in sorted(set(re.findall(rf"\b{SCRIPT_DIR}/([a-z-]+\.sh)\b", read(rel)))):
+                check(exists(f"{SCRIPT_DIR}/{name}"), f"{rel}: names {SCRIPT_DIR}/{name}, which does not exist")
+
+    # The helper image: nothing but pinned packages, never root, a closed build context.
+    ins = parse_dockerfile(read(f"{SCRIPT_DIR}/tools/Dockerfile"))
+    users = [a.split(":")[0] for n, a in ins if n == "USER"]
+    check(bool(users) and users[-1].isdigit() and users[-1] != "0", f"{SCRIPT_DIR}/tools/Dockerfile: USER must be a numeric id that is not 0")
+    for n, a in ins:
+        if n == "RUN" and re.search(r"\bpip\b.*\binstall\b", a):
+            check("--require-hashes" in a and "-r /opt/provaset/requirements.lock" in a, f"{SCRIPT_DIR}/tools/Dockerfile: packages must be installed from the lock file with hashes")
+        check(n != "ADD", f"{SCRIPT_DIR}/tools/Dockerfile: ADD is not used (COPY only)")
+        if n == "COPY" and "--from=" not in a:
+            for src in a.split()[:-1]:
+                check(exists(src.rstrip("/")) or src.startswith("pipeline/provaforge"), f"{SCRIPT_DIR}/tools/Dockerfile: COPY source {src} does not exist in the repository")
+    ignore = [ln.strip() for ln in read(f"{SCRIPT_DIR}/tools/Dockerfile.dockerignore").splitlines() if ln.strip() and not ln.startswith("#")]
+    check(bool(ignore) and ignore[0] == "*", f"{SCRIPT_DIR}/tools/Dockerfile.dockerignore: must start by excluding everything")
+    check("**/*.private.json" in ignore, f"{SCRIPT_DIR}/tools/Dockerfile.dockerignore: must keep private keys out")
+
+    if SHELLCHECK is None:
+        note("shellcheck is not installed: the scripts were not linted")
+        return
+    for rel in shell_files + libraries:
+        proc = subprocess.run([SHELLCHECK, *SHELLCHECK_ARGS, "--format=gcc", str(ROOT / rel)], capture_output=True, text=True, timeout=120)
+        check(proc.returncode == 0, f"{rel}: shellcheck: {proc.stdout.strip()[:400]}")
+
+
+# --------------------------------------------------------------------------
 # Workflows
 # --------------------------------------------------------------------------
 
@@ -514,7 +615,8 @@ def check_workflows() -> None:
         check("pull_request" in on and "push" in on, "ci.yml: must run on push and pull_request")
         for needle, what in (("go build ./...", "Go build"), ("make vet", "go vet"), ("go test", "Go tests"),
                              ("make pytest", "Python tests"), ("make lint-content", "content lint"),
-                             ("make docker", "Docker build"), ("make check-packaging", "packaging check")):
+                             ("make docker", "Docker build"), ("make check-packaging", "packaging check"),
+                             ("make check-scripts", "script tests")):
             check(needle in text, f"ci.yml: {what} step is missing ({needle})")
         for _job_name, job in doc["jobs"].items():
             check(not job.get("permissions"), "ci.yml: no job may widen the read-only permissions")
@@ -544,7 +646,8 @@ def check_workflows() -> None:
         on = triggers(doc)
         check(set(on) == {"push", "workflow_dispatch"}, f"content-release.yml: triggers must be push and workflow_dispatch, found {sorted(map(str, on))}")
         push = on.get("push") or {}
-        check(push.get("paths") == ["content/detections/**"], f"content-release.yml: push must be limited to content/detections/**, found {push.get('paths')}")
+        check(push.get("paths") == ["content/detections/**", "content/platforms.json"],
+              f"content-release.yml: push must be limited to content/detections/** and content/platforms.json, found {push.get('paths')}")
         check(push.get("branches") == ["main"], f"content-release.yml: push must be limited to the default branch, found {push.get('branches')}")
         check((doc.get("concurrency") or {}).get("cancel-in-progress") is False, "content-release.yml: runs must be serialised")
         jobs = doc.get("jobs") or {}
@@ -554,6 +657,7 @@ def check_workflows() -> None:
             sign_runs = "\n".join(str(s.get("run", "")) for s in sign["steps"])
 
             cond = " ".join(str(index.get("if", "")).split())
+            check("vars.PROVAFORGE_RELEASE_ENABLED == 'true'" in cond, "content-release.yml: the repository variable switch is missing")
             check("default_branch" in cond, "content-release.yml: the job must be limited to the default branch")
             check("github-actions[bot]" in cond, "content-release.yml: the job must skip pushes made by the Actions bot")
             check(sign.get("needs") == "index" and "if" not in sign, "content-release.yml: sign must depend on index and on nothing that overrides it")
@@ -573,6 +677,12 @@ def check_workflows() -> None:
             check(len(installs) == 1 and installs[0].endswith("pipeline/requirements-signing.lock"),
                   "content-release.yml: the sign job may install pipeline/requirements-signing.lock only")
             check("python -m provaforge.signing" in sign_runs, "content-release.yml: the sign job must sign with provaforge.signing")
+            # What may be revoked comes from the person who started the run, never from the index job.
+            signing = next((s for s in sign["steps"] if "python -m provaforge.signing" in str(s.get("run", ""))), {})
+            named = signing.get("env") or {}
+            check(named.get("IN_REVOKE") == "${{ inputs.revoke }}" and named.get("IN_UNREVOKE") == "${{ inputs.unrevoke }}"
+                  and '--revoke "$IN_REVOKE"' in sign_runs and '--unrevoke "$IN_UNREVOKE"' in sign_runs and "needs." not in json.dumps(signing),
+                  "content-release.yml: the signer must get the ids to revoke and to restore from the inputs of the run")
 
             order = [str(s.get("run", "")) for s in index["steps"]]
             lint = next((n for n, r in enumerate(order) if "make lint-content" in r), None)
@@ -613,8 +723,8 @@ def check_workflows() -> None:
 
 MAKE_TARGETS = [
     "all", "build", "test", "vet", "fmt-check", "schema-check", "lint-content", "pytest",
-    "dev-keys", "content-release-dev", "docker", "e2e", "demo", "clean",
-    "lint-examples", "check-packaging", "content-release", "content-release-index", "lock", "content-draft", "content-publish", "help",
+    "dev-keys", "content-release-dev", "docker", "e2e", "e2e-detections", "e2e-coverage", "demo", "clean",
+    "lint-examples", "check-packaging", "check-scripts", "content-release", "content-release-index", "content-bundle", "lock", "content-draft", "content-publish", "help",
 ]
 
 
@@ -691,7 +801,7 @@ README_PHRASES = ["What this is", "What this is not", "Quick start", "make build
 # Top-level directories whose contents other builders own. A path under one
 # of these that does not exist yet is reported as a note, not a failure.
 OTHER_OWNERS = ("lab/", "pipeline/", "content/", "internal/", "cmd/", "bin/")
-PATH_IN_TICKS = re.compile(r"`((?:docs|examples|schema|content|internal|cmd|lab|pipeline|\.github)/[A-Za-z0-9_./-]+)`")
+PATH_IN_TICKS = re.compile(r"`((?:docs|examples|scripts|schema|content|internal|cmd|lab|pipeline|\.github)/[A-Za-z0-9_./-]+)`")
 MD_LINK = re.compile(r"\[[^\]]+\]\(([^)\s#]+)(?:#[^)]*)?\)")
 FENCE = re.compile(r"^```([A-Za-z0-9_-]*)\n(.*?)^```", re.M | re.S)
 
@@ -886,6 +996,7 @@ SECTIONS = [
     ("dockerfile", check_dockerfile),
     ("compose", check_compose),
     ("examples", check_configs),
+    ("scripts", check_scripts),
     ("workflows", check_workflows),
     ("makefile", check_makefile),
     ("worked example", check_worked_example),

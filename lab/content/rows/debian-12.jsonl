@@ -1,0 +1,7 @@
+{"kind":"rows","schema_version":"1.0","distro":"debian","release":"12","ecosystem":"deb","package_kind":"source","feed":"debian-security-tracker","feed_time":"2026-12-25T00:00:00Z","url":"https://security-tracker.debian.org/tracker/{id}","licence":"unstated"}
+{"package":"coreutils","unfixed":["2016-2781"]}
+{"package":"linux","fixed":{"6.1.76-1":["2024-1086"],"6.1.94-1":["2024-38624"]}}
+{"package":"openssh","fixed":{"1:9.2p1-2+deb12u3":["2024-6387"],"1:9.2p1-2+deb12u5":["2025-26465"]},"not_affected":["2026-123158"]}
+{"package":"openssl","fixed":{"3.0.13-1~deb12u1":["2023-6129"],"3.0.14-1~deb12u2":["2024-6119"]}}
+{"package":"pam","undetermined":["2025-8941"]}
+{"package":"xz-utils","fixed":{"5.4.1-1":["2025-31115"]}}

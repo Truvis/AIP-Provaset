@@ -1,0 +1,3 @@
+{
+  "proxies": {"https-proxy": "http://lab:PROVASET-LAB-MARKER@proxy.example:3128"}
+}

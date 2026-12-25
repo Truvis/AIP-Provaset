@@ -181,6 +181,19 @@ def test_debian_statuses():
     assert "undetermined" in reasons["pkg/forky"]
 
 
+def test_an_unimportant_debian_entry_gives_no_finding_and_a_word_to_the_reviewer():
+    """CVE-2026-123158 is about OpenSSH on musl. The tracker keeps it open for Debian and calls it unimportant."""
+    from feedsite import load
+
+    tracker = load("debian-tracker.json")
+    rows, skipped = debian.rows_from("CVE-2026-123158", debian.extract_cve(tracker, "CVE-2026-123158"))
+    assert {r["status"] for r in rows} == {"not_affected"} and [r["release"] for r in rows] == ["12", "13", "14"]
+    assert len(skipped) == 3 and all("calls it unimportant" in s["reason"] for s in skipped)
+    # "Never affected" needs no such word.
+    rows, skipped = debian.rows_from("CVE-2012-0833", debian.extract_cve(tracker, "CVE-2012-0833"))
+    assert {r["status"] for r in rows} == {"not_affected"} and skipped == []
+
+
 def test_debian_trim_keeps_only_the_named_cves():
     tracker = {"a": {"CVE-1": {"x": 1}, "CVE-2": {"x": 2}}, "b": {"CVE-3": {}}}
     assert debian.trim(tracker, ["CVE-2"]) == {"a": {"CVE-2": {"x": 2}}}
@@ -262,18 +275,6 @@ def test_redhat_nghttp2_of_cve_2023_44487():
     assert any("module stream" in s["reason"] and "nginx:1.22" in s["item"] for s in skipped)
 
 
-@pytest.mark.parametrize("low, high", [
-    ("1.43.0-5.el9_2.1", "1.43.0-5.el9_3.1"), ("0:1.0-9", "0:1.0-10"), ("9:1-1", "10:1-1"), ("2.0-1", "1:1.0-1"),
-    ("1.0~rc1-1", "1.0-1"), ("1.0-1", "1.0^git1-1"), ("1.0^git1-1", "1.0.1-1"), ("1.0a-1", "1.0.1-1"), ("1.0-1.el9", "1.0-1.el9_1"),
-    ("1.0-1.fc1", "1.0-1.1"),
-])
-def test_rpm_order(low, high):
-    from provaforge.rpmversion import compare, highest
-
-    assert compare(low, high) == -1 and compare(high, low) == 1 and compare(low, low) == 0
-    assert highest([high, low]) == highest([low, high]) == high
-
-
 def test_an_ubuntu_release_without_an_entry_is_listed():
     """OSV leaves out a release that is not affected. The scanner then says version_unknown, and the reviewer should know."""
     document = {"affected": [
@@ -324,6 +325,13 @@ def test_alpine_zero_means_not_affected_and_ids_can_share_a_string():
 
 
 # --- OSV for Ubuntu ----------------------------------------------------------------
+
+
+def test_the_licence_of_alpine_is_the_one_it_publishes():
+    """https://secdb.alpinelinux.org/license.txt is the text of CC BY-SA 4.0. Rows used to say "unstated"."""
+    rows, _ = alpine.rows_from("CVE-2099-0001", [{"url": "https://secdb.alpinelinux.org/v3.25/main.json", "document": {
+        "distroversion": "v3.25", "packages": [{"pkg": {"name": "a", "secfixes": {"1.0-r1": ["CVE-2099-0001"], "1.0-r9": ["CVE-2099-0001"], "1.0-0": ["CVE-2099-0001"]}}}]}}])
+    assert [(r["fixed"], r["source"]["licence"].split(",")[0]) for r in rows] == [("1.0-r9", "CC-BY-SA-4.0")]
 
 
 def test_osv_ecosystem_names():

@@ -1,0 +1,198 @@
+{
+  "schema_version": "1.0",
+  "id": "PROVASET-LAB-KMOD-TIPC",
+  "aliases": [],
+  "title": "The kernel module tipc can be loaded",
+  "summary": "Reads the state of a module that modprobe does not load. Made for the lab: it describes no real flaw and is never released.",
+  "severity": {
+    "label": "medium"
+  },
+  "kev": false,
+  "references": [
+    {
+      "url": "https://example.com/provaset-lab",
+      "kind": "other"
+    }
+  ],
+  "applicability": {
+    "rows": [
+      {
+        "id": "debian-12",
+        "ecosystem": "deb",
+        "distro": "debian",
+        "release": "12",
+        "package": "linux-base",
+        "package_kind": "source",
+        "introduced": null,
+        "fixed": "2:99-1",
+        "status": "fixed",
+        "source": {
+          "name": "provaset-lab",
+          "url": "https://example.com/provaset-lab",
+          "licence": "none, invented for the lab"
+        }
+      }
+    ]
+  },
+  "requires": [
+    {
+      "fact": "kmod",
+      "name": "tipc"
+    }
+  ],
+  "exposure": {
+    "expr": "kmod_usable(\"tipc\")",
+    "description": "The kernel module tipc can be loaded",
+    "origin": "model",
+    "evidence": [
+      {
+        "quote": "Invented for the lab of Provaset. It describes no real flaw.",
+        "url": "https://example.com/provaset-lab"
+      }
+    ]
+  },
+  "mitigations": [],
+  "probes": [],
+  "validation": {
+    "tier": "T3",
+    "may_lower": false,
+    "fixtures": [],
+    "approved_by": []
+  },
+  "provenance": {
+    "authored_by": "human",
+    "pipeline_version": null,
+    "model": null,
+    "reviewed_by": [],
+    "sources": [
+      {
+        "url": "https://example.com/provaset-lab",
+        "sha256": null,
+        "fetched_at": null
+      }
+    ]
+  },
+  "tests": [
+    {
+      "name": "the risky setting",
+      "facts": {
+        "os": {
+          "id": "debian",
+          "version_id": "12",
+          "family": "debian"
+        },
+        "pkg": {
+          "linux-base": {
+            "version": "1.0-1",
+            "manager": "dpkg",
+            "arch": "amd64"
+          }
+        },
+        "kmod": {
+          "tipc": {
+            "loaded": false,
+            "builtin": false,
+            "available": true,
+            "blocked": false,
+            "blacklisted": false
+          }
+        }
+      },
+      "unknown": [],
+      "expect": {
+        "verdict": "exposed",
+        "basis": "condition_met"
+      }
+    },
+    {
+      "name": "a fixed version",
+      "facts": {
+        "os": {
+          "id": "debian",
+          "version_id": "12",
+          "family": "debian"
+        },
+        "pkg": {
+          "linux-base": {
+            "version": "2:99-1",
+            "manager": "dpkg",
+            "arch": "amd64"
+          }
+        },
+        "kmod": {
+          "tipc": {
+            "loaded": false,
+            "builtin": false,
+            "available": true,
+            "blocked": false,
+            "blacklisted": false
+          }
+        }
+      },
+      "unknown": [],
+      "expect": {
+        "verdict": "not_affected",
+        "basis": "version"
+      }
+    },
+    {
+      "name": "the safe setting",
+      "facts": {
+        "os": {
+          "id": "debian",
+          "version_id": "12",
+          "family": "debian"
+        },
+        "pkg": {
+          "linux-base": {
+            "version": "1.0-1",
+            "manager": "dpkg",
+            "arch": "amd64"
+          }
+        },
+        "kmod": {
+          "tipc": {
+            "loaded": false,
+            "builtin": false,
+            "available": true,
+            "blocked": true,
+            "blacklisted": false
+          }
+        }
+      },
+      "unknown": [],
+      "expect": {
+        "verdict": "affected_not_exposed",
+        "basis": "precondition_false"
+      }
+    },
+    {
+      "name": "the setting could not be read",
+      "facts": {
+        "os": {
+          "id": "debian",
+          "version_id": "12",
+          "family": "debian"
+        },
+        "pkg": {
+          "linux-base": {
+            "version": "1.0-1",
+            "manager": "dpkg",
+            "arch": "amd64"
+          }
+        }
+      },
+      "unknown": [
+        "kmod.tipc.loaded",
+        "kmod.tipc.builtin",
+        "kmod.tipc.available",
+        "kmod.tipc.blocked",
+        "kmod.tipc.blacklisted"
+      ],
+      "expect": {
+        "verdict": "affected_exposure_unknown",
+        "basis": "exposure_unknown"
+      }
+    }
+  ]
+}

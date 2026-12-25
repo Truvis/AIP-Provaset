@@ -1,0 +1,30 @@
+# settings-off: the installation of settings-on with settings that close what the lab
+# detections look for. Nothing is started.
+#
+#
+# Every field that holds a secret has the marker PROVASET-LAB-MARKER in it.
+# The harness looks for the marker in everything the scanner writes.
+#
+# Apache, nginx, PHP, Redis, Postfix and the configuration of Samba come from
+# their packages. Tomcat is the release of the Apache Software Foundation,
+# unpacked to /opt/tomcat as an administrator does it, without a Java runtime.
+# Docker and MongoDB are not installed: only their configuration files are
+# there. The scanner reads files, so it cannot tell.
+#
+# Build context is lab/fixtures:
+#   docker build -f lab/fixtures/settings/Dockerfile.off lab/fixtures
+FROM debian:bookworm-20240612-slim@sha256:67f3931ad8cb1967beec602d8c0506af1e37e8d73c2a0b38b181ec5d8560d395
+
+ARG SNAPSHOT=20240620T000000Z
+
+RUN --mount=type=secret,id=lab_ca,target=/run/lab/ca.crt,mode=0444 \
+    --mount=type=bind,source=common/apt-snapshot.sh,target=/run/lab/apt-snapshot.sh \
+    --mount=type=bind,source=settings/tomcat.sh,target=/run/lab/tomcat.sh \
+    sh /run/lab/apt-snapshot.sh bookworm "$SNAPSHOT" \
+        apache2 nginx-light postfix redis-server samba-common php8.2-fpm php8.2-cli curl \
+ && sh /run/lab/tomcat.sh 10.1.24 793802f5cbbc0c4f722d3c63b52323df7ca37846445c254edcaaa7702fd71cf72aa9506b2b2c59322b9635e25f69913aa1b223098d9b4f1426f5f5447dd78ff3 \
+ && a2enmod -q rewrite proxy proxy_http
+
+COPY settings/off/ /
+
+CMD ["sleep", "infinity"]

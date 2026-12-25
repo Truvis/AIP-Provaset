@@ -1,0 +1,31 @@
+Name        : nodejs-nodemon
+Version     : 3.0.1
+Release     : 1.module+el8.10.0+23091+f8fc3a53
+Architecture: noarch
+Install Date: Wed Jun 18 09:11:43 2025
+Group       : Unspecified
+Size        : 928801
+License     : MIT
+Signature   : RSA/SHA256, Thu May 15 08:12:19 2025, Key ID 199e2f91fd431d51
+Source RPM  : nodejs-nodemon-3.0.1-1.module+el8.10.0+23091+f8fc3a53.src.rpm
+Build Date  : Fri May  9 13:24:09 2025
+Build Host  : ppc64le-17.build.eng.rdu2.redhat.com
+Relocations : (not relocatable)
+Packager    : Red Hat, Inc. <http://bugzilla.redhat.com/bugzilla>
+Vendor      : Red Hat, Inc.
+URL         : https://www.npmjs.com/package/nodemon
+Summary     : Simple monitor script for use during development of a node.js app
+Description :
+Simple monitor script for use during development of a node.js app.
+
+For use during development of a node.js based application.
+
+nodemon will watch the files in the directory in which nodemon
+was started, and if any files change, nodemon will automatically
+restart your node application.
+
+nodemon does not require any changes to your code or method of
+development. nodemon simply wraps your node application and keeps
+an eye on any files that have changed. Remember that nodemon is a
+replacement wrapper for node, think of it as replacing the word "node"
+on the command line when you run your script.

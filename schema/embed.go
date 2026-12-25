@@ -1,9 +1,9 @@
-// Package schema embeds the four JSON Schemas (draft 2020-12) that define the
+// Package schema embeds the JSON Schemas (draft 2020-12) that define the
 // provaset document formats, and validates documents against them.
 //
 // The schemas refer to each other by relative $ref (for example the detection
 // schema uses facts.schema.json for embedded test facts), so a validator must
-// register all four under their $id before compiling any of them. Validate and
+// register all of them under their $id before compiling any of them. Validate and
 // Compiled do that for Go callers. docs/API.md shows the same for Python.
 package schema
 
@@ -21,6 +21,7 @@ const (
 	IndexID     = BaseURL + "index.schema.json"
 	FactsID     = BaseURL + "facts.schema.json"
 	ReportID    = BaseURL + "report.schema.json"
+	BundleID    = BaseURL + "bundle.schema.json"
 )
 
 // References to definitions that have no schema file of their own.
@@ -31,6 +32,11 @@ const (
 	FactRequestRef = FactsID + "#/$defs/fact_request"
 	ProbeRef       = DetectionID + "#/$defs/probe"
 	FindingRef     = ReportID + "#/$defs/finding"
+	RowsHeaderRef  = BundleID + "#/$defs/rows_header"
+	RowsLineRef    = BundleID + "#/$defs/rows_line"
+	MetaHeaderRef  = BundleID + "#/$defs/meta_header"
+	MetaLineRef    = BundleID + "#/$defs/meta_line"
+	SignalsRef     = BundleID + "#/$defs/signals"
 )
 
 // Detection is schema/detection.schema.json (SPEC section 3 and 6).
@@ -53,6 +59,14 @@ var Facts []byte
 //go:embed report.schema.json
 var Report []byte
 
+// Bundle is schema/bundle.schema.json (SPEC section 7.1). It describes the
+// lines inside a bundle file. The engine reads bundles with its own strict
+// parser (internal/rows), because a schema check per line would take longer
+// than the rest of the load. Tests keep the two in step.
+//
+//go:embed bundle.schema.json
+var Bundle []byte
+
 // All returns the embedded schemas keyed by $id.
 func All() map[string][]byte {
 	return map[string][]byte{
@@ -60,5 +74,6 @@ func All() map[string][]byte {
 		IndexID:     Index,
 		FactsID:     Facts,
 		ReportID:    Report,
+		BundleID:    Bundle,
 	}
 }

@@ -1,0 +1,24 @@
+Name        : nodejs
+Epoch       : 1
+Version     : 18.20.8
+Release     : 1.module+el8.10.0+23091+f8fc3a53
+Architecture: x86_64
+Install Date: Wed Jun 18 09:11:43 2025
+Group       : Development/Languages
+Size        : 51396986
+License     : MIT and ASL 2.0 and ISC and BSD
+Signature   : RSA/SHA256, Thu May 15 08:12:40 2025, Key ID 199e2f91fd431d51
+Source RPM  : nodejs-18.20.8-1.module+el8.10.0+23091+f8fc3a53.src.rpm
+Build Date  : Fri May  9 11:31:17 2025
+Build Host  : x86-64-03.build.eng.rdu2.redhat.com
+Relocations : (not relocatable)
+Packager    : Red Hat, Inc. <http://bugzilla.redhat.com/bugzilla>
+Vendor      : Red Hat, Inc.
+URL         : http://nodejs.org/
+Summary     : JavaScript runtime
+Description :
+Node.js is a platform built on Chrome's JavaScript runtime
+for easily building fast, scalable network applications.
+Node.js uses an event-driven, non-blocking I/O model that
+makes it lightweight and efficient, perfect for data-intensive
+real-time applications that run across distributed devices.

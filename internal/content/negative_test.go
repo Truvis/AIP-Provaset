@@ -729,9 +729,9 @@ func TestNegativeEntryPathEscapesContentBase(t *testing.T) {
 
 func TestNegativeMinEngineTooNew(t *testing.T) {
 	f := withGoodV1(t)
-	f.publish(2, threeDetections(t), func(idx *model.Index) { idx.MinEngine = "0.2.0" })
+	f.publish(2, threeDetections(t), func(idx *model.Index) { idx.MinEngine = "0.3.0" })
 	err := f.rejectedPull(ErrEngineTooOld)
-	if !strings.Contains(err.Error(), "0.2.0") || !strings.Contains(err.Error(), model.EngineVersion) {
+	if !strings.Contains(err.Error(), "0.3.0") || !strings.Contains(err.Error(), model.EngineVersion) {
 		t.Errorf("error does not name both versions: %v", err)
 	}
 	if v := f.activeVersion(); v != 1 {

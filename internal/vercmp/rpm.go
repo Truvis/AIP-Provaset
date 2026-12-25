@@ -2,6 +2,8 @@ package vercmp
 
 import (
 	"errors"
+	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -204,4 +206,27 @@ func alphaPrefix(s string) int {
 		i++
 	}
 	return i
+}
+
+// elTag matches the part of an rpm release that names the minor release of
+// Enterprise Linux it was built for: el9_4 in 38.el9_4.1, el8.10.0 in
+// 1.module+el8.10.0+22195+c221878e. A build from the start of a minor release
+// has none.
+var elTag = regexp.MustCompile(`\.(?:module\+)?el([0-9]{1,3})[_.]([0-9]{1,3})(?:[^0-9]|$)`)
+
+// LaterMinor reports whether an rpm was built for a later minor release of
+// Enterprise Linux than release, for example 8.7p1-43.el9_5 on "9.4". It is
+// false when the version does not tell and when release has no minor part.
+func LaterMinor(release, version string) bool {
+	major, minor, ok := strings.Cut(release, ".")
+	m := elTag.FindStringSubmatch(version)
+	if !ok || m == nil || m[1] != major {
+		return false
+	}
+	want, err := strconv.Atoi(minor)
+	if err != nil {
+		return false
+	}
+	have, err := strconv.Atoi(m[2])
+	return err == nil && have > want
 }

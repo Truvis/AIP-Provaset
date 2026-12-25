@@ -25,8 +25,98 @@ type Index struct {
 	// MinEngine is the lowest engine version that may load this content.
 	MinEngine string       `json:"min_engine"`
 	Entries   []IndexEntry `json:"entries"`
-	// Revoked lists detection ids that must not be loaded.
+	// Bundles lists the files with rows, titles and signals from public
+	// feeds (SPEC section 7.1). Schema version 1.1.
+	Bundles []Bundle `json:"bundles,omitempty"`
+	// Revoked lists detection ids that must not be loaded. They hold for
+	// rows in bundles too.
 	Revoked []string `json:"revoked"`
+	// RevokedRows takes back single rows of bundles. Schema version 1.1.
+	RevokedRows []RevokedRow `json:"revoked_rows,omitempty"`
+	// Platforms says when releases stop getting security fixes (SPEC
+	// section 7.2). Schema version 1.1.
+	Platforms []PlatformSupport `json:"platforms,omitempty"`
+}
+
+// Versions of the index format.
+const (
+	IndexSchema10 = "1.0"
+	IndexSchema11 = "1.1" // adds bundles, revoked_rows and platforms
+	// IndexMinEngine11 is the lowest min_engine an index of version 1.1 may
+	// name: the first engine that reads bundles.
+	IndexMinEngine11 = "0.2.0"
+)
+
+// BundleKind says what a bundle file holds.
+type BundleKind string
+
+const (
+	BundleRows    BundleKind = "rows"    // version rows of one release from one feed
+	BundleMeta    BundleKind = "meta"    // title, severity and references of the CVEs of one year
+	BundleSignals BundleKind = "signals" // the CISA KEV catalogue
+)
+
+// Bundle describes one bundle file in the index.
+type Bundle struct {
+	Path    string     `json:"path"`
+	Kind    BundleKind `json:"kind"`
+	SHA256  string     `json:"sha256"`   // of the compressed bytes
+	Size    int64      `json:"size"`     // compressed, at most MaxBundleBytes
+	RawSize int64      `json:"raw_size"` // unpacked, at most MaxBundleRawBytes
+	Records int        `json:"records"`  // lines after the header, or kev entries
+	Distro  string     `json:"distro,omitempty"`
+	Release string     `json:"release,omitempty"`
+	// Complete is set for rows only. True means that the feed was read in
+	// full: a CVE without a row is one the feed makes no statement about.
+	Complete *bool     `json:"complete,omitempty"`
+	Year     string    `json:"year,omitempty"` // meta only
+	Feed     string    `json:"feed"`
+	FeedTime time.Time `json:"feed_time"`
+	URL      string    `json:"url"` // "{id}" stands for the CVE id
+	Licence  string    `json:"licence"`
+	// Batch is nil when nobody approved the batch.
+	Batch *BatchApproval `json:"batch,omitempty"`
+}
+
+// BatchApproval names who approved a batch of rows, on which change report.
+type BatchApproval struct {
+	ApprovedBy   string `json:"approved_by"`
+	ReportSHA256 string `json:"report_sha256"`
+}
+
+// BundlePath returns the only path the index may list for a bundle.
+func BundlePath(b Bundle) string {
+	switch b.Kind {
+	case BundleRows:
+		return "rows/" + b.Distro + "-" + b.Release + ".jsonl.gz"
+	case BundleMeta:
+		return "meta/" + b.Year + ".jsonl.gz"
+	case BundleSignals:
+		return "signals.json.gz"
+	}
+	return ""
+}
+
+// BundleURL puts a CVE id into the url of a bundle.
+func BundleURL(url, id string) string { return strings.Replace(url, "{id}", id, 1) }
+
+// RevokedRow names the row of one CVE for one package of one release.
+type RevokedRow struct {
+	ID      string `json:"id"`
+	Distro  string `json:"distro"`
+	Release string `json:"release"`
+	Package string `json:"package"`
+	Module  string `json:"module,omitempty"`
+}
+
+// PlatformSupport says until when a release gets security fixes.
+type PlatformSupport struct {
+	Distro  string `json:"distro"`
+	Release string `json:"release"`
+	// EndOfSupport is the last day, as YYYY-MM-DD, on which fixes are
+	// published for everybody without a contract.
+	EndOfSupport string `json:"end_of_support"`
+	URL          string `json:"url"`
 }
 
 // IndexEntry describes one detection file.

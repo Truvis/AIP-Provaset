@@ -1,0 +1,292 @@
+# Fixtures of the coverage lab: version rows from bundles, and the facts that
+# return settings.
+#
+# Read by lab/e2e.py with --fixtures-file, as "make e2e" does in its second run.
+# The fields are those of fixtures.yaml. The first six fixtures are the ones of
+# fixtures.yaml, with the same Dockerfile and name, so their images are built
+# once. test_e2e.py checks that both files describe them alike.
+
+version: 1
+
+fixtures:
+
+  - name: ssh-vuln
+    dockerfile: ssh-vuln/Dockerfile
+    family: debian
+    proves: affected package, default configuration, sshd listening
+    ssh: true
+    ready: ["sh", "-c", "ss -H -lnt | grep -q ':22 '"]
+    packages: [openssh-server]
+    units: [ssh.service]
+    files: [/etc/ssh/sshd_config, "/etc/ssh/sshd_config.d/*.conf", /etc/ssh/ssh_config, "/etc/ssh/ssh_config.d/*.conf"]
+    full_package_db: true
+    state:
+      - name: openssh-server version
+        argv: ["dpkg-query", "-W", "-f", "${Version}", "openssh-server"]
+        equals: "1:9.2p1-2+deb12u2"
+      - name: effective LoginGraceTime
+        argv: ["sh", "-c", "sshd -T | grep '^logingracetime '"]
+        equals: "logingracetime 120"
+      - name: sshd listens on tcp 22
+        argv: ["ss", "-H", "-lnt"]
+        contains: "0.0.0.0:22 "
+      - name: Debian release
+        argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+        equals: "debian 12"
+      - name: openssh-client version
+        argv: ["dpkg-query", "-W", "-f", "${Version}", "openssh-client"]
+        equals: "1:9.2p1-2+deb12u2"
+      - name: VerifyHostKeyDNS is not set in any system-wide client file
+        argv: ["sh", "-c", "grep -r -i '^[[:space:]]*VerifyHostKeyDNS' /etc/ssh || echo none"]
+        equals: "none"
+
+  - name: ssh-fixed
+    dockerfile: ssh-fixed/Dockerfile
+    family: debian
+    proves: fixed by a backport, same upstream version 9.2p1 as ssh-vuln
+    ssh: true
+    ready: ["sh", "-c", "ss -H -lnt | grep -q ':22 '"]
+    packages: [openssh-server]
+    units: [ssh.service]
+    files: [/etc/ssh/sshd_config, "/etc/ssh/sshd_config.d/*.conf", /etc/ssh/ssh_config, "/etc/ssh/ssh_config.d/*.conf"]
+    state:
+      - name: openssh-server version
+        argv: ["dpkg-query", "-W", "-f", "${Version}", "openssh-server"]
+        equals: "1:9.2p1-2+deb12u3"
+      - name: effective LoginGraceTime
+        argv: ["sh", "-c", "sshd -T | grep '^logingracetime '"]
+        equals: "logingracetime 120"
+      - name: upstream version in the binary is still 9.2
+        argv: ["sshd", "-V"]
+        contains: "OpenSSH_9.2,"
+      - name: openssh-client version
+        argv: ["dpkg-query", "-W", "-f", "${Version}", "openssh-client"]
+        equals: "1:9.2p1-2+deb12u3"
+      - name: VerifyHostKeyDNS is not set in any system-wide client file
+        argv: ["sh", "-c", "grep -r -i '^[[:space:]]*VerifyHostKeyDNS' /etc/ssh || echo none"]
+        equals: "none"
+
+  - name: nginx-vuln-on
+    dockerfile: nginx-vuln-on/Dockerfile
+    family: debian
+    proves: affected upstream build 1.20.0 with a resolver directive
+    http: {port: 80, server: nginx/1.20.0}
+    ready: ["nginx", "-t"]
+    packages: [nginx]
+    units: [nginx.service]
+    files: [/etc/nginx/nginx.conf, "/etc/nginx/conf.d/*.conf"]
+    full_package_db: true
+    state:
+      - name: nginx version
+        argv: ["nginx", "-v"]
+        equals: "nginx version: nginx/1.20.0"
+      - name: package is the nginx.org build on Debian 10
+        argv: ["sh", "-c", ". /etc/os-release; dpkg-query -W -f \"$ID $VERSION_ID \\${Package} \\${Version}\" nginx"]
+        equals: "debian 10 nginx 1.20.0-1~buster"
+      - name: Debian's own nginx-common is not installed
+        # dpkg knows the name, because the nginx.org package conflicts with it.
+        argv: ["dpkg-query", "-W", "-f", "${db:Status-Status}", "nginx-common"]
+        equals: "not-installed"
+      - name: one resolver directive in the parsed configuration
+        argv: ["sh", "-c", "nginx -T 2>/dev/null | grep -c '^[[:space:]]*resolver[[:space:]]'"]
+        equals: "1"
+      - name: no ss in this image
+        argv: ["sh", "-c", "command -v ss || echo absent"]
+        equals: "absent"
+
+  - name: nginx-backport
+    dockerfile: nginx-backport/Dockerfile
+    family: debian
+    proves: Debian 11 backport, binary says 1.18.0 (inside the upstream affected range) but the package is fixed
+    http: {port: 8080, server: nginx/1.18.0, access_log: /var/log/nginx/access.log}
+    ready: ["sh", "-c", "ss -H -lnt | grep -q ':8080 '"]
+    packages: [nginx-light, nginx-common]
+    units: [nginx.service]
+    files: [/etc/nginx/nginx.conf, "/etc/nginx/conf.d/*.conf"]
+    full_package_db: true
+    state:
+      - name: nginx version reported by the binary
+        argv: ["nginx", "-v"]
+        equals: "nginx version: nginx/1.18.0"
+      - name: Debian package and source
+        argv: ["sh", "-c", ". /etc/os-release; dpkg-query -W -f \"$ID $VERSION_ID \\${Package} \\${Version} \\${source:Package}\" nginx-light"]
+        equals: "debian 11 nginx-light 1.18.0-6.1 nginx"
+      - name: no mp4 directive, only the mp4 entry of mime.types
+        argv: ["sh", "-c", "nginx -T 2>/dev/null | grep -w mp4 | tr -s '[:space:]' ' '"]
+        equals: "video/mp4 mp4;"
+      - name: glibc is older than the CVE-2023-4911 fix
+        argv: ["dpkg-query", "-W", "-f", "${Version}", "libc6"]
+        equals: "2.31-13+deb11u2"
+      - name: one resolver directive in the parsed configuration
+        argv: ["sh", "-c", "nginx -T 2>/dev/null | grep -c '^[[:space:]]*resolver[[:space:]]'"]
+        equals: "1"
+
+  - name: alpine
+    dockerfile: alpine/Dockerfile
+    family: alpine
+    proves: apk database and Alpine layout; nginx 1.24.0 installed (not affected), not running
+    ready: ["test", "-f", "/lib/apk/db/installed"]
+    packages: [nginx, musl, libcrypto3]
+    files: [/etc/nginx/nginx.conf, "/etc/nginx/http.d/*.conf"]
+    state:
+      - name: Alpine release
+        argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+        equals: "alpine 3.19.1"
+      - name: nginx package version
+        argv: ["sh", "-c", "apk info -v 2>/dev/null | grep '^nginx-'"]
+        equals: "nginx-1.24.0-r16"
+      - name: nginx version reported by the binary
+        argv: ["nginx", "-v"]
+        equals: "nginx version: nginx/1.24.0"
+      - name: installed package count
+        argv: ["grep", "-c", "^P:", "/lib/apk/db/installed"]
+        equals: "17"
+
+  - name: rpm
+    dockerfile: rpm/Dockerfile
+    family: rpm
+    proves: sqlite rpm database on a RHEL rebuild; affected openssh-server installed, not running, no host keys
+    ready: ["test", "-f", "/var/lib/rpm/rpmdb.sqlite"]
+    packages: [openssh-server, openssl-libs]
+    units: [sshd.service]
+    files: [/etc/ssh/sshd_config, "/etc/ssh/sshd_config.d/*.conf"]
+    state:
+      - name: Rocky release
+        argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+        equals: "rocky 9.3"
+      - name: openssh-server version
+        argv: ["rpm", "-q", "--qf", "%{EPOCHNUM}:%{VERSION}-%{RELEASE}", "openssh-server"]
+        equals: "0:8.7p1-34.el9_3.3"
+      - name: a package with a non-zero epoch
+        argv: ["rpm", "-q", "--qf", "%{EPOCHNUM}:%{VERSION}-%{RELEASE}", "openssl-libs"]
+        equals: "1:3.0.7-24.el9"
+      - name: sshd -T fails without host keys
+        argv: ["sshd", "-T"]
+        contains: "no hostkeys available"
+        exit: 1
+      - name: sshd_config is readable by root only
+        argv: ["stat", "-c", "%a", "/etc/ssh/sshd_config"]
+        equals: "600"
+      - name: LoginGraceTime is not set in any configuration file
+        argv: ["sh", "-c", "grep -r -c -i '^[[:space:]]*LoginGraceTime' /etc/ssh/sshd_config /etc/ssh/sshd_config.d | grep -v ':0$' || echo none"]
+        equals: "none"
+
+  # ---- version rows ----------------------------------------------------------
+
+  - name: rhel-module
+    dockerfile: rhel-module/Dockerfile
+    family: rpm
+    proves: rows of a module stream hold for packages of that stream only
+    ready: ["rpm", "-q", "nodejs"]
+    packages: [nodejs, npm, nodejs-nodemon]
+    state:
+      - name: release
+        argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+        equals: "rhel 8.10"
+      - name: nodejs is a build of the stream nodejs:18
+        argv: ["rpm", "-q", "--qf", "%{EPOCHNUM}:%{VERSION}-%{RELEASE} %{MODULARITYLABEL}", "nodejs"]
+        contains: "1:18.20.8-1.module+el8.10.0+23091+f8fc3a53 nodejs:18:"
+      - name: glibc
+        argv: ["rpm", "-q", "--qf", "%{VERSION}-%{RELEASE}", "glibc"]
+        equals: "2.28-251.el8_10.22"
+      - name: zlib
+        argv: ["rpm", "-q", "--qf", "%{VERSION}-%{RELEASE}", "zlib"]
+        equals: "1.2.11-25.el8"
+
+  - name: rhel-minor
+    dockerfile: rhel-minor/Dockerfile
+    family: rpm
+    proves: the fix of a minor release goes before the one of the major release
+    ready: ["rpm", "-q", "glibc"]
+    packages: [glibc, libxml2, zlib]
+    state:
+      - name: release
+        argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+        equals: "rhel 8.6"
+      - name: glibc
+        argv: ["rpm", "-q", "--qf", "%{VERSION}-%{RELEASE}", "glibc"]
+        equals: "2.28-189.5.el8_6"
+      - name: libxml2
+        argv: ["rpm", "-q", "--qf", "%{VERSION}-%{RELEASE}", "libxml2"]
+        equals: "2.9.7-13.el8_6.1"
+      - name: zlib
+        argv: ["rpm", "-q", "--qf", "%{VERSION}-%{RELEASE}", "zlib"]
+        equals: "1.2.11-19.el8_6"
+
+  - name: kernel
+    dockerfile: kernel/Dockerfile
+    family: debian
+    proves: a signed kernel image is matched to the rows of linux, and modprobe.d decides about modules
+    ready: ["test", "-d", "/lib/modules/6.1.0-21-cloud-amd64"]
+    packages: [linux-image-6.1.0-21-cloud-amd64]
+    files: [/etc/modprobe.d/lab.conf]
+    state:
+      - name: version and source of the kernel image
+        argv: ["dpkg-query", "-W", "-f", "${Version} ${source:Package} ${source:Version}", "linux-image-6.1.0-21-cloud-amd64"]
+        equals: "6.1.90-1 linux-signed-amd64 6.1.90+1"
+      - name: modprobe runs /bin/false for tipc
+        argv: ["modprobe", "-S", "6.1.0-21-cloud-amd64", "-n", "-v", "tipc"]
+        contains: "install /bin/false"
+      - name: modprobe loads dccp although it is on the blacklist
+        argv: ["modprobe", "-S", "6.1.0-21-cloud-amd64", "-n", "-v", "dccp"]
+        contains: "net/dccp/dccp.ko"
+
+  # ---- settings ----------------------------------------------------------------
+
+  - name: settings-on
+    dockerfile: settings/Dockerfile.on
+    family: debian
+    proves: risky settings are found, each by the fact made for its program
+    ready: ["test", "-f", "/opt/tomcat/conf/server.xml"]
+    packages: [samba-common, redis-server, postfix, apache2, nginx-light, php8.2-fpm]
+    state:
+      - name: the fields that hold a secret have the marker
+        argv: ["sh", "-c", "grep -rl PROVASET-LAB-MARKER /etc /opt | sort | tr '\\n' ' '"]
+        equals: "/etc/apache2/conf-enabled/lab.conf /etc/docker/daemon.json /etc/mongod.conf /etc/php/8.2/fpm/conf.d/99-lab.ini /etc/postfix/main.cf /etc/redis/redis.conf /opt/tomcat/conf/server.xml"
+      - name: Postfix reads smtpd_forbid_bare_newline as
+        argv: ["sh", "-c", "postconf -h smtpd_forbid_bare_newline 2>/dev/null"]
+        equals: "no"
+      - name: Apache accepts its configuration and has mod_rewrite
+        argv: ["sh", "-c", ". /etc/apache2/envvars; APACHE_RUN_DIR=/tmp apache2 -M 2>/dev/null | grep -c 'rewrite_module\\|proxy_http_module'"]
+        equals: "2"
+      - name: rewrite rules in the configuration that Apache prints
+        argv: ["sh", "-c", ". /etc/apache2/envvars; APACHE_RUN_DIR=/tmp apache2 -C 'LoadModule info_module /usr/lib/apache2/modules/mod_info.so' -t -D DUMP_CONFIG 2>/dev/null | grep '^ *RewriteRule'"]
+        contains: '[P,L]'
+      - name: PHP-FPM takes allow_url_include from the pool or from php.ini
+        argv: ["sh", "-c", "php-fpm8.2 -i 2>/dev/null | grep '^allow_url_include'"]
+        equals: "allow_url_include => On => On"
+      - name: nginx accepts its configuration
+        argv: ["sh", "-c", "nginx -t 2>&1 || true"]
+        contains: "nginx.conf syntax is ok"
+      - name: version of Tomcat
+        argv: ["sh", "-c", "head -20 /opt/tomcat/RELEASE-NOTES | grep -o '10\\.1\\.[0-9]*' | head -1"]
+        equals: "10.1.24"
+
+  - name: settings-off
+    dockerfile: settings/Dockerfile.off
+    family: debian
+    proves: the same programs with safe settings are not exposed
+    ready: ["test", "-f", "/opt/tomcat/conf/server.xml"]
+    packages: [samba-common, redis-server, postfix, apache2, nginx-light, php8.2-fpm]
+    state:
+      - name: the fields that hold a secret have the marker
+        argv: ["sh", "-c", "grep -rl PROVASET-LAB-MARKER /etc /opt | sort | tr '\\n' ' '"]
+        equals: "/etc/apache2/conf-enabled/lab.conf /etc/docker/daemon.json /etc/mongod.conf /etc/php/8.2/fpm/conf.d/99-lab.ini /etc/postfix/main.cf /etc/redis/lab.conf /opt/tomcat/conf/server.xml"
+      - name: Postfix reads smtpd_forbid_bare_newline as
+        argv: ["sh", "-c", "postconf -h smtpd_forbid_bare_newline 2>/dev/null"]
+        equals: "normalize"
+      - name: Apache accepts its configuration and has mod_rewrite
+        argv: ["sh", "-c", ". /etc/apache2/envvars; APACHE_RUN_DIR=/tmp apache2 -M 2>/dev/null | grep -c 'rewrite_module\\|proxy_http_module'"]
+        equals: "2"
+      - name: rewrite rules in the configuration that Apache prints
+        argv: ["sh", "-c", ". /etc/apache2/envvars; APACHE_RUN_DIR=/tmp apache2 -C 'LoadModule info_module /usr/lib/apache2/modules/mod_info.so' -t -D DUMP_CONFIG 2>/dev/null | grep '^ *RewriteRule'"]
+        contains: '[R,L]'
+      - name: PHP-FPM takes allow_url_include from the pool or from php.ini
+        argv: ["sh", "-c", "php-fpm8.2 -tt 2>&1 | grep -o 'php_admin_value.allow_url_include.*'"]
+        equals: "php_admin_value[allow_url_include] = 0"
+      - name: nginx accepts its configuration
+        argv: ["sh", "-c", "nginx -t 2>&1 || true"]
+        contains: "nginx.conf syntax is ok"
+      - name: version of Tomcat
+        argv: ["sh", "-c", "head -20 /opt/tomcat/RELEASE-NOTES | grep -o '10\\.1\\.[0-9]*' | head -1"]
+        equals: "10.1.24"

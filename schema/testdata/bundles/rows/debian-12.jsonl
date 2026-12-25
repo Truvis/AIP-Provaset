@@ -1,0 +1,5 @@
+{"kind":"rows","schema_version":"1.0","distro":"debian","release":"12","ecosystem":"deb","package_kind":"source","feed":"debian-security-tracker","feed_time":"2026-12-23T18:00:00Z","url":"https://security-tracker.debian.org/tracker/{id}","licence":"unstated"}
+{"package":"brotli","unfixed":["2099-0003"]}
+{"package":"linux","fixed":{"6.1.140-1":["2099-0008"],"6.1.195-1":["2099-0009","2099-0010"]},"unfixed":["2099-0011"]}
+{"package":"nodejs","fixed":{"18.20.4+dfsg-1~deb12u1":["2099-0003"]},"undetermined":["2099-0012"]}
+{"package":"openssl","fixed":{"3.0.11-1~deb12u2":["2099-0001"],"3.0.13-1~deb12u1":["2099-0002","2099-0004"]},"unfixed":["2099-0005"],"not_affected":["2099-0006"]}

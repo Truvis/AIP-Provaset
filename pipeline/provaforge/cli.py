@@ -101,6 +101,16 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-pr", action="store_true")
     _add_unlinted(p)
 
+    p = sub.add_parser("bundle", help="make row bundles for every supported release from the bulk feeds, with a change report")
+    p.add_argument("--out", type=Path, default=Path("dist/bundles"), help="output directory, replaced as a whole (default: dist/bundles)")
+    p.add_argument("--content", type=Path, default=Path("content"), help="directory of the release in use, to compare with and to keep bundles from (default: content)")
+    p.add_argument("--downloads", type=Path, default=Path("work/feeds"), help="directory of the downloaded feed files (default: work/feeds)")
+    p.add_argument("--only", action="append", default=[], metavar="FEED", help="read this feed only and keep the bundles of the others: debian, ubuntu, redhat, alpine or kev, repeatable")
+    p.add_argument("--meta-from", default="redhat,debian", metavar="FEEDS", help="feeds that titles and severities come from, the first one goes first; ubuntu is possible and makes the files share-alike (default: redhat,debian)")
+    p.add_argument("--accept-move", action="append", default=[], metavar="GROUP", help="a group that may move by more than 10%%, for example rows/debian-12 or meta, repeatable; the report names it")
+    p.add_argument("--jobs", type=int, default=2, help="processes that parse the archives (default: 2)")
+    p.add_argument("--offline", action="store_true", help="use the downloaded files only, whatever their age")
+
     p = sub.add_parser("release", help="rebuild and sign content/index.json")
     p.add_argument("--content", type=Path, default=Path("content"), help="content directory (default: content)")
     p.add_argument("--key-file", type=Path, default=None, help="signing key JSON (default: PROVAFORGE_SIGNING_KEY)")
@@ -111,8 +121,23 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--accept-unverified-previous", action="store_true", help="take the version and the revoked list from the existing index although its signature does not verify, after its key was removed")
     p.add_argument("--pending", type=Path, default=None, metavar="DIR", help="directory with index.json and index.json.sig of a release that is not merged yet; the new version is above it and its revocations are kept")
     p.add_argument("--index-out", type=Path, default=None, metavar="FILE", help="write the finished index unsigned to FILE and change nothing in the content directory; python -m provaforge.signing signs it")
+    p.add_argument("--bundles", type=Path, default=None, metavar="DIR", help="row bundles made by provaforge bundle; they replace all bundles in use. Development keys only until the batch review is decided")
+    p.add_argument("--batch-approved-by", default="", metavar="NAME", help="the person who read the change report of --bundles; it is recorded in the index")
+    p.add_argument("--batch-report", default="", metavar="SHA256", help="sha256 of the report.md that person read")
+    p.add_argument("--drop-bundle", action="append", default=[], metavar="PATH", help="take a bundle out of the index in use, for example rows/debian-12.jsonl.gz, repeatable")
+    p.add_argument("--revoke-row", action="append", default=[], metavar="ROW", help="take one row of a bundle back: CVE/distro/release/package, and /module:stream for a module, repeatable")
+    p.add_argument("--unrevoke-row", action="append", default=[], metavar="ROW", help="take a row off the list of revoked rows, repeatable")
     p.add_argument("--allow-unreviewed", action="store_true", help="development only: release detections that no person has reviewed; needs a key whose id starts with dev-")
     _add_provaset(p)
+
+    p = sub.add_parser("catalogue", help="check how the detections are sorted, and build the searchable catalogue and the coverage list")
+    p.add_argument("--content", type=Path, default=Path("content"), help="source directory with detections, taxonomy.yaml and withdrawn.yaml (default: content)")
+    p.add_argument("--check", action="store_true", help="only check, write nothing; exit status 1 when there is an error")
+    p.add_argument("--index", type=Path, default=None, metavar="DIR", help="directory of a signed release: make the catalogue of its index. Default: a list of work in progress")
+    p.add_argument("--bundles", type=Path, default=None, metavar="DIR", help="row bundles made by provaforge bundle, to count what the feeds cover")
+    p.add_argument("--out", type=Path, default=Path("dist/catalogue"), help="output directory (default: dist/catalogue)")
+    p.add_argument("--key-file", type=Path, default=None, help="signing key JSON (default: PROVAFORGE_SIGNING_KEY)")
+    p.add_argument("--unsigned", action="store_true", help="write the catalogue without a signature, to look at it")
 
     p = sub.add_parser("run", help="run every stage for a batch of candidates")
     _add_common(p)
@@ -208,6 +233,22 @@ def _dispatch(args: argparse.Namespace) -> int:
         _print(keygen(args.out, args.key_id, args.force))
         return 0
 
+    if args.command == "bundle":
+        from .bundles.build import FEEDS, build
+        from .bundles.download import Downloads
+
+        downloads = Downloads(args.downloads, offline=args.offline)
+        try:
+            summary = build(
+                args.out, downloads=downloads, content=args.content, only=tuple(args.only) or FEEDS,
+                meta_from=tuple(name for name in args.meta_from.split(",") if name), accept_moves=args.accept_move, jobs=max(args.jobs, 1),
+            )
+        finally:
+            downloads.close()
+        _print(summary)
+        # 1: the output is complete and usable, and a person has to look at something first.
+        return 1 if summary["stops"] or any(state != "new" for state in summary["feeds"].values()) else 0
+
     if args.command == "release":
         from .release import load_signing_key, release
 
@@ -226,8 +267,28 @@ def _dispatch(args: argparse.Namespace) -> int:
                 accept_unverified_previous=args.accept_unverified_previous,
                 pending=args.pending,
                 index_out=args.index_out,
+                bundles=args.bundles,
+                batch_approved_by=args.batch_approved_by,
+                batch_report=args.batch_report,
+                drop_bundles=args.drop_bundle,
+                revoke_rows=args.revoke_row,
+                unrevoke_rows=args.unrevoke_row,
             )
         )
+        return 0
+
+    if args.command == "catalogue":
+        if args.check:
+            from .taxonomy import check
+
+            result = check(args.content)
+            _print({"detections": len(result.detections), "withdrawn": len(result.withdrawn), "errors": result.errors, "warnings": result.warnings})
+            return 1 if result.errors else 0
+        from .contentlist import build
+        from .release import load_signing_key
+
+        key = None if args.unsigned else load_signing_key(args.key_file)
+        _print(build(args.content, args.out, key=key, index_dir=args.index, bundles=args.bundles))
         return 0
 
     settings = Settings.from_env()

@@ -228,6 +228,18 @@ func (c *collector) nginxRunningConfig(ctx context.Context, build *nginxBuild, d
 			result = file
 		}
 	}
+	// Every account can start a process with this name and a file of its own.
+	// Such a process does not put its file in the place of the default one.
+	if snap := c.processSnapshot(ctx); result != defaultFile && defaultFile != "" && result != "" && snap != nil {
+		var list []launch
+		for _, pid := range snap.pids["nginx"] {
+			list = append(list, launch{pids: []string{pid}})
+		}
+		if !c.anchored(ctx, list) {
+			return "", fmt.Errorf("an nginx with the configuration file %s runs, and it was not started by the account that runs the services, so %s may count as well",
+				printable(result, 80), printable(defaultFile, 80))
+		}
+	}
 	return result, nil
 }
 
@@ -425,18 +437,32 @@ type nginxParser struct {
 	files   int
 	bytes   int
 	stack   []string // files being parsed, to stop include loops
+	numbers int      // blocks seen so far
+}
+
+// nginxBlock is one open block. Blocks are numbered in the order they open,
+// includes followed, so that two locations of one server can be told apart.
+type nginxBlock struct {
+	name   string
+	number int
 }
 
 // contextOf joins the enclosing block names: "main" at top level, else for
 // example "http/server/location".
-func contextOf(blocks []string) string {
+func contextOf(blocks []nginxBlock) string {
 	if len(blocks) == 0 {
 		return "main"
 	}
-	return strings.Join(blocks, "/")
+	names := make([]string, len(blocks))
+	for i, b := range blocks {
+		names[i] = b.name
+	}
+	return strings.Join(names, "/")
 }
 
-func (p *nginxParser) emit(name string, args, blocks []string) error {
+// emit records a directive. opens is the number of the block it opens, 0 for
+// a simple directive.
+func (p *nginxParser) emit(name string, args []string, blocks []nginxBlock, opens int) error {
 	if name == "" || len(name) > 128 {
 		return fmt.Errorf("a directive name is empty or longer than 128 bytes: %w", errNginxSyntax)
 	}
@@ -457,13 +483,23 @@ func (p *nginxParser) emit(name string, args, blocks []string) error {
 		}
 		clean[i] = a
 	}
-	p.out = append(p.out, model.NginxDirective{Name: name, Args: redactNginxArgs(name, clean), Context: ctx})
+	d := model.NginxDirective{Name: name, Args: redactNginxArgs(name, clean), Context: ctx}
+	for _, b := range blocks {
+		d.Blocks = append(d.Blocks, b.number)
+	}
+	if opens != 0 {
+		d.Blocks = append(d.Blocks, opens)
+	}
+	if n := len(d.Blocks); n > 0 {
+		d.Block = d.Blocks[n-1]
+	}
+	p.out = append(p.out, d)
 	return nil
 }
 
 // parseFile parses one file. blocks is the context the file is included in.
 // Braces must balance inside each file, as nginx requires.
-func (p *nginxParser) parseFile(ctx context.Context, file string, blocks []string, depth int) error {
+func (p *nginxParser) parseFile(ctx context.Context, file string, blocks []nginxBlock, depth int) error {
 	if depth > maxNginxIncludeDepth {
 		return fmt.Errorf("%s: include nesting deeper than %d: %w", file, maxNginxIncludeDepth, errNginxSyntax)
 	}
@@ -491,7 +527,7 @@ func (p *nginxParser) parseFile(ctx context.Context, file string, blocks []strin
 
 	lex := &nginxLexer{src: string(data)}
 	base := len(blocks)
-	blocks = append([]string{}, blocks...)
+	blocks = append([]nginxBlock{}, blocks...)
 	opaque := 0 // nesting depth inside an opaque block, 0 when outside
 	var words []string
 	for {
@@ -519,7 +555,7 @@ func (p *nginxParser) parseFile(ctx context.Context, file string, blocks []strin
 			if opaque > 0 {
 				continue
 			}
-			if err := p.emit(name, args, blocks); err != nil {
+			if err := p.emit(name, args, blocks, 0); err != nil {
 				return fmt.Errorf("%s: %w", file, err)
 			}
 			if name == "include" {
@@ -540,7 +576,8 @@ func (p *nginxParser) parseFile(ctx context.Context, file string, blocks []strin
 				opaque++
 				continue
 			}
-			if err := p.emit(name, args, blocks); err != nil {
+			p.numbers++
+			if err := p.emit(name, args, blocks, p.numbers); err != nil {
 				return fmt.Errorf("%s: %w", file, err)
 			}
 			switch {
@@ -555,7 +592,7 @@ func (p *nginxParser) parseFile(ctx context.Context, file string, blocks []strin
 				if len(blocks) >= maxNginxNesting {
 					return fmt.Errorf("%s: blocks nested deeper than %d: %w", file, maxNginxNesting, errNginxSyntax)
 				}
-				blocks = append(blocks, name)
+				blocks = append(blocks, nginxBlock{name, p.numbers})
 			}
 		case nginxClose:
 			if len(words) > 0 {
@@ -576,7 +613,7 @@ func (p *nginxParser) parseFile(ctx context.Context, file string, blocks []strin
 // include follows one include directive. A relative pattern is relative to
 // the directory of the main configuration file. A pattern with wildcards may
 // match nothing. A plain file name must exist.
-func (p *nginxParser) include(ctx context.Context, pattern string, blocks []string, depth int) error {
+func (p *nginxParser) include(ctx context.Context, pattern string, blocks []nginxBlock, depth int) error {
 	if pattern == "" || strings.ContainsRune(pattern, 0) {
 		return fmt.Errorf("include with an empty name: %w", errNginxSyntax)
 	}
@@ -591,6 +628,7 @@ func (p *nginxParser) include(ctx context.Context, pattern string, blocks []stri
 	if err != nil {
 		return fmt.Errorf("include %s: %w", printable(pattern, 120), err)
 	}
+	p.c.prefetch(ctx, files)
 	for _, f := range files {
 		if _, isDir, _ := p.c.exists(ctx, f); isDir {
 			continue

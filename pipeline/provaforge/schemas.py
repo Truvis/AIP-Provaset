@@ -21,6 +21,7 @@ from .util import PipelineError
 BASE_URL = "https://provaset.example/schema/"
 DETECTION_REF = BASE_URL + "detection.schema.json"
 INDEX_REF = BASE_URL + "index.schema.json"
+BUNDLE_REF = BASE_URL + "bundle.schema.json"
 FACTS_REF = BASE_URL + "facts.schema.json"
 FACT_REQUEST_REF = FACTS_REF + "#/$defs/fact_request"
 UNKNOWN_PATH_REF = FACTS_REF + "#/$defs/unknown_path"

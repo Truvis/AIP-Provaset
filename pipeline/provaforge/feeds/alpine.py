@@ -3,20 +3,23 @@
 Each file lists, per source package, the version that fixed each CVE. The
 key "0" means the package was never affected in that release. A CVE with no
 entry gets no row: secdb does not say whether it is unfixed or irrelevant.
+When a package lists one CVE under two versions, the higher one counts: the
+first fix did not hold.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-from . import make_row, skip, valid_package, valid_version
+from .. import versions
+from . import make_row, skip, valid_package
 
 SOURCE_NAME = "alpine-secdb"
-# secdb.alpinelinux.org publishes no licence statement for the data.
-LICENCE = "unstated"
+# https://secdb.alpinelinux.org/license.txt, read on 2026-12-25.
+LICENCE = "CC-BY-SA-4.0, Alpine Linux secdb (share-alike applies to derived data)"
 
 
-def _ids(entry: Any) -> list[str]:
+def identifiers(entry: Any) -> list[str]:
     """Identifiers of one secfixes entry. One string can hold several, separated by spaces."""
     return entry.split() if isinstance(entry, str) else []
 
@@ -32,7 +35,7 @@ def find_fixes(document: dict[str, Any], cve_id: str) -> list[dict[str, str]]:
         if not isinstance(secfixes, dict):
             continue
         for version, ids in secfixes.items():
-            if any(cve_id in _ids(entry) for entry in ids or []):
+            if any(cve_id in identifiers(entry) for entry in ids or []):
                 out.append({"package": str(pkg.get("name", "")), "fixed": str(version)})
     return out
 
@@ -47,13 +50,27 @@ def trim(document: dict[str, Any], cve_ids: list[str]) -> dict[str, Any]:
             continue
         kept = {}
         for version, ids in pkg["secfixes"].items():
-            hits = [entry for entry in ids or [] if any(cve in _ids(entry) for cve in cve_ids)]
+            hits = [entry for entry in ids or [] if any(cve in identifiers(entry) for cve in cve_ids)]
             if hits:
                 kept[version] = hits
         if kept:
             packages.append({"pkg": {"name": pkg.get("name"), "secfixes": kept}})
     out["packages"] = packages
     return out
+
+
+def decide(fixed: str) -> tuple[str, str | None] | None:
+    """(status, fixed version) for a key of secfixes, None when it is no version."""
+    if fixed == "0":
+        return "not_affected", None
+    return ("fixed", fixed) if versions.usable(versions.APK, fixed) else None
+
+
+def higher(a: str | None, b: str | None) -> str | None:
+    """The higher of two fixed versions. None stands for "never affected" and is lower than any."""
+    if a is None or b is None:
+        return a or b
+    return versions.highest(versions.APK, [a, b])
 
 
 def release_of(document: dict[str, Any]) -> str:
@@ -65,7 +82,8 @@ def rows_from(cve_id: str, files: list[dict[str, Any]]) -> tuple[list[dict[str, 
     """Rows from secdb files. Each element of files is {"url": ..., "document": ...}."""
     rows: list[dict[str, Any]] = []
     skipped: list[dict[str, str]] = []
-    seen: set[tuple[str, str]] = set()
+    # (release, package) -> its row. Both repositories may name a package.
+    decided: dict[tuple[str, str], dict[str, Any]] = {}
     for entry in files:
         document = entry["document"]
         release = release_of(document)
@@ -77,26 +95,21 @@ def rows_from(cve_id: str, files: list[dict[str, Any]]) -> tuple[list[dict[str, 
             if not valid_package(package):
                 skipped.append(skip(SOURCE_NAME, item, "package name does not fit the row schema"))
                 continue
-            if (release, package) in seen:
-                skipped.append(skip(SOURCE_NAME, item, f"second fix entry {fixed!r} ignored, the first one stands"))
+            decision = decide(fixed)
+            if decision is None:
+                skipped.append(skip(SOURCE_NAME, item, f"fixed version {fixed!r} is not an Alpine version"))
                 continue
-            common = dict(
-                ecosystem="apk",
-                distro="alpine",
-                release=release,
-                package=package,
-                package_kind="source",
-                introduced=None,
-                source_name=SOURCE_NAME,
-                source_url=entry["url"],
-                licence=LICENCE,
+            status, version = decision
+            known = decided.get((release, package))
+            if known is not None:
+                if higher(known["fixed"], version) != known["fixed"]:
+                    known.update(fixed=version, status=status)
+                skipped.append(skip(SOURCE_NAME, item, f"two fix entries, the higher one stands: {known['fixed'] or '0'}"))
+                continue
+            row = make_row(
+                ecosystem="apk", distro="alpine", release=release, package=package, package_kind="source", introduced=None,
+                fixed=version, status=status, source_name=SOURCE_NAME, source_url=entry["url"], licence=LICENCE,
             )
-            if fixed == "0":
-                rows.append(make_row(fixed=None, status="not_affected", **common))
-            elif valid_version(fixed):
-                rows.append(make_row(fixed=fixed, status="fixed", **common))
-            else:
-                skipped.append(skip(SOURCE_NAME, item, f"fixed version {fixed!r} does not fit the row schema"))
-                continue
-            seen.add((release, package))
+            decided[(release, package)] = row
+            rows.append(row)
     return rows, skipped

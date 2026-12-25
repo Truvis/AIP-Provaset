@@ -193,6 +193,8 @@ func (s *schemas) of(t reflect.Type) any {
 		return ordered{{"type", "string"}, {"format", "date-time"}}
 	case reflect.TypeFor[[]byte]():
 		return ordered{{"type", "string"}, {"contentEncoding", "base64"}}
+	case reflect.TypeFor[model.KeyList]():
+		return ordered{{"type", "array"}, {"items", ordered{{"type", "string"}}}}
 	}
 	if t.Implements(reflect.TypeFor[json.Marshaler]()) || reflect.PointerTo(t).Implements(reflect.TypeFor[json.Marshaler]()) {
 		s.t.Errorf("%s writes its own JSON, and this generator does not know which", t)

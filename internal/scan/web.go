@@ -23,7 +23,7 @@ const maxSilent = 2
 // without a probe say nothing about such a target. Their number is in the
 // report. A target that never answered, and content without a single probe,
 // make the target a failed one: nothing was learned about it.
-func (s *scanner) web(ctx context.Context, tr *model.TargetReport, found *results) {
+func (s *scanner) web(ctx context.Context, tr *model.TargetReport, found *answers) {
 	opts := probe.Options{Compare: vercmp.Compare, HTTPClient: s.opts.HTTPClient, InsecureTLS: s.opts.ProbeInsecureTLS}
 	silent, answered, told := 0, false, false
 	var silence error
@@ -84,10 +84,10 @@ const (
 
 // probed records what the probes of one detection said. A finding counts also
 // next to an error: the probe that found it had completed.
-func (r *results) probed(det *model.Detection, a probe.Answer, err error) {
+func (r *answers) probed(det *model.Detection, a probe.Answer, err error) {
 	switch {
 	case len(a.Findings) > 0:
-		r.add(det, &a.Findings[0]) // there is never more than one
+		r.add(&a.Findings[0]) // there is never more than one
 	case err != nil:
 		r.missing(det, err.Error())
 	case a.Outside != nil:
@@ -99,7 +99,7 @@ func (r *results) probed(det *model.Detection, a probe.Answer, err error) {
 			References: append([]model.Reference(nil), det.References...),
 		}
 		f.Normalize()
-		r.add(det, f)
+		r.add(f)
 	default:
 		r.missing(det, reasonNoVersion)
 	}

@@ -16,6 +16,14 @@ Review gate: a detection whose provenance.reviewed_by names nobody stops the
 release, and so does one of tier draft. For development, allow_unreviewed
 lifts the first rule and only the first, and only for a signing key whose id
 starts with "dev-".
+
+Bundles (SPEC section 7.1) cannot be reviewed row by row. They are taken from
+"provaforge bundle" with the name of a person who approved the batch and the
+sha256 of the change report that person read. The report is made again here
+from the files, and nothing is signed unless it is the same to the byte and its
+gate is open. Whether that is enough for a real release is not decided
+(docs/COVERAGE.md section 1), so an index with bundles is signed with a
+development key only.
 """
 
 from __future__ import annotations
@@ -28,9 +36,14 @@ from typing import Any
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from . import config, schemas, signing
+from . import config, platforms, schemas, signing
 from .assemble import find_provaset, run_provaset
+from .bundles import files as bundle_files
+from .bundles import report as bundle_report
+from .bundles.build import MANIFEST, MANIFEST_FORMAT, REPORT
+from .bundles.model import FeedError
 from .signing import (
+    DEV_KEY_PREFIX,
     INDEX_FILE,
     KEY_ID_RE,
     SIGNATURE_FILE,
@@ -44,6 +57,7 @@ from .util import (
     info,
     loud_warning,
     parse_json,
+    parse_rfc3339,
     pretty_json,
     read_json,
     rfc3339,
@@ -54,7 +68,8 @@ from .util import (
 
 DEFAULT_EXPIRES_DAYS = 14
 DEFAULT_MIN_ENGINE = "0.1.0"
-DEV_KEY_PREFIX = "dev-"
+# The first engine that reads an index of schema version 1.1.
+MIN_ENGINE_11 = "0.2.0"
 MAX_SIGNATURE_BYTES = 16 * 1024
 # One release an hour for a hundred years stays below this. A higher number in
 # an earlier index is a mistake or an attack: scanners never accept a lower
@@ -122,6 +137,11 @@ def check_index(index_bytes: bytes, signature_bytes: bytes, trusted: list[dict[s
         return "unknown_key"
     if not any(verify_signature(index_bytes, signature, key) for key in keys):
         return "bad_signature"
+    return check_content(index_bytes)
+
+
+def check_content(index_bytes: bytes) -> str:
+    """"ok" or "invalid_index" for the bytes of an index, whoever signed them."""
     try:
         index = parse_json(index_bytes)
     except ValueError:
@@ -131,7 +151,17 @@ def check_index(index_bytes: bytes, signature_bytes: bytes, trusted: list[dict[s
     ids = [entry["id"] for entry in index["entries"]]
     if len(ids) != len(set(ids)) or any(e["path"] != f"detections/{e['id']}.json" for e in index["entries"]):
         return "invalid_index"
+    paths = [bundle["path"] for bundle in index.get("bundles", [])]
+    if len(paths) != len(set(paths)) or any(b["path"] != bundle_path(b) for b in index.get("bundles", [])):
+        return "invalid_index"
     return "ok"
+
+
+def bundle_path(entry: dict[str, Any]) -> str:
+    """The only path an index may list for a bundle."""
+    if entry["kind"] == "rows":
+        return f"rows/{entry['distro']}-{entry['release']}.jsonl.gz"
+    return f"meta/{entry['year']}.jsonl.gz" if entry["kind"] == "meta" else bundle_files.SIGNALS_PATH
 
 
 # --- the index ------------------------------------------------------------------
@@ -187,20 +217,24 @@ def _load_detections(content: Path, allow_unreviewed: bool) -> tuple[list[dict[s
     return entries, problems, unreviewed
 
 
-def _previous(directory: Path, trusted: list[dict[str, Any]], accept_unverified: bool) -> tuple[int, list[str]]:
-    """content_version and revoked list of the signed index in a directory, (0, []) when there is none.
+def _previous(directory: Path, trusted: list[dict[str, Any]], accept_unverified: bool) -> dict[str, Any]:
+    """The signed index in a directory, an empty one of version 0 when there is none.
 
-    Both decide what the next index says, so they are believed only when the
-    signature verifies against a key in content/keys. An index that somebody
-    edited could otherwise drop a revocation or raise the version so far that
-    no later release is possible.
+    Its version, its revoked ids and rows and its bundles decide what the next
+    index says, so they are believed only when the signature verifies against
+    a key in content/keys. An index that somebody edited could otherwise drop
+    a revocation or raise the version so far that no later release is possible.
     """
     index_path = directory / INDEX_FILE
     if not index_path.is_file():
-        return 0, []
+        return {"content_version": 0, "revoked": [], "revoked_rows": [], "bundles": [], "sha256": None}
     index_bytes = index_path.read_bytes()
     signature_path = directory / SIGNATURE_FILE
     result = check_index(index_bytes, signature_path.read_bytes() if signature_path.is_file() else b"", trusted)
+    if accept_unverified and result != "ok" and check_content(index_bytes) != "ok":
+        # The option stands in for the signature and never for the form: the
+        # paths of an index that somebody edited would be read and deleted.
+        result = "invalid_index"
     if result == "invalid_index" or (result != "ok" and not accept_unverified):
         raise PipelineError(
             f"{index_path} cannot be used as the previous index: {result.replace('_', ' ')}. Its version and its revoked list "
@@ -216,7 +250,95 @@ def _previous(directory: Path, trusted: list[dict[str, Any]], accept_unverified:
     version = index["content_version"]
     if version > MAX_PLAUSIBLE_VERSION:
         raise PipelineError(f"{index_path}: content_version {version} is not plausible (over {MAX_PLAUSIBLE_VERSION}). Nothing was signed.")
-    return version, list(index["revoked"])
+    return {"revoked_rows": [], "bundles": [], **index, "sha256": sha256_hex(index_bytes)}
+
+
+# --- bundles ----------------------------------------------------------------------
+
+
+def parse_row(text: str) -> dict[str, str]:
+    """CVE/distro/release/package, or CVE/distro/release/package/module:stream."""
+    parts = text.strip().split("/")
+    if len(parts) not in (4, 5):
+        raise PipelineError(f"{text!r} is not a row: write CVE-YYYY-NNNN/distro/release/package, and /module:stream behind it for a module")
+    row = dict(zip(("id", "distro", "release", "package", "module"), parts))
+    errors = schemas.schema_errors(schemas.INDEX_REF + "#/$defs/revoked_row", row)
+    if errors:
+        raise PipelineError(f"{text!r} is not a row: {errors[0]}")
+    return row
+
+
+def _row_key(row: dict[str, str]) -> tuple[str, ...]:
+    return tuple(row.get(key, "") for key in ("id", "distro", "release", "package", "module"))
+
+
+def _take_bundles(directory: Path, content: Path, previous: dict[str, Any], approved_by: str, report_sha256: str) -> list[dict[str, Any]]:
+    """The index entries of a directory made by "provaforge bundle", after checking that it is what was approved.
+
+    An entry whose file did not change keeps the approval it has. Every other
+    one gets the given name and report.
+    """
+    directory = Path(directory)
+    name = " ".join(approved_by.split())
+    if not name or schemas.schema_errors(schemas.INDEX_REF + "#/$defs/person", name):
+        raise PipelineError("--bundles needs --batch-approved-by with the name of the person who read the change report")
+    try:
+        manifest = read_json(directory / MANIFEST)
+        text = (directory / REPORT).read_bytes()
+        if manifest["format"] != MANIFEST_FORMAT:
+            raise ValueError(f"format {manifest['format']!r} is not known")
+        entries = manifest["bundles"]
+        compared_with = manifest["previous"]
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise PipelineError(f"{directory} was not made by provaforge bundle: {type(exc).__name__}: {exc}") from None
+    if not report_sha256 or sha256_hex(text) != report_sha256.strip().lower():
+        raise PipelineError(
+            f"--batch-report has to be the sha256 of {directory / REPORT}, the change report that was read. "
+            "The file has another digest than the one given, so it is not the report that was approved."
+        )
+    if (compared_with or {}).get("index_sha256") != previous["sha256"]:
+        raise PipelineError(f"the change report compares with another index than the one in {content}. Run provaforge bundle again and read the new report")
+    if (compared_with or {"bundles": []})["bundles"] != previous["bundles"]:
+        raise PipelineError(f"{directory / MANIFEST} lists other bundles in use than the index in {content}")
+    for entry in entries:
+        errors = schemas.schema_errors(schemas.INDEX_REF + "#/$defs/bundle", entry)
+        if errors or entry["path"] != bundle_path(entry):
+            raise PipelineError(f"{directory / MANIFEST}: a bundle entry is not valid: {errors[0] if errors else entry['path']}")
+    try:
+        again, stops = bundle_report.make(manifest, directory, content if compared_with else None)
+        for entry in entries:
+            if entry["kind"] == "meta":
+                bundle_files.read_meta(directory, entry)
+            elif entry["kind"] == "signals":
+                bundle_files.read_signals(directory, entry)
+    except FeedError as exc:
+        raise PipelineError(f"the bundles in {directory} cannot be used: {exc}") from None
+    if again != text:
+        raise PipelineError(f"the files in {directory} are not the ones that {REPORT} describes. Something changed after the report was made. Run provaforge bundle again")
+    if stops:
+        raise PipelineError("the gate of the change report is closed: " + "; ".join(stops) + ". Find out why. When it is right, run provaforge bundle with --accept-move")
+    known = {(e["path"], e["sha256"]): e.get("batch") for e in previous["bundles"]}
+    out = []
+    for entry in entries:
+        batch = known.get((entry["path"], entry["sha256"])) or {"approved_by": name, "report_sha256": sha256_hex(text)}
+        out.append({**{k: v for k, v in entry.items() if k != "batch"}, "batch": batch})
+    return out
+
+
+def _check_in_place(content: Path, entries: list[dict[str, Any]]) -> None:
+    """The bundles that stay in the index have to be the files in the content directory."""
+    for entry in entries:
+        path = content / entry["path"]
+        raw = path.read_bytes() if path.is_file() else b""
+        if len(raw) != entry["size"] or sha256_hex(raw) != entry["sha256"]:
+            raise PipelineError(f"{path} is not the bundle that the index in use lists. Restore the last released files, or take it out with --drop-bundle {entry['path']}")
+
+
+def _engine(version: str) -> tuple[int, ...]:
+    try:
+        return tuple(int(part) for part in version.split("."))
+    except ValueError:
+        raise PipelineError(f"--min-engine {version!r} is not of the form major.minor.patch") from None
 
 
 def release(
@@ -233,6 +355,12 @@ def release(
     accept_unverified_previous: bool = False,
     pending: Path | None = None,
     index_out: Path | None = None,
+    bundles: Path | None = None,
+    batch_approved_by: str = "",
+    batch_report: str = "",
+    drop_bundles: list[str] | None = None,
+    revoke_rows: list[str] | None = None,
+    unrevoke_rows: list[str] | None = None,
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """Rebuild <content>/index.json, sign it and write the signature and the public key file.
@@ -255,6 +383,12 @@ def release(
     allow_unreviewed lifts the reviewer rule for development. It is refused
     for a key whose id does not start with "dev-". With such a key the scanner
     binary may be missing. With any other key it may not.
+
+    bundles is a directory made by "provaforge bundle". Its files replace all
+    bundles in use, after batch_approved_by and batch_report (the sha256 of its
+    change report) were checked. Without it the bundles of the index in use
+    stay, except those in drop_bundles. revoke_rows and unrevoke_rows change
+    the list of single rows that are taken back.
     """
     content = Path(content)
     if key is None and index_out is None:
@@ -293,7 +427,8 @@ def release(
         for entry in entries:
             outcome = run_provaset(binary, content / entry["path"])
             if outcome["status"] != "passed":
-                problems.append(f"{entry['id']}: provaset lint or test failed")
+                said = next((outcome[c]["output"].strip() for c in ("lint", "test") if outcome[c]["exit_code"] != 0), "")
+                problems.append(f"{entry['id']}: provaset lint or test failed: {said[-300:]}")
     if problems:
         raise PipelineError("release refused, nothing was written:\n  " + "\n  ".join(problems))
 
@@ -306,9 +441,12 @@ def release(
             continue
         if not schemas.schema_errors(schemas.PUBLIC_KEY_REF, document):
             trusted.append(document)
-    previous_version, revoked = _previous(content, trusted, accept_unverified_previous)
+    previous = _previous(content, trusted, accept_unverified_previous)
+    previous_version, revoked = previous["content_version"], list(previous["revoked"])
+    taken_back = {_row_key(row): row for row in previous["revoked_rows"]}
     if pending is not None:
-        pending_version, pending_revoked = _previous(Path(pending), trusted, accept_unverified_previous)
+        waiting = _previous(Path(pending), trusted, accept_unverified_previous)
+        pending_version, pending_revoked = waiting["content_version"], waiting["revoked"]
         if pending_version > previous_version:
             kept = [i for i in pending_revoked if i not in revoked]
             if kept:
@@ -318,6 +456,7 @@ def release(
                 info(f"release: the pending index no longer revoked {', '.join(restored)}. This one does, unless --unrevoke is given again")
             previous_version = pending_version
             revoked += kept
+            taken_back.update({_row_key(row): row for row in waiting["revoked_rows"]})
     not_revoked = [i for i in unrevoke if i not in revoked]
     if not_revoked:
         raise PipelineError(f"--unrevoke: {', '.join(not_revoked)} is not on the revoked list")
@@ -326,15 +465,57 @@ def release(
     revoked = [i for i in revoked if i not in unrevoke] + [i for i in revoke if i not in revoked]
     entries = [e for e in entries if e["id"] not in revoked]
 
+    for text in unrevoke_rows or []:
+        if taken_back.pop(_row_key(parse_row(text)), None) is None:
+            raise PipelineError(f"--unrevoke-row: {text} is not on the list of revoked rows")
+    taken_back.update({_row_key(row): row for row in map(parse_row, revoke_rows or [])})
+
+    in_use = previous["bundles"]
+    unknown = [path for path in drop_bundles or [] if path not in {e["path"] for e in in_use}]
+    if unknown:
+        raise PipelineError(f"--drop-bundle: {', '.join(unknown)} is not in the index in use")
+    if bundles is not None:
+        if drop_bundles:
+            raise PipelineError("--drop-bundle takes a bundle out of the index in use. With --bundles, leave it out when they are made")
+        listed = _take_bundles(bundles, content, previous, batch_approved_by, batch_report)
+    else:
+        if batch_approved_by or batch_report:
+            raise PipelineError("--batch-approved-by and --batch-report belong to --bundles")
+        listed = [e for e in in_use if e["path"] not in (drop_bundles or [])]
+        _check_in_place(content, listed)
+    if listed and not development:
+        named = f"key id {key.key_id!r} does not start with {DEV_KEY_PREFIX!r}" if key else "an index for a separate signing step has no key id yet"
+        raise PipelineError(
+            f"an index with row bundles is signed with a development key only: {named}. "
+            "Whether a batch review is enough for a real release is an open decision of the product owner (docs/COVERAGE.md section 1)."
+        )
+    if listed:
+        approvers = sorted({e["batch"]["approved_by"] for e in listed if e.get("batch")})
+        loud_warning(
+            f"release: {len(listed)} bundles with feed data are in this index. Nobody reviewed their rows one by one: batch review by {', '.join(approvers) or 'nobody'}. "
+            f"The index is signed with development key {key.key_id if key else ''!r}. Never serve it to a scanner outside your own lab."
+        )
+
     moment = now or utc_now()
+    ahead = [f"{e['path']} ({e['feed_time']})" for e in listed if parse_rfc3339(e["feed_time"]) > moment]
+    if ahead:
+        raise PipelineError(f"the data of {', '.join(ahead)} is from the future. Scanners refuse such a bundle, and one that did not would refuse every correct file after it. Look at the clock of this machine and at the feed")
+
+    supported = platforms.load(content)
+    extended = bool(listed or taken_back or supported)
+    if extended and _engine(min_engine) < _engine(MIN_ENGINE_11):
+        min_engine = MIN_ENGINE_11
     index = {
-        "schema_version": "1.0",
+        "schema_version": "1.1" if extended else "1.0",
         "content_version": previous_version + 1,
         "generated_at": rfc3339(moment),
         "expires_at": rfc3339(moment + timedelta(days=expires_days)),
         "min_engine": min_engine,
         "entries": entries,
+        **({"bundles": listed} if listed else {}),
         "revoked": sorted(revoked),
+        **({"revoked_rows": [taken_back[key_] for key_ in sorted(taken_back)]} if taken_back else {}),
+        **({"platforms": supported} if supported else {}),
     }
     errors = schemas.schema_errors(schemas.INDEX_REF, index)
     if errors:
@@ -360,15 +541,24 @@ def release(
                 )
         else:
             write_bytes_atomic(key_path, pretty_json(public))
+        # New files first, then the index that names them, then the files that
+        # no index names any more. A reader in between sees a bundle that does
+        # not fit its index, refuses it and keeps its last good copy.
+        for entry in listed if bundles is not None else []:
+            write_bytes_atomic(content / entry["path"], (Path(bundles) / entry["path"]).read_bytes())
         write_signed_index(content, index_bytes, signature)
+        for path in sorted({e["path"] for e in in_use} - {e["path"] for e in listed}):
+            (content / path).unlink(missing_ok=True)
 
     return {
         "content_version": index["content_version"],
         "generated_at": index["generated_at"],
         "expires_at": index["expires_at"],
         "entries": len(entries),
+        "bundles": len(listed),
         "revoked": index["revoked"],
         "unrevoked": unrevoke,
+        "revoked_rows": len(taken_back),
         "unreviewed": [i for i in unreviewed if i not in revoked],
         "key_id": key.key_id if key and index_out is None else None,
         "index_sha256": sha256_hex(index_bytes),

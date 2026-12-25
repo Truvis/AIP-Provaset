@@ -71,7 +71,7 @@ func TestEnumsMatchSchemas(t *testing.T) {
 		{"basis", schema.Detection, "/$defs/basis/enum", strs(
 			model.BasisVersion, model.BasisNoRow, model.BasisUnconditional, model.BasisConditionMet,
 			model.BasisPreconditionFalse, model.BasisMitigationApplied, model.BasisExposureUnknown,
-			model.BasisNotInstalled, model.BasisRemoteBanner)},
+			model.BasisNotInstalled, model.BasisRemoteBanner, model.BasisPlatformEOL, model.BasisUndetermined)},
 		{"level", schema.Detection, "/$defs/level/enum", strs(model.Levels()...)},
 		{"tier", schema.Detection, "/$defs/tier/enum", strs(model.TierT1, model.TierT2, model.TierT3, model.TierDraft)},
 		{"released tier", schema.Detection, "/$defs/released_tier/enum", strs(model.TierT1, model.TierT2, model.TierT3)},
@@ -88,7 +88,7 @@ func TestEnumsMatchSchemas(t *testing.T) {
 			model.RefAdvisory, model.RefCVE, model.RefTracker, model.RefVendor, model.RefPatch, model.RefArticle, model.RefOther}},
 		{"author", schema.Detection, "/$defs/provenance/properties/authored_by/enum", []string{model.AuthorHuman, model.AuthorPipeline, model.AuthorAIAssisted}},
 		{"requestable fact", schema.Facts, "/$defs/fact_request/properties/fact/enum", model.RequestableFacts()},
-		{"kv format", schema.Facts, "/$defs/fact_request/properties/format/enum", []string{model.KVSpace, model.KVEquals}},
+		{"kv format", schema.Facts, "/$defs/fact_request/properties/format/enum", allFormats()},
 		{"product", schema.Facts, "/$defs/product_name/enum", model.KnownProducts()},
 		{"facts transport", schema.Facts, "/$defs/target/properties/transport/enum", []string{
 			model.TransportLocal, model.TransportRootfs, model.TransportSSH, model.TransportDocker}},
@@ -100,6 +100,16 @@ func TestEnumsMatchSchemas(t *testing.T) {
 			model.ConfidenceLocal, model.ConfidenceRemoteBanner)},
 		{"fact group", schema.Report, "/$defs/facts_summary/properties/facts/items/enum", model.FactNames()},
 		{"counts", schema.Report, "/$defs/counts/required", strs(model.Verdicts()...)},
+		{"finding kind", schema.Report, "/$defs/finding/properties/kind/enum", strs(
+			model.FindingDetection, model.FindingRows, model.FindingPlatform)},
+		{"bundle kind in the report", schema.Report, "/$defs/bundle/properties/kind/enum", strs(
+			model.BundleRows, model.BundleMeta, model.BundleSignals)},
+		{"bundle kind", schema.Index, "/$defs/bundle/properties/kind/enum", strs(
+			model.BundleRows, model.BundleMeta, model.BundleSignals)},
+		{"bundle status", schema.Report, "/$defs/bundle/properties/status/enum", strs(
+			model.BundleCurrent, model.BundleLastGood, model.BundleMissing)},
+		{"bundle ecosystem", schema.Bundle, "/$defs/rows_header/properties/ecosystem/enum", strs(
+			model.EcosystemDeb, model.EcosystemRPM, model.EcosystemAPK)},
 	}
 	for _, c := range cases {
 		got := schemaEnum(t, c.raw, c.pointer)
@@ -241,5 +251,79 @@ func TestTierAndEcosystemHelpers(t *testing.T) {
 	}
 	if model.IsKnownProduct("bash") || model.IsKnownProduct("") {
 		t.Error("IsKnownProduct accepts an unknown product")
+	}
+}
+
+// allFormats is every format of every fact, in the order of the catalogue.
+func allFormats() []string {
+	var out []string
+	for _, fact := range model.RequestableFacts() {
+		out = append(out, model.FormatsOf(fact)...)
+	}
+	return out
+}
+
+// The closed key lists of xmlconf stand in the schema and in Go.
+func TestXMLKeysMatchSchema(t *testing.T) {
+	var doc struct {
+		Defs struct {
+			Request struct {
+				AllOf []struct {
+					If struct {
+						Properties struct {
+							Format struct{ Const string }
+						}
+					}
+					Then struct {
+						Properties struct {
+							Keys struct {
+								Items struct {
+									Enum  []string
+									AnyOf []struct {
+										Enum    []string
+										Pattern string
+									}
+								}
+							}
+						}
+					}
+				}
+			} `json:"fact_request"`
+		} `json:"$defs"`
+	}
+	if err := json.Unmarshal(schema.Facts, &doc); err != nil {
+		t.Fatal(err)
+	}
+	got, prefixes := map[string][]string{}, map[string]string{}
+	for _, rule := range doc.Defs.Request.AllOf {
+		format := rule.If.Properties.Format.Const
+		if format == "" {
+			continue
+		}
+		items := rule.Then.Properties.Keys.Items
+		got[format] = items.Enum
+		for _, alt := range items.AnyOf {
+			if alt.Enum != nil {
+				got[format] = alt.Enum
+			} else {
+				prefix, _, _ := strings.Cut(strings.TrimPrefix(alt.Pattern, "^"), "[")
+				prefixes[format] = prefix
+			}
+		}
+	}
+	for _, format := range model.FormatsOf(model.FactXMLConf) {
+		keys, prefix := model.XMLKeys(format)
+		if !sameSet(got[format], keys) || len(keys) < 5 {
+			t.Errorf("%s: schema has %v, Go has %v", format, got[format], keys)
+		}
+		if prefixes[format] != prefix {
+			t.Errorf("%s: parameter prefix is %q in the schema and %q in Go", format, prefixes[format], prefix)
+		}
+		for _, key := range keys {
+			name := strings.ToLower(key[strings.IndexByte(key, '@')+1:])
+			if strings.Contains(name, "pass") || strings.Contains(name, "credential") {
+				t.Errorf("%s: %s would return a password", format, key)
+			}
+		}
 	}
 }

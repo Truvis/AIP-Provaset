@@ -1,0 +1,2 @@
+{"kind":"rows","schema_version":"1.0","distro":"rhel","release":"9.2","ecosystem":"rpm","package_kind":"source","feed":"redhat-csaf-vex","feed_time":"2026-12-20T00:00:00Z","url":"https://access.redhat.com/security/cve/{id}","licence":"CC-BY-4.0"}
+{"package":"openssl","fixed":{"1:3.0.7-18.el9_2":["2099-0001"]}}

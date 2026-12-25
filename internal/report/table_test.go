@@ -6,6 +6,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -113,7 +114,7 @@ func TestWriteTableProperties(t *testing.T) {
 					}
 				case strings.HasPrefix(line, "target "):
 					targets++
-				case strings.HasPrefix(line, "  PRIORITY  "):
+				case strings.HasPrefix(line, "  PRIORITY  ID"):
 					headers++
 					if headerLine == "" {
 						headerLine = line
@@ -128,7 +129,7 @@ func TestWriteTableProperties(t *testing.T) {
 				if tr.Error == "" {
 					scanned++
 				}
-				if len(tr.Findings) > 0 {
+				if slices.ContainsFunc(tr.Findings, func(f model.Finding) bool { return f.Kind != model.FindingRows }) {
 					withFindings++
 				}
 			}
@@ -151,6 +152,9 @@ func TestWriteTableProperties(t *testing.T) {
 				verdictCol := strings.Index(headerLine, "VERDICT")
 				for _, tr := range r.Targets {
 					for _, f := range tr.Findings {
+						if f.Kind == model.FindingRows {
+							continue // grouped by update, see TestUpdates
+						}
 						found := false
 						for _, line := range lines {
 							if len(line) > verdictCol && strings.HasPrefix(line[idCol:], f.ID+" ") &&

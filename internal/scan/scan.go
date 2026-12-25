@@ -1,6 +1,7 @@
 // Package scan orchestrates a scan: plan the fact requests for the loaded
-// detections, collect facts from each target, evaluate every detection, run
-// probes against http and https targets and assemble the report.
+// detections, collect facts from each target, evaluate every detection, compare
+// the installed packages with the version rows of the content, run probes
+// against http and https targets and assemble the report.
 //
 // It is the only package that imports the other internal packages. The
 // others stay independent of each other and get what they need injected:
@@ -17,6 +18,11 @@
 //     detection id order, whatever finished first.
 //   - A target about which nothing could be learned is a failed target, not
 //     a clean one.
+//   - One CVE gives one result per target. A single detection decides about
+//     the packages it has rows for, the feed data about all others, and the
+//     more urgent answer counts (rows.go).
+//   - What the version checks do not cover on a target is said on that
+//     target.
 package scan
 
 import (
@@ -35,6 +41,7 @@ import (
 	"provaset/internal/eval"
 	"provaset/internal/model"
 	"provaset/internal/probe"
+	"provaset/internal/rows"
 )
 
 // Defaults for Options.
@@ -89,9 +96,10 @@ type Options struct {
 	// go through it too. It cannot be combined with ProbeInsecureTLS.
 	HTTPClient *http.Client
 	// OnResult, when set, is called for every loaded detection of every
-	// target that could be scanned, in the order of the content set, from the
-	// goroutine of the target and before Run returns. It is not called for a
-	// target whose report ends with Error. Several targets call it at the
+	// target that could be scanned, in the order of the content set, and then
+	// for every listed finding that only the version data made. The calls come
+	// from the goroutine of the target and before Run returns. There are none
+	// for a target whose report ends with Error. Several targets call it at the
 	// same time. When Run returns an error, what was reported before does not
 	// count.
 	//
@@ -104,6 +112,10 @@ type Options struct {
 	OnStep func(target string, s Step)
 	// Warn receives warnings, one line each. Nil drops them.
 	Warn io.Writer
+	// Started is called when the work on a target begins, from several
+	// goroutines. A service writes the target to its log: if a target ever
+	// takes the process down, the log names those that were being scanned.
+	Started func(target string)
 	// Now is the clock. Nil means time.Now.
 	Now func() time.Time
 
@@ -128,7 +140,8 @@ func (s *scanner) step(target string, step Step) {
 	}
 }
 
-// Result is what a scan says about one detection on one target.
+// Result is what a scan says about one detection on one target, or about one
+// CVE that only the version data knows.
 type Result struct {
 	DetectionID string
 	// Finding has the verdict, also not_affected and not_applicable. Nil means
@@ -143,17 +156,26 @@ type Result struct {
 	Reason string
 }
 
-// results collects the results of one target until it is known whether the
+// answers collects the results of one target until it is known whether the
 // target could be scanned.
-type results []Result
+type answers []Result
 
-func (r *results) add(det *model.Detection, f *model.Finding) {
-	*r = append(*r, Result{DetectionID: det.ID, Finding: f})
+func (r *answers) add(f *model.Finding) {
+	if r != nil {
+		*r = append(*r, Result{DetectionID: f.ID, Finding: f})
+	}
 }
 
-func (r *results) missing(det *model.Detection, reason string) {
-	*r = append(*r, Result{DetectionID: det.ID, Reason: reason})
+func (r *answers) missing(det *model.Detection, reason string) {
+	if r != nil {
+		*r = append(*r, Result{DetectionID: det.ID, Reason: reason})
+	}
 }
+
+// reasonNoStatement is for a detection that has no row for the release of the
+// target, when the feed of the release was read in full and names the CVE no
+// more than the detection does. The report counts it and does not list it.
+const reasonNoStatement = "neither the detection nor the version data says anything about this release"
 
 // scanner is the state shared by the targets of one run. It is read-only
 // once the first target starts.
@@ -161,6 +183,12 @@ type scanner struct {
 	opts Options
 	dets []*model.Detection
 	eval eval.Options
+	// data is the feed data of the content set. Nil when it has none, which
+	// every report then says.
+	data *rows.Data
+	// started is the time of the run. It decides which releases are past
+	// their support.
+	started time.Time
 }
 
 func newScanner(dets []*model.Detection, opts Options) *scanner {
@@ -213,6 +241,7 @@ func Run(ctx context.Context, set *content.Set, targets []string, opts Options) 
 	}
 	s := newScanner(set.Detections, opts)
 	started := s.opts.Now()
+	s.data, s.started = set.Rows, started
 	stale := set.Stale || set.Index != nil && started.After(set.Index.ExpiresAt)
 	strict := opts.Strict || stale
 	s.eval = eval.Options{Strict: strict, ContentExpired: stale}
@@ -263,9 +292,12 @@ func (s *scanner) target(ctx context.Context, target string) (tr model.TargetRep
 			s.warnf("internal error while scanning %s: %v\n%s", target, r, debug.Stack())
 		}
 	}()
+	if s.opts.Started != nil {
+		s.opts.Started(target)
+	}
 	tctx, cancel := context.WithTimeout(ctx, s.opts.TargetTimeout)
 	defer cancel()
-	var found results
+	var found answers
 	if tr.Transport == model.TransportHTTP {
 		s.web(tctx, &tr, &found)
 	} else {
