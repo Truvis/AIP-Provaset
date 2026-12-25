@@ -48,7 +48,7 @@ const both = {
   async "review: every question first"({ tab, go, ok }) {
     await go(REVIEW);
     await submit(tab, "button[value=approve]");
-    ok((await main(tab)).includes("12 questions have no answer yet"), "nothing is recorded without answers");
+    ok((await main(tab)).includes("13 questions have no answer yet"), "nothing is recorded without answers");
     for (const id of await tab.$$eval(".ask", (l) => l.map((x) => x.id))) await tab.check(`#${id} input[value=yes]`);
     await submit(tab, "button[value=approve]");
     ok((await main(tab)).includes("CVE-2024-6387 is approved."), "all answers are enough", (await main(tab)).slice(0, 300));
