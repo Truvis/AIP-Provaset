@@ -112,14 +112,36 @@ func Backup(ctx context.Context, cfg *Config, output string) error {
 }
 
 // ResetPassword gives a user a one-time password and ends all their sessions.
-// The console may be running.
-func ResetPassword(ctx context.Context, cfg *Config, opts Options, user string) (string, error) {
+// With codes it also switches their one-time codes off, for somebody who has
+// lost the phone and the recovery codes too. The console may be running.
+func ResetPassword(ctx context.Context, cfg *Config, opts Options, user string, codes bool) (string, error) {
+	if err := hasDatabase(cfg); err != nil {
+		return "", err
+	}
 	c, err := open(ctx, cfg, opts, false)
 	if err != nil {
 		return "", err
 	}
 	defer c.Close()
-	return c.parts.services.Users.ResetPassword(ctx, core.System("command line"), user)
+	users, by := c.parts.services.Users, core.System("command line")
+	password, err := users.ResetPassword(ctx, by, user)
+	if err != nil || !codes {
+		return password, err
+	}
+	// A user without codes is what was asked for.
+	if err := users.ResetTOTP(ctx, by, user); err != nil && !errors.Is(err, core.ErrConflict) {
+		return "", err
+	}
+	return password, nil
+}
+
+// hasDatabase stops a subcommand that would otherwise make an empty database,
+// for example because the configuration file is the wrong one.
+func hasDatabase(cfg *Config) error {
+	if _, err := os.Stat(cfg.DatabaseFile()); err != nil {
+		return fmt.Errorf("there is no database of a console in %s: %w", cfg.DataDir, err)
+	}
+	return nil
 }
 
 // RotateMasterKey wraps every stored secret with the key in newKeyFile. The
@@ -128,6 +150,9 @@ func ResetPassword(ctx context.Context, cfg *Config, opts Options, user string) 
 func RotateMasterKey(ctx context.Context, cfg *Config, opts Options, newKeyFile string) (int, error) {
 	if err := CheckMasterKeyFile(newKeyFile, cfg.DataDir); err != nil {
 		return 0, fmt.Errorf("new key: %w", err)
+	}
+	if err := hasDatabase(cfg); err != nil {
+		return 0, err
 	}
 	c, err := open(ctx, cfg, opts, true)
 	if err != nil {

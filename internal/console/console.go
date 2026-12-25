@@ -156,7 +156,7 @@ func open(ctx context.Context, cfg *Config, opts Options, alone bool) (_ *Consol
 	if c.store, err = store.Open(ctx, cfg.DatabaseFile(), store.Options{Now: opts.Now, Compare: vercmp.Compare}); err != nil {
 		return nil, err
 	}
-	if c.parts, err = c.wire(); err != nil {
+	if c.parts, err = c.wire(ctx); err != nil {
 		return nil, err
 	}
 	if opts.change != nil {
@@ -209,6 +209,14 @@ func (c *Console) Run(ctx context.Context) error {
 	ln, err := c.opts.listen("tcp", c.cfg.Server.Listen)
 	if err != nil {
 		return err
+	}
+	for _, w := range c.parts.workers {
+		if p, ok := w.(core.Preparer); ok {
+			if err := p.Prepare(ctx); err != nil {
+				ln.Close()
+				return fmt.Errorf("the worker %s cannot start: %w", w.Name(), err)
+			}
+		}
 	}
 	if err := c.announce(ctx, ln.Addr()); err != nil {
 		ln.Close()

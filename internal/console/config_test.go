@@ -333,6 +333,12 @@ func TestEnvironment(t *testing.T) {
 		{"no master key", func(c *Config) { c.MasterKeyFile = at("none.key") }, "does not exist"},
 		{"master key for the group", func(c *Config) { c.MasterKeyFile = file(0o640, "group.key") }, "can be read or changed by others (mode 0640)"},
 		{"master key for others", func(c *Config) { c.MasterKeyFile = file(0o604, "others.key") }, "mode 0604"},
+		{"a file that is no master key", func(c *Config) {
+			c.MasterKeyFile = at("words.key")
+			if err := os.WriteFile(c.MasterKeyFile, []byte("correct horse\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}, "does not hold the base64 text of 32 bytes"},
 		{"master key is a directory", func(c *Config) { c.MasterKeyFile = at("trust") }, "is not a file"},
 		{"a link that leads into the data directory", func(c *Config) { c.MasterKeyFile, c.DataDir = link, at("store") }, "lies inside data_dir"},
 		{"a data directory behind a link", func(c *Config) { c.MasterKeyFile, c.DataDir = at("store", "hidden.key"), at("store-link") }, "lies inside data_dir"},
