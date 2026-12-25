@@ -330,7 +330,39 @@ foreach ($try in @('only the old one', '10.0.20348.587', @([ordered]@{ version =
     Check (@(Get-PvsNotes -Answers $a -Account 'administrator' -Test 'W5-restarted').Count -eq 1) "the step after the restart does not ask for it, $($try[0])"
 }
 
-# 8. Static check against what the PowerShell of four versions of Windows knows.
+# 8. The promise that lets the script run on a private PC: these commands and methods are all there are, none of
+# them changes Windows, and one function writes one new file. A new name here needs a person who looks at it.
+$reading = 'ForEach-Object', 'Get-Acl', 'Get-CimInstance', 'Get-Location', 'Get-NetTCPConnection', 'Get-NetUDPEndpoint', 'Get-ScheduledTask', 'Get-SecureBootUEFI', 'Get-Service', 'Get-SmbServerConfiguration', 'Get-WinEvent', 'Join-Path', 'New-Object', 'Read-Host', 'Set-StrictMode', 'Sort-Object', 'Test-Path', 'Where-Object', 'Write-Host'
+$harmless = 'Add', 'Append', 'Close', 'Contains', 'ContainsKey', 'EndsWith', 'Equals', 'FromFileTimeUtc', 'GetAccessRules', 'GetAttribute', 'GetBytes', 'GetCurrent', 'GetElementsByTagName', 'GetFolderPath', 'GetOwner', 'GetPathRoot', 'GetString', 'GetSubKeyNames', 'GetType', 'GetUnresolvedProviderPathFromPSPath', 'GetValue', 'GetVersionInfo', 'Insert', 'IsInRole', 'IsLoopback', 'Open', 'OpenBaseKey', 'OpenSubKey', 'Parse', 'ReadAllLines', 'ShouldProcess', 'Split', 'StartsWith', 'ToArray', 'ToCharArray', 'ToInt64', 'ToLowerInvariant', 'ToString', 'ToUniversalTime', 'ToXml', 'Trim', 'TryParse', 'TryParseExact'
+function Find-Danger {
+    param($Tree)
+    $functions = @($Tree.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true))
+    $save = @($functions | Where-Object Name -EQ 'Save-PvsText')[0].Extent
+    foreach ($n in $Tree.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] }, $true)) {
+        $name = $n.GetCommandName()
+        if (-not $name) { if ($n.Extent.Text -notmatch '^& \$Tell ''[^'']*''$') { "calls $($n.Extent.Text)" } }
+        elseif ($name -notin $functions.Name -and $name -notin $reading) { "the command $name" }
+        elseif ($name -eq 'New-Object' -and $n.Extent.Text -match 'ComObject' -and $n.Extent.Text -ne "New-Object -ComObject 'Microsoft.Update.SystemInfo'") { $n.Extent.Text }
+        elseif ($name -eq 'New-Object' -and $n.Extent.Text -match 'Stream|Writer|Process|Net\.|Client' -and $n.Extent.StartOffset -notin $save.StartOffset..$save.EndOffset) { $n.Extent.Text }
+    }
+    foreach ($n in $Tree.FindAll({ param($n) $n -is [System.Management.Automation.Language.InvokeMemberExpressionAst] }, $true)) {
+        $name = $n.Member.Extent.Text
+        if ($name -in 'Write', 'Delete' -and $n.Extent.StartOffset -in $save.StartOffset..$save.EndOffset) { continue }
+        if ($name -notin $harmless) { "the method $name" }
+        elseif ($name -eq 'Open' -and $n.Extent.Text -notmatch 'FileMode\]::Open, \[System\.IO\.FileAccess\]::Read,') { $n.Extent.Text }
+        elseif ($name -eq 'OpenSubKey' -and $n.Extent.Text -notmatch ', \$false\)$') { $n.Extent.Text }
+    }
+    foreach ($n in $Tree.FindAll({ param($n) $n -is [System.Management.Automation.Language.FileRedirectionAst] }, $true)) { $n.Extent.Text }
+}
+$found = @(Find-Danger $tree)
+Check ($found.Count -eq 0) "the recorder has only commands that read, and one place that writes: $found"
+$text = [IO.File]::ReadAllText("$windows/Record-Provaset.ps1")
+foreach ($evil in 'Set-ItemProperty HKLM:\x y 1', 'Restart-Computer', 'Invoke-Expression $x', '& $x', '[IO.File]::Delete($x)', '[IO.File]::WriteAllText($x, 1)', '(New-Object -ComObject WScript.Shell).Run(1)', '(New-Object System.Net.WebClient).DownloadString($x)', '$key.SetValue(1, 2)', '$root.OpenSubKey($Path, $true)', "'x' > C:\x") {
+    $changed = [System.Management.Automation.Language.Parser]::ParseInput("$text`n$evil`n", [ref]$null, [ref]$null)
+    Check (@(Find-Danger $changed).Count -gt 0) "this would be found: $evil"
+}
+
+# 9. Static check against what the PowerShell of four versions of Windows knows.
 if (Test-Path /mod/PSScriptAnalyzer) {
     Import-Module /mod/PSScriptAnalyzer/PSScriptAnalyzer.psd1
     $profiles = 'win-8_x64_10.0.14393.0_5.1.14393.2791_x64_4.0.30319.42000_framework', 'win-8_x64_10.0.17763.0_5.1.17763.316_x64_4.0.30319.42000_framework', 'win-48_x64_10.0.17763.0_5.1.17763.316_x64_4.0.30319.42000_framework', 'win-8_x64_6.3.9600.0_4.0_x64_4.0.30319.42000_framework'
