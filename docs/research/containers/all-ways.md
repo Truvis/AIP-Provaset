@@ -7,8 +7,8 @@ Marks: **E12** cited, the quotation and its address stand in section 5, each was
 ## 1. In short
 
 1. **115 ways, seven kinds, and 4 ways that we refuse.** The kind decides who repairs it, and so what the page must say. A Docker container gets a new image. An LXC container is updated like a machine. A snap waits for its publisher. Section 2.1.
-2. **Three sources cover most of them:** the process list of a Linux machine (no new right), registries (public ones need no right either), and one reading role in Kubernetes. Everything else is a new place to find names. The reading stays the same.
-3. **Snaps can be read today without any right.** 19 of 26 small snaps carry a list of the Ubuntu packages that they bring, with versions, in a file inside of the snap. 8 of these lists name at least one, 11 are empty [M]. The versions have the form of our Ubuntu rows, and one table is missing: from the binary package to its source. This is the cheapest new step in this file.
+2. **Three sources cover the common ones:** the process list of a Linux machine (no new right), registries (public ones need no right either), and one reading role in Kubernetes. Everything else is a new place to find names. The reading stays the same.
+3. **Snaps need no new right.** 19 of 26 small snaps carry a list of the Ubuntu packages that they bring, with versions, in a file inside of the snap. 8 of these lists name at least one, 11 are empty. The file mode opens it to every account [M]. The versions have the form of our Ubuntu rows, and one table is missing: from the binary package to its source. This is the cheapest new step in this file.
 4. **"Find the machines first" fails in clouds.** Nodes of EKS Auto Mode are hidden from the list of machines since 22 April 2026 (E42), and Fargate, Cloud Run and functions have none. There the cluster or the service has to be asked, not the network.
 5. **Azure names only the tag.** AWS and Google say which build runs, by digest (E50, E54, E55). The answers of Azure Container Apps and Container Instances have no digest (E57, E58). There we can say "perhaps" and never "clean".
 6. **Three answers would look clean and be wrong:** an image on Cloud Run whose base Google exchanges (E56), a package list of Flatcar or SONiC that does not hold the important programs, and the list of images of a Kubernetes node, which ends at 50 (E29).
@@ -21,7 +21,7 @@ Marks: **E12** cited, the quotation and its address stand in section 5, each was
 
 | Kind | What it is | Kernel | Who repairs, and how | In the console |
 | --- | --- | --- | --- | --- |
-| **Place** | A container that runs an image. Docker, Podman, Kubernetes | Host | Who builds the image, or its publisher: a new image, then the container is replaced. Never an update inside | Finding of the image, with all its places. No row in the list of machines |
+| **Place** | A container that runs an image. Docker, Podman, Kubernetes | Host | Who builds the image, or its publisher: a new image, then the container is replaced. Never an update inside | Finding of the image, by its line and not by its digest (`images.md` 10.1), with all its places. No row in the list of machines |
 | **Guest** | A whole system in a container. LXC, jail, WSL | Host | Its own admin, with its package manager, like a machine | A machine of its own with "runs on ..." [H] |
 | **Small machine** | An image in a virtual machine of its own | **Its own.** It comes with the tool on the host | Image as a place. Kernel: who updates the tool | As a place, and the second kernel is a part of the host |
 | **Service** | An image that a provider runs | Provider | Image: the customer. All else: the provider (E51) | Place without a host. "Belongs to the provider", never "clean" |
@@ -36,7 +36,7 @@ Marks: **E12** cited, the quotation and its address stand in section 5, each was
 | **none** | The SSH account of today. Process list, groups, mounts, command lines, open files [H] | Files of other containers, stopped containers, names of images |
 | **pull** | Registry: nothing for public images, else a token that can only pull | What was changed after the start |
 | **file** | A person hands over an archive or a mounted disk | What runs |
-| **cluster** | An own role in Kubernetes: `get` and `list` on pods, nodes, namespaces, jobs, cron jobs. No secrets, no `exec`, no `nodes/proxy`, which "is not a read-only permission" (E30). Pods carry variables: only their names are kept | Files |
+| **cluster** | An own role in Kubernetes, written out in `images.md` 9.1: `get` and `list` on nodes, namespaces, pods, and the kinds that start pods. No secrets, no `exec`, no `nodes/proxy`, which "is not a read-only permission" (E30). Pods carry variables: only their names are kept | Files |
 | **cloud** | An own role at the provider with `List` and `Describe` of the services in use, and pull on its registry | Files of what runs |
 | **inside** | A login of its own in the guest | The host |
 | **reader** | Our small program with only `CAP_SYS_PTRACE`, run by a timer (`host.md` 4.2). The kernel asks for this right at `/proc/<pid>/root` (E7) | Stopped containers, names of images, files that only their owner may read [H] |
@@ -57,12 +57,12 @@ The five steps that were asked for, by kind. The highest one that works is used,
 
 ### 2.4 What each step may claim
 
-Proposal. PLATFORMS 2.7 needs three new words for `confidence`. They have to be the same as in `images.md`.
+Proposal. PLATFORMS 2.7 needs three new words for `confidence`. `images.md` has the same rules (I4, I12, 6.2) and no words for them.
 
 | Step | Word | "Affected" | "Not affected" | "Not exposed" |
 | --- | --- | --- | --- | --- |
 | 1 Running, reader or inside | `local` | yes | yes | yes, for this container only |
-| 2, 3 Contents by digest, and the place names the same digest | `image` | yes | yes, "as it was started" | no: arguments, variables and files mounted into it are not known |
+| 2, 3 Contents by digest, and the place names the same digest | `image` | yes | yes, for the packages that were read, "as it was started". A program without a package stays "not checked" (`images.md` I4) | no: arguments, variables and files mounted into it are not known |
 | 4 Publisher's list | `publisher_list` | `potential` | **no** | no |
 | 5 Tag | `image_tag` | `potential`: the tag can have moved since the start | **no** | no |
 | 5 Name or number | none | no finding, a line "not checked" | **no** | no |
@@ -142,7 +142,7 @@ What holds for all of them: the image that runs is `imageID` of the pod (E28), n
 | **Helm, operators, GitOps** `k8s-helm` | Often | I: labels of the chart. **Not** the release data: they are Secrets (E34). F: `Chart.yaml`, `values.yaml` | file: names in `values.yaml`. Rendering works without a cluster (E35), but runs a foreign template: own process, no network | Step 5 without a cluster | New chart, or another value. "Comes from chart X 4.1" on the page | - | "This chart computes the names of its images. Not known without a cluster" | U: 10 public charts | later |
 | **Images as data, disks and Wasm** `k8s-volume` | Rare | I: `volumes[].image` has a digest too (E48). Disks of virtual machines in images (E48). Runtime class | cluster, pull | L-image. A disk is a machine: `rootfs:` | as above. A virtual machine is updated inside | as above | "An image is mounted as data. The cluster started no program of it" | U, C | later |
 | **OpenShift, OKD** `openshift` | Often in large companies | H: CRI-O on a system that is one image (E36). I: own kinds of objects | cluster with our own role. The built-in `cluster-reader` (E36) shows more than we need | L-image | Images of the platform: the admin updates OpenShift. Own images: the team | Node: never alone, only through OpenShift | "OpenShift 4.20. Its own images are judged by its release" | V with much memory, or U | next |
-| **k3s** `k3s` | Often in small places and at the edge | H: process `k3s`, `/var/lib/rancher/k3s` (E37). N: 6443 | cluster. reader | L-image. Images as files in `agent/images` (E124) | Traefik and three more parts come with k3s (E37): update k3s | **One program holds kubelet, containerd and runc.** No package names them: build notes of Go | "Traefik came with k3s 1.33 and is updated with it" | V: VM 12 | next |
+| **k3s** `k3s` | Often in small places and at the edge | H: process `k3s`, `/var/lib/rancher/k3s` (E37). N: 6443 | cluster. reader | L-image. Images as files in `agent/images` (E124) | Traefik and three more parts come with k3s (E37): update k3s | k3s brings kubelet, containerd and runc itself. **No package names them:** build notes of Go | "Traefik came with k3s 1.33 and is updated with it" | V: VM 12 | next |
 | **RKE2** `rke2` | Sometimes | H: `/var/lib/rancher/rke2`, socket in the folder of k3s (E38) | cluster. reader | L-image | as k3s | as k3s | as k3s | V | next |
 | **MicroK8s** `microk8s` | Sometimes, on Ubuntu | H: snap `microk8s`. N: 16443 | cluster | L-image | The snap renews itself (E104), if nobody holds it | The snap | "MicroK8s is a snap, revision 8400" | V | next |
 | **k0s** `k0s` | Rare | H: `/var/lib/k0s` (E39) | cluster. reader | L-image | as k3s | as k3s | as k3s | V | next |
@@ -245,8 +245,8 @@ What holds for all of them: the maker's version is read as PLATFORMS stages 31 t
 | **MikroTik** `mikrotik` | Rare: a person has to stand at the device to allow it (E99) | I: one more fixed question | Name, tag | L-image, step 5 | Admin: remove and add again | RouterOS | "Containers are allowed on this router" is a line by itself: E99 warns of them | V: free image of RouterOS | later |
 | **Network systems made of containers** `nos`: SONiC, VyOS, Arista EOS, Junos Evolved, OpenWrt | Rare to sometimes | H: SONiC is a Debian where "each network function runs in its own Docker container" (E101). VyOS: `show container` (E100) | SONiC: reader. VyOS: fixed question | SONiC: L-bundle, the release | SONiC, Junos: the maker. VyOS, OpenWrt: the admin | **The package list of SONiC looks clean and does not hold the routing programs** | "SONiC: judged by its release, not by its packages" | V | later |
 | **balena** `balena` | Rare, in fleets of devices | I: supervisor on the device, list of images (E102), needs its key | No small right | Step 5 | Team of the fleet, for all devices at once | balenaOS | "A device of a balena fleet. Ask the fleet, not the device" | D | only named |
-| **Edge platforms** `edge`: Azure IoT Edge, Greengrass, Siemens Industrial Edge, Home Assistant | Sometimes. Factories, buildings | H: containers of a platform (E103) | none: number. In factories nothing is asked [P] | Step 5 | The platform | IoT Edge 1.5: "support ends on November 10, 2026" (E103), so over: a finding | "4 modules of Azure IoT Edge run here. The platform renews them" | U | only named |
-| **Products that bring containers** `vendor-app`: security, monitoring, backup, phone systems | Often | H: labels and names of the maker | as Docker | L-bundle: version of the product, notices of its maker | **Only the maker. Whoever replaces one image breaks the product** | Machine: often the customer | "These 23 containers belong to product X 8.2. Only a new version of X renews them". One line, not 900 | U: names of 10 products, from public compose files | next |
+| **Edge platforms** `edge`: Azure IoT Edge, Greengrass, Siemens Industrial Edge, Home Assistant | Sometimes. Factories, buildings | H: containers of a platform (E103) | none: number. In factories nothing is asked [P] | Step 5 | The platform | IoT Edge 1.5: "support ends on November 10, 2026" (E103). That is over, 1.6 is supported: a finding | "4 modules of Azure IoT Edge run here. The platform renews them" | U | only named |
+| **Products that bring containers** `vendor-app`: security, monitoring, backup, phone systems | Often | H: labels and names of the maker | as Docker | L-bundle: version of the product, notices of its maker | **Only the maker. Whoever replaces one image by hand can break the product** | Machine: often the customer | "These 23 containers belong to product X 8.2. Only a new version of X renews them". One line, not 900 | U: names of 10 products, from public compose files | next |
 
 ### 3.12 Programs that bring their libraries
 
@@ -336,20 +336,21 @@ What holds for all of them: the whole system is one image. "Install the update o
 | 2 | **"The engine decides" needs two exceptions.** Incus and Proxmox also run images (E66, E67): those are places. Toolbx and Distrobox run on Podman or Docker (E112) and are updated inside: those are guests | `host.md` 7.1 |
 | 3 | **Three new words for `confidence`:** `image`, `publisher_list`, `image_tag` (section 2.4). Only the first may clear a finding | PLATFORMS 2.7, `images.md` |
 | 4 | **A third state between open and done:** "repaired, waits for a restart". CoreOS, SUSE Micro, bootc, Flatcar, and any host with an updated engine that still runs | SCAN_CONTROL, console |
-| 5 | **A repair has one of six sentences,** by kind: new image, update inside, wait for the publisher, new release of the system, only the maker or provider, copy again. "Install package X" is right for one of them | Console, reports |
+| 5 | **`images.md` 4.2 has seven sentences for an image. The table needs five more:** update inside (guest), wait for the publisher (bundle), new release of the system and a restart, only the maker or provider can do it, copy again (own root). "Install package X" is right for guests alone | Console, reports |
 | 6 | **Extensions over `/usr`** make the list of packages of a host incomplete, and it does not show. The scan has to look for `/var/lib/extensions` and for a system that names itself Flatcar or SONiC | `internal/collect`, situation of its own |
 | 7 | **Machines come from the cluster too,** not only from the list of the cloud (E42) | PLATFORMS stages 28 and 29 |
 | 8 | **Three findings that need no CVE:** Kaniko (E116) and Mesos (E63) have no maintainer, IoT Edge 1.5 has no support any more (E103) | Table `platforms`, end of support |
 | 9 | **snap is in no plan yet.** PLATFORMS and LIMITS do not name it. Size, estimated: 0.5 agent days for the reader, and a table from binary to source package | PLATFORMS 5.2 |
-| 10 | Stage 26 (images and registries) carries 40 of these rows as their step 3. It should come before 27 | Architect |
+| 10 | **63 of the 115 ways have the registry as their third step.** So stage 26 (images and registries) carries more than half of the table. The first step of `images.md` 13, to say what was not checked, comes before it | Architect |
+| 11 | GKE Autopilot is marked as assumed in `images.md` 9.3. Google says it: "Autopilot blocks SSH access to nodes" (E45) | `images.md` |
+| 12 | The branch `v1-containers` counts containers by the groups of the processes [R]. The rows `sandbox`, `chroot` and `unit-root` are good tests for it: the first must give 0, the other two are no containers and yet have other files | `v1-containers` |
 
 ### 4.1 Situations to add
 
-Proposal. `host.md` has taken `guest-13` to `guest-22`. The numbers are given by the architect.
+Proposal. `host.md` 13.2 and `images.md` 10.6 have lists of their own. These are not in them.
 
 | When | Does | Says |
 | --- | --- | --- |
-| The registry no longer has the build that runs | Stays at step 5, asks for the reader | "The registry has cleared this build away. It still runs in 3 places" |
 | Only a tag is known | `potential`, never clean | "Runs shop:v2. Which build of v2 is not known" |
 | The provider exchanges the base | Judges the customer's part | "The base is renewed by Google. We see your part only" |
 | The system is one image | Judges the release | "Repair it in the pipeline, not here" |
@@ -564,13 +565,14 @@ All addresses were opened on 2026-12-25. The words in quotation marks stand on t
 
 - **How common a way is** has a number only where E1 to E4 stand. All other words ("often", "rare") are our guess. E1 asks developers and E3 customers of one maker: neither is a picture of the customers of Provaset.
 - **Nothing in sections 3.2 to 3.18 was run,** except the snaps, the chroot, and Docker in `host.md`. Paths are from the makers. Which of them an account without rights may open is known for Docker only.
-- **The snap sample was picked by hand,** not at random: 26 snaps below 30 MB of the stable channel, processor `amd64`. Large desktop programs are not in it. That the files below `/snap` are open to all on a real Ubuntu is assumed.
+- **The snap sample was picked by hand,** not at random: 26 snaps below 30 MB of the stable channel, processor `amd64`. Large desktop programs are not in it. In the snap of curl all 129 files are open to every account by their mode. No Ubuntu machine with snaps was looked at.
 - **Azure without a digest** was read from the pages of the interface, not from an answer of Azure. Another call could name it.
 - **Pages that refused us, and were not reached another way:** OpenVZ (certificate has run out, connection reset), IBM on AIX, Cisco on IOS XR and NX-OS, Red Hat on OpenShift (OKD's pages were read in its place), Juniper, QNAP's and Synology's manuals (only their product pages), the package list of Container-Optimized OS. MikroTik's old address leads to its new manual, which was read.
 - **No page was opened for:** Swarm's future, Lima, OrbStack, Finch, Railway, Code Engine, MicroK8s, Shifter, Sarus, Singularity CE, CasaOS, Umbrel, OpenMediaVault, Arista, Junos Evolved, OpenWrt, Siemens, Quay, Nexus, Zot, Gitea, Hauler, Kairos, Elemental, `schroot`, Firejail, Conda, App-V, HP-UX, Batch and Beanstalk. What the table says about them is assumed. Some of their pages were opened and gave no sentence that the table needs.
 - Which rights Synology, QNAP, balena and TrueNAS can give for reading only. "No small right known" is not "there is none".
 - Whether the sentence "a question to a cache can make it fetch" holds when only a digest is asked for.
 - Whether `freebsd-version -j` and `pkg -j` need root.
+- The size in section 4, line 9, is an estimate.
 
 ## 7. To repeat
 
