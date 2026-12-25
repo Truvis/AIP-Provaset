@@ -48,9 +48,14 @@ def expand(text: str) -> str:
     return re.sub(r"%\{(.)\*(\d+)\}", lambda m: m.group(1) * int(m.group(2)), text)
 
 
-def scan(args, target: str, cves: list[str], env: dict) -> dict:
+def scan(args, target: str, cves: list[str], env: dict, inside: list[str] | None = None) -> dict:
+    """The verdicts for one view. inside is the docker command line that runs the
+    scanner in the container, with the binary and the content mounted there."""
     detections = [ROOT / "content" / "detections" / f"{c}.json" for c in cves]
-    facts = run([args.binary, "facts", "--target", target, "--for", *detections], env=env)
+    if inside:
+        facts = run([*inside, "/lab-scan/provaset", "facts", "--target", "local:", "--for", *(f"/lab-scan/content/detections/{c}.json" for c in cves)])
+    else:
+        facts = run([args.binary, "facts", "--target", target, "--for", *detections], env=env)
     verdicts = {}
     with tempfile.NamedTemporaryFile("w", suffix=".json", dir=args.tmp) as f:
         f.write(facts.stdout)
@@ -61,7 +66,10 @@ def scan(args, target: str, cves: list[str], env: dict) -> dict:
                 verdicts[cve] = json.loads(result.stdout)["verdict"]
             except (ValueError, KeyError):
                 verdicts[cve] = "error: " + (result.stderr or facts.stderr).strip()[:200]
-    report = run([args.binary, "scan", "--target", target, "--content", args.content], env=env)
+    if inside:
+        report = run([*inside, "/lab-scan/provaset", "scan", "--target", "local:", "--content", "/lab-scan/content"])
+    else:
+        report = run([args.binary, "scan", "--target", target, "--content", args.content], env=env)
     return {"verdicts": verdicts, "marker": MARKER in report.stdout + report.stderr}
 
 
@@ -70,7 +78,8 @@ def attempt(args, entry: dict) -> tuple[str, bool]:
     image = f"{args.image_prefix}/{entry['from']}:lab"
     lines = [f"== {entry['id']}  {entry['what']}", f"   truth: {entry['truth']}"]
     run(["docker", "rm", "-f", name])
-    started = run(["docker", "run", "-d", "--name", name, "--network", "none", *entry.get("docker", []), "--entrypoint", "sleep", image, "infinity"])
+    mounts = ["-v", f"{Path(args.binary).resolve()}:/lab-scan/provaset:ro", "-v", f"{Path(args.content).resolve()}:/lab-scan/content:ro"] if args.inside else []
+    started = run(["docker", "run", "-d", "--name", name, "--network", "none", *mounts, *entry.get("docker", []), "--entrypoint", "sleep", image, "infinity"])
     if started.returncode:
         return "\n".join([*lines, "   " + started.stderr.strip()]), False
     ok = True
@@ -84,13 +93,18 @@ def attempt(args, entry: dict) -> tuple[str, bool]:
         proof = run(["docker", "exec", "-i", name, "sh"], stdin=entry["prove"])
         lines += ["   | " + line[:200] for line in (proof.stdout + proof.stderr).strip().splitlines()]
         views = {"root": dict(os.environ), "account": dict(os.environ, PATH=f"{args.shim}:{os.environ['PATH']}")}
-        results = {view: scan(args, f"docker:{name}", entry["cves"], env) for view, env in views.items()}
+        inside = {"root": ["docker", "exec", name], "account": ["docker", "exec", "--user", "65534:65534", name]} if args.inside else {}
+        results = {view: scan(args, f"docker:{name}", entry["cves"], env, inside.get(view)) for view, env in views.items()}
         export = subprocess.Popen(["docker", "export", name], stdout=subprocess.PIPE)
         subprocess.run([sys.executable, LAB / "e2e.py", "--unpack", root], stdin=export.stdout, stdout=subprocess.DEVNULL, check=True)
         export.wait()
         results["offline"] = scan(args, f"rootfs:{root}", entry["cves"], dict(os.environ))
         for view, result in results.items():
             lines.append(f"   {view:8}" + "  ".join(f"{c}: {v}" for c, v in result["verdicts"].items()))
+            hidden = [c for c, v in result["verdicts"].items() if v in ("affected_not_exposed", "not_affected", "not_applicable")]
+            if hidden and str(entry["truth"]).startswith("exposed"):
+                ok = False
+                lines.append(f"   {view}: WRONG, the machine is exposed: {', '.join(hidden)}")
             if result["marker"]:
                 ok = False
                 lines.append(f"   {view}: the report has a marker string")
@@ -110,6 +124,7 @@ def main() -> int:
     parser.add_argument("--image-prefix", default="provaset-lab")
     parser.add_argument("--name-prefix", default="provaset-lab")
     parser.add_argument("--jobs", type=int, default=2)
+    parser.add_argument("--inside", action="store_true", help="run the static binary in the container, as lab/e2e.py does with this option")
     args = parser.parse_args()
     entries = [e for e in yaml.safe_load(args.file.read_text())["attempts"] if not args.ids or e["id"].startswith(tuple(args.ids))]
     if not entries:
