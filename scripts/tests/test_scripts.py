@@ -44,27 +44,69 @@ REPORT = {
     "targets": [{"target": "local:", "transport": "local", "unknown": [], "findings": [], "counts": {}, "detections_evaluated": 1, "detections_failed": []}],
 }
 
-# The stand-in for docker. Its behaviour is chosen by files in $FAKE.
-FAKE_DOCKER = r'''#!/bin/sh
+# The stand-in for docker. Its behaviour is chosen by files in $FAKE. The file
+# "console" is the container of the console: it is there while that runs, and it
+# holds its log.
+FAKE_DOCKER = r"""#!/bin/sh
 printf '%s\n' "docker $*" >>"$FAKE/calls"
+mounted() { printf '%s' "$*" | sed -n "s#.*source=\([^,]*\),target=$target.*#\1#p"; }
 case "$1 $2" in
-    "version "* | "image inspect" | "buildx version" | "compose version") exit 0 ;;
-    "container inspect") [ -e "$FAKE/console" ] || exit 1; echo true; exit 0 ;;
+    "image inspect")
+        case $* in *RootFS*) cat "$FAKE/image" ;; esac
+        exit 0 ;;
+    "tag provaset:last-console") echo layer-one >"$FAKE/image"; echo 0 >"$FAKE/health" ;; # the old program gets its name back
+    "container inspect")
+        [ -e "$FAKE/console" ] || exit 1
+        case $* in *Running*) echo true ;; *RestartCount*) cat "$FAKE/restarts" ;; *Image*) echo sha256:one ;; esac
+        exit 0 ;;
+    "cp "*:/usr/local/bin/provaset) printf '#!/bin/sh\necho provaset\n' >"$FAKE/provaset"; tar -C "$FAKE" -c provaset; exit 0 ;;
+    "network inspect") [ -e "$FAKE/network" ]; exit ;;
     "logs "*) cat "$FAKE/console" 2>/dev/null; exit 0 ;;
+    "exec "*) exit "$(cat "$FAKE/health")" ;;
+    "stop "* | "rm "*) rm -f "$FAKE/console"; exit 0 ;;
+esac
+[ "$1" != compose ] || case " $* " in
+    *" version "*) exit 0 ;;
+    *" up "*)
+        if [ -s "$FAKE/up-error" ]; then cat "$FAKE/up-error" >&2; exit 1; fi
+        cp "$FAKE/console-log" "$FAKE/console" 2>/dev/null || : >"$FAKE/console"
+        echo 0 >"$FAKE/restarts"
+        # A program that does not start, and that has touched the data before.
+        if [ -e "$FAKE/bad-image" ] && cmp -s "$FAKE/bad-image" "$FAKE/image"; then
+            echo 3 >"$FAKE/restarts"; echo 1 >"$FAKE/health"
+            echo "changed by the program that does not start" >"$HOME/provaset-data/console/data/console.db"
+        fi
+        exit 0 ;;
 esac
 [ "$1" != run ] || case " $* " in
-    *" -d "*) cp "$FAKE/console-log" "$FAKE/console"; exit 0 ;;
     *" show_report.py "* | *"/show_report.py "*) cat >/dev/null; echo "(the report in plain words)"; exit 0 ;;
-    *" console --help "*) exit 0 ;;
+    *"/show_batch.py "*) cat >/dev/null; cat "$FAKE/batch"; exit "$(cat "$FAKE/batch-code")" ;;
+    *" provaforge.cli bundle "*)
+        target=/new; new=$(mounted "$*")/bundles
+        mkdir -p "$new"; echo report >"$new/report.md"; echo '{}' >"$new/manifest.json"
+        echo '{}'; echo "a message about a list" >&2; exit "$(cat "$FAKE/bundle-code")" ;;
     *" console init "*)
-        dir=$(printf '%s' "$*" | sed 's/.*source=\([^,]*\),target=\/console.*/\1/')
-        mkdir -p "$dir/trust"; echo key >"$dir/master.key"
-        printf 'content:\n  source: https://example.com\n' >"$dir/console.yaml"; exit 0 ;;
+        target=/console; dir=$(mounted "$*")
+        mkdir -p "$dir/trust"; echo a-master-key >"$dir/master.key"; chmod 0600 "$dir/master.key"
+        cp "$FAKE/console.yaml" "$dir/console.yaml"; exit 0 ;;
+    *" console check-config "*) cat "$FAKE/check"; [ ! -s "$FAKE/check" ]; exit ;;
+    *" console backup "*) target=/backup; echo database >"$(mounted "$*")/console.db"; exit 0 ;;
+    *" console reset-password "*) echo one-time-password; exit 0 ;;
     *" scan --target "*) cat "$FAKE/report"; cat "$FAKE/messages" >&2; exit "$(cat "$FAKE/code")" ;;
 esac
-[ "$1" != rm ] || rm -f "$FAKE/console"
 exit 0
-'''
+"""
+
+# A machine with one network of its own and one of Docker.
+FAKE_IP = r"""#!/bin/sh
+case "$*" in
+    *default*) echo "default via 192.0.2.1 dev eth0 proto dhcp" ;;
+    *route*) echo "192.0.2.0/24 dev eth0 proto kernel scope link src 192.0.2.7" ;;
+    *addr*) printf '2: eth0    inet 192.0.2.7/24 brd 192.0.2.255 scope global eth0\n3: docker0    inet 172.17.0.1/16 scope global docker0\n' ;;
+esac
+"""
+# The console answers 200 at /setup until it has its first user.
+FAKE_CURL = '#!/bin/sh\nprintf "%s\\n" "curl $*" >>"$FAKE/calls"\ncat "$FAKE/setup" 2>/dev/null || printf 200\n'
 
 
 class Box:
@@ -84,7 +126,14 @@ class Box:
         self.command("sudo", '#!/bin/sh\nprintf "%s\\n" "sudo $*" >>"$FAKE/calls"\n[ "$1" != docker ] || exec "$@"\nexit 0\n')
         (self.fake / "report").write_text(json.dumps(REPORT))
         (self.fake / "messages").write_text("")
-        (self.fake / "code").write_text("0")
+        for name in ("code", "health", "restarts", "bundle-code", "batch-code"):
+            (self.fake / name).write_text("0")
+        (self.fake / "image").write_text("layer-one\n")
+        (self.fake / "check").write_text("")
+        (self.fake / "batch").write_text("Debian 12: 5 statements\n")
+        shutil.copy2(REPO / "internal/console/console.yaml", self.fake / "console.yaml")
+        self.command("ip", FAKE_IP)
+        self.command("curl", FAKE_CURL)
         self.data = self.home / "provaset-data"
 
     def command(self, name: str, body: str) -> None:
@@ -101,7 +150,7 @@ class Box:
         return subprocess.run([str(self.project / "scripts" / script), *args], env=self.env(**env), stdin=subprocess.DEVNULL,
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=60)
 
-    def answer(self, answer: str, script: str, *args: str) -> tuple[int, str]:
+    def answer(self, answer: str, script: str, *args: str, prompt: bytes = b"[y/N] ") -> tuple[int, str]:
         """Run a script on a terminal and type an answer when it asks."""
         pid, fd = pty.fork()
         if pid == 0:
@@ -116,7 +165,7 @@ class Box:
                 if not data:
                     break
                 seen += data
-                if not sent and b"[y/N] " in seen:
+                if not sent and prompt in seen:
                     os.write(fd, answer.encode() + b"\n")
                     sent = True
         os.close(fd)
@@ -169,13 +218,13 @@ class EveryScript(ScriptTest):
         self.assertEqual(self.box.calls(), [])
 
     def test_nothing_is_written_before_the_installation(self) -> None:
-        arguments = {"scan-ssh.sh": ["192.0.2.1"], "scan-web.sh": ["http://192.0.2.1"], "scan-image.sh": ["debian:12"], "install.sh": ["--dry-run"]}
+        arguments = {"restore-console.sh": ["--list"], "reset-admin.sh": ["anna"], "scan-ssh.sh": ["192.0.2.1"], "scan-web.sh": ["http://192.0.2.1"], "scan-image.sh": ["debian:12"], "install.sh": ["--dry-run"]}
         for name in SCRIPTS:
             if name == ON_TARGET:
                 continue
             with self.subTest(script=name):
                 result = self.box.run(name, *arguments.get(name, []))
-                if name.startswith("scan-") or name in ("update-content.sh", "start-console.sh"):
+                if name.startswith("scan-") or name in ("update-content.sh", "start-console.sh", "get-version-data.sh", "backup-console.sh", "update-console.sh", "reset-admin.sh"):
                     self.assertRefused(result, "not installed for this user yet")
                 self.assertEqual(self.tree(), [], result.stdout)
         changing = [c for c in self.box.calls() if re.match(r"docker (run|build|create|pull|network create|compose .* up)\b|sudo (?!-n|docker )", c)]
@@ -333,37 +382,6 @@ class Collect(ScriptTest):
         self.box.installed()
         self.assertRefused(self.box.run("collect-results.sh"), "nobody can type one here")
         self.assertFalse((self.box.data / "outgoing").exists())
-
-
-class Console(ScriptTest):
-    READY = "Provaset 0.1.0 is ready at https://localhost:8443 (listening on 127.0.0.1:8443)\n"
-
-    def test_a_build_without_a_console_says_so(self) -> None:
-        self.box.installed()
-        before = self.tree()
-        (self.box.fake / "console-log").write_text(self.READY + 'level=WARN msg="this build is not complete. These parts answer with an error" parts="Vault, Setup, Auth" routes=3\n')
-        result = self.box.run("start-console.sh")
-        self.assertRefused(result, "THIS BUILD HAS NO CONSOLE YET", 4)
-        self.assertEqual([p for p in self.tree() if p not in before], ["provaset-data/logs/history.log"])
-        self.assertIn("does not run", self.box.run("stop-console.sh").stdout)
-
-    def test_a_console_is_started_for_this_machine_only(self) -> None:
-        self.box.installed()
-        (self.box.fake / "console-log").write_text(
-            self.READY + "The certificate is self-signed. Compare its SHA-256 fingerprint in the browser:\n  AA:BB\n"
-            f"This console has no user yet. Open https://localhost:8443/setup and enter this one-time setup token:\n  {SETUP_TOKEN}\n")
-        result = self.box.run("start-console.sh")
-        self.assertEqual(result.returncode, 0, result.stdout)
-        for text in (SETUP_TOKEN, "AA:BB", "ssh -L 8443:127.0.0.1:8443"):
-            self.assertIn(text, result.stdout)
-        start = next(c for c in self.box.calls() if c.startswith("docker run -d"))
-        for option in ("--read-only", "--cap-drop ALL", "no-new-privileges:true", "console --config /console/console.yaml"):
-            self.assertIn(option, start)
-        self.assertNotIn(" -p ", start)
-        config = (self.box.data / "console/console.yaml").read_text()
-        self.assertIn("  source: /content\n", config)
-        self.assertIn("is stopped", self.box.run("stop-console.sh").stdout)
-        self.assertTrue((self.box.data / "console/master.key").exists())
 
 
 class PrepareTarget(ScriptTest):

@@ -1,0 +1,410 @@
+#!/usr/bin/env python3
+"""Tests of the scripts for the web console and for the version data.
+
+    python3 scripts/tests/test_console.py        (or: make check-scripts)
+
+They work like test_scripts.py: with stand-ins, without Docker and a network.
+lab/console_kit runs the same scripts for real.
+"""
+from __future__ import annotations
+
+import pathlib
+import re
+import shutil
+import stat
+import sys
+import tarfile
+import unittest
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import test_scripts as base  # noqa: E402
+
+LOG = ("Provaset 0.2.0 is ready at https://localhost:8443 (listening on 0.0.0.0:8443)\n"
+       "The certificate is self-signed. Compare its SHA-256 fingerprint in the browser:\n  AA:BB\n"
+       f"This console has no user yet. Open https://localhost:8443/setup and enter this one-time setup token:\n  {base.SETUP_TOKEN}\n"
+       'time=x level=INFO msg="new content is in use" version=1\n')
+
+
+class ConsoleTest(base.ScriptTest):
+    def setUp(self) -> None:
+        super().setUp()
+        self.box.installed()
+        self.dir = self.box.data / "console"
+        (self.box.fake / "console-log").write_text(LOG)
+
+    def made(self, *more: str) -> None:
+        result = self.box.run("start-console.sh", "--yes", *more)
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def config(self) -> str:
+        return (self.dir / "console.yaml").read_text()
+
+    def ups(self) -> list[str]:
+        return [c for c in self.box.calls() if c.startswith("docker compose") and " up " in c]
+
+
+class Start(ConsoleTest):
+    def test_the_first_start(self) -> None:
+        self.assertRefused(self.box.run("start-console.sh"), "nobody can type one here")
+        self.assertFalse(self.dir.exists())
+        result = self.box.run("start-console.sh", "--yes")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        for text in ("AA:BB", "ssh -L 8443:127.0.0.1:8443", "@192.0.2.7", "KEEP A COPY OF THE MASTER KEY", "master.key"):
+            self.assertIn(text, result.stdout)
+        self.assertEqual(result.stdout.count(base.SETUP_TOKEN), 1)
+        config = self.config()
+        for text in ("  source: /content\n", "  listen: 0.0.0.0:8443\n", '  allowed_networks:\n    - "192.0.2.0/24"\n\n', "  notification_networks: []\n"):
+            self.assertIn(text, config)
+        self.assertNotIn("- 10.0.0.0/8\n", config)
+        self.assertEqual(stat.S_IMODE((self.dir / "master.key").stat().st_mode), 0o600)
+        self.assertEqual(stat.S_IMODE(self.dir.stat().st_mode), 0o700)
+        self.assertFalse((self.dir / "trust").exists())
+        for call in self.box.calls():
+            if " console " in call and call.startswith("docker run"):
+                for option in ("--read-only", "--cap-drop ALL", "no-new-privileges:true", "--network none"):
+                    self.assertIn(option, call)
+        self.assertNotIn("docker-compose.open.yml", self.ups()[0])
+        self.assertNotIn(base.SETUP_TOKEN, (self.box.data / "logs/history.log").read_text())
+
+    def test_a_second_start_shows_the_way_and_no_old_token(self) -> None:
+        self.made()
+        key = (self.dir / "master.key").read_bytes()
+        again = self.box.run("start-console.sh")
+        self.assertIn("runs already", again.stdout)
+        self.assertIn(base.SETUP_TOKEN, again.stdout)
+        (self.box.fake / "setup").write_text("404")  # the first user is there
+        again = self.box.run("start-console.sh")
+        self.assertIn("runs already", again.stdout)
+        self.assertNotIn(base.SETUP_TOKEN, again.stdout)
+        self.assertEqual(len(self.ups()), 1)
+        asked = [c for c in self.box.calls() if c.startswith("curl")]
+        self.assertTrue(asked and all("--cacert" in c for c in asked), asked)
+        self.assertIn("is stopped", self.box.run("stop-console.sh").stdout)
+        self.assertIn("does not run", self.box.run("stop-console.sh").stdout)
+        self.assertEqual(self.box.run("start-console.sh").returncode, 0)
+        self.assertEqual((self.dir / "master.key").read_bytes(), key)
+
+    def test_a_dry_run_changes_nothing(self) -> None:
+        before = self.tree()
+        result = self.box.run("start-console.sh", "--dry-run")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("would allow scans in: 192.0.2.0/24", result.stdout)
+        result = self.box.run("start-console.sh", "--dry-run", "--open", "192.0.2.7")
+        self.assertIn("WARNING", result.stdout)
+        self.assertEqual(self.tree(), before)
+        self.assertEqual(self.ups(), [])
+
+    def test_a_person_names_the_networks(self) -> None:
+        code, text = self.box.answer("10.1.0.0/16 192.0.2.44", "start-console.sh", prompt=b"]: ")
+        self.assertEqual(code, 0, text)
+        self.assertIn("[Enter: 192.0.2.0/24]", text)
+        self.assertIn('  allowed_networks:\n    - "10.1.0.0/16"\n    - "192.0.2.44"\n\n', self.config())
+
+    def test_the_test_targets_are_suggested(self) -> None:
+        (self.box.fake / "network").write_text("")
+        self.made()
+        self.assertIn('    - "192.0.2.0/24"\n    - "172.30.77.0/24"\n', self.config())
+        self.assertIn("docker network connect provaset-test-targets provaset-console", self.box.calls())
+
+    def test_networks_that_are_none(self) -> None:
+        for value in ("everything", "10.0.0.0/8;id", "$(id)", '10.0.0.0/8"', "/8", "a.b/c/d", "10.0.0.0/8,10.1.0.0/16"):
+            with self.subTest(value=value):
+                self.assertRefused(self.box.run("start-console.sh", "--networks", value), "not a network")
+        self.assertEqual(self.box.run("start-console.sh", "--networks", "").returncode, 2)
+        self.assertFalse(self.dir.exists())
+
+    def test_changes_and_taking_them_back(self) -> None:
+        self.made()
+        result = self.box.run("start-console.sh", "--networks", "10.0.0.0/8 fd00:1::/32", "--mail-networks", "192.0.2.25", "--find-in", "10.0.4.0/22", "--port", "9443")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        config = self.config()
+        for text in ('  allowed_networks:\n    - "10.0.0.0/8"\n    - "fd00:1::/32"\n\n', '  notification_networks:\n    - "192.0.2.25"\n\n', '  discovery_networks:\n    - "10.0.4.0/22"\n',
+                     "  public_url: https://localhost:9443\n", "  aliases: []\n", "  listen: 0.0.0.0:8443\n"):
+            self.assertIn(text, config)
+        self.assertIn("PROVASET_CONSOLE_PORT=9443\n", (self.dir / "compose.env").read_text())
+        self.assertIn("ssh -L 9443:127.0.0.1:9443", result.stdout)
+        # The comments are as they were.
+        remarks = [[line for line in text.splitlines() if line.lstrip().startswith("#")] for text in (config, (self.box.fake / "console.yaml").read_text())]
+        self.assertEqual(*remarks)
+        self.box.run("start-console.sh", "--mail-networks", "")
+        self.assertIn("  notification_networks: []\n", self.config())
+
+        # The program does not accept a change, or does not start with it.
+        before = self.config()
+        (self.box.fake / "check").write_text("provaset console: network.allowed_networks[0]: 10.0.0.1/8 has bits behind the mask\n")
+        self.assertRefused(self.box.run("start-console.sh", "--networks", "10.0.0.1/8"), "bits behind the mask")
+        (self.box.fake / "check").write_text("")
+        (self.box.fake / "up-error").write_text("Error: driver failed: Bind for 127.0.0.1:80 failed: port is already allocated\n")
+        self.assertRefused(self.box.run("start-console.sh", "--port", "80"), "Port 80 is in use on this machine")
+        self.assertEqual(self.config(), before)
+        self.assertIn("PROVASET_CONSOLE_PORT=9443\n", (self.dir / "compose.env").read_text())
+
+    def test_the_port_is_opened_only_on_request(self) -> None:
+        self.made()
+        for value in ("0.0.0.0", "::", "example.com", "192.0.2.7;id"):
+            self.assertEqual(self.box.run("start-console.sh", "--open", value).returncode, 2, value)
+        self.assertRefused(self.box.run("start-console.sh", "--open", "192.0.2.99"), "does not have the address")
+        self.assertRefused(self.box.run("start-console.sh", "--open", "192.0.2.7"), "nobody can type one here")
+        code, text = self.box.answer("n", "start-console.sh", "--open", "192.0.2.7")
+        self.assertEqual(code, 2, text)
+        self.assertIn("ufw does NOT block it", text)
+        self.assertEqual(len(self.ups()), 1)
+        code, text = self.box.answer("y", "start-console.sh", "--open", "192.0.2.7")
+        self.assertEqual(code, 0, text)
+        self.assertIn("https://192.0.2.7:8443", text)
+        self.assertIn("  public_url: https://192.0.2.7:8443\n", self.config())
+        self.assertIn('  aliases:\n    - "localhost:8443"\n', self.config())
+        self.assertIn("docker-compose.open.yml", self.ups()[-1])
+        result = self.box.run("start-console.sh", "--close")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertNotIn("docker-compose.open.yml", self.ups()[-1])
+        self.assertIn("  public_url: https://localhost:8443\n", self.config())
+        self.assertIn("  aliases: []\n", self.config())
+
+    def test_an_address_that_a_person_has_set_stays(self) -> None:
+        self.made()
+        text = self.config().replace("public_url: https://localhost:8443", "public_url: https://console.example.com")
+        (self.dir / "console.yaml").write_text(text)
+        result = self.box.run("start-console.sh", "--port", "9443")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("was not changed", result.stdout)
+        self.assertEqual(self.config(), text)
+
+    def test_a_console_that_does_not_start_says_why(self) -> None:
+        self.made()
+        self.box.run("stop-console.sh")
+        (self.box.fake / "console-log").write_text("time=x level=INFO msg=nothing\n" + 2 * "provaset console: this is not the master key of this console\n")
+        (self.box.fake / "bad-image").write_text("layer-one\n")
+        result = self.box.run("start-console.sh")
+        self.assertRefused(result, "The console did not start")
+        self.assertEqual(result.stdout.count("this is not the master key"), 1)
+        self.assertNotIn("nothing", result.stdout.split("The console said:")[1].split("STOPPED")[0])
+        self.assertFalse((self.box.fake / "console").exists(), "a console that cannot start is left to start again and again")
+
+    def test_a_console_without_content_says_so(self) -> None:
+        (self.box.data / "content/index.json").write_text("{}\n")
+        self.made()
+        self.assertNotIn("no detection content", self.box.run("stop-console.sh").stdout)
+        (self.box.fake / "console-log").write_text('time=x level=ERROR msg="the content pull failed" error="signed by a key that is not trusted"\n')
+        result = self.box.run("start-console.sh")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn('so it cannot scan. "signed by a key that is not trusted"', result.stdout)
+
+    def test_a_password_reset(self) -> None:
+        self.assertRefused(self.box.run("reset-admin.sh", "anna"), "There is no console")
+        self.made()
+        self.assertEqual(self.box.run("reset-admin.sh").returncode, 2)
+        result = self.box.run("reset-admin.sh", "anna", "--phone")
+        self.assertIn("one-time-password", result.stdout)
+        call = next(c for c in self.box.calls() if "reset-password" in c)
+        self.assertTrue(call.endswith("--user anna --reset-one-time-codes"), call)
+        self.assertNotIn("one-time-password", (self.box.data / "logs/history.log").read_text())
+
+
+class Backups(ConsoleTest):
+    def setUp(self) -> None:
+        super().setUp()
+        self.made()
+        (self.dir / "data/console.db").write_text("the database of now\n")
+
+    def backup(self, *args: str) -> pathlib.Path:
+        result = self.box.run("backup-console.sh", *args)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        return pathlib.Path(re.search(r"The backup is in (\S+)", result.stdout)[1])
+
+    def test_what_is_in_a_backup(self) -> None:
+        file = self.backup()
+        self.assertEqual(stat.S_IMODE(file.stat().st_mode), 0o600)
+        with tarfile.open(file) as tar:
+            names = [m.name for m in tar.getmembers()]
+            everything = b"".join(tar.extractfile(m).read() for m in tar.getmembers() if m.isfile())
+        for name in ("console/console.db", "console/console.yaml", "signing/dev-x.private.json", "trust/dev-x.json", "SHA256SUMS", "about.txt"):
+            self.assertIn(f"provaset-console/{name}", names)
+        self.assertFalse([n for n in names if "master" in n or "id_ed25519" in n or "known_hosts" in n])
+        self.assertNotIn(b"a-master-key", everything)
+        self.assertIn("--network none", next(c for c in self.box.calls() if " console backup " in c))
+
+    def test_only_old_backups_are_deleted(self) -> None:
+        to = self.box.home / "elsewhere"
+        to.mkdir()
+        for name in ("provaset-console-20200101T000000Z.tar.gz", "provaset-console-20210101T000000Z.tar.gz", "holiday.tar.gz", "provaset-console-notes.txt"):
+            (to / name).write_text("x")
+        self.backup("--to", str(to), "--keep", "2")
+        left = sorted(p.name for p in to.iterdir())
+        self.assertEqual(len(left), 4, left)
+        self.assertNotIn("provaset-console-20200101T000000Z.tar.gz", left)
+        self.assertIn("holiday.tar.gz", left)
+        self.assertEqual(self.box.run("backup-console.sh", "--keep", "0").returncode, 2)
+
+    def test_a_restore(self) -> None:
+        file = self.backup()
+        (self.dir / "master.key").write_text("another-key\n")
+        self.assertRefused(self.box.run("restore-console.sh", "--yes", str(file)), "This is not the master key of this backup")
+        self.assertEqual((self.dir / "data/console.db").read_text(), "the database of now\n")
+        copy = self.box.home / "key-from-a-password-manager.txt"
+        copy.write_text("  a-master-key")  # without the end of the line
+        self.assertRefused(self.box.run("restore-console.sh", "--master-key", str(copy), str(file)), "nobody can type one here")
+        result = self.box.run("restore-console.sh", "--yes", "--master-key", str(copy), str(file))
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual((self.dir / "data/console.db").read_text(), "database\n")
+        self.assertEqual((self.dir / "master.key").read_text(), "a-master-key\n")
+        self.assertEqual(stat.S_IMODE((self.dir / "master.key").stat().st_mode), 0o600)
+        aside = next(self.box.data.glob("before-restore-*"))
+        self.assertEqual((aside / "console/data/console.db").read_text(), "the database of now\n")
+        # The key that signs content is the same here, so the content stays.
+        self.assertEqual([p.name for p in aside.iterdir()], ["console"])
+
+    def test_a_restore_on_a_new_machine_brings_the_content(self) -> None:
+        (self.box.data / "content/index.json").write_text("signed on the old machine\n")
+        file = self.backup()
+        shutil.rmtree(self.dir)
+        (self.box.fake / "console").unlink()
+        shutil.move(self.box.data / "signing/dev-x.private.json", self.box.data / "signing/dev-y.private.json")
+        (self.box.data / "content/index.json").write_text("signed on the new machine\n")
+        self.assertRefused(self.box.run("restore-console.sh", str(file)), "The master key is needed")
+        copy = self.box.home / "key"
+        copy.write_text("a-master-key\n")
+        result = self.box.run("restore-console.sh", "--master-key", str(copy), str(file))
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual((self.box.data / "content/index.json").read_text(), "signed on the old machine\n")
+        self.assertTrue((self.box.data / "signing/dev-x.private.json").exists())
+        self.assertFalse((self.box.data / "signing/dev-y.private.json").exists())
+        aside = next(self.box.data.glob("before-restore-*"))
+        self.assertEqual((aside / "content/index.json").read_text(), "signed on the new machine\n")
+
+    def test_a_restore_that_fails_changes_nothing(self) -> None:
+        file = self.backup()
+        before = {p: p.read_bytes() for p in self.dir.rglob("*") if p.is_file()}
+        (self.box.fake / "check").write_text("provaset console: version must be 1\n")
+        self.assertRefused(self.box.run("restore-console.sh", "--yes", str(file)), "Everything is as it was before")
+        self.assertEqual({p: p.read_bytes() for p in self.dir.rglob("*") if p.is_file()}, before)
+        self.assertEqual(list(self.box.data.glob("before-restore-*")), [])
+        self.assertTrue((self.box.fake / "console").exists(), "the old console does not run again")
+
+    def pack(self, name: str, entry: str, kind: bytes = tarfile.REGTYPE, link: str = "") -> str:
+        path = self.box.home / name
+        with tarfile.open(path, "w:gz") as tar:
+            member = tarfile.TarInfo(entry)
+            member.type, member.linkname = kind, link
+            tar.addfile(member)
+        return str(path)
+
+    def test_files_that_are_no_backup(self) -> None:
+        text = self.box.home / "text.tar.gz"
+        text.write_text("hello")
+        good, work = self.backup(), self.box.home / "damaged"
+        with tarfile.open(good) as tar:
+            tar.extractall(work, filter="data")
+        (work / "provaset-console/console/console.db").write_text("changed\n")
+        changed = self.box.home / "changed.tar.gz"
+        with tarfile.open(changed, "w:gz") as tar:
+            tar.add(work / "provaset-console", "provaset-console")
+        for file, said in ((str(text), "not a backup"), (self.pack("up.tar.gz", "provaset-console/../../x"), "It was not unpacked"),
+                           (self.pack("link.tar.gz", "provaset-console/x", tarfile.SYMTYPE, "/etc"), "It was not unpacked"),
+                           (self.pack("absolute.tar.gz", "/etc/x"), "It was not unpacked"), (self.pack("empty.tar.gz", "provaset-console/a"), "not complete"),
+                           (str(changed), "damaged")):
+            with self.subTest(file=file):
+                self.assertRefused(self.box.run("restore-console.sh", "--yes", file), said)
+        self.assertTrue((self.box.fake / "console").exists())
+
+
+class Updates(ConsoleTest):
+    def setUp(self) -> None:
+        super().setUp()
+        self.made()
+        (self.dir / "data/console.db").write_text("the database of now\n")
+
+    def new_program(self) -> None:
+        (self.box.fake / "image").write_text("layer-two\n")
+
+    def test_a_new_program_is_not_started_without_a_backup(self) -> None:
+        self.box.run("stop-console.sh")
+        self.assertEqual(self.box.run("start-console.sh").returncode, 0)
+        self.box.run("stop-console.sh")
+        self.new_program()
+        self.assertRefused(self.box.run("start-console.sh"), "scripts/update-console.sh --no-build")
+
+    def test_an_update(self) -> None:
+        self.new_program()
+        result = self.box.run("update-console.sh", "--no-build")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("runs with the new version", result.stdout)
+        self.assertEqual(len(list((self.box.data / "backups").iterdir())), 1)
+        self.assertFalse((self.box.data / "console-before-update").exists())
+        calls = self.box.calls()
+        stop, backup = (next(i for i, c in enumerate(calls) if text in c) for text in ("docker stop", " console backup "))
+        self.assertLess(backup, stop)
+        self.assertIn("docker tag sha256:one provaset:last-console", calls)
+
+    def test_a_program_that_does_not_start_is_taken_back(self) -> None:
+        self.new_program()
+        shutil.copy2(self.box.fake / "image", self.box.fake / "bad-image")
+        result = self.box.run("update-console.sh", "--no-build")
+        self.assertRefused(result, "The update is taken back")
+        self.assertIn("The old version runs again", result.stdout)
+        self.assertEqual((self.dir / "data/console.db").read_text(), "the database of now\n")
+        self.assertFalse((self.box.data / "console-before-update").exists())
+        self.assertTrue((self.box.fake / "console").exists())
+
+    def test_a_configuration_that_the_new_program_refuses(self) -> None:
+        self.new_program()
+        (self.box.fake / "check").write_text("provaset console: line 3: there is no setting x here\n")
+        self.assertRefused(self.box.run("update-console.sh", "--no-build"), "The old one goes on")
+        self.assertFalse([c for c in self.box.calls() if c.startswith("docker stop")])
+
+
+class VersionData(base.ScriptTest):
+    def setUp(self) -> None:
+        super().setUp()
+        self.box.installed()
+
+    def bundle(self) -> str:
+        return [c for c in self.box.calls() if "provaforge.cli bundle" in c][-1]
+
+    def signed(self) -> list[str]:
+        return [c for c in self.box.calls() if "provaforge.cli release" in c]
+
+    def test_the_container_with_a_network_sees_no_key(self) -> None:
+        # The stand-in signs nothing, so the script stops after the lists.
+        result = self.box.run("get-version-data.sh")
+        self.assertIn("Debian 12: 5 statements", result.stdout)
+        call = self.bundle()
+        self.assertIn("signing/content,target=/in-use,readonly", call)
+        for option in ("--read-only", "--cap-drop ALL", "no-new-privileges:true"):
+            self.assertIn(option, call)
+        for secret in ("private", "id_ed25519", f"source={self.box.data / 'signing'},", "reports"):
+            self.assertNotIn(secret, call)
+        self.assertIn("--bundles /bundles", self.signed()[0])
+        self.assertIn("--network none", self.signed()[0])
+
+    def test_a_part_of_the_systems(self) -> None:
+        self.box.run("get-version-data.sh", "--for", "debian")
+        self.assertIn("--only debian --only kev --meta-from debian", self.bundle())
+        self.box.run("get-version-data.sh", "--for", "alpine")
+        self.assertIn("--only alpine --only kev --only debian --meta-from debian", self.bundle())
+        self.box.run("get-version-data.sh", "--for", "redhat debian")
+        self.assertNotIn("--meta-from", self.bundle())
+        self.assertEqual(self.box.run("get-version-data.sh", "--for", "windows").returncode, 2)
+
+    def test_too_many_changes_wait_for_a_person(self) -> None:
+        self.assertRefused(self.box.run("get-version-data.sh", "--accept"), "No data was held back")
+        (self.box.fake / "batch").write_text("  TOO MUCH CHANGED AT ONCE:\n  - rows/debian-12.jsonl.gz: 30%\nHELD-BACK rows/debian-12.jsonl.gz\n")
+        (self.box.fake / "batch-code").write_text("3")
+        result = self.box.run("get-version-data.sh", "--for", "debian")
+        self.assertRefused(result, "THE NEW DATA IS NOT IN USE")
+        self.assertNotIn("HELD-BACK", result.stdout)
+        self.assertEqual(self.signed(), [])
+        (self.box.fake / "batch-code").write_text("0")
+        self.box.run("get-version-data.sh", "--accept")
+        self.assertIn("--offline --accept-move rows/debian-12.jsonl.gz --only debian", self.bundle())
+
+    def test_nothing_changes_when_no_list_can_be_read(self) -> None:
+        (self.box.fake / "bundle-code").write_text("2")
+        result = self.box.run("get-version-data.sh")
+        self.assertRefused(result, "What was in use stays in use")
+        self.assertIn("a message about a list", result.stdout)
+        self.assertEqual(self.signed(), [])
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=1)

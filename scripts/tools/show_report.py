@@ -76,6 +76,45 @@ def show_finding(out: list[str], finding: dict, name: str) -> None:
         out.append(paragraph("note: " + clean(item), "      "))
 
 
+def by_update(findings: list[dict]) -> list[tuple[str, str, str, list[dict]]]:
+    """Findings from version data by the update that ends them: (source package, installed version, kind of fix, findings).
+
+    People install updates and not CVEs. A machine that misses a few months of
+    them has thousands of such findings and some fifty updates.
+    """
+    groups: dict[tuple[str, str, str], list[dict]] = {}
+    for finding in findings:
+        for package in finding.get("affected") or [{}]:
+            fix = "none" if not package.get("fixed_version") else "subscription" if package.get("subscription") else "update"
+            key = (str(package.get("source") or finding.get("package") or "unknown"), str(package.get("installed_version") or ""), fix)
+            groups.setdefault(key, []).append(finding)
+    order = ["update", "subscription", "none"]
+    return sorted(((*key, members) for key, members in groups.items()), key=lambda g: (order.index(g[2]), min(rank(f)[:2] for f in g[3]), -len(g[3]), g[0]))
+
+
+def show_version_data(out: list[str], findings: list[dict]) -> None:
+    listed = [f for f in findings if f.get("verdict") != "version_unknown"]
+    groups = by_update(listed)
+    updates = [g for g in groups if g[2] == "update"]
+    out.append("")
+    out.append(f"  {len(listed)} from version data, in {len(groups)} packages")
+    out.append(paragraph("The installed version is on a list of versions with a flaw. Nobody looked at settings, and no person has reviewed "
+                         "these lists. The updates of your system end those that have a fix."))
+    texts = {"update": "update", "subscription": "a fix for subscribers only", "none": "no fix yet"}
+    for source, installed, fix, members in groups[:MAX_SHOWN]:
+        worst = min(members, key=rank)
+        line = f"{clean(source, 64)} {clean(installed, 80)}: {len(members)} known flaw{'' if len(members) == 1 else 's'}, highest priority {clean(worst.get('priority') or 'unknown', 32)}, {texts[fix]}"
+        if exploited := sorted(str(f.get("id")) for f in members if f.get("kev")):
+            line += f", KNOWN TO BE EXPLOITED: {clean(', '.join(exploited), 200)}"
+        out.append(textwrap.fill(line, WIDTH, initial_indent="  * ", subsequent_indent="      ", break_long_words=False, break_on_hyphens=False))
+    if len(groups) > MAX_SHOWN:
+        out.append(f"  ... and {len(groups) - MAX_SHOWN} more packages in the full report")
+    if updates:
+        out.append(paragraph(f"Installing the updates of the system would end what is listed for {len(updates)} of these packages."))
+    if len(findings) > len(listed):
+        out.append(paragraph(f"For {len(findings) - len(listed)} more flaws the list names an installed package and has no answer yet. Treat them as open."))
+
+
 def show_target(out: list[str], target: dict) -> None:
     out.append("")
     out.append(f"Result for {clean(target.get('target'))}")
@@ -91,7 +130,9 @@ def show_target(out: list[str], target: dict) -> None:
     if target.get("transport") == "rootfs":
         out.append(paragraph("Files only: running programs, open ports and active services were not looked at."))
 
-    findings = target.get("findings") or []
+    everything = target.get("findings") or []
+    from_lists = [f for f in everything if f.get("kind") == "rows"]
+    findings = [f for f in everything if f.get("kind") != "rows"]
     known = {verdict for _, names, _ in GROUPS for verdict in names}
     groups = [(title, names, text, [f for f in findings if f.get("verdict") in names]) for title, names, text in GROUPS]
     other = [f for f in findings if f.get("verdict") not in known]
@@ -108,20 +149,27 @@ def show_target(out: list[str], target: dict) -> None:
         if len(members) > MAX_SHOWN:
             out.append(f"  ... and {len(members) - MAX_SHOWN} more in the full report")
 
+    if from_lists:
+        show_version_data(out, from_lists)
+
     counts = target.get("counts") or {}
     failed = target.get("detections_failed") or []
     no_probe = target.get("detections_without_probe") or 0
     out.append("")
-    if not findings:
+    if not everything:
         out.append("  No finding.")
     checked = f"Detections checked: {target.get('detections_evaluated', 0)}."
     if target.get("transport") != "http":
         checked += f" Fixed version installed: {counts.get('not_affected', 0)}. Software not installed: {counts.get('not_applicable', 0)}."
+    if rows := target.get("row_data"):
+        checked += f" Version data: {rows.get('packages', 0)} packages compared." if rows.get("files") else " Version data: none for this system."
     if no_probe:
         checked += f" Not possible from outside, so this scan says nothing about them: {no_probe}."
     out.append(paragraph(clean(checked)))
     if failed:
         out.append(paragraph(clean(f"Detections that could not be evaluated: {len(failed)} (" + ", ".join(str(f.get("id")) for f in failed[:10]) + ")")))
+    for text in (target.get("incomplete") or [])[:10]:
+        out.append(paragraph("Not covered: " + clean(text)))
     out.append(paragraph("Nothing else was checked. No finding does not mean that a machine is safe."))
 
 
@@ -141,7 +189,7 @@ def render(report: dict) -> str:
         show_target(out, target)
     if not targets:
         out.append("The report has no machine in it.")
-    unreviewed = {f.get("id") for t in targets for f in t.get("findings") or [] if not f.get("reviewed")}
+    unreviewed = {f.get("id") for t in targets for f in t.get("findings") or [] if not f.get("reviewed") and f.get("kind") != "rows"}
     out.append("")
     if unreviewed:
         out.append(paragraph(f"No person has reviewed the detections behind these findings yet (number of detections: {len(unreviewed)}). Check a finding before you act on it.", ""))
