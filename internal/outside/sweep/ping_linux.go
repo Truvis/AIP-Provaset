@@ -2,6 +2,7 @@ package sweep
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/binary"
 	"errors"
 	"net"
@@ -19,7 +20,7 @@ import (
 
 type pingSocket struct {
 	conn    net.PacketConn
-	word    [8]byte // the 8 bytes of data, made anew for each run
+	secret  [32]byte // made anew for each run, see word
 	replies chan netip.Addr
 	done    chan struct{}
 	once    sync.Once
@@ -46,9 +47,18 @@ func OpenPing() (Pinger, error) {
 		return nil, err
 	}
 	p := &pingSocket{conn: conn, replies: make(chan netip.Addr, 256), done: make(chan struct{})}
-	rand.Read(p.word[:])
+	rand.Read(p.secret[:])
 	go p.read()
 	return p, nil
+}
+
+// word is the 8 bytes of data for one address. Each address gets others: a device
+// that is asked must not be able to answer in the name of its neighbours, whom the
+// search would then take for devices that fell silent.
+func (p *pingSocket) word(to netip.Addr) [8]byte {
+	a := to.As16()
+	sum := sha256.Sum256(append(p.secret[:], a[:]...))
+	return [8]byte(sum[:8])
 }
 
 // Send sends one echo request with 8 bytes of data.
@@ -64,7 +74,8 @@ func (p *pingSocket) Send(to netip.Addr) error {
 	msg := make([]byte, 16)
 	msg[0] = 8 // echo request. The kernel fills in the identifier and the checksum
 	binary.BigEndian.PutUint16(msg[6:], seq)
-	copy(msg[8:], p.word[:])
+	word := p.word(to)
+	copy(msg[8:], word[:])
 	_, err := p.conn.WriteTo(msg, &net.UDPAddr{IP: to.AsSlice()})
 	return err
 }
@@ -84,11 +95,11 @@ func (p *pingSocket) read() {
 			continue
 		}
 		// 0 is an echo reply. It has to bring our own data back.
-		if n != 16 || buf[0] != 0 || [8]byte(buf[8:16]) != p.word {
+		if n != 16 || buf[0] != 0 {
 			continue
 		}
 		if u, ok := from.(*net.UDPAddr); ok {
-			if a, ok := netip.AddrFromSlice(u.IP); ok {
+			if a, ok := netip.AddrFromSlice(u.IP); ok && [8]byte(buf[8:16]) == p.word(a.Unmap()) {
 				select {
 				case p.replies <- a.Unmap():
 				case <-p.done:

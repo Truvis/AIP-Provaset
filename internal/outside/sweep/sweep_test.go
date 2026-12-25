@@ -476,10 +476,12 @@ func TestAFaultOfThisMachineEndsTheRun(t *testing.T) {
 	if !errors.As(out.err, &le) || !errors.Is(out.err, syscall.EMFILE) || out.Settled == 16 {
 		t.Errorf("%+v %v", out.Result, out.err)
 	}
-	w = &world{fault: syscall.EACCES}
-	out = sweepOf(t, t.Context(), w, Plan{Addresses: network("10.0.0.0/30"), Profile: Careful}, func(o *Options) { o.Ping = nil })
-	if out.err != nil || out.Untried != 4 || out.Hosts != 0 {
-		t.Errorf("%+v %v", out.Result, out.err)
+	for _, fault := range []syscall.Errno{syscall.EACCES, syscall.ENETUNREACH} { // forbidden, and no way there
+		w = &world{fault: fault}
+		out = sweepOf(t, t.Context(), w, Plan{Addresses: network("10.0.0.0/30"), Profile: Careful}, func(o *Options) { o.Ping = nil })
+		if out.err != nil || out.Untried != 4 || out.Hosts != 0 {
+			t.Errorf("%v: %+v %v", fault, out.Result, out.err)
+		}
 	}
 }
 

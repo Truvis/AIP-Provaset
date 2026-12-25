@@ -73,6 +73,21 @@ func places(t *testing.T) *bench {
 	return b
 }
 
+// In the own segment it is known which addresses are those of all.
+func TestHalfOfTheOwnSegment(t *testing.T) {
+	b := places(t)
+	b.segments = func() []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix("127.77.8.0/24")} }
+	for network, want := range map[string]int{"127.77.8.0/25": 127, "127.77.8.64/26": 64, "127.77.8.128/25": 127, "127.77.8.0/24": 254, "127.77.8.255/32": 0} {
+		_, part, err := b.parse(core.NewDiscovery{Network: network})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if total, leftOut := b.count(b.owner(part.Addr()), part); total != want || leftOut != 0 {
+			t.Errorf("%s: %d addresses, %d left out, want %d", network, total, leftOut, want)
+		}
+	}
+}
+
 func TestAnAddressBelongsToOneNetwork(t *testing.T) {
 	b := places(t)
 	for _, x := range []struct {
@@ -85,7 +100,7 @@ func TestAnAddressBelongsToOneNetwork(t *testing.T) {
 		{core.NewDiscovery{Network: "127.77.8.0/22"}, "office", 511, 511, ""},
 		{core.NewDiscovery{Network: "127.77.8.7"}, "printers", 1, 0, ""},
 		{core.NewDiscovery{Name: "Printers"}, "printers", 254, 0, ""},
-		{core.NewDiscovery{Name: "printers", Network: "127.77.8.0/28"}, "printers", 14, 0, ""},
+		{core.NewDiscovery{Name: "printers", Network: "127.77.8.0/28"}, "printers", 14, 2, ""},
 		{core.NewDiscovery{Name: "printers", Network: "127.77.1.0/28"}, "", 0, 0, "belongs to office and not to printers"},
 		{core.NewDiscovery{Name: "office"}, "", 0, 0, "too large"},
 		{core.NewDiscovery{Name: "attic"}, "", 0, 0, "no network with this name"},

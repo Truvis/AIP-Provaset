@@ -10,6 +10,14 @@
 //	device tls        a web server with TLS and a certificate that nobody signed
 //	device slow       takes connections and never says anything
 //
+// And devices that somebody has taken over, who wants to hold the search up:
+//
+//	device drip       a letter now and then, without an end, in every answer
+//	device flood      as many bytes as it can send, and a certificate with thousands of names
+//	device liar       every port speaks the language of another one
+//	device ports      15000 ports are open, every one that a search tries among them
+//	device many       the same without those of controllers, printers, cameras and phones
+//
 // Whatever a device does not bear ends the process with status 3 and a line
 // that says why. The raw socket sees all TCP packets to the container, also
 // those to closed ports, so nothing depends on what a program would accept.
@@ -29,6 +37,7 @@ import (
 	"math/big"
 	"net"
 	"os"
+	"slices"
 	"sync"
 	"syscall"
 	"time"
@@ -66,6 +75,13 @@ func say(text string) func(net.Conn) {
 			broken("%q came to a port that speaks first", b)
 		}
 	}
+}
+
+func numbers(from, to int) (out []int) {
+	for n := from; n <= to; n++ {
+		out = append(out, n)
+	}
+	return out
 }
 
 const request = "GET / HTTP/1.1\r\nHost: "
@@ -123,13 +139,17 @@ const (
 	ack = 16
 )
 
-func certificate() tls.Certificate {
+// certificate makes one with so many names more than it needs.
+func certificate(more int) tls.Certificate {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		broken("%v", err)
 	}
 	who := pkix.Name{CommonName: "lab.example.internal", Organization: []string{"Example"}}
 	c := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: who, Issuer: who, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour)}
+	for i := range more {
+		c.DNSNames = append(c.DNSNames, fmt.Sprintf("name-%d.example.internal", i))
+	}
 	der, err := x509.CreateCertificate(rand.Reader, c, c, key.Public(), key)
 	if err != nil {
 		broken("%v", err)
@@ -203,7 +223,7 @@ func main() {
 			}
 		})
 	case "tls":
-		cert := certificate()
+		cert := certificate(0)
 		page := web("Server: Apache/2.4.72 (Debian)\r\n", "<title>Apache2 Debian Default Page: It works</title>")
 		listen(443, func(c net.Conn) {
 			s := tls.Server(c, &tls.Config{Certificates: []tls.Certificate{cert}})
@@ -213,6 +233,59 @@ func main() {
 	case "slow":
 		for _, port := range []int{22, 23, 443} {
 			listen(port, func(c net.Conn) { io.Copy(io.Discard, c) })
+		}
+	case "drip":
+		drip := func(start string) func(net.Conn) {
+			return func(c net.Conn) {
+				c.SetDeadline(time.Now().Add(time.Hour))
+				for io.WriteString(c, start); ; start = "x" {
+					if _, err := io.WriteString(c, "x"); err != nil {
+						return
+					}
+					time.Sleep(200 * time.Millisecond)
+				}
+			}
+		}
+		listen(22, drip(""))
+		listen(23, drip("login"))
+		listen(80, drip("HTTP/1.1 200 OK\r\nServer: "))
+	case "flood":
+		flood := func(c net.Conn) {
+			for b := bytes.Repeat([]byte("endless "), 4096); ; {
+				if _, err := c.Write(b); err != nil {
+					return
+				}
+			}
+		}
+		cert := certificate(1500)
+		listen(22, flood)
+		listen(80, func(c net.Conn) {
+			c.Read(make([]byte, 4096))
+			io.WriteString(c, "HTTP/1.1 200 OK\r\nServer: "+string(bytes.Repeat([]byte("s"), 9000))+"\r\n\r\n<title>")
+			flood(c)
+		})
+		listen(443, func(c net.Conn) {
+			s := tls.Server(c, &tls.Config{Certificates: []tls.Certificate{cert}})
+			s.Read(make([]byte, 4096))
+			io.WriteString(s, "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nffffffff\r\n")
+			flood(s)
+		})
+	case "liar":
+		speaks := func(text string) func(net.Conn) {
+			return func(c net.Conn) { io.WriteString(c, text); io.Copy(io.Discard, io.LimitReader(c, 4096)) }
+		}
+		listen(22, speaks("HTTP/1.1 200 OK\r\nServer: nginx\r\n\r\n"))
+		listen(443, speaks("SSH-2.0-OpenSSH_9.2p1 Debian-2+deb12u3\r\n"))
+		listen(80, speaks("\x15\x03\x01\x00\x02\x02\x28"))
+		listen(23, speaks("\x4a\x00\x00\x00\x0a5.5.5-10.6.12-MariaDB\x00"))
+		listen(445, func(c net.Conn) { c.(*net.TCPConn).SetLinger(0) })
+	case "ports", "many":
+		// More would need more open files than a container gets.
+		for _, port := range append(numbers(1, 15000), 15672, 20000, 27017, 34964, 44818) {
+			if role == "many" && slices.Contains([]int{102, 502, 515, 554, 631, 2404, 4840, 5060, 5094, 9100, 20000, 34964, 44818}, port) {
+				continue
+			}
+			listen(port, func(c net.Conn) { io.WriteString(c, "hello\r\n"); io.Copy(io.Discard, c) })
 		}
 	default:
 		broken("there is no device %q", role)

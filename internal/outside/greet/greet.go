@@ -138,7 +138,7 @@ func Ask(ctx context.Context, q Question, conn net.Conn, to netip.AddrPort) (Hea
 	var err error
 	switch q {
 	case Listen:
-		raw.Bytes, err = listen(conn)
+		raw.Bytes, err = listen(ctx, conn, end)
 	case Web:
 		raw.Bytes, err = exchange(conn, webRequest(to))
 	case Certificate:
@@ -157,15 +157,22 @@ func Ask(ctx context.Context, q Question, conn net.Conn, to netip.AddrPort) (Hea
 	if len(h.Answers) > 0 {
 		return h, nil // an error after the answer changes nothing
 	}
-	if err == nil || errors.Is(err, io.EOF) || isTimeout(err) {
+	// Whoever closes after a question, without a word, did not bear it.
+	if dropped := errors.Is(err, io.ErrUnexpectedEOF) && len(raw.Bytes) == 0; !dropped && !broke(err) {
 		return h, ErrNoAnswer
 	}
 	return h, err
 }
 
-func isTimeout(err error) bool {
+// broke reports whether a connection was torn off. Silence, an orderly end, an
+// alert of TLS and a language that nobody understands are none of that.
+func broke(err error) bool {
 	var ne net.Error
-	return errors.As(err, &ne) && ne.Timeout()
+	if errors.As(err, &ne) && ne.Timeout() {
+		return false
+	}
+	var op *net.OpError
+	return errors.As(err, &op) && (op.Op == "read" || op.Op == "write") || errors.Is(err, io.ErrClosedPipe)
 }
 
 // Leave ends a connection in an orderly way. The system answers with a reset
@@ -234,9 +241,10 @@ func Clean(s string) string {
 	return b.String()
 }
 
-// listen reads until a line ends, a packet of MySQL is whole, or the server
-// has said nothing more for half a second.
-func listen(conn net.Conn) ([]byte, error) {
+// listen reads until a line ends, a packet of MySQL is whole, the server has said
+// nothing more for half a second, or the time is over: a device that says one
+// letter now and then gets no more of it for each.
+func listen(ctx context.Context, conn net.Conn, end time.Time) ([]byte, error) {
 	var out []byte
 	buf := make([]byte, 4096)
 	for len(out) < MaxBytes {
@@ -251,7 +259,13 @@ func listen(conn net.Conn) ([]byte, error) {
 		if greetingEnds(out) {
 			return out, nil
 		}
-		if err := conn.SetReadDeadline(time.Now().Add(500 * time.Millisecond)); err != nil {
+		next := time.Now().Add(500 * time.Millisecond)
+		if next.After(end) {
+			next = end
+		}
+		// Whoever stopped the search has set a deadline in the past. This one must
+		// not take its place, so the question comes after it.
+		if conn.SetReadDeadline(next) != nil || ctx.Err() != nil {
 			return out, nil
 		}
 	}

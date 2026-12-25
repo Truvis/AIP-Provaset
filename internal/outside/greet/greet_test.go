@@ -167,7 +167,10 @@ func TestTheWebQuestion(t *testing.T) {
 	}
 }
 
-func testCertificate(t *testing.T) tls.Certificate {
+func testCertificate(t *testing.T) tls.Certificate { return testCertificateFor(t, 0) }
+
+// testCertificateFor makes a certificate with so many names more.
+func testCertificateFor(t *testing.T, more int) tls.Certificate {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -175,6 +178,9 @@ func testCertificate(t *testing.T) tls.Certificate {
 	}
 	who := pkix.Name{CommonName: "printer-7", Organization: []string{"Example Maker"}}
 	c := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: who, Issuer: who, NotBefore: time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC), NotAfter: time.Date(2021, 1, 1, 0, 0, 0, 0, time.UTC), DNSNames: []string{"printer-7.example.internal"}}
+	for i := range more {
+		c.DNSNames = append(c.DNSNames, fmt.Sprintf("name-%d.example.internal", i))
+	}
 	der, err := x509.CreateCertificate(rand.Reader, c, c, key.Public(), key)
 	if err != nil {
 		t.Fatal(err)

@@ -315,12 +315,19 @@ func checkPorts(in []int) ([]int, error) {
 // says whether the search may try them. One that the configuration forbids is
 // left out, and so is one that belongs to a smaller network with a name and
 // rules of its own. The first and the last address of an IPv4 network are its
-// own address and the one of all, and count nowhere.
+// own address and the one of all, and count nowhere. A person who names the lower
+// half of a /24 may not mean two networks, and 10.0.0.127 can be a device then. In
+// the own segment it is known and gets its place. Elsewhere such an address counts
+// as left out, because a ping to all of a network is worse than a gap that is told.
 func (s *Service) addresses(of *Network, network netip.Prefix) func(yield func(netip.Addr, bool) bool) {
 	return func(yield func(netip.Addr, bool) bool) {
-		edges := network.Addr().Is4() && network.Bits() < 31
+		whole, certain := s.segmentOf(network)
+		part := !certain && network.Bits() > 24 && network.Bits() > of.Prefix.Bits()
 		for addr := network.Addr(); addr.IsValid() && network.Contains(addr); addr = addr.Next() {
-			if edges && (addr == network.Addr() || !network.Contains(addr.Next())) {
+			if edge(whole, addr) {
+				if part && !yield(addr, false) {
+					return
+				}
 				continue
 			}
 			owner := s.owner(addr)
@@ -329,6 +336,22 @@ func (s *Service) addresses(of *Network, network netip.Prefix) func(yield func(n
 			}
 		}
 	}
+}
+
+// edge reports whether an address is the first or the last one of a network.
+func edge(whole netip.Prefix, addr netip.Addr) bool {
+	return whole.Addr().Is4() && whole.Bits() < 31 && (addr == whole.Addr() || !whole.Contains(addr.Next()))
+}
+
+// segmentOf returns the own segment that a network is a part of, or the network
+// itself. Only of a segment it is certain which addresses are no devices.
+func (s *Service) segmentOf(network netip.Prefix) (whole netip.Prefix, certain bool) {
+	for _, o := range s.segments() {
+		if o.Bits() <= network.Bits() && o.Contains(network.Addr()) {
+			return o, true
+		}
+	}
+	return network, false
 }
 
 // Cancel stops a run or takes it out of the queue. What it found so far stays.

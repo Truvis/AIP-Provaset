@@ -78,7 +78,8 @@ type DiscoveryDetails struct {
 	// known about them.
 	Untried int `json:"untried"`
 	// LeftOut is how many addresses of the network are not in Total, because the
-	// configuration forbids them or gives them to another network.
+	// configuration forbids them or gives them to another network, or because
+	// they are the edges of a small part of one.
 	LeftOut int `json:"left_out"`
 	// Recognised is how many devices have a kind or a product. The others are
 	// "found, not known".

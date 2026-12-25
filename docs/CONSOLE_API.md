@@ -1670,7 +1670,7 @@ Built: `internal/console/discover` (service, queue, store), `internal/outside/sw
 | `stop` | `person`, `devices_silent`, `hours`, `fault`, `console`. Empty when the run got to its end |
 | `starts_at` | Set while the run waits for the hours of its network |
 | `step` | `finding` (who is there), then `looking` (what it is). `done` grows mostly at the end of the first step, so show the step beside the bar |
-| `total`, `left_out` | `left_out` addresses were not tried, because the configuration forbids them or gives them to another network. Say it when it is not 0 |
+| `total`, `left_out` | `left_out` addresses were not tried, because the configuration forbids them or gives them to another network, or because they are the first and the last one of a part that is smaller than a /24. Say it when it is not 0 |
 | `found`, `new`, `recognised` | "10 devices, 5 of them recognised, 3 new" |
 | `contacts` | Lines of the record. Link: `/api/v1/discoveries/{id}/record` |
 | `silent`, `untried` | Not 0: name them. Nothing is known about an untried address |

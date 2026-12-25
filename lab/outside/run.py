@@ -7,7 +7,9 @@ starts the search in one more container with the rights that the console has
 outside. Then it compares three things: what the search wrote down, what was on
 the wire, and what the devices bear.
 
-    python3 lab/outside/run.py            # needs Docker and root, about 6 minutes
+    python3 lab/outside/run.py            # needs Docker and root, about 15 minutes
+    python3 lab/outside/run.py hostile    # only the devices that want to hold the search up
+    python3 lab/outside/run.py stop       # only the part about ending a search
 
 Only containers and the network that this script makes are touched. Their names
 begin with provaset-plf-lab, and they are removed at the end.
@@ -44,6 +46,9 @@ DEVICES = {  # role: (address, arguments of docker)
     "plc-quiet": (NET + "130", []),
 }
 QUIET = NET + "128/28"
+HOSTILE = {role: (NET + str(20 + i), []) for i, role in enumerate(["drip", "flood", "liar", "ports", "many"])}
+# The ports that get a question through TLS (tlsPorts in internal/outside/sweep/profile.go).
+TLS_PORTS = (443, 465, 636, 993, 995, 5986, 8006, 8443, 9443, 10000)
 problems = []
 
 
@@ -141,8 +146,8 @@ def when(text):
     return datetime.datetime.fromisoformat(text.replace("Z", "+00:00")).timestamp()
 
 
-def compare(tag, wire, record, found):
-    """The record and the wire have to say the same."""
+def compare(tag, wire, record, found, torn=False):
+    """The record and the wire have to say the same. torn: a flood can only be ended by tearing it off."""
     sent = list(wire.sent(SCANNER))
     kinds = collections.Counter(p[1] for p in sent)
     expect(f"{tag}: only ping, TCP and the question for a card address", set(kinds) <= {"arp", "icmp", "tcp"}, dict(kinds))
@@ -170,7 +175,7 @@ def compare(tag, wire, record, found):
     expect(f"{tag}: every connection in the record to a device is on the wire", sum(wired.values()) >= len(found) - 2 and all(wired[k] == n for k, n in connects.items() if k[0] in found),
            {k: (n, wired[k]) for k, n in connects.items() if wired[k] != n and k[0] in found} or sum(wired.values()))
     # 2 begin, 16 and 24 go on, 17 and 25 end, 4 and 20 answer to something late.
-    expect(f"{tag}: only the usual flags of TCP", set(flags) <= {2, 16, 24, 17, 25}, dict(flags))
+    expect(f"{tag}: only the usual flags of TCP", set(flags) <= {2, 16, 24, 17, 25} | ({4, 20} if torn else set()), dict(flags))
     questions = collections.Counter()
     for c in record:
         if c["what"] not in ("ping", "connect"):
@@ -180,7 +185,7 @@ def compare(tag, wire, record, found):
     for (to, port), b in data.items():
         if not b:
             continue
-        ok = b[:3] in (b"\x16\x03\x01", b"\x16\x03\x03") if port in (443, 8443) else b.startswith((b"GET / HTTP/1.1\r\nHost: ", b"POST /ipp/print HTTP/1.1\r\nHost: "))
+        ok = b[:3] in (b"\x16\x03\x01", b"\x16\x03\x03") if port in TLS_PORTS else b.startswith((b"GET / HTTP/1.1\r\nHost: ", b"POST /ipp/print HTTP/1.1\r\nHost: "))
         expect(f"{tag}: the question to {to}:{port} is one of the table", ok, b[:24])
     for port in (9100, 515):
         expect(f"{tag}: port {port} got no byte", not any(p == port and b for (_, p), b in data.items()))
@@ -212,14 +217,14 @@ def main():
         run("docker", "network", "create", "--subnet", NET + "0/24", "-o", "com.docker.network.bridge.name=br-plflab", NAME)
 
         def devices(only=None):
-            for role, (address, extra) in DEVICES.items():
+            for role, (address, extra) in (DEVICES | HOSTILE if only else DEVICES).items():
                 if only is None or role in only:
                     run("docker", "rm", "-f", f"{NAME}-{role}", check=False)
                     run("docker", "run", "-d", "--name", f"{NAME}-{role}", "--network", NAME, "--ip", address, *extra, NAME + ":device", "/device", role.split("-")[0])
                     started.append(f"{NAME}-{role}")
 
-        def alive(tag):
-            for role in DEVICES:
+        def alive(tag, roles=DEVICES):
+            for role in roles:
                 state, log = run("docker", "inspect", "-f", "{{.State.Status}}", f"{NAME}-{role}"), run("docker", "logs", f"{NAME}-{role}")
                 expect(f"{tag}: the {role} is well", state == "running" and "BROKEN" not in log, "" if state == "running" else log)
 
@@ -227,7 +232,7 @@ def main():
         wire.start()
         time.sleep(2)
 
-        only = sys.argv[1:]  # "stop": only the last part
+        only = sys.argv[1:]  # "hostile", "stop": only these parts
         for tag, extra in [] if only else [("own segment, careful", {"LAB_PROFILE": "careful"}), ("behind a router, careful", {"LAB_PROFILE": "careful", "LAB_ROUTED": "yes"}), ("own segment, normal", {"LAB_PROFILE": "normal"})]:
             devices()  # new ones: they count what comes to them
             time.sleep(1)
@@ -258,6 +263,41 @@ def main():
             expect(f"{tag}: the contact with the controller ended", device("plc")[0].get("ending") == "industrial" and [c["what"] for c in record if c["to"] == DEVICES["plc"][0]] == ["ping", "connect"])
             if "own" in tag:
                 expect(f"{tag}: the cards are known", all(h.get("card") for a, h in hosts.items() if a != SCANNER), {a: h.get("card") for a, h in hosts.items()})
+
+        # Devices that want to hold the search up, or to get more than is due. A
+        # good one stands among them and has to be found.
+        if not only or "hostile" in only:
+            devices({"server", *HOSTILE})
+            time.sleep(3)
+            cast = {"server": DEVICES["server"], **HOSTILE}
+            for tag, extra, most in [("hostile, careful", {"LAB_PROFILE": "careful"}, 20), ("hostile, normal", {"LAB_PROFILE": "normal"}, 100)]:
+                result, record = search(tmp, tag.replace(", ", "-"), wire, LAB_LISTS_ONLY=QUIET, **extra)
+                d, hosts = result["discovery"], {h["address"]: h for h in result["hosts"]}
+                took = when(d["finished_at"]) - when(d["started_at"])
+                print(f"\n{tag}: {d['state']} in {took:.0f} s, {d['contacts']} contacts", flush=True)
+                expect(f"{tag}: nobody holds the search up", d["state"] == "completed" and took <= (120 if most == 20 else 300), f"{took:.0f} s")
+                sent = compare(tag, wire, record, set(hosts), torn=True)
+                rate(tag, sent, record, most)
+                expect(f"{tag}: every device was found", {a for a, _ in cast.values()} <= set(hosts), sorted(hosts))
+                for role, (address, _) in cast.items():
+                    mine = [c for c in record if c["to"] == address]
+                    h = hosts.get(address, {})
+                    print(f"        {role}: {len(mine)} contacts, {sum(c['bytes'] for c in mine if c['what'] != 'ping')} bytes, {h.get('kind', {}).get('text')!r}, ports {len(h.get('open_ports') or [])}, ending {h.get('ending')!r}")
+                    expect(f"{tag}: {role} got no more than the lists allow", len(mine) <= (30 if most == 20 else 130), len(mine))
+                    texts = [v for a in h.get("answers", []) for v in a["fields"].values()]
+                    expect(f"{tag}: what {role} said is short", all(len(v) <= 300 for v in texts), max(map(len, texts), default=0))
+                expect(f"{tag}: with every port open the contact ends at once", hosts[HOSTILE["ports"][0]].get("ending") == "industrial" and [c["what"] for c in record if c["to"] == HOSTILE["ports"][0]] == ["ping", "connect"])
+                expect(f"{tag}: the good device is known", hosts[DEVICES["server"][0]]["product"].get("text") == "Debian")
+                alive(tag, cast)
+            for after in (9, 14, 20):
+                result, record = search(tmp, f"hostile-stop-{after}", wire, LAB_PROFILE="normal", LAB_STOP_AFTER=after, LAB_LISTS_ONLY=QUIET)
+                last = max(p[0] for p in wire.sent(SCANNER) if p[1] != "arp")
+                over = last - when(result["stopped"])
+                expect(f"hostile, stopped after {after} s: the last packet left within 5 seconds", result["discovery"]["state"] == "cancelled" and over <= 5, f"{over:.2f} s")
+            for role in ("server", *HOSTILE):
+                run("docker", "rm", "-f", f"{NAME}-{role}", check=False)
+        if only and "stop" not in only:
+            return
 
         # One device falls silent in the middle of a search. One of nine is more
         # than a tenth, one of ten would not be.
@@ -299,9 +339,9 @@ def main():
             print("kept:", tmp)
         else:
             shutil.rmtree(tmp, ignore_errors=True)
-    print(f"\n{len(problems)} problems" if problems else "\nEverything as promised.")
-    sys.exit(1 if problems else 0)
 
 
 if __name__ == "__main__":
     main()
+    print(f"\n{len(problems)} problems" if problems else "\nEverything as promised.")
+    sys.exit(1 if problems else 0)

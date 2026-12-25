@@ -578,7 +578,9 @@ func (r *run) connect(ctx context.Context, h *host, port int) (net.Conn, string,
 		// that were never asked.
 		result = ResultNotSent
 		r.cancel(&localError{err})
-	case errors.Is(err, syscall.EACCES), errors.Is(err, syscall.EPERM), errors.Is(err, syscall.EINVAL), r.Dialer.Allowed(h.Address) != nil:
+	case errors.Is(err, syscall.EACCES), errors.Is(err, syscall.EPERM), errors.Is(err, syscall.EINVAL), errors.Is(err, syscall.ENETUNREACH), r.Dialer.Allowed(h.Address) != nil:
+		// Without a way to the network nothing has left this machine. "Nobody is
+		// there" would be a lie.
 		result = ResultNotSent
 	case errors.Is(err, syscall.ECONNRESET):
 		result = ResultBroken
