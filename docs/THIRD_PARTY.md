@@ -1,6 +1,6 @@
 # Third-party code
 
-Policy: permissive licences only (MIT, BSD, Apache-2.0, ISC, and MPL-2.0 for unmodified libraries). No GPL, AGPL or source-available code. No code copied from Nmap, OpenVAS, Wazuh or Nuclei. No Tenable, Qualys, Rapid7 or Greenbone content of any kind.
+Policy: permissive licences only (MIT, BSD, Apache-2.0, ISC, MPL-2.0 for unmodified libraries, and OFL-1.1 for fonts). No GPL, AGPL or source-available code. No code copied from Nmap, OpenVAS, Wazuh or Nuclei. No Tenable, Qualys, Rapid7 or Greenbone content of any kind.
 
 Every licence below was read from the LICENSE file of the module version in the Go module cache on 2026-12-24, not taken from memory or from a registry page.
 
@@ -20,6 +20,15 @@ These are imported by provaset code. `internal/deps/deps.go` blank-imports them 
 | golang.org/x/crypto | v0.62.0 | BSD-3-Clause | SSH transport (`internal/collect`) |
 | golang.org/x/text | v0.45.0 | BSD-3-Clause | Message printer for schema error text (`schema`) |
 | gopkg.in/yaml.v3 | v3.0.1 | MIT and Apache-2.0 (dual notice in LICENSE, plus NOTICE) | The configuration files of `provaset run` and `provaset console` |
+
+## Fonts
+
+Embedded into the binary and served by the console. The files are subsets (Latin and Latin Extended) in WOFF2, each licence stands beside them in `internal/console/web/static/fonts`. Under the licence a changed font may not carry a reserved name: neither project reserves one.
+
+| Font | Source | Licence | Used for |
+| --- | --- | --- | --- |
+| Instrument Sans | https://github.com/Instrument/instrument-sans | OFL-1.1 | Text of the console and of its reports |
+| Spline Sans Mono | https://github.com/SorkinType/SplineSansMono | OFL-1.1 | Values that were read from machines and feeds |
 
 ## Go modules compiled in indirectly
 

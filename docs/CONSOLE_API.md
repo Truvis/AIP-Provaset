@@ -8,7 +8,9 @@ The code comments of `internal/console/core` have the rules of every method. `go
 
 Built and tested: `internal/brand`, `internal/console` (configuration, start, run, orderly end, certificate, `init`, `check-config`, `backup`, `health`), `internal/console/store` (all tables and queries), `internal/console/core` (types, interfaces, roles, errors, and the rules that need nothing but data: finding life cycle, spans, access, exceptions, target dates, fixes, filters) and `internal/console/web` (route table, checks, rendering, static files). The scanner has the hooks of section 9.1.
 
-Not built: every service. The console starts, answers `/healthz` and static files, and answers every other request with error `not_implemented`. The log line "this build is not complete" names what is missing.
+Of the pages these are built: the frame, the overview, findings (list, selection, one finding, exceptions from findings, saved filters, export), the error pages, and the JSON API of findings, exceptions and the trend. They run with sample data (section 6.6). With the real services they show what those services answer.
+
+Not built: every service, and the other pages. A route without a handler answers `not_implemented`. The log line "this build is not complete" names what is missing.
 
 ## 2. Packages
 
@@ -24,6 +26,8 @@ internal/console/report       Reports. Imports core
 internal/console/discover     Discoveries. Imports core
 internal/console/notify       Notifier, Destinations. Imports core
 internal/console/web          router, pages, JSON API. Imports core
+internal/console/demo         sample data behind every interface, for pages and tests. Not in the product
+internal/tools/consoledemo    starts the console with the sample data on 127.0.0.1
 internal/console              configuration and wiring. The only package that imports all of the above
 ```
 
@@ -69,6 +73,29 @@ type Service struct {
 6. An error for a user is a `*core.Error`. Every other error becomes "Something went wrong inside the console", with the cause in the log only.
 
 To change an interface: edit the area file, run `go generate ./internal/console/core`, and commit the code, `unimplemented.go` and this file together. `TestStubsAreUpToDate` fails otherwise.
+
+### 3.2 Added for the pages, to be filled by the services
+
+The design needs facts that the first interfaces did not have. They are in `core` with their comments. The store fills what it reads. What a service has to do itself:
+
+| Method or field | Service | What the page does with it |
+| --- | --- | --- |
+| `Dashboard.State` | `core` | The header of every page: machines, not checked, last scan, age of the content, waiting reviews. It is asked for on every page, so it must cost a few milliseconds. `First` is true while only one scan has ended |
+| `Dashboard.Estate` | `core` | One `MachineMark` per machine with the packages that have open findings and the number of findings by version. Drawn as columns up to 60 machines, as ticks above |
+| `Dashboard.Movement` | `core` | Why the number of exposed findings moved between two days. The lines have to add up to the difference |
+| `Overview.ExposedMachines`, `Updates`, `UpdatesByVersion`, `IssueGroups`, `ReadLess` | `core` | `IssueGroups` comes from `core.GroupIssues`. `Issues` is filled only up to `core.MaxIssues` (8) machines |
+| `MachineIssue`: `Trouble`, `Port`, `Step`, `Since`, `Owner`, `OS` | `core` | `Machine.Issue(waiting)` makes one. The error text of the machine is never in the sentence of the overview |
+| `FindingDetail.Installed` | `core` | The installed packages that come from the source package of the finding. They make the update command. Empty means that no command is shown |
+| `FindingDetail.Running` | `core`, `engine` | The check that runs on this machine now, with its step from 1 to 4 (`core.ScanSteps`) |
+| `Findings.Selected` | `core` | The findings of a selection in pages, for the list below a question |
+| `SavedFilters.Counts` | `core` | The saved and the standard filters (`core.StandardFilters`) with their numbers |
+| `Findings.Change` with `WorkChange.AddNote` | `core` | Adds a line to the note of each finding and keeps what is there |
+| `Exceptions.Create` with `Fault`, `TicketURL` | `core` | What was wrong with a false alarm, and a link. Stored in the first migration |
+| `ScanProgress.Marks`, `Counts`, `ScanTarget.Step` | `engine` | One letter per machine in the order of the scan, numbers by result (`core.ProgressMark`, `core.ProgressCounts`) |
+| `ContentStatus.Reviewed`, `Rows` | `engine` | How many detections a person has reviewed. Version data with the person who approved the batch, nil without version data |
+| `TrendPoint.ContentVersion` | `core` | The version of the content in use at the end of the day, for the line "Content 41: a new detection found 2" |
+
+`Finding.InstalledVersion` of a finding that closes keeps the version that was exposed. The version that the closing scan read is in `After.InstalledVersion` of its last event, and the page shows both.
 
 ## 4. The interfaces
 
@@ -761,18 +788,52 @@ The routes exist. Each area has a file `routes_<area>.go` with its lines of the 
 
 1. Write the handler in `pages_<area>.go`: `func (s *Server) machineList(w http.ResponseWriter, r *Request) error`.
 2. Set `Handler: s.machineList` in the line of the table.
-3. Write `templates/pages/<name>.html`. It defines `{{define "content"}}`. The frame is `templates/base.html`, shared pieces go to `templates/partials/`.
-4. End with `s.Render(w, r, http.StatusOK, "<name>", "Title", data)`, or after a change with `SeeOther(w, r, "/machines/"+m.ID)`.
+3. Write `templates/pages/<name>.html`. It defines `{{define "content"}}` and begins with `{{template "flash" .Flash}}`. The markup and the words are those of the page in `design/`. The components are partials (section 6.5).
+4. End with `s.Render(w, r, http.StatusOK, "<name>", "Title", data)`, or after a change with `s.Done(w, r, "/machines/"+m.ID, Flash{Lead: "The machine is stored."})`.
+5. Add its addresses to `samplePages()` in `pages_test.go`, its states to `lab/console_ui/pages.js`, and a test for each form (section 6.6).
 
-A form that has a problem renders its own page again with the message of `core.AsError(err)` and status 400. Other errors are returned: `not_found`, `forbidden` and the rest become an error page. The login page must handle `unauthenticated` from `Auth.Login` itself, because the general handling of that code is a redirect to `/login`.
+The findings pages are the pattern: `pages_findings.go` for a list, `pages_finding.go` for one thing with a form beside it, `pages_selection.go` for a question before many things change, `pages_exception.go` for a form with several sections, `api_findings.go` for the JSON API.
+
+The login page must handle `unauthenticated` from `Auth.Login` itself, because the general handling of that code is a redirect to `/login`.
+
+**Forms** (decision U5). `FormOf(r)` reads a form, `NewForm(values)` makes one with values of its own. The form stands in the data of the page and fills every field, so nothing that was typed is lost:
+
+```go
+form, err := FormOf(r)
+if err != nil {
+	return err
+}
+made, err := s.opts.Services.Exceptions.Create(ctx, r.Principal, input(form))
+form.Lead = "The exception was not made."
+if form.Refuse(err) { // true only for an input that was refused
+	return s.exceptionForm(w, r, http.StatusBadRequest, form)
+}
+if err != nil {
+	return err // becomes an error page
+}
+```
+
+The function that renders the page says what its fields are called with `form.Name("why", "reason", "the reason")`: the id on the page, the name in the error of the service, the words for the summary. `{{template "refused" .Form}}` writes the summary with a link to each field, and `form.Field(Field{ID: "why", Label: "Reason", Type: "area"})` gives the field its value and its message. A problem that belongs to no field of the page is written into the summary, never dropped. A title begins with "Error: " when the form was refused. Forms have `novalidate`, because a browser shows one problem at a time.
+
+**Half-written forms** (decision U9) stay in the tab of the browser and not on the server. Give the form `data-keep="name"`, with the id of the thing in the name when it is about one. Passwords, codes, tokens and keys are never held: `app.js` leaves out fields with such a type or name and every field with `data-secret`.
+
+**Messages.** `s.Done` puts a `Flash` into a cookie that lives for 60 seconds and is shown once. `Stop: true` is for "nothing was changed". `Href` and `Link` offer the next step.
+
+**A page of the navigation.** The entries follow from the route table: an entry is there when its page may be opened by the role. The entry of a page follows from its address, the longest one wins. Data with a method `Place() string` names another one, and `elsewhere` in `render.go` has the pages that stand under another entry.
 
 API handlers live in `api_<area>.go` and use `ReadJSON` and `WriteJSON`. `Request` has `Principal`, `Client`, `Now`, `ID`, `Page()`, `PathID()`, `PathFix()` for `{key}` and `PathFormat()` for `{format}`.
 
 **Filters.** The query of a list is `core.ParseFindingFilter(q, core.PageParameters()...)` or `core.ParseMachineFilter`, and a link to a list is made with the matching `Encode` function. Saved filters, reports, the API and "select all that match" use the same text. An unknown name or value is an error of code `invalid`: a mistyped filter must not show everything.
 
+The form of a filter is `FilterForm` with the partial `filters`. It is sent with GET and a hidden `filter=form`. `clean(r, shortForms)` then redirects to an address that has only what was set, and turns the choices that have no name in the filter ("is.owner", "is.due") into those that have. A list without `state` shows what is open and what is open with an accepted risk. Every link to an export, to "save this filter" or to "select all" carries these states, because no other place knows this default.
+
+**Paging.** `newPager(r, len(items), list.Next, "51 findings")`. Lists are read with a cursor, so there is a next page and a way back to the first one, and no page numbers. More than 200 findings are shown in closed groups: 25 groups on a page, one of them open, with 12 rows and a link to the rest.
+
+**Previous and next.** The address of a finding carries the whole query of its list. `Findings.Neighbours` then gives the place in the list. In a list with groups the neighbours are those of the same group.
+
 **Verdicts.** Show `Finding.Shown()`, not `Finding.Verdict`. An exposed finding from version data is "Exposed by version" (decision U1): `core.ExposedByVersion` is a value of filters, numbers, groups and trends next to the verdicts of the engine, and "exposed" leaves these findings out everywhere. `core.ShownVerdicts()` lists them for a filter.
 
-**Bulk actions.** A form sends either `ids` (at most `core.MaxSelection`) or the query of the list. Both become a `core.FindingSelection` or `core.MachineSelection`. `POST /findings/selection` and `POST /machines/selection` render the page that names number and effect (`Findings.Preview`) and change nothing. An exception for a selection is offered only when `SelectionPreview.Detections` is 1 (decision U2).
+**Bulk actions.** The form around a list has `data-select` and posts to `/findings/selection`: `finding` with the ids that were ticked, `group` with the keys of closed groups (`detection:ID`, `machine:ID`, `fix:KEY`), `list` with the query of the list and `do` with the action. `chosenFindings` makes a selection of it. The API takes `ids` or `filter`. All of it becomes a `core.FindingSelection` (at most `core.MaxSelection` ids) or `core.MachineSelection`. "Select all that match" is a link to `GET /findings/selection?<query>`. `POST /findings/selection` and `POST /machines/selection` render the page that names number and effect (`Findings.Preview`) and change nothing. An exception for a selection is offered only when `SelectionPreview.Detections` is 1 (decision U2).
 
 A new or changed route also changes `testdata/routes.txt`: `go test ./internal/console/web -run TestRouteTable -update`. That file is the place to review who may do what. `TestAuthorizationMatrix` then checks the behaviour of every line with every role, without a session, with an expired one and with tokens. `TestRolesOfSection5` holds the table against the sentences of the contract, so a new area needs a line there too. A route that needs no session must also be added to `openRoutes`.
 
@@ -789,7 +850,19 @@ A new or changed route also changes `testdata/routes.txt`: `go test ./internal/c
 - Names of verdicts, states and causes come from `verdict`, `status`, `resolution`, `cause`, `work`, `fixkind`, `exception`, `endreason`, `access` and `errorkind`. Reports and mails use the same functions in `core/labels.go`.
 - Static files are addressed with `{{asset "app.css"}}`. Allowed types: css, js, svg, png, ico, woff2, txt.
 
-Template functions: `asset`, `visible`, `link`, `datetime`, `machinetime` and the names above. The data of a template is a `View`: `.Data` is what the handler passed, `.Principal`, `.Can "admin"`, `.Path`, `.Title`, `.Now`, `.RequestID`, `.Product`, `.Version`.
+- `static/app.css` begins with `design/app.css`, byte for byte. A new class goes into the design first. What only the running console needs stands in the last section of the file.
+
+The data of a template is a `View`: `.Data` is what the handler passed, `.Principal`, `.Can "admin"`, `.Role`, `.Flash`, `.Frame` (nil before the sign-in), `.Path`, `.Title`, `.Now`, `.RequestID`, `.Product`, `.Version`.
+
+Template functions, all in `view.go`:
+
+| For | Functions |
+| --- | --- |
+| Text from outside | `visible text max`, `title text max` (a title without its last full stop), `link url`, `hostof url` |
+| Numbers | `num`, `count n "finding" "findings"`, `add` |
+| Dates, all in UTC | `day $.Now t` (8 Nov), `longday t`, `clock t`, `moment $.Now t` (today, 05:12), `ago $.Now t`, `age $.Now t`, `isodate t`, `datetime t`, `machinetime t` for `<time datetime>` |
+| Names from `core/labels.go` | the ones above, and `system`, `fault`, `trouble`, `nextstep`, `scanstate` |
+| What the partials take | `shown finding`, `host name href`, `due $.Now finding`, `versions a b`, `version v`, `mark text icon kind`, `fingerprint`, `command`, `points icon text...`, `list ...` |
 
 ### 6.4 Errors
 
@@ -813,6 +886,69 @@ Template functions: `asset`, `visible`, `link`, `datetime`, `machinetime` and th
 The API answers `{"error": {"code": "...", "message": "...", "field": "...", "fields": [{"field": "...", "message": "..."}]}}`. `field` is always there and empty when the problem is not about one field. `fields` has every problem of an input, the first one included, and is an empty list for other errors. A wrong Host header is status 421 with code `invalid`.
 
 `next` is only followed through `SafeNext`, which accepts paths of this console.
+
+### 6.5 Components
+
+One partial for each component of `design/README.md`, in `templates/partials/`. The comment above a partial names the Go type that it takes. The types are in `components.go` (lists), `parts.go` (the rest), `forms.go`, `view.go` and `chain.go`.
+
+| File | Partials |
+| --- | --- |
+| `frame.html` | `nav`, `state`, `theme`, `leave` |
+| `icons.html` | `i-<name>` for each icon, with an optional class, and `icon` for a name in a value |
+| `marks.html` | `verdict`, `answer-mark`, `mark` (a state), `kev`, `prio`, `ver`, `host`, `host-text`, `host-plain`, `due`, `owner`, `owners`, `zero`, `strong`, `none`, `fp`, `stp`, `ticks` |
+| `messages.html` | `flash`, `refused`, `empty`, `button`, `cmd`, `kv`, `facts`, `working` (short work, one line) |
+| `forms.html` | `field`, `choice`, `hidden`, `seg` |
+| `lists.html` | `filters`, `saved`, `export`, `columns`, `columns-head`, `pager`, `bulk`, `pick-all`, `crumb` |
+| `machines.html` | `estate`, `fleet`, `ticks-legend`, `trend`, `fix-rows` |
+| `findings.html` | `finding-row`, `finding-group`, `finding-title`, `finding-body`, `finding-work` |
+| `chain.html` | `chain`, `chain-link`, `chain-end`, `said`, `node`. The page of a detection uses the same links |
+| `parts.html` | `tabs`, `steps`, `todo`, `points`, `prints` (fingerprints under each other), `work` (longer work with a bar), `strip`, `ticks-key`, `week`, `next-runs`, `weekdays`, `question`, `toc`, `order`, `swatch`, `codes` |
+
+A page redefines `{{define "above"}}` for a band across the page, such as "The detection content is 9 days old". `TestPartsAreTheDesign` renders `parts.html` and finds the same markup in the design. The partials of `parts.html` have no page yet that uses them. Change them when a page needs it, with their test.
+
+Small pieces that are plain markup and take no data (`.head`, `.sec`, `.confirm`, `.compose`, `.gate-form`, `.paper-head`) are written out in the pages.
+
+### 6.6 Sample data and tests
+
+`internal/console/demo` has a stand-in behind every interface with the world of the design: 0, 3, 41 or 500 machines, the people of the design, and a state that changes in memory. `internal/tools/consoledemo` runs the console with it:
+
+```
+go run ./internal/tools/consoledemo            then open http://localhost:8041/demo
+/demo/open?size=41&as=j.hale&next=/findings    a new estate, signed in, and a page of it
+           size  setup, none, 3, 41, 500
+           as    m.okafor, t.brandt (admin), j.hale, s.iyer (operator), r.lindqvist, a.moreau (reviewer), l.costa (viewer), d.park (has to change the password)
+           stale=1, allread=1, hostile=1, pace=200ms (how long the check of one machine takes)
+/demo/as?user=l.costa&next=/                   another person, the same estate
+/demo/end?next=/, /demo/old-proof?next=/       ends the sessions, makes the proof of identity old
+```
+
+Every browser gets an estate of its own. The command listens on 127.0.0.1 and has no option for another address. Every page carries a band that says that its data is invented (`Options.Sample`). `cmd/provaset` does not link the package, and `TestNotInTheProduct` holds that, so no configuration can switch it on. The password is in `demo.Password`, the code in `demo.Code`. A stand-in does what the comment of the interface says, but it is no reference: where it and the real service differ, the real one counts. It writes no XLSX and no PDF.
+
+Go tests use the same world without a browser. `visit(t, demo.Options{Size: demo.Large}, "j.hale")` in `pages_test.go` gives a visitor with `get`, `post` (follows the redirect) and `json`. `answer.has(t, 200, "text")` reads the page as a person does. `checkPage` finds inline code, addresses without a route, ids that stand twice, and is run on all of `samplePages()` in seven estates, two of them with hostile text in every name and value.
+
+`lab/console_ui` has the tests in the browser. Its README has the options.
+
+```
+node lab/console_ui/run.js      every page and state at three widths, light and dark: axe-core, overflow, cut text, contrast, size of targets, errors and refused
+                                content in the console, requests to other hosts, and how much of the outline of the design page is there
+node lab/console_ui/behave.js   selection, panel, keys, check again, sessions that end, and the same without JavaScript
+```
+
+### 6.7 What app.js reads
+
+`design/README.md` section 4 describes the attributes. The running console differs in these:
+
+| Attribute | On | Meaning |
+| --- | --- | --- |
+| `data-user` | `<body>` | The id of the person, only for `data-keep`. Not there before the sign-in |
+| `data-keep="name"` | A form | What is typed survives the end of a session, for the same person, for an hour |
+| `data-secret` | A field | Never held |
+| `data-forget` | The button that signs out | Takes held text out of the tab |
+| `data-focus` | The summary of a refused form | Gets the focus |
+| `data-open`, `data-full` | A link in a list | `data-full` is the page of the finding whose parts `[data-part]` go into the panel. The link itself opens the same finding without a script |
+| `data-panel-check` | The form in the bar of the panel | Its action follows the finding in the panel |
+
+Requests that a page makes on its own (`data-poll`, `data-progress`, `data-refresh`) have the header `Provaset-Live: 1`. They do not extend the session and take no message out of its cookie. A page that polls should end with a sentence in the same `role="status"` element that says what came out of it, see `Working` in `pages_finding.go`.
 
 ## 7. Store
 
@@ -1047,7 +1183,7 @@ Access:
 35. **Denied requests in the audit log** are those of a known user or token without the role. Requests without a valid session are in the log of the process only, because anybody can make them without limit. Failed logins are recorded by `auth`.
 36. **`/healthz` accepts any Host header**, and behind a proxy any peer, because a health check asks for `localhost`. It says one word.
 37. **`/setup` answers "not found"** once a user exists.
-38. **Routes beyond the page lists of CONSOLE.md section 9 and CONSOLE_UI.md:** `/host-keys/compare`, `/findings/selection` and `/machines/selection` (the page between a selection and its effect), `/filters`, and pages for one user, schedule, discovery, destination, template and plan. Forms use POST only, for example `POST /machines/{id}/delete`, because pages work without JavaScript.
+38. **Routes beyond the page lists of CONSOLE.md section 9 and CONSOLE_UI.md:** `/host-keys/compare`, `/findings/selection` and `/machines/selection` (the page between a selection and its effect), `/filters`, `/exceptions/new`, `/scans/new`, the parts of a machine (`/machines/{id}/access`, `/scans`, `/host-key`, with the settings under `/edit`), and pages for one user, schedule, discovery, destination, template and plan. Forms use POST only, for example `POST /machines/{id}/delete`, because pages work without JavaScript.
 39. **A viewer can save filters.** It is the one change that needs no other role. Sharing one needs operator, which the service checks and not the router.
 
 Configuration and operation:
@@ -1063,13 +1199,17 @@ Configuration and operation:
 ## 11. Open points
 
 - `examples/console/docker-compose.yml`, `docs/openapi.yaml` and `docs/CONSOLE_GUIDE.md` do not exist yet. The compose file needs `healthcheck: test: ["CMD", "/usr/local/bin/provaset", "console", "health", "--config", "/config/console.yaml"]`: the check in the image looks at the content state of `provaset run`.
-- The session cookie has the prefix `__Host-` and is `Secure`. Whether every browser accepts it over `http://localhost` was not tested. HTTPS is the default.
+- The session cookie has the prefix `__Host-` and is `Secure`. Chromium accepts it over `http://localhost`, and the browser tests rest on that. Firefox and Safari were not tested. HTTPS is the default.
+- `core.FixOf` groups by the release that a row names. When one row says RHEL "9" and another one "9.4", the same update stands in the list twice.
+- A closed finding keeps the versions and the verdict and not the facts that the last scan read. The comparison "before and after" therefore has no line for a setting or a service, which the design shows.
+- The sentences of a chain ("Condition", "Mitigation") are the first sentence of the description in the detection. The short ones of the design need the fields of decision U16.
+- An action has no undo. The design offers one in its messages "where that is possible". The message links to what was changed instead.
 - A certificate from files is read once, at start. A renewed one needs a restart.
 - Row bundles need the additions named in section 9.1 before their findings can be tracked.
 - The scanner result of a closed finding is kept in full, about 1 KB each. That is most of the size of a large database.
 - A bulk change of all 45,000 open findings of a large installation takes about 13 s of processor time in one transaction, and other writers wait. The service should do a large selection in parts or say how long it takes.
 - Of `docs/CONSOLE_UI.md` these decisions are in the data model, the interfaces or the routes: U1 to U5, U8, U12, U13, U15, and from U14 the retention times. Open are:
-  - U6: `core.ScanProgress` has no `marks`, no step number and no counts by result. The number of findings by version is not stored per machine of a scan.
+  - U6: the types have marks, steps and counts now. The engine has to fill them. The number of findings by version is not stored per machine of a scan.
   - U7: `core.ImportLine` and the preview were made before the columns were decided, and there is no choice to leave wrong lines out yet.
   - U10: whether "changed after review" can be told from the reviews in the store was not checked.
   - U14: one-time password (48 hours), end of a message (24 hours), list query (10 seconds) and speed of discovery belong to the services that are not built.
