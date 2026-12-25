@@ -90,7 +90,10 @@ REQUIRED_FILES = [
     "docs/RUNBOOK.md",
     "docs/LIMITS.md",
     "docs/VM_TESTING.md",
+    "docs/CONSOLE_GUIDE.md",
     "examples/README.md",
+    "examples/console/docker-compose.yml",
+    "examples/console/docker-compose.open.yml",
     "examples/provaset.yaml",
     "examples/host-rootfs/docker-compose.yml",
     "examples/host-rootfs/provaset.yaml",
@@ -111,6 +114,7 @@ DOC_FILES = [
     "docs/RUNBOOK.md",
     "docs/LIMITS.md",
     "docs/VM_TESTING.md",
+    "docs/CONSOLE_GUIDE.md",
     "examples/README.md",
 ]
 
@@ -291,6 +295,9 @@ COMPOSE_FILES = [
     "examples/ssh/docker-compose.yml",
 ]
 RUN_COMMAND = ["run", "--config", "/config/provaset.yaml"]
+CONSOLE_COMPOSE = "examples/console/docker-compose.yml"
+CONSOLE_COMPOSE_OPEN = "examples/console/docker-compose.open.yml"
+CONSOLE_COMMAND = ["console", "--config", "/console/console.yaml"]
 
 
 def mounts_by_target(service: dict) -> dict[str, dict]:
@@ -306,7 +313,48 @@ def mounts_by_target(service: dict) -> dict[str, dict]:
     return out
 
 
+def check_console_compose() -> None:
+    rel = CONSOLE_COMPOSE
+    try:
+        svc = yaml.safe_load(read(rel))["services"]["console"]
+        more = yaml.safe_load(read(CONSOLE_COMPOSE_OPEN))["services"]["console"]
+    except (yaml.YAMLError, KeyError, TypeError) as err:
+        check(False, f"{rel}: not usable: {err}")
+        return
+    check(svc.get("command") == CONSOLE_COMMAND, f"{rel}: command must be {CONSOLE_COMMAND}")
+    check(svc.get("read_only") is True, f"{rel}: read_only must be true")
+    check(svc.get("cap_drop") == ["ALL"] and "cap_add" not in svc, f"{rel}: cap_drop must be [ALL], and nothing is added")
+    check(svc.get("security_opt") == ["no-new-privileges:true"], f"{rel}: security_opt must be [no-new-privileges:true]")
+    check(not svc.get("privileged") and "network_mode" not in svc, f"{rel}: privileged and network_mode must not be set")
+    check(svc.get("user") == "${PROVASET_CONSOLE_USER:-65532:65532}", f"{rel}: the user must be 65532 unless somebody names another one")
+    check(re.match(r"^[0-9]+[mg]$", str(svc.get("mem_limit", ""))) is not None, f"{rel}: no mem_limit")
+    check(svc.get("restart") == "unless-stopped", f"{rel}: restart must be unless-stopped")
+    grace = re.match(r"^([0-9]+)s$", str(svc.get("stop_grace_period", "")))
+    check(grace is not None and int(grace[1]) >= 30, f"{rel}: stop_grace_period must be at least 30s, so that the console can close its database")
+    test = (svc.get("healthcheck") or {}).get("test") or []
+    check(test[:1] == ["CMD"] and test[2:4] == ["console", "health"], f"{rel}: the health check must be \"console health\"")
+    ports = svc.get("ports") or []
+    check(bool(ports) and all(str(p).startswith("127.0.0.1:") for p in ports), f"{rel}: the port must be published on 127.0.0.1 only")
+    check(set(more) == {"ports"} and [p for p in more["ports"] if not str(p).startswith("${PROVASET_CONSOLE_OPEN_ADDRESS:?")] == [],
+          f"{CONSOLE_COMPOSE_OPEN}: may only publish the port on the address that somebody names")
+    env = svc.get("environment") or []
+    check(isinstance(env, list) and all("=" not in str(e) for e in env), f"{rel}: environment must not carry values, only names")
+
+    mounts = {v["target"]: v for v in svc.get("volumes", []) if isinstance(v, dict)}
+    written = sorted(str(v).rsplit(":", 1)[-1] for v in svc.get("volumes", []) if not isinstance(v, dict))
+    for target in ("/console/console.yaml", "/console/master.key", "/console/trust", "/console/tls", "/content"):
+        check(target in mounts and mounts[target].get("read_only") is True, f"{rel}: {target} must be mounted read-only")
+    check(set(mounts) == {"/console/console.yaml", "/console/master.key", "/console/trust", "/console/tls", "/content"}, f"{rel}: only the known files and directories may be mounted")
+    check(written == ["/console/data", "/console/state"], f"{rel}: the console may write to /console/data and /console/state only, found {written}")
+    for v in svc.get("volumes", []):
+        check("docker.sock" not in str(v), f"{rel}: the Docker socket must not be mounted")
+    dockerfile = read("Dockerfile")
+    check("chmod 0700 /rootfs/console/data /rootfs/console/state" in dockerfile and re.search(r"chown -R 65532:65532 [^\n]*/rootfs/console/data /rootfs/console/state", dockerfile) is not None,
+          "Dockerfile: /console/data and /console/state must belong to 65532 with mode 0700, because a new volume takes both from the image")
+
+
 def check_compose() -> None:
+    check_console_compose()
     for rel in COMPOSE_FILES:
         try:
             doc = yaml.safe_load(read(rel))
@@ -424,9 +472,13 @@ def check_configs() -> None:
 
 SCRIPT_DIR = "scripts"
 SCRIPT_NAMES = [
-    "check-machine.sh", "collect-results.sh", "install.sh", "prepare-target.sh", "scan-image.sh", "scan-ssh.sh",
-    "scan-this-machine.sh", "scan-web.sh", "start-console.sh", "start-test-targets.sh", "stop-console.sh",
-    "stop-test-targets.sh", "update-content.sh",
+    "backup-console.sh", "change-master-key.sh", "check-machine.sh", "collect-results.sh", "get-version-data.sh", "install.sh", "prepare-target.sh",
+    "reset-admin.sh", "restore-console.sh", "scan-image.sh", "scan-ssh.sh", "scan-this-machine.sh", "scan-web.sh",
+    "start-console.sh", "start-test-targets.sh", "stop-console.sh", "stop-test-targets.sh", "update-console.sh", "update-content.sh",
+]
+# The guide for the console names these as well.
+CONSOLE_SCRIPTS = [
+    "backup-console.sh", "change-master-key.sh", "get-version-data.sh", "reset-admin.sh", "restore-console.sh", "start-console.sh", "stop-console.sh", "update-console.sh",
 ]
 # What no script may contain, whatever the reason.
 SCRIPT_NEVER = [
@@ -467,6 +519,8 @@ def check_scripts() -> None:
             check(needed in block, f"{rel}: the help text does not mention: {needed}")
         check("-h | --help)" in text, f"{rel}: has no --help")
         check(f"{SCRIPT_DIR}/{name}" in guide, f"docs/VM_TESTING.md: does not mention {SCRIPT_DIR}/{name}")
+        if name in CONSOLE_SCRIPTS and exists("docs/CONSOLE_GUIDE.md"):
+            check(f"{SCRIPT_DIR}/{name}" in read("docs/CONSOLE_GUIDE.md"), f"docs/CONSOLE_GUIDE.md: does not mention {SCRIPT_DIR}/{name}")
         if name != "prepare-target.sh":  # it is copied to another machine alone
             check('. "$SCRIPTS_DIR/lib/common.sh"' in text, f"{rel}: must use lib/common.sh")
     check("lib/common.sh" not in read(f"{SCRIPT_DIR}/prepare-target.sh"), f"{SCRIPT_DIR}/prepare-target.sh: must work as a single file")
@@ -485,7 +539,7 @@ def check_scripts() -> None:
     check("9DC858229FC7DD38854AE2D88D81803C0EBFCD88" in read(f"{SCRIPT_DIR}/install.sh"), f"{SCRIPT_DIR}/install.sh: must compare the key of the Docker repository with its fingerprint")
 
     # Every script that the guide or the README tells a person to start exists.
-    for rel in ("docs/VM_TESTING.md", "README.md"):
+    for rel in ("docs/VM_TESTING.md", "docs/CONSOLE_GUIDE.md", "README.md"):
         if exists(rel):
             for name in sorted(set(re.findall(rf"\b{SCRIPT_DIR}/([a-z-]+\.sh)\b", read(rel)))):
                 check(exists(f"{SCRIPT_DIR}/{name}"), f"{rel}: names {SCRIPT_DIR}/{name}, which does not exist")
