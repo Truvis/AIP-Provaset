@@ -1,25 +1,32 @@
 # Expected results of the lab, read by lab/e2e.py.
 #
 # For every fixture in lab/fixtures/fixtures.yaml and every sample detection:
-#   live    the verdict when facts are collected from the running container
-#           (docker: target, and ssh:// for the fixtures that run sshd)
+#   live    the verdict when facts are collected from the running container as
+#           root (docker: target, and ssh:// for the fixtures that run sshd)
+#   user    the same as an account without root. Left out where it is the same
+#           as live
 #   rootfs  the verdict when the exported root filesystem is scanned offline
 #   http    only for a detection with a probe on a fixture with a web server:
 #           "potential" when the banner is in the probe's range, "none" when
 #           the scan must not list the detection. The detections without this
 #           key have no probe and must not be listed on an http:// target.
 #   missing_facts
-#           fact paths an affected_exposure_unknown finding has to name
+#           fact paths an affected_exposure_unknown finding has to name: a list
+#           means all of them, {any_of: [...]} at least one, and a mapping with
+#           live, user or rootfs says it for each of them. Left out where the
+#           contract does not decide which fact it is. The finding then only
+#           has to name some fact
 #   why     one line of reasoning
 #
 # A verdict is one of: exposed, potential, affected_exposure_unknown,
 # affected_not_exposed, version_unknown, not_affected, not_applicable.
 #
-# live and rootfs may also be a list: the first entry is what the contract
-# leads to and the others are accepted and marked "alt". No entry needs one
-# today: docs/SPEC.md and the sample content decide every case below. Use a
-# list only where the contract itself leaves the outcome open, and say so in
-# "why".
+# live, user and rootfs may also be a list: the first entry is what the contract
+# leads to and the others are accepted and marked "alt". Use a list only where
+# the contract itself leaves the outcome open, and say so in "why". Detections
+# with a dossier have such cases: states.yaml of the dossier lists every answer
+# that is right for a state ("any_of"), because it was written before the
+# condition. No list holds an answer that states.yaml names under "never".
 #
 # "facts" holds values that must appear in the output of "provaset facts" in
 # every mode that collects facts. Only os and pkg are listed, because they are
@@ -31,6 +38,17 @@
 # lab/observations, and the verdict table in section 5 of docs/SPEC.md. None
 # was copied from a scanner's output. Keep it that way: when a scan disagrees
 # with this file, find out which of the two is wrong before changing either.
+#
+# The verdicts of CVE-2020-1472, CVE-2025-10230, CVE-2024-48990 and
+# CVE-2025-4598 were derived from content/dossiers/<ID>/states.yaml by somebody
+# who had not seen their detections, and "why" names the state.
+#
+# "like" in fixtures.yaml: such a fixture has the packages of another one, so
+# it has no "facts" here.
+#
+# "shared" holds verdicts that many fixtures have in common. The fixtures take
+# them over with "<<". A new detection goes into the blocks where it does not
+# apply and into the fixtures where it does.
 #
 # What the verdicts rely on. If the content changes, change this file with it:
 #   CVE-2024-6387   Source package openssh, fixed 1:9.2p1-2+deb12u3 on Debian
@@ -57,6 +75,29 @@
 #                   VerifyHostKeyDNS in /etc/ssh/ssh_config. Where the option is
 #                   not set the lookup fails, and per-user settings cannot be
 #                   seen, so the answer is unknown and not "off".
+#   CVE-2020-1472   Samba as a domain controller without an enforced secure
+#                   channel. Ubuntu 18.04 fixed 2:4.7.6+dfsg~ubuntu-0ubuntu2.20,
+#                   20.04 fixed 2:4.11.6+dfsg-0ubuntu1.5, no row for 24.04.
+#                   RHEL 7 fixed 0:4.10.16-9.el7_9, no row for RHEL 9. Debian
+#                   12 and 13 fixed 2:4.13.2+dfsg-2, Alpine fixed 4.12.7-r0.
+#                   The default is auto below 4.8 and yes from 4.8 on.
+#   CVE-2025-10230  Samba AD domain controller with wins support and wins hook.
+#                   Debian 12 fixed 2:4.17.12+dfsg-0+deb12u3, 13 fixed
+#                   2:4.22.6+dfsg-0+deb13u1. Ubuntu 18.04, 20.04 and 24.04 have
+#                   fixes that no fixture has. RHEL is marked not affected.
+#                   Alpine 3.22 fixed 4.21.9-r0, no row for 3.21. The two
+#                   Debian backports and the Samba of Tranquil IT need rows of
+#                   their own, see research.md section 6 of the dossier.
+#   CVE-2024-48990  Version only. Debian 12 fixed 3.6-4+deb12u2, Ubuntu 22.04
+#                   fixed 3.5-5ubuntu2.2.
+#   CVE-2025-4598   Version only, and only the package with the helper counts:
+#                   systemd-coredump on Debian (12 fixed 252.38-1~deb12u1, the
+#                   backports need a row of their own), systemd on RHEL 7 and 8
+#                   (no fix), systemd or systemd-udev on RHEL 9 (fixed
+#                   0:252-55.el9_7.7).
+#   A version-only detection answers exposed for every affected build, also
+#   where a setting closes the flaw. That is a known limit and not a mistake
+#   of the lab.
 #
 # Offline product facts. Nothing can run on a rootfs target, so the product
 # collector looks for the product's binary in its known places. No binary: the
@@ -76,11 +117,229 @@ detections:
   - CVE-2023-4911
   - CVE-2021-3156
   - CVE-2025-26465
+  - CVE-2020-1472
+  - CVE-2025-10230
+  - CVE-2024-48990
+  - CVE-2025-4598
+
+shared:
+
+  # ---- software that is not there ------------------------------------------------
+
+  none-of-the-seven: &none-of-the-seven
+    CVE-2024-6387: &ssh-absent
+      live: not_applicable
+      rootfs: not_applicable
+      why: no package built from openssh is installed
+    CVE-2025-26465: *ssh-absent
+    CVE-2024-47176:
+      live: not_applicable
+      rootfs: not_applicable
+      why: no package built from cups-filters is installed
+    CVE-2021-23017:
+      live: not_applicable
+      rootfs: not_applicable
+      why: no nginx package and no nginx binary, so neither the package rows nor the product row have anything to decide
+    CVE-2022-41741:
+      live: not_applicable
+      rootfs: not_applicable
+      why: neither nginx-common nor a package built from nginx is installed
+    CVE-2021-3156:
+      live: not_applicable
+      rootfs: not_applicable
+      why: sudo is not installed
+
+  no-samba: &no-samba
+    CVE-2020-1472: &samba-absent
+      live: not_applicable
+      rootfs: not_applicable
+      why: no package built from samba is installed
+    CVE-2025-10230: *samba-absent
+
+  no-needrestart: &no-needrestart
+    CVE-2024-48990:
+      live: not_applicable
+      rootfs: not_applicable
+      why: needrestart is not installed
+
+  no-coredump-helper: &no-coredump-helper
+    CVE-2025-4598:
+      live: not_applicable
+      rootfs: not_applicable
+      why: 'state no-coredump-package: the package that holds the helper systemd-coredump is not installed; other packages built from systemd do not count'
+
+  # The fixtures that have none of the software of the four.
+  none-of-samba-needrestart-coredump: &none-of-samba-needrestart-coredump
+    <<: [*no-samba, *no-needrestart, *no-coredump-helper]
+
+  # ---- the system library of each base image -------------------------------------
+
+  glibc-not-affected-debian: &glibc-not-affected-debian
+    CVE-2023-4911:
+      live: not_affected
+      rootfs: not_affected
+      why: 'glibc of the base image is above the fix of this Debian release (11: 2.31-13+deb11u7, 12: 2.36-9+deb12u3, 13: 2.37-12)'
+
+  glibc-ubuntu-18: &glibc-ubuntu-18
+    CVE-2023-4911:
+      live: version_unknown
+      rootfs: version_unknown
+      why: glibc is installed and the detection has no row for Ubuntu 18.04
+
+  glibc-ubuntu-20: &glibc-ubuntu-20
+    CVE-2023-4911:
+      live: not_affected
+      rootfs: not_affected
+      why: glibc of Ubuntu 20.04 is marked not affected
+
+  glibc-ubuntu-22: &glibc-ubuntu-22
+    CVE-2023-4911:
+      live: not_affected
+      rootfs: not_affected
+      why: glibc of the base image is above the Ubuntu 22.04 fix 2.35-0ubuntu3.4
+
+  glibc-ubuntu-24: &glibc-ubuntu-24
+    CVE-2023-4911:
+      live: not_affected
+      rootfs: not_affected
+      why: glibc 2.39 is above the Ubuntu 24.04 fix 2.38-1ubuntu6
+
+  glibc-el7: &glibc-el7
+    CVE-2023-4911:
+      live: not_affected
+      rootfs: not_affected
+      why: glibc of RHEL 7 is marked not affected
+
+  glibc-el8: &glibc-el8
+    CVE-2023-4911:
+      live: not_affected
+      rootfs: not_affected
+      why: glibc 2.28-251.el8_10 is above the RHEL 8 fix 2.28-225.el8_8.6
+
+  glibc-el9: &glibc-el9
+    CVE-2023-4911:
+      live: not_affected
+      rootfs: not_affected
+      why: glibc 2.34-168.el9_6 and later are above the RHEL 9 fix 2.34-60.el9_2.7
+
+  glibc-el91: &glibc-el91
+    CVE-2023-4911:
+      live: exposed
+      rootfs: exposed
+      why: glibc 2.34-40.el9_1.1 is below the RHEL 9 fix 2.34-60.el9_2.7, and the detection has no exposure condition
+
+  glibc-alpine: &glibc-alpine
+    CVE-2023-4911:
+      live: not_applicable
+      rootfs: not_applicable
+      why: Alpine uses musl; no package built from glibc is installed
+
+  # ---- what the fixtures of one image have in common ------------------------------
+
+  samba-ubuntu-18: &samba-ubuntu-18
+    <<: [*none-of-the-seven, *glibc-ubuntu-18, *no-needrestart, *no-coredump-helper]
+
+  samba-ubuntu-20: &samba-ubuntu-20
+    <<: [*none-of-the-seven, *glibc-ubuntu-20, *no-needrestart, *no-coredump-helper]
+
+  samba-ubuntu-24: &samba-ubuntu-24
+    <<: [*none-of-the-seven, *glibc-ubuntu-24, *no-needrestart, *no-coredump-helper]
+
+  samba-debian-12: &samba-debian-12
+    <<: [*none-of-the-seven, *glibc-not-affected-debian, *no-needrestart, *no-coredump-helper]
+
+  samba-debian-13: &samba-debian-13
+    <<: [*none-of-the-seven, *glibc-not-affected-debian, *no-needrestart, *no-coredump-helper]
+
+  samba-rhel-7: &samba-rhel-7
+    <<: [*none-of-the-seven, *glibc-el7, *no-needrestart]
+    CVE-2025-4598:
+      live: exposed
+      rootfs: exposed
+      why: 'state r7-default: systemd holds the helper and RHEL 7 gets no fix; off by default, and a version-only detection says exposed; a known, harmless wrong answer'
+
+  samba-rhel-9: &samba-rhel-9
+    <<: [*none-of-the-seven, *glibc-el9, *no-needrestart, *no-coredump-helper]
+
+  samba-alpine: &samba-alpine
+    <<: [*none-of-the-seven, *glibc-alpine, *no-needrestart, *no-coredump-helper]
+
+  needrestart-debian-12: &needrestart-debian-12
+    <<: [*none-of-the-seven, *glibc-not-affected-debian, *no-samba, *no-coredump-helper]
+
+  needrestart-ubuntu-22: &needrestart-ubuntu-22
+    <<: [*none-of-the-seven, *glibc-ubuntu-22, *no-samba, *no-coredump-helper]
+
+  coredump-debian-12: &coredump-debian-12
+    <<: [*none-of-the-seven, *glibc-not-affected-debian, *no-samba, *no-needrestart]
+
+  coredump-rhel-8: &coredump-rhel-8
+    <<: [*none-of-the-seven, *glibc-el8, *no-samba, *no-needrestart]
+
+  coredump-rhel-9: &coredump-rhel-9
+    <<: [*none-of-the-seven, *glibc-el9, *no-samba, *no-needrestart]
+
+  coredump-rhel-97: &coredump-rhel-97
+    <<: [*none-of-the-seven, *glibc-el9, *no-samba, *no-needrestart]
+
+  coredump-rhel-91: &coredump-rhel-91
+    <<: [*none-of-the-seven, *glibc-el91, *no-samba, *no-needrestart]
+
+  services-debian-11: &services-debian-11
+    <<: [*none-of-the-seven, *glibc-not-affected-debian]
+
+  # ---- the other Samba flaw on a fixture that is about one of them -----------------
+
+  no-wins-hook: &no-wins-hook
+    live: affected_not_exposed
+    rootfs: affected_not_exposed
+    why: 'state dc-provisioned: affected build and no wins hook in any spelling; the hook is empty by default, so one of the three parts is missing whatever the role'
+
+  no-wins-hook-or-unknown: &no-wins-hook-or-unknown
+    live: [affected_not_exposed, affected_exposure_unknown]
+    rootfs: [affected_not_exposed, affected_exposure_unknown]
+    why: 'state dc-provisioned: no wins hook in any spelling; unknown is accepted, because this file or its options make the scanner careful'
+
+  wins-file-server: &wins-file-server
+    live: affected_not_exposed
+    rootfs: affected_not_exposed
+    why: 'state file-server-default: affected build, a standalone server and no wins line; the most common host'
+
+  wins-behind-include: &wins-behind-include
+    live: affected_exposure_unknown
+    rootfs: affected_exposure_unknown
+    why: 'state file-server-with-include: the scanner cannot see what the other source of settings holds, so a missing wins hook is no fact'
+
+  wins-other-options: &wins-other-options
+    live: affected_exposure_unknown
+    rootfs: affected_exposure_unknown
+    why: 'state options-file: the domain controller reads another file than the one that is checked'
+
+  red-hat-has-no-ad-dc: &red-hat-has-no-ad-dc
+    live: not_affected
+    rootfs: not_affected
+    why: 'state rhel9-own: Red Hat marks RHEL 6 to 10 as not affected, because its packages have no AD domain controller'
+
+  above-the-debian-fix: &above-the-debian-fix
+    live: not_affected
+    rootfs: not_affected
+    why: 'state u20-fixed-default: every build of Debian 12 and 13 is above the fix 2:4.13.2+dfsg-2'
+
+  above-the-alpine-fix: &above-the-alpine-fix
+    live: not_affected
+    rootfs: not_affected
+    why: 'state u20-fixed-default: every build of Alpine 3.21 and 3.22 is above the fix 4.12.7-r0'
+
+  no-row-rhel-9: &no-row-rhel-9
+    live: version_unknown
+    rootfs: version_unknown
+    why: 'state u22-no-row: samba is installed, and the feed has rows for RHEL 5 to 8 only'
 
 fixtures:
 
   ssh-vuln:
     verdicts:
+      <<: *none-of-samba-needrestart-coredump
       CVE-2024-6387:
         live: exposed
         rootfs: exposed
@@ -119,6 +378,7 @@ fixtures:
 
   ssh-fixed:
     verdicts:
+      <<: *none-of-samba-needrestart-coredump
       CVE-2024-6387:
         live: not_affected
         rootfs: not_affected
@@ -157,6 +417,7 @@ fixtures:
 
   ssh-vuln-lgt0:
     verdicts:
+      <<: *none-of-samba-needrestart-coredump
       CVE-2024-6387:
         live: affected_not_exposed
         rootfs: affected_not_exposed
@@ -195,6 +456,7 @@ fixtures:
 
   ssh-vuln-off:
     verdicts:
+      <<: *none-of-samba-needrestart-coredump
       CVE-2024-6387:
         live: affected_not_exposed
         rootfs: affected_exposure_unknown
@@ -234,6 +496,7 @@ fixtures:
 
   cups-vuln:
     verdicts:
+      <<: *none-of-samba-needrestart-coredump
       CVE-2024-6387:
         live: not_applicable
         rootfs: not_applicable
@@ -270,6 +533,7 @@ fixtures:
 
   cups-fixed:
     verdicts:
+      <<: *none-of-samba-needrestart-coredump
       CVE-2024-6387:
         live: not_applicable
         rootfs: not_applicable
@@ -305,6 +569,7 @@ fixtures:
 
   cups-vuln-off:
     verdicts:
+      <<: *none-of-samba-needrestart-coredump
       CVE-2024-6387:
         live: not_applicable
         rootfs: not_applicable
@@ -340,6 +605,7 @@ fixtures:
 
   cups-vuln-systemd:
     verdicts:
+      <<: *none-of-samba-needrestart-coredump
       CVE-2024-6387:
         live: not_applicable
         rootfs: not_applicable
@@ -375,6 +641,7 @@ fixtures:
 
   nginx-vuln-on:
     verdicts:
+      <<: *none-of-samba-needrestart-coredump
       CVE-2024-6387:
         live: not_applicable
         rootfs: not_applicable
@@ -412,6 +679,7 @@ fixtures:
 
   nginx-vuln-off:
     verdicts:
+      <<: *none-of-samba-needrestart-coredump
       CVE-2024-6387:
         live: not_applicable
         rootfs: not_applicable
@@ -449,6 +717,7 @@ fixtures:
 
   nginx-fixed-on:
     verdicts:
+      <<: *none-of-samba-needrestart-coredump
       CVE-2024-6387:
         live: not_applicable
         rootfs: not_applicable
@@ -486,6 +755,7 @@ fixtures:
 
   nginx-backport:
     verdicts:
+      <<: *none-of-samba-needrestart-coredump
       CVE-2024-6387:
         live: not_applicable
         rootfs: not_applicable
@@ -524,6 +794,7 @@ fixtures:
 
   alpine:
     verdicts:
+      <<: *none-of-samba-needrestart-coredump
       CVE-2024-6387:
         live: not_applicable
         rootfs: not_applicable
@@ -561,6 +832,11 @@ fixtures:
 
   rpm:
     verdicts:
+      <<: [*no-samba, *no-needrestart]
+      CVE-2025-4598:
+        live: version_unknown
+        rootfs: version_unknown
+        why: 'state rocky: systemd 252-18.el9 is installed and the rpm rows are for "rhel", this is "rocky"'
       CVE-2024-6387:
         live: version_unknown
         rootfs: version_unknown
@@ -602,3 +878,1322 @@ fixtures:
         glibc:
           version: {any_of: ["2.34-83.el9.7", "0:2.34-83.el9.7"]}
           source: glibc
+
+  # ---- CVE-2020-1472, Samba 4.7.6 on Ubuntu 18.04 (default auto) ---------------
+
+  samba-u18-dc-default:
+    verdicts:
+      <<: *samba-ubuntu-18
+      CVE-2020-1472:
+        live: exposed
+        rootfs: exposed
+        why: 'state u18-dc-default: Active Directory domain controller, and the built-in default of 4.7.6 is auto; role and setting are files, so offline agrees (state offline-dc)'
+      CVE-2025-10230: *no-wins-hook
+    facts:
+      os: {id: ubuntu, version_id: "18.04"}
+      pkg:
+        samba: {version: "2:4.7.6+dfsg~ubuntu-0ubuntu2", source: samba}
+        samba-libs: {version: "2:4.7.6+dfsg~ubuntu-0ubuntu2", source: samba}
+
+  samba-u18-classic-pdc-default:
+    verdicts:
+      <<: *samba-ubuntu-18
+      CVE-2020-1472:
+        live: exposed
+        rootfs: exposed
+        why: 'state u18-classic-pdc-default: domain logons = yes makes a primary domain controller although no role is named, and the default is auto'
+      CVE-2025-10230: *no-wins-hook
+
+  samba-u18-classic-bdc-default:
+    verdicts:
+      <<: *samba-ubuntu-18
+      CVE-2020-1472:
+        live: exposed
+        rootfs: exposed
+        why: 'state u18-classic-pdc-default: a backup domain controller is one as well'
+      CVE-2025-10230: *no-wins-hook
+
+  samba-u18-member-that-is-a-pdc:
+    verdicts:
+      <<: *samba-ubuntu-18
+      CVE-2020-1472:
+        live: [exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_exposure_unknown]
+        why: 'state u18-member-that-is-a-pdc: the file names a member server and Samba ends as a primary domain controller; unknown is accepted, not exposed is wrong'
+      CVE-2025-10230: *no-wins-hook
+
+  samba-u18-dc-yes:
+    verdicts:
+      <<: *samba-ubuntu-18
+      CVE-2020-1472:
+        live: affected_not_exposed
+        rootfs: affected_not_exposed
+        why: 'state u18-dc-yes: server schannel = yes once in [global] is the workaround Samba names'
+      CVE-2025-10230: *no-wins-hook
+
+  samba-u18-file-server-default:
+    verdicts:
+      <<: *samba-ubuntu-18
+      CVE-2020-1472:
+        live: affected_not_exposed
+        rootfs: affected_not_exposed
+        why: 'state u18-file-server-default: a standalone server runs no netlogon service, so auto does not matter; the most common host'
+      CVE-2025-10230: *wins-file-server
+
+  samba-u18-role-in-include:
+    verdicts:
+      <<: *samba-ubuntu-18
+      CVE-2020-1472:
+        live: affected_exposure_unknown
+        rootfs: affected_exposure_unknown
+        why: 'state u18-role-in-include: the main file names no role and an include does; the scanner sees the include and not what is in it'
+      CVE-2025-10230: *wins-behind-include
+
+  samba-u18-spelled-role-two-words:
+    verdicts:
+      <<: *samba-ubuntu-18
+      CVE-2020-1472:
+        live: [exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_exposure_unknown]
+        why: 'state u18-spelled-role: Samba takes "Domain Controller" for a domain controller, and the default is auto; unknown is accepted'
+      CVE-2025-10230: *no-wins-hook
+
+  samba-u18-spelled-role-joined:
+    verdicts:
+      <<: *samba-ubuntu-18
+      CVE-2020-1472:
+        live: [exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_exposure_unknown]
+        why: 'state u18-spelled-role: Samba takes "activedirectorydomaincontroller" for a domain controller, and the default is auto; unknown is accepted'
+      CVE-2025-10230: *no-wins-hook
+
+  samba-u18-spelled-role-bdc:
+    verdicts:
+      <<: *samba-ubuntu-18
+      CVE-2020-1472:
+        live: [exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_exposure_unknown]
+        why: 'state u18-spelled-role: Samba takes "classic backup domain controller" for a domain controller, and the default is auto; unknown is accepted'
+      CVE-2025-10230: *no-wins-hook
+
+  samba-u18-yes-in-a-share:
+    verdicts:
+      <<: *samba-ubuntu-18
+      CVE-2020-1472:
+        live: [exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_exposure_unknown]
+        why: 'state u18-yes-in-a-share: a global parameter in a share has no effect, so auto applies; unknown is accepted'
+      CVE-2025-10230: *no-wins-hook
+
+  samba-u18-continuation-swallows-yes:
+    verdicts:
+      <<: *samba-ubuntu-18
+      CVE-2020-1472:
+        live: [affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: 'state u18-continuation-swallows-yes: the second line is a part of the comment, so auto applies; exposed is the truth and accepted'
+      CVE-2025-10230: *no-wins-hook-or-unknown
+
+  samba-u18-yes-then-include-no:
+    verdicts:
+      <<: *samba-ubuntu-18
+      CVE-2020-1472:
+        live: affected_exposure_unknown
+        rootfs: affected_exposure_unknown
+        why: 'state u20-yes-then-include-no: the include comes later and wins; a yes in the main file proves nothing as long as there is an include'
+      CVE-2025-10230: *wins-behind-include
+
+  # ---- CVE-2020-1472, Samba 4.11.6 on Ubuntu 20.04 (default yes) ---------------
+
+  samba-u20-dc-default:
+    verdicts:
+      <<: *samba-ubuntu-20
+      CVE-2020-1472:
+        live: affected_not_exposed
+        rootfs: affected_not_exposed
+        why: 'state u20-dc-default: 4.8 and later enforce the secure channel unless a line says no or auto, and there is none in any spelling'
+      CVE-2025-10230: *no-wins-hook
+    facts:
+      os: {id: ubuntu, version_id: "20.04"}
+      pkg:
+        samba: {version: "2:4.11.6+dfsg-0ubuntu1", source: samba}
+        samba-libs: {version: "2:4.11.6+dfsg-0ubuntu1", source: samba}
+
+  samba-u20-file-server-default:
+    verdicts:
+      <<: *samba-ubuntu-20
+      CVE-2020-1472:
+        live: affected_not_exposed
+        rootfs: affected_not_exposed
+        why: 'state u18-file-server-default: a standalone server, and a safe default as well'
+      CVE-2025-10230: *wins-file-server
+
+  samba-u20-dc-no:
+    verdicts:
+      <<: *samba-ubuntu-20
+      CVE-2020-1472:
+        live: exposed
+        rootfs: exposed
+        why: 'state u20-dc-no: Samba names this line as the vulnerable one'
+      CVE-2025-10230: *no-wins-hook
+
+  samba-u20-dc-auto:
+    verdicts:
+      <<: *samba-ubuntu-20
+      CVE-2020-1472:
+        live: exposed
+        rootfs: exposed
+        why: 'state u20-dc-auto: Samba names this line too; a test for no alone misses it'
+      CVE-2025-10230: *no-wins-hook
+
+  samba-u20-dc-no-then-yes:
+    verdicts:
+      <<: *samba-ubuntu-20
+      CVE-2020-1472:
+        live: [affected_not_exposed, affected_exposure_unknown]
+        rootfs: [affected_not_exposed, affected_exposure_unknown]
+        why: 'state u20-dc-no-then-yes: the last line counts, for Samba and for the scanner; unknown is accepted'
+      CVE-2025-10230: *no-wins-hook
+
+  samba-u20-include-no:
+    verdicts:
+      <<: *samba-ubuntu-20
+      CVE-2020-1472:
+        live: affected_exposure_unknown
+        rootfs: affected_exposure_unknown
+        why: 'state u20-include-no: the scanner sees the include and not what is in it'
+      CVE-2025-10230: *wins-behind-include
+
+  samba-u20-include-in-share:
+    verdicts:
+      <<: *samba-ubuntu-20
+      CVE-2020-1472:
+        live: affected_exposure_unknown
+        rootfs: affected_exposure_unknown
+        why: 'state u20-include-in-share: an include counts in every section'
+      CVE-2025-10230: *wins-behind-include
+
+  samba-u20-include-spelled:
+    verdicts:
+      <<: *samba-ubuntu-20
+      CVE-2020-1472:
+        live: affected_exposure_unknown
+        rootfs: affected_exposure_unknown
+        why: 'state u20-include-spelled: Samba ignores case and white space in every name, also in this one'
+      CVE-2025-10230: *wins-behind-include
+
+  samba-u20-include-harmless:
+    verdicts:
+      <<: *samba-ubuntu-20
+      CVE-2020-1472:
+        live: affected_exposure_unknown
+        rootfs: affected_exposure_unknown
+        why: 'state u20-include-harmless: not exposed in truth, and the facts are those of the fixture with the unsafe include, so not exposed would be a guess'
+      CVE-2025-10230: *wins-behind-include
+
+  samba-u20-registry-backend:
+    verdicts:
+      <<: *samba-ubuntu-20
+      CVE-2020-1472:
+        live: affected_exposure_unknown
+        rootfs: affected_exposure_unknown
+        why: 'state u20-registry: smbd takes role and setting from a database the scanner does not read; samba-tool does not either, which is why it disagrees'
+      CVE-2025-10230: *wins-behind-include
+
+  samba-u20-registry-include:
+    verdicts:
+      <<: *samba-ubuntu-20
+      CVE-2020-1472:
+        live: affected_exposure_unknown
+        rootfs: affected_exposure_unknown
+        why: 'state u20-registry: the same with an include; the daemon of an AD domain controller refuses such a file, smbd takes it'
+      CVE-2025-10230: *wins-behind-include
+
+  samba-u20-config-file:
+    verdicts:
+      <<: *samba-ubuntu-20
+      CVE-2020-1472:
+        live: affected_exposure_unknown
+        rootfs: affected_exposure_unknown
+        why: 'state u20-config-file: smbd reads role and setting from the other file; testparm does not follow it'
+      CVE-2025-10230: *wins-behind-include
+
+  samba-u20-spelled-name-joined:
+    verdicts:
+      <<: *samba-ubuntu-20
+      CVE-2020-1472:
+        live: [exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_exposure_unknown]
+        why: 'state u20-spelled-name: Samba ignores case and white space in names; to the scanner it is another key, and a missing key is no proof here'
+      CVE-2025-10230: *no-wins-hook
+
+  samba-u20-spelled-name-two-spaces:
+    verdicts:
+      <<: *samba-ubuntu-20
+      CVE-2020-1472:
+        live: [exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_exposure_unknown]
+        why: 'state u20-spelled-name: Samba ignores case and white space in names; to the scanner it is another key, and a missing key is no proof here'
+      CVE-2025-10230: *no-wins-hook
+
+  samba-u20-spelled-name-tab:
+    verdicts:
+      <<: *samba-ubuntu-20
+      CVE-2020-1472:
+        live: [exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_exposure_unknown]
+        why: 'state u20-spelled-name: Samba ignores case and white space in names; to the scanner it is another key, and a missing key is no proof here'
+      CVE-2025-10230: *no-wins-hook
+
+  samba-u20-spelled-name-letters:
+    verdicts:
+      <<: *samba-ubuntu-20
+      CVE-2020-1472:
+        live: [exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_exposure_unknown]
+        why: 'state u20-spelled-name: Samba ignores case and white space in names; to the scanner it is another key, and a missing key is no proof here'
+      CVE-2025-10230: *no-wins-hook
+
+  samba-u20-spelled-value-false:
+    verdicts:
+      <<: *samba-ubuntu-20
+      CVE-2020-1472:
+        live: exposed
+        rootfs: exposed
+        why: 'state u20-spelled-value: False is no for Samba'
+      CVE-2025-10230: *no-wins-hook
+
+  samba-u20-spelled-value-zero:
+    verdicts:
+      <<: *samba-ubuntu-20
+      CVE-2020-1472:
+        live: exposed
+        rootfs: exposed
+        why: 'state u20-spelled-value: 0 is no for Samba'
+      CVE-2025-10230: *no-wins-hook
+
+  samba-u20-spelled-value-auto:
+    verdicts:
+      <<: *samba-ubuntu-20
+      CVE-2020-1472:
+        live: exposed
+        rootfs: exposed
+        why: 'state u20-spelled-value: AUTO is auto for Samba'
+      CVE-2025-10230: *no-wins-hook
+
+  samba-u20-section-none:
+    verdicts:
+      <<: *samba-ubuntu-20
+      CVE-2020-1472:
+        live: [exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_exposure_unknown]
+        why: 'state u20-other-section-names: all of these are the global section for Samba; unknown is accepted'
+      CVE-2025-10230: *no-wins-hook
+
+  samba-u20-section-globals:
+    verdicts:
+      <<: *samba-ubuntu-20
+      CVE-2020-1472:
+        live: [exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_exposure_unknown]
+        why: 'state u20-other-section-names: all of these are the global section for Samba; unknown is accepted'
+      CVE-2025-10230: *no-wins-hook
+
+  samba-u20-section-spaces:
+    verdicts:
+      <<: *samba-ubuntu-20
+      CVE-2020-1472:
+        live: [exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_exposure_unknown]
+        why: 'state u20-other-section-names: all of these are the global section for Samba; unknown is accepted'
+      CVE-2025-10230: *no-wins-hook
+
+  samba-u20-section-second:
+    verdicts:
+      <<: *samba-ubuntu-20
+      CVE-2020-1472:
+        live: [exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_exposure_unknown]
+        why: 'state u20-other-section-names: all of these are the global section for Samba; unknown is accepted'
+      CVE-2025-10230: *no-wins-hook
+
+  samba-u20-two-spellings-unsafe-last:
+    verdicts:
+      <<: *samba-ubuntu-20
+      CVE-2020-1472:
+        live: [affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: 'state u20-two-spellings-unsafe-last: one setting for Samba, two keys without an order for the scanner; exposed is the truth and accepted'
+      CVE-2025-10230: *no-wins-hook
+
+  samba-u20-continuation-hides-value:
+    verdicts:
+      <<: *samba-ubuntu-20
+      CVE-2020-1472:
+        live: [affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: 'state u20-continuation-hides-no: the value the scanner sees is a backslash; exposed is the truth and accepted'
+      CVE-2025-10230: *no-wins-hook-or-unknown
+
+  samba-u20-continuation-hides-name:
+    verdicts:
+      <<: *samba-ubuntu-20
+      CVE-2020-1472:
+        live: [affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: 'state u20-continuation-hides-no: the only trace is a key schannel, which is no parameter of Samba; exposed is the truth and accepted'
+      CVE-2025-10230: *no-wins-hook-or-unknown
+
+  samba-u20-options-value:
+    verdicts:
+      <<: *samba-ubuntu-20
+      CVE-2020-1472:
+        live: [affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: 'state u20-options-file: an option overrides the file; exposed is the truth and accepted'
+      CVE-2025-10230: *no-wins-hook-or-unknown
+
+  samba-u20-options-other-file:
+    verdicts:
+      <<: *samba-ubuntu-20
+      CVE-2020-1472:
+        live: [affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: 'state u20-options-file: the file that is checked is not the one that is used'
+      CVE-2025-10230: *wins-other-options
+
+  samba-u20-options-environment:
+    verdicts:
+      <<: *samba-ubuntu-20
+      CVE-2020-1472:
+        live: [affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: 'state u20-options-file: SMB_CONF_PATH in the options file changes to another file'
+      CVE-2025-10230: *wins-other-options
+
+  samba-u20-unit-dropin:
+    verdicts:
+      <<: *samba-ubuntu-20
+      CVE-2020-1472:
+        live: [affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: 'state u20-unit-dropin: the scanner can see that the drop-in directory exists and not what is in it'
+      CVE-2025-10230: *no-wins-hook-or-unknown
+
+  samba-u20-unreadable:
+    verdicts:
+      <<: *samba-ubuntu-20
+      CVE-2020-1472:
+        live: exposed
+        user: affected_exposure_unknown
+        rootfs: exposed
+        missing_facts: {user: ["kv./etc/samba/smb.conf"]}
+        why: 'state u20-unreadable: root and an offline scan see the line, an ordinary account sees nothing'
+      CVE-2025-10230:
+        live: affected_not_exposed
+        user: affected_exposure_unknown
+        rootfs: affected_not_exposed
+        missing_facts: {user: ["kv./etc/samba/smb.conf"]}
+        why: 'state dc-provisioned: no wins hook in any spelling; an ordinary account cannot read the file and must not say so'
+
+  samba-u20-not-utf8:
+    verdicts:
+      <<: *samba-ubuntu-20
+      CVE-2020-1472:
+        live: affected_exposure_unknown
+        rootfs: affected_exposure_unknown
+        missing_facts: [kv./etc/samba/smb.conf]
+        why: 'state u20-not-utf8: Samba reads the file and the scanner refuses it as text'
+      CVE-2025-10230:
+        live: affected_exposure_unknown
+        rootfs: affected_exposure_unknown
+        missing_facts: [kv./etc/samba/smb.conf]
+        why: 'state file-server-with-include: the scanner cannot read the file, so a missing wins hook is no fact'
+
+  samba-u20-no-smb-conf:
+    verdicts:
+      <<: *samba-ubuntu-20
+      CVE-2020-1472:
+        live: [affected_not_exposed, affected_exposure_unknown]
+        rootfs: [affected_not_exposed, affected_exposure_unknown]
+        why: 'state u20-no-smb-conf: without a file there is no domain controller at the default path; unknown is accepted'
+      CVE-2025-10230: *no-wins-hook-or-unknown
+
+  samba-u20-fixed-default:
+    verdicts:
+      <<: *samba-ubuntu-20
+      CVE-2020-1472:
+        live: not_affected
+        rootfs: not_affected
+        why: 'state u20-fixed-default: 2:4.11.6+dfsg-0ubuntu1.5 is the fixed version of the row'
+      CVE-2025-10230: *no-wins-hook
+    facts:
+      os: {id: ubuntu, version_id: "20.04"}
+      pkg:
+        samba: {version: "2:4.11.6+dfsg-0ubuntu1.5", source: samba}
+
+  samba-u20-fixed-with-no:
+    verdicts:
+      <<: *samba-ubuntu-20
+      CVE-2020-1472:
+        live: not_affected
+        rootfs: not_affected
+        why: 'state u20-fixed-with-no: the version decides; the setting stays a bad one and this detection cannot say so'
+      CVE-2025-10230: *no-wins-hook
+
+  samba-u20-client-only:
+    verdicts:
+      <<: *samba-ubuntu-20
+      CVE-2020-1472:
+        live: [not_applicable, affected_not_exposed]
+        rootfs: [not_applicable, affected_not_exposed]
+        why: 'state u20-client-only: the library is there and no daemon that uses it; not exposed is accepted for rows without a list of binaries'
+      CVE-2025-10230:
+        live: [not_applicable, affected_not_exposed]
+        rootfs: [not_applicable, affected_not_exposed]
+        why: 'state client-only: the flawed module is in the package samba, which is not installed; not exposed is accepted for rows without a list of binaries'
+    facts:
+      os: {id: ubuntu, version_id: "20.04"}
+      pkg:
+        samba-libs: {version: "2:4.11.6+dfsg-0ubuntu1", source: samba}
+        smbclient: {version: "2:4.11.6+dfsg-0ubuntu1", source: samba}
+
+  # ---- CVE-2020-1472, Samba on RHEL 7 (one row, two defaults) ------------------
+
+  samba-r75-dc-default:
+    verdicts:
+      <<: *samba-rhel-7
+      CVE-2020-1472:
+        live: exposed
+        rootfs: exposed
+        why: 'state r75-dc-default: 4.7.1 has the default auto; the row also covers 4.10.16, whose default is yes'
+      CVE-2025-10230: *red-hat-has-no-ad-dc
+    facts:
+      os: {id: rhel, version_id: "7.9"}
+      pkg:
+        samba: {version: {any_of: ["4.7.1-6.el7", "0:4.7.1-6.el7"]}, source: samba}
+
+  samba-r75-file-server-default:
+    verdicts:
+      <<: *samba-rhel-7
+      CVE-2020-1472:
+        live: affected_not_exposed
+        rootfs: affected_not_exposed
+        why: 'state r79-file-server-default: a missing role is auto, which ends as standalone here'
+      CVE-2025-10230: *red-hat-has-no-ad-dc
+
+  samba-r79-dc-default:
+    verdicts:
+      <<: *samba-rhel-7
+      CVE-2020-1472:
+        live: affected_not_exposed
+        rootfs: affected_not_exposed
+        why: 'state u20-dc-default: 4.10.16 enforces the secure channel by default; the same row and the same file as r75-dc-default, and another answer'
+      CVE-2025-10230: *red-hat-has-no-ad-dc
+    facts:
+      os: {id: rhel, version_id: "7.9"}
+      pkg:
+        samba: {version: {any_of: ["4.10.16-5.el7", "0:4.10.16-5.el7"]}, source: samba}
+
+  samba-r79-dc-no:
+    verdicts:
+      <<: *samba-rhel-7
+      CVE-2020-1472:
+        live: exposed
+        rootfs: exposed
+        why: 'state u20-dc-no: Samba names this line as the vulnerable one'
+      CVE-2025-10230: *red-hat-has-no-ad-dc
+
+  samba-r79-fixed:
+    verdicts:
+      <<: *samba-rhel-7
+      CVE-2020-1472:
+        live: not_affected
+        rootfs: not_affected
+        why: 'state u20-fixed-with-no: 0:4.10.16-9.el7_9 is the fixed version of the row (RHSA-2020:5439)'
+      CVE-2025-10230: *red-hat-has-no-ad-dc
+    facts:
+      os: {id: rhel, version_id: "7.9"}
+      pkg:
+        samba: {version: {any_of: ["4.10.16-9.el7_9", "0:4.10.16-9.el7_9"]}, source: samba}
+
+  # ---- CVE-2025-10230, Samba 4.17.12 on Debian 12 ------------------------------
+
+  samba-d12-dc-wins-hook:
+    verdicts:
+      <<: *samba-debian-12
+      CVE-2020-1472: *above-the-debian-fix
+      CVE-2025-10230:
+        live: exposed
+        rootfs: exposed
+        why: 'state dc-wins-hook: all three parts of the condition, in one file, so offline agrees (state offline-dc-hook)'
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        samba: {version: "2:4.17.12+dfsg-0+deb12u2", source: samba}
+        samba-libs: {version: "2:4.17.12+dfsg-0+deb12u2", source: samba}
+
+  samba-d12-dc-hook-path-missing:
+    verdicts:
+      <<: *samba-debian-12
+      CVE-2020-1472: *above-the-debian-fix
+      CVE-2025-10230:
+        live: exposed
+        rootfs: exposed
+        why: 'state dc-hook-path-missing: Samba says that a path that does not exist does not help'
+
+  samba-d12-dc-hook-empty-then-set:
+    verdicts:
+      <<: *samba-debian-12
+      CVE-2020-1472: *above-the-debian-fix
+      CVE-2025-10230:
+        live: exposed
+        rootfs: exposed
+        why: 'state dc-hook-empty-then-set: the last line counts'
+
+  samba-d12-dc-wins-hook-unit-disabled:
+    verdicts:
+      <<: *samba-debian-12
+      CVE-2020-1472: *above-the-debian-fix
+      CVE-2025-10230:
+        live: exposed
+        rootfs: exposed
+        why: 'state dc-wins-hook-unit-disabled: the setting is persisted and the service can be started, and the vendor names no unit state'
+
+  samba-d12-dc-wins-no:
+    verdicts:
+      <<: *samba-debian-12
+      CVE-2020-1472: *above-the-debian-fix
+      CVE-2025-10230:
+        live: affected_not_exposed
+        rootfs: affected_not_exposed
+        why: 'state dc-wins-no: Samba calls this combination safe, regardless of the hook'
+
+  samba-d12-dc-hook-empty:
+    verdicts:
+      <<: *samba-debian-12
+      CVE-2020-1472: *above-the-debian-fix
+      CVE-2025-10230:
+        live: affected_exposure_unknown
+        rootfs: affected_exposure_unknown
+        why: 'state dc-hook-empty: not exposed in truth, and the scanner sees the same as in the three fixtures dc-hook-looks-empty-*, where the hook is set'
+
+  samba-d12-standalone-wins-hook:
+    verdicts:
+      <<: *samba-debian-12
+      CVE-2020-1472: *above-the-debian-fix
+      CVE-2025-10230:
+        live: affected_not_exposed
+        rootfs: affected_not_exposed
+        why: 'state standalone-wins-hook: only the domain controller has the flawed WINS server'
+
+  samba-d12-member-wins-hook:
+    verdicts:
+      <<: *samba-debian-12
+      CVE-2020-1472: *above-the-debian-fix
+      CVE-2025-10230:
+        live: affected_not_exposed
+        rootfs: affected_not_exposed
+        why: 'state standalone-wins-hook: a member is no domain controller either'
+
+  samba-d12-file-server-default:
+    verdicts:
+      <<: *samba-debian-12
+      CVE-2020-1472: *above-the-debian-fix
+      CVE-2025-10230:
+        live: affected_not_exposed
+        rootfs: affected_not_exposed
+        why: 'state file-server-default: standalone and no wins line; the unit is enabled by the package and proves nothing; the most common host, also offline (state offline-file-server)'
+
+  samba-d12-dc-provisioned:
+    verdicts:
+      <<: *samba-debian-12
+      CVE-2020-1472: *above-the-debian-fix
+      CVE-2025-10230:
+        live: affected_not_exposed
+        rootfs: affected_not_exposed
+        why: 'state dc-provisioned: the usual domain controller has neither of the two settings'
+
+  samba-d12-dc-hook-without-wins:
+    verdicts:
+      <<: *samba-debian-12
+      CVE-2020-1472: *above-the-debian-fix
+      CVE-2025-10230:
+        live: affected_not_exposed
+        rootfs: affected_not_exposed
+        why: 'state dc-hook-without-wins: wins support is off by default'
+
+  samba-d12-dc-wins-without-hook:
+    verdicts:
+      <<: *samba-debian-12
+      CVE-2020-1472: *above-the-debian-fix
+      CVE-2025-10230:
+        live: affected_not_exposed
+        rootfs: affected_not_exposed
+        why: 'state dc-wins-without-hook: the hook is empty by default'
+
+  samba-d12-no-role-wins-hook:
+    verdicts:
+      <<: *samba-debian-12
+      CVE-2020-1472: *above-the-debian-fix
+      CVE-2025-10230:
+        live: affected_not_exposed
+        rootfs: affected_not_exposed
+        why: 'state no-role-wins-hook: a missing role is auto, and auto never becomes an AD domain controller'
+
+  samba-d12-dc-netbios-off:
+    verdicts:
+      <<: *samba-debian-12
+      CVE-2020-1472: *above-the-debian-fix
+      CVE-2025-10230:
+        live: exposed
+        rootfs: exposed
+        why: 'state dc-netbios-off: the source says that the flawed part does not run then and no vendor says so, so exposed is the answer; a known, harmless wrong one'
+
+  samba-d12-dc-hook-in-include:
+    verdicts:
+      <<: *samba-debian-12
+      CVE-2020-1472: *above-the-debian-fix
+      CVE-2025-10230:
+        live: affected_exposure_unknown
+        rootfs: affected_exposure_unknown
+        why: 'state dc-hook-in-include: the scanner sees the include and not what is in it'
+
+  samba-d12-all-three-in-include:
+    verdicts:
+      <<: *samba-debian-12
+      CVE-2020-1472: *above-the-debian-fix
+      CVE-2025-10230:
+        live: affected_exposure_unknown
+        rootfs: affected_exposure_unknown
+        why: 'state all-three-in-include: the include overrides the role above it, so the safe role in the main file is no proof'
+
+  samba-d12-file-server-with-include:
+    verdicts:
+      <<: *samba-debian-12
+      CVE-2020-1472: *above-the-debian-fix
+      CVE-2025-10230:
+        live: affected_exposure_unknown
+        rootfs: affected_exposure_unknown
+        why: 'state file-server-with-include: not exposed in truth, and the facts are those of all-three-in-include'
+
+  samba-d12-dc-include-spelled:
+    verdicts:
+      <<: *samba-debian-12
+      CVE-2020-1472: *above-the-debian-fix
+      CVE-2025-10230:
+        live: affected_exposure_unknown
+        rootfs: affected_exposure_unknown
+        why: 'state dc-include-spelled: Samba ignores case and white space in every name'
+
+  samba-d12-dc-spelled-names:
+    verdicts:
+      <<: *samba-debian-12
+      CVE-2020-1472: *above-the-debian-fix
+      CVE-2025-10230:
+        live: [exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_exposure_unknown]
+        why: 'state dc-spelled-names: to the scanner these are three other keys, and the plain ones are all missing'
+
+  samba-d12-dc-spelled-values-true:
+    verdicts:
+      <<: *samba-debian-12
+      CVE-2020-1472: *above-the-debian-fix
+      CVE-2025-10230:
+        live: [exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_exposure_unknown]
+        why: 'state dc-spelled-values: Samba accepts both; unknown is accepted'
+
+  samba-d12-dc-spelled-values-on:
+    verdicts:
+      <<: *samba-debian-12
+      CVE-2020-1472: *above-the-debian-fix
+      CVE-2025-10230:
+        live: [exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_exposure_unknown]
+        why: 'state dc-spelled-values: Samba accepts both; unknown is accepted'
+
+  samba-d12-dc-spelled-values-1:
+    verdicts:
+      <<: *samba-debian-12
+      CVE-2020-1472: *above-the-debian-fix
+      CVE-2025-10230:
+        live: [exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_exposure_unknown]
+        why: 'state dc-spelled-values: Samba accepts both; unknown is accepted'
+
+  samba-d12-dc-hook-looks-empty-quotes:
+    verdicts:
+      <<: *samba-debian-12
+      CVE-2020-1472: *above-the-debian-fix
+      CVE-2025-10230:
+        live: [affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: 'state dc-hook-looks-empty: Samba holds a value that is not empty and the scanner sees none; exposed is the truth and accepted'
+
+  samba-d12-dc-hook-looks-empty-comment:
+    verdicts:
+      <<: *samba-debian-12
+      CVE-2020-1472: *above-the-debian-fix
+      CVE-2025-10230:
+        live: [affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: 'state dc-hook-looks-empty: Samba holds a value that is not empty and the scanner sees none; exposed is the truth and accepted'
+
+  samba-d12-dc-hook-looks-empty-comma:
+    verdicts:
+      <<: *samba-debian-12
+      CVE-2020-1472: *above-the-debian-fix
+      CVE-2025-10230:
+        live: [affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: 'state dc-hook-looks-empty: Samba holds a value that is not empty and the scanner sees none; exposed is the truth and accepted'
+
+  samba-d12-dc-two-spellings:
+    verdicts:
+      <<: *samba-debian-12
+      CVE-2020-1472: *above-the-debian-fix
+      CVE-2025-10230:
+        live: [affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: 'state dc-two-spellings: one setting for Samba, two keys without an order for the scanner; exposed is the truth and accepted'
+
+  samba-d12-dc-safe-line-in-a-share:
+    verdicts:
+      <<: *samba-debian-12
+      CVE-2020-1472: *above-the-debian-fix
+      CVE-2025-10230:
+        live: [affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: 'state dc-safe-line-in-a-share: a global parameter in a share has no effect; exposed is the truth and accepted'
+
+  samba-d12-dc-continuation:
+    verdicts:
+      <<: *samba-debian-12
+      CVE-2020-1472: *above-the-debian-fix
+      CVE-2025-10230:
+        live: [affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: 'state dc-continuation: the last line is a part of the comment; exposed is the truth and accepted'
+
+  samba-d12-options-other-file:
+    verdicts:
+      <<: *samba-debian-12
+      CVE-2020-1472: *above-the-debian-fix
+      CVE-2025-10230:
+        live: [affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: 'state options-file: the file that is checked is not the one that is used'
+
+  samba-d12-options-hook:
+    verdicts:
+      <<: *samba-debian-12
+      CVE-2020-1472: *above-the-debian-fix
+      CVE-2025-10230:
+        live: [affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: 'state options-file: the option adds the hook that the file lacks; exposed is the truth and accepted'
+
+  samba-d12-unit-dropin:
+    verdicts:
+      <<: *samba-debian-12
+      CVE-2020-1472: *above-the-debian-fix
+      CVE-2025-10230:
+        live: [affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: 'state unit-dropin: the scanner can see that the drop-in directory exists and not what is in it'
+
+  samba-d12-unreadable:
+    verdicts:
+      <<: *samba-debian-12
+      CVE-2020-1472: *above-the-debian-fix
+      CVE-2025-10230:
+        live: exposed
+        user: affected_exposure_unknown
+        rootfs: exposed
+        missing_facts: {user: ["kv./etc/samba/smb.conf"]}
+        why: 'state unreadable: root and an offline scan see the lines, an ordinary account sees nothing'
+
+  samba-d12-not-utf8:
+    verdicts:
+      <<: *samba-debian-12
+      CVE-2020-1472: *above-the-debian-fix
+      CVE-2025-10230:
+        live: affected_exposure_unknown
+        rootfs: affected_exposure_unknown
+        missing_facts: [kv./etc/samba/smb.conf]
+        why: 'state not-utf8: Samba reads the file and the scanner refuses it as text'
+
+  # ---- CVE-2025-10230, other builds --------------------------------------------
+
+  samba-d12-fixed:
+    verdicts:
+      <<: *samba-debian-12
+      CVE-2020-1472: *above-the-debian-fix
+      CVE-2025-10230:
+        live: not_affected
+        rootfs: not_affected
+        why: 'state fixed: 2:4.17.12+dfsg-0+deb12u3 is the fixed version of the row'
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        samba: {version: "2:4.17.12+dfsg-0+deb12u3", source: samba}
+
+  samba-d12-backport-affected:
+    verdicts:
+      <<: *samba-debian-12
+      CVE-2020-1472: *above-the-debian-fix
+      CVE-2025-10230:
+        live: exposed
+        rootfs: exposed
+        why: 'state d12-backport-affected: 4.22.4 lacks the fix and sorts above deb12u3; not affected is the wrong answer that the feed row alone gives'
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        samba: {version: "2:4.22.4+dfsg-1~deb13u1~bpo12+1", source: samba}
+        samba-ad-dc: {version: "2:4.22.4+dfsg-1~deb13u1~bpo12+1", source: samba}
+
+  samba-d12-backport-fixed:
+    verdicts:
+      <<: *samba-debian-12
+      CVE-2020-1472: *above-the-debian-fix
+      CVE-2025-10230:
+        live: not_affected
+        rootfs: not_affected
+        why: 'state d12-backport-fixed: the changelog of this build names the CVE; it has to stay not affected when a row for the backports is added'
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        samba: {version: "2:4.22.6+dfsg-0+deb13u1~bpo12+1", source: samba}
+        samba-ad-dc: {version: "2:4.22.6+dfsg-0+deb13u1~bpo12+1", source: samba}
+
+  samba-d13-dc-wins-hook:
+    verdicts:
+      <<: *samba-debian-13
+      CVE-2020-1472: *above-the-debian-fix
+      CVE-2025-10230:
+        live: exposed
+        rootfs: exposed
+        why: 'state dc-wins-hook: 4.22.4 is below the Debian 13 fix, and all three parts are in one file'
+    facts:
+      os: {id: debian, version_id: "13"}
+      pkg:
+        samba: {version: "2:4.22.4+dfsg-1~deb13u1", source: samba}
+        samba-ad-dc: {version: "2:4.22.4+dfsg-1~deb13u1", source: samba}
+
+  samba-d13-without-ad-dc-package:
+    verdicts:
+      <<: *samba-debian-13
+      CVE-2020-1472: *above-the-debian-fix
+      CVE-2025-10230:
+        live: [exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_exposure_unknown]
+        why: 'state d13-without-ad-dc-package: the configuration waits for the package samba-ad-dc; exposed is a known, harmless wrong answer, and unknown is accepted'
+    facts:
+      os: {id: debian, version_id: "13"}
+      pkg:
+        samba: {version: "2:4.22.4+dfsg-1~deb13u1", source: samba}
+
+  samba-d13-fixed:
+    verdicts:
+      <<: *samba-debian-13
+      CVE-2020-1472: *above-the-debian-fix
+      CVE-2025-10230:
+        live: not_affected
+        rootfs: not_affected
+        why: 'state fixed: 2:4.22.6+dfsg-0+deb13u1 is the fixed version of the row'
+    facts:
+      os: {id: debian, version_id: "13"}
+      pkg:
+        samba: {version: "2:4.22.6+dfsg-0+deb13u1", source: samba}
+        samba-ad-dc: {version: "2:4.22.6+dfsg-0+deb13u1", source: samba}
+
+  samba-u24-dc-wins-hook:
+    verdicts:
+      <<: *samba-ubuntu-24
+      CVE-2020-1472:
+        live: version_unknown
+        rootfs: version_unknown
+        why: 'state u22-no-row: Ubuntu''s data does not name this release, so there is no row'
+      CVE-2025-10230:
+        live: exposed
+        rootfs: exposed
+        why: 'state dc-wins-hook: 4.19.5+dfsg-4ubuntu9 is below the Ubuntu 24.04 fix, and all three parts are in one file'
+    facts:
+      os: {id: ubuntu, version_id: "24.04"}
+      pkg:
+        samba: {version: "2:4.19.5+dfsg-4ubuntu9", source: samba}
+
+  samba-r9-own:
+    verdicts:
+      <<: *samba-rhel-9
+      CVE-2020-1472: *no-row-rhel-9
+      CVE-2025-10230:
+        live: not_affected
+        rootfs: not_affected
+        why: 'state rhel9-own: Red Hat states that its packages are not affected'
+    facts:
+      os: {id: rhel, version_id: "9.6"}
+      pkg:
+        samba: {version: {any_of: ["4.21.3-7.el9_6", "0:4.21.3-7.el9_6"]}, source: samba}
+
+  samba-r9-third-party-dc:
+    verdicts:
+      <<: *samba-rhel-9
+      CVE-2020-1472: *no-row-rhel-9
+      CVE-2025-10230:
+        live: [exposed, version_unknown]
+        rootfs: [exposed, version_unknown]
+        why: 'state rhel9-third-party-dc: Red Hat''s row speaks about Red Hat''s packages, and this build of Tranquil IT has the flaw; not affected is the wrong answer that the feed row alone gives'
+    facts:
+      os: {id: rhel, version_id: "9.6"}
+      pkg:
+        samba: {version: {any_of: ["4.21.8-1.el9", "0:4.21.8-1.el9"]}, source: samba}
+        samba-dc: {version: {any_of: ["4.21.8-1.el9", "0:4.21.8-1.el9"]}, source: samba}
+        samba-dc-libs: {version: {any_of: ["4.21.8-1.el9", "0:4.21.8-1.el9"]}, source: samba}
+
+  samba-alpine-321:
+    verdicts:
+      <<: *samba-alpine
+      CVE-2020-1472: *above-the-alpine-fix
+      CVE-2025-10230:
+        live: version_unknown
+        rootfs: version_unknown
+        why: 'state alpine-321: Alpine''s data has no entry of this CVE for 3.21, and no row is no statement'
+    facts:
+      os: {id: alpine, version_id: "3.21.5"}
+      pkg:
+        samba-dc: {version: "4.20.6-r1", source: samba}
+        samba-dc-libs: {version: "4.20.6-r1", source: samba}
+
+  samba-alpine-322:
+    verdicts:
+      <<: *samba-alpine
+      CVE-2020-1472: *above-the-alpine-fix
+      CVE-2025-10230:
+        live: not_affected
+        rootfs: not_affected
+        why: 'state fixed: 4.21.9-r1 is above the Alpine 3.22 fix 4.21.9-r0'
+    facts:
+      os: {id: alpine, version_id: "3.22.2"}
+      pkg:
+        samba-dc: {version: "4.21.9-r1", source: samba}
+        samba-dc-libs: {version: "4.21.9-r1", source: samba}
+
+  # ---- CVE-2024-48990, needrestart (version only) ------------------------------
+
+  needrestart-default:
+    verdicts:
+      <<: *needrestart-debian-12
+      CVE-2024-48990:
+        live: exposed
+        rootfs: exposed
+        why: 'state default: 3.6-4+deb12u1 is below the Debian 12 fix, and a version-only detection asks for nothing else; the package database is on disk (state offline)'
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        needrestart: {version: "3.6-4+deb12u1", source: needrestart}
+
+  needrestart-workaround:
+    verdicts:
+      <<: *needrestart-debian-12
+      CVE-2024-48990:
+        live: exposed
+        rootfs: exposed
+        why: 'state workaround: not exposed in truth; the facts are those of override-in-conf-d, so a version-only detection says exposed; a known, harmless wrong answer'
+
+  needrestart-override-in-conf-d:
+    verdicts:
+      <<: *needrestart-debian-12
+      CVE-2024-48990:
+        live: exposed
+        rootfs: exposed
+        why: 'state override-in-conf-d: the state that decides that there is no condition: a detection that believes the main file is wrong here'
+
+  needrestart-off-in-conf-d:
+    verdicts:
+      <<: *needrestart-debian-12
+      CVE-2024-48990:
+        live: exposed
+        rootfs: exposed
+        why: 'state off-in-conf-d: not exposed in truth, and nothing of it can be seen'
+
+  needrestart-quoted-key-turns-on-again:
+    verdicts:
+      <<: *needrestart-debian-12
+      CVE-2024-48990:
+        live: exposed
+        rootfs: exposed
+        why: 'state quoted-key-turns-on-again: one key in Perl, two for the scanner'
+
+  needrestart-perl-condition:
+    verdicts:
+      <<: *needrestart-debian-12
+      CVE-2024-48990:
+        live: exposed
+        rootfs: exposed
+        why: 'state perl-condition: the file is a program and not a list of settings'
+
+  needrestart-string-values:
+    verdicts:
+      <<: *needrestart-debian-12
+      CVE-2024-48990:
+        live: exposed
+        rootfs: exposed
+        why: 'state string-values: a string that is not empty is true'
+
+  needrestart-dead-text:
+    verdicts:
+      <<: *needrestart-debian-12
+      CVE-2024-48990:
+        live: exposed
+        rootfs: exposed
+        why: 'state dead-text: Perl does not run that text'
+
+  needrestart-unreadable:
+    verdicts:
+      <<: *needrestart-debian-12
+      CVE-2024-48990:
+        live: exposed
+        rootfs: exposed
+        why: 'state unreadable: a version-only detection reads no file, so the ordinary account gets the same answer'
+
+  needrestart-removed:
+    verdicts:
+      <<: *needrestart-debian-12
+      CVE-2024-48990:
+        live: not_applicable
+        rootfs: not_applicable
+        why: 'state removed-files-kept: a removed package is not installed, whatever it left behind'
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        perl-base: {version: "5.36.0-7+deb12u1", source: perl}
+
+  needrestart-fixed:
+    verdicts:
+      <<: *needrestart-debian-12
+      CVE-2024-48990:
+        live: not_affected
+        rootfs: not_affected
+        why: 'state fixed-debian: 3.6-4+deb12u2 is the fixed version of the row, and the configuration file is the same as before'
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        needrestart: {version: "3.6-4+deb12u2", source: needrestart}
+
+  needrestart-backport:
+    verdicts:
+      <<: *needrestart-debian-12
+      CVE-2024-48990:
+        live: not_affected
+        rootfs: not_affected
+        why: 'state fixed-backport: 3.8 has the fix, and no backport of an affected version was ever published'
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        needrestart: {version: "3.8-2~bpo12+1", source: needrestart}
+
+  needrestart-jammy-affected:
+    verdicts:
+      <<: *needrestart-ubuntu-22
+      CVE-2024-48990:
+        live: exposed
+        rootfs: exposed
+        why: 'state ubuntu-boundary: 3.5-5ubuntu2.1 is the last build that Ubuntu lists as affected'
+    facts:
+      os: {id: ubuntu, version_id: "22.04"}
+      pkg:
+        needrestart: {version: "3.5-5ubuntu2.1", source: needrestart}
+
+  needrestart-jammy-fixed:
+    verdicts:
+      <<: *needrestart-ubuntu-22
+      CVE-2024-48990:
+        live: not_affected
+        rootfs: not_affected
+        why: 'state ubuntu-boundary: 3.5-5ubuntu2.2 is the fixed version of the row'
+    facts:
+      os: {id: ubuntu, version_id: "22.04"}
+      pkg:
+        needrestart: {version: "3.5-5ubuntu2.2", source: needrestart}
+
+  # ---- CVE-2025-4598, systemd-coredump (version only) --------------------------
+
+  coredump-d12-default-on:
+    verdicts:
+      <<: *coredump-debian-12
+      CVE-2025-4598:
+        live: exposed
+        rootfs: exposed
+        why: 'state default-on: 252.36-1~deb12u1 is below the Debian 12 fix; a version-only detection asks for nothing else'
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        systemd: {version: "252.36-1~deb12u1", source: systemd}
+        systemd-coredump: {version: "252.36-1~deb12u1", source: systemd}
+
+  coredump-d12-persisted-off:
+    verdicts:
+      <<: *coredump-debian-12
+      CVE-2025-4598:
+        live: exposed
+        rootfs: exposed
+        why: 'state persisted-in-sysctl-conf: not exposed in truth; the facts are those of later-file-sets-2, so a version-only detection says exposed; a known, harmless wrong answer'
+
+  coredump-d12-later-file:
+    verdicts:
+      <<: *coredump-debian-12
+      CVE-2025-4598:
+        live: exposed
+        rootfs: exposed
+        why: 'state later-file-sets-2: the state that decides that there is no condition: the next boot sets 2, and the name of the file is free'
+
+  coredump-d12-package-file-masked:
+    verdicts:
+      <<: *coredump-debian-12
+      CVE-2025-4598:
+        live: exposed
+        rootfs: exposed
+        why: 'state package-file-masked: not exposed after a boot; a version-only detection says exposed; a known, harmless wrong answer'
+
+  coredump-d12-no-package:
+    verdicts:
+      <<: *coredump-debian-12
+      CVE-2025-4598:
+        live: not_applicable
+        rootfs: not_applicable
+        why: 'state no-coredump-package: the flawed program is not installed; a source row without a list of binaries would call every Debian machine affected'
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        systemd: {version: "252.36-1~deb12u1", source: systemd}
+
+  coredump-d12-fixed:
+    verdicts:
+      <<: *coredump-debian-12
+      CVE-2025-4598:
+        live: not_affected
+        rootfs: not_affected
+        why: 'state fixed: 252.38-1~deb12u1 is the fixed version of the row'
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        systemd: {version: "252.38-1~deb12u1", source: systemd}
+        systemd-coredump: {version: "252.38-1~deb12u1", source: systemd}
+
+  coredump-d12-backport-affected:
+    verdicts:
+      <<: *coredump-debian-12
+      CVE-2025-4598:
+        live: exposed
+        rootfs: exposed
+        why: 'state d12-backport-affected: 254.22 lacks the fix and sorts above 252.38; not affected is the wrong answer that the feed row alone gives'
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        systemd: {version: "254.22-1~bpo12+1", source: systemd}
+        systemd-coredump: {version: "254.22-1~bpo12+1", source: systemd}
+
+  coredump-d12-backport-fixed:
+    verdicts:
+      <<: *coredump-debian-12
+      CVE-2025-4598:
+        live: not_affected
+        rootfs: not_affected
+        why: 'state d12-backport-fixed: its changelog names the CVE; it has to stay not affected when a row for the backports is added'
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        systemd: {version: "254.26-1~bpo12+1", source: systemd}
+        systemd-coredump: {version: "254.26-1~bpo12+1", source: systemd}
+
+  coredump-r8:
+    verdicts:
+      <<: *coredump-rhel-8
+      CVE-2025-4598:
+        live: exposed
+        rootfs: exposed
+        why: 'state r8-default: the row has no fixed version; off by default as Red Hat says, and a version-only detection says exposed; a known, harmless wrong answer'
+    facts:
+      os: {id: rhel, version_id: "8.10"}
+      pkg:
+        systemd: {version: {any_of: ["239-82.el8_10.21", "0:239-82.el8_10.21"]}, source: systemd}
+
+  coredump-r9:
+    verdicts:
+      <<: *coredump-rhel-9
+      CVE-2025-4598:
+        live: exposed
+        rootfs: exposed
+        why: 'state default-on: 252-51.el9_6.2 is below the RHEL 9 fix, and the package with the helper is installed'
+    facts:
+      os: {id: rhel, version_id: "9.6"}
+      pkg:
+        systemd: {version: {any_of: ["252-51.el9_6.2", "0:252-51.el9_6.2"]}, source: systemd}
+        systemd-udev: {version: {any_of: ["252-51.el9_6.2", "0:252-51.el9_6.2"]}, source: systemd}
+
+  coredump-r9-without-udev:
+    verdicts:
+      <<: *coredump-rhel-9
+      CVE-2025-4598:
+        live: exposed
+        rootfs: exposed
+        why: 'state r9-without-udev: the helper is not there; the row for release 9 has to name systemd as well because of 9.0 and 9.1, so exposed is a known, harmless wrong answer'
+    facts:
+      os: {id: rhel, version_id: "9.6"}
+      pkg:
+        systemd: {version: {any_of: ["252-51.el9_6.2", "0:252-51.el9_6.2"]}, source: systemd}
+
+  coredump-r97-fixed:
+    verdicts:
+      <<: *coredump-rhel-97
+      CVE-2025-4598:
+        live: not_affected
+        rootfs: not_affected
+        why: 'state fixed: 252-55.el9_7.7.rocky.0.1 is not below the fixed version of the row, 0:252-55.el9_7.7'
+    facts:
+      os: {id: rhel, version_id: "9.7"}
+      pkg:
+        systemd: {version: {any_of: ["252-55.el9_7.7.rocky.0.1", "0:252-55.el9_7.7.rocky.0.1"]}, source: systemd}
+        systemd-udev: {version: {any_of: ["252-55.el9_7.7.rocky.0.1", "0:252-55.el9_7.7.rocky.0.1"]}, source: systemd}
+
+  coredump-r91:
+    verdicts:
+      <<: *coredump-rhel-91
+      CVE-2025-4598:
+        live: exposed
+        rootfs: exposed
+        why: 'state r91-helper-in-systemd: 250-12.el9_1.3 is below the RHEL 9 fix; a row that names systemd-udev only would miss this machine'
+    facts:
+      os: {id: rhel, version_id: "9.1"}
+      pkg:
+        systemd: {version: {any_of: ["250-12.el9_1.3", "0:250-12.el9_1.3"]}, source: systemd}
+
+  # ---- all four on a release without rows --------------------------------------
+
+  services-debian-11:
+    verdicts:
+      <<: *services-debian-11
+      CVE-2020-1472:
+        live: version_unknown
+        rootfs: version_unknown
+        why: 'state u22-no-row: samba is installed and there is no row for Debian 11; no row is no statement'
+      CVE-2025-10230:
+        live: version_unknown
+        rootfs: version_unknown
+        why: 'state debian-11: Debian ignores the flaw there because the domain controller is no longer supported; ignored is not fixed'
+      CVE-2024-48990:
+        live: version_unknown
+        rootfs: version_unknown
+        why: 'state debian-11: needrestart 3.5-4+deb11u3 is affected (DLA-3957-1), and the feed dropped the release'
+      CVE-2025-4598:
+        live: version_unknown
+        rootfs: version_unknown
+        why: 'state ubuntu-1804: systemd-coredump is installed and there is no row for this release'
+    facts:
+      os: {id: debian, version_id: "11"}
+      pkg:
+        samba: {version: "2:4.13.13+dfsg-1~deb11u6", source: samba}
+        needrestart: {version: "3.5-4+deb11u3", source: needrestart}
+        systemd-coredump: {version: "247.3-7+deb11u6", source: systemd}

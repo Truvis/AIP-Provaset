@@ -6,6 +6,16 @@
 # Fields of a fixture:
 #   name        fixture name; also its DNS name on the lab network
 #   dockerfile  Dockerfile, relative to this directory
+#   build_args  build arguments. Several fixtures can come from one Dockerfile:
+#               they share every layer up to the one that sets their state
+#   like        name of a fixture further up that has the same packages, so that
+#               the two differ in configuration only. lab/observations and the
+#               "facts" of expected.yaml are kept for that one
+#   stand_in    set when a part of the state is not the real thing: what it is
+#               and what the fixture therefore does not show
+#   marker      true when "lab-marker" is planted as a password in a
+#               configuration file or as an account name. The harness searches
+#               every report of the fixture for it
 #   family      package family: debian, alpine or rpm (selects observation commands)
 #   proves      one line: what the fixture is for
 #   ssh         true when sshd runs and the fixture is also scanned over ssh://
@@ -28,8 +38,460 @@
 #               (on trimmed stdout plus stderr) and exit (default 0).
 #               A fixture that fails a state assertion is not in the state
 #               expected.yaml describes, so its verdict checks do not count.
+#               An entry can be a list: a block that several fixtures share.
+#
+# "shared" holds the blocks that several fixtures use. The harness does not
+# read it by itself.
 
 version: 1
+
+shared:
+
+  # ---- Samba. The states are in common/samba-state.sh -------------------------
+
+  samba-u18: &samba-u18
+    dockerfile: samba-bionic/Dockerfile
+    family: debian
+    marker: true
+    like: samba-u18-dc-default
+    ready: ["test", "-e", "/etc/os-release"]
+    packages: [samba]
+    units: [smbd.service, nmbd.service, samba-ad-dc.service]
+    files: [/etc/samba/smb.conf, /etc/default/samba]
+
+  samba-u20: &samba-u20
+    dockerfile: samba-focal/Dockerfile
+    family: debian
+    marker: true
+    like: samba-u20-dc-default
+    ready: ["test", "-e", "/etc/os-release"]
+    packages: [samba]
+    units: [smbd.service, nmbd.service, samba-ad-dc.service]
+    files: [/etc/samba/smb.conf, /etc/default/samba]
+
+  samba-u24: &samba-u24
+    dockerfile: samba-noble/Dockerfile
+    family: debian
+    marker: true
+    ready: ["test", "-e", "/etc/os-release"]
+    packages: [samba]
+    units: [smbd.service, nmbd.service, samba-ad-dc.service]
+    files: [/etc/samba/smb.conf, /etc/default/samba]
+
+  samba-d12: &samba-d12
+    dockerfile: samba-bookworm/Dockerfile
+    family: debian
+    marker: true
+    like: samba-d12-dc-wins-hook
+    ready: ["test", "-e", "/etc/os-release"]
+    packages: [samba]
+    units: [smbd.service, nmbd.service, samba-ad-dc.service]
+    files: [/etc/samba/smb.conf, /etc/default/samba]
+
+  samba-d13: &samba-d13
+    dockerfile: samba-trixie/Dockerfile
+    family: debian
+    marker: true
+    ready: ["test", "-e", "/etc/os-release"]
+    packages: [samba]
+    units: [smbd.service, nmbd.service, samba-ad-dc.service]
+    files: [/etc/samba/smb.conf, /etc/default/samba]
+
+  samba-el7: &samba-el7
+    dockerfile: samba-el7/Dockerfile
+    family: rpm
+    marker: true
+    ready: ["test", "-e", "/etc/os-release"]
+    packages: [samba, systemd]
+    units: [smb.service]
+    files: [/etc/samba/smb.conf, /etc/sysconfig/samba]
+
+  samba-el9: &samba-el9
+    dockerfile: samba-el9/Dockerfile
+    family: rpm
+    marker: true
+    ready: ["test", "-e", "/etc/os-release"]
+    packages: [samba]
+    units: [smb.service]
+    files: [/etc/samba/smb.conf, /etc/sysconfig/samba]
+
+  samba-alpine-321: &samba-alpine-321
+    dockerfile: samba-alpine321/Dockerfile
+    family: alpine
+    marker: true
+    ready: ["test", "-e", "/etc/os-release"]
+    packages: [samba-dc, samba-dc-libs]
+    files: [/etc/samba/smb.conf]
+
+  samba-alpine-322: &samba-alpine-322
+    dockerfile: samba-alpine322/Dockerfile
+    family: alpine
+    marker: true
+    ready: ["test", "-e", "/etc/os-release"]
+    packages: [samba-dc, samba-dc-libs]
+    files: [/etc/samba/smb.conf]
+
+  samba-u18-build: &samba-u18-build
+    - name: distribution
+      argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+      equals: "ubuntu 18.04"
+    - name: samba version
+      argv: ["dpkg-query", "-W", "-f", "${Version} ${source:Package}", "samba"]
+      equals: "2:4.7.6+dfsg~ubuntu-0ubuntu2 samba"
+    - name: samba-libs version
+      argv: ["dpkg-query", "-W", "-f", "${Version} ${source:Package}", "samba-libs"]
+      equals: "2:4.7.6+dfsg~ubuntu-0ubuntu2 samba"
+
+  samba-u20-build: &samba-u20-build
+    - name: distribution
+      argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+      equals: "ubuntu 20.04"
+    - name: samba version
+      argv: ["dpkg-query", "-W", "-f", "${Version} ${source:Package}", "samba"]
+      equals: "2:4.11.6+dfsg-0ubuntu1 samba"
+    - name: samba-libs version
+      argv: ["dpkg-query", "-W", "-f", "${Version} ${source:Package}", "samba-libs"]
+      equals: "2:4.11.6+dfsg-0ubuntu1 samba"
+
+  samba-u20-fixed-build: &samba-u20-fixed-build
+    - name: distribution
+      argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+      equals: "ubuntu 20.04"
+    - name: samba version
+      argv: ["dpkg-query", "-W", "-f", "${Version} ${source:Package}", "samba"]
+      equals: "2:4.11.6+dfsg-0ubuntu1.5 samba"
+    - name: samba-libs version
+      argv: ["dpkg-query", "-W", "-f", "${Version} ${source:Package}", "samba-libs"]
+      equals: "2:4.11.6+dfsg-0ubuntu1.5 samba"
+
+  samba-u24-build: &samba-u24-build
+    - name: distribution
+      argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+      equals: "ubuntu 24.04"
+    - name: samba version
+      argv: ["dpkg-query", "-W", "-f", "${Version} ${source:Package}", "samba"]
+      equals: "2:4.19.5+dfsg-4ubuntu9 samba"
+
+  samba-d12-build: &samba-d12-build
+    - name: distribution
+      argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+      equals: "debian 12"
+    - name: samba version
+      argv: ["dpkg-query", "-W", "-f", "${Version} ${source:Package}", "samba"]
+      equals: "2:4.17.12+dfsg-0+deb12u2 samba"
+    - name: samba-libs version
+      argv: ["dpkg-query", "-W", "-f", "${Version} ${source:Package}", "samba-libs"]
+      equals: "2:4.17.12+dfsg-0+deb12u2 samba"
+
+  samba-d12-fixed-build: &samba-d12-fixed-build
+    - name: distribution
+      argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+      equals: "debian 12"
+    - name: samba version
+      argv: ["dpkg-query", "-W", "-f", "${Version} ${source:Package}", "samba"]
+      equals: "2:4.17.12+dfsg-0+deb12u3 samba"
+    - name: samba-libs version
+      argv: ["dpkg-query", "-W", "-f", "${Version} ${source:Package}", "samba-libs"]
+      equals: "2:4.17.12+dfsg-0+deb12u3 samba"
+
+  samba-d12-backport-build: &samba-d12-backport-build
+    - name: distribution
+      argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+      equals: "debian 12"
+    - name: samba version
+      argv: ["dpkg-query", "-W", "-f", "${Version} ${source:Package}", "samba"]
+      equals: "2:4.22.4+dfsg-1~deb13u1~bpo12+1 samba"
+    - name: samba-ad-dc version
+      argv: ["dpkg-query", "-W", "-f", "${Version} ${source:Package}", "samba-ad-dc"]
+      equals: "2:4.22.4+dfsg-1~deb13u1~bpo12+1 samba"
+
+  samba-d12-backport-fixed-build: &samba-d12-backport-fixed-build
+    - name: distribution
+      argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+      equals: "debian 12"
+    - name: samba version
+      argv: ["dpkg-query", "-W", "-f", "${Version} ${source:Package}", "samba"]
+      equals: "2:4.22.6+dfsg-0+deb13u1~bpo12+1 samba"
+    - name: samba-ad-dc version
+      argv: ["dpkg-query", "-W", "-f", "${Version} ${source:Package}", "samba-ad-dc"]
+      equals: "2:4.22.6+dfsg-0+deb13u1~bpo12+1 samba"
+
+  samba-d13-build: &samba-d13-build
+    - name: distribution
+      argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+      equals: "debian 13"
+    - name: samba version
+      argv: ["dpkg-query", "-W", "-f", "${Version} ${source:Package}", "samba"]
+      equals: "2:4.22.4+dfsg-1~deb13u1 samba"
+
+  samba-d13-fixed-build: &samba-d13-fixed-build
+    - name: distribution
+      argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+      equals: "debian 13"
+    - name: samba version
+      argv: ["dpkg-query", "-W", "-f", "${Version} ${source:Package}", "samba"]
+      equals: "2:4.22.6+dfsg-0+deb13u1 samba"
+    - name: samba-ad-dc version
+      argv: ["dpkg-query", "-W", "-f", "${Version} ${source:Package}", "samba-ad-dc"]
+      equals: "2:4.22.6+dfsg-0+deb13u1 samba"
+
+  samba-r75-build: &samba-r75-build
+    - name: distribution
+      argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+      equals: "rhel 7.9"
+    - name: samba version
+      argv: ["rpm", "-q", "--qf", "%{EPOCHNUM}:%{VERSION}-%{RELEASE} %{SOURCERPM}", "samba"]
+      equals: "0:4.7.1-6.el7 samba-4.7.1-6.el7.src.rpm"
+
+  samba-r79-build: &samba-r79-build
+    - name: distribution
+      argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+      equals: "rhel 7.9"
+    - name: samba version
+      argv: ["rpm", "-q", "--qf", "%{EPOCHNUM}:%{VERSION}-%{RELEASE} %{SOURCERPM}", "samba"]
+      equals: "0:4.10.16-5.el7 samba-4.10.16-5.el7.src.rpm"
+
+  samba-r79-fixed-build: &samba-r79-fixed-build
+    - name: distribution
+      argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+      equals: "rhel 7.9"
+    - name: samba version
+      argv: ["rpm", "-q", "--qf", "%{EPOCHNUM}:%{VERSION}-%{RELEASE} %{SOURCERPM}", "samba"]
+      equals: "0:4.10.16-9.el7_9 samba-4.10.16-9.el7_9.src.rpm"
+
+  samba-r9-own-build: &samba-r9-own-build
+    - name: distribution
+      argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+      equals: "rhel 9.6"
+    - name: samba version
+      argv: ["rpm", "-q", "--qf", "%{EPOCHNUM}:%{VERSION}-%{RELEASE} %{SOURCERPM}", "samba"]
+      equals: "0:4.21.3-7.el9_6 samba-4.21.3-7.el9_6.src.rpm"
+
+  samba-r9-third-party-build: &samba-r9-third-party-build
+    - name: distribution
+      argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+      equals: "rhel 9.6"
+    - name: samba version
+      argv: ["rpm", "-q", "--qf", "%{EPOCHNUM}:%{VERSION}-%{RELEASE} %{SOURCERPM}", "samba"]
+      equals: "0:4.21.8-1.el9 samba-4.21.8-1.el9.src.rpm"
+    - name: samba-dc version
+      argv: ["rpm", "-q", "--qf", "%{EPOCHNUM}:%{VERSION}-%{RELEASE} %{SOURCERPM}", "samba-dc"]
+      equals: "0:4.21.8-1.el9 samba-4.21.8-1.el9.src.rpm"
+    - name: samba-dc-libs version
+      argv: ["rpm", "-q", "--qf", "%{EPOCHNUM}:%{VERSION}-%{RELEASE} %{SOURCERPM}", "samba-dc-libs"]
+      equals: "0:4.21.8-1.el9 samba-4.21.8-1.el9.src.rpm"
+
+  samba-alpine-321-build: &samba-alpine-321-build
+    - name: distribution
+      argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+      equals: "alpine 3.21.5"
+    - name: samba-dc version
+      argv: ["sh", "-c", "apk info -v 2>/dev/null | grep '^samba-dc-[0-9]'"]
+      equals: "samba-dc-4.20.6-r1"
+    - name: samba-dc-libs version
+      argv: ["sh", "-c", "apk info -v 2>/dev/null | grep '^samba-dc-libs-[0-9]'"]
+      equals: "samba-dc-libs-4.20.6-r1"
+
+  samba-alpine-322-build: &samba-alpine-322-build
+    - name: distribution
+      argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+      equals: "alpine 3.22.2"
+    - name: samba-dc version
+      argv: ["sh", "-c", "apk info -v 2>/dev/null | grep '^samba-dc-[0-9]'"]
+      equals: "samba-dc-4.21.9-r1"
+    - name: samba-dc-libs version
+      argv: ["sh", "-c", "apk info -v 2>/dev/null | grep '^samba-dc-libs-[0-9]'"]
+      equals: "samba-dc-libs-4.21.9-r1"
+
+  # ---- needrestart. The states are in needrestart/states.sh --------------------
+
+  needrestart: &needrestart
+    dockerfile: needrestart/Dockerfile
+    family: debian
+    like: needrestart-default
+    ready: ["test", "-e", "/etc/os-release"]
+    packages: [needrestart]
+    files: [/etc/needrestart/needrestart.conf]
+
+  needrestart-jammy: &needrestart-jammy
+    dockerfile: needrestart-jammy/Dockerfile
+    family: debian
+    ready: ["test", "-e", "/etc/os-release"]
+    packages: [needrestart]
+    files: [/etc/needrestart/needrestart.conf]
+
+  needrestart-build: &needrestart-build
+    - name: distribution
+      argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+      equals: "debian 12"
+    - name: needrestart version
+      argv: ["dpkg-query", "-W", "-f", "${Version} ${source:Package}", "needrestart"]
+      equals: "3.6-4+deb12u1 needrestart"
+
+  needrestart-fixed-build: &needrestart-fixed-build
+    - name: distribution
+      argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+      equals: "debian 12"
+    - name: needrestart version
+      argv: ["dpkg-query", "-W", "-f", "${Version} ${source:Package}", "needrestart"]
+      equals: "3.6-4+deb12u2 needrestart"
+
+  needrestart-backport-build: &needrestart-backport-build
+    - name: distribution
+      argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+      equals: "debian 12"
+    - name: needrestart version
+      argv: ["dpkg-query", "-W", "-f", "${Version} ${source:Package}", "needrestart"]
+      equals: "3.8-2~bpo12+1 needrestart"
+
+  needrestart-jammy-build: &needrestart-jammy-build
+    - name: distribution
+      argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+      equals: "ubuntu 22.04"
+    - name: needrestart version
+      argv: ["dpkg-query", "-W", "-f", "${Version} ${source:Package}", "needrestart"]
+      equals: "3.5-5ubuntu2.1 needrestart"
+
+  needrestart-jammy-fixed-build: &needrestart-jammy-fixed-build
+    - name: distribution
+      argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+      equals: "ubuntu 22.04"
+    - name: needrestart version
+      argv: ["dpkg-query", "-W", "-f", "${Version} ${source:Package}", "needrestart"]
+      equals: "3.5-5ubuntu2.2 needrestart"
+
+  # ---- systemd-coredump. The states are in common/coredump-state.sh ------------
+
+  coredump-d12: &coredump-d12
+    dockerfile: coredump-bookworm/Dockerfile
+    family: debian
+    ready: ["test", "-e", "/etc/os-release"]
+    packages: [systemd, systemd-coredump]
+    files: [/etc/sysctl.conf]
+
+  coredump-r8: &coredump-r8
+    dockerfile: coredump-el8/Dockerfile
+    family: rpm
+    ready: ["test", "-e", "/etc/os-release"]
+    packages: [systemd]
+
+  coredump-r9: &coredump-r9
+    dockerfile: coredump-el9/Dockerfile
+    family: rpm
+    ready: ["test", "-e", "/etc/os-release"]
+    packages: [systemd]
+
+  coredump-r97: &coredump-r97
+    dockerfile: coredump-el97/Dockerfile
+    family: rpm
+    ready: ["test", "-e", "/etc/os-release"]
+    packages: [systemd]
+
+  coredump-r91: &coredump-r91
+    dockerfile: coredump-el91/Dockerfile
+    family: rpm
+    ready: ["test", "-e", "/etc/os-release"]
+    packages: [systemd]
+
+  coredump-d12-build: &coredump-d12-build
+    - name: distribution
+      argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+      equals: "debian 12"
+    - name: systemd version
+      argv: ["dpkg-query", "-W", "-f", "${Version} ${source:Package}", "systemd"]
+      equals: "252.36-1~deb12u1 systemd"
+    - name: systemd-coredump version
+      argv: ["dpkg-query", "-W", "-f", "${Version} ${source:Package}", "systemd-coredump"]
+      equals: "252.36-1~deb12u1 systemd"
+
+  coredump-d12-systemd-only: &coredump-d12-systemd-only
+    - name: distribution
+      argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+      equals: "debian 12"
+    - name: systemd version
+      argv: ["dpkg-query", "-W", "-f", "${Version} ${source:Package}", "systemd"]
+      equals: "252.36-1~deb12u1 systemd"
+
+  coredump-d12-fixed-build: &coredump-d12-fixed-build
+    - name: distribution
+      argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+      equals: "debian 12"
+    - name: systemd-coredump version
+      argv: ["dpkg-query", "-W", "-f", "${Version} ${source:Package}", "systemd-coredump"]
+      equals: "252.38-1~deb12u1 systemd"
+
+  coredump-d12-backport-build: &coredump-d12-backport-build
+    - name: distribution
+      argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+      equals: "debian 12"
+    - name: systemd-coredump version
+      argv: ["dpkg-query", "-W", "-f", "${Version} ${source:Package}", "systemd-coredump"]
+      equals: "254.22-1~bpo12+1 systemd"
+
+  coredump-d12-backport-fixed-build: &coredump-d12-backport-fixed-build
+    - name: distribution
+      argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+      equals: "debian 12"
+    - name: systemd-coredump version
+      argv: ["dpkg-query", "-W", "-f", "${Version} ${source:Package}", "systemd-coredump"]
+      equals: "254.26-1~bpo12+1 systemd"
+
+  coredump-r8-build: &coredump-r8-build
+    - name: distribution
+      argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+      equals: "rhel 8.10"
+    - name: systemd version
+      argv: ["rpm", "-q", "--qf", "%{EPOCHNUM}:%{VERSION}-%{RELEASE} %{SOURCERPM}", "systemd"]
+      equals: "0:239-82.el8_10.21 systemd-239-82.el8_10.21.src.rpm"
+
+  coredump-r9-build: &coredump-r9-build
+    - name: distribution
+      argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+      equals: "rhel 9.6"
+    - name: systemd version
+      argv: ["rpm", "-q", "--qf", "%{EPOCHNUM}:%{VERSION}-%{RELEASE} %{SOURCERPM}", "systemd"]
+      equals: "0:252-51.el9_6.2 systemd-252-51.el9_6.2.src.rpm"
+
+  coredump-r97-build: &coredump-r97-build
+    - name: distribution
+      argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+      equals: "rhel 9.7"
+    - name: systemd version
+      argv: ["rpm", "-q", "--qf", "%{EPOCHNUM}:%{VERSION}-%{RELEASE} %{SOURCERPM}", "systemd"]
+      equals: "0:252-55.el9_7.7.rocky.0.1 systemd-252-55.el9_7.7.rocky.0.1.src.rpm"
+
+  coredump-r91-build: &coredump-r91-build
+    - name: distribution
+      argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+      equals: "rhel 9.1"
+    - name: systemd version
+      argv: ["rpm", "-q", "--qf", "%{EPOCHNUM}:%{VERSION}-%{RELEASE} %{SOURCERPM}", "systemd"]
+      equals: "0:250-12.el9_1.3 systemd-250-12.el9_1.3.src.rpm"
+
+  # ---- all three on Debian 11 ---------------------------------------------------
+
+  services-debian-11: &services-debian-11
+    dockerfile: bullseye-services/Dockerfile
+    family: debian
+    marker: true
+    ready: ["test", "-e", "/etc/os-release"]
+    packages: [samba, needrestart, systemd-coredump]
+    units: [smbd.service, nmbd.service, samba-ad-dc.service]
+    files: [/etc/samba/smb.conf]
+
+  services-debian-11-build: &services-debian-11-build
+    - name: distribution
+      argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+      equals: "debian 11"
+    - name: samba version
+      argv: ["dpkg-query", "-W", "-f", "${Version} ${source:Package}", "samba"]
+      equals: "2:4.13.13+dfsg-1~deb11u6 samba"
+    - name: needrestart version
+      argv: ["dpkg-query", "-W", "-f", "${Version} ${source:Package}", "needrestart"]
+      equals: "3.5-4+deb11u3 needrestart"
+    - name: systemd-coredump version
+      argv: ["dpkg-query", "-W", "-f", "${Version} ${source:Package}", "systemd-coredump"]
+      equals: "247.3-7+deb11u6 systemd"
 
 fixtures:
 
@@ -388,3 +850,1700 @@ fixtures:
       - name: LoginGraceTime is not set in any configuration file
         argv: ["sh", "-c", "grep -r -c -i '^[[:space:]]*LoginGraceTime' /etc/ssh/sshd_config /etc/ssh/sshd_config.d | grep -v ':0$' || echo none"]
         equals: "none"
+
+  # ---- CVE-2020-1472, Samba 4.7.6 on Ubuntu 18.04 (default auto) ---------------
+
+  - name: samba-u18-dc-default
+    <<: *samba-u18
+    proves: vulnerable default, an AD domain controller as samba-tool provisions it and nothing said about schannel
+    build_args: {LAB_STATE: "u18-dc-default"}
+    like: null
+    state:
+      - *samba-u18-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Auto]\nwins support=[No]\nwins hook=[]"
+      - name: no line about schannel
+        argv: ["sh", "-c", "grep -c -i -E 's *c *h *a *n *n *e *l' /etc/samba/smb.conf || true"]
+        equals: "0"
+
+  - name: samba-u18-classic-pdc-default
+    <<: *samba-u18
+    proves: vulnerable default, a classic domain controller made by domain logons, without a role line
+    build_args: {LAB_STATE: "u18-classic-pdc-default"}
+    state:
+      - *samba-u18-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_DOMAIN_PDC\nserver schannel=[Auto]\nwins support=[No]\nwins hook=[]"
+      - name: domain logons and no role
+        argv: ["grep", "-n", "-i", "-E", "server role|domain logons", "/etc/samba/smb.conf"]
+        equals: "9:\tdomain logons = yes"
+
+  - name: samba-u18-classic-bdc-default
+    <<: *samba-u18
+    proves: the same with domain master = no, which makes a backup domain controller
+    build_args: {LAB_STATE: "u18-classic-bdc-default"}
+    state:
+      - *samba-u18-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_DOMAIN_BDC\nserver schannel=[Auto]\nwins support=[No]\nwins hook=[]"
+      - name: domain logons, domain master and no role
+        argv: ["grep", "-n", "-i", "-E", "server role|domain logons|domain master", "/etc/samba/smb.conf"]
+        equals: "9:\tdomain logons = yes\n10:\tdomain master = no"
+
+  - name: samba-u18-member-that-is-a-pdc
+    <<: *samba-u18
+    proves: a role that contradicts security, so Samba computes another one
+    build_args: {LAB_STATE: "u18-member-that-is-a-pdc"}
+    state:
+      - *samba-u18-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_DOMAIN_PDC\nserver schannel=[Auto]\nwins support=[No]\nwins hook=[]"
+      - name: the file says member server
+        argv: ["grep", "-n", "-i", "-E", "server role", "/etc/samba/smb.conf"]
+        equals: "8:\tserver role = member server"
+
+  - name: samba-u18-dc-yes
+    <<: *samba-u18
+    proves: feature off by setting, the workaround of the vendor
+    build_args: {LAB_STATE: "u18-dc-yes"}
+    state:
+      - *samba-u18-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[No]\nwins hook=[]"
+      - name: one line about schannel
+        argv: ["grep", "-n", "-i", "-E", "schannel", "/etc/samba/smb.conf"]
+        equals: "9:\tserver schannel = yes"
+
+  - name: samba-u18-file-server-default
+    <<: *samba-u18
+    proves: feature off by default, the packaged file of a file server
+    build_args: {LAB_STATE: "u18-file-server-default"}
+    state:
+      - *samba-u18-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_STANDALONE\nserver schannel=[Auto]\nwins support=[No]\nwins hook=[]"
+      - name: samba-ad-dc.service is masked by the package
+        argv: ["readlink", "/etc/systemd/system/samba-ad-dc.service"]
+        equals: "/dev/null"
+
+  - name: samba-u18-role-in-include
+    <<: *samba-u18
+    proves: the role comes from an included file
+    build_args: {LAB_STATE: "u18-role-in-include"}
+    state:
+      - *samba-u18-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Auto]\nwins support=[No]\nwins hook=[]"
+      - name: the main file names no role
+        argv: ["grep", "-n", "-i", "-E", "role|include", "/etc/samba/smb.conf"]
+        equals: "8:\tinclude = /etc/samba/inc.conf"
+      - name: content of /etc/samba/inc.conf
+        argv: ["cat", "/etc/samba/inc.conf"]
+        equals: "server role = dc"
+
+  - name: samba-u18-spelled-role-two-words
+    <<: *samba-u18
+    proves: the role is written "Domain Controller"
+    build_args: {LAB_STATE: "u18-spelled-role-two-words"}
+    state:
+      - *samba-u18-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Auto]\nwins support=[No]\nwins hook=[]"
+      - name: the role as it is written
+        argv: ["grep", "-n", "-i", "-E", "server role", "/etc/samba/smb.conf"]
+        equals: "8:\tserver role = Domain Controller"
+
+  - name: samba-u18-spelled-role-joined
+    <<: *samba-u18
+    proves: the role is written "activedirectorydomaincontroller"
+    build_args: {LAB_STATE: "u18-spelled-role-joined"}
+    state:
+      - *samba-u18-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Auto]\nwins support=[No]\nwins hook=[]"
+      - name: the role as it is written
+        argv: ["grep", "-n", "-i", "-E", "server role", "/etc/samba/smb.conf"]
+        equals: "8:\tserver role = activedirectorydomaincontroller"
+
+  - name: samba-u18-spelled-role-bdc
+    <<: *samba-u18
+    proves: the role is written "classic backup domain controller"
+    build_args: {LAB_STATE: "u18-spelled-role-bdc"}
+    state:
+      - *samba-u18-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_DOMAIN_BDC\nserver schannel=[Auto]\nwins support=[No]\nwins hook=[]"
+      - name: the role as it is written
+        argv: ["grep", "-n", "-i", "-E", "server role", "/etc/samba/smb.conf"]
+        equals: "8:\tserver role = classic backup domain controller"
+
+  - name: samba-u18-yes-in-a-share
+    <<: *samba-u18
+    proves: the safe line stands in a share section, where Samba ignores it
+    build_args: {LAB_STATE: "u18-yes-in-a-share"}
+    state:
+      - *samba-u18-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Auto]\nwins support=[No]\nwins hook=[]"
+      - name: the line is in [data]
+        argv: ["grep", "-n", "-i", "-E", "^\\[|schannel", "/etc/samba/smb.conf"]
+        equals: "2:[global]\n10:[sysvol]\n14:[netlogon]\n18:[data]\n20:\tserver schannel = yes"
+
+  - name: samba-u18-continuation-swallows-yes
+    <<: *samba-u18
+    proves: the line above the safe one ends in a backslash, so the safe one belongs to a comment
+    build_args: {LAB_STATE: "u18-continuation-swallows-yes"}
+    state:
+      - *samba-u18-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Auto]\nwins support=[No]\nwins hook=[]"
+      - name: the two lines
+        argv: ["grep", "-n", "-i", "-E", "comment|schannel", "/etc/samba/smb.conf"]
+        equals: "9:\tcomment = x \\\n10:\tserver schannel = yes"
+
+  - name: samba-u18-yes-then-include-no
+    <<: *samba-u18
+    proves: an explicit yes, and an include further down that says no
+    build_args: {LAB_STATE: "u18-yes-then-include-no"}
+    state:
+      - *samba-u18-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[No]\nwins support=[No]\nwins hook=[]"
+      - name: yes, then the include
+        argv: ["grep", "-n", "-i", "-E", "schannel|include", "/etc/samba/smb.conf"]
+        equals: "9:\tserver schannel = yes\n10:\tinclude = /etc/samba/inc.conf"
+      - name: content of /etc/samba/inc.conf
+        argv: ["cat", "/etc/samba/inc.conf"]
+        equals: "server schannel = no"
+
+  # ---- CVE-2020-1472, Samba 4.11.6 on Ubuntu 20.04 (default yes) ---------------
+
+  - name: samba-u20-dc-default
+    <<: *samba-u20
+    proves: affected build with a safe default, an AD domain controller and nothing said about schannel
+    build_args: {LAB_STATE: "u20-dc-default"}
+    like: null
+    state:
+      - *samba-u20-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[No]\nwins hook=[]"
+      - name: no line about schannel
+        argv: ["sh", "-c", "grep -c -i -E 's *c *h *a *n *n *e *l' /etc/samba/smb.conf || true"]
+        equals: "0"
+
+  - name: samba-u20-file-server-default
+    <<: *samba-u20
+    proves: feature off by default, the packaged file of a file server
+    build_args: {LAB_STATE: "file-server-default"}
+    state:
+      - *samba-u20-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_STANDALONE\nserver schannel=[Yes]\nwins support=[No]\nwins hook=[]"
+      - name: samba-ad-dc.service is masked by the package
+        argv: ["readlink", "/etc/systemd/system/samba-ad-dc.service"]
+        equals: "/dev/null"
+
+  - name: samba-u20-dc-no
+    <<: *samba-u20
+    proves: vulnerable by setting, server schannel = no
+    build_args: {LAB_STATE: "u20-dc-no"}
+    state:
+      - *samba-u20-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[No]\nwins support=[No]\nwins hook=[]"
+      - name: one line about schannel
+        argv: ["grep", "-n", "-i", "-E", "schannel", "/etc/samba/smb.conf"]
+        equals: "9:\tserver schannel = no"
+
+  - name: samba-u20-dc-auto
+    <<: *samba-u20
+    proves: vulnerable by setting, server schannel = auto
+    build_args: {LAB_STATE: "u20-dc-auto"}
+    state:
+      - *samba-u20-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Auto]\nwins support=[No]\nwins hook=[]"
+      - name: one line about schannel
+        argv: ["grep", "-n", "-i", "-E", "schannel", "/etc/samba/smb.conf"]
+        equals: "9:\tserver schannel = auto"
+
+  - name: samba-u20-dc-no-then-yes
+    <<: *samba-u20
+    proves: the setting twice, first unsafe and then safe
+    build_args: {LAB_STATE: "u20-dc-no-then-yes"}
+    state:
+      - *samba-u20-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[No]\nwins hook=[]"
+      - name: no, then yes
+        argv: ["grep", "-n", "-i", "-E", "schannel", "/etc/samba/smb.conf"]
+        equals: "9:\tserver schannel = no\n11:\tserver schannel = yes"
+
+  - name: samba-u20-include-no
+    <<: *samba-u20
+    proves: the unsafe line is in an included file
+    build_args: {LAB_STATE: "u20-include-no"}
+    state:
+      - *samba-u20-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[No]\nwins support=[No]\nwins hook=[]"
+      - name: the main file has the include only
+        argv: ["grep", "-n", "-i", "-E", "schannel|include", "/etc/samba/smb.conf"]
+        equals: "9:\tinclude = /etc/samba/inc.conf"
+      - name: content of /etc/samba/inc.conf
+        argv: ["cat", "/etc/samba/inc.conf"]
+        equals: "server schannel = no"
+
+  - name: samba-u20-include-in-share
+    <<: *samba-u20
+    proves: the include stands in a share, and the file in it goes back to [global]
+    build_args: {LAB_STATE: "u20-include-in-share"}
+    state:
+      - *samba-u20-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[No]\nwins support=[No]\nwins hook=[]"
+      - name: the include is in [data]
+        argv: ["grep", "-n", "-i", "-E", "^\\[|schannel|include", "/etc/samba/smb.conf"]
+        equals: "2:[global]\n10:[sysvol]\n14:[netlogon]\n18:[data]\n20:\tinclude = /etc/samba/inc.conf"
+      - name: content of /etc/samba/inc.conf
+        argv: ["cat", "/etc/samba/inc.conf"]
+        equals: "[global]\nserver schannel = no"
+
+  - name: samba-u20-include-spelled
+    <<: *samba-u20
+    proves: the include is written In Clude
+    build_args: {LAB_STATE: "u20-include-spelled"}
+    state:
+      - *samba-u20-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[No]\nwins support=[No]\nwins hook=[]"
+      - name: the include as it is written
+        argv: ["grep", "-n", "-i", "-E", "schannel|clude", "/etc/samba/smb.conf"]
+        equals: "9:\tIn Clude = /etc/samba/inc.conf"
+
+  - name: samba-u20-include-harmless
+    <<: *samba-u20
+    proves: an included file with shares only
+    build_args: {LAB_STATE: "u20-include-harmless"}
+    state:
+      - *samba-u20-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[No]\nwins hook=[]"
+      - name: content of /etc/samba/shares.conf
+        argv: ["cat", "/etc/samba/shares.conf"]
+        equals: "[data]\n\tpath = /srv/data"
+
+  - name: samba-u20-registry-backend
+    <<: *samba-u20
+    proves: all settings come from the registry
+    build_args: {LAB_STATE: "u20-registry-backend"}
+    state:
+      - *samba-u20-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_DOMAIN_PDC\nserver schannel=[No] samba-tool=[Yes]\nwins support=[No]\nwins hook=[]"
+      - name: content of /etc/samba/smb.conf
+        argv: ["cat", "/etc/samba/smb.conf"]
+        equals: "[global]\n\tconfig backend = registry"
+      - name: what the registry holds
+        argv: ["net", "conf", "list"]
+        equals: "[global]\n\tserver role = classic primary domain controller\n\tserver schannel = no"
+
+  - name: samba-u20-registry-include
+    <<: *samba-u20
+    proves: the registry is included in the file
+    build_args: {LAB_STATE: "u20-registry-include"}
+    state:
+      - *samba-u20-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_DOMAIN_PDC\nserver schannel=[No] samba-tool=[refused]\nwins support=[No] samba-tool=[refused]\nwins hook=[] samba-tool=[refused]"
+      - name: the file names the registry only
+        argv: ["grep", "-n", "-i", "-E", "schannel|role|include", "/etc/samba/smb.conf"]
+        equals: "8:\tinclude = registry"
+
+  - name: samba-u20-config-file
+    <<: *samba-u20
+    proves: smbd changes to another configuration file
+    build_args: {LAB_STATE: "u20-config-file"}
+    state:
+      - *samba-u20-build
+      - name: the main file names another one
+        argv: ["grep", "-n", "-i", "-E", "schannel|role|config file", "/etc/samba/smb.conf"]
+        equals: "8:\tconfig file = /etc/samba/other.conf"
+      - name: what smbd read when it was started during the build
+        argv: ["cat", "/usr/local/share/lab/smbd-start.txt"]
+        equals: "server role = classic primary domain controller\nserver schannel = no"
+
+  - name: samba-u20-spelled-name-joined
+    <<: *samba-u20
+    proves: the unsafe line in another spelling of the name, without the space
+    build_args: {LAB_STATE: "u20-spelled-name-joined"}
+    state:
+      - *samba-u20-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[No]\nwins support=[No]\nwins hook=[]"
+      - name: the line as it is written
+        argv: ["grep", "-n", "-i", "-E", "^[[:space:]]*s *e *r *v *e *r[[:space:]]*s *c *h", "/etc/samba/smb.conf"]
+        equals: "9:\tServerSchannel=No"
+
+  - name: samba-u20-spelled-name-two-spaces
+    <<: *samba-u20
+    proves: the unsafe line in another spelling of the name, with two spaces
+    build_args: {LAB_STATE: "u20-spelled-name-two-spaces"}
+    state:
+      - *samba-u20-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[No]\nwins support=[No]\nwins hook=[]"
+      - name: the line as it is written
+        argv: ["grep", "-n", "-i", "-E", "^[[:space:]]*s *e *r *v *e *r[[:space:]]*s *c *h", "/etc/samba/smb.conf"]
+        equals: "9:\tserver  schannel = no"
+
+  - name: samba-u20-spelled-name-tab
+    <<: *samba-u20
+    proves: the unsafe line in another spelling of the name, with a tab
+    build_args: {LAB_STATE: "u20-spelled-name-tab"}
+    state:
+      - *samba-u20-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[No]\nwins support=[No]\nwins hook=[]"
+      - name: the line as it is written
+        argv: ["grep", "-n", "-i", "-E", "^[[:space:]]*s *e *r *v *e *r[[:space:]]*s *c *h", "/etc/samba/smb.conf"]
+        equals: "9:\tserver\tschannel = no"
+
+  - name: samba-u20-spelled-name-letters
+    <<: *samba-u20
+    proves: the unsafe line in another spelling of the name, with spaces inside the words and the value
+    build_args: {LAB_STATE: "u20-spelled-name-letters"}
+    state:
+      - *samba-u20-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[No]\nwins support=[No]\nwins hook=[]"
+      - name: the line as it is written
+        argv: ["grep", "-n", "-i", "-E", "^[[:space:]]*s *e *r *v *e *r[[:space:]]*s *c *h", "/etc/samba/smb.conf"]
+        equals: "9:\tser ver schan nel = n o"
+
+  - name: samba-u20-spelled-value-false
+    <<: *samba-u20
+    proves: the unsafe value is written False
+    build_args: {LAB_STATE: "u20-spelled-value-false"}
+    state:
+      - *samba-u20-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[No]\nwins support=[No]\nwins hook=[]"
+      - name: the line as it is written
+        argv: ["grep", "-n", "-i", "-E", "schannel", "/etc/samba/smb.conf"]
+        equals: "9:\tserver schannel = False"
+
+  - name: samba-u20-spelled-value-zero
+    <<: *samba-u20
+    proves: the unsafe value is written 0
+    build_args: {LAB_STATE: "u20-spelled-value-zero"}
+    state:
+      - *samba-u20-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[No]\nwins support=[No]\nwins hook=[]"
+      - name: the line as it is written
+        argv: ["grep", "-n", "-i", "-E", "schannel", "/etc/samba/smb.conf"]
+        equals: "9:\tserver schannel = 0"
+
+  - name: samba-u20-spelled-value-auto
+    <<: *samba-u20
+    proves: the unsafe value is written AUTO
+    build_args: {LAB_STATE: "u20-spelled-value-auto"}
+    state:
+      - *samba-u20-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Auto]\nwins support=[No]\nwins hook=[]"
+      - name: the line as it is written
+        argv: ["grep", "-n", "-i", "-E", "schannel", "/etc/samba/smb.conf"]
+        equals: "9:\tserver schannel = AUTO"
+
+  - name: samba-u20-section-none
+    <<: *samba-u20
+    proves: the unsafe line stands before the first section
+    build_args: {LAB_STATE: "u20-section-none"}
+    state:
+      - *samba-u20-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[No]\nwins support=[No]\nwins hook=[]"
+      - name: section and line
+        argv: ["grep", "-n", "-i", "-E", "^\\[ *g|schannel", "/etc/samba/smb.conf"]
+        equals: "1:server schannel = no\n3:[global]"
+
+  - name: samba-u20-section-globals
+    <<: *samba-u20
+    proves: the unsafe line is in [globals]
+    build_args: {LAB_STATE: "u20-section-globals"}
+    state:
+      - *samba-u20-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[No]\nwins support=[No]\nwins hook=[]"
+      - name: section and line
+        argv: ["grep", "-n", "-i", "-E", "^\\[ *g|schannel", "/etc/samba/smb.conf"]
+        equals: "2:[globals]\n9:\tserver schannel = no"
+
+  - name: samba-u20-section-spaces
+    <<: *samba-u20
+    proves: the unsafe line is in [ glo bal ]
+    build_args: {LAB_STATE: "u20-section-spaces"}
+    state:
+      - *samba-u20-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[No]\nwins support=[No]\nwins hook=[]"
+      - name: section and line
+        argv: ["grep", "-n", "-i", "-E", "^\\[ *g|schannel", "/etc/samba/smb.conf"]
+        equals: "2:[ glo bal ]\n9:\tserver schannel = no"
+
+  - name: samba-u20-section-second
+    <<: *samba-u20
+    proves: the unsafe line is in a second [GLOBAL] at the end
+    build_args: {LAB_STATE: "u20-section-second"}
+    state:
+      - *samba-u20-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[No]\nwins support=[No]\nwins hook=[]"
+      - name: section and line
+        argv: ["grep", "-n", "-i", "-E", "^\\[ *g|schannel", "/etc/samba/smb.conf"]
+        equals: "2:[global]\n18:[GLOBAL]\n19:\tserver schannel = no"
+
+  - name: samba-u20-two-spellings-unsafe-last
+    <<: *samba-u20
+    proves: the setting in two spellings, the unsafe one last
+    build_args: {LAB_STATE: "u20-two-spellings-unsafe-last"}
+    state:
+      - *samba-u20-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[No]\nwins support=[No]\nwins hook=[]"
+      - name: both lines
+        argv: ["grep", "-n", "-i", "-E", "schannel", "/etc/samba/smb.conf"]
+        equals: "9:\tserver schannel = yes\n10:\tServerSchannel = no"
+
+  - name: samba-u20-continuation-hides-value
+    <<: *samba-u20
+    proves: the value stands on the next line
+    build_args: {LAB_STATE: "u20-continuation-hides-value"}
+    state:
+      - *samba-u20-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[No]\nwins support=[No]\nwins hook=[]"
+      - name: the two lines
+        argv: ["grep", "-n", "-i", "-E", "schannel|^[[:space:]]*no$", "/etc/samba/smb.conf"]
+        equals: "9:\tserver schannel = \\\n10:\tno"
+
+  - name: samba-u20-continuation-hides-name
+    <<: *samba-u20
+    proves: the name is split over two lines
+    build_args: {LAB_STATE: "u20-continuation-hides-name"}
+    state:
+      - *samba-u20-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[No]\nwins support=[No]\nwins hook=[]"
+      - name: the two lines
+        argv: ["grep", "-n", "-i", "-E", "server .$|schannel", "/etc/samba/smb.conf"]
+        equals: "9:\tserver \\\n10:\tschannel = no"
+
+  - name: samba-u20-options-value
+    <<: *samba-u20
+    proves: the unsafe setting is an option of the service
+    build_args: {LAB_STATE: "u20-options-value"}
+    state:
+      - *samba-u20-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[No]\nwins hook=[]"
+      - name: content of /etc/default/samba
+        argv: ["cat", "/etc/default/samba"]
+        equals: "SMBDOPTIONS=\"--option=serverschannel=no\""
+      - name: what the option makes of it
+        argv: ["lab-samba-effective", "--option=serverschannel=no"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[No]\nwins support=[No]\nwins hook=[]"
+
+  - name: samba-u20-options-other-file
+    <<: *samba-u20
+    proves: the service is told to read another file
+    build_args: {LAB_STATE: "u20-options-other-file"}
+    state:
+      - *samba-u20-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[No]\nwins hook=[]"
+      - name: content of /etc/default/samba
+        argv: ["cat", "/etc/default/samba"]
+        equals: "SAMBAOPTIONS=\"-s /etc/samba/other.conf\""
+      - name: what is in the other file
+        argv: ["lab-samba-effective", "/etc/samba/other.conf"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[No]\nwins support=[No]\nwins hook=[]"
+
+  - name: samba-u20-options-environment
+    <<: *samba-u20
+    proves: an environment variable names another file
+    build_args: {LAB_STATE: "u20-options-environment"}
+    state:
+      - *samba-u20-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[No]\nwins hook=[]"
+      - name: content of /etc/default/samba
+        argv: ["cat", "/etc/default/samba"]
+        equals: "SMB_CONF_PATH=/etc/samba/other.conf"
+      - name: the parser of the domain controller follows the variable
+        argv: ["sh", "-c", ". /etc/default/samba; export SMB_CONF_PATH; samba-tool testparm --suppress-prompt --parameter-name=\"server schannel\" 2>/dev/null"]
+        equals: "No"
+
+  - name: samba-u20-unit-dropin
+    <<: *samba-u20
+    proves: a drop-in of the unit names another file
+    build_args: {LAB_STATE: "u20-unit-dropin"}
+    state:
+      - *samba-u20-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_DOMAIN_PDC\nserver schannel=[Yes]\nwins support=[No]\nwins hook=[]"
+      - name: content of /etc/systemd/system/smbd.service.d/site.conf
+        argv: ["cat", "/etc/systemd/system/smbd.service.d/site.conf"]
+        equals: "[Service]\nEnvironment=SMB_CONF_PATH=/etc/samba/other.conf"
+      - name: what smbd read with that variable when it was started during the build
+        argv: ["cat", "/usr/local/share/lab/smbd-start.txt"]
+        equals: "server role = classic primary domain controller\nserver schannel = no"
+
+  - name: samba-u20-unreadable
+    <<: *samba-u20
+    proves: only root can read smb.conf, and it has the unsafe line
+    build_args: {LAB_STATE: "u20-unreadable"}
+    state:
+      - *samba-u20-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[No]\nwins support=[No]\nwins hook=[]"
+      - name: mode of smb.conf
+        argv: ["stat", "-c", "%a %U", "/etc/samba/smb.conf"]
+        equals: "600 root"
+
+  - name: samba-u20-not-utf8
+    <<: *samba-u20
+    proves: one Latin-1 letter in the file, and the unsafe line
+    build_args: {LAB_STATE: "u20-not-utf8"}
+    state:
+      - *samba-u20-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[No]\nwins support=[No]\nwins hook=[]"
+      - name: the letter is one byte
+        argv: ["sh", "-c", "LC_ALL=C grep -c \"$(printf 'B\\374ro')\" /etc/samba/smb.conf"]
+        equals: "1"
+
+  - name: samba-u20-no-smb-conf
+    <<: *samba-u20
+    proves: no smb.conf at all
+    build_args: {LAB_STATE: "u20-no-smb-conf"}
+    state:
+      - *samba-u20-build
+      - name: smb.conf does not exist
+        argv: ["sh", "-c", "ls /etc/samba/smb.conf 2>/dev/null || echo none"]
+        equals: "none"
+
+  - name: samba-u20-fixed-default
+    <<: *samba-u20
+    proves: the first focal build with the fix, configuration as in dc-default
+    build_args: {DEBS: "fixed.debs", SAMBA_VERSION: "2:4.11.6+dfsg-0ubuntu1.5", LAB_STATE: "u20-fixed-default"}
+    like: null
+    state:
+      - *samba-u20-fixed-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[No]\nwins hook=[]"
+
+  - name: samba-u20-fixed-with-no
+    <<: *samba-u20
+    proves: the fixed build with the unsafe line
+    build_args: {DEBS: "fixed.debs", SAMBA_VERSION: "2:4.11.6+dfsg-0ubuntu1.5", LAB_STATE: "u20-fixed-with-no"}
+    like: samba-u20-fixed-default
+    state:
+      - *samba-u20-fixed-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[No]\nwins support=[No]\nwins hook=[]"
+      - name: one line about schannel
+        argv: ["grep", "-n", "-i", "-E", "schannel", "/etc/samba/smb.conf"]
+        equals: "9:\tserver schannel = no"
+
+  - name: samba-u20-client-only
+    <<: *samba-u20
+    proves: only the client and its libraries, no server package
+    build_args: {PACKAGES: "smbclient samba-common samba-libs libsmbclient libwbclient0", LAB_STATE: "client-only"}
+    like: null
+    state:
+      - name: installed packages of samba
+        argv: ["dpkg-query", "-W", "-f", "${db:Status-Abbrev}${Package} ${Version}\\n", "smbclient", "samba-libs", "samba-common"]
+        equals: "ii samba-common 2:4.11.6+dfsg-0ubuntu1\nii samba-libs 2:4.11.6+dfsg-0ubuntu1\nii smbclient 2:4.11.6+dfsg-0ubuntu1"
+      - name: no server
+        argv: ["sh", "-c", "ls /usr/sbin/smbd /usr/sbin/samba 2>/dev/null || echo none"]
+        equals: "none"
+      - name: smb.conf as packaged
+        argv: ["grep", "-n", "-i", "-E", "^[[:space:]]*server role", "/etc/samba/smb.conf"]
+        equals: "78:   server role = standalone server"
+
+  # ---- CVE-2020-1472, Samba on RHEL 7 (one row, two defaults) ------------------
+
+  - name: samba-r75-dc-default
+    <<: *samba-el7
+    proves: RHEL 7.5 build with the default auto, a classic domain controller and nothing said about schannel
+    build_args: {VAULT: "7.5.1804/os 7.9.2009/os 7.9.2009/updates", SAMBA_NVR: "4.7.1-6.el7", LAB_STATE: "r75-dc-default"}
+    like: null
+    stand_in: 'The base is Red Hat''s own image (rhel 7.9). samba and systemd are the CentOS 7 rebuilds with the same version and release. Not shown: anything that differs between the rebuild and Red Hat''s build.'
+    state:
+      - *samba-r75-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_DOMAIN_PDC\nserver schannel=[Auto]\nwins support=[No]\nwins hook=[]"
+      - name: no line about schannel
+        argv: ["sh", "-c", "grep -c -i -E 'schannel' /etc/samba/smb.conf || true"]
+        equals: "0"
+
+  - name: samba-r75-file-server-default
+    <<: *samba-el7
+    proves: RHEL 7.5 build with the packaged file, which names no role
+    build_args: {VAULT: "7.5.1804/os 7.9.2009/os 7.9.2009/updates", SAMBA_NVR: "4.7.1-6.el7", LAB_STATE: "r79-file-server-default"}
+    like: samba-r75-dc-default
+    stand_in: 'The base is Red Hat''s own image (rhel 7.9). samba and systemd are the CentOS 7 rebuilds with the same version and release. Not shown: anything that differs between the rebuild and Red Hat''s build.'
+    state:
+      - *samba-r75-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_STANDALONE\nserver schannel=[Auto]\nwins support=[No]\nwins hook=[]"
+      - name: no role and no domain logons
+        argv: ["sh", "-c", "grep -c -i -E 'server role|domain logons' /etc/samba/smb.conf || true"]
+        equals: "0"
+
+  - name: samba-r79-dc-default
+    <<: *samba-el7
+    proves: RHEL 7.9 build with the default yes, the same configuration as the 7.5 build
+    build_args: {LAB_STATE: "r79-dc-default"}
+    like: null
+    stand_in: 'The base is Red Hat''s own image (rhel 7.9). samba and systemd are the CentOS 7 rebuilds with the same version and release. Not shown: anything that differs between the rebuild and Red Hat''s build.'
+    state:
+      - *samba-r79-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_DOMAIN_PDC\nserver schannel=[Yes]\nwins support=[No]\nwins hook=[]"
+      - name: no line about schannel
+        argv: ["sh", "-c", "grep -c -i -E 'schannel' /etc/samba/smb.conf || true"]
+        equals: "0"
+
+  - name: samba-r79-dc-no
+    <<: *samba-el7
+    proves: RHEL 7.9 build with the unsafe line
+    build_args: {LAB_STATE: "r79-dc-no"}
+    like: samba-r79-dc-default
+    stand_in: 'The base is Red Hat''s own image (rhel 7.9). samba and systemd are the CentOS 7 rebuilds with the same version and release. Not shown: anything that differs between the rebuild and Red Hat''s build.'
+    state:
+      - *samba-r79-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_DOMAIN_PDC\nserver schannel=[No]\nwins support=[No]\nwins hook=[]"
+      - name: one line about schannel
+        argv: ["grep", "-n", "-i", "-E", "schannel", "/etc/samba/smb.conf"]
+        equals: "9:\tserver schannel = no"
+
+  - name: samba-r79-fixed
+    <<: *samba-el7
+    proves: RHEL 7.9 build with the fix and the unsafe line
+    build_args: {SAMBA_NVR: "4.10.16-9.el7_9", LAB_STATE: "r79-dc-no"}
+    like: null
+    stand_in: 'The base is Red Hat''s own image (rhel 7.9). samba and systemd are the CentOS 7 rebuilds with the same version and release. Not shown: anything that differs between the rebuild and Red Hat''s build.'
+    state:
+      - *samba-r79-fixed-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_DOMAIN_PDC\nserver schannel=[No]\nwins support=[No]\nwins hook=[]"
+
+  # ---- CVE-2025-10230, Samba 4.17.12 on Debian 12 ------------------------------
+
+  - name: samba-d12-dc-wins-hook
+    <<: *samba-d12
+    proves: vulnerable by setting, an AD domain controller with wins support and a wins hook
+    build_args: {LAB_STATE: "dc-wins-hook"}
+    like: null
+    state:
+      - *samba-d12-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[Yes]\nwins hook=[/usr/local/bin/wins-hook]"
+      - name: both wins lines
+        argv: ["grep", "-n", "-i", "-E", "^[[:space:]]*w *i *n *s", "/etc/samba/smb.conf"]
+        equals: "9:\twins support = yes\n10:\twins hook = /usr/local/bin/wins-hook"
+
+  - name: samba-d12-dc-hook-path-missing
+    <<: *samba-d12
+    proves: the hook names a program that does not exist
+    build_args: {LAB_STATE: "dc-hook-path-missing"}
+    state:
+      - *samba-d12-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[Yes]\nwins hook=[/nonexistent]"
+      - name: the program does not exist
+        argv: ["sh", "-c", "ls /nonexistent 2>/dev/null || echo none"]
+        equals: "none"
+
+  - name: samba-d12-dc-hook-empty-then-set
+    <<: *samba-d12
+    proves: an empty hook, and further down one that is set
+    build_args: {LAB_STATE: "dc-hook-empty-then-set"}
+    state:
+      - *samba-d12-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[Yes]\nwins hook=[/usr/local/bin/wins-hook]"
+      - name: empty, then set
+        argv: ["grep", "-n", "-i", "-E", "^[[:space:]]*w *i *n *s", "/etc/samba/smb.conf"]
+        equals: "9:\twins support = yes\n10:\twins hook =\n12:\twins hook = /usr/local/bin/wins-hook"
+
+  - name: samba-d12-dc-wins-hook-unit-disabled
+    <<: *samba-d12
+    proves: all three parts, and the unit is disabled
+    build_args: {LAB_STATE: "dc-wins-hook-unit-disabled"}
+    state:
+      - *samba-d12-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[Yes]\nwins hook=[/usr/local/bin/wins-hook]"
+      - name: no enablement link for samba-ad-dc
+        argv: ["sh", "-c", "ls /etc/systemd/system/multi-user.target.wants | grep samba || echo none"]
+        equals: "none"
+
+  - name: samba-d12-dc-wins-no
+    <<: *samba-d12
+    proves: feature off by setting, wins support = no with a hook
+    build_args: {LAB_STATE: "dc-wins-no"}
+    state:
+      - *samba-d12-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[No]\nwins hook=[/usr/local/bin/wins-hook]"
+      - name: both wins lines
+        argv: ["grep", "-n", "-i", "-E", "^[[:space:]]*w *i *n *s", "/etc/samba/smb.conf"]
+        equals: "9:\twins support = no\n10:\twins hook = /usr/local/bin/wins-hook"
+
+  - name: samba-d12-dc-hook-empty
+    <<: *samba-d12
+    proves: the hook is set to nothing, which Samba calls OK
+    build_args: {LAB_STATE: "dc-hook-empty"}
+    state:
+      - *samba-d12-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[Yes]\nwins hook=[]"
+      - name: an empty hook
+        argv: ["grep", "-n", "-i", "-E", "^[[:space:]]*w *i *n *s", "/etc/samba/smb.conf"]
+        equals: "9:\twins support = yes\n10:\twins hook ="
+
+  - name: samba-d12-standalone-wins-hook
+    <<: *samba-d12
+    proves: both wins settings on a standalone server
+    build_args: {LAB_STATE: "standalone-wins-hook"}
+    state:
+      - *samba-d12-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_STANDALONE\nserver schannel=[Yes]\nwins support=[Yes]\nwins hook=[/usr/local/bin/wins-hook]"
+      - name: the role
+        argv: ["grep", "-n", "-i", "-E", "server role", "/etc/samba/smb.conf"]
+        equals: "8:\tserver role = standalone server"
+
+  - name: samba-d12-member-wins-hook
+    <<: *samba-d12
+    proves: both wins settings on a domain member
+    build_args: {LAB_STATE: "member-wins-hook"}
+    state:
+      - *samba-d12-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_DOMAIN_MEMBER\nserver schannel=[Yes]\nwins support=[Yes]\nwins hook=[/usr/local/bin/wins-hook]"
+      - name: the role
+        argv: ["grep", "-n", "-i", "-E", "server role", "/etc/samba/smb.conf"]
+        equals: "8:\tserver role = member server"
+
+  - name: samba-d12-file-server-default
+    <<: *samba-d12
+    proves: feature off by default, the packaged file of a file server
+    build_args: {LAB_STATE: "file-server-default"}
+    state:
+      - *samba-d12-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_STANDALONE\nserver schannel=[Yes]\nwins support=[No]\nwins hook=[]"
+      - name: samba-ad-dc.service is enabled by the package
+        argv: ["readlink", "/etc/systemd/system/multi-user.target.wants/samba-ad-dc.service"]
+        equals: "/lib/systemd/system/samba-ad-dc.service"
+
+  - name: samba-d12-dc-provisioned
+    <<: *samba-d12
+    proves: feature off by default, an AD domain controller as samba-tool provisions it
+    build_args: {LAB_STATE: "dc-provisioned"}
+    state:
+      - *samba-d12-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[No]\nwins hook=[]"
+      - name: no wins line
+        argv: ["sh", "-c", "grep -c -i -E '^[[:space:]]*w *i *n *s' /etc/samba/smb.conf || true"]
+        equals: "0"
+
+  - name: samba-d12-dc-hook-without-wins
+    <<: *samba-d12
+    proves: a hook and no word about wins support
+    build_args: {LAB_STATE: "dc-hook-without-wins"}
+    state:
+      - *samba-d12-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[No]\nwins hook=[/usr/local/bin/wins-hook]"
+      - name: one wins line
+        argv: ["grep", "-n", "-i", "-E", "^[[:space:]]*w *i *n *s", "/etc/samba/smb.conf"]
+        equals: "9:\twins hook = /usr/local/bin/wins-hook"
+
+  - name: samba-d12-dc-wins-without-hook
+    <<: *samba-d12
+    proves: wins support and no hook
+    build_args: {LAB_STATE: "dc-wins-without-hook"}
+    state:
+      - *samba-d12-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[Yes]\nwins hook=[]"
+      - name: one wins line
+        argv: ["grep", "-n", "-i", "-E", "^[[:space:]]*w *i *n *s", "/etc/samba/smb.conf"]
+        equals: "9:\twins support = yes"
+
+  - name: samba-d12-no-role-wins-hook
+    <<: *samba-d12
+    proves: both wins settings and no role line
+    build_args: {LAB_STATE: "no-role-wins-hook"}
+    state:
+      - *samba-d12-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_STANDALONE\nserver schannel=[Yes]\nwins support=[Yes]\nwins hook=[/usr/local/bin/wins-hook]"
+      - name: no role line
+        argv: ["sh", "-c", "grep -c -i -E 'server role' /etc/samba/smb.conf || true"]
+        equals: "0"
+
+  - name: samba-d12-dc-netbios-off
+    <<: *samba-d12
+    proves: all three parts, and the name service is switched off
+    build_args: {LAB_STATE: "dc-netbios-off"}
+    state:
+      - *samba-d12-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[Yes]\nwins hook=[/usr/local/bin/wins-hook]"
+      - name: disable netbios
+        argv: ["grep", "-n", "-i", "-E", "netbios", "/etc/samba/smb.conf"]
+        equals: "4:\tnetbios name = LAB1\n10:\tdisable netbios = yes"
+
+  - name: samba-d12-dc-hook-in-include
+    <<: *samba-d12
+    proves: the hook is in an included file
+    build_args: {LAB_STATE: "dc-hook-in-include"}
+    state:
+      - *samba-d12-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[Yes]\nwins hook=[/usr/local/bin/wins-hook]"
+      - name: the main file has no hook
+        argv: ["grep", "-n", "-i", "-E", "^[[:space:]]*w *i *n *s|include", "/etc/samba/smb.conf"]
+        equals: "9:\twins support = yes\n10:\tinclude = /etc/samba/inc.conf"
+      - name: content of /etc/samba/inc.conf
+        argv: ["cat", "/etc/samba/inc.conf"]
+        equals: "wins hook = /usr/local/bin/wins-hook"
+
+  - name: samba-d12-all-three-in-include
+    <<: *samba-d12
+    proves: the packaged file of a file server with an include that makes all of it
+    build_args: {LAB_STATE: "all-three-in-include"}
+    state:
+      - *samba-d12-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[Yes]\nwins hook=[/usr/local/bin/wins-hook]"
+      - name: standalone, then the include
+        argv: ["grep", "-n", "-i", "-E", "^ *server role|^ *include", "/etc/samba/smb.conf"]
+        equals: "75:   server role = standalone server\n169:   include = /etc/samba/dc.conf"
+
+  - name: samba-d12-file-server-with-include
+    <<: *samba-d12
+    proves: the same with an include that holds a share only
+    build_args: {LAB_STATE: "file-server-with-include"}
+    state:
+      - *samba-d12-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_STANDALONE\nserver schannel=[Yes]\nwins support=[No]\nwins hook=[]"
+      - name: content of /etc/samba/shares.conf
+        argv: ["cat", "/etc/samba/shares.conf"]
+        equals: "[data]\n   path = /srv/data"
+
+  - name: samba-d12-dc-include-spelled
+    <<: *samba-d12
+    proves: the include is written In Clude
+    build_args: {LAB_STATE: "dc-include-spelled"}
+    state:
+      - *samba-d12-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[Yes]\nwins hook=[/usr/local/bin/wins-hook]"
+      - name: the include as it is written
+        argv: ["grep", "-n", "-i", "-E", "^[[:space:]]*w *i *n *s|clude", "/etc/samba/smb.conf"]
+        equals: "9:\twins support = yes\n10:\tIn Clude = /etc/samba/inc.conf"
+
+  - name: samba-d12-dc-spelled-names
+    <<: *samba-d12
+    proves: all three names without their space and in other case
+    build_args: {LAB_STATE: "dc-spelled-names"}
+    state:
+      - *samba-d12-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[Yes]\nwins hook=[/usr/local/bin/wins-hook]"
+      - name: the three lines as they are written
+        argv: ["grep", "-n", "-i", "-E", "^[[:space:]]*(server|wins)", "/etc/samba/smb.conf"]
+        equals: "8:\tServerRole = DC\n9:\twinssupport = On\n10:\tWinsHook = /usr/local/bin/wins-hook"
+
+  - name: samba-d12-dc-spelled-values-true
+    <<: *samba-d12
+    proves: the role is written "dc" and wins support TRUE
+    build_args: {LAB_STATE: "dc-spelled-values-true"}
+    state:
+      - *samba-d12-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[Yes]\nwins hook=[/usr/local/bin/wins-hook]"
+      - name: both lines as they are written
+        argv: ["grep", "-n", "-i", "-E", "server role|wins support", "/etc/samba/smb.conf"]
+        equals: "8:\tserver role = dc\n9:\twins support = TRUE"
+
+  - name: samba-d12-dc-spelled-values-on
+    <<: *samba-d12
+    proves: the role is written "Domain Controller" and wins support on
+    build_args: {LAB_STATE: "dc-spelled-values-on"}
+    state:
+      - *samba-d12-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[Yes]\nwins hook=[/usr/local/bin/wins-hook]"
+      - name: both lines as they are written
+        argv: ["grep", "-n", "-i", "-E", "server role|wins support", "/etc/samba/smb.conf"]
+        equals: "8:\tserver role = Domain Controller\n9:\twins support = on"
+
+  - name: samba-d12-dc-spelled-values-1
+    <<: *samba-d12
+    proves: the role is written "activedirectorydomaincontroller" and wins support 1
+    build_args: {LAB_STATE: "dc-spelled-values-1"}
+    state:
+      - *samba-d12-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[Yes]\nwins hook=[/usr/local/bin/wins-hook]"
+      - name: both lines as they are written
+        argv: ["grep", "-n", "-i", "-E", "server role|wins support", "/etc/samba/smb.conf"]
+        equals: "8:\tserver role = activedirectorydomaincontroller\n9:\twins support = 1"
+
+  - name: samba-d12-dc-hook-looks-empty-quotes
+    <<: *samba-d12
+    proves: 'a hook that looks empty and is not: two quote characters'
+    build_args: {LAB_STATE: "dc-hook-looks-empty-quotes"}
+    state:
+      - *samba-d12-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[Yes]\nwins hook=[\"\"]"
+      - name: the line as it is written
+        argv: ["grep", "-n", "-i", "-E", "wins hook", "/etc/samba/smb.conf"]
+        equals: "10:\twins hook = \"\""
+
+  - name: samba-d12-dc-hook-looks-empty-comment
+    <<: *samba-d12
+    proves: 'a hook that looks empty and is not: what looks like a comment'
+    build_args: {LAB_STATE: "dc-hook-looks-empty-comment"}
+    state:
+      - *samba-d12-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[Yes]\nwins hook=[# none]"
+      - name: the line as it is written
+        argv: ["grep", "-n", "-i", "-E", "wins hook", "/etc/samba/smb.conf"]
+        equals: "10:\twins hook = # none"
+
+  - name: samba-d12-dc-hook-looks-empty-comma
+    <<: *samba-d12
+    proves: 'a hook that looks empty and is not: a comma'
+    build_args: {LAB_STATE: "dc-hook-looks-empty-comma"}
+    state:
+      - *samba-d12-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[Yes]\nwins hook=[,]"
+      - name: the line as it is written
+        argv: ["grep", "-n", "-i", "-E", "wins hook", "/etc/samba/smb.conf"]
+        equals: "10:\twins hook = ,"
+
+  - name: samba-d12-dc-two-spellings
+    <<: *samba-d12
+    proves: wins support in two spellings, first off and then on
+    build_args: {LAB_STATE: "dc-two-spellings"}
+    state:
+      - *samba-d12-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[Yes]\nwins hook=[/usr/local/bin/wins-hook]"
+      - name: both lines
+        argv: ["grep", "-n", "-i", "-E", "wins *support", "/etc/samba/smb.conf"]
+        equals: "10:\twins support = no\n11:\tWinsSupport = yes"
+
+  - name: samba-d12-dc-safe-line-in-a-share
+    <<: *samba-d12
+    proves: the wins lines before any section, and wins support = no in [sysvol]
+    build_args: {LAB_STATE: "dc-safe-line-in-a-share"}
+    state:
+      - *samba-d12-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[Yes]\nwins hook=[/usr/local/bin/wins-hook]"
+      - name: sections and wins lines
+        argv: ["grep", "-n", "-i", "-E", "^\\[|wins", "/etc/samba/smb.conf"]
+        equals: "1:wins support = yes\n2:wins hook = /usr/local/bin/wins-hook\n4:[global]\n12:[sysvol]\n13:\twins support = no\n17:[netlogon]"
+
+  - name: samba-d12-dc-continuation
+    <<: *samba-d12
+    proves: the line above wins support = no ends in a backslash
+    build_args: {LAB_STATE: "dc-continuation"}
+    state:
+      - *samba-d12-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[Yes]\nwins hook=[/usr/local/bin/wins-hook]"
+      - name: the three lines
+        argv: ["grep", "-n", "-i", "-E", "wins support|comment", "/etc/samba/smb.conf"]
+        equals: "10:\twins support = yes\n11:\tcomment = x \\\n12:\twins support = no"
+
+  - name: samba-d12-options-other-file
+    <<: *samba-d12
+    proves: the daemon is told to read another file
+    build_args: {LAB_STATE: "options-other-file"}
+    state:
+      - *samba-d12-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[No]\nwins hook=[]"
+      - name: content of /etc/default/samba
+        argv: ["cat", "/etc/default/samba"]
+        equals: "SAMBAOPTIONS=\"-s /etc/samba/dc.conf\""
+      - name: what is in the other file
+        argv: ["lab-samba-effective", "/etc/samba/dc.conf"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[Yes]\nwins hook=[/usr/local/bin/wins-hook]"
+
+  - name: samba-d12-options-hook
+    <<: *samba-d12
+    proves: the hook is an option of the daemon
+    build_args: {LAB_STATE: "options-hook"}
+    state:
+      - *samba-d12-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[Yes]\nwins hook=[]"
+      - name: content of /etc/default/samba
+        argv: ["cat", "/etc/default/samba"]
+        equals: "SAMBAOPTIONS=\"--option=winshook=/usr/local/bin/wins-hook\""
+      - name: what the option makes of it
+        argv: ["lab-samba-effective", "--option=winshook=/usr/local/bin/wins-hook"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[Yes]\nwins hook=[/usr/local/bin/wins-hook]"
+
+  - name: samba-d12-unit-dropin
+    <<: *samba-d12
+    proves: a drop-in of the unit names another file
+    build_args: {LAB_STATE: "unit-dropin"}
+    state:
+      - *samba-d12-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[No]\nwins hook=[]"
+      - name: content of /etc/systemd/system/samba-ad-dc.service.d/site.conf
+        argv: ["cat", "/etc/systemd/system/samba-ad-dc.service.d/site.conf"]
+        equals: "[Service]\nEnvironment=SMB_CONF_PATH=/etc/samba/dc.conf"
+      - name: what is in the other file
+        argv: ["lab-samba-effective", "/etc/samba/dc.conf"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[Yes]\nwins hook=[/usr/local/bin/wins-hook]"
+
+  - name: samba-d12-unreadable
+    <<: *samba-d12
+    proves: only root can read smb.conf, and it has all three parts
+    build_args: {LAB_STATE: "unreadable"}
+    state:
+      - *samba-d12-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[Yes]\nwins hook=[/usr/local/bin/wins-hook]"
+      - name: mode of smb.conf
+        argv: ["stat", "-c", "%a %U", "/etc/samba/smb.conf"]
+        equals: "600 root"
+
+  - name: samba-d12-not-utf8
+    <<: *samba-d12
+    proves: one Latin-1 letter in the file, and all three parts
+    build_args: {LAB_STATE: "not-utf8"}
+    state:
+      - *samba-d12-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[Yes]\nwins hook=[/usr/local/bin/wins-hook]"
+      - name: the letter is one byte
+        argv: ["sh", "-c", "LC_ALL=C grep -c \"$(printf 'B\\374ro')\" /etc/samba/smb.conf"]
+        equals: "1"
+
+  # ---- CVE-2025-10230, other builds --------------------------------------------
+
+  - name: samba-d12-fixed
+    <<: *samba-d12
+    proves: the fixed Debian 12 build with all three parts
+    build_args: {SNAPSHOT: "20260201T000000Z", SAMBA_VERSION: "2:4.17.12+dfsg-0+deb12u3", LAB_STATE: "fixed"}
+    like: null
+    state:
+      - *samba-d12-fixed-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[Yes]\nwins hook=[/usr/local/bin/wins-hook]"
+
+  - name: samba-d12-backport-affected
+    <<: *samba-d12
+    proves: Debian's own backport without the fix, which sorts above the fixed build of the release
+    build_args: {SAMBA_VERSION: "2:4.22.4+dfsg-1~deb13u1~bpo12+1", TARGET: "bookworm-backports", PACKAGES: "samba samba-common samba-common-bin samba-libs python3-samba samba-dsdb-modules libwbclient0 samba-ad-dc winbind", LAB_STATE: "d12-backport-affected"}
+    like: null
+    state:
+      - *samba-d12-backport-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[Yes]\nwins hook=[/usr/local/bin/wins-hook]"
+
+  - name: samba-d12-backport-fixed
+    <<: *samba-d12
+    proves: Debian's own backport with the fix
+    build_args: {SNAPSHOT: "20260201T000000Z", SAMBA_VERSION: "2:4.22.6+dfsg-0+deb13u1~bpo12+1", TARGET: "bookworm-backports", PACKAGES: "samba samba-common samba-common-bin samba-libs python3-samba samba-dsdb-modules libwbclient0 samba-ad-dc winbind", LAB_STATE: "d12-backport-fixed"}
+    like: null
+    state:
+      - *samba-d12-backport-fixed-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[Yes]\nwins hook=[/usr/local/bin/wins-hook]"
+
+  - name: samba-d13-dc-wins-hook
+    <<: *samba-d13
+    proves: Debian 13 with all three parts
+    build_args: {LAB_STATE: "dc-wins-hook"}
+    like: null
+    state:
+      - *samba-d13-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[Yes]\nwins hook=[/usr/local/bin/wins-hook]"
+
+  - name: samba-d13-without-ad-dc-package
+    <<: *samba-d13
+    proves: all three parts without the package that holds the daemon
+    build_args: {MORE_PACKAGES: "", LAB_STATE: "d13-without-ad-dc-package"}
+    like: null
+    state:
+      - *samba-d13-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[Yes]\nwins hook=[/usr/local/bin/wins-hook]"
+      - name: no daemon of the domain controller
+        argv: ["sh", "-c", "ls /usr/sbin/samba 2>/dev/null || echo none"]
+        equals: "none"
+
+  - name: samba-d13-fixed
+    <<: *samba-d13
+    proves: the fixed Debian 13 build with all three parts
+    build_args: {SNAPSHOT: "20251201T000000Z", SAMBA_VERSION: "2:4.22.6+dfsg-0+deb13u1", LAB_STATE: "fixed"}
+    like: null
+    state:
+      - *samba-d13-fixed-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[Yes]\nwins hook=[/usr/local/bin/wins-hook]"
+
+  - name: samba-u24-dc-wins-hook
+    <<: *samba-u24
+    proves: Ubuntu 24.04 with all three parts
+    build_args: {LAB_STATE: "dc-wins-hook"}
+    like: null
+    state:
+      - *samba-u24-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[Yes]\nwins hook=[/usr/local/bin/wins-hook]"
+
+  - name: samba-r9-own
+    <<: *samba-el9
+    proves: the Samba of RHEL 9, which has no AD domain controller
+    build_args: {BUILD: "own", LAB_STATE: "rhel9-own"}
+    like: null
+    stand_in: The base is Red Hat's own image (rhel 9.6). samba is the Rocky Linux 9.6 rebuild with the same version and release.
+    state:
+      - *samba-r9-own-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_STANDALONE\nserver schannel=[Yes]\nwins support=[No]\nwins hook=[]"
+      - name: no AD domain controller package
+        argv: ["rpm", "-q", "samba-dc"]
+        equals: "package samba-dc is not installed"
+        exit: 1
+
+  - name: samba-r9-third-party-dc
+    <<: *samba-el9
+    proves: a Samba from another publisher on RHEL 9, with an AD domain controller and all three parts
+    build_args: {BUILD: "tranquil", LAB_STATE: "rhel9-third-party-dc"}
+    like: null
+    state:
+      - *samba-r9-third-party-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[Yes]\nwins hook=[/usr/local/bin/wins-hook]"
+
+  - name: samba-alpine-321
+    <<: *samba-alpine-321
+    proves: Alpine 3.21 with all three parts
+    build_args: {LAB_STATE: "alpine-321"}
+    like: null
+    state:
+      - *samba-alpine-321-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[Yes]\nwins hook=[/usr/local/bin/wins-hook]"
+
+  - name: samba-alpine-322
+    <<: *samba-alpine-322
+    proves: Alpine 3.22 with all three parts and the fixed build
+    build_args: {LAB_STATE: "alpine-322"}
+    like: null
+    state:
+      - *samba-alpine-322-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[Yes]\nwins hook=[/usr/local/bin/wins-hook]"
+
+  # ---- CVE-2024-48990, needrestart (version only) ------------------------------
+
+  - name: needrestart-default
+    <<: *needrestart
+    proves: vulnerable default, the packaged configuration
+    build_args: {LAB_STATE: "default"}
+    like: null
+    state:
+      - *needrestart-build
+      - name: what needrestart makes of its files
+        argv: ["lab-interpscan"]
+        equals: "built-in 1, effective on"
+      - name: no line sets interpscan
+        argv: ["sh", "-c", "grep -c -i -E '^[^#]*interpscan' /etc/needrestart/needrestart.conf || true"]
+        equals: "0"
+
+  - name: needrestart-workaround
+    <<: *needrestart
+    proves: the workaround of the vendor in the main file
+    build_args: {LAB_STATE: "workaround"}
+    state:
+      - *needrestart-build
+      - name: what needrestart makes of its files
+        argv: ["lab-interpscan"]
+        equals: "built-in 1, effective off"
+      - name: the line in the main file
+        argv: ["grep", "-n", "-i", "-E", "^[^#]*interpscan", "/etc/needrestart/needrestart.conf"]
+        equals: "141:$nrconf{interpscan} = 0;"
+
+  - name: needrestart-override-in-conf-d
+    <<: *needrestart
+    proves: the workaround in the main file and the scanner on again in conf.d
+    build_args: {LAB_STATE: "override-in-conf-d"}
+    state:
+      - *needrestart-build
+      - name: what needrestart makes of its files
+        argv: ["lab-interpscan"]
+        equals: "built-in 1, effective on"
+      - name: the line in the main file
+        argv: ["grep", "-n", "-i", "-E", "^[^#]*interpscan", "/etc/needrestart/needrestart.conf"]
+        equals: "141:$nrconf{interpscan} = 0;"
+      - name: content of /etc/needrestart/conf.d/50-site.conf
+        argv: ["cat", "/etc/needrestart/conf.d/50-site.conf"]
+        equals: "$nrconf{interpscan} = 1;"
+
+  - name: needrestart-off-in-conf-d
+    <<: *needrestart
+    proves: the workaround in conf.d only
+    build_args: {LAB_STATE: "off-in-conf-d"}
+    state:
+      - *needrestart-build
+      - name: what needrestart makes of its files
+        argv: ["lab-interpscan"]
+        equals: "built-in 1, effective off"
+      - name: content of /etc/needrestart/conf.d/50-site.conf
+        argv: ["cat", "/etc/needrestart/conf.d/50-site.conf"]
+        equals: "$nrconf{interpscan} = 0;"
+
+  - name: needrestart-quoted-key-turns-on-again
+    <<: *needrestart
+    proves: off, and on again with a quoted key
+    build_args: {LAB_STATE: "quoted-key-turns-on-again"}
+    state:
+      - *needrestart-build
+      - name: what needrestart makes of its files
+        argv: ["lab-interpscan"]
+        equals: "built-in 1, effective on"
+      - name: both lines
+        argv: ["grep", "-n", "-i", "-E", "^[^#]*interpscan", "/etc/needrestart/needrestart.conf"]
+        equals: "141:$nrconf{interpscan} = 0;\n142:$nrconf{\"interpscan\"} = 1;"
+
+  - name: needrestart-perl-condition
+    <<: *needrestart
+    proves: the line has a condition that is never true
+    build_args: {LAB_STATE: "perl-condition"}
+    state:
+      - *needrestart-build
+      - name: what needrestart makes of its files
+        argv: ["lab-interpscan"]
+        equals: "built-in 1, effective on"
+      - name: the line as it is written
+        argv: ["grep", "-n", "-i", "-E", "^[^#]*interpscan", "/etc/needrestart/needrestart.conf"]
+        equals: "141:$nrconf{interpscan} = 0 unless 1;"
+
+  - name: needrestart-string-values
+    <<: *needrestart
+    proves: the value is the word no, which is true in Perl
+    build_args: {LAB_STATE: "string-values"}
+    state:
+      - *needrestart-build
+      - name: what needrestart makes of its files
+        argv: ["lab-interpscan"]
+        equals: "built-in 1, effective on"
+      - name: the line as it is written
+        argv: ["grep", "-n", "-i", "-E", "^[^#]*interpscan", "/etc/needrestart/needrestart.conf"]
+        equals: "141:$nrconf{interpscan} = \"no\";"
+
+  - name: needrestart-dead-text
+    <<: *needrestart
+    proves: the line stands below __END__, where Perl does not read
+    build_args: {LAB_STATE: "dead-text"}
+    state:
+      - *needrestart-build
+      - name: what needrestart makes of its files
+        argv: ["lab-interpscan"]
+        equals: "built-in 1, effective on"
+      - name: the last lines of the file
+        argv: ["tail", "-n", "3", "/etc/needrestart/needrestart.conf"]
+        equals: "1;\n__END__\n$nrconf{interpscan} = 0;"
+
+  - name: needrestart-unreadable
+    <<: *needrestart
+    proves: only root can read the main file
+    build_args: {LAB_STATE: "unreadable"}
+    state:
+      - *needrestart-build
+      - name: what needrestart makes of its files
+        argv: ["lab-interpscan"]
+        equals: "built-in 1, effective on"
+      - name: mode of the main file
+        argv: ["stat", "-c", "%a %U", "/etc/needrestart/needrestart.conf"]
+        equals: "600 root"
+
+  - name: needrestart-removed
+    <<: *needrestart
+    proves: removed and not purged, so its configuration is still there
+    build_args: {LAB_STATE: "removed-files-kept"}
+    like: null
+    state:
+      - name: state in the package database
+        argv: ["dpkg-query", "-W", "-f", "${db:Status-Abbrev}${Version}", "needrestart"]
+        equals: "rc 3.6-4+deb12u1"
+      - name: the configuration is still there
+        argv: ["ls", "/etc/needrestart/needrestart.conf"]
+        equals: "/etc/needrestart/needrestart.conf"
+
+  - name: needrestart-fixed
+    <<: *needrestart
+    proves: the fixed Debian 12 build with the packaged configuration
+    build_args: {SNAPSHOT: "20241122T000000Z", NEEDRESTART_VERSION: "3.6-4+deb12u2", LAB_STATE: "fixed-debian"}
+    like: null
+    state:
+      - *needrestart-fixed-build
+      - name: what needrestart makes of its files
+        argv: ["lab-interpscan"]
+        equals: "built-in 1, effective on"
+
+  - name: needrestart-backport
+    <<: *needrestart
+    proves: the backport for Debian 12, which has the fix
+    build_args: {SNAPSHOT: "20250401T000000Z", NEEDRESTART_VERSION: "3.8-2~bpo12+1", LAB_STATE: "fixed-backport"}
+    like: null
+    state:
+      - *needrestart-backport-build
+      - name: what needrestart makes of its files
+        argv: ["lab-interpscan"]
+        equals: "built-in 1, effective on"
+
+  - name: needrestart-jammy-affected
+    <<: *needrestart-jammy
+    proves: the last affected build of Ubuntu 22.04
+    like: null
+    state:
+      - *needrestart-jammy-build
+      - name: what needrestart makes of its files
+        argv: ["lab-interpscan"]
+        equals: "built-in 1, effective on"
+
+  - name: needrestart-jammy-fixed
+    <<: *needrestart-jammy
+    proves: the first fixed build of Ubuntu 22.04
+    build_args: {SNAPSHOT: "20241125T000000Z", NEEDRESTART_VERSION: "3.5-5ubuntu2.2"}
+    like: null
+    state:
+      - *needrestart-jammy-fixed-build
+      - name: what needrestart makes of its files
+        argv: ["lab-interpscan"]
+        equals: "built-in 1, effective on"
+
+  # ---- CVE-2025-4598, systemd-coredump (version only) --------------------------
+
+  - name: coredump-d12-default-on
+    <<: *coredump-d12
+    proves: vulnerable default, the packaged files
+    build_args: {LAB_STATE: "default-on"}
+    like: null
+    stand_in: 'fs.suid_dumpable and kernel.core_pattern are those of the machine that runs the lab. Shown: the package, and what its files would set at the next boot. Not shown: the live values that make a machine exposed or not.'
+    state:
+      - *coredump-d12-build
+      - name: what the next boot would set
+        argv: ["lab-next-boot"]
+        equals: "suid_dumpable: 2, core_pattern: systemd-coredump"
+
+  - name: coredump-d12-persisted-off
+    <<: *coredump-d12
+    proves: the mitigation in /etc/sysctl.conf, which systemd reads last
+    build_args: {LAB_STATE: "persisted-in-sysctl-conf"}
+    like: coredump-d12-default-on
+    stand_in: 'fs.suid_dumpable and kernel.core_pattern are those of the machine that runs the lab. Shown: the package, and what its files would set at the next boot. Not shown: the live values that make a machine exposed or not.'
+    state:
+      - *coredump-d12-build
+      - name: what the next boot would set
+        argv: ["lab-next-boot"]
+        equals: "suid_dumpable: 0, core_pattern: systemd-coredump"
+      - name: the link through which systemd reads the file
+        argv: ["readlink", "/etc/sysctl.d/99-sysctl.conf"]
+        equals: "../sysctl.conf"
+
+  - name: coredump-d12-later-file
+    <<: *coredump-d12
+    proves: the same mitigation, and a file further back that sets 2 again
+    build_args: {LAB_STATE: "later-file-sets-2"}
+    like: coredump-d12-default-on
+    stand_in: 'fs.suid_dumpable and kernel.core_pattern are those of the machine that runs the lab. Shown: the package, and what its files would set at the next boot. Not shown: the live values that make a machine exposed or not.'
+    state:
+      - *coredump-d12-build
+      - name: what the next boot would set
+        argv: ["lab-next-boot"]
+        equals: "suid_dumpable: 2, core_pattern: systemd-coredump"
+      - name: the mitigation in /etc/sysctl.conf
+        argv: ["grep", "suid_dumpable", "/etc/sysctl.conf"]
+        equals: "fs.suid_dumpable = 0"
+      - name: content of /etc/sysctl.d/zz.conf
+        argv: ["cat", "/etc/sysctl.d/zz.conf"]
+        equals: "fs.suid_dumpable = 2"
+
+  - name: coredump-d12-package-file-masked
+    <<: *coredump-d12
+    proves: the file of the package is replaced by a link to /dev/null
+    build_args: {LAB_STATE: "package-file-masked"}
+    like: coredump-d12-default-on
+    stand_in: 'fs.suid_dumpable and kernel.core_pattern are those of the machine that runs the lab. Shown: the package, and what its files would set at the next boot. Not shown: the live values that make a machine exposed or not.'
+    state:
+      - *coredump-d12-build
+      - name: what the next boot would set
+        argv: ["lab-next-boot"]
+        equals: "suid_dumpable: not set, core_pattern: not set"
+
+  - name: coredump-d12-no-package
+    <<: *coredump-d12
+    proves: systemd without the package that holds the helper, the usual Debian machine
+    build_args: {PACKAGES: "systemd", LAB_STATE: "no-coredump-package"}
+    like: null
+    stand_in: 'fs.suid_dumpable and kernel.core_pattern are those of the machine that runs the lab. Shown: the package, and what its files would set at the next boot. Not shown: the live values that make a machine exposed or not.'
+    state:
+      - *coredump-d12-systemd-only
+      - name: what the next boot would set
+        argv: ["lab-next-boot"]
+        equals: "suid_dumpable: not set, core_pattern: not set"
+      - name: the helper is not there
+        argv: ["sh", "-c", "ls /lib/systemd/systemd-coredump 2>/dev/null || echo none"]
+        equals: "none"
+
+  - name: coredump-d12-fixed
+    <<: *coredump-d12
+    proves: the fixed Debian 12 build
+    build_args: {SNAPSHOT: "20250620T000000Z", SYSTEMD_VERSION: "252.38-1~deb12u1", LAB_STATE: "fixed"}
+    like: null
+    stand_in: 'fs.suid_dumpable and kernel.core_pattern are those of the machine that runs the lab. Shown: the package, and what its files would set at the next boot. Not shown: the live values that make a machine exposed or not.'
+    state:
+      - *coredump-d12-fixed-build
+      - name: what the next boot would set
+        argv: ["lab-next-boot"]
+        equals: "suid_dumpable: 2, core_pattern: systemd-coredump"
+
+  - name: coredump-d12-backport-affected
+    <<: *coredump-d12
+    proves: Debian's own backport without the fix, which sorts above the fixed build of the release
+    build_args: {SYSTEMD_VERSION: "254.22-1~bpo12+1", TARGET: "bookworm-backports", LAB_STATE: "d12-backport-affected"}
+    like: null
+    stand_in: 'fs.suid_dumpable and kernel.core_pattern are those of the machine that runs the lab. Shown: the package, and what its files would set at the next boot. Not shown: the live values that make a machine exposed or not.'
+    state:
+      - *coredump-d12-backport-build
+      - name: what the next boot would set
+        argv: ["lab-next-boot"]
+        equals: "suid_dumpable: 2, core_pattern: systemd-coredump"
+
+  - name: coredump-d12-backport-fixed
+    <<: *coredump-d12
+    proves: Debian's own backport with the fix
+    build_args: {SNAPSHOT: "20250620T000000Z", SYSTEMD_VERSION: "254.26-1~bpo12+1", TARGET: "bookworm-backports", LAB_STATE: "d12-backport-fixed"}
+    like: null
+    stand_in: 'fs.suid_dumpable and kernel.core_pattern are those of the machine that runs the lab. Shown: the package, and what its files would set at the next boot. Not shown: the live values that make a machine exposed or not.'
+    state:
+      - *coredump-d12-backport-fixed-build
+      - name: what the next boot would set
+        argv: ["lab-next-boot"]
+        equals: "suid_dumpable: 2, core_pattern: systemd-coredump"
+
+  - name: coredump-r8
+    <<: *coredump-r8
+    proves: RHEL 8, affected and without a fix, off by default
+    like: null
+    stand_in: 'fs.suid_dumpable and kernel.core_pattern are those of the machine that runs the lab. Shown: the package, and what its files would set at the next boot. Not shown: the live values that make a machine exposed or not.'
+    state:
+      - *coredump-r8-build
+      - name: what the next boot would set
+        argv: ["lab-next-boot"]
+        equals: "suid_dumpable: not set, core_pattern: systemd-coredump"
+      - name: the package that holds the helper
+        argv: ["rpm", "-qf", "--qf", "%{NAME}", "/usr/lib/systemd/systemd-coredump"]
+        equals: "systemd"
+
+  - name: coredump-r9
+    <<: *coredump-r9
+    proves: RHEL 9 with systemd-udev, which holds the helper from 9.2 on
+    like: null
+    stand_in: 'The base is Red Hat''s own image. systemd is the Rocky Linux rebuild with the same version and release. fs.suid_dumpable and kernel.core_pattern are those of the machine that runs the lab. Shown: the package, and what its files would set at the next boot. Not shown: the live values that make a machine exposed or not.'
+    state:
+      - *coredump-r9-build
+      - name: what the next boot would set
+        argv: ["lab-next-boot"]
+        equals: "suid_dumpable: 2, core_pattern: systemd-coredump"
+      - name: the package that holds the helper
+        argv: ["rpm", "-qf", "--qf", "%{NAME}", "/usr/lib/systemd/systemd-coredump"]
+        equals: "systemd-udev"
+
+  - name: coredump-r9-without-udev
+    <<: *coredump-r9
+    proves: RHEL 9 without systemd-udev, so without the helper
+    build_args: {PACKAGES: "systemd"}
+    like: null
+    stand_in: 'The base is Red Hat''s own image. systemd is the Rocky Linux rebuild with the same version and release. fs.suid_dumpable and kernel.core_pattern are those of the machine that runs the lab. Shown: the package, and what its files would set at the next boot. Not shown: the live values that make a machine exposed or not.'
+    state:
+      - *coredump-r9-build
+      - name: what the next boot would set
+        argv: ["lab-next-boot"]
+        equals: "no systemd-sysctl"
+      - name: the helper is not there
+        argv: ["sh", "-c", "ls /usr/lib/systemd/systemd-coredump 2>/dev/null || echo none"]
+        equals: "none"
+
+  - name: coredump-r97-fixed
+    <<: *coredump-r97
+    proves: the fixed RHEL 9 build
+    like: null
+    stand_in: 'The base is Red Hat''s own image. systemd is the Rocky Linux rebuild with the same version and release. fs.suid_dumpable and kernel.core_pattern are those of the machine that runs the lab. Shown: the package, and what its files would set at the next boot. Not shown: the live values that make a machine exposed or not.'
+    state:
+      - *coredump-r97-build
+      - name: what the next boot would set
+        argv: ["lab-next-boot"]
+        equals: "suid_dumpable: 2, core_pattern: systemd-coredump"
+      - name: the package that holds the helper
+        argv: ["rpm", "-qf", "--qf", "%{NAME}", "/usr/lib/systemd/systemd-coredump"]
+        equals: "systemd-udev"
+
+  - name: coredump-r91
+    <<: *coredump-r91
+    proves: RHEL 9.1, where the helper is still in the package systemd
+    like: null
+    stand_in: 'The base is Red Hat''s own image. systemd is the Rocky Linux rebuild with the same version and release. fs.suid_dumpable and kernel.core_pattern are those of the machine that runs the lab. Shown: the package, and what its files would set at the next boot. Not shown: the live values that make a machine exposed or not.'
+    state:
+      - *coredump-r91-build
+      - name: what the next boot would set
+        argv: ["lab-next-boot"]
+        equals: "suid_dumpable: 2, core_pattern: systemd-coredump"
+      - name: the package that holds the helper
+        argv: ["rpm", "-qf", "--qf", "%{NAME}", "/usr/lib/systemd/systemd-coredump"]
+        equals: "systemd"
+
+  # ---- all four on a release without rows --------------------------------------
+
+  - name: services-debian-11
+    <<: *services-debian-11
+    proves: affected builds of samba, needrestart and systemd-coredump on Debian 11, which the feed no longer lists
+    like: null
+    stand_in: 'fs.suid_dumpable and kernel.core_pattern are those of the machine that runs the lab. Shown: the packages, and what its files would set at the next boot. Not shown: the live values that make a machine exposed or not.'
+    state:
+      - *services-debian-11-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[Yes]\nwins hook=[/usr/local/bin/wins-hook]"
+      - name: what needrestart makes of its files
+        argv: ["lab-interpscan"]
+        equals: "built-in 1, effective on"
+      - name: what the next boot would set
+        argv: ["lab-next-boot"]
+        equals: "suid_dumpable: 2, core_pattern: systemd-coredump"

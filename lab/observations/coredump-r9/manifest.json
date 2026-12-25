@@ -1,0 +1,93 @@
+{
+  "fixture": "coredump-r9",
+  "family": "rpm",
+  "proves": "RHEL 9 with systemd-udev, which holds the helper from 9.2 on",
+  "note": "Listener ports on 127.0.0.11 belong to Docker's embedded DNS and change on every start. Process ids change too.",
+  "commands": [
+    {
+      "name": "os-release",
+      "argv": [
+        "cat",
+        "/etc/os-release"
+      ],
+      "exit_code": 0,
+      "stdout": "cmd/os-release.stdout"
+    },
+    {
+      "name": "packages",
+      "argv": [
+        "rpm",
+        "-qa",
+        "--qf",
+        "%{NAME}\\t%{EPOCHNUM}\\t%{VERSION}\\t%{RELEASE}\\t%{ARCH}\\t%{SOURCERPM}\\n"
+      ],
+      "exit_code": 0,
+      "note": "columns: name, epoch (0 when unset), version, release, architecture, source rpm. gpg-pubkey rows are keys, not packages. The database itself is /var/lib/rpm/rpmdb.sqlite (binary, not copied).",
+      "stdout": "cmd/packages.stdout"
+    },
+    {
+      "name": "rpmdb-files",
+      "argv": [
+        "ls",
+        "-l",
+        "/var/lib/rpm"
+      ],
+      "exit_code": 0,
+      "stdout": "cmd/rpmdb-files.stdout"
+    },
+    {
+      "name": "pkg-systemd",
+      "argv": [
+        "rpm",
+        "-qi",
+        "systemd"
+      ],
+      "exit_code": 0,
+      "note": "the package's header as rpm prints it",
+      "stdout": "cmd/pkg-systemd.stdout"
+    },
+    {
+      "name": "ss-lntu",
+      "argv": [
+        "ss",
+        "-H",
+        "-lntu"
+      ],
+      "exit_code": null,
+      "tool_missing": true,
+      "note": "ss is not installed in this fixture, so listeners cannot be collected live"
+    },
+    {
+      "name": "unit-symlinks",
+      "argv": [
+        "sh",
+        "-c",
+        "for d in /etc/systemd/system/*.wants; do [ -d \"$d\" ] || continue; for l in \"$d\"/*; do [ -L \"$l\" ] && printf '%s -> %s\\n' \"$l\" \"$(readlink \"$l\")\"; done; done"
+      ],
+      "exit_code": 0,
+      "note": "enablement symlinks, the fallback source for unit.enabled",
+      "stdout": "cmd/unit-symlinks.stdout"
+    },
+    {
+      "name": "proc-comm",
+      "argv": [
+        "sh",
+        "-c",
+        "for d in /proc/[0-9]*; do [ -r \"$d/comm\" ] && printf '%s %s\\n' \"${d#/proc/}\" \"$(cat \"$d/comm\")\"; done"
+      ],
+      "exit_code": 0,
+      "note": "ps is not installed; pid and /proc/<pid>/comm",
+      "stdout": "cmd/proc-comm.stdout"
+    }
+  ],
+  "files": [
+    {
+      "path": "/etc/os-release",
+      "exists": true,
+      "mode": "0777",
+      "size": 21,
+      "type": "symbolic link",
+      "symlink_to": "../usr/lib/os-release"
+    }
+  ]
+}
