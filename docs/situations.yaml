@@ -1979,7 +1979,7 @@ situations:
     says: "Perhaps a machine control. We do not touch it"
     you_can: "Say what it is"
     today: "no"
-    note: "listed as open port"
+    note: "listed as open port. A search leaves port 2222 out unless somebody chooses it: internal/console/discover.TestPortOfMachineControls"
     stage: "P3"
     fault: industrial-port
     test: {at: C, open: "P3"}

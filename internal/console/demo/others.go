@@ -21,11 +21,11 @@ type discoveries struct {
 func (w *World) addDiscoveries() {
 	hale, okafor := w.person("j.hale"), w.person("m.okafor")
 	run := func(network string, ports []int, by core.Actor, started time.Time, total, reached, found, fresh int, state core.DiscoveryState) string {
-		d := core.Discovery{ID: ID("discovery", network+started.Format(time.DateOnly)), Network: network, Ports: ports, State: state, RequestedBy: by, Total: total, Done: reached, Found: found, New: fresh, CreatedAt: started, StartedAt: started, FinishedAt: started.Add(26 * time.Second)}
+		d := core.Discovery{ID: ID("discovery", network+started.Format(time.DateOnly)), Network: network, Ports: ports, State: state, RequestedBy: by, Total: total, Done: reached, Found: found, New: fresh, CreatedAt: started, StartedAt: started, FinishedAt: started.Add(core.DiscoveryTime(reached, len(ports)))}
 		w.discoveries = append(w.discoveries, d)
 		return d.ID
 	}
-	id := run("10.20.1.0/24", []int{22, 2222}, hale, at(2026, 12, 25, 7, 31), 254, 254, 7, 3, core.DiscoveryCompleted)
+	id := run("10.20.1.0/24", []int{22}, hale, at(2026, 12, 25, 7, 31), 254, 254, 7, 3, core.DiscoveryCompleted)
 	seen := at(2026, 12, 25, 7, 31)
 	for _, name := range []string{"web-01", "web-02", "web-03", "web-04"} {
 		m := w.byName(name)
@@ -33,8 +33,8 @@ func (w *World) addDiscoveries() {
 		w.hosts[id] = append(w.hosts[id], core.DiscoveredHost{DiscoveryID: id, Address: m.address, Name: name + ".example.internal", OpenPorts: []int{22}, Machine: &r, SeenAt: seen})
 	}
 	w.hosts[id] = append(w.hosts[id], core.DiscoveredHost{DiscoveryID: id, Address: "10.20.1.40", Name: "web-canary-01.example.internal", OpenPorts: []int{22}, SeenAt: seen},
-		core.DiscoveredHost{DiscoveryID: id, Address: "10.20.1.77", OpenPorts: []int{22}, SeenAt: seen}, core.DiscoveredHost{DiscoveryID: id, Address: "10.20.1.130", Name: "jenkins-old.example.internal", OpenPorts: []int{2222}, SeenAt: seen})
-	old := run("10.20.2.0/24", []int{22, 2222}, hale, at(2026, 12, 11, 9, 14), 254, 254, 2, 0, core.DiscoveryCompleted)
+		core.DiscoveredHost{DiscoveryID: id, Address: "10.20.1.77", OpenPorts: []int{22}, SeenAt: seen}, core.DiscoveredHost{DiscoveryID: id, Address: "10.20.1.130", Name: "jenkins-old.example.internal", OpenPorts: []int{22}, SeenAt: seen})
+	old := run("10.20.2.0/24", []int{22}, hale, at(2026, 12, 11, 9, 14), 254, 254, 2, 0, core.DiscoveryCompleted)
 	for _, name := range []string{"media-01", "media-02"} {
 		m := w.byName(name)
 		r := m.Ref()
@@ -123,7 +123,7 @@ func (w *World) goOnSearching() {
 			d.New += btoi(h.Machine == nil)
 		}
 		if d.Done == d.Total {
-			d.State, d.FinishedAt = core.DiscoveryCompleted, d.StartedAt.Add(26*time.Second)
+			d.State, d.FinishedAt = core.DiscoveryCompleted, d.StartedAt.Add(core.DiscoveryTime(d.Total, len(d.Ports)))
 		}
 	}
 }
@@ -167,7 +167,7 @@ func (s discoveries) Start(ctx context.Context, p core.Principal, in core.NewDis
 	}
 	d := core.Discovery{ID: core.NewID(), Network: network.Masked().String(), Ports: in.Ports, State: core.DiscoveryRunning, RequestedBy: p.Actor(), Total: max(1, 1<<(32-network.Bits())-2), CreatedAt: w.now(), StartedAt: w.now()}
 	if len(d.Ports) == 0 {
-		d.Ports = []int{22, 2222}
+		d.Ports = []int{22}
 	}
 	w.discoveries = append([]core.Discovery{d}, w.discoveries...)
 	w.record(p, "discovery.start", "discovery", d.ID, d.Network, nil)

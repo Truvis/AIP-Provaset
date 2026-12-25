@@ -200,7 +200,7 @@ func TestOnlyNamedNetworks(t *testing.T) {
 		}
 	}
 	d, err := b.Start(ctx, operator, core.NewDiscovery{Network: "127.77.1.77/24"})
-	if err != nil || d.Network != "127.77.1.0/24" || !slices.Equal(d.Ports, []int{22, 2222}) || d.State != core.DiscoveryQueued {
+	if err != nil || d.Network != "127.77.1.0/24" || !slices.Equal(d.Ports, []int{22}) || d.State != core.DiscoveryQueued {
 		t.Errorf("%+v, %v", d, err)
 	}
 }
@@ -403,4 +403,47 @@ func TestNamesAreCleaned(t *testing.T) {
 	if err != nil || len(hosts.Items) != 1 || hosts.Items[0].Name != "a[U+202E]b <script>" {
 		t.Errorf("%+v %v", hosts, err)
 	}
+}
+
+// TestPortOfMachineControls: port 2222 belongs to EtherNet/IP as much as to
+// SSH, and a controller can fail when somebody knocks there. A search that
+// names no port leaves it alone (web-09).
+func TestPortOfMachineControls(t *testing.T) {
+	b := newBench(t)
+	var tried []int
+	var mu sync.Mutex
+	b.dialer = noted{b.dialer, func(address string) {
+		mu.Lock()
+		defer mu.Unlock()
+		tried = append(tried, int(netip.MustParseAddrPort(address).Port()))
+	}}
+	b.work(t)
+	d := b.wait(t, b.start(t, "127.77.8.0/29").ID, ended)
+	if d.State != core.DiscoveryCompleted || d.Done != 6 {
+		t.Fatalf("the search: %+v", d)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(tried) != 6 || slices.ContainsFunc(tried, func(p int) bool { return p != 22 }) {
+		t.Errorf("a search without ports tried %v", tried)
+	}
+	if !slices.Equal(d.Ports, []int{22}) {
+		t.Errorf("the search says that it tries %v", d.Ports)
+	}
+	for _, p := range core.DiscoveryPorts() {
+		if p.Port == 2222 && (p.Default || !strings.Contains(p.Name, "EtherNet/IP")) {
+			t.Errorf("port 2222 is offered as %+v", p)
+		}
+	}
+}
+
+// noted tells of every address that is dialled.
+type noted struct {
+	core.Dialer
+	dialled func(address string)
+}
+
+func (n noted) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
+	n.dialled(address)
+	return n.Dialer.DialContext(ctx, network, address)
 }

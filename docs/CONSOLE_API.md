@@ -1634,7 +1634,7 @@ A webhook is a POST with a JSON body. `events` is a list also for one event:
 
 Discovery:
 
-- **`core.DiscoveryRate`** is 20 tries in a second, and `core.DiscoveryTime` computes the duration for the page. `core.DiscoveryPorts` has the ports that the page offers. Without a choice they are 22 and 2222. At most 10 ports.
+- **`core.DiscoveryRate`** is 20 tries in a second, and `core.DiscoveryTime` computes the duration for the page. `core.DiscoveryPorts` has the ports that the page offers. Without a choice only 22 is tried. 2222 is offered as "EtherNet/IP or SSH" and is never chosen by itself: machine controls use it. At most 10 ports.
 - **Addresses that `denied_networks` excludes** are left out and not counted. A network of which nothing is left is refused.
 - **"Found" is an address that accepted a connection.** One that only refuses is not listed.
 - **A machine is known** by the address in its target, by the address that its name has now, or by the name that the address has.
