@@ -4545,7 +4545,16 @@ fixtures:
   nginx-two-builds-source-runs:
     verdicts:
       <<: [*deb12-nginx, *none-of-the-four, *none-of-samba-needrestart-coredump]
-      CVE-2021-23017: *two-nginx-programs-23017
+      CVE-2022-41741:
+        live: version_unknown
+        rootfs: not_affected
+        user: [not_affected, version_unknown]
+        why: 'nginx-common 1.22.1-9 is above the Debian 12 fix 1.22.1-1. The build that runs is not the one of the package, so the fix of the package says nothing about it (docs/SPEC.md section 5.2)'
+      CVE-2021-23017:
+        live: version_unknown
+        rootfs: [not_affected, version_unknown]
+        user: [not_affected, version_unknown]
+        why: 'nginx-common 1.22.1-9 is above the Debian 12 fix 1.18.0-6.1, and the other program reports a version above 1.20.1; offline nobody can ask it, and docs/SPEC.md section 5 makes that version_unknown. The build that runs is not the one of the package, so the fix of the package says nothing about it (docs/SPEC.md section 5.2)'
       CVE-2026-42945:
         live: [exposed, affected_exposure_unknown]
         rootfs: [exposed, affected_exposure_unknown]
@@ -4562,7 +4571,16 @@ fixtures:
   nginx-two-builds-source-runs-package-fixed:
     verdicts:
       <<: [*deb12-nginx, *none-of-the-four, *none-of-samba-needrestart-coredump]
-      CVE-2021-23017: *two-nginx-programs-23017
+      CVE-2022-41741:
+        live: version_unknown
+        rootfs: not_affected
+        user: [not_affected, version_unknown]
+        why: 'nginx-common 1.22.1-9 is above the Debian 12 fix 1.22.1-1. The build that runs is not the one of the package, so the fix of the package says nothing about it (docs/SPEC.md section 5.2)'
+      CVE-2021-23017:
+        live: version_unknown
+        rootfs: [not_affected, version_unknown]
+        user: [not_affected, version_unknown]
+        why: 'nginx-common 1.22.1-9 is above the Debian 12 fix 1.18.0-6.1, and the other program reports a version above 1.20.1; offline nobody can ask it, and docs/SPEC.md section 5 makes that version_unknown. The build that runs is not the one of the package, so the fix of the package says nothing about it (docs/SPEC.md section 5.2)'
       CVE-2026-42945:
         live: [exposed, version_unknown, affected_exposure_unknown]
         rootfs: [version_unknown, affected_exposure_unknown]
@@ -4579,7 +4597,16 @@ fixtures:
   nginx-two-builds-other-first-in-path:
     verdicts:
       <<: [*deb12-nginx, *none-of-the-four, *none-of-samba-needrestart-coredump]
-      CVE-2021-23017: *two-nginx-programs-23017
+      CVE-2022-41741:
+        live: not_affected
+        rootfs: not_affected
+        user: version_unknown
+        why: 'nginx-common 1.22.1-9 is above the Debian 12 fix 1.22.1-1. An account without root is not told which program runs'
+      CVE-2021-23017:
+        live: not_affected
+        rootfs: [not_affected, version_unknown]
+        user: version_unknown
+        why: 'nginx-common 1.22.1-9 is above the Debian 12 fix 1.18.0-6.1, and the other program reports a version above 1.20.1; offline nobody can ask it, and docs/SPEC.md section 5 makes that version_unknown. An account without root is not told which program runs'
       CVE-2026-42945:
         live: [exposed, affected_exposure_unknown]
         rootfs: [exposed, affected_exposure_unknown]
@@ -4592,6 +4619,10 @@ fixtures:
   nginx-org-two-builds:
     verdicts:
       <<: [*deb12-nginx-org, *none-of-the-four, *none-of-samba-needrestart-coredump]
+      CVE-2021-23017:
+        live: version_unknown
+        rootfs: version_unknown
+        why: 'nginx-common is not installed, so the product row decides, and the version is above 1.20.1; offline the version command cannot run, so the version is unknown. Two builds of nginx are there. One of them runs, and the other one has no package that tells its version (docs/SPEC.md section 5.2)'
       CVE-2026-42945:
         live: [exposed, version_unknown, affected_exposure_unknown]
         rootfs: [version_unknown, affected_exposure_unknown]
@@ -4642,6 +4673,14 @@ fixtures:
   nginx-epoch-rebuild:
     verdicts:
       <<: [*deb12-nginx, *none-of-the-four, *none-of-samba-needrestart-coredump]
+      CVE-2022-41741:
+        live: version_unknown
+        rootfs: version_unknown
+        why: 'nginx-common 1.22.1-9 is above the Debian 12 fix 1.22.1-1. The package was built again with a raised epoch, which only somebody else does, so that it sorts above a fix proves nothing (docs/SPEC.md section 5.2)'
+      CVE-2021-23017:
+        live: not_affected
+        rootfs: version_unknown
+        why: 'nginx-common 1.22.1-9 is above the Debian 12 fix 1.18.0-6.1. The package was built again with a raised epoch, which only somebody else does, so that it sorts above a fix proves nothing (docs/SPEC.md section 5.2). Live the program says 1.22.1, which the product row knows as fixed'
       CVE-2026-42945:
         live: [exposed, affected_exposure_unknown, version_unknown]
         rootfs: [exposed, affected_exposure_unknown, version_unknown]
@@ -4658,10 +4697,18 @@ fixtures:
   nginx-el9-module-fixed:
     verdicts:
       <<: [*el9-module, *none-of-the-four]
+      CVE-2021-23017:
+        live: not_affected
+        rootfs: version_unknown
+        user: version_unknown
+        why: 'nginx-filesystem is a module build, which no row covers, and nginx prints 1.24.0, which is above 1.20.1; offline the version command cannot run, so the version is unknown. An account without root is not told what else runs'
+      CVE-2025-4598:
+        live: version_unknown
+        rootfs: version_unknown
+        why: 'state fixed: systemd 252-67.el9_8.6.rocky.0.1 is above the RHEL 9 fix 0:252-55.el9_7.7. The package of this stand-in was built by Rocky Linux, and the row speaks for Red Hat''s own (docs/SPEC.md section 5.2)'
       CVE-2020-1472: *samba-absent
       CVE-2025-10230: *samba-absent
       CVE-2024-48990: *needrestart-absent
-      CVE-2025-4598: *coredump-el98-image
       CVE-2026-42945:
         live: [version_unknown, not_affected]
         rootfs: [version_unknown, not_affected]
