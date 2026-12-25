@@ -412,6 +412,7 @@ const DefaultCommandTimeout, DefaultMaxFileBytes, DefaultMaxOutputBytes   // 15 
 - A binary rpm database is read by a second process of the same binary (`argv[0]` is `provaset-rpmdb-reader`, handled in an `init` function), one at a time, with a memory limit of 1 GB and 60 seconds. A crash there makes `pkg` unknown for one target.
 - `Extend` adds facts to a document that `Collect` made from the same target. All `kv` requests belong in one call, because two formats for one path are only seen as a conflict inside a call.
 - Offline, a product is absent when no known binary of it exists and unknown when one does (SPEC section 4).
+- `Product[name].Others` holds the versions of further programs of a product in the known places. `product.<name>.others` is listed as unknown when there is one whose version cannot be read.
 - `http://` and `https://` targets are probe-only. `Open` rejects them with `ErrUnsupportedTarget`. The scan layer routes them to `probe.Run`.
 
 ## 8. `internal/content`

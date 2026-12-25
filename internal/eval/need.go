@@ -11,7 +11,9 @@ import "provaset/internal/model"
 //     requires list: the conditions are evaluated.
 //   - Otherwise, while a product row could not be checked because its product
 //     fact is neither collected nor listed as unknown, the answer is those
-//     product requests: they can still make the target affected.
+//     product requests: they can still make the target affected. That holds
+//     also when a package row has decided that the package of the product is
+//     fixed, because a second build can be next to it.
 //   - Otherwise it is empty. Evaluate looks at no condition of a detection
 //     that is not affected, not applicable or has no row for the platform.
 //
@@ -30,7 +32,7 @@ func Need(det *model.Detection, facts *model.Facts, opts Options) []model.FactRe
 		return append([]model.FactRequest(nil), det.Requires...)
 	}
 	open := map[string]bool{}
-	for _, path := range decision.passed {
+	for _, path := range append(append([]string(nil), decision.passed...), decision.wanted...) {
 		ref, ok := model.ParseUnknownPath(path)
 		if ok && ref.Fact == model.FactProduct && !listedUnknown(facts, path) {
 			open[ref.Param] = true

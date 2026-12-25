@@ -297,6 +297,7 @@ A fact that could not be collected is listed in the facts document under `unknow
 | `unit.<name>.enabled`, `unit.<name>.active` | one field of one unit |
 | `kv.<path>`, `file.<path>` | one file |
 | `sysctl.<key>`, `proc.<name>`, `product.<name>` | one key, process or product |
+| `product.<name>.others` | the version of a second program of a product, for example a hand-built nginx next to the package |
 
 Logic over unknowns is three-valued:
 

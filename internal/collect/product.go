@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path"
 	"regexp"
+	"sort"
 	"strings"
 
 	"provaset/internal/model"
@@ -45,8 +46,28 @@ var productProbes = map[string]productProbe{
 	},
 }
 
+// productFiles holds the full names under which a product command can be found
+// in commandPath. The product collector runs them when a target has more than
+// one of them.
+var productFiles = func() map[string]bool {
+	out := map[string]bool{}
+	for _, probe := range productProbes {
+		for _, argv := range probe.commands {
+			if !strings.HasPrefix(argv[0], "/") {
+				for _, dir := range strings.Split(commandPath, ":") {
+					out[path.Join(dir, argv[0])] = true
+				}
+			}
+		}
+	}
+	return out
+}()
+
 // collectProduct fills facts.Product[name] with the version the product
 // reports about itself.
+//
+// The version is that of the first program in the search order. Programs of
+// the same product in the other places go to Others (otherPrograms).
 //
 // A product whose command is not on the target has no entry: it is known
 // not to be installed in any location the engine looks at. A command that
@@ -74,8 +95,11 @@ func (c *collector) collectProduct(ctx context.Context, r model.FactRequest) err
 		switch {
 		case err != nil:
 			c.unknown(unknownPath, "offline rootfs: "+why(err))
-		case found != "":
-			c.unknown(unknownPath, fmt.Sprintf(reasonOfflineProduct, found))
+		case len(found) > 0:
+			c.unknown(unknownPath, fmt.Sprintf(reasonOfflineProduct, found[0]))
+			if len(found) > 1 {
+				c.unknown(model.UnknownProductOthers(r.Name), fmt.Sprintf("offline rootfs: %s is there next to %s and its version command cannot run", found[1], found[0]))
+			}
 		default:
 			ensure()
 		}
@@ -93,7 +117,11 @@ func (c *collector) collectProduct(ctx context.Context, r model.FactRequest) err
 		out := string(res.Stderr) + "\n" + string(res.Stdout)
 		if m := probe.version.FindStringSubmatch(out); m != nil && productVerRE.MatchString(m[1]) {
 			ensure()
-			c.facts.Product[r.Name] = model.ProductFact{Version: m[1]}
+			others, err := c.otherPrograms(ctx, probe, m[1])
+			if err != nil {
+				c.unknown(model.UnknownProductOthers(r.Name), why(err))
+			}
+			c.facts.Product[r.Name] = model.ProductFact{Version: m[1], Others: others}
 			return nil
 		}
 		if probe.other != nil {
@@ -110,16 +138,75 @@ func (c *collector) collectProduct(ctx context.Context, r model.FactRequest) err
 	return nil
 }
 
-// offlineProduct returns the first binary of a product that exists on a
-// target where nothing can run, or "" when there is none.
+// maxProductPrograms bounds the programs of one product that are asked.
+const maxProductPrograms = 16
+
+// otherPrograms asks the further programs of a product for their version. A
+// hand-built nginx in /usr/local is often still next to the package of the
+// distribution, or the other way round, and only one of them is first in the
+// search order. It returns the versions that differ from first, sorted.
+//
+// A program that gives no version is an error: the answer about this product
+// is then not complete.
+func (c *collector) otherPrograms(ctx context.Context, probe productProbe, first string) ([]string, error) {
+	programs, err := c.productPrograms(ctx, probe)
+	if err != nil {
+		return nil, err
+	}
+	if len(programs) < 2 {
+		return nil, nil // nothing but the program that has answered
+	}
+	seen := map[string]bool{first: true}
+	var out []string
+	var failed error
+	for _, p := range programs {
+		argv := []string{p, probe.commands[0][1]}
+		res, err := c.run(ctx, argv...)
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			failed = fmt.Errorf("%s %s: %w", printable(p, 120), argv[1], err)
+			continue
+		}
+		text := string(res.Stderr) + "\n" + string(res.Stdout)
+		m := probe.version.FindStringSubmatch(text)
+		if m == nil || !productVerRE.MatchString(m[1]) {
+			if probe.other != nil && probe.other.MatchString(text) {
+				continue // a compatible product with its own version numbers
+			}
+			failed = fmt.Errorf("%s %s printed no version this engine recognises", printable(p, 120), argv[1])
+			continue
+		}
+		if !seen[m[1]] {
+			seen[m[1]] = true
+			out = append(out, m[1])
+		}
+	}
+	sort.Strings(out)
+	return out, failed
+}
+
+// offlineProduct returns the programs of a product that exist on a target
+// where nothing can run. See productPrograms.
+func (c *collector) offlineProduct(ctx context.Context, probe productProbe) ([]string, error) {
+	return c.productPrograms(ctx, probe)
+}
+
+// productPrograms returns the binaries of a product that exist on the target,
+// in the order in which a command would be found, each file once.
 //
 // It looks in the places where a live target would find the command: every
 // directory of commandPath for a plain name, and the fixed install locations
 // as they are. "Not there" therefore means the same offline as live, and has
-// the same limit: a build installed anywhere else is not seen. The version
-// of a binary that is there stays unknown, because only running it would
-// tell. A place that cannot be checked is an error, never an absence.
-func (c *collector) offlineProduct(ctx context.Context, probe productProbe) (string, error) {
+// the same limit: a build installed anywhere else is not seen. Offline the
+// version of a binary that is there stays unknown, because only running it
+// would tell. A place that cannot be checked is an error, never an absence.
+//
+// Two names for one file count once: /sbin is /usr/sbin on most systems.
+func (c *collector) productPrograms(ctx context.Context, probe productProbe) ([]string, error) {
+	var out []string
+	seen := map[string]bool{}
 	for _, argv := range probe.commands {
 		candidates := []string{argv[0]}
 		if !strings.HasPrefix(argv[0], "/") {
@@ -131,12 +218,20 @@ func (c *collector) offlineProduct(ctx context.Context, probe productProbe) (str
 		for _, p := range candidates {
 			found, isDir, err := c.exists(ctx, p)
 			if err != nil {
-				return "", err
+				return nil, err
 			}
-			if found && !isDir {
-				return p, nil
+			if !found || isDir {
+				continue
+			}
+			file, err := resolveVia(ctx, c.t, p)
+			if err != nil {
+				return nil, err
+			}
+			if !seen[file] && len(out) < maxProductPrograms {
+				seen[file] = true
+				out = append(out, p)
 			}
 		}
 	}
-	return "", nil
+	return out, nil
 }

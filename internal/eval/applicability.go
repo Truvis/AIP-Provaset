@@ -33,6 +33,9 @@ type rowDecision struct {
 	notes  []string
 	// product is set when a product row decided.
 	product string
+	// wanted lists product facts that nobody has asked for yet and that
+	// could show a second build next to a package that is not affected.
+	wanted []string
 }
 
 // decideApplicability decides every package the rows name and keeps the
@@ -68,6 +71,9 @@ type rowDecision struct {
 //     distribution and release;
 //   - an installed package is an rpm module build, because the rows do not
 //     model module streams;
+//   - a Debian package sorts above the fix by its epoch alone (otherEpoch);
+//   - a second program of a product is on the target and its version is
+//     unknown (product.<name>.others);
 //   - the version of the source package is only partly known.
 //
 // Product rows come after the package rows, wherever they stand in the list,
@@ -77,7 +83,9 @@ type rowDecision struct {
 // says "affected" only about a build that is not the distribution's: no
 // installed package ships the product, or the row for this platform names a
 // distribution package that is not there, as with a package from nginx.org.
-// It can always say "not affected": a build of a fixed upstream version
+// An rpm module build is the distribution's own under every name. A second
+// program of the product, in the product fact under "others", is decided apart
+// from the package. The product row can always say "not affected": a build of a fixed upstream version
 // contains the fix. That also settles a package of the product that no row
 // covers. Several rows for one product are several version ranges: the
 // product is affected when it is in any of them.
@@ -114,7 +122,9 @@ func decideApplicability(det *model.Detection, facts *model.Facts, compare model
 			}
 		}
 	}
-	return a.result(), nil
+	d := a.result()
+	d.wanted = a.wanted
+	return d, nil
 }
 
 // applicability collects what the rows of one detection say about one
@@ -132,6 +142,7 @@ type applicability struct {
 
 	doubted     map[string]bool // products a range calls affected without being believed
 	undecided   []string        // unknown paths that blocked a row
+	wanted      []string        // product facts that were not asked for, see rowDecision
 	skipped     []string        // notes about those rows
 	blockedByOS *installedMatch // a row's package is installed, the platform is unknown
 }
@@ -141,8 +152,9 @@ type applicability struct {
 type openMatch struct {
 	installedMatch
 	why string
-	// module is true for a module build. Another package of the same source
-	// that a row does cover says nothing about it.
+	// module is true for a module build and for a build with an epoch of its
+	// own. Another package of the same source that a row does cover says
+	// nothing about it.
 	module bool
 }
 
@@ -185,6 +197,8 @@ func (a *applicability) packageRow(row *model.Row) error {
 		case row.Ecosystem == model.EcosystemRPM && moduleBuildRE.MatchString(m.fact.Version):
 			a.open = append(a.open, openMatch{installedMatch: m, module: true, why: fmt.Sprintf(
 				"%s %s is a module build and no row covers module streams: each stream has its own fixed version", m.name, m.fact.Version)})
+		case otherEpoch(row, m.version(row), a.compare):
+			a.open = append(a.open, openMatch{installedMatch: m, module: true, why: otherEpochNote(row, m)})
 		default:
 			usable = append(usable, m)
 			a.covered[m.source()] = true
@@ -266,37 +280,58 @@ func (a *applicability) decidePackage(row *model.Row, matches []installedMatch) 
 }
 
 // productRow decides one product row. rows are all rows of the detection.
+//
+// The build that a covered package ships is the business of the package rows.
+// Every other build of the product is decided here, also one that is on the
+// target next to such a package.
 func (a *applicability) productRow(row *model.Row, rows []model.Row) error {
 	var shipped *installedMatch
 	if !a.pkgUnknown {
 		shipped = productPackage(row.Package, a.facts.Pkg)
 	}
-	if shipped != nil && a.covered[shipped.source()] {
-		return nil // a package row decides about this build
+	covered := shipped != nil && a.covered[shipped.source()]
+	path, others := model.UnknownProduct(row.Package), model.UnknownProductOthers(row.Package)
+	if listedUnknown(a.facts, others) {
+		a.block(row, others, "a second program of this product is on the target and its version is unknown")
 	}
-	path := model.UnknownProduct(row.Package)
 	if a.facts.Product == nil || listedUnknown(a.facts, path) {
-		a.block(row, path, path+" is unknown")
+		switch {
+		case !covered:
+			a.block(row, path, path+" is unknown")
+		case !listedUnknown(a.facts, path):
+			a.wanted = appendUnique(a.wanted, path)
+		}
 		return nil
 	}
 	product, ok := a.facts.Product[row.Package]
 	if !ok {
 		return nil
 	}
-	d, err := decideRow(row, row.Package, product.Version, a.compare)
-	if err != nil {
-		return err
+	for i, version := range buildsOf(product, shipped, covered) {
+		d, err := decideRow(row, row.Package, version, a.compare)
+		if err != nil {
+			return err
+		}
+		if covered && d.state != model.ApplicabilityAffected {
+			continue // the package rows have the last word about a target without an affected build
+		}
+		ships := shipped != nil && (i == 0 && !covered || version == upstreamVersion(shipped.fact.Version))
+		if d.state == model.ApplicabilityAffected && ships && (moduleBuildRE.MatchString(shipped.fact.Version) || !a.knowsPackageOf(row.Package, rows)) {
+			a.doubted[row.Package] = true
+			a.open = append(a.open, openMatch{installedMatch: *shipped, module: moduleBuildRE.MatchString(shipped.fact.Version), why: fmt.Sprintf(
+				"%s reports version %s, which is in the affected upstream range, but it comes from the package %s %s, which may carry the fix, and no row covers that package on %s",
+				row.Package, version, shipped.name, shipped.fact.Version, describeOS(a.facts.OS))})
+			continue
+		}
+		at := ".version"
+		if version != product.Version {
+			at = ".others"
+			d.notes = append(d.notes, fmt.Sprintf("more than one %s is on this target: version %s is a second program next to %s", row.Package, version, product.Version))
+		}
+		d.evidence = []model.FactValue{{Path: path + at, Value: version}}
+		d.product = row.Package
+		a.decisions = append(a.decisions, d)
 	}
-	if d.state == model.ApplicabilityAffected && shipped != nil && !a.knowsPackageOf(row.Package, rows) {
-		a.doubted[row.Package] = true
-		a.open = append(a.open, openMatch{installedMatch: *shipped, why: fmt.Sprintf(
-			"%s reports version %s, which is in the affected upstream range, but it comes from the package %s %s, which may carry the fix, and no row covers that package on %s",
-			row.Package, product.Version, shipped.name, shipped.fact.Version, describeOS(a.facts.OS))})
-		return nil
-	}
-	d.evidence = []model.FactValue{{Path: "product." + row.Package + ".version", Value: product.Version}}
-	d.product = row.Package
-	a.decisions = append(a.decisions, d)
 	return nil
 }
 

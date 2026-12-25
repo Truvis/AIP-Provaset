@@ -319,7 +319,7 @@ func contentSet(t testing.TB, raws ...[]byte) *content.Set {
 	return set
 }
 
-// samples loads the seven sample detections of the repository.
+// samples loads the detections of the repository.
 func samples(t testing.TB) *content.Set {
 	t.Helper()
 	files, err := filepath.Glob(filepath.Join(spectest.RepoRoot(t), "content", "detections", "*.json"))
