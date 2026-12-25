@@ -122,7 +122,7 @@ func TestSpansFollowAnyHistory(t *testing.T) {
 			switch rnd.IntN(8) {
 			case 0: // a person accepts the risk
 				if exists && f.State == FindingOpen && f.ExceptionID == "" {
-					apply(CoverFinding(f, Exception{ID: "x", Kind: ExceptionAcceptedRisk, ExpiresAt: now.Add(time.Duration(1+rnd.IntN(300)) * time.Hour)}, Actor{}, now))
+					apply(CoverFinding(f, Exception{ID: "x", Kind: ExceptionKinds()[rnd.IntN(2)], ExpiresAt: now.Add(time.Duration(1+rnd.IntN(300)) * time.Hour)}, Actor{}, now))
 				}
 			case 1: // and takes it back, or the console notes its end
 				if exists && f.ExceptionID != "" {
@@ -137,6 +137,7 @@ func TestSpansFollowAnyHistory(t *testing.T) {
 				var res []DetectionResult
 				if rnd.IntN(8) > 0 {
 					res = evaluated(result(verdicts[rnd.IntN(len(verdicts))], model.Levels()[rnd.IntN(3)], "1.0"))
+					res[0].Origin = []Origin{OriginDetection, OriginFeed}[rnd.IntN(2)]
 				}
 				for _, c := range ApplyScan(machine, current, MachineResult{State: TargetCompleted, Results: res}, s, NewID) {
 					apply(c)
@@ -184,7 +185,7 @@ func TestSpansFollowAnyHistory(t *testing.T) {
 		}
 		if f.State == FindingOpen {
 			s := spans[len(spans)-1]
-			if s.Verdict != f.Verdict || s.Priority != f.Priority || s.Accepted != (f.ExceptionID != "") || s.Episode != f.Episode() {
+			if s.Verdict != f.Verdict || s.Priority != f.Priority || s.Accepted != (f.ExceptionID != "") || s.FalseAlarm != (f.ExceptionKind == ExceptionFalseAlarm) || s.Origin != f.Origin || s.Episode != f.Episode() {
 				fail("the open span is not the finding")
 			}
 			if !s.EpisodeAt.Equal(f.OpenedAt) {

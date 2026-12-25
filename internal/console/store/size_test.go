@@ -66,6 +66,14 @@ func madeFinding(machine, n int) *model.Finding {
 	return f
 }
 
+// originOf makes three of four findings come from version data.
+func originOf(n int) core.Origin {
+	if n%4 == 0 {
+		return core.OriginDetection
+	}
+	return core.OriginFeed
+}
+
 // detectionsOf lists the detections with a finding on a machine, the open
 // ones first. 4 machines of 5 share most of them.
 func detectionsOf(machine int, z size) []int {
@@ -105,7 +113,7 @@ func fill(t testing.TB, s *Store, z size) []core.Machine {
 		for j, n := range detectionsOf(i, z) {
 			result := madeFinding(i, n)
 			opened := start.Add(time.Duration(rnd.Int64N(int64(z.days)*24)) * time.Hour)
-			f := core.Finding{ID: core.NewID(), Machine: m.Ref(), DetectionID: result.ID, Title: result.Title, State: core.FindingOpen, Verdict: result.Verdict, Basis: result.Basis,
+			f := core.Finding{ID: core.NewID(), Machine: m.Ref(), DetectionID: result.ID, Title: result.Title, State: core.FindingOpen, Verdict: result.Verdict, Origin: originOf(n), Basis: result.Basis,
 				Severity: result.Severity.Label, Priority: result.Priority, Tier: result.Tier, Reviewed: result.Reviewed, KEV: result.KEV, Package: result.Package,
 				InstalledVersion: result.InstalledVersion, FixedVersion: result.FixedVersion, Fix: core.FixOf(result, false), DetectionSHA256: strings.Repeat("a", 64),
 				FirstSeenAt: opened, OpenedAt: opened, LastSeenAt: now.Add(-time.Duration(rnd.IntN(24)) * time.Hour), Work: core.Work{State: core.WorkNone}}
@@ -215,7 +223,7 @@ func rescan(tx core.Tx, scanID string, m core.Machine, index, round int, z size,
 			}
 			r.Verdict, r.InstalledVersion = model.VerdictNotAffected, "9.9.9-1"
 		}
-		res.Results = append(res.Results, core.DetectionResult{DetectionID: id, Finding: r})
+		res.Results = append(res.Results, core.DetectionResult{DetectionID: id, Finding: r, Origin: originOf(n)})
 	}
 	for i := range 2 {
 		r := madeFinding(index, 10_000+round*manyMachines*2+index*2+i)

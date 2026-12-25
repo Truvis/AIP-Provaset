@@ -41,10 +41,12 @@ func Reaches() []Reach { return []Reach{ReachYes, ReachNo, ReachUnknown} }
 // every value.
 type TargetRule struct {
 	// Name is shown next to the date, for example "Known exploited".
-	Name       string          `json:"name"`
-	Days       int             `json:"days"`
-	Priorities []model.Level   `json:"priorities,omitempty"`
-	Verdicts   []model.Verdict `json:"verdicts,omitempty"`
+	Name       string        `json:"name"`
+	Days       int           `json:"days"`
+	Priorities []model.Level `json:"priorities,omitempty"`
+	// Verdicts: "exposed" takes what is exposed by version with it, and
+	// "exposed_by_version" means these alone.
+	Verdicts []model.Verdict `json:"verdicts,omitempty"`
 	// KnownExploited limits the rule to findings that are known to be
 	// exploited.
 	KnownExploited bool         `json:"known_exploited,omitempty"`
@@ -54,7 +56,7 @@ type TargetRule struct {
 
 func (r TargetRule) matches(f Finding, m Machine) bool {
 	return (len(r.Priorities) == 0 || slices.Contains(r.Priorities, f.Priority)) &&
-		(len(r.Verdicts) == 0 || slices.Contains(r.Verdicts, f.Verdict)) &&
+		(len(r.Verdicts) == 0 || slices.Contains(r.Verdicts, f.Verdict) || slices.Contains(r.Verdicts, f.Shown())) &&
 		(!r.KnownExploited || f.KEV) &&
 		(len(r.Importance) == 0 || slices.Contains(r.Importance, m.Importance)) &&
 		(len(r.Reachable) == 0 || slices.Contains(r.Reachable, m.Internet))
@@ -91,10 +93,11 @@ const (
 	MaxTargetDays  = 3650
 )
 
-// Check reports the first problem of the policy.
+// Check reports every problem of the policy.
 func (p *TargetPolicy) Check() error {
+	var all Problems
 	if !p.Off && len(p.Rules) == 0 {
-		return Invalidf("rules", "Add at least one rule, or switch the targets off.")
+		all.Addf("rules", "Add at least one rule, or switch the targets off.")
 	}
 	if len(p.Rules) > MaxTargetRules {
 		return Invalidf("rules", "A policy has at most %d rules.", MaxTargetRules)
@@ -105,35 +108,36 @@ func (p *TargetPolicy) Check() error {
 		key := strings.ToLower(strings.TrimSpace(r.Name))
 		switch {
 		case key == "" || utf8.RuneCountInString(r.Name) > 60 || Visible(r.Name, 0) != r.Name:
-			return Invalidf(field+".name", "A rule needs a name of one line with at most 60 visible characters.")
+			all.Addf(field+".name", "A rule needs a name of one line with at most 60 visible characters.")
 		case key == DueByPerson || seen[key]:
-			return Invalidf(field+".name", "The name %q is taken.", r.Name)
-		case r.Days < 1 || r.Days > MaxTargetDays:
-			return Invalidf(field+".days", "The number of days must be from 1 to %d.", MaxTargetDays)
+			all.Addf(field+".name", "The name %q is taken.", r.Name)
+		}
+		if r.Days < 1 || r.Days > MaxTargetDays {
+			all.Addf(field+".days", "The number of days must be from 1 to %d.", MaxTargetDays)
 		}
 		seen[key] = true
 		for _, l := range r.Priorities {
 			if !l.Valid() {
-				return Invalidf(field+".priorities", "There is no priority %q.", Visible(string(l), 40))
+				all.Addf(field+".priorities", "There is no priority %q.", Visible(string(l), 40))
 			}
 		}
 		for _, v := range r.Verdicts {
-			if !v.Listed() {
-				return Invalidf(field+".verdicts", "There is no finding with the verdict %q.", Visible(string(v), 40))
+			if !slices.Contains(ShownVerdicts(), v) {
+				all.Addf(field+".verdicts", "There is no finding with the verdict %q.", Visible(string(v), 40))
 			}
 		}
 		for _, x := range r.Importance {
 			if !slices.Contains(Importances(), x) {
-				return Invalidf(field+".importance", "The importance is low, normal or high.")
+				all.Addf(field+".importance", "The importance is low, normal or high.")
 			}
 		}
 		for _, x := range r.Reachable {
 			if !slices.Contains(Reaches(), x) {
-				return Invalidf(field+".reachable", "Reachable from the internet is yes, no or unknown.")
+				all.Addf(field+".reachable", "Reachable from the internet is yes, no or unknown.")
 			}
 		}
 	}
-	return nil
+	return all.Err()
 }
 
 // Rule returns the rule that counts for a finding: the one with the fewest

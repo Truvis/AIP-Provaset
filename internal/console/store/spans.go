@@ -69,7 +69,7 @@ func (t *tx) Trend(ctx context.Context, f core.SpanFilter, from, to core.Day, fr
 	}
 	read := func(side int, first, last int64) ([]group, error) {
 		var c conds
-		// A verdict is a filter here and not a group: facet % 24 is the rest.
+		// A verdict is a filter here and not a group: facet % 72 is the rest.
 		from, day, what, n := "span_days p", "day", "what", "sum(p.n)"
 		fs := facetsOf(f.Verdicts, f.Priorities, f.KEV, nil)
 		if f.Scope.All() {
@@ -87,7 +87,7 @@ func (t *tx) Trend(ctx context.Context, f core.SpanFilter, from, to core.Day, fr
 			c.add("p.facet IN " + numberList(fs))
 		}
 		return all(ctx, t, func(row scanner) (g group, err error) { return g, row.Scan(&g.day, &g.facet, &g.what, &g.n) },
-			"SELECT p."+day+", p.facet % 24, p."+what+", "+n+" FROM "+from+c.where()+" GROUP BY 1, 2, 3", c.args...)
+			"SELECT p."+day+", p.facet % 72, p."+what+", "+n+" FROM "+from+c.where()+" GROUP BY 1, 2, 3", c.args...)
 	}
 	lasting, err := read(1, lastDay, lastDay)
 	if err != nil {
@@ -104,12 +104,14 @@ func (t *tx) Trend(ctx context.Context, f core.SpanFilter, from, to core.Day, fr
 
 	// state is the number of open findings at the end of a day, by priority.
 	type state struct {
-		open          [6]int
-		accepted, kev int
+		open                  [6]int
+		accepted, alarms, kev int
 	}
 	count := func(s *state, g group, sign int) {
 		switch n := sign * g.n; {
-		case g.facet.flag():
+		case g.facet.exception() == falseAlarm:
+			s.alarms += n
+		case g.facet.exception() == acceptedRisk:
 			s.accepted += n
 		default:
 			s.open[g.facet.rank()] += n
@@ -161,13 +163,14 @@ func (t *tx) Trend(ctx context.Context, f core.SpanFilter, from, to core.Day, fr
 					p.Open[levelOfRank(rank)] = n
 				}
 			}
-			p.Accepted, p.KEV = now.accepted, now.kev
+			p.Accepted, p.FalseAlarms, p.KEV = now.accepted, now.alarms, now.kev
 		}
 		if u := undo[day]; u != nil {
 			for rank := range now.open {
 				now.open[rank] += u.open[rank]
 			}
 			now.accepted += u.accepted
+			now.alarms += u.alarms
 			now.kev += u.kev
 		}
 	}
@@ -215,13 +218,13 @@ func (t *tx) trendMachines(ctx context.Context, scope core.Scope, first, last, f
 }
 
 const episodeColumns = `f.id, m.id, m.name, (SELECT id FROM detections WHERE seq = f.detection), p.episode, p.episode_at, p.cause, p.end_at, p.end_reason, (SELECT id FROM scans WHERE seq = p.end_scan),
-	p.verdict, p.priority_rank, p.kev, p.accepted`
+	p.verdict, p.priority_rank, p.kev, p.accepted != 0, p.origin`
 
 func scanEpisode(row scanner) (core.Episode, error) {
 	var e core.Episode
 	var rank int
 	err := row.Scan(&e.FindingID, &e.Machine.ID, &e.Machine.Name, &e.DetectionID, &e.Episode, at{&e.StartAt}, &e.StartCause, spanEnd{&e.EndAt}, &e.EndReason, orEmpty{&e.EndScan},
-		&e.Verdict, &rank, &e.KEV, &e.Accepted)
+		&e.Verdict, &rank, &e.KEV, &e.Accepted, &e.Origin)
 	e.Priority = levelOfRank(rank)
 	if e.EndReason == core.SpanChanged {
 		// The episode went on after the moment that was asked for.

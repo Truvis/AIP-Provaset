@@ -245,6 +245,18 @@ func (t *tx) AddAudit(ctx context.Context, e core.AuditEntry) error {
 	return err
 }
 
+func (t *tx) PurgeAudit(ctx context.Context, before time.Time) (int, error) {
+	if _, err := t.exec(ctx, "UPDATE audit_purge SET before = ?", ms(before)); err != nil {
+		return 0, err
+	}
+	n, err := t.exec(ctx, "DELETE FROM audit WHERE at < ?", ms(before))
+	if err != nil {
+		return 0, err
+	}
+	_, err = t.exec(ctx, "UPDATE audit_purge SET before = 0")
+	return n, err
+}
+
 func (t *tx) Setting(ctx context.Context, key string) (core.Setting, error) {
 	s := core.Setting{Key: key}
 	var value string

@@ -7,8 +7,8 @@ import (
 	"provaset/internal/model"
 )
 
-// FindingSpan is a period in which a finding was open and its verdict,
-// priority, known exploited flag and acceptance did not change. Trends, ages,
+// FindingSpan is a period in which a finding was open and its verdict, origin,
+// priority, known exploited flag and exception did not change. Trends, ages,
 // times to fix and target dates of the past are computed from spans, for any
 // set of machines (decision C8).
 //
@@ -24,7 +24,11 @@ type FindingSpan struct {
 	Verdict  model.Verdict `json:"verdict"`
 	Priority model.Level   `json:"priority"`
 	KEV      bool          `json:"kev"`
-	Accepted bool          `json:"accepted"`
+	// Accepted is true under any exception, FalseAlarm when it is one of that
+	// kind.
+	Accepted   bool   `json:"accepted"`
+	FalseAlarm bool   `json:"false_alarm,omitempty"`
+	Origin     Origin `json:"origin"`
 	// EpisodeAt is when the episode began and Cause why. Every span of the
 	// episode has both, so the last one tells how long it lasted.
 	EpisodeAt time.Time `json:"episode_at"`
@@ -115,10 +119,14 @@ func NextSpan(cur *FindingSpan, e FindingEvent) SpanChange {
 		}
 		next := FindingSpan{
 			FindingID: e.FindingID, Episode: e.After.Episode, StartAt: at, Verdict: e.After.Verdict, Priority: e.After.Priority,
-			KEV: e.After.KEV, Accepted: e.After.Accepted, EpisodeAt: at, Cause: e.Cause, StartScan: e.ScanID,
+			KEV: e.After.KEV, Accepted: e.After.Accepted, FalseAlarm: e.After.FalseAlarm, Origin: e.After.Origin, EpisodeAt: at, Cause: e.Cause, StartScan: e.ScanID,
+		}
+		if next.Origin == "" {
+			next.Origin = OriginDetection
 		}
 		if cur != nil && cur.Episode == next.Episode {
-			if cur.Verdict == next.Verdict && cur.Priority == next.Priority && cur.KEV == next.KEV && cur.Accepted == next.Accepted {
+			if cur.Verdict == next.Verdict && cur.Priority == next.Priority && cur.KEV == next.KEV && cur.Accepted == next.Accepted &&
+				cur.FalseAlarm == next.FalseAlarm && cur.Origin == next.Origin {
 				return change
 			}
 			next.EpisodeAt, next.Cause = cur.EpisodeAt, cur.Cause
@@ -170,7 +178,8 @@ type Scope struct {
 // All reports whether the scope is every machine.
 func (s Scope) All() bool { return len(s.Machines) == 0 && len(s.Tags) == 0 && len(s.Owners) == 0 }
 
-// SpanFilter selects spans and episodes.
+// SpanFilter selects spans and episodes. Verdicts are shown verdicts:
+// "exposed" leaves out what is exposed by version.
 type SpanFilter struct {
 	Scope      Scope
 	Verdicts   []model.Verdict
@@ -183,10 +192,12 @@ type SpanFilter struct {
 // lost, findings stop to change and that must not look like progress.
 type TrendPoint struct {
 	Day Day `json:"day"`
-	// Open has the open findings by priority, without the accepted ones.
-	Open     map[model.Level]int `json:"open"`
-	Accepted int                 `json:"accepted"`
-	KEV      int                 `json:"kev"`
+	// Open has the open findings by priority, without those under an
+	// exception. Accepted counts accepted risks and FalseAlarms false alarms.
+	Open        map[model.Level]int `json:"open"`
+	Accepted    int                 `json:"accepted"`
+	FalseAlarms int                 `json:"false_alarms"`
+	KEV         int                 `json:"kev"`
 	// Opened counts episodes that started, by cause, first ones and returns
 	// together. Reopened counts the returns among them.
 	Opened   map[Cause]int `json:"opened"`
@@ -225,6 +236,7 @@ type Episode struct {
 	Verdict     model.Verdict `json:"verdict"` // the last one of the episode
 	Priority    model.Level   `json:"priority"`
 	KEV         bool          `json:"kev"`
+	Origin      Origin        `json:"origin"`
 	Accepted    bool          `json:"accepted"` // at the end, or now
 }
 

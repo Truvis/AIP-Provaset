@@ -11,6 +11,8 @@ func VerdictLabel(v model.Verdict) string {
 	switch v {
 	case model.VerdictExposed:
 		return "Exposed"
+	case ExposedByVersion:
+		return "Exposed by version"
 	case model.VerdictPotential:
 		return "Potential (banner only)"
 	case model.VerdictAffectedExposureUnknown:
@@ -33,7 +35,9 @@ func StatusLabel(s FindingState) string {
 	case FindingOpen:
 		return "Open"
 	case FindingAccepted:
-		return "Accepted"
+		return "Risk accepted"
+	case FindingFalseAlarm:
+		return "False alarm"
 	case FindingResolved:
 		return "Resolved"
 	case FindingRetired:

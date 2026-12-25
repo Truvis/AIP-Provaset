@@ -125,10 +125,10 @@ func (t *tx) SaveFindings(ctx context.Context, changes []core.FindingChange, by 
 
 const findingValues = `state, verdict, basis, severity, priority, priority_rank, urgency, tier, reviewed, kev, package, installed_version, fixed_version, fix, missing_json,
 	detection_sha256, opened_at, last_seen_at, last_scan, not_checked, not_checked_reason, closed_at, resolution, reopened,
-	accepted_until, accepted_since, exception_id, work_state, work_at, owner, note, ticket_url, due_at, due_rule, due_days, facet`
-const findingValueCount = 36
+	accepted_until, accepted_since, exception_id, work_state, work_at, owner, note, ticket_url, due_at, due_rule, due_days, origin, approved_by, exception, facet`
+const findingValueCount = 39
 const eventValues = "finding, at, kind, cause, scan, content_version, by_actor, before_json, after_json, work_json, reason"
-const spanValues = "finding, machine, episode, episode_at, cause, start_at, end_at, verdict, priority_rank, kev, accepted, start_scan, end_scan, end_reason, begins, closing, start_day, end_day, facet"
+const spanValues = "finding, machine, episode, episode_at, cause, start_at, end_at, verdict, priority_rank, kev, accepted, start_scan, end_scan, end_reason, begins, closing, start_day, end_day, origin, facet"
 
 // findingRows are the rows of new findings and of results, table by table.
 type findingRows struct {
@@ -151,7 +151,7 @@ func newFindingRows() *findingRows {
 	return &findingRows{
 		findings: rows{insert: "INSERT INTO findings (seq, id, machine, detection, first_seen_at, " + findingValues + ")", width: 5 + findingValueCount},
 		events:   rows{insert: "INSERT INTO finding_events (" + eventValues + ")", width: 11},
-		spans:    rows{insert: "INSERT INTO finding_spans (" + spanValues + ")", width: 19},
+		spans:    rows{insert: "INSERT INTO finding_spans (" + spanValues + ")", width: 20},
 	}
 }
 
@@ -297,6 +297,9 @@ func (t *tx) valuesOfFinding(ctx context.Context, f core.Finding) ([]any, error)
 	if f.Work.State == "" {
 		f.Work.State = core.WorkNone
 	}
+	if f.Origin == "" {
+		f.Origin = core.OriginDetection
+	}
 	if f.OpenedAt.IsZero() {
 		f.OpenedAt = f.FirstSeenAt
 	}
@@ -313,12 +316,16 @@ func (t *tx) valuesOfFinding(ctx context.Context, f core.Finding) ([]any, error)
 	if !known || !listed {
 		return nil, errors.New("a finding is written before learnNames was called")
 	}
+	exception := noException
+	if f.ExceptionID != "" {
+		exception = exceptionNumber(f.ExceptionKind)
+	}
 	return []any{
-		string(f.State), string(f.Verdict), string(f.Basis), string(f.Severity), string(f.Priority), max(f.Priority.Rank(), 0), core.Urgency(f.Verdict, f.Priority, f.KEV),
+		string(f.State), string(f.Verdict), string(f.Basis), string(f.Severity), string(f.Priority), max(f.Priority.Rank(), 0), core.Urgency(f.Shown(), f.Priority, f.KEV),
 		string(f.Tier), f.Reviewed, f.KEV, pkg, f.InstalledVersion, f.FixedVersion, fix, missingFacts, f.DetectionSHA256,
 		ms(f.OpenedAt), ms(f.LastSeenAt), scan, f.NotChecked, f.NotCheckedReason, ms(f.ClosedAt), string(f.Resolution), f.Reopened,
 		ms(f.AcceptedUntil), ms(f.AcceptedSince), null(f.ExceptionID), string(f.Work.State), ms(f.Work.StateAt), f.Work.Owner, f.Work.Note, f.Work.TicketURL,
-		ms(f.DueAt), f.DueRule, f.DueDays, facetOf(f.Verdict, f.Priority, f.KEV, f.Reviewed),
+		ms(f.DueAt), f.DueRule, f.DueDays, string(f.Origin), f.ApprovedBy, exception, facetOf(f.Shown(), f.Priority, f.KEV, f.Reviewed, exception),
 	}, nil
 }
 
@@ -405,7 +412,7 @@ type spanRow struct {
 	core.FindingSpan
 }
 
-const spanColumns = "seq, episode, episode_at, cause, start_at, end_at, verdict, priority_rank, kev, accepted, start_scan, end_scan, end_reason"
+const spanColumns = "seq, episode, episode_at, cause, start_at, end_at, verdict, priority_rank, kev, accepted, start_scan, end_scan, end_reason, origin"
 
 // numberText reads a number that can be NULL as text.
 type numberText struct{ dest *string }
@@ -450,10 +457,10 @@ func (s spanEnd) Scan(src any) error {
 
 func scanSpan(row scanner) (spanRow, error) {
 	var s spanRow
-	var rank int
-	err := row.Scan(&s.seq, &s.Episode, at{&s.EpisodeAt}, &s.Cause, at{&s.StartAt}, spanEnd{&s.EndAt}, &s.Verdict, &rank, &s.KEV, &s.Accepted,
-		numberText{&s.StartScan}, numberText{&s.EndScan}, &s.EndReason)
-	s.Priority = levelOfRank(rank)
+	var rank, exception int
+	err := row.Scan(&s.seq, &s.Episode, at{&s.EpisodeAt}, &s.Cause, at{&s.StartAt}, spanEnd{&s.EndAt}, &s.Verdict, &rank, &s.KEV, &exception,
+		numberText{&s.StartScan}, numberText{&s.EndScan}, &s.EndReason, &s.Origin)
+	s.Priority, s.Accepted, s.FalseAlarm = levelOfRank(rank), exception != noException, exception == falseAlarm
 	return s, err
 }
 
@@ -521,8 +528,8 @@ func valuesOfSpan(finding, machine int64, s core.FindingSpan) []any {
 	if !s.EndAt.IsZero() {
 		end = ms(s.EndAt)
 	}
-	return []any{finding, machine, s.Episode, ms(s.EpisodeAt), string(s.Cause), ms(s.StartAt), end, string(s.Verdict), max(s.Priority.Rank(), 0), s.KEV, s.Accepted,
-		textNumber(s.StartScan), textNumber(s.EndScan), string(s.EndReason), begins(s), closing(s.EndReason), dayOf(ms(s.StartAt)), dayOf(end), facetOf(s.Verdict, s.Priority, s.KEV, s.Accepted)}
+	return []any{finding, machine, s.Episode, ms(s.EpisodeAt), string(s.Cause), ms(s.StartAt), end, string(s.Verdict), max(s.Priority.Rank(), 0), s.KEV, spanException(s),
+		textNumber(s.StartScan), textNumber(s.EndScan), string(s.EndReason), begins(s), closing(s.EndReason), dayOf(ms(s.StartAt)), dayOf(end), string(s.Origin), facetOf(core.ShownVerdict(s.Verdict, s.Origin), s.Priority, s.KEV, false, spanException(s))}
 }
 
 func (t *tx) RebuildSpans(ctx context.Context) (int, error) {

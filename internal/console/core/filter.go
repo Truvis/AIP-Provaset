@@ -65,7 +65,7 @@ func ParseFindingFilter(q url.Values, ignore ...string) (FindingFilter, error) {
 	var f FindingFilter
 	p := filterParser{q: q}
 	list(&p, "state", &f.States, FindingStates())
-	list(&p, "verdict", &f.Verdicts, listedVerdicts())
+	list(&p, "verdict", &f.Verdicts, ShownVerdicts())
 	list(&p, "priority", &f.Priorities, model.Levels())
 	list(&p, "work", &f.Work, WorkStates())
 	list(&p, "fix_kind", &f.FixKinds, FixKinds())
@@ -144,10 +144,6 @@ func ParseMachineFilter(q url.Values, ignore ...string) (MachineFilter, error) {
 	p.flag("read_less", &less)
 	f.ReadLess = less != nil && *less
 	return f, p.done(ignore)
-}
-
-func listedVerdicts() []model.Verdict {
-	return slices.DeleteFunc(model.Verdicts(), func(v model.Verdict) bool { return !v.Listed() })
 }
 
 func addAll[T ~string](q url.Values, name string, values []T) {

@@ -44,8 +44,32 @@ type HostKey struct {
 	State       HostKeyState `json:"state"`
 	FirstSeenAt time.Time    `json:"first_seen_at"`
 	LastSeenAt  time.Time    `json:"last_seen_at"`
-	DecidedBy   Actor        `json:"decided_by,omitzero"`
-	DecidedAt   time.Time    `json:"decided_at,omitzero"`
+	// Compared is what somebody found who compared the fingerprint with one
+	// from the machine itself, nil when nobody did.
+	Compared  *KeyComparison `json:"compared,omitempty"`
+	DecidedBy Actor          `json:"decided_by,omitzero"`
+	DecidedAt time.Time      `json:"decided_at,omitzero"`
+	// Reason is why a changed key was trusted that nobody had compared.
+	Reason string `json:"reason,omitempty"`
+}
+
+// KeyComparison is the result of comparing a key with a fingerprint that a
+// person got in another way than over the network. An operator can make it, so
+// that the admin who approves a changed key sees it.
+type KeyComparison struct {
+	Match bool      `json:"match"`
+	By    Actor     `json:"by"`
+	At    time.Time `json:"at"`
+}
+
+// ChangedKey is the approval of a changed host key.
+type ChangedKey struct {
+	// Fingerprint is the one the user saw.
+	Fingerprint string
+	History     HistoryChoice
+	// Reason is required when no comparison says that the key is the right
+	// one.
+	Reason string
 }
 
 // HistoryChoice says what happens to the findings of a machine whose host key
@@ -81,7 +105,12 @@ type HostKeys interface {
 	// admin and a fresh proof of identity. When the machine was rebuilt, the
 	// person decides whether the history goes on. It returns the id of the
 	// machine that has the key now, which is a new one after HistoryNew.
-	ApproveChanged(ctx context.Context, p Principal, keyID, fingerprint string, history HistoryChoice) (machineID string, err error)
+	ApproveChanged(ctx context.Context, p Principal, keyID string, in ChangedKey) (machineID string, err error)
+	// Compare compares waiting keys with text that a person pasted: one
+	// fingerprint, or lines as ssh-keygen -l and ssh-keyscan print them. It
+	// stores the result with each key and returns those it could compare.
+	// keyID limits it to one key, "" means all that wait. Needs operator.
+	Compare(ctx context.Context, p Principal, keyID, text string) ([]HostKey, error)
 	// Reject refuses a key for good. Needs operator.
 	Reject(ctx context.Context, p Principal, keyID string) error
 	// Verify is what a connection asks before it authenticates. It returns
@@ -110,5 +139,7 @@ type HostKeyWriter interface {
 	// as pending, with the given id. It returns the stored row and whether it
 	// is new.
 	SeeHostKey(ctx context.Context, k HostKey) (HostKey, bool, error)
-	DecideHostKey(ctx context.Context, id string, state HostKeyState, by Actor, at time.Time) error
+	DecideHostKey(ctx context.Context, id string, state HostKeyState, reason string, by Actor, at time.Time) error
+	// CompareHostKey stores a comparison. A decided key keeps the one it had.
+	CompareHostKey(ctx context.Context, id string, c KeyComparison) error
 }

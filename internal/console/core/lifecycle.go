@@ -22,6 +22,10 @@ type DetectionResult struct {
 	// was not evaluated, and Reason says why.
 	Finding *model.Finding
 	Reason  string
+	// Origin is OriginFeed for a result that comes from version data. "" means
+	// OriginDetection. ApprovedBy is who approved the batch of rows.
+	Origin     Origin
+	ApprovedBy string
 }
 
 // MachineResult is what a scan says about one machine.
@@ -194,7 +198,7 @@ func ApplyScan(m Machine, current map[string]Finding, res MachineResult, stamp S
 	}
 	for id, r := range results {
 		if _, known := current[id]; !known && r.Finding != nil && r.Finding.Verdict.Listed() {
-			out = append(out, s.open(id, r.Finding, newID()))
+			out = append(out, s.open(id, r, newID()))
 		}
 	}
 	slices.SortFunc(out, func(a, b FindingChange) int { return strings.Compare(a.Finding.DetectionID, b.Finding.DetectionID) })
@@ -209,10 +213,10 @@ func (s scanned) entry(id string) (ContentEntry, bool) {
 }
 
 // open makes a new finding.
-func (s scanned) open(detectionID string, f *model.Finding, id string) FindingChange {
+func (s scanned) open(detectionID string, r DetectionResult, id string) FindingChange {
 	n := Finding{ID: id, Machine: s.machine.Ref(), DetectionID: detectionID, State: FindingOpen, FirstSeenAt: s.At, OpenedAt: s.At,
 		Work: Work{State: WorkNone}, Owner: s.machine.Owner}
-	s.take(&n, f)
+	s.take(&n, r)
 	s.Policy.SetDue(&n, s.machine, s.At)
 	cause, reason := CauseMachine, ""
 	if s.Previous == nil {
@@ -221,7 +225,7 @@ func (s scanned) open(detectionID string, f *model.Finding, id string) FindingCh
 		// Not evaluated then, or another version of the detection was.
 		cause = CauseContent
 	}
-	return FindingChange{Finding: n, New: true, Result: f, Events: []FindingEvent{s.event(EventOpened, cause, nil, n, reason)}}
+	return FindingChange{Finding: n, New: true, Result: r.Finding, Events: []FindingEvent{s.event(EventOpened, cause, nil, n, reason)}}
 }
 
 // next applies one result to a finding that exists.
@@ -236,7 +240,7 @@ func (s scanned) next(cur Finding, r DetectionResult) (FindingChange, bool) {
 		}
 		change.Finding.NotChecked, change.Finding.NotCheckedReason = true, r.Reason
 	case r.Finding.Verdict.Listed():
-		s.seen(&change, r.Finding)
+		s.seen(&change, r)
 		was := cur
 		was.LastSeenAt, was.LastScanID = s.At, s.ScanID
 		change.OnlySeen = len(change.Events) == 0 && reflect.DeepEqual(was, change.Finding)
@@ -290,11 +294,11 @@ func CoverFinding(f Finding, x Exception, by Actor, at time.Time) FindingChange 
 
 // seen applies a listed verdict: an update, or the return of a finding that
 // was resolved or retired.
-func (s scanned) seen(c *FindingChange, f *model.Finding) {
-	cur := c.Finding
+func (s scanned) seen(c *FindingChange, r DetectionResult) {
+	cur, f := c.Finding, r.Finding
 	before := cur.Snapshot(s.At)
 	n := &c.Finding
-	s.take(n, f)
+	s.take(n, r)
 	c.Result = f
 	cause := s.cause(cur, n, f)
 
@@ -402,7 +406,12 @@ func (s scanned) close(c *FindingChange) {
 }
 
 // take copies the result of a scan into the row.
-func (s scanned) take(n *Finding, f *model.Finding) {
+func (s scanned) take(n *Finding, r DetectionResult) {
+	f := r.Finding
+	n.Origin, n.ApprovedBy = r.Origin, r.ApprovedBy
+	if n.Origin == "" {
+		n.Origin = OriginDetection
+	}
 	entry, listed := s.entry(n.DetectionID)
 	n.Title = f.Title
 	n.Verdict, n.Basis = f.Verdict, f.Basis

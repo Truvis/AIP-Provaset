@@ -11,19 +11,22 @@ import (
 type CadenceKind string
 
 const (
-	CadenceHours     CadenceKind = "every_hours"
-	CadenceDaily     CadenceKind = "daily"
-	CadenceWeekly    CadenceKind = "weekly"
-	CadenceMonthly   CadenceKind = "monthly"
-	CadenceQuarterly CadenceKind = "quarterly" // January, April, July and October
+	CadenceHours   CadenceKind = "every_hours"
+	CadenceDaily   CadenceKind = "daily"
+	CadenceWeekly  CadenceKind = "weekly"
+	CadenceMonthly CadenceKind = "monthly"
+	// CadenceMonthlyWeekday is a weekday of the month, "the first Sunday".
+	CadenceMonthlyWeekday CadenceKind = "monthly_weekday"
+	CadenceQuarterly      CadenceKind = "quarterly" // January, April, July and October
 )
 
 // CadenceKinds returns every kind.
 func CadenceKinds() []CadenceKind {
-	return []CadenceKind{CadenceHours, CadenceDaily, CadenceWeekly, CadenceMonthly, CadenceQuarterly}
+	return []CadenceKind{CadenceHours, CadenceDaily, CadenceWeekly, CadenceMonthly, CadenceMonthlyWeekday, CadenceQuarterly}
 }
 
-// LastDay is the Cadence.Day that means the last day of the month.
+// LastDay is the Cadence.Day that means the last day of the month, and the
+// Cadence.Week that means the last such weekday.
 const LastDay = -1
 
 // TimeOfDay is a local time, "07:30".
@@ -67,8 +70,12 @@ type Cadence struct {
 	// Hours is for every_hours: 1 to 23. The hours count from midnight in
 	// Zone, so that "every 6 hours" is 0, 6, 12 and 18 o'clock.
 	Hours int `json:"hours,omitempty"`
-	// Weekdays are for weekly, at least one.
+	// Weekdays are for weekly, at least one, and for monthly_weekday exactly
+	// one.
 	Weekdays []time.Weekday `json:"weekdays,omitempty"`
+	// Week is for monthly_weekday: 1 for the first such weekday of the month to
+	// 4 for the fourth, or LastDay. A fifth one does not exist in every month.
+	Week int `json:"week,omitempty"`
 	// Day is the day of the month for monthly and quarterly: 1 to 28, or
 	// LastDay.
 	Day int `json:"day,omitempty"`
@@ -80,42 +87,51 @@ type Cadence struct {
 	Zone string `json:"zone,omitempty"`
 }
 
-// Check reports the first problem of the cadence.
+// Check reports every problem of the cadence.
 func (c Cadence) Check() error {
+	var p Problems
 	if !slices.Contains(CadenceKinds(), c.Kind) {
 		return Invalidf("cadence", "Pick every few hours, daily, weekly, monthly or quarterly.")
 	}
 	switch c.Kind {
 	case CadenceHours:
 		if c.Hours < 1 || c.Hours > 23 {
-			return Invalidf("hours", "The number of hours must be from 1 to 23.")
+			p.Addf("hours", "The number of hours must be from 1 to 23.")
 		}
-	case CadenceWeekly:
+	case CadenceWeekly, CadenceMonthlyWeekday:
 		seen := map[time.Weekday]bool{}
 		for _, d := range c.Weekdays {
 			if d < time.Sunday || d > time.Saturday || seen[d] {
-				return Invalidf("weekdays", "Pick days of the week, each once.")
+				p.Addf("weekdays", "Pick days of the week, each once.")
 			}
 			seen[d] = true
 		}
 		if len(seen) == 0 {
-			return Invalidf("weekdays", "Pick at least one day of the week.")
+			p.Addf("weekdays", "Pick at least one day of the week.")
+		}
+		if c.Kind == CadenceMonthlyWeekday {
+			if len(seen) > 1 {
+				p.Addf("weekdays", "Pick one day of the week.")
+			}
+			if c.Week != LastDay && (c.Week < 1 || c.Week > 4) {
+				p.Addf("week", "Pick the first, second, third, fourth or last one of the month.")
+			}
 		}
 	case CadenceMonthly, CadenceQuarterly:
 		if c.Day != LastDay && (c.Day < 1 || c.Day > 28) {
-			return Invalidf("day", "Pick a day from 1 to 28, or the last day of the month.")
+			p.Addf("day", "Pick a day from 1 to 28, or the last day of the month.")
 		}
 	}
 	if !(TimeOfDay{c.Hour, c.Minute}).Valid() {
-		return Invalidf("time", "The time must be from 00:00 to 23:59.")
+		p.Addf("time", "The time must be from 00:00 to 23:59.")
 	}
 	if c.Zone == "" || c.Zone == "Local" {
-		return Invalidf("zone", "Name a time zone, for example Europe/Berlin or UTC.")
+		p.Addf("zone", "Name a time zone, for example Europe/Berlin or UTC.")
 	}
 	if _, err := time.LoadLocation(c.Zone); err != nil {
-		return Invalidf("zone", "There is no time zone %q.", Visible(c.Zone, 60))
+		p.Addf("zone", "There is no time zone %q.", Visible(c.Zone, 60))
 	}
-	return nil
+	return p.Err()
 }
 
 // Schedule starts scans again and again.

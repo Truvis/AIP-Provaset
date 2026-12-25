@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"io"
+	"slices"
 	"time"
 
 	"provaset/internal/model"
@@ -19,6 +20,9 @@ const (
 	// is in the future, so it comes back at the right moment even when the
 	// console was down.
 	FindingAccepted FindingState = "accepted"
+	// FindingFalseAlarm is an open finding that somebody called a false alarm.
+	// Like "accepted" it is never stored, and it is counted on its own.
+	FindingFalseAlarm FindingState = "false_alarm"
 	// FindingResolved: a scan evaluated the detection and it no longer applies.
 	FindingResolved FindingState = "resolved"
 	// FindingRetired: the detection left the content. This is not a fix.
@@ -31,7 +35,46 @@ const (
 // FindingStates returns every state that a user sees, in the order a page
 // lists them.
 func FindingStates() []FindingState {
-	return []FindingState{FindingOpen, FindingAccepted, FindingResolved, FindingRetired}
+	return []FindingState{FindingOpen, FindingAccepted, FindingFalseAlarm, FindingResolved, FindingRetired}
+}
+
+// Origin says what a finding rests on.
+type Origin string
+
+const (
+	// OriginDetection: a detection that somebody wrote for this flaw. It looks
+	// at settings, or its author found that no setting matters.
+	OriginDetection Origin = "detection"
+	// OriginFeed: a row of version data. Nobody looked at settings.
+	OriginFeed Origin = "feed"
+)
+
+// ExposedByVersion is what pages, lists, filters, numbers, reports and notices
+// show for a finding of OriginFeed with the verdict exposed (decision U1). It
+// is no verdict of the engine: Finding.Verdict never has it.
+const ExposedByVersion model.Verdict = "exposed_by_version"
+
+// ShownVerdict is a verdict as it is shown and counted.
+func ShownVerdict(v model.Verdict, o Origin) model.Verdict {
+	if v == model.VerdictExposed && o == OriginFeed {
+		return ExposedByVersion
+	}
+	return v
+}
+
+// ShownVerdicts are the verdicts that an open finding can show, the most
+// urgent first.
+func ShownVerdicts() []model.Verdict {
+	var out []model.Verdict
+	for _, v := range model.Verdicts() {
+		if v.Listed() {
+			out = append(out, v)
+		}
+		if v == model.VerdictExposed {
+			out = append(out, ExposedByVersion)
+		}
+	}
+	return out
 }
 
 // Resolution says why a finding was resolved.
@@ -61,10 +104,10 @@ type Finding struct {
 	DetectionID string     `json:"detection_id"`
 	Title       string     `json:"title"`
 	// State is open, resolved, retired or removed as stored. Status has
-	// "accepted" too.
+	// "accepted" and "false_alarm" too.
 	State FindingState `json:"-"`
-	// Status is what pages, API and reports show: State, or "accepted" while
-	// an exception is in force. The store fills it for the moment of the
+	// Status is what pages, API and reports show: State, or "accepted" or
+	// "false_alarm" while an exception is in force. The store fills it for the moment of the
 	// query.
 	Status FindingState `json:"state"`
 	// Verdict, Basis and the fields below are those of the last scan that
@@ -76,6 +119,11 @@ type Finding struct {
 	Tier     model.Tier    `json:"tier"`
 	Reviewed bool          `json:"reviewed"`
 	KEV      bool          `json:"kev"`
+	// Origin says whether a detection of its own or a row of version data made
+	// the finding. ApprovedBy is who approved the batch of rows, for
+	// OriginFeed. That is not a review.
+	Origin     Origin `json:"origin"`
+	ApprovedBy string `json:"approved_by,omitempty"`
 	// Package is the installed binary package or the product. Fix has the
 	// package of the version row, which is the source package for most
 	// distributions, and says what ends the finding.
@@ -145,27 +193,29 @@ func (f Finding) Accepted(now time.Time) bool {
 
 // StatusAt is the state to show at now.
 func (f Finding) StatusAt(now time.Time) FindingState {
-	if f.Accepted(now) {
-		return FindingAccepted
+	switch {
+	case !f.Accepted(now):
+		return f.State
+	case f.ExceptionKind == ExceptionFalseAlarm:
+		return FindingFalseAlarm
 	}
-	return f.State
+	return FindingAccepted
 }
 
+// Shown is the verdict to show and to count.
+func (f Finding) Shown() model.Verdict { return ShownVerdict(f.Verdict, f.Origin) }
+
 // Urgency orders open findings: known exploited ones first unless the machine
-// was found not to be exposed, then by verdict, then by priority. A higher
-// number is more urgent. The store keeps the value in a column, so a list can
+// was found not to be exposed, then by shown verdict, then by priority. A
+// higher number is more urgent. The store keeps the value in a column, so a list can
 // be sorted without computing it.
 func Urgency(v model.Verdict, priority model.Level, kev bool) int {
-	verdicts := model.Verdicts()
-	n := 0
-	for i, x := range verdicts {
-		if x == v {
-			n = (len(verdicts) - i) * 10
-		}
-	}
-	if n == 0 || !v.Listed() {
+	verdicts := ShownVerdicts()
+	i := slices.Index(verdicts, v)
+	if i < 0 {
 		return 0
 	}
+	n := (len(verdicts) - i) * 10
 	n += max(priority.Rank(), 0)
 	if kev && v != model.VerdictAffectedNotExposed {
 		n += 100
@@ -236,9 +286,13 @@ const ReasonFirstScan = "first_scan"
 // FindingSnapshot is what the history keeps of a finding before and after a
 // change. The spans of a finding follow from its snapshots alone.
 type FindingSnapshot struct {
-	State            FindingState  `json:"state"`
-	Episode          int           `json:"episode"`
+	State   FindingState `json:"state"`
+	Episode int          `json:"episode"`
+	// Accepted is true under any exception, FalseAlarm when it is one of that
+	// kind.
 	Accepted         bool          `json:"accepted,omitempty"`
+	FalseAlarm       bool          `json:"false_alarm,omitempty"`
+	Origin           Origin        `json:"origin,omitempty"`
 	Verdict          model.Verdict `json:"verdict"`
 	Priority         model.Level   `json:"priority"`
 	KEV              bool          `json:"kev"`
@@ -249,8 +303,11 @@ type FindingSnapshot struct {
 // Snapshot returns the parts of the finding that the history follows, as they
 // are at the given moment.
 func (f Finding) Snapshot(at time.Time) FindingSnapshot {
+	if f.Origin == "" {
+		f.Origin = OriginDetection
+	}
 	return FindingSnapshot{
-		State: f.State, Episode: f.Episode(), Accepted: f.Accepted(at), Verdict: f.Verdict, Priority: f.Priority, KEV: f.KEV,
+		State: f.State, Episode: f.Episode(), Accepted: f.Accepted(at), FalseAlarm: f.Accepted(at) && f.ExceptionKind == ExceptionFalseAlarm, Origin: f.Origin, Verdict: f.Verdict, Priority: f.Priority, KEV: f.KEV,
 		InstalledVersion: f.InstalledVersion, FixedVersion: f.FixedVersion,
 	}
 }
@@ -288,9 +345,11 @@ type FindingChangeRow struct {
 // one field are alternatives, fields are combined. EncodeFindingFilter and
 // ParseFindingFilter turn it into the query of a URL and back.
 type FindingFilter struct {
-	// States holds open, accepted, resolved or retired. "open" does not
-	// include accepted findings.
-	States     []FindingState
+	// States holds open, accepted, false_alarm, resolved or retired. "open"
+	// does not include findings under an exception.
+	States []FindingState
+	// Verdicts are shown verdicts: "exposed" leaves out what is exposed by
+	// version.
 	Verdicts   []model.Verdict
 	Priorities []model.Level
 	// Machines are ids. Tags select the machines that have one of them.
@@ -351,7 +410,7 @@ type DetectionGroup struct {
 	KEV         bool        `json:"kev"`
 	Priority    model.Level `json:"priority"`
 	Machines    int         `json:"machines"`
-	// Verdicts counts the findings by verdict.
+	// Verdicts counts the findings by shown verdict.
 	Verdicts map[model.Verdict]int `json:"verdicts"`
 }
 
@@ -364,7 +423,8 @@ type MachineGroup struct {
 	Priority model.Level           `json:"priority"`
 }
 
-// FindingCount is the number of findings with the same key values.
+// FindingCount is the number of findings with the same key values. Verdict is
+// the shown one.
 type FindingCount struct {
 	Status   FindingState  `json:"state"`
 	Verdict  model.Verdict `json:"verdict"`

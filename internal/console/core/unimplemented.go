@@ -470,8 +470,13 @@ func (UnimplementedHostKeys) ApproveFirst(context.Context, Principal, string, st
 	return
 }
 
-func (UnimplementedHostKeys) ApproveChanged(context.Context, Principal, string, string, HistoryChoice) (_ string, err error) {
+func (UnimplementedHostKeys) ApproveChanged(context.Context, Principal, string, ChangedKey) (_ string, err error) {
 	err = NotImplemented("HostKeys.ApproveChanged")
+	return
+}
+
+func (UnimplementedHostKeys) Compare(context.Context, Principal, string, string) (_ []HostKey, err error) {
+	err = NotImplemented("HostKeys.Compare")
 	return
 }
 

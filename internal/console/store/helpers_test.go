@@ -138,7 +138,7 @@ func addMachine(t testing.TB, s *Store, name string, tags ...string) core.Machin
 
 func newFinding(m core.Machine, detection string, v model.Verdict, p model.Level) core.Finding {
 	return core.Finding{ID: core.NewID(), Machine: m.Ref(), DetectionID: detection, Title: "Title of " + detection, State: core.FindingOpen, Status: core.FindingOpen,
-		Verdict: v, Basis: model.BasisConditionMet, Severity: p, Priority: p, Tier: model.TierT3, Package: "openssh-server",
+		Verdict: v, Origin: core.OriginDetection, Basis: model.BasisConditionMet, Severity: p, Priority: p, Tier: model.TierT3, Package: "openssh-server",
 		InstalledVersion: "1.0", FixedVersion: "1.5", FirstSeenAt: now, OpenedAt: now, LastSeenAt: now, Work: core.Work{State: core.WorkNone},
 		Fix: core.Fix{Kind: core.FixUpdate, Ecosystem: model.EcosystemDeb, Distro: "debian", Release: "12", Package: "openssh"}}
 }
@@ -173,10 +173,15 @@ func history(f core.Finding) core.FindingChange {
 // accept covers findings with an exception of their own.
 func accept(t testing.TB, s *Store, until time.Time, fs ...core.Finding) []core.Exception {
 	t.Helper()
+	return except(t, s, core.ExceptionAcceptedRisk, until, fs...)
+}
+
+func except(t testing.TB, s *Store, kind core.ExceptionKind, until time.Time, fs ...core.Finding) []core.Exception {
+	t.Helper()
 	var out []core.Exception
 	update(t, s, func(tx core.Tx) error {
 		for _, f := range fs {
-			x := core.Exception{ID: core.NewID(), Kind: core.ExceptionAcceptedRisk, Scope: core.ScopeFinding, FindingID: f.ID, Reason: "behind a firewall", CreatedBy: anna, CreatedAt: s.now(), ExpiresAt: until}
+			x := core.Exception{ID: core.NewID(), Kind: kind, Scope: core.ScopeFinding, FindingID: f.ID, Reason: "behind a firewall", CreatedBy: anna, CreatedAt: s.now(), ExpiresAt: until}
 			if n, err := tx.InsertException(ctx, x); err != nil || n != 1 {
 				t.Errorf("the exception covers %d findings: %v", n, err)
 			}

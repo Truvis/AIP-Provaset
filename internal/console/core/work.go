@@ -68,23 +68,23 @@ func (c *WorkChange) Check() error {
 	if c.Empty() {
 		return Invalidf("", "Nothing was chosen to change.")
 	}
+	var p Problems
 	if c.State != nil && !(*c.State == WorkNone || *c.State == WorkInProgress || *c.State == WorkReportedFixed) {
-		return Invalidf("work", "The work state is none, in_progress or reported_fixed.")
+		p.Addf("work", "The work state is none, in_progress or reported_fixed.")
 	}
-	if err := checkOwner(c.Owner); err != nil {
-		return err
-	}
+	p.Add(checkOwner(c.Owner))
 	if c.Note != nil && utf8.RuneCountInString(*c.Note) > MaxNotes {
-		return Invalidf("note", "A note has at most %d characters.", MaxNotes)
+		p.Addf("note", "A note has at most %d characters.", MaxNotes)
 	}
 	if c.TicketURL != nil && *c.TicketURL != "" {
 		link, ok := SafeLink(strings.TrimSpace(*c.TicketURL))
 		if !ok || len(link) > MaxTicketURL {
-			return Invalidf("ticket_url", "A ticket link starts with https:// and has at most %d characters.", MaxTicketURL)
+			p.Addf("ticket_url", "A ticket link starts with https:// and has at most %d characters.", MaxTicketURL)
+		} else {
+			c.TicketURL = &link
 		}
-		c.TicketURL = &link
 	}
-	return nil
+	return p.Err()
 }
 
 // checkOwner trims an owner and checks its length and characters.
@@ -170,6 +170,9 @@ type SelectionPreview struct {
 	Findings int `json:"findings"`
 	Open     int `json:"open"`
 	Machines int `json:"machines"`
+	// Detections is how many different ones the findings have. An exception
+	// takes findings of one detection only.
+	Detections int `json:"detections"`
 	// Accepted are covered by an exception already.
 	Accepted int `json:"accepted"`
 	KEV      int `json:"kev"`

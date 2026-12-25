@@ -17,7 +17,7 @@ type MachineIssue struct {
 // is exposed and needs work, which machines were not checked and why, how old
 // the content is.
 type Overview struct {
-	// Counts are the open and accepted findings.
+	// Counts are the open findings and those under an exception.
 	Counts []FindingCount `json:"counts"`
 	// Fixes are the most urgent updates, Overdue the number of findings whose
 	// target date has passed.

@@ -337,6 +337,12 @@ func TestCadence(t *testing.T) {
 		{Cadence{Kind: CadenceMonthly, Day: 28, Zone: "UTC"}, ""},
 		{Cadence{Kind: CadenceMonthly, Day: LastDay, Zone: "UTC"}, ""},
 		{Cadence{Kind: CadenceQuarterly, Day: 1, Zone: "UTC"}, ""},
+		{Cadence{Kind: CadenceMonthlyWeekday, Week: 1, Weekdays: []time.Weekday{sun}, Zone: "UTC"}, ""},
+		{Cadence{Kind: CadenceMonthlyWeekday, Week: LastDay, Weekdays: []time.Weekday{mon}, Zone: "UTC"}, ""},
+		{Cadence{Kind: CadenceMonthlyWeekday, Weekdays: []time.Weekday{mon}, Zone: "UTC"}, "week"},
+		{Cadence{Kind: CadenceMonthlyWeekday, Week: 5, Weekdays: []time.Weekday{mon}, Zone: "UTC"}, "week"},
+		{Cadence{Kind: CadenceMonthlyWeekday, Week: 2, Zone: "UTC"}, "weekdays"},
+		{Cadence{Kind: CadenceMonthlyWeekday, Week: 2, Weekdays: []time.Weekday{mon, sun}, Zone: "UTC"}, "weekdays"},
 		{Cadence{Zone: "UTC"}, "cadence"},
 		{Cadence{Kind: "hourly", Zone: "UTC"}, "cadence"},
 		{Cadence{Kind: CadenceHours, Zone: "UTC"}, "hours"},
@@ -362,6 +368,65 @@ func TestCadence(t *testing.T) {
 		case tc.field != "" && (err == nil || AsError(err).Field != tc.field):
 			t.Errorf("%+v: got %v, want a problem with %s", tc.c, err, tc.field)
 		}
+	}
+}
+
+// TestProblems: a person sees everything that is wrong with a form at once.
+func TestProblems(t *testing.T) {
+	fields := func(err error) string {
+		var out []string
+		for _, f := range AsError(err).FieldErrors() {
+			if f.Message == "" {
+				t.Errorf("no message for %q", f.Field)
+			}
+			out = append(out, f.Field)
+		}
+		return strings.Join(out, " ")
+	}
+	now := time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC)
+	long, link := strings.Repeat("x", MaxNotes+1), "javascript:x"
+	low, inside := Importance("x"), Reach("x")
+	for _, tc := range []struct {
+		name string
+		err  error
+		want string
+	}{
+		{"cadence", Cadence{Kind: CadenceWeekly, Hour: 24}.Check(), "weekdays time zone"},
+		{"policy", (&TargetPolicy{Rules: []TargetRule{{Name: "A"}, {Name: "a", Days: 1}}}).Check(), "rules.0.days rules.1.name"},
+		{"exception", NewException{Scope: ScopeAll}.Check(now), "kind detection_id reason expires_at"},
+		{"work", (&WorkChange{Note: &long, TicketURL: &link}).Check(), "note ticket_url"},
+		{"machine", CheckMachineDetails(&low, &inside, &long), "importance internet owner"},
+		{"one problem", Invalidf("name", "x"), "name"},
+		{"no field", Invalidf("", "x"), ""},
+	} {
+		if tc.err == nil || !errors.Is(tc.err, ErrInvalid) {
+			t.Errorf("%s: %v", tc.name, tc.err)
+			continue
+		}
+		if got := fields(tc.err); got != tc.want {
+			t.Errorf("%s: problems with %q, want %q", tc.name, got, tc.want)
+		}
+		if e, all := AsError(tc.err), AsError(tc.err).FieldErrors(); e.Field != all[0].Field || e.Message != all[0].Message {
+			t.Errorf("%s: the first problem is %q, and the list begins with %q", tc.name, e.Field, all[0].Field)
+		}
+	}
+	if len(Conflictf("x").FieldErrors()) != 0 {
+		t.Error("a conflict is no problem of a field")
+	}
+	var p Problems
+	if p.Err() != nil {
+		t.Error("no problems are an error")
+	}
+	p.Addf("a", "first")
+	p.Addf("a", "second")
+	p.Add(nil)
+	if e := AsError(p.Err()); e.Message != "first" || len(e.Fields) != 0 {
+		t.Errorf("a field keeps its first problem: %+v", e)
+	}
+	p.Add(Conflictf("taken"))
+	p.Addf("b", "third")
+	if !errors.Is(p.Err(), ErrConflict) {
+		t.Errorf("an error that is not about the input was lost: %v", p.Err())
 	}
 }
 
@@ -435,7 +500,7 @@ func TestLabels(t *testing.T) {
 		}
 		seen[s] = true
 	}
-	for _, v := range model.Verdicts() {
+	for _, v := range append(model.Verdicts(), ExposedByVersion) {
 		add(VerdictLabel(v))
 	}
 	for _, s := range append(FindingStates(), FindingRemoved) {
@@ -453,9 +518,6 @@ func TestLabels(t *testing.T) {
 	for _, k := range FixKinds() {
 		add(FixKindLabel(k))
 	}
-	for _, k := range ExceptionKinds() {
-		add(ExceptionKindLabel(k))
-	}
 	for _, r := range EndReasons() {
 		add(EndReasonLabel(r))
 	}
@@ -467,6 +529,10 @@ func TestLabels(t *testing.T) {
 	}
 	for _, k := range ErrorKinds() {
 		add(ErrorKindLabel(k))
+	}
+	clear(seen) // "False alarm" is a state and a kind of exception
+	for _, k := range ExceptionKinds() {
+		add(ExceptionKindLabel(k))
 	}
 }
 

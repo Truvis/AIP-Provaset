@@ -27,7 +27,7 @@ const (
 func stored(state FindingState, v model.Verdict, prio model.Level) Finding {
 	f := Finding{
 		ID: "f1", Machine: machine.Ref(), DetectionID: det, Title: "old title", State: state,
-		Verdict: v, Basis: model.BasisConditionMet, Severity: model.LevelHigh, Priority: prio,
+		Verdict: v, Origin: OriginDetection, Basis: model.BasisConditionMet, Severity: model.LevelHigh, Priority: prio,
 		Tier: model.TierT3, Package: "openssh-server", InstalledVersion: "1.0", FixedVersion: "1.5",
 		FirstSeenAt: t0, OpenedAt: t0, LastSeenAt: t0, LastScanID: "s0", DetectionSHA256: oldID, Work: Work{State: WorkNone},
 	}
@@ -679,10 +679,12 @@ func TestUrgency(t *testing.T) {
 	}{
 		{model.VerdictExposed, model.LevelCritical, true},
 		{model.VerdictExposed, model.LevelLow, true},
+		{ExposedByVersion, model.LevelCritical, true},
 		{model.VerdictPotential, model.LevelHigh, true},
 		{model.VerdictAffectedExposureUnknown, model.LevelMedium, true},
 		{model.VerdictExposed, model.LevelCritical, false},
 		{model.VerdictExposed, model.LevelUnknown, false},
+		{ExposedByVersion, model.LevelCritical, false},
 		{model.VerdictPotential, model.LevelCritical, false},
 		{model.VerdictAffectedExposureUnknown, model.LevelCritical, false},
 		{model.VerdictAffectedNotExposed, model.LevelCritical, true},
@@ -698,6 +700,76 @@ func TestUrgency(t *testing.T) {
 	}
 	if Urgency("nonsense", model.LevelCritical, true) != 0 {
 		t.Error("an unknown verdict must not be urgent")
+	}
+}
+
+// TestOrigin follows a finding that version data made until somebody writes a
+// detection for the flaw.
+func TestOrigin(t *testing.T) {
+	apply := func(cur map[string]Finding, r DetectionResult) FindingChange {
+		t.Helper()
+		out := ApplyScan(machine, cur, MachineResult{State: TargetCompleted, Results: []DetectionResult{r}}, stamp(det), func() string { return "f1" })
+		if len(out) != 1 {
+			t.Fatalf("%d changes", len(out))
+		}
+		return out[0]
+	}
+	exposed := result(model.VerdictExposed, model.LevelHigh, "1.0")
+	feed := DetectionResult{DetectionID: det, Finding: exposed, Origin: OriginFeed, ApprovedBy: "R. Lindqvist"}
+	c := apply(nil, feed)
+	f := c.Finding
+	if f.Verdict != model.VerdictExposed || f.Shown() != ExposedByVersion || f.Origin != OriginFeed || f.ApprovedBy != "R. Lindqvist" || c.Events[0].After.Origin != OriginFeed {
+		t.Errorf("new from version data: %+v", f)
+	}
+	if c = apply(map[string]Finding{det: f}, feed); !c.OnlySeen {
+		t.Errorf("the same answer is a change: %+v", c)
+	}
+
+	// An exception goes on: the verdict is the same.
+	f.ExceptionID, f.ExceptionKind, f.AcceptedSince, f.AcceptedUntil = "x", ExceptionAcceptedRisk, t0, t1.Add(time.Hour)
+	before := f.Snapshot(t0)
+	c = apply(map[string]Finding{det: f}, DetectionResult{DetectionID: det, Finding: exposed})
+	if got := c.Finding; got.Shown() != model.VerdictExposed || got.Origin != OriginDetection || got.ApprovedBy != "" || got.ExceptionID != "x" || kinds(c.Events) != "changed" {
+		t.Errorf("a detection took over: %s %+v", kinds(c.Events), got)
+	}
+	spans := RebuildSpans([]FindingEvent{{At: t0, Kind: EventOpened, After: before}, c.Events[0]})
+	if len(spans) != 2 || spans[0].Origin != OriginFeed || spans[1].Origin != OriginDetection || !spans[1].EpisodeAt.Equal(t0) {
+		t.Errorf("spans: %+v", spans)
+	}
+
+	// Only "exposed" is shown in another way, and rules for "exposed" hold.
+	for _, v := range model.Verdicts() {
+		if want := ShownVerdict(v, OriginFeed) != v; want != (v == model.VerdictExposed) || ShownVerdict(v, OriginDetection) != v {
+			t.Errorf("%s from version data is shown as %s", v, ShownVerdict(v, OriginFeed))
+		}
+	}
+	for v, want := range map[model.Verdict][2]bool{model.VerdictExposed: {true, true}, ExposedByVersion: {true, false}, model.VerdictPotential: {false, false}} {
+		for i, o := range []Origin{OriginFeed, OriginDetection} {
+			if got := (TargetRule{Verdicts: []model.Verdict{v}}).matches(Finding{Verdict: model.VerdictExposed, Origin: o}, machine); got != want[i] {
+				t.Errorf("a target for %s matches an exposed finding from %s: %v", v, o, got)
+			}
+		}
+	}
+	policy := TargetPolicy{Rules: []TargetRule{{Name: "a", Days: 1, Verdicts: ShownVerdicts()}}}
+	if err := policy.Check(); err != nil || len(ShownVerdicts()) != 6 {
+		t.Errorf("%v %v", ShownVerdicts(), err)
+	}
+}
+
+func TestStatus(t *testing.T) {
+	f := stored(FindingOpen, model.VerdictExposed, model.LevelHigh)
+	f.ExceptionID, f.AcceptedUntil = "x", t1
+	for kind, want := range map[ExceptionKind]FindingState{ExceptionAcceptedRisk: FindingAccepted, ExceptionFalseAlarm: FindingFalseAlarm} {
+		f.ExceptionKind = kind
+		if got := f.StatusAt(t0); got != want {
+			t.Errorf("%s: %s", kind, got)
+		}
+		if s := f.Snapshot(t0); !s.Accepted || s.FalseAlarm != (kind == ExceptionFalseAlarm) {
+			t.Errorf("%s: %+v", kind, s)
+		}
+		if s := f.Snapshot(t1); f.StatusAt(t1) != FindingOpen || s.Accepted || s.FalseAlarm {
+			t.Errorf("%s, over: %s %+v", kind, f.StatusAt(t1), s)
+		}
 	}
 }
 

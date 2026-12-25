@@ -413,7 +413,7 @@ func TestExceptionScopes(t *testing.T) {
 	if got := read(own); !got.EndedAt.Equal(now.Add(9*day)) || got.EndReason != core.EndExpired {
 		t.Errorf("the exception that ran out: %+v", got)
 	}
-	if f := status("prod-1", core.FindingAccepted); f.ExceptionID != all.ID || f.ExceptionKind != core.ExceptionFalseAlarm || !f.AcceptedSince.Equal(now.Add(9*day)) {
+	if f := status("prod-1", core.FindingFalseAlarm); f.ExceptionID != all.ID || f.ExceptionKind != core.ExceptionFalseAlarm || !f.AcceptedSince.Equal(now.Add(9*day)) {
 		t.Errorf("nobody took over: %+v", f)
 	}
 
@@ -620,6 +620,9 @@ func TestTrend(t *testing.T) {
 	for i := range 12 {
 		f := newFinding(extra, detectionID(i), model.VerdictExposed, model.LevelHigh)
 		f.KEV = i%3 == 0
+		if i%4 == 1 {
+			f.Origin = core.OriginFeed
+		}
 		f.FirstSeenAt, f.OpenedAt = now.Add(-25*day), now.Add(-25*day)
 		change := history(f)
 		if i%2 == 0 {
@@ -631,6 +634,9 @@ func TestTrend(t *testing.T) {
 				at := now.Add(-time.Duration(step.days) * day)
 				before := f.Snapshot(at)
 				f.Verdict, f.Priority = step.verdict, step.priority
+				if step.days == 9 && i%4 == 0 {
+					f.Origin = core.OriginFeed // the detection was replaced by version data
+				}
 				change.Events = append(change.Events, core.FindingEvent{FindingID: f.ID, At: at, Kind: core.EventChanged, Cause: core.CauseContent, Before: &before, After: f.Snapshot(at)})
 			}
 			change.Finding = f
@@ -640,6 +646,7 @@ func TestTrend(t *testing.T) {
 	update(t, s, func(tx core.Tx) error { return tx.SaveFindings(ctx, changes, anna) })
 	c.t = now.Add(-6 * day)
 	xs := accept(t, s, now.Add(day), found[:6]...)
+	except(t, s, core.ExceptionFalseAlarm, now.Add(day), found[6:9]...)
 	c.t = now.Add(-3 * day)
 	update(t, s, func(tx core.Tx) error { return tx.EndException(ctx, xs[0].ID, core.EndRevoked, anna, c.t) })
 
@@ -661,7 +668,7 @@ func TestTrend(t *testing.T) {
 	yes := true
 	from, to := now.Add(-30*day), now.Add(-1*day)
 	for name, f := range map[string]core.SpanFilter{
-		"everything": {}, "exposed": {Verdicts: []model.Verdict{model.VerdictExposed}}, "high and low": {Priorities: []model.Level{model.LevelHigh, model.LevelLow}}, "kev": {KEV: &yes},
+		"everything": {}, "exposed": {Verdicts: []model.Verdict{model.VerdictExposed}}, "exposed by version": {Verdicts: []model.Verdict{core.ExposedByVersion}}, "high and low": {Priorities: []model.Level{model.LevelHigh, model.LevelLow}}, "kev": {KEV: &yes},
 		"a tag": {Scope: core.Scope{Tags: []string{"team-3"}}}, "a machine or an owner": {Scope: core.Scope{Machines: []string{machines[2].ID}, Owners: []string{"OWNER 4"}}},
 		"nobody": {Scope: core.Scope{Tags: []string{"none"}}},
 	} {
@@ -685,11 +692,13 @@ func TestTrend(t *testing.T) {
 			end := start.Add(day)
 			want := core.TrendPoint{Day: core.DayOf(start), Open: map[model.Level]int{}, Opened: map[core.Cause]int{}, Machines: p.Machines, Checked: p.Checked}
 			for _, x := range spans {
-				if !in(x.machine) || len(f.Verdicts) > 0 && !slices.Contains(f.Verdicts, x.Verdict) || len(f.Priorities) > 0 && !slices.Contains(f.Priorities, x.Priority) || f.KEV != nil && x.KEV != *f.KEV {
+				if !in(x.machine) || len(f.Verdicts) > 0 && !slices.Contains(f.Verdicts, core.ShownVerdict(x.Verdict, x.Origin)) || len(f.Priorities) > 0 && !slices.Contains(f.Priorities, x.Priority) || f.KEV != nil && x.KEV != *f.KEV {
 					continue
 				}
 				if x.StartAt.Before(end) && (x.EndAt.IsZero() || !x.EndAt.Before(end)) {
-					if x.Accepted {
+					if x.FalseAlarm {
+						want.FalseAlarms++
+					} else if x.Accepted {
 						want.Accepted++
 					} else {
 						want.Open[x.Priority]++
@@ -716,7 +725,7 @@ func TestTrend(t *testing.T) {
 			same(t, fmt.Sprintf("%s, day %d", name, i), p, want)
 		}
 		last := got[len(got)-1]
-		if name == "everything" && (last.Machines != 5 || last.Checked != 5 || got[0].Machines != 6 || last.Total() == 0 || last.Accepted != 5) {
+		if name == "everything" && (last.Machines != 5 || last.Checked != 5 || got[0].Machines != 6 || last.Total() == 0 || last.Accepted != 5 || last.FalseAlarms != 3) {
 			t.Errorf("machines: %+v", last)
 		}
 		if name == "nobody" && (last.Machines != 0 || last.Total() != 0) {
@@ -1032,48 +1041,64 @@ func TestQueueOrder(t *testing.T) {
 	same(t, "states", get(t, s, func(r core.Reader) (map[core.TargetState]int, error) { return r.CountScanTargets(ctx, night.ID) }), map[core.TargetState]int{core.TargetRunning: 1, core.TargetSkipped: 1})
 }
 
-// TestFacets compares the number that the tables compute with the one that Go
-// reads, for every combination.
+// TestFacets compares the number that Go makes, and that the tables check,
+// with the one that Go reads, for every combination.
 func TestFacets(t *testing.T) {
 	s, _ := newStore(t)
 	m := addMachine(t, s, "a")
-	seen := map[int]bool{}
 	var fs []core.Finding
-	for _, v := range facetVerdicts {
+	for _, v := range core.ShownVerdicts() {
 		for _, l := range model.Levels() {
 			for i := range 4 {
 				f := newFinding(m, fmt.Sprint("CVE-", len(fs)), v, l)
+				if v == core.ExposedByVersion {
+					f.Verdict, f.Origin = model.VerdictExposed, core.OriginFeed
+				}
 				f.KEV, f.Reviewed = i/2 == 1, i%2 == 1
 				fs = append(fs, f)
 			}
 		}
 	}
 	save(t, s, fs...)
-	accept(t, s, now.Add(day), fs[len(fs)-1])
-	check := func(table, flag string) {
+	third := len(fs) / 3
+	accept(t, s, now.Add(day), fs[:third]...)
+	except(t, s, core.ExceptionFalseAlarm, now.Add(day), fs[third:2*third]...)
+	seen := map[int]bool{}
+	check := func(table, reviewed, exception string) {
 		t.Helper()
 		type row struct {
-			code      int
-			verdict   model.Verdict
-			rank      int
-			kev, flag bool
+			code          int
+			verdict       model.Verdict
+			origin        core.Origin
+			rank          int
+			kev, reviewed bool
+			exception     int
 		}
 		rows := get(t, s, func(r core.Reader) ([]row, error) {
-			return all(ctx, r.(*tx), func(s scanner) (x row, err error) { return x, s.Scan(&x.code, &x.verdict, &x.rank, &x.kev, &x.flag) },
-				"SELECT facet, verdict, priority_rank, kev, "+flag+" FROM "+table)
+			return all(ctx, r.(*tx), func(s scanner) (x row, err error) {
+				return x, s.Scan(&x.code, &x.verdict, &x.origin, &x.rank, &x.kev, &x.reviewed, &x.exception)
+			}, "SELECT facet, verdict, origin, priority_rank, kev, "+reviewed+", "+exception+" FROM "+table)
 		})
+		kinds := map[int]int{}
 		for _, x := range rows {
 			seen[x.code] = true
-			if f := facet(x.code); f.verdict() != x.verdict || f.rank() != x.rank || f.kev() != x.kev || f.flag() != x.flag {
-				t.Errorf("%s: %+v is read as %s, %d, %v, %v", table, x, f.verdict(), f.rank(), f.kev(), f.flag())
+			kinds[x.exception]++
+			if f := facet(x.code); f.shown() != core.ShownVerdict(x.verdict, x.origin) || f.rank() != x.rank || f.kev() != x.kev || f.reviewed() != x.reviewed || f.exception() != x.exception {
+				t.Errorf("%s: %+v is read as %s, %d, %v, %v, %d", table, x, f.shown(), f.rank(), f.kev(), f.reviewed(), f.exception())
 			}
 		}
+		if kinds[noException] < third || kinds[acceptedRisk] != third || kinds[falseAlarm] != third {
+			t.Errorf("%s: %v", table, kinds)
+		}
 	}
-	check("findings", "reviewed")
-	if len(seen) != facets {
-		t.Errorf("%d different facets", len(seen))
+	check("findings", "reviewed", "exception")
+	if len(seen) != len(fs) || len(fs) != facets/3 {
+		t.Errorf("%d different facets of %d findings", len(seen), len(fs))
 	}
-	check("finding_spans", "accepted")
+	check("finding_spans", "0", "accepted")
+	if _, err := s.write.Exec("UPDATE findings SET facet = facet + 1 WHERE seq = 1"); err == nil {
+		t.Error("the table takes a wrong facet")
+	}
 	// The numbers of the causes are in the database for good.
 	if got := fmt.Sprint(core.Causes()); got != "[machine content access person mode]" {
 		t.Errorf("the order of the causes has changed: %s", got)
@@ -1102,10 +1127,10 @@ func TestNumbersFollowEveryChange(t *testing.T) {
 	}
 	save(t, s, fs...)
 	for _, q := range []string{
-		"UPDATE findings SET reviewed = 1, facet = facet + 1 WHERE seq IN (3, 4)",
+		"UPDATE findings SET reviewed = 1, facet = facet + 3 WHERE seq IN (3, 4)",
 		"UPDATE findings SET state = 'retired' WHERE seq = 4",
 		"UPDATE findings SET state = 'open' WHERE seq = 5",
-		"UPDATE finding_spans SET kev = 1, facet = facet + 2 WHERE finding < 5",
+		"UPDATE finding_spans SET kev = 1, facet = facet + 6 WHERE finding < 5",
 		"UPDATE finding_spans SET start_at = start_at - 86400000, start_day = start_day - 1",
 		"DELETE FROM findings WHERE seq IN (1, 3)",
 	} {

@@ -407,12 +407,17 @@ func (t *tx) MarkScanned(ctx context.Context, machineID string, mark core.ScanMa
 }
 
 const hostKeyFrom = "host_keys k JOIN machines m ON m.id = k.machine_id"
-const hostKeyColumns = "k.id, m.id, m.name, k.type, k.key, k.fingerprint, k.state, k.first_seen_at, k.last_seen_at, k.decided_by, k.decided_at"
+const hostKeyColumns = "k.id, m.id, m.name, k.type, k.key, k.fingerprint, k.state, k.first_seen_at, k.last_seen_at, k.decided_by, k.decided_at, k.reason, k.compared_json"
 
 func scanHostKey(row scanner) (core.HostKey, error) {
 	var k core.HostKey
-	return k, row.Scan(&k.ID, &k.Machine.ID, &k.Machine.Name, &k.Type, &k.Key, &k.Fingerprint, &k.State,
-		at{&k.FirstSeenAt}, at{&k.LastSeenAt}, fromJSON{&k.DecidedBy}, at{&k.DecidedAt})
+	var compared core.KeyComparison
+	err := row.Scan(&k.ID, &k.Machine.ID, &k.Machine.Name, &k.Type, &k.Key, &k.Fingerprint, &k.State,
+		at{&k.FirstSeenAt}, at{&k.LastSeenAt}, fromJSON{&k.DecidedBy}, at{&k.DecidedAt}, &k.Reason, fromJSON{&compared})
+	if !compared.At.IsZero() {
+		k.Compared = &compared
+	}
+	return k, err
 }
 
 func (t *tx) HostKey(ctx context.Context, id string) (core.HostKey, error) {
@@ -456,16 +461,27 @@ func (t *tx) SeeHostKey(ctx context.Context, k core.HostKey) (core.HostKey, bool
 	return stored, n == 0, err
 }
 
-func (t *tx) DecideHostKey(ctx context.Context, id string, state core.HostKeyState, by core.Actor, when time.Time) error {
+func (t *tx) DecideHostKey(ctx context.Context, id string, state core.HostKeyState, reason string, by core.Actor, when time.Time) error {
 	var machineID string
 	if err := t.db.QueryRowContext(ctx, "SELECT machine_id FROM host_keys WHERE id = ?", id).Scan(&machineID); err != nil {
 		return missing(err, "host key")
 	}
-	if err := t.change(ctx, "host key", "UPDATE host_keys SET state = ?, decided_by = ?, decided_at = ? WHERE id = ?",
-		string(state), actor(by), ms(when), id); err != nil {
+	if err := t.change(ctx, "host key", "UPDATE host_keys SET state = ?, decided_by = ?, decided_at = ?, reason = ? WHERE id = ?",
+		string(state), actor(by), ms(when), reason, id); err != nil {
 		return err
 	}
 	return t.sumHostKeys(ctx, machineID)
+}
+
+func (t *tx) CompareHostKey(ctx context.Context, id string, c core.KeyComparison) error {
+	n, err := t.exec(ctx, "UPDATE host_keys SET compared_json = ? WHERE id = ? AND state = 'pending'", asJSON{c}, id)
+	if err != nil || n > 0 {
+		return err
+	}
+	if _, err := t.HostKey(ctx, id); err != nil {
+		return err
+	}
+	return core.Conflictf("Somebody has decided about this host key already.")
 }
 
 // sumHostKeys derives machines.host_key from the keys of the machine.

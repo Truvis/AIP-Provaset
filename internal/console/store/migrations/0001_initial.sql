@@ -14,8 +14,9 @@
 --               the id. Findings, events and spans are the big tables, and a
 --               query over half a million rows compares numbers three times as
 --               fast as text.
---   facet       verdict, priority and two flags in one number, so that a filter
---               and a count look at one column.
+--   facet       verdict with origin, priority, two flags and the kind of
+--               exception in one number, so that a filter and a count look at
+--               one column.
 --   end_at, end_day   a span that lasts has the last moment of the year 9999,
 --               so that "open at time t" is one comparison.
 
@@ -131,6 +132,8 @@ CREATE TABLE host_keys (
     last_seen_at  INTEGER NOT NULL,
     decided_by    TEXT NOT NULL DEFAULT '',
     decided_at    INTEGER NOT NULL DEFAULT 0,
+    reason        TEXT NOT NULL DEFAULT '',
+    compared_json TEXT NOT NULL DEFAULT '',            -- {"match", "by", "at"}: somebody compared the fingerprint
     UNIQUE (machine_id, fingerprint)
 ) STRICT;
 CREATE INDEX host_keys_pending ON host_keys(first_seen_at, id) WHERE state = 'pending';
@@ -283,6 +286,9 @@ CREATE TABLE findings (
     accepted_until     INTEGER NOT NULL DEFAULT 0,     -- copy of the exception that covers it
     accepted_since     INTEGER NOT NULL DEFAULT 0,
     exception_id       TEXT REFERENCES exceptions(id),
+    exception          INTEGER NOT NULL DEFAULT 0 CHECK (exception IN (0, 1, 2)),   -- its kind: 1 accepted risk, 2 false alarm
+    origin             TEXT NOT NULL CHECK (origin IN ('detection', 'feed')),       -- a detection of its own, or a row of version data
+    approved_by        TEXT NOT NULL DEFAULT '',       -- who approved the batch of rows
     work_state         TEXT NOT NULL DEFAULT 'none' CHECK (work_state IN ('none', 'in_progress', 'reported_fixed')),
     work_at            INTEGER NOT NULL DEFAULT 0,
     owner              TEXT NOT NULL DEFAULT '' COLLATE NOCASE,   -- '': that of the machine
@@ -294,8 +300,8 @@ CREATE TABLE findings (
     -- See facets.go. A generated column would do, but SQLite does not take an
     -- index with one for a covering index.
     facet              INTEGER NOT NULL,
-    CHECK (facet = 24 * CASE verdict WHEN 'exposed' THEN 4 WHEN 'potential' THEN 3 WHEN 'affected_exposure_unknown' THEN 2
-        WHEN 'affected_not_exposed' THEN 1 ELSE 0 END + 4 * priority_rank + 2 * kev + reviewed)
+    CHECK (facet = 72 * CASE verdict WHEN 'exposed' THEN CASE origin WHEN 'feed' THEN 4 ELSE 5 END WHEN 'potential' THEN 3 WHEN 'affected_exposure_unknown' THEN 2
+        WHEN 'affected_not_exposed' THEN 1 ELSE 0 END + 12 * priority_rank + 6 * kev + 3 * reviewed + exception)
 ) STRICT;
 CREATE UNIQUE INDEX findings_id ON findings(id);
 CREATE UNIQUE INDEX findings_machine ON findings(machine, detection);
@@ -418,7 +424,8 @@ CREATE TABLE finding_spans (
     verdict        TEXT NOT NULL,
     priority_rank  INTEGER NOT NULL,
     kev            INTEGER NOT NULL,
-    accepted       INTEGER NOT NULL,
+    accepted       INTEGER NOT NULL CHECK (accepted IN (0, 1, 2)),   -- 1 accepted risk, 2 false alarm
+    origin         TEXT NOT NULL CHECK (origin IN ('detection', 'feed')),
     start_scan     INTEGER,
     end_scan       INTEGER,
     end_reason     TEXT NOT NULL DEFAULT '',
@@ -429,10 +436,10 @@ CREATE TABLE finding_spans (
     closing        INTEGER NOT NULL DEFAULT 0,
     start_day      INTEGER NOT NULL CHECK (start_day = start_at / 86400000),
     end_day        INTEGER NOT NULL CHECK (end_day = end_at / 86400000),
-    -- As in findings, with accepted in the place of reviewed.
+    -- As in findings, without reviewed.
     facet          INTEGER NOT NULL,
-    CHECK (facet = 24 * CASE verdict WHEN 'exposed' THEN 4 WHEN 'potential' THEN 3 WHEN 'affected_exposure_unknown' THEN 2
-        WHEN 'affected_not_exposed' THEN 1 ELSE 0 END + 4 * priority_rank + 2 * kev + accepted),
+    CHECK (facet = 72 * CASE verdict WHEN 'exposed' THEN CASE origin WHEN 'feed' THEN 4 ELSE 5 END WHEN 'potential' THEN 3 WHEN 'affected_exposure_unknown' THEN 2
+        WHEN 'affected_not_exposed' THEN 1 ELSE 0 END + 12 * priority_rank + 6 * kev + accepted),
     CHECK (end_at > start_at)
 ) STRICT;
 CREATE INDEX finding_spans_finding ON finding_spans(finding, start_at);
@@ -727,7 +734,14 @@ CREATE INDEX audit_at ON audit(at, seq);
 -- when its machine is purged, therefore only a change is refused there.
 CREATE TRIGGER audit_no_update BEFORE UPDATE ON audit
 BEGIN SELECT RAISE(ABORT, 'the audit log cannot be changed'); END;
-CREATE TRIGGER audit_no_delete BEFORE DELETE ON audit
+-- Entries can be deleted when they are older than audit_purge.before. It is 0
+-- except inside the transaction that ends their retention time.
+CREATE TABLE audit_purge (
+    id     INTEGER PRIMARY KEY CHECK (id = 1),
+    before INTEGER NOT NULL
+) STRICT;
+INSERT INTO audit_purge VALUES (1, 0);
+CREATE TRIGGER audit_no_delete BEFORE DELETE ON audit WHEN OLD.at >= (SELECT before FROM audit_purge)
 BEGIN SELECT RAISE(ABORT, 'the audit log cannot be changed'); END;
 CREATE TRIGGER finding_events_no_update BEFORE UPDATE ON finding_events
 BEGIN SELECT RAISE(ABORT, 'the history of a finding cannot be changed'); END;

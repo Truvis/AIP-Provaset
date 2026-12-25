@@ -315,7 +315,9 @@ func TestHostKeys(t *testing.T) {
 		return k, fresh
 	}
 	decide := func(k core.HostKey, state core.HostKeyState) {
-		update(t, s, func(tx core.Tx) error { return tx.DecideHostKey(ctx, k.ID, state, anna, now.Add(time.Hour)) })
+		update(t, s, func(tx core.Tx) error {
+			return tx.DecideHostKey(ctx, k.ID, state, "because of "+k.Fingerprint, anna, now.Add(time.Hour))
+		})
 	}
 	status := func(want core.HostKeyStatus) {
 		t.Helper()
@@ -339,10 +341,28 @@ func TestHostKeys(t *testing.T) {
 	if again, fresh := see("old", now.Add(time.Minute)); fresh || again.ID != old.ID || !again.LastSeenAt.Equal(now.Add(time.Minute)) {
 		t.Errorf("second sight: %+v %v", again, fresh)
 	}
+	if old.Compared != nil {
+		t.Errorf("nobody has compared the key: %+v", old.Compared)
+	}
+	compare := func(k core.HostKey, match bool) error {
+		return s.Update(ctx, func(tx core.Tx) error {
+			return tx.CompareHostKey(ctx, k.ID, core.KeyComparison{Match: match, By: anna, At: now})
+		})
+	}
+	for _, match := range []bool{false, true} {
+		if err := compare(old, match); err != nil {
+			t.Fatal(err)
+		}
+		if got := get(t, s, func(r core.Reader) (core.HostKey, error) { return r.HostKey(ctx, old.ID) }); got.Compared == nil || *got.Compared != (core.KeyComparison{Match: match, By: anna, At: now}) {
+			t.Errorf("after the comparison: %+v", got.Compared)
+		}
+	}
 	decide(old, core.HostKeyTrusted)
 	status(core.HostKeyApproved)
 	waiting(0)
-	if got := get(t, s, func(r core.Reader) (core.HostKey, error) { return r.HostKey(ctx, old.ID) }); got.DecidedBy != anna || got.State != core.HostKeyTrusted {
+	wantCode(t, compare(old, false), core.CodeConflict)
+	wantCode(t, compare(core.HostKey{ID: "none"}, false), core.CodeNotFound)
+	if got := get(t, s, func(r core.Reader) (core.HostKey, error) { return r.HostKey(ctx, old.ID) }); got.DecidedBy != anna || got.State != core.HostKeyTrusted || got.Reason != "because of SHA256:old" || !got.Compared.Match {
 		t.Errorf("after approval: %+v", got)
 	}
 	changed, _ := see("new", now.Add(time.Hour))
@@ -595,6 +615,9 @@ func TestFindings(t *testing.T) {
 		f.State = []core.FindingState{core.FindingOpen, core.FindingOpen, core.FindingResolved, core.FindingOpen, core.FindingRetired}[i/3%5]
 		f.Status = f.State
 		f.FirstSeenAt, f.LastSeenAt = now.Add(-time.Duration(i+100)*time.Hour), now.Add(-time.Duration(i%4)*time.Hour)
+		if i%4 == 1 {
+			f.Origin, f.ApprovedBy = core.OriginFeed, "somebody"
+		}
 		f.OpenedAt = f.FirstSeenAt.Add(time.Duration(i%9) * time.Hour)
 		f.LastScanID = scan.ID
 		switch f.State {
@@ -627,12 +650,13 @@ func TestFindings(t *testing.T) {
 	save(t, s, all...)
 	same(t, "one finding", get(t, s, func(r core.Reader) (core.Finding, error) { return r.Finding(ctx, all[7].ID) }), all[7])
 
-	// Accept two open findings, one for a day and one for a week.
+	// Accept two open findings, one for a day and one for a week, and call two
+	// others false alarms.
 	var accepted []int
 	for i, f := range all {
-		if f.State == core.FindingOpen && len(accepted) < 2 {
-			until := now.Add([]time.Duration{24 * time.Hour, 7 * 24 * time.Hour}[len(accepted)])
-			x := accept(t, s, until, f)[0]
+		if f.State == core.FindingOpen && len(accepted) < 4 {
+			until := now.Add([]time.Duration{24 * time.Hour, 7 * 24 * time.Hour}[len(accepted)%2])
+			x := except(t, s, core.ExceptionKinds()[len(accepted)/2], until, f)[0]
 			x.Cover(&all[i], now)
 			accepted = append(accepted, i)
 		}
@@ -654,12 +678,20 @@ func TestFindings(t *testing.T) {
 		f    core.FindingFilter
 		want func(core.Finding) bool
 	}{
-		"everything":        {core.FindingFilter{}, func(core.Finding) bool { return true }},
-		"open":              {core.FindingFilter{States: []core.FindingState{core.FindingOpen}}, status(core.FindingOpen)},
-		"accepted":          {core.FindingFilter{States: []core.FindingState{core.FindingAccepted}}, status(core.FindingAccepted)},
-		"open and accepted": {core.FindingFilter{States: []core.FindingState{core.FindingOpen, core.FindingAccepted}}, status(core.FindingOpen, core.FindingAccepted)},
-		"resolved":          {core.FindingFilter{States: []core.FindingState{core.FindingResolved}}, status(core.FindingResolved)},
-		"retired":           {core.FindingFilter{States: []core.FindingState{core.FindingRetired}}, status(core.FindingRetired)},
+		"everything":    {core.FindingFilter{}, func(core.Finding) bool { return true }},
+		"open":          {core.FindingFilter{States: []core.FindingState{core.FindingOpen}}, status(core.FindingOpen)},
+		"accepted":      {core.FindingFilter{States: []core.FindingState{core.FindingAccepted}}, status(core.FindingAccepted)},
+		"false alarm":   {core.FindingFilter{States: []core.FindingState{core.FindingFalseAlarm}}, status(core.FindingFalseAlarm)},
+		"open or alarm": {core.FindingFilter{States: []core.FindingState{core.FindingOpen, core.FindingFalseAlarm}}, status(core.FindingOpen, core.FindingFalseAlarm)},
+		"both exceptions": {core.FindingFilter{States: []core.FindingState{core.FindingAccepted, core.FindingFalseAlarm}},
+			status(core.FindingAccepted, core.FindingFalseAlarm)},
+		"exposed": {core.FindingFilter{Verdicts: []model.Verdict{model.VerdictExposed}}, func(f core.Finding) bool {
+			return f.Verdict == model.VerdictExposed && f.Origin == core.OriginDetection
+		}},
+		"exposed by version": {core.FindingFilter{Verdicts: []model.Verdict{core.ExposedByVersion}}, func(f core.Finding) bool { return f.Verdict == model.VerdictExposed && f.Origin == core.OriginFeed }},
+		"open and accepted":  {core.FindingFilter{States: []core.FindingState{core.FindingOpen, core.FindingAccepted}}, status(core.FindingOpen, core.FindingAccepted)},
+		"resolved":           {core.FindingFilter{States: []core.FindingState{core.FindingResolved}}, status(core.FindingResolved)},
+		"retired":            {core.FindingFilter{States: []core.FindingState{core.FindingRetired}}, status(core.FindingRetired)},
 		"one tag, resolved": {core.FindingFilter{Tags: []string{"web"}, States: []core.FindingState{core.FindingResolved}},
 			func(f core.Finding) bool { return f.Machine.ID == web.ID && f.State == core.FindingResolved }},
 		"open and resolved": {core.FindingFilter{States: []core.FindingState{core.FindingOpen, core.FindingResolved}}, status(core.FindingOpen, core.FindingResolved)},
@@ -667,7 +699,7 @@ func TestFindings(t *testing.T) {
 			status(core.FindingAccepted, core.FindingResolved, core.FindingRetired)},
 		"all states": {core.FindingFilter{States: core.FindingStates()}, func(core.Finding) bool { return true }},
 		"verdicts": {core.FindingFilter{Verdicts: []model.Verdict{model.VerdictExposed, model.VerdictPotential}},
-			func(f core.Finding) bool { return f.Verdict.Actionable() }},
+			func(f core.Finding) bool { return f.Verdict.Actionable() && f.Shown() != core.ExposedByVersion }},
 		"priority":      {core.FindingFilter{Priorities: []model.Level{model.LevelCritical}}, func(f core.Finding) bool { return f.Priority == model.LevelCritical }},
 		"kev":           {core.FindingFilter{KEV: &yes}, func(f core.Finding) bool { return f.KEV }},
 		"not kev":       {core.FindingFilter{KEV: &no}, func(f core.Finding) bool { return !f.KEV }},
@@ -698,8 +730,9 @@ func TestFindings(t *testing.T) {
 		"overdue and resolved": {core.FindingFilter{Overdue: true, States: []core.FindingState{core.FindingResolved}}, func(core.Finding) bool { return false }},
 		"one fix":              {core.FindingFilter{FixKey: all[5].Fix.Key()}, func(f core.Finding) bool { return f.Fix.Package == "odd" }},
 		"kinds of fix":         {core.FindingFilter{FixKinds: []core.FixKind{core.FixUnknown, core.FixNone}}, func(f core.Finding) bool { return f.Fix.Kind == core.FixUnknown }},
-		"exceptions":           {core.FindingFilter{Exceptions: []core.ExceptionKind{core.ExceptionAcceptedRisk}}, func(f core.Finding) bool { return f.Accepted(c.t) }},
-		"false alarms":         {core.FindingFilter{Exceptions: []core.ExceptionKind{core.ExceptionFalseAlarm}}, func(core.Finding) bool { return false }},
+		"exceptions":           {core.FindingFilter{Exceptions: []core.ExceptionKind{core.ExceptionAcceptedRisk}}, func(f core.Finding) bool { return f.StatusAt(c.t) == core.FindingAccepted }},
+		"false alarms":         {core.FindingFilter{Exceptions: []core.ExceptionKind{core.ExceptionFalseAlarm}}, func(f core.Finding) bool { return f.StatusAt(c.t) == core.FindingFalseAlarm }},
+		"any exception":        {core.FindingFilter{Exceptions: core.ExceptionKinds()}, func(f core.Finding) bool { return f.Accepted(c.t) }},
 		"title":                {core.FindingFilter{Query: "title of cve-2024-0002"}, func(f core.Finding) bool { return f.DetectionID == "CVE-2024-0002" }},
 		"combined": {core.FindingFilter{States: []core.FindingState{core.FindingOpen}, Machines: []string{web.ID}, KEV: &no, Priorities: []model.Level{model.LevelHigh, model.LevelCritical, model.LevelInfo}},
 			func(f core.Finding) bool {
@@ -707,7 +740,7 @@ func TestFindings(t *testing.T) {
 			}},
 	}
 	key := map[core.FindingSort]func(f core.Finding) string{
-		core.SortFindingUrgency:   func(f core.Finding) string { return fmt.Sprintf("%05d", core.Urgency(f.Verdict, f.Priority, f.KEV)) },
+		core.SortFindingUrgency:   func(f core.Finding) string { return fmt.Sprintf("%05d", core.Urgency(f.Shown(), f.Priority, f.KEV)) },
 		core.SortFindingPriority:  func(f core.Finding) string { return fmt.Sprint(f.Priority.Rank()) },
 		core.SortFindingFirstSeen: func(f core.Finding) string { return fmt.Sprint(f.FirstSeenAt.UnixMilli()) },
 		core.SortFindingLastSeen:  func(f core.Finding) string { return fmt.Sprint(f.LastSeenAt.UnixMilli()) },
@@ -776,7 +809,7 @@ func TestFindings(t *testing.T) {
 			// The numbers and both groupings, against a count by hand.
 			counts, byMachine, byDetection := map[core.FindingCount]int{}, map[string]core.MachineGroup{}, map[string]core.DetectionGroup{}
 			for _, f := range want {
-				counts[core.FindingCount{Status: f.StatusAt(c.t), Verdict: f.Verdict, Priority: f.Priority, KEV: f.KEV, Reviewed: f.Reviewed}]++
+				counts[core.FindingCount{Status: f.StatusAt(c.t), Verdict: f.Shown(), Priority: f.Priority, KEV: f.KEV, Reviewed: f.Reviewed}]++
 				m, ok := byMachine[f.Machine.ID]
 				if !ok {
 					m = core.MachineGroup{Machine: f.Machine, Verdicts: map[model.Verdict]int{}}
@@ -787,8 +820,8 @@ func TestFindings(t *testing.T) {
 				}
 				m.Findings++
 				d.Machines++
-				m.Verdicts[f.Verdict]++
-				d.Verdicts[f.Verdict]++
+				m.Verdicts[f.Shown()]++
+				d.Verdicts[f.Shown()]++
 				if f.KEV {
 					m.KEV++
 					d.KEV = true
@@ -833,7 +866,7 @@ func TestFindings(t *testing.T) {
 				}
 			}
 			// What a bulk action would touch, by filter and by ids.
-			preview, touched, listed := core.SelectionPreview{Findings: len(want)}, map[core.MachineRef]bool{}, []string{}
+			preview, touched, listed := core.SelectionPreview{Findings: len(want), Detections: len(byDetection)}, map[core.MachineRef]bool{}, []string{}
 			for _, f := range want {
 				touched[f.Machine] = true
 				listed = append(listed, f.ID)
@@ -1220,10 +1253,28 @@ func TestAudit(t *testing.T) {
 		}
 	}
 	// Nobody changes the log, not even with SQL.
-	for _, q := range []string{"UPDATE audit SET action = 'x'", "DELETE FROM audit"} {
-		if _, err := s.write.Exec(q); err == nil || !strings.Contains(err.Error(), "cannot be changed") {
-			t.Errorf("%s: %v", q, err)
+	locked := func() {
+		t.Helper()
+		for _, q := range []string{"UPDATE audit SET action = 'x'", "DELETE FROM audit"} {
+			if _, err := s.write.Exec(q); err == nil || !strings.Contains(err.Error(), "cannot be changed") {
+				t.Errorf("%s: %v", q, err)
+			}
 		}
+	}
+	locked()
+	// Old entries go when their time is over, and only these.
+	update(t, s, func(tx core.Tx) error {
+		n, err := tx.PurgeAudit(ctx, now.Add(time.Hour))
+		if n != 1 {
+			t.Errorf("%d entries were purged, want 1", n)
+		}
+		return err
+	})
+	same(t, "after the purge", list(core.AuditFilter{}), []core.AuditEntry{author, login})
+	update(t, s, func(tx core.Tx) error { return tx.AddAudit(ctx, e) }) // an old one, which only another purge may delete
+	locked()
+	if _, err := s.write.Exec("DELETE FROM audit WHERE action = 'machine.create'"); err == nil {
+		t.Error("an old entry can be deleted without a purge")
 	}
 }
 

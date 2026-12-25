@@ -177,7 +177,8 @@ type CoveredFinding struct {
 }
 
 // NewException is the input for an exception. With ScopeFinding it makes one
-// for each finding of the selection. With ScopeTag and ScopeAll it makes one
+// for each finding of the selection, which must be findings of one detection
+// (decision U2, SelectionPreview.Detections). With ScopeTag and ScopeAll it makes one
 // for DetectionID.
 type NewException struct {
 	Kind        ExceptionKind
@@ -189,39 +190,40 @@ type NewException struct {
 	ExpiresAt   time.Time
 }
 
-// Check reports the first problem of the input.
+// Check reports every problem of the input.
 func (n NewException) Check(now time.Time) error {
+	var p Problems
 	if !slices.Contains(ExceptionKinds(), n.Kind) {
-		return Invalidf("kind", "Choose accepted_risk or false_alarm.")
+		p.Addf("kind", "Choose accepted_risk or false_alarm.")
 	}
 	switch n.Scope {
 	case ScopeFinding:
-		if err := n.Findings.Check(); err != nil {
-			return err
-		}
+		p.Add(n.Findings.Check())
 	case ScopeTag, ScopeAll:
 		if n.DetectionID == "" {
-			return Invalidf("detection_id", "Name the detection.")
+			p.Addf("detection_id", "Name the detection.")
 		}
 		if (n.Tag == "") == (n.Scope == ScopeTag) {
-			return Invalidf("tag", "Name a tag for the scope \"tag\", and none for \"all\".")
+			p.Addf("tag", "Name a tag for the scope \"tag\", and none for \"all\".")
 		}
 	default:
-		return Invalidf("scope", "The scope is finding, tag or all.")
+		p.Addf("scope", "The scope is finding, tag or all.")
 	}
-	return CheckExceptionTerms(n.Reason, n.ExpiresAt, now)
+	p.Add(CheckExceptionTerms(n.Reason, n.ExpiresAt, now))
+	return p.Err()
 }
 
 // CheckExceptionTerms checks the reason and the end of a new or extended
 // exception.
 func CheckExceptionTerms(reason string, expires, now time.Time) error {
+	var p Problems
 	if n := utf8.RuneCountInString(strings.TrimSpace(reason)); n == 0 || n > MaxReason {
-		return Invalidf("reason", "Give a reason with at most %d characters.", MaxReason)
+		p.Addf("reason", "Give a reason with at most %d characters.", MaxReason)
 	}
 	if !expires.After(now) || expires.After(now.Add(MaxExceptionDays*24*time.Hour)) {
-		return Invalidf("expires_at", "The end must be in the future and at most %d days away.", MaxExceptionDays)
+		p.Addf("expires_at", "The end must be in the future and at most %d days away.", MaxExceptionDays)
 	}
-	return nil
+	return p.Err()
 }
 
 // ExceptionFilter selects exceptions. The zero value selects all.

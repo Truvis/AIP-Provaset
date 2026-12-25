@@ -110,10 +110,12 @@ type FixGroup struct {
 	Versions     []string `json:"versions,omitempty"`
 	Machines     int      `json:"machines"`
 	// Findings is how many the update closes, Detections how many different
-	// ones, Exposed how many of the findings are exposed.
+	// ones, Exposed how many of the findings are exposed and ByVersion how
+	// many of them by version alone. No finding is in both.
 	Findings   int         `json:"findings"`
 	Detections int         `json:"detections"`
 	Exposed    int         `json:"exposed"`
+	ByVersion  int         `json:"by_version"`
 	KEV        bool        `json:"kev"`
 	Priority   model.Level `json:"priority"`
 	// DueAt is the earliest target date in the group.

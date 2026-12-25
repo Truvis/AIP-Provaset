@@ -87,7 +87,12 @@ type AuditReader interface {
 	AuditEntries(ctx context.Context, f AuditFilter, page Page) (List[AuditEntry], error)
 }
 
-// AuditWriter adds to the audit log. There is no way to change it.
+// AuditWriter adds to the audit log. There is no way to change an entry. The
+// only way to delete one is by age.
 type AuditWriter interface {
 	AddAudit(ctx context.Context, e AuditEntry) error
+	// PurgeAudit deletes the entries from before the given moment, when their
+	// retention time is over, and returns their number. The caller adds an
+	// entry that says so.
+	PurgeAudit(ctx context.Context, before time.Time) (int, error)
 }

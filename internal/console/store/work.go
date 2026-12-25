@@ -71,10 +71,10 @@ func (t *tx) applyPolicy(ctx context.Context, machineID string, when time.Time) 
 	}
 	rows, err := all(ctx, t, func(s scanner) (r row, err error) {
 		var rank int
-		err = s.Scan(&r.seq, &r.f.Verdict, &rank, &r.f.KEV, at{&r.f.DueAt}, &r.f.DueRule, &r.f.DueDays, &r.m.Importance, &r.m.Internet)
+		err = s.Scan(&r.seq, &r.f.Verdict, &r.f.Origin, &rank, &r.f.KEV, at{&r.f.DueAt}, &r.f.DueRule, &r.f.DueDays, &r.m.Importance, &r.m.Internet)
 		r.f.Priority = levelOfRank(rank)
 		return r, err
-	}, "SELECT f.seq, f.verdict, f.priority_rank, f.kev, f.due_at, f.due_rule, f.due_days, m.importance, m.internet FROM findings f JOIN machines m ON m.seq = f.machine WHERE "+where, args...)
+	}, "SELECT f.seq, f.verdict, f.origin, f.priority_rank, f.kev, f.due_at, f.due_rule, f.due_days, m.importance, m.internet FROM findings f JOIN machines m ON m.seq = f.machine WHERE "+where, args...)
 	if err != nil {
 		return 0, err
 	}

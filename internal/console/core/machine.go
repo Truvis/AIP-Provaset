@@ -364,12 +364,13 @@ type MachineHealth struct {
 // CheckMachineDetails checks what people say about a machine and fills the
 // defaults.
 func CheckMachineDetails(importance *Importance, internet *Reach, owner *string) error {
+	var p Problems
 	if importance != nil {
 		if *importance == "" {
 			*importance = ImportanceNormal
 		}
 		if !slices.Contains(Importances(), *importance) {
-			return Invalidf("importance", "The importance is low, normal or high.")
+			p.Addf("importance", "The importance is low, normal or high.")
 		}
 	}
 	if internet != nil {
@@ -377,8 +378,9 @@ func CheckMachineDetails(importance *Importance, internet *Reach, owner *string)
 			*internet = ReachUnknown
 		}
 		if !slices.Contains(Reaches(), *internet) {
-			return Invalidf("internet", "Reachable from the internet is yes, no or unknown.")
+			p.Addf("internet", "Reachable from the internet is yes, no or unknown.")
 		}
 	}
-	return checkOwner(owner)
+	p.Add(checkOwner(owner))
+	return p.Err()
 }
