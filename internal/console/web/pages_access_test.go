@@ -30,7 +30,7 @@ func accessPages() []string {
 		"/machines?columns=address&columns=key&columns=importance&columns=internet&columns=added&columns=next&columns=tag",
 		"/machines/new", "/machines/new?like=" + long, "/machines/new?machine=" + long + "&step=key", "/machines/new?machine=" + long + "&step=identity", "/machines/new?machine=" + long + "&step=access", "/machines/new?machine=" + long + "&step=scan", "/machines/new?machine=" + long,
 		"/machines/new?machine=" + waits, "/machines/import", "/machines/selection", "/machines/save-filter?tag=web",
-		"/access", "/host-keys", "/credentials", "/discovery", "/scans", "/scans?state=completed", "/scans?trigger=api", "/scans?q=web", "/scans?q=nothing-has-this-name", "/scans/new", "/scans/new?tag=web", "/schedules", "/schedules/new", "/schedules/new?tag=web",
+		"/access", "/host-keys", "/credentials", "/discovery", "/scans", "/scans?state=completed", "/scans?trigger=api", "/scans?q=web", "/scans?q=nothing-has-this-name", "/scans/new", "/scans/new?tag=web", "/stop", "/schedules", "/schedules/new", "/schedules/new?tag=web",
 	}
 }
 

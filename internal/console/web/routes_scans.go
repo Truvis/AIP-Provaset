@@ -11,5 +11,8 @@ func (s *Server) scanRoutes() []Route {
 		{Method: get, Pattern: "/scans/{id}", Access: viewer, Handler: s.scanShow},
 		{Method: get, Pattern: "/scans/{id}/report", Access: viewer, Handler: s.scanReport},
 		{Method: post, Pattern: "/scans/{id}/cancel", Access: operator, Handler: s.scanCancel},
+		{Method: get, Pattern: "/stop", Access: operator, Handler: s.stopShow},
+		{Method: post, Pattern: "/stop", Access: operator, Handler: s.stopAll},
+		{Method: post, Pattern: "/stop/lift", Access: operator, Handler: s.stopLift},
 	}
 }

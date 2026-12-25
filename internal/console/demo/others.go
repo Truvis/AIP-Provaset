@@ -154,6 +154,9 @@ func (s discoveries) Start(ctx context.Context, p core.Principal, in core.NewDis
 	if err := p.Require(core.RoleOperator); err != nil {
 		return core.Discovery{}, err
 	}
+	if err := w.halted(); err != nil {
+		return core.Discovery{}, err
+	}
 	network, err := netip.ParsePrefix(strings.TrimSpace(in.Network))
 	allowed := err == nil && slices.ContainsFunc([]string{"10.20.0.0/16", "10.50.3.0/24", "192.168.8.0/24"}, func(n string) bool {
 		x := netip.MustParsePrefix(n)

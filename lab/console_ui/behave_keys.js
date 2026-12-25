@@ -33,12 +33,25 @@ function stop() {
   return { name, wrong: out.length ? `${e.tagName} "${name}" is ${out.join(" and ")}` : "" };
 }
 
-const STOPS = ["/", "/findings", "/findings?panel=1", "/fixes", "/machines", "/machines/new", "/access", "/host-keys", "/scans/new", "/schedules/new", "/reports", "/reports/new", "/detections/CVE-2024-6387", "/account"];
+const STOPS = ["/", "/findings", "/findings?panel=1", "/fixes", "/machines", "/machines/new", "/access", "/host-keys", "/scans/new", "/stop", "/schedules/new", "/reports", "/reports/new", "/detections/CVE-2024-6387", "/account"];
 
 const EVIL = `"><script>window.broken=1</script><img src=x onerror="window.broken=1">'{{.}}\u202Egnp.exe`;
 const WORD = "W".repeat(90);
 
 const tests = {
+  async "keyboard: stop everything and go on"({ tab, go, ok, base }) {
+    await go({ open: "size=41&as=j.hale", path: "/findings" });
+    await until(tab, "Stop everything"); await opens(tab, "Enter");
+    await tab.keyboard.type("storage alarm"); await opens(tab, "Enter");
+    ok((await main(tab)).includes("Every connection to a machine is closed."), "it is stopped", (await main(tab)).slice(0, 300));
+    await tab.goto(base + "/machines");
+    await press(tab, "Tab"); await until(tab, "Go on", 1);
+    ok(true, "the bar is the second stop of every page");
+    ok(!(await tab.evaluate(stop)).wrong, "its link is marked and in view");
+    await opens(tab, "Enter");
+    await until(tab, "Go on"); await opens(tab, "Enter");
+    ok(await tab.locator(".stopped").count() === 0, "it goes on", tab.url());
+  },
   async "keyboard: from the sign-in to an accepted risk"({ tab, go, ok, base }) {
     await go({ open: "size=41&as=", path: "/login" });
     await until(tab, "User name"); await tab.keyboard.type("j.hale");

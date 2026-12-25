@@ -71,9 +71,13 @@ func (w *HostKeyWorker) Run(ctx context.Context) error {
 	}
 }
 
-// round asks every machine that is due.
+// round asks every machine that is due. While everything is stopped it asks
+// none.
 func (w *HostKeyWorker) round(ctx context.Context, grace time.Duration) error {
 	s := w.service
+	if s.gate.Stopped() != nil {
+		return nil
+	}
 	enabled := true
 	var machines []Machine
 	if err := s.store.View(ctx, func(r Reader) (err error) {
@@ -95,6 +99,10 @@ func (w *HostKeyWorker) round(ctx context.Context, grace time.Duration) error {
 		}
 		w.mu.Unlock()
 		if !due {
+			continue
+		}
+		if s.gate.Stopped() != nil {
+			w.forget(m.ID)
 			continue
 		}
 		select {
@@ -124,13 +132,24 @@ func (w *HostKeyWorker) round(ctx context.Context, grace time.Duration) error {
 	return nil
 }
 
+// forget drops that a machine was tried: a stop came in between.
+func (w *HostKeyWorker) forget(id string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	delete(w.next, id)
+}
+
 func (w *HostKeyWorker) fetch(ctx context.Context, m Machine) {
 	s, p := w.service, System("host keys")
-	k, err := s.engine.FetchHostKey(ctx, m)
+	k, err := s.fetch(ctx, m)
 	if err == nil {
 		_, err = s.see(ctx, p, m.ID, k.Type, k.Key, "")
 	}
 	if ctx.Err() != nil || errors.Is(err, ErrNotImplemented) {
+		return
+	}
+	if errors.Is(err, ErrStopped) {
+		w.forget(m.ID) // this says nothing about the machine
 		return
 	}
 	if err != nil {

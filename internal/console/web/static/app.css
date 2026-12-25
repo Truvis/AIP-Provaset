@@ -1099,3 +1099,11 @@ td > .links { row-gap: 4px; }
 .saved a, .g-line > *, .stack td[data-l]::before, .crumb a, .opt b, .opt .d, .check, .check > *, .tok, .paper-head :is(span, small) { overflow-wrap: anywhere; min-width: 0; }
 .inline > .check { max-width: 100%; }
 .head-bar .btn, .head .btn, .form-end .btn, .foot-acts .btn, .actions .btn { max-width: 100%; white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
+/* Everything is stopped: on every page, above everything else, until a person
+   lifts it. Ochre is the colour of what is not checked, and now that is all. */
+.stopped { display: flex; flex-wrap: wrap; gap: 0 12px; align-items: flex-start; padding: 6px var(--edge); background: var(--attend); color: var(--paper); }
+.stopped > p { flex: 1 1 220px; min-width: 0; padding: 4px 0; }
+.stopped > .i { margin-top: 7px; }
+.stopped :focus-visible { outline-color: var(--paper); }
+/* The way to the stop stands in the head at every width. */
+.to-stop { border-color: var(--ink); font-weight: 600; }

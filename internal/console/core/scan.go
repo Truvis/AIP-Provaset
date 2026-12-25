@@ -368,9 +368,9 @@ type ScanFilter struct {
 	Query  string
 }
 
-// Scans starts and shows scans. Reading needs viewer, Start and Cancel need
-// operator. internal/console/core implements it: it writes the queue into the
-// store and wakes the Engine.
+// Scans starts and shows scans. Reading needs viewer, Start, Cancel, StopAll and
+// GoOn need operator. internal/console/core implements it: it writes the queue
+// into the store and wakes the Engine.
 //
 //console:service
 type Scans interface {
@@ -397,8 +397,19 @@ type Scans interface {
 	// has more than 100 MB, so it is never in memory as a whole. An error
 	// before the first byte is one for people.
 	Report(ctx context.Context, p Principal, id string, w io.Writer) error
+	// Start is a conflict while everything is stopped.
 	Start(ctx context.Context, p Principal, in NewScan) (Scan, error)
 	Cancel(ctx context.Context, p Principal, id string) error
+	// Stopped returns the stop that holds, nil without one. Every page asks, so
+	// it does not read the database.
+	Stopped(ctx context.Context, p Principal) (*Stop, error)
+	// StopAll ends every contact with machines, whatever started it, and holds
+	// until GoOn, also over a restart. When the stop could not be stored it
+	// holds all the same, and Unstored is set. A second StopAll then tries again
+	// to store it, and is a conflict otherwise.
+	StopAll(ctx context.Context, p Principal, reason string) (Stop, error)
+	// GoOn lifts the stop and returns it. Nothing starts by that.
+	GoOn(ctx context.Context, p Principal) (Stop, error)
 }
 
 // ScanReader reads scans.

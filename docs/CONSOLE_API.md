@@ -728,6 +728,9 @@ type Scans interface {
 	Report(ctx context.Context, p Principal, id string, w io.Writer) error
 	Start(ctx context.Context, p Principal, in NewScan) (Scan, error)
 	Cancel(ctx context.Context, p Principal, id string) error
+	Stopped(ctx context.Context, p Principal) (*Stop, error)
+	StopAll(ctx context.Context, p Principal, reason string) (Stop, error)
+	GoOn(ctx context.Context, p Principal) (Stop, error)
 }
 
 type ScanReader interface {

@@ -235,6 +235,7 @@ type Field struct {
 	MaxLength, Rows int
 	MinLength       int
 	Required        bool
+	Focus           bool // the field has the focus when the page opens
 	Options         []Option
 	// Suggest fills the list of an input that takes other text too.
 	Suggest []string

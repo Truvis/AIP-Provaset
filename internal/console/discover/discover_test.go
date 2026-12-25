@@ -447,3 +447,40 @@ func (n noted) DialContext(ctx context.Context, network, address string) (net.Co
 	n.dialled(address)
 	return n.Dialer.DialContext(ctx, network, address)
 }
+
+// TestStopOfEverything: the search that runs ends without counting what was
+// refused as silent, those that wait never start, and no new one is taken.
+func TestStopOfEverything(t *testing.T) {
+	b := newBench(t)
+	dialer := b.dialer.(*core.CheckedDialer)
+	b.gate, b.rate = dialer.Gate(), 100
+	port, _ := listen(t, "127.77.9.1:0")
+	b.work(t)
+	run, waiting := b.start(t, "127.77.9.0/24", port), b.start(t, "127.77.10.0/24", port)
+	b.wait(t, run.ID, func(d core.Discovery) bool { return d.State == core.DiscoveryRunning && d.Done > 0 })
+	b.gate.Close(core.Stop{Since: time.Now(), By: operator.Actor(), Reason: "storage alarm"})
+	if err := b.End(ctx, operator); err != nil {
+		t.Fatal(err)
+	}
+	d := b.wait(t, run.ID, ended)
+	if d.State != core.DiscoveryCancelled || d.Done == 0 || d.Done >= 254 || d.Found != 1 || d.FinishedAt.IsZero() {
+		t.Errorf("the search that ran: %+v", d)
+	}
+	if d, _ := b.Get(ctx, operator, waiting.ID); d.State != core.DiscoveryCancelled || d.Done != 0 || d.FinishedAt.IsZero() {
+		t.Errorf("the search that waited: %+v", d)
+	}
+	if _, err := b.Start(ctx, operator, core.NewDiscovery{Network: "127.77.9.0/30"}); !errors.Is(err, core.ErrStopped) {
+		t.Errorf("a new search: %v", err)
+	}
+	if err := b.End(ctx, operator); err != nil {
+		t.Errorf("nothing runs, and it cannot be ended: %v", err)
+	}
+	b.gate.Lift()
+	time.Sleep(50 * time.Millisecond)
+	if d, _ := b.Get(ctx, operator, waiting.ID); d.State != core.DiscoveryCancelled {
+		t.Errorf("a search starts when the stop is lifted: %+v", d)
+	}
+	if d := b.wait(t, b.start(t, "127.77.9.0/30", port).ID, ended); d.State != core.DiscoveryCompleted || d.Found != 1 {
+		t.Errorf("after the end: %+v", d)
+	}
+}

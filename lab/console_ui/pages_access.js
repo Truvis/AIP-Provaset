@@ -203,6 +203,21 @@ const SCANS = [
   { name: "scan-hostile", open: HOSTILE, steps: row("/scans", "25 Dec, 05:00") },
 ];
 
+/* A stop of everything, while a scan of all machines runs. */
+const stopAll = async (tab, base, reason = "storage alarm") => { await startAll(tab, base); await submit(tab, 'a:has-text("Stop") >> nth=0'); await tab.fill("#reason", reason); await submit(tab, main("Stop everything")); };
+const HALTED = "size=41&as=j.hale&stopped=1";
+const STOP = [
+  { name: "stop", path: "/stop" },
+  { name: "stop-while-a-scan-runs", open: SLOW, steps: async (tab, base) => { await startAll(tab, base); await tab.goto(`${base}/stop`); } },
+  { name: "stop-refused", status: 400, path: "/stop", steps: (tab) => submit(tab, main("Stop everything")) },
+  { name: "stop-on", open: SLOW, steps: stopAll },
+  { name: "stop-lifted", open: SLOW, steps: async (tab, base) => { await stopAll(tab, base); await submit(tab, main("Go on")); } },
+  { name: "stop-bar", open: HALTED, path: "/" },
+  { name: "stop-bar-viewer", open: "size=41&as=l.costa&stopped=1", path: "/findings" },
+  { name: "stop-bar-long", open: SLOW, steps: async (tab, base) => { await stopAll(tab, base, "The storage of the second data centre answers slowly since the update of last night, and three databases have lost their connection to it. Please ask the storage team first, telephone 4711, before you go on here"); await tab.goto(`${base}/machines`); } },
+  { name: "stop-scan-refused", open: HALTED, status: 400, path: "/scans/new", steps: (tab) => submit(tab, main("Start the scan")) },
+];
+
 const SCHEDULES = [
   { name: "schedules", design: "schedules.html", path: "/schedules" },
   { name: "schedules-empty", design: "schedules-empty.html", open: NONE, path: "/schedules" },
@@ -222,4 +237,4 @@ const SCHEDULES = [
   { name: "schedule-off", steps: row("/schedules", "Build machines") },
 ];
 
-module.exports = { ACCESS: [...MACHINES, ...ADDING, ...ACCESS, ...KEYS, ...DISCOVERY, ...SCANS, ...SCHEDULES], machine, row, link, adding, importing, comparing, startAll, HEAD, GOOD, BAD, main };
+module.exports = { ACCESS: [...MACHINES, ...ADDING, ...ACCESS, ...KEYS, ...DISCOVERY, ...SCANS, ...STOP, ...SCHEDULES], machine, row, link, adding, importing, comparing, startAll, HEAD, GOOD, BAD, main };

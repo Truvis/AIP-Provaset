@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -22,6 +23,10 @@ type ScanService struct {
 	store  Store
 	engine Engine
 	now    func() time.Time
+
+	stop StopOptions
+	// stopping makes one stop, or one end of it, after the other.
+	stopping sync.Mutex
 }
 
 // NewScanService makes the service. now may be nil.
@@ -156,8 +161,14 @@ func (s *ScanService) Start(ctx context.Context, p Principal, in NewScan) (Scan,
 // the transaction.
 //
 // Machines that are switched off are left out. It is an error when a machine
-// that was named does not exist, and when nothing is left to scan.
+// that was named does not exist, and when nothing is left to scan. While
+// everything is stopped nothing gets into the queue.
 func QueueScan(ctx context.Context, tx Tx, p Principal, now time.Time, in NewScan) (Scan, error) {
+	if stop, err := StoredStop(ctx, tx); err != nil {
+		return Scan{}, err
+	} else if stop != nil {
+		return Scan{}, stop.Err()
+	}
 	switch in.Kind {
 	case "":
 		in.Kind = KindScan

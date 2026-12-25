@@ -52,6 +52,28 @@ const both = {
     await submit(tab, main("Cancel the scan"));
     ok((await text(tab)).includes("Cancelled by j.hale"), "it is cancelled", (await text(tab)).slice(0, 200));
   },
+  async "stop: everything ends, everybody sees it, and the rest is scanned"({ tab, go, ok, base }) {
+    await go({ open: "size=41&as=j.hale&pace=10m", path: "/scans" });
+    await startAll(tab, base);
+    await submit(tab, 'a:has-text("Stop") >> nth=0');
+    ok(await tab.evaluate(() => document.activeElement.id === "reason"), "the field for the reason has the focus");
+    ok((await text(tab)).includes("1 scan: 4 machines are being read now, and 37 wait."), "the page says what ends", (await text(tab)).slice(0, 400));
+    await tab.keyboard.type("storage alarm");
+    await Promise.all([tab.waitForEvent("load"), tab.keyboard.press("Enter")]);
+    ok((await text(tab)).includes("Every connection to a machine is closed."), "one word and one key are enough", (await text(tab)).slice(0, 300));
+    for (const [who, may] of [["l.costa", false], ["j.hale", true]]) {
+      await tab.goto(`${base}/demo/as?user=${who}&next=/findings`);
+      const bar = tab.locator(".stopped");
+      ok((await bar.innerText()).includes("by j.hale: storage alarm."), `${who} sees the bar`, await bar.innerText());
+      ok(await bar.locator("a").count() === (may ? 1 : 0), `the way on is offered to ${who}: ${may}`);
+    }
+    await submit(tab, ".stopped a");
+    await submit(tab, main("Go on"));
+    ok((await text(tab)).includes("37 machines of the last scan were not checked.") || (await text(tab)).includes("41 machines of the last scan were not checked."), "the page of the scan says what is left", (await text(tab)).slice(0, 400));
+    ok(await tab.locator(".stopped").count() === 0, "the bar is gone");
+    await submit(tab, main("Scan the "));
+    ok((await text(tab)).includes("machines are done."), "one button scans the rest", (await text(tab)).slice(0, 200));
+  },
   async "schedule: every problem at once, then saved"({ tab, go, ok }) {
     await go({ path: "/schedules/new" });
     await tab.fill("#name", "Weekend");

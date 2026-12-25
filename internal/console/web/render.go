@@ -173,6 +173,8 @@ type Frame struct {
 	Now   time.Time
 	// Search is the text in the search box.
 	Search string
+	// Stop is set while everything is stopped. Every page says so.
+	Stop *core.Stop
 }
 
 // NavEntry is an area of the console, or a page below it.
@@ -205,6 +207,7 @@ var navigation = []NavEntry{
 // elsewhere are pages that belong to an entry with another address.
 var elsewhere = map[string]string{
 	"/host-keys":        "/access",
+	"/stop":             "/scans",
 	"/reports/brands":   "/reports/templates",
 	"/settings/reports": "/settings/notifications",
 }
@@ -242,6 +245,9 @@ func (s *Server) frame(r *Request, place string) *Frame {
 		f.State = &state
 	case !errors.Is(err, core.ErrNotImplemented) && r.Context().Err() == nil:
 		s.log.Error("the state of the data could not be read", "request", r.ID, "error", err)
+	}
+	if f.Stop, err = s.opts.Services.Scans.Stopped(ctx, r.Principal); err != nil && !errors.Is(err, core.ErrNotImplemented) && r.Context().Err() == nil {
+		s.log.Error("it could not be read whether everything is stopped", "request", r.ID, "error", err)
 	}
 	for path, entry := range elsewhere {
 		if under(place, path) {
