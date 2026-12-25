@@ -203,7 +203,7 @@ def page(w, name, title, body, nav, sub="", palette="harbour", theme="", drawer=
 <details class="menu only-phone"><summary class="round" aria-label="Search">{ic("search")}</summary><div class="pop wide">{find(2)}</div></details>{looks()}<a class="round" href="for-me.html" aria-label="For me, 3 new">{ic("inbox")}<span class="dotn" aria-hidden="true"></span></a>{me_}</header>
 <main class="sheet" id="main" tabindex="-1">{subnav}{body}</main></div></div>
 {bottom}{drawer}'''
-    keep(f"{w.key}/{name}", doc(title, t, "../", "", palette, theme))
+    keep(f"{w.key}/{name}", doc(title, t.replace('"../500/', '"') if w.key == "500" else t, "../", "", palette, theme))
 def views(cur, end=""): return f'<div class="views">{seg([(t, h, i, t == cur) for t, h, i in VIEWS], "Start page for")}<div class="acts">{end}</div></div>'
 def head(h1, sub="", acts="", crumb=""): return f'<header class="ph"><div>{crumb}<h1>{h1}</h1>{f"<p class={Q}sub{Q}>{sub}</p>" if sub else ""}</div>{f"<div class={Q}acts{Q}>{acts}</div>" if acts else ""}</header>'
 def gate(name, title, body): keep(name, doc(title, f'<div class="gate"><header>{LOGO}<b>Provaset</b>{looks(False)}</header><main id="main">{body}</main></div>', "", "gateb"))

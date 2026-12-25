@@ -50,7 +50,7 @@ def second(w, fs, by, show, opened):
         u = w.updates_.get((os, pkg)); t = f'<b>{pkg}</b> <span class="q">to</span> {ver(u["ver"])}' if u else f'<b>{pkg}</b> <span class="q">has no update for this system</span>'
         if by == "product": t = f'<b>{os}</b> <span class="q">needs</span> {ver(u["ver"])}' if u else f'<b>{os}</b> <span class="q">has no update</span>'
         n = 3 if by != "product" else 2; task_ = c["fs"][0]["task"]
-        end = f'<a href="board.html#{task_["id"]}">Task: {dict(todo="to do", doing="in progress", wait="waiting for a check")[task_["state"]]}{", " + task_["who"] if task_["who"] else ""}</a>' if task_ else act("Make a task", "make-task", "s", "plus") if u else ""
+        end = f'<a href="board.html#{task_["id"]}">Task: {dict(todo="to do", doing="in progress", wait="waiting for a check")[task_["state"]]}{", " + task_["who"] if task_["who"] else ""}</a>' if task_ else btn("Make a task", "task-new.html", "s", "plus") if u else ""
         more = f'<a href="findings-product.html#p-{slug(pkg)}">{num(c["all"] - n)} more of this update</a>' if c["all"] > n and by != "product" else f'<span class="q">{n} of {num(c["all"])} shown</span>' if c["all"] > n else ""
         body = rows_(w, c["fs"][:n]) + f'<div class="in-f">{more}{end}</div>' if i < opened else f'<div class="in-f"><a href="findings-product.html#p-{slug(pkg)}">Show the {pl(c["all"], "finding")}</a>{end}</div>'
         o += f'<details class="upd"{" open" if i < opened else ""}><summary>{ic("next")}<span class="un">{t}<small>{os + ", " if by != "product" else ""}{pl(len(c["on"]), "machine")}, {"closes " if u else ""}{pl(c["all"], "finding")}</small></span>{four(c, gone(w, c["fs"]))}</summary><div class="in">{body}</div></details>'
@@ -63,11 +63,11 @@ gfile = lambda k: "findings.html" if k == "owner" else f"findings-{k}.html"
 def drawer_frame():
     b = lambda a, i, l: f'<button class="round d" type="button" {a} aria-label="{l}">{ic(i)}</button>'
     return f'<template id="drawer-frame"><aside class="drawer" role="dialog" aria-label="Finding, beside the list"><div class="dh"><span class="q sm" data-pos></span>{b("data-up", "prev", "Previous finding")}{b("data-down", "next", "Next finding")}<div class="end"><a class="btn s" data-full href="findings.html">{ic("panel")}Full page</a>{b("data-close", "close", "Close, Escape")}</div></div><div class="db" tabindex="0"></div></aside></template>'
-def bulk(): return f'<div class="bulk" role="region" aria-label="Actions for the selection"><span data-count aria-live="polite">With the selected findings</span><div class="acts">{act("Make a task", "make-task", "s main", "plus")}{act("Assign", "assign", "s", "user")}{act("Check again", "check-again", "s", "again")}{act("Accept the risk", "accept", "s", "v-accepted")}</div></div>'
+def bulk(): return f'<div class="bulk" role="region" aria-label="Actions for the selection"><span data-count aria-live="polite">With the selected findings</span><div class="acts">{btn("Make a task", "task-new.html", "s main", "plus")}{btn("Change", "change.html", "s", "user")}{act("Check again", "check-again", "s", "again")}{btn("Accept the risk", "../500/exception-new.html", "s", "v-accepted")}{act("Add to the report basket", "basket", "s", "reports")}</div></div>'
 def shell(w, name, by, body, tokens="", count="", on="", then=""):
     tabs = seg([(t, gfile(k), i, k == by) for k, t, i in GROUPS], "Group by", True)
     bar_ = f'<div class="gbar"><p class="cnt">{count or f"{num(len(w.f))} <span>open findings on {num(len(w.on))} machines</span>"}</p><label class="lab js-only only-desk"><input class="box" type="checkbox" data-beside> Open beside the list</label></div><div class="gbar"><span class="lab" id="gb">Group by</span>{tabs}{then}</div>'
-    page(w, name, "Findings", head("Findings", acts=act("Save this view", "save-view", "", "pin") + act("Export", "export", "", "download")) + f'<div class="with-side">{facets(w, on)}<div data-select>{tokens}{bar_}{body}{bulk()}</div></div>', "findings", "All findings", drawer=drawer_frame())
+    page(w, name, "Findings", head("Findings", acts=btn("Save this view", "../500/view-save.html", "", "pin") + act("Export", "export", "", "download")) + f'<div class="with-side">{facets(w, on)}<div data-select>{tokens}{bar_}{body}{bulk()}</div></div>', "findings", "All findings", drawer=drawer_frame())
 def then(items, cur): return f'<span class="lab nw"><label for="then">then by</label><select class="auto" id="then" name="then">{"".join(f"<option{' selected' if i == cur else ''}>{i}</option>" for i in items)}</select></span>'
 def by_owner(w):
     many = len(w.owners) > 10; o = ""
@@ -80,9 +80,10 @@ def by_unit(w):
     o = "".join(group(w, "unit", f"g-{slug(k or 'no unit')}", k or "No unit", f'{pl(g["n"], "machine")}, {pl(g["all"], "finding")}', g["fs"], g["unchecked"], True, second(w, g["fs"], "unit", 4, 1 if i == 0 else 0)) for i, (k, g) in enumerate(w.units.items()))
     shell(w, gfile("unit"), "unit", o, then=then(["Update", "Owner", "Machine", "Nothing"], "Update"))
 def by_machine(w):
+    from finding import machine
     ms = sorted((m for m in w.ms if m["fs"]), key=lambda m: (w.pressure(w.count(m["fs"])), m["name"])); o = ""
     for i, m in enumerate(ms[:10]):
-        fs = m["fs"]; more = f'<div class="in-f"><span class="q">{4} of {len(fs)} shown</span><a href="machines.html">The page of this machine</a></div>' if len(fs) > 4 else f'<div class="in-f"><a href="machines.html">The page of this machine</a></div>'
+        fs = m["fs"]; more = f'<div class="in-f"><span class="q">{4} of {len(fs)} shown</span><a href="{machine(w, m)}">The page of this machine</a></div>' if len(fs) > 4 else f'<div class="in-f"><a href="{machine(w, m)}">The page of this machine</a></div>'
         o += group(w, "machine", f"m-{slug(m['name'].partition('.')[0])}", short(m), f'{m["os"]}, {own(m["owner"])}' + (f'. <span class="late">Not checked since {date(m["last"].date())}</span>' if m["fail"] else ""), fs, int(bool(m["fail"])), i < 3, rows_(w, fs[:4], "machine") + more)
     o += f'<p class="rest"><a href="machines.html">{pl(len(ms) - 10, "more machine")}</a> <span class="q">with open findings</span></p>' if len(ms) > 10 else ""
     shell(w, gfile("machine"), "machine", o, then=then(["Nothing", "Update"], "Nothing"))
