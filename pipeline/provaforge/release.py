@@ -36,7 +36,7 @@ from typing import Any
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from . import config, platforms, schemas, signing
+from . import config, platforms, register, schemas, signing
 from .assemble import find_provaset, run_provaset
 from .bundles import files as bundle_files
 from .bundles import report as bundle_report
@@ -325,6 +325,40 @@ def _take_bundles(directory: Path, content: Path, previous: dict[str, Any], appr
     return out
 
 
+def _check_terms(content: Path, listed: list[dict[str, Any]], key_id: str) -> None:
+    """Hold what this release passes on against the register of sources.
+
+    A bundle is the data of its feed as a whole, so its feed needs an entry
+    that allows it. A row in a detection is a single fact that a person looked
+    at, and it may come from a page without an entry. A source that the
+    register shuts is refused there too, and one with open terms is named.
+    """
+    known = register.load()
+    problems = []
+    for entry in listed:
+        try:
+            known.check_pass_on(entry["feed"], key_id)
+        except register.NotAllowed as exc:
+            problems.append(f"{entry['path']}: {exc}")
+    open_terms: dict[str, set[str]] = {}
+    directory = content / "detections"
+    for path in sorted(directory.glob("*.json")) if directory.is_dir() else []:
+        for row in parse_json(path.read_bytes()).get("applicability") or []:
+            try:
+                source = known.of_feed(row["source"]["name"])
+            except (register.NotAllowed, KeyError, TypeError):
+                continue
+            answer = source.data["may"]["pass_on"]
+            if answer == "no":
+                problems.append(f"{path.name}: a row names {source.id}, and {register.FILE_NAME} allows no use of it")
+            elif answer == "test" and not key_id.startswith(DEV_KEY_PREFIX):
+                open_terms.setdefault(source.id, set()).add(path.stem)
+    if problems:
+        raise PipelineError("release refused, the terms of a source do not allow it:\n  " + "\n  ".join(sorted(set(problems))))
+    for identifier, ids in sorted(open_terms.items()):
+        loud_warning(f"release: {len(ids)} detections have rows from {identifier}, whose terms are open ({register.FILE_NAME}): {', '.join(sorted(ids)[:10])}. Get an answer before customers receive them.")
+
+
 def _check_in_place(content: Path, entries: list[dict[str, Any]]) -> None:
     """The bundles that stay in the index have to be the files in the content directory."""
     for entry in entries:
@@ -489,6 +523,7 @@ def release(
             f"an index with row bundles is signed with a development key only: {named}. "
             "Whether a batch review is enough for a real release is an open decision of the product owner (docs/COVERAGE.md section 1)."
         )
+    _check_terms(content, listed, key.key_id if key else "")
     if listed:
         approvers = sorted({e["batch"]["approved_by"] for e in listed if e.get("batch")})
         loud_warning(

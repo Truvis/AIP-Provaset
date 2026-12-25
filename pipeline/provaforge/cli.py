@@ -101,6 +101,16 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-pr", action="store_true")
     _add_unlinted(p)
 
+    p = sub.add_parser("sources", help="the register of lists and feeds: check them politely, or write docs/SOURCES.md")
+    what = p.add_subparsers(dest="what", required=True, metavar="ACTION")
+    q = what.add_parser("check", help="ask whether the sources still answer, with the same terms and the same form. Opens connections")
+    q.add_argument("--id", dest="ids", action="append", default=[], metavar="ID", help="look at this source only, repeatable (default: every source in use)")
+    q.add_argument("--every-green", action="store_true", help="look at the free sources that are not in use too")
+    q.add_argument("--out", type=Path, default=None, metavar="FILE", help="write the report to this file as well")
+    q = what.add_parser("doc", help="write the readable register")
+    q.add_argument("--out", type=Path, default=None, metavar="FILE", help="default: docs/SOURCES.md of the repository")
+    q.add_argument("--check", action="store_true", help="write nothing and end with 1 when the file is not the one of the register")
+
     p = sub.add_parser("bundle", help="make row bundles for every supported release from the bulk feeds, with a change report")
     p.add_argument("--out", type=Path, default=Path("dist/bundles"), help="output directory, replaced as a whole (default: dist/bundles)")
     p.add_argument("--content", type=Path, default=Path("content"), help="directory of the release in use, to compare with and to keep bundles from (default: content)")
@@ -224,6 +234,41 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
 
+def _sources(args: argparse.Namespace) -> int:
+    from . import register
+
+    known = register.load()
+    if args.what == "doc":
+        from .sourcedoc import render
+
+        out = args.out or register.find_register().parent.parent / "docs" / "SOURCES.md"
+        text = render(known)
+        if args.check:
+            same = out.is_file() and out.read_text(encoding="utf-8") == text
+            print(f"{out} is {'' if same else 'not '}the one of the register")
+            return 0 if same else 1
+        out.write_text(text, encoding="utf-8")
+        print(f"wrote {out}")
+        return 0
+
+    from .sourcecheck import Finding, Visitor, check, choose
+
+    def tell(finding: Finding) -> None:
+        print(f"{'ok  ' if finding.fine else 'LOOK'} {finding.id}: list {finding.data} {finding.data_detail}; terms {finding.terms} {finding.terms_detail}".rstrip(), file=sys.stderr)
+
+    visitor = Visitor()
+    try:
+        report = check(choose(known, ids=args.ids, every_green=args.every_green), visitor, each=tell)
+    finally:
+        visitor.close()
+    if args.out is not None:
+        from .util import write_json
+
+        write_json(args.out, report)
+    _print(report)
+    return 1 if report["to_look_at"] else 0
+
+
 def _dispatch(args: argparse.Namespace) -> int:
     from .scope import load_scope
 
@@ -232,6 +277,9 @@ def _dispatch(args: argparse.Namespace) -> int:
 
         _print(keygen(args.out, args.key_id, args.force))
         return 0
+
+    if args.command == "sources":
+        return _sources(args)
 
     if args.command == "bundle":
         from .bundles.build import FEEDS, build
