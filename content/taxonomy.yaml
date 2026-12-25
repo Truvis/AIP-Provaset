@@ -197,7 +197,7 @@ products:
   openssh:
     label: OpenSSH
     group: remote-access
-    packages: [openssh]
+    packages: [openssh, openssh-client, openssh-server]
     subsystems:
       client: ssh, scp and sftp
       server: sshd
