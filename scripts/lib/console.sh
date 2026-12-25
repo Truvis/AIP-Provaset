@@ -237,9 +237,13 @@ how_to_open() {
     open=$(console_open)
     address=$(own_addresses | head -n 1)
     step "How to open the console"
+    url=$(yaml_get "$CONSOLE_DIR/console.yaml" public_url)
     if [ -n "$open" ]; then
-        say "In the browser of a computer on your network: https://$open:$port"
+        say "In the browser of a computer on your network: $url"
         say "On this machine: https://localhost:$port"
+    elif [ "$url" != "https://localhost:$port" ]; then
+        say "In the browser: $url, the address in $CONSOLE_DIR/console.yaml."
+        say "The console itself listens on 127.0.0.1:$port of this machine, where your proxy finds it."
     else
         say "Only this machine reaches the console. From your own computer you go through SSH, and"
         say "nothing has to be opened in a firewall. Type this on YOUR computer and leave the window open:"

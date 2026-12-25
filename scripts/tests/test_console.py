@@ -168,6 +168,8 @@ class Start(ConsoleTest):
         result = self.box.run("start-console.sh", "--port", "9443")
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertIn("was not changed", result.stdout)
+        self.assertIn("In the browser: https://console.example.com, ", result.stdout)
+        self.assertNotIn("ssh -L", result.stdout)
         self.assertEqual(self.config(), text)
 
     def test_a_console_that_does_not_start_says_why(self) -> None:
