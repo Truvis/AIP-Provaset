@@ -110,6 +110,8 @@ Search with Ctrl+F. "Not found" is right for all of these: your name and the nam
 
 **W1** is the pair of each step. A setting counts as "an ordinary user can read it" only when the administrator got a value for it. So the restart signs are decided by the pair of step 7, where a restart is waiting: before that both accounts get "no", whatever their rights are. If an ordinary user does not get the build, the product needs the task of test W4 for everything.
 
+VirtualBox makes this machine without Secure Boot, and part 1 leaves it so: neither W1 nor W5 needs it, and every other setting is one more thing that can go wrong. So the two questions about Secure Boot say nothing here. Windows 11 answers them later.
+
 **W5** is the comparison of the three steps:
 
 | Line in the file | Before | Installed, not restarted | Restarted |
