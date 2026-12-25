@@ -188,7 +188,7 @@ func TestEveryRoute(t *testing.T) {
 	if s := c.want("/api/v1/scans/" + scanID); text(s, "state") != "completed" || at(s, "opened") != float64(all) || at(s, "scope.tags.0") != "web" {
 		t.Errorf("the scan: %v", s)
 	}
-	c.page("/scans/"+scanID, "Completed, all 3 machines were checked", fmt.Sprint(all, " are new"), "Read in part")
+	c.page("/scans/"+scanID, "Completed, all 3 machines were checked", fmt.Sprint(all, " findings are new"), "Read in part")
 	c.page("/scans?state=completed", "Tag web", fmt.Sprintf("3 of 3 %d 0", all))
 	c.want("/api/v1/scans/" + scanID + "/targets?state=completed")
 	c.want("/api/v1/scans/" + scanID + "/changes?kind=opened")
