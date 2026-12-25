@@ -1661,6 +1661,79 @@ func TestContentVersions(t *testing.T) {
 	}), []core.ContentVersion{two, one})
 }
 
+// TestDetectionVersions: since when a detection is in use here, and which
+// content changed it last. One that comes back has changed.
+func TestDetectionVersions(t *testing.T) {
+	s, _ := newStore(t)
+	at := func(version int64) time.Time { return now.Add(time.Duration(version) * day) }
+	update(t, s, func(tx core.Tx) error {
+		var errs []error
+		for _, x := range []struct {
+			version      int64
+			all, changed []string
+		}{
+			{1, []string{"a", "b"}, nil},
+			{2, []string{"a", "b", "c"}, []string{"c"}},
+			{3, []string{"b", "c"}, []string{"b"}},
+			{4, []string{"a", "b", "c"}, []string{"a"}},
+			{4, []string{"a", "b", "c"}, []string{"a"}}, // the same content twice
+		} {
+			errs = append(errs, tx.AddContentVersion(ctx, core.ContentVersion{Version: x.version, ActivatedAt: at(x.version), KeyID: "k"}), tx.MarkDetections(ctx, x.version, x.all, x.changed))
+		}
+		return errors.Join(errs...)
+	})
+	for id, want := range map[string][2]int64{"a": {1, 4}, "b": {1, 3}, "c": {2, 0}, "d": {0, 0}} {
+		view(t, s, func(r core.Reader) error {
+			first, changed, err := r.DetectionVersions(ctx, id)
+			for i, m := range []*core.ContentMark{first, changed} {
+				if (m == nil) != (want[i] == 0) || m != nil && (m.Version != want[i] || !m.At.Equal(at(want[i]))) {
+					t.Errorf("%s: first %+v, changed %+v, want %v", id, first, changed, want)
+				}
+			}
+			return err
+		})
+	}
+}
+
+// TestContentOfDays: a day names the content of its scans when only one
+// version opened findings on it.
+func TestContentOfDays(t *testing.T) {
+	s, _ := newStore(t)
+	start := now.Truncate(day)
+	first := start.UnixMilli() / day.Milliseconds()
+	update(t, s, func(tx core.Tx) error {
+		var errs []error
+		for version := range int64(4) {
+			errs = append(errs, tx.AddContentVersion(ctx, core.ContentVersion{Version: version + 1, ActivatedAt: start, KeyID: "k"}))
+		}
+		errs = append(errs, tx.CountContentEffect(ctx, 1, 5, 0), tx.CountContentEffect(ctx, 2, 1, 0), tx.CountContentEffect(ctx, 4, 1, 0))
+		return errors.Join(errs...)
+	})
+	for i, x := range []struct {
+		version  int64
+		from, to time.Duration // 0: it runs
+	}{
+		{1, time.Hour, 2 * time.Hour},
+		{3, 3 * time.Hour, 4 * time.Hour}, // opened nothing
+		{2, day + 23*time.Hour, 2*day + time.Hour},
+		{1, 2*day + 2*time.Hour, 2*day + 3*time.Hour},
+		{4, 4 * day, 0},
+	} {
+		ended := int64(0)
+		if x.to > 0 {
+			ended = start.Add(x.to).UnixMilli()
+		}
+		if _, err := s.write.Exec("INSERT INTO scans (id, kind, trigger, requested_by, state, content_version, machines, created_at, started_at, finished_at) VALUES (?, 'scan', 'manual', '{}', 'completed', ?, 1, ?, ?, ?)",
+			fmt.Sprint(i), x.version, start.UnixMilli(), start.Add(x.from).UnixMilli(), ended); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := get(t, s, func(r core.Reader) (map[int64]int64, error) {
+		return r.(*tx).contentOfDays(ctx, []int64{first, first + 1, first + 2, first + 3, first + 4})
+	})
+	same(t, "content of the days", got, map[int64]int64{first: 1, first + 1: 2, first + 2: 0, first + 3: 0, first + 4: 4})
+}
+
 func TestSettings(t *testing.T) {
 	s, _ := newStore(t)
 	x := core.Setting{Key: "content.last_pull", Value: []byte(`{"ok":true}`), UpdatedAt: now, UpdatedBy: anna}

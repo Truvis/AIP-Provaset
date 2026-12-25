@@ -194,6 +194,20 @@ func (t *tx) Trend(ctx context.Context, f core.SpanFilter, from, to core.Day, fr
 			now.kev += u.kev
 		}
 	}
+	// The content is named where new detections found something.
+	var days []int64
+	for i, p := range out {
+		if p.Opened[core.CauseContent] > 0 {
+			days = append(days, first+int64(i))
+		}
+	}
+	versions, err := t.contentOfDays(ctx, days)
+	if err != nil {
+		return nil, err
+	}
+	for day, version := range versions {
+		out[day-first].ContentVersion = version
+	}
 	return out, t.trendMachines(ctx, f.Scope, first, last, int64(max(fresh, 1)), out)
 }
 

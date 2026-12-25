@@ -211,7 +211,7 @@ type TrendPoint struct {
 	Machines int `json:"machines"`
 	Checked  int `json:"checked"`
 	// ContentVersion is the content that opened findings on that day. 0 when
-	// no new detection found anything, or when it is not known.
+	// no new detection found anything, and when more than one version did.
 	ContentVersion int64 `json:"content_version,omitempty"`
 }
 

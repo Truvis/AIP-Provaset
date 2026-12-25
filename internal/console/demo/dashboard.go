@@ -470,7 +470,7 @@ func (w *World) contentStatus() core.ContentStatus {
 		out.Reviewed += btoi(d.Provenance.Reviewed())
 	}
 	if w.opts.Size == Large {
-		out.Rows = &core.RowsStatus{Platforms: 12, ApprovedBy: "R. Lindqvist", ApprovedAt: approved, ReadAt: feedsRead}
+		out.Rows = &core.RowsStatus{Platforms: 12, ApprovedBy: "R. Lindqvist", ReadAt: feedsRead}
 	}
 	if w.opts.Stale {
 		out.Info.GeneratedAt, out.Info.ExpiresAt, out.Info.Stale = at(2026, 12, 15, 13, 30), at(2026, 12, 22, 13, 30), true

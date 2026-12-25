@@ -526,9 +526,6 @@ func (s *Server) aside(ctx context.Context, r *Request, page *findingPage) error
 		if !x.ReadAt.IsZero() {
 			source.Sub = "read " + longDay(x.ReadAt) + ", " + x.ReadAt.UTC().Format("15:04") + " UTC"
 		}
-		if !x.ApprovedAt.IsZero() && f.ApprovedBy != "" {
-			review.Sub = longDay(x.ApprovedAt) + ". " + review.Sub
-		}
 	}
 	page.Source = []Pair{source, review, {Name: "Lab test", Text: "No"}, {Name: "Content", Text: page.Content}}
 	return nil

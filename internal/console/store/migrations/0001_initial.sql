@@ -792,6 +792,15 @@ CREATE TABLE content_versions (
     retired      INTEGER NOT NULL DEFAULT 0
 ) STRICT;
 
+-- The versions with which a detection came into use here and changed last. 0:
+-- not known, or it never changed. A flaw that only version data has is not in
+-- it.
+CREATE TABLE detection_versions (
+    detection_id TEXT PRIMARY KEY,
+    first        INTEGER NOT NULL,
+    changed      INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
+
 CREATE TABLE report_templates (
     id              TEXT PRIMARY KEY,
     name            TEXT NOT NULL UNIQUE COLLATE NOCASE,

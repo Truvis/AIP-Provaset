@@ -96,9 +96,8 @@ type RowsStatus struct {
 	// Platforms is the number of distribution releases with data.
 	Platforms int `json:"platforms"`
 	// ApprovedBy is who approved the batch. That is not a review of single
-	// rows.
-	ApprovedBy string    `json:"approved_by,omitempty"`
-	ApprovedAt time.Time `json:"approved_at,omitzero"`
+	// rows. The bundles do not say on which day it was.
+	ApprovedBy string `json:"approved_by,omitempty"`
 	// ReadAt is when the feeds were read.
 	ReadAt time.Time `json:"read_at,omitzero"`
 }
@@ -318,8 +317,9 @@ type DetectionDetail struct {
 	// Platforms has one entry for each release that a row names, with the
 	// number of machines that run it.
 	Platforms []DetectionPlatform `json:"platforms"`
-	// First and Changed are the content that brought the detection and the one
-	// with its last change, nil when nobody knows.
+	// First is the content with which the detection came into use here, Changed
+	// the later one with its last change or its return. Nil when nobody knows,
+	// when it never changed, and for a flaw of the version data.
 	First   *ContentMark `json:"first,omitempty"`
 	Changed *ContentMark `json:"changed,omitempty"`
 }
@@ -375,6 +375,8 @@ type Content interface {
 // ContentReader reads which content was in use.
 type ContentReader interface {
 	ContentVersions(ctx context.Context, page Page) (List[ContentVersion], error)
+	// DetectionVersions returns DetectionDetail.First and Changed.
+	DetectionVersions(ctx context.Context, detectionID string) (first, changed *ContentMark, err error)
 	// Systems counts the enabled machines by system, written as Fix.Platform
 	// when a scan has read it.
 	Systems(ctx context.Context) ([]SystemMachines, error)
@@ -393,6 +395,9 @@ type ContentWriter interface {
 	// AddContentVersion records that a version came into use. A version that
 	// is in the list already stays as it is.
 	AddContentVersion(ctx context.Context, v ContentVersion) error
+	// MarkDetections records which detections a version has, and which of them
+	// are new, back or different in it.
+	MarkDetections(ctx context.Context, version int64, all, changed []string) error
 	// CountContentEffect adds to Opened and Retired of a version.
 	CountContentEffect(ctx context.Context, version int64, opened, retired int) error
 }

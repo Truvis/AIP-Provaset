@@ -126,7 +126,7 @@ The design needs facts that the first interfaces did not have. They are in `core
 | `Discovery.New` | `discover` | How many of the addresses were not in the inventory on that day. The column is not in the store yet |
 | `Schedule.ChangedBy`, `ChangedAt` | `core` | The last change by a person. The store keeps them |
 | `ContentStatus.Reviewed`, `Rows` | `engine` | How many detections a person has reviewed. Version data with the person who approved the batch, nil without version data |
-| `TrendPoint.ContentVersion` | `core` | The version of the content in use at the end of the day, for the line "Content 41: a new detection found 2" |
+| `TrendPoint.ContentVersion` | store | The content whose new detections opened findings on that day, for the line "Content 41: a new detection found 2". Not set when two versions did it on one day |
 | `Findings.WithoutUpdate` | `core` | What no update ends, for the page of fixes: groups with the reason (`core.WhyUnfixedOf`, from `Reader.FindingsWithoutUpdate`) and the settings that end an exposure until the update is there. Setting, file and side effect of a mitigation need decision U16. Until then `Setting` is empty and the page shows `Description` |
 | `FixGroup.Installed` | `core` | Only from `Findings.Fix`: the names of the installed packages that the update command needs. `FixGroup.Names` and `Worst` are filled by the store |
 | `Findings.Gone` | `core` | Findings that left without a fix: the machine was deleted, or the package is gone. It reads spans, because these findings are in no list |
@@ -135,7 +135,7 @@ The design needs facts that the first interfaces did not have. They are in `core
 | `Exception.Title`, `KEV`, `Returned` | store | `Returned` is how many findings came back when it ended |
 | `DetectionRow.AnsweredBy` | `engine` | The detection that has the CVE among its aliases. A CVE has one answer: the machines are among the findings of that detection, and `Found` counts them. A search for the CVE finds these findings (`detections.also` in the store). `Content.Detection` of a CVE that only an alias names returns the detection |
 | `Content.Counts`, `Content.Coverage` | `engine` | The numbers above the detections, and by platform and product what the content covers. `Coverage.Without` are the systems of machines without version data. Only `Coverage` with 60,000 rows is work: keep it with the loaded content |
-| `DetectionRow.Origin`, `ReviewedBy`, `ApprovedBy`, `Mitigations`, `DetectionDetail.Severity`, `Summary`, `References`, `SHA256`, `Platforms`, `First`, `Changed` | `engine` | A detection with a file of its own and a flaw that only version data has are one list. `First` and `Changed` come from the content versions that were in use. Leave them nil when that is not known |
+| `DetectionRow.Origin`, `ReviewedBy`, `ApprovedBy`, `Mitigations`, `DetectionDetail.Severity`, `Summary`, `References`, `SHA256`, `Platforms`, `First`, `Changed` | `engine` | A detection with a file of its own and a flaw that only version data has are one list. `First` and `Changed` come from the content versions that were in use here (`Reader.DetectionVersions`). They are nil for a flaw of the version data |
 | `Reviews.Directory`, `ReviewItem.Last`, `Conditions`, `Ready`, `ReviewDetail.Checklist` | `core` | The page asks exactly the lines of `Checklist`, and sends them back word for word as `ChecklistAnswer.Question`. A line that it has no words for is shown as it is. `Ready` is false while lint has an error or a test fails |
 | Audit actions `finding.export_updates`, `exception.export`, `content.export` | web | The exports of these lists are written by the page itself with `core.NewCSV` and `core.NewWorkbook`, page by page, and recorded with `Services.Audit.Record` |
 | `Auth.Account` | `auth` | The account of the person itself, for `/account`. It works before the first password is changed |
@@ -270,6 +270,7 @@ type Content interface {
 
 type ContentReader interface {
 	ContentVersions(ctx context.Context, page Page) (List[ContentVersion], error)
+	DetectionVersions(ctx context.Context, detectionID string) (first, changed *ContentMark, err error)
 	Systems(ctx context.Context) ([]SystemMachines, error)
 	OpenDetections(ctx context.Context) (map[string]int, error)
 	MachinesWith(ctx context.Context, f func(detectionID string) bool) (int, error)
@@ -278,6 +279,7 @@ type ContentReader interface {
 
 type ContentWriter interface {
 	AddContentVersion(ctx context.Context, v ContentVersion) error
+	MarkDetections(ctx context.Context, version int64, all, changed []string) error
 	CountContentEffect(ctx context.Context, version int64, opened, retired int) error
 }
 ```
