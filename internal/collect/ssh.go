@@ -452,15 +452,36 @@ func (s *sshTransport) run(ctx context.Context, argv []string, timeout time.Dura
 	return res, nil
 }
 
+// longestAnswer is the hard end of a command that may take its time.
+const longestAnswer = 10 * time.Minute
+
 // ask sends one exec request. The command line was built by shellCommand
 // from a validated argv, every word single-quoted. Output is capped and the
 // command is killed when the cap or the timeout is reached.
+//
+// Whoever allows more output than DefaultMaxOutputBytes asks for something long: a
+// list of packages, a program file, many files at once. Over a slow line that
+// takes longer than any time limit for a question. Its timeout counts from the
+// last byte that came, and longestAnswer ends it in any case.
 func (s *sshTransport) ask(ctx context.Context, argv []string, line string, timeout time.Duration, maxOut int64) (*CommandResult, error) {
 	if timeout <= 0 {
 		timeout = DefaultCommandTimeout
 	}
-	runCtx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
+	long := maxOut > DefaultMaxOutputBytes
+	runCtx, end := context.WithCancelCause(ctx)
+	defer end(nil)
+	late := func(after time.Duration, what string) *time.Timer {
+		return time.AfterFunc(after, func() { end(fmt.Errorf("%s %s: %w", what, after, context.DeadlineExceeded)) })
+	}
+	moved := func() {}
+	if long {
+		silence := late(timeout, "not a byte for")
+		defer silence.Stop()
+		defer late(longestAnswer, "not at its end after").Stop()
+		moved = func() { silence.Reset(timeout) }
+	} else {
+		defer late(timeout, "no result after").Stop()
+	}
 
 	sess, err := s.newSession(runCtx)
 	if err != nil {
@@ -471,10 +492,11 @@ func (s *sshTransport) ask(ctx context.Context, argv []string, line string, time
 	}
 	defer sess.Close()
 	limit := outputCap(maxOut)
-	stdout := &capBuffer{limit: limit, onOver: cancel}
-	stderr := &capBuffer{limit: limit, onOver: cancel}
-	sess.Stdout = stdout
-	sess.Stderr = stderr
+	tooLarge := func() { end(ErrTooLarge) }
+	stdout := &capBuffer{limit: limit, onOver: tooLarge}
+	stderr := &capBuffer{limit: limit, onOver: tooLarge}
+	sess.Stdout = moving{stdout, moved}
+	sess.Stderr = moving{stderr, moved}
 	if err := s.start(runCtx, sess, line); err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
@@ -500,7 +522,7 @@ func (s *sshTransport) ask(ctx context.Context, argv []string, line string, time
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
-			return nil, fmt.Errorf("ssh %s: %s: no result after %s: %w", s.id, argv[0], timeout, context.DeadlineExceeded)
+			return nil, fmt.Errorf("ssh %s: %s: %w", s.id, argv[0], context.Cause(runCtx))
 		}
 	}
 	if stdout.Over() || stderr.Over() {
@@ -568,8 +590,19 @@ func (s *sshTransport) newSession(ctx context.Context) (*ssh.Session, error) {
 				r.sess.Close()
 			}
 		}()
-		return nil, ctx.Err()
+		return nil, context.Cause(ctx)
 	}
+}
+
+// moving tells of every piece of an answer that arrives.
+type moving struct {
+	io.Writer
+	moved func()
+}
+
+func (m moving) Write(p []byte) (int, error) {
+	m.moved()
+	return m.Writer.Write(p)
 }
 
 // compile-time check that the file methods come from remoteFS.

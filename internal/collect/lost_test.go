@@ -83,15 +83,14 @@ func TestConnectionThatBreaksLater(t *testing.T) {
 // there, the command looks good and half of the packages are missing. The end has
 // to be known at once, and not a moment later: this can be the last command.
 func TestAnswerThatIsCutOff(t *testing.T) {
-	const list = "/var/lib/dpkg/status"
 	synctest.Test(t, func(t *testing.T) {
 		for i := range 60 {
 			d := debianDevice(20, 2)
 			d.special = func(argv []string, ch ssh.Channel) bool {
-				if argv[0] != "head" || argv[len(argv)-1] != list {
+				if !readsList(argv) {
 					return false
 				}
-				text := d.files[list]
+				text := d.files[dpkgStatus]
 				half := strings.Index(text[len(text)/2:], "\n\n") + len(text)/2 + 2
 				io.WriteString(ch, text[:half])
 				exitStatus(ch, 0)
@@ -106,8 +105,8 @@ func TestAnswerThatIsCutOff(t *testing.T) {
 				if facts, err := Collect(t.Context(), tr, nil); !errors.Is(err, ErrConnectionLost) {
 					t.Fatalf("%v, and %d of 20 packages", err, len(facts.Pkg))
 				}
-			} else if data, err := tr.ReadFile(t.Context(), list, 1<<20); !errors.Is(err, ErrConnectionLost) {
-				t.Fatalf("%v, and %d bytes of %d", err, len(data), len(d.files[list]))
+			} else if data, err := tr.ReadFile(t.Context(), dpkgStatus, 1<<20); !errors.Is(err, ErrConnectionLost) {
+				t.Fatalf("%v, and %d bytes of %d", err, len(data), len(d.files[dpkgStatus]))
 			}
 			tr.Close()
 		}

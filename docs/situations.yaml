@@ -170,11 +170,11 @@ situations:
     how: "15 s without a byte end the reading, not 15 s in all. Hard end after 10 min. Below 4 Mbit/s it asks the smaller question (dpkg-query)"
     says: "Slow line, 0.9 Mbit/s. The check took 4 minutes"
     you_can: "Engine at the site"
-    today: "no"
-    note: "package list lost [M]"
-    stage: "V1"
+    today: "part"
+    note: "A long answer may take as long as bytes come, 10 minutes at most. The smaller question and the text do not exist yet"
+    stage: "2"
     fault: slow-line
-    test: {at: C, how: "throttle", open: "V1"}
+    test: {at: U, name: [internal/collect.TestPackageListOnASlowLine, internal/collect.TestLongAnswers], open: "2"}
     from: "care N9"
   - id: net-10
     name: "Long delay"
