@@ -7,11 +7,11 @@ import "vscan/internal/model"
 // scan leave alone what no verdict depends on. facts must hold os and pkg,
 // collected or listed as unknown.
 //
-//   - While a product row was passed over because its product fact is neither
-//     collected nor listed as unknown, the answer is those product requests:
-//     the rows cannot be decided without them.
-//   - Otherwise, when the rows say the target is affected, the answer is the
-//     whole requires list: the conditions are evaluated.
+//   - When the rows say the target is affected, the answer is the whole
+//     requires list: the conditions are evaluated.
+//   - Otherwise, while a product row could not be checked because its product
+//     fact is neither collected nor listed as unknown, the answer is those
+//     product requests: they can still make the target affected.
 //   - Otherwise it is empty. Evaluate looks at no condition of a detection
 //     that is not affected, not applicable or has no row for the platform.
 //
@@ -26,6 +26,9 @@ func Need(det *model.Detection, facts *model.Facts, opts Options) []model.FactRe
 	if err != nil {
 		return nil
 	}
+	if decision.state == model.ApplicabilityAffected {
+		return append([]model.FactRequest(nil), det.Requires...)
+	}
 	open := map[string]bool{}
 	for _, path := range decision.passed {
 		ref, ok := model.ParseUnknownPath(path)
@@ -39,11 +42,5 @@ func Need(det *model.Detection, facts *model.Facts, opts Options) []model.FactRe
 			out = append(out, r)
 		}
 	}
-	if len(out) > 0 {
-		return out
-	}
-	if decision.state != model.ApplicabilityAffected {
-		return nil
-	}
-	return append(out, det.Requires...)
+	return out
 }

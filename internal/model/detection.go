@@ -81,6 +81,11 @@ type Row struct {
 	// rows.
 	Package     string      `json:"package"`
 	PackageKind PackageKind `json:"package_kind,omitempty"` // empty for product rows
+	// Binaries narrows a source row to the binary packages that carry the
+	// flaw. Empty means every binary package built from the source. A
+	// package left over from an older release is then not mistaken for the
+	// vulnerable one.
+	Binaries []string `json:"binaries,omitempty"`
 	// Introduced is the first affected version. Empty means "from the
 	// beginning".
 	Introduced string `json:"introduced,omitempty"`

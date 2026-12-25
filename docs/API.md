@@ -160,6 +160,7 @@ type UnitFact    struct { Enabled, Active *bool }           // nil field = unkno
 type Listener    struct { Proto, Address string; Port int; Process string }
 type NginxFact   struct { Version string; Modules []string; Directives []NginxDirective }
 type NginxDirective struct { Name string; Args []string; Context string }   // Context "http/server", "main" at top level
+const KVAmbiguous                                                          // the token of a kv key that several sections set
 type FileFact    struct { Exists bool; Mode string; Size int64 }           // Mode "0644"
 type ProcFact    struct { Running bool }
 type ProductFact struct { Version string }
@@ -223,6 +224,7 @@ type Severity  struct { Label Level; CVSSv3 *float64; Vector string }
 type Reference struct { URL, Kind string }       // RefAdvisory, RefCVE, RefTracker, RefVendor, RefPatch, RefArticle, RefOther
 type Row struct {
     ID string; Ecosystem Ecosystem; Distro, Release, Package string; PackageKind PackageKind
+    Binaries []string                    // source rows only; nil = every binary of the source
     Introduced, Fixed string; Status RowStatus; Source RowSource
 }
 type RowSource  struct { Name, URL, Licence string }
@@ -327,7 +329,7 @@ type TestResult struct { Name string; Passed bool; Want Expectation; Got *Findin
 func AllPassed(results []TestResult) bool    // false for an empty list
 ```
 
-Issue codes: `IssueParse`, `IssueSchema`, `IssueCELCompile`, `IssueCELCost`, `IssueRequiresCatalogue`, `IssueRequiresMissing`, `IssueTestsMissing`, `IssueTestFailed`, `IssueMayLower`, `IssueEvidenceMissing`, `IssueDuplicateID`, `IssueProbeUnsafe` (all errors) and `IssueRuntimeOnly` (warning).
+Issue codes: `IssueParse`, `IssueSchema`, `IssueCELCompile`, `IssueCELCost`, `IssueRequiresCatalogue`, `IssueRequiresMissing`, `IssueTestsMissing`, `IssueTestFailed`, `IssueMayLower`, `IssueEvidenceMissing`, `IssueDuplicateID`, `IssueProbeUnsafe`, `IssueRowBounds`, `IssueRowRelease` (all errors), `IssueRowUnreachable` and `IssueRuntimeOnly` (warnings).
 
 ## 5. `internal/vercmp`
 
@@ -351,12 +353,14 @@ type Issue = model.Issue
 type TestResult = model.TestResult
 
 func Evaluate(det *model.Detection, facts *model.Facts, opts Options) (*model.Finding, error)
+func EvaluateContext(ctx context.Context, det *model.Detection, facts *model.Facts, opts Options) (*model.Finding, error)
 func Lint(raw []byte) (*model.Detection, []Issue)
 func RunTests(det *model.Detection) []TestResult
 func Need(det *model.Detection, facts *model.Facts, opts Options) []model.FactRequest
 ```
 
 - `Need` returns the entries of `det.Requires` that can still change the result, given the facts so far: the products that the rows cannot be decided without, or, when the rows say "affected", the whole list, or nothing. A scan uses it to leave alone what no verdict depends on.
+- `EvaluateContext` stops when the context ends or after `MaxEvalTime` (10 s), with an error.
 - `Finding.MissingFacts` is never empty for `affected_exposure_unknown`. After a run-time error it names the fact that the failing part of the expression read, and `Notes` has the error.
 - `Evaluate` always returns a finding on success, including `not_affected` and `not_applicable`. The caller lists only `Verdict.Listed()` verdicts and counts the rest.
 - An error from `Evaluate` means the detection could not be evaluated on this target. The caller records it in `TargetReport.DetectionsFailed`. It is never treated as "not affected".

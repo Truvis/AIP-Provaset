@@ -1,6 +1,7 @@
 package eval
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"sort"
@@ -194,14 +195,17 @@ type session struct {
 	compare model.CompareFunc // nil means the default comparator
 	listed  []unknownSpec     // from facts.Unknown
 	used    map[string]bool   // fact variables the expressions read
-	data    map[string]any    // activation values, built on first use
+	// pkgNames lists the packages the expressions name. Nil when one of them
+	// reads the inventory as a whole.
+	pkgNames []string
+	data     map[string]any // activation values, built on first use
 }
 
 // newSession prepares the evaluation of the given expressions. Only the
 // fact groups they read are converted for CEL, so a detection that never
 // reads pkg does not pay for the package inventory.
 func newSession(facts *model.Facts, compare model.CompareFunc, exprs ...*compiled) *session {
-	s := &session{facts: facts, compare: compare, used: map[string]bool{}}
+	s := &session{facts: facts, compare: compare, used: map[string]bool{}, pkgNames: []string{}}
 	for _, path := range facts.UnknownPaths() {
 		if spec, ok := specFor(path); ok {
 			s.listed = append(s.listed, spec)
@@ -213,6 +217,14 @@ func newSession(facts *model.Facts, compare model.CompareFunc, exprs ...*compile
 		}
 		for _, r := range c.refs {
 			s.used[r.fact] = true
+			if r.fact != model.FactPkg {
+				continue
+			}
+			if len(r.quals) == 0 {
+				s.pkgNames = nil
+			} else if s.pkgNames != nil {
+				s.pkgNames = append(s.pkgNames, r.quals[0])
+			}
 		}
 	}
 	return s
@@ -279,7 +291,9 @@ func (s *session) unknownsFor(c *compiled) []unknownSpec {
 // the missing paths. It never makes it false. The only
 // error eval returns is the cost limit: that is a failure of the
 // evaluation, not a property of the target.
-func (s *session) eval(c *compiled) (outcome, error) {
+//
+// ctx stops an evaluation that runs too long, which is an error too.
+func (s *session) eval(ctx context.Context, c *compiled) (outcome, error) {
 	program, err := c.programFor(s.compare)
 	if err != nil {
 		return outcome{}, fmt.Errorf("expression %q: %w", c.source, err)
@@ -293,8 +307,11 @@ func (s *session) eval(c *compiled) (outcome, error) {
 	if err != nil {
 		return outcome{}, fmt.Errorf("expression %q: %w", c.source, err)
 	}
-	val, _, err := program.Eval(vars)
+	val, _, err := program.ContextEval(ctx, vars)
 	if err != nil {
+		if ctx.Err() != nil {
+			return outcome{}, fmt.Errorf("expression %q was stopped: %w", c.source, context.Cause(ctx))
+		}
 		if isCostLimitError(err) {
 			return outcome{}, fmt.Errorf("expression %q exceeded the cost limit of %d", c.source, CostLimit)
 		}
@@ -402,7 +419,7 @@ func (s *session) activation() map[string]any {
 		}
 	}
 	if f.Pkg != nil && s.used[model.FactPkg] {
-		data[model.FactPkg] = pkgMap(f.Pkg)
+		data[model.FactPkg] = pkgMap(f.Pkg, s.pkgNames)
 	}
 	if f.Unit != nil && s.used[model.FactUnit] {
 		units := make(map[string]any, len(f.Unit))
@@ -456,10 +473,14 @@ func (s *session) activation() map[string]any {
 		for path, keys := range f.KV {
 			entry := make(map[string]any, len(keys))
 			for k, tokens := range keys {
-				if tokens == nil {
-					tokens = []string{}
+				switch {
+				case len(tokens) == 1 && tokens[0] == model.KVAmbiguous:
+					entry[k] = types.NewErr("%s sets %q in more than one section: read \"section.key\" instead", path, k)
+				case tokens == nil:
+					entry[k] = []string{}
+				default:
+					entry[k] = tokens
 				}
-				entry[k] = tokens
 			}
 			kv[path] = entry
 		}
@@ -493,13 +514,14 @@ func (s *session) activation() map[string]any {
 	return data
 }
 
-// pkgMap exposes the package inventory to expressions. source and
-// source_version are filled with their effective values, so an expression
-// never sees an empty source_version for a package whose source and binary
-// versions are the same.
-func pkgMap(pkgs map[string]model.PkgFact) map[string]any {
-	out := make(map[string]any, len(pkgs))
-	for name, p := range pkgs {
+// pkgMap exposes the package inventory to expressions: the named packages, or
+// all of them when names is nil. An inventory can hold tens of thousands of
+// packages, and most expressions ask about one. source and source_version are
+// filled with their effective values, so an expression never sees an empty
+// source_version for a package whose source and binary versions are the same.
+func pkgMap(pkgs map[string]model.PkgFact, names []string) map[string]any {
+	out := map[string]any{}
+	add := func(name string, p model.PkgFact) {
 		out[name] = map[string]any{
 			"version":        p.Version,
 			"source":         p.EffectiveSource(name),
@@ -507,6 +529,17 @@ func pkgMap(pkgs map[string]model.PkgFact) map[string]any {
 			"manager":        p.Manager,
 			"arch":           p.Arch,
 		}
+	}
+	if names != nil {
+		for _, name := range names {
+			if p, ok := pkgs[name]; ok {
+				add(name, p)
+			}
+		}
+		return out
+	}
+	for name, p := range pkgs {
+		add(name, p)
 	}
 	return out
 }

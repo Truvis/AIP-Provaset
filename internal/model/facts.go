@@ -36,8 +36,11 @@ type Facts struct {
 	SSHD  map[string]string `json:"sshd,omitzero"`
 	Nginx *NginxFact        `json:"nginx,omitempty"`
 	// KV is keyed by file path, then by lower-cased key. The value is the
-	// token list of the last assignment. A file that does not exist is a
-	// known, empty map. A file that exists and cannot be read is unknown.
+	// token list of the last assignment. In a file with sections every key is
+	// there a second time as "section.key", and a plain key that is set in
+	// more than one section has the single token KVAmbiguous. A file that
+	// does not exist is a known, empty map. A file that exists and cannot be
+	// read is unknown.
 	KV map[string]map[string][]string `json:"kv,omitzero"`
 	// File holds metadata only, keyed by path.
 	File map[string]FileFact `json:"file,omitzero"`
@@ -52,6 +55,11 @@ type Facts struct {
 	// Unknown lists every fact that could not be collected.
 	Unknown []UnknownFact `json:"unknown,omitzero"`
 }
+
+// KVAmbiguous is the only token of a kv key that is set in more than one
+// section of a file. The key is there, so "key" in kv[path] is true. Which of
+// the values it has depends on the section, so reading it is unknown.
+const KVAmbiguous = "<set in more than one section>"
 
 // TargetInfo identifies where a facts document came from.
 type TargetInfo struct {

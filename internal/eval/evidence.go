@@ -3,7 +3,6 @@ package eval
 import (
 	"fmt"
 	"sort"
-	"strings"
 
 	"vscan/internal/model"
 )
@@ -162,9 +161,17 @@ func (s *session) evidence(c *compiled) []model.FactValue {
 				if helped["nginx.directives"] {
 					continue
 				}
-				items := make([]string, len(f.Nginx.Directives))
-				for i, d := range f.Nginx.Directives {
-					items[i] = strings.TrimSpace(d.Name+" "+strings.Join(d.Args, " ")) + " [" + d.Context + "]"
+				// Names and contexts only. An argument can be a password or
+				// an internal address, and the condition may have read one
+				// directive out of thousands.
+				var items []string
+				seen := map[string]bool{}
+				for _, d := range f.Nginx.Directives {
+					item := d.Name + " [" + d.Context + "]"
+					if !seen[item] {
+						seen[item] = true
+						items = append(items, item)
+					}
 				}
 				add("nginx.directives", capList(items))
 			}

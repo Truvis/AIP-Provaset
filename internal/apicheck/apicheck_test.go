@@ -27,11 +27,12 @@ var (
 	_ func() []string                        = vercmp.Schemes
 
 	// eval
-	_ func(*model.Detection, *model.Facts, eval.Options) (*model.Finding, error) = eval.Evaluate
-	_ func([]byte) (*model.Detection, []model.Issue)                             = eval.Lint
-	_ func(*model.Detection) []model.TestResult                                  = eval.RunTests
-	_ func(*model.Detection, *model.Facts, eval.Options) []model.FactRequest     = eval.Need
-	_                                                                            = eval.Options{Strict: true, ContentExpired: true, Compare: vercmp.Compare}
+	_ func(*model.Detection, *model.Facts, eval.Options) (*model.Finding, error)                  = eval.Evaluate
+	_ func(context.Context, *model.Detection, *model.Facts, eval.Options) (*model.Finding, error) = eval.EvaluateContext
+	_ func([]byte) (*model.Detection, []model.Issue)                                              = eval.Lint
+	_ func(*model.Detection) []model.TestResult                                                   = eval.RunTests
+	_ func(*model.Detection, *model.Facts, eval.Options) []model.FactRequest                      = eval.Need
+	_                                                                                             = eval.Options{Strict: true, ContentExpired: true, Compare: vercmp.Compare}
 
 	// collect
 	_ func(string, collect.OpenOptions) (collect.Transport, error)                                      = collect.Open

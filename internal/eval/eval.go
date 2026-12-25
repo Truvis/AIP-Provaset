@@ -40,6 +40,7 @@
 package eval
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"sort"
@@ -182,6 +183,12 @@ func compileConditions(det *model.Detection) (conditions, error) {
 // any fact. The caller reports the detection as failed for
 // this target. It must not treat the error as "not affected".
 func Evaluate(det *model.Detection, facts *model.Facts, opts Options) (*model.Finding, error) {
+	return EvaluateContext(context.Background(), det, facts, opts)
+}
+
+// EvaluateContext is Evaluate with a context. The evaluation of the
+// conditions stops, with an error, when ctx ends or after MaxEvalTime.
+func EvaluateContext(ctx context.Context, det *model.Detection, facts *model.Facts, opts Options) (*model.Finding, error) {
 	if det == nil {
 		return nil, errors.New("eval.Evaluate: no detection")
 	}
@@ -223,12 +230,14 @@ func Evaluate(det *model.Detection, facts *model.Facts, opts Options) (*model.Fi
 		finding.FixedVersion = row.Fixed
 	}
 
+	ctx, cancel := context.WithTimeoutCause(ctx, MaxEvalTime, fmt.Errorf("no result after %s", MaxEvalTime))
+	defer cancel()
 	exposure, mitigated := exposureNone, false
 	if decision.state == model.ApplicabilityAffected {
 		s := newSession(facts, opts.Compare, append([]*compiled{conds.exposure}, conds.mitigations...)...)
 		var evidence []model.FactValue
 		if conds.exposure != nil {
-			out, err := s.eval(conds.exposure)
+			out, err := s.eval(ctx, conds.exposure)
 			if err != nil {
 				return nil, fmt.Errorf("eval.Evaluate %s: exposure: %w", det.ID, err)
 			}
@@ -254,7 +263,7 @@ func Evaluate(det *model.Detection, facts *model.Facts, opts Options) (*model.Fi
 		}
 		for i, c := range conds.mitigations {
 			id := det.Mitigations[i].ID
-			out, err := s.eval(c)
+			out, err := s.eval(ctx, c)
 			if err != nil {
 				return nil, fmt.Errorf("eval.Evaluate %s: mitigation %s: %w", det.ID, id, err)
 			}

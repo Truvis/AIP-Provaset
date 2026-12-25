@@ -70,7 +70,7 @@ func TestSpecDetectionRoundTrip(t *testing.T) {
 		Introduced: "", Fixed: "1.28.17-3+deb12u1", Status: model.StatusFixed,
 		Source: model.RowSource{Name: "debian-security-tracker", URL: "https://...", Licence: "unstated"},
 	}
-	if row != wantRow {
+	if !reflect.DeepEqual(row, wantRow) {
 		t.Errorf("row:\n got %+v\nwant %+v", row, wantRow)
 	}
 	wantRequires := []model.FactRequest{

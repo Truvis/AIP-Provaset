@@ -164,6 +164,7 @@
         "release": {"description": "Major version, or exact VERSION_ID for Ubuntu and Alpine. Null for product rows.", "type": ["string", "null"], "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$"},
         "package": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9+._-]{0,127}$"},
         "package_kind": {"enum": ["binary", "source", null]},
+        "binaries": {"description": "Only for source rows: the binary packages that carry the flaw. Absent or null means every binary package built from the source.", "type": ["array", "null"], "minItems": 1, "maxItems": 64, "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9+._-]{0,127}$"}},
         "introduced": {"description": "First affected version, or null.", "$ref": "#/$defs/nullable_version"},
         "fixed": {"description": "First fixed version, or null.", "$ref": "#/$defs/nullable_version"},
         "status": {"enum": ["fixed", "unfixed", "not_affected"]},
@@ -186,6 +187,7 @@
               "distro": {"type": "null"},
               "release": {"type": "null"},
               "package_kind": {"type": "null"},
+              "binaries": {"type": "null"},
               "package": {"$ref": "facts.schema.json#/$defs/product_name"}
             }
           },
@@ -197,6 +199,10 @@
               "package_kind": {"type": "string"}
             }
           }
+        },
+        {
+          "if": {"required": ["package_kind"], "properties": {"package_kind": {"const": "binary"}}},
+          "then": {"properties": {"binaries": {"type": "null"}}}
         },
         {
           "if": {"required": ["status"], "properties": {"status": {"const": "fixed"}}},

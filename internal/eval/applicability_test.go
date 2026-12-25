@@ -311,9 +311,9 @@ func TestProductRows(t *testing.T) {
 			t.Errorf("verdict %s by row %v", got.Verdict, got.MatchedRow)
 		}
 	})
-	t.Run("a row that cannot be checked is noted when a later row decides", func(t *testing.T) {
-		pkgRow := row("debian-12", model.EcosystemDeb, "debian", "12", "nginx", model.PackageBinary, "", "1.18.0-6+deb12u1", model.StatusFixed)
-		f := target("debian", "12", map[string]model.PkgFact{"nginx": dpkg("1.18.0-6")})
+	t.Run("a row that cannot be checked is noted when another row says affected", func(t *testing.T) {
+		pkgRow := row("debian-12", model.EcosystemDeb, "debian", "12", "demo", model.PackageBinary, "", "2.0-1", model.StatusFixed)
+		f := target("debian", "12", map[string]model.PkgFact{"demo": dpkg("1.0-1")})
 		f.AddUnknown(model.UnknownProduct("nginx"), "offline")
 		got := mustEvaluate(t, withRows(nginx, pkgRow), f, Options{})
 		if got.Verdict != model.VerdictExposed || got.MatchedRow.ID != "debian-12" {

@@ -1513,6 +1513,146 @@
   }
  },
  {
+  "name": "row ok: source row with binaries",
+  "ref": "detection.schema.json#/$defs/row",
+  "valid": true,
+  "doc": {
+   "id": "debian-12",
+   "ecosystem": "deb",
+   "distro": "debian",
+   "release": "12",
+   "package": "cups-filters",
+   "package_kind": "source",
+   "introduced": null,
+   "fixed": "1.28.17-3+deb12u1",
+   "status": "fixed",
+   "source": {
+    "name": "debian-security-tracker",
+    "url": "https://security-tracker.debian.org/tracker/CVE-2024-47176",
+    "licence": "unstated"
+   },
+   "binaries": [
+    "cups-browsed"
+   ]
+  }
+ },
+ {
+  "name": "row ok: binaries null",
+  "ref": "detection.schema.json#/$defs/row",
+  "valid": true,
+  "doc": {
+   "id": "debian-12",
+   "ecosystem": "deb",
+   "distro": "debian",
+   "release": "12",
+   "package": "cups-filters",
+   "package_kind": "source",
+   "introduced": null,
+   "fixed": "1.28.17-3+deb12u1",
+   "status": "fixed",
+   "source": {
+    "name": "debian-security-tracker",
+    "url": "https://security-tracker.debian.org/tracker/CVE-2024-47176",
+    "licence": "unstated"
+   },
+   "binaries": null
+  }
+ },
+ {
+  "name": "row rejected: binaries on a binary row",
+  "ref": "detection.schema.json#/$defs/row",
+  "valid": false,
+  "doc": {
+   "id": "debian-12",
+   "ecosystem": "deb",
+   "distro": "debian",
+   "release": "12",
+   "package": "cups-filters",
+   "package_kind": "binary",
+   "introduced": null,
+   "fixed": "1.28.17-3+deb12u1",
+   "status": "fixed",
+   "source": {
+    "name": "debian-security-tracker",
+    "url": "https://security-tracker.debian.org/tracker/CVE-2024-47176",
+    "licence": "unstated"
+   },
+   "binaries": [
+    "cups-browsed"
+   ]
+  }
+ },
+ {
+  "name": "row rejected: empty binaries",
+  "ref": "detection.schema.json#/$defs/row",
+  "valid": false,
+  "doc": {
+   "id": "debian-12",
+   "ecosystem": "deb",
+   "distro": "debian",
+   "release": "12",
+   "package": "cups-filters",
+   "package_kind": "source",
+   "introduced": null,
+   "fixed": "1.28.17-3+deb12u1",
+   "status": "fixed",
+   "source": {
+    "name": "debian-security-tracker",
+    "url": "https://security-tracker.debian.org/tracker/CVE-2024-47176",
+    "licence": "unstated"
+   },
+   "binaries": []
+  }
+ },
+ {
+  "name": "row rejected: binaries is not a name",
+  "ref": "detection.schema.json#/$defs/row",
+  "valid": false,
+  "doc": {
+   "id": "debian-12",
+   "ecosystem": "deb",
+   "distro": "debian",
+   "release": "12",
+   "package": "cups-filters",
+   "package_kind": "source",
+   "introduced": null,
+   "fixed": "1.28.17-3+deb12u1",
+   "status": "fixed",
+   "source": {
+    "name": "debian-security-tracker",
+    "url": "https://security-tracker.debian.org/tracker/CVE-2024-47176",
+    "licence": "unstated"
+   },
+   "binaries": [
+    "a b"
+   ]
+  }
+ },
+ {
+  "name": "row rejected: binaries on a product row",
+  "ref": "detection.schema.json#/$defs/row",
+  "valid": false,
+  "doc": {
+   "id": "nginx-upstream",
+   "ecosystem": "product",
+   "distro": null,
+   "release": null,
+   "package": "nginx",
+   "package_kind": null,
+   "introduced": "0.6.18",
+   "fixed": "1.20.1",
+   "status": "fixed",
+   "source": {
+    "name": "debian-security-tracker",
+    "url": "https://security-tracker.debian.org/tracker/CVE-2024-47176",
+    "licence": "unstated"
+   },
+   "binaries": [
+    "nginx"
+   ]
+  }
+ },
+ {
   "name": "validation ok: T3",
   "ref": "detection.schema.json#/$defs/validation",
   "valid": true,

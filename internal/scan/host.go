@@ -35,7 +35,7 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport) {
 		return
 	}
 	for _, det := range s.dets {
-		finding, err := evaluate(det, facts, s.eval)
+		finding, err := evaluate(ctx, det, facts, s.eval)
 		if err != nil {
 			tr.DetectionsFailed = append(tr.DetectionsFailed, failed(det, err.Error()))
 			continue
@@ -171,13 +171,13 @@ func Facts(ctx context.Context, target string, dets []*model.Detection, opts Opt
 
 // evaluate runs eval.Evaluate and turns a panic into an error, so that one
 // detection cannot take the scan of a target down.
-func evaluate(det *model.Detection, facts *model.Facts, opts eval.Options) (f *model.Finding, err error) {
+func evaluate(ctx context.Context, det *model.Detection, facts *model.Facts, opts eval.Options) (f *model.Finding, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			f, err = nil, fmt.Errorf("the evaluation panicked: %v", r)
 		}
 	}()
-	return eval.Evaluate(det, facts, opts)
+	return eval.EvaluateContext(ctx, det, facts, opts)
 }
 
 // blind reports whether the collection learned nothing that a detection

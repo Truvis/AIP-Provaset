@@ -269,6 +269,7 @@
             "process": "example-daemon"
           }
         ],
+        "product": {},
         "kv": {
           "/etc/example/daemon.conf": {
             "remoteprotocols": [

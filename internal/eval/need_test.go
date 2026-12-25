@@ -59,8 +59,11 @@ func TestNeed(t *testing.T) {
 		}), []string{}},
 
 		{"product row undecided: the product first", newDetection(withProduct(productRow())), newFacts(), []string{"product:nginx"}},
-		{"a package row before the product row decides", newDetection(withProduct(debRow(), productRow())), newFacts(), []string{"unit:demo.service", "product:nginx"}},
-		{"a product row before the package row is asked first", newDetection(withProduct(productRow(), debRow())), newFacts(), []string{"product:nginx"}},
+		{"an affected package: everything, the product row after it", newDetection(withProduct(debRow(), productRow())), newFacts(), []string{"unit:demo.service", "product:nginx"}},
+		{"an affected package: everything, the product row before it", newDetection(withProduct(productRow(), debRow())), newFacts(), []string{"unit:demo.service", "product:nginx"}},
+		{"a fixed package leaves the product open", newDetection(withProduct(debRow(), productRow())), newFacts(func(f *model.Facts) {
+			f.Pkg = map[string]model.PkgFact{"demo": {Version: "2.0-1", Manager: model.ManagerDpkg}}
+		}), []string{"product:nginx"}},
 		{"product affected: everything", newDetection(withProduct(productRow())), newFacts(func(f *model.Facts) {
 			f.Product = map[string]model.ProductFact{"nginx": {Version: "1.20.0"}}
 		}), []string{"unit:demo.service", "product:nginx"}},

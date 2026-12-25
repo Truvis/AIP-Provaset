@@ -2,7 +2,10 @@ package eval
 
 import (
 	"fmt"
+	"regexp"
+	"slices"
 	"sort"
+	"strings"
 
 	"vscan/internal/model"
 )
@@ -24,23 +27,32 @@ type rowDecision struct {
 	// missing lists the unknown paths that kept a row from being decided.
 	// It is only set for version_unknown.
 	missing []string
-	// passed lists the unknown paths of every row that was passed over
-	// before the decision, also when a later row decided.
+	// passed lists the unknown paths of every row that could not be
+	// checked, also when another row decided.
 	passed []string
 	notes  []string
+	// product is set when a product row decided.
+	product string
 }
 
-// decideApplicability applies the rows in order.
+// decideApplicability decides every package the rows name and keeps the
+// worst answer: affected before version_unknown before not_affected.
 //
-// A package row (deb, rpm, apk) decides when the target's os-release ID
+// A package row (deb, rpm, apk) matches when the target's os-release ID
 // equals the row's distro, the release matches (model.ReleaseMatches), and
 // the row's package is installed from the row's package manager. A binary
 // row looks the package up by name. A source row matches every installed
-// binary package whose source is the row's package and uses the lowest of
-// their versions, so that a half-finished upgrade counts as not upgraded.
-// A product row decides when the product fact has an entry for the product.
+// binary package whose source is the row's package, or only those in
+// row.Binaries when the row lists them, and uses the lowest of their
+// versions, so that a half-finished upgrade counts as not upgraded.
 //
-// The first row that decides ends the search:
+// Rows for the same package are read in order and the first one that matches
+// decides that package. A row for "9.2" placed before one for "9" therefore
+// wins on a 9.2 host. Rows for different packages never hide each other: a
+// flaw can sit in several packages, and one that is fixed says nothing about
+// the next.
+//
+// One matching row says:
 //
 //	status not_affected                         not_affected
 //	installed version below introduced          not_affected
@@ -48,129 +60,453 @@ type rowDecision struct {
 //	installed version below fixed               affected
 //	otherwise                                   not_affected
 //
-// When no row decides:
+// The target is version_unknown when no package is affected and
 //
-//	a fact the rows need is unknown             version_unknown, with the
-//	(os, pkg, product.<name>)                   unknown paths as missing
-//	a row's package is installed but no row     version_unknown
-//	matches the distribution and release
-//	nothing a row names is installed            not_applicable
+//   - a fact a row needs is unknown (os, pkg, product.<name>), which are then
+//     listed as missing;
+//   - an installed package is named by a row and no row covers it on this
+//     distribution and release;
+//   - an installed package is an rpm module build, because the rows do not
+//     model module streams;
+//   - the version of the source package is only partly known.
 //
-// A row that cannot be checked because a fact is unknown never counts as
-// "not installed". If a later row decides anyway, the finding carries a
-// note about the row that was skipped.
+// Product rows come after the package rows, wherever they stand in the list,
+// and are read from the product fact. A distribution fixes flaws without
+// changing the upstream version the program prints, so a product row says
+// nothing when a package row covers the build that ships the product. It
+// says "affected" only about a build that is not the distribution's: no
+// installed package ships the product, or the row for this platform names a
+// distribution package that is not there, as with a package from nginx.org.
+// It can always say "not affected": a build of a fixed upstream version
+// contains the fix. That also settles a package of the product that no row
+// covers. Several rows for one product are several version ranges: the
+// product is affected when it is in any of them.
+//
+// Nothing a row names is installed: not_applicable.
 //
 // An error means a version could not be compared. The caller reports the
 // detection as failed for this target.
 func decideApplicability(det *model.Detection, facts *model.Facts, compare model.CompareFunc) (rowDecision, error) {
-	osUnknown := facts.OS == nil || listedUnknown(facts, model.UnknownOS)
-	pkgUnknown := facts.Pkg == nil || listedUnknown(facts, model.UnknownPkg)
-
-	var (
-		undecided       []string        // unknown paths that blocked a row
-		skipped         []string        // notes about those rows
-		elsewhere       *installedMatch // a row's package is installed, no row matched the platform
-		blockedByOS     *installedMatch // a row's package is installed, the platform is unknown
-		addUndecided    = func(path string) { undecided = appendUnique(undecided, path) }
-		noteSkippedRows = func(d *rowDecision) {
-			d.notes = append(d.notes, skipped...)
-			d.passed = undecided
+	a := applicability{
+		facts:      facts,
+		compare:    compare,
+		osUnknown:  facts.OS == nil || listedUnknown(facts, model.UnknownOS),
+		pkgUnknown: facts.Pkg == nil || listedUnknown(facts, model.UnknownPkg),
+		decided:    map[string]bool{},
+		covered:    map[string]bool{},
+		doubted:    map[string]bool{},
+	}
+	rows := det.Applicability.Rows
+	for i := range rows {
+		if !rows[i].Ecosystem.Valid() {
+			return rowDecision{}, fmt.Errorf("row %s: unknown ecosystem %q", rows[i].ID, rows[i].Ecosystem)
 		}
-	)
-
-	for i := range det.Applicability.Rows {
-		row := &det.Applicability.Rows[i]
-		if !row.Ecosystem.Valid() {
-			return rowDecision{}, fmt.Errorf("row %s: unknown ecosystem %q", row.ID, row.Ecosystem)
+		if rows[i].Ecosystem != model.EcosystemProduct {
+			if err := a.packageRow(&rows[i]); err != nil {
+				return rowDecision{}, err
+			}
 		}
-		if row.Ecosystem == model.EcosystemProduct {
-			path := model.UnknownProduct(row.Package)
-			if facts.Product == nil || listedUnknown(facts, path) {
-				addUndecided(path)
-				skipped = append(skipped, fmt.Sprintf("row %s was not checked: %s is unknown", row.ID, path))
-				continue
+	}
+	for i := range rows {
+		if rows[i].Ecosystem == model.EcosystemProduct {
+			if err := a.productRow(&rows[i], rows); err != nil {
+				return rowDecision{}, err
 			}
-			product, ok := facts.Product[row.Package]
-			if !ok {
-				continue
-			}
-			d, err := decideRow(row, row.Package, product.Version, compare)
+		}
+	}
+	return a.result(), nil
+}
+
+// applicability collects what the rows of one detection say about one
+// target.
+type applicability struct {
+	facts      *model.Facts
+	compare    model.CompareFunc
+	osUnknown  bool
+	pkgUnknown bool
+
+	decisions []rowDecision   // one per package, in row order, then the products
+	decided   map[string]bool // packages a row has decided: ecosystem, kind and name
+	covered   map[string]bool // source packages of which some row has compared a build
+	open      []openMatch     // installed packages a row names and cannot be used for
+
+	doubted     map[string]bool // products a range calls affected without being believed
+	undecided   []string        // unknown paths that blocked a row
+	skipped     []string        // notes about those rows
+	blockedByOS *installedMatch // a row's package is installed, the platform is unknown
+}
+
+// openMatch is an installed package that a row names and that the row cannot
+// be used for.
+type openMatch struct {
+	installedMatch
+	why string
+	// module is true for a module build. Another package of the same source
+	// that a row does cover says nothing about it.
+	module bool
+}
+
+func (m installedMatch) source() string { return m.fact.EffectiveSource(m.name) }
+
+// onPlatform reports whether a package row is for the target's distribution
+// and release.
+func (a *applicability) onPlatform(row *model.Row) bool {
+	return !a.osUnknown && a.facts.OS.ID == row.Distro && model.ReleaseMatches(row.Release, a.facts.OS.VersionID)
+}
+
+func (a *applicability) block(row *model.Row, path, why string) {
+	a.undecided = appendUnique(a.undecided, path)
+	a.skipped = append(a.skipped, fmt.Sprintf("row %s was not checked: %s", row.ID, why))
+}
+
+func (a *applicability) packageRow(row *model.Row) error {
+	if a.pkgUnknown {
+		a.block(row, model.UnknownPkg, "the package inventory is unknown")
+		return nil
+	}
+	matches := installedFor(row, a.facts.Pkg)
+	if len(matches) == 0 {
+		return nil
+	}
+	if a.osUnknown {
+		a.block(row, model.UnknownOS, "the distribution is unknown")
+		if a.blockedByOS == nil {
+			a.blockedByOS = &matches[0]
+		}
+		return nil
+	}
+	onPlatform := a.onPlatform(row)
+	var usable []installedMatch
+	for _, m := range matches {
+		switch {
+		case !onPlatform, m.fact.Manager != "" && m.fact.Manager != row.Ecosystem.Manager():
+			a.open = append(a.open, openMatch{installedMatch: m,
+				why: fmt.Sprintf("%s is installed and no row covers %s", m.name, describeOS(a.facts.OS))})
+		case row.Ecosystem == model.EcosystemRPM && moduleBuildRE.MatchString(m.fact.Version):
+			a.open = append(a.open, openMatch{installedMatch: m, module: true, why: fmt.Sprintf(
+				"%s %s is a module build and no row covers module streams: each stream has its own fixed version", m.name, m.fact.Version)})
+		default:
+			usable = append(usable, m)
+			a.covered[m.source()] = true
+		}
+	}
+	key := string(row.Ecosystem) + " " + string(row.PackageKind) + " " + row.Package
+	if len(usable) == 0 || a.decided[key] {
+		return nil
+	}
+	a.decided[key] = true
+	d, err := a.decidePackage(row, usable)
+	if err != nil {
+		return err
+	}
+	a.decisions = append(a.decisions, d)
+	return nil
+}
+
+// decidePackage compares the installed packages one row covers with its
+// bounds.
+func (a *applicability) decidePackage(row *model.Row, matches []installedMatch) (rowDecision, error) {
+	full, partial := splitByEpoch(row, matches)
+	if len(full) == 0 {
+		m := partial[0]
+		return rowDecision{
+			state: model.ApplicabilityVersionUnknown, pkg: m.name, installed: m.version(row),
+			evidence: append(osEvidence(a.facts), m.evidence(row)...),
+			notes:    []string{epochNote(row, m)},
+		}, nil
+	}
+	lowest, err := lowestMatch(row, full, a.compare)
+	if err != nil {
+		return rowDecision{}, err
+	}
+	d, err := decideRow(row, lowest.name, lowest.version(row), a.compare)
+	if err != nil {
+		return rowDecision{}, err
+	}
+	d.evidence = append(osEvidence(a.facts), lowest.evidence(row)...)
+	switch {
+	case d.state == model.ApplicabilityAffected && row.Fixed != "":
+		// Name the packages of the same source that have the fix: the one
+		// that does not may be a leftover of an older release.
+		var patched []string
+		for _, m := range full {
+			same, err := decideRow(row, m.name, m.version(row), a.compare)
 			if err != nil {
 				return rowDecision{}, err
 			}
-			d.evidence = []model.FactValue{{Path: "product." + row.Package + ".version", Value: product.Version}}
-			noteSkippedRows(&d)
-			return d, nil
+			if same.state == model.ApplicabilityNotAffected {
+				patched = append(patched, m.name+" "+m.version(row))
+			}
 		}
+		if len(patched) > 0 {
+			d.notes = append(d.notes, fmt.Sprintf(
+				"%s %s is the cause. Other packages built from %s are at or above the fix (%s). "+
+					"The upgrade may be incomplete, or %s may be left over from an older release",
+				lowest.name, lowest.version(row), row.Package, shortList(patched, 5), lowest.name))
+		}
+	case d.state == model.ApplicabilityNotAffected && len(partial) > 0:
+		// The fixed packages do not speak for one that was built from a
+		// lower source version, even when its epoch is not known.
+		epoch, _, _ := strings.Cut(row.Fixed, ":")
+		for _, m := range partial {
+			same, err := decideRow(row, m.name, epoch+":"+m.version(row), a.compare)
+			if err != nil {
+				return rowDecision{}, err
+			}
+			if same.state == model.ApplicabilityAffected {
+				d.state, d.row = model.ApplicabilityVersionUnknown, nil
+				d.pkg, d.installed = m.name, m.version(row)
+				d.evidence = append(osEvidence(a.facts), m.evidence(row)...)
+				d.notes = append(d.notes, epochNote(row, m))
+				break
+			}
+		}
+	}
+	return d, nil
+}
 
-		if pkgUnknown {
-			addUndecided(model.UnknownPkg)
-			skipped = append(skipped, fmt.Sprintf("row %s was not checked: the package inventory is unknown", row.ID))
-			continue
+// productRow decides one product row. rows are all rows of the detection.
+func (a *applicability) productRow(row *model.Row, rows []model.Row) error {
+	var shipped *installedMatch
+	if !a.pkgUnknown {
+		shipped = productPackage(row.Package, a.facts.Pkg)
+	}
+	if shipped != nil && a.covered[shipped.source()] {
+		return nil // a package row decides about this build
+	}
+	path := model.UnknownProduct(row.Package)
+	if a.facts.Product == nil || listedUnknown(a.facts, path) {
+		a.block(row, path, path+" is unknown")
+		return nil
+	}
+	product, ok := a.facts.Product[row.Package]
+	if !ok {
+		return nil
+	}
+	d, err := decideRow(row, row.Package, product.Version, a.compare)
+	if err != nil {
+		return err
+	}
+	if d.state == model.ApplicabilityAffected && shipped != nil && !a.knowsPackageOf(row.Package, rows) {
+		a.doubted[row.Package] = true
+		a.open = append(a.open, openMatch{installedMatch: *shipped, why: fmt.Sprintf(
+			"%s reports version %s, which is in the affected upstream range, but it comes from the package %s %s, which may carry the fix, and no row covers that package on %s",
+			row.Package, product.Version, shipped.name, shipped.fact.Version, describeOS(a.facts.OS))})
+		return nil
+	}
+	d.evidence = []model.FactValue{{Path: "product." + row.Package + ".version", Value: product.Version}}
+	d.product = row.Package
+	a.decisions = append(a.decisions, d)
+	return nil
+}
+
+// knowsPackageOf reports whether a row for this platform names a package of
+// the product. It is asked when a package ships the product and no row
+// covers it: the distribution's own package is then known by name and is not
+// the one that is installed.
+func (a *applicability) knowsPackageOf(product string, rows []model.Row) bool {
+	for i := range rows {
+		if rows[i].Ecosystem != model.EcosystemProduct && a.onPlatform(&rows[i]) && inFamily(product, rows[i].Package) {
+			return true
 		}
-		matches := installedFor(row, facts.Pkg)
-		if len(matches) == 0 {
-			continue
+	}
+	return false
+}
+
+// result combines the packages: affected, else version_unknown, else
+// not_affected, else not_applicable.
+func (a *applicability) result() rowDecision {
+	var affected, unknown, clean *rowDecision
+	var others []string
+	var settled []string // products whose upstream version is not affected
+	for i := range a.decisions {
+		d := &a.decisions[i]
+		if d.product != "" && d.state == model.ApplicabilityNotAffected && !a.doubted[d.product] {
+			settled = append(settled, d.product)
 		}
-		if osUnknown {
-			addUndecided(model.UnknownOS)
-			skipped = append(skipped, fmt.Sprintf("row %s was not checked: the distribution is unknown", row.ID))
-			if blockedByOS == nil {
-				blockedByOS = &matches[0]
+		switch d.state {
+		case model.ApplicabilityAffected:
+			if affected == nil {
+				affected = d
+			} else {
+				others = append(others, d.pkg+" "+d.installed)
 			}
-			continue
-		}
-		onPlatform := facts.OS.ID == row.Distro && model.ReleaseMatches(row.Release, facts.OS.VersionID)
-		var usable []installedMatch
-		if onPlatform {
-			for _, m := range matches {
-				if m.fact.Manager == "" || m.fact.Manager == row.Ecosystem.Manager() {
-					usable = append(usable, m)
-				}
+		case model.ApplicabilityVersionUnknown:
+			if unknown == nil {
+				unknown = d
+			}
+		case model.ApplicabilityNotAffected:
+			if clean == nil {
+				clean = d
 			}
 		}
-		if len(usable) == 0 {
-			if elsewhere == nil {
-				elsewhere = &matches[0]
-			}
-			continue
+	}
+	if affected != nil {
+		if len(others) > 0 {
+			affected.notes = append(affected.notes, "also affected on this target: "+shortList(others, 10))
 		}
-		lowest, err := lowestMatch(row, usable, compare)
-		if err != nil {
-			return rowDecision{}, err
-		}
-		d, err := decideRow(row, lowest.name, lowest.version(row), compare)
-		if err != nil {
-			return rowDecision{}, err
-		}
-		d.evidence = append(osEvidence(facts), lowest.evidence(row)...)
-		noteSkippedRows(&d)
-		return d, nil
+		affected.notes = append(affected.notes, a.skipped...)
+		affected.passed = a.undecided
+		return *affected
 	}
 
-	switch {
-	case len(undecided) > 0:
-		sort.Strings(undecided)
-		d := rowDecision{state: model.ApplicabilityVersionUnknown, missing: undecided}
-		if blockedByOS != nil {
-			d.pkg, d.installed = blockedByOS.name, blockedByOS.fact.Version
-			d.evidence = []model.FactValue{{Path: "pkg." + blockedByOS.name + ".version", Value: blockedByOS.fact.Version}}
+	uncovered := a.uncovered(settled)
+	if len(a.undecided) > 0 {
+		sort.Strings(a.undecided)
+		d := rowDecision{state: model.ApplicabilityVersionUnknown, missing: a.undecided, passed: a.undecided}
+		m := a.blockedByOS
+		if m == nil && uncovered != nil {
+			m = &uncovered.installedMatch
 		}
-		d.notes = append(d.notes, "the rows could not be decided because facts are unknown")
-		noteSkippedRows(&d)
-		return d, nil
-	case elsewhere != nil:
-		d := rowDecision{
-			state:     model.ApplicabilityVersionUnknown,
-			pkg:       elsewhere.name,
-			installed: elsewhere.fact.Version,
+		if m != nil {
+			d.pkg, d.installed = m.name, m.fact.Version
+			d.evidence = []model.FactValue{{Path: "pkg." + m.name + ".version", Value: m.fact.Version}}
 		}
-		d.evidence = append(osEvidence(facts),
-			model.FactValue{Path: "pkg." + elsewhere.name + ".version", Value: elsewhere.fact.Version})
-		d.notes = append(d.notes, fmt.Sprintf("%s is installed and no row covers %s", elsewhere.name, describeOS(facts.OS)))
-		return d, nil
+		d.notes = append([]string{"the rows could not be decided because facts are unknown"}, a.skipped...)
+		if uncovered != nil {
+			d.notes = append(d.notes, a.openNotes(uncovered.source())...)
+		}
+		return d
 	}
-	return rowDecision{state: model.ApplicabilityNotApplicable}, nil
+	if unknown != nil {
+		return *unknown
+	}
+	if m := uncovered; m != nil {
+		return rowDecision{
+			state: model.ApplicabilityVersionUnknown, pkg: m.name, installed: m.fact.Version,
+			evidence: append(osEvidence(a.facts), model.FactValue{Path: "pkg." + m.name + ".version", Value: m.fact.Version}),
+			notes:    a.openNotes(m.source()),
+		}
+	}
+	if clean != nil {
+		return *clean
+	}
+	return rowDecision{state: model.ApplicabilityNotApplicable}
+}
+
+// uncovered returns the first installed package that a row names and nothing
+// decides, or nil. settled lists the products whose upstream version is not
+// affected.
+func (a *applicability) uncovered(settled []string) *openMatch {
+	for i, m := range a.open {
+		if a.covered[m.source()] && !m.module {
+			continue
+		}
+		if slices.ContainsFunc(settled, func(p string) bool { return inFamily(p, m.name) || inFamily(p, m.source()) }) {
+			continue
+		}
+		return &a.open[i]
+	}
+	return nil
+}
+
+// openNotes says why the rows cannot be used for the packages built from one
+// source.
+func (a *applicability) openNotes(source string) []string {
+	var out []string
+	for _, m := range a.open {
+		if m.source() == source && len(out) < 5 {
+			out = appendUnique(out, m.why)
+		}
+	}
+	return out
+}
+
+// moduleBuildRE matches the release of an rpm built for a module stream, for
+// example "3.module+el8.4.0+11152+f736ed63" or "1.module_el8.6.0+1187+7a1".
+var moduleBuildRE = regexp.MustCompile(`\.module[+_]`)
+
+// splitByEpoch separates the matches that can be compared with the row's
+// bounds from those that cannot. The source version of an rpm sub-package
+// comes from the name of the source rpm, which has no epoch. The collector
+// takes the epoch from another package of the same build. When there was
+// none, "5.32.1-481.el9" compared with "4:5.32.1-481.1.el9_6" would always
+// be lower, whatever the real versions are.
+func splitByEpoch(row *model.Row, matches []installedMatch) (full, partial []installedMatch) {
+	if row.Ecosystem != model.EcosystemRPM || row.PackageKind != model.PackageSource ||
+		!strings.Contains(row.Fixed, ":") && !strings.Contains(row.Introduced, ":") {
+		return matches, nil
+	}
+	for _, m := range matches {
+		if m.fact.SourceVersion != "" && !strings.Contains(m.fact.SourceVersion, ":") {
+			partial = append(partial, m)
+		} else {
+			full = append(full, m)
+		}
+	}
+	return full, partial
+}
+
+func epochNote(row *model.Row, m installedMatch) string {
+	return fmt.Sprintf("%s was built from %s %s, whose epoch is not known, so it cannot be compared with %s",
+		m.name, row.Package, m.version(row), firstOf(row.Fixed, row.Introduced))
+}
+
+func firstOf(values ...string) string {
+	for _, v := range values {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+// shortList joins at most max items and counts the rest.
+func shortList(items []string, max int) string {
+	if len(items) <= max {
+		return strings.Join(items, ", ")
+	}
+	return fmt.Sprintf("%s and %d more", strings.Join(items[:max], ", "), len(items)-max)
+}
+
+// productBuild says how distributions package one product.
+type productBuild struct {
+	// family matches the names of the source and binary packages of the
+	// product.
+	family *regexp.Regexp
+	// companions matches the packages of the family that do not ship the
+	// server itself: clients, modules, documentation, shared files. A
+	// package that is missing here counts as shipping it. The mistake that
+	// remains is then "unknown" and not a wrong verdict.
+	companions *regexp.Regexp
+}
+
+var productBuilds = map[string]productBuild{
+	model.ProductNginx: {
+		family:     regexp.MustCompile(`^(nginx|nginx-.*|libnginx-mod-.*)$`),
+		companions: regexp.MustCompile(`^(nginx-(filesystem|all-modules|mod-.*|doc|dev|devel|source|macros)|libnginx-mod-.*)$`),
+	},
+	model.ProductOpenSSH: {
+		family:     regexp.MustCompile(`^(openssh|openssh-.*|ssh|ssh-askpass.*)$`),
+		companions: regexp.MustCompile(`^(openssh-(client.*|askpass.*|sftp-server|keygen|keycat|keysign|doc|dbg|tests|cavs|fips|helpers)|ssh|ssh-askpass.*)$`),
+	},
+	model.ProductHTTPD: {
+		family:     regexp.MustCompile(`^(httpd|httpd-.*|apache2|apache2-.*|mod_.*|libapache2-mod-.*)$`),
+		companions: regexp.MustCompile(`^((httpd|apache2)-(tools|utils|filesystem|manual|doc|data|dev|devel|ssl-dev|suexec-.*|icons)|mod_.*|libapache2-mod-.*)$`),
+	},
+}
+
+// inFamily reports whether a package name belongs to a product.
+func inFamily(product, name string) bool {
+	b, ok := productBuilds[product]
+	return ok && b.family.MatchString(name)
+}
+
+// productPackage returns the first installed package, by name, that ships
+// the product, or nil.
+func productPackage(product string, pkgs map[string]model.PkgFact) *installedMatch {
+	b, ok := productBuilds[product]
+	if !ok {
+		return nil
+	}
+	var best *installedMatch
+	for name, p := range pkgs {
+		if (b.family.MatchString(name) || b.family.MatchString(p.EffectiveSource(name))) &&
+			!b.companions.MatchString(name) && (best == nil || name < best.name) {
+			best = &installedMatch{name: name, fact: p}
+		}
+	}
+	return best
 }
 
 // decideRow compares one installed version with the bounds of one row.
@@ -247,9 +583,9 @@ func (m installedMatch) evidence(row *model.Row) []model.FactValue {
 	return out
 }
 
-// installedFor returns the installed packages a row names, sorted by name.
-// The package manager is not looked at here: it is part of the platform
-// match.
+// installedFor returns the installed packages a row names, sorted by name. A
+// source row that lists its binaries names only those. The package manager is
+// not looked at here: it is part of the platform match.
 func installedFor(row *model.Row, pkgs map[string]model.PkgFact) []installedMatch {
 	if row.PackageKind != model.PackageSource {
 		if p, ok := pkgs[row.Package]; ok {
@@ -259,7 +595,7 @@ func installedFor(row *model.Row, pkgs map[string]model.PkgFact) []installedMatc
 	}
 	var out []installedMatch
 	for name, p := range pkgs {
-		if p.EffectiveSource(name) == row.Package {
+		if p.EffectiveSource(name) == row.Package && (len(row.Binaries) == 0 || slices.Contains(row.Binaries, name)) {
 			out = append(out, installedMatch{name: name, fact: p})
 		}
 	}

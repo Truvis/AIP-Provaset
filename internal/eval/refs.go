@@ -8,6 +8,7 @@ import (
 
 	celast "github.com/google/cel-go/common/ast"
 	"github.com/google/cel-go/common/operators"
+	"github.com/google/cel-go/common/overloads"
 	"github.com/google/cel-go/common/types"
 
 	"vscan/internal/model"
@@ -223,6 +224,24 @@ func (w *walker) walk(e celast.Expr, depth int) {
 				}
 			}
 			w.out.helpers = append(w.out.helpers, h)
+		case overloads.Matches:
+			// The size of the compiled pattern, not of its text, decides
+			// how long a match takes.
+			pattern := args[len(args)-1]
+			text, ok := literalString(pattern)
+			if !ok {
+				w.fail(model.IssueCELCompile, "matches: the pattern must be a literal string, so that it can be checked")
+				return
+			}
+			size, err := regexSize(text)
+			if err != nil {
+				w.fail(model.IssueCELCompile, "matches: pattern %q: %v", text, err)
+				return
+			}
+			if size > MaxRegexProg {
+				w.fail(model.IssueCELCost, "matches: pattern %q compiles to %d instructions, the limit is %d", text, size, MaxRegexProg)
+				return
+			}
 		case fnVercmp:
 			if len(args) == 3 {
 				if scheme, ok := literalString(args[0]); ok && !validScheme(scheme) {

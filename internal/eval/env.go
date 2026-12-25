@@ -3,14 +3,17 @@ package eval
 import (
 	"errors"
 	"fmt"
+	"regexp/syntax"
 	"strings"
 	"sync"
+	"time"
 	"unicode/utf8"
 
 	"github.com/google/cel-go/cel"
 	"github.com/google/cel-go/checker"
 	celast "github.com/google/cel-go/common/ast"
 	"github.com/google/cel-go/common/decls"
+	"github.com/google/cel-go/common/overloads"
 	"github.com/google/cel-go/common/types"
 	"github.com/google/cel-go/common/types/ref"
 	"github.com/google/cel-go/common/types/traits"
@@ -38,6 +41,16 @@ const (
 	// levels allow "a directive that has an argument such that ...". Three
 	// do not.
 	MaxComprehensionNesting = 2
+
+	// MaxRegexProg is the largest program a pattern given to matches() may
+	// compile to, in RE2 instructions. A repeat count in a short pattern can
+	// compile to a very large one. Probes have the same limit.
+	MaxRegexProg = 1000
+
+	// MaxEvalTime bounds the evaluation of the conditions of one detection
+	// on one target. The cost limit is reached long before on any input the
+	// collectors let through. This is the second line.
+	MaxEvalTime = 10 * time.Second
 
 	// MaxExprLen is the longest expression, in characters. The detection
 	// schema has the same bound.
@@ -489,6 +502,7 @@ func (c *compiled) newProgram(compare model.CompareFunc) (cel.Program, error) {
 		cel.EvalOptions(cel.OptPartialEval),
 		cel.CostLimit(CostLimit),
 		cel.CostTracking(runtimeEstimator{}),
+		cel.InterruptCheckFrequency(100),
 		cel.Functions(vercmpBinding(compare)),
 	)
 }
@@ -564,8 +578,53 @@ func (staticEstimator) EstimateCallCost(function, overloadID string, target *che
 	case overloadVercmp:
 		// Linear in the two versions, which are at most 256 bytes each.
 		return &checker.CallEstimate{CostEstimate: checker.CostEstimate{Min: 1, Max: 64}}
+	case overloads.Matches, overloads.MatchesString:
+		// matches(text, pattern) or text.matches(pattern).
+		if target == nil && len(args) == 2 {
+			target, args = &args[0], args[1:]
+		}
+		if target == nil || len(args) != 1 {
+			return nil
+		}
+		pattern, ok := literalString(args[0].Expr())
+		size := staticEstimator{}.EstimateSize(*target)
+		if !ok || size == nil {
+			return nil
+		}
+		return &checker.CallEstimate{CostEstimate: checker.CostEstimate{Min: 1, Max: matchCost(size.Max, pattern)}}
 	}
 	return nil
+}
+
+// matchCost is the price of matching a text of n bytes against a pattern. An
+// RE2 match takes time in proportion to the length of the text times the
+// size of the compiled program. CEL's own price uses the length of the
+// pattern text, which is about the same for a pattern without repeat counts.
+func matchCost(n uint64, pattern string) uint64 {
+	size, err := regexSize(pattern)
+	if err != nil {
+		size = MaxRegexProg
+	}
+	return 1 + n*uint64(max(size, len(pattern)))/40
+}
+
+var regexSizes sync.Map // pattern -> int
+
+// regexSize returns the number of instructions a pattern compiles to.
+func regexSize(pattern string) (int, error) {
+	if n, ok := regexSizes.Load(pattern); ok {
+		return n.(int), nil
+	}
+	re, err := syntax.Parse(pattern, syntax.Perl)
+	if err != nil {
+		return 0, err
+	}
+	prog, err := syntax.Compile(re.Simplify())
+	if err != nil {
+		return 0, err
+	}
+	regexSizes.Store(pattern, len(prog.Inst))
+	return len(prog.Inst), nil
 }
 
 // runtimeEstimator charges the helper functions for the work they really do.
@@ -585,6 +644,16 @@ func (runtimeEstimator) CallCost(function, overloadID string, args []ref.Val, re
 		}
 	case overloadVercmp:
 		cost = 64
+	case overloads.Matches, overloads.MatchesString:
+		if len(args) != 2 {
+			return nil
+		}
+		text, ok1 := args[0].(types.String)
+		pattern, ok2 := args[1].(types.String)
+		if !ok1 || !ok2 {
+			return nil
+		}
+		cost = matchCost(uint64(len(text)), string(pattern))
 	default:
 		return nil
 	}

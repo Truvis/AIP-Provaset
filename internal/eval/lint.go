@@ -4,9 +4,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
+	"slices"
 	"strings"
 
 	"vscan/internal/model"
+	"vscan/internal/vercmp"
 	"vscan/schema"
 )
 
@@ -38,9 +41,16 @@ import (
 //	evidence_missing    an exposure or mitigation without an evidence quote
 //	                    that has a URL
 //	duplicate_id        two rows or two mitigations share an id
+//	row_bounds          introduced or fixed does not parse as a version of
+//	                    the row's ecosystem, or introduced is not below fixed
+//	row_release         an Ubuntu or Alpine row whose release is not the
+//	                    two-part VERSION_ID (24.04, 3.19)
 //
-// Warning:
+// Warnings:
 //
+//	row_unreachable     an earlier row for the same package covers every
+//	                    release of this row, or the row's fixed version is a
+//	                    module build, which the engine never compares
 //	runtime_only        the exposure expression reads only runtime facts
 //	                    (unit[].active, listeners, proc), so it is always
 //	                    unknown on an offline target
@@ -109,6 +119,8 @@ func lintDetection(det *model.Detection) []Issue {
 			mitigationIDs[m.ID] = i
 		}
 	}
+
+	issues = append(issues, lintRows(det.Applicability.Rows)...)
 
 	// The requires list against the catalogue.
 	requested := map[string]bool{}
@@ -215,6 +227,84 @@ func lintDetection(det *model.Detection) []Issue {
 		}
 	}
 	return issues
+}
+
+// exactReleaseRE is the VERSION_ID of Ubuntu and the branch of Alpine. "24"
+// would match 24.10 as well as 24.04, and each of them has its own fixed
+// version.
+var exactReleaseRE = regexp.MustCompile(`^[0-9]{1,2}\.[0-9]{1,2}$`)
+
+// lintRows checks what the schema cannot: that the version bounds mean
+// something to the comparator, and that every row can be reached. Without it
+// a mistake in a row shows only on a target that the row is for.
+func lintRows(rows []model.Row) []Issue {
+	var issues []Issue
+	add := func(sev model.IssueSeverity, code string, i int, field, format string, args ...any) {
+		issues = append(issues, Issue{Severity: sev, Code: code,
+			Path: fmt.Sprintf("/applicability/rows/%d/%s", i, field), Message: fmt.Sprintf(format, args...)})
+	}
+	for i := range rows {
+		row := &rows[i]
+		scheme := row.Ecosystem.Scheme()
+		if scheme == "" {
+			continue // the schema reports it
+		}
+		parses := true
+		for _, bound := range []struct{ field, version string }{{"introduced", row.Introduced}, {"fixed", row.Fixed}} {
+			if bound.version == "" {
+				continue
+			}
+			if _, err := vercmp.Compare(scheme, bound.version, bound.version); err != nil {
+				parses = false
+				add(model.SeverityError, model.IssueRowBounds, i, bound.field, "row %q: %v", row.ID, err)
+			}
+		}
+		if parses && row.Introduced != "" && row.Fixed != "" {
+			if c, err := vercmp.Compare(scheme, row.Introduced, row.Fixed); err == nil && c >= 0 {
+				add(model.SeverityError, model.IssueRowBounds, i, "introduced",
+					"row %q: introduced %q is not below fixed %q, so no version is affected", row.ID, row.Introduced, row.Fixed)
+			}
+		}
+		if (row.Distro == "ubuntu" || row.Distro == "alpine") && !exactReleaseRE.MatchString(row.Release) {
+			add(model.SeverityError, model.IssueRowRelease, i, "release",
+				"row %q: %s rows need the exact release, such as 24.04 or 3.19, not %q", row.ID, row.Distro, row.Release)
+		}
+		if row.Ecosystem == model.EcosystemRPM && moduleBuildRE.MatchString(row.Fixed) {
+			add(model.SeverityWarning, model.IssueRowUnreachable, i, "fixed",
+				"row %q: the fixed version is a module build. Module builds are never compared, so the row decides nothing", row.ID)
+		}
+		if row.Ecosystem == model.EcosystemProduct {
+			continue // several product rows are several ranges
+		}
+		for j := range rows[:i] {
+			if hides(&rows[j], row) {
+				add(model.SeverityWarning, model.IssueRowUnreachable, i, "release",
+					"row %q is never used: row %q comes first and covers %s %s for the same package. Put the more specific release first",
+					row.ID, rows[j].ID, row.Distro, row.Release)
+				break
+			}
+		}
+	}
+	return issues
+}
+
+// hides reports whether an earlier row decides every target that a later one
+// is for.
+func hides(earlier, later *model.Row) bool {
+	if earlier.Ecosystem != later.Ecosystem || earlier.PackageKind != later.PackageKind ||
+		earlier.Package != later.Package || earlier.Distro != later.Distro ||
+		!model.ReleaseMatches(earlier.Release, later.Release) {
+		return false
+	}
+	if len(earlier.Binaries) == 0 {
+		return true
+	}
+	for _, b := range later.Binaries {
+		if !slices.Contains(earlier.Binaries, b) {
+			return false
+		}
+	}
+	return len(later.Binaries) > 0
 }
 
 // canBeNotAffected reports whether any row can yield not_affected: a row

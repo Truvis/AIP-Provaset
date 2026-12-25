@@ -104,7 +104,7 @@ The full file is `examples/detections/VSCAN-EXAMPLE-0001.json`. It is synthetic:
 }
 ```
 
-How a row is chosen: the first row whose `ecosystem`, `distro` and `release` match the target and whose package is installed decides. Order rows from the most specific to the least.
+How rows are read: a row matches when its `ecosystem`, `distro` and `release` match the target and its package is installed. Among rows for the same package the first match decides, so order them from the most specific release to the least. Rows for different packages are all decided, and the worst answer counts: `affected`, then `version_unknown`, then `not_affected`. A flaw that sits in several packages needs a row for each of them on each release.
 
 | Field | Meaning |
 | --- | --- |
@@ -112,17 +112,19 @@ How a row is chosen: the first row whose `ecosystem`, `distro` and `release` mat
 | `distro` | The `ID` from `/etc/os-release`: `debian`, `ubuntu`, `rhel`, `alpine` and so on |
 | `release` | The major version, or the exact `VERSION_ID` for Ubuntu and Alpine such as `22.04` or `3.19`. `9` matches `9.4`. `3.19` matches `3.19.1`. `1` does not match `12` |
 | `package`, `package_kind` | A binary package name, or a source package name with `"package_kind": "source"`. Distribution trackers usually publish source package names. A source row matches every installed binary built from that source and compares the source version |
+| `binaries` | Optional, only for source rows: the binary packages that carry the flaw, for example `["libc6"]` for a flaw in the loader of glibc. Without it one old binary of the source makes the host affected, also an empty one that an earlier release left behind. List every package that ships the code, or leave the field out |
 | `fixed` | The first fixed version in the native format, epoch included. Required when `status` is `fixed` |
 | `introduced` | The first affected version, or null when every earlier version is affected |
 | `status` | `fixed`: affected below `fixed`. `unfixed`: affected at any version, `fixed` must be null. `not_affected`: this release is not affected |
 | `source` | The feed the row came from, its URL and a licence note. See `docs/LIMITS.md` section 3 for why the licence note matters |
 
-A `product` row has `distro`, `release` and `package_kind` set to null. Its `package` is one of the known products (`nginx`, `openssh`, `httpd`), versions are compared with the `generic` comparator, and `requires` must hold the matching `{"fact": "product", "name": ...}` request. Use a product row for software installed outside the package manager. Prefer package rows where they exist, because distributions backport fixes without changing the upstream version.
+A `product` row has `distro`, `release` and `package_kind` set to null. Its `package` is one of the known products (`nginx`, `openssh`, `httpd`), versions are compared with the `generic` comparator, and `requires` must hold the matching `{"fact": "product", "name": ...}` request. Use a product row for software installed outside the package manager. It is read last. The scanner does not let it say "affected" about a distribution's own build, because distributions backport fixes without changing the upstream version. It tells such a build from a third-party one by the package rows, so name the distribution's package in them. Write one product row per version range when the fix exists on several upstream branches.
 
 Results that do not need exposure logic:
 
 - Package not installed for any row: `not_applicable`. Nothing is listed.
 - Package installed, no row for this distribution and release: `version_unknown`. It is listed, because the scanner cannot say the host is safe.
+- An rpm module build (`.module` in its release): `version_unknown`. Module streams have their own fixed versions and rows cannot name a stream.
 - Installed version at or above `fixed`, below `introduced`, or status `not_affected`: `not_affected`.
 
 ### 2.3 Fact requests
@@ -389,8 +391,8 @@ A match gives a `potential` finding with confidence `remote_banner`. A version o
 | --- | --- | --- |
 | `parse` | error | The file is not valid JSON, or has an unknown field |
 | `schema` | error | The document violates `schema/detection.schema.json` |
-| `cel_compile` | error | An expression does not parse or type-check against the catalogue |
-| `cel_cost` | error | An expression exceeds the cost limit |
+| `cel_compile` | error | An expression does not parse or type-check against the catalogue, or gives `matches()` a pattern that is not a literal |
+| `cel_cost` | error | An expression exceeds the cost limit, or a `matches()` pattern compiles to more than 1000 instructions. Nested repeat counts such as `((a{0,10}){0,10}){0,10}` do that |
 | `requires_catalogue` | error | A `requires` entry is outside the catalogue or the path allowlist |
 | `requires_missing` | error | An expression uses a variable with no matching `requires` entry |
 | `tests_missing` | error | Mandatory test coverage is missing |
@@ -399,6 +401,9 @@ A match gives a `potential` finding with confidence `remote_banner`. A version o
 | `evidence_missing` | error | A condition has no evidence quote |
 | `duplicate_id` | error | Two rows, two mitigations or two probes share an id |
 | `probe_unsafe` | error | A probe breaks a safe-check rule |
+| `row_bounds` | error | `introduced` or `fixed` does not parse as a version of the row's ecosystem, or `introduced` is not below `fixed` |
+| `row_release` | error | An Ubuntu or Alpine row without the exact release (`24.04`, `3.19`) |
+| `row_unreachable` | warning | An earlier row for the same package covers this row's release, or `fixed` is a module build |
 | `runtime_only` | warning | The exposure expression reads only runtime facts |
 
 The code strings are defined in `internal/model`. If this table and the code disagree, the code is right.

@@ -98,7 +98,7 @@ func evalExpr(t *testing.T, expr string, facts *model.Facts) outcome {
 	if cerr != nil {
 		t.Fatalf("compile %q: %s", expr, cerr.msg)
 	}
-	out, err := newSession(facts, nil, c).eval(c)
+	out, err := newSession(facts, nil, c).eval(t.Context(), c)
 	if err != nil {
 		t.Fatalf("eval %q: %v", expr, err)
 	}
