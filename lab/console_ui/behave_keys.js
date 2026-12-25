@@ -33,7 +33,7 @@ function stop() {
   return { name, wrong: out.length ? `${e.tagName} "${name}" is ${out.join(" and ")}` : "" };
 }
 
-const STOPS = ["/", "/findings", "/findings?panel=1", "/fixes", "/machines", "/machines/new", "/access", "/host-keys", "/scans/new", "/stop", "/schedules/new", "/reports", "/reports/new", "/detections/CVE-2024-6387", "/account"];
+const STOPS = ["/", "/findings", "/findings?panel=1", "/fixes", "/machines", "/machines/new", "/access", "/host-keys", "/scans/new", "/schedules/new", "/reports", "/reports/new", "/detections/CVE-2024-6387", "/account"];
 
 const EVIL = `"><script>window.broken=1</script><img src=x onerror="window.broken=1">'{{.}}\u202Egnp.exe`;
 const WORD = "W".repeat(90);
@@ -42,7 +42,13 @@ const tests = {
   async "keyboard: stop everything and go on"({ tab, go, ok, base }) {
     await go({ open: "size=41&as=j.hale", path: "/findings" });
     await until(tab, "Stop everything"); await opens(tab, "Enter");
-    await tab.keyboard.type("storage alarm"); await opens(tab, "Enter");
+    // The one page that begins in its field: who opens it has no time.
+    const field = await tab.evaluate(stop);
+    ok(field?.name === "Reason" && !field.wrong, "the field has the focus, is marked and in view", field);
+    await press(tab, "Tab");
+    const button = await tab.evaluate(stop);
+    ok(button?.name === "Stop everything" && !button.wrong, "the button is the next stop", button);
+    await press(tab, "Shift+Tab"); await tab.keyboard.type("storage alarm"); await opens(tab, "Enter");
     ok((await main(tab)).includes("Every connection to a machine is closed."), "it is stopped", (await main(tab)).slice(0, 300));
     await tab.goto(base + "/machines");
     await press(tab, "Tab"); await until(tab, "Go on", 1);
