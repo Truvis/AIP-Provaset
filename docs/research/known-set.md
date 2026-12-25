@@ -132,4 +132,5 @@ The six are two attempts with two detections each. S30 changes a unit in a conta
 - The new rows for `cups-browsed` and `libc6` rest on embedded tests and published versions. No fixture has such a machine, and a `libc6` of another architecture on Debian 10 or Ubuntu 20.04 has no second row.
 - **The machine was too busy.** 23 of the 38 lab groups were started at a load above 12, which the task had ruled out, because the script wrote the load down and did not wait. The groups that ran again waited.
 - Conditions for CVE-2026-123158, CVE-2023-48795, CVE-2019-15107 and CVE-2026-24061 were not brought back, although `instances` may now be able to carry them. They stay too loud.
+- **One Go test fails, `TestEveryRoute` in `internal/console`**, and it fails in the same way on plain `console-final` (84de94d): it looks for "14 are new" where the page now says "14 findings are new". That team is still changing these pages. Everything else in `go test ./...` passes, and `go vet` finds nothing.
 - Nothing ran on a real host or in a virtual machine, and nothing on another architecture than amd64.
