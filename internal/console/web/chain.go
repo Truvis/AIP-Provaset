@@ -174,6 +174,7 @@ func factValue(v any) string {
 func readings(facts []model.FactValue, missing []Reading, eco model.Ecosystem) (rows []Reading, also []string) {
 	var on, off, trues []model.FactValue
 	for _, f := range facts {
+		f.Value = core.FactInWords(f.Path, f.Value)
 		switch f.Value {
 		case false:
 			off = append(off, f)
@@ -426,7 +427,7 @@ func newChain(in chainInput) []ChainLink {
 	c := ChainLink{Name: "Condition", Class: live, Node: "hold"}
 	switch {
 	case exposure == nil:
-		c.State, c.Text, c.Unread, c.Says = "None needed.", "The version decides alone.", "Nothing else had to be read.", "The vendor names no setting that would prevent it."
+		c.State, c.Text, c.Unread, c.Says = "None needed.", "The version decides alone.", "Nothing else had to be read.", "The detection names no setting that would prevent it."
 	case f.Verdict == model.VerdictAffectedExposureUnknown:
 		gap = true
 		c.State, c.Text, c.Class, c.Node, c.Remedy, c.Quote = "Not known.", "It asks: "+shortly(exposure.Description), "gap-here", "gap", remedy, said(exposure)
@@ -455,7 +456,7 @@ func newChain(in chainInput) []ChainLink {
 		m.Node = "blank"
 	}
 	if len(mitigations) == 0 {
-		m.State, m.Text, m.Unread, m.Says = "None known.", "Only the update helps.", "Nothing to read.", "The vendor documents no setting that prevents it."
+		m.State, m.Text, m.Unread, m.Says = "None known.", "Only the update helps.", "Nothing to read.", "The detection names no setting that prevents it."
 	} else {
 		x := mitigations[0]
 		for _, y := range mitigations {

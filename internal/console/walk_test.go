@@ -296,6 +296,11 @@ func walk(t *testing.T, n int) {
 			}
 		}
 	}
+	if n > 0 {
+		// What a closed finding was compared with, and under which content.
+		closed := text(c.want("/api/v1/findings?state=resolved"), "items.0.id")
+		c.page("/findings/"+closed, "Resolved", "Content 1 2", "3.0.99-1~deb12u9")
+	}
 	// Every page of the route table was open, except those that need a state
 	// that this estate does not have.
 	need := map[string]bool{}

@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -93,7 +94,7 @@ func ChainOf(f *model.Finding, det *model.Detection, os string) Chain {
 	version := ChainLink{Kind: LinkVersion, Outcome: ChainHolds}
 	var rest []ChainRead
 	for _, e := range f.Evidence {
-		read := ChainRead{Path: e.Path, Value: factText(e.Value)}
+		read := ChainRead{Path: e.Path, Value: factText(FactInWords(e.Path, e.Value))}
 		if f.Kind == model.FindingRows || strings.HasPrefix(e.Path, "os.") || strings.HasPrefix(e.Path, "pkg.") || strings.HasPrefix(e.Path, "product.") {
 			version.Reads = append(version.Reads, read)
 		} else {
@@ -224,6 +225,23 @@ func cvss(s model.Severity) float64 {
 		return 0
 	}
 	return *s.CVSSv3
+}
+
+// settingFact are the paths of facts that hold the settings of a program.
+var settingFact = regexp.MustCompile(`^(?:kv|ini|directives|httpd|xmlconf|php|jsonconf|yamlconf|sshd|nginx)\.`)
+
+// FactInWords writes the value of a setting that is only known to be there or
+// not. The scanner has true and false for that, and "verifyhostkeydns false"
+// would say that somebody has switched it off.
+func FactInWords(path string, v any) any {
+	set, ok := v.(bool)
+	switch {
+	case !ok || !settingFact.MatchString(path):
+		return v
+	case set:
+		return "set"
+	}
+	return "not set"
 }
 
 func factText(v any) string {

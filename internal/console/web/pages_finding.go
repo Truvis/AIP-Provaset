@@ -595,7 +595,11 @@ func (s *Server) closedFinding(ctx context.Context, r *Request, page *findingPag
 	}
 	page.Compare = append(page.Compare, CompareRow{Name: "Verdict", Before: string(f.Shown()), After: string(core.FindingResolved), Verdicts: true})
 	if last != nil && last.ContentVersion > 0 {
-		page.Compare = append(page.Compare, CompareRow{Name: "Content", Before: "", After: num(last.ContentVersion)})
+		before, err := s.contentBefore(ctx, r, f)
+		if err != nil {
+			return err
+		}
+		page.Compare = append(page.Compare, CompareRow{Name: "Content", Before: before, After: num(last.ContentVersion)})
 	}
 	page.CompareAt = [2]time.Time{f.LastSeenAt, f.ClosedAt}
 	services := s.opts.Services
@@ -624,6 +628,21 @@ func (s *Server) closedFinding(ctx context.Context, r *Request, page *findingPag
 		page.Closed = strings.TrimSuffix(page.Closed, "0 other findings stay open.") + "Nothing else is open."
 	}
 	return nil
+}
+
+// contentBefore is the content of the last scan that saw a closed finding, ""
+// when that scan is too long ago to look for.
+func (s *Server) contentBefore(ctx context.Context, r *Request, f core.Finding) (string, error) {
+	scans, err := s.opts.Services.Scans.OfMachine(ctx, r.Principal, f.Machine.ID, core.Page{Limit: core.MaxPageSize})
+	if err != nil {
+		return "", err
+	}
+	for _, x := range scans.Items {
+		if x.Target.State == core.TargetCompleted && x.Scan.Kind == core.KindScan && x.Scan.ID != f.LastScanID && x.Target.FinishedAt.Before(f.ClosedAt) && x.Scan.ContentVersion > 0 {
+			return num(x.Scan.ContentVersion), nil
+		}
+	}
+	return "", nil
 }
 
 // historyOf writes the history of a finding for people. The last check that

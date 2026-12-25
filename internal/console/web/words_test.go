@@ -197,6 +197,22 @@ func TestAMachineWithoutVersionData(t *testing.T) {
 	}
 }
 
+// A setting that is not there is "not set". "false" would be its value.
+func TestASettingThatIsNotThere(t *testing.T) {
+	rows, also := readings([]model.FactValue{{Path: "kv./etc/ssh/ssh_config.verifyhostkeydns", Value: false}, {Path: "nginx.resolver", Value: true}, {Path: "kv./etc/x.mode", Value: []string{"on"}}, {Path: "unit.a.service.enabled", Value: false}, {Path: "proc.a.running", Value: true}}, nil, model.EcosystemDeb)
+	var got []string
+	for _, r := range rows {
+		got = append(got, r.Path+" "+r.Value)
+	}
+	if want := []string{"verifyhostkeydns in /etc/ssh/ssh_config not set", "nginx.resolver set", "mode in /etc/x on", "proc.a.running true"}; !slices.Equal(got, want) || len(also) != 1 || !strings.Contains(also[0], "a.service") {
+		t.Errorf("%q, %q", got, also)
+	}
+	links := core.ChainOf(&model.Finding{Verdict: model.VerdictAffectedNotExposed, Evidence: []model.FactValue{{Path: "kv./etc/ssh/ssh_config.verifyhostkeydns", Value: false}}}, nil, "").Links
+	if len(links) != 3 || len(links[1].Reads) != 1 || links[1].Reads[0].Value != "not set" {
+		t.Errorf("the API and the reports: %+v", links)
+	}
+}
+
 func TestTitlesKeepTheDotsOfACut(t *testing.T) {
 	for text, want := range map[string]string{"A flaw.": "A flaw", "the old ones and any...": "the old ones and any...", "No stop": "No stop"} {
 		if got := title(text, 0); got != want {
