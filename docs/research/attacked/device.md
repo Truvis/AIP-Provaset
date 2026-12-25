@@ -9,18 +9,27 @@ Date: 2026-12-25 (UTC). Research only. No device was asked anything and no code 
 1. **507 flaws of the list belong here**, 105 of them with ransomware, 123 added to CISA's list in 2026. They belong to 142 products. 53 products with three or more flaws hold 393.
 2. **The version data is there, the way in is missing.** For 223 flaws the CVE List alone has a machine-readable version statement, for 155 more the end of the range stands in words inside the same record. Together that is enough for 378 of 507. But no part of Provaset can read a version from a device today: not one flaw here can be answered "now, with what exists".
 3. **The prepared rows for nine systems answer 59 of 131 attacked flaws of these systems** [M]. The other 72 fail for five reasons, section 3. The largest one is a table that is missing: **vCenter has 0 readable rows of 67 records**, because the records write `8.0 U3b` and the machine says `8.0.3` with a build.
-4. **One gap is dangerous and quick to close.** Cisco renamed its firewall software. 53 records use the new name "Cisco Secure Firewall Adaptive Security Appliance (ASA) Software", our table does not know it, and the reader does not report it. The five newest attacked ASA flaws are not even in the list of unknown ones: an ASA would get no line about them. Adding names raises the readable ASA records from 61 to 114 [M, tried on a copy].
+4. **One gap is dangerous and quick to close.** Cisco renamed its firewall software. 53 records use the new name "Cisco Secure Firewall Adaptive Security Appliance (ASA) Software", our table does not know it, and the reader does not report it. The five newest attacked ASA flaws are not even in the list of unknown ones: the prepared ASA file does not name them at all [M], so an ASA would get no line about them. Adding names raises the readable ASA records from 61 to 114 [M, tried on a copy].
 5. **The best first step is VMware without a login:** 20 flaws, 7 with ransomware, one harmless question, and a container to test it.
-6. **The cheapest wide step is SNMPv3.** One table reads the version of 14 makers, 138 flaws, and it can be built and tested here with a recorded table. It cannot see hotfixes and settings, so it comes before the login and does not replace it.
+6. **The cheapest wide step is SNMPv3.** One table reads the version of devices of 13 makers, 138 flaws, and it can be built and tested here with a recorded table. It cannot see hotfixes and settings, so it comes before the login and does not replace it.
 7. **107 flaws sit in things where only a look from outside is realistic**, mostly home routers, cameras and small storage boxes. There the truthful finding is not a CVE but one line: "This is a DIR-820L. Its maker has ended support and it is on the list of attacked devices."
 8. **For 28 older flaws of Cisco IOS and IOS XE no free source says which version is affected.** Only Cisco's own files do. That is one more reason for the letter to Cisco (PLATFORMS 4.3).
+
+| When | Flaws | With ransomware | The largest |
+| --- | --- | --- | --- |
+| now, with what exists | 0 | 0 | |
+| after a small new fact | 30 | 7 | VMware vCenter Server 14, VMware ESXi 6, Sangoma FreePBX 3, Palo Alto Expedition 3, Control room software: InduSoft, DOPSoft, VTScada, ScadaBR 2, Unraid 2 |
+| needs a device | 385 | 77 | Cisco IOS and IOS XE 42, Fortinet FortiOS 21, D-Link routers and access points 19, NetScaler ADC and Gateway 18, Ivanti Connect Secure, Policy Secure 17, Mitel MiCollab 16, Cisco ASA and Firepower Threat Defense 16 |
+| needs Windows | 25 | 12 | Fortinet FortiClient EMS 3, Mitel MiVoice Connect 3, Control room software: InduSoft, DOPSoft, VTScada, ScadaBR 3, SonicWall Email Security 3, Citrix Session Recording 2, DrayTek VigorConnect 2, Citrix ShareFile storage zones controller 2 |
+| later | 52 | 5 | Ivanti Cloud Services Appliance 5, Danfoss AK-SM 800A 3, Citrix SD-WAN 3, Ivanti Sentry 2, Array Networks AG 2, Dasan fibre routers 2, Cisco HyperFlex 2 |
+| never | 15 | 4 | Accellion FTA 4, Realtek SDK inside of other makers' routers 2, KNX installations 1, Rockwell Logix controllers 1, Sunhillo SureLine 1, Unitronics Vision controllers 1, Schneider U.motion Builder 1 |
 
 ## 2. How it was measured
 
 - Input: `uncovered-2026-12-25.json`, 1,585 flaws. A flaw belongs here by maker and product. For the makers of the nine systems (Cisco, Fortinet, Palo Alto, Citrix, VMware) every flaw is here, software included, but Spring Cloud Gateway and Fusion are not.
 - 507 records of the CVE List were read one by one, 386 fetched today from its GitHub repository at about two per second, 123 from a copy of yesterday. Only the part of the numbering authority counts as "own record". What CISA adds inside a record was counted apart: it has a range for 15 flaws whose own record has none.
 - The nine systems: the reader of this branch (`pipeline/provaforge/cvelist/devices.py`) was run unchanged on every record, and once with more names in memory.
-- Records without a usable statement were looked up in the NVD, one request in seven seconds. Its terms are green (`sources`, no. 157).
+- 201 records without a version in their fields were looked up in the NVD, one request in seven seconds. Its terms are green (`sources`, no. 157).
 - End of support: the words in CISA's own list (CC0) name 51 of the 507 flaws as "end-of-life" or "end-of-service". That is a green source, and it needs no maker page.
 
 **Words in `device.json`**
@@ -31,12 +40,13 @@ Date: 2026-12-25 (UTC). Research only. No device was asked anything and no code 
 | | `cve-list-listed` | Affected versions one by one (Cisco). Listed is affected, not listed is unknown | 45 |
 | | `cve-list-fixed-only` | Everything is affected but the named good versions (Ivanti) | 15 |
 | | `cve-list-text` | The range stands as a sentence in the version field | 82 |
-| | `cve-list-description` | The range stands only in the description of the same record. A person types it once | 73 |
+| | `cve-list-description` | The range stands only in the description of the same record. For 65 of them the NVD already has it in fields, so a person compares and does not type | 73 |
 | | `nvd` | The own record says nothing, the NVD has a range | 40 |
+| | `cisa-in-record` | The own record contradicts itself, CISA's addition in the same record has the range | 1 |
 | | `nvd-listed` | The NVD names one or a few tested versions: these are affected, the rest is unknown | 19 |
-| | `nvd-coarse` | The NVD names whole release lines ("12.4 to 15.6"). A hint, never a row | 27 |
-| | `end-of-support` | No version is good any more. The product is the finding | 28 |
-| | `none` | Nothing usable in a free source | 15 |
+| | `nvd-coarse` | The NVD names whole release lines ("12.4 to 15.6"). A hint, never a row | 29 |
+| | `end-of-support` | No version is good any more. The product is the finding | 27 |
+| | `none` | Nothing usable in a free source | 13 |
 | `way` | `device-ssh` | Login over SSH, one command of a closed table | 200 |
 | | `outside-model` | A look from outside names the model. The version needs a person | 107 |
 | | `manual` | A person types the version, or it comes from a list of the operator | 48 |
@@ -47,11 +57,11 @@ Date: 2026-12-25 (UTC). Research only. No device was asked anything and no code 
 | | `vsphere-no-login` | Version and build from the first call of the vSphere interface | 20 |
 | | `outside-version` | The device tells its version to everybody | 1 |
 | | `not-visible` | A part inside other devices, or a rule of a plant | 6 |
-| `when` | needs a device | One recording of a real device or image has to pass before a customer sees it | 371 |
+| `when` | needs a device | One recording of a real device or image has to pass before a customer sees it | 385 |
 | | after a small new fact | Can be built and proven here | 30 |
 | | needs Windows | | 25 |
-| | later | Few flaws or a retired product | 71 |
-| | never | Nothing true can be said by a scan | 10 |
+| | later | Few flaws or a retired product | 52 |
+| | never | A scan can say nothing true, or the product is gone and a check is not worth building | 15 |
 
 ## 3. Why the prepared rows leave out attacked flaws
 
@@ -68,8 +78,8 @@ Date: 2026-12-25 (UTC). Research only. No device was asked anything and no code 
 
 | Cause | Flaws | Which | What repairs it | Agent hours |
 | --- | --- | --- | --- | --- |
-| **A. The maker's record names no version** | 36 | 30 of IOS and IOS XE (records of 2017 and 2018 say only "Cisco IOS"), ASA: CVE-2014-2120, 2018-0296, 2020-3259, 2020-3580, NetScaler: CVE-2019-19781, 2022-27518 | NVD for six of them, checked by eye: CVE-2018-0296, 2020-3259, 2020-3580, 2022-27518 with exact ranges, CVE-2017-6663 with 186 single versions, CVE-2018-0158 with 40. **The rest of IOS is a trap:** the NVD writes "12.4 to 15.6" or one tested version. Taken as a row it would accuse every IOS of ten years. Needs Cisco's answer | 0.3 |
-| **B. VMware names updates and not builds** | 15 | 14 of vCenter, ESXi CVE-2020-3992 | A table: name, version, build. For 7.0 and 8.0 twelve names are enough, section 4 | 0.5 |
+| **A. The maker's record names no version** | 36 | 30 of IOS and IOS XE (records of 2017 and 2018 say only "Cisco IOS"), ASA: CVE-2014-2120, 2018-0296, 2020-3259, 2020-3580, NetScaler: CVE-2019-19781, 2022-27518 | NVD for six of them, checked by eye: CVE-2018-0296, 2020-3259, 2020-3580, 2022-27518 with exact ranges, CVE-2017-6663 with 186 single versions, CVE-2018-0158 with 40. **The rest of IOS is a trap:** the NVD writes "12.4 to 15.6" or one tested version. Taken as a row it would accuse every IOS of ten years. Needs Cisco's answer. A hint in the meantime: `show version` prints the day on which the image was built. An image older than the day of the notice is worth a line "older than the repair, version unknown" [A] | 0.3 |
+| **B. VMware names updates and not builds** | 15 | 14 of vCenter, ESXi CVE-2020-3992 | A table: name, version, build. For 7.0 and 8.0 thirteen names are enough, section 4. Seven of the 14 also write whole sentences and are typed by a person | 0.5 |
 | **C. The range is a sentence** | 17 | FortiOS 9 (2018 to 2022), IOS XE CVE-2017-12319, PAN-OS CVE-2017-15944 and 2019-1579, ASA CVE-2016-6366 and 6367, NetScaler CVE-2020-8193, 8195, 8196 | Rows typed by a person, each with the sentence as proof. 17 sentences are less work than a parser and its tests | 0.4 |
 | **D. A form of the field that the reader does not know** | 3 | PAN-OS CVE-2026-0257: four good versions in one field with commas. NetScaler CVE-2026-19490: last affected build in place of the first good one. ASA CVE-2020-3452: real ranges, while the scheme allows only lists | Three small rules in the reader | 0.5 |
 | **E. The product name is not in the table** | 1, and ASA in 5 more | ESXi is called "ESX" since 9.0 (CVE-2026-41709). ASA has a new name (CVE-2025-20333, 2025-20362, 2026-20349, 2026-76418, 2026-131524). Also seen: `VMware vCenter`, `vCenter`, `FortiGate`, `Cisco Firepower Threat Defense (FTD) Software` | Names in the table. **And a test:** every product name of a maker that shares a word with a known system and is not in the table must be listed by the reader. Today it compares whole strings and stays silent | 0.3 |
@@ -106,7 +116,7 @@ Date: 2026-12-25 (UTC). Research only. No device was asked anything and no code 
 
 "Own record: field" and "words" together are the answer to "is the CVE List alone enough". Hours are for one agent with test runs and a second look, on top of the base in section 9, without waiting for devices, images or people. They are estimates.
 
-| Product (key) | Attacked | Ransomware | Added in 2026 | Own record: field | Own record: words | NVD exact | NVD coarse | End of support is the answer | Nothing | Way | When | Hours |
+| Product (key) | Attacked | Ransomware | Added in 2026 | Own record: field | Own record: words | NVD or CISA exact | NVD coarse | End of support is the answer | Nothing | Way | When | Hours |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Cisco IOS and IOS XE (`cisco-ios-xe`) | 42 | 0 | 1 | 11 | 1 | 0 | 28 | 0 | 2 | device-ssh | needs a device | 1.2 |
 | Fortinet FortiOS (FortiGate) (`fortios`) | 21 | 13 | 4 | 12 | 9 | 0 | 0 | 0 | 0 | device-ssh | needs a device | 1.0 |
@@ -121,7 +131,7 @@ Date: 2026-12-25 (UTC). Research only. No device was asked anything and no code 
 | F5 BIG-IP (`bigip`) | 10 | 4 | 4 | 7 | 3 | 0 | 0 | 0 | 0 | device-ssh | needs a device | 1.0 |
 | Cisco Small Business RV routers (`cisco-rv`) | 10 | 0 | 0 | 1 | 1 | 7 | 0 | 1 | 0 | outside-model | needs a device | 0.5 |
 | Cisco Catalyst SD-WAN Manager and Controller (`cisco-sdwan`) | 9 | 0 | 9 | 9 | 0 | 0 | 0 | 0 | 0 | device-ssh | needs a device | 0.8 |
-| Ivanti Endpoint Manager Mobile (MobileIron Core) (`ivanti-epmm`) | 9 | 2 | 3 | 7 | 1 | 0 | 0 | 0 | 1 | device-api | needs a device | 0.7 |
+| Ivanti Endpoint Manager Mobile (MobileIron Core) (`ivanti-epmm`) | 9 | 2 | 3 | 7 | 1 | 1 | 0 | 0 | 0 | device-api | needs a device | 0.7 |
 | NETGEAR routers, access points, small switches (`netgear`) | 8 | 0 | 0 | 0 | 6 | 0 | 0 | 1 | 1 | outside-model | needs a device | 0.6 |
 | Juniper Junos OS (`junos`) | 7 | 0 | 0 | 7 | 0 | 0 | 0 | 0 | 0 | device-ssh | needs a device | 1.0 |
 | SonicWall SMA 100 and SRA (`sonicwall-sma100`) | 7 | 4 | 0 | 0 | 6 | 1 | 0 | 0 | 0 | outside-model | needs a device | 0.4 |
@@ -134,8 +144,8 @@ Date: 2026-12-25 (UTC). Research only. No device was asked anything and no code 
 | Ivanti Cloud Services Appliance (`ivanti-csa`) | 5 | 1 | 0 | 4 | 0 | 1 | 0 | 0 | 0 | manual | later | 0.3 |
 | MikroTik RouterOS (`mikrotik-routeros`) | 5 | 0 | 3 | 3 | 2 | 0 | 0 | 0 | 0 | device-ssh | needs a device | 0.6 |
 | Control room software: InduSoft, DOPSoft, VTScada, ScadaBR (`scada-software`) | 5 | 0 | 0 | 1 | 4 | 0 | 0 | 0 | 0 | windows | needs Windows | 0.6 |
-| Sophos Firewall (SFOS, XG, Cyberoam) (`sophos-firewall`) | 5 | 2 | 0 | 2 | 1 | 0 | 0 | 1 | 1 | device-ssh | needs a device | 0.8 |
-| Accellion FTA (`accellion-fta`) | 4 | 4 | 0 | 0 | 4 | 0 | 0 | 0 | 0 | outside-model | later | 0.2 |
+| Sophos Firewall (SFOS, XG, Cyberoam) (`sophos-firewall`) | 5 | 2 | 0 | 2 | 1 | 0 | 2 | 0 | 0 | device-ssh | needs a device | 0.8 |
+| Accellion FTA (`accellion-fta`) | 4 | 4 | 0 | 0 | 4 | 0 | 0 | 0 | 0 | outside-model | never | 0.2 |
 | Barracuda Email Security Gateway and sisters (`barracuda-esg`) | 4 | 0 | 3 | 4 | 0 | 0 | 0 | 0 | 0 | manual | needs a device | 0.6 |
 | BeyondTrust Remote Support and Privileged Remote Access (`beyondtrust-rs-pra`) | 4 | 1 | 2 | 4 | 0 | 0 | 0 | 0 | 0 | manual | needs a device | 0.5 |
 | Cisco Secure Email Gateway and Email and Web Manager (`cisco-secure-email`) | 4 | 0 | 3 | 4 | 0 | 0 | 0 | 0 | 0 | device-ssh | needs a device | 0.6 |
@@ -160,7 +170,7 @@ Date: 2026-12-25 (UTC). Research only. No device was asked anything and no code 
 | Ubiquiti UniFi OS (`ubiquiti-unifi-os`) | 3 | 0 | 3 | 3 | 0 | 0 | 0 | 0 | 0 | device-api | needs a device | 0.6 |
 | Arista VeloCloud Orchestrator (`velocloud-orchestrator`) | 3 | 0 | 3 | 3 | 0 | 0 | 0 | 0 | 0 | manual | needs a device | 0.5 |
 | VMware Aria Operations and Operations for Networks (`vmware-aria`) | 3 | 1 | 1 | 1 | 1 | 1 | 0 | 0 | 0 | device-api | needs a device | 0.5 |
-| VMware Workspace ONE Access and Identity Manager (`vmware-workspace-one-access`) | 3 | 1 | 0 | 0 | 0 | 3 | 0 | 0 | 0 | linux-ssh | later | 0.4 |
+| VMware Workspace ONE Access and Identity Manager (`vmware-workspace-one-access`) | 3 | 1 | 0 | 0 | 0 | 3 | 0 | 0 | 0 | linux-ssh | needs a device | 0.4 |
 
 ### Where the version stands, what the outside may say, what decides
 
@@ -168,7 +178,7 @@ Date: 2026-12-25 (UTC). Research only. No device was asked anything and no code 
 | --- | --- | --- | --- | --- | --- |
 | **Cisco IOS and IOS XE** | `show version` (N 4, [A] for the wording). By SNMPv3 the same line stands in `sysDescr` [A] | Nothing. The SSH greeting says `Cisco-1.25` and no version [A] | Mostly a feature: web interface (`ip http server`), Smart Install (`vstack`), SNMP, IKE. Shape `device-version-and-setting`, keys `iosxe.web_ui`, `iosxe.smart_install`, `snmp.enabled` | CML-Free with a Cisco account, images only inside CML | 31 of 42 records name no version, only "Cisco IOS". A listed version is affected, one that is not listed is unknown. Special builds |
 | **Fortinet FortiOS (FortiGate)** | `get system status` (N 4). FortiOS 6K7K and special builds have the same version and another build | Nothing true but the maker (certificate) | SSL VPN on (6 records name it), administration interface reachable, FortiCloud login (CVE-2025-59718, CVE-2026-24858 name it), Security Fabric (CVE-2025-24472). Keys `vpn.ssl.enabled`, `mgmt.https.interfaces`, `fortios.forticloud_login` | FortiGate-VM trial without end date, FortiCloud account | CVE-2019-6693, CVE-2020-12812 and CVE-2019-5591 are closed by a setting and not only by an update [A]: shape `fix-by-setting` |
-| **D-Link routers and access points** | No login worth storing. A person reads model, hardware revision and firmware from the start page or the label | Model from the UPnP description, where `modelName` is required and `modelNumber` recommended [V, section 6]. "This is a DIR-820L, its maker has ended support" | None | none, one real device per family | Each hardware revision has firmware numbers of its own. 14 of 19 are named as end of life in the KEV list. Retired: no version makes it good |
+| **D-Link routers and access points** | No login worth storing. A person reads model, hardware revision and firmware from the start page or the label | Model from the UPnP description, where `modelName` is required and `modelNumber` recommended [V, section 7]. "This is a DIR-820L, its maker has ended support" | None | none, one real device per family | Each hardware revision has firmware numbers of its own. 14 of 19 are named as end of life in the KEV list. Retired: no version makes it good |
 | **NetScaler ADC and Gateway** | `show ns version` (N 4). SNMPv3 `sysBuildVersion` [V https://raw.githubusercontent.com/netdisco/snmp-info/HEAD/lib/SNMP/Info/Layer7/Netscaler.pm] | Nothing by a plain question | Gateway or AAA virtual server exists (named in CVE-2023-4966 and CVE-2025-7775). Key `netscaler.gateway` | VPX Express, free, no end date | FIPS and NDcPP builds are a second line. CVE-2026-19490 gives the last affected build and not the first good one. Three records of 2020 name the good builds in the field for affected ones |
 | **Ivanti Connect Secure, Policy Secure (formerly Pulse)** | `GET /api/v1/system/system-information`, field `os-version`, answer `9.1R7` [V https://help.ivanti.com/ps/help/en_US/IPS/vNow/pcs-pps-rest-api/icsips-configs-using-restapis.htm]. The administrator account has a read-only mode [V, page ics-spec-configs-using-restapis.htm] | Nothing. The login page is the same for many versions [A] | Rarely: version only. Shape `package-only` in spirit | none free, recording of a customer | 6 records of HackerOne write the good version into the field for affected ones ("Fixed in 9.1R8", "9.1R9"). 4 branches live side by side (9.1R, 22.7R2, 22.8R2, 25.1): compare inside a branch. Needs a stored password |
 | **Cisco ASA and Firepower Threat Defense** | `show version` (N 4) | Nothing true | Web services: remote access VPN (WebVPN, AnyConnect) or HTTPS administration on an interface (named in 3452, 3259, 20269). Keys `vpn.ssl.enabled`, `mgmt.https.interfaces` | CML-Free has ASAv; FTDv is paid | **The prepared rows know FTD and not ASA for the five newest flaws**, section 3. FTD: hotfixes have names of their own |
@@ -212,7 +222,7 @@ Date: 2026-12-25 (UTC). Research only. No device was asked anything and no code 
 | **Sangoma FreePBX** | `<version>` in `module.xml` of `endpoint`, `filestore`, `framework` [V https://raw.githubusercontent.com/FreePBX/filestore/release/17.0/module.xml]. Place on the host `/var/www/html/admin/modules/<name>/` [A] | Login page only | None. Administration page reachable from outside makes it worse | free, Debian 12 in a container or VM | A module can be there and switched off (`fwconsole ma list` shows it) [S]. The file of the module says itself that 17.0.3 cleans the input, which fits the record |
 | **Mitel MiVoice Connect** | Uninstall entry on the Windows server; the appliances by a person | Nothing true | None | none free | `19.3 (22.22.6100.0)`: compare the long number. All three with ransomware |
 | **Palo Alto Expedition** | Package on Ubuntu or a container [A] | Login page only | None | free, but no longer offered | The maker announced the end [V https://pan.dev/expedition/docs/]. The answer is "remove it and change the passwords it held" |
-| **Realtek SDK inside of other makers' routers** | No place | Never by us. A router made with this kit is found by its own model | None | none | Only the makers of the routers can say it. Three attacked flaws stay without a finding |
+| **Realtek SDK inside of other makers' routers** | No place | Never by us. A router made with this kit is found by its own model | None | none | Only the makers of the routers can say it. For CVE-2014-8361 the NVD names 31 firmware lines of real routers, so the model can carry that one. The other two stay without a finding |
 | **SonicWall Email Security** | Registry on Windows; the appliance by a person | Login page only | None | trial, not checked | All three have the same end: "10.0.9 and earlier" |
 | **Tenda routers** | Web page after a login | Model from outside | None | none, one real device | Firmware numbers per model. The maker publishes no notices that we found |
 | **Ubiquiti UniFi OS** | Local interface [A]. UniFi OS Server is a program on Linux | Nothing true | None | UniFi OS Server, free, in a Linux VM | One product name and one good version per family of devices (Express 4.0.14, UDM 5.1.12, Server 5.0.8). UniFi OS and UniFi Network have different versions |
@@ -224,11 +234,11 @@ The SSH commands, rights and traps of IOS, ASA, FortiOS, PAN-OS, BIG-IP, NetScal
 
 ## 6. The rest: 114 flaws in 89 products
 
-| Product (key) | Attacked | Ransomware | Added in 2026 | Own record: field | Own record: words | NVD exact | NVD coarse | End of support is the answer | Nothing | Way | When | Hours |
+| Product (key) | Attacked | Ransomware | Added in 2026 | Own record: field | Own record: words | NVD or CISA exact | NVD coarse | End of support is the answer | Nothing | Way | When | Hours |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Array Networks AG (`array-ag`) | 2 | 1 | 0 | 1 | 0 | 1 | 0 | 0 | 0 | device-ssh | later | 0.4 |
 | ASUS routers (`asus-router`) | 2 | 0 | 0 | 0 | 1 | 0 | 1 | 0 | 0 | outside-model | needs a device | 0.3 |
-| Aviatrix Controller (`aviatrix-controller`) | 2 | 0 | 0 | 1 | 1 | 0 | 0 | 0 | 0 | device-api | later | 0.4 |
+| Aviatrix Controller (`aviatrix-controller`) | 2 | 0 | 0 | 1 | 1 | 0 | 0 | 0 | 0 | device-api | needs a device | 0.4 |
 | Cisco AnyConnect, Secure Client (`cisco-anyconnect`) | 2 | 2 | 0 | 0 | 0 | 2 | 0 | 0 | 0 | windows | needs Windows | 0.2 |
 | Cisco HyperFlex (`cisco-hyperflex`) | 2 | 0 | 0 | 0 | 0 | 2 | 0 | 0 | 0 | manual | later | 0.2 |
 | Cisco Unified Communications Manager (`cisco-ucm`) | 2 | 0 | 2 | 2 | 0 | 0 | 0 | 0 | 0 | device-ssh | needs a device | 0.5 |
@@ -246,13 +256,13 @@ The SSH commands, rights and traps of IOS, ASA, FortiOS, PAN-OS, BIG-IP, NetScal
 | Progress Kemp LoadMaster (`loadmaster`) | 2 | 0 | 1 | 2 | 0 | 0 | 0 | 0 | 0 | device-api | needs a device | 0.5 |
 | NUUO recorders (`nuuo`) | 2 | 0 | 0 | 0 | 1 | 0 | 0 | 1 | 0 | outside-model | needs a device | 0.2 |
 | PTZOptics cameras (`ptzoptics`) | 2 | 0 | 0 | 2 | 0 | 0 | 0 | 0 | 0 | outside-model | needs a device | 0.2 |
-| Quest KACE Systems Management Appliance (`quest-kace-sma`) | 2 | 1 | 1 | 0 | 1 | 0 | 1 | 0 | 0 | manual | later | 0.3 |
+| Quest KACE Systems Management Appliance (`quest-kace-sma`) | 2 | 1 | 1 | 0 | 1 | 0 | 1 | 0 | 0 | manual | needs a device | 0.3 |
 | Reolink cameras (`reolink`) | 2 | 0 | 0 | 0 | 1 | 0 | 0 | 1 | 0 | outside-model | needs a device | 0.2 |
 | Unraid (`unraid`) | 2 | 0 | 0 | 0 | 1 | 0 | 1 | 0 | 0 | linux-ssh | after a small new fact | 0.3 |
-| Versa Director and Concerto (`versa-sdwan`) | 2 | 0 | 1 | 2 | 0 | 0 | 0 | 0 | 0 | manual | later | 0.3 |
+| Versa Director and Concerto (`versa-sdwan`) | 2 | 0 | 1 | 2 | 0 | 0 | 0 | 0 | 0 | manual | needs a device | 0.3 |
 | Zyxel network storage (`zyxel-nas`) | 2 | 0 | 0 | 1 | 1 | 0 | 0 | 0 | 0 | outside-model | needs a device | 0.2 |
-| Acronis Cyber Infrastructure (`acronis-aci`) | 1 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | linux-ssh | later | 0.3 |
-| Alcatel OmniPCX Enterprise (`alcatel-omnipcx`) | 1 | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | manual | later | 0.1 |
+| Acronis Cyber Infrastructure (`acronis-aci`) | 1 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | linux-ssh | needs a device | 0.3 |
+| Alcatel OmniPCX Enterprise (`alcatel-omnipcx`) | 1 | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | manual | never | 0.1 |
 | Amcrest cameras and recorders (`amcrest`) | 1 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | outside-model | needs a device | 0.1 |
 | AMI MegaRAC management boards (`ami-megarac`) | 1 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | device-api | later | 0.6 |
 | Buffalo and other routers with Arcadyan firmware (`arcadyan`) | 1 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | outside-model | later | 0.1 |
@@ -269,13 +279,13 @@ The SSH commands, rights and traps of IOS, ASA, FortiOS, PAN-OS, BIG-IP, NetScal
 | Citrix Workspace app (`citrix-workspace-app`) | 1 | 1 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | windows | needs Windows | 0.1 |
 | Crestron AirMedia and sisters (`crestron-airmedia`) | 1 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | outside-model | later | 0.2 |
 | DD-WRT (`dd-wrt`) | 1 | 0 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | outside-model | later | 0.3 |
-| Dell RecoverPoint for Virtual Machines (`dell-rp4vm`) | 1 | 0 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | manual | later | 0.2 |
+| Dell RecoverPoint for Virtual Machines (`dell-rp4vm`) | 1 | 0 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | manual | needs a device | 0.2 |
 | Digiever recorder (`digiever`) | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | outside-model | later | 0.1 |
 | Edimax IC-7100 camera (`edimax-camera`) | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | outside-model | later | 0.1 |
 | F5 AI Guardrails (`f5-ai`) | 1 | 0 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | manual | later | 0.2 |
 | FatPipe WARP, IPVPN, MPVPN (`fatpipe`) | 1 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | manual | later | 0.1 |
 | FXC AE1021 wall access point (`fxc-ae1021`) | 1 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | outside-model | later | 0.1 |
-| GoAhead web server inside of other devices (`goahead`) | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | not-visible | never | 0.0 |
+| GoAhead web server inside of other devices (`goahead`) | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | not-visible | later | 0.0 |
 | Grandstream UCM6200 (`grandstream-ucm`) | 1 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | outside-model | needs a device | 0.3 |
 | HPE OneView (`hpe-oneview`) | 1 | 0 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | device-api | needs a device | 0.4 |
 | IGEL OS (`igel-os`) | 1 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | manual | later | 0.2 |
@@ -286,7 +296,7 @@ The SSH commands, rights and traps of IOS, ASA, FortiOS, PAN-OS, BIG-IP, NetScal
 | KNX installations (`knx`) | 1 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 1 | not-visible | never | 0.0 |
 | Lantronix EDS, G520, X300 (`lantronix-eds`) | 1 | 0 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | manual | later | 0.2 |
 | LG N1A1 storage (`lg-nas`) | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | outside-model | later | 0.1 |
-| Libraesva Email Security Gateway (`libraesva-esg`) | 1 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | manual | later | 0.2 |
+| Libraesva Email Security Gateway (`libraesva-esg`) | 1 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | manual | needs a device | 0.2 |
 | Meteobridge weather gateway (`meteobridge`) | 1 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | outside-model | later | 0.1 |
 | Mitel SIP phones 6800, 6900 (`mitel-sip-phones`) | 1 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | outside-model | needs a device | 0.3 |
 | Netis WF2419 router (`netis`) | 1 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 | outside-model | later | 0.1 |
@@ -294,17 +304,17 @@ The SSH commands, rights and traps of IOS, ASA, FortiOS, PAN-OS, BIG-IP, NetScal
 | QNAP VioStor recorder (`qnap-nvr`) | 1 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | outside-model | later | 0.2 |
 | Rockwell Logix controllers (`rockwell-logix`) | 1 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 1 | manual | never | 0.0 |
 | Ruckus controllers and access points (`ruckus`) | 1 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | device-snmp | later | 0.5 |
-| Sangoma Switchvox (`sangoma-switchvox`) | 1 | 0 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | manual | later | 0.2 |
+| Sangoma Switchvox (`sangoma-switchvox`) | 1 | 0 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | manual | needs a device | 0.2 |
 | Schneider U.motion Builder (`schneider-umotion`) | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | manual | never | 0.0 |
 | Siemens SIMATIC CP 1543-1 (`siemens-cp1543`) | 1 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | manual | never | 0.0 |
 | Sierra Wireless AirLink (`sierra-aleos`) | 1 | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | manual | later | 0.2 |
 | SolarView Compact (`solarview`) | 1 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 | outside-model | later | 0.1 |
-| Soliton FileZen (`soliton-filezen`) | 1 | 0 | 1 | 0 | 0 | 1 | 0 | 0 | 0 | manual | later | 0.2 |
+| Soliton FileZen (`soliton-filezen`) | 1 | 0 | 1 | 0 | 0 | 1 | 0 | 0 | 0 | manual | needs a device | 0.2 |
 | Sophos SG UTM (`sophos-utm`) | 1 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | manual | later | 0.3 |
 | Sophos Web Appliance (`sophos-web-appliance`) | 1 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | outside-model | later | 0.1 |
 | Sumavision EMR (`sumavision-emr`) | 1 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 | outside-model | later | 0.1 |
 | Sunhillo SureLine (radar data) (`sunhillo-sureline`) | 1 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | manual | never | 0.0 |
-| Symantec Messaging Gateway (`symantec-messaging-gateway`) | 1 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | device-ssh | later | 0.3 |
+| Symantec Messaging Gateway (`symantec-messaging-gateway`) | 1 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | device-ssh | never | 0.3 |
 | Synology DSM (`synology-dsm`) | 1 | 1 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | device-snmp | needs a device | 0.5 |
 | TerraMaster TOS (`terramaster-tos`) | 1 | 1 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | outside-model | later | 0.2 |
 | Treck TCP/IP inside of other devices (`treck`) | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | not-visible | never | 0.0 |
@@ -376,11 +386,11 @@ What is needed: one more question in `internal/outside/greet` (one GET on the ad
 
 | Step | What | Opens | Agent hours | Needs from outside |
 | --- | --- | --- | --- | --- |
-| 1 | Reader: names, silent-name test, three field forms, a table for VMware names | 5 ASA flaws that are silent today, 19 more readable | 1.6 | nothing |
+| 1 | Reader: names, silent-name test, three field forms, a table for VMware names | 5 ASA flaws that are silent today, 19 more readable | 1.3 | nothing |
 | 2 | vSphere version without a login, against the container `vcsim` | 20 flaws, 7 with ransomware | 1.2 | later one real vCenter |
 | 3 | FreePBX modules, Expedition, Unraid, ScadaBR over today's SSH | 10 | 1.5 | free images |
-| 4 | Rows typed by a person from 155 sentences, each with its sentence. Forms that repeat (Check Point Take, "and older versions" of SonicWall, Zyxel "through") get a rule | 155 flaws get rows | 1.5 | a person looks at them |
-| 5 | SNMPv3: one closed table of version objects for 14 makers, tested with recorded tables | the version for 138 flaws | 2.0 | an account per customer |
+| 4 | Rows typed by a person from 155 sentences, each with its sentence. Forms that repeat (Check Point Take, "and older versions" of SonicWall, Zyxel "through") get a rule, and 65 are only compared with the NVD | 155 flaws get rows | 1.5 | a person looks at them |
+| 5 | SNMPv3: one closed table of version objects for 13 makers, tested with recorded tables | the version for 138 flaws | 2.0 | an account per customer |
 | 6 | Device login over SSH with a hostile fake device in the test, then FortiOS, NetScaler, PAN-OS, IOS, ASA, Junos, Gaia, BIG-IP | 200 flaws, with hotfixes and settings | 3.0 and the products of section 5 | images and accounts of the owner |
 | 7 | HTTPS interfaces: Ivanti twice, Management Center | 43 | 1.5 and the products | recordings of customers |
 | 8 | Question for the UPnP description, finding "retired device" | 107 | 1.5 | one real device per family |
@@ -399,7 +409,10 @@ Steps 1 to 5 need no device to be built. All products of section 5 together are 
 
 Also claimed here because the maker is one of the five or the product is sold as an appliance: `cisco-anyconnect`, `cisco-cslu`, `cisco-dcnm`, `citrix-session-recording`, `citrix-sharefile`, `citrix-storefront`, `citrix-workspace-app`, `forticlient-ems`, `paloalto-expedition`, `vmware-aria`, `vmware-workspace-one-access`, `ivanti-epmm`, `freepbx`, `accellion-fta`, `beyondtrust-rs-pra`, `quest-kace-sma`, `hpe-oneview`, `igel-os`, `acronis-aci`, `soliton-filezen`, `scada-software`, `draytek-vigorconnect`, `tvt-nvms`, `yealink-dm`, `zkteco-biotime`, `f5-ai`. Where another file has a line too, the one with the Windows or server way should win.
 
-Overlap with the files that existed when this was written: `client.json` also has a line for: CVE-2025-22224 (`vmware-desktop`), CVE-2025-22226 (`vmware-desktop`). `server.json` also has a line for: CVE-2021-27101 (`accellion-fta`), CVE-2021-27102 (`accellion-fta`), CVE-2021-27103 (`accellion-fta`), CVE-2021-27104 (`accellion-fta`), CVE-2023-45249 (`acronis-aci`), CVE-2024-12356 (`beyondtrust-rs-pra`), CVE-2024-12686 (`beyondtrust-rs-pra`), CVE-2026-1731 (`beyondtrust-rs-pra`), CVE-2026-102764 (`beyondtrust-rs-pra`), CVE-2019-19006 (`freepbx`), CVE-2025-57819 (`freepbx`), CVE-2025-64328 (`freepbx`), CVE-2026-25108 (`group-backup-transfer`), CVE-2017-17562 (`group-linux-servers`), CVE-2017-6327 (`group-mail`), CVE-2025-59689 (`group-mail`), CVE-2007-3010 (`group-management`), CVE-2018-11138 (`group-management`), CVE-2021-27561 (`group-management`), CVE-2021-40870 (`group-management`), CVE-2023-38950 (`group-management`), CVE-2024-39717 (`group-management`), CVE-2024-50603 (`group-management`), CVE-2025-32975 (`group-management`), CVE-2025-34026 (`group-management`), CVE-2025-37164 (`group-management`), CVE-2026-9586 (`group-management`), CVE-2026-22769 (`group-management`), CVE-2020-5847 (`group-panels`), CVE-2020-5849 (`group-panels`), CVE-2014-0780 (`group-scada`), CVE-2016-4523 (`group-scada`), CVE-2018-7841 (`group-scada`), CVE-2021-26828 (`group-scada`), CVE-2021-26829 (`group-scada`), CVE-2020-4006 (`group-vmware-apps`), CVE-2021-21975 (`group-vmware-apps`), CVE-2022-22954 (`group-vmware-apps`), CVE-2022-22960 (`group-vmware-apps`), CVE-2023-20887 (`group-vmware-apps`), CVE-2026-22719 (`group-vmware-apps`), CVE-2022-26143 (`mitel-micollab`), CVE-2024-41713 (`mitel-micollab`), CVE-2024-55550 (`mitel-micollab`), CVE-2026-133275 (`mitel-micollab`), CVE-2026-133303 (`mitel-micollab`), CVE-2026-133311 (`mitel-micollab`), CVE-2026-133323 (`mitel-micollab`), CVE-2026-133324 (`mitel-micollab`), CVE-2026-146857 (`mitel-micollab`), CVE-2026-146859 (`mitel-micollab`), CVE-2026-146868 (`mitel-micollab`), CVE-2026-146879 (`mitel-micollab`), CVE-2026-146888 (`mitel-micollab`), CVE-2026-155111 (`mitel-micollab`), CVE-2026-155112 (`mitel-micollab`), CVE-2026-155117 (`mitel-micollab`), CVE-2022-29499 (`mitel-mivoice-connect`), CVE-2022-40765 (`mitel-mivoice-connect`), CVE-2022-41223 (`mitel-mivoice-connect`), CVE-2024-41710 (`mitel-sip-phones`), CVE-2024-1212 (`progress-loadmaster`), CVE-2026-8037 (`progress-loadmaster`).
+**Lines that another file has too**, seen on 2026-12-25. Together the files cover all 1,585 flaws of the input (0 are in none):
+
+- `client.json`: 2 flaws of `vmware-esxi` (2). A different word under `when`: CVE-2025-22224, CVE-2025-22226.
+- `server.json`: 63 flaws of `mitel-micollab` (16), `accellion-fta` (4), `beyondtrust-rs-pra` (4), `scada-software` (4), `freepbx` (3), `vmware-workspace-one-access` (3), `vmware-aria` (3), `mitel-mivoice-connect` (3), `quest-kace-sma` (2), `aviatrix-controller` (2), `versa-sdwan` (2), `unraid` (2), `loadmaster` (2), `acronis-aci`, `soliton-filezen`, `goahead`, `symantec-messaging-gateway`, `libraesva-esg`, `alcatel-omnipcx`, `yealink-dm`, `zkteco-biotime`, `hpe-oneview`, `sangoma-switchvox`, `dell-rp4vm`, `schneider-umotion`, `mitel-sip-phones`. The word under `when` is the same.
 
 Not here, although a reader might look for them: Ivanti Endpoint Manager, Control Web Panel, Pi-hole, Xen Orchestra, rConfig, TrueConf, HP ProCurve Manager, Micro Focus Access Manager, N-able, Acronis Backup, Dante Discovery, SiteGuard, Oracle Solaris and ZFS, chipsets (Qualcomm, Mali, MediaTek).
 
@@ -410,7 +423,7 @@ Not here, although a reader might look for them: Ivanti Endpoint Manager, Contro
 - Which package or file carries the long version of MiCollab.
 - Whether the QNAP MIB holds the firmware version.
 - The four builds marked [S] in section 4.
-- NVD ranges were looked at one by one only for the nine systems and where the own record has none. Elsewhere a second look is needed before a row is made.
+- NVD ranges were looked at by eye only where the own record has none. The 65 others were counted and not compared with the sentence in the record.
 - End of support for FTA, SD-WAN, ScreenOS, SG UTM, Web Appliance and ACS from memory, for SMA 100 from a search result.
 - Hours are estimates. Nothing was built.
 
