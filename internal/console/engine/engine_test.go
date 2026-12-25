@@ -1250,3 +1250,37 @@ func TestLostMachineInTheQueue(t *testing.T) {
 		t.Errorf("%+v", x)
 	}
 }
+
+// TestSwitchedOffInTheQueue: a machine that somebody switches off while it waits
+// for its turn is not contacted any more, and the others are.
+func TestSwitchedOffInTheQueue(t *testing.T) {
+	b := newBench(t, func(b *bench, o *Options) { o.MachinesAtOnce = 1 })
+	b.start()
+	first, off, last := b.machine("a"), b.machine("b"), b.machine("c")
+	began, release := make(chan struct{}), make(chan struct{})
+	b.host(first, func(ctx context.Context, set *content.Set, o scan.Options) answer {
+		close(began)
+		<-release
+		return clean(ctx, set, o)
+	})
+	s := b.queue(first, off, last)
+	<-began
+	off.Enabled = false
+	b.update(func(tx core.Tx) error { return tx.UpdateMachine(bg, off, operator.Actor(), b.time()) })
+	close(release)
+	if s = b.done(s.ID); s.State != core.ScanCompleted || s.MachinesFailed != 0 {
+		t.Errorf("the scan: %+v", s)
+	}
+	b.mu.Lock()
+	scanned := slices.Clone(b.scanned)
+	b.mu.Unlock()
+	if !slices.Equal(scanned, []string{first.Target, last.Target}) {
+		t.Errorf("these machines were contacted: %v", scanned)
+	}
+	if x := b.targets(s.ID)[1]; x.State != core.TargetCancelled || x.Error != "The machine was switched off before its turn." {
+		t.Errorf("its line in the scan: %+v", x)
+	}
+	if m := b.read(off); m.LastError != "" || !m.LastGoodScanAt.IsZero() {
+		t.Errorf("the machine: %+v", m)
+	}
+}
