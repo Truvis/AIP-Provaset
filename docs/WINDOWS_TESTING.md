@@ -32,15 +32,16 @@ Your own work is about one hour. With the waiting it takes about half a day (our
 4. **Bring the script and make a second user** (5 minutes). Right-click Start, "Windows PowerShell (Admin)". Paste these lines **one by one**, the next one when the one before is finished. The last one asks twice for a new password: 8 to 14 characters with a capital letter, a small letter and a digit, and without the word `provaset`. You see nothing while you type.
 
    ```powershell
-   mkdir C:\ProvasetTest
+   mkdir C:\ProvasetTest, 'C:\Program Files\ProvasetTest'
    copy \\vboxsvr\provaset\Record-Provaset.ps1 C:\ProvasetTest\
+   copy \\vboxsvr\provaset\Record-Provaset.ps1 'C:\Program Files\ProvasetTest\'
    net user provaset * /add
    ```
 
 5. **Record "before"** (10 minutes). First menu Machine, "Take Snapshot", name `before`. Then one by one: the first line records as administrator. The second one asks for the password of `provaset` and records as an ordinary user in a new window. Each asks two questions: type `yes`. Close the new window when it says "Done". The third line copies the files to your computer.
 
    ```powershell
-   powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File C:\ProvasetTest\Record-Provaset.ps1 -Test W5-before -Folder C:\ProvasetTest
+   powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File 'C:\Program Files\ProvasetTest\Record-Provaset.ps1' -Test W5-before -Folder C:\ProvasetTest
    runas /user:provaset "powershell.exe -NoExit -NoProfile -ExecutionPolicy RemoteSigned -File C:\ProvasetTest\Record-Provaset.ps1 -Test W5-before -Folder C:\ProvasetTest"
    copy C:\ProvasetTest\*.json \\vboxsvr\provaset\
    ```
@@ -51,7 +52,7 @@ Your own work is about one hour. With the waiting it takes about half a day (our
 7. **Record "installed"** (10 minutes). The same three lines with another name, one by one. If the window of step 4 is closed, open it again as there. Then take a snapshot, name `installed`.
 
    ```powershell
-   powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File C:\ProvasetTest\Record-Provaset.ps1 -Test W5-installed -Folder C:\ProvasetTest
+   powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File 'C:\Program Files\ProvasetTest\Record-Provaset.ps1' -Test W5-installed -Folder C:\ProvasetTest
    runas /user:provaset "powershell.exe -NoExit -NoProfile -ExecutionPolicy RemoteSigned -File C:\ProvasetTest\Record-Provaset.ps1 -Test W5-installed -Folder C:\ProvasetTest"
    copy C:\ProvasetTest\*.json \\vboxsvr\provaset\
    ```
@@ -60,7 +61,7 @@ Your own work is about one hour. With the waiting it takes about half a day (our
 9. **Record "restarted"** (10 minutes), then a snapshot, name `restarted`. Open the window as in step 4. The line "Windows build" of the summary must now end with a higher number than in step 5. If it does not, tell us before you go on.
 
    ```powershell
-   powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File C:\ProvasetTest\Record-Provaset.ps1 -Test W5-restarted -Folder C:\ProvasetTest
+   powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File 'C:\Program Files\ProvasetTest\Record-Provaset.ps1' -Test W5-restarted -Folder C:\ProvasetTest
    runas /user:provaset "powershell.exe -NoExit -NoProfile -ExecutionPolicy RemoteSigned -File C:\ProvasetTest\Record-Provaset.ps1 -Test W5-restarted -Folder C:\ProvasetTest"
    copy C:\ProvasetTest\*.json \\vboxsvr\provaset\
    ```
@@ -211,6 +212,7 @@ One "bad" is enough: then a stolen key could do more than read, this way is give
 **What nobody has tried**
 
 - Only the script ran on one real Windows 11, without its part about programs. The names of buttons can differ, and all times are estimates.
+- **Why the script lies in two folders.** The account `provaset` may change everything in `C:\ProvasetTest`: it writes its results there. So the administrator starts the copy in `C:\Program Files\ProvasetTest`, which only administrators can change.
 - That `runas` gives the same rights as signing in at the screen, and that `provaset` may write into `C:\ProvasetTest`, is expected.
 - Microsoft does not describe the values behind `update.started_build`, `update.lcu_version`, `update.rollups`, `update.packages_pending` and `update.reboot_in_progress`, and one real machine is all that we have seen. In a [published example](https://detection-wiki-dev.pages.dev/microsoft-windows-kernel-general/) from a Server 2022 the first one is the build of the installation medium, as it should be. They are witnesses for W5. `update.started_build` and `update.kernel_file` also decide which repairs are open on a build between two monthly ones (`docs/PLATFORMS.md` section 2.5). No "not affected" follows from any of them.
 - What an ordinary user is refused is a guess. That the one program holds (W3) was seen behind the SSH server of Linux, and on no Windows.
@@ -233,7 +235,7 @@ One "bad" is enough: then a stolen key could do more than read, this way is give
 2. **Record.** As administrator, then as the ordinary user, the same two lines as in step 5 of part 1 with `-Test W6`:
 
    ```powershell
-   powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File C:\ProvasetTest\Record-Provaset.ps1 -Test W6 -Folder C:\ProvasetTest
+   powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File 'C:\Program Files\ProvasetTest\Record-Provaset.ps1' -Test W6 -Folder C:\ProvasetTest
    runas /user:provaset "powershell.exe -NoExit -NoProfile -ExecutionPolicy RemoteSigned -File C:\ProvasetTest\Record-Provaset.ps1 -Test W6 -Folder C:\ProvasetTest"
    ```
 
@@ -269,7 +271,7 @@ Read this before the script runs on a machine that somebody watches. **Nobody ha
 2. Write down the hash of the file and compare it on each machine. The script is not signed yet, so the hash is the only thing that says that nobody changed it.
 
    ```powershell
-   Get-FileHash C:\ProvasetTest\Record-Provaset.ps1
+   Get-FileHash 'C:\Program Files\ProvasetTest\Record-Provaset.ps1'
    ```
 
 3. If the protection program has to allow it, allow **this one hash**, for example as a [file indicator](https://learn.microsoft.com/en-us/defender-endpoint/indicator-file) in Defender for Endpoint. Never the folder, never PowerShell, and never "all scripts".

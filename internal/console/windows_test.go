@@ -40,7 +40,7 @@ func TestAddAWindowsMachine(t *testing.T) {
 
 	// Step 2. The key, and the script.
 	key.submit("/machines/"+id+"/key", url.Values{"key": {"new"}, "name": {"fleet"}}, 303, "/machines/new")
-	step := c.page("/machines/new?machine="+id+"&step=key", "Download Prepare-ProvasetTarget.ps1", "Unblock-File", "20 minutes", "-Undo", "-From ").hasNot("sudo", "useradd", "authorized_keys")
+	step := c.page("/machines/new?machine="+id+"&step=key", "Download Prepare-ProvasetTarget.ps1", "Unblock-File", `C:\Program Files\ProvasetSetup`, "where only administrators can change it", "20 minutes", "-Undo", "-From ").hasNot("sudo", "useradd", "authorized_keys", `C:\ProvasetSetup`)
 	script := c.send("GET", step.find(`href="(/downloads/[^"]+)"`), "", nil)
 	want, err := os.ReadFile("../../scripts/windows/Prepare-ProvasetTarget.ps1")
 	if err != nil {

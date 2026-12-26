@@ -50,7 +50,7 @@ def image() -> str:
 
 def prepare(part: str, out: Path | None = None, **environment: str) -> str:
     name = "provaset-ws-target-" + uuid.uuid4().hex[:8]
-    command = ["docker", "run", "--rm", "--name", name, "--network", "none", "--memory", "2g", "--cpus", "2", "-v", f"{HERE.parent}:/src:ro"]
+    command = ["docker", "run", "--rm", "--name", name, "--network", "none", "--memory", "2g", "--cpus", "2", "--tmpfs", "/small:size=64k", "-v", f"{HERE.parent}:/src:ro"]
     command += ["-v", f"{out}:/out"] if out else ["--tmpfs", "/out"]
     for key, value in environment.items():
         command += ["-e", f"{key}={value}"]
@@ -62,7 +62,7 @@ def prepare(part: str, out: Path | None = None, **environment: str) -> str:
     return done.stdout
 
 
-@pytest.mark.parametrize("part", ["round", "refusals", "trouble", "failures"])
+@pytest.mark.parametrize("part", ["round", "refusals", "trouble", "others", "files", "disk", "failures", "power"])
 def test_the_set_up_on_a_played_machine(part: str) -> None:
     prepare(part)
 
@@ -72,12 +72,18 @@ def test_every_script_has_only_its_own_files() -> None:
     script = (HERE.parent / "Prepare-ProvasetTarget.ps1").read_text(encoding="ascii")
     assert re.findall(r"-ExecutionPolicy (\w+)", script) and set(re.findall(r"-ExecutionPolicy (\w+)", script)) == {"RemoteSigned"}
     page = (ROOT / "docs" / "WINDOWS_SSH.md").read_text(encoding="ascii")
-    assert len(page.split()) <= 700, f"the page for the owner has {len(page.split())} words"
+    assert len(page.split()) <= 900, f"the page for the owner has {len(page.split())} words"
     for word in "-Key", "-From", "-Check", "-Undo", "-WhatIf", "Get-FileHash", "Unblock-File", "20 minutes":
         assert word in page, word
     for words in "Done. The scanner can read this machine now", "STOPPED", "Reason:", "BAD":
         assert words in page and words in script, words
     assert set(re.findall(r"-ExecutionPolicy (\w+)", page)) == {"RemoteSigned"}
+    # The administrator starts it again later, so it never lies in a folder that every account can change.
+    assert "C:\\Program Files\\ProvasetSetup" in page and "C:\\ProvasetSetup" not in page + (ROOT / "docs" / "WINDOWS_TESTING.md").read_text(encoding="ascii")
+    for words in "ipconfig", "Bridged", "ADDRESS-OF-THE-SCANNER", "Windows has to restart", "there is no version data":
+        assert words in page, words
+    for words in "Windows has to restart", "does not lie where only administrators can change it", "ADDRESS-OF-THE-SCANNER":
+        assert words in script, words
 
 
 class Machine:
@@ -114,12 +120,18 @@ def machine(tmp_path_factory: pytest.TempPathFactory):
     for name in "key", "other_key", "ssh_host_ed25519_key":
         subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "SYSTEM@PVS-HOST-77", "-f", str(given / name)], check=True)
     prepare("export", given, PVT_KEY=" ".join((given / "key.pub").read_text().split()[:2]), PVT_FROM="127.0.0.1")
+    # Since the set-up somebody has changed the settings for everybody: variables from outside, and an authority whose
+    # signature opens every account. The block has to hold against both.
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "", "-f", str(given / "ca")], check=True)
+    subprocess.run(["ssh-keygen", "-q", "-s", str(given / "ca"), "-I", "someone", "-n", "provaset", str(given / "other_key.pub")], check=True)
+    settings = given / "sshd_config"
+    settings.write_bytes(b"AcceptEnv *\r\nTrustedUserCAKeys /set/ca.pub\r\n" + settings.read_bytes())
     host = (given / "ssh_host_ed25519_key.pub").read_text().strip()
     (given / "known_hosts").write_text("127.0.0.1 " + " ".join(host.split()[:2]) + "\n")
     # The reader of the played machine sees what the set-up has made of it.
     told = json.loads((HERE / "machines" / "server-2022-administrator.json").read_text())
     safe = {"owner": "S-1-5-32-544", "rules": [["Allow", "S-1-5-18", 2032127], ["Allow", "S-1-5-32-544", 2032127]]}
-    told.update(account="system", task="S-1-5-18", acl={path: safe for path in ("C:\\Program Files\\Provaset", "C:\\ProgramData\\Provaset\\facts.json", "C:\\ProgramData\\ssh\\sshd_config", "C:\\ProgramData\\ssh\\provaset_authorized_keys")})
+    told.update(account="system", task="S-1-5-18", acl={path: safe for path in ("C:\\Program Files\\Provaset", "C:\\ProgramData\\Provaset", "C:\\ProgramData\\ssh", "C:\\ProgramData\\Provaset\\facts.json", "C:\\ProgramData\\ssh\\sshd_config", "C:\\ProgramData\\ssh\\provaset_authorized_keys")})
     told["files"]["C:\\ProgramData\\ssh\\sshd_config"] = (given / "sshd_config").read_text().splitlines()
     told["files"]["C:\\ProgramData\\ssh\\ssh_host_ed25519_key.pub"] = [host]
     (given / "machine.json").write_text(json.dumps(told))
@@ -167,6 +179,29 @@ def test_the_document_is_replaced_in_one_step_and_an_error_leaves_the_old_one(ma
     assert machine.task() == 0 and machine.run("ls", SENT.replace("facts.json", "facts.error")).returncode != 0
 
 
+def test_a_file_that_lies_there_already_is_not_used(machine: Machine) -> None:
+    """Somebody has put a facts.new with rights of his own there. The task writes a new file."""
+    new = SENT.replace("facts.json", "facts.new")
+    assert machine.run("sh", "-c", f"rm -f '{SENT}'; echo x > '{new}'; chown provaset '{new}'; chmod 666 '{new}'").returncode == 0
+    assert machine.task() == 0
+    assert machine.run("stat", "-c", "%U %a", SENT).stdout == "root 644\n" and machine.run("ls", new).returncode != 0
+
+
+def test_a_machine_that_can_no_longer_read_itself_says_so(machine: Machine) -> None:
+    assert machine.task() == 0
+    failed = machine.run("env", "PVS_MACHINE=/set/no-such-file", "pwsh", "-NoProfile", "-File", "/played/Save-ProvasetFacts.ps1")
+    assert failed.returncode == 2
+    error = SENT.replace("facts.json", "facts.error")
+    word = machine.run("cat", error).stdout
+    said = "\n".join(json.loads(machine.scan().stdout)["targets"][0]["incomplete"])
+    assert f"it could not read itself the last time ({word})" in said and "writes new ones every four hours" not in said, said
+    # The word goes over the network only in its closed form.
+    machine.run("sh", "-c", f"echo 'x; erika.mustermann' > '{error}'")
+    said = "\n".join(json.loads(machine.scan().stdout)["targets"][0]["incomplete"])
+    assert "it could not read itself the last time (Unknown)" in said and "mustermann" not in said, said
+    assert machine.task() == 0
+
+
 REFUSED = "-----PROVASET REFUSED-----"
 
 
@@ -184,7 +219,7 @@ def test_the_key_opens_one_document_and_nothing_else(machine: Machine) -> None:
     # The one right question gets the document, and the answer repeats it.
     once = "0123456789abcdef" * 2
     good = machine.ssh(at, "facts-" + once).stdout.splitlines()
-    assert good[0].startswith(f"-----BEGIN PROVASET FACTS 1 {once} 20") and good[-1] == f"-----END PROVASET FACTS {once}-----"
+    assert re.fullmatch(f"-----BEGIN PROVASET FACTS 2 {once} 20[0-9TZ:-]+Z ok-----", good[0]) and good[-1] == f"-----END PROVASET FACTS {once}-----"
     # No file transfer.
     moved = machine.run("sh", "-c", f"echo ls | timeout 30 sftp -b - -F none -i /set/key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null {at}")
     assert moved.returncode != 0 and "facts" not in moved.stdout
@@ -199,10 +234,28 @@ def test_the_key_opens_one_document_and_nothing_else(machine: Machine) -> None:
     assert machine.run("cat", "/tmp/through").stdout == ""
 
 
+def test_no_variable_from_outside_reaches_the_program(machine: Machine) -> None:
+    done = machine.ssh("-o", "SetEnv=COR_ENABLE_PROFILING=1 COR_PROFILER_PATH=/tmp/x PSModulePath=/tmp/x", "provaset@127.0.0.1", "whoami")
+    assert done.stdout.strip() == REFUSED
+    got = machine.run("cat", "/tmp/environment").stdout
+    assert "SSH_ORIGINAL_COMMAND=whoami" in got and "COR_" not in got and "PSModulePath" not in got, got
+
+
+def test_one_session_for_each_login(machine: Machine) -> None:
+    at, once = "provaset@127.0.0.1", "facts-" + "0" * 32
+    ssh = "ssh -F none -i /set/key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ControlPath=/tmp/one"
+    done = machine.run("sh", "-c", f"{ssh} -o ControlMaster=yes -N {at} & sleep 2; ({ssh} {at} {once} >/tmp/first) & sleep 0.3; {ssh} {at} {once} >/tmp/second; wait %2; {ssh} -O exit {at}")
+    assert "Session open refused by peer" in done.stderr, done.stderr
+    assert machine.run("cat", "/tmp/first").stdout.startswith("-----BEGIN PROVASET FACTS 2 ")
+
+
 def test_nobody_else_gets_in(machine: Machine) -> None:
     at = "provaset@127.0.0.1"
     other = machine.ssh(at, key="other_key")
     assert other.returncode == 255 and "Permission denied (publickey)" in other.stderr
+    # A key that somebody signed whom this machine trusts. OpenSSH finds the signature beside the key by itself.
+    signed = machine.ssh("-o", "CertificateFile=/set/other_key-cert.pub", at, "facts-" + "0" * 32, key="other_key")
+    assert signed.returncode == 255 and "Permission denied (publickey)" in signed.stderr, signed.stdout
     # The right key from another address
     away = machine.ssh("-b", "127.0.0.2", at)
     assert away.returncode == 255 and "Permission denied" in away.stderr
@@ -229,6 +282,11 @@ def test_the_scanner_says_what_is_wrong(machine: Machine) -> None:
     assert "The machine writes new ones every four hours" in with_text(re.sub(r'"collected_at": "\d{4}', '"collected_at": "2025', document))
     assert "cannot be used" in with_text(document[: len(document) // 2])
     assert "somebody who is no administrator may change the programs" in with_text(document.replace('"guard.program_writable_by_others": {"state":"ok","value":false}', '"guard.program_writable_by_others": {"state":"ok","value":true}'))
+    # Whatever the document says about itself: the program looks who may change the file.
+    for change, back in (["chmod", "o+w", SENT], ["chmod", "o-w", SENT]), (["chown", "provaset", SENT], ["chown", "root", SENT]):
+        assert machine.run(*change).returncode == 0
+        assert "somebody who is no administrator may change the file with the facts" in with_text(document)
+        assert machine.run(*back).returncode == 0
     assert machine.run("chmod", "600", SENT).returncode == 0
     assert "may not read the file" in with_text(document)
     machine.run("rm", "-f", SENT)

@@ -73,15 +73,19 @@ if [ "$action" = show ]; then
     [ -s "$DATA_DIR/ssh/id_ed25519.pub" ] || fail "There is no SSH key yet." "Run scripts/install.sh first."
     if [ "$scheme" = ssh+windows ]; then
         script=Prepare-ProvasetTarget.ps1
-        say "Copy scripts/windows/$script to the Windows machine, into the folder C:\\ProvasetSetup."
+        folder="C:\\Program Files\\ProvasetSetup"
+        say "Copy scripts/windows/$script to the Windows machine, into the downloads of your account."
         say "There click Start, type powershell, choose \"Run as administrator\", and paste these lines one by one."
-        say "The first one says True when nobody has changed the file:"
+        say "The first one copies the file to a place where only administrators can change it. The second one"
+        say "says True when nobody has changed the file:"
         say ""
-        say "  (Get-FileHash C:\\ProvasetSetup\\$script).Hash -eq '$(sha256sum "$PROJECT_DIR/scripts/windows/$script" | cut -c1-64 | tr a-f A-F)'"
-        say "  Unblock-File C:\\ProvasetSetup\\$script"
-        say "  powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File C:\\ProvasetSetup\\$script -Key '$(cut -d' ' -f1,2 "$DATA_DIR/ssh/id_ed25519.pub")' -From ADDRESS-OF-THE-SCANNER"
+        say "  mkdir '$folder' -Force | Out-Null; Copy-Item \"\$HOME\\Downloads\\$script\" '$folder'"
+        say "  (Get-FileHash '$folder\\$script').Hash -eq '$(sha256sum "$PROJECT_DIR/scripts/windows/$script" | cut -c1-64 | tr a-f A-F)'"
+        say "  Unblock-File '$folder\\$script'"
+        say "  powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File '$folder\\$script' -Key '$(cut -d' ' -f1,2 "$DATA_DIR/ssh/id_ed25519.pub")' -From ADDRESS-OF-THE-SCANNER"
         say ""
         say "In the last line, put the address of this machine in the place of the capital letters. It has: $(hostname -I 2>/dev/null | plain || true)"
+        say "When there are several: the one that begins like the address of the Windows machine, which ipconfig shows there."
         say "The key is the public half. It is no secret."
         exit 0
     fi

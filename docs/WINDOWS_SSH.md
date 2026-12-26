@@ -1,24 +1,25 @@
 # Scan one Windows 11 machine from your Linux machine
 
-For the owner. About 30 minutes, most of it waiting (our estimate). Provaset runs on Linux and reads the Windows machine over the network. **This has never run on a real Windows.** So take a snapshot of the machine first, and use one that nobody needs. It may not be a domain controller, and not an [evaluation copy](WINDOWS_TESTING.md#5-the-licence).
+For the owner. About 30 minutes, most of it waiting (our estimate). Provaset runs on Linux and reads the Windows machine over the network. **This has never run on a real Windows.** So use a machine that nobody needs, best a new virtual one, and take a snapshot first. It may not be a domain controller, and not an [evaluation copy](WINDOWS_TESTING.md#5-the-licence).
 
-You need Windows 11, 10 (1809 or later) or Server 2019 or later, and an administrator there. Both machines are in the same network.
+You need Windows 11, 10 (1809 or later) or Server 2019 or later, and an administrator there. Both machines are in the same network. A new virtual machine often is not: set its network to "Bridged", or add a second network card "Host-only". With "NAT" alone the scanner cannot reach it.
 
 ## Set up
 
-1. **On Linux**, find the address: `hostname -I`. Below it is `192.168.1.10`.
-2. **In the console**: Machines, "Add a machine", "Windows, over SSH". Type the address of the Windows machine. Take or make a key. The next page has a button that downloads `Prepare-ProvasetTarget.ps1`, its hash, and the lines for step 4.
-   Without the console: `scripts/scan-ssh.sh --windows --show-key` shows the same lines, and the file is in `scripts/windows`.
-3. **On Windows**, make the folder `C:\ProvasetSetup` and copy the file into it. Click Start, type `powershell`, choose "Run as administrator". Not PowerShell 7.
+1. **Find both addresses.** On Windows type `ipconfig` and look for "IPv4 Address". On Linux type `hostname -I`. When it shows several, take the one that begins like the one of Windows. Below, Linux has `192.168.1.10`.
+2. **Open the console in the browser of the Windows machine**, in the same way as on your own computer ([how](CONSOLE_GUIDE.md)). Then the file and the lines are already where you need them. Machines, "Add a machine", "Windows, over SSH". Type the address of the Windows machine. Take or make a key. Click "Download Prepare-ProvasetTarget.ps1".
+   Without the console: `scripts/scan-ssh.sh --windows --show-key` shows the lines on Linux, and the file is in `scripts/windows`. Bring both over with the shared folder or the clipboard of the virtual machine. The file goes into "Downloads".
+3. **On Windows** click Start, type `powershell`, choose "Run as administrator". Not PowerShell 7.
 4. **Paste the lines from step 2, one by one.** They look like this:
 
    ```powershell
-   (Get-FileHash C:\ProvasetSetup\Prepare-ProvasetTarget.ps1).Hash -eq 'THE HASH'
-   Unblock-File C:\ProvasetSetup\Prepare-ProvasetTarget.ps1
-   powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File C:\ProvasetSetup\Prepare-ProvasetTarget.ps1 -Key 'ssh-ed25519 AAAA...' -From 192.168.1.10
+   mkdir 'C:\Program Files\ProvasetSetup' -Force | Out-Null; Copy-Item "$HOME\Downloads\Prepare-ProvasetTarget.ps1" 'C:\Program Files\ProvasetSetup'
+   (Get-FileHash 'C:\Program Files\ProvasetSetup\Prepare-ProvasetTarget.ps1').Hash -eq 'THE HASH'
+   Unblock-File 'C:\Program Files\ProvasetSetup\Prepare-ProvasetTarget.ps1'
+   powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File 'C:\Program Files\ProvasetSetup\Prepare-ProvasetTarget.ps1' -Key 'ssh-ed25519 AAAA...' -From 192.168.1.10
    ```
 
-   The first one must say `True`. The third one shows a list of what it will do. To see only the list, add `-WhatIf`. Type `yes` when the list is right.
+   The second one must say `True`. The last one ends with the address of the Linux machine: when it says `ADDRESS-OF-THE-SCANNER`, put the address there. It shows a list of what it will do. To see only the list, add `-WhatIf`. Type `yes` when the list is right.
 5. **Wait.** Windows may first fetch its SSH server from Windows Update. That can take 20 minutes, and nothing moves on the screen. The end is `Done. The scanner can read this machine now`, with a line `ED25519  SHA256:...`. That is the host key.
 
 ## Scan
@@ -27,27 +28,34 @@ You need Windows 11, 10 (1809 or later) or Server 2019 or later, and an administ
 7. The access check says "The login works". Start the first scan. The machine then stands in the lists like the Linux ones.
    Without the console: `scripts/scan-ssh.sh --windows ADDRESS-OF-WINDOWS`.
 
+**What the first scan shows:** your Windows and its build. When it says "there is no version data" for it, no flaw was looked for: the data about Windows is not part of the content yet.
+
 The facts are up to four hours old, because a task on Windows writes them. Newer ones: restart Windows, or type as administrator `Start-ScheduledTask -TaskPath \Provaset\ -TaskName Facts` and wait two minutes.
 
 ## Take it back
 
+The page of step 2 has this line too, under "Check it, or take it back". It compares the hash first:
+
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File C:\ProvasetSetup\Prepare-ProvasetTarget.ps1 -Undo
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File 'C:\Program Files\ProvasetSetup\Prepare-ProvasetTarget.ps1' -Undo
 ```
 
-It removes the account, the key, the task, the rule of the firewall, and the SSH server if the script installed it. At its end it says what stays. Then delete the folder, and remove the machine in the console.
+It removes the account, the key, the task, the rule of the firewall, and the SSH server if the script installed it and nobody else uses it. At its end it says what stays. Then delete the folder `C:\Program Files\ProvasetSetup`, and remove the machine in the console.
 
 ## If something is wrong
 
-`-Check` in the place of `-Undo` changes nothing. It shows one line for each part, and `BAD` where something is wrong.
+`-Check` in the place of `-Undo` changes nothing. It shows one line for each part.
 
 | You see | What to do |
 | --- | --- |
-| `STOPPED` and `Reason:` | Send us both lines. If something was changed before it, run `-Undo` |
+| "Windows has to restart" | Nothing is broken. Restart, and paste the last line of step 4 again |
+| `STOPPED` and `Reason:` | Send us both lines. When it does not say "Nothing was changed", run `-Undo` |
+| A line with `BAD` | Send us the line, and run `-Undo`. A line with `?` is a note |
+| "does not lie where only administrators can change it" | Do the first line of step 4 again |
 | Red text and no line of ours | Something protects the machine. Leave it on, and send us its name |
 | Windows did not install its SSH server | Windows Update, or a policy. Settings, System, Optional features shows more |
-| The machine does not answer | Is the address right? Is another firewall between the two? |
-| The login was refused | The key works from the address behind `-From` only. Run step 4 again with the right one |
+| The machine does not answer | Is the address right, and the network not "NAT"? Is another firewall between the two? |
+| The login was refused | The key works from the address behind `-From` only. Do the last line of step 4 again with the right one |
 | "other host keys" or "hours old" | Start the task as above, and scan again |
 
 **What to send us**: the text of the window from step 4, and what the scan says. Look through it first: it can hold the names of your computer and your account.

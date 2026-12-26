@@ -58,7 +58,8 @@ type WindowsSetup struct {
 	From string `json:"from,omitempty"`
 	// Commands are the lines for an administrator's Windows PowerShell, in their order.
 	Commands []Command `json:"commands"`
-	// Check says whether the set-up is right, and Undo takes it back.
+	// Check says whether the set-up is right, and Undo takes it back. Both compare the hash
+	// of the file first and start no other one.
 	Check Command `json:"check"`
 	Undo  Command `json:"undo"`
 	// HostKey prints the host key on the machine.
@@ -68,8 +69,10 @@ type WindowsSetup struct {
 // FromPlaceholder stands in the command where the console does not know its own address.
 const FromPlaceholder = "ADDRESS-OF-THE-SCANNER"
 
-// WindowsFolder is where the lines look for the script.
-const WindowsFolder = `C:\ProvasetSetup`
+// WindowsFolder is where the lines put the script and look for it. An administrator starts it
+// there again and again, so only administrators may be able to change it. In a folder below
+// C:\ every account of a Windows 11 can. The script refuses to run in such a place.
+const WindowsFolder = `C:\Program Files\ProvasetSetup`
 
 // WindowsScript returns the set-up script and its hash.
 func WindowsScript() (script []byte, sha string) {
@@ -92,18 +95,24 @@ func WindowsSetupFor(c Credential, from string) (WindowsSetup, error) {
 		}
 		place = from
 	}
-	file := WindowsFolder + `\` + windows.PrepareName
+	folder := "'" + WindowsFolder + "'"
+	file := "'" + WindowsFolder + `\` + windows.PrepareName + "'"
+	same := "(Get-FileHash " + file + ").Hash -eq '" + sha + "'"
 	run := func(more string) string {
 		return "powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File " + file + " " + more
 	}
+	compared := func(more string) string {
+		return "if (" + same + ") { " + run(more) + " } else { 'This is another file. Download it again.' }"
+	}
 	return WindowsSetup{File: windows.PrepareName, SHA256: sha, Size: len(script), From: from,
 		Commands: []Command{
-			{About: "Compare the hash of the file with the one above. It is the same when nobody has changed the file.", Text: "(Get-FileHash " + file + ").Hash -eq '" + sha + "'"},
+			{About: "Copy the file from your downloads to a place where only administrators can change it.", Text: "mkdir " + folder + ` -Force | Out-Null; Copy-Item "$HOME\Downloads\` + windows.PrepareName + `" ` + folder},
+			{About: "Compare the hash of the file with the one above. It is the same when nobody has changed the file.", Text: same},
 			{About: "It says True. Then tell Windows that you trust this one file.", Text: "Unblock-File " + file},
 			{About: "Let it show what it will do. Type yes when the list is right. It ends with Done and shows the host key.", Text: run("-Key '" + c.PublicKey + "' -From " + place)},
 		},
-		Check:   Command{About: "Says what is right and what is not. It changes nothing.", Text: run("-Check")},
-		Undo:    Command{About: "Takes everything back and says what stays.", Text: run("-Undo")},
+		Check:   Command{About: "Says what is right and what is not. It changes nothing.", Text: compared("-Check")},
+		Undo:    Command{About: "Takes everything back and says what stays.", Text: compared("-Undo")},
 		HostKey: Command{About: "Prints the host key.", Text: WindowsHostKeyCommand("")},
 	}, nil
 }

@@ -366,8 +366,11 @@ class Scans(ScriptTest):
         script = REPO / "scripts/windows/Prepare-ProvasetTarget.ps1"
         self.assertIn(hashlib.sha256(script.read_bytes()).hexdigest().upper(), shown.stdout)
         key = " ".join(PUBLIC_KEY.split()[:2])
-        self.assertIn(f"powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File C:\\ProvasetSetup\\Prepare-ProvasetTarget.ps1 -Key '{key}' -From ADDRESS-OF-THE-SCANNER", shown.stdout)
+        self.assertIn(f"powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File 'C:\\Program Files\\ProvasetSetup\\Prepare-ProvasetTarget.ps1' -Key '{key}' -From ADDRESS-OF-THE-SCANNER", shown.stdout)
         self.assertNotIn("sudo", shown.stdout)
+        # Every account of a Windows 11 can change a folder below C:\\, and an administrator starts the file again later.
+        self.assertIn("Copy-Item \"$HOME\\Downloads\\Prepare-ProvasetTarget.ps1\" 'C:\\Program Files\\ProvasetSetup'", shown.stdout)
+        self.assertNotIn("C:\\Provaset", shown.stdout)
         self.assertRefused(self.box.run("scan-ssh.sh", "--windows", "--user", "erika", "192.0.2.1"), "always provaset")
         self.box.command("ssh-keyscan", f'#!/bin/sh\necho "192.0.2.1 {PUBLIC_KEY}"\n')
         code, text = self.box.answer("y", "scan-ssh.sh", "--windows", "192.0.2.1")
