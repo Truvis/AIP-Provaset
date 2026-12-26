@@ -543,3 +543,162 @@ The rows stand ready in **`docs/research/containers/situations.yaml`**, in the f
 95 rows: 7 work in part today, 30 are not built, 57 belong to parts that do not exist yet, 1 can be noticed by nobody. Joined with the 266 rows of this tree they pass the test of `docs/situations.yaml` [M here].
 
 **Rules for all of them.** Nothing that was not read closes a finding. An incomplete list of a cluster, a registry that does not answer and a reader that is too old change nothing but the date. "Not here any more" is never "repaired".
+
+## 8. Control
+
+### 8.1 The same five places for images and clusters
+
+SCAN_CONTROL 4 knows organisation, network, kind, tag, device. A line and a cluster are no devices, and a second set of rules would be one too many. So the resolver stays as it is, and two words get a wider meaning [D]:
+
+| Place | For a machine or guest | For a line | For a cluster |
+| --- | --- | --- | --- |
+| Organisation | everything | everything | everything |
+| **Network** becomes **Where from** | network | registry | the cluster itself |
+| Kind | `server`, `guest`, ... | `image` | `cluster` |
+| Tag | tag | tag | tag |
+| **Device** becomes **This one** | device | line | namespace |
+
+| Word of the source (4.3 there) | From containers |
+| --- | --- |
+| Trusted | A person, a registry or cluster that an admin entered |
+| Read inside | Labels of a workload, for keys that an admin allowed (`team`). They can bring a tag, never a right or an exception |
+| **Said from outside** | **Labels of an image, its name, the name of its program, everything that a container writes.** `tomcat` calls itself "ubuntu 26.04" [M]. More care, never less, and never an owner |
+
+### 8.2 Functions to add to CO 1.3
+
+Read as there: values from the safe side, default **bold**. "Where" uses O, N (where from), K, T, D (this one). "Today" is the branch `v1-containers`.
+
+| Function | What it does | Values | Where | Risk | Today |
+| --- | --- | --- | --- | --- | --- |
+| **A. Ways in** | | | | | |
+| `way.reader` | Use the document of the reader (4.2) | **off**, on | ONKTD | A2 | no. Stage 41 |
+| `way.registry` | Read images from this registry | **off**, on | ON | A2 | no. Stage 26 |
+| `way.cluster` | Read the lists of this cluster | **off**, on | ON | A2 | no. Stage 28 |
+| `way.guest_host` | Ask the interface of Proxmox, LXD or Incus for its guests | **off**, on | D | A2 | no. Stage 43 |
+| **B. Facts** | | | | | |
+| `fact.containers` | Count containers and name their engines. Off: "not known", and the gap is named | off, **on** | ONKTD | P1 | fixed |
+| `fact.container_starts` | How they were started | off, **on** | ONKTD | P1 | no. Stage 37 |
+| `fact.container_accounts` | Containers of ordinary accounts, private persons, customers of a web host | none, **number for each account**, like the others | ONKTD | P2 | no |
+| `fact.container_files` | What is used of the document of the reader | packages, **packages and programs**, also settings | ONKTD | P2 | no. Stage 41 |
+| `fact.engine_accounts` | Who may use an engine | off, **numbers**, names | ONKTD | P2 | no. Stage 37 |
+| **D. Finding devices** | | | | | |
+| `find.guest` | A guest is seen from its host | ignore, **to decide**, rule adds it | ONTD | A2 | no. Stage 43 |
+| `find.node` | A node is named by a cluster | ignore, **to decide**, rule adds it | ONT | A2 | no. Stage 28 |
+| `find.pod_ranges` | Do not search in ranges that a cluster uses for pods | **on**, off | ON | D2 | no. Stage 28 |
+| **E. Checks** | | | | | |
+| `check.container_starts` | Settings of the start (13.1) | **on**, off | ONKTD | S3 | no. Stage 37 |
+| `check.engine` | Flaws and settings of engines | **on**, off | ONKTD | S3 | no. Stages 37, 44 |
+| `check.image` | Flaws in images | **on**, off | ONTD | S3 | no. Stage 26 |
+| `check.libraries` | Go modules, later npm and others | **main program sure, the rest perhaps**, main program only, off | ONTD | S2 | no. Stage 38 |
+| **O. Images and clusters** (new area) | | | | | |
+| `image.which` | Which images are read | what runs, **what runs or would start**, all of a repository | ONT | D1 | no |
+| `image.every` | How often a tag is looked at | 7 days, **1 day**, 1 hour | ONT | D1 | no |
+| `image.limit_share` | Share of the pulls that we may use | 25, **50**, 75 percent | ON | D2 | no |
+| `image.size` | Largest image, unpacked | 2, **10**, 50 GB | ONT | D2 | no |
+| `image.join` | Same packages, no name: is it the same image? | never, **only suggest** | O | S2 | no |
+| `image.signer` | Whose signature is expected | **none**, name | NTD | S1 | no. Stage 46 |
+| `image.publisher_list` | List of contents of the publisher | **only that it exists**, adds parts as "perhaps" | ONT | S2 | no. Stage 46, question 7 |
+| `image.publisher_word` | "Not affected", says the publisher | **shown beside the finding**, exception with an end for this publisher | ONT | S3 | no. Stage 46 |
+| `cluster.every` | How often the lists are read | 1 day, **1 hour**, 15 minutes | N | D1 | no |
+| `cluster.watch` | See pods that live for a minute | **off**, on | N | D1 | no. Stage 42 |
+| `cluster.more` | More kinds of objects: network rules, service accounts, roles | **none**, each by its name | N | A2 | no. Stage 42 |
+| `cluster.namespaces` | Which are read. One that is left out is "not checked" | **all**, list | N | S2 | no |
+| `cluster.labels` | Labels that are kept | **none**, names of labels | N | P2 | no |
+| **H. When something happens** | | | | | |
+| `after.new_build` | A line has a new build | **read it**, wait for the plan | ONT | D1 | no |
+| `after.new_base` | A base has moved | **count the sentences again**, nothing | ONT | S1 | no. Stage 39 |
+| **J, K. Keeping, reports** | | | | | |
+| `keep.images` | An image that runs nowhere any more | 30, **90**, 400 days | O | S1 | no |
+| `report.images` | Images in reports | **part of its own**, number only | OT | S2 | no. Stage 40 |
+| **M, N. Work** | | | | | |
+| `work.no_fix_due` | Date for a flaw that nobody can repair | **only when attacked**, always, never | OT | S2 | no. Question 3 |
+| `work.line_owner` | Where the owner of a line comes from, first answer counts | **person, label, namespace, repository**, person only | ON | S1 | no |
+
+35 functions. With them the catalogue has 162. Beside them the family `alert.event.<event>` gets seven events: a container with full rights, an exposed image in use, an image that nobody builds any more, a registry that refuses, a cluster list that stays incomplete, a reader that is too old, our account in the group of an engine. As for each function there: one without an effect fails a test, on and off have to differ in what is sent or stored.
+
+**Built in, no rule changes it.** The ways in the row "never" of 4.1. No verdict from a tag. Programs that belong to no package are named. `denied_networks` for redirects. A registry or a cluster that nobody entered is not asked. Unknown is not good.
+
+**Not offered:** "ignore this base", "ignore everything below CVSS 7 in images". That is an exception with a reason and an end, and it can hang on a line, a base, a namespace or a tag. The form says how many images it covers.
+
+### 8.3 Ready-made rules
+
+| Name | For | Holds |
+| --- | --- | --- |
+| Container host | Tag, proposed when an engine is found | Level normal, daily, `way.reader` proposed, one of a cluster at a time |
+| Cluster | Kind | Every hour, nothing optional, nodes to decide |
+| Build machine | Tag, proposed by cont-87 | Containers counted with the time, no places, `fact.container_files` off, "privileged" stays a finding |
+| Registry of somebody else | Where from | 1 connection, 25 percent, only what runs |
+| Containers of customers | Tag | `fact.container_accounts` numbers only, no names in reports |
+
+### 8.4 What is written down
+
+The log of a scan has a stage "Containers" with one line for each step: what was asked, how many containers, how many images, which could not be told and why. New words for the closed list of reasons (CO 6.2): `container_not_read`, `on_a_volume`, `no_package_owns_it`, `only_a_tag`, `registry_not_entered`, `registry_limit`, `cluster_incomplete`, `reader_old`, `ended_while_read`. "Why does this image not have CVE X" has the ten answers of `audiences.md` 3.6, and one more: "the program that could have it was not read".
+
+## 9. Storage
+
+### 9.1 Tables
+
+Additions to SCAN_CONTROL 11, after assets exist (PLATFORMS stage 4). `facts` are the documents under their digest of CONSOLE_NEXT N8.
+
+```sql
+-- 37: a finding can belong to a part of its asset. '' for everything that exists today
+ALTER TABLE findings ADD part TEXT NOT NULL DEFAULT '';                 -- unique (asset, detection, part) in the place of (asset, detection)
+
+-- 40: assets.class IN ('device','guest','image','cluster'), DEFAULT 'device'
+CREATE TABLE image_lines ( asset INTEGER PRIMARY KEY REFERENCES assets(seq) ON DELETE CASCADE,
+    registry TEXT NOT NULL, repository TEXT NOT NULL, tag TEXT NOT NULL,             -- '' three times: no name is known
+    known_by TEXT NOT NULL CHECK (known_by IN ('registry','cluster','cloud','unit','person','none')),
+    base TEXT NOT NULL DEFAULT '', base_proof TEXT NOT NULL DEFAULT '', made_by TEXT NOT NULL DEFAULT '' ) STRICT;
+CREATE TABLE images ( seq INTEGER PRIMARY KEY, line INTEGER NOT NULL REFERENCES image_lines(asset) ON DELETE CASCADE,
+    build INTEGER REFERENCES builds(seq),                                            -- judged once: table of SCAN_CONTROL 11
+    arch TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('read','part','not_read')), sit TEXT NOT NULL DEFAULT '',
+    facts TEXT NOT NULL DEFAULT '', gaps_json TEXT NOT NULL DEFAULT '', built_at INTEGER NOT NULL DEFAULT 0,       -- word of the builder
+    first_seen INTEGER NOT NULL, read_at INTEGER NOT NULL DEFAULT 0 ) STRICT;
+CREATE TABLE image_ids ( id TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('list','manifest','config','layers')), image INTEGER NOT NULL REFERENCES images(seq) ON DELETE CASCADE,
+    PRIMARY KEY (kind, id, image) ) STRICT, WITHOUT ROWID;                           -- all numbers of one thing. 'layers' joins
+CREATE TABLE layers ( digest TEXT PRIMARY KEY, diff_id TEXT NOT NULL, bytes INTEGER NOT NULL, facts BLOB NOT NULL, names BLOB ) STRICT;   -- what a layer adds and removes
+CREATE TABLE image_layers ( image INTEGER NOT NULL REFERENCES images(seq) ON DELETE CASCADE, position INTEGER NOT NULL, digest TEXT NOT NULL, owner TEXT NOT NULL,
+    PRIMARY KEY (image, position) ) STRICT, WITHOUT ROWID;                           -- owner: name of a base, 'own', 'not known'
+CREATE TABLE tag_moves ( line INTEGER NOT NULL, tag TEXT NOT NULL, at INTEGER NOT NULL, digest TEXT NOT NULL, PRIMARY KEY (line, tag, at) ) STRICT, WITHOUT ROWID;
+
+CREATE TABLE places ( seq INTEGER PRIMARY KEY, asset INTEGER NOT NULL REFERENCES assets(seq) ON DELETE CASCADE,          -- the machine or the cluster
+    key TEXT NOT NULL, key_rank INTEGER NOT NULL, name TEXT NOT NULL, engine TEXT NOT NULL, account TEXT NOT NULL,
+    line INTEGER REFERENCES image_lines(asset), starts TEXT NOT NULL CHECK (starts IN ('runs','would_start','not_here')), starts_when TEXT NOT NULL DEFAULT '',
+    copies INTEGER NOT NULL, numbers_json TEXT NOT NULL, start_json TEXT NOT NULL,
+    since INTEGER NOT NULL, last_seen INTEGER NOT NULL, UNIQUE (asset, key) ) STRICT;
+CREATE TABLE place_images ( place INTEGER NOT NULL REFERENCES places(seq) ON DELETE CASCADE, image INTEGER NOT NULL REFERENCES images(seq), since_scan TEXT NOT NULL, until_scan TEXT,
+    PRIMARY KEY (place, image, since_scan) ) STRICT, WITHOUT ROWID;
+
+-- 39: what ends a flaw, counted by reading the candidate
+CREATE TABLE remedies ( line INTEGER NOT NULL, sentence TEXT NOT NULL, candidate INTEGER NOT NULL, ends INTEGER NOT NULL, of INTEGER NOT NULL, content INTEGER NOT NULL, at INTEGER NOT NULL,
+    PRIMARY KEY (line, sentence, candidate) ) STRICT, WITHOUT ROWID;
+
+-- 26 and 28
+CREATE TABLE registries ( id TEXT PRIMARY KEY, host TEXT NOT NULL UNIQUE, credential TEXT, password_hosts_json TEXT NOT NULL, own INTEGER NOT NULL DEFAULT 0, limit_json TEXT NOT NULL DEFAULT '', rests_until INTEGER NOT NULL DEFAULT 0 ) STRICT;
+CREATE TABLE clusters ( asset INTEGER PRIMARY KEY REFERENCES assets(seq) ON DELETE CASCADE, address TEXT NOT NULL, authority_sha256 TEXT NOT NULL, credential TEXT NOT NULL, rights_json TEXT NOT NULL, last_whole INTEGER NOT NULL DEFAULT 0 ) STRICT;
+```
+
+**The danger of K5** is a query that forgets the class and counts an image as a machine. So: `core` offers no list of assets without a class, and a test puts 1,000 lines and two clusters into an estate and compares **every number on every page and in every report** that speaks of machines. None may change.
+
+### 9.2 Rules
+
+| Subject | Rule |
+| --- | --- |
+| A finding of a line | State from the newest build **that runs**. A build that runs nowhere opens nothing and closes nothing. When two builds run, the finding is open while one of them has the flaw, and says "1 of 2 builds" |
+| Closed | K12: the build of each place was read and has no flaw by a row or a version, and no place is unknown. A place that is "not here any more" does not hold it open and is counted apart |
+| Reopened | An old build runs again anywhere |
+| A line that runs nowhere | Its findings are `retired`, reason "runs nowhere", after a whole list. Never "resolved" |
+| New content | Judged again from `builds`, without asking a registry or a machine |
+| Contents of a layer | Facts once for each layer, joined for each image. The layer itself is never stored |
+| Exceptions | Also for a line, a base, a part. A setting that a backup container needs is an exception for the part, with its end |
+| Names and numbers of containers | The last 20 numbers of a place, for the join of 2.2. They go with the place |
+
+### 9.3 Size
+
+| What | Size | |
+| --- | --- | --- |
+| Facts of one image, packed | 0.5 to 2.7 KB | five official images [M here] |
+| Names of all files of one image, packed | 13 to 75 KB, mean 44 KB | same. Needed for "no package owns it". Kept for what runs, dropped with the image |
+| 1,000 builds that run or ran in the last 90 days | 2 MB of facts, 44 MB of names | [X] |
+| Findings, when each container were a machine: 10,000 containers with 100 flaws each | 1,000,000 rows, and that many new ones after each nightly build | [X] |
+| The same as lines: 400 lines | 40,000 rows, and none by a nightly build alone. 2,500 places | [X] |
