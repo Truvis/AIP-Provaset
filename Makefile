@@ -82,13 +82,14 @@ DOCKER_BUILD_ARGS ?=
 E2E_ARGS  ?=
 COVERAGE_ARGS ?=
 CONSOLE_E2E_ARGS ?=
+CONSOLE_BROWSER_ARGS ?=
 KIT_ARGS ?=
 DEMO_ARGS ?=
 
 .PHONY: all help build test vet fmt-check schema-check lint-content lint-examples \
 	check-packaging check-scripts pytest dev-keys content-release-dev content-release \
 	content-release-index content-bundle lock content-draft content-publish docker e2e e2e-detections e2e-coverage console-e2e demo clean \
-	console-demo console-ui-test console-kit
+	console-demo console-ui-test console-browser console-kit
 
 all: vet test build
 
@@ -288,6 +289,11 @@ e2e-coverage: build dev-keys
 # too, with a release of "make content-release-dev" that has bundles.
 console-e2e:
 	$(GO) run ./lab/console_e2e $(CONSOLE_E2E_ARGS)
+
+## console-browser: the web console with real machines in a real browser, as a person uses it (see lab/console_browser/README.md)
+# CONSOLE_BROWSER_ARGS="--bundles dist/bundles --shots DIR" passes options through.
+console-browser:
+	PYTHON="$(PYTHON)" node lab/console_browser/run.js --image $(IMAGE) $(CONSOLE_BROWSER_ARGS)
 
 ## console-kit: the scripts for the console for real, in a fresh Ubuntu and a fresh Debian system (needs Docker, privileged containers and 6 GB)
 # KIT_ARGS passes options through, for example KIT_ARGS=--with-lists. See lab/console_kit/run.sh.

@@ -127,7 +127,7 @@ const steps = {
 
 /* A page that asks for the password once more goes on after it. */
 async function password(p, state) {
-  if (!await p.tab.locator("main input[type=password]").count() || !/password/i.test(await p.text("main h1, main .lede"))) return false;
+  if (!p.tab.url().endsWith("/reauth") && !(p.answer.status() === 403 && await p.tab.locator("main input[type=password]").count())) return false;
   await p.view("password-again");
   await p.tab.locator("main input[type=password]").first().fill(state.passwords[p.name]);
   await p.click("main .btn-main");

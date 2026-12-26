@@ -674,17 +674,18 @@ func TestMachinesWithVersionGaps(t *testing.T) {
 				return err
 			}
 			if err := tx.MarkScanned(ctx, m.ID, core.ScanMark{At: sampleNow, OS: "Example Linux 7", Access: core.AccessState{Level: core.AccessFull}, Versions: v,
-				OldPrograms: map[string][]core.OldProgram{"covered": {{Name: "sshd", Unit: "ssh.service"}}}[name]}); err != nil {
+				OldPrograms: map[string][]core.OldProgram{"covered": {{Name: "sshd", Unit: "ssh.service"}}}[name],
+				Containers:  map[string]*model.Containers{"covered": {Count: 12, Engines: []model.ContainerEngine{{Name: model.EngineDocker, Count: 12}}}, "partly": {Unknown: "the processes cannot be listed"}}[name]}); err != nil {
 				return err
 			}
 		}
 		return nil
 	})
-	const tail = "The version data does not cover 4 checked machines in full: for 2 there is none, 2 get no security fixes any more. Flaws can be missing there. On 1 machine a program runs since before its update, so the old code is still there."
+	const tail = "The version data does not cover 4 checked machines in full: for 2 there is none, 2 get no security fixes any more. Flaws can be missing there. Containers run, or may run, on 2 checked machines, and their software was not checked. On 1 machine a program runs since before its update, so the old code is still there."
 	for _, typ := range []core.ReportType{core.ReportExecutive, core.ReportTechnical, core.ReportRemediation, core.ReportCoverage} {
 		r := b.make(t, core.ReportDefinition{Type: typ})
 		doc := b.document(t, r)
-		if m := doc.Machines; m.Checked != 6 || m.VersionGaps != 4 || m.NoVersionData != 2 || m.Unsupported != 2 || m.Restart != 1 {
+		if m := doc.Machines; m.Checked != 6 || m.VersionGaps != 4 || m.NoVersionData != 2 || m.Unsupported != 2 || m.Restart != 1 || m.Containers != 2 {
 			t.Errorf("%s: %+v", typ, m)
 		}
 		if html := htmlText(b.download(t, r, core.FormatHTML)); !strings.Contains(html, squeeze(tail)) {
@@ -700,7 +701,8 @@ func TestMachinesWithVersionGaps(t *testing.T) {
 			t.Errorf("%+v", doc.Coverage.VersionGaps)
 		}
 		html := htmlText(b.download(t, r, core.FormatHTML))
-		for _, want := range []string{"What the version data leaves open", "The version data covers this system only in part.", "The content has no version data for Example Linux 7."} {
+		for _, want := range []string{"What the version data leaves open", "The version data covers this system only in part.", "The content has no version data for Example Linux 7.",
+			"12 containers run here (Docker), and their software was not checked.", "It is not known whether containers run here: the processes cannot be listed."} {
 			if !strings.Contains(html, squeeze(want)) {
 				t.Errorf("the coverage report does not have %q", want)
 			}

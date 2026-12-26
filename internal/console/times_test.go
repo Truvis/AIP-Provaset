@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
@@ -17,6 +18,11 @@ import (
 //	PROVASET_TIMING=/path/to/keep.db go test ./internal/console/store -run TestPageTimes -timeout 60m
 //	PROVASET_PAGE_TIMING=/path/to/keep.db go test ./internal/console -run TestTimesOfThePages -v -timeout 30m
 const timingVariable = "PROVASET_PAGE_TIMING"
+
+// contentVariable names a directory with signed content that the console uses
+// in the place of the sample. With version data of real lists some pages have
+// more to look up.
+const contentVariable = "PROVASET_PAGE_CONTENT"
 
 // TestTimesOfThePages measures whole pages with 500 machines, 50,000 open and
 // 500,000 closed findings: the checks in front of the handler, all of its
@@ -97,6 +103,9 @@ func TestTimesOfThePages(t *testing.T) {
 func onCopyOf(t *testing.T, from string) *client {
 	t.Helper()
 	_, cfg := environment(t)
+	if dir := os.Getenv(contentVariable); dir != "" {
+		cfg.Content.Source, cfg.Content.TrustDir = dir, filepath.Join(dir, "keys")
+	}
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
 		t.Fatal(err)
 	}

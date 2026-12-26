@@ -642,8 +642,11 @@ func (c *fakeContent) Status(context.Context, core.Principal) (core.ContentStatu
 	return core.ContentStatus{Active: true, Info: model.ContentInfo{ContentVersion: 42, GeneratedAt: sampleNow.Add(-18 * time.Hour), Verified: true, Stale: c.stale, DetectionsLoaded: len(c.detections)}}, nil
 }
 
-func (c *fakeContent) Detections(_ context.Context, _ core.Principal, _ core.DetectionFilter, _ core.Page) (core.List[core.DetectionRow], error) {
+func (c *fakeContent) Detections(_ context.Context, _ core.Principal, f core.DetectionFilter, _ core.Page) (core.List[core.DetectionRow], error) {
 	var out core.List[core.DetectionRow]
+	if f.Origin != core.OriginDetection { // the flaws of the version data are too many to read, and nobody reviews them one by one
+		return out, core.Invalidf("origin", "The report asks for every flaw of the version data.")
+	}
 	for _, d := range c.detections {
 		out.Items = append(out.Items, core.DetectionRow{ID: d.ID, Title: d.Title, Severity: d.Severity.Label, KEV: d.KEV, Tier: d.Validation.Tier, Reviewed: d.Provenance.Reviewed(), Conditions: d.HasExposureLogic(), Probe: len(d.Probes) > 0})
 	}
