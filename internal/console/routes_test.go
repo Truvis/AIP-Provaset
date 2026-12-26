@@ -382,7 +382,8 @@ func TestEveryRoute(t *testing.T) {
 	eventually(t, "a scan of a selection", idle)
 	edge := "/machines/" + mounts["alpine319"]
 	c.page("/access", "1 was read less well than before", "Settings of the ssh server CVE-2024-6387")
-	c.page(edge+"/access", "Lost since the last good scan", "could be read on "+time.Now().UTC().Format("2 Jan")+" and cannot be read since "+time.Now().UTC().Format("2 Jan")).
+	today := time.Now().UTC().Format("2 Jan")
+	c.page(edge+"/access", "Lost since the last good scan", "could be read on "+today+" and cannot be read since "+today).
 		submit("/access/acknowledge", nil, 303, edge+"/access").follow("What cannot be read stays unknown, and unknown is never shown as good")
 	c.page(edge).submit(edge+"/check", nil, 303, edge)
 	eventually(t, "one more scan", idle)
@@ -476,7 +477,11 @@ func TestEveryRoute(t *testing.T) {
 	eventually(t, "the search", func() bool { return text(c.want("/api/v1/discoveries/"+search), "state") == "completed" })
 	hits := c.page("/discovery/"+search, "1 new machine", "1 is in your list")
 	hits.submit("/discovery/"+search+"/add", url.Values{"addr": {"127.91.0.11"}}, 200, "").has("Add 1 machine", "Way in").
-		submit("/discovery/"+search+"/add", url.Values{"name": {"cache-01"}, "tags": {"cache"}}, 303, "/host-keys").follow("1 machine was added", "cache-01")
+		submit("/discovery/"+search+"/add", url.Values{"name": {"cache-01"}, "tags": {"cache"}}, 303, "/host-keys").follow("1 machine was added")
+	// The key is fetched in the background. On a busy computer the page can be faster.
+	eventually(t, "the host key of cache-01", func() bool {
+		return strings.Contains(c.send("GET", "/host-keys", "", nil).main(), "cache-01")
+	})
 	started = c.page("/discovery").submit("/discovery", url.Values{"net": {"127.91.0.0/24"}, "other": {"1"}, "port": {}}, 303, "/discovery/"+anID)
 	started.follow().submit("/discovery/"+started.id()+"/cancel", nil, 303, "/discovery/"+started.id())
 	c.page("/discovery", e.port+" 2 1 Completed")

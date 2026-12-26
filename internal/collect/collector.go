@@ -578,7 +578,8 @@ func (c *collector) glob(ctx context.Context, pattern string) ([]string, error) 
 				return nil, fmt.Errorf("%s: %w", d, err)
 			}
 			for _, e := range entries {
-				if strings.HasPrefix(e.Name, ".") && !strings.HasPrefix(seg, ".") {
+				// "\.r*.conf" names the dot too, and "[.]r*.conf" does not.
+				if strings.HasPrefix(e.Name, ".") && !strings.HasPrefix(strings.TrimPrefix(seg, `\`), ".") {
 					continue
 				}
 				if ok, _ := path.Match(match, e.Name); ok {
