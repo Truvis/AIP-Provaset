@@ -155,7 +155,7 @@ func (s *Server) nothingOpen(ctx context.Context, r *Request, page *machinePage)
 		}
 		out.Text = looked + moment(r.Now, t.Target.FinishedAt) + " UTC, with detection content " + num(t.Scan.ContentVersion) + ". A flaw that has no detection is not found."
 	}
-	if page.Trouble != core.TroubleNone || m.VersionState.Open() {
+	if page.Trouble != core.TroubleNone || m.VersionState.Open() || m.EndOfSupport != "" || m.Containers.Open() {
 		out.Head = "Nothing is open where we looked"
 		if m.VersionState == core.VersionUndecided || m.VersionState == core.VersionUnread {
 			out.Head = "An empty list says nothing here"
@@ -214,7 +214,12 @@ func (s *Server) nobodyKnows(ctx context.Context, r *Request, m core.Machine) ([
 	if m.LastGoodScanAt.IsZero() {
 		return append(out, Pair{Name: "Not read", Text: "Everything", Late: true}), nil
 	}
-	out = append(out, Pair{Name: "Never compared", Text: "Programs built by hand, containers"})
+	if c := m.Containers; c.Open() {
+		out = append(out, Pair{Name: "Containers", Text: sentence(c.Short()), Sub: "No scan of this machine looks into them", Late: true})
+		out = append(out, Pair{Name: "Never compared", Text: "Programs built by hand"})
+	} else {
+		out = append(out, Pair{Name: "Never compared", Text: "Programs built by hand, containers"})
+	}
 	var unread []string
 	for _, fact := range m.Access.Unknown {
 		if file, ok := settingsFile(fact); ok {

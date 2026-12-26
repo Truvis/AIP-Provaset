@@ -95,7 +95,27 @@ func (s *Server) about(w http.ResponseWriter, r *Request) error {
 	case i.Stale:
 		add("Content", "Too old", "Newer flaws are not found", "/settings/content", false)
 	default:
+		bad := 0
+		for _, f := range content.Feeds {
+			bad += f.Old + f.Missing
+		}
+		if bad > 0 {
+			add("Content", count(bad, "file has a problem", "files have a problem"), "Findings that depend on it can be missing or old", "/settings/content#files", false)
+			break
+		}
 		add("Content", "Good until "+longDay(i.ExpiresAt), "", "/settings/content", true)
+	}
+	state, err := s.opts.Services.Dashboard.State(ctx, p)
+	if err != nil {
+		return err
+	}
+	switch c := state.Clock; {
+	case c.Now.IsZero():
+		add("Clock", "Fits what is stored", "It shows "+longDay(r.Now)+", "+r.Now.UTC().Format("15:04")+" UTC", "", true)
+	case c.Jump:
+		add("Clock", "Went on by "+age(c.Now, c.Other)+" while nothing ran", "The console was off, or the clock is wrong", "", false)
+	default:
+		add("Clock", "Is wrong, or it was", "It shows "+longDay(c.Now)+", and something here is from "+longDay(c.Other), "", false)
 	}
 	if content.Active {
 		page.Version = append(page.Version, Pair{Name: "Content", Text: strconv.FormatInt(content.Info.ContentVersion, 10), Href: "/settings/content"})

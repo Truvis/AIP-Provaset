@@ -229,7 +229,7 @@ func newDailyForm(list []core.Destination, form *Form) *dailyForm {
 		return nil
 	}
 	if form == nil {
-		out.Form = NewForm(url.Values{"at": {timeText(first.DailyAt)}, "zone": {first.Zone}})
+		out.Form = NewForm(dailyValues(first)).Stored(dailyValues(first), dailyShared)
 	}
 	for _, d := range list {
 		if len(d.Daily) > 0 && (d.DailyAt != first.DailyAt || d.Zone != first.Zone) {
@@ -241,6 +241,12 @@ func newDailyForm(list []core.Destination, form *Form) *dailyForm {
 	out.Fields = fieldsOf(out.Form, timeField("at", "Sent at", "24 hours"), zoneField("zone", "Time zone", ""))
 	return out
 }
+
+func dailyValues(d *core.Destination) url.Values {
+	return url.Values{"at": {timeText(d.DailyAt)}, "zone": {d.Zone}}
+}
+
+var dailyShared = []Shared{{Key: "at", Words: "the time"}, {Key: "zone", Words: "the time zone"}}
 
 func firstDaily(list []core.Destination) *core.Destination {
 	i := slices.IndexFunc(list, func(d core.Destination) bool { return len(d.Daily) > 0 })
@@ -280,17 +286,20 @@ func zoneField(id, label, hint string) Field {
 
 // saveDaily gives one time to every destination that sends a summary.
 func (s *Server) saveDaily(w http.ResponseWriter, r *Request, form *Form) error {
+	list, err := s.allDestinations(r)
+	if err != nil {
+		return err
+	}
+	if first := firstDaily(list); first != nil && !form.Rebase(dailyValues(first), dailyShared) {
+		return s.notificationsForm(w, r, http.StatusConflict, form, "daily")
+	}
 	var problems core.Problems
 	at, zone := readTime(form, "at", "daily_at", &problems), form.Get("zone")
-	_, err := at.NextAfter(r.Now, zone)
+	_, err = at.NextAfter(r.Now, zone)
 	problems.Add(err)
 	if err := problems.Err(); err != nil {
 		form.Refuse(err)
 		return s.notificationsForm(w, r, http.StatusBadRequest, form, "daily")
-	}
-	list, err := s.allDestinations(r)
-	if err != nil {
-		return err
 	}
 	for _, d := range list {
 		if len(d.Daily) == 0 {
@@ -380,7 +389,30 @@ func (s *Server) destinationPage(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
-	return s.destinationForm(w, r, http.StatusOK, destinationForm(d), d)
+	form := destinationForm(d)
+	return s.destinationForm(w, r, http.StatusOK, form.Stored(form.Values, destinationShared(d)), d)
+}
+
+// destinationShared are the fields of a destination that two people can change. The
+// secret is none: no page shows it, and an empty field keeps it.
+func destinationShared(d core.Destination) []Shared {
+	out := []Shared{{Key: "name", Words: "the name"}}
+	if d.Kind == core.DestinationSMTP {
+		out = append(out, Shared{Key: "srv", Words: "the mail server"}, Shared{Key: "port", Words: "the port"}, Shared{Key: "from", Words: "the sender"}, Shared{Key: "to", Words: "the recipients"}, Shared{Key: "usr", Words: "the user name"},
+			Shared{Key: "tls", Words: "the connection", Now: map[bool]string{true: "TLS from the start", false: "STARTTLS"}[d.ImplicitTLS]})
+	} else {
+		out = append(out, Shared{Key: "url", Words: "the address"})
+	}
+	for _, k := range core.NoticeKinds() {
+		now := "never"
+		if slices.Contains(d.Events, k) {
+			now = "at once"
+		} else if slices.Contains(d.Daily, k) {
+			now = "in the daily summary"
+		}
+		out = append(out, Shared{Key: eventID(k), Words: "when “" + noticeText(k) + "” is sent", Now: now})
+	}
+	return out
 }
 
 func (s *Server) destinationOf(r *Request) (core.Destination, error) {
@@ -585,6 +617,9 @@ func (s *Server) notificationSave(w http.ResponseWriter, r *Request) error {
 
 // saveDestination stores the form and shows it again when it was refused.
 func (s *Server) saveDestination(w http.ResponseWriter, r *Request, form *Form, old core.Destination) error {
+	if form.Lead = "Nothing was saved."; old.ID != "" && !form.Rebase(destinationForm(old).Values, destinationShared(old)) {
+		return s.destinationForm(w, r, http.StatusConflict, form, old)
+	}
 	in, wrong := destinationInput(form, old)
 	d := &in.Destination
 	if len(d.Daily) > 0 && d.Zone == "" { // the time that the others have
@@ -597,7 +632,6 @@ func (s *Server) saveDestination(w http.ResponseWriter, r *Request, form *Form, 
 			d.DailyAt, d.Zone = x.DailyAt, x.Zone
 		}
 	}
-	form.Lead = "Nothing was saved."
 	made, err := *d, wrong
 	if wrong == nil {
 		made, err = s.opts.Services.Destinations.Save(r.Context(), r.Principal, in)

@@ -295,6 +295,8 @@ func (p *machinePage) head() {
 	switch {
 	case m.LastGoodScanAt.IsZero():
 		p.Checked, p.Late = "Never checked", true
+	case core.InFuture(m.LastGoodScanAt, p.Now):
+		p.Checked = "The time of its last scan is still to come"
 	case p.Late:
 		p.Checked = "Not checked since " + longDay(m.LastGoodScanAt)
 	default:
@@ -335,6 +337,8 @@ func (p *machinePage) notes(waiting bool) {
 		add("wait", "Its scans are paused.", "No schedule takes it. What stands here is from "+longDay(m.LastGoodScanAt)+". "+kept, Segment{})
 	case trouble && m.LastGoodScanAt.IsZero():
 		add("no-read", "Provaset has never looked inside this machine.", strings.TrimSpace(say+" An empty list says nothing about it."), p.Next)
+	case trouble && core.InFuture(m.LastGoodScanAt, p.Now):
+		add("no-read", "Nobody knows how old the last scan is.", say+" "+kept, p.Next)
 	case trouble && issue.Trouble == core.TroubleOutdated:
 		add("no-read", "Not checked since "+longDay(m.LastGoodScanAt)+".", say+" "+kept, p.Next)
 	case trouble:
@@ -346,6 +350,12 @@ func (p *machinePage) notes(waiting bool) {
 	}
 	if gap != "" && !m.LastGoodScanAt.IsZero() {
 		add("alert", gapLead(m.VersionState), gap, Segment{})
+	}
+	if said := core.Visible(m.Containers.Text(), 600); said != "" {
+		if trouble || !m.Enabled {
+			said = "That scan said about containers: " + said
+		}
+		add("box", "", said, Segment{})
 	}
 	if old := core.OldProgramsText(m.OldPrograms); old != "" {
 		add("again", "", old, Segment{})
@@ -812,6 +822,18 @@ func (s *Server) machineEdit(w http.ResponseWriter, r *Request) error {
 	return s.machineForm(w, r, http.StatusOK, nil)
 }
 
+// machineValues are the settings of a machine as the form has them.
+func machineValues(m core.Machine) url.Values {
+	v := url.Values{"mname": {m.Name}, "mowner": {m.Owner}, "mtags": {strings.Join(m.Tags, ", ")}, "importance": {string(m.Importance)}, "internet": {string(m.Internet)}, "mnote": {m.Notes}, "mkey": {m.CredentialID}}
+	if m.Enabled {
+		v.Set("enabled", "yes")
+	}
+	return v
+}
+
+var machineShared = []Shared{{Key: "mname", Words: "the name"}, {Key: "mowner", Words: "the owner"}, {Key: "mtags", Words: "the tags"}, {Key: "importance", Words: "the importance"},
+	{Key: "internet", Words: "whether the internet reaches it"}, {Key: "mnote", Words: "the note"}, {Key: "mkey", Words: "the key"}, {Key: "enabled", Words: "whether it is scanned", Box: true}}
+
 func (s *Server) machineForm(w http.ResponseWriter, r *Request, status int, form *Form) error {
 	page, err := s.machineHead(r, partSettings)
 	if err != nil {
@@ -819,10 +841,7 @@ func (s *Server) machineForm(w http.ResponseWriter, r *Request, status int, form
 	}
 	ctx, m := r.Context(), page.Machine
 	if form == nil {
-		form = NewForm(url.Values{"mname": {m.Name}, "mowner": {m.Owner}, "mtags": {strings.Join(m.Tags, ", ")}, "importance": {string(m.Importance)}, "internet": {string(m.Internet)}, "mnote": {m.Notes}, "mkey": {m.CredentialID}})
-		if m.Enabled {
-			form.Values.Set("enabled", "yes")
-		}
+		form = NewForm(machineValues(m)).Stored(machineValues(m), machineShared)
 	}
 	x := &machineSettings{Form: form, Enabled: Choice{Name: "enabled", Value: "yes", Many: true, On: form.Is("enabled", "yes"), Head: "Scan this machine", Text: "Without the tick no schedule takes it. Its findings stay open, and it counts as not checked"}}
 	level, err := s.opts.Services.Logs.Settings(ctx, r.Principal)
@@ -906,6 +925,10 @@ func (s *Server) machineUpdate(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
+	form.Lead = "The changes were not saved."
+	if !form.Rebase(machineValues(m), machineShared) {
+		return s.machineForm(w, r, http.StatusConflict, form)
+	}
 	name, owner, notes, tags, enabled := form.Get("mname"), form.Get("mowner"), strings.TrimSpace(form.Values.Get("mnote")), splitTags(form.Get("mtags")), form.Is("enabled", "yes")
 	in := core.MachineChange{Name: &name, Owner: &owner, Notes: &notes, Tags: &tags, Enabled: &enabled}
 	if v := core.Importance(form.Get("importance")); v != "" {
@@ -923,7 +946,6 @@ func (s *Server) machineUpdate(w http.ResponseWriter, r *Request) error {
 			return err
 		}
 	}
-	form.Lead = "The changes were not saved."
 	next, err := services.Machines.Update(ctx, p, id, in)
 	if form.Refuse(err) {
 		return s.machineForm(w, r, http.StatusBadRequest, form)

@@ -62,6 +62,9 @@ func (a *app) why(ctx context.Context, args []string) (int, error) {
 	explainer := scan.NewExplainer(set, *strict)
 	code := model.ExitOK
 	list := []model.Explanation{}
+	if facts.LeftOut() {
+		a.warnf("the values of settings were left out of these facts, so an answer that depends on a setting can be another one than on the machine")
+	}
 	for _, text := range ids {
 		id, err := explainer.ParseID(text)
 		if errors.Is(err, scan.ErrNoSuchID) {

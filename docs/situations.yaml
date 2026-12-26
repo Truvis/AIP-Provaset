@@ -1149,11 +1149,11 @@ situations:
     does: less
     how: "\"Not known\" in the place of \"affected by the running kernel\""
     says: "This kernel is patched while running. The number does not show it"
-    today: "no"
-    note: "shown as old kernel"
+    today: "part"
+    note: "said by the scan, and by a package of Red Hat. The findings stay those of the version"
     stage: "7"
     fault: live-patch
-    test: {at: V, open: "7"}
+    test: {at: V, name: [internal/rows.TestLivePatchesOfRedHat], open: "7"}
     from: "care S11"
   - id: sys-12
     name: "Clock of the machine is wrong"
@@ -1484,13 +1484,12 @@ situations:
     seen_by: "Group of the process"
     does: less
     how: "Left out, and counted"
-    says: "12 containers run here. They are not checked"
+    says: "12 containers run here (Docker). This scan did not look into them"
     you_can: "Images, agent"
-    today: "part"
-    note: "left out, the page says so in general, without a number"
-    stage: "18"
+    today: "yes"
+    note: "`collect.Last`, `Machine.Containers`. One that is stopped can not be seen"
     fault: has-containers
-    test: {at: U, name: [internal/collect.TestProcessesInsideOfATarget], open: "18"}
+    test: {at: U, name: [internal/collect.TestProcessesInsideOfATarget, internal/collect.TestContainersOfEachEngine, internal/console/engine.TestContainersOnAMachine]}
     from: "care C2"
   - id: guest-03
     name: "A container starts or ends meanwhile"

@@ -135,7 +135,7 @@ docker run --rm --network none --read-only --cap-drop ALL \
 
 `--content` checks the signature against the keys inside the directory, which shows that it is intact and not who made it. Add `--trust <dir>`, or pull into a state directory as below, to check it against your own keys.
 
-An offline scan reads packages, files and configuration. It reports runtime facts (listeners, processes, active units, sysctl) as unknown, so some findings come back as `affected_exposure_unknown`. `examples/host-rootfs/` has the same thing as a service.
+An offline scan reads packages, files and configuration. It reports runtime facts (listeners, processes, active units, sysctl) as unknown, so some findings come back as `affected_exposure_unknown`. Which kernel runs is not known either, so the oldest installed one is compared. When containers are stored on the disk, the report says that nobody looked into them. For a machine that runs, a scan over SSH tells more. `examples/host-rootfs/` has the same thing as a service.
 
 ### Scan over SSH
 
@@ -288,6 +288,7 @@ Makefile              build, test, lint, release and lab targets
 | `docs/DEMO.md` | Both loops, start to end, with real output |
 | `docs/LIMITS.md` | What this does not do, and the open licence questions |
 | `docs/API.md` | The Go API between packages |
-| `docs/REVIEW.md` | Findings of the first review, with the decision and the commit for each |
+| `docs/REVIEW.md` | Findings of the reviews and attacks, with what was done about each |
+| `docs/CHANGELOG.md` | What changes for you after an update |
 | `docs/THIRD_PARTY.md` | Third-party code and licences |
 | `examples/README.md` | Configuration reference and the Docker examples |

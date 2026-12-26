@@ -46,9 +46,11 @@ type Document struct {
 	Brand    Brand             `json:"brand"`
 	Made     Made              `json:"made"`
 	// AsOf is the moment the data was read.
-	AsOf   time.Time `json:"as_of"`
-	Period *Period   `json:"period,omitempty"`
-	Scope  Scope     `json:"scope"`
+	AsOf time.Time `json:"as_of"`
+	// Clock is set when the clock of the server did not fit what was stored.
+	Clock  core.ClockDoubt `json:"clock,omitzero"`
+	Period *Period         `json:"period,omitempty"`
+	Scope  Scope           `json:"scope"`
 
 	Content  Content        `json:"content"`
 	Machines MachineNumbers `json:"machines"`
@@ -273,6 +275,8 @@ type MachineNumbers struct {
 	// NotPicked are machines of the scope that nobody picked. They are in no
 	// other number.
 	NotPicked int `json:"not_picked,omitempty"`
+	// Containers counts checked machines with Machine.Containers.
+	Containers int `json:"with_containers"`
 }
 
 // Enabled is the number of machines that should be checked.
@@ -364,6 +368,9 @@ type Machine struct {
 	// Restart says what ran since before its update at the last good scan. A
 	// finding can be closed there and the old code still runs.
 	Restart string `json:"waits_for_restart,omitempty"`
+	// Containers says how many containers ran there at the last good scan, or
+	// that nobody knows. Their software was not checked.
+	Containers string `json:"containers,omitempty"`
 }
 
 // Checks are the detections of the last good scan of a machine.

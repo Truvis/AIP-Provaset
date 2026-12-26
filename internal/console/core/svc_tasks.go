@@ -934,6 +934,9 @@ func (s *TaskService) Sweep(ctx context.Context, p Principal) (int, error) {
 			}
 			n++
 		}
+		if sure, err := MayDelete(ctx, tx, now); err != nil || !sure {
+			return err // the clock may run ahead
+		}
 		_, err = tx.PurgeInbox(ctx, now.AddDate(0, 0, -InboxDays))
 		return err
 	})

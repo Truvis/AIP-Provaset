@@ -17,6 +17,7 @@ import (
 
 // attackDataPage is the data of pages/settings/attack-data.html.
 type attackDataPage struct {
+	Seen    string // the switch as this page shows it
 	Sources []attackList
 	Missing string // why the lists give no answer today
 	Counts  []Line
@@ -55,7 +56,7 @@ func (s *Server) attackData(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
-	page := attackDataPage{On: x.Settings.ThreatReports, Admin: p.Roles.Has(core.RoleAdmin), LeftOut: x.LeftOut}
+	page := attackDataPage{Seen: NewForm(nil).Stored(attackValues(x.Settings), attackShared).Seen(), On: x.Settings.ThreatReports, Admin: p.Roles.Has(core.RoleAdmin), LeftOut: x.LeftOut}
 	page.Switch = Choice{Name: "threat_reports", Value: "on", Many: true, On: page.On, Head: "Show links to reports of TRUV.IS, and count them", Text: "A report is linked only with proof of active use of that very flaw. Without this, no page and no report names one, and the answers rest on the other lists"}
 	for _, y := range x.Sources {
 		page.Sources = append(page.Sources, newAttackList(y, page.On))
@@ -131,11 +132,25 @@ func attackChangeLine(c core.AttackChange, r *Request) Line {
 	return Line{Icon: icon, Tone: tone, Text: title, Sub: strings.TrimPrefix(core.Visible(c.Title, 200)+". "+detail, ". "), Href: flawHref(c.DetectionID), End: day(r.Now, c.At)}
 }
 
+func attackValues(x core.AttackSettings) url.Values {
+	if x.ThreatReports {
+		return url.Values{"threat_reports": {"on"}}
+	}
+	return url.Values{}
+}
+
+var attackShared = []Shared{{Key: "threat_reports", Words: "whether links are shown", Box: true}}
+
 func (s *Server) attackDataSet(w http.ResponseWriter, r *Request) error {
 	form, err := FormOf(r)
 	if err != nil {
 		return err
 	}
+	now, err := s.opts.Services.Attacks.Overview(r.Context(), r.Principal)
+	if err != nil {
+		return err
+	}
+	form.Rebase(attackValues(now.Settings), attackShared) // with two answers nobody can want a third one
 	x, err := s.opts.Services.Attacks.SaveSettings(r.Context(), r.Principal, core.AttackSettings{ThreatReports: form.Is("threat_reports", "on")})
 	if err != nil {
 		return err

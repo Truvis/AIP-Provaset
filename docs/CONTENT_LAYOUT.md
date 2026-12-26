@@ -141,6 +141,7 @@ A breaker must not see the research before writing its own attacks (`docs/COVERA
 - **The same content gives the same bytes.** There is no clock in it. Python 3.11, 3.12 and 3.13 gave identical files [M]. Anybody can build it again and compare.
 - **It belongs to one index.** With `--index` it holds exactly the checks of that signed index and names its sha256. A console uses it only with that index. That also rules out an old catalogue.
 - Without `--index` it is a list of work in progress, says so on top, and only a `dev-` key signs it.
+- `scripts/update-content.sh` makes it for the content of an installed console, right after the list is signed and without the numbers of the feeds, which the console does not read. When it cannot be made, the content is used without it: no verdict depends on it.
 - An index is never accepted as a catalogue and the other way round, although one key signs both. There is a test for that.
 - Nothing is written while one check contradicts the lists.
 - With the real bundles it counts 74,342 CVEs in the 38 files of the platforms in 1.7 to 1.9 s, four runs [M]. R2 found the same number with a program of its own.

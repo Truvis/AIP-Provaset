@@ -2,6 +2,7 @@ package collect
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -61,6 +62,12 @@ func TestKernelPackageOnDpkg(t *testing.T) {
 		{"a newer kernel of another kind", "6.1.0-50-amd64", unameDebian,
 			[]string{"linux-image-6.1.0-50-amd64=6.1.176-1", "linux-image-6.1.0-51-cloud-amd64=6.1.180-1", "linux-image-6.1.0-51-amd64-dbg=6.1.180-1"},
 			"linux-image-6.1.0-50-amd64", "6.1.176-1", "false"},
+		{"Debian, a kernel without a signature, and debug symbols of a newer one", "6.1.0-50-amd64", unameDebian,
+			[]string{"linux-image-6.1.0-50-amd64-unsigned=6.1.176-1", "linux-image-6.1.0-51-amd64-dbg=6.1.180-1"},
+			"linux-image-6.1.0-50-amd64-unsigned", "6.1.176-1", "false"},
+		{"the same, and a signed one that is newer", "6.1.0-50-amd64", unameDebian,
+			[]string{"linux-image-6.1.0-50-amd64-unsigned=6.1.176-1", "linux-image-6.1.0-51-amd64=6.1.180-1"},
+			"linux-image-6.1.0-50-amd64-unsigned", "6.1.176-1", "true"},
 		{"a backport is of the same kind", "6.1.0-50-amd64", unameDebian,
 			[]string{"linux-image-6.1.0-50-amd64=6.1.176-1", "linux-image-6.12.30+bpo-amd64=6.12.30-1~bpo12+1"},
 			"linux-image-6.1.0-50-amd64", "6.1.176-1", "true"},
@@ -109,9 +116,10 @@ func checkKernel(t *testing.T, name string, facts *model.Facts, release, pkg, ve
 }
 
 func TestKernelPackageOnRPM(t *testing.T) {
-	row := func(name, version, release string) string {
-		return name + "\t(none)\t" + version + "\t" + release + "\tx86_64\tkernel-" + version + "-" + release + ".src.rpm\n"
+	by := func(vendor, name, version, release string) string {
+		return name + "\t(none)\t" + version + "\t" + release + "\tx86_64\tkernel-" + version + "-" + release + ".src.rpm\t\t" + vendor + "\n"
 	}
+	row := func(name, version, release string) string { return by("Red Hat, Inc.", name, version, release) }
 	el9 := row("kernel-core", "5.14.0", "741.38.1.el9_9") + row("kernel-modules-core", "5.14.0", "741.38.1.el9_9") + row("kernel", "5.14.0", "741.38.1.el9_9")
 	cases := []struct {
 		name, release, list, pkg, version, newer string
@@ -133,13 +141,28 @@ func TestKernelPackageOnRPM(t *testing.T) {
 	}
 	for _, c := range cases {
 		tr := liveFixture(t, "rocky9", map[string]fakeCmd{
-			strings.Join(rpmQueryArgv, " "):               {stdout: row("bash", "5.1.8", "9.el9")},
-			"rpm -qa --qf " + rpmQueryFormat + " kernel*": {stdout: c.list},
+			strings.Join(rpmQueryArgv, " "):                {stdout: row("bash", "5.1.8", "9.el9")},
+			"rpm -qa --qf " + rpmVendorFormat + " kernel*": {stdout: c.list},
 		})
 		tr.overlay["/proc/sys/kernel/osrelease"] = c.release + "\n"
 		tr.overlay["/proc/sys/kernel/version"] = unameRocky + "\n"
 		tr.overlay["/proc/cmdline"] = "quiet\n"
 		checkKernel(t, c.name, collectOK(t, tr, kernelReq), c.release, c.pkg, c.version, c.newer)
+	}
+	// Every kernel, with its source and who built it. The package list has one of them.
+	tr := liveFixture(t, "rocky9", map[string]fakeCmd{
+		strings.Join(rpmQueryArgv, " "): {stdout: row("bash", "5.1.8", "9.el9")},
+		"rpm -qa --qf " + rpmVendorFormat + " kernel*": {stdout: el9 + by("CentOS", "kernel-core", "5.14.0", "763.el9") + by("(none)", "kernel-core", "6.1.0", "1") +
+			strings.Replace(row("kernel-rt-core", "5.14.0", "284.30.1.rt14.315.el9_2"), "\tkernel-5", "\tkernel-rt-5", 1)},
+	})
+	tr.overlay["/proc/sys/kernel/osrelease"], tr.overlay["/proc/cmdline"] = "5.14.0-763.el9.x86_64\n", "quiet\n"
+	tr.overlay["/sys/kernel/livepatch/kpatch_763/enabled"] = "1\n"
+	k := collectOK(t, tr, kernelReq).Kernel
+	want := []model.KernelImage{{Package: "kernel-core", Version: "5.14.0-741.38.1.el9_9", Source: "kernel", Vendor: "Red Hat, Inc."}, {Package: "kernel", Version: "5.14.0-741.38.1.el9_9", Source: "kernel", Vendor: "Red Hat, Inc."},
+		{Package: "kernel-core", Version: "5.14.0-763.el9", Source: "kernel", Vendor: "CentOS"}, {Package: "kernel-core", Version: "6.1.0-1", Source: "kernel", Vendor: model.NoVendor},
+		{Package: "kernel-rt-core", Version: "5.14.0-284.30.1.rt14.315.el9_2", Source: "kernel-rt", Vendor: "Red Hat, Inc."}}
+	if k == nil || !slices.Equal(k.Installed, want) || !slices.Equal(k.LivePatches, []string{"kpatch_763"}) {
+		t.Errorf("kernel %+v", k)
 	}
 	// An error of rpm is not "nothing newer".
 	for name, cmd := range map[string]fakeCmd{
@@ -147,8 +170,8 @@ func TestKernelPackageOnRPM(t *testing.T) {
 		"short line": {stdout: el9 + "kernel-core\t5.14.0\n"}, "no command": {err: ErrCommandNotFound},
 	} {
 		tr := liveFixture(t, "rocky9", map[string]fakeCmd{
-			strings.Join(rpmQueryArgv, " "):               {stdout: row("bash", "5.1.8", "9.el9")},
-			"rpm -qa --qf " + rpmQueryFormat + " kernel*": cmd,
+			strings.Join(rpmQueryArgv, " "):                {stdout: row("bash", "5.1.8", "9.el9")},
+			"rpm -qa --qf " + rpmVendorFormat + " kernel*": cmd,
 		})
 		tr.overlay["/proc/sys/kernel/osrelease"] = "5.14.0-741.38.1.el9_9.x86_64\n"
 		tr.overlay["/proc/cmdline"] = "quiet\n"

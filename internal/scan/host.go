@@ -24,7 +24,11 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answe
 	defer t.Close()
 
 	s.step(tr.Target, StepRead)
-	facts, err := s.guard(ctx, t, func() (*model.Facts, error) { return s.collect(ctx, t, log) })
+	var containers *model.Containers
+	facts, err := s.guard(ctx, t, func() (facts *model.Facts, err error) {
+		facts, containers, err = s.collect(ctx, t, log)
+		return facts, err
+	})
 	if err != nil {
 		tr.Error = err.Error()
 		return
@@ -60,6 +64,7 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answe
 		results.answer(det, finding, eval.Decides(det, facts, s.eval))
 	}
 	results.finish(tr, s.started)
+	beside(tr, containers)
 	traceResults(log, begin, tr, results)
 	if s.opts.OnResult != nil {
 		var earlier []Earlier
@@ -68,6 +73,17 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answe
 		}
 		*found = results.follow(*found, earlier, s.skipped)
 	}
+}
+
+// beside notes the containers of the target: their software was not checked, or
+// nobody knows whether there are any. It changes no finding and no count.
+func beside(tr *model.TargetReport, containers *model.Containers) {
+	tr.Containers = containers
+	if !containers.Open() {
+		return
+	}
+	tr.RowData.NotChecked = append(slices.Clone(tr.RowData.NotChecked), model.NotChecked{Package: model.RunningContainers, Reason: containers.Reason()})
+	tr.Incomplete = append(slices.Clone(tr.Incomplete), containers.Gap())
 }
 
 // open opens a transport and gives up when ctx ends. collect.Open has its own
@@ -157,20 +173,21 @@ func (s *scanner) guard(ctx context.Context, t collect.Transport, collect func()
 //  3. the products of detections whose rows cannot be decided without them;
 //  4. the remaining requests of detections whose rows say "affected", and the
 //     programs of those whose package is not there. When one of these runs, its
-//     instances are read in another round.
+//     instances are read in another round;
+//  5. which containers run on the target, for the report alone.
 //
 // The conditions of a detection are looked at only when the target is
 // affected by version, so the facts of all other detections would be read
 // from the target and then ignored. The verdicts are the same as with every
 // fact collected.
-func (s *scanner) collect(ctx context.Context, t collect.Transport, log *model.Tracer) (*model.Facts, error) {
+func (s *scanner) collect(ctx context.Context, t collect.Transport, log *model.Tracer) (*model.Facts, *model.Containers, error) {
 	facts, err := collect.Collect(ctx, t, nil)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if s.kernelMatters(facts) {
 		if err := collect.Extend(ctx, t, facts, []model.FactRequest{{Fact: model.FactKernel}}); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	asked := map[string]bool{}
@@ -188,7 +205,7 @@ func (s *scanner) collect(ctx context.Context, t collect.Transport, log *model.T
 	log.SetAsked(who)
 	if len(products) > 0 {
 		if err := collect.Extend(ctx, t, facts, products); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	served := map[model.FactRequest]bool{}
@@ -211,11 +228,11 @@ func (s *scanner) collect(ctx context.Context, t collect.Transport, log *model.T
 		}
 		log.SetAsked(who)
 		if len(rest) == 0 {
-			return facts, nil
+			break
 		}
 		rest = union(rest)
 		if err := collect.Extend(ctx, t, facts, rest); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		for _, r := range rest {
 			served[r] = true
@@ -224,6 +241,13 @@ func (s *scanner) collect(ctx context.Context, t collect.Transport, log *model.T
 		// nobody can say is no gap in what was read about the machine.
 		facts.Unknown = slices.DeleteFunc(facts.Unknown, func(u model.UnknownFact) bool { return aside[u.Path] && !wanted[u.Path] })
 	}
+	// Only now is it known that nothing else is asked, so the processes are
+	// listed once more.
+	containers, err := collect.Last(ctx, t, facts, nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	return facts, containers, nil
 }
 
 // union removes repeated requests and keeps the order of first use. Two kv

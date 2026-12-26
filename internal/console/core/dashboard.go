@@ -69,9 +69,11 @@ type Overview struct {
 // day of delay is inside.
 const FreshDays = 8
 
-// Outdated reports whether a good scan is too old to say anything about now.
+// Outdated reports whether a good scan is too old to say anything about now. One whose
+// time is still to come was made while the clock of the server ran ahead, or the clock is
+// slow now. Nobody knows then how old it is.
 func Outdated(lastGood, now time.Time) bool {
-	return !lastGood.IsZero() && now.Sub(lastGood) > FreshDays*24*time.Hour
+	return !lastGood.IsZero() && (now.Sub(lastGood) > FreshDays*24*time.Hour || InFuture(lastGood, now))
 }
 
 // Dashboard computes the overview and the trends. It needs viewer.

@@ -511,3 +511,52 @@ func TestSearchOverEverything(t *testing.T) {
 		t.Errorf("a system without data: %+v %v", cover.Without, err)
 	}
 }
+
+// A file of version data that fails on the way is used in its older copy. The next pull
+// of the same content brings it, and the console has to take it then.
+func TestAFileThatFailedOnce(t *testing.T) {
+	b := newBench(t, onDisk)
+	b.start()
+	m, d := b.disk("db-01")
+	d.write("12", "libssl3 openssl 3.0.11-1")
+	before := feedSet(t, 11, map[string][]string{"debian 12": {`{"package":"openssl","fixed":{"3.0.9-1":["2099-0001"]}}`}})
+	b.pull(before)
+	whole := feedSet(t, 12, map[string][]string{"debian 12": {`{"package":"openssl","fixed":{"3.0.9-1":["2099-0001"],"3.0.15-1":["2099-0002"]}}`}})
+	older := func(status model.BundleStatus) *content.Set {
+		half := feedSet(t, 12, nil)
+		half.Index = whole.Index
+		x := rows.Loaded{Entry: whole.Index.Bundles[0], Status: status, Reason: "fetch failed: the file was not found at the source"}
+		if status == model.BundleLastGood {
+			old := before.Index.Bundles[0]
+			text := `{"kind":"rows","schema_version":"1.0","distro":"debian","release":"12","ecosystem":"deb","package_kind":"source","feed":"test-feed","feed_time":"` + old.FeedTime.Format(time.RFC3339) +
+				`","url":"https://feed.example/{id}","licence":"CC0-1.0","subscription":"Example Pro"}` + "\n" + `{"package":"openssl","fixed":{"3.0.9-1":["2099-0001"]}}` + "\n"
+			f, err := rows.Parse(old, []byte(text))
+			no(t, err)
+			x.File = f
+		}
+		half.Rows = rows.New([]rows.Loaded{x}, half.Index)
+		return half
+	}
+	for _, status := range []model.BundleStatus{model.BundleLastGood, model.BundleMissing} {
+		b.pull(before)
+		b.pull(older(status))
+		st, err := b.content.Status(bg, operator)
+		no(t, err)
+		if st.Info.ContentVersion != 12 || len(st.Feeds) != 1 || st.Feeds[0].Old+st.Feeds[0].Missing != 1 {
+			t.Fatalf("%s: %+v", status, st.Feeds)
+		}
+		b.scan(m)
+		b.says(m, string(status))
+		b.pull(whole)
+		if st, _ = b.content.Status(bg, operator); st.Feeds[0].Old+st.Feeds[0].Missing != 0 {
+			t.Errorf("%s: after the good pull: %+v", status, st.Feeds)
+		}
+		in := b.content.active.Load()
+		b.pull(whole)
+		if b.content.active.Load() != in {
+			t.Errorf("%s: the same set was taken again", status)
+		}
+	}
+	b.scan(m)
+	b.says(m, "the whole file", "0002 open exposed_by_version update")
+}

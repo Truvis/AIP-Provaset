@@ -36,6 +36,9 @@ type Update struct {
 	fixed        []string
 	// Subscription names the service for FixSubscription.
 	Subscription string
+	// Above is true when the installed version sorts above FixedVersion and does not
+	// have the fixes. No update leads there: the service has a later build.
+	Above bool
 	// Priority is the highest priority in the group.
 	Priority model.Level
 	// Exploited counts the findings that anybody says are exploited: the CISA
@@ -100,6 +103,9 @@ func Updates(findings []model.Finding) []*Update {
 				out = append(out, u)
 			}
 			u.fixed = highest(scheme(f, p), u.fixed, p.FixedVersion)
+			if len(u.fixed) == 1 && u.fixed[0] == p.FixedVersion {
+				u.Above = p.InstalledIsHigher // of the highest fixed version
+			}
 			if slices.Contains(seen, u) {
 				continue
 			}

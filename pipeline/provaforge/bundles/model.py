@@ -69,6 +69,9 @@ class ReleaseRows:
         # is in the archive now, and "" when the feed says nothing.
         self.how = ""
         self.published: dict[str, list[str]] = {}
+        # package -> CVE id without "CVE-" -> the version in which subscribers got a fix that the statement
+        # says everybody gets in another one.
+        self.subscribers: dict[str, dict[str, str]] = {}
 
     @property
     def path(self) -> str:

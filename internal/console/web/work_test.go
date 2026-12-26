@@ -123,7 +123,7 @@ func TestOneTask(t *testing.T) {
 	to := "/tasks/" + back
 	v.post(to, url.Values{"do": {"take"}}).has(t, 200, "The task is yours.", "In progress", "Gave it to J. Hale")
 	v.post(to, url.Values{"do": {"installed"}, "next": {"/tasks"}}).has(t, 200, "The task waits for a check.", "Waiting for a check 2")
-	v.post(to+"/check", nil).has(t, 200, "The machines that are left are checked now.", "Open the scan")
+	v.post(to+"/check", nil).has(t, 200, "has begun. The task shows what it has read when it is done. This page does not follow it.", "Open the scan")
 	v.post(to, url.Values{"state": {"todo"}, "next": {"https://elsewhere.example/"}}).has(t, 200, "The task is in To do now.")
 	v.post(to, url.Values{"state": {"done"}}).has(t, 400, "The task was not changed.", "Only a scan can set a task to done")
 

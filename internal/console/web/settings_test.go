@@ -403,6 +403,7 @@ func TestLookOfTheOrganisation(t *testing.T) {
 	v.get(sheet).has(t, 403)
 	// Without the colour the theme goes too.
 	v.as("m.okafor")
+	form.Set("seen", v.get("/settings/appearance").value(t, "seen")) // the page is opened again
 	form.Set("ocol", "")
 	v.post("/settings/appearance", form).has(t, 200, "Give a colour, and this shows what the console makes of it").hasNot(t, "Harbour town High")
 }
@@ -458,6 +459,13 @@ func TestWall(t *testing.T) {
 		v.as("m.okafor")
 		v.post("/settings/walls", form).has(t, 200, "The key for Operations room")
 	}
+
+	// A screen shows its numbers with what makes them doubtful.
+	wrong := visit(t, demo.Options{Gaps: true}, "m.okafor")
+	opened := wrong.post("/settings/walls", url.Values{"name": {"Hall"}, "wgroup": {"owner"}, "wends": {"30"}})
+	wrong.as("")
+	wrong.get(regexp.MustCompile(`/wall/open\?key=wall_[A-Za-z0-9_-]{43}`).FindString(opened.text()))
+	wrong.checkPage(wrong.get("/wall").has(t, 200, "The clock is wrong, or it was: something here is from 19 January 2027"))
 
 	v := visit(t, demo.Options{}, "m.okafor")
 	v.post("/settings/walls", url.Values{"name": {""}, "wgroup": {"owner"}, "wends": {"30"}, "wtag": {"a,b"}}).has(t, 400, "No key was made.", "the name")
@@ -518,6 +526,7 @@ func TestOwnReports(t *testing.T) {
 	change.Set("title", "Loader flaws, incident of November")
 	change.Set("review", "")
 	v.post(path, change).has(t, 200, "The link is stored. It stands wherever CVE-", "incident of November")
+	change.Set("seen", v.get(path).value(t, "seen"))
 	change.Set("title", "")
 	v.post(path, change).has(t, 400, "The link was not changed.", "the title")
 	v.post(path+"/delete", nil).has(t, 200, "The link is deleted.").hasNot(t, "incident of November")

@@ -1562,6 +1562,13 @@ func TestDestinations(t *testing.T) {
 	if len(due(now)) != 0 || len(due(now.Add(time.Minute))) != 1 {
 		t.Error("the next attempt is at the wrong time")
 	}
+	// A clock that ran ahead gave it its time. It does not wait until that day comes.
+	y.NextAttemptAt = now.Add(25 * 24 * time.Hour)
+	update(t, s, func(tx core.Tx) error { return tx.UpdateDelivery(ctx, y) })
+	if len(due(now)) != 1 {
+		t.Error("a message waits for a day that a wrong clock has chosen")
+	}
+	y.NextAttemptAt = now.Add(time.Minute)
 	y.State, y.DeliveredAt = core.DeliveryDelivered, now.Add(time.Minute)
 	update(t, s, func(tx core.Tx) error { return tx.UpdateDelivery(ctx, y) })
 	same(t, "deliveries", pages(t, s, 1, func(r core.Reader, p core.Page) (core.List[core.Delivery], error) { return r.Deliveries(ctx, "d", p) }), []core.Delivery{z, y})
@@ -1698,9 +1705,10 @@ func TestContentVersions(t *testing.T) {
 	two.FilesChanged, two.FilesRemoved = 5, []string{"rows/debian-9.jsonl.gz"}
 	update(t, s, func(tx core.Tx) error {
 		return errors.Join(tx.AddContentVersion(ctx, one), tx.AddContentVersion(ctx, two), tx.CountContentEffect(ctx, 42, 5, 1), tx.CountContentEffect(ctx, 42, 1, 0),
-			tx.CountContentEffect(ctx, 7, 1, 1), tx.AddContentVersion(ctx, core.ContentVersion{Version: 42}))
+			tx.CountContentEffect(ctx, 7, 1, 1), tx.AddContentVersion(ctx, core.ContentVersion{Version: 42, Detections: 8}))
 	})
 	two.Opened, two.Retired = 6, 1
+	two.Detections, two.Skipped = 8, 0 // a file that failed at first came with a later pull
 	same(t, "versions", pages(t, s, 1, func(r core.Reader, p core.Page) (core.List[core.ContentVersion], error) {
 		return r.ContentVersions(ctx, p)
 	}), []core.ContentVersion{two, one})

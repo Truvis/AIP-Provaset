@@ -116,6 +116,20 @@ const tests = {
     ok(await tab.locator("text=What you had typed before the session ended is back.").isVisible(), "the page says so, and that nothing was sent");
     await tab.click("text=Take it out again");
     ok((await tab.locator("[name=note]").inputValue()) !== "half a sentence", "it can be taken out");
+    // What somebody else has changed meanwhile is not taken back.
+    await fill(tab, { note: "after the break" });
+    await tab.goto(base + "/demo/end?next=/");
+    const context = await tab.context().browser().newContext(), other = await context.newPage();
+    await context.addCookies(await tab.context().cookies()); // the same estate
+    await other.goto(base + "/demo/as?user=m.okafor&next=" + encodeURIComponent(new URL(address).pathname));
+    await other.click("#change summary");
+    await fill(other, { note: "of somebody else", owner: "Data" });
+    await submit(other, "#change button.main[type=submit], #change button[type=submit] >> nth=0");
+    await context.close();
+    await tab.goto(base + "/demo/as?user=j.hale&next=" + encodeURIComponent(new URL(address).pathname));
+    await submit(tab, "#change button[type=submit] >> nth=0");
+    ok((await main(tab)).includes("Somebody else has changed the note since this page was opened"), "both have changed the note, so it is asked", (await main(tab)).slice(0, 400));
+    ok((await tab.locator("[name=owner]").inputValue()) === "Data", "the owner that somebody else has set stays", await tab.locator("[name=owner]").inputValue());
     // Somebody else at the same browser gets nothing of it.
     await fill(tab, { note: "private" });
     await tab.goto(base + "/demo/end?next=/");

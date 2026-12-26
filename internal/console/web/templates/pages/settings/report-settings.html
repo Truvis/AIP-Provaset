@@ -1,6 +1,6 @@
 {{define "content"}}{{template "flash" .Flash}}{{with .Data}}
 <header class="ph"><div><h1>Reports and mail</h1><p class="sub">Who may get a report as a file, and how long reports stay.</p></div></header>{{template "refused" .Form}}
-<section class="p"><form class="form" action="/settings/reports" method="post" novalidate>
+<section class="p"><form class="form" action="/settings/reports" method="post" novalidate>{{template "seen" .Form}}
 <section class="fsec"><header><h2>Reports as a file</h2><p>A report lists open flaws. As a file in a mailbox it is outside of every control of this console.</p></header><div class="fields">{{template "field" .Fields.dom}}</div></section>
 {{if .Days}}<section class="fsec"><header><h2>How long they stay</h2></header><div class="fields"><p>{{count .Days "day" "days"}}, unless somebody keeps one longer. The configuration of the server sets it: <code>retention.report_days</code>.</p></div></section>
 {{end}}{{if .Links}}<section class="fsec"><header><h2>Links to own reports</h2><p>A report shows a link only when its label allows that.</p></header><div class="fields"><div class="f2">{{template "field" .Fields.rlabel}}{{template "field" .Fields.rfrom}}</div></div></section>

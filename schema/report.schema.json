@@ -7,7 +7,7 @@
   "additionalProperties": false,
   "required": ["schema_version", "scanner_version", "generated_at", "strict", "content", "targets", "summary"],
   "properties": {
-    "schema_version": {"description": "1.1 added kind, review, exploited and affected to findings, bundles to content, and row_data and incomplete to targets. 1.2 added threat_reports to findings and bundles of kind intel to content. A report of a lower version has none of what a higher one added.", "enum": ["1.0", "1.1", "1.2"]},
+    "schema_version": {"description": "1.1 added kind, review, exploited and affected to findings, bundles to content, and row_data, containers and incomplete to targets. 1.2 added threat_reports to findings and bundles of kind intel to content. A report of a lower version has none of what a higher one added.", "enum": ["1.0", "1.1", "1.2"]},
     "scanner_version": {"type": "string", "minLength": 1, "maxLength": 64},
     "generated_at": {"$ref": "facts.schema.json#/$defs/timestamp"},
     "strict": {"description": "True when --strict was given or when stale content forced it.", "type": "boolean"},
@@ -23,6 +23,7 @@
           "content": {"properties": {"bundles": false}},
           "targets": {"items": {"properties": {
             "row_data": false,
+            "containers": false,
             "incomplete": false,
             "findings": {"items": {"properties": {"kind": false, "aliases": false, "review": false, "exploited": false, "threat_reports": false, "affected": false}}}
           }}}
@@ -245,7 +246,8 @@
         "package": {"description": "The installed binary package with the lowest version.", "type": "string", "minLength": 1, "maxLength": 256},
         "installed_version": {"type": "string", "minLength": 1, "maxLength": 256},
         "fixed_version": {"description": "Absent when no fixed version exists.", "type": "string", "minLength": 1, "maxLength": 256},
-        "subscription": {"description": "The paid service that publishes the fixed version. Absent when everybody gets it.", "type": "string", "maxLength": 64}
+        "subscription": {"description": "The paid service that publishes the fixed version. Absent when everybody gets it.", "type": "string", "maxLength": 64},
+        "installed_is_higher": {"description": "The installed version sorts above fixed_version and does not have the fix all the same: the fixed version is for subscribers, and the installed one came out for everybody.", "type": "boolean"}
       }
     },
     "row_data": {
@@ -257,11 +259,11 @@
         "files": {"description": "Paths of the bundles that were used, see content.bundles. Empty when there is no row data for the release.", "type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 256}},
         "packages": {"description": "Installed source packages that were looked up.", "$ref": "#/$defs/count"},
         "cves_affected": {"$ref": "#/$defs/count"},
-        "cves_undetermined": {"description": "CVEs for which the feed names an installed package and gives no answer, or for which nobody can say whether a build that is not from the release has the fix. Listed as version_unknown.", "$ref": "#/$defs/count"},
+        "cves_undetermined": {"description": "CVEs for which the feed names an installed package and gives no answer, or for which the data does not say whether a build that is not from the release has the fix. Listed as version_unknown.", "$ref": "#/$defs/count"},
         "cves_not_affected": {"$ref": "#/$defs/count"},
         "cves_without_row": {"description": "CVEs that a row of another release names for an installed package and about which the feed of this release makes no statement. Counted and not listed.", "$ref": "#/$defs/count"},
         "not_checked": {
-          "description": "Installed packages that could not be compared.",
+          "description": "Installed packages that could not be compared. \"running kernel\" and \"running containers\" stand for something that is no package.",
           "type": "array",
           "items": {
             "type": "object",
@@ -273,6 +275,29 @@
             }
           }
         }
+      }
+    },
+    "containers": {
+      "description": "Containers that were noticed on the target, from the groups of the running processes. One that is stopped cannot be seen. The software in them was not checked: with a count above 0 or with unknown, row_data.not_checked and incomplete say so. Absent for targets that do not run, for http targets and in reports of older engines.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["count", "engines"],
+      "properties": {
+        "count": {"$ref": "#/$defs/count"},
+        "engines": {
+          "description": "The engines that the groups name, the most frequent first.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "count"],
+            "properties": {
+              "name": {"enum": ["Docker", "Podman", "containerd", "CRI-O", "Kubernetes", "Kubernetes with containerd", "Kubernetes with CRI-O", "Kubernetes with Docker", "LXC", "systemd-nspawn", "LXC of libvirt", "engine not known"]},
+              "count": {"type": "integer", "minimum": 1}
+            }
+          }
+        },
+        "unknown": {"description": "Why there can be more. With a count of 0 it is not known whether containers run on the target.", "type": "string", "minLength": 1, "maxLength": 500}
       }
     },
     "target": {
@@ -289,6 +314,7 @@
         "findings": {"type": "array", "items": {"$ref": "#/$defs/finding"}},
         "counts": {"description": "Every evaluated detection, every CVE that version rows decided, and the finding about the release. One CVE counts once.", "$ref": "#/$defs/counts"},
         "row_data": {"$ref": "#/$defs/row_data"},
+        "containers": {"$ref": "#/$defs/containers"},
         "incomplete": {"description": "Why the checks do not cover everything on this target. A target with an entry here is never a clean one.", "type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 2000}},
         "detections_evaluated": {"$ref": "#/$defs/count"},
         "detections_failed": {

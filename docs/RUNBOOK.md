@@ -170,6 +170,8 @@ make content-release-dev APPROVED_BY="Your Name" BATCH_REPORT=<the sha256>
 6. *Rows drawn by lot.* Open all of them and compare. One that is wrong means that the reader of that feed is wrong: stop, and do not sign.
 7. *What the feeds said that has no row.* The reasons are the known ones, and no number jumped. "Written as undetermined" and "under investigation" are normal, a few hundred per feed.
 
+**Fixes that only subscribers of Ubuntu Pro get.** When everybody got a newer version of the software after such a fix, Ubuntu's records do not say whether that version has it. The run then asks for Ubuntu's VEX document of the CVE, one small file each, and takes its answer about the version of today. The report names every document under the feed. A few builds for everybody are not affected and only Ubuntu's own tracker says so. They stand in `pipeline/provaforge/data/ubuntu_corrections.json` with the reason and the day on which a person looked. Nobody looks for new ones by itself: when somebody reports a finding with "The fix is only in Ubuntu Pro" that is wrong, read the changelog and the source of the build, add an entry with your reason, and make the bundles again. An entry that the records have overtaken is named in the report and can go.
+
 **A check that is not our own.** `debsecan --suite bookworm --status <copy of /var/lib/dpkg/status>` lists the CVEs of a Debian host from Debian's data, and the OVAL files at `security-metadata.canonical.com/oval/` hold Canonical's answers for Ubuntu. Compare one host now and then, above all after a reader changed. `docs/research/coverage.md` part E has the known differences and their reasons.
 
 The name goes into the index and into the reports of every scanner. The digest makes sure that exactly the files you read about are signed. After any change to them the release stage refuses, and the report has to be made and read again. A report compares with one release: after another release was signed in between, make a new one.
@@ -192,8 +194,18 @@ On a test machine without a developer, `scripts/get-version-data.sh` does all of
 | "rows/debian-sid" or "rows/alpine-edge" is new and stops the gate | The first run with these files. They hold the development lines and are used to judge packages from newer releases | `--accept-move rows/debian-sid --accept-move rows/alpine-edge`, once |
 | One feed has to go, for example for its licence | | `RELEASE_ARGS="--drop-bundle rows/debian-12.jsonl.gz --drop-bundle rows/debian-13.jsonl.gz"`. For good, take the releases out of `BUNDLE_RELEASES`. The titles need `--meta-from redhat` |
 | Only the KEV data should be new | | `make content-bundle BUNDLE_ARGS="--only kev"` |
+| A release is added to `BUNDLE_RELEASES` | A test of the pipeline fails and the report names the release: the versions it came out with are not known, so machines without updates would get `version_unknown` | For Debian write the name and the day of the release into `lab/tools/release_versions.py`, for Ubuntu the name. Make bundles, run `lab/tools/release_versions.py --bundles dist/bundles --cache work/releases --release debian-14`, commit the table and make the bundles again |
+| A package of Ubuntu's own is `version_unknown`, because it "is newer than" or "names Ubuntu 24.04 as" no known version does | An update for another reason than security, which no record of Ubuntu names. Three to five packages of a release have had one that the scanner could not place by itself | The same tool with `--release ubuntu-24.04` and an empty `--cache`. It takes some minutes. A line "not taken" names a version whose changelog does not show a security fix that came before it. Compare its source with the patch of the fix. When the fix is in it, write what shows it into `CARRIES` in the tool and run it again. When it is not, leave it: the version stays `version_unknown` |
 
 ### 3.5 End of support of a release
+
+When a release leaves the version data, or a new one comes, make the list of programs again that a later release does not have. With it the scanner says that nobody knows the flaws of a `php7.4` that was kept from Debian 11:
+
+```sh
+lab/tools/gone_packages.py --bundles dist/bundles --ubuntu work/feeds/<the file osv-all.tar.xz> --cache work/gone
+```
+
+It writes `internal/rows/gone.txt`, which is a part of the program. Without a new list nothing is wrong, and nothing is said about the programs that went since.
 
 `content/platforms.json` is maintained by hand from the pages of the distributions (`content/README.md`). Look at those pages twice a year, after the Alpine and Ubuntu releases in spring and autumn, and when `provaforge bundle` warns about the table. Change it by pull request and give the address of the page. The next release takes it over, with any key.
 
@@ -222,7 +234,7 @@ The first run asks for every report, one a second, about six minutes for 351 of 
 
 **Going without them.** Remove `content/intel/tti.json` and release: scanners drop the links at their next pull. On one scanner, `scan.threat_reports: false` or `--no-threat-reports` leaves them out.
 
-An index with links has schema version 1.3 and asks for engine 0.4.0, which is version 2. A scanner that is older keeps its last content and says that it is too old. So update the scanners first.
+An index with links has schema version 1.3 and asks for engine 0.5.0, which is version 2. A scanner that is older, also 0.4.0 of version 1, keeps its last content and says that it is too old. So update the scanners first.
 
 **Switching the links off in a console** is a setting of an admin and needs no release.
 

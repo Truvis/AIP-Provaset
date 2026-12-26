@@ -216,6 +216,13 @@ func newWallPage(x core.WallScreen, now time.Time) wallPage {
 		page.Only = "Owner " + core.Visible(x.Settings.Owner, 60)
 	}
 	page.Head = append(page.Head, Mark{Text: now.UTC().Format("Monday, 2 January, 15:04") + " UTC"})
+	if c := x.State.Clock; !c.Now.IsZero() { // first, because the ages of everything else rest on it
+		says := "The clock is wrong, or it was: something here is from " + longDay(c.Other)
+		if c.Jump {
+			says = "The clock went on by " + age(c.Now, c.Other) + " while nothing ran here"
+		}
+		page.Head = append(page.Head, Mark{Text: says, Kind: "attend"})
+	}
 	at := Mark{Text: "No scan yet", Kind: "attend"}
 	if !x.State.LastScanAt.IsZero() {
 		at = Mark{Text: "Last scan " + clockOrDay(now, x.State.LastScanAt) + " UTC"}

@@ -664,7 +664,7 @@ func TestFilesAndBundle(t *testing.T) {
 			t.Errorf("%q is in the bundle: ...%s...", bad, whole[max(0, i-80):min(len(whole), i+60)])
 		}
 	}
-	for _, good := range []string{"m-01", "1:9.2p1", "openssh-server", "192.0.2.", "/home/account-", `"names": "replaced"`, "CVE-2024-6387", `"logingracetime": "0"`} {
+	for _, good := range []string{"m-01", "1:9.2p1", "openssh-server", `left out`, `"names": "replaced"`, "CVE-2024-6387", `"logingracetime": "0"`} {
 		if !strings.Contains(whole, good) {
 			t.Errorf("%q is not in the bundle", good)
 		}
@@ -679,9 +679,12 @@ func TestFilesAndBundle(t *testing.T) {
 	if shown["m-01"] != name {
 		t.Errorf("the table of the names: %+v", made.Names)
 	}
-	// The document is still one that decides in the same way.
+	// The document is still one that decides in the same way where no value counts.
 	var facts model.Facts
 	no(t, json.Unmarshal([]byte(made.Files[3].Text), &facts))
+	if !facts.LeftOut() {
+		t.Error("nothing says that the values were left out")
+	}
 	x, err := scan.Explain(bg, b.sets[42], &facts, "CVE-2024-6387", false)
 	if err != nil || x.Answer != model.AnswerHasIt || x.Verdict != model.VerdictExposed {
 		t.Errorf("the facts of the bundle: %+v, %v", x, err)
@@ -702,7 +705,7 @@ func TestFilesAndBundle(t *testing.T) {
 	if _, err := b.Bundle(bg, operator, s.ID, 0, q); !errors.Is(err, core.ErrForbidden) {
 		t.Errorf("an operator takes the real names: %v", err)
 	}
-	if made, err = b.Bundle(bg, admin, s.ID, 0, q); err != nil || !strings.Contains(made.Files[1].Text, "10.40.12") && !strings.Contains(made.Files[3].Text, "10.40.12") || len(made.Names) != 0 {
+	if made, err = b.Bundle(bg, admin, s.ID, 0, q); err != nil || !strings.Contains(made.Files[1].Text+made.Files[3].Text, `Pay\"roll`) || strings.Contains(made.Files[3].Text, "10.40.12") || len(made.Names) != 0 {
 		t.Errorf("an admin: %v", err)
 	}
 	if err := b.DownloadFacts(bg, operator, s.ID, 0, io.Discard); !errors.Is(err, core.ErrForbidden) {

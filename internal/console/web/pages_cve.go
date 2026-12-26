@@ -266,6 +266,16 @@ func (s *Server) cveData(ctx context.Context, r *Request, id string) (*cvePage, 
 	if x.Through != "" {
 		page.Notes = append(page.Notes, Note{Icon: "detections", Fact: true, Text: "The detection " + core.Visible(x.Through, 60) + " answers for this CVE too.", Href: "/detections/" + url.PathEscape(x.Through), Link: "Open it"})
 	}
+	if x.Clear > 0 { // of the machines, and nobody has looked into their containers
+		h, err := services.Machines.Health(ctx, p)
+		if err != nil {
+			return nil, err
+		}
+		if n := h.WithContainers + h.ContainersNotKnown; n > 0 {
+			page.Notes = append(page.Notes, Note{Icon: "box", Fact: true, Text: "Containers run, or may run, on " + count(n, "machine", "machines") + ". No scan of a machine looks into them, so these numbers say nothing about the software in them.",
+				Href: "/machines?containers=" + string(map[bool]core.ContainerFilter{true: core.ContainersRun, false: core.ContainersNotKnown}[h.WithContainers > 0]), Link: "Which machines"})
+		}
+	}
 	export := func(format string) string {
 		return address(path+"/export", with(r.URL.Query(), "format", format, "cursor", "", "from", ""))
 	}

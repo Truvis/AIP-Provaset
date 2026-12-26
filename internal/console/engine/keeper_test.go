@@ -41,6 +41,7 @@ func TestKeeper(t *testing.T) {
 		t.Errorf("nothing was deleted and the audit log says %+v", n)
 	}
 	b.wait(6 * 24 * time.Hour)
+	b.evenly()
 	no(t, k.purge(bg))
 	if has(old.ID) || !has(fresh.ID) {
 		t.Error("the old report is there, or the new one is not")
@@ -65,6 +66,7 @@ func TestKeeper(t *testing.T) {
 	// Without a retention time nothing is deleted.
 	k = NewKeeper(KeeperOptions{Store: b.store, Exceptions: exceptions, Now: b.time})
 	b.wait(10 * 365 * 24 * time.Hour)
+	b.evenly()
 	no(t, k.purge(bg))
 	if !has(fresh.ID) {
 		t.Error("a retention time of zero deletes everything")

@@ -126,6 +126,11 @@ func (s *Server) reportNew(w http.ResponseWriter, r *Request) error {
 	}
 	if plan != nil {
 		fillPlan(form, *plan)
+		stored, err := s.planWhole(r, *plan)
+		if err != nil {
+			return err
+		}
+		form.Stored(stored, planShared)
 	}
 	// Another page can choose some of it: "/reports/new?type=changes&from=...".
 	for _, name := range []string{"scope", "own", "tag", "machine", "period", "from", "to", "when"} {
@@ -1147,11 +1152,42 @@ func (s *Server) reportCreate(w http.ResponseWriter, r *Request) error {
 	return s.reportSent(w, r, form, nil)
 }
 
+// planWhole is what the form of a planned report shows: what people decide about it, and
+// the template that it takes its parts from.
+func (s *Server) planWhole(r *Request, x core.ReportPlan) (url.Values, error) {
+	x.Enabled, x.NextRunAt, x.LastRunAt = false, time.Time{}, time.Time{} // each run changes two of them, and a button the first
+	if x.TemplateID == "" {
+		return wholeOf(x), nil
+	}
+	t, err := s.opts.Services.Reports.Template(r.Context(), r.Principal, x.TemplateID)
+	return wholeOf(x, t.Definition), err
+}
+
+var planShared = wholeShared("this planned report")
+
+// planSeen reports false, with the question in the form, when somebody else has changed
+// the plan since the page was made.
+func (s *Server) planSeen(r *Request, form *Form, x core.ReportPlan) (bool, error) {
+	stored, err := s.planWhole(r, x)
+	if err != nil {
+		return false, err
+	}
+	form.Lead = "Nothing was saved."
+	return form.Rebase(stored, planShared), nil
+}
+
 // reportSent does what the form asks for. plan is the planned report that is
 // changed, nil for a new report.
 func (s *Server) reportSent(w http.ResponseWriter, r *Request, form *Form, plan *core.ReportPlan) error {
 	if move(form) || form.Is("do", "preview") {
 		return s.reportForm(w, r, http.StatusOK, form, plan)
+	}
+	if plan != nil && !form.Is("do", "template") {
+		if ok, err := s.planSeen(r, form, *plan); err != nil {
+			return err
+		} else if !ok {
+			return s.reportForm(w, r, http.StatusConflict, form, plan)
+		}
 	}
 	ctx, p, reports := r.Context(), r.Principal, s.opts.Services.Reports
 	form.Lead = "Nothing was made yet."

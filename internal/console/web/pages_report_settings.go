@@ -2,6 +2,7 @@ package web
 
 import (
 	"errors"
+	"maps"
 	"net/http"
 	"net/url"
 	"strings"
@@ -30,16 +31,12 @@ func (s *Server) reportSettings(w http.ResponseWriter, r *Request) error {
 
 // reportSettingsForm shows the settings. form is nil for the stored ones.
 func (s *Server) reportSettingsForm(w http.ResponseWriter, r *Request, status int, form *Form) error {
-	links, linksErr := s.opts.Services.OwnReports.Settings(r.Context(), r.Principal)
-	if linksErr != nil && !errors.Is(linksErr, core.ErrNotImplemented) {
-		return linksErr
+	stored, has, err := s.reportValues(r)
+	if err != nil {
+		return err
 	}
 	if form == nil {
-		in, err := s.opts.Services.Reports.Settings(r.Context(), r.Principal)
-		if err != nil && !errors.Is(err, core.ErrNotImplemented) {
-			return err
-		}
-		form = NewForm(url.Values{"dom": {strings.Join(in.AttachmentDomains, ", ")}, "from": {links.From}, "label": {string(links.Handling)}})
+		form = NewForm(maps.Clone(stored)).Stored(stored, reportShared)
 	}
 	form.Name("dom", "attachment_domains", "the domains")
 	form.Name("rfrom", "from", "the name")
@@ -51,17 +48,40 @@ func (s *Server) reportSettingsForm(w http.ResponseWriter, r *Request, status in
 	if x := form.Get("label"); x != "" && !core.Handling(x).MayLeave(core.TLPAmberStrict) {
 		labels = append(labels, Option{Value: x, Text: core.Visible(x, core.MaxHandling)}) // a word of the organisation, set through the API
 	}
-	page := reportSettingsPage{Form: form, Days: s.opts.ReportDays, Links: linksErr == nil, Fields: fieldsOf(form,
+	page := reportSettingsPage{Form: form, Days: s.opts.ReportDays, Links: has, Fields: fieldsOf(form,
 		Field{ID: "dom", Label: "Allowed domains", Plain: true, Hint: "Separated by commas. Leave it empty to allow links only. At most 10 MB for each mail."},
 		Field{ID: "rlabel", Name: "label", Label: "Handling", Type: "select", Options: labels, Hint: "For a link that names no label."},
 		Field{ID: "rfrom", Name: "from", Label: "Who adds them", MaxLength: core.MaxTeamName, Autocomplete: "off", Hint: "This name stands beside the links on a finding."})}
 	return s.Render(w, r, status, "report-settings", titleOf(form, "Reports and mail"), page)
 }
 
+// reportValues are the stored settings as the form has them. links is false when this
+// console has no links to own reports.
+func (s *Server) reportValues(r *Request) (stored url.Values, links bool, err error) {
+	own, err := s.opts.Services.OwnReports.Settings(r.Context(), r.Principal)
+	if links = err == nil; err != nil && !errors.Is(err, core.ErrNotImplemented) {
+		return nil, false, err
+	}
+	in, err := s.opts.Services.Reports.Settings(r.Context(), r.Principal)
+	if err != nil && !errors.Is(err, core.ErrNotImplemented) {
+		return nil, false, err
+	}
+	return url.Values{"dom": {strings.Join(in.AttachmentDomains, ", ")}, "from": {own.From}, "label": {string(own.Handling)}}, links, nil
+}
+
+var reportShared = []Shared{{Key: "dom", Words: "the domains"}, {Key: "from", ID: "rfrom", Words: "the name"}, {Key: "label", ID: "rlabel", Words: "the label"}}
+
 func (s *Server) reportSettingsSave(w http.ResponseWriter, r *Request) error {
 	form, err := FormOf(r)
 	if err != nil {
 		return err
+	}
+	stored, _, err := s.reportValues(r)
+	if err != nil {
+		return err
+	}
+	if !form.Rebase(stored, reportShared) {
+		return s.reportSettingsForm(w, r, http.StatusConflict, form)
 	}
 	in := core.ReportSettings{AttachmentDomains: []string{}}
 	for _, d := range strings.FieldsFunc(strings.ToLower(form.Get("dom")), func(c rune) bool { return c == ',' || c == ';' || c == ' ' || c == '\n' || c == '\r' || c == '\t' }) {

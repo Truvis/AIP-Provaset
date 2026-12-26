@@ -108,6 +108,8 @@ type scanStep struct {
 	Work    *Work
 	Content int64
 	Plan    []Pair
+	// Planned is true when a schedule that is switched on takes the machine.
+	Planned bool
 	Ended   bool
 }
 
@@ -800,8 +802,12 @@ func (s *Server) stepScan(r *Request, m core.Machine) (*scanStep, error) {
 		case next[0].Tag != "":
 			why = "Because of the tag " + core.Visible(next[0].Tag, 60)
 		}
+		if next[0].NextRunAt.IsZero() {
+			why = "switched off, so somebody has to start its scans"
+		}
 		plan = []Pair{{Name: "Schedule", Text: core.Visible(next[0].Name, 80), Href: "/schedules/" + next[0].ScheduleID, Sub: why}}
 		if !next[0].NextRunAt.IsZero() {
+			x.Planned = true
 			plan = append(plan, Pair{Name: "Next run", Text: next[0].NextRunAt.UTC().Format("2 January, 15:04") + " UTC"})
 		}
 	}
@@ -848,7 +854,11 @@ func (s *Server) machineDone(w http.ResponseWriter, r *Request, m core.Machine) 
 		if next[0].Tag != "" {
 			why = ", because it has the tag " + core.Visible(next[0].Tag, 60)
 		}
-		page.Schedule = Segment{Text: core.Visible(next[0].Name, 80) + " takes it from now on" + why, Href: "/schedules/" + next[0].ScheduleID}
+		text := core.Visible(next[0].Name, 80) + " takes it from now on" + why
+		if next[0].NextRunAt.IsZero() {
+			text = core.Visible(next[0].Name, 80) + " would take it, but it is switched off. Its findings get older until somebody scans it."
+		}
+		page.Schedule = Segment{Text: text, Href: "/schedules/" + next[0].ScheduleID}
 	}
 	return s.Render(w, r, http.StatusOK, "machine-new-done", shortName(m.Name)+" is checked", page)
 }
@@ -860,6 +870,7 @@ func (s *Server) firstAnswer(ctx context.Context, r *Request, page *machineDoneP
 	if m.Versions != nil {
 		gap = m.Versions.Text()
 	}
+	gap = strings.TrimSpace(gap + " " + core.Visible(m.Containers.Text(), 600))
 	defer func() {
 		if gap != "" {
 			page.Answer = strings.TrimSpace(page.Answer + " " + gap)

@@ -212,7 +212,7 @@ func (t *deskTx) BoardMachines(ctx context.Context, tag, owner string, paused bo
 	for _, m := range w.machines {
 		if m.Enabled != paused && (tag == "" || hasTag(m, tag)) && (owner == "" || strings.EqualFold(m.Owner, owner)) {
 			_, bad := m.Issue(m.waiting)
-			rows[m.ID] = &core.BoardMachine{Machine: m.Ref(), Owner: m.Owner, OS: m.OS, Tags: m.Tags, Checked: !bad, Read: !m.LastGoodScanAt.IsZero(), Uncovered: m.VersionState.Open() || m.EndOfSupport != ""}
+			rows[m.ID] = &core.BoardMachine{Machine: m.Ref(), Owner: m.Owner, OS: m.OS, Tags: m.Tags, Checked: !bad, Read: !m.LastGoodScanAt.IsZero(), Uncovered: m.VersionState.Open() || m.EndOfSupport != "" || m.Containers.Open(), OldCode: len(m.OldPrograms) > 0, ReadLess: m.Access.Level == core.AccessReduced && len(m.Access.Lost) > 0}
 		}
 	}
 	for _, f := range w.findings {

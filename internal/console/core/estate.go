@@ -30,6 +30,8 @@ type DataState struct {
 	// the number of files that wait. It is 0 for a user who is no reviewer.
 	Review         bool `json:"review"`
 	ReviewsWaiting int  `json:"reviews_waiting"`
+	// Clock is set when the clock of the server does not fit what is stored.
+	Clock ClockDoubt `json:"clock,omitzero"`
 }
 
 // MachineMark is one machine in a picture of all machines.

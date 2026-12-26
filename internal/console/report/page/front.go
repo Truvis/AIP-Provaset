@@ -181,13 +181,16 @@ func (b *builder) short() []Short {
 		covers.Text = append(covers.Text, plain(". "+rest))
 	}
 	day, clock := b.longDay(d.AsOf), b.clock(d.AsOf)
-	shows := Short{Name: "Shows", Value: day, Text: text(plain(strings.TrimPrefix(clock, day+", "))), Of: []string{"State of", "Period"}}
+	shows := Short{Name: "Shows", Value: day, Text: text(plain(strings.TrimPrefix(clock, day+", "))), Of: []string{"State of", "Period", "Clock"}}
 	if d.Period != nil {
 		shows.Value = b.span()
 		if b.longDay(b.lastDay()) == day {
 			clock = "the last day, " + strings.TrimPrefix(clock, day+", ")
 		}
 		shows.Text = text(plain(count(b.periodDays(), "day") + ". State of " + clock))
+	}
+	if says := b.clockDoubt(); says != "" {
+		shows.Text = append(shows.Text, plain(". "), attend(says))
 	}
 	checked := Short{Name: "Checked", Value: num(m.Checked) + " of " + num(m.InScope), Of: []string{"Machines"}}
 	if _, says, ok := strings.Cut(b.machineSentence(), " checked"); ok {

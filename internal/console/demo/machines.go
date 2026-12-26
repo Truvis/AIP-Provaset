@@ -41,6 +41,7 @@ func (w *World) matchMachine(m *machine, q core.MachineFilter) bool {
 		(q.Access == "" || q.Access == m.Access.Level) && (q.ErrorKind == "" || q.ErrorKind == m.Access.ErrorKind) && (q.LostFact == "" || slices.Contains(m.Access.Lost, q.LostFact)) &&
 		(!q.ReadLess || len(m.Access.Lost) > 0) &&
 		(!q.WaitsForRestart || len(m.OldPrograms) > 0) &&
+		q.Containers.Match(m.Containers) && (q.Versions == "" || q.Versions == m.VersionState) && (q.Unsupported == nil || *q.Unsupported == (m.EndOfSupport != "")) &&
 		(q.Problem == "" || q.Problem == core.ProblemNeverScanned && m.LastGoodScanAt.IsZero() || q.Problem == core.ProblemLastFailed && m.LastError != "") &&
 		(q.Trouble == "" || q.Trouble == core.TroubleOf(m.Machine)) && (q.Checked == nil || m.Enabled && *q.Checked == (core.TroubleOf(m.Machine) == core.TroubleNone)) &&
 		(!q.NoOwner || m.Owner == "") && (!q.NoTag || len(m.Tags) == 0) && (!q.NoOS || m.OS == "") && (q.OS == "" || q.OS == m.OS) &&

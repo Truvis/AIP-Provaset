@@ -343,10 +343,12 @@ func (t *tx) ContentOfFacts(ctx context.Context) ([]int64, error) {
 	return all(ctx, t, func(row scanner) (n int64, err error) { return n, row.Scan(&n) }, "SELECT DISTINCT content_version FROM run_logs WHERE facts IS NOT NULL ORDER BY content_version DESC")
 }
 
+// LogWatches leaves out what ends later than anybody can choose: a clock that ran ahead
+// began it, and it would write everything down for weeks.
 func (t *tx) LogWatches(ctx context.Context, when time.Time) ([]core.LogWatch, error) {
 	return all(ctx, t, func(row scanner) (w core.LogWatch, err error) {
 		return w, row.Scan(&w.Machine.ID, &w.Machine.Name, at{&w.Until}, fromJSON{&w.By})
-	}, "SELECT m.id, m.name, e.until, e.asked_by FROM log_everything e JOIN machines m ON m.id = e.machine_id WHERE e.until > ? AND m.removed_at = 0 ORDER BY m.name, m.id", ms(when))
+	}, "SELECT m.id, m.name, e.until, e.asked_by FROM log_everything e JOIN machines m ON m.id = e.machine_id WHERE e.until > ? AND e.until <= ? AND m.removed_at = 0 ORDER BY m.name, m.id", ms(when), ms(when.Add(core.MaxEverything+core.ClockSlack)))
 }
 
 func (t *tx) SetLogWatch(ctx context.Context, w core.LogWatch) error {

@@ -549,8 +549,8 @@ func (t *tx) BoardMachines(ctx context.Context, tag, owner string, paused bool) 
 	used, not := kevOfFacet+" = 1", kevOfFacet+" = 0"
 	safe := facetVerdictNumber(model.VerdictAffectedNotExposed)
 	return all(ctx, t, func(row scanner) (m core.BoardMachine, err error) {
-		return m, row.Scan(&m.Machine.ID, &m.Machine.Name, &m.Owner, &m.OS, names{&m.Tags}, &m.Checked, &m.Read, &m.Uncovered, &m.ExposedUsed, &m.Exposed, &m.VersionUsed, &m.Version, &m.Undecided, &m.NotExposed)
-	}, `SELECT m.id, m.name, m.owner, m.os, (SELECT json_group_array(tag ORDER BY tag) FROM machine_tags WHERE machine = m.seq), NOT (`+t.notChecked()+`), m.last_good_scan_at > 0, m.version_state NOT IN ('', 'full') OR m.end_of_support != '',
+		return m, row.Scan(&m.Machine.ID, &m.Machine.Name, &m.Owner, &m.OS, names{&m.Tags}, &m.Checked, &m.Read, &m.Uncovered, &m.OldCode, &m.ReadLess, &m.ExposedUsed, &m.Exposed, &m.VersionUsed, &m.Version, &m.Undecided, &m.NotExposed)
+	}, `SELECT m.id, m.name, m.owner, m.os, (SELECT json_group_array(tag ORDER BY tag) FROM machine_tags WHERE machine = m.seq), NOT (`+t.notChecked()+`), m.last_good_scan_at > 0, `+uncovered+`, m.old_programs_json != '', m.access_level = 'reduced' AND m.lost_json != '[]',
 			coalesce(n.a, 0), coalesce(n.b, 0), coalesce(n.c, 0), coalesce(n.d, 0), coalesce(n.e, 0), coalesce(n.g, 0)
 		FROM machines m LEFT JOIN (SELECT f.machine, `+sum(exposedFacet+" AND "+used)+` AS a, `+sum(exposedFacet+" AND "+not)+` AS b, `+sum(versionFacet+" AND "+used)+` AS c, `+sum(versionFacet+" AND "+not)+` AS d,
 				`+sum("f.facet < 288 AND f.facet / 72 != "+safe)+` AS e, `+sum("f.facet / 72 = "+safe)+` AS g FROM `+n.from+` GROUP BY f.machine) n ON n.machine = m.seq`+where.where()+` ORDER BY m.name, m.id`, append(slices.Clone(n.args), where.args...)...)

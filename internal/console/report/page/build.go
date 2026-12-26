@@ -392,6 +392,9 @@ func (b *builder) about() Section {
 		add("Prepared for", plain(x))
 	}
 	add("State of", plain(b.clock(d.AsOf)))
+	if says := b.clockDoubt(); says != "" {
+		add("Clock", attend(says))
+	}
 	if d.Period != nil {
 		add("Period", plain(b.span()+", "+count(b.periodDays(), "day")))
 	}
@@ -418,6 +421,19 @@ func (b *builder) about() Section {
 		add("Below the title", plain("A note of the sender. No scan says this"))
 	}
 	return Section{Key: core.SectionAbout, Name: "About this report", Blocks: []Block{f}}
+}
+
+// clockDoubt says that the clock of the server did not fit what was stored, so that the
+// ages and the dates of the report can be wrong.
+func (b *builder) clockDoubt() string {
+	switch c := b.doc.Clock; {
+	case c.Now.IsZero():
+		return ""
+	case c.Jump:
+		return "The clock of the server went on by " + count(int(c.Now.Sub(c.Other)/(24*time.Hour)), "day") + " while nothing ran there, or it is wrong"
+	default:
+		return "The clock of the server was wrong: something there is from " + b.longDay(c.Other)
+	}
 }
 
 // ownText is the remark on every text that somebody wrote for the report.
@@ -673,12 +689,16 @@ func (b *builder) limits() Section {
 	if c.Known {
 		first = "It covers the machines named above, at the times named above, with the detections of content version " + num64(c.Version) + ". That content holds " + count(c.Loaded, "detection") + ". "
 	}
+	own := " A container that was added as a machine of its own is checked there."
+	if b.kind == core.ReportExecutive { // it has two pages, and the first one says the number of detections and on how many machines containers run
+		first, own = "It covers the machines named above, at the times named above. ", ""
+	}
 	p := func(spans ...Span) Block { return Para{Look: Limit, Spans: spans} }
 	if b.doc.Brief != nil {
 		return b.briefLimits(p)
 	}
 	return Section{Key: core.SectionLimits, Name: "What this report cannot tell", Blocks: []Block{
-		p(plain(first), strong("A flaw without a detection is not found"), plain(", and this report does not say so for each flaw.")),
+		p(plain(first), strong("A flaw without a detection is not found"), plain(", and this report does not say so for each flaw. "), strong("The software inside of containers is not in it."), plain(own)),
 		p(strong("A machine that was not checked is not a machine without findings."), plain(fmt.Sprintf(" A machine counts as checked when its last scan worked and is at most %d days old.", frozen.CheckedDays))),
 		p(plain("\u201cFirst seen\u201d is when " + brand.Name + " first saw a finding, not when the flaw appeared. \u201cClosed\u201d is when a later scan no longer found it, not when the update was installed.")),
 		p(plain("This report is not a certificate, not an attestation and not a statement of compliance with any standard.")),
@@ -726,25 +746,28 @@ func (b *builder) notCheckedTail() string {
 }
 
 // versionTail says that flaws can be missing because the version data does not
-// cover a checked machine, and that an update is no end while the old program
-// runs. "" when there is nothing of both.
+// cover a checked machine or because containers run there, and that an update is
+// no end while the old program runs. "" when there is nothing of it.
 func (b *builder) versionTail() string {
 	m := b.doc.Machines
-	restart := ""
+	rest := ""
 	if m.Restart > 0 {
-		restart = "On " + count(m.Restart, "machine") + " a program runs since before its update or removal, so the old code is still there."
+		rest = "On " + count(m.Restart, "machine") + " a program runs since before its update or removal, so the old code is still there."
 	}
 	if web := core.UndecidedText(m.Undecided); web != "" {
-		restart = strings.TrimSpace(web + " " + restart)
+		rest = strings.TrimSpace(web + " " + rest)
+	}
+	if m.Containers > 0 {
+		rest = strings.TrimSpace("Containers run, or may run, on " + count(m.Containers, "checked machine") + ". The scans did not look into them. " + rest)
 	}
 	gaps := m.VersionGaps - m.Undecided
 	if gaps == 0 {
-		return restart
+		return rest
 	}
 	var why []string
 	if m.NoVersionData > 0 {
 		if gaps == 1 {
-			return strings.TrimSpace("There is no version data for the system of 1 checked machine. Flaws can be missing there. " + restart)
+			return strings.TrimSpace("There is no version data for the system of 1 checked machine. Flaws can be missing there. " + rest)
 		}
 		why = append(why, "for "+num(m.NoVersionData)+" there is none")
 	}
@@ -752,13 +775,13 @@ func (b *builder) versionTail() string {
 		why = append(why, "the packages of "+num(m.Unread)+" could not be read")
 	}
 	if m.Unsupported > 0 {
-		why = append(why, num(m.Unsupported)+" "+is(m.Unsupported, "gets", "get")+" no security fixes any more")
+		why = append(why, num(m.Unsupported)+" "+is(m.Unsupported, "gets", "get")+" no security fixes for everybody any more")
 	}
 	out := "The version data does not cover " + count(gaps, "checked machine") + " in full"
 	if len(why) > 0 {
 		out += ": " + strings.Join(why, ", ")
 	}
-	return strings.TrimSpace(out + ". Flaws can be missing there. " + restart)
+	return strings.TrimSpace(out + ". Flaws can be missing there. " + rest)
 }
 
 func (b *builder) versionTailAfter() string {

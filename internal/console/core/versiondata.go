@@ -3,6 +3,7 @@ package core
 import (
 	"cmp"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -109,23 +110,56 @@ func (v VersionCheck) Text() string {
 			text = "The release of the system could not be read, so nothing was compared with the version data."
 		}
 		if v.EndOfSupport != "" {
-			text += " There have been no security fixes for " + platform + " since " + v.EndOfSupport + "."
+			text += " There have been no security fixes for everybody for " + platform + " since " + v.EndOfSupport + "."
 		}
 		return text
 	case v.State == VersionNone:
 		text := "The content has no version data for " + platform + ". Only single detections were checked."
 		if v.EndOfSupport != "" {
-			text += " It has had no security fixes since " + v.EndOfSupport + "."
+			text += " It has had no security fixes for everybody since " + v.EndOfSupport + "."
 		}
 		return text
 	case v.EndOfSupport != "":
-		return "There have been no security fixes for " + platform + " since " + v.EndOfSupport + ". Later flaws are often not in the feeds."
-	case v.State == VersionPartial && v.NotCheckedN > 0:
-		return Plural(v.NotCheckedN, "installed package", "installed packages") + " could not be compared with the version data."
+		return "There have been no security fixes for everybody for " + platform + " since " + v.EndOfSupport + ". Later flaws are often not in the feeds."
 	case v.State == VersionPartial:
-		return "The version data covers this system only in part."
+		return v.gap()
 	}
 	return ""
+}
+
+// notCompared is the sentence of the scanner that only counts what NotChecked names. A
+// report that an older one has written says "row data".
+var notCompared = regexp.MustCompile(` installed package\(s\) could not be compared with the (version|row) data$`)
+
+// gap says what the version data leaves open on a system that it covers. A list of
+// machines has the state alone, and the page of one has the names and the reasons.
+func (v VersionCheck) gap() string {
+	const named = 5
+	say := "The version data covers this system only in part."
+	if v.NotCheckedN > 0 {
+		say = Plural(v.NotCheckedN, "installed package", "installed packages") + " could not be compared with the version data"
+		var names []string
+		for _, n := range v.NotChecked[:min(len(v.NotChecked), named)] {
+			names = append(names, n.Package)
+		}
+		if k := len(names); k > 0 && v.NotCheckedN > k {
+			say += ": " + strings.Join(names, ", ") + fmt.Sprintf(" and %d more", v.NotCheckedN-k)
+		} else if k > 1 {
+			say += ": " + strings.Join(names[:k-1], ", ") + " and " + names[k-1]
+		} else if k == 1 {
+			say += ": " + names[0]
+		}
+		say += "."
+		if len(v.NotChecked) > 0 {
+			say += " About " + v.NotChecked[0].Package + ": " + strings.TrimSuffix(v.NotChecked[0].Reason, ".") + "."
+		}
+	}
+	for _, r := range v.Reasons {
+		if !notCompared.MatchString(r) && len(r) > 0 && len(say) < 1200 {
+			say += " " + strings.ToUpper(r[:1]) + strings.TrimSuffix(r[1:], ".") + "."
+		}
+	}
+	return say
 }
 
 // VersionCheckOf reads it from the entry of a machine in a scan report.
@@ -166,16 +200,23 @@ func VersionCheckOf(tr *model.TargetReport, bundles []model.BundleInfo) VersionC
 		}
 	}
 	if d != nil {
-		v.NotCheckedN = len(d.NotChecked)
-		for _, n := range d.NotChecked[:min(len(d.NotChecked), MaxNotChecked)] {
-			v.NotChecked = append(v.NotChecked, model.NotChecked{Package: Visible(n.Package, 200), Reason: Visible(n.Reason, 400)})
+		for _, n := range d.NotChecked {
+			if n.Package == model.RunningContainers {
+				continue // Machine.Containers has them. No version data is about them
+			}
+			if v.NotCheckedN++; v.NotCheckedN <= MaxNotChecked {
+				v.NotChecked = append(v.NotChecked, model.NotChecked{Package: Visible(n.Package, 200), Reason: Visible(n.Reason, 400)})
+			}
 		}
 	}
+	open := 0
 	for _, s := range tr.Incomplete {
-		if len(v.Reasons) == maxVersionReasons {
-			break
+		if s == tr.Containers.Gap() {
+			continue
 		}
-		v.Reasons = append(v.Reasons, Visible(s, 500))
+		if open++; open <= maxVersionReasons {
+			v.Reasons = append(v.Reasons, Visible(s, 500))
+		}
 	}
 	for i := range tr.Findings {
 		if f := &tr.Findings[i]; f.Kind == model.FindingPlatform {
@@ -184,7 +225,6 @@ func VersionCheckOf(tr *model.TargetReport, bundles []model.BundleInfo) VersionC
 	}
 	// The end of support has a finding and a field of its own. Every other
 	// sentence means that something was not compared.
-	open := len(tr.Incomplete)
 	if v.EndOfSupport != "" {
 		open--
 	}
@@ -196,9 +236,12 @@ func VersionCheckOf(tr *model.TargetReport, bundles []model.BundleInfo) VersionC
 
 // endOfSupport reads the day from the finding about the release.
 func endOfSupport(f *model.Finding) string {
-	if _, day, ok := strings.Cut(f.Title, " since "); ok {
-		if _, err := time.Parse(time.DateOnly, day); err == nil {
-			return day
+	for _, text := range f.Notes {
+		if _, rest, ok := strings.Cut(text, " since "); ok {
+			day := rest[:min(len(rest), len(time.DateOnly))]
+			if _, err := time.Parse(time.DateOnly, day); err == nil {
+				return day
+			}
 		}
 	}
 	return "an earlier day"
@@ -377,7 +420,7 @@ func VersionDataText(h MachineHealth) string {
 		n    int
 		text string
 	}{{h.NoVersionData, "without version data for the system"}, {h.UnreadPackages, "with a package list or a release that could not be read"}, {h.Unsupported, "on a release without security fixes"},
-		{h.PartVersionData, "with packages that could not be compared"}} {
+		{h.PartVersionData, "that the version data covers only in part"}} {
 		if x.n > 0 {
 			parts = append(parts, fmt.Sprintf("%s %s", Plural(x.n, "machine", "machines"), x.text))
 		}
@@ -395,4 +438,18 @@ func UndecidedText(n int) string {
 		return "1 web address shows no version that every detection could compare, so its flaws are not known."
 	}
 	return Plural(n, "", "web addresses") + " show no version that every detection could compare, so their flaws are not known."
+}
+
+// ContainersOf returns the containers on a machine from its entry in a scan report:
+// a count of 0 when the scan has looked and found none, and nil when nobody looked, as
+// for a web address.
+func ContainersOf(tr *model.TargetReport) *model.Containers {
+	if tr == nil || tr.Error != "" || tr.Containers == nil {
+		return nil
+	}
+	c := *tr.Containers
+	if c.Unknown = Visible(c.Unknown, 400); c.Engines == nil {
+		c.Engines = []model.ContainerEngine{} // a list in JSON
+	}
+	return &c
 }

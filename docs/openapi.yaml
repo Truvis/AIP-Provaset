@@ -220,12 +220,17 @@ paths:
             type: string
         - name: versions
           in: query
-          description: full, partial or none, how far the version data covers the machine
+          description: 'how far the version data covers the machine: full, partial or none, unread where the packages could not be read, or undecided for a web server that shows no version'
           schema:
             type: string
         - name: unsupported
           in: query
-          description: true for machines whose release gets no security fixes any more
+          description: true for machines whose release gets no security fixes for everybody any more
+          schema:
+            type: string
+        - name: containers
+          in: query
+          description: running for machines on which containers run, into which the scans did not look, or unknown where nobody knows whether any run
           schema:
             type: string
         - name: trouble
@@ -1013,7 +1018,7 @@ paths:
             type: string
         - name: fix_kind
           in: query
-          description: update, subscription, setting, restart, release, no_fix, other_build, disputed or unknown. Repeat it for several
+          description: update, subscription, setting, restart, release, no_fix, other_build, newer_version, live_patch, disputed or unknown. Repeat it for several
           schema:
             type: array
             items:
@@ -1347,7 +1352,7 @@ paths:
             type: string
         - name: fix_kind
           in: query
-          description: update, subscription, setting, restart, release, no_fix, other_build, disputed or unknown. Repeat it for several
+          description: update, subscription, setting, restart, release, no_fix, other_build, newer_version, live_patch, disputed or unknown. Repeat it for several
           schema:
             type: array
             items:
@@ -1692,7 +1697,7 @@ paths:
             type: string
         - name: fix_kind
           in: query
-          description: update, subscription, setting, restart, release, no_fix, other_build, disputed or unknown. Repeat it for several
+          description: update, subscription, setting, restart, release, no_fix, other_build, newer_version, live_patch, disputed or unknown. Repeat it for several
           schema:
             type: array
             items:
@@ -1996,7 +2001,7 @@ paths:
             type: string
         - name: fix_kind
           in: query
-          description: update, subscription, setting, restart, release, no_fix, other_build, disputed or unknown. Repeat it for several
+          description: update, subscription, setting, restart, release, no_fix, other_build, newer_version, live_patch, disputed or unknown. Repeat it for several
           schema:
             type: array
             items:
@@ -4300,7 +4305,7 @@ paths:
             type: string
         - name: fix_kind
           in: query
-          description: update, subscription, setting, restart, release, no_fix, other_build, disputed or unknown. Repeat it for several
+          description: update, subscription, setting, restart, release, no_fix, other_build, newer_version, live_patch, disputed or unknown. Repeat it for several
           schema:
             type: array
             items:
@@ -8248,6 +8253,7 @@ components:
         - from
         - to
         - total
+        - later
         - kinds
         - scan_kinds
         - problems
@@ -8268,6 +8274,8 @@ components:
           type: string
           format: date-time
         total:
+          type: integer
+        later:
           type: integer
         kinds:
           type: object
@@ -8329,6 +8337,8 @@ components:
           type: string
         subscription:
           type: string
+        installed_is_higher:
+          type: boolean
     AnswerBlock:
       type: object
       required:
@@ -8344,7 +8354,10 @@ components:
         - used_not_checked
         - exposed_not_checked
         - uncovered
+        - old_code
+        - read_less
         - content_stale
+        - content_files
       properties:
         case:
           type: string
@@ -8379,8 +8392,14 @@ components:
           type: integer
         uncovered:
           type: integer
+        old_code:
+          type: integer
+        read_less:
+          type: integer
         content_stale:
           type: boolean
+        content_files:
+          type: integer
     AnswerBody:
       type: object
       properties:
@@ -9873,6 +9892,17 @@ components:
       properties:
         changed:
           type: integer
+    ClockDoubt:
+      type: object
+      properties:
+        now:
+          type: string
+          format: date-time
+        other:
+          type: string
+          format: date-time
+        jump:
+          type: boolean
     ClosedBlock:
       type: object
       required:
@@ -10120,6 +10150,30 @@ components:
           format: date-time
         left:
           type: integer
+    ContainerEngine:
+      type: object
+      required:
+        - name
+        - count
+      properties:
+        name:
+          type: string
+        count:
+          type: integer
+    Containers:
+      type: object
+      required:
+        - count
+        - engines
+      properties:
+        count:
+          type: integer
+        engines:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContainerEngine'
+        unknown:
+          type: string
     ContentBlock:
       type: object
       required:
@@ -10634,6 +10688,8 @@ components:
           type: boolean
         reviews_waiting:
           type: integer
+        clock:
+          $ref: '#/components/schemas/ClockDoubt'
     DecisionsBlock:
       type: object
       required:
@@ -11158,6 +11214,11 @@ components:
           type: string
         fault:
           type: string
+          enum:
+            - patched
+            - condition
+            - wrong_value
+            - other
         ticket_url:
           type: string
         created_by:
@@ -11243,6 +11304,11 @@ components:
           type: string
         fault:
           type: string
+          enum:
+            - patched
+            - condition
+            - wrong_value
+            - other
         ticket_url:
           type: string
     ExceptionExtension:
@@ -11439,6 +11505,10 @@ components:
           type: object
           additionalProperties:
             $ref: '#/components/schemas/PkgFact'
+        snaps:
+          type: array
+          items:
+            type: string
         unit:
           type: object
           additionalProperties:
@@ -12170,6 +12240,8 @@ components:
             - release
             - no_fix
             - other_build
+            - newer_version
+            - live_patch
             - unread
             - disputed
             - unknown
@@ -12207,6 +12279,8 @@ components:
             - release
             - no_fix
             - other_build
+            - newer_version
+            - live_patch
             - unread
             - disputed
             - unknown
@@ -12669,6 +12743,8 @@ components:
             - release
             - no_fix
             - other_build
+            - newer_version
+            - live_patch
             - unread
             - disputed
             - unknown
@@ -12824,12 +12900,34 @@ components:
           anyOf:
             - type: boolean
             - type: "null"
+        installed:
+          type: array
+          items:
+            $ref: '#/components/schemas/KernelImage'
+        live_patches:
+          type: array
+          items:
+            type: string
         args:
           type: object
           additionalProperties:
             type: array
             items:
               type: string
+    KernelImage:
+      type: object
+      required:
+        - package
+        - version
+      properties:
+        package:
+          type: string
+        version:
+          type: string
+        source:
+          type: string
+        vendor:
+          type: string
     KmodFact:
       type: object
       properties:
@@ -13548,6 +13646,10 @@ components:
           anyOf:
             - $ref: '#/components/schemas/VersionCheck'
             - type: "null"
+        containers:
+          anyOf:
+            - $ref: '#/components/schemas/Containers'
+            - type: "null"
         created_by:
           $ref: '#/components/schemas/Actor'
         created_at:
@@ -13759,6 +13861,8 @@ components:
         fixed:
           type: string
         from:
+          type: string
+        subscription:
           type: string
         verdict:
           type: string
@@ -16311,6 +16415,10 @@ components:
             - type: "null"
         version_state:
           type: string
+        containers:
+          anyOf:
+            - $ref: '#/components/schemas/Containers'
+            - type: "null"
         started_at:
           type: string
           format: date-time

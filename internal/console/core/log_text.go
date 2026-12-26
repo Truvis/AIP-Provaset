@@ -427,6 +427,9 @@ func LogText(e *model.TraceEvent) (text, code string) {
 		code = comparison(e)
 		switch e.Result {
 		case string(model.ApplicabilityAffected):
+			if e.Basis == model.TraceSubscription {
+				return about + ": the installed version has it, and the fix is for subscribers only", code
+			}
 			return about + ": the installed version has it", code
 		case string(model.ApplicabilityNotAffected):
 			if e.Basis == string(model.StatusNotAffected) {

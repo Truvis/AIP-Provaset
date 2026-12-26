@@ -188,6 +188,10 @@ type ActivityPage struct {
 	From  time.Time `json:"from"`
 	To    time.Time `json:"to"`
 	Total int       `json:"total"`
+	// Later counts the entries whose time is still to come. They were made while the clock
+	// of the server ran ahead and are in no period that ends now, whatever the filter is.
+	// It is 0 for a period with an end of its own.
+	Later int `json:"later"`
 	// The other numbers are those of the whole period, so that a filter can be
 	// chosen by them. They count entries, not findings.
 	Kinds     map[ActivityKind]int     `json:"kinds"`

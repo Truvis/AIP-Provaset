@@ -3,7 +3,7 @@
   "content_version": 42,
   "generated_at": "2026-12-24T00:00:00Z",
   "expires_at": "2027-01-07T00:00:00Z",
-  "min_engine": "0.4.0",
+  "min_engine": "0.5.0",
   "entries": [],
   "bundles": [
     {

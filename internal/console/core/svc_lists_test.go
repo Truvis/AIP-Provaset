@@ -170,6 +170,10 @@ func TestExportsOfLists(t *testing.T) {
 	}
 	a := l.machine("=cmd()", "web")
 	l.scanned(a, "d")
+	l.update(func(tx core.Tx) error {
+		return tx.MarkScanned(bg, a.ID, core.ScanMark{At: l.now(), Access: core.AccessState{Level: core.AccessFull}, Versions: core.VersionCheck{State: core.VersionNone},
+			Containers: &model.Containers{Count: 4, Engines: []model.ContainerEngine{{Name: model.EnginePodman, Count: 4}}}})
+	})
 	var out bytes.Buffer
 	begun := 0
 	n, err := l.machines.Export(bg, viewer, core.MachineFilter{}, core.ExportOptions{Format: core.ExportCSV, Begin: func(rows int) { begun = rows }}, &out)
@@ -179,6 +183,13 @@ func TestExportsOfLists(t *testing.T) {
 	}
 	if !slices.ContainsFunc(rows, func(r []string) bool { return r[0] == "'=cmd()" }) {
 		t.Error("a cell that a program would run is written as it is")
+	}
+	// The file says what the page of the machine says about what was left out.
+	gap, holds := slices.Index(rows[0], "version_gap"), slices.Index(rows[0], "containers")
+	if gap < 0 || holds < 0 || !slices.ContainsFunc(rows, func(r []string) bool {
+		return strings.HasPrefix(r[gap], "The content has no version data") && r[holds] == "4 containers run here (Podman). This scan did not look into them."
+	}) {
+		t.Errorf("%q: nothing about what was left out", rows[0])
 	}
 	if e := l.audited(viewer, core.ActionMachineExport); e.Details["rows"] != "204" || e.Details["format"] != "csv" {
 		t.Errorf("%+v", e.Details)

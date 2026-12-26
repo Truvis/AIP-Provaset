@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"net/http"
 	"net/url"
 	"slices"
@@ -143,13 +144,27 @@ func (s *Server) teamPage(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
-	// The name of the team always counts as an owner and is not said twice.
+	return s.teamForm(w, r, http.StatusOK, NewForm(teamValues(t)).Stored(teamValues(t), teamShared(t)), t)
+}
+
+// teamValues is a team as the form has it. The name of the team always counts as an
+// owner and is not said twice.
+func teamValues(t core.Team) url.Values {
 	owners := slices.DeleteFunc(slices.Clone(t.Owners), func(o string) bool { return strings.EqualFold(o, t.Name) })
 	v := url.Values{"tname": {t.Name}, "towner": {strings.Join(owners, ", ")}, "ttags": {strings.Join(t.Tags, ", ")}, "tdest": {t.Destination}}
 	for _, p := range t.Members {
 		v.Add("member", p.ID)
 	}
-	return s.teamForm(w, r, http.StatusOK, NewForm(v), t)
+	return v
+}
+
+func teamShared(t core.Team) []Shared {
+	var names []string
+	for _, p := range t.Members {
+		names = append(names, nameOf(p))
+	}
+	return []Shared{{Key: "tname", Words: "the name"}, {Key: "member", ID: "members", Words: "the members", Box: true, Now: cmp.Or(strings.Join(names, ", "), "nobody")}, {Key: "towner", Words: "the owners"}, {Key: "ttags", Words: "the tags"},
+		{Key: "tdest", Words: "the destination", Now: map[bool]string{true: "none", false: "another one"}[t.Destination == ""]}}
 }
 
 // teamForm shows one team. One without an id is new.
@@ -266,6 +281,9 @@ func (s *Server) teamChange(w http.ResponseWriter, r *Request) error {
 		return err
 	}
 	form.Lead = "The team was not changed."
+	if !form.Rebase(teamValues(t), teamShared(t)) {
+		return s.teamForm(w, r, http.StatusConflict, form, t)
+	}
 	now, err := s.opts.Services.Teams.Update(r.Context(), r.Principal, t.ID, teamInput(form))
 	if form.Refuse(taken(err, "name")) {
 		return s.teamForm(w, r, statusOf(err), form, t)

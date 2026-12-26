@@ -198,6 +198,7 @@ func parseKV(data []byte, format string) (map[string][]string, error) {
 		if err != nil {
 			return nil, err
 		}
+		tokens = scrubTokens(key, tokens)
 		if model.SecretKey(key) && len(tokens) > 0 && !(len(tokens) == 1 && model.PlainSetting(tokens[0])) {
 			tokens = []string{Redacted}
 		}
@@ -249,6 +250,24 @@ func stripTrailingComment(line string) string {
 	return line
 }
 
+// scrubTokens removes credentials that stand inside of the value of a key, as scrub does
+// for the settings of a program.
+func scrubTokens(key string, tokens []string) []string {
+	if len(tokens) == 0 {
+		return tokens
+	}
+	out := scrub(key, model.Setting{Value: strings.Join(tokens, " "), Args: tokens}).Args
+	for i := range out {
+		switch {
+		case key == "setenv": // of sshd
+			out[i] = scrubSSHD(key, out[i])
+		case i > 0 && (key == "machine" || key == "default") && strings.EqualFold(tokens[i-1], "password"):
+			out[i] = Redacted // auth.conf of apt, and .netrc
+		}
+	}
+	return out
+}
+
 // kvTokens splits a value on white space and commas and drops quote
 // characters at the ends of each token.
 func kvTokens(value string) ([]string, error) {
@@ -264,7 +283,7 @@ func kvTokens(value string) ([]string, error) {
 		if len(f) > maxKVTokenLen {
 			return nil, fmt.Errorf("a value is longer than %d bytes: %w", maxKVTokenLen, ErrTooLarge)
 		}
-		tokens = append(tokens, redactURLPassword(f))
+		tokens = append(tokens, f)
 	}
 	if len(tokens) > maxKVTokens {
 		return nil, fmt.Errorf("a key has more than %d values: %w", maxKVTokens, ErrTooLarge)

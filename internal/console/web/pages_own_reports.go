@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
 	"io"
 	"net/http"
@@ -202,6 +203,11 @@ func (s *Server) ownReportEdit(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
+	return s.ownReportForm(w, r, http.StatusOK, NewForm(ownReportValues(x)).Stored(ownReportValues(x), ownReportShared(x)), x.ID)
+}
+
+// ownReportValues is a link as the form has it.
+func ownReportValues(x core.OwnReport) url.Values {
 	v := url.Values{"title": {x.Title}, "url": {x.URL}, "kind": {string(x.Kind)}, "owner": {x.Owner}, "summary": {x.Summary}, "for": {string(x.TargetKind)}}
 	if !x.Day.IsZero() {
 		v.Set("day", isoDate(x.Day))
@@ -211,7 +217,14 @@ func (s *Server) ownReportEdit(w http.ResponseWriter, r *Request) error {
 	}
 	v.Set(map[core.LinkTarget]string{core.LinkCVE: "cves", core.LinkProduct: "product", core.LinkTag: "tag", core.LinkTechnique: "technique"}[x.TargetKind], x.Target)
 	setHandling(v, x.Handling)
-	return s.ownReportForm(w, r, http.StatusOK, NewForm(v), x.ID)
+	return v
+}
+
+func ownReportShared(x core.OwnReport) []Shared {
+	now := cmp.Or(core.Visible(x.Target, 60), "another one")
+	return []Shared{{Key: "title", ID: "ltitle", Words: "the title"}, {Key: "url", ID: "lurl", Words: "the address"}, {Key: "kind", Words: "the kind", Now: linkKindNames[x.Kind]}, {Key: "owner", ID: "lowner", Words: "the owner"}, {Key: "summary", ID: "lsummary", Words: "the summary"},
+		{Key: "day", ID: "lday", Words: "the day"}, {Key: "review", ID: "lreview", Words: "the day to read it again"}, {Key: "for", Words: "what it is for", Now: now}, {Key: "cves", ID: "lcves", Words: "the flaw"}, {Key: "product", ID: "lproduct", Words: "the package"}, {Key: "tag", ID: "ltag", Words: "the tag"},
+		{Key: "technique", ID: "ltechnique", Words: "the technique"}, {Key: "handling", Words: "the handling", Now: cmp.Or(core.Visible(string(x.Handling), 40), "no label")}, {Key: "word", ID: "lword", Words: "the word"}}
 }
 
 // ownReportForm shows the form. id is "" for a new link.
@@ -340,12 +353,17 @@ func (s *Server) ownReportSave(w http.ResponseWriter, r *Request, id string) err
 	if form.Lead = "The link was not added."; id != "" {
 		form.Lead = "The link was not changed."
 	}
-	in, err := ownReportInput(form)
-	if err == nil && id != "" {
-		x, err := s.opts.Services.OwnReports.Get(r.Context(), r.Principal, id)
-		if err != nil {
+	var x core.OwnReport
+	if id != "" {
+		if x, err = s.opts.Services.OwnReports.Get(r.Context(), r.Principal, id); err != nil {
 			return err
 		}
+		if !form.Rebase(ownReportValues(x), ownReportShared(x)) {
+			return s.ownReportForm(w, r, http.StatusConflict, form, id)
+		}
+	}
+	in, err := ownReportInput(form)
+	if err == nil && id != "" {
 		// Its name in another system is no field of the page and stays.
 		in = in[:1]
 		in[0].ID, in[0].ExternalID = id, x.ExternalID

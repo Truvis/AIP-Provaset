@@ -208,7 +208,7 @@ var reportParts = map[string]CustomPart{
 // machineListColumns are the columns of a list of machines.
 var machineListColumns = []string{
 	"machine_id", "machine", "address", "access_kind", "platform", "tags", "owner", "importance", "state", "last_scan_at", "last_good_scan_at", "reason", "access_level", "facts_not_read", "facts_lost", "access_since",
-	"detections_evaluated", "detections_failed", "detections_not_run", "added_at", "open_findings", "version_data", "end_of_support", "version_gap",
+	"detections_evaluated", "detections_failed", "detections_not_run", "added_at", "open_findings", "version_data", "end_of_support", "version_gap", "waits_for_restart", "containers",
 }
 
 func init() {
@@ -282,7 +282,7 @@ func ReportColumnLabel(name string) string {
 		"opened_at": "Open since", "first_seen_at": "First seen", "last_seen_at": "Last seen", "last_scan_at": "Last scan", "last_good_scan_at": "Last good scan", "findings_closed": "Closes", "not_checked_reason": "Why not checked",
 		"created_by": "Decided by", "created_at": "Decided on", "importance": "Importance", "kind": "Kind", "worst_verdict": "Worst verdict", "accepted_before": "Accepted before", "extended": "Times extended", "state": "State",
 		"exposed_by_version": "Exposed by version", "machine_checked": "Machine checked", "overdue_days": "Days late", "confirmed_by_last_scan": "Seen by the last scan", "end_reason": "Why closed", "access_kind": "Access by", "access_level": "Access",
-		"version_data": "Version data", "end_of_support": "End of support", "version_gap": "What the version data leaves open", "weeks_in_list": "Weeks in the list", "approved_by": "Batch review by", "days_open": "Days open", "access_since": "Access since",
+		"version_data": "Version data", "end_of_support": "End of support", "version_gap": "What the version data leaves open", "waits_for_restart": "Runs since before an update", "containers": "Containers, not checked", "weeks_in_list": "Weeks in the list", "approved_by": "Batch review by", "days_open": "Days open", "access_since": "Access since",
 	}[name]; ok {
 		return s
 	}

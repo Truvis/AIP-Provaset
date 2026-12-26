@@ -376,9 +376,14 @@ func (b *builder) briefLimits(p func(...Span) Block) Section {
 	if c.Known {
 		from = "It rests on the last scan of each machine and on content version " + num64(c.Version) + ". "
 	}
+	inside := strong("The software inside of containers is not in it.")
+	if n := b.doc.Machines.Containers; n > 0 {
+		inside.Text = "Containers run, or may run, on " + count(n, "checked machine") + ", and the software inside of them is not in it."
+	}
 	return Section{Key: core.SectionLimits, Name: "What this report cannot tell", Blocks: []Block{
 		p(strong("That no source names an attack does not mean that there was none."), plain(" What is known comes from the sources named above, on the days named above. A source that sees an attack tomorrow is not in here.")),
 		p(plain(from), strong("A machine that was not checked is not a machine without the flaw."), plain(" Whether one of the machines was attacked is not in this report: "+brand.Name+" reads versions and settings, and no logs.")),
+		p(inside, plain(" A scan of a machine looks at the machine. A container that was added as a machine of its own is checked there.")),
 		p(plain("This report is frozen. It shows the state of " + b.longDay(b.doc.AsOf) + " and does not change. It is not a certificate, not an attestation and not a statement of compliance with any standard.")),
 	}}
 }

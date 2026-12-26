@@ -12,7 +12,8 @@
 # In the file: the reports, the messages of the scanner, the output of
 # check-machine.sh, the state of the detection content, and what this machine
 # looks like: system, kernel, Docker, free space, failed services, open ports,
-# and what the scanner itself reads here. The last two are there to compare.
+# and what the scanner itself reads here: which settings there are, and not their
+# values. The last two are there to compare.
 #
 # Never in the file: private keys, the signing key, tokens, the list of known
 # host keys, the data and the setup token of the console. Before the file is
@@ -88,7 +89,7 @@ step "Collect"
 } 2>&1 | plain >"$out/about.txt"
 keep check-machine.txt "$SCRIPTS_DIR/check-machine.sh" --offline
 if [ -x "$DATA_DIR/bin/provaset" ] && [ -d "$DATA_DIR/content/detections" ]; then
-    "$DATA_DIR/bin/provaset" facts --target local: --for "$DATA_DIR"/content/detections/*.json >"$out/this-machine.facts.json" 2>"$out/logs/this-machine-facts.log" || true
+    "$DATA_DIR/bin/provaset" facts --target local: --without-values --for "$DATA_DIR"/content/detections/*.json >"$out/this-machine.facts.json" 2>"$out/logs/this-machine-facts.log" || true
 fi
 say "  what this machine looks like"
 

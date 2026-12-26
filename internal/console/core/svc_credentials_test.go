@@ -338,6 +338,16 @@ func TestAudit(t *testing.T) {
 	if e.Details["entries"] != "450 entries" || e.Details["filter_area"] != "machines" || e.Details["to"] == "" {
 		t.Errorf("the export is recorded as %+v", e)
 	}
+	// What a clock wrote that ran ahead is in an export without an end, and in none with one.
+	ahead := operator.Entry(b.now().Add(25*24*time.Hour), core.ActionMachineUpdate, core.Object{Kind: "machine", ID: "m", Name: "from-tomorrow"})
+	no(t, audit.Record(bg, ahead))
+	for to, want := range map[time.Time]bool{{}: true, b.now(): false} {
+		out.Reset()
+		no(t, audit.Export(bg, admin, core.AuditFilter{Area: core.AuditMachines, To: to}, &out))
+		if strings.Contains(out.String(), "from-tomorrow") != want {
+			t.Errorf("an export up to %v: the entry with a time to come is there: %t", to, !want)
+		}
+	}
 	// An export that somebody breaks off is recorded too.
 	exports := func() int {
 		n, err := audit.Count(bg, admin, core.AuditFilter{Action: core.ActionAuditExport})

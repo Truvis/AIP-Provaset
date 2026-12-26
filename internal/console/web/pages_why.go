@@ -57,7 +57,7 @@ var whyWords = map[model.WhyAnswer]struct{ tone, icon, text, rests string }{
 	model.AnswerNotAffected:  {"not", "v-stopped", "The vendor says so for this release, or the installed version is older than the flaw.", "A statement of the vendor"},
 	model.AnswerNoStatement:  {"open", "question", "The version data says nothing about this CVE for the release of the machine. Other releases can have it.", "The version data"},
 	model.AnswerNoData:       {"open", "question", "No detection and no version data name this CVE. New content can change that.", "The content in use"},
-	model.AnswerNotCompared:  {"open", "no-read", "The installed package is not from the vendor of the data, so the numbers of the data say nothing about it.", "The origin of the package"},
+	model.AnswerNotCompared:  {"open", "no-read", "The data says nothing about this build: somebody else made it, an older release left it, or it is newer than the data.", "The origin of the package"},
 	model.AnswerNotRun:       {"open", "no-read", "The detection failed on this machine, was left out, or cannot look at a machine of this kind.", "The log of the last scan"},
 	model.AnswerNotRead:      {"open", "no-read", "The last scan did not get in, or could not read the part that decides.", "The log of the last scan"},
 	model.AnswerHasIt:        {"has", "v-accepted", "It is there. The list of open findings can leave it out: a filter, an accepted risk or a false alarm.", "The finding"},
@@ -210,7 +210,11 @@ func (page *whyPage) whyAnswer(now time.Time, x core.MachineWhy, name string, m 
 	add(installed)
 	switch {
 	case x.Fixed != "":
-		add(Pair{Name: "Fixed in", Text: core.Visible(x.Fixed, 120), Mono: true})
+		fixed := Pair{Name: "Fixed in", Text: core.Visible(x.Fixed, 120), Mono: true}
+		if x.Subscription != "" {
+			fixed.Sub = "Only in " + core.Visible(x.Subscription, 80) + ". The number of a version for everybody can be higher without the fix"
+		}
+		add(fixed)
 	case x.Answer == model.AnswerNotAffected:
 		add(Pair{Name: "Fixed in", Text: "Not affected", Sub: "For " + systemName(core.Visible(x.System, 60))})
 	case x.Mark == model.MarkHas:
@@ -268,7 +272,11 @@ func (page *whyPage) whyAnswer(now time.Time, x core.MachineWhy, name string, m 
 		page.Notes = append(page.Notes, Note{Icon: "no-read", Lead: "The answer is as old as the last good scan, of " + longDay(x.Since) + ".", Text: core.ErrorKindLabel(x.ErrorKind) + " since then.", Href: "/machines/" + m.ID + "/access", Link: "Repair the access"})
 	}
 
-	if t := core.TroubleOf(m); x.Answer == model.AnswerNotRead && len(page.Notes) == 0 && t != core.TroubleNone && t != core.TroubleNeverScanned {
+	told := len(page.Notes) > 0
+	if said := core.Visible(m.Containers.Text(), 600); said != "" && x.Mark != model.MarkHas {
+		page.Notes = append(page.Notes, Note{Icon: "box", Fact: true, Text: said + " The answer is about the machine itself."})
+	}
+	if t := core.TroubleOf(m); x.Answer == model.AnswerNotRead && !told && t != core.TroubleNone && t != core.TroubleNeverScanned {
 		page.Notes = append(page.Notes, Note{Icon: "no-read", Lead: core.TroubleLabel(t) + ".", Text: "The last scan could not read this machine.", Href: "/machines/" + m.ID + "/access", Link: "Repair the access"})
 	}
 

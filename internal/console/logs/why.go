@@ -324,8 +324,11 @@ func (s *Service) combine(id string, x model.Explanation, k known, version int64
 				x = model.Explanation{ID: id, System: x.System, Packages: x.Packages, Steps: x.Steps, Source: x.Source, FeedTime: x.FeedTime, Detection: x.Detection}
 			}
 			x.Answer, x.Verdict, x.Basis, x.Package, x.Installed, x.Fixed, x.Reason = model.AnswerHasIt, f.Verdict, f.Basis, core.Visible(f.Package, 200), core.Visible(f.InstalledVersion, 200), core.Visible(f.FixedVersion, 200), listReason(*f)
-			if x.Op = ""; x.Fixed != "" {
+			if x.Op, x.Subscription = "", ""; x.Fixed != "" {
 				x.Op = "<"
+			}
+			if f.Fix.Kind == core.FixSubscription { // whose number can be below the installed one
+				x.Op, x.Subscription = "", cmp.Or(f.Fix.Service(), "a subscription of the vendor")
 			}
 		} else if x.Answer.Mark() == model.MarkHasNot {
 			// The list says that nobody knows, and that is the less certain word.

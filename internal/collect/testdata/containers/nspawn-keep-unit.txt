@@ -1,0 +1,7 @@
+source: https://www.freedesktop.org/software/systemd/man/latest/systemd-nspawn.html "--keep-unit". The container stays in the unit that started it, which can have any name
+kind: recorded, seen on 2026-12-26 on a machine with Debian 13, systemd 257 and control groups of version 2: groups and numbers. The other processes are written
+want: 1 container runs here (systemd-nspawn). This scan did not look into it
+self: 9000 | 0::/user.slice/user-0.slice/session-5.scope
+1 0 systemd | 1 | 0::/init.scope
+800 1 systemd-nspawn | 800 | 0::/system.slice/shop.service/supervisor
+810 800 sleep | 810 1 | 0::/system.slice/shop.service/payload

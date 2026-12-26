@@ -176,10 +176,12 @@ func (t *tx) Deliveries(ctx context.Context, destinationID string, page core.Pag
 	return p.page(ctx, t, page)
 }
 
+// DueDeliveries has the messages whose time has come. No message waits for more than a day
+// or a night, so one with a time far ahead got it from a clock that ran ahead, and goes too.
 func (t *tx) DueDeliveries(ctx context.Context, now time.Time, limit int) ([]core.Delivery, error) {
 	return all(ctx, t, scanDelivery, "SELECT "+deliveryColumns+` FROM (SELECT *, row_number() OVER (PARTITION BY destination_id ORDER BY created_at, id) AS place
-			FROM deliveries WHERE state = 'pending' AND next_attempt_at <= ?) y JOIN destinations d ON d.id = y.destination_id
-		WHERE d.enabled = 1 AND y.place <= ? ORDER BY y.destination_id, y.place`, ms(now), limit)
+			FROM deliveries WHERE state = 'pending' AND (next_attempt_at <= ? OR next_attempt_at > ?)) y JOIN destinations d ON d.id = y.destination_id
+		WHERE d.enabled = 1 AND y.place <= ? ORDER BY y.destination_id, y.place`, ms(now), ms(now.Add(48*time.Hour)), limit)
 }
 
 func (t *tx) Delivery(ctx context.Context, id string) (core.Delivery, error) {

@@ -15,7 +15,7 @@ import (
 // numbers are those of core.Groups, so they are the ones of the start pages.
 
 // boardClass is the letter of a state in the design. A machine on which nothing
-// is open and that was compared in part has the ring of what is not known.
+// is open and that was checked in part has the ring of what is not known.
 func boardClass(m core.BoardMark) string {
 	if m.Before {
 		return "nx"
@@ -27,7 +27,7 @@ func boardClass(m core.BoardMark) string {
 // stateBar is the bar of some machines by their worst state.
 func stateBar(class string, n map[core.BoardState]int) Stack {
 	return newStack(class, "Machines", 0, Slice{"x", n[core.BoardExposedUsed] + n[core.BoardExposed], ""}, Slice{"v", n[core.BoardVersionUsed] + n[core.BoardVersion], ""}, Slice{"u", n[core.BoardUndecided], ""},
-		Slice{"u", n[core.BoardUncovered], "Compared in part"}, Slice{"s", n[core.BoardNotExposed], ""}, Slice{"o", n[core.BoardNothing], ""}, Slice{"n", n[core.BoardNotChecked], ""})
+		Slice{"u", n[core.BoardUncovered], "Checked in part"}, Slice{"s", n[core.BoardNotExposed], ""}, Slice{"o", n[core.BoardNothing], ""}, Slice{"n", n[core.BoardNotChecked], ""})
 }
 
 // stateKey is the key below it. before is how many of the machines that were not
@@ -45,7 +45,7 @@ func stateKey(n map[core.BoardState]int, before int) []TickKey {
 		{Class: "v", Text: "By version", N: n[core.BoardVersion], Href: "/machines?checked=true&findings=by_version"},
 		{Class: "u", Text: "Not decided", N: n[core.BoardUndecided], Href: "/machines?checked=true&findings=other"},
 		{Class: "s", Text: "Not exposed", N: n[core.BoardNotExposed], Href: "/machines?checked=true&findings=other"},
-		{Class: "u", Text: "Nothing open, compared in part", N: n[core.BoardUncovered]},
+		{Class: "u", Text: "Nothing open, checked in part", N: n[core.BoardUncovered]},
 		{Class: "o", Text: "Nothing open", N: n[core.BoardNothing]},
 		unread,
 	} {

@@ -125,7 +125,8 @@ The design needs facts that the first interfaces did not have. They are in `core
 | `MachineFilter`: `Trouble`, `Checked`, `NoOwner`, `NoTag`, `NoOS`, `OS`, `AddedWithin`, `Findings`; `SortMachineFindings`, `SortMachineAccess` | store | Filled. `Query` also looks into the note |
 | `AccessResult.Sources` | `core`, `engine` | One line for each source that the collectors ask: read or not, the result in a few words, and which detections need it. A scan that has read a machine stores an access result too, so that the page of a machine is never behind its last scan |
 | `Machine.OldPrograms`, `ScanMark.OldPrograms`, `MachineFilter.WaitsForRestart`, `MachineHealth.WaitForRestart` | `engine`, store | Programs and kernels that run since before their update (`oldPrograms` in `engine`, from `facts.instances` and `facts.kernel`). `core.OldProgramsText` makes the sentence |
-| `Fix.Kind` `other_build`, `restart`, `disputed`, `WhyUnfixed` | `core` | Why no update ends a finding: no vendor data, another build than the data is for, an old program that still runs, two sources that disagree, not decided yet, no fixes for the release any more, no fix, a setting, a subscription. The kinds follow from the words of the scanner. `TestWhyNoUpdateEndsIt` in `engine` holds them against it |
+| `Machine.Containers`, `ScanTarget.Containers`, `ScanMark.Containers`, `MachineFilter.Containers`, `MachineHealth.WithContainers`, `ContainersNotKnown` | `engine`, store | Containers that the last good scan noticed and did not look into, or that nobody knows whether any run (`core.ContainersOf`, from `containers` of the report). Nil when nobody looked, and a count of 0 without a reason when the scan looked and found none. A machine with containers is never marked as one where nothing is open, and no verdict and no finding depends on it. `containers=running` and `containers=unknown` select the machines |
+| `Fix.Kind` `other_build`, `newer_version`, `live_patch`, `restart`, `disputed`, `WhyUnfixed` | `core` | Why no update ends a finding: no vendor data, another build than the data is for, an old program that still runs, two sources that disagree, a live patch that may not be loaded, a version that is newer than the data, not decided yet, no fixes for the release any more, no fix, a setting, a subscription. The kinds follow from the words of the scanner. `TestWhyNoUpdateEndsIt` in `engine` holds them against it |
 | `AccessGroup.Detections`, `Systems` | `core` | What it costs that a source cannot be read, and on which systems |
 | `HostKey.Address`, `Changed` | store | Filled. `HostKeys.Waiting` lists changed keys first |
 | `HostKeys.ApproveFirst`, `ApproveChanged`, `Compare`, `Get` | `core` | As on the branch of the services. A key that a comparison has found to be another one must never be approved as a first key |
@@ -1408,6 +1409,8 @@ if err != nil {
 
 The function that renders the page says what its fields are called with `form.Name("why", "reason", "the reason")`: the id on the page, the name in the error of the service, the words for the summary. `{{template "refused" .Form}}` writes the summary with a link to each field, and `form.Field(Field{ID: "why", Label: "Reason", Type: "area"})` gives the field its value and its message. A problem that belongs to no field of the page is written into the summary, never dropped. A title begins with "Error: " when the form was refused. Forms have `novalidate`, because a browser shows one problem at a time. The summary says that everything typed is still there. A secret is not: `form.Forget("token")` takes one out before the form is shown again, and the summary then says that passwords, codes and keys have to be typed again. Fields of the type password do that by themselves.
 
+**Two people on one page.** A form that changes something carries a digest of each value that it showed: `form.Stored(values, shared)` when the page is made and `{{template "seen" .Form}}` in the form, and `form.Rebase(values, shared)` with the values of now before anything is stored. What its reader left alone takes the value of now, and what both have changed is a question with the status 409. `Shared.Words` is the field in a sentence, `Shared.Now` its value in words when the stored one is an id or a key, `Shared.Only` asks as a whole. Use `wholeOf` and `wholeShared` for something that has no fields of its own, such as the parts of a report. A button that brings the page back without saving, such as a preview, keeps the digests by itself. A button on a card or in a list sends them too: "Take it" is a change. A wall screen, a comment, a pinned view, the basket and the own look belong to one person or can only be added, and carry none. `TestTwoPeopleOnTheNewPages` has each form.
+
 **Half-written forms** (decision U9) stay in the tab of the browser and not on the server. Give the form `data-keep="name"`, with the id of the thing in the name when it is about one. Passwords, codes, tokens and keys are never held: `app.js` leaves out fields with such a type or name and every field with `data-secret`.
 
 **Messages.** `s.Done` puts a `Flash` into a cookie that lives for 60 seconds and is shown once. `Stop: true` is for "nothing was changed". `Href` and `Link` offer the next step. `Begun: true` is for a message that says no more than that work has begun: a page that shows the work itself leaves it out (`beside`).
@@ -1510,6 +1513,7 @@ go run ./internal/tools/consoledemo            then open http://localhost:8041/d
            size  setup, none, 3, 41, 500
            as    m.okafor, t.brandt (admin), j.hale, s.iyer (operator), r.lindqvist, a.moreau (reviewer), l.costa (viewer), t.nakamura (contributor, team Payments), audit-2026 (auditor), d.park (has to change the password)
            stopped=1 (somebody has stopped everything), stale=1, allread=1, hostile=1, pace=200ms (how long the check of one machine takes), broken=slow or fail (the list of findings gives an error page),
+           gaps=1 (what keeps a console from saying that all is well: containers, a release without support, a program with the old code, files of the content with a problem, and a clock that ran ahead),
            many=1 (with size=500: about 50,000 findings, for the speed of the pages)
 /demo/as?user=l.costa&next=/                   another person, the same estate
 /demo/edit-file?id=CVE-2024-6387&next=/review  somebody saves another version of a file in the review workspace
@@ -2169,6 +2173,8 @@ A task is one update (or one setting for one flaw) on chosen machines. `Task` ha
 
 - **The same block has the same numbers in every view.** What several blocks need is computed once for a page.
 - `AnswerBlock.Case` chooses the first sentence. Only `clean` may be green, and it needs a good scan of every machine in the last days, version data for all of them and content that is not old. `gaps` is "nothing open where we looked".
+- `AnswerBlock` counts what leaves a machine checked in part: `uncovered` (version data that does not cover it, a release without support, containers that nobody looked into), `old_code` (a program runs since before its update), `read_less` and `content_files` (files of the content that are not in use as they were signed). Say each that is not 0. None of them is "clean".
+- `StartPage.State.Clock` is `core.ClockDoubt`: the clock of the server does not fit what is stored. The template `clock-doubt` says it above every page, the wall screen in its head and a report on its first page. A stored time that is still to come proves nothing: ask `core.InFuture` before a page says how old something is.
 - `core.Word(view, term)` has the words of a view: "Reported as used in attacks" for managers, "Known exploited" for engineers.
 - `Figure.Known` is false when there is nothing to compare with. Leave the comparison out then, and do not write "no change".
 - `TrendBlock.Apart` is true with a filter by owner: the trend counts by the owner of the machine, the numbers beside it by the owner of the finding. Say it below the chart.
@@ -2182,6 +2188,7 @@ A task is one update (or one setting for one flaw) on chosen machines. `Task` ha
 
 - `Title` and `Detail` are plain text with names of machines and people in them. Escape them like everything else.
 - `Problem` marks what somebody should look at. "Mine" is what the person did, what is about something watched, or on a machine of the own teams.
+- `ActivityPage.Later` counts what has a time that is still to come, from a clock that ran ahead. It is in no period that ends now, so the page has to say it.
 - Sign-ins are for admins and auditors, searches for machines for operators. `ActivityPage.Kinds` has the number of each kind for the buttons above the list, so a kind that the person may not see is not in it.
 - The kind of a scan (`ssh`, `web`, `offline`, `access`) is that of its first machine.
 - `NewsBlock.Since` is the end of the last visit: a visit ends after 30 minutes without a page. Live requests do not count.
@@ -2394,9 +2401,11 @@ On the basket page the button "Make a report" is a link to `/reports/builder?bas
 
 **The live view.** Ask `GET /api/v1/scans/{id}/targets/{n}/log?after=<last>` every two seconds. `running` false ends it, and the same address then has the stored log with the same numbers. Asking does not keep a session alive.
 
+`Explanation.Subscription` is the name of the subscription when only its customers get the fix. The sentence says it, and the page must not name the version as an ordinary update.
+
 **The ten answers** are `model.WhyAnswers`, the four marks `model.WhyMarks`. Never write "nothing found". `Fault` is true when the list of findings and the computation disagree with the same content and the same facts: that is a mistake of Provaset, the list counts, and the page should ask for a support bundle. `ContentVersion` is the content that the answer was computed with. When it is not `ScanContent`, say both.
 
-`provaset why --facts facts.json --state <dir> CVE-2024-3094` gives the same answer on the command line, for example for `facts.json` of a support bundle.
+`provaset why --facts facts.json --state <dir> CVE-2024-3094` gives the same answer on the command line, for example for `facts.json` of a support bundle. A bundle has no values of settings (`model.Facts.LeaveOutValues`), so the program warns there that an answer about a setting can be another one than on the machine.
 
 `/cve/{id}` has a quick answer of its own from what is stored (12.13). `TestQuickAnswersKnowNoMore` and `TestEveryRoute` hold the two against each other: the quick one may know less, and never more.
 

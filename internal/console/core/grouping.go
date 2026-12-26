@@ -473,7 +473,7 @@ const (
 	BoardVersion     BoardState = "by_version"
 	BoardUndecided   BoardState = "undecided"   // affected, and the exposure is not known
 	BoardNotExposed  BoardState = "not_exposed" // the flaw is there, and a setting keeps it off
-	BoardUncovered   BoardState = "uncovered"   // nothing is open, and not everything could be compared
+	BoardUncovered   BoardState = "uncovered"   // nothing is open, and not everything could be checked
 	BoardNothing     BoardState = "nothing"
 	BoardNotChecked  BoardState = "not_checked"
 )
@@ -500,7 +500,13 @@ type BoardMachine struct {
 	Owner, OS string
 	Tags      []string
 	Checked   bool
+	// Uncovered is true when the version data does not cover all of the machine, when its
+	// release gets no fixes any more, or when containers run there, or may run, into which
+	// no scan has looked.
 	Uncovered bool
+	// OldCode is true when something runs there since before its update, and ReadLess when
+	// the last good scan read less than one before.
+	OldCode, ReadLess bool
 	// Read is true when a scan has looked inside once, however long ago.
 	Read bool
 

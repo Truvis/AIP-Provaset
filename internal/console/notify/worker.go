@@ -122,6 +122,9 @@ func (w *worker) sweep(ctx context.Context, now time.Time) error {
 	}
 	w.swep = now
 	return w.s.store.Update(ctx, func(tx core.Tx) error {
+		if sure, err := core.MayDelete(ctx, tx, now); err != nil || !sure {
+			return err // the clock may run ahead
+		}
 		_, err := tx.DeleteOldDeliveries(ctx, now.Add(-keepFor))
 		return err
 	})

@@ -1,6 +1,6 @@
 {{define "content"}}{{with .Data}}
 <header class="ph"><div>{{template "crumb" .Bar}}<h1>{{.Head}}</h1>{{with .Lead}}<p class="sub">{{.}}</p>{{end}}</div></header>{{template "flash" $.Flash}}{{template "refused" .Form}}
-<section class="p"><form class="form" action="{{.Action}}" method="post" novalidate data-keep="team{{if .New}}-new{{else}}-{{.Handle}}{{end}}">
+<section class="p"><form class="form" action="{{.Action}}" method="post" novalidate data-keep="team{{if .New}}-new{{else}}-{{.Handle}}{{end}}">{{template "seen" .Form}}
 <section class="fsec"><header><h2>Name and members</h2></header><div class="fields">{{if .New}}{{template "field" .Fields.tname}}{{else}}<div class="f2">{{template "field" .Fields.tname}}<div class="f"><span class="lab">Called in comments</span><span class="mono">@{{.Handle}}</span><span class="hint">It follows from the name.</span></div></div>{{end}}
 <fieldset class="f" id="members"><legend>Members</legend>{{with .Form.Error "members"}}<span class="err">{{template "i-alert"}}<span>{{.}}</span></span>{{end}}<div class="colpick">{{range .People}}<label><input class="box" type="checkbox" name="{{.Name}}" value="{{.Value}}"{{if .On}} checked{{end}}>{{.Head}}</label>{{end}}</div></fieldset></div></section>
 <section class="fsec"><header><h2>Its machines</h2><p>Who has more than one team by a tag belongs to the first by the owner.</p></header><div class="fields">{{template "field" .Fields.towner}}{{template "field" .Fields.ttags}}</div></section>

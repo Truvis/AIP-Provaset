@@ -102,8 +102,10 @@ type taskRow struct {
 	Bar         *Stack
 	Proof       string
 	StateText   string
-	// Moves are the columns that it can go to, for somebody who may.
+	// Moves are the columns that it can go to, for somebody who may. Seen is what the
+	// card showed, for the buttons that change the task.
 	Moves []Option
+	Seen  string
 	// Change and Cancel are the page of the task with one of its forms open, Back
 	// is the page that a button of the row comes back to.
 	Change, Cancel, Back string
@@ -165,7 +167,7 @@ func taskOf(now time.Time, t core.Task, who taskPeople, keep url.Values) taskRow
 		out.Bar = &bar
 	}
 	if t.State.Open() && who.may(t) {
-		out.Moves = taskMoves(t.State)
+		out.Moves, out.Seen = taskMoves(t.State), taskForm(t).Seen()
 	}
 	if t.State.Open() && !t.NotFixedAt.IsZero() {
 		out.Again = &Chip{Text: "A scan still found it", Icon: "alert", Kind: "late"}
@@ -885,11 +887,12 @@ func (s *Server) taskSide(ctx context.Context, r *Request, page *taskPage, q tas
 	page.Facts = []Pair{ticket, {Name: "Made by", Text: cmp.Or(core.Visible(t.CreatedBy.Public(), 100), "The console"), Sub: longDay(t.CreatedAt)}}
 	page.Form = form
 	if form == nil {
-		page.Form = NewForm(url.Values{"who": {assigneeValue(t.Assignee)}, "tdue": {isoDate(dueByPerson(t))}, "tticket": {t.TicketURL}})
+		page.Form = taskForm(t)
 		page.OpenChange, page.OpenCancel = q.changeOpen(r, "yes"), q.changeOpen(r, "cancel")
 	} else {
 		page.OpenCancel = form.Get("do") == "cancel"
-		page.OpenChange = !page.OpenCancel
+		page.OpenChange = !page.OpenCancel && (!form.Button || form.Error("who") != "")
+		form.Stored(taskValues(t), taskShared(t))
 	}
 	page.Ask = !page.MayChange && t.State.Open() && !p.Roles.Has(core.RoleOperator) && t.DueAt.IsZero()
 	if t.State.Open() {
@@ -1119,17 +1122,19 @@ func (s *Server) taskChange(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
+	d, err := s.opts.Services.Tasks.Get(r.Context(), r.Principal, id)
+	if err != nil {
+		return err
+	}
+	if asked := taskAsked(form, d.Task, r.Principal); asked != nil {
+		asked.Lead = "The task was not changed."
+		return s.taskRender(w, r, http.StatusConflict, id, asked)
+	}
 	in, f, err := taskChangeOf(form)
-	if err == nil && in.DueAt != nil {
+	if err == nil && in.DueAt != nil && isoDate(dueByPerson(d.Task)) == isoDate(*in.DueAt) {
 		// The form shows the date that a person has set, and nothing for that of the
 		// findings. What nobody has touched is no change.
-		d, err := s.opts.Services.Tasks.Get(r.Context(), r.Principal, id)
-		if err != nil {
-			return err
-		}
-		if isoDate(dueByPerson(d.Task)) == isoDate(*in.DueAt) {
-			in.DueAt = nil
-		}
+		in.DueAt = nil
 	}
 	if err == nil {
 		_, err = s.opts.Services.Tasks.Change(r.Context(), r.Principal, id, in)
@@ -1151,6 +1156,51 @@ func (s *Server) taskChange(w http.ResponseWriter, r *Request) error {
 		to = next
 	}
 	return s.Done(w, r, to, f)
+}
+
+// taskValues are what people can change about a task, as the form and the buttons have it.
+func taskValues(t core.Task) url.Values {
+	return url.Values{"state": {string(t.State)}, "who": {assigneeValue(t.Assignee)}, "tdue": {isoDate(dueByPerson(t))}, "tticket": {t.TicketURL}}
+}
+
+func taskShared(t core.Task) []Shared {
+	return []Shared{{Key: "state", Words: "where the task stands", Now: core.TaskStateLabel(t.State)}, {Key: "who", Words: "who works on it", Now: cmp.Or(core.Visible(t.Assignee.Label(), 80), "nobody")},
+		{Key: "tdue", Words: "the date"}, {Key: "tticket", Words: "the ticket"}}
+}
+
+func taskForm(t core.Task) *Form { return NewForm(taskValues(t)).Stored(taskValues(t), taskShared(t)) }
+
+// taskAsked returns the form that asks again when somebody else has changed the same
+// thing since the page was made, nil when nobody has.
+func taskAsked(form *Form, t core.Task, p core.Principal) *Form {
+	stored, shared := taskValues(t), taskShared(t)
+	if form.Is("do", "change") {
+		if form.Rebase(stored, shared[1:]) {
+			return nil
+		}
+		return form
+	}
+	// A button changes the state, and "Take it" the person too. Everything else stays.
+	asked := NewForm(taskValues(t))
+	asked.Button = true
+	asked.Values.Set(seenField, form.Values.Get(seenField))
+	asked.Values.Set("do", form.Get("do"))
+	asked.Values.Set("reason", form.Values.Get("reason"))
+	switch to := form.Get("state"); {
+	case to != "":
+		asked.Values.Set("state", to)
+	case form.Is("do", "take"):
+		asked.Values.Set("state", string(core.TaskInProgress))
+		asked.Values.Set("who", "user "+p.UserID)
+	case form.Is("do", "installed"):
+		asked.Values.Set("state", string(core.TaskWaiting))
+	case form.Is("do", "cancel"):
+		asked.Values.Set("state", string(core.TaskCancelled))
+	}
+	if asked.Rebase(stored, shared) {
+		return nil
+	}
+	return asked
 }
 
 // taskChangeOf reads what a button or the form asks for, with the words of the
@@ -1176,6 +1226,9 @@ func taskChangeOf(form *Form) (core.TaskChange, Flash, error) {
 		in = state(core.TaskCancelled)
 		in.Reason = form.Get("reason")
 		return in, Flash{Lead: "The task is cancelled.", Text: "Its findings stay open."}, nil
+	case "change":
+	default: // nothing that this page can send, and an empty form would take everything out
+		return in, Flash{}, core.Invalidf("do", "Choose what should happen with the task.")
 	}
 	var problems core.Problems
 	to, err := assigneeOf(form.Get("who"))
@@ -1233,5 +1286,5 @@ func (s *Server) taskCheck(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
-	return s.Done(w, r, to, Flash{Lead: "The machines that are left are checked now.", Text: "The task shows what the scan has read when it is done.", Href: "/scans/" + scan.ID, Link: "Open the scan"})
+	return s.Done(w, r, to, Flash{Begun: true, Lead: scanBegun(scan), Text: "The task shows what it has read when it is done. This page does not follow it.", Href: "/scans/" + scan.ID, Link: "Open the scan"})
 }

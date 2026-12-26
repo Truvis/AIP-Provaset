@@ -146,6 +146,13 @@ func (s *ActivityService) list(ctx context.Context, r Reader, p Principal, f Act
 		return out, err
 	}
 	out.From, out.To = from, to
+	if now := s.now(); f.To.IsZero() {
+		rows, err := r.ActivityRows(ctx, ActivityQuery{From: now.Add(ClockSlack), To: now.AddDate(100, 0, 0), Discoveries: p.Roles.Has(RoleOperator), SignIns: p.Roles.HasAny(RoleAdmin, RoleAuditor)})
+		if err != nil {
+			return out, err
+		}
+		out.Later = len(NewActivity(rows))
+	}
 	days := map[Day]int{}
 	for d := from; d.Before(to); d = d.AddDate(0, 0, 1) {
 		days[DayOf(d)] = len(out.Days)

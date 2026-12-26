@@ -50,6 +50,9 @@ OSV_UBUNTU_URL = "https://api.osv.dev/v1/vulns/UBUNTU-{id}"
 
 # Bulk files, one per feed, read by "provaforge bundle".
 UBUNTU_OSV_ARCHIVE_URL = "https://security-metadata.canonical.com/osv/osv-all.tar.xz"
+# One VEX document per CVE. The archive of all of them has 92 MB and needs a quarter of an hour to read, and the rows
+# need a few dozen.
+UBUNTU_VEX_URL = "https://raw.githubusercontent.com/canonical/ubuntu-security-notices/main/vex/cve/{year}/{id}.json"
 REDHAT_VEX_BASE_URL = "https://security.access.redhat.com/data/csaf/v2/vex/"
 REDHAT_VEX_URL = REDHAT_VEX_BASE_URL + "{year}/{name}.json"
 

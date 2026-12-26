@@ -44,7 +44,7 @@ func TestCVEPage(t *testing.T) {
 	}
 
 	v.post("/watches", url.Values{"on": {"cve"}, "id": {"CVE-2024-6387"}, "watch": {"yes"}, "next": {"/cve/CVE-2024-6387"}}).has(t, 200, "You watch it.", "Stop watching")
-	v.post("/findings/check", url.Values{"query": {"detection=CVE-2024-6387&state=open"}, "from": {"/cve/CVE-2024-6387"}}).has(t, 200, "being checked now", "machines have it")
+	v.post("/findings/check", url.Values{"query": {"detection=CVE-2024-6387&state=open"}, "from": {"/cve/CVE-2024-6387"}}).has(t, 200, "has begun.", "This page does not follow it.", "machines have it")
 	v.as("l.costa")
 	v.get("/cve/CVE-2024-6387").has(t, 200, "machines have it").hasNot(t, "Check these", "Add a link")
 

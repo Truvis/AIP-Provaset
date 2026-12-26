@@ -172,7 +172,7 @@ func (a *Auth) Token(ctx context.Context, value string, c core.Client) (core.Pri
 		return core.Principal{}, refuse
 	}
 	if since := now.Sub(t.LastUsedAt); since >= touchEvery || t.LastUsedFrom != c.Address && since >= touchEvery/10 {
-		if err := a.Store.Update(ctx, func(tx core.Tx) error { return tx.TouchAPIToken(ctx, t.ID, now, c.Address) }); err != nil && !errors.Is(err, core.ErrNotFound) {
+		if err := a.Store.Update(ctx, func(tx core.Tx) error { return tx.TouchAPIToken(ctx, t.ID, now, c.Address) }); err != nil && !errors.Is(err, core.ErrNotFound) && !core.NotStored(err) {
 			return core.Principal{}, err
 		}
 	}

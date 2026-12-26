@@ -82,11 +82,13 @@ MIN_ENGINE_11 = "0.2.0"
 # package and an index of version 1.2. It takes a revoked detection back without
 # the rows of the feeds.
 MIN_ENGINE_12 = "0.3.0"
+# The first engine that reads rows files of version 1.2.
+MIN_ENGINE_BOTH = "0.4.0"
 # What a detection can ask for that engine 0.2.0 knows. Any other word needs 0.3.0.
 _OLD_FACTS = frozenset("unit listeners sshd nginx kv file sysctl proc product kernel kmod ini directives httpd xmlconf php jsonconf yamlconf".split())
 _OLD_FORMATS = frozenset("space equals samba grafana airflow redis postfix squid tomcat-server tomcat-web imagemagick activemq docker mongod".split())
 # The first engine that reads links to threat reports and lists about attacks, schema version 1.3.
-MIN_ENGINE_13 = "0.4.0"
+MIN_ENGINE_13 = "0.5.0"
 MAX_SIGNATURE_BYTES = 16 * 1024
 # One release an hour for a hundred years stays below this. A higher number in
 # an earlier index is a mistake or an attack: scanners never accept a lower
@@ -651,8 +653,9 @@ def release(
         bool(withdrawn) or any(_needs_new_engine(parse_json((content / e["path"]).read_bytes())) for e in entries)
         or any(bundle_files.format_of(where, e) != bundle_files.FORMAT for e in listed)
     )
+    both = any(bundle_files.format_of(where, e) == bundle_files.BOTH_FORMAT for e in listed)
     about_attacks = bool(links) or any(e["kind"] == attack_lists.KIND for e in listed)
-    least = MIN_ENGINE_13 if about_attacks else MIN_ENGINE_12 if newest else MIN_ENGINE_11 if extended else min_engine
+    least = MIN_ENGINE_13 if about_attacks else MIN_ENGINE_BOTH if both else MIN_ENGINE_12 if newest else MIN_ENGINE_11 if extended else min_engine
     if _engine(min_engine) < _engine(least):
         min_engine = least
     index = {

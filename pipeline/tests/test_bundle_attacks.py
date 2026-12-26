@@ -184,7 +184,7 @@ def test_a_release_checks_the_lists(run, tmp_path):
     run()
     sign(run, tmp_path)
     index = read_json(run.content / "index.json")
-    assert (index["schema_version"], index["min_engine"]) == ("1.3", "0.4.0")
+    assert (index["schema_version"], index["min_engine"]) == ("1.3", "0.5.0")
     assert {e["path"] for e in index["bundles"] if e["kind"] == "attacks"} == {attacks.path_of(feed) for feed in attacks.LINES}
     # One list goes when its entry goes, and nothing else changes.
     release(run.content, key=DEV, now=NOW, drop_bundles=[attacks.path_of(attacks.MAPPING)])

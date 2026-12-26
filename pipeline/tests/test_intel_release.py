@@ -56,7 +56,7 @@ def test_the_links_go_into_the_index_as_they_are(content, key):
     raw = (content / "intel" / "tti.json").read_bytes()
     summary = release(content, key=key, now=NOW)
     index = index_of(content)
-    assert (index["schema_version"], index["min_engine"], summary["threat_report_links"], summary["bundles"]) == ("1.3", "0.4.0", 1, 0)
+    assert (index["schema_version"], index["min_engine"], summary["threat_report_links"], summary["bundles"]) == ("1.3", "0.5.0", 1, 0)
     assert index["bundles"] == [{
         "path": "intel/tti.json", "kind": "intel", "sha256": sha256_hex(raw), "size": len(raw), "raw_size": len(raw), "records": 1,
         "feed": "tti", "feed_time": "2026-12-25T00:00:00Z", "url": "https://tti.truv.is/", "licence": config.TTI_LICENCE,
@@ -79,7 +79,7 @@ def test_without_a_link_nothing_is_shipped(content):
 
 def test_an_older_index_has_no_links():
     entry = {"path": "intel/tti.json", "kind": "intel", "sha256": "0" * 64, "size": 10, "raw_size": 10, "records": 1, "feed": "tti", "feed_time": "2026-12-25T00:00:00Z", "url": config.TTI_URL, "licence": "x"}
-    index = {"schema_version": "1.3", "content_version": 1, "generated_at": "2026-12-25T00:00:00Z", "expires_at": "2026-12-26T00:00:00Z", "min_engine": "0.4.0", "entries": [], "bundles": [entry], "revoked": []}
+    index = {"schema_version": "1.3", "content_version": 1, "generated_at": "2026-12-25T00:00:00Z", "expires_at": "2026-12-26T00:00:00Z", "min_engine": "0.5.0", "entries": [], "bundles": [entry], "revoked": []}
     assert schemas.schema_errors(schemas.INDEX_REF, index) == []
     for wrong in ({"schema_version": "1.2"}, {"schema_version": "1.1"}, {"schema_version": "1.0"}, {"bundles": [{**entry, "path": "signals.json.gz"}]}, {"bundles": [{**entry, "path": "intel/../x.json"}]}, {"bundles": [{**entry, "size": 5_000_000}]}, {"bundles": [{**entry, "kind": "signals"}]}):
         assert schemas.schema_errors(schemas.INDEX_REF, {**index, **wrong}), wrong

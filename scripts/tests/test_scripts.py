@@ -82,6 +82,18 @@ esac
 [ "$1" != run ] || case " $* " in
     *" show_report.py "* | *"/show_report.py "*) cat >/dev/null; echo "(the report in plain words)"; exit 0 ;;
     *"/show_batch.py "*) cat >/dev/null; cat "$FAKE/batch"; exit "$(cat "$FAKE/batch-code")" ;;
+    *" provaforge.cli release "*)
+        [ -e "$FAKE/signs" ] || exit 0
+        target=/content; dir=$(mounted "$*")
+        echo "index of $(ls "$dir/detections")" >"$dir/index.json"; echo signature >"$dir/index.json.sig"; exit 0 ;;
+    *" provaforge.cli catalogue "*)
+        target=/content; dir=$(mounted "$*"); target=/catalogue; out=$(mounted "$*")
+        case $(cat "$FAKE/catalogue") in
+            good) cat "$dir/index.json" "$dir/taxonomy.yaml" >"$out/catalogue.json"; echo signature >"$out/catalogue.json.sig" ;;
+            unsigned) echo list >"$out/catalogue.json" ;;
+            *) echo "a reason of the catalogue" >&2; exit 2 ;;
+        esac
+        exit 0 ;;
     *" provaforge.cli bundle "*)
         target=/new; new=$(mounted "$*")/bundles
         mkdir -p "$new"; echo report >"$new/report.md"; echo '{}' >"$new/manifest.json"
@@ -366,6 +378,35 @@ class Content(ScriptTest):
             self.assertIn(option, signing[0])
         self.assertEqual(list((self.box.data / "content").glob("index.json*")), [])
 
+    def test_the_catalogue_belongs_to_the_list(self) -> None:
+        self.box.installed()
+        content = self.box.data / "content"
+        (self.box.fake / "signs").touch()
+        (self.box.fake / "catalogue").write_text("good")
+        result = self.box.run("update-content.sh")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        # Made from the list that was signed just now, with the words of the project, and next to it.
+        self.assertEqual((content / "catalogue.json").read_text(), (content / "index.json").read_text() + (REPO / "content/taxonomy.yaml").read_text())
+        self.assertEqual((content / "catalogue.json.sig").read_text(), "signature\n")
+        self.assertNotIn("NOTE", result.stdout)
+        steps = [i for i, c in enumerate(self.box.calls()) if "provaforge.cli release" in c or "provaforge.cli catalogue" in c]
+        call = self.box.calls()[steps[1]]
+        for option in ("--network none", "target=/content,readonly", "target=/signing-key.json,readonly", "--index /content", "--cap-drop ALL"):
+            self.assertIn(option, call)
+        self.assertNotIn("--unsigned", call)
+
+        # Without one the content is used all the same, and the one of the list before is gone.
+        for state in ("broken", "unsigned"):
+            (content / "catalogue.json").write_text("of the list before")
+            (content / "catalogue.json.sig").write_text("of the list before")
+            (self.box.fake / "catalogue").write_text(state)
+            result = self.box.run("update-content.sh")
+            self.assertEqual(result.returncode, 0, result.stdout)
+            self.assertIn("The catalogue could not be made", result.stdout)
+            self.assertEqual("a reason of the catalogue" in result.stdout, state == "broken")
+            self.assertEqual(list(content.glob("catalogue.json*")), [])
+            self.assertTrue((content / "index.json").is_file())
+
 
 class Collect(ScriptTest):
     def test_secrets_stay_out(self) -> None:
@@ -374,6 +415,12 @@ class Collect(ScriptTest):
         (self.box.data / "logs/history.log").write_text(f"a line about {self.box.home}/x\n")
         (self.box.data / "logs/bad.log").write_text("-----BEGIN OPENSSH " + "PRIVATE KEY-----\n")
         (self.box.fake / "console").write_text(f"This console has no user yet. Open /setup and enter this one-time setup token:\n  {SETUP_TOKEN}\nlast line\n")
+        (self.box.data / "content/detections").mkdir(parents=True, exist_ok=True)
+        (self.box.data / "content/detections/CVE-2099-0001.json").write_text("{}")
+        (self.box.data / "bin").mkdir(exist_ok=True)
+        program = self.box.data / "bin/provaset"
+        program.write_text('#!/bin/sh\necho "called with $1 $2 $3 $4 $5"\n')
+        program.chmod(0o755)
         result = self.box.run("collect-results.sh", "--yes", "--note", "it does not work")
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertIn("logs/bad.log is left out", result.stdout)
@@ -385,6 +432,8 @@ class Collect(ScriptTest):
         self.assertIn("reports/20260101T000000Z-a.json", content)
         self.assertIn("it does not work", content["about.txt"])
         self.assertIn("last line", content["logs/console.log"])
+        # The settings of this machine go without their values: any of them can be a secret.
+        self.assertIn("facts --target local: --without-values --for", content["this-machine.facts.json"])
         self.assertNotIn("logs/bad.log", content)
         self.assertFalse([n for n in content if re.search(r"id_ed25519|known_hosts|private\.json|master", n)], sorted(content))
         everything = "\n".join(content.values())
@@ -468,7 +517,7 @@ class ShowReport(unittest.TestCase):
         def row(number: int, source: str, fixed: str, **more: object) -> dict:
             return self.finding(id=f"CVE-2099-{number:04}", kind="rows", reviewed=False, affected=[{"source": source, "installed_version": "1.0", "fixed_version": fixed}], **more)
         rows = [row(n, "glibc", "1.1") for n in range(200)] + [row(300, "zlib", "", priority="low"), row(301, "zlib", "1.2", kev=True), row(302, "tar\x1b[2J", "1.2", verdict="version_unknown")]
-        text = show_report.render(self.report(findings=[self.finding(), *rows], row_data={"files": ["rows/debian-12.jsonl.gz"], "packages": 88}, incomplete=["1 installed package(s) could not be compared with the row data"]))
+        text = show_report.render(self.report(findings=[self.finding(), *rows], row_data={"files": ["rows/debian-12.jsonl.gz"], "packages": 88}, incomplete=["1 installed package(s) could not be compared with the version data"]))
         self.assertLess(text.index("1 needs work"), text.index("202 from version data, in 2 packages"))
         self.assertIn("* glibc 1.0: 200 known flaws, highest priority high, update", text)
         self.assertLess(text.index("KNOWN TO BE EXPLOITED: CVE-2099-0301"), text.index("glibc 1.0"))

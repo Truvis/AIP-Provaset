@@ -17,7 +17,7 @@
 {{with .Sample}}<aside class="sample" aria-label="Sample data">{{.}}</aside>
 {{end}}{{if .Frame}}<div class="frame">{{template "rail" .}}
 <div class="desk">{{template "top" .}}
-<main class="sheet" id="main" tabindex="-1">{{template "stopped" .}}{{template "above" .}}{{with .Frame.Pages}}<div class="subn">{{template "pages" $.Frame}}</div>{{end}}
+<main class="sheet" id="main" tabindex="-1">{{template "stopped" .}}{{with .Frame.State}}{{template "clock-doubt" .Clock}}{{end}}{{template "above" .}}{{with .Frame.Pages}}<div class="subn">{{template "pages" $.Frame}}</div>{{end}}
 {{if .Frame.Groups}}<div class="with-side">{{template "side" .Frame}}<div class="fcol">{{template "content" .}}</div></div>{{else}}{{template "content" .}}{{end}}
 </main></div></div>
 {{template "tabbar" .}}

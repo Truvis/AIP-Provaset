@@ -142,6 +142,7 @@ func init() {
 	enum(core.WorkStates())
 	enum(core.ExceptionKinds())
 	enum(core.ExceptionScopes())
+	enum(core.Faults())
 	enum(core.EndReasons())
 	enum(core.Importances())
 	enum(core.Reaches())

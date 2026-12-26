@@ -430,10 +430,10 @@ func machineLayers(page *machinePage, updates []core.Group, access core.AccessRe
 	system := machineLayer{Icon: "machines", Name: "System", Tags: []Chip{{Text: cmp.Or(core.Visible(m.OS, 80), "Not known")}}, End: "Gets fixes"}
 	switch {
 	case m.EndOfSupport != "":
-		system.Tone, system.End, system.Late = "u", "No more fixes", true
-		system.Sub = "support ended on " + m.EndOfSupport
+		system.Tone, system.End, system.Late = "u", "No fixes for everybody", true
+		system.Sub = "public support ended on " + m.EndOfSupport
 		if t, err := time.Parse(time.DateOnly, m.EndOfSupport); err == nil {
-			system.Sub = "support ended in " + t.Format("January 2006")
+			system.Sub = "public support ended in " + t.Format("January 2006")
 		}
 	case m.VersionState == core.VersionNone:
 		system.Tone, system.End, system.Late, system.Sub = "u", "Not compared", true, "no version data for it"

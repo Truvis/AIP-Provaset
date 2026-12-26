@@ -456,6 +456,7 @@ func (s *Server) exceptionData(ctx context.Context, r *Request, id string, form 
 		next = last
 	}
 	form.Set("until", isoDate(next))
+	form.Stored(exceptionWhole(x), exceptionShared)
 	page.Until = form.Field(Field{ID: "until", Label: "New end", Type: "date", Min: isoDate(now.UTC().AddDate(0, 0, 1)), Max: isoDate(last), Hint: "At most " + itoa(core.MaxExceptionDays) + " days from today."})
 	page.Why = form.Field(Field{ID: "why2", Label: "Why is it still acceptable?", Type: "area", Rows: 2, MaxLength: core.MaxReason, Hint: "The old reason stays in the history."})
 	if page.Alarm {
@@ -463,6 +464,11 @@ func (s *Server) exceptionData(ctx context.Context, r *Request, id string, form 
 	}
 	return page, nil
 }
+
+// exceptionWhole is until when it holds and why, which an extension changes.
+func exceptionWhole(x core.Exception) url.Values { return wholeOf(x.ExpiresAt, len(x.Extensions)) }
+
+var exceptionShared = wholeShared("this exception")
 
 // exceptionBar is the place among those in force.
 func (s *Server) exceptionBar(ctx context.Context, r *Request, page *oneException) error {
@@ -728,6 +734,20 @@ func (s *Server) exceptionExtend(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
+	form.Lead = "The exception was not extended."
+	if len(ids) == 1 { // the page of one. A list shows no end that somebody could mean
+		x, err := s.opts.Services.Exceptions.Get(r.Context(), r.Principal, ids[0])
+		if err != nil {
+			return err
+		}
+		if !form.Rebase(exceptionWhole(x), exceptionShared) {
+			page, err := s.exceptionData(r.Context(), r, ids[0], form)
+			if err != nil {
+				return err
+			}
+			return s.renderException(w, r, http.StatusConflict, page)
+		}
+	}
 	var problems core.Problems
 	until, reason := form.DateEnd("until", &problems, "expires_at"), form.Get("why2")
 	at := until
@@ -740,7 +760,6 @@ func (s *Server) exceptionExtend(w http.ResponseWriter, r *Request) error {
 	} else {
 		err = s.opts.Services.Exceptions.Extend(r.Context(), r.Principal, ids, reason, until)
 	}
-	form.Lead = "The exception was not extended."
 	if len(ids) == 1 && form.Refuse(err) {
 		page, err := s.exceptionData(r.Context(), r, ids[0], form)
 		if err != nil {

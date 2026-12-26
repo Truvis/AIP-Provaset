@@ -1,0 +1,12 @@
+source: https://systemd.io/DESKTOP_ENVIRONMENTS/ a desktop names the scope of a program after its file: app-<name>-<number>.scope
+kind: recorded on 2026-12-26 on a machine with Debian 13 and systemd 257, Chromium in a scope with this name: names, numbers and the first group. The second program is written: its group starts with the word itself
+want: 
+self: 9000 | 0::/user.slice/user-0.slice/session-5.scope
+1 0 systemd | 1 | 0::/init.scope
+4141 1 chromium | 4141 | 0::/system.slice/app-docker-desktop-77.scope
+4163 4141 chromium | 4163 1 | 0::/system.slice/app-docker-desktop-77.scope
+4166 4163 chromium | 4166 3 | 0::/system.slice/app-docker-desktop-77.scope
+4219 4166 chromium | 4219 9 1 | 0::/system.slice/app-docker-desktop-77.scope
+5141 1 docker-view | 5141 | 0::/user.slice/user-1000.slice/user@1000.service/app.slice/docker-view.service
+5163 5141 docker-view | 5163 1 | 0::/user.slice/user-1000.slice/user@1000.service/app.slice/docker-view.service
+5166 5163 docker-view | 5166 3 | 0::/user.slice/user-1000.slice/user@1000.service/app.slice/docker-view.service

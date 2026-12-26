@@ -316,6 +316,13 @@ func (e *Explainer) fromFinding(x *model.Explanation, facts *model.Facts, f *mod
 		if x.Fixed != "" {
 			x.Op = "<"
 		}
+		for _, a := range f.Affected {
+			if a.Subscription != "" && a.FixedVersion == x.Fixed {
+				if x.Subscription = a.Subscription; a.InstalledIsHigher {
+					x.Op = ""
+				}
+			}
+		}
 		if f.Verdict == model.VerdictAffectedExposureUnknown {
 			x.Reason = model.WithoutQuotes(reasons(facts, f.MissingFacts...))
 		}

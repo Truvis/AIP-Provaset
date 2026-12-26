@@ -24,10 +24,12 @@ from .model import ALL, FIXED, LATEST, NOT_AFFECTED, RANGE, SUBSCRIPTION, UNDETE
 
 FORMAT = "1.0"
 ROWS_FORMAT = "1.1"  # a rows file that tells which versions the release has published
+BOTH_FORMAT = "1.2"  # and has fixes that subscribers got in another version than everybody
 _GZIP_HEAD = b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x02\xff"
 _ID_RE = re.compile(r"[0-9]{4}-(?:[0-9]{4}|[1-9][0-9]{4,11})", re.ASCII)
 _COPIED = ("distro", "release", "year", "feed", "feed_time", "url", "licence")
 SIGNALS_PATH = "signals.json.gz"
+SUBSCRIBERS = "subscribers"
 
 
 def dump(value: Any) -> bytes:
@@ -58,7 +60,9 @@ def unpack(packed: bytes, raw_size: int) -> bytes:
 # --- lines ---------------------------------------------------------------------------
 
 
-def package_line(package: str, module: str, cves: dict[str, tuple[str, str]], published: list[str] | None = None) -> dict[str, Any]:
+def package_line(
+    package: str, module: str, cves: dict[str, tuple[str, str]], published: list[str] | None = None, subscribers: dict[str, str] | None = None
+) -> dict[str, Any]:
     """One line of a rows file, keys in the order of the SPEC."""
     by_status: dict[str, dict[str, list[str]]] = {}
     for cve in sorted(cves):
@@ -75,6 +79,8 @@ def package_line(package: str, module: str, cves: dict[str, tuple[str, str]], pu
     for status in (FIXED, SUBSCRIPTION):
         if status in by_status:
             line[status] = {version: by_status[status][version] for version in sorted(by_status[status])}
+    if subscribers:
+        line[SUBSCRIBERS] = {version: sorted(cve for cve, v in subscribers.items() if v == version) for version in sorted(set(subscribers.values()))}
     for status in (UNFIXED, NOT_AFFECTED, UNDETERMINED):
         if status in by_status:
             line[status] = by_status[status][""]
@@ -89,11 +95,11 @@ def package_line(package: str, module: str, cves: dict[str, tuple[str, str]], pu
 def rows_raw(rows: ReleaseRows, header: dict[str, Any]) -> tuple[bytes, int]:
     """(text of a rows file, number of its package lines)."""
     if rows.how:
-        header = {**header, "schema_version": ROWS_FORMAT, "published": rows.how}
+        header = {**header, "schema_version": BOTH_FORMAT if any(rows.subscribers.values()) else ROWS_FORMAT, "published": rows.how}
     lines = [dump(header)]
     for package, module in sorted(rows.packages, key=file_order):
         published = rows.published.get(package) if rows.how and not module else None
-        line = dump(package_line(package, module, rows.packages[(package, module)], published))
+        line = dump(package_line(package, module, rows.packages[(package, module)], published, rows.subscribers.get(package) if rows.how and not module else None))
         if len(line) > config.MAX_BUNDLE_LINE_BYTES:
             raise FeedError(f"{rows.path}: the line of {package} has {len(line)} bytes, over the cap of {config.MAX_BUNDLE_LINE_BYTES}")
         lines.append(line)
@@ -151,7 +157,7 @@ def _lines(raw: bytes, entry: dict[str, Any]) -> list[bytes]:
     if lines.pop() != b"" or len(lines) != entry["records"] + 1:
         raise FeedError(f"{entry['path']} does not have {entry['records']} lines after its header")
     header = parse_json(lines[0])
-    formats = (FORMAT, ROWS_FORMAT) if entry["kind"] == "rows" else (FORMAT,)
+    formats = (FORMAT, ROWS_FORMAT, BOTH_FORMAT) if entry["kind"] == "rows" else (FORMAT,)
     if header.get("schema_version") not in formats or header.get("kind") != entry["kind"] or any(header.get(key) != entry.get(key) for key in _COPIED):
         raise FeedError(f"{entry['path']}: the header is not the one of its entry")
     return lines
@@ -175,7 +181,7 @@ def read_rows(directory: Path, entry: dict[str, Any]) -> ReleaseRows:
         raise FeedError(f"{entry['path']}: the header names another kind of package")
     rows = ReleaseRows(entry["distro"], entry["release"])
     rows.how = header.get("published", "")
-    if (header["schema_version"] == ROWS_FORMAT) != (rows.how in (ALL, LATEST)):
+    if (header["schema_version"] != FORMAT) != (rows.how in (ALL, LATEST)):
         raise FeedError(f"{entry['path']}: published does not fit the version of the format")
     last = ("", "", False)
     for number, raw in enumerate(lines[1:], 2):
@@ -184,7 +190,7 @@ def read_rows(directory: Path, entry: dict[str, Any]) -> ReleaseRows:
             if line.get("package_kind", "binary") != "binary" or not valid_package(line["package"]):
                 raise ValueError("the kind or the name of the package is wrong")
             key = ((BINARY if "package_kind" in line else "") + line["package"], line.get("module", ""))
-            if file_order(key) <= last or set(line) - {"package", "module", "package_kind", FIXED, SUBSCRIPTION, UNFIXED, NOT_AFFECTED, UNDETERMINED, "ranges", *(("published",) if rows.how else ())}:
+            if file_order(key) <= last or set(line) - {"package", "module", "package_kind", FIXED, SUBSCRIPTION, UNFIXED, NOT_AFFECTED, UNDETERMINED, "ranges", *(("published",) if rows.how else ()), *((SUBSCRIBERS,) if header["schema_version"] == BOTH_FORMAT else ())}:
                 raise ValueError("the order or the keys are wrong")
             last = file_order(key)
             cves: dict[str, tuple[str, str]] = {}
@@ -212,6 +218,11 @@ def read_rows(directory: Path, entry: dict[str, Any]) -> ReleaseRows:
                 take(RANGE, " ".join(limits), item["ids"])
             if not cves:
                 raise ValueError("no statement")
+            for version, ids in line.get(SUBSCRIBERS, {}).items():
+                known = rows.subscribers.setdefault(key[0], {})
+                if not versions.usable(ecosystem, version) or not ids or not _ascending(ids) or any(cves.get(i, ("",))[0] != FIXED or i in known for i in ids):
+                    raise ValueError("subscribers names no version, or a CVE that has no fix for everybody")
+                known.update(dict.fromkeys(ids, version))
             if "published" in line:
                 listed = line["published"]
                 if not listed or not _ascending(listed) or not all(versions.usable(ecosystem, v) for v in listed) or "module" in line:

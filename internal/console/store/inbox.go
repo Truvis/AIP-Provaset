@@ -121,7 +121,10 @@ func (t *tx) LastVisit(ctx context.Context, userID string) (time.Time, error) {
 }
 
 func (t *tx) TouchVisit(ctx context.Context, userID string, now time.Time) error {
+	// A visit that is still to come was noted by a clock that ran ahead. With it nobody
+	// would see news before that day comes.
 	_, err := t.exec(ctx, `INSERT INTO user_settings (user_id, seen_at) VALUES (?1, ?2)
-		ON CONFLICT (user_id) DO UPDATE SET before_at = CASE WHEN ?2 - seen_at >= ?3 THEN seen_at ELSE before_at END, seen_at = max(seen_at, ?2)`, userID, ms(now), core.VisitGap.Milliseconds())
+		ON CONFLICT (user_id) DO UPDATE SET before_at = CASE WHEN ?2 - seen_at >= ?3 THEN seen_at WHEN before_at > ?4 THEN 0 ELSE before_at END,
+			seen_at = CASE WHEN seen_at > ?4 THEN ?2 ELSE max(seen_at, ?2) END`, userID, ms(now), core.VisitGap.Milliseconds(), ms(now.Add(core.ClockSlack)))
 	return err
 }

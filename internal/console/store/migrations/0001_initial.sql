@@ -113,6 +113,7 @@ CREATE TABLE machines (
     end_of_support    TEXT NOT NULL DEFAULT '',        -- the last day of support, once it is over
     version_json      TEXT NOT NULL DEFAULT '',
     old_programs_json TEXT NOT NULL DEFAULT '',        -- core.OldProgram: what runs since before an update. '': nothing
+    containers_json   TEXT NOT NULL DEFAULT '',        -- model.Containers at the last good scan, which did not look into them. '': nobody looked for any
     created_by        TEXT NOT NULL,
     created_at        INTEGER NOT NULL,
     removed_at        INTEGER NOT NULL DEFAULT 0       -- not 0: hidden, and purged later
@@ -256,6 +257,7 @@ CREATE TABLE scan_targets (
     os            TEXT NOT NULL DEFAULT '',            -- as in machines, at that time
     before_json   TEXT NOT NULL DEFAULT 'null',        -- core.AccessBefore, for an access check
     version_state TEXT NOT NULL DEFAULT '',            -- core.VersionState
+    containers_json TEXT NOT NULL DEFAULT '',          -- model.Containers, '' where nobody looked for any
     alert         TEXT NOT NULL DEFAULT '',            -- core.NoticeKind
     started_at    INTEGER NOT NULL DEFAULT 0,
     finished_at   INTEGER NOT NULL DEFAULT 0,

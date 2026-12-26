@@ -28,6 +28,7 @@ Both end with status 1 when something is wrong and 2 when they could not run.
 | `pages_desk.js`, `behave_desk.js` | The same for the board, tasks, "For me", the activity, and the report builder with its basket |
 | `pages_settings.js`, `behave_settings.js` | The same for what came with version 2 to the settings and detections: the list of the settings, teams, the look, wall screens, own reports, about, the quality and the runs of the detections |
 | `pages_access.js`, `behave_access.js` | The same for machines, "Add a machine", import, access, host keys, SSH keys, discovery, scans and schedules |
+| `pages_gaps.js` | What keeps a console from saying that all is well, on every page that has to say it: containers, a release without support, files of the content that cannot be used, a clock that ran ahead. And two people on one page |
 | `behave_keys.js` | The console with the keyboard alone: from the sign-in to an accepted risk, menus, and whether every stop has a name, a mark and is in view. And hostile text in every field that a person fills |
 | `checks.js` | What is checked on each: width, cut text, menus that open outside of the window, contrast, size of targets, ids, banned words, links that change something, the mark for sample data, errors in the console (a violation of the Content Security Policy is one), requests to other hosts, axe-core |
 | `compare.js` | Turns the `main` of two pages into outlines and compares them. It counts how much of the design is there, in any order. `--diff` prints the lines in their order |

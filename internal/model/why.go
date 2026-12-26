@@ -131,6 +131,9 @@ type Explanation struct {
 	Op        string `json:"op,omitempty"`
 	Fixed     string `json:"fixed,omitempty"`
 	From      string `json:"from,omitempty"`
+	// Subscription is the paid service whose subscribers alone get Fixed, "" when
+	// everybody does. The installed version can be higher and not have the fix.
+	Subscription string `json:"subscription,omitempty"`
 	// Verdict is that of a finding, for an answer that has one.
 	Verdict Verdict `json:"verdict,omitempty"`
 	Basis   Basis   `json:"basis,omitempty"`
@@ -207,7 +210,10 @@ func (x *Explanation) sentence() string {
 		text := "This machine has it"
 		if x.Package != "" {
 			text += ": " + strings.TrimSpace(x.Package+" "+x.Installed)
-			if x.Fixed != "" {
+			switch {
+			case x.Fixed != "" && x.Subscription != "":
+				text += ". The fix is only in " + x.Subscription + ", as version " + x.Fixed
+			case x.Fixed != "":
 				text += ", fixed in " + x.Fixed
 			}
 		}

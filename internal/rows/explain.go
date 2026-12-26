@@ -90,7 +90,7 @@ func (r *HostResult) Open(id string, packages []string) (why string, open bool) 
 
 // Only returns facts with those of the installed packages that a decision about
 // some packages can depend on: the packages themselves, everything that was
-// built from the same source, and every kernel. A question about one CVE on
+// built from the same source, every kernel and every live patch of one. A question about one CVE on
 // hundreds of hosts then does not compare hundreds of packages on each. The
 // answer is that of the full list, which a test holds.
 func Only(facts *model.Facts, names []string) *model.Facts {
@@ -120,6 +120,9 @@ func Only(facts *model.Facts, names []string) *model.Facts {
 }
 
 func kernelPart(name, source string, p model.PkgFact) bool {
+	if kernels.IsLivePatch(name) {
+		return true
+	}
 	for _, eco := range []model.Ecosystem{model.EcosystemDeb, model.EcosystemRPM, model.EcosystemAPK} {
 		if (p.Manager == "" || eco.Manager() == p.Manager) && (kernels.IsImage(eco, name) || kernels.IsModules(eco, name) || kernels.IsSource(eco, source)) {
 			return true

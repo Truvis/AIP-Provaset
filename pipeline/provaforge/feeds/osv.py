@@ -18,6 +18,7 @@ SOURCE_NAME = "osv-ubuntu"
 LICENCE = "CC-BY-SA-4.0, Canonical ubuntu-security-notices via OSV (share-alike applies to derived data)"
 
 _RELEASE_RE = re.compile(r"^[0-9]{2}\.[0-9]{2}$")
+ESM = re.compile(r"esm[0-9]")  # the mark of a build for subscribers
 
 
 def parse_ecosystem(ecosystem: str) -> tuple[str, str] | None:
@@ -119,6 +120,23 @@ def statements(document: dict[str, Any], releases: tuple[str, ...]) -> tuple[dic
     for key in unreadable - out.keys():
         out[key] = ("undetermined", None)
     return out, left_out
+
+
+def subscribers(document: dict[str, Any], releases: tuple[str, ...]) -> dict[tuple[str, str], str]:
+    """(release, package) -> the version with the fix for subscribers, where everybody got it in another one.
+
+    statements has the one for everybody. A machine of a subscriber can have had the fix before.
+    """
+    found: dict[tuple[str, str], dict[str, str | None]] = {}
+    for affected in document.get("affected") or []:
+        package = affected.get("package") if isinstance(affected, dict) else None
+        parsed = parse_ecosystem(str(package.get("ecosystem", ""))) if isinstance(package, dict) else None
+        if parsed is None or parsed[0] not in releases or not valid_package(package.get("name")):
+            continue
+        limits = _range(affected)
+        if not isinstance(limits, str) and limits[0] is None and limits[1] is not None and versions.usable(versions.DEB, limits[1]):
+            found.setdefault((parsed[0], package["name"]), {})[parsed[1]] = limits[1]
+    return {key: pro for key, v in found.items() if v.get("standard") and (pro := v.get("pro")) and pro != v["standard"] and ESM.search(pro)}
 
 
 def published(document: dict[str, Any], releases: tuple[str, ...]) -> dict[tuple[str, str], set[str]]:

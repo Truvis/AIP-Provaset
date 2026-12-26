@@ -172,6 +172,12 @@ func (s *Server) activityShow(w http.ResponseWriter, r *Request) error {
 	case len(page.Filters.Tokens) > 0:
 		page.Sub = num(list.Total) + " of " + count(all, "event", "events") + " in " + count(days, "day", "days") + "."
 	}
+	if n := list.Later; n > 0 {
+		page.Sub += " " + plural(n, "One more has a time that is still to come, because the clock of this server was wrong. It is not in this list before that time.", "%s more have a time that is still to come, because the clock of this server was wrong. They are not in this list before that time.")
+		if page.Audit {
+			page.Sub += " The audit log has what people and the console did."
+		}
+	}
 	page.By = Segments{Text: "Group by", Label: "Group by", Small: true, Items: []Segment{{Text: "Day", Href: q.address("group", ""), Icon: "calendar", Current: q.by == ""}, {Text: "Machine", Href: q.address("group", "machine"), Icon: "machines", Current: q.by == core.ActivityByMachine},
 		{Text: "Scan", Href: q.address("group", "scan"), Icon: "scans", Current: q.by == core.ActivityByScan}, {Text: "Person", Href: q.address("group", "person"), Icon: "user", Current: q.by == core.ActivityByPerson}, {Text: "Kind", Href: q.address("group", "kind"), Icon: "list", Current: q.by == core.ActivityByKind}}}
 	export := func(format string) string { return address("/activity/export", with(q.url, "format", format)) }

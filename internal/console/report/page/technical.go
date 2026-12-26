@@ -62,6 +62,9 @@ func (b *builder) summaryTable() Section {
 	sum.Cells = append(sum.Cells, words(num(f.Open)))
 	t.Rows = append(t.Rows, sum)
 	s.Blocks = []Block{t}
+	if tail := b.versionTail(); tail != "" {
+		s.Blocks = []Block{Para{Look: Lead, Spans: text(plain(tail))}, t}
+	}
 	return s
 }
 
@@ -143,6 +146,15 @@ func (b *builder) findings() []Section {
 		s.Blocks = append(s.Blocks, head)
 		if len(m.Lost) > 0 {
 			s.Blocks = append(s.Blocks, Note{Items: []Line{{Spans: text(strong("Read less well than before. "), plain("Not read since "+b.day(m.Since)+": "), mono(facts(m.Lost, 6)))}}})
+		}
+		var open []Line
+		for _, say := range []string{m.VersionGap, m.Containers} {
+			if say != "" {
+				open = append(open, Line{Spans: text(plain(vis(say, 600)))})
+			}
+		}
+		if len(open) > 0 {
+			s.Blocks = append(s.Blocks, Note{Items: open})
 		}
 		var rest []frozen.Finding
 		for _, f := range by[i] {
@@ -453,6 +465,12 @@ func (b *builder) versionLink(x *Link, f frozen.Finding, c frozen.Chain, l froze
 		check("No fixed version.", "The installed package has the flaw, and the vendor has no fix for this release.")
 		x.Reads = []Line{{Spans: text(quiet("Installed "), version(f.Installed))}, {Small: true, Spans: text(quiet("Package " + pkg))}}
 		x.Rests = one(plain(feedName(c.Source) + " names no fixed version of " + vis(f.Fix.Package, 80) + " for " + platform(f.Fix) + "."))
+	case f.Fix.Kind == core.FixSubscription:
+		paid := core.WordsOfPaid(f.Fix)
+		check(paid.State, paid.Where)
+		old, fixed := versions(f.Installed, f.Fixed)
+		x.Reads = []Line{{Spans: append(text(quiet("Installed ")), old...)}, {Spans: append(text(quiet("Fixed for subscribers in ")), fixed...)}, {Small: true, Spans: text(quiet("Package " + pkg))}}
+		x.Rests = one(plain(feedName(c.Source)+" names "), version(f.Fixed), plain(" as the first fixed version of "+vis(f.Fix.Package, 80)+", for subscribers. "+paid.Number))
 	default:
 		check("Older than the fix.", "The installed package has the flaw.")
 		old, fixed := versions(f.Installed, f.Fixed)

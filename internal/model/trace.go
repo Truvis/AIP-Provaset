@@ -368,10 +368,10 @@ const longHidden = 200
 // without takes a value out of a text.
 func without(s, secret string) string {
 	if len(secret) <= longHidden {
-		return strings.ReplaceAll(s, secret, LeftOut)
+		return strings.ReplaceAll(s, secret, Masked)
 	}
 	if i := strings.Index(s, secret[:longHidden]); i >= 0 {
-		return s[:i] + LeftOut
+		return s[:i] + Masked
 	}
 	return s
 }
@@ -532,8 +532,13 @@ func (e *TraceEvent) clean() {
 	}
 }
 
-// LeftOut stands in the place of something that may be a secret.
-const LeftOut = "<redacted>"
+// TraceSubscription is the Basis of a comparison with a fix that only the subscribers of
+// a paid service get.
+const TraceSubscription = "subscription"
+
+// Masked stands in the place of something that may be a secret. See LeftOut for a value
+// that is left out whatever it is.
+const Masked = "<redacted>"
 
 // secrets are the forms by which a secret can be told from a name. What a
 // machine calls a file or a package is its own choice, so these are the second
@@ -545,15 +550,15 @@ var secrets = []struct {
 	by    string
 	needs []string
 }{
-	{regexp.MustCompile(`(://)[^/@\s]*@`), "${1}" + LeftOut + "@", []string{"://"}},
-	{regexp.MustCompile(`(?i)-----BEGIN .*`), LeftOut, []string{"-----begin "}},
-	{regexp.MustCompile(`(?i)\b(bearer|basic|digest|negotiate)\s+[a-z0-9+/_.=~-]{8,}`), "${1} " + LeftOut, []string{"bearer", "basic", "digest", "negotiate"}},
-	{regexp.MustCompile(`(?i)([a-z0-9_.-]*(?:` + strings.Join(secretNames, "|") + `)[a-z0-9_-]*["']?\s*[=:]\s*)("[^"]*(?:"|$)|'[^']*(?:'|$)|[^\s;&]+)`), "${1}" + LeftOut, secretNames},
-	{regexp.MustCompile(`(?i)(\s--?[a-z0-9-]*(?:` + strings.Join(secretNames, "|") + `)[a-z0-9-]*\s+)("[^"]*(?:"|$)|'[^']*(?:'|$)|[^\s-]\S*)`), "${1}" + LeftOut, secretNames},
-	{regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}(?:\.[A-Za-z0-9_-]*)?`), LeftOut, []string{"eyj"}},
-	{regexp.MustCompile(`\b(?:AKIA|ASIA)[0-9A-Z]{16}\b`), LeftOut, []string{"akia", "asia"}},
-	{regexp.MustCompile(`\b(?:gh[pousr]_|github_pat_|glpat-|xox[abeoprs]-|sk-|sk_live_|rk_live_|AIza|npm_|hvs\.|dop_v1_)[A-Za-z0-9_-]{12,}`), LeftOut, []string{"gh", "glpat-", "xox", "sk-", "sk_live_", "rk_live_", "aiza", "npm_", "hvs.", "dop_v1_"}},
-	{regexp.MustCompile(`\$(?:1|2[aby]|5|6|y|argon2id?)\$[^\s:]+`), LeftOut, []string{"$"}},
+	{regexp.MustCompile(`(://)[^/@\s]*@`), "${1}" + Masked + "@", []string{"://"}},
+	{regexp.MustCompile(`(?i)-----BEGIN .*`), Masked, []string{"-----begin "}},
+	{regexp.MustCompile(`(?i)\b(bearer|basic|digest|negotiate)\s+[a-z0-9+/_.=~-]{8,}`), "${1} " + Masked, []string{"bearer", "basic", "digest", "negotiate"}},
+	{regexp.MustCompile(`(?i)([a-z0-9_.-]*(?:` + strings.Join(secretNames, "|") + `)[a-z0-9_-]*["']?\s*[=:]\s*)("[^"]*(?:"|$)|'[^']*(?:'|$)|[^\s;&]+)`), "${1}" + Masked, secretNames},
+	{regexp.MustCompile(`(?i)(\s--?[a-z0-9-]*(?:` + strings.Join(secretNames, "|") + `)[a-z0-9-]*\s+)("[^"]*(?:"|$)|'[^']*(?:'|$)|[^\s-]\S*)`), "${1}" + Masked, secretNames},
+	{regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}(?:\.[A-Za-z0-9_-]*)?`), Masked, []string{"eyj"}},
+	{regexp.MustCompile(`\b(?:AKIA|ASIA)[0-9A-Z]{16}\b`), Masked, []string{"akia", "asia"}},
+	{regexp.MustCompile(`\b(?:gh[pousr]_|github_pat_|glpat-|xox[abeoprs]-|sk-|sk_live_|rk_live_|AIza|npm_|hvs\.|dop_v1_)[A-Za-z0-9_-]{12,}`), Masked, []string{"gh", "glpat-", "xox", "sk-", "sk_live_", "rk_live_", "aiza", "npm_", "hvs.", "dop_v1_"}},
+	{regexp.MustCompile(`\$(?:1|2[aby]|5|6|y|argon2id?)\$[^\s:]+`), Masked, []string{"$"}},
 }
 
 // secretNames are the words by which a name says that its value is a secret. They are in

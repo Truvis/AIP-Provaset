@@ -374,6 +374,11 @@ func TestOwnLogo(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.clock = sampleNow.Add(8 * day)
+	b.svc.step(ctx) // the clock can be wrong, so nothing goes yet
+	if _, _, err := b.svc.Logo(ctx, operator, loose.ID); err != nil {
+		t.Errorf("a logo went by a clock that nobody can trust: %v", err)
+	}
+	b.evenClock(t)
 	b.svc.step(ctx)
 	if _, _, err := b.svc.Logo(ctx, operator, l.ID); err != nil {
 		t.Errorf("a logo in use is gone: %v", err)
@@ -571,6 +576,11 @@ func TestBasket(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.clock = sampleNow.Add(91 * day)
+	b.svc.step(ctx) // the clock can be wrong, so nothing goes yet
+	if left, _ := b.svc.Basket(ctx, person); len(left.Items) != 1 {
+		t.Errorf("%d entries, by a clock that nobody can trust", len(left.Items))
+	}
+	b.evenClock(t)
 	b.svc.step(ctx)
 	if left, _ := b.svc.Basket(ctx, person); len(left.Items) != 0 {
 		t.Errorf("%d old entries", len(left.Items))

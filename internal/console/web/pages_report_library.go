@@ -184,8 +184,12 @@ func (s *Server) templateView(w http.ResponseWriter, r *Request) error {
 	if err := s.fillDefinition(r, form, t.Definition); err != nil {
 		return err
 	}
-	return s.templateForm(w, r, http.StatusOK, form, t, "")
+	return s.templateForm(w, r, http.StatusOK, form.Stored(templateWhole(t), templateShared), t, "")
 }
+
+func templateWhole(t core.ReportTemplate) url.Values { return wholeOf(t.Name, t.Definition) }
+
+var templateShared = wholeShared("this template")
 
 // templateForm shows a template. t is the stored one, the form what is on the
 // page.
@@ -273,6 +277,9 @@ func (s *Server) templateSave(w http.ResponseWriter, r *Request, form *Form, old
 		return s.templateForm(w, r, http.StatusOK, form, old, "")
 	}
 	ctx, p, reports := r.Context(), r.Principal, s.opts.Services.Reports
+	if form.Lead = "The template was not saved."; old.ID != "" && !form.Is("do", "copy") && !form.Rebase(templateWhole(old), templateShared) {
+		return s.templateForm(w, r, http.StatusConflict, form, old, "")
+	}
 	t := old
 	t.Name = form.Get("name")
 	d := &t.Definition
@@ -287,7 +294,6 @@ func (s *Server) templateSave(w http.ResponseWriter, r *Request, form *Form, old
 	if form.Is("do", "copy") {
 		t.ID = ""
 	}
-	form.Lead = "The template was not saved."
 	made, err := reports.SaveTemplate(ctx, p, t)
 	if form.Refuse(taken(err, "name")) {
 		return s.templateForm(w, r, statusOf(err), form, old, "")
@@ -365,8 +371,12 @@ func (s *Server) brandView(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
-	return s.brandForm(w, r, http.StatusOK, brandFormOf(b), b, "")
+	form := brandFormOf(b)
+	return s.brandForm(w, r, http.StatusOK, form.Stored(form.Values, brandShared), b, "")
 }
+
+var brandShared = []Shared{{Key: "name", Words: "the name"}, {Key: "for", Words: "the line Prepared for"}, {Key: "by", Words: "the line Prepared by"}, {Key: "contact", Words: "the contact line"}, {Key: "foot", Words: "the line at the foot"}, {Key: "colour", Words: "the colour"},
+	{Key: "tag", Words: "the tag"}, {Key: "noname", Words: "whether the name of the product stands in it", Box: true}, {Key: "default", Words: "whether it is the usual brand", Box: true}}
 
 func brandFormOf(b core.Brand) *Form {
 	v := url.Values{"name": {b.Name}, "for": {b.PreparedFor}, "by": {b.PreparedBy}, "contact": {b.Contact}, "foot": {b.Footer}, "colour": {b.Accent}, "tag": {b.Tag}}
@@ -528,6 +538,9 @@ func (s *Server) brandSave(w http.ResponseWriter, r *Request, form *Form, logo [
 			return s.brandDrop(w, r, old)
 		}
 	}
+	if form.Lead = "The brand was not saved."; old.ID != "" && !form.Rebase(brandFormOf(old).Values, brandShared) {
+		return s.brandForm(w, r, http.StatusConflict, form, old, "")
+	}
 	in := core.BrandInput{Brand: brandFrom(form, old)}
 	switch {
 	case form.Has("nologo"):
@@ -537,7 +550,6 @@ func (s *Server) brandSave(w http.ResponseWriter, r *Request, form *Form, logo [
 	case old.ID == "":
 		in.Logo = []byte{}
 	}
-	form.Lead = "The brand was not saved."
 	b, err := s.opts.Services.Reports.SaveBrand(r.Context(), r.Principal, in)
 	if form.Refuse(taken(err, "name")) {
 		return s.brandForm(w, r, statusOf(err), form, old, "")

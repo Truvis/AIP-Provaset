@@ -126,6 +126,7 @@ var actionLabels = map[Action]string{
 	ActionScheduleUpdate:       "Changed a schedule",
 	ActionScheduleDelete:       "Deleted a schedule",
 	ActionScheduleSkip:         "Left a run of a schedule out",
+	ActionScheduleClock:        "Planned a schedule again after a wrong clock",
 	ActionFindingChange:        "Changed work on findings",
 	ActionFindingExport:        "Exported findings",
 	ActionFindingExportUpdates: "Exported a list of updates",

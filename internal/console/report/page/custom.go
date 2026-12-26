@@ -682,7 +682,7 @@ func (b *builder) columns(part core.CustomPart, x core.ReportItem) (*Table, []fu
 				col.Right, col.Fit = true, true
 			case strings.HasSuffix(c, "_at") || c == "at" || c == "until" || c == "accepted_until" || strings.HasPrefix(c, "priority") || c == "severity" || c == "kev" || c == "importance" || c == "tier" || c == "access_since":
 				col.Fit = true
-			case c == "machine" || c == "title" || c == "reason" || c == "address" || strings.HasPrefix(c, "facts") || c == "detection_ids" || c == "not_checked_reason" || c == "version_gap":
+			case c == "machine" || c == "title" || c == "reason" || c == "address" || strings.HasPrefix(c, "facts") || c == "detection_ids" || c == "not_checked_reason" || c == "version_gap" || c == "waits_for_restart" || c == "containers":
 				col.Share = 1
 			default:
 				col.Share = .55

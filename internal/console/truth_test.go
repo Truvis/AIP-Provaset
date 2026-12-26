@@ -93,7 +93,7 @@ func TestWebServerThatHidesItsVersion(t *testing.T) {
 		t.Errorf("the machine: %v", m)
 	}
 	const why = "The server shows no version that a detection could compare, so nothing could be decided."
-	c.page("/?view=management", "Nothing is open where we looked.", "On 1 machine not everything could be compared.").hasNot("Nothing is open on")
+	c.page("/?view=management", "Nothing is open where we looked.", "On 1 machine not everything could be checked.").hasNot("Nothing is open on")
 	c.page("/?view=security", "1 web address shows no version that every detection could compare, so its flaws are not known.").hasNot("Nothing is open on")
 	c.page("/machines/"+id, "Not decided.", why, "Nothing could be compared").hasNot("Nothing open").hasNot("found no flaw")
 	c.page("/machines/"+id+"/findings", "An empty list says nothing here", "No detection got an answer from the last scan").hasNot("Nothing is open on this machine")

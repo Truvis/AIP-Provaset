@@ -82,7 +82,13 @@ func (s *Service) step(ctx context.Context) {
 // duePlans queues the reports of plans whose time has come. A plan whose time
 // passed several times while the console was down runs once.
 func (s *Service) duePlans(ctx context.Context) error {
-	now := s.time()
+	now := s.time().Round(0)                       // see engine.Schedules.look: a clock that was put back has to show
+	if s.looked.IsZero() || now.Before(s.looked) { // a start, or the clock was put back
+		if err := s.planAgain(ctx, now); err != nil {
+			return err
+		}
+	}
+	s.looked = now
 	due, err := get(ctx, s, func(r core.Reader) ([]core.ReportPlan, error) { return r.DueReportPlans(ctx, now) })
 	if err != nil {
 		return err
@@ -97,6 +103,33 @@ func (s *Service) duePlans(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// planAgain gives a new time to every plan whose next report was planned by a clock that
+// ran ahead.
+func (s *Service) planAgain(ctx context.Context, now time.Time) error {
+	return s.store.Update(ctx, func(tx core.Tx) error {
+		return each(ctx, func(p core.Page) (core.List[core.ReportPlan], error) { return tx.ReportPlans(ctx, p) }, func(plan core.ReportPlan) error {
+			if !plan.Enabled {
+				return nil
+			}
+			next, ran, too := plan.NextRunAt, plan.LastRunAt, false
+			if plan.Cadence != nil {
+				var err error
+				if next, too, err = plan.Cadence.TooFar(next, now); err != nil {
+					return err
+				}
+			}
+			if core.InFuture(ran, now) {
+				ran, too = now, true // a plan after a schedule waits for a scan from later than this
+			}
+			if !too {
+				return nil
+			}
+			s.log.Warn("the clock of the server ran ahead, and a planned report gets a new time", "plan", plan.ID, "planned", plan.NextRunAt, "next", next)
+			return tx.SetReportPlanRun(ctx, plan.ID, ran, next)
+		})
+	})
 }
 
 // planned runs a plan by itself. When that is not possible, for example because
@@ -550,6 +583,9 @@ func (s *Service) readContent(ctx context.Context) (c contentState, err error) {
 func (s *Service) expire(ctx context.Context) error {
 	now := s.time()
 	return s.store.Update(ctx, func(tx core.Tx) error {
+		if sure, err := core.MayDelete(ctx, tx, now); err != nil || !sure {
+			return err // the clock may run ahead
+		}
 		if _, err := tx.PurgeReportExtras(ctx, now.Add(-core.BasketKeep), now.Add(-core.LogoKeep)); err != nil {
 			return err
 		}

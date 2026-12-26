@@ -1,0 +1,12 @@
+source: https://github.com/containerd/containerd/blob/main/docs/namespaces.md. ctr takes the name that somebody gives, in a group "<namespace>/<name>", and nerdctl a number
+kind: recorded, seen on 2026-12-26 on a machine with Debian 13, systemd 257 and control groups of version 2, containerd 1.7: groups and numbers. The other processes are written
+want: 3 containers run here (containerd). This scan did not look into them
+self: 9000 | 0::/user.slice/user-0.slice/session-5.scope
+1 0 systemd | 1 | 0::/init.scope
+700 1 containerd | 700 | 0::/system.slice/containerd.service
+710 1 containerd-shim | 710 | 0::/system.slice/containerd.service
+720 710 sleep | 720 1 | 0::/default/shop
+730 1 containerd-shim | 730 | 0::/system.slice/containerd.service
+740 730 sleep | 740 1 | 0::/default/db
+750 1 containerd-shim | 750 | 0::/system.slice/containerd.service
+760 750 sleep | 760 1 | 0::/system.slice/nerdctl-{a}.scope

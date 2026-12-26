@@ -332,6 +332,9 @@ func whatHappened(now time.Time, x core.MachineIssue) string {
 	case core.TroubleNeverScanned:
 		return "It is set up, and no scan has looked at it yet."
 	case core.TroubleOutdated:
+		if core.InFuture(x.LastGoodScanAt, now) {
+			return "The time of the last scan is still to come. The clock of this server was wrong, and nobody knows how old the scan is."
+		}
 		return "The last scan was good and is more than " + itoa(core.FreshDays) + " days ago. No scan has looked at it since."
 	case core.TroubleRepaired:
 		return "The last scan failed. The login works again since then, and no scan has looked at it yet."
@@ -384,7 +387,16 @@ func contentFacts(now time.Time, c core.ContentStatus) []Pair {
 	if k := n - c.Reviewed; k > 0 {
 		reviewed.Sub, reviewed.SubHref = plural(k, "Findings of the other one", "Findings of the other %s"), "/findings?reviewed=false"
 	}
-	return []Pair{{Name: "Version in use", Text: num(c.Info.ContentVersion)}, {Name: "Signed", Text: sinceDay(now, c.Info.GeneratedAt) + ", " + c.Info.GeneratedAt.UTC().Format("15:04") + " UTC"}, valid, {Name: "Detections", Text: loaded}, reviewed}
+	version := Pair{Name: "Version in use", Text: num(c.Info.ContentVersion)}
+	old, missing := 0, 0
+	for _, f := range c.Feeds {
+		old, missing = old+f.Old, missing+f.Missing
+	}
+	if old+missing > 0 {
+		version.Late, version.SubHref = true, "/settings/content#files"
+		version.Sub = plural(old+missing, "1 file of the content is not in use as it was signed", "%s files of the content are not in use as they were signed")
+	}
+	return []Pair{version, {Name: "Signed", Text: sinceDay(now, c.Info.GeneratedAt) + ", " + c.Info.GeneratedAt.UTC().Format("15:04") + " UTC"}, valid, {Name: "Detections", Text: loaded}, reviewed}
 }
 
 // scaleFor is a round number above the highest value of a plot.

@@ -134,7 +134,8 @@ func TestFactNamesMatchFactsSchema(t *testing.T) {
 	}
 	var groups []string
 	for k := range doc.Properties {
-		if k != "target" && k != "unknown" {
+		// No detection can ask for snaps. They are only a reason in the report.
+		if k != "target" && k != "unknown" && k != "snaps" {
 			groups = append(groups, k)
 		}
 	}

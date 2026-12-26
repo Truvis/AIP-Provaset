@@ -12,17 +12,6 @@ import (
 // set. It cannot see what the value is.
 const Redacted = "<redacted>"
 
-// urlPasswordRE matches the password of a URL with user information.
-var urlPasswordRE = regexp.MustCompile(`(://[^/:@\s]+):[^/@\s]+@`)
-
-// redactURLPassword removes the password from "scheme://user:password@host".
-func redactURLPassword(s string) string {
-	if !strings.Contains(s, "://") {
-		return s
-	}
-	return urlPasswordRE.ReplaceAllString(s, "${1}:"+Redacted+"@")
-}
-
 // nginxHeaderDirectives set a request or response header, or a parameter
 // passed to a backend, from "name value".
 var nginxHeaderDirectives = map[string]bool{
@@ -30,6 +19,14 @@ var nginxHeaderDirectives = map[string]bool{
 	"fastcgi_param": true, "uwsgi_param": true, "scgi_param": true, "more_set_headers": true,
 	"more_set_input_headers": true, "set": true,
 }
+
+// nginxNotSecret are directives whose name has a word of secretWords or its like, and
+// whose arguments are none: a file, a zone, a switch.
+var nginxNotSecret = regexp.MustCompile(`^(?:auth_basic|auth_request|.*_pass|.*_(?:file|path|cache|timeout|tokens?|header|headers))$|^(?:ssl|proxy_ssl|grpc_ssl|uwsgi_ssl)_`)
+
+// nginxSecretName matches directives of nginx and of its modules that are named after a
+// secret: aws_secret_key, binddn_passwd, encrypted_session_key.
+var nginxSecretName = regexp.MustCompile(`passw|passphrase|secret|credential|api_?key|(?:session|access|auth|private|shared|signing|encryption)_key`)
 
 // nginxSecretDirectives carry a secret as their whole argument list.
 var nginxSecretDirectives = map[string]bool{
@@ -56,6 +53,18 @@ func namesSecret(name string) bool {
 	return strings.HasSuffix(name, "key") || model.SecretKey(name)
 }
 
+// scrubSSHD removes credentials from the value of a setting of sshd: the values of the
+// variables that it sets, and the options of the commands that it runs.
+func scrubSSHD(key, value string) string {
+	if key == "setenv" {
+		return envRE.ReplaceAllString(value, "${1}="+Redacted)
+	}
+	return scrubText(key, value)
+}
+
+// envRE matches one variable of SetEnv, with a value in quotes or without.
+var envRE = regexp.MustCompile(`([A-Za-z_][A-Za-z0-9_]*)=(?:"[^"]*"|\S*)`)
+
 // redactNginxArgs returns the arguments of a directive with likely secrets
 // replaced. The directive name and, for header-like directives, the header
 // name are kept.
@@ -64,9 +73,21 @@ func redactNginxArgs(name string, args []string) []string {
 	for i, a := range args {
 		// Also in the query of an address and in the words for a database: the facts of
 		// a machine can be read on a page, and they can leave in a support bundle.
-		out[i] = scrubPairs(redactURLPassword(a))
+		out[i] = scrubText(name, a)
 	}
 	switch {
+	case name == "auth_http_header" && len(out) >= 2:
+		out[1] = Redacted // "This header can be used as the shared secret", says its documentation
+	case strings.HasPrefix(name, "redis") && len(out) >= 2 && strings.EqualFold(out[0], "auth"):
+		for i := 1; i < len(out); i++ {
+			out[i] = Redacted
+		}
+	case nginxSecretName.MatchString(name) && !nginxNotSecret.MatchString(name):
+		for i, a := range out {
+			if !strings.HasPrefix(a, "/") && !model.PlainSetting(a) { // a file, a switch
+				out[i] = Redacted
+			}
+		}
 	case name == "if" && len(out) >= 3 && namesSecret(out[0]):
 		// "if ($http_x_api_key != x)" compares with the secret itself.
 		for i := 2; i < len(out); i++ {

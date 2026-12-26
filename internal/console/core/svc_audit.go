@@ -74,11 +74,22 @@ func (s *AuditService) beginExport(ctx context.Context, p Principal, f AuditFilt
 	if err := p.Require(RoleAdmin, RoleAuditor); err != nil {
 		return f, err
 	}
-	now := s.now()
-	if f.To.IsZero() || f.To.After(now) {
+	now, ends := s.now(), !f.To.IsZero()
+	if !ends || f.To.After(now) {
 		f.To = now
 	}
 	return f, s.store.Update(ctx, func(tx Tx) error {
+		// What a clock wrote that ran ahead has a time that is still to come. An export
+		// without an end has it too.
+		if !ends {
+			later, err := tx.CountAudit(ctx, AuditFilter{From: now.Add(ClockSlack)})
+			if err != nil {
+				return err
+			}
+			if later > 0 {
+				f.To = time.Time{}
+			}
+		}
 		n, err := tx.CountAudit(ctx, f)
 		if err != nil {
 			return err
@@ -101,7 +112,9 @@ func (f AuditFilter) details() map[string]string {
 	if !f.From.IsZero() {
 		out["from"] = f.From.UTC().Format(time.RFC3339)
 	}
-	out["to"] = f.To.UTC().Format(time.RFC3339)
+	if !f.To.IsZero() {
+		out["to"] = f.To.UTC().Format(time.RFC3339)
+	}
 	return out
 }
 

@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"maps"
 	"math/rand/v2"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -382,7 +383,7 @@ func (c *Content) pullOnce(ctx context.Context, p core.Principal) error {
 	fetched := func() *content.Catalogue {
 		return c.catalogueOf(set, func() (*content.Catalogue, error) { return c.opts.catalogue(ctx, set) })
 	}
-	if before == nil || set.Index == nil || before.version != set.Index.ContentVersion || before.set.Index.GeneratedAt != set.Index.GeneratedAt {
+	if before == nil || set.Index == nil || before.version != set.Index.ContentVersion || before.set.Index.GeneratedAt != set.Index.GeneratedAt || !before.holds(set) {
 		after = c.use(set, c.activatedAt(), fetched())
 		c.log.Info("new content is in use", "version", after.version, "key", set.KeyID, "detections", len(set.Detections), "skipped", len(set.Skipped))
 		for _, s := range set.Skipped {
@@ -396,6 +397,13 @@ func (c *Content) pullOnce(ctx context.Context, p core.Principal) error {
 		}
 	}
 	return c.finish(ctx, p, pullRecord{At: c.now()}, before, after)
+}
+
+// holds reports whether the set in use has the same files as another one of the same
+// index. A file that failed on the way is an older copy or is missing, and the next pull
+// can bring it.
+func (a *activeSet) holds(set *content.Set) bool {
+	return reflect.DeepEqual(a.bundles, set.Rows.Bundles()) && slices.Equal(a.set.Skipped, set.Skipped) && len(a.set.Detections) == len(set.Detections)
 }
 
 // pullProblem is the error of a pull for people. The errors of package content

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"slices"
+	"strings"
 	"time"
 
 	"provaset/internal/console/core"
@@ -234,16 +235,18 @@ func (t *tx) Search(ctx context.Context, text string) (core.SearchResult, error)
 		return out, err
 	}
 	detections, err := all(ctx, t, func(row scanner) (d core.DetectionHit, err error) { return d, row.Scan(&d.ID, &d.Title, &d.Open) },
-		`SELECT id, title, (SELECT coalesce(sum(n), 0) FROM open_by_detection WHERE detection = d.seq) FROM (
+		`WITH covered AS (`+strings.Replace(coveredBy("detection"), "?", "?4", 1)+`)
+		SELECT id, title, (SELECT coalesce(sum(n), 0) FROM open_by_detection WHERE detection = d.seq) - coalesce((SELECT n FROM covered WHERE of = d.seq), 0) FROM (
 			SELECT seq, id, title FROM detections WHERE id LIKE ?1 ESCAPE '\' OR title LIKE ?1 ESCAPE '\' OR also LIKE ?1 ESCAPE '\'
-			ORDER BY id LIKE ?2 ESCAPE '\' DESC, id DESC LIMIT ?3) d`, like, prefix, core.MaxSearchHits+1)
+			ORDER BY id LIKE ?2 ESCAPE '\' DESC, id DESC LIMIT ?3) d`, like, prefix, core.MaxSearchHits+1, ms(t.now))
 	if err != nil {
 		return out, err
 	}
 	packages, err := all(ctx, t, func(row scanner) (p core.PackageHit, err error) { return p, row.Scan(&p.Name, &p.Open) },
-		`SELECT name, n FROM (SELECT p.name, (SELECT coalesce(sum(n), 0) FROM open_by_package WHERE package = p.seq) AS n
+		`WITH covered AS (`+strings.Replace(coveredBy("package"), "?", "?4", 1)+`)
+		SELECT name, n FROM (SELECT p.name, (SELECT coalesce(sum(n), 0) FROM open_by_package WHERE package = p.seq) - coalesce((SELECT n FROM covered WHERE of = p.seq), 0) AS n
 			FROM packages p WHERE p.name LIKE ?1 ESCAPE '\') WHERE n > 0
-		ORDER BY name LIKE ?2 ESCAPE '\' DESC, n DESC, name LIMIT ?3`, like, prefix, core.MaxSearchHits+1)
+		ORDER BY name LIKE ?2 ESCAPE '\' DESC, n DESC, name LIMIT ?3`, like, prefix, core.MaxSearchHits+1, ms(t.now))
 	if err != nil {
 		return out, err
 	}

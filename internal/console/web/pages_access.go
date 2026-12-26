@@ -116,7 +116,7 @@ var causes = []struct {
 	{"no_facts", "Nothing could be read", "The login worked, and no command gave an answer. The account needs a shell.", "question", []core.Trouble{core.TroubleNoFacts}},
 	{"other", "Another problem", "The scan ended with an error that has no name here.", "alert", []core.Trouble{core.TroubleOther}},
 	{"repaired", "Works again", "The last scan failed, and an access check has got in since then. A scan is what comes next.", "check", []core.Trouble{core.TroubleRepaired}},
-	{"outdated", "Not scanned lately", "Their last scan was good and is more than " + itoa(core.FreshDays) + " days ago. Nobody knows what is on them now. A schedule keeps them fresh.", "clock", []core.Trouble{core.TroubleOutdated}},
+	{"outdated", "Not scanned lately", "Their last scan was good and is more than " + itoa(core.FreshDays) + " days ago, or has a time that is still to come. Nobody knows what is on them now. A schedule keeps them fresh.", "clock", []core.Trouble{core.TroubleOutdated}},
 	{"host_key_waits", "Host key waits", "New machines. A person has to compare their keys first.", "key", []core.Trouble{core.TroubleKeyWaits}},
 	{"not_set_up", "Not set up", "Added, but the public key is not on the machine yet.", "fixes", []core.Trouble{core.TroubleNotSetUp}},
 	{"never_scanned", "Never scanned", "Set up, and no scan has looked at them yet.", "wait", []core.Trouble{core.TroubleNeverScanned}},
@@ -336,6 +336,9 @@ func shortTrouble(r *Request, m core.Machine, x core.MachineIssue) string {
 	case core.TroubleKeyWaits:
 		return since("Waits")
 	case core.TroubleOutdated:
+		if core.InFuture(m.LastGoodScanAt, r.Now) {
+			return "Its last scan has a time that is still to come"
+		}
 		return "No scan since " + day(r.Now, m.LastGoodScanAt)
 	case core.TroubleRepaired:
 		return "The login works again"

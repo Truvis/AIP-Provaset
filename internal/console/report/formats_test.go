@@ -752,3 +752,63 @@ func TestLibreOfficeOpensTheFiles(t *testing.T) {
 		}
 	}
 }
+
+// A report rests on the clock of the server: its date, the ages, and whether a machine
+// was checked lately. When the clock does not fit what is stored, every type says so on
+// its first page, in every format, and a report from a good day says nothing.
+func TestEveryReportSaysThatTheClockIsWrong(t *testing.T) {
+	b := briefBench(t, estate{machines: 12, days: 40, feed: 3})
+	const says = "The clock of the server was wrong: something there is from 19 January 2027"
+	has := func(text, want string) bool {
+		return strings.Contains(strings.ReplaceAll(text, " ", ""), strings.ReplaceAll(want, " ", ""))
+	}
+	defs := []core.ReportDefinition{{Type: core.ReportBrief, CVE: "CVE-2023-4911"}}
+	for _, typ := range core.ReportTypes() {
+		defs = append(defs, core.ReportDefinition{Type: typ})
+	}
+	for _, x := range core.ReportStarters() {
+		defs = append(defs, x.Definition)
+	}
+	for i := range defs {
+		defs[i].Title, defs[i].Formats = "A day", []core.ReportFormat{core.FormatHTML, core.FormatPDF, core.FormatDOCX, core.FormatMarkdown}
+	}
+	if html := htmlText(b.download(t, b.make(t, defs[1]), core.FormatHTML)); has(html, "clock of the server") {
+		t.Error("a report of a good day has a doubt")
+	}
+	b.content.signed = sampleNow.Add(25 * day) // so the clock is slow
+	for _, def := range defs {
+		formats := slices.DeleteFunc(slices.Clone(def.Formats), func(f core.ReportFormat) bool { return !slices.Contains(core.ReportFormats(def.Type), f) })
+		def.Formats = formats
+		r := b.make(t, def)
+		for _, f := range formats {
+			got := ""
+			switch data := b.download(t, r, f); f {
+			case core.FormatHTML:
+				got = htmlText(data)
+			case core.FormatPDF:
+				got = squeeze(pdfText(t, data))
+			case core.FormatDOCX:
+				got = readOffice(t, data).text()
+			case core.FormatMarkdown:
+				got = markdownText(string(data))
+			}
+			if !has(got, says) {
+				t.Errorf("%s %s does not say that the clock is wrong:\n%.900s", def.Type, f, got)
+			}
+		}
+	}
+	// A machine that was scanned while the clock ran ahead shows it until its next scan.
+	b.content.signed = core.Machine{}.CreatedAt
+	b.do(t, func(tx core.Tx) error {
+		return tx.InsertMachine(ctx, core.Machine{ID: core.NewID(), Name: "from-tomorrow", Target: "root@from-tomorrow", Kind: core.AccessSSH, Enabled: true, Importance: core.ImportanceNormal, Internet: core.ReachUnknown,
+			LastScanAt: sampleNow.Add(25 * day), LastGoodScanAt: sampleNow.Add(25 * day), CreatedAt: sampleNow.Add(-day)})
+	})
+	if html := htmlText(b.download(t, b.make(t, defs[1]), core.FormatHTML)); !has(html, says) {
+		t.Errorf("a machine from the future: %.900s", html)
+	}
+	b.evenClock(t)
+	b.clock = sampleNow.Add(40 * day) // and nobody saw the console in between
+	if html := htmlText(b.download(t, b.make(t, defs[1]), core.FormatHTML)); !has(html, "The clock of the server went on by 40 days while nothing ran there, or it is wrong") {
+		t.Errorf("after a jump: %.900s", html)
+	}
+}

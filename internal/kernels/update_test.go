@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"provaset/internal/model"
-	"provaset/internal/vercmp"
 )
 
 // TestNamesOfRealPackages holds the rules against the kernel packages of four
@@ -108,17 +107,23 @@ func TestNoteOfAWaitingKernel(t *testing.T) {
 		}}
 	}
 	for _, tt := range []struct {
-		newer       *bool
-		fixed, want string
+		newer      *bool
+		next, want string
 	}{
-		{&yes, "6.1.177-1", FixedAndWaits + ": 6.1.195-1"},
-		{&yes, "6.1.195-1", FixedAndWaits + ": 6.1.195-1"},
-		{&yes, "6.1.196-1", "a newer kernel is installed and waits for a restart"},
-		{&yes, "", "a newer kernel is installed and waits for a restart"},
-		{&no, "6.1.177-1", ""},
+		{&yes, "6.1.195-1", "a newer kernel is installed and waits for a restart"},
+		{&no, "", ""},
+		{nil, "", ""},
 	} {
-		if got := Note(facts(tt.newer), "linux-image-6.1.0-21-amd64", 2, tt.fixed, vercmp.Compare); got != tt.want {
-			t.Errorf("fixed in %q: %q, want %q", tt.fixed, got, tt.want)
+		if got := Note(facts(tt.newer), "linux-image-6.1.0-21-amd64", 2); got != tt.want {
+			t.Errorf("%q, want %q", got, tt.want)
+		}
+		after, next := AfterRestart(facts(tt.newer))
+		if tt.next == "" {
+			if after != nil || next != nil {
+				t.Errorf("starts %+v next", next)
+			}
+		} else if next == nil || next.Version != tt.next || len(after.Pkg) != 1 || after.Kernel.PackageVersion != tt.next {
+			t.Errorf("starts %+v next, facts %+v", next, after)
 		}
 	}
 }

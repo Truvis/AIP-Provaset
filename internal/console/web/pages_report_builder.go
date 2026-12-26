@@ -112,6 +112,7 @@ func (s *Server) builderNew(w http.ResponseWriter, r *Request) error {
 		}
 		if def = t.Definition; def.Type == core.ReportCustom {
 			def.TemplateID = t.ID // saving stores it again
+			form.Stored(templateWhole(t), templateShared)
 		}
 	case q.Get("report") != "":
 		x, err := reports.Get(ctx, p, q.Get("report"))
@@ -164,6 +165,11 @@ func (s *Server) builderNew(w http.ResponseWriter, r *Request) error {
 	}
 	if plan != nil {
 		fillPlan(form, *plan)
+		stored, err := s.planWhole(r, *plan)
+		if err != nil {
+			return err
+		}
+		form.Stored(stored, planShared)
 	}
 	return s.builderForm(w, r, http.StatusOK, form, false)
 }
@@ -306,6 +312,24 @@ func (s *Server) builderSend(w http.ResponseWriter, r *Request) error {
 		// The first press opens the part about when and to whom.
 		form.Values.Set("planning", "1")
 		return s.builderForm(w, r, http.StatusOK, form, false)
+	}
+	// Only what stores something asks whether somebody else has done so.
+	switch id := form.Get("template"); {
+	case do == "plan" && plan != nil:
+		if ok, err := s.planSeen(r, form, *plan); err != nil {
+			return err
+		} else if !ok {
+			return s.builderForm(w, r, http.StatusConflict, form, false)
+		}
+	case do == "save" && id != "":
+		old, err := reports.Template(ctx, p, id)
+		if err != nil {
+			return err
+		}
+		if form.Lead = "The template was not saved."; !form.Rebase(templateWhole(old), templateShared) {
+			return s.builderForm(w, r, http.StatusConflict, form, false)
+		}
+		form.Lead = "Nothing was made."
 	}
 	d, err := s.builderDefinition(r, form)
 	var problems core.Problems

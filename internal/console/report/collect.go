@@ -175,6 +175,13 @@ func newCollector(ctx context.Context, r core.Reader, in input, now time.Time) (
 }
 
 func (c *collector) collect() (doc *frozen.Document, err error) {
+	var signed time.Time
+	if c.content.status.Active {
+		signed = c.content.status.Info.GeneratedAt
+	}
+	if c.doc.Clock, err = core.DoubtClock(c.ctx, c.r, signed, c.now); err != nil {
+		return nil, err
+	}
 	if err := c.period(); err != nil {
 		return nil, err
 	}
@@ -391,10 +398,15 @@ func (c *collector) readMachines() error {
 		}
 	}
 	for i, m := range c.machines {
+		// Another entry of the audit log hides that the clock ran ahead, and a machine shows it
+		// until its next scan. A report is read much later.
+		if x := &c.doc.Clock; core.InFuture(m.LastScanAt, c.now) && (x.Jump || m.LastScanAt.After(x.Other)) {
+			*x = core.ClockDoubt{Now: c.now, Other: m.LastScanAt}
+		}
 		x := frozen.Machine{
 			ID: m.ID, Name: m.Name, Kind: m.Kind, Address: addressOf(m.Target), Tags: m.Tags, Owner: m.Owner, Importance: m.Importance, OS: m.OS,
 			LastScan: m.LastScanAt, LastGood: m.LastGoodScanAt, Access: m.Access.Level, Unknown: m.Access.Unknown, Lost: m.Access.Lost, Since: m.Access.Since, AddedAt: m.CreatedAt, RemovedAt: m.RemovedAt,
-			VersionState: m.VersionState, EndOfSupport: m.EndOfSupport, VersionGap: m.VersionText(), Restart: core.OldProgramsText(m.OldPrograms),
+			VersionState: m.VersionState, EndOfSupport: m.EndOfSupport, VersionGap: m.VersionText(), Restart: core.OldProgramsText(m.OldPrograms), Containers: m.Containers.Text(),
 		}
 		x.State, x.Reason = c.machineState(m)
 		c.doc.MachineList = append(c.doc.MachineList, x)
@@ -448,6 +460,8 @@ func (c *collector) machineState(m core.Machine) (frozen.MachineState, string) {
 		return frozen.Never, "No scan was started yet."
 	case m.LastError != "":
 		return frozen.Failed, because()
+	case core.InFuture(m.LastGoodScanAt, c.now):
+		return frozen.Late, "The time of its last scan is still to come. The clock of the server was wrong, and nobody knows how old the scan is."
 	case core.Outdated(m.LastGoodScanAt, c.now):
 		return frozen.Late, "No scan was started for more than 8 days."
 	}
@@ -608,6 +622,9 @@ func (c *collector) machineNumbers() {
 			}
 			if m.Restart != "" {
 				n.Restart++
+			}
+			if m.Containers != "" {
+				n.Containers++
 			}
 			if m.VersionState == core.VersionNone {
 				n.NoVersionData++

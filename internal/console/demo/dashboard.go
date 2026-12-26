@@ -38,6 +38,12 @@ func (w *World) health() core.MachineHealth {
 		h.HostKeyChanged += btoi(m.HostKey == core.HostKeyChanged)
 		h.ReadLess += btoi(m.LastError == "" && len(m.Access.Lost) > 0)
 		h.NotChecked += btoi(core.TroubleOf(m.Machine) != core.TroubleNone)
+		h.NoVersionData += btoi(m.VersionState == core.VersionNone)
+		h.PartVersionData += btoi(m.VersionState == core.VersionPartial)
+		h.Unsupported += btoi(m.EndOfSupport != "")
+		h.WaitForRestart += btoi(len(m.OldPrograms) > 0)
+		h.WithContainers += btoi(core.ContainersRun.Match(m.Containers))
+		h.ContainersNotKnown += btoi(core.ContainersNotKnown.Match(m.Containers))
 	}
 	return h
 }
@@ -114,7 +120,7 @@ func (s dashboard) State(ctx context.Context, p core.Principal) (core.DataState,
 		return core.DataState{}, err
 	}
 	h, c := w.health(), w.contentStatus()
-	out := core.DataState{Machines: h.Enabled, NotChecked: len(w.issues()), ReadLess: h.ReadLess, ContentVersion: c.Info.ContentVersion, ContentAt: c.Info.GeneratedAt, ContentStale: c.Info.Stale, Review: true}
+	out := core.DataState{Machines: h.Enabled, NotChecked: len(w.issues()), ReadLess: h.ReadLess, ContentVersion: c.Info.ContentVersion, ContentAt: c.Info.GeneratedAt, ContentStale: c.Info.Stale, Review: true, Clock: w.clockDoubt()}
 	scans := 0
 	for _, m := range w.machines {
 		if m.LastScanAt.After(out.LastScanAt) {
@@ -486,6 +492,7 @@ func (w *World) contentStatus() core.ContentStatus {
 		out.LastAttemptAt, out.NextPullAt = Now.Add(-28*time.Minute), Now.Add(32*time.Minute)
 		out.LastError = "Get \"https://content.fennmark.example/provaset/index.json\": dial tcp: lookup content.fennmark.example: no such host"
 	}
+	out.Feeds = append(out.Feeds, w.badFiles()...)
 	w.describeContent(&out)
 	return out
 }

@@ -50,10 +50,26 @@ type KernelFact struct {
 	// NewerInstalled is true when a newer kernel of the same kind is
 	// installed and will run after a restart.
 	NewerInstalled *bool `json:"newer_installed,omitempty"`
+	// Installed is every kernel image of an rpm system. rpm keeps several builds
+	// under one name, and the package list has one of them.
+	Installed []KernelImage `json:"installed,omitempty"`
+	// LivePatches are the names of the patches that are loaded into the kernel
+	// while it runs. What they fix is not known.
+	LivePatches []string `json:"live_patches,omitempty"`
 	// Args holds the boot arguments of KernelArgs that are set, with "_" for
 	// "-" in the name. Values are split at commas. A name that is given
 	// several times keeps all its values.
 	Args map[string][]string `json:"args,omitzero"`
+}
+
+// KernelImage is one installed package that holds a kernel.
+type KernelImage struct {
+	Package string `json:"package"`
+	Version string `json:"version"`
+	// Source and Vendor are as PkgFact has them. Two builds under one name can have
+	// two sources: until 9.2 the realtime kernel of Red Hat had one of its own.
+	Source string `json:"source,omitempty"`
+	Vendor string `json:"vendor,omitempty"`
 }
 
 // KmodFact is the state of one kernel module. A nil field is unknown.

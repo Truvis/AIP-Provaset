@@ -70,7 +70,7 @@ func (s *Server) bundleShow(w http.ResponseWriter, r *Request) error {
 		return err
 	}
 	page.CVEs = form.Field(Field{ID: "cve", Label: "CVEs to explain", InputClass: "mono", Plain: true, Hint: "At most " + num(core.MaxBundleCVEs) + ", with a comma between them", Placeholder: "CVE-2024-47176"})
-	page.Facts = Choice{Name: "facts", Value: "true", Many: true, On: ask.Facts, Head: "What was read from the machine", Text: "Names and versions of packages, open ports, and the settings that detections ask for"}
+	page.Facts = Choice{Name: "facts", Value: "true", Many: true, On: ask.Facts, Head: "What was read from the machine", Text: "Names and versions of packages, open ports, and which settings there are. Their values are left out, but for plain words such as on and off"}
 	page.Names = []Choice{{Name: "real_names", Value: "", On: !ask.RealNames, Head: "Replaced", Text: "Machines become m-01, addresses 192.0.2.1, home directories /home/user. The table of the names stays here"},
 		{Name: "real_names", Value: "true", On: ask.RealNames, Head: "As they are", Text: "Only an admin can choose this"}}
 	for _, f := range bundle.Files {

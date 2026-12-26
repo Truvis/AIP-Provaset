@@ -400,7 +400,7 @@ func (c *collector) packEvents() (*packTable, error) {
 
 func (c *collector) packMachines(e *frozen.Evidence) (*packTable, error) {
 	t, err := newPackTable("machines.csv", "Every machine, with the day it was added and removed", "machine_id", "machine", "address", "access_kind", "platform", "tags", "owner", "importance", "state", "last_scan_at", "last_good_scan_at",
-		"reason", "access_level", "facts_not_read", "facts_lost", "open_findings", "added_at", "removed_at", "version_data", "end_of_support", "version_gap", "waits_for_restart")
+		"reason", "access_level", "facts_not_read", "facts_lost", "open_findings", "added_at", "removed_at", "version_data", "end_of_support", "version_gap", "waits_for_restart", "containers")
 	if err != nil {
 		return nil, err
 	}
@@ -411,7 +411,7 @@ func (c *collector) packMachines(e *frozen.Evidence) (*packTable, error) {
 			e.RemovedInTime = append(e.RemovedInTime, i)
 		}
 		if err := t.row(m.ID, m.Name, m.Address, string(m.Kind), m.OS, strings.Join(m.Tags, ", "), m.Owner, string(m.Importance), state, m.LastScan, m.LastGood, m.Reason, string(m.Access), strings.Join(m.Unknown, ", "), strings.Join(m.Lost, ", "),
-			m.Open, m.AddedAt, m.RemovedAt, string(m.VersionState), m.EndOfSupport, m.VersionGap, m.Restart); err != nil {
+			m.Open, m.AddedAt, m.RemovedAt, string(m.VersionState), m.EndOfSupport, m.VersionGap, m.Restart, m.Containers); err != nil {
 			return nil, err
 		}
 	}

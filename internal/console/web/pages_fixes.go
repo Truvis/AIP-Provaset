@@ -336,6 +336,10 @@ func (s *Server) withoutUpdate(ctx context.Context, r *Request, q findingQuery, 
 			one = with(one, "fix_kind", string(core.FixUnread))
 		case core.UnfixedDisputed:
 			one = with(one, "fix_kind", string(core.FixDisputed))
+		case core.UnfixedNewer:
+			one = with(one, "fix_kind", string(core.FixNewer))
+		case core.UnfixedLivePatch:
+			one = with(one, "fix_kind", string(core.FixLivePatch))
 		case core.UnfixedRelease:
 			one = with(one, "fix_kind", string(core.FixRelease))
 		case core.UnfixedNoData, core.UnfixedUndecided:
@@ -356,7 +360,11 @@ func (s *Server) withoutUpdate(ctx context.Context, r *Request, q findingQuery, 
 		sums[needs] += u.Findings
 		groups[needs].Rows = append(groups[needs].Rows, row)
 	}
-	groups[true].Head, groups[true].Text = plural(sums[true], "1 finding needs a subscription", "%s findings need a subscription"), "The vendor has a fixed version for customers with a subscription"
+	paid := "The vendor has a fixed version for customers with a subscription"
+	if !slices.ContainsFunc(groups[true].Rows, func(u unfixedRow) bool { return !strings.HasPrefix(u.System, "Ubuntu ") }) {
+		paid = "Ubuntu has the fix in Ubuntu Pro only"
+	}
+	groups[true].Head, groups[true].Text = plural(sums[true], "1 finding needs a subscription", "%s findings need a subscription"), paid
 	n := rest.Findings - sums[true]
 	groups[false].Head, groups[false].More = plural(n, "1 finding that no update closes today", "%s findings that no update closes today"), rest.More
 	for _, needs := range []bool{true, false} {
@@ -640,6 +648,9 @@ func (p *fixPage) fixTitle() {
 		p.Title = "No fixed version of " + pkg + on + " yet, a setting helps"
 	case core.FixSubscription:
 		p.Title = "The fix of " + pkg + on + " needs a subscription"
+		if of := p.Service(); of != "" {
+			p.Title = "The fix of " + pkg + on + " is only in " + of
+		}
 	case core.FixNone:
 		p.Title = "No fixed version of " + pkg + on + " yet"
 	default:

@@ -228,10 +228,16 @@ type AnswerBlock struct {
 	// twice.
 	UsedNotChecked    int `json:"used_not_checked"`
 	ExposedNotChecked int `json:"exposed_not_checked"`
-	// Uncovered counts checked machines of which not everything could be compared
-	// with the version data. ContentStale is true when the content is old.
+	// Uncovered counts checked machines of which not everything could be checked: the
+	// version data does not cover them, or containers run there. OldCode are those on
+	// which something runs since before its update, and ReadLess those of which less was
+	// read than before. ContentStale is true when the content is old, and ContentFiles
+	// counts its files that are not in use as they were signed.
 	Uncovered    int  `json:"uncovered"`
+	OldCode      int  `json:"old_code"`
+	ReadLess     int  `json:"read_less"`
 	ContentStale bool `json:"content_stale"`
+	ContentFiles int  `json:"content_files"`
 }
 
 // Figure is a number now and 30 days ago.

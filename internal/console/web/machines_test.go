@@ -589,13 +589,21 @@ func TestAddMachineToTheEnd(t *testing.T) {
 	}
 	v, id := add("10.30.0.13")
 	v.checkPage(v.get("/machines/new?machine="+id+"&step=access").has(t, 200, "The login works, and one part is closed", "Provaset read 6 of 7 parts on db-replica-03.", "What is missing, and what it costs", "Unknown is never good news", "Continue to the first scan", "Approved today"))
-	v.get("/machines/new?machine="+id).has(t, 200, "step 5 of 5", "Start the first scan", "Nightly scan", "parts read")
+	v.get("/machines/new?machine="+id).has(t, 200, "step 5 of 5", "Start the first scan", "Nightly scan", "parts read", "Leave it to the schedule")
+
+	// No schedule does it when the one that takes all machines is switched off, or gone.
+	nightly := "/schedules/" + demo.ID("schedule", "Nightly scan")
+	v.post(nightly, url.Values{"do": {"off"}}).has(t, 200)
+	v.get("/machines/new?machine="+id).has(t, 200, "switched off, so somebody has to start its scans", "Not now").hasNot(t, "Leave it to the schedule")
+	v.post(nightly, url.Values{"do": {"on"}}).has(t, 200)
 	v.post("/machines/"+id+"/check", url.Values{"from": {"new"}})
 	time.Sleep(20 * time.Millisecond)
 	// The page that waited for the scan asks with the address of its step.
 	v.send("GET", "/machines/new?machine="+id+"&step=scan", nil, map[string]string{"Provaset-Live": "1"}).has(t, 200, "The first scan is done.", "Show the result").hasNot(t, "could not read")
 	v.get("/machines/new?machine="+id+"&step=scan").has(t, 200, "db-replica-03 is in the list and checked")
 	v.checkPage(v.get("/machines/new?machine="+id).has(t, 200, "db-replica-03 is in the list and checked", "Add one like it", "Nightly scan takes it from now on"))
+	v.post(nightly, url.Values{"do": {"off"}}).has(t, 200)
+	v.get("/machines/new?machine="+id).has(t, 200, "Nightly scan would take it, but it is switched off.").hasNot(t, "takes it from now on")
 	v.get("/machines/new?like="+id).has(t, 200, "How is it reached?").hasNot(t, "10.30.0.13")
 	v.post("/machines", url.Values{"how": {"ssh"}, "addr": {"10.30.0.14"}, "mname": {"db-replica-04"}, "like": {id}}).has(t, 200, "step 2 of 5", "Run this on db-replica-04", "sudo useradd")
 

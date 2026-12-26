@@ -113,7 +113,7 @@ func (a *Auth) Session(ctx context.Context, value string, c core.Client, extend 
 		if errors.Is(err, core.ErrNotFound) {
 			return core.Principal{}, ended() // it was ended in between
 		}
-		if err != nil {
+		if err != nil && !core.NotStored(err) {
 			return core.Principal{}, err
 		}
 	}

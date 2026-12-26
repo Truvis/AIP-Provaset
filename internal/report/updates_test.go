@@ -68,6 +68,40 @@ func TestUpdates(t *testing.T) {
 	}
 }
 
+// No update leads from an installed version to a lower one. Ubuntu has a later build for
+// subscribers, whose number is not known here.
+func TestFixesBelowTheInstalledVersion(t *testing.T) {
+	sub := func(source, installed, fixed string, higher bool) model.AffectedPackage {
+		a := affected(source, installed, fixed)
+		a.Subscription, a.InstalledIsHigher = "Ubuntu Pro", higher
+		return a
+	}
+	findings := []model.Finding{
+		rowFinding("CVE-2099-0001", model.LevelHigh, false, sub("netty", "1:4.1.48-4+deb11u2ubuntu0.2", "1:4.1.48-4+deb11u2ubuntu0.1+esm3", true)),
+		// One of the fixes came for subscribers of the installed version.
+		rowFinding("CVE-2099-0002", model.LevelLow, false, sub("etcd", "3.3.25-7ubuntu0.2", "3.3.25-7ubuntu0.1+esm1", true)),
+		rowFinding("CVE-2099-0003", model.LevelLow, false, sub("etcd", "3.3.25-7ubuntu0.2", "3.3.25-7ubuntu0.2+esm3", false)),
+		rowFinding("CVE-2099-0004", model.LevelLow, false, sub("etcd", "3.3.25-7ubuntu0.2", "3.3.25-7ubuntu0.1+esm2", true)),
+	}
+	var b strings.Builder
+	if err := WriteTable(&b, rowsReport(findings...)); err != nil {
+		t.Fatal(err)
+	}
+	out := b.String()
+	for _, want := range []string{"netty    1:4.1.48-4+deb11u2ubuntu0.2  newest build of Ubuntu Pro  1", "etcd     3.3.25-7ubuntu0.2            3.3.25-7ubuntu0.2+esm3      3", "Its number says nothing."} {
+		if !strings.Contains(out, want) {
+			t.Errorf("%q is not in\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "ubuntu0.1+esm3") {
+		t.Errorf("a target below the installed version:\n%s", out)
+	}
+	b.Reset()
+	if err := WriteTable(&b, rowsReport(findings[2])); err != nil || strings.Contains(b.String(), "says nothing") {
+		t.Errorf("%v: a remark without a reason", err)
+	}
+}
+
 func rowsReport(findings ...model.Finding) *model.Report {
 	r := &model.Report{ScannerVersion: "0.2.0", GeneratedAt: time.Unix(0, 0).UTC(), Content: model.ContentInfo{Verified: true, ContentVersion: 1},
 		Targets: []model.TargetReport{{Target: "local:", Transport: model.TransportLocal, Findings: findings,
@@ -248,13 +282,13 @@ func TestUndeterminedSaysWhy(t *testing.T) {
 		return model.Finding{ID: id, Kind: model.FindingRows, Title: id, Verdict: model.VerdictVersionUnknown, Basis: model.BasisUndetermined,
 			Package: pkg, InstalledVersion: "1.0-1", Notes: []string{note, "a note about another package"}}
 	}
-	const elsewhere = "demo 1.0-1 was built for Debian 13 and not for Debian 12, so nobody can say whether it has the fix"
+	const elsewhere = "demo 1.0-1 was built for Debian 13 and not for Debian 12, so this data does not say whether it has the fix"
 	const feed = "the feed has no answer about other"
 	r := &model.Report{Targets: []model.TargetReport{{Target: "local", Findings: []model.Finding{
 		open("CVE-2099-0001", "demo", elsewhere), open("CVE-2099-0002", "demo", elsewhere), open("CVE-2099-0003", "other", feed),
 	}}}}
 	out := render(t, r)
-	want := "  undetermined: 3 CVEs, and nobody can say whether this target has the flaw\n" +
+	want := "  undetermined: 3 CVEs, and the data does not say whether this target has the flaw\n" +
 		"    demo 1.0-1: CVE-2099-0001, CVE-2099-0002\n      " + elsewhere + "\n" +
 		"    other 1.0-1: CVE-2099-0003\n      " + feed + "\n"
 	if !strings.Contains(out, want) {

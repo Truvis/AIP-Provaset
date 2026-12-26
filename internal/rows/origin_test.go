@@ -42,6 +42,7 @@ func TestBuildsFromElsewhere(t *testing.T) {
 		published(t, "debian", "12", "latest",
 			`{"package":"linux","published":["6.1.162-1","6.1.164-1"],"fixed":{"6.1.90-1":["2024-26581"]},"unfixed":["2099-0010"]}`,
 			`{"package":"needrestart","published":["3.6-4+deb12u3","3.6-4+deb12u4"],"fixed":{"3.6-1":["2022-30688"],"3.6-4+deb12u2":["2024-48990","2024-48991"]}}`,
+			`{"package":"oldpython","published":["3.11.2-6+deb12u6"],"fixed":{"3.11.2-6+deb12u3":["2099-0023"]}}`,
 			`{"package":"oldtool","published":["1.0-1"],"unfixed":["2099-0021"]}`,
 			`{"package":"openssh","published":["1:9.2p1-2+deb12u7"],"fixed":{"1:9.2p1-2+deb12u2":["2023-48795"],"1:9.2p1-2+deb12u3":["2024-6387"]},"unfixed":["2099-0011"]}`,
 			`{"package":"ranged","published":["2.0-1"],"ranges":[{"introduced":"1.5-1","fixed":"1.8-1","ids":["2099-0022"]}]}`,
@@ -120,6 +121,7 @@ func TestBuildsFromElsewhere(t *testing.T) {
 		{"and the one of Debian 12 there", old, "debian", "11", map[string]model.PkgFact{"coreutils": pkg("9.1-1", "coreutils", "")}, "2016-2781", "", "", "", "is a version of Debian 12"},
 		{"another revision of it", old, "debian", "11", map[string]model.PkgFact{"coreutils": pkg("9.1-0.1", "coreutils", "")}, "2016-2781", "", "", "", "was built for Debian 12: Debian 11 does not have this package"},
 		{"a package left over from Debian 12", debian, "debian", "13", map[string]model.PkgFact{"oldtool": pkg("1.0-1", "oldtool", "")}, "2099-0021", "", "", "", "is a version of Debian 12"},
+		{"one from before its updates, which the list shows by them", debian, "debian", "13", map[string]model.PkgFact{"oldpython": pkg("3.11.2-6", "oldpython", "")}, "2099-0023", "", "", "3.11.2-6+deb12u3", "is a version of Debian 12"},
 		{"an older version of it", debian, "debian", "13", map[string]model.PkgFact{"oldtool": pkg("0.9-1", "oldtool", "")}, "", "", "", "", ""},
 		{"of another vendor, older than the flaw", debian, "debian", "12", map[string]model.PkgFact{"ranged": pkg("1.4-1~bookworm", "ranged", "")}, "", "2099-0022", "", "", ""},
 		{"of another vendor, above the fix", debian, "debian", "12", map[string]model.PkgFact{"ranged": pkg("1.9-1~bookworm", "ranged", "")}, "", "", "2099-0022", "", `has "bookworm" in its version`},
@@ -173,6 +175,91 @@ func TestBuildsFromElsewhere(t *testing.T) {
 	}
 }
 
+// A machine that nobody has updated has the versions that its release came out
+// with. The feed names what the release has today, so the bundles add the first
+// version (pipeline/provaforge/bundles/published.py). Without it Debian's own
+// liblzma5 got "version unknown" on every Debian 12 machine from before May 2025.
+// Its number, 0.2, tells the same by now. That of util-linux 2.41-5 tells nothing.
+func TestFirstVersionsOfARelease(t *testing.T) {
+	const util = `"fixed":{"2.39.3-11":["2024-28085"]}}`
+	const xz = `"fixed":{"5.2.5-2.1":["2022-1271"],"5.4.1-1":["2025-31115"],"5.4.1-1+deb12u1":["2026-34743"]},"not_affected":["2024-3094"]}`
+	with := func(versions, util13 string) *Data {
+		return data(nil,
+			published(t, "debian", "12", "latest", `{"package":"xz-utils","published":[`+versions+`"5.4.1-1+deb12u1","5.4.1-1+deb12u2"],`+xz),
+			published(t, "debian", "13", "latest", `{"package":"util-linux","published":[`+util13+`"2.41.5-0+deb13u1"],`+util,
+				`{"package":"xz-utils","published":["5.8.1-1+deb13u2"],"fixed":{"5.2.5-2.1":["2022-1271"],"5.6.1+really5.4.5-1":["2024-3094"],"5.8.1-1":["2025-31115"],"5.8.1-1+deb13u1":["2026-34743"]}}`),
+			published(t, "debian", "sid", "latest", `{"package":"util-linux","published":["2.42.3-1"],`+util, `{"package":"xz-utils","published":["5.8.5-2"],"fixed":{"5.2.5-2.1":["2022-1271"],"5.6.1+really5.4.5-1":["2024-3094"],"5.8.1-1":["2025-31115"],"5.8.3-1":["2026-34743"]}}`))
+	}
+	told, untold := with(`"5.4.1-0.2",`, `"2.41-5",`), with("", "")
+	from := func(vendor string, p model.PkgFact) model.PkgFact { p.Vendor = vendor; return p }
+	for _, c := range []struct {
+		name, release            string
+		d                        *Data
+		pkg                      model.PkgFact
+		affected, clean, unknown string
+	}{
+		{"as Debian 12 came out", "12", told, pkg("5.4.1-0.2", "xz-utils", ""), "2025-31115 2026-34743", "2022-1271 2024-3094", ""},
+		{"the same, and nobody has told that version", "12", untold, pkg("5.4.1-0.2", "xz-utils", ""), "2025-31115 2026-34743", "2022-1271 2024-3094", ""},
+		{"util-linux as Debian 13 came out", "13", told, pkg("2.41-5", "util-linux", ""), "", "2024-28085", ""},
+		{"the same, and nobody has told that version", "13", untold, pkg("2.41-5", "util-linux", ""), "", "", "2024-28085"},
+		{"a build between the first version and the one of today", "13", told, pkg("2.41.2-1", "util-linux", ""), "", "2024-28085", ""},
+		{"the same, and nobody has told the first version", "13", untold, pkg("2.41.2-1", "util-linux", ""), "", "", "2024-28085"},
+		{"after the first update", "12", told, pkg("5.4.1-1", "xz-utils", ""), "2026-34743", "2022-1271 2024-3094 2025-31115", ""},
+		{"today", "12", told, pkg("5.4.1-1+deb12u2", "xz-utils", ""), "", "2022-1271 2024-3094 2025-31115 2026-34743", ""},
+		{"a revision that Debian 12 never had", "12", told, pkg("5.4.1-0", "xz-utils", ""), "2025-31115 2026-34743", "2024-3094", "2022-1271"},
+		{"a series that Debian never had", "12", told, pkg("5.3.4-1", "xz-utils", ""), "2025-31115 2026-34743", "2024-3094", "2022-1271"},
+		{"the first version, from somebody else", "12", told, from("Example Corp", pkg("5.4.1-0.2", "xz-utils", "")), "2025-31115 2026-34743", "", "2022-1271 2024-3094"},
+		{"kept on Debian 13, whose row for one of them names a later version", "13", told, pkg("5.4.1-0.2", "xz-utils", ""), "2025-31115 2026-34743", "2022-1271 2024-3094", ""},
+	} {
+		r := c.d.Host(hostFacts("debian", c.release, map[string]model.PkgFact{"liblzma5": c.pkg}))
+		t.Run(c.name, func(t *testing.T) {
+			agree(t, c.d, r)
+			clear(r.withoutRow)
+			expect(t, r, c.affected, c.clean, "")
+			if got := undecided(r); got != c.unknown {
+				t.Errorf("undetermined: %q, want %q", got, c.unknown)
+			}
+		})
+	}
+}
+
+// Ubuntu has one archive for everybody and one for the subscribers of Pro. An update
+// for everybody can come after a fix for subscribers. It has the higher number and
+// not the fix. The versions are those of December 2026. On an Ubuntu 22.04 with all
+// updates and without a subscription 129 flaws in 20 packages were called not
+// affected for this reason.
+func TestFixesForSubscribers(t *testing.T) {
+	d := data(nil, published(t, "ubuntu", "22.04", "all",
+		`{"package":"containerd-app","published":["1.7.28-0ubuntu1~22.04.1","1.7.28-0ubuntu1~22.04.1+esm1","2.2.1-0ubuntu1~22.04.2"],"fixed_subscription":{"1.7.28-0ubuntu1~22.04.1+esm1":["2024-25621"]}}`,
+		`{"package":"redis","published":["5:6.0.16-1ubuntu1","5:6.0.16-1ubuntu1+esm1","5:6.0.16-1ubuntu1+esm2","5:6.0.16-1ubuntu1.2"],"fixed":{"5:6.0.16-1ubuntu1.2":["2026-81934"]},"fixed_subscription":{"5:6.0.16-1ubuntu1+esm1":["2022-24834"],"5:6.0.16-1ubuntu1+esm2":["2024-46981"]}}`))
+	for _, c := range []struct{ name, build, source, affected, clean, unknown, note string }{
+		{"for everybody, with a higher number", "5:6.0.16-1ubuntu1.2", "redis", "2022-24834 2024-46981", "2026-81934", "", "redis-server 5:6.0.16-1ubuntu1.2 does not carry the mark of Ubuntu Pro, and the fix is published only for its subscribers"},
+		{"with a lower one", "5:6.0.16-1ubuntu1", "redis", "2022-24834 2024-46981 2026-81934", "", "", "the fixed version of redis is published only for Example Pro"},
+		{"for subscribers", "5:6.0.16-1ubuntu1.2+esm1", "redis", "", "2022-24834 2024-46981 2026-81934", "", ""},
+		{"for subscribers, without the last fix", "5:6.0.16-1ubuntu1+esm1", "redis", "2024-46981 2026-81934", "2022-24834", "", ""},
+		{"a newer version of the software for everybody", "2.2.1-0ubuntu1~22.04.2", "containerd-app", "", "", "2024-25621", "redis-server 2.2.1-0ubuntu1~22.04.2 does not carry the mark of Ubuntu Pro, and the fixed version of Ubuntu 22.04, 1.7.28-0ubuntu1~22.04.1+esm1, is for its subscribers only"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := d.Host(hostFacts("ubuntu", "22.04", map[string]model.PkgFact{"redis-server": pkg(c.build, c.source, "")}))
+			agree(t, d, r)
+			expect(t, r, c.affected, c.clean, "")
+			if got := undecided(r); got != c.unknown {
+				t.Errorf("undetermined: %q, want %q", got, c.unknown)
+			}
+			if c.note != "" {
+				f := d.Finding(r, "CVE-"+strings.Fields(c.affected + " " + c.unknown)[0], nil)
+				contains(t, "notes", strings.Join(f.Notes, "\n"), c.note)
+				if c.affected != "" && f.Affected[0].InstalledIsHigher != strings.Contains(c.name, "with a higher number") {
+					t.Errorf("affected %+v", f.Affected)
+				}
+				if c.affected != "" && (f.Affected[0].Subscription != "Example Pro" || f.FixedVersion != "5:6.0.16-1ubuntu1+esm1") {
+					t.Errorf("affected %+v", f.Affected)
+				}
+			}
+		})
+	}
+}
+
 // What the rows of a release have to say about its versions.
 func TestPublishedVersionsAreChecked(t *testing.T) {
 	good := `{"package":"a","published":["1-1","1-2"],"fixed":{"1-2":["2099-0001"]}}`
@@ -188,7 +275,8 @@ func TestPublishedVersionsAreChecked(t *testing.T) {
 		{"empty", `"1.1","published":"latest"`, `{"package":"a","published":[],"unfixed":["2099-0001"]}`, "empty list of versions"},
 		{"no version", `"1.1","published":"latest"`, `{"package":"a","published":["1 2"],"unfixed":["2099-0001"]}`, "characters that no version has"},
 		{"no statement", `"1.1","published":"latest"`, `{"package":"a","published":["1-2"]}`, "makes no statement"},
-		{"another version of the format", `"1.2"`, good, "schema_version"},
+		{"the format that also has fixes of subscribers", `"1.2","published":"latest"`, good, ""},
+		{"another version of the format", `"1.3"`, good, "schema_version"},
 	} {
 		text := strings.Replace(rowsText("debian", "12", c.line), `"1.0"`, c.head, 1)
 		_, err := Parse(entry, []byte(text))

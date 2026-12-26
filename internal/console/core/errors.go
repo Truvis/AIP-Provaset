@@ -212,6 +212,14 @@ func Internal(err error) *Error {
 	}
 }
 
+// NotStored reports whether something could not be written for want of room. That a
+// session, a token or the key of a screen was used is no reason to refuse a request that
+// only reads. A session ends earlier then, and never later.
+func NotStored(err error) bool {
+	e := AsError(err)
+	return e != nil && e.Code == CodeUnavailable
+}
+
 // AsError returns err as an *Error. An error of any other type becomes an
 // internal one, so that its text cannot reach a user by accident. It returns
 // nil for nil.

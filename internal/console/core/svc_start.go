@@ -387,14 +387,25 @@ func (r *run) answer(ctx context.Context, rd Reader) (*AnswerBlock, error) {
 		return nil, err
 	}
 	a := &AnswerBlock{Machines: len(machines), Paused: len(r.paused), ContentStale: !r.status.Active || r.status.Info.Stale || r.status.Refused}
+	for _, f := range r.status.Feeds {
+		a.ContentFiles += f.Old + f.Missing
+	}
 	for _, m := range machines {
 		switch {
 		case !m.Checked:
 			if a.NotChecked++; m.Exposed+m.ExposedUsed > 0 {
 				a.ExposedNotChecked++
 			}
-		case m.Uncovered:
-			a.Uncovered++
+		default:
+			if m.Uncovered {
+				a.Uncovered++
+			}
+			if m.OldCode {
+				a.OldCode++
+			}
+			if m.ReadLess {
+				a.ReadLess++
+			}
 		}
 	}
 	for _, m := range r.paused {
@@ -449,7 +460,7 @@ func (r *run) answer(ctx context.Context, rd Reader) (*AnswerBlock, error) {
 		a.Case = AnswerUndecided
 	case a.Machines > 0 && !slices.ContainsFunc(machines, func(m BoardMachine) bool { return m.Read }):
 		a.Case = AnswerNotScanned
-	case a.Machines == 0 || a.NotChecked > 0 || a.Uncovered > 0 || a.ContentStale || !fresh || len(r.status.Info.DetectionsSkipped) > 0 || n.Findings > 0:
+	case a.Machines == 0 || a.NotChecked > 0 || a.Uncovered+a.OldCode+a.ReadLess+a.ContentFiles > 0 || a.ContentStale || !fresh || len(r.status.Info.DetectionsSkipped) > 0 || n.Findings > 0:
 		a.Case = AnswerGaps
 	default:
 		a.Case = AnswerClean

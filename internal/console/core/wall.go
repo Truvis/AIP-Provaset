@@ -235,8 +235,8 @@ func (s *WallService) Screen(ctx context.Context, key string, c Client) (WallScr
 	if err != nil || !w.Works(now) {
 		return WallScreen{}, refused
 	}
-	if now.Sub(w.LastUsedAt) >= wallUse || w.LastUsedFrom != c.Address {
-		if err := s.store.Update(ctx, func(tx Tx) error { return tx.TouchWall(ctx, w.ID, c.Address, now) }); err != nil {
+	if now.Sub(w.LastUsedAt) >= wallUse || w.LastUsedFrom != c.Address || InFuture(w.LastUsedAt, now) {
+		if err := s.store.Update(ctx, func(tx Tx) error { return tx.TouchWall(ctx, w.ID, c.Address, now) }); err != nil && !NotStored(err) {
 			return WallScreen{}, err
 		}
 	}

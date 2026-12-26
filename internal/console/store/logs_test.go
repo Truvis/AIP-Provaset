@@ -23,7 +23,7 @@ type logBench struct {
 func (b logBench) run(m core.Machine, at time.Time, edit ...func(*core.RunLogRecord)) core.RunLogRecord {
 	b.Helper()
 	r := core.RunLogRecord{RunLog: core.RunLog{ID: core.NewID(), Kind: core.LogSSH, ScanID: core.NewID(), Machine: m.Ref(), Level: core.LogNormal, Result: core.LogRead, What: "Everything was read",
-		Lines: 3, Engine: "0.4.0", ContentVersion: 42, StartedAt: at, TookMS: 600, Stages: []core.LogStage{{Stage: "read", Title: "Read", State: core.StageOK, MS: 450, Parts: 7}}},
+		Lines: 3, Engine: "0.5.0", ContentVersion: 42, StartedAt: at, TookMS: 600, Stages: []core.LogStage{{Stage: "read", Title: "Read", State: core.StageOK, MS: 450, Parts: 7}}},
 		Steps:     []model.TraceEvent{{N: 2, T: 5, Stage: "read", Event: "fact", Fact: "sshd", Result: "read", Count: 4}},
 		More:      []model.TraceEvent{{N: 1, T: 1, Stage: "read", Event: "command", Fact: "sshd", Argv: []string{"head", "-c", "1048577", "--", "/etc/ssh/sshd_config"}, Result: "read", Out: 3254}},
 		FactsJSON: []byte(`{"os":{"id":"debian"}}`)}
@@ -388,6 +388,9 @@ func TestLogWatches(t *testing.T) {
 	}
 	if w := on(now.Add(2 * time.Hour)); len(w) != 0 {
 		t.Errorf("after its end: %+v", w)
+	}
+	if set(now.Add(25 * 24 * time.Hour)); len(on(now)) != 0 {
+		t.Error("everything is written down until a day that a wrong clock has chosen")
 	}
 	set(time.Time{})
 	if w := on(now); len(w) != 0 {

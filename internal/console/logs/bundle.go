@@ -33,6 +33,7 @@ import (
 var never = []string{
 	"Private keys, passphrases, tokens and cookies",
 	"The output of a command or the content of a file",
+	"Values of settings, but for plain words such as on, off and none",
 	"Values of the environment, and arguments that Provaset does not know to be harmless",
 	"Comments, notes and reasons that people wrote",
 }
@@ -176,6 +177,16 @@ func (s *Service) bundle(ctx context.Context, p core.Principal, scanID string, p
 	}
 	switch {
 	case q.Facts && data != nil:
+		// Which settings there are, and no values: any of them can hold a secret, and
+		// no list knows them all.
+		f, err := parseFacts(digest, data)
+		if err != nil {
+			return out, nil, err
+		}
+		f.LeaveOutValues()
+		if data, err = json.Marshal(f); err != nil {
+			return out, nil, err
+		}
 		var doc bytes.Buffer
 		if err := json.Indent(&doc, data, "", " "); err != nil {
 			return out, nil, err

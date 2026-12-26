@@ -142,6 +142,20 @@ A finding is closed only when a scan has seen that the flaw is gone. A machine t
 
 **The last scan is old.** After 8 days without a good scan a machine counts as not checked, on every page and in every report. A schedule keeps that from happening.
 
+**Containers.** Provaset checks the machine and not what is inside of its containers. A container has software of its own, so its flaws are in no list here. Where containers run, the page of the machine and the page of the scan say how many, for example "12 containers run here (Docker). This scan did not look into them". The overview counts these machines, and **Machines, Containers** lists them. Such a machine never gets the mark of one where nothing is open.
+
+- **A container that is stopped cannot be seen.** Provaset sees what runs at the moment of the scan. No word about containers on the page of a machine that was checked means that none ran then, and not that the machine has none.
+- When you add a container to the console as a machine of its own, it is checked there. The page of the machine that it runs on does not know that.
+- "It is not known whether containers run" means that the account may not see the processes of others. Look at the machine.
+- In Kubernetes the number is higher than you expect, because every pod has a small container for its network.
+- **Do not add the account to the group `docker`.** That is the same as giving it root, and Provaset does not use it.
+
+**"The fix is only in Ubuntu Pro."** Ubuntu gives some fixes to subscribers of Ubuntu Pro and not to everybody. For personal use on a few machines Ubuntu Pro costs nothing, and Ubuntu says how many on its own page. The installed version can have a higher number than the one with the fix and still not have it, because each of the two archives counts for itself. You can attach the machine to Ubuntu Pro and update it, move to a newer release, remove the program, or accept the risk.
+
+**What an upgrade left behind.** After an upgrade to a newer release the old kernel runs until the machine is started again, and programs that the new release does not have stay installed. The page of the machine names them under "could not be compared". Remove what you do not use. On Debian and Ubuntu `apt autoremove` does most of it.
+
+**Snaps.** Firefox and Chromium come to Ubuntu as snaps. Provaset says that they are there and does not read their version. They update themselves.
+
 **Version data.** Without it the console knows only the few flaws that were studied one by one. This command adds public lists for Debian, Ubuntu, Red Hat Enterprise Linux and Alpine, with tens of thousands of flaws. It takes 5 to 30 minutes and about 700 MB:
 
 ```sh
@@ -156,7 +170,7 @@ scripts/get-version-data.sh
 
 **"Why was this CVE not reported here?"** Type the number on the page of the log, or on **Detections** for all machines at once. One of ten answers comes. Three say that the machine does not have the flaw, each with its proof. Five say **not known**, for example because the machine was not read or because Provaset has no data about the flaw. Not known never counts as good.
 
-**When you need help with a machine**, an operator makes a **support bundle** on the page of the log. It holds the log and the answers, with the names and addresses replaced. The page shows all of the text first. You send it yourself, the console sends nothing.
+**When you need help with a machine**, an operator makes a **support bundle** on the page of the log. It holds the log and the answers, with the names and addresses replaced, and no values of settings. The page shows all of the text first. You send it yourself, the console sends nothing.
 
 **Do attackers use it?** A flaw has one of four answers: used in attacks, exploit code public, no report found, not known. "No report found" says that the lists that were read have none, not that nobody uses the flaw. None of them says that you were attacked. **Settings, Attack data** names the lists with their age. An admin can switch off the links to the threat reports of TRUV.IS there.
 
@@ -365,7 +379,7 @@ The script checks the file first. When something is wrong it names the line, and
 | `Port 8443 is in use on this machine` | Another program has it. `scripts/start-console.sh --port 9443`, and use the new number in the SSH line and in the browser |
 | `is not the master key of this database` | The file `master.key` is not the one the data was encrypted with. Put your copy back. Do not make a new one |
 | `can be read or changed by others` | `chmod 600 ~/provaset-data/console/master.key` |
-| `The disk of the console is full` | Reading goes on, nothing new is stored, no finding is lost. Delete old backups and reports, or `sudo docker builder prune`. The console goes on by itself |
+| `The disk of the console is full` | Who is signed in goes on reading, and so do programs with a token. Nobody can sign in, nothing new is stored, no finding is lost, and `/healthz` answers 503. Delete old backups and reports, or `sudo docker builder prune`. The console goes on by itself |
 | The browser cannot open the page | Is the window with the `ssh -L` line still open? Does `scripts/start-console.sh` say that the console runs? |
 | The browser shows another fingerprint | Stop. After `--open`, `--close` or a year the console has a new certificate: compare with the one that `scripts/start-console.sh` shows |
 | `Login failed` at a machine | The page of the machine says what to look at. Mostly the two commands of step 3 were not typed there, or the SSH server limits who may log in |
@@ -375,13 +389,17 @@ The script checks the file first. When something is wrong it names the line, and
 | Something fails and no page says why | An admin finds the last 2,000 lines of the console itself in **Settings, Log of the console** |
 | `Everything is stopped since ...` at the top of every page | A person has stopped everything (section 4a), and nothing is scanned. Ask who it was. An operator presses **Go on** there |
 | `It could not be stored: a restart would lift it` | The stop holds, but the database could not be written. Look at the disk, then press **Try again to store it** on the page **Stop**. Do not restart the console before |
+| `The clock of this server is wrong, or it was` | Set the clock of the server (`timedatectl`). Schedules are planned again by themselves. Scan again: a scan with a time that is still to come does not count. Nothing is deleted for its age before the clock has run evenly for three days |
+| `Somebody else has changed ... since this page was opened` | Two people had the same page open. Nothing was saved. The page shows what is stored now: look at it and save again when you still mean it |
+| `Files with a problem` under **Settings, Detection content** | The console could not use a file, or uses an older copy. It fetches the file again every hour. When it stays there, run `scripts/update-content.sh` |
 | Content is old | `scripts/update-content.sh`, then **Settings, Detection content, Get new content now** |
 
-More: `sudo docker logs --tail 50 provaset-console`. For the developers, `scripts/collect-results.sh --note "what happened"` packs reports and messages into one file, without keys.
+More: `sudo docker logs --tail 50 provaset-console`. For the developers, `scripts/collect-results.sh --note "what happened"` packs reports and messages into one file, without keys and without the values of settings.
 
 ## 17. What is not there yet
 
 - Windows, macOS and network devices. Linux only.
+- What is inside of containers. Their number is there, see section 5.
 - An agent, SSH passwords and sudo on the machines. What the account may not read is reported as unknown.
 - Sign-in with a company account (single sign-on), and connections to ticket systems. A link field, webhooks and the API are there.
 - A second console that takes over when the first one fails, and scanners in other networks.

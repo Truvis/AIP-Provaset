@@ -119,6 +119,8 @@ func (e *Engine) apply(ctx context.Context, tx core.Tx, r *run, s core.Scan, t c
 			mark.Versions = core.VersionCheckOf(&out.report, r.content.bundles)
 			mark.OldPrograms = out.old
 			t.VersionState = mark.Versions.State
+			mark.Containers = core.ContainersOf(&out.report)
+			t.Containers = mark.Containers
 		}
 		if err := tx.MarkScanned(ctx, m.ID, mark); err != nil {
 			return false, err

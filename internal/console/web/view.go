@@ -204,6 +204,8 @@ func ago(now, t time.Time) string {
 	switch n := -days(now, t); {
 	case t.IsZero():
 		return "never"
+	case core.InFuture(t, now):
+		return "still to come"
 	case n <= 0:
 		return "today"
 	default:

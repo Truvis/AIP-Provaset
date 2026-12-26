@@ -21,6 +21,7 @@ type consoleLogPage struct {
 	Since   string
 	Empty   string
 	Levels  []Choice
+	Seen    string // the level as this page shows it
 	Level   string
 	Watches []everythingRow
 	Kept    []Pair
@@ -104,6 +105,7 @@ func (s *Server) consoleLog(w http.ResponseWriter, r *Request) error {
 		}
 	}
 	levels := NewForm(url.Values{"level": {string(settings.Level)}})
+	page.Seen = levels.Stored(levels.Values, levelShared).Seen()
 	page.Levels = []Choice{levels.Choice("level", string(core.LogNormal), "Normal", "The steps, and with them each command, file, version and condition. The usual choice", true),
 		levels.Choice("level", string(core.LogSteps), "Steps", "Only the stages, what was not read and why, and the answers that changed", false)}
 	for _, m := range settings.Machines {
@@ -123,11 +125,18 @@ func (s *Server) consoleLog(w http.ResponseWriter, r *Request) error {
 	return s.Render(w, r, http.StatusOK, "console-log", "Log of the console", page)
 }
 
+var levelShared = []Shared{{Key: "level", Words: "the level"}}
+
 func (s *Server) logLevelUsual(w http.ResponseWriter, r *Request) error {
 	form, err := FormOf(r)
 	if err != nil {
 		return err
 	}
+	now, err := s.opts.Services.Logs.Settings(r.Context(), r.Principal)
+	if err != nil {
+		return err
+	}
+	form.Rebase(url.Values{"level": {string(now.Level)}}, levelShared) // with two answers nobody can want a third one
 	x, err := s.opts.Services.Logs.SetLevel(r.Context(), r.Principal, core.LogLevel(form.Get("level")))
 	if err != nil {
 		return err

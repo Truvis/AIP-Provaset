@@ -28,7 +28,7 @@ func intelBundle(t testing.TB, at time.Time, title string, cves ...string) testB
 	return testBundle{entry: e, data: []byte(raw)}.sealed()
 }
 
-// publishLinks publishes an index of schema version 1.2.
+// publishLinks publishes an index of schema version 1.3.
 func (f *fixture) publishLinks(version int64, list ...testBundle) {
 	f.t.Helper()
 	f.publish(version, threeDetections(f.t), f.withBundles(list...), func(idx *model.Index) {
@@ -190,10 +190,14 @@ func TestNegativeThreatReportsIndex(t *testing.T) {
 	}
 }
 
-// An engine from before the links, such as that of version 1, says that it is too
+// An engine from before the links, such as 0.4.0 of version 1, says that it is too
 // old, and not that the index is damaged.
 func TestOlderEngineAndThreatReports(t *testing.T) {
 	f := newFixture(t)
 	f.publishLinks(1, intelBundle(t, feedTime, "One", "0001"))
-	f.rejectedPull(ErrEngineTooOld, func(o *PullOptions) { o.EngineVersion = "0.3.0" })
+	for _, version := range []string{"0.3.0", "0.4.0"} {
+		if err := f.rejectedPull(ErrEngineTooOld, func(o *PullOptions) { o.EngineVersion = version }); !strings.Contains(err.Error(), model.IndexMinEngine13) || !strings.Contains(err.Error(), version) {
+			t.Errorf("engine %s does not name both versions: %v", version, err)
+		}
+	}
 }

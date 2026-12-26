@@ -116,11 +116,20 @@ func (s *Server) organisationLook(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
+	return s.organisationForm(w, r, http.StatusOK, NewForm(organisationValues(o)).Stored(organisationValues(o), organisationShared(o)), o.Colour, false)
+}
+
+func organisationValues(o core.OrganisationAppearance) url.Values {
 	v := url.Values{"ocol": {o.Colour}, "oname": {o.Name}, "palette": {string(o.Palette)}, "mode": {string(o.Mode)}}
 	if !o.Fixed {
 		v.Set("may", "1")
 	}
-	return s.organisationForm(w, r, http.StatusOK, NewForm(v), o.Colour, false)
+	return v
+}
+
+func organisationShared(o core.OrganisationAppearance) []Shared {
+	return []Shared{{Key: "ocol", Words: "the colour"}, {Key: "oname", Words: "the name"}, {Key: "palette", ID: "palettes", Words: "the theme", Now: Look{Name: core.Visible(o.Name, core.MaxThemeName)}.PaletteName(o.Palette)}, {Key: "mode", Words: "light or dark"},
+		{Key: "may", Words: "whether people may choose", Box: true, Now: map[bool]string{true: "no", false: "yes"}[o.Fixed]}}
 }
 
 // colourSays is what the console does with a colour.
@@ -176,6 +185,9 @@ func (s *Server) organisationLookSet(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
+	if form.Lead = "Nothing was saved."; !form.Is("do", "show") && !form.Rebase(organisationValues(now), organisationShared(now)) {
+		return s.organisationForm(w, r, http.StatusConflict, form, now.Colour, false)
+	}
 	in := core.OrganisationAppearance{Name: form.Get("oname"), Colour: form.Get("ocol"), Palette: core.Palette(form.Get("palette")), Mode: core.Mode(form.Get("mode")), Fixed: !form.Has("may")}
 	if form.Is("do", "show") {
 		if form.Lead = "This colour cannot be shown."; in.Colour != "" {
@@ -187,7 +199,6 @@ func (s *Server) organisationLookSet(w http.ResponseWriter, r *Request) error {
 		}
 		return s.organisationForm(w, r, http.StatusOK, form, now.Colour, true)
 	}
-	form.Lead = "Nothing was saved."
 	if in.Colour == "" && in.Palette == core.PaletteOrganisation { // the colour was taken away
 		in.Palette = core.PaletteHarbour
 	}

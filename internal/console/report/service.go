@@ -65,6 +65,8 @@ type Service struct {
 	log       *slog.Logger
 	wake      chan struct{}
 	compare   model.CompareFunc
+	// looked is when the worker looked at the plans last, by the clock.
+	looked time.Time
 	// maxFindings is MaxFindings outside of tests.
 	maxFindings int
 }

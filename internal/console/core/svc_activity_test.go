@@ -270,3 +270,51 @@ func TestActivityTellsOfAStop(t *testing.T) {
 		t.Errorf("the stop: %+v", stop)
 	}
 }
+
+// TestWorkAfterAClockThatRanAhead: people worked while the clock of the server was 25 days
+// ahead. Then it is right again. Nothing of their work is lost or in the way, and the time
+// line says that some of it is still to come.
+func TestWorkAfterAClockThatRanAhead(t *testing.T) {
+	const far = 25 * 24 * time.Hour
+	o := newOffice(t)
+	activity := core.NewActivityService(o.store, o.now)
+	m := o.owned("pay-01", "Payments")
+	f := o.scanned(m, "one", benchFinding("CVE-1", model.VerdictExposed, model.LevelHigh))["CVE-1"]
+	later := func() int {
+		t.Helper()
+		page, err := activity.List(bg, admin, core.ActivityFilter{}, core.Page{Limit: core.MaxPageSize})
+		no(t, err)
+		return page.Later
+	}
+	if n := later(); n != 0 {
+		t.Errorf("%d entries are still to come", n)
+	}
+	o.wait(far)
+	task := o.make(core.NewTasks{Selection: core.FindingSelection{IDs: []string{f.ID}}, Assignee: core.AssigneeInput{TeamID: o.payments.ID}})
+	_, err := o.comments.Add(bg, operator, core.On{Kind: core.OnTask, ID: task.ID}, "@milo please look")
+	no(t, err)
+	o.scanOf("", o.now(), core.ScanTarget{Machine: m.Ref(), Target: m.Target})
+	_, err = o.tasks.Sweep(bg, core.System("tasks"))
+	no(t, err)
+
+	o.wait(time.Hour - far)
+	if n := later(); n == 0 {
+		t.Error("the time line does not say that something is still to come")
+	}
+	if !strings.Contains(o.news(o.mate), "mention") {
+		t.Error("the message about a comment is gone")
+	}
+	changed, err := o.tasks.Change(bg, o.mate, task.ID, core.TaskChange{Assignee: &core.AssigneeInput{UserID: o.mate.UserID}, State: ptr(core.TaskWaiting)})
+	no(t, err)
+	if changed.Task.State != core.TaskWaiting || changed.Task.Assignee.User == nil {
+		t.Errorf("%+v", changed)
+	}
+	if _, err := o.comments.Add(bg, o.mate, core.On{Kind: core.OnTask, ID: task.ID}, "done tomorrow"); err != nil {
+		t.Error(err)
+	}
+	_, err = o.tasks.Sweep(bg, core.System("tasks"))
+	no(t, err)
+	if !strings.Contains(o.news(o.mate), "mention") {
+		t.Error("the inbox was emptied")
+	}
+}

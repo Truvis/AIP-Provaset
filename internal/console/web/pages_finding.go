@@ -225,7 +225,7 @@ func (s *Server) findingData(ctx context.Context, r *Request, id string, q findi
 	case core.ReachNo:
 		page.Reach = Mark{Text: "Inside only", Icon: "lock"}
 	}
-	page.Form = NewForm(url.Values{"work": {string(cmp.Or(f.Work.State, core.WorkNone))}, "owner": {f.Work.Owner}, "due": {isoDate(f.DueAt)}, "ticket": {f.Work.TicketURL}, "note": {f.Work.Note}})
+	page.Form = NewForm(workValues(f)).Stored(workValues(f), workShared)
 	page.fields()
 	page.CanCheck = page.Operator && d.Running == nil && m.Enabled
 	page.CanExcept = page.Operator && f.Status == core.FindingOpen
@@ -377,17 +377,20 @@ func headOf(now time.Time, f core.Finding, x *core.Exception) (head, answer stri
 	case model.VerdictAffectedNotExposed:
 		head, answer = "Affected, not exposed", "The flaw is here, and the settings of this machine keep it from being reached."
 	case model.VerdictVersionUnknown:
-		head, answer = "Version unknown", "The package is installed, and nobody can say whether this build has the fix."
+		head, answer = "Version unknown", "The package is installed, and the data that this program has does not say whether this build has the fix."
 		switch {
 		case f.Fix.Kind == core.FixStop:
 			head, answer = "Removed, and still running", "No package with the flaw is installed any more, and a program of it still runs. It has the old code until it is stopped."
 		case f.Fix.Kind == core.FixUnread && f.InstalledVersion == "":
 			head, answer = "Not read", "It is not known whether this is installed, because the list of packages, the release or a version could not be read."
 		case f.Fix.Kind == core.FixUnread:
-			answer = "The package is installed, and the release of the system or a version could not be read. So nobody can say whether this build has the fix."
+			answer = "The package is installed, and the release of the system or a version could not be read. So nothing can be said about this build."
 		}
 	case model.VerdictPotential:
 		head, answer = "Potential, by banner only", "The version in the banner is affected. A banner is not proof."
+	}
+	if f.Fix.Kind == core.FixRelease {
+		answer = "The public support of this release has ended. New flaws in it get no fix for everybody, and the version data does not name all of them."
 	}
 	if x != nil && f.Status != core.FindingOpen {
 		still := strings.ToLower(head[:1]) + head[1:]
@@ -425,8 +428,8 @@ func (s *Server) fixOf(ctx context.Context, r *Request, page *findingPage) error
 		return nil
 	}
 	if f.FixedVersion == "" || f.Fix.Kind != core.FixUpdate {
-		page.FixLead = map[core.FixKind]string{core.FixNone: "The vendor has no fixed version yet.", core.FixSetting: "The vendor has no fixed version yet. A setting ends the exposure.", core.FixSubscription: "The fixed version needs a subscription of the vendor.",
-			core.FixRelease: "This release gets no security fixes any more."}[f.Fix.Kind]
+		page.FixLead = map[core.FixKind]string{core.FixNone: "The vendor has no fixed version yet.", core.FixSetting: "The vendor has no fixed version yet. A setting ends the exposure.", core.FixSubscription: core.WordsOfPaid(f.Fix).Where,
+			core.FixRelease: "This release gets no security fixes for everybody any more."}[f.Fix.Kind]
 		unknown := core.WordsOfUnknown(f.Fix)
 		page.FixLead = cmp.Or(page.FixLead, unknown.Lead)
 		page.FixText = []FixSentence{{Before: unknown.Do}}
@@ -438,8 +441,13 @@ func (s *Server) fixOf(ctx context.Context, r *Request, page *findingPage) error
 			page.FixText = []FixSentence{{Before: "It is named below under Mitigation. The finding stays open as not exposed until the update is there."}}
 		case core.FixUnread:
 			page.FixText = []FixSentence{{Before: "What could not be read, and how to change that, stands on the page about ", Href: machineHref(m.ID) + "/access", Link: "the access to this machine", After: ". Install nothing because of this finding."}}
+		case core.FixSubscription:
+			page.FixText = []FixSentence{{Before: core.WordsOfPaid(f.Fix).Do}}
 		case core.FixRelease:
 			page.FixText = []FixSentence{{Before: "Move to a release that still gets them, or accept the risk with a reason and an end date."}}
+			if of := f.Fix.Service(); of != "" {
+				page.FixText = []FixSentence{{Before: "Subscribers of " + of + " still get fixes for it. Attach the machine there if it is not, move to a release that still gets fixes for everybody, or accept the risk with a reason and an end date."}}
+			}
 		}
 		return nil
 	}
@@ -652,6 +660,13 @@ func ticketOf(link string) Pair {
 	}
 	return Pair{Name: "Ticket", Text: core.Visible(text, 60), Href: href, Away: true}
 }
+
+// workValues is the work on a finding as the form has it.
+func workValues(f core.Finding) url.Values {
+	return url.Values{"work": {string(cmp.Or(f.Work.State, core.WorkNone))}, "owner": {f.Work.Owner}, "due": {isoDate(f.DueAt)}, "ticket": {f.Work.TicketURL}, "note": {f.Work.Note}}
+}
+
+var workShared = []Shared{{Key: "work", ID: "ws", Words: "the work"}, {Key: "owner", ID: "wo", Words: "the owner"}, {Key: "due", ID: "wd", Words: "the due date"}, {Key: "ticket", ID: "wt", Words: "the ticket"}, {Key: "note", ID: "wn", Words: "the note"}}
 
 // fields are those of the form beside the finding.
 func (p *findingPage) fields() {
@@ -1090,6 +1105,39 @@ func describeWork(now time.Time, e core.FindingEvent) (what, detail string) {
 
 // ---------- changes ----------
 
+// findingMove is one of the buttons that change the state of the work alone.
+func (s *Server) findingMove(w http.ResponseWriter, r *Request, form *Form, f core.Finding, q findingQuery) error {
+	state := core.WorkState(form.Get("move"))
+	if state == cmp.Or(f.Work.State, core.WorkNone) {
+		return s.Done(w, r, q.one(f.ID), Flash{Lead: "Nothing was different.", Text: "The finding is as it was."})
+	}
+	// Somebody else can have moved it since the page was opened. Then the whole form
+	// asks, with everything else as it is stored now.
+	asked := NewForm(workValues(f))
+	asked.Values.Set("work", string(state))
+	asked.Values.Set(seenField, form.Values.Get(seenField))
+	if !asked.Rebase(workValues(f), workShared) {
+		page, err := s.findingData(r.Context(), r, f.ID, q)
+		if err != nil {
+			return err
+		}
+		page.Form = asked
+		page.fields()
+		return s.renderFinding(w, r, http.StatusConflict, page)
+	}
+	if _, err := s.opts.Services.Findings.Change(r.Context(), r.Principal, core.FindingSelection{IDs: []string{f.ID}}, core.WorkChange{State: &state}); err != nil {
+		return err
+	}
+	done := Flash{Lead: "Moved to " + strings.ToLower(core.WorkLabel(state)) + "."}
+	switch state {
+	case core.WorkReportedFixed:
+		done = Flash{Lead: "Reported as installed.", Text: "A scan has to prove it. Check again does it now."}
+	case core.WorkNone:
+		done.Lead = "Moved back to to do."
+	}
+	return s.Done(w, r, q.one(f.ID), done)
+}
+
 // findingChange stores the form beside the finding.
 func (s *Server) findingChange(w http.ResponseWriter, r *Request) error {
 	id, err := r.PathID()
@@ -1114,21 +1162,21 @@ func (s *Server) findingChange(w http.ResponseWriter, r *Request) error {
 	}
 	f := detail.Finding
 	if form.Has("move") { // the buttons for the state alone
-		state := core.WorkState(form.Get("move"))
-		if state == cmp.Or(f.Work.State, core.WorkNone) {
-			return s.Done(w, r, q.one(id), Flash{Lead: "Nothing was different.", Text: "The finding is as it was."})
+		return s.findingMove(w, r, form, f, q)
+	}
+	again := func(status int, err error) error {
+		page, err2 := s.findingData(r.Context(), r, id, q)
+		if err2 != nil {
+			return err2
 		}
-		if _, err := s.opts.Services.Findings.Change(r.Context(), r.Principal, core.FindingSelection{IDs: []string{id}}, core.WorkChange{State: &state}); err != nil {
-			return err
-		}
-		done := Flash{Lead: "Moved to " + strings.ToLower(core.WorkLabel(state)) + "."}
-		switch state {
-		case core.WorkReportedFixed:
-			done = Flash{Lead: "Reported as installed.", Text: "A scan has to prove it. Check again does it now."}
-		case core.WorkNone:
-			done.Lead = "Moved back to to do."
-		}
-		return s.Done(w, r, q.one(id), done)
+		page.Form = form
+		page.fields()
+		form.Refuse(err)
+		page.fields()
+		return s.renderFinding(w, r, status, page)
+	}
+	if !form.Rebase(workValues(f), workShared) {
+		return again(http.StatusConflict, nil)
 	}
 	var problems core.Problems
 	due := form.DateEnd("due", &problems, "due_at")
@@ -1162,15 +1210,7 @@ func (s *Server) findingChange(w http.ResponseWriter, r *Request) error {
 		err = problems.Err()
 	}
 	if core.AsError(err) != nil && core.AsError(err).Code == core.CodeInvalid {
-		page, err2 := s.findingData(r.Context(), r, id, q)
-		if err2 != nil {
-			return err2
-		}
-		page.Form = form
-		page.fields()
-		form.Refuse(err)
-		page.fields()
-		return s.renderFinding(w, r, http.StatusBadRequest, page)
+		return again(http.StatusBadRequest, err)
 	}
 	if err != nil {
 		return err

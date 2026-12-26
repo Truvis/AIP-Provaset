@@ -2,7 +2,7 @@
      pages_comments.go. */}}
 
 {{/* The column that a task is in, and the ones that it can go to: taskRow. "Done" is not among them. */}}
-{{define "task-moves"}}{{if .Moves}}<details class="menu"><summary class="btn text s">Move to{{template "i-chevron"}}</summary><form class="pop" action="/tasks/{{.ID}}" method="post"><input type="hidden" name="next" value="{{.Back}}">{{range .Moves}}<button class="item" type="submit" name="state" value="{{.Value}}">{{.Text}}</button>{{end}}<a href="{{.Change}}#change">Assign to somebody</a><a href="{{.Cancel}}#change">Cancel, with a reason</a><p>Done is set by a scan, never by hand.</p></form></details>{{end}}{{end}}
+{{define "task-moves"}}{{if .Moves}}<details class="menu"><summary class="btn text s">Move to{{template "i-chevron"}}</summary><form class="pop" action="/tasks/{{.ID}}" method="post"><input type="hidden" name="seen" value="{{.Seen}}"><input type="hidden" name="next" value="{{.Back}}">{{range .Moves}}<button class="item" type="submit" name="state" value="{{.Value}}">{{.Text}}</button>{{end}}<a href="{{.Change}}#change">Assign to somebody</a><a href="{{.Cancel}}#change">Cancel, with a reason</a><p>Done is set by a scan, never by hand.</p></form></details>{{end}}{{end}}
 
 {{/* How many machines of a task are proven: taskRow. */}}
 {{define "task-proof"}}{{if .Bar}}<div class="prov">{{template "bar" .Bar}}<span>{{.Proof}}</span></div>{{end}}{{end}}

@@ -438,7 +438,18 @@ func (f *Flaw) answer(x *CVEMachine, m CVEMachineRow, active int64, compare mode
 				return
 			}
 			say(model.AnswerNotCompared, "The installed version cannot be held against the data")
-			if n.Basis == model.BasisUndetermined {
+			switch {
+			case n.Fix.Kind == FixRestart:
+				x.Reason = "The fix is on the disk, and what runs is older"
+			case n.Fix.Kind == FixNewer:
+				x.Reason = "The vendor names a fix of an older version only"
+			case n.Fix.Kind == FixLivePatch:
+				x.Reason = "A live patch with the fix is installed, and it is not known whether it is loaded"
+			case n.Fix.Kind == FixDisputed:
+				x.Reason = "The detection and the feed name different fixed versions"
+			case n.Fix.Kind == FixBuild:
+				x.Reason = "The installed build is another one than the vendor data is for"
+			case n.Basis == model.BasisUndetermined:
 				x.Reason = "The vendor has not said yet whether " + x.Package + " is affected"
 			}
 			return
@@ -452,7 +463,7 @@ func (f *Flaw) answer(x *CVEMachine, m CVEMachineRow, active int64, compare mode
 		case n.Verdict == model.VerdictAffectedNotExposed:
 			x.State, x.Reason = CVENotExposed, "The flaw is there, and a setting keeps it from being reached"
 		case n.Shown() == model.VerdictExposed:
-			x.State, x.Reason = CVEExposed, "The version is older than the fix, and nothing prevents the attack"
+			x.State, x.Reason = CVEExposed, "The version has the flaw, and nothing prevents the attack"
 		case n.Shown() == ExposedByVersion:
 			x.State, x.Reason = CVEByVersion, "The version has the flaw. Nobody has looked at a setting"
 		case n.Verdict == model.VerdictPotential:
@@ -759,7 +770,7 @@ func TroubleWords(t Trouble) string {
 func cveGroupWords(m CVEMachine, never bool) (title, about string) {
 	switch m.State {
 	case CVEExposed:
-		return "Have it, exposed", "The version is older than the fix, the part is in use, and nothing prevents the attack"
+		return "Have it, exposed", "The version has the flaw, the part is in use, and nothing prevents the attack"
 	case CVEByVersion:
 		return "Have it, by version", "The version has the flaw. Nobody has looked at a setting"
 	case CVEUndecided:

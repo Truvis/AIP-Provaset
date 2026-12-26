@@ -236,3 +236,67 @@ func TestOlderThanTheFlawFromElsewhere(t *testing.T) {
 		}
 	}
 }
+
+// The attack on version 1 (docs/REVIEW.md): machines that were upgraded, with rows for
+// both releases in one detection. The versions are those of the two CVEs.
+func TestUpgradedMachinesInSingleDetections(t *testing.T) {
+	linux := func(distro, release, fixed string) model.Row {
+		return row(distro+"-"+release, model.EcosystemDeb, distro, release, "linux", model.PackageSource, "", fixed, model.StatusFixed)
+	}
+	xslt := func(release, fixed string) model.Row {
+		return row("rhel-"+release, model.EcosystemRPM, "rhel", release, "libxslt", model.PackageSource, "", fixed, model.StatusFixed)
+	}
+	image := func(v string) model.PkgFact {
+		return model.PkgFact{Version: v, Source: "linux-signed-amd64", SourceVersion: strings.Replace(v, "-", "+", 1), Manager: model.ManagerDpkg}
+	}
+	core := func(v, vendor string) map[string]model.PkgFact {
+		return map[string]model.PkgFact{"kernel-core": {Version: v, Source: "kernel", Manager: model.ManagerRPM, Vendor: vendor}}
+	}
+	debian := []model.Row{linux("debian", "12", "6.1.137-1"), linux("debian", "13", "6.12.57-1")}
+	three := map[string]model.PkgFact{"linux-image-6.1.0-28-amd64": image("6.1.119-1"), "linux-image-6.1.0-37-amd64": image("6.1.140-1"), "linux-image-6.12.38+deb13-amd64": image("6.12.38-1")}
+	runs := func(name, version string, newer bool, all ...model.KernelImage) *model.KernelFact {
+		return &model.KernelFact{Release: strings.TrimPrefix(name, "linux-image-"), Package: name, PackageVersion: version, NewerInstalled: model.Bool(newer), Installed: all}
+	}
+	const newer, fixed = "a newer kernel is installed and waits for a restart", "a kernel with the fix is installed and waits for a restart: "
+	centos, red := model.KernelImage{Package: "kernel-core", Version: "4.18.0-348.7.1.el8_5", Vendor: "CentOS"}, model.KernelImage{Package: "kernel-core", Version: "4.18.0-553.40.1.el8_10", Vendor: "Red Hat, Inc."}
+	stream := model.KernelImage{Package: "kernel-core", Version: "4.18.0-553.50.1.el8", Vendor: "CentOS"}
+	rt := func(v, source string) model.KernelImage {
+		return model.KernelImage{Package: "kernel-rt-core", Version: v, Source: source, Vendor: red.Vendor}
+	}
+	rt2, rt4 := rt("5.14.0-284.30.1.rt14.315.el9_2", "kernel-rt"), rt("5.14.0-427.13.1.el9_4", "kernel")
+	of := func(source, fixed string, status model.RowStatus) model.Row {
+		return row("rhel-9-"+source, model.EcosystemRPM, "rhel", "9", source, model.PackageSource, "", fixed, status)
+	}
+	realtime := []model.Row{of("kernel", "0:5.14.0-427.26.1.el9_4", model.StatusFixed), of("kernel-rt", "", model.StatusNotAffected)}
+	kernel8 := []model.Row{row("rhel-8", model.EcosystemRPM, "rhel", "8", "kernel", model.PackageSource, "", "0:4.18.0-513.24.1.el8_9", model.StatusFixed)}
+	for _, c := range []struct {
+		name, distro, release string
+		rows                  []model.Row
+		pkgs                  map[string]model.PkgFact
+		kernel                *model.KernelFact
+		want                  model.Verdict
+		fixed, note           string
+	}{
+		{"the old kernel of Debian 12 runs on 13", "debian", "13", debian, three, runs("linux-image-6.1.0-28-amd64", "6.1.119-1", true), model.VerdictExposed, "6.1.137-1", newer},
+		{"the same with the rows the other way round", "debian", "13", []model.Row{debian[1], debian[0]}, three, runs("linux-image-6.1.0-28-amd64", "6.1.119-1", true), model.VerdictExposed, "6.1.137-1", newer},
+		{"the fixed one of Debian 12 runs", "debian", "13", debian, three, runs("linux-image-6.1.0-37-amd64", "6.1.140-1", true), model.VerdictNotAffected, "6.1.137-1", ""},
+		{"that of Debian 13 runs", "debian", "13", debian, three, runs("linux-image-6.12.38+deb13-amd64", "6.12.38-1", false), model.VerdictExposed, "6.12.57-1", ""},
+		{"the new one has the fix", "debian", "13", debian, map[string]model.PkgFact{"linux-image-6.1.0-28-amd64": image("6.1.119-1"), "linux-image-6.12.57+deb13-amd64": image("6.12.57-1")}, runs("linux-image-6.1.0-28-amd64", "6.1.119-1", true), model.VerdictExposed, "6.1.137-1", fixed + "6.12.57-1"},
+		{"no row is for the release that the kernel is from", "debian", "13", debian[1:], three, runs("linux-image-6.1.0-28-amd64", "6.1.119-1", true), model.VerdictVersionUnknown, "", "is a kernel of the series 6.1, and Debian 13 has 6.12"},
+		{"a plain kernel of Ubuntu starts next", "ubuntu", "24.04", []model.Row{linux("ubuntu", "24.04", "6.8.0-44.44")},
+			map[string]model.PkgFact{"linux-image-6.8.0-40-generic": debPkg("6.8.0-40.40", "linux-signed"), "linux-image-unsigned-6.8.12-060812-generic": debPkg("6.8.12-060812.202405301036", "linux")}, runs("linux-image-6.8.0-40-generic", "6.8.0-40.40", true), model.VerdictExposed, "6.8.0-44.44", newer},
+		{"libxslt of RHEL 8.8 on 8.10", "rhel", "8.10", []model.Row{xslt("8.8", "0:1.1.32-8.el8_8.1"), xslt("8", "0:1.1.32-6.4.el8_10")}, map[string]model.PkgFact{"libxslt": {Version: "1.1.32-8.el8_8", Source: "libxslt", Manager: model.ManagerRPM, Vendor: "Red Hat, Inc."}}, nil,
+			model.VerdictExposed, "0:1.1.32-8.el8_8.1", "was built for Red Hat Enterprise Linux 8.8"},
+		{"the kernel of Red Hat runs, and the list of packages has the one of CentOS", "rhel", "8.10", kernel8, core(centos.Version, centos.Vendor), runs("kernel-core", red.Version, false, centos, red), model.VerdictNotAffected, "0:4.18.0-513.24.1.el8_9", ""},
+		{"the realtime kernel of 9.4 runs, and the list of packages has the one of 9.2, which had another source", "rhel", "9.4", realtime, map[string]model.PkgFact{"kernel-rt-core": {Version: rt2.Version, Source: "kernel-rt", Manager: model.ManagerRPM, Vendor: red.Vendor}},
+			runs("kernel-rt-core", rt4.Version, false, rt2, rt4), model.VerdictExposed, "0:5.14.0-427.26.1.el9_4", ""},
+		{"the kernel of CentOS runs, and the list has the one of Red Hat", "rhel", "8.10", kernel8, core(red.Version, red.Vendor), runs("kernel-core", stream.Version, false, stream, red), model.VerdictVersionUnknown, "", "was built by CentOS"},
+	} {
+		f := target(c.distro, c.release, c.pkgs)
+		f.Kernel = c.kernel
+		got := mustEvaluate(t, withRows(c.rows...), f, Options{})
+		if got.Verdict != c.want || got.FixedVersion != c.fixed || c.note != "" && !hasNote(got, c.note) {
+			t.Errorf("%s: %s, fixed in %q, notes %q", c.name, got.Verdict, got.FixedVersion, got.Notes)
+		}
+	}
+}

@@ -157,15 +157,15 @@ func ParseFindingFilter(q url.Values, ignore ...string) (FindingFilter, error) {
 
 // EncodeMachineFilter and ParseMachineFilter do the same for machines. Names:
 // q, kind, tag, credential, host_key, enabled, problem, importance, internet,
-// owner, access, error, lost, read_less, restart, trouble, checked, os, unit,
-// findings, versions, unsupported and in days added_within. "owner=", "tag=",
-// "os=" and "unit=" select machines without one.
+// owner, access, error, lost, read_less, restart, containers, trouble, checked,
+// os, unit, findings, versions, unsupported and in days added_within. "owner=",
+// "tag=", "os=" and "unit=" select machines without one.
 func EncodeMachineFilter(f MachineFilter) url.Values {
 	q := url.Values{}
 	for name, v := range map[string]string{
 		"q": f.Query, "kind": string(f.Kind), "tag": f.Tag, "credential": f.CredentialID, "host_key": string(f.HostKey), "problem": string(f.Problem),
 		"importance": string(f.Importance), "internet": string(f.Internet), "owner": f.Owner, "access": string(f.Access), "error": string(f.ErrorKind), "lost": f.LostFact,
-		"trouble": string(f.Trouble), "os": f.OS, "unit": f.Unit, "findings": string(f.Findings), "versions": string(f.Versions),
+		"trouble": string(f.Trouble), "os": f.OS, "unit": f.Unit, "findings": string(f.Findings), "versions": string(f.Versions), "containers": string(f.Containers),
 	} {
 		if v != "" {
 			q.Set(name, v)
@@ -221,6 +221,7 @@ func ParseMachineFilter(q url.Values, ignore ...string) (MachineFilter, error) {
 	one(&p, "trouble", &f.Trouble, Troubles())
 	one(&p, "findings", &f.Findings, MachineFindingsKinds())
 	one(&p, "versions", &f.Versions, VersionStates())
+	one(&p, "containers", &f.Containers, ContainerFilters())
 	p.flag("enabled", &f.Enabled)
 	p.flag("checked", &f.Checked)
 	p.days("added_within", &f.AddedWithin)
@@ -543,6 +544,8 @@ func StandardFilters(page FilterPage) []SavedFilter {
 			{Name: "exposed", Page: page, Query: "findings=exposed"},
 			{Name: "not checked", Page: page, Query: "checked=false"},
 			{Name: "read less well", Page: page, Query: "read_less=true"},
+			{Name: "with unchecked containers", Page: page, Query: "containers=" + string(ContainersRun)},
+			{Name: "where containers may run", Page: page, Query: "containers=" + string(ContainersNotKnown)},
 			{Name: "to be restarted", Page: page, Query: "restart=true"},
 			{Name: "without an owner", Page: page, Query: "owner="},
 		}

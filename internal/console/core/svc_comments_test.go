@@ -201,6 +201,15 @@ func TestWatching(t *testing.T) {
 	o.wait(100 * 24 * time.Hour)
 	_, err = o.tasks.Sweep(bg, core.System("tasks"))
 	no(t, err)
+	if mine, err = o.inbox.ForMe(bg, viewer, core.Page{}); err != nil || len(mine.Items.Items) == 0 {
+		t.Errorf("items went by a clock that nobody can trust yet: %v", err)
+	}
+	for range 5 { // days on which the clock goes evenly
+		o.update(func(tx core.Tx) error { return core.NoteClock(bg, tx, o.now()) })
+		o.wait(20 * time.Hour)
+	}
+	_, err = o.tasks.Sweep(bg, core.System("tasks"))
+	no(t, err)
 	if mine, err = o.inbox.ForMe(bg, viewer, core.Page{}); err != nil || len(mine.Items.Items) != 0 {
 		t.Errorf("after 100 days: %d %v", len(mine.Items.Items), err)
 	}

@@ -109,11 +109,20 @@ func (b *startBuilder) lead() *startLead {
 	if a.Paused > 0 {
 		say = append(say, pausedText(a.Paused, a.Case == core.AnswerClean))
 	}
-	if a.Uncovered > 0 && (a.Case == core.AnswerGaps || a.Case == core.AnswerByVersion) {
-		say = append(say, "On "+count(a.Uncovered, "machine", "machines")+" not everything could be compared.")
+	if a.Case == core.AnswerGaps || a.Case == core.AnswerByVersion {
+		for _, x := range []struct {
+			n    int
+			text string
+		}{{a.Uncovered, "not everything could be checked."}, {a.OldCode, "a program runs since before its update, with the old code."}, {a.ReadLess, "less could be read than before."}} {
+			if x.n > 0 {
+				say = append(say, "On "+count(x.n, "machine", "machines")+" "+x.text)
+			}
+		}
 	}
 	if a.ContentStale {
 		say = append(say, "The detection content is old, so newer flaws are missing here.")
+	} else if a.ContentFiles > 0 {
+		say = append(say, plural(a.ContentFiles, "1 file of the detection content is not in use as it was signed", "%s files of the detection content are not in use as they were signed")+", so flaws can be missing here.")
 	}
 	if gap := b.listsMissing(); gap != "" && a.Case == core.AnswerAttacked {
 		say = append(say, "Attackers can use more of them: "+gap+".")
@@ -871,6 +880,9 @@ type startBlind struct {
 	Gap      string // what the version data does not cover
 	// Undecided is the same for web addresses that show no version.
 	Undecided string
+	// Containers are machines on which containers run that no scan has looked into, and
+	// Unseen those of which nobody knows whether any run.
+	Containers, Unseen int
 }
 
 type blindRow struct {
@@ -924,12 +936,13 @@ func (b *startBuilder) blind() error {
 			out.Less = count(less.Total, "machine is", "machines are") + " read less well than before: " + strings.Join(names, ", ") + " and " + num(less.Total-len(names)) + " more."
 		}
 	}
-	if b.data.Query == "" && b.data.Team == nil { // these two are counted for all machines
+	if b.data.Query == "" && b.data.Team == nil { // these are counted for all machines
 		health, err := b.s.opts.Services.Machines.Health(b.ctx, b.r.Principal)
 		if err != nil {
 			return err
 		}
 		out.Restart, out.Gap, out.Undecided = health.WaitForRestart, core.VersionDataText(health), core.UndecidedText(health.UndecidedWeb)
+		out.Containers, out.Unseen = health.WithContainers, health.ContainersNotKnown
 	}
 	b.page.Blind = out
 	return nil
@@ -958,7 +971,7 @@ type boardGroup struct {
 	Why        []Numbered
 }
 
-var boardMarks = map[core.BoardState][2]string{core.BoardExposedUsed: {"xa", "Exposed, used in attacks"}, core.BoardExposed: {"x", "Exposed"}, core.BoardVersionUsed: {"va", "Old version, attackers use the flaw"}, core.BoardVersion: {"v", "By version"}, core.BoardUndecided: {"u", "Not decided"}, core.BoardNotExposed: {"s", "Not exposed"}, core.BoardUncovered: {"u", "Nothing open, compared in part"}, core.BoardNothing: {"o", "Nothing open"}, core.BoardNotChecked: {"n", "Not checked"}}
+var boardMarks = map[core.BoardState][2]string{core.BoardExposedUsed: {"xa", "Exposed, used in attacks"}, core.BoardExposed: {"x", "Exposed"}, core.BoardVersionUsed: {"va", "Old version, attackers use the flaw"}, core.BoardVersion: {"v", "By version"}, core.BoardUndecided: {"u", "Not decided"}, core.BoardNotExposed: {"s", "Not exposed"}, core.BoardUncovered: {"u", "Nothing open, checked in part"}, core.BoardNothing: {"o", "Nothing open"}, core.BoardNotChecked: {"n", "Not checked"}}
 
 func (b *startBuilder) board() *startBoard {
 	d, f := b.blocks[core.BlockBoard].Board, b.blocks[core.BlockFigures].Figures
@@ -1165,7 +1178,10 @@ func (b *startBuilder) quality() []Pair {
 	if !c.Status.Active {
 		return out
 	}
-	out = out[1:] // the version stands in the heading
+	version := out[0]
+	if out = out[1:]; version.Late { // it stands in the heading, and this does not
+		out = append([]Pair{{Name: "Files", Text: version.Sub, Href: version.SubHref, Late: true}}, out...)
+	}
 	failed := Pair{Name: "Failed on", Text: "No machine in the last scan"}
 	if c.FailedMachines > 0 {
 		failed = Pair{Name: "Failed on", Text: count(c.FailedMachines, "machine", "machines") + ", " + count(c.FailedDetections, "detection", "detections"), Href: "/scans/" + c.ScanID, Late: false}
@@ -1281,8 +1297,10 @@ type startJob struct {
 	Mine             bool
 	State            string
 	Restart          bool
-	// Sends is set when the task can be changed from here.
+	// Sends is set when the task can be changed from here, Seen is what the page shows
+	// of it.
 	Sends bool
+	Seen  string
 }
 
 type startWindow struct {
@@ -1484,6 +1502,7 @@ func (b *startBuilder) job(u core.InstallRow, due time.Time, known map[string]co
 		j.Sends = b.s.sends(b.r.Principal, "/tasks/{id}")
 		if t, ok := known[u.Task.ID]; ok {
 			j.Who = core.Visible(t.Assignee.Label(), 80)
+			j.Seen = taskForm(t).Seen()
 			j.Mine = t.Assignee.User != nil && t.Assignee.User.ID == b.r.Principal.UserID
 		}
 	}

@@ -2,6 +2,9 @@
 {{define "flash"}}{{with .}}<div class="flash{{if .Stop}} stop{{end}}" role="{{if .Stop}}alert{{else}}status{{end}}">{{if .Stop}}{{template "i-alert"}}{{else}}{{template "i-check"}}{{end}}<p><b>{{.Lead}}</b>{{with .Text}} {{.}}{{end}}</p>{{if .Href}}<a class="btn s" href="{{.Href}}">{{.Link}}</a>{{end}}</div>{{end}}{{end}}
 
 {{/* A form that was refused: Form. The summary comes first and names every field. Everything typed is kept. */}}
+{{/* What the page showed when it was made, for a form about something that others can change: a Form. */}}
+{{define "seen"}}{{with .Seen}}<input type="hidden" name="seen" value="{{.}}">{{end}}{{end}}
+
 {{define "refused"}}{{if .Refused}}<div class="flash stop" role="alert" tabindex="-1" data-focus>{{template "i-alert"}}<p><b>{{if .Lead}}{{.Lead}}{{else}}Nothing was changed.{{end}}</b>{{if .Summary}} {{if eq (len .Summary) 1}}1 field needs{{else}}{{len .Summary}} fields need{{end}} a look: {{range $i, $x := .Summary}}{{if $i}}{{if $x.Last}} and {{else}}, {{end}}{{end}}<a href="#{{$x.ID}}">{{$x.Name}}</a>{{end}}.{{end}}{{range .General}} {{.}}{{end}} {{if .Lost}}Passwords, codes and keys have to be typed again.{{else}}Everything you typed is still here.{{end}}</p></div>{{end}}{{end}}
 
 {{/* A fact beside the content, not after an action: Note. Amber is for what should be looked at, "fact" for what is good to know. */}}

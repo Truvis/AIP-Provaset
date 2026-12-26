@@ -527,7 +527,7 @@ func (s *Server) checkSelection(w http.ResponseWriter, r *Request, form *Form, s
 		return err
 	}
 	to, _ := findingsBack(form, nil)
-	return s.Done(w, r, to, Flash{Lead: count(scan.Machines, "machine is", "machines are") + " being checked now.", Text: "The findings change when the scan is done.", Href: "/scans/" + scan.ID, Link: "Open the scan"})
+	return s.Done(w, r, to, Flash{Begun: true, Lead: scanBegun(scan), Text: "The findings change when it is done. This page does not follow it.", Href: "/scans/" + scan.ID, Link: "Open the scan"})
 }
 
 // ownedNow says how many of the chosen findings have an owner that a new one
