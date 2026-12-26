@@ -1615,7 +1615,7 @@ func (b *startBuilder) audit() error {
 			row.Gap = "On " + count(m.Gaps, "day", "days") + " a machine had no good scan of the last " + count(core.FreshDays, "day", "days") + ". Worst on " + day(b.now, m.WorstDay.Time()) + ": " + count(m.WorstMachines, "machine", "machines")
 		}
 		if m.Exposed == nil {
-			x.NotBefore = "There is no older number: no machine was checked before."
+			x.NotBefore = "There is no older number."
 		} else if len(x.Known) < 3 {
 			x.Known = append(x.Known, row)
 		} else {
