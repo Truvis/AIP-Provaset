@@ -50,7 +50,7 @@ FOUND, NO_WAY, LINE, UNKNOWN, LOOK, OTHER, NEVER_AFFECTED, NEVER, OPEN = STATES 
 MEANING = {
     FOUND: "A machine with the flaw gets a line that names it",
     NO_WAY: "The data is there, and the engine cannot read the version on this platform",
-    LINE: "Only the end of support or a retired model is said. No file says that yet (steps ended-1 and model-1 of the plan)",
+    LINE: "The machine gets a line that says that nobody repairs it any more, and the line does not name the flaw",
     UNKNOWN: "The data only says that nobody knows",
     LOOK: "The name of the program is not the one that CISA uses, and no person or agent has looked at the pair",
     OTHER: "The data is about another program with the same number",
@@ -62,7 +62,13 @@ MEANING = {
 
 @dataclass(frozen=True)
 class Way:
-    """A platform whose versions the engine reads, with the Go test that shows it."""
+    """Something whose versions the engine reads, with the Go test that shows it.
+
+    ecosystem is the one in the header of a rows file. distros are the names that such a file has in "distro": the
+    distribution, the system, the program of a file about one program ("exchange-15.2"), or the kind of a library
+    ("maven"). For a file about many programs it is the name of the program, the "package" of its line. A model
+    without support has the ecosystem "model" and its id, or "*" for a way that reads every model.
+    """
 
     ecosystem: str
     distros: tuple[str, ...]
@@ -79,6 +85,8 @@ WAYS = (
     Way("rpm", ("opensuse-tumbleweed",), "internal/rows/morelinux_test.go TestADistributionWithoutReleases"),
     Way("rpm", ("amzn",), "internal/rows/amazon_test.go TestAmazonLinux"),
     Way("apk", ("alpine",), "internal/rows/host_test.go TestVersionsDecide"),
+    # From a file that the machine wrote about itself. No Windows Server was tried yet.
+    Way("windows", ("windows-server", "windows-client"), "internal/scan/recorded_test.go TestRecordedWindowsMachines"),
 )
 READABLE = {(way.ecosystem, distro) for way in WAYS for distro in way.distros}
 # Lines that their distribution develops on. Their rows stand in the content, and no host has them.
@@ -116,30 +124,25 @@ def alike(package: str, vendor: str, product: str) -> bool:
 
 # The maker behind a file that is made from the maker's own records and notices.
 _MAKERS = {"palo_alto": "palo alto networks", "checkpoint": "check point"}
-_BY_SYSTEM = {system.id: {_MAKERS.get(cna, cna) for cna in system.cnas} for system in SYSTEMS}
-
-
-def _same_maker(ecosystem: str, distro: str, vendor: str) -> bool:
-    if ecosystem in ("windows", "program"):
-        return vendor.lower() == "microsoft"
-    return vendor.lower() in _BY_SYSTEM.get(distro, ())
+_BY_SYSTEM = {**{system.id: {_MAKERS.get(cna, cna) for cna in system.cnas} for system in SYSTEMS}, "macos": {"apple"}}
 
 
 # --- what the files say ----------------------------------------------------------------------
 
 POSITIVE, OPEN_ANSWER, GOOD = "affected", "unknown", "not affected"
+ENDED = "without support"  # of a table and not of a file: the machine gets a line that names no flaw
 
 
 @dataclass(frozen=True)
 class Statement:
     """What one line of one file says about one flaw."""
 
-    answer: str  # POSITIVE, OPEN_ANSWER or GOOD
+    answer: str  # POSITIVE, OPEN_ANSWER, GOOD or ENDED
     package: str
     where: str  # "debian 12"
     readable: bool  # the engine can read the version there
     developing: bool = False
-    own: bool | None = None  # made by the maker that CISA names. None: compare the names
+    own: bool | None = None  # made by the maker of the program (_belongs says whether CISA means it). None: compare the names
     status: str = ""  # fixed, unfixed ... for the proof
     version: str = ""
     file: str = ""
@@ -157,7 +160,7 @@ def _ids(value: Any) -> Iterator[tuple[str, str]]:
 # Members of a line about a package, and what they mean for a machine that has it.
 _ANSWERS = {
     "fixed": POSITIVE, "fixed_subscription": POSITIVE, "unfixed": POSITIVE, "listed": POSITIVE, "not_affected": GOOD,
-    "undetermined": OPEN_ANSWER, "else_unknown": OPEN_ANSWER, "since": OPEN_ANSWER,
+    "undetermined": OPEN_ANSWER, "else_unknown": OPEN_ANSWER, "since": OPEN_ANSWER, "day": POSITIVE,  # a machine without an update since that day has the flaw
 }  # fmt: skip
 
 
@@ -166,20 +169,41 @@ def rows_file(raw: bytes, path: str, taken_back: Callable[[str, str, str], bool]
     first, *rest = raw.splitlines()
     head = parse_json(first)
     ecosystem, distro, release = str(head.get("ecosystem")), str(head.get("distro")), str(head.get("release"))
-    where, readable, developing = f"{distro} {release}", (ecosystem, distro) in READABLE, (distro, release) in DEVELOPING
+    where, developing = f"{distro} {release}", (distro, release) in DEVELOPING
     own = None if ecosystem in ("deb", "rpm", "apk") else True
+    many = ecosystem == "program" and "name" not in head  # one line for each program, and not for each branch of one
     for text in rest:
         line = parse_json(text)
-        package = ("binary:" if line.get("package_kind") == "binary" else "") + str(line["package"]) if own is None else distro
+        name = str(line["package"])
+        readable = (ecosystem, name if many else distro) in READABLE
+        if own is None:
+            package = ("binary:" if line.get("package_kind") == "binary" else "") + name
+        elif many or ecosystem == "lib":
+            package = f"{name} {line.get('name') or ''}".strip()
+        else:
+            package = name if ecosystem == "windows" else distro
+        row = name if many or ecosystem in ("deb", "rpm", "apk", "windows", "lib") else distro  # as a revoked row names it
         module = str(line.get("module") or "")
         for key, answer in _ANSWERS.items():
             for version, cve in _ids(line.get(key) or []):
-                if not taken_back(package.removeprefix("binary:"), module, cve):
+                if not taken_back(row, module, cve):
                     yield cve, Statement(answer, package, where, readable, developing, own, key, version, path, module, ecosystem)
         for item in line.get("ranges") or []:
             for cve in item["ids"]:
-                if not taken_back(package.removeprefix("binary:"), module, cve):
+                if not taken_back(row, module, cve):
                     yield cve, Statement(POSITIVE, package, where, readable, developing, own, "ranges", str(item.get("fixed") or ""), path, module, ecosystem)
+
+
+def without_support(index: dict[str, Any]) -> Iterator[tuple[str, Statement]]:
+    """What the tables of an index say: the attacked flaws that name a release, a model or a program without support."""
+    systems = {distro: ecosystem for ecosystem, distro in READABLE if ecosystem not in ("program", "lib", "model")}
+    for entry in index.get("platforms") or []:
+        for cve in entry.get("attacked") or []:
+            yield str(cve), Statement(ENDED, entry["distro"], f"{entry['distro']} {entry['release']}", entry["distro"] in systems, own=True, status="platforms", file="platforms")
+    for entry in index.get("retired") or []:
+        names = (entry["id"], "*") if entry["kind"] == "model" else entry["matches"]
+        for cve in entry.get("attacked") or []:
+            yield str(cve), Statement(ENDED, entry["id"], entry["name"], any((entry["kind"], name) in READABLE for name in names), own=True, status="retired", file="retired")
 
 
 def detection_file(document: dict[str, Any], path: str) -> list[Statement]:
@@ -252,10 +276,11 @@ def read_content(directory: Path, wanted: set[str]) -> Content:
     for entry in index.get("bundles") or []:
         if entry["kind"] != "rows":
             continue
-        raw = files._raw_of(Path(directory), entry)
+        raw = files.raw_of(Path(directory), entry)
         place = (entry["distro"], entry["release"])
         out.add(rows_file(raw, entry["path"], lambda package, module, cve, place=place: (*place, package, module, cve) in rows_back), wanted)  # type: ignore[misc]
         out.files += 1
+    out.add(without_support(index), wanted)
     for cve in withdrawn:
         out.said.pop(cve, None)
     return out
@@ -386,6 +411,8 @@ def judge(flaw: Flaw, said: list[Statement], names: Names) -> tuple[str, str, li
         return FOUND, ways[0].file, [], ways
     if affected:
         return NO_WAY, affected[0].file, [], affected
+    if ended := [one for one in real if one.answer == ENDED]:
+        return (LINE if any(one.readable for one in ended) else NO_WAY), ended[0].file, [], ended
     if known := [one for one in real if one.answer == OPEN_ANSWER]:
         return UNKNOWN, known[0].file, [], known
     if pairs:
@@ -464,9 +491,10 @@ def count(kev: Path, content: Path, *, rows: Iterable[Path] = (), plan: Path | N
     more = read_prepared(rows, set(flaws)) if rows else Content()
     for cve, flaw in flaws.items():
         flaw.step = steps.get(cve, "")
-        flaw.state, flaw.why, flaw.pairs, flaw.proof = judge(flaw, index.said.get(cve, []), seen)
+        said = [s for s in index.said.get(cve, []) if _belongs(s, flaw, seen)]
+        flaw.state, flaw.why, flaw.pairs, flaw.proof = judge(flaw, said, seen)
         if rows:
-            state, _, pairs, _ = judge(flaw, [*index.said.get(cve, []), *(s for s in more.said.get(cve, []) if _belongs(s, flaw))], seen)
+            state, _, pairs, _ = judge(flaw, [*said, *(s for s in more.said.get(cve, []) if _belongs(s, flaw, seen))], seen)
             # A pair of names in a file that is not released can wait. It is no better than what the index says.
             flaw.prepared = flaw.state if state == LOOK and flaw.state != LOOK else state
     out = Count(released, index.generated, index.signed, flaws, bool(rows))
@@ -513,12 +541,21 @@ def fill(path: Path, result: Count) -> int:
     return places
 
 
-def _belongs(statement: Statement, flaw: Flaw) -> bool:
-    """A file of a maker counts for the flaws that CISA calls flaws of this maker. OpenSSL inside of a firewall is another line."""
-    if statement.own is not True:
-        return True
-    ecosystem = "device" if statement.package in _BY_SYSTEM else "windows"
-    return _same_maker(ecosystem, statement.package, flaw.vendor)
+def _belongs(statement: Statement, flaw: Flaw, names: Names) -> bool:
+    """A file of a maker counts for the flaws that CISA calls flaws of this maker. OpenSSL inside of a firewall is another line.
+
+    A list of programs or libraries counts for the flaws whose product it names. Any other name in it is no pair to look
+    at: a browser that repairs a flaw of a library inside of it is a third program.
+    """
+    if statement.own is not True or statement.ecosystem in ("", "deb", "rpm", "apk"):
+        return True  # a detection, a table, or a package whose name judge() compares
+    distro = statement.where.partition(" ")[0]
+    if statement.ecosystem == "device":
+        return flaw.vendor.lower() in _BY_SYSTEM.get(distro, ())
+    if statement.ecosystem == "windows" or statement.package == distro:
+        return flaw.vendor.lower() == "microsoft"
+    package = statement.package.partition(" ")[0]
+    return alike(statement.package, flaw.vendor, flaw.product) or (package, flaw.name.lower()) in names.same
 
 
 def _before(path: Path) -> dict[str, str]:

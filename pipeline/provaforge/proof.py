@@ -8,6 +8,11 @@ is no such line.
 
 The machines are written in the formats of dpkg, apk and rpm by this file, in a
 directory that is removed at the end. Nothing is installed, and nothing leaves the computer.
+
+A machine with Windows is a file of the kind that a machine records about itself
+(internal/document), with a build from before the repair. One machine stands for all flaws
+that the next updates repair, so it is up to SPAN updates behind. That shows that the engine
+reads the file and names the flaw. It shows nothing about a real machine with Windows.
 """
 
 from __future__ import annotations
@@ -20,12 +25,13 @@ import subprocess
 import tempfile
 from collections import defaultdict
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Iterable, Iterator
 
 from . import versions
 from .bundles import files
-from .util import PipelineError, parse_json, read_json
+from .util import PipelineError, parse_json, read_json, rfc3339, utc_now
 
 if TYPE_CHECKING:
     from .attacked import Statement
@@ -38,8 +44,11 @@ _VENDOR = {
 }  # fmt: skip
 _SUSE = "SUSE LLC <https://www.suse.com/>"
 REPORTED = {"exposed", "potential", "affected_exposure_unknown", "affected_not_exposed"}
+WINDOWS = "windows"
+SPAN = 12  # updates
 ROUNDS = 6
 MACHINES = 20  # for one call of the scanner, which keeps the report of all of them in memory
+RECORDED = 5  # the same for Windows: each one has thousands of findings
 SECONDS = 1200
 
 
@@ -168,11 +177,83 @@ def write(machine: Machine, root: Path) -> None:
         database.close()
 
 
-def _scan(scanner: Path, content: Path, roots: list[Path], report: Path) -> list[set[str]]:
+@dataclass
+class Release:
+    """What a rows file about Windows says about its updates."""
+
+    line: str
+    updates: list[int]
+    days: dict[int, str]
+
+
+def _updates(raw: bytes) -> Release:
+    head = parse_json(raw.partition(b"\n")[0])
+    numbers = head.get("updates") or [int(build.rpartition(".")[2]) for build in head["months"]]
+    return Release(head["line"], sorted(numbers), {int(build.rpartition(".")[2]): day for build, day in (head.get("days") or {}).items()})
+
+
+def last_with_the_flaw(release: Release, statement: Statement) -> int:
+    """The number of the last update before the repair, or one that is made up when the file knows none."""
+    if statement.status == "day":
+        return max((n for n in release.updates if release.days.get(n, "9999") < statement.version), default=0)
+    fixed = int(statement.version.rpartition(".")[2])
+    return max((n for n in release.updates if n < fixed), default=max(fixed - 1, 0))
+
+
+def recorded(where: str, package: str, build: str, now: datetime) -> dict[str, Any]:
+    """The least that a file about a machine with Windows has to say. where: "windows-server 2025", package: "windows-core-x64"."""
+    distro, _, release = where.partition(" ")
+    server = distro == "windows-server"
+    name = {"2016": "", "2019": "", "2022": "21H2", "2025": "24H2"}.get(release, release.rpartition("-")[2].upper())
+    arch = package.rpartition("-")[2]
+    answers = {
+        "os.major": 10, "os.minor": 0, "os.build": build.split(".")[2], "os.ubr": int(build.split(".")[3]), "os.arch": arch,
+        "os.edition": "ServerStandard" if server else "Professional",
+        "os.installation": "Client" if not server else "Server Core" if "-core-" in package else "Server",
+    }  # fmt: skip
+    named = {"os.display": {"state": "ok", "value": name} if re.fullmatch("[0-9]{2}H[12]", name) else {"state": "missing"}}
+    return {
+        "kind": "provaset-facts", "schema_version": "1.0", "family": "windows", "recorder": {"name": "provaforge-proof", "version": "1.0"},
+        "collected_at": rfc3339(now), "account": "administrator", "through": "console",
+        "answers": {**{key: {"state": "ok", "value": value} for key, value in answers.items()}, **named},
+    }  # fmt: skip
+
+
+def _windows(scanner: Path, content: Path, found: dict[str, list[Statement]], releases: dict[str, Release], proven: dict[str, bool]) -> None:
+    """Ask the scanner about the flaws of Windows: each one on one release after the other, until it is named."""
+    for number in range(ROUNDS):
+        groups: dict[tuple[str, str], list[tuple[int, str, str]]] = defaultdict(list)
+        for cve, statements in found.items():
+            own = [s for s in statements if s.ecosystem == WINDOWS and s.version]
+            if not proven[cve] and number < len(own):
+                one = own[number]
+                groups[(one.where, one.package)].append((last_with_the_flaw(releases[one.file], one), cve, one.file))
+        machines: list[tuple[str, str, str, set[str]]] = []
+        for (where, package), wanted in sorted(groups.items()):
+            wanted.sort()
+            while wanted:
+                build, _, file = wanted[0]
+                near = [n for n in releases[file].updates if n >= build][:SPAN]
+                here = [w for w in wanted if w[0] <= max(near, default=build)]
+                machines.append((where, package, f"{releases[file].line}.{build}", {cve for _, cve, _ in here}))
+                wanted = wanted[len(here) :]
+        for start in range(0, len(machines), RECORDED):
+            some = machines[start : start + RECORDED]
+            with tempfile.TemporaryDirectory(prefix="provaforge-proof-") as directory:
+                for n, (where, package, build, _) in enumerate(some):
+                    (Path(directory) / f"m{n}.json").write_text(json.dumps(recorded(where, package, build, utc_now())), encoding="utf-8")
+                names = _scan(scanner, content, [f"facts:m{n}" for n in range(len(some))], Path(directory) / "report" / "report.json", facts=Path(directory))
+            for (_, _, _, cves), reported in zip(some, names):
+                proven.update((cve, True) for cve in cves if f"CVE-{cve}" in reported)
+
+
+def _scan(scanner: Path, content: Path, names: list[str], report: Path, facts: Path | None = None) -> list[set[str]]:
     """For each machine the CVEs that the scanner calls affected."""
+    report.parent.mkdir(exist_ok=True)
     command = [str(Path(scanner).resolve()), "scan", "--content", str(content), "--format", "json", "--output", str(report)]
-    for root in roots:
-        command += ["--target", f"rootfs:{root}"]
+    command += ["--facts-dir", str(facts)] if facts else []
+    for name in names:
+        command += ["--target", name]
     try:
         done = subprocess.run(command, capture_output=True, text=True, timeout=SECONDS, check=False)
     except (OSError, subprocess.TimeoutExpired) as exc:
@@ -181,8 +262,8 @@ def _scan(scanner: Path, content: Path, roots: list[Path], report: Path) -> list
         raise PipelineError(f"{scanner} ended with {done.returncode}: {done.stderr.strip()[-500:]}")
     targets = {t["target"]: t for t in json.loads(report.read_text(encoding="utf-8"))["targets"]}
     out = []
-    for root in roots:
-        target = targets.get(f"rootfs:{root}")
+    for name in names:
+        target = targets.get(name)
         if target is None or target.get("error"):
             raise PipelineError(f"{scanner} could not read a machine that was made for it: {target and target['error']}")
         out.append({name for f in target["findings"] if f["verdict"] in REPORTED for name in (f["id"], *(f.get("aliases") or []))})
@@ -196,9 +277,12 @@ def prove(scanner: Path, content: Path, found: dict[str, list[Statement]]) -> di
         raise PipelineError(f"{content} is not signed, and a scanner loads no rows from it. --prove needs a signed index, a development key is enough")
     wanted = {one.file for statements in found.values() for one in statements}
     bounds: dict[str, dict[tuple[str, str], set[str]]] = {}
+    releases: dict[str, Release] = {}
     for entry in index.get("bundles") or []:
-        if entry["path"] in wanted:
-            bounds[entry["path"]] = _bounds(files._raw_of(Path(content), entry))
+        if entry["path"] in wanted and entry["distro"].startswith("windows-"):
+            releases[entry["path"]] = _updates(files.raw_of(Path(content), entry))
+        elif entry["path"] in wanted:
+            bounds[entry["path"]] = _bounds(files.raw_of(Path(content), entry))
     queues = {cve: _candidates(statements, bounds) for cve, statements in found.items()}
     proven = dict.fromkeys(found, False)
     for _ in range(ROUNDS):
@@ -220,6 +304,7 @@ def prove(scanner: Path, content: Path, found: dict[str, list[Statement]]) -> di
                 roots = [Path(directory) / f"m{n}" for n in range(len(some))]
                 for machine, root in zip(some, roots):
                     write(machine, root)
-                for machine, names in zip(some, _scan(scanner, content, roots, Path(directory) / "report.json")):
+                for machine, names in zip(some, _scan(scanner, content, [f"rootfs:{root}" for root in roots], Path(directory) / "report.json")):
                     proven.update((cve, True) for cve in machine.flaws if f"CVE-{cve}" in names)
+    _windows(scanner, content, found, releases, proven)
     return proven

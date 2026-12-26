@@ -393,3 +393,85 @@ def test_a_scanner_that_fails_is_no_proof(world, capsys, tmp_path):
     assert world.main("--prove", str(broken)) == 2
     assert "ended with 2: out of order" in capsys.readouterr().err
     assert world.main("--prove", str(tmp_path / "missing")) == 2
+
+
+# --- what is no package of a distribution -----------------------------------------------------
+
+SERVER = {"schema": "1.2", "ecosystem": "windows", "package_kind": "binary", "line": "10.0.26100", "months": {"10.0.26100.33650": "2026-10", "10.0.26100.33822": "2026-11"}, "updates": [33650, 33822, 34029], "days": {"10.0.26100.33650": "2026-10-13", "10.0.26100.33822": "2026-11-10", "10.0.26100.34029": "2026-12-08"}}
+MAKERS = {"schema": "1.2", "package_kind": "binary"}
+
+
+def newer(world, **tables) -> None:
+    world.index.update(schema_version="1.4", min_engine="0.5.0", **tables)
+
+
+def test_windows_counts_and_what_has_no_way_in_does_not(world):
+    newer(world)
+    for short, vendor, product in (
+        ("2099-0001", "Microsoft", "Windows"), ("2099-0002", "Microsoft", "Windows"), ("2099-0003", "Adobe", "Flash Player"), ("2099-0004", "Microsoft", "Exchange Server"),
+        ("2099-0005", "Fortinet", "FortiOS"), ("2099-0006", "Atlassian", "Confluence Data Center"), ("2099-0007", "Google", "Chromium WebP"), ("2099-0008", "Microsoft", "Windows"), ("2099-0009", "Apple", "Multiple Products"),
+    ):  # fmt: skip
+        world.flaw(short, vendor=vendor, product=product)
+    world.rows("windows-server", "2025", {"package": "windows-x64", "fixed": {"10.0.26100.33822": ["2099-0001", "2099-0003"]}, "day": {"2026-11-10": ["2099-0008"]}, "undetermined": ["2099-0002", "2099-0008"]}, **SERVER)
+    world.rows("exchange-15.2", "all", {"package": "15.2.1748", "line": "15.2.1748", "fixed": {"15.2.1748.24": ["2099-0004"]}}, ecosystem="program", scheme="numbers", name="Exchange Server 2019", **MAKERS)
+    world.rows("fortios", "all", {"package": "fortios", "ranges": [{"introduced": "7.4.0", "fixed": "7.4.5", "ids": ["2099-0005"]}]}, ecosystem="device", scheme="fortinet", **MAKERS)
+    world.rows("macos", "all", {"package": "macos", "ranges": [{"introduced": "0", "fixed": "15.2", "ids": ["2099-0009"]}]}, ecosystem="device", scheme="dotted", **MAKERS)
+    # Firefox repairs a flaw of a library inside of it. That is no answer for the flaw of the library, and no pair for somebody to look at.
+    world.rows(
+        "maker-x", "all", {"package": "confluence", "name": "Confluence", "ranges": [{"introduced": "0", "fixed": "8.5", "ids": ["2099-0006"]}]},
+        {"package": "firefox", "name": "Firefox", "ranges": [{"introduced": "0", "fixed": "131.0", "ids": ["2099-0007"]}]}, ecosystem="program", scheme="early2", **MAKERS,
+    )  # fmt: skip
+    assert world.states() == {
+        "2099-0001": "found", "2099-0002": "unknown", "2099-0003": "open", "2099-0004": "no way in", "2099-0005": "no way in", "2099-0006": "no way in", "2099-0007": "open", "2099-0008": "found",
+        "2099-0009": "no way in",
+    }  # fmt: skip
+
+
+def test_a_program_counts_when_a_way_in_names_it(world, monkeypatch):
+    newer(world)
+    world.flaw("2099-0006", vendor="Atlassian", product="Confluence Data Center")
+    world.flaw("2099-0007", vendor="Atlassian", product="Jira")
+    lines = [{"package": name, "name": name.title(), "ranges": [{"introduced": "0", "fixed": "8.5", "ids": [short]}]} for name, short in (("confluence", "2099-0006"), ("jira", "2099-0007"))]
+    world.rows("maker-x", "all", *lines, ecosystem="program", scheme="early2", **MAKERS)
+    monkeypatch.setattr(attacked, "READABLE", attacked.READABLE | {("program", "confluence")})
+    assert world.states() == {"2099-0006": "found", "2099-0007": "no way in"}
+
+
+def test_what_has_no_support_is_a_line_and_not_found(world, monkeypatch):
+    for number in range(1, 5):
+        world.flaw(f"2099-000{number}", vendor="Maker", product="Thing")
+    newer(
+        world,
+        platforms=[{"distro": distro, "release": "1", "end_of_support": "2020-01-14", "url": "https://example.org/end", "attacked": [short]} for distro, short in (("windows-server", "2099-0001"), ("fortios", "2099-0002"))],
+        retired=[
+            {"id": "example-router-1", "kind": "model", "name": "Example Router 1", "matches": ["ER-1"], "url": "https://example.org/end", "attacked": ["2099-0003"]},
+            {"id": "flash-player", "kind": "program", "name": "Flash Player", "matches": ["flash-player"], "url": "https://example.org/end", "attacked": ["2099-0004"]},
+        ],
+    )  # fmt: skip
+    assert world.states() == {"2099-0001": "line", "2099-0002": "no way in", "2099-0003": "no way in", "2099-0004": "no way in"}
+    monkeypatch.setattr(attacked, "READABLE", attacked.READABLE | {("model", "*"), ("program", "flash-player")})
+    result = world.count()
+    assert [f.state for f in result.flaws.values()] == ["line", "no way in", "line", "line"] and result.totals()["found"][0] == 0
+
+
+def test_the_last_update_before_a_repair():
+    release = proof.Release("10.0.26100", [33650, 33822, 34029], {33650: "2026-10-13", 33822: "2026-11-10", 34029: "2026-12-08"})
+    one = attacked.Statement("affected", "windows-x64", "windows-server 2025", True, status="fixed", version="10.0.26100.34029", ecosystem="windows")
+    assert proof.last_with_the_flaw(release, one) == 33822
+    assert proof.last_with_the_flaw(release, attacked.Statement("affected", "windows-x64", "x", True, status="fixed", version="10.0.26100.33650")) == 33649  # nobody has seen an older one
+    assert proof.last_with_the_flaw(release, attacked.Statement("affected", "windows-x64", "x", True, status="day", version="2026-11-10")) == 33650
+
+
+def test_the_scanner_names_the_flaws_of_windows(world, scanner, capsys):
+    newer(world)
+    for short in ("2099-0001", "2099-0002", "2099-0003", "2099-0004"):
+        world.flaw(short, vendor="Microsoft", product="Windows")
+    world.rows(
+        "windows-server", "2025", {"package": "windows-core-x64", "fixed": {"10.0.26100.33822": ["2099-0001"]}},
+        {"package": "windows-x64", "fixed": {"10.0.26100.33822": ["2099-0001"], "10.0.26100.34029": ["2099-0002"]}, "day": {"2026-11-10": ["2099-0003"]}, "undetermined": ["2099-0003"]}, **SERVER,
+    )  # fmt: skip
+    client = {**SERVER, "line": "10.0.17763", "months": {"10.0.17763.6293": "2026-10"}, "updates": [6293], "days": {"10.0.17763.6293": "2026-10-13"}}
+    world.rows("windows-client", "10-1809", {"package": "windows-x86", "fixed": {"10.0.17763.6293": ["2099-0004"]}}, **client)
+    world.key = SigningKey("dev-test", Ed25519PrivateKey.from_private_bytes(bytes(range(32))))
+    world.main("--prove", scanner)
+    assert "reported by the scanner itself: 4 of 4 found flaws" in capsys.readouterr().out
