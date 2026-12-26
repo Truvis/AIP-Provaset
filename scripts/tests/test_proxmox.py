@@ -45,6 +45,9 @@ fake, top = pathlib.Path(os.environ["FAKE"]), pathlib.Path(os.environ["PROVASET_
 lock = open(fake / "lock", "w"); fcntl.flock(lock, fcntl.LOCK_EX)
 with open(fake / "calls", "a") as log: log.write(json.dumps([name, *args]) + "\n")
 state = json.loads((fake / "state.json").read_text())
+# What somebody else does on the server while the script works: a file that appears with a certain command.
+for event in [e for e in state["meanwhile"] if e[0] in " ".join([name, *args])]:
+    state["meanwhile"].remove(event); (top / event[1]).parent.mkdir(parents=True, exist_ok=True); (top / event[1]).write_text(event[2])
 if name == "qm" and args[0] == "start" and os.path.exists("/proc/self/fd/9"): state.setdefault("got_lock", []).append(args[1])
 conf_dir = top / "etc/pve/qemu-server"
 
@@ -145,8 +148,10 @@ def qm():
     conf = load(number)
     running = number in state["running"]
     if command == "config":
+        if number in state["locked"]: conf["lock"] = state["locked"][number]
         # The server prints a line break, a colon and a percent sign as a code.
         done("\n".join(f"{k}: " + (re.sub(r"[%:\n]", lambda m: f"%{ord(m[0]):02X}", v) if k == "description" else v) for k, v in sorted(conf.items())))
+    if command in ("start", "stop", "snapshot", "destroy", "set") and number in state["locked"]: die(f"VM is locked ({state['locked'][number]})")
     if command == "status": done("status: " + ("running" if running else "stopped"))
     if command == "listsnapshot":
         found = state["snapshots"].get(number, [])
@@ -173,6 +178,10 @@ def qm():
         # A machine takes its memory little by little.
         (run / f"{number}.pid").write_text(number + "\n"); (top / "proc" / number).mkdir(exist_ok=True)
         (top / "proc" / number / "status").write_text("Name:\tkvm\nVmRSS:\t  102400 kB\n")
+        (top / "proc" / number / "oom_score_adj").write_text("0\n")
+        # The list of tasks, as in the web page.
+        count = len(state["started"]); tasks = top / "var/log/pve/tasks" / f"{count % 16:X}"; tasks.mkdir(parents=True, exist_ok=True)
+        (tasks / f"UPID:test:{count:08X}:00000001:676D000{count % 16:X}:qmstart:{number}:root@pam:").write_text("TASK OK\n")
         state["started"].append(number); done()
     if command == "stop":
         if running: off(number)
@@ -233,6 +242,12 @@ def socat():
     # The serial line of a machine: what it says, and that it goes off after its first start.
     need(args[0] == "-u" and args[1].startswith("UNIX-CONNECT:") and args[2].startswith("OPEN:") and args[2].endswith(",append"), "socat")
     line = pathlib.Path(args[1].split(":", 1)[1]); number = line.name.split(".")[0]
+    if number in state["cut"] and line.read_text() == "again":
+        # The login prompt takes the line away, and the next report comes 30 seconds later.
+        with open(args[2][5:-7], "a") as out: out.write("\r\nPVLAB address 10.77.0.11/24\r\n\r\nprovaset login: ")
+        save(); lock.close(); import time; time.sleep(1)
+        with open(args[2][5:-7], "a") as out: out.write("\r\nPVLAB address 10.77.0.11/24\r\nPVLAB key (ED25519) " + state["host_key"] + "\r\nPVLAB end\r\n")
+        return
     if number in state["silent"]: save(); lock.close(); import time; time.sleep(60); return
     conf = load(number)
     text = "\x1b[2Jlogin: \r\n" + (f"PVLAB address {state['address']}/24\r\n" if conf["name"] == "provaset-lab" and state["address"] else "")
@@ -242,7 +257,9 @@ def socat():
     done()
 
 def curl():
-    need({"--fail", "--location", "--proto"} <= set(args) and args[args.index("--proto") + 1] == "=https" and args[-1].startswith("https://"), "curl")
+    need({"--fail", "--location", "--proto", "--connect-timeout", "--speed-limit", "--speed-time"} <= set(args) and args[args.index("--proto") + 1] == "=https" and args[-1].startswith("https://"), "curl")
+    if state["offline"] and state["offline"] in args[-1]: die("curl: (28) Connection timed out", 28)
+    if "--head" in args: need("--max-time" in args and args[args.index("--output") + 1] == "/dev/null", "curl"); done()
     kind = next(i for i, word in enumerate(("ubuntu", "debian", "rockylinux")) if word in args[-1])
     pathlib.Path(args[args.index("--output") + 1]).write_bytes(state["images"][kind].encode()); done()
 
@@ -255,6 +272,7 @@ def ifup():
     (top / "sys/class/net" / args[0] / "bridge").mkdir(parents=True); done()
 def ifdown():
     need(len(args) == 1 and args[0] in interfaces(), "unknown interface")
+    if "ifdown" in state["fail"]: die(state["fail"].pop("ifdown"), 1)
     shutil.rmtree(top / "sys/class/net" / args[0]); done()
 def lvs():
     need(args[:3] == ["--noheadings", "-o", "metadata_percent"], "lvs")
@@ -262,11 +280,12 @@ def lvs():
 def df(): done(f"Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/root 99999999 1 {state['root_free']} 1% /")
 def pveversion(): done(state["version"])
 def id(): done("0")
+def ping(): need(args[:-1] == ["-c", "1", "-W", "2"], "ping"); (done if args[-1] in state["answers"] else die)("")
 def sleep(): import time; time.sleep(0.05); done()
 
 globals()[name]()
 '''
-COMMANDS = ["qm", "pvesm", "pvesh", "ip", "socat", "curl", "genisoimage", "ifup", "ifdown", "lvs", "df", "pveversion", "id", "sleep"]
+COMMANDS = ["qm", "pvesm", "pvesh", "ip", "socat", "curl", "genisoimage", "ifup", "ifdown", "lvs", "df", "pveversion", "id", "ping", "sleep"]
 MAIN_FILE = """auto lo
 iface lo inet loopback
 
@@ -300,9 +319,9 @@ class Lab(unittest.TestCase):
         self.memory(14)
         self.machine(140, "net0: virtio=BC:24:11:00:00:01,bridge=vmbr3,firewall=1,tag=20\nname: desktop\n")
         self.machine(141, "net0: virtio=BC:24:11:00:00:02,bridge=vmbr0\nname: router\n#notes\n")
-        self.change(storages={"one": ["lvmthin", 900 * GB, 340 * GB, True], "two": ["lvmthin", 790 * GB, 230 * GB, True], "full": ["lvmthin", 900 * GB, 891 * GB, True],
+        self.change(storages={"one": ["lvmthin", 900 * GB, 340 * GB, True], "two": ["lvmthin", 790 * GB, 230 * GB, True], "full": ["lvmthin", 900 * GB, 890 * GB, True],
                               "local": ["dir", 900 * GB, 10 * GB, False], "away": ["nfs", 0, 0, True]},
-                    volumes={}, snapshots={}, sources={}, running=["140", "141"], started=[], most=0, fail={}, silent=[], routes={}, meta={}, root_free=20 * GB,
+                    volumes={}, snapshots={}, sources={}, running=["140", "141"], started=[], most=0, fail={}, silent=[], cut=[], meanwhile=[], locked={}, offline="", answers=[], routes={}, meta={}, root_free=20 * GB,
                     images=[i.decode() for i in IMAGES], address="192.0.2.77", host_key=HOST_KEY, version="pve-manager/8.3.4/65224a0f9cd294a3 (running kernel: 6.8.12-8-pve)")
         for name in COMMANDS:
             (self.bin / name).write_text(FAKE.replace("@PYTHON@", sys.executable))
@@ -310,11 +329,10 @@ class Lab(unittest.TestCase):
         self.create = self.copy("create-lab.sh")
         self.remove = self.copy("remove-lab.sh")
 
-    def copy(self, name: str, key: str = KEY) -> pathlib.Path:
-        """The script with a key, and with the checksums of the small files that stand for the systems."""
+    def copy(self, name: str) -> pathlib.Path:
+        """The script with the checksums of the small files that stand for the systems."""
         text = (SCRIPTS / name).read_text()
         if name == "create-lab.sh":
-            text = re.sub(r"(?m)^key='.*'$", f"key='{key}'", text)
             sums = [hashlib.sha256(IMAGES[0]), hashlib.sha512(IMAGES[1]), hashlib.sha256(IMAGES[2])]
             text = re.sub(r"(?ms)^sums=\(.*?^\)$", "sums=(" + " ".join(s.hexdigest() for s in sums) + ")", text)
         path = self.fake / name
@@ -334,8 +352,10 @@ class Lab(unittest.TestCase):
         path = self.fake / "state.json"
         path.write_text(json.dumps({**(self.state() if path.exists() else {}), **values}))
 
-    def start(self, script: pathlib.Path, *args: str, answers: tuple[str, ...] = ("yes",) * 5, **env: str) -> tuple[int, str]:
-        """Run a script on a terminal and answer its questions like a person."""
+    def start(self, script: pathlib.Path, *args: str, answers: tuple[str, ...] = ("yes",) * 5, key: str = KEY, **env: str) -> tuple[int, str]:
+        """Run a script on a terminal and answer its questions like a person. The key is given like in the block, or remembered."""
+        if script == self.create and not (self.dir / "option-key").exists() or key != KEY:
+            args += ("--key", key)
         full = {"PATH": f"{self.bin}:{os.environ['PATH']}", "HOME": str(self.fake), "FAKE": str(self.fake), "LC_ALL": "C.UTF-8",
                 "PROVASET_LAB_TOP": str(self.top), "PROVASET_LAB_DIR": str(self.dir), **env}
         pid, fd = pty.fork()
@@ -375,7 +395,7 @@ class Lab(unittest.TestCase):
 
     def changing(self) -> list[list[str]]:
         reads = {"qm": {"list", "config", "status", "listsnapshot"}, "pvesm": {"status", "list"}, "pvesh": {"get"}, "ip": {"-4"}}
-        return [c for c in self.calls() if c[0] in ("ifup", "ifdown", "curl", "genisoimage", "socat") or c[0] in reads and c[1] not in reads[c[0]]]
+        return [c for c in self.calls() if c[0] in ("ifup", "ifdown", "curl", "genisoimage", "socat") and "--head" not in c or c[0] in reads and c[1] not in reads[c[0]]]
 
     def files(self) -> dict[str, str]:
         return {str(p.relative_to(self.top)): p.read_text() for p in sorted(self.top.rglob("*")) if p.is_file()}
@@ -415,7 +435,7 @@ class Create(Lab):
             self.assertIn("backup=0", conf["scsi0"])
             self.assertTrue(conf["scsi0"].startswith("two:"), conf["scsi0"])  # 40 % afterwards, and "one" 48 %
             self.assertEqual(state["snapshots"][str(number)], ["fresh"])
-        self.assertRegex(self.conf(7701)["net0"], r",bridge=vmbr3,tag=20$")
+        self.assertRegex(self.conf(7701)["net0"], r",bridge=vmbr3,tag=20,firewall=1$")
         self.assertRegex(self.conf(7701)["net1"], r",bridge=vmbr77$")
         for number in (7702, 7703):
             self.assertRegex(self.conf(number)["net0"], r",bridge=vmbr77$")
@@ -426,18 +446,22 @@ class Create(Lab):
         # Nothing of the server changed except the new files.
         after = self.files()
         self.assertEqual({k: v for k, v in after.items() if k in before}, before)
-        self.assertEqual({k for k in after if k not in before and not k.startswith(("etc/pve", "var/run", "proc/77"))}, {"etc/network/interfaces.d/provaset-lab"})
+        self.assertEqual({k for k in after if k not in before and not k.startswith(("etc/pve", "var/run", "var/log/pve/tasks", "proc/77"))}, {"etc/network/interfaces.d/provaset-lab"})
         self.assertEqual(self.calls("ifup"), [["ifup", "vmbr77"]])
-        for words in ("The storage full is 99 % full, only 9 GB are left", "every machine on it can be damaged", "The swap memory of this server is full",
-                      "addresses and routes of the server are the same", "Memory: about 8.3 GB stay available"):
+        for words in ("The storage full is 99 % full, only 10 GB are left", "every machine on it can be damaged", "The swap memory of this server is full",
+                      "addresses and routes of the server are the same", "Memory: about 8.3 GB stay available",
+                      "reaches from there", "address in your network: from your router (DHCP)", "like machine 140 desktop", "Storage: two. 30 % are used now, at most 42 % when the lab is full"):
             self.assertIn(words, text)
         # The lines to send back: the address and three host keys.
         result = text.split("-" * 60)[1]
         self.assertEqual(result.count(HOST_KEY), 3)
         self.assertIn("192.0.2.77", result)
         self.assertIn("10.77.0.11", result)
+        self.assertIn("vmbr3 VLAN 20 like 140, and vmbr77 with 10.77.0.0/24", result)
         self.assertNotIn("\x1b", result)
-        self.assertEqual(sorted(p.name for p in self.dir.iterdir()), ["key-7701", "key-7702", "key-7703", "like", "lock", "log", "result"])
+        self.assertEqual(sorted(p.name for p in self.dir.iterdir()), 
+                         [*(f"fresh-{n}" for n in (7701, 7702, 7703)), *(f"key-{n}" for n in (7701, 7702, 7703)), "lock", "log",
+                          "option-fixed", "option-gateway", "option-key", "option-like", "option-storage", "result"])
 
     def test_the_first_settings_of_the_machines(self) -> None:
         self.build()
@@ -454,6 +478,7 @@ class Create(Lab):
             self.assertNotIn("passwd", str(data["users"][0]).replace("lock_passwd", ""))
             self.assertNotIn("PRIVATE KEY", str(seed))
             self.assertEqual(data["power_state"]["mode"], "poweroff")
+            self.assertEqual(data.get("swap"), {"filename": "/swapfile", "size": "4G"} if name == "provaset-lab" else None)
             files = {f["path"]: f["content"] for f in data["write_files"]}
             for path, content in files.items():
                 if path.startswith("/usr/local/sbin/"):
@@ -487,7 +512,7 @@ class Create(Lab):
 
     def test_nobody_can_answer(self) -> None:
         env = {"PATH": f"{self.bin}:{os.environ['PATH']}", "HOME": "/", "FAKE": str(self.fake), "PROVASET_LAB_TOP": str(self.top), "PROVASET_LAB_DIR": str(self.dir)}
-        result = subprocess.run(["bash", str(self.create), "--like", "140"], env=env, input="yes\nyes\n", capture_output=True, text=True, timeout=60)
+        result = subprocess.run(["bash", str(self.create), "--like", "140", "--key", KEY], env=env, input="yes\nyes\n", capture_output=True, text=True, timeout=60)
         self.assertEqual(result.returncode, 2)
         self.assertIn("nobody can type one here", result.stderr)
         self.assertEqual(self.changing(), [])
@@ -593,6 +618,7 @@ class Create(Lab):
         self.assertIn("is there already and stays as it is", text)
         self.assertIn("was not finished, is removed and built again", text)
         self.assertEqual(self.conf(7701), first)
+        self.assertEqual(self.calls("qm", "stop"), [])
         self.assertEqual(self.calls("qm", "destroy"), [["qm", "destroy", "7702", "--purge", "1", "--destroy-unreferenced-disks", "1"]])
         self.assertEqual(len(self.calls("ifup")), 1)
         self.assertEqual([self.conf(n)["name"] for n in (7701, 7702, 7703)], NAMES)
@@ -605,9 +631,111 @@ class Create(Lab):
         # A pause: what is stopped starts only after a yes. The number of the machine is remembered.
         self.change(running=["140", "141"])
         started = len(self.calls("qm", "start"))
-        code, text = self.start(self.create, answers=("no",))
+        # A slip of the finger is no answer, so it asks again.
+        code, text = self.start(self.create, answers=("nno", "no"))
         self.assertEqual((code, len(self.calls("qm", "start"))), (0, started), text)
         self.assertIn("switched off: provaset-lab provaset-old-debian provaset-rocky", text)
+
+    def test_somebody_else_takes_a_number_in_the_meantime(self) -> None:
+        # While the first system is loaded, somebody restores a machine with the number that was meant for the second one.
+        theirs = "name: owners-database\nscsi0: one:vm-7702-disk-0\ntags: provaset-lab\n"
+        self.change(meanwhile=[["--output " + str(self.dir / "ubuntu"), "etc/pve/qemu-server/7702.conf", theirs]])
+        text = self.assertStops("The number 7702 belongs to another machine now. It was not touched")
+        self.assertRegex(text, r"7701  provaset-lab +stopped\n  7702  provaset-old-debian +not there, the number belongs to another machine now\n")
+        self.build()
+        self.assertEqual([self.conf(n)["name"] for n in (7701, 7703, 7704)], NAMES)
+        self.assertEqual((self.top / "etc/pve/qemu-server/7702.conf").read_text(), theirs)
+        self.assertEqual(self.calls("qm", "stop") + self.calls("qm", "destroy"), [])
+
+    def test_somebody_else_makes_a_network_in_the_meantime(self) -> None:
+        self.change(meanwhile=[["pvesh get", "sys/class/net/vmbr77/theirs", ""]])
+        self.assertStops("Somebody made a network with the name vmbr77 in the meantime")
+        self.assertEqual(self.changing(), [])
+        self.build()
+        self.assertIn("bridge=vmbr78", self.conf(7702)["net0"])
+
+    def test_another_key(self) -> None:
+        self.build()
+        count = len(self.changing())
+        other = KEY[:-4] + "AAAA"
+        self.assertStops("accepts only the key that it was built with", key=other)
+        self.assertEqual(len(self.changing()), count)
+        self.build(answers=())  # and without an option it still knows the key of the lab
+
+    def test_the_lab_ends_first_when_the_memory_runs_out(self) -> None:
+        marks = lambda: [(self.top / f"proc/{n}/oom_score_adj").read_text() for n in (7701, 7702, 7703)]
+        self.assertNotIn("may take up to", self.build())
+        self.assertEqual(marks(), ["1000\n"] * 3)
+        # A machine that was started in the web page has lost the mark.
+        (self.top / "proc/7702/oom_score_adj").write_text("0\n")
+        self.build(answers=())
+        self.assertEqual(marks(), ["1000\n"] * 3)
+        self.machine(141, "name: router\nmemory: 124000\nnet0: virtio=BC:24:11:00:00:02,bridge=vmbr0\n")
+        self.assertIn("may take up to 121.6 GB together, the lab 5.2 GB, and the server has 124.9 GB", self.build(answers=()))
+
+    def test_a_snapshot_that_did_not_work(self) -> None:
+        self.change(fail={"snapshot 7701": "can't lock file '/var/lock/qemu-server/lock-7701.conf' - got timeout"})
+        self.assertStops("can't lock file")
+        self.assertEqual(self.state()["snapshots"], {})
+        self.assertIn("which is still missing", self.build())
+        self.assertEqual(self.state()["snapshots"], {str(n): ["fresh"] for n in (7701, 7702, 7703)})
+        # Somebody deletes one later. That is no reason to make it again.
+        self.change(snapshots={})
+        self.assertNotIn("snapshot", self.build(answers=()))
+        self.assertEqual(self.state()["snapshots"], {})
+
+    def test_a_missing_snapshot_of_a_machine_that_ran_since(self) -> None:
+        self.change(fail={"snapshot 7701": "can't lock file"})
+        self.assertStops("can't lock file")
+        env = {"PATH": f"{self.bin}:{os.environ['PATH']}", "FAKE": str(self.fake), "PROVASET_LAB_TOP": str(self.top)}
+        for what in ("start", "stop"):  # in the web page
+            subprocess.run(["qm", what, "7701"], env=env, check=True)
+        self.assertIn('provaset-lab (machine 7701) has no snapshot "fresh"', self.build())
+        self.assertNotIn("7701", self.state()["snapshots"])
+
+    def test_a_locked_machine(self) -> None:
+        self.build()
+        self.change(running=["140", "141"], locked={"7701": "backup"})
+        self.assertIn("type: qm unlock", self.assertStops("VM is locked (backup)"))
+
+    def test_a_server_without_internet(self) -> None:
+        for host in ("ubuntu.com", "rockylinux.org"):
+            self.change(offline=host)
+            self.assertStops("This file cannot be loaded: https://")
+        self.assertEqual(self.changing(), [])
+
+    def test_a_report_that_was_cut_off(self) -> None:
+        self.change(cut=["7702", "7703"])
+        self.assertNotIn("has not answered", self.build())
+
+    def test_a_fixed_address(self) -> None:
+        self.assertEqual(self.start(self.create, "--like", "140", "--address", "192.0.2.50/24")[0], 2)
+        fixed = ("--like", "140", "--address", "192.0.2.50/24", "--gateway", "192.0.2.1")
+        self.change(answers=["192.0.2.50"])
+        self.assertStops("Another device in your network has the address 192.0.2.50 already", *fixed)
+        self.assertEqual(self.changing(), [])
+        self.change(answers=[], fail={"create 7701": "no"})
+        self.assertIn("address in your network: 192.0.2.50/24", self.assertStops("This did not work", *fixed))
+        self.assertEqual(self.start(self.create)[0], 0)  # it remembers the address
+        card = yaml.safe_load(json.loads(self.state()["sources"]["7701/seed-provaset-lab.iso"])["network-config"])["config"][0]
+        self.assertEqual(card["subnets"], [{"type": "static", "address": "192.0.2.50/24", "gateway": "192.0.2.1", "dns_nameservers": ["192.0.2.1", "9.9.9.9"]}])
+        self.assertStops("is there already, with another address", "--address", "192.0.2.51/24", "--gateway", "192.0.2.1")
+
+    def test_a_script_that_was_cut_off_does_nothing(self) -> None:
+        for script in (self.create, self.remove):
+            lines = script.read_text().splitlines(True)
+            for part in (4, 2):
+                script.write_text("".join(lines[:-len(lines) // part]))
+                self.assertNotEqual(self.start(script)[0], 0)
+        self.assertEqual(self.calls(), [])
+
+    def test_a_machine_that_somebody_removed_is_built_again(self) -> None:
+        self.build()
+        (self.top / "etc/pve/qemu-server/7702.conf").unlink()
+        self.change(running=["140", "141", "7701", "7703"], started=["7701", "7703"], snapshots={"7701": ["fresh"], "7703": ["fresh"]}, volumes={}, fail={"set 7702": "no"})
+        self.assertRegex(self.assertStops("This did not work"), r"7702  provaset-old-debian +not finished")
+        self.assertIn("was not finished, is removed and built again", self.build())
+        self.assertEqual(self.state()["snapshots"]["7702"], ["fresh"])
 
     def test_the_file_of_the_network_is_gone(self) -> None:
         self.build()
@@ -635,7 +763,8 @@ class Create(Lab):
         self.assertStops("did not tell its host key")
 
     def test_what_it_does_not_start_with(self) -> None:
-        self.assertStops("no key in it", script=SCRIPTS / "create-lab.sh")
+        for key in ("", "PROVASET_LAB_PUBLIC_KEY", KEY[:-1]):
+            self.assertStops("There is no public key for the lab here, or it is damaged", key=key)
         self.assertStops("There is no virtual machine 999", "--like", "999")
         self.assertStops("unknown option --yes", "--yes")
         self.machine(142, "name: cardless\n")
@@ -672,7 +801,7 @@ class Remove(Lab):
             self.assertIn(f"machine {number} has the tag of the lab and is not from create-lab.sh", text)
             (self.top / f"etc/pve/qemu-server/{number}.conf").unlink()
         self.assertEqual([c[2] for c in self.calls("qm", "destroy")], ["7701", "7702", "7703"])
-        self.assertEqual({k: v for k, v in self.files().items() if not k.startswith(("var/run", "proc/77"))}, before)
+        self.assertEqual({k: v for k, v in self.files().items() if not k.startswith(("var/run", "var/log/pve/tasks", "proc/77"))}, before)
         self.assertEqual(self.state()["volumes"], volumes)
         self.assertFalse((self.top / "sys/class/net/vmbr77").exists())
         self.assertFalse(self.dir.exists())
@@ -688,6 +817,19 @@ class Remove(Lab):
         self.assertEqual(code, 0, text)
         self.assertIn("network changes wait in the web page", text)
         self.assertEqual(main.read_text(), MAIN_FILE + "source /etc/network/interfaces.d/provaset-lab\n")
+
+    def test_a_locked_machine(self) -> None:
+        self.build()
+        self.change(locked={"7702": "backup"})
+        self.assertIn("type: qm unlock 7702", self.assertStops("Machine 7702 is locked (backup)", script=self.remove))
+        self.assertEqual(self.calls("qm", "stop") + self.calls("qm", "destroy"), [])
+        # Errors in the middle, and it goes on with what is left.
+        self.change(locked={}, fail={"stop 7702": "timeout", "destroy 7703": "timeout", "ifdown": "busy"})
+        self.assertStops("Machine 7702 could not be removed", script=self.remove)
+        self.assertStops("Machine 7703 could not be removed", script=self.remove)
+        self.assertStops("The network vmbr77 could not be stopped", script=self.remove)
+        self.assertEqual(self.start(self.remove)[0], 0)
+        self.assertFalse(self.dir.exists())
 
     def test_a_network_that_somebody_uses_stays(self) -> None:
         self.build()
@@ -705,40 +847,77 @@ class Paste(Lab):
         (self.fake / "lab.pub").write_text(key)
         return subprocess.run([str(SCRIPTS / "make-paste.sh"), "--key-file", str(self.fake / "lab.pub"), *args], capture_output=True, text=True, timeout=30)
 
-    def test_keys_that_are_refused(self) -> None:
+    def test_what_is_refused(self) -> None:
         for key, words in (("-----BEGIN OPENSSH " + "PRIVATE KEY-----\nabc\n", "private key"), (KEY[:-9] + "\n", "not a public key"), (KEY + "\n" + KEY + "\n", "one public key"), ("", "one public key")):
             with self.subTest(words=words):
                 result = self.paste(key=key)
                 self.assertEqual((result.returncode, result.stdout), (2, ""))
                 self.assertIn(words, result.stderr)
         self.assertEqual(self.paste("--like", "1;reboot").returncode, 2)
+        self.assertEqual(self.paste("--address", "192.0.2.50/24").returncode, 2)
+        self.assertEqual(self.paste("--address", "192.0.2.50/24;reboot", "--gateway", "192.0.2.1").returncode, 2)
+
+    def test_without_a_key_there_is_a_word_to_replace(self) -> None:
+        result = subprocess.run([str(SCRIPTS / "make-paste.sh"), "--like", "140"], capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.count("PROVASET_LAB_PUBLIC_KEY"), 1)
+        self.assertEqual(result.stdout.replace("PROVASET_LAB_PUBLIC_KEY", KEY), self.paste("--like", "140").stdout)
+
+    def block(self, *args: str) -> str:
+        result = self.paste(*args)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout.replace("/root/provaset-lab", str(self.dir))
 
     def test_the_block_in_a_real_shell(self) -> None:
         """Paste the block into an interactive bash. The files arrive unchanged, and the script starts."""
-        block = self.paste("--like", "999")
-        self.assertEqual(block.returncode, 0, block.stderr)
-        self.assertNotIn("mail@example.com", block.stdout)
-        self.assertIn("sha256sum", block.stdout)
-        for lost in (False, True):
-            with self.subTest(lost=lost):
-                text = block.stdout.replace("/root/provaset-lab", str(self.dir))
-                # The path stands in the files as well, so their checksums change with it.
-                parts = re.findall(r"(?ms)^cat > \S+/(\S+) <<'END_OF_FILE'\n(.*?)^END_OF_FILE$", text)
-                self.assertEqual([p[0] for p in parts], ["create-lab.sh", "remove-lab.sh"])
-                for name, body in parts:
-                    text = re.sub(rf"(?m)^[0-9a-f]{{64}}  {name}$", f"{hashlib.sha256(body.encode()).hexdigest()}  {name}", text)
-                if lost:
-                    text = text.replace("set -euo pipefail\n", "", 1)
-                shown = self.type_into_bash(text)
-                self.assertIn("a part of the text got lost" if lost else "There is no virtual machine 999", shown)
-                self.assertEqual((self.dir / "remove-lab.sh").read_text(), parts[1][1])
-                shutil.rmtree(self.dir)
+        text = self.block("--like", "999", "--address", "192.0.2.50/24", "--gateway", "192.0.2.1")
+        self.assertNotIn("mail@example.com", text)
+        self.assertLess(len(text), 100000)  # the server takes no more than 128 KiB at once
+        # The lower end of the screen shows the last line, and "STOPPED" there looks like a failure. It covers what stood there before.
+        last = self.paste("--like", "123456789", "--address", "192.168.100.100/24", "--gateway", "192.168.100.100").stdout.rpartition("END_OF_FILE\n")[2].splitlines()
+        self.assertLess(max(map(len, last[:-1])), len(last[-1]))
+        self.assertRegex(text, r"\nfi\n# The whole text has arrived\. Now press Enter once\. #{50,}\n$")
+        # The path of the test stands in the files as well, so their checksums change with it.
+        for name in ("create-lab.sh", "remove-lab.sh"):
+            body = (SCRIPTS / name).read_text().replace("/root/provaset-lab", str(self.dir))
+            text = re.sub(rf"(?m)^[0-9a-f]{{64}}  {re.escape(name)}\.new$", f"{hashlib.sha256(body.encode()).hexdigest()}  {name}.new", text)
+        # A script of an earlier block that still runs keeps its own file.
+        self.dir.mkdir()
+        (self.dir / "create-lab.sh").write_text("old")
+        with open(self.dir / "create-lab.sh") as running:
+            shown = self.type_into_bash(text.replace("set -euo pipefail\n", "", 1).replace("# set -euo pipefail\n", "", 1))
+            self.assertIn("a part of the text got lost", shown)
+            self.assertEqual((self.dir / "create-lab.sh").read_text(), "old")
+            shown = self.type_into_bash(text)
+            self.assertIn("There is no virtual machine 999", shown)
+            self.assertNotIn("a part of the text got lost", shown)
+            self.assertEqual(running.read(), "old")
+        for name in ("create-lab.sh", "remove-lab.sh"):
+            self.assertEqual((self.dir / name).read_text(), (SCRIPTS / name).read_text().replace("/root/provaset-lab", str(self.dir)))
 
-    def type_into_bash(self, text: str) -> str:
+    def test_a_block_without_its_beginning(self) -> None:
+        """The rest of the block is comments: from no line on does it start anything of the lab."""
+        lines = self.block("--like", "140").splitlines(True)
+        ends = [n for n, line in enumerate(lines) if line == "END_OF_FILE\n"]
+        self.assertEqual(len(ends), 3)
+        loose = [n for n, line in enumerate(lines[:ends[1]]) if not line.startswith("#")]
+        self.assertEqual(loose, [0, 1, ends[0], ends[0] + 1])
+        for first in (1, 2, 80, ends[0] // 2, ends[0], ends[0] + 1, ends[0] + 2, *range(ends[1], len(lines))):
+            with self.subTest(first=first):
+                before = self.files()
+                home = pathlib.Path(tempfile.mkdtemp(dir=self.fake))
+                self.type_into_bash("".join(lines[first:]), home)
+                self.assertEqual(self.calls(), [])
+                self.assertEqual(self.files(), before)
+                self.assertEqual([p.name for p in home.iterdir()], [])
+                self.assertFalse(self.dir.exists())
+
+    def type_into_bash(self, text: str, home: pathlib.Path | None = None) -> str:
         """Paste text like the web page of the server does, and return what comes after it."""
         env = {"PATH": f"{self.bin}:{os.environ['PATH']}", "HOME": str(self.fake), "FAKE": str(self.fake), "TERM": "xterm", "LC_ALL": "C.UTF-8", "PROVASET_LAB_TOP": str(self.top), "PROVASET_LAB_DIR": str(self.dir)}
         pid, fd = pty.fork()
         if pid == 0:
+            os.chdir(home or self.fake)
             os.execvpe("bash", ["bash", "--norc", "--noprofile", "-i"], env)
         # bash sends the first of these when it waits for a line, and the second when it begins to work on one.
         waits, works = b"\x1b[?2004h", b"\x1b[?2004l"
@@ -764,8 +943,9 @@ class Text(unittest.TestCase):
             self.assertEqual(result.returncode, 0)
             self.assertIn("Exit code", result.stdout)
 
-    def test_the_key_in_the_repository_is_none(self) -> None:
-        self.assertIn("\nkey='ssh-ed25519 PUT-THE-PUBLIC-KEY-OF-THE-LAB-HERE'\n", (SCRIPTS / "create-lab.sh").read_text())
+    def test_there_is_no_key_in_the_repository(self) -> None:
+        for path in SCRIPTS.iterdir():
+            self.assertNotRegex(path.read_text(), r"ssh-ed25519 AAAA[A-Za-z0-9+/]{8}")
 
 
 if __name__ == "__main__":

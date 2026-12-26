@@ -2,23 +2,29 @@
 # Builds the Provaset lab on a Proxmox VE server: three small virtual machines
 # and a network of their own. docs/PROXMOX_LAB.md explains it.
 #
-#   bash create-lab.sh --like NUMBER
-#   bash create-lab.sh --like NUMBER --dry-run
+#   bash create-lab.sh --like NUMBER --key "ssh-ed25519 AAAA..."
+#   bash create-lab.sh      later: go on, or show the lines for the agent again
 #
 #   --like NUMBER    the virtual machine that the agent works from. The first
 #                    card of "provaset-lab" goes into the same network
+#   --key KEY        the public key of the lab. Only it can log in
 #   --storage NAME   take this storage and not the one with the most room
+#   --address A/N --gateway G
+#                    a fixed address for "provaset-lab" in your network, when
+#                    no router gives out addresses: 192.0.2.50/24 and 192.0.2.1
 #   --dry-run        change nothing and show what would happen
 #   --help           this text
 #
 # It shows what it will build and asks before it changes anything. When it was
-# interrupted, start it again: it goes on. remove-lab.sh takes everything back.
+# interrupted, start it again without options: it remembers them and goes on.
+# remove-lab.sh takes everything back.
 #
 # Exit code 0: the lab is there. 2: it stopped, and the text says why.
 set -euo pipefail
 
-# The public half of the key pair of the lab. make-paste.sh puts it in here.
-key='ssh-ed25519 PUT-THE-PUBLIC-KEY-OF-THE-LAB-HERE'
+# The braces around everything make bash read the whole text before it begins:
+# a file that was cut off does nothing, and a change of the file comes too late.
+{
 
 dir=${PROVASET_LAB_DIR:-/root/provaset-lab}
 top=${PROVASET_LAB_TOP:-} # only the tests set it
@@ -45,7 +51,10 @@ sums=(
 )
 
 like=
+key=
 storage=
+fixed=
+gateway=
 dry=no
 ids=('' '' '')
 ready=(no no no)
@@ -72,27 +81,35 @@ ask() {
     if [ "$dry" = yes ]; then say "$1 (dry run: goes on as if the answer were yes)"; return 0; fi
     [ -t 0 ] || fail "This needs an answer, and nobody can type one here." "Start it in the shell of the Proxmox web page."
     while read -r -t 0.3 _; do :; done # what was typed before the question is no answer to it
-    printf '%s Type yes or no: ' "$1"
-    read -r answer || answer=
-    case $answer in y | Y | yes | Yes | YES) return 0 ;; *) return 1 ;; esac
+    while :; do
+        printf '%s Type yes or no: ' "$1"
+        read -r answer || return 1
+        case $answer in y | Y | yes | Yes | YES) return 0 ;; n | N | no | No | NO) return 1 ;; esac
+    done
 }
 
 # work says what it does and runs a command. A dry run shows the command.
 work() {
-    local text=$1
+    local text=$1 words hint=
     shift
     say "  $text"
     if [ "$dry" = yes ]; then printf '    would run:'; printf ' %q' "$@"; printf '\n'; return 0; fi
     printf '\n$ %s\n' "$*" >>"$dir/log"
     # 9 is the lock of this script. A virtual machine that is started here must not keep it.
-    "$@" >>"$dir/log" 2>&1 </dev/null 9>&- ||
-        fail "This did not work: $text" "The last words of the command:" "$(tail -n 6 "$dir/log" | plain | cut -c1-200)"
+    if ! "$@" >>"$dir/log" 2>&1 </dev/null 9>&-; then
+        words=$(tail -n 6 "$dir/log" | plain | cut -c1-200)
+        [[ $words != *"is locked"* ]] || hint="Is a task running for this machine, for example a backup? Wait for its end. When none runs, type: qm unlock, a space, and the number of the machine."
+        fail "This did not work: $text" "The last words of the command:" "$words" ${hint:+"$hint"}
+    fi
 }
 
 while [ "$#" -gt 0 ]; do
     case $1 in
         --like) [ "$#" -ge 2 ] || usage_error "$1 needs a value"; like=$2; shift ;;
+        --key) [ "$#" -ge 2 ] || usage_error "$1 needs a value"; key=$2; shift ;;
         --storage) [ "$#" -ge 2 ] || usage_error "$1 needs a value"; storage=$2; shift ;;
+        --address) [ "$#" -ge 2 ] || usage_error "$1 needs a value"; fixed=$2; shift ;;
+        --gateway) [ "$#" -ge 2 ] || usage_error "$1 needs a value"; gateway=$2; shift ;;
         --dry-run) dry=yes ;;
         -h | --help) sed -n '2,/^[^#]/{/^#/!q;s/^# \{0,1\}//p;}' "$0"; exit 0 ;;
         *) usage_error "unknown option $1" ;;
@@ -109,42 +126,53 @@ done
 version=$(pveversion)
 case $version in pve-manager/8.* | pve-manager/9.*) ;; *) fail "This was made for Proxmox VE 8 and 9. Here is: $version" ;; esac
 [ -e "$top/dev/kvm" ] || fail "This server cannot run fast virtual machines (/dev/kvm is missing)."
+
+# An option that was not given has the value of the earlier start.
+options=(like key storage fixed gateway)
+for option in "${options[@]}"; do
+    [ -n "${!option}" ] || printf -v "$option" '%s' "$(cat "$dir/option-$option" 2>/dev/null || true)"
+done
+key=$(awk 'NR == 1 {print $1 " " $2}' <<<"$key") # without the comment
 fingerprint=
 if [[ $key =~ ^ssh-ed25519\ [A-Za-z0-9+/]{68}$ ]]; then fingerprint=$(ssh-keygen -l -f - <<<"$key" 2>/dev/null | cut -d' ' -f2) || true; fi
-[ -n "$fingerprint" ] || fail "This copy of the script has no key in it." "Use the block that you were sent, or make one with scripts/proxmox/make-paste.sh."
-
-[ -n "$like" ] || like=$(cat "$dir/like" 2>/dev/null || true) # from an earlier start
+[ -n "$fingerprint" ] || fail "There is no public key for the lab here, or it is damaged." "Use the block that you were sent, or make one with scripts/proxmox/make-paste.sh."
+number_pattern='([0-9]{1,3}\.){3}[0-9]{1,3}'
+if [ -n "$fixed$gateway" ] && ! [[ $fixed =~ ^$number_pattern/[0-9]{1,2}$ && $gateway =~ ^$number_pattern$ ]]; then
+    usage_error "--address and --gateway belong together, for example: --address 192.0.2.50/24 --gateway 192.0.2.1"
+fi
 if [ -z "$like" ] && [ -t 0 ]; then
     qm list
     printf 'Which of these does the agent work from? Type its number (VMID): '
     read -r like || like=
 fi
 [[ $like =~ ^[1-9][0-9]{2,8}$ ]] || usage_error "--like takes the number of the machine that the agent works from"
-config=$(qm config "$like" 2>/dev/null) || fail "There is no virtual machine $like on this server."
-card=$(grep -E '^net[0-9]+:' <<<"$config" || true)
+like_config=$(qm config "$like" 2>/dev/null) || fail "There is no virtual machine $like on this server."
+card=$(grep -E '^net[0-9]+:' <<<"$like_config" || true)
 [ -n "$card" ] || fail "The virtual machine $like has no network card."
 [ "$(wc -l <<<"$card")" -eq 1 ] || note "Machine $like has more than one network card. The first one counts."
 card=${card%%$'\n'*}
 home_bridge=$(sed -n 's/.*[ ,]bridge=\([A-Za-z0-9_.-]*\).*/\1/p' <<<"$card")
 vlan=$(sed -n 's/.*,tag=\([0-9]*\).*/\1/p' <<<"$card")
 [ -n "$home_bridge" ] && [ -e "$top/sys/class/net/$home_bridge" ] || fail "The network of machine $like was not found: $card"
+wall= # the firewall of Proxmox can be used for provaset-lab when it can be used for that machine
+[[ $card, != *,firewall=1,* ]] || wall=,firewall=1
 
 if [ "$dry" = no ]; then
     mkdir -p "$dir"
     exec 9>"$dir/lock"
     flock -n 9 || fail "The script already runs in another window."
-    echo "$like" >"$dir/like"
 fi
 
 # ---- what is there from an earlier start? ----------------------------------
 
-# is_ready: a finished machine is never built again. The key is written after
-# the first start, and the snapshot "fresh" is the last step.
-is_ready() {
+# is_ready: a finished machine is never built again. The host key is written
+# after the first start, and the snapshot "fresh" is made right after that.
+has_fresh() {
     local list
     list=$(qm listsnapshot "$1") || fail "The snapshots of machine $1 could not be read. Nothing was changed."
-    grep -Eq '^[ `>-]*fresh ' <<<"$list" || [ -s "$dir/key-$1" ]
+    grep -Eq '^[ `>-]*fresh ' <<<"$list"
 }
+is_ready() { [ -s "$dir/key-$1" ] || has_fresh "$1"; }
 lab_id=
 for file in "$top"/etc/pve/qemu-server/*.conf; do
     grep -qs '^tags:.*provaset-lab' "$file" || continue
@@ -156,7 +184,10 @@ for file in "$top"/etc/pve/qemu-server/*.conf; do
     for i in 0 1 2; do
         grep -qx "name: ${names[i]}" <<<"$config" || continue
         ids[i]=$number
-        if is_ready "$number"; then ready[i]=yes; fi
+        if ! is_ready "$number"; then continue; fi
+        ready[i]=yes
+        grep -qF ". Key ${fingerprint#SHA256:}. " <<<"$config" ||
+            fail "The lab is there already, and it accepts only the key that it was built with. This is another one: $fingerprint" "Nothing was changed. For the new key the lab has to be built again, and everything in it is lost:" "type bash $dir/remove-lab.sh, then paste the block once more."
     done
 done
 [ -n "$lab_id" ] || lab_id=$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')
@@ -176,6 +207,26 @@ if grep -qs "^# $mark" "$network_file"; then
 elif [ -n "${ids[0]}${ids[1]}${ids[2]}" ]; then
     fail "The file $network_file of the lab is gone." "Remove the lab and build it again: bash $dir/remove-lab.sh"
 fi
+
+if [ "${ready[0]}" = yes ] && [ "$fixed" != "$(cat "$dir/option-fixed" 2>/dev/null || true)" ]; then
+    fail "provaset-lab is there already, with another address." "To give it a fixed one, build the lab again: type bash $dir/remove-lab.sh, then paste the block once more."
+fi
+if [ "$dry" = no ]; then
+    for option in "${options[@]}"; do printf '%s\n' "${!option}" >"$dir/option-$option"; done
+fi
+
+# is_ours: is the machine with this place really the one of this lab? Between
+# the choice of a number and its use somebody else may have taken it.
+is_ours() {
+    local config
+    config=$(qm config "${ids[$1]}" 2>/dev/null) || return 1
+    grep -q "^description: $mark $lab_id\. " <<<"$config" &&
+        grep -Eq '^tags: (.*;)?provaset-lab(;.*)?$' <<<"$config" &&
+        grep -qx "name: ${names[$1]}" <<<"$config"
+}
+only_ours() {
+    is_ours "$1" || fail "The number ${ids[$1]} belongs to another machine now. It was not touched." "Start this script again: it takes another number."
+}
 
 # ---- the server: storage, memory, network ----------------------------------
 
@@ -200,6 +251,7 @@ left_mb() {
     echo "$left"
 }
 gb() { awk -v mb="$1" 'BEGIN {printf "%.1f", mb / 1024}'; }
+percent() { echo $((($1 * 100 + $2 - 1) / $2)); } # rounded up
 
 # meta_percent: how full the directory of a thin pool is. When that is full,
 # the pool stops as well.
@@ -209,11 +261,13 @@ meta_percent() {
     lvs --noheadings -o metadata_percent "$where" 2>/dev/null | awk '{print int($1 + 0.99)}'
 }
 
+load() { curl --fail --location --proto '=https' --connect-timeout 20 --speed-limit 1000 --speed-time 60 "$@" </dev/null; }
+
 step "This server"
 while read -r name kind state total used free _; do
     if [ "$state" != active ] || [ "$total" -eq 0 ]; then continue; fi
     if [ $((used * 100)) -gt $((total * 90)) ]; then
-        note "The storage $name is $((used * 100 / total)) % full, only $((free / 1048576)) GB are left."
+        note "The storage $name is $(percent "$used" "$total") % full, only $((free / 1048576)) GB are left."
         [ "$kind" != lvmthin ] || say "      When it is full, every machine on it can be damaged. Please make room there soon."
         say "      The lab never takes a storage that is this full."
     fi
@@ -238,7 +292,8 @@ find_storage() {
         fi
         after=$(((used + need * 1048576) * 100 / total))
         if [ "$after" -lt "$best" ]; then
-            best=$after storage=$name full_now=$((used * 100 / total)) full_then=$after format=
+            best=$after storage=$name full_now=$(percent "$used" "$total") format=
+            full_then=$(percent "$((used + need * 1048576))" "$total")
             [ "$kind" != dir ] || format=,format=qcow2
         fi
     done < <(pvesm status --content images 2>/dev/null | tail -n +2)
@@ -250,6 +305,12 @@ memory_now=$(available_mb)
 say "  Memory: $(gb "$memory_now") GB are available."
 awk '/^SwapTotal:/ {t = $2} /^SwapFree:/ {f = $2} END {exit !(t > 0 && f * 10 < t)}' "$top/proc/meminfo" &&
     note "The swap memory of this server is full. It is short of memory, so the lab is small." || true
+others=$(qm list | awk '$3 == "running" && $2 !~ /^provaset-(lab|old-debian|rocky)$/ {sum += $4} END {print sum + 0}')
+all_mb=$(awk '/^MemTotal:/ {print int($2 / 1024)}' "$top/proc/meminfo")
+if [ $((others + memory[0] + memory[1] + memory[2])) -gt "$all_mb" ]; then
+    note "Your running virtual machines may take up to $(gb "$others") GB together, the lab $(gb $((memory[0] + memory[1] + memory[2]))) GB, and the server has $(gb "$all_mb") GB."
+    say "      When its memory runs out, Linux ends a machine. The script marks those of the lab as the first ones to end."
+fi
 
 if [ "${#missing[@]}" -gt 0 ]; then
     [ "$(left_mb 0)" -ge "$keep_mb" ] ||
@@ -257,7 +318,16 @@ if [ "${#missing[@]}" -gt 0 ]; then
     find_storage "$storage" "$need" ||
         fail "No storage has enough room. Nothing was changed." "The lab needs up to $need GB, and no storage may get fuller than $most %." "It takes storages of the types lvmthin, zfspool and dir that may hold disk images."
     room=$(df -Pk "$(dirname "$dir")" | awk 'NR == 2 {print int($4 / 1048576)}')
+    if [ "${ready[0]}" = no ] && [ -n "$fixed" ] && ping -c 1 -W 2 "${fixed%/*}" >/dev/null 2>&1; then
+        fail "Another device in your network has the address ${fixed%/*} already. Nothing was changed."
+    fi
     [ "$room" -ge 5 ] || fail "The system disk of the server has $room GB left. 5 GB are needed for the downloads." "Nothing was changed."
+    for i in "${missing[@]}"; do
+        [ ! -s "$dir/${urls[i]##*/}" ] || continue
+        load --silent --head --max-time 60 --output /dev/null "${urls[i]}" ||
+            fail "This file cannot be loaded: ${urls[i]}" "Is the internet reachable from this server? When it is, the file is gone: send this text back for a new block." "Nothing was changed."
+    done
+    say "  Internet: the systems for the machines can be loaded."
 fi
 
 # The bridge and the addresses of the lab: names and numbers that nobody uses.
@@ -300,7 +370,9 @@ show_machines() {
     local i state
     for i in 0 1 2; do
         state=$(state_of "${ids[i]}")
-        if [ -z "$state" ]; then state='not there'; elif ! is_ready "${ids[i]}"; then state='not finished'; fi
+        if [ -z "$state" ]; then state='not there'
+        elif ! is_ours "$i"; then state='not there, the number belongs to another machine now'
+        elif ! is_ready "${ids[i]}"; then state='not finished'; fi
         printf '  %s  %-20s %s\n' "${ids[i]}" "${names[i]}" "$state"
     done
 }
@@ -311,22 +383,26 @@ if [ "${#missing[@]}" -gt 0 ]; then
     for i in 0 1 2; do
         [ "$(state_of "${ids[i]}")" = running ] || stopped+=("$i")
         where="$bridge only"
-        [ "$i" -ne 0 ] || where="$home_bridge${vlan:+ VLAN $vlan} (your network, like machine $like) and $bridge"
+        [ "$i" -ne 0 ] || where="$home_bridge${vlan:+ VLAN $vlan} (your network, like machine $like $(sed -n 's/^name: //p' <<<"$like_config")) and $bridge"
         printf '  %s  %-20s %s\n' "${ids[i]}" "${names[i]}" "${systems[i]}"
         printf '        cores: %s, memory: %s MB, disk: %s GB\n' "${cores[i]}" "${memory[i]}" "${disk[i]}"
         printf '        network: %s\n' "$where"
+        [ "$i" -ne 0 ] || printf '        address in your network: %s\n' "${fixed:-from your router (DHCP)}"
         if [ "${ready[i]}" = yes ]; then say "        is there already and stays as it is"
         elif [ -n "$(state_of "${ids[i]}")" ]; then say "        was not finished, is removed and built again"; fi
     done
     say "  Storage: $storage. $full_now % are used now, at most $full_then % when the lab is full."
     say "  Memory: about $(gb "$(left_mb "${stopped[@]}")") GB stay available when all of them run. Below $(gb "$keep_mb") GB none is started."
     say "  Download: up to 1.6 GB. Each file is compared with its checksum."
-    say "  The machines do not start with the server and are not part of its backups."
+    say "  The machines do not start with the server, and their disks are not in its backups."
     say "  One key can log in to them, no password: $fingerprint"
+    say "  Whoever has this key is administrator of provaset-lab and reaches from there"
+    say "  every device in your network, like somebody who sits in it with a computer."
     ask "Build this?" || fail "Nothing was changed."
 fi
 
 # From here on something can be half done. Say what is there, whatever happens.
+# shellcheck disable=SC2329 # the trap below calls it
 at_the_end() {
     local status=$?
     trap - EXIT
@@ -363,7 +439,9 @@ iface $bridge inet manual
     post-up [ ! -e /proc/sys/net/ipv6/conf/$bridge ] || echo 1 > /proc/sys/net/ipv6/conf/$bridge/disable_ipv6"
 source_line="source /etc/network/interfaces.d/provaset-lab"
 
-if [ ! -e "$top/sys/class/net/$bridge" ]; then
+if [ -e "$top/sys/class/net/$bridge" ]; then
+    grep -qs "^# $mark" "$network_file" || fail "Somebody made a network with the name $bridge in the meantime. It was not touched." "Start this script again: it takes another name."
+else
     step "A network for the lab"
     [ ! -e "$main_file.new" ] ||
         fail "Somebody changed the network settings in the web page and did not apply them." "Look at your server in the web page: System, Network. Choose Apply Configuration or Revert there, and start again." "The lab does not touch them."
@@ -403,7 +481,9 @@ report_script() {
 #!/bin/sh
 # Writes the address and the host keys of this machine to its serial line. The
 # Proxmox server reads them there. Nothing in it is secret.
-#   provaset-lab-report [SECONDS]    again and again, with this pause
+#   provaset-lab-report [TIMES]    without a number again and again
+# Once is not enough: the login prompt may take the line away in that moment.
+left=${1:-0}
 while :; do
     {
         echo
@@ -411,19 +491,20 @@ while :; do
         for file in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -l -f "$file" | awk '{print "PVLAB key " $NF " " $2}'; done
         echo "PVLAB end"
     } >/dev/ttyS0
-    [ "${1:-0}" -gt 0 ] || exit 0
-    sleep "$1"
+    left=$((left - 1))
+    [ "$left" -ne 0 ] || exit 0
+    if [ "$left" -gt 0 ]; then sleep 3; else sleep 30; fi
 done
 END
 }
 report_unit() {
-    cat <<END
+    cat <<'END'
 [Unit]
 Description=Address and host keys on the serial line
 After=network-online.target ssh.service sshd.service
 Wants=network-online.target
 [Service]
-ExecStart=/usr/local/sbin/provaset-lab-report ${1:-0}
+ExecStart=/usr/local/sbin/provaset-lab-report
 [Install]
 WantedBy=multi-user.target
 END
@@ -501,11 +582,13 @@ ssh_pwauth: false
 package_update: false
 package_upgrade: false
 END
+        # The build of Provaset needs more memory than this server can spare.
+        [ "$i" -ne 0 ] || printf 'swap:\n  filename: /swapfile\n  size: 4G\n'
         # The old Debian has to stay old, also when somebody opens the internet for it.
         [ "$i" -ne 1 ] || printf 'bootcmd:\n  - [systemctl, --no-block, mask, --now, apt-daily.timer, apt-daily-upgrade.timer, unattended-upgrades.service]\n'
         echo 'write_files:'
         report_script | file_entry /usr/local/sbin/provaset-lab-report 0755
-        if [ "$i" -eq 0 ]; then report_unit 30; else report_unit; fi | file_entry /etc/systemd/system/provaset-lab-report.service 0644
+        report_unit | file_entry /etc/systemd/system/provaset-lab-report.service 0644
         if [ "$i" -eq 0 ]; then
             internet_script | sed "s/LABNET/$net/" | file_entry /usr/local/sbin/lab-internet 0755
             internet_unit | file_entry /etc/systemd/system/lab-internet.service 0644
@@ -514,13 +597,15 @@ END
         fi
         printf 'runcmd:\n  - [systemctl, daemon-reload]\n  - [systemctl, enable, provaset-lab-report.service]\n'
         [ "$i" -ne 0 ] || printf '  - [systemctl, enable, --now, lab-internet.service]\n'
-        printf '  - [/usr/local/sbin/provaset-lab-report]\n'
+        printf '  - [/usr/local/sbin/provaset-lab-report, "3"]\n'
         printf 'power_state:\n  mode: poweroff\n  timeout: 60\n  condition: true\n'
     } >"$seed/user-data"
     {
         printf 'version: 1\nconfig:\n  - type: physical\n    name: eth0\n    mac_address: "%s"\n    subnets:\n' "$mac0"
         if [ "$i" -eq 0 ]; then
-            printf '      - type: dhcp4\n  - type: physical\n    name: eth1\n    mac_address: "%s"\n    subnets:\n      - type: static\n        address: %s/24\n' "$mac1" "${addresses[0]}"
+            if [ -z "$fixed" ]; then printf '      - type: dhcp4\n'
+            else printf '      - type: static\n        address: %s\n        gateway: %s\n        dns_nameservers: [%s, 9.9.9.9]\n' "$fixed" "$gateway" "$gateway"; fi
+            printf '  - type: physical\n    name: eth1\n    mac_address: "%s"\n    subnets:\n      - type: static\n        address: %s/24\n' "$mac1" "${addresses[0]}"
         else
             printf '      - type: static\n        address: %s/24\n        gateway: %s\n        dns_nameservers: [9.9.9.9, 1.1.1.1]\n' "${addresses[i]}" "${addresses[0]}"
         fi
@@ -538,7 +623,7 @@ get_image() {
     rm -f "$image"
     say "  Downloading ${url##*/}"
     if [ "$dry" = yes ]; then say "    would load $url"; return 0; fi
-    curl --fail --location --proto '=https' --retry 3 --progress-bar --output "$image.part" "$url" </dev/null ||
+    load --retry 3 --progress-bar --output "$image.part" "$url" ||
         fail "The download did not work: $url" "Is the internet reachable from this server? When the file is gone, ask for a new script."
     [ "$($tool <"$image.part")" = "$sum  -" ] || { rm -f "$image.part"; fail "The downloaded file is not the one that was expected. It was deleted." "$url"; }
     mv "$image.part" "$image"
@@ -556,11 +641,23 @@ listen() {
     socat -u "UNIX-CONNECT:$top/var/run/qemu-server/${ids[$1]}.serial0" "OPEN:$heard,append" 2>>"$dir/log" 9>&- &
     talker=$!
 }
+# ends_first: when the memory of the server runs out, Linux ends the process
+# with the highest number here, and not the largest machine of the owner.
+ends_first() {
+    local pid
+    [ "$dry" = no ] || return 0
+    pid=$(cat "$top/var/run/qemu-server/${ids[$1]}.pid" 2>/dev/null) || pid=none
+    if ! { echo 1000 >"$top/proc/$pid/oom_score_adj"; } 2>/dev/null; then
+        note "${names[$1]} could not be marked as the first one to end when the memory runs out."
+    fi
+}
 start_machine() {
     local left
     left=$(left_mb "$1")
     [ "$left" -ge "$keep_mb" ] || return 1
+    [ "$dry" = yes ] || only_ours "$1"
     work "Starting ${names[$1]}" qm start "${ids[$1]}"
+    ends_first "$1"
     listen "$1"
 }
 # hear waits until the machine has told its address and keys, and with a
@@ -585,15 +682,36 @@ hear() {
 }
 heard_value() { plain <"$heard" | sed -n "s/.*PVLAB $1 \([A-Za-z0-9:+/.]*\).*/\1/p" | tail -n 1; }
 
+# ---- a snapshot that an earlier start did not make --------------------------
+
+started_later() { [ -n "$(find "$top/var/log/pve/tasks" -name "UPID:*:qmstart:$1:*" -newer "$dir/key-$1" -print -quit 2>/dev/null)" ]; }
+for i in 0 1 2; do
+    id=${ids[i]}
+    # The file "fresh" says that the snapshot was made. Whoever deletes it later wants that.
+    if [ "${ready[i]}" = no ] || [ -e "$dir/fresh-$id" ]; then continue; fi
+    if ! has_fresh "$id"; then
+        if [ "$(state_of "$id")" != stopped ] || started_later "$id"; then
+            note "${names[i]} (machine $id) has no snapshot \"fresh\": an earlier start of this script was interrupted, and the machine ran since."
+            continue
+        fi
+        step "${names[i]} (machine $id)"
+        work "Snapshot \"fresh\", which is still missing" qm snapshot "$id" fresh --description "After the first start"
+    fi
+    [ "$dry" = yes ] || : >"$dir/fresh-$id"
+done
+
 # ---- one machine after the other -------------------------------------------
 
 for i in "${missing[@]}"; do
     id=${ids[i]}
     step "${names[i]} (machine $id)"
     if [ -n "$(state_of "$id")" ]; then
+        only_ours "$i"
         [ "$(state_of "$id")" = stopped ] || work "Stopping what was not finished" qm stop "$id"
+        only_ours "$i"
         work "Removing what was not finished" qm destroy "$id" --purge 1 --destroy-unreferenced-disks 1
     fi
+    rm -f "$dir/key-$id" "$dir/fresh-$id" # of a machine that somebody has removed
     get_image "$i"
     find_storage "$storage" "$((disk[i] + 4))" || fail "The storage got too full in the meantime."
     mac0=$(new_mac)
@@ -601,12 +719,12 @@ for i in "${missing[@]}"; do
     seed=$dir/seed-${names[i]}.iso
     [ "$dry" = yes ] || make_seed "$i" "$mac0" "$mac1"
     if [ "$i" -eq 0 ]; then
-        cards=(--net0 "virtio=$mac0,bridge=$home_bridge${vlan:+,tag=$vlan}" --net1 "virtio=$mac1,bridge=$bridge")
+        cards=(--net0 "virtio=$mac0,bridge=$home_bridge${vlan:+,tag=$vlan}$wall" --net1 "virtio=$mac1,bridge=$bridge")
     else
         cards=(--net0 "virtio=$mac0,bridge=$bridge")
     fi
     work "Making the machine" qm create "$id" --name "${names[i]}" --tags provaset-lab \
-        --description "$mark $lab_id. ${systems[i]}. Made by create-lab.sh. bash $dir/remove-lab.sh removes the lab" \
+        --description "$mark $lab_id. ${systems[i]}. Key ${fingerprint#SHA256:}. Made by create-lab.sh. bash $dir/remove-lab.sh removes the lab" \
         --ostype l26 --cpu x86-64-v2-AES --cores "${cores[i]}" --cpuunits 50 --memory "${memory[i]}" --balloon "${least[i]}" \
         --onboot 0 --scsihw virtio-scsi-pci --serial0 socket "${cards[@]}"
     work "Copying the system to $storage" nice -n 10 qm set "$id" --scsi0 "$storage:0,import-from=$image,discard=on,backup=0$format"
@@ -624,6 +742,7 @@ for i in "${missing[@]}"; do
         rm -f "$heard" "$image" "$seed"
     fi
     work "Snapshot \"fresh\"" qm snapshot "$id" fresh --description "After the first start"
+    [ "$dry" = yes ] || : >"$dir/fresh-$id"
 done
 
 # ---- start them, one after the other ---------------------------------------
@@ -641,7 +760,8 @@ fi
 for i in 0 1 2; do
     if [ "$(state_of "${ids[i]}")" = running ]; then
         say "  ${names[i]} runs already"
-        [ "$i" -eq 0 ] || continue # only provaset-lab says its address again and again
+        ends_first "$i"
+        [ "$i" -eq 0 ] || continue # only provaset-lab has an address that can change
         listen 0
     elif [ "$wanted" = no ]; then
         off+=("${names[i]}")
@@ -664,14 +784,16 @@ finished=yes
 
 if [ -z "$address" ] && [ "$wanted" = yes ]; then
     note "provaset-lab got no address. Does a router give out addresses in $home_bridge${vlan:+, VLAN $vlan}?"
-    say "      Wait a minute and start this script again: it only looks."
+    say "      Wait a minute and start this script again: it only looks. When it stays like this,"
+    say "      send the lines back and say so: you then get a block with a fixed address."
 fi
 case $address in "$net".*) note "Your own network uses the addresses of the lab. Send this text back before anybody goes on." ;; esac
 
 addresses[0]=${address:-no address}
 {
     for i in 0 1 2; do printf '%-20s %-15s host key %s\n' "${names[i]}" "${addresses[i]}" "$(cat "$dir/key-${ids[i]}" 2>/dev/null || echo unknown)"; done
-    say "machines ${ids[*]}, networks $home_bridge${vlan:+ VLAN $vlan} like $like, and $bridge"
+    say "machines ${ids[*]}, networks $home_bridge${vlan:+ VLAN $vlan} like $like, and $bridge with $net.0/24"
+    say "login key $fingerprint"
     [ "${#off[@]}" -eq 0 ] || say "switched off: ${off[*]}"
 } >"$dir/result"
 step "Finished"
@@ -682,3 +804,6 @@ say "Send back these lines. Nothing in them is secret:"
 say "------------------------------------------------------------"
 cat "$dir/result"
 say "------------------------------------------------------------"
+exit 0
+
+}

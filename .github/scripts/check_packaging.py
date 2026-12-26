@@ -503,7 +503,7 @@ SCRIPT_NEVER = [
 # server, so each one works alone.
 LAB_DIR = f"{SCRIPT_DIR}/proxmox"
 LAB_SCRIPTS = {"create-lab.sh": "#!/bin/bash", "make-paste.sh": "#!/bin/sh", "remove-lab.sh": "#!/bin/bash"}
-LAB_KEY = "key='ssh-ed25519 PUT-THE-PUBLIC-KEY-OF-THE-LAB-HERE'"
+LAB_KEY = re.compile(r"\bssh-(?:ed25519|rsa) AAAA[A-Za-z0-9+/]{8}")
 # The account of the lab has a key and no password, so its sudo cannot ask for one.
 LAB_ALLOWED = {"create-lab.sh": 'sudo: "ALL=(ALL) NOPASSWD:ALL"'}
 # None when it is not installed. The self-test sets it to None for most cases,
@@ -530,9 +530,8 @@ def check_lab() -> None:
         if SHELLCHECK is not None:
             proc = subprocess.run([SHELLCHECK, "--format=gcc", str(ROOT / rel)], capture_output=True, text=True, timeout=120)
             check(proc.returncode == 0, f"{rel}: shellcheck: {proc.stdout.strip()[:400]}")
-    # The key and the machine numbers of a real server stay out of the repository.
-    if "create-lab.sh" in found:
-        check(f"\n{LAB_KEY}\n" in read(f"{LAB_DIR}/create-lab.sh"), f"{LAB_DIR}/create-lab.sh: the key must be the placeholder")
+        # The key of a real lab stays out of the repository. make-paste.sh puts it into the block.
+        check(LAB_KEY.search(text) is None, f"{rel}: holds a public key")
 
 
 def check_scripts() -> None:
