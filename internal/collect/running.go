@@ -251,7 +251,7 @@ func (r *runLook) accounts(pids []int) {
 }
 
 // unitInGroupRE finds the service that a process belongs to in the name of its group.
-var unitInGroupRE = regexp.MustCompile(`/([A-Za-z0-9:_.\\@-]{1,200}\.service)(?:/|$)`)
+var unitInGroupRE = regexp.MustCompile(`(?m)/([A-Za-z0-9:_.\\@-]{1,200}\.service)(?:/|$)`)
 
 // containers finds out which processes are in a container of the target, and the service
 // that the others belong to. The files of a container are not those of the target.
