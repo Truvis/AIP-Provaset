@@ -360,7 +360,8 @@ def _complete(claims: list[dict[str, Any]], needed: list[tuple[str, str]], every
                 return names.plain(claim["about"]["role"]) is not None
             if kind == "module":
                 return names.plain(claim["about"]["module"]) == name
-            return names.program(claim["about"]["program"]) == name or names.plain(claim["about"]["service"]) is not None
+            # "Safe with this setting off" says nothing about a program that does not run.
+            return claim["setting"] is None and (names.program(claim["about"]["program"]) == name or names.plain(claim["about"]["service"]) is not None)
 
         for wanted in ("safe_when", "precondition"):
             behind = [c["id"] for c in claims if c["kind"] == wanted and c["completeness"] == "complete" and c["basis"] == "quoted" and about(c) and _for_all(c, everything, platforms)

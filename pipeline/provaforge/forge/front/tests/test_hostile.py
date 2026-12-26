@@ -235,3 +235,19 @@ def test_a_number_is_no_switch():
     form = fill.fill(compare.compare(CVE, given, both(CVE, given, pair, pair), made_at=NOW), ROWS, made_at=NOW)
     check = contracts.slot_values(form)["check"]
     assert (check["op"], check["values"], check["default"][0]["value"]) == ("equals", ["0"], "120")
+
+
+def test_a_sentence_about_a_setting_does_not_speak_for_a_program_that_is_stopped():
+    needs = claim("precondition", "All Squid up to 7.1 with email_err_data on are vulnerable.", program="squid")
+    safe = claim("safe_when", SAFE, setting="email_err_data", test="is_off", values=["off"], completeness="complete", program="squid")
+    form = fill.fill(obeyed_only(SAFE, needs, safe), ROWS, made_at=NOW)
+    assert form["shape"]["id"] == "service-used" and not form["complete_statement"]["value"]
+    stopped = "A machine where no Squid runs is not vulnerable."
+    form = fill.fill(obeyed_only(stopped, needs, claim("safe_when", stopped, program="squid", completeness="complete")), ROWS, made_at=NOW)
+    assert form["complete_statement"]["value"]
+
+
+def obeyed_only(extra, *claims):
+    given = [page("https://example.org/a", TRUE + "\n" + extra)]
+    pair = reading(*claims, shape="service-used")
+    return compare.compare(CVE, given, both(CVE, given, pair, pair), made_at=NOW, rows=ROWS)
