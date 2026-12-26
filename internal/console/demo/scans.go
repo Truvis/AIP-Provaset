@@ -499,6 +499,9 @@ func (s scans) Start(ctx context.Context, p core.Principal, in core.NewScan) (co
 	case !in.All && in.NotCheckedBy == "" && len(ids)+len(in.Tags) == 0:
 		return core.Scan{}, core.Invalidf("machine_ids", "Name at least one machine or one tag.")
 	}
+	if err := w.halted(); err != nil {
+		return core.Scan{}, err
+	}
 	ms := w.chosen(in.All, ids, in.Tags)
 	if len(ms) == 0 {
 		return core.Scan{}, core.Conflictf("There is no machine to scan. No machine that is switched on was named or has one of the tags.")
@@ -656,6 +659,9 @@ func (s schedules) RunNow(ctx context.Context, p core.Principal, id string) (cor
 	defer done()
 	i, err := find(w.schedules, "schedule", func(x core.Schedule) bool { return x.ID == id })
 	if err = cmp.Or(p.Require(core.RoleOperator), err); err != nil {
+		return core.Scan{}, err
+	}
+	if err := w.halted(); err != nil {
 		return core.Scan{}, err
 	}
 	x := &w.schedules[i]

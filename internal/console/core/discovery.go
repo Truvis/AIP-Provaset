@@ -45,9 +45,11 @@ type DiscoveryPort struct {
 }
 
 // DiscoveryPorts returns the ports that the page offers. Those with Default
-// are tried when a request names none.
+// are tried when a request names none. Port 2222 is never one of them: machine
+// controls of a factory speak EtherNet/IP there, and some fail when somebody
+// knocks (web-09, docs/SCAN_CONTROL.md section 10.6).
 func DiscoveryPorts() []DiscoveryPort {
-	return []DiscoveryPort{{22, "SSH", true}, {2222, "SSH, often used", true}, {80, "HTTP", false}, {443, "HTTPS", false}, {8080, "HTTP, often used", false}, {8443, "HTTPS, often used", false}}
+	return []DiscoveryPort{{22, "SSH", true}, {2222, "EtherNet/IP or SSH", false}, {80, "HTTP", false}, {443, "HTTPS", false}, {8080, "HTTP, often used", false}, {8443, "HTTPS, often used", false}}
 }
 
 // Discovery is one run over one network.

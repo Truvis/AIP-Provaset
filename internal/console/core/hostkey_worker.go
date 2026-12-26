@@ -30,6 +30,8 @@ type HostKeyWorker struct {
 
 	mu   sync.Mutex
 	next map[string]time.Time // machine to the earliest next try
+	// halted is when the worker last saw that everything is stopped.
+	halted time.Time
 }
 
 var _ Worker = (*HostKeyWorker)(nil)
@@ -71,9 +73,17 @@ func (w *HostKeyWorker) Run(ctx context.Context) error {
 	}
 }
 
-// round asks every machine that is due.
+// round asks every machine that is due. While everything is stopped it asks
+// none. The end of a stop starts nothing, so the machines from before it are not
+// due for the usual pause. A person can ask each of them at once.
 func (w *HostKeyWorker) round(ctx context.Context, grace time.Duration) error {
 	s := w.service
+	if s.gate.Stopped() != nil {
+		w.mu.Lock()
+		w.halted = s.now()
+		w.mu.Unlock()
+		return nil
+	}
 	enabled := true
 	var machines []Machine
 	if err := s.store.View(ctx, func(r Reader) (err error) {
@@ -89,12 +99,18 @@ func (w *HostKeyWorker) round(ctx context.Context, grace time.Duration) error {
 	for _, m := range machines {
 		waiting[m.ID] = true
 		w.mu.Lock()
+		if at := w.halted.Add(fetchAgain); !w.halted.IsZero() && !m.CreatedAt.After(w.halted) && at.After(w.next[m.ID]) {
+			w.next[m.ID] = at
+		}
 		due := !now.Before(w.next[m.ID]) && now.Sub(m.CreatedAt) >= grace
 		if due {
 			w.next[m.ID] = now.Add(fetchAgain)
 		}
 		w.mu.Unlock()
 		if !due {
+			continue
+		}
+		if s.gate.Stopped() != nil {
 			continue
 		}
 		select {
@@ -126,12 +142,12 @@ func (w *HostKeyWorker) round(ctx context.Context, grace time.Duration) error {
 
 func (w *HostKeyWorker) fetch(ctx context.Context, m Machine) {
 	s, p := w.service, System("host keys")
-	k, err := s.engine.FetchHostKey(ctx, m)
+	k, err := s.fetch(ctx, m)
 	if err == nil {
 		_, err = s.see(ctx, p, m.ID, k.Type, k.Key, "")
 	}
-	if ctx.Err() != nil || errors.Is(err, ErrNotImplemented) {
-		return
+	if ctx.Err() != nil || errors.Is(err, ErrNotImplemented) || errors.Is(err, ErrStopped) {
+		return // this says nothing about the machine
 	}
 	if err != nil {
 		w.log.Info("a host key could not be fetched", "machine", m.ID, "error", err)

@@ -184,6 +184,22 @@ func TestSamba(t *testing.T) {
 	}
 }
 
+// Samba compares the name of the global section without white space and case.
+// testparm of 4.11.6 reads all of these as [global], and the name of
+// a share as it is written.
+func TestSambaGlobalSection(t *testing.T) {
+	smb := "/etc/samba/smb.conf"
+	for header, want := range map[string]string{"[global]": "yes@global", "[ GLOBAL ]": "yes@global", "[ glo bal ]": "yes@global", "[glo\tbals]": "yes@global", "[\"global\"]": "", "[global2]": ""} {
+		facts := collectOK(t, openTree(t, writeTree(t, baseSystem(map[string]string{smb: "[a b]\npath=/a\n" + header + "\nwins support = yes\n"}))), confReq(model.FactIni, smb, model.IniSamba, "global/wins support", "ab/path"))
+		if got := settingText(facts.Ini[smb]["global/wins support"]); got != want {
+			t.Errorf("%s: %q, want %q", header, got, want)
+		}
+		if got := settingText(facts.Ini[smb]["ab/path"]); got != "" {
+			t.Errorf("[a b] was read as [ab]: %s", got)
+		}
+	}
+}
+
 func TestSambaUnknown(t *testing.T) {
 	smb := "/etc/samba/smb.conf"
 	unit := func(exec string) map[string]string {

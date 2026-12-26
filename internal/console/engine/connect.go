@@ -71,6 +71,10 @@ func (c *connection) errorKind(text string) core.ErrorKind {
 		break
 	case !c.dialed:
 		return core.ErrorOther
+	case strings.Contains(text, collect.ErrNotUnix.Error()):
+		// The first line of the server is that of a switch or of Windows. It was
+		// told nothing, and there is a connection.
+		return core.ErrorPlatform
 	case !c.verified:
 		// Something answers and is no SSH server, or it hangs up.
 		return core.ErrorUnreachable
@@ -78,8 +82,10 @@ func (c *connection) errorKind(text string) core.ErrorKind {
 		return core.ErrorLogin
 	}
 	switch {
-	case late:
+	case late, strings.Contains(text, collect.ErrNoLongerAnswers.Error()):
 		return core.ErrorTimeout
+	case strings.Contains(text, collect.ErrConnectionLost.Error()):
+		return core.ErrorUnreachable
 	case strings.Contains(text, "nothing on the target could be identified"):
 		// No /etc/os-release and no command to read it with: whatever this is,
 		// it is no Linux distribution that Provaset knows.
@@ -92,7 +98,8 @@ func (c *connection) errorKind(text string) core.ErrorKind {
 }
 
 // words replaces the text of the scanner when the console itself ended the
-// connection. What the machine or the network said stays as it is.
+// connection, and when a person needs other words than a log. What else the
+// machine or the network said stays as it is.
 func (c *connection) words(text string) string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -102,25 +109,68 @@ func (c *connection) words(text string) string {
 		return e.Message
 	case c.signErr != nil:
 		return "The stored SSH key could not be used: " + c.signErr.Error()
+	case strings.HasSuffix(text, ": "+collect.ErrNotUnix.Error()):
+		// The words about the handshake in front of it help nobody.
+		if i := strings.Index(text, "the server says "); i >= 0 {
+			return "The" + strings.TrimSuffix(text[i+len("the"):], ": "+collect.ErrNotUnix.Error()) + "."
+		}
+	}
+	if strings.HasPrefix(text, "not finished within") {
+		return text
+	}
+	// core.TroubleOf takes the word "refused" for a closed port, so it must not
+	// be in here.
+	const counts = " Nothing of this scan counts, and all findings stay as they were."
+	switch {
+	case strings.Contains(text, collect.ErrNoLongerAnswers.Error()):
+		return "The connection was lost while the machine was being read: it no longer answered." + counts
+	case strings.Contains(text, collect.ErrConnectionLost.Error()):
+		return "The connection was lost while the machine was being read." + counts
 	}
 	return text
 }
 
 // dial is the dial function of a connection. Every connection to a machine
 // goes through the Dialer, which checks the address that it dials.
-func (e *Engine) dial(c *connection) func(ctx context.Context, network, address string) (net.Conn, error) {
+//
+// The connection ends with work, the context of whoever wanted it. The scanner
+// connects and logs in without a context, so a machine that answers late would
+// still get a login seconds after somebody had cancelled its scan.
+func (e *Engine) dial(work context.Context, c *connection) func(ctx context.Context, network, address string) (net.Conn, error) {
 	return func(ctx context.Context, network, address string) (net.Conn, error) {
+		ctx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		defer context.AfterFunc(work, cancel)()
 		conn, err := e.opts.Dialer.DialContext(ctx, network, address)
 		c.set(func() {
 			if c.dialErr = err; err == nil {
 				c.dialed = true
 			}
 		})
-		return conn, err
+		if err != nil {
+			return nil, err
+		}
+		return &boundConn{Conn: conn, free: context.AfterFunc(work, func() { conn.Close() })}, nil
 	}
 }
 
+// boundConn is a connection that a context closes, until somebody else does.
+type boundConn struct {
+	net.Conn
+	free func() bool
+}
+
+func (c *boundConn) Close() error {
+	c.free()
+	return c.Conn.Close()
+}
+
 var self = core.System("engine")
+
+// rest is the pause between two commands. Zero is that of the scanner: a machine
+// works for a scan during at most 30 % of its time. The tests of this package
+// switch it off, because most of them ask the machine that they run on.
+var rest time.Duration
 
 // connect prepares the way to a machine: its key, the check of its host key
 // and the rules for addresses. Nothing is sent before the scanner opens the
@@ -139,7 +189,7 @@ func (e *Engine) connect(ctx context.Context, m core.Machine) (*connection, scan
 	case core.AccessWeb:
 		// The settings of the client that the scanner makes on its own. A
 		// transport with a dial function of its own speaks HTTP/1.1 only.
-		opts.HTTPClient = &http.Client{Transport: &http.Transport{DialContext: e.dial(c), Proxy: nil, DisableKeepAlives: true, DisableCompression: true, MaxConnsPerHost: 1,
+		opts.HTTPClient = &http.Client{Transport: &http.Transport{DialContext: e.dial(ctx, c), Proxy: nil, DisableKeepAlives: true, DisableCompression: true, MaxConnsPerHost: 1,
 			TLSHandshakeTimeout: e.opts.connect, ResponseHeaderTimeout: e.opts.connect, MaxResponseHeaderBytes: probe.MaxHeaderBytes}}
 	case core.AccessSSH:
 		signer, err := e.signer(ctx, c, m)
@@ -150,7 +200,7 @@ func (e *Engine) connect(ctx context.Context, m core.Machine) (*connection, scan
 		if err != nil {
 			return c, opts, err
 		}
-		opts.Open = collect.OpenOptions{SSHSigner: signer, SSHHostKeyTypes: types, ConnectTimeout: e.opts.connect, Dial: e.dial(c),
+		opts.Open = collect.OpenOptions{SSHSigner: signer, SSHHostKeyTypes: types, ConnectTimeout: e.opts.connect, Rest: rest, Dial: e.dial(ctx, c),
 			SSHHostKey: func(ctx context.Context, _, keyType string, key []byte) error {
 				err := e.opts.HostKeys.Verify(ctx, self, m.ID, keyType, key)
 				c.set(func() { c.keyErr, c.verified = err, err == nil })

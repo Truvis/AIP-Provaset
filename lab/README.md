@@ -24,16 +24,23 @@ The harness scans containers it starts itself, on a Docker network with no route
 | --- | --- | --- |
 | `ssh-vuln` | Debian 12, openssh 1:9.2p1-2+deb12u2, default configuration, sshd running | CVE-2024-6387 is found live, over SSH and offline |
 | `ssh-fixed` | The same with 1:9.2p1-2+deb12u3 | A backported fix is recognised although the upstream version is still 9.2p1. The same package is still affected by CVE-2025-26465 |
-| `ssh-vuln-lgt0` | `ssh-vuln` plus `LoginGraceTime 0` in a drop-in file | A mitigation is seen, and `Include` is followed offline |
+| `ssh-vuln-lgt0` | `ssh-vuln` plus `LoginGraceTime 0` in a drop-in file | A mitigation is seen, and `Include` is followed. Offline the answer is `exposed`: the file says 0, and nobody knows which servers run |
 | `ssh-vuln-off` | `ssh-vuln` with `ssh.service` disabled and no sshd process | Affected and not exposed live. Offline nobody can say that no sshd runs, so the answer is `affected_exposure_unknown` |
+| `ssh-vuln-other-name` | `ssh-vuln-off` plus sshd that runs through a link called `sshd-mgmt` | Counterexample: a server is found under any name |
+| `ssh-vuln-own-socket` | `ssh-vuln-off` under systemd (privileged) plus a socket unit of the administrator that starts `sshd -i` | Counterexample: no packaged unit is on and no sshd process is there, and port 2222 answers |
+| `ssh-vuln-lgt0-late` | `ssh-vuln` where `LoginGraceTime 0` is written after sshd has started | Counterexample: the file is safe and the process is not |
+| `ssh-vuln-lgt0-own-socket` | `ssh-vuln-lgt0` under systemd (privileged) plus a second server with `-o LoginGraceTime=60` | Counterexample: one server is safe and the other is not |
 | `cups-vuln` | Debian 12, cups-browsed 1.28.17-3, default configuration, UDP 631 bound, no systemd | CVE-2024-47176 is found where unit state comes from symlinks only |
 | `cups-fixed` | The same with 1.28.17-3+deb12u1 | A backported fix with an unchanged upstream version |
-| `cups-vuln-off` | `cups-vuln` with `BrowseRemoteProtocols none` | Affected and not exposed. The unit is still enabled |
+| `cups-vuln-off` | `cups-vuln` with `BrowseRemoteProtocols none` | Affected and not exposed live. The unit is still enabled. Offline the answer is unknown |
+| `cups-vuln-other-conf` | `cups-vuln-off` where cups-browsed was started with `-c` and a file that still has the protocol | Counterexample: the packaged file is harmless and UDP 631 is open |
 | `cups-vuln-systemd` | `cups-vuln` with systemd as PID 1 (privileged) | `systemctl is-enabled` and `is-active` give the unit facts |
 | `nginx-vuln-on` | Official nginx 1.20.0 image with a `resolver` directive | CVE-2021-23017 is found through the product version and the parsed configuration, and as `potential` from the banner |
 | `nginx-vuln-off` | The same without the directive, and one that is commented out right after another directive | A comment is not a directive. The banner still gives `potential`, because a remote probe cannot see the configuration |
+| `nginx-vuln-second-conf` | `nginx-vuln-off` plus a second nginx, started with `-g '' -c /etc/nginx/edge.conf`, whose file has a `resolver` directive | Counterexample: the default file is harmless and the machine is not |
+| `nginx-own-unit` | Debian 11, nginx-extras 1.18.0-6, default configuration, and an enabled unit that starts a second nginx with a `resolver` and an `mp4` directive | Counterexample. The fixture where CVE-2022-41741 is `exposed`. Offline the answer is unknown |
 | `nginx-fixed-on` | Official nginx 1.20.1 image with the directive | A fixed version is not reported, live or from the banner. Offline the version is unknown and is not reported as fixed |
-| `nginx-backport` | Debian 11, nginx 1.18.0-6.1 with the directive | The package row decides before the upstream version. The banner says 1.18.0, so the probe reports `potential`: this is the known false positive of banners. It is also the fixture where CVE-2023-4911 is `exposed` and CVE-2022-41741 is affected with the feature unused |
+| `nginx-backport` | Debian 11, nginx 1.18.0-6.1 with the directive | The package row decides before the upstream version. The banner says 1.18.0, so the probe reports `potential`: this is the known false positive of banners. It is also the fixture where CVE-2023-4911 is `exposed` and CVE-2022-41741 is affected with the feature unused. Offline the second answer is unknown |
 | `alpine` | Alpine 3.19.1 with nginx 1.24.0-r16, no service running | The apk database, and a system without glibc |
 | `rpm` | Rocky Linux 9.3 with openssh-server 8.7p1-34.el9_3.3, sshd not running | The sqlite rpm database, and `version_unknown` for a distribution the content has no rows for |
 
@@ -70,7 +77,7 @@ The rows are real ones, picked by hand from the feeds of December 2026. The dete
 | `ssh` | The scanner image on the lab network | `ssh://root@<fixture>:22` with a key pair and a `known_hosts` file made for the run |
 | `http` | The scanner image on the lab network | `http://<fixture>:<port>`, probes only |
 
-`docker` and `rootfs` cover all 14 fixtures, `ssh` the three that run sshd, `http` the four that run nginx. The second part uses the first three modes.
+`docker` and `rootfs` cover all 21 fixtures, `ssh` the three that run sshd, `http` the four that run nginx. The second part uses the first three modes.
 
 For each scan the harness checks:
 

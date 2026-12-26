@@ -77,7 +77,7 @@ def test_the_copy_passes_without_a_warning(content):
     [
         ("openssh", "openssh"), ("nginx-common", "nginx"), ("linux", "linux"), ("linux-aws-6.8", "linux"), ("kernel-rt", "linux"),
         ("linux-firmware", None), ("linux-firmware-intel-wireless", None), ("linux-pam", None), ("php7.4", "php"), ("phpmyadmin", None),
-        ("ssh", None), ("openssh-server", None),
+        ("ssh", None), ("openssh-sftp-server", None),
     ],
 )
 def test_a_package_belongs_to_one_product(package, product):

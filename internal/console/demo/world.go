@@ -50,6 +50,8 @@ type Options struct {
 	// version data is there 16 times, under numbers of its own that no
 	// detection has. For the speed of the pages.
 	Many bool
+	// Stopped: somebody has stopped everything.
+	Stopped bool
 }
 
 // copies is how often Options.Many has each flaw of the version data.
@@ -98,6 +100,7 @@ type World struct {
 	drafts       []*reviewFile
 	history      sampleHistory
 	setupToken   string
+	stop         *core.Stop // set while everything is stopped
 }
 
 type machine struct {

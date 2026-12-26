@@ -39,6 +39,25 @@ const EVIL = `"><script>window.broken=1</script><img src=x onerror="window.broke
 const WORD = "W".repeat(90);
 
 const tests = {
+  async "keyboard: stop everything and go on"({ tab, go, ok, base }) {
+    await go({ open: "size=41&as=j.hale", path: "/findings" });
+    await until(tab, "Stop everything"); await opens(tab, "Enter");
+    // The one page that begins in its field: who opens it has no time.
+    const field = await tab.evaluate(stop);
+    ok(field?.name === "Reason" && !field.wrong, "the field has the focus, is marked and in view", field);
+    await press(tab, "Tab");
+    const button = await tab.evaluate(stop);
+    ok(button?.name === "Stop everything" && !button.wrong, "the button is the next stop", button);
+    await press(tab, "Shift+Tab"); await tab.keyboard.type("storage alarm"); await opens(tab, "Enter");
+    ok((await main(tab)).includes("Every connection to a machine is closed."), "it is stopped", (await main(tab)).slice(0, 300));
+    await tab.goto(base + "/machines");
+    await press(tab, "Tab"); await until(tab, "Go on", 1);
+    ok(true, "the bar is the second stop of every page");
+    ok(!(await tab.evaluate(stop)).wrong, "its link is marked and in view");
+    await opens(tab, "Enter");
+    await until(tab, "Go on"); await opens(tab, "Enter");
+    ok(await tab.locator(".stopped").count() === 0, "it goes on", tab.url());
+  },
   async "keyboard: from the sign-in to an accepted risk"({ tab, go, ok, base }) {
     await go({ open: "size=41&as=", path: "/login" });
     await until(tab, "User name"); await tab.keyboard.type("j.hale");

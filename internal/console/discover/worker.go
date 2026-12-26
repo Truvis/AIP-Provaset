@@ -73,7 +73,8 @@ func (s *Service) next(ctx context.Context) (id string, run context.Context) {
 	}
 	id, s.waiting = s.waiting[0], s.waiting[1:]
 	s.running = id
-	run, s.cancel = context.WithCancel(ctx)
+	// A stop of everything ends the run like a cancel.
+	run, s.cancel = s.gate.Hold(ctx)
 	return id, run
 }
 
