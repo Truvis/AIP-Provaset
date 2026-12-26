@@ -6,8 +6,8 @@
 For every image a container is started, the package manager loads its own data,
 and both are asked: the package manager which CVEs an update would repair, and
 the scanner which CVEs the machine has. Then all updates are installed and both
-are asked again. The containers have names that start with provaset-plf- and are
-removed at once.
+are asked again. The container is called provaset-plf-compare, or what PLF_NAME
+says when two runs share a machine, and is removed at once.
 
 Some repositories have no advisories: those of the SUSE images, of Tumbleweed and
 of Azure Linux. There the change logs of the packages answer. A CVE that is in the
@@ -48,7 +48,7 @@ from collections import defaultdict
 from pathlib import Path
 
 CVE = re.compile(r"CVE-[0-9]{4}-[0-9]{4,}")
-NAME = "provaset-plf-compare"
+NAME = os.environ.get("PLF_NAME", "provaset-plf-compare")
 
 # What each package manager is asked. "load" brings its data, "list" prints lines
 # with a CVE id and the package, "update" installs everything.
