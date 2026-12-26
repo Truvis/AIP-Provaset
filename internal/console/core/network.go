@@ -116,7 +116,7 @@ func (p NetworkPolicy) check(addr netip.Addr) error {
 	if slices.ContainsFunc(p.Allowed, func(a netip.Prefix) bool { return a.Contains(addr) }) {
 		return nil
 	}
-	return refuse("it is outside of " + p.setting() + " (" + p.networks() + "). An admin can add a network in the configuration.")
+	return refuse("it is outside of " + p.setting() + " (" + p.networks() + "). Whoever runs the server can add one: " + p.remedy() + ".")
 }
 
 func (p NetworkPolicy) setting() string {
@@ -124,6 +124,19 @@ func (p NetworkPolicy) setting() string {
 		return "network.allowed_networks"
 	}
 	return p.Setting
+}
+
+// remedy is the command that changes the list. It takes the whole list and not
+// only what is new.
+func (p NetworkPolicy) remedy() string {
+	option := "--networks"
+	switch p.setting() {
+	case "network.notification_networks":
+		option = "--mail-networks"
+	case "network.discovery_networks":
+		option = "--find-in"
+	}
+	return "scripts/start-console.sh " + option + ", with the whole list"
 }
 
 // networks lists the allowed networks for a message.

@@ -56,7 +56,11 @@ Make a snapshot of each machine twice: when the system is fresh, and when it is 
 
 ## 2. From the empty machine to the first scan
 
-Log in to the scanner machine, best from your own computer with `ssh YOUR-NAME@ADDRESS`. Tick "Install OpenSSH server" in the Ubuntu installer for that.
+Log in to the scanner machine, best from your own computer with `ssh YOUR-NAME@ADDRESS`. Tick "Install OpenSSH server" in the Ubuntu installer for that. `ssh` and `scp` are part of macOS, Linux and Windows 10 and 11. On Windows open the program "PowerShell" or "Terminal" for them.
+
+`ADDRESS` is that of the host-only adapter. Type `ip -brief address` in the window of the virtual machine: it shows two addresses beside `127.0.0.1`. With VirtualBox the right one mostly begins with `192.168.56.`, and `10.0.2.15` is the NAT adapter, which your computer does not reach. When the second adapter has no address, it was not set up during the installation: log in at the window, or install the machine again with both adapters.
+
+A script that asks shows `[y/N]`. Type `y` and press Enter for yes. Enter alone means no. When `sudo` asks for a password, it is the one of your account on this machine, and nothing is shown while you type it.
 
 **Step 2.1. Update the system and restart it.**
 
@@ -68,7 +72,7 @@ Then make the first snapshot.
 
 **Step 2.2. Get the project onto the machine.** Two ways:
 
-- *As a file.* Open the repository in your browser, choose "Code" and "Download ZIP". On your own computer type `scp FILE.zip YOUR-NAME@ADDRESS:`. On the machine:
+- *As a file.* Open the repository in your browser, choose "Code" and "Download ZIP". On your own computer go to the directory with the file and type `scp FILE.zip YOUR-NAME@ADDRESS:` with the colon at the end. `FILE` is mostly the name of the repository with `-main`. On the machine:
 
   ```sh
   sudo apt install -y unzip && unzip FILE.zip && mv REPO-main provaset && cd provaset
@@ -95,7 +99,7 @@ scripts/install.sh --dry-run
 scripts/install.sh
 ```
 
-It downloads 300 to 400 MB. In the tests it took 5 and 11 minutes on a very busy machine with 4 processors. When it is interrupted, start it again: what is done stays done.
+It asks four questions: small programs, Docker, the images, and the scanner in the background. It downloads 300 to 400 MB. In the tests it took 5 to 11 minutes on a very busy machine with 4 processors. When it is interrupted, start it again: what is done stays done.
 
 **Step 2.5. The first scan**, of the machine itself:
 
@@ -156,6 +160,8 @@ Start the test targets. The first time takes some minutes, because their images 
 scripts/start-test-targets.sh
 ```
 
+Do part one before `scripts/get-version-data.sh`. With version data every scan over SSH also lists some 280 flaws of these old machines by their version, and the exit code is then 1 in 4.4 and 4.10 as well.
+
 **Access methods**
 
 - [ ] **4.1 This machine, running.** `scripts/scan-this-machine.sh` gives a result with the right system name.
@@ -195,23 +201,23 @@ Do this with `docs/CONSOLE_GUIDE.md` next to you. The words in **bold** are butt
 **Start**
 
 - [ ] **4.21 Look first.** `scripts/start-console.sh --dry-run` names your network and makes nothing: `ls ~/provaset-data/console` finds no such directory.
-- [ ] **4.22 The first start.** `scripts/start-console.sh` asks for the networks and suggests yours and `172.30.77.0/24`. Press Enter. After some seconds it shows the place of the master key, a line with `ssh -L`, a fingerprint and a setup token.
+- [ ] **4.22 The first start.** `scripts/start-console.sh` asks for the networks and suggests those that the machine is in, the one of the host-only adapter first, and `172.30.77.0/24`. Press Enter, or type the list without the NAT network. After some seconds it shows the place of the master key, a line with `ssh -L`, a fingerprint and a setup token.
 - [ ] **4.23 Only this machine reaches it.** `ss -ltn | grep 8443` shows `127.0.0.1:8443` and no other address. From your own computer `https://ADDRESS:8443` does not open.
 - [ ] **4.24 The way through SSH.** With the `ssh -L` line on your own computer, `https://localhost:8443` opens. The browser warns. The fingerprint in the details of the certificate is the printed one.
 - [ ] **4.25 The first sign-in.** A wrong token is refused. The right one makes your account. Afterwards `scripts/start-console.sh` says `The console runs already` and shows no token any more.
 
 **Work**
 
-- [ ] **4.26 The first machine.** Make an SSH key, add `172.30.77.11`, and let the key in with `scripts/start-test-targets.sh --console-key "ssh-ed25519 ..."`. The fingerprint that the console shows is one of those that the script prints. **Try it once** ends without an error.
+- [ ] **4.26 The first machine.** Make an SSH key, add `172.30.77.11`, and let the key in with `scripts/start-test-targets.sh --console-key "restrict ssh-ed25519 ..."`. The line is in the console under **Settings, SSH keys**, your key. The fingerprint that the console shows is one of those that the script prints. **Try it once** ends without an error.
 - [ ] **4.27 An address that is not yours.** Adding a machine with the address `198.51.100.7` is refused, with the reason.
 - [ ] **4.28 The first scan.** CVE-2024-6387 is **Exposed**, with the installed version, the version that has the fix, and the setting that was read.
-- [ ] **4.29 The machine is off.** `scripts/stop-test-targets.sh ssh-vuln`, then **Check again**. The scan fails, the page **Access** names the machine, and the finding is still open.
-- [ ] **4.30 The machine is repaired.** `scripts/start-test-targets.sh ssh-vuln`, then `scripts/start-test-targets.sh --updated`, then **Check again**. The finding is closed, and its history says why.
+- [ ] **4.29 The machine is off.** `scripts/stop-test-targets.sh ssh-vuln`, then **Check again**. The scan fails, the page **Machines, Access** names the machine, and the finding is still open.
+- [ ] **4.30 The machine is repaired.** `scripts/start-test-targets.sh ssh-vuln`, then `scripts/start-test-targets.sh --updated`. On the page of the machine press **Check access again**, and when the login works **Check again**. The finding is closed, and its history says why.
 - [ ] **4.31 Another host key.** `scripts/start-test-targets.sh --new-host-key`, then **Check again**. Nobody logs in, and the console shows the old and the new fingerprint. An admin has to decide.
 
 **Version data**
 
-- [ ] **4.32** `scripts/get-version-data.sh --for debian` ends after a minute or two, says `this data is for tests`, and names Debian 12 and 13. **Get new content now** under Settings, Content, then **Check again**: about 280 findings more on the old target, marked as **Exposed by version**, in a few updates on the page **Fixes**.
+- [ ] **4.32** `scripts/get-version-data.sh --for debian` ends after a minute or two, says `this data is for tests`, and names Debian 12 and 13. **Get new content now** under Settings, Detection content, then **Check again**: about 280 findings more on the old target, marked as **Exposed by version**, in a few updates on the page **Fixes**.
 - [ ] **4.33 Without the internet.** Disconnect the adapter with the way to the internet and start the script again. It says `the older data stays in use`, exit code 1, and the findings stay.
 
 **When something goes wrong**

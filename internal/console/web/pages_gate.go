@@ -94,7 +94,7 @@ func (s *Server) setupForm(w http.ResponseWriter, r *Request, status int, form *
 	return s.Render(w, r, status, "setup", titleOf(form, "Set up this console"), s.gate(form,
 		Field{ID: "token", Label: "One-time token", Hint: "It is valid until the first admin exists or the console stops.", InputClass: "mono", Autocomplete: "off", Plain: true, Required: true},
 		Field{ID: "name", Label: "User name", Hint: "Letters, digits and . _ - @. You sign in with it.", Autocomplete: "username", Plain: true, Required: true, MaxLength: core.MaxUserName},
-		Field{ID: "pw", Label: "Password", Type: "password", Hint: "At least 12 characters. A sentence works well. There are no other rules.", Autocomplete: "new-password", MinLength: 12, Required: true},
+		Field{ID: "pw", Label: "Password", Type: "password", Hint: passwordHint, Autocomplete: "new-password", MinLength: 12, Required: true},
 		Field{ID: "pw2", Label: "The same password again", Type: "password", Autocomplete: "new-password", Required: true}))
 }
 
