@@ -173,6 +173,12 @@ class TheJudge(unittest.TestCase):
                 answers = judge.compare(machine, {"targets": [{"findings": []}]}, judge.Content(Path(tmp)))[0]
                 self.assertEqual([a.verdict for a in answers], [verdict], name)
 
+    def test_the_sister_of_a_foreseen_flaw_is_foreseen(self) -> None:
+        machine = next(m for m in table.load().machines if m.id == "nginx-d11-old--default")
+        report = {"targets": [{"findings": [{"id": "CVE-2022-41741", "aliases": ["CVE-2022-41742"], "kind": "detection", "verdict": "affected_not_exposed"}]}]}
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(judge.compare(machine, report, judge.Content(Path(tmp)))[1], {})
+
     def test_the_worst_of_two_findings_counts_and_an_error_is_no_answer(self) -> None:
         two = {"targets": [{"findings": [{"id": "CVE-2024-0001", "verdict": "affected_not_exposed"}, {"id": "X", "aliases": ["CVE-2024-0001"], "verdict": "exposed"}]}]}
         self.assertEqual(judge.findings(two), ({"CVE-2024-0001": "exposed"}, None))

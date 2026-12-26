@@ -188,13 +188,14 @@ services:
         write: {/etc/apache2/conf-available/lab.conf: "ProxyPass \"/app\" \"http://127.0.0.1:9\"\n"}
         proof: [{run: "apachectl -M", has: "proxy_module"}, {run: "apachectl -t", exit: ok}]
 
+  # The module info prints the configuration as Apache reads it. It is loaded for that one command and not in the server.
   apache-paths:
     title: Apache httpd, access to the root directory
     like: apache
     settings:
       default:
         says: as the package leaves it, with "Require all denied" for the root directory
-        proof: [{run: "apachectl -t -D DUMP_CONFIG 2>/dev/null | tr -d '\\n'", has: "<Directory />[^<]*Require all denied"}]
+        proof: [{run: "apachectl -C 'LoadModule info_module /usr/lib/apache2/modules/mod_info.so' -t -D DUMP_CONFIG 2>/dev/null | tr -d '\\n'", has: "<Directory />[^<]*Require all denied"}]
         closes:
           CVE-2021-41773: "The vendor: files outside are reached when they are not protected by the usual default Require all denied"
           CVE-2021-42013: "The vendor: files outside are reached when they are not protected by the usual default Require all denied"
@@ -202,7 +203,7 @@ services:
         says: '"Require all granted" for the root directory, and an alias'
         run: a2enconf -q lab
         write: {/etc/apache2/conf-available/lab.conf: "Alias \"/lab\" \"/srv\"\n<Directory />\n  Require all granted\n</Directory>\n"}
-        proof: [{run: "apachectl -t", exit: ok}, {run: "apachectl -t -D DUMP_CONFIG 2>/dev/null | tr -d '\\n'", has: "<Directory />[^<]*Require all granted"}]
+        proof: [{run: "apachectl -t", exit: ok}, {run: "apachectl -C 'LoadModule info_module /usr/lib/apache2/modules/mod_info.so' -t -D DUMP_CONFIG 2>/dev/null | tr -d '\\n'", has: "<Directory />[^<]*Require all granted"}]
 
   samba:
     title: Samba

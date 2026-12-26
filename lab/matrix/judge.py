@@ -127,4 +127,9 @@ def compare(machine: table.Machine, report: dict[str, Any], content: Content) ->
             word, verdict = SILENT, judge(truth.word, SILENT)
         out.append(Judgement(cve, truth.word, word, verdict, truth.why))
     foreseen = set(machine.truths) | set(machine.build.base.get("flaws") or {}) | from_rows(report)
+    # A check for several flaws at once is foreseen when one of them is.
+    for finding in (report.get("targets") or [{}])[0].get("findings") or []:
+        names = {finding.get("id"), *(finding.get("aliases") or [])}
+        if names & foreseen:
+            foreseen |= names
     return out, {cve: word for cve, word in sorted(said.items()) if cve not in foreseen and word not in ("not_affected", "not_applicable", "version_unknown")}, None
