@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"provaset/internal/console/core"
+	"provaset/internal/console/runlog"
+	"provaset/internal/model"
 )
 
 const (
@@ -96,7 +98,8 @@ func (s *Service) search(run, life context.Context, id string) (err error) {
 	if err := s.store.Update(life, func(tx core.Tx) error { return tx.UpdateDiscovery(life, d) }); err != nil {
 		return err
 	}
-	failure := s.connect(run, &d)
+	log := runlog.New(core.RunLog{Kind: core.LogDiscovery, ObjectID: d.ID, Name: d.Network, Engine: model.EngineVersion, StartedAt: d.StartedAt, Level: core.LogNormal})
+	failure := s.connect(run, &d, log)
 	switch {
 	case failure == nil:
 		d.State = core.DiscoveryCompleted
@@ -116,6 +119,9 @@ func (s *Service) search(run, life context.Context, id string) (err error) {
 		if err := tx.UpdateDiscovery(last, d); err != nil {
 			return err
 		}
+		if err := tx.SaveRunLog(last, logOf(d, log)); err != nil {
+			return err
+		}
 		e := core.System("discovery").Entry(d.FinishedAt, actionEnd, object(d))
 		e.Details = map[string]string{"state": string(d.State), "addresses": strconv.Itoa(d.Done), "answered": strconv.Itoa(d.Found)}
 		if d.State != core.DiscoveryCompleted {
@@ -125,9 +131,25 @@ func (s *Service) search(run, life context.Context, id string) (err error) {
 	})
 }
 
+// logOf makes the log of a search that has ended.
+func logOf(d core.Discovery, log *runlog.Recorder) core.RunLogRecord {
+	end := runlog.End{}
+	switch d.State {
+	case core.DiscoveryFailed:
+		end.Result, end.Cause, end.Error = core.LogFailed, string(core.ErrorOther), d.Error
+	case core.DiscoveryCancelled, core.DiscoveryInterrupted:
+		end.Result = core.LogCancelled
+	}
+	rec := log.Record(end)
+	if d.State != core.DiscoveryFailed {
+		rec.What = fmt.Sprintf("%d of %s answered, %d are not in the list of machines", d.Found, core.Plural(d.Done, "address", "addresses"), d.New)
+	}
+	return rec
+}
+
 // connect tries every port of every address with an even pause between two
 // tries. It changes the numbers of d and stores them and the hosts as it goes.
-func (s *Service) connect(ctx context.Context, d *core.Discovery) (err error) {
+func (s *Service) connect(ctx context.Context, d *core.Discovery, log *runlog.Recorder) (err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			err = fmt.Errorf("the search failed: %v", r)
@@ -161,6 +183,7 @@ func (s *Service) connect(ctx context.Context, d *core.Discovery) (err error) {
 	for addr := range s.addresses(network) {
 		var open []int
 		var ports sync.WaitGroup
+		begin := time.Now()
 		for _, port := range d.Ports {
 			select {
 			case <-ctx.Done():
@@ -196,6 +219,7 @@ func (s *Service) connect(ctx context.Context, d *core.Discovery) (err error) {
 				host.Name = core.Visible(strings.TrimSuffix(s.reverse(look, addr), "."), 253)
 				cancel()
 				host.Machine = known.at(addr, host.Name)
+				log.Step(begin, model.TraceEvent{Stage: model.StageConnect, Event: model.TraceHost, Result: model.TraceOK, Addr: host.Address, Reads: portNames(open)})
 			}
 			mu.Lock()
 			defer mu.Unlock()
@@ -218,6 +242,14 @@ func (s *Service) connect(ctx context.Context, d *core.Discovery) (err error) {
 	}
 	wg.Wait()
 	return errors.Join(save(), ctx.Err())
+}
+
+func portNames(ports []int) []string {
+	out := make([]string, len(ports))
+	for i, p := range ports {
+		out[i] = "port " + strconv.Itoa(p)
+	}
+	return out
 }
 
 // answers opens a connection and closes it. Nothing is sent.

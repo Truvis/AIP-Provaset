@@ -286,6 +286,21 @@ func TestSearch(t *testing.T) {
 	if want := []string{"discovery.end discovery 127.77.1.0/28 completed13", "discovery.start login-operator 127.77.1.0/28 13"}; !slices.Equal(log, want) {
 		t.Errorf("audit log %q", log)
 	}
+
+	// The log of the search has a line for each address that answered.
+	if err := b.store.View(ctx, func(r core.Reader) error {
+		l, err := r.RunLogs(ctx, core.LogFilter{Kinds: []core.LogKind{core.LogDiscovery}}, core.Page{})
+		if err != nil || len(l.Items) != 1 || l.Items[0].ObjectID != d.ID || l.Items[0].Name != "127.77.1.0/28" || l.Items[0].What != "4 of 13 addresses answered, 1 are not in the list of machines" {
+			t.Fatalf("the log: %+v, %v", l.Items, err)
+		}
+		lines, err := r.RunLogLines(ctx, l.Items[0].ID, core.LogNormal)
+		if err != nil || len(lines) != 4 || !strings.HasPrefix(lines[0].Addr, "127.77.1.") || len(lines[0].Reads) == 0 {
+			t.Errorf("the lines: %+v, %v", lines, err)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // Never more tries in a second than the rate says, and an estimate that is
