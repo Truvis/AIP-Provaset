@@ -7,8 +7,8 @@ Provaset knows 321 lists, feeds and pages. Every file made from one of them name
 | State | Number | Meaning |
 | --- | --- | --- |
 | **used** | 20 | Its data is in the product |
-| **connected** | 21 | A program reads it. What it gives is not in the product yet |
-| **open** | 271 | Nobody has connected it yet |
+| **connected** | 22 | A program reads it. What it gives is not in the product yet |
+| **open** | 270 | Nobody has connected it yet |
 | **not public** | 2 | Closed: a login, a payment or a block stands before it |
 | **written by another scanner maker** | 7 | Closed: nothing that another scanner maker wrote gets into Provaset |
 
@@ -39,6 +39,7 @@ Provaset knows 321 lists, feeds and pages. Every file made from one of them name
 | [EUVD, European Vulnerability Database](https://euvdservices.enisa.europa.eu/api/dump/cve-euvd-mapping) (connected) | ENISA | the list "attacked-eu" | [own terms](https://www.enisa.europa.eu/about-enisa/legal-notice) | nothing stated | daily |
 | [Vulnrichment (SSVC, CVSS, CWE)](https://github.com/cisagov/vulnrichment) (connected) | CISA, USA | the list "decisions" | [CC0-1.0](https://raw.githubusercontent.com/cisagov/vulnrichment/master/LICENSE) | nothing stated | daily |
 | [Threat Tracking Intel](https://tti.truv.is/) (connected) | TRUV.IS | intel (branch intel) | [cite and link, do not reproduce](https://tti.truv.is/llms.txt) | name the source | daily |
+| [CIRCL list](https://vulnerability.circl.lu/api/kev/?vulnerability_lookup_origin=1a89b78e-f703-45f3-bb86-59eb712668bd) (connected) | CIRCL, Luxembourg | the list "attacked-eu" | [CC0-1.0](https://gcve.eu/dist/references.json) | nothing stated | weekly |
 | [PoC-in-GitHub](https://github.com/nomi-sec/PoC-in-GitHub) (connected) | nomi-sec | the list "exploit-repositories" | [CC0-1.0](https://raw.githubusercontent.com/nomi-sec/PoC-in-GitHub/master/LICENSE) | nothing stated | hourly |
 | [Exploit-DB, index of its entries](https://gitlab.com/exploit-database/exploitdb/-/raw/main/files_exploits.csv) (connected) | OffSec | the list "exploit-db" | [GPL-2.0](https://gitlab.com/exploit-database/exploitdb/-/raw/main/LICENSE.md) | Keep the notice. No code, title or author gets into a file of ours: only the day, the kind and the number of entries | several a week, last 2026-12-21 |
 | [EPSS](https://epss.empiricalsecurity.com/epss_scores-current.csv.gz) (connected) | FIRST | the list "exploit-forecast" | [own terms](https://www.first.org/epss/faq) | FIRST asks to name EPSS as the source | daily |
@@ -72,7 +73,6 @@ Provaset knows 321 lists, feeds and pages. Every file made from one of them name
 
 | Source | Publisher | What it brings | Licence |
 | --- | --- | --- | --- |
-| [CIRCL list](https://vulnerability.circl.lu/api/kev/?vulnerability_lookup_origin=1a89b78e-f703-45f3-bb86-59eb712668bd) | CIRCL, Luxembourg | 5 CVEs that CISA does not list | [CC0-1.0](https://gcve.eu/dist/references.json) |
 | [inTheWild](https://raw.githubusercontent.com/gmatuz/inthewilddb/master/README.md) | community | 191 CVEs that CISA does not list, each with a link to the report. 26 of them are covered by Provaset and not marked today | [Apache-2.0](https://raw.githubusercontent.com/gmatuz/inthewilddb/master/README.md) |
 | [Ransomware Vulnerability Matrix](https://github.com/BushidoUK/Ransomware-Vulnerability-Matrix) | community (BushidoUK) | Which group used which flaw, with the report. 12 CVEs that CISA does not list, 10 more that CISA lists without the ransomware mark | [CC-BY-4.0](https://raw.githubusercontent.com/BushidoUK/Ransomware-Vulnerability-Matrix/main/LICENSE) |
 | [Sigma rules, tag cve](https://github.com/SigmaHQ/sigma) | SigmaHQ | How to see an attack in logs. 46 CVEs that CISA does not list | [Detection Rule License 1.1](https://raw.githubusercontent.com/SigmaHQ/Detection-Rule-License/main/LICENSE.Detection.Rules.md) |

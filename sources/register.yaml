@@ -281,12 +281,19 @@ sources:
       read_on: '2026-12-25'
       read_again_on: '2026-12-25'
     duties: []
-    brings: 5 CVEs that CISA does not list
-    trap: Licence stands in the directory of GCVE, not at the list
+    brings: 5 attacked CVEs that neither CISA nor the CSIRTs network lists, seen by its own sensors
+    trap: Its proofs hold recorded attacks with their code. None of that is read. The service passes on the lists of others under other ids
     update: weekly
     fetch:
-      how: one file a day
-    state: open
+      how: One answer a day, only the entries that CIRCL made itself
+      from:
+      - https://vulnerability.circl.lu/api/kev/
+    state: connected
+    used_by: [list attacked-eu]
+    check:
+      address: https://vulnerability.circl.lu/api/kev/
+      form: json
+      has: ['"origin_uuid"', '"exploited"']
 
   - id: inthewild
     name: inTheWild

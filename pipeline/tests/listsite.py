@@ -25,6 +25,7 @@ OSCONFIG = LOAD + "microsoft/osconfig/tar.gz/refs/heads/main"
 STIGS = LOAD + "microsoft/PowerSTIG/tar.gz/refs/heads/dev"
 EUKEV, EUVD = RAW + "enisaeu/CNW/main/eukev/eukev.json", "https://euvdservices.enisa.europa.eu/api/search?exploited=true&size=100&page=0"
 EXPLOIT_DB, POC = "https://gitlab.com/exploit-database/exploitdb/-/raw/main/files_exploits.csv", LOAD + "nomi-sec/PoC-in-GitHub/tar.gz/refs/heads/master"
+CIRCL = "https://vulnerability.circl.lu/api/kev/?vulnerability_lookup_origin=1a89b78e-f703-45f3-bb86-59eb712668bd&per_page=1000"
 EPSS = "https://epss.empiricalsecurity.com/epss_scores-current.csv.gz"
 RULES = LOAD + "ComplianceAsCode/content/tar.gz/refs/heads/master"
 
@@ -64,6 +65,7 @@ def pages() -> dict[str, bytes]:
         VULNRICH: zipped({f"vulnrichment-develop/{k}": v for k, v in files_below("vulnrichment").items()} | {"vulnrichment-develop/README.md": b"not read"}),
         EUKEV: (LISTS / "eukev.json").read_bytes(),
         EUVD: (LISTS / "euvd.json").read_bytes(),
+        CIRCL: (LISTS / "circl.json").read_bytes(),
         EXPLOIT_DB: (LISTS / "exploit-db.csv").read_bytes(),
         POC: tarred(files_below("poc") | {"README.md": b"# not read"}),
         EPSS: gzip.compress((LISTS / "epss.csv").read_bytes(), mtime=0),

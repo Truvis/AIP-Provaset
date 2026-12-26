@@ -24,7 +24,7 @@ from .use import Lists
 FEEDS: dict[str, tuple[str, str, str]] = {
     "eu-kev": (
         "attacked-eu", "https://github.com/enisaeu/CNW/blob/main/eukev/README.md",
-        "Reported by the CSIRTs network of the EU, by ENISA or by the maker. The day is that of the report and not of the first attack.",
+        "Reported by the CSIRTs network of the EU, by ENISA, by CIRCL or by the maker. The day is that of the report and not of the first attack.",
     ),
     "exploit-db": ("exploit-db", "https://www.exploit-db.com/", "Entries of Exploit-DB. Provaset names the site and the day and never links to code."),
     "poc-in-github": (
@@ -47,7 +47,7 @@ def header(feed: str, entry_head: dict[str, Any]) -> dict[str, Any]:
     sources = entry_head["sources"]
     head = {
         "kind": "attacks", "schema_version": files.FORMAT, "feed": feed, "feed_time": min(s["time"] for s in sources), "url": url,
-        "licence": "; ".join(dict.fromkeys(f"{s['licence']}, {s['licence_url']}" for s in sources))[:200], "read_on": entry_head["read_on"], "notice": notice,
+        "licence": "; ".join(f"{s['id']}: {s['licence']}" for s in sources)[:200], "read_on": entry_head["read_on"], "notice": notice,
     }
     return {**head, **({"version": entry_head["version"]} if "version" in entry_head else {})}
 

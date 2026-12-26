@@ -216,6 +216,7 @@ FEED_HOSTS = (
     "codeload.github.com",
     "www.iana.org",
     "euvdservices.enisa.europa.eu",
+    "vulnerability.circl.lu",
     "gitlab.com",
     "epss.empiricalsecurity.com",
 )

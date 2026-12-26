@@ -8,12 +8,12 @@ Measured on 2026-12-26.
 
 | Feed | List of `provaforge lists` | Source | Flaws | What it adds |
 | --- | --- | --- | --- | --- |
-| `eu-kev` | `attacked-eu` | EU KEV of the CSIRTs network, and what the EUVD of ENISA marks as used | 166 | **35 attacked flaws that CISA does not list**: 32 from the CSIRTs network, 3 from the EUVD alone. Who said so, and for 24 flaws the kind of use (ransomware, state) |
+| `eu-kev` | `attacked-eu` | EU KEV of the CSIRTs network, the entries that CIRCL (the CERT of Luxembourg) made itself, and what the EUVD of ENISA marks as used | 182 | **40 attacked flaws that CISA does not list**: 32 from the CSIRTs network, 5 from CIRCL, 3 from the EUVD alone. Who said so, and for 24 flaws the kind of use (ransomware, state) |
 | `exploit-db` | `exploit-db` | The index of Exploit-DB | 28,160 | Since when code is public, of which kind, and whether somebody has tried it. 485 flaws of CISA's list have an entry |
 | `poc-in-github` | `exploit-repositories` | PoC-in-GitHub | 13,207 | Since when repositories name a flaw, and how many. 999 flaws of CISA's list |
 | `first-epss` | `exploit-forecast` | EPSS of FIRST | 434,330 | A forecast for the next 30 days |
 
-The EUVD marks 1,902 flaws as used. 1,867 are CISA's and 32 those of the CSIRTs network, so it counts as a source only for the 3 that neither has. A repeated statement is no second one.
+The EUVD marks 1,902 flaws as used. 1,867 are CISA's and 32 those of the CSIRTs network, so it counts as a source only for the 3 that neither has. A repeated statement is no second one. The proofs of CIRCL hold recorded attacks with their code, and none of that is read.
 
 VulnCheck KEV needs an account and a token and stays closed (`sources/register.yaml`).
 
@@ -51,7 +51,7 @@ The first run fetches 30 MB, a later one asks whether something has changed. The
 
 | Feed | Becomes in `AttackRecord` | Changes the answer? |
 | --- | --- | --- |
-| `eu-kev` | An `AttackStatement`: `publisher` is the CSIRTs network of the EU, with the names in `by` behind it ("reported by CERT-AT"), `hand` `authority` (a public body lists it and shows no evidence), `signal` `attempts_or_success`, `listed` from `added`, `ransomware` `known` when `use` has it. It stands beside the entry of CISA | Yes: `exploited` |
+| `eu-kev` | An `AttackStatement`: `publisher` is the CSIRTs network of the EU, with the names in `by` behind it ("reported by CERT-AT", "seen by CIRCL"), `hand` `authority` (a public body lists it and shows no evidence), `signal` `attempts_or_success`, `listed` from `added`, `ransomware` `known` when `use` has it. It stands beside the entry of CISA | Yes: `exploited` |
 | `exploit-db` | An `ExploitCode`: `level` `public_code`, `where` from `at`, `since`. With `kinds` = `dos` alone the page says "code that stops the program" | Yes: `exploit_public`, when nobody states attacks |
 | `poc-in-github` | A line below the code: "96 repositories at GitHub name this flaw since 1 July 2024. Nobody has looked into them" | No |
 | `first-epss` | A forecast with probability, percentile, day (`feed_time`) and model (`version`), on the page of the flaw and as a second key when a list is sorted | No |

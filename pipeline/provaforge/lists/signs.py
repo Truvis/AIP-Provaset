@@ -1,6 +1,6 @@
 """Signs that a flaw is used or that code for it is public, from lists beside the one of CISA.
 
-    attacked-eu           the CSIRTs network of the EU and ENISA say that attackers use it
+    attacked-eu           the CSIRTs network of the EU, ENISA or CIRCL say that attackers use it
     exploit-db            the index of Exploit-DB has an entry about it
     exploit-repositories  a repository at GitHub names it (PoC-in-GitHub)
     exploit-forecast      EPSS: how likely somebody tries to use it in the next 30 days
@@ -84,12 +84,12 @@ def _teams(entry: dict[str, Any]) -> list[str] | None:
     return sorted(set(out))
 
 
-def read_eu(path: Path, pages: Iterable[Path] = (), known: Iterable[str] = ()) -> Made:
-    """The list of the CSIRTs network, and what the EUVD marks as used beyond it.
+def read_eu(path: Path, pages: Iterable[Path] = (), known: Iterable[str] = (), circl: Path | None = None) -> Made:
+    """The list of the CSIRTs network, what CIRCL has seen itself, and what the EUVD marks as used beyond both.
 
     pages are the answers of the EUVD, known the CVEs of CISA's list without
     "CVE-". The EUVD passes on both lists, so only what neither of them has is
-    a statement of its own.
+    a statement of its own. circl is the list of CIRCL with its own entries.
     """
     entries = _json(path, "attacked-eu")
     if not isinstance(entries, list):
@@ -122,6 +122,8 @@ def read_eu(path: Path, pages: Iterable[Path] = (), known: Iterable[str] = ()) -
             made.unusable.add("CVE that stands twice", f"CVE-{short}")
             continue
         made.add(line)
+    if circl is not None:
+        _add_circl(made, circl)
     named = set(known) | made.lines.keys()
     seen = 0
     pages = list(pages)
@@ -148,6 +150,38 @@ def read_eu(path: Path, pages: Iterable[Path] = (), known: Iterable[str] = ()) -
     if pages and seen < 0.99 * _json(pages[0], "attacked-eu")["total"]:
         raise FeedError(f"attacked-eu: the answers of the EUVD hold {seen} flaws and the first one speaks of {_json(pages[0], 'attacked-eu')['total']}")
     return made
+
+
+# The entries that CIRCL made itself carry this id. Its service passes on the lists of others under other ids.
+CIRCL = "1a89b78e-f703-45f3-bb86-59eb712668bd"
+
+
+def _add_circl(made: Made, path: Path) -> None:
+    """What CIRCL, the CERT of Luxembourg, has seen. Its proofs hold recorded attacks with their code, and none of that is read."""
+    document = _json(path, "attacked-eu")
+    entries, count = (document.get("data"), (document.get("metadata") or {}).get("count")) if isinstance(document, dict) else (None, None)
+    if not isinstance(entries, list) or count != len(entries):
+        raise FeedError("attacked-eu: the list of CIRCL does not have the known form, or it has more than one page")
+    for entry in entries:
+        made.entries += 1
+        try:
+            name, since = entry["vulnerability"]["vulnId"], day(entry["timestamps"]["asserted_at"])
+            if entry["gcve"]["origin_uuid"] != CIRCL or since is None:
+                raise ValueError
+            confirmed = entry["status"]["exploited"] is True and entry["status"]["status_reason"] == "confirmed"
+        except (KeyError, TypeError, ValueError):
+            made.unusable.add("entry of CIRCL in another form", json.dumps(entry)[:80])
+            continue
+        short = short_id(name)
+        if short is None:
+            made.notes.add("entry of CIRCL without a CVE", str(name)[:60])
+        elif not confirmed:
+            made.notes.add("entry of CIRCL that is not confirmed", name)
+        elif short in made.lines:
+            line = made.lines[short]
+            line.update(by=sorted({*line["by"], "CIRCL"}), added=min(line["added"], since))
+        else:
+            made.add({"id": short, "vendor": "not named", "product": "not named", "added": since, "by": ["CIRCL"]})
 
 
 def _euvd_items(page: Path) -> list[dict[str, Any]]:

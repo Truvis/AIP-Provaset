@@ -100,6 +100,8 @@ def _osv(prefix: str, identifier: str) -> Callable[[Sources, int], Made]:
 
 _EUVD = "https://euvdservices.enisa.europa.eu/api/search?exploited=true&size=100&page={page}"
 
+_CIRCL = f"https://vulnerability.circl.lu/api/kev/?vulnerability_lookup_origin={signs.CIRCL}&per_page=1000"
+
 
 def _attacked_eu(s: Sources, jobs: int) -> Made:
     def page(number: int) -> Path:
@@ -107,7 +109,8 @@ def _attacked_eu(s: Sources, jobs: int) -> Made:
 
     listed = s.get("eukev", _RAW + "enisaeu/CNW/main/eukev/eukev.json", config.MAX_SMALL_FEED_BYTES)
     pages = [first := page(0), *(page(number) for number in range(1, signs.euvd_pages(first, 100)))]
-    return signs.read_eu(listed, pages, attacked.read_kev(s.get("kev", config.KEV_URL, config.MAX_SMALL_FEED_BYTES)).lines)
+    own = s.get("circlkev", _CIRCL, config.MAX_SMALL_FEED_BYTES)
+    return signs.read_eu(listed, pages, attacked.read_kev(s.get("kev", config.KEV_URL, config.MAX_SMALL_FEED_BYTES)).lines, own)
 
 
 _IANA = "https://www.iana.org/assignments/"
@@ -127,7 +130,7 @@ LISTS: dict[str, Spec] = {
         lambda s, jobs: attacked.read_decisions(s.get("vulnrich", _LOAD + "cisagov/vulnrichment/zip/refs/heads/develop", config.MAX_VULNRICHMENT_BYTES), jobs=jobs),
     ),
     "attacked-eu": Spec(
-        "Flaws that attackers use, according to the CSIRTs network of the EU and ENISA", ("eukev", "euvd"), 120, _attacked_eu, dated=True,
+        "Flaws that attackers use, according to the CSIRTs network of the EU, ENISA and CIRCL", ("eukev", "euvd", "circlkev"), 120, _attacked_eu, dated=True,
     ),
     "exploit-db": Spec(
         "Since when Exploit-DB has entries about a flaw, how many and of which kind. No link, no title, no author", ("exploit-db",), 20_000,

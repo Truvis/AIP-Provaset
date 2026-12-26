@@ -74,6 +74,21 @@ def test_the_euvd_adds_only_what_the_two_lists_do_not_have(put):
     assert eu.lines["2026-145459"]["by"] == ["maker of the product"], "the first list decides"
 
 
+def test_what_circl_has_seen_itself(put):
+    eu = signs.read_eu(LISTS / "eukev.json", circl=LISTS / "circl.json")
+    assert eu.lines["2026-39813"] == {"id": "2026-39813", "vendor": "not named", "product": "not named", "added": "2026-06-22", "by": ["CIRCL"]}
+    assert (eu.lines["2025-59719"]["by"], eu.lines["2025-59719"]["added"]) == (["CERT-AT", "CIRCL"], "2026-01-20"), "two who say the same, and the first day"
+    assert "2026-0001" not in eu.lines and "entry of CIRCL that is not confirmed" in eu.notes.counts
+    assert "PAYLOAD" not in json.dumps(eu.lines) and "192.0.2.1" not in json.dumps(eu.lines)
+    document = json.loads((LISTS / "circl.json").read_text())
+    other = json.loads(json.dumps(document))
+    other["data"][0]["gcve"]["origin_uuid"] = "00000000-0000-4000-8000-000000000002"  # the list of somebody else, passed on
+    assert "2026-39813" not in signs.read_eu(LISTS / "eukev.json", circl=put("c.json", json.dumps(other).encode())).lines
+    document["metadata"]["count"] = 1000
+    with pytest.raises(FeedError, match="more than one page"):
+        signs.read_eu(LISTS / "eukev.json", circl=put("c.json", json.dumps(document).encode()))
+
+
 def test_every_page_of_the_euvd_is_read(tmp_path):
     items = json.loads((LISTS / "euvd.json").read_text())["items"]
     where = site()
