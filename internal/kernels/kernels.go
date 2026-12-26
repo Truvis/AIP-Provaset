@@ -12,6 +12,7 @@
 package kernels
 
 import (
+	"cmp"
 	"fmt"
 	"regexp"
 	"slices"
@@ -294,13 +295,20 @@ func Caveat(facts *model.Facts) string {
 	return ""
 }
 
+// FixedAndWaits begins the note of a finding that only a restart ends.
+const FixedAndWaits = "a kernel with the fix is installed and waits for a restart"
+
 // Note says what a reader has to know about the kernel a finding names. images
-// is the number of installed kernels it was chosen from.
-func Note(facts *model.Facts, name string, images int) string {
+// is the number of installed kernels it was chosen from, fixed the version of its
+// source that has the fix, "" when there is none.
+func Note(facts *model.Facts, name string, images int, fixed string, compare model.CompareFunc) string {
 	c := Which(facts)
 	switch {
 	case (c.State == Known || c.State == KnownPackage) && c.Package == name:
 		if n := facts.Kernel.NewerInstalled; n != nil && *n {
+			if v := withFix(facts, name, fixed, compare); v != "" {
+				return FixedAndWaits + ": " + v
+			}
 			return "a newer kernel is installed and waits for a restart"
 		}
 		return ""
@@ -308,4 +316,26 @@ func Note(facts *model.Facts, name string, images int) string {
 		return fmt.Sprintf("%d kernels are installed and it is not known which one runs. The oldest, %s, was compared", images, name)
 	}
 	return "it is not known whether this kernel is the one that runs"
+}
+
+// withFix returns the highest version among the installed kernels of the source of
+// one of them that is not below the fixed one, "" when there is none.
+func withFix(facts *model.Facts, name, fixed string, compare model.CompareFunc) string {
+	of, ok := facts.Pkg[name]
+	if !ok || fixed == "" || compare == nil {
+		return ""
+	}
+	eco := ecosystemOf(of.Manager)
+	source, _ := Alias(of.EffectiveSource(name), "")
+	best := ""
+	for other, p := range facts.Pkg {
+		from, version := Alias(p.EffectiveSource(other), p.EffectiveSourceVersion())
+		if from != source || !IsImage(eco, other) || version == "" {
+			continue
+		}
+		if c, err := compare(eco.Scheme(), version, cmp.Or(best, fixed)); err == nil && c >= 0 {
+			best = version
+		}
+	}
+	return best
 }

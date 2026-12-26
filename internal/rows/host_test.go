@@ -104,9 +104,9 @@ func TestSignedKernels(t *testing.T) {
 			&model.KernelFact{Release: "6.1.0-48-amd64", Package: "linux-image-6.1.0-48-amd64", PackageVersion: "6.1.195-1", NewerInstalled: boolean(false)}, "", "2099-0001 2099-0002", ""},
 		{"the old one runs", deb, "debian", "12", map[string]model.PkgFact{
 			"linux-image-6.1.0-18-amd64": image("6.1.76-1"), "linux-image-6.1.0-48-amd64": image("6.1.195-1")},
-			&model.KernelFact{Release: "6.1.0-18-amd64", Package: "linux-image-6.1.0-18-amd64", PackageVersion: "6.1.76-1", NewerInstalled: boolean(true)}, "2099-0001 2099-0002", "", "waits for a restart"},
+			&model.KernelFact{Release: "6.1.0-18-amd64", Package: "linux-image-6.1.0-18-amd64", PackageVersion: "6.1.76-1", NewerInstalled: boolean(true)}, "2099-0001 2099-0002", "", "a kernel with the fix is installed and waits for a restart: 6.1.195-1"},
 		{"the package was replaced by a newer build of the same name", deb, "debian", "12", map[string]model.PkgFact{"linux-image-6.1.0-48-amd64": image("6.1.195-1")},
-			&model.KernelFact{Release: "6.1.0-48-amd64", Package: "linux-image-6.1.0-48-amd64", PackageVersion: "6.1.190-1", NewerInstalled: boolean(true)}, "2099-0002", "2099-0001", "waits for a restart"},
+			&model.KernelFact{Release: "6.1.0-48-amd64", Package: "linux-image-6.1.0-48-amd64", PackageVersion: "6.1.190-1", NewerInstalled: boolean(true)}, "2099-0002", "2099-0001", "a kernel with the fix is installed and waits for a restart: 6.1.195-1"},
 		{"Ubuntu", ubu, "ubuntu", "22.04", map[string]model.PkgFact{"linux-image-5.15.0-91-generic": pkg("5.15.0-91.101", "linux-signed", "")}, nil, "2099-0001", "", ""},
 		{"Ubuntu, a flavour", ubu, "ubuntu", "22.04", map[string]model.PkgFact{"linux-image-5.15.0-1051-aws": pkg("5.15.0-1051.56", "linux-signed-aws", "")}, nil, "", "2099-0001", ""},
 		{"Ubuntu, a flavour with its modules", ubu, "ubuntu", "22.04", map[string]model.PkgFact{

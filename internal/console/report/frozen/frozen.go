@@ -163,11 +163,16 @@ type MachineNumbers struct {
 	Never   int `json:"never"`
 	Off     int `json:"off"`
 	// Reduced counts checked machines of which some facts could not be read.
+	// The version of a web server is one of them.
 	Reduced int `json:"reduced"`
 	// VersionGaps counts checked machines of which the version data leaves
 	// something open. NoVersionData are those of them without any, Unsupported
-	// those whose release gets no security fixes any more.
+	// those whose release gets no security fixes any more, Unread those whose
+	// packages or release could not be read, and Undecided web addresses whose
+	// server did not show every detection a version.
 	VersionGaps int `json:"with_version_gaps"`
+	Unread      int `json:"unread_packages"`
+	Undecided   int `json:"undecided_web"`
 	// Restart counts checked machines with Machine.Restart.
 	Restart       int `json:"waiting_for_restart"`
 	NoVersionData int `json:"without_version_data"`

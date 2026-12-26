@@ -193,7 +193,7 @@ func tickOf(t core.ScanTarget) Tick {
 		}
 		if len(words) == 0 {
 			if words = []string{"nothing open"}; t.VersionState.Open() {
-				words = []string{"nothing open in what could be compared"}
+				words = []string{nothingFor(t.VersionState)}
 			}
 		}
 		out.Title += strings.Join(words, ", ")
@@ -1059,7 +1059,10 @@ func (s *Server) scanAbout(ctx context.Context, r *Request, page *scanPage, sche
 		page.About = append(page.About, mode)
 		if x.Machines == 1 {
 			read := Pair{Name: "Read", Text: "Everything that was asked for"}
-			if t := done[0]; t.UnknownFacts > 0 {
+			if t := done[0]; t.VersionState == core.VersionUndecided {
+				read.Text = "Not everything"
+				read.Sub = "the server shows no version that a detection could compare"
+			} else if t.UnknownFacts > 0 {
 				read.Text = "Not everything"
 				read.Sub = count(t.UnknownFacts, "value was", "values were") + " not readable"
 			}

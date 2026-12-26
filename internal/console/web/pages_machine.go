@@ -250,8 +250,10 @@ func (s *Server) machineHead(r *Request, part string) (*machinePage, error) {
 	}
 	page.head(now)
 	page.CanLogin = page.Operator && m.Kind == core.AccessSSH && m.Enabled && len(running.Items) == 0 && m.HostKey == core.HostKeyApproved && m.CredentialID != ""
-	page.CanCheck = page.Operator && m.Enabled && len(running.Items) == 0 && (page.Trouble == core.TroubleNone || page.Trouble == core.TroubleNeverScanned)
-	if issue, ok := issueOf(m); ok && page.Operator && page.Trouble != core.TroubleNeverScanned && len(running.Items) == 0 {
+	// Nothing is wrong with the way in: a scan is what comes next.
+	ready := page.Trouble == core.TroubleNone || page.Trouble == core.TroubleNeverScanned || page.Trouble == core.TroubleOutdated
+	page.CanCheck = page.Operator && m.Enabled && len(running.Items) == 0 && ready
+	if issue, ok := issueOf(m); ok && page.Operator && !ready && len(running.Items) == 0 {
 		page.Next = Segment{Text: core.NextStepLabel(issue.Trouble), Href: nextStepHref(issue)}
 		switch issue.Trouble {
 		case core.TroubleKeyWaits:
@@ -414,6 +416,9 @@ func (s *Server) machineAnswer(ctx context.Context, r *Request, page *machinePag
 		if gap != "" { // no green mark for a machine that was compared in part
 			page.Shown, page.Lead = "", "Nothing open in what could be compared."
 			page.Answer = ""
+			if m.VersionState == core.VersionUndecided {
+				page.Lead = "Not decided."
+			}
 		}
 		if g.Findings > 0 {
 			page.Answer = plural(g.Findings, "1 finding is open, and an exception covers it.", "%s findings are open, and exceptions cover all of them.")
@@ -485,8 +490,11 @@ func (s *Server) machineFindings(r *Request, page *machinePage) (*machineFinding
 			x.Note = core.Visible(g.Fix.Package, 80)
 			if g.Kind == core.FixBuild {
 				x.Name, x.Note = "No fixed version known", "another build than the vendor data is for"
-			} else if g.Kind == core.FixRestart || g.Kind == core.FixDisputed {
+			} else if slices.Contains([]core.FixKind{core.FixRestart, core.FixStop, core.FixUnread, core.FixDisputed}, g.Kind) {
 				x.Note = ""
+				if g.Kind == core.FixRestart && g.Kernel() {
+					x.Note = "the new kernel is installed"
+				}
 			} else if g.Kind == core.FixUnknown && x.Note != "" {
 				x.Name = "The vendor has not decided yet"
 			} else if g.Kind == core.FixUnknown || g.Kind == "" {
@@ -526,8 +534,16 @@ func (s *Server) machineFindings(r *Request, page *machinePage) (*machineFinding
 			return nil, err
 		} else if len(last.Items) > 0 && last.Items[0].Target.State == core.TargetCompleted {
 			t := last.Items[0]
-			page.Answer = count(t.Target.Evaluated, "detection was", "detections were") + " checked on this machine."
-			out.Empty.Text = "The last scan checked " + count(t.Target.Evaluated, "detection", "detections") + " here, " + moment(now, t.Target.FinishedAt) + " UTC, with detection content " + num(t.Scan.ContentVersion) + ". A flaw that has no detection is not found."
+			if checked := count(t.Target.Evaluated, "detection was", "detections were") + " checked on this machine."; t.Target.Evaluated > 0 && page.Shown == "nothing" {
+				page.Answer = checked
+			} else if t.Target.Evaluated > 0 { // what could not be compared stays there
+				page.Answer = strings.TrimSpace(page.Answer + " " + checked)
+			}
+			looked := "The last scan checked " + count(t.Target.Evaluated, "detection", "detections") + " here, "
+			if t.Target.Evaluated == 0 {
+				looked = "No detection got an answer from the last scan, "
+			}
+			out.Empty.Text = looked + moment(now, t.Target.FinishedAt) + " UTC, with detection content " + num(t.Scan.ContentVersion) + ". A flaw that has no detection is not found."
 		}
 		if m.LastGoodScanAt.IsZero() {
 			out.Empty = &Empty{Head: "There is nothing to show yet.", Text: "Provaset has never looked inside this machine. An empty list says nothing about it."}
@@ -608,7 +624,7 @@ func (s *Server) machineAccess(r *Request, page *machinePage) (*machineAccess, e
 		out.Cannot = points("close", "Files that only root may read. They are listed by name when a detection needs them", "Software inside containers that run on the machine",
 			"Libraries of programming languages, and programs that were built by hand outside the usual directories", "A server that was started with another settings file than the default one")
 	}
-	if page.Trouble != core.TroubleNone && page.Trouble != core.TroubleNeverScanned {
+	if page.Trouble != core.TroubleNone && page.Trouble != core.TroubleNeverScanned && page.Trouble != core.TroubleOutdated {
 		if out.Repair, err = s.repairOf(ctx, r, page); err != nil {
 			return nil, err
 		}

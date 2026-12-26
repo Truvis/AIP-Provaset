@@ -94,7 +94,9 @@ type rowDecision struct {
 //     which build of it runs and the one on disk has the fix;
 //   - the version of the source package is only partly known;
 //   - the package has the fix, and the program that is in use is another build or
-//     a process from before the update (running.go).
+//     a process from before the update (running.go);
+//   - nothing that a row names is installed, and the program still runs from the
+//     file of a package that was removed (Orphans).
 //
 // Kernels are a case of their own, see package kernels. A row that names the
 // kernel source is compared with the packages that hold a kernel image, also
@@ -118,6 +120,19 @@ type rowDecision struct {
 // An error means a version could not be compared. The caller reports the
 // detection as failed for this target.
 func decideApplicability(det *model.Detection, facts *model.Facts, opts Options) (rowDecision, error) {
+	d, err := decideRows(det, facts, opts)
+	if err != nil {
+		return d, err
+	}
+	if list := Orphans(det, facts, opts); len(list) > 0 {
+		d.state, d.notes = model.ApplicabilityVersionUnknown, append([]string{list[0].says()}, d.notes...)
+	}
+	return d, nil
+}
+
+// decideRows is decideApplicability without a look at programs whose package is
+// gone.
+func decideRows(det *model.Detection, facts *model.Facts, opts Options) (rowDecision, error) {
 	a := newApplicability(det, facts, opts)
 	rows := det.Applicability.Rows
 	for i := range rows {
@@ -564,7 +579,7 @@ func (a *applicability) decidePackage(row *model.Row, matches []installedMatch) 
 			InstalledVersion: lowest.installed(row), FixedVersion: row.Fixed,
 		}}
 		if isKernelRow(row) {
-			if note := kernels.Note(a.facts, lowest.name, len(full)); note != "" {
+			if note := kernels.Note(a.facts, lowest.name, len(full), row.Fixed, a.compare); note != "" {
 				d.notes = append(d.notes, note)
 			}
 			return d, nil

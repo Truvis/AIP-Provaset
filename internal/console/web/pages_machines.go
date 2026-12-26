@@ -364,6 +364,10 @@ func newMachineRow(now time.Time, m core.Machine, g core.MachineGroup) machineRo
 func gapOf(m core.Machine) string {
 	gap := ""
 	switch {
+	case m.VersionState == core.VersionUndecided:
+		gap = "Shows no version"
+	case m.VersionState == core.VersionUnread:
+		gap = "Packages not read"
 	case m.VersionState == core.VersionNone:
 		gap = "No version data"
 	case m.EndOfSupport != "":
@@ -372,10 +376,14 @@ func gapOf(m core.Machine) string {
 		gap = "Compared in part"
 	}
 	if len(m.OldPrograms) > 0 {
-		if gap != "" {
-			return gap + ", waits for a restart"
+		waits := "waits for a restart"
+		if !slices.ContainsFunc(m.OldPrograms, func(p core.OldProgram) bool { return !p.Removed }) {
+			waits = "runs a removed program"
 		}
-		return "Waits for a restart"
+		if gap != "" {
+			return gap + ", " + waits
+		}
+		return sentence(waits)
 	}
 	return gap
 }
@@ -623,7 +631,8 @@ func (s *Server) machineFilters(ctx context.Context, r *Request, q machineQuery)
 }
 
 // versionWords say how far the version data covers a machine.
-var versionWords = []Option{{Value: string(core.VersionFull), Text: "Covers it"}, {Value: string(core.VersionPartial), Text: "Covers it in part"}, {Value: string(core.VersionNone), Text: "None for its system"}}
+var versionWords = []Option{{Value: string(core.VersionFull), Text: "Covers it"}, {Value: string(core.VersionPartial), Text: "Covers it in part"}, {Value: string(core.VersionNone), Text: "None for its system"},
+	{Value: string(core.VersionUnread), Text: "Packages could not be read"}, {Value: string(core.VersionUndecided), Text: "Web server without a version"}}
 
 // machineTokens are the filters that are set, in the words of the form.
 func machineTokens(q machineQuery, keys []core.Credential) []Token {

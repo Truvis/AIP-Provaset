@@ -26,6 +26,10 @@ func TestTrouble(t *testing.T) {
 		since time.Time
 	}{
 		{"checked", good, TroubleNone, time.Time{}},
+		{"scanned too long ago", with(func(m *Machine) { m.Outdated = true }), TroubleOutdated, t0},
+		{"too long ago, and refused since", with(func(m *Machine) {
+			m.Outdated, m.Access = true, AccessState{Level: AccessNone, ErrorKind: ErrorLogin, Since: t1}
+		}), TroubleLogin, t1},
 		{"another host key", with(func(m *Machine) { m.HostKey = HostKeyChanged }), TroubleKeyChanged, later},
 		{"no key yet", with(func(m *Machine) { m.CredentialID, m.LastGoodScanAt = "", time.Time{} }), TroubleNotSetUp, good.CreatedAt},
 		{"key not tried", with(func(m *Machine) { m.AccessCheckedAt, m.LastGoodScanAt = time.Time{}, time.Time{} }), TroubleNotSetUp, good.CreatedAt},

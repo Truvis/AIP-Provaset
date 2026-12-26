@@ -12,7 +12,8 @@ import (
 // A package that has the fix says what the next start of its program is. This
 // file looks at the programs that are in use: a process from before the update
 // still has the old code, and a build that no package installed is none of the
-// distribution's business.
+// distribution's business. And a package that was removed says nothing about the
+// server that still runs from its file.
 
 // programOf names the program that a product is known by.
 var programOf = map[string]string{model.ProductOpenSSH: "sshd", model.ProductNginx: "nginx", model.ProductHTTPD: "httpd", model.ProductTomcat: "tomcat"}
@@ -77,6 +78,71 @@ func (a *applicability) runsOther(d rowDecision, programs []string) string {
 		}
 	}
 	return ""
+}
+
+// Orphan is a process of a program that a detection is about, on a target where no
+// package of it is installed.
+type Orphan struct {
+	// Program is "sshd", Name the unit or the process.
+	Program, Name string
+	// Removed is true when its program file is known to be gone. Otherwise the
+	// account is not told which file the process runs.
+	Removed bool
+}
+
+// Orphans returns the processes that still run after the packages that the rows of
+// a detection name were removed. It is empty when one of them is installed, when
+// the distribution never had the flaw, and for a program file that stands in its
+// place: somebody else built that one, and the rows are not about it.
+func Orphans(det *model.Detection, facts *model.Facts, opts Options) []Orphan {
+	if det == nil || facts == nil || len(facts.Instances) == 0 {
+		return nil
+	}
+	if d, err := decideRows(det, facts, opts); err != nil || d.state != model.ApplicabilityNotApplicable || neverHere(det, facts) {
+		return nil
+	}
+	var out []Orphan
+	for _, name := range watched(det) {
+		for _, i := range facts.Instances[name] {
+			if i.Running == nil || !*i.Running {
+				continue
+			}
+			switch {
+			case i.Replaced != nil && *i.Replaced:
+				out = append(out, Orphan{name, i.Name, true})
+			case i.Replaced == nil && i.Exe == "":
+				out = append(out, Orphan{name, i.Name, false})
+			}
+		}
+	}
+	return out
+}
+
+// neverHere reports whether every row for the platform says that it never had the
+// flaw, and there is one.
+func neverHere(det *model.Detection, facts *model.Facts) bool {
+	n := 0
+	for _, r := range det.Applicability.Rows {
+		if r.Ecosystem == model.EcosystemProduct || facts.OS == nil || facts.OS.ID != r.Distro || !model.ReleaseMatches(r.Release, facts.OS.VersionID) {
+			continue
+		}
+		if n++; r.Status != model.StatusNotAffected {
+			return false
+		}
+	}
+	return n > 0
+}
+
+// says is the note for a finding.
+func (o Orphan) says() string {
+	who := o.Program
+	if o.Name != "" && o.Name != o.Program {
+		who += " (" + o.Name + ")"
+	}
+	if o.Removed {
+		return "the package is not installed any more, and " + who + " still runs from a program file that was removed: it has to be stopped"
+	}
+	return "no package of it is installed, and " + who + " still runs: this account is not told which file it runs, so nobody can say which version it is"
 }
 
 // packaged reports whether a program file stands where the packages of a

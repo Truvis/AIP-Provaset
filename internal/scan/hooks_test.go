@@ -131,11 +131,11 @@ func TestOnResultOfWebTargets(t *testing.T) {
 		Severity: model.Severity{Label: model.LevelHigh}, Priority: model.LevelHigh, Tier: model.TierT3}
 	lost := fmt.Errorf("probe p1: %w: timeout", probe.ErrUnreachable)
 	run(t, contentSet(t, raws...), &lab{}, []string{"http://127.0.0.1:1"}, r.set, func(o *Options) {
-		o.runProbes = func(_ context.Context, _ string, det *model.Detection, _ probe.Options) ([]model.Finding, error) {
+		o.runProbes = func(_ context.Context, _ string, det *model.Detection, _ probe.Options) (probe.Answer, error) {
 			if det.ID == hit.ID {
-				return []model.Finding{hit}, lost
+				return probe.Answer{Findings: []model.Finding{hit}}, lost
 			}
-			return nil, lost
+			return probe.Answer{}, lost
 		}
 	})
 	r.check(t, "http://127.0.0.1:1", "0001=potential, 0002="+lost.Error()+", 0003=not run: the target stopped answering, 0004=not run: the target stopped answering")

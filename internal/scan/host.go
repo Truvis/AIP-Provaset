@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"time"
 
@@ -146,7 +147,9 @@ func (s *scanner) guard(ctx context.Context, t collect.Transport, collect func()
 //  2. the kernel fact, when a kernel is installed and rows name one: which
 //     of the installed kernels runs decides about its versions;
 //  3. the products of detections whose rows cannot be decided without them;
-//  4. the remaining requests of detections whose rows say "affected".
+//  4. the remaining requests of detections whose rows say "affected", and the
+//     programs of those whose package is not there. When one of these runs, its
+//     instances are read in another round.
 //
 // The conditions of a detection are looked at only when the target is
 // affected by version, so the facts of all other detections would be read
@@ -177,20 +180,36 @@ func (s *scanner) collect(ctx context.Context, t collect.Transport) (*model.Fact
 			return nil, err
 		}
 	}
-	var rest []model.FactRequest
-	for _, det := range s.dets {
-		for _, r := range eval.Need(det, facts, s.eval) {
-			if !asked[r.ID()] {
-				rest = append(rest, r)
+	served := map[model.FactRequest]bool{}
+	for {
+		var rest []model.FactRequest
+		aside, wanted := map[string]bool{}, map[string]bool{}
+		for _, det := range s.dets {
+			for _, r := range eval.Need(det, facts, s.eval) {
+				if !asked[r.ID()] && !served[r] {
+					rest = append(rest, r)
+					if leftBehind(det, r) {
+						aside[model.UnknownProc(r.Name)] = true
+					} else if r.Fact == model.FactProc {
+						wanted[model.UnknownProc(r.Name)] = true
+					}
+				}
 			}
 		}
-	}
-	if len(rest) > 0 {
-		if err := collect.Extend(ctx, t, facts, union(rest)); err != nil {
+		if len(rest) == 0 {
+			return facts, nil
+		}
+		rest = union(rest)
+		if err := collect.Extend(ctx, t, facts, rest); err != nil {
 			return nil, err
 		}
+		for _, r := range rest {
+			served[r] = true
+		}
+		// Whether a program runs that is not installed is asked in passing. That
+		// nobody can say is no gap in what was read about the machine.
+		facts.Unknown = slices.DeleteFunc(facts.Unknown, func(u model.UnknownFact) bool { return aside[u.Path] && !wanted[u.Path] })
 	}
-	return facts, nil
 }
 
 // union removes repeated requests and keeps the order of first use. Two kv

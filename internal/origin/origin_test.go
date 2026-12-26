@@ -167,8 +167,8 @@ func TestCounterexamples(t *testing.T) {
 			fixed(latest("3.24", "3.2.12-r0"), Clean, "3.2.11-r1"), []Claim{fixed(latest("edge", "3.4.11-r0"), Clean, "3.2.11-r1")}, Undetermined, "newer than 3.2.12-r0"},
 		// What the first versions of a release must not let through. The lists
 		// hold the version that the release came out with and the one it has now.
-		{"xz of Debian 12 as it came out, and nobody has told that version", "debian", "12", deb("xz-utils", "5.4.1-0.2"),
-			fixed(latest("12", "5.4.1-1+deb12u1", "5.4.1-1+deb12u2"), Clean, "5.2.5-2.1"), []Claim{fixed(latest("sid", "5.8.4-1"), Clean, "5.2.5-2.1")}, Undetermined, "is no update of 5.2.5-2.1"},
+		{"util-linux of Debian 13 as it came out, and nobody has told that version", "debian", "13", deb("util-linux", "2.41-5"),
+			fixed(latest("13", "2.41.5-0+deb13u1"), Clean, "2.39.3-11"), []Claim{fixed(latest("sid", "2.42.3-1"), Clean, "2.39.3-11")}, Undetermined, "is no update of 2.39.3-11"},
 		{"a build between the two, of a series that Debian never had", "debian", "14", deb("haproxy", "3.3.2-1"),
 			fixed(latest("14", "3.2.4-1", "3.4.11-1~deb14u1"), Clean, "3.2.11-2"), []Claim{fixed(latest("sid", "3.4.11-1"), Clean, "3.2.11-2")}, Undetermined, "is no update of 3.2.11-2"},
 		{"the first version, built by somebody who says so", "debian", "12", Package{Ecosystem: model.EcosystemDeb, Name: "liblzma5", Source: "xz-utils", Version: "5.4.1-0.2", Vendor: "Example Corp"},
@@ -286,6 +286,7 @@ func TestBuildsOfTheRelease(t *testing.T) {
 		{"a fix from before a series that the distribution had since", "debian", "12", deb("nginx", "1.27.0-1"), fixed(latest("12", "1.22.1-9+deb12u12"), Clean, "1.18.0-6"), []Claim{fixed(latest("13", "1.26.3-3+deb13u12"), Clean, "1.18.0-6")}},
 		{"a fix that the version of Debian 13 has, in its package without the updates", "debian", "12", deb("perl", "5.40.1-6"), fixed(latest("12", "5.36.0-7+deb12u3"), Clean, "5.36.0-7+deb12u1"), []Claim{fixed(latest("13", "5.40.1-6+deb13u2"), Clean, "5.38.2-4")}},
 		{"a microcode, whose versions are days", "debian", "12", deb("intel-microcode", "3.20251111.1"), fixed(latest("12", "3.20250812.1~deb12u1"), Clean, "3.20250812.1~deb12u1"), []Claim{fixed(latest("sid", "3.20260512.1"), Clean, "3.20250812.1")}},
+		{"util-linux of Debian 13 as it came out (CVE-2024-28085)", "debian", "13", deb("util-linux", "2.41-5"), fixed(latest("13", "2.41-5", "2.41.5-0+deb13u1"), Clean, "2.39.3-11"), []Claim{fixed(latest("sid", "2.42.3-1"), Clean, "2.39.3-11")}},
 		{"xz of Debian 12 as it came out (CVE-2022-1271)", "debian", "12", deb("xz-utils", "5.4.1-0.2"), fixed(latest("12", "5.4.1-0.2", "5.4.1-1+deb12u1", "5.4.1-1+deb12u2"), Clean, "5.2.5-2.1"),
 			[]Claim{fixed(latest("13", "5.8.1-1+deb13u1"), Clean, "5.2.5-2.1"), fixed(latest("sid", "5.8.4-1"), Clean, "5.2.5-2.1")}},
 		{"the first version, and a fix that it came out with", "debian", "13", deb("postfix", "3.10.3-2"), fixed(latest("13", "3.10.3-2", "3.10.13-0+deb13u1"), Clean, "3.8.4-1"), []Claim{fixed(latest("12", "3.7.5-2", "3.7.11-0+deb12u1"), Affected, "3.7.9-0+deb12u1")}},

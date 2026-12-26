@@ -628,7 +628,7 @@ func (h *host) packageEvidence(p *installed, b binary) []model.FactValue {
 // note says what a reader has to know about a hit beyond its versions.
 func (h *host) note(p *installed, b binary, c *comparison, g *group) string {
 	if p.kernel {
-		return kernels.Note(h.facts, b.name, p.images)
+		return kernels.Note(h.facts, b.name, p.images, g.fixed, vercmp.Compare)
 	}
 	if g.fixed == "" || c.high == nil || c.high.name == b.name {
 		return ""
