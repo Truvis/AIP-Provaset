@@ -69,6 +69,7 @@ func (a AuditArea) Prefixes() []string {
 var actionLabels = map[Action]string{
 	ActionDenied:    "Asked for something without the role",
 	ActionRotateKey: "Changed the master key",
+	ActionRestore:   "Started with a restored backup",
 
 	ActionSetup:             "Set up the console",
 	ActionSetupFailed:       "Tried to set up the console",

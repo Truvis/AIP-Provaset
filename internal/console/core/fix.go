@@ -159,6 +159,14 @@ func kindOfNote(note string) FixKind {
 	return FixBuild
 }
 
+// OfOlderRelease reports whether a finding is about a package that the machine kept
+// from the release before. Its note has the sentence of the scanner (rows.KeptNote).
+func OfOlderRelease(f *model.Finding) bool {
+	return f != nil && slices.ContainsFunc(f.Notes, func(n string) bool {
+		return strings.Contains(n, " and was kept. The row is about the packages of the release of the host")
+	})
+}
+
 // UnknownWords say why a version cannot be judged: State and Text in the chain of
 // checks, Lead and Do where the update would stand.
 type UnknownWords struct{ State, Text, Lead, Do string }

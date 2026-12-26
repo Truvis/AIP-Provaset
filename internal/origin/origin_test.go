@@ -154,9 +154,9 @@ func TestCounterexamples(t *testing.T) {
 		{"the same, and the release that it is from has no answer", "rhel", "9.8", rpm("podman", "5:5.4.0-20.el9_6.3", redhat),
 			Claim{Release: Release{Name: "9"}, State: Clean}, []Claim{{Release: Release{Name: "9.6"}}}, Undetermined, "was built for Red Hat Enterprise Linux 9.6"},
 		{"zip of Debian 12 kept on 13", "debian", "13", deb("zip", "3.0-13"),
-			Claim{Release: latest("13", "3.0-15"), State: Clean}, []Claim{fixed(latest("12", "3.0-13"), Affected, "")}, Affected, "was published for Debian 12"},
+			Claim{Release: latest("13", "3.0-15"), State: Clean}, []Claim{fixed(latest("12", "3.0-13"), Affected, "")}, Affected, "was built for Debian 12"},
 		{"a package of Debian 12 without its updates, kept on 13", "debian", "13", deb("opendoas", "6.8.2-1"),
-			Claim{Release: latest("13", "6.8.2+git1-2"), State: Clean}, []Claim{fixed(latest("12", "6.8.2-1+deb12u1"), Affected, "6.8.2-1+deb12u1")}, Affected, "was published for Debian 12"},
+			Claim{Release: latest("13", "6.8.2+git1-2"), State: Clean}, []Claim{fixed(latest("12", "6.8.2-1+deb12u1"), Affected, "6.8.2-1+deb12u1")}, Affected, "was built for Debian 12"},
 		{"curl of Alpine 3.22 kept on 3.23 (CVE-2025-13034)", "alpine", "3.23.1", apk("curl", "8.14.1-r2", ""),
 			Claim{Release: latest("3.23", "8.17.0-r3"), State: Clean}, []Claim{fixed(latest("3.22", "8.14.1-r6"), Affected, "8.14.1-r4")}, Affected, "was built for Alpine 3.22"},
 		{"openssh of Alpine 3.23 kept on 3.24", "alpine", "3.24.1", apk("openssh", "10.2_p1-r1", ""),
@@ -176,7 +176,7 @@ func TestCounterexamples(t *testing.T) {
 		{"the first version with something of another builder behind it", "debian", "12", deb("xz-utils", "5.4.1-0.2+deb12u1+acme1"),
 			fixed(latest("12", "5.4.1-0.2", "5.4.1-1+deb12u2"), Clean, "5.2.5-2.1"), nil, Undetermined, `has "acme" in its version`},
 		{"apache2 as Debian 12 came out with it, kept on 13", "debian", "13", deb("apache2", "2.4.57-2"),
-			Claim{Release: latest("13", "2.4.65-2", "2.4.72-1~deb13u1"), State: Clean}, []Claim{fixed(latest("12", "2.4.57-2", "2.4.72-1~deb12u1"), Affected, "2.4.62-1~deb12u1")}, Affected, "was published for Debian 12"},
+			Claim{Release: latest("13", "2.4.65-2", "2.4.72-1~deb13u1"), State: Clean}, []Claim{fixed(latest("12", "2.4.57-2", "2.4.72-1~deb12u1"), Affected, "2.4.62-1~deb12u1")}, Affected, "was built for Debian 12"},
 		{"the first version, and a fix under a number that it passes already", "debian", "12", deb("vitrage", "9.0.0-3.1"),
 			fixed(latest("12", "9.0.0-3.1", "9.1.0-1~deb12u1"), Clean, "9.0.0-3+deb12u1"), []Claim{fixed(latest("13", "14.0.0-4+deb13u1"), Affected, "14.0.0-4+deb13u1")}, Affected, "is no update of 9.0.0-3+deb12u1"},
 		{"the same, and no other release has the package", "debian", "12", deb("vitrage", "9.0.0-3.1"),
@@ -314,6 +314,43 @@ func TestBuildsOfTheRelease(t *testing.T) {
 		if got := w.Judge(c.p, c.release, c.here, c.others); got.State != Clean {
 			t.Errorf("%s: %v by %d: %s", c.name, got.State, got.By, got.Why)
 		}
+	}
+}
+
+// TestHalfUpgradedMachine: Debian 13 on which a package of Debian 12 was kept. Its
+// own release says that it never had the flaw, or that it has the fix. Finding of
+// 26 December 2026, with the rows of that day.
+func TestHalfUpgradedMachine(t *testing.T) {
+	w := World{Distro: "debian"}
+	d12 := func(state State, bound string, versions ...string) Claim {
+		return fixed(latest("12", versions...), state, bound)
+	}
+	for _, c := range []struct {
+		name  string
+		build string
+		here  Claim
+		old   Claim
+		want  State
+		by    int
+	}{
+		{"coreutils, CVE-2024-0684", "9.1-1", fixed(latest("13", "9.7-3"), Affected, "9.5-1"), d12(Clean, "", "9.1-1"), Clean, 0},
+		{"no fix in Debian 13", "9.1-1", fixed(latest("13", "9.7-3"), Affected, ""), d12(Clean, "", "9.1-1"), Clean, 0},
+		{"the version before the updates of Debian 12", "10.42-1", fixed(latest("13", "10.46-1~deb13u3"), Affected, "10.46-1~deb13u1"), d12(Clean, "", "10.42-1+deb12u2"), Clean, 0},
+		{"with the fix of Debian 12", "10.42-1+deb12u2", fixed(latest("13", "10.46-1~deb13u3"), Affected, "10.46-1~deb13u2"), d12(Clean, "10.42-1+deb12u1", "10.42-1", "10.42-1+deb12u2"), Clean, 0},
+		{"without it", "10.42-1", fixed(latest("13", "10.46-1~deb13u3"), Affected, "10.46-1~deb13u2"), d12(Affected, "10.42-1+deb12u1", "10.42-1", "10.42-1+deb12u2"), Affected, -1},
+		{"a version that Debian 12 never had", "9.2-1", fixed(latest("13", "9.7-3"), Affected, "9.5-1"), d12(Clean, "", "9.1-1"), Affected, -1},
+		{"one that Debian 13 has too", "9.1-1", fixed(latest("13", "9.1-1"), Affected, ""), d12(Clean, "", "9.1-1"), Affected, -1},
+		{"nobody knows what Debian 13 has", "9.1-1", fixed(Release{Name: "13"}, Affected, "9.5-1"), d12(Clean, "", "9.1-1"), Affected, -1},
+		{"a build of somebody else", "9.1-1vendor1", fixed(latest("13", "9.7-3"), Affected, "9.5-1"), d12(Clean, "", "9.1-1"), Affected, -1},
+	} {
+		got := w.Judge(deb("coreutils", c.build), "13", c.here, []Claim{c.old})
+		if got.State != c.want || got.By != c.by {
+			t.Errorf("%s: %+v", c.name, got)
+		}
+	}
+	// The other way round it says nothing: Debian 12 with a package of Debian 13.
+	if got := w.Judge(deb("coreutils", "9.7-3"), "12", d12(Affected, "9.8-1", "9.1-1"), []Claim{{Release: latest("11", "8.32-4"), State: Clean}}); got.State != Affected {
+		t.Errorf("a build that is newer: %+v", got)
 	}
 }
 

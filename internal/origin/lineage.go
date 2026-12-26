@@ -333,6 +333,29 @@ func leftOver(p Package, here Claim, others []Claim) int {
 	return slices.IndexFunc(others, func(c Claim) bool { return olderHas(p, here.Release, c.Release) })
 }
 
+// kept returns the claim of an older release that a deb is from and that says "not
+// affected", -1 without one. The release of the host has another version, and the
+// older one has published exactly this build, so its rows are the ones about it.
+func (w World) kept(p Package, here Claim, others []Claim) int {
+	if p.Ecosystem != model.EcosystemDeb {
+		return -1
+	}
+	return slices.IndexFunc(others, func(c Claim) bool {
+		return c.State == Clean && olderHas(p, here.Release, c.Release) && (c.Bound == "" || w.Holds(p, c, w.Origin(p, c.Release.Name, c.Release)))
+	})
+}
+
+// keptFrom names the newest older release that a build is from. See olderHas.
+func (w World) keptFrom(p Package, here Release) string {
+	from := ""
+	for _, r := range w.Releases {
+		if olderHas(p, here, r) && (from == "" || Later(r.Name, from)) {
+			from = r.Name
+		}
+	}
+	return from
+}
+
 // olderHas reports whether a build is from an older release: that one has it, and
 // the release itself, whose versions are known, has a later one. Debian shows it
 // by the version, with or without the mark of an update. Alpine names the last
@@ -341,23 +364,19 @@ func olderHas(p Package, here, other Release) bool {
 	if !Later(here.Name, other.Name) || len(here.Versions) == 0 {
 		return false
 	}
-	var same func(string) bool
 	switch p.Ecosystem {
 	case model.EcosystemDeb:
 		v := rebuilt.ReplaceAllString(p.Version, "")
-		// 6.8.2-1+deb12u1 is an update of 6.8.2-1 in Debian 12. 2.4.68-1~deb12u1 is
-		// a build of a version that a newer release has.
-		same = func(k string) bool { return k == v || strings.HasPrefix(k, v+"+deb") }
+		return Had(other, v) && !Had(here, v)
 	case model.EcosystemAPK:
 		n := upstreamNumbers(p.Ecosystem, p.Version)
-		same = func(k string) bool {
+		same := func(k string) bool {
 			o := upstreamNumbers(p.Ecosystem, k)
 			return slices.Equal(n, o) || len(n) > 2 && len(o) == len(n) && compareSeries(n, o, len(n)) == 0
 		}
-	default:
-		return false
+		return slices.ContainsFunc(other.Versions, same) && !slices.ContainsFunc(here.Versions, same)
 	}
-	return slices.ContainsFunc(other.Versions, same) && !slices.ContainsFunc(here.Versions, same)
+	return false
 }
 
 // hint returns the first claim that the development line has the fix of a flaw in

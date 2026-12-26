@@ -116,6 +116,11 @@ func TestWhyNoUpdateEndsIt(t *testing.T) {
 		t.Errorf("an old program: %s, for %s %q", fix.Kind, f.Verdict, f.Notes)
 	}
 
+	// The sentence about a package that was kept from an older release.
+	if !core.OfOlderRelease(&model.Finding{Notes: []string{"coreutils 9.1-1 is from Debian 12" + rows.KeptNote}}) || core.OfOlderRelease(&model.Finding{Notes: []string{"another sentence"}}) || core.OfOlderRelease(nil) {
+		t.Error("a package of an older release is not recognised")
+	}
+
 	// The package was removed, and its program goes on, also where the account is
 	// not told from which file.
 	for name, exe := range map[string]string{"told": "/usr/sbin/sshd", "not told": ""} {

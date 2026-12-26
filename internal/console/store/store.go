@@ -22,6 +22,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -189,7 +190,8 @@ func (s *Store) Update(ctx context.Context, f func(core.Tx) error) error {
 //
 // It changes nothing in the database, not even its schema: a backup made with
 // a newer program before an upgrade can still be used by the old one. The copy
-// holds the encrypted secrets and not the master key.
+// holds the encrypted secrets and not the master key. It has one setting more,
+// core.BackupMark, from which a console sees that it was started with a backup.
 func Backup(ctx context.Context, path, dest string) (err error) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
@@ -227,5 +229,27 @@ func Backup(ctx context.Context, path, dest string) (err error) {
 	if _, err := db.ExecContext(ctx, "VACUUM INTO ?", dest); err != nil {
 		return fmt.Errorf("store: backup: %w", err)
 	}
+	if err := markBackup(ctx, dest); err != nil {
+		return fmt.Errorf("store: backup: %w", err)
+	}
 	return f.Sync()
+}
+
+// markBackup writes into a copy when it was made.
+func markBackup(ctx context.Context, dest string) error {
+	abs, err := filepath.Abs(dest)
+	if err != nil {
+		return err
+	}
+	db, err := sql.Open("sqlite", dsn(abs, "immediate", "journal_mode(DELETE)", "synchronous(FULL)"))
+	if err != nil {
+		return err
+	}
+	now := time.Now()
+	value, err := json.Marshal(now.UTC().Truncate(time.Second))
+	if err == nil {
+		_, err = db.ExecContext(ctx, `INSERT INTO settings (key, value_json, updated_at, updated_by) VALUES (?, ?, ?, ?)
+			ON CONFLICT (key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`, core.BackupMark, string(value), ms(now), actor(core.System("command line").Actor()))
+	}
+	return errors.Join(err, db.Close())
 }

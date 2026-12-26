@@ -127,7 +127,7 @@ The last enabled admin cannot be disabled, deleted or lose the role.
 
 **Limits.** Request bodies 1 MiB (CSV import 5 MiB), header and read timeouts, page sizes at most 200, at most 10,000 machines per import.
 
-**Audit.** Every login, failed login, change, approval, export, scan start and denied request. Never a secret, and the value a user typed for a failed user name is not stored, only its hash.
+**Audit.** Every login, failed login, change, approval, export, scan start and denied request, and the first start with a restored backup, which brings back users and tokens that were taken away after it. Never a secret, and the value a user typed for a failed user name is not stored, only its hash.
 
 ## 6. Access to machines
 
