@@ -547,6 +547,11 @@ func TestPlansAfterAClockThatRanAhead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	b.clock = time.Now() // with what a process measures besides the clock
+	b.svc.step(ctx)
+	if b.svc.looked != b.svc.looked.Round(0) {
+		t.Errorf("the worker does not remember the clock: %v", b.svc.looked)
+	}
 	b.clock = sampleNow.Add(25 * day)
 	b.svc.step(ctx)
 	b.clock = sampleNow.Add(time.Hour)

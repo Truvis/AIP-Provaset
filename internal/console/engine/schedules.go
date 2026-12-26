@@ -70,7 +70,9 @@ func (s *Schedules) Run(ctx context.Context) error {
 // look starts what is due. One schedule that fails does not hold up the
 // others.
 func (s *Schedules) look(ctx context.Context) error {
-	now := s.now()
+	// Round takes the monotonic reading out. With it two times of one process compare by
+	// what has passed between them, and a clock that was put back does not show.
+	now := s.now().Round(0)
 	if s.looked.IsZero() || now.Before(s.looked) { // a start, or the clock was put back
 		if err := s.planAgain(ctx, now); err != nil {
 			return err

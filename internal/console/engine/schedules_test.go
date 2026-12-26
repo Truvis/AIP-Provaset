@@ -369,6 +369,15 @@ func TestScheduleIsScanned(t *testing.T) {
 // Nothing may wait for the day that it showed, and nothing that was written then counts
 // as fresh.
 func TestAClockThatRanAhead(t *testing.T) {
+	// A time of time.Now is compared by what has passed since. The worker has to compare
+	// what the clock says.
+	_, real := planner(t)
+	real.now = time.Now
+	no(t, real.look(bg))
+	if real.looked.IsZero() || real.looked != real.looked.Round(0) {
+		t.Errorf("the worker does not remember the clock: %v", real.looked)
+	}
+
 	b, s := planner(t)
 	b.goTo(at(t, "2026-12-26T12:00:00Z"))
 	m := b.machine("web-01")
