@@ -173,6 +173,19 @@ def lacks_the_fix(rows: list[dict[str, Any]], know: Knowledge, distro: str, sour
     return None
 
 
+def too_early(rows: list[dict[str, Any]], know: Knowledge, lists: Published) -> list[str]:
+    """Rows whose fixed version was published before the flaw was known. No build of that day has the fix, so the row
+    ends too early and calls affected builds clean. Only Launchpad gives the day, so only rows of Ubuntu are seen."""
+    out = []
+    for row in own_rows(rows):
+        if row["distro"] != "ubuntu" or not know.disclosed or row["package_kind"] != "source":
+            continue
+        day = next((d for home, version, d in lists.ubuntu(row["package"]) if version == row["fixed"] and home == row["release"]), None)
+        if day and day < know.disclosed and row["fixed"] not in know.fine and not has_it_upstream(know, row["fixed"]):
+            out.append(f"{row['id']} ends at {row['fixed']}, which was published on {day}, before the flaw was known on {know.disclosed}.")
+    return out
+
+
 def _bare(version: str) -> str:
     return version.split(":", 1)[-1]
 
@@ -229,6 +242,7 @@ def probes(rows: list[dict[str, Any]], know: Knowledge, lists: Published) -> Ite
     yield from _published(rows, own, know, lists)
     for row in own:
         yield from _derived(row, rows, own, know)
+        yield from _fixed_branches(row, _os(row, rows), know)
         yield from _names(row, rows, know)
         yield from _parts(row, rows, know)
 
@@ -300,6 +314,17 @@ def _fits(name: str, version: str) -> bool:
     return not mark or _bare(version).startswith(".".join(g for g in mark.groups() if g))
 
 
+def _fixed_branches(row: dict[str, Any], os_: str, know: Knowledge) -> Iterator[Probe]:
+    """The first fixed build of each branch, by another builder. Calling it exposed is a wrong alarm."""
+    if len(know.fixed) < 2 or row["ecosystem"] == "apk":
+        return
+    epoch = row["fixed"].partition(":")[0] + ":" if ":" in row["fixed"] else ""
+    for fixed in know.fixed:
+        if _fits(know.holds(row)[0], fixed):
+            tail = f"-1.other.el{row['release'].split('.')[0]}" if row["ecosystem"] == "rpm" else "-1~forge1"
+            yield Probe("several-ranges", "first fixed of each branch", row["distro"], os_, _packages(row, f"{epoch}{fixed}{tail}", know, vendor=OTHER_BUILDER), "not_affected", f"The project names {fixed} as repaired.")
+
+
 def _names(row: dict[str, Any], rows: list[dict[str, Any]], know: Knowledge) -> Iterator[Probe]:
     scheme, os_ = row["ecosystem"], _os(row, rows)
     if scheme == "apk":
@@ -353,6 +378,7 @@ def _parts(row: dict[str, Any], rows: list[dict[str, Any]], know: Knowledge) -> 
             yield Probe("flaw-in-another-package", "carrier old and rest fixed", row["distro"], os_, _packages(row, row["fixed"], know, names=[main]) | {name: package(lower, manager, source)}, "exposed",
                         f"The row names {name} as a package with the flaw.")
         for name in know.siblings:
+            yield Probe("leftover-of-a-package", "removed with files kept", row["distro"], os_, {"base-files": package("12.4", "dpkg", "base-files")}, "absent", "The package was removed. Its files in /etc are still there.")
             yield Probe("leftover-of-a-package", "only a sibling", row["distro"], os_, {name: package(lower, manager, source)}, "absent", f"{name} does not hold the program.")
 
 

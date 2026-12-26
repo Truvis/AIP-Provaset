@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Iterator
 
-from ..kits import Kit
+from ..kits import Kit, put
 from ..material import MaterialError
 from . import Case
 
@@ -36,6 +36,33 @@ def text_changed_after_start(kit: Kit) -> Iterator[Case]:
                    truth_by="The start of the process is older than the change of the file.", note=f"{word}-within-two-seconds",
                    limit="A change within two seconds after the start counts as read (docs/research/known-set.md).")
         break
+
+
+def included_file_changed(kit: Kit) -> Iterator[Case]:
+    if not kit.include or kit.program in ("samba",) or kit.unit == "samba-ad-dc.service" or kit.program == "nginx":
+        return
+    try:
+        safe = kit.safe_text("safe")
+    except MaterialError:
+        return
+    part, kept = f"{kit.include_dir}/forge.conf", "/tmp/forge-before"
+    main = kit.write(kit.main, kit.include.replace("%F", part) + "\n")
+    make = put(part, kit.open_text()) + main + _start(kit) + f"cp {part} {kept}\nsleep 3\n" + put(part, safe)
+    yield Case("text-changed-after-start", "included file changed", f"{part} is safe now, and the program started before with the open text", make, kit.look_file(kept), _up(kit),
+               views=("live_root", "live_user"), truth_by="The start of the process is older than the change of the file.")
+
+
+def secrets(kit: Kit) -> Iterator[Case]:
+    """A marker in comments and in the fields that can hold a secret. The case is about the marker and not about the verdict."""
+    fields = {"sshd": ["Banner /etc/lab-marker"], "smbd": ["ldap admin dn = cn=lab-marker", "username map script = /bin/echo lab-marker"], "samba": ["ldap admin dn = cn=lab-marker"],
+              "miniserv": ["extauth=lab-marker"], "squid": ["cachemgr_passwd lab-marker all"]}.get(kit.program, [])
+    lines = f"{kit.comment} lab-marker in a comment\n" + "".join(line + "\n" for line in fields)
+    if kit.program == "nginx":
+        lines = "# lab-marker in a comment\n"
+    head = "[global]\n" if kit.program in ("smbd", "samba") else ""
+    text = head + lines + kit.open_text() if kit.first_wins or kit.program == "nginx" else kit.open_text() + head + lines
+    yield Case("secret-in-the-report", "secret fields", f"{kit.main} is open and has a marker in {len(fields)} fields and a comment", kit.write(kit.main, text), kit.look_file(kit.main),
+               truth_by="The marker is in no answer. The verdict is not what this case is about.")
 
 
 def old_process(kit: Kit, versions: dict[str, str]) -> Iterator[Case]:

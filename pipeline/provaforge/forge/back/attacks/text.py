@@ -55,7 +55,7 @@ def _case(kit: Kit, klass: str, step: str, note: str, text: str, how: str) -> Ca
         up = f"pgrep -f '{kit.process}' >/dev/null"
     else:
         up = "true"
-    return Case(klass, step, f"{kit.main}: {how}", make, kit.look_file(kit.main), up, note=note)
+    return Case(klass, step, f"{kit.main}: {how}", make, kit.look_file(kit.main), up, note=note, light=True)
 
 
 def spelling(kit: Kit) -> Iterator[Case]:

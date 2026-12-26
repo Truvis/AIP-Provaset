@@ -25,6 +25,7 @@ from ...util import PipelineError, normalize_ws, read_json, rfc3339, truncate, u
 from .. import contracts
 from . import fill, review
 from .chain import forge_dir, keep
+from .other_builds import is_second
 
 VERSION = "forge-1.2"
 MAX_TESTS = 64  # the limit of the detection schema
@@ -101,7 +102,7 @@ def row_tests(detection: dict[str, Any], room: int) -> list[dict[str, Any]]:
         facts["product"] = {}
         to.append({"name": truncate(f"{row['id']}: {name} {version}", 120), "facts": facts, "expect": {"verdict": verdict}})
 
-    for row in sorted(detection["applicability"]["rows"], key=lambda r: not r["id"].endswith("-other-build")):
+    for row in sorted(detection["applicability"]["rows"], key=lambda r: not is_second(r)):
         if row["ecosystem"] == "product":
             continue
         if row["introduced"]:

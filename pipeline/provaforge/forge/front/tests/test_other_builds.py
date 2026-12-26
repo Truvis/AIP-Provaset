@@ -8,6 +8,7 @@ import pytest
 from provaforge.forge.front import other_builds, published
 from provaforge import schemas
 from provaforge.rows import ROW_REF
+from provaforge.util import write_json
 from provaforge.versions import compare
 
 
@@ -42,19 +43,37 @@ def ranges(found):
 def test_a_release_that_never_had_the_flaw_gets_a_range():
     found = other_builds.second_ranges(ROWS, Fixed(debian=DEBIAN, ubuntu=UBUNTU), packages=["openssh-server"])
     assert ranges(found) == {
-        "debian-11-other-build": ("openssh-server", "1:8.5p1-1", "1:9.7p1-7"),
-        "ubuntu-20.04-other-build": ("openssh-server", "1:8.9p1-3", "1:9.6p1-3ubuntu13.3"),
+        "debian-11-other-build": ("openssh-server", "1:8.5p1-1", "1:9.2p1-2+deb12u3"),
+        "debian-11-other-build-2": ("openssh-server", "1:9.4p1-1", "1:9.7p1-7"),
+        "ubuntu-20.04-other-build": ("openssh-server", "1:8.9p1-3", "1:8.9p1-3ubuntu0.10"),
+        "ubuntu-20.04-other-build-2": ("openssh-server", "1:9.0p1-1ubuntu8", "1:9.6p1-3ubuntu13.3"),
     }
     rows = other_builds.add(ROWS, found)
-    assert [r["id"] for r in rows][:3] == ["debian-11", "debian-11-other-build", "debian-12"]
+    assert [r["id"] for r in rows][:4] == ["debian-11", "debian-11-other-build", "debian-11-other-build-2", "debian-12"]
     assert all(schemas.schema_errors(ROW_REF, r) == [] for r in rows)
+    assert all(other_builds.is_second(r) == ("other-build" in r["id"]) for r in rows)
     # The row names the feed that its upper end comes from.
     assert rows[1]["source"] == ROWS[2]["source"] and ROWS[0] == row("debian", "11", None, "not_affected")
 
 
 def test_the_line_of_debian_holds_for_ubuntu_too():
-    found = other_builds.second_ranges(ROWS, Fixed(debian=DEBIAN, ubuntu=UBUNTU), packages=["openssh-server"], line={"debian": "1:9.7p1-7"})
-    assert ranges(found)["ubuntu-20.04-other-build"][2] == "1:9.7p1-7" and not any("nobody says" in n for n in found.notes)
+    found = other_builds.second_ranges(ROWS, Fixed(debian=DEBIAN, ubuntu=[*UBUNTU, ("24.10", "1:9.7p1-4ubuntu1")]), packages=["openssh-server"], line={"debian": "1:9.7p1-7"})
+    assert ranges(found)["ubuntu-20.04-other-build-3"] == ("openssh-server", "1:9.7p1-4ubuntu1", "1:9.7p1-7") and not any("nobody says" in n for n in found.notes)
+
+
+def test_a_flawed_build_between_repaired_ones_ends_the_gap():
+    """23.04 has no row. Its build sorts between the repaired ones of 22.04 and is not hidden by them."""
+    builds = [*UBUNTU, ("23.04", "1:8.9p1-3ubuntu0.11"), ("22.04", "1:8.9p1-3ubuntu0.12")]
+    found = other_builds.second_ranges(ROWS, Fixed(debian=DEBIAN, ubuntu=builds), packages=["openssh-server"])
+    assert ranges(found)["ubuntu-20.04-other-build-2"][1] == "1:8.9p1-3ubuntu0.11"
+
+
+def test_too_many_ranges_become_one():
+    releases = [("24.04", "9.1"), ("24.10", "9.2"), ("25.04", "9.3"), ("25.10", "9.4"), ("26.04", "9.5"), ("26.10", "9.6")]
+    rows = [row("ubuntu", "20.04", None, "not_affected"), *(row("ubuntu", release, f"1:{upstream}-1ubuntu2.1") for release, upstream in releases)]
+    builds = [("20.04", "1:8.2-1"), *((release, f"1:{upstream}-1ubuntu{n}") for release, upstream in releases for n in ("1", "2.1"))]
+    found = other_builds.second_ranges(rows, Fixed(ubuntu=builds), packages=["openssh-server"])
+    assert ranges(found) == {"ubuntu-20.04-other-build": ("openssh-server", "1:9.1-1ubuntu1", "1:9.6-1ubuntu2.1")}
 
 
 def test_a_bound_that_is_an_update_of_a_release_closes_nothing_for_later_ones():
@@ -103,10 +122,17 @@ BINARY = os.environ.get("PROVASET_BIN", "").strip()
 
 
 @pytest.mark.skipif(not BINARY or not shutil.which("go"), reason="PROVASET_BIN names no scanner")
-def test_the_scanner_calls_none_of_them_clean_any_more():
+def test_the_scanner_calls_none_of_them_clean_any_more(tmp_path):
     from provaforge.forge.back.scanner import Scanner
 
     scanner = Scanner(BINARY)
     scanner.build_evaluator()
     found = other_builds.second_ranges(ROWS, Fixed(debian=DEBIAN, ubuntu=UBUNTU), packages=["openssh-server"], line={"debian": "1:9.7p1-7"}, scanner=scanner)
-    assert found.called_clean > 0 and found.still_clean == [] and set(ranges(found)) == {"debian-11-other-build", "ubuntu-20.04-other-build"}
+    assert found.called_clean > 0 and found.still_clean == [] and {i.split("-other")[0] for i in ranges(found)} == {"debian-11", "ubuntu-20.04"}
+    # The repaired builds of the newer releases are left out of the ranges.
+    rows = other_builds.add(ROWS, found)
+    repaired = [("debian", "11", "1:9.2p1-2+deb12u3"), ("debian", "11", "1:9.7p1-7"), ("ubuntu", "20.04", "1:8.9p1-3ubuntu0.10"), ("ubuntu", "20.04", "1:9.6p1-3ubuntu13.3")]
+    path = tmp_path / "CVE-2099-0001.json"
+    write_json(path, other_builds._version_only(rows))
+    answers = scanner.ask(path, [other_builds.facts(distro, release, ("openssh", version), ["openssh-server"]) for distro, release, version in repaired])
+    assert "affected" not in answers and "exposed" not in answers, answers

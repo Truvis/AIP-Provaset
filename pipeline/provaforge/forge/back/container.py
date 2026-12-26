@@ -14,6 +14,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -28,6 +29,7 @@ from .kits import Kit
 from .scanner import REPO, Scanner
 
 MARKER = "lab-marker"
+SHARED = 12  # cases that share a container when they only change the text of the main file
 ROOTFS = Path("/var/lib/docker/rootfs/overlayfs")
 
 
@@ -84,7 +86,7 @@ class Lab:
         self.scanner, self.image_prefix, self.name_prefix, self.jobs, self.max_load = scanner, image_prefix, name_prefix, jobs, max_load
         self.images = images or {}
         self.fixtures = {f["name"]: f for f in yaml.safe_load((REPO / "lab/fixtures/fixtures.yaml").read_text(encoding="utf-8"))["fixtures"]}
-        self.count = 0
+        self.count, self.lock = 0, threading.Lock()
         self.waited, self.patience, self.busy = 0.0, patience, False
 
     def image(self, kit: Kit) -> str:
@@ -120,64 +122,79 @@ class Lab:
             for path in detections:
                 shutil.copy2(path, shared / path.name)
                 (shared / path.name).chmod(0o644)
+            groups = [[c] for c in cases if not c.light]
+            light = [c for c in cases if c.light]
+            groups += [light[i:i + SHARED] for i in range(0, len(light), SHARED)]
             with ThreadPoolExecutor(1 if self.busy else self.jobs) as pool:
-                rows = list(pool.map(lambda c: self._case(kit, base, c, detections, shared), cases))
+                rows = [row for group in pool.map(lambda g: self._machine(kit, base, g, detections, shared), groups) for row in group]
+        order = {id(case): n for n, case in enumerate(cases)}
+        rows.sort(key=lambda row: order[id(next(iter(row.values())).case)])
         return {path.stem: [row[path.stem] for row in rows] for path in detections}
 
-    def _case(self, kit: Kit, base: str, case: Case, detections: list[Path], shared: Path) -> dict[str, Outcome]:
+    def _machine(self, kit: Kit, base: str, cases: list[Case], detections: list[Path], shared: Path) -> list[dict[str, Outcome]]:
+        """One container for one case, or for several that only change the text of the main file. Each starts from the safe machine again."""
         started = time.monotonic()
-        self.count += 1
-        name = f"{self.name_prefix}-{os.getpid()}-{self.count}"
+        with self.lock:
+            self.count += 1
+            name = f"{self.name_prefix}-{os.getpid()}-{self.count}"
+        first = cases[0]
         fixture = self.fixtures.get(kit.image, {})
-        options = ["--network", "none", "--cpu-shares", "256", "-v", f"{shared}:/lab-scan:ro", *case.docker, *[o for o in kit.docker]]
+        options = ["--network", "none", "--cpu-shares", "256", "-v", f"{shared}:/lab-scan:ro", *first.docker, *kit.docker]
         if fixture.get("privileged"):
             options.append("--privileged")
         for mount in fixture.get("tmpfs") or []:
             options += ["--tmpfs", mount]
-        command = ["600"] if "--entrypoint" in kit.docker else []
+        command = ["3000"] if "--entrypoint" in kit.docker else []
+        up = _run(["docker", "run", "-d", "--name", name, *options, self.image(kit), *command])
+        try:
+            if up.returncode:
+                why = "the container did not start: " + up.stderr.strip()[-200:]
+                return [{p.stem: Outcome(c, False, None, [], why_not=why, seconds=0.0) for p in detections} for c in cases]
+            if kit.init == "systemd":
+                self._shell(name, "for n in $(seq 1 40); do case $(systemctl is-system-running 2>/dev/null) in running|degraded) break;; esac; sleep 0.5; done")
+            elif kit.init == "openrc":
+                self._shell(name, "for n in $(seq 1 40); do test -e /run/openrc/started/sshd && break; sleep 0.5; done")
+            out = []
+            for case in cases:
+                out.append(self._case(name, kit, base, case, detections, shared, started))
+                started = time.monotonic()
+            return out
+        finally:
+            _run(["docker", "rm", "-f", "-v", name])
+
+    def _case(self, name: str, kit: Kit, base: str, case: Case, detections: list[Path], shared: Path, started: float) -> dict[str, Outcome]:
         proof: list[dict[str, Any]] = []
 
         def failed(why: str) -> dict[str, Outcome]:
             seconds = time.monotonic() - started
             return {p.stem: Outcome(case, False, None, proof, why_not=why[:300], seconds=seconds) for p in detections}
 
-        up = _run(["docker", "run", "-d", "--name", name, *options, self.image(kit), *command])
-        try:
-            if up.returncode:
-                return failed("the container did not start: " + up.stderr.strip()[-200:])
-            if kit.init == "systemd":
-                self._shell(name, "for n in $(seq 1 40); do case $(systemctl is-system-running 2>/dev/null) in running|degraded) break;; esac; sleep 0.5; done")
-            elif kit.init == "openrc":
-                self._shell(name, "for n in $(seq 1 40); do test -e /run/openrc/started/sshd && break; sleep 0.5; done")
-            made = self._shell(name, f"umask 022\n{base}\n{case.make}")
-            if made.returncode in (124, 126, 127):
-                return failed(f"the state could not be made: {(made.stdout + made.stderr).strip()[-200:]}")
-            self._shell(name, "sleep 0.5")
-            shown = self._shell(name, case.look)
-            settings = kit.settings(shown.stdout)
-            version = self._version(name, kit)
-            means = kit.material.means(settings, version, _scheme(kit)) if shown.stdout.strip() or self._empty_is_an_answer(kit) else "unknown"
-            alive = self._shell(name, case.up)
-            proof.append({"command": case.look[:480], "output": _clean(shown.stdout)[:1500], "as_wanted": means == case.wants or not case.wants and means != "unknown"})
-            proof.append({"command": case.up[:480], "output": f"status {alive.returncode}", "as_wanted": alive.returncode == 0})
-            if case.wants and means != case.wants:
-                return failed(f"the program's own test calls this machine {means}, so the case proves nothing")
-            if not case.wants and means == "unknown":
-                return failed("the program's own test does not say what holds")
-            if alive.returncode:
-                return failed("the program does not run and does not start on its own in this state")
-            truth = case.truth or ("exposed" if means == "open" or case.wants == "unknown" and case.truth == "exposed" else "not_exposed")
-            out = {}
-            for path in detections:
-                one = Outcome(case, True, truth, proof)
-                for view in case.views:
-                    one.answers[view], one.missing[view], marker = self._ask(name, path, view, case.account, shared)
-                    one.marker |= marker
-                one.seconds = time.monotonic() - started
-                out[path.stem] = one
-            return out
-        finally:
-            _run(["docker", "rm", "-f", "-v", name])
+        made = self._shell(name, f"umask 022\n{base}\n{case.make}")
+        if made.returncode in (124, 126, 127):
+            return failed(f"the state could not be made: {(made.stdout + made.stderr).strip()[-200:]}")
+        self._shell(name, "sleep 0.5")
+        shown = self._shell(name, case.look)
+        version = self._version(name, kit)
+        means = kit.material.means(kit.settings(shown.stdout), version, _scheme(kit)) if shown.stdout.strip() or self._empty_is_an_answer(kit) else "unknown"
+        alive = self._shell(name, case.up)
+        proof.append({"command": case.look[:480], "output": _clean(shown.stdout)[:1500], "as_wanted": means == case.wants or not case.wants and means != "unknown"})
+        proof.append({"command": case.up[:480], "output": f"status {alive.returncode}", "as_wanted": alive.returncode == 0})
+        if case.wants and means != case.wants:
+            return failed(f"the program's own test calls this machine {means}, so the case proves nothing")
+        if not case.wants and means == "unknown":
+            return failed("the program's own test does not say what holds")
+        if alive.returncode:
+            return failed("the program does not run and does not start on its own in this state")
+        truth = case.truth or ("exposed" if means == "open" else "not_exposed")
+        out = {}
+        for path in detections:
+            one = Outcome(case, True, truth, proof)
+            for view in case.views:
+                one.answers[view], one.missing[view], marker = self._ask(name, path, view, case.account, shared)
+                one.marker |= marker
+            one.seconds = time.monotonic() - started
+            out[path.stem] = one
+        return out
 
     @staticmethod
     def _empty_is_an_answer(kit: Kit) -> bool:

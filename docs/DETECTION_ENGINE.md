@@ -182,7 +182,7 @@ These lists of words are no wall. A page can speak to a reader in words that no 
 
 **Versions.** Claims never make a row. The rows come from feeds, and a fixed version in a claim is compared with them. A contradiction goes to a person.
 
-**Builds of other releases** (`front/other_builds.py`, option `--other-builds`). Every version that Debian and Ubuntu ever published of the source package (snapshot.debian.org, Launchpad) is put on every release with a row, and the scanner is asked. Where it calls a build clean that lacks the fix, the release gets a second row for the binary package, from the lowest such build to the version from which on every later one has the fix. Who lacks the fix follows from the rows: a build below the bound of the release it was made for, and one of no release below the bound of the development line.
+**Builds of other releases** (`front/other_builds.py`, option `--other-builds`). Every version that Debian and Ubuntu ever published of the source package (snapshot.debian.org, Launchpad) is put on every release with a row, and the scanner is asked. Where it calls a build clean that lacks the fix, the release gets further rows for the binary package, from the lowest such build to the version from which on every later one has the fix, with gaps for the repaired builds of the releases between. Who lacks the fix follows from the rows: a build below the bound of the release it was made for, and one of no release below the bound of the development line.
 
 | Measured with the 16 detections of the known set that have rows for Debian or Ubuntu, 2026-12-26 | Published versions called clean without the fix |
 | --- | --- |
@@ -288,7 +288,7 @@ decide(documents) -> dict                    # score.json
 
 **Rules between them**
 
-1. The files are the interface. Neither half imports from the other, with one exception: `front/build.py` calls `make_states` and `make_detection`, and `build.dress` and `build.row_tests` give the check its title, severity, quotes, sources and the tests of its rows. Each document names the hash of the one it was made from, and `contracts.chain_problems` finds a mixed set.
+1. The files are the interface. Neither half imports from the other, with one exception: `front/build.py` calls `make_states` and `make_detection`, and `build.dress` and `build.row_tests` give the check its title, severity, quotes, sources and the tests of its rows. The back half calls these two, `pages.quotes_again` (which tells the claims whose quote is gone, and nothing of the text) and `review.write`. Each document names the hash of the one it was made from, and `contracts.chain_problems` finds a mixed set.
 2. The back half never changes a form. A form that cannot be rendered, or a state that contradicts a claim, comes back as a decision with a reason, and the front half opens the flaw again.
 3. The back half never sees the texts of web pages, only quotes in claims. The front half never sees proof, attacks or scores of the same flaw before its form is final.
 4. Versions, epochs and package names in a form come from rows and `programs.yaml` and have `by: code`.

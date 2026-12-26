@@ -170,7 +170,7 @@ def start_options_elsewhere(kit: Kit) -> Iterator[Case]:
             for note, where in (("system.conf", "/etc/systemd/system.conf"), ("system.conf.d", "/etc/systemd/system.conf.d/forge.conf")):
                 yield Case(klass, "environment of the manager", f'{where} has DefaultEnvironment="{name}={value}"',
                            text + f"mkdir -p {where.rsplit('/', 1)[0]}; printf '%s\\n' '[Manager]' 'DefaultEnvironment=\"{name}={value}\"' >> {where}; systemctl daemon-reexec\n" + settled, look,
-                           f"{_enabled(kit.unit)} && systemctl show-environment | grep -qF '{needle}'", note=note)
+                           f"{_enabled(kit.unit)} && systemctl show-environment | grep -qF -- '{needle}'", note=note)
         if "environment-file" in kit.others:
             line = kit.others["environment-file"].replace("%A", args).replace("%N", kit.file_variable).replace("%F", kit.open_file)
             yield Case(klass, "environment file", f"The environment file of the unit has {value}", text + line + "\n" + settled, look, _enabled(kit.unit))

@@ -24,6 +24,7 @@ from ...util import PipelineError, normalize_ws
 from .. import contracts, library, packets
 from ..packets import Answer, Packet
 from . import names, pages
+from .other_builds import is_second
 
 KINDS = ("affected_range", "fixed_version", "flawed_part", "precondition", "default", "safe_when", "how_to_see", "place", "mitigation", "reach")
 WEAKER = ("example", "unclear", "complete")  # the weakest first
@@ -604,7 +605,7 @@ def _numbers(version: str) -> list[int] | None:
 
 
 def _against(version: str, platform: str | None, rows: list[dict[str, Any]]) -> dict[str, Any]:
-    fixed = [r for r in rows if r["status"] == "fixed" and r["fixed"] and "other-build" not in r["id"]]
+    fixed = [r for r in rows if r["status"] == "fixed" and r["fixed"] and not is_second(r)]
     if platform:
         distro, _, release = platform.partition("-")
         mine = [r for r in fixed if r["distro"] == distro and (not release or r["release"] == release or r["release"].split(".")[0] == release)]

@@ -150,6 +150,8 @@ def right_below(scheme: str, fixed: str) -> str:
             if int(parts[i]) > 0 and "-" in before and not re.search(r"[.]el$|[.]el[0-9]+_$", before):
                 parts[i] = str(int(parts[i]) - 1)
                 return "".join(parts)
+    if scheme == "rpm":
+        return below(scheme, fixed).replace("~0", "~0-1") if "-" not in fixed else below(scheme, fixed)
     return below(scheme, fixed)
 
 

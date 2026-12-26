@@ -8,9 +8,9 @@ from provaforge.config import HostPolicy
 from provaforge.forge import contracts, front, packets
 from provaforge.forge.front import chain, cli, manuals, orders, queue, readers, reopen, review
 from provaforge.forge.front.published import Files
-from provaforge.util import read_json, sha256_hex, write_json, write_text
+from provaforge.util import read_json, sha256_hex, write_json
 
-from .captured import CVE, NGINX, REPO, answer, both_readings, find, handed, work  # noqa: F401 (work is a fixture)
+from .captured import CVE, NGINX, REPO, answer, both_readings, change_page, find, handed, work  # noqa: F401 (work is a fixture)
 from .material import NOW, claim, reading
 
 def test_from_the_pages_to_the_form(work):
@@ -183,18 +183,6 @@ def test_a_broken_file_costs_one_flaw_and_not_the_queue(work):
     chain.forge_dir(work, CVE).form.write_text("{", encoding="utf-8")
     entry = queue.entry(work, CVE)
     assert entry["state"] == "failed" and "cannot be read" in entry["reason"]
-
-
-def change_page(work, change):
-    """The page that the condition quotes, fetched again with another text."""
-    layout = chain.WorkDir(work).cve(CVE)
-    bundle = read_json(layout.bundle)
-    inputs = read_json(chain.forge_dir(work, CVE).inputs)
-    url = next(p["url"] for p in inputs["pages"] if p["claims"])
-    item = next(i for i in bundle["items"] if i["url"] == url and i.get("text_file"))
-    path = layout.evidence / item["text_file"]
-    write_text(path, change(path.read_text(encoding="utf-8")))
-    return url
 
 
 def test_a_page_that_changes_opens_the_flaw_again(work):

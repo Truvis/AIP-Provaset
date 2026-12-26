@@ -182,7 +182,7 @@ def _versions(d: dict[str, Any]) -> list[str]:
         if item["agrees"] != "yes":
             out.append(f"- {item['claim']}: {'**contradicts the rows.**' if item['agrees'] == 'no' else 'cannot be compared.'} {_plain(item['note'] or '')}")
     second = rows.get("second_ranges") or {"made": False, "notes": [], "still_clean": []}
-    out += ["", f"Builds of other releases (rows that end in `-other-build`): {'looked at' if second['made'] else '**not looked at**'}."]
+    out += ["", f"Builds of other releases (rows with `-other-build` in their name): {'looked at' if second['made'] else '**not looked at**'}."]
     out += [f"- {_plain(note)}" for note in second["notes"][:12]]
     if second["still_clean"]:
         out.append(f"- **Still called clean although the fix is missing:** {_plain('; '.join(second['still_clean'][:5]))}")
@@ -221,12 +221,15 @@ def _attacked(d: dict[str, Any]) -> list[str]:
         return [*out, "**Nothing yet.** No machine was built and no attack was tried. The check has only been worked out."]
     held = [c["class"] for c in attacks["classes"] if c["status"] == "held"]
     skipped = [c for c in attacks["classes"] if c["status"] == "not_run"]
-    broke = [c["class"] for c in attacks["classes"] if c["status"] not in ("held", "not_run")]
+    broke = [c["class"] for c in attacks["classes"] if c["status"] == "broken"]
+    beside = [c["class"] for c in attacks["classes"] if c["status"] == "does_not_apply"]
     out.append(f"- {len(held)} classes of attacks were tried and the check held: {', '.join(held) or 'none'}")
     if broke:
         out.append(f"- **Not held:** {', '.join(broke)}")
     if skipped:
         out.append(f"- **Not tried, {len(skipped)}:** {', '.join(c['class'] for c in skipped)}")
+    if beside:
+        out.append(f"- Nothing to try in this check: {', '.join(beside)}")
     out.append(f"- Wrong safe answers: {len(score['wrong_safe'])}. Known limits: {score['attacks']['known_limit'] + score['states']['known_limit']}. Wrong alarms: {len(score['wrong_alarms'])}")
     out += [f"  - {'**wrong safe**'}: {w['where']} {_code(w['name'])}, the scanner said {w['answer'].replace('_', ' ')}" for w in score["wrong_safe"][:10]]
     out += [f"  - wrong alarm: {w['where']} {_code(w['name'])}, the scanner said {w['answer'].replace('_', ' ')}" for w in score["wrong_alarms"][:10]]

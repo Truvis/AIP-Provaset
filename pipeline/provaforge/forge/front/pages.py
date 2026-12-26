@@ -97,6 +97,17 @@ def unread(evidence: Evidence) -> list[dict[str, str]]:
     return out
 
 
+def quotes_again(work: Path, cve: str, claims: dict[str, Any]) -> list[str]:
+    """Looks for every quote at its address once more, for the gate. Names the claims whose quote is gone, and nothing of the text."""
+    from . import manuals
+
+    _, given = load(work, cve)
+    texts = {d["url"]: d["text"] for d in [*given, *manuals.load(work / cve / "forge" / "manuals")]}
+    urls = {p["page"]: p["url"] for p in claims["evidence"]["pages"]}
+    return [f"{claim['id']}: its quote is not on page {source['page']}" for claim in claims["claims"] for source in claim["sources"]
+            if find(texts.get(urls[source["page"]], ""), source["quote"]) is None]
+
+
 # --- the passage around a quote ---------------------------------------------------
 
 

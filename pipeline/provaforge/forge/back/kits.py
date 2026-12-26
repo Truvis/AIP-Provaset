@@ -162,3 +162,18 @@ def kit(name: str, material: Material) -> Kit:
     material.prefer = {k: v for k, v in prefer.items() if k in material.keys}
     entry.pop("release", None)
     return Kit(name=name, material=material, **entry)
+
+
+def for_form(form: dict[str, Any]) -> list[Kit]:
+    """The kits of the program that a form names, plain ones first. Empty when the lab has none: the states then stay unproven."""
+    from .machine import slots_of
+    from .material import of_form
+
+    slots, shape_id = slots_of(form), form["shape"]["id"]
+    out = []
+    for name, entry in recipes().items():
+        if entry["program"] == slots.get("program"):
+            made = of_form(shape_id, slots)
+            if made is not None:
+                out.append(kit(name, made))
+    return sorted(out, key=lambda k: bool(k.adds))

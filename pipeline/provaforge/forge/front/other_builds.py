@@ -115,7 +115,7 @@ def second_ranges(rows: list[dict[str, Any]], published: Lists, *, packages: lis
     """
     out = Found()
     source_of, line = source_of or {}, line or {}
-    plain = [copy.deepcopy(r) for r in rows if not r["id"].endswith(MARKS)]
+    plain = [copy.deepcopy(r) for r in rows if not is_second(r)]
     for distro in DISTROS:
         mine = [r for r in plain if r["ecosystem"] == "deb" and r["distro"] == distro]
         if not mine:
@@ -134,7 +134,15 @@ def second_ranges(rows: list[dict[str, Any]], published: Lists, *, packages: lis
     return out
 
 
-MARKS = ("-other-build",)
+MARK = re.compile(r"-other-build(-[0-9]+)?$")
+MAX_RANGES = 5  # for one package on one release. More of them, and one range from the first to the last is used
+
+
+def is_second(row: dict[str, Any]) -> bool:
+    """Whether a row was made here."""
+    return bool(MARK.search(row["id"]))
+
+
 # The fixed version is an update of a release that was out, not a version of the line that later ones come from.
 UPDATE = re.compile(r"[+~]deb[0-9]+u[0-9]|ubuntu[0-9]+\.[0-9]")
 
@@ -267,23 +275,70 @@ def _range(d: _Distro, release: str, wrong: list[Key], before: dict[str, str | N
                 out.notes.append(f"{d.name} {release}: {', '.join(v for _, v in wrong[:3])} lack the fix and sort between builds of this release. No range can hold them.")
                 return []
             low = _lowest(behind)
-    until = next((r for r in d.rows if r["fixed"] == high), None) or main
+    parts = _parts(d, release, low, high, before, source_of)
     if len(carriers) > MAX_PACKAGES:
         out.notes.append(f"{d.name} {release}: {len(carriers)} packages carry the flaw and only the first {MAX_PACKAGES} got a range.")
     rows = []
     for package in carriers[:MAX_PACKAGES]:
-        rows.append({
-            "id": _id(d.name, release, package, len(carriers)), "ecosystem": "deb", "distro": d.name, "release": release, "package": package, "package_kind": "binary",
-            "introduced": low, "fixed": high, "status": "fixed" if high else "unfixed", "source": copy.deepcopy(until["source"]),
-        })
+        for number, (start, end) in enumerate(parts, start=1):
+            until = next((r for r in d.rows if r["fixed"] == end), None) or main
+            rows.append({
+                "id": _id(d.name, release, package, len(carriers), number), "ecosystem": "deb", "distro": d.name, "release": release, "package": package,
+                "package_kind": "binary", "introduced": start, "fixed": end, "status": "fixed" if end else "unfixed", "source": copy.deepcopy(until["source"]),
+            })
     out.notes.append(f"{d.name} {release}: {len(wrong)} published builds without the fix were called clean, from {_lowest([v for _, v in wrong])} to {_highest([v for _, v in wrong])}. "
-                     f"New range from {low} to {high or 'no end'}.")
+                     f"{'New range' if len(parts) == 1 else f'{len(parts)} new ranges'}: {_words(parts)}.")
     return rows
 
 
-def _id(distro: str, release: str, package: str, count: int) -> str:
+def _words(parts: list[tuple[str, str | None]]) -> str:
+    return ", ".join(f"{start} to {end or 'no end'}" for start, end in parts)
+
+
+def _parts(d: _Distro, release: str, low: str, high: str | None, before: dict[str, str | None], source_of: dict[str, str]) -> list[tuple[str, str | None]]:
+    """One range, without the repaired builds of the other releases that lie in it.
+
+    The builds of a newer release from its fix on are left out, up to the next
+    version that anybody published. When a build without the fix sorts between
+    them, the gap ends there: a repaired build that is called affected is seen
+    and checked, a flawed one that is called clean is not.
+    """
+    published = {without_backport(version): (source, homes) for (source, version), homes in d.builds.items()}
+    gaps = []
+    for row in d.rows:
+        bound = row["fixed"]
+        if row["release"] == release or row["status"] != "fixed" or not _less(low, bound) or high is not None and not _less(bound, high):
+            continue
+        own = [v for v, (_, homes) in published.items() if row["release"] in homes and not _less(v, bound)]
+        last = _highest([*own, bound])
+        behind = [v for v in published if _less(last, v)]
+        flawed = [v for v, (source, homes) in published.items() if not _less(v, bound) and _less(v, last) and lacks_the_fix(d, source, v, homes, source_of, before.get(source))]
+        gaps.append((bound, _lowest(flawed) if flawed else _lowest(behind) if behind else None))
+    gaps.sort(key=functools.cmp_to_key(lambda a, b: versions.compare(versions.DEB, a[0], b[0])))
+    parts: list[tuple[str, str | None]] = []
+    start: str | None = low
+    for bound, after in gaps:
+        if start is None:
+            break
+        if _less(start, bound):
+            parts.append((start, bound))
+            start = after
+        elif after is None or _less(start, after):
+            start = after
+    if start is not None and (high is None or _less(start, high)):
+        parts.append((start, high))
+
+    def holds_one(part: tuple[str, str | None]) -> bool:
+        return any(not _less(v, part[0]) and (part[1] is None or _less(v, part[1])) and lacks_the_fix(d, source, v, homes, source_of, before.get(source))
+                   for v, (source, homes) in published.items())
+
+    parts = [part for part in parts if holds_one(part)]
+    return parts if 0 < len(parts) <= MAX_RANGES else [(low, high)]
+
+
+def _id(distro: str, release: str, package: str, count: int, number: int) -> str:
     tail = f"-{package}" if count > 1 else ""
-    return f"{distro}-{release}{tail}"[:51] + MARKS[0]
+    return f"{distro}-{release}{tail}"[:49] + "-other-build" + (f"-{number}" if number > 1 else "")
 
 
 def _placed(rows: list[dict[str, Any]], added: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -297,4 +352,4 @@ def _placed(rows: list[dict[str, Any]], added: list[dict[str, Any]]) -> list[dic
 
 def add(rows: list[dict[str, Any]], found: Found) -> list[dict[str, Any]]:
     """The rows of a flaw with its second ranges. Ranges that were made before are replaced."""
-    return _placed([r for r in rows if not r["id"].endswith(MARKS)], found.rows)
+    return _placed([r for r in rows if not is_second(r)], found.rows)

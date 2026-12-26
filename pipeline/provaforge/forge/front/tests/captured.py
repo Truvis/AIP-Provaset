@@ -14,6 +14,7 @@ from provaforge.config import HostPolicy
 from provaforge.forge import contracts
 from provaforge.forge.front import chain, readers
 from provaforge.scope import load_scope
+from provaforge.util import read_json, write_text
 
 from .material import claim, reading
 
@@ -72,3 +73,15 @@ def handed(work):
     for label, output in zip("ab", both_readings(work)):
         answer(folder.packets / f"reading-{label}", output)
     return way
+
+
+def change_page(work, change):
+    """The page that the condition quotes, fetched again with another text."""
+    layout = chain.WorkDir(work).cve(CVE)
+    bundle = read_json(layout.bundle)
+    inputs = read_json(chain.forge_dir(work, CVE).inputs)
+    url = next(p["url"] for p in inputs["pages"] if p["claims"])
+    item = next(i for i in bundle["items"] if i["url"] == url and i.get("text_file"))
+    path = layout.evidence / item["text_file"]
+    write_text(path, change(path.read_text(encoding="utf-8")))
+    return url

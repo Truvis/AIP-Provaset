@@ -34,6 +34,7 @@ class Case:
     truth_by: str = "The program's own test command with the same arguments."
     limit: str | None = None
     note: str = ""
+    light: bool = False  # changes the text of the main file only, so many such cases can share a container
 
     @property
     def id(self) -> str:
