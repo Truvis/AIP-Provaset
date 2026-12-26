@@ -822,7 +822,7 @@ func moveAbout(l core.MovementLine) string {
 	switch {
 	case len(l.Machines) > 0 && l.MachineCount <= 2:
 		about = append([]string{enumerate(shortNames(l.Machines))}, about...)
-	case l.MachineCount > 0:
+	case l.MachineCount > 1 || l.MachineCount == 1 && len(about) > 0: // "1 new on a machine" says the rest
 		about = append(about, count(l.MachineCount, "machine", "machines"))
 	}
 	if !l.Until.IsZero() {
