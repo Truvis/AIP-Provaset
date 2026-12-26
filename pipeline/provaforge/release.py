@@ -17,20 +17,22 @@ release, and so does one of tier draft. For development, allow_unreviewed
 lifts the first rule and only the first, and only for a signing key whose id
 starts with "dev-".
 
-Bundles (SPEC section 7.1) cannot be reviewed row by row. They are taken from
-"provaforge bundle" with the name of a person who approved the batch and the
-sha256 of the change report that person read. The report is made again here
-from the files, and nothing is signed unless it is the same to the byte and its
-gate is open. Whether that is enough for a real release is not decided
-(docs/COVERAGE.md section 1), so an index with bundles is signed with a
-development key only.
+Bundles (SPEC section 7.1) cannot be reviewed row by row. One person looks at the
+summary of the changes, and that is enough for a release (docs/COVERAGE.md
+section 1). The person's approval is a file that "provaforge approve" writes and
+that is merged: <content>/approvals/<id>/approval.json, beside the change report
+it is about. The report is made again here from the files, and nothing is
+released unless it is the same to the byte. signing.py then checks every bundle
+against the approvals once more, by itself. No option names a person. With
+allow_unreviewed and a development key a batch that nobody has approved goes
+through, and the index then names nobody.
 """
 
 from __future__ import annotations
 
 import json
 import os
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -39,8 +41,9 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from . import config, platforms, schemas, signing, taxonomy, versions
 from .assemble import find_provaset, run_provaset
 from .bundles import files as bundle_files
+from .bundles import manifest as bundle_manifest
 from .bundles import report as bundle_report
-from .bundles.build import MANIFEST, MANIFEST_FORMAT, REPORT
+from .bundles.build import MANIFEST, REPORT
 from .bundles.model import FIXED, SUBSCRIPTION, UNFIXED, FeedError
 from .feeds import BINARY
 from .signing import (
@@ -67,24 +70,21 @@ from .util import (
     write_bytes_atomic,
 )
 
-DEFAULT_EXPIRES_DAYS = 14
-DEFAULT_MIN_ENGINE = "0.1.0"
-# The first engine that reads an index of schema version 1.1.
-MIN_ENGINE_11 = "0.2.0"
-# The first engine that knows labels, rows files of version 1.1, the vendor of a
-# package and an index of version 1.2. It takes a revoked detection back without
-# the rows of the feeds.
-MIN_ENGINE_12 = "0.3.0"
-# The first engine that reads rows files of version 1.2.
-MIN_ENGINE_BOTH = "0.4.0"
+DEFAULT_EXPIRES_DAYS = signing.VALID_DAYS
+# The step that signs knows these four and takes no other: a new one is added in signing.py.
+#   DEFAULT_MIN_ENGINE  the first engine of all
+#   MIN_ENGINE_11       the first one that reads an index of schema version 1.1
+#   MIN_ENGINE_12       the first one that knows labels, rows files of version 1.1, the vendor of a package and an index
+#                       of version 1.2. It takes a revoked detection back without the rows of the feeds
+#   MIN_ENGINE_BOTH     the first one that reads rows files of version 1.2
+DEFAULT_MIN_ENGINE, MIN_ENGINE_11, MIN_ENGINE_12, MIN_ENGINE_BOTH = signing.ENGINES
 # What a detection can ask for that engine 0.2.0 knows. Any other word needs 0.3.0.
 _OLD_FACTS = frozenset("unit listeners sshd nginx kv file sysctl proc product kernel kmod ini directives httpd xmlconf php jsonconf yamlconf".split())
 _OLD_FORMATS = frozenset("space equals samba grafana airflow redis postfix squid tomcat-server tomcat-web imagemagick activemq docker mongod".split())
 MAX_SIGNATURE_BYTES = 16 * 1024
-# One release an hour for a hundred years stays below this. A higher number in
-# an earlier index is a mistake or an attack: scanners never accept a lower
-# one again, so signing its successor would end all updates.
-MAX_PLAUSIBLE_VERSION = 1_000_000
+# A higher number in an earlier index is a mistake or an attack: scanners never
+# accept a lower one again, so signing its successor would end all updates.
+MAX_PLAUSIBLE_VERSION = signing.MAX_PLAUSIBLE_VERSION
 
 
 # --- keys -----------------------------------------------------------------------
@@ -282,62 +282,82 @@ def _row_key(row: dict[str, str]) -> tuple[str, ...]:
     return tuple(row.get(key, "") for key in ("id", "distro", "release", "package", "module"))
 
 
-def _take_bundles(
-    directory: Path, content: Path, previous: dict[str, Any], approved_by: str, report_sha256: str, *, unapproved: bool = False,
-) -> list[dict[str, Any]]:
-    """The index entries of a directory made by "provaforge bundle", after checking that it is what was approved.
+def read_batch(
+    directory: Path, in_use: Path, bundles_in_use: list[dict[str, Any]], *, today: date, oldest: int | None = None, same_release: bool = False,
+) -> tuple[dict[str, Any], bytes, list[str]]:
+    """(manifest, change report, reasons why the gate is closed) of a directory made by "provaforge bundle".
 
-    An entry whose file did not change keeps the approval it has. Every other
-    one gets the given name and report.
+    The report is made again from the files and has to be the same to the byte,
+    and it has to compare with bundles_in_use, whose files are in in_use. So
+    whoever reads it, reads about exactly these files. Used by the person's step,
+    by the offer and by the release.
 
-    unapproved is for a lab: nobody has read the report, no name is given, and
-    the index names none. Every other check is the same, the gate included.
+    The job that made the directory ran on what others wrote. Everything in its
+    manifest that gets into the report is checked first (bundles/manifest.py).
+    oldest is how many days old the batch may be. same_release wants the index in
+    in_use to be the very one that the batch was compared with, and not only one
+    with the same version data.
     """
     directory = Path(directory)
-    name = " ".join(approved_by.split())
-    nobody = unapproved and not name and not report_sha256
-    if not nobody and (not name or schemas.schema_errors(schemas.INDEX_REF + "#/$defs/person", name)):
-        raise PipelineError("--bundles needs --batch-approved-by with the name of the person who read the change report")
     try:
         manifest = read_json(directory / MANIFEST)
         text = (directory / REPORT).read_bytes()
-        if manifest["format"] != MANIFEST_FORMAT:
-            raise ValueError(f"format {manifest['format']!r} is not known")
-        entries = manifest["bundles"]
-        compared_with = manifest["previous"]
-    except (OSError, ValueError, KeyError, TypeError) as exc:
+        bundle_manifest.check_form(manifest)
+    except (OSError, ValueError) as exc:
         raise PipelineError(f"{directory} was not made by provaforge bundle: {type(exc).__name__}: {exc}") from None
-    if not nobody and (not report_sha256 or sha256_hex(text) != report_sha256.strip().lower()):
-        raise PipelineError(
-            f"--batch-report has to be the sha256 of {directory / REPORT}, the change report that was read. "
-            "The file has another digest than the one given, so it is not the report that was approved."
-        )
-    if (compared_with or {}).get("index_sha256") != previous["sha256"]:
-        raise PipelineError(f"the change report compares with another index than the one in {content}. Run provaforge bundle again and read the new report")
-    if (compared_with or {"bundles": []})["bundles"] != previous["bundles"]:
-        raise PipelineError(f"{directory / MANIFEST} lists other bundles in use than the index in {content}")
+    entries, compared_with = manifest["bundles"], manifest["previous"]
+    if (compared_with or {"bundles": []})["bundles"] != bundles_in_use:
+        raise PipelineError(f"the change report compares with other version data than the one in {in_use}. Run provaforge bundle again, and read and approve the new report")
     for entry in entries:
         errors = schemas.schema_errors(schemas.INDEX_REF + "#/$defs/bundle", entry)
         if errors or entry["path"] != bundle_path(entry):
             raise PipelineError(f"{directory / MANIFEST}: a bundle entry is not valid: {errors[0] if errors else entry['path']}")
+    index = Path(in_use) / INDEX_FILE
+    raw = index.read_bytes() if index.is_file() else None
     try:
-        again, stops = bundle_report.make(manifest, directory, content if compared_with else None)
+        if wrong := bundle_manifest.problems(manifest, directory, raw, today=today, oldest=oldest, same_release=same_release):
+            raise PipelineError(f"{directory / MANIFEST} is not what provaforge bundle writes: " + "; ".join(wrong[:5]))
+        again, stops = bundle_report.make(manifest, directory, in_use if compared_with else None)
         for entry in entries:
-            if entry["kind"] == "meta":
-                bundle_files.read_meta(directory, entry)
-            elif entry["kind"] == "signals":
-                bundle_files.read_signals(directory, entry)
+            if entry["kind"] != "rows":  # the report does not open one that did not change
+                bundle_files.head(directory, entry)
     except FeedError as exc:
         raise PipelineError(f"the bundles in {directory} cannot be used: {exc}") from None
     if again != text:
-        raise PipelineError(f"the files in {directory} are not the ones that {REPORT} describes. Something changed after the report was made. Run provaforge bundle again")
-    if stops:
+        raise PipelineError(f"the files in {directory} are not the ones that {REPORT} describes. Something changed after the report was made, a file or this program itself. Run provaforge bundle again")
+    return manifest, text, stops
+
+
+def _take_bundles(directory: Path, content: Path, previous: dict[str, Any], *, unapproved: bool, now: datetime) -> list[dict[str, Any]]:
+    """The index entries of a directory made by "provaforge bundle", after checking that it is what a person approved.
+
+    An entry whose file did not change keeps the approval it has. Every other
+    one gets the approval of this report, which stands in content/approvals.
+
+    unapproved is for a lab: when nobody has approved the report, the index
+    names nobody. Every other check is the same, the gate included.
+    """
+    manifest, text, stops = read_batch(directory, content, previous["bundles"], today=now.date())
+    digest = sha256_hex(text)
+    try:
+        approval = signing.find_approval(content, digest, now)
+    except signing.SigningError as exc:
+        raise PipelineError(str(exc)) from None
+    if approval is None and not unapproved:
+        others = [f"{a['approved_by']} on {a['approved_on']}" for a in signing.waiting(content, previous["bundles"], previous["content_version"], now)]
+        raise PipelineError(
+            f"nobody has approved the change report of {directory}: there is no {signing.approval_dir(content, digest) / signing.APPROVAL_FILE}. "
+            "One person reads the report and runs provaforge approve, and the file that it writes is merged."
+            + (f" There is an approval by {', '.join(others)} for another report. It holds for the files of that report only." if others else "")
+        )
+    if approval is None and stops:
         raise PipelineError("the gate of the change report is closed: " + "; ".join(stops) + ". Find out why. When it is right, run provaforge bundle with --accept-move")
     known = {(e["path"], e["sha256"]): e.get("batch") for e in previous["bundles"]}
+    batch = {"approved_by": approval["approved_by"], "report_sha256": digest} if approval else None
     out = []
-    for entry in entries:
-        batch = known.get((entry["path"], entry["sha256"])) or (None if nobody else {"approved_by": name, "report_sha256": sha256_hex(text)})
-        out.append({**{k: v for k, v in entry.items() if k != "batch"}, **({"batch": batch} if batch else {})})
+    for entry in manifest["bundles"]:
+        mine = known.get((entry["path"], entry["sha256"])) or batch
+        out.append({**{k: v for k, v in entry.items() if k != "batch"}, **({"batch": mine} if mine else {})})
     return out
 
 
@@ -435,8 +455,6 @@ def release(
     pending: Path | None = None,
     index_out: Path | None = None,
     bundles: Path | None = None,
-    batch_approved_by: str = "",
-    batch_report: str = "",
     drop_bundles: list[str] | None = None,
     revoke_rows: list[str] | None = None,
     unrevoke_rows: list[str] | None = None,
@@ -462,19 +480,21 @@ def release(
     and are not merged yet. Its version counts and its revocations are kept,
     so two runs never sign two indexes with one version.
 
-    index_out writes the finished, unsigned index to that file and changes
-    nothing in content. No key is needed: signing.py signs the file.
+    index_out writes the finished, unsigned index to that file, the bundles it
+    names beside it, and changes nothing in content. No key is needed:
+    signing.py signs the file.
 
     allow_unreviewed lifts the reviewer rule for development. It is refused
     for a key whose id does not start with "dev-". With such a key the scanner
     binary may be missing. With any other key it may not.
 
     bundles is a directory made by "provaforge bundle". Its files replace all
-    bundles in use, after batch_approved_by and batch_report (the sha256 of its
-    change report) were checked. With allow_unreviewed both may be missing, and
+    bundles in use, when a person has approved its change report in
+    content/approvals. With allow_unreviewed the approval may be missing, and
     the index then names nobody. Without bundles those of the index in use
-    stay, except those in drop_bundles. revoke_rows and unrevoke_rows change
-    the list of single rows that are taken back.
+    stay with the approvals they have, except those in drop_bundles.
+    revoke_rows and unrevoke_rows change the list of single rows that are
+    taken back.
     """
     content = Path(content)
     if key is None and index_out is None:
@@ -534,8 +554,8 @@ def release(
     if pending is not None:
         waiting = _previous(Path(pending), trusted, accept_unverified_previous)
         pending_version, pending_revoked = waiting["content_version"], waiting["revoked"]
-        earlier_indexes.append(waiting)
         if pending_version > previous_version:
+            earlier_indexes.append(waiting)
             kept = [i for i in pending_revoked if i not in revoked]
             if kept:
                 info(f"release: {', '.join(kept)} is revoked by the pending index and stays revoked")
@@ -573,6 +593,7 @@ def release(
             row = parse_row(f"{entry['id']}/{entry['row']}")
             taken_back[_row_key(row)] = row
 
+    moment = now or utc_now()
     in_use = previous["bundles"]
     unknown = [path for path in drop_bundles or [] if path not in {e["path"] for e in in_use}]
     if unknown:
@@ -580,29 +601,33 @@ def release(
     if bundles is not None:
         if drop_bundles:
             raise PipelineError("--drop-bundle takes a bundle out of the index in use. With --bundles, leave it out when they are made")
-        listed = _take_bundles(bundles, content, previous, batch_approved_by, batch_report, unapproved=allow_unreviewed)
+        listed = _take_bundles(bundles, content, previous, unapproved=allow_unreviewed, now=moment)
     else:
-        if batch_approved_by or batch_report:
-            raise PipelineError("--batch-approved-by and --batch-report belong to --bundles")
         listed = [e for e in in_use if e["path"] not in (drop_bundles or [])]
         _check_in_place(content, listed)
-    if listed and not development:
-        named = f"key id {key.key_id!r} does not start with {DEV_KEY_PREFIX!r}" if key else "an index for a separate signing step has no key id yet"
-        raise PipelineError(
-            f"an index with row bundles is signed with a development key only: {named}. "
-            "Whether a batch review is enough for a real release is an open decision of the product owner (docs/COVERAGE.md section 1)."
-        )
+        if left := signing.waiting(content, in_use, previous["content_version"], moment):
+            loud_warning(
+                f"release: the version data that {left[-1]['approved_by']} approved on {left[-1]['approved_on']} is NOT in this release. Name its directory with --bundles. "
+                "After this release it needs a new approval, because an approval holds for the next release only."
+            )
+    # What the signing step will refuse is refused here already, with the same words.
+    unapproved = signing.batch_problems(listed, in_use, content, version=previous["content_version"], required=not (development and allow_unreviewed), dropped=drop_bundles, now=moment)
+    if unapproved:
+        raise PipelineError("release refused, nothing was written. The version data is not what a person approved:\n  " + "\n  ".join(dict.fromkeys(unapproved)))
     if listed:
         approvers = sorted({e["batch"]["approved_by"] for e in listed if e.get("batch")})
-        loud_warning(
-            f"release: {len(listed)} bundles with feed data are in this index. Nobody reviewed their rows one by one: batch review by {', '.join(approvers) or 'nobody'}. "
-            f"The index is signed with development key {key.key_id if key else ''!r}. Never serve it to a scanner outside your own lab."
-        )
+        said = f"release: {len(listed)} bundles with feed data are in this index. Nobody reviewed their rows one by one: batch review by {', '.join(approvers) or 'nobody'}."
+        if development:
+            loud_warning(f"{said} The index is signed with development key {key.key_id if key else ''!r}. Never serve it to a scanner outside your own lab.")
+        else:
+            info(said)
 
-    moment = now or utc_now()
     ahead = [f"{e['path']} ({e['feed_time']})" for e in listed if parse_rfc3339(e["feed_time"]) > moment]
     if ahead:
         raise PipelineError(f"the data of {', '.join(ahead)} is from the future. Scanners refuse such a bundle, and one that did not would refuse every correct file after it. Look at the clock of this machine and at the feed")
+
+    if (made := previous.get("generated_at")) and parse_rfc3339(made) > moment:
+        raise PipelineError(f"the release in use was made at {made}, and the clock of this machine says {rfc3339(moment)}. An index is never older than the one before it. Set the clock right")
 
     outdated = _outdated(content, entries, Path(bundles) if bundles is not None else content, listed, set(taken_back))
     if outdated:
@@ -643,6 +668,8 @@ def release(
         raise PipelineError(f"the index is {len(index_bytes)} bytes, over the cap of {config.MAX_INDEX_BYTES}")
 
     if index_out is not None:
+        for entry in listed:
+            write_bytes_atomic(Path(index_out).parent / entry["path"], (where / entry["path"]).read_bytes())
         write_bytes_atomic(Path(index_out), index_bytes)
     else:
         assert key is not None

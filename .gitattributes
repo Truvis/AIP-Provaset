@@ -1,0 +1,5 @@
+# What is signed and approved is covered byte by byte. git does not change line ends in it, also on a machine that is set
+# up to do so (core.autocrlf on Windows). Files that are written for people there are fine with either end.
+/content/** -text
+/schema/** -text
+/pipeline/provaforge/data/** -text

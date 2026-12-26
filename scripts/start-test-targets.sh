@@ -69,6 +69,7 @@ need_install
 # let_console_in <name> adds the key of the console, when there is one.
 let_console_in() {
     [ -s "$DATA_DIR/test-targets/console-key.pub" ] || return 0
+    # shellcheck disable=SC2016 # the shell in the container expands it
     printf 'restrict %s\n' "$(cut -d' ' -f1,2 "$DATA_DIR/test-targets/console-key.pub")" |
         dk exec -i "$TARGETS_PREFIX-$1" sh -c 'f=/home/provaset/.ssh/authorized_keys; grep "provaset-scan$" $f >$f.new; cat >>$f.new; chmod 644 $f.new; mv $f.new $f'
 }

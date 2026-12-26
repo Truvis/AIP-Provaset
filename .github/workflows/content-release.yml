@@ -1,45 +1,50 @@
-# Rebuild and sign the content index after reviewed detections reach the
-# default branch, and offer the result as a pull request.
+# Rebuild and sign the content index after reviewed detections or approved
+# version data reach the default branch, and offer the result as a pull request.
 #
 # Flow:
-#   1. A person merges a detection change into the default branch. Every
-#      detection must name its reviewer, or nothing is released.
+#   1. A person merges a detection change or the approval of version data into
+#      the default branch. Every detection must name its reviewer, and every
+#      file of version data needs its approval, or nothing is released.
 #   2. The "index" job lints the content and builds the next index. It has no
-#      secret and a read-only token. It runs the pipeline and its packages.
+#      secret and a read-only token. It runs the pipeline and its packages. The
+#      files of version data come from the branches version-data/next and
+#      content-live, because the default branch does not hold them.
 #   3. The "sign" job has the key and little else: a checkout, Python and the
 #      cryptography package, pinned by hash. It compares the index with the
 #      reviewed files before it signs (pipeline/provaforge/signing.py). An id
-#      that the index newly revokes must be one that a person typed in.
+#      that the index newly revokes must be one that a person typed in. Who
+#      approved which file of version data is read from content/approvals of the
+#      reviewed checkout, and never from what the "index" job says. The version
+#      has to be the next one, and an approved batch may not be left out unless
+#      the person who started the run said so.
 #   4. The "publish" job has a token that can write and no key. It checks the
 #      signed index with the scanner against the public keys in content/keys,
 #      pushes it to the branch content-release/next and opens a pull request,
 #      or updates the one that is already open.
-#   5. A person merges that pull request. Scanners pick the release up at
-#      their next pull.
+#   5. A person merges that pull request. The workflow content-deliver then puts
+#      the release on the branch content-live, where scanners pick it up at their
+#      next pull.
 #
 # It does nothing unless the repository variable PROVAFORGE_RELEASE_ENABLED is
 # "true". Set it after the settings in docs/RUNBOOK.md section 1 are in place.
 #
 # Started by hand it does the same. Use that to refresh the expiry when no
-# detection changed, and to revoke a detection (the "revoke" input).
+# detection changed, to revoke a detection (the "revoke" input), and to take a
+# file of version data out (the "drop_bundles" input).
 #
 # Each signed index has its own version. A release that is signed and not
 # merged yet is on content-release/next, and the next index goes above it.
 # Two indexes with one version would make scanners refuse the second one.
 #
 # Guards against a loop:
-#   - The trigger watches content/detections/** and content/platforms.json on
-#     the default branch only. The release pull request changes
-#     content/index.json and content/index.json.sig, which are neither, so
-#     merging it does not start this workflow.
+#   - The trigger watches content/detections/**, content/platforms.json and the
+#     approvals on the default branch only. The release pull request changes
+#     content/index.json and content/index.json.sig, which are none of these,
+#     so merging it does not start this workflow.
 #   - A step fails the run if the release changed any other file.
 #   - The jobs run on the default branch only and never for a push made by
 #     the Actions bot.
 #   - Runs are serialised, and there is one rolling release branch.
-#
-# Row bundles do not go through this workflow. An index that lists any is
-# signed with a development key only, and signing.py refuses it here, until the
-# owner has decided about the batch review (docs/COVERAGE.md section 1).
 #
 # Setup (docs/RUNBOOK.md section 1): the PROVAFORGE_SIGNING_KEY secret, the
 # matching public key committed as content/keys/<key id>.json, and the
@@ -59,6 +64,7 @@ on:
     paths:
       - "content/detections/**"
       - "content/platforms.json"
+      - "content/approvals/*/approval.json"
   workflow_dispatch:
     inputs:
       revoke:
@@ -69,6 +75,14 @@ on:
         description: "Detection ids to take off the revoked list, separated by spaces"
         type: string
         default: ""
+      drop_bundles:
+        description: "Files of version data to take out, separated by spaces, for example rows/debian-12.jsonl.gz (docs/RUNBOOK.md section 3.7). An approved batch that waits stays out, and needs a new approval afterwards"
+        type: string
+        default: ""
+      skip_version_data:
+        description: "Release without an approved batch that is waiting. The version data in use stays, and the batch needs a new approval afterwards"
+        type: boolean
+        default: false
       accept_unverified_previous:
         description: "After an emergency key change only: continue from an index whose key was removed (docs/RUNBOOK.md section 4.2)"
         type: boolean
@@ -103,11 +117,12 @@ jobs:
 
       # The inputs reach the shell through the environment and are checked
       # before use. They are never pasted into a script.
-      - name: Check the revoke and unrevoke inputs
+      - name: Check the inputs
         id: revoke
         env:
           IN_REVOKE: ${{ inputs.revoke }}
           IN_UNREVOKE: ${{ inputs.unrevoke }}
+          IN_DROP: ${{ inputs.drop_bundles }}
         run: |
           set -f
           checked() {
@@ -122,8 +137,18 @@ jobs:
           }
           revoke="$(checked "$IN_REVOKE")"
           unrevoke="$(checked "$IN_UNREVOKE")"
-          echo "ids=$revoke" >> "$GITHUB_OUTPUT"
-          echo "unrevoke_ids=$unrevoke" >> "$GITHUB_OUTPUT"
+          drop=""
+          for path in $IN_DROP; do
+            if ! printf '%s' "$path" | grep -Eq '^(rows/[a-z0-9-]{1,32}-[A-Za-z0-9.]{1,32}\.jsonl\.gz|meta/[0-9]{4}\.jsonl\.gz|signals\.json\.gz)$'; then
+              echo "::error::not a file of version data: rejected" >&2; exit 1
+            fi
+            drop="$drop $path"
+          done
+          {
+            echo "ids=$revoke"
+            echo "unrevoke_ids=$unrevoke"
+            echo "drop=${drop# }"
+          } >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-go@4dc6199c7b1a012772edbd06daecab0f50c9053c # v6.1.0
         with:
@@ -156,27 +181,38 @@ jobs:
             echo "no release is pending"
           fi
 
+      # The default branch does not hold the files of version data. Those in use
+      # are taken from content-live by the digests in the signed index, and a new
+      # batch from version-data/next when a person has approved it. The branches
+      # are the ones that the checkout has fetched, so no login is needed.
+      - name: Get the version data
+        env:
+          PYTHONPATH: pipeline
+          WITHOUT: ${{ inputs.skip_version_data || inputs.drop_bundles != '' }}
+        run: |
+          if [ "$WITHOUT" = "true" ]; then
+            python -m provaforge.cli collect --no-fetch
+          else
+            python -m provaforge.cli collect --no-fetch --out "$RUNNER_TEMP/batch"
+          fi
+
       - name: Build the next index, unsigned
         env:
           REVOKE_IDS: ${{ steps.revoke.outputs.ids }}
           UNREVOKE_IDS: ${{ steps.revoke.outputs.unrevoke_ids }}
+          DROP_PATHS: ${{ steps.revoke.outputs.drop }}
           ACCEPT: ${{ inputs.accept_unverified_previous && '--accept-unverified-previous' || '' }}
         run: |
-          make content-release-index INDEX_OUT="$RUNNER_TEMP/unsigned/index.json" PENDING="$RUNNER_TEMP/pending" \
-            REVOKE="$REVOKE_IDS" UNREVOKE="$UNREVOKE_IDS" RELEASE_ARGS="$ACCEPT"
+          batch=""
+          if [ -f "$RUNNER_TEMP/batch/manifest.json" ]; then batch="$RUNNER_TEMP/batch"; fi
+          make content-release-index INDEX_OUT="$RUNNER_TEMP/unsigned/index.json" PENDING="$RUNNER_TEMP/pending" BATCH="$batch" \
+            REVOKE="$REVOKE_IDS" UNREVOKE="$UNREVOKE_IDS" DROP_BUNDLES="$DROP_PATHS" RELEASE_ARGS="$ACCEPT"
 
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: unsigned-index
-          path: ${{ runner.temp }}/unsigned/index.json
+          path: ${{ runner.temp }}/unsigned   # index.json, and beside it the files of version data that it names
           if-no-files-found: error
-          retention-days: 7
-      # The signer checks the signature of this one before it believes it.
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
-        with:
-          name: pending-index
-          path: ${{ runner.temp }}/pending
-          if-no-files-found: ignore
           retention-days: 7
 
   # The only job that can read the key. It runs three things that are not in
@@ -208,6 +244,18 @@ jobs:
         if: steps.key.outputs.present == 'true'
         with:
           persist-credentials: false
+          fetch-depth: 0   # every branch: the next step reads the release branch
+      # A release that is signed and not merged yet. This job reads it itself. The
+      # index job could hand over an older one, whose revocations were taken back
+      # since, and its signature would be good.
+      - name: Read the pending release
+        if: steps.key.outputs.present == 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/earlier"
+          if git rev-parse --verify --quiet "refs/remotes/origin/$RELEASE_BRANCH" > /dev/null; then
+            git show "refs/remotes/origin/$RELEASE_BRANCH:content/index.json" > "$RUNNER_TEMP/earlier/index.json"
+            git show "refs/remotes/origin/$RELEASE_BRANCH:content/index.json.sig" > "$RUNNER_TEMP/earlier/index.json.sig"
+          fi
       - uses: actions/setup-python@83679a892e2d95755f2dac6acb0bfd1e9ac5d548 # v6.1.0
         if: steps.key.outputs.present == 'true'
         with:
@@ -221,17 +269,12 @@ jobs:
         with:
           name: unsigned-index
           path: ${{ runner.temp }}/unsigned
-      # By pattern, because there is none when no release is pending.
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
-        if: steps.key.outputs.present == 'true'
-        with:
-          pattern: pending-index
-          merge-multiple: true
-          path: ${{ runner.temp }}/earlier
 
       # The only step that uses the key. The program compares the index with
       # the reviewed files in this checkout first, and it refuses a key whose
-      # public half is not committed in content/keys.
+      # public half is not committed in content/keys. The files of version data
+      # come from the other job. They count only by their digests, which have to
+      # stand in an approval in content/approvals of this checkout.
       - name: Check and sign the index
         if: steps.key.outputs.present == 'true'
         env:
@@ -239,10 +282,12 @@ jobs:
           PYTHONPATH: pipeline
           IN_REVOKE: ${{ inputs.revoke }}
           IN_UNREVOKE: ${{ inputs.unrevoke }}
+          IN_DROP: ${{ inputs.drop_bundles }}
+          SKIP: ${{ (inputs.skip_version_data || inputs.drop_bundles != '') && '--skip-version-data' || '' }}
           ACCEPT: ${{ inputs.accept_unverified_previous && '--accept-unverified-previous' || '' }}
         run: |
-          python -m provaforge.signing --index "$RUNNER_TEMP/unsigned/index.json" --content content \
-            --pending "$RUNNER_TEMP/earlier" --revoke "$IN_REVOKE" --unrevoke "$IN_UNREVOKE" $ACCEPT
+          python -m provaforge.signing --index "$RUNNER_TEMP/unsigned/index.json" --content content --bundles "$RUNNER_TEMP/unsigned" \
+            --pending "$RUNNER_TEMP/earlier" --revoke "$IN_REVOKE" --unrevoke "$IN_UNREVOKE" --drop-bundle "$IN_DROP" $SKIP $ACCEPT
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: steps.key.outputs.present == 'true'
         with:
@@ -279,10 +324,19 @@ jobs:
         with:
           name: signed-index
           path: ${{ runner.temp }}/signed
-      - name: Take the two files over
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: unsigned-index
+          path: ${{ runner.temp }}/unsigned
+      # The files of version data are for the check below. Git ignores them, and
+      # the pull request does not hold them.
+      - name: Take the files over
         run: |
           for name in index.json index.json.sig; do
             cp "$RUNNER_TEMP/signed/$name" "content/$name"
+          done
+          for part in rows meta signals.json.gz; do
+            if [ -e "$RUNNER_TEMP/unsigned/$part" ]; then cp -R "$RUNNER_TEMP/unsigned/$part" content/; fi
           done
 
       - name: Refuse a release that changed anything but the index
@@ -303,7 +357,10 @@ jobs:
       - name: Verify the new index with the scanner
         run: |
           bin/provaset content pull --source content --trust content/keys --state "$RUNNER_TEMP/provaset-state"
-          bin/provaset content status --state "$RUNNER_TEMP/provaset-state"
+          bin/provaset content status --state "$RUNNER_TEMP/provaset-state" | tee "$RUNNER_TEMP/status.json"
+          # A scanner goes on without a file, or a line of one, that it cannot use. A release does not.
+          jq -e '[.active.bundles[]? | select(.status != "current" or .skipped != null)] == []' "$RUNNER_TEMP/status.json" > /dev/null \
+            || { echo "::error::the scanner does not take every file of version data in this release"; exit 1; }
 
       - name: Push the release branch and open the pull request
         env:
@@ -325,17 +382,21 @@ jobs:
           git commit -m "content: release index version $version"
           git push --force origin "$RELEASE_BRANCH"
 
-          open="$(gh pr list --head "$RELEASE_BRANCH" --base "$DEFAULT_BRANCH" --state open --json number --jq 'length')"
+          # Anybody can open one from a branch with this name in a fork. Only ours counts.
+          open="$(gh pr list --head "$RELEASE_BRANCH" --base "$DEFAULT_BRANCH" --state open --limit 1000 \
+            --json number,isCrossRepository --jq '[.[] | select(.isCrossRepository | not)] | length')"
           if [ "$open" = "0" ]; then
             {
               echo "Signed content index, version $version, built from $GITHUB_SHA."
               echo
               echo "This pull request changes content/index.json and content/index.json.sig only."
-              echo "Scanners accept the new content at their next pull after it is merged."
+              echo "After it is merged, the workflow content-deliver puts the release where scanners pull it."
               echo
               echo "Before merging:"
+              echo "- The branch is $RELEASE_BRANCH of this repository and not of a fork."
               echo "- The detections named in the index are the ones that were reviewed."
               echo "- No entry disappeared and no id was revoked unless that was intended."
+              echo "- Version data under \"bundles\" names the person who approved it. The approvals are in content/approvals."
               echo
               echo "Do not edit either file by hand. The signature covers the exact bytes of the index."
             } > "$RUNNER_TEMP/pr-body.md"

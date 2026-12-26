@@ -162,7 +162,7 @@ A finding is closed only when a scan has seen that the flaw is gone. A machine t
 scripts/get-version-data.sh
 ```
 
-**This data is for tests.** A program made it, no person has approved it, and whether it may be used for more is not decided. Every page and report says so.
+**This data is for tests.** A program made it on your machine and no person has approved it. Every page and report says so. Version data for real use comes with a signed release: there one person has looked at the summary of its changes, and pages and reports name that person.
 
 ## 6. Many machines at once
 

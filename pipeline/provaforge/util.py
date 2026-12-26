@@ -115,7 +115,8 @@ def write_bytes_atomic(path: Path, data: bytes, mode: int = 0o644) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp_name = tempfile.mkstemp(prefix=".provaforge-", dir=str(path.parent))
     try:
-        os.fchmod(fd, mode)
+        if hasattr(os, "fchmod"):  # Windows has no modes
+            os.fchmod(fd, mode)
         with os.fdopen(fd, "wb") as handle:
             handle.write(data)
         os.replace(tmp_name, path)

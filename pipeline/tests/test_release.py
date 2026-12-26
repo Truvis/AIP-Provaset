@@ -425,7 +425,7 @@ def test_an_index_is_built_in_one_place_and_signed_in_another(content, tmp_path)
     assert code == 2 and f"{CVES[0]} is newly revoked, and --revoke does not name it" in err and tree(content) == before
     code, out, err = _python("-m", "provaforge.signing", "--index", unsigned, "--content", content, "--revoke", f" {CVES[0]} ", env=env)
     assert code == 0, err
-    assert json.loads(out) == {"content_version": 2, "entries": 1, "revoked": [CVES[0]], "withdrawn": [], "key_id": "release-2026"}
+    assert json.loads(out) == {"content_version": 2, "entries": 1, "revoked": [CVES[0]], "withdrawn": [], "bundles": 0, "batches_approved_by": [], "key_id": "release-2026"}
     after = tree(content)
     assert after["index.json"] == unsigned.read_bytes()
     assert check_index(after["index.json"], after["index.json.sig"], [PROD.public_document()]) == "ok"
@@ -446,7 +446,7 @@ def test_the_signing_step_refuses_a_key_that_is_not_committed(content, tmp_path)
     (tmp_path / "other.json").write_text("{}")
     code, _, err = _python("-m", "provaforge.signing", "--index", tmp_path / "other.json", "--content", content,
                            env={"PROVAFORGE_SIGNING_KEY": json.dumps(PROD.private_document())})
-    assert code == 2 and "not a content index" in err
+    assert code == 2 and "the index has no entries" in err
     assert tree(content) == before
 
 
@@ -454,17 +454,32 @@ def test_the_signing_step_refuses_a_key_that_is_not_committed(content, tmp_path)
     (lambda i: i["entries"].pop(), "is neither listed nor revoked"),
     (lambda i: i["entries"][0].update(sha256="0" * 64), "is not the file"),
     (lambda i: i["entries"][0].update(tier="T1"), "is not the tier of the file"),
-    (lambda i: i["entries"][0].update(path="../../etc/passwd"), "unusable id or path"),
+    (lambda i: i["entries"][0].update(path="../../etc/passwd"), "entry 0, path does not have the form"),
+    (lambda i: i["entries"][0].update(path="detections/CVE-2099-0001.json"), "unusable id or path"),
     (lambda i: i["entries"].append(i["entries"][0]), "unusable id or path"),
     (lambda i: i.update(content_version=1), "is not above 1"),
     (lambda i: i.update(revoked=[]), "is revoked today and not in the new index"),
     (lambda i: i["revoked"].append(i["entries"][0]["id"]), "is listed and revoked"),
-    (lambda i: i.pop("entries"), "not a content index"),
+    (lambda i: i.pop("entries"), "the index has no entries"),
     (lambda i: (i["entries"].clear(), i["revoked"].extend(CVES)), "is newly revoked, and --revoke does not name it"),
-    (lambda i: i.update(revoked_rows=[{"id": "CVE-2024-6387", "distro": "debian", "release": "12", "package": "openssh"}]), "openssh is newly revoked"),
-    (lambda i: i.update(expires_at="2099-01-05T00:00:00Z"), "is more than 90 days away"),
+    (lambda i: i.update(revoked_rows=[{"id": "CVE-2024-6387", "distro": "debian", "release": "12", "package": "openssh"}]), "revoked_rows must not be there"),
+    (lambda i: i.update(schema_version="1.1", min_engine="0.2.0", revoked_rows=[{"id": "CVE-2024-6387", "distro": "debian", "release": "12", "package": "openssh"}]), "openssh is newly revoked"),
+    (lambda i: i.update(expires_at="2099-01-05T00:00:00Z"), "is more than 14 days away"),
     (lambda i: i.update(generated_at="2099-01-05T00:00:00Z"), "is in the future"),
-    (lambda i: i.update(expires_at="2026-12-31T00:00:00"), "not a content index"),
+    (lambda i: i.update(expires_at="2026-12-31T00:00:00"), "expires_at does not have the form"),
+    # Scanners never take a lower number again. One jump ends all updates.
+    (lambda i: i.update(content_version=3), "content_version 3 is not 2, the next one"),
+    (lambda i: i.update(content_version=2**53 - 1), "is not 2, the next one"),
+    (lambda i: i.update(content_version=2.0), "content_version is no integer"),
+    (lambda i: i.update(content_version=True), "content_version is no integer"),
+    # A scanner that is older than this takes nothing at all.
+    (lambda i: i.update(min_engine="99.0.0"), "min_engine 99.0.0 is none of 0.1.0"),
+    (lambda i: i.update(schema_version="1.1"), "min_engine 0.1.0 is too low. The index has parts that need 0.2.0"),
+    (lambda i: i.update(schema_version="9.9"), "schema_version has a value that is not allowed"),
+    (lambda i: i.update(note="x"), "the index has the unknown field 'note'"),
+    (lambda i: i["entries"][0].update(note="x"), "entry 0 has the unknown field 'note'"),
+    (lambda i: i.update(revoked=["CVE-2020-0000", "CVE-2020-0000"]), "revoked has an entry twice"),
+    (lambda i: i.update(generated_at="2020-01-01T00:00:00Z"), "generated_at 2020-01-01T00:00:00Z is before .*, when an index before this one was made"),
 ])
 def test_the_signer_does_not_take_the_index_at_its_word(content, tmp_path, change, message):
     """The index comes from a job that runs foreign code. What it could change without being noticed must not be signed."""
@@ -478,6 +493,71 @@ def test_the_signer_does_not_take_the_index_at_its_word(content, tmp_path, chang
     with pytest.raises(SigningError, match=message):
         sign_index(unsigned, content, PROD)
     assert tree(content) == before
+
+
+def test_the_command_that_signs_takes_no_longer_time_than_a_release_gets(content, tmp_path):
+    """The index job could ask for 89 days, in which a scanner would not notice that it gets nothing new."""
+    release(content, key=PROD)
+    unsigned = tmp_path / "unsigned.json"
+    release(content, key=None, index_out=unsigned, expires_days=30)
+    env = {"PROVAFORGE_SIGNING_KEY": json.dumps(PROD.private_document())}
+    code, _, err = _python("-m", "provaforge.signing", "--index", unsigned, "--content", content, env=env)
+    assert code == 2 and "is more than 14 days away" in err
+    code, _, err = _python("-m", "provaforge.signing", "--index", unsigned, "--content", content, "--valid-days", "30", env=env)
+    assert code == 0, err
+
+
+def test_the_form_of_an_index_is_the_one_of_the_schema(content):
+    """The process with the key has no package for schemas. What it does instead has to come to the same result."""
+    from provaforge import schemas, signing
+
+    release(content, key=PROD)
+    schema = signing._schema(signing.INDEX_SCHEMA)
+    good = index_of(content)
+    rows = {"path": "rows/debian-12.jsonl.gz", "kind": "rows", "sha256": "0" * 64, "size": 5, "raw_size": 5, "records": 1, "distro": "debian", "release": "12", "complete": True,
+            "feed": "x", "feed_time": "2026-12-24T00:00:00Z", "url": "https://example.org/{id}", "licence": "x", "batch": {"approved_by": "Jane Example", "report_sha256": "0" * 64}}
+    good = {**good, "schema_version": "1.2", "bundles": [rows], "withdrawn": [{"id": "CVE-2099-0001", "reason": "rejected"}], "revoked_rows": [{"id": "CVE-2099-0001", "distro": "debian", "release": "12", "package": "x"}],
+            "platforms": [{"distro": "debian", "release": "12", "end_of_support": "2030-01-01", "url": "https://example.org"}]}
+    assert signing.form_problems(good, schema, schema) == [] == schemas.schema_errors(schemas.INDEX_REF, good)
+
+    def places(value, path=()):
+        yield path
+        for key, item in value.items() if isinstance(value, dict) else enumerate(value) if isinstance(value, list) else ():
+            yield from places(item, (*path, key))
+
+    def changed(path, change):
+        copy = json.loads(json.dumps(good))
+        *way, last = path
+        target = copy
+        for part in way:
+            target = target[part]
+        if change is None:
+            del target[last]
+        else:
+            target[last] = change[0]
+        return copy
+
+    tried = refused = 0
+    for path in places(good):
+        for change in (None, [None], [True], [0], [-1], [2.5], [10**17], [""], ["x"], ["x\n"], ["../x"], ["a" * 3000], [[]], [{}], ["2026-12-24T00:00:00"], ["CVE-2099-0001"]) if path else ():
+            try:
+                index = changed(path, change)
+            except (KeyError, IndexError):
+                continue
+            theirs, ours = schemas.schema_errors(schemas.INDEX_REF, index), signing.form_problems(index, schema, schema)
+            tried, refused = tried + 1, refused + bool(ours)
+            assert bool(theirs) == bool(ours) or change == ["x\n"] and ours, (path, change, theirs, ours)  # the package takes a line feed at the end
+    assert tried > 500 and refused > 400
+    # A rule in a form that it does not know is no reason to go on without it.
+    with pytest.raises(SigningError, match="words that this program does not know: contains"):
+        signing.form_problems(good, {"contains": {}}, schema)
+
+
+def test_the_engines_that_the_signer_knows_are_the_ones_of_the_release():
+    from provaforge import signing
+    from provaforge.release import DEFAULT_MIN_ENGINE, MIN_ENGINE_11, MIN_ENGINE_12, MIN_ENGINE_BOTH
+
+    assert signing.ENGINES == (DEFAULT_MIN_ENGINE, MIN_ENGINE_11, MIN_ENGINE_12, MIN_ENGINE_BOTH)
 
 
 def test_the_signer_keeps_the_review_gate_and_the_revoked_list(content, tmp_path):
@@ -532,6 +612,44 @@ def test_the_signer_takes_what_a_pending_release_revokes(content, tmp_path):
         sign_index(unsigned, content, PROD, pending=pending)
     (pending / "index.json.sig").write_bytes(signature)
     assert sign_index(unsigned, content, PROD, pending=pending)["revoked"] == [CVES[0]]
+
+
+def test_an_old_index_as_the_pending_one_brings_nothing_back(content, tmp_path):
+    """Version 2 revoked a detection by mistake, and version 3 took that back. The signature of version 2 is still good."""
+    release(content, key=PROD)
+    old, unsigned = tmp_path / "old", tmp_path / "unsigned.json"
+    release(content, key=PROD, revoke=[CVES[0]])
+    old.mkdir()
+    for name in ("index.json", "index.json.sig"):
+        shutil.copyfile(content / name, old / name)
+    release(content, key=PROD, unrevoke=[CVES[0]])
+    release(content, key=None, index_out=unsigned)
+    index = json.loads(unsigned.read_bytes())
+    index.update(revoked=[CVES[0]], entries=[e for e in index["entries"] if e["id"] != CVES[0]])
+    unsigned.write_bytes(pretty_json(index))
+    with pytest.raises(SigningError, match=f"{CVES[0]} is newly revoked, and --revoke does not name it"):
+        sign_index(unsigned, content, PROD, pending=old)
+    # It adds nothing to a release that is built here either.
+    assert release(content, key=PROD, pending=old)["revoked"] == []
+
+
+def test_the_version_follows_the_pending_release(content, tmp_path):
+    """Two signed indexes with one number: scanners refuse the second one. So the signer counts from the one that waits, too."""
+    release(content, key=PROD)
+    main = tree(content)
+    release(content, key=PROD)
+    pending, unsigned = tmp_path / "pending", tmp_path / "unsigned.json"
+    pending.mkdir()
+    for name in ("index.json", "index.json.sig"):
+        shutil.copyfile(content / name, pending / name)
+        (content / name).write_bytes(main[name])
+    release(content, key=None, index_out=unsigned)
+    with pytest.raises(SigningError, match="content_version 2 is not above 2"):
+        sign_index(unsigned, content, PROD, pending=pending)
+    release(content, key=None, index_out=unsigned, pending=pending)
+    with pytest.raises(SigningError, match="content_version 3 is not 2, the next one"):
+        sign_index(unsigned, content, PROD)
+    assert sign_index(unsigned, content, PROD, pending=pending)["content_version"] == 3
 
 
 def test_the_signer_checks_the_current_index_too(content, tmp_path):

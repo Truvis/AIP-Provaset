@@ -29,7 +29,8 @@
 
 ```
 make content-bundle PYTHON=.venv/bin/python                  # real feeds, several minutes and some GB of downloads
-make content-release-dev PYTHON=.venv/bin/python APPROVED_BY="Your Name" BATCH_REPORT=$(sha256sum dist/bundles/report.md | cut -d' ' -f1)
+make approve-batch PYTHON=.venv/bin/python                   # asks for a name, which the run looks for on the pages
+make content-release-dev PYTHON=.venv/bin/python BATCH=dist/bundles
 make console-e2e CONSOLE_E2E_ARGS="-release dist/content -trust .dev-keys/dev-1.public.json"
 ```
 

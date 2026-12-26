@@ -8,6 +8,7 @@
 | What users of vulnerability scanners value | `users.md` |
 | What reports have to do | `reporting.md` |
 | How to reach broad coverage, and 60 ranked CVEs | `coverage.md`, `candidates.json` |
+| How much the public lists change in a day and in a week, for the limits of version data | `version_data_changes.md` |
 
 The complete archive of the feasibility study, with the notes of every topic, the scripts and their results, is on the branch `research-archive`.
 

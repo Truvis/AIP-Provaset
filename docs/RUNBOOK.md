@@ -16,8 +16,14 @@ The review gate is made of repository settings, not code. Apply them before the 
 | Allow GitHub Actions to create pull requests | Settings, Actions, General, Workflow permissions | `content-release` and `content-propose` open pull requests with the workflow token |
 | Keep the default workflow token read-only | Same page | Each workflow asks for the write scopes it needs and no more |
 | Create the environment `content-release`. Under "Deployment branches and tags" allow the default branch only. Add required reviewers. Store `PROVAFORGE_SIGNING_KEY` in it, **never as a secret of the repository** | Settings, Environments | A workflow file on any branch can name a repository secret, whatever the conditions in `content-release.yml` say. The environment gives the key to jobs on the default branch only, and after a person approved the run |
-| Set the variable `PROVAFORGE_RELEASE_ENABLED` to `true` after every setting above is in place, and not before | Settings, Variables | `content-release` does nothing without it. A new repository has no protected branch, no reviewed detection and no key, so a release could only fail |
+| Set the variable `PROVAFORGE_RELEASE_ENABLED` to `true` after every setting above is in place, and not before | Settings, Variables | `content-release` and `content-deliver` do nothing without it. A new repository has no protected branch, no reviewed detection and no key, so a release could only fail |
+| Set the variable `PROVAFORGE_VERSION_DATA_ENABLED` to `true` when you want new version data offered each day | Settings, Variables | `version-data` does nothing without it. It reads about 700 MB from the publishers in each run, and it approves nothing (section 3.6) |
+| Leave the branches `content-live`, `version-data/next`, `version-data/offer` and `content-release/next` without protection against force pushes. Let only the workflows and the people who release push to them | Branch rules | The workflows replace them. Nothing on them is believed without a signature or an approval, but whoever changes `content-live` can keep updates away |
 | Leave the variable `PROVAFORGE_PROPOSE_ENABLED` unset until you want model drafting | Settings, Variables | `content-propose` does nothing without it |
+
+**When one person does everything.** The pull requests of releases and of version data are opened by the Actions bot, so the one person is not their author and can review them. Two settings stop this person, so leave them off: "Require approval of the most recent reviewable push" in the rule of the branch, because the approval of version data is a push by the same person, and "Prevent self-review" in the environment `content-release`, because the person whose merge started the run also lets it through. The required review stays: you give it on the page of the pull request, after your last push (section 3.6, step 7). Pull requests with your own changes need a second person or an exception for administrators. Who approved version data stands in the file, and who committed and merged it stands in the history. Nothing compares the two.
+
+None of this was tried on GitHub yet, because Actions could not run when it was written. The words of the settings are those of GitHub's documentation.
 
 Pull requests opened by a workflow with the workflow token do not start other workflows. To get `ci` results on a release or proposal pull request, start `ci` by hand on its branch (Actions, ci, Run workflow, choose the branch), or close and reopen the pull request.
 
@@ -120,12 +126,13 @@ Options: `make content-release-dev RELEASE_ARGS="--expires-days 30"` changes the
 3. Start the release: merge a change under `content/detections/`, or start `content-release` by hand (Actions, content-release, Run workflow, on the default branch).
 4. If the environment has required reviewers, approve the run.
 5. The run has three jobs. `index` lints every detection and builds the index, without any secret. `sign` compares it with the reviewed files and signs it, and is the job that waits for the approval. `publish` checks that nothing but the index and its signature changed, verifies the result with the scanner against the committed keys, and opens a pull request from `content-release/next` that changes `content/index.json` and `content/index.json.sig` only.
-6. Review that pull request: the entries are the detections you expect, nothing disappeared, nothing is revoked by accident, `content_version` went up. Run `ci` on the branch (section 1).
+6. Review that pull request: its branch is `content-release/next` of this repository and not of a fork, the entries are the detections you expect, nothing disappeared, nothing is revoked by accident, `content_version` went up. Run `ci` on the branch (section 1).
 7. Merge. Do not edit either file by hand and do not let a merge tool rewrite them: the signature covers the exact bytes of `index.json`.
-8. On one scanner, pull and check:
+8. The merge starts `content-deliver`. It puts the release with all its files on the branch `content-live`, from which scanners pull (section 3.8). Wait until it is done.
+9. On one scanner, pull and check:
 
    ```sh
-   bin/provaset content pull --source https://raw.githubusercontent.com/OWNER/REPO/main/content \
+   bin/provaset content pull --source https://raw.githubusercontent.com/OWNER/REPO/content-live/content \
      --trust /etc/provaset/trust --state /var/lib/provaset/state
    bin/provaset content status --state /var/lib/provaset/state
    ```
@@ -134,7 +141,7 @@ Options: `make content-release-dev RELEASE_ARGS="--expires-days 30"` changes the
 
 If two detection changes merge close together, the second run replaces the content of the open release pull request. There is one rolling release branch, so there is never more than one release to merge.
 
-Every signed index has its own `content_version`. The run reads the index on `content-release/next` as well, goes one above the higher of the two versions and keeps what the pending release revokes. So do not delete that branch while its pull request is open. If you close a release without merging it because a revocation in it was a mistake, delete the branch, or name the id in the `unrevoke` input of the next run.
+Every signed index has its own `content_version`. The run reads the index on `content-release/next` as well, goes one above the higher of the two versions and keeps what the pending release revokes. The job that signs reads that branch itself and signs no other number: scanners never take a lower one again, so one jump would end all updates. So do not delete that branch while its pull request is open. If you close a release without merging it because a revocation in it was a mistake, delete the branch, or name the id in the `unrevoke` input of the next run.
 
 The run stops when the signature of the index on the default branch, or of the pending one, does not verify against `content/keys`. Somebody edited a file, or a key was removed. Compare the file with the last release in the history and restore it. Only section 4.2 has a reason to go on.
 
@@ -146,51 +153,77 @@ On a trusted machine without GitHub Actions, `make content-release` does all of 
 
 Every index has an `expires_at`, 14 days after it was built unless the release was given another value. When it passes and no newer index was published, scanners keep working, mark the content stale in every report and switch to strict mode. Release again before the expiry even when no detection changed: start `content-release` by hand. A calendar reminder a few days before `expires_at` is enough for a prototype.
 
-Bundles age with the content. A release every 14 days with bundles of the same day keeps both fresh.
+Version data ages with the content. A release at least every 14 days with data of the same day keeps both fresh (section 3.6).
 
-### 3.4 Row bundles, with a development key
+### 3.4 Row bundles, for your own lab
 
 `make content-bundle` makes version rows for all supported releases from the feeds of the distributions (`docs/SPEC.md` section 7.1). It needs the network: about 700 MB at the first run, kept in `work/feeds`, and afterwards only what changed. Red Hat's archive has its day in the name, and the older one is deleted when a newer one is complete. A run takes four to nine minutes with two jobs, depending on what else the machine does, 1.2 GB of memory and about 0.5 GB more for each job. It signs nothing.
 
 ```sh
-make content-bundle                    # writes dist/bundles
-less dist/bundles/report.md            # read it, then:
-sha256sum dist/bundles/report.md
-make content-release-dev APPROVED_BY="Your Name" BATCH_REPORT=<the sha256>
+make content-bundle                          # writes dist/bundles
+make approve-batch                           # shows the summary and asks for your name. For a lab you can leave this out
+make content-release-dev BATCH=dist/bundles  # signs with the development key
 ```
 
-**What to look at in the report**, before you give your name:
+Without the second step nobody has approved the batch, the index names nobody, and reports say "no one approved the batch". Only a development key signs that.
 
-1. *Gate.* "STOPPED" means that more than 10% of a release changed, or that more than 1% of a group changed in a way that hides findings: fixes in old versions, lower severities, entries that left the KEV data. Find out why. A real reason is, for example, a mass update of kernel CVEs. When it is right, run `make content-bundle BUNDLE_ARGS="--accept-move rows/debian-12"`. The report then says that the move was accepted, so read it again.
+**The first part of the report is enough to decide.** `make approve-batch` shows it, `make content-bundle` writes it at the top of `dist/bundles/report.md`, and an offered batch has it as the text of its pull request:
+
+1. *In one look.* How many things are over a limit, whether every list was read, and how many changes could hide a flaw.
+2. *What came, went and changed.* In flaws, in packages and in rows. A row is what one list says about one flaw in one package of one release.
+3. *What is unusual, and why.* What is over a limit, a list that could not be read or was not taken, one that is older than it usually is, and every kind of change that happened more often than it usually does. Find out why. A real reason is, for example, a mass update of kernel CVEs. Whoever approves has to accept by its name what is over a limit. The rest is for you to judge.
+4. *What could hide a flaw.* Each kind of change after which a finding can end, how often it happened, and **how often it happens in a usual day or week**. Below it stand the systems and packages. Many rows of the same kernel flaws in thirty kernel packages are one event and not thirty, so kernels have lines of their own.
+5. *How old each list is.*
+6. *Open these rows.* One row of each kind of change, then the worst ones, and some by lot, ten in all. Open each page and compare. One that is wrong means that the reader of that list is wrong: stop, and do not approve.
+
+**A first batch has nothing to compare with.** This is so for the very first one and for the first one after all version data was taken out. Its page shows the size of each list beside the size that is expected, and more than 10% below that is over the limit. Compare the numbers yourself: half a list is visible nowhere else.
+
+**The limits**, for one release with its minor releases:
+
+| What | Limit |
+| --- | --- |
+| Rows that came, went or changed in any way | 10% |
+| Rows that are gone, that say "not affected" and did not before, a lower fixed version, a new fix in a version that the package already had, a first fix with nothing to compare, and the like | 20 rows of each kind |
+| Debian: rows that said "affected" and now say "not affected" | 100 rows |
+| Ubuntu: rows that are gone. Ubuntu has no words for "not affected" and takes the row away | 500 rows |
+| Debian sid: fixes in a version that the package already had | 200 rows |
+| Packages of the kernel, for Ubuntu, Red Hat and Alpine | 1% of the rows of the release, for each kind |
+| A row of a minor release of Red Hat that takes back what the row of the major release says | none |
+| Lower severities, and entries that left the list of exploited flaws | 1% of the list, and more than 20 |
+
+They come from four weeks of real lists of Debian and Ubuntu (`docs/research/version_data_changes.md`). For Red Hat and Alpine nobody has counted. **Approve often.** After a day almost nothing is over a limit. After a week the newest Ubuntu usually is, because more than 10% of its list is new.
+
+**All details** stand behind it, for the case that something looks odd:
+
+1. *Gate.* "STOPPED" stands there when something is over a limit.
 2. *Feeds.* "old bundles kept" means that a feed was not read. The reason stands next to it. The batch can be released, and hosts of that platform get older data.
-3. *Every removed row* and *Every lowered row.* Each one can take a finding away or make it weaker: a package that was affected and is undetermined now counts as lowered. *Decided* in the table of releases is the way back and needs no look: the feed had no answer before and has one now. Open the source page of some of them, and of every one that concerns software you know to be exposed.
-4. *Got a fix*, *Fixes in an older version* and *Packages with their first fix.* A fixed version that is too low ends the finding on every host, as if the row were gone. The number in the column *Got a fix* should fit the time since the last batch: some hundred for a release in a week. Open the source page of every fix in an older version, and of some of the first fixes. A version that looks like nothing the package ever had is a reason to stop.
-5. *Titles and severities* and *Known exploited CVEs.* Red Hat lowers a severity now and then, and an entry hardly ever leaves the KEV data. Look up every one that left it.
-6. *Rows drawn by lot.* Open all of them and compare. One that is wrong means that the reader of that feed is wrong: stop, and do not sign.
-7. *What the feeds said that has no row.* The reasons are the known ones, and no number jumped. "Written as undetermined" and "under investigation" are normal, a few hundred per feed.
+3. *Every removed row* and *Every lowered row.* Each one can take a finding away or make it weaker: a package that was affected and is undetermined now counts as lowered. A row of a minor release of Red Hat stands here when it says less than the row of the major release, because the scanner asks the minor release first. *Undetermined before, not affected now* is the same for a flaw about which nobody knew. Open the source page of some of them, and of every one that concerns software you know to be exposed.
+4. *Got a fix*, *Fixes in a version that the package already had* and *Packages with their first fix.* A fixed version that is too low ends the finding on every host, as if the row were gone, and so does the version that is in the archive today when it is not the fix. Open the source page of every fix in a version that the package already had, and of some of the first fixes. A version that looks like nothing the package ever had is a reason to stop.
+5. *Packages that lost their list of published versions* and *Older versions that a release is now said to have published.* The scanner believes "not affected" only about a build that can come from the release. On an ordinary day both lists are empty.
+6. *Titles and severities* and *Known exploited CVEs.* Red Hat lowers a severity now and then, and an entry hardly ever leaves the KEV data. Look up every one that left it.
+7. *Rows drawn by lot.* Fifty of them, in case you want more than the three on the first page.
+8. *What the feeds said that has no row.* The reasons are the known ones, and no number jumped. "Written as undetermined" and "under investigation" are normal, a few hundred per feed.
 
 **Fixes that only subscribers of Ubuntu Pro get.** When everybody got a newer version of the software after such a fix, Ubuntu's records do not say whether that version has it. The run then asks for Ubuntu's VEX document of the CVE, one small file each, and takes its answer about the version of today. The report names every document under the feed. A few builds for everybody are not affected and only Ubuntu's own tracker says so. They stand in `pipeline/provaforge/data/ubuntu_corrections.json` with the reason and the day on which a person looked. Nobody looks for new ones by itself: when somebody reports a finding with "The fix is only in Ubuntu Pro" that is wrong, read the changelog and the source of the build, add an entry with your reason, and make the bundles again. An entry that the records have overtaken is named in the report and can go.
 
 **A check that is not our own.** `debsecan --suite bookworm --status <copy of /var/lib/dpkg/status>` lists the CVEs of a Debian host from Debian's data, and the OVAL files at `security-metadata.canonical.com/oval/` hold Canonical's answers for Ubuntu. Compare one host now and then, above all after a reader changed. `docs/research/coverage.md` part E has the known differences and their reasons.
 
-The name goes into the index and into the reports of every scanner. The digest makes sure that exactly the files you read about are signed. After any change to them the release stage refuses, and the report has to be made and read again. A report compares with one release: after another release was signed in between, make a new one.
+The name goes into the index and into the reports of every scanner. The approval holds for exactly the files you read about. After any change to them the release stage refuses, and the report has to be made and read again. A report compares with the version data in use: after other version data was released in between, make a new one. A release of detections in between does not matter.
 
 On a test machine without a developer, `scripts/get-version-data.sh` does all of this with the helper image and the development key of that machine. It shows the numbers of the report in plain words, stops at a closed gate until a person has looked, and signs without the name of an approver, so that reports say "no one approved the batch".
-
-**A release key does not sign bundles.** `provaforge release` and `provaforge.signing` refuse it, until the product owner has decided whether the review of a batch is enough (`docs/COVERAGE.md` section 1). So bundles are for your own lab.
 
 | Situation | What happens | What to do |
 | --- | --- | --- |
 | A feed answers with an error, is cut off or has another structure | Its bundles in use stay, a warning in a box names the reason, exit status 1 | Run again later. When the structure changed, the reader in `pipeline/provaforge/bundles/readers.py` or in `provaforge/feeds` has to follow |
 | A feed says that it is from the future | The same. The download is thrown away, so the next run reads it again | Look at the clock of this machine, then run again later |
 | A batch with a wrong `feed_time` was released | Scanners refuse a bundle whose time is later than its index. One that is only too late by hours or days goes in, and the correct file after it counts as older and is refused | Release once more after that time has passed, or take the bundle out with `--drop-bundle`, release, and put it back with the next batch. A scanner that pulled the index without the path takes the next file whatever its time is |
-| A feed shrank by more than 10% | The same | Look at the page of the feed. When it is right: `--accept-move` |
+| A feed shrank by more than 10% | The same | Look at the page of the feed. When it is right: `make content-bundle BUNDLE_ARGS="--accept-move rows/debian-12"`, or the input `accept_move` of the workflow. The new data then goes into the batch, the report says so, and whoever approves has to accept it by name as well |
 | A download breaks off | It is resumed at the byte where it stopped, also by the next run | Nothing |
 | Red Hat's archive has another sha256 than its publisher states | The file is thrown away and RHEL keeps its old bundles | Run again. When it happens twice, the publisher is replacing the file or somebody is in between |
 | RHEL lacks a fix of the last days | Red Hat makes its archive about once a week, and rows are as old as `feed_time` of the file | Wait for the next archive. `https://security.access.redhat.com/data/csaf/v2/vex/changes.csv` shows when a document changed |
 | One row is wrong | | `RELEASE_ARGS="--revoke-row CVE-2024-6387/debian/12/openssh"`, for a module stream with `/php:7.2` at the end. `--unrevoke-row` takes it back |
 | One CVE is wrong everywhere | | An entry with `takes_back: id` in `content/withdrawn.yaml` (section 5). `REVOKE` does not do it: that takes back our own detection only |
-| "rows/debian-sid" or "rows/alpine-edge" is new and stops the gate | The first run with these files. They hold the development lines and are used to judge packages from newer releases | `--accept-move rows/debian-sid --accept-move rows/alpine-edge`, once |
+| "rows/debian-sid" or "rows/alpine-edge" is new and stops the gate | The first run with these files. They hold the development lines and are used to judge packages from newer releases | `--accept-move rows/debian-sid --accept-move rows/alpine-edge`, once, or accept both by name when you approve |
 | One feed has to go, for example for its licence | | `RELEASE_ARGS="--drop-bundle rows/debian-12.jsonl.gz --drop-bundle rows/debian-13.jsonl.gz"`. For good, take the releases out of `BUNDLE_RELEASES`. The titles need `--meta-from redhat` |
 | Only the KEV data should be new | | `make content-bundle BUNDLE_ARGS="--only kev"` |
 | A release is added to `BUNDLE_RELEASES` | A test of the pipeline fails and the report names the release: the versions it came out with are not known, so machines without updates would get `version_unknown` | For Debian write the name and the day of the release into `lab/tools/release_versions.py`, for Ubuntu the name. Make bundles, run `lab/tools/release_versions.py --bundles dist/bundles --cache work/releases --release debian-14`, commit the table and make the bundles again |
@@ -207,6 +240,88 @@ lab/tools/gone_packages.py --bundles dist/bundles --ubuntu work/feeds/<the file 
 It writes `internal/rows/gone.txt`, which is a part of the program. Without a new list nothing is wrong, and nothing is said about the programs that went since.
 
 `content/platforms.json` is maintained by hand from the pages of the distributions (`content/README.md`). Look at those pages twice a year, after the Alpine and Ubuntu releases in spring and autumn, and when `provaforge bundle` warns about the table. Change it by pull request and give the address of the page. The next release takes it over, with any key.
+
+### 3.6 Version data in a release: one person, at every batch
+
+One person's look at the summary of the changes is enough to release new version data. That is the decision of the product owner of 26 December 2026 (`docs/COVERAGE.md` section 1). The look itself cannot be left out, and no program can do it.
+
+Once: finish sections 1, 2.2 and 3.2, then set `PROVAFORGE_VERSION_DATA_ENABLED` to `true`. Your machine needs git, Python 3.11 or later and this checkout with the pipeline: `pip install -e ./pipeline`. `make` is not needed. git on Windows is often set up to change line ends (`core.autocrlf`). The command works all the same: that was tried with this setting, but not on a Windows machine.
+
+At every batch:
+
+1. **Open the pull request** "Version data of <day>: approve or refuse". The workflow `version-data` makes it each day and renews it until somebody approves. Its text is the summary (section 3.4 says what each part means). Open the rows that it names.
+2. **Get its branch.** The second line also replaces an older offer that you had here:
+
+   ```sh
+   git fetch origin
+   git switch -C version-data/offer origin/version-data/offer
+   ```
+
+3. **Approve in a terminal**, with one of these two lines. They do the same:
+
+   ```sh
+   make approve-version-data
+   provaforge approve --content content
+   ```
+
+   It gets the files of the batch and the data in use, makes the report again from them, and stops when the pull request says something else. Then it shows the summary, asks you to accept each thing that is over a limit by its name, asks for your name and for the word `approve`. You say with it, in one sentence: *I have read the summary of this change report, its changes are plausible to me, I have opened the rows that it names and compared them with their source pages, and I know of no row in this data that hides a flaw by mistake.*
+
+   When it says SOMEBODY HAS APPROVED THIS REPORT ALREADY and that was not you, do not merge. A program can write such a file and push it, and the merge is the only thing that stands against it. Close the pull request, delete its branch, and find out who made the commit that the command names.
+4. **Commit and push** the file that it wrote, `content/approvals/<id>/approval.json`. The command shows the lines.
+5. **Go back** to the default branch: `git switch main`.
+6. **Look at the pull request once more**, under "Files changed". There are two files, both under `content/approvals/`, and `approval.json` has your name. The branch is `version-data/offer` of this repository. A pull request from a fork can have the same title and the same branch name, so look for the name of the owner in front of the branch. Anything else in it: do not merge.
+7. **Approve it on GitHub**: "Review changes", "Approve", "Submit review". Section 1 demands this review, and it has to come after your push of step 4.
+8. **Merge the pull request.** That starts `content-release`. Approve the run of the environment when GitHub asks. The job with the key compares every file of version data with the approval in the reviewed checkout before it signs.
+9. **Merge the pull request of the release** (section 3.2, steps 6 and 7), with a review like in step 7. `content-deliver` puts it on `content-live`, and scanners take it at their next pull.
+
+To refuse, close the pull request. The data in use stays, and the next run offers newer data. To stop the offers, set the variable to anything else.
+
+**To take an approval back** after the merge and before the release: delete its folder `content/approvals/<id>` by pull request, and close the pull request of the release if there is one, with its branch `content-release/next`. The next run of `version-data` then offers a new batch. After the release it is too late for that. Section 3.7 says what to do then.
+
+**An approval holds for the next release only.** The file says which content version was in use, and only the release that follows takes the batch. Another release that goes out first, with `skip_version_data` or `drop_bundles`, uses the approval up, and the batch needs a new one. So the approval of a batch that was taken out because it was wrong never becomes good again.
+
+An approval is a folder `content/approvals/<id>/` with two files: `report.md`, and `approval.json` with the name, the day, the content version in use, the sha256 of the report, what was accepted beyond a limit, and the path and sha256 of each file. **Keep the folders.** A file that did not change keeps the approval of the batch it came with, and a release needs that one too. A folder can go when no file in `content/index.json` names its report any more.
+
+| What it says | Why | What to do |
+| --- | --- | --- |
+| "nobody has approved" | The pull request was merged without `approval.json`, or the index has a file that no approval covers | Get the branch again and approve, or start `version-data` for a new offer |
+| "is not the report that ... approved" | The report beside the approval was changed | Restore the folder from the history |
+| "is not the file that ... approved" | A file was changed after the approval | Start `version-data` again and approve the new batch. Find out who changed it |
+| "approved this batch on ... while content version ... was in use" | Another release went out in between. An approval holds for the next release only | Start `version-data` again and approve the new batch |
+| "it was made on ..., more than 14 days ago" | The batch is too old to approve. An offer may be 2 days old | Start `version-data` again |
+| "is not what provaforge bundle writes", "is not written the way that this program writes it" | The job that read the lists made something that this program does not make | Do not approve. Look at the run of `version-data`: which packages and actions ran in the job `read` |
+| "is not in this index. It belongs in the next release" | The signing job saw an approved batch that the job before it left out | Start `content-release` again. When it happens twice, look at the job `index` |
+| "more changed than usual in ..., and ... has not accepted that by name" | A limit was exceeded, and the approval does not name it | Find out why, then approve again |
+| "compares with other version data than the one in use" | Other version data was released since the batch was made | Start `version-data` again |
+| git says "rejected" when you push the approval | A newer offer has replaced the one that you approved | Get the branch again (step 2) and approve the new one |
+| "this checkout does not hold the report of the offered batch" | You are on another branch, or on an older offer | Step 2 |
+| "its files are not on the branch version-data/next any more" | Somebody deleted or replaced the branch after the approval | Start `version-data`. It offers a new batch, because there is nothing left to wait for. Approve that one. A release without it: start `content-release` by hand with `skip_version_data` |
+| "an approval was merged since this run began", "another release was merged since this run began" | A run of `version-data` worked for some minutes while you merged. It offers nothing then | Nothing. The next run offers what fits |
+| "is merged and not on content-live yet" | `content-deliver` has not run or has failed | Start it by hand |
+
+### 3.7 When released version data is wrong
+
+Scanners never go back to an older release, and a file of version data never to an older day. So every correction is a new release:
+
+- **One row is wrong:** an entry with `takes_back: row` in `content/withdrawn.yaml` (section 5), merged, then `content-release` by hand. It needs no new batch. **One CVE is wrong everywhere:** `takes_back: id`.
+- **The data of one system is wrong:** start `content-release` by hand with the file in `drop_bundles`, for example `rows/debian-12.jsonl.gz`. A batch that is approved and waits stays out of this release and needs a new approval. Until a later batch brings it back, every report on such a machine says that there is no version data for its release, and its findings from version data are closed as "check gone". They are not called repaired.
+- **The list is right again:** start `version-data`, approve, release. When everything was taken out, this is a first batch again: its page has no comparison, so look at the size of each list (section 3.4).
+- **The end date has passed:** scanners go on, mark every report as stale and are strict. `content-deliver` refuses an expired release. Start `content-release`, merge, and it delivers the new one.
+
+### 3.8 Where scanners pull from
+
+`https://raw.githubusercontent.com/OWNER/REPO/content-live/content`, or any folder or https address with the same files. For a private repository the scanner needs a token that can read it, in `PROVASET_CONTENT_TOKEN`. That token can read the whole repository, the source code too. So customers need another place: a repository or a web server of its own that shows the folder `content` of the branch (`git clone --depth 1 --branch content-live`).
+
+`content-live` is a branch **without a history**: one commit that holds the whole release, about 10 MB. Each release replaces it. Reasons for this way:
+
+- The scanner reads it as it always read a folder over https. Nothing had to change there.
+- The default branch never gets the files. In its history they would stay for ever, about 130 MB for thirty daily batches.
+- git moves the name of a branch only after every file has arrived. An interrupted upload changes nothing, and in git there is no moment with a new index and old files.
+- The files of a GitHub release would need changes in the scanner: their names cannot hold the slash of `rows/debian-12.jsonl.gz`, and their address answers with a redirect to another host, which the scanner refuses, so that a token never goes there.
+
+What remains: raw addresses are cached for some minutes, file by file. A scanner that pulls in this moment can get the new index with an old file. It notices that by the digest, keeps its last good copy of that file, says so in its reports, and repairs it at the next pull. A scanner that never pulled before has no copy yet and says that there is no data for that system.
+
+GitHub deletes the commits that no branch names any more by itself, at a time of its choice. The change report of each approved batch stays in the history of the default branch on purpose: 35 to 220 KB, packed about 10 to 20 KB in two real batches.
 
 ## 4. Rotating a key
 

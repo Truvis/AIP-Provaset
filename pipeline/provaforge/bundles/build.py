@@ -23,7 +23,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable
 
-from .. import config, platforms, schemas, versions
+from .. import config, platforms, schemas, signing, versions
 from ..feeds import alpine, debian, redhat_vex
 from ..util import PipelineError, info, loud_warning, parse_json, parse_rfc3339, pretty_json, rfc3339, sha256_hex, utc_now, warn
 from . import files, meta, published, readers, report
@@ -32,7 +32,7 @@ from .model import NOT_AFFECTED, FeedData, FeedError, Notes, ReleaseRows
 
 MANIFEST = "manifest.json"
 REPORT = "report.md"
-MANIFEST_FORMAT = 1
+MANIFEST_FORMAT = 3
 
 # A server whose clock is a little ahead is no reason to leave its feed out.
 CLOCK_SKEW = timedelta(hours=1)
@@ -49,6 +49,7 @@ HEADERS: dict[str, dict[str, str]] = {
     KEV: {"feed": "cisa-kev", "url": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog", "licence": "CC0-1.0"},
 }
 SUBSCRIPTIONS = {UBUNTU: "Ubuntu Pro"}
+DISTROS = {DEBIAN: "debian", UBUNTU: "ubuntu", REDHAT: "rhel", ALPINE: "alpine"}
 _VEX_ARCHIVE = r"csaf_vex_[0-9]{4}-[0-9]{2}-[0-9]{2}\.tar\.zst"
 
 
@@ -62,6 +63,7 @@ class FeedState:
     status: str = "new"  # new, kept or missing
     message: str = ""
     feed_time: str | None = None
+    read: bool = True  # False when the list did not arrive. One that arrived and was not taken has a message
     files: list[dict[str, Any]] = field(default_factory=list)
     left_out: list[dict[str, Any]] = field(default_factory=list)
 
@@ -96,6 +98,42 @@ def load_previous(content: Path) -> Previous | None:
     if errors:
         raise PipelineError(f"{path} is no content index: {errors[0]}")
     return Previous(Path(content), index, sha256_hex(raw))
+
+
+def rows_head(name: str, release: str, feed_time: str) -> dict[str, Any]:
+    """The first line of a rows file of a feed. files.rows_raw adds what the rows need."""
+    known = HEADERS[name]
+    head = {
+        "kind": "rows", "schema_version": files.FORMAT, "distro": DISTROS[name], "release": release, "ecosystem": known["ecosystem"],
+        "package_kind": "source", "feed": known["feed"], "feed_time": feed_time, "url": known["url"], "licence": known["licence"],
+    }
+    return {**head, "subscription": SUBSCRIPTIONS[name]} if name in SUBSCRIPTIONS else head
+
+
+def meta_head(sources: tuple[str, ...], year: str, feed_time: str) -> dict[str, Any]:
+    return {
+        "kind": "meta", "schema_version": files.FORMAT, "year": year, "feed": meta.FEEDS[sources[0]], "feed_time": feed_time, "url": meta.URL,
+        "licence": "; ".join(meta.LICENCES[s] for s in sources),
+    }
+
+
+def signals_head(feed_time: str) -> dict[str, Any]:
+    known = HEADERS[KEV]
+    return {"kind": "signals", "schema_version": files.FORMAT, "feed": known["feed"], "feed_time": feed_time, "url": known["url"], "licence": known["licence"]}
+
+
+def head_of(entry: dict[str, Any], head: dict[str, Any]) -> dict[str, Any] | None:
+    """The head that this program writes for an index entry, None when it writes none like it. head is the one that the file has:
+    how far its lists of versions go and the form that follows from it are looked at when the rows are read."""
+    if entry["kind"] == "signals":
+        return signals_head(entry["feed_time"])
+    if entry["kind"] == "meta":
+        sources = tuple(s for text in str(entry["licence"]).split("; ") for s, licence in meta.LICENCES.items() if licence == text)
+        return meta_head(sources, entry["year"], entry["feed_time"]) if sources else None
+    name = next((name for name, distro in DISTROS.items() if distro == entry["distro"]), None)
+    if name is None:
+        return None
+    return {**rows_head(name, entry["release"], entry["feed_time"]), **{key: head[key] for key in ("schema_version", "published") if key in head}}
 
 
 class Builder:
@@ -171,20 +209,13 @@ class Builder:
                 raise FeedError(f"{state.name}: {group} would shrink from {count} to {after[group]} rows. When that is right, name it with --accept-move {group}")
 
     def _write_rows(self, state: FeedState, all_rows: list[ReleaseRows]) -> None:
-        head = HEADERS[state.name]
+        assert state.feed_time is not None
         prepared = []
         for rows in all_rows:
-            header = {
-                "kind": "rows", "schema_version": files.FORMAT, "distro": rows.distro, "release": rows.release, "ecosystem": head["ecosystem"],
-                "package_kind": "source", "feed": head["feed"], "feed_time": state.feed_time, "url": head["url"], "licence": head["licence"],
-            }
-            if state.name in SUBSCRIPTIONS:
-                header["subscription"] = SUBSCRIPTIONS[state.name]
+            header = rows_head(state.name, rows.release, state.feed_time)
             prepared.append((rows, header, *files.rows_raw(rows, header)))
         for rows, header, raw, records in prepared:
-            # A minor release holds only what differs from its major release.
-            complete = not (rows.distro == "rhel" and "." in rows.release)
-            self._write(rows.path, raw, records, header, complete=complete)
+            self._write(rows.path, raw, records, header, complete=signing.is_complete(rows.distro, rows.release))
             self._count(rows)
 
     def _count(self, rows: ReleaseRows) -> None:
@@ -194,7 +225,8 @@ class Builder:
     def keep(self, state: FeedState, reason: str, release: str = "", *, asked: bool = True) -> None:
         """Copy the bundles in use of a feed that could not be read, or that nobody asked for."""
         kept = [e for e in (self.previous.of_feed(state.feed) if self.previous else []) if not release or e["release"] == release]
-        state.status, state.message = ("kept" if kept else "missing"), reason
+        state.status, state.message = ("kept" if kept else "missing"), reason[:1000]
+        state.read = bool(state.files)
         state.files, state.left_out = [], []
         state.feed_time = max((e["feed_time"] for e in kept), default=None)
         for entry in kept:
@@ -322,7 +354,7 @@ class Builder:
                     raise FeedError(f"kev: the catalogue is from {state.feed_time} and the one in use from {old['feed_time']}. A feed must not go back")
                 if len(listed) < old["records"] * (1 - report.MAX_MOVE) and files.SIGNALS_PATH not in self.accepted:
                     raise FeedError(f"kev: the catalogue would shrink from {old['records']} to {len(listed)} entries")
-            header = {"kind": "signals", "schema_version": files.FORMAT, "feed": state.feed, "feed_time": state.feed_time, "url": HEADERS[KEV]["url"], "licence": HEADERS[KEV]["licence"]}
+            header = signals_head(state.feed_time)
             self._write(files.SIGNALS_PATH, files.dump({**header, "kev": listed}) + b"\n", len(listed), header)
         except FeedError as exc:
             self.keep(state, str(exc))
@@ -343,7 +375,7 @@ class Builder:
             # Another order of --meta-from does this. A scanner refuses a file that goes back.
             why = f"meta: the titles would be from {feed_time} and the ones in use are from {newest}. A feed must not go back"
         if why:
-            state = FeedState("meta", "titles", name, "kept" if old else "missing", why)
+            state = FeedState("meta", "titles", old[0]["feed"] if old else name, "kept" if old else "missing", why[:1000], max((e["feed_time"] for e in old), default=None), False)
             self.states.append(state)
             for entry in old:
                 target = self.staging / entry["path"]
@@ -354,12 +386,11 @@ class Builder:
             loud_warning(f"bundle: {why}. " + ("The old titles stay in use." if old else "Findings show the CVE id as their title."))
             return
         lines = meta.merge(self.cves, [self.texts[s] for s in self.meta_from])
-        licence = "; ".join(meta.LICENCES[s] for s in self.meta_from)
         by_year: dict[str, list[dict[str, Any]]] = defaultdict(list)
         for cve, line in lines.items():
             by_year[cve[:4]].append(line)
         for year in sorted(by_year):
-            header = {"kind": "meta", "schema_version": files.FORMAT, "year": year, "feed": name, "feed_time": feed_time, "url": meta.URL, "licence": licence}
+            header = meta_head(self.meta_from, year, feed_time)
             raw, records = files.meta_raw(by_year[year], header)
             self._write(f"meta/{year}.jsonl.gz", raw, records, header)
         without = sorted(self.cves - lines.keys())
@@ -368,7 +399,7 @@ class Builder:
         for reason, group in (("CVE without a title, the scanner shows its id", without), ("CVE without a severity", unrated)):
             for cve in group:
                 notes.add(reason, f"CVE-{cve}")
-        self.states.append(FeedState("meta", "titles", name, "new", "", feed_time, [], notes.as_list()))
+        self.states.append(FeedState("meta", "titles", name, "new", "", feed_time, True, [], notes.as_list()))
 
 
 def build(
@@ -398,14 +429,15 @@ def build(
     previous = load_previous(content)
     releases = releases or config.BUNDLE_RELEASES
     accepted = sorted({a if a.endswith(".gz") or a == "meta" else f"{a}.jsonl.gz" for a in accept_moves or []})
-    for line in platforms.out_of_step(platforms.load(content), releases, (now or utc_now()).date()):
+    now = now or utc_now()
+    for line in platforms.out_of_step(platforms.load(content), releases, now.date()):
         warn(line)
 
     out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".provaforge-bundle-", dir=out.parent) as name:
         staging = Path(name) / "new"
         staging.mkdir()
-        builder = Builder(staging, downloads, previous, releases=releases, accepted=accepted, meta_from=tuple(meta_from), jobs=jobs, now=now or utc_now())
+        builder = Builder(staging, downloads, previous, releases=releases, accepted=accepted, meta_from=tuple(meta_from), jobs=jobs, now=now)
         for feed in FEEDS:
             if feed in only:
                 getattr(builder, feed)()
@@ -422,6 +454,7 @@ def build(
         entries = sorted(builder.entries, key=lambda e: (kinds[e["kind"]], e["path"]))
         manifest = {
             "format": MANIFEST_FORMAT,
+            "made_on": now.date().isoformat(),
             "previous": {"content_version": previous.index["content_version"], "index_sha256": previous.sha256, "bundles": previous.bundles} if previous else None,
             "accepted_moves": accepted,
             "feeds": [vars(state) for state in builder.states],

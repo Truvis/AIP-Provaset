@@ -7,8 +7,9 @@
 #
 # THIS DATA IS FOR TESTS. It comes from the public lists of Debian, Ubuntu, Red
 # Hat, Alpine and CISA, was put together by a program, and no person has looked
-# at it. Whether it may be used for more is not decided yet. Every report and
-# every page says so.
+# at it. Every report and every page says so. The version data of a signed release
+# is another thing: one person has looked at its changes and approved them. This
+# script approves nothing.
 #
 # What happens: the lists are downloaded (about 700 MB the first time, later only
 # what changed) and compared with the data in use. The script shows what
