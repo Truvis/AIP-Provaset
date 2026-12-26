@@ -25,9 +25,10 @@ Limits of the rule for Windows, which only a recorded file and rows given by han
 - **Nothing is called "not affected".** Test W5 has not been done for any release. The report says how many repairs the build speaks for, and that they were held back.
 - **One real machine was looked at**, a Windows 11 without hotpatches and after its restart. That the kernel which was started tells a hotpatch from an update outside of the cycle rests on Microsoft's words and on file lists, not on a hotpatched machine (test W7).
 - **A machine with hotpatches keeps many open answers**: everything since the last full update that was started, some 1,300 in December 2026. Microsoft's CVE records name only the full updates.
-- **An update on top of a monthly one can leave one month open**, when the kernel of that month has a slightly lower number than its update. About one in four monthly updates is like that. An account that may not read the System log leaves up to two months open.
+- **An update on top of a monthly one can leave one month open**, when the kernel of that month has a slightly lower number than its update. About one in four monthly updates is like that. An account that may not read the System log or the version of the kernel file leaves up to two months open.
 - **Server 2016 and 2019 have some 1,250 open answers on every machine**: records up to 2021 that name no build.
-- **An update that failed late is seen only by what contradicts it.** When the registry has a number that is too high, and `LCUVer`, the store, the log and the kernel file were all refused, nothing shows it.
+- **An update that failed late is seen only by what contradicts it.** When the registry has a number that is too high and `LCUVer` was refused, the store can name the failed update too, and the started kernel shows it only when it is not newer than the monthly update before. So without `LCUVer` nothing will be "not affected", also after test W5.
+- **A System log that takes no new entries looks like a missing restart.** The report then says that one of the two is so, and leaves the months since that entry open.
 
 Limits inside that scope:
 

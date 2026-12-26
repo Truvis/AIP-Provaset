@@ -88,9 +88,7 @@ func (f *File) decide(m machine, bound int) answer {
 	switch {
 	case bound > m.host && !between, bound > m.host && at < len(f.months) && bound > f.months[at].update:
 		return affected // with a hotpatch: a whole month is missing
-	case bound > m.host, bound > m.sure:
-		return unknown
-	case !between, bound <= m.started, bound <= f.update(f.baseline(at)):
+	case bound <= max(m.started, m.full):
 		return repaired
 	}
 	return unknown
@@ -192,6 +190,9 @@ func Decide(f *File, facts *model.Facts, rules Rules) *Result {
 	case !rules.proven(os):
 		hold = "it is not proven yet when " + os.PrettyName + " changes its build number, before or after the restart"
 	}
+	// "Not affected" needs a second witness, because an update that failed can
+	// leave a number that is too high. That is LCUVer. The store also names updates
+	// that failed. The log can be silent since an older start.
 	for update, ids := range s.fixed {
 		bound := Build{Line: f.line, Update: update}
 		for _, id := range ids {
@@ -204,7 +205,7 @@ func Decide(f *File, facts *model.Facts, rules Rules) *Result {
 				r.Unknown = append(r.Unknown, Open{id, bound.String(), step})
 			case a == unknown:
 				r.Unknown = append(r.Unknown, Open{id, bound.String(), m.why(update)})
-			case hold != "":
+			case hold != "" || update > m.second:
 				r.Held++
 			default:
 				r.NotAffected = append(r.NotAffected, id)
@@ -218,6 +219,7 @@ func Decide(f *File, facts *model.Facts, rules Rules) *Result {
 	slices.SortFunc(r.Unknown, func(a, b Open) int { return cmp.Compare(a.ID, b.ID) })
 	slices.Sort(r.NotAffected)
 	if r.Held > 0 {
+		hold = cmp.Or(hold, "no second witness confirms the number of the registry, and an update that failed can leave one that is too high")
 		r.HeldWhy = hold
 		r.Incomplete = append(r.Incomplete, fmt.Sprintf("by its build %s the machine has the repairs of %d CVEs. They are not called \"not affected\", because %s", host, r.Held, hold))
 	}

@@ -33,7 +33,7 @@ func server(update string) *model.Facts {
 	return &model.Facts{
 		OS: &model.OSFact{ID: model.WindowsServer, VersionID: "2025", Family: model.FamilyWindows, PrettyName: "Windows Server 2025",
 			Build: "10.0.26100." + update, Installation: InstallServer, Edition: "ServerStandard", Arch: "x64"},
-		WinUpdate: &model.WinUpdateFact{RestartDue: model.Bool(false)},
+		WinUpdate: &model.WinUpdateFact{RestartDue: model.Bool(false), LCUVersion: "10.0.26100." + update},
 	}
 }
 
@@ -125,7 +125,7 @@ func TestAReleaseWithoutHotpatchIsDecidedByTheNumber(t *testing.T) {
 	text := strings.NewReplacer(`"release":"2025"`, `"release":"2022"`, "26100", "20348").Replace(head + body)
 	f := parse(t, text)
 	facts := server("32440")
-	facts.OS.VersionID, facts.OS.Build = "2022", "10.0.20348.32440"
+	facts.OS.VersionID, facts.OS.Build, facts.WinUpdate.LCUVersion = "2022", "10.0.20348.32440", "10.0.20348.32440"
 	if got := say(Decide(f, facts, tested)); got != "3 affected, 4 affected, 9 unknown, 1 repaired, 2 repaired" {
 		t.Error(got)
 	}
@@ -291,7 +291,7 @@ func TestFilesOfTheReader(t *testing.T) {
 			for b := range s.fixed {
 				bounds++
 				at := func(host int, hot bool) answer {
-					return f.decide(machine{host: host, sure: host, started: -1, hot: hot}, b)
+					return f.decide(machine{host: host, sure: host, full: f.inFull(host, hot), started: -1, hot: hot}, b)
 				}
 				if at(b, false) != repaired || at(b-1, false) != affected || at(b-1, true) == repaired || at(b, true) == affected {
 					t.Errorf("%s: bound %d is decided wrongly", f.Path(), b)

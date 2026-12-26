@@ -201,7 +201,7 @@ The rule of SPEC 5.2 stays: "affected" needs less, "not affected" needs evidence
 | 24H2, 25H2 and 26H2 "share a common core operating system with an identical set of system files". So the registry says 26300, and the kernel, the store, `LCUVer` and the log say 26100. The number of the update is the same. Likewise 19041 for Windows 10 21H2 and 22H2, and 22621 for 23H2 [M, file lists]. Server 2025 has the line 26100 too, and numbers of its own | [V https://support.microsoft.com/help/5121794], and the first real machine |
 | A checkpoint is "just another monthly cumulative update that informs how subsequent updates are built". Nothing changes for this rule | [V https://learn.microsoft.com/en-us/windows/deployment/update/catalog-checkpoint-cumulative-updates] |
 
-**So a started kernel with the number n proves that a full update with the number n or a higher one was started. Everything up to the last monthly build at or below n is there in full.** That is a lower end, never an upper one. Let `m` be the first monthly build that is not below the registry:
+**So a started kernel with the number n proves that a full update with the number n or a higher one was started. Everything up to the last monthly build at or below n is there in full.** That is a lower end, never an upper one. It needs the kernel file too: the newest entry of the log can be from an older start, when the log takes no new ones, and the update can be gone since. A file with the number n or a higher one shows that it is not. Let `m` be the first monthly build that is not below the registry:
 
 | Release | Build that repairs the CVE | Answer |
 | --- | --- | --- |
@@ -209,7 +209,7 @@ The rule of SPEC 5.2 stays: "affected" needs less, "not affected" needs evidence
 | All others (Server 2022 Azure Edition, Server 2025, Windows 11 24H2 and later) | after `m` | `exposed`: a whole month is missing |
 | same | `m`, or anything else above the registry | `version_unknown`: the hotpatch of that month has a lower number |
 | same | at or below the last monthly build that was started in full | repaired, with the restart rule |
-| same | at or below the last quarter build (January, April, July, October) | repaired, with the restart rule. A machine must be "on the latest baseline release version" to get hotpatches [V https://learn.microsoft.com/en-us/windows/deployment/windows-autopatch/manage/windows-autopatch-hotpatch-updates] |
+| same | at or below the last quarter build (January, April, July, October) | repaired, with the restart rule, unless the started kernel is too old for that build (below). A machine must be "on the latest baseline release version" to get hotpatches. One that is not "will receive both the latest baseline update (restart required) and the latest hotpatch update", so the number can be there before the baseline was started [V https://learn.microsoft.com/en-us/windows/deployment/windows-autopatch/manage/windows-autopatch-hotpatch-updates] |
 | same | between these and the registry | `version_unknown` |
 
 On a hotpatched machine the started kernel stays at the last baseline, so everything after it stays open as before. Unplanned baselines, as in June and September 2026, now count, because the kernel shows them. The months come from the CVE List alone: the month of a build is the one in which most of its CVEs were published. In all 16 hotpatch months of 2026 the hotpatch build lies between the monthly build before it and that of its own month [M, V https://learn.microsoft.com/en-us/windows/release-health/windows-server-release-info].
@@ -219,15 +219,16 @@ On a hotpatched machine the started kernel stays at the last baseline, so everyt
 | Seen | What follows |
 | --- | --- |
 | Started kernel below the registry, kernel file the same as the started one | Normal, and **no sign of a restart**: the last update brought no new kernel, or it is a hotpatch |
-| Kernel file and started kernel differ | A restart is missing, whatever the signs say. Nothing is "not affected" |
-| Started kernel not newer than the monthly build **before** the last one that the machine must have | That update was probably never started. The same |
+| Kernel file and started kernel differ | A restart is missing, or the log has no entry about the last start. Nothing is "not affected", whatever the signs say |
+| Started kernel not newer than the monthly build **before** the last one that the machine must have | That update was probably never started. The same, and what lies between the started kernel and the registry is `version_unknown` |
 | Started kernel above the registry | One of the two is wrong. The started kernel does not count |
-| `LCUVer` or the newest rollup of the store below the registry | What lies between them is `version_unknown`: an update that failed late can leave a number that is too high (W 4.4). Microsoft describes neither value, so they only make the answer more careful |
+| `LCUVer` or the newest rollup of the store below the registry | What lies between them is `version_unknown`: an update that failed late can leave a number that is too high (W 4.4). Microsoft describes neither value, so they only make the answer more careful. The lower number can be a hotpatch too, on an older baseline than the one before the registry. So every one of the numbers has to speak for a repair |
 | Either of them above the registry | Nothing. The lower number counts |
 | Started kernel has no monthly number (its update has a slightly higher one, or it is a preview) | Counts only when the kernel file has the same number. Nobody has seen the log of a hotpatched machine (W7), and the file is what a hotpatch leaves alone |
 | Started kernel refused, missing or of another build line | Only the last quarter build counts in full, as before |
-| Kernel file refused | A started kernel with a monthly number counts, another one does not |
-| `LCUVer` or store refused | They take no part |
+| Kernel file refused, of another release, or older than the started kernel | The started kernel does not count |
+| Store refused | It takes no part |
+| `LCUVer` refused or missing | It takes no part in "repaired". Nothing is "not affected": an update that failed late can leave a number that is too high, and then nobody contradicts it. The store cannot confirm the number, because it also names updates that failed |
 | Signs of a restart refused | Nothing is "not affected" |
 
 **What stays open on a machine with every update** (x64, rows of 2026-12-25, the last update came outside of the cycle) [M, `TestOpenAnswersOfAnUpdatedMachine`]:
@@ -253,7 +254,9 @@ With the monthly update alone the numbers of "now" were right before, too. Three
 4. The line never counts as clean, never closes an older finding, and stands in `cves_undetermined` with its full number.
 5. No sentence says that a later monthly update has these repairs, although it is likely: the record does not say it, and some of them need a setting.
 
-**"Not affected" on Windows also needs:** no restart due, and a component that the build speaks for. .NET, Office, SQL Server, Exchange, Edge, Defender, the recovery image and Secure Boot each have a state of their own (W 4.2). Test W5 has to show whether the build number changes before or after the restart. The first real machine proves nothing about that: it was only seen after its restart. **Until W5 is answered for a release, no result about that release says "not affected".** The answer of one release does not count for another. Up to the started kernel the question of W5 does not matter, because its number shows the restart. That could become a second way to "not affected", but only when W5 has shown that the log still names the old kernel before the restart.
+**"Not affected" on Windows also needs:** no restart due, and a component that the build speaks for. .NET, Office, SQL Server, Exchange, Edge, Defender, the recovery image and Secure Boot each have a state of their own (W 4.2). Test W5 has to show whether the build number changes before or after the restart. The first real machine proves nothing about that: it was only seen after its restart. **Until W5 is answered for a release, no result about that release says "not affected".** The answer of one release does not count for another. Up to the started kernel the question of W5 does not matter, because its number shows the restart. That could become a second way to "not affected", but only when W5 has shown that the log still names the old kernel before the restart, and only when the entry of the log is from the last start: `update.started_at` has to fit `update.last_boot`, and the facts do not hold the first one yet.
+
+**How it was tried** (`internal/windows/history_test.go`). Invented machines of every release install, restart, get hotpatches, take updates back, have updates that fail late, and lose their log or the end of it. After each step the answers are compared with what the machine really has, for every open question of W5 and W7: when the number and the file change, whether the signs are right, whether the log names the hotpatch. With `PROVASET_WINDOWS_ROWS` the same runs with the months of the real rows. No repair that is missing was called "not affected". One case stays where the numbers speak for a repair that is missing: an update that failed late, and `LCUVer` was refused. It is held back.
 
 ### 2.6 End of support
 

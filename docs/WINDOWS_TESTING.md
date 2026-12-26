@@ -133,12 +133,13 @@ VirtualBox makes this machine without Secure Boot, and part 1 leaves it so: neit
 | `update.reboot_pending`, `update.reboot_required`, `update.agent_restart` | `false` | at least one should say `true` | `false` |
 | `update.kb`, `update.rollups` | without the monthly update | **with it.** If it is in neither, it was not installed yet: back to the snapshot `before`, step 6 | with it |
 | `update.kernel_file`: the number of the kernel on the disk | the same as `update.started_build` | old or new | the same as `update.started_build` |
+| `update.lcu_version`: the second witness for `os.ubr` | the same last number as `os.ubr` | old or new | the same last number as `os.ubr`. If it is lower or missing, Provaset never says "not affected" on this machine |
 
 | Result | What follows for Windows Server 2022 |
 | --- | --- |
 | Old number, and a restart sign says `true` | The best case. Provaset may say "not affected" |
 | New number, and a restart sign says `true` | Provaset may say it when no restart is waiting |
-| New number, and every sign says `false` | The number of the registry and the signs prove nothing. What is left is the started kernel: the kernel file is newer, or the started kernel is not newer than the monthly update before. An update outside of the cycle without a new kernel shows neither. So Provaset may say "not affected" only for what the started kernel proves |
+| New number, and every sign says `false` | The number of the registry and the signs prove nothing. What is left is the started kernel: the kernel file is newer, or the started kernel is not newer than the monthly update before. An update outside of the cycle without a new kernel shows neither. So Provaset may say "not affected" only for what the started kernel proves, and only when `update.started_at` fits `update.last_boot` |
 | The started kernel is new before the restart | The log does not tell what runs. Then it proves nothing either, and the rule for builds between two monthly updates has to go back to the older one |
 
 **A started kernel with a lower number than the build is no result.** The first real machine was like that: every update installed, restarted, no restart waiting, and a kernel three numbers older, because the last update had left the kernel alone. Compare the three steps with each other, and the started kernel with the kernel file and with the monthly update before.
