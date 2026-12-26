@@ -15,12 +15,13 @@ func (w *tour) whatIsNotChecked() {
 	c := w.c
 	sshID, mounts, onWeb := w.sshID, w.mounts, w.onWeb
 	// What is not checked is never shown as good.
-	c.page("/", "3 of 5 machines are checked", "2 exposed findings", "db-replica-03 Not checked", "mail-01 Not checked", "edge-01 Exposure unknown")
-	c.page("/machines/"+mounts["debian12"], fmt.Sprintf("Exposed. 2 of %d open findings are exposed, 3 more are exposed by version alone.", onWeb))
-	c.page("/machines/"+mounts["alpine319"], "Affected, exposure unknown", "The content has no version data for alpine 3.19")
+	c.page("/", "2 of 5 machines were not checked")
+	c.page("/?view=security", "2 findings on 1 of 5 machines", "2 of 5 machines were not checked", "db-replica-03. Never read", "mail-01. Never read", "1 finding is not decided")
+	c.page("/machines/"+mounts["debian12"], "2 exposed", "By version 3", fmt.Sprintf("Findings %d", onWeb))
+	c.page("/machines/"+mounts["alpine319"], "Exposure unknown", "The content has no version data for alpine 3.19")
 	c.page("/machines", "Exposure unknown No version data")
 	c.page("/machines?versions=none", "edge-01").hasNot("web-01")
-	c.page("/machines/"+sshID, "Never checked.", "did not accept the key", "An empty list says nothing about it")
+	c.page("/machines/"+sshID, "Never read", "did not accept the key", "An empty list says nothing about it")
 }
 
 // lists opens the lists with filters, right and wrong ones, and their files.
@@ -28,15 +29,15 @@ func (w *tour) lists() {
 	t, c := w.t, w.c
 	mounts, all := w.mounts, w.all
 	// A mistyped filter never shows everything.
-	for _, path := range []string{"/scans?stat=failed", "/exceptions?kin=x", "/detections?platfrom=x", "/settings/audit?outcome=denied", "/findings?verdit=exposed", "/machines?tga=web", "/scans?state=broken", "/findings?sort=size", "/findings?group=owner", "/findings?order=up", "/machines?order=up",
+	for _, path := range []string{"/scans?stat=failed", "/exceptions?kin=x", "/detections?platfrom=x", "/settings/audit?outcome=denied", "/findings?verdit=exposed", "/machines?tga=web", "/scans?state=broken", "/findings?sort=size", "/findings?group=colour", "/findings?order=up", "/machines?order=up",
 		"/api/v1/scans?stat=failed", "/api/v1/trend?tga=web", "/api/v1/detections/counts?found=perhaps", "/api/v1/reports?state=broken"} {
 		if a := c.send("GET", path, "", nil); a.status != 400 {
 			t.Errorf("GET %s: %d", path, a.status)
 		}
 	}
-	c.page("/findings", fmt.Sprint(all, " findings in "), "Used in attacks")
-	c.page("/findings?group=machine", fmt.Sprint(all, " findings on 3 machines"))
-	c.page("/findings?group=none&sort=priority&order=desc", "The highest priority first Open beside the list", "High")
+	c.page("/findings", fmt.Sprint(all, " open findings on 3 machines"), "Used in attacks")
+	c.page("/findings?group=machine", fmt.Sprint(all, " open findings on 3 machines"))
+	c.page("/findings?group=none&sort=priority&order=desc", "The highest priority first", "High")
 	c.page("/findings?state=open&state=resolved&kev=false&owner=", "2 machines were not checked, so something may be missing here")
 	found := c.want("/api/v1/findings?detection=CVE-2024-6387&machine=" + mounts["debian12"])
 	id := text(found, "items.0.id")
@@ -64,6 +65,8 @@ func (w *tour) lists() {
 	c.page("/fixes/" + key)
 	c.want("/api/v1/fixes/" + key)
 	c.page("/search?q=openssh")
+	c.send("GET", "/cve?q=CVE-2024-6387", "", nil)
+	c.page("/cve/CVE-2024-6387", "The answer for each machine", "Fixed in")
 	c.want("/api/v1/search?q=CVE-2024")
 	c.want("/api/v1/trend?tag=web")
 	for path, begins := range map[string]string{"/findings/export?state=open": "finding_id,", "/findings/export?format=json": "{", "/api/v1/findings/export?format=xlsx&columns=machine,verdict": "PK"} {
@@ -101,8 +104,7 @@ func (w *tour) workOnFindings() {
 	both := url.Values{"finding": {id, alpine}, "do": {"owner"}}
 	c.page("/findings?group=machine").submit("/findings/selection", both, 200, "").has("Change 2 findings", "They are on 2 machines").
 		submit("/findings/change", url.Values{"owner": {"Platform"}}, 303, "/findings").follow("2 findings belong to Platform now")
-	both.Set("do", "due")
-	c.page("/findings").submit("/findings/selection", both, 200, "").submit("/findings/change", url.Values{"due": {"tomorrow"}}, 400, "").has("Give a date as year, month and day")
+	c.page("/findings").submit("/findings/selection", both, 200, "").submit("/findings/change", url.Values{"do": {"due"}, "due": {"tomorrow"}}, 400, "").has("Give a date as year, month and day")
 	c.page("/findings/selection?state=open", fmt.Sprintf("Change all %d findings that match the filter", all)).submit("/findings/change", url.Values{"do": {"note"}, "note": {"seen by the team"}}, 303, "/findings")
 	if n := c.want("/api/v1/findings?limit=200"); !strings.Contains(fmt.Sprint(n), "waits for the window") || strings.Count(fmt.Sprint(n), "seen by the team") != all {
 		t.Errorf("a note for all of them: %v", n)
@@ -111,6 +113,8 @@ func (w *tour) workOnFindings() {
 	filter.submit("/filters", url.Values{"name": {""}}, 400, "")
 	filter.submit("/filters", url.Values{"name": {"Exploited"}}, 303, "/findings").follow("The view Exploited is saved")
 	filter = c.page("/findings/save-filter?kev=true")
+	view := filter.find(`name="pin" value="([a-z2-7]{26})"`)
+	filter.submit("/filters/pins", url.Values{"pin": {view}}, 303, "/findings/save-filter").follow("The view is pinned.", "Your pinned views")
 	filter.submit("/filters/"+filter.find(`action="/filters/([a-z2-7]{26})/delete"`)+"/delete", nil, 303, "/findings/save-filter")
 	c.page("/fixes/save-filter?kev=true")
 	c.page("/machines/save-filter?tag=web")
@@ -124,7 +128,7 @@ func (w *tour) exceptions() {
 	accept.submit("/exceptions", url.Values{"until": {"2099-01-01"}}, 400, "").has("2 fields need a look: the reason and the end date")
 	soon, later := time.Now().UTC().AddDate(0, 0, 30).Format(time.DateOnly), time.Now().UTC().AddDate(0, 0, 60).Format(time.DateOnly)
 	accept.submit("/exceptions", url.Values{"kind": {"risk"}, "scope": {"one"}, "why": {"No way in from outside"}, "until": {soon}}, 303, "/findings/"+id).follow("The risk of 1 finding is accepted until", "Exposed This machine has the flaw")
-	c.page("/", "1 finding is exposed on 1 of 5 machines")
+	c.page("/?view=security", "1 finding on 1 of 5 machines")
 	c.page("/findings").submit("/findings/selection", url.Values{"finding": {id, alpine}, "do": {"accept"}}, 200, "").has("1 is under an exception already")
 	exception := text(c.want("/api/v1/exceptions?state=in_force"), "items.0.id")
 	c.page("/exceptions", "1 is in force", "No way in from outside")

@@ -159,6 +159,9 @@ func (b *startBuilder) figures(first string) []startFigure {
 	used := startFigure{Icon: "flag", Text: "Attackers use the flaw", N: num(f.UsedMachines), Of: plural(f.UsedMachines, "machine", "machines"),
 		Href: list("kev", "true", "verdict", string(model.VerdictExposed), "verdict", string(core.ExposedByVersion))}
 	switch {
+	case f.UsedMachines == 0 && f.Used.Now > 0: // nobody can tell, which is no zero
+		used.Sub = plural(f.Used.Now, "1 finding is not decided", "%s findings are not decided")
+		used.Href = list("kev", "true")
 	case f.UsedMachines == 0:
 	case f.UsedProven == f.UsedMachines:
 		used.Sub = "All proven"
@@ -191,8 +194,8 @@ func (b *startBuilder) list(path string, pairs ...string) string {
 	return address(path, q)
 }
 
-// flawHref is the page of a flaw.
-func flawHref(id string) string { return "/detections/" + url.PathEscape(id) }
+// flawHref is the page of a flaw: who has it, and for whom nobody knows.
+func flawHref(id string) string { return "/cve/" + url.PathEscape(id) }
 
 // startAttacks are the flaws that attackers use and that are open here.
 type startAttacks struct {

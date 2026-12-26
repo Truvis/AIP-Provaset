@@ -14,6 +14,8 @@ POST   /findings/check                               operator
 GET    /findings/{id}                                viewer
 POST   /findings/{id}                                operator
 POST   /findings/{id}/check                          operator
+GET    /cve                                          viewer
+GET    /cve/{id}                                     viewer
 GET    /exceptions                                   viewer
 GET    /exceptions/export                            viewer
 GET    /exceptions/new                               operator

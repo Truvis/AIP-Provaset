@@ -20,9 +20,10 @@ import (
 const (
 	// searchRows is how many of a kind the page shows. Each one links to the
 	// list with the rest.
-	searchRows = 10
-	searchCVE  = 25
-	maxSearch  = 200
+	searchRows  = 10
+	searchCVE   = 25
+	searchFirst = 5 // updates, flaws, findings, tasks and reports
+	maxSearch   = 200
 )
 
 // wordSearchPage is the data of pages/search.html.
@@ -45,6 +46,15 @@ type wordSearchPage struct {
 	// machines has it.
 	NoMachine, Elsewhere string
 	Affected             *Segment // the machines with a finding of the package
+	Tasks                []Line
+	NTasks               string
+	AllTasks             string
+	Reports              []flawLink
+	NReports             string
+	AllReports           string
+	Pages                []Line // of the settings
+	NUpdates, NFlaws     string
+	NFindings            string
 	Empty                *Empty
 	Close                []Segment // names that are near
 	Operator, Admin      bool
@@ -56,8 +66,8 @@ type wordSearchMachine struct {
 	Name     []Piece
 	Href     string
 	About    string
-	Exposed  int
-	Other    int
+	Worst    string // the verdict
+	Open     int
 	LastGood string
 	Late     bool
 }
@@ -72,6 +82,8 @@ type cveAnswer struct {
 	Covered   bool
 	Record    string // the address of the record
 	Title     string
+	Page      string // the page of the flaw
+	Tone      string // of the box
 	Rows      []findingRow
 	All       string
 	N         int
@@ -116,7 +128,7 @@ func openStates() []core.FindingState {
 // searchCVE answers the question whether a flaw is on the machines.
 func (s *Server) searchCVE(ctx context.Context, r *Request, id string) (*cveAnswer, error) {
 	services, p := s.opts.Services, r.Principal
-	out := &cveAnswer{ID: id, Record: "https://www.cve.org/CVERecord?id=" + id, Covered: true}
+	out := &cveAnswer{ID: id, Page: flawHref(id), Tone: "a", Record: "https://www.cve.org/CVERecord?id=" + id, Covered: true}
 	det, err := services.Content.Detection(ctx, p, id)
 	if errors.Is(err, core.ErrNotFound) {
 		out.Covered = false
@@ -196,6 +208,8 @@ func (s *Server) searchCVE(ctx context.Context, r *Request, id string) (*cveAnsw
 		}
 	}
 	out.Shown, out.Lead, out.Text = cveWords(id, numbers, accepted, covered, state)
+	out.Tone = map[string]string{string(model.VerdictExposed): "x", string(core.ExposedByVersion): "u", string(model.VerdictAffectedExposureUnknown): "u"}[out.Shown]
+	out.Tone = cmp.Or(out.Tone, "a")
 	out.Text = core.Visible(strings.TrimSuffix(out.Title, "."), 300) + ". " + out.Text + more
 	sortForWork(list.Items)
 	for _, x := range list.Items[:min(len(list.Items), searchCVE)] {
@@ -306,14 +320,16 @@ func howItChecks(d core.DetectionDetail) string {
 func (s *Server) searchText(ctx context.Context, r *Request, page *wordSearchPage) error {
 	services, p, text := s.opts.Services, r.Principal, page.Text
 	var found []string
-	add := func(n int, more bool, one, many string) {
-		if n > 0 {
-			words := count(n, one, many)
-			if more {
-				words = "more than " + words
-			}
-			found = append(found, words)
+	add := func(n int, more bool, one, many string) string {
+		if n == 0 {
+			return ""
 		}
+		words := count(n, one, many)
+		if more {
+			words = "more than " + words
+		}
+		found = append(found, words)
+		return sentence(words)
 	}
 	open := core.FindingFilter{Query: text, States: []core.FindingState{core.FindingOpen}}
 	// The filter also finds updates by the name of a machine. Here the package
@@ -326,12 +342,12 @@ func (s *Server) searchText(ctx context.Context, r *Request, page *wordSearchPag
 	n := 0
 	for _, g := range fixes.Items {
 		if strings.Contains(strings.ToLower(g.Package), low) {
-			if n++; n <= searchRows {
+			if n++; n <= searchFirst {
 				page.Updates = append(page.Updates, fixRow{FixGroup: g, Href: "/fixes/" + g.Key, System: core.FixSystem(g.Fix)})
 			}
 		}
 	}
-	add(n, false, "update", "updates")
+	page.NUpdates = add(n, false, "update", "updates")
 	page.AllUpdates = address("/fixes", url.Values{"q": {text}})
 
 	flaws := core.DetectionFilter{Query: text}
@@ -340,15 +356,17 @@ func (s *Server) searchText(ctx context.Context, r *Request, page *wordSearchPag
 		return err
 	}
 	if counts.All > 0 {
-		list, err := services.Content.Detections(ctx, p, flaws, core.Page{Limit: searchRows})
+		list, err := services.Content.Detections(ctx, p, flaws, core.Page{Limit: searchFirst})
 		if err != nil {
 			return err
 		}
 		for _, d := range list.Items {
-			page.Detections = append(page.Detections, newDetectionLine(d, text))
+			line := newDetectionLine(d, text)
+			line.Href = flawHref(d.ID)
+			page.Detections = append(page.Detections, line)
 		}
 	}
-	add(counts.All, false, "detection", "detections")
+	page.NFlaws = add(counts.All, false, "flaw", "flaws")
 	page.AllFlaws = address("/detections", url.Values{"q": {text}})
 
 	if err := s.searchMachines(ctx, r, page); err != nil {
@@ -365,12 +383,12 @@ func (s *Server) searchText(ctx context.Context, r *Request, page *wordSearchPag
 			return err
 		}
 		sortForWork(list.Items)
-		for _, f := range list.Items[:min(len(list.Items), 6)] {
+		for _, f := range list.Items[:min(len(list.Items), searchFirst)] {
 			h := newHost(f.Machine.Name, "/findings/"+f.ID)
 			page.Findings = append(page.Findings, findingRow{Finding: f, Now: r.Now, Name: &h, Versions: Versions{Installed: Version{Same: core.Visible(f.InstalledVersion, 120)}}, Due: newDue(r.Now, f)})
 		}
-		add(total.N, total.More, "finding", "findings")
-		page.AllFound, page.AllText = address("/findings", url.Values{"q": {text}}), "All "+count(total.N, "finding", "findings")
+		page.NFindings = add(total.N, total.More, "finding", "findings")
+		page.AllFound, page.AllText = address("/findings", url.Values{"q": {text}, "group": {byNothing}}), "All of them"
 		if total.N > 0 && len(page.Machines) == 0 {
 			on, err := services.Findings.ByMachine(ctx, p, open, core.Page{Limit: core.MaxPageSize})
 			if err != nil {
@@ -387,6 +405,9 @@ func (s *Server) searchText(ctx context.Context, r *Request, page *wordSearchPag
 		m := len(page.Machines)
 		add(m, page.MoreHosts, "machine", "machines")
 	}
+	if err := s.searchWork(ctx, r, page, add); err != nil {
+		return err
+	}
 	page.Found = strings.Join(found, ", ")
 	switch what := core.Visible(text, 100); {
 	case len(found) == 0:
@@ -394,8 +415,47 @@ func (s *Server) searchText(ctx context.Context, r *Request, page *wordSearchPag
 	case len(page.Machines) == 0:
 		page.NoMachine = "No name, address, owner or tag has " + what + " in it."
 	case n+counts.All == 0:
-		page.Elsewhere = "No package, update or detection has " + what + " in its name."
+		page.Elsewhere = "No package, update or flaw has " + what + " in its name."
 	}
+	return nil
+}
+
+// searchWork finds tasks, reports of the organisation and pages of the settings.
+func (s *Server) searchWork(ctx context.Context, r *Request, page *wordSearchPage, add func(n int, more bool, one, many string) string) error {
+	services, p, text := s.opts.Services, r.Principal, page.Text
+	tasks, err := services.Tasks.List(ctx, p, core.TaskFilter{Query: text}, core.SortTaskUrgency, core.Page{Limit: core.MaxPageSize})
+	if err != nil && !errors.Is(err, core.ErrNotImplemented) {
+		return err
+	}
+	for _, t := range tasks.Items[:min(len(tasks.Items), searchFirst)] {
+		who := "Nobody yet"
+		if !t.Assignee.Nobody() {
+			who = core.Visible(t.Assignee.Label(), 80)
+		}
+		page.Tasks = append(page.Tasks, Line{Icon: "work", Text: taskTitle(t), Href: "/tasks/" + t.ID, Sub: who + ", " + strings.ToLower(core.TaskStateLabel(t.State))})
+	}
+	page.NTasks = add(len(tasks.Items), tasks.Next != "", "task", "tasks")
+	page.AllTasks = address("/tasks", url.Values{"q": {text}})
+
+	reports, err := services.OwnReports.List(ctx, p, core.OwnReportFilter{Query: text}, core.Page{Limit: core.MaxPageSize})
+	if err != nil && !errors.Is(err, core.ErrNotImplemented) {
+		return err
+	}
+	for _, x := range reports.Items[:min(len(reports.Items), searchFirst)] {
+		page.Reports = append(page.Reports, flawLink{Icon: cmp.Or(linkIcons[x.Kind], "link"), Tone: "a", Title: core.Visible(x.Title, core.MaxLinkTitle), Href: x.URL, Handling: x.Handling, Sub: linkTargetNames[x.TargetKind] + ": " + core.Visible(x.Target, 80)})
+	}
+	page.NReports = add(len(reports.Items), reports.Next != "", "report of your team", "reports of your team")
+	page.AllReports = address("/own-reports", url.Values{"q": {text}})
+
+	low := strings.ToLower(text)
+	for _, g := range settings {
+		for _, e := range g.Pages {
+			if strings.Contains(strings.ToLower(e.Text), low) && s.mayOpen(p, e.Href) {
+				page.Pages = append(page.Pages, Line{Icon: e.Icon, Tone: "a", Text: e.Text, Href: e.Href, Sub: settingFacts[e.Href].usual})
+			}
+		}
+	}
+	add(len(page.Pages), false, "page of the settings", "pages of the settings")
 	return nil
 }
 
@@ -442,8 +502,13 @@ func (s *Server) searchMachines(ctx context.Context, r *Request, page *wordSearc
 		}
 		for _, g := range groups.Items {
 			if g.Machine.ID == m.ID {
-				x.Exposed = g.Verdicts[model.VerdictExposed]
-				x.Other = g.Findings - x.Exposed - g.Accepted - g.FalseAlarms
+				x.Open = g.Findings - g.Accepted - g.FalseAlarms
+				for _, v := range core.ShownVerdicts() { // the most urgent first
+					if g.Verdicts[v] > 0 {
+						x.Worst = string(v)
+						break
+					}
+				}
 			}
 		}
 		page.Machines = append(page.Machines, x)
@@ -476,7 +541,7 @@ func (s *Server) nothingFound(ctx context.Context, r *Request, page *wordSearchP
 	if err != nil {
 		return err
 	}
-	page.Empty = &Empty{Head: "Nothing has " + core.Visible(page.Text, 100) + " in its name.", Text: "Machines, their owners and tags, packages, CVE numbers and titles of flaws were searched."}
+	page.Empty = &Empty{Head: "Nothing has " + core.Visible(page.Text, 100) + " in its name.", Text: "Machines, their owners and tags, packages, CVE numbers and titles of flaws, tasks, the reports of your team and the pages of the settings were searched."}
 	if state.Machines > 0 {
 		page.Empty.Actions = append(page.Empty.Actions, Button{Href: "/machines", Text: plural(state.Machines, "Your machine", "All %s machines")})
 	}

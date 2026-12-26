@@ -30,6 +30,10 @@ func (s *Server) findingRoutes() []Route {
 		{Method: post, Pattern: "/findings/{id}", Access: operator, Handler: s.findingChange},
 		{Method: post, Pattern: "/findings/{id}/check", Access: operator, Handler: s.findingCheck},
 
+		// One flaw on all machines. /cve?q= is the box "Are we affected by it?".
+		{Method: get, Pattern: "/cve", Access: viewer, Handler: s.cveAsk},
+		{Method: get, Pattern: "/cve/{id}", Access: viewer, Handler: s.cveShow},
+
 		{Method: get, Pattern: "/exceptions", Access: viewer, Handler: s.exceptionList},
 		{Method: get, Pattern: "/exceptions/export", Access: viewer, Handler: s.exceptionExport},
 		{Method: get, Pattern: "/exceptions/new", Access: operator, Handler: s.exceptionNew},

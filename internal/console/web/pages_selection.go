@@ -146,6 +146,8 @@ func findingsBack(form *Form, ids []string) (href, text string) {
 			return from, "Back to the fixes"
 		case strings.HasPrefix(from, "/fixes/"):
 			return from, "Back to the update"
+		case strings.HasPrefix(from, "/cve/"):
+			return from, "Back to the flaw"
 		}
 	}
 	list, err := url.ParseQuery(form.Get("list"))

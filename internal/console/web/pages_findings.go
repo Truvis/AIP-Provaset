@@ -765,6 +765,9 @@ func (v *findingView) group(g core.Group, at int, many bool, machines map[string
 	switch by {
 	case core.ByOwner, core.ByUnit, core.ByTag, core.BySystem:
 		out.Head.Sub = count(g.Machines, "machine", "machines") + ", " + findings
+		if g.Machines == 0 { // somebody gave the findings to an owner who has no machine
+			out.Head.Sub = findings
+		}
 	case core.ByMachine:
 		out.Head.Name = calledIn(g.Name)
 		out.Head.Sub = findings
