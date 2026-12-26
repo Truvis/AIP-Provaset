@@ -1,0 +1,50 @@
+# The back half of the detection engine: what the first runs showed
+
+2026-12-26, branch `forge`. The contract is `docs/DETECTION_ENGINE.md`. This page says what was run, what it found and what it did not find.
+
+## 1. Can code do what thirteen agents did by hand?
+
+Agents attacked the twelve checks of batch 1 for a day and wrote down 91 counterexamples. Two older samples add one each, so 93. CVE-2026-9256 was attacked together with CVE-2026-42945 and has the same 17, so 76 are different.
+
+`bench replay` ran the library against the checks as they were **before** their repair (commit `0dd90a2`), with the scanner built from that commit. `bench/replay.yaml` says for each counterexample which step of the library counts as finding it. That file was committed before the library ran for the first time (`08a9965`) and has not changed since.
+
+| Flaw | Counterexamples | Found on the first complete try | Found now | Of these with versions only |
+| --- | --- | --- | --- | --- |
+| CVE-2026-123158 (OpenSSH, Alpine) | 10 | 7 | 10 | 1 |
+| CVE-2023-48795 (OpenSSH) | 13 | 11 | 13 | 4 |
+| CVE-2019-15107 (Webmin) | 2 | 2 | 2 | 0 |
+| CVE-2020-1472 (Samba) | 13 | 13 | 13 | 1 |
+| CVE-2025-10230 (Samba AD) | 9 | 7 | 9 | 1 |
+| CVE-2026-42945 (nginx) | 17 | 14 | 16 | 2 |
+| CVE-2026-9256 (nginx) | 17 | 14 | 16 | 2 |
+| CVE-2019-11043 (PHP-FPM) | 1 | 1 | 1 | 1 |
+| CVE-2024-48990 (needrestart) | 2 | 2 | 2 | 2 |
+| CVE-2025-4598 (systemd-coredump) | 2 | 2 | 2 | 2 |
+| CVE-2025-62168 (Squid) | 4 | 4 | 4 | 4 |
+| CVE-2026-24061 (telnetd) | 1 | 1 | 1 | 1 |
+| CVE-2024-6387, CVE-2021-23017 (samples) | 2 | 2 | 2 | 0 |
+| **Sum** | **93** | **80** | **91** | **21** |
+
+- **80 of 93 on the first try, 91 of 93 now.** Among the 76 different ones that is 66 and 75.
+- The 11 in between were mistakes of the recipes, not missing ideas: a service that did not stop, a scan with the wrong account, a quote that a shell swallowed, the test command of the wrong program. They were repaired after their result was seen, so the second number is what the library can do and the first is what to expect of a recipe that nobody has run yet.
+- **Not found: B17**, for both nginx flaws. It is a wrong *alarm*: a module build of RHEL 9 that has the fix, which only its change log says. The library reads no change logs.
+- **What the numbers do not say.** The library was made from these counterexamples, so finding them again is the least it must do. The better sign: 70 of the 93 belong to a class that another flaw has shown too, and all 70 are found. How it does on flaws that nobody has attacked is for the blind trial.
+- The steps that `replay.yaml` names took about 20 minutes, with two containers at a time. The agents took a day.
+
+One counterexample was a lesson about truth. In W7 `testparm` says that WINS is off, and the `samba` daemon keeps it on: the two programs of one package read the file in two ways. The recipe asks the reader of the daemon now.
+
+## 2. What it found that nobody had found
+
+All of these are wrong "not affected" answers of the present engine. Each is repaired and has a test.
+
+| Found by | Fault | Commit |
+| --- | --- | --- |
+| versions | An rpm with a raised epoch counted as a later version when a row ends at the version of the software: squid 8:5.5 against 7:7.2 | `ac78d1f` |
+| versions, against the released checks | The same on CentOS for a package of any named builder: webmin 1:1.920-1 against 1.930 | `8124a6b` |
+| a state in the lab | After an update of Webmin the old `miniserv.pl` runs on, and the scan said "not affected". The program file of the process is perl, which the update leaves alone | `5c6ba67` |
+
+And in the engine that makes checks:
+
+- The gate looked at the first view only. A "not exposed" as root hid a "not affected" of another account, and the check fell back in place of being refused.
+- The form of CVE-2024-47176 said that cups-browsed listens when nothing is set. The lab showed that 1.28.17-3 of Debian 12 does not. The released check says "unknown" there, so no wrong answer went out.
+- A row of Debian that ends too early was seen by nobody. The day on which the build was published shows it now (`dates`). All 19 checks pass: none of their dated fixes is older than the day of disclosure.
