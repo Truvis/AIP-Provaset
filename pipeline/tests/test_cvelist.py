@@ -17,7 +17,7 @@ from typing import Any
 import pytest
 
 from provaforge.bundles.model import FIXED, UNDETERMINED, FeedError
-from provaforge.cvelist import devices, windows, write
+from provaforge.cvelist import devices, vmware, windows, write
 from provaforge.cvelist.__main__ import main
 from provaforge.cvelist.record import Read, from_document, records
 from provaforge.cvelist.schemes import SCHEMES, compare, parse
@@ -213,8 +213,22 @@ SAMPLES = {
     "netscaler": ["14.1-8.50", "14.1-73.64", "14.1-73.64 FIPS", "13.1-37.293 FIPS", "13.1-48.47"],
     "vsphere": ["8.0.2-24585300", "8.0.3-24585383", "8.0.3-24022510", "7.0.3-23794019", "8.0.1-99999999"],
     "ios": ["15.2(7)E3", "15.2(7)E3a", "12.2(33)SXI"],
-    "iosxe": ["17.9.4", "17.9.4a", "16.12.5b"],
-    "asa": ["9.16.4.55", "9.16.4", "9.18.1"],
+    "iosxe": ["17.9.4", "17.9.4a", "16.12.5b", "17.9.5", "16.12.1z1", "3.16.10S", "3.16.10aS", "3.16.11S", "3.16.4bE"],
+    "junos": ["23.4", "23.4R1.10", "23.4R2-S8.13", "23.4R2-S10", "23.4R3", "15.1X49-D100", "15.1X49-D90.2", "15.1X53-D47", "15.1R7-S4"],
+    "junos-evo": ["23.4R2-S8.11-EVO", "23.4R2-S8-EVO", "23.4R3-EVO", "25.2X100-D35-EVO"],
+    "bigip": ["17.5.1.11", "17.5.1.9", "17.5.1", "17.5.2", "17.1.3.5", "16.1.2.2"],
+    "eos": ["4.32.2F", "4.32.10M", "4.33.0F", "4.32.2.1F", "4.9.9M"],
+    "gaia": ["R81.20", "R81.20 Take 99", "R81.20 Take 130", "R82", "R82 Take 14", "R82.10"],
+    "sonicos": ["7.0.1-5035", "7.0.1-5161", "7.1.1-7058", "7.1.2-7019", "6.5.4.14-109n", "6.5.4.4-44n", "6.5.4.4-44v-21-1452", "6.5.4.4-44v-21-2340", "5.9.2.14-12o"],
+    "sma100": ["10.2.1.13-72sv", "10.2.1.9-57sv", "10.2.0.7-34sv", "10.2.1.14-75sv"],
+    "sma1000": ["12.4.3-03245", "12.4.3-02804", "12.4.2-05352", "12.5.0-02283"],
+    "ivanti": ["22.7R2.4", "22.7R2.14", "22.7R1.9", "9.1R18.9", "25.1.3.0", "12.5.0.1", "22.7R3"],
+    "fmc": ["7.4.2.1", "7.4.2", "7.4.10", "7.6.0"],
+    "ise": ["3.3 Patch 6", "3.3.0 p10", "3.3", "3.4P1"],
+    "cisco": ["20.9.9.1", "14SU1", "12.5(1)SU2", "15.5.5-014", "20.9.1_LI_Images"],
+    "iosxr": ["7.11.2", "24.1.2", "7.11.21"],
+    "nxos": ["7.0(3)I7(10)", "9.3(10)", "10.2(5)M"],
+    "asa": ["9.16.4.55", "9.16.4", "9.18.1", "9.16.4.235", "9.16.3.90"],
     "ftd": ["7.4.1.1", "7.4.1", "6.4.0.17"],
 }
 
@@ -324,10 +338,180 @@ def test_netscaler_has_a_second_line_of_builds() -> None:
 def test_every_update_of_esxi_has_builds_of_its_own() -> None:
     versions = [{"version": "8.0", "lessThan": bound, "status": "affected"} for bound in ("ESXi80U3d-24585383", "ESXi80U2d-24585300")]
     assert spans(line("esxi", "VMware ESXi", versions, "vmware")) == [("8.0.0-00000", "8.0.2-24585300"), ("8.0.3-00000", "8.0.3-24585383")]
-    assert line("esxi", "ESXi", [{"version": "6.7", "lessThan": "ESXi670-202011301-SG", "status": "affected"}], "vmware") == {
-        "package": "esxi",
-        "undetermined": ["2099-0001"],
-    }
+    # Without the table of releases the name of a patch says nothing.
+    assert line("esxi", "ESXi", [{"version": "6.7", "lessThan": "ESXi670-202011301-SG", "status": "affected"}], "vmware") == {"package": "esxi", "undetermined": ["2099-0001"]}
+
+
+def releases(monkeypatch: pytest.MonkeyPatch) -> vmware.Builds:
+    """A piece of the two release lists, with the real numbers."""
+    monkeypatch.setattr(vmware, "LEAST", {"vcenter": 1, "esxi": 1})
+    vcenter = {
+        "8.0 U3b": 24262322, "8.0 U3": 24022515, "8.0 U2d": 23929136, "8.0 U1e": 24005165, "7.0 U3s": 24201990, "7.0 U1c": 17327586, "7.0 U1": 16858589, "8.0b": 21216066, "8.0": 20519528,
+    }  # fmt: skip
+    entries = [{"fullName": f"vCenter Server {name}", "build": build} for name, build in vcenter.items()]
+    entries += [{"fullName": "vCenter Server Appliance 6.7 U3l", "build": 17137327}, {"fullName": "vCenter Server 6.7 U3l", "build": 17137232}, {"fullName": "vCenter Server Appliance 6.0 U2m", "build": 4191365}]
+    patches = [("ESXi670-202011001", 17098360), ("ESXi670-202011002", 17167734), ("ESXi670-202011002", 17167699), ("ESXi670-202010001", 16773714), ("ESXi650-202010001", 16901156), ("ESXi700-update1", 16850804)]
+    esxi = [{"patchRelease": name, "build": build} for name, build in patches]
+    return vmware.read(json.dumps({"data": {"vcenterReleases": entries}}).encode(), json.dumps({"data": {"esxiReleases": esxi}}).encode())
+
+
+def vsphere(builds: vmware.Builds, system: str, name: str, versions: list[dict[str, Any]], default: str | None = "unaffected") -> dict[str, Any]:
+    reader = devices.Reader(builds)
+    entry = {"product": name, "versions": [{"status": "affected", **v} for v in versions], **({"defaultStatus": default} if default else {})}
+    record = from_document(document("CVE-2099-0001", [entry], cna="vmware"))
+    assert record
+    reader.take(record)
+    return reader.line(devices.BY_ID[system])
+
+
+def said(item: dict[str, Any], scheme: str, *versions: str) -> str:
+    """One letter per version: a(ffected), n(ot affected), u(nknown)."""
+    return "".join(devices.judge(item, scheme, version)["2099-0001"][0] for version in versions)
+
+
+def test_vcenter_names_updates_and_the_machine_tells_builds(monkeypatch: pytest.MonkeyPatch) -> None:
+    builds = releases(monkeypatch)
+    # CVE-2024-37079: three bounds. 8.0 U1e has a higher build than 8.0 U2d.
+    item = vsphere(builds, "vcenter", "VMware vCenter Server", [{"version": "8.0", "lessThan": "8.0 U2d"}, {"version": "8.0", "lessThan": "8.0 U1e"}, {"version": "7.0", "lessThan": "7.0U3s"}])
+    assert said(item, "vsphere", "8.0.1-24005164", "8.0.1-24005165", "8.0.2-23929135", "8.0.2-23929136", "8.0.3-24022515", "8.0.0-20519528") == "ananna"
+    assert said(item, "vsphere", "7.0.3-24201989", "7.0.3-24201990", "7.0.1-17327586") == "ana"
+    # Sentences of 2021 and 2022. The build is the one that the running server tells, and 6.7 U3 calls itself 6.7.0.
+    item = vsphere(builds, "vcenter", "VMware vCenter Server and VMware Cloud Foundation", [{"version": "VMware vCenter Server (7.x before 7.0 U1c and 6.7 before 6.7 U3l) and VMware Cloud Foundation (4.x before 4.2)"}], None)
+    assert said(item, "vsphere", "7.0.1-17327585", "7.0.1-17327586", "7.0.2-17958471", "6.7.0-17137231", "6.7.0-17137232", "6.7.0-17137327", "6.5.0-1000000") == "annannu"
+    item = vsphere(builds, "vcenter", "vCenter", [{"version": "9.0.x.x", "lessThan": "9.0.2.0300"}, {"version": "8.0", "lessThan": "8.0 U3b"}])
+    assert said(item, "vsphere", "8.0.3-24262321", "8.0.3-24262322", "9.0.2-25148086") == "anu", "no build is known for 9.0.2.0300"
+    assert vsphere(vmware.Builds(), "vcenter", "vCenter", [{"version": "8.0", "lessThan": "8.0 U3b"}]) == {"package": "vcenter", "undetermined": ["2099-0001"]}
+
+
+def test_a_bulletin_of_esxi_belongs_to_a_patch(monkeypatch: pytest.MonkeyPatch) -> None:
+    builds = releases(monkeypatch)
+    item = vsphere(builds, "esxi", "VMware ESXi", [{"version": "VMware ESXi (7.0 before ESXi_7.0.1-0.0.16850804, 6.7 before ESXi670-202010401-SG, 6.5 before ESXi650-202010401-SG)"}], None)
+    assert said(item, "vsphere", "7.0.1-16850803", "7.0.1-16850804", "7.0.2-17867351", "6.7.0-16773713", "6.7.0-16773714", "6.5.0-16901155", "6.5.0-16901156", "6.0.0-15169789") == "annananu"
+    # Two patches in one month: the bulletin does not say which. Between the two is unknown.
+    item = vsphere(builds, "esxi", "ESXi", [{"version": "6.7 before ESXi670-202011101-SG"}], None)
+    assert said(item, "vsphere", "6.7.0-17098359", "6.7.0-17098360", "6.7.0-17167698", "6.7.0-17167699") == "auun"
+    item = vsphere(builds, "esxi", "ESX", [{"version": "9.0.x.x", "lessThan": "ESXi-9.0.2.0100-25595025"}, {"version": "8.0", "lessThan": "ESXi80U3j-25429389"}])
+    assert said(item, "vsphere", "9.0.2-25595024", "9.0.2-25595025", "9.0.1-24957456", "8.0.3-25429388", "8.0.3-25429389") == "anaan"
+    for words in ("6.0 U3 without patch ESXi600-201703401-SG", "VMware ESXi (6.7 before tomorrow)", "6.7, 6.5", "ESXi 6.7 and VMware Workstation 15.x before 15.5"):
+        assert "undetermined" in vsphere(builds, "esxi", "ESXi", [{"version": words}], None), words
+
+
+def test_the_release_lists_have_to_fit_what_was_typed(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert releases(monkeypatch).vcenter_version("8.0 U3m") == "8.0.3-25934264"
+    monkeypatch.setattr(vmware, "typed", lambda: [("8.0", "3", "b", 1)])
+    with pytest.raises(FeedError, match="U3b"):
+        releases(monkeypatch)
+    with pytest.raises(FeedError):
+        vmware.read(b'{"data": {"vcenterReleases": []}}', b"{}")
+
+
+def test_several_ends_in_one_field_of_panos() -> None:
+    """CVE-2026-0257: "lessThan": "12.1.7, 12.1.4-h6"."""
+    good = [{"at": at, "status": "unaffected"} for at in ("12.1.7", "12.1.4-h6")]
+    item = line("panos", "PAN-OS", [{"version": "12.1.0", "lessThan": "12.1.7, 12.1.4-h6", "status": "affected", "changes": good}], "palo_alto")
+    assert said(item, "panos", "12.1.4-h5", "12.1.4-h6", "12.1.5", "12.1.6-h9", "12.1.7") == "anaan"
+    # Old records have no default and name good branches one by one.
+    versions = [{"version": "8.0", "lessThan": "8.0.19", "status": "affected"}, {"version": "9.0 All", "status": "unaffected"}, {"version": "8.1.8", "lessThan": "8.1*", "status": "unaffected"}, {"version": "7.1.*", "status": "unaffected"}]
+    item = line("panos", "PAN-OS", versions, "palo_alto", None)
+    assert said(item, "panos", "8.0.18", "8.0.19", "9.0.3", "8.1.7", "8.1.8", "7.1.1", "10.2.4") == "annunnu"
+    item = line("panos", "PAN-OS", [{"version": "9.0.10", "lessThan": "9.0*", "status": "affected", "changes": [{"at": "9.0.15", "status": "unaffected"}]}], "palo_alto")
+    assert said(item, "panos", "9.0.9", "9.0.10", "9.0.14", "9.0.15") == "naan"
+
+
+def test_a_service_release_of_junos() -> None:
+    # One end: everything behind it in the branch is repaired. The device tells a build as well, 23.4R2-S8.13.
+    item = line("junos", "Junos OS", [{"version": "23.4", "lessThan": "23.4R2-S8", "status": "affected"}], "juniper", None)
+    assert said(item, "junos", "23.4R1.10", "23.4R2-S7.9", "23.4R2-S8.13", "23.4R3.4", "24.2R1.17") == "aannu"
+    # Several ends: 15.1R5 does not hold what 15.1R4-S9 repaired.
+    item = line("junos", "Junos OS", [{"version": "15.1", "lessThan": "15.1R4-S9, 15.1R7-S1", "status": "affected"}], "juniper")
+    assert said(item, "junos", "15.1R4-S8", "15.1R4-S9.2", "15.1R5", "15.1R6-S9", "15.1R7", "15.1R7-S1", "15.1R7-S9", "15.1X49-D10") == "anaaannn"
+    item = line("junos", "Junos OS", [{"version": "13.3 prior to 13.3R4-S11, 13.3R9", "status": "affected"}, {"version": "12.1X44 prior to 12.1X44-D55", "status": "affected"}], "juniper")
+    assert said(item, "junos", "13.3R4-S10", "13.3R4-S11", "13.3R8", "13.3R9", "12.1X44-D54", "12.1X44-D55") == "ananan"
+    # "0" means all versions before: the older branches are affected as a whole.
+    item = line("junos", "Junos OS", [{"version": "0", "lessThan": "21.2R3-S9", "status": "affected"}, {"version": "21.4", "lessThan": "21.4R3-S8", "status": "affected"}], "juniper")
+    assert said(item, "junos", "20.4R3-S9.4", "21.2R3-S8.5", "21.2R3-S9.21", "21.3R3", "21.4R3-S7.6", "21.4R3-S8.9", "22.2R1") == "aannann"
+    item = line("junos-evo", "Junos OS Evolved", [{"version": "23.4", "lessThan": "23.4R2-S5-EVO", "status": "affected"}], "juniper")
+    assert said(item, "junos-evo", "23.4R2-S4.11-EVO", "23.4R2-S5.8-EVO") == "an"
+
+
+def test_the_forms_of_big_ip() -> None:
+    item = line("bigip", "BIG-IP", [{"version": "15.1.0", "lessThan": "15.1.6.1", "status": "affected"}, {"version": "13.1.0", "lessThan": "*", "status": "affected"}, {"version": "17.0.0", "lessThan": "*", "status": "unaffected"}], "f5", "unknown")
+    assert said(item, "bigip", "15.1.6", "15.1.6.1", "15.1.10", "13.1.5.1", "17.0.0.1", "16.1.2") == "annanu"
+    item = line("bigip", "BIG-IP (APM)", [{"version": "15.0.0-15.0.1.3, 14.1.x before 14.1.4", "status": "affected"}, {"version": "BIG-IP 13.0.0-13.1.1.4", "status": "affected"}], "f5", None)
+    assert said(item, "bigip", "15.0.1.3", "15.0.1.4", "14.1.3.1", "14.1.4", "13.0.1", "13.1.1.4", "13.1.1.5") == "auauaau"
+    # CVE-2026-94127: only an engineering hotfix repairs it, and the version does not show it.
+    item = line("bigip", "BIG-IP", [{"version": "17.5.0", "lessThan": "Hotfix-BIGIP-17.5.1.9.0.160.12-ENG", "status": "affected"}], "f5")
+    assert said(item, "bigip", "17.5.1.8", "17.5.1.9", "17.5.1.10", "17.1.0") == "aaun"
+    reader = devices.Reader()
+    record = from_document(document("CVE-2099-0001", [{"product": "BIG-IP Edge Client", "versions": [{"version": "7.2.3", "status": "affected"}]}], cna="f5"))
+    assert record
+    reader.take(record)
+    assert not reader.said["bigip"]
+
+
+def test_eos_and_gaia() -> None:
+    item = line("eos", "EOS", [{"version": "4.30.1F", "lessThanOrEqual": "4.30.9M", "status": "affected"}, {"version": "EOS-4.23", "lessThan": "EOS-4.23.10", "status": "affected"}], "arista")
+    assert said(item, "eos", "4.30.0F", "4.30.1F", "4.30.9M", "4.30.9.1M", "4.30.10M", "4.23.9M", "4.23.10M", "4.31.0F") == "naannann"
+    versions = [{"version": v, "status": "affected"} for v in ("R82 with Jumbo Hotfix Take 130 or below", "R81.10 (EOS)", "R80.30, R80.20, and R80.10")]
+    item = line("gaia", "Quantum Security Gateway", versions, "checkpoint")
+    assert said(item, "gaia", "R82", "R82 Take 130", "R82 Take 131", "R82.10 Take 5", "R81.10 Take 200", "R80.20", "R81.20") == "aannaan"
+    item = line("gaia", "Quantum Security Management", [{"version": "All releases from R81.10 and below", "status": "affected"}], "checkpoint")
+    assert said(item, "gaia", "R81.10 Take 9", "R77.30", "R81.20") == "aan"
+
+
+def test_the_words_of_sonicwall() -> None:
+    item = line("sonicos", "SonicOS", [{"version": "7.0.1-5161 and older versions", "status": "affected"}, {"version": "8.0.0-8035", "status": "affected"}, {"version": "SonicOS 6.5.4.15-117n and earlier", "status": "affected"}], "sonicwall", "unknown")
+    assert said(item, "sonicos", "7.0.0-906", "7.0.1-5161", "7.0.1-5162", "8.0.0-8035", "8.0.0-8037", "6.5.4.15-117n", "6.5.4.15-118n", "7.1.1-7000") == "aauauauu"
+    item = line("sma100", "SMA100", [{"version": "10.2.1.9-57sv and earlier versions", "status": "affected"}], "sonicwall")
+    assert said(item, "sma100", "10.2.1.9-57sv", "10.2.1.9-58sv", "10.2.0.7-34sv") == "auu"
+    item = line("sma1000", "SMA1000", [{"version": "12.4.3-02804 (platform-hotfix) and earlier versions.", "status": "affected"}], "sonicwall")
+    assert said(item, "sma1000", "12.4.3-02804", "12.4.3-02854", "12.4.2-05352") == "auu"
+
+
+def test_a_record_that_names_good_versions_only() -> None:
+    """CVE-2026-104935: "affected" for everything, and 25.1.3.0, 25.1.3.1, 22.8R2.5 and 22.7R2.14 are not."""
+    versions = [{"version": v, "status": "unaffected"} for v in ("25.1.3.1", "25.1.3.0", "22.8R2.5", "22.7R2.14")]
+    item = line("ivanti-connect-secure", "Connect Secure", versions, "ivanti", "affected")
+    assert said(item, "ivanti", "22.7R2.4", "22.7R2.13", "22.7R2.14", "22.8R2", "22.8R2.5", "25.1.2.9", "25.1.3.0", "25.1.3.1") == "aananaun"
+    # 9.1 is most probably affected, but the same words would call 25.2 affected too.
+    assert said(item, "ivanti", "9.1R18.9", "25.2.0.1") == "uu"
+    # CVE-2026-1281: the repair is a file that leaves the version as it was.
+    item = line("ivanti-epmm", "Endpoint Manager Mobile", [{"version": "12.x.1.x RPM", "status": "unaffected"}], "ivanti", "affected")
+    assert item == {"package": "ivanti-epmm", "undetermined": ["2099-0001"]}
+    # A record of another writer calls every older version good (CVE-2023-46805: "9.1R18 up to 9.1R18"). Only the maker's own count.
+    assert line("ivanti-connect-secure", "Connect Secure", [{"version": "9.1R18", "lessThanOrEqual": "9.1R18", "status": "affected"}], "hackerone") == {"package": "ivanti-connect-secure"}
+
+
+def test_the_forms_of_palo_altos_own_site() -> None:
+    """Each of these was once read as a single version, and 11.2.8 would have been called good."""
+    good = [{"at": at, "status": "unaffected"} for at in ("11.2.12", "11.2.10-h7", "11.2.7-h14", "11.2.4-h17")]
+    item = line("panos", "PAN-OS", [{"version": "11.2.0", "status": "affected", "changes": good}, {"version": "10.2.0", "status": "affected"}], "palo_alto")
+    assert said(item, "panos", "11.2.4-h16", "11.2.4-h17", "11.2.5", "11.2.8", "11.2.10-h7", "11.2.11", "11.2.12", "11.2.13") == "anaanann"
+    assert said(item, "panos", "10.2.0", "10.2.8", "10.2.18-h9", "10.1.4") == "aaan", "no end: no repair for this branch is out"
+    # "Up to and including 9.0.2" and "good from 9.0.2 on" in one entry (CVE-2019-1575).
+    for last, at, versions, want in (("9.0.2", "9.0.2", ("9.0.1", "9.0.2", "9.0.3"), "aau"), ("8.1.8-h4", "8.1.8", ("8.1.7", "8.1.8", "8.1.8-h4", "8.1.8-h5"), "aaau"), ("10.1.13", "10.1.9-h3", ("10.1.9-h2", "10.1.9-h3", "10.1.10", "10.1.13", "10.1.14"), "anaan")):
+        item = line("panos", "PAN-OS", [{"version": last.rpartition(".")[0], "lessThanOrEqual": last, "status": "affected", "changes": [{"at": at, "status": "unaffected"}]}], "palo_alto")
+        assert said(item, "panos", *versions) == want, last
+
+
+def test_the_last_affected_build_of_netscaler() -> None:
+    item = line("netscaler", "ADC", [{"version": "14.1", "lessThanOrEqual": "73.32", "status": "affected"}, {"version": "0", "lessThan": "13.1.37.283 FIPS", "status": "affected"}], "netscaler")
+    assert said(item, "netscaler", "14.1-73.32", "14.1-73.33", "13.1-37.282 FIPS", "13.1-37.283 FIPS", "13.1-37.1") == "anann"
+
+
+def test_every_product_name_with_a_known_word_is_noticed() -> None:
+    """Cisco renamed its firewall software, and 53 records were in no file and in no report."""
+    for cna, name, system in (("cisco", "Cisco ASA of tomorrow", "asa"), ("vmware", "VMware ESXi and Fusion", "esxi"), ("fortinet", "FortiOS, FortiProxy", "fortios"), ("cisco", "Cisco IOS XE Everywhere", "iosxe")):
+        reader = devices.Reader()
+        record = from_document(document("CVE-2099-0001", [{"product": name, "versions": [{"version": "n/a", "status": "affected"}]}], cna=cna))
+        assert record
+        reader.take(record)
+        assert reader.line(devices.BY_ID[system]) == {"package": system, "undetermined": ["2099-0001"]} and len(reader.near) >= 1, name
+    record = from_document(document("CVE-2099-0001", [{"product": "Cisco IOS XR Software", "versions": [{"version": "7.0.1", "status": "affected"}]}], cna="cisco"))
+    reader = devices.Reader()
+    assert record
+    reader.take(record)
+    assert not reader.said["ios"] and reader.said["iosxr"]
 
 
 # --- files, archive, gate --------------------------------------------------------------

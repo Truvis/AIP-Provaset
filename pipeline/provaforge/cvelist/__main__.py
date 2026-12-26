@@ -16,7 +16,7 @@ from pathlib import Path
 
 from ..bundles.model import MAX_UNUSABLE_SHARE, FeedError
 from ..util import PipelineError, parse_rfc3339, rfc3339
-from . import devices, windows, write
+from . import devices, vmware, windows, write
 from .record import Read, records
 
 
@@ -28,6 +28,7 @@ def main(argv: list[str] | None = None) -> int:
     rows.add_argument("directory", type=Path)
     rows.add_argument("--feed-time", required=True, help="when the list was fetched, for example 2026-12-25T00:00:00Z")
     rows.add_argument("--reviewed", type=Path, help="JSON list of rare bounds that a person has looked at")
+    rows.add_argument("--shelf", type=Path, help="directory of \"python -m provaforge.advisories fetch\": what the makers say themselves is put in for network systems")
     rows.add_argument("--least", type=int, default=400_000, help="fewer records mean that the archive is cut off (default: %(default)s)")
     gate = commands.add_parser("gate", help="compare two directories")
     gate.add_argument("before", type=Path)
@@ -47,7 +48,11 @@ def main(argv: list[str] | None = None) -> int:
 def _rows(args: argparse.Namespace) -> int:
     write.check_directory(args.directory)
     feed_time = rfc3339(parse_rfc3339(args.feed_time))
-    seen, win, dev = Read(), windows.Reader(write.read_reviewed(args.reviewed)), devices.Reader()
+    from ..advisories import network  # here, because it reads the tables of this package
+    from ..advisories.shelf import Shelf
+
+    shelf = Shelf(args.shelf, offline=True) if args.shelf else None
+    seen, win, dev = Read(), windows.Reader(write.read_reviewed(args.reviewed)), devices.Reader(network.builds(shelf) if shelf else None)
     for record in records(args.archive, seen):
         win.take(record)
         dev.take(record)
@@ -55,7 +60,14 @@ def _rows(args: argparse.Namespace) -> int:
         raise FeedError(f"only {seen.files} records, at least {args.least} are expected: the archive is cut off or has another structure")
     if len(seen.unusable) > seen.files * MAX_UNUSABLE_SHARE:
         raise FeedError(f"{len(seen.unusable)} of {seen.files} records do not have the known form")
-    summary = write.write_devices(args.directory, dev, feed_time, write.write_windows(args.directory, win.result(), feed_time))
+    summary, times = write.write_windows(args.directory, win.result(), feed_time), {}
+    if shelf:
+        summary["makers"] = {}
+        for item in network.merge(shelf, dev):
+            times[item.feed] = shelf.time(network.PUBLISHER[item.feed])
+            summary["makers"][item.feed] = {"documents": item.documents, "unusable": item.unusable.as_list(), "did": dict(sorted(item.did.items())), "compared": item.compared, "differ": item.differ.as_list()}
+        times[vmware.FEED] = shelf.time("virten")
+    summary = write.write_devices(args.directory, dev, feed_time, summary, times)
     print(f"{seen.files} records, {seen.rejected} rejected or withdrawn, {len(seen.unusable)} not usable")
     for name, item in {**summary["releases"], **summary["systems"]}.items():
         print(f"{name}: {item['statements']} statements, {item['unreadable']} not readable" + (f", {len(item['rare'])} rare bounds" if "rare" in item else ""))

@@ -2,7 +2,9 @@
 
 The files have the form of SPEC section 7.1 with the additions of format 1.2
 (docs/PLATFORMS.md section 2.4): "months" in the header of a file about
-Windows, "scheme", "listed" and "else_unknown" for network systems.
+Windows, "scheme", "listed", "repaired", "unknown" and "else_unknown" for network
+systems. A file about a system that also holds statements of its maker names each
+of these sources under "more".
 """
 
 from __future__ import annotations
@@ -13,6 +15,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from .. import register
 from ..bundles import files
 from ..bundles.model import FIXED, UNDETERMINED, FeedError
 from ..util import PipelineError, write_json
@@ -77,24 +80,32 @@ def write_windows(directory: Path, result: Any, feed_time: str) -> dict[str, Any
     return summary
 
 
-def write_devices(directory: Path, reader: devices.Reader, feed_time: str, summary: dict[str, Any]) -> dict[str, Any]:
-    """Write one file per system and add the numbers to the summary."""
+def write_devices(directory: Path, reader: devices.Reader, feed_time: str, summary: dict[str, Any], times: dict[str, str] | None = None) -> dict[str, Any]:
+    """Write one file per system and add the numbers to the summary. times: when each further source was last asked."""
     directory = check_directory(directory)
     summary["systems"] = {}
     for system in devices.SYSTEMS:
         line = reader.line(system)
         if len(line) == 1:
             continue
+        said = reader.said[system.id].values()
+        more = []
+        for feed in sorted({feed for one in said for feed in one.by}):
+            source = register.load().of_feed(feed)
+            more.append({"feed": feed, "feed_time": (times or {}).get(feed, feed_time), "url": source.data["address"], "licence": source.licence, "attribution": source.attribution()})
         header = {
             "kind": "rows", "schema_version": FORMAT, "distro": system.id, "release": "all", "ecosystem": "device", "package_kind": "binary",
             "scheme": system.scheme, "feed": FEED, "feed_time": feed_time, "url": URL, "licence": LICENCE,
+            **({"more": more} if more else {}),
         }  # fmt: skip
         files.write(directory, f"rows/{system.id}-all.jsonl.gz", files.dump(header) + b"\n" + files.dump(line) + b"\n", 1, header)
         summary["systems"][system.id] = {
             "cves": len(reader.said[system.id]), "statements": reader.versions[system.id], "unreadable": reader.unreadable[system.id],
             "undetermined": len(line.get("undetermined", [])), "else_unknown": len(line.get("else_unknown", [])), "doubts": reader.doubts(system),
+            "repaired": len({cve for item in line.get("repaired", []) for cve in item["ids"]}), "from_the_maker": sum(1 for one in said if one.by),
         }  # fmt: skip
     summary["product_names_near"] = reader.near.as_list()
+    summary["not_believed"] = reader.notes.as_list()
     write_json(directory / SUMMARY, summary)
     return summary
 

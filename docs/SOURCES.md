@@ -2,13 +2,13 @@
 
 <!-- Made from sources/register.yaml by "provaforge sources doc". Do not edit: change the register and run it again. -->
 
-Provaset knows 321 lists, feeds and pages. Every file made from one of them names it, whatever its licence asks for. The licence and the page behind it are information. Questions about them belong to the owner of the product.
+Provaset knows 323 lists, feeds and pages. Every file made from one of them names it, whatever its licence asks for. The licence and the page behind it are information. Questions about them belong to the owner of the product.
 
 | State | Number | Meaning |
 | --- | --- | --- |
 | **used** | 20 | Its data is in the product |
-| **connected** | 19 | A program reads it. What it gives is not in the product yet |
-| **open** | 273 | Nobody has connected it yet |
+| **connected** | 31 | A program reads it. What it gives is not in the product yet |
+| **open** | 263 | Nobody has connected it yet |
 | **not public** | 2 | Closed: a login, a payment or a block stands before it |
 | **written by another scanner maker** | 7 | Closed: nothing that another scanner maker wrote gets into Provaset |
 
@@ -36,6 +36,7 @@ Provaset knows 321 lists, feeds and pages. Every file made from one of them name
 | [Red Hat pages about single flaws](https://access.redhat.com/security/vulnerabilities/) | Red Hat | evidence for single flaws | [none found at the page](https://access.redhat.com/security/data) | A short quote with the address, never the page | with each advisory |
 | [Security advisories of single GitHub projects](https://github.com/) | the projects | evidence for single flaws | [rights stay with the authors](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service) | A short quote with the address, never the page | with each advisory |
 | [Ubuntu pages about single flaws](https://ubuntu.com/security/cves) | Canonical | evidence for single flaws | [none found at the page](https://ubuntu.com/legal/intellectual-property-policy) | A short quote with the address, never the page | with each advisory |
+| [NVD](https://services.nvd.nist.gov/rest/json/cves/2.0) (connected) | NIST, USA | rows of network systems | [NIST data statement](https://www.nist.gov/open/license) | Name NIST as the source, say what was changed, show the NVD notice | 2 hours |
 | [Vulnrichment (SSVC, CVSS, CWE)](https://github.com/cisagov/vulnrichment) (connected) | CISA, USA | the list "decisions" | [CC0-1.0](https://raw.githubusercontent.com/cisagov/vulnrichment/master/LICENSE) | nothing stated | daily |
 | [Threat Tracking Intel](https://tti.truv.is/) (connected) | TRUV.IS | intel (branch intel) | [cite and link, do not reproduce](https://tti.truv.is/llms.txt) | name the source | daily |
 | [endoflife.date API v1](https://endoflife.date/api/v1/products/full) (connected) | endoflife.date contributors | the list "end-of-support" | [MIT](https://raw.githubusercontent.com/endoflife-date/endoflife.date/master/LICENSE) | Keep the copyright line and the MIT text | Several commits a day, last on 2026-12-25 |
@@ -45,9 +46,20 @@ Provaset knows 321 lists, feeds and pages. Every file made from one of them name
 | [Updates for Microsoft 365 Apps, Office LTSC and SharePoint](https://learn.microsoft.com/en-us/officeupdates/microsoft365-apps-security-updates) (connected) | Microsoft | microsoft rows | [own terms](https://learn.microsoft.com/en-us/legal/termsofuse) | nothing stated | monthly |
 | [Windows release health](https://learn.microsoft.com/en-us/windows/release-health/windows11-release-information) (connected) | Microsoft | microsoft rows; the list "windows-updates" | [own terms](https://learn.microsoft.com/en-us/legal/termsofuse) | nothing stated | monthly and in between |
 | [Release notes for hotpatches](https://support.microsoft.com/en-us/servicing/os/hotpatch/windows-11/2026/release-notes-for-hotpatch-updates-on-windows-11-enterprise-version-26h2) (connected) | Microsoft | microsoft rows; the list "windows-updates" | [own terms](https://learn.microsoft.com/en-us/legal/termsofuse) | nothing stated | with each hotpatch |
+| [Release lists of ESXi and vCenter](https://www.virten.net/repo/vcenterReleases.json) (connected) | virten.net, a private site about VMware | rows of network systems | [none found](https://www.virten.net/repo/vcenterReleases.json) | nothing stated | within days of a release |
 | [Bitnami vulnerability database](https://osv-vulnerabilities.storage.googleapis.com/Bitnami/all.zip) (connected) | Bitnami, Broadcom | the list "server-software" | [Apache-2.0](https://raw.githubusercontent.com/bitnami/vulndb/main/LICENSE.md) | keep the notice, say what was changed | daily |
 | [GitHub Advisory Database](https://github.com/github/advisory-database) (connected) | GitHub | the list "libraries" | [CC-BY-4.0](https://raw.githubusercontent.com/github/advisory-database/main/LICENSE.md) | name the source, link the licence, say what was changed | hourly |
 | [OpenSSF Malicious Packages](https://raw.githubusercontent.com/ossf/malicious-packages/main/README.md) (connected) | OpenSSF | the list "malicious-packages" | [Apache-2.0](https://raw.githubusercontent.com/ossf/malicious-packages/main/LICENSE) | keep the notice, say what was changed | hourly |
+| [Fortinet PSIRT](https://fortiguard.fortinet.com/psirt) (connected) | Fortinet | rows of network systems | [none found](https://fortiguard.fortinet.com/psirt/cvrf/FG-IR-18-384) | nothing stated | monthly and as needed |
+| [Cisco CSAF](https://www.cisco.com/.well-known/csaf/) (connected) | Cisco | rows of network systems | [own terms](https://www.cisco.com/.well-known/csaf/changes.csv) | nothing stated | weekly |
+| [SonicWall PSIRT API](https://psirtapi.global.sonicwall.com/api/v1/vulnsummary/) (connected) | SonicWall | rows of network systems | [own terms](https://www.sonicwall.com/legal/terms-of-use) | nothing stated | as needed |
+| [Palo Alto Networks](https://security.paloaltonetworks.com/.well-known/csaf/) (connected) | Palo Alto Networks | rows of network systems | [own terms](https://security.paloaltonetworks.com/.well-known/csaf/) | nothing stated | monthly |
+| [ABB](https://psirt.abb.com/csaf/abb-csaf-feed-tlp-white.json) (connected) | ABB | the list "industrial" | [own terms](https://psirt.abb.com/csaf/abb-csaf-feed-tlp-white.json) | nothing stated | a few a month |
+| [CERT@VDE hosted providers](https://certvde.csaf-tp.certvde.com/.well-known/csaf/provider-metadata.json) (connected) | CERT@VDE for 31 makers, among them Phoenix Contact, WAGO, Festo, Beckhoff, Pilz, CODESYS, Pepperl+Fuchs, ifm, SMA | the list "industrial" | [own terms](https://www.vde.com/en/legal-notice) | nothing stated | weekly |
+| [CISA industrial and medical advisories](https://raw.githubusercontent.com/cisagov/CSAF/develop/csaf_files/OT/white/cisa-csaf-ot-feed-tlp-white.json) (connected) | CISA, USA | the list "industrial" | [TLP:CLEAR, no licence named](https://www.cisa.gov/notification) | nothing stated | twice a week |
+| [Schneider Electric](https://www.se.com/.well-known/csaf/) (connected) | Schneider Electric | the list "industrial" | [own terms](https://www.se.com/ww/en/about-us/legal/terms-of-use/) | nothing stated | monthly |
+| [Siemens ProductCERT](https://cert-portal.siemens.com/productcert/csaf/ssa-feed-tlp-white.json) (connected) | Siemens | the list "industrial" | [own terms](https://productcert.siemens.com/terms-of-use/) | nothing stated | monthly and as needed |
+| [SICK](https://www.sick.com/.well-known/csaf/white/csaf-feed-tlp-white.json) (connected) | SICK | the list "industrial" | [own terms](https://www.sick.com/de/en/terms-of-use/s/terms-of-use) | nothing stated | monthly |
 | [ComplianceAsCode content](https://github.com/ComplianceAsCode/content) (connected) | ComplianceAsCode project (Red Hat, SUSE, Canonical, Oracle and others) | the list "settings-linux" | [BSD-3-Clause](https://raw.githubusercontent.com/ComplianceAsCode/content/HEAD/LICENSE) | keep the notice | Daily, last commit 2026-12-18 |
 | [OSConfig security baselines for Windows Server](https://github.com/microsoft/osconfig) (connected) | Microsoft | the list "settings-windows" | [MIT](https://raw.githubusercontent.com/microsoft/osconfig/HEAD/LICENSE) | Keep the copyright line and the MIT text | Twice a year for 2025, last commit 2026-12-02 |
 | [PowerSTIG, processed STIG data](https://github.com/microsoft/PowerSTIG/tree/dev/source/StigData/Processed) (connected) | Microsoft | the list "settings-windows" | [MIT](https://raw.githubusercontent.com/microsoft/PowerSTIG/HEAD/LICENSE) | Keep the copyright line and the MIT text | Quarterly, last commit 2026-06-19 |
@@ -63,7 +75,6 @@ Provaset knows 321 lists, feeds and pages. Every file made from one of them name
 | Source | Publisher | What it brings | Licence |
 | --- | --- | --- | --- |
 | [Global Security Database, UVI](https://osv-vulnerabilities.storage.googleapis.com/GSD/all.zip) | Cloud Security Alliance | Nothing: 2 CVEs in 27,202 records | [CC0-1.0](https://raw.githubusercontent.com/cloudsecurityalliance/gsd-database/main/LICENSE) |
-| [NVD](https://services.nvd.nist.gov/rest/json/cves/2.0) | NIST, USA | CPE names, and versions where the maker has none. | [NIST data statement](https://www.nist.gov/open/license) |
 | [EUVD, European Vulnerability Database](https://euvdservices.enisa.europa.eu/api/dump/cve-euvd-mapping) | ENISA | EUVD numbers for reports to EU customers. No CVE that the CVE List does not have (0 of 434,406) | [own terms](https://www.enisa.europa.eu/about-enisa/legal-notice) |
 | [Vulnerability-Lookup dumps](https://vulnerability.circl.lu/dumps/) | CIRCL, Luxembourg | One place to see every source in one form, also the Chinese and Russian databases that are hard to reach. "Sightings": where a CVE was mentioned | [none found](https://vulnerability.circl.lu/about) |
 
@@ -229,13 +240,10 @@ Provaset knows 321 lists, feeds and pages. Every file made from one of them name
 | [Sophos advisories](https://www.sophos.com/en-us/security-advisories) | Sophos | 21 of its 126 CVEs are on the CISA list | [none found](https://www.sophos.com/en-us/security-advisories) |
 | [Supermicro security center](https://www.supermicro.com/en/support/security_center) | Supermicro | BIOS and BMC: which flaw of Intel, AMD or AMI touches which board | [none found](https://www.supermicro.com/en/support/security_center) |
 | [Zyxel advisories](https://www.zyxel.com/global/en/support/security-advisories) | Zyxel | Table of models and fixed firmware | [none found](https://www.zyxel.com/global/en/support/security-advisories) |
-| [Cisco CSAF](https://www.cisco.com/.well-known/csaf/) | Cisco | Workarounds, and in some files the command that shows whether the feature is on | [own terms](https://www.cisco.com/.well-known/csaf/changes.csv) |
 | [Huawei](https://www.huawei.com/.well-known/csaf/provider-metadata.json) | Huawei | Not measured | [none found](https://securitybulletin.huawei.com/robots.txt) |
 | [IBM FLRT list for AIX, VIOS](https://esupport.ibm.com/customercare/flrt/doc?page=aparCSV) | IBM | Filesets with ranges, interim fixes, restart needed | [own terms](https://www.ibm.com/legal/terms) |
 | [NVIDIA product security](https://raw.githubusercontent.com/NVIDIA/product-security/main/README.md) | NVIDIA | Drivers, CUDA, BMC, switches: affected and fixed versions with CPE names | [none found](https://raw.githubusercontent.com/NVIDIA/product-security/main/README.md) |
-| [SonicWall PSIRT API](https://psirtapi.global.sonicwall.com/api/v1/vulnsummary/) | SonicWall | Affected and fixed firmware per advisory, field "is_workaround_available", remarks on attacks. Closes the gap named in PLATFORMS 4.1 | [own terms](https://www.sonicwall.com/legal/terms-of-use) |
 | [Synology advisories](https://www.synology.com/api/rssfeed/security/en-global) | Synology | Which program of the box is touched | [own terms](https://www.synology.com/en-global/company/legal/terms_conditions) |
-| [Palo Alto Networks](https://security.paloaltonetworks.com/.well-known/csaf/) | Palo Alto Networks | The same ranges as its CVE records | [own terms](https://security.paloaltonetworks.com/.well-known/csaf/) |
 
 ### Industrial and medical
 
@@ -246,13 +254,7 @@ Provaset knows 321 lists, feeds and pages. Every file made from one of them name
 | [KUNBUS](https://psirt.kunbus.com/.well-known/csaf/white/csaf-feed-tlp-white.json) | KUNBUS | Industrial computers (Revolution Pi), ranges in 10 of 11 files | [none found](https://psirt.kunbus.com/.well-known/csaf/white/csaf-feed-tlp-white.json) |
 | [Medtronic](https://www.medtronic.com/.well-known/csaf/) | Medtronic | Medical devices with model numbers (17 of 30 files) | [none found](https://www.medtronic.com/.well-known/csaf/provider-metadata.json) |
 | [Moxa](https://www.moxa.com/en/support/product-support/security-advisory) | Moxa | Industrial switches and serial servers | [own terms](https://www.moxa.com/en/terms-of-use) |
-| [ABB](https://psirt.abb.com/csaf/abb-csaf-feed-tlp-white.json) | ABB | Ranges and workarounds, also in the CVE List | [own terms](https://psirt.abb.com/csaf/abb-csaf-feed-tlp-white.json) |
-| [CERT@VDE hosted providers](https://certvde.csaf-tp.certvde.com/.well-known/csaf/provider-metadata.json) | CERT@VDE for 31 makers, among them Phoenix Contact, WAGO, Festo, Beckhoff, Pilz, CODESYS, Pepperl+Fuchs, ifm, SMA | 31 industrial makers at one place and in one form, ranges in nearly every file (sample of 215 of 523 documents) | [own terms](https://www.vde.com/en/legal-notice) |
 | [CISA advisories for IT and VA products](https://raw.githubusercontent.com/cisagov/CSAF/develop/csaf_files/IT/white/cisa-csaf-it-feed-tlp-white.json) | CISA, USA | Office and server products of small makers, reported to CISA. 7 of 8 VA documents say "no fix" | [TLP:CLEAR, no licence named](https://www.cisa.gov/notification) |
-| [CISA industrial and medical advisories](https://raw.githubusercontent.com/cisagov/CSAF/develop/csaf_files/OT/white/cisa-csaf-ot-feed-tlp-white.json) | CISA, USA | 940 makers of controllers, building and medical devices in one format: affected ranges, fix, workaround, sector, countries. | [TLP:CLEAR, no licence named](https://www.cisa.gov/notification) |
-| [Schneider Electric](https://www.se.com/.well-known/csaf/) | Schneider Electric | Ranges and fixes for parts whose CVE record often names single versions only | [own terms](https://www.se.com/ww/en/about-us/legal/terms-of-use/) |
-| [Siemens ProductCERT](https://cert-portal.siemens.com/productcert/csaf/ssa-feed-tlp-white.json) | Siemens | Order numbers of parts, exact ranges, fix per product | [own terms](https://productcert.siemens.com/terms-of-use/) |
-| [SICK](https://www.sick.com/.well-known/csaf/white/csaf-feed-tlp-white.json) | SICK | Sensors and scanners in plants | [own terms](https://www.sick.com/de/en/terms-of-use/s/terms-of-use) |
 
 ### National and sector centres
 

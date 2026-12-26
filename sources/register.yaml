@@ -104,8 +104,16 @@ sources:
     trap: Since April 2026 only a part of the CVEs gets one
     update: 2 hours
     fetch:
-      how: modified feed every 2 hours, 5 requests in 30 s
-    state: open
+      how: one request per attacked flaw for which no other source names a version, once a month, 6.5 s apart
+      from:
+      - https://services.nvd.nist.gov/rest/json/cves/2.0
+    state: connected
+    used_by: [rows of network systems]
+    feeds: [nvd]
+    check:
+      address: https://services.nvd.nist.gov/rest/json/cves/2.0
+      form: json
+      has: ['"NVD_CVE"']
 
   - id: overrides
     name: NVD data overrides
@@ -3557,6 +3565,68 @@ sources:
       how: OSV zip once a day
     state: open
 
+  - id: fortinet
+    name: Fortinet PSIRT
+    publisher: Fortinet
+    group: Network, storage and hardware makers
+    address: https://fortiguard.fortinet.com/psirt
+    format: CVRF 1.2 per notice at /psirt/cvrf/<number>, CSAF 2.0 and 2.1 since about 2022
+    size: 1,085 notices that CVE records name, 444 of them with a CSAF file
+    licence:
+      name: none found
+      address: https://fortiguard.fortinet.com/psirt/cvrf/FG-IR-18-384
+      remark: no terms in the documents
+      read_on: '2026-12-26'
+    duties: []
+    brings: "Every affected version one by one since about 2022, and the affected ranges and first good versions of older notices, whose
+      CVE records hold only a sentence"
+    trap: "Older notices have no tree of products: the ranges stand in a note, without a line break between two of them. No list names
+      the CSAF files, but their address is made of the title and the number. 440 of 445 of them name first good versions that their
+      tree does not have"
+    update: monthly and as needed
+    fetch:
+      how: the notices that CVE records name, once each. The CSAF file again when the notice has changed
+      from:
+      - https://fortiguard.fortinet.com/psirt/cvrf/*
+      - https://filestore.fortinet.com/fortiguard/psirt/*
+    state: connected
+    used_by: [rows of network systems]
+    feeds: [fortinet-psirt]
+    check:
+      address: https://fortiguard.fortinet.com/psirt/cvrf/FG-IR-18-384
+      form: text
+      has: [CVE-2018-13379]
+
+  - id: virten
+    name: Release lists of ESXi and vCenter
+    publisher: virten.net, a private site about VMware
+    group: Fixed versions, builds, end of support
+    address: https://www.virten.net/repo/vcenterReleases.json
+    format: JSON, one file per product
+    size: 364 releases of vCenter, 401 of ESXi, 230 KB
+    licence:
+      name: none found
+      address: https://www.virten.net/repo/vcenterReleases.json
+      remark: no terms in the files
+      read_on: '2026-12-26'
+    duties: []
+    brings: "Name, version, build and day of every release: \"8.0 U3b\" is 8.0.3.00200 with build 24262322. The records of the maker name
+      updates and the machine tells a build"
+    trap: "Not from the maker, whose own table needs a browser (KB 326316). Twelve lines were compared with the maker's release notes"
+    update: within days of a release
+    fetch:
+      how: two files once a day
+      from:
+      - https://www.virten.net/repo/vcenterReleases.json
+      - https://www.virten.net/repo/esxiReleases.json
+    state: connected
+    used_by: [rows of network systems]
+    feeds: [vmware-releases]
+    check:
+      address: https://www.virten.net/repo/vcenterReleases.json
+      form: json
+      has: ['"vcenterReleases"']
+
   - id: dlink
     name: D-Link US announcements
     publisher: D-Link
@@ -3732,12 +3802,23 @@ sources:
       remark: no grant
       read_on: '2026-12-25'
     duties: []
-    brings: Workarounds, and in some files the command that shows whether the feature is on
-    trap: Lists affected releases, no fixed ones
+    brings: "The affected releases also of flaws whose CVE record names none (2017 and 2018), for ASA and FTD a table with the first
+      fixed release per train, workarounds, and in some files the command that shows whether the feature is on"
+    trap: The first fixed release stands in a table inside a text, and for IOS and IOS XE hardly ever. The openVuln interface has
+      it for all systems and needs a key (403 without one)
     update: weekly
     fetch:
-      how: changes.csv once a day
-    state: open
+      how: changes.csv once a day, then only what is new in it, one after the other
+      from:
+      - https://www.cisco.com/.well-known/csaf/*
+      - https://sec.cloudapps.cisco.com/security/center/contentxml/CiscoSecurityAdvisory/*
+    state: connected
+    used_by: [rows of network systems]
+    feeds: [cisco-csaf]
+    check:
+      address: https://www.cisco.com/.well-known/csaf/changes.csv
+      form: text
+      has: ["cisco-sa-"]
 
   - id: huawei
     name: Huawei
@@ -3814,11 +3895,20 @@ sources:
     duties: []
     brings: Affected and fixed firmware per advisory, field "is_workaround_available", remarks on attacks. Closes the gap
       named in PLATFORMS 4.1
-    trap: Versions stand in an HTML table inside the JSON
+    trap: "The field \"patterns\" holds a regular expression of the affected versions per platform, in 70 notices since 2022. A notice
+      about several flaws has one for all of them. Older notices have an HTML table"
     update: as needed
     fetch:
       how: one answer a day, no key
-    state: open
+      from:
+      - https://psirtapi.global.sonicwall.com/api/v1/vulnsummary/
+    state: connected
+    used_by: [rows of network systems]
+    feeds: [sonicwall-psirt]
+    check:
+      address: https://psirtapi.global.sonicwall.com/api/v1/vulnsummary/
+      form: json
+      has: ['"advisory_id"']
 
   - id: synology
     name: Synology advisories
@@ -3855,12 +3945,23 @@ sources:
       remark: 'site terms: no "commercial purpose"'
       read_on: '2026-12-25'
     duties: []
-    brings: The same ranges as its CVE records
-    trap: The CVE records of the maker carry the same ranges. The address gave 404 on 2026-12-26
+    brings: "Every notice as a CVE record at /json/<CVE id>, with the versions that older records in the CVE List hold as a sentence
+      or not at all, and with the part that has to be switched on"
+    trap: "Its CSAF documents cannot be believed: 498 statements in 215 documents give one number to the versions below a bound and
+      to those from it on, and 248 other documents name products that their tree does not have (2026-12-26)"
     update: monthly
     fetch:
-      how: CVE List instead
-    state: open
+      how: changes.csv of the CSAF directory once a day, then the CVE record of each notice that is new in it
+      from:
+      - https://security.paloaltonetworks.com/.well-known/csaf/changes.csv
+      - https://security.paloaltonetworks.com/json/*
+    state: connected
+    used_by: [rows of network systems]
+    feeds: [panw-notices]
+    check:
+      address: https://security.paloaltonetworks.com/.well-known/csaf/changes.csv
+      form: text
+      has: [".json"]
 
   - id: innomic
     name: IDS Innomic
@@ -3980,8 +4081,16 @@ sources:
     trap: The CVE List covers most of it
     update: a few a month
     fetch:
-      how: feed once a day
-    state: open
+      how: feed once a day, then only what is new in it
+      from:
+      - https://psirt.abb.com/csaf/*
+    state: connected
+    used_by: [list industrial]
+    feeds: [abb-csaf]
+    check:
+      address: https://psirt.abb.com/csaf/abb-csaf-feed-tlp-white.json
+      form: json
+      has: ['"feed"']
 
   - id: certvde
     name: CERT@VDE hosted providers
@@ -4002,8 +4111,46 @@ sources:
     trap: Not in the BSI list. The legal notice is that of the website of VDE; the makers are the publishers
     update: weekly
     fetch:
-      how: ROLIE feed per maker once a day, 2 s apart
-    state: open
+      how: ROLIE feed per maker once a day, then only what is new in it
+      from:
+      - https://auma.csaf-tp.certvde.com/.well-known/csaf/white/*
+      - https://balluff.csaf-tp.certvde.com/.well-known/csaf/white/*
+      - https://beckhoff.csaf-tp.certvde.com/.well-known/csaf/white/*
+      - https://bender.csaf-tp.certvde.com/.well-known/csaf/white/*
+      - https://certvde.csaf-tp.certvde.com/.well-known/csaf/white/*
+      - https://codesys.csaf-tp.certvde.com/.well-known/csaf/white/*
+      - https://festo.csaf-tp.certvde.com/.well-known/csaf/white/*
+      - https://frauscher.csaf-tp.certvde.com/.well-known/csaf/white/*
+      - https://helmholz.csaf-tp.certvde.com/.well-known/csaf/white/*
+      - https://hima.csaf-tp.certvde.com/.well-known/csaf/white/*
+      - https://ifm.csaf-tp.certvde.com/.well-known/csaf/white/*
+      - https://janitza.csaf-tp.certvde.com/.well-known/csaf/white/*
+      - https://jumo.csaf-tp.certvde.com/.well-known/csaf/white/*
+      - https://kuka.csaf-tp.certvde.com/.well-known/csaf/white/*
+      - https://lenze.csaf-tp.certvde.com/.well-known/csaf/white/*
+      - https://mbconnectline.csaf-tp.certvde.com/.well-known/csaf/white/*
+      - https://metz-connect.csaf-tp.certvde.com/.well-known/csaf/white/*
+      - https://miele.csaf-tp.certvde.com/.well-known/csaf/white/*
+      - https://murrelektronik.csaf-tp.certvde.com/.well-known/csaf/white/*
+      - https://pepperl-fuchs.csaf-tp.certvde.com/.well-known/csaf/white/*
+      - https://phoenixcontact.csaf-tp.certvde.com/.well-known/csaf/white/*
+      - https://pilz.csaf-tp.certvde.com/.well-known/csaf/white/*
+      - https://sauter.csaf-tp.certvde.com/.well-known/csaf/white/*
+      - https://sma.csaf-tp.certvde.com/.well-known/csaf/white/*
+      - https://swarco.csaf-tp.certvde.com/.well-known/csaf/white/*
+      - https://trumpf.csaf-tp.certvde.com/.well-known/csaf/white/*
+      - https://turck.csaf-tp.certvde.com/.well-known/csaf/white/*
+      - https://vega.csaf-tp.certvde.com/.well-known/csaf/white/*
+      - https://wago.csaf-tp.certvde.com/.well-known/csaf/white/*
+      - https://weidmueller.csaf-tp.certvde.com/.well-known/csaf/white/*
+      - https://welotec.csaf-tp.certvde.com/.well-known/csaf/white/*
+    state: connected
+    used_by: [list industrial]
+    feeds: [certvde-csaf]
+    check:
+      address: https://phoenixcontact.csaf-tp.certvde.com/.well-known/csaf/white/csaf-feed-tlp-white.json
+      form: json
+      has: ['"feed"']
 
   - id: cisait
     name: CISA advisories for IT and VA products
@@ -4040,11 +4187,20 @@ sources:
     duties: []
     brings: "940 makers of controllers, building and medical devices in one format: affected ranges, fix, workaround, sector,\
       \ countries. The best single list for devices"
-    trap: Work of a US agency, but many texts come from the makers. Older files only repeat the first notice
+    trap: "Work of a US agency, but many texts come from the makers. Older files only repeat the first notice. Of 44,361 statements
+      that a maker makes too, 2,711 name other versions, and in 624 CISA still says every version is affected"
     update: twice a week
     fetch:
-      how: git pull once a day
-    state: open
+      how: one archive of the repository, read as a stream, once a day at most
+      from:
+      - https://codeload.github.com/cisagov/CSAF/tar.gz/refs/heads/develop
+    state: connected
+    used_by: [list industrial]
+    feeds: [cisa-ics-csaf]
+    check:
+      address: https://raw.githubusercontent.com/cisagov/CSAF/develop/csaf_files/OT/white/index.txt
+      form: text
+      has: ["icsa-"]
 
   - id: schneider
     name: Schneider Electric
@@ -4063,8 +4219,16 @@ sources:
     brings: Ranges and fixes for parts whose CVE record often names single versions only
     update: monthly
     fetch:
-      how: index.txt, changes.csv
-    state: open
+      how: changes.csv once a day, then only what is new in it
+      from:
+      - https://www.se.com/.well-known/csaf/*
+    state: connected
+    used_by: [list industrial]
+    feeds: [schneider-csaf]
+    check:
+      address: https://www.se.com/.well-known/csaf/changes.csv
+      form: text
+      has: ["sevd-"]
 
   - id: siemens
     name: Siemens ProductCERT
@@ -4085,8 +4249,16 @@ sources:
     trap: The general terms speak against "text or data mining" for AI systems
     update: monthly and as needed
     fetch:
-      how: feed once a day
-    state: open
+      how: feed once a day, then only what is new in it
+      from:
+      - https://cert-portal.siemens.com/productcert/csaf/*
+    state: connected
+    used_by: [list industrial]
+    feeds: [siemens-csaf]
+    check:
+      address: https://cert-portal.siemens.com/productcert/csaf/ssa-feed-tlp-white.json
+      form: json
+      has: ['"feed"']
 
   - id: sick
     name: SICK
@@ -4105,8 +4277,16 @@ sources:
     brings: Sensors and scanners in plants
     update: monthly
     fetch:
-      how: feed once a day
-    state: open
+      how: feed once a day, then only what is new in it
+      from:
+      - https://www.sick.com/.well-known/csaf/white/*
+    state: connected
+    used_by: [list industrial]
+    feeds: [sick-csaf]
+    check:
+      address: https://www.sick.com/.well-known/csaf/white/csaf-feed-tlp-white.json
+      form: json
+      has: ['"feed"']
 
   - id: certeu
     name: CERT-EU security advisories

@@ -268,7 +268,7 @@ content-bundle:
 
 ## content-lists: make the lists of public facts and their report in LISTS (needs the network)
 # End of support, attacked flaws, KB numbers, libraries, malware, names and
-# settings, from sixteen sources of sources/register.yaml. About 850 MB at the
+# settings, from 22 sources of sources/register.yaml. About 850 MB at the
 # first run. Signs nothing, and no scanner reads these files yet.
 content-lists:
 	$(PROVAFORGE) lists build --out "$(LISTS)" --downloads "$(FEEDS_DIR)" $(LIST_ARGS)

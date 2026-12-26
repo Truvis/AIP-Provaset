@@ -93,6 +93,7 @@ class Downloads:
         self._offline = offline
         self._sleep = sleep
         self._clock = clock
+        self._transport = transport
         self._client = httpx.Client(
             timeout=HTTP_TIMEOUT_SECONDS, follow_redirects=False, transport=transport,
             # Without a coding, so that a transfer can be resumed at a byte.

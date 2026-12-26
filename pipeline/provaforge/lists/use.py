@@ -12,7 +12,7 @@ from ..bundles.build import load_previous
 from ..bundles.build import MANIFEST as BUNDLE_MANIFEST
 from ..bundles.model import short_id
 from ..util import PipelineError, read_json, require_cve_id
-from . import build
+from . import build, industrial
 
 # The os-release ID of a distribution -> the product in the list end-of-support.
 PRODUCTS = {
@@ -60,13 +60,19 @@ class Lists:
         """Everything the lists say about one CVE, each part with its source and licence."""
         short = require_cve_id(cve_id).removeprefix("CVE-")
         out: dict[str, Any] = {"id": f"CVE-{short}"}
-        for name in ("attacked", "decisions", "server-software", "libraries"):
+        for name in ("attacked", "decisions", "server-software", "libraries", "industrial"):
             if not self.has(name):
                 continue
-            said: Any = self._by_cve(name).get(short) if name in ("server-software", "libraries") else self.lines(name).get(short)
+            said: Any = self._by_cve(name).get(short) if name in ("server-software", "libraries", "industrial") else self.lines(name).get(short)
             if said:
                 out[name] = {"says": said, "sources": [{k: s[k] for k in ("id", "time", "url", "licence", "attribution")} for s in self.sources(name)]}
         return out
+
+
+def device(lists: Lists, words: str, version: str) -> dict[str, Any]:
+    """What is known about a controller, a building or a medical device in a version that an operator names. Nothing is asked of the machine."""
+    found = industrial.about(lists.lines("industrial"), words, version)
+    return {"version": version, "products": found, "sources": [{k: s[k] for k in ("id", "time", "url", "licence")} for s in lists.sources("industrial")]}
 
 
 def covered(content: Path, bundles: Path | None = None) -> set[str]:

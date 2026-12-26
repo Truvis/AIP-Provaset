@@ -248,7 +248,7 @@ provaforge sources doc                   # writes docs/SOURCES.md; --check only 
 
 ## Lists
 
-`provaforge lists build` (or `make content-lists`) makes thirteen files from sixteen sources. `schema/list.schema.json` describes every line.
+`provaforge lists build` (or `make content-lists`) makes 14 files from 22 sources. `schema/list.schema.json` describes every line.
 
 | List | Lines in December 2026 | From | Good for |
 | --- | --- | --- | --- |
@@ -260,6 +260,7 @@ provaforge sources doc                   # writes docs/SOURCES.md; --check only 
 | `server-software` | 247 programs | Bitnami | flawed versions of programs that no distribution packages |
 | `libraries` | 13,842 packages | GitHub Advisory Database | flawed versions of npm, PyPI, Maven, NuGet, Packagist, Go, RubyGems, crates.io |
 | `malicious-packages` | 243,591 packages | OpenSSF | packages that are malware themselves |
+| `industrial` | 15,880 products, 14,620 flaws | CISA, Siemens, Schneider, ABB, SICK, 31 makers at CERT@VDE | flaws of controllers, building and medical devices by product and version. Nothing is asked of the device |
 | `ports`, `enterprise-numbers`, `algorithms` | 12,125, 68,013, 577 | IANA | names of ports, makers behind SNMP numbers, what the IETF says about TLS and SSH methods |
 | `settings-windows`, `settings-linux` | 1,318 and 1,121 | OSConfig, PowerSTIG, ComplianceAsCode | prepared policy checks with STIG numbers |
 
@@ -276,10 +277,11 @@ Rules that hold for all of them:
 provaforge lists about CVE-2021-44228           # what the lists say, each part with source and licence
 provaforge lists next --bundles dist/bundles    # attacked flaws that nothing covers yet, the most urgent first (--ids for the ids)
 provaforge lists platforms                      # where content/platforms.json and end-of-support do not agree
+provaforge lists device "6ES7515-2AM02-0AB0" "V2.9.4"      # flaws of a controller in the version that its operator names
 provaforge research --id CVE-2024-6387 --lists dist/lists   # puts the same facts beside the evidence, for the reviewer and not for the model
 ```
 
-The first run fetches about 850 MB, most of it for `decisions` (445 MB) and the zip of npm (226 MB). A run over files that are there takes about two minutes.
+The first run fetches about 850 MB, most of it for `decisions` (445 MB) and the zip of npm (226 MB). A run over files that are there takes about two minutes. `industrial` keeps every notice on disk (about 35 MB): the first run asks for 1,900 documents one after the other, a second each, and later runs only for what is new.
 
 ## The review gate
 
@@ -394,7 +396,21 @@ The bulk feeds are tested on excerpts of the real files in `tests/fixtures/feeds
 
 ## Rows from the CVE List (work only)
 
-`python -m provaforge.cvelist rows ARCHIVE DIRECTORY --feed-time TIME` reads one archive of the whole CVE List and writes rows files for 16 releases of Windows and nine network and virtualisation systems, with a summary that names everything it could not read. `python -m provaforge.cvelist gate OLD NEW` says why new files must not replace older ones without a person.
+`python -m provaforge.cvelist rows ARCHIVE DIRECTORY --feed-time TIME` reads one archive of the whole CVE List and writes rows files for 16 releases of Windows and 40 network, storage and virtualisation systems, with a summary that names everything it could not read. `python -m provaforge.cvelist gate OLD NEW` says why new files must not replace older ones without a person.
+
+With `--shelf work/notices` it also puts in what the makers say themselves:
+
+```sh
+cd pipeline
+python -m provaforge.advisories fetch ../work/notices cisco panw sonicwall virten
+python -m provaforge.advisories fetch ../work/notices fortinet --first fg-ir.txt   # one number of a notice per line, from the references of the CVE records
+python -m provaforge.advisories fetch ../work/notices nvd --first cves.txt         # attacked flaws that no other source gives a version, 6.5 s each
+```
+
+- One connection per site, a second between two requests. A site that refuses or has become slow ends the run, and the next run goes on there. `--limit 200` makes a small part, `--first FILE` names the documents that come first.
+- The documents stay on disk, so a better reader needs no new request.
+- `summary.json` counts per maker how often its notice and the CVE List disagree, with examples, and every repair that was not believed.
+- Which statement wins, and what was found out about each maker, stands in `docs/PLATFORMS.md` 2.4 and 4.1a.
 
 This is not a part of `provaforge bundle`, and no release takes these files yet. The command refuses a content directory and every directory with an index. The rules are those of `docs/PLATFORMS.md` 4.2.
 
