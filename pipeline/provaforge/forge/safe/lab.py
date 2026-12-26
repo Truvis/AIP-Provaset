@@ -76,6 +76,9 @@ def program(name: str, folder: Path) -> Path:
         raise LabError(f"{path} is not the file that recipes.yaml names")
     if path.suffix == ".deb":
         return path
+    if entry.get("file"):
+        path.chmod(0o755)
+        return path
     out = folder / name
     if not out.is_dir():
         with tarfile.open(path) as archive:

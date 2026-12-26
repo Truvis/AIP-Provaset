@@ -90,7 +90,7 @@ def _cannot_tell(test: dict[str, Any], public: dict[str, Any]) -> list[str]:
     announced = "version" in fields and test["service"] != "tls"
     out = [ANNOUNCED] if announced else [BEHAVIOUR]
     out += [IN_FRONT]
-    out += [c["statement"] for c in public["claims"] if c["kind"] == "trap" and c["state"] == "agreed"][:3]
+    out += [c["statement"] for c in public["claims"] if c["kind"] == "trap" and c["state"] == "agreed" and c["rank"] != "unknown"][:3]
     return [line[:300] for line in out]
 
 

@@ -1,6 +1,7 @@
 # Machines for harmless tests: real programs, flawed and repaired, and others that look like them.
 #
-# programs   from the archive of the project, with the hash. "only" unpacks less. Kept outside of the repository
+# programs   from the archive of the project, with the hash. "only" unpacks less, "file" is a single program.
+#            Kept outside of the repository
 # images     what is built, and from which file
 # flaws      for each flaw the service, its port, and the machines
 #   own_log        places where the service writes about each client. Anything else that changes is a trace
@@ -28,6 +29,9 @@ programs:
   tomcat10-common-debian: {url: "https://snapshot.debian.org/archive/debian-security/20250601T000000Z/pool/updates/main/t/tomcat10/tomcat10-common_10.1.34-0+deb12u2_all.deb", sha256: ed3d69bff5a1200c69de8de6ae154ff92e8711838b81242626e540140d17e6cf}
   libtomcat10-debian: {url: "https://snapshot.debian.org/archive/debian-security/20250601T000000Z/pool/updates/main/t/tomcat10/libtomcat10-java_10.1.34-0+deb12u2_all.deb", sha256: e648b2b1f343b3bd30eab16a6e8f2955d1badc2ccb73c8ab5a168e75a7efad01}
   tomcat-9.0.99: {url: "https://archive.apache.org/dist/tomcat/tomcat-9/v9.0.99/bin/apache-tomcat-9.0.99.tar.gz", sha256: ee988aaa119e0eeef13ee0a46ff5aaa82536f6f5f76bea75157f4eac92a45d00}
+  mongodb-8.0.16: {url: "https://fastdl.mongodb.org/linux/mongodb-linux-x86_64-debian12-8.0.16.tgz", sha256: dc0c0fcaabea2902e67cd408e58497d5ce5d3d22890b37003c2e23a841e5a1d4, only: '/bin/mongod$'}
+  mongodb-8.0.17: {url: "https://fastdl.mongodb.org/linux/mongodb-linux-x86_64-debian12-8.0.17.tgz", sha256: b774ed64ec13732d25cd8c937bcd221ceadd0c746371f2279aa63aa492c1d0d0, only: '/bin/mongod$'}
+  ferretdb-1.24.0: {url: "https://github.com/FerretDB/FerretDB/releases/download/v1.24.0/ferretdb-linux-amd64", sha256: f54cabf3609326657a1291f54b72d7700433033383c0e45176e2329335cf810e, file: true}
 
 flaws:
   CVE-2023-48795:
@@ -186,3 +190,47 @@ flaws:
           a2enmod -q dav dav_fs >/dev/null; sed -i 's/^Listen 80$/Listen 8080/' /etc/apache2/ports.conf; printf 'DavLockDB /tmp/dav\nDocumentRoot /var/www/html\n<Directory /var/www/html>\nDav On\nRequire all granted\n</Directory>\n' > /etc/apache2/conf-enabled/lab.conf;
           rm -f /etc/apache2/sites-enabled/*; exec apache2ctl -DFOREGROUND
         truth: [{command: "apache2ctl -M 2>/dev/null | grep -c dav_module", says: '^1$'}]
+
+  CVE-2025-14847:
+    service: mongodb
+    port: 27017
+    own_log: ['^/data\b', '^/tmp\b']
+    cannot_build:
+      tells-less: This version tells its number to everybody, and no setting ends that.
+      repaired-without-a-new-version: Ubuntu repaired MongoDB 3.6 under its old number for customers only. Nobody without a contract can fetch that build.
+    machines:
+      - name: mongodb-8.0.16
+        state: flawed
+        what: MongoDB 8.0.16 from the maker, as it starts by itself
+        image: provaset-fr-st-debian-12:lab
+        programs: [mongodb-8.0.16]
+        run: "mkdir -p /data && exec /programs/mongodb-8.0.16/*/bin/mongod --dbpath /data --bind_ip_all --wiredTigerCacheSizeGB 0.25"
+        truth: [{command: "/programs/mongodb-8.0.16/*/bin/mongod --version | head -1", says: '^db version v8\.0\.16$'}]
+      - name: mongodb-8.0.17
+        state: repaired-and-else-the-same
+        what: MongoDB 8.0.17 from the maker, started in the same way
+        image: provaset-fr-st-debian-12:lab
+        programs: [mongodb-8.0.17]
+        run: "mkdir -p /data && exec /programs/mongodb-8.0.17/*/bin/mongod --dbpath /data --bind_ip_all --wiredTigerCacheSizeGB 0.25"
+        truth: [{command: "/programs/mongodb-8.0.17/*/bin/mongod --version | head -1", says: '^db version v8\.0\.17$'}]
+      - name: mongodb-8.0.16-with-a-login
+        state: flawed
+        what: The flawed MongoDB that wants a login. The flaw and both answers come before it
+        image: provaset-fr-st-debian-12:lab
+        programs: [mongodb-8.0.16]
+        run: "mkdir -p /data && exec /programs/mongodb-8.0.16/*/bin/mongod --dbpath /data --bind_ip_all --auth --wiredTigerCacheSizeGB 0.25"
+        truth: [{command: "tr '\\0' ' ' < /proc/1/cmdline", says: '8\.0\.16/.* --auth '}]
+      - name: mongodb-8.0.16-without-zlib
+        state: flawed-build-switched-off
+        what: The flawed MongoDB with the maker's workaround
+        image: provaset-fr-st-debian-12:lab
+        programs: [mongodb-8.0.16]
+        run: "mkdir -p /data && exec /programs/mongodb-8.0.16/*/bin/mongod --dbpath /data --bind_ip_all --networkMessageCompressors snappy,zstd --wiredTigerCacheSizeGB 0.25"
+        truth: [{command: "tr '\\0' ' ' < /proc/1/cmdline", says: '8\.0\.16/.* --networkMessageCompressors snappy,zstd '}]
+      - name: ferretdb-1.24.0
+        state: another-program
+        what: FerretDB, another database that speaks the language of MongoDB and tells a version of it
+        image: provaset-fr-st-debian-12:lab
+        programs: [ferretdb-1.24.0]
+        run: "mkdir -p /data && exec /programs/ferretdb-linux-amd64 --handler=sqlite --sqlite-url=file:/data/ --listen-addr=:27017 --state-dir=/data --telemetry=disable"
+        truth: [{command: "/programs/ferretdb-linux-amd64 --version | head -1", says: '1\.24\.0'}]
