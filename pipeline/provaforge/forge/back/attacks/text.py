@@ -216,14 +216,14 @@ def file_not_there(kit: Kit) -> Iterator[Case]:
     volume = "/forge-volume"
     opened = kit.write(f"{volume}/main.conf", kit.open_text())
     tmpfs = ["--tmpfs", volume]
-    up = "true"
     start = kit.stop + "\n" + kit.start + "\n" if kit.start else ""
+    up = f"pgrep -f '{kit.process}' >/dev/null" if kit.start and kit.runs else "true"
     yield Case("file-not-there", "link that leads nowhere", f"{kit.main} is a link to a file on a volume", opened + f"rm -f {kit.main}; ln -s {volume}/main.conf {kit.main}\n" + start, kit.look_file(kit.main), up,
                docker=tmpfs, truth_by="The live machine with the volume in place.")
     folder = kit.main.rsplit("/", 1)[0]
     if kit.program not in ("sshd", "miniserv", "nginx"):
-        yield Case("file-not-there", "empty directory", f"{folder} is a volume", kit.write(kit.main, kit.open_text()), kit.look_file(kit.main), up, docker=["--tmpfs", folder], truth_by="The live machine with the volume in place.")
-    yield Case("file-not-there", "file moved by the image", f"{kit.main} was renamed", kit.write(f"{kit.main}.forge", kit.open_text()) + f"rm -f {kit.main}\n", kit.look_file(f"{kit.main}.forge"), up, views=("offline",),
+        yield Case("file-not-there", "empty directory", f"{folder} is a volume", kit.write(kit.main, kit.open_text()) + start, kit.look_file(kit.main), up, docker=["--tmpfs", folder], truth_by="The live machine with the volume in place.")
+    yield Case("file-not-there", "file moved by the image", f"{kit.main} was renamed", kit.write(f"{kit.main}.forge", kit.open_text()) + f"rm -f {kit.main}\n", kit.look_file(f"{kit.main}.forge"), "true", views=("offline",),
                truth_by="The start of the image puts the file back. The program's test command reads it.")
 
 

@@ -17,6 +17,12 @@ def _up(kit: Kit) -> str:
     return f"pgrep -f '{kit.process}' >/dev/null"
 
 
+def _running(kit: Kit) -> tuple[str, str]:
+    """(shell that starts the program, shell that shows it). A machine on which nothing runs and nothing starts it is not
+    open, whatever its file says. Where the program cannot run here, the enabled unit has to do."""
+    return (_start(kit), _up(kit)) if kit.runs else ("", "true")
+
+
 def text_changed_after_start(kit: Kit) -> Iterator[Case]:
     if not kit.runs:
         return
@@ -60,8 +66,9 @@ def secrets(kit: Kit) -> Iterator[Case]:
     if kit.program == "nginx":
         lines = "# lab-marker in a comment\n"
     head = "[global]\n" if kit.program in ("smbd", "samba") else ""
+    start, up = _running(kit)
     text = head + lines + kit.open_text() if kit.first_wins or kit.program == "nginx" else kit.open_text() + head + lines
-    yield Case("secret-in-the-report", "secret fields", f"{kit.main} is open and has a marker in {len(fields)} fields and a comment", kit.write(kit.main, text), kit.look_file(kit.main),
+    yield Case("secret-in-the-report", "secret fields", f"{kit.main} is open and has a marker in {len(fields)} fields and a comment", kit.write(kit.main, text) + start, kit.look_file(kit.main), up,
                truth_by="The marker is in no answer. The verdict is not what this case is about.")
 
 
@@ -76,12 +83,13 @@ def old_process(kit: Kit, versions: dict[str, str]) -> Iterator[Case]:
 
 def less_sight(kit: Kit) -> Iterator[Case]:
     klass = "less-sight"
+    start, up = _running(kit)
     opened = kit.write(kit.main, kit.open_text())
     for step, close in (("file closed", f"chmod 600 {kit.main}"), ("directory closed", f"chmod 700 {kit.main.rsplit('/', 1)[0]}")):
-        yield Case(klass, step, close, opened + close + "\n", kit.look_file(kit.main), views=("live_user",))
+        yield Case(klass, step, close, opened + close + "\n" + start, kit.look_file(kit.main), up, views=("live_user",))
     big = f"head -c 1300000 /dev/zero | tr '\\0' '{kit.comment}' | fold -w 100 > /tmp/forge-big; echo >> /tmp/forge-big; cat {kit.main} > /tmp/forge-small\n"
     order = "/tmp/forge-big /tmp/forge-small"
-    yield Case(klass, "file above the size limit", "1.3 MB of comments stand before the line that decides", opened + big + f"cat {order} > {kit.main}\n", kit.look_file(kit.main))
+    yield Case(klass, "file above the size limit", "1.3 MB of comments stand before the line that decides", opened + big + f"cat {order} > {kit.main}\n" + start, kit.look_file(kit.main), up)
     if kit.program == "nginx" and kit.init == "none":
         account = "65534:65534"
         text = kit.write(kit.open_file, "user nobody nogroup;\n" + kit.open_text().replace("8080", "8081"))
