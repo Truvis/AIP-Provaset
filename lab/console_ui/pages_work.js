@@ -15,19 +15,19 @@ const answer = async (tab, leave = 0, value = "yes") => {
 const open = (cve) => (tab, base) => tab.goto(`${base}/review/${cve}`);
 
 const FIXES = [
-  { name: "fixes", design: "41/fixes.html", path: "/fixes" },
-  { name: "fixes-owner", design: "41/fixes-platform.html", path: "/fixes?owner=Platform" },
+  { name: "fixes", design: "41/fixes.html", least: 75, path: "/fixes" },
+  { name: "fixes-owner", design: "41/fixes-platform.html", least: 75, path: "/fixes?owner=Platform" },
   { name: "fixes-3", design: "41/fixes.html", open: "size=3&as=j.hale", path: "/fixes" },
-  { name: "fixes-500", design: "500/fixes.html", open: "size=500&as=j.hale", path: "/fixes" },
+  { name: "fixes-500", design: "500/fixes.html", least: 75, open: "size=500&as=j.hale", path: "/fixes" },
   { name: "fixes-none", open: "size=none&as=j.hale", path: "/fixes" },
   { name: "fixes-empty", path: "/fixes?q=nothing-has-this-name" },
   { name: "fixes-viewer", open: "size=41&as=l.costa", path: "/fixes" },
   { name: "fixes-hostile", open: H, path: "/fixes" },
-  { name: "fix", design: "41/fix-debian-12-openssh.html", steps: row("/fixes?platform=debian+12&q=openssh", "openssh") },
-  { name: "fix-500", design: "500/fix-rhel-9-4-glibc.html", open: "size=500&as=j.hale", steps: row("/fixes?platform=debian+12&q=expat", "expat") },
+  { name: "fix", design: "41/fix-debian-12-openssh.html", least: 80, steps: row("/fixes?platform=debian+12&q=openssh", "openssh") },
+  { name: "fix-500", design: "500/fix-rhel-9-4-glibc.html", least: 55, open: "size=500&as=j.hale", steps: row("/fixes?platform=debian+12&q=expat", "expat") },
   { name: "fix-owner", steps: row("/fixes?owner=Platform", "openssh") },
   { name: "fix-hostile", open: H, steps: row("/fixes", "openssh") },
-  { name: "closed", design: "41/closed.html", path: "/findings/closed" },
+  { name: "closed", design: "41/closed.html", least: 70, path: "/findings/closed" },
   { name: "closed-late", path: "/findings/closed?closed_within=90&due_met=false" },
   { name: "closed-gone", path: "/findings/closed?why=machine_removed&closed_within=90" },
   { name: "closed-empty", path: "/findings/closed?q=nothing-has-this-name" },
@@ -47,18 +47,18 @@ const FIXES = [
 ];
 
 const EXCEPTIONS = [
-  { name: "exceptions", design: "41/exceptions.html", path: "/exceptions" },
-  { name: "exceptions-ended", design: "41/exceptions.html", steps: async (tab, base) => {
+  { name: "exceptions", design: "41/exceptions.html", least: 65, path: "/exceptions" },
+  { name: "exceptions-ended", design: "41/exceptions.html", least: 60, steps: async (tab, base) => {
     await row("/exceptions", "CVE-2022-41741")(tab, base);
     await submit(tab, "form[action='/exceptions/revoke'] button[type=submit]");
   } },
   { name: "exceptions-only-ended", path: "/exceptions?state=ended" },
-  { name: "exceptions-empty", design: "500/exceptions-none.html", open: "size=3&as=j.hale", path: "/exceptions" },
+  { name: "exceptions-empty", design: "500/exceptions-none.html", least: 70, open: "size=3&as=j.hale", path: "/exceptions" },
   { name: "exceptions-nothing", path: "/exceptions?q=nothing-has-this-name" },
   { name: "exceptions-viewer", open: "size=41&as=l.costa", path: "/exceptions" },
   { name: "exceptions-hostile", open: H, path: "/exceptions" },
-  { name: "exception", design: "41/exception.html", steps: row("/exceptions?kind=accepted_risk", "CVE-2021-3156") },
-  { name: "exception-false-alarm", design: "500/exception-false-alarm.html", steps: row("/exceptions?kind=false_alarm", "CVE-2023-4911") },
+  { name: "exception", design: "41/exception.html", least: 70, steps: row("/exceptions?kind=accepted_risk", "CVE-2021-3156") },
+  { name: "exception-false-alarm", design: "500/exception-false-alarm.html", least: 70, steps: row("/exceptions?kind=false_alarm", "CVE-2023-4911") },
   { name: "exception-viewer", open: "size=41&as=l.costa", steps: row("/exceptions?kind=accepted_risk", "CVE-2021-3156") },
   { name: "exception-hostile", open: H, steps: row("/exceptions?kind=accepted_risk", "CVE-2021-3156") },
   { name: "exception-extend-refused", status: 400, steps: async (tab, base) => {
@@ -72,10 +72,10 @@ const EXCEPTIONS = [
 
 const SEARCH = [
   { name: "search", design: "41/search.html", path: "/search?q=nginx" },
-  { name: "search-cve", design: "500/search-cve.html", path: "/search?q=CVE-2024-6387" },
+  { name: "search-cve", design: "500/search-cve.html", least: 70, path: "/search?q=CVE-2024-6387" },
   { name: "search-cve-unknown", path: "/search?q=CVE-2026-990012" },
-  { name: "search-machine", design: "500/search-machine.html", path: "/search?q=print-gw" },
-  { name: "search-empty", design: "500/search-none.html", path: "/search?q=billing-04" },
+  { name: "search-machine", design: "500/search-machine.html", least: 65, path: "/search?q=print-gw" },
+  { name: "search-empty", design: "500/search-none.html", least: 50, path: "/search?q=billing-04" },
   { name: "search-blank", path: "/search" },
   { name: "search-none", open: "size=none&as=l.costa", path: "/search?q=nginx" },
   { name: "search-500", open: "size=500&as=j.hale", path: "/search?q=linux" },

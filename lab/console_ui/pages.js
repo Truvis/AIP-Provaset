@@ -23,16 +23,18 @@ const tick = async (tab, ...labels) => { for (const l of labels) await tab.check
 
 const VIEWS = ["management", "programme", "security", "my-work", "audit"];
 const view = (v) => "/?view=" + (v === "my-work" ? "work" : v);
+/* How much of each drawing is there. The view of the own work and that of the audit have other tasks and other numbers in the sample. */
+const HOLDS = {management: [60, 75], programme: [70, 65], security: [70, 80]};
 const START = [
   ...VIEWS.flatMap((v) => [
-    { name: "start-" + v, design: `41/start-${v}.html`, path: view(v) },
-    { name: `start-${v}-500`, design: `500/start-${v}.html`, open: "size=500&as=j.hale", path: view(v) },
+    { name: "start-" + v, design: `41/start-${v}.html`, least: HOLDS[v]?.[0], path: view(v) },
+    { name: `start-${v}-500`, design: `500/start-${v}.html`, least: HOLDS[v]?.[1], open: "size=500&as=j.hale", path: view(v) },
     { name: `start-${v}-3`, open: "size=3&as=j.hale", path: view(v) },
     { name: `start-${v}-none`, open: "size=none&as=j.hale", path: view(v) },
   ]),
   { name: "start", path: "/" },
-  { name: "start-by-tag", design: "500/start-security-tag.html", open: "size=500&as=j.hale", path: "/?view=security&by=tag" },
-  { name: "start-by-system", design: "500/start-security-system.html", open: "size=500&as=j.hale", path: "/?view=security&by=system" },
+  { name: "start-by-tag", design: "500/start-security-tag.html", least: 80, open: "size=500&as=j.hale", path: "/?view=security&by=tag" },
+  { name: "start-by-system", design: "500/start-security-system.html", least: 80, open: "size=500&as=j.hale", path: "/?view=security&by=system" },
   { name: "start-none", design: "500/start-none.html", open: "size=none&as=j.hale", path: "/" },
   { name: "start-stale", design: "500/start-stale.html", open: "size=41&as=j.hale&stale=1", path: "/?view=security" },
   { name: "start-all-read", open: "size=41&as=j.hale&allread=1", path: "/?view=security" },
@@ -40,17 +42,17 @@ const START = [
   { name: "start-hostile", open: "size=41&as=j.hale&hostile=1", path: "/?view=programme" },
 ];
 const FINDINGS = [
-  { name: "findings", design: "41/findings.html", path: "/findings" },
+  { name: "findings", design: "41/findings.html", least: 85, path: "/findings" },
   { name: "findings-3", open: "size=3&as=j.hale", path: "/findings" },
-  { name: "findings-500", design: "500/findings.html", open: "size=500&as=j.hale", path: "/findings" },
-  { name: "findings-by-unit", design: "500/findings-unit.html", open: "size=500&as=j.hale", path: "/findings?group=unit" },
-  { name: "findings-by-machine", design: "41/findings-machine.html", path: "/findings?group=machine" },
-  { name: "findings-by-product", design: "41/findings-product.html", path: "/findings?group=product" },
-  { name: "findings-by-attacks", design: "41/findings-attacks.html", path: "/findings?group=attacks" },
-  { name: "findings-by-due", design: "41/findings-due.html", path: "/findings?group=due" },
+  { name: "findings-500", design: "500/findings.html", least: 80, open: "size=500&as=j.hale", path: "/findings" },
+  { name: "findings-by-unit", design: "500/findings-unit.html", least: 70, open: "size=500&as=j.hale", path: "/findings?group=unit" },
+  { name: "findings-by-machine", design: "41/findings-machine.html", least: 50, path: "/findings?group=machine" },
+  { name: "findings-by-product", design: "41/findings-product.html", least: 80, path: "/findings?group=product" },
+  { name: "findings-by-attacks", design: "41/findings-attacks.html", least: 80, path: "/findings?group=attacks" },
+  { name: "findings-by-due", design: "41/findings-due.html", least: 80, path: "/findings?group=due" },
   { name: "findings-by-update", path: "/findings?group=update" },
-  { name: "findings-used", design: "41/findings-used.html", path: "/findings?kev=true" },
-  { name: "findings-late", design: "41/findings-late.html", path: "/findings?overdue=true" },
+  { name: "findings-used", design: "41/findings-used.html", least: 80, path: "/findings?kev=true" },
+  { name: "findings-late", design: "41/findings-late.html", least: 80, path: "/findings?overdue=true" },
   { name: "findings-flat", path: "/findings?group=none" },
   { name: "findings-selected", path: "/findings?group=none", steps: (tab) => tick(tab, 0, 1, 2, 5) },
   { name: "findings-beside", path: "/findings", steps: async (tab) => { await tab.check("[data-beside]").catch(() => {}); await tab.click("a[data-open] >> nth=0"); await tab.waitForTimeout(600); } },
@@ -61,10 +63,10 @@ const FINDINGS = [
   { name: "findings-viewer", open: "size=41&as=l.costa", path: "/findings" },
   { name: "findings-wide", path: "/findings?columns=verdict&columns=severity&columns=work&columns=ticket&columns=first_seen&columns=checked&columns=owner" },
   { name: "findings-filtered", path: "/findings?verdict=exposed&verdict=potential&owner=&kev=false&due_within=30&state=open&internet=no&group=none" },
-  { name: "cve", design: "41/cve-2024-6387.html", path: "/cve/CVE-2024-6387" },
+  { name: "cve", design: "41/cve-2024-6387.html", least: 50, path: "/cve/CVE-2024-6387" },
   { name: "cve-3", open: "size=3&as=j.hale", path: "/cve/CVE-2024-47176" },
-  { name: "cve-500", design: "500/cve-2024-6387.html", open: "size=500&as=j.hale", path: "/cve/CVE-2024-6387" },
-  { name: "cve-used", design: "41/cve-2021-3156.html", path: "/cve/CVE-2021-3156" },
+  { name: "cve-500", design: "500/cve-2024-6387.html", least: 55, open: "size=500&as=j.hale", path: "/cve/CVE-2024-6387" },
+  { name: "cve-used", design: "41/cve-2021-3156.html", least: 50, path: "/cve/CVE-2021-3156" },
   { name: "cve-unknown", path: "/cve/CVE-2026-990012" },
   { name: "cve-hostile", open: "size=41&as=j.hale&hostile=1", path: "/cve/CVE-2024-6387" },
 ];
@@ -78,10 +80,10 @@ const reportFixed = async (tab) => {
 };
 
 const FINDING = [
-  { name: "finding-exposed", design: "41/finding-cve-2024-6387-payments-ledger-reconciliation-worker-03.html", path: "/findings", steps: finding("CVE-2024-6387", LONG, "verdict=exposed") },
+  { name: "finding-exposed", design: "41/finding-cve-2024-6387-payments-ledger-reconciliation-worker-03.html", least: 60, path: "/findings", steps: finding("CVE-2024-6387", LONG, "verdict=exposed") },
   { name: "finding-version-only", open: "size=500&as=j.hale", steps: finding("CVE-2026-115506", "k8s-node-a-04", "verdict=exposed_by_version") },
-  { name: "finding-not-exposed", design: "41/finding-cve-2024-6387-bastion-02.html", steps: finding("CVE-2024-6387", "bastion-02") },
-  { name: "finding-unread", design: "41/finding-cve-2024-47176-print-gw-01.html", steps: finding("CVE-2024-47176", "print-gw-01", "state=open") },
+  { name: "finding-not-exposed", design: "41/finding-cve-2024-6387-bastion-02.html", least: 55, steps: finding("CVE-2024-6387", "bastion-02") },
+  { name: "finding-unread", design: "41/finding-cve-2024-47176-print-gw-01.html", least: 70, steps: finding("CVE-2024-47176", "print-gw-01", "state=open") },
   { name: "finding-no-vendor-data", steps: finding("CVE-2024-6387", "legacy-erp-01") },
   { name: "finding-potential", steps: finding("CVE-2021-23017", "shop", "verdict=potential") },
   { name: "finding-not-checked", steps: finding("CVE-2021-3156", "legacy-billing-02") },
@@ -126,19 +128,19 @@ const CHANGES = [
     await submit(tab, "main form button[type=submit]");
   } },
   { name: "exception-mixed", steps: chosen("kev=true&verdict=exposed&group=none", "accept", 4) },
-  { name: "findings-change", design: "41/change.html", steps: chosen("kev=true&verdict=exposed&group=none", "owner", 3) },
-  { name: "findings-change-error", design: "500/change-error.html", status: 400, steps: async (tab, base) => {
+  { name: "findings-change", design: "41/change.html", least: 70, steps: chosen("kev=true&verdict=exposed&group=none", "owner", 3) },
+  { name: "findings-change-error", design: "500/change-error.html", least: 70, status: 400, steps: async (tab, base) => {
     await chosen("kev=true&verdict=exposed&group=none", "owner", 3)(tab, base);
     await tab.check("main form input[name=do][value=due]");
     await fill(tab, { due: "2020-01-01" });
     await submit(tab, "main form button[type=submit]");
   } },
   { name: "findings-change-again", steps: chosen("kev=true&verdict=exposed&group=none", "again", 3) },
-  { name: "findings-change-all", design: "500/change.html", open: "size=500&as=j.hale", path: "/findings/selection?state=open" },
-  { name: "exception-new", design: "500/exception-new.html", steps: except() },
-  { name: "exception-error", design: "500/exception-new-error.html", status: 400, steps: except("", { until: "" }) },
-  { name: "exception-new-wide", design: "500/exception-new.html", steps: except("", null, ["[name=scope][value=tag]"]) },
-  { name: "exception-new-blank", design: "500/exception-new-blank.html", path: "/exceptions/new" },
+  { name: "findings-change-all", design: "500/change.html", least: 70, open: "size=500&as=j.hale", path: "/findings/selection?state=open" },
+  { name: "exception-new", design: "500/exception-new.html", least: 75, steps: except() },
+  { name: "exception-error", design: "500/exception-new-error.html", least: 70, status: 400, steps: except("", { until: "" }) },
+  { name: "exception-new-wide", design: "500/exception-new.html", least: 75, steps: except("", null, ["[name=scope][value=tag]"]) },
+  { name: "exception-new-blank", design: "500/exception-new-blank.html", least: 70, path: "/exceptions/new" },
   { name: "filter-save", design: "500/view-save.html", path: "/findings/save-filter?owner=Data&kev=true&state=open" },
   { name: "error-not-found", design: "500/error-not-found.html", path: "/nothing/here", status: 404 },
   { name: "error-finding-gone", path: "/findings/aaaaaaaaaaaaaaaaaaaaaaaaaa", status: 404 },
