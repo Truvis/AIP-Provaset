@@ -23,7 +23,9 @@ func findingID(flaw, machine string) string { return demo.ID("finding", flaw+"/"
 func samplePages() []string {
 	long := demo.LongName
 	return []string{
-		"/findings", "/findings?group=machine", "/findings?group=update", "/findings?group=none", "/findings?group=none&sort=due&order=asc",
+		"/findings", "/findings?group=machine", "/findings?group=machine&then=fix", "/findings?group=update", "/findings?group=none", "/findings?group=none&sort=due&order=asc", "/findings?group=unit", "/findings?group=product", "/findings?group=attacks&then=owner", "/findings?group=due", "/findings?group=scan",
+		"/findings?group=tag&then=none", "/findings?group=system&then=machine", "/findings?group=detection&open=CVE-2024-6387", "/findings?group=owner&then=detection&open=-", "/findings?group=owner&open=", "/findings?group=owner&state=open&state=accepted&state=false_alarm",
+		"/findings?verdict=exposed&due=late&due=week&unit=x&system=Debian+12&product=openssh&with_tag=&importance=high",
 		"/findings?panel=1", "/findings?state=resolved&group=none", "/findings?tag=payments&owner=Web", "/findings?q=nothing-has-this-name", "/findings?kev=true&verdict=exposed&state=open",
 		"/findings?columns=verdict&columns=ticket&columns=work&columns=first_seen&columns=checked&columns=severity",
 		"/findings/selection", "/findings/save-filter?kev=true",
@@ -88,20 +90,25 @@ func TestHostileText(t *testing.T) {
 
 func TestFindingList(t *testing.T) {
 	v := visit(t, demo.Options{}, "j.hale")
-	v.get("/findings").has(t, 200, "51 findings in 7 detections", "End of the list")
-	v.get("/findings?group=machine").has(t, 200, "51 findings on")
-	v.get("/findings?tag=payments&owner=Web").has(t, 200, "0 findings match", "The tag payments has 3 machines")
-	// An update closes several flaws, so each row names its flaw and its machine.
-	if a := v.get("/findings?group=update").has(t, 200, "51 findings in"); !regexp.MustCompile(`(?s)<th scope="row" class="n"><a href="[^"]+" data-open><span class="cve">CVE-2024-6387</span>.{0,300}?<td data-l="Machine">`).MatchString(a.Body) {
-		t.Error("a row in the list by update does not name its flaw")
-	}
+	v.get("/findings").has(t, 200, "50 open findings on 26 machines", "No owner3 machines, 8 findings2exposed2used2late1not checked", "sudo to 1.8.23-10.el7_9.1RHEL 7.9, 2 machines, closes 2 findings", "Not checked since 16 Dec", "Task: to do", "Select the 8 findings of this group")
+	v.get("/findings?group=machine").has(t, 200, "50 open findings on 26 machines", "The page of this machine")
+	v.get("/findings?group=attacks").has(t, 200, "Used in attacksA source says that attackers use the flaw. 7 findings", "It does not say that you were attacked.")
+	v.get("/findings?group=due&then=owner").has(t, 200, "LateThe date has passed. 7 findings")
+	v.get("/findings?group=scan").has(t, 200, "opened by it, still open")
+	v.get("/findings?group=owner&state=open&state=accepted").has(t, 200, "1 more under an exception")
+	v.get("/findings?verdict=exposed").has(t, 200, "16 of 50 open findings", "Verdict: Exposed", "Earliest due date first")
+	v.get("/findings?tag=payments&owner=Web").has(t, 200, "0 findings", "The tag payments has 3 machines")
 	v.get("/findings?verdict=nonsense").has(t, 400)
+	v.get("/findings?group=nonsense").has(t, 400, "Findings cannot be grouped by")
 	v.get("/findings?cursor=nonsense&group=none").has(t, 400)
+	v.as("l.costa") // a viewer selects nothing
+	v.get("/findings").has(t, 200, "50 open findings").hasNot(t, "Select the 8 findings", "Make a task")
+	v.as("j.hale")
 
 	// What stands under an exception is not counted as exposed in its group.
 	id := regexp.MustCompile(`href="/findings/([a-z2-7]{26})`).FindStringSubmatch(v.get("/findings?group=none&detection=CVE-2024-6387&verdict=exposed&state=open&platform=debian+12").Body)[1]
 	exposed := func() (n string) {
-		m := regexp.MustCompile(`openssh <span class="q">to</span>.{0,90}Debian 12,.*?<b>(\d+) exposed</b>`).FindStringSubmatch(strings.ReplaceAll(v.get("/findings?group=update").Body, "\n", ""))
+		m := regexp.MustCompile(`openssh</b>.{0,300}?Debian 12,.*?<span class="gc[ z]*">(\d+)<small>exposed`).FindStringSubmatch(strings.ReplaceAll(v.get("/findings?group=product&then=fix").Body, "\n", ""))
 		if m == nil {
 			t.Fatal("there is no group for the update of openssh")
 		}
@@ -138,7 +145,7 @@ func TestFindingList(t *testing.T) {
 		}
 		path = strings.ReplaceAll(m[1]+m[2], "&amp;", "&")
 	}
-	total, err := demo.Services(large.w).Findings.Total(context.Background(), core.Principal{Kind: core.KindUser, UserID: "x", Roles: core.Roles{core.RoleViewer}}, core.FindingFilter{Query: "openssh", States: []core.FindingState{core.FindingOpen, core.FindingAccepted}})
+	total, err := demo.Services(large.w).Findings.Total(context.Background(), core.Principal{Kind: core.KindUser, UserID: "x", Roles: core.Roles{core.RoleViewer}}, core.FindingFilter{Query: "openssh", States: []core.FindingState{core.FindingOpen}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,6 +157,55 @@ func TestFindingList(t *testing.T) {
 	if len(seen) != total.N || total.N < 100 {
 		t.Errorf("the pages have %d findings, the list %d", len(seen), total.N)
 	}
+}
+
+// TestFacets: the number beside a filter is that of the list behind it, also
+// when another filter is set.
+func TestFacets(t *testing.T) {
+	v := visit(t, demo.Options{Size: demo.Large}, "j.hale")
+	facet := regexp.MustCompile(`<li><a href="([^"]+)" class="[^"]*"[^>]*><svg.*?</svg><span>([^<]+)</span><span class="num">([\d,]+)`)
+	for _, path := range []string{"/findings", "/findings?verdict=exposed", "/findings?owner=Data&overdue=true", "/findings?group=attacks&kev=true"} {
+		n := 0
+		for _, m := range facet.FindAllStringSubmatch(v.get(path).Body, -1) {
+			to := strings.ReplaceAll(m[1], "&amp;", "&")
+			if strings.Contains(to, "work=") { // a saved view
+				continue
+			}
+			n++
+			v.get(with1(to, "group=none")).has(t, 200, m[3]+" of 3,434 open findings")
+		}
+		if n < 6 {
+			t.Errorf("%s has %d filters", path, n)
+		}
+	}
+}
+
+// with1 adds a parameter to an address, in the place of the one that it has.
+func with1(address, pair string) string {
+	path, query, _ := strings.Cut(address, "?")
+	q, _ := url.ParseQuery(query)
+	name, v, _ := strings.Cut(pair, "=")
+	q.Set(name, v)
+	return path + "?" + q.Encode()
+}
+
+// TestFindingInItsGroup: a finding that was opened from a group knows its place
+// in it, and leads back to the list with its groups.
+func TestFindingInItsGroup(t *testing.T) {
+	v := visit(t, demo.Options{}, "j.hale")
+	m := regexp.MustCompile(`href="(/findings/[^"]+)" title="legacy-billing-02`).FindStringSubmatch(v.get("/findings?group=owner").Body)
+	if m == nil {
+		t.Fatal("the list has no link to the finding")
+	}
+	a := v.get(strings.ReplaceAll(m[1], "&amp;", "&")).has(t, 200, "1 of 2, this update")
+	if !strings.Contains(a.Body, `href="/findings?group=owner"`) {
+		t.Error("the way back has no groups")
+	}
+	next := regexp.MustCompile(`href="([^"]+)" rel="next"`).FindStringSubmatch(a.Body)
+	if next == nil {
+		t.Fatal("there is no next one")
+	}
+	v.get(strings.ReplaceAll(next[1], "&amp;", "&")).has(t, 200, "legacy-billing-01", "2 of 2, this update")
 }
 
 func TestFindingWork(t *testing.T) {
@@ -195,6 +251,8 @@ func TestSelection(t *testing.T) {
 
 	// A closed group stands for all of its findings.
 	v.post("/findings/selection", url.Values{"do": {"owner"}, "group": {"detection:CVE-2021-23017"}, "list": {"state=open"}}).has(t, 200, "4 findings")
+	v.post("/findings/selection", url.Values{"do": {"owner"}, "group": {"in:owner=&fix=" + fixKey(model.EcosystemRPM, "rhel", "7.9", "sudo")}, "list": {"owner=Data&group=owner"}}).has(t, 200, "2 findings", "legacy-billing-01")
+	v.post("/findings/selection", url.Values{"do": {"owner"}, "group": {"in:nonsense=1"}}).has(t, 400, "There is no such group of findings.")
 	v.post("/findings/change", url.Values{"do": {"owner"}, "finding": {y, other}, "owner": {"Night shift"}}).has(t, 200, "2 findings belong to Night shift now.")
 	// All that match a filter.
 	v.get("/findings/selection?owner=Night+shift&state=open").has(t, 200, "Change all 1 findings")

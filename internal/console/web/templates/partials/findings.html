@@ -1,35 +1,47 @@
-{{/* One finding in a list: findingRow. */}}
+{{/* One finding in a list: findingRow. The link opens it, beside the list when that is switched on. */}}
 {{define "finding-row"}}<tr>{{if .Pick}}<td class="pk"><label class="pick"><input class="box" type="checkbox" name="finding" value="{{.ID}}" data-item="{{visible .Machine.Name 0}}" aria-label="Select {{visible .DetectionID 60}} on {{visible .Machine.Name 0}}"{{if .Selected}} checked{{end}}></label></td>{{end}}
-{{- if .Name}}<th scope="row" class="n">{{template "host" .Name}}<small>{{visible .System 60}}{{template "unchecked" .}}</small></th>
-{{- else}}<th scope="row" class="n"><a href="{{.Href}}" data-open><span class="cve">{{visible .DetectionID 60}}</span></a><small>{{title .Title 300}}</small></th>{{end}}
+{{- if .Name}}<th scope="row" class="n"><a class="host" href="{{.Href}}" title="{{.Name.Name}}" data-open>{{.Short}}</a> <span class="cve q">{{visible .DetectionID 60}}</span>{{if .Alone}}<span class="t2" title="{{title .Title 300}}">{{title .Title 300}}</span>{{end}}{{template "unchecked" .}}</th>
+{{- else}}<th scope="row" class="n"><a class="cve" href="{{.Href}}" data-open>{{visible .DetectionID 60}}</a><span class="t2" title="{{title .Title 300}}">{{title .Title 300}}</span></th>{{end}}
 {{- $row := .}}{{range .Cells}}{{template "finding-cell" (list $row .)}}{{end}}</tr>{{end}}
 
 {{/* A machine that the last scan could not read: its findings are older than the list. */}}
-{{define "unchecked"}}{{if not .UncheckedSince.IsZero}} <span class="late">not checked since {{day .Now .UncheckedSince}}</span>{{end}}{{end}}
+{{define "unchecked"}}{{if not .UncheckedSince.IsZero}} <small class="late">Not checked since {{day .Now .UncheckedSince}}</small>{{end}}{{end}}
 
-{{define "finding-cell"}}{{$row := index . 0}}{{$cell := index . 1}}{{$c := $cell.Name}}<td{{if $cell.Low}} class="lo"{{end}} data-l="{{$cell.Label}}">
+{{define "finding-cell"}}{{$row := index . 0}}{{$cell := index . 1}}{{$c := $cell.Name}}<td{{if $cell.Low}} class="lo"{{else if eq $c "who"}} class="w-w"{{end}} data-l="{{$cell.Label}}">
 {{- if eq $c "verdict"}}{{template "verdict" (shown $row.Finding)}}
 {{- else if eq $c "machine"}}{{template "host" $row.On}}{{template "unchecked" $row}}
 {{- else if eq $c "priority"}}{{template "prio" $row.Priority}}
 {{- else if eq $c "severity"}}{{template "prio" $row.Severity}}
-{{- else if eq $c "exploited"}}{{if $row.KEV}}{{template "kev" "Used"}}{{else}}{{template "not-listed"}}{{end}}
+{{- else if eq $c "exploited"}}{{template "attack-word" $row.KEV}}
+{{- else if eq $c "who"}}{{if $row.Who}}<span title="{{$row.Who}}">{{template "avatar" (worker $row.Who)}}<span class="sr">{{$row.Who}}</span></span>{{else}}{{template "avatar" (worker "")}}<span class="sr">Nobody yet</span>{{end}}
 {{- else if eq $c "installed"}}{{if $row.InstalledVersion}}{{template "ver" $row.Versions.Installed}}{{else}}<span class="q">Not read</span>{{end}}
 {{- else if eq $c "fixed"}}{{if $row.FixedVersion}}{{template "ver" $row.Versions.Fixed}}{{else}}<span class="q">{{noversion $row.Finding}}</span>{{end}}
 {{- else if eq $c "owner"}}{{template "owner" $row.Owner}}
-{{- else if eq $c "due"}}{{template "due" $row.Due}}
+{{- else if eq $c "due"}}{{if and (not $row.Due.Date) (not $row.Due.Text) (eq $row.Verdict "affected_not_exposed")}}<span class="q">Update still needed</span>{{else}}{{template "due" $row.Due}}{{end}}
 {{- else if eq $c "work"}}{{work $row.Work.State}}
 {{- else if eq $c "ticket"}}{{with link $row.Work.TicketURL}}<a href="{{.}}" rel="noreferrer">{{hostof .}}</a>{{else}}{{template "none"}}{{end}}
 {{- else if eq $c "first_seen"}}{{day $row.Now $row.FirstSeenAt}}
 {{- else if eq $c "checked"}}{{sentence (moment $row.Now $row.LastSeenAt)}}{{end}}</td>{{end}}
 
-{{/* One group of the list: findingGroup, the head of its table, whether rows can be selected, and the time of the page. A closed group has
-     no rows on the page: the link in it asks the server for them. */}}
-{{define "finding-group"}}{{$g := index . 0}}{{$head := index . 1}}{{$pick := index . 2}}{{$now := index . 3}}{{with $g}}{{$what := .Title}}{{if .Host}}{{$what = .Host.Name}}{{else if .Fix}}{{$what = .Fix.Package}}{{end}}<details class="grp pl" id="{{.ID}}"{{if not .Shut}} open{{end}}><summary>{{template "i-next"}}<span class="gn">
-{{- if .Fix}}{{if .Fix.Package}}{{visible .Fix.Package 80}}{{else}}{{fixkind .Fix.Kind}}{{end}}{{if .Fix.FixedVersion}} <span class="q">to</span> {{template "ver" (version .Fix.FixedVersion)}}{{else if .Fix.Package}} <span class="q">{{fixkind .Fix.Kind}}</span>{{end}}<small>{{with .System}}{{.}}, {{end}}{{count .Machines "machine" "machines"}}</small>
-{{- else if .Host}}{{template "host-plain" .Host}}<small>{{visible .System 60}}{{if .UncheckedSince.IsZero}}{{if not .CheckedAt.IsZero}}, checked {{moment $now .CheckedAt}}{{end}}{{else}}, <span class="late">not checked since {{day $now .UncheckedSince}}</span>{{end}}</small>
-{{- else}}{{title .Title 300}}<small><span class="mono">{{.Code}}</span>{{if .Unreviewed}}, detection not reviewed{{end}}</small>{{end}}</span><span class="gs">{{if .KEV}}{{template "kev"}}{{end}}</span><span class="gs">{{range $i, $p := .Parts}}{{if $i}}, {{end}}{{if .Strong}}<b>{{num .N}} {{.Text}}</b>{{else}}{{num .N}} {{.Text}}{{end}}{{end}}</span></summary><div class="inn">
-{{- if .Rows}}<table class="stack{{if $pick}} sel{{end}}">{{template "columns-head" $head}}<tbody>{{range .Rows}}{{template "finding-row" .}}{{end}}</tbody></table>{{end}}
-<p class="in-f">{{if .Shut}}<a href="{{.Open}}">Show the {{count .N "finding" "findings"}} of {{visible $what 100}}</a>{{else if .More}}<a href="{{.MoreHref}}">Show the other {{num .More}}</a>{{end}}{{if .Host}}<a href="{{.Host.Href}}">The machine</a>{{else if .Href}}<a href="{{.Href}}">{{if .Fix}}The update{{else}}The detection{{end}}</a>{{end}}{{if and $pick .Shut}}<label class="check"><input class="box" type="checkbox" name="group" value="{{.Key}}" data-item data-n="{{.N}}">Select the {{count .N "finding" "findings"}} of this group</label>{{end}}</p></div></details>{{end}}{{end}}
+{{/* What a list knows about attacks on a flaw, in one word: true when the list of CISA has it. */}}
+{{define "attack-word"}}{{if .}}<span class="att att-used">{{template "i-flag-on"}}Used</span>{{else}}<span class="att att-unknown">Not known</span>{{end}}{{end}}
+
+{{/* A table of findings: the head of its columns, the rows, whether the usual widths fit, and whether rows can be selected. */}}
+{{define "finding-table"}}{{$pick := index . 3}}<table class="stack{{if index . 2}} ft{{else if $pick}} sel{{end}}">{{if index . 2}}<colgroup>{{if $pick}}<col class="w-p">{{end}}<col><col class="w-v"><col class="w-a"><col class="w-l"><col class="lo w-h"><col class="w-d"><col class="w-w"></colgroup>{{end}}<thead><tr>{{range index . 0}}{{if .Pick}}<th scope="col" class="pk">{{template "pick-all" "Select all of this table"}}</th>{{else}}<th scope="col"{{with .Cell}} class="{{.}}"{{end}}{{with .Sorted}} aria-sort="{{.}}"{{end}}>{{if .Sort}}<a class="sort" href="{{.Sort}}">{{.Text}}{{if eq .Sorted "ascending"}}{{template "i-up"}}{{else if eq .Sorted "descending"}}{{template "i-down"}}{{end}}</a>{{else if eq .Text "Works on it"}}<span class="sr">{{.Text}}</span>{{else}}{{.Text}}{{end}}</th>{{end}}{{end}}</tr></thead><tbody>{{range index . 1}}{{template "finding-row" .}}{{end}}</tbody></table>{{end}}
+
+{{/* One group of the list: listGroup and the page. A closed one has no rows on the page, and its link asks the server for them. */}}
+{{define "list-group"}}{{$page := index . 1}}{{with index . 0}}<details class="grp" id="{{.ID}}"{{if .Open}} open{{end}}>{{template "group" .Head}}<div class="inn">
+{{- with .Late}}<p class="in-f"><span class="late">{{.}}</span></p>{{end}}
+{{- range .Subs}}{{template "list-sub" (list . $page)}}{{end}}
+{{- if .Rows}}{{template "finding-table" (list $page.Head .Rows $page.Usual $page.Operator)}}{{end}}
+{{- with .Empty}}<p class="rest q">{{.}}</p>{{end}}
+{{- if or .Foot (and $page.Bulk .Key)}}<div class="in-f{{if .Subs}} rest{{end}}">{{range $i, $x := .Foot}}{{if $i}} {{end}}<a href="{{.Href}}">{{.Text}}</a>{{end}}{{if and $page.Bulk .Key}} {{template "pick-group" .}}{{end}}</div>{{end}}</div></details>{{end}}{{end}}
+
+{{define "list-sub"}}{{$page := index . 1}}{{with index . 0}}<details class="upd"{{if .Open}} open{{end}}>{{template "update" .Head}}<div class="in">{{if .Rows}}{{template "finding-table" (list $page.Head .Rows $page.Usual $page.Operator)}}{{end}}<div class="in-f">{{range .Foot}}<a href="{{.Href}}">{{.Text}}</a>{{end}}
+{{- if .Task}}<a href="/tasks/{{.Task.ID}}">Task: {{lowerfirst (taskstate .Task.State)}}{{with .Who}}, {{.}}{{end}}</a>{{else if .Make}}<a class="btn s" href="{{.Make}}">{{template "i-plus"}}Make a task</a>{{end}}{{if and $page.Bulk .Key}}{{template "pick-group" .}}{{end}}</div></div></details>{{end}}{{end}}
+
+{{/* A box for all findings of a group, also for those that are not on the page. */}}
+{{define "pick-group"}}<label class="check"><input class="box" type="checkbox" name="group" value="{{.Key}}" data-item data-n="{{.N}}">{{.Label}}</label>{{end}}
 
 {{/* The parts of a finding that the drawer shows too. app.js takes them out of the page by data-part. */}}
 {{define "finding-facts"}}{{$p := index . 0}}{{$now := index . 1}}{{with $p}}<p class="facts"><span><span class="cve">{{visible .Finding.DetectionID 60}}</span></span><span>{{template "i-machines"}}<a href="{{.Host.Href}}">{{template "host-text" .Host}}</a></span>{{with .Machine.OS}}<span>{{visible . 60}}</span>{{else}}<span>web address</span>{{end}}<span class="mono">{{.Address}}</span>

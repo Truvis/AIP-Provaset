@@ -221,13 +221,22 @@ func (s *Server) findingBar(ctx context.Context, r *Request, page *findingPage, 
 	filter, words := q.filter, ""
 	// In a list with groups the neighbours are those of the same group, in the
 	// order in which they stand there.
-	switch q.group {
-	case byDetection:
-		filter.DetectionID, words = f.DetectionID, "this flaw"
-	case byMachine:
-		filter.Machines, words = []string{f.Machine.ID}, "this machine"
-	case byUpdate:
-		filter.FixKey, words = f.Fix.Key(), "this update"
+	if len(q.in) > 0 {
+		inside, err := core.ParseFindingFilter(narrowed(core.EncodeFindingFilter(filter), q.in))
+		if err != nil {
+			return err
+		}
+		filter = inside
+		switch {
+		case q.in.Has("fix"):
+			words = "this update"
+		case q.in.Has("detection"):
+			words = "this flaw"
+		case q.in.Has("machine"):
+			words = "this machine"
+		default:
+			words = "this group"
+		}
 	}
 	back := address("/findings", q.url)
 	if onlyClosed(q.url) {
