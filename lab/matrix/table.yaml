@@ -231,10 +231,12 @@ services:
           CVE-2020-1472: "The vendor: not vulnerable with server schannel = yes"
           CVE-2025-10230: "The vendor: only an Active Directory domain controller with wins support and a wins hook is affected"
       broken:
-        says: a domain controller with the unknown value "server schannel = maybe". Samba 4.11 says so and takes its default, which is yes
-        write: {/etc/samba/smb.conf: "[global]\n  workgroup = LAB\n  server role = classic primary domain controller\n  server schannel = maybe\n"}
-        proof: [{run: "testparm -s --parameter-name='server schannel' 2>&1", has: "(?i)maybe"}, {run: "testparm -s 2>&1", has: "ROLE_DOMAIN_PDC"}]
-        unclear: {CVE-2020-1472: "What the running program does with an unknown value is not written anywhere by the vendor"}
+        says: '"server schannel = yes" came in next to a value that Samba does not know. Samba 4.11 would not start with it. The old process goes on'
+        first: "on"
+        write: {/etc/samba/smb.conf: "[global]\n  workgroup = LAB\n  server role = classic primary domain controller\n  server schannel = yes\n  server schannel = maybe\n"}
+        restart: false
+        proof: [{run: "testparm -s 2>&1", has: "(?i)maybe"}]
+        unclear: {CVE-2020-1472: "Samba reads its file again while it runs. What holds after a file that it refuses is written nowhere by the vendor"}
         closes: {CVE-2025-10230: "The vendor: only an Active Directory domain controller with wins support and a wins hook is affected"}
 
   php:
@@ -559,7 +561,7 @@ rows:
   # Debian 11 had this version for one hour. The build of the development line is the one that an index still names.
   - {id: apache-d11-paths, service: apache-paths, base: debian-11, version: "2.4.49-1", suite: sid, day: 20210920T000000Z, states: [default, "on"], flaws: {CVE-2021-41773: affected, CVE-2021-42013: affected}, source: "https://httpd.apache.org/security/vulnerabilities_24.html"}
 
-  - {id: samba-u20-old, service: samba, base: ubuntu-20.04, version: "2:4.11.6+dfsg-0ubuntu1", day: 20230401T000000Z, states: [default, "on", "off", broken], flaws: {CVE-2020-1472: affected}, source: "https://ubuntu.com/security/notices/USN-4510-1"}
+  - {id: samba-u20-old, service: samba, base: ubuntu-20.04, version: "2:4.11.6+dfsg-0ubuntu1", also: ["2:2.0.8-2"], day: 20230401T000000Z, states: [default, "on", "off", broken], flaws: {CVE-2020-1472: affected, CVE-2025-10230: affected}, source: "https://ubuntu.com/security/notices/USN-4510-1"}
   - {id: samba-d12-old, service: samba, base: debian-12, version: "2:4.17.12+dfsg-0+deb12u2", also: ["2:2.6.2+samba4.17.12+dfsg-0+deb12u2"], day: 20250910T000000Z, states: [default], flaws: {CVE-2020-1472: repaired, CVE-2025-10230: affected}, source: "https://security-tracker.debian.org/tracker/CVE-2025-10230"}
 
   - {id: php-d10-old, service: php, base: debian-10, version: "7.3.9-1~deb10u1", day: 20190924T000000Z, states: [default, "on"], flaws: {CVE-2019-11043: affected}, source: "https://www.debian.org/security/2019/dsa-4552"}
