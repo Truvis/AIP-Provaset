@@ -31,6 +31,7 @@ type Button struct {
 type Empty struct {
 	Head, Text string
 	Actions    []Button
+	Icon       string
 }
 
 // Pair is a name with a value.

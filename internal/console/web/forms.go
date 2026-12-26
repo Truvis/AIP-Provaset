@@ -248,6 +248,9 @@ func (x Field) HasHint() bool { return x.Hint != "" || x.HintHref != "" }
 type Option struct {
 	Value, Text string
 	Selected    bool
+	// Icon and To are for an action of a selection: the icon in front of it, and
+	// the address that gets the form when it is not that of the list.
+	Icon, To string
 }
 
 // Choice is one of several ways to go on, for the partial "choice".

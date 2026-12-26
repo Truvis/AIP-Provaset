@@ -9,7 +9,7 @@
 
 {{/* Nothing to show: Empty. It says why, and what is not known. "nothing" is the same inside of a panel. */}}
 {{define "empty"}}<section class="p">{{template "nothing" .}}</section>{{end}}
-{{define "nothing"}}<div class="empty"><h2>{{.Head}}</h2>{{with .Text}}<p>{{.}}</p>{{end}}{{with .Actions}}<div class="acts">{{range .}}{{template "button" .}}{{end}}</div>{{end}}</div>{{end}}
+{{define "nothing"}}<div class="empty">{{with .Icon}}<span class="ic big1">{{template "icon" (mark "" . "")}}</span>{{end}}<h2>{{.Head}}</h2>{{with .Text}}<p>{{.}}</p>{{end}}{{with .Actions}}<div class="acts">{{range .}}{{template "button" .}}{{end}}</div>{{end}}</div>{{end}}
 
 {{/* A link that looks like a button: Button. It changes nothing. */}}
 {{define "button"}}<a class="btn{{if .Main}} main{{end}}{{if .Small}} s{{end}}" href="{{.Href}}">{{with .Icon}}{{template "icon" (mark "" . "")}}{{end}}{{.Text}}</a>{{end}}

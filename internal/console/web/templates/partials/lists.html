@@ -22,8 +22,8 @@
 
 {{/* The actions for a selection: Bulk, inside of <form class="p" data-select>. Without a script the bar is always there. One main button, the
      rare ones behind "More". */}}
-{{define "bulk"}}<div class="bulk" role="region" aria-label="Actions for the selection" data-noun="{{.One}}|{{.Many}}"><span data-count aria-live="polite">With the selected {{.Many}}</span>{{if .All}}<a href="{{.All}}">{{.AllText}}</a>{{end}}<div class="acts">{{range $i, $a := .Actions}}<button class="btn s{{if not $i}} main{{end}}" type="submit" name="do" value="{{$a.Value}}">{{if eq $a.Value "again"}}{{template "i-again"}}{{end}}{{$a.Text}}</button>{{end}}
-{{- with .More}}<details class="menu up2"><summary class="btn s">More{{template "i-chevron"}}</summary><div class="pop">{{range .}}<button class="item" type="submit" name="do" value="{{.Value}}">{{.Text}}</button>{{end}}</div></details>{{end}}</div></div>{{end}}
+{{define "bulk"}}<div class="bulk" role="region" aria-label="Actions for the selection" data-noun="{{.One}}|{{.Many}}"><span data-count aria-live="polite">With the selected {{.Many}}</span>{{if .All}}<a href="{{.All}}">{{.AllText}}</a>{{end}}<div class="acts">{{range $i, $a := .Actions}}<button class="btn s{{if not $i}} main{{end}}" type="submit" name="do" value="{{$a.Value}}"{{with $a.To}} formaction="{{.}}"{{end}}>{{if $a.Icon}}{{template "icon" (mark "" $a.Icon "")}}{{else if eq $a.Value "again"}}{{template "i-again"}}{{end}}{{$a.Text}}</button>{{end}}
+{{- with .More}}<details class="menu up2"><summary class="btn s">More{{template "i-chevron"}}</summary><div class="pop">{{range .}}<button class="item" type="submit" name="do" value="{{.Value}}"{{with .To}} formaction="{{.}}"{{end}}>{{.Text}}</button>{{end}}</div></details>{{end}}</div></div>{{end}}
 
 {{/* The box of one row: Pick. The one of the head selects the table, and needs the script. */}}
 {{define "pick"}}<td class="pk"><label class="pick"><input class="box" type="checkbox" name="{{.Name}}" value="{{.Value}}" data-item="{{.Item}}" aria-label="Select {{.Label}}"{{if .On}} checked{{end}}></label></td>{{end}}
