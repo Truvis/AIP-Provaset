@@ -247,6 +247,10 @@ func (page *whyPage) whyAnswer(now time.Time, x core.MachineWhy, name string, m 
 		content.Sub = "The scan had content " + num(int(x.ScanContent)) + ". The answer was made with the one of today"
 	}
 	add(content)
+	if x.Answer == model.AnswerNoData {
+		add(Pair{Name: "Usual reasons", Text: "The number is new, no source names a fixed version yet, or it is about a program that no Linux distribution ships"})
+		add(Pair{Name: "Record", Text: "cve.org", Href: "https://www.cve.org/CVERecord?id=" + url.QueryEscape(page.ID), Away: true})
+	}
 	for i, name := range x.Missing {
 		if i == 5 {
 			add(Pair{Name: "", Text: "and " + num(len(x.Missing)-i) + " more"})
