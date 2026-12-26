@@ -495,7 +495,6 @@ SCRIPT_NEVER = [
     (re.compile(r"NOPASSWD|usermod\s+-aG\s+docker"), "gives an account the rights of an administrator"),
     (re.compile(r"chmod\s+(-R\s+)?(0?777|a\+rwx|o\+w)"), "opens files to everybody"),
     (re.compile(r"\beval\b"), "uses eval"),
-    (re.compile(r"\b(cli|provaforge) approve\b(?!d)|\bapprove-(version-data|batch)\b"), "approves version data. Only a person does that"),
     (re.compile(r"\brm\s+-[a-z]*r[a-z]*f?\s+(--\s+)?(/|~|\$HOME|\"\$HOME\"|\"?\$DATA_DIR\"?|\"?\$PROJECT_DIR\"?)(\s|$)"), "removes a whole home, data or project directory"),
 ]
 # None when it is not installed. The self-test sets it to None for most cases,
@@ -594,8 +593,63 @@ SECRETS_ALLOWED = {
     "version-data.yml": set(),
 }
 # The step of a person: one look at the summary of changes, and a name. Nothing
-# that runs by itself may take it, whatever terminal it pretends to have.
-PERSONS_STEP = re.compile(r"\b(cli|provaforge) approve\b(?!d)|\bapprove-(version-data|batch)\b|\bapproval\.json\b[^\n]*(>|\btee\b)|(>|\btee\b)[^\n]*\bapproval\.json\b")
+# that runs by itself may take it, whatever terminal it pretends to have. There
+# are too many ways to write the command, so the word itself is looked for, in
+# any form: "approve", "approval.json", "content/approvals", "approval.record".
+# What may stand in a workflow, a script or a recipe is listed line by line.
+# A program that hides the word, for example in two halves, gets past this.
+PERSONS_STEP = re.compile(r"approv", re.I)
+WITH_THE_WORD = {
+    r'''echo "- Version data under \"bundles\" names the person who approved it. The approvals are in content/approvals."''',
+    r'''say "REMEMBER: this data is for tests. No person has approved it, and a finding that says \"exposed by"''',
+    r'''[ "$releases" -eq 0 ] || say "  Version data ($releases files) is in it. Nobody has approved it, and every report says so."''',
+    # The host key of a machine of the lab, in the console. No version data.
+    r'''send "$step" "/host-keys/$waiting/approve"''',
+    r'''is "the approval of the host key" "$STATUS" 303''',
+}
+
+
+def persons_step(text: str) -> str:
+    """The first line that could take the step of a person, "" when there is none. A line that begins with # is a comment."""
+    lines = (line.strip() for line in text.splitlines())
+    return next((line for line in lines if PERSONS_STEP.search(line) and not line.startswith("#") and line not in WITH_THE_WORD), "")
+
+
+def values(node: object):
+    """Every text in a job but its names. A command can take its words from the environment."""
+    if isinstance(node, dict):
+        for key, item in node.items():
+            if key != "name":
+                yield str(key)
+                yield from values(item)
+    elif isinstance(node, list):
+        for item in node:
+            yield from values(item)
+    else:
+        yield str(node)
+
+
+def check_persons_step() -> None:
+    """Nothing but a person approves version data."""
+    for rel in listed_files(".github/workflows"):
+        doc = yaml.safe_load(read(rel)) or {}
+        for job_name, job in (doc.get("jobs") or {}).items():
+            line = next((found for text in values(job) if (found := persons_step(text))), "")
+            check(not line, f"{rel.rsplit('/', 1)[1]}: job {job_name} approves version data. Only a person does that: {line[:120]}")
+        check(not next((t for t in values(doc.get("env") or {}) if persons_step(t)), ""), f"{rel.rsplit('/', 1)[1]}: the environment approves version data. Only a person does that")
+    for rel in [*listed_files("scripts"), *listed_files("lab")]:
+        if rel.endswith((".sh", ".py")) and not rel.startswith("scripts/tests/"):
+            line = persons_step(read(rel))
+            check(not line, f"{rel}: approves version data. Only a person does that: {line[:120]}")
+    # An approval holds for the bytes of a report, and git for Windows changes line ends unless it is told not to.
+    check(exists(".gitattributes") and "/content/** -text" in read(".gitattributes").splitlines(), ".gitattributes: git must not change line ends below content/")
+    # The function that writes the file belongs to the command that asks, and to nothing else.
+    for rel in listed_files("pipeline/provaforge"):
+        if rel.endswith(".py") and rel != "pipeline/provaforge/approval.py":
+            text = read(rel)
+            check(re.search(r"\bapproval\.record\b|\bapproval\s+import\b[^\n]*\b(record|\*)", text) is None, f"{rel}: only provaforge approve writes an approval")
+
+
 
 
 def triggers(doc: dict) -> dict:
@@ -673,7 +727,6 @@ def check_workflows() -> None:
             check(re.search(r"\$\{\{\s*(inputs|github\.event)\.", run) is None,
                   f"{name}: job {job_name} pastes an input or event field into a script")
             check("curl " not in run or "| sh" not in run, f"{name}: job {job_name} pipes a download into a shell")
-            check(PERSONS_STEP.search(run) is None, f"{name}: job {job_name} approves version data. Only a person does that")
 
     if "ci.yml" in docs:
         doc, text = docs["ci.yml"]
@@ -755,7 +808,13 @@ def check_workflows() -> None:
                   "content-release.yml: the signer must read the approvals from the reviewed checkout, and what may be taken out from the inputs of the run")
             taken = [str((s.get("with") or {}).get("path", "")) for s in sign["steps"] if str(s.get("uses", "")).startswith("actions/download-artifact@")]
             check(bool(taken) and all(path.startswith("${{ runner.temp }}/") for path in taken), "content-release.yml: files of other jobs must stay out of the checkout that the signer reads")
-            check("cp " not in sign_runs and "mv " not in sign_runs and "git " not in sign_runs, "content-release.yml: the sign job must not change the checkout before it signs")
+            reads_only = re.compile(r'(if git rev-parse --verify --quiet "refs/remotes/origin/\$RELEASE_BRANCH" > /dev/null; then|git show "refs/remotes/origin/\$RELEASE_BRANCH:content/(index\.json(?:\.sig)?)" > "\$RUNNER_TEMP/earlier/\2")')
+            check("cp " not in sign_runs and "mv " not in sign_runs and all(reads_only.fullmatch(ln.strip()) for ln in sign_runs.splitlines() if re.search(r"\bgit\b", ln)),
+                  "content-release.yml: the sign job must not change the checkout before it signs")
+            check(sign_runs.count("git show ") == 2 and '--pending "$RUNNER_TEMP/earlier"' in sign_runs and "pending" not in json.dumps([s.get("with") for s in sign["steps"]]),
+                  "content-release.yml: the sign job must read the pending release itself")
+            check(named.get("SKIP") == "${{ (inputs.skip_version_data || inputs.drop_bundles != '') && '--skip-version-data' || '' }}" and sign_runs.count("--skip-version-data") == 0,
+                  "content-release.yml: only the person who starts the run may leave an approved batch out")
 
             order = [str(s.get("run", "")) for s in index["steps"]]
             lint = next((n for n, r in enumerate(order) if "make lint-content" in r), None)
@@ -771,8 +830,9 @@ def check_workflows() -> None:
             pushed = next((n for n, r in enumerate(runs) if "git push" in r), None)
             check(verify is not None and pushed is not None and verify < pushed,
                   "content-release.yml: the new index must be verified with the scanner")
-            check(verify is not None and 'select(.status != "current")' in runs[verify], "content-release.yml: a release with a file of version data that the scanner does not take must stop")
+            check(verify is not None and 'select(.status != "current" or .skipped != null)' in runs[verify], "content-release.yml: a release with a file of version data that the scanner does not take must stop")
         check("gh pr create" in text, "content-release.yml: must open a pull request")
+        check("--json number,isCrossRepository --jq '[.[] | select(.isCrossRepository | not)] | length'" in text, "content-release.yml: a pull request from a fork must not count as ours")
         check(re.search(r"git push[^\n]*\$DEFAULT_BRANCH", text) is None and "origin main" not in text,
               "content-release.yml: must never push to the default branch")
 
@@ -808,6 +868,9 @@ def check_workflows() -> None:
             checkouts = [s for s in reads["steps"] if str(s.get("uses", "")).startswith("actions/checkout@")]
             check(bool(checkouts) and all((s.get("with") or {}).get("persist-credentials") is False for s in checkouts), "version-data.yml: the read job must not keep the token in its checkout")
             check(offers.get("needs") in ("read", ["read"]) and "always()" not in str(offers.get("if", "")), "version-data.yml: offer must depend on read")
+            fresh = [s.get("with") or {} for s in offers["steps"] if str(s.get("uses", "")).startswith("actions/checkout@")]
+            check(bool(fresh) and all(w.get("ref") == "${{ github.event.repository.default_branch }}" and w.get("fetch-depth") == 0 for w in fresh),
+                  "version-data.yml: the offer job must check out the default branch of now with its history, and not the commit that the run began with")
             offer_runs = "\n".join(str(s.get("run", "")) for s in offers["steps"])
             check("provaforge.cli bundle" not in offer_runs and "make content-bundle" not in offer_runs, "version-data.yml: the job that can write must not read the public lists")
             check('provaforge.cli offer --bundles "$RUNNER_TEMP/batch"' in offer_runs and "git push" not in offer_runs, "version-data.yml: only provaforge offer may push, because it makes the report again first")
@@ -888,7 +951,8 @@ def check_makefile() -> None:
     # A target that approves is started by a person and by nothing else.
     for other in re.finditer(r"^([A-Za-z0-9_-]+):([^\n]*)\n((?:\t[^\n]*\n?)*)", text, re.M):
         if other.group(1) not in ("approve-batch", "approve-version-data"):
-            check(PERSONS_STEP.search(other.group(2) + "\n" + other.group(3)) is None, f"Makefile: target {other.group(1)} approves version data. Only a person does that")
+            check(not persons_step(other.group(2).replace("approve-batch approve-version-data", "") if other.group(1) == ".PHONY" else other.group(2) + "\n" + other.group(3)),
+                  f"Makefile: target {other.group(1)} approves version data. Only a person does that")
     # No other recipe deletes.
     for other in re.finditer(r"^([A-Za-z0-9_-]+):[^\n]*\n((?:\t[^\n]*\n?)+)", text, re.M):
         if other.group(1) != "clean":
@@ -1119,6 +1183,7 @@ SECTIONS = [
     ("examples", check_configs),
     ("scripts", check_scripts),
     ("workflows", check_workflows),
+    ("person's step", check_persons_step),
     ("makefile", check_makefile),
     ("worked example", check_worked_example),
     ("locks", check_locks),

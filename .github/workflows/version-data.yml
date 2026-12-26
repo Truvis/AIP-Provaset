@@ -13,7 +13,9 @@
 #           that can only read. It parses what others wrote.
 #   offer   has a token that can write and never sees the lists. It makes the
 #           report again from the files, so the text of the pull request is what
-#           the program in this checkout says about them.
+#           the program in this checkout says about them. Words of the first job
+#           get into it in two places only, and in quotation marks: why a list was
+#           not taken, and what a list said that has no row.
 #
 # The files of the batch, about 10 MB, go on the branch version-data/next. It has
 # no history, and the next offer replaces it. The pull request comes from
@@ -119,8 +121,13 @@ jobs:
     env:
       DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
     steps:
+      # The branch of now, and not the commit that this run began with: a person
+      # may have approved and merged while the lists were read. The program looks
+      # once more before it pushes. The history tells which approval was taken back.
       - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
         with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
           # The token stays in the checkout because the last step pushes.
           persist-credentials: true
       - uses: actions/setup-python@83679a892e2d95755f2dac6acb0bfd1e9ac5d548 # v6.1.0
