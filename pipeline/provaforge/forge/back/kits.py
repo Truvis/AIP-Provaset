@@ -81,6 +81,7 @@ class Kit:
     docker: list[str] = field(default_factory=list)
     adds: list[str] = field(default_factory=list)  # classes for which this kit is needed next to the plain one
     cannot: dict[str, str] = field(default_factory=dict)  # states that no machine with this program can be in, with the reason
+    may_end: bool = False  # the program ends by itself when its settings leave it nothing to do
     background: bool = False  # the program does not put itself into the background
     runs: bool = True  # the packaged service runs in this container. False for a domain controller without a domain
     others: dict[str, str] = field(default_factory=dict)  # what only this program has, by name

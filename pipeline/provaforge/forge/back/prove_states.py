@@ -27,6 +27,8 @@ Build = tuple[str, str, Case]  # the safe text of the base, running or stopped, 
 
 def _file(kit: Kit, state: str, body: str, *, running: bool = True, wants: str = "") -> Build:
     up = f"pgrep -f '{kit.process}' >/dev/null" if running else f"! pgrep -f '{kit.process}' >/dev/null"
+    if running and kit.may_end and wants != "open":
+        up = "true"  # it was started, and what it did with its settings is what the test looks at
     return "unset", "stopped", Case("state", state, state, kit.write(kit.main, body) + (kit.go("running") + "sleep 1\n" if running else ""), kit.look_file(kit.main), up, wants=wants)
 
 

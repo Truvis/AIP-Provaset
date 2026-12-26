@@ -213,6 +213,7 @@ kits:
     stop: "pkill -x cups-browsed || true; sleep 1"
     by_hand: "/usr/sbin/cups-browsed >/dev/null 2>&1 &"
     background: true
+    may_end: true
     cannot: {safe-in-main-vulnerable-in-include: "Its file has no include."}
     process: "/usr/sbin/cups-browsed"
     test: "p=; pgrep -x cups-browsed >/dev/null || { /usr/sbin/cups-browsed %A >/dev/null 2>&1 & p=$!; sleep 1.5; }; if grep -qi ':0277 ' /proc/net/udp; then v=cups; else v=dnssd; fi; [ -n \"$p\" ] && kill $p 2>/dev/null; printf 'browseremoteprotocols\\t%s\\n' $v"
