@@ -127,9 +127,9 @@ func (w *tour) exceptions() {
 	accept := c.page("/exceptions/new?finding=" + id)
 	accept.submit("/exceptions", url.Values{"until": {"2099-01-01"}}, 400, "").has("2 fields need a look: the reason and the end date")
 	soon, later := time.Now().UTC().AddDate(0, 0, 30).Format(time.DateOnly), time.Now().UTC().AddDate(0, 0, 60).Format(time.DateOnly)
-	accept.submit("/exceptions", url.Values{"kind": {"risk"}, "scope": {"one"}, "why": {"No way in from outside"}, "until": {soon}}, 303, "/findings/"+id).follow("The risk of 1 finding is accepted until", "Exposed This machine has the flaw")
+	accept.submit("/exceptions", url.Values{"kind": {"risk"}, "scope": {"one"}, "why": {"No way in from outside"}, "until": {soon}}, 303, "/findings/"+id).follow("The risk of 1 finding is accepted until", "The verdict stays: exposed.")
 	c.page("/?view=security", "1 finding on 1 of 5 machines")
-	c.page("/findings").submit("/findings/selection", url.Values{"finding": {id, alpine}, "do": {"accept"}}, 200, "").has("1 is under an exception already")
+	c.page("/findings?state=open&state=accepted").submit("/findings/selection", url.Values{"finding": {id, alpine}, "do": {"accept"}}, 200, "").has("1 is under an exception already")
 	exception := text(c.want("/api/v1/exceptions?state=in_force"), "items.0.id")
 	c.page("/exceptions", "1 is in force", "No way in from outside")
 	x := c.page("/exceptions/"+exception, "It covers 1 finding, which stays exposed")
@@ -159,11 +159,11 @@ func (w *tour) repairedMachine() {
 	}
 	c.page("/findings/"+id).submit("/findings/"+id+"/check", nil, 303, "/findings/"+id)
 	eventually(t, "the finding to be resolved", func() bool { return text(c.want("/api/v1/findings/"+id), "finding.state") == "resolved" })
-	c.page("/findings/"+id, "Resolved A scan read the fixed version", "A fixed version is installed")
+	c.page("/findings/"+id, "Repaired", "A fixed version is installed")
 	c.page("/findings/closed", "2 findings closed in the last 30 days")
 	c.call("PATCH", "/api/v1/findings/"+id, map[string]any{"note": "too late"}, 409)
 	both := url.Values{"finding": {alpine}, "do": {"again"}}
-	c.page("/findings").submit("/findings/selection", both, 200, "").has("Check 1 machine again?").submit("/findings/check", nil, 303, "/findings").follow("1 machine is being checked now")
+	c.page("/findings").submit("/findings/selection", both, 200, "").has("Check 1 machine again").submit("/findings/check", nil, 303, "/findings").follow("1 machine is being checked now")
 	eventually(t, "a third scan", w.ended(text(c.call("POST", "/api/v1/findings/check", map[string]any{"ids": []string{alpine}}, 201), "id")))
 	c.page("/fixes/"+key).submit("/findings/check", nil, 303, ".*")
 }

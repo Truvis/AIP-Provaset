@@ -890,6 +890,8 @@ func (b *startBuilder) board() *startBoard {
 	used.Text = plural(f.UsedMachines, "machine", "machines") + " with a flaw that attackers use"
 	if f.UsedMachines > 0 {
 		used.Text += ", " + map[bool]string{true: "all", false: num(f.UsedProven)}[f.UsedProven == f.UsedMachines] + " proven"
+	} else if f.Used.Now > 0 {
+		used.Text += ", and " + used.Sub
 	}
 	late.N, late.Href = num(f.Late), b.list("/findings", "state", "open", "overdue", "true")
 	late.Text = plural(f.Late, "finding", "findings") + " past " + plural(f.Late, "its", "their") + " date"
