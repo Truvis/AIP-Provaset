@@ -88,7 +88,7 @@ def second_instance(kit: Kit) -> Iterator[Case]:
 
 
 def other_process_name(kit: Kit) -> Iterator[Case]:
-    if kit.program in ("miniserv", "samba") or not kit.runs:
+    if kit.program == "miniserv" or not kit.runs:
         return
     text, look = _second_file(kit), kit.look_file(kit.open_file)
     folder, name = kit.binary.rsplit("/", 1)

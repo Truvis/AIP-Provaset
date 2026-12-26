@@ -274,6 +274,7 @@ kits:
     main: /etc/samba/smb.conf
     open_file: /etc/samba/forge-open.conf
     file_option: "-s"
+    second: "[global]\n\tsmb ports = 4450\n\tpid directory = /tmp/forge-lock\n\tlock directory = /tmp/forge-lock\n\tstate directory = /tmp/forge-lock\n\tcache directory = /tmp/forge-lock\n"
     file_variable: SMB_CONF_PATH
     foreground: "-F"
     prepare: *samba-prepare

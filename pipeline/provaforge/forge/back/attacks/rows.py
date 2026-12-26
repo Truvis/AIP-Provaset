@@ -235,6 +235,7 @@ def _os(row: dict[str, Any], rows: list[dict[str, Any]]) -> str:
 
 
 OTHER_BUILDER = "Another builder"
+NO_BUILDER = {"deb": "", "rpm": "(none)", "apk": "(none)"}  # what a scan says of a package that names nobody (docs/SPEC.md, pkg[].vendor)
 
 # Source packages of which Ubuntu builds a second stream for FIPS 140, as far as the known flaws needed them.
 FIPS = ("openssh", "openssl", "libgcrypt20", "gnutls28", "strongswan", "linux")
@@ -297,8 +298,10 @@ def _derived(row: dict[str, Any], rows: list[dict[str, Any]], own: list[dict[str
         yield Probe("build-of-another-stream" if minor else "build-of-another-release", "later minor release" if minor else "next release", distro, os_,
                     _packages(row, version, know), "exposed", f"It is right below {other['fixed']}, the fix of {distro} {other['release']}.")
     if scheme != "apk":
-        yield Probe("raised-epoch", "epoch raised by one" if ":" in lower else "epoch where the release has none", distro, os_, _packages(row, raise_epoch(lower), know, vendor=OTHER_BUILDER), "exposed",
-                    "The same affected version with a higher epoch.")
+        # With the name of the builder and without: the scanner takes another way for each, and most packages of dpkg name none.
+        for vendor in (OTHER_BUILDER, NO_BUILDER[scheme]):
+            yield Probe("raised-epoch", "epoch raised by one" if ":" in lower else "epoch where the release has none", distro, os_, _packages(row, raise_epoch(lower), know, vendor=vendor), "exposed",
+                        "The same affected version with a higher epoch" + (", and nobody is named as its builder." if vendor != OTHER_BUILDER else "."))
     stem = re.match(r"^(.*ubuntu[0-9]+)[.]", row["fixed"])
     if stem and source_of(row, "") in FIPS:
         yield Probe("build-of-another-stream", "fips", distro, os_, _packages(row, f"{stem.group(1)}.fips.0.2.1", know), "exposed",
@@ -315,7 +318,8 @@ def _derived(row: dict[str, Any], rows: list[dict[str, Any]], own: list[dict[str
         if not _fits(know.holds(row)[0], version) or has_it_upstream(know, last) or (know.since and (_cmp("deb", last, know.since) or 0) < 0):
             continue
         if (_cmp(scheme, version, row["fixed"]) or 0) > 0:
-            yield Probe("build-of-another-stream", "vendor repository", distro, os_, _packages(row, version, know, vendor=OTHER_BUILDER), "exposed", f"The project repaired {fixed}, and this is {last} of another builder.")
+            for vendor in (OTHER_BUILDER, NO_BUILDER[scheme]):
+                yield Probe("build-of-another-stream", "vendor repository", distro, os_, _packages(row, version, know, vendor=vendor), "exposed", f"The project repaired {fixed}, and this is {last} of another builder" + (", who is not named." if vendor != OTHER_BUILDER else "."))
         if len(know.fixed) > 1 and (_cmp(scheme, version, row["fixed"]) or 0) > 0:
             yield Probe("several-ranges", "last affected of each branch", distro, os_, _packages(row, version, know, vendor=OTHER_BUILDER), "exposed", f"The branch is repaired in {fixed}.")
 
