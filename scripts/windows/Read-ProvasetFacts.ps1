@@ -4,8 +4,8 @@ Reads the facts that Provaset needs about this Windows machine and prints them. 
 
 .DESCRIPTION
 Prints one JSON document between two marker lines. It takes no parameters and no input: what it reads
-is the closed list below. It is meant for the scheduled task and for the forced program of the SSH
-account (docs/PLATFORMS.md 3.2). A person who wants to record a test machine uses Record-Provaset.ps1.
+is the closed list below. On a machine that Prepare-ProvasetTarget.ps1 has set up, a task of Windows runs
+it through Save-ProvasetFacts.ps1. A person who wants to record a test machine uses Record-Provaset.ps1.
 
 Version 1.1 ran on one real Windows 11. The part about programs is new and has never run on a real Windows
 machine: it was tested with written answers on Linux.
@@ -1226,6 +1226,17 @@ function Test-PvsSystem {
 }
 # endregion PROVASET READER
 
+function Get-PvsHostKeys {
+    # The public host keys of the SSH server. They say of which machine the answers are, so that nobody takes a
+    # document from another machine for one of this. The word behind a key holds the name of the computer and is left out.
+    $keys = New-Object System.Collections.ArrayList
+    foreach ($kind in 'ed25519', 'ecdsa', 'rsa') {
+        try { $line = [string]@(Get-PvsLines -Path ((Get-PvsPlace 'data') + "\ssh\ssh_host_${kind}_key.pub"))[0] } catch { continue }
+        if ($line -cmatch '^((ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)) [A-Za-z0-9+/]{20,1400}={0,2})( |$)') { [void]$keys.Add($Matches[1]) }
+    }
+    return , $keys.ToArray()
+}
+
 try {
     $reason = Test-PvsSystem
     if ($reason) { throw $reason }
@@ -1233,7 +1244,10 @@ try {
     $account = Get-PvsAccount
     $through = 'console'
     if ($env:SSH_CONNECTION) { $through = 'ssh' }
-    $text = ConvertTo-PvsDocument -Head (New-PvsHead -Recorder 'read-provasetfacts' -Account $account -Through $through) -Answers (Get-PvsAnswers -Account $account)
+    $head = New-PvsHead -Recorder 'read-provasetfacts' -Account $account -Through $through
+    $keys = Get-PvsHostKeys
+    if ($keys.Count -gt 0) { $head['host_keys'] = $keys }
+    $text = ConvertTo-PvsDocument -Head $head -Answers (Get-PvsAnswers -Account $account)
     if (Find-PvsSecret -Text $text) { throw 'the answers hold something that looks like a secret' }
     '-----BEGIN PROVASET FACTS-----'
     $text.TrimEnd()
