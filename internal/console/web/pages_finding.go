@@ -327,9 +327,13 @@ func (s *Server) fixOf(ctx context.Context, r *Request, page *findingPage) error
 	row := d.Result.MatchedRow
 	page.FixLead = "Install " + core.Visible(row.Package, 100)
 	page.FixVersion = Version{Same: core.Visible(f.FixedVersion, 120)}
-	if c := core.UpdateCommand(row.Ecosystem, row.Distro, row.Release, d.Installed); c != "" {
+	c, note := core.UpdateOf(f.Fix, d.Installed)
+	if c != "" {
 		x := newCommand(c)
 		page.Command = &x
+	}
+	if note != "" {
+		page.FixText = append(page.FixText, FixSentence{Before: note})
 	}
 	group, err := s.opts.Services.Findings.Fix(ctx, r.Principal, f.Fix.Key())
 	if errors.Is(err, core.ErrNotFound) {

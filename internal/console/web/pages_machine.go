@@ -492,6 +492,9 @@ func (s *Server) machineFindings(r *Request, page *machinePage) (*machineFinding
 				x.Name, x.Note = "No fixed version known", "another build than the vendor data is for"
 			} else if slices.Contains([]core.FixKind{core.FixRestart, core.FixStop, core.FixUnread, core.FixDisputed}, g.Kind) {
 				x.Note = ""
+				if g.Kind == core.FixRestart && g.Kernel() {
+					x.Note = "the new kernel is installed"
+				}
 			} else if g.Kind == core.FixUnknown && x.Note != "" {
 				x.Name = "The vendor has not decided yet"
 			} else if g.Kind == core.FixUnknown || g.Kind == "" {

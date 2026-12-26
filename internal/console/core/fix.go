@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"provaset/internal/kernels"
 	"provaset/internal/model"
 )
 
@@ -65,17 +66,7 @@ type Fix struct {
 
 // Kernel reports whether the update is one of the kernel, which counts only
 // after a restart.
-func (f Fix) Kernel() bool {
-	switch f.Ecosystem {
-	case model.EcosystemDeb:
-		return f.Package == "linux" || strings.HasPrefix(f.Package, "linux-")
-	case model.EcosystemRPM:
-		return strings.HasPrefix(f.Package, "kernel")
-	case model.EcosystemAPK:
-		return strings.HasPrefix(f.Package, "linux-")
-	}
-	return false
-}
+func (f Fix) Kernel() bool { return kernels.IsSource(f.Ecosystem, f.Package) }
 
 // FixOf reads the Fix from a scanner result: the first value of EndOf.
 func FixOf(f *model.Finding, setting bool) Fix {
@@ -115,6 +106,11 @@ func EndOf(f *model.Finding, setting bool) (fix Fix, pkg, installed, fixed strin
 	fix = Fix{Kind: FixNone, Ecosystem: row.Ecosystem, Distro: row.Distro, Release: row.Release, Package: row.Package}
 	if row.Fixed != "" {
 		fix.Kind = FixUpdate
+	}
+	// The next kernel is there, and it has the fix. Another update brings nothing.
+	if len(f.Affected) < 2 && fix.Kernel() && slices.ContainsFunc(f.Notes, func(n string) bool { return strings.HasPrefix(n, kernels.FixedAndWaits) }) {
+		fix.Kind = FixRestart
+		return fix, pkg, installed, fixed
 	}
 	hard := func(k FixKind) int { return slices.Index([]FixKind{FixUpdate, FixSubscription, FixNone}, k) }
 	for i, a := range f.Affected {
@@ -170,6 +166,8 @@ type UnknownWords struct{ State, Text, Lead, Do string }
 // WordsOfUnknown returns them for a finding with the verdict version_unknown.
 func WordsOfUnknown(f Fix) UnknownWords {
 	switch {
+	case f.Kind == FixRestart && f.Kernel():
+		return UnknownWords{"Has the fix on the disk only.", "The kernel that runs is older.", "The update is installed. Restart the machine.", "The finding closes when a scan has seen the new kernel run."}
 	case f.Kind == FixRestart:
 		return UnknownWords{"Has the fix on the disk only.", "What runs is older.", "The update is installed. Restart what runs since before it.", "The finding closes when a scan has seen the new program run."}
 	case f.Kind == FixStop:
@@ -476,6 +474,38 @@ func FixSystem(f Fix) string {
 		name = Visible(f.Distro, 40)
 	}
 	return strings.TrimSpace(name + " " + Visible(f.Release, 20))
+}
+
+// UpdateOf is the command that installs an update on machines with the given
+// packages, and what a person has to know about it. Both can be "". A kernel of
+// Debian and Ubuntu needs more than an upgrade of what is installed: see
+// kernels.ToUpgrade.
+func UpdateOf(f Fix, installed []string) (command, note string) {
+	if f.Ecosystem != model.EcosystemDeb || !slices.ContainsFunc(installed, kernels.Named) {
+		return UpdateCommand(f.Ecosystem, f.Distro, f.Release, installed), ""
+	}
+	var bring []string
+	add := ""
+	for _, name := range installed {
+		if kernels.Brings(name) {
+			bring = append(bring, name)
+		} else if add == "" && kernels.Named(name) {
+			add = kernels.Missing(f.Distro, f.Release, f.Package, name, installed)
+		}
+	}
+	if !packageName(add) {
+		add = ""
+	}
+	const none = "No installed package brings new kernels here. An update leaves this kernel as it is, because the next one has another package name."
+	switch {
+	case len(bring) > 0 && add != "":
+		return UpdateCommand(f.Ecosystem, f.Distro, f.Release, bring), "On a machine without any of these packages an update finds no newer kernel. Install " + add + " there."
+	case len(bring) > 0:
+		return UpdateCommand(f.Ecosystem, f.Distro, f.Release, bring), "On a machine without any of these packages an update finds no newer kernel."
+	case add != "":
+		return "sudo apt-get update && sudo apt-get install " + add, none + " This command installs " + add + ", which does."
+	}
+	return "", none + " Install the package that depends on the newest kernel of this kind."
 }
 
 // UpdateCommand is the command that installs the newest version of the given

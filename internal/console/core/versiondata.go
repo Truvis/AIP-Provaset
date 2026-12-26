@@ -1,11 +1,13 @@
 package core
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
 	"time"
 
+	"provaset/internal/kernels"
 	"provaset/internal/model"
 )
 
@@ -340,11 +342,23 @@ func (v *Inventory) InstalledFor(fixes []Fix) map[string][]string {
 		return out
 	}
 	by := v.builtFrom()
+	var sources map[string]string // made when a kernel asks
 	for _, f := range fixes {
 		if f.Package == "" || f.Ecosystem == model.EcosystemProduct {
 			continue // no package manager has it
 		}
 		names := by[f.Package]
+		if f.Ecosystem == model.EcosystemDeb && f.Kernel() {
+			if sources == nil {
+				sources = make(map[string]string, len(v.Packages))
+				for _, p := range v.Packages {
+					sources[p.Name] = cmp.Or(p.Source, p.Name)
+				}
+			}
+			if of := kernels.ToUpgrade(f.Package, sources); len(of) > 0 {
+				names = of
+			}
+		}
 		if len(names) == 0 && v.version(f.Package) != "" {
 			names = []string{f.Package} // a row about a binary package
 		}

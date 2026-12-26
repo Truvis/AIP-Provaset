@@ -579,7 +579,7 @@ func (a *applicability) decidePackage(row *model.Row, matches []installedMatch) 
 			InstalledVersion: lowest.installed(row), FixedVersion: row.Fixed,
 		}}
 		if isKernelRow(row) {
-			if note := kernels.Note(a.facts, lowest.name, len(full)); note != "" {
+			if note := kernels.Note(a.facts, lowest.name, len(full), row.Fixed, a.compare); note != "" {
 				d.notes = append(d.notes, note)
 			}
 			return d, nil
