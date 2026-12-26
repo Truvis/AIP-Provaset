@@ -248,14 +248,15 @@ provaforge sources doc                   # writes docs/SOURCES.md; --check only 
 
 ## Lists
 
-`provaforge lists build` (or `make content-lists`) makes twelve files from sixteen sources. `schema/list.schema.json` describes every line.
+`provaforge lists build` (or `make content-lists`) makes thirteen files from sixteen sources. `schema/list.schema.json` describes every line.
 
 | List | Lines in December 2026 | From | Good for |
 | --- | --- | --- | --- |
 | `end-of-support` | 490 products | endoflife.date | "no more fixes since", newest version |
 | `attacked` | 1,867 | CISA KEV | maker, product, what to do: the fields that the signals bundle leaves out |
 | `decisions` | 245,452 | CISA Vulnrichment | is it used or shown in public, can an attack run by itself, a score where the maker gave none |
-| `windows-updates` | 423 | three publications of Microsoft | KB number and build of Windows Server 2016 to 2025 |
+| `windows-updates` | 970 | Microsoft: release health, hotpatch notes, monthly documents | kind, day, build, baseline, restart and predecessor of every update of Windows 10, 11 and Server 2016 to 2025 |
+| `microsoft-flaws` | 21,991 | Microsoft's monthly documents | attacked or not, what is needed beside the update, mitigations and workarounds in Microsoft's words |
 | `server-software` | 247 programs | Bitnami | flawed versions of programs that no distribution packages |
 | `libraries` | 13,842 packages | GitHub Advisory Database | flawed versions of npm, PyPI, Maven, NuGet, Packagist, Go, RubyGems, crates.io |
 | `malicious-packages` | 243,591 packages | OpenSSF | packages that are malware themselves |
@@ -396,3 +397,14 @@ The bulk feeds are tested on excerpts of the real files in `tests/fixtures/feeds
 `python -m provaforge.cvelist rows ARCHIVE DIRECTORY --feed-time TIME` reads one archive of the whole CVE List and writes rows files for 16 releases of Windows and nine network and virtualisation systems, with a summary that names everything it could not read. `python -m provaforge.cvelist gate OLD NEW` says why new files must not replace older ones without a person.
 
 This is not a part of `provaforge bundle`, and no release takes these files yet. The command refuses a content directory and every directory with an index. The rules are those of `docs/PLATFORMS.md` 4.2.
+
+## Rows from Microsoft's own data (work only)
+
+```sh
+python -m provaforge.microsoft rows cvelist.tar.gz /tmp/work/rows --downloads /tmp/work/feeds
+python -m provaforge.microsoft attacked /tmp/work/rows --downloads /tmp/work/feeds
+```
+
+`rows` asks Microsoft for what changed, reads the CVE List as the second source, and writes 16 files about Windows and 30 about Exchange, SQL Server, SharePoint, Office, .NET, Defender and Visual Studio. `summary.json` counts how each statement came about and names every contradiction. `attacked` counts what the files say about CISA's list. The first run reads all 132 monthly documents one after the other, some 15 minutes and 1.5 GB on the wire. It keeps 2.5 MB of them. Later runs read only what Microsoft changed and take a minute. `--offline` opens no connection.
+
+How the sources were tested against each other, what was wrong in them, and how a machine between two monthly builds is placed: `docs/research/platforms/microsoft.md`.

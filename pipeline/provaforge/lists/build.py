@@ -28,7 +28,8 @@ from .. import config, register, schemas
 from ..bundles import files, report as bundle_report
 from ..bundles.build import CLOCK_SKEW
 from ..bundles.download import Downloads
-from ..bundles.model import FeedError
+from ..bundles.model import FeedError, Notes
+from ..microsoft import health, months
 from ..sourcecheck import says
 from ..util import PipelineError, info, loud_warning, parse_json, parse_rfc3339, pretty_json, read_json, rfc3339, sha256_hex, utc_now
 from . import attacked, flaws, numbers, settings, support, windows
@@ -59,6 +60,25 @@ class Sources:
         self.saw(identifier, stored.time)
         info(f"{identifier}: {url}, {stored.size} bytes, last changed {stored.time}")
         return self._downloads.path(stored)
+
+    def text(self, identifier: str, url: str) -> str:
+        return self.get(identifier, url, config.MAX_NUMBERS_BYTES).read_text(encoding="utf-8")
+
+    def microsoft(self) -> list[months.Flaw]:
+        """The flaws of Microsoft's monthly documents.
+
+        The first run reads all 132 documents, some 15 minutes. After that only those that Microsoft has changed.
+        """
+        store = months.Store(self._downloads.directory / "msrc")
+        unusable = Notes()
+        if not self._downloads.offline:
+            done = store.bring_up_to_date(self._downloads, unusable=unusable)
+            info(f"{MSRC}: {len(done)} documents were read, {len(unusable)} entries could not be used")
+        flaws = list(store.all())
+        if not flaws:
+            raise FeedError(f"{store.directory} holds no monthly document of Microsoft")
+        self.saw(MSRC, store.newest().removesuffix("Z") + "Z")
+        return flaws
 
     def saw(self, identifier: str, time: str) -> None:
         given = parse_rfc3339(time)
@@ -94,6 +114,15 @@ def _osv(prefix: str, identifier: str) -> Callable[[Sources, int], Made]:
     return make
 
 
+MSRC, HEALTH, HOTPATCHES = "msrc", "winhealth", "hotpatch-notes"
+
+
+def _windows(sources: Sources) -> Made:
+    pages = {page: sources.text(HEALTH, health.BASE + page + health.QUERY) for page in health.PAGES}
+    notes = health.read_notes(sources.text(HOTPATCHES, health.NOTES_URL))
+    return windows.read_updates(health.read_all(pages, notes), notes.beside, sources.microsoft())
+
+
 _IANA = "https://www.iana.org/assignments/"
 _RAW, _LOAD = "https://raw.githubusercontent.com/", "https://codeload.github.com/"
 
@@ -111,12 +140,12 @@ LISTS: dict[str, Spec] = {
         lambda s, jobs: attacked.read_decisions(s.get("vulnrich", _LOAD + "cisagov/vulnrichment/zip/refs/heads/develop", config.MAX_VULNRICHMENT_BYTES), jobs=jobs),
     ),
     "windows-updates": Spec(
-        "KB number, kind, day and build of the updates of Windows Server 2016 to 2025", (windows.GUEST, windows.NODES, windows.LOCAL), 300,
-        lambda s, jobs: windows.read(
-            s.get(windows.GUEST, _RAW + "MicrosoftDocs/azure-docs/HEAD/articles/cloud-services-extended-support/cloud-services-guestos-microsoft-security-response-center-releases.md", config.MAX_NUMBERS_BYTES),
-            s.get(windows.NODES, _LOAD + "Azure/AKS/tar.gz/refs/heads/master", config.MAX_REPOSITORY_BYTES),
-            s.get(windows.LOCAL, _RAW + "MicrosoftDocs/azure-stack-docs/HEAD/azure-local/security-update/security-update.md", config.MAX_NUMBERS_BYTES),
-        ),
+        "Every update of Windows 10, 11 and Server 2016 to 2025: kind, day, build, what it replaces, restart", (HEALTH, HOTPATCHES, MSRC), 850,
+        lambda s, jobs: _windows(s),
+    ),
+    "microsoft-flaws": Spec(
+        "What Microsoft says about its flaws: attacked or not, what is needed beside the update, what limits them", (MSRC,), 20_000,
+        lambda s, jobs: windows.read_flaws(s.microsoft()),
     ),
     "server-software": Spec(
         "Flawed versions of server programs by the version of the project, for what no distribution packages", ("bitnami",), 200,

@@ -1,4 +1,4 @@
-"""Lists of public facts beside the row bundles: end of support, attacked flaws, updates of Windows, libraries, names, settings.
+"""Lists of public facts beside the row bundles: end of support, attacked flaws, updates and flaws of Microsoft, libraries, names, settings.
 
 A list is one file, lists/<name>.jsonl.gz: gzip, UTF-8, one JSON object per
 line. The first line says where the data comes from, how old it is and under
@@ -10,7 +10,7 @@ the contract.
     stream.py    reading zip and tar.gz as a stream, with limits
     support.py   end-of-support (endoflife.date)
     attacked.py  attacked (CISA KEV) and decisions (CISA Vulnrichment)
-    windows.py   windows-updates (three sources of Microsoft)
+    windows.py   windows-updates and microsoft-flaws (Microsoft's own data, provaforge/microsoft)
     flaws.py     server-software (Bitnami), libraries (GitHub), malicious-packages (OpenSSF)
     numbers.py   ports, enterprise-numbers and algorithms (IANA)
     settings.py  settings-windows (OSConfig, PowerSTIG) and settings-linux (ComplianceAsCode)

@@ -1,7 +1,0 @@
-System Info
-	OS Name        : Windows Server 2022 Datacenter
-	OS Version     : 25398.2330
-	OS InstallType : Server Core
-	KB5087052 : Update          : https://support.microsoft.com/kb/5087052
-	KB5087541 : Security Update : https://support.microsoft.com/kb/5087541
-	KB5086285 : Security Update : https://support.microsoft.com/kb/5086285

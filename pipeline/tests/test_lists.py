@@ -10,16 +10,18 @@ import re
 import zipfile
 from datetime import date, datetime, timezone
 
+import msrcsite
 import pytest
 from conftest import REPO_ROOT, FixtureFetcher
 from feedsite import NEW
-from listsite import GUEST, LISTS, LOCAL, NODES, OSCONFIG, RULES, STIGS, SUPPORT, VULNRICH, files_below, osv, pages, site, tarred, zipped
+from listsite import LISTS, OSCONFIG, RULES, STIGS, SUPPORT, VULNRICH, files_below, osv, pages, site, tarred, zipped
 
 from provaforge import cli, config, register, schemas
 from provaforge.bundles import readers
-from provaforge.bundles.model import FeedError
+from provaforge.bundles.model import FeedError, Notes
 from provaforge.lists import attacked, build, flaws, numbers, settings, support, use, windows
 from provaforge.lists.model import Made, day, text, version, web
+from provaforge.microsoft import health, months
 from provaforge.research import research
 from provaforge.scope import load_scope
 from provaforge.util import PipelineError, read_json
@@ -31,7 +33,7 @@ NOW = datetime(2026, 12, 26, 12, 0, 0, tzinfo=timezone.utc)
 def small(monkeypatch):
     """The excerpts are far below the sizes that the real sources have."""
     monkeypatch.setattr(readers, "LEAST_KEV", 1)
-    monkeypatch.setattr(windows, "LEAST", {windows.GUEST: 1, windows.NODES: 1, windows.LOCAL: 1})
+    msrcsite.make_small(monkeypatch)
     monkeypatch.setattr(build, "LISTS", {n: build.Spec(s.about, s.sources, 1, s.make) for n, s in build.LISTS.items()})
 
 
@@ -93,61 +95,31 @@ def test_decisions(web_pages, put):
         attacked.read_decisions(put("v.zip", zipped({"other/CVE-2024-3400.json": b"{}"})))
 
 
-def windows_made(put, **changed):
-    all_pages = pages() | changed
-    return windows.read(put("g", all_pages[GUEST]), put("n.tar.gz", all_pages[NODES]), put("l", all_pages[LOCAL]))
+def windows_made():
+    notes = health.read_notes(msrcsite.NOTES)
+    found = [f for d in (msrcsite.NOVEMBER, msrcsite.DECEMBER) for f in months.reduce(d, Notes())[1]]
+    return windows.read_updates(health.read_all(msrcsite.PAGES, notes), notes.beside, found), windows.read_flaws(found)
 
 
-def test_updates_of_windows(put):
-    made = windows_made(put)
-    february = made.lines["5075906"]
-    assert february == {
-        "id": "5075906", "kind": "cumulative", "url": "https://support.microsoft.com/help/5075906",
-        "systems": [{"release": "2022", "released": "2026-02-10", "build": "20348.4773", "from": ["aks-windows-vhd", "azure-guestos-kb"]}],
+def test_updates_of_windows():
+    lines = windows_made()[0].lines
+    assert lines["5134635"] == {
+        "id": "5134635", "kind": "monthly", "url": "https://support.microsoft.com/help/5134635", "released": "2026-12-08", "restart": "yes", "replaces": ["5131080"],
+        "systems": [{"release": "windows-server-2025", "build": "26100.34029", "month": "2026-12"}],
     }
-    assert made.lines["5134635"]["systems"] == [{"release": "2025", "released": "2026-12-08", "build": "26100.34029", "from": ["azure-local-updates"]}]
-    # No image has this one, so its build is not guessed.
-    assert made.lines["5143584"]["systems"] == [{"release": "2022", "released": "2026-12-10", "extra": True, "from": ["azure-guestos-kb"]}]
-    # The package of the month brings its servicing stack, and the table names its number for both.
-    assert made.lines["5058392"]["kind"] == "cumulative"
-    # .NET and the servicing stack never get a build of the system.
-    assert not [s for l in made.lines.values() if l["kind"] != "cumulative" for s in l["systems"] if "build" in s]
-    assert windows.newest(made.lines, "2022")["id"] == "5078766" and windows.newest(made.lines, "2016") is None
+    # A hotpatch names the update that such a machine has in full, and that one says so too.
+    assert lines["5134633"]["kind"] == "hotpatch" and lines["5134633"]["restart"] == "no" and lines["5134633"]["systems"][0]["baseline"] == "26100.33650"
+    assert lines["5126646"]["systems"] == [{"release": "windows-server-2025", "build": "26100.33650", "month": "2026-10", "installed_by_all": True}]
+    # One number for the server and the client, and a package that no build shows.
+    assert [s["release"] for s in lines["4483229"]["systems"]] == ["windows-client-10-1607", "windows-server-2016"]
+    assert lines["5135386"]["kind"] == "beside a hotpatch" and "build" not in lines["5135386"]["systems"][0]
+    assert windows.newest(lines, "windows-server-2025") == {"id": "5143580", "build": "26100.34034", "released": "2026-12-10"} and windows.newest(lines, "windows-client-10-22h2") is None
 
 
-def test_builds_that_do_not_agree_are_not_given(put):
-    notes = files_below("nodes")
-    february = next(n for n in notes if "4773" in n)
-    other = notes[february].replace(b"20348.4773", b"20348.4999")
-    archive = tarred({f"vhd-notes/AKSWindows/{k}": v for k, v in {**notes, "2022/20348.4999.260212.txt": other}.items()})
-    made = windows_made(put, **{NODES: archive})
-    assert "build" not in made.lines["5075906"]["systems"][0] and "the builds of an update do not agree, none is given" in made.notes.counts
-    # Two updates in one image say nothing about which of them the build belongs to.
-    both = notes[february] + b"\n\tKB5078766 : Security Update : x"
-    made = windows_made(put, **{NODES: tarred({f"vhd-notes/AKSWindows/{k}": v for k, v in {**notes, february: both}.items()})})
-    assert "build" not in made.lines["5075906"]["systems"][0]
-    # The build is believed and not the name of the file.
-    wrong = notes[february].replace(b"20348.4773", b"20348.1111")
-    made = windows_made(put, **{NODES: tarred({f"vhd-notes/AKSWindows/{k}": v for k, v in {**notes, february: wrong}.items()})})
-    assert "image note whose name and build do not fit together" in made.notes.counts
-
-
-def test_a_day_that_cannot_be_right_is_left_out(put):
-    more = (
-        b"| Rel 25-12 | [5071547] | Latest Cumulative Update (LCU) | [7.60] | 11-Nov-25 |\n| Rel 25-11 | [5068787] | Latest Cumulative Update (LCU) | [7.59] | 11-Nov-25 |\n"
-        b"| Rel 25-08 | [5063880] | Latest Cumulative Update (LCU) | [7.55] | 6-Sep-25 |\n| Rel 25-07 | [5062572] | Latest Cumulative Update (LCU) | [7.54] | 8-Jul-25 |\n"
-    )
-    lines = windows_made(put, **{GUEST: (LISTS / "guestos.md").read_bytes() + more}).lines
-    # Two monthly updates on one day, and one that is not from a second Tuesday.
-    assert not [kb for kb in ("5071547", "5068787", "5063880") if "released" in lines[kb]["systems"][0]]
-    assert lines["5062572"]["systems"][0]["released"] == "2025-07-08"
-    # An update outside of the cycle comes on any day.
-    assert lines["5143584"]["systems"][0]["released"] == "2026-12-10"
-
-
-def test_a_new_family_of_windows_is_not_passed_over(put):
-    text = (LISTS / "guestos.md").read_bytes() + b"| Rel 27-01 | [5150000] | Latest Cumulative Update (LCU) | [8.1] | 12-Jan-27 |\n"
-    assert windows_made(put, **{GUEST: text}).unusable.counts
+def test_what_microsoft_says_about_a_flaw():
+    lines = windows_made()[1].lines
+    assert lines["2099-0001"]["exploited"] is True and lines["2099-0001"]["mitigations"] == ["Only servers with the role are affected."] and "step" not in lines["2099-0001"]
+    assert lines["2099-0002"]["step"] == "Yes. Set the policy." and lines["2099-0002"]["expected"] == "Exploitation More Likely"
 
 
 def test_server_software_and_libraries(put, web_pages):

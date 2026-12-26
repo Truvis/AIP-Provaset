@@ -212,6 +212,9 @@ FEED_HOSTS = (
     "endoflife.date",
     "codeload.github.com",
     "www.iana.org",
+    "api.msrc.microsoft.com",
+    "learn.microsoft.com",
+    "support.microsoft.com",
 )
 
 # Advisory pages: (host, regular expression the path must match). The order is

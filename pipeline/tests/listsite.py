@@ -8,6 +8,7 @@ import tarfile
 import zipfile
 from pathlib import Path
 
+import msrcsite
 from feedsite import FEEDS, Site
 
 from provaforge import config, register
@@ -17,9 +18,6 @@ LISTS = Path(__file__).resolve().parent / "fixtures" / "lists"
 OSV, LOAD, RAW, IANA = "https://osv-vulnerabilities.storage.googleapis.com/", "https://codeload.github.com/", "https://raw.githubusercontent.com/", "https://www.iana.org/assignments/"
 SUPPORT = "https://endoflife.date/api/v1/products/full"
 VULNRICH = LOAD + "cisagov/vulnrichment/zip/refs/heads/develop"
-GUEST = RAW + "MicrosoftDocs/azure-docs/HEAD/articles/cloud-services-extended-support/cloud-services-guestos-microsoft-security-response-center-releases.md"
-LOCAL = RAW + "MicrosoftDocs/azure-stack-docs/HEAD/azure-local/security-update/security-update.md"
-NODES = LOAD + "Azure/AKS/tar.gz/refs/heads/master"
 OSCONFIG = LOAD + "microsoft/osconfig/tar.gz/refs/heads/main"
 STIGS = LOAD + "microsoft/PowerSTIG/tar.gz/refs/heads/dev"
 RULES = LOAD + "ComplianceAsCode/content/tar.gz/refs/heads/master"
@@ -58,9 +56,7 @@ def pages() -> dict[str, bytes]:
         SUPPORT: (LISTS / "endoflife.json").read_bytes(),
         config.KEV_URL: (FEEDS / "kev.json").read_bytes(),
         VULNRICH: zipped({f"vulnrichment-develop/{k}": v for k, v in files_below("vulnrichment").items()} | {"vulnrichment-develop/README.md": b"not read"}),
-        GUEST: (LISTS / "guestos.md").read_bytes(),
-        LOCAL: (LISTS / "azurelocal.md").read_bytes(),
-        NODES: tarred({f"vhd-notes/AKSWindows/{k}": v for k, v in files_below("nodes").items()} | {"vhd-notes/aks-ubuntu/x.txt": b"not read"}),
+        **msrcsite.site_pages(),
         OSV + "Bitnami/all.zip": zipped(osv("bitnami")),
         **{f"{OSV}{name}/all.zip": zipped(osv(name)) for name in ECOSYSTEMS},
         IANA + "service-names-port-numbers/service-names-port-numbers.csv": (LISTS / "ports.csv").read_bytes(),
