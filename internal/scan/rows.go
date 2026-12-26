@@ -198,8 +198,9 @@ func (r *results) follow(found answers, earlier []Earlier, skipped map[string]st
 		case !known:
 			place[f.ID] = len(found)
 			found = append(found, Result{DetectionID: f.ID, Finding: f})
-		case found[at].Finding == nil:
-			// The detection failed here, and the rows have an answer.
+		case found[at].Finding == nil || r.parts != nil && r.parts.findings[f.ID] != nil:
+			// The detection failed here, and the rows have an answer. Or a program beside
+			// the packages has the flaw, whatever the detection says about a package.
 			found[at] = Result{DetectionID: f.ID, Finding: f}
 		}
 	}
@@ -229,9 +230,8 @@ func (r *results) follow(found answers, earlier []Earlier, skipped map[string]st
 // detection has a result for.
 func (r *results) became(e Earlier) Result {
 	out := Result{DetectionID: e.ID}
-	if r.parts != nil && r.data.IsMaker(e.Distro) {
-		// The finding was about a program outside of packages.
-		return r.parts.later(nil, []Earlier{e})[0]
+	if r.parts != nil && r.parts.aboutPart(nil, e) {
+		return r.parts.became(r.facts, e)
 	}
 	// A detection that answers for the CVE under one of its aliases has the
 	// answer for its packages. The CVE has no second one.
@@ -244,20 +244,7 @@ func (r *results) became(e Earlier) Result {
 		}
 	}
 	if e.ID == model.PlatformEOLID {
-		os := r.facts.OS
-		_, listed := r.data.Support(os)
-		switch same := os != nil && e.Distro == os.ID && model.ReleaseMatches(e.Release, os.VersionID); {
-		case os == nil:
-			out.Reason = "the distribution could not be read"
-		case same && !listed:
-			out.Gone, out.Reason = true, "the content no longer says how long this release is supported"
-		default:
-			// The machine runs another release now, or support goes on.
-			out.Finding = &model.Finding{ID: e.ID, Title: e.ID, Kind: model.FindingPlatform, Verdict: model.VerdictNotAffected, Basis: model.BasisPlatformEOL,
-				Confidence: model.ConfidenceLocal, Severity: model.Severity{Label: model.LevelHigh}, Priority: model.LevelHigh, Tier: model.TierT2}
-			out.Finding.Normalize()
-		}
-		return out
+		return stillSupported(r.data, r.facts.OS, e)
 	}
 	a := r.data.Answer(r.rows, rows.Question{ID: e.ID, Packages: e.Packages, Distro: e.Distro, Release: e.Release, Feed: e.Feed, Except: except})
 	switch a.Outcome {
@@ -406,4 +393,27 @@ func (r *results) finish(tr *model.TargetReport, now time.Time) {
 	}
 	slices.SortStableFunc(r.findings, func(a, b model.Finding) int { return strings.Compare(a.ID, b.ID) })
 	tr.Findings, tr.Counts = r.findings, r.counts
+}
+
+// stillSupported decides an earlier finding about a release without support.
+func stillSupported(data *rows.Data, os *model.OSFact, e Earlier) Result {
+	out := Result{DetectionID: e.ID}
+	_, listed := data.Support(os)
+	switch same := os != nil && e.Distro == os.ID && model.ReleaseMatches(e.Release, os.VersionID); {
+	case os == nil || os.VersionID == "" && e.Distro != os.ID:
+		out.Reason = "the distribution could not be read"
+	case same && !listed:
+		out.Gone, out.Reason = true, "the content no longer says how long this release is supported"
+	default:
+		// The machine runs another release now, or support goes on.
+		out.Finding = supported(e.ID, model.BasisPlatformEOL)
+	}
+	return out
+}
+
+func supported(id string, basis model.Basis) *model.Finding {
+	f := &model.Finding{ID: id, Title: id, Kind: model.FindingPlatform, Verdict: model.VerdictNotAffected, Basis: basis,
+		Confidence: model.ConfidenceLocal, Severity: model.Severity{Label: model.LevelHigh}, Priority: model.LevelHigh, Tier: model.TierT2}
+	f.Normalize()
+	return f
 }

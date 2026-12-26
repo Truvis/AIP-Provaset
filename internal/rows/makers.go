@@ -149,14 +149,15 @@ func (d *Data) System(id string) *Maker {
 	return d.others.systems[id]
 }
 
-// IsMaker reports whether rows about something else than packages stand under a name of
-// a distribution, as RowOrigin.Row gives it.
-func (d *Data) IsMaker(distro string) bool {
+// IsParts reports whether rows about programs or libraries stand under a name of a
+// distribution, as RowOrigin.Row gives it. A file that cannot be used now counts by its
+// name: a finding from it is still about a program.
+func (d *Data) IsParts(distro string) bool {
 	if d == nil {
 		return false
 	}
-	return slices.ContainsFunc(d.loaded, func(l Loaded) bool {
-		return l.File != nil && l.File.other != nil && l.Entry.Distro == distro
+	return strings.HasPrefix(distro, "maker-") || slices.Contains(model.PartKinds(), model.PartKind(distro)) || slices.ContainsFunc(d.loaded, func(l Loaded) bool {
+		return l.File != nil && l.File.other != nil && l.File.other.makers != nil && l.File.other.makers.Ecosystem == model.EcosystemProgram && l.Entry.Distro == distro
 	})
 }
 
@@ -268,6 +269,11 @@ func (d *Data) Retired(kind model.RetiredKind, value string, now time.Time) (mod
 		}
 	}
 	return model.Retired{}, false
+}
+
+// HasRetired reports whether the table of things without support has an entry.
+func (d *Data) HasRetired(id string) bool {
+	return d != nil && slices.ContainsFunc(d.retired, func(r model.Retired) bool { return r.ID == id })
 }
 
 // RetiredFinding is the finding about a model or a program that gets no security fixes any

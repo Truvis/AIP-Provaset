@@ -95,7 +95,7 @@ func (s *scanner) others(tr *model.TargetReport, facts *model.Facts, found *answ
 		*found = append(*found, Result{DetectionID: tr.Findings[i].ID, Finding: &tr.Findings[i]})
 	}
 	if s.opts.OnResult != nil && s.opts.Earlier != nil {
-		*found = j.later(*found, s.opts.Earlier(tr.Target))
+		*found = j.later(*found, facts, s.opts.Earlier(tr.Target))
 	}
 }
 
@@ -118,6 +118,9 @@ func (s *scanner) support(tr *model.TargetReport, facts *model.Facts) {
 	if f := s.data.PlatformFinding(&about, s.started); f != nil {
 		f.Title = strings.Replace(f.Title, about.OS.ID+" "+about.OS.VersionID, facts.OS.PrettyName, 1)
 		f.Evidence = []model.FactValue{{Path: "os.id", Value: facts.OS.ID}, {Path: "os.version_id", Value: facts.OS.VersionID}}
+		if d := facts.Device; d != nil && !d.Approved && d.Read != model.ReadDocument {
+			f.Verdict, f.Confidence = model.VerdictPotential, model.ConfidenceRemoteBuild
+		}
 		tr.Counts.Add(f.Verdict)
 		tr.Findings = append(tr.Findings, *f)
 		tr.Incomplete = append(tr.Incomplete, f.Title+": later flaws are not in the feeds")

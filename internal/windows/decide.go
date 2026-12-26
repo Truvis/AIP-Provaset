@@ -158,6 +158,9 @@ func Kind(os *model.OSFact) (string, bool) {
 // Incomplete.
 func Decide(f *File, facts *model.Facts, rules Rules) *Result {
 	r := &Result{Incomplete: []string{"only Windows itself was compared with version data: no program, no driver and no setting on this machine was checked"}}
+	if facts.Parts != nil {
+		r.Incomplete[0] = "Windows itself and the programs that were found were compared with version data: no driver and no setting on this machine was checked"
+	}
 	stop := func(format string, args ...any) *Result {
 		r.Incomplete = append([]string{fmt.Sprintf(format, args...)}, r.Incomplete...)
 		return r

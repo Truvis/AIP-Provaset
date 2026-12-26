@@ -18,22 +18,54 @@ import (
 type judged struct {
 	s        *scanner
 	findings map[string]*model.Finding
-	good     map[string]bool // CVEs that something has the repair for, when nothing else has them
-	files    []string
-	looked   int // systems and programs that were compared
+	// CVEs that the system, or a program or library, has the repair for.
+	goodSystem, goodPart map[string]bool
+	files                []string
+	looked               int // systems and programs that were compared
 	// notChecked and incomplete go into the report.
 	notChecked []model.NotChecked
 	incomplete []string
+	// Why an earlier finding cannot end: about the system, about one program or library
+	// by its name, and about all of them ("").
+	openSystem string
+	openPart   map[string]string
 }
 
 func newJudged(s *scanner) *judged {
-	return &judged{s: s, findings: map[string]*model.Finding{}, good: map[string]bool{}}
+	return &judged{s: s, findings: map[string]*model.Finding{}, goodSystem: map[string]bool{}, goodPart: map[string]bool{}, openPart: map[string]string{}}
+}
+
+// clean returns the CVEs that something has the repair for and nothing has the flaw of.
+func (j *judged) clean() (ids []string) {
+	for _, good := range []map[string]bool{j.goodSystem, j.goodPart} {
+		for id := range good {
+			if j.findings[id] == nil && !slices.Contains(ids, id) {
+				ids = append(ids, id)
+			}
+		}
+	}
+	return ids
 }
 
 func (j *judged) say(format string, args ...any) {
 	if text := fmt.Sprintf(format, args...); !slices.Contains(j.incomplete, text) {
 		j.incomplete = append(j.incomplete, text)
 	}
+}
+
+// notSystem and notPart note what could not be compared.
+func (j *judged) notSystem(what, why string) {
+	if j.openSystem == "" {
+		j.openSystem = why
+	}
+	j.open(what, why)
+}
+
+func (j *judged) notPart(name, what, why string) {
+	if j.openPart[name] == "" {
+		j.openPart[name] = why
+	}
+	j.open(what, why)
 }
 
 func (j *judged) open(what, why string) {
@@ -98,7 +130,7 @@ func (j *judged) windows(facts *model.Facts) {
 	r := windows.Decide(file, facts, windows.Proven)
 	j.incomplete = append(j.incomplete, r.Incomplete...)
 	if r.Kind == "" {
-		j.open("windows", r.Incomplete[0])
+		j.notSystem("windows", r.Incomplete[0])
 		return
 	}
 	j.used(l.File.Entry.Path)
@@ -107,7 +139,7 @@ func (j *judged) windows(facts *model.Facts) {
 	}
 	j.looked++
 	if r.Held > 0 {
-		j.open("windows", fmt.Sprintf("the build has the repairs of %d CVEs, and %s", r.Held, r.HeldWhy))
+		j.notSystem("windows", fmt.Sprintf("the build has the repairs of %d CVEs, and %s", r.Held, r.HeldWhy))
 	}
 	for _, f := range file.Findings(r, facts.OS) {
 		id, _ := rows.ParseCVE(f.ID)
@@ -119,7 +151,7 @@ func (j *judged) windows(facts *model.Facts) {
 		j.add(f)
 	}
 	for _, id := range r.NotAffected {
-		j.good[id.String()] = true
+		j.goodSystem[id.String()] = true
 	}
 	j.say("%s", rows.NoOpenText(facts.OS.PrettyName))
 }
@@ -136,13 +168,13 @@ func (j *judged) system(facts *model.Facts) {
 	if m == nil {
 		why := "there is no row data for " + what + ": its flaws were not checked"
 		j.say("%s", why)
-		j.open(os.ID, why)
+		j.notSystem(os.ID, why)
 		return
 	}
 	if os.VersionID == "" {
 		why := "nothing was compared: the version of " + what + " is not known" + reasonOf(facts, "device.version", "device", model.UnknownOS)
 		j.say("%s", why)
-		j.open(os.ID, why)
+		j.notSystem(os.ID, why)
 		return
 	}
 	j.looked++
@@ -163,44 +195,47 @@ func (j *judged) system(facts *model.Facts) {
 			confidence = model.ConfidenceVendorAPI
 		}
 	}
-	held := j.compare(m, os.ID, what, q, func(f *model.Finding) {
+	held, why := j.compare(m, os.ID, what, q, j.goodSystem, func(f *model.Finding) {
 		f.Evidence, f.Confidence = slices.Clone(evidence), confidence
 		if !approved && f.Verdict == model.VerdictExposed {
 			f.Verdict = model.VerdictPotential
 			f.Notes = append(f.Notes, "nobody has approved the identity of the device that gave this version")
 		}
 	}, approved)
+	if why != "" {
+		j.notSystem(os.ID, why)
+	}
 	if !m.NamesOpen() {
 		j.say("%s", rows.NoOpenText(what))
 	}
 	if held > 0 {
 		why := fmt.Sprintf("by its version it has the repairs of %d CVEs. They are not called \"not affected\", because nobody has approved the identity of the device that gave the version", held)
 		j.say("%s", why)
-		j.open(os.ID, why)
+		j.notSystem(os.ID, why)
 	}
 }
 
 // compare asks one file about one system, program or library. finish completes each
-// finding. With clears false nothing is "not affected", and the number of the flaws that
-// would be is returned.
-func (j *judged) compare(m *rows.Maker, name, title string, q makers.Question, finish func(*model.Finding), clears bool) (held int) {
+// finding, and good takes what has the repair. With clears false nothing is "not
+// affected", and the number of the flaws that would be is returned. why is not empty when
+// the file could not say anything.
+func (j *judged) compare(m *rows.Maker, name, title string, q makers.Question, good map[string]bool, finish func(*model.Finding), clears bool) (held int, why string) {
 	said, known, err := m.Judge(name, q)
 	if text := m.Caveat(); text != "" {
 		j.say("%s", text)
 	}
 	if err != nil {
-		j.open(name, err.Error())
 		j.say("%s was not compared: %s", title, err)
-		return 0
+		return 0, err.Error()
 	}
 	if !known {
-		return 0
+		return 0, ""
 	}
 	j.used(m.File.Entry.Path)
 	for _, s := range said {
 		if s.Answer == makers.Good {
 			if clears {
-				j.good[s.ID.String()] = true
+				good[s.ID.String()] = true
 			} else {
 				held++
 			}
@@ -212,7 +247,7 @@ func (j *judged) compare(m *rows.Maker, name, title string, q makers.Question, f
 		f.Normalize()
 		j.add(f)
 	}
-	return held
+	return held, ""
 }
 
 // parts decides the flaws of programs and libraries that are no packages.
@@ -248,7 +283,7 @@ func (j *judged) parts(facts *model.Facts) {
 			continue // nobody can say anything about it, and a reader need not have looked for it
 		}
 		if p.Version == "" {
-			j.open(p.Name, title+": its version is not known: "+p.Why)
+			j.notPart(p.Name, p.Name, title+": its version is not known: "+p.Why)
 			j.say("the version of %s is not known: %s", title, p.Why)
 			continue
 		}
@@ -257,7 +292,7 @@ func (j *judged) parts(facts *model.Facts) {
 			silent = append(silent, p.Name)
 		}
 		for _, m := range files {
-			j.compare(m, p.Name, title, makers.Question{Version: p.Version, Patches: p.Patches, System: system, Branch: p.Instance, KBs: kbs}, func(f *model.Finding) {
+			_, why := j.compare(m, p.Name, title, makers.Question{Version: p.Version, Patches: p.Patches, System: system, Branch: p.Instance, KBs: kbs}, j.goodPart, func(f *model.Finding) {
 				f.Evidence = []model.FactValue{{Path: partPath(p, "version"), Value: p.Version}, {Path: partPath(p, "found"), Value: p.Found}}
 				if p.Place != "" {
 					f.Evidence = append(f.Evidence, model.FactValue{Path: partPath(p, "place"), Value: p.Place})
@@ -273,6 +308,9 @@ func (j *judged) parts(facts *model.Facts) {
 					}
 				}
 			}, true)
+			if why != "" {
+				j.notPart(p.Name, p.Name, title+": "+why)
+			}
 		}
 	}
 	if len(silent) > 0 {
@@ -291,7 +329,7 @@ func (j *judged) parts(facts *model.Facts) {
 			if ref.Key != "" {
 				what = ref.Key
 			}
-			j.open(what, u.Reason)
+			j.notPart(ref.Key, what, u.Reason)
 			j.say("nobody could look for %s: %s", what, u.Reason)
 		}
 	}
@@ -341,21 +379,19 @@ func (j *judged) report(tr *model.TargetReport) {
 			affected++
 		}
 	}
-	clean := 0
-	for id := range j.good {
-		if j.findings[id] == nil {
-			tr.Counts.Add(model.VerdictNotAffected)
-			clean++
-		}
+	clean := j.clean()
+	for range clean {
+		tr.Counts.Add(model.VerdictNotAffected)
 	}
 	slices.SortStableFunc(tr.Findings, func(a, b model.Finding) int { return strings.Compare(a.ID, b.ID) })
 	tr.Incomplete = append(tr.Incomplete, j.incomplete...)
-	tr.RowData = &model.RowData{Files: j.files, Packages: j.looked, CVEsAffected: affected, CVEsUndetermined: open, CVEsNotAffected: clean, NotChecked: j.notChecked}
+	tr.RowData = &model.RowData{Files: j.files, Packages: j.looked, CVEsAffected: affected, CVEsUndetermined: open, CVEsNotAffected: len(clean), NotChecked: j.notChecked}
 }
 
 // later decides the findings that the caller knows from earlier scans and that this one
-// does not list.
-func (j *judged) later(found answers, earlier []Earlier) answers {
+// does not list. A finding ends only when the thing that it was about was compared, or when
+// somebody looked for it and it is not there.
+func (j *judged) later(found answers, facts *model.Facts, earlier []Earlier) answers {
 	seen := map[string]bool{}
 	for _, r := range found {
 		seen[r.DetectionID] = true
@@ -365,18 +401,63 @@ func (j *judged) later(found answers, earlier []Earlier) answers {
 			continue
 		}
 		seen[e.ID] = true
-		r := Result{DetectionID: e.ID}
-		switch {
-		case j.good[e.ID]:
-			r.Finding = repairedNow(e.ID)
-		case len(j.notChecked) > 0:
-			r.Reason = j.notChecked[0].Package + " could not be compared: " + j.notChecked[0].Reason
-		default:
-			r.Gone, r.Reason = true, "the content makes no statement about this flaw on this target any more, or what had it is not there any more"
-		}
-		found = append(found, r)
+		found = append(found, j.became(facts, e))
 	}
 	return found
+}
+
+// aboutPart reports whether an earlier finding was about a program or a library outside of
+// packages, and not about the system or a package of it.
+//
+// On anything but a Linux host, whose facts the caller leaves out, only rows about the
+// system itself have its name. So a finding from a file that is gone now is known too.
+func (j *judged) aboutPart(facts *model.Facts, e Earlier) bool {
+	return strings.HasPrefix(e.ID, model.ProgramEOLID+"-") || j.s.data.IsParts(e.Distro) || facts != nil && facts.OS != nil && e.Distro != "" && e.Distro != facts.OS.ID
+}
+
+func (j *judged) became(facts *model.Facts, e Earlier) Result {
+	out := Result{DetectionID: e.ID}
+	switch e.ID {
+	case model.PlatformEOLID:
+		if facts.OS == nil || facts.OS.VersionID == "" {
+			out.Reason = "the version of the system is not known"
+			return out
+		}
+		return stillSupported(j.s.data, windows.SupportRelease(facts.OS), e)
+	case model.ModelEOLID:
+		if facts.Device == nil || facts.Device.Model == "" {
+			out.Reason = "the model of the device is not known"
+			return out
+		}
+		if out.Gone = !j.s.data.HasRetired(e.Distro); out.Gone {
+			out.Reason = "the content no longer says that this model is without support"
+		} else {
+			out.Finding = supported(e.ID, model.BasisRetired)
+		}
+		return out
+	}
+	part := j.aboutPart(facts, e)
+	good, why := j.goodSystem, j.openSystem
+	if part {
+		good, why = j.goodPart, j.openPart[""]
+		for name, reason := range j.openPart {
+			if why == "" && (slices.Contains(e.Packages, name) || len(e.Packages) == 0) {
+				why = reason
+			}
+		}
+		if facts.Parts == nil && why == "" {
+			why = "nobody looked for programs and libraries outside of packages"
+		}
+	}
+	switch {
+	case why != "":
+		out.Reason = "it could not be compared: " + why
+	case good[e.ID]:
+		out.Finding = repairedNow(e.ID)
+	default:
+		out.Gone, out.Reason = true, "the content makes no statement about this flaw on this target any more, or what had it is not there any more"
+	}
+	return out
 }
 
 func repairedNow(id string) *model.Finding {
@@ -390,7 +471,8 @@ func repairedNow(id string) *model.Finding {
 // Linux host. One CVE counts once: a program can have a flaw that the package of the
 // distribution with the same code has repaired.
 func (r *results) join(j *judged, tr *model.TargetReport) {
-	if len(j.findings)+len(j.good)+len(j.notChecked)+len(j.incomplete) == 0 {
+	r.parts = j
+	if len(j.findings)+len(j.goodPart)+len(j.notChecked)+len(j.incomplete) == 0 {
 		return
 	}
 	before := map[string]model.Verdict{}
@@ -399,7 +481,9 @@ func (r *results) join(j *judged, tr *model.TargetReport) {
 			before[id] = said.Finding.Verdict
 		}
 	}
+	clean := map[string]bool{} // counted as not affected by the rows of the distribution
 	for _, id := range r.rows.Clean() {
+		clean[id] = true
 		if !r.done[id] {
 			before[id] = model.VerdictNotAffected
 		}
@@ -422,6 +506,9 @@ func (r *results) join(j *judged, tr *model.TargetReport) {
 			r.counts.Take(old)
 		}
 		r.counts.Add(f.Verdict)
+		if clean[id] && !both {
+			tr.RowData.CVEsNotAffected--
+		}
 		switch {
 		case f.Kind == model.FindingPlatform || both:
 		case f.Verdict == model.VerdictVersionUnknown:
@@ -430,8 +517,8 @@ func (r *results) join(j *judged, tr *model.TargetReport) {
 			tr.RowData.CVEsAffected++
 		}
 	}
-	for id := range j.good {
-		if _, ok := before[id]; !ok && j.findings[id] == nil {
+	for _, id := range j.clean() {
+		if _, ok := before[id]; !ok {
 			r.counts.Add(model.VerdictNotAffected)
 			tr.RowData.CVEsNotAffected++
 		}
@@ -441,5 +528,4 @@ func (r *results) join(j *judged, tr *model.TargetReport) {
 	tr.RowData.Files = append(tr.RowData.Files, j.files...)
 	tr.RowData.NotChecked = append(tr.RowData.NotChecked, j.notChecked...)
 	tr.Incomplete = append(tr.Incomplete, j.incomplete...)
-	r.parts = j
 }

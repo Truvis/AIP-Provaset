@@ -188,3 +188,18 @@ func TestSupportOfWindows(t *testing.T) {
 func dataWithPlatforms(p ...model.PlatformSupport) *rows.Data {
 	return rows.New(nil, &model.Index{Platforms: p})
 }
+
+// A repair that is held back until test W5 has run ends no finding.
+func TestAnEarlierFindingOfWindowsStays(t *testing.T) {
+	data := makerFiles(t, nil, inventedRows("windows-server", "2022", "10.0.20348", `{"10.0.20348.5870":"2026-11","10.0.20348.6016":"2026-12"}`, `{"package":"windows-x64","fixed":{"10.0.20348.5870":["2099-0001"]}}`))
+	var got []string
+	scanRecorded(t, "facts:server-2022-administrator", data, func(o *Options) {
+		o.Earlier = func(string) []Earlier {
+			return []Earlier{{ID: "CVE-2099-0001", Distro: "windows-server", Release: "2022", Packages: []string{"windows"}, Feed: true}, {ID: "CVE-2099-0002", Distro: "exchange-15.2", Release: "all", Packages: []string{"exchange-15.2"}, Feed: true}}
+		}
+		o.OnResult = func(_ string, r Result) { got = append(got, became(r)+" "+r.Reason) }
+	})
+	if len(got) != 2 || !strings.Contains(got[0], "0001 ? it could not be compared: the build has the repairs of 1 CVEs") || !strings.Contains(got[1], "0002 ? it could not be compared: nobody looked for programs") {
+		t.Errorf("%q", got)
+	}
+}

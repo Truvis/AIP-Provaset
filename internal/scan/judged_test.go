@@ -13,6 +13,7 @@ import (
 	"provaset/internal/content"
 	"provaset/internal/device"
 	"provaset/internal/model"
+	"provaset/internal/rows"
 )
 
 const (
@@ -329,20 +330,112 @@ func TestWhatBecameOfAnEarlierFindingOfADevice(t *testing.T) {
 		var got []string
 		scanDevice(t, set, func(o *Options) {
 			o.Earlier = earlier
-			o.OnResult = func(_ string, r Result) {
-				switch {
-				case r.Finding != nil:
-					got = append(got, r.DetectionID+" "+string(r.Finding.Verdict))
-				case r.Gone:
-					got = append(got, r.DetectionID+" gone")
-				default:
-					got = append(got, r.DetectionID+" ?")
-				}
-			}
+			o.OnResult = func(_ string, r Result) { got = append(got, became(r)) }
 		})
 		slices.Sort(got)
 		if strings.Join(got, ", ") != want {
 			t.Errorf("%q: %v", version, got)
+		}
+	}
+}
+
+// The same for a program beside the packages of a host, and for what is without support.
+// A finding ends when somebody looked and it is not there, and never because nobody looked.
+func TestWhatBecameOfAnEarlierFindingOfAProgram(t *testing.T) {
+	debianRows := map[string][]string{"debian 12": {`{"package":"demo","fixed":{"0.5-1":["2099-0001"]}}`}}
+	earlier := []Earlier{{ID: "CVE-2099-0001", Distro: "maker-x", Release: "all", Packages: []string{"confluence"}, Feed: true}, {ID: "PROGRAM-EOL-flash-player", Distro: "flash-player", Release: "all"}}
+	idx := &model.Index{Retired: []model.Retired{{ID: "flash-player", Kind: model.RetiredProgram, Name: "Flash Player", Matches: []string{"flash-player"}, URL: "https://example.org/c"}}}
+	part := func(name, version string) model.Part {
+		return model.Part{Kind: model.PartProgram, Name: name, Version: version, Place: "/opt/" + name, Found: "manifest"}
+	}
+	for _, c := range []struct {
+		name    string
+		parts   []model.Part
+		unknown []model.UnknownFact
+		reader  bool
+		want    string
+	}{
+		// The package of the same flaw is repaired in all of these. That says nothing about the program.
+		{"nobody looks for programs any more", nil, nil, false, "CVE-2099-0001 ?, PROGRAM-EOL-flash-player ?"},
+		{"both are gone", nil, nil, true, "CVE-2099-0001 gone, PROGRAM-EOL-flash-player gone"},
+		{"both are there", []model.Part{part("confluence", "8.5.1"), part("flash-player", "32")}, nil, true, "CVE-2099-0001 exposed, CVE-2099-0002 exposed, PROGRAM-EOL-flash-player exposed"},
+		{"repaired", []model.Part{part("confluence", "8.5.2")}, nil, true, "CVE-2099-0001 not_affected, PROGRAM-EOL-flash-player gone"},
+		{"one place is not readable", []model.Part{part("confluence", "8.5.2")}, []model.UnknownFact{{Path: model.UnknownParts(model.PartProgram, "confluence"), Reason: "/srv: permission denied"}}, true, "CVE-2099-0001 ?, PROGRAM-EOL-flash-player ?"},
+		{"nothing could be read", nil, []model.UnknownFact{{Path: model.UnknownParts(model.PartProgram, ""), Reason: "no process list"}}, true, "CVE-2099-0001 ?, PROGRAM-EOL-flash-player ?"},
+		{"the version is not known", []model.Part{{Kind: model.PartProgram, Name: "confluence", Why: "empty file", Found: "manifest"}}, nil, true, "CVE-2099-0001 ?, PROGRAM-EOL-flash-player ?"},
+	} {
+		undo := collect.ReplacePartReaders(nil)
+		if c.reader {
+			found(t, model.PartProgram, c.parts, c.unknown...)
+		}
+		set := contentSet(t)
+		set.Rows = rows.New(append(packageFiles(t, debianRows), makerLoaded(t, makerFile("maker-x", "program", "early2", "", confluence))...), idx)
+		var got []string
+		scanOne(t, set, hostWith(debian12, [3]string{"demo", "1.0-1", ""}), func(o *Options) {
+			o.Earlier = func(string) []Earlier { return earlier }
+			o.OnResult = func(_ string, r Result) { got = append(got, became(r)) }
+		})
+		slices.Sort(got)
+		if strings.Join(got, ", ") != c.want {
+			t.Errorf("%s: %v", c.name, got)
+		}
+		undo()
+	}
+}
+
+func became(r Result) string {
+	switch {
+	case r.Finding != nil:
+		return r.DetectionID + " " + string(r.Finding.Verdict)
+	case r.Gone:
+		return r.DetectionID + " gone"
+	}
+	return r.DetectionID + " ?"
+}
+
+// A detection clears the package, and a program beside it has the flaw: the finding stays.
+func TestADetectionDoesNotClearAProgram(t *testing.T) {
+	found(t, model.PartProgram, []model.Part{{Kind: model.PartProgram, Name: "confluence", Version: "8.5.1", Place: "/opt/a", Found: "manifest"}})
+	debianRows := map[string][]string{"debian 12": {`{"package":"demo","fixed":{"0.5-1":["2099-0001"]}}`}}
+	set := contentSet(t, detection(t, "CVE-2099-0001", withKV("/etc/demo.conf", "space")))
+	set.Rows = both(t, debianRows, makerFile("maker-x", "program", "early2", "", confluence))
+	var got []string
+	tr := scanOne(t, set, hostWith(debian12, [3]string{"demo", "2.0-1", ""}), func(o *Options) {
+		o.OnResult = func(_ string, r Result) { got = append(got, became(r)) }
+	})
+	if !slices.Contains(got, "CVE-2099-0001 exposed") || tr.Counts.Exposed != 2 || tr.Counts.Total() != 2 {
+		t.Errorf("%v, %+v", got, tr.Counts)
+	}
+}
+
+func TestWhatBecameOfTheEndOfSupport(t *testing.T) {
+	idx := &model.Index{
+		Platforms: []model.PlatformSupport{{Distro: "netscaler", Release: "13.0", EndOfSupport: "2024-07-15", URL: "https://example.org/eos"}, {Distro: "netscaler", Release: "14.1", EndOfSupport: "2030-01-01", URL: "https://example.org/eos"}},
+		Retired:   []model.Retired{{ID: "box-9", Kind: model.RetiredModel, Name: "Box 9", Matches: []string{"Box 9"}, URL: "https://example.org/b"}},
+	}
+	set := &content.Set{Rows: makerFiles(t, idx, makerFile("netscaler", "device", "netscaler", "", `{"package":"netscaler","undetermined":["2099-0001"]}`+"\n"))}
+	earlier := []Earlier{{ID: model.PlatformEOLID, Distro: "netscaler", Release: "13.0"}, {ID: model.ModelEOLID, Distro: "box-9", Release: "all"}}
+	for _, c := range []struct{ version, model, want string }{
+		{"13.0-92.1", "Box 9", "CVE-2099-0001 version_unknown, MODEL-EOL exposed, PLATFORM-EOL exposed"},
+		{"14.1-73.64", "Box 10", "CVE-2099-0001 version_unknown, MODEL-EOL not_affected, PLATFORM-EOL not_affected"},
+		{"", "", "MODEL-EOL ?, PLATFORM-EOL ?"},
+	} {
+		asked(t, appliance(model.DeviceFact{System: "netscaler", Model: c.model, Read: model.ReadSSH, Approved: true}, c.version))
+		var got []string
+		scanDevice(t, set, func(o *Options) {
+			o.Earlier = func(string) []Earlier { return earlier }
+			o.OnResult = func(_ string, r Result) { got = append(got, became(r)) }
+		})
+		slices.Sort(got)
+		if strings.Join(got, ", ") != c.want {
+			t.Errorf("%q: %v", c.version, got)
+		}
+	}
+	// The end of support by an identity that nobody has approved is a guess.
+	asked(t, appliance(model.DeviceFact{System: "netscaler", Read: model.ReadSNMP}, "13.0-92.1"))
+	for _, f := range scanDevice(t, set).Findings {
+		if f.ID == model.PlatformEOLID && f.Verdict != model.VerdictPotential {
+			t.Errorf("%+v", f)
 		}
 	}
 }
