@@ -116,10 +116,12 @@ try {
 catch {
     # Only the kind of the error: this output goes over the network.
     $e = $_.Exception
-    while ($null -ne $e.InnerException) { $e = $e.InnerException }
-    $why = $e.GetType().Name
-    if ($e -is [System.IO.FileNotFoundException] -or $e -is [System.IO.DirectoryNotFoundException]) { $why = 'NoFacts' }
-    if ($e -is [System.UnauthorizedAccessException]) { $why = 'NotAllowed' }
+    while ($null -ne $e) {
+        $why = $e.GetType().Name
+        if ($e -is [System.IO.FileNotFoundException] -or $e -is [System.IO.DirectoryNotFoundException]) { $why = 'NoFacts'; break }
+        if ($e -is [System.UnauthorizedAccessException]) { $why = 'NotAllowed'; break }
+        $e = $e.InnerException
+    }
 }
 if ($why) {
     [Console]::Out.Write("-----PROVASET FAILED $why-----`n")
@@ -1998,7 +2000,7 @@ function Confirm-Pvt {
     foreach ($p in $Plan) { if ($p.StartsWith(' ')) { Write-Pvt $p } else { $n++; Write-Pvt ('{0,3}. {1}' -f $n, $p) } }
     Write-Pvt
     if (-not $script:PvtMay) { Write-Pvt 'With -WhatIf nothing is changed.'; return $false }
-    if ($Yes) { return $true }
+    if ($script:PvtSure) { return $true }
     $answer = ''
     try { $answer = [string](Read-Host "$Question Type yes") } catch { Stop-Pvt 'Nobody can be asked in this window. Read the list above, and add -Yes when it is right.' }
     if ($answer.Trim() -eq 'yes') { return $true }
@@ -2351,6 +2353,7 @@ function Uninstall-Pvt {
 
 $script:PvtCode = 0
 $script:PvtStep = ''
+$script:PvtSure = [bool]$Yes
 $script:PvtMay = $PSCmdlet.ShouldProcess('this machine', 'prepare it for the scanner of Provaset')
 try {
     if ($Check -and $Undo) { Stop-Pvt '-Check and -Undo do not go together.' }

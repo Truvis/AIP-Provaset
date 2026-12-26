@@ -306,5 +306,13 @@ if (Test-Part 'trouble') {
     $r = Invoke-Script $m @{ Undo = $true; Yes = $true }
     Check ($r.Code -eq 0 -and $r.Text -match 'notes about how it was are gone' -and (Get-Picture $m) -ceq $before) '-Undo without the notes takes back what has our name'
 }
+
+# 5. What a set-up leaves, as files: for the test with a real SSH server and the real programs (test_target.py).
+if ($Only -eq 'export') {
+    $m = New-Machine
+    $r = Invoke-Script $m @{ Key = $env:PVT_KEY; From = $env:PVT_FROM; Yes = $true }
+    Check ($r.Code -eq 0) 'set up for the test with a real SSH server'
+    foreach ($p in 'C:\ProgramData\ssh\sshd_config', 'C:\ProgramData\ssh\provaset_authorized_keys', 'C:\Program Files\Provaset\Send-ProvasetFacts.ps1', 'C:\Program Files\Provaset\Save-ProvasetFacts.ps1') { [IO.File]::WriteAllBytes("$Out/$($p.Substring($p.LastIndexOf('\') + 1))", (Get-PvtBytes $p)) }
+}
 "$script:bad failed"
 exit [int]($script:bad -gt 0)

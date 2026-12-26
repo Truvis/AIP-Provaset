@@ -45,10 +45,12 @@ try {
 catch {
     # Only the kind of the error: this output goes over the network.
     $e = $_.Exception
-    while ($null -ne $e.InnerException) { $e = $e.InnerException }
-    $why = $e.GetType().Name
-    if ($e -is [System.IO.FileNotFoundException] -or $e -is [System.IO.DirectoryNotFoundException]) { $why = 'NoFacts' }
-    if ($e -is [System.UnauthorizedAccessException]) { $why = 'NotAllowed' }
+    while ($null -ne $e) {
+        $why = $e.GetType().Name
+        if ($e -is [System.IO.FileNotFoundException] -or $e -is [System.IO.DirectoryNotFoundException]) { $why = 'NoFacts'; break }
+        if ($e -is [System.UnauthorizedAccessException]) { $why = 'NotAllowed'; break }
+        $e = $e.InnerException
+    }
 }
 if ($why) {
     [Console]::Out.Write("-----PROVASET FAILED $why-----`n")
