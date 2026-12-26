@@ -324,7 +324,7 @@ func (w *World) fixes(f core.FindingFilter) ([]core.FixGroup, error) {
 		}
 		if x.Kind == core.FixUpdate {
 			slices.Sort(versions)
-			highest, ok := core.Highest(x.Ecosystem, versions, vercmp.Compare)
+			highest, ok := core.Highest(x.Ecosystem, versions, vercmp.OfUpdates)
 			if x.FixedVersion = highest; !ok {
 				x.Versions = versions
 			}

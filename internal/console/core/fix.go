@@ -93,6 +93,13 @@ func EndOf(f *model.Finding, setting bool) (fix Fix, pkg, installed, fixed strin
 	}
 	pkg, installed, fixed = f.Package, f.InstalledVersion, f.FixedVersion
 	row := f.MatchedRow
+	if row == nil && len(f.Affected) > 0 && f.Origin != nil && f.Origin.Row != nil {
+		// Rows about programs and libraries outside of packages, Windows and devices name
+		// the repaired version in the finding: their files have another form than a Row.
+		own := *f.Origin.Row
+		own.Fixed = fixed
+		row = &own
+	}
 	if row == nil {
 		fix.Kind = FixUnknown
 		if f.Origin != nil && f.Origin.Row != nil {

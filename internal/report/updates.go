@@ -2,7 +2,6 @@ package report
 
 import (
 	"cmp"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -155,23 +154,18 @@ func scheme(f *model.Finding, p model.AffectedPackage) string {
 	return ""
 }
 
-var numbers = regexp.MustCompile(`^[0-9]{1,9}(\.[0-9]{1,9}){0,9}$`)
-
 // highest adds a fixed version to the ones of a group and drops those that are
 // lower than another. More than one is left only when versions cannot be
 // compared: naming one of them would promise more than is known. The scheme of a
 // system or of a program outside of packages stands in its row file, and this package
-// does not know it. Versions of numbers and dots alone have one order in all of them.
+// does not know it: vercmp.OfUpdates has the forms that have one order in all of them.
 func highest(scheme string, have []string, v string) []string {
 	if v == "" {
 		return have
 	}
 	var out []string
 	for _, a := range have {
-		if scheme == "" && numbers.MatchString(a) && numbers.MatchString(v) {
-			scheme = model.SchemeGeneric
-		}
-		c, err := vercmp.Compare(scheme, a, v)
+		c, err := vercmp.OfUpdates(scheme, a, v)
 		switch {
 		case a == v || err == nil && c >= 0:
 			return have

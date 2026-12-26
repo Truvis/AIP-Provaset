@@ -53,7 +53,7 @@ type Options struct {
 	Now func() time.Time
 	// Compare compares two package versions, for the version that ends all
 	// findings of a group. Nil means that groups with several versions list
-	// them all. The console passes vercmp.Compare.
+	// them all. The console passes vercmp.OfUpdates.
 	Compare model.CompareFunc
 }
 

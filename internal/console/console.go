@@ -155,7 +155,7 @@ func open(ctx context.Context, cfg *Config, opts Options, alone bool) (_ *Consol
 			return nil, err
 		}
 	}
-	if c.store, err = store.Open(ctx, cfg.DatabaseFile(), store.Options{Now: opts.Now, Compare: vercmp.Compare}); err != nil {
+	if c.store, err = store.Open(ctx, cfg.DatabaseFile(), store.Options{Now: opts.Now, Compare: vercmp.OfUpdates}); err != nil {
 		return nil, err
 	}
 	if c.parts, err = c.wire(ctx); err != nil {

@@ -68,7 +68,7 @@ type Service struct {
 
 // New makes the service.
 func New(o Options) *Service {
-	s := &Service{store: o.Store, content: o.Content, notifier: o.Notifier, retention: o.Retention, now: o.Now, log: o.Log, wake: make(chan struct{}, 1), compare: vercmp.Compare}
+	s := &Service{store: o.Store, content: o.Content, notifier: o.Notifier, retention: o.Retention, now: o.Now, log: o.Log, wake: make(chan struct{}, 1), compare: vercmp.OfUpdates}
 	if s.now == nil {
 		s.now = time.Now
 	}

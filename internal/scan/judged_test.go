@@ -535,3 +535,23 @@ func TestEveryKindHasWords(t *testing.T) {
 		}
 	}
 }
+
+// Many makers repair their newest branch only. The update leads there, and a note says that
+// the installed branch gets none.
+func TestTheUpdateLeadsToANewerBranch(t *testing.T) {
+	lines := `{"package":"teamcity","ranges":[{"introduced":"0","fixed":"2024.03","ids":["2099-0001"]},{"introduced":"0","ids":["2099-0002"]}],"repaired":[{"from":"2024.03","ids":["2099-0001"]}]}` + "\n"
+	found(t, model.PartProgram, []model.Part{{Kind: model.PartProgram, Name: "teamcity", Version: "2023.11.3", Found: "manifest"}})
+	set := contentSet(t)
+	set.Rows = both(t, map[string][]string{"debian 12": {`{"package":"demo","fixed":{"0.5-1":["2099-0009"]}}`}}, makerFile("programs", "program", "early2", "", lines))
+	tr := scanOne(t, set, hostWith(debian12, [3]string{"demo", "1.0-1", ""}))
+	if len(tr.Findings) != 2 {
+		t.Fatalf("%+v", tr.Findings)
+	}
+	newer, none := tr.Findings[0], tr.Findings[1]
+	if newer.FixedVersion != "2024.03" || newer.Affected[0].FixedVersion != "2024.03" || !strings.Contains(strings.Join(newer.Notes, "\n"), "no repaired version is named for this branch of teamcity. The first one of a newer branch is 2024.03") {
+		t.Errorf("%q %q", newer.FixedVersion, newer.Notes)
+	}
+	if none.FixedVersion != "" || !strings.Contains(strings.Join(none.Notes, "\n"), "no source names a repaired version") {
+		t.Errorf("%q %q", none.FixedVersion, none.Notes)
+	}
+}

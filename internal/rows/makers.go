@@ -2,6 +2,7 @@ package rows
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -259,8 +260,11 @@ func (d *Data) MakerFinding(m *Maker, name, title, version string, s makers.Said
 		f.Verdict, f.Basis, f.Notes = model.VerdictVersionUnknown, model.BasisUndetermined, []string{title + ": " + s.Why}
 		return f
 	}
-	f.Verdict, f.Basis, f.FixedVersion = model.VerdictExposed, model.BasisUnconditional, s.Fixed
-	f.Affected = []model.AffectedPackage{{Source: name, Ecosystem: m.file.Ecosystem, Package: name, InstalledVersion: version, FixedVersion: s.Fixed}}
+	// Many makers repair their newest branch only. Then the update leads to that one, and the
+	// note says so: "no fix" would be wrong.
+	fixed := cmp.Or(s.Fixed, s.Later)
+	f.Verdict, f.Basis, f.FixedVersion = model.VerdictExposed, model.BasisUnconditional, fixed
+	f.Affected = []model.AffectedPackage{{Source: name, Ecosystem: m.file.Ecosystem, Package: name, InstalledVersion: version, FixedVersion: fixed}}
 	f.Unless = s.Unless
 	switch {
 	case s.Fixed != "":
