@@ -86,6 +86,12 @@ def test_the_pages_for_a_rented_server_and_for_the_own_pc() -> None:
     last = run[run.index("\n12. ") :]
     assert all(word in last for word in ("Terminate", "Volumes", "Snapshots", "Elastic IPs", "Billing"))
     assert '"My IP"' in run and "0.0.0.0/0" in run
+    # One image by its full name, from before the last update day, and a limit before the clock runs.
+    assert re.findall(r"^ *(Windows_Server-2022-English-Full-Base-\d{4}\.\d\d\.\d\d)$", run, re.M)
+    assert run.index("Set spend limits") < run.index("Launch instance from image")
+    # Nobody reads a guide that grows, and a recording does not belong where others can see it.
+    assert len(rented.split()) <= 2700 and len(own.split()) <= 1300, "a page has grown"
+    assert all(re.search(r"not (on|put them on) GitHub", page) for page in (main, rented, own))
 
     # The own PC: at most eight steps, two runs of the one step made for it, no second user and no other step.
     run = own.split("\n## 1.")[1].split("\n## ")[0]
