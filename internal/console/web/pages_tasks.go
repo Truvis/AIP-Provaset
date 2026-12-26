@@ -225,7 +225,7 @@ func taskWho(t core.Task) (Person, string) {
 // laneText are the words above the columns.
 var laneText = map[core.TaskState]lane{
 	core.TaskToDo:       {ID: "todo", Icon: "list", Head: "To do", Text: "Nobody works on it."},
-	core.TaskInProgress: {ID: "doing", Class: "go", Icon: "again", Head: "In progress", Text: "Somebody has taken it."},
+	core.TaskInProgress: {ID: "doing", Class: "busy", Icon: "again", Head: "In progress", Text: "Somebody has taken it."},
 	core.TaskWaiting:    {ID: "wait", Class: "wait", Icon: "wait", Head: "Waiting for a check", Text: "Reported as installed. A scan has to prove it."},
 	core.TaskDone:       {ID: "done", Class: "ok", Icon: "v-resolved", Head: "Done in 14 days", Text: "Set only by a scan that proved it on every machine."},
 }

@@ -1,6 +1,6 @@
 """Work: the board and the list. Both show the same tasks."""
 from parts import *
-COLS = [("todo", "", "To do", "Nobody works on it.", "list"), ("doing", "go", "In progress", "Somebody has taken it.", "again"), ("wait", "wait", "Waiting for a check", "Reported as installed. A scan has to prove it.", "wait"), ("done", "ok", "Done in 14 days", "Set only by a scan that proved it on every machine.", "v-resolved")]
+COLS = [("todo", "", "To do", "Nobody works on it.", "list"), ("doing", "busy", "In progress", "Somebody has taken it.", "again"), ("wait", "wait", "Waiting for a check", "Reported as installed. A scan has to prove it.", "wait"), ("done", "ok", "Done in 14 days", "Set only by a scan that proved it on every machine.", "v-resolved")]
 th = lambda t: f'task-{t["id"][2:]}.html'   # the page of a task
 def title(t): return t.get("title") or f'Install {t["pkg"]} on {pl(t["n"], "machine")}'
 def facts(t):
