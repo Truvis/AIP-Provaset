@@ -135,12 +135,18 @@ func (f *File) extra(p *packageLine, s *statement) (extra, error) {
 // needs more than that.
 func (f *File) exactly(s *statement, id rows.ID, bound, host int, hot bool, kbs []string) (a answer, ok bool) {
 	base, hotpatched := f.history.hotpatches[host]
+	n, named := s.more.hotpatch[id]
 	if !hot || !hotpatched {
 		if _, full := slices.BinarySearch(f.history.full, host); !full {
 			return unknown, false
 		}
-		if bound <= host {
+		switch {
+		case bound <= host:
 			return repaired, true
+		case hot && named && n <= host:
+			// An update that failed late can leave its number on a machine that runs
+			// this hotpatch.
+			return unknown, true
 		}
 		return affected, true
 	}
@@ -153,7 +159,7 @@ func (f *File) exactly(s *statement, id rows.ID, bound, host int, hot bool, kbs 
 		}
 		return unknown, true // the list of a machine can lack a package that is there
 	}
-	if n, named := s.more.hotpatch[id]; named && n <= host {
+	if named && n <= host {
 		return repaired, true
 	}
 	return affected, true

@@ -11,12 +11,11 @@ the hotpatch alone would hide the repairs that came only with the full update.
 
 from __future__ import annotations
 
+import gzip
+import json
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Collection
-
-import gzip
-import json
 
 REPAIRED, AFFECTED, UNKNOWN = "repaired", "affected", "unknown"
 
@@ -55,14 +54,15 @@ def judge(file: File, package: str, host: int, *, hot: bool, kbs: Collection[str
     """
     line = file.lines[package]
     base = file.hotpatches.get(host) if hot else None
-    if hot and base is None and host not in file.updates:
-        return {}  # neither a cumulative update nor a hotpatch that is known: the rule of docs/PLATFORMS.md 2.5 decides
+    if base is None and host not in file.updates:
+        return {}  # Microsoft lists no such update: the rule of docs/PLATFORMS.md 2.5 decides
     out = {}
     for cve, fixed in line["fixed"].items():
         if fixed <= (host if base is None else base):
             answer = REPAIRED
         elif base is None:
-            answer = AFFECTED
+            # An update that failed late can leave its number on a machine that runs a newer hotpatch.
+            answer = UNKNOWN if hot and line["hotpatch"].get(cve, host + 1) <= host else AFFECTED
         elif cve in line["hotpatch_kb"]:
             answer = REPAIRED if kbs is not None and set(line["hotpatch_kb"][cve]) & set(kbs) else UNKNOWN
         else:

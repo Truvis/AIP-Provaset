@@ -14,7 +14,7 @@ import (
 // November, its monthly update, the hotpatch of December and its monthly update.
 // The ids are invented.
 var (
-	fullHead = strings.Replace(strings.Replace(head, `"months":{`, `"completed_from":["cve-list","windows-release-health"],"updates":[33650,33674,33822,34029],"hotpatches":{"33730":33650,"33917":33650},"months":{"10.0.26100.33650":"2026-10","10.0.26100.33822":"2026-11","10.0.26100.34029":"2026-12",`, 1),
+	fullHead = strings.Replace(strings.Replace(head, `"months":{`, `"completed_from":["cve-list","windows-release-health"],"updates":[33650,33674,33822,33950,34029],"hotpatches":{"33730":33650,"33917":33650},"months":{"10.0.26100.33650":"2026-10","10.0.26100.33822":"2026-11","10.0.26100.34029":"2026-12",`, 1),
 		`"feed":"cve-list"`, `"feed":"msrc-cvrf"`, 1)
 	fullBody = `{"package":"windows-x64","fixed":{"10.0.26100.33650":["2099-0001"],"10.0.26100.33822":["2099-0002","2099-0003","2099-0004"],"10.0.26100.34029":["2099-0005","2099-0006"]},` +
 		`"hotpatch":{"10.0.26100.33730":["2099-0002"],"10.0.26100.33917":["2099-0005"]},"hotpatch_kb":{"5135386":["2099-0004"]},"package_kb":{"5012170":["2099-0007"]},"step":["2099-0001"],"undetermined":["2099-0007","2099-0008"]}` + "\n"
@@ -37,6 +37,9 @@ func TestExactly(t *testing.T) {
 		{"monthly update of November", 33822, true, nil, "rrrraa"},
 		// 33917 is above 33822, the number of the repair of flaw 3, and lacks it.
 		{"hotpatch of December", 33917, true, nil, "rraura"},
+		// The machine can run the hotpatch of December, and this update failed.
+		{"invented: an update between that hotpatch and its month", 33950, true, nil, "rrrrua"},
+		{"the same on a machine that cannot get hotpatches", 33950, false, nil, "rrrraa"},
 		{"monthly update of December", 34029, true, nil, "rrrrrr"},
 		{"newer than the list", 34100, true, nil, "------"},
 		{"a number that Microsoft does not list", 33700, true, nil, "------"},
