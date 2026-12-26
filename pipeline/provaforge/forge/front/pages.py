@@ -83,7 +83,7 @@ _AFTER_OR = r"(?:later|higher|above|newer|earlier|older|below|lower|more|less|gr
 
 def _or_something_else(text: str, it: str, values: list[str]) -> bool:
     """Whether the clause names an alternative: "only with the mp4 or the hls directive". An alternative value of the same thing is none."""
-    known = "|".join([_AFTER_OR, *(_term(v) for v in values if re.search(r"\w", v))])
+    known = "|".join([_AFTER_OR, it, *(_term(v) for v in values if re.search(r"\w", v))])
     after = rf"{it}[^;:,.]*?\bor\b(?!\W+(?:{known}))"
     before = rf"\b(?:only|unless|except|requires?|needs?|must|without|when|if)\b[^;:,.]*\bor\b[^;:,.]*{it}"
     return bool(re.search(after, text, re.IGNORECASE) or re.search(before, text, re.IGNORECASE))

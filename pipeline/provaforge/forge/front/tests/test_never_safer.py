@@ -112,13 +112,17 @@ def test_no_needed_condition(quote):
 
 
 @pytest.mark.parametrize(("quote", "thing"), [
-    ("versions 4.7 and below are vulnerable unless they have 'server schannel = yes' in the smb.conf.", "server schannel"),
-    ("As the problematic code is only reached when the LoginGraceTime signal-based timer fires, it can be avoided.", "LoginGraceTime"),
-    ("The issues only affect nginx if it is built with the ngx_http_mp4_module (the module is not built by default).", "ngx_http_mp4_module"),
-    ("Only configurations that use the mp4 directive are affected.", "mp4"),
-    ("Samba is affected as a domain controller only, Active Directory or classic.", "domain controller"),
-    ("To exploit this vulnerability, a rewrite directive must be configured with a regex pattern.", "rewrite"),
+    # As they stand in the evidence of the known set.
+    ("Samba versions 4.7 and below are vulnerable unless they have 'server schannel = yes' in the smb.conf.", "server schannel"),
+    ("Therefore versions 4.8 and above are not vulnerable unless they have the smb.conf lines 'server schannel = no' or 'server schannel = auto'.", "server schannel"),
+    ("The issue only affects nginx if the \"resolver\" directive is used in the configuration file.", "resolver"),
+    ("The issues only affect nginx if it is built with the ngx_http_mp4_module (the module is not built by default) and the \"mp4\" directive is used in the configuration file.", "mp4"),
+    ("the vulnerable wins hook execution path exists only when Samba is configured as a domain controller with WINS support enabled.", "wins support"),
+    ("Exploitation requires specific, non-default NGINX rewrite configurations involving unnamed PCRE captures and a question mark in the replacement string.", "rewrite"),
+    ("To exploit this vulnerability, a rewrite directive must be configured with a regex pattern that uses distinct, overlapping PCRE captures", "rewrite"),
+    # Written for the test.
     ("An attacker can only exploit this if UsePAM is on.", "UsePAM"),
+    ("Samba is affected as a domain controller only.", "domain controller"),
     ("Without mod_dav the server is not affected.", "mod_dav"),
 ])
 def test_words_of_vendors_that_do_make_it_one(quote, thing):
