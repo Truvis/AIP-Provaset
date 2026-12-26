@@ -11,7 +11,8 @@
    "InstallationType": "Client",
    "EditionID": "EnterpriseEval",
    "ProductId": "00454-40000-00001-AAPVS-MARKER-7431",
-   "RegisteredOwner": "Erika Mustermann PVS-MARKER-7431"
+   "RegisteredOwner": "Erika Mustermann PVS-MARKER-7431",
+   "LCUVer": "10.0.26100.10248"
   },
   "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment": {
    "PROCESSOR_ARCHITECTURE": "ARM64"
@@ -62,6 +63,20 @@
   },
   "SOFTWARE\\Wow6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall": {
    "(keys)": 9
+  },
+  "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\Packages": {},
+  "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\Packages\\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~amd64~~10.0.20348.1": {
+   "CurrentState": 112
+  },
+  "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\Packages\\Package_for_RollupFix~31bf3856ad364e35~arm64~~26100.1742.1.1": {
+   "CurrentState": 80,
+   "InstallTimeHigh": 31269276,
+   "InstallTimeLow": 2210402304
+  },
+  "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\Packages\\Package_for_RollupFix~31bf3856ad364e35~arm64~~26100.10248.1.8": {
+   "CurrentState": 112,
+   "InstallTimeHigh": 31295360,
+   "InstallTimeLow": 4283453440
   }
  },
  "refused_keys": [],
@@ -72,8 +87,7 @@
   },
   {
    "HotFixID": "KB5074204",
-   "InstalledOn": "2026-12-09",
-   "as_date": true
+   "InstalledOn": "2026-12-09"
   },
   {
    "HotFixID": "KB5012170",
@@ -134,5 +148,27 @@
   ]
  ],
  "smb": true,
- "acl": {}
+ "acl": {},
+ "shell": [
+  "5.1.26100.2110",
+  "en-US",
+  "en-US"
+ ],
+ "sids": [
+  "S-1-1-0",
+  "S-1-5-32-545",
+  "S-1-5-4",
+  "S-1-5-11"
+ ],
+ "sids_unused": [],
+ "agent": false,
+ "started": {
+  "MajorVersion": "10",
+  "MinorVersion": "0",
+  "BuildVersion": "26100",
+  "QfeVersion": "10248",
+  "ServiceVersion": "0",
+  "BootMode": "0",
+  "StartTime": "2026-01-14T03:00:00.5000000Z"
+ }
 }

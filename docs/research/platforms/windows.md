@@ -233,10 +233,21 @@ Never request `ms-LAPS-*`, `ms-Mcs-AdmPwd`, `unicodePwd`, `msDS-ManagedPassword`
 | --- | --- | --- |
 | Key `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending` exists | [V https://learn.microsoft.com/en-us/windows-server/manage/windows-admin-center/virtualization-mode-known-issues] "This key will only exist if the system is pending a reboot" [V https://devblogs.microsoft.com/scripting/determine-pending-reboot-statuspowershell-style-part-1/] | High |
 | Key `...\WindowsUpdate\Auto Update\RebootRequired` | [V same blog] | High |
-| `ISystemInformation.RebootRequired` | [V https://learn.microsoft.com/en-us/windows/win32/api/wuapi/nf-wuapi-isysteminformation-get_rebootrequired] | High, needs COM |
+| `ISystemInformation.RebootRequired`, object `Microsoft.Update.SystemInfo` | [V https://learn.microsoft.com/en-us/windows/win32/api/wuapi/nf-wuapi-isysteminformation-get_rebootrequired] | High, needs COM. A yes counts. Whether an ordinary account gets an answer: W1 |
+| Keys `...\Component Based Servicing\PackagesPending` and `RebootInProgress` | Named as signs in one installation guide [V https://learn.microsoft.com/en-us/industry/healthcare/powerscribe-one-core-2019/client-installation-guide/dvd-image-install-upgrade]. Meaning not described | Note only |
 | Value `PendingFileRenameOperations` | [V https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexa] | Low: any program can set it. Note only |
 
 Open: does the UBR in the registry change when the update is installed or only after the restart? If at once, a build comparison calls an unprotected machine fixed. W5 must answer this before any "not affected" ships.
+
+One clean update is thin proof. A person reports machines with Windows 11 25H2 where `UBR` was higher than the kernel after updates that failed late, while `LCUVer` and the version of `ntoskrnl.exe` stayed right [V https://learn.microsoft.com/en-us/answers/a/12734895, a forum]. So the recorder asks for more witnesses, and nothing is decided from them:
+
+| Witness | What it says | Source |
+| --- | --- | --- |
+| Event 12 of `Microsoft-Windows-Kernel-General` in the System log: `BuildVersion`, `QfeVersion`, `StartTime` | The build that was started. No file on the disk can change it. In the example of a Server 2022 it is 20348 and 587, the build of the installation medium | [V https://detection-wiki-dev.pages.dev/microsoft-windows-kernel-general/, not from Microsoft] |
+| Value `LCUVer` beside `UBR` | The last cumulative update as four numbers | The forum above. No page of Microsoft describes it |
+| Keys `...\Component Based Servicing\Packages\Package_for_RollupFix~...`: `CurrentState`, `InstallTimeHigh`, `InstallTimeLow` | State and time of each monthly update. The numbers of the state are not described: DISM names its states with others [V https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/dism/dismpackagefeaturestate-enumeration] | [A], W5 |
+
+`Win32_QuickFixEngineering` asks the servicing stack, which can then write to `CBS.log` [V https://learn.microsoft.com/en-us/archive/blogs/supportingwindows/two-minute-drill-win32_quickfixengineering-no-instances-available, seen on an older Windows]. So this question comes last. Its day is a text: "Most systems use a standard date format, such as "23-10-2013"" [V https://learn.microsoft.com/en-us/windows/win32/cimwin32prov/win32-quickfixengineering], and PowerShell reads it with the month first. The recorder keeps the text beside the day.
 
 ## 5. Products beside Windows
 
@@ -311,7 +322,7 @@ Memory: the analyzer fails with 700 MB and works with 2.2 GB.
 
 ## 9. What the owner has to run
 
-Machines: Server 2022 and Server 2025 (evaluation, 180 days, must be activated in the first 10 days [V https://www.microsoft.com/en-us/evalcenter/evaluate-windows-server-2025]), Windows 11 Enterprise (90 days [V https://www.microsoft.com/en-us/evalcenter/evaluate-windows-11-enterprise]). Start with Server 2022. Take a snapshot before each step. Whether the evaluation terms cover testing a product for sale has not been read.
+Machines: Server 2022 and Server 2025 (evaluation, 180 days, must be activated in the first 10 days [V https://www.microsoft.com/en-us/evalcenter/evaluate-windows-server-2025]), Windows 11 Enterprise (90 days [V https://www.microsoft.com/en-us/evalcenter/evaluate-windows-11-enterprise]). Start with Server 2022. Take a snapshot before each step. The published terms for Server 2022, section 3.l, do not allow versions for a limited use "for commercial, non-profit, or revenue-generating activities" [V https://www.microsoft.com/content/dam/microsoft/usetm/documents/windows-server/2022-datacenter-and-standard/retail-packaged/UseTerms_Retail_WindowsServer2022_DatacenterAndStandard_English.pdf, page 8]. That tends to a no for testing a product for sale. The text in the installer counts and has not been read.
 
 | No. | Do | Answers |
 | --- | --- | --- |
@@ -364,5 +375,5 @@ Agent days, rough estimates without a measured basis.
 | Does the CVE list route lift the ban on Windows content in `docs/LIMITS.md` section 3? | Owner, best with counsel |
 | Written question to Microsoft: may a commercial product use KB, hotpatch build and update type from CVRF or CSAF? | Owner. The contact in the CSAF metadata is the Microsoft Security Response Center |
 | Certificate to sign scripts and agent | Owner. Without it the script runs only where the policy allows it |
-| Do the evaluation licences cover testing a product for sale? | Owner reads them when downloading |
+| Do the evaluation licences cover testing a product for sale? The published terms tend to say no (section 9) | Not used. The round runs on a rented server (`docs/WINDOWS_RENTED.md`), and W1 for a client on a private PC (`docs/WINDOWS_OWN_PC.md`) |
 | May the setup create a task that runs as SYSTEM, or is a standard account with fewer facts preferred? | Owner |

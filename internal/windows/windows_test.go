@@ -54,7 +54,7 @@ func say(r *Result) string {
 	return strings.ReplaceAll(strings.Join(parts, ", "), "CVE-2099-000", "")
 }
 
-var tested = Rules{NumberFollowsRestart: true}
+var tested = Rules{NumberFollowsRestart: []string{"windows-server 2025", "windows-server 2022"}}
 
 func TestDecide(t *testing.T) {
 	f := parse(t, head+body)
@@ -75,8 +75,8 @@ func TestDecide(t *testing.T) {
 }
 
 func TestNothingIsNotAffectedBeforeTheTests(t *testing.T) {
-	if Proven.NumberFollowsRestart {
-		t.Fatal("Proven says that test W5 was answered. Name the recorded files in docs/WINDOWS_TESTING.md and change this test with them")
+	if len(Proven.NumberFollowsRestart) != 0 {
+		t.Fatal("Proven says that test W5 was answered for a release. Name the recorded files in docs/WINDOWS_TESTING.md and change this test with them")
 	}
 	r := Decide(parse(t, head+body), server("32370"), Proven)
 	if len(r.NotAffected) != 0 || r.Held != 2 || !strings.Contains(strings.Join(r.Incomplete, "\n"), "repairs of 2 CVEs") {
@@ -84,6 +84,20 @@ func TestNothingIsNotAffectedBeforeTheTests(t *testing.T) {
 	}
 	if got := say(r); got != "3 affected, 4 affected, 9 unknown" {
 		t.Error(got)
+	}
+}
+
+// What test W5 shows on one release says nothing about another.
+func TestAProofCountsForItsReleaseOnly(t *testing.T) {
+	f := parse(t, head+body)
+	for release, want := range map[string]int{"windows-server 2025": 0, "windows-server 2022": 2, "windows-client 11-24h2": 2, "windows-server": 2, "": 2} {
+		r := Decide(f, server("32370"), Rules{NumberFollowsRestart: []string{release}})
+		if r.Held != want || len(r.NotAffected) != 2-want {
+			t.Errorf("proven for %q: %s, held %d", release, say(r), r.Held)
+		}
+		if want > 0 && !strings.Contains(r.HeldWhy, "when Windows Server 2025 changes its build number") {
+			t.Error(r.HeldWhy)
+		}
 	}
 }
 

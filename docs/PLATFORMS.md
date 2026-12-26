@@ -201,7 +201,7 @@ The rule of SPEC 5.2 stays: "affected" needs less, "not affected" needs evidence
 
 This needs no data from Microsoft but the CVE List: the month of a build is the month in which most of its CVEs were published. Checked on 2026-12-25 against the calendars of Server 2025, Server 2022 and Windows 11 24H2 [V https://learn.microsoft.com/en-us/windows/release-health/windows-server-release-info]: in all 16 hotpatch months of 2026 the hotpatch build lies between the monthly build before it and that of its own month [M]. In 2026 June and September were restart months too. The rule does not know that and says "unknown" more often than needed, never "fixed" wrongly.
 
-**"Not affected" on Windows also needs:** no restart due, and a component that the build speaks for. .NET, Office, SQL Server, Exchange, Edge, Defender, the recovery image and Secure Boot each have a state of their own (W 4.2). Test W5 has to show whether the build number changes before or after the restart. **Until W5 is answered no Windows result says "not affected".**
+**"Not affected" on Windows also needs:** no restart due, and a component that the build speaks for. .NET, Office, SQL Server, Exchange, Edge, Defender, the recovery image and Secure Boot each have a state of their own (W 4.2). Test W5 has to show whether the build number changes before or after the restart. **Until W5 is answered for a release, no result about that release says "not affected".** The answer of one release does not count for another.
 
 ### 2.6 End of support
 
@@ -303,7 +303,7 @@ A platform is called "supported" when all three proofs exist. Until then the pag
 | Family | 1. Everything that is sent is on a list | 2. The account can not do more | 3. Nothing has changed |
 | --- | --- | --- | --- |
 | Unix | Argv list, compared with a recording | No sudo, `restrict`, no shell trick | Files newer than the start of the scan: only logs |
-| Windows | The word `facts` | W3: other command, `ssh -tt`, sftp, port forward, password are refused. W4: script, task and file can not be changed | Files, services and tasks before and after |
+| Windows | The word `facts` | W3: other command, `ssh -tt`, sftp, port forward, password are refused. W4: script, task and file can not be changed | Files, services and tasks before and after. Expected are the traces of Windows itself: event log and module cache of PowerShell, `CBS.log` |
 | Network system | Command table, compared with what a fake device received | `configure`, a reboot and a user change are refused on a snapshot | Text of the configuration before and after, and the device's own change log |
 | API | Method and path of each call | A writing call with our token is refused | Audit log of the system |
 | SNMP | No code for SET in the program | SET with the account is refused | |
@@ -573,7 +573,7 @@ Rules of `docs/VM_TESTING.md` section 1 hold: two network adapters (NAT and host
 | 1 | Debian 12.5 and Rocky Linux 9 (targets A and B, you have the guide already) | VM_TESTING 1.2 | no | 1, 6 |
 | 2 | openSUSE Leap 16.0 and AlmaLinux 8 | free download | no | 1 |
 | 3 | Ubuntu 24.04 with a web server and Redis without a password, and one free address | free | no | 3 to 6 |
-| 4 | **Windows Server 2022**, evaluation: 180 days, must reach the internet in the first 10 days [V https://www.microsoft.com/en-us/evalcenter/evaluate-windows-server-2022]. Then Server 2025 and Windows 11 Enterprise (90 days) | Microsoft Evaluation Center | see page | 8, 9 |
+| 4 | **Your own Windows PC**, then **Windows Server 2022** rented by the hour, then Server 2025 the same way. No evaluation copy, see below | `docs/WINDOWS_OWN_PC.md`, `docs/WINDOWS_RENTED.md` | Amazon, for the rented one | 8, 9 |
 | 5 | Proxmox VE | free ISO | no [A] | 11 |
 | 6 | OPNsense, 2 GB memory [A] | free image | no [A] | 11 |
 | 7 | FortiGate-VM, permanent trial: 1 processor, 2 GB, one per account (N 8) | Fortinet | yes | 12 |
@@ -585,7 +585,7 @@ Rules of `docs/VM_TESTING.md` section 1 hold: two network adapters (NAT and host
 | 13 | One printer, one camera, one switch, one storage box, one server with iDRAC or iLO, for an hour each | lent | | 5, 14, 31 |
 | 14 | Test accounts at AWS, Azure, Google with one small machine each. A Mac or rented Mac time | | yes | 28, 29, 34 |
 
-Nobody has read yet whether the free and trial images may be used to develop a product for sale. Letter 4 asks. Until the answer you can look at them, and recordings from them stay out of the product.
+**May the free and trial images be used to develop a product for sale?** For Windows Server 2022 the published terms tend to say no: versions for a limited use not "for commercial, non-profit, or revenue-generating activities" (section 3.l, source and ways with clearer rights: `docs/WINDOWS_TESTING.md` part 5). It is a reading and no legal advice. So the Windows round uses a rented server, whose terms do not exclude a business use (`docs/WINDOWS_RENTED.md` part 3), and your own PC. Nobody has read the terms of the other makers. The letters of 4.3 ask. Until the answers you can look at these images, and recordings from them stay out of the product.
 
 **First large test**, results written down before the run: VMs 1 to 3 in one network with one free address. Expected: all machines found with the right kind, nothing on the free address, the exact OpenSSH package of Debian named from outside, the same findings with a login and more, Redis reported as "seen", and no change on any machine.
 
@@ -597,14 +597,14 @@ Nobody has read yet whether the free and trial images may be used to develop a p
 | System | What you run | Exists |
 | --- | --- | --- |
 | Linux | On the scanner machine: `scripts/scan-ssh.sh --facts ADDRESS`, then `scripts/collect-results.sh --note "what you did"`. It packs one file, leaves keys out, searches the rest for secrets and asks before it writes | yes |
-| Windows | On the Windows machine: `scripts/windows/Record-Provaset.ps1`, as `docs/WINDOWS_TESTING.md` says. It writes one readable file, `provaset-facts-<test>-<account>.json` | yes, never run on Windows. The commands below ask the same by hand |
+| Windows | On the Windows machine: `scripts/windows/Record-Provaset.ps1`, as `docs/WINDOWS_TESTING.md` says. On a private PC only with `-Test W1-own-pc`, which leaves out what tells about the person (`docs/WINDOWS_OWN_PC.md`). It writes one readable file, `provaset-facts-<test>-<account>.json` | yes, never run on Windows. The commands below ask the most important things by hand |
 | Network system | On the scanner machine: `scripts/record-device.sh PLATFORM ADDRESS`. It uses the same closed table as the scanner | stage 10 |
 
 How the two new recorders work, and what the tests check:
 
 1. Before the run, on a test device: put the invented word `PVS-MARKER-7431` into every password, key and community field.
 2. The recorder asks only what the scanner asks. It parses in memory and keeps listed fields.
-3. It searches its own result for the marker and for the patterns of secrets (N 5: key blocks, `ENC`, `$9$`, `$6$`, `password 7`, addresses with a password). **One hit: it writes nothing** and names the field.
+3. It searches its own result for the marker and for the patterns of secrets (N 5: key blocks, `ENC`, `$9$`, `$6$`, `password 7`, addresses with a password). **One hit: it writes nothing** and names the question, never its answer.
 4. It replaces serial numbers, machine names and domain names by `serial-1`, `host-1`, `domain-1`.
 5. It shows the file and asks. You read it before you send it.
 6. In the file: platform, version of the recorder, right of the account, time, id of each question, answer. Then nobody has to ask what was run.
@@ -624,11 +624,11 @@ Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Up
 
 | Test | You do | It decides |
 | --- | --- | --- |
-| W1 | Run the recorder as administrator and as an ordinary user | Real answers for the replay |
-| W2 | The same through SSH with the account `provaset` | What an ordinary account can read |
+| W1 | Run the recorder as administrator and as an ordinary user, also while a restart is waiting: before that nobody sees who may read the restart signs | Real answers for the replay |
+| W2 | The same through SSH with the account `provaset`, once with the password and once with the key. Windows treats the two logins differently | What an ordinary account can read |
 | W3 | Try to get past the forced program: another command, `ssh -tt`, sftp, a port forward, a password | **If one works, Windows over SSH stops**, and the agent comes first |
 | W4 | As `provaset`, try to change the script, the task and the file | Whether the SYSTEM task is safe |
-| W5 | Install a monthly update, record, restart, record | Whether "not affected" may ever be said, and when |
+| W5 | Install a monthly update, record, restart, record. One round with W1 | Whether "not affected" may ever be said, and when, for the release of that machine |
 
 ## 6. What stays impossible, or would be untrue
 

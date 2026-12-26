@@ -13,15 +13,21 @@ import (
 
 // Rules holds what tests on real machines have shown.
 type Rules struct {
-	// NumberFollowsRestart is true when it is proven that Windows shows the
-	// new build only after the restart, or that a restart which is due can
-	// always be seen. Without it nothing is "not affected". Test W5 decides.
-	NumberFollowsRestart bool
+	// NumberFollowsRestart lists the releases, for example "windows-server
+	// 2022", for which it is proven that Windows shows the new build only
+	// after the restart, or that a restart which is due can always be seen.
+	// For every other release nothing is "not affected". Test W5 decides, and
+	// what it shows on one release says nothing about another.
+	NumberFollowsRestart []string
 }
 
-// Proven is what is known today. Do not change it without the recorded files of
-// test W5 for a server and a client.
-var Proven = Rules{NumberFollowsRestart: false}
+// Proven is what is known today: nothing. Do not add a release without the
+// recorded files of test W5 from a machine with that release.
+var Proven = Rules{}
+
+func (r Rules) proven(os *model.OSFact) bool {
+	return slices.Contains(r.NumberFollowsRestart, os.ID+" "+os.VersionID)
+}
 
 // Open is a CVE that cannot be decided, with the reason.
 type Open struct {
@@ -169,8 +175,8 @@ func Decide(f *File, facts *model.Facts, rules Rules) *Result {
 		hold = "an update waits for a restart, and it is not known which repairs came with it"
 	case !dueKnown:
 		hold = "it is not known whether an update waits for a restart"
-	case !rules.NumberFollowsRestart:
-		hold = "it is not proven yet when Windows changes its build number, before or after the restart"
+	case !rules.proven(os):
+		hold = "it is not proven yet when " + os.PrettyName + " changes its build number, before or after the restart"
 	}
 	hot := mayHotpatch(os)
 	for update, ids := range s.fixed {

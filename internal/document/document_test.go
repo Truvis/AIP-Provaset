@@ -79,6 +79,24 @@ func TestFactsOfRecordedMachines(t *testing.T) {
 }
 
 // Every text of this machine was the planted word.
+// A file from a private PC: what was read and not kept is unknown, with that reason, and never "no open ports".
+func TestWhatAPrivatePCKeepsIsUnknown(t *testing.T) {
+	d := load(t, "windows-11-24h2-arm64")
+	for _, id := range []string{"net.listeners", "update.last_boot"} {
+		d.Answers[id] = Answer{State: StateFailed, Why: "NotKept"}
+	}
+	f := d.Facts("own-pc")
+	found := 0
+	for _, u := range f.Unknown {
+		if (u.Path == model.UnknownListeners || u.Path == "winupdate.last_boot") && strings.Contains(u.Reason, "private PC") {
+			found++
+		}
+	}
+	if found != 2 || f.Listeners != nil || f.OS.Build != "10.0.26100.10248" {
+		t.Errorf("unknown %v, listeners %v, build %s", f.Unknown, f.Listeners, f.OS.Build)
+	}
+}
+
 func TestAPlantedWordIsNowhere(t *testing.T) {
 	raw, err := os.ReadFile("testdata/planted.json")
 	if err != nil {
@@ -128,7 +146,7 @@ func TestEveryAnswerCanBeMissingRefusedOrFail(t *testing.T) {
 					t.Errorf("%s %q is not listed as unknown", id, state)
 				}
 			}
-			if strings.HasPrefix(id, "update.reboot") && f.WinUpdate.RestartDue != nil {
+			if (id == "update.reboot_pending" || id == "update.reboot_required") && f.WinUpdate.RestartDue != nil {
 				t.Errorf("%s %q: the restart is %v", id, state, *f.WinUpdate.RestartDue)
 			}
 			if (id == "os.ubr" || id == "os.build" || id == "os.major") && f.OS.Build != "" {
@@ -136,10 +154,44 @@ func TestEveryAnswerCanBeMissingRefusedOrFail(t *testing.T) {
 			}
 		}
 	}
-	// One sign is enough for "due", also when the other one was refused.
-	c := altered(altered(d, "update.reboot_pending", Answer{State: StateOK, Value: []byte("true")}), "update.reboot_required", Answer{State: StateRefused})
-	if due := c.Facts("x").WinUpdate.RestartDue; due == nil || !*due {
-		t.Error("a restart that one sign shows is not seen")
+	// One sign is enough for "due", also when the others were refused.
+	yes, refused := Answer{State: StateOK, Value: []byte("true")}, Answer{State: StateRefused}
+	signs := []string{"update.reboot_pending", "update.reboot_required", "update.agent_restart"}
+	for _, sign := range signs {
+		c := d
+		for _, id := range signs {
+			c = altered(c, id, refused)
+		}
+		if due := altered(c, sign, yes).Facts("x").WinUpdate.RestartDue; due == nil || !*due {
+			t.Errorf("a restart that only %s shows is not seen", sign)
+		}
+	}
+	// The update agent may refuse an ordinary account. Both keys are enough for "no".
+	if due := altered(d, "update.agent_restart", refused).Facts("x").WinUpdate.RestartDue; due == nil || *due {
+		t.Error("without the update agent nobody knows that no restart is due")
+	}
+}
+
+// A file of the first version of the recorder, which asked fewer questions, is
+// still read.
+func TestAnOlderFileIsRead(t *testing.T) {
+	d := load(t, "server-2022-administrator")
+	for id := range d.Answers {
+		if strings.HasPrefix(id, "run.") || slices.Contains([]string{"update.agent_restart", "update.packages_pending", "update.reboot_in_progress", "update.lcu_version", "update.rollups", "update.started_build", "update.started_at"}, id) {
+			d = altered(d, id, Answer{})
+		}
+	}
+	d.Recorder.Version = "1.0"
+	raw, err := json.Marshal(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err := Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f := old.Facts("x"); unknown(f) != unknown(d.Facts("x")) || f.WinUpdate.RestartDue == nil {
+		t.Errorf("%s", unknown(f))
 	}
 }
 
@@ -165,6 +217,13 @@ func TestParseRefuses(t *testing.T) {
 		"null":                    {`"value":6016`, `"value":null`},
 		"a build that is text":    {`"value":"20348"`, `"value":"20348; whoami"`},
 		"an edition with markup":  {`"ServerStandardEval"`, `"<script>"`},
+		"an edition with a name":  {`"ServerStandardEval"`, `"ServerErikaMustermann"`},
+		"a day with a text":       {`"text":"12/9/2026"`, `"text":"Erika"`},
+		"a package with a name":   {`"version":"20348.6016.1.8"`, `"version":"Package_for_Erika"`},
+		"a state that is text":    {`"state":112`, `"state":"installed"`},
+		"a package from 1601":     {`"at":"2026-12-09T02:00:00Z"`, `"at":"1601-01-01T00:00:01Z"`},
+		"another kind of login":   {`"interactive"`, `"erika"`},
+		"another language":        {`"run.language": {"state":"ok","value":"en-US"`, `"run.language": {"state":"ok","value":"Erika"`},
 		"a line break":            {`"ServerStandardEval"`, `"Server\n"`},
 		"an unknown member":       {`"account"`, `"password": "x", "account"`},
 		"a member twice":          {`"account"`, `"account": "standard", "account"`},
@@ -256,6 +315,10 @@ func TestScriptsAskTheSameQuestions(t *testing.T) {
 	}
 	if parts[0] == "" || parts[0] != parts[1] {
 		t.Error("the reader part of the two scripts differs. Run scripts/windows/tests/same_reader.py")
+	}
+	// The names of editions are a closed list of words, in one line on both sides.
+	if !strings.Contains(parts[0], "$PvsEdition = '^"+editions+"$'") {
+		t.Error("the words of the editions differ between the scripts and table.go")
 	}
 	for _, name := range []string{"server-2022-administrator", "planted"} {
 		if got := slices.Sorted(maps.Keys(load(t, name).Answers)); !slices.Equal(got, Questions()) {
