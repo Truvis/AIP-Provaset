@@ -1,6 +1,6 @@
 {{define "content"}}{{with .Data}}
 <div><h1>Sign in</h1><p class="q">To the console at <b>{{.Host}}</b></p></div>{{template "flash" $.Flash}}
-{{- with .Ended}}<div class="flash stop" role="alert">{{template "i-alert"}}<p>Your session has ended{{with .Idle}} after {{.}} without use{{end}}. Sign in{{if .Page}}, and you come back to the same page{{if .Filter}} with its filter{{end}}{{end}}. <span class="js-only">What you had typed is still there.</span></p></div>{{end}}
+{{- with .Ended}}<div class="flash stop" role="alert">{{template "i-alert"}}<p>Your session has ended.{{if .Idle}} That happens after {{.Idle}} without use{{with .Most}}, after {{.}} in any case{{end}}, and when you or an admin end it.{{end}} Sign in{{if .Page}}, and you come back to the same page{{if .Filter}} with its filter{{end}}{{end}}. <span class="js-only">What you had typed is still there.</span></p></div>{{end}}
 <form action="/login" method="post" novalidate>{{with .Next}}<input type="hidden" name="next" value="{{.}}">{{end}}{{template "field" .Fields.name}}{{template "field" .Fields.pw}}<button class="btn main wide" type="submit">Sign in</button></form>
 <div class="foot"><p>Lost your password? An admin gives you a new one. If you are the only admin, the person who runs the server can: <code>scripts/reset-admin.sh</code></p>{{if .Ended}}<p><a href="/login" data-forget>Sign in as somebody else</a><span class="js-only">, and what was typed is deleted</span></p>{{end}}</div>
 {{end}}{{end}}

@@ -40,6 +40,7 @@ type gatePage struct {
 // endedPage says where somebody goes on after the end of a session.
 type endedPage struct {
 	Idle   string // "30 minutes", "" when it is not known
+	Most   string // "8 hours", the same
 	Page   bool   // a page waits
 	Filter bool   // its address has a filter
 }
@@ -161,6 +162,9 @@ func (s *Server) loginPage(w http.ResponseWriter, r *Request) error {
 		page.Ended = &endedPage{Page: page.Next != "", Filter: strings.Contains(page.Next, "?")}
 		if d := s.opts.IdleLimit; d > 0 {
 			page.Ended.Idle = lengthOf(d)
+		}
+		if d := s.opts.SessionLimit; d > 0 {
+			page.Ended.Most = lengthOf(d)
 		}
 	}
 	return s.Render(w, r, http.StatusOK, "login", title, page)

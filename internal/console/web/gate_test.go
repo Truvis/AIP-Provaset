@@ -150,7 +150,9 @@ func TestLogin(t *testing.T) {
 	if a.Header.Get("Location") != "/login?ended=1&next=%2Ffindings%3Fkev%3Dtrue" {
 		t.Errorf("the end of a session leads to %s", a.Header.Get("Location"))
 	}
-	v.checkPage(v.get(a.Header.Get("Location")).has(t, 200, "Your session has ended", "Sign in, and you come back to the same page with its filter.", "Sign in as somebody else"))
+	// Whether it was the time or a new password, nobody can say here.
+	v.s.opts.IdleLimit, v.s.opts.SessionLimit = 30*time.Minute, 8*time.Hour
+	v.checkPage(v.get(a.Header.Get("Location")).has(t, 200, "Your session has ended. That happens after 30 minutes without use, after 8 hours in any case, and when you or an admin end it. Sign in, and you come back to the same page with its filter.", "Sign in as somebody else"))
 	// Nothing outside of the console, and no page that signs in or out.
 	for _, to := range []string{"https://example.org/", "//example.org", "/logout", `/\example.org`} {
 		if a := v.get("/login?next=" + url.QueryEscape(to)); strings.Contains(a.Body, `name="next"`) {
