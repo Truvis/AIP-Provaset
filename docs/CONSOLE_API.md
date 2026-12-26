@@ -429,6 +429,7 @@ type Engine interface {
 	Wake()
 	CancelScan(scanID string)
 	Phases(ctx context.Context, scanID string) (map[int]ScanPhase, error)
+	Log(ctx context.Context, scanID string, position, after int) (*LiveLog, error)
 	FetchHostKey(ctx context.Context, m Machine) (HostKey, error)
 	CheckAccess(ctx context.Context, m Machine) (AccessResult, error)
 	CollectFacts(ctx context.Context, m Machine, det *model.Detection) (*model.Facts, error)
@@ -657,6 +658,52 @@ type RequestReader interface {
 type RequestWriter interface {
 	InsertRequest(ctx context.Context, r Request) error
 	UpdateRequest(ctx context.Context, r Request) error
+}
+```
+
+`log.go`:
+
+```go
+type Logs interface {
+	List(ctx context.Context, p Principal, f LogFilter, page Page) (LogPage, error)
+	Groups(ctx context.Context, p Principal, f LogFilter, by LogGroupBy) (LogGroups, error)
+	Of(ctx context.Context, p Principal, scanID string, position int, q LogQuery) (MachineLog, error)
+	Get(ctx context.Context, p Principal, id string, q LogQuery) (MachineLog, error)
+	Elsewhere(ctx context.Context, p Principal, scanID string, position, n int) (LogElsewhere, error)
+	Compare(ctx context.Context, p Principal, scanID string, position int) (LogComparison, error)
+	Download(ctx context.Context, p Principal, scanID string, position int, w io.Writer) error
+	Facts(ctx context.Context, p Principal, scanID string, position int, group string, page Page) (RunFacts, error)
+	DownloadFacts(ctx context.Context, p Principal, scanID string, position int, w io.Writer) error
+	Bundle(ctx context.Context, p Principal, scanID string, position int, q BundleQuery) (SupportBundle, error)
+	WriteBundle(ctx context.Context, p Principal, scanID string, position int, q BundleQuery, w io.Writer) error
+	Why(ctx context.Context, p Principal, machineID, id string) (MachineWhy, error)
+	WhyAll(ctx context.Context, p Principal, id string, f WhyFilter, page Page) (WhyOverview, error)
+	Settings(ctx context.Context, p Principal) (LogSettings, error)
+	SetLevel(ctx context.Context, p Principal, level LogLevel) (LogSettings, error)
+	Everything(ctx context.Context, p Principal, machineID string, hours int) (LogWatch, error)
+	Console(ctx context.Context, p Principal, after int) (ConsoleLog, error)
+}
+
+type LogReader interface {
+	RunLogs(ctx context.Context, f LogFilter, page Page) (List[RunLog], error)
+	RunLogsWith(ctx context.Context, f LogFilter, page Page, most int) (List[RunLog], int, error)
+	RunLog(ctx context.Context, id string) (RunLog, error)
+	RunLogOf(ctx context.Context, scanID string, position int) (RunLog, error)
+	RunLogLines(ctx context.Context, id string, level LogLevel) ([]model.TraceEvent, error)
+	LogNumbers(ctx context.Context, f LogFilter, by string, most int) ([]LogNumber, error)
+	GoodRunBefore(ctx context.Context, machineID string, kind LogKind, before time.Time) (r RunLog, ok bool, err error)
+	FactsOf(ctx context.Context, machineIDs []string) (map[string]MachineFacts, error)
+	FactsDocument(ctx context.Context, sha256 string) ([]byte, error)
+	FactsOfRun(ctx context.Context, runID string) (sha256 string, err error)
+	ContentOfFacts(ctx context.Context) ([]int64, error)
+	LogWatches(ctx context.Context, at time.Time) ([]LogWatch, error)
+	FindingsOfDetection(ctx context.Context, detectionID string) (map[string]FindingMark, error)
+}
+
+type LogWriter interface {
+	SaveRunLog(ctx context.Context, r RunLogRecord) error
+	SetLogWatch(ctx context.Context, w LogWatch) error
+	PurgeLogs(ctx context.Context, k LogKeep) (int, error)
 }
 ```
 

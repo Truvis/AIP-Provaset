@@ -13,7 +13,7 @@ CREATE TABLE facts_documents (
 ) STRICT;
 
 -- One row for each machine in a scan, each search of a network and each look for
--- new content. The lines are gzip of core.LogLines, one JSON object in a line, in
+-- new content. The lines are gzip of model.TraceEvent, one JSON object in a line, in
 -- three parts, because each level is kept for a time of its own.
 CREATE TABLE run_logs (
     seq             INTEGER PRIMARY KEY,
@@ -26,9 +26,10 @@ CREATE TABLE run_logs (
     object_name     TEXT NOT NULL,                     -- the name of the machine at that time, the network, the version
     level           TEXT NOT NULL CHECK (level IN ('steps', 'normal', 'everything')),
     result          TEXT NOT NULL CHECK (result IN ('read', 'part', 'failed', 'cancelled')),
-    cause           TEXT NOT NULL DEFAULT '',          -- core.ErrorKind, 'read_less' or 'detection'
+    cause           TEXT NOT NULL DEFAULT '',          -- one of core.LogCauses
+    what            TEXT NOT NULL,                     -- the same in a sentence, without a path
     problems        INTEGER NOT NULL,
-    unknown         INTEGER NOT NULL,                  -- detections without a clear answer
+    unclear         INTEGER NOT NULL,                  -- detections without a clear answer
     lines           INTEGER NOT NULL,
     dropped         INTEGER NOT NULL,                  -- lines over the limit of one log
     stages_json     TEXT NOT NULL,                     -- core.LogStage for each one
@@ -55,7 +56,7 @@ CREATE TABLE run_problems (
     n         INTEGER NOT NULL,                        -- the number of the line
     detection TEXT NOT NULL,
     same      TEXT NOT NULL,                           -- core.SameLine: what it is about and why, without the machine
-    clear     INTEGER NOT NULL,                        -- 1: nothing failed, and the detection has no clear answer
+    unclear   INTEGER NOT NULL,                        -- 1: nothing failed, and the detection has no clear answer
     PRIMARY KEY (run, n, detection)
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX run_problems_same ON run_problems(same, run);

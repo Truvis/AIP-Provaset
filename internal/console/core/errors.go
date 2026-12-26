@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"slices"
 	"time"
+
+	"provaset/internal/model"
 )
 
 // Code says what kind of problem an Error is. The JSON API sends it as
@@ -222,4 +224,19 @@ func AsError(err error) *Error {
 		return e
 	}
 	return Internal(err)
+}
+
+// TraceWhy is the cause of the error as a log of a scan has it, "" for one that it
+// has no word for. The dialer refuses an address with a rule, and a host key that
+// nobody has approved ends a login before it begins.
+func (e *Error) TraceWhy() string {
+	switch {
+	case errors.Is(e, ErrHostKeyChanged):
+		return model.WhyKeyChanged
+	case errors.Is(e, ErrHostKeyNotApproved):
+		return model.WhyKeyWaits
+	case e.Code == CodeForbidden:
+		return model.WhyDenied
+	}
+	return ""
 }

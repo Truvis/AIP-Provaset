@@ -179,6 +179,9 @@ func QueueScan(ctx context.Context, tx Tx, p Principal, now time.Time, in NewSca
 	default:
 		return Scan{}, Invalidf("kind", "The kind is scan or access.")
 	}
+	if in.LogLevel != "" && !slices.Contains(LogLevels(), in.LogLevel) {
+		return Scan{}, Invalidf("log_level", "The level of the log is steps, normal or everything.")
+	}
 	if in.Trigger == "" {
 		in.Trigger = TriggerManual
 		if p.Kind == KindToken {
@@ -218,7 +221,7 @@ func QueueScan(ctx context.Context, tx Tx, p Principal, now time.Time, in NewSca
 	if len(machines) == 0 {
 		return Scan{}, Conflictf("There is no machine to scan. No machine that is switched on was named or has one of the tags.")
 	}
-	scan := Scan{ID: NewID(), Kind: in.Kind, Trigger: in.Trigger, RequestedBy: p.Actor(), ScheduleID: in.ScheduleID, State: ScanQueued, Strict: in.Strict,
+	scan := Scan{ID: NewID(), Kind: in.Kind, Trigger: in.Trigger, RequestedBy: p.Actor(), ScheduleID: in.ScheduleID, State: ScanQueued, Strict: in.Strict, LogLevel: in.LogLevel,
 		Scope: ScopeOf(in, machines), Machines: len(machines), StartBefore: in.StartBefore, CreatedAt: now}
 	targets := make([]ScanTarget, len(machines))
 	for i, m := range machines {
@@ -242,6 +245,9 @@ func QueueScan(ctx context.Context, tx Tx, p Principal, now time.Time, in NewSca
 	}
 	if in.All {
 		entry.Details["all"] = "true"
+	}
+	if in.LogLevel != "" {
+		entry.Details["log"] = string(in.LogLevel)
 	}
 	if len(in.Tags) > 0 {
 		entry.Details["tags"] = strings.Join(in.Tags, ", ")

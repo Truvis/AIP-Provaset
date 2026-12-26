@@ -17,13 +17,13 @@ import (
 
 const scanColumns = `s.id, s.kind, s.trigger, s.requested_by, s.schedule_id, s.state, s.strict, s.content_version, s.content_key_id, s.content_stale,
 	s.counts_json, s.by_version, s.new_exposed, s.new_kev, s.scope_json, s.findings_opened, s.findings_closed, s.machines, s.machines_failed, s.machines_skipped, s.start_before, s.error, s.created_at, s.started_at, s.finished_at, s.ended_by,
-	EXISTS (SELECT 1 FROM scan_reports r WHERE r.scan_id = s.id)`
+	s.log_level, EXISTS (SELECT 1 FROM scan_reports r WHERE r.scan_id = s.id)`
 
 func scanScan(row scanner) (core.Scan, error) {
 	var s core.Scan
 	return s, row.Scan(&s.ID, &s.Kind, &s.Trigger, fromJSON{&s.RequestedBy}, orEmpty{&s.ScheduleID}, &s.State, &s.Strict, &s.ContentVersion,
 		&s.ContentKeyID, &s.ContentStale, fromJSON{&s.Counts}, &s.ByVersion, &s.NewExposed, &s.NewKEV, fromJSON{&s.Scope}, &s.Opened, &s.Closed, &s.Machines, &s.MachinesFailed, &s.MachinesSkipped, at{&s.StartBefore}, &s.Error, at{&s.CreatedAt},
-		at{&s.StartedAt}, at{&s.FinishedAt}, fromJSON{&s.EndedBy}, &s.HasReport)
+		at{&s.StartedAt}, at{&s.FinishedAt}, fromJSON{&s.EndedBy}, &s.LogLevel, &s.HasReport)
 }
 
 const targetColumns = `t.scan_id, t.position, t.turn, t.machine_id, t.machine_name, t.target, t.state, t.error, t.error_kind, t.access_level, t.facts_json,
@@ -153,10 +153,10 @@ func (t *tx) InsertScan(ctx context.Context, s core.Scan, targets []core.ScanTar
 		s.Kind = core.KindScan
 	}
 	if _, err := t.exec(ctx, `INSERT INTO scans (id, kind, trigger, requested_by, schedule_id, state, strict, content_version, content_key_id, content_stale,
-			counts_json, by_version, new_exposed, new_kev, scope_json, findings_opened, findings_closed, machines, machines_failed, machines_skipped, start_before, error, created_at, started_at, finished_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			counts_json, by_version, new_exposed, new_kev, scope_json, findings_opened, findings_closed, machines, machines_failed, machines_skipped, start_before, error, created_at, started_at, finished_at, log_level)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		s.ID, string(s.Kind), string(s.Trigger), actor(s.RequestedBy), null(s.ScheduleID), string(s.State), s.Strict, s.ContentVersion, s.ContentKeyID, s.ContentStale,
-		asJSON{s.Counts}, s.ByVersion, s.NewExposed, s.NewKEV, asJSON{s.Scope}, s.Opened, s.Closed, len(targets), s.MachinesFailed, s.MachinesSkipped, ms(s.StartBefore), s.Error, ms(s.CreatedAt), ms(s.StartedAt), ms(s.FinishedAt)); err != nil {
+		asJSON{s.Counts}, s.ByVersion, s.NewExposed, s.NewKEV, asJSON{s.Scope}, s.Opened, s.Closed, len(targets), s.MachinesFailed, s.MachinesSkipped, ms(s.StartBefore), s.Error, ms(s.CreatedAt), ms(s.StartedAt), ms(s.FinishedAt), string(s.LogLevel)); err != nil {
 		return err
 	}
 	into := rows{insert: "INSERT INTO scan_targets (scan_id, position, turn, machine_id, machine_name, target, kind, " + targetValues + ")", width: 7 + targetValueCount}

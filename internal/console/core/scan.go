@@ -112,6 +112,9 @@ type Scan struct {
 	FinishedAt time.Time `json:"finished_at,omitzero"`
 	// EndedBy is who cancelled the scan.
 	EndedBy Actor `json:"ended_by,omitzero"`
+	// LogLevel is what somebody has chosen for the log of this scan, "" for the usual
+	// level.
+	LogLevel LogLevel `json:"log_level,omitempty"`
 	// HasReport is false before the end and after the report was removed.
 	HasReport bool `json:"has_report"`
 }
@@ -342,7 +345,9 @@ type NewScan struct {
 	NotCheckedBy string
 	Tags         []string
 	Strict       bool
-	Trigger      ScanTrigger
+	// LogLevel is "" for the usual level, or LogEverything.
+	LogLevel LogLevel
+	Trigger  ScanTrigger
 	// ScheduleID and StartBefore are set by the scheduler only.
 	ScheduleID  string
 	StartBefore time.Time

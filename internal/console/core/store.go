@@ -52,6 +52,7 @@ type Reader interface {
 	StartReader
 	WallReader
 	OwnReportReader
+	LogReader
 }
 
 // Tx has every query and every change. Queries see the changes made before
@@ -89,4 +90,5 @@ type Tx interface {
 	RequestWriter
 	WallWriter
 	OwnReportWriter
+	LogWriter
 }

@@ -413,6 +413,11 @@ func (UnimplementedEngine) Phases(context.Context, string) (_ map[int]ScanPhase,
 	return
 }
 
+func (UnimplementedEngine) Log(context.Context, string, int, int) (_ *LiveLog, err error) {
+	err = NotImplemented("Engine.Log")
+	return
+}
+
 func (UnimplementedEngine) FetchHostKey(context.Context, Machine) (_ HostKey, err error) {
 	err = NotImplemented("Engine.FetchHostKey")
 	return
@@ -758,6 +763,97 @@ func (UnimplementedRequests) Answer(context.Context, Principal, string, RequestA
 
 func (UnimplementedRequests) NameOwner(context.Context, Principal, MachineSelection, string) (_ OwnerNamed, err error) {
 	err = NotImplemented("Requests.NameOwner")
+	return
+}
+
+// UnimplementedLogs answers every method of Logs with an error of code
+// not_implemented. Embed it in an implementation.
+type UnimplementedLogs struct{}
+
+var _ Logs = UnimplementedLogs{}
+
+func (UnimplementedLogs) List(context.Context, Principal, LogFilter, Page) (_ LogPage, err error) {
+	err = NotImplemented("Logs.List")
+	return
+}
+
+func (UnimplementedLogs) Groups(context.Context, Principal, LogFilter, LogGroupBy) (_ LogGroups, err error) {
+	err = NotImplemented("Logs.Groups")
+	return
+}
+
+func (UnimplementedLogs) Of(context.Context, Principal, string, int, LogQuery) (_ MachineLog, err error) {
+	err = NotImplemented("Logs.Of")
+	return
+}
+
+func (UnimplementedLogs) Get(context.Context, Principal, string, LogQuery) (_ MachineLog, err error) {
+	err = NotImplemented("Logs.Get")
+	return
+}
+
+func (UnimplementedLogs) Elsewhere(context.Context, Principal, string, int, int) (_ LogElsewhere, err error) {
+	err = NotImplemented("Logs.Elsewhere")
+	return
+}
+
+func (UnimplementedLogs) Compare(context.Context, Principal, string, int) (_ LogComparison, err error) {
+	err = NotImplemented("Logs.Compare")
+	return
+}
+
+func (UnimplementedLogs) Download(context.Context, Principal, string, int, io.Writer) (err error) {
+	err = NotImplemented("Logs.Download")
+	return
+}
+
+func (UnimplementedLogs) Facts(context.Context, Principal, string, int, string, Page) (_ RunFacts, err error) {
+	err = NotImplemented("Logs.Facts")
+	return
+}
+
+func (UnimplementedLogs) DownloadFacts(context.Context, Principal, string, int, io.Writer) (err error) {
+	err = NotImplemented("Logs.DownloadFacts")
+	return
+}
+
+func (UnimplementedLogs) Bundle(context.Context, Principal, string, int, BundleQuery) (_ SupportBundle, err error) {
+	err = NotImplemented("Logs.Bundle")
+	return
+}
+
+func (UnimplementedLogs) WriteBundle(context.Context, Principal, string, int, BundleQuery, io.Writer) (err error) {
+	err = NotImplemented("Logs.WriteBundle")
+	return
+}
+
+func (UnimplementedLogs) Why(context.Context, Principal, string, string) (_ MachineWhy, err error) {
+	err = NotImplemented("Logs.Why")
+	return
+}
+
+func (UnimplementedLogs) WhyAll(context.Context, Principal, string, WhyFilter, Page) (_ WhyOverview, err error) {
+	err = NotImplemented("Logs.WhyAll")
+	return
+}
+
+func (UnimplementedLogs) Settings(context.Context, Principal) (_ LogSettings, err error) {
+	err = NotImplemented("Logs.Settings")
+	return
+}
+
+func (UnimplementedLogs) SetLevel(context.Context, Principal, LogLevel) (_ LogSettings, err error) {
+	err = NotImplemented("Logs.SetLevel")
+	return
+}
+
+func (UnimplementedLogs) Everything(context.Context, Principal, string, int) (_ LogWatch, err error) {
+	err = NotImplemented("Logs.Everything")
+	return
+}
+
+func (UnimplementedLogs) Console(context.Context, Principal, int) (_ ConsoleLog, err error) {
+	err = NotImplemented("Logs.Console")
 	return
 }
 
