@@ -187,6 +187,13 @@ What the drawings promise and the services do not give yet:
 
 Leave a block out rather than showing it empty.
 
-What version 1 has and the drawings do not show yet:
+## 11. The stop of everything
 
-1. The stop of everything (`/stop`, `docs/SCAN_CONTROL.md` 5.6): the button "Stop" in the head of every page for operators at every width, the bar above every page while everything is stopped, and the page with the reason. `design/icons/stop.svg` is there. The templates of version 1 have the words and the behaviour.
+`docs/SCAN_CONTROL.md` 5.6 and 10.4. Drawn on 26 December 2026 with the parts that were there.
+
+| Sample | Address | Template of today | |
+| --- | --- | --- | --- |
+| every page | any | `base.html` | `.to-stop`: the button "Stop" in the head for operators and admins at every width. In a small window it has the word alone, and the menu for the look gives way to it: "Appearance" is in the menu of the account |
+| `stop-bar.html` | any | `base.html` | `.band-top.stopped`: the bar above every page for everybody, with who, when and why. The way to go on is for operators |
+| `stop.html`, `stop-error.html` | `/stop` | `stop.html` | The field for the reason comes first and has the focus. What ends and what stays stand beside it |
+| `stop-on.html` | `/stop` | `stop.html` | Go on, and what the stop has left over |

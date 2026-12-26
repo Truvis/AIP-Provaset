@@ -181,8 +181,12 @@ def keep(path, t):
     for b in BANNED: assert b.lower() not in low, (path, b, low[max(0, low.find(b.lower()) - 100):low.find(b.lower()) + 60])
     ids = re.findall(r'\sid="([^"]+)"', t); twice = {i for i in ids if ids.count(i) > 1}; assert not twice, (path, twice)
     assert path not in PAGES, path; PAGES[path] = t
-def page(w, name, title, body, nav, sub="", palette="harbour", theme="", drawer="", start="start-security.html", me=("J. Hale", "Operator, team Security")):
-    """The frame of every page behind the sign-in."""
+def stop_bar(stopped, lift=True):
+    """The bar above every page while everything is stopped: since when, by whom, why. Operators get the way to go on."""
+    t, who, why = stopped; return f'<aside class="band-top stopped" aria-label="Everything is stopped">{ic("stop")}<p><b>Everything is stopped since {t} by {who}: {why}.</b> No machine is contacted.</p>{btn("Go on", "stop-on.html", "s") if lift else ""}</aside>'
+def page(w, name, title, body, nav, sub="", palette="harbour", theme="", drawer="", start="start-security.html", me=("J. Hale", "Operator, team Security"), stopped=None, lift=True):
+    """The frame of every page behind the sign-in. stopped: (since, who, why) while everything is stopped."""
+    can = me[1].startswith(("Operator", "Admin")); stop = f'<a class="to-stop" href="../500/stop.html" aria-label="Stop everything">{ic("stop")}<span>Stop</span></a>' if can and not stopped else ""; bar_ = stop_bar(stopped, can and lift) if stopped else ""
     cur = ' aria-current="page"'; mine = sum(t["who"] == me[0] for t in w.tasks if t["state"] != "done"); badge = f'<span class="n"><span class="sr">, for you: </span>{mine}</span>' if mine else ""
     def entry(i, t, h, wide=True):
         h = h or start; subs = f'<ul class="subs">{"".join(f"<li><a href={Q}{a}{Q}{cur if s == sub else str()}>{s}</a></li>" for s, a in SUB[i])}</ul>' if i in SUB and i == nav and wide else ""
@@ -190,7 +194,7 @@ def page(w, name, title, body, nav, sub="", palette="harbour", theme="", drawer=
     pins = "".join(f'<li><a href="{h}">{ic(i)}<span>{t}</span><b>{num(n)}</b></a></li>' for t, h, i, n in w.pins)
     rail = f'<nav class="rail" aria-label="Main"><a class="logo" href="{start}" aria-label="Provaset, start page">{LOGO}<span>Provaset</span></a><ul>{"".join(entry(*x) for x in NAV)}</ul><div class="pins"><h2>Pinned views</h2><ul>{pins}</ul></div><ul class="low">{entry("settings", "Settings", "settings.html")}</ul></nav>'
     find = lambda k: f'<form class="find" role="search" action="search.html">{ic("search")}<label class="sr" for="find{k}">Find a machine, a CVE, a package or a person</label><input id="find{k}" type="search" name="q" placeholder="Machine, CVE, package, person" autocomplete="off"{" data-find" if not k else ""}><kbd class="js-only" aria-hidden="true">/</kbd></form>'
-    no = f'<a class="warn" href="{start if "programme" in start else "start-security.html"}#unchecked">{ic("no-read")}<span><b>{len(w.no)} of {w.n}</b> not checked</span></a>' if w.no else f'<span>{ic("check")}<span>All {w.n} machines checked</span></span>'
+    no = f'<a class="warn" href="{start if "programme" in start else "start-security.html"}#unchecked">{ic("no-read")}<span><b>{len(w.no)}<span class="of"> of {w.n}</span></b> not checked</span></a>' if w.no else f'<span>{ic("check")}<span>All {w.n} machines checked</span></span>'
     first = next((t for t, h, _ in VIEWS if h == start), "Security")
     me_ = f'<details class="menu me"><summary class="round">{avatar(me[0], False)}<span class="sr">{me[0]}, your account</span></summary><div class="pop"><p><b>{me[0]}</b><br>{me[1]}</p><a href="account.html">{ic("user")}Account</a><a href="appearance.html">{ic("bright")}Appearance</a><a href="{start}">{ic("start")}Start page: {first}</a><a href="../login-out.html">{ic("lock")}Sign out</a></div></details>'
     tabs = [NAV[0], NAV[1], NAV[5], NAV[3]]; rest = [x for x in NAV if x not in tabs] + [("settings", "Settings", "settings.html")]
@@ -200,8 +204,8 @@ def page(w, name, title, body, nav, sub="", palette="harbour", theme="", drawer=
 <div class="frame">{rail}
 <div class="desk"><header class="top"><a class="logo only-phone" href="{start}" aria-label="Provaset, start page">{LOGO}</a>{find("")}
 <div class="data"><span class="opt">{ic("clock")}<span>Scan today, <b>05:12 UTC</b></span></span>{no}<a class="opt" href="start-security.html#content">{ic("detections")}<span>Content <b>42</b>, 18 hours old</span></a></div>
-<details class="menu only-phone"><summary class="round" aria-label="Search">{ic("search")}</summary><div class="pop wide">{find(2)}</div></details>{looks()}<a class="round" href="for-me.html" aria-label="For me, 3 new">{ic("inbox")}<span class="dotn" aria-hidden="true"></span></a>{me_}</header>
-<main class="sheet" id="main" tabindex="-1">{subnav}{body}</main></div></div>
+<details class="menu only-phone"><summary class="round" aria-label="Search">{ic("search")}</summary><div class="pop wide">{find(2)}</div></details>{stop}{looks()}<a class="round" href="for-me.html" aria-label="For me, 3 new">{ic("inbox")}<span class="dotn" aria-hidden="true"></span></a>{me_}</header>
+<main class="sheet" id="main" tabindex="-1">{bar_}{subnav}{body}</main></div></div>
 {bottom}{drawer}'''
     keep(f"{w.key}/{name}", doc(title, t.replace('"../500/', '"') if w.key == "500" else t, "../", "", palette, theme))
 def views(cur, end=""): return f'<div class="views">{seg([(t, h, i, t == cur) for t, h, i in VIEWS], "Start page for")}<div class="acts">{end}</div></div>'

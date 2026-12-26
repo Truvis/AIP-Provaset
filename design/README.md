@@ -153,6 +153,8 @@ Order: Start, Findings, Fixes, Machines, Scans, Work, Activity, Reports, Detecti
 | `.week7`, `.filet`, `.leaf`, `.rpart` | Days of a schedule, kind of a file, small page, section of a report | |
 | `.qa` | A question of the review | Amber until it is answered |
 | `.oops`, `.band-top` | Page of an error, band above every page | |
+| `.to-stop`, `.band-top.stopped` | Stop of everything: the button in the head, the bar above every page | The bar is amber and hatched like everything that nobody checked. The button is not red: red is for what is proven |
+| `.check`, `.checks` | A box with one word, several in a line | When it has to say what it does, it is a `.way` |
 | `.wall` | Screen in a room | No link |
 | `.a4`, `.cover`, `.about`, `.decide` | A page of a report, in `paper.css` | |
 

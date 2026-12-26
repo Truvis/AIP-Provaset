@@ -1,12 +1,12 @@
 """Writes every page of design/: python3 build.py. Nothing in the pages is typed twice."""
 import os, shutil, sys
 import themes, icons, model, parts, story, findings, finding, cve, start, work, actions, gate, sheets
-import fixes, exceptions, machines, logs, setup_, scans, activity, tasks, detections, reports, paper, settings
+import fixes, exceptions, machines, logs, setup_, scans, stop, activity, tasks, detections, reports, paper, settings
 from intel import INTEL
 OUT = parts.OUT
 def estate(n):
     w = story.tell(model.Estate(n)); findings.pins(w); start.build(w); findings.build(w); work.build(w); actions.build(w)
-    for part in (fixes, exceptions, machines, logs, setup_, scans, activity, tasks, detections, reports, paper, settings): part.build(w)
+    for part in (fixes, exceptions, machines, logs, setup_, scans, stop, activity, tasks, detections, reports, paper, settings): part.build(w)
     # the states of a finding that no list shows first, and the first eight of each list that a finding can come from
     for t in [w.finding("CVE-2024-6387", "bastion-02"), w.finding("CVE-2024-47176", "print-gw-01"), next(f for f in w.f if f["v"] == "banner"), w.finding("CVE-2023-4911", "payments-ledger"), w.finding("CVE-2024-6387", "payments-ledger")] + w.closed + w.accepted: findings.fhref(w, t)
     did = set()
