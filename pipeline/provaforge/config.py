@@ -220,6 +220,7 @@ FEED_HOSTS = (
     "filestore.fortinet.com",
     "psirtapi.global.sonicwall.com",
     "www.virten.net",
+    "services.nvd.nist.gov",
     "cert-portal.siemens.com",
     "www.se.com",
     "psirt.abb.com",

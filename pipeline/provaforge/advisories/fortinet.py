@@ -13,11 +13,11 @@ document has both.
 from __future__ import annotations
 
 import re
-from typing import Iterable, Iterator
+from typing import Any, Iterable, Iterator
 
 from ..cvelist import devices, sentences
 from ..cvelist.schemes import compare, parse
-from . import cvrf, spans
+from . import cvrf, document, spans
 from .document import AFFECTED, Advisory
 from .shelf import Listed
 
@@ -96,7 +96,11 @@ def from_notice(advisory: Advisory, reader: devices.Reader) -> Iterator[tuple[de
                 repair = _about(solution, flaw.cve)
                 if not _MORE.search(repair):
                     good = sentences.good(repair, system.spoken, devices.PRODUCTS["fortinet"])
-                    said.repaired |= devices.good_after(system.scheme, {v for v in good if parse(system.scheme, v)})
+                    good = {v for v in good if parse(system.scheme, v)}
+                    said.repaired |= devices.good_after(system.scheme, good)
+                    if good and system.id == "fortios" and re.search(r"\b(?:and|or) (?:above|later|higher|newer)\b", repair):
+                        top = max((parse(system.scheme, v) or ((),))[0] for v in good)
+                        said.repaired |= {(f"{b}.0", "") for b in devices.FORTIOS if tuple(map(int, b.split("."))) > top}
             if said.listed or said.ranges:
                 yield system, flaw.cve.removeprefix("CVE-"), said
 
@@ -109,6 +113,24 @@ def _parts(text: str, system: devices.System) -> list[str]:
     """The sentences about a system in a note. One without any name of a product says nothing here."""
     products = devices.PRODUCTS["fortinet"]
     return sentences.segments(text, system.spoken, products) if products.search(text) else []
+
+
+def mend(raw: Any) -> Any:
+    """Most CSAF documents of Fortinet name the first good versions by a number that their tree does not have, "FortiOS-7.4.3".
+
+    That is an error in 440 of 445 documents. The number holds the product and the version, so it can be put into the tree.
+    A number of another form stays missing, and then the document is refused as everywhere.
+    """
+    known = set(document.products(raw.get("product_tree")))
+    missing = {
+        i for flaw in raw.get("vulnerabilities") or [] for ids in (flaw.get("product_status") or {}).values() for i in ids if i not in known
+    }  # fmt: skip
+    found = [(i, match) for i in sorted(missing) if (match := re.fullmatch(r"(Forti[A-Za-z]+(?:[- ][A-Za-z0-9]+){0,3}?)-(?:upcoming +)?([0-9]+\.[0-9]+\.[0-9]+)", i))]
+    if not found:
+        return raw
+    branches = [{"category": "product_family", "name": m.group(1), "branches": [{"category": "product_version", "name": m.group(2), "product": {"product_id": i, "name": i}}]} for i, m in found]
+    tree = raw["product_tree"]
+    return {**raw, "product_tree": {**tree, "branches": [*(tree.get("branches") or []), {"category": "vendor", "name": "Fortinet", "branches": branches}]}}
 
 
 def from_csaf(advisory: Advisory, reader: devices.Reader) -> Iterator[tuple[devices.System, str, devices.Said]]:

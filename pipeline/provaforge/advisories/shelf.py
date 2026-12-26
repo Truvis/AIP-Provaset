@@ -90,7 +90,8 @@ class Filled:
 
 def name_of(url: str) -> str:
     """The name of a document on disk: the last two parts of its path. "2026/cve-2026-0257.json" becomes "2026--cve-2026-0257.json"."""
-    parts = [part for part in unquote(urlsplit(url).path).split("/") if part][-2:]
+    asked = re.search(r"[?&]cveId=(CVE-[0-9]{4}-[0-9]{4,})$", url)  # the interface of the NVD
+    parts = [part for part in unquote(urlsplit(url).path).split("/") if part][-2:] if asked is None else ["cves", asked.group(1)]
     name = "--".join(parts)
     if not _NAME.fullmatch(name):
         raise FeedError(f"{url!r} is no usable address of a document")
@@ -270,6 +271,21 @@ class Shelf:
         finally:
             write_json(home / KNOWN, known)
         return done
+
+    def keep(self, publisher: Publisher, listed: Iterable[Listed]) -> int:
+        """Forget the documents that the lists no longer name: the publisher has taken them back. Returns how many.
+
+        A list that has lost more than a tenth of what it had is not believed.
+        """
+        known, names = self._known(publisher.id), {name_of(one.url) for one in listed}
+        gone = known.keys() - names
+        if len(gone) > max(3, len(known) // 10):
+            raise FeedError(f"{publisher.id}: the list names {len(names)} documents, and {len(gone)} of the {len(known)} from before are not among them")
+        for name in gone:
+            (self.directory / publisher.id / f"{name}.gz").unlink(missing_ok=True)
+        if gone:
+            write_json(self.directory / publisher.id / KNOWN, {name: entry for name, entry in known.items() if name not in gone})
+        return len(gone)
 
     def fill_from_archive(self, publisher: Publisher) -> Filled:
         """Fetch the archive as a stream and keep the documents in it. Nothing of the archive itself is written."""

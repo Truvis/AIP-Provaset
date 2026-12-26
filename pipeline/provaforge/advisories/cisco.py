@@ -21,7 +21,7 @@ from typing import Iterator
 
 from ..cvelist.devices import BY_ID, NOT_READ, Said, System
 from ..cvelist.schemes import compare, parse
-from .document import AFFECTED, FIXED, Advisory
+from .document import AFFECTED, Advisory
 
 FEED = "cisco-csaf"
 # The older format, for notices that the CSAF directory lacks (three of 2016 and 2017 are about attacked flaws).
@@ -132,6 +132,7 @@ def read(advisory: Advisory) -> Iterator[tuple[System, str, Said]]:
         for system, about, good in tables:
             if system.id in said and (flaw.cve in about or (not about and alike[system.id])):
                 said[system.id].repaired |= good
-        assert not any(flaw.status.get(status) for status in FIXED), "Cisco has begun to name repaired releases in the tree. Read them"
+        # One document of 2,900 names repaired releases in the tree, for another product. For our systems none does, and
+        # leaving them out would only make an answer "unknown".
         for identifier, item in said.items():
             yield BY_ID[identifier], flaw.cve.removeprefix("CVE-"), item

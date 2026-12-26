@@ -15,7 +15,7 @@ from ..bundles.model import Notes
 from ..cvelist import devices, vmware
 from ..cvelist.schemes import SCHEMES, compare
 from ..util import parse_json
-from . import cisco, cvrf, document, fortinet, paloalto, sonicwall
+from . import cisco, cvrf, document, fortinet, nvd, paloalto, sonicwall
 from .shelf import Shelf
 
 Said = tuple[devices.System, str, devices.Said]
@@ -56,7 +56,7 @@ def _fortinet(shelf: Shelf, reader: devices.Reader, out: Merged) -> Iterator[Sai
         out.documents += 1
         try:
             if url.endswith(".json"):
-                yield from fortinet.from_csaf(document.read(parse_json(raw)), reader)
+                yield from fortinet.from_csaf(document.read(fortinet.mend(parse_json(raw))), reader)
             else:
                 yield from fortinet.from_notice(cvrf.read(raw), reader)
         except ValueError as exc:
@@ -72,8 +72,20 @@ def _sonicwall(shelf: Shelf, reader: devices.Reader, out: Merged) -> Iterator[Sa
             out.unusable.add(str(exc)[:80], url)
 
 
-PUBLISHER = {cisco.FEED: "cisco", paloalto.FEED: "panw", fortinet.FEED: "fortinet", sonicwall.FEED: "sonicwall"}
-_MAKERS = {cisco.FEED: _cisco, paloalto.FEED: _paloalto, fortinet.FEED: _fortinet, sonicwall.FEED: _sonicwall}
+def _nvd(shelf: Shelf, reader: devices.Reader, out: Merged) -> Iterator[Said]:
+    for url, raw in shelf.documents("nvd"):
+        out.documents += 1
+        try:
+            for system, cve, said in nvd.read(parse_json(raw)):
+                old = reader.said[system.id].get(cve)
+                if old is None or not (old.ranges or old.listed):  # only where nobody else names a version
+                    yield system, cve, said
+        except ValueError as exc:
+            out.unusable.add(str(exc)[:80], url)
+
+
+PUBLISHER = {cisco.FEED: "cisco", paloalto.FEED: "panw", fortinet.FEED: "fortinet", sonicwall.FEED: "sonicwall", nvd.FEED: "nvd"}
+_MAKERS = {cisco.FEED: _cisco, paloalto.FEED: _paloalto, fortinet.FEED: _fortinet, sonicwall.FEED: _sonicwall, nvd.FEED: _nvd}  # the NVD last
 
 
 def _edges(*said: devices.Said) -> list[str]:

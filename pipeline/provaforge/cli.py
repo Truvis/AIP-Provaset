@@ -123,6 +123,9 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("--jobs", type=int, default=1, help="processes that read archives (default: 1)")
     q = what.add_parser("about", help="what the lists say about a CVE, with source and licence")
     q.add_argument("cve", nargs="+", metavar="CVE")
+    q = what.add_parser("device", help="flaws of a controller, a building or a medical device in a version that the operator names. Asks nothing of the machine")
+    q.add_argument("name", help="words of the product name, or an order number")
+    q.add_argument("version", help="for example V7.1 SP2")
     q = what.add_parser("next", help="attacked flaws that no detection and no row covers, the most urgent first")
     q.add_argument("--limit", type=int, default=50)
     q.add_argument("--ids", action="store_true", help="print the ids only, one per line")
@@ -285,6 +288,10 @@ def _lists_action(args: argparse.Namespace) -> int:
     if args.what == "about":
         _print([lists.about(cve.strip().upper()) for cve in args.cve])
         return 0
+    if args.what == "device":
+        found = use.device(lists, args.name, args.version)
+        _print(found)
+        return 0 if found["products"] else 1
     if args.what == "next":
         work = use.next_work(lists, use.covered(args.content, args.bundles), max(args.limit, 0))
         if args.ids:

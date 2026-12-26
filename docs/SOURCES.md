@@ -7,8 +7,8 @@ Provaset knows 322 lists, feeds and pages. Every file made from one of them name
 | State | Number | Meaning |
 | --- | --- | --- |
 | **used** | 20 | Its data is in the product |
-| **connected** | 27 | A program reads it. What it gives is not in the product yet |
-| **open** | 266 | Nobody has connected it yet |
+| **connected** | 28 | A program reads it. What it gives is not in the product yet |
+| **open** | 265 | Nobody has connected it yet |
 | **not public** | 2 | Closed: a login, a payment or a block stands before it |
 | **written by another scanner maker** | 7 | Closed: nothing that another scanner maker wrote gets into Provaset |
 
@@ -36,6 +36,7 @@ Provaset knows 322 lists, feeds and pages. Every file made from one of them name
 | [Red Hat pages about single flaws](https://access.redhat.com/security/vulnerabilities/) | Red Hat | evidence for single flaws | [none found at the page](https://access.redhat.com/security/data) | A short quote with the address, never the page | with each advisory |
 | [Security advisories of single GitHub projects](https://github.com/) | the projects | evidence for single flaws | [rights stay with the authors](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service) | A short quote with the address, never the page | with each advisory |
 | [Ubuntu pages about single flaws](https://ubuntu.com/security/cves) | Canonical | evidence for single flaws | [none found at the page](https://ubuntu.com/legal/intellectual-property-policy) | A short quote with the address, never the page | with each advisory |
+| [NVD](https://services.nvd.nist.gov/rest/json/cves/2.0) (connected) | NIST, USA | rows of network systems | [NIST data statement](https://www.nist.gov/open/license) | Name NIST as the source, say what was changed, show the NVD notice | 2 hours |
 | [Vulnrichment (SSVC, CVSS, CWE)](https://github.com/cisagov/vulnrichment) (connected) | CISA, USA | the list "decisions" | [CC0-1.0](https://raw.githubusercontent.com/cisagov/vulnrichment/master/LICENSE) | nothing stated | daily |
 | [Threat Tracking Intel](https://tti.truv.is/) (connected) | TRUV.IS | intel (branch intel) | [cite and link, do not reproduce](https://tti.truv.is/llms.txt) | name the source | daily |
 | [AKS node image notes for Windows and Linux](https://github.com/Azure/AKS/tree/master/vhd-notes) (connected) | Microsoft, Azure/AKS | the list "windows-updates" | [MIT](https://raw.githubusercontent.com/Azure/AKS/HEAD/LICENSE.MD) | Keep the copyright line and the MIT text | Monthly, last commit 2026-12-18 |
@@ -71,7 +72,6 @@ Provaset knows 322 lists, feeds and pages. Every file made from one of them name
 | Source | Publisher | What it brings | Licence |
 | --- | --- | --- | --- |
 | [Global Security Database, UVI](https://osv-vulnerabilities.storage.googleapis.com/GSD/all.zip) | Cloud Security Alliance | Nothing: 2 CVEs in 27,202 records | [CC0-1.0](https://raw.githubusercontent.com/cloudsecurityalliance/gsd-database/main/LICENSE) |
-| [NVD](https://services.nvd.nist.gov/rest/json/cves/2.0) | NIST, USA | CPE names, and versions where the maker has none. | [NIST data statement](https://www.nist.gov/open/license) |
 | [EUVD, European Vulnerability Database](https://euvdservices.enisa.europa.eu/api/dump/cve-euvd-mapping) | ENISA | EUVD numbers for reports to EU customers. No CVE that the CVE List does not have (0 of 434,406) | [own terms](https://www.enisa.europa.eu/about-enisa/legal-notice) |
 | [Vulnerability-Lookup dumps](https://vulnerability.circl.lu/dumps/) | CIRCL, Luxembourg | One place to see every source in one form, also the Chinese and Russian databases that are hard to reach. "Sightings": where a CVE was mentioned | [none found](https://vulnerability.circl.lu/about) |
 

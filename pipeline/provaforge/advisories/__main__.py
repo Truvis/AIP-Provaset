@@ -11,7 +11,7 @@ from pathlib import Path
 from ..bundles.model import FeedError
 from ..cvelist import vmware
 from ..util import PipelineError, utc_now
-from . import cisco, fortinet, sonicwall
+from . import cisco, fortinet, nvd, sonicwall
 from .publishers import PUBLISHERS
 from .shelf import Listed, Shelf, name_of
 
@@ -36,6 +36,8 @@ def _fetch(args: argparse.Namespace) -> int:
             else:
                 if identifier == "fortinet":
                     wanted = fortinet.wanted(first)
+                elif identifier == "nvd":
+                    wanted = nvd.wanted(first, utc_now().strftime("%Y-%m"))
                 elif identifier in _FILES:
                     wanted = [Listed(url, utc_now().date().isoformat()) for url in _FILES[identifier]]
                 else:
@@ -68,7 +70,7 @@ def main(argv: list[str] | None = None) -> int:
     fetch.add_argument("shelf", type=Path, help="directory that keeps the documents")
     fetch.add_argument("publisher", nargs="+", choices=sorted(PUBLISHERS))
     fetch.add_argument("--limit", type=int, help="at most so many documents per publisher in this run")
-    fetch.add_argument("--first", type=Path, help="file with one name of a document per line, without .json: these come first. For Fortinet it is the whole list")
+    fetch.add_argument("--first", type=Path, help="file with one name of a document per line, without .json: these come first. For Fortinet and the NVD it is the whole list, numbers of notices or CVE ids")
     fetch.add_argument("--only-first", action="store_true", help="and nothing else")
     fetch.set_defaults(run=_fetch)
     args = parser.parse_args(argv)

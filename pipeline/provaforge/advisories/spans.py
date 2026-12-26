@@ -15,11 +15,16 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-_ALL = re.compile(r"(?:vers:[a-z]+/)?(?:\*|all|all[ _]versions?|any|vers:all/\*)", re.IGNORECASE)
-_WORDS = re.compile(r"all[ _]versions?[ _]*(?=[<>=])", re.IGNORECASE)
+_ALL = re.compile(r"(?:vers[:.][a-z]+)?/?(?:\*|all|all[ _](?:firmware[ _])?versions?|any|vers:all/\*)", re.IGNORECASE)
+_WORDS = re.compile(r"all(?:[ _]bios|[ _]firmware)?[ _]versions?[ _]*(?=[<>=])", re.IGNORECASE)
 _PART = re.compile(r"\s*(<=|>=|<|>|=)\s*([^<>=|]+?)\s*(?=[<>=|]|$)")
-# A version begins with a number, with one letter in front of it at most. Words such as "serial number" are no version.
-_VERSION = re.compile(r"[A-Za-z]{0,2}[0-9][0-9A-Za-z.()\- +/:]{0,60}")
+# A version begins with a number, with one letter in front of it at most or with one of the words that some makers write
+# there. Other words, such as "serial number", are no version.
+_FRONT = r"(?:(?:FW|SW|HW|SV|VC|UPS|AOS|NMC[0-9]|BIOS|firmware|MX|VX|LX|CPCI85|CPC80|Rev|T)[-_. :]*){0,3}"
+_VERSION = re.compile(rf"{_FRONT}[A-Za-z]{{0,2}}\.?[0-9][0-9A-Za-z.()\- +/:]{{0,60}}", re.IGNORECASE)
+_WORDY = re.compile(r"\b(?:with|without|and|or|to|only|if|when|using|between|before|after|than|running|earlier|later|prior|until|up|through)\b", re.IGNORECASE)
+# "1.0<=1.33" is the way of CERT@VDE and ABB to write "from 1.0 up to 1.33", and "1.04 up to 1.10" that of SICK.
+_FROM_TO = re.compile(r"([^<>=|]*[0-9][^<>=|]*?)\s*(<=|<|\bup to\b|\bto\b)\s*([^<>=|]*[0-9][^<>=|]*)", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -48,7 +53,7 @@ def plain(text: str) -> str | None:
     text = " ".join(text.replace("_", " ").split())
     text = re.sub(r"^(?:version|ver\.?|release|rel\.?|firmware)\s*(?=[vV]?[0-9])", "", text, flags=re.IGNORECASE)
     text = re.sub(r"^[vV]\.?\s?(?=[0-9])", "", text)
-    return text if _VERSION.fullmatch(text) else None
+    return text if _VERSION.fullmatch(text) and not _WORDY.search(text) else None
 
 
 def read(text: str, *, is_range: bool) -> list[Span] | None:
@@ -57,6 +62,10 @@ def read(text: str, *, is_range: bool) -> list[Span] | None:
     if _ALL.fullmatch(text):
         return [ALL]
     body = _WORDS.sub("", re.sub(r"^vers:[a-z]+/", "", text))
+    body = re.sub(r"(?:\s|_)+and(?:\s|_)+(?=[<>=])|\s*[&,]\s*(?=[<>=])", "|", body)  # ">= V3.1.39 and < V3.3.46", ">=1.23&<=1.47"
+    if match := _FROM_TO.fullmatch(body):
+        low, high = plain(match.group(1)), plain(match.group(3))
+        return [Span(low, high, True, match.group(2) != "<")] if low and high else None
     if text.startswith("vers:") and re.fullmatch(r"[^<>=|]+(?:\|[^<>=|]+)+", body):  # "vers:intdot/1.0.0|1.0.1": two single versions
         single = [plain(part) for part in body.split("|")]
         return None if None in single else [Span(v, v, True, True) for v in single if v]

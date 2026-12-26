@@ -104,8 +104,16 @@ sources:
     trap: Since April 2026 only a part of the CVEs gets one
     update: 2 hours
     fetch:
-      how: modified feed every 2 hours, 5 requests in 30 s
-    state: open
+      how: one request per attacked flaw for which no other source names a version, once a month, 6.5 s apart
+      from:
+      - https://services.nvd.nist.gov/rest/json/cves/2.0
+    state: connected
+    used_by: [rows of network systems]
+    feeds: [nvd]
+    check:
+      address: https://services.nvd.nist.gov/rest/json/cves/2.0
+      form: json
+      has: ['"NVD_CVE"']
 
   - id: overrides
     name: NVD data overrides

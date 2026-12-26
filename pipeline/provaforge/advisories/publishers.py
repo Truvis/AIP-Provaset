@@ -24,6 +24,7 @@ PUBLISHERS: dict[str, Publisher] = {
         Publisher("panw", ("https://security.paloaltonetworks.com/.well-known/csaf/changes.csv",), address=paloalto.address, by_day=True),
         Publisher("fortinet", ()),  # see fortinet.py: the documents are named by the CVE List
         Publisher("sonicwall", ()),  # one answer with every notice (sonicwall.py)
+        Publisher("nvd", (), pause=6.5),  # attacked flaws without a version in any other source (nvd.py). Five requests in 30 s are allowed
         Publisher("virten", ()),  # two files: names and builds of the releases of VMware (cvelist/vmware.py)
         # Industrial and medical
         Publisher("cisaot", (), archive=_GITHUB + "cisagov/CSAF/tar.gz/refs/heads/develop", inside=r"csaf_files/OT/white/[0-9]{4}/[^/]+\.json"),

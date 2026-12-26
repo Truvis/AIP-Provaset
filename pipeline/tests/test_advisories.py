@@ -16,7 +16,7 @@ from typing import Any, Callable
 import httpx
 import pytest
 
-from provaforge.advisories import cisco, cvrf, document, fortinet, network, paloalto, sonicwall, spans
+from provaforge.advisories import cisco, cvrf, document, fortinet, network, nvd, paloalto, sonicwall, spans
 from provaforge.advisories.publishers import PUBLISHERS
 from provaforge.advisories.shelf import Listed, Shelf, name_of, read_changes, read_feed
 from provaforge.advisories.spans import ALL, Span
@@ -336,7 +336,10 @@ def test_the_sentences_of_an_old_notice() -> None:
     # Letter by letter the note of FG-IR-18-384. The line breaks were lost at the maker.
     affected = "FortiOS 6.0 - 6.0.0 to 6.0.4FortiOS 5.6 - 5.6.3 to 5.6.7FortiOS 5.4 - 5.4.6 to 5.4.12(other branches and versions than above are not impacted)ONLY if the SSL VPN service is enabled."
     line = from_fortinet(notice(affected, "Upgrade to FortiOS 5.4.13, 5.6.8, 6.0.5 or 6.2.0 and above.Workarounds:As a temporary solution"))
-    assert answers(line, "fortios", "6.0.4", "6.0.5", "5.6.2", "5.6.3", "5.6.7", "5.6.8", "5.4.13", "6.2.0", "6.4.1") == [AFFECTED, GOOD, UNKNOWN, AFFECTED, AFFECTED, GOOD, GOOD, GOOD, UNKNOWN]
+    assert answers(line, "fortios", "6.0.4", "6.0.5", "5.6.2", "5.6.3", "5.6.7", "5.6.8", "5.4.13", "6.2.0", "6.4.1") == [AFFECTED, GOOD, UNKNOWN, AFFECTED, AFFECTED, GOOD, GOOD, GOOD, GOOD]
+    # "6.2.0 and above" is about every later branch. Without these words the newer branches are unknown.
+    line = from_fortinet(notice(affected, "Upgrade to FortiOS 5.4.13, 5.6.8 or 6.0.5."))
+    assert answers(line, "fortios", "6.0.5", "6.2.0", "7.4.1") == [GOOD, UNKNOWN, UNKNOWN]
 
 
 @pytest.mark.parametrize("affected, solution, want", [
@@ -383,6 +386,16 @@ def test_the_csaf_document_of_fortinet() -> None:
         reader.merge(system, cve, said, fortinet.FEED)
     line = reader.line(devices.BY_ID["fortios"])
     assert answers(line, "fortios", "7.4.2", "7.4.3", "7.2.6", "7.2.7", "7.0.99", "7.6.0") == [AFFECTED, GOOD, AFFECTED, UNKNOWN, AFFECTED, UNKNOWN]
+    # In most documents the tree lacks the good versions. Their number says which ones they are.
+    odd = csaf([], flaw(known_not_affected=["FortiWeb-upcoming  7.2.13", "FortiAnalyzer-BigData-7.4.1"]))
+    assert [(p.name, p.version) for p in document.read(fortinet.mend(odd)).flaws[0].status["known_not_affected"]] == [("FortiWeb", "7.2.13"), ("FortiAnalyzer-BigData", "7.4.1")]
+    broken = csaf([branch("vendor", "Fortinet", branch("product_family", "FortiOS", branch("product_version_range", "FortiOS/>=7.4.0|<=7.4.2", id="0")))], flaw(known_affected=["0"], known_not_affected=["FortiOS-7.4.3"]))
+    with pytest.raises(ValueError):
+        document.read(broken)
+    ((_, _, said),) = fortinet.from_csaf(document.read(fortinet.mend(broken)), devices.Reader())
+    assert said.ranges == {("7.4.0", "7.4.3")} and said.repaired == {("7.4.3", "")}
+    with pytest.raises(ValueError):
+        document.read(fortinet.mend(csaf([], flaw(known_affected=["P-1"]))))
     raw = notice("", versions=("FortiOS-7.4.2",))
     assert from_fortinet(raw)["listed"] == {"7.4.2": [SHORT]}
     assert fortinet.csaf_wanted([("x", raw), ("y", notice("", versions=("FortiFone-1.0.0",))), ("z.json", b"{}")]) == [fortinet.csaf_address(cvrf.read(raw))]
@@ -448,6 +461,41 @@ def test_patterns_that_are_not_used() -> None:
     unusable = Notes()
     ((_, _, found),) = sonicwall.read([{"advisory_id": "1", "cve": CVE, "patterns": [{"name": "SonicOS Gen7 Platform", "pattern": r"^(?:7\.0\.0-\d+|7\.0\.1-(?:[0-9]|1\d)|7\.0\.1-20|7\.0\.1-5\d)$"}]}], unusable)
     assert ("7.0.0-0", "7.0.1-21") in found.ranges and ("7.0.1-21", "") not in found.repaired
+
+
+# --- the NVD ----------------------------------------------------------------------------------
+
+
+def nvd_answer(*matches: tuple[str, dict[str, str]]) -> dict[str, Any]:
+    found = [{"vulnerable": True, "criteria": f"cpe:2.3:{name}", **more} for name, more in matches]
+    return {"format": "NVD_CVE", "vulnerabilities": [{"cve": {"id": CVE, "configurations": [{"nodes": [{"cpeMatch": found}]}]}}]}
+
+
+def test_the_nvd_only_says_affected() -> None:
+    def line(system: str, *matches: tuple[str, dict[str, str]]) -> dict[str, Any]:
+        reader = devices.Reader()
+        for found, cve, said in nvd.read(nvd_answer(*matches)):
+            assert not said.repaired and said.open
+            reader.merge(found, cve, said, nvd.FEED)
+        return reader.line(devices.BY_ID[system])
+
+    # CVE-2023-46805: HackerOne calls 9.1R17 good.
+    gate = line("ivanti-connect-secure", ("a:ivanti:connect_secure:9.1:r17.2:*:*:*:*:*:*", {}), ("a:ivanti:connect_secure:9.0:*:*:*:*:*:*:*", {}), ("a:pulsesecure:pulse_connect_secure:22.1:r6:*:*:*:*:*:*", {}))
+    assert answers(gate, "ivanti", "9.1R17.2", "9.1R17.3", "9.0R4", "22.1R6", "22.7R2.4") == [AFFECTED, UNKNOWN, AFFECTED, AFFECTED, UNKNOWN]
+    adc = "o:citrix:application_delivery_controller_firmware:*:*:*:*:{}:*:*:*"
+    first = {"versionStartIncluding": "12.1", "versionEndExcluding": "12.1-65.25"}
+    line_ = line("netscaler", (adc.format("*"), first), (adc.format("fips"), {**first, "versionEndExcluding": "12.1-55.291"}), ("o:citrix:sd-wan_wanop:*:*:*:*:*:*:*:*", {"versionEndExcluding": "10.2.7"}))
+    assert answers(line_, "netscaler", "12.1-65.24", "12.1-65.25", "12.1-55.290 FIPS", "12.1-55.291 FIPS") == [AFFECTED, UNKNOWN, AFFECTED, UNKNOWN]
+    phones = line("ivanti-epmm", ("a:ivanti:endpoint_manager_mobile:*:*:*:*:*:*:*:*", {"versionStartIncluding": "11.10", "versionEndExcluding": "11.10.0.2"}), ("a:mobileiron:core:*:*:*:*:*:*:*:*", {"versionEndExcluding": "10.3.0.4"}))
+    assert answers(phones, "ivanti", "11.10.0.1", "11.10.0.2", "10.3.0.3", "10.2.0.1") == [AFFECTED, UNKNOWN, AFFECTED, UNKNOWN]
+    assert line("ivanti-connect-secure", ("a:ivanti:connect_secure:*:*:*:*:*:*:*:*", {"versionEndIncluding": "9.0"})) == {"package": "ivanti-connect-secure"}
+    # CVE-2019-19781: "13.0" is a whole branch, the repaired builds included.
+    assert line("netscaler", ("o:citrix:application_delivery_controller_firmware:13.0:*:*:*:*:*:*:*", {})) == {"package": "netscaler"}
+    for bad in ({}, [], {"vulnerabilities": [{}]}, {"vulnerabilities": [{"cve": {"id": CVE, "configurations": [{"negate": True, "nodes": []}]}}]}):
+        with pytest.raises(ValueError):
+            list(nvd.read(bad))
+    assert [one.url for one in nvd.wanted(["cve-2099-0001", " CVE-2099-0001", "x"], "2026-12")] == ["https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2099-0001"]
+    assert name_of(nvd.API_URL.format(cve=CVE)) == f"cves--{CVE}"
 
 
 # --- both together ---------------------------------------------------------------------------

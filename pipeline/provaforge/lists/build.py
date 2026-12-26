@@ -22,16 +22,18 @@ import tempfile
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Iterable
 
 from .. import config, register, schemas
+from ..advisories.publishers import INDUSTRIAL, PUBLISHERS
+from ..advisories.shelf import Shelf
 from ..bundles import files, report as bundle_report
 from ..bundles.build import CLOCK_SKEW
 from ..bundles.download import Downloads
 from ..bundles.model import FeedError
 from ..sourcecheck import says
-from ..util import PipelineError, info, loud_warning, parse_json, parse_rfc3339, pretty_json, read_json, rfc3339, sha256_hex, utc_now
-from . import attacked, flaws, numbers, settings, support, windows
+from ..util import PipelineError, host_of, info, loud_warning, parse_json, parse_rfc3339, pretty_json, read_json, rfc3339, sha256_hex, utc_now
+from . import attacked, flaws, industrial, numbers, settings, support, windows
 from .model import FORMAT, Made
 
 MANIFEST, REPORT = "manifest.json", "report.md"
@@ -60,6 +62,30 @@ class Sources:
         info(f"{identifier}: {url}, {stored.size} bytes, last changed {stored.time}")
         return self._downloads.path(stored)
 
+    def notices(self, identifier: str) -> Iterable[tuple[str, bytes]]:
+        """Every document of a publisher. What is new is fetched first, one after the other, and all of them stay beside the downloads.
+
+        The first run takes as many seconds as there are documents. A publisher that refuses, or one whose documents
+        did not all come, stops the list: half of the notices would look like a product without flaws.
+        """
+        d, publisher = self._downloads, PUBLISHERS[identifier]
+        shelf = Shelf(d.directory / "notices", policy=d._policy, offline=d._offline, transport=d._transport, sleep=d._sleep, clock=d._clock)
+        try:
+            if not d._offline:
+                if publisher.archive:
+                    done = shelf.fill_from_archive(publisher)
+                else:
+                    listed = shelf.listed(publisher)
+                    shelf.keep(publisher, listed)
+                    done = shelf.fill(publisher, listed)
+                if done.stopped or done.left:
+                    raise FeedError(f"{identifier}: {done.new} new documents, {done.left} are missing. {done.stopped}")
+                info(f"{identifier}: {done.listed} documents, {done.new} new")
+        finally:
+            shelf.close()
+        self.saw(identifier, shelf.time(identifier) or rfc3339(self._now))
+        return shelf.documents(identifier)
+
     def saw(self, identifier: str, time: str) -> None:
         given = parse_rfc3339(time)
         if given > self._now + CLOCK_SKEW:
@@ -69,6 +95,8 @@ class Sources:
     def notice(self, identifier: str) -> tuple[bytes | None, str]:
         """(the page with the terms, what is new about it). It lies beside the data when the licence asks for that, and stops nothing."""
         licence = self._known.get(identifier).data["licence"]
+        if not self._downloads._policy.allows_feed(host_of(licence["address"])):
+            return None, ""  # the terms stand on another site of the publisher, which no program asks. The register has the sentence
         try:
             raw = self._downloads.path(self._downloads.get(licence["address"], MAX_LICENCE_BYTES)).read_bytes()
         except FeedError as exc:
@@ -124,6 +152,10 @@ LISTS: dict[str, Spec] = {
     ),
     "libraries": Spec("Flawed versions of packages that applications bring along", ("ghsa",), 12_000, _osv(flaws.GITHUB, "ghsa")),
     "malicious-packages": Spec("Packages that are malware themselves", ("mal",), 200_000, _osv(flaws.MALWARE, "mal")),
+    "industrial": Spec(
+        "Flaws of controllers, building technology, plant software and medical devices, by maker, product and version", INDUSTRIAL, 10_000,
+        lambda s, jobs: industrial.read({identifier: s.notices(identifier) for identifier in INDUSTRIAL}),
+    ),
     "ports": Spec(
         "What a port and an mDNS name are reserved for", ("iana-ports",), 10_000,
         lambda s, jobs: numbers.read_ports(s.get("iana-ports", _IANA + "service-names-port-numbers/service-names-port-numbers.csv", config.MAX_NUMBERS_BYTES)),

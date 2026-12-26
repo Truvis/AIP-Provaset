@@ -23,7 +23,7 @@
       "properties": {
         "kind": {"const": "list"},
         "schema_version": {"const": "1.0"},
-        "list": {"enum": ["end-of-support", "attacked", "decisions", "windows-updates", "server-software", "libraries", "malicious-packages", "ports", "enterprise-numbers", "algorithms", "settings-windows", "settings-linux"]},
+        "list": {"enum": ["end-of-support", "attacked", "decisions", "windows-updates", "server-software", "libraries", "malicious-packages", "industrial", "ports", "enterprise-numbers", "algorithms", "settings-windows", "settings-linux"]},
         "about": {"$ref": "#/$defs/line"},
         "sources": {
           "type": "array",
@@ -183,6 +183,54 @@
         "every_version": {"const": true},
         "versions": {"$ref": "#/$defs/versions"},
         "ranges": {"$ref": "#/$defs/ranges"}
+      }
+    },
+    "industrial": {
+      "description": "One line per product. The versions are written as the maker writes them, without the V in front.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "vendor", "product", "flaws"],
+      "properties": {
+        "id": {"description": "Maker and product in lower case, with \" / \" between them.", "$ref": "#/$defs/line"},
+        "vendor": {"$ref": "#/$defs/line"},
+        "product": {"$ref": "#/$defs/line"},
+        "models": {"description": "Order numbers.", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/line"}},
+        "flaws": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["cve", "notice", "by"],
+            "anyOf": [{"required": ["affected"]}, {"required": ["conditions"]}],
+            "properties": {
+              "cve": {"$ref": "#/$defs/cves"},
+              "affected": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "minProperties": 1,
+                  "properties": {
+                    "all": {"const": true},
+                    "only": {"$ref": "#/$defs/line"},
+                    "from": {"$ref": "#/$defs/line"},
+                    "after": {"$ref": "#/$defs/line"},
+                    "below": {"description": "The first repaired version.", "$ref": "#/$defs/line"},
+                    "to": {"description": "The last affected version.", "$ref": "#/$defs/line"}
+                  }
+                }
+              },
+              "conditions": {"description": "Words of the notice that are no version. Then the answer is unknown.", "type": "array", "minItems": 1, "items": {"$ref": "#/$defs/line"}},
+              "repair": {"type": "array", "minItems": 1, "items": {"enum": ["update", "none planned", "none yet"]}},
+              "notice": {"$ref": "#/$defs/line"},
+              "url": {"$ref": "#/$defs/web"},
+              "changed": {"$ref": "#/$defs/day"},
+              "by": {"description": "The source that is believed: the maker where it speaks, else CISA.", "$ref": "#/$defs/source_id"}
+            }
+          }
+        }
       }
     },
     "ports": {

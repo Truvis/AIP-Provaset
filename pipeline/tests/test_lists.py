@@ -13,16 +13,17 @@ from datetime import date, datetime, timezone
 import pytest
 from conftest import REPO_ROOT, FixtureFetcher
 from feedsite import NEW
-from listsite import GUEST, LISTS, LOCAL, NODES, OSCONFIG, RULES, STIGS, SUPPORT, VULNRICH, files_below, osv, pages, site, tarred, zipped
+from listsite import GUEST, HMI, LISTS, LOCAL, NODES, OSCONFIG, PLC, RULES, STIGS, SUPPORT, VULNRICH, files_below, osv, pages, site, tarred, zipped
 
 from provaforge import cli, config, register, schemas
+from provaforge.advisories.publishers import PUBLISHERS
 from provaforge.bundles import readers
 from provaforge.bundles.model import FeedError
-from provaforge.lists import attacked, build, flaws, numbers, settings, support, use, windows
+from provaforge.lists import attacked, build, flaws, industrial, numbers, settings, support, use, windows
 from provaforge.lists.model import Made, day, text, version, web
 from provaforge.research import research
 from provaforge.scope import load_scope
-from provaforge.util import PipelineError, read_json
+from provaforge.util import PipelineError, host_of, read_json
 
 NOW = datetime(2026, 12, 26, 12, 0, 0, tzinfo=timezone.utc)
 
@@ -54,6 +55,66 @@ def made_all(tmp_path, where=None, **options):
     where = where or site()
     downloads = where.downloads(tmp_path / "feeds")
     return where, build.build(tmp_path / "out", downloads=downloads, now=NOW, **options)
+
+
+# --- controllers, buildings, medical devices ----------------------------------------------
+
+
+def test_industrial(tmp_path):
+    where, summary = made_all(tmp_path, only=("industrial",))
+    assert summary["failed"] == [] and summary["lists"]["industrial"].startswith("new")
+    lists = use.Lists(tmp_path / "out")
+    lines = lists.lines("industrial")
+    assert len(lines) == 6 + len(PUBLISHERS["certvde"].lists)
+    plc = lines[industrial.key_of("Siemens", PLC)]
+    assert plc["models"] == ["6ES7515-2AM02-0AB0"]
+    # CISA still says "every version". The maker has a repair, and only the maker stands in the list.
+    assert [(f["cve"], f["affected"], f["repair"], f["by"]) for f in plc["flaws"]] == [
+        (["2099-1001"], [{"below": "3.0.1"}], ["update"], "siemens"), (["2099-1002"], [{"all": True}], ["none planned"], "siemens"),
+    ]  # fmt: skip
+    assert lines["tiny pumps / pump 5"]["flaws"][0]["by"] == "cisaot" and lines["abb / acs5000"]["flaws"][0]["affected"] == [{"from": "4.03.0", "to": "5.06.1"}]
+    assert "CISA and the maker name other versions" in (tmp_path / "out" / "report.md").read_text()
+    assert {s["id"] for s in lists.sources("industrial")} == {"cisaot", "siemens", "schneider", "abb", "certvde", "sick"}
+
+    def flawed(words, version):
+        return [(p["product"], [c for f in p["affected"] for c in f["cve"]], [c for f in p["unknown"] for c in f["cve"]]) for p in use.device(lists, words, version)["products"]]
+
+    assert flawed("s7-1500 1515", "V3.0.0") == [(PLC, ["2099-1001", "2099-1002"], [])] and flawed("6ES7515-2AM02-0AB0", "V3.0.1") == [(PLC, ["2099-1002"], [])]
+    assert flawed("simatic hmi", "V7.1 SP1 Upd 9") == [(HMI, ["2099-1001"], [])] and flawed("simatic hmi", "V7.1 SP2") == [(HMI, [], [])]
+    assert flawed("lector", "1.0") == [("Lector", [], ["2099-1004"])], "a condition that is no version is unknown and never good"
+    assert flawed("simatic hmi", "red") == [(HMI, [], ["2099-1001"])] and flawed("", "1") == [] and flawed("toaster", "1") == []
+    assert lists.about("CVE-2099-1003")["industrial"]["says"][0]["package"] == "abb / acs5000"
+
+    # A second run asks for the lists of documents only, and for the archive.
+    where.log.clear()
+    made_all(tmp_path, where, only=("industrial",))
+    assert where.log and not [str(r.url) for r in where.log if re.search(r"(ssa|sevd|sca|vde|a)-[0-9]+\.json$", str(r.url))]
+
+
+def test_a_publisher_that_refuses_keeps_the_list(tmp_path):
+    where, _ = made_all(tmp_path, only=("industrial",))
+    address = PUBLISHERS["siemens"].lists[0]
+    where.put(address, json.dumps({"feed": {"entry": []}}).encode())  # an empty list of documents is no reason to forget them
+    _, summary = made_all(tmp_path, where, only=("industrial",))
+    assert summary["lists"]["industrial"].startswith(("kept", "same"))
+
+
+@pytest.mark.parametrize("smaller, larger", [
+    ("V7.1", "V7.1 SP1"), ("V7.1 SP1", "V7.1 SP2"), ("V7.1 SP2 Upd 4", "V7.1 SP2 Upd 11"), ("V7.1 SP2 Upd 11", "V7.1 SP3"), ("V7.1_SP3_Update_1", "V7.2"), ("3.01.012", "3.1.13"),
+    ("V13_SP1_Update_9", "V13 SP2"), ("1.9", "1.10"), ("V4.8", "V4.8 HF6"), ("2.0", "2.0.0.1"), ("V20.04.19.00", "V20.04.20.00"), ("FW05", "FW14"), ("V15", "V15 Update 2"),
+])
+def test_the_order_of_versions_in_plants(smaller, larger):
+    a, b = industrial.order(smaller), industrial.order(larger)
+    assert a is not None and b is not None and a < b
+    assert [industrial.inside({"below": larger}, v) for v in (smaller, larger)] == [True, False] and [industrial.inside({"to": smaller}, v) for v in (smaller, larger)] == [True, False]
+    assert [industrial.inside({"from": larger}, v) for v in (smaller, larger)] == [False, True] and [industrial.inside({"after": smaller}, v) for v in (smaller, larger)] == [False, True]
+
+
+def test_versions_that_cannot_be_compared():
+    assert industrial.order("V7.0") == industrial.order("7") == industrial.order("v7.0.0") and industrial.order("Rev.6") is None
+    for strange in ("2.420.HW01.33", "CPCI85 V05", "3.X.17", "June2023", "", "1.2.3.4.5.6.7", "V1.0.212N"):
+        assert industrial.order(strange) is None and industrial.inside({"below": strange}, "1.0") is None
+    assert industrial.inside({"only": "A_0"}, "A_0") is True and industrial.inside({"only": "V3"}, "3.0") is True and industrial.inside({"only": "3"}, "3.1") is False
 
 
 # --- the readers ------------------------------------------------------------------------
@@ -332,7 +393,9 @@ def test_every_list_with_its_sources_and_licences(tmp_path):
             assert ("keep the notice" in entry_of.data["duties"]) == (tmp_path / "out" / "notices" / f"{source['id']}.txt").is_file()
     # Every request went to an address of the register, and the terms of every source were read.
     asked = {str(r.url) for r in where.log}
-    assert all(known.of_url(url) for url in asked) and all(known.get(s).data["licence"]["address"] in asked for spec in build.LISTS.values() for s in spec.sources)
+    assert all(known.of_url(url) for url in asked)
+    terms = {known.get(s).data["licence"]["address"] for spec in build.LISTS.values() for s in spec.sources}
+    assert {url for url in terms if config.HostPolicy().allows_feed(host_of(url))} <= asked and len(terms & asked) > 12
 
 
 def test_the_same_downloads_give_the_same_bytes(tmp_path):

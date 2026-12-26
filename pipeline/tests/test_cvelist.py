@@ -408,6 +408,10 @@ def test_several_ends_in_one_field_of_panos() -> None:
     good = [{"at": at, "status": "unaffected"} for at in ("12.1.7", "12.1.4-h6")]
     item = line("panos", "PAN-OS", [{"version": "12.1.0", "lessThan": "12.1.7, 12.1.4-h6", "status": "affected", "changes": good}], "palo_alto")
     assert said(item, "panos", "12.1.4-h5", "12.1.4-h6", "12.1.5", "12.1.6-h9", "12.1.7") == "anaan"
+    # Old records have no default and name good branches one by one.
+    versions = [{"version": "8.0", "lessThan": "8.0.19", "status": "affected"}, {"version": "9.0 All", "status": "unaffected"}, {"version": "8.1.8", "lessThan": "8.1*", "status": "unaffected"}, {"version": "7.1.*", "status": "unaffected"}]
+    item = line("panos", "PAN-OS", versions, "palo_alto", None)
+    assert said(item, "panos", "8.0.18", "8.0.19", "9.0.3", "8.1.7", "8.1.8", "7.1.1", "10.2.4") == "annunnu"
     item = line("panos", "PAN-OS", [{"version": "9.0.10", "lessThan": "9.0*", "status": "affected", "changes": [{"at": "9.0.15", "status": "unaffected"}]}], "palo_alto")
     assert said(item, "panos", "9.0.9", "9.0.10", "9.0.14", "9.0.15") == "naan"
 

@@ -87,6 +87,9 @@ def _fortinet(name: str, *more: str) -> System:
 _MODULES = r"ltm|aam|afm|analytics|apm|asm|avr|dns|edge gateway|fps|gtm|link controller|pem|psm|websafe|webaccelerator|wom|wam|advanced waf|all modules|and"
 
 
+# The branches of FortiOS. "Upgrade to 6.2.0 and above" speaks about every later one.
+FORTIOS = ("5.0", "5.2", "5.4", "5.6", "6.0", "6.2", "6.4", "7.0", "7.2", "7.4", "7.6", "8.0")
+
 SYSTEMS = (
     System("fortios", ("fortinet",), ("fortios", "fortinet fortios", "fortigate", "fortinet fortigate"), "fortios", word=r"\bfortios\b(?!-)|\bfortigate\b", spoken=("fortios", "fortigate"), end_is_open=True),
     *map(_fortinet, ("FortiProxy", "FortiWeb", "FortiManager", "FortiAnalyzer", "FortiMail", "FortiSandbox", "FortiVoice", "FortiRecorder", "FortiSwitchManager", "FortiPAM", "FortiADC", "FortiAuthenticator")),
@@ -369,8 +372,8 @@ class Reader:
             if not isinstance(version, dict):
                 version = {}
             if version.get("status") == "unaffected":
-                if default != "unaffected" and version.get("lessThan") == "*" and parse(system.scheme, text(version.get("version"))) is not None:
-                    said.repaired.add((text(version["version"]), ""))
+                if default != "unaffected" and (good := _good_line(system.scheme, version)):
+                    said.repaired.add((good, ""))
                 continue  # what is not named as affected is covered by the default
             self.versions[system.id] += 1
             try:
@@ -674,6 +677,16 @@ _OLDER = {
     "sma1000": r"(?:SMA ?1000)?\s*({V})(?:\s*\(platform-hotfix\))?(?:\s*(and (?:earlier|older|below)(?: versions?)?))?\.?",
     "gaia": r"(?:Check Point )?({V})(?: \(EOS\))?(?: with Jumbo Hot[Ff]ix (?:Accumulator )?(Take [0-9]+)(?: (?:or|and) (?:below|lower|earlier))?)?\.?",
 }
+
+
+def _good_line(scheme: str, version: dict[str, Any]) -> str:
+    """From where on a line is good, when a record says so by name: "10.1 All", "10.1.*", "8.1.1 up to 8.1*" and "17.0.0 up to *". Else ""."""
+    start, below = text(version.get("version")), text(version.get("lessThan"))
+    if match := re.fullmatch(r"([0-9]{1,2}\.[0-9]{1,2})(?: All|\.\*)", start):
+        start = _BRANCHES[scheme].format(*match.group(1).split(".")) if scheme in _BRANCHES and not below else ""
+    elif below != "*" and not (below.endswith("*") and re.match(re.escape(below.rstrip(".*")) + r"(?![0-9])", start)):
+        return ""
+    return start if start and parse(scheme, start) is not None else ""
 
 
 def _inside(scheme: str, version: str, start: str, below: str) -> bool:
