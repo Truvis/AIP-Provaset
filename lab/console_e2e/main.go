@@ -208,6 +208,8 @@ func (r *run) steps(binary, scratch string, race bool) {
 		{"stop everything in the middle of a scan, start again, and go on", r.stopAll},
 		{"back up while it runs, lose the data, restore", r.backup},
 		{"replace the master key", r.rotate},
+		{"ask a web server that hides its version: not decided, and not clean", r.silentServer},
+		{"remove sshd while it runs: its finding stays open until it is stopped", r.removed},
 		{"look for secrets in everything that the console sent, logged and stored", r.leaks},
 	} {
 		begin := time.Now()
@@ -811,6 +813,39 @@ func (r *run) rotate() {
 	r.c.start()
 	check(text(r.checkAgain(r.stays), "state") == "completed", "the key does not open the machine after the rotation")
 	r.secrets = append(r.secrets, base64.StdEncoding.EncodeToString(fresh), string(fresh))
+}
+
+// silentServer asks the program itself, on the address that the machines of the
+// lab know as their gateway: an nginx with server_tokens off.
+func (r *run) silentServer() {
+	ln, err := net.Listen("tcp", r.l.prefix+"1:0")
+	if err != nil {
+		stop("%v", err)
+	}
+	server := &http.Server{ReadHeaderTimeout: 10 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.Header().Set("Server", "nginx") })}
+	go server.Serve(ln)
+	defer server.Close()
+	id := text(r.api.call("POST", "/api/v1/machines", map[string]any{"kind": "web", "name": "shop", "url": "http://" + ln.Addr().String()}, 201), "id")
+	scan := r.checkAgain(&machine{id: id})
+	m := r.api.get("/api/v1/machines/" + id)
+	check(text(scan, "state") == "completed" && text(m, "version_state") == "undecided" && text(m, "last_error") == "", "a server that hides its version: %v", m)
+	page := r.admin.page("/machines/"+id, "Not decided. The server shows no version that a detection could compare, so nothing could be decided.")
+	check(!strings.Contains(page.text, "Nothing open."), "the page calls it clean: %s", page.text)
+	r.admin.page("/", "1 web address shows no version that every detection could compare")
+}
+
+// removed takes the package away and leaves the server: in a container nothing
+// stops it. The scan then logs in through the very program that is said to be gone.
+func (r *run) removed() {
+	before := r.finding(r.stays)
+	check(text(before, "state") == "open", "the finding before: %v", before)
+	r.stays.sh("dpkg --purge --force-all openssh-server openssh-sftp-server openssh-client >/dev/null 2>&1; test ! -e /usr/sbin/sshd")
+	scan := r.checkAgain(r.stays)
+	check(text(scan, "state") == "completed", "the scan through a removed server: %v", scan)
+	f := r.finding(r.stays)
+	check(text(f, "id") == text(before, "id") && text(f, "state") == "open" && text(f, "verdict") == "version_unknown" && text(f, "fix.kind") == "stop", "a server without its package: %v", f)
+	r.admin.page("/findings/"+text(f, "id"), "The package was removed, and the old program still runs. Stop it.")
+	r.admin.page("/machines/"+r.stays.id, "No package of it is installed any more, and it still runs: sshd.")
 }
 
 func (r *run) leaks() {

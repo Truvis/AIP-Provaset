@@ -686,7 +686,7 @@ func TestMachinesWithVersionGaps(t *testing.T) {
 		return nil
 	})
 	const tail = "The version data does not cover 5 checked machines in full: for 2 there is none, the packages of 1 could not be read, 2 get no security fixes any more. Flaws can be missing there. " +
-		"1 web address shows no version that every detection could compare, so its flaws are not known. On 1 machine a program runs since before its update, so the old code is still there."
+		"1 web address shows no version that every detection could compare, so its flaws are not known. On 1 machine a program runs since before its update or removal, so the old code is still there."
 	for _, typ := range []core.ReportType{core.ReportExecutive, core.ReportTechnical, core.ReportRemediation, core.ReportCoverage} {
 		r := b.make(t, core.ReportDefinition{Type: typ})
 		doc := b.document(t, r)

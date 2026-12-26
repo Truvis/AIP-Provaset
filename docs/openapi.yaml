@@ -5435,9 +5435,11 @@ components:
             - setting
             - subscription
             - restart
+            - stop
             - release
             - no_fix
             - other_build
+            - unread
             - disputed
             - unknown
         ecosystem:
@@ -5470,9 +5472,11 @@ components:
             - setting
             - subscription
             - restart
+            - stop
             - release
             - no_fix
             - other_build
+            - unread
             - disputed
             - unknown
         ecosystem:
@@ -6037,6 +6041,8 @@ components:
           type: string
         unit:
           type: string
+        removed:
+          type: boolean
     OwnerCount:
       type: object
       required:

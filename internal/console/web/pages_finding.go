@@ -279,6 +279,14 @@ func answerOf(f core.Finding) string {
 	case model.VerdictAffectedNotExposed:
 		return "This machine has the flaw, but its settings keep the affected code from being reached."
 	case model.VerdictVersionUnknown:
+		switch {
+		case f.Fix.Kind == core.FixStop:
+			return "No package with the flaw is installed any more, and a program of it still runs. It has the old code until it is stopped."
+		case f.Fix.Kind == core.FixUnread && f.InstalledVersion == "":
+			return "It is not known whether this is installed, because the list of packages, the release or a version could not be read."
+		case f.Fix.Kind == core.FixUnread:
+			return "The package is installed, and the release of the system or a version could not be read. So nobody can say whether this build has the fix."
+		}
 		return "The package is installed, and nobody can say whether this build has the fix."
 	case model.VerdictPotential:
 		return "The version in the banner is affected. A banner is not proof."
@@ -303,9 +311,14 @@ func (s *Server) fixOf(ctx context.Context, r *Request, page *findingPage) error
 		unknown := core.WordsOfUnknown(f.Fix)
 		page.FixLead = cmp.Or(page.FixLead, unknown.Lead)
 		page.FixText = []FixSentence{{Before: unknown.Do}}
+		if f.Fix.Kind == core.FixUnread && f.InstalledVersion != "" {
+			page.FixLead = "It is not known whether this build has the fix."
+		}
 		switch f.Fix.Kind {
 		case core.FixSetting:
 			page.FixText = []FixSentence{{Before: "It is named below under Mitigation. The finding stays open as not exposed until the update is there."}}
+		case core.FixUnread:
+			page.FixText = []FixSentence{{Before: "What could not be read, and how to change that, stands on the page about ", Href: machineHref(m.ID) + "/access", Link: "the access to this machine", After: ". Install nothing because of this finding."}}
 		case core.FixRelease:
 			page.FixText = []FixSentence{{Before: "Move to a release that still gets them, or accept the risk with a reason and an end date."}}
 		}
@@ -580,12 +593,17 @@ func (s *Server) closedFinding(ctx context.Context, r *Request, page *findingPag
 	// scanner looks at few programs.
 	rest := "A program that runs since before the update has the old code until it is restarted."
 	if old := core.OldProgramsText(page.Machine.OldPrograms); old != "" {
-		rest = old + " What runs has the old code until then."
+		if rest = old; slices.ContainsFunc(page.Machine.OldPrograms, func(p core.OldProgram) bool { return !p.Removed }) {
+			rest += " What runs has the old code until then."
+		}
 	} else if f.Fix.Kernel() { // the scanner decides by the kernel that runs
 		rest = ""
 	}
 	page.Answer = map[bool]string{true: "A scan read the fixed version " + moment(now, f.ClosedAt) + " UTC. " + rest,
 		false: core.ResolutionLabel(f.Resolution) + ". A scan read it " + moment(now, f.ClosedAt) + " UTC."}[f.Resolution == core.ResolvedFixedVersion]
+	if f.Resolution == core.ResolvedPackageGone { // and its program may be there
+		page.Answer += " " + cmp.Or(core.OldProgramsText(page.Machine.OldPrograms), "A program that ran before the removal has the old code until it is stopped.")
+	}
 	page.Answer = strings.TrimSpace(page.Answer)
 	page.Chain = closedChain(page.FindingDetail, page.Machine.OS, installed)
 	v := newVersions(f.InstalledVersion, installed)

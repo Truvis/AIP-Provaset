@@ -376,10 +376,14 @@ func gapOf(m core.Machine) string {
 		gap = "Compared in part"
 	}
 	if len(m.OldPrograms) > 0 {
-		if gap != "" {
-			return gap + ", waits for a restart"
+		waits := "waits for a restart"
+		if !slices.ContainsFunc(m.OldPrograms, func(p core.OldProgram) bool { return !p.Removed }) {
+			waits = "runs a removed program"
 		}
-		return "Waits for a restart"
+		if gap != "" {
+			return gap + ", " + waits
+		}
+		return sentence(waits)
 	}
 	return gap
 }

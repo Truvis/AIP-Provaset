@@ -32,6 +32,12 @@ const (
 	// FixRestart: the package on the disk has the fix, and a program from
 	// before the update still runs. A restart ends the finding.
 	FixRestart FixKind = "restart"
+	// FixStop: the package is not installed any more, and its program still
+	// runs. The finding ends when it was stopped.
+	FixStop FixKind = "stop"
+	// FixUnread: the installed packages, the release or the version of a program
+	// could not be read. Nobody knows whether the flaw can be there at all.
+	FixUnread FixKind = "unread"
 	// FixDisputed: the detection and the feed name different fixed versions.
 	FixDisputed FixKind = "disputed"
 	// FixUnknown: nobody can say yet. That is so for banners of web servers,
@@ -42,7 +48,7 @@ const (
 
 // FixKinds returns every kind in the order a page lists them.
 func FixKinds() []FixKind {
-	return []FixKind{FixUpdate, FixSetting, FixSubscription, FixRestart, FixRelease, FixNone, FixBuild, FixDisputed, FixUnknown}
+	return []FixKind{FixUpdate, FixSetting, FixSubscription, FixRestart, FixStop, FixRelease, FixNone, FixBuild, FixUnread, FixDisputed, FixUnknown}
 }
 
 // Fix names what ends a finding: a package of a distribution release. Findings
@@ -147,6 +153,10 @@ func kindOfNote(note string) FixKind {
 		return FixUnknown
 	case strings.Contains(note, " still runs from a program file of before the update"):
 		return FixRestart
+	case strings.HasPrefix(note, "the package is not installed any more, and "), strings.HasPrefix(note, "no package of it is installed, and "):
+		return FixStop
+	case note == "the rows could not be decided because facts are unknown":
+		return FixUnread
 	case strings.HasPrefix(note, "the detection says that ") && strings.Contains(note, "One of the two is outdated"):
 		return FixDisputed
 	}
@@ -162,6 +172,10 @@ func WordsOfUnknown(f Fix) UnknownWords {
 	switch {
 	case f.Kind == FixRestart:
 		return UnknownWords{"Has the fix on the disk only.", "What runs is older.", "The update is installed. Restart what runs since before it.", "The finding closes when a scan has seen the new program run."}
+	case f.Kind == FixStop:
+		return UnknownWords{"Not installed, and still runs.", "The package is gone, and its program still runs with the old code.", "The package was removed, and the old program still runs. Stop it.", "The finding closes when a scan no longer sees it run. If somebody built this program, ask them whether it has the fix."}
+	case f.Kind == FixUnread:
+		return UnknownWords{"Not read.", "What is installed could not be read.", "It is not known whether this is installed.", "The page about the access to this machine says what could not be read and how to change that. Install nothing because of this finding."}
 	case f.Kind == FixDisputed:
 		return UnknownWords{"Not decided.", "The detection and the feed name different fixed versions.", "Two sources disagree about the fixed version.", "Install the newest version that the vendor has. New detection content settles it."}
 	case f.Kind == FixBuild:
@@ -293,6 +307,10 @@ const (
 	UnfixedBuild WhyUnfixed = "other_build"
 	// UnfixedRestart: a program from before the update still runs.
 	UnfixedRestart WhyUnfixed = "restart"
+	// UnfixedStop: the package is gone and its program still runs.
+	UnfixedStop WhyUnfixed = "stop"
+	// UnfixedUnread: what is installed could not be read.
+	UnfixedUnread WhyUnfixed = "unread"
 	// UnfixedDisputed: two sources name different fixed versions.
 	UnfixedDisputed WhyUnfixed = "disputed"
 	// UnfixedUndecided: the vendor names the flaw and has no answer yet.
@@ -330,6 +348,10 @@ func WhyUnfixedOf(f Finding) (why WhyUnfixed, ok bool) {
 		return UnfixedBuild, true
 	case f.Fix.Kind == FixRestart:
 		return UnfixedRestart, true
+	case f.Fix.Kind == FixStop:
+		return UnfixedStop, true
+	case f.Fix.Kind == FixUnread:
+		return UnfixedUnread, true
 	case f.Fix.Kind == FixDisputed:
 		return UnfixedDisputed, true
 	case f.Fix.Package != "": // only a feed that has no answer names one
@@ -354,6 +376,10 @@ func WhyNoVersion(f Finding) string {
 		return "Cannot be compared"
 	case UnfixedRestart:
 		return "Needs a restart"
+	case UnfixedStop:
+		return "Has to be stopped"
+	case UnfixedUnread:
+		return "Not read"
 	case UnfixedDisputed:
 		return "Sources disagree"
 	case UnfixedUndecided:

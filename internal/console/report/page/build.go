@@ -567,7 +567,7 @@ func (b *builder) versionTail() string {
 	m := b.doc.Machines
 	restart := ""
 	if m.Restart > 0 {
-		restart = "On " + count(m.Restart, "machine") + " a program runs since before its update, so the old code is still there."
+		restart = "On " + count(m.Restart, "machine") + " a program runs since before its update or removal, so the old code is still there."
 	}
 	if web := core.UndecidedText(m.Undecided); web != "" {
 		restart = strings.TrimSpace(web + " " + restart)

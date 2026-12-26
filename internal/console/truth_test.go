@@ -3,6 +3,7 @@ package console
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"html"
 	"net"
@@ -73,7 +74,8 @@ func reportText(t *testing.T, e *estateOf, typ core.ReportType) string {
 	})
 	c := &client{t: t, r: e.r, cookies: map[string]string{}, tracker: newTracker(t, e.r)}
 	c.page("/login").submit("/login", url.Values{"name": {"anna"}, "pw": {firstPassword}}, 303, "/")
-	return strings.Join(strings.Fields(html.UnescapeString(tags.ReplaceAllString(string(c.send("GET", "/reports/"+made[0].ID+"/files/html", "", nil).body), " "))), " ")
+	_, page, _ := strings.Cut(string(c.send("GET", "/reports/"+made[0].ID+"/files/html", "", nil).body), "<body")
+	return strings.Join(strings.Fields(html.UnescapeString(tags.ReplaceAllString("<body"+page, " "))), " ")
 }
 
 // TestWebServerThatHidesItsVersion: "Server: nginx" says nothing about the
@@ -191,4 +193,68 @@ func TestScansThatAreTooOld(t *testing.T) {
 	// The next scan is an answer again.
 	scanned(t, c, a, b)
 	c.page("/", "All 2 machines were checked.")
+}
+
+// TestPackagesThatCannotBeRead: when the list of packages or the release cannot
+// be read, the fault is on the machine and not in the content, and nothing that
+// the content knows is called installed.
+func TestPackagesThatCannotBeRead(t *testing.T) {
+	e := newEstate(t)
+	c := signedIn(t, e)
+	id, root := mounted(c, e, "debian12")
+	scanned(t, c, id)
+	before := at(c.want("/api/v1/findings/counts?machine="+id+"&state=open"), "total")
+
+	// A directory in the place of a file cannot be read by anybody, root
+	// included.
+	hide := func(names []string) (back func()) {
+		for _, name := range names {
+			if err := os.Rename(filepath.Join(root, name), filepath.Join(root, name+".away")); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Mkdir(filepath.Join(root, name), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return func() {
+			for _, name := range names {
+				if err := errors.Join(os.Remove(filepath.Join(root, name)), os.Rename(filepath.Join(root, name+".away"), filepath.Join(root, name))); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+	}
+	for _, tt := range []struct {
+		hidden    []string
+		why, lead string
+	}{
+		{[]string{"var/lib/dpkg/status"}, "The list of installed packages could not be read, so nothing was compared with the version data.", "It is not known whether this is installed."},
+		{[]string{"etc/os-release", "usr/lib/os-release"}, "The release of the system could not be read, so nothing was compared with the version data.", ""},
+	} {
+		back := hide(tt.hidden)
+		scanned(t, c, id)
+		if m := c.want("/api/v1/machines/" + id); text(m, "version_state") != "unread" || text(m, "last_error") != "" {
+			t.Errorf("%s: %v", tt.hidden, m)
+		}
+		c.page("/machines/"+id, tt.why).hasNot("has no version data")
+		c.page("/machines?versions=unread", "debian12", "Packages not read")
+		c.page("/machines?versions=none").hasNot("debian12")
+		c.page("/", "1 machine with a package list or a release that could not be read").hasNot("unknown: ,")
+		if r := reportText(t, e, core.ReportCoverage); !strings.Contains(r, tt.why) || strings.Contains(r, "no version data for") {
+			t.Errorf("%s: the coverage report: %s", tt.hidden, r)
+		}
+		// A flaw of a program that is not there.
+		list := c.want("/api/v1/findings?machine=" + id + "&q=CVE-2021-23017&state=open")
+		if tt.lead != "" {
+			f := text(list, "items.0.id")
+			if kind := text(list, "items.0.fix.kind"); kind != "unread" {
+				t.Fatalf("the kind of the finding is %q: %v", kind, list)
+			}
+			c.page("/findings/"+f, tt.lead, "Install nothing because of this finding.", "the access to this machine").hasNot("The package is installed").hasNot("Another build").hasNot("install the package of this release")
+		}
+		if n := at(c.want("/api/v1/findings/counts?machine="+id+"&state=open"), "total"); n.(float64) < before.(float64) {
+			t.Errorf("%s: %v findings are open, %v were", tt.hidden, n, before)
+		}
+		back()
+	}
 }

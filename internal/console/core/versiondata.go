@@ -231,6 +231,9 @@ type OldProgram struct {
 	// Unit is the service that started it, when that is known, and for the
 	// kernel the release that runs.
 	Unit string `json:"unit,omitempty"`
+	// Removed is true when no package of the program is installed any more. It
+	// has to be stopped, and no restart helps.
+	Removed bool `json:"removed,omitempty"`
 }
 
 // KernelProgram is OldProgram.Name of a kernel that waits for a restart.
@@ -239,10 +242,33 @@ const KernelProgram = "kernel"
 // MaxOldPrograms bounds the list of a machine.
 const MaxOldPrograms = 20
 
-// OldProgramsText says it in one sentence, "" when nothing waits.
+// OldProgramsText says it in a sentence for those that were updated and one for
+// those that were removed, "" when there are none.
 func OldProgramsText(list []OldProgram) string {
+	var updated, removed []OldProgram
+	for _, p := range list {
+		if p.Removed {
+			removed = append(removed, p)
+		} else {
+			updated = append(updated, p)
+		}
+	}
+	var say []string
+	if who, many := programNames(updated); who != "" {
+		say = append(say, "An update waits for a restart: "+who+map[bool]string{true: " run", false: " runs"}[many]+" since before it.")
+	}
+	if who, many := programNames(removed); who != "" {
+		say = append(say, "No package of it is installed any more, and it still runs: "+who+". It has the old code until it is stopped.")
+		if many {
+			say[len(say)-1] = "No package of them is installed any more, and they still run: " + who + ". They have the old code until they are stopped."
+		}
+	}
+	return strings.Join(say, " ")
+}
+
+func programNames(list []OldProgram) (text string, many bool) {
 	if len(list) == 0 {
-		return ""
+		return "", false
 	}
 	var names []string
 	for _, p := range list {
@@ -260,9 +286,9 @@ func OldProgramsText(list []OldProgram) string {
 		names = append(names[:3], fmt.Sprintf("%d more", k-3))
 	}
 	if k := len(names); k > 1 {
-		return "An update waits for a restart: " + strings.Join(names[:k-1], ", ") + " and " + names[k-1] + " run since before it."
+		return strings.Join(names[:k-1], ", ") + " and " + names[k-1], true
 	}
-	return "An update waits for a restart: " + names[0] + " runs since before it."
+	return names[0], false
 }
 
 // version returns the installed version of a binary package.

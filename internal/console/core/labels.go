@@ -131,6 +131,10 @@ func FixKindLabel(k FixKind) string {
 		return "The installed build cannot be compared"
 	case FixRestart:
 		return "Restart what runs since before the update"
+	case FixStop:
+		return "Stop what still runs without its package"
+	case FixUnread:
+		return "What is installed could not be read"
 	case FixDisputed:
 		return "Two sources disagree about the fixed version"
 	case FixUnknown:
@@ -208,6 +212,10 @@ func WhyUnfixedLabel(w WhyUnfixed) string {
 		return "Another build than the vendor data is for"
 	case UnfixedRestart:
 		return "The update is installed, and the old program still runs"
+	case UnfixedStop:
+		return "The package was removed, and the old program still runs"
+	case UnfixedUnread:
+		return "What is installed could not be read"
 	case UnfixedDisputed:
 		return "The detection and the feed name different fixed versions"
 	case UnfixedUndecided:

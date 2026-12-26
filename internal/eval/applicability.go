@@ -96,7 +96,9 @@ type rowDecision struct {
 //   - the package has the fix, and the program that is in use is another build or
 //     a process from before the update (running.go);
 //   - a second program of a product is on the target and its version is unknown
-//     (builds.go).
+//     (builds.go);
+//   - nothing that a row names is installed, and the program still runs from the
+//     file of a package that was removed (Orphans).
 //
 // Kernels are a case of their own, see package kernels. A row that names the
 // kernel source is compared with the packages that hold a kernel image, also
@@ -120,6 +122,19 @@ type rowDecision struct {
 // An error means a version could not be compared. The caller reports the
 // detection as failed for this target.
 func decideApplicability(det *model.Detection, facts *model.Facts, opts Options) (rowDecision, error) {
+	d, err := decideRows(det, facts, opts)
+	if err != nil {
+		return d, err
+	}
+	if list := Orphans(det, facts, opts); len(list) > 0 {
+		d.state, d.notes = model.ApplicabilityVersionUnknown, append([]string{list[0].says()}, d.notes...)
+	}
+	return d, nil
+}
+
+// decideRows is decideApplicability without a look at programs whose package is
+// gone.
+func decideRows(det *model.Detection, facts *model.Facts, opts Options) (rowDecision, error) {
 	a := newApplicability(det, facts, opts)
 	rows := det.Applicability.Rows
 	for i := range rows {

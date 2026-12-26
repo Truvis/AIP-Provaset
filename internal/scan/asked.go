@@ -13,6 +13,13 @@ type Asked struct {
 	Requests  []model.FactRequest
 }
 
+// leftBehind reports whether a request only finds out if a program still runs that
+// has no package any more. No verdict of a machine without the program depends on
+// it, so nobody has to hear of it.
+func leftBehind(det *model.Detection, r model.FactRequest) bool {
+	return r.Fact == model.FactProc && !slices.Contains(det.Requires, r)
+}
+
 // AskedOf lists what the detections ask for on a target whose facts are known.
 // A detection whose software is not there asks for nothing and is left out.
 func AskedOf(dets []*model.Detection, facts *model.Facts, strict bool) []Asked {
@@ -28,7 +35,7 @@ func AskedOf(dets []*model.Detection, facts *model.Facts, strict bool) []Asked {
 	for _, det := range dets {
 		a := Asked{Detection: det.ID}
 		for _, r := range slices.Concat(eval.Need(det, &first, opts), eval.Need(det, facts, opts)) {
-			if !slices.Contains(a.Requests, r) {
+			if !leftBehind(det, r) && !slices.Contains(a.Requests, r) {
 				a.Requests = append(a.Requests, r)
 			}
 		}

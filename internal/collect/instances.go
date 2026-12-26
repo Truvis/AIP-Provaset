@@ -1249,6 +1249,8 @@ func (d *discovery) instance(s *server, sp *startPoint, keys []string) model.Ins
 		out.Replaced = model.Bool(slices.ContainsFunc(sp.procs, func(p *procEntry) bool { return d.replaced(p) || d.newerScript(s, p) }))
 	case len(sp.procs) > 0 && sp.exe != "" && slices.ContainsFunc(sp.procs, func(p *procEntry) bool { return d.newer(sp.exe, p) }):
 		out.Replaced = yes()
+	case len(sp.procs) > 0 && sp.exe != "" && d.gone(sp.exe):
+		out.Replaced = yes()
 	case sp.running != nil && !*sp.running:
 		out.Replaced = no()
 	case len(sp.procs) == 0 && sp.running != nil:
@@ -1360,6 +1362,13 @@ func (d *discovery) newerScript(s *server, p *procEntry) bool {
 		}
 	}
 	return false
+}
+
+// gone reports whether a program file is not there any more, as after its package
+// was removed. False also when nobody can say.
+func (d *discovery) gone(file string) bool {
+	found, _, err := d.c.exists(d.ctx, file)
+	return err == nil && !found
 }
 
 // replaced reports whether the program file of a process is gone or another
