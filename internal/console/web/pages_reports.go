@@ -692,6 +692,7 @@ type reportPage struct {
 	Fresh   Note
 	Main    *Segment // the button that hands the best file out
 	Files   []fileRow
+	Also    []Segment // files beside the pack of evidence
 	More    []Segment
 	Made    []Pair
 	Data    []Pair
@@ -901,9 +902,15 @@ func (s *Server) fillReport(r *Request, page *reportPage) error {
 	}
 	if len(page.Files) > 0 {
 		best := page.Files[0]
-		page.Main = &Segment{Text: "Download the report, " + best.Size, Href: best.Href}
-		if d.Type == core.ReportEvidence {
-			page.Main.Text = "Download the ZIP, " + best.Size
+		if d.Type != core.ReportEvidence {
+			page.Main = &Segment{Text: "Download the report, " + best.Size, Href: best.Href}
+		} else if zip, ok := files[core.FormatZIP]; ok {
+			page.Main = &Segment{Text: "Download the ZIP, " + fileSize(zip.Size), Href: to + string(core.FormatZIP)}
+			for _, format := range sortedFormats(have) { // the same summary, beside the pack
+				if name, _, _ := formatText(format); format != core.FormatZIP {
+					page.Also = append(page.Also, Segment{Text: name + ", " + fileSize(files[format].Size), Href: to + string(format)})
+				}
+			}
 			c := newCommand("sha256sum findings.csv")
 			page.Compare = &c
 		}

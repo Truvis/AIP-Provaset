@@ -137,6 +137,22 @@ func TestReportProgress(t *testing.T) {
 	v.send("GET", failed, nil, map[string]string{"Provaset-Live": "1"}).has(t, 200, "This report was not made. See why")
 }
 
+// TestEvidenceBesideTheZIP: a pack that was also asked for as Word leads to the ZIP,
+// and to the other file under its own name.
+func TestEvidenceBesideTheZIP(t *testing.T) {
+	v := visit(t, demo.Options{}, "j.hale")
+	form := reportForm(url.Values{"type": {"evidence"}, "shown": {"evidence"}, "order": {""}, "section": nil, "title": {"The year"}, "format": {"docx", "zip"}})
+	to := v.send("POST", "/reports", strings.NewReader(form.Encode()), map[string]string{"Content-Type": "application/x-www-form-urlencoded", "Sec-Fetch-Site": "same-origin"}).Header.Get("Location")
+	for range 10 {
+		v.get(to)
+	}
+	a := v.get(to).has(t, 200, "Download the ZIP", "The summary is there too as Word")
+	if !regexp.MustCompile(`href="` + to + `/files/zip"[^>]*>(?:<svg.*?</svg>)?Download the ZIP`).MatchString(a.Body) || !strings.Contains(a.Body, to+"/files/docx") {
+		t.Errorf("the button does not lead to the ZIP:\n%s", a.Body)
+	}
+	v.checkPage(a)
+}
+
 // reportForm is the form of a new report as a browser sends it, with changes.
 func reportForm(change url.Values) url.Values {
 	v := url.Values{"type": {"executive"}, "shown": {"executive"}, "order": {"answer,decide,first_actions,trend,period_flow,targets_short,by_group,not_checked_short"}, "section": {"answer", "trend"}, "scope": {"all"}, "period": {"30"}, "title": {"A summary"}, "zone": {"Europe/Berlin"}, "size": {"a4"},
