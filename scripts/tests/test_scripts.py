@@ -99,8 +99,19 @@ esac
 exit 0
 """
 
-# A machine with one network of its own and one of Docker.
+# A machine with one network of its own and one of Docker. With the file "neighbours"
+# it is a virtual machine with a second adapter, as docs/VM_TESTING.md section 1.3
+# describes it: only over that one its neighbours and its owner reach it.
 FAKE_IP = r"""#!/bin/sh
+[ ! -e "$FAKE/neighbours" ] || case "$*" in
+    *default*) ;;
+    *route*) printf '169.254.0.0/16 dev eth0 scope link metric 1000\n172.17.0.0/16 dev docker0 proto kernel scope link src 172.17.0.1\n'
+        echo "192.0.2.0/24 dev eth0 proto kernel scope link src 192.0.2.7"
+        echo "198.51.100.0/24 dev eth1 proto kernel scope link src 198.51.100.7"
+        exit ;;
+    *addr*) printf '2: eth0    inet 192.0.2.7/24 brd 192.0.2.255 scope global eth0\n3: eth1    inet 198.51.100.7/24 brd 198.51.100.255 scope global eth1\n'
+        exit ;;
+esac
 case "$*" in
     *default*) echo "default via 192.0.2.1 dev eth0 proto dhcp" ;;
     *route*) echo "192.0.2.0/24 dev eth0 proto kernel scope link src 192.0.2.7" ;;
