@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
+from urllib.parse import quote
 from typing import Any
 
 from ...util import PipelineError, read_json
@@ -54,6 +55,38 @@ def _run(args: argparse.Namespace) -> int:
     return 0
 
 
+def _dates(args: argparse.Namespace) -> int:
+    """One small request for each fixed version of Debian. The answers stay in the directory of the lists."""
+    from ..front.published import HOSTS
+    from ...config import FEED_HOSTS, HostPolicy
+    from ...fetch import FetchError, HttpFetcher
+    from .attacks.rows import day_file
+    from .machine import own_rows
+
+    lists = Path(args.lists)
+    fetcher = HttpFetcher(policy=HostPolicy(feed_hosts=(*FEED_HOSTS, *HOSTS)), cache_dir=lists / "http", offline=False)
+    new = old = missing = 0
+    wanted = [tuple(text.split("=", 1)) for text in args.version]
+    for document in map(read_json, map(Path, args.rows)):
+        wanted += [(r["package"], r["fixed"]) for r in own_rows((document.get("applicability") or document)["rows"]) if r["distro"] == "debian" and r["package_kind"] == "source"]
+    for source, version in dict.fromkeys(wanted):
+        target = lists / day_file(source, version)
+        if target.is_file():
+            old += 1
+        else:
+            try:
+                got = fetcher.get(f"https://snapshot.debian.org/mr/package/{source}/{quote(version, safe='')}/srcfiles?fileinfo=1", max_bytes=4 << 20, purpose="feed")
+            except FetchError as exc:
+                if exc.status != 404:
+                    raise PipelineError(f"{source} {version}: {exc}") from exc
+                missing += 1
+                continue
+            target.write_bytes(got.body)
+            new += 1
+    print(f"{new} days fetched, {old} were there, {missing} versions are not known to snapshot.debian.org")
+    return 0
+
+
 def register(commands: argparse._SubParsersAction) -> None:
     back = commands.add_parser("back", help="states, check, proof, attacks and score of a filled form")
     back.add_argument("cve", nargs="+")
@@ -65,3 +98,8 @@ def register(commands: argparse._SubParsersAction) -> None:
     back.add_argument("--image-prefix", default="provaset-forge-lab")
     back.add_argument("--jobs", type=int, default=2)
     back.set_defaults(func=_run)
+    days = commands.add_parser("dates", help="fetch the day on which Debian published each fixed version, to see a row that ends too early")
+    days.add_argument("rows", nargs="*", help="rows.json, or a detection")
+    days.add_argument("--lists", required=True)
+    days.add_argument("--version", action="append", default=[], metavar="SOURCE=VERSION", help="one more build")
+    days.set_defaults(func=_dates)

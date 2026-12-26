@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -32,6 +32,7 @@ class Options:
     meta: dict[str, Any] = field(default_factory=dict)
     rows_checked: str | None = None  # "" when the rows were compared with their feeds today and match
     quotes_checked: str | None = None  # "" when every quote was found again on its page
+    questions: list[str] = field(default_factory=list)  # for the person who reviews
     dress: Any = None  # front.build.dress: title, severity, quotes and sources from the evidence
     quiet: bool = False  # the held-back part: no line of the log names the flaw
     review: Any = None  # front.review.write: its page has the quotes with their addresses. Without claims page.py writes one
@@ -59,6 +60,10 @@ def run(work: Path, cve: str, scanner: Scanner, lab: Any = None, options: Option
             raise PipelineError(f"{cve}: the form goes back to the front half: {'; '.join(found[:3])}")
     document = read_json(where.rows if where.rows.is_file() else WorkDir(Path(work)).cve(cve).rows)
     options = options or options_of(form, claims, Published(None), lab)
+    if options.know.disclosed is None and WorkDir(Path(work)).cve(cve).bundle.is_file():
+        # A record can be younger than the fix, so its day is a question for a person and refuses nothing.
+        day = str((read_json(WorkDir(Path(work)).cve(cve).bundle).get("summary") or {}).get("date_published") or "")[:10]
+        options.questions = [f"{text} The day is that of the CVE record. Does the build have the fix?" for text in rows_module.too_early(document["rows"], replace(options.know, disclosed=day), options.lists)] if day else []
     options.lab = options.lab or lab
     if options.dress and claims is not None:
         evidence, dress = load_evidence(Path(work), cve), options.dress
@@ -145,7 +150,7 @@ def run_documents(form: dict[str, Any], rows: list[dict[str, Any]], claims: dict
     early = rows_module.too_early(rows, options.know, options.lists)
     if early:
         options.rows_checked = "; ".join(early)[:300]
-    score = gate.decide(documents, lint=lint, mutations=changed, elsewhere=silent, rows_checked=options.rows_checked, quotes_checked=options.quotes_checked, made_at=made_at, lab_seconds=lab_seconds)
+    score = gate.decide(documents, lint=lint, mutations=changed, elsewhere=silent, rows_checked=options.rows_checked, quotes_checked=options.quotes_checked, made_at=made_at, lab_seconds=lab_seconds, questions=options.questions)
     documents["score"] = score
     write_json(where.score, score)
     if score["decision"] == "fall_back":

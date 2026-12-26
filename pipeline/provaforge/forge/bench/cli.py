@@ -1,4 +1,4 @@
-"""python -m provaforge.forge bench: run, compare, hold-back, replay."""
+"""python -m provaforge.forge attack, and bench: run, compare, hold-back, replay."""
 
 from __future__ import annotations
 
@@ -8,7 +8,8 @@ from pathlib import Path
 from ...util import PipelineError, read_json
 from ..back.attacks.rows import Published
 from ..back.cli import lab_of, scanner_of
-from . import holdback, replay, run
+from ..back.scanner import REPO
+from . import holdback, released, replay, run
 
 
 def _run(args: argparse.Namespace) -> int:
@@ -44,6 +45,18 @@ def _hold_back(args: argparse.Namespace) -> int:
     return 0
 
 
+def _attack(args: argparse.Namespace) -> int:
+    scanner = scanner_of(args)
+    folder = Path(args.detections)
+    paths = [folder / f"{cve}.json" for cve in args.cve] if args.cve else sorted(folder.glob("*.json"))
+    result = released.run(paths, scanner, lab_of(args, scanner), Published(Path(args.lists) if args.lists else None), Path(args.out), Path(args.work) if args.work else None)
+    print(released.page(result))
+    for cve, entry in result["checks"].items():
+        for bad in entry["wrong_safe"]:
+            print(f"{cve}: {bad['id']}: {bad['build']}: " + ", ".join(f"{v} {a}" for v, a in bad["answers"].items()))
+    return 1 if any(e["wrong_safe"] for e in result["checks"].values()) else 0
+
+
 def register(commands: argparse._SubParsersAction) -> None:
     bench = commands.add_parser("bench", help="the benchmark, and the proof of the library on old checks").add_subparsers(dest="bench", required=True)
 
@@ -55,6 +68,13 @@ def register(commands: argparse._SubParsersAction) -> None:
         parser.add_argument("--image-prefix", default="provaset-forge-lab")
         parser.add_argument("--jobs", type=int, default=2)
 
+    whole = commands.add_parser("attack", help="the library, mutations and other machines against checks that exist. Exit status 1: a wrong safe answer")
+    common(whole)
+    whole.add_argument("cve", nargs="*", help="only these checks")
+    whole.add_argument("--detections", default=str(REPO / "content" / "detections"))
+    whole.add_argument("--work", help="work directory of a front half, for the forms of flaws outside of the known set")
+    whole.add_argument("--out", required=True, help="the result. A check that is there already is not run again")
+    whole.set_defaults(func=_attack)
     one = bench.add_parser("run", help="the known set and the planted errors, one score")
     common(one)
     one.add_argument("cve", nargs="*", help="only these flaws of the known set")

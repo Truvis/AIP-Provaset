@@ -278,6 +278,8 @@ func TestReasons(t *testing.T) {
 		"taken from upstream: Ubuntu":                    {upstreamHas(deb("x", "10.11.14+maria~deb12"), "10.11.13-0ubuntu0.24.04.1"), true},
 		"taken from upstream: a second update of Ubuntu": {upstreamHas(deb("x", "10.11.14-1"), "10.11.13-0ubuntu0.24.04.2"), false},
 		"epoch: Red Hat raises it":                       {rhel.sameEpoch(rpm("x", "1:1-1.el9", redhat), "1-1.el9"), true},
+		"epoch: somebody else raises it":                 {rhel.sameEpoch(rpm("x", "1:1-1.el9", "Another builder"), "1-1.el9"), false},
+		"epoch: a distribution without a known vendor":   {World{Distro: "centos"}.sameEpoch(rpm("x", "1:1-1.el7", "Another builder"), "1-1.el7"), false},
 		"epoch: nobody knows who did":                    {rhel.sameEpoch(rpm("x", "1:1-1.el9", ""), "1-1.el9"), false},
 		"epoch: a deb":                                   {debian.sameEpoch(Package{Ecosystem: model.EcosystemDeb, Version: "1:1-1", Vendor: "Debian"}, "1-1"), false},
 		"epoch: Debian has published it":                 {World{Distro: "debian", Releases: []Release{latest("13", "1:0.9-1")}}.sameEpoch(deb("x", "1:1-1"), "1-1"), true},

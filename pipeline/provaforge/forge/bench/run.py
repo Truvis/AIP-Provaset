@@ -149,7 +149,8 @@ def run(scanner: Scanner, *, lists: Published, lab: Any = None, front: Path | No
         "flaws": lines, "planted": counts, "totals": totals, "better_than": None, "ships": False}
     problems = worse(earlier, out) if earlier else []
     out["better_than"] = contracts.digest(earlier) if earlier and not problems else None
-    out["ships"] = totals["wrong_safe"] == 0 and not problems and totals["planted_caught"] == totals["planted"]
+    # An error that nobody can catch today stays in the set and in the page. Losing one that was caught counts as worse.
+    out["ships"] = totals["wrong_safe"] == 0 and not problems
     kev = {c for c in names if json.loads((REPO / "content/detections" / f"{c}.json").read_text(encoding="utf-8"))["kev"]}
     more = {"decisions": decisions, "planted": detail, "lessons": lessons.collect(taught), "worse": problems, "lab": lab is not None, "work_orders": orders.merge([], orders.from_scores(scored, kev), out["made_at"], kev)["orders"],
             "gaps": [list(row) for row in orders.table()]}

@@ -55,6 +55,7 @@ So most attacks do not need an idea each time. They can be written down once as 
 | A condition for which the chosen shape has no slot was left out without a word | "Not exposed" is gone, unless a claim says that both have to hold, and the person is told | "Only with X on or with module Y loaded" became a check of X alone, which called a machine with Y safe |
 | A role and settings were always joined by "and" | Joined by "or" they fall back to the version. Without a word on it the check never says "not exposed" | "Only a domain controller, or a server with X off" |
 | A module or program that one reader names and the other does not was dropped | A module becomes a question. Either takes "not exposed" away until it is settled | The check looked at one of two modules |
+| A default that closes the flaw was taken from any sentence | It needs a plain one, such as "by default X is off". Else a machine without the setting is unknown. A default that opens the flaw needs none | "X is not off by default", "in the example configuration" and "on Debian" each made every machine without the setting safe |
 | A page that corrects older advice was one more page | Code looks on every page for sentences that say the setting is not enough or does not matter. The claim is then no complete one, and the sentence stands on the page for a person (`doubts` in `claims.json`) | Advice is often corrected later. Two readers who both quote the older page agree with each other |
 
 ## 3. The shared base
@@ -185,7 +186,8 @@ These lists of words are no wall. A page can speak to a reader in words that no 
 | a condition | that this thing has to be there: "only if X", "unless X", "requires X", "X must be set", "not exploitable without X" | "must be updated", "an attacker only has to", "no login is required", "not only", "regardless of X", "only with X or Y" |
 | safe machines, by a setting | a state that the check itself calls safe, because of this setting alone | "X off and Y strict", "X off on servers that", a value when the question is whether X is there at all |
 | safe machines, by a role, module or program | that it is missing: "without", "does not run", "cannot load" | "Squid 8 is not vulnerable" for a Squid that is stopped |
-| either | | "most", "usually", "should not be", "we believe", "not vulnerable to remote attackers", and any page that takes it back |
+| a default that closes the flaw | what holds without the setting, on every machine: "by default X is off", "if X is not set, it is off" | "usually off", "off since 7.0" when the claim names no version, "the packages of", a page that states the other default |
+| any of them | | "most", "usually", "should not be", "we believe", "not vulnerable to remote attackers", and any page that takes it back |
 
 Then nothing else may be open: no condition without a slot, no second program, package or module with the flaw. These rules know English sentences of vendors and not every one of them. What they do not know costs a "not exposed" and never makes one. Tried on the quotes in the evidence of the known set: seven sentences make a setting a needed one and pass, one is missed ("The following applies to Samba used as domain controller only", which does not say who is affected). The wrong ones above are tests (`front/tests/test_never_safer.py`).
 
@@ -234,13 +236,14 @@ Designed after the documentation of 2026-12, checked against the SDK's own schem
 
 | Case | Decision | Tier |
 | --- | --- | --- |
-| A wrong safe answer in a class of the group rows | `refuse`: not even the rows can be used until they are repaired | none |
-| Any other wrong safe answer | `fall_back` | T2 |
+| "Not affected" or silence about an open machine, in any class and any view | `refuse`: that comes from the rows, so not even they can be used until they are repaired | none |
+| A wrong "not exposed" | `fall_back` | T2 |
 | A state that a container can hold is not proven, or a class that concerns the shape was not run | `fall_back` | T2 |
 | Every line passes, some states need a virtual machine, or the shape or the vendor's words do not allow "not exposed" | `accept_for_review` | T3 |
 | Every line passes, all states are proven, and the shape allows T1 | `accept_for_review` | T1 |
 
 - **A known limit** is a wrong safe answer in a case that `attacks.yaml` names under `limit_when` or a state with `limit: true`. It does not refuse the check. It is counted apart and goes on the list that a person accepts by name. Only this contract adds one. The list is short: an old process that an account without root cannot see, a library or a Java archive that was replaced under a running program, a program without a package.
+- **A state that cannot exist** is not waited for: the program refuses the text, or has no such thing (`miniserv.conf` has no include). The proof says which, and the gate counts it apart.
 - Wrong alarms never refuse. They are listed with their cause and stand in the summary of the check.
 - `reviewed_by` in a score is always empty, and the schema refuses anything else.
 
@@ -292,15 +295,42 @@ reopen.look(work, cve) -> list                          # what changed behind a 
 
 **Opened again.** `inputs.json` names every page with the claims that quote it, the rows, the rules and the shape. After a new `research` and `rows`, `reopen` says "must" when a quote is gone, or when a bound, the shape or the rules that fill a form have changed, and "look" when a page has another text and every quote still stands, or when the scanner is another one (`--provaset-bin`). A form of older rules needs no reader: `read` and `build` make it again from the stored answers. It fetches nothing itself.
 
-**Modules of the back half**
+**Modules of the back half**, all built
 
 ```python
-make_states(form, rows) -> dict              # states.json. Written and hashed before the next line runs
-make_detection(form, states, rows, claims) -> dict
-prove(detection, states, lab) -> dict        # proof.json
-attack(detection, form, states, lab) -> dict # attacks.json, one module for each group of classes
-decide(documents) -> dict                    # score.json
+states.make_states(form, rows) -> dict                # states.json. Written and hashed before an expression exists
+detection.make_detection(form, states, rows, claims) -> dict
+steps.strengthen(path, scanner, form, pool)           # embedded tests until every change of the form is noticed
+library.run_kit(lab, kit, path, versions) -> dict     # machines for every class, from a machine that the check calls safe
+prove_states.on_machines(lab, kits, states, ...) -> list   # every state that a recipe can build, for proof.json
+library.attack(path, form, rows, scanner, ...) -> dict     # attacks.json: versions, facts and the machines
+steps.mutations(path, scanner, form) -> dict          # one change at a time, in the form or in the text
+steps.elsewhere(path, scanner, documents) -> list     # machines of other flaws, on which the check has to be silent
+gate.decide(documents, ...) -> dict                   # score.json
+lessons.learn(score, attacks, proof) -> list          # cause, place and where to look first (lessons.yaml)
+orders.merge(...) -> dict                             # work orders with the number of flaws that each would open
 ```
+
+| File in `forge/back` | Holds |
+| --- | --- |
+| `attacks/rows.py`, `facts.py` | Classes that need no container: published and made-up versions on every release with a row, and facts written by code |
+| `attacks/place.py`, `text.py`, `moment.py` | Classes that change one thing on a machine: what starts the program, how the text is written, what is older than the disk |
+| `recipes.yaml`, `kits.py` | How the lab runs a program: 18 recipes for 7 programs on systemd, OpenRC, Upstart and none, each with the program's own test command |
+| `packages.py` | The states about packages. A fixed build is a real one wherever a fixture has it |
+| `container.py` | One container for each machine, no network, removed at once. It waits while the load of the machine is above 12 |
+
+**An attack starts from a machine that the check calls safe** and changes one thing, so that the flaw is open. The program's own test command has to say so, or the case counts as not reached and proves nothing.
+
+| Command, after `python -m provaforge.forge` | Does |
+| --- | --- |
+| `back CVE --work DIR --lists DIR --lab` | One flaw from its form to its score |
+| `attack [CVE ...] --lists DIR --lab --out FILE` | The library, mutations and other machines against released checks. Exit status 1: a wrong safe answer |
+| `bench run --lists DIR --lab --keep DIR --held-back FILE --out new.json --earlier old.json` | The benchmark: known set, held-back part, planted errors, one score, and what is worse than before |
+| `bench compare old.json new.json` | Only the comparison |
+| `bench hold-back --out FILE` | Draws flaws whose names nobody sees, into a file outside of the repository |
+| `bench replay --detections DIR --scanner BIN` | The proof of the library: the checks of batch 1 before their repair |
+
+`--lists` is the cache of `lab/tools/published_versions.py`. Without it the classes about published versions say that they did not run. The images come from `lab/e2e.py --dry-run --image-prefix provaset-forge-lab`.
 
 **Rules between them**
 
@@ -337,7 +367,7 @@ decide(documents) -> dict                    # score.json
 
 **In the front half:**
 
-- The five ways to a wrong "not exposed" of version 1.3, and most of the limits on sentences next to them, were found by reading the code and trying one sentence after the other, after the 112 tests of the front half had passed. There will be more of them. A second person who tries to get a "not exposed" out of false pages is worth more here than more tests by the author.
+- The six ways to a wrong "not exposed" of version 1.3, and most of the limits on sentences next to them, were found by reading the code and trying one sentence after the other, after the 112 tests of the front half had passed. There will be more of them. A second person who tries to get a "not exposed" out of false pages is worth more here than more tests by the author.
 - No reader has worked with it. The API and the batch were tried with the provider's SDK over a transport in memory, never over a network.
 - `related-directives` takes two directives anywhere in one configuration, because no claim can say how they have to stand to each other. `section` is never filled, for the same reason. A pattern comes from a reader and is tried only on lines that the pages show.
 - `always` (versions in which the setting does not help) is not asked. The page for a person says so.

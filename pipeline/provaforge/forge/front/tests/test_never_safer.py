@@ -245,6 +245,49 @@ def test_a_page_that_takes_nothing_back(harmless):
     assert "doubts" not in claims and form["complete_statement"]["value"]
 
 
+# --- the default, which decides about every machine that does not name the setting
+
+
+def unset_means(quote, extra="", value="off"):
+    said = [is_on(ONLY), safe_when(SAFE), claim("default", quote, setting="email_err_data", values=[value], program="squid")]
+    _, form = filled("\n\n".join((ONLY, SAFE, quote, extra)), said)
+    return contracts.slot_values(form)["check"]["default"][0]["value"], form
+
+
+@pytest.mark.parametrize("quote", [
+    "The default of email_err_data is off.", "By default email_err_data is off.", "If email_err_data is not set, it is off.", "Default: email_err_data off",
+])
+def test_a_plain_default(quote):
+    value, form = unset_means(quote)
+    assert value == "off" and form["complete_statement"]["value"]
+
+
+@pytest.mark.parametrize("quote", [
+    "email_err_data is usually off by default.",
+    "In most installations the default of email_err_data is off.",
+    "On Debian the default of email_err_data is off.",
+    "The packages of the vendor set email_err_data off by default.",
+    "The default of email_err_data is off since 7.0.",
+    "In the example configuration email_err_data is off.",
+    "We recommend email_err_data off by default.",
+    "email_err_data is off by default unless ldap is used.",
+    "email_err_data is not off by default.",
+    "Set email_err_data to off.",
+])
+def test_no_plain_default(quote):
+    value, form = unset_means(quote)
+    assert value is None and any("a sentence that does not say so for every machine" in line for line in form["needs_person"])
+
+
+def test_a_default_that_opens_the_flaw_needs_no_such_sentence():
+    assert unset_means("email_err_data is usually on by default.", value="on")[0] == "on"
+
+
+def test_a_page_that_knows_another_default():
+    _, form = unset_means("The default of email_err_data is off.", "Some systems ship email_err_data on by default.")
+    assert not form["complete_statement"]["value"] and any("another default" in line for line in form["needs_person"])
+
+
 # --- modules
 
 

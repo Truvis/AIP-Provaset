@@ -177,6 +177,8 @@ def carriers_of(base: Base, form: dict[str, Any] | None) -> list[str]:
     """The packages that the row names and the form knows as carriers. The first one gets the version."""
     names = binaries(base.row)
     wanted = [c["package"] for c in (form or {}).get("carriers") or [] if c["manager"] == base.manager]
+    if base.row["package_kind"] == "source" and not base.row.get("binaries") and wanted:
+        return wanted  # the row takes every package of the source, and only the form knows which one has the flaw
     return [n for n in names if n in wanted] or names
 
 

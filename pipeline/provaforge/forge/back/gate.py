@@ -42,7 +42,7 @@ def _worst(runs: list[dict[str, Any]], otherwise: str) -> str:
 
 
 def decide(documents: dict[str, Any], *, lint: list[str], mutations: dict[str, Any] | None, elsewhere: list[str] | None, rows_checked: str | None = None, quotes_checked: str | None = None,
-           made_at: str, lab_seconds: float = 0.0, cost: dict[str, Any] | None = None) -> dict[str, Any]:
+           made_at: str, lab_seconds: float = 0.0, cost: dict[str, Any] | None = None, questions: list[str] | None = None) -> dict[str, Any]:
     """score.json. documents: form, states, detection, proof, attacks, rows, and claims when there are any."""
     form, states, detection = documents["form"], documents["states"], documents["detection"]
     proof, attacks, claims = documents["proof"], documents["attacks"], documents.get("claims")
@@ -99,7 +99,7 @@ def decide(documents: dict[str, Any], *, lint: list[str], mutations: dict[str, A
 
     people = [{"what": "accept_by_name", "text": f"{r['state']}: {next((x['answer'] for x in r['runs'] if x['answer'] in contracts_safe()), 'limit')} on a machine that is open."[:300]} for r in proof["results"] if r["outcome"] == "known_limit"]
     people += [{"what": "accept_by_name", "text": f"{c['id']}: {c.get('limit', '')}"[:300]} for g in attacks["classes"] for c in g["cases"] if c["outcome"] == "known_limit"]
-    people += [{"what": "open_question", "text": text[:300]} for text in form["needs_person"]]
+    people += [{"what": "open_question", "text": text[:300]} for text in [*(questions or []), *form["needs_person"]]]
     people += [{"what": "free_expression", "text": "The condition was written by hand."}] if form["shape"]["id"] == "custom" else []
     people += [{"what": "pattern", "text": f"Does the pattern take every form that opens the flaw? {m['pattern']}"[:300]} for slot in form["slots"] if slot["slot"] in ("rules", "first", "second") for r in slot["value"] for m in r["match"]]
 
