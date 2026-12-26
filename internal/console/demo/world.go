@@ -147,6 +147,7 @@ func New(opts Options) *World {
 	w := &World{opts: opts, findingAt: map[string]*finding{}, machineAt: map[string]*machine{}, sessions: map[string]*session{}, hosts: map[string][]core.DiscoveredHost{}}
 	w.build()
 	w.addDesk()
+	w.watchOne()
 	if opts.Hostile {
 		w.makeHostile()
 		w.makeDeskHostile()

@@ -634,6 +634,16 @@ func (w *World) addOtherLogs() {
 	look(at(2026, 12, 24, 14, 5), 42, "Version 42 is in use, with 7 detections", none, "CVE-2024-6387", "CVE-2025-26465")
 }
 
+// watchOne lets one machine write everything down, because somebody looks into what it
+// cannot read any more.
+func (w *World) watchOne() {
+	for _, m := range w.machines {
+		if m.Name == "print-gw-01" {
+			w.watched = append(w.watched, core.LogWatch{Machine: m.Ref(), Until: at(2026, 12, 25, 18, 0), By: w.person("m.okafor")})
+		}
+	}
+}
+
 // liveOf is the log of a machine that is being checked now, nil for any other.
 func (w *World) liveOf(scanID string, position, after int) *core.LiveLog {
 	x, err := w.scan(scanID)

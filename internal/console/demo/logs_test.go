@@ -151,6 +151,9 @@ func TestLogsOfTheSample(t *testing.T) {
 				t.Errorf("%+v by %s: %v", opts, by, err)
 			}
 		}
+		if x, err := s.Logs.Settings(ctx, boss); err != nil || len(x.Machines) != 1 || x.Level != core.LogNormal {
+			t.Errorf("%+v: the levels: %+v, %v", opts, x, err)
+		}
 		less, err := s.Logs.List(ctx, boss, core.LogFilter{Causes: []string{core.CauseReadLess}, Last: true}, core.Page{})
 		if err != nil || len(less.Items) == 0 {
 			t.Fatalf("%+v: no machine has read less: %v", opts, err)

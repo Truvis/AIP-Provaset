@@ -265,7 +265,14 @@ func (t *deskTx) FactsOfRun(ctx context.Context, id string) (string, error) {
 func (t *deskTx) LogWatches(ctx context.Context, when time.Time) ([]core.LogWatch, error) {
 	w, done := t.open(ctx)
 	defer done()
-	return slices.DeleteFunc(slices.Clone(w.watched), func(x core.LogWatch) bool { return !x.Until.After(when) }), nil
+	var out []core.LogWatch
+	for _, x := range w.watched {
+		if m := w.machineAt[x.Machine.ID]; m != nil && x.Until.After(when) {
+			x.Machine = m.Ref()
+			out = append(out, x)
+		}
+	}
+	return out, nil
 }
 
 func (t *deskTx) SetLogWatch(ctx context.Context, x core.LogWatch) error {
