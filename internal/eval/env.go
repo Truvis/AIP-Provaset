@@ -39,7 +39,8 @@ const (
 	// MaxComprehensionNesting is the deepest allowed nesting of the
 	// comprehension macros all, exists, exists_one, map and filter. Two
 	// levels allow "a directive that has an argument such that ...". Three
-	// do not.
+	// do not. The helpers any_instance and every_instance do not count: a
+	// host has few instances of one program.
 	MaxComprehensionNesting = 2
 
 	// MaxRegexProg is the largest program a pattern given to matches() may
@@ -158,6 +159,17 @@ var structDefs = map[string][]fieldDef{
 	typeSAPI: {
 		{"name", cel.StringType}, {"pool", cel.StringType}, {"version", cel.StringType}, {"settings", settingsType},
 	},
+	// The names with "@" are for the helpers of instances.go.
+	typeInstances: {
+		{fieldInstanceList, cel.ListType(cel.ObjectType(typeInstance))}, {fieldComplete, cel.BoolType},
+	},
+	typeInstance: {
+		{"start", cel.StringType}, {"name", cel.StringType}, {"exe", cel.StringType},
+		{"enabled", cel.BoolType}, {"running", cel.BoolType}, {"replaced", cel.BoolType},
+		{"args", cel.ListType(cel.StringType)}, {"config", cel.ListType(cel.StringType)},
+		{"listen", cel.ListType(cel.ObjectType(typeListener))}, {"settings", settingsType},
+		{fieldInUse, cel.BoolType}, {fieldUnderstood, cel.BoolType},
+	},
 }
 
 // factVariables declares the CEL variable of every fact in the catalogue.
@@ -183,6 +195,7 @@ var factVariables = map[string]*cel.Type{
 	model.FactPHP:        cel.ObjectType(typePHP),
 	model.FactJSONConf:   cel.MapType(cel.StringType, settingsType),
 	model.FactYAMLConf:   cel.MapType(cel.StringType, settingsType),
+	model.FactInstances:  cel.MapType(cel.StringType, cel.ObjectType(typeInstances)),
 }
 
 // isFactVariable reports whether name is one of the fact variables.
@@ -290,11 +303,11 @@ func environment() (*cel.Env, error) {
 			cel.CustomTypeProvider(newFactProvider(registry)),
 			cel.ParserRecursionLimit(parserRecursionLimit),
 			cel.ParserExpressionSizeLimit(MaxExprLen),
-			cel.Macros(
+			cel.Macros(append(instanceMacros(),
 				cel.GlobalMacro("listening", 2, expandListening),
 				cel.GlobalMacro("nginx_has", 1, expandNginxHas),
 				cel.GlobalMacro("kmod_usable", 1, expandKmodUsable),
-			),
+			)...),
 			// The helper functions take the fact lists the macros pass
 			// them. The checker has verified the argument types, and the
 			// run-time values are plain maps, so the generated run-time
@@ -451,7 +464,9 @@ type compiled struct {
 	helpers []helperCall
 	// secretReads are the keys of analysis.secretReads.
 	secretReads []string
-	maxCost     uint64
+	// programs is what bindPrograms found.
+	programs map[int64]string
+	maxCost  uint64
 
 	programOnce sync.Once
 	program     cel.Program // bound to vercmp.Compare
@@ -495,8 +510,8 @@ func compileUncached(source string) (*compiled, *exprError) {
 	if !ast.OutputType().IsExactType(cel.BoolType) {
 		return nil, exprErrorf(model.IssueCELCompile, "expression must be a bool, it is %s", ast.OutputType())
 	}
-	c := &compiled{source: source, ast: ast}
-	analysis, aerr := analyse(ast.NativeRep())
+	c := &compiled{source: source, ast: ast, programs: bindPrograms(ast.NativeRep())}
+	analysis, aerr := analyse(ast.NativeRep(), c.programs)
 	if aerr != nil {
 		return nil, aerr
 	}
@@ -603,6 +618,15 @@ var factSizes = map[string]uint64{
 	"kmod":                                64,
 	"httpd.modules":                       256,
 	"php.sapis":                           32,
+
+	"instances":                                    maxInstances,
+	"instances.@values.@list":                      maxInstances,
+	"instances.@values.@list.@items.args":          64,
+	"instances.@values.@list.@items.config":        8,
+	"instances.@values.@list.@items.listen":        64,
+	"instances.@values.@list.@items.exe":           512,
+	"instances.@values.@list.@items.args.@items":   512,
+	"instances.@values.@list.@items.config.@items": 512,
 }
 
 // maxSettings is the number of places one key is expected to be set in, for
@@ -615,16 +639,19 @@ const maxSettings = 256
 func settingsSize(path []string) (uint64, bool) {
 	skip, ok := map[string]int{
 		model.FactIni: 2, model.FactDirectives: 2, model.FactXMLConf: 2, model.FactJSONConf: 2,
-		model.FactYAMLConf: 2, model.FactHTTPD: 2, model.FactPHP: 4,
+		model.FactYAMLConf: 2, model.FactHTTPD: 2, model.FactPHP: 4, model.FactInstances: 5,
 	}[path[0]]
 	if !ok || len(path) < skip || path[0] == model.FactHTTPD && path[1] != "directives" ||
-		path[0] == model.FactPHP && path[3] != "settings" {
+		path[0] == model.FactPHP && path[3] != "settings" || path[0] == model.FactInstances && path[4] != "settings" {
 		return 0, false
 	}
 	switch rest := strings.Join(path[skip:], "."); rest {
 	case "":
 		return model.MaxKeys, true
 	case "@values":
+		if path[0] == model.FactInstances {
+			return maxInstanceSettings, true
+		}
 		return maxSettings, true
 	case "@values.@items.args":
 		return 64, true

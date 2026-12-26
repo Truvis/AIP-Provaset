@@ -136,7 +136,8 @@ type Options struct {
 //
 // A probe whose "affected" range does not contain the fingerprinted version
 // yields nothing. It does not yield not_affected: a banner cannot clear
-// anything. A detection without probes yields an empty result.
+// anything. Ask tells that case apart from a header that is missing or cannot
+// be read. A detection without probes yields an empty result.
 //
 // Run refuses a detection whose probes fail Lint and returns an error that
 // wraps ErrUnsafe without sending anything. An error is also returned when
@@ -145,47 +146,80 @@ type Options struct {
 // not be compared (ErrInconclusive). The finding from probes that completed
 // is still returned next to the error, so check both results.
 func Run(ctx context.Context, baseURL string, det *model.Detection, opts Options) ([]model.Finding, error) {
+	a, err := Ask(ctx, baseURL, det, opts)
+	return a.Findings, err
+}
+
+// Answer is what the probes of one detection learned about a target. No
+// finding can mean two things that Run does not tell apart: the target
+// announces a version outside the affected range, or it announces nothing
+// that can be read. Whoever follows a finding over time must know which one
+// it is, because a server that hides its banner has not been fixed.
+type Answer struct {
+	// Findings is the result of Run.
+	Findings []model.Finding
+	// Outside is set when every probe of the detection read a version and all
+	// of these versions are outside the affected range. It is nil when a
+	// probe matched, failed, found no header, or found one it could not read.
+	Outside *Reading
+}
+
+// Decided reports whether the detection got an answer: a finding, or a version
+// that is not affected. An empty answer without an error is none.
+func (a Answer) Decided() bool { return len(a.Findings) > 0 || a.Outside != nil }
+
+// Reading is a version that a target announces.
+type Reading struct {
+	// Version is the one the first probe captured, made printable.
+	Version string
+	// Evidence has the same paths as the evidence of a finding.
+	Evidence []model.FactValue
+}
+
+// Ask is Run with the reason for an empty result.
+func Ask(ctx context.Context, baseURL string, det *model.Detection, opts Options) (Answer, error) {
 	if det == nil {
-		return nil, fmt.Errorf("%w: nil detection", ErrOptions)
+		return Answer{}, fmt.Errorf("%w: nil detection", ErrOptions)
 	}
 	if len(det.Probes) == 0 {
-		return []model.Finding{}, nil
+		return Answer{Findings: []model.Finding{}}, nil
 	}
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	if issues := Lint(det); model.HasErrors(issues) {
-		return nil, fmt.Errorf("%s: %w: %s", det.ID, ErrUnsafe, summarize(issues))
+		return Answer{}, fmt.Errorf("%s: %w: %s", det.ID, ErrUnsafe, summarize(issues))
 	}
 	plans, err := compile(det.Probes)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w: %v", det.ID, ErrUnsafe, err)
+		return Answer{}, fmt.Errorf("%s: %w: %v", det.ID, ErrUnsafe, err)
 	}
 	for _, pl := range plans {
 		if pl.probe.Affected != nil && opts.Compare == nil {
-			return nil, fmt.Errorf("%s: %w: probe %s has an affected range and no comparator was given",
+			return Answer{}, fmt.Errorf("%s: %w: probe %s has an affected range and no comparator was given",
 				det.ID, ErrOptions, pl.probe.ID)
 		}
 	}
 	base, err := parseBase(baseURL)
 	if err != nil {
-		return nil, fmt.Errorf("%w", err)
+		return Answer{}, fmt.Errorf("%w", err)
 	}
 	r, err := newRunner(base, opts)
 	if err != nil {
-		return nil, fmt.Errorf("%w", err)
+		return Answer{}, fmt.Errorf("%w", err)
 	}
 	defer r.close()
 
 	release, err := acquire(ctx, strings.ToLower(base.Hostname()))
 	if err != nil {
-		return nil, fmt.Errorf("%s: waiting for %s: %w", det.ID, base.Host, err)
+		return Answer{}, fmt.Errorf("%s: waiting for %s: %w", det.ID, base.Host, err)
 	}
 	defer release()
 
 	var (
-		hits []hit
-		errs []error
+		hits    []hit
+		outside []hit
+		errs    []error
 	)
 	for _, pl := range plans {
 		resp, err := r.send(ctx, pl)
@@ -195,7 +229,7 @@ func Run(ctx context.Context, baseURL string, det *model.Detection, opts Options
 			errs = append(errs, fmt.Errorf("probe %s: %w", pl.probe.ID, err))
 			break
 		}
-		h, err := r.match(pl, resp)
+		h, out, err := r.match(pl, resp)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("probe %s: %w", pl.probe.ID, err))
 			continue
@@ -203,16 +237,25 @@ func Run(ctx context.Context, baseURL string, det *model.Detection, opts Options
 		if h != nil {
 			hits = append(hits, *h)
 		}
+		if out != nil {
+			outside = append(outside, *out)
+		}
 	}
 
-	findings := []model.Finding{}
+	a := Answer{Findings: []model.Finding{}}
 	if len(hits) > 0 {
-		findings = append(findings, r.finding(det, hits))
+		a.Findings = append(a.Findings, r.finding(det, hits))
+	}
+	if len(outside) == len(plans) {
+		a.Outside = &Reading{Version: outside[0].version}
+		for _, h := range outside {
+			a.Outside.Evidence = append(a.Outside.Evidence, h.evidence()...)
+		}
 	}
 	if len(errs) > 0 {
-		return findings, fmt.Errorf("%s on %s: %w", det.ID, base.Host, errors.Join(errs...))
+		return a, fmt.Errorf("%s on %s: %w", det.ID, base.Host, errors.Join(errs...))
 	}
-	return findings, nil
+	return a, nil
 }
 
 // summarize renders the first lint errors for an error message.

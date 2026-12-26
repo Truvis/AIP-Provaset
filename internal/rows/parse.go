@@ -7,9 +7,11 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -31,6 +33,21 @@ const (
 	maxURLBytes   = 2048
 	maxLicence    = 200
 	formatVersion = "1.0"
+	// rowsVersion is the format of a rows file that tells which versions a
+	// release has published. Files of formatVersion stay valid.
+	rowsVersion = "1.1"
+	// bothVersion is the format of a rows file with fixes that everybody and
+	// subscribers get in different versions.
+	bothVersion = "1.2"
+	// maxPublished is the most versions of one package. A kernel of Ubuntu has
+	// some 200 after four years.
+	maxPublished = 5000
+)
+
+// What the member published of a rows file says about the lists of its lines.
+const (
+	publishedAll    = "all"    // every version from the first in the list on
+	publishedLatest = "latest" // those that are in the archive now
 )
 
 // SkippedLine is one line of a bundle that is not used.
@@ -55,6 +72,8 @@ type File struct {
 	ecosystem    model.Ecosystem
 	packageKind  model.PackageKind
 	subscription string
+	both         bool                      // the format is bothVersion
+	published    string                    // publishedAll, publishedLatest or ""
 	packages     map[string][]*packageLine // by lineKey, the line without a module first
 	meta         map[ID]Meta
 	kev          map[ID]KEV
@@ -69,8 +88,18 @@ type packageLine struct {
 	// lines are about source packages. A feed may name only the binary
 	// packages that have a flaw and never say what they were built from.
 	binary bool
-	groups []group
-	all    []ID // every id of the line, sorted and without duplicates
+	// published are the versions that the release has published, as far as the
+	// feed names them. See package origin.
+	published []string
+	groups    []group
+	// subscribers has the version from which on a build for subscribers has the fix of
+	// a CVE that everybody gets in another version. fixed says that one.
+	subscribers map[ID]string
+	all         []ID // every id of the line, sorted and without duplicates
+
+	// byID is made when somebody asks for a single CVE (groupsOf).
+	once sync.Once
+	byID map[ID][]*group
 }
 
 type groupKind uint8
@@ -187,6 +216,7 @@ type header struct {
 	URL           string            `json:"url"`
 	Licence       string            `json:"licence"`
 	Subscription  *string           `json:"subscription"`
+	Published     *string           `json:"published"`
 }
 
 var strict = json.JoinOptions(json.RejectUnknownMembers(true), jsontext.AllowDuplicateNames(false), jsontext.AllowInvalidUTF8(false))
@@ -200,8 +230,8 @@ func (f *File) parseHeader(line []byte) error {
 		return err
 	}
 	if f.Entry.Kind == model.BundleMeta {
-		if h.Distro+h.Release+string(h.Ecosystem)+string(h.PackageKind) != "" || h.Subscription != nil {
-			return errors.New("a meta file has no distro, release, ecosystem, package_kind or subscription")
+		if h.Distro+h.Release+string(h.Ecosystem)+string(h.PackageKind) != "" || h.Subscription != nil || h.Published != nil {
+			return errors.New("a meta file has no distro, release, ecosystem, package_kind, subscription or published")
 		}
 		return nil
 	}
@@ -217,7 +247,13 @@ func (f *File) parseHeader(line []byte) error {
 		}
 		f.subscription = *h.Subscription
 	}
-	f.ecosystem, f.packageKind = h.Ecosystem, h.PackageKind
+	if h.Published != nil {
+		if h.SchemaVersion == formatVersion || *h.Published != publishedAll && *h.Published != publishedLatest {
+			return fmt.Errorf("published is all or latest, in a file of version %s or %s", rowsVersion, bothVersion)
+		}
+		f.published = *h.Published
+	}
+	f.ecosystem, f.packageKind, f.both = h.Ecosystem, h.PackageKind, h.SchemaVersion == bothVersion
 	return nil
 }
 
@@ -226,9 +262,13 @@ func (f *File) parseHeader(line []byte) error {
 // here.
 func (f *File) checkHeader(h header) error {
 	e := f.Entry
+	version := formatVersion
+	if e.Kind == model.BundleRows && (h.SchemaVersion == rowsVersion || h.SchemaVersion == bothVersion) {
+		version = h.SchemaVersion
+	}
 	for _, c := range []struct{ name, got, want string }{
 		{"kind", string(h.Kind), string(e.Kind)},
-		{"schema_version", h.SchemaVersion, formatVersion},
+		{"schema_version", h.SchemaVersion, version},
 		{"distro", h.Distro, e.Distro},
 		{"release", h.Release, e.Release},
 		{"year", h.Year, e.Year},
@@ -275,6 +315,12 @@ func (f *File) parseRows(data []byte) error {
 			pl, err = p.parse(line)
 			if err == nil && pl.binary && f.packageKind != model.PackageSource {
 				err = errors.New("package_kind stands in the header, and the line repeats it")
+			}
+			if err == nil && f.published == "" && pl.published != nil {
+				err = errors.New("published needs published in the header")
+			}
+			if err == nil && pl.subscribers != nil && (f.subscription == "" || !f.both) {
+				err = fmt.Errorf("subscribers needs a subscription in the header, in a file of version %s", bothVersion)
 			}
 			if err == nil && f.subscription == "" && slices.ContainsFunc(pl.groups, func(g group) bool { return g.kind == groupSubscription }) {
 				err = errors.New("fixed_subscription needs a subscription in the header")
@@ -417,6 +463,8 @@ func (p *lineParser) object(out *packageLine) error {
 			return p.byVersion(out, groupFixed)
 		case "fixed_subscription":
 			return p.byVersion(out, groupSubscription)
+		case "subscribers":
+			return p.forSubscribers(out)
 		case "unfixed":
 			return p.list(out, group{kind: groupUnfixed})
 		case "not_affected":
@@ -425,6 +473,8 @@ func (p *lineParser) object(out *packageLine) error {
 			return p.list(out, group{kind: groupUndetermined})
 		case "ranges":
 			return p.ranges(out)
+		case "published":
+			return p.versions(&out.published)
 		default:
 			return fmt.Errorf("unknown key %q", clip(key, 60))
 		}
@@ -509,6 +559,50 @@ func (p *lineParser) byVersion(out *packageLine, kind groupKind) error {
 	})
 	if err == nil && len(out.groups) == n {
 		err = errors.New("an empty object where fixed versions are expected")
+	}
+	return err
+}
+
+// forSubscribers reads the versions that brought a fix to subscribers which everybody
+// gets in another one.
+func (p *lineParser) forSubscribers(out *packageLine) error {
+	out.subscribers = map[ID]string{}
+	return p.members(func(version string) error {
+		if err := p.version(version); err != nil {
+			return err
+		}
+		ids, err := p.idList()
+		for _, id := range ids {
+			if _, twice := out.subscribers[id]; twice {
+				return fmt.Errorf("%s stands twice in subscribers", id)
+			}
+			out.subscribers[id] = version
+		}
+		return err
+	})
+}
+
+// versions reads a list of versions in ascending byte order. It must not be
+// empty.
+func (p *lineParser) versions(out *[]string) error {
+	err := p.items(func() error {
+		v, err := p.str()
+		if err != nil {
+			return err
+		}
+		if err := p.version(v); err != nil {
+			return err
+		}
+		if n := len(*out); n > 0 && (*out)[n-1] >= v {
+			return fmt.Errorf("%s stands after %s: versions are in ascending order and are not repeated", clip(v, 60), clip((*out)[n-1], 60))
+		} else if n >= maxPublished {
+			return fmt.Errorf("more than %d versions", maxPublished)
+		}
+		*out = append(*out, v)
+		return nil
+	})
+	if err == nil && len(*out) == 0 {
+		err = errors.New("an empty list of versions")
 	}
 	return err
 }
@@ -648,6 +742,19 @@ func (p *lineParser) complete(out *packageLine) error {
 		}
 	}
 	out.all = all
+	n = 0
+	for _, g := range out.groups {
+		if g.kind == groupFixed && out.subscribers != nil {
+			for _, id := range g.ids {
+				if _, has := out.subscribers[id]; has {
+					n++
+				}
+			}
+		}
+	}
+	if n != len(out.subscribers) || out.subscribers != nil && n == 0 {
+		return errors.New("subscribers names a CVE without a fix for everybody, or none")
+	}
 	return nil
 }
 
@@ -735,7 +842,7 @@ func (m metaLine) check(year string) (Meta, error) {
 			return out, fmt.Errorf("reference kind %q is not known", clip(r.Kind, 40))
 		}
 	}
-	out = Meta{Title: *m.Title, References: m.References, Severity: model.Severity{Label: model.LevelUnknown, CVSSv3: m.CVSSv3}}
+	out = Meta{Title: readable(*m.Title), References: m.References, Severity: model.Severity{Label: model.LevelUnknown, CVSSv3: m.CVSSv3}}
 	if m.Severity != nil {
 		out.Severity.Label = *m.Severity
 	}
@@ -743,6 +850,20 @@ func (m metaLine) check(year string) (Meta, error) {
 		out.Severity.Vector = *m.Vector
 	}
 	return out, nil
+}
+
+// readable is a title as a person reads it. Some titles of Red Hat hold signs
+// as they stand in HTML, "ctr-&gt;cnr", and many begin with the package and
+// then name it again: "openssl: OpenSSL: Denial of service".
+func readable(title string) string {
+	if plain := html.UnescapeString(title); oneLine(plain) {
+		title = plain
+	}
+	first, rest, _ := strings.Cut(title, ": ")
+	if second, _, ok := strings.Cut(rest, ": "); ok && strings.EqualFold(first, second) {
+		return rest
+	}
+	return title
 }
 
 var referenceKinds = []string{
@@ -765,8 +886,8 @@ func (f *File) parseSignals(raw []byte) error {
 	if err := f.checkHeader(doc.header); err != nil {
 		return err
 	}
-	if string(doc.Ecosystem)+string(doc.PackageKind) != "" || doc.Subscription != nil {
-		return errors.New("signals have no ecosystem, package_kind or subscription")
+	if string(doc.Ecosystem)+string(doc.PackageKind) != "" || doc.Subscription != nil || doc.Published != nil {
+		return errors.New("signals have no ecosystem, package_kind, subscription or published")
 	}
 	if len(doc.KEV) != f.Entry.Records {
 		return fmt.Errorf("the file has %d kev entries, the index says %d", len(doc.KEV), f.Entry.Records)

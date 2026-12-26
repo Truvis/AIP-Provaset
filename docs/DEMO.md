@@ -11,7 +11,7 @@ make demo
 
 The text blocks below are the real output of a run on 25 December 2026, in order. They were shortened where a line says `...`. The script itself shortens long output and says how many lines it left out. In the output, `provaset` is `bin/provaset`, `provaforge` is the command line of `pipeline/`, `$WORK` is a temporary directory and `<lab>` is the prefix of the containers that belong to the run. A line that starts with `#` explains the next command, and `[ok]` marks a check that passed. The script stops with exit code 1 at the first result that is not the expected one.
 
-The run was recorded with engine 0.1.0. A run with 0.2.0 passes the same 29 checks and differs in three things: every scan also warns `there is no row data for debian 12: only single detections were checked`, because the content of the demo has no version rows, the summary of a release has a line `"bundles": 0`, and the first command of part 3 has `--network none`.
+The run was recorded with engine 0.1.0. A run with 0.2.0 passes the same 29 checks and differs in three things: every scan also warns `there is no version data for debian 12: only single detections were checked`, because the content of the demo has no version rows, the summary of a release has a line `"bundles": 0`, and the first command of part 3 has `--network none`.
 
 What the demo does not show: nothing here ran on GitHub, no live model was called, and no person reviewed anything. The reviewer in part 6 is a string that the script writes into a scratch clone.
 
@@ -205,8 +205,8 @@ exit code 3
 
 # One byte of a detection changed, so that the vulnerable openssh would pass as fixed. The index is intact. A new scanner skips that detection and says so.
 
-$ python3 lab/demo_tools.py flip $WORK/www/bad-detection/detections/CVE-2024-6387.json "fixed": "1:9.2p1-2+deb12u3" "fixed": "1:9.2p1-2+deb12u2"
-CVE-2024-6387.json, byte 2001: "fixed": "1:9.2p1-2+deb12u3" became "fixed": "1:9.2p1-2+deb12u2"
+$ python3 lab/demo_tools.py flip $WORK/www/bad-detection/detections/CVE-2024-6387.json "fixed": "1:9.2p1-2+deb12u3" "fixed": "1:9.2p1-2+deb12u2" --after "id": "debian-12"
+CVE-2024-6387.json, byte 3245: "fixed": "1:9.2p1-2+deb12u3" became "fixed": "1:9.2p1-2+deb12u2"
 
 $ SSL_CERT_FILE=$WORK/ca/ca.pem provaset content pull --source https://127.0.0.1:46479/bad-detection --trust $WORK/trust --state $WORK/state-new
 content version 2 is active
@@ -441,13 +441,13 @@ exit code 1
   [ok] the sample, which has a product row and rows on nginx-common: exposed
 
 $ provaset eval --detection $WORK/www/pipeline/content/detections/CVE-2021-23017.json --facts $WORK/nginx-org.json
-  [ok] the pipeline's detection, WRONG: a known limit, see docs/LIMITS.md: not_affected
+  [ok] the pipeline's detection does not take it for Debian's: version_unknown
 ```
 
 What the differences mean:
 
 - **CVE-2021-23017: no firm verdict on any of the five fixtures.** The pipeline had no row for Debian 10, Debian 11 or Alpine 3.19, and no product row, because the CVE record names the product in free text ("nginx web server, nginx plus"). It says `version_unknown`, which is honest and not useful.
-- **CVE-2021-23017 on a package from nginx.org: a wrong verdict.** The drafted row on the source package `nginx` takes nginx.org's build for Debian's and calls it fixed. This is the known limit in `docs/LIMITS.md` section 7.1.
+- **CVE-2021-23017 on a package from nginx.org: no answer, where the sample has one.** The drafted row on the source package `nginx` is about Debian's build. Since engine 0.3.0 the scanner sees that this one is not Debian's and says so. Before, the row called it fixed, which was wrong.
 - **CVE-2024-6387 and CVE-2024-47176: the same verdict on every fixture, with conditions that are not the same.** The fixtures do not cover what separates them. These cases were checked by hand with `provaset eval`, on Debian 12 with the affected package:
 
 | Case | Sample | Pipeline |

@@ -33,6 +33,7 @@ const (
 	IssueRedactedValue     = "redacted_value"     // warning: a condition reads a kv key whose value collectors replace
 	IssueKVUnfit           = "kv_unfit"           // a kv request for a file that kv cannot read as its program does
 	IssueRuntimeOnly       = "runtime_only"       // warning: exposure reads only runtime facts
+	IssueShortText         = "short_text"         // met, not_met, setting, file or side_effect is not a short text on one line, or one of a pair is missing
 )
 
 // Issue is one lint finding about a detection. eval.Lint, probe.Lint and the

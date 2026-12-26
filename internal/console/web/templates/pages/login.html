@@ -1,0 +1,8 @@
+{{define "content"}}{{with .Data}}
+{{- if .Ended}}<h1>Your session has ended.</h1><p>{{with .Ended.Idle}}A session ends after {{.}} without activity. {{end}}Sign in and you are back where you were.</p>
+{{- if or .Ended.Page .Ended.Filter}}<dl class="kv">{{with .Ended.Page}}<div><dt>Page</dt><dd>{{.}}</dd></div>{{end}}<div{{if not .Ended.Filter}} class="js-only"{{end}}><dt>Kept</dt><dd>{{if .Ended.Filter}}The filter<span class="js-only"> and the text you had written</span>{{else}}The text you had written{{end}}</dd></div></dl>{{end}}
+{{- else}}<h1>Sign in</h1><p>To the console at <b>{{.Host}}</b></p>{{end}}{{template "flash" $.Flash}}
+{{- if .Stop}}<div class="flash stop" role="alert">{{template "i-alert"}}<p><b>{{.Stop}}</b>{{with .StopText}} {{.}}{{end}}</p></div>{{end}}
+<form class="gate-form" action="/login" method="post" novalidate>{{with .Next}}<input type="hidden" name="next" value="{{.}}">{{end}}{{template "field" .Fields.name}}{{template "field" .Fields.pw}}<div class="foot-acts"><button class="btn btn-main" type="submit">Sign in</button></div></form>
+<div class="gate-foot">{{if .Ended}}<p><a href="/login" data-forget>Sign in as somebody else</a>.<span class="js-only"> The text is then deleted.</span></p>{{end}}<p>Lost your password? An admin can give you a new one. If you are the only admin, the person who runs the server can: <code>scripts/reset-admin.sh</code>.</p></div>
+{{end}}{{end}}

@@ -1,0 +1,20 @@
+{{/* One field: Field, from Form.Field. Label, error, field and hint, in this order. */}}
+{{define "field"}}<div class="f{{with .Class}} {{.}}{{end}}"><label for="{{.ID}}">{{.Label}}</label>{{template "field-error" .}}
+{{- if eq .Type "area"}}<textarea id="{{.ID}}" name="{{.Name}}" rows="{{.Rows}}"{{template "field-attr" .}}>{{.Value}}</textarea>
+{{- else if eq .Type "select"}}<select id="{{.ID}}" name="{{.Name}}"{{template "field-attr" .}}>{{range .Options}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Text}}</option>{{end}}</select>
+{{- else}}<input id="{{.ID}}" name="{{.Name}}" type="{{.Type}}" value="{{.Value}}"{{template "field-attr" .}}>{{end}}
+{{- with .Suggest}}<datalist id="{{$.ID}}-list">{{range .}}<option value="{{.}}"></option>{{end}}</datalist>{{end}}
+{{- if .HasHint}}<span class="hint" id="{{.ID}}-hint">{{.Hint}}{{if .HintHref}}{{if .Hint}} {{end}}<a href="{{.HintHref}}">{{.HintLink}}</a>{{end}}</span>{{end}}</div>{{end}}
+
+{{define "field-error"}}{{with .Error}}<span class="err" id="{{$.ID}}-err">{{template "i-alert"}}{{.}}</span>{{end}}{{end}}
+
+{{define "field-attr"}}{{with .InputClass}} class="{{.}}"{{end}}{{if .Plain}} autocapitalize="none" spellcheck="false"{{end}}{{with .Accept}} accept="{{.}}"{{end}}{{if .Many}} multiple size="4"{{end}}{{with .MinLength}} minlength="{{.}}"{{end}}{{with .Placeholder}} placeholder="{{.}}"{{end}}{{with .Min}} min="{{.}}"{{end}}{{with .Max}} max="{{.}}"{{end}}{{with .MaxLength}} maxlength="{{.}}"{{end}}{{with .Autocomplete}} autocomplete="{{.}}"{{end}}{{with .InputMode}} inputmode="{{.}}"{{end}}{{if .Suggest}} list="{{.ID}}-list"{{end}}{{if .Required}} required{{end}}{{if .Focus}} autofocus{{end}}{{if .Error}} aria-invalid="true"{{end}}{{if or .Error .HasHint}} aria-describedby="{{if .Error}}{{.ID}}-err{{if .HasHint}} {{end}}{{end}}{{if .HasHint}}{{.ID}}-hint{{end}}"{{end}}{{end}}
+
+{{/* The head of one choice: Choice. The page writes the .opt around it and puts the fields of the choice into .in-opt. */}}
+{{define "choice"}}<label><input type="{{if .Many}}checkbox{{else}}radio{{end}}" name="{{.Name}}" value="{{.Value}}"{{if .On}} checked{{end}}><span><b>{{.Head}}</b>{{with .Text}}<br><span class="d">{{.}}</span>{{end}}</span></label>{{end}}
+
+{{/* Values that a form carries along: []Hidden. */}}
+{{define "hidden"}}{{range .}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}{{end}}
+
+{{/* A choice of a page: []Segment, with a name. */}}
+{{define "seg"}}<div class="seg" role="group" aria-label="{{.Label}}"><span>{{.Text}}</span>{{range .Items}}<a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{.Text}}</a>{{end}}</div>{{end}}

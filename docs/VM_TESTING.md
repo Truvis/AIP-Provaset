@@ -12,6 +12,8 @@ Read `docs/LIMITS.md` as well. Provaset is a prototype: it knows few flaws, and 
 
 ## 1. Which machine to create
 
+You have a Proxmox VE server? `docs/PROXMOX_LAB.md` builds the three machines of this section with one block of text. Then go on with step 2.2.
+
 ### 1.1 How many
 
 One machine is enough to begin: the scanner runs on it, and its test targets are containers on the same machine. That covers sections 2 to 4.
@@ -56,7 +58,11 @@ Make a snapshot of each machine twice: when the system is fresh, and when it is 
 
 ## 2. From the empty machine to the first scan
 
-Log in to the scanner machine, best from your own computer with `ssh YOUR-NAME@ADDRESS`. Tick "Install OpenSSH server" in the Ubuntu installer for that.
+Log in to the scanner machine, best from your own computer with `ssh YOUR-NAME@ADDRESS`. Tick "Install OpenSSH server" in the Ubuntu installer for that. `ssh` and `scp` are part of macOS, Linux and Windows 10 and 11. On Windows open the program "PowerShell" or "Terminal" for them.
+
+`ADDRESS` is that of the host-only adapter. Type `ip -brief address` in the window of the virtual machine: it shows two addresses beside `127.0.0.1`. With VirtualBox the right one mostly begins with `192.168.56.`, and `10.0.2.15` is the NAT adapter, which your computer does not reach. When the second adapter has no address, it was not set up during the installation: log in at the window, or install the machine again with both adapters.
+
+A script that asks shows `[y/N]`. Type `y` and press Enter for yes. Enter alone means no. When `sudo` asks for a password, it is the one of your account on this machine, and nothing is shown while you type it.
 
 **Step 2.1. Update the system and restart it.**
 
@@ -68,7 +74,7 @@ Then make the first snapshot.
 
 **Step 2.2. Get the project onto the machine.** Two ways:
 
-- *As a file.* Open the repository in your browser, choose "Code" and "Download ZIP". On your own computer type `scp FILE.zip YOUR-NAME@ADDRESS:`. On the machine:
+- *As a file.* Open the repository in your browser, choose "Code" and "Download ZIP". On your own computer go to the directory with the file and type `scp FILE.zip YOUR-NAME@ADDRESS:` with the colon at the end. `FILE` is mostly the name of the repository with `-main`. On the machine:
 
   ```sh
   sudo apt install -y unzip && unzip FILE.zip && mv REPO-main provaset && cd provaset
@@ -95,7 +101,7 @@ scripts/install.sh --dry-run
 scripts/install.sh
 ```
 
-It downloads 300 to 400 MB. In the tests it took 5 and 11 minutes on a very busy machine with 4 processors. When it is interrupted, start it again: what is done stays done.
+It asks four questions: small programs, Docker, the images, and the scanner in the background. It downloads 300 to 400 MB. In the tests it took 4 to 11 minutes on a busy machine with 4 processors. When it is interrupted, start it again: what is done stays done.
 
 **Step 2.5. The first scan**, of the machine itself:
 
@@ -124,13 +130,21 @@ Every script explains itself with `--help`. None needs to be started with `sudo`
 | `scripts/start-test-targets.sh` | Starts small vulnerable machines to try the scanner on, reachable from this machine only |
 | `scripts/stop-test-targets.sh` | Removes them again |
 | `scripts/collect-results.sh` | Packs reports and messages into one file to send back, without keys |
-| `scripts/start-console.sh` | **Prepared, not usable yet.** Starts the web console. This build has none, and the script says so |
-| `scripts/stop-console.sh` | **Prepared, not usable yet.** Stops the web console |
+| `scripts/get-version-data.sh` | Makes version data from public lists on this machine: tens of thousands of flaws, for tests only. Once a day is right |
+| `scripts/start-console.sh` | Starts the web console, makes it the first time, and shows how to open it. `--dry-run` only shows it |
+| `scripts/stop-console.sh` | Stops the web console |
+| `scripts/backup-console.sh` | Makes a backup of the console while it runs |
+| `scripts/restore-console.sh` | Brings the console back from a backup, also on a new machine |
+| `scripts/update-console.sh` | Brings the console to the version of this directory, with a backup first and a way back |
+| `scripts/reset-admin.sh` | Lets somebody into the console who has lost the password |
+| `scripts/change-master-key.sh` | Gives the console a new master key |
+
+`docs/CONSOLE_GUIDE.md` explains the console.
 
 Good to know:
 
 - **Exit codes.** `echo $?` right after a scan shows a number: 0 nothing exposed was found, 1 something needs work, 2 the scan failed, 3 the detection content failed its check. A "not decided" entry alone gives 0, so read the report and not only the number.
-- **Content ends after 14 days.** After that every report warns. `scripts/update-content.sh` renews it. Run it as well after you got a newer version of the project, together with `scripts/install.sh`.
+- **Content ends after 14 days.** After that every report warns. `scripts/update-content.sh` renews it. Run it as well after you got a newer version of the project, together with `scripts/install.sh`. When you use the web console, `scripts/update-console.sh` does both.
 - **The scanner in the background** reads the files of this machine once a day. Stop it with `sudo docker compose -p provaset-host stop`, start it with `scripts/install.sh`.
 - **No script switches a check off.** An unknown host key, a wrong signature or a bad certificate stops the scan, and there is no option against it.
 
@@ -147,6 +161,8 @@ Start the test targets. The first time takes some minutes, because their images 
 ```sh
 scripts/start-test-targets.sh
 ```
+
+Do part one before `scripts/get-version-data.sh`. With version data every scan over SSH also lists some 280 flaws of these old machines by their version, and the exit code is then 1 in 4.4 and 4.10 as well.
 
 **Access methods**
 
@@ -180,9 +196,42 @@ scripts/start-test-targets.sh
 - [ ] **4.19** The test targets are off after the restart. That is meant: vulnerable machines should not start by themselves. `scripts/start-test-targets.sh` brings them back with the same host keys, and 4.3 works without a question.
 - [ ] **4.20** `scripts/install.sh` a second time ends without an error, makes no new keys and changes nothing that worked.
 
-**Console**
+## 4a. Test plan for the web console
 
-- [ ] **4.21** `scripts/start-console.sh` says `THIS BUILD HAS NO CONSOLE YET`, exit code 4. When a later build has a console, the script prints the address, the fingerprint of the certificate and a setup token instead, and this line of the plan is replaced by the steps of the console.
+Do this with `docs/CONSOLE_GUIDE.md` next to you. The words in **bold** are buttons and pages. The test target `ssh-vuln` from part one runs: `scripts/start-test-targets.sh ssh-vuln`.
+
+**Start**
+
+- [ ] **4.21 Look first.** `scripts/start-console.sh --dry-run` names your network and makes nothing: `ls ~/provaset-data/console` finds no such directory.
+- [ ] **4.22 The first start.** `scripts/start-console.sh` asks for the networks and suggests those that the machine is in, the one of the host-only adapter first, and `172.30.77.0/24`. Press Enter, or type the list without the NAT network. After some seconds it shows the place of the master key, a line with `ssh -L`, a fingerprint and a setup token.
+- [ ] **4.23 Only this machine reaches it.** `ss -ltn | grep 8443` shows `127.0.0.1:8443` and no other address. From your own computer `https://ADDRESS:8443` does not open.
+- [ ] **4.24 The way through SSH.** With the `ssh -L` line on your own computer, `https://localhost:8443` opens. The browser warns. The fingerprint in the details of the certificate is the printed one.
+- [ ] **4.25 The first sign-in.** A wrong token is refused. The right one makes your account. Afterwards `scripts/start-console.sh` says `The console runs already` and shows no token any more.
+
+**Work**
+
+- [ ] **4.26 The first machine.** Make an SSH key, add `172.30.77.11`, and let the key in with `scripts/start-test-targets.sh --console-key "restrict ssh-ed25519 ..."`. The line is in the console under **Settings, SSH keys**, your key. The fingerprint that the console shows is one of those that the script prints. **Try it once** ends without an error.
+- [ ] **4.27 An address that is not yours.** Adding a machine with the address `198.51.100.7` is refused, with the reason.
+- [ ] **4.28 The first scan.** CVE-2024-6387 is **Exposed**, with the installed version, the version that has the fix, and the setting that was read.
+- [ ] **4.29 The machine is off.** `scripts/stop-test-targets.sh ssh-vuln`, then **Check again**. The scan fails, the page **Machines, Access** names the machine, and the finding is still open.
+- [ ] **4.30 The machine is repaired.** `scripts/start-test-targets.sh ssh-vuln`, then `scripts/start-test-targets.sh --updated`. On the page of the machine press **Check access again**, and when the login works **Check again**. The finding is closed, and its history says why.
+- [ ] **4.31 Another host key.** `scripts/start-test-targets.sh --new-host-key`, then **Check again**. Nobody logs in, and the console shows the old and the new fingerprint. An admin has to decide.
+
+**Version data**
+
+- [ ] **4.32** `scripts/get-version-data.sh --for debian` ends after a minute or two, says `this data is for tests`, and names Debian 12 and 13. **Get new content now** under Settings, Detection content, then **Check again**: about 280 findings more on the old target, marked as **Exposed by version**, in a few updates on the page **Fixes**.
+- [ ] **4.33 Without the internet.** Disconnect the adapter with the way to the internet and start the script again. It says `the older data stays in use`, exit code 1, and the findings stay.
+
+**When something goes wrong**
+
+- [ ] **4.34 Backup, loss, restore.** `cp ~/provaset-data/console/master.key ~/copy-of-the-key`, `scripts/backup-console.sh`, `scripts/stop-console.sh`, `mv ~/provaset-data/console ~/lost`. Now `scripts/restore-console.sh FILE` says that it needs the master key. `scripts/restore-console.sh --master-key ~/copy-of-the-key FILE` brings everything back: sign in with your password, the machines are there, and a scan works.
+- [ ] **4.35 The wrong key.** `head -c 32 /dev/urandom | base64 > ~/other-key`, then `scripts/restore-console.sh --master-key ~/other-key FILE`. It says that this is not the key of the backup, and changes nothing.
+- [ ] **4.36 The port is taken.** `scripts/stop-console.sh`, then `python3 -m http.server --bind 127.0.0.1 8443 &`. `scripts/start-console.sh` says that port 8443 is in use. `scripts/start-console.sh --port 9443` works, with the new number in the SSH line. End the other program with `kill %1`, and go back with `--port 8443`.
+- [ ] **4.37 A lost password.** `scripts/reset-admin.sh somebody` names the admins. `scripts/reset-admin.sh NAME` prints a password. The old one is refused, and the new one leads to a page that asks for another.
+- [ ] **4.38 An update.** `scripts/update-console.sh` builds, makes a backup and ends with `Done`. Users, machines and findings are as before.
+- [ ] **4.39 A new master key.** `scripts/change-master-key.sh`, then a scan. It works without any change on the machines.
+- [ ] **4.40 Restart.** `sudo reboot`. After a minute the console answers again without a command from you.
+- [ ] **4.41 Stopped stays stopped.** `scripts/stop-console.sh`, `sudo reboot`. The console does not run. `scripts/start-console.sh` starts it with everything in it.
 
 ## 5. Test plan, part two: real machines
 
@@ -231,8 +280,23 @@ For these the containers could not even give a hint. The first three cannot give
 
 ### 5.4 The end
 
+Do part 5.5 before this one: it needs both targets.
+
 - [ ] **5.4.1** `sudo sh prepare-target.sh --undo` on A and B removes the account. The next scan is refused.
 - [ ] **5.4.2** `scripts/stop-test-targets.sh --images` removes the vulnerable containers and their images.
+
+### 5.5 Care and control
+
+Scan both targets with the web console for these lines, not with `scan-ssh.sh`: `docs/CONSOLE_GUIDE.md` section 4 adds them. In each line, `DEVICE` is the network adapter that the scan comes through. `ip -brief address` names it. Type the commands in the window of the virtual machine itself and not over SSH.
+
+A usual scan takes a few seconds, which is short for 5.5.2 to 5.5.4. Do line 5.5.6 first and leave its slow line on for these: then a scan takes longer.
+
+- [ ] **5.5.1 What a scan costs.** On A, before and after a scan: `sudo cat /sys/fs/cgroup/system.slice/ssh.service/cpu.stat /sys/fs/cgroup/user.slice/cpu.stat`. Both numbers `usage_usec` together grow by well under 1,000,000, which is one second. Write them down.
+- [ ] **5.5.2 The connection breaks.** While the page of the scan says `Reading packages and settings`, on A: `sudo ip link set DEVICE down`. The scan ends after about half a minute with `The connection was lost while the machine was being read`. A counts as not checked, and all of its findings are still open. Take it back: `sudo ip link set DEVICE up`.
+- [ ] **5.5.3 The machine falls silent.** Scan A and B. Meanwhile let your program for virtual machines pause A for two minutes. The same as in 5.5.2, and the scan of B is not held up.
+- [ ] **5.5.4 Stop.** Scan A and B, press **Stop**, type a reason, press **Stop everything**. Right after it, on the scanner machine: `sudo nsenter --net --target "$(sudo docker inspect -f '{{.State.Pid}}' provaset-console)" ss -tn`. No line has port 22. A plain `ss -tn` does not help, because the console has a network of its own. Then `sudo reboot`. The console still says that everything is stopped, by whom and why. Press **Go on**: nothing starts, and the page of the scan offers to scan the rest.
+- [ ] **5.5.5 A window that is too short.** Write `machines_at_once: 1` into the configuration (`docs/CONSOLE_GUIDE.md` section 15), and leave the slow line of 5.5.6 on, on A and on B, with `100kbit` in the place of `1mbit`. Add three of the test targets of part one. Make a plan for all five that may start machines for one minute only. After the first evening the page of the scan names those that were not started in time, and a message, when a mail server is set up, says `The next run begins with them.` After the second evening each of the five was tried. Both evenings have to be different days in UTC, because the queue counts days. Write `4` again afterwards.
+- [ ] **5.5.6 A slow line.** On A: `sudo tc qdisc add dev DEVICE root tbf rate 1mbit burst 32kbit latency 400ms`. A scan takes longer and has the same findings as before. Take it back: `sudo tc qdisc del dev DEVICE root`.
 
 ## 6. When something is wrong
 
@@ -266,24 +330,31 @@ The simplest way is to delete the virtual machines. To keep the scanner machine 
 
 ```sh
 scripts/stop-test-targets.sh --images
+scripts/stop-console.sh
 sudo docker compose -p provaset-host down --volumes
-sudo docker image rm provaset:dev provaset-tools:dev
+sudo docker network rm provaset-console_default
+sudo docker image rm provaset:dev provaset-tools:dev provaset:last-console provaset-tools:last-console
 ```
 
-Then delete the directories `provaset` and `provaset-data` in your home directory. The second one holds your reports and the keys. Docker stays installed. `sudo apt remove docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin` removes it.
+Then delete the directories `provaset` and `provaset-data` in your home directory. The second one holds your reports, the console with its backups, and the keys. Docker stays installed. `sudo apt remove docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin` removes it.
 
 ## 8. What was tested before you, and what was not
 
 The scripts were run on 25 December 2026 in fresh Debian 12 and Ubuntu 24.04 containers with systemd, sudo, a real SSH server and Docker Engine 29.10.2 inside, on x86-64. A container is close to a machine and is none: see section 5.3.
 
+On 26 December 2026 the program of version 0.4.0 was tried again. Three containers were made from the files of the cloud images of Ubuntu 24.04, of Debian 12.5 from February 2024 and of Rocky Linux 9.9. Provaset ran on the first one. The other two were in a network of their own without a way out.
+
 | Tested there | Not tested |
 | --- | --- |
 | The installation with a second run, `--dry-run`, and refusals | A real virtual machine, hardware, or an ARM processor |
-| Lines 4.1 to 4.21 as they stand here, on both systems. Line 4.20 with a new build on Ubuntu only | A restart of a whole machine. The container was restarted, not a kernel |
+| Lines 4.1 to 4.20 as they stand here, on both systems. Line 4.20 with a new build on Ubuntu only | A restart of a whole machine. The container was restarted, not a kernel |
 | `prepare-target.sh` with login, scan and `--undo` on Debian 12, Ubuntu 24.04, Alpine 3.22 and a RHEL 9.3 system | The same with SELinux switched on, and with an SSH server that limits who may log in |
 | Another machine on the network cannot reach the test targets | A desktop system, other versions of Debian and Ubuntu, Docker without root |
 | An account with sudo with and without a password, an account in the group `docker`, and root | `--directory` with the disk of a virtual machine. Only plain directories were tried |
 | An installation through a proxy that inspects TLS | The direct way to the internet, without a proxy |
-| The console scripts with a stand-in for the console, and their refusal with this build | The console itself |
+| Lines 4.1 to 4.20 again on 26 December 2026, on Ubuntu 24.04 | The same on Debian 12 with this version |
+| Three machines together, on 26 December 2026: installation, all version data, and the console over the line with `ssh -L` in a real browser on another computer. Both targets added as the pages say, scanned, CVE-2024-6387 repaired and closed. The whole Debian updated and started again. Three reports, a backup, loss and restore, `update-console.sh` with the same version. The same way to the first report a second time without a browser and without a terminal | The three as virtual machines. The containers ran on the kernel of their host, and the two targets were made to name the kernel of their own system. A person at the browser: a program pressed the buttons. An update from an older version |
+| The installation with 3 GB of memory and no swap space. The programs that build took 1.4 GB, and 1.9 GB while the console ran. `get-version-data.sh` took 1.5 GB. With 1.7 GB, no swap space and the console running, building did not end within 7 minutes | Swap space. The machine had none |
+| The console with its scripts, as `lab/console_kit` plays it: installation, first sign-in, a machine with a finding, version data for Debian, backup, loss and restore, an update that works and one that does not, another master key, the port opened and closed, a wrong key, a port in use, a full disk, a lost password, a restart. With `curl` in the place of a browser. On 26 December 2026 again with this version, on both systems, each in one go and with version data | Lines 4.21 to 4.41 by a person with a browser. The way through SSH from another computer. More than one machine at a time in the kit |
 
-`make check-scripts` repeats a part of this without Docker, and `make check-packaging` reads the scripts for things that they must never do.
+`make console-kit` plays the scripts of the console on both systems. `make check-scripts` repeats a part of this without Docker, and `make check-packaging` reads the scripts for things that they must never do.

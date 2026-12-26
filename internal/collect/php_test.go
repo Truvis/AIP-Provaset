@@ -74,7 +74,7 @@ func debianPHP(more map[string]string) map[string]string {
 		"/etc/php/8.2/fpm/pool.d/www.conf": "[www]\nuser = www-data\nlisten = /run/php/php8.2-fpm.sock\n;php_admin_value[memory_limit] = 32M\nenv[PASSWORD] = " + marker + "\n",
 		"/etc/php/8.2/fpm/pool.d/big.conf": "[big]\nphp_admin_value[memory_limit] = 512M\nphp_value[memory_limit] = 1M\nphp_flag[session.upload_progress.enabled] = yes\n",
 		"/etc/apache2/apache2.conf":        "ServerRoot /etc/apache2\n",
-		"/etc/apache2/envvars":             "",
+		"/etc/apache2/envvars":             "# nothing\n",
 		"/etc/php/7.4/cli/php.ini":         "memory_limit = 7M\n", // left behind, the program is gone
 	})
 	for p, content := range more {

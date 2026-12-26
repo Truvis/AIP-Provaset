@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -54,7 +55,7 @@ func TestReadMany(t *testing.T) {
 	}
 }
 
-func TestStatMany(t *testing.T) {
+func TestLookMany(t *testing.T) {
 	root := writeTree(t, map[string]string{"d/a": "one\n", "d/link": "-> a", "d/sub/": "", "d/tosub": "-> sub", "d/dangling": "-> nowhere"})
 	openWay(t, root)
 	count := 0
@@ -65,9 +66,11 @@ func TestStatMany(t *testing.T) {
 		}
 		return out
 	}
-	got := rfs.statMany(t.Context(), paths("a", "link", "sub", "tosub"))
-	if count != 1 || len(got) != 4 {
-		t.Fatalf("%d commands, %d answers", count, len(got))
+	// Links are followed. What is not there is told apart from what cannot be
+	// looked at.
+	got, missing := rfs.lookMany(t.Context(), paths("a", "link", "sub", "tosub", "dangling", "none", "a/b"))
+	if count != 1 || len(got) != 4 || !slices.Equal(missing, paths("dangling", "none", "a/b")) {
+		t.Fatalf("%d commands, %d answers, missing %v", count, len(got), missing)
 	}
 	for _, p := range paths("a", "link", "sub", "tosub") {
 		want, err := rfs.Stat(t.Context(), p)
@@ -75,27 +78,31 @@ func TestStatMany(t *testing.T) {
 			t.Errorf("%s: %+v, one by one %+v, %v", p, got[p], want, err)
 		}
 	}
-	// A link that leads nowhere ends the batch.
-	if got := rfs.statMany(t.Context(), paths("a", "dangling")); got != nil {
-		t.Errorf("a batch with an error returned %d answers", len(got))
-	}
-	// So does any other output than one line per path.
 	for name, res := range map[string]CommandResult{
-		"an error with all lines": {ExitCode: 1, Stdout: []byte("1 81a4\n1 81a4\n")},
-		"a line too few":          {Stdout: []byte("1 81a4\n")},
-		"a line too many":         {Stdout: []byte("1 81a4\n1 81a4\n1 81a4\n")},
-		"no number":               {Stdout: []byte("1 81a4\nx 81a4\n")},
-		"no mode":                 {Stdout: []byte("1 81a4\n1\n")},
+		"no permission":        {ExitCode: 1, Stderr: []byte("stat: cannot statx '/a': Permission denied\n")},
+		"another path":         {Stdout: []byte("1 81a4 /c\n"), Stderr: []byte("stat: cannot statx '/c': No such file or directory\n")},
+		"no number":            {Stdout: []byte("x 81a4 /a\n")},
+		"no mode":              {Stdout: []byte("1 /a\n")},
+		"a text of its own":    {ExitCode: 1, Stderr: []byte("sh: '/a': No such file or directory\n")},
+		"nothing about a path": {ExitCode: 1},
 	} {
 		fake := remoteFS{run: func(context.Context, []string, time.Duration, int64) (*CommandResult, error) { return &res, nil }}
-		if got := fake.statMany(t.Context(), []string{"/a", "/b"}); got != nil {
-			t.Errorf("%s: %v", name, got)
+		if got, missing := fake.lookMany(t.Context(), []string{"/a", "/b"}); len(got)+len(missing) != 0 {
+			t.Errorf("%s: %v %v", name, got, missing)
+		}
+	}
+	for _, text := range []string{"stat: cannot stat '/a': No such file or directory", "stat: can't stat '/a': No such file or directory", "stat: cannot statx '/a': Not a directory"} {
+		fake := remoteFS{run: func(context.Context, []string, time.Duration, int64) (*CommandResult, error) {
+			return &CommandResult{ExitCode: 1, Stderr: []byte(text + "\n")}, nil
+		}}
+		if _, missing := fake.lookMany(t.Context(), []string{"/a", "/b"}); !slices.Equal(missing, []string{"/a"}) {
+			t.Errorf("%q: missing %v", text, missing)
 		}
 	}
 }
 
-// The links of a directory are looked at in one command, and a link that
-// leads nowhere costs the batch and not the answer.
+// The links of a directory are looked at in one command, also when one leads
+// nowhere.
 func TestGlobOfLinks(t *testing.T) {
 	files := map[string]string{}
 	for i := range 40 {
@@ -106,7 +113,7 @@ func TestGlobOfLinks(t *testing.T) {
 		name         string
 		dangling     bool
 		most, answer int
-	}{{"all lead somewhere", false, 5, 40}, {"one does not", true, 50, 40}} {
+	}{{"all lead somewhere", false, 5, 40}, {"one does not", true, 5, 40}} {
 		if c.dangling {
 			files["on/m99.load"] = "-> ../avail/none"
 		}
@@ -117,6 +124,18 @@ func TestGlobOfLinks(t *testing.T) {
 		got, err := (&collector{t: bulkTree{tree}}).glob(t.Context(), "/on/*.load")
 		if err != nil || len(got) != c.answer || count > c.most {
 			t.Errorf("%s: %d paths with %d commands, %v", c.name, len(got), count, err)
+		}
+	}
+}
+
+// A file whose name begins with a dot is matched only by a pattern that names
+// the dot. glob(3) of glibc 2.39 takes "\." for that and not "[.]".
+func TestGlobHiddenFiles(t *testing.T) {
+	root := writeTree(t, map[string]string{"etc/x/.rules.conf": "", "etc/x/a.conf": ""})
+	for pattern, want := range map[string]string{`/etc/x/*.conf`: "/etc/x/a.conf", `/etc/x/.r*.conf`: "/etc/x/.rules.conf", `/etc/x/\.r*.conf`: "/etc/x/.rules.conf", `/etc/x/[.]r*.conf`: ""} {
+		got, err := (&collector{t: openTree(t, root)}).glob(t.Context(), pattern)
+		if err != nil || strings.Join(got, " ") != want {
+			t.Errorf("%s: %v, %v, want %q", pattern, got, err, want)
 		}
 	}
 }
@@ -180,19 +199,23 @@ func TestPrefetchChangesNoAnswer(t *testing.T) {
 	wantUnknown(t, facts, "httpd", "deny list")
 }
 
-// bulkTree adds readMany and statMany to a remoteTree.
+// bulkTree adds readMany and lookMany to a remoteTree.
 type bulkTree struct{ *remoteTree }
 
-func (b bulkTree) statMany(ctx context.Context, paths []string) map[string]FileInfo {
+func (b bulkTree) lookMany(ctx context.Context, paths []string) (map[string]FileInfo, []string) {
 	below := make([]string, len(paths))
 	for i, p := range paths {
 		below[i] = b.root + p
 	}
+	there, missing := b.fs.lookMany(ctx, below)
 	out := map[string]FileInfo{}
-	for p, fi := range b.fs.statMany(ctx, below) {
+	for p, fi := range there {
 		out[strings.TrimPrefix(p, b.root)] = fi
 	}
-	return out
+	for i, p := range missing {
+		missing[i] = strings.TrimPrefix(p, b.root)
+	}
+	return out, missing
 }
 
 func (b bulkTree) readMany(ctx context.Context, paths []string, max int64) map[string][]byte {

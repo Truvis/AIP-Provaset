@@ -1,0 +1,40 @@
+{
+"closed": [
+{"id":"CVE-2024-6387","machine":"web-03","was":"exposed","old":"1:8.9p1-3ubuntu0.9","new":"1:8.9p1-3ubuntu0.13","first":"2026-11-27","at":"2026-12-22","due":"2026-12-27","priority":"high","kev":false},
+{"id":"CVE-2025-26465","machine":"edge-lb-02","was":"affected_exposure_unknown","old":"1:8.4p1-5+deb11u3","new":"1:8.4p1-5+deb11u4","first":"2026-10-10","at":"2026-12-15","due":null,"priority":"medium","kev":false},
+{"id":"CVE-2024-6387","machine":"print-gw-01","was":"exposed","old":"1:9.2p1-2+deb12u2","new":"1:9.2p1-2+deb12u5","first":"2026-10-01","at":"2026-12-14","due":"2026-10-31","priority":"high","kev":false},
+{"id":"CVE-2025-26465","machine":"monitor-01","was":"affected_exposure_unknown","old":"1:9.2p1-2+deb12u4","new":"1:9.2p1-2+deb12u7","first":"2026-11-25","at":"2026-12-13","due":null,"priority":"medium","kev":false},
+{"id":"CVE-2024-6387","machine":"build-runner-02","was":"exposed","old":"1:9.6p1-3ubuntu13.2","new":"1:9.6p1-3ubuntu13.8","first":"2026-12-05","at":"2026-12-13","due":"2027-01-04","priority":"high","kev":false},
+{"id":"CVE-2025-26465","machine":"build-runner-02","was":"affected_exposure_unknown","old":"1:9.6p1-3ubuntu13.7","new":"1:9.6p1-3ubuntu13.8","first":"2026-09-15","at":"2026-12-12","due":null,"priority":"medium","kev":false},
+{"id":"CVE-2024-6387","machine":"mail-relay-01","was":"exposed","old":"1:9.2p1-2+deb12u2","new":"1:9.2p1-2+deb12u5","first":"2026-10-13","at":"2026-12-10","due":"2026-11-12","priority":"high","kev":false},
+{"id":"CVE-2024-6387","machine":"db-primary-01","was":"exposed","old":"8.7p1-38.el9","new":"8.7p1-38.el9_4.4","first":"2026-09-30","at":"2026-12-09","due":"2026-10-30","priority":"high","kev":false},
+{"id":"CVE-2023-4911","machine":"git-01","was":"exposed","old":"2.36-9+deb12u2","new":"2.36-9+deb12u7","first":"2026-11-24","at":"2026-12-07","due":"2026-12-08","priority":"high","kev":true},
+{"id":"CVE-2025-26465","machine":"print-gw-01","was":"affected_exposure_unknown","old":"1:9.2p1-2+deb12u4","new":"1:9.2p1-2+deb12u5","first":"2026-10-15","at":"2026-12-06","due":null,"priority":"medium","kev":false},
+{"id":"CVE-2021-3156","machine":"media-02","was":"exposed","old":"1.8.31-1ubuntu1.1","new":"1.8.31-1ubuntu1.5","first":"2026-11-24","at":"2026-12-05","due":"2026-12-08","priority":"high","kev":true},
+{"id":"CVE-2024-6387","machine":"monitor-01","was":"affected_not_exposed","old":"1:9.2p1-2+deb12u2","new":"1:9.2p1-2+deb12u7","first":"2026-09-14","at":"2026-12-04","due":null,"priority":"high","kev":false},
+{"id":"CVE-2024-6387","machine":"print-gw-03","was":"exposed","old":"1:8.9p1-3ubuntu0.9","new":"1:8.9p1-3ubuntu0.13","first":"2026-11-24","at":"2026-12-03","due":"2026-12-24","priority":"high","kev":false},
+{"id":"CVE-2024-6387","machine":"git-01","was":"exposed","old":"1:9.2p1-2+deb12u2","new":"1:9.2p1-2+deb12u3","first":"2026-10-03","at":"2026-12-03","due":"2026-11-02","priority":"high","kev":false},
+{"id":"CVE-2024-6387","machine":"web-04","was":"exposed","old":"1:9.6p1-3ubuntu13.2","new":"1:9.6p1-3ubuntu13.8","first":"2026-11-09","at":"2026-12-01","due":"2026-12-09","priority":"high","kev":false},
+{"id":"CVE-2025-26465","machine":"reporting-02","was":"affected_exposure_unknown","old":"8.0p1-26.el8","new":"8.0p1-26.el8_10","first":"2026-10-18","at":"2026-12-01","due":null,"priority":"medium","kev":false},
+{"id":"CVE-2025-26465","machine":"db-replica-02","was":"affected_exposure_unknown","old":"8.7p1-38.el9","new":"8.7p1-45.el9","first":"2026-11-10","at":"2026-11-27","due":null,"priority":"medium","kev":false},
+{"id":"CVE-2025-26465","machine":"payments-api-02","was":"affected_exposure_unknown","old":"1:9.2p1-2+deb12u4","new":"1:9.2p1-2+deb12u7","first":"2026-10-28","at":"2026-11-21","due":null,"priority":"medium","kev":false},
+{"id":"CVE-2024-6387","machine":"db-replica-02","was":"exposed","old":"8.7p1-38.el9","new":"8.7p1-45.el9","first":"2026-11-06","at":"2026-11-19","due":"2026-12-06","priority":"high","kev":false},
+{"id":"CVE-2025-26465","machine":"print-gw-03","was":"affected_exposure_unknown","old":"1:8.9p1-3ubuntu0.10","new":"1:8.9p1-3ubuntu0.13","first":"2026-10-13","at":"2026-11-18","due":null,"priority":"medium","kev":false},
+{"id":"CVE-2025-26465","machine":"web-03","was":"affected_exposure_unknown","old":"1:8.9p1-3ubuntu0.10","new":"1:8.9p1-3ubuntu0.13","first":"2026-10-01","at":"2026-11-17","due":null,"priority":"medium","kev":false},
+{"id":"CVE-2024-6387","machine":"build-runner-03","was":"exposed","old":"1:9.6p1-3ubuntu13.2","new":"1:9.6p1-3ubuntu13.8","first":"2026-10-20","at":"2026-11-15","due":"2026-11-19","priority":"high","kev":false},
+{"id":"CVE-2023-4911","machine":"db-replica-02","was":"exposed","old":"2.34-60.el9","new":"2.34-125.el9_5.1","first":"2026-11-06","at":"2026-11-12","due":"2026-11-20","priority":"high","kev":true},
+{"id":"CVE-2024-6387","machine":"desk-ops-14","was":"exposed","old":"1:9.2p1-2+deb12u2","new":"1:9.2p1-2+deb12u3","first":"2026-10-13","at":"2026-11-11","due":"2026-11-12","priority":"high","kev":false},
+{"id":"CVE-2025-26465","machine":"vault-01","was":"affected_exposure_unknown","old":"1:9.2p1-2+deb12u4","new":"1:9.2p1-2+deb12u7","first":"2026-10-05","at":"2026-11-07","due":null,"priority":"medium","kev":false},
+{"id":"CVE-2024-6387","machine":"vault-01","was":"exposed","old":"1:9.2p1-2+deb12u2","new":"1:9.2p1-2+deb12u7","first":"2026-10-22","at":"2026-11-06","due":"2026-11-21","priority":"high","kev":false},
+{"id":"CVE-2023-4911","machine":"print-gw-01","was":"exposed","old":"2.36-9+deb12u2","new":"2.36-9+deb12u10","first":"2026-10-08","at":"2026-11-04","due":"2026-10-22","priority":"high","kev":true},
+{"id":"CVE-2025-26465","machine":"payments-api-01","was":"affected_exposure_unknown","old":"1:9.2p1-2+deb12u4","new":"1:9.2p1-2+deb12u7","first":"2026-09-22","at":"2026-11-01","due":null,"priority":"medium","kev":false},
+{"id":"CVE-2021-3156","machine":"media-01","was":"exposed","old":"1.8.31-1ubuntu1.1","new":"1.8.31-1ubuntu1.5","first":"2026-09-29","at":"2026-10-08","due":"2026-10-13","priority":"high","kev":true},
+{"id":"CVE-2023-4911","machine":"mail-relay-01","was":"exposed","old":"2.36-9+deb12u2","new":"2.36-9+deb12u10","first":"2026-09-19","at":"2026-10-08","due":"2026-10-03","priority":"high","kev":true},
+{"id":"CVE-2023-4911","machine":"vault-01","was":"exposed","old":"2.36-9+deb12u2","new":"2.36-9+deb12u10","first":"2026-09-22","at":"2026-10-04","due":"2026-10-06","priority":"high","kev":true}
+],
+"gone": [
+{"id":"CVE-2024-6387","machine":"web-05","what":"Machine removed","at":"2026-11-03"},
+{"id":"CVE-2023-4911","machine":"web-05","what":"Machine removed","at":"2026-11-03"},
+{"id":"CVE-2022-41741","machine":"git-01","what":"Package removed","at":"2026-10-20"}
+]
+}

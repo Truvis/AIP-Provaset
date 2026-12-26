@@ -274,9 +274,19 @@ func (t *table) target(tr *model.TargetReport, widths []int) {
 	for _, s := range tr.Incomplete {
 		t.line("  INCOMPLETE: %s", clean(s, tableTextMax))
 	}
-	if d := tr.RowData; d != nil && len(d.NotChecked) > 0 {
-		t.line("  not compared: %s", plural(len(d.NotChecked), "package"))
+	if d := tr.RowData; d != nil {
+		var packages []model.NotChecked
 		for _, n := range d.NotChecked {
+			if n.Package == model.RunningContainers {
+				t.line("  not checked: %s  %s", clean(n.Package, 128), clean(n.Reason, tableTextMax))
+			} else {
+				packages = append(packages, n)
+			}
+		}
+		if len(packages) > 0 {
+			t.line("  not compared: %s", plural(len(packages), "package"))
+		}
+		for _, n := range packages {
 			t.line("    %s  %s", clean(n.Package, 128), clean(n.Reason, tableTextMax))
 		}
 	}
@@ -361,12 +371,18 @@ func (t *table) updates(groups []*Update) {
 			t.line("  no fix published: %s in %s", plural(len(ids), "finding"), plural(len(list), "package"))
 		}
 		rows := [][]string{columns}
+		above := ""
 		for _, u := range list {
 			name := clean(u.Source, 128)
 			if u.Module != "" {
 				name += " (" + clean(u.Module, 129) + ")"
 			}
-			cells := []string{dash(clean(string(u.Priority), 32)), name, dash(clean(u.InstalledVersion, 64)), dash(clean(u.FixedVersion, 64)), fmt.Sprint(len(u.Findings)), fmt.Sprint(u.Exploited)}
+			to := dash(clean(u.FixedVersion, 64))
+			if u.Above {
+				above = clean(u.Subscription, 64)
+				to = "newest build of " + above
+			}
+			cells := []string{dash(clean(string(u.Priority), 32)), name, dash(clean(u.InstalledVersion, 64)), to, fmt.Sprint(len(u.Findings)), fmt.Sprint(u.Exploited)}
 			if class == FixNone {
 				cells = append(cells[:3], cells[4:]...)
 			}
@@ -384,26 +400,36 @@ func (t *table) updates(groups []*Update) {
 				t.members(list[i-1])
 			}
 		}
+		if above != "" {
+			t.line("  Where the newest build is named and no version, the installed one is above the first version with the fix. It came out for everybody and does not have it. Its number says nothing.")
+		}
 		t.blank()
 	}
 }
 
-// undetermined writes the CVEs about which a feed has no answer, one line per
-// package. They are neither affected nor clean, so no update ends them.
+// undetermined writes the CVEs about which the feeds give no answer for this
+// target, by package and with the reason. They are neither affected nor clean,
+// so no update ends them.
 func (t *table) undetermined(findings []model.Finding) {
 	ids := map[string][]string{}
+	why := map[string][]string{}
 	n := 0
 	for i := range findings {
 		if f := &findings[i]; f.Kind == model.FindingRows && f.Verdict == model.VerdictVersionUnknown {
 			key := clean(f.Package, 128) + " " + clean(f.InstalledVersion, 64)
 			ids[key] = append(ids[key], clean(f.ID, 64))
+			if len(f.Notes) > 0 {
+				if s := clean(f.Notes[0], 2*tableTextMax); !slices.Contains(why[key], s) {
+					why[key] = append(why[key], s)
+				}
+			}
 			n++
 		}
 	}
 	if n == 0 {
 		return
 	}
-	t.line("  undetermined: the feed names the package and has no answer yet about %s", plural(n, "CVE"))
+	t.line("  undetermined: %s, and the data does not say whether this target has the flaw", plural(n, "CVE"))
 	packages := make([]string, 0, len(ids))
 	for p := range ids {
 		packages = append(packages, p)
@@ -416,6 +442,9 @@ func (t *table) undetermined(findings []model.Finding) {
 			list, more = list[:most], fmt.Sprintf(" and %d more", len(list)-most)
 		}
 		t.line("    %s: %s%s", p, strings.Join(list, ", "), more)
+		for _, s := range why[p] {
+			t.line("      %s", s)
+		}
 	}
 	t.blank()
 }

@@ -1,0 +1,11 @@
+[Unit]
+Description=nginx for the edge network
+After=network.target
+
+[Service]
+Type=forking
+PIDFile=/run/nginx-edge.pid
+ExecStart=/usr/sbin/nginx -c /etc/nginx/edge.conf
+
+[Install]
+WantedBy=multi-user.target

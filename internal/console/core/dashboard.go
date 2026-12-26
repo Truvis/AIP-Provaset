@@ -3,25 +3,23 @@ package core
 import (
 	"context"
 	"time"
-
-	"provaset/internal/model"
 )
-
-// DailyStat is the number of findings at the end of a day with one verdict
-// and one priority.
-type DailyStat struct {
-	Day      Day           `json:"day"`
-	Verdict  model.Verdict `json:"verdict"`
-	Priority model.Level   `json:"priority"`
-	Open     int           `json:"open"`
-	Accepted int           `json:"accepted"`
-	KEV      int           `json:"kev"`
-}
 
 // MachineIssue is a machine without a current answer, and why.
 type MachineIssue struct {
 	Machine MachineRef `json:"machine"`
-	Reason  string     `json:"reason"`
+	// Reason is the error text of the last scan. It comes from outside, and a
+	// page shows it small and below the words for Trouble.
+	Reason  string  `json:"reason"`
+	Trouble Trouble `json:"trouble"`
+	// Port is where the connection was tried, 0 for one that is not SSH.
+	Port int `json:"port,omitempty"`
+	// Step is where "Add a machine" goes on, for one that is not set up.
+	Step  SetupStep `json:"step"`
+	Owner string    `json:"owner,omitempty"`
+	OS    string    `json:"os,omitempty"`
+	// Since is when the trouble began, or when the machine was added.
+	Since time.Time `json:"since,omitzero"`
 	// LastGoodScanAt is zero when there never was one.
 	LastGoodScanAt time.Time `json:"last_good_scan_at,omitzero"`
 }
@@ -30,39 +28,105 @@ type MachineIssue struct {
 // is exposed and needs work, which machines were not checked and why, how old
 // the content is.
 type Overview struct {
-	// Counts are the open and accepted findings.
+	// Counts are the open findings and those under an exception.
 	Counts []FindingCount `json:"counts"`
-	// Top are the most urgent open detections.
-	Top      []DetectionGroup `json:"top"`
-	Machines MachineHealth    `json:"machines"`
-	Issues   []MachineIssue   `json:"issues"`
-	Content  ContentStatus    `json:"content"`
-	Trend    []DailyStat      `json:"trend"`
-	Running  []Scan           `json:"running"`
+	// ExposedMachines is the number of machines with an open exposed finding,
+	// without those that are exposed by version alone.
+	ExposedMachines int `json:"exposed_machines"`
+	// Fixes are the most urgent updates, Overdue the number of findings whose
+	// target date has passed. Updates is how many updates there are in all,
+	// UpdatesByVersion how many of them close findings by version, and
+	// VersionsWithUpdate how many such findings they close. The others have no
+	// update.
+	Fixes              []FixGroup    `json:"fixes"`
+	Updates            int           `json:"updates"`
+	UpdatesByVersion   int           `json:"updates_by_version"`
+	VersionsWithUpdate int           `json:"versions_with_update"`
+	Overdue            int           `json:"overdue"`
+	Machines           MachineHealth `json:"machines"`
+	// Issues are the enabled machines without a current answer when there are
+	// at most MaxIssues of them, else it is empty. IssueGroups has all of them
+	// by cause.
+	Issues      []MachineIssue `json:"issues"`
+	IssueGroups []IssueGroup   `json:"issue_groups"`
+	// ReadLess are the first machines by name that were read less well than
+	// before, at most MaxIssues. Machines.ReadLess is their number.
+	ReadLess []MachineRef   `json:"read_less"`
+	Access   AccessOverview `json:"access"`
+	Content  ContentStatus  `json:"content"`
+	Running  []Scan         `json:"running"`
+	// Filters are the standard filters and the saved ones that the user put
+	// on the dashboard, with their numbers.
+	Filters []FilterCount `json:"filters"`
 	// Clean is true only when every enabled machine has a good last scan, the
 	// content is not stale and nothing is open. A page may show a green state
 	// only then.
 	Clean bool `json:"clean"`
 }
 
-// Dashboard computes the overview. It needs viewer. internal/console/core
-// implements it.
+// FreshDays is how old a good scan can be for a machine to count as checked,
+// on every page, in every report and in a trend. A weekly schedule with one
+// day of delay is inside.
+const FreshDays = 8
+
+// Outdated reports whether a good scan is too old to say anything about now. One whose
+// time is still to come was made while the clock of the server ran ahead, or the clock is
+// slow now. Nobody knows then how old it is.
+func Outdated(lastGood, now time.Time) bool {
+	return !lastGood.IsZero() && (now.Sub(lastGood) > FreshDays*24*time.Hour || InFuture(lastGood, now))
+}
+
+// Dashboard computes the overview and the trends. It needs viewer.
+// internal/console/core implements it.
 //
 //console:service
 type Dashboard interface {
 	Overview(ctx context.Context, p Principal) (Overview, error)
+	// State is the line at the top of every page.
+	State(ctx context.Context, p Principal) (DataState, error)
+	// Estate has one mark for every enabled machine, by name.
+	Estate(ctx context.Context, p Principal) ([]MachineMark, error)
+	// Movement explains the difference of the exposed findings between the
+	// ends of two days, at most MaxTrendDays apart.
+	Movement(ctx context.Context, p Principal, from, to Day) (Movement, error)
+	// Trend is a line of findings together with the machines that were
+	// checked, from finding_spans (decision C8). At most 400 days.
+	Trend(ctx context.Context, p Principal, f SpanFilter, from, to Day) ([]TrendPoint, error)
+	// Search finds a machine, a detection or a package by a part of its name,
+	// for the box in the header.
+	Search(ctx context.Context, p Principal, text string) (SearchResult, error)
 }
 
-// StatReader reads the trend.
-type StatReader interface {
-	// DailyStats returns the days from and to, both included, oldest first.
-	DailyStats(ctx context.Context, from, to Day) ([]DailyStat, error)
+// MaxTrendDays is the longest trend.
+const MaxTrendDays = 400
+
+// SearchResult is what the search box finds, the best matches first, at most
+// MaxSearchHits of each kind.
+type SearchResult struct {
+	Machines   []MachineRef   `json:"machines"`
+	Detections []DetectionHit `json:"detections"`
+	Packages   []PackageHit   `json:"packages"`
+	// More is true when a kind had more matches than fit.
+	More bool `json:"more"`
 }
 
-// StatWriter writes the trend.
-type StatWriter interface {
-	// RecordDailyStats counts the findings as they are now and stores them
-	// for the day, replacing what the day had. The engine calls it after each
-	// scan.
-	RecordDailyStats(ctx context.Context, day Day) error
+// MaxSearchHits is the most matches of one kind.
+const MaxSearchHits = 10
+
+// DetectionHit is a detection that has or had a finding.
+type DetectionHit struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	Open  int    `json:"open"`
+}
+
+// PackageHit is a package with open findings.
+type PackageHit struct {
+	Name string `json:"name"`
+	Open int    `json:"open"`
+}
+
+// SearchReader is the query behind Search.
+type SearchReader interface {
+	Search(ctx context.Context, text string) (SearchResult, error)
 }

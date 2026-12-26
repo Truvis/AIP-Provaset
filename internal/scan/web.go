@@ -23,22 +23,34 @@ const maxSilent = 2
 // without a probe say nothing about such a target. Their number is in the
 // report. A target that never answered, and content without a single probe,
 // make the target a failed one: nothing was learned about it.
-func (s *scanner) web(ctx context.Context, tr *model.TargetReport) {
-	opts := probe.Options{Compare: vercmp.Compare, InsecureTLS: s.opts.ProbeInsecureTLS}
-	silent, answered := 0, false
+//
+// Many servers do not say which version they run. A detection that read no
+// version has decided nothing. It stands among the failed ones with that
+// reason, and the target gets an entry in Incomplete, so that nobody takes the
+// empty list of findings for a clean server.
+func (s *scanner) web(ctx context.Context, tr *model.TargetReport, found *answers) {
+	opts := probe.Options{Compare: vercmp.Compare, HTTPClient: s.opts.HTTPClient, InsecureTLS: s.opts.ProbeInsecureTLS}
+	silent, answered, told := 0, false, false
 	var silence error
 	for _, det := range s.dets {
 		if len(det.Probes) == 0 {
 			tr.DetectionsWithoutProbe++
+			found.missing(det, reasonNoProbe)
 			continue
 		}
 		if silent >= maxSilent || !answered && silent > 0 {
-			tr.DetectionsFailed = append(tr.DetectionsFailed, failed(det, "not run: the target stopped answering"))
+			tr.DetectionsFailed = append(tr.DetectionsFailed, failed(det, reasonSilent))
+			found.missing(det, reasonSilent)
 			continue
 		}
-		findings, err := s.probe(ctx, tr.Target, det, opts)
+		if answered && !told {
+			told = true
+			s.step(tr.Target, StepCheck)
+		}
+		answer, err := s.probe(ctx, tr.Target, det, opts)
+		found.probed(det, answer, err)
 		// Findings of probes that completed come back next to an error.
-		for _, f := range findings {
+		for _, f := range answer.Findings {
 			tr.Counts.Add(f.Verdict)
 			if f.Verdict.Listed() {
 				tr.Findings = append(tr.Findings, f)
@@ -46,9 +58,13 @@ func (s *scanner) web(ctx context.Context, tr *model.TargetReport) {
 			answered = true
 		}
 		switch {
-		case err == nil:
+		case err == nil && answer.Decided():
 			answered, silent = true, 0
 			tr.DetectionsEvaluated++
+			continue
+		case err == nil:
+			answered, silent = true, 0
+			tr.DetectionsFailed = append(tr.DetectionsFailed, failed(det, reasonNoVersion))
 			continue
 		case errors.Is(err, probe.ErrUnreachable), ctx.Err() != nil:
 			silent++
@@ -65,15 +81,55 @@ func (s *scanner) web(ctx context.Context, tr *model.TargetReport) {
 	case !answered && silence != nil:
 		tr.Error = silence.Error()
 		tr.DetectionsFailed = nil
+	case len(tr.DetectionsFailed) > 0:
+		tr.Incomplete = append(tr.Incomplete, fmt.Sprintf("%d of %d detection(s) with a probe got no version from the server that they could compare, so they decided nothing",
+			len(tr.DetectionsFailed), len(tr.DetectionsFailed)+tr.DetectionsEvaluated))
 	}
 }
 
-// probe calls probe.Run and turns a panic into an error.
-func (s *scanner) probe(ctx context.Context, target string, det *model.Detection, opts probe.Options) (f []model.Finding, err error) {
+// ReasonNoProbe is Result.Reason of a detection that does not look at web
+// addresses at all.
+const ReasonNoProbe = "no probe for a web address"
+
+// Reasons why a detection has no result on a web target.
+const (
+	reasonNoProbe   = ReasonNoProbe
+	reasonNoVersion = "the server shows no version"
+	reasonSilent    = "not run: the target stopped answering"
+)
+
+// probed records what the probes of one detection said. A finding counts also
+// next to an error: the probe that found it had completed.
+func (r *answers) probed(det *model.Detection, a probe.Answer, err error) {
+	switch {
+	case len(a.Findings) > 0:
+		r.add(det, &a.Findings[0]) // there is never more than one
+	case err != nil:
+		r.missing(det, err.Error())
+	case a.Outside != nil:
+		f := &model.Finding{
+			ID: det.ID, Title: det.Title, Verdict: model.VerdictNotAffected, Basis: model.BasisRemoteBanner,
+			Confidence: model.ConfidenceRemoteBanner, Severity: det.Severity, Priority: det.Severity.Label,
+			Tier: det.Validation.Tier, KEV: det.KEV, Reviewed: det.Provenance.Reviewed(),
+			InstalledVersion: a.Outside.Version, Evidence: a.Outside.Evidence,
+			References: append([]model.Reference(nil), det.References...),
+		}
+		f.Normalize()
+		r.add(det, f)
+	default:
+		r.missing(det, reasonNoVersion)
+	}
+}
+
+// probe calls probe.Ask and turns a panic into an error.
+func (s *scanner) probe(ctx context.Context, target string, det *model.Detection, opts probe.Options) (a probe.Answer, err error) {
 	defer func() {
 		if r := recover(); r != nil {
-			f, err = nil, fmt.Errorf("the probe panicked: %v", r)
+			a, err = probe.Answer{}, fmt.Errorf("the probe panicked: %v", r)
 		}
 	}()
-	return s.opts.runProbes(ctx, target, det, opts)
+	if s.opts.runProbes != nil {
+		return s.opts.runProbes(ctx, target, det, opts)
+	}
+	return probe.Ask(ctx, target, det, opts)
 }

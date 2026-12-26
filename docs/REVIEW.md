@@ -181,3 +181,364 @@ These tests expected something else before. A reader should look at them first, 
 - **RHEL 6** has no `/etc/os-release`, so its line in the platform table helps only where somebody added the file.
 - **Tests with a time limit.** TestMatchesRunTimeCost, which is older than this work, and TestHostileConfigurationsStaySmall measure time on the clock. With the race detector they can fail on a machine that is busy with other work.
 - **No real host was scanned.** Everything ran in containers and on facts made by hand.
+
+# Review of the engine: the attack on engine 0.3.0
+
+A model agent attacked commit `99841df` on 25 December 2026 with feeds of the same day (69 files, 2.59 million rows), official images, 50,000 builds of packages from the archives of Debian, Ubuntu and Red Hat, and containers with a real systemd. It looked for a firm "not affected" or "not exposed" on a machine that is affected or exposed. 17 findings: 1 critical, 7 high, 7 medium, 2 low.
+
+All 17 were reproduced again before the fix, those of the rows with the same feeds, those of the start places in a container of Debian 12 where the program answered on its port. None was refuted. All are fixed, one of them in part (15). A model agent made the fixes and wrote the tests. No person has reviewed them.
+
+"Fails before" says how it was checked that a test fails without the fix: the new tests were run against the older files. `1` to `5` and `12`: 28 failures. `6`, `9` to `11`, `15`: 56 failures. The others were not run that way, and their old behaviour was seen in the reproduction only.
+
+| # | Severity | Finding | Decision | Commit | Test |
+| --- | --- | --- | --- | --- | --- |
+| 1 | critical | `2.14.2-1+ubuntu22.04`, a package of Icinga, counted as Ubuntu's own (`internal/origin/origin.go`) | Fixed. The form of the mark, or the version of the software together with Ubuntu's convention, has to be one that Ubuntu published. The version alone would not do: Ubuntu 24.04 has Icinga 2.14.2 too. Of 3,721 versions with a mark, 26 would be refused if the feed did not have them yet. | `37b721f` | TestCounterexamples |
+| 2 | high | A third-party `~bpo13+1` and a fix of another upstream series were believed (`origin.go`) | Fixed in `internal/origin/lineage.go`. The versions that the feeds name have to show that a build came after the fix. The mark `~bpo` itself is still taken at its word, which changes nothing any more: the version behind it goes through the same test. | `37b721f` | TestCounterexamples, TestBuildsOfTheRelease, TestAnswer |
+| 3 | high | A stable update was taken to bring its fix from upstream when other rows said otherwise (`origin.go`) | Fixed as proposed, and also when a release has this version without a fix, or has patched it before. | `37b721f` | TestCounterexamples |
+| 4 | high | "Never affected" of RHEL 9 cleared a package kept from 9.6 (`origin.go`) | Fixed for packages whose tag names the minor release, and the same for Debian and Alpine. 27 pairs before, 0 now. A package with a plain `el9` tells nothing (`docs/LIMITS.md` 7.1). | `37b721f`, `0307ed0`, `8ce07aa` | TestCounterexamples |
+| 5 | medium | A build of Alpine 3.23 counted as one of 3.22 (`origin.go`) | Fixed as proposed. | `37b721f` | TestCounterexamples |
+| 6 | high | Scripts named `start`, `service` or `startup.sh` were dropped (`internal/collect/places.go`) | Fixed. The file decides whether a name is the command of the system. | `d654d5d` | TestStartPlacesThatWereMissed |
+| 7 | high | An old file time or a new worker hid a changed configuration (`internal/collect/instconf.go`) | Fixed. The time of the last change in the kernel counts too, and only systemd tells about a reload. So the settings are unknown after `nginx -s reload` until the next start. A second way to see a reload was looked for and not found. | `2903019` | TestInstancesThatChanged |
+| 8 | high | A listening sshd under another name was missed as root (`internal/collect/instances.go`) | Fixed. | `2903019` | TestInstancesOfSystemd |
+| 9 | high | Scripts that cannot be followed left no doubt (`places.go`) | Fixed. Most of them are followed now (`2020798`), and the rest is an instance that is not understood when its text names the program. Of 41 scripts that did start nginx, one is still missed: the command comes out of `base64 -d` and nothing names the program. | `2020798`, `d654d5d` | TestShellOfScripts, TestStartPlacesThatWereMissed |
+| 10 | medium | Cron directories, cron scripts without a first line, waiting timers (`places.go`, `systemd.go`) | Fixed. | `d654d5d` | TestStartPlacesThatWereMissed |
+| 11 | medium | Supervisors with a file of their own, and an inetd that was not told (`places.go`) | Fixed. The files are searched for names and still not followed. | `d654d5d` | TestStartPlacesThatWereMissed, TestInetdThatWasNotTold |
+| 12 | medium | "Affected" for vendor packages without a word about the vendor (`origin.go`, `internal/rows`) | Fixed. The six CVEs of the official nginx image are `version_unknown` with the version of the fix in Debian. "Affected" that stands has a note. | `37b721f` | TestCounterexamples, TestRowsAboutOtherPackages |
+| 13 | medium | A fixed package hid an old process or another build (`internal/eval/applicability.go`) | Fixed for detections that are about a server. Seen on a real nginx whose file was replaced while it ran. Version rows still know packages only (`docs/LIMITS.md` 2). | `13a72fe`, `fcdeca6` | TestFixedPackageAndWhatRuns |
+| 14 | medium | An older row of a detection overruled the feed (`internal/scan/rows.go`) | Fixed with `version_unknown` and both versions. The release step refuses such a pair. The 26 detections of today have none. | `13a72fe` | TestDetectionAndRows, test_a_detection_whose_row_is_older_than_the_feed_is_not_released |
+| 15 | medium | Documented blind spots still gave "not exposed" (`places.go`, `instances.go`) | Fixed for jobs of `at`, units with linger, D-Bus, `if-up.d`, udev rules in `/etc`, scripts in other languages, the loader `ld-linux`, and builds under another name. **Not done as proposed:** a listening process whose file belongs to no package does not make every answer unknown. On an application server that would be all of them. The engine looks into the file in its place, for nginx, sshd and Apache. | `d654d5d`, `fcdeca6` | TestStartPlacesThatWereMissed |
+| 16 | low | A process with numbers of its own was left out on a target that is a container (`instances.go`) | Fixed as proposed. | `2903019` | TestProcessesInsideOfATarget |
+| 17 | low | A missing empty line lost a package (`internal/collect/pkg.go`) | Fixed, for the database of apk as well. | `2903019` | TestMalformedPackageDatabases |
+
+## Engine: two items of the research on batch 2
+
+| Item | What was wrong | Now | Commit | Test |
+| --- | --- | --- | --- | --- |
+| 1, several ranges for one package | The first row decided. MongoDB 8.0.16 was called not affected | Rows for one package and release that do not overlap are ranges. Lint names one that overlaps | `e5d3b2a` | TestSeveralRangesForOnePackage, TestLintRows |
+| 2, kernels of another origin | Raspberry Pi OS, plain kernels of Ubuntu, a kernel of Debian 13 on 12, the groups Hyperscale and Kmods were called not affected or affected by rows about another kernel. Proxmox was not mentioned. The 6.12 kernel of Debian 12 had no rows | A table of the series per release. A foreign kernel is one entry in `not_checked`. `linux-signed-6.12-amd64` is `linux-6.12` | `e195e22` | TestKernelsOfAnotherOrigin, TestKernelsOfAnotherOriginInDetections, TestSeries |
+
+The names and versions of these kernels come from the research and from knowledge of the projects. No Raspberry Pi and no Proxmox was looked at. The text of `uname -v` on Proxmox is from memory.
+
+## Engine: the distribution's own builds called unknown
+
+The stricter rule of findings 1 to 5 had a price that the images of the day did not show. Every version that a release has published was tried on a host of that release on 26 December 2026 (`docs/LIMITS.md` 7.1 has the numbers).
+
+| What was wrong | Now | Test |
+| --- | --- | --- |
+| `liblzma5` 5.4.1-0.2, a part of Debian 12 until May 2025, was `version_unknown` for CVE-2022-1271, with the advice to ask who built it. Debian's tracker names the versions of today. When an update has brought a new version of the software, nothing shows that the first one was Debian's own | The bundles name the version that a release came out with. The rule is the same: a revision that Debian 12 never had stays unknown | TestFirstVersionsOfARelease, TestCounterexamples, TestBuildsOfTheRelease, test_bundle_published.py |
+| `netplan.io` 1.1.2-2~ubuntu24.04.1 and other updates of Ubuntu that no security record names were taken for packages of somebody else | The bundles name them | the same |
+| A package of Debian 12 as it came out, kept on Debian 13, was judged by the rows of 13. With all packages of Debian 12 in June 2023, June 2024 and August 2025, 65 flaws were wrongly `not_affected` and 1,628 not mentioned | Its own release decides. 4 and 303 are left | TestCounterexamples |
+| The tracker says that two flaws in mariadb of Debian 13 are fixed in `11.8.6-0+deb13u1`. Every version of it has the epoch `1:`, so every flawed build sorted above the fix and was `not_affected` | The reader writes the epoch that all versions of the release have, for an update that names the release, and says so in the change report | test_an_epoch_that_the_tracker_forgot |
+| Module builds with `el9.2.0.z` and builds for a product that the rows are about (`el9fdp`) were packages of nobody | They are of the release | TestBuildsOfTheRelease |
+| RHEL 8 and 10: every report said that the feed has no rows for the kernel `kernel-core` | The binary package needs no line of its own | TestKernelsOfAnotherOrigin |
+| A deb that names another builder counted as the release's own when its version was one of the release | The name goes first | TestCounterexamples, TestFirstVersionsOfARelease |
+
+8,850 versions that Debian unstable had of 200 packages, tried on Debian 12 and 13 before and after, show that the longer lists let nothing through: no answer changed to a wrong `not_affected`. 109 went from `version_unknown` to the right one, 3 from a wrong `not_affected` to `affected`, and 4 builds of mariadb that have the fix became `affected` for two CVEs each, because Debian 13 names a later version for it.
+
+## Engine: the attack on that repair
+
+Another model agent attacked the repair above on 26 December 2026. It had not made it. It tried every version that Debian 11, 12 and 13 and Ubuntu 20.04 to 26.04 have published on hosts of the other releases of the family, 35,079 builds of Red Hat on ten minor releases, today's archives of unstable, testing, backports and five other vendors, 66,634 builds of the 306 packages whose lists had become longer, some of them made up, and the package databases of 31 official images, most of them from the months after a release came out. Each answer was compared with that of the rows of the release that has published the build.
+
+**The table is right but for one version.** Of the packages in 17 images of Debian from June and July 2023 and August 2025, 289 of 342 versions are the ones in the table, and the other 53 are later updates or builds of nginx.org and PostgreSQL. The answers that the table turned from "unknown" or "affected" to "not affected" on the release itself were looked up in changelogs, the tracker and sources, 62 for Debian and 54 for Ubuntu. One is wrong, gupnp below.
+
+**What was wrong:**
+
+| Finding | Now | Test |
+| --- | --- | --- |
+| **Fixes for subscribers of Ubuntu Pro counted for everybody.** redis 5:6.0.16-1ubuntu1.2 was `not_affected` by CVE-2024-46981, because its number is above 5:6.0.16-1ubuntu1+esm2. It came out later, for everybody, and does not have the fix. On Ubuntu 22.04 with all updates and without a subscription this was so for 129 flaws in 20 packages (redis, tomcat9, xrdp, imagemagick, docker.io, python2.7 and others), on 24.04 for 32 in 11. For 158 of the 161 the changelog of the build does not name the fix. The fault is older than the repair, and the look at the new entries of the table led to it | Such a fix holds for builds for subscribers only. A build of the same software for everybody is affected, and a later version of the software is `version_unknown` | TestFixesForSubscribers, TestCounterexamples |
+| **An update that lost a fix.** gupnp 1.2.4-0ubuntu1 for Ubuntu 20.04 was made before the security update 1.2.3-0ubuntu0.20.04.2 and came out after it, without the patch for CVE-2021-33516. The source shows it. No record names the version, so it was `version_unknown`, and the table made it `not_affected`. The bundles that are shipped have no rows for 20.04 | The tool takes a version only when its changelog shows every fix that came before it, or somebody has looked and says what shows it. Of 223 versions it refuses this one | test_an_update_that_lost_a_fix_is_not_taken |
+| A machine that was upgraded from Debian 12 to 13 runs the old kernel until it is started again, and the rows of 13 decided about it. CVE-2022-45888 and three others were `not_affected` on kernels that have them, because unstable never had these flaws. Some 8,000 flaws per kernel were called affected by the numbers of another series. The first kernel of Debian 12 was in `not_checked` since its version was in the list | The release that keeps the series of the kernel decides, newer or older. "Never affected" of the development line says nothing about a kernel that a release keeps. The answers for all 66 kernels of Debian 12 on 13 are those of Debian 12 | TestCounterexamples, TestBuildsOfTheRelease, TestKernelsOfAnotherOrigin, TestRestartAfterAnUpgrade, TestSeries |
+| With its version in the list, the first build of a release passed for an update of any fix with a lower number. The tracker has fixes under a wrong number: `9.0.0-3+deb12u1` for vitrage, which was 9.0.0-3.1 and flawed until 9.0.0-3.1+deb12u1. The forgotten epoch of mariadb is of this kind. No package with a longer list had such a row on that day | The first version is no update of a fix that names the release | TestCounterexamples |
+| bubblewrap 0.11.0-2, with which Debian 13 came out, was `not_affected` by CVE-2026-41163 on Debian 12, which has a later version by now. The list of 13 named the build, and nobody asked it | A version that a newer release has had, and the one of the host has not, is judged by the newer one | TestCounterexamples |
+| python3.11 3.11.2-6, kept from Debian 12 on 13, was not mentioned, with 65 flaws. The list showed the version by its update 3.11.2-6+deb12u6 only. The same for 14 other packages with 124 flaws | An update in the list shows the version before it | TestBuildsFromElsewhere |
+
+All versions of Debian 12 on a host that says it is 13, before both repairs and after: wrongly `not_affected` 328 and 2, not mentioned 1,039 and 3, wrongly affected 1,775,794 and 51, not checked 4,080 and 0. The two are CVE-2023-28339 in opendoas and CVE-2019-14232 in python-django, where the rows of the two releases contradict each other. All versions of Debian 13 on 12: wrongly `not_affected` 4 and 3, and in these three (mariadb-connector-java, rtklib) both releases have the same build and say different things about it.
+
+**What was not found.** No build of a distribution became `not_affected` that its own release calls affected, for Red Hat's product and module builds, backports and builds of other vendors neither. With the bundles from before the table the new engine gives no wrong answer that the old one did not give, and the old engine reads the new bundles.
+
+**How it was checked.** All Go tests, all pipeline tests, those of the scripts, the schemas, the packaging and the lint of the detections. The new rules were broken in 24 ways. The tests noticed 19 at first, and tests were added for three. The last two change no answer, because another rule gives the same. The real scanner read two file systems with signed content of these bundles: a Debian 13 with a kernel and python3.11 of Debian 12, and an Ubuntu 22.04 with redis, tomcat9 and containerd for everybody. No real machine was scanned, and no person has reviewed the changes.
+
+## Engine: what the fixes cost
+
+Measured with the feeds of the attack:
+
+- Official images of Debian 12 and 13, Ubuntu 22.04, 24.04 and 26.04, Alpine 3.22 and 3.25, UBI 8, 9 and 10, `node`, `postgres` and `redis`: no answer changed. `nginx:latest`: six CVEs from affected to unknown.
+- The newest 20 builds of 148 packages of Debian on a host of Debian 13: 4,159 pairs of build and CVE went from not affected to unknown, in 403 of 2,945 builds. The tracker calls them fixed, if the build was on Debian's line. Most are from experimental, and 20 pairs concern backports.
+- Ubuntu's own builds on 22.04 and 24.04: no wrong "not affected" before and after, five answers more unknown per release, all for one entry of the feed whose version is a date.
+- A detection about nginx, sshd, Apache or Tomcat now asks what runs on hosts with a fixed package too. That takes about half a second on the machine itself. Through `docker exec` it is 250 commands, 37 seconds on a machine that was busy with other work.
+
+## Engine: found while the fixes were checked
+
+- The lab run showed that nginx 1.24.0 of Alpine 3.19 became unknown without version rows, for a flaw that every release has fixed in 1.22.1. `2213c73` believes a fixed version that two releases share, for a build that nothing speaks against.
+- The first version of the rule for packages that an older release left behind (finding 4) took a version of testing that Debian 12 had built for itself (`2.4.68-1~deb12u1`) for one of Debian 12. The sweep over real builds showed it (`8ce07aa`).
+- The word "named" in a Python script is no name server (`75fce7e`).
+- 145 single changes to `internal/origin/lineage.go` and 32 to `internal/eval/running.go` were tried. The tests did not notice 31 and 7 of them. Tests were added for the ones that change an answer (`3b314f9`, `2213c73`, `4a854ea`), and the rest was not tried again.
+- After the fixes: all Go tests, the race detector for the changed packages, all pipeline tests, the lint of the content, and the lab with 466 checks of detections and 677 of rows and settings. One fixture of the lab failed because the disk was full and passed alone. With the race detector TestMatchesRunTimeCost took 16 of its 10 seconds on a busy machine and passed without it.
+
+## Engine: expectations that changed
+
+- `internal/rows/host_test.go`, TestVersionsDecide: a build of OpenSSL 3.1 on Debian 12 is unknown for fixes of 3.0.14 (finding 2).
+- `internal/rows/answer_test.go`: a backport of a series that nobody has seen leaves a finding open (finding 2).
+- `internal/collect/instances_test.go`, TestInstancesThatChanged: a new worker of nginx no longer proves a reload (finding 7).
+- `internal/scan/rows_test.go`: a detection that says "fixed" where the feed says "no fix" gives `version_unknown`. Before, the detection won (finding 14).
+- `internal/eval/origin_test.go`, TestBackportsInSingleDetections: a second row for the same source, which was never reached, is a second range (item 1).
+- `internal/collect/shell_test.go`: the recordings do not tell a command without arguments from one with an empty argument. The comparison takes both for the same.
+
+## Engine: what is left
+
+- **A program whose name only a command knows.** `$(echo ... | base64 -d)` in a start script leaves no trace, unless the program runs.
+- **`ExecStop=`, `ExecStopPost=` and `ExecReload=`** are not looked at. A unit that starts a server when it is stopped is not found.
+- **An update without a restart for version rows** (finding 13).
+- **Packages of RHEL with a plain `el9`** that were kept from an older minor release (finding 4).
+- **Kernels of the realtime stream of Ubuntu Pro** count as affected by everything (item 6 of the research, not part of this work).
+- **No real machine was scanned.** Everything ran in containers and on facts made by hand.
+
+# Review of the console: security, and whether its answers are true
+
+Two model agents examined the console on 26 December 2026. One attacked it at commit `3070b17`, with every role, over HTTPS and from a hostile machine. The other compared what the pages and reports say with real machines, the Debian tracker and a clock that could be moved. 16 findings: 1 critical, 3 high, 5 medium, 7 low.
+
+All 16 were reproduced before the fix and none was refuted. All are fixed, one of them in part (T14). A model agent made the fixes and wrote the tests. No person has reviewed them.
+
+"Fails before" was checked by running the new tests against the program files from before the fix. They failed for every finding but T3 and T4, whose tests call functions that did not exist. For T3 an older scanner was run against a container without `openssh-server`: it listed nothing while `SSH-2.0-OpenSSH_9.2p1 Debian-2+deb12u2` answered on port 22. For T4 the package list of Ubuntu 24.04 has no newer version of `linux-image-6.8.0-31-generic`.
+
+| # | Severity | Finding | Decision | Commit | Test |
+| --- | --- | --- | --- | --- | --- |
+| T1 | critical | A web server that hides its version was shown as clean (`internal/scan/web.go`) | Fixed. A detection that read no version has decided nothing: it is among the failed ones, the target is incomplete, and the machine is "Not decided" on every page and in the reports. A report counts the detections that ran on the machine. | `948838a` | TestWebServerWithoutAVersion, TestWebServerThatHidesItsVersion |
+| T2 | high | "All 8 machines were checked", 65 days after the last scan (`store/machines.go`) | Fixed with one rule for all pages, filters, the chart and the reports: a good scan of the last 8 days. A schedule with a longer rhythm does not move the limit, because then the chart and the reports would disagree again. | `0361deb` | TestScansThatAreTooOld, TestTrouble, TestTroubleInTheStore |
+| T3 | high | Findings closed as "Gone" while the old sshd still answered (`internal/eval/running.go`) | Fixed for detections about a server: the finding stays open with "Stop it", also when the account is not told which file the process runs. Findings of the version data still close with their package, and the page names the program. | `b17453c` | TestProcessWithoutItsPackage, `lab/console_e2e` |
+| T4 | high | The command for a kernel of Ubuntu updated nothing (`core/fix.go`) | Fixed. The command names the installed package that brings new kernels, or the one to install. Real apt with the package lists of Debian 12 and 13 and Ubuntu 22.04 and 24.04 would install it in all 12 cases tried. | `dd01d81` | TestNamesOfRealPackages, TestToUpgrade, TestUpdateOfAKernel |
+| S1 | medium | 21 failed logins with invented names kept every admin out at the same address (`auth/login.go`) | Fixed in another way than proposed. To check the password first and slow down afterwards would let everybody guess at full speed. The counters of the address and the account do not hold where the user has signed in before, and a browser in which he has signed in has a counter of its own. Guessing is as slow as before. | `97007b1` | TestNobodyLocksAnAdminOutAtHisOwnAddress, TestMarksOfABrowser, TestNobodyHoldsASignInUp |
+| T5 | medium | A package list that could not be read was blamed on the content (`core/versiondata.go`) | Fixed. "Could not be read" is a state of the machine and a kind of finding of its own. | `948838a`, `b17453c` | TestPackagesThatCannotBeRead, TestWhyNoUpdateEndsIt |
+| T6 | medium | "Install linux" where only the restart was missing (`web/pages_finding.go`) | Fixed. The scanner says whether an installed kernel has the fix. | `dd01d81` | TestNoteOfAWaitingKernel, TestFixOfAWaitingKernel, TestSignedKernels |
+| T7 | medium | "Exposed on 1 of 1 machine", and it was a paused one (`overview.html`) | Fixed. The headline counts the paused machines and names their number. Found on the way: with every machine paused the overview asked for the first machine and showed nothing of the open findings. | `875144f` | TestPausedMachinesAreCounted |
+| T8 | medium | `liblzma5 5.4.1-0.2` of Debian 12 was "another build" (`internal/origin`) | Fixed as proposed. The images of Debian 11 to 13, Ubuntu 22.04 and 24.04, Alpine 3.19 to 3.23 and Rocky Linux 9 have no other build that is called foreign. | `232d4dd` | TestFollows |
+| S2 | low | A restored backup brought back deleted users and revoked tokens without a trace (`restore-console.sh`) | Fixed. A backup carries its time, and the first start with it writes "Started with a restored backup". The guide and the script say what to take away again. | `d917bf3` | TestARestoredBackupIsInTheAuditLog |
+| T9 | low | The day of the oldest file stood next to the name of another source (`web/pages_finding.go`) | Fixed. | `64d53f4` | TestNumbersAndDaysOnThePages |
+| T10 | low | "All machines were last scanned today" after a scan with a failure (`web/pages_scans.go`) | Fixed as proposed. | `64d53f4` | TestNumbersAndDaysOnThePages |
+| T11 | low | An accepted risk counted as open on the page of the machine (`web/pages_machine.go`) | Fixed, and in the list of machines and on the access page too. | `64d53f4` | TestNumbersAndDaysOnThePages |
+| T12 | low | After the end of an exception the chart lagged up to 10 minutes (`engine/keeper.go`) | Fixed. The keeper wakes up at that moment. | `64d53f4` | TestTheChartKnowsWhenAnExceptionEnds |
+| T13 | low | `needrestart` is missing on a plain Debian (`web/pages_fixes.go`) | Fixed. | `64d53f4` | TestNumbersAndDaysOnThePages |
+| T14 | low | A package of the older release was called flawed on a half-upgraded machine (`internal/rows/origin.go`) | Fixed where the older release has published this very version and names the flaw. Ubuntu's feed does not say which releases never had a flaw, so there the finding stays, and its page says that the flaw can be younger than the package. | `3406c4e`, `dde6902` | TestHalfUpgradedMachine, TestBuildsFromElsewhere |
+
+## Console: what changed besides
+
+- **The database has two more states of a machine** (`0001_initial.sql`), which is allowed until the first release. A console that was installed before this work refuses to start with its old database: the digest of the migration is another one. Such a test installation has to be set up anew.
+- **`detections_failed` of a report** also has the detections whose probe read no version. `detections_evaluated` no longer counts them.
+- **A second cookie**, `__Host-browser`, lives for 180 days. It opens nothing (`docs/CONSOLE.md` section 5).
+- **The scan asks for the processes** of a program whose package is not there. That uses the list of processes that a scan over SSH reads anyway.
+- **Words that changed:** "All machines were last scanned" is "The last scan of all machines ran", and "since before its update" is "since before its update or removal".
+
+## Console: found while the fixes were checked
+
+- **A form that waits for the password again never went on.** After 10 minutes a protected step asks for the password. The proof was then younger than the request that carried it, by the time that the hash takes, and was refused as one from the future: the page asked again, for ever. The sample services of the other tests have a clock that stands still, so only the run in a browser saw it, when it was slow enough. Fixed in `web/pages_gate.go`, test TestAFormGoesOnAfterTheProof.
+- **The run in a browser looked for "26 December"** in the next runs of a schedule. It works out the days now. Its step about host keys took for granted that ten minutes had not passed since the sign-in, and gives the password again when the console asks for it.
+
+## Console: what is left
+
+- **A new browser at an address under attack.** While somebody fails with the name of an admin at his own address, the first login in a browser that does not know him waits like the attacker, up to a minute each time.
+- **Web servers with several probes.** With content that asks a server for several programs, one unanswered question keeps the address from being clean. The content of today has one such detection.
+- **`hidepid`.** Where `/proc` is hidden from the account, nobody sees that a removed server goes on, and the finding closes.
+- **Kernels of smaller flavours** (`linux-ibm`, `linux-gke`, `linux-nvidia`) get a sentence and no command when no package brings new ones. `dnf upgrade` of a kernel was not run.
+- **xz-utils 5.4.1-0.2 on a machine that calls itself Debian 13** was still listed for CVE-2024-3094, because no list of versions had it. Version rows made since then name it for Debian 12, and that release never had the flaw. With older rows it stays listed.
+- **The first page of the detections after new content.** The first request makes the list of all entries, 74,503 with the version data of today: 2.5 seconds on a machine under heavy load, more when the content is still being read. In two runs in a browser on such a machine the page that asked first, once the detections and once the search, was stopped after its 10 seconds and answered 503. The next request had the list. This was so before the fixes and was not changed.
+- **Not looked at:** the findings that the reviewers called clean were not checked again.
+
+# Version 1 put together
+
+Three lines of work were joined on 26 December 2026: the console after its review, the versions that a release came out with, and the count of containers. A model agent joined them and checked the result. No person has reviewed it.
+
+**What the join itself brought to light:**
+
+| Finding | Now | Test |
+| --- | --- | --- |
+| The scan asks for processes in rounds until nothing is left to ask, and the count of containers was tied to a single last question | The containers are counted after the last round. That costs 6 commands more than before, 101 in place of 95 on a Debian with an SSH server in a container beside it | TestContainersAreARemark, the lab |
+| The lab had not run since the scan counts containers. In Red Hat's image of RHEL 8.6 is neither `ps` nor `find`, so nobody can say whether containers run there. The lab expected that nothing is open, and the reason named no command | The expectation says what is true, and the reason names both commands | TestNoCommandListsTheProcesses, fixture `rhel-minor` |
+| The API described the filter `versions` without `unread` and `undecided` | Both are there | TestOpenAPI |
+| The test of containers compared the second in which the facts were read, and failed when two scans fell into different ones | It does not look at the time | TestContainersAreARemark |
+
+**The version rows** were made with the pipeline of this version from the feeds of that day: 2,592,909 rows about 75,639 CVEs, in 40 files of releases and minor releases. With the titles and the list of exploited flaws that is 69 files, 9.9 MB packed and 52 MB unpacked. Making them took 374 seconds of processor time and 1.2 GB of memory with one job. A scan needs 1 second of processor time and at most 250 MB with them, and 0.15 seconds and 48 MB without. The time on the clock says little: the machine had a load of 30 to 80 on 4 processors.
+
+**Own builds and doubt.** All versions that Debian 12 and 13 (76,987) and Ubuntu 22.04 and 24.04 (96,642) have published were tried on a host of their release, and all packages of four releases of Alpine and of RHEL 8 to 10 on 19 days. `version_unknown` because of the origin is left where this file and `docs/LIMITS.md` 7.1 say so and nowhere else: `containerd-app` on Ubuntu 22.04, `tomcat9` and `valkey` on 24.04, and six backports of `tor` on Debian 12.
+
+**The lab:** all 21 fixtures of the first part and all 11 of the second, with every detection, in Docker, as file systems, over SSH and over HTTP: 1,354 checks. Two failed, both on `rhel-minor` as told above, and pass now.
+
+**The console** with these rows: the run in a real browser (302 checks on 121 pages, without a problem), and the run from the outside with real machines. In the browser two machines had containers beside them, and on one of these the package of the running SSH server was removed. The scan, the overview, the list and the pages of both said so.
+
+**Against the console before the join** (`a6a1e47`, with rows from its own pipeline): the official images of Debian 12 and 13, Ubuntu 22.04 and 24.04, Alpine and Rocky Linux 9 as file systems and as running containers, and those of the days on which these releases of Debian and Ubuntu came out.
+
+- No finding of an image of today changed.
+- `bsdutils` of util-linux 2.41-5, with which Debian 13 came out, was `version_unknown` for CVE-2024-28085 and is `not_affected`. The fix came with 2.39.3-11, and the rows name the version now.
+- A target that runs has `containers` in its report.
+- `cves_without_row` is lower by 5 on Ubuntu, because the rows that were compared had those of Ubuntu 20.04 too, and by 1 on Debian 13, because the feed is a day younger.
+
+**What is left:** the version that is judged here ran in containers only. The number of containers was compared with containers that share the processes of another one, and not with a real host of this version.
+
+# The attack on version 1
+
+On 26 December 2026 three model agents attacked version 1 as it stood after the join (`399f4f1`), each on one part and on real systems: containers, the kernels and packages that an upgrade leaves on a machine, and the two archives of Ubuntu. They reported 39 findings. A fourth agent reproduced every one before it changed anything. All 39 were real. No person has reviewed this part.
+
+What an answer costs decided the order: "not affected" that is wrong, then "not known" on machines that are normal, then a sentence that the program cannot know.
+
+## Attack: kernels, and what an upgrade leaves behind
+
+| Finding | Now | Test |
+| --- | --- | --- |
+| **`linux-6.12` of Debian 12 looked clean.** Debian names that kernel only for the CVEs of advisories, and 777 open flaws of the newest build were counted as "without a row" and not listed | The rows of `linux` of Debian 13, of which it is a new build, answer for the rest: 777 affected, 1 undetermined, 23,714 not affected, as on Debian 13 | TestSecondKernelOfDebian |
+| **Kernels of Alpine were silently clean.** Alpine names nine flaws, the newest from 2023 | Always in `not_checked`, and no row says "not affected" about them | TestKernelOfAlpine |
+| **RHEL: a package kept from an older minor release was not affected,** because the fix of the newer release has a lower number (libxslt, 53 of 249 pairs tried) | The row of the minor release that the build is from decides. When there is none, `version_unknown`. 0 of 249 wrong | TestBuildsOfAnOlderMinorRelease |
+| **rpm: the running kernel got the vendor of the lowest installed one.** A kernel of CentOS beside one of Red Hat was judged as Red Hat's: 237 fixes that it does not have were called present | `kernel.installed` has every kernel with its vendor | TestKernelPackageOnRPM, TestWhatARestartEnds |
+| **"A kernel with the fix is installed and waits for a restart" was wrong** when the kernel that starts next is another one, or lacks the fix: 6,227 of 6,986 and 6,235 of 6,645 such notes on two upgraded machines | The scan is done a second time with the kernel that starts next, and only what is gone then gets the sentence. 0 wrong | TestWhatARestartEnds |
+| **Programs of a release without data were not mentioned** (python2.7 and php7.4 of Debian 11, packages of Ubuntu 18.04) | `not_checked`, by the mark of the version or by a list of 1,618 programs that went | TestProgramsOfAReleaseWithoutData |
+| Ubuntu 22.04 with the HWE kernel, upgraded to 24.04: nothing was said about the running kernel until the restart | Judged by the rows of 22.04: 1,710 findings | TestWhatARestartEnds |
+| A kernel of the older release got the flaws of the kernel of the new one: 3,509, 3,490 and 2,353 too many | A kernel is judged by the rows of its own release alone | TestWhatARestartEnds |
+| A single detection with rows for both releases said "no row covers debian 13" | The release that the build is from decides there too | TestUpgradedMachinesInSingleDetections |
+| Alpine: a package that the new release does not have was not judged, and "never affected" of the new release was believed for a build that its own release calls flawed | The last release that has it decides. Of 141 silent pairs on a machine that moved from 3.22 to 3.23, 5 are left, and all are counted | TestWhatAlpineLeavesBehind |
+| On Red Hat no note ever said that the waiting kernel has the fix | It does | TestWhatARestartEnds |
+| A kernel of Debian 11 was "not checked" and had thousands of findings at the same time: 157,998 wrong pairs over all its versions | One entry in `not_checked`, no finding | TestWhatARestartEnds |
+| Kernels of Ubuntu's releases between two that are kept for long, and of 26.04, were missing in the table of series | They are there | TestSeries, TestEveryReleaseWithRowsHasASeries, TestWhatARestartEnds |
+| A live patch: the kernel stayed `exposed` without a word, and an old patch made a fixed kernel look flawed | `version_unknown` with the reason, and nothing for a patch of another kernel. A loaded patch is named | TestLivePatchesOfRedHat |
+| A backport kernel of Debian 12 that still runs on 13 got flaws that its version has fixed | It is read as the version that it was made of | TestWhatARestartEnds |
+| Debug symbols counted as a kernel, and an unsigned kernel did not | The other way round. 7,086 findings gone | TestNames, TestNamesOfRealPackages |
+| RHEL 8 to 9: the old kernel was judged in full, and the report said that it could not be compared | The entry is gone | TestWhatARestartEnds |
+
+## Attack: the two archives of Ubuntu
+
+| Finding | Now | Test |
+| --- | --- | --- |
+| **The console said "Older than the fix" about a build with a higher number,** and named neither Ubuntu Pro nor the reason | "Without the fix. The fix is only in Ubuntu Pro", what the number says, and the ways out | TestChainOfAFixForSubscribers, TestFixNeedsSubscription |
+| **18 flaws were `version_unknown` where everybody has a later version of the software.** The limits said that nobody can say. Ubuntu's VEX documents do | All 18 are decided. The rows have both versions | test_a_later_version_for_everybody |
+| The console told the owner of such a machine to install "the package of this release", which is what is installed | "Not in the data yet", and that there is nothing to install | TestWhyNoUpdateEndsIt |
+| The table said UPDATE TO a version below the installed one | "newest build of Ubuntu Pro", with one line that explains it. `installed_is_higher` in the report | TestFixesBelowTheInstalledVersion |
+| The rule took FIPS builds, a PPA and a company's own builds for builds of the public archive | They are foreign builds: `version_unknown` with the reason. 68 answers on the PPA of the attack | TestTheTwoArchivesOfUbuntu |
+| A subscriber on 20.04 was told that no fixes are published any more | "for everybody", and on a machine with builds of Ubuntu Pro the question whether it is still attached | TestPlatformFinding |
+| `python3-pip` on every Ubuntu 22.04 and `xrdp` on 24.04 were called affected by three flaws that they do not have | Corrected in a list, each after a look at the source or the changelog | test_what_the_tracker_says_counts_while_the_record_names_subscribers_only |
+| Two builds for subscribers only were taken for public ones: one has its mark in another form, one has none | The first form is known. The second is a limit | TestTheTwoArchivesOfUbuntu |
+| A subscriber's build with the fix was called affected when everybody got the fix later | Rows with both versions, 80 pairs on three releases. Single detections still say it, which is a limit | TestTheTwoArchivesOfUbuntu, test_the_version_of_subscribers |
+| FIPS builds of openssl, openssh, gnutls, strongswan and libgcrypt are unknown for nearly every flaw (171 on 22.04, 62 on 24.04) | A limit. The words say now that Ubuntu has records about them and that this data does not | the lists in TestTheTwoArchivesOfUbuntu |
+| Snaps were not read, and nothing said so | Named in `incomplete`, and their packages are in `not_checked` | TestSnapsAreNotRead, TestSnaps |
+
+## Attack: containers
+
+| Finding | Now | Test |
+| --- | --- | --- |
+| **"0 containers" where the group has no name of an engine:** Podman of a system unit with `User=` or after `sudo -iu`, `ctr`, `systemd-nspawn --keep-unit` | The program that watches the first process says it. Any other process with numbers of its own is a reason in `unknown` | TestContainersOfEachEngine |
+| **On a host with both versions of control groups,** containers inside of a container were not seen | Each line of the group file is read | TestContainersOfEachEngine |
+| "Their software was not checked" was also said about a container that the same report has as a target | "This scan did not look into them" | TestContainersAreARemark |
+| The table of the coverage report and the export of the machines left the containers out | Columns for them and for what the version data leaves open. A test compares every row with the columns | TestSummedReports, TestExportsOfLists |
+| The technical report said nothing about containers as soon as one finding was open | At the top, at the machine, and in "What this report cannot tell" | TestTechnicalReportNamesContainers |
+| The scan of a Docker host through its mounted disk did not mention them | `unknown` with the place where they are stored | TestContainersOfATargetThatDoesNotRun |
+| After a failed scan the page of the machine dropped them, and the list and the overview counted them | The page says what the last good scan said | TestPagesSayContainers |
+| A step of `podman build` was not counted, against the specification | Counted | TestContainersOfEachEngine |
+| Docker without root was "engine not known" | Docker, where it runs as the service of its user | TestContainersOfEachEngine |
+| The API did not tell a machine without containers from one that nobody asked | A count of 0, and no value | TestContainersOnAMachine, TestContainersAreNoVersionData |
+
+## Attack: found while the repairs were checked
+
+- **A repair made a new mistake.** The rule for programs of an older release asked whether any distribution has a flaw of the package. With the rows of all distributions, about 520 packages of Debian's own, `ca-certificates` among them, were "not checked". The measurement with Debian's rows alone had shown 0. Now only the data of Debian counts, and only when it was read in full.
+- **`ctr` inside of a target that is a container itself** was not seen on a real machine, because the group of the target counted as an answer for every process in it.
+- **RHEL after an update to the next minor release:** until the restart the kernel of the last one runs, and it was judged by the rows of the new one. Of 397 such kernels each was called affected by about 200 flaws that it has fixed, and about 60 that it has were not listed. It is judged by the rows of its own minor release now, and all 397 get the answers that they get there (TestKernelOfAnOlderMinorRelease).
+- Ubuntu 22.04 has `mime-support` and no record about it. After an upgrade to 24.04 it was "not checked". It is not mentioned now, as on 22.04.
+
+## Attack: measured again
+
+- **The version rows** were made again from the same feeds and 18 small VEX documents: 2,592,921 rows about 75,639 CVEs in 69 files, 9.9 MB packed and 52 MB unpacked. The three files of Ubuntu that name a version for subscribers have the format 1.2, which needs engine 0.4.0. Engine 0.3.0 refuses the content with that sentence.
+- **Doubt about own builds.** Every version that Debian 12 and 13 (76,987) and Ubuntu 22.04, 24.04 and 26.04 (139,571) have published, and all packages of Alpine and RHEL on 19 days, on a host of their release: `version_unknown` because of the origin is left for six backports of `tor` on Debian 12 and for one package of RHEL 9.5 on 9.6. The 34 of Ubuntu before are gone.
+- **Not checked on a machine of today:** nothing on Debian. On Ubuntu the packages that only bring a snap (`firefox`, `chromium-browser`, `thunderbird`) and three to six kernels for special devices that Ubuntu's records do not name. On Alpine the kernel.
+- **The archive for everybody against Ubuntu's own tracker:** 12,486 packages of three releases. None is wrongly not affected. Two flaws are perhaps wrongly affected (`scipy` on 22.04, `mina2` on 24.04). Before, 3 more were, and 18 were unknown.
+- **The official images** of Debian 12 and 13, Ubuntu 22.04, 24.04 and 26.04, Alpine 3.22 and 3.23 and Rocky Linux 9, and two older ones of Debian: no finding changed but the words about the end of support.
+- **Kernels of RHEL:** 847 pairs of a kernel and a later release of the host. Every one gets the same answers as on a machine of its own release. Before, 16 were called fixed for a flaw that they have, and 9 were not checked for a false reason.
+- **Real containers** on a machine with systemd and one with both versions of control groups: Podman of a system unit and with `--cgroups=disabled`, `systemd-nspawn --keep-unit`, Docker with and without root, one with `--pid host`, `ctr`, and a build. The version before counted 0, or 1 when Docker without root ran. This one counts each, and on the second machine it names the build as a reason why there can be more.
+- **The lab:** all 21 fixtures of the first part and all 11 of the second, 1,402 checks, all passed. Two kinds of rows of its small excerpt of Debian were completed for it, because the tracker names every package of a release.
+- **The console with these rows:** the run in a real browser (302 checks on 120 pages, without a problem) and the run from the outside with real machines (25 steps).
+- **Cost:** a scan of a disk with 545 packages needs 1.1 seconds of processor time and 280 MB, as before. A machine of RHEL with a second kernel needs 40 ms more.
+
+## Attack: what is left
+
+`docs/LIMITS.md` 7.1 and 7.2 have the limits: FIPS and realtime builds of Ubuntu Pro, single detections and a subscriber's earlier fix, builds for subscribers without a mark, what Debian 11 left behind in packages that both releases have, live patches, and what starts next when somebody changed the boot menu.
+
+# The second attack on version 1
+
+Two model agents attacked the repaired version (`e80faab7`) on 26 December 2026. One looked for wrong answers about kernels, kept packages and containers with the full version data. The other used the whole program: scanner, content, console, the support file, and a clock that it could move. They reported 22 findings: 6 high, 7 medium, 9 low. Another agent reproduced each before it changed anything. All 22 were real. 20 are repaired and two in part: the secrets with ordinary names, and the new sign-in on a full disk. No person has reviewed this part.
+
+## Second attack: kernels, kept packages, containers
+
+| Finding | Now | Test |
+| --- | --- | --- |
+| **RHEL 9 with the realtime kernel: 1,677 flaws of the running kernel were "not affected".** From 9.4 on that kernel is built from the source `kernel` and before from `kernel-rt`. An old package that is still installed gave its source to the running one. 1,494 more were not listed and 773 were wrongly affected | Each installed kernel has its own source. In four pairs of releases every answer is that of the reference: 10,436, 10,212 and 9,150 affected | TestKernelPackageOnRPM, TestRealtimeKernelsOfTwoSources, TestUpgradedMachinesInSingleDetections |
+| **Ubuntu: 25 of 113 programs that 22.04 does not have, and 22 of 225 on 24.04, were kept and not mentioned,** with 1,415 known flaws | The list of such programs is made from the archives too, and says up to which version a program belongs to an older release. Silent: 0 and 0 | TestProgramsOfAReleaseWithoutData, test_bundle_corrections.py |
+| **Alpine: "never affected" of the newer release was believed for a kept build** when the release of the build is silent. Its silence means nothing | The first version of a package in each release is known. A build from before gets `version_unknown`, or "affected" when an older release has the fix in a later version. All 35 pairs are answered | TestWhatAlpineLeavesBehind |
+| **RHEL: flaws that only the rows of the build's own minor release name were not listed** for a kept package: 4,174 pairs of 7,724 builds | Those rows are asked about every flaw. 0 left | TestFlawsThatOnlyTheOlderMinorReleaseNames |
+| **Podman without root: each container counted twice,** because its network program `pasta` was taken for one | Counted once, on a machine with systemd and Podman 5.4 | TestContainersOfEachEngine |
+| Kernels from Debian's backports: the restart that ends most findings was not named, and the console advised an update that is installed | The sentence stands at 3,436 of 3,436 and 1,867 of 1,867 findings. Before, 118 and 49 | TestWhatARestartEnds |
+| A browser with the setuid sandbox made it "not known whether containers run here" | Known, also with a helper program and in a group that has the name of an engine | TestContainersOfEachEngine |
+| A live patch for a kernel of an older minor release was ignored after the update to the next one | Read for the kernel that runs: 0 of 174 pairs without effect | TestLivePatchesOfRedHat |
+| Two reasons in `not_checked` were not true: a program that was "older than" a release that never had it, and a package that was taken for a snap | "does not have, or not any more", with the last release that has the program. A package only brings a snap when its version says so | TestProgramsOfAReleaseWithoutData, TestSnapsAreNotRead |
+
+## Second attack: the whole program
+
+| Finding | Now | Test |
+| --- | --- | --- |
+| **After a clock that ran ahead the schedules stopped for weeks,** and every page said "All machines were checked" | The schedules and the plans of reports get a new time as soon as the clock is back. A scan with a time that is still to come does not count, and every page says that the clock is wrong | TestAClockThatRanAhead, TestADoubtfulClock, TestPlansAfterAClockThatRanAhead |
+| **One start with a clock far ahead deleted the audit log and all scan reports** | Nothing goes for its age before the clock has run evenly for three days. In the same run nothing was deleted. A clock that stays wrong for longer is a limit | TestKeeper, TestOldReportsGoUnlessKept, TestOldMessagesAreDeleted |
+| **A file of version data that failed once stayed old until a restart** | The next pull reads it again, also when the list did not change | TestAFileThatFailedOnce |
+| **The support file had secrets from settings of nginx and sshd,** 25 of 32 marks that were placed | It has no values of settings any more: `provaset facts --without-values`. 0 marks | TestLeaveOutValues, test_secrets_stay_out |
+| The page about the content did not say that a file was refused, and the overview named a wrong reason | "Files with a problem", with the reason for each, and a link from the overview | TestAFileThatFailedOnce, TestProblemsOfFeeds |
+| Machines got the sentence about the end of support of another system, because the title of the first one stood for all | A title that holds for every system. The system and the day are at the machine | TestPlatformFinding |
+| **Saving from a page that was opened earlier took back what others had changed,** without a word: a machine was scanned again, a role came back | A form knows what it showed. What its reader left alone keeps the value of today, and what both changed is asked again. That holds for machines, findings, people, schedules and target dates, and for a text that comes back after a new sign-in | TestRebase, TestTwoPeopleOnOnePage, `lab/console_ui/behave.js` |
+| With OpenSSH 9.8 or later the scanner's own login made nginx, Apache and Tomcat unknown | The session of the scan is left out under its new name too | TestInstancesWithoutRoot |
+| Secrets in known forms reached the pages and the database when a detection compares the value | Masked by more names, forms and places: 62 of 178 marks before, 32 now. What is left are secrets with ordinary names, in paths and in free text, which is a limit | TestRedactNginxArgs, TestSecretsInFilesOfKeysAndInSSH |
+| On an upgraded machine the page let the tracker of Debian speak about the wrong release | The release of the row that decided | TestMachineMarks |
+| The list of detections counted findings under an exception as open | Every page counts the same way | TestMachineMarks |
+| With a full disk programs could not read any more, and the health check said "ok" | Tokens and sessions go on for reading. `/healthz` answers 503 until something can be stored again. A new sign-in needs room, and the guide says so | TestAFullDiskCanBeRead, TestTheHealthCheckOfAFullDisk |
+| The API gave a wrong reason for an unknown kind of false alarm | It names the kinds that there are | TestNewExceptionChecks |
+
+## Second attack: open points of earlier reports
+
+- **The page of an update said "is being checked now" for as long as it stayed open.** Only the pages of one machine and of one finding ask for themselves. The others say now that a scan has begun and that they do not follow it (TestAScanFromAPageThatDoesNotFollowIt).
+- **"Leave it to the schedule" without a schedule.** The offer stands only when a schedule that is switched on takes the machine. The last page of the wizard also said "takes it from now on" about one that is switched off (TestAddMachineToTheEnd).
+- **"No row data" in the terminal** is "no version data" now, as in the console.
+- **No catalogue from `scripts/update-content.sh`** is no fault of this version: the script has made one since `9041e3fb`, and says so when it cannot (test_the_catalogue_belongs_to_the_list).
+
+## Second attack: found while the repairs were checked
+
+- **A repair did not work in a program that runs.** The schedules were planned again in every test and not in a run with a clock that moves. Go compares two times of one process by what has passed between them, so the worker did not see that the clock went back. The run found it, and the test looks for it now.
+- **RHEL on a host that stays on an older minor release:** 1,102 answers for 164 builds were "not affected" because of a higher number, although the fix was made for a later minor release. The rule for kept packages holds there too now (TestBuildsOfAnOlderMinorRelease).
+- **28 files stood under "Files with a problem" for good.** They are for minor releases of RHEL and hold only the rows that differ (TestProblemsOfFeeds).
+- **A release without support was explained as a package** that is "older than the fix". It has a chain of its own (TestWhyAVersionIsUnknown).
+- `nodejs-current` of Alpine 3.25 was judged by the rows of 3.24, and CVE-2026-123873 was wrongly "not affected". `librelp` of 3.24 was wrongly affected.
+- The text that comes back after a new sign-in was put over what others had changed meanwhile.
+
+## Second attack: measured again
+
+- **The version rows** are those of the attack before. Nothing in the pipeline changed, so they were not made again.
+- **Realtime kernels of RHEL:** four pairs of an old and a running kernel, all answers as in the reference. A container with two real rpm packages: 10,436 affected by the source `kernel`. The version before said 8,073 by `kernel-rt`.
+- **Ubuntu after an upgrade:** of the programs that both releases have, 1 of 2,473 and 1 of 2,361 is silent, both `python-pyftpdlib`, whose flaw is fixed in the build. Before, 104 and 200.
+- **Normal machines:** 64,508 to 95,818 packages of five releases of Ubuntu: only the packages that bring a snap are not checked. Eight days of Alpine on their own release: no doubt, and nothing left out. 10,590 fixed builds of RHEL on the minor release that they are from: the last repair changed the 1,102 answers above and no other.
+- **RHEL, packages kept from an older minor release:** 17,094 builds, 22,454 pairs of a build and a host. No flaw is missing, and 3 answers are "not affected" where the older release says "affected". Each of the three was looked at and is right.
+- **A machine with systemd,** Debian 13: Podman without root and after `sudo -iu`, a service of a user, a browser with its sandbox. Every number is right, and nothing is unknown because of the session of the scan.
+- **A clock that moves:** 25 and 500 days ahead and back again, in a console that runs. No scan report and no line of the audit log went. The schedule ran again on the next day.
+- **A file that fails once:** version 3 of a content without its file for Debian 12, and then with it. The next pull took it, and the scan after it found the 252 findings.
+- **The pages:** 690 views in a real browser at two widths, no problem, and 269 checks of what they do.
+- **The lab:** all 21 fixtures of the first part and all 11 of the second, 1,402 checks, all passed. The run in a real browser with real machines, 302 checks on 120 pages without a problem, and the run from the outside, 25 steps.
+
+## Second attack: what is left
+
+`docs/LIMITS.md` 6, 7.1 and 7.5 have the limits: a clock that stays wrong for three days or longer, secrets with ordinary names, builds of Alpine 3.20 and 3.21, `w3m` of Alpine, and a build that was kept from an older minor release of RHEL with the fix of that release, which counts as affected.
+
+# The proof of version 1
+
+An agent that wrote none of the repairs ran everything again on 26 December 2026, from a fresh clone of `81e857e5`, and played `docs/VM_TESTING.md` and the console guide on three machines (`docs/VM_TESTING.md` section 8). No person has reviewed this part.
+
+**Two faults were repaired. Neither is in the program itself.**
+
+- **`make demo` stopped in the middle.** The demo changes one byte of the detection for CVE-2024-6387 and looked for a version that had to stand there once. Since the detection has rows for builds of another release (`1b3af828`), it stands there twice. The demo names the row now. Test: `DemoTampering` in `lab/test_e2e.py`.
+- **`prepare-target.sh --user NAME` ended with a line to take it back that lacked the name.** On a machine that has the account `provaset` as well, that line removed this one and said "The scanner can no longer log in here", while NAME could still log in. The line has the name now, and a dry run shows it. Test: `test_the_way_back_names_the_account`.
+
+Both tests fail with the files of before.
+
+**Run again, all passed:** the Go suite, `go vet` and `gofmt`; the tests of the pipeline with Python 3.11, 3.12 and 3.13 (961 each); 29 and 31 tests of the scripts; the schemas (486 checks); the packaging with shellcheck 0.12.0 (2,446 checks); all 32 fixtures of the lab (1,402 checks); the console from the outside with version data (25 steps), once more with the race detector; the console in a real browser in one go (302 checks on 120 pages); 2,070 views of the sample pages and 269 checks of what they do; the scripts of the console on Ubuntu 24.04 and Debian 12; the demo. The two sweeps over packages that a RHEL host kept, which the last rule change had left out: no flaw missing in 7,724 builds, and in 22,454 pairs the same 3 answers "not affected" as before.
+
+**Seen and left as it is,** because it does not stand in the way:
+
+- **The list of closed findings says "Not read" under "Version now"** when a scan before had read the new version already and only a restart closed the finding. The version was read then too. The page of the finding says it right.
+- **`prepare-target.sh` and the console both call their account `provaset`.** The script refuses an account that it did not make. The commands of the console replace the key of the script, and `scan-ssh.sh` cannot log in any more. Use `--user` for one of the two.

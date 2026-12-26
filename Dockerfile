@@ -43,10 +43,14 @@ COPY schema/ ./schema/
 RUN go build -trimpath -ldflags="-s -w" -o /out/provaset ./cmd/provaset \
     && /out/provaset version
 
-# File tree of the final image. Account 65532 owns /data and nothing else.
+# File tree of the final image. Account 65532 owns /data and the two data
+# directories of the console, and nothing else. A new volume of Docker takes
+# owner and mode from the directory in the image. The console refuses a data
+# directory that everybody can open.
 RUN mkdir -p /rootfs/usr/local/bin /rootfs/etc/ssl/certs \
         /rootfs/config /rootfs/trust /rootfs/tmp \
         /rootfs/data/state /rootfs/data/reports \
+        /rootfs/console/data /rootfs/console/state \
     && cp /out/provaset /rootfs/usr/local/bin/provaset \
     && cp /etc/ssl/certs/ca-certificates.crt /rootfs/etc/ssl/certs/ca-certificates.crt \
     && printf '%s\n' 'root:x:0:0:root:/:/sbin/nologin' 'provaset:x:65532:65532:provaset:/data:/sbin/nologin' > /rootfs/etc/passwd \
@@ -54,13 +58,14 @@ RUN mkdir -p /rootfs/usr/local/bin /rootfs/etc/ssl/certs \
     && chmod 0755 /rootfs/usr/local/bin/provaset \
     && chmod 0644 /rootfs/etc/passwd /rootfs/etc/group /rootfs/etc/ssl/certs/ca-certificates.crt \
     && chmod 1777 /rootfs/tmp \
-    && chown -R 65532:65532 /rootfs/data \
+    && chown -R 65532:65532 /rootfs/data /rootfs/console/data /rootfs/console/state \
     && chmod 0775 /rootfs/data \
-    && chmod 0770 /rootfs/data/state /rootfs/data/reports
+    && chmod 0770 /rootfs/data/state /rootfs/data/reports \
+    && chmod 0700 /rootfs/console/data /rootfs/console/state
 
 FROM scratch
 
-ARG VERSION=0.2.0
+ARG VERSION=0.4.0
 ARG REVISION=unknown
 ARG CREATED=unknown
 
@@ -77,6 +82,7 @@ COPY --from=build /rootfs/ /
 # /config  configuration file (mount read-only)
 # /trust   public keys the content signature is checked against (mount read-only)
 # /data    state (/data/state) and reports (/data/reports)
+# /console everything of the web console (examples/console/docker-compose.yml)
 VOLUME ["/data"]
 WORKDIR /data
 
@@ -88,7 +94,8 @@ ENV GOMEMLIMIT=1GiB
 
 # Healthy means: the state directory is readable and holds an active,
 # verified content set. A one-shot command such as "scan" exits before the
-# first check. If the configuration uses another state directory, override
+# first check. If the configuration uses another state directory, or the
+# container runs the web console ("console health --config <file>"), override
 # this check in the compose file.
 HEALTHCHECK --interval=5m --timeout=20s --start-period=2m --retries=3 \
     CMD ["/usr/local/bin/provaset", "content", "status", "--state", "/data/state"]

@@ -50,7 +50,7 @@ PLAIN_FACTS = ("listeners", "sshd", "nginx")
 # are written the way docs/COVERAGE.md section 4 describes, and the scanner's
 # lint checks them. To offer one, describe it in CATALOGUE_PROMPT, move it to a
 # table above, teach expression_problems its fields and raise PROMPT_VERSION.
-NOT_OFFERED = ("kernel", "kmod", "ini", "directives", "httpd", "xmlconf", "php", "jsonconf", "yamlconf")
+NOT_OFFERED = ("kernel", "kmod", "ini", "directives", "httpd", "xmlconf", "php", "jsonconf", "yamlconf", "instances")
 # Variables that are always collected and need no request.
 ALWAYS_VARIABLES = ("os", "pkg")
 # Helper functions of the scanner's CEL environment and the fact each one reads.

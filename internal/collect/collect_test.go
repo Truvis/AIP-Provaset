@@ -176,14 +176,14 @@ func wantDebianKV(t *testing.T, facts *model.Facts) {
 			"modules":      {"alpha", "beta", "gamma"},
 			"empty":        {},
 			"bare_flag":    {},
-			"upstream_url": {"https://svc:" + Redacted + "@backend.example.com/api"},
+			"upstream_url": {"https://backend.example.com/api"},
 			// The file has one section, so every key is there twice.
 			"main.example_opts": {"--listen", "0.0.0.0", "--verbose"},
 			"main.enabled":      {"Yes"},
 			"main.modules":      {"alpha", "beta", "gamma"},
 			"main.empty":        {},
 			"main.bare_flag":    {},
-			"main.upstream_url": {"https://svc:" + Redacted + "@backend.example.com/api"},
+			"main.upstream_url": {"https://backend.example.com/api"},
 		},
 		"/etc/redis/redis.conf": {
 			"bind":           {"127.0.0.1", "::1"},
@@ -555,9 +555,10 @@ func TestCollectAlpineOffline(t *testing.T) {
 		t.Errorf("os = %+v", facts.OS)
 	}
 	wantPkg := map[string]model.PkgFact{
-		"musl":                  {Version: "1.2.4_git20230717-r4", Source: "musl", Manager: "apk", Arch: "x86_64"},
-		"busybox":               {Version: "1.36.1-r15", Source: "busybox", Manager: "apk", Arch: "x86_64"},
-		"nginx":                 {Version: "1.24.0-r15", Source: "nginx", Manager: "apk", Arch: "x86_64"},
+		"musl":    {Version: "1.2.4_git20230717-r4", Source: "musl", Manager: "apk", Arch: "x86_64"},
+		"busybox": {Version: "1.36.1-r15", Source: "busybox", Manager: "apk", Arch: "x86_64"},
+		// No commit in the database, as in the packages of nginx.org.
+		"nginx":                 {Version: "1.24.0-r15", Source: "nginx", Manager: "apk", Arch: "x86_64", Vendor: model.NoVendor},
 		"openssh-server":        {Version: "9.6_p1-r0", Source: "openssh", Manager: "apk", Arch: "x86_64"},
 		"openssh-server-common": {Version: "9.6_p1-r0", Source: "openssh", Manager: "apk", Arch: "x86_64"},
 		"ssl_client":            {Version: "1.36.1-r15", Source: "busybox", Manager: "apk", Arch: "x86_64"},
@@ -731,7 +732,7 @@ func TestCollectRockyLiveUsesRPMQuery(t *testing.T) {
 		got, _ := json.MarshalIndent(facts.Pkg, "", " ")
 		t.Errorf("pkg from rpm -qa = %s", got)
 	}
-	if want := `rpm -qa --qf %{NAME}\t%{EPOCH}\t%{VERSION}\t%{RELEASE}\t%{ARCH}\t%{SOURCERPM}\t%{MODULARITYLABEL}\n`; rpmLine != want {
+	if want := `rpm -qa --qf %{NAME}\t%{EPOCH}\t%{VERSION}\t%{RELEASE}\t%{ARCH}\t%{SOURCERPM}\t%{MODULARITYLABEL}\t%{VENDOR}\n`; rpmLine != want {
 		t.Errorf("rpm argv = %q, want %q", rpmLine, want)
 	}
 	wantProduct := map[string]model.ProductFact{

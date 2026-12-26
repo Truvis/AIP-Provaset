@@ -44,6 +44,10 @@ import (
 //	kv_unfit            a kv request for a file that has sections or
 //	                    repeatable keys, or is not made of lines with keys,
 //	                    while another fact reads it as its program does
+//	short_text          a text for people (met, not_met, setting, file,
+//	                    side_effect) that is too long, is not one line, or
+//	                    does not end as a sentence. A warning when only one of
+//	                    met and not_met is there
 //	row_bounds          introduced or fixed does not parse as a version of
 //	                    the row's ecosystem, or introduced is not below fixed
 //	row_release         an Ubuntu or Alpine row whose release is not the
@@ -129,6 +133,7 @@ func lintDetection(det *model.Detection) []Issue {
 	}
 
 	issues = append(issues, lintRows(det.Applicability.Rows)...)
+	issues = append(issues, lintShortTexts(det)...)
 
 	// The requires list against the catalogue.
 	requested := map[string]bool{}
@@ -316,15 +321,35 @@ func lintRows(rows []model.Row) []Issue {
 			continue // several product rows are several ranges
 		}
 		for j := range rows[:i] {
+			if separate(&rows[j], row) {
+				continue
+			}
 			if hides(&rows[j], row) {
 				add(model.SeverityWarning, model.IssueRowUnreachable, i, "release",
-					"row %q is never used: row %q comes first and covers %s %s for the same package. Put the more specific release first",
+					"row %q is never used: row %q comes first and covers %s %s for the same package. Put the more specific release first. Several ranges for one release must not overlap",
 					row.ID, rows[j].ID, row.Distro, row.Release)
 				break
 			}
 		}
 	}
 	return issues
+}
+
+// separate reports whether two rows are two ranges of versions of one package in
+// one release: the later one begins where the earlier one has ended, or the other
+// way round.
+func separate(a, b *model.Row) bool {
+	if a.Release != b.Release || !samePackage(a, b) || !slices.Equal(a.Binaries, b.Binaries) || a.Status == model.StatusNotAffected || b.Status == model.StatusNotAffected {
+		return false
+	}
+	behind := func(x, y *model.Row) bool {
+		if x.Fixed == "" || y.Introduced == "" {
+			return false
+		}
+		c, err := vercmp.Compare(x.Ecosystem.Scheme(), x.Fixed, y.Introduced)
+		return err == nil && c <= 0
+	}
+	return behind(a, b) || behind(b, a)
 }
 
 // hides reports whether an earlier row decides every target that a later one
@@ -389,6 +414,8 @@ func requestJSON(id string) string {
 	switch fact {
 	case model.FactUnit, model.FactProc, model.FactProduct, model.FactKmod:
 		return fmt.Sprintf(`{"fact":%q,"name":%q}`, fact, param)
+	case model.FactInstances:
+		return fmt.Sprintf(`{"fact":%q,"name":%q}, with "keys" for the settings it reads`, fact, param)
 	case model.FactIni, model.FactDirectives, model.FactXMLConf, model.FactJSONConf, model.FactYAMLConf:
 		return fmt.Sprintf(`{"fact":%q,"path":%q,"format":one of %v,"keys":[...]}`, fact, param, model.FormatsOf(fact))
 	case model.FactHTTPD, model.FactPHP:

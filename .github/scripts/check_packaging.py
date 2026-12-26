@@ -18,6 +18,8 @@ What it checks:
   scripts      every script in scripts/: mode, first line, "set -eu", help,
                syntax, the switches and habits that no script may have, and
                the helper image. Runs shellcheck when it is installed
+  lab on Proxmox  the same for the scripts in scripts/proxmox/, and no real
+               key in them
   workflows    triggers, least-privilege permissions, pinned actions, where
                each secret may appear, what may run next to the signing key
   locks        the pinned Python packages of the workflows with a secret
@@ -90,7 +92,11 @@ REQUIRED_FILES = [
     "docs/RUNBOOK.md",
     "docs/LIMITS.md",
     "docs/VM_TESTING.md",
+    "docs/CONSOLE_GUIDE.md",
+    "docs/PROXMOX_LAB.md",
     "examples/README.md",
+    "examples/console/docker-compose.yml",
+    "examples/console/docker-compose.open.yml",
     "examples/provaset.yaml",
     "examples/host-rootfs/docker-compose.yml",
     "examples/host-rootfs/provaset.yaml",
@@ -111,6 +117,8 @@ DOC_FILES = [
     "docs/RUNBOOK.md",
     "docs/LIMITS.md",
     "docs/VM_TESTING.md",
+    "docs/CONSOLE_GUIDE.md",
+    "docs/PROXMOX_LAB.md",
     "examples/README.md",
 ]
 
@@ -291,6 +299,9 @@ COMPOSE_FILES = [
     "examples/ssh/docker-compose.yml",
 ]
 RUN_COMMAND = ["run", "--config", "/config/provaset.yaml"]
+CONSOLE_COMPOSE = "examples/console/docker-compose.yml"
+CONSOLE_COMPOSE_OPEN = "examples/console/docker-compose.open.yml"
+CONSOLE_COMMAND = ["console", "--config", "/console/console.yaml"]
 
 
 def mounts_by_target(service: dict) -> dict[str, dict]:
@@ -306,7 +317,49 @@ def mounts_by_target(service: dict) -> dict[str, dict]:
     return out
 
 
+def check_console_compose() -> None:
+    rel = CONSOLE_COMPOSE
+    try:
+        svc = yaml.safe_load(read(rel))["services"]["console"]
+        more = yaml.safe_load(read(CONSOLE_COMPOSE_OPEN))["services"]["console"]
+    except (yaml.YAMLError, KeyError, TypeError) as err:
+        check(False, f"{rel}: not usable: {err}")
+        return
+    check(svc.get("command") == CONSOLE_COMMAND, f"{rel}: command must be {CONSOLE_COMMAND}")
+    check(svc.get("read_only") is True, f"{rel}: read_only must be true")
+    check(svc.get("cap_drop") == ["ALL"] and "cap_add" not in svc, f"{rel}: cap_drop must be [ALL], and nothing is added")
+    check(svc.get("security_opt") == ["no-new-privileges:true"], f"{rel}: security_opt must be [no-new-privileges:true]")
+    check(not svc.get("privileged") and "network_mode" not in svc, f"{rel}: privileged and network_mode must not be set")
+    check(svc.get("user") == "${PROVASET_CONSOLE_USER:-65532:65532}", f"{rel}: the user must be 65532 unless somebody names another one")
+    check(re.match(r"^[0-9]+[mg]$", str(svc.get("mem_limit", ""))) is not None, f"{rel}: no mem_limit")
+    check(svc.get("restart") == "unless-stopped", f"{rel}: restart must be unless-stopped")
+    grace = re.match(r"^([0-9]+)s$", str(svc.get("stop_grace_period", "")))
+    check(grace is not None and int(grace[1]) >= 30, f"{rel}: stop_grace_period must be at least 30s, so that the console can close its database")
+    test = (svc.get("healthcheck") or {}).get("test") or []
+    check(test[:1] == ["CMD"] and test[2:4] == ["console", "health"], f"{rel}: the health check must be \"console health\"")
+    ports = svc.get("ports") or []
+    check(bool(ports) and all(str(p).startswith("127.0.0.1:") for p in ports), f"{rel}: the port must be published on 127.0.0.1 only")
+    check(set(more) == {"ports"} and [p for p in more["ports"] if not str(p).startswith("${PROVASET_CONSOLE_OPEN_ADDRESS:?")] == [],
+          f"{CONSOLE_COMPOSE_OPEN}: may only publish the port on the address that somebody names")
+    env = svc.get("environment") or []
+    check(isinstance(env, list) and all("=" not in str(e) for e in env), f"{rel}: environment must not carry values, only names")
+
+    mounts = {v["target"]: v for v in svc.get("volumes", []) if isinstance(v, dict)}
+    written = sorted(str(v).rsplit(":", 1)[-1] for v in svc.get("volumes", []) if not isinstance(v, dict))
+    for target in ("/console/console.yaml", "/console/master.key", "/console/trust", "/console/tls", "/content"):
+        check(target in mounts and mounts[target].get("read_only") is True, f"{rel}: {target} must be mounted read-only")
+    check(set(mounts) == {"/console/console.yaml", "/console/master.key", "/console/trust", "/console/tls", "/content"}, f"{rel}: only the known files and directories may be mounted")
+    check(written == ["/console/data", "/console/state"], f"{rel}: the console may write to /console/data and /console/state only, found {written}")
+    check(any(str(t).startswith("/data:ro") for t in svc.get("tmpfs") or []), f"{rel}: /data must be covered by a read-only tmpfs, or every start leaves a volume behind")
+    for v in svc.get("volumes", []):
+        check("docker.sock" not in str(v), f"{rel}: the Docker socket must not be mounted")
+    dockerfile = read("Dockerfile")
+    check("chmod 0700 /rootfs/console/data /rootfs/console/state" in dockerfile and re.search(r"chown -R 65532:65532 [^\n]*/rootfs/console/data /rootfs/console/state", dockerfile) is not None,
+          "Dockerfile: /console/data and /console/state must belong to 65532 with mode 0700, because a new volume takes both from the image")
+
+
 def check_compose() -> None:
+    check_console_compose()
     for rel in COMPOSE_FILES:
         try:
             doc = yaml.safe_load(read(rel))
@@ -424,9 +477,13 @@ def check_configs() -> None:
 
 SCRIPT_DIR = "scripts"
 SCRIPT_NAMES = [
-    "check-machine.sh", "collect-results.sh", "install.sh", "prepare-target.sh", "scan-image.sh", "scan-ssh.sh",
-    "scan-this-machine.sh", "scan-web.sh", "start-console.sh", "start-test-targets.sh", "stop-console.sh",
-    "stop-test-targets.sh", "update-content.sh",
+    "backup-console.sh", "change-master-key.sh", "check-machine.sh", "collect-results.sh", "get-version-data.sh", "install.sh", "prepare-target.sh",
+    "reset-admin.sh", "restore-console.sh", "scan-image.sh", "scan-ssh.sh", "scan-this-machine.sh", "scan-web.sh",
+    "start-console.sh", "start-test-targets.sh", "stop-console.sh", "stop-test-targets.sh", "update-console.sh", "update-content.sh",
+]
+# The guide for the console names these as well.
+CONSOLE_SCRIPTS = [
+    "backup-console.sh", "change-master-key.sh", "get-version-data.sh", "reset-admin.sh", "restore-console.sh", "start-console.sh", "stop-console.sh", "update-console.sh",
 ]
 # What no script may contain, whatever the reason.
 SCRIPT_NEVER = [
@@ -442,10 +499,39 @@ SCRIPT_NEVER = [
     (re.compile(r"\beval\b"), "uses eval"),
     (re.compile(r"\brm\s+-[a-z]*r[a-z]*f?\s+(--\s+)?(/|~|\$HOME|\"\$HOME\"|\"?\$DATA_DIR\"?|\"?\$PROJECT_DIR\"?)(\s|$)"), "removes a whole home, data or project directory"),
 ]
+# The lab on a Proxmox VE server. Two of these are pasted into the shell of that
+# server, so each one works alone.
+LAB_DIR = f"{SCRIPT_DIR}/proxmox"
+LAB_SCRIPTS = {"create-lab.sh": "#!/bin/bash", "make-paste.sh": "#!/bin/sh", "remove-lab.sh": "#!/bin/bash"}
+LAB_KEY = re.compile(r"\bssh-(?:ed25519|rsa) AAAA[A-Za-z0-9+/]{8}")
+# The account of the lab has a key and no password, so its sudo cannot ask for one.
+LAB_ALLOWED = {"create-lab.sh": 'sudo: "ALL=(ALL) NOPASSWD:ALL"'}
 # None when it is not installed. The self-test sets it to None for most cases,
 # because one run takes seconds.
 SHELLCHECK = shutil.which("shellcheck")
 SHELLCHECK_ARGS = ["--external-sources", "--source-path=SCRIPTDIR"]
+
+
+def check_lab() -> None:
+    """The scripts that build and remove the lab on a Proxmox VE server."""
+    found = sorted(rel.rsplit("/", 1)[1] for rel in listed_files(LAB_DIR))
+    check(found == sorted(LAB_SCRIPTS), f"{LAB_DIR}: expected {sorted(LAB_SCRIPTS)}, found {found}")
+    page = read("docs/PROXMOX_LAB.md") if exists("docs/PROXMOX_LAB.md") else ""
+    for name in found:
+        rel, text = f"{LAB_DIR}/{name}", read(f"{LAB_DIR}/{name}")
+        check((ROOT / rel).stat().st_mode & 0o111 == 0o111, f"{rel}: is not executable")
+        check(text.startswith(LAB_SCRIPTS.get(name, "#!") + "\n# "), f"{rel}: must start with {LAB_SCRIPTS.get(name)} and a comment that says what it does")
+        check(re.search(r"^set -eu(o pipefail)?$", text, re.M) is not None, f"{rel}: set -eu is missing")
+        check("Exit code" in text and "--dry-run" in text, f"{rel}: the help text must name --dry-run and the exit codes")
+        check(name in page, f"docs/PROXMOX_LAB.md: does not mention {name}")
+        for pattern, what in SCRIPT_NEVER:
+            hits = [line.strip()[:80] for line in re.sub(r"\\\n", " ", text).splitlines() if pattern.search(line) and line.strip() != LAB_ALLOWED.get(name)]
+            check(not hits, f"{rel}: {what}: {hits[:1]}")
+        if SHELLCHECK is not None:
+            proc = subprocess.run([SHELLCHECK, "--format=gcc", str(ROOT / rel)], capture_output=True, text=True, timeout=120)
+            check(proc.returncode == 0, f"{rel}: shellcheck: {proc.stdout.strip()[:400]}")
+        # The key of a real lab stays out of the repository. make-paste.sh puts it into the block.
+        check(LAB_KEY.search(text) is None, f"{rel}: holds a public key")
 
 
 def check_scripts() -> None:
@@ -467,6 +553,8 @@ def check_scripts() -> None:
             check(needed in block, f"{rel}: the help text does not mention: {needed}")
         check("-h | --help)" in text, f"{rel}: has no --help")
         check(f"{SCRIPT_DIR}/{name}" in guide, f"docs/VM_TESTING.md: does not mention {SCRIPT_DIR}/{name}")
+        if name in CONSOLE_SCRIPTS and exists("docs/CONSOLE_GUIDE.md"):
+            check(f"{SCRIPT_DIR}/{name}" in read("docs/CONSOLE_GUIDE.md"), f"docs/CONSOLE_GUIDE.md: does not mention {SCRIPT_DIR}/{name}")
         if name != "prepare-target.sh":  # it is copied to another machine alone
             check('. "$SCRIPTS_DIR/lib/common.sh"' in text, f"{rel}: must use lib/common.sh")
     check("lib/common.sh" not in read(f"{SCRIPT_DIR}/prepare-target.sh"), f"{SCRIPT_DIR}/prepare-target.sh: must work as a single file")
@@ -485,7 +573,7 @@ def check_scripts() -> None:
     check("9DC858229FC7DD38854AE2D88D81803C0EBFCD88" in read(f"{SCRIPT_DIR}/install.sh"), f"{SCRIPT_DIR}/install.sh: must compare the key of the Docker repository with its fingerprint")
 
     # Every script that the guide or the README tells a person to start exists.
-    for rel in ("docs/VM_TESTING.md", "README.md"):
+    for rel in ("docs/VM_TESTING.md", "docs/CONSOLE_GUIDE.md", "README.md"):
         if exists(rel):
             for name in sorted(set(re.findall(rf"\b{SCRIPT_DIR}/([a-z-]+\.sh)\b", read(rel)))):
                 check(exists(f"{SCRIPT_DIR}/{name}"), f"{rel}: names {SCRIPT_DIR}/{name}, which does not exist")
@@ -997,6 +1085,7 @@ SECTIONS = [
     ("compose", check_compose),
     ("examples", check_configs),
     ("scripts", check_scripts),
+    ("lab on Proxmox", check_lab),
     ("workflows", check_workflows),
     ("makefile", check_makefile),
     ("worked example", check_worked_example),

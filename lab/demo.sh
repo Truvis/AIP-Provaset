@@ -327,7 +327,7 @@ still_good
 
 say "One byte of a detection changed, so that the vulnerable openssh would pass as fixed. The index is intact. A new scanner skips that detection and says so."
 variant bad-detection
-t 0 1 tools flip "$WORK/www/bad-detection/detections/CVE-2024-6387.json" '"fixed": "1:9.2p1-2+deb12u3"' '"fixed": "1:9.2p1-2+deb12u2"'
+t 0 1 tools flip "$WORK/www/bad-detection/detections/CVE-2024-6387.json" '"fixed": "1:9.2p1-2+deb12u3"' '"fixed": "1:9.2p1-2+deb12u2"' --after '"id": "debian-12"'
 t 0 8 pull --source "$BASE/bad-detection" --trust "$WORK/trust" --state "$WORK/state-new"
 says "6 loaded, 1 skipped"
 t 0 6 provaset scan --target "rootfs:$WORK/rootfs" --state "$WORK/state-new" --output "$WORK/skipped.json"
@@ -453,6 +453,6 @@ EOT
 t 1 0 provaset eval --detection "$WORK/content/detections/CVE-2021-23017.json" --facts "$WORK/nginx-org.json"
 is "$(tools field "$WORK/out" verdict)" exposed "the sample, which has a product row and rows on nginx-common"
 t 0 0 provaset eval --detection "$WORK/www/pipeline/content/detections/CVE-2021-23017.json" --facts "$WORK/nginx-org.json"
-is "$(tools field "$WORK/out" verdict)" not_affected "the pipeline's detection, WRONG: a known limit, see docs/LIMITS.md"
+is "$(tools field "$WORK/out" verdict)" version_unknown "the pipeline's detection does not take it for Debian's"
 
 printf '\n\ndemo: passed, %d checks in %d s\n' "$CHECKS" "$(($(date +%s) - STARTED))"

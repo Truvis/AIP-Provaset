@@ -12,8 +12,8 @@ import (
 
 func TestEmbeddedSchemasHaveExpectedIDs(t *testing.T) {
 	all := schema.All()
-	if len(all) != 5 {
-		t.Fatalf("got %d embedded schemas, want 5", len(all))
+	if len(all) != 6 {
+		t.Fatalf("got %d embedded schemas, want 6", len(all))
 	}
 	for id, raw := range all {
 		var doc struct {
@@ -34,7 +34,7 @@ func TestEmbeddedSchemasHaveExpectedIDs(t *testing.T) {
 
 func TestSchemasCompile(t *testing.T) {
 	refs := []string{
-		schema.DetectionID, schema.IndexID, schema.FactsID, schema.ReportID, schema.BundleID,
+		schema.DetectionID, schema.IndexID, schema.FactsID, schema.ReportID, schema.BundleID, schema.CatalogueID,
 		schema.RowsHeaderRef, schema.RowsLineRef, schema.MetaHeaderRef, schema.MetaLineRef, schema.SignalsRef,
 		schema.SignatureRef, schema.PublicKeyRef, schema.PrivateKeyRef,
 		schema.FactRequestRef, schema.ProbeRef, schema.FindingRef,

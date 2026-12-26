@@ -1,17 +1,17 @@
 {
-  "schema_version": "1.1",
+  "schema_version": "1.2",
   "content_version": 42,
   "generated_at": "2026-12-24T00:00:00Z",
   "expires_at": "2027-01-07T00:00:00Z",
-  "min_engine": "0.2.0",
+  "min_engine": "0.3.0",
   "entries": [],
   "bundles": [
     {
       "path": "rows/debian-12.jsonl.gz",
       "kind": "rows",
-      "sha256": "a48af2478c074cda7922290d43fa0d52b5829b8bd66e1d788674062cc67f4935",
-      "size": 341,
-      "raw_size": 685,
+      "sha256": "18ac058bb3662606b8868768a2f24bb786bdf51f02c934bc02e344990b34a85a",
+      "size": 382,
+      "raw_size": 847,
       "records": 4,
       "distro": "debian",
       "release": "12",
@@ -98,6 +98,12 @@
   ],
   "revoked": [
     "CVE-2099-0010"
+  ],
+  "withdrawn": [
+    {
+      "id": "CVE-2099-0010",
+      "reason": "rejected"
+    }
   ],
   "revoked_rows": [
     {

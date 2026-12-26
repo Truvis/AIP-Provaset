@@ -109,7 +109,20 @@ The full file is `examples/detections/PROVASET-EXAMPLE-0001.json`. It is synthet
 }
 ```
 
-How rows are read: a row matches when its `ecosystem`, `distro` and `release` match the target and its package is installed. Among rows for the same package the first match decides, so order them from the most specific release to the least. A row for RHEL 9.4 is not used for a package that was built for 9.5 (`el9_5` in its release): add a row for `9` as well. Rows for different packages are all decided, and the worst answer counts: `affected`, then `version_unknown`, then `not_affected`. A flaw that sits in several packages needs a row for each of them on each release.
+How rows are read: a row matches when its `ecosystem`, `distro` and `release` match the target and its package is installed. Among rows for the same package the first match decides, so order them from the most specific release to the least. A row for RHEL 9.4 is not used for a package that was built for 9.5 (`el9_5` in its release): add a row for `9` as well.
+
+**Several ranges for one package.** When a vendor fixes several branches at once, write one row per branch, all with the same `release`: `introduced` `8.0.0` and `fixed` `8.0.17`, then `8.2.0` and `8.2.3`. The package is affected when it is in any of them. The ranges must not overlap. A row that overlaps with an earlier one is not used, and lint names it. For packages that the vendor builds itself, write the bounds without the revision of a package (`6:7.2.11`, `0:8.0.17`): such a bound holds for every builder.
+
+**A row says "not affected" only about builds of its release.** A package of a newer release, another stream or another vendor sorts above your fixed version whether it has the fix or not. The scanner sees from the version and the vendor where a build comes from (`docs/SPEC.md` section 5.2) and asks the rows of that release, yours first and then those of the feeds. When nobody can say, the answer is `version_unknown` with the reason. For you that means:
+
+- Write a row for every release the feed has, also for the newer ones. They decide about their packages on older hosts. Rows with ranges that you add for such packages by hand (`debian-12-other-origin`) are not needed and make a detection hard to read.
+- A package from backports (`~bpo12+1`) is judged by the row of the release that it was made from. Write a row with a `~bpo` bound only when the backport got its fix in another version.
+- `not_affected` for a release means "the package of this release never had the flaw". It is not believed for a build that is known to be from elsewhere.
+- In the embedded tests there are no feeds. A test sees the marks in the version and the `vendor` of the package, and nothing about what a release has published. Give `vendor` in a test of a package from elsewhere when the package manager records it: `"vendor": "CentOS Hyperscale SIG"`.
+- Test one build from elsewhere for each row that ends with "fixed": the package of the next release without the fix (expect the affected verdict), and one of a vendor (expect `version_unknown`, or what a product row says).
+ Rows for different packages are all decided, and the worst answer counts: `affected`, then `version_unknown`, then `not_affected`. A flaw that sits in several packages needs a row for each of them on each release.
+
+A package with the fix does not end the matter for a server. When your detection asks for `instances`, `product`, `sshd`, `nginx` or `httpd`, the scanner also looks whether the program that runs is from before the update or another build, and answers `version_unknown` then. When a feed later raises the fixed version of a release above that of your row, the answer for the versions between is `version_unknown` too, and the next release of the content is refused until the row is corrected.
 
 | Field | Meaning |
 | --- | --- |
@@ -126,16 +139,17 @@ How rows are read: a row matches when its `ecosystem`, `distro` and `release` ma
 
 A `product` row has `distro`, `release` and `package_kind` set to null. Its `package` is one of the known products (`nginx`, `openssh`, `httpd`, `tomcat`), versions are compared with the `generic` comparator, and `requires` must hold the matching `{"fact": "product", "name": ...}` request. Use a product row for software installed outside the package manager. It is read last. The scanner does not let it say "affected" about a distribution's own build, because distributions backport fixes without changing the upstream version. It tells such a build from a third-party one by the package rows, so name the distribution's package in them. Write one product row per version range when the fix exists on several upstream branches.
 
-Versions without a condition do not need a detection. The feeds of the distributions come as bundles of rows (`docs/SPEC.md` section 7.1). A detection decides about the packages and releases it has rows for, and the bundles about all others. So write the rows for every release you checked the condition on, and none for a release you did not look at: there the bundle reports the CVE without a condition.
+Versions without a condition do not need a detection. The feeds of the distributions come as bundles of rows (`docs/SPEC.md` section 7.1). A detection decides about the packages and releases it has rows for, and the bundles about all others. It does so for its id and for every CVE id in `aliases`: list a CVE there only when the condition and the rows hold for it too, because the rows of the feeds for that CVE are then not shown for these packages. So write the rows for every release you checked the condition on, and none for a release you did not look at: there the bundle reports the CVE without a condition.
 
-For a kernel name the source package of the feed (`linux`, `linux-aws`, `kernel`). The scanner matches the signed images to it and compares the kernel that runs. When that one is not an installed package, or comes from backports, the answer is `version_unknown`.
+For a kernel name the source package of the feed (`linux`, `linux-aws`, `kernel`). The scanner matches the signed images to it and compares the kernel that runs. When that one is not an installed package, the answer is `version_unknown`.
 
 Results that do not need exposure logic:
 
 - Package not installed for any row: `not_applicable`. Nothing is listed.
 - Package installed, no row for this distribution and release: `version_unknown`. It is listed, because the scanner cannot say the host is safe. When the content has a complete feed for the release, that feed decides, and a CVE it has no row for is counted and not listed.
 - An rpm module build without a row for its stream: `version_unknown`. Module streams have their own fixed versions. `module` names the stream.
-- Installed version at or above `fixed`, below `introduced`, or status `not_affected`: `not_affected`.
+- A build that is not from the release, and no row or feed that knows it: `version_unknown`, with a note that names the package and says why.
+- Installed version at or above `fixed` and from the release, below `introduced`, or status `not_affected`: `not_affected`.
 
 ### 2.3 Fact requests
 
@@ -169,6 +183,7 @@ Results that do not need exposure logic:
 
 - `origin` is `quoted` when the vendor states the observable itself (the setting, the directive, the service). It is `model` when the author or a model had to work out what to look at. Reviewers look hardest at `model`.
 - `evidence` holds at least one verbatim quote and the URL it was read at. Quote the sentence that states the condition. Do not paraphrase inside `quote`.
+- `met` and `not_met` are optional: what it means that the expression is true, and that it is false, in one sentence of at most 120 characters each. The console and the reports show them beside the values that were read, for example "The administration interface is switched on." Write a sentence that is true for every way in which the expression can get that value: for `a || b`, "a or b", never "a and b". Without them people see the description. No verdict depends on them. An index with a detection that has them needs `min_engine` 0.3.0, and `provaforge release` sets it.
 - Leave `exposure` out, or set it to null, when the advisory states no condition. An affected host is then `exposed` without conditions.
 
 ### 2.5 Mitigations
@@ -190,6 +205,8 @@ Results that do not need exposure logic:
 ```
 
 A mitigation is a condition that, when true, makes an affected host `affected_not_exposed` even though the exposure condition holds. Each one has an `id` that is unique in the detection, and the same `origin` and `evidence` fields as `exposure`. A mitigation that is unknown does not help: the finding stays `exposed` and the report notes the unknown mitigation.
+
+Besides `met` and `not_met` it can have three more texts for people, for the list of settings that end an exposure until the update is there: `setting` is what a person writes (`"admin_bind 127.0.0.1"`), `file` is the absolute path of the file it belongs in, and `side_effect` is what it costs (`"The interface can then be reached from this machine only."`). Take the setting from the vendor.
 
 ### 2.6 Validation and provenance
 
@@ -247,6 +264,7 @@ The example has seven tests. Together they walk the verdict table:
 | vulnerable package, unit state could not be read | `unit` absent and listed in `unknown` | `affected_exposure_unknown` | `exposure_unknown` |
 | package not installed | `pkg` is empty | `not_applicable` | |
 | installed on a release with no row | Debian 11 | `version_unknown` | `no_row_for_platform` |
+| a build that Debian never made | version `2.5.0-1.examplevendor12+1` | `version_unknown` | `no_row_for_platform` |
 
 The two `affected_not_exposed` tests expect priority `high`. The detection is `T3`, so nothing is lowered.
 
@@ -265,7 +283,7 @@ These are the only things a detection can ask for. `os` and `pkg` are always col
 | `{"fact":"kv","path":P,"format":F}` | `kv` | `kv[P][key]`, a list of tokens. Keys are lower-case. The last assignment wins | file read | same |
 | `{"fact":"file","path":P}` | `file` | `file[P].exists`, `.mode` (for example `"0644"`), `.size` | stat | same |
 | `{"fact":"sysctl","key":K}` | `sysctl` | `sysctl[K]`, a string | `/proc/sys` | unknown |
-| `{"fact":"proc","name":N}` | `proc` | `proc[N].running` | process list | unknown |
+| `{"fact":"proc","name":N}` | `proc` | `proc[N].running`: a process has this name, or runs the program file of this name under another one | process list | unknown |
 | `{"fact":"product","name":N}` | `product` | `product[N].version` | fixed version commands: `nginx -v`, `sshd -V`, `httpd -v`. For `tomcat` the file `lib/catalina.jar` | absent when none of the product's known binaries exists, else unknown. `tomcat`: same as live |
 | `{"fact":"kernel"}` | `kernel` | `kernel.release`, `.package`, `.package_version`, `.newer_installed`, `.args[name]` | `/proc`, `rpm -qa` on rpm systems | unknown |
 | `{"fact":"kmod","name":N}` | `kmod` | `kmod[N].loaded`, `.builtin`, `.available`, `.blocked`, `.blacklisted`, all booleans. Helper `kmod_usable(name)` | `/proc/modules`, `/lib/modules`, `modprobe.d` | `loaded` unknown |
@@ -276,8 +294,11 @@ These are the only things a detection can ask for. `os` and `pkg` are always col
 | `{"fact":"php","keys":[...]}` | `php` | `php.sapis`, each with `name`, `pool`, `version`, `settings[key]` | file read | same |
 | `{"fact":"jsonconf","path":P,"format":"docker","keys":[...]}` | `jsonconf` | `jsonconf[P]["a.b"]`, a list of settings | file read, and the options of the service | same, without processes |
 | `{"fact":"yamlconf","path":P,"format":"mongod","keys":[...]}` | `yamlconf` | `yamlconf[P]["a.b.c"]`, a list of settings | same | same |
+| `{"fact":"instances","name":N,"keys":[...]}` | none, only the helpers `every_instance`, `any_instance` and `no_instance` | for each place that runs or can start the program: `.start`, `.name`, `.enabled`, `.running`, `.exe`, `.replaced`, `.args`, `.config`, `.listen`, `.settings[key]` | processes, units, init scripts, inetd, cron | the same without processes, never complete |
 
 The facts from `kernel` on are described in section 3.1, each with an example.
+
+**A fact with one configuration file or one version speaks for one server.** `sshd`, `nginx`, `httpd`, `ini`, `directives`, `yamlconf` and `product` say what the usual server of the host has. When a process shows that this is not the whole truth, because another server runs with another file, another build runs, or this account cannot tell, they are unknown. A second service that is only set up to start does not make them unknown. "Not exposed" from a configuration, and "not exposed" because a server is stopped, need the fact `instances`.
 
 `format` for `kv` is `space` (`Key value value`) or `equals` (`key = value`).
 
@@ -295,6 +316,9 @@ Helpers available in every expression:
 | `setting(list, "default")` | the value of a setting, or the default you name when it is not set. Unknown when several places set different values |
 | `setting_on(list, true)` | the setting read as a switch, or the default you name. Unknown when the value is neither on nor off |
 | `kmod_usable(name)` | true when the module is loaded, built in, or there and not blocked |
+| `any_instance("sshd", i, <condition>)` | true when a place that runs or starts the program has the condition |
+| `every_instance("sshd", i, <condition>)` | true when each of them has it, and none can have been missed |
+| `no_instance("sshd")` | true when nothing runs the program and nothing starts it on its own |
 
 Parameter rules, checked by the schema, the lint and again by the scanner:
 
@@ -303,10 +327,11 @@ Parameter rules, checked by the schema, the lint and again by the scanner:
 - A path is absolute and clean (no `..`, no `//`, no `/./`, no trailing slash) and starts with one of `/etc/`, `/usr/lib/systemd/`, `/lib/systemd/`, `/usr/local/etc/`, `/opt/`, `/proc/sys/`.
 - Always denied: `/etc/shadow`, `/etc/gshadow` and their backup copies, SSH host private keys under `/etc/ssh/`, and any file ending `.key` or `.pem`.
 - Product names are a closed list: `nginx`, `openssh`, `httpd`, `tomcat`.
+- The names of `instances` are a closed list too, see section 3.1.
 - A module name is written with `_`, never with `-`: the kernel treats them as the same.
 - `keys` names 1 to 32 settings of at most 100 characters. Only their values are returned.
 
-What a collector returns is limited on purpose. `kv` returns parsed keys and tokens, never the file. `file` returns metadata, never content. Do not request a `kv` file that stores passwords or tokens as values: the tokens can end up as evidence in a report. The collector replaces the value of a key that names a secret by `<redacted>`, and keeps switches such as `off`. A comparison with a redacted value is false whatever the file says, so test only whether the key is set (`"requirepass" in kv[P]`) or how many tokens it has. The lint warns about it. The names are a list in `internal/model/catalog.go`, and a list misses things.
+What a collector returns is limited on purpose. `kv` returns parsed keys and tokens, never the file. `file` returns metadata, never content. Do not request a `kv` file that stores passwords or tokens as values: the tokens can end up as evidence in a report. The collector replaces the value of a key that names a secret by `<redacted>`, and keeps switches such as `off`. A comparison with a redacted value is false whatever the file says, so test only whether the key is set (`"requirepass" in kv[P]`) or how many tokens it has. The lint warns about it. The names are a list in `internal/model/catalog.go`, and a list misses things: a secret with an ordinary name (`token2`, a header called `X-Vault`, the path of a webhook) stays and can be read in the report when a condition compares it. Before you give facts to others, collect them with `--without-values`.
 
 If the fact you need is not in this table, the detection cannot be written yet. A new fact type is an engine change, with its own collector, tests and release. Do not approximate it with a fact that is nearly right.
 
@@ -347,6 +372,67 @@ Rules that protect against a wrong "not exposed":
 
 What a program can change while it runs, for example with `CONFIG SET` in Redis, is not seen.
 
+#### instances
+
+Every place that runs a program or can start it. The packaged service of a program can be safe or stopped while the same program runs elsewhere: from a second unit, for a socket, through a link with another name, with options from a drop-in. A condition that ends in "not exposed" has to look at all of them.
+
+```json
+{"requires": [{"fact": "instances", "name": "sshd", "keys": ["passwordauthentication"]}],
+ "expr": "every_instance(\"sshd\", i, setting(i.settings[\"passwordauthentication\"], \"yes\") == \"no\")"}
+```
+
+Three helpers read the fact, and nothing else does. The first argument is the program as a literal string, the second the name of a variable for one instance.
+
+| Helper | True | Unknown |
+| --- | --- | --- |
+| `any_instance(P, i, x)` | an instance in use has `x` | none is known to have it, and one is not understood or the list may miss one |
+| `every_instance(P, i, x)` | every instance in use has `x` | none is known to fail, and one is not understood or the list may miss one |
+| `no_instance(P)` | no instance is in use | the same |
+
+**In use** means that it runs, or starts on its own: at boot, for a connection, at a time. A unit that an administrator has to start by hand does not count. `every_instance` is true when there is no instance at all, so for "exposed" write `any_instance`. **Not understood** means that the arguments, the environment, the program file or the configuration file of an instance are not known in full: such an instance never counts as safe, and never proves "exposed" either.
+
+| Program | Is | Keys as in |
+| --- | --- | --- |
+| `sshd` | the OpenSSH server | the keywords of `sshd` |
+| `nginx` | nginx | the names of its directives |
+| `httpd` | Apache, also as `apache2` | `httpd` |
+| `smbd`, `nmbd`, `winbindd`, `samba` | the servers of Samba, also those that `samba` starts | `ini`, format `samba` |
+| `squid`, `redis-server`, `postfix` | Squid, Redis and Valkey, the master daemon of Postfix | `directives` |
+| `miniserv` | `miniserv.pl` of Webmin and Usermin | `directives`, format `miniserv` |
+| `mongod` | MongoDB | `yamlconf` |
+| `php-fpm`, `named`, `tomcat`, `telnetd` | PHP, BIND, Tomcat, telnetd of GNU inetutils | no keys |
+
+| Field | Meaning |
+| --- | --- |
+| `i.start` | `process` (a running one that nothing accounts for), `systemd`, `socket`, `openrc`, `sysv`, `upstart`, `inetd`, `xinetd`, `cron`, `script` |
+| `i.name` | the unit, job or file |
+| `i.enabled`, `i.running` | booleans. `running` is also true while something listens for it |
+| `i.exe` | the program file, links followed |
+| `i.replaced` | true when the program was updated or removed after it had started, so the old code still runs |
+| `i.args` | the arguments. One that is not known to be harmless is `<redacted>`, so test for options that the engine shows, and never for the absence of one |
+| `i.config` | the main configuration files, by the rules of the program |
+| `i.listen` | the sockets of a running instance: `proto`, `address`, `port` |
+| `i.settings[key]` | the settings that the request names, from the file of this instance, with its options and variables. The helpers `setting` and `setting_on` read them |
+
+Patterns:
+
+```
+every_instance("nginx", i, !("rewrite" in i.settings))                    no running or enabled nginx has the directive
+any_instance("sshd", i, i.running && i.replaced)                          an old daemon runs after the update
+no_instance("telnetd")                                                    nothing answers with telnetd
+any_instance("miniserv", i, setting(i.settings["passwd_mode"], "0") == "2")
+```
+
+- `sshd`: as root the settings are what `sshd -T` prints for the file and the options of this instance. Without root they come from the files. A keyword that is not set and whose default depends on the release (`ciphers`) is unknown then, and so is a list that begins with `+`, `-` or `^`. A value from a `Match` block is one more place with the context `match`, because it counts for some connections: `setting()` is unknown when it differs, so ask with `exists` and `all` where a block matters.
+- A configuration file or a unit that was changed after a process started, without a reload that the engine can see, makes the settings of this instance unknown: the process works with what was there before. It sees a reload that systemd did, and no other one.
+- Looked at are: the processes; the units of systemd in every directory of its search path with all drop-ins, the environment of the manager, environment files, templates, aliases, socket units, timers and paths; the services of OpenRC with `conf.d` and `rc.conf`; `/etc/init.d` with its run levels; Upstart with overrides; inetd and xinetd; `@reboot` and timed lines of cron, with the directories that `run-parts` goes through; jobs of `at`; `rc.local` and `inittab`; scripts for network interfaces; services that the D-Bus or a rule for devices in `/etc` starts. Scripts are followed as far as a shell script can be read without running it. Where a script depends on something that is not known, or is written in another language and names the program, the instance is there and not understood. So are the files of a supervisor and the units of an account with linger.
+- **Offline the list is never complete**, because nobody knows what runs. `any_instance` can be true, `every_instance` and `no_instance` cannot.
+- The first program costs about 190 to 250 commands on a remote Debian, each further one about 15. The result is used for every detection of the scan.
+- Without root: the command line of a process can be read, its program file and environment cannot. The file is worked out from the command line and the directories of commands. When that fails for one process, the list is not complete, and "not exposed" becomes unknown.
+- Limits: a program that was built from other sources and has another name, and writes no title, is recognised by its content for `nginx`, `sshd` and Apache only. A program whose name a script gets from something that nobody can read is found only while it runs. `Condition...=` lines of a unit are not evaluated: the unit counts as one that starts. Processes in a container on the target belong to the container and are left out.
+
+In a test, the facts of an instance are written as in `docs/SPEC.md` section 4, and a list that may miss one as the unknown path `instances.<program>.complete`.
+
 #### kernel
 
 The running kernel. `package` is the installed package it came from and `package_version` the version of the build that runs. `newer_installed` is true when a newer kernel of the same kind is installed and waits for a restart: a fixed kernel on disk does not make a running old kernel fixed.
@@ -386,14 +472,14 @@ Formats: `samba` (`smb.conf`), `grafana` (`grafana.ini`), `airflow` (`airflow.cf
  "expr": "ini[\"/etc/samba/smb.conf\"][\"*/vfs objects\"].exists(s, \"fruit\" in s.args && !ini[\"/etc/samba/smb.conf\"][\"*/fruit:metadata\"].exists(m, m.block == s.block && m.value == \"stream\"))"}
 ```
 
-- `samba`: names ignore case and white space, and other names of a parameter count (`public` is `guest ok`, `writeable = yes` is `read only = no`). A share has the value it sets, else the one `[global]` set before the share begins. Ask for `*/key` to see shares and `[global]` together. A domain controller has other defaults: `vfs objects` is then `dfs_samba4 acl_xattr`. Unknown: registry configuration, `include` with a `%` variable, `copy`, another file in `SMB_CONF_PATH`. When accounts have made shares with `net usershare`, or the directory of these shares cannot be listed, every key for all sections (`*/key`) is unknown.
+- `samba`: names ignore case and white space, and other names of a parameter count (`public` is `guest ok`, `writeable = yes` is `read only = no`). A share has the value it sets, else the one `[global]` set before the share begins. Ask for `*/key` to see shares and `[global]` together. A domain controller has other defaults: `vfs objects` is then `dfs_samba4 acl_xattr`. Unknown: registry configuration, `include` with a `%` variable, `copy`, another file in `SMB_CONF_PATH`. Samba has no comments behind a value and no quotes around one: a switch or a choice with something else behind it (`server schannel = yes # why`) is not a value that it takes, and the file is unknown. Only the white space of ASCII counts: `[global]` with a no-break space in it is the name of a share, and a parameter with one in front of it is none. A choice is returned as `testparm` prints it, in lower case: `server role = dc` is `active directory domain controller`. The evidence does not show the names of shares. When accounts have made shares with `net usershare`, or the directory of these shares cannot be listed, every key for all sections (`*/key`) is unknown.
 - `grafana`: the variable `GF_SECTION_KEY` goes before the file, and `cfg:section.key=value` on the command line before both. An empty value counts as not set. A value with `${...}` or `$__file{...}` is unknown.
 - `airflow`: the variable `AIRFLOW__SECTION__KEY` goes before the file. When `AIRFLOW_CONFIG` or `AIRFLOW_HOME` names another file, the fact is unknown. A key that is taken from a command or a secrets backend is unknown.
 - Without root: `smb.conf` can be read. `grafana.ini` is 0640 and unknown. The environment of a process belongs to its owner, so Grafana and Airflow are unknown when no unit tells how they start, as in a container.
 
 #### directives
 
-Formats: `redis` (also for Valkey), `postfix` (`main.cf`), `squid`. A key is the name of a directive.
+Formats: `redis` (also for Valkey), `postfix` (`main.cf`), `squid`, `miniserv` (`miniserv.conf` of Webmin and Usermin). A key is the name of a directive.
 
 ```json
 {"requires": [{"fact": "directives", "path": "/etc/postfix/main.cf", "format": "postfix",
@@ -404,6 +490,7 @@ Formats: `redis` (also for Valkey), `postfix` (`main.cf`), `squid`. A key is the
 - `redis`: the last line counts, except for `user`, `rename-command`, `save`, `loadmodule` and `client-output-buffer-limit`, which add up. Older names (`slave-read-only`) and newer ones are the same key. Passwords and hashes in `user` lines the new name in `rename-command`, the password of a `sentinel` line and the arguments of a module are replaced by `<redacted>`; an empty new name stays, because it switches the command off. With `aclfile`, the key `user` comes from that file. Without a line for `default`, the user `default` may do everything without a password. Redis writes over its command line, so it is unknown when no systemd unit started it, as in the official container image. In a test container, set `set-proc-title no` or run systemd. It is also unknown when more servers run than units start, and when a unit made from `redis-server@.service` is there.
 - `postfix`: the last line counts, `$name` is filled in when `main.cf` sets that name, else the setting is unknown. A service in `master.cf` can replace a parameter with `-o`: such a place has the service as its context, for example `submission/inet`, and `setting()` is unknown when it differs from `main.cf`.
 - `squid`: other names of a directive count (`udp_port` is `icp_port`, `redirect_program` is `url_rewrite_program`). For a directive that takes `on` or `off` the last line counts. Every other directive is returned with all its lines, in order. Anything inside `if ... endif` or with a macro is unknown.
+- `miniserv`: names keep their case, as they do for the program: `Passwd_Mode` is another key than `passwd_mode`. The last line counts. The fact says what the file has, whichever server reads it. For what the running servers have, ask `instances`.
 - Without root: `main.cf` can be read. `redis.conf` is 0640 on Debian and on the Red Hat family, `squid.conf` on the Red Hat family. They are unknown.
 
 #### httpd
@@ -611,8 +698,9 @@ A match gives a `potential` finding with confidence `remote_banner`. A version o
 | `probe_unsafe` | error | A probe breaks a safe-check rule |
 | `row_bounds` | error | `introduced` or `fixed` does not parse as a version of the row's ecosystem, or `introduced` is not below `fixed` |
 | `row_release` | error | An Ubuntu or Alpine row without the exact release (`24.04`, `3.19`) |
-| `row_unreachable` | warning | An earlier row for the same package covers this row's release, or `fixed` is a module build |
+| `row_unreachable` | warning | An earlier row for the same package covers this row's release, or its range overlaps with that of a row for the same release, or `fixed` is a module build |
 | `redacted_value` | warning | An expression reads the value of a setting that names a secret |
+| `short_text` | error, warning | `met`, `not_met`, `setting`, `file` or `side_effect` is longer than 120 characters, is not one plain line, is not a sentence with a full stop (not for `setting` and `file`), or there is a `file` or a `side_effect` without a `setting`. A warning when only one of `met` and `not_met` is there |
 | `runtime_only` | warning | The exposure expression reads only runtime facts |
 
 The code strings are defined in `internal/model`. If this table and the code disagree, the code is right.
@@ -627,6 +715,7 @@ For the reviewer of a detection pull request. Tick every line or reject.
 - [ ] The exposure expression tests the setting the quote names, in the file and under the key where the product really keeps it. This is the most common error in drafted conditions.
 - [ ] The default is handled the right way round: an absent key counts as exposed when the vulnerable value is the default.
 - [ ] `origin` is `model` wherever the vendor did not name the observable.
+- [ ] Each short text (`met`, `not_met`, `setting`, `file`, `side_effect`) is true in every case in which its expression has that value, and a setting is the one that the vendor names.
 - [ ] No `kv` request targets a file that stores secrets as values, or one with sections or repeated keys.
 - [ ] Every default given to `setting` and `setting_on` is the default of the packaged version, with its source.
 - [ ] The exposure condition does not rest on runtime state alone.

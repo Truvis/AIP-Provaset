@@ -1,0 +1,92 @@
+{{define "report"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="{{.Policy}}">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>{{.Title}}{{with .Brand.Name}}, {{.}}{{end}}</title>
+<style>{{.Style}}</style>
+</head>
+<body>
+{{.Body}}</body>
+</html>
+{{end}}
+
+{{define "body"}}<main class="doc">
+<div class="mast"><p class="who">{{with logo .Brand}}<img src="{{.}}" alt="">{{end}}<bdi>{{.Brand.Name}}</bdi></p><p class="by">{{range $i, $l := .Brand.By}}{{if $i}}<br>{{end}}<bdi>{{$l}}</bdi>{{end}}</p></div>
+<div class="ttl"><h1><bdi>{{.Title}}</bdi></h1><p>{{.Subtitle}}</p></div>
+{{range .Sections}}<section class="s{{if .Wide}} wide{{end}}"><header><h2>{{.Name}}</h2>{{with .Note}}<p>{{.}}</p>{{end}}</header><div class="sb{{if eq .Key "limits"}} limits{{end}}{{if eq .Key "intro"}} intro{{end}}">{{$name := .Name}}{{range $i, $b := .Blocks}}{{template "block" $b}}{{end}}</div></section>
+{{end}}<p class="small quiet hand">{{.Handling}}. Report {{.Number}}{{with .Footer}}. <bdi>{{.}}</bdi>{{end}}</p>
+</main>
+{{end}}
+
+{{define "block"}}{{$k := kind .}}
+{{- if eq $k "facts"}}<dl class="facts{{if .One}} one{{end}}">{{range .Items}}<div><dt>{{.Name}}</dt><dd>{{template "spans" .Text}}</dd></div>{{end}}</dl>
+{{- else if eq $k "answer"}}<p class="ans">{{.Text}}</p>
+{{- else if eq $k "para"}}<p{{if eq .Look 1}} class="lead"{{else if eq .Look 2}} class="small"{{end}}>{{template "spans" .Spans}}</p>
+{{- else if eq $k "figures"}}<dl class="figs">{{range .}}<div><dt>{{.Label}}</dt><dd>{{.Number}}</dd></div>{{end}}</dl>
+{{- else if eq $k "heading"}}<h3>{{.Text}}</h3>
+{{- else if eq $k "columns"}}<div class="cols"><div>{{range .Left}}{{template "block" .}}{{end}}</div><div>{{range .Right}}{{template "block" .}}{{end}}</div></div>
+{{- else if eq $k "note"}}<div class="note"><svg class="i" viewBox="0 0 16 16" aria-hidden="true">{{template "shapes" alert}}</svg><ul>{{range .Items}}<li>{{template "spans" .Spans}}</li>{{end}}</ul></div>
+{{- else if eq $k "key"}}<ul class="key">{{range .Items}}<li>{{template "square" .Fill}}{{.Text}}</li>{{end}}{{with .Extra}}<li>{{.}}</li>{{end}}</ul>
+{{- else if eq $k "bar"}}{{template "bar" .}}
+{{- else if eq $k "table"}}{{template "table" .}}
+{{- else if eq $k "chart"}}{{template "chart" .}}
+{{- else if eq $k "machine"}}<div class="mh"><h3 class="host"><bdi>{{template "spans" .Name}}</bdi></h3><p>{{template "spans" .Text}}</p></div>
+{{- else if eq $k "finding"}}{{template "finding" .}}
+{{- end}}{{end}}
+
+{{define "spans"}}{{range spans .}}{{$c := classes .Style}}
+{{- if .Mark}}<span class="{{if eq .Mark "flag"}}kev{{else}}v v-{{.Mark}}{{end}}"><svg class="i" viewBox="0 0 16 16" aria-hidden="true">{{template "shapes" (marks .Mark)}}</svg><span>{{end}}
+{{- if .Link}}<a href="{{.Link}}" rel="noreferrer noopener">{{end}}
+{{- if .Style.Has 1}}<b{{with $c}} class="{{.}}"{{end}}>{{template "parts" .Parts}}</b>{{else if $c}}<span class="{{$c}}">{{template "parts" .Parts}}</span>{{else}}{{template "parts" .Parts}}{{end}}
+{{- if .Link}}</a>{{end}}{{if .Mark}}</span></span>{{end}}{{end}}{{end}}
+
+{{define "parts"}}{{range $i, $p := .}}{{if $i}}<wbr>{{end}}{{$p}}{{end}}{{end}}
+
+{{define "shapes"}}{{range shapes .}}{{if .Path}}<path d="{{.Path}}"{{if .Filled}} fill="currentColor" stroke="none"{{else}} stroke-width="{{.Width}}"{{end}}/>{{else}}<circle cx="{{.X}}" cy="{{.Y}}" r="{{.R}}"{{if .Filled}} fill="currentColor" stroke="none"{{else}} stroke-width="{{.Width}}"{{end}}{{if index .Dash 0}} stroke-dasharray="{{index .Dash 0}} {{index .Dash 1}}" stroke-linecap="butt"{{end}}/>{{end}}{{end}}{{end}}
+
+{{define "square"}}<svg aria-hidden="true" class="sq">
+{{- if eq . "nothing"}}<rect class="fq" y="100%" width="100%" height="2" transform="translate(0 -2)"/>
+{{- else if eq . "line"}}<line class="g0" x1="0" x2="100%" y1="50%" y2="50%"/>
+{{- else if eq . "hollow"}}<rect class="fo" x=".6" y=".6" width="92%" height="84%"/>
+{{- else}}<rect class="{{if eq . "exposed"}}fx{{else if eq . "attend"}}fa{{else if eq . "ink"}}fi{{else}}fq{{end}}" width="100%" height="100%"/>{{end}}</svg>{{end}}
+
+{{define "bar"}}<svg class="bar" aria-hidden="true">
+{{- range .Grid}}<line class="gr" x1="{{pct .}}" x2="{{pct .}}" y1="-120%" y2="230%"/>{{end}}
+{{- if and (ge .Now 0.0) .Grid}}<line class="g0" x1="{{pct .Now}}" x2="{{pct .Now}}" y1="-120%" y2="230%"/>{{end}}
+{{- range bars .}}{{if .Thin}}<rect class="fq" x="{{pct .X}}" y="100%" width="{{pct .W}}" height="2" transform="translate({{if .Gap}}3{{else}}0{{end}} -2)"/>
+{{- else}}<rect class="{{.Class}}" x="{{pct .X}}" y="0" width="{{pct .W}}" height="100%"/>{{end}}
+{{- if .Gap}}<rect fill="#fff" x="{{pct .X}}" width="2" y="-10%" height="120%"/>{{end}}{{end}}</svg>{{end}}
+
+{{define "lines"}}{{range $i, $l := .}}{{if .Small}}<span class="sub">{{template "spans" .Spans}}</span>{{else if $i}}<span class="ln">{{template "spans" .Spans}}</span>{{else}}{{template "spans" .Spans}}{{end}}{{end}}{{end}}
+
+{{define "cell"}}{{if .Bar}}{{template "bar" .Bar}}{{else if .Square}}{{template "square" .Square}}{{with .Says}}<span class="vh">{{.}}</span>{{end}}{{else}}{{template "lines" .Lines}}{{end}}{{end}}
+
+{{define "table"}}{{$t := .}}<div class="tw"><table class="t{{if .Narrow}} narrow{{end}}{{if .Tight}} cal{{end}}"><thead><tr>
+{{- range .Cols}}<th scope="col"{{if .Right}} class="r"{{else if .Fit}} class="w1"{{end}}>{{if .Silent}}<span class="vh">{{.Head}}</span>{{else}}{{range $i, $h := heads .}}{{if $i}}<br>{{end}}{{$h}}{{end}}{{end}}
+{{- if .Axis}}<svg class="bar" aria-hidden="true">{{range .Axis}}<text x="{{pct .At}}" y="100%">{{.Text}}</text>{{end}}</svg>{{end}}</th>{{end -}}
+</tr></thead><tbody>
+{{- range .Rows}}{{if eq .Kind 1}}<tr class="grp"><th scope="colgroup" colspan="{{len $t.Cols}}">{{template "cell" (index .Cells 0)}}</th></tr>
+{{- else}}<tr{{if eq .Kind 2}} class="sum"{{end}}>{{range row $t .}}{{if .Head}}<th scope="row"{{with .Class}} class="{{.}}"{{end}}><bdi>{{template "cell" .Cell}}</bdi></th>{{else}}<td{{with .Class}} class="{{.}}"{{end}}>{{template "cell" .Cell}}</td>{{end}}{{end}}</tr>
+{{- end}}{{end}}</tbody></table></div>{{end}}
+
+{{define "chart"}}<figure class="ch" role="img" aria-label="{{.Label}}">
+{{- $n := len .Plots}}{{range $i, $p := plots .}}{{if $i}}<div class="gap"></div>{{end}}<p class="cap">{{.Caption}}{{with .Sub}} <span>{{.}}</span>{{end}}</p>
+<svg class="{{.Size}}" aria-hidden="true">{{range .Grid}}<text x="100%" y="{{.Y}}" dy=".34em" text-anchor="end">{{.Text}}</text>{{end}}</svg>
+<svg class="{{.Size}}" aria-hidden="true">
+{{- range .Grid}}<line class="{{if .Ground}}g0{{else}}gr{{end}}" x1="0" x2="100%" y1="{{.Y}}" y2="{{.Y}}"/>{{end}}
+{{- range .Events}}<line class="g0" x1="{{pct .At}}" x2="{{pct .At}}" y1="0" y2="100%"/><text x="{{pct .At}}" y="{{if .Low}}100%{{else}}0{{end}}" dy="{{if .Low}}-.5em{{else}}.7em{{end}}" dx="{{if gt .At .75}}-6{{else}}6{{end}}"{{if gt .At .75}} text-anchor="end"{{end}}>{{.Text}}</text>{{end}}
+{{- range .Columns}}<rect class="{{if eq .Fill "attend"}}fa{{else}}fi{{end}}" x="{{pct .Left}}" width="{{pct (sub .Right .Left)}}" y="{{pct (sub 1.0 .To)}}" height="{{pct (sub .To .From)}}"/>{{if .From}}<rect fill="#fff" x="{{pct .Left}}" width="{{pct (sub .Right .Left)}}" y="{{pct (sub 1.0 .From)}}" height="2" transform="translate(0 -2)"/>{{end}}{{end}}
+{{- if ge .Limit 0.0}}<line class="ref" x1="0" x2="100%" y1="{{pct (sub 1.0 .Limit)}}" y2="{{pct (sub 1.0 .Limit)}}"/>{{end}}
+{{- if .Lines}}<svg x="0" y="0" width="100%" height="100%" viewBox="0 0 1000 100" preserveAspectRatio="none">{{range .Lines}}<polyline class="{{poly .Fill}}" points="{{points .}}"/>{{end}}</svg>{{end}}
+{{- range .Dots}}<circle class="dt{{if eq .Fill "ink"}} n{{end}}" cx="{{pct .X}}" cy="{{pct (sub 1.0 .Y)}}" r="4"/>{{if .Text}}<text class="s" x="{{pct .X}}" y="{{pct (sub 1.0 .Y)}}" dy="{{if .Below}}1.5em{{else}}-.8em{{end}}" text-anchor="{{if .Below}}start{{else}}middle{{end}}">{{.Text}}</text>{{end}}{{end}}</svg>
+<svg class="{{.Size}} end" aria-hidden="true">{{range .Ends}}<text x="2" y="{{pct (sub 1.0 .Y)}}" dy=".34em"><tspan class="s">{{.Strong}}</tspan> {{.Text}}</text>{{end}}</svg>
+{{- end}}
+<svg class="x{{if two .X}} x2{{end}}" aria-hidden="true">{{range ticks .X}}{{$x := .X}}<text x="{{.X}}" y="0" text-anchor="{{.Anchor}}">{{range $i, $l := .Lines}}<tspan x="{{$x}}" dy="{{if $i}}1.2em{{else}}.95em{{end}}">{{$l}}</tspan>{{end}}</text>{{end}}</svg></figure>{{end}}
+
+{{define "finding"}}<article class="fd"><h4><bdi>{{.Title}}</bdi></h4><p class="top">{{range .Meta}}<span>{{template "spans" .}}</span>{{end}}</p><ol class="chain">
+{{- range .Links}}<li class="link {{wire .}}"><div class="c1"><p><b>{{.Name}}</b></p>{{with .Check}}<p>{{template "spans" .}}</p>{{end}}</div><div class="wire"><svg viewBox="0 0 24 24" aria-hidden="true">{{range shapes (nodes .Node .VerdictMark)}}{{if .Path}}<path d="{{.Path}}"{{if .Filled}} class="f"{{else}} stroke-width="{{.Width}}"{{end}}/>{{else}}<circle cx="{{.X}}" cy="{{.Y}}" r="{{.R}}"{{if .Filled}} class="f"{{else}} stroke-width="{{.Width}}"{{end}}{{if index .Dash 0}} stroke-dasharray="{{index .Dash 0}} {{index .Dash 1}}"{{end}}/>{{end}}{{end}}</svg></div>
+{{- if .Verdict}}<div class="c2"><p class="big-v">{{.Verdict}}</p>{{range .Then}}<p>{{template "spans" .Spans}}</p>{{end}}</div>
+{{- else}}<div class="c2"><span class="vh">Read on this machine</span>{{range .Reads}}<p{{if .Small}} class="also"{{end}}>{{template "spans" .Spans}}</p>{{end}}</div><div class="c3"><span class="vh">What it rests on</span>{{range .Rests}}<p{{if .Small}} class="src"{{end}}>{{template "spans" .Spans}}</p>{{end}}</div>{{end}}</li>{{end}}</ol></article>{{end}}

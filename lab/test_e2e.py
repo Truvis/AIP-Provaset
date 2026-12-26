@@ -667,8 +667,9 @@ class ConfigFilesTest(unittest.TestCase):
         names = {f["name"] for f in self.fixtures}
         for required in (
             "ssh-vuln", "ssh-fixed", "ssh-vuln-lgt0", "ssh-vuln-off",
-            "cups-vuln", "cups-fixed", "cups-vuln-off", "cups-vuln-systemd",
-            "nginx-vuln-on", "nginx-vuln-off", "nginx-fixed-on",
+            "ssh-vuln-other-name", "ssh-vuln-own-socket", "ssh-vuln-lgt0-late", "ssh-vuln-lgt0-own-socket",
+            "cups-vuln", "cups-fixed", "cups-vuln-off", "cups-vuln-other-conf", "cups-vuln-systemd",
+            "nginx-vuln-on", "nginx-vuln-off", "nginx-fixed-on", "nginx-vuln-second-conf", "nginx-own-unit",
             "alpine", "rpm",
         ):
             self.assertIn(required, names)
@@ -678,10 +679,20 @@ class ConfigFilesTest(unittest.TestCase):
         fx = self.expected["fixtures"]
         self.assertEqual(fx["ssh-vuln"]["verdicts"]["CVE-2024-6387"]["live"], ["exposed"])
         self.assertEqual(fx["ssh-fixed"]["verdicts"]["CVE-2024-6387"]["live"], ["not_affected"])
-        self.assertEqual(fx["ssh-vuln-lgt0"]["verdicts"]["CVE-2024-6387"]["rootfs"], ["affected_not_exposed"])
+        self.assertEqual(fx["ssh-vuln-lgt0"]["verdicts"]["CVE-2024-6387"]["live"], ["affected_not_exposed"])
+        # Offline nobody knows which servers run, so a setting proves nothing.
+        self.assertEqual(fx["ssh-vuln-lgt0"]["verdicts"]["CVE-2024-6387"]["rootfs"], ["exposed"])
+        # A second server, one with another name and one that was not restarted.
+        for name in ("ssh-vuln-other-name", "ssh-vuln-own-socket", "ssh-vuln-lgt0-late", "ssh-vuln-lgt0-own-socket"):
+            self.assertEqual(fx[name]["verdicts"]["CVE-2024-6387"]["live"], ["exposed"], name)
+        for name in ("nginx-vuln-second-conf", "nginx-own-unit"):
+            self.assertEqual(fx[name]["verdicts"]["CVE-2021-23017"]["live"], ["exposed"], name)
+            self.assertNotIn("affected_not_exposed", fx[name]["verdicts"]["CVE-2021-23017"]["rootfs"], name)
+        self.assertEqual(fx["nginx-own-unit"]["verdicts"]["CVE-2022-41741"]["live"], ["exposed"])
         self.assertEqual(fx["ssh-vuln-off"]["verdicts"]["CVE-2024-6387"]["live"], ["affected_not_exposed"])
         self.assertEqual(fx["cups-vuln"]["verdicts"]["CVE-2024-47176"]["rootfs"], ["exposed"])
         self.assertEqual(fx["cups-vuln-off"]["verdicts"]["CVE-2024-47176"]["live"], ["affected_not_exposed"])
+        self.assertEqual(fx["cups-vuln-other-conf"]["verdicts"]["CVE-2024-47176"]["live"], ["exposed"])
         self.assertEqual(fx["nginx-vuln-on"]["verdicts"]["CVE-2021-23017"]["live"], ["exposed"])
         self.assertEqual(fx["nginx-backport"]["verdicts"]["CVE-2021-23017"]["live"], ["not_affected"])
 
@@ -907,6 +918,31 @@ class CoverageFilesTest(ConfigFilesTest):
             files = [p for p in (LAB / "fixtures" / "settings" / state).rglob("*") if p.is_file()]
             self.assertEqual(sum(e2e.SECRET_MARKER in p.read_text() for p in files), 7, state)
             self.assertTrue(self.expected["fixtures"][f"settings-{state}"]["secrets"])
+
+
+class DemoTampering(unittest.TestCase):
+    """The bytes that lab/demo.sh changes stand in the detections of today."""
+
+    def test_the_changed_detection(self):
+        import shlex
+
+        import demo_tools
+
+        lines = [line for line in (LAB / "demo.sh").read_text(encoding="utf-8").splitlines() if " tools flip " in line and "/detections/" in line]
+        self.assertEqual(len(lines), 1, "demo.sh changes one detection")
+        file, *rest = shlex.split(lines[0].split(" tools flip ", 1)[1])
+        source = LAB.parent / "content" / "detections" / Path(file).name
+        with tempfile.TemporaryDirectory() as tmp:
+            copy = Path(tmp) / source.name
+            copy.write_bytes(source.read_bytes())
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(demo_tools.main(["flip", str(copy), *rest]), 0)
+            before, after = source.read_bytes(), copy.read_bytes()
+        self.assertEqual(sum(a != b for a, b in zip(before, after)), 1)
+        rows = {r["id"]: r for r in json.loads(before)["applicability"]["rows"]}
+        changed = [r for r in json.loads(after)["applicability"]["rows"] if r != rows[r["id"]]]
+        # The machine that the demo scans runs Debian 12 with the version that is now called fixed.
+        self.assertEqual([(r["release"], r["package_kind"], r["fixed"]) for r in changed], [("12", "source", "1:9.2p1-2+deb12u2")])
 
 
 if __name__ == "__main__":

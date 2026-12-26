@@ -1,33 +1,47 @@
 package web
 
 // settingRoutes are the pages below /settings. Services: Users, Tokens,
-// Content, Destinations, Audit.
+// Content, Targets, Reports, Destinations, Audit.
 func (s *Server) settingRoutes() []Route {
 	return []Route{
-		{Method: get, Pattern: "/settings/users", Access: admin},
-		{Method: post, Pattern: "/settings/users", Access: admin, Proof: true},
-		{Method: get, Pattern: "/settings/users/{id}", Access: admin},
-		{Method: post, Pattern: "/settings/users/{id}", Access: admin, Proof: true},
-		{Method: post, Pattern: "/settings/users/{id}/reset-password", Access: admin, Proof: true},
-		{Method: post, Pattern: "/settings/users/{id}/reset-totp", Access: admin, Proof: true},
-		{Method: post, Pattern: "/settings/users/{id}/delete", Access: admin, Proof: true},
+		{Method: get, Pattern: "/settings/users", Access: admin, Handler: s.userList},
+		{Method: post, Pattern: "/settings/users", Access: admin, Proof: true, Handler: s.userCreate},
+		{Method: get, Pattern: "/settings/users/new", Access: admin, Handler: s.userNew},
+		{Method: get, Pattern: "/settings/users/{id}", Access: admin, Handler: s.userPage},
+		{Method: post, Pattern: "/settings/users/{id}", Access: admin, Proof: true, Handler: s.userChange},
+		// Ending a session needs no proof: it must be quick.
+		{Method: post, Pattern: "/settings/users/{id}/sessions", Access: admin, Handler: s.userEndSessions},
+		{Method: post, Pattern: "/settings/users/{id}/reset-password", Access: admin, Proof: true, Handler: s.userResetPassword},
+		{Method: post, Pattern: "/settings/users/{id}/reset-totp", Access: admin, Proof: true, Handler: s.userResetCode},
+		{Method: post, Pattern: "/settings/users/{id}/delete", Access: admin, Proof: true, Handler: s.userDelete},
 
-		{Method: get, Pattern: "/settings/tokens", Access: admin},
-		{Method: post, Pattern: "/settings/tokens", Access: admin, Proof: true},
+		{Method: get, Pattern: "/settings/tokens", Access: admin, Handler: s.tokenList},
+		{Method: post, Pattern: "/settings/tokens", Access: admin, Proof: true, Handler: s.tokenCreate},
 		// Taking a right away needs no proof: it must be quick.
-		{Method: post, Pattern: "/settings/tokens/{id}/revoke", Access: admin},
+		{Method: post, Pattern: "/settings/tokens/{id}/revoke", Access: admin, Handler: s.tokenRevoke},
 
-		{Method: get, Pattern: "/settings/content", Access: viewer},
-		{Method: post, Pattern: "/settings/content/pull", Access: operator},
+		{Method: get, Pattern: "/settings/content", Access: viewer, Handler: s.contentState},
+		{Method: post, Pattern: "/settings/content/pull", Access: operator, Handler: s.contentPull},
 
-		{Method: get, Pattern: "/settings/notifications", Access: admin},
-		{Method: post, Pattern: "/settings/notifications", Access: admin},
-		{Method: get, Pattern: "/settings/notifications/{id}", Access: admin},
-		{Method: post, Pattern: "/settings/notifications/{id}", Access: admin},
-		{Method: post, Pattern: "/settings/notifications/{id}/test", Access: admin},
-		{Method: post, Pattern: "/settings/notifications/{id}/delete", Access: admin},
+		// Target dates. Everybody sees the rule next to each date and can read
+		// the policy through the API.
+		{Method: get, Pattern: "/settings/due-dates", Access: admin, Handler: s.dueDates},
+		{Method: post, Pattern: "/settings/due-dates", Access: admin, Handler: s.dueDatesSet},
 
-		{Method: get, Pattern: "/settings/audit", Access: admin},
-		{Method: get, Pattern: "/settings/audit/export", Access: admin},
+		// The mail domains that can get a report as an attachment.
+		{Method: get, Pattern: "/settings/reports", Access: admin, Handler: s.reportSettings},
+		{Method: post, Pattern: "/settings/reports", Access: admin, Handler: s.reportSettingsSave},
+
+		{Method: get, Pattern: "/settings/notifications", Access: admin, Handler: s.notificationList},
+		{Method: post, Pattern: "/settings/notifications", Access: admin, Handler: s.notificationSave},
+		{Method: get, Pattern: "/settings/notifications/new", Access: admin, Handler: s.destinationNew},
+		{Method: get, Pattern: "/settings/notifications/{id}", Access: admin, Handler: s.destinationPage},
+		{Method: post, Pattern: "/settings/notifications/{id}", Access: admin, Handler: s.destinationChange},
+		{Method: post, Pattern: "/settings/notifications/{id}/test", Access: admin, Handler: s.destinationTest},
+		{Method: post, Pattern: "/settings/notifications/{id}/resend", Access: admin, Handler: s.destinationResend},
+		{Method: post, Pattern: "/settings/notifications/{id}/delete", Access: admin, Handler: s.destinationDelete},
+
+		{Method: get, Pattern: "/settings/audit", Access: admin, Handler: s.auditList},
+		{Method: get, Pattern: "/settings/audit/export", Access: admin, Handler: s.auditExport},
 	}
 }

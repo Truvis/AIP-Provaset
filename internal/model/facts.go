@@ -26,6 +26,9 @@ type Facts struct {
 	// collected. When several instances share a name (multi-arch, several
 	// kernels) the collector keeps the lowest version.
 	Pkg map[string]PkgFact `json:"pkg,omitzero"`
+	// Snaps are the names of the installed snaps that are programs, without what
+	// other snaps need. Their versions are not read, so nothing is compared.
+	Snaps []string `json:"snaps,omitempty"`
 	// Unit is keyed by unit name, for example "cups-browsed.service".
 	Unit map[string]UnitFact `json:"unit,omitzero"`
 	// Listeners holds listening TCP and UDP sockets.
@@ -65,6 +68,10 @@ type Facts struct {
 	PHP        *PHPFact            `json:"php,omitempty"`
 	JSONConf   map[string]Settings `json:"jsonconf,omitzero"`
 	YAMLConf   map[string]Settings `json:"yamlconf,omitzero"`
+	// Instances is keyed by the name of a program from Programs. The list
+	// holds every place that runs the program or can start it. When there may
+	// be more places than it has, UnknownInstancesComplete is in Unknown.
+	Instances map[string][]Instance `json:"instances,omitzero"`
 	// Unknown lists every fact that could not be collected.
 	Unknown []UnknownFact `json:"unknown,omitzero"`
 }
@@ -106,7 +113,16 @@ type PkgFact struct {
 	// the first two parts of its MODULARITYLABEL. Empty for every other
 	// package. Rows of a module stream hold only for packages of the stream.
 	Module string `json:"module,omitempty"`
+	// Vendor says who built the package, as far as its database tells: the
+	// VENDOR of an rpm, the Origin of a deb. NoVendor is an rpm without one,
+	// and an apk that names no commit of a package tree, which every package
+	// that Alpine built does. Empty means that nobody asked or that a deb has
+	// no such field, as those of Debian and Ubuntu.
+	Vendor string `json:"vendor,omitempty"`
 }
+
+// NoVendor is the Vendor of a package that names nobody.
+const NoVendor = "(none)"
 
 // EffectiveSource returns the source package name, falling back to the given
 // binary name when Source is empty.
@@ -233,7 +249,7 @@ func UnknownProduct(name string) string { return "product." + name }
 var unknownPathRE = regexp.MustCompile(`^(os|pkg|listeners|sshd|nginx|nginx\.version|nginx\.modules|unit\.[A-Za-z0-9_][A-Za-z0-9_.@:+-]*\.(enabled|active)|(kv|file)\./[A-Za-z0-9_.@:+/-]+|(sysctl|proc|product)\.[A-Za-z0-9_][A-Za-z0-9_.@:+-]*|` +
 	`kernel(\.(release|package|package_version|newer_installed|args))?|kmod\.[A-Za-z0-9_]{1,64}\.(loaded|builtin|available|blocked|blacklisted)|` +
 	`(ini|directives|xmlconf|jsonconf|yamlconf)\./[A-Za-z0-9_.@:+/-]+(#[A-Za-z0-9_*][A-Za-z0-9_.@:+/* -]{0,99})?|` +
-	`httpd(\.(version|modules|directives\.[a-z0-9_]{1,64}))?|php)$`)
+	`httpd(\.(version|modules|directives\.[a-z0-9_]{1,64}))?|php|instances\.[a-z-]{1,32}(\.complete)?)$`)
 
 // MaxUnknownPathLen bounds a canonical unknown path: a fact name, a path of at
 // most MaxParamLen and a key of at most MaxKeyLen.
@@ -248,7 +264,7 @@ func ValidUnknownPath(p string) bool {
 type UnknownRef struct {
 	Fact  string // fact name: "os", "pkg", "unit", "kv", ...
 	Param string // unit name, path, key or name. Empty for facts without one.
-	Field string // "enabled" or "active" for unit, "version" or "modules" for nginx, a field of kernel, kmod or httpd, else ""
+	Field string // "enabled" or "active" for unit, "version" or "modules" for nginx, a field of kernel, kmod or httpd, "complete" for instances, else ""
 	Key   string // the setting, for a fact that has keys, when only that one is unknown
 }
 
@@ -273,6 +289,8 @@ func ParseUnknownPath(p string) (ref UnknownRef, ok bool) {
 	case FactIni, FactDirectives, FactXMLConf, FactJSONConf, FactYAMLConf:
 		file, key, _ := strings.Cut(rest, "#")
 		return UnknownRef{Fact: fact, Param: file, Key: key}, true
+	case FactInstances:
+		return parseInstancesPath(rest), true
 	case FactUnit, FactKmod:
 		i := strings.LastIndex(rest, ".")
 		return UnknownRef{Fact: fact, Param: rest[:i], Field: rest[i+1:]}, true
@@ -331,6 +349,9 @@ func UnknownCovers(listed, want string) bool {
 	if listed == FactKernel || listed == FactHTTPD {
 		return strings.HasPrefix(want, listed+".")
 	}
+	if l, ok := ParseUnknownPath(listed); ok && l.Fact == FactInstances && l.Field == "" {
+		return want == UnknownInstancesComplete(l.Param)
+	}
 	return listed == UnknownNginx && (want == UnknownNginxVersion || want == UnknownNginxModules)
 }
 
@@ -363,6 +384,7 @@ func (f *Facts) Groups() []string {
 	add(f.PHP != nil, FactPHP)
 	add(f.JSONConf != nil, FactJSONConf)
 	add(f.YAMLConf != nil, FactYAMLConf)
+	add(f.Instances != nil, FactInstances)
 	return out
 }
 

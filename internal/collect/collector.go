@@ -71,6 +71,14 @@ type collector struct {
 
 	// spent is what the request that is being served has used up.
 	spent spending
+
+	// traced collects the paths that were looked at, when somebody wants to
+	// know them.
+	traced map[string]bool
+
+	// found is what the instances collector found out about the target, which
+	// is the same for every program.
+	found *discovery
 }
 
 // Collect gathers os and pkg, which are always collected, and every
@@ -84,7 +92,8 @@ type collector struct {
 // document has Target filled in and is normalised (Facts.Normalize).
 //
 // The error is for failures that leave nothing to report: an invalid
-// request, a missing transport or a cancelled context.
+// request, a missing transport, a cancelled context or a connection that was
+// lost on the way (ErrConnectionLost).
 func Collect(ctx context.Context, t Transport, reqs []model.FactRequest) (*model.Facts, error) {
 	if err := checkCall("collecting facts", ctx, t, reqs); err != nil {
 		return nil, err
@@ -104,6 +113,9 @@ func Collect(ctx context.Context, t Transport, reqs []model.FactRequest) (*model
 
 	c.collectOS(ctx)
 	c.collectPkg(ctx)
+	if err := c.lost(ctx); err != nil {
+		return nil, fmt.Errorf("collecting facts: %w", err)
+	}
 	if err := c.serve("collecting facts", ctx, reqs); err != nil {
 		return nil, err
 	}
@@ -177,6 +189,9 @@ func (c *collector) serve(caller string, ctx context.Context, reqs []model.FactR
 		if err := c.collectOne(ctx, r); err != nil {
 			return err
 		}
+		if err := c.lost(ctx); err != nil {
+			return fmt.Errorf("%s: %w", caller, err)
+		}
 	}
 	if err := ctx.Err(); err != nil {
 		return fmt.Errorf("%s: %w", caller, err)
@@ -246,6 +261,8 @@ func (c *collector) collectOne(ctx context.Context, r model.FactRequest) error {
 		return c.collectHTTPD(ctx, r)
 	case model.FactPHP:
 		return c.collectPHP(ctx, r)
+	case model.FactInstances:
+		return c.collectInstances(ctx, r)
 	}
 	return fmt.Errorf("invalid fact request: fact %q has no collector", r.Fact)
 }
@@ -392,6 +409,7 @@ func (c *collector) readFile(ctx context.Context, p string, maxBytes int64) ([]b
 		return nil, err
 	}
 	p = cleanAbs(p)
+	c.trace(p)
 	if model.DeniedPath(p) {
 		return nil, fmt.Errorf("%s: %w", p, errDenied)
 	}
@@ -400,6 +418,9 @@ func (c *collector) readFile(ctx context.Context, p string, maxBytes int64) ([]b
 			return nil, fmt.Errorf("%s: %d bytes, cap %d: %w", p, len(data), maxBytes, ErrTooLarge)
 		}
 		return data, nil
+	}
+	if known, ok := c.memo.stats[p]; ok && isNotExist(known.err) {
+		return nil, known.err // stat has said so
 	}
 	resolved, err := resolveVia(ctx, c.t, p)
 	if err != nil {
@@ -498,6 +519,21 @@ func goPattern(seg string) (string, error) {
 	return string(out), nil
 }
 
+// withoutEscapes removes the backslash in front of any character.
+func withoutEscapes(s string) string {
+	if !strings.Contains(s, "\\") {
+		return s
+	}
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\\' && i+1 < len(s) {
+			i++
+		}
+		b.WriteByte(s[i])
+	}
+	return b.String()
+}
+
 func hasGlobMeta(s string) bool { return strings.ContainsAny(s, "*?[") }
 
 // glob expands an absolute pattern with *, ? and [...] in any component,
@@ -519,6 +555,7 @@ func (c *collector) glob(ctx context.Context, pattern string) ([]string, error) 
 		}
 		var next []string
 		if !hasGlobMeta(seg) {
+			seg = withoutEscapes(seg) // glob(3) drops the backslash of "conf\\.d"
 			for _, d := range dirs {
 				next = append(next, path.Join(d, seg))
 			}
@@ -541,7 +578,8 @@ func (c *collector) glob(ctx context.Context, pattern string) ([]string, error) 
 				return nil, fmt.Errorf("%s: %w", d, err)
 			}
 			for _, e := range entries {
-				if strings.HasPrefix(e.Name, ".") && !strings.HasPrefix(seg, ".") {
+				// "\.r*.conf" names the dot too, and "[.]r*.conf" does not.
+				if strings.HasPrefix(e.Name, ".") && !strings.HasPrefix(strings.TrimPrefix(seg, `\`), ".") {
 					continue
 				}
 				if ok, _ := path.Match(match, e.Name); ok {
@@ -563,7 +601,7 @@ func (c *collector) glob(ctx context.Context, pattern string) ([]string, error) 
 			unseen = append(unseen, d)
 		}
 	}
-	c.prestat(ctx, unseen)
+	c.look(ctx, unseen)
 	var out []string
 	for _, d := range dirs {
 		if listed[d] {

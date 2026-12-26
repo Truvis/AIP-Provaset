@@ -26,7 +26,7 @@ from typing import Any, Callable
 from .. import config, platforms, schemas, versions
 from ..feeds import alpine, debian, redhat_vex
 from ..util import PipelineError, info, loud_warning, parse_json, parse_rfc3339, pretty_json, rfc3339, sha256_hex, utc_now, warn
-from . import files, meta, readers, report
+from . import files, meta, published, readers, report
 from .download import Downloads, Stored
 from .model import NOT_AFFECTED, FeedData, FeedError, Notes, ReleaseRows
 
@@ -235,14 +235,38 @@ class Builder:
     def debian(self) -> None:
         def read(state: FeedState) -> FeedData:
             stored = self._get(state, config.DEBIAN_TRACKER_DATA_URL, config.MAX_DEBIAN_TRACKER_BYTES)
-            return readers.read_debian(self.downloads.path(stored), self.releases[DEBIAN])
+            return readers.read_debian(self.downloads.path(stored), (*self.releases[DEBIAN], config.DEVELOPMENT[DEBIAN]), known=published.load(DEBIAN))
 
         self._rows_feed(DEBIAN, read)
+
+    def _ubuntu_vex(self, state: FeedState, cve: str) -> dict[str, Any] | None:
+        """The VEX document of a CVE. Without it the scanner says that nobody knows, so one that is missing stops nothing."""
+        url = config.UBUNTU_VEX_URL.format(year=cve[:4], id=f"CVE-{cve}")
+        try:
+            stored = self.downloads.get(url, config.MAX_VEX_DOCUMENT_BYTES)
+            state.files.append({"url": stored.url, "size": stored.size, "sha256": stored.sha256})
+            document = parse_json(self.downloads.path(stored).read_bytes())
+        except (FeedError, OSError, ValueError) as exc:
+            warn(f"ubuntu: no VEX document for CVE-{cve}: {exc}")
+            return None
+        return document if isinstance(document, dict) else None
+
+    def _rows_in_use(self, state: FeedState) -> dict[str, ReleaseRows]:
+        out = {}
+        for entry in self.previous.of_feed(state.feed) if self.previous else []:
+            try:
+                out[entry["release"]] = files.read_rows(self.previous.directory, entry)  # type: ignore[union-attr]
+            except FeedError as exc:
+                warn(f"ubuntu: {exc}")
+        return out
 
     def ubuntu(self) -> None:
         def read(state: FeedState) -> FeedData:
             stored = self._get(state, config.UBUNTU_OSV_ARCHIVE_URL, config.MAX_UBUNTU_ARCHIVE_BYTES)
-            return readers.read_ubuntu(self.downloads.path(stored), self.releases[UBUNTU], jobs=self.jobs, with_meta=meta.UBUNTU in self.meta_from)
+            return readers.read_ubuntu(
+                self.downloads.path(stored), self.releases[UBUNTU], known=published.load(UBUNTU), jobs=self.jobs, with_meta=meta.UBUNTU in self.meta_from,
+                vex=lambda cve: self._ubuntu_vex(state, cve), before=self._rows_in_use(state),
+            )
 
         self._rows_feed(UBUNTU, read)
 
@@ -262,12 +286,23 @@ class Builder:
         self._rows_feed(REDHAT, read)
 
     def alpine(self) -> None:
-        for release in self.releases[ALPINE]:
+        for release in (*self.releases[ALPINE], config.DEVELOPMENT[ALPINE]):
             def read(state: FeedState, release: str = release) -> FeedData:
                 paths = {}
                 for repo in config.ALPINE_REPOS:
-                    stored = self._get(state, config.ALPINE_SECDB_URL.format(release=release, repo=repo), config.MAX_SMALL_FEED_BYTES)
+                    stored = self._get(state, alpine.address(config.ALPINE_SECDB_URL, release, repo), config.MAX_SMALL_FEED_BYTES)
                     paths[repo] = self.downloads.path(stored)
+                indexes: list[Path] = []
+                try:
+                    for repo in config.ALPINE_REPOS:
+                        stored = self.downloads.get(alpine.address(config.ALPINE_INDEX_URL, release, repo), config.MAX_SMALL_FEED_BYTES)
+                        state.files.append({"url": stored.url, "size": stored.size, "sha256": stored.sha256})
+                        indexes.append(self.downloads.path(stored))
+                    return readers.read_alpine(paths, release, indexes=indexes)
+                except FeedError as exc:
+                    # The fixes are worth more than the list of what is published. The time of the data is that of
+                    # the fixes in any case.
+                    warn(f"alpine {release}: the rows do not say which versions the release has: {exc}")
                 return readers.read_alpine(paths, release)
 
             self._rows_feed(ALPINE, read, release)

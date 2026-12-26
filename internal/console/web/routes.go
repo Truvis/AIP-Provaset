@@ -32,11 +32,31 @@ type Route struct {
 	// Live marks an answer that a page polls. Such a request does not count
 	// as activity of the user, so an open page does not keep a session alive.
 	Live bool
+	// Urgent marks a page that has to come when the database cannot be written: the
+	// stop of everything. Activity is not noted for it, because that waits for the
+	// database and refuses the request when it stays busy.
+	Urgent bool
 	// MaxBody is the most bytes of the request body. 0 means DefaultMaxBody.
 	MaxBody int64
 	// Handler is nil while the page is not built. The route then answers with
 	// not_implemented, after the same checks.
 	Handler Handler
+	// Doc describes a route of the API. docs/openapi.yaml is made from it.
+	Doc Doc
+}
+
+// Doc describes a route of the API.
+type Doc struct {
+	Summary string
+	// Query names the parameters, each "name: what it does".
+	Query []string
+	// Body and Answer are zero values of the types that the route reads and
+	// sends. A nil Answer means a file, or no content.
+	Body, Answer any
+	// Status is the status of a success. 0 means 200.
+	Status int
+	// File is the content type of an answer that is a file.
+	File string
 }
 
 const (
@@ -129,6 +149,12 @@ var openRoutes = []string{
 // and it accepts tokens.
 func (r Route) API() bool { return strings.HasPrefix(r.Pattern, "/api/") }
 
+// limited tells whether the route is a page that has to be ready within
+// Options.PageLimit. Files take as long as they take.
+func (r Route) limited() bool {
+	return r.Method == http.MethodGet && !r.API() && !strings.HasSuffix(r.Pattern, "/export") && !strings.Contains(r.Pattern, "/files/") && r.Pattern != "/reports/draft"
+}
+
 func (r Route) name() string { return r.Method + " " + r.Pattern }
 
 // check returns every problem of one route.
@@ -168,6 +194,9 @@ func (r Route) check() error {
 	}
 	if r.API() && r.Access.kind != accessRoles {
 		problem("a route of the API must name a role")
+	}
+	if r.API() && (r.Doc.Summary == "") {
+		problem("a route of the API needs a description")
 	}
 	if r.Live && r.Method != http.MethodGet {
 		problem("only GET can be live")

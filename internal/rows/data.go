@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"provaset/internal/model"
+	"provaset/internal/origin"
 )
 
 // Loaded is one bundle of the index with the copy that is used for it.
@@ -27,13 +28,20 @@ type Loaded struct {
 // Data is the feed data of one content set. It is read-only.
 type Data struct {
 	loaded    []Loaded
-	tables    []*table        // rows files, the more specific release first
-	meta      map[string]meta // by CVE year
+	tables    []*table            // rows files, the more specific release first
+	byDistro  map[string][]*table // the same, the older release first
+	meta      map[string]meta     // by CVE year
 	kev       map[ID]KEV
 	platforms []model.PlatformSupport
 	// known lists, per source package, every CVE that some release has an
 	// affected row for.
 	known map[string][]ID
+	// revoked are the CVEs that the index takes back, and rowsBack the single
+	// rows.
+	revoked  map[ID]bool
+	rowsBack map[rowKey]bool
+	// named is every CVE that a file names, made when it is first asked for.
+	named func() map[ID]struct{}
 }
 
 type meta struct {
@@ -49,10 +57,11 @@ type table struct {
 	nameless int
 }
 
-// New puts the files of one content set together and takes out what the
-// index revokes. The files must not be used in another Data afterwards.
+// New puts the files of one content set together and takes out the ids and the
+// single rows that the index withdraws. A revoked detection takes nothing out:
+// the rows speak again in its place. The files must not be used in another Data afterwards.
 func New(loaded []Loaded, idx *model.Index) *Data {
-	d := &Data{loaded: loaded, meta: map[string]meta{}, known: map[string][]ID{}}
+	d := &Data{loaded: loaded, meta: map[string]meta{}, known: map[string][]ID{}, byDistro: map[string][]*table{}}
 	if idx != nil {
 		d.platforms = idx.Platforms
 	}
@@ -86,7 +95,14 @@ func New(loaded []Loaded, idx *model.Index) *Data {
 			-cmp.Compare(len(a.File.Entry.Release), len(b.File.Entry.Release)),
 			strings.Compare(a.File.Entry.Release, b.File.Entry.Release))
 	})
+	for _, t := range d.tables {
+		d.byDistro[t.File.Entry.Distro] = append(d.byDistro[t.File.Entry.Distro], t)
+	}
+	for _, list := range d.byDistro {
+		sortReleases(list)
+	}
 	d.index()
+	d.named = sync.OnceValue(d.names)
 	return d
 }
 
@@ -98,12 +114,13 @@ type rowKey struct {
 // revoke removes the ids and the single rows that the index takes back.
 func (d *Data) revoke(idx *model.Index) {
 	ids := map[ID]bool{}
-	for _, s := range idx.Revoked {
-		if id, ok := ParseCVE(s); ok {
+	for _, w := range idx.Withdrawn {
+		if id, ok := ParseCVE(w.ID); ok {
 			ids[id] = true
 		}
 	}
 	keys := map[rowKey]bool{}
+	d.revoked, d.rowsBack = ids, keys
 	names := map[string]bool{}
 	for _, r := range idx.RevokedRows {
 		if id, ok := ParseCVE(r.ID); ok {
@@ -147,13 +164,40 @@ func (d *Data) revoke(idx *model.Index) {
 	wg.Wait()
 }
 
+// names collects every CVE that a file has a statement about.
+func (d *Data) names() map[ID]struct{} {
+	out := map[ID]struct{}{}
+	for _, t := range d.tables {
+		for _, lines := range t.File.packages {
+			for _, line := range lines {
+				for _, id := range line.all {
+					out[id] = struct{}{}
+				}
+			}
+		}
+	}
+	return out
+}
+
+// stillNames reports whether some release or package has a statement about a
+// CVE. It says yes when a file or a line could not be read: what is missing
+// there is no statement.
+func (d *Data) stillNames(id ID) bool {
+	if _, ok := d.named()[id]; ok {
+		return true
+	}
+	return slices.ContainsFunc(d.loaded, func(l Loaded) bool {
+		return l.Entry.Kind == model.BundleRows && (l.File == nil || len(l.File.Skipped) > 0)
+	})
+}
+
 // index builds known. A release whose feed has no row for a CVE of an
 // installed package makes no statement about it, and the report gives the
 // number of those CVEs.
 func (d *Data) index() {
 	parts := map[string][][]ID{}
 	for _, t := range d.tables {
-		if t.File.packageKind != model.PackageSource {
+		if t.File.packageKind != model.PackageSource || origin.Developing(t.File.Entry.Release) {
 			continue
 		}
 		for name, lines := range t.File.packages {

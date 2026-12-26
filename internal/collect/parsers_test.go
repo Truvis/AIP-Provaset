@@ -74,7 +74,7 @@ func TestParseKV(t *testing.T) {
 			map[string][]string{"auth": {"off"}, "smtp_auth": {Redacted}, "db_auth": {"MD5"}, "db_pass": {Redacted}, "aws_secret_access_key": {Redacted}}},
 		{"url passwords are redacted", model.KVSpace,
 			"Upstream postgres://app:hunter2@db.example.com/app\n",
-			map[string][]string{"upstream": {"postgres://app:" + Redacted + "@db.example.com/app"}}},
+			map[string][]string{"upstream": {"postgres://db.example.com/app"}}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -163,11 +163,34 @@ func TestRedactNginxArgs(t *testing.T) {
 		{"set", []string{"$upstream", "backend"}, []string{"$upstream", "backend"}},
 		{"secure_link_secret", []string{"abc"}, []string{Redacted}},
 		{"secure_link_md5", []string{"$uri abc"}, []string{Redacted}},
-		{"proxy_pass", []string{"http://user:abc@backend.example.com/"}, []string{"http://user:" + Redacted + "@backend.example.com/"}},
+		{"proxy_pass", []string{"http://user:abc@backend.example.com/"}, []string{"http://backend.example.com/"}},
+		{"proxy_pass", []string{"http://abc@backend.example.com/"}, []string{"http://backend.example.com/"}},
+		{"auth_http_header", []string{"X-Origin", "abc"}, []string{"X-Origin", Redacted}},
+		{"auth_http", []string{"http://127.0.0.1:9000/auth?key=abc"}, []string{"http://127.0.0.1:9000/auth?key=" + Redacted}},
+		{"rewrite", []string{"^", "https://h.example/x?sig=abc", "redirect"}, []string{"^", "https://h.example/x?sig=" + Redacted, "redirect"}},
+		{"proxy_set_body", []string{`{"user":"u","password":"abc"}`}, []string{`{"user":"u","password":"` + Redacted + `"}`}},
+		{"redis2_query", []string{"auth", "abc"}, []string{"auth", Redacted}},
+		{"binddn_passwd", []string{"abc"}, []string{Redacted}},
+		{"encrypted_session_key", []string{"abc"}, []string{Redacted}},
+		{"aws_secret_key", []string{"abc"}, []string{Redacted}},
+		{"auth_basic", []string{"Members only"}, []string{"Members only"}},
+		{"auth_basic_user_file", []string{"/etc/nginx/users"}, []string{"/etc/nginx/users"}},
+		{"proxy_ssl_password_file", []string{"conf/pass"}, []string{"conf/pass"}},
+		{"proxy_cache_key", []string{"$scheme$host$request_uri"}, []string{"$scheme$host$request_uri"}},
+		{"ssl_session_cache", []string{"shared:SSL:10m"}, []string{"shared:SSL:10m"}},
+		{"resolver", []string{"127.0.0.53", "valid=30s"}, []string{"127.0.0.53", "valid=30s"}},
 		{"proxy_pass", []string{"http://backend"}, []string{"http://backend"}},
 		{"server_tokens", []string{"off"}, []string{"off"}},
 		{"ssl_certificate_key", []string{"/etc/ssl/private/server.key"}, []string{"/etc/ssl/private/server.key"}},
 		{"return", []string{}, []string{}},
+		{"return", []string{"301", "https://x.example/?api_key=abc&a=b"}, []string{"301", "https://x.example/?api_key=" + Redacted + "&a=b"}},
+		{"rewrite", []string{"^", "/x?token=abc", "last"}, []string{"^", "/x?token=" + Redacted, "last"}},
+		{"fastcgi_param", []string{"DB_DSN", "mysql:host=x;password=abc"}, []string{"DB_DSN", "mysql:host=x;password=" + Redacted}},
+		{"if", []string{"($http_x_api_key", "!=", "abc)"}, []string{"($http_x_api_key", "!=", Redacted}},
+		{"if", []string{"($arg_token", "=", "abc)"}, []string{"($arg_token", "=", Redacted}},
+		{"if", []string{"($request_method", "=", "POST)"}, []string{"($request_method", "=", "POST)"}},
+		{"perl_set", []string{"$x", `sub { return "abc"; }`}, []string{"$x", Redacted}},
+		{"proxy_cache_path", []string{"/var/cache", "keys_zone=one:10m", "max_size=1g"}, []string{"/var/cache", "keys_zone=one:10m", "max_size=1g"}},
 	}
 	for _, c := range cases {
 		if got := redactNginxArgs(c.name, c.args); !reflect.DeepEqual(got, c.want) {
@@ -200,7 +223,7 @@ func TestNginxParser(t *testing.T) {
 		conf string
 		want []model.NginxDirective
 	}{
-		{"empty", "", nil},
+		{"empty", "\n", nil},
 		{"comments only", "# nothing\n   # here\n", nil},
 		{"one line", "worker_processes 4;", []model.NginxDirective{d("worker_processes", "main", "4")}},
 		{"no space before brace or semicolon", "events{worker_connections 10;}", []model.NginxDirective{

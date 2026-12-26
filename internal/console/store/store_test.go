@@ -386,7 +386,7 @@ func childCrash(path string) {
 		panic(err)
 	}
 	m := func(name string) core.Machine {
-		return core.Machine{ID: core.NewID(), Name: name, Kind: core.AccessSSH, Target: "ssh://u@" + name + ":22", CreatedBy: anna, CreatedAt: now}
+		return core.Machine{ID: core.NewID(), Name: name, Kind: core.AccessSSH, Target: "ssh://u@" + name + ":22", Enabled: true, CreatedBy: anna, CreatedAt: now}
 	}
 	if err := s.Update(ctx, func(tx core.Tx) error { return tx.InsertMachine(ctx, m("committed")) }); err != nil {
 		panic(err)
@@ -573,7 +573,7 @@ func TestErrorsHaveCodes(t *testing.T) {
 	if !strings.Contains(err.Error(), m.Target) || core.AsError(err).Field != "address" {
 		t.Errorf("the message must name the address: %v", err)
 	}
-	wantCode(t, s.Update(ctx, func(tx core.Tx) error { return tx.DeleteMachine(ctx, "none") }), core.CodeNotFound)
+	wantCode(t, s.Update(ctx, func(tx core.Tx) error { return tx.RemoveMachine(ctx, "none", anna, now) }), core.CodeNotFound)
 	// A statement that fails must not end the transaction: the caller may go on.
 	update(t, s, func(tx core.Tx) error {
 		if err := tx.InsertMachine(ctx, twin); err == nil {
@@ -610,5 +610,31 @@ func TestCursors(t *testing.T) {
 	// A value in a cursor is an argument and never SQL.
 	if err := list(encodeCursor(cursor{"mname", []any{"' OR 1=1 --", "x"}}), core.SortMachineName, core.Ascending); err != nil {
 		t.Error(err)
+	}
+}
+
+// A full disk shows in the health check, and goes away by itself.
+func TestTheHealthCheckOfAFullDisk(t *testing.T) {
+	s, _ := newStore(t)
+	pragma := func(text string) {
+		t.Helper()
+		if _, err := s.write.Exec("PRAGMA " + text); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pragma("max_page_count = 1") // it cannot be less than what there is
+	err := s.Update(ctx, func(tx core.Tx) error {
+		return tx.SetSetting(ctx, core.Setting{Key: "large", Value: []byte(`"` + strings.Repeat("x", 1<<20) + `"`), UpdatedAt: now, UpdatedBy: anna})
+	})
+	if core.AsError(err) == nil || core.AsError(err).Message != "The disk of the console is full." || !s.full.Load() {
+		t.Fatalf("no full disk: %v", err)
+	}
+	pragma("query_only = 1") // nothing at all can be stored
+	if s.Ping(ctx) == nil || s.Ping(ctx) == nil {
+		t.Error("the console is healthy and stores nothing")
+	}
+	pragma("query_only = 0")
+	if err := s.Ping(ctx); err != nil || s.full.Load() {
+		t.Errorf("there is room again: %v", err)
 	}
 }

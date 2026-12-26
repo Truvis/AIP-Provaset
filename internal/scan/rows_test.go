@@ -121,8 +121,18 @@ func TestDetectionAndRows(t *testing.T) {
 		{"the detection has a row, the feed says the same package is affected",
 			map[string][]string{"debian 12": {`{"package":"demo","unfixed":["2099-0001"]}`}},
 			host(debian12, closed, demoOld), model.VerdictAffectedNotExposed, model.FindingDetection, "demo", model.Counts{AffectedNotExposed: 1}, 0, ""},
-		{"and when the detection says it is fixed",
+		{"the detection says it is fixed, and the feed says that there is no fix",
 			map[string][]string{"debian 12": {`{"package":"demo","unfixed":["2099-0001"]}`}},
+			host(debian12, closed, demoNew), model.VerdictVersionUnknown, model.FindingDetection, "", model.Counts{VersionUnknown: 1}, 0, "is fixed in demo 2.0-1, and the feed test-feed names no fixed version"},
+		{"a second fix that only the feed knows",
+			map[string][]string{"debian 12": {`{"package":"demo","fixed":{"2.0-2":["2099-0001"]}}`}},
+			host(debian12, closed, demoNew), model.VerdictVersionUnknown, model.FindingDetection, "", model.Counts{VersionUnknown: 1}, 0,
+			"the detection says that CVE-2099-0001 is fixed in demo 2.0-1, and the feed test-feed says that it is fixed in 2.0-2. One of the two is outdated: demo 2.0-1 is installed"},
+		{"the feed knows an earlier fix",
+			map[string][]string{"debian 12": {`{"package":"demo","fixed":{"1.9-1":["2099-0001"]}}`}},
+			host(debian12, closed, demoNew), "", "", "", model.Counts{NotAffected: 1}, 0, ""},
+		{"a higher fix in another release",
+			map[string][]string{"debian 12": {`{"package":"demo","fixed":{"2.0-1":["2099-0001"]}}`}, "debian 13": {`{"package":"demo","fixed":{"2.0-3":["2099-0001"]}}`}},
 			host(debian12, closed, demoNew), "", "", "", model.Counts{NotAffected: 1}, 0, ""},
 		{"another package is affected too and is more urgent",
 			map[string][]string{"debian 12": {`{"package":"bundler","unfixed":["2099-0001"]}`, `{"package":"demo","unfixed":["2099-0001"]}`}},
@@ -205,12 +215,12 @@ func TestFailedDetectionKeepsRows(t *testing.T) {
 func TestIncompleteIsSaid(t *testing.T) {
 	plain := contentSet(t, detection(t, "PROVASET-TEST-0001"))
 	tr := scanOne(t, plain, debianHost("2.0-1", nil))
-	if len(tr.Incomplete) != 1 || !strings.Contains(tr.Incomplete[0], "no row data for debian 12") || len(tr.RowData.Files) != 0 {
+	if len(tr.Incomplete) != 1 || !strings.Contains(tr.Incomplete[0], "no version data for debian 12") || len(tr.RowData.Files) != 0 {
 		t.Errorf("content without bundles: %q, %+v", tr.Incomplete, tr.RowData)
 	}
 	rocky := hostWith("ID=\"rocky\"\nVERSION_ID=\"9.4\"\n", [3]string{"demo", "1.0-1", ""})
 	tr = scanOne(t, withRows(t, plain, nil, map[string][]string{"debian 12": {`{"package":"demo","unfixed":["2099-0001"]}`}}), rocky)
-	if len(tr.Incomplete) != 1 || !strings.Contains(tr.Incomplete[0], "no row data for rocky 9.4") {
+	if len(tr.Incomplete) != 1 || !strings.Contains(tr.Incomplete[0], "no version data for rocky 9.4") {
 		t.Errorf("a release without rows: %q", tr.Incomplete)
 	}
 }
@@ -229,7 +239,7 @@ func TestPlatformEOL(t *testing.T) {
 	if f == nil || f.Kind != model.FindingPlatform || f.Basis != model.BasisPlatformEOL || tr.Counts.Exposed != 2 {
 		t.Fatalf("finding %+v, counts %+v", f, tr.Counts)
 	}
-	if len(tr.Incomplete) != 1 || !strings.Contains(tr.Incomplete[0], "debian 12 has had no security fixes since 2028-06-30") {
+	if len(tr.Incomplete) != 1 || !strings.Contains(tr.Incomplete[0], "debian 12 has had no security fixes for everybody since 2028-06-30") {
 		t.Errorf("incomplete %q", tr.Incomplete)
 	}
 	// The table is enough: no rows, no detections.
@@ -291,7 +301,7 @@ func TestRowsThatAreSetAside(t *testing.T) {
 		kind  model.FindingKind
 		count model.Counts
 	}{
-		{"the feed says affected", minor, feed, lib("2.9.13-6.el9_5"), model.VerdictExposed, model.FindingRows, model.Counts{Exposed: 1}},
+		{"the feed says affected", minor, feed, lib("2.9.13-6.el9_5"), model.VerdictExposed, model.FindingDetection, model.Counts{Exposed: 1}},
 		{"the feed says fixed", minor, feed, lib("2.9.13-6.el9_5.2"), "", "", model.Counts{NotAffected: 1}},
 		{"the feed says nothing", minor, map[string][]string{"rhel 9": {`{"package":"vim","unfixed":["2099-0002"]}`}}, lib("2.9.13-6.el9_5"), model.VerdictVersionUnknown, model.FindingDetection, model.Counts{VersionUnknown: 1}},
 		{"the feed says something about another package", minor, map[string][]string{"rhel 9": {`{"package":"nodejs","not_affected":["2099-0001"]}`}},
@@ -302,12 +312,14 @@ func TestRowsThatAreSetAside(t *testing.T) {
 	} {
 		facts := &model.Facts{OS: &model.OSFact{ID: "rhel", VersionID: "9.4"}, Pkg: c.pkgs}
 		det := &model.Detection{ID: id, Title: "t", Severity: model.Severity{Label: model.LevelHigh}, Applicability: model.ApplicabilityRows{Rows: []model.Row{c.row}}}
-		f, err := eval.Evaluate(det, facts, eval.Options{})
+		data := withRows(t, &content.Set{}, nil, c.files).Rows
+		opts := eval.Options{Feeds: data}
+		f, err := eval.Evaluate(det, facts, opts)
 		if err != nil {
 			t.Fatal(err)
 		}
-		r := newResults(withRows(t, &content.Set{}, nil, c.files).Rows, facts)
-		r.detection(det, f)
+		r := newResults(data, facts)
+		r.answer(det, f, eval.Decides(det, facts, opts))
 		var tr model.TargetReport
 		r.finish(&tr, rowsTime)
 		got := findingOf(tr, id)
@@ -357,5 +369,90 @@ func TestUndeterminedRowsAndDetections(t *testing.T) {
 				t.Errorf("counts %+v, want %+v", tr.Counts, c.counts)
 			}
 		})
+	}
+}
+
+// One check for several CVEs. The real case is CVE-2022-41741, which answers
+// for CVE-2022-41742 too: with the module switched off the first one was "not
+// exposed" and the row of the feed called the second one "exposed".
+func TestAliasesOutrankRows(t *testing.T) {
+	const id, alias, third = "CVE-2099-0001", "CVE-2099-0002", "CVE-2099-0003"
+	aliases := func(names ...string) detOpt { return func(doc map[string]any) { doc["aliases"] = names } }
+	open, closed := "Mode open\n", "Mode closed\n"
+	files := map[string][]string{"debian 12": {
+		`{"package":"bundler","unfixed":["2099-0002"]}`,
+		`{"package":"demo","fixed":{"2.0-1":["2099-0001","2099-0002","2099-0003"]}}`,
+		`{"package":"pam","undetermined":["2099-0002"]}`}}
+	demoOld, demoNew := [3]string{"demo", "1.0-1", ""}, [3]string{"demo", "2.0-1", ""}
+	bundled, pam := [3]string{"bundler", "1.0-1", ""}, [3]string{"libpam0g", "1.5-1", "pam"}
+	both := [][]byte{detection(t, id, withKV("/etc/demo.conf", "space"), aliases(alias, "nickname"))}
+	for _, c := range []struct {
+		name  string
+		dets  [][]byte
+		conf  string
+		pkgs  [][3]string
+		want  string // finding ids with their verdict
+		count model.Counts
+	}{
+		{"switched off", both, closed, [][3]string{demoOld}, id + " affected_not_exposed, " + third + " exposed", model.Counts{AffectedNotExposed: 1, Exposed: 1}},
+		{"switched on", both, open, [][3]string{demoOld}, id + " exposed, " + third + " exposed", model.Counts{Exposed: 2}},
+		{"fixed", both, open, [][3]string{demoNew}, "", model.Counts{NotAffected: 2}},
+		{"another package has the second flaw", both, closed, [][3]string{demoOld, bundled}, id + " affected_not_exposed, " + alias + " exposed, " + third + " exposed", model.Counts{AffectedNotExposed: 1, Exposed: 2}},
+		{"nobody knows about another package", both, closed, [][3]string{demoOld, pam}, id + " affected_not_exposed, " + alias + " version_unknown, " + third + " exposed", model.Counts{AffectedNotExposed: 1, VersionUnknown: 1, Exposed: 1}},
+		{"the product of the check is not installed", both, closed, [][3]string{bundled}, alias + " exposed", model.Counts{Exposed: 1, NotApplicable: 1}},
+		{"the second CVE has a check of its own for another product", append(both, detection(t, alias, forPackage("bundler"))), closed, [][3]string{demoOld, bundled},
+			id + " affected_not_exposed, " + alias + " exposed, " + third + " exposed", model.Counts{AffectedNotExposed: 1, Exposed: 2}},
+		{"the same, and that one is fixed, which the feed does not know", append(both, detection(t, alias, forPackage("bundler"))), closed, [][3]string{demoOld, {"bundler", "2.0-1", ""}},
+			id + " affected_not_exposed, " + alias + " version_unknown, " + third + " exposed", model.Counts{AffectedNotExposed: 1, VersionUnknown: 1, Exposed: 1}},
+		{"a check without a CVE of its own", [][]byte{detection(t, "CHK-2099-0001", withKV("/etc/demo.conf", "space"), aliases(alias))}, closed, [][3]string{demoOld},
+			"CHK-2099-0001 affected_not_exposed, " + id + " exposed, " + third + " exposed", model.Counts{AffectedNotExposed: 1, Exposed: 2}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := hostWith(debian12, c.pkgs...)
+			h.files["etc/demo.conf"] = c.conf
+			tr := scanOne(t, withRows(t, contentSet(t, c.dets...), nil, files), h)
+			var got []string
+			for _, f := range tr.Findings {
+				got = append(got, f.ID+" "+string(f.Verdict))
+				if f.ID == id && f.Kind == model.FindingDetection && !slices.Equal(f.Aliases, []string{alias}) {
+					t.Errorf("%s answers for %v", f.ID, f.Aliases)
+				}
+				if f.ID == alias && f.Kind == model.FindingRows && slices.ContainsFunc(f.Affected, func(p model.AffectedPackage) bool { return p.Source == "demo" }) {
+					t.Errorf("the row of the feed speaks for the package of the check: %+v", f.Affected)
+				}
+			}
+			if strings.Join(got, ", ") != c.want || tr.Counts != c.count {
+				t.Errorf("findings %s, counts %+v", strings.Join(got, ", "), tr.Counts)
+			}
+		})
+	}
+}
+
+// Three ways to take something back. The machine has the flaw in every case.
+func TestTakingBack(t *testing.T) {
+	const id, alias = "CVE-2099-0001", "CVE-2099-0002"
+	files := map[string][]string{"debian 12": {`{"package":"demo","fixed":{"2.0-1":["2099-0001","2099-0002"]}}`}}
+	check := detection(t, id, withKV("/etc/demo.conf", "space"), func(doc map[string]any) { doc["aliases"] = []string{alias} })
+	for _, c := range []struct {
+		name string
+		dets [][]byte
+		idx  *model.Index
+		want string
+	}{
+		{"nothing", [][]byte{check}, nil, id + " affected_not_exposed"},
+		// The loader leaves a revoked detection out (package content).
+		{"the check", nil, &model.Index{Revoked: []string{id}}, id + " exposed, " + alias + " exposed"},
+		{"the id", nil, &model.Index{Revoked: []string{id}, Withdrawn: []model.Withdrawn{{ID: id, Reason: "rejected"}}}, alias + " exposed"},
+		{"one row", nil, &model.Index{Revoked: []string{id}, RevokedRows: []model.RevokedRow{{ID: id, Distro: "debian", Release: "12", Package: "demo"}}}, alias + " exposed"},
+	} {
+		h := hostWith(debian12, [3]string{"demo", "1.0-1", ""})
+		h.files["etc/demo.conf"] = "Mode closed\n"
+		var got []string
+		for _, f := range scanOne(t, withRows(t, contentSet(t, c.dets...), c.idx, files), h).Findings {
+			got = append(got, f.ID+" "+string(f.Verdict))
+		}
+		if strings.Join(got, ", ") != c.want {
+			t.Errorf("%s taken back: %s, want %s", c.name, strings.Join(got, ", "), c.want)
+		}
 	}
 }

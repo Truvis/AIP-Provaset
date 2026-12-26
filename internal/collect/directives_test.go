@@ -171,6 +171,7 @@ func TestPostfixOracle(t *testing.T) {
 	keys := []string{"smtpd_forbid_bare_newline", "smtpd_data_restrictions", "smtpd_discard_ehlo_keywords", "mynetworks"}
 	unknown, compared := 0, 0
 	for i, c := range cases {
+		notEmpty(c.Files)
 		facts := collectOK(t, openTree(t, writeTree(t, baseSystem(c.Files))), confReq(model.FactDirectives, "/etc/postfix/main.cf", model.DirectivesPostfix, keys...))
 		settings, known := facts.Directives["/etc/postfix/main.cf"]
 		if c.Postconf["fatal"] != "0" || strings.Contains(c.Files["/etc/postfix/master.cf"], "-o smtpd_forbid_bare_newline\n") {

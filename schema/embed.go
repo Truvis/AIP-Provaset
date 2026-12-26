@@ -22,6 +22,7 @@ const (
 	FactsID     = BaseURL + "facts.schema.json"
 	ReportID    = BaseURL + "report.schema.json"
 	BundleID    = BaseURL + "bundle.schema.json"
+	CatalogueID = BaseURL + "catalogue.schema.json"
 )
 
 // References to definitions that have no schema file of their own.
@@ -67,6 +68,11 @@ var Report []byte
 //go:embed bundle.schema.json
 var Bundle []byte
 
+// Catalogue is schema/catalogue.schema.json (docs/CONTENT_LAYOUT.md section 6).
+//
+//go:embed catalogue.schema.json
+var Catalogue []byte
+
 // All returns the embedded schemas keyed by $id.
 func All() map[string][]byte {
 	return map[string][]byte{
@@ -75,5 +81,6 @@ func All() map[string][]byte {
 		FactsID:     Facts,
 		ReportID:    Report,
 		BundleID:    Bundle,
+		CatalogueID: Catalogue,
 	}
 }

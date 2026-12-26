@@ -3,6 +3,7 @@ package console
 import (
 	"context"
 	"crypto/tls"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -20,6 +21,7 @@ import (
 	"provaset/internal/console/core"
 	"provaset/internal/console/store"
 	"provaset/internal/console/web"
+	"provaset/internal/vercmp"
 )
 
 // Limits of the HTTP server. A handler that needs longer to write, for
@@ -105,6 +107,8 @@ func New(ctx context.Context, cfg *Config, opts Options) (_ *Console, err error)
 		BehindProxy: cfg.Server.BehindProxy, TrustedProxies: cfg.Server.TrustedProxies,
 		HSTS:   c.tls != nil && c.cert == nil,
 		Health: c.store.Ping, Log: c.log, Now: c.opts.Now,
+		IdleLimit: cfg.Auth.IdleLimit, SessionLimit: cfg.Auth.AbsoluteLimit, RequireTOTP: cfg.Auth.RequireTOTP, NotificationsOff: len(cfg.Network.Notification) == 0,
+		ReportDays: int(cfg.Retention.Reports / (24 * time.Hour)), AuditDays: int(cfg.Retention.Audit / (24 * time.Hour)), ScanReportDays: int(cfg.Retention.ScanReports / (24 * time.Hour)),
 	})
 	if err != nil {
 		return nil, err
@@ -152,10 +156,10 @@ func open(ctx context.Context, cfg *Config, opts Options, alone bool) (_ *Consol
 			return nil, err
 		}
 	}
-	if c.store, err = store.Open(ctx, cfg.DatabaseFile(), store.Options{Now: opts.Now}); err != nil {
+	if c.store, err = store.Open(ctx, cfg.DatabaseFile(), store.Options{Now: opts.Now, Compare: vercmp.Compare}); err != nil {
 		return nil, err
 	}
-	if c.parts, err = c.wire(); err != nil {
+	if c.parts, err = c.wire(ctx); err != nil {
 		return nil, err
 	}
 	if opts.change != nil {
@@ -195,6 +199,35 @@ func (c *Console) Close() error {
 	return err
 }
 
+// noteRestore writes into the audit log that this database is a backup. Users,
+// roles, tokens and passwords are those of the day it was made, and whatever was
+// taken back since then holds again. The log of the backup knows nothing of that.
+func (c *Console) noteRestore(ctx context.Context) error {
+	var made time.Time
+	err := c.store.Update(ctx, func(tx core.Tx) error {
+		mark, err := tx.Setting(ctx, core.BackupMark)
+		if err != nil {
+			return err
+		}
+		if err := json.Unmarshal(mark.Value, &made); err != nil {
+			return err
+		}
+		if err := tx.DeleteSetting(ctx, core.BackupMark); err != nil {
+			return err
+		}
+		e := core.System("console").Entry(time.Now(), core.ActionRestore, core.Object{Kind: "console"})
+		e.Details = map[string]string{"backup_made": made.UTC().Format("2006-01-02 15:04 UTC")}
+		return tx.AddAudit(ctx, e)
+	})
+	if errors.Is(err, core.ErrNotFound) {
+		return nil
+	}
+	if err == nil {
+		c.log.Warn("the console was started with a backup: users, passwords, roles and API tokens are those of the time when it was made. Take back again what was taken back since", "backup made", made.UTC().Format(time.RFC3339))
+	}
+	return err
+}
+
 // Run serves until ctx ends, and then ends in order:
 //
 //  1. No new requests. Those in progress may finish, for a few seconds.
@@ -208,6 +241,18 @@ func (c *Console) Run(ctx context.Context) error {
 	ln, err := c.opts.listen("tcp", c.cfg.Server.Listen)
 	if err != nil {
 		return err
+	}
+	if err := c.noteRestore(ctx); err != nil {
+		ln.Close()
+		return fmt.Errorf("the restored backup cannot be noted in the audit log: %w", err)
+	}
+	for _, w := range c.parts.workers {
+		if p, ok := w.(core.Preparer); ok {
+			if err := p.Prepare(ctx); err != nil {
+				ln.Close()
+				return fmt.Errorf("the worker %s cannot start: %w", w.Name(), err)
+			}
+		}
 	}
 	if err := c.announce(ctx, ln.Addr()); err != nil {
 		ln.Close()
@@ -250,6 +295,12 @@ func (c *Console) Run(ctx context.Context) error {
 	}
 	<-served
 
+	// When one worker takes too long, the others still hear that it is over.
+	defer func() {
+		for _, w := range running {
+			w.stop()
+		}
+	}()
 	deadline := time.After(c.opts.limits.workers)
 	for _, w := range slices.Backward(running) {
 		w.stop()
@@ -314,8 +365,8 @@ func (c *Console) announce(ctx context.Context, addr net.Addr) error {
 	case token != "":
 		notice("This console has no user yet. Open %s/setup and enter this one-time setup token:\n  %s", c.cfg.Server.PublicURL, token)
 	}
-	if missing := c.parts.notBuilt(); len(missing) > 0 {
-		c.log.Warn("this build is not complete. These parts answer with an error", "parts", strings.Join(missing, ", "), "routes", len(c.web.NotBuilt()))
+	if parts, pages := c.parts.notBuilt(), c.web.NotBuilt(); len(parts)+len(pages) > 0 {
+		c.log.Warn("this build is not complete. These parts and pages answer with an error", "parts", strings.Join(parts, ", "), "pages", len(pages))
 	}
 	return nil
 }

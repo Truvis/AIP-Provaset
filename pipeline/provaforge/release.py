@@ -36,12 +36,13 @@ from typing import Any
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from . import config, platforms, schemas, signing
+from . import config, platforms, schemas, signing, taxonomy, versions
 from .assemble import find_provaset, run_provaset
 from .bundles import files as bundle_files
 from .bundles import report as bundle_report
 from .bundles.build import MANIFEST, MANIFEST_FORMAT, REPORT
-from .bundles.model import FeedError
+from .bundles.model import FIXED, SUBSCRIPTION, UNFIXED, FeedError
+from .feeds import BINARY
 from .signing import (
     DEV_KEY_PREFIX,
     INDEX_FILE,
@@ -70,6 +71,15 @@ DEFAULT_EXPIRES_DAYS = 14
 DEFAULT_MIN_ENGINE = "0.1.0"
 # The first engine that reads an index of schema version 1.1.
 MIN_ENGINE_11 = "0.2.0"
+# The first engine that knows labels, rows files of version 1.1, the vendor of a
+# package and an index of version 1.2. It takes a revoked detection back without
+# the rows of the feeds.
+MIN_ENGINE_12 = "0.3.0"
+# The first engine that reads rows files of version 1.2.
+MIN_ENGINE_BOTH = "0.4.0"
+# What a detection can ask for that engine 0.2.0 knows. Any other word needs 0.3.0.
+_OLD_FACTS = frozenset("unit listeners sshd nginx kv file sysctl proc product kernel kmod ini directives httpd xmlconf php jsonconf yamlconf".split())
+_OLD_FORMATS = frozenset("space equals samba grafana airflow redis postfix squid tomcat-server tomcat-web imagemagick activemq docker mongod".split())
 MAX_SIGNATURE_BYTES = 16 * 1024
 # One release an hour for a hundred years stays below this. A higher number in
 # an earlier index is a mistake or an attack: scanners never accept a lower
@@ -272,15 +282,21 @@ def _row_key(row: dict[str, str]) -> tuple[str, ...]:
     return tuple(row.get(key, "") for key in ("id", "distro", "release", "package", "module"))
 
 
-def _take_bundles(directory: Path, content: Path, previous: dict[str, Any], approved_by: str, report_sha256: str) -> list[dict[str, Any]]:
+def _take_bundles(
+    directory: Path, content: Path, previous: dict[str, Any], approved_by: str, report_sha256: str, *, unapproved: bool = False,
+) -> list[dict[str, Any]]:
     """The index entries of a directory made by "provaforge bundle", after checking that it is what was approved.
 
     An entry whose file did not change keeps the approval it has. Every other
     one gets the given name and report.
+
+    unapproved is for a lab: nobody has read the report, no name is given, and
+    the index names none. Every other check is the same, the gate included.
     """
     directory = Path(directory)
     name = " ".join(approved_by.split())
-    if not name or schemas.schema_errors(schemas.INDEX_REF + "#/$defs/person", name):
+    nobody = unapproved and not name and not report_sha256
+    if not nobody and (not name or schemas.schema_errors(schemas.INDEX_REF + "#/$defs/person", name)):
         raise PipelineError("--bundles needs --batch-approved-by with the name of the person who read the change report")
     try:
         manifest = read_json(directory / MANIFEST)
@@ -291,7 +307,7 @@ def _take_bundles(directory: Path, content: Path, previous: dict[str, Any], appr
         compared_with = manifest["previous"]
     except (OSError, ValueError, KeyError, TypeError) as exc:
         raise PipelineError(f"{directory} was not made by provaforge bundle: {type(exc).__name__}: {exc}") from None
-    if not report_sha256 or sha256_hex(text) != report_sha256.strip().lower():
+    if not nobody and (not report_sha256 or sha256_hex(text) != report_sha256.strip().lower()):
         raise PipelineError(
             f"--batch-report has to be the sha256 of {directory / REPORT}, the change report that was read. "
             "The file has another digest than the one given, so it is not the report that was approved."
@@ -320,9 +336,46 @@ def _take_bundles(directory: Path, content: Path, previous: dict[str, Any], appr
     known = {(e["path"], e["sha256"]): e.get("batch") for e in previous["bundles"]}
     out = []
     for entry in entries:
-        batch = known.get((entry["path"], entry["sha256"])) or {"approved_by": name, "report_sha256": sha256_hex(text)}
-        out.append({**{k: v for k, v in entry.items() if k != "batch"}, "batch": batch})
+        batch = known.get((entry["path"], entry["sha256"])) or (None if nobody else {"approved_by": name, "report_sha256": sha256_hex(text)})
+        out.append({**{k: v for k, v in entry.items() if k != "batch"}, **({"batch": batch} if batch else {})})
     return out
+
+
+def _outdated(
+    content: Path, entries: list[dict[str, Any]], directory: Path, listed: list[dict[str, Any]], taken_back: set[tuple[str, ...]],
+) -> list[str]:
+    """Rows of detections that call a version fixed which the feed in the same index calls affected.
+
+    A distribution that has to fix a flaw a second time raises the fixed version. The feed has that on the next day,
+    and the row of a detection stays as somebody wrote it. The scanner says "version unknown" for the versions
+    between the two. Here somebody can still find out which one is right.
+    """
+    by_release = {(e["distro"], e["release"]): e for e in listed if e["kind"] == "rows"}
+    loaded: dict[tuple[str, str], Any] = {}
+    problems = []
+    for entry in entries:
+        document = parse_json((content / entry["path"]).read_bytes())
+        cves = [i for i in (document["id"], *document["aliases"]) if i.startswith("CVE-")]
+        for row in document["applicability"]["rows"]:
+            where = (row.get("distro", ""), row.get("release", ""))
+            if row.get("status") != "fixed" or row.get("ecosystem") not in (versions.DEB, versions.RPM, versions.APK) or where not in by_release:
+                continue
+            if where not in loaded:
+                loaded[where] = bundle_files.read_rows(directory, by_release[where])
+            prefix = "" if row["package_kind"] == "source" else BINARY
+            stated = loaded[where].packages.get((prefix + row["package"], row.get("module", "")), {})
+            for cve in cves:
+                if (cve, *where, row["package"], row.get("module", "")) in taken_back:
+                    continue
+                status, version = (stated.get(cve.removeprefix("CVE-")) or ("", ""))[:2]
+                if status == UNFIXED:
+                    said = "has no fix"
+                elif status in (FIXED, SUBSCRIPTION) and versions.compare(row["ecosystem"], row["fixed"], version) < 0:
+                    said = f"is fixed in {version}"
+                else:
+                    continue
+                problems.append(f"{document['id']}: row {row['id']} says that {row['package']} is fixed in {row['fixed']}, and in {by_release[where]['path']} {cve} {said}")
+    return problems
 
 
 def _check_in_place(content: Path, entries: list[dict[str, Any]]) -> None:
@@ -332,6 +385,32 @@ def _check_in_place(content: Path, entries: list[dict[str, Any]]) -> None:
         raw = path.read_bytes() if path.is_file() else b""
         if len(raw) != entry["size"] or sha256_hex(raw) != entry["sha256"]:
             raise PipelineError(f"{path} is not the bundle that the index in use lists. Restore the last released files, or take it out with --drop-bundle {entry['path']}")
+
+
+def _needs_new_engine(document: dict[str, Any]) -> bool:
+    """Whether engine 0.2.0 would refuse a detection. It refuses every field and every word it does not know."""
+    for request in document["requires"]:
+        if request["fact"] not in _OLD_FACTS or request.get("format", "space") not in _OLD_FORMATS:
+            return True
+    conditions = [document.get("exposure") or {}, *(document.get("mitigations") or [])]
+    if any(name in condition for condition in conditions for name in ("met", "not_met", "setting", "file", "side_effect")):
+        return True
+    packages = [p for test in document["tests"] for p in (test["facts"].get("pkg") or {}).values()]
+    return "taxonomy" in document or any("vendor" in p for p in packages)
+
+
+def _taken_back(content: Path) -> list[dict[str, Any]]:
+    """The entries of withdrawn.yaml, read the way the catalogue reads them and the way the signing step does."""
+    if not (Path(content) / taxonomy.WITHDRAWN_FILE).is_file():
+        return []
+    entries = taxonomy.load_withdrawn(content, taxonomy.load_taxonomy(content))
+    try:
+        plain = signing.load_withdrawn(content)
+    except signing.SigningError as exc:
+        raise PipelineError(str(exc)) from None
+    if plain != entries:
+        raise PipelineError(f"{Path(content) / taxonomy.WITHDRAWN_FILE}: the signing step reads other entries than a YAML reader. Write them in the plain form that the head of the file shows")
+    return entries
 
 
 def _engine(version: str) -> tuple[int, ...]:
@@ -373,6 +452,12 @@ def release(
     the list and unrevoke takes ids off it. The signature of that index has to
     verify. Returns a summary.
 
+    A revoked id takes our own detection back. Rows of feeds with the same id
+    count again. content/withdrawn.yaml is the reviewed list of what was taken
+    back and why: its ids and rows are revoked without being named here, and only
+    an entry with "takes_back: id" there withdraws an id as a whole, so that
+    nothing is reported under it.
+
     pending is a directory with an index and signature that were made earlier
     and are not merged yet. Its version counts and its revocations are kept,
     so two runs never sign two indexes with one version.
@@ -386,7 +471,8 @@ def release(
 
     bundles is a directory made by "provaforge bundle". Its files replace all
     bundles in use, after batch_approved_by and batch_report (the sha256 of its
-    change report) were checked. Without it the bundles of the index in use
+    change report) were checked. With allow_unreviewed both may be missing, and
+    the index then names nobody. Without bundles those of the index in use
     stay, except those in drop_bundles. revoke_rows and unrevoke_rows change
     the list of single rows that are taken back.
     """
@@ -444,9 +530,11 @@ def release(
     previous = _previous(content, trusted, accept_unverified_previous)
     previous_version, revoked = previous["content_version"], list(previous["revoked"])
     taken_back = {_row_key(row): row for row in previous["revoked_rows"]}
+    earlier_indexes = [previous]
     if pending is not None:
         waiting = _previous(Path(pending), trusted, accept_unverified_previous)
         pending_version, pending_revoked = waiting["content_version"], waiting["revoked"]
+        earlier_indexes.append(waiting)
         if pending_version > previous_version:
             kept = [i for i in pending_revoked if i not in revoked]
             if kept:
@@ -463,12 +551,27 @@ def release(
     if unrevoke:
         info(f"release: no longer revoked: {', '.join(unrevoke)}")
     revoked = [i for i in revoked if i not in unrevoke] + [i for i in revoke if i not in revoked]
+    reviewed = _taken_back(content)
+    still = [e["id"] for e in reviewed if e["takes_back"] != "row" and e["id"] in unrevoke]
+    if still:
+        raise PipelineError(f"--unrevoke: content/{taxonomy.WITHDRAWN_FILE} still takes {', '.join(still)} back. Remove the entry first")
+    revoked += [i for i in dict.fromkeys(e["id"] for e in reviewed if e["takes_back"] != "row") if i not in revoked]
+    withdrawn = [{"id": e["id"], "reason": e["reason"]} for e in reviewed if e["takes_back"] == "id"]
+    # An id that is reported again is a decision and no accident.
+    before = {e["id"] for earlier in earlier_indexes for e in earlier.get("withdrawn", [])}
+    lost = sorted(before - {e["id"] for e in withdrawn} - set(unrevoke))
+    if lost:
+        raise PipelineError(f"{', '.join(lost)} is withdrawn in the index in use, and content/{taxonomy.WITHDRAWN_FILE} has no entry with takes_back: id for it any more. Put the entry back, or name the id with --unrevoke")
     entries = [e for e in entries if e["id"] not in revoked]
 
     for text in unrevoke_rows or []:
         if taken_back.pop(_row_key(parse_row(text)), None) is None:
             raise PipelineError(f"--unrevoke-row: {text} is not on the list of revoked rows")
     taken_back.update({_row_key(row): row for row in map(parse_row, revoke_rows or [])})
+    for entry in reviewed:
+        if entry["takes_back"] == "row":
+            row = parse_row(f"{entry['id']}/{entry['row']}")
+            taken_back[_row_key(row)] = row
 
     in_use = previous["bundles"]
     unknown = [path for path in drop_bundles or [] if path not in {e["path"] for e in in_use}]
@@ -477,7 +580,7 @@ def release(
     if bundles is not None:
         if drop_bundles:
             raise PipelineError("--drop-bundle takes a bundle out of the index in use. With --bundles, leave it out when they are made")
-        listed = _take_bundles(bundles, content, previous, batch_approved_by, batch_report)
+        listed = _take_bundles(bundles, content, previous, batch_approved_by, batch_report, unapproved=allow_unreviewed)
     else:
         if batch_approved_by or batch_report:
             raise PipelineError("--batch-approved-by and --batch-report belong to --bundles")
@@ -501,12 +604,26 @@ def release(
     if ahead:
         raise PipelineError(f"the data of {', '.join(ahead)} is from the future. Scanners refuse such a bundle, and one that did not would refuse every correct file after it. Look at the clock of this machine and at the feed")
 
+    outdated = _outdated(content, entries, Path(bundles) if bundles is not None else content, listed, set(taken_back))
+    if outdated:
+        raise PipelineError(
+            "release refused, nothing was written. Detections contradict the feeds of the same index. Read the advisory and correct the row, "
+            "or take the row of the feed back with --revoke-row:\n  " + "\n  ".join(outdated)
+        )
+
     supported = platforms.load(content)
     extended = bool(listed or taken_back or supported)
-    if extended and _engine(min_engine) < _engine(MIN_ENGINE_11):
-        min_engine = MIN_ENGINE_11
+    where = Path(bundles) if bundles is not None else content
+    newest = (
+        bool(withdrawn) or any(_needs_new_engine(parse_json((content / e["path"]).read_bytes())) for e in entries)
+        or any(bundle_files.format_of(where, e) != bundle_files.FORMAT for e in listed)
+    )
+    both = any(bundle_files.format_of(where, e) == bundle_files.BOTH_FORMAT for e in listed)
+    least = MIN_ENGINE_BOTH if both else MIN_ENGINE_12 if newest else MIN_ENGINE_11 if extended else min_engine
+    if _engine(min_engine) < _engine(least):
+        min_engine = least
     index = {
-        "schema_version": "1.1" if extended else "1.0",
+        "schema_version": "1.2" if withdrawn else "1.1" if extended else "1.0",
         "content_version": previous_version + 1,
         "generated_at": rfc3339(moment),
         "expires_at": rfc3339(moment + timedelta(days=expires_days)),
@@ -514,6 +631,7 @@ def release(
         "entries": entries,
         **({"bundles": listed} if listed else {}),
         "revoked": sorted(revoked),
+        **({"withdrawn": sorted(withdrawn, key=lambda e: e["id"])} if withdrawn else {}),
         **({"revoked_rows": [taken_back[key_] for key_ in sorted(taken_back)]} if taken_back else {}),
         **({"platforms": supported} if supported else {}),
     }
@@ -557,6 +675,7 @@ def release(
         "entries": len(entries),
         "bundles": len(listed),
         "revoked": index["revoked"],
+        "withdrawn": [e["id"] for e in withdrawn],
         "unrevoked": unrevoke,
         "revoked_rows": len(taken_back),
         "unreviewed": [i for i in unreviewed if i not in revoked],

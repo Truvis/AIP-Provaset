@@ -41,14 +41,15 @@ def main():
                 entry["batch"] = {"approved_by": "Jane Example", "report_sha256": "ab" * 32}
         bundles.append(entry)
     index = {
-        "schema_version": "1.1",
+        "schema_version": "1.2",
         "content_version": 42,
         "generated_at": "2026-12-24T00:00:00Z",
         "expires_at": "2027-01-07T00:00:00Z",
-        "min_engine": "0.2.0",
+        "min_engine": "0.3.0",
         "entries": [],
         "bundles": bundles,
         "revoked": ["CVE-2099-0010"],
+        "withdrawn": [{"id": "CVE-2099-0010", "reason": "rejected"}],
         "revoked_rows": [{"id": "CVE-2099-0004", "distro": "debian", "release": "12", "package": "openssl"}],
         "platforms": [
             {"distro": "alpine", "release": "3.21", "end_of_support": "2026-11-01", "url": "https://alpinelinux.org/releases/"},

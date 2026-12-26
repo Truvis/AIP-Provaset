@@ -51,7 +51,7 @@ func TestUnitLaunches(t *testing.T) {
 			libUnit: "[Service]\nEnvironment=DEMO_A=1 \"DEMO_B=x y\" OTHER=z\nEnvironmentFile=-/etc/default/demod\n" +
 				"EnvironmentFile=-/etc/default/nosuch\nExecStart=/usr/sbin/demod $OPTS ${OPTS} $NONE x$OPTS $$HOME\n",
 			"/etc/default/demod": "# c\nOPTS=\"-a -b\"\nDEMO_A=2\nexport DEMO_C='q'\nDEMO_D=a b\n",
-		}, "/usr/sbin/demod|-a|-b|-a -b|x$OPTS|$HOME", map[string]string{"DEMO_A": "2", "DEMO_B": "x y", "DEMO_C": "q", "DEMO_D": "a b"}},
+		}, "/usr/sbin/demod|-a|-b|-a -b|x$OPTS|$HOME", map[string]string{"DEMO_A": "2", "DEMO_B": "x y", "DEMO_D": "a b"}},
 		{"masked", map[string]string{libUnit: "[Service]\nExecStart=/usr/sbin/demod\n", etcUnit: "-> /dev/null"}, "", nil},
 		{"no unit", map[string]string{"/etc/": ""}, "", nil},
 	}

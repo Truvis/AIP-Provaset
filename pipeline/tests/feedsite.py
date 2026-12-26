@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import io
 import json
@@ -13,6 +14,7 @@ import zstandard
 
 from provaforge import config
 from provaforge.bundles.download import Downloads
+from provaforge.feeds import alpine
 
 FEEDS = Path(__file__).resolve().parent / "fixtures" / "feeds"
 RELEASES = {"debian": ("12", "13"), "ubuntu": ("22.04", "24.04"), "redhat": ("8", "9", "10"), "alpine": ("3.24", "3.25")}
@@ -31,13 +33,18 @@ def load(name: str):
 
 def tar(files: dict[str, bytes], packing: str) -> bytes:
     """A tar archive with the given members, packed as xz or zst."""
+    raw = _tar(files, "w:xz" if packing == "xz" else "w")
+    return raw if packing == "xz" else zstandard.ZstdCompressor().compress(raw)
+
+
+def _tar(files: dict[str, bytes], mode: str = "w") -> bytes:
     out = io.BytesIO()
-    with tarfile.open(fileobj=out, mode="w:xz" if packing == "xz" else "w") as archive:
+    with tarfile.open(fileobj=out, mode=mode) as archive:  # type: ignore[call-overload]
         for name, data in files.items():
             member = tarfile.TarInfo(name)
             member.size = len(data)
             archive.addfile(member, io.BytesIO(data))
-    return out.getvalue() if packing == "xz" else zstandard.ZstdCompressor().compress(out.getvalue())
+    return out.getvalue()
 
 
 def ubuntu_files() -> dict[str, bytes]:
@@ -53,6 +60,27 @@ def redhat_files() -> dict[str, bytes]:
     return files
 
 
+def alpine_secdb(release: str, repo: str) -> bytes:
+    """The secdb file of a release. Edge has the entries of 3.25 under its own name."""
+    if release != "edge":
+        return (FEEDS / "alpine" / f"v{release}-{repo}.json").read_bytes()
+    return json.dumps({**load(f"alpine/v3.25-{repo}.json"), "distroversion": "edge"}).encode()
+
+
+def alpine_index(packages: dict[str, tuple[str, str]]) -> bytes:
+    """An APKINDEX.tar.gz: binary package -> (version, source package). A real one has a signature as its first member."""
+    text = "".join(f"C:Q1{'a' * 26}=\nP:{name}\nV:{version}\nA:x86_64\no:{source}\n\n" for name, (version, source) in packages.items())
+    return gzip.compress(_tar({".SIGN.RSA.example.rsa.pub": b"x", "DESCRIPTION": b"example", "APKINDEX": text.encode()}), mtime=0)
+
+
+# What is in the archive in the stand-in site: openssh as it was in the two releases and in edge on 2026-12-25.
+ALPINE_PACKAGES = {
+    "3.24": {"openssh-server": ("10.3_p1-r3", "openssh"), "openssh": ("10.3_p1-r3", "openssh"), "zlib": ("1.3.1-r2", "zlib")},
+    "3.25": {"openssh-server": ("10.6_p2-r1", "openssh"), "bad": ("no version", "bad")},
+    "edge": {"openssh-server": ("10.6_p2-r1", "openssh")},
+}
+
+
 def pages() -> dict[str, bytes]:
     """Every address "provaforge bundle" asks for, with its body."""
     redhat = tar(redhat_files(), "zst")
@@ -64,9 +92,10 @@ def pages() -> dict[str, bytes]:
         REDHAT + ".sha256": f"{hashlib.sha256(redhat).hexdigest()}  {ARCHIVE}\n".encode(),
         KEV: (FEEDS / "kev.json").read_bytes(),
     }
-    for release in RELEASES["alpine"]:
+    for release in (*RELEASES["alpine"], "edge"):
         for repo in config.ALPINE_REPOS:
-            out[config.ALPINE_SECDB_URL.format(release=release, repo=repo)] = (FEEDS / "alpine" / f"v{release}-{repo}.json").read_bytes()
+            out[alpine.address(config.ALPINE_SECDB_URL, release, repo)] = alpine_secdb(release, repo)
+            out[alpine.address(config.ALPINE_INDEX_URL, release, repo)] = alpine_index(ALPINE_PACKAGES[release] if repo == "main" else {"cacti": ("1.2.31-r0", "cacti")})
     return out
 
 

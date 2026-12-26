@@ -10,6 +10,9 @@ import (
 // true are written into a report by default.
 type Finding struct {
 	ID string `json:"id"`
+	// Aliases are the other CVEs that the detection answers for. They have no
+	// finding of their own unless a feed names another package for them.
+	Aliases []string `json:"aliases,omitempty"`
 	// Kind says what the finding comes from. Empty in a report of schema
 	// version 1.0, where every finding came from a detection.
 	Kind       FindingKind `json:"kind,omitempty"`
@@ -76,6 +79,24 @@ type Finding struct {
 	// cannot be compared with the installed build. Rows of a feed may be able
 	// to. It is not part of the report.
 	Undecided []string `json:"-"`
+	// Origin is set for a finding from version rows and for the one about the
+	// release. It is not part of the report, which has the same in words.
+	Origin *RowOrigin `json:"-"`
+}
+
+// RowOrigin says which statement of a feed a finding rests on, for a caller
+// that follows findings from scan to scan.
+type RowOrigin struct {
+	// ApprovedBy is who approved the batch of the rows, "" for nobody.
+	ApprovedBy string
+	// Digest changes when a statement behind the finding does: another fixed
+	// version, or one more package. It stays when only other rows of the file
+	// changed.
+	Digest string
+	// Row is the statement about the first package, also when the feed names
+	// the package and has no answer. MatchedRow is nil then. For the finding
+	// about the release it has the release and no package.
+	Row *Row
 }
 
 // FindingKind says what a finding comes from.
@@ -90,6 +111,9 @@ const (
 // PlatformEOLID is the id of the finding for a release that gets no security
 // fixes any more.
 const PlatformEOLID = "PLATFORM-EOL"
+
+// PlatformEOLTitle is its title. The first note names the system and the day.
+const PlatformEOLTitle = "This release gets no security fixes for everybody any more"
 
 // AffectedPackage is one package that has to be updated for a finding to go
 // away.
@@ -111,6 +135,11 @@ type AffectedPackage struct {
 	// Subscription names the paid service that publishes the fixed version.
 	// Empty when everybody gets it.
 	Subscription string `json:"subscription,omitempty"`
+	// InstalledIsHigher is true when the installed version sorts above
+	// FixedVersion and does not have the fix all the same: that one is for
+	// subscribers, and the installed one came out for everybody. Whoever compares
+	// the two versions would take the finding for a mistake.
+	InstalledIsHigher bool `json:"installed_is_higher,omitempty"`
 }
 
 // Exploited is an entry of the CISA catalogue of known exploited
@@ -279,7 +308,8 @@ type SkippedLine struct {
 }
 
 // NotChecked is an installed package that could not be compared with the row
-// data.
+// data. The names "running kernel" and RunningContainers stand for something that
+// is no package.
 type NotChecked struct {
 	Package string `json:"package"`
 	Reason  string `json:"reason"`
@@ -362,16 +392,23 @@ type TargetReport struct {
 	// RowData is nil for http targets, for targets that were not scanned and
 	// in reports of schema version 1.0.
 	RowData *RowData `json:"row_data,omitempty"`
+	// Containers says which containers were noticed on the target. Nobody
+	// looked into them: when there are some, or when that is not known,
+	// RowData.NotChecked and Incomplete say so. Nil for targets that do not run,
+	// for http targets, for targets that were not scanned and in reports of
+	// older engines.
+	Containers *Containers `json:"containers,omitempty"`
 	// Incomplete says in sentences why the version checks of this target do
 	// not cover everything: no row data for the release, an old copy of it,
-	// a package that could not be compared, a release without support. A
-	// target with an entry here is never a clean one.
+	// a package that could not be compared, a release without support,
+	// containers that were not looked into, a web server that does not say which
+	// version it runs. A target with an entry here is never a clean one.
 	Incomplete []string `json:"incomplete,omitempty"`
 	// DetectionsEvaluated is the number of detections that produced a
 	// result on this target.
 	DetectionsEvaluated int `json:"detections_evaluated"`
 	// DetectionsFailed lists detections whose evaluation returned an error
-	// on this target.
+	// on this target, and those whose probe read no version there.
 	DetectionsFailed []SkippedDetection `json:"detections_failed"`
 	// DetectionsWithoutProbe is set for http targets only: the number of
 	// loaded detections that carry no probe and so were not run there.
@@ -388,8 +425,8 @@ type Summary struct {
 
 // ReportSchemaVersion is the schema_version of the reports this engine
 // writes. Version 1.1 added kind, review, exploited and affected to findings,
-// bundles to the content block, and row_data and incomplete to targets. A
-// report of version 1.0 has none of them and is still valid.
+// bundles to the content block, and row_data, containers and incomplete to
+// targets. A report of version 1.0 has none of them and is still valid.
 const ReportSchemaVersion = "1.1"
 
 // reportSchema10 is the version before that.
@@ -434,6 +471,9 @@ func (r *Report) Normalize() {
 		}
 		if t.FactsSummary != nil && t.FactsSummary.Facts == nil {
 			t.FactsSummary.Facts = []string{}
+		}
+		if t.Containers != nil && t.Containers.Engines == nil {
+			t.Containers.Engines = []ContainerEngine{}
 		}
 		if t.RowData != nil && t.RowData.Files == nil {
 			t.RowData.Files = []string{}

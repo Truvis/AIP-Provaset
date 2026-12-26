@@ -50,10 +50,26 @@ type KernelFact struct {
 	// NewerInstalled is true when a newer kernel of the same kind is
 	// installed and will run after a restart.
 	NewerInstalled *bool `json:"newer_installed,omitempty"`
+	// Installed is every kernel image of an rpm system. rpm keeps several builds
+	// under one name, and the package list has one of them.
+	Installed []KernelImage `json:"installed,omitempty"`
+	// LivePatches are the names of the patches that are loaded into the kernel
+	// while it runs. What they fix is not known.
+	LivePatches []string `json:"live_patches,omitempty"`
 	// Args holds the boot arguments of KernelArgs that are set, with "_" for
 	// "-" in the name. Values are split at commas. A name that is given
 	// several times keeps all its values.
 	Args map[string][]string `json:"args,omitzero"`
+}
+
+// KernelImage is one installed package that holds a kernel.
+type KernelImage struct {
+	Package string `json:"package"`
+	Version string `json:"version"`
+	// Source and Vendor are as PkgFact has them. Two builds under one name can have
+	// two sources: until 9.2 the realtime kernel of Red Hat had one of its own.
+	Source string `json:"source,omitempty"`
+	Vendor string `json:"vendor,omitempty"`
 }
 
 // KmodFact is the state of one kernel module. A nil field is unknown.
@@ -143,6 +159,11 @@ func (f *Facts) settingGroups() []Settings {
 			out = append(out, s.Settings)
 		}
 	}
+	for _, list := range f.Instances {
+		for _, i := range list {
+			out = append(out, i.Settings)
+		}
+	}
 	return out
 }
 
@@ -175,6 +196,8 @@ const (
 	DirectivesRedis   = "redis"   // redis.conf and valkey.conf
 	DirectivesPostfix = "postfix" // main.cf
 	DirectivesSquid   = "squid"   // squid.conf
+	// DirectivesMiniserv is miniserv.conf of Webmin and Usermin.
+	DirectivesMiniserv = "miniserv"
 
 	XMLTomcatServer = "tomcat-server" // server.xml
 	XMLTomcatWeb    = "tomcat-web"    // web.xml
@@ -193,7 +216,7 @@ func FormatsOf(fact string) []string {
 	case FactIni:
 		return []string{IniSamba, IniGrafana, IniAirflow}
 	case FactDirectives:
-		return []string{DirectivesRedis, DirectivesPostfix, DirectivesSquid}
+		return []string{DirectivesRedis, DirectivesPostfix, DirectivesSquid, DirectivesMiniserv}
 	case FactXMLConf:
 		return []string{XMLTomcatServer, XMLTomcatWeb, XMLImageMagick, XMLActiveMQ}
 	case FactJSONConf:
@@ -284,6 +307,8 @@ func (k *KeyList) UnmarshalJSON(data []byte) error {
 var (
 	iniKeyRE    = regexp.MustCompile(`^(\*|[A-Za-z0-9_][A-Za-z0-9_.@:+ -]*)/[A-Za-z0-9_][A-Za-z0-9_.@:+ -]*$`)
 	wordKeyRE   = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.@:+-]*$`)
+	sshdKeyRE   = regexp.MustCompile(`^[a-z0-9]{1,64}$`)
+	nginxKeyRE  = regexp.MustCompile(`^[a-z0-9_]{1,64}$`)
 	httpdKeyRE  = regexp.MustCompile(`^[a-z0-9_]{1,64}$`)
 	phpKeyRE    = regexp.MustCompile(`^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)*$`)
 	treeKeyRE   = regexp.MustCompile(`^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$`)
@@ -379,6 +404,10 @@ func validateKeys(r FactRequest) error {
 func validateKey(fact, format, key string) error {
 	ok, form := false, ""
 	switch fact {
+	case FactSSHD:
+		ok, form = sshdKeyRE.MatchString(key), "a keyword of sshd_config in lower case"
+	case FactNginx:
+		ok, form = nginxKeyRE.MatchString(key), "the name of a directive"
 	case FactIni:
 		ok, form = iniKeyRE.MatchString(key), `"section/key", with "*" for every section`
 	case FactDirectives:

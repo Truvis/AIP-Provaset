@@ -16,8 +16,8 @@ const (
 	noteInsecureTLS = "The TLS certificate of the target was not verified (lab option)."
 )
 
-// hit is one probe that matched and, when it has an affected range, whose
-// version is inside the range.
+// hit is what one probe read from a header: a match, with a version inside
+// the affected range when the probe has one, or a version outside of it.
 type hit struct {
 	probe   *model.Probe
 	header  string // canonical header name
@@ -28,12 +28,27 @@ type hit struct {
 	stopped string // why a redirect was not followed, or empty
 }
 
-// match decides one probe from its response. It returns nil when the header
-// is absent, does not match, or carries a version outside the affected
-// range. It returns an error that wraps ErrInconclusive when the header
-// matched and the version could not be compared: that is not a miss and must
-// not look like one.
-func (r *runner) match(pl plan, resp *response) (*hit, error) {
+// evidence are the observations behind a hit.
+func (h hit) evidence() []model.FactValue {
+	prefix := "probe." + h.probe.ID
+	out := []model.FactValue{
+		{Path: prefix + ".url", Value: h.probe.Request.Method + " " + h.url},
+		{Path: prefix + ".status", Value: h.status},
+		{Path: prefix + ".header." + h.header, Value: h.value},
+	}
+	if h.version != "" {
+		out = append(out, model.FactValue{Path: prefix + ".version", Value: h.version})
+	}
+	return out
+}
+
+// match decides one probe from its response. It returns a hit in in when the
+// probe matched, and one in out when the header carries a version outside the
+// affected range. Both are nil when the header is absent or does not match.
+// It returns an error that wraps ErrInconclusive when the header matched and
+// the version could not be compared: that is not a miss and must not look
+// like one.
+func (r *runner) match(pl plan, resp *response) (in, out *hit, err error) {
 	p := pl.probe
 	var inconclusive error
 	for _, value := range resp.header.Values(pl.header) {
@@ -49,19 +64,7 @@ func (r *runner) match(pl plan, resp *response) (*hit, error) {
 		if g := p.Match.VersionGroup; g > 0 && g < len(m) {
 			version = m[g]
 		}
-		if p.Affected != nil {
-			in, err := r.inRange(p.Affected, version)
-			if err != nil {
-				if inconclusive == nil {
-					inconclusive = err
-				}
-				continue
-			}
-			if !in {
-				continue
-			}
-		}
-		return &hit{
+		found := &hit{
 			probe:   p,
 			header:  pl.header,
 			value:   printable(value, MaxEvidenceLen),
@@ -69,9 +72,28 @@ func (r *runner) match(pl plan, resp *response) (*hit, error) {
 			status:  resp.status,
 			url:     printable(resp.finalURL, 512),
 			stopped: resp.trace.stopped,
-		}, nil
+		}
+		if p.Affected != nil {
+			inside, err := r.inRange(p.Affected, version)
+			if err != nil {
+				if inconclusive == nil {
+					inconclusive = err
+				}
+				continue
+			}
+			if !inside {
+				if out == nil {
+					out = found
+				}
+				continue
+			}
+		}
+		return found, nil, nil
 	}
-	return nil, inconclusive
+	if inconclusive != nil {
+		return nil, nil, inconclusive
+	}
+	return nil, out, nil
 }
 
 // inRange reports whether introduced <= version < fixed. An empty bound is
@@ -140,15 +162,7 @@ func (r *runner) finding(det *model.Detection, hits []hit) model.Finding {
 		notes = append(notes, noteInsecureTLS)
 	}
 	for _, h := range hits {
-		prefix := "probe." + h.probe.ID
-		f.Evidence = append(f.Evidence,
-			model.FactValue{Path: prefix + ".url", Value: h.probe.Request.Method + " " + h.url},
-			model.FactValue{Path: prefix + ".status", Value: h.status},
-			model.FactValue{Path: prefix + ".header." + h.header, Value: h.value},
-		)
-		if h.version != "" {
-			f.Evidence = append(f.Evidence, model.FactValue{Path: prefix + ".version", Value: h.version})
-		}
+		f.Evidence = append(f.Evidence, h.evidence()...)
 		if h.probe.Affected != nil && f.InstalledVersion == "" {
 			f.InstalledVersion = h.version
 			f.FixedVersion = h.probe.Affected.Fixed

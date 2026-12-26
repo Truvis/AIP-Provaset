@@ -31,6 +31,7 @@ var sambaProgram = program{
 	names: []string{"smbd", "samba", "nmbd", "winbindd"},
 	units: []string{"smbd.service", "smb.service", "samba.service", "samba-ad-dc.service"},
 	vars:  []string{"SMB_CONF_PATH"},
+	known: []string{"samba", "smbd", "nmbd", "winbindd"},
 }
 
 // sambaSynonyms maps other names of a parameter to the one testparm prints.
@@ -55,9 +56,24 @@ var sambaSwitch = wordSet("yes", "no", "true", "false", "on", "off", "1", "0")
 
 func isSambaSwitch(v string) bool { return sambaSwitch[strings.ToLower(v)] }
 
+// sambaBlank is what Samba takes for white space: isspace() of the C library in
+// the C locale. A no-break space and the other spaces of Unicode are not among
+// them. Text that was copied from a page or a mail has them, and a name with
+// one in front of it is the name of no parameter.
+const sambaBlank = " \t\n\v\f\r"
+
+func sambaTrim(s string) string { return strings.Trim(s, sambaBlank) }
+
 // sambaName writes a parameter name without white space and in lower case,
 // which is how Samba compares names.
-func sambaName(s string) string { return strings.ToLower(strings.Join(strings.Fields(s), "")) }
+func sambaName(s string) string {
+	return strings.ToLower(strings.Map(func(r rune) rune {
+		if strings.ContainsRune(sambaBlank, r) {
+			return -1
+		}
+		return r
+	}, s))
+}
 
 // sambaParam returns the main name of a parameter and whether the given name
 // has the opposite sense.
@@ -183,6 +199,12 @@ func readSamba(ctx context.Context, c *collector, path string, keys []string) (*
 		}
 	}
 
+	return sambaSettings(ctx, c, path, keys, overridden)
+}
+
+// sambaSettings reads one smb.conf. overridden holds the parameters that the
+// command line sets, with who sets them.
+func sambaSettings(ctx context.Context, c *collector, path string, keys []string, overridden map[string]string) (*confAnswer, error) {
 	global := &sambaService{name: "global", explicit: map[string]string{}, colon: map[string]string{}}
 	p := &sambaParser{c: c, services: []*sambaService{global}, byName: map[string]*sambaService{}, current: global, defaults: map[string][]sambaDefault{}}
 	if err := p.parseFile(ctx, path, 0); err != nil {
@@ -218,7 +240,7 @@ func readSamba(ctx context.Context, c *collector, path string, keys []string) (*
 		}
 		for i, s := range p.services {
 			isGlobal := i == 0
-			if section != "*" && !(strings.ToLower(strings.TrimSpace(s.name)) == wanted || isGlobal && isSambaGlobal(wanted)) {
+			if section != "*" && !(strings.ToLower(s.name) == wanted || isGlobal && isSambaGlobal(wanted)) {
 				continue
 			}
 			value, set := p.lookup(s, param)
@@ -229,17 +251,19 @@ func readSamba(ctx context.Context, c *collector, path string, keys []string) (*
 			if !set {
 				continue
 			}
-			if oddSwitch(value, isSambaSwitch) {
-				out.setUnknown(key, "Samba does not accept its value as a switch")
+			printed, taken := sambaValue(param, value)
+			if oddSwitch(value, isSambaSwitch) && sambaChoices[param] == nil || !taken {
+				out.setUnknown(key, "its value is not one that Samba is known to take")
 				break
 			}
+			value = printed
 			if inverse {
 				if value, set = invertSwitch(value); !set {
 					out.setUnknown(key, "its value is not a switch")
 					break
 				}
 			}
-			out.add(key, model.Setting{Value: value, Args: sambaList(value), Context: strings.TrimSpace(s.name), Block: i + 1})
+			out.add(key, model.Setting{Value: value, Args: sambaList(value), Context: s.name, Block: i + 1})
 		}
 	}
 	return out, nil
@@ -350,10 +374,10 @@ func (p *sambaParser) parseFile(ctx context.Context, file string, depth int) err
 		if !assigns {
 			continue // Samba skips a line without "="
 		}
-		if strings.TrimSpace(name) == "" {
+		if sambaTrim(name) == "" {
 			return fmt.Errorf("%s: a line has no parameter name, Samba does not load such a file: %w", file, errConfSyntax)
 		}
-		if err := p.parameter(ctx, name, strings.TrimSpace(value), depth); err != nil {
+		if err := p.parameter(ctx, name, sambaTrim(value), depth); err != nil {
 			return err
 		}
 	}
@@ -375,7 +399,7 @@ func sambaLines(text string) ([]string, error) {
 		if i = last; open {
 			return nil, fmt.Errorf("the last line is not complete, Samba does not load such a file: %w", errConfSyntax)
 		}
-		if line = strings.TrimSpace(line); line != "" {
+		if line = sambaTrim(line); line != "" {
 			out = append(out, line)
 		}
 	}
@@ -384,7 +408,7 @@ func sambaLines(text string) ([]string, error) {
 
 func (p *sambaParser) section(name string) error {
 	lower := strings.ToLower(name)
-	if isSambaGlobal(lower) {
+	if isSambaGlobal(sambaName(name)) { // [ Glo bal ] is [global] too, and [my share] is not [myshare]
 		p.current = p.services[0]
 		return nil
 	}
@@ -412,6 +436,10 @@ func (p *sambaParser) parameter(ctx context.Context, name, value string, depth i
 			return fmt.Errorf("the value of %q is not a switch, Samba does not load such a file: %w", printable(name, 60), errConfSyntax)
 		}
 		value = v
+	}
+	if _, ok := sambaValue(param, value); !ok && (sambaBools[param] || strings.ContainsAny(value, `#;"'`)) {
+		return fmt.Errorf("the value of %q is not one that Samba takes, for example because of a comment behind it. A new Samba does not load such a file, and an old one leaves the line out: %w",
+			printable(name, 60), errConfSyntax)
 	}
 	switch param {
 	case "include":

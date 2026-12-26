@@ -4,6 +4,10 @@
 #   scripts/update-content.sh            sign, check and load the detections
 #   scripts/update-content.sh --check    only check what the scanner would load
 #
+#   --version-data DIR   also take the version data in DIR, made by
+#                        get-version-data.sh, which calls this script
+#   --without-version-data   take the version data out again. Findings that rest
+#                        on it alone are then closed as "check gone"
 #   --check   check the signed copy in the data directory, from the signature to
 #             every single detection. Changes nothing. This is the way to see
 #             that content which somebody changed is refused
@@ -15,7 +19,10 @@
 # What happens: the files of content/detections are copied, every one is
 # checked by the scanner, the list is signed with a key that install.sh made on
 # this machine, and the scanner verifies the signature before it loads anything.
-# When one step fails, the scanner keeps the content it had.
+# With the same key a catalogue is signed. The web console sorts the detections
+# by product with it.
+# When one step fails, the scanner keeps the content it had. Version data from an
+# earlier get-version-data.sh stays in the content.
 #
 # The key is a development key. No person has reviewed the detections it signs,
 # and every report says so. Never give this content to a scanner of somebody
@@ -27,14 +34,19 @@ SCRIPTS_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 . "$SCRIPTS_DIR/lib/common.sh"
 
 check_only=no
+version_data=''
+drop=no
 while [ "$#" -gt 0 ]; do
     case $1 in
+        --version-data) option_value "$1" "$#"; version_data=$2; shift ;;
+        --without-version-data) drop=yes ;;
         --check) check_only=yes ;;
         -h | --help) help; exit 0 ;;
         *) usage_error "unknown option $1" ;;
     esac
     shift
 done
+[ -z "$version_data" ] || [ "$drop" = no ] || usage_error "--version-data and --without-version-data do not go together"
 refuse_sudo
 need_install
 
@@ -93,45 +105,104 @@ key_name=$(basename -- "$key" .private.json)
 
 step "Sign the detections with the development key $key_name"
 new_temp
-mkdir -p "$TEMP_DIR/content/detections" "$DATA_DIR/signing/content"
-# The version number and the list of withdrawn detections carry over from the
-# last signed list. It is kept apart from the copy that scanners read, so a
-# change to that copy cannot get into the next one.
-for file in index.json index.json.sig; do
-    [ ! -f "$DATA_DIR/signing/content/$file" ] || cp -- "$DATA_DIR/signing/content/$file" "$TEMP_DIR/content/$file"
+mkdir -p "$TEMP_DIR/content/detections" "$TEMP_DIR/catalogue" "$DATA_DIR/signing/content"
+# The version number, the list of withdrawn detections and the version data
+# carry over from the last signed list. It is kept apart from the copy that
+# scanners read, so a change to that copy cannot get into the next one.
+for part in index.json index.json.sig rows meta signals.json.gz; do
+    [ ! -e "$DATA_DIR/signing/content/$part" ] || cp -R -- "$DATA_DIR/signing/content/$part" "$TEMP_DIR/content/$part"
 done
 mkdir -p "$TEMP_DIR/content/keys"
 cp -- "$DATA_DIR/signing/$key_name.public.json" "$TEMP_DIR/content/keys/$key_name.json"
-cp -- "$PROJECT_DIR"/content/detections/*.json "$TEMP_DIR/content/detections/"
+find "$PROJECT_DIR/content/detections" -type f -name '*.json' -exec cp -- {} "$TEMP_DIR/content/detections/" \;
+# Lists that belong to the detections: until when releases get fixes, for example.
+for file in platforms.json taxonomy.yaml withdrawn.yaml; do
+    [ ! -f "$PROJECT_DIR/content/$file" ] || cp -- "$PROJECT_DIR/content/$file" "$TEMP_DIR/content/$file"
+done
+set --
+if [ "$drop" = yes ]; then
+    for file in "$TEMP_DIR"/content/rows/*.gz "$TEMP_DIR"/content/meta/*.gz "$TEMP_DIR/content/signals.json.gz"; do
+        [ ! -f "$file" ] || set -- "$@" --drop-bundle "${file#"$TEMP_DIR/content/"}"
+    done
+fi
+bundles='type=tmpfs,target=/bundles'
+if [ -n "$version_data" ]; then
+    [ -s "$version_data/manifest.json" ] || fail "There is no version data in $version_data." "Run scripts/get-version-data.sh."
+    bundles="type=bind,source=$version_data,target=/bundles,readonly"
+    set -- --bundles /bundles
+fi
 give_to_scanner "$TEMP_DIR"
 if ! contained --network none --user "$user" \
     --mount "type=bind,source=$TEMP_DIR/content,target=/content" \
     --mount "type=bind,source=$key,target=/signing-key.json,readonly" \
+    --mount "$bundles" \
     "$TOOLS_IMAGE" python3 -m provaforge.cli release --content /content --key-file /signing-key.json \
-    --require-provaset --allow-unreviewed --expires-days "$CONTENT_DAYS" >"$TEMP_DIR/release.log" 2>&1; then
+    --require-provaset --allow-unreviewed --expires-days "$CONTENT_DAYS" "$@" >"$TEMP_DIR/release.log" 2>&1; then
     plain <"$TEMP_DIR/release.log" | sed 's/^/  /'
     note_run "signing failed"
     fail "The detections were not signed, for the reason above." "The scanner keeps the content it had before."
 fi
 count=$(find "$TEMP_DIR/content/detections" -name '*.json' | wc -l)
 say "  $count detections checked and signed. No person has reviewed them yet, so every report says so."
+releases=$(find "$TEMP_DIR/content/rows" -name '*.jsonl.gz' 2>/dev/null | wc -l)
+[ "$releases" -eq 0 ] || say "  Version data ($releases files) is in it. Nobody has approved it, and every report says so."
+
+# The catalogue belongs to exactly this list. From it the console knows the
+# product group, the products and the labels of each detection. No verdict
+# depends on it, so without one the content is as good as with one.
+catalogue=yes
+if ! contained --network none --user "$user" \
+    --mount "type=bind,source=$TEMP_DIR/content,target=/content,readonly" \
+    --mount "type=bind,source=$TEMP_DIR/catalogue,target=/catalogue" \
+    --mount "type=bind,source=$key,target=/signing-key.json,readonly" \
+    "$TOOLS_IMAGE" python3 -m provaforge.cli catalogue --content /content --index /content --key-file /signing-key.json \
+    --out /catalogue >"$TEMP_DIR/catalogue.log" 2>&1 ||
+    [ ! -s "$TEMP_DIR/catalogue/catalogue.json" ] || [ ! -s "$TEMP_DIR/catalogue/catalogue.json.sig" ]; then
+    catalogue=no
+    plain <"$TEMP_DIR/catalogue.log" | sed 's/^/  /'
+    warn "The catalogue could not be made. Scans are as good as before, and the web console shows no product groups for the detections."
+fi
 
 step "Check the signature and load the content"
 load "$TEMP_DIR/content" "$DATA_DIR/state" || explain "$?"
 
-# Publish the copy that the scanner in the background reads: the detections
-# first and the signature last.
+# Publish the copy that the scanner in the background and the console read: new
+# files first, then the list that names them, and the signature last. Whoever
+# reads in between sees files that do not fit the list, and keeps what it has.
 mkdir -p "$DATA_DIR/content/detections" "$DATA_DIR/content/keys"
+publish() { # publish <directory>: rows and titles, only what changed
+    for part in rows meta; do
+        [ ! -d "$TEMP_DIR/content/$part" ] || mkdir -p "$1/$part"
+        for file in "$TEMP_DIR/content/$part"/*.gz; do
+            [ ! -f "$file" ] || cmp -s -- "$file" "$1/$part/${file##*/}" || cp -- "$file" "$1/$part/"
+        done
+    done
+    [ ! -f "$TEMP_DIR/content/signals.json.gz" ] || cp -- "$TEMP_DIR/content/signals.json.gz" "$1/"
+}
+withdraw() { # withdraw <directory>: files that no list names any more
+    for file in "$1"/rows/*.gz "$1"/meta/*.gz "$1/signals.json.gz" "$1"/detections/*.json; do
+        [ ! -f "$file" ] || [ -e "$TEMP_DIR/content/${file#"$1/"}" ] || rm -f -- "$file"
+    done
+}
+publish "$DATA_DIR/signing/content"
 cp -- "$TEMP_DIR"/content/index.json "$TEMP_DIR"/content/index.json.sig "$DATA_DIR/signing/content/"
+withdraw "$DATA_DIR/signing/content"
+publish "$DATA_DIR/content"
 cp -- "$TEMP_DIR"/content/detections/*.json "$DATA_DIR/content/detections/"
-for file in "$DATA_DIR"/content/detections/*.json; do
-    [ -e "$TEMP_DIR/content/detections/${file##*/}" ] || rm -f -- "$file"
-done
 cp -- "$TEMP_DIR/content/keys/$key_name.json" "$DATA_DIR/content/keys/"
+if [ "$catalogue" = yes ]; then
+    cp -- "$TEMP_DIR/catalogue/catalogue.json" "$TEMP_DIR/catalogue/catalogue.json.sig" "$DATA_DIR/content/"
+else
+    rm -f -- "$DATA_DIR/content/catalogue.json" "$DATA_DIR/content/catalogue.json.sig" # the one there is of another list
+fi
 cp -- "$TEMP_DIR/content/index.json" "$DATA_DIR/content/"
 cp -- "$TEMP_DIR/content/index.json.sig" "$DATA_DIR/content/"
+withdraw "$DATA_DIR/content"
 note_run "signed and loaded $count detections"
 
 say ""
 say "Done. Scans use the new content from now on."
+if [ -e "$DATA_DIR/console/console.yaml" ]; then
+    say "The web console takes it within 70 minutes, or at once with \"Get new content now\" under Settings, Detection content."
+fi
 say "It is good for $CONTENT_DAYS days. After that, run this script again."

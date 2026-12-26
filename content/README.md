@@ -12,10 +12,10 @@ Three files are tier `T1`. That says one thing: the scanner gave the right verdi
 
 | File | Tier | What it shows |
 | --- | --- | --- |
-| `CVE-2024-6387.json` | T1 | OpenSSH sshd race. Exposure: an sshd server is enabled or running. Mitigation: `LoginGraceTime 0`, quoted from Ubuntu and Red Hat. Rows for a minor release stand before the row of the major release. |
-| `CVE-2024-47176.json` | T1 | cups-browsed. Exposure: the service is enabled, active or listening on UDP 631, and the browse protocols include `cups`. Shows a value match that follows how the daemon reads its file (case, commas, a second directive). |
-| `CVE-2021-23017.json` | T1 | nginx resolver. Distribution rows first, then a product row on the version nginx reports. Exposure: a `resolver` directive. One HTTP banner probe. |
-| `CVE-2022-41741.json` | T3 | nginx mp4 module (also CVE-2022-41742). Exposure: an `mp4` directive. No product row: the fix exists on two release branches, which needs two rows, and nobody has written them yet. |
+| `CVE-2024-6387.json` | T1 | OpenSSH sshd race. Exposure: an sshd server is enabled or running, under whatever name and from whatever unit, socket, cron line or script. Mitigation: `LoginGraceTime 0` for every server in use, quoted from Ubuntu and Red Hat. Rows for a minor release stand before the row of the major release. |
+| `CVE-2024-47176.json` | T1 | cups-browsed. Exposure: something listens on UDP 631, or the service is enabled or active and the browse protocols include `cups`. Shows a value match that follows how the daemon reads its file (case, commas, a second directive). |
+| `CVE-2021-23017.json` | T1 | nginx resolver. Distribution rows first, then a product row on the version nginx reports. Exposure: a `resolver` directive in the default file or in that of any nginx that runs or starts on its own. One HTTP banner probe. |
+| `CVE-2022-41741.json` | T3 | nginx mp4 module (also CVE-2022-41742). Exposure: an `mp4` directive, looked for in the same places. No product row: the fix exists on two release branches, which needs two rows, and nobody has written them yet. |
 | `CVE-2021-3156.json` | T2 | sudo. Version only. In the CISA KEV catalogue. |
 | `CVE-2023-4911.json` | T2 | glibc. Version only. In the CISA KEV catalogue. |
 | `CVE-2025-26465.json` | T3 | OpenSSH client option `VerifyHostKeyDNS`. The precondition is a per-user client setting that the fact catalogue cannot observe, so the usual verdict is `affected_exposure_unknown`. |
@@ -36,7 +36,7 @@ Three files are tier `T1`. That says one thing: the scanner gave the right verdi
 - Use `package_kind: source` when the feed is keyed on source packages. The evaluator then compares every installed binary package built from that source.
 - **Among rows for one package the first match decides, so order matters.** A row for one minor release (`release: "9.2"`) goes before the row for the major release (`release: "9"`). Red Hat publishes separate fixes for its extended update streams, and a host on such a stream is fixed at a lower version than the main stream. Rows for different packages do not hide each other: every one is decided and the worst answer counts.
 - **Give a source row its `binaries` when you know which packages carry the flaw.** `CVE-2023-4911.json` does: the flaw is in the dynamic loader, which Debian and Ubuntu ship in `libc6`. Without the list an empty transitional package from an older release, such as `multiarch-support`, keeps a patched host exposed. A missing name hides a finding, so leave the field out when in doubt.
-- **A package name can belong to someone else.** nginx.org publishes packages called `nginx` for Debian and Ubuntu. They sort above the distribution's backported fix while still being affected upstream, so a row keyed on the source package `nginx` would report them as fixed. The nginx detections key their Debian and Ubuntu rows on the binary package `nginx-common`, which only the distribution builds, and leave everything else to the product row. Check for this before you add a row for any software that has a popular third-party repository.
+- **A package name can belong to someone else.** nginx.org publishes packages called `nginx` for Debian and Ubuntu. They sort above the distribution's backported fix while still being affected upstream. The scanner recognises such builds by their version or vendor and does not call them fixed (`docs/SPEC.md` section 5.2), but it cannot say more than `version_unknown` about them without a product row. The nginx detections key their Debian and Ubuntu rows on the binary package `nginx-common`, which only the distribution builds, and leave everything else to the product row. Check for this before you add a row for any software that has a popular third-party repository.
 - A release that the feed marks as never affected gets a row with status `not_affected`. A release the feed does not mention gets no row. The scanner then reports `version_unknown` there, which is true. Do not invent a row to make that verdict go away.
 - A product row (`ecosystem: product`) has one range. When a fix exists on two release branches, write one row per branch. The product is affected when it is in any of the ranges.
 - When a vendor states a limit in prose that the feed does not carry (for example "8.4 and older are not affected"), do not turn the prose into a version bound. Say in the summary what the row gets wrong.
@@ -89,6 +89,8 @@ What a person does is approve a batch. `docs/RUNBOOK.md` section 3.4 has the ste
 | `meta/*` | Red Hat VEX, then CVE descriptions from Debian's tracker | CC BY 4.0, CVE Terms of Use |
 | `signals.json.gz` | CISA KEV | CC0 1.0 ([license.txt](https://www.cisa.gov/sites/default/files/licenses/kev/license.txt)) |
 
+The `published` lists of Debian and Ubuntu hold a few hundred version numbers that no feed names (`docs/SPEC.md` section 7.1). They were read from Debian's archive and package tracker, the archive of Ubuntu and Launchpad. These state no terms for the names and version numbers of their packages.
+
 Each file holds one feed and names its terms, so a feed is taken out by taking its files out of the index (`provaforge release --drop-bundle`). The titles are the exception: they draw on two feeds. `provaforge bundle --meta-from redhat` makes them without Debian.
 
 ## The platform table
@@ -137,7 +139,7 @@ Rows
 - [ ] I opened each `source.url` and the package, release, fixed version and status in the row are what the feed says today.
 - [ ] No version came from memory, a blog or a model.
 - [ ] Rows for a minor release stand before the row for its major release.
-- [ ] I checked whether a third-party repository ships a package of the same name, and the rows cannot mistake it for the distribution's package.
+- [ ] I checked whether a third-party repository ships a package of the same name, and a test shows what the detection answers for it.
 - [ ] Each row has a licence note that matches what the source states.
 - [ ] A `not_affected` row is backed by the feed, not by the absence of an entry. Debian's word `unimportant` counts as such a statement.
 - [ ] A row for a RHEL module stream has `module`, and names the package with the flaw and not a sibling that the advisory lists because the module ships as a whole.
@@ -170,8 +172,9 @@ Tests and metadata
 - **Releases newer than a fix have no rows when the feed does not list them.** `CVE-2021-3156.json` reports `version_unknown` on Ubuntu 22.04 and later, because Ubuntu's data for that CVE lists only releases up to 20.10.
 - **The samples have no rows for RHEL module streams.** nginx on RHEL 8 comes as module streams. A row can name a stream since `module` exists, and `provaforge` writes such rows from Red Hat's VEX documents. The samples were written before. For them the scanner answers `version_unknown` on a module build, unless a product row shows that its upstream version is not affected or a bundle has a row for the stream. `CVE-2022-41741.json` has no RHEL rows.
 - **A lower bound stated only in prose is missing.** `CVE-2023-4911.json` also flags glibc builds of RHEL 8.4 and older, which Red Hat says are not affected.
-- **Same-named third-party packages** are handled for nginx only. The sudo project offers prebuilt packages of its own; a host that runs one under the name `sudo` is compared against the distribution's fixed version.
+- **Same-named third-party packages** have a product row for nginx only. The sudo project offers prebuilt packages of its own. A host that runs one gets `version_unknown` when the version or the vendor shows it, and is compared against the distribution's fixed version when neither does.
 - **The cups-browsed source package builds more than the daemon.** A host that has only its filter libraries is version-affected. Live, the condition is false there. Offline it is unknown.
-- **`CVE-2024-47176.json` reads one configuration file.** An option given on the cups-browsed command line is not seen, and where both `BrowseProtocols` and `BrowseRemoteProtocols` are set the detection reports exposed if either includes `cups`, whichever comes last in the file.
-- **`CVE-2024-6387.json` knows four unit names** (`ssh.service`, `sshd.service`, `ssh.socket`, `sshd.socket`) and the process name `sshd`. A server that is started by a unit with another name and is not running at scan time gives false on a live scan and unknown offline.
+- **`CVE-2024-47176.json` reads one configuration file.** That the daemon can run with another one (`-c`) or with an older state of it shows only in the open UDP port 631, so "not exposed" needs a live scan. A daemon with a file of its own that is set up to start and does not run is not seen. Where both `BrowseProtocols` and `BrowseRemoteProtocols` are set the detection reports exposed if either includes `cups`, whichever comes last in the file.
+- **`CVE-2024-6387.json` says "not exposed" only on a live scan.** Offline nobody knows which servers run. A server that is off is then `affected_exposure_unknown`, and one with `LoginGraceTime 0` in its file is `exposed`, with a note that the mitigation could not be checked. Without root the list of servers can be incomplete, with the same result.
+- **`CVE-2021-23017.json` and `CVE-2022-41741.json` say "not exposed" only on a live scan.** Offline a file without the directive gives `affected_exposure_unknown`, because a second nginx with another file may run. A live nginx whose file was changed without a reload that the scanner can see is unknown too.
 - **The nginx banner probe cannot see a backport.** A Debian 11 host with the fixed package answers `nginx/1.18.0` and the probe reports `potential`. That is by design: a probe may add a finding and never clears one.

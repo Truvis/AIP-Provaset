@@ -29,6 +29,7 @@ type fakeCmd struct {
 // tree, plus an overlay for runtime files such as /proc/sys. A command that
 // was not recorded does not exist on the target.
 type fakeTransport struct {
+	dir string // the tree, when liveTree made it
 	*rootfsTransport
 	kind    string
 	id      string
@@ -37,6 +38,7 @@ type fakeTransport struct {
 	overlay map[string]string
 	fail    map[string]error // path -> error for ReadFile, Stat and ReadDir
 	calls   []string
+	ctimes  map[string]int64 // path -> time of the last change, if not that of the content
 }
 
 func (f *fakeTransport) Kind() string { return f.kind }
@@ -97,7 +99,38 @@ func (f *fakeTransport) ReadDir(ctx context.Context, p string) ([]DirEntry, erro
 	if err, ok := f.fail[p]; ok {
 		return nil, err
 	}
-	return f.rootfsTransport.ReadDir(ctx, p)
+	entries, err := f.rootfsTransport.ReadDir(ctx, p)
+	if !isNotExist(err) || !strings.HasPrefix(p, "/sys/") {
+		return entries, err
+	}
+	seen := map[string]bool{}
+	for name := range f.overlay {
+		if rest, ok := strings.CutPrefix(name, strings.TrimSuffix(p, "/")+"/"); ok {
+			first, _, isDir := strings.Cut(rest, "/")
+			if !seen[first] {
+				seen[first] = true
+				entries = append(entries, DirEntry{Name: first, IsDir: isDir})
+			}
+		}
+	}
+	if len(entries) == 0 {
+		return nil, err
+	}
+	return entries, nil
+}
+
+// identify gives every file the time of its last change that a test has set for
+// its content. The time of the kernel cannot be set. ctimes holds the others.
+func (f *fakeTransport) identify(ctx context.Context, paths []string) map[string]fileID {
+	out := f.rootfsTransport.identify(ctx, paths)
+	for p, id := range out {
+		id.ctime = id.mtime
+		if at, ok := f.ctimes[p]; ok {
+			id.ctime = at
+		}
+		out[p] = id
+	}
+	return out
 }
 
 func (f *fakeTransport) resolvePath(ctx context.Context, p string) (string, error) {
@@ -155,6 +188,7 @@ func liveTree(t *testing.T, dir string, cmds map[string]fakeCmd) *fakeTransport 
 	}
 	return &fakeTransport{
 		rootfsTransport: openTree(t, dir),
+		dir:             dir,
 		kind:            model.TransportSSH,
 		id:              "host1",
 		live:            true,
@@ -206,7 +240,11 @@ func writeTree(t *testing.T, files map[string]string) string {
 			}
 			continue
 		}
-		if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+		mode := os.FileMode(0o644)
+		if strings.HasPrefix(content, "#!") && !strings.HasPrefix(content, "#!/bin/sh\n# not executable\n") {
+			mode = 0o755
+		}
+		if err := os.WriteFile(full, []byte(content), mode); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -339,6 +377,33 @@ func checkAccounted(t *testing.T, facts *model.Facts, reqs []model.FactRequest) 
 				for _, key := range r.Keys.List() {
 					_, has := h.Directives[key]
 					exactlyOne(model.UnknownHTTPDDirective(key), has)
+				}
+			}
+		case model.FactInstances:
+			list, ok := facts.Instances[r.Name]
+			exactlyOne(model.UnknownInstances(r.Name), ok)
+			for _, i := range list {
+				part := func(name string, collected bool) {
+					t.Helper()
+					if unknown := i.WhyUnknown(name) != ""; unknown == collected {
+						t.Errorf("%s of %s %q: collected %v, unknown %v", name, r.Name, i.Name, collected, unknown)
+					}
+				}
+				part(model.InstanceEnabled, i.Enabled != nil)
+				part(model.InstanceRunning, i.Running != nil)
+				part(model.InstanceReplaced, i.Replaced != nil)
+				part(model.InstanceExe, i.Exe != "")
+				part(model.InstanceArgs, i.Args != nil)
+				part(model.InstanceConfig, i.Config != nil)
+				part(model.InstanceListen, i.Listen != nil)
+				if r.Keys != "" {
+					part(model.InstanceSettings, i.Settings != nil)
+				}
+				for _, key := range r.Keys.List() {
+					if i.Settings != nil {
+						_, has := i.Settings[key]
+						part(model.InstanceSetting(key), has)
+					}
 				}
 			}
 		case model.FactPHP:

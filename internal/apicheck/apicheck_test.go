@@ -12,6 +12,7 @@ import (
 	"provaset/internal/eval"
 	"provaset/internal/kernels"
 	"provaset/internal/model"
+	"provaset/internal/origin"
 	"provaset/internal/probe"
 	"provaset/internal/report"
 	"provaset/internal/rows"
@@ -27,8 +28,6 @@ var (
 	_ func(scheme, a, b string) (int, error) = vercmp.Compare
 	_ model.CompareFunc                      = vercmp.Compare
 	_ func() []string                        = vercmp.Schemes
-	_ func(release, version string) bool     = vercmp.LaterMinor
-	_ func(version string) bool              = vercmp.Backport
 
 	// eval
 	_ func(*model.Detection, *model.Facts, eval.Options) (*model.Finding, error)                  = eval.Evaluate
@@ -36,8 +35,20 @@ var (
 	_ func([]byte) (*model.Detection, []model.Issue)                                              = eval.Lint
 	_ func(*model.Detection) []model.TestResult                                                   = eval.RunTests
 	_ func(*model.Detection, *model.Facts, eval.Options) []model.FactRequest                      = eval.Need
-	_ func(*model.Detection, *model.Facts) map[string]bool                                        = eval.Decides
-	_                                                                                             = eval.Options{Strict: true, ContentExpired: true, Compare: vercmp.Compare}
+	_ func(*model.Detection, *model.Facts, eval.Options) map[string]bool                          = eval.Decides
+	_ func(*model.Detection, *model.Facts, eval.Options) []eval.Orphan                            = eval.Orphans
+	_                                                                                             = eval.Options{Strict: true, ContentExpired: true, Compare: vercmp.Compare, Feeds: (*rows.Data)(nil)}
+
+	// origin
+	_ func(origin.World, origin.Package, string, origin.Claim, []origin.Claim) origin.Answer = origin.World.Judge
+	_ func(origin.World, origin.Package, string, origin.Release) origin.Origin               = origin.World.Origin
+	_ func(origin.World, origin.Package, origin.Claim, origin.Origin) bool                   = origin.World.Holds
+	_ func(model.Ecosystem, string, model.PkgFact) origin.Package                            = origin.Of
+	_ func(model.PkgFact) string                                                             = origin.Upstream
+	_ func(string) string                                                                    = origin.WithoutBackport
+	_ func(a, b string) bool                                                                 = origin.Later
+	_ func(string) bool                                                                      = origin.Developing
+	_ func(distro, release string) string                                                    = origin.Title
 
 	// collect
 	_ func(string, collect.OpenOptions) (collect.Transport, error)                                      = collect.Open
@@ -57,19 +68,24 @@ var (
 	_ func(collect.Transport) error                                                                     = collect.Transport.Close
 
 	// content
-	_ func(context.Context, content.PullOptions) (*content.Set, error)             = content.Pull
-	_ func(string) (*content.Set, error)                                           = content.LoadActive
-	_ func(string, bool) (*content.Set, error)                                     = content.LoadDir
-	_ func(string, string) (*content.Set, error)                                   = content.LoadDirTrusted
-	_ func(string) error                                                           = content.CheckSource
-	_ func(string) (*content.State, error)                                         = content.Status
-	_ func(string) ([]model.PublicKey, error)                                      = content.LoadTrust
-	_ func([]byte, model.PrivateKey) (model.Signature, error)                      = content.SignIndex
-	_ func(indexBytes, sigBytes []byte, trusted []model.PublicKey) (string, error) = content.VerifyIndex
-	_ func(*content.Set, time.Time) model.ContentInfo                              = (*content.Set).Info
-	_ func(*content.Set, content.Validator) error                                  = (*content.Set).Revalidate
-	_ func(*content.Set, time.Time, time.Duration) error                           = (*content.Set).CheckAge
-	_ func(*content.Set) bool                                                      = (*content.Set).Empty
+	_ func(context.Context, content.PullOptions, *content.Set) (*content.Catalogue, error) = content.PullCatalogue
+	_ func(string, string, *content.Set) (*content.Catalogue, error)                       = content.LoadCatalogue
+	_ func(*rows.Data, *rows.HostResult, rows.Question) rows.Answer                        = (*rows.Data).Answer
+	_ func(*rows.Data) *rows.Listing                                                       = (*rows.Data).Listing
+	_ func(*rows.Data, string) []rows.Statement                                            = (*rows.Data).Statements
+	_ func(context.Context, content.PullOptions) (*content.Set, error)                     = content.Pull
+	_ func(string) (*content.Set, error)                                                   = content.LoadActive
+	_ func(string, bool) (*content.Set, error)                                             = content.LoadDir
+	_ func(string, string) (*content.Set, error)                                           = content.LoadDirTrusted
+	_ func(string) error                                                                   = content.CheckSource
+	_ func(string) (*content.State, error)                                                 = content.Status
+	_ func(string) ([]model.PublicKey, error)                                              = content.LoadTrust
+	_ func([]byte, model.PrivateKey) (model.Signature, error)                              = content.SignIndex
+	_ func(indexBytes, sigBytes []byte, trusted []model.PublicKey) (string, error)         = content.VerifyIndex
+	_ func(*content.Set, time.Time) model.ContentInfo                                      = (*content.Set).Info
+	_ func(*content.Set, content.Validator) error                                          = (*content.Set).Revalidate
+	_ func(*content.Set, time.Time, time.Duration) error                                   = (*content.Set).CheckAge
+	_ func(*content.Set) bool                                                              = (*content.Set).Empty
 
 	// The injected functions fit without an adapter.
 	_ content.Validator  = eval.Lint
@@ -100,7 +116,9 @@ var (
 	_ func(*rows.Data, *model.OSFact) bool                                       = (*rows.Data).Covers
 	_ func(*rows.Data, *model.OSFact) bool                                       = (*rows.Data).Complete
 	_ func(*rows.Data, string) (rows.KEV, bool)                                  = (*rows.Data).KEV
-	_ func(*rows.Data, *model.Finding)                                           = (*rows.Data).Mark
+	_ func(*rows.Data, *model.Finding, string)                                   = (*rows.Data).Mark
+	_ func(*rows.Data, string, string) []origin.Release                          = (*rows.Data).Known
+	_ func(*rows.Data, string, string, origin.Package, string) []origin.Claim    = (*rows.Data).Claims
 	_ func(*rows.Data, *model.OSFact) (model.PlatformSupport, bool)              = (*rows.Data).Support
 	_ func(model.PlatformSupport, time.Time) bool                                = rows.Ended
 	_ func(*rows.Data, *model.Facts, time.Time) *model.Finding                   = (*rows.Data).PlatformFinding
@@ -123,6 +141,15 @@ var (
 	_ func(kernels.Current) string                                               = kernels.ForeignNote
 	_ func(kernels.Current) string                                               = kernels.BuildNote
 	_ func(*model.Facts, string, int) string                                     = kernels.Note
+	_ func(string) string                                                        = kernels.Waiting
+	_ func(*model.Facts) (kernels.Build, bool)                                   = kernels.Running
+	_ func(*model.Facts) *model.KernelImage                                      = kernels.Next
+	_ func(*model.Facts) (*model.Facts, *model.KernelImage)                      = kernels.AfterRestart
+	_ func(string, string) (string, bool)                                        = kernels.Rebuilt
+	_ func(string, map[string]string) []string                                   = kernels.ToUpgrade
+	_ func(string) bool                                                          = kernels.Brings
+	_ func(string) bool                                                          = kernels.Named
+	_ func(string, string, string, string, []string) string                      = kernels.Missing
 
 	// scan
 	_ func(context.Context, *content.Set, []string, scan.Options) (*model.Report, error)    = scan.Run

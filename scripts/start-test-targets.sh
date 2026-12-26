@@ -17,6 +17,14 @@
 #   --new-host-key   gives ssh-vuln a new host key, as after a new
 #                    installation. The next scan has to refuse it
 #
+# For the web console:
+#
+#   --console-key "KEY"   lets the key of the console in as well, on every target
+#                         with an SSH server, now and after later starts. KEY is
+#                         the public half, as Settings, SSH keys, your key shows
+#                         it. Also shows the fingerprints that the console asks
+#                         you to compare
+#
 #   --yes            answer yes to the question at the beginning
 #   --help           this text
 #
@@ -31,11 +39,13 @@ SCRIPTS_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 
 action=start
 wanted=
+console_key=
 while [ "$#" -gt 0 ]; do
     case $1 in
         --list) action=list ;;
         --updated) action=updated ;;
         --new-host-key) action=new-key ;;
+        --console-key) option_value "$1" "$#"; action=console-key; console_key=$2; shift ;;
         --yes) ASSUME_YES=yes ;;
         -h | --help) help; exit 0 ;;
         -*) usage_error "unknown option $1" ;;
@@ -47,8 +57,21 @@ if [ "$action" = list ]; then
     list_targets
     exit 0
 fi
+if [ "$action" = console-key ]; then
+    # The console shows the line as it belongs into authorized_keys.
+    console_key=${console_key#restrict }
+    { [ "$(printf '%s\n' "$console_key" | wc -l)" -eq 1 ] && printf '%s\n' "$console_key" | grep -qxE '(ssh-ed25519|ecdsa-sha2-nistp256|ssh-rsa) [A-Za-z0-9+/]{60,1200}={0,2}( [A-Za-z0-9@._-]{0,100})?'; } ||
+        fail "This is not a public key." "Copy the whole line from the console: Settings, SSH keys. It starts with ssh-ed25519 or with restrict ssh-ed25519."
+fi
 refuse_sudo
 need_install
+
+# let_console_in <name> adds the key of the console, when there is one.
+let_console_in() {
+    [ -s "$DATA_DIR/test-targets/console-key.pub" ] || return 0
+    printf 'restrict %s\n' "$(cut -d' ' -f1,2 "$DATA_DIR/test-targets/console-key.pub")" |
+        dk exec -i "$TARGETS_PREFIX-$1" sh -c 'f=/home/provaset/.ssh/authorized_keys; grep "provaset-scan$" $f >$f.new; cat >>$f.new; chmod 644 $f.new; mv $f.new $f'
+}
 
 build_target() {
     step "Build the image for $1"
@@ -86,6 +109,7 @@ start_target() {
     dk exec "$container" chown -R 0:0 /etc/ssh /root/prepare-target.sh
     dk exec "$container" sh /root/prepare-target.sh --yes --key "$(cat "$DATA_DIR/ssh/id_ed25519.pub")" >"$TEMP_DIR/$name.log" 2>&1 ||
         fail "$name could not be prepared for scans." "$(plain <"$TEMP_DIR/$name.log" | tail -n 3)"
+    let_console_in "$name"
     mkdir -p "$keys"
     for type in ed25519 ecdsa rsa; do
         dk exec "$container" cat "/etc/ssh/ssh_host_${type}_key" >"$keys/ssh_host_${type}_key" 2>/dev/null || true
@@ -113,6 +137,7 @@ case $action in
         say "reach. The first time, their images are built from old packages (about 300 MB)."
         ask "Start them?" || fail "Nothing was started."
         ;;
+    console-key) ;;
     *) running ssh-vuln || fail "The target ssh-vuln does not run." "Start it first: scripts/start-test-targets.sh ssh-vuln" ;;
 esac
 new_temp
@@ -123,6 +148,8 @@ if ! dk network inspect "$TARGETS_NETWORK" >/dev/null 2>&1; then
     dk network create --internal --subnet "$TARGETS_NET.0/24" --label "$TARGETS_LABEL" "$TARGETS_NETWORK" >/dev/null ||
         fail "The network $TARGETS_NET.0/24 could not be made. It may be in use on this machine." "Choose another one, for example: PROVASET_TARGETS_NET=10.99.77 scripts/start-test-targets.sh"
 fi
+# The web console reaches them when it is on their network as well.
+dk network connect "$TARGETS_NETWORK" provaset-console >/dev/null 2>&1 || true
 [ "$(dk network inspect -f '{{.Internal}}' "$TARGETS_NETWORK")" = true ] || fail "The network $TARGETS_NETWORK exists and has a way out. The targets were not started." "Remove it: docker network rm $TARGETS_NETWORK"
 
 case $action in
@@ -132,6 +159,17 @@ case $action in
         note_run "ssh-vuln updated"
         say "ssh-vuln now has the repaired package, at the same address and with the same host key."
         say "Scan it again: scripts/scan-ssh.sh $(target_address ssh-vuln)"
+        ;;
+    console-key)
+        printf '%s\n' "$console_key" >"$DATA_DIR/test-targets/console-key.pub"
+        say "The key of the console is known. The test targets that it can log in to, as the user provaset:"
+        for name in $(target_names); do
+            if [ "$(target_line "$name" | cut -d'|' -f3)" != ssh ] || ! running "$name"; then continue; fi
+            let_console_in "$name"
+            printf '\n  %-15s address %s, fingerprints of its host keys:\n' "$name" "$(target_address "$name")"
+            for file in "$DATA_DIR/test-targets/$name"/ssh_host_*_key.pub; do ssh-keygen -l -f "$file" | sed 's/^/    /'; done
+        done
+        note_run "let the key of the console in"
         ;;
     new-key)
         start_target ssh-vuln ssh-vuln

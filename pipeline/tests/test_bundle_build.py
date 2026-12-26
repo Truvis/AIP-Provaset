@@ -11,12 +11,13 @@ import tracemalloc
 import pytest
 from conftest import NOW, fake_provaset
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from feedsite import DEBIAN, KEV, LATEST, NEW, OLD, REDHAT, RELEASES, UBUNTU, Site, load, pages, redhat_files, tar, ubuntu_files
+from feedsite import DEBIAN, FEEDS, KEV, LATEST, NEW, OLD, REDHAT, RELEASES, UBUNTU, Site, load, pages, redhat_files, tar, ubuntu_files
 
 from provaforge import cli, config, schemas
 from provaforge.bundles import files, report
 from provaforge.bundles.build import MANIFEST, REPORT, build
 from provaforge.bundles.model import FeedError, ReleaseRows
+from provaforge.feeds import alpine
 from provaforge.release import SigningKey, release
 from provaforge.util import PipelineError, pretty_json, read_json, sha256_hex
 
@@ -137,7 +138,7 @@ def test_the_real_cases_in_the_files(run):
     run()
     out = run.out
     assert "2026-123158" in line(out, "rows/debian-12.jsonl.gz", "openssh")["not_affected"]
-    assert line(out, "rows/ubuntu-22.04.jsonl.gz", "libxmltok") == {"package": "libxmltok", "fixed_subscription": {"1.2-4ubuntu0.22.04.1~esm4": ["2015-1283"]}}
+    assert {k: v for k, v in line(out, "rows/ubuntu-22.04.jsonl.gz", "libxmltok").items() if k != "published"} == {"package": "libxmltok", "fixed_subscription": {"1.2-4ubuntu0.22.04.1~esm4": ["2015-1283"]}}
     assert lines(out, "rows/ubuntu-22.04.jsonl.gz")[0]["subscription"] == "Ubuntu Pro"
     php = line(out, "rows/rhel-8.jsonl.gz", "php", "php:7.2")
     assert php["fixed"] == {"0:7.2.11-4.module+el8.1.0+4555+f5cb8e18": ["2019-11043"]}
@@ -151,6 +152,64 @@ def test_the_real_cases_in_the_files(run):
     signals = json.loads(gzip.decompress((out / "signals.json.gz").read_bytes()))
     assert next(k for k in signals["kev"] if k["id"] == "2026-123158")["added"] == "2026-11-09"
     assert entry(out, "signals.json.gz")["feed_time"].startswith("2026-12-23T")
+
+
+def test_what_a_release_has_published(run):
+    """The scanner needs it to tell a build of the release from one of another release, stream or vendor."""
+    run()
+    out = run.out
+    head = {path: lines(out, path)[0] for path in ("rows/debian-12.jsonl.gz", "rows/ubuntu-22.04.jsonl.gz", "rows/alpine-3.24.jsonl.gz", "rows/rhel-9.jsonl.gz")}
+    assert [(h["schema_version"], h.get("published")) for h in head.values()] == [("1.1", "latest"), ("1.2", "all"), ("1.1", "latest"), ("1.0", None)]
+    openssh = line(out, "rows/debian-12.jsonl.gz", "openssh")
+    entry_of = json.loads((FEEDS / "debian-tracker.json").read_text())["openssh"]["CVE-2024-6387"]["releases"]
+    assert openssh["published"] == sorted(set(entry_of["bookworm"]["repositories"].values()))
+    # Every version that a record lists and the fixed one, in the order of the format, which is not that of the versions.
+    ubuntu = line(out, "rows/ubuntu-22.04.jsonl.gz", "openssh")
+    record = json.loads((FEEDS / "ubuntu/UBUNTU-CVE-2024-6387.json").read_text())
+    listed = next(a["versions"] for a in record["affected"] if a["package"]["ecosystem"] == "Ubuntu:22.04:LTS")
+    assert len(listed) == 2 and ubuntu["published"] == sorted([*listed, "1:8.9p1-3ubuntu0.10"])
+    brotli = line(out, "rows/ubuntu-22.04.jsonl.gz", "brotli")
+    assert set(brotli["fixed"]) <= set(brotli["published"])
+    assert line(out, "rows/alpine-3.24.jsonl.gz", "openssh")["published"] == ["10.3_p1-r3"]
+    assert line(out, "rows/alpine-3.24.jsonl.gz", "cacti")["published"] == ["1.2.31-r0"]
+    assert "published" not in line(out, "rows/alpine-3.24.jsonl.gz", "nginx")  # not in the archive of the stand-in site
+    # The lines that the distributions develop on have files of their own.
+    sid = line(out, "rows/debian-sid.jsonl.gz", "openssh")
+    assert sid["published"] == sorted(set(entry_of["sid"]["repositories"].values())) and "2024-6387" in sid["fixed"]["1:9.7p1-7"]
+    assert "2026-39894" in line(out, "rows/alpine-edge.jsonl.gz", "cacti")["fixed"]["1.2.31-r0"]
+    assert not [e for e in read_json(out / MANIFEST)["bundles"] if e.get("release") in ("sid", "edge") and not e["complete"]]
+
+
+def test_fixes_are_worth_more_than_the_list_of_packages(run, site, capsys):
+    url = alpine.address(config.ALPINE_INDEX_URL, "3.24", "main")
+    site.status[url] = 404
+    summary = run()
+    assert summary["feeds"]["alpine 3.24"] == "new" and "do not say which versions the release has" in capsys.readouterr().err
+    assert (lines(run.out, "rows/alpine-3.24.jsonl.gz")[0]["schema_version"], lines(run.out, "rows/alpine-3.25.jsonl.gz")[0]["schema_version"]) == ("1.0", "1.1")
+    del site.status[url]
+    site.put(url, b"no archive")
+    run()
+    assert lines(run.out, "rows/alpine-3.24.jsonl.gz")[0]["schema_version"] == "1.0"
+
+
+@pytest.mark.parametrize("change, why", [
+    (lambda head, first: first.update(published=["1:2-1", "1:1-1"]), "published is no list"),
+    (lambda head, first: first.update(published=[]), "published is no list"),
+    (lambda head, first: first.update(published=["1 2"]), "published is no list"),
+    (lambda head, first: head.update(schema_version="1.0"), "published does not fit"),
+    (lambda head, first: head.pop("published"), "published does not fit"),
+    (lambda head, first: head.update(published="some"), "published does not fit"),
+])
+def test_a_wrong_list_of_versions_is_found_before_signing(run, change, why):
+    run()
+    path = "rows/debian-12.jsonl.gz"
+    head, first, *rest = lines(run.out, path)
+    change(head, first)
+    raw = b"\n".join(files.dump(i) for i in (head, first, *rest)) + b"\n"
+    packed = files.pack(raw)
+    (run.out / path).write_bytes(packed)
+    with pytest.raises(FeedError, match=why):
+        files.read_rows(run.out, {**entry(run.out, path), "sha256": sha256_hex(packed), "size": len(packed), "raw_size": len(raw)})
 
 
 def test_titles_only_for_cves_that_can_become_a_finding(run):
@@ -465,7 +524,7 @@ def test_a_shrunken_feed_goes_through_when_a_person_says_so(run, site, tmp_path)
     run()
     sign(run, tmp_path)
     edit(site, DEBIAN, lambda t: [t.pop(p) for p in list(t)[3:]])
-    summary = run(accept_moves=["rows/debian-12", "rows/debian-13", "meta"])
+    summary = run(accept_moves=["rows/debian-12", "rows/debian-13", "rows/debian-sid", "meta"])
     assert summary["feeds"]["debian"] == "new" and summary["gate"] == "passed"
     assert "Accepted by option" in (run.out / REPORT).read_text()
 

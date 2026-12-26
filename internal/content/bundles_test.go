@@ -283,7 +283,7 @@ func TestNegativeBadBundle(t *testing.T) {
 						t.Errorf("%s: %+v, want missing and a reason with %q", name, info, c.want)
 					}
 					r := set.Rows.Host(debian("12"))
-					if len(r.IDs()) != 0 || len(r.Incomplete) != 2 || !strings.Contains(r.Incomplete[1], "no row data for debian 12") {
+					if len(r.IDs()) != 0 || len(r.Incomplete) != 2 || !strings.Contains(r.Incomplete[1], "no version data for debian 12") {
 						t.Errorf("%s: a host is told %q", name, r.Incomplete)
 					}
 					if affected(set, "13") == "" || len(set.Detections) != 3 {
@@ -482,7 +482,9 @@ func TestRevocationInLastGoodCopy(t *testing.T) {
 	bad := rowsBundle(t, "12", feedTime.Add(time.Hour), line)
 	bad.entry.Records = 5
 	f.publish(2, threeDetections(t), f.withBundles(bad), func(idx *model.Index) {
-		idx.Revoked = append(idx.Revoked, "CVE-2099-0001")
+		idx.SchemaVersion, idx.MinEngine = model.IndexSchema12, model.IndexMinEngine12
+		idx.Revoked = append(idx.Revoked, "CVE-2099-0003") // the check only, and its row stays
+		idx.Withdrawn = []model.Withdrawn{{ID: "CVE-2099-0001", Reason: "rejected"}}
 		idx.RevokedRows = []model.RevokedRow{{ID: "CVE-2099-0002", Distro: "debian", Release: "12", Package: "openssl"}}
 	})
 	set := f.mustPull()
@@ -667,7 +669,7 @@ func TestLoadDirWithBundles(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := set.Rows.Host(debian("12"))
-	if set.Rows != nil || len(r.Incomplete) != 1 || !strings.Contains(r.Incomplete[0], "no row data") {
+	if set.Rows != nil || len(r.Incomplete) != 1 || !strings.Contains(r.Incomplete[0], "no version data") {
 		t.Errorf("rows %v, a host is told %q", set.Rows, r.Incomplete)
 	}
 	if r.State("CVE-2099-0001", nil) != rows.NoRow {

@@ -1,0 +1,6 @@
+line,name,address,problem
+5,db-07,10.30.0.300,"This is no IP address and no name."
+8,web-01,10.20.1.11,"This address is in the list already, as web-01."
+9,db-shard-01,10.30.7.1,"There is no stored key named database-2025."
+12,shop-cdn,203.0.113.9,"This console may not connect to this address."
+14,web-07,10.20.1.17,"Line 4 has the same address."

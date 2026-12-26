@@ -44,10 +44,15 @@ DEBIAN_TRACKER_DATA_URL = "https://security-tracker.debian.org/tracker/data/json
 DEBIAN_TRACKER_CVE_URL = "https://security-tracker.debian.org/tracker/{id}"
 REDHAT_CVE_URL = "https://access.redhat.com/hydra/rest/securitydata/cve/{id}.json"
 ALPINE_SECDB_URL = "https://secdb.alpinelinux.org/v{release}/{repo}.json"
+# The packages that a release holds now. The rows need them to tell its builds from others.
+ALPINE_INDEX_URL = "https://dl-cdn.alpinelinux.org/alpine/v{release}/{repo}/x86_64/APKINDEX.tar.gz"
 OSV_UBUNTU_URL = "https://api.osv.dev/v1/vulns/UBUNTU-{id}"
 
 # Bulk files, one per feed, read by "provaforge bundle".
 UBUNTU_OSV_ARCHIVE_URL = "https://security-metadata.canonical.com/osv/osv-all.tar.xz"
+# One VEX document per CVE. The archive of all of them has 92 MB and needs a quarter of an hour to read, and the rows
+# need a few dozen.
+UBUNTU_VEX_URL = "https://raw.githubusercontent.com/canonical/ubuntu-security-notices/main/vex/cve/{year}/{id}.json"
 REDHAT_VEX_BASE_URL = "https://security.access.redhat.com/data/csaf/v2/vex/"
 REDHAT_VEX_URL = REDHAT_VEX_BASE_URL + "{year}/{name}.json"
 
@@ -66,10 +71,17 @@ BUNDLE_RELEASES: dict[str, tuple[str, ...]] = {
     "alpine": DEFAULT_ALPINE_RELEASES,
 }
 
+# The line that a distribution develops on. It gets a rows file too, under its
+# own name, which is no number. No host is of it. The scanner asks it about builds
+# that are from no release it knows: a fix that was made on this line is in every
+# later build of the distribution. Ubuntu's feed has no such line.
+DEVELOPMENT = {"debian": "sid", "alpine": "edge"}
+
 # --- size caps (bytes unless stated) --------------------------------------
 
 MAX_CVE_RECORD_BYTES = 2 * 1024 * 1024
 MAX_SMALL_FEED_BYTES = 8 * 1024 * 1024
+MAX_ALPINE_INDEX_BYTES = 64 * 1024 * 1024  # unpacked, 12 MB for the larger repository in December 2026
 MAX_DELTA_LOG_BYTES = 32 * 1024 * 1024
 # The Debian tracker dump is one file for every package, about 105 MB in late 2026.
 MAX_DEBIAN_TRACKER_BYTES = 400 * 1024 * 1024
@@ -113,6 +125,7 @@ FEED_HOSTS = (
     "security-tracker.debian.org",
     "access.redhat.com",
     "secdb.alpinelinux.org",
+    "dl-cdn.alpinelinux.org",
     "api.osv.dev",
     "security-metadata.canonical.com",
     "security.access.redhat.com",

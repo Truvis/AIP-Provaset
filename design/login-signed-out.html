@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Sign in | Provaset</title>
+<link rel="icon" href="icons/v-exposed.svg" type="image/svg+xml">
+<link rel="stylesheet" href="app.css">
+<script src="app.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<div class="gate">
+<header><span class="wordmark">Provaset</span><button class="btn btn-icon js-only" type="button" data-theme-next aria-label="Switch between light and dark"><svg class="i t-l" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.2 9.8A5.75 5.75 0 0 1 6.2 2.8a5.75 5.75 0 1 0 7 7z"/></svg><svg class="i t-d" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.75"/><path d="M8 1.75v1M8 13.25v1M1.75 8h1M13.25 8h1M3.6 3.6l.7.7M11.7 11.7l.7.7M3.6 12.4l.7-.7M11.7 4.3l.7-.7"/></svg></button></header>
+<main id="main">
+<h1>Sign in</h1><p>To the console at <b>provaset.fennmark.example</b></p><div class="flash" role="status"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.8"/></svg><p><b>You are signed out.</b></p></div><form class="gate-form" action="login-code.html" method="get"><div class="f"><label for="name">User name</label><input id="name" name="name" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required></div><div class="f"><label for="pw">Password</label><input id="pw" name="pw" type="password" autocomplete="current-password" required></div><div class="foot-acts"><button class="btn btn-main" type="submit">Sign in</button></div></form><div class="gate-foot"><p>Lost your password? An admin can give you a new one. If you are the only admin, the person who runs the server can: <code>scripts/reset-admin.sh</code>.</p></div>
+</main>
+</div>
+</body>
+</html>

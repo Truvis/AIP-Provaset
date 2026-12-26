@@ -33,6 +33,8 @@ const (
 	FactPHP        = "php"
 	FactJSONConf   = "jsonconf"
 	FactYAMLConf   = "yamlconf"
+	// FactInstances is every place that runs a program (instances.go).
+	FactInstances = "instances"
 )
 
 // FactNames returns every fact group in document order.
@@ -41,7 +43,7 @@ func FactNames() []string {
 		FactOS, FactPkg, FactUnit, FactListeners, FactSSHD, FactNginx,
 		FactKV, FactFile, FactSysctl, FactProc, FactProduct,
 		FactKernel, FactKmod, FactIni, FactDirectives, FactHTTPD, FactXMLConf,
-		FactPHP, FactJSONConf, FactYAMLConf,
+		FactPHP, FactJSONConf, FactYAMLConf, FactInstances,
 	}
 }
 
@@ -52,7 +54,7 @@ func RequestableFacts() []string {
 		FactUnit, FactListeners, FactSSHD, FactNginx, FactKV,
 		FactFile, FactSysctl, FactProc, FactProduct,
 		FactKernel, FactKmod, FactIni, FactDirectives, FactHTTPD, FactXMLConf,
-		FactPHP, FactJSONConf, FactYAMLConf,
+		FactPHP, FactJSONConf, FactYAMLConf, FactInstances,
 	}
 }
 
@@ -158,7 +160,7 @@ func DeniedPath(p string) bool {
 // also when they are not a word of their own ("bindpw", "dbpassword").
 var secretKeySuffixes = []string{
 	"password", "passwd", "passphrase", "secret", "token", "credential", "credentials",
-	"apikey", "privatekey", "presharedkey", "secretkey", "accesskey", "bindpw", "rootpw", "requirepass", "masterauth",
+	"apikey", "privatekey", "presharedkey", "secretkey", "accesskey", "bindpw", "rootpw", "requirepass", "masterauth", "primaryauth", "pass_phrase",
 }
 
 // secretLastWords name a secret when they are the last word of a key.
@@ -265,6 +267,7 @@ func ValidatePath(p string) error {
 //	{"fact":"kmod","name":N}
 //	{"fact":"ini"|"directives"|"xmlconf"|"jsonconf"|"yamlconf","path":P,"format":F,"keys":[...]}
 //	{"fact":"httpd"|"php","keys":[...]}
+//	{"fact":"instances","name":N} and, for a program whose configuration a fact reads, "keys":[...]
 type FactRequest struct {
 	Fact   string `json:"fact"`
 	Name   string `json:"name,omitempty"`
@@ -308,7 +311,7 @@ func (r FactRequest) Validate() error {
 		}
 		return nil
 	}
-	if !usesKeys(r.Fact) {
+	if !usesKeys(r.Fact) && r.Fact != FactInstances {
 		if err := unused("keys"); err != nil {
 			return err
 		}
@@ -330,6 +333,11 @@ func (r FactRequest) Validate() error {
 			return fmt.Errorf("fact %q: product %q is not one of %v", r.Fact, r.Name, KnownProducts())
 		}
 		return nil
+	case FactInstances:
+		if err := unused("path", "format", "key"); err != nil {
+			return err
+		}
+		return wrap(validateProgram(r))
 	case FactListeners, FactSSHD, FactNginx, FactKernel:
 		return unused("name", "path", "format", "key")
 	case FactKmod:
@@ -383,7 +391,7 @@ func (r FactRequest) Validate() error {
 // facts that take none.
 func (r FactRequest) Param() string {
 	switch r.Fact {
-	case FactUnit, FactProc, FactProduct, FactKmod:
+	case FactUnit, FactProc, FactProduct, FactKmod, FactInstances:
 		return r.Name
 	case FactKV, FactFile, FactIni, FactDirectives, FactXMLConf, FactJSONConf, FactYAMLConf:
 		return r.Path
@@ -441,6 +449,8 @@ func (r FactRequest) UnknownPaths() []string {
 		return out
 	case FactIni, FactDirectives, FactXMLConf, FactJSONConf, FactYAMLConf:
 		return []string{UnknownConf(r.Fact, r.Path)}
+	case FactInstances:
+		return []string{UnknownInstances(r.Name)}
 	}
 	return nil
 }

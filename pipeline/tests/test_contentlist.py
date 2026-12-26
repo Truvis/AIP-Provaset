@@ -240,6 +240,7 @@ def bundles(tmp_path):
             {"package": "openssh", "unfixed": ["2099-0003"], "undetermined": ["2099-0008"]},
             {"package": "strange", "ranges": [{"introduced": "1", "fixed": "2", "ids": ["2099-0003", "2099-0004"]}]},
         ],
+        "sid": [{"package": "zlib", "unfixed": ["2099-0010"]}],  # the development line is no platform
         "13": [{"package": "linux-aws", "fixed_subscription": {"6.12-1": ["2099-0002"]}}, {"package": "zlib", "not_affected": ["2099-0007"]}],
     }.items():
         raw = "".join(json.dumps(line) + "\n" for line in [{"kind": "rows"}, *lines]).encode()

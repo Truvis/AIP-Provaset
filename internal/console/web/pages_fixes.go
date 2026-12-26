@@ -1,0 +1,743 @@
+package web
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"time"
+
+	"provaset/internal/console/core"
+	"provaset/internal/model"
+)
+
+// The updates: which one closes how many findings, on which machines, and the
+// command for it. Below them stands what no update closes.
+
+// fixRow is one update in the list.
+type fixRow struct {
+	core.FixGroup
+	Href   string
+	System string
+	Due    Due
+	Owners ownersText
+	// On are the machines, in the list of one owner.
+	On string
+}
+
+// unfixedRow is one group of findings that no update ends.
+type unfixedRow struct {
+	core.UnfixedPart
+	On       string // the system, or the web address
+	Href     string
+	Next     string
+	NeedsSSH bool
+}
+
+// unfixedTable is a table of them below the updates.
+type unfixedTable struct {
+	Head, Text string
+	Rows       []unfixedRow
+	More       bool
+}
+
+// settingRow is a setting that ends an exposure.
+type settingRow struct {
+	core.SettingFix
+	Href string
+}
+
+// fixesPage is the data of pages/fixes.html.
+type fixesPage struct {
+	Title, Lede string
+	Report      string
+	Saved       []SavedLink
+	Filters     FilterForm
+	Updates     string
+	Export      Export
+	// Versions is set when findings by version have a column, OneOwner when the
+	// list is the work of one team.
+	Versions, OneOwner bool
+	Rows               []fixRow
+	Pager              Pager
+	Bulk               *Bulk
+	List, From         string
+	Unfixed            []unfixedTable
+	Settings           []settingRow
+	Empty              *Empty
+	Nothing            bool
+	Operator           bool
+}
+
+func (fixesPage) Place() string { return "/fixes" }
+
+// readFixQuery reads the query of the list of updates. It is that of a list of
+// findings, and without a state only what is open counts.
+func readFixQuery(q url.Values) (findingQuery, error) {
+	out, err := readFindingQuery(q)
+	if err != nil {
+		return out, err
+	}
+	if len(q["state"]) == 0 {
+		out.filter.States = []core.FindingState{core.FindingOpen}
+	}
+	out.path = "/fixes"
+	return out, nil
+}
+
+// ofUpdates narrows a filter to findings that an update ends.
+func ofUpdates(f core.FindingFilter) core.FindingFilter {
+	f.FixKinds = []core.FixKind{core.FixUpdate}
+	return f
+}
+
+func (s *Server) fixList(w http.ResponseWriter, r *Request) error {
+	if to, ok := clean(r, findingShortForms); ok {
+		SeeOther(w, r, to)
+		return nil
+	}
+	q, err := readFixQuery(r.URL.Query())
+	if err != nil {
+		return err
+	}
+	ctx, p, services := r.Context(), r.Principal, s.opts.Services
+	page := fixesPage{Title: "Fixes", Report: "/reports/new?type=remediation", Operator: p.Roles.Has(core.RoleOperator), List: q.encoded().Encode(), From: address("/fixes", q.url)}
+	saved, err := services.SavedFilters.Counts(ctx, p, core.FilterFixes)
+	if err != nil {
+		return err
+	}
+	page.Saved = savedLinks(saved)
+	all, err := services.Findings.Total(ctx, p, q.filter)
+	if err != nil {
+		return err
+	}
+	if all.N == 0 {
+		if page.Empty, err = s.nothingScanned(ctx, r); err != nil {
+			return err
+		}
+		if page.Empty != nil {
+			page.Nothing, page.Saved = true, nil
+			return s.Render(w, r, http.StatusOK, "fixes", page.Title, page)
+		}
+	}
+	if len(q.filter.Owners) == 1 && !q.filter.NoOwner {
+		page.OneOwner, page.Title = true, "Fixes for "+core.Visible(q.filter.Owners[0], 100)
+	} else if q.filter.NoOwner && len(q.filter.Owners) == 0 {
+		page.OneOwner, page.Title = true, "Fixes without an owner"
+	}
+	if page.Filters, err = s.fixFilters(ctx, r, q); err != nil {
+		return err
+	}
+	if all.N == 0 {
+		if page.Empty, err = s.noMatch(ctx, r, q); err != nil {
+			return err
+		}
+		return s.Render(w, r, http.StatusOK, "fixes", page.Title, page)
+	}
+	if err := s.fixRows(ctx, r, q, all, &page); err != nil {
+		return err
+	}
+	if r.URL.Query().Get("cursor") == "" {
+		if err := s.withoutUpdate(ctx, r, q, &page); err != nil {
+			return err
+		}
+	}
+	return s.Render(w, r, http.StatusOK, "fixes", page.Title, page)
+}
+
+// fixRows reads the updates and the numbers above them.
+func (s *Server) fixRows(ctx context.Context, r *Request, q findingQuery, all core.FindingTotal, page *fixesPage) error {
+	findings, p := s.opts.Services.Findings, r.Principal
+	updates := ofUpdates(q.filter)
+	list, err := findings.Fixes(ctx, p, updates, core.Page{Cursor: r.URL.Query().Get("cursor"), Limit: core.MaxPageSize})
+	if err != nil {
+		return err
+	}
+	closes, err := findings.Total(ctx, p, updates)
+	if err != nil {
+		return err
+	}
+	late := 0
+	for _, g := range list.Items {
+		row := fixRow{FixGroup: g, Href: address("/fixes/"+g.Key, q.url), System: core.FixSystem(g.Fix), Due: dueAt(r.Now, g.DueAt, true), Owners: newOwners(g.Owners)}
+		if page.OneOwner {
+			row.On = machineNames(g.Names, g.Machines)
+		}
+		late += btoi(!g.DueAt.IsZero() && !g.DueAt.After(r.Now))
+		page.Versions = page.Versions || g.ByVersion > 0
+		page.Rows = append(page.Rows, row)
+	}
+	first := r.URL.Query().Get("cursor") == ""
+	n := len(list.Items)
+	page.Updates = count(n, "update", "updates")
+	if !first || list.Next != "" {
+		page.Updates = "More than " + count(core.MaxPageSize, "update", "updates")
+	}
+	page.Pager = newPager(r, n, list.Next, "")
+	if first && list.Next == "" {
+		page.Pager.Of = num(n)
+	}
+	number := func(t core.FindingTotal, one, many string) string {
+		if t.More {
+			return "more than " + count(t.N, one, many)
+		}
+		return count(t.N, one, many)
+	}
+	if n > 0 {
+		verb := " close "
+		if first && list.Next == "" && n == 1 {
+			verb = " closes "
+		}
+		if page.OneOwner && first && list.Next == "" {
+			on, err := findings.ByMachine(ctx, p, updates, core.Page{Limit: core.MaxPageSize})
+			if err != nil {
+				return err
+			}
+			machines := count(len(on.Items), "machine", "machines")
+			if on.Next != "" {
+				machines = "more than " + machines
+			}
+			page.Lede = page.Updates + verb + number(closes, "finding", "findings") + " on " + machines + ". "
+			if late > 0 {
+				page.Lede += plural(late, "1 is late. ", "%s are late. ")
+			}
+			page.Lede += "Install them the way you always do. The next scan sees it, or check again at once."
+		} else {
+			page.Lede = page.Updates + verb + num(closes.N) + " of " + number(all, "open finding", "open findings") + "."
+			if closes.More {
+				page.Lede = page.Updates + verb + number(closes, "open finding", "open findings") + "."
+			}
+			if len(page.Filters.Tokens) > 0 {
+				page.Lede = strings.TrimSuffix(page.Lede, ".") + " that match the filter."
+			}
+		}
+	} else {
+		page.Lede = "No update closes any of the " + number(all, "open finding", "open findings") + "."
+	}
+	if page.OneOwner && len(q.filter.Owners) == 1 {
+		page.Report += "&owner=" + url.QueryEscape(q.filter.Owners[0])
+	}
+	export := func(format string) string { return address("/fixes/export", with(q.url, "format", format)) }
+	page.Export = Export{What: page.Updates, Links: []Segment{{Text: "CSV", Href: export("csv")}, {Text: "XLSX", Href: export("xlsx")}, {Text: "JSON", Href: export("json")}}}
+	if page.Operator {
+		page.Bulk = &Bulk{Many: "updates", Actions: []Option{{Value: "again", Text: "Check these machines again"}, {Value: "owner", Text: "Set owner"}, {Value: "due", Text: "Set due date"}, {Value: "work", Text: "Report as fixed"}}}
+	}
+	return nil
+}
+
+func btoi(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// machineNames is "bastion-01, bastion-02 and 4 more".
+func machineNames(list []core.MachineRef, n int) string {
+	var out []string
+	for _, m := range list {
+		name, _, _ := strings.Cut(m.Name, ".")
+		out = append(out, core.Visible(name, 60))
+	}
+	text := strings.Join(out, ", ")
+	if rest := n - len(out); rest > 0 && text != "" {
+		text += " and " + num(rest) + " more"
+	}
+	return text
+}
+
+// withoutUpdate fills the tables below the updates.
+func (s *Server) withoutUpdate(ctx context.Context, r *Request, q findingQuery, page *fixesPage) error {
+	rest, err := s.opts.Services.Findings.WithoutUpdate(ctx, r.Principal, q.filter)
+	if err != nil {
+		return err
+	}
+	base := core.EncodeFindingFilter(q.filter)
+	groups := map[bool]*unfixedTable{false: {Head: "No fixed version known"}, true: {Head: "The fix needs a subscription"}}
+	sums := map[bool]int{}
+	for _, u := range rest.Groups {
+		needs := u.Why == core.UnfixedSubscription
+		row := unfixedRow{UnfixedPart: u, On: core.Visible(u.System, 80)}
+		if u.Why == core.UnfixedBanner {
+			if row.On = plural(u.Machines, "a web address", "%s web addresses"); u.Machine != nil {
+				row.On = core.Visible(u.Machine.Name, 200)
+			}
+			row.NeedsSSH = page.Operator
+		} else if row.On == "" && u.Machine != nil {
+			row.On = core.Visible(u.Machine.Name, 200)
+		}
+		one := with(base, "q", u.Package, "group", byNothing)
+		if u.Key != "" {
+			one = with(base, "fix", u.Key, "group", byNothing)
+		}
+		if row.Package == "" {
+			row.Package = "Web server"
+		}
+		switch u.Why {
+		case core.UnfixedBuild:
+			one = with(one, "fix_kind", string(core.FixBuild))
+		case core.UnfixedRestart:
+			one = with(one, "fix_kind", string(core.FixRestart))
+		case core.UnfixedStop:
+			one = with(one, "fix_kind", string(core.FixStop))
+		case core.UnfixedUnread:
+			one = with(one, "fix_kind", string(core.FixUnread))
+		case core.UnfixedDisputed:
+			one = with(one, "fix_kind", string(core.FixDisputed))
+		case core.UnfixedNewer:
+			one = with(one, "fix_kind", string(core.FixNewer))
+		case core.UnfixedLivePatch:
+			one = with(one, "fix_kind", string(core.FixLivePatch))
+		case core.UnfixedRelease:
+			one = with(one, "fix_kind", string(core.FixRelease))
+		case core.UnfixedNoData, core.UnfixedUndecided:
+			one = with(one, "fix_kind", string(core.FixUnknown), "verdict", string(model.VerdictVersionUnknown))
+		case core.UnfixedBanner:
+			one = with(one, "verdict", string(model.VerdictPotential))
+		case core.UnfixedNoFix:
+			one = with(one, "fix_kind", string(core.FixNone))
+		case core.UnfixedSetting:
+			one = with(one, "fix_kind", string(core.FixSetting))
+		case core.UnfixedSubscription:
+			one = with(one, "fix_kind", string(core.FixSubscription))
+		}
+		if u.Machine != nil {
+			one = with(one, "machine", u.Machine.ID)
+		}
+		row.Href, row.Next = address("/findings", one), plural(u.Findings, "Look at the finding", "Look at the %s findings")
+		sums[needs] += u.Findings
+		groups[needs].Rows = append(groups[needs].Rows, row)
+	}
+	paid := "The vendor has a fixed version for customers with a subscription"
+	if !slices.ContainsFunc(groups[true].Rows, func(u unfixedRow) bool { return !strings.HasPrefix(u.System, "Ubuntu ") }) {
+		paid = "Ubuntu has the fix in Ubuntu Pro only"
+	}
+	groups[true].Text = count(sums[true], "finding", "findings") + ". " + paid
+	n := rest.Findings - sums[true]
+	groups[false].Text, groups[false].More = plural(n, "1 finding that no update closes today", "%s findings that no update closes today"), rest.More
+	for _, needs := range []bool{true, false} {
+		if len(groups[needs].Rows) > 0 {
+			page.Unfixed = append(page.Unfixed, *groups[needs])
+		}
+	}
+	for _, x := range rest.Settings {
+		page.Settings = append(page.Settings, settingRow{SettingFix: x, Href: address("/findings", with(base, "detection", x.DetectionID, "verdict", string(model.VerdictExposed), "group", byNothing))})
+	}
+	return nil
+}
+
+// fixFilters is the form above the updates.
+func (s *Server) fixFilters(ctx context.Context, r *Request, q findingQuery) (FilterForm, error) {
+	findings, p := s.opts.Services.Findings, r.Principal
+	owners, err := findings.Owners(ctx, p)
+	if err != nil {
+		return FilterForm{}, err
+	}
+	tags, err := s.opts.Services.Machines.Tags(ctx, p)
+	if err != nil {
+		return FilterForm{}, err
+	}
+	every, err := findings.UpdateSystems(ctx, p)
+	if err != nil {
+		return FilterForm{}, err
+	}
+	var systems []Option
+	for _, x := range every {
+		if v := x.Platform(); v != "" && !slices.ContainsFunc(systems, func(o Option) bool { return o.Value == v }) {
+			systems = append(systems, Option{Value: v, Text: core.FixSystem(x)})
+		}
+	}
+	slices.SortFunc(systems, func(a, b Option) int { return strings.Compare(a.Text, b.Text) })
+	u, f := q.url, q.filter
+	form := FilterForm{Action: "/fixes", Text: f.Query, Hint: "Package, CVE, machine", Clear: "/fixes", Tokens: s.findingTokens(ctx, r, q)}
+	if len(form.Tokens) > 0 {
+		form.Save = address("/fixes/save-filter", u)
+	}
+	form.Fields = []Field{choose(&form, "platform", "platform", "System", "Any", systems, u["platform"]), ownerFilter(&form, owners, f), tagFilter(&form, tags, u["tag"]), kevFilter(&form, u["kev"]), dueFilter(&form, f)}
+	form.keepRest(u, "q", "platform", "owner", "tag", "kev", "overdue", "no_due", "due_within")
+	return form, nil
+}
+
+// keepRest carries along what the form does not offer.
+func (form *FilterForm) keepRest(u url.Values, offered ...string) {
+	for _, name := range sortedKeys(u) {
+		if !contains(offered, name) {
+			for _, v := range u[name] {
+				form.Keep = append(form.Keep, Hidden{name, v})
+			}
+		}
+	}
+}
+
+func ownerFilter(form *FilterForm, owners []string, f core.FindingFilter) Field {
+	var options []Option
+	for _, o := range owners {
+		options = append(options, Option{Value: "=" + o, Text: core.Visible(o, 60)})
+	}
+	options = append(options, Option{Value: "none", Text: "No owner"})
+	var set []string
+	for _, o := range f.Owners {
+		set = append(set, "="+o)
+	}
+	if f.NoOwner {
+		set = append(set, "none")
+	}
+	return choose(form, "owner", "is.owner", "Owner", "Anyone", options, set)
+}
+
+func tagFilter(form *FilterForm, tags []core.TagCount, set []string) Field {
+	var options []Option
+	for _, t := range tags {
+		options = append(options, Option{Value: t.Tag, Text: core.Visible(t.Tag, 60)})
+	}
+	return choose(form, "tag", "tag", "Tag", "Any", options, set)
+}
+
+func kevFilter(form *FilterForm, set []string) Field {
+	return choose(form, "kev", "kev", "Known exploited", "Any", []Option{{Value: "true", Text: "Yes"}, {Value: "false", Text: "No"}}, set)
+}
+
+func dueFilter(form *FilterForm, f core.FindingFilter) Field {
+	var set []string
+	switch {
+	case f.Overdue:
+		set = []string{"late"}
+	case f.NoDue:
+		set = []string{"none"}
+	case f.DueWithin > 0:
+		set = []string{itoa(f.DueWithin)}
+	}
+	return choose(form, "due", "is.due", "Due", "Any time", []Option{{Value: "late", Text: "Late"}, {Value: "7", Text: "In 7 days"}, {Value: "30", Text: "In 30 days"}, {Value: "none", Text: "No due date"}}, set)
+}
+
+// ---------- one update ----------
+
+// flawRowOf is one flaw that an update closes.
+type fixFlaw struct {
+	core.DetectionGroup
+	Href  string
+	Fixed string
+	// Exposed says how many of the findings are exposed, "by version" when that
+	// is all that is known.
+	Exposed, Of int
+	ByVersion   bool
+}
+
+// fixMachine is one machine that needs an update.
+type fixMachine struct {
+	core.MachineGroup
+	Now       time.Time // of the request
+	Name      Host
+	Shown     string
+	Installed Version
+	Owner     string
+	Due       Due
+}
+
+// fixPage is the data of pages/fix.html.
+type fixPage struct {
+	core.FixGroup
+	Bar     Bar
+	Title   string
+	Lede    string
+	Version Version
+	System  string
+	Update  bool
+	Command *Command
+	// CommandNote is what a person has to know about the command, or why there is
+	// none.
+	CommandNote string
+	After       string // what happens on the machine after the update
+	Restart     string // the command that lists what still has the old version
+	Flaws       []fixFlaw
+	FlawsSay    string
+	MoreFrom    string // the address of all flaws
+	Rows        []fixMachine
+	RowsSay     string
+	Pager       Pager
+	Bulk        *Bulk
+	List        string // the query of the findings that it closes
+	From        string
+	CSV         string
+	Report      string
+	Gone        *Empty
+	Operator    bool
+}
+
+func (*fixPage) Place() string { return "/fixes" }
+
+const flawsOfFix = 50
+
+func (s *Server) fixShow(w http.ResponseWriter, r *Request) error {
+	fix, err := r.PathFix()
+	if err != nil {
+		return err
+	}
+	q, err := readFixQuery(r.URL.Query())
+	if err != nil {
+		return err
+	}
+	ctx, p, findings := r.Context(), r.Principal, s.opts.Services.Findings
+	key := fix.Key()
+	page := &fixPage{System: core.FixSystem(fix), Update: fix.Kind == core.FixUpdate, Operator: p.Roles.Has(core.RoleOperator), From: address("/fixes/"+key, q.url), Report: "/reports/new?type=remediation"}
+	page.FixGroup, err = findings.Fix(ctx, p, key)
+	if errors.Is(err, core.ErrNotFound) {
+		// It was there: somebody has a link to it, and now it is installed.
+		page.Fix = fix
+		page.fixTitle()
+		page.Bar = Bar{Back: address("/fixes", q.url), BackText: "Fixes", What: "fix"}
+		page.Gone = &Empty{Head: "Nothing waits for this any more.", Text: "No open finding ends with it. Either the last scan read the fixed version everywhere, or an exception covers what is left.",
+			Actions: []Button{{Href: address("/findings/closed", url.Values{"fix": {key}}), Text: "What it closed", Main: true}, {Href: "/fixes", Text: "All fixes"}}}
+		return s.Render(w, r, http.StatusOK, "fix", page.Title, page)
+	}
+	if err != nil {
+		return err
+	}
+	page.fixTitle()
+	if err := s.fixBar(ctx, r, q, page); err != nil {
+		return err
+	}
+	here := core.FindingFilter{FixKey: key, States: []core.FindingState{core.FindingOpen}}
+	page.List = core.EncodeFindingFilter(here).Encode()
+	if err := s.fixFlaws(ctx, r, here, page); err != nil {
+		return err
+	}
+	if err := s.fixMachines(ctx, r, here, page); err != nil {
+		return err
+	}
+	if page.Update {
+		page.command()
+	}
+	return s.Render(w, r, http.StatusOK, "fix", page.Title, page)
+}
+
+// fixTitle says what to do in the words of the kind.
+func (p *fixPage) fixTitle() {
+	pkg := core.Visible(p.Package, 100)
+	on := ""
+	if p.System != "" {
+		on = " on " + p.System
+	}
+	p.Version = Version{Same: core.Visible(p.FixedVersion, 120)}
+	switch p.Kind {
+	case core.FixUpdate:
+		p.Title = pkg + on
+	case core.FixSetting:
+		p.Title = "No fixed version of " + pkg + on + " yet, a setting helps"
+	case core.FixSubscription:
+		p.Title = "The fix of " + pkg + on + " needs a subscription"
+		if of := p.Service(); of != "" {
+			p.Title = "The fix of " + pkg + on + " is only in " + of
+		}
+	case core.FixNone:
+		p.Title = "No fixed version of " + pkg + on + " yet"
+	default:
+		p.Title = "Findings without vendor data"
+	}
+	if p.Machines == 0 {
+		return
+	}
+	p.Lede = "Closes " + count(p.Findings, "finding", "findings") + " on " + count(p.Machines, "machine", "machines") + ". "
+	if p.Kind != core.FixUpdate {
+		p.Lede = count(p.Findings, "finding", "findings") + " on " + count(p.Machines, "machine", "machines") + ". "
+	}
+	switch {
+	case p.Exposed > 0:
+	case p.ByVersion == p.Findings:
+		p.Lede += "All of them rest on version data alone."
+	case p.ByVersion > 0:
+		p.Lede += num(p.ByVersion) + " are exposed by version alone. "
+	default:
+		p.Lede += "None of them is exposed today."
+	}
+}
+
+// fixBar is the place of the update in the list that it was opened from.
+func (s *Server) fixBar(ctx context.Context, r *Request, q findingQuery, page *fixPage) error {
+	page.Bar = Bar{Back: address("/fixes", q.url), BackText: "Fixes", What: "fix"}
+	if !page.Update {
+		return nil
+	}
+	list, err := s.opts.Services.Findings.Fixes(ctx, r.Principal, ofUpdates(q.filter), core.Page{Limit: core.MaxPageSize})
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(list.Items, func(g core.FixGroup) bool { return g.Key == page.Key })
+	if i < 0 {
+		return nil
+	}
+	page.Bar.Position = num(i+1) + " of " + num(len(list.Items))
+	if list.Next != "" {
+		page.Bar.Position = num(i+1) + " of more than " + num(len(list.Items))
+	}
+	if i > 0 {
+		page.Bar.Previous = address("/fixes/"+list.Items[i-1].Key, q.url)
+	}
+	if i+1 < len(list.Items) {
+		page.Bar.Next = address("/fixes/"+list.Items[i+1].Key, q.url)
+	}
+	return nil
+}
+
+func (s *Server) fixFlaws(ctx context.Context, r *Request, here core.FindingFilter, page *fixPage) error {
+	list, err := s.opts.Services.Findings.ByDetection(ctx, r.Principal, here, core.Page{Limit: flawsOfFix})
+	if err != nil {
+		return err
+	}
+	exposedOn := 0
+	feeds := ""
+	for _, g := range list.Items {
+		x := fixFlaw{DetectionGroup: g, Href: address("/findings", with(core.EncodeFindingFilter(here), "detection", g.DetectionID, "group", byNothing)), Of: g.Machines, Exposed: g.Verdicts[model.VerdictExposed]}
+		if n := g.Verdicts[core.ExposedByVersion]; n > 0 {
+			x.ByVersion, x.Exposed = true, n
+		}
+		if w := g.Worst; w != nil {
+			if x.Fixed = core.Visible(w.FixedVersion, 120); w.Origin == core.OriginFeed && feeds == "" {
+				feeds = " The list comes from version data of the " + feedOf(page.Distro) + "."
+				if w.ApprovedBy != "" {
+					feeds = " The list comes from version data of the " + feedOf(page.Distro) + ", batch review by " + core.Visible(w.ApprovedBy, 100) + "."
+				}
+			}
+		}
+		page.Flaws = append(page.Flaws, x)
+	}
+	page.FlawsSay = count(page.Detections, "flaw", "flaws") + "."
+	if page.Update && page.FixedVersion != "" {
+		page.FlawsSay += " The version above has the fix for all of them."
+	}
+	page.FlawsSay += feeds
+	if page.Detections > len(page.Flaws) {
+		page.MoreFrom = address("/findings", with(core.EncodeFindingFilter(here), "group", byDetection))
+	}
+	if page.Exposed > 0 {
+		f := here
+		f.Verdicts = []model.Verdict{model.VerdictExposed}
+		on, err := s.opts.Services.Findings.ByMachine(ctx, r.Principal, f, core.Page{Limit: core.MaxPageSize})
+		if err != nil {
+			return err
+		}
+		exposedOn = len(on.Items)
+		where := count(exposedOn, "machine", "machines")
+		if on.Next != "" {
+			where = "more than " + where
+		}
+		page.Lede += plural(page.Exposed, "1 is exposed", "%s are exposed") + ", on " + where + "."
+	}
+	return nil
+}
+
+// feedOf is the source of the version data of a distribution.
+func feedOf(distro string) string {
+	names := map[string]string{"debian": "debian-security-tracker", "ubuntu": "ubuntu-osv", "rhel": "redhat-security-data-api", "alpine": "alpine-secdb"}
+	return cmp.Or(feeds[names[distro]], "distribution")
+}
+
+func (s *Server) fixMachines(ctx context.Context, r *Request, here core.FindingFilter, page *fixPage) error {
+	list, err := s.opts.Services.Findings.ByMachine(ctx, r.Principal, here, core.Page{Cursor: r.URL.Query().Get("cursor")})
+	if err != nil {
+		return err
+	}
+	for _, g := range list.Items {
+		x := fixMachine{MachineGroup: g, Now: r.Now, Name: newHost(g.Machine.Name, "/machines/"+g.Machine.ID), Due: dueAt(r.Now, g.DueAt, false)}
+		if w := g.Worst; w != nil {
+			x.Name.Href = address("/findings/"+w.ID, with(core.EncodeFindingFilter(here), "group", byMachine))
+			x.Shown, x.Owner, x.Installed = shown(*w), w.Owner, newVersions(w.InstalledVersion, cmp.Or(page.FixedVersion, w.FixedVersion)).Installed
+			if w.Work.State == core.WorkReportedFixed {
+				x.Due = Due{Text: "Reported fixed"}
+			}
+		}
+		page.Rows = append(page.Rows, x)
+	}
+	page.Pager = newPager(r, len(list.Items), list.Next, count(page.Machines, "machine", "machines"))
+	var owners []string
+	for i, o := range page.Owners {
+		if i == 6 && len(page.Owners) > 7 {
+			owners = append(owners, num(len(page.Owners)-6)+" more")
+			break
+		}
+		owners = append(owners, cmp.Or(core.Visible(o.Owner, 60), "No owner")+" "+num(o.Machines))
+	}
+	page.RowsSay = num(page.Machines) + " in all. " + strings.Join(owners, ", ") + "."
+	page.CSV = "/fixes/" + page.Key + "/export?format=csv"
+	if page.Operator {
+		page.Bulk = &Bulk{Many: "machines", Actions: []Option{{Value: "again", Text: "Check again"}, {Value: "owner", Text: "Set owner"}, {Value: "due", Text: "Set due date"}, {Value: "work", Text: "Report as fixed"}, {Value: "note", Text: "Add note"}}}
+		if list.Next != "" || r.URL.Query().Get("cursor") != "" {
+			page.Bulk.All, page.Bulk.AllText = "/findings/selection?"+page.List, "Select all "+num(page.Machines)+" that match the filter"
+		}
+	}
+	return nil
+}
+
+// command is what installs the update, and what happens after it.
+func (p *fixPage) command() {
+	c, note := core.UpdateOf(p.Fix, p.Installed)
+	if p.CommandNote = note; c != "" {
+		x := newCommand(c)
+		p.Command = &x
+	}
+	switch {
+	case p.Package == "openssh":
+		p.After = "The ssh server restarts with the update. Open sessions stay."
+	case p.Kernel():
+		p.After = "The new kernel runs after a restart of the machine."
+	default:
+		if p.After = "Programs that are running keep the old version until they restart."; p.Ecosystem == model.EcosystemDeb {
+			p.Restart = "sudo needrestart -r l"
+		}
+	}
+}
+
+// ---------- files ----------
+
+// fixExport streams all updates that a filter leaves.
+func (s *Server) fixExport(w http.ResponseWriter, r *Request) error {
+	format, query, err := exportQuery(r)
+	if err != nil {
+		return err
+	}
+	q, err := readFixQuery(query)
+	if err != nil {
+		return err
+	}
+	f := ofUpdates(q.filter)
+	columns := []string{"package", "ecosystem", "platform", "fixed_version", "known_exploited", "exposed", "exposed_by_version", "machines", "closes", "detections", "priority", "owners", "due_at", "key"}
+	return exportList(s, w, r, exportFile[core.FixGroup]{name: "fixes", sheet: "Updates", format: format, action: "finding.export_updates", filter: core.EncodeFindingFilter(q.filter).Encode(), columns: columns,
+		list: func(ctx context.Context, p core.Page) (core.List[core.FixGroup], error) {
+			return s.opts.Services.Findings.Fixes(ctx, r.Principal, f, p)
+		},
+		row: func(g core.FixGroup) []any {
+			var owners []string
+			for _, o := range g.Owners {
+				owners = append(owners, cmp.Or(o.Owner, "no owner")+" "+itoa(o.Machines))
+			}
+			return []any{g.Package, string(g.Ecosystem), g.Platform(), cmp.Or(g.FixedVersion, strings.Join(g.Versions, " ")), g.KEV, g.Exposed, g.ByVersion, g.Machines, g.Findings, g.Detections, string(g.Priority), strings.Join(owners, ", "), g.DueAt, g.Key}
+		}})
+}
+
+// fixMachineExport is the list of the machines that need one update.
+func (s *Server) fixMachineExport(w http.ResponseWriter, r *Request) error {
+	fix, err := r.PathFix()
+	if err != nil {
+		return err
+	}
+	format, query, err := exportQuery(r)
+	if err != nil {
+		return err
+	}
+	if len(query) > 0 {
+		return core.Invalidf(sortedKeys(query)[0], "The machines of one update have no filter.")
+	}
+	f := core.FindingFilter{FixKey: fix.Key(), States: []core.FindingState{core.FindingOpen}}
+	return exportList(s, w, r, exportFile[core.MachineGroup]{name: "machines-of-update", sheet: "Machines", format: format, action: "finding.export_updates", filter: core.EncodeFindingFilter(f).Encode(),
+		columns: []string{"machine", "machine_id", "os", "owner", "worst_verdict", "package", "installed_version", "closes", "due_at", "last_good_scan_at"},
+		list: func(ctx context.Context, p core.Page) (core.List[core.MachineGroup], error) {
+			return s.opts.Services.Findings.ByMachine(ctx, r.Principal, f, p)
+		},
+		row: func(g core.MachineGroup) []any {
+			w := cmp.Or(g.Worst, &core.Finding{})
+			return []any{g.Machine.Name, g.Machine.ID, g.OS, w.Owner, string(w.Shown()), w.Package, w.InstalledVersion, g.Findings, g.DueAt, g.CheckedAt}
+		}})
+}

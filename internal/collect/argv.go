@@ -16,8 +16,9 @@ import (
 const commandPath = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
 // commandEnv is the environment set for every command, on every transport.
-// LC_ALL=C keeps tool output in the form the parsers expect.
-var commandEnv = []string{"LC_ALL=C", "LANG=C", "PATH=" + commandPath}
+// LC_ALL=C keeps tool output in the form the parsers expect, and TZ=UTC the
+// times in it.
+var commandEnv = []string{"LC_ALL=C", "LANG=C", "TZ=UTC", "PATH=" + commandPath}
 
 // Limits on an argv.
 const (

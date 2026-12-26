@@ -9,11 +9,11 @@ import (
 	"provaset/internal/console/core"
 )
 
-const userColumns = `id, name, roles, disabled, must_change, totp_secret_sealed IS NOT NULL,
+const userColumns = `id, name, display_name, roles, disabled, must_change, totp_secret_sealed IS NOT NULL,
 	json_array_length(recovery_json), created_at, password_changed_at, last_login_at`
 
 func userDest(u *core.User) []any {
-	return []any{&u.ID, &u.Name, roles{&u.Roles}, &u.Disabled, &u.MustChangePassword, &u.TOTPEnabled,
+	return []any{&u.ID, &u.Name, &u.DisplayName, roles{&u.Roles}, &u.Disabled, &u.MustChangePassword, &u.TOTPEnabled,
 		&u.RecoveryCodesLeft, at{&u.CreatedAt}, at{&u.PasswordChangedAt}, at{&u.LastLoginAt}}
 }
 
@@ -63,17 +63,17 @@ func (t *tx) InsertUser(ctx context.Context, u core.UserAuth) error {
 	if u.RecoveryHashes == nil {
 		u.RecoveryHashes = []string{}
 	}
-	_, err := t.exec(ctx, `INSERT INTO users (id, name, name_key, password_hash, roles, disabled, must_change,
+	_, err := t.exec(ctx, `INSERT INTO users (id, name, name_key, display_name, password_hash, roles, disabled, must_change,
 			totp_secret_sealed, totp_last_step, recovery_json, created_at, password_changed_at, last_login_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		u.ID, u.Name, core.UserNameKey(u.Name), u.PasswordHash, joinRoles(u.Roles), u.Disabled, u.MustChangePassword,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		u.ID, u.Name, core.UserNameKey(u.Name), u.DisplayName, u.PasswordHash, joinRoles(u.Roles), u.Disabled, u.MustChangePassword,
 		sealed(u.TOTPSecret), u.TOTPLastStep, asJSON{u.RecoveryHashes}, ms(u.CreatedAt), ms(u.PasswordChangedAt), ms(u.LastLoginAt))
 	return taken(err, "name", "There is a user named %s already.", u.Name)
 }
 
 func (t *tx) UpdateUser(ctx context.Context, u core.User) error {
-	return t.change(ctx, "user", "UPDATE users SET roles = ?, disabled = ?, must_change = ? WHERE id = ?",
-		joinRoles(u.Roles), u.Disabled, u.MustChangePassword, u.ID)
+	return t.change(ctx, "user", "UPDATE users SET display_name = ?, roles = ?, disabled = ?, must_change = ? WHERE id = ?",
+		u.DisplayName, joinRoles(u.Roles), u.Disabled, u.MustChangePassword, u.ID)
 }
 
 func (t *tx) SetPassword(ctx context.Context, id, hash string, mustChange bool, when time.Time) error {
@@ -125,6 +125,10 @@ func (t *tx) SetLastLogin(ctx context.Context, id string, when time.Time) error 
 }
 
 func (t *tx) DeleteUser(ctx context.Context, id string) error {
+	// Filters that others use stay. Nobody owns them then.
+	if _, err := t.exec(ctx, "UPDATE saved_filters SET user_id = NULL WHERE user_id = ? AND shared = 1", id); err != nil {
+		return err
+	}
 	return t.change(ctx, "user", "DELETE FROM users WHERE id = ?", id)
 }
 
@@ -173,12 +177,12 @@ func (t *tx) DeleteOldSessions(ctx context.Context, now, idleSince time.Time) (i
 }
 
 const tokenFrom = "api_tokens t JOIN users u ON u.id = t.user_id"
-const tokenColumns = "t.id, t.name, t.prefix, t.roles, t.user_id, u.name, t.created_at, t.expires_at, t.last_used_at, t.revoked_at"
+const tokenColumns = "t.id, t.name, t.prefix, t.roles, t.user_id, u.name, t.created_at, t.expires_at, t.last_used_at, t.last_used_from, t.revoked_at"
 
 func scanToken(row scanner) (core.APIToken, error) {
 	var k core.APIToken
 	return k, row.Scan(&k.ID, &k.Name, &k.Prefix, roles{&k.Roles}, &k.UserID, &k.UserName, at{&k.CreatedAt}, at{&k.ExpiresAt},
-		at{&k.LastUsedAt}, at{&k.RevokedAt})
+		at{&k.LastUsedAt}, &k.LastUsedFrom, at{&k.RevokedAt})
 }
 
 func (t *tx) APIToken(ctx context.Context, id string) (core.APIToken, error) {
@@ -198,14 +202,14 @@ func (t *tx) APITokens(ctx context.Context, page core.Page) (core.List[core.APIT
 }
 
 func (t *tx) InsertAPIToken(ctx context.Context, k core.APIToken, hash [32]byte) error {
-	_, err := t.exec(ctx, `INSERT INTO api_tokens (id, name, hash, prefix, roles, user_id, created_at, expires_at, last_used_at, revoked_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		k.ID, k.Name, hash[:], k.Prefix, joinRoles(k.Roles), k.UserID, ms(k.CreatedAt), ms(k.ExpiresAt), ms(k.LastUsedAt), ms(k.RevokedAt))
+	_, err := t.exec(ctx, `INSERT INTO api_tokens (id, name, hash, prefix, roles, user_id, created_at, expires_at, last_used_at, last_used_from, revoked_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		k.ID, k.Name, hash[:], k.Prefix, joinRoles(k.Roles), k.UserID, ms(k.CreatedAt), ms(k.ExpiresAt), ms(k.LastUsedAt), k.LastUsedFrom, ms(k.RevokedAt))
 	return err
 }
 
-func (t *tx) TouchAPIToken(ctx context.Context, id string, when time.Time) error {
-	return t.change(ctx, "token", "UPDATE api_tokens SET last_used_at = max(last_used_at, ?) WHERE id = ?", ms(when), id)
+func (t *tx) TouchAPIToken(ctx context.Context, id string, when time.Time, from string) error {
+	return t.change(ctx, "token", "UPDATE api_tokens SET last_used_at = max(last_used_at, ?), last_used_from = ? WHERE id = ?", ms(when), from, id)
 }
 
 func (t *tx) RevokeAPIToken(ctx context.Context, id string, when time.Time) error {

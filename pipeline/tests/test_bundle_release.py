@@ -63,7 +63,7 @@ def test_the_index_names_the_approver_and_the_report(made, capsys):
     content, out, digest = made
     summary = sign(made)
     index = index_of(content)
-    assert (index["schema_version"], index["min_engine"], summary["bundles"]) == ("1.1", "0.2.0", len(index["bundles"]))
+    assert (index["schema_version"], index["min_engine"], summary["bundles"]) == ("1.1", "0.4.0", len(index["bundles"]))
     assert all(b["batch"] == {"approved_by": "Jane Example", "report_sha256": digest} for b in index["bundles"])
     for bundle in index["bundles"]:
         assert sha256_hex((content / bundle["path"]).read_bytes()) == bundle["sha256"]
@@ -196,6 +196,23 @@ def test_an_approval_needs_a_name_and_the_report_that_was_read(made):
     for digest in ("", "0" * 64, sha256_hex(b"another report")):
         refuse(made, "is not the report that was approved", batch_report=digest)
     refuse(made, "belong to --bundles", bundles=None)
+
+
+def test_a_lab_may_use_a_batch_that_nobody_has_approved(made):
+    """The index then names nobody. Nothing pretends that a person has read the report."""
+    nobody = {"batch_approved_by": "", "batch_report": ""}
+    refuse(made, "with the name of the person", **nobody)
+    refuse(made, "development", key=PROD, allow_unreviewed=True, **nobody)
+    refuse(made, "with the name of the person", allow_unreviewed=True, batch_approved_by="")
+    refuse(made, "is not the report that was approved", allow_unreviewed=True, batch_report="")
+    sign(made, allow_unreviewed=True, **nobody)
+    assert [b for b in index_of(made[0])["bundles"] if "batch" in b] == []
+    # The same files, and now somebody has read the report.
+    content, out, _ = made
+    from provaforge.bundles.build import build as again
+    summary = again(out, downloads=Site(pages()).downloads(out.parent / "downloads"), content=content, releases=RELEASES, now=NOW)
+    sign((content, out, summary["report_sha256"]))
+    assert {b["batch"]["approved_by"] for b in index_of(content)["bundles"]} == {"Jane Example"}
 
 
 def test_nothing_may_change_after_the_report(made):
@@ -393,3 +410,52 @@ def test_release_from_the_command_line(made, tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("PROVAFORGE_SIGNING_KEY", json.dumps(DEV.private_document()))
     assert cli.main(["release", "--content", str(content), "--drop-bundle", "signals.json.gz", "--unrevoke-row", "CVE-2024-6387/debian/12/openssh"]) == 0
     assert "signals.json.gz" not in tree(content)
+
+
+# --- detections against the feeds of the same index ---------------------------------------
+
+
+def with_detection(made, change):
+    """The detection for CVE-2024-6387 of the repository, with its row for Debian 12 changed."""
+    document = read_json(REPO_ROOT / "content/detections/CVE-2024-6387.json")
+    row = next(r for r in document["applicability"]["rows"] if r["distro"] == "debian" and r["release"] == "12")
+    change(row)
+    path = made[0] / "detections/CVE-2024-6387.json"
+    path.parent.mkdir(exist_ok=True)
+    path.write_bytes(pretty_json(document))
+    return row
+
+
+def test_a_detection_whose_row_is_older_than_the_feed_is_not_released(made):
+    row = with_detection(made, lambda row: None)
+    assert sign(made, allow_unreviewed=True)["entries"] == 1
+    right = row["fixed"]  # what the feed of the stand-in site says too
+    assert right == "1:9.2p1-2+deb12u3"
+    build(made[1], downloads=Site(pages()).downloads(made[1].parent / "again"), content=made[0], releases=RELEASES, now=NOW)
+    again = (made[0], made[1], sha256_hex((made[1] / REPORT).read_bytes()))
+    with_detection(again, lambda row: row.update(fixed="1:9.2p1-2+deb12u2"))
+    refuse(again, r"CVE-2024-6387: row \S+ says that openssh is fixed in 1:9.2p1-2\+deb12u2, and in rows/debian-12.jsonl.gz CVE-2024-6387 is fixed in 1:9.2p1-2\+deb12u3", allow_unreviewed=True)
+    # A later version than that of the feed calls nothing clean that the feed calls affected.
+    with_detection(again, lambda row: row.update(fixed="1:9.2p1-2+deb12u4"))
+    assert sign(again, allow_unreviewed=True, bundles=None, batch_approved_by="", batch_report="")["entries"] == 1
+    # The row of the feed can be the wrong one. It is then taken back by name.
+    with_detection(again, lambda row: row.update(fixed="1:9.2p1-2+deb12u2"))
+    assert sign(again, allow_unreviewed=True, bundles=None, batch_approved_by="", batch_report="", revoke_rows=["CVE-2024-6387/debian/12/openssh"])["revoked_rows"] == 1
+
+
+def test_a_detection_with_a_fix_that_the_feed_does_not_have_is_not_released(made, monkeypatch):
+    from provaforge import release as module
+    from provaforge.bundles.model import UNFIXED
+
+    with_detection(made, lambda row: None)
+    read = module.bundle_files.read_rows
+
+    def without_fix(directory, entry):
+        rows = read(directory, entry)
+        rows.packages.get(("openssh", ""), {})["2024-6387"] = (UNFIXED, "")
+        return rows
+
+    monkeypatch.setattr(module.bundle_files, "read_rows", without_fix)
+    entries, listed = [{"path": "detections/CVE-2024-6387.json"}], read_json(made[1] / MANIFEST)["bundles"]
+    said = module._outdated(made[0], entries, made[1], listed, set())
+    assert any("rows/debian-12.jsonl.gz CVE-2024-6387 has no fix" in text for text in said)

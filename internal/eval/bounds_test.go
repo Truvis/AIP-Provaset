@@ -46,6 +46,11 @@ func TestLintRows(t *testing.T) {
 		{"minor release first", []model.Row{rhel("a", "9.2", "1-1.el9_2"), rhel("b", "9", "1-2.el9")}, "", "", ""},
 		{"minor release after the major release", []model.Row{rhel("a", "9", "1-2.el9"), rhel("b", "9.2", "1-1.el9_2")}, model.IssueRowUnreachable, model.SeverityWarning, "/applicability/rows/1/release"},
 		{"same release twice", []model.Row{deb("a", "12", "", "1-1"), deb("b", "12", "", "1-2")}, model.IssueRowUnreachable, model.SeverityWarning, "/applicability/rows/1/release"},
+		{"two ranges", []model.Row{deb("a", "12", "2.0-1", "2.4-1"), deb("b", "12", "3.0-1", "3.2-1")}, "", "", ""},
+		{"two ranges, the later one first, one without a beginning and one without an end", []model.Row{withBinaries(deb("a", "12", "3.0-1", ""), "x"), withBinaries(deb("b", "12", "", "2.4-1"), "x")}, "", "", ""},
+		{"two ranges that touch", []model.Row{deb("a", "12", "2.0-1", "3.0-1"), deb("b", "12", "3.0-1", "3.2-1")}, "", "", ""},
+		{"two ranges that overlap", []model.Row{deb("a", "12", "2.0-1", "3.1-1"), deb("b", "12", "3.0-1", "3.2-1")}, model.IssueRowUnreachable, model.SeverityWarning, "/applicability/rows/1/release"},
+		{"two ranges of two releases, the major one first", []model.Row{rhel("a", "9", "1-2.el9"), func() model.Row { r := rhel("b", "9.2", "3-1.el9_2"); r.Introduced = "2-1.el9"; return r }()}, model.IssueRowUnreachable, model.SeverityWarning, "/applicability/rows/1/release"},
 		{"same release, other binaries", []model.Row{withBinaries(deb("a", "12", "", "1-1"), "x"), withBinaries(deb("b", "12", "", "1-2"), "y")}, "", "", ""},
 		{"module build", []model.Row{rhel("a", "9", "1:1.22.1-3.module+el9.2.0+17617+2f289c6c")}, model.IssueRowUnreachable, model.SeverityWarning, "/applicability/rows/0/fixed"},
 	} {

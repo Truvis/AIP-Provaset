@@ -1,0 +1,13 @@
+source: https://docs.docker.com/engine/security/rootless/ (docker.service of the user, driver systemd). The groups of the containers have the name of runc and not that of Docker
+kind: recorded, seen on 2026-12-26 on a machine with Debian 13, systemd 257 and control groups of version 2, Docker 26.1.5: groups and numbers. The other processes are written
+want: 3 containers run here (2 Docker, 1 engine not known). This scan did not look into them
+self: 9000 | 0::/user.slice/user-0.slice/session-5.scope
+1 0 systemd | 1 | 0::/init.scope
+600 1 systemd | 600 | 0::/user.slice/user-1001.slice/user@1001.service/init.scope
+700 600 dockerd | 700 | 0::/user.slice/user-1001.slice/user@1001.service/app.slice/docker.service
+710 600 containerd-shim | 710 | 0::/user.slice/user-1001.slice/user@1001.service/app.slice/docker.service
+720 710 sleep | 720 1 | 0::/user.slice/user-1001.slice/user@1001.service/user.slice/runc-{a}.scope
+730 600 containerd-shim | 730 | 0::/user.slice/user-1001.slice/user@1001.service/app.slice/docker.service
+740 730 sleep | 740 1 | 0::/user.slice/user-1001.slice/user@1001.service/user.slice/runc-{b}.scope
+750 600 runc | 750 | 0::/user.slice/user-1001.slice/session-9.scope
+760 750 sleep | 760 1 | 0::/user.slice/user-1001.slice/user@1001.service/user.slice/runc-{c}.scope

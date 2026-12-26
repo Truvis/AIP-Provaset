@@ -1,0 +1,11 @@
+source: https://github.com/containers/podman/blob/main/libpod/container.go "/libpod-%s.scope/", https://github.com/containers/container-libs/blob/main/common/pkg/systemd/systemd_linux.go "podman-pause-%x.scope" in user.slice, https://docs.podman.io/en/latest/markdown/podman-run.1.html (--cgroups, --cgroup-parent)
+kind: written
+want: 2 containers run here (Podman). This scan did not look into them
+self: 9000 | 0::/user.slice/user-1000.slice/session-5.scope
+1 0 systemd | 1 | 0::/init.scope
+400 1 systemd | 400 | 0::/user.slice/user-1000.slice/user@1000.service/init.scope
+500 400 catatonit | 500 | 0::/user.slice/user-1000.slice/user@1000.service/user.slice/podman-pause-7a1b2c3d.scope
+810 400 conmon | 810 | 0::/user.slice/user-1000.slice/user@1000.service/user.slice/user-libpod_pod.slice/libpod-conmon-{a}.scope
+820 810 nginx | 820 1 | 0::/user.slice/user-1000.slice/user@1000.service/user.slice/libpod-{a}.scope/container
+910 400 conmon | 910 | 0::/user.slice/user-1001.slice/user@1001.service/user.slice/libpod-conmon-{b}.scope
+920 910 systemd | 920 1 | 0::/user.slice/user-1001.slice/user@1001.service/user.slice/libpod-{b}.scope/container/init.scope

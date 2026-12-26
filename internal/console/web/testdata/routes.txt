@@ -16,37 +16,83 @@ POST   /account/totp                                 signed in
 POST   /account/totp/confirm                         signed in
 POST   /account/totp/disable                         signed in proof
 POST   /account/totp/recovery-codes                  signed in proof
+POST   /account/totp/codes-file                      signed in
 GET    /{$}                                          viewer
+GET    /search                                       viewer
+GET    /fixes                                        viewer
+GET    /fixes/export                                 viewer
+GET    /fixes/save-filter                            viewer
+GET    /fixes/{key}                                  viewer
+GET    /fixes/{key}/export                           viewer
 GET    /findings                                     viewer
+GET    /findings/closed                              viewer
 GET    /findings/export                              viewer
+GET    /findings/save-filter                         viewer
+GET    /findings/selection                           operator
+POST   /findings/selection                           operator
+POST   /findings/change                              operator
+POST   /findings/check                               operator
 GET    /findings/{id}                                viewer
-POST   /findings/{id}/accept                         operator
-POST   /exceptions/{id}/revoke                       operator
+POST   /findings/{id}                                operator
+POST   /findings/{id}/check                          operator
+GET    /exceptions                                   viewer
+GET    /exceptions/export                            viewer
+GET    /exceptions/new                               operator
+POST   /exceptions                                   operator
+POST   /exceptions/extend                            operator
+POST   /exceptions/revoke                            operator
+GET    /exceptions/{id}                              viewer
+POST   /filters                                      viewer
+POST   /filters/{id}/delete                          viewer
 GET    /machines                                     viewer
+GET    /machines/export                              viewer
+GET    /machines/save-filter                         viewer
 GET    /machines/new                                 operator
 POST   /machines                                     operator
 GET    /machines/import                              operator
 POST   /machines/import                              operator body=5242880
+GET    /machines/import/template                     operator
+POST   /machines/selection                           operator
+GET    /machines/selection                           operator
+POST   /machines/change                              operator
 GET    /machines/{id}                                viewer
+GET    /machines/{id}/access                         viewer
+GET    /machines/{id}/scans                          viewer
+GET    /machines/{id}/host-key                       viewer
 GET    /machines/{id}/edit                           operator
 POST   /machines/{id}                                operator
+POST   /machines/{id}/key                            operator
+GET    /machines/{id}/remove                         operator
 POST   /machines/{id}/delete                         operator
 POST   /machines/{id}/check                          operator
+GET    /access                                       viewer
+POST   /access/check                                 operator
+POST   /access/acknowledge                           operator
 GET    /host-keys                                    viewer
 POST   /host-keys/approve                            operator
+POST   /host-keys/compare                            operator
+POST   /host-keys/{id}/compare                       operator
 POST   /machines/{id}/host-key/fetch                 operator
 POST   /host-keys/{id}/approve                       operator
 POST   /host-keys/{id}/approve-changed               admin proof
 POST   /host-keys/{id}/reject                        operator
 GET    /credentials                                  operator
+GET    /credentials/new                              admin
+GET    /credentials/import                           admin
+GET    /credentials/{id}                             operator
 POST   /credentials/generate                         admin proof
 POST   /credentials/import                           admin proof
 POST   /credentials/{id}/delete                      admin proof
 GET    /scans                                        viewer
+GET    /scans/export                                 viewer
+GET    /scans/new                                    operator
 POST   /scans                                        operator
 GET    /scans/{id}                                   viewer
 GET    /scans/{id}/report                            viewer
 POST   /scans/{id}/cancel                            operator
+GET    /stop                                         operator
+POST   /stop                                         operator
+POST   /stop/lift                                    operator
 GET    /schedules                                    operator
 GET    /schedules/new                                operator
 POST   /schedules                                    operator
@@ -62,15 +108,32 @@ POST   /discovery/{id}/add                           operator
 GET    /reports                                      viewer
 GET    /reports/new                                  operator
 POST   /reports                                      operator
+GET    /reports/draft                                operator
+POST   /reports/selection                            operator
 GET    /reports/{id}                                 viewer
-GET    /reports/{id}/file                            viewer
-POST   /reports/{id}/delete                          operator
-GET    /report-plans/{id}                            operator
-POST   /report-plans                                 operator
-POST   /report-plans/{id}                            operator
-POST   /report-plans/{id}/run                        operator
-POST   /report-plans/{id}/delete                     operator
+GET    /reports/{id}/files/{format}                  viewer
+POST   /reports/{id}                                 operator
+GET    /reports/templates                            operator
+POST   /reports/templates                            operator
+GET    /reports/templates/new                        operator
+GET    /reports/templates/{id}                       operator
+POST   /reports/templates/{id}                       operator
+POST   /reports/templates/{id}/delete                operator
+GET    /reports/brands                               operator
+POST   /reports/brands                               operator body=1114112
+GET    /reports/brands/new                           operator
+GET    /reports/brands/{id}                          operator
+GET    /reports/brands/logo/{id}                     operator
+POST   /reports/brands/{id}                          operator body=1114112
+POST   /reports/brands/{id}/delete                   operator
+GET    /reports/plans                                operator
+POST   /reports/plans                                operator
+GET    /reports/plans/{id}                           operator
+POST   /reports/plans/{id}                           operator
+POST   /reports/plans/{id}/run                       operator
+POST   /reports/plans/{id}/delete                    operator
 GET    /detections                                   viewer
+GET    /detections/export                            viewer
 GET    /detections/{id}                              viewer
 GET    /review                                       reviewer
 GET    /review/{id}                                  reviewer
@@ -78,8 +141,10 @@ POST   /review/{id}/evaluate                         reviewer
 POST   /review/{id}                                  reviewer
 GET    /settings/users                               admin
 POST   /settings/users                               admin proof
+GET    /settings/users/new                           admin
 GET    /settings/users/{id}                          admin
 POST   /settings/users/{id}                          admin proof
+POST   /settings/users/{id}/sessions                 admin
 POST   /settings/users/{id}/reset-password           admin proof
 POST   /settings/users/{id}/reset-totp               admin proof
 POST   /settings/users/{id}/delete                   admin proof
@@ -88,36 +153,81 @@ POST   /settings/tokens                              admin proof
 POST   /settings/tokens/{id}/revoke                  admin
 GET    /settings/content                             viewer
 POST   /settings/content/pull                        operator
+GET    /settings/due-dates                           admin
+POST   /settings/due-dates                           admin
+GET    /settings/reports                             admin
+POST   /settings/reports                             admin
 GET    /settings/notifications                       admin
 POST   /settings/notifications                       admin
+GET    /settings/notifications/new                   admin
 GET    /settings/notifications/{id}                  admin
 POST   /settings/notifications/{id}                  admin
 POST   /settings/notifications/{id}/test             admin
+POST   /settings/notifications/{id}/resend           admin
 POST   /settings/notifications/{id}/delete           admin
 GET    /settings/audit                               admin
 GET    /settings/audit/export                        admin
+GET    /api/v1/search                                viewer
+GET    /api/v1/trend                                 viewer
 GET    /api/v1/machines                              viewer
 POST   /api/v1/machines                              operator
+PATCH  /api/v1/machines                              operator
 GET    /api/v1/machines/{id}                         viewer
 PATCH  /api/v1/machines/{id}                         operator
 DELETE /api/v1/machines/{id}                         operator
+GET    /api/v1/machines/{id}/access                  viewer
+GET    /api/v1/access                                viewer
+POST   /api/v1/access/check                          operator
+POST   /api/v1/access/acknowledge                    operator
 GET    /api/v1/credentials                           operator
 GET    /api/v1/scans                                 viewer
 POST   /api/v1/scans                                 operator
 GET    /api/v1/scans/{id}                            viewer
 GET    /api/v1/scans/{id}/targets                    viewer
 GET    /api/v1/scans/{id}/progress                   viewer live
+GET    /api/v1/scans/{id}/changes                    viewer
 GET    /api/v1/scans/{id}/report                     viewer
 POST   /api/v1/scans/{id}/cancel                     operator
+GET    /api/v1/fixes                                 viewer
+GET    /api/v1/fixes/{key}                           viewer
 GET    /api/v1/findings                              viewer
+GET    /api/v1/findings/counts                       viewer
+GET    /api/v1/findings/export                       viewer
+PATCH  /api/v1/findings                              operator
+POST   /api/v1/findings/check                        operator
 GET    /api/v1/findings/{id}                         viewer
+PATCH  /api/v1/findings/{id}                         operator
 GET    /api/v1/findings/{id}/history                 viewer
+GET    /api/v1/exceptions                            viewer
+POST   /api/v1/exceptions                            operator
+POST   /api/v1/exceptions/extend                     operator
+POST   /api/v1/exceptions/revoke                     operator
+GET    /api/v1/exceptions/{id}                       viewer
+GET    /api/v1/exceptions/{id}/findings              viewer
+GET    /api/v1/targets                               viewer
+POST   /api/v1/targets                               admin
+POST   /api/v1/targets/preview                       admin
+GET    /api/v1/reports                               viewer
+POST   /api/v1/reports                               operator
+GET    /api/v1/reports/{id}                          viewer live
+PATCH  /api/v1/reports/{id}                          operator
+DELETE /api/v1/reports/{id}                          operator
+GET    /api/v1/reports/{id}/files/{format}           viewer
+GET    /api/v1/report-templates                      operator
+GET    /api/v1/report-plans                          operator
+POST   /api/v1/report-plans/{id}/run                 operator
 GET    /api/v1/schedules                             operator
 POST   /api/v1/schedules                             operator
 GET    /api/v1/schedules/{id}                        operator
 PATCH  /api/v1/schedules/{id}                        operator
 DELETE /api/v1/schedules/{id}                        operator
+POST   /api/v1/schedules/{id}/run                    operator
 GET    /api/v1/detections                            viewer
+GET    /api/v1/detections/counts                     viewer
+GET    /api/v1/detections/words                      viewer
+GET    /api/v1/detections/coverage                   viewer
 GET    /api/v1/detections/{id}                       viewer
 GET    /api/v1/content                               viewer
+GET    /api/v1/content/versions                      viewer
 POST   /api/v1/content/pull                          operator
+GET    /api/v1/discoveries/{id}                      operator live

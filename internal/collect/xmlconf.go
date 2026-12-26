@@ -226,7 +226,7 @@ func (c *collector) readXML(ctx context.Context, path string) ([]*xmlNode, error
 
 // --- Tomcat ------------------------------------------------------------------
 
-var tomcatProgram = program{names: []string{"java", "jsvc"}}
+var tomcatProgram = program{names: []string{"java", "jsvc"}, known: []string{"tomcat"}}
 
 // placeholderRE matches ${name}, which Tomcat and ActiveMQ replace by a system
 // property.

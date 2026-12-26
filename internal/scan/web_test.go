@@ -117,13 +117,14 @@ func TestWebFailures(t *testing.T) {
 	hit := []model.Finding{{ID: "PROVASET-TEST-0001", Title: "x", Verdict: model.VerdictPotential, Basis: model.BasisRemoteBanner,
 		Confidence: model.ConfidenceRemoteBanner, Severity: model.Severity{Label: model.LevelHigh}, Priority: model.LevelHigh, Tier: model.TierT3}}
 	type answer struct {
-		f     []model.Finding
-		err   error
-		panic bool
+		f      []model.Finding
+		err    error
+		panic  bool
+		hidden bool // no version was read
 	}
 	cases := []struct {
 		name                 string
-		answers              []answer // by detection. Missing ones answer with nothing
+		answers              []answer // by detection. Missing ones read a version that is not affected
 		calls, evald, failed int
 		findings             int
 		err                  string
@@ -134,21 +135,27 @@ func TestWebFailures(t *testing.T) {
 		{"a finding next to an error", []answer{{f: hit, err: unreachable}, {}, {}, {}, {}}, 5, 4, 1, 1, ""},
 		{"cannot decide", []answer{{err: probe.ErrInconclusive}}, 5, 4, 1, 0, ""},
 		{"panic", []answer{{panic: true}}, 5, 4, 1, 0, ""},
+		{"no version for one", []answer{{hidden: true}}, 5, 4, 1, 0, ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			calls := 0
 			rep := run(t, set, &lab{}, []string{"http://127.0.0.1:1"}, func(o *Options) {
-				o.runProbes = func(_ context.Context, _ string, det *model.Detection, _ probe.Options) ([]model.Finding, error) {
+				o.runProbes = func(_ context.Context, _ string, det *model.Detection, _ probe.Options) (probe.Answer, error) {
 					calls++
 					n := int(det.ID[len(det.ID)-1] - '1')
+					fixed := probe.Answer{Outside: &probe.Reading{Version: "2.1"}}
 					if n >= len(c.answers) {
-						return nil, nil
+						return fixed, nil
 					}
-					if c.answers[n].panic {
+					a := c.answers[n]
+					if a.panic {
 						panic("boom")
 					}
-					return c.answers[n].f, c.answers[n].err
+					if a.hidden || a.err != nil || a.f != nil {
+						return probe.Answer{Findings: a.f}, a.err
+					}
+					return fixed, nil
 				}
 			})
 			tr := rep.Targets[0]
@@ -158,6 +165,49 @@ func TestWebFailures(t *testing.T) {
 			}
 			if (c.err == "") != (tr.Error == "") || !strings.Contains(tr.Error, c.err) {
 				t.Errorf("error %q, want %q", tr.Error, c.err)
+			}
+			if open := len(tr.Incomplete) > 0; open != (c.failed > 0) {
+				t.Errorf("%d failed, and incomplete says %q", c.failed, tr.Incomplete)
+			}
+		})
+	}
+}
+
+// TestWebServerWithoutAVersion: a server that hides its version, one that
+// names another program and one that shows a version nobody can read are not
+// clean. Nothing was decided about them, and the report says so.
+func TestWebServerWithoutAVersion(t *testing.T) {
+	set := contentSet(t, detection(t, "PROVASET-TEST-0001"), detection(t, "PROVASET-TEST-0002", withProbe("/")))
+	for name, c := range map[string]struct {
+		server string
+		reason string
+	}{
+		"hidden":          {"demo", reasonNoVersion},
+		"no header":       {"", reasonNoVersion},
+		"another program": {"other/1.0", reasonNoVersion},
+		"not readable":    {"demo/1..5", "could not be compared"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if c.server != "" {
+					w.Header().Set("Server", c.server)
+				}
+			}))
+			defer srv.Close()
+			rep := run(t, set, &lab{}, []string{srv.URL})
+			tr := rep.Targets[0]
+			if tr.Error != "" || tr.DetectionsEvaluated != 0 || tr.DetectionsWithoutProbe != 1 || len(tr.DetectionsFailed) != 1 || !strings.Contains(tr.DetectionsFailed[0].Reason, c.reason) {
+				t.Errorf("%+v", tr)
+			}
+			if len(tr.Incomplete) != 1 || !strings.HasPrefix(tr.Incomplete[0], "1 of 1 detection(s) with a probe got no version") {
+				t.Errorf("incomplete: %q", tr.Incomplete)
+			}
+			var table bytes.Buffer
+			if err := report.WriteTable(&table, rep); err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(table.String(), "INCOMPLETE: 1 of 1") {
+				t.Errorf("the table does not say it:\n%s", table.String())
 			}
 		})
 	}

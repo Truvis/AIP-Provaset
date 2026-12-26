@@ -12,7 +12,8 @@
 # In the file: the reports, the messages of the scanner, the output of
 # check-machine.sh, the state of the detection content, and what this machine
 # looks like: system, kernel, Docker, free space, failed services, open ports,
-# and what the scanner itself reads here. The last two are there to compare.
+# and what the scanner itself reads here: which settings there are, and not their
+# values. The last two are there to compare.
 #
 # Never in the file: private keys, the signing key, tokens, the list of known
 # host keys, the data and the setup token of the console. Before the file is
@@ -88,7 +89,7 @@ step "Collect"
 } 2>&1 | plain >"$out/about.txt"
 keep check-machine.txt "$SCRIPTS_DIR/check-machine.sh" --offline
 if [ -x "$DATA_DIR/bin/provaset" ] && [ -d "$DATA_DIR/content/detections" ]; then
-    "$DATA_DIR/bin/provaset" facts --target local: --for "$DATA_DIR"/content/detections/*.json >"$out/this-machine.facts.json" 2>"$out/logs/this-machine-facts.log" || true
+    "$DATA_DIR/bin/provaset" facts --target local: --without-values --for "$DATA_DIR"/content/detections/*.json >"$out/this-machine.facts.json" 2>"$out/logs/this-machine-facts.log" || true
 fi
 say "  what this machine looks like"
 
@@ -124,7 +125,7 @@ fi
 find "$out" -type f ! -name '*.json' -exec sed -i "s#$HOME#~#g" {} +
 
 # The last net: nothing that looks like a secret leaves this machine.
-grep -r -l -a -E -e 'PRIVATE KEY' -e '"private_key"' -e 'gh[pousr]_[A-Za-z0-9]{20}' -e 'github_pat_' -e 'sk-ant-' -e 'AKIA[0-9A-Z]{16}' -e '[Bb]earer [A-Za-z0-9._-]{16}' "$out" |
+grep -r -l -a -E -e 'PRIVATE KEY' -e '"private_key"' -e 'gh[pousr]_[A-Za-z0-9]{20}' -e 'provaset_[a-z0-9]{40}' -e 'github_pat_' -e 'sk-ant-' -e 'AKIA[0-9A-Z]{16}' -e '[Bb]earer [A-Za-z0-9._-]{16}' "$out" |
     while IFS= read -r file; do
         rm -f -- "$file"
         say "${file#"$out"/} was left out: it had text that looks like a key or a token." >>"$out/about.txt"

@@ -1,10 +1,12 @@
 # Helper image of the scripts in scripts/. It signs the detections of this
-# checkout with a development key and prints reports in plain words.
+# checkout with a development key, makes version data from public lists, and
+# prints reports in plain words.
 #
 # It holds the pipeline (provaforge) with the pinned packages of
 # pipeline/requirements.lock and the scanner binary of the scanner image, which
 # lints every detection before it is signed. It holds no key and no content.
-# The scripts start it without a network, without rights and never as root.
+# The scripts start it without rights and never as root, and without a network
+# except for the download of the public lists.
 #
 # Build it from the root of the project. Dockerfile.dockerignore next to this
 # file decides what the build can see:
@@ -35,7 +37,7 @@ RUN --mount=type=secret,id=build_ca \
 
 COPY pipeline/provaforge/ /opt/provaset/pipeline/provaforge/
 COPY schema/ /opt/provaset/schema/
-COPY scripts/tools/show_report.py /opt/provaset/show_report.py
+COPY scripts/tools/show_report.py scripts/tools/show_batch.py /opt/provaset/
 COPY --from=scanner /usr/local/bin/provaset /usr/local/bin/provaset
 
 RUN python3 -m provaforge.cli --version && provaset version

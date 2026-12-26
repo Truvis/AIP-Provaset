@@ -38,6 +38,7 @@ var httpdLayouts = []httpdLayout{
 var httpdProgram = program{
 	names: []string{"httpd", "apache2", "apachectl", "apache2ctl"},
 	units: []string{"httpd.service", "apache2.service"},
+	known: []string{"httpd"},
 	// The first one is for apachectl of Debian. The others tell the PHP inside
 	// the server where its files are.
 	vars: []string{"APACHE_ARGUMENTS", "PHPRC", "PHP_INI_SCAN_DIR"},
@@ -77,6 +78,10 @@ func (c *collector) collectHTTPD(ctx context.Context, r model.FactRequest) error
 		c.unknown(model.UnknownHTTPD, confReason(err))
 		return nil
 	}
+	if why := c.otherServer(ctx, httpdProgram.known, fact.Config, nil); why != "" {
+		c.unknown(model.UnknownHTTPD, why)
+		return nil
+	}
 	for path, reason := range unknown {
 		c.unknown(path, reason)
 	}
@@ -93,6 +98,13 @@ func (c *collector) readHTTPD(ctx context.Context, keys []string) (*model.HTTPDF
 	if err != nil {
 		return nil, nil, err
 	}
+	return c.readHTTPDLayout(ctx, launches, layout, keys, true)
+}
+
+// readHTTPDLayout reads the configuration of one layout for a server that is
+// started in the given ways. asked says whether the server that httpdBinaries
+// finds is the one in question, so that it can be asked for its version.
+func (c *collector) readHTTPDLayout(ctx context.Context, launches []launch, layout *httpdLayout, keys []string, asked bool) (*model.HTTPDFact, map[string]string, error) {
 	p := &httpdParser{
 		c: c, root: layout.root, wanted: map[string]bool{}, places: map[string][]model.Setting{},
 		doubtful: map[string]string{}, modules: map[string]string{}, sources: map[string]bool{},
@@ -105,13 +117,16 @@ func (c *collector) readHTTPD(ctx context.Context, keys []string) (*model.HTTPDF
 	unknown := map[string]string{}
 
 	// Version and static modules.
-	version, reason := c.httpdVersion(ctx)
+	version, reason := "", "the version of this build is not known"
+	if asked {
+		version, reason = c.httpdVersion(ctx)
+	}
 	if version == "" {
 		unknown[model.UnknownHTTPDVersion] = reason
 	}
 	fact.Version, p.version = version, version
 	static := layout.static
-	if c.live {
+	if c.live && asked {
 		if list, err := c.httpdStatic(ctx); err == nil {
 			static = list
 		} else if ctx.Err() != nil {
@@ -569,6 +584,9 @@ func (p *httpdParser) parseFile(ctx context.Context, file string, depth int) err
 		return fmt.Errorf("%s: too many included files: %w", file, errConfSyntax)
 	}
 	data, err := p.c.readCounted(ctx, file, DefaultMaxFileBytes)
+	if err == nil {
+		err = p.c.notMountedHere(data)
+	}
 	if err != nil {
 		return fmt.Errorf("%s: %w", file, err)
 	}
@@ -1194,6 +1212,8 @@ func redactHTTPD(name string, args []string) []string {
 				break
 			}
 		}
+	case name == "dbdparams" && len(out) > 0 && !strings.Contains(out[0], "="):
+		from = 0 // host, name, password and more, told apart by their places
 	case name == "authbasicfake":
 		from = 1 // user and password
 	case name == "rewritecond" && len(out) > 1 && comparesSecret(out[0]):

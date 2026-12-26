@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
+	"slices"
 
 	"provaset/internal/brand"
 	"provaset/internal/console"
@@ -16,9 +17,10 @@ import (
 const consoleUsage = `usage: provaset console --config <file>
        provaset console check-config --config <file>
        provaset console init --dir <dir>
-       provaset console reset-password --config <file> --user <name>
+       provaset console reset-password --config <file> --user <name> [--reset-one-time-codes]
        provaset console rotate-master-key --config <file> --new-key-file <file>
        provaset console backup --config <file> --output <file>
+       provaset console health --config <file>
 
 Without a subcommand it runs the ` + brand.Name + ` web console until it is stopped.
 SIGINT and SIGTERM end it cleanly with exit code 0: requests in progress are
@@ -29,11 +31,16 @@ explains every setting.
   init               writes a new master key (mode 0600), a commented configuration
                      and a directory for trusted keys. It never replaces a file
   reset-password     sets a one-time password for a user, prints it and ends all
-                     sessions of the user. The console may be running
+                     sessions of the user. It works for 48 hours. The console may be
+                     running. --reset-one-time-codes also switches the one-time codes
+                     of the user off, for a lost phone
   rotate-master-key  encrypts the stored secrets with another master key. Stop the
                      console first and name the new file in the configuration afterwards
   backup             writes a consistent copy of the database to a new file, also while
                      the console runs. The copy does not contain the master key
+  health             asks the running console on this machine for /healthz. Exit code 0
+                     means it works, 1 that it does not. It is the health check of the
+                     container image
 
 The bearer token for an https content source is read from ` + content.TokenEnv + `.
 `
@@ -51,6 +58,8 @@ func (a *app) console(ctx context.Context, args []string) (int, error) {
 			return a.consoleRotate(ctx, args[1:])
 		case "backup":
 			return a.consoleBackup(ctx, args[1:])
+		case "health":
+			return a.consoleHealth(ctx, args[1:])
 		}
 	}
 	v, err := consoleFlags("console", args, "config")
@@ -165,6 +174,12 @@ Next:
 }
 
 func (a *app) consoleResetPassword(ctx context.Context, args []string) (int, error) {
+	// The one flag of the console commands without a value.
+	const flag = "reset-one-time-codes"
+	args = slices.Clone(args)
+	n := len(args)
+	args = slices.DeleteFunc(args, func(s string) bool { return s == "--"+flag || s == "-"+flag })
+	codes := len(args) < n
 	v, err := consoleFlags("console reset-password", args, "config", "user")
 	if err != nil {
 		return 0, err
@@ -173,12 +188,15 @@ func (a *app) consoleResetPassword(ctx context.Context, args []string) (int, err
 	if err != nil {
 		return 0, err
 	}
-	password, err := console.ResetPassword(ctx, cfg, a.consoleOptions(), v["user"])
+	password, err := console.ResetPassword(ctx, cfg, a.consoleOptions(), v["user"], codes)
 	if err != nil {
 		return 0, err
 	}
 	fmt.Fprintf(a.stdout, "%s\n", password)
-	fmt.Fprintf(a.stderr, "This is a one-time password for %s. All sessions of the user have ended, and the user must set a new password after the login.\n", oneLine(v["user"]))
+	fmt.Fprintf(a.stderr, "This is a one-time password for %s. It works for 48 hours. All sessions of the user have ended, and the user must set a new password after the login.\n", oneLine(v["user"]))
+	if codes {
+		fmt.Fprintln(a.stderr, "One-time codes are off for this user. They can be set up again under Account.")
+	}
 	return model.ExitOK, nil
 }
 
@@ -195,8 +213,11 @@ func (a *app) consoleRotate(ctx context.Context, args []string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	fmt.Fprintf(a.stdout, "%d stored secret(s) are encrypted with the key in %s\nSet master_key_file in %s to it before you start the console. Older backups still need the old key.\n",
-		n, v["new-key-file"], v["config"])
+	fmt.Fprintf(a.stdout, `The master key in %[1]s is now the one of this console. Stored secrets that it protects: %[2]d
+Set master_key_file in %[3]s to it before you start the console.
+Older backups still need the old key. Whoever has the old key and an old copy of the
+database can read the SSH keys in it: when that may have happened, replace those keys too.
+`, v["new-key-file"], n, v["config"])
 	return model.ExitOK, nil
 }
 
@@ -213,5 +234,24 @@ func (a *app) consoleBackup(ctx context.Context, args []string) (int, error) {
 		return 0, err
 	}
 	fmt.Fprintf(a.stdout, "%s is a copy of the database. It does not contain the master key: keep a copy of %s in another place.\n", v["output"], cfg.MasterKeyFile)
+	return model.ExitOK, nil
+}
+
+// consoleHealth is the health check of a container. Docker knows two answers:
+// 0 is healthy, 1 is not.
+func (a *app) consoleHealth(ctx context.Context, args []string) (int, error) {
+	v, err := consoleFlags("console health", args, "config")
+	if err != nil {
+		return 0, err
+	}
+	cfg, err := readConsoleConfig(v["config"])
+	if err == nil {
+		err = console.Health(ctx, cfg)
+	}
+	if err != nil {
+		fmt.Fprintf(a.stderr, "unhealthy: %s\n", oneLine(err.Error()))
+		return 1, nil
+	}
+	fmt.Fprintln(a.stdout, "ok")
 	return model.ExitOK, nil
 }

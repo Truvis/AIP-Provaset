@@ -98,6 +98,11 @@ type ScanConfig struct {
 type NetworkConfig struct {
 	Allowed []netip.Prefix
 	Denied  []netip.Prefix
+	// Notification lists the networks of mail servers and webhooks. It is
+	// checked like Allowed, and it is a list of its own: a webhook on the
+	// internet must not open that address for scans. Empty switches
+	// notifications off. Denied wins here too.
+	Notification []netip.Prefix
 	// Discovery lists networks that may be searched. Empty switches discovery
 	// off.
 	Discovery []netip.Prefix
@@ -119,10 +124,15 @@ type AuthConfig struct {
 }
 
 // RetentionConfig says how long files are kept. Findings and their history
-// stay for good.
+// stay as long as their machine.
 type RetentionConfig struct {
+	// ScanReports is how long the report of a scan is kept, and how long a
+	// deleted machine stays in the reports about the past before it is purged.
 	ScanReports time.Duration
-	Reports     time.Duration
+	// Reports is how long a finished report is kept that nobody marked to
+	// keep, Audit how long an entry of the audit log.
+	Reports time.Duration
+	Audit   time.Duration
 }
 
 // DatabaseFile is the path of the database.
@@ -183,9 +193,10 @@ type file struct {
 		MachineTimeout duration `yaml:"machine_timeout"`
 	} `yaml:"scan"`
 	Network struct {
-		Allowed   []string `yaml:"allowed_networks"`
-		Denied    []string `yaml:"denied_networks"`
-		Discovery []string `yaml:"discovery_networks"`
+		Allowed      []string `yaml:"allowed_networks"`
+		Denied       []string `yaml:"denied_networks"`
+		Notification []string `yaml:"notification_networks"`
+		Discovery    []string `yaml:"discovery_networks"`
 	} `yaml:"network"`
 	Mounts []struct {
 		Name string `yaml:"name"`
@@ -199,6 +210,7 @@ type file struct {
 	Retention struct {
 		ScanReportDays int `yaml:"scan_report_days"`
 		ReportDays     int `yaml:"report_days"`
+		AuditDays      int `yaml:"audit_days"`
 	} `yaml:"retention"`
 	Review struct {
 		Dir string `yaml:"dir"`
@@ -228,8 +240,9 @@ func ParseConfig(data []byte) (*Config, error) {
 	f.Scan.MachineTimeout = duration(scan.DefaultTargetTimeout)
 	f.Auth.IdleLimit = duration(30 * time.Minute)
 	f.Auth.AbsoluteLimit = duration(8 * time.Hour)
-	f.Retention.ScanReportDays = 365
-	f.Retention.ReportDays = 90
+	f.Retention.ScanReportDays = 400
+	f.Retention.ReportDays = 400
+	f.Retention.AuditDays = 400
 
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
@@ -291,6 +304,7 @@ func (c *checker) config(f *file) *Config {
 		Retention: RetentionConfig{
 			ScanReports: c.days("retention.scan_report_days", f.Retention.ScanReportDays),
 			Reports:     c.days("retention.report_days", f.Retention.ReportDays),
+			Audit:       c.days("retention.audit_days", f.Retention.AuditDays),
 		},
 		ReviewDir: c.path("review.dir", f.Review.Dir, false),
 	}
@@ -422,9 +436,10 @@ func validHost(s string) bool {
 
 func (c *checker) network(f *file) NetworkConfig {
 	out := NetworkConfig{
-		Allowed:   c.prefixes("network.allowed_networks", f.Network.Allowed),
-		Denied:    c.prefixes("network.denied_networks", f.Network.Denied),
-		Discovery: c.prefixes("network.discovery_networks", f.Network.Discovery),
+		Allowed:      c.prefixes("network.allowed_networks", f.Network.Allowed),
+		Denied:       c.prefixes("network.denied_networks", f.Network.Denied),
+		Notification: c.prefixes("network.notification_networks", f.Network.Notification),
+		Discovery:    c.prefixes("network.discovery_networks", f.Network.Discovery),
 	}
 	if len(f.Network.Allowed) == 0 {
 		c.problem("network.allowed_networks needs at least one network: the console connects to machines in these networks only")

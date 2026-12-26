@@ -33,19 +33,20 @@ type rpmFixturePkg struct {
 	release   string
 	arch      string
 	sourceRPM string
+	vendor    string // "" for none
 }
 
 // rpmFixturePackages matches testdata/cmd/rocky9/rpm-qa.txt line for line.
 var rpmFixturePackages = []rpmFixturePkg{
-	{"nginx-core", 1, "1.20.1", "14.el9_2.1", "x86_64", "nginx-1.20.1-14.el9_2.1.src.rpm"},
-	{"openssh-server", -1, "8.7p1", "38.el9", "x86_64", "openssh-8.7p1-38.el9.src.rpm"},
-	{"openssh", -1, "8.7p1", "38.el9", "x86_64", "openssh-8.7p1-38.el9.src.rpm"},
-	{"glibc", -1, "2.34", "100.el9_4.2", "x86_64", "glibc-2.34-100.el9_4.2.src.rpm"},
-	{"httpd", -1, "2.4.57", "8.el9", "x86_64", "httpd-2.4.57-8.el9.src.rpm"},
-	{"perl-Example", 4, "1.30", "5.el9", "noarch", "perl-5.32.1-481.el9.src.rpm"},
-	{"kernel-core", -1, "5.14.0", "427.20.1.el9_4", "x86_64", "kernel-5.14.0-427.20.1.el9_4.src.rpm"},
-	{"kernel-core", -1, "5.14.0", "427.13.1.el9_4", "x86_64", "kernel-5.14.0-427.13.1.el9_4.src.rpm"},
-	{"gpg-pubkey", -1, "350d275d", "6279464b", "", ""},
+	{"nginx-core", 1, "1.20.1", "14.el9_2.1", "x86_64", "nginx-1.20.1-14.el9_2.1.src.rpm", "NGINX Packaging <nginx-packaging@f5.com>"},
+	{"openssh-server", -1, "8.7p1", "38.el9", "x86_64", "openssh-8.7p1-38.el9.src.rpm", "Rocky Enterprise Software Foundation"},
+	{"openssh", -1, "8.7p1", "38.el9", "x86_64", "openssh-8.7p1-38.el9.src.rpm", "Rocky Enterprise Software Foundation"},
+	{"glibc", -1, "2.34", "100.el9_4.2", "x86_64", "glibc-2.34-100.el9_4.2.src.rpm", "Rocky Enterprise Software Foundation"},
+	{"httpd", -1, "2.4.57", "8.el9", "x86_64", "httpd-2.4.57-8.el9.src.rpm", "Rocky Enterprise Software Foundation"},
+	{"perl-Example", 4, "1.30", "5.el9", "noarch", "perl-5.32.1-481.el9.src.rpm", ""},
+	{"kernel-core", -1, "5.14.0", "427.20.1.el9_4", "x86_64", "kernel-5.14.0-427.20.1.el9_4.src.rpm", "Rocky Enterprise Software Foundation"},
+	{"kernel-core", -1, "5.14.0", "427.13.1.el9_4", "x86_64", "kernel-5.14.0-427.13.1.el9_4.src.rpm", "Rocky Enterprise Software Foundation"},
+	{"gpg-pubkey", -1, "350d275d", "6279464b", "", "", ""},
 }
 
 // rpm header tags and types used by the fixture.
@@ -54,6 +55,7 @@ const (
 	rpmTagVersion   = 1001
 	rpmTagRelease   = 1002
 	rpmTagEpoch     = 1003
+	rpmTagVendor    = 1011
 	rpmTagArch      = 1022
 	rpmTagSourceRPM = 1044
 	rpmTypeInt32    = 4
@@ -73,6 +75,9 @@ func rpmHeaderBlob(p rpmFixturePkg) []byte {
 	entries := []entry{str(rpmTagName, p.name), str(rpmTagVersion, p.version), str(rpmTagRelease, p.release)}
 	if p.epoch >= 0 {
 		entries = append(entries, entry{rpmTagEpoch, rpmTypeInt32, binary.BigEndian.AppendUint32(nil, uint32(p.epoch))})
+	}
+	if p.vendor != "" {
+		entries = append(entries, str(rpmTagVendor, p.vendor))
 	}
 	if p.arch != "" {
 		entries = append(entries, str(rpmTagArch, p.arch))
@@ -125,15 +130,15 @@ func writeRPMSqlite(t *testing.T, file string, pkgs []rpmFixturePkg) {
 // wantRockyPkg is what both the database and the recorded "rpm -qa" output
 // must turn into.
 var wantRockyPkg = map[string]model.PkgFact{
-	"nginx-core":     {Version: "1:1.20.1-14.el9_2.1", Source: "nginx", Manager: "rpm", Arch: "x86_64"},
-	"openssh-server": {Version: "8.7p1-38.el9", Source: "openssh", Manager: "rpm", Arch: "x86_64"},
-	"openssh":        {Version: "8.7p1-38.el9", Source: "openssh", Manager: "rpm", Arch: "x86_64"},
-	"glibc":          {Version: "2.34-100.el9_4.2", Source: "glibc", Manager: "rpm", Arch: "x86_64"},
-	"httpd":          {Version: "2.4.57-8.el9", Source: "httpd", Manager: "rpm", Arch: "x86_64"},
+	"nginx-core":     {Version: "1:1.20.1-14.el9_2.1", Source: "nginx", Manager: "rpm", Arch: "x86_64", Vendor: "NGINX Packaging"},
+	"openssh-server": {Version: "8.7p1-38.el9", Source: "openssh", Manager: "rpm", Arch: "x86_64", Vendor: "Rocky Enterprise Software Foundation"},
+	"openssh":        {Version: "8.7p1-38.el9", Source: "openssh", Manager: "rpm", Arch: "x86_64", Vendor: "Rocky Enterprise Software Foundation"},
+	"glibc":          {Version: "2.34-100.el9_4.2", Source: "glibc", Manager: "rpm", Arch: "x86_64", Vendor: "Rocky Enterprise Software Foundation"},
+	"httpd":          {Version: "2.4.57-8.el9", Source: "httpd", Manager: "rpm", Arch: "x86_64", Vendor: "Rocky Enterprise Software Foundation"},
 	// A subpackage with its own version: the source version differs.
-	"perl-Example": {Version: "4:1.30-5.el9", Source: "perl", SourceVersion: "5.32.1-481.el9", Manager: "rpm", Arch: "noarch"},
+	"perl-Example": {Version: "4:1.30-5.el9", Source: "perl", SourceVersion: "5.32.1-481.el9", Manager: "rpm", Arch: "noarch", Vendor: "(none)"},
 	// Two kernels installed: the lower one is kept.
-	"kernel-core": {Version: "5.14.0-427.13.1.el9_4", Source: "kernel", Manager: "rpm", Arch: "x86_64"},
+	"kernel-core": {Version: "5.14.0-427.13.1.el9_4", Source: "kernel", Manager: "rpm", Arch: "x86_64", Vendor: "Rocky Enterprise Software Foundation"},
 }
 
 // The committed database must be what the generator produces. Run with
@@ -151,7 +156,7 @@ func TestRPMFixtureIsCurrent(t *testing.T) {
 		}
 		var out []string
 		for _, p := range infos {
-			out = append(out, fmt.Sprintf("%s %d %s %s %s %s", p.Name, p.Epoch, p.Version, p.Release, p.Arch, p.Source))
+			out = append(out, fmt.Sprintf("%s %d %s %s %s %s %s", p.Name, p.Epoch, p.Version, p.Release, p.Arch, p.Source, p.Vendor))
 		}
 		sort.Strings(out)
 		return out

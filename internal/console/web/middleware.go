@@ -59,7 +59,7 @@ func (s *Server) observe(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(hw http.ResponseWriter, hr *http.Request) {
 		begin := s.now()
 		w := &response{ResponseWriter: hw}
-		req := &Request{ID: core.NewID(), Now: begin, Client: core.Client{UserAgent: core.Visible(hr.UserAgent(), 200)},
+		req := &Request{ID: core.NewID(), Now: begin, Client: core.Client{UserAgent: core.Visible(hr.UserAgent(), 200), Browser: browserOf(hr)},
 			// Until the router has found the route, the path stands in for it.
 			route: Route{Method: hr.Method, Pattern: hr.URL.Path}}
 		r := hr.WithContext(context.WithValue(hr.Context(), contextKey{}, req))
@@ -239,6 +239,31 @@ func SetSession(w http.ResponseWriter, in core.SignIn) {
 		Name: SessionCookie, Value: in.Value, Path: "/", Expires: in.ExpiresAt,
 		Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode,
 	})
+	setBrowser(w, in)
+}
+
+// BrowserCookie marks a browser in which somebody has signed in: core.SignIn.Browser.
+// It opens nothing, and signing out leaves it there.
+const BrowserCookie = "__Host-browser"
+
+// setBrowser gives the browser that mark.
+func setBrowser(w http.ResponseWriter, in core.SignIn) {
+	if in.Browser != "" {
+		http.SetCookie(w, &http.Cookie{
+			Name: BrowserCookie, Value: in.Browser, Path: "/", MaxAge: int(core.BrowserLife / time.Second),
+			Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode,
+		})
+	}
+}
+
+// maxBrowserCookie bounds what is read of it.
+const maxBrowserCookie = 400
+
+func browserOf(r *http.Request) string {
+	if c, err := r.Cookie(BrowserCookie); err == nil && len(c.Value) <= maxBrowserCookie {
+		return c.Value
+	}
+	return ""
 }
 
 // ClearSession removes the cookie.
@@ -283,6 +308,20 @@ func (s *Server) admit(r *Request) error {
 	return nil
 }
 
+// recognise finds out who asks for an address that does not exist, so that the
+// page about it has the navigation. It decides nothing and does not keep a
+// session alive.
+func (s *Server) recognise(r *Request) {
+	cookie, err := r.Cookie(SessionCookie)
+	if err != nil || cookie.Value == "" || strings.HasPrefix(r.URL.Path, "/api/") {
+		return
+	}
+	p, err := s.opts.Services.Auth.Session(r.Context(), cookie.Value, r.Client, false)
+	if p, err = check(p, core.KindUser, err); err == nil {
+		r.Principal = p
+	}
+}
+
 // authenticate finds out who asks. A request with an Authorization header is
 // judged by that header alone, and only the API knows tokens.
 func (s *Server) authenticate(r *Request) (core.Principal, error) {
@@ -300,7 +339,7 @@ func (s *Server) authenticate(r *Request) (core.Principal, error) {
 	if err != nil || cookie.Value == "" {
 		return core.Principal{}, signIn
 	}
-	p, err := auth.Session(r.Context(), cookie.Value, r.Client, !r.route.Live)
+	p, err := auth.Session(r.Context(), cookie.Value, r.Client, !r.route.Live && !r.route.Urgent && !live(r))
 	return check(p, core.KindUser, err)
 }
 
