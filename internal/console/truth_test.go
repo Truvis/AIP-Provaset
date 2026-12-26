@@ -413,3 +413,26 @@ func TestNumbersAndDaysOnThePages(t *testing.T) {
 		}
 	}
 }
+
+// TestAFormGoesOnAfterTheProof: a form that waited for the password again goes on
+// with it. The proof is younger than the request that carries it, by the time that
+// the hash takes, and was refused as one from the future.
+func TestAFormGoesOnAfterTheProof(t *testing.T) {
+	e := newEstate(t)
+	c := signedIn(t, e)
+	db, err := sql.Open("sqlite", "file:"+e.r.cfg.DatabaseFile()+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec("UPDATE sessions SET proof_at = proof_at - ?", (core.ProofMaxAge + time.Minute).Milliseconds()); err != nil {
+		t.Fatal(err)
+	}
+	asked := c.page("/settings/tokens").submit("/settings/tokens", url.Values{"name": {"ci"}, "role": {"viewer"}, "ends": {"30"}}, 403, "").has("Enter your password again", "Make the API token ci")
+	asked.submit("/reauth", url.Values{"pw": {"wrong"}}, 400, "").has("This is not your password")
+	time.Sleep(1100 * time.Millisecond) // the delay after a wrong one
+	made := asked.submit("/reauth", url.Values{"pw": {firstPassword}}, 200, "")
+	if !strings.Contains(string(made.body), "provaset_") {
+		t.Errorf("no token was made: %s", made.text)
+	}
+}
