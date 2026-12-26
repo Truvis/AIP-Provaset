@@ -635,7 +635,11 @@
         "not_checked": []
       },
       "incomplete": [
-        "it is not known which kernel runs (offline rootfs: no runtime state): the oldest installed one was compared"
+        "it is not known which kernel runs (offline rootfs: no runtime state): the oldest installed one was compared",
+        "the content has no version data about programs and libraries that no distribution packages. Nothing of that was compared on this machine"
+      ],
+      "not_compared": [
+        "programs"
       ],
       "detections_evaluated": 1,
       "detections_failed": []
@@ -903,6 +907,12 @@
         "cves_without_row": 2,
         "not_checked": []
       },
+      "incomplete": [
+        "the content has no version data about programs and libraries that no distribution packages. Nothing of that was compared on this machine"
+      ],
+      "not_compared": [
+        "programs"
+      ],
       "detections_evaluated": 1,
       "detections_failed": []
     },
@@ -984,7 +994,11 @@
       },
       "incomplete": [
         "there is no version data for debian 11: only single detections were checked",
-        "debian 11 has had no security fixes for everybody since 2026-08-31: later flaws are not in the feeds"
+        "debian 11 has had no security fixes for everybody since 2026-08-31: later flaws are not in the feeds",
+        "the content has no version data about programs and libraries that no distribution packages. Nothing of that was compared on this machine"
+      ],
+      "not_compared": [
+        "programs"
       ],
       "detections_evaluated": 1,
       "detections_failed": []

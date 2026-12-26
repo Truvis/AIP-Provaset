@@ -605,6 +605,30 @@ func (f *File) all() (out []*line) {
 	return out
 }
 
+// Affected returns the flaws for which the file calls some version affected. One can stand
+// there more than once.
+func (f *File) Affected() (out []cve.ID) {
+	add := func(ids []string) {
+		for _, text := range ids {
+			if id, err := cve.Parse([]byte(text)); err == nil {
+				out = append(out, id)
+			}
+		}
+	}
+	for _, l := range f.all() {
+		for _, x := range l.Ranges {
+			add(x.IDs)
+		}
+		for _, said := range []map[string][]string{l.Listed, l.Fixed} {
+			for _, ids := range said {
+				add(ids)
+			}
+		}
+		add(l.Unfixed)
+	}
+	return out
+}
+
 func reread(text []byte) *line {
 	l, err := decode(text)
 	if err != nil {

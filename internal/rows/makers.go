@@ -143,18 +143,7 @@ func (d *Data) Windows(os *model.OSFact) (*windows.File, *Loaded) {
 	if l == nil {
 		return nil, nil
 	}
-	var raw bytes.Buffer
-	for i := range l.File.other.windows.Len() {
-		blocks.Each(l.File.other.windows.Open(i), func(_, line []byte) {
-			raw.Write(line)
-			raw.WriteByte('\n')
-		})
-	}
-	f, err := windows.Parse(raw.Bytes())
-	if err != nil {
-		panic("rows: a file that was checked cannot be read again: " + err.Error())
-	}
-	return f, l
+	return openWindows(l.File.other.windows), l
 }
 
 // System returns the rows about a system: a firewall, a hypervisor, macOS.
