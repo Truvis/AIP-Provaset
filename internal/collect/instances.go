@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"net"
 	"path"
@@ -202,7 +203,18 @@ func (d *discovery) begin(file string) string {
 	if text, ok := d.begins[file]; ok {
 		return text
 	}
-	data := d.c.readProcs(d.ctx, []string{file}, 4096)[file]
+	const n = 4096
+	var data []byte
+	if t, ok := d.c.t.(fileOpener); ok {
+		// Read whole, a program of more than 4 MB would be too large.
+		if f, _, err := t.openFile(d.ctx, file); err == nil {
+			data, _ = io.ReadAll(io.LimitReader(f, n))
+			f.Close()
+		}
+	}
+	if data == nil {
+		data = d.c.readProcs(d.ctx, []string{file}, n)[file]
+	}
 	d.begins[file] = string(data)
 	return string(data)
 }

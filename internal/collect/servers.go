@@ -85,10 +85,14 @@ var (
 )
 
 func sambaServer(name, short string, madeBy ...string) *server {
+	mark := name + " version %s started."
+	if name == "samba" {
+		mark = "" // it writes its name with a variable, and so do others
+	}
 	return &server{
 		exe: names(name), title: regexp.MustCompile(`^` + name + `: (?:root process|\S+ process)`), child: regexp.MustCompile(`^` + name + `: `),
 		short: "s:d:l:DiFV?b" + short, long: sambaLong, show: sambaShow, idle: sambaIdle,
-		vars: []string{"SMB_CONF_PATH"}, madeBy: madeBy, words: []string{name},
+		vars: []string{"SMB_CONF_PATH"}, madeBy: madeBy, words: []string{name}, mark: mark,
 	}
 }
 
@@ -140,7 +144,7 @@ var servers = map[string]*server{
 		short: "CDFNRSVYXa:d:f:hk:m::n:sl:u:vz?",
 		long:  map[string]bool{"foreground": false, "kid": true, "help": false, "version": false},
 		show:  wordSet("f", "a", "u", "n"), idle: wordSet("k", "z", "h", "v", "?", "help", "version"),
-		words: []string{"squid"},
+		words: []string{"squid"}, mark: "Squid Cache: Version %",
 	},
 	"redis-server": {
 		exe: names(`(redis|valkey)-(server|sentinel|check-rdb|check-aof)`), not: regexp.MustCompile(`(redis|valkey)-(check|cli|benchmark)`),
