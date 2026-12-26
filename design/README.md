@@ -107,7 +107,7 @@ Hatching is on by default here, although it is usually only a fallback. It means
 | 1600 px and wider | 224 px, words beside the icons, sub entries of the open area, up to eight pinned views with their number | All columns |
 | 1024 to 1599 | 84 px, words under the icons. Sub entries as a choice above the page | From 1240 down the filters fold into one line, wide panels take the full width |
 | 768 to 1023 | The same | One column, small panels in pairs |
-| below 768 | Bar at the bottom: Start, Findings, Work, Machines, More | A row of a table becomes an entry with its labels (`data-l`), a chain and a time line run downwards |
+| below 768 | Bar at the bottom: Start, Findings, Work, Machines, More | A row of a table becomes an entry with its labels (`data-l`) and keeps its box, a menu of a list opens over its whole width, a chain and a time line run downwards |
 
 Order: Start, Findings, Fixes, Machines, Scans, Work, Activity, Reports, Detections, and Settings at the end. A number stands only at Work: tasks that this person has. The header always says when the last scan was, how many machines were not checked, and how old the content is. A menu is a `details.menu` and opens without a script.
 

@@ -190,6 +190,8 @@ What the drawings promise and the services do not give yet:
 
 Leave a block out rather than showing it empty.
 
+**Changed in the drawings while the first pages moved** (26 December 2026), because the pages of version 1 can do more on a phone than the first drawings: a row of a list keeps the box that selects it, and a menu of a list opens over its whole width. The boxes of small forms are 24 px high.
+
 ## 11. The stop of everything
 
 `docs/SCAN_CONTROL.md` 5.6 and 10.4. Drawn on 26 December 2026 with the parts that were there.

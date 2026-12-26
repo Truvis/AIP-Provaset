@@ -9,7 +9,7 @@
 .subs .n, .seg .n { position: static; font-size: var(--t-xs); font-weight: 500; font-variant-numeric: tabular-nums; } .subs .n { min-width: 0; padding: 0; background: none; color: inherit; } .seg .n.u { color: var(--unk-t); }
 
 .fcol { min-width: 0; } .fcol > :is(.p, form, .grid, .fmain, .with-side) + :is(.p, form, .grid, .fmain, .with-side), .sheet > :is(.p, form) + :is(.p, form) { margin-top: var(--gap); } form > .p + :is(.p, .go) { margin-top: var(--gap); }
-.sort { color: inherit; display: inline-flex; align-items: center; min-height: 24px; } @media (max-width: 767px) { .stack thead .sort { visibility: hidden; } } .sort svg.i { width: 12px; height: 12px; margin-left: 3px; }
+.sort { color: inherit; display: inline-flex; align-items: center; min-height: 24px; } .sort svg.i { width: 12px; height: 12px; margin-left: 3px; }
 mark { background: var(--unk-w); color: inherit; border-radius: 3px; padding: 0 1px; }
 
 /* A sentence with its icon, as the state of a machine or a scan. */
