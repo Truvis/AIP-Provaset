@@ -186,6 +186,8 @@ def check_of(claims: list[dict[str, Any]], conditions: list[dict[str, Any]], pro
         if op not in OPPOSITE:
             raise _Open(slot, f"What closes the flaw by {key} cannot be turned round")
         op = OPPOSITE[op]
+    if op in ("is_on", "is_off") and any(c["test"] == "equals" and all(v.strip().isdigit() for v in c["values"]) for c in conditions):
+        op = "equals"  # "0" of a number is no word for off
     values = [] if op in SWITCHES else sorted({v for c in conditions for v in c["values"]})
     if op not in SWITCHES and not values:
         raise _Open(slot, f"No claim says with which value of {key} the flaw is open")
@@ -199,7 +201,7 @@ def check_of(claims: list[dict[str, Any]], conditions: list[dict[str, Any]], pro
     safe: list[str] = []
     if op not in (*SWITCHES, "not_equals", "contains_not"):
         for claim in claims:
-            if claim["kind"] == "safe_when" and _key(claim) == mine and claim["test"] in ("equals", "contains", "is_on", "is_off"):
+            if claim["kind"] == "safe_when" and _key(claim) == mine and claim["test"] in ("equals", "contains", "is_on", "is_off") and _for_all(claim, everything or claims, platforms):
                 safe += claim["values"]
                 used += [claim["id"]]
         opened = {names.value(v) for v in values}
@@ -335,7 +337,14 @@ def _program(claims: list[dict[str, Any]], *kinds: str) -> tuple[str | None, lis
     return None, []
 
 
-def _complete(claims: list[dict[str, Any]], needed: list[tuple[str, str]]) -> dict[str, Any]:
+def _for_all(claim: dict[str, Any], everything: list[dict[str, Any]], platforms: set[str]) -> bool:
+    """Whether a claim speaks for every affected version and every platform of the rows. One that names a part of them says nothing about the rest."""
+    sure = _limits([c for c in everything if c["state"] in ("agreed", "settled")])
+    platform = names.platform(claim["about"]["platform"])
+    return sure.limits(compare.as_said(claim)) == (None, None, None) and (platform is None or platforms == {platform})
+
+
+def _complete(claims: list[dict[str, Any]], needed: list[tuple[str, str]], everything: list[dict[str, Any]], platforms: set[str]) -> dict[str, Any]:
     """Whether the vendor's words cover every machine for every part of the condition, and the claims that say so.
 
     A claim that names safe machines counts, and a condition only when its
@@ -354,7 +363,7 @@ def _complete(claims: list[dict[str, Any]], needed: list[tuple[str, str]]) -> di
             return names.program(claim["about"]["program"]) == name or names.plain(claim["about"]["service"]) is not None
 
         for wanted in ("safe_when", "precondition"):
-            behind = [c["id"] for c in claims if c["kind"] == wanted and c["completeness"] == "complete" and c["basis"] == "quoted" and about(c)
+            behind = [c["id"] for c in claims if c["kind"] == wanted and c["completeness"] == "complete" and c["basis"] == "quoted" and about(c) and _for_all(c, everything, platforms)
                       and (wanted == "safe_when" or any(pages.NECESSARY.search(s["quote"]) for s in c["sources"]))]
             if behind:
                 out += behind
@@ -375,9 +384,31 @@ class _Filler:
         self.needed: list[tuple[str, str]] = []
         self.wanted = document["shape"]["chosen"]
         self.file: dict[str, Any] | None = None
+        self.others: list[str] = []
 
     def put(self, slot: str, value: Any, used: list[str], by: str | None = None) -> None:
         self.slots.append({"slot": slot, "value": value, "claims": list(dict.fromkeys(used))[:32], "by": by or (_by(self.all, used) if used else "code")})
+
+    def complete(self) -> dict[str, Any]:
+        """May the check say "not exposed"? Not while another package has the flaw and the shape cannot name it."""
+        if self.others and not any(s["slot"] == "other_parts" for s in self.slots):
+            self.lines.append(f"The flaw is in {', '.join(self.others)} too, which this condition says nothing about. So the check never says \"not exposed\".")
+            return {"value": False, "claims": []}
+        return _complete(self.claims, self.needed, self.all, self.platforms)
+
+    def other_parts(self, program: str | None) -> list[str]:
+        """Packages that hold the flaw and are not those of the program. One reader is enough here: a name can only take "not exposed" away."""
+        entry = library.programs().get(program or "")
+        if entry is None:
+            return []
+        own = {p.lower() for of in entry["packages"].values() for p in of} | {n.lower() for n in entry["names"]} | {program}
+        sources = {r["package"].lower() for r in self.rows if r["package_kind"] == "source"}
+        found: dict[str, str] = {}
+        for claim in self.all:
+            package = names.plain(claim["about"]["package"]) if claim["kind"] == "flawed_part" else None
+            if package and package not in own and package not in sources and names.program(package) != program and re.fullmatch(r"[a-z0-9][a-z0-9+._-]*", package):
+                found.setdefault(package, claim["state"])
+        return sorted(found)
 
     def conditions(self, *, with_setting: bool = True) -> list[dict[str, Any]]:
         return [c for c in self.claims if c["kind"] == "precondition" and bool(c["setting"]) == with_setting]
@@ -393,6 +424,7 @@ class _Filler:
             if package not in have:
                 self.lines.append(f"The claim {claim} puts the flawed code into {package}, which no row and no carrier names.")
         self.put("carriers", found, [])
+        self.others = self.other_parts(program)
 
     def server(self, slot: str = "program") -> str:
         """The server program that reads the settings, when the scanner can list its instances with them."""
@@ -421,6 +453,8 @@ def _server_setting(f: _Filler) -> None:
     f.put("check", check, used)
     f.needed = [("setting", _key(conditions[0]) or "")]
     f.carriers(program)
+    if f.others:
+        f.put("other_parts", f.others, [c["id"] for c in f.claims if c["kind"] == "flawed_part" and names.plain(c["about"]["package"]) in f.others], "code")
 
 
 def _file_setting(f: _Filler) -> None:
@@ -643,7 +677,7 @@ def fill(document: dict[str, Any], rows: list[dict[str, Any]], *, made_at: str, 
         filler.wanted = wanted
         try:
             BUILDERS[wanted](filler)
-            form = _form(document, wanted, filler, _complete(filler.claims, filler.needed) if library.shape(wanted)["not_exposed"]["allowed"] else {"value": False, "claims": []}, [], made_at)
+            form = _form(document, wanted, filler, filler.complete() if library.shape(wanted)["not_exposed"]["allowed"] else {"value": False, "claims": []}, [], made_at)
             problems = contracts.form_problems(form, document)
             if not problems:
                 return form

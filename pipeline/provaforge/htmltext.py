@@ -18,6 +18,60 @@ _BLOCK = {
 }
 
 
+_VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
+_UNSEEN = re.compile(
+    r"display\s*:\s*none|visibility\s*:\s*(?:hidden|collapse)|opacity\s*:\s*0(?:\.0+)?(?![.0-9])|font-size\s*:\s*0(?:\.0+)?(?![.0-9])|color\s*:\s*transparent"
+    r"|(?:left|top|text-indent)\s*:\s*-[0-9]{4,}", re.IGNORECASE)
+
+
+class _HiddenText(HTMLParser):
+    """Collects text inside of elements that say of themselves that nobody sees them. Rules of a style sheet are not looked at."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self._open: list[tuple[str, bool]] = []
+        self.found: list[str] = []
+
+    def _hides(self, attrs) -> bool:
+        given = dict(attrs)
+        return "hidden" in given or bool(_UNSEEN.search(given.get("style") or ""))
+
+    def handle_starttag(self, tag: str, attrs) -> None:
+        if tag in _VOID:
+            return
+        inside = bool(self._open) and self._open[-1][1]
+        hides = inside or self._hides(attrs)
+        if hides and not inside:
+            self.found.append("")
+        self._open.append((tag, hides))
+
+    def handle_endtag(self, tag: str) -> None:
+        for position in range(len(self._open) - 1, -1, -1):
+            if self._open[position][0] == tag:
+                del self._open[position:]
+                return
+
+    def handle_data(self, data: str) -> None:
+        if self._open and self._open[-1][1] and not any(name in _SKIP for name, _ in self._open):
+            self.found[-1] += data
+
+
+def hidden_text(body: bytes, content_type: str) -> list[str]:
+    """Passages of a page that a browser does not show, as far as the elements themselves say so.
+
+    They stay in the text of the page, because a fold that opens with a click is
+    written the same way. A quote from them needs a second look.
+    """
+    decoded = decode_body(body, content_type)
+    if "html" not in (content_type or "").lower() and not decoded.lstrip()[:15].lower().startswith(("<!doctype", "<html")):
+        return []
+    parser = _HiddenText()
+    parser.feed(decoded)
+    parser.close()
+    found = [" ".join(text.split()) for text in parser.found]
+    return [text[:4000] for text in found if len(text) >= 12][:100]
+
+
 class _TextExtractor(HTMLParser):
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)

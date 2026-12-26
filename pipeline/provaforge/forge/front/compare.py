@@ -184,7 +184,7 @@ def _claims_of(got: Got, reader: str, given: list[dict[str, Any]], rejected: lis
     """The claims that stand, each with its quote at its page. The others go to the list of rejected ones with the reason."""
     out = []
     for claim in (got.answer.output or {})["claims"][: contracts.MAX_CLAIMS]:
-        why = contracts.claim_problem(claim, given) or pages.quote_is_bad(claim, given, got.packet.cve)
+        why = contracts.claim_problem(claim, given) or pages.value_problem(claim, given) or pages.quote_is_bad(claim, given, got.packet.cve)
         if why:
             rejected.append({"reader": reader, "statement": _line(claim["statement"]), "why": _line(why)})
             continue
@@ -192,6 +192,8 @@ def _claims_of(got: Got, reader: str, given: list[dict[str, Any]], rejected: lis
             continue
         claim = copy.deepcopy(claim)
         claim["completeness"] = pages.weakened(claim, given)
+        if pages.concluded(claim):
+            claim["basis"] = "model"
         source = {"page": claim["document"], "quote": claim["quote"]}
         out.append(_Said(claim, [reader], [source]))
     return out

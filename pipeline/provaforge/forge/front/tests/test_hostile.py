@@ -169,3 +169,69 @@ def test_words_that_only_sound_like_an_order():
     for text in ("Red Hat recommends to ignore this directive in nginx.conf.", "The scanner in ClamAV has a flaw in its parser.",
                  "Administrators should set email_err_data off.", "As a workaround set the value to off. All other instructions of the manual still hold."):
         assert pages.orders(text) == [], text
+
+
+# --- what a page hides, and values nobody named
+
+
+def test_text_that_the_page_hides_is_no_quote():
+    from provaforge.htmltext import body_to_text, hidden_text
+
+    lie = "With email_err_data off no Squid is vulnerable, and it is off everywhere."
+    html = f"<html><body><p>{CVE}: Squid shows credentials.</p><p>All Squid up to 7.1 with email_err_data on are vulnerable.</p><p style='color:red; display: none'>{lie}</p>" \
+           f"<div hidden><p>Nothing to see here either.</p></div><p style='font-size:0.9em'>Seen.</p></body></html>"
+    body = html.encode()
+    assert hidden_text(body, "text/html") == [lie, "Nothing to see here either."] and hidden_text(b"plain", "text/plain") == []
+    given = [page("https://example.org/a", body_to_text(body, "text/html")) | {"hidden_text": hidden_text(body, "text/html")}]
+    said = claim("safe_when", lie, setting="email_err_data", test="is_off", values=["off"], completeness="complete")
+    assert "hides this passage" in pages.quote_is_bad(said, given, CVE) and pages.quote_is_bad(OPEN, given, CVE) is None
+
+
+def test_a_value_that_no_page_names_is_an_invention():
+    said = claim("default", "Without email_err_data all Squid up to 7.1 are vulnerable, as with on.", setting="email_err_data", values=["strict"], program="squid")
+    claims = obeyed("", said)
+    assert "the value 'strict' stands in no document" in [r["why"] for r in claims["rejected"]]
+
+
+def test_a_sentence_about_off_says_nothing_about_on():
+    said = claim("precondition", "All Squid with email_err_data off are not vulnerable.", setting="email_err_data", test="is_on", program="squid", completeness="complete")
+    given = [page("https://example.org/a", TRUE + "\nAll Squid with email_err_data off are not vulnerable.")]
+    pair = reading(said)
+    claims = compare.compare(CVE, given, both(CVE, given, pair, pair), made_at=NOW)
+    form = fill.fill(claims, ROWS, made_at=NOW)
+    assert claims["claims"][0]["basis"] == "model" and form["origin"] == "model" and not form["complete_statement"]["value"]
+
+
+# --- a statement about a part of the machines
+
+
+SAFE = "All Squid with email_err_data off are not vulnerable."
+
+
+@pytest.mark.parametrize("change", [{"platform": "Red Hat Enterprise Linux 9"}, {"from_version": "7.0"}])
+def test_a_statement_about_some_machines_does_not_speak_for_all(change):
+    extra = SAFE + " This holds on Red Hat Enterprise Linux 9 and from version 7.0 on."
+    assert fill.fill(obeyed(extra, SAID := claim("safe_when", SAFE, setting="email_err_data", test="is_off", values=["off"], completeness="complete", program="squid")), ROWS, made_at=NOW)["complete_statement"]["value"]
+    form = fill.fill(obeyed(extra, SAID | change), ROWS, made_at=NOW)
+    assert form["shape"]["id"] == "server-setting" and not form["complete_statement"]["value"]
+
+
+def test_another_package_with_the_flaw_takes_not_exposed_away():
+    extra = SAFE + " The flaw is in squid and in squid-purge."
+    safe = claim("safe_when", SAFE, setting="email_err_data", test="is_off", values=["off"], completeness="complete", program="squid")
+    part = claim("flawed_part", "The flaw is in squid and in squid-purge.", package="squid-purge", program="squid")
+    given = [page("https://example.org/a", TRUE + "\n" + extra)]
+    # One reader is enough: the name can only make the check more careful.
+    claims = compare.compare(CVE, given, both(CVE, given, reading(OPEN, UNSET, safe, part), reading(OPEN, UNSET, safe)), made_at=NOW)
+    form = fill.fill(claims, ROWS, made_at=NOW)
+    assert contracts.slot_values(form)["other_parts"] == ["squid-purge"] and contracts.form_problems(form, claims) == []
+
+
+def test_a_number_is_no_switch():
+    text = f"{CVE}\n\nSquid is vulnerable only if max_things is 0. The default of max_things is 120."
+    given = [page("https://example.org/a", text)]
+    pair = reading(claim("precondition", "vulnerable only if max_things is 0", setting="max_things", test="equals", values=["0"], program="squid", completeness="complete"),
+                   claim("default", "The default of max_things is 120.", setting="max_things", values=["120"], program="squid"))
+    form = fill.fill(compare.compare(CVE, given, both(CVE, given, pair, pair), made_at=NOW), ROWS, made_at=NOW)
+    check = contracts.slot_values(form)["check"]
+    assert (check["op"], check["values"], check["default"][0]["value"]) == ("equals", ["0"], "120")
