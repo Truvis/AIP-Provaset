@@ -363,7 +363,7 @@ func (b *builder) byGroup() Section {
 		head = "Tag"
 	}
 	t := &Table{Cols: []Col{{Head: head, Share: .36}, {Head: "Machines", Share: 1}, {Head: "All", Right: true, Fit: true}, {Head: "Exposed", Right: true, Fit: true}, {Head: "Late findings", Right: true, Fit: true}, {Head: "Not checked", Right: true, Fit: true}}}
-	t.Data = &Data{Unit: "Machines", Series: []Series{{Name: "Exposed", Fill: FillExposed}, {Name: "Old version, not proven", Fill: FillVersion}, {Name: "Other open findings", Fill: FillOther}, {Name: "Nothing open", Fill: FillNothing}, {Name: "Not checked", Fill: FillAttend}, {Name: "Switched off", Fill: FillHollow}}}
+	t.Data = &Data{Unit: "Machines", Series: []Series{{Name: "Exposed", Fill: FillExposed}, {Name: "Old version, not proven", Fill: FillVersion}, {Name: "Other open findings", Fill: FillOther}, {Name: "Nothing open in what was checked", Fill: FillNothing}, {Name: "Not checked", Fill: FillAttend}, {Name: "Switched off", Fill: FillHollow}}}
 	line := func(name Cell, r frozen.Group, whole int) {
 		at := 0.0
 		bar := &Bar{Now: -1}
@@ -395,7 +395,7 @@ func (b *builder) byGroup() Section {
 		line(cell(quiet(count(len(rest), "other"))), all, max(most, all.Machines))
 		s.Note += " Those that need the most work have a line, the others are together."
 	}
-	key := Key{Items: []KeyItem{{FillExposed, "Exposed"}, {FillVersion, "Old version, not proven"}, {FillOther, "Other open findings"}, {FillNothing, "Nothing open"}, {FillAttend, "Not checked"}}}
+	key := Key{Items: []KeyItem{{FillExposed, "Exposed"}, {FillVersion, "Old version, not proven"}, {FillOther, "Other open findings"}, {FillNothing, "Nothing open in what was checked"}, {FillAttend, "Not checked"}}}
 	if off {
 		key.Items = append(key.Items, KeyItem{FillHollow, "Switched off"})
 	}

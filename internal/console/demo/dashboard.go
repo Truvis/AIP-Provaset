@@ -123,7 +123,7 @@ func (s dashboard) State(ctx context.Context, p core.Principal) (core.DataState,
 	out := core.DataState{Machines: h.Enabled, NotChecked: len(w.issues()), ReadLess: h.ReadLess, ContentVersion: c.Info.ContentVersion, ContentAt: c.Info.GeneratedAt, ContentStale: c.Info.Stale, Review: true, Clock: w.clockDoubt()}
 	scans := 0
 	for _, m := range w.machines {
-		if m.LastScanAt.After(out.LastScanAt) {
+		if m.LastScanAt.After(out.LastScanAt) && !core.InFuture(m.LastScanAt, w.now()) {
 			out.LastScanAt = m.LastScanAt
 		}
 	}

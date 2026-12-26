@@ -1,5 +1,40 @@
 # What changes from version to version
 
+## Engine 0.5.0, not released yet
+
+This is version 2 of the console. Everything that stands under 0.4.0 below holds here too.
+
+### What is new
+
+- **Start pages** for managers, for engineers, for the own work and for an audit, and a board on which one mark is one machine.
+- **Findings in groups** by owner, unit, machine, product, date or scan, one page for each flaw with the answer for every machine, and views that you save and pin.
+- **Work:** tasks from an update, teams, comments with mentions, "For me". Only a scan sets a task to done. Two new roles: contributors work on tasks of their teams, auditors read everything and the audit log.
+- **Logs:** what each scan did on each machine, and the page "Why does this machine not have it" with ten fixed answers. Five of them say that nobody knows.
+- **Attacks:** what public sources say about each flaw. Links to threat reports stand only where a report proves an attack through exactly this flaw. No page says "not exploited".
+- **Reports** that you put together yourself, as Word, slides and Markdown too, with a basket, and a short report about one flaw.
+- **Colours,** light and dark, for each person and for the organisation, and a screen for the wall.
+
+### What changes for you after this update
+
+- **Two people on one page.** This holds for tasks, teams, messages, own reports, the look, brands, templates and planned reports too. You keep what you changed, and what others changed stays. When both changed the same, nothing is saved and the page asks. A template, a planned report and the end of an exception are asked about as a whole.
+- **A wrong clock of the server** is said on the first page of every report and on the screen for the wall too. The activity says how many events have a time that is still to come. A message, a log that writes everything down, and a visit do not wait for a day that a wrong clock has chosen.
+- **A support bundle** from the page of a log has no values of settings, only which settings there are. Words such as on and off stay.
+- **An export of the audit log** without an end has the entries of a clock that ran ahead too.
+
+### Before you update
+
+- **Update the scanner before the content.** An index with links to threat reports or with lists about attacks has the format 1.3 and needs engine 0.5.0. An engine 0.4.0 says "the index needs engine 0.5.0, this is 0.4.0" and keeps the content that it has, which gets old. Content for 0.4.0 goes on working here.
+- **The database of version 1** is brought to the new version at the first start. Machines, findings, exceptions, reports, plans, users and keys stay. From then on version 1 refuses it, so the way back is the backup that `scripts/update-console.sh` makes.
+- **A database from a development build** of before version 1 is refused, as by 0.4.0.
+
+### For programs that read the reports and the API
+
+- `threat_reports` and `attacks` of a finding, and bundles of the kinds `intel` and `attacks` in a report of the version 1.2.
+- `uncovered`, `old_code`, `read_less` and `content_files` of the answer on a start page say what was checked in part. 0 everywhere is what "clean" needs.
+- `clock` of the state and of a report says that the clock of the server does not fit what is stored. `later` of the activity counts the events that are still to come.
+- `subscription` in the answer of "why": only the customers of that subscription get the fix.
+- A change through the API carries no digests, so the last one wins there.
+
 ## Engine 0.4.0, 26 December 2026
 
 ### What changes for you after this update

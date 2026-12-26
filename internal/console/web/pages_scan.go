@@ -364,7 +364,7 @@ func (s *Server) scanRunning(ctx context.Context, r *Request, page *scanPage) er
 	}
 	page.Ticks = scanStrip(progress, targets, "t")
 	page.Progressed = progressBar(progress)
-	page.Key = []TickKey{{Class: "x", Text: "Exposed", N: progress.Counts.Exposed, Live: "exposed"}, {Class: "u", Text: "Not decided", N: progress.Counts.Other, Live: "other"}, {Class: "o", Text: "Nothing open", N: progress.Counts.None, Live: "none"},
+	page.Key = []TickKey{{Class: "x", Text: "Exposed", N: progress.Counts.Exposed, Live: "exposed"}, {Class: "u", Text: "Not decided", N: progress.Counts.Other, Live: "other"}, {Class: "o", Text: "Nothing open in what was checked", N: progress.Counts.None, Live: "none"},
 		{Class: "n", Text: "Not checked", N: progress.Failed, Live: "failed"}, {Class: "i", Text: "Being checked", N: progress.Counts.Running, Live: "running"}, {Class: "t", Text: "Waiting", N: progress.Counts.Waiting, Live: "waiting"}}
 	if progress.Counts.ByVersion > 0 || versions {
 		page.Key = slices.Insert(page.Key, 1, TickKey{Class: "v", Text: "By version", N: progress.Counts.ByVersion, Live: "byversion"})
@@ -589,10 +589,9 @@ func (s *Server) scanResult(ctx context.Context, r *Request, page *scanPage, sch
 	// A scan that was ended in the middle has marks for those that it did not come
 	// to. They stay in their order, so that one sees how far it was.
 	cut := x.State == core.ScanCancelled || x.State == core.ScanInterrupted
-	var failed, done, missed []core.ScanTarget
+	var all, failed, done, missed []core.ScanTarget
 	if x.Machines <= scanTargets {
-		all, err := s.targetsOf(ctx, r, x.ID, scanTargets)
-		if err != nil {
+		if all, err = s.targetsOf(ctx, r, x.ID, scanTargets); err != nil {
 			return err
 		}
 		for _, t := range all {
@@ -621,6 +620,17 @@ func (s *Server) scanResult(ctx context.Context, r *Request, page *scanPage, sch
 		}
 		page.Ticks = scanStrip(progress, nil, "n")
 	}
+	// Nothing open on a machine that the scan could not check in full is no clean one, as
+	// on the board of the start page.
+	part := 0
+	if len(all) == len(page.Ticks) {
+		for i, t := range all { // sorted as the marks are
+			if tick := &page.Ticks[i]; tick.Class == "o" && t.State == core.TargetCompleted && (t.VersionState.Open() || t.Containers.Open()) {
+				tick.Class = "u"
+				part++
+			}
+		}
+	}
 	// Where nothing changes any more the worst stands first.
 	if order := []string{"x", "v", "u", "o", "n", "t"}; !cut {
 		slices.SortStableFunc(page.Ticks, func(a, b Tick) int { return slices.Index(order, a.Class) - slices.Index(order, b.Class) })
@@ -628,7 +638,7 @@ func (s *Server) scanResult(ctx context.Context, r *Request, page *scanPage, sch
 	checked := progress.Done - progress.Failed
 	page.Again, page.NChecked = progress.Failed, checked
 	page.NMissed = max(0, progress.Failed-len(failed))
-	for _, k := range []TickKey{{Class: "x", Text: "Exposed", N: progress.Counts.Exposed}, {Class: "v", Text: "By version", N: progress.Counts.ByVersion}, {Class: "u", Text: "Not decided", N: progress.Counts.Other}, {Class: "o", Text: "Nothing open", N: progress.Counts.None}} {
+	for _, k := range []TickKey{{Class: "x", Text: "Exposed", N: progress.Counts.Exposed}, {Class: "v", Text: "By version", N: progress.Counts.ByVersion}, {Class: "u", Text: "Not decided", N: progress.Counts.Other}, {Class: "u", Text: "Nothing open, checked in part", N: part}, {Class: "o", Text: map[bool]string{true: "Nothing open", false: "Nothing open in what was checked"}[len(all) > 0], N: progress.Counts.None - part}} {
 		if k.Counted = true; k.N > 0 {
 			page.Key = append(page.Key, k)
 		}

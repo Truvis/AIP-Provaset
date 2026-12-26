@@ -1,6 +1,7 @@
 package core_test
 
 import (
+	"context"
 	"encoding/json"
 	"net/url"
 	"slices"
@@ -549,5 +550,55 @@ func TestOwnReports(t *testing.T) {
 	x := blocks[core.BlockAttacks].Attacks
 	if len(x.Flaws) != 1 || len(x.Flaws[0].Reports) != 3 || x.Flaws[0].Since != "2023-11-02" || !x.Flaws[0].Ransomware || x.Flaws[0].NoOwner != 1 || x.Unassigned != 1 {
 		t.Errorf("the block: %+v", x)
+	}
+}
+
+// roomless is a store on a full disk: what is there can be read.
+type roomless struct{ core.Store }
+
+func (roomless) Update(context.Context, func(core.Tx) error) error {
+	return &core.Error{Code: core.CodeUnavailable, Message: "The disk of the console is full."}
+}
+
+// TestAWallWithAFullDisk: the time of the last use cannot be stored, and the screen shows
+// its numbers all the same. The key ends on its day.
+func TestAWallWithAFullDisk(t *testing.T) {
+	b := newStart(t, newOffice(t))
+	b.scanned(b.owned("a", ""), "x", benchFinding("CVE-1", model.VerdictExposed, model.LevelHigh))
+	proven := admin
+	proven.ProofAt = b.now()
+	_, key, err := b.walls.Create(bg, proven, core.WallInput{Name: "Lobby", Days: 1})
+	no(t, err)
+	walls := core.NewWallService(roomless{b.store}, b.start, b.looks, b.now)
+	b.wait(time.Hour)
+	if screen, err := walls.Screen(bg, key, core.Client{Address: "192.0.2.50"}); err != nil || screen.Figures.Exposed.Now != 1 {
+		t.Errorf("%+v, %v", screen, err)
+	}
+	b.wait(25 * time.Hour)
+	_, err = walls.Screen(bg, key, core.Client{Address: "192.0.2.50"})
+	wantError(t, err, core.CodeUnauthenticated)
+}
+
+// TestNewsAfterAClockThatRanAhead: a visit that was noted 25 days ahead hides no news once
+// the clock is right again.
+func TestNewsAfterAClockThatRanAhead(t *testing.T) {
+	const far = 25 * 24 * time.Hour
+	b := newStart(t, newOffice(t))
+	m := b.owned("a", "")
+	b.scanned(m, "x", benchFinding("CVE-1", model.VerdictExposed, model.LevelHigh))
+	b.scanned(m, "x")
+	touch := func() { b.update(func(tx core.Tx) error { return tx.TouchVisit(bg, viewer.UserID, b.now()) }) }
+	touch()
+	b.wait(far)
+	touch()
+	b.wait(time.Hour - far)
+	touch()
+	b.wait(26 * time.Hour)
+	b.scanned(m, "x", benchFinding("CVE-1", model.VerdictExposed, model.LevelHigh)) // it is back
+	b.wait(time.Hour)
+	touch()
+	_, blocks := b.page(viewer, core.StartQuery{Blocks: []core.BlockID{core.BlockNews}})
+	if n := blocks[core.BlockNews].News; n.First || n.Total != 1 {
+		t.Errorf("the visit after it: %+v", n)
 	}
 }

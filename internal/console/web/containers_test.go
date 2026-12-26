@@ -140,8 +140,12 @@ func TestPagesSayContainers(t *testing.T) {
 		many[i] = docker
 	}
 	v.s.opts.Services.Scans = holdingScans{services.Scans, many}
-	if n := strings.Count(v.get(scan).Body, "12 containers run here"); n == 0 || n > holdersOnPage {
+	page = v.get(scan)
+	if n := strings.Count(page.Body, "12 containers run here"); n == 0 || n > holdersOnPage {
 		t.Errorf("%d rows", n)
+	}
+	if !strings.Contains(page.Body, "Nothing open, checked in part") || strings.Contains(page.Body, `class="t o"`) {
+		t.Error("a machine with containers has the mark of one where nothing is open")
 	}
 }
 
