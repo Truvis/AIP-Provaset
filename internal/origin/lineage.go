@@ -366,15 +366,16 @@ func (w World) hinted(here Claim, c *Claim) string {
 }
 
 // otherKernel recognises a kernel that the release does not have, by its upstream
-// series. A release keeps the series that it came with. The rows of a newer release can decide about
-// a kernel of Debian or Ubuntu. One for Enterprise Linux in another series is from
-// nobody whose rows are here.
+// series. A release keeps the series that it came with. So a kernel of Debian or
+// Ubuntu is from the release that has its series, newer or older: a machine that
+// was upgraded runs the old kernel until it is started again. One for Enterprise
+// Linux in another series is from nobody whose rows are here.
 func (w World) otherKernel(p Package, r Release) (Origin, bool) {
 	have, want := series(p.Version), kernels.Series(w.Distro, r.Name, p.Source)
 	if want == "" || have == "" || have == want {
 		return Origin{}, false
 	}
-	o := Origin{Kind: Elsewhere, Why: fmt.Sprintf("is a kernel of the series %s, and %s has %s", have, Title(w.Distro, r.Name), want)}
+	o := Origin{Kind: Elsewhere, Home: kernels.ReleaseOf(w.Distro, have, p.Source), Why: fmt.Sprintf("is a kernel of the series %s, and %s has %s", have, Title(w.Distro, r.Name), want)}
 	if p.Ecosystem == model.EcosystemRPM {
 		o.Kind, o.Vendor = Foreign, true
 	}

@@ -40,6 +40,14 @@ func TestSeries(t *testing.T) {
 			t.Errorf("Series(%s, %s, %s) = %q, want %q", c.distro, c.release, c.source, got, c.want)
 		}
 	}
+	for _, c := range []struct{ distro, series, source, want string }{
+		{"debian", "6.1", "linux", "12"}, {"debian", "5.10", "linux", "11"}, {"ubuntu", "5.15", "linux", "22.04"},
+		{"debian", "6.16", "linux", ""}, {"ubuntu", "6.1", "linux", ""}, {"debian", "6.12", "linux-6.12", ""}, {"rhel", "5.14", "kernel", ""},
+	} {
+		if got := ReleaseOf(c.distro, c.series, c.source); got != c.want {
+			t.Errorf("ReleaseOf(%s, %s, %s) = %q, want %q", c.distro, c.series, c.source, got, c.want)
+		}
+	}
 	for version, want := range map[string]bool{"6.8.0-060800.202403131158": true, "5.15.60-051560.202208110735": true, "6.9.0-060900rc1.202403241812": true,
 		"5.15.0-100.110": false, "6.8.0-31.31": false, "6.8.0-40.40~22.04.3": false, "5.4.0-1050.52+cvm1": false, "6.1.140-1": false} {
 		if Mainline(version) != want {

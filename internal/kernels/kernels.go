@@ -127,11 +127,11 @@ func ecosystemOf(manager string) model.Ecosystem {
 	return ""
 }
 
-// series is the upstream series of the kernel that a release came with and keeps.
+// seriesOf is the upstream series of the kernel that a release came with and keeps.
 // Every other one comes from somewhere else: from a newer release, from the
 // kernel developers themselves, from a group that builds newer ones. Kernels with
 // a series in the name of their source are not in the table.
-var series = map[string]string{
+var seriesOf = map[string]string{
 	"debian 10": "4.19", "debian 11": "5.10", "debian 12": "6.1", "debian 13": "6.12",
 	"ubuntu 14.04": "3.13", "ubuntu 16.04": "4.4", "ubuntu 18.04": "4.15", "ubuntu 20.04": "5.4", "ubuntu 22.04": "5.15", "ubuntu 24.04": "6.8",
 	"rhel 7": "3.10", "rhel 8": "4.18", "rhel 9": "5.14", "rhel 10": "6.12",
@@ -156,7 +156,22 @@ func Series(distro, release, source string) string {
 	if source != "linux" && source != "kernel" && source != "kernel-rt" {
 		return ""
 	}
-	return series[distro+" "+release]
+	return seriesOf[distro+" "+release]
+}
+
+// ReleaseOf returns the release of a distribution that keeps an upstream series for
+// its kernel, or "". It is the opposite of Series, and it says nothing about a
+// source with the series in its name, which several releases can have.
+func ReleaseOf(distro, series, source string) string {
+	if source != "linux" {
+		return ""
+	}
+	for key, of := range seriesOf {
+		if d, release, _ := strings.Cut(key, " "); d == distro && of == series {
+			return release
+		}
+	}
+	return ""
 }
 
 // mainlineRE matches a build of the plain kernel that Ubuntu offers for tests:

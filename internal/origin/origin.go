@@ -116,7 +116,8 @@ type Origin struct {
 	Why string
 	// between is true for an Own build of Debian without a mark, when the last
 	// version of the release came with a new upstream version. The build can be
-	// the one that the release came with, or one that was never in it.
+	// the one that the release came with, or one that was never in it. Neither
+	// has a fix whose version names the release.
 	between bool
 	// guess is true for an Own build of which only this is known: it is not
 	// above the version that the release has.
@@ -328,6 +329,9 @@ func (w World) elsewhere(p Package, o Origin, release string, others []Claim) An
 			}
 		case c.State == Affected:
 			return Answer{State: Affected, By: i}
+		case dev && home != "" && c.Bound == "" && isKernel(p):
+			// The line never had the flaw. The kernel that a release keeps takes the
+			// updates of its own series, and one of these can have brought it.
 		case w.Holds(p, c, from) || w.mainLine(p, c.Release, c.Bound):
 			return Answer{State: Clean, By: i}
 		}
@@ -500,7 +504,9 @@ func passes(p Package, r Release, bound string, o Origin) bool {
 	switch p.Ecosystem {
 	case model.EcosystemDeb:
 		// Updates of Debian name the release. A build without the mark that is
-		// above such a fix was not in the release.
+		// above such a fix was not in the release, or it is the first one of it
+		// and the feed has the fix under a wrong number: 9.0.0-3+deb12u1 for
+		// vitrage, which was 9.0.0-3.1 and got the fix in 9.0.0-3.1+deb12u1.
 		return o.between && debMark(bound) == r.Name
 	case model.EcosystemRPM:
 		// The fix of 9.2 in 30.el9_2.3 says nothing about 34.el9, which was
@@ -623,7 +629,7 @@ func (w World) deb(p Package, release string, r Release) Origin {
 		return Origin{Kind: Foreign, Vendor: true, Why: fmt.Sprintf("was built by %s and not by %s", quoted(p.Vendor), Title(w.Distro, ""))}
 	}
 	if slices.Contains(r.Versions, v) || slices.Contains(r.Versions, p.Version) {
-		return Origin{Kind: Own}
+		return Origin{Kind: Own, between: !r.All && debMark(v) == "" && less(model.SchemeDeb, v, newest(model.SchemeDeb, r.Versions)) && v == oldest(model.SchemeDeb, r.Versions)}
 	}
 	if o, ok := w.foreignDeb(p, v); ok {
 		return o

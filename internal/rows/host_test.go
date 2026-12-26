@@ -778,6 +778,8 @@ func TestKernelsOfAnotherOrigin(t *testing.T) {
 		{"the same without a vendor", "rhel", "9.6", "kernel-core", pkg("0:6.12.20-1.el9", "kernel", ""), "", "", "is a kernel of the series 6.12"},
 		{"RHEL 8, whose file has no line about the binary package, as that of RHEL 9 does", "rhel", "8.10", "kernel-core", from("Red Hat, Inc.", pkg("0:4.18.0-553.5.1.el8_10", "kernel", "")), "2099-0002", "2099-0001", ""},
 		{"the one of Debian 13 on 12 is judged by its rows", "debian", "12", "linux-image-6.12.38-amd64", pkg("6.12.38-1", "linux-signed-amd64", "6.12.38+1"), "2099-0001 2099-0002", "", "is newer than 6.1.176-1"},
+		{"the one of Debian 12 on a machine that was upgraded to 13 and still runs it", "debian", "13", "linux-image-6.1.0-23-amd64", pkg("6.1.99-1", "linux-signed-amd64", "6.1.99+1"), "2099-0002", "2099-0001 2099-0003", ""},
+		{"the same without the fix", "debian", "13", "linux-image-6.1.0-9-amd64", pkg("6.1.27-1", "linux-signed-amd64", "6.1.27+1"), "2099-0001 2099-0002", "2099-0003", ""},
 		{"the second one of Debian 12", "debian", "12", "linux-image-6.12.57+deb12-amd64", pkg("6.12.57-1~deb12u1", "linux-signed-6.12-amd64", "6.12.57+1~deb12u1"), "2099-0001 2099-0004", "", ""},
 		{"and with a fix", "debian", "12", "linux-image-6.12.95+deb12-amd64", pkg("6.12.95-1~deb12u1", "linux-signed-6.12-amd64", "6.12.95+1~deb12u1"), "2099-0004", "2099-0001", ""},
 	} {
