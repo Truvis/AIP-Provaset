@@ -35,9 +35,6 @@ func (o *office) scanOf(name string, at time.Time, targets ...core.ScanTarget) c
 
 func TestActivity(t *testing.T) {
 	o := newOffice(t)
-	o.update(func(tx core.Tx) error {
-		return tx.InsertUser(bg, core.UserAuth{User: core.User{ID: admin.UserID, Name: admin.Name, DisplayName: admin.DisplayName, Roles: admin.Roles, CreatedAt: benchStart}, PasswordHash: "x"})
-	})
 	activity := core.NewActivityService(o.store, o.now)
 	a, b, c := o.owned("pay-01", "Payments"), o.owned("pay-02\u202e<b>", "Payments"), o.owned("db-01", "Data platform")
 	list := func(p core.Principal, f core.ActivityFilter) core.ActivityPage {

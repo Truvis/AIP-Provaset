@@ -188,8 +188,10 @@ func (t *tx) toldEntries(ctx context.Context, q core.ActivityQuery) ([]core.Audi
 			args = append(args, startsWith(area))
 		}
 	}
-	return all(ctx, t, func(row scanner) (e core.AuditEntry, err error) {
-		e, err = scanAudit(followed{row, []any{&e.By.DisplayName}})
+	return all(ctx, t, func(row scanner) (core.AuditEntry, error) {
+		shown := ""
+		e, err := scanAudit(followed{row, []any{&shown}})
+		e.By.DisplayName = shown
 		return e, err
 	}, "SELECT "+auditColumns+", coalesce((SELECT u.display_name FROM users u WHERE u.id = audit.actor_id), '') FROM audit INDEXED BY audit_at WHERE at >= ? AND at < ? AND ("+strings.Join(parts, " OR ")+") ORDER BY at DESC, seq DESC LIMIT "+limit(maxActivityRows), args...)
 }
