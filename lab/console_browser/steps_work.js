@@ -4,6 +4,7 @@
 const fs = require("fs");
 const { signedIn } = require("./steps_begin.js").help;
 const { CVE, last } = require("./steps_machine.js").help;
+const { NET } = require("./lab.js");
 
 const day = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
 const number = (text, pattern) => { const m = pattern.exec(text); return m ? Number(m[1].replace(/,/g, "")) : null; };
@@ -90,7 +91,7 @@ const steps = {
     await p.look();
     await p.shot("search-cve", { full: true });
     ok(/Yes, CVE-2024-6387 is on your machines/.test(await p.text()), "a CVE has a plain answer", (await p.text()).slice(0, 300));
-    for (const [q, want] of [["web-0", /web-01/], ["10.20.1.23", /db-replica-01/], ["openssl", /openssl/], ["CVE-2026-999999", /has no detection for/], ["Night shift", /./], ["nothing-has-this-name", /[Nn]othing|No /]]) {
+    for (const [q, want] of [["web-0", /web-01/], [`${NET}.23`, /db-replica-01/], ["openssl", /openssl/], ["CVE-2026-999999", /has no detection for/], ["Night shift", /./], ["nothing-has-this-name", /[Nn]othing|No /]]) {
       await p.go(`/search?q=${encodeURIComponent(q)}`);
       await p.view("search-" + q.replace(/\W+/g, "-"));
       ok(want.test(await p.text()), `the search for ${q}`, (await p.text()).slice(0, 300));

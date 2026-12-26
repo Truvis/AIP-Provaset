@@ -15,7 +15,7 @@ const ESTATE = [
   ["bastion-02", "ssh-vuln", 30, "edge;berlin", ""], ["mail-gw-01", "ssh-vuln", 31, "edge;mail", ""], ["app-legacy-01", "rpm", 32, "legacy", "Platform"],
   ["kiosk-lobby-01", "", 33, "kiosk", ""], ["print-gw-02", "", 34, "office", "Office"], ["backup-old", "", 35, "legacy", ""],
 ];
-const BAD = ["web-01-again,10.20.1.11,22,provaset,fleet,web,Web team", "edge-lb-09,10.20.1.50,22,provaset,flet,edge,Platform", "partner-ftp,203.0.113.40,22,provaset,fleet,,", "search-04,,22,provaset,fleet,search,", "cron-01,10.20.1.52,seven,provaset,fleet,,"];
+const BAD = [`web-01-again,${NET}.11,22,provaset,fleet,web,Web team`, `edge-lb-09,${NET}.50,22,provaset,flet,edge,Platform`, "partner-ftp,203.0.113.40,22,provaset,fleet,,", "search-04,,22,provaset,fleet,search,", `cron-01,${NET}.52,seven,provaset,fleet,,`];
 
 const steps = {
   async import({ lab, person, state, ok }) {
@@ -44,7 +44,7 @@ const steps = {
     await p.shot("import-preview", { full: true });
     const text = await p.text();
     ok(/Add 15 machines and leave 5 lines out/.test(text), "15 lines are good and 5 are not", text.slice(0, 600));
-    for (const why of [/10\.20\.1\.11/, /flet\b/, /203\.0\.113\.40/, /The port is a number/]) ok(why.test(text), `a bad line says why: ${why}`);
+    for (const why of [new RegExp(`${NET}\\.11`), /flet\b/, /203\.0\.113\.40/, /The port is a number/]) ok(why.test(text), `a bad line says why: ${why}`);
     await p.press("Add 15 machines and leave 5 lines out");
     ok((await p.text()).includes("15 machines were added."), "they are added", (await p.text()).slice(0, 300));
     await p.view("imported");
@@ -127,7 +127,7 @@ const steps = {
     await until("the end of the search", 240, async () => { await p.tab.reload(); return !(await p.tab.locator("main [data-poll]").count()); });
     await p.look();
     await p.view("discovery-result");
-    ok(/10\.20\.1\.|new machine|known/i.test(await p.text()), "it has found the machines", (await p.text()).slice(0, 700));
+    ok(/new machine|known/i.test(await p.text()), "it has found the machines", (await p.text()).slice(0, 700));
   },
 
   async schedule({ person, state, ok }) {

@@ -8,10 +8,11 @@ const CVE = "CVE-2024-6387";
 const last = (url) => /[a-z2-7]{26}/.exec(url)[0];
 
 /* Runs what the page "Let Provaset in" shows on a machine, block by block,
-   copied with its button. The last one is for Red Hat and its relatives. */
+   copied with its button. The first list is for every system but Alpine, and its
+   last command is for Red Hat and its relatives. */
 async function typeAll(p, lab, m, again = false) {
   const out = [];
-  for (const task of await p.tab.locator("main .todo").first().locator("li").all()) {
+  for (const task of await p.tab.locator("main ol.nums").first().locator("li").all()) {
     if (!m.redHat && (await task.innerText()).includes("Only on Red Hat")) continue;
     const command = await p.copied(task.locator(".cmd"));
     out.push({ command, said: await lab.type(m, command, again) });
@@ -26,7 +27,7 @@ async function compareKey(p, lab, m, ok) {
   const line = await lab.type(m, print);
   await p.fill({ line });
   await p.press("Compare");
-  ok((await p.text()).includes("Both are the same."), `the host key of ${m.name} is the same`, [print, line, (await p.text()).slice(0, 400)]);
+  ok((await p.text()).includes("Both are the same"), `the host key of ${m.name} is the same`, [print, line, (await p.text()).slice(0, 400)]);
   return { print, line };
 }
 
@@ -70,7 +71,7 @@ const steps = {
     // The key of another machine is refused.
     await p.fill({ line: "256 SHA256:" + "A".repeat(43) + " root@web-01 (ED25519)" });
     await p.press("Compare");
-    ok((await p.text()).includes("These are two different keys."), "another key is not the same");
+    ok((await p.text()).includes("These are two different keys"), "another key is not the same");
     await p.view("host-key-differs");
     await p.follow("Compare again");
     const { print } = await compareKey(p, lab, m, ok);
@@ -107,8 +108,10 @@ const steps = {
 
   async exposed({ person, state, ok }) {
     const p = await signedIn(person, state, "m.okafor");
-    await p.go("/"); await p.shot("overview-first-machine");
-    ok(/has 1 exposed finding/.test(await p.text()) && /openssh to/.test(await p.text()), "the overview names the exposed finding and its update", (await p.text()).slice(0, 700));
+    for (const view of ["management", "programme", "security", "work", "audit"]) { await p.go("/?view=" + view); await p.view("start-first-" + view); }
+    await p.go("/?view=security");
+    ok(/1 finding[\s\S]{0,60} on 1 of 1 machine/.test(await p.text()) || /1\s+finding on 1 of 1 machine/.test(await p.text()), "the start names the exposed finding", (await p.text()).slice(0, 700));
+    ok(/openssh/.test(await p.text()), "and its update", (await p.text()).slice(0, 1500));
     await p.go(`/machines/${state.web}`); await p.view("machine");
     await p.go("/findings"); await p.view("findings-first");
     await p.go("/fixes"); await p.view("fixes-first");
@@ -116,21 +119,21 @@ const steps = {
     await p.click("main tbody tr:has-text('web-01') a.main");
     state.finding = last(p.tab.url());
     const text = await p.text();
-    ok(text.includes("Exposed.") && text.includes("How this verdict was reached"), "the finding is exposed and says why", text.slice(0, 900));
+    ok(/^Exposed/m.test(text) && text.includes("What was checked"), "the finding is exposed and says why", text.slice(0, 900));
     ok(text.includes("1:9.2p1-2+deb12u2") && text.includes("1:9.2p1-2+deb12u3"), "it names the installed version and the one with the fix");
     ok(/LoginGraceTime/i.test(text), "it names the setting that was read");
     await p.shot("finding-exposed", { full: true });
     // One that only the version says.
     await p.go(`/findings?machine=${state.web}&verdict=exposed_by_version&group=none`);
-    const n = await p.tab.locator("tbody a.main").count();
+    const n = await p.tab.locator("tbody th.n a").count();
     ok(n > 20, "the version data finds more", n);
     await p.view("findings-by-version");
-    await p.click("main tbody a.main");
+    await p.click("main tbody th.n a");
     ok(/on the list|by version/i.test(await p.text()), "it says that only the version decides", (await p.text()).slice(0, 700));
     await p.view("finding-by-version");
     await p.go("/detections/" + CVE); await p.view("detection");
     await p.go("/scans"); await p.view("scans-first");
-    await p.click("main tbody a.main >> nth=0"); await p.view("scan-first");
+    await p.click("main tbody th.n a >> nth=0"); await p.view("scan-first");
   },
 
   async fix({ lab, person, state, ok }) {
@@ -139,7 +142,7 @@ const steps = {
     await p.go("/findings/" + state.finding);
     const shown = await p.copied(p.tab.locator("main .cmd").first());
     await p.go("/fixes");
-    await p.click("main tbody a.main:has-text('openssh')");
+    await p.click("main tbody th.n a:has-text('openssh')");
     await p.shot("fix", { full: true });
     const command = await p.copied(p.tab.locator("main .cmd").first());
     ok(/^sudo apt-get update && sudo apt-get install --only-upgrade .*openssh-server/.test(command), "the page shows the update", command);

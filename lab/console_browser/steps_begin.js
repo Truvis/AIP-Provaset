@@ -1,12 +1,12 @@
-// The first day: the first start, one-time codes, a user of each role, and
-// where messages go.
+// The first day: the first start, one-time codes, a user of each role, teams,
+// and where messages go.
 "use strict";
 const { execFileSync } = require("child_process");
 const crypto = require("crypto"), fs = require("fs"), tls = require("tls");
 const { readCode, totp } = require("./web.js");
 const { NAME, MAIL, CHAT, MAIL_PORT, HOOK_PORT, until, sleep } = require("./lab.js");
 
-const PASSWORD = { "m.okafor": "copper lantern quietly 41", "j.hale": "a kettle on the north shore", "r.lindqvist": "seven grey herons at noon", "l.costa": "paper boats in the harbour" };
+const PASSWORD = { "m.okafor": "copper lantern quietly 41", "j.hale": "a kettle on the north shore", "r.lindqvist": "seven grey herons at noon", "l.costa": "paper boats in the harbour", "t.nakamura": "the tram stops at the mill", "e.sorensen": "a ledger with green corners" };
 const HOOK_KEY = "shared-secret-of-the-chat-1";
 
 /* The certificate that the console shows to somebody who connects. */
@@ -29,7 +29,7 @@ async function signIn(p, state) {
   await p.go("/login");
   await p.fill({ name: p.name, pw: state.passwords[p.name] });
   await p.click("main button[type=submit]");
-  if (state.codes?.[p.name]) { await p.fill({ otp: await code(state, p.name) }); await p.click("main form.gate-form button[type=submit]"); }
+  if (state.codes?.[p.name]) { await p.fill({ otp: await code(state, p.name) }); await p.press("Continue"); }
 }
 
 /* The page of somebody who is signed in, again when the session is over. */
@@ -72,7 +72,7 @@ const steps = {
     state.passwords = { "m.okafor": PASSWORD["m.okafor"] };
     await p.go("/setup", { look: false });
     ok(p.answer.status() === 404, "the first page is gone for good", p.answer.status());
-    for (const at of ["/findings", "/fixes", "/machines", "/access", "/scans", "/schedules", "/reports", "/detections", "/exceptions", "/credentials", "/settings/users", "/settings/tokens", "/settings/notifications", "/settings/content", "/settings/due-dates", "/settings/audit", "/discovery", "/review", "/host-keys", "/search?q=nginx", "/account"]) {
+    for (const at of ["/findings", "/fixes", "/machines", "/access", "/scans", "/schedules", "/reports", "/detections", "/exceptions", "/credentials", "/settings/users", "/settings/tokens", "/settings/notifications", "/settings/content", "/settings/due-dates", "/settings/audit", "/discovery", "/review", "/host-keys", "/search?q=nginx", "/account", "/account/appearance", "/tasks", "/tasks/new", "/for-me", "/activity", "/logs", "/own-reports", "/cve?q=CVE-2024-6387", "/reports/builder", "/reports/basket", "/detections/quality", "/settings", "/settings/teams", "/settings/walls", "/settings/appearance", "/settings/attacks", "/settings/about", "/settings/log", "/?view=management", "/?view=security", "/?view=work", "/?view=audit", "/stop"]) {
       await p.go(at);
       await p.view("none" + at.replace(/\W+/g, "-"));
     }
@@ -83,13 +83,13 @@ const steps = {
     await p.go("/account");
     await p.press("Set it up");
     // A phone sees the picture and nothing else.
-    const uri = readCode(await p.tab.locator("main .qr svg").screenshot({ scale: "device" }));
+    const uri = readCode(await p.tab.locator("main svg.qr").screenshot({ scale: "device" }));
     ok(/^otpauth:\/\/totp\//.test(uri) && uri.includes("m.okafor"), "the QR code has the key for the app", uri.replace(/secret=\w+/, "secret=..."));
     await p.shot("one-time-code");
     await p.fill({ otp: "000000" });
     await p.press("Continue");
     ok(p.answer.status() === 400, "a wrong code does not switch it on", p.answer.status());
-    state.codes = { "m.okafor": readCode(await p.tab.locator("main .qr svg").screenshot({ scale: "device" })) };
+    state.codes = { "m.okafor": readCode(await p.tab.locator("main svg.qr").screenshot({ scale: "device" })) };
     ok(state.codes["m.okafor"] === uri, "a wrong code keeps the same key");
     await p.fill({ otp: await code(state, "m.okafor") });
     await p.press("Continue");
@@ -103,7 +103,7 @@ const steps = {
     ok((await p.text()).includes("10 of 10 recovery codes are left"), "the code is on", (await p.text()).slice(0, 900));
 
     // Signs out and in again, with the phone, and then without it.
-    const out = async () => { await p.tab.locator("details.acct summary").click(); await p.click("details.acct button:has-text('Sign out')"); };
+    const out = async () => { await p.tab.locator("details.me summary").click(); await p.click("details.me button:has-text('Sign out')"); };
     await out();
     await p.view("signed-out");
     await signIn(p, state);
@@ -113,9 +113,10 @@ const steps = {
     await p.fill({ name: p.name, pw: state.passwords[p.name] });
     await p.click("main button[type=submit]");
     await p.view("login-code");
-    await p.tab.locator("main summary").click();
+    await p.follow("Use a recovery code");
+    await p.view("login-recovery");
     await p.fill({ rec: recovery[0] });
-    await p.press("Use the recovery code");
+    await p.press("Continue");
     ok(p.tab.url() === lab.base + "/", "signed in with a recovery code", p.tab.url());
     await p.go("/account");
     ok((await p.text()).includes("9 of 10 recovery codes are left"), "the used one is gone");
@@ -125,7 +126,7 @@ const steps = {
   async people({ person, state, ok }) {
     const admin = await signedIn(person, state, "m.okafor");
     const first = {};
-    for (const [name, shown, role] of [["j.hale", "J. Hale", "operator"], ["r.lindqvist", "R. Lindqvist", "reviewer"], ["l.costa", "L. Costa", "viewer"]]) {
+    for (const [name, shown, role] of [["j.hale", "J. Hale", "operator"], ["r.lindqvist", "R. Lindqvist", "reviewer"], ["l.costa", "L. Costa", "viewer"], ["t.nakamura", "T. Nakamura", "contributor"], ["e.sorensen", "E. Sorensen", "auditor"]]) {
       await admin.go("/settings/users");
       await admin.follow("Add a user");
       await admin.fill({ name, dn: shown });
@@ -136,25 +137,37 @@ const steps = {
     }
     await admin.follow("Done, back to the users");
     await admin.view("users");
+    // A team has the machines of the owner with its name, and somebody who works on them.
+    await admin.go("/settings/teams");
+    await admin.follow("Add a team");
+    await admin.view("team-new");
+    await admin.fill({ tname: "Web team", towner: "Web team" });
+    await admin.tab.locator("main label:has-text('T. Nakamura') input[type=checkbox]").check();
+    await admin.click("main form button.main[type=submit]");
+    await admin.view("team");
+    await admin.go("/settings/teams"); await admin.view("teams");
+    ok(/Web team[\s\S]*T\. Nakamura|Web team[\s\S]*1/.test(await admin.text()), "the team has its member", (await admin.text()).slice(0, 400));
     for (const name of Object.keys(first)) {
       const p = await person(name);
       state.passwords[name] = first[name];
       await signIn(p, state);
-      ok((await p.text()).includes("Choose a password of your own"), `${name} has to choose a password`, (await p.text()).slice(0, 200));
+      ok((await p.text()).includes("Choose your own password"), `${name} has to choose a password`, (await p.text()).slice(0, 200));
       if (name === "j.hale") {
         await p.go("/machines", { look: false });
-        ok(p.tab.url().endsWith("/account") || (await p.text()).includes("Choose a password of your own"), "and gets nowhere before that", p.tab.url());
+        ok(p.tab.url().endsWith("/account") || (await p.text()).includes("Choose your own password"), "and gets nowhere before that", p.tab.url());
         await p.view("password-first");
       }
       await p.fill({ new: PASSWORD[name], rep: PASSWORD[name] });
-      await p.press("Change the password");
+      await p.press("Save it and go on");
       state.passwords[name] = PASSWORD[name];
       await p.go("/");
       ok(p.answer.status() === 200, `${name} is in`, p.tab.url());
     }
     // What the pages offer to each, and what the server says to the others.
-    const viewer = await person("l.costa"), operator = await person("j.hale"), reviewer = await person("r.lindqvist");
-    for (const [p, at, want] of [[viewer, "/settings/users", 403], [viewer, "/machines/new", 403], [viewer, "/reports/new", 403], [viewer, "/review", 403], [operator, "/settings/users", 403], [operator, "/settings/audit", 403], [operator, "/machines/new", 200], [reviewer, "/review", 200], [reviewer, "/machines/new", 403], [admin, "/settings/audit", 200]]) {
+    const viewer = await person("l.costa"), operator = await person("j.hale"), reviewer = await person("r.lindqvist"), contributor = await person("t.nakamura"), auditor = await person("e.sorensen");
+    for (const [p, at, want] of [[contributor, "/tasks", 200], [contributor, "/tasks/new", 403], [contributor, "/machines/new", 403], [contributor, "/scans/new", 403], [contributor, "/stop", 403], [contributor, "/settings/audit", 403], [contributor, "/settings/users", 403],
+      [auditor, "/settings/audit", 200], [auditor, "/activity", 200], [auditor, "/tasks/new", 403], [auditor, "/settings/users", 403], [auditor, "/stop", 403], [viewer, "/stop", 403], [viewer, "/settings/audit", 403], [viewer, "/reports/builder", 403], [viewer, "/tasks/new", 403], [operator, "/stop", 200], [operator, "/tasks/new", 200], [operator, "/settings/walls", 403], [reviewer, "/stop", 403],
+      [viewer, "/settings/users", 403], [viewer, "/machines/new", 403], [viewer, "/reports/new", 403], [viewer, "/review", 403], [operator, "/settings/users", 403], [operator, "/settings/audit", 403], [operator, "/machines/new", 200], [reviewer, "/review", 200], [reviewer, "/machines/new", 403], [admin, "/settings/audit", 200]]) {
       await p.go(at);
       ok(p.answer.status() === want, `${p.name} at ${at}: ${want}`, p.answer.status());
     }
