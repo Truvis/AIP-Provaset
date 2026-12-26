@@ -448,6 +448,8 @@ What an answer costs decided the order: "not affected" that is wrong, then "not 
 - **The official images** of Debian 12 and 13, Ubuntu 22.04, 24.04 and 26.04, Alpine 3.22 and 3.23 and Rocky Linux 9, and two older ones of Debian: no finding changed but the words about the end of support.
 - **Kernels of RHEL:** 847 pairs of a kernel and a later release of the host. Every one gets the same answers as on a machine of its own release. Before, 16 were called fixed for a flaw that they have, and 9 were not checked for a false reason.
 - **Real containers** on a machine with systemd and one with both versions of control groups: Podman of a system unit and with `--cgroups=disabled`, `systemd-nspawn --keep-unit`, Docker with and without root, one with `--pid host`, `ctr`, and a build. The version before counted 0, or 1 when Docker without root ran. This one counts each, and on the second machine it names the build as a reason why there can be more.
+- **The lab:** all 21 fixtures of the first part and all 11 of the second, 1,402 checks, all passed. Two kinds of rows of its small excerpt of Debian were completed for it, because the tracker names every package of a release.
+- **The console with these rows:** the run in a real browser (302 checks on 120 pages, without a problem) and the run from the outside with real machines (25 steps).
 - **Cost:** a scan of a disk with 545 packages needs 1.1 seconds of processor time and 280 MB, as before. A machine of RHEL with a second kernel needs 40 ms more.
 
 ## Attack: what is left
