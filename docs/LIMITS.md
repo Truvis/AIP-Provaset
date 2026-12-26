@@ -153,7 +153,7 @@ A version row holds for the builds of its release. `docs/SPEC.md` section 5.2 sa
 - CVE-2023-4911 (glibc): version only, vulnerable on one Debian 11 fixture and fixed on the Debian 12 ones.
 - CVE-2025-26465 (OpenSSH client): no fixture where it is exposed and none with the fixed package. The condition is a per-user setting, so the usual answer is `affected_exposure_unknown`.
 - Red Hat Enterprise Linux and Ubuntu rows: tested with embedded tests only. The one rpm fixture is Rocky Linux, which has no rows and gives `version_unknown`.
-- All fixtures are amd64 containers with few packages. Nothing was tested on a real host, on another architecture, or over SSH against anything but Debian 12.
+- All fixtures are amd64 containers with few packages. Nothing was tested on a real host or on another architecture. Over SSH, the lab has Debian 12. Debian 13 with OpenSSH 10 was tried by hand.
 
 ### 7.4 What the scanner's answers leave out
 

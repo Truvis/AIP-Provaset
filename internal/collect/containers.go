@@ -233,7 +233,9 @@ func (f *finder) decide(unsure map[int][]groupContainer, groups map[string][]byt
 		return
 	}
 	status, mine := f.status(slices.Sorted(maps.Keys(unsure)))
-	begun, part := map[string]bool{}, map[string]bool{} // by engine
+	maps.Copy(status, f.read(f.parentsOfFirst(unsure, status, mine)...))
+	begun, part := map[string]bool{}, map[string][]int{} // by engine
+	none := map[int]bool{}                               // the first process of a space that is no container
 	for _, pid := range slices.Sorted(maps.Keys(unsure)) {
 		file := statusFile(pid)
 		if _, ok := status[file]; !ok {
@@ -255,17 +257,58 @@ func (f *finder) decide(unsure map[int][]groupContainer, groups map[string][]byt
 		}
 		// The first process of each number space has the number 1 there.
 		engine := engineOf(string(groups[groupFile(pid)]))
-		if len(numbers) == mine+1 && numbers[mine] == "1" {
+		switch name := nameIn(status[file]); {
+		case len(numbers) != mine+1 || numbers[mine] != "1":
+			part[engine] = append(part[engine], pid)
+		case hides(name, nameIn(status[statusFile(parentIn(status[file]))])):
+			none[pid] = true
+		default:
 			f.by["process "+strconv.Itoa(pid)], begun[engine] = engine, true
-		} else {
-			part[engine] = true
 		}
 	}
-	for engine := range part {
-		if !begun[engine] {
+	for engine, pids := range part {
+		// The other parts of a program that hides itself are below the first one.
+		below := func(pid int) bool {
+			for range 64 {
+				if none[pid] {
+					return true
+				}
+				if pid = parentIn(status[statusFile(pid)]); pid <= 1 {
+					break
+				}
+			}
+			return false
+		}
+		if !begun[engine] && !slices.ContainsFunc(pids, below) {
 			f.by["a part of "+engine] = engine
 		}
 	}
+}
+
+// parentsOfFirst returns the status files of the programs that started the first
+// process of a space, as far as they were not read yet.
+func (f *finder) parentsOfFirst(pids map[int][]groupContainer, status map[string][]byte, mine int) []string {
+	var out []string
+	for pid := range pids {
+		text := status[statusFile(pid)]
+		if numbers := spacesIn(text); len(numbers) <= mine || numbers[len(numbers)-1] != "1" {
+			continue
+		}
+		if by := parentIn(text); by > 0 && status[statusFile(by)] == nil && !slices.Contains(out, statusFile(by)) {
+			out = append(out, statusFile(by))
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// hides reports whether the first process of a number space is no container: a program
+// that hides a part of itself, as a browser does, by itself or with the help of
+// chrome-sandbox, or the network of a container without root, which moves itself into a
+// space of its own.
+func hides(name, startedBy string) bool {
+	helper, _, _ := strings.Cut(name, ".") // pasta.avx2
+	return name != "" && name == startedBy || startedBy == "chrome-sandbox" || helper == "pasta" || helper == "passt" || helper == "slirp4netns"
 }
 
 // watched looks at the processes whose group says nothing. An engine can leave the
@@ -274,27 +317,23 @@ func (f *finder) decide(unsure map[int][]groupContainer, groups map[string][]byt
 // that somebody chose. The first process of such a container has the number 1 in a
 // space of its own, and the program that watches it is known.
 //
-// Any other program can give a process numbers of its own. When it is of the same
-// name, as in a browser, it hides a part of itself, and systemd does it for a service
-// with PrivatePIDs=. The rest is a doubt.
+// Any other program can give a process numbers of its own, see hides, and systemd does
+// it for a service with PrivatePIDs=. The rest is a doubt.
 func (f *finder) watched(pids []int, groups map[string][]byte) {
 	if len(pids) == 0 {
 		return
 	}
 	status, mine := f.status(pids)
 	parent := map[int]int{} // of the first process of each space
-	var ask []string
+	asked := map[int][]groupContainer{}
 	for _, pid := range pids {
 		text := status[statusFile(pid)]
 		if numbers := spacesIn(text); len(numbers) <= mine || numbers[len(numbers)-1] != "1" {
 			continue
 		}
-		parent[pid] = parentIn(text)
-		if file := statusFile(parent[pid]); parent[pid] > 0 && status[file] == nil && !slices.Contains(ask, file) {
-			ask = append(ask, file)
-		}
+		parent[pid], asked[pid] = parentIn(text), nil
 	}
-	maps.Copy(status, f.read(ask...))
+	maps.Copy(status, f.read(f.parentsOfFirst(asked, status, mine)...))
 	for _, pid := range slices.Sorted(maps.Keys(parent)) {
 		key, name := "process "+strconv.Itoa(pid), nameIn(status[statusFile(pid)])
 		switch by := nameIn(status[statusFile(parent[pid])]); {
@@ -309,7 +348,7 @@ func (f *finder) watched(pids []int, groups map[string][]byte) {
 		case parent[pid] == 1 && slices.ContainsFunc(strings.Fields(string(groups[groupFile(pid)])), func(line string) bool { return strings.HasSuffix(line, ".service") }):
 			// The service itself, which systemd gives numbers of its own when its unit
 			// has PrivatePIDs=yes.
-		case by != name:
+		case !hides(name, by):
 			f.doubt("the process %d (%s) has process numbers of its own, as in a container, and nothing says who started it", pid, printable(name, 32))
 		}
 	}
@@ -615,11 +654,17 @@ var groupWords = []struct{ word, engine string }{
 	{"crio", model.EngineCRIO}, {"containerd", model.EngineContainerd}, {"nspawn", model.EngineNspawn}, {"lxc", model.EngineLXC},
 }
 
+// The word stands at the start of a part of the name: a scope of a desktop is called
+// app-docker-desktop-77.scope and has whatever the program is.
 func engineOf(group string) string {
 	for _, w := range groupWords {
-		if strings.Contains(group, w.word) {
+		if strings.Contains(group, w.word) && slices.ContainsFunc(groupPartRE.FindAllStringSubmatch(group, -1), func(m []string) bool { return strings.HasPrefix(m[1], w.word) }) {
 			return w.engine
 		}
 	}
 	return ""
 }
+
+// groupPartRE takes from each part of a group what stands before the word of an
+// engine: crun-buildah-buildah12.scope, user-libpod_pod.slice, snap.docker.dockerd.service.
+var groupPartRE = regexp.MustCompile(`(?m)[/:](?:(?:crun|runc|user|machine|systemd|cri|snap)[-.])*([^/:\n]+)`)

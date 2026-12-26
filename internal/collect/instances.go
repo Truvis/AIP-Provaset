@@ -672,15 +672,37 @@ func (d *discovery) isProgram(s *server, p *procEntry, files *programFiles) (boo
 	if name := base[:min(len(base), commLen)]; name == p.comm || path.Base(word)[:min(len(path.Base(word)), commLen)] == p.comm || d.isScript(file) {
 		return false, ""
 	}
+	// A program that goes on as another one next to it: /usr/bin/pasta is pasta.avx2 on
+	// most processors.
+	if next := d.commandCalled(p.comm); next != "" && path.Dir(next) == path.Dir(file) {
+		ids := d.c.identify(d.ctx, []string{next})
+		return match(next) || s.interpreter == nil && d.has(files, next, ids[next]), ""
+	}
 	return false, d.hidden(p)
 }
 
 func (d *discovery) hidden(p *procEntry) string {
-	if d.elsewhere(p) || p.comm == "(sd-pam)" {
+	if d.elsewhere(p) || p.comm == "(sd-pam)" || d.ofSSH(p) {
 		return ""
 	}
 	return "this account is not told which program the process " + strconv.Itoa(p.pid) + " (" + printable(p.comm, 20) + ") runs"
 }
+
+// ofSSH reports whether a process is a part of OpenSSH 9.8 or later that serves one
+// connection, sshd-session or its sshd-auth. The one that this scan came in by is always
+// there. The program lies outside of the directories of commands, and the kernel tells
+// nobody but root which file it runs. The name alone would be no proof: any account can
+// give it to a process. So root has to run it, or a process that root runs under this
+// name has started it.
+func (d *discovery) ofSSH(p *procEntry) bool {
+	named := func(p *procEntry) bool { return p != nil && (p.comm == "sshd-session" || p.comm == "sshd-auth") }
+	root := func(p *procEntry) bool { return rootRE.Match(d.procFile(strconv.Itoa(p.pid), "status")) }
+	parent := d.table.byPID[p.ppid]
+	return named(p) && (root(p) || named(parent) && root(parent))
+}
+
+// rootRE matches the status of a process of which every account is root.
+var rootRE = regexp.MustCompile(`(?m)^Uid:\s+0\s+0\s+0\s+0\s*$`)
 
 // argv0 is the first word of the command line as it is there.
 func (p *procEntry) argv0() string {
