@@ -360,7 +360,7 @@ func gapLead(s core.VersionState) string {
 	switch s {
 	case core.VersionUndecided:
 		return "Not decided."
-	case core.VersionUnread, core.VersionNone:
+	case core.VersionUnread:
 		return "Nothing could be compared."
 	}
 	return "Not everything could be compared."

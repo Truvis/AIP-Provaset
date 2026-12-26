@@ -74,6 +74,9 @@ func (b *startBuilder) lead() *startLead {
 		} else {
 			say = append(say, "No source that was read says that attackers use "+plural(f.Exposed.Now, "it", "one of them")+". The sources do not know everything.")
 		}
+		if a.UsedUndecided > 0 {
+			say = append(say, "On "+count(a.UsedUndecided, "machine", "machines")+" nobody can tell yet about "+plural(a.UsedFlaws, "a flaw", word(a.UsedFlaws)+" flaws")+" that attackers use.")
+		}
 	case core.AnswerByVersion:
 		both = 0
 		x.Before = "Nothing is proven open to attack, and old versions are installed."

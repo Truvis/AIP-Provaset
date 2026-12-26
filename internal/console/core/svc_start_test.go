@@ -192,6 +192,10 @@ func TestTheAnswerIsNeverTooGood(t *testing.T) {
 	}
 	b.scanned(m, "x", benchFinding("CVE-1", model.VerdictExposed, model.LevelLow))
 	answer(core.AnswerExposed)
+	b.scanned(m, "x", flaw, benchFinding("CVE-2", model.VerdictExposed, model.LevelLow))
+	if a := answer(core.AnswerExposed); a.UsedUndecided != 1 {
+		t.Errorf("what is proven comes before what nobody can tell: %+v", a)
+	}
 	b.scanned(m, "x", benchFinding("CVE-1", model.VerdictVersionUnknown, model.LevelLow))
 	answer(core.AnswerUndecided)
 	b.scanned(m, "x", benchFinding("CVE-1", model.VerdictAffectedNotExposed, model.LevelLow))

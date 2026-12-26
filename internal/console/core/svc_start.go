@@ -452,8 +452,8 @@ func (r *run) answer(ctx context.Context, rd Reader) (*AnswerBlock, error) {
 	switch {
 	case a.Machines == 0 && n.Findings == 0:
 		a.Case = AnswerNoMachine
-	case a.UsedProven+a.UsedVersion+a.UsedUndecided > 0:
-		a.Case = AnswerAttacked
+	case a.UsedProven+a.UsedVersion > 0, a.UsedUndecided > 0 && n.Exposed == 0:
+		a.Case = AnswerAttacked // and what is proven comes before what nobody can tell
 	case n.Exposed > 0:
 		a.Case = AnswerExposed
 	case n.ByVersion > 0:
