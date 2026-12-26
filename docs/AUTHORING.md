@@ -151,6 +151,16 @@ Results that do not need exposure logic:
 - A build that is not from the release, and no row or feed that knows it: `version_unknown`, with a note that names the package and says why.
 - Installed version at or above `fixed` and from the release, below `introduced`, or status `not_affected`: `not_affected`.
 
+### 2.2.1 Rows that the feeds do not give
+
+Three kinds of rows are missing in every feed, and a check without them is silent or wrong. The detection engine makes them for its own checks. Whoever writes one by hand has to ask for them.
+
+| Kind | Why | How |
+| --- | --- | --- |
+| Builds between two minor releases of Red Hat | Red Hat repairs 9.1 while 9.2 is being built. `2.4.53-11.el9` of 9.2 sorts above the fix `2.4.53-7.el9_1.5` and has the flaw | `python -m provaforge.forge widen content/detections/<ID>.json --lists DIR` says which builds the check calls clean, and `--write` adds a row and a test. It reads the change log of CentOS Stream. When that does not name the flaw it says so, and you have to look |
+| Packages of the maker | `docker-ce`, `mongodb-org-server`: the feeds of the distributions do not know them, so the check says nothing | A `binary` row for each release with the versions of the project as bounds, without a revision (`"introduced": "7.0", "fixed": "7.0.28"`), and one row for each branch. An epoch belongs in front (`5:27.1.1` for the deb of Docker, `3:27.1.1` for the rpm) |
+| Fixes that somebody has to switch on | An update can bring a setting and leave it off (Postfix and `smtpd_forbid_bare_newline`). The feed calls the updated build fixed, and it is open | The row ends where the project made the safe value the default (`3.9`), not at the version of the feed. When no version does that, the status is `unfixed`. The condition then tells the machines apart |
+
 ### 2.3 Fact requests
 
 ```json
@@ -712,6 +722,9 @@ For the reviewer of a detection pull request. Tick every line or reject.
 
 - [ ] Each applicability row matches its feed today: package name, release, fixed version, status. The row's `source.url` opens the entry it was taken from.
 - [ ] No fixed version was typed from memory or taken from a model.
+- [ ] The update alone ends the flaw. When it brings a setting and leaves it off, the rows do not end at the version of the feed (section 2.2.1).
+- [ ] Builds between two minor releases of Red Hat have rows, or `widen` finds none, and the packages of the maker are named.
+- [ ] The program knows the setting. One that stands on a single page and not in the manual may be invented.
 - [ ] Every `quote` appears word for word at its `url`.
 - [ ] The exposure expression tests the setting the quote names, in the file and under the key where the product really keeps it. This is the most common error in drafted conditions.
 - [ ] The default is handled the right way round: an absent key counts as exposed when the vulnerable value is the default.

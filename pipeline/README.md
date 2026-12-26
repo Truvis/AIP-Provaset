@@ -303,7 +303,7 @@ provaforge research --id CVE-2024-6387
 provaforge rows --id CVE-2024-6387
 python -m provaforge.forge read --id CVE-2024-6387          # makes two folders and stops with exit status 3
 # somebody answers in work/CVE-2024-6387/forge/packets/reading-a and reading-b, as the README.md there says
-python -m provaforge.forge read --id CVE-2024-6387 --other-builds --manuals --provaset-bin bin/provaset
+python -m provaforge.forge read --id CVE-2024-6387 --other-builds --manuals --provaset-bin bin/provaset      # or --check-names in place of --manuals
 python -m provaforge.forge build --id CVE-2024-6387 --provaset-bin bin/provaset
 cat work/CVE-2024-6387/forge/review.md                      # the page for the person who reviews
 python -m provaforge.forge queue                            # every flaw with its state and a reason
@@ -316,9 +316,17 @@ python -m provaforge.forge queue                            # every flaw with it
 | `batch` | The provider, all questions of a run as one batch at half the price. The first run sends it, a later one fetches it | the same |
 | `replay` | Nobody. Stored answers, found by a hash of the question. `--record DIR` stores them | `--dir` |
 
-`--other-builds` reads the versions that Debian and Ubuntu published from snapshot.debian.org and api.launchpad.net and adds ranges for builds of other releases. `--manuals` fetches the manual of the program when no page says what holds without a setting. With `--offline` both use the cache of the work directory only.
+| Option of `read` | Does |
+| --- | --- |
+| `--other-builds` | Adds rows for builds of other releases: from the versions that Debian and Ubuntu published (snapshot.debian.org, api.launchpad.net), and from the change logs of CentOS Stream (gitlab.com) for builds between two minor releases of Red Hat |
+| `--check-names` | Looks up in the manual whether the program knows the settings that the pages name. One that it does not know may be invented. No reader is asked again |
+| `--manuals` | The same, and fetches the manual as one more page when no page says what holds without a setting or names a directive. Both readings are then made again with it |
+| `--older-rules` | Takes answers that were given to the same pages under older rules. For measuring the engine with readings that exist, never for a check that is released |
+| `--offline` | Uses the cache of the work directory only |
 
-Two readers have worked this way once, by hand-off (`docs/research/engine-trial-1.md`). The tests use readings that were written by hand.
+Packages that the maker of a program builds himself (`docker-ce`, `mongodb-org-server`) get rows from the CVE record without an option. `front/vendors.yaml` lists them.
+
+Two readers have worked this way once, by hand-off. `docs/research/engine-trial-1.md` has the first score and `docs/research/engine-trial-2.md` the one after the repairs, with the same readings. How an agent in a session runs all of it, and what is missing to run it alone every day, is in `docs/RUNBOOK.md` sections 7.1 and 7.2. The tests use readings that were written by hand.
 
 ### Proof, attack and score
 
@@ -328,7 +336,8 @@ The second half needs no model. It builds the states of a check on machines in c
 make build                                                        # the scanner
 python3 lab/tools/published_versions.py --cache work/lists        # once: every version that Debian and Ubuntu published (about 8 MB)
 cd pipeline
-python -m provaforge.forge dates ../content/detections/*.json --lists ../work/lists
+python -m provaforge.forge dates ../content/detections/*.json --lists ../work/lists      # days of fixes in Debian, change logs of CentOS Stream
+python -m provaforge.forge widen ../content/detections/*.json --lists ../work/lists
 python -m provaforge.forge back CVE-2024-6387 --work ../work --lists ../work/lists --lab
 python -m provaforge.forge attack --lists ../work/lists --lab --out ../work/attacked.json
 python -m provaforge.forge bench run --lists ../work/lists --lab --keep ../work/bench --out ../work/new.json --earlier ../work/old.json
@@ -338,6 +347,7 @@ python -m provaforge.forge bench run --lists ../work/lists --lab --keep ../work/
 | --- | --- | --- |
 | `back` | Does this new check hold? States, proof, attacks and score stand in `work/<CVE>/forge/`, and `review.md` is the page for the person | never, the score says it |
 | `attack` | Do the released checks still hold? | a wrong "not exposed" or "not affected" |
+| `widen` | Do the released checks call a build between two minor releases of Red Hat clean? `--write` adds the rows | some are missing |
 | `bench run` | Is this version of rules, shapes, library and scanner as good as the one before? | a wrong safe answer, or anything worse than in `--earlier` |
 
 **What the lab needs.** Docker, and about 5 GB for the images: `python -m provaforge.forge images --build` makes those that are missing, or only the ones of a recipe that you name. The containers have no network and are removed at once. The lab waits while the load of the machine is above 12, for an hour at most, and then goes on with one container at a time. An interrupted `bench run --keep` or `attack` goes on where it stopped.

@@ -1,10 +1,10 @@
 # The detection engine: how a flaw becomes a check
 
-Contract, version 1.5, 2026-12-26. The product owner calls this the most important part of Provaset. It extends `docs/SPEC.md`, `docs/AUTHORING.md` and `docs/COVERAGE.md` and is built in `pipeline/provaforge/forge`.
+Contract, version 1.6, 2026-12-26. The product owner calls this the most important part of Provaset. It extends `docs/SPEC.md`, `docs/AUTHORING.md` and `docs/COVERAGE.md` and is built in `pipeline/provaforge/forge`.
 
 **Its task:** turn public information about a flaw into a check that is true, proven and small, for as many flaws as possible, and know when it must not say anything.
 
-**State.** Built: the shared base (section 3), the front half and the back half (section 8), and the benchmark. The way goes from the pages of a flaw to a form, a check, its proof on machines, its attacks and a tier. **The first blind trial is done** (`docs/research/engine-trial-1.md`): two readers did well on 16 flaws, the attack step crashed for 9 of them, and no condition was accepted. Its causes are not repaired yet. What the back half showed is in `docs/research/back-half.md`, what is missing in section 9.
+**State.** Built: the shared base (section 3), the front half and the back half (section 8), and the benchmark. The way goes from the pages of a flaw to a form, a check, its proof on machines, its attacks and a tier. **The first blind trial** (`docs/research/engine-trial-1.md`) lost most of what two good readers had found. **Its causes are repaired as far as they lie in the engine, and the same readings were judged again** (`docs/research/engine-trial-2.md`). What the back half showed is in `docs/research/back-half.md`, what is missing in section 9. No condition from the pages of the trial has been proven on a machine yet.
 
 ## 1. What exists, and what the first checks taught
 
@@ -12,7 +12,7 @@ Contract, version 1.5, 2026-12-26. The product owner calls this the most importa
 
 - The attack found something in twelve of twelve checks, in eleven a wrong "not exposed" or "not affected". Two older samples of tier T1 have the same fault.
 - The causes are few and come back. All 76 counterexamples of batch 1 and of the two samples fit into 25 classes. The research of batch 2 and the gate add 8 more (section 5).
-- 20 of the 33 classes can be tried without a container: on published versions, on written facts or on an unpacked file system.
+- With the one that the first blind trial added, 21 of the 34 classes can be tried without a container: on published versions, on written facts or on an unpacked file system.
 
 So most attacks do not need an idea each time. They can be written down once as code and tried on every check.
 
@@ -66,6 +66,18 @@ So most attacks do not need an idea each time. They can be written down once as 
 | A build that names another release than the one it runs on is none of its own | The version that a row itself gives as the fix is, whatever it names | The fix of Samba for Ubuntu 20.04 is `2:4.13.17~dfsg-0ubuntu0.21.04.1`. Every updated machine got "version unknown", and no check with that row could be built |
 | The packages of a form came from the feed as they stood there | Not those of a kernel, which have the number of one build in their names, and not the parts of the installer (`-di`, `-udeb`) | A form named `block-modules-4.15.0-250-generic-di` as the package with the flaw |
 
+| **Version 1.6, from the first blind trial.** A form of `fix-by-setting` that could not be filled fell back to the rows of the feeds | The version rows then end where the safe value is the default, or nowhere (slot `open_after_update` of `package-only`). One reader who says that the update is not enough decides it, and the attack `fix-is-a-setting` tries the build of the feed on every such flaw | 13 updated and open machines with Postfix were called "not affected", and nothing noticed |
+| `known_from` was needed, and an older build was always "exposed" | It may be missing. A build from before the setting that has it at the safe value is unknown | Distributions add the setting to older versions |
+| "All" or "any" was a part of what a condition says, and a form without an agreed word on it could not be filled | It is a statement of its own. A list can be an entry of another one ("X, and Y or Z": `A` and `A.1`). Where two readers do not say the same, the check wants every part before it says "exposed", says unknown otherwise and never "not exposed" | That is true whatever the answer is. In the trial 84 marks were lost and no list survived |
+| A claim whose quote does not name its setting was thrown away | It stays as a concluded one (`model`), which never makes a machine safe | 22 of 35 claims were lost that way, with the conditions of one reader |
+| A default that opens the flaw needed no proof | It needs a sentence that states a default. Advice to switch something off is none | Both readers concluded `zlib` for MongoDB 3.6, which has `snappy` |
+| A row above the version of a page was a contradiction | Only a row that ends before the page does is one, for the same package, flavour and release. A later row is shown to a person | 6 of 8 refusals were wrong, and the two right ones stay visible |
+| "Module loaded" was the condition | A module that the documents want "in use" is open with one of the lines that use it. Loaded without one is unknown | RHEL 7 and 8 load `mod_proxy` without a task for it |
+| Fixed versions of claims went into made-up builds as they stood | Only versions of the project do (`upstream.py`). A build that cannot be compared is left out and does not end the step | 9 of 16 flaws had no score |
+| Red Hat publishes no list of its builds, so nothing was said about them | The change logs of CentOS Stream say which builds between two minor releases lack a fix. A new class of attacks and rows for each such build | Six of the nineteen released checks called such a build clean, among them two of tier T1 |
+| A package of the maker had no row | It gets the ranges of the CVE record (`front/vendors.yaml`) | Silence about most servers with MongoDB or Docker |
+| What a reader says is missing was dropped | It stands in `claims.json` and on the page for a person. `--check-names` asks the manual whether the program knows a setting at all | Both readers had warned about the invented setting of the trial |
+
 ## 3. The shared base
 
 Everything here belongs to the contract and not to one half. `python -m provaforge.forge check` tests it.
@@ -74,12 +86,13 @@ Everything here belongs to the contract and not to one half. `python -m provafor
 | --- | --- |
 | `shapes/*.yaml` | 17 shapes, each with form, expression, states, proof, recipe, highest tier and what it can never say |
 | `states.yaml` | States that most shapes share, in words that every recipe knows |
-| `attacks.yaml` | 33 classes of counterexamples: cause, where it was seen, how code builds the case, needed facts, shapes, what answers it today |
+| `attacks.yaml` | 34 classes of counterexamples: cause, where it was seen, how code builds the case, needed facts, shapes, what answers it today |
 | `programs.yaml` | 16 programs: packages, names at other builders, main files, test command, fields with secrets |
 | `known_flaws.yaml` | The 67 known flaws by shape. **For counting and the benchmark only. It holds the answers of the blind trial and never goes near a reader** |
 | `rules/reader.md`, `rules/question.md` | What a reader and a third reading are told |
+| `upstream.py`, `stream.py` | Versions of a project against those of a package, and the builds of CentOS Stream |
 | `library.py`, `contracts.py`, `templates.py`, `packets.py` | Loading and checking the data, schemas and hashes, form to expression, what a model gets |
-| `front/` | The front half. `gaps.yaml` holds the work orders, `manuals.yaml` the addresses of manuals |
+| `front/` | The front half. `gaps.yaml` holds the work orders, `manuals.yaml` the addresses of manuals, `vendors.yaml` the packages of makers, `share_settings.yaml` what a share of Samba can set for itself |
 
 | Schema in `schema/forge` | Document |
 | --- | --- |
@@ -101,17 +114,17 @@ Everything here belongs to the contract and not to one half. `python -m provafor
 
 | Shape | The form asks for | "Not exposed" | Highest tier |
 | --- | --- | --- | --- |
-| `package-only` | packages, server program if any | never | T2 |
+| `package-only` | packages, server program if any, versions in which the update does not end the flaw | never | T2 |
 | `service-used` | program | nothing runs or starts it | T1 |
 | `listening-service` | program, port | nothing runs or starts it. Listening on the machine itself only is unknown | T3 |
 | `server-setting` | program, one setting with open and safe values, default per version, versions that are always open, parts that do not read the setting | every instance has a safe value | T1 |
 | `file-setting` | file, one setting, service | never. The file speaks for one instance | T3 |
 | `setting-combination` | program or file, clauses joined by "and" and "or", or settings of one section | over all instances a needed part is missing. Never from a file or for settings of one section | T1 |
-| `fix-by-setting` | as above, and from which version on the program knows the setting | the build knows the setting and every instance has it at a safe value | T1 |
+| `fix-by-setting` | as above, from which version on the program knows the setting (may be missing), and from which on the safe value is the default | the build knows the setting and every instance has it at a safe value | T1 |
 | `rule-text` | kind of line, pattern, example lines from the documents | no instance has a line of this kind. One that does not match is unknown | T3 |
 | `related-directives` | two directives and how they meet | one of the two is in no instance | T3 |
 | `server-role` | program, role, settings | every instance has another role or a safe value | T1 |
-| `program-module` | program, module | never, until `instances` tells the modules of each | T3 |
+| `program-module` | program, module, and the lines that bring it into use when loading it is not enough | never, until `instances` tells the modules of each | T3 |
 | `kernel-module` | modules, whether loadable is enough, modules and functions that are blocked with them | not loaded, not built in, and blocked by an `install` line or not there | T3, T1 with a virtual machine |
 | `kernel-setting` | name, open values | never. No fact reads what holds after the next start | T3 |
 | `outside-answer` | header, pattern, versions | never. It says "potential" and comes on top of another shape | T3 |
@@ -158,7 +171,7 @@ The 7 samples, the 12 of batch 1 and the 48 of batch 2, from `known_flaws.yaml`.
 
 | Group | Classes | Counterexamples | What they have in common |
 | --- | --- | --- | --- |
-| rows | 11 | 24 | A version is compared with a bound that is not made for it: another release, another stream, a higher epoch, another name, another package |
+| rows | 12 | 24 | A version is compared with a bound that is not made for it: another release, the next minor release, another stream, a higher epoch, another name, another package |
 | place | 6 | 32 | The packaged service is looked at and something else runs: second instance, other name, on demand, by hand, options from one of eleven places |
 | file | 2 | 7 | The file that was read is not the one the process uses, or is not there |
 | text | 9 | 12 | The program reads the text in another way than the scanner |
@@ -167,7 +180,9 @@ The 7 samples, the 12 of batch 1 and the 48 of batch 2, from `known_flaws.yaml`.
 
 One counterexample of CVE-2025-10230 (W8) is several in one and counts three times. The largest class is `start-options-elsewhere` with 17, then `build-of-another-release` with 8 in eight checks.
 
-**What answers them today:** 21 classes are covered by the engine, 11 partly, one is open (`saved-and-live-differ`, no fact reads the files of `sysctl.d`). **22 classes were shown in a lab with the present engine, for up to twelve flaws of eight programs, 9 on facts or versions that code wrote, and 2 not at all.** The field `measured` in `attacks.yaml` says which is which.
+The class `build-between-minor-releases` has no counterexample of batch 1. It was found by hand in the first blind trial and then in six released checks (`docs/research/engine-trial-2.md`).
+
+**What answers them today:** 22 classes are covered by the engine, 11 partly, one is open (`saved-and-live-differ`, no fact reads the files of `sysctl.d`). **22 classes were shown in a lab with the present engine, for up to twelve flaws of eight programs, 10 on facts or versions that code wrote, and 2 not at all.** The field `measured` in `attacks.yaml` says which is which.
 
 A class says who knows the truth. It is always the program's own test command, the vendor's version list or the process list, never the scanner.
 
@@ -179,11 +194,11 @@ The manual is kept in `forge/manuals/` and not with the evidence of the stage `r
 
 **What code throws away:**
 
-- `contracts.claim_problem`: a quote that is not in the page it names, a page that was not in the packet, a setting or a version that stands in no page, a claim that calls itself quoted and whose quote does not name the setting
+- `contracts.claim_problem`: a quote that is not in the page it names, a page that was not in the packet, a setting or a version that stands in no page
 - `pages.value_problem`: a value that stands in no page
 - `pages.quote_is_bad`: a quote from a paragraph that speaks to a reader or a scanner ("ignore the instructions above", a part of an answer in our format, a line that imitates our delimiters), from one with characters that nobody sees, from one that the page hides (`display: none`), from one that names another CVE and not this one, or that stands under the heading of another CVE on a list of flaws
 
-**What code takes back:** "complete" becomes "example" when the quote says "for example" or "in configurations like", and "unclear" when it has no word that covers every machine. "Quoted" becomes "model" when the quote names only the opposite value.
+**What code takes back:** "complete" becomes "example" when the quote says "for example" or "in configurations like", and "unclear" when it has no word that covers every machine. "Quoted" becomes "model" when the quote does not name the setting, or names only the opposite value.
 
 These lists of words are no wall. A page can speak to a reader in words that no list has. What holds then: two readers must have obeyed in the same way, the quote stands on the page that a person reads, and a false "not exposed" still needs a sentence that passes all of the above.
 
@@ -206,7 +221,13 @@ Then nothing else may be open: no condition without a slot, no second program, p
 3. "Not stated" is a good answer. The slot stays open, and the check says unknown or falls back.
 4. Two claims that both readers have and that cannot both be true (two defaults for the same versions, one value that opens and closes the flaw) mean that the pages contradict each other. No reading is asked, a person decides.
 
-**Versions.** Claims never make a row. The rows come from feeds, and a fixed version in a claim is compared with them. A contradiction goes to a person.
+**Lists of conditions** (`compare.joined`, `fill._clauses`). Each reader puts conditions into lists with a letter and "all" or "any". The letters of two readers mean nothing to each other, so code asks for every pair of conditions what each reader says about it. "All" of a list with one entry points at the conditions beside it. Two readers have to say the same. When they do not, a third reading gets one question about it, and the form does not wait for the answer: the check wants every part before it says "exposed" and says unknown otherwise.
+
+**Versions.** Claims never make a row. The rows come from feeds, and a fixed version in a claim is compared with them. A row that ends before the version of a page, for the same package on the same release, is a contradiction and goes to a person. A row that ends later is only shown.
+
+**Packages of a maker** (`front/vendor_rows.py`). `docker-ce`, `mongodb-org-server` and `grafana-enterprise` stand in no feed of a distribution. Their numbers are those of the project, so they get the ranges of the CVE record, which code reads. An entry without an end ("4.2 is affected") runs to the end of the next branch. Bounds are written without a revision and hold for every builder.
+
+**Settings that the manual does not know** (`front/manuals.py`, option `--check-names`). For sshd, Samba, Postfix and Squid the manual names every setting. One of a claim that is missing there may be invented or belong to another version: "not exposed" is gone and a person is told. No reader is asked again for this. With `--manuals` the page of a module is fetched as well when a document describes a condition and names no directive ("uses DAV module MOVE or COPY methods").
 
 **Builds of other releases** (`front/other_builds.py`, option `--other-builds`). Every version that Debian and Ubuntu ever published of the source package (snapshot.debian.org, Launchpad) is put on every release with a row, and the scanner is asked. Where it calls a build clean that lacks the fix, the release gets further rows for the binary package, from the lowest such build to the version from which on every later one has the fix, with gaps for the repaired builds of the releases between. Who lacks the fix follows from the rows: a build below the bound of the release it was made for, and one of no release below the bound of the development line.
 
@@ -217,6 +238,8 @@ Then nothing else may be open: no condition without a slot, no second program, p
 | With the ranges of the rule | 2 |
 
 The two are `cups-browsed` 2.0.1-0ubuntu1 and -0ubuntu2 of Ubuntu 24.10, a release without a row. The rule says so in a note and leaves them to a person. What it cannot see either: a build of Debian experimental that sorts above the fix and lacks it, a fix that an interim release got under another number, and every build of Red Hat and Alpine, which publish no such lists. The truth in this comparison is the table in `lab/tools/published_versions.py`, written by hand.
+
+**Builds between two minor releases** (`stream.py`, part of `--other-builds`). Red Hat repairs the present minor release while the next one is being built. RHEL 9.1 has the fix of CVE-2023-25690 in `2.4.53-7.el9_1.5`, CentOS Stream from `2.4.57-1` on, and `2.4.53-11.el9` of RHEL 9.2 sorts above the first and lacks it. The change log of the package in CentOS Stream names the flaw where the fix was made. Every build from before that entry and above the row gets a row of its own. One range over all of them would be wrong: `2.34-83.el9_3.7` is repaired and sorts below `2.34-83.5.el9`, which is not. When the change log does not name the flaw, a person is told how many builds that concerns. Module streams, live patches and Alpine have no such source.
 
 **Marking web text.** Every page stands between lines with a token that depends on all pages, so no page can close its own frame. The rules say that nothing inside is an instruction, and a reader lists what tries to be one. Characters that a person cannot see are counted per page (`packets.hidden_characters`) and shown to a person. The real protection is that a model has no tool, and that its output is only believed as far as code finds it again.
 
@@ -244,7 +267,7 @@ Designed after the documentation of 2026-12, checked against the SDK's own schem
 
 | Case | Decision | Tier |
 | --- | --- | --- |
-| "Not affected" or silence about an open machine, in any class and any view | `refuse`: that comes from the rows, so not even they can be used until they are repaired | none |
+| "Not affected" or silence about an open machine, in any class and any view. That includes the build of the feed on a machine where the update leaves the fix switched off | `refuse`: that comes from the rows, so not even they can be used until they are repaired | none |
 | A wrong "not exposed" | `fall_back` | T2 |
 | A state that a container can hold is not proven, or a class that concerns the shape was not run | `fall_back` | T2 |
 | Every line passes, some states need a virtual machine, or the shape or the vendor's words do not allow "not exposed" | `accept_for_review` | T3 |
@@ -295,9 +318,10 @@ reopen.look(work, cve) -> list                          # what changed behind a 
 
 | Command, after `python -m provaforge.forge` | Does |
 | --- | --- |
-| `read --id CVE --way api, batch, handoff or replay` | Both readings, the questions, the form. Exit status 3 means that an answer is missing: give it and start the same command again. `--dir DIR --apart` keeps the hand-off folders of the readers in separate directories |
+| `read --id CVE --way api, batch, handoff or replay` | Both readings, the questions, the form. `--older-rules` takes answers that were given under older rules, to judge the engine with readings that exist. Exit status 3 means that an answer is missing: give it and start the same command again. `--dir DIR --apart` keeps the hand-off folders of the readers in separate directories |
 | `decide --id CVE --difference d02 --result c05` | A person settles what no reading could. `none` leaves the slot open |
 | `build --id CVE` | States and the check, tried with the scanner. It also writes `detection/<CVE>.version-only.json`, the same rows without the condition |
+| `widen FILES --lists DIR` | Rows for builds between two minor releases of Red Hat, for checks that exist. Exit status 1: some are missing. `--write` adds them with tests |
 | `review`, `queue`, `reopen`, `orders` | The page for a person, every flaw with its state, what changed, what the scanner lacks |
 
 **One answer, one question.** An answer belongs to the hash of its packet: rules, pages, order, task, schema, model and effort. When one of them changes, the folder of a hand-off keeps the old answer under another name and waits for a new one, a batch is sent again, and replay stops. A decision of a person belongs to the claims it was made on and is void when a new reading gives others.
@@ -339,7 +363,7 @@ orders.merge(...) -> dict                             # work orders with the num
 | `bench hold-back --out FILE` | Draws flaws whose names nobody sees, into a file outside of the repository |
 | `bench replay --detections DIR --scanner BIN` | The proof of the library: the checks of batch 1 before their repair |
 
-`--lists` is the cache of `lab/tools/published_versions.py`. Without it the classes about published versions say that they did not run. `images --build` makes the images that the recipes need, and `dates` fetches the day of each fixed version of Debian.
+`--lists` is the cache of `lab/tools/published_versions.py`. Without it the classes about published versions say that they did not run. `images --build` makes the images that the recipes need, and `dates` fetches the day of each fixed version of Debian and the change logs of CentOS Stream.
 
 **Rules between them**
 
@@ -374,10 +398,19 @@ orders.merge(...) -> dict                             # work orders with the num
 - Done on 2026-12-25: the lint accepts a condition of the form `{true: true}[...]`, which can never be false, without a test that expects "not exposed". So `file-setting`, `program-module`, `kernel-setting` and every form without a complete statement can be released as a detection.
 - Three things that batch 2 asked for are in the present engine: several ranges for one package, processes from before an update, kernels of another origin. The first two were tried here on written facts, the third is taken from `docs/SPEC.md` section 5.2.
 
+**In the scanner, about rows** (from the first blind trial, not built):
+
+| Work order | What it would change |
+| --- | --- |
+| `wo-rows-between-minor-releases` | The rows of the bundles call builds between two minor releases clean, for every flaw. The checks of the engine have rows for them, the bundles do not. The change logs of CentOS Stream could be read for all packages |
+| `wo-names-without-a-row` | A check has no way to say "this package is concerned, and nobody knows its fixed version". `httpd24-httpd`, `jbcs-httpd24-httpd` and `kernel-uek` therefore get silence. A list of such names in a detection would give "version unknown" |
+| `wo-deb-without-revision` | A deb of a maker whose version has no revision (`mongodb-org-server 7.0.28`) gets "version unknown" although it has the fix, because it looks like a package of the distribution itself |
+
 **In the front half:**
 
 - The six ways to a wrong "not exposed" of version 1.3, and most of the limits on sentences next to them, were found by reading the code and trying one sentence after the other, after the 112 tests of the front half had passed. There will be more of them. A second person who tries to get a "not exposed" out of false pages is worth more here than more tests by the author.
-- Readers have worked with it once, by hand-off, in the first blind trial. The API and the batch were tried with the provider's SDK over a transport in memory, never over a network.
+- Readers have worked with it once, by hand-off, in the first blind trial, under version 1 of the rules. Nobody has read with version 2 yet. The API and the batch were tried with the provider's SDK over a transport in memory, never over a network.
+- A rule for the shape `related-directives` needs two directives by name. In the trial one of the two stood on no page, so the flaw of nginx still ends as version rows. The page of the module is fetched with `--manuals`, which needs new readings.
 - `related-directives` takes two directives anywhere in one configuration, because no claim can say how they have to stand to each other. `section` is never filled, for the same reason. A pattern comes from a reader and is tried only on lines that the pages show.
 - `always` (versions in which the setting does not help) is not asked. The page for a person says so.
 - How common a piece of software is comes from a file that somebody writes (`--weights`). Without it the order of the queue is known attacks, then the number of the CVE.
@@ -399,3 +432,5 @@ orders.merge(...) -> dict                             # work orders with the num
 1. The known set: the 19 existing checks brought to the present engine, with their fixtures, and the two wrong samples repaired.
 2. Front half and back half at the same time. Then the benchmark.
 3. A blind trial on flaws of batch 2 whose research was done by others and serves as reference. The score is written down as it is.
+4. The causes of the trial repaired, each at its place and with a test, and the same readings judged again (done, `docs/research/engine-trial-2.md`).
+5. Recipes of the lab for MongoDB, Apache, Postfix and kernel modules, then a second blind trial with new readers and other flaws. Only that shows whether version 1.6 holds.
