@@ -161,6 +161,8 @@ Three kinds of rows are missing in every feed, and a check without them is silen
 | Packages of the maker | `docker-ce`, `mongodb-org-server`: the feeds of the distributions do not know them, so the check says nothing | A `binary` row for each release with the versions of the project as bounds, without a revision (`"introduced": "7.0", "fixed": "7.0.28"`), and one row for each branch. An epoch belongs in front (`5:27.1.1` for the deb of Docker, `3:27.1.1` for the rpm) |
 | Fixes that somebody has to switch on | An update can bring a setting and leave it off (Postfix and `smtpd_forbid_bare_newline`). The feed calls the updated build fixed, and it is open | The row ends where the project made the safe value the default (`3.9`), not at the version of the feed. When no version does that, the status is `unfixed`. The condition then tells the machines apart |
 
+Whoever reviews a check asks three questions about this, which the checklist of section 8 does not have yet. Does the update alone end the flaw? Does `widen` find nothing, and are the packages of the maker named? Does the program know the setting, or does it stand on a single page and not in the manual? The first blind trial had one invented setting, and both readers took it over.
+
 ### 2.3 Fact requests
 
 ```json
@@ -722,9 +724,6 @@ For the reviewer of a detection pull request. Tick every line or reject.
 
 - [ ] Each applicability row matches its feed today: package name, release, fixed version, status. The row's `source.url` opens the entry it was taken from.
 - [ ] No fixed version was typed from memory or taken from a model.
-- [ ] The update alone ends the flaw. When it brings a setting and leaves it off, the rows do not end at the version of the feed (section 2.2.1).
-- [ ] Builds between two minor releases of Red Hat have rows, or `widen` finds none, and the packages of the maker are named.
-- [ ] The program knows the setting. One that stands on a single page and not in the manual may be invented.
 - [ ] Every `quote` appears word for word at its `url`.
 - [ ] The exposure expression tests the setting the quote names, in the file and under the key where the product really keeps it. This is the most common error in drafted conditions.
 - [ ] The default is handled the right way round: an absent key counts as exposed when the vulnerable value is the default.

@@ -111,3 +111,16 @@ def test_a_module_that_is_loaded_and_not_used():
     maker = machine.Maker(form, machine.slots_of(form), rows_for(form), machine.pick_base(rows_for(form)))
     assert maker.build({}, "live_root", state="module-loaded").means == "open"
     assert maker.build({}, "live_root", state="module-loaded-and-not-used").means == "safe"
+
+
+@needs_scanner
+def test_a_package_of_another_product_of_red_hat(tmp_path):
+    """tomcat6 6.0.41-17_patch_03.ep6.el6 of JBoss Web Server was called clean, because it sorts above the row of RHEL 6."""
+    from provaforge.forge.front import other_builds
+    from provaforge.util import write_json
+
+    given = [row("6", "0:6.0.24-111.el6_9", package="tomcat6", distro="rhel", ecosystem="rpm"), row("9", "0:9.0.87-1.el9", package="tomcat", distro="rhel", ecosystem="rpm")]
+    write_json(tmp_path / "check.json", other_builds._version_only(given))
+    asked = [p for p in rows.probes(given, rows.Knowledge(), NOTHING) if p.step == "another product of the same vendor"]
+    assert [p.packages["tomcat6"]["version"] for p in asked] == ["0:6.0.24-112_patch_01.ep7.el6"]  # none for 9.0.87-1, where the project has the fix itself
+    assert rows.ask(scanner(), tmp_path / "check.json", asked) == ["version_unknown"]
