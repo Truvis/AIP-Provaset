@@ -68,7 +68,9 @@ BUNDLE_PATH_RE = re.compile(r"^(?:rows/[a-z0-9][a-z0-9._-]{0,31}-[A-Za-z0-9][A-Z
 KEY_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
 # The approval of a batch of version data: content/approvals/<id>/, where the id
-# is the start of the sha256 of the change report.
+# is the start of the sha256 of the change report. An approval is needed for as
+# long as one of its files is in use. So when one of the two forms changes, the
+# older one still has to be read.
 APPROVALS_DIR = "approvals"
 APPROVAL_FILE = "approval.json"
 REPORT_FILE = "report.md"
@@ -504,6 +506,8 @@ def batch_problems(
         return problems if digests else [*problems, f"{', '.join(gone)} is in use and not in the new index, and no approved report says so. Name it with --drop-bundle when that is meant"]
     if batch_["report"]["compared_with"] != set_digest(in_use):
         problems.append(f"the report that {batch_['approved_by']} approved on {batch_['approved_on']} compares with other version data than the one in use, so it does not show what this release changes. Run provaforge bundle again and have the new report approved")
+    if required and any(not entry.get("batch") for entry in in_use):
+        problems.append("nobody has approved the version data in use, and the report shows only what changed since then. Take that data out with --drop-bundle first, and then approve a batch that is compared with nothing")
     if other := sorted(path for path in batch_["files"].keys() | new.keys() if batch_["files"].get(path) != new.get(path)):
         problems.append(f"the index does not hold exactly the files of the approved report. These differ: {', '.join(other)}. A batch is released as a whole")
     return problems

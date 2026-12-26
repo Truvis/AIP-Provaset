@@ -261,7 +261,7 @@ An approval is a folder `content/approvals/<id>/` with two files: `report.md`, a
 | "more changed than usual in ..., and ... has not accepted that by name" | A limit was exceeded, and the approval does not name it | Find out why, then approve again |
 | "compares with other version data than the one in use" | Other version data was released since the batch was made | Start `version-data` again |
 | "its files are not on the branch version-data/next any more" | Somebody deleted or replaced the branch after the approval | Start `version-data` again and approve the new batch. A release without it: start `content-release` by hand with `skip_version_data` |
-| "is merged and not delivered yet" | `content-deliver` has not run or has failed | Start it by hand |
+| "is merged and not on content-live yet" | `content-deliver` has not run or has failed | Start it by hand |
 
 ### 3.7 When released version data is wrong
 
@@ -285,7 +285,7 @@ Scanners never go back to an older release, and a file of version data never to 
 
 What remains: raw addresses are cached for some minutes, file by file. A scanner that pulls in this moment can get the new index with an old file. It notices that by the digest, keeps its last good copy of that file, says so in its reports, and repairs it at the next pull. A scanner that never pulled before has no copy yet and says that there is no data for that system.
 
-GitHub deletes the commits that no branch names any more by itself, at a time of its choice.
+GitHub deletes the commits that no branch names any more by itself, at a time of its choice. The change report of each approved batch stays in the history of the default branch on purpose: 35 to 220 KB, packed about 10 to 20 KB in two real batches.
 
 ## 4. Rotating a key
 

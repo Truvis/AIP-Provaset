@@ -245,6 +245,22 @@ def test_a_lab_may_use_a_batch_that_nobody_has_approved(made):
     assert {b["batch"]["approved_by"] for b in index_of(content)["bundles"]} == {"Jane Example"}
 
 
+def test_a_calm_report_on_top_of_data_that_nobody_approved_is_not_enough(made, tmp_path):
+    """The report shows what changed. What was wrong before the first look would stay unseen."""
+    content, out, _ = made
+    sign(made, by=None, allow_unreviewed=True)
+    site = Site(pages())
+    kev = next(u for u in site.bodies if u.endswith("exploited_vulnerabilities.json"))
+    site.put(kev, json.dumps({**json.loads(site.bodies[kev]), "dateReleased": "2026-12-24T00:00:00Z"}).encode())
+    build(out, downloads=site.downloads(tmp_path / "downloads"), content=content, releases=RELEASES, now=NOW)
+    assert "**Nobody has approved the data in use.** This page shows only what is different from it" in (out / REPORT).read_text()
+    approve(made)
+    refuse(made, "nobody has approved the version data in use, and the report shows only what changed since then", key=PROD)
+    sign(made, allow_unreviewed=True)  # in a lab
+    build(out, downloads=site.downloads(tmp_path / "downloads"), content=content, releases=RELEASES, now=NOW)
+    assert "Nobody has approved the data in use" not in (out / REPORT).read_text()
+
+
 def test_nothing_may_change_after_the_report(made):
     """The report is made again from the files. Any other file, entry or text gives another report."""
     content, out, _ = made

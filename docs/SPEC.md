@@ -556,6 +556,7 @@ Gate for bundles, enforced by `release` and once more by `python -m provaforge.s
 
 - Every bundle needs the approval of one named person (section 9.1). It is recorded in `batch` of every entry whose file changed, and a file that did not change keeps the approval it has. In a lab, with `--allow-unreviewed` and a development key, the approval can be missing: the entries then have no `batch`, and reports say that no one approved it. The gate counts all the same.
 - The report is made again from the files and has to be the same to the byte. It has to compare with the bundles that are being replaced.
+- The data in use has to be approved as well. A report shows what changed, so an approval on top of data that nobody approved would hide what was wrong before. The report says so on its first page, and only a development key with `--allow-unreviewed` goes on.
 - New files are taken as one whole batch: the bundles of the index are exactly the files of one approved report. A path in use that is missing in the new index has to be missing in that report, or `--drop-bundle` names it, for the signing step too.
 - The signing step takes the bundle files from `--bundles DIR` and believes only their digests. It compares header, size and number of records with the index, and refuses data that is older than the one in use.
 - A release, with its minor releases, closes the gate when more than 10% of its rows came, went or changed in any way. A new fix counts like a removed row, because it ends findings in the same way. The titles and the KEV data are groups of their own with the same limit.
@@ -592,7 +593,7 @@ The files of a batch have about 10 MB and never enter the default branch. Three 
 
 | Command | What it does |
 | --- | --- |
-| `offer` | Makes the report again and pushes, both or none, `version-data/next` with the files of the batch and `version-data/offer` with the report on top of the default branch. Opens a pull request with the summary as its text, or renews it. Refuses while an approval waits to be merged or released |
+| `offer` | Makes the report again and pushes, both or none, `version-data/next` with the files of the batch and `version-data/offer` with the report on top of the default branch. Opens a pull request with the summary as its text, or renews it. Offers nothing while an approval waits to be merged or released, or a release to be delivered |
 | `collect` | Puts the bundles in use into `content/`, where git ignores them, and an approved batch that no release has taken into a directory. An approved batch whose files are gone is an error |
 | `deliver` | Puts the signed index with all its files on `content-live`, after the scanner has pulled them from a directory. Refuses an index without a good signature, an expired one, an older one than the one there, another one with the same version, and one with a file missing |
 

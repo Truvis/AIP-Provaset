@@ -280,7 +280,8 @@ def make(manifest: dict[str, Any], directory: Path, previous: Path | None) -> tu
 
     changes: list[Change] = []
     suspicious: list[Move] = []
-    counted = Counted(manifest["made_on"], first=not in_use, version=manifest["previous"]["content_version"] if manifest["previous"] else None, feeds=manifest["feeds"])
+    counted = Counted(manifest["made_on"], first=not in_use, version=manifest["previous"]["content_version"] if manifest["previous"] else None, feeds=manifest["feeds"],
+                      unapproved=any(not entry.get("batch") for entry in in_use))
     flaws: tuple[set[str], set[str], set[str]] = (set(), set(), set())  # before, now, changed
     packages: tuple[set[tuple[str, str]], set[tuple[str, str]], set[tuple[str, str]]] = (set(), set(), set())
     drawn: list[tuple[dict[str, Any], tuple[str, str, str, Statement]]] = []

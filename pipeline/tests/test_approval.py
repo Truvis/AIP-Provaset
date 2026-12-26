@@ -254,8 +254,8 @@ def test_each_thing_over_a_limit_is_accepted_by_its_name(batch, site):
         assert not result["approved"] and "MORE CHANGED THAN USUAL: Debian 12." in said and tree(batch.content) == before
     result, _ = decide(batch, "rows/debian-12", PERSON, "approve")
     assert result["approved"] and read_json(batch.content / "approvals" / result["report_sha256"][:16] / "approval.json")["accepted"] == ["rows/debian-12.jsonl.gz"]
-    # The gate was closed, and a person has opened it by name. That is enough for a release.
-    assert release(batch.content, key=DEV, bundles=batch.out, now=NOW)["content_version"] == 2
+    # The gate was closed, and a person has opened it by name. No option had to.
+    assert release(batch.content, key=DEV, bundles=batch.out, allow_unreviewed=True, now=NOW)["content_version"] == 2
 
 
 def test_without_a_terminal_nothing_is_approved(batch):

@@ -107,6 +107,7 @@ class Counted:
     first: bool  # nothing to compare with
     version: int | None  # content version of the release in use
     feeds: list[dict[str, Any]]
+    unapproved: bool = False  # nobody has approved the data that this batch is compared with
     before: dict[str, int] = field(default_factory=dict)  # flaws, packages, rows
     now: dict[str, int] = field(default_factory=dict)
     came: dict[str, int] = field(default_factory=dict)
@@ -270,7 +271,8 @@ def lines(counted: Counted) -> list[str]:
             out += ["", f"{_many(fixes, 'row', 'rows')} got a fix. That is the ordinary change. It ends the finding on every machine that has this version or a later one."]
 
     out += ["", "## What is unusual, and why", ""]
-    unusual = [f"**{system(m.group)}** (`{m.group}`): {m.what}. {m.why}" + (" Whoever made the batch let it through with --accept-move." if m.accepted else "") for m in c.moves] + unusual_lists
+    base = ["**Nobody has approved the data in use.** This page shows only what is different from it, and not what may be wrong in it. A release key does not sign a batch on top of it."] if c.unapproved else []
+    unusual = base + [f"**{system(m.group)}** (`{m.group}`): {m.what}. {m.why}" + (" Whoever made the batch let it through with --accept-move." if m.accepted else "") for m in c.moves] + unusual_lists
     out += [f"- {text}" for text in unusual] or ["Nothing. Every list was read, and none is older than usual." if c.first else "Nothing. Everything changed less than its limit, and no list is older than usual."]
 
     out += ["", "## What could hide a flaw", ""]

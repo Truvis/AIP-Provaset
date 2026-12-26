@@ -131,21 +131,26 @@ def _is(path: Path, entry: dict[str, Any]) -> bool:
 
 
 def take_in_use(repo: Repo, content: Path, into: Path | None = None) -> int:
-    """Put the bundles that the index in content names into a folder. Git does not hold them there, content-live does. Returns how many were missing."""
+    """Put the bundles that the index in content names into a folder. Returns how many were missing.
+
+    The default branch does not hold them. content-live does, and version-data/next
+    as long as the release that took them is not delivered.
+    """
     into = Path(into) if into is not None else Path(content)
     missing = [entry for entry in bundles_of(content) if not _is(into / entry["path"], entry)]
-    live = repo.get(LIVE) if missing else ""
+    live, offered = (repo.get(LIVE), repo.get(NEXT)) if missing else ("", "")
     lost = []
     for entry in missing:
-        raw = repo.read(live, f"{ROOT}/{entry['path']}")
-        if raw is None or sha256_hex(raw) != entry["sha256"]:
-            lost.append(entry["path"])
+        for raw in (repo.read(live, f"{ROOT}/{entry['path']}"), repo.read(offered, entry["path"])):
+            if raw is not None and sha256_hex(raw) == entry["sha256"]:
+                write_bytes_atomic(into / entry["path"], raw)
+                break
         else:
-            write_bytes_atomic(into / entry["path"], raw)
+            lost.append(entry["path"])
     if lost:
         raise PipelineError(
-            f"{len(lost)} files of the version data in use are not on the branch {LIVE}, for example {lost[0]}. "
-            "The last release is merged and not delivered yet. Start the workflow content-deliver, or run provaforge deliver, and then try again"
+            f"{len(lost)} files of the version data in use are neither on the branch {LIVE} nor on {NEXT}, for example {lost[0]}. "
+            "Restore the branch from a scanner or a clone that still has them, or take the files out with --drop-bundle"
         )
     return len(missing)
 
@@ -207,6 +212,10 @@ def offer_state(repo: Repo, content: Path, now: datetime | None = None) -> str:
     left = signing.waiting(content, bundles_of(content), now)
     if left:
         return f"{left[-1]['approved_by']} approved version data on {left[-1]['approved_on']}, and its release is not merged yet. Nothing new is offered until then"
+    index = Path(content) / signing.INDEX_FILE
+    if index.is_file() and bundles_of(content) and repo.read(repo.get(LIVE), f"{ROOT}/{signing.INDEX_FILE}") != index.read_bytes():
+        # The files of that release may be on version-data/next only, which an offer replaces.
+        return f"the last release is merged and not on {LIVE} yet. Start the workflow content-deliver, or run provaforge deliver. Nothing new is offered until then"
     commit = repo.get(OFFER, alone=False)
     here = Path(content) / signing.APPROVALS_DIR
     for name in repo.names(commit, f"{ROOT}/{signing.APPROVALS_DIR}"):

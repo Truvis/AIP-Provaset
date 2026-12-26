@@ -95,17 +95,19 @@ class Way:
         git(where, "push", "--quiet", "origin", f"HEAD:{deliver.OFFER}", "HEAD:main")
         return shown
 
-    def sign(self, **options):
-        """The three jobs of the release workflow and the merge of its pull request."""
+    def sign(self, names=(), merge=True, pending=None, **options):
+        """The three jobs of the release workflow and the merge of its pull request. names are the rows that the person who starts it wants to take back."""
         where = self.clone("index-job")
         batch = self.root / "approved-batch"
         shutil.rmtree(batch, ignore_errors=True)
         found = deliver.collect(deliver.Repo(where), where / "content", batch)
         out = self.root / "unsigned"
         shutil.rmtree(out, ignore_errors=True)
-        release(where / "content", key=None, bundles=batch if found["batch"] else None, index_out=out / "index.json", provaset_bin=self.scanner, **options)
+        release(where / "content", key=None, bundles=batch if found["batch"] else None, index_out=out / "index.json", provaset_bin=self.scanner, pending=pending, **options)
         signer = self.clone("sign-job")
-        result = signing.sign_index(out / "index.json", signer / "content", KEY, bundles=out)
+        result = signing.sign_index(out / "index.json", signer / "content", KEY, bundles=out, revoke_rows=list(names), pending=pending)
+        if not merge:
+            return result
         git(signer, "add", "content/index.json", "content/index.json.sig")
         git(signer, "commit", "--quiet", "-m", "content: release")
         git(signer, "push", "--quiet", "origin", "HEAD:main")
@@ -206,13 +208,46 @@ def test_nothing_overwrites_what_a_person_has_approved(way):
     git(where, "push", "--quiet", "origin", "HEAD:main")
     result = way.offer()
     assert not result["offered"] and f"{PERSON} approved version data on " in result["why"] and "its release is not merged yet" in result["why"]
-    # Released and not delivered: the files in use are nowhere to compare with but on the offer.
+    # Released and not delivered: the files in use are on version-data/next only, and an offer would replace them.
     way.sign()
-    with pytest.raises(PipelineError, match="is merged and not delivered yet. Start the workflow content-deliver"):
-        way.offer()
+    result = way.offer()
+    assert not result["offered"] and "is merged and not on content-live yet. Start the workflow content-deliver" in result["why"]
     assert (way.tip(deliver.OFFER), way.tip(deliver.NEXT)) == before
+    # A release that cannot wait, for example with a revocation, goes on meanwhile.
+    assert way.sign(revoke_rows=["CVE-2024-6387/debian/12/openssh"], names=["CVE-2024-6387/debian/12/openssh"])["content_version"] == 2
     way.deliver()
     assert way.offer()["offered"]
+
+
+def test_the_pull_request_has_the_summary_as_its_text(way, monkeypatch):
+    """One pull request, renewed by each offer. gh is a stand-in that keeps what it gets."""
+    tools = way.root / "tools"
+    tools.mkdir()
+    (tools / "gh").write_text(f'''#!/bin/sh
+echo "$2" >> {way.root}/asked
+for last; do :; done
+case "$2" in list) cat {way.root}/number 2>/dev/null ;; *) cp "$last" {way.root}/text; echo https://example.org/pull/7 ;; esac
+exit "$(cat {way.root}/code 2>/dev/null || echo 0)"
+''')
+    (tools / "gh").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tools}:{os.environ['PATH']}")
+    (way.root / "github.com").mkdir()
+    way.remote = way.remote.rename(way.root / "github.com" / "remote.git")
+    where = way.clone("offer")
+    result = deliver.offer(deliver.Repo(where), way.make(where), where / "content", base="main")
+    text = (way.root / "text").read_text()
+    assert result["pull_request"] == "https://example.org/pull/7" and text == result["body"]
+    for part in ("## In one look", "## What came, went and changed", "## What is unusual, and why", "## What could hide a flaw", "## How old each list is", "## Open these rows", "## How to approve"):
+        assert part in text, part
+    assert len(text) < 8000 and "Merged without an approval, this pull request releases nothing." in text
+    (way.root / "number").write_text("7\n")
+    edit(way.site, DEBIAN, lambda t: many(t, "dash", 5), NEW)
+    deliver.offer(deliver.Repo(where), way.make(where), where / "content", base="main")
+    assert (way.root / "asked").read_text().split() == ["list", "create", "list", "edit"]
+    (way.root / "code").write_text("1")
+    edit(way.site, DEBIAN, lambda t: many(t, "dash", 6), NEW)
+    with pytest.raises(PipelineError, match="the batch is offered on version-data/offer, and the pull request could not be made"):
+        deliver.offer(deliver.Repo(where), way.make(where), where / "content", base="main")
 
 
 def test_an_offer_is_replaced_by_a_newer_one(way):
@@ -285,6 +320,19 @@ def test_an_offer_that_nobody_approved_releases_nothing(way):
     where = way.clone("person", deliver.OFFER)
     git(where, "push", "--quiet", "origin", "HEAD:main")
     assert way.sign()["bundles"] == 0 and b"bundles" not in way.show("main", "content/index.json")
+
+
+def test_a_pending_release_does_not_lose_its_batch(way):
+    """The release with the batch is signed and not merged, and a second run comes. It takes the same approved batch again, one version higher."""
+    way.offer()
+    way.approve()
+    assert way.sign(merge=False)["content_version"] == 1
+    pending = way.root / "pending"
+    pending.mkdir()
+    for name in ("index.json", "index.json.sig"):
+        shutil.copy(way.root / "sign-job" / "content" / name, pending)
+    result = way.sign(pending=pending)
+    assert result["content_version"] == 2 and result["batches_approved_by"] == [PERSON] and way.deliver()["delivered"]
 
 
 def test_an_approved_batch_whose_files_are_gone_stops_the_release(way):
