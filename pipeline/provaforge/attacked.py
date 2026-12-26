@@ -490,7 +490,7 @@ def change(before: Count | None, after: Count) -> dict[str, Any]:
     }  # fmt: skip
 
 
-MARK = re.compile(r"(<!-- attacked -->).*?(<!-- /attacked -->)", re.S)
+MARK = re.compile(r"(<!-- attacked -->)(?!`).*?(<!-- /attacked -->)", re.S)  # not where a document writes about the mark itself
 
 
 def sentence(result: Count) -> str:

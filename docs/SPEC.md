@@ -575,6 +575,7 @@ Model calls go through one interface with three backends: `anthropic` (the offic
 
 - `go build ./...`, `go vet ./...` and `go test ./...` pass. `pytest` passes in `pipeline/` without network access or an API key.
 - Loading the rows of all feeds (2 million rows, 12 releases) takes under 2 s and deciding one host under 50 ms on the build machine: `go test ./internal/rows -run xxx -bench .`
+- Row files are read and checked in full when content is loaded, and then kept packed in blocks of 64 KB, sorted by package (`internal/rows/need.go`). A block is opened when a machine has a package in it. The lines that a machine asked for stay until its scan is over. No reader can take a packed file for an empty one: a block that cannot be opened ends the scan of the target with an error. The tests of `internal/rows` run twice, with the lines in memory and with the blocks, and the answers have to be the same.
 - Version comparators are tested with published edge cases (epochs, tildes, carets, letters versus digits, missing revision).
 - The verdict table has a complete truth-table test. Content verification has negative tests for: tampered index, tampered detection, wrong key, missing signature, rollback, expired content, oversized file. So have the bundles for every loader rule of section 7.1.
 - Collectors are tested against fixture directory trees and recorded command output, with no network.

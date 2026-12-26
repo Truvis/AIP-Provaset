@@ -394,13 +394,27 @@ Limits:
 
 The workflows install the versions in `requirements.lock` and `requirements-signing.lock`, each file pinned by its hash. After a change to the dependencies in `pyproject.toml`, run `make lock`. `make check-packaging` fails while the two do not match.
 
+## How many attacked flaws do we find?
+
+```sh
+cd pipeline
+python -m provaforge.attacked --content DIR                          # asks CISA for its list
+python -m provaforge.attacked --content DIR --prove ../bin/provaset  # and lets the scanner judge a machine with each flaw
+python -m provaforge.attacked --content DIR --format json > last.json
+python -m provaforge.attacked --content DIR --before last.json       # the next week: names what was lost, exit status 1
+```
+
+DIR is a content directory with a signed index, a development key is enough for `--prove`. Every flaw gets one state, and the number goes nowhere by hand: `--fill FILE` writes it between the marks of a document, and `provaforge release --kev FILE` puts it into the result of a release. What the states mean, and how a pair of names is settled in `content/attacked.yaml`: `docs/ATTACKED_FIRST.md` section 6.
+
+`--prove` builds one directory per machine in a temporary place, some 110 for 308 flaws, and takes about a minute and a half with every row that we have. It can fail where the count does not: the scanner refuses a file whose lines are not in order, and the count only reads it.
+
 ## Tests
 
 ```sh
 make pytest
 ```
 
-The suite opens no connection and needs no credential: a test that tries to connect fails. A few tests run the scanner's own lint, embedded tests and content pull. They use the binary named by `PROVAFORGE_TEST_PROVASET_BIN` or `PROVASET_BIN`. Without one they build `tests/testdata/enginecheck`, a small program around the same engine packages. They are skipped only when there is neither a binary nor Go with the modules downloaded.
+The suite opens no connection and needs no credential: a test that tries to connect fails. A few tests run the scanner's own lint, embedded tests and content pull. They use the binary named by `PROVAFORGE_TEST_PROVASET_BIN` or `PROVASET_BIN`. Without one they build `tests/testdata/enginecheck`, a small program around the same engine packages. The test of `--prove` always builds the scanner of the checkout. They are skipped only when there is neither a binary nor Go with the modules downloaded.
 
 The lists are tested in the same way on `tests/fixtures/lists`, cut by `tests/fixtures/tools/cut_lists.py` and served by `tests/listsite.py`.
 
@@ -425,6 +439,7 @@ python -m provaforge.advisories fetch ../work/notices nvd --first cves.txt      
 - The documents stay on disk, so a better reader needs no new request.
 - `summary.json` counts per maker how often its notice and the CVE List disagree, with examples, and every repair that was not believed.
 - Which statement wins, and what was found out about each maker, stands in `docs/PLATFORMS.md` 2.4 and 4.1a.
+- One damaged document ends its own reading and nothing else: it is named in the summary, and the others go on. Tested with 29,000 documents that a program had damaged at random.
 
 This is not a part of `provaforge bundle`, and no release takes these files yet. The command refuses a content directory and every directory with an index. The rules are those of `docs/PLATFORMS.md` 4.2.
 

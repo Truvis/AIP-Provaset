@@ -8,11 +8,13 @@ Written 2026-12-25 (UTC). Section 1 is for the owner and needs no technical know
 
 CISA, the cyber security agency of the United States, keeps a public list of flaws that criminals really use. On 2026-12-23 it had **1,867** entries, 366 of them used by ransomware groups (programs that lock all files and ask for money). These flaws matter more than the hundreds of thousands of others.
 
-**Today Provaset can find 253 of them.** We said "about 280" before. That was too high: section 2.1 says why.
+**On 2026-12-25 Provaset could find 252 of them.** We said "about 280" before. That was too high: section 2.1 says why.
+
+**Since 2026-12-26 it can find <!-- attacked -->308 of 1,867 attacked flaws (27 of 366 that ransomware groups use), with the content of 2026-12-26 and CISA's list of 2026-12-23<!-- /attacked -->.** The scanner was given a machine with each of these flaws and named every one. Most of the step from 252 came with the version data of SUSE, AlmaLinux, Rocky Linux, Amazon Linux, Azure Linux and the paid support of old Debian releases. For 558 more, 167 of them used by ransomware groups, the version data is ready and tested, and the scanner cannot read the version of these products yet: Windows and other products of Microsoft, firewalls and network devices, programs outside of packages.
 
 | After | What is built | Provaset can find | of these with ransomware | Seen, but not judged | Size so far |
 | --- | --- | --- | --- | --- | --- |
-| **Today** | Version data for Debian, Ubuntu, Red Hat and Alpine Linux | **253** | 17 | 0 | |
+| **2026-12-25** | Version data for Debian, Ubuntu, Red Hat and Alpine Linux | **253** (252, see 2.1) | 17 | 0 | |
 | Steps 0 to 1 | The prepared Windows data goes into the scanner | **379** | 47 | 0 | 1.5 days |
 | Step 2 | One more rule for Windows: compare the day of the last update with the day of the flaw | **468** | 90 | 0 | 2.4 days |
 | Steps 3 to 7 | Business programs on Linux servers, first the ones that ransomware groups use. VMware | **599** | 136 | 61 | 6.1 days |
@@ -77,6 +79,8 @@ Marks as in `docs/PLATFORMS.md`: [V] opened on that day, [M] measured on that da
 **These 29 fell through the net:** they counted as done, so the list of the 1,585 open ones did not hold them. Section 7 gives each a step, 5 of them are used by ransomware groups.
 
 The same trap waits in the prepared data for SUSE and its relatives. It names 58 of the open flaws, but 5 only through another program (tools that carry a list of flaws, for example) and 5 as "never affected". 48 are true, all but one from before 2019: Flash Player, Java 7, Chromium, Firefox [M]. They are not in the table of section 1.
+
+**Counted by the command (section 6) on 2026-12-26:** 252 and not 253. CVE-2025-2783 is a flaw of Chrome on Windows only, says its record, and the row of Red Hat is about `qt5-qtwebengine`. It has a step now, so section 7 has 30 flaws. The command finds the other 252 of the hand count, and `--prove` has all of them reported by the scanner.
 
 ### 2.2 The three files
 
@@ -262,83 +266,105 @@ Every step ends as in `docs/PLATFORMS.md` 5: its tests, a second agent that trie
 
 ## 6. The command that counts
 
-The number on every page comes from this command and is typed by nobody. Built in step 0, about 4 hours, as `pipeline/provaforge/attacked.py`. No model, no network but one download.
+The number on every page comes from this command and is typed by nobody. Built on 2026-12-26: `pipeline/provaforge/attacked.py`, the proof in `pipeline/provaforge/proof.py`, tests in `pipeline/tests/test_attacked.py`. No model, no network but one download.
 
 ### 6.1 Call
 
 ```
 python -m provaforge.attacked --content DIR [--kev FILE] [--rows DIR]... [--plan docs/research/attacked]
                               [--names content/attacked.yaml] [--before old.json] [--max-age 3d]
-                              [--format text|json|md] [--list STATE] [--prove PATH-OF-PROVASET]
+                              [--format text|json|md] [--list STATE] [--prove PATH-OF-PROVASET] [--fill DOCUMENT]...
 ```
 
 | Option | Meaning |
 | --- | --- |
-| `--content` | A content directory with its index: exactly what a scanner loads. Withdrawn ids and files that the index does not list do not count. An index without a signature is counted and marked |
+| `--content` | A content directory with its index: exactly what a scanner loads. Withdrawn ids and files that the index does not list do not count, and a file with another digest than the index says ends the count. An index without a signature is counted and marked |
 | `--kev` | CISA's catalogue. Without it the command downloads `known_exploited_vulnerabilities.json` like `provaforge bundle` does |
-| `--rows` | More files that are not in the index. They get a column of their own, "prepared, not released", and never enter the first number |
-| `--plan` | The three `.json` files, for the column "step" and for flaws without a line |
+| `--rows` | More files that are not in the index: rows, and the lists of makers. They get a column of their own, "with prepared files, not released", and never enter the first number |
+| `--plan` | The `.json` files with a step for each flaw |
 | `--names` | The hand list of 6.3 |
 | `--before` | The result of the last run, to name what was lost |
-| `--prove` | Write facts for each flaw (the package one version below the bound), let the real scanner judge them, and count only what it reports |
+| `--prove` | The real scanner judges a machine with each found flaw: the package in the last version before the repair that a feed names, or one that sorts just below it. Only what it calls affected counts. It needs a signed index, a development key is enough |
+| `--fill` | Writes the number between the marks of a document |
 
-### 6.2 One state for each flaw, the best one wins
+### 6.2 One state for each flaw, the first one that fits
 
 | State | When |
 | --- | --- |
 | `found` | A single detection, or a row with `fixed`, `fixed_subscription`, `unfixed`, `ranges` or `listed`, for the product that CISA means, in a file whose release a host can have. And the engine has a way to read the version there |
 | `no way in` | The same, but the engine cannot read this platform |
-| `line` | Only an end of support or a retired model names it |
+| `line` | Only an end of support or a retired model names it. No file says that yet |
 | `unknown` | Only `undetermined` or `else_unknown` |
+| `look at this pair` | Rows only about a package whose name shares no word with CISA's product, and nobody has looked at the pair |
 | `other program` | Rows only about a pair that the hand list names |
 | `never affected` | Only `not_affected`, or only a development line (`sid`, `edge`) |
 | `never` | In the hand list, with a reason |
 | `open` | Nothing |
 
-The ways in are a table in the code, one line per ecosystem and platform, with the test that proves it. Today: `deb`, `rpm`, `apk`. A row for FortiOS does not become `found` by being loaded.
+The ways in are a table in the code, one line per ecosystem and platform, with the Go test that proves it. A test looks whether each of these tests exists. Today: `deb`, `rpm`, `apk`. A row for FortiOS does not become `found` by being loaded.
 
 ### 6.3 The hand list, `content/attacked.yaml`
 
 ```yaml
+same_program:             # another name, the same program
+  - {product: "VMware Tools", packages: [open-vm-tools], why: "The free edition of VMware Tools, made by VMware"}
 other_program:            # the row speaks about another program with the same number
-  - {id: "2025-8088", package: clamav, why: "CISA means WinRAR"}
+  - {id: "2025-8088", package: "*", why: "CISA means WinRAR. ClamAV carries code of UnRAR"}
+  - {id: "2024-4577", package: "**", why: "CISA means PHP on Windows, the only system that has the flaw"}
+  - {package: govulncheck-vulndb, why: "A list of flaws in Go programs, and no program"}
 never:
   - {product: "Apple iOS", why: "no login on a phone"}
 ```
 
-A row whose package shares no word with CISA's product, and that is not in the list of pairs that a person has seen, is printed as `look at this pair` and does not count until somebody has. This would have found the seven of section 2.1 and the five of SUSE.
+`*` is every package of the flaw that shares no word with CISA's product, `**` is every package. The name of a house with many programs (Apache, Google, Microsoft, Oracle, Adobe, VMware) is no shared word: `apache2` is not Tomcat. An agent looked at the pairs on 2026-12-26, no person has confirmed them yet.
 
 ### 6.4 Output, exit codes, tests
 
-What it would print today (numbers measured by the research script, not by this command):
+Printed on 2026-12-26, before with the content of the day before, after with every row file that is built (103 files, 10.4 million rows):
 
 ```
 CISA list of 2026-12-23: 1867 flaws, 366 with ransomware
-content of 2026-12-25, not signed
+content of 2026-12-25, signed
 
-                    flaws  ransomware  added in 2026
-found                 253          17             49
-never affected         22           3              3
-other program           7           2              2
-open                 1585         344            329
+                flaws  ransomware  added in 2026
+found             252          17             49
+other program      10           4              2
+never affected     15           1              2
+open             1590         344            330
+
+reported by the scanner itself: 252 of 252 found flaws
+```
+
+```
+content of 2026-12-26, signed
+
+                flaws  ransomware  added in 2026  with prepared files, not released  ransomware
+found             308          27             49                                308          27
+no way in           0           0              0                                558         167
+unknown             1           0              0                                 24           6
+other program      17           5              5                                 11           2
+never affected     22           3              2                                 18           1
+open             1519         331            327                                948         163
+
+reported by the scanner itself: 308 of 308 found flaws
 
 new on CISA's list without a line in the plan: 0
 lost since the last run: 0
 ```
 
+Of the 558 that wait for a way in, 215 are about firewalls, gateways and other devices, 269 about Windows and other products of Microsoft, and the rest about programs in the lists of makers.
+
 | Exit | When |
 | --- | --- |
 | 0 | Nothing lost, nothing to look at |
-| 1 | A flaw that was `found` is not any more, or a pair or a new flaw waits for a person. All are named |
-| 2 | An input is missing, broken, older than `--max-age`, or the states do not add up to CISA's count |
+| 1 | A flaw that was `found` is not any more, a pair or a new flaw waits for a person, or the scanner did not report a found flaw. All are named |
+| 2 | An input is missing, broken, older than `--max-age`, lost half of its flaws since the last run, or the states do not add up to CISA's count |
 
-Tests, with invented ids: a flaw only in `sid`. Only `not_affected`. `undetermined` beside `fixed` in another release. The same number at another program. An id that was withdrawn. A detection that answers through an alias. A file that the index does not list. A row for a platform without a way in. An entry that CISA took back. A list that shrank by half (refused). `--prove` with a row that the engine cannot place.
+**Where the number goes:** `provaforge release --kev FILE` counts before and after and puts both into its result, with every flaw that was lost. Documents hold it between `<!-- attacked -->` and `<!-- /attacked -->`, and a test fails when one says "M of N attacked flaws" elsewhere. Open: the console can show the same count per customer, attacked flaws found and devices that nobody could judge.
 
-**Where the number goes:** `provaforge release` runs the command and puts the result into the change report. Pages and documents take it from the JSON. A test fails when a document holds "of N attacked flaws" without the mark `<!-- attacked -->`, which the release fills in. The console can show the same count per customer later: attacked flaws found, and devices that nobody could judge.
+**Every week** somebody runs it against the fresh list. A new flaw gets one line in one of the files of the plan, or the exit code stays 1.
 
-**Every week** somebody runs it against the fresh list. A new flaw gets one line in one of the three files, or the exit code stays 1.
-
-## 7. The 29 flaws that fell through
+## 7. The 30 flaws that fell through
 
 | Flaw | CISA's product | Ransomware | Step |
 | --- | --- | --- | --- |
@@ -371,6 +397,7 @@ Tests, with invented ids: a flaw only in `sid`. Only `not_affected`. `undetermin
 | CVE-2025-8088 | RARLAB WinRAR | yes | `win-4` |
 | CVE-2019-15752 | Docker Desktop Community Edition |  | `win-5` |
 | CVE-2024-4577 | PHP Group PHP | yes | `win-6` |
+| CVE-2025-2783 | Google Chromium Mojo |  | `win-1` |
 
 CVE-2026-33634 is an attack on the tools of developers: the scanner Trivy 0.69.4 and versions of LiteLLM and `telnyx` were poisoned. The step finds the poisoned versions of the packages. The build actions that were changed are lines in a repository and stay unseen.
 

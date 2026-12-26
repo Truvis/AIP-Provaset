@@ -190,7 +190,17 @@ One reader for the CVE List makes the rows of Windows and of devices, one for OS
 | `freebsd` | `15.1-RELEASE-p8`, `1.2_3,1` | epoch, version, revision | Installed and running kernel differ |
 | `semver`, `pep440`, `maven`, `gem` | libraries | the specification of the ecosystem | |
 
-**The order of the statements about one version** [D]: a range or a listed version means affected, whatever else is said. Then `repaired` means good. Then `unknown` and `else_unknown` mean unknown. What is left is good. `judge()` in `provaforge/cvelist/devices.py` is the reference for the engine, and `tests/test_cvelist.py` holds it at every bound.
+**The order of the statements about one version** [D], the first one that fits counts:
+
+1. A range or a listed version that holds it: **affected**, whatever else is said.
+2. `repaired` that holds it: **good**.
+3. `unknown`, `else_unknown` or `undetermined`: **unknown**.
+4. The flaw says nothing about the branch of the version. **Good** when the branch is newer than every affected one, else **unknown**. For the lists of Cisco, which have no order, always unknown.
+5. The version stands between the last affected and the first repaired one of its branch, or in front of the first repaired one with nothing else said, or behind the end of what is called good: **unknown**. Every other version: **good**.
+
+Rule 4 is the one that matters most. A maker stops to look at a branch when its support ends, and a record then says nothing about it. "The unnamed versions are good" does not mean this branch. Broadcom writes that products past their end "are not evaluated", and ESXi 6.7 has CVE-2025-22226. Palo Alto writes of PAN-OS 11.0 and older for CVE-2025-0108 that they are "presumed to be affected". Until 2026-12-26 the rows called NetScaler 13.0 good for CVE-2025-5777, vCenter 6.7 for CVE-2024-38812 and Junos 21.3 for CVE-2025-21590. About 234,000 pairs of flaw and version went from "not affected" to "unknown".
+
+What a branch is stands in the scheme (`Scheme.train`, `branch()` in `provaforge/cvelist/schemes.py`). `judge()` in `provaforge/cvelist/devices.py` is the reference for the engine, and `tests/test_cvelist.py` holds it at every bound.
 
 A comparator answers below, equal, above or **not comparable**. The last one gives `version_unknown`. Each scheme is tested for order (never both a<b and b<a, no circles) and against every record of the CVE List. The share that it can read is written down, and a new release may not lower it.
 
@@ -441,6 +451,23 @@ Each address was asked by a program without a login. "Beyond" means: what the CV
 **What it changed.** Of the 131 attacked flaws of the first nine systems the prepared rows answered 59, now 123. Of all 495 attacked flaws of devices it was 59 and is 216, because 31 more systems have rows. No scanner reads these rows yet: that is the open part of stage 7.
 
 The eight that stay open: CVE-2004-1464, CVE-2008-4128 and CVE-2014-2120 (nobody names a version), CVE-2017-6739, CVE-2018-0179 and CVE-2018-0180 (Cisco's document names none), CVE-2019-19781 (the NVD names whole branches, the repaired builds included), CVE-2020-3952 (holds only for machines that were upgraded from 6.5 or older).
+
+**When two sources disagree** (from random samples of 25 statements for each source, 2026-12-26):
+
+| Between | Who counts | Why |
+| --- | --- | --- |
+| Affected and good, whoever says it | Affected | A wrong "not affected" is the worst error |
+| The CVE record of a maker and the NVD | The maker | In every contradiction about Junos, NetScaler and ESXi the NVD had read "before X" as "up to X", or had put the number of a bulletin into the order of the releases |
+| A repair that the maker names, and an older sentence | The repair | |
+| Palo Alto's own site and its record in the CVE List | Its site | It is newer |
+| The fields of a Fortinet record and the sentence in it | Affected, from both | For CVE-2024-32123 only the sentence names FortiAnalyzer 6.0 and older |
+| Fortinet's "X.Y all versions: not affected" and silence | The words | A branch that is named is good, one that is not named is unknown |
+| The page of Apache httpd and its CVE record (CVE-2026-57941: from 2.4.17, from 2.4.0) | Both, so the versions between are unknown | |
+| Release health and Microsoft's documents | Release health, for the number of a build | See 4.2, rule 5 |
+| CISA and a maker of industrial devices | The maker | CISA still says "every version" where a repair exists |
+| Atlassian's interface and its CVE record | The record, where the interface is silent | For CVE-2026-21589 the interface names only the last flawed version of each line, and the record says "all other versions" |
+
+**Products with similar names** are other products: NetScaler Console, the browser extension of FortiPAM, FortiAnalyzer-BigData, the client programs of BIG-IP. A record about one of them says nothing about the other, not even "good".
 
 ### 4.2 Rules for rows from the CVE List
 

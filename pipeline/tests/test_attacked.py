@@ -326,7 +326,7 @@ def test_the_number_in_a_document_comes_from_the_command(world, tmp_path):
     said = "1 of 1 attacked flaws (1 of 1 that ransomware groups use), with the content of 2026-12-25 and CISA's list of 2026-12-24"
     assert page.read_text() == f"We find <!-- attacked -->{said}<!-- /attacked -->. More text.\n"
     assert world.main("--fill", str(page)) == 0 and page.read_text().count(said) == 1
-    page.write_text("no mark")
+    page.write_text("It stands between `<!-- attacked -->` and `<!-- /attacked -->`.")
     assert world.main("--fill", str(page)) == 2
 
 

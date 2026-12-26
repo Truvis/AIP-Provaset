@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/json"
+	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -72,8 +73,9 @@ var (
 )
 
 func TestMain(m *testing.M) {
+	flag.Parse()
 	code := m.Run()
-	if code == 0 {
+	if bench := flag.Lookup("test.bench"); code == 0 && (bench == nil || bench.Value.String() == "") {
 		onShelf = true
 		if code = m.Run(); code != 0 {
 			fmt.Println("the tests passed with the files in memory and failed with the files on a shelf")
