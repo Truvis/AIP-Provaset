@@ -34,6 +34,10 @@ MARK = "/run/lab-mark"
 HOLY = "/etc /usr /opt /home /root /boot /srv /var/spool/cron /var/www"
 
 
+# What a login leaves behind, whoever logs in. Ubuntu notes for an administrator that a notice was shown once.
+TRACES = {"/root", "/root/.cache", "/root/.cache/motd.legal-displayed"}
+
+
 def expectations(machines: list[table.Machine]) -> dict[str, Any]:
     return {m.id: {"system": m.build.base["title"], "service": m.build.service["title"], "version": m.build.version, "setting": m.setting["says"], "source": m.build.row["source"],
                    "true": {cve: {"is": t.word, "why": t.why} for cve, t in sorted(m.truths.items())}} for m in machines}
@@ -186,6 +190,8 @@ class Run:
         if before != after:
             out.append(f"the service was {' '.join(before.split())} and is {' '.join(after.split())}")
         changed = self.incus.shell(name_of(machine), f"for d in {HOLY}; do [ ! -d $d ] || find $d -xdev -newer {MARK} -print; done | head -200").stdout.split()
+        if "/root/.cache/motd.legal-displayed" in changed and not [p for p in changed if p.startswith("/root/") and p not in TRACES]:
+            changed = [path for path in changed if path not in TRACES]
         own = machine.build.service.get("writes")
         changed = [path for path in changed if not (own and re.search(own, path))][:20]
         if changed:

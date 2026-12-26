@@ -57,6 +57,8 @@ Exit status of `run`: 0 good, 1 an answer hides a flaw, or a machine changed or 
 
 `lab/.out/matrix/last/page.html` is the page for a person (with `--only` it is `part/page.html`), `results.json` next to it the same as data, with the proof of each state. `expectations.json` holds what is true, written before the first machine started.
 
+To read the page on your own computer, type there: `scp ACCOUNT@ADDRESS:provaset/lab/.out/matrix/last/page.html .` and open the file. It needs nothing else and loads nothing.
+
 | Word | Means |
 | --- | --- |
 | **WRONG, hides a flaw** | The scanner calls a machine safe that is open, or an affected build "not affected". The worst answer. It stands first |
@@ -108,7 +110,7 @@ Where old versions come from: `snapshot.debian.org` and `snapshot.ubuntu.com` (e
 - **Installing without a network.** While a service is installed, one port inside of the container leads to a small proxy on the lab machine (`archive.py`). It asks only the hosts that `table.yaml` names, over HTTPS, and keeps each file with its SHA-256. The port is gone before a machine is started for a test.
 - **Signed and compared.** apt and dnf check the signature of the distribution, and the lab compares the packages under test with `files.lock.yaml`.
 - **Nothing else is touched.** Everything lies in the project `provaset-matrix` of Incus, and every command names it.
-- **The scan is watched.** After each scan the lab looks whether the service still runs as the same process and whether anything changed in `/etc`, `/usr`, `/opt`, `/home`, `/root`, `/boot`, `/srv` and `/var/www`. If so, the run fails.
+- **The scan is watched.** After each scan the lab looks whether the service still runs as the same process and whether anything changed in `/etc`, `/usr`, `/opt`, `/home`, `/root`, `/boot`, `/srv` and `/var/www`. If so, the run fails. The login itself leaves traces: lines in `/var/log`, and on Ubuntu one empty file in the home of the administrator.
 - The containers are not privileged. Docker Engine in a container needs nesting, and only that row has it.
 - No exploit, no test that triggers a flaw, no password. The scanner logs in with a key of the lab that opens nothing else.
 
@@ -130,7 +132,7 @@ Measured on 2026-12-26 with Incus 6.0.0 of Ubuntu 24.04: copies of Debian 12 wit
 - **A scan needs memory too**, on the lab machine: a scan with version rows holds 310 MB (measured), two run at a time, and 900 MB are kept for the lab machine itself.
 - So with **3 to 4 GB: ten machines at a time**, which is what the lab does. Forty small ones fit into 4 GB at rest and leave nothing for scans or for Tomcat. More machines at a time make the run hardly faster, because scans and installations wait for the processors.
 - Each container has a limit of three times its number, so one that goes wild stops itself and not the lab machine. That needs control groups of version 2, which Ubuntu 24.04 has.
-- On disk a system takes 100 to 200 MB, compressed. Copies cost only what differs. The packages that were fetched stay in `lab/.out/matrix/archive`.
+- On disk the eight systems take 1.2 GB together, compressed. Copies cost only what differs. The packages that were fetched stay in `lab/.out/matrix/archive`, about 2 GB for the whole matrix.
 
 `python3 lab/matrix memory` measures it again on your machine.
 

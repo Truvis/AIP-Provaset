@@ -418,6 +418,13 @@ class ARun(unittest.TestCase):
             _, _, results = self.go()
         self.assertEqual({k.split("--")[1]: e["harm"] for k, e in results["machines"].items() if e["harm"]}, {"on": ["changed while the scan ran: /etc/passwd"]})
 
+    def test_the_trace_of_a_login_is_no_harm_and_hides_none(self) -> None:
+        trace = "/root\n/root/.cache\n/root/.cache/motd.legal-displayed\n"
+        self.set_state([[r"-newer", trace, 0, "--on"], [r"-newer", trace + "/root/.ssh/authorized_keys\n", 0, "--off"], [r"-newer", "/root\n", 0, "--broken"], *OK_SYSTEM])
+        _, _, results = self.go()
+        harm = {k.split("--")[1]: bool(e["harm"]) for k, e in results["machines"].items()}
+        self.assertEqual(harm, {"default": False, "on": False, "off": True, "broken": True})
+
     def test_a_machine_that_falls_over_is_a_result(self) -> None:
         real = run.Run._pulse
 
