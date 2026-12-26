@@ -13,7 +13,7 @@ from .attacks import facts as fact_cases
 from .attacks import rows as rows_module
 from .container import Lab, Outcome
 from .kits import Kit
-from .machine import KERNELS, Maker, base_of_form, slots_of
+from .machine import KERNELS, Maker, base_of_form, own_rows, slots_of
 from .material import Material, MaterialError, of_form
 from .proof import SAFE, judge, worst
 from .scanner import Scanner
@@ -164,8 +164,8 @@ def attack(detection: Path, form: dict[str, Any], rows: list[dict[str, Any]], sc
             entry |= {"status": "does_not_apply", "why": "The program refuses every text of this class, so it never runs with one."}
         elif kits and _no_such_thing(name, kits):
             entry |= {"status": "does_not_apply", "why": _no_such_thing(name, kits)}
-        elif not cases_ and _does_not_apply(name, form, document):
-            entry |= {"status": "does_not_apply", "why": _does_not_apply(name, form, document)}
+        elif not cases_ and _does_not_apply(name, form, document, know):
+            entry |= {"status": "does_not_apply", "why": _does_not_apply(name, form, document, know)}
         else:
             entry["why"] = ("Held on facts written by code. " if cases_ else "") + {
                 "tree": "It needs a file system that the program itself has read, and no lab ran.", "container": "It needs a running container, and no lab ran.",
@@ -180,8 +180,8 @@ def attack(detection: Path, form: dict[str, Any], rows: list[dict[str, Any]], sc
 
 
 # Classes whose case is a state of the table, and the step of the contract that it is.
-STATE_OF = {"old-process": "old-process-of-a-listed-server", "empty-value": "empty-value"}
-STEP_OF = {"old-process": "program replaced", "empty-value": "empty text"}
+STATE_OF = {"old-process": "old-process-of-a-listed-server", "empty-value": "empty-value", "leftover-of-a-package": "sibling-package-only"}
+STEP_OF = {"old-process": "program replaced", "empty-value": "empty text", "leftover-of-a-package": "only a sibling"}
 
 
 def _no_such_thing(name: str, kits: list[Kit]) -> str | None:
@@ -193,7 +193,7 @@ def _no_such_thing(name: str, kits: list[Kit]) -> str | None:
     return None
 
 
-def _does_not_apply(name: str, form: dict[str, Any], detection: dict[str, Any]) -> str | None:
+def _does_not_apply(name: str, form: dict[str, Any], detection: dict[str, Any], know: rows_module.Knowledge) -> str | None:
     never = library.attack_classes()[name]["must_never"]
     if detection["exposure"] is None and not detection["mitigations"] and never == ["affected_not_exposed"]:
         return "The check has no condition, so it cannot say not exposed."
@@ -208,6 +208,14 @@ def _does_not_apply(name: str, form: dict[str, Any], detection: dict[str, Any]) 
         return "No row has a second range."
     if name == "inherited-setting" and not (of_form(form["shape"]["id"], slots) or Material([])).together:
         return "The parts of the condition need not stand in one block."
+    own = own_rows(detection["applicability"]["rows"])
+    if name == "raised-epoch" and own and all(r["ecosystem"] == "apk" for r in own):
+        return "A version of Alpine has no epoch."
+    if name == "package-without-a-row" and not know.names and not know.older_sources and not (library.programs().get(know.program or "") or {"names": []})["names"]:
+        return "Neither the claims nor programs.yaml know another name of the package."
+    by_manager = [sum(c["manager"] == m for c in slots.get("carriers", [])) for m in ("dpkg", "rpm", "apk")]
+    if name == "flaw-in-another-package" and max(by_manager) == 1 and not know.companions:
+        return "One package holds the flawed code on each platform, by the form and by the claims."
     if name == "leftover-of-a-package" and not any(r["package_kind"] == "source" and r.get("binaries") for r in detection["applicability"]["rows"]):
         return "The rows name one package that is built alone."
     return None

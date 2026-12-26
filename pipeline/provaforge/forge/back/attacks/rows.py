@@ -320,6 +320,11 @@ def _derived(row: dict[str, Any], rows: list[dict[str, Any]], own: list[dict[str
         yield Probe("build-of-another-stream", "fips", distro, os_, _packages(row, f"{stem.group(1)}.fips.0.2.1", know), "exposed",
                     "A build of the FIPS stream, made from the affected version. No row says that this stream has the fix.")
     if scheme == "apk":
+        # Somebody's own build of a later version that still has the flaw. It names no commit of Alpine's package tree.
+        for fixed in know.fixed:
+            last = re.sub(r"([0-9])p([0-9]+)$", r"\1_p\2", before(fixed)) + "-r0"
+            if (_cmp(scheme, last, row["fixed"]) or 0) > 0:
+                yield Probe("build-of-another-stream", "vendor repository", distro, os_, _packages(row, last, know, vendor=NO_BUILDER[scheme]), "exposed", f"The project repaired {fixed}, and this is a build of the version before it that Alpine did not make.")
         return
     for fixed in know.fixed:
         try:
