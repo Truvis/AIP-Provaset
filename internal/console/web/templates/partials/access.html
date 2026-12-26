@@ -11,7 +11,7 @@
 {{- $row := .}}{{range .Cells}}{{template "machine-cell" (list $row .)}}{{end}}</tr>{{end}}
 
 {{define "machine-cell"}}{{$row := index . 0}}{{$cell := index . 1}}{{$c := $cell.Name}}<td{{if eq $c "open"}} class="r{{if $cell.Low}} lo{{end}}"{{else if $cell.Low}} class="lo"{{end}} data-l="{{$cell.Label}}">
-{{- if eq $c "findings"}}{{if $row.Worst}}{{template "verdict" $row.Worst}}{{with $row.Gap}}<small>{{.}}</small>{{end}}{{else if $row.Gap}}<span class="q">{{$row.Gap}}</span>{{else}}{{template "none"}}{{end}}
+{{- if eq $c "findings"}}{{if $row.Worst}}{{template "verdict" $row.Worst}}{{with $row.Gap}}<small>{{.}}</small>{{end}}{{else if $row.Gap}}<span class="q">{{$row.Gap}}</span>{{else if $row.LastGoodScanAt.IsZero}}<span class="late">Never checked</span>{{else}}<span class="q">Nothing open</span>{{end}}
 {{- else if eq $c "open"}}{{if $row.Open}}<a href="{{$row.OpenHref}}">{{num $row.Open}}</a>{{else if $row.LastGoodScanAt.IsZero}}{{template "none"}}{{else}}<span class="zero">0</span>{{end}}
 {{- else if eq $c "access"}}{{template "access-mark" $row.State}}
 {{- else if eq $c "checked"}}{{template "last-good" $row.LastGood}}
