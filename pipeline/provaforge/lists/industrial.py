@@ -51,23 +51,39 @@ def order(version: str) -> tuple[int, ...] | None:
     return (*numbers, *([0] * (6 - len(numbers))), *words)
 
 
+def _finer(version: str, than: str) -> bool:
+    """Whether a version is a more exact form of another one: "3.1.5" and "3.1 SP2" of "3.1"."""
+    a, b = order(version), order(than)
+    if a is None or b is None or a == b:
+        return False
+    written = len(re.findall(r"[0-9]+", _ORDER.fullmatch(than.strip()).group(1)))  # type: ignore[union-attr]
+    return a[:written] == b[:written] and not any(b[written:6]) and all(y in (0, x) for x, y in zip(a[6:], b[6:]))
+
+
 def inside(span: dict[str, Any], version: str) -> bool | None:
-    """Whether a version is in a span of the list. None when the two cannot be compared."""
+    """Whether a version is in a span of the list. None when that cannot be said.
+
+    "Up to 3.1" does not say whether 3.1.5 is meant, and an operator who names "3.1" does not say
+    whether the machine is at 3.1.2. A "no" there would be a guess, so the answer is None.
+    """
     if span.get("all"):
         return True
     here = order(version)
     if "only" in span:
         there = order(span["only"])
-        return version.strip() == span["only"] if here is None or there is None else here == there
-    if here is None:
-        return None
+        if version.strip() == span["only"] or (here is not None and here == there):
+            return True
+        return None if here is None or there is None or _finer(version, span["only"]) or _finer(span["only"], version) else False
+    low, high = (next((order(span[k]) for k in keys if k in span), None) for keys in (("from", "after"), ("below", "to")))
+    if here is None or (low and high and (low > high or (low == high and not {"from", "to"} <= span.keys()))):
+        return None  # "from 4.04 below 4.3.17" (CVE-2024-8419) is a mistake in the notice. It holds no version, and that would look like "good"
     for key, good in (("from", lambda a, b: a >= b), ("after", lambda a, b: a > b), ("below", lambda a, b: a < b), ("to", lambda a, b: a <= b)):
         if key in span:
             bound = order(span[key])
             if bound is None:
                 return None
             if not good(here, bound):
-                return False
+                return None if (key == "to" and _finer(version, span[key])) or (key in ("from", "after") and _finer(span[key], version)) else False
     return True
 
 
@@ -100,13 +116,13 @@ def _span(one: spans.Span) -> tuple[tuple[str, Any], ...]:
     return tuple(out)
 
 
+def _plain(value: str) -> str:
+    return " ".join(re.sub(r"[®™©]|\((?:r|tm|c)\)", "", value, flags=re.IGNORECASE).lower().replace("\u2013", "-").split())
+
+
 def key_of(vendor: str, product: str) -> str:
     """The same product from two sources gets the same id: "siemens / simatic s7-1500"."""
-
-    def plain(value: str) -> str:
-        return " ".join(re.sub(r"[®™©]|\((?:r|tm|c)\)", "", value, flags=re.IGNORECASE).lower().replace("\u2013", "-").split())
-
-    return f"{plain(vendor)} / {plain(product)}"
+    return f"{_plain(vendor)} / {_plain(product)}"
 
 
 def _documents(files: Iterable[tuple[str, bytes]], made: Made) -> Iterator[document.Advisory]:
@@ -211,7 +227,7 @@ def about(lines: dict[str, dict[str, Any]], words: str, version: str) -> list[di
     "affected": the version is in a range. "unknown": the notice has a condition, or the versions cannot be compared.
     A flaw that is in neither is not said to be absent: the list only knows what was published.
     """
-    wanted = [word.lower() for word in words.split()]
+    wanted = _plain(words).split()
     out = []
     for key, line in lines.items():
         models = " ".join(line.get("models", [])).lower()

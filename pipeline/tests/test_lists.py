@@ -106,15 +106,38 @@ def test_a_publisher_that_refuses_keeps_the_list(tmp_path):
 def test_the_order_of_versions_in_plants(smaller, larger):
     a, b = industrial.order(smaller), industrial.order(larger)
     assert a is not None and b is not None and a < b
-    assert [industrial.inside({"below": larger}, v) for v in (smaller, larger)] == [True, False] and [industrial.inside({"to": smaller}, v) for v in (smaller, larger)] == [True, False]
-    assert [industrial.inside({"from": larger}, v) for v in (smaller, larger)] == [False, True] and [industrial.inside({"after": smaller}, v) for v in (smaller, larger)] == [False, True]
+    assert [industrial.inside({"below": larger}, v) for v in (smaller, larger)] == [True, False] and industrial.inside({"to": smaller}, smaller) is True and not industrial.inside({"to": smaller}, larger)
+    assert not industrial.inside({"from": larger}, smaller) and industrial.inside({"from": larger}, larger) is True and [industrial.inside({"after": smaller}, v) for v in (smaller, larger)] == [False, True]
 
 
 def test_versions_that_cannot_be_compared():
     assert industrial.order("V7.0") == industrial.order("7") == industrial.order("v7.0.0") and industrial.order("Rev.6") is None
     for strange in ("2.420.HW01.33", "CPCI85 V05", "3.X.17", "June2023", "", "1.2.3.4.5.6.7", "V1.0.212N"):
         assert industrial.order(strange) is None and industrial.inside({"below": strange}, "1.0") is None
-    assert industrial.inside({"only": "A_0"}, "A_0") is True and industrial.inside({"only": "V3"}, "3.0") is True and industrial.inside({"only": "3"}, "3.1") is False
+    assert industrial.inside({"only": "A_0"}, "A_0") is True and industrial.inside({"only": "V3"}, "3.0") is True and industrial.inside({"only": "3.0"}, "3.1") is False
+
+
+def test_a_coarse_or_impossible_bound_is_unknown_and_not_good():
+    def of(span, *versions):
+        return "".join({True: "a", False: "n", None: "u"}[industrial.inside(span, v)] for v in versions)
+
+    # "Up to 3.1": is 3.1.5 meant? 3.2 is not.
+    assert of({"to": "3.1"}, "3.0.9", "3.1", "3.1.0", "3.1.5", "3.1 SP2", "3.2", "3.10") == "aaauunn"
+    assert of({"to": "3.1.5"}, "3.1", "3.1.5", "3.1.6", "3.1.5.1") == "aanu"
+    assert of({"below": "3.1"}, "3.0.9", "3.1", "3.1.5") == "ann", "below 3.1 says that 3.1 is good"
+    assert of({"only": "3.1"}, "3.1", "3.1.0", "3.1.5", "3", "3.2", "2.9") == "aauunn"
+    assert of({"only": "A_0"}, "A_0", "A_1", "3.1") == "auu"
+    # An operator who names "3.1" does not say which 3.1.
+    assert of({"from": "3.1.2", "below": "3.4"}, "3.1", "3.1.1", "3.1.2", "3.4") == "unan"
+    # CVE-2024-8419: from 4.04 below 4.3.17. No version is in it, and that must not look like "good".
+    assert of({"from": "4.04", "below": "4.3.17"}, "4.04", "4.2", "5.0") == "uuu" and of({"from": "3.1", "below": "3.1"}, "3.1", "3.2") == "uu"
+    assert of({"from": "3.1", "to": "3.1"}, "3.1", "3.2") == "an"
+
+
+def test_a_product_is_found_by_its_own_name():
+    line = {"id": industrial.key_of("ABB", "Ability\u2122 OPTIMAX\u00ae"), "vendor": "ABB", "product": "Ability\u2122 OPTIMAX\u00ae", "flaws": []}
+    for words in ("Ability\u2122 OPTIMAX\u00ae", "ability optimax", "Optimax(R)"):
+        assert [found["product"] for found in industrial.about({line["id"]: line}, words, "1.0")] == [line["product"]], words
 
 
 # --- the readers ------------------------------------------------------------------------
