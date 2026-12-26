@@ -377,6 +377,28 @@ def test_a_process_that_the_system_ends(tmp_path, monkeypatch, capsys):
     assert source["status"] == "missing" and "because the memory was full" in source["message"]
 
 
+def test_a_disk_without_room_for_a_result(tmp_path, monkeypatch, capsys):
+    """Tried on a full file system: the small file with the result of a step had no room either, so nobody knew the reason."""
+    (tmp_path / "work").mkdir()
+    (tmp_path / "work" / "kev.json").write_text("{}")
+
+    def full(path, value, mode=0o644):
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(steps, "write_json", full)
+    monkeypatch.setattr(run, "perform", lambda step, ctx: [])
+    assert run.main(["attacked", "--work", str(tmp_path / "work"), "--result", str(tmp_path / "result")]) == errno.ENOSPC
+    monkeypatch.setattr(run, "STEPS", {"attacked": steps.STEPS["attacked"]})
+    real = run.subprocess.Popen
+    monkeypatch.setattr(run.subprocess, "Popen", lambda command, **more: real(["/bin/sh", "-c", f"exit {errno.ENOSPC}"], **more))
+    (source,) = run.gather(steps.Context(tmp_path / "work", now=NOW), (NETWORK,))["sources"]
+    assert (source["status"], source["message"]) == ("kept", "the disk is full")
+    monkeypatch.setattr(run, "write_json", full)
+    with pytest.raises(PipelineError, match="could not be written: the disk is full"):
+        run.gather(steps.Context(tmp_path / "work", now=NOW), (NETWORK,))
+    assert not list((tmp_path / "work").glob(".run*"))
+
+
 def test_a_process_of_its_own_gives_the_same(tmp_path, site):
     ctx = context(tmp_path, site)
     go(tmp_path, site)
