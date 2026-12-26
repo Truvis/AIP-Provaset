@@ -688,7 +688,7 @@ func (s *Server) stepAccess(r *Request, m core.Machine) (*accessStep, error) {
 }
 
 func runningAccess(m core.Machine, name string, scan core.Scan, phase core.ScanPhase) *accessStep {
-	x := &accessStep{State: "running", Work: &Work{ID: "state", Running: true, Lead: "Provaset is reading " + name + ".", Text: "Started " + scan.CreatedAt.UTC().Format("15:04") + " UTC. Usually done in a few seconds.",
+	x := &accessStep{State: "running", Work: &Work{ID: "state", Running: true, Lead: "Provaset is reading " + name + ".", Text: "Started " + scan.CreatedAt.UTC().Format("15:04") + " UTC. Usually done in less than a minute.",
 		Total: 5, Label: "Access check", Reload: wizardHref(m.ID, stepAccess)}}
 	first := []string{"Connect", "Compare the host key with the approved one", "Log in as " + core.Visible(m.Account(), 60)}
 	past := []string{"Connected", "The host key is the approved one", "Logged in as " + core.Visible(m.Account(), 60) + " with the key " + core.Visible(m.CredentialName, 60)}

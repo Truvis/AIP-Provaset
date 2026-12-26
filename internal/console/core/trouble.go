@@ -26,6 +26,9 @@ const (
 	// TroubleOutdated: the last scan was good, and it is more than FreshDays
 	// ago. Nobody has looked since.
 	TroubleOutdated Trouble = "outdated"
+	// TroubleRepaired: the last scan failed, and an access check has got in
+	// since then. A scan is what comes next.
+	TroubleRepaired Trouble = "repaired"
 	TroubleLogin    Trouble = "login"
 	// TroubleNoAnswer: nothing answers. TroubleRefused: the address answers
 	// and the port is closed.
@@ -40,7 +43,7 @@ const (
 // Troubles returns every kind in the order in which a page lists them.
 func Troubles() []Trouble {
 	return []Trouble{TroubleKeyChanged, TroubleLogin, TroubleNoAnswer, TroubleRefused, TroubleTimeout, TroublePlatform, TroubleNoFacts, TroubleOther,
-		TroubleOutdated, TroubleKeyWaits, TroubleNotSetUp, TroubleNeverScanned}
+		TroubleRepaired, TroubleOutdated, TroubleKeyWaits, TroubleNotSetUp, TroubleNeverScanned}
 }
 
 // TroubleOf tells why an enabled machine has no current answer. It is
@@ -69,6 +72,10 @@ func TroubleOf(m Machine) Trouble {
 		return TroubleNone
 	}
 	switch m.Access.ErrorKind {
+	case "":
+		if m.Access.Level == AccessFull || m.Access.Level == AccessReduced {
+			return TroubleRepaired
+		}
 	case ErrorHostKey:
 		return TroubleKeyWaits // or decided since then, see NextStep
 	case ErrorLogin:

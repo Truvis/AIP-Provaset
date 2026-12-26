@@ -225,7 +225,7 @@ paths:
             type: string
         - name: trouble
           in: query
-          description: 'why there is no current answer: host_key_changed, login, no_answer, refused, timeout, platform, no_facts, other, outdated, host_key_waits, not_set_up, never_scanned'
+          description: 'why there is no current answer: host_key_changed, login, no_answer, refused, timeout, platform, no_facts, other, repaired, outdated, host_key_waits, not_set_up, never_scanned'
           schema:
             type: string
         - name: checked
@@ -6575,6 +6575,7 @@ components:
         - exposed
         - known_exploited
         - not_reviewed
+        - from_version_data
         - updates
         - closes
         - sections
@@ -6600,6 +6601,8 @@ components:
         known_exploited:
           type: integer
         not_reviewed:
+          type: integer
+        from_version_data:
           type: integer
         updates:
           type: integer

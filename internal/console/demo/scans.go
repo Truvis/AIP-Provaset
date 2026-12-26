@@ -102,7 +102,7 @@ func (w *World) finishTarget(x *scan, t *core.ScanTarget) {
 	at := t.FinishedAt
 	if x.Kind == core.KindAccess && t.Position < 2 && m.HostKey == core.HostKeyApproved && (m.raw != "" || len(m.Access.Lost) > 0) && m.address != Refusing {
 		// Somebody has repaired the first two in the meantime.
-		m.raw, m.LastError, m.unknown = "", "", nil
+		m.raw, m.unknown = "", nil // LastError stays: the last scan did fail
 		m.Access = core.AccessState{Level: core.AccessFull, Facts: m.Access.Facts, Since: at}
 	}
 	ready := m.Kind != core.AccessSSH || m.HostKey == core.HostKeyApproved
@@ -113,14 +113,18 @@ func (w *World) finishTarget(x *scan, t *core.ScanTarget) {
 		}
 		return
 	}
-	repaired := ready && m.Access.ErrorKind == core.ErrorHostKey // an admin has decided about the key
+	// An admin has decided about the key, or an access check has got in since.
+	repaired := ready && (m.Access.ErrorKind == core.ErrorHostKey || core.TroubleOf(m.Machine) == core.TroubleRepaired)
 	if core.TroubleOf(m.Machine) != core.TroubleNone && !(ready && m.LastError == "") && !repaired {
 		t.State, t.Access, t.ErrorKind = core.TargetFailed, core.AccessNone, cmp.Or(m.Access.ErrorKind, core.ErrorHostKey)
 		t.Error = cmp.Or(m.raw, notReady(m))
 		m.LastScanAt = at
 		return
 	}
-	if m.LastError, m.raw = "", ""; m.Access.Level != core.AccessFull && m.Access.Level != core.AccessReduced {
+	if x.Kind == core.KindScan {
+		m.LastError = ""
+	}
+	if m.raw = ""; m.Access.Level != core.AccessFull && m.Access.Level != core.AccessReduced {
 		m.Access.Level, m.Access.ErrorKind, m.Access.Since = core.AccessFull, "", at
 	}
 	t.State, t.Access, t.Facts, t.Unknown, t.UnknownFacts, t.Lost = core.TargetCompleted, m.Access.Level, m.Access.Facts, m.Access.Unknown, len(m.Access.Unknown), m.Access.Lost

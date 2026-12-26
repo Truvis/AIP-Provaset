@@ -21,8 +21,9 @@
 #
 #   --console-key "KEY"   lets the key of the console in as well, on every target
 #                         with an SSH server, now and after later starts. KEY is
-#                         the line that starts with ssh-ed25519. Also shows the
-#                         fingerprints that the console asks you to compare
+#                         the public half, as Settings, SSH keys, your key shows
+#                         it. Also shows the fingerprints that the console asks
+#                         you to compare
 #
 #   --yes            answer yes to the question at the beginning
 #   --help           this text
@@ -57,8 +58,10 @@ if [ "$action" = list ]; then
     exit 0
 fi
 if [ "$action" = console-key ]; then
-    printf '%s\n' "$console_key" | grep -qxE '(ssh-ed25519|ecdsa-sha2-nistp256|ssh-rsa) [A-Za-z0-9+/]{60,1200}={0,2}( [A-Za-z0-9@._-]{0,100})?' ||
-        fail "This is not a public key." "Copy the whole line from the console: Settings, SSH keys. It starts with ssh-ed25519."
+    # The console shows the line as it belongs into authorized_keys.
+    console_key=${console_key#restrict }
+    { [ "$(printf '%s\n' "$console_key" | wc -l)" -eq 1 ] && printf '%s\n' "$console_key" | grep -qxE '(ssh-ed25519|ecdsa-sha2-nistp256|ssh-rsa) [A-Za-z0-9+/]{60,1200}={0,2}( [A-Za-z0-9@._-]{0,100})?'; } ||
+        fail "This is not a public key." "Copy the whole line from the console: Settings, SSH keys. It starts with ssh-ed25519 or with restrict ssh-ed25519."
 fi
 refuse_sudo
 need_install

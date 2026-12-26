@@ -120,17 +120,30 @@ check_networks() {
     done
 }
 
-# own_networks prints the networks that this machine is directly connected to
-# over the interface of its default route. Networks of Docker are left out.
+# own_networks prints the networks that this machine is directly connected to,
+# the one over which somebody is logged in first. A virtual machine often has two
+# adapters: one to the internet, and one to its neighbours, which are the machines
+# to scan. Networks of Docker and of tunnels are left out.
 own_networks() {
     command -v ip >/dev/null 2>&1 || return 0
-    device=$(ip -4 -o route show default 2>/dev/null | sed -n 's/.* dev \([^ ]*\).*/\1/p' | head -n 1)
-    [ -n "$device" ] || return 0
-    ip -4 -o route show dev "$device" scope link 2>/dev/null | awk '$1 ~ /^[0-9.]+\/[0-9]+$/ {print $1}' | sort -u | tr '\n' ' ' | sed 's/ $//'
+    here=$(ssh_address)
+    ip -4 -o route show scope link 2>/dev/null | awk -v here="$here" '
+        $1 !~ /^[0-9.]+\/[0-9]+$/ || $1 ~ /^169\.254\./ || / dev (docker|br-|veth|virbr|tun|tap|wg)/ || seen[$1]++ { next }
+        here != "" && index($0 " ", " src " here " ") { print; next }
+        { rest = rest $0 "\n" }
+        END { printf "%s", rest }' | awk '{print $1}' | tr '\n' ' ' | sed 's/ $//'
 }
 own_addresses() {
     command -v ip >/dev/null 2>&1 || return 0
     ip -4 -o addr show scope global 2>/dev/null | awk '$2 !~ /^(docker|br-|veth)/ {sub("/.*", "", $4); print $4}'
+}
+# ssh_address is the address of this machine that somebody who is logged in over
+# SSH has typed, or nothing. It is one that their computer reaches. The first
+# address of the machine can be one that nobody else reaches.
+ssh_address() {
+    [ -n "${SSH_CONNECTION:-}" ] || return 0
+    typed=$(printf '%s\n' "$SSH_CONNECTION" | cut -d' ' -f3)
+    own_addresses | grep -xF -e "$typed" || true
 }
 
 # check_config <image> <file> lets the program itself check a configuration.
@@ -235,7 +248,12 @@ setup_done() {
 how_to_open() {
     port=$(console_port)
     open=$(console_open)
-    address=$(own_addresses | head -n 1)
+    address=$(ssh_address)
+    others=
+    if [ -z "$address" ]; then
+        address=$(own_addresses | head -n 1)
+        others=$(own_addresses | tail -n +2 | tr '\n' ' ' | sed 's/ $//')
+    fi
     step "How to open the console"
     url=$(yaml_get "$CONSOLE_DIR/console.yaml" public_url)
     if [ -n "$open" ]; then
@@ -249,6 +267,10 @@ how_to_open() {
         say "nothing has to be opened in a firewall. Type this on YOUR computer and leave the window open:"
         say ""
         say "    ssh -L $port:127.0.0.1:$port $(id -un)@${address:-ADDRESS-OF-THIS-MACHINE}"
+        if [ -n "$others" ]; then
+            say ""
+            say "This machine has more than one address. When that one does not answer, take: $others"
+        fi
         say ""
         say "Then open https://localhost:$port in the browser of your computer."
     fi

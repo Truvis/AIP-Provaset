@@ -1,20 +1,27 @@
 # shellcheck shell=bash disable=SC2034 # inside.sh uses STATUS and NEXT
-# The console over HTTPS with curl, for inside.sh. The certificate is checked.
-# The pages give their data as JSON to somebody who asks for it with the media
-# type of docs/CONSOLE_API.md section 12.1.
+# The console over HTTPS, for inside.sh. The certificate is checked.
+# The pages are read as they are, by web.py.
 BASE=https://localhost:8443
 JAR=$WORK/cookies
 BODY=$WORK/body
 
 ca() { printf '%s' "$DATA/console/data/tls/self-signed.crt"; }
-# page GET|POST <path> [curl options] uses the session. Prints the status, the
-# answer is in $BODY and the address it leads to in $NEXT.
-page() {
-    local method=$1 path=$2
-    shift 2
-    curl --silent --show-error --noproxy '*' --max-time 120 --cacert "$(ca)" -b "$JAR" -c "$JAR" -H 'Accept: application/vnd.provaset.page+json' \
-        -X "$method" -o "$BODY" -w '%{http_code} %{redirect_url}' "$@" "$BASE$path" >"$WORK/status" || true
+# page <path> opens a page with the session, and send <page> <action> [name=value
+# ...] sends a form that stands on a page. The status is in $STATUS then, the
+# answer in $BODY and the address it leads to in $NEXT.
+web() {
+    BASE=$BASE CA=$(ca) JAR=$JAR BODY=$BODY python3 lab/console_kit/web.py "$@" >"$WORK/status" || STATUS=none
     read -r STATUS NEXT <"$WORK/status" || true
+}
+page() { web get "$1"; }
+send() { web send "$@"; }
+# shown <pattern> prints what the page shows, the first group of the pattern.
+shown() {
+    python3 -c '
+import html, re, sys
+text = html.unescape(re.sub(r"<[^>]*>", "", open(sys.argv[2], encoding="utf-8").read()))
+found = re.search(sys.argv[1], text) or sys.exit("the page does not show " + sys.argv[1])
+print(found.group(1))' "$1" "$BODY"
 }
 # api <method> <path> [body] uses the token. Prints the answer.
 api() {

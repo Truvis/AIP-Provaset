@@ -27,7 +27,7 @@ func TestTroubleInTheStore(t *testing.T) {
 						for _, good := range []int64{0, now.Add(-(core.FreshDays*24*time.Hour + time.Second)).UnixMilli(), now.Add(-core.FreshDays * 24 * time.Hour).UnixMilli()} {
 							for _, level := range []core.AccessLevel{core.AccessUnknown, core.AccessNone, core.AccessReduced} {
 								for i, kindOf := range append([]core.ErrorKind{""}, core.ErrorKinds()...) {
-									text := ""
+									text := []string{"", "connect: connection refused"}[n/8%2] // with "": an access check has worked since the scan that failed
 									if i > 0 {
 										text = []string{"connect: connection refused", "i/o timeout", ""}[n/8%3] // "": an access check has failed, and no scan
 									}
