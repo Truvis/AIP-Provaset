@@ -2,7 +2,6 @@ package web
 
 import (
 	"cmp"
-	"errors"
 	"net"
 	"net/http"
 	"net/url"
@@ -19,10 +18,23 @@ import (
 
 // noticeText is the name of an event on a page.
 func noticeText(k core.NoticeKind) string {
-	if k == core.NoticeAccessReduced {
-		return "Access reduced"
+	if text := map[core.NoticeKind]string{core.NoticeNewKEV: "New finding that attackers use", core.NoticeAccessReduced: "Access reduced", core.NoticeScheduleCut: "Not all machines were started in time", core.NoticeContentStale: "Detection content is old",
+		core.NoticeTask: "A task for your team", core.NoticeTaskBack: "A scan refused a repair", core.NoticeTaskDone: "A task is done", core.NoticeMention: "Somebody writes your name", core.NoticeAsked: "Asked for a date"}[k]; text != "" {
+		return text
 	}
 	return core.NoticeKindLabel(k)
+}
+
+// noticeKinds are the events in the order of the page: findings, the work on
+// them, then what goes wrong.
+func noticeKinds() []core.NoticeKind {
+	first := []core.NoticeKind{core.NoticeNewExposed, core.NoticeNewKEV, core.NoticeTask, core.NoticeTaskBack, core.NoticeTaskDone, core.NoticeMention, core.NoticeAsked}
+	for _, k := range core.NoticeKinds() {
+		if !slices.Contains(first, k) {
+			first = append(first, k)
+		}
+	}
+	return first
 }
 
 // notificationsPage is the data of pages/notifications.html.
@@ -33,7 +45,7 @@ type notificationsPage struct {
 	Names []string
 	Who   []noticeRow
 	Daily *dailyForm
-	Files Field
+	None  *Empty
 }
 
 type destinationRow struct {
@@ -59,10 +71,11 @@ type dailyForm struct {
 }
 
 const (
-	weekAgo   = -7
-	mostSent  = 500 // messages of one destination that a page reads
-	onceText  = "At once"
-	dailyText = "In the daily summary"
+	weekAgo    = -7
+	mostSent   = 500 // messages of one destination that a page reads
+	onceText   = "At once"
+	dailyText  = "In the daily summary"
+	dailyShort = "Daily" // the same in a narrow column
 )
 
 // health says how the last messages to a destination went.
@@ -150,6 +163,10 @@ func (s *Server) notificationsForm(w http.ResponseWriter, r *Request, status int
 		return err
 	}
 	page := notificationsPage{Off: s.opts.NotificationsOff}
+	if len(list) == 0 {
+		page.None = &Empty{Icon: "inbox", Head: "Nobody gets a message", Text: "When a scan fails or a machine shows a new exposed finding, you see it only when you open the console. Mail and webhooks can be sent to addresses in the networks that the configuration lists under notification_networks.",
+			Actions: []Button{{Href: "/settings/notifications/new?kind=smtp", Text: "Add a mail server", Icon: "plus", Main: true}, {Href: "/settings/notifications/new?kind=webhook", Text: "Add a webhook", Icon: "plus"}}}
+	}
 	failing := 0
 	for _, d := range list {
 		sent, err := s.deliveriesOf(r, d.ID, r.Now.AddDate(0, 0, weekAgo))
@@ -157,7 +174,7 @@ func (s *Server) notificationsForm(w http.ResponseWriter, r *Request, status int
 			return err
 		}
 		h := healthOf(sent)
-		row := destinationRow{Destination: d, Href: "/settings/notifications/" + d.ID, KindText: kindText(d.Kind), Where: whereOf(d), Last: h.Last, Week: len(sent), State: Mark{Text: "Works", Icon: "check"}}
+		row := destinationRow{Destination: d, Href: "/settings/notifications/" + d.ID, KindText: kindText(d.Kind), Where: whereOf(d), Last: h.Last, Week: len(sent), State: Mark{Text: "Works", Icon: "check", Kind: "good"}}
 		switch {
 		case !d.Enabled:
 			row.State = Mark{Text: "Switched off", Icon: "wait", Kind: "off"}
@@ -172,31 +189,30 @@ func (s *Server) notificationsForm(w http.ResponseWriter, r *Request, status int
 		page.Rows = append(page.Rows, row)
 		page.Names = append(page.Names, core.Visible(d.Name, 60))
 	}
-	page.Lead = count(len(list), "destination", "destinations") + "."
-	switch failing {
-	case 0:
-	case 1:
-		page.Lead += " 1 of them does not accept messages now."
+	page.Lead = sentence(map[bool]string{true: "one destination", false: inWords(len(list)) + " destinations"}[len(list) == 1]) + "."
+	switch {
+	case failing == 0:
+	case failing == 1 && len(list) == 1:
+		page.Lead += " It does not accept messages now."
+	case failing == 1:
+		page.Lead += " One of them does not accept messages now."
 	default:
-		page.Lead += " " + num(failing) + " of them do not accept messages now."
+		page.Lead += " " + sentence(inWords(failing)) + " of them do not accept messages now."
 	}
-	for _, k := range core.NoticeKinds() {
+	for _, k := range noticeKinds() {
 		row := noticeRow{Text: noticeText(k)}
 		for i, d := range list {
 			how := noticeHow{Name: page.Names[i]}
 			if slices.Contains(d.Events, k) {
 				how.Text = onceText
 			} else if slices.Contains(d.Daily, k) {
-				how.Text = dailyText
+				how.Text = dailyShort
 			}
 			row.How = append(row.How, how)
 		}
 		page.Who = append(page.Who, row)
 	}
 	page.Daily = newDailyForm(list, form)
-	if page.Files, err = s.reportDomains(r, nil); err != nil {
-		return err
-	}
 	title := "Notifications"
 	if form != nil {
 		title = titleOf(form, title)
@@ -248,7 +264,7 @@ func readTime(form *Form, id, service string, problems *core.Problems) core.Time
 }
 
 func timeField(id, label, hint string) Field {
-	return Field{ID: id, Label: label, Hint: hint, InputMode: "numeric", MaxLength: 5}
+	return Field{InputClass: "mono short", ID: id, Label: label, Hint: hint, InputMode: "numeric", MaxLength: 5}
 }
 
 // zones are proposed for a time zone. The field takes every IANA name.
@@ -306,7 +322,9 @@ type destinationPage struct {
 	Sent     []sentRow
 	All      int
 	State    Field
-	Period   string // "in the last 7 days, the newest first"
+	Period   string // "Messages of the last 7 days"
+	Sub      string
+	Failing  *Note
 	Older    string
 	Mail     bool
 	Example  Command
@@ -379,7 +397,7 @@ func (s *Server) destinationForm(w http.ResponseWriter, r *Request, status int, 
 	form.Name("name", "name", "the name")
 	secret := "Stored encrypted and never shown."
 	if d.HasSecret {
-		secret += " Leave it empty to keep the one that is there."
+		secret += " Empty keeps the one that is there."
 	}
 	if page.Mail {
 		form.Name("srv", "address", "the mail server")
@@ -392,14 +410,14 @@ func (s *Server) destinationForm(w http.ResponseWriter, r *Request, status int, 
 		form.Name("url", "address", "the address")
 		form.Name("sec", "secret", "the secret")
 	}
-	page.Fields = fieldsOf(form, Field{ID: "name", Label: "Name", MaxLength: 100, Required: true, Autocomplete: "off"},
-		Field{ID: "url", Label: "Address", Type: "url", Hint: "HTTPS only. The address must lie in a network listed under notification_networks.", MaxLength: 2000, Plain: true, Required: true},
-		Field{ID: "sec", Label: "Secret", Type: "password", Hint: secret, Autocomplete: "new-password"},
-		Field{ID: "srv", Label: "Mail server", Plain: true, Required: true, MaxLength: 253}, Field{ID: "port", Label: "Port", Type: "number", Min: "1", Max: "65535", Required: true},
+	page.Fields = fieldsOf(form, Field{ID: "name", Label: "Name", InputClass: "mid2", MaxLength: 100, Required: true, Autocomplete: "off"},
+		Field{ID: "url", Label: "Address", Type: "url", InputClass: "mono", Hint: "HTTPS only. It must lie in a network listed under notification_networks.", MaxLength: 2000, Plain: true, Required: true},
+		Field{ID: "sec", Label: "Secret", Type: "password", InputClass: "mid2", Hint: secret, Autocomplete: "new-password"},
+		Field{ID: "srv", Label: "Mail server", Plain: true, Required: true, MaxLength: 253}, Field{ID: "port", Label: "Port", Type: "number", InputClass: "short", Min: "1", Max: "65535", Required: true},
 		Field{ID: "from", Label: "From", Type: "email", MaxLength: 254, Required: true}, Field{ID: "to", Label: "To", Hint: "Several addresses with a comma between them.", Required: true, Plain: true},
 		Field{ID: "usr", Label: "User name", Plain: true, Autocomplete: "off", MaxLength: 200}, Field{ID: "pw", Label: "Password", Type: "password", Hint: secret, Autocomplete: "new-password"},
 		Field{ID: "tls", Label: "Connection", Type: "select", Hint: "A connection without TLS is not possible.", Options: []Option{{Value: "start", Text: "TLS from the start"}, {Value: "starttls", Text: "STARTTLS"}}})
-	for _, k := range core.NoticeKinds() {
+	for _, k := range noticeKinds() {
 		id := eventID(k)
 		row := eventRow{ID: id, Text: noticeText(k)}
 		for _, o := range []Option{{Value: "", Text: "Not"}, {Value: "now", Text: onceText}, {Value: "daily", Text: dailyText}} {
@@ -431,10 +449,19 @@ func (s *Server) addMessages(r *Request, page *destinationPage) error {
 		ids = append(ids, x.ID)
 	}
 	page.Bar.place(ids, d.ID, "/settings/notifications/")
+	page.Bar.Here = core.Visible(d.Name, 60)
+	page.Sub = page.KindText + " to " + page.Where + "."
+	if !page.Mail {
+		page.Sub = "A webhook."
+	}
+	if !d.Enabled {
+		page.Sub += " Switched off."
+	}
+	page.Sub += " Added on " + longDay(d.CreatedAt) + " by " + core.Visible(d.CreatedBy.Public(), 60) + "."
 	since, here := r.Now.AddDate(0, 0, weekAgo), "/settings/notifications/"+d.ID
-	page.Period, page.Older = "in the last 7 days, the newest first", here+"?when=all"
+	page.Period, page.Older = "Messages of the last 7 days", here+"?when=all"
 	if q.Get("when") == "all" {
-		since, page.Period, page.Older = time.Time{}, "the newest first", ""
+		since, page.Period, page.Older = time.Time{}, "All messages, the newest first", ""
 	}
 	sent, err := s.deliveriesOf(r, d.ID, since)
 	if err != nil {
@@ -445,8 +472,22 @@ func (s *Server) addMessages(r *Request, page *destinationPage) error {
 	if strings.HasPrefix(page.Health.Error, "401") || strings.HasPrefix(page.Health.Error, "403") {
 		page.Hint = "The secret on the other side may have been changed."
 	}
+	if h := page.Health; d.Enabled && !h.Failing.IsZero() {
+		text := ""
+		if h.Error != "" {
+			text = "The last answer: " + core.Visible(h.Error, 300) + ". "
+		}
+		if text += page.Hint; h.Waiting > 0 {
+			next := "soon"
+			if h.Next.After(r.Now) {
+				next = "at " + h.Next.UTC().Format("15:04") + " UTC"
+			}
+			text = strings.TrimSpace(text) + " " + sentence(map[bool]string{true: "one message waits", false: inWords(h.Waiting) + " messages wait"}[h.Waiting == 1]) + ", the next try is " + next + "."
+		}
+		page.Failing = &Note{Icon: "alert", Lead: "This destination does not accept messages since " + moment(r.Now, h.Failing) + " UTC.", Text: strings.TrimSpace(text)}
+	}
 	form := NewForm(q)
-	page.State = form.Field(Field{ID: "dstate", Label: "State", Type: "select", Options: []Option{{Value: "", Text: "Any"}, {Value: string(core.DeliveryDelivered), Text: "Delivered"}, {Value: string(core.DeliveryPending), Text: "Waiting"}, {Value: string(core.DeliveryFailed), Text: "Given up"}}})
+	page.State = form.Field(Field{ID: "dstate", Label: "State", Type: "select", InputClass: "auto", Options: []Option{{Value: "", Text: "Any"}, {Value: string(core.DeliveryDelivered), Text: "Delivered"}, {Value: string(core.DeliveryPending), Text: "Waiting"}, {Value: string(core.DeliveryFailed), Text: "Given up"}}})
 	for _, x := range sent {
 		if want := q.Get("dstate"); want != "" && want != string(x.State) {
 			continue
@@ -458,7 +499,7 @@ func (s *Server) addMessages(r *Request, page *destinationPage) error {
 }
 
 func newSentRow(x core.Delivery) sentRow {
-	row := sentRow{Delivery: x, Event: noticeText(x.Notice.Kind), About: core.Visible(x.Notice.Subject, 200), Mark: Mark{Text: "Delivered", Icon: "check"}}
+	row := sentRow{Delivery: x, Event: noticeText(x.Notice.Kind), About: core.Visible(x.Notice.Subject, 200), Mark: Mark{Text: "Delivered", Icon: "check", Kind: "good"}}
 	if x.Notice.Kind == core.NoticeDestinationTest {
 		row.About = ""
 	}
@@ -664,62 +705,4 @@ func (s *Server) destinationResend(w http.ResponseWriter, r *Request) error {
 		return s.Done(w, r, to, Flash{Lead: "Nothing was sent.", Text: e.Message, Stop: true})
 	}
 	return s.Done(w, r, to, Flash{Lead: "The message is sent again.", Text: "Load the page again in a moment to see whether it arrived."})
-}
-
-// ---------- reports as a file ----------
-
-// filesPage is the data of pages/report-settings.html.
-type filesPage struct {
-	Form  *Form
-	Field Field
-}
-
-func (s *Server) reportDomains(r *Request, form *Form) (Field, error) {
-	if form == nil {
-		in, err := s.opts.Services.Reports.Settings(r.Context(), r.Principal)
-		if err != nil && !errors.Is(err, core.ErrNotImplemented) {
-			return Field{}, err
-		}
-		form = NewForm(url.Values{"dom": {strings.Join(in.AttachmentDomains, ", ")}})
-	}
-	form.Name("dom", "attachment_domains", "the domains")
-	return form.Field(Field{ID: "dom", Label: "Allowed domains", Plain: true, Hint: "A report lists open flaws. As a file in a mailbox it is outside of every control of this console. Leave this empty to allow links only."}), nil
-}
-
-func (s *Server) reportSettings(w http.ResponseWriter, r *Request) error {
-	return s.reportSettingsForm(w, r, http.StatusOK, nil)
-}
-
-func (s *Server) reportSettingsForm(w http.ResponseWriter, r *Request, status int, form *Form) error {
-	field, err := s.reportDomains(r, form)
-	if err != nil {
-		return err
-	}
-	if form == nil {
-		form = NewForm(nil)
-	}
-	return s.Render(w, r, status, "report-settings", titleOf(form, "Reports as a file"), filesPage{form, field})
-}
-
-func (s *Server) reportSettingsSave(w http.ResponseWriter, r *Request) error {
-	form, err := FormOf(r)
-	if err != nil {
-		return err
-	}
-	in := core.ReportSettings{AttachmentDomains: []string{}}
-	for _, d := range strings.FieldsFunc(strings.ToLower(form.Get("dom")), func(c rune) bool { return c == ',' || c == ';' || c == ' ' || c == '\n' || c == '\r' || c == '\t' }) {
-		in.AttachmentDomains = append(in.AttachmentDomains, strings.TrimPrefix(d, "@"))
-	}
-	err = s.opts.Services.Reports.SaveSettings(r.Context(), r.Principal, in)
-	if form.Refuse(err) {
-		return s.reportSettingsForm(w, r, http.StatusBadRequest, form)
-	}
-	if err != nil {
-		return err
-	}
-	f := Flash{Lead: "The changes are saved.", Text: "Reports can go as a file to " + strings.Join(in.AttachmentDomains, ", ") + "."}
-	if len(in.AttachmentDomains) == 0 {
-		f.Text = "Reports go out as a link only."
-	}
-	return s.Done(w, r, "/settings/notifications", f)
 }

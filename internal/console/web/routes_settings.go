@@ -47,6 +47,8 @@ func (s *Server) settingRoutes() []Route {
 		{Method: get, Pattern: "/settings/audit", Access: auditor, Handler: s.auditList},
 		{Method: get, Pattern: "/settings/audit/export", Access: auditor, Handler: s.auditExport},
 
+		{Method: get, Pattern: "/settings/about", Access: admin, Handler: s.about},
+
 		{Method: get, Pattern: "/settings/appearance", Access: admin, Handler: s.organisationLook},
 		{Method: post, Pattern: "/settings/appearance", Access: admin, Handler: s.organisationLookSet},
 		// The theme of a colour that is not stored yet, for the preview.

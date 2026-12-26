@@ -111,7 +111,7 @@ func (s users) EndSessions(ctx context.Context, p core.Principal, id, sessionID 
 	w, done := s.open(ctx)
 	defer done()
 	u, err := w.user(id)
-	if err = cmp.Or(p.Require(core.RoleAdmin, core.RoleAuditor), err); err != nil {
+	if err = cmp.Or(p.Require(core.RoleAdmin), err); err != nil {
 		return err
 	}
 	w.record(p, core.ActionUserEndSessions, "user", id, u.Name, nil)

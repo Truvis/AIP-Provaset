@@ -31,14 +31,15 @@ type auditPage struct {
 
 // auditDay is the entries of one day.
 type auditDay struct {
-	Head string
-	Rows []auditRow
+	Head, Sub string
+	Rows      []auditRow
 }
 
 // auditRow is one entry in words.
 type auditRow struct {
 	At                 time.Time
 	Who, From, What    string
+	Login              string
 	Object, ObjectHref string
 	Details            string
 	State              Mark
@@ -49,9 +50,22 @@ type auditRow struct {
 var auditObjects = map[string]string{
 	"machine": "/machines/", "user": "/settings/users/", "report": "/reports/", "report_template": "/reports/templates/", "report_plan": "/reports/plans/", "brand": "/reports/brands/",
 	"scan": "/scans/", "schedule": "/schedules/", "destination": "/settings/notifications/", "exception": "/exceptions/", "finding": "/findings/", "credential": "/credentials/", "discovery": "/discovery/",
+	"team": "/settings/teams/", "task": "/tasks/", "own_report": "/own-reports/",
 }
 
-func (s *Server) auditRow(e core.AuditEntry) auditRow {
+// mayFollow reports whether a link leads to a page that is built and that the
+// person may open.
+func (s *Server) mayFollow(p core.Principal, to string) bool {
+	u, err := url.Parse(to)
+	if err != nil {
+		return false
+	}
+	_, pattern := s.mux.Handler(&http.Request{Method: http.MethodGet, URL: u, Host: s.opts.PublicURL.Host})
+	_, pattern, _ = strings.Cut(pattern, " ")
+	return pattern != "" && s.mayOpen(p, pattern)
+}
+
+func (s *Server) auditRow(r *Request, e core.AuditEntry) auditRow {
 	x := auditRow{At: e.At, From: core.Visible(e.Address, 60), What: core.ActionLabel(e.Action), Object: core.Visible(e.Object.Name, 200), Details: auditDetails(e), State: Mark{Text: core.OutcomeLabel(e.Outcome), Icon: "check"}}
 	switch {
 	case e.By.ID == "":
@@ -61,7 +75,9 @@ func (s *Server) auditRow(e core.AuditEntry) auditRow {
 	case e.By.Kind == core.KindToken:
 		x.Who = "Token " + core.Visible(e.By.Name, 100)
 	default:
-		x.Who = core.Visible(e.By.Name, 100)
+		// The name in the console and not the one for the sign-in, which stands in
+		// the title of the cell and in the export.
+		x.Who, x.Login = core.Visible(cmp.Or(e.By.DisplayName, e.By.Name), 100), core.Visible(e.By.Name, 100)
 	}
 	if e.Outcome != core.OutcomeOK {
 		x.State.Icon, x.State.Kind = "alert", "attend"
@@ -81,6 +97,11 @@ func (s *Server) auditRow(e core.AuditEntry) auditRow {
 	}
 	if e.Object.Kind == "detection" && e.Object.ID != "" {
 		x.Object, x.ObjectHref = core.Visible(e.Object.ID, 100), "/detections/"+url.PathEscape(e.Object.ID)
+	}
+	// Only a link that the person may follow: an auditor reads the log and does not
+	// open the users.
+	if x.ObjectHref != "" && !s.mayFollow(r.Principal, x.ObjectHref) {
+		x.ObjectHref = ""
 	}
 	if x.ObjectHref != "" && x.Object == "" {
 		x.Object = "Open it"
@@ -237,13 +258,31 @@ func (s *Server) allUsers(r *Request) ([]core.User, error) {
 	})
 }
 
+// peopleOf are the people whose entries somebody can choose. An auditor may not
+// list the users. The people who can get work are what everybody may read, and
+// the entries of all others are found with the text field.
+func (s *Server) peopleOf(r *Request) ([]core.User, error) {
+	if r.Principal.Roles.Has(core.RoleAdmin) {
+		return s.allUsers(r)
+	}
+	list, err := s.opts.Services.Teams.Assignable(r.Context(), r.Principal)
+	if err != nil {
+		return nil, err
+	}
+	var out []core.User
+	for _, p := range list.People {
+		out = append(out, core.User{ID: p.ID, Name: p.Name, DisplayName: p.DisplayName})
+	}
+	return out, nil
+}
+
 func (s *Server) auditList(w http.ResponseWriter, r *Request) error {
 	if to, ok := clean(r, nil); ok {
 		SeeOther(w, r, to)
 		return nil
 	}
 	ctx, p, audit := r.Context(), r.Principal, s.opts.Services.Audit
-	users, err := s.allUsers(r)
+	users, err := s.peopleOf(r)
 	if err != nil {
 		return err
 	}
@@ -264,21 +303,21 @@ func (s *Server) auditList(w http.ResponseWriter, r *Request) error {
 	for _, e := range list.Items {
 		d := core.DayOf(e.At)
 		if n := len(page.Days); n == 0 || core.DayOf(page.Days[n-1].Rows[0].At) != d {
-			head := d.Time().Format("2 January")
+			head, sub := d.Time().Format("2 January"), "times in UTC"
 			switch days(r.Now, e.At) {
 			case 0:
-				head = "Today, " + head
+				head, sub = "Today", head+", times in UTC"
 			case -1:
-				head = "Yesterday, " + head
+				head, sub = "Yesterday", head+", times in UTC"
 			default:
 				if d.Time().Year() != r.Now.UTC().Year() {
 					head = longDay(d.Time())
 				}
 			}
-			page.Days = append(page.Days, auditDay{Head: head})
+			page.Days = append(page.Days, auditDay{Head: head, Sub: sub})
 		}
 		last := &page.Days[len(page.Days)-1]
-		last.Rows = append(last.Rows, s.auditRow(e))
+		last.Rows = append(last.Rows, s.auditRow(r, e))
 	}
 	if page.Total == 0 {
 		anyTime := q.filter
@@ -287,7 +326,7 @@ func (s *Server) auditList(w http.ResponseWriter, r *Request) error {
 		if err != nil {
 			return err
 		}
-		page.Empty = &Empty{Head: "Nothing in this time fits the filters.", Text: "The log has no other entry that fits either."}
+		page.Empty = &Empty{Icon: "audit", Head: "Nothing in this time fits the filters", Text: "The log has no other entry that fits either."}
 		if n > 0 {
 			page.Empty.Text = "At another time there " + map[bool]string{true: "is one entry", false: "are " + num(n) + " entries"}[n == 1] + " that " + map[bool]string{true: "fits", false: "fit"}[n == 1] + "."
 			page.Empty.Actions = append(page.Empty.Actions, Button{Href: address("/settings/audit", with(q.url, "when", "any", "since", "", "until", "")), Text: "The same, any time (" + num(n) + ")"})
@@ -301,17 +340,17 @@ func (s *Server) auditFilters(q auditQuery, users []core.User) FilterForm {
 	form := NewForm(q.url)
 	who := []Option{{Value: "", Text: "Anyone"}}
 	for _, u := range users {
-		who = append(who, Option{Value: u.Name, Text: u.Name})
+		who = append(who, Option{Value: u.Name, Text: core.Visible(cmp.Or(u.DisplayName, u.Name), core.MaxDisplayName)})
 	}
 	who = append(who, Option{Value: string(core.AuditByToken), Text: "A token"}, Option{Value: string(core.AuditBySystem), Text: brand.Name + " itself"}, Option{Value: string(core.AuditByNobody), Text: "Nobody signed in"})
 	areas := []Option{{Value: "", Text: "Any"}}
 	for _, a := range core.AuditAreas() {
 		areas = append(areas, Option{Value: string(a), Text: a.Label()})
 	}
-	out := FilterForm{Action: "/settings/audit", Label: "Object", Says: "Filter the log", Text: q.url.Get("q"), Hint: "Machine, user, report", WiderText: "Two days, address", Clear: "/settings/audit",
-		Fields: []Field{form.Field(Field{ID: "who", Label: "Who", Type: "select", Options: who}), form.Field(Field{ID: "area", Label: "Area", Type: "select", Options: areas}),
-			form.Field(Field{ID: "out", Label: "Result", Type: "select", Options: []Option{{Value: "", Text: "Any"}, {Value: "ok", Text: "Done"}, {Value: "denied", Text: "Refused"}, {Value: "failed", Text: "Failed"}}}),
-			form.Field(Field{ID: "when", Label: "Time", Type: "select", Options: slices.Clone(auditTimes)})},
+	out := FilterForm{Action: "/settings/audit", Label: "Object", Says: "Filter the log", Text: q.url.Get("q"), Hint: "Machine, user, report", Clear: "/settings/audit",
+		Fields: []Field{form.Field(Field{ID: "who", Label: "Who", Type: "select", InputClass: "auto", Options: who}), form.Field(Field{ID: "area", Label: "Area", Type: "select", InputClass: "auto", Options: areas}),
+			form.Field(Field{ID: "out", Label: "Result", Type: "select", InputClass: "auto", Options: []Option{{Value: "", Text: "Any"}, {Value: "ok", Text: "Done"}, {Value: "denied", Text: "Refused"}, {Value: "failed", Text: "Failed"}}}),
+			form.Field(Field{ID: "when", Label: "Time", Type: "select", InputClass: "auto", Options: slices.Clone(auditTimes)})},
 		Wider: []Field{form.Field(Field{ID: "since", Label: "From", Type: "date"}), form.Field(Field{ID: "until", Label: "To", Type: "date"}), form.Field(Field{ID: "ip", Label: "Address", Placeholder: "10.10.4.9"})}}
 	token := func(name, text string) {
 		without := with(q.url, name, "")
@@ -344,7 +383,7 @@ func (s *Server) auditFilters(q auditQuery, users []core.User) FilterForm {
 // auditExport streams the entries that a filter leaves. The export becomes an
 // entry itself.
 func (s *Server) auditExport(w http.ResponseWriter, r *Request) error {
-	users, err := s.allUsers(r)
+	users, err := s.peopleOf(r)
 	if err != nil {
 		return err
 	}

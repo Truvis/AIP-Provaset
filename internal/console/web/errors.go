@@ -267,6 +267,7 @@ var places = map[string]string{
 	"/discovery": "the search for machines", "/scans": "the scans", "/scans/new": "the form for a new scan", "/stop": "the stop of everything", "/schedules": "the schedules", "/reports": "the reports", "/reports/new": "the form for a new report", "/reports/plans": "the planned reports", "/reports/templates": "the templates", "/reports/brands": "the brands",
 	"/detections": "the detections", "/review": "the reviews", "/settings/users": "the users", "/settings/tokens": "the API tokens", "/credentials": "the SSH keys", "/settings/content": "the detection content",
 	"/settings/due-dates": "the due dates", "/settings/notifications": "the notifications", "/settings/reports": "the settings for reports", "/settings/audit": "the audit log",
+	"/settings/teams": "the teams", "/settings/walls": "the wall screens", "/settings/appearance": "the look of the organisation", "/settings/about": "the page about the console", "/own-reports": "the own reports", "/own-reports/new": "the form for a new link", "/own-reports/import": "the import of links",
 }
 
 // placeOf names the part of the console that a path belongs to, "" for one

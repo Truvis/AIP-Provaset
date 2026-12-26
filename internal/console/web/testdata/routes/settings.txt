@@ -27,6 +27,7 @@ POST   /settings/notifications/{id}/resend           admin
 POST   /settings/notifications/{id}/delete           admin
 GET    /settings/audit                               admin or auditor
 GET    /settings/audit/export                        admin or auditor
+GET    /settings/about                               admin
 GET    /settings/appearance                          admin
 POST   /settings/appearance                          admin
 GET    /settings/appearance/colour/{file}            admin

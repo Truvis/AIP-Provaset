@@ -175,10 +175,10 @@ type wallPage struct {
 	// Unseen is set before the first scan: a zero would look like good news.
 	// None is set without a machine.
 	Unseen, None bool
-	Rows   []wallFigure
-	Groups []wallGroup
-	Few    bool
-	Key    []TickKey
+	Rows         []wallFigure
+	Groups       []wallGroup
+	Few          bool
+	Key          []TickKey
 	// The right side. First and Events are there only with names.
 	First  []wallFirst
 	Events []wallEvent

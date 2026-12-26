@@ -93,6 +93,8 @@ type Server struct {
 	routes    []Route
 	mux       *http.ServeMux
 	handler   http.Handler
+	// started is when the console began, for the page about it.
+	started time.Time
 }
 
 // New checks the route table, parses the templates and builds the router. Any
@@ -116,7 +118,7 @@ func New(opts Options) (*Server, error) {
 	if opts.Health == nil {
 		opts.Health = func(context.Context) error { return nil }
 	}
-	s := &Server{opts: opts, log: opts.Log, now: opts.Now, hosts: map[string]bool{}, mux: http.NewServeMux()}
+	s := &Server{opts: opts, log: opts.Log, now: opts.Now, started: opts.Now(), hosts: map[string]bool{}, mux: http.NewServeMux()}
 	for _, h := range append([]string{opts.PublicURL.Host}, opts.Aliases...) {
 		s.hosts[s.canonicalHost(h, true)] = true
 	}

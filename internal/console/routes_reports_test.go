@@ -125,7 +125,7 @@ func reportsAndMessages(t *testing.T, c *client, machine, schedule string) {
 	customReport(t, c, machine, id, ready)
 	mail := c.page("/settings/reports")
 	mail.submit("/settings/reports", url.Values{"dom": {"not a domain"}}, 400, "").has("Nothing was changed", "is no mail domain")
-	mail.submit("/settings/reports", url.Values{"dom": {"example.com\nexample.org"}}, 303, "/settings/notifications").follow("Reports can go as a file to example.com, example.org")
+	mail.submit("/settings/reports", url.Values{"dom": {"example.com\nexample.org"}}, 303, "/settings/reports").follow("Reports can go as a file to example.com, example.org")
 
 	// Messages.
 	hook := httptest.NewTLSServer(http.NotFoundHandler())

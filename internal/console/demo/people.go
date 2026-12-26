@@ -644,7 +644,7 @@ func (w *World) entries(f core.AuditFilter) []core.AuditEntry {
 func (s audit) List(ctx context.Context, p core.Principal, f core.AuditFilter, pg core.Page) (core.List[core.AuditEntry], error) {
 	w, done := s.open(ctx)
 	defer done()
-	if err := p.Require(core.RoleAdmin); err != nil {
+	if err := p.Require(core.RoleAdmin, core.RoleAuditor); err != nil {
 		return core.List[core.AuditEntry]{}, err
 	}
 	return page("audit", w.entries(f), pg)
@@ -653,7 +653,7 @@ func (s audit) List(ctx context.Context, p core.Principal, f core.AuditFilter, p
 func (s audit) Export(ctx context.Context, p core.Principal, f core.AuditFilter, out io.Writer) error {
 	w, done := s.open(ctx)
 	defer done()
-	if err := p.Require(core.RoleAdmin); err != nil {
+	if err := p.Require(core.RoleAdmin, core.RoleAuditor); err != nil {
 		return err
 	}
 	c := csv.NewWriter(out)

@@ -1,6 +1,6 @@
 {{define "content"}}{{template "flash" .Flash}}{{with .Data}}
-<header class="ph"><div><h1>The token {{.Name}} was made.</h1><p class="sub">Copy it into the program now. The console keeps only a hash and cannot show it again.</p></div></header>
-<section class="p"><header class="p-h"><h2>Token</h2></header>{{template "cmd" .Text}}</section>
-<section class="p"><header class="p-h"><h2>Try it</h2></header>{{template "cmd" .Try}}<p class="q">The answer is JSON, at most 200 findings a page. <span class="mono">docs/openapi.yaml</span> describes every address.</p></section>
-<section class="p"><header class="p-h"><h2>What it may do</h2></header><dl class="kv"><div><dt>Role</dt><dd>{{.Role}}</dd></div><div><dt>Ends</dt><dd>{{longday .Token.ExpiresAt}}</dd></div><div><dt>Made by</dt><dd>{{.Token.UserName}}, {{moment $.Now .Token.CreatedAt}} UTC</dd></div></dl><div class="acts gap3"><a class="btn main" href="/settings/tokens">Done, back to the tokens</a></div></section>
+<header class="ph"><div><nav class="crumb" aria-label="Position"><a href="/settings/tokens">API tokens</a>{{template "i-next"}}<span>New</span></nav><h1>The token {{.Name}} was made</h1><p class="sub">Copy it into the program now. The console keeps only a hash and cannot show it again.</p></div><div class="acts"><a class="btn main" href="/settings/tokens">Done, back to the tokens</a></div></header>
+<section class="p"><header class="p-h">{{template "i-code"}}<h2>Token</h2></header>{{template "cmd" .Text}}</section>
+<section class="p"><header class="p-h">{{template "i-terminal"}}<h2>Try it</h2></header>{{template "cmd" .Try}}<p class="q sm gap3">The answer is JSON, at most 200 findings a page. The file <span class="mono">docs/openapi.yaml</span> describes every address.</p></section>
+<section class="p"><header class="p-h">{{template "i-user"}}<h2>What it may do</h2></header><dl class="kv"><div><dt>Role</dt><dd>{{.Role}}</dd></div><div><dt>Ends</dt><dd>{{longday .Token.ExpiresAt}}</dd></div><div><dt>Made by</dt><dd>{{.Token.UserName}}, {{moment $.Now .Token.CreatedAt}} UTC</dd></div></dl></section>
 {{end}}{{end}}

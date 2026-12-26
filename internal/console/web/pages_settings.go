@@ -203,6 +203,9 @@ type duePage struct {
 	History []policyRow
 	// Other are rules of the policy in force that this form cannot show.
 	Other []string
+	// Late is how many exposed findings are past their date now, "" when nobody
+	// counted.
+	Late string
 }
 
 // dueRow is one priority in the matrix, dueCell one kind of machine.
@@ -246,7 +249,7 @@ var dueRules = []struct {
 }{{"kev", "Used in attacks", ""}, {"critical", "Critical", model.LevelCritical}, {"high", "High", model.LevelHigh}, {"medium", "Medium", model.LevelMedium}, {"low", "Low", model.LevelLow}}
 
 var dueMachines = []struct{ id, short, label, suffix string }{
-	{"all", "Every machine", "every machine", ""}, {"imp", "Important", "important machines", ", important machine"}, {"net", "Internet", "reachable from the internet", ", reachable from the internet"}}
+	{"all", "Every machine", "every machine", ""}, {"imp", "Important machines", "important machines", ", important machine"}, {"net", "On the internet", "reachable from the internet", ", reachable from the internet"}}
 
 // dueRule is one field of the matrix as a rule. It holds for exposed findings
 // alone, also for those that are exposed by version.
@@ -370,6 +373,16 @@ func (s *Server) duePage(w http.ResponseWriter, r *Request, status int, form *Fo
 	}
 	if preview != nil {
 		page.Preview = newDuePreview(r.Now, *preview)
+	} else if !page.Off {
+		n, err := s.opts.Services.Findings.Total(ctx, p, core.FindingFilter{States: openStates()[:1], Verdicts: []model.Verdict{model.VerdictExposed, core.ExposedByVersion}, Overdue: true})
+		if err != nil {
+			return err
+		}
+		page.Late = num(n.N)
+		if n.More {
+			page.Late = "More than " + page.Late
+		}
+		page.Late += map[bool]string{true: " is", false: " are"}[n.N == 1 && !n.More] + " late today."
 	}
 	history, err := targets.History(ctx, p, core.Page{Limit: 20})
 	if err != nil {
@@ -390,8 +403,8 @@ func newDuePreview(now time.Time, x core.TargetPreview) *duePreview {
 			parts = append(parts, count(c.n, "finding", "findings")+" would "+c.text)
 		}
 	}
-	if out.Lead = "Not saved yet. These numbers change no date."; len(parts) > 0 {
-		out.Lead = "Not saved yet. " + strings.Join(parts, ", ") + "."
+	if out.Lead = "These numbers change no date"; len(parts) > 0 {
+		out.Lead = strings.Join(parts, ", ")
 	}
 	out.Text = "Late today: " + num(x.OverdueNow) + ". With these rules: " + num(x.OverdueThen) + ". Dates that people set by hand stay."
 	for _, e := range x.Examples {
@@ -419,7 +432,7 @@ func policyRows(now time.Time, list []core.TargetPolicy, whole bool) []policyRow
 		for row, r := range dueRules {
 			d := policyDays{Name: r.name}
 			if v := values.Get(dueID(row, 0)); v != "" && !p.Off {
-				d.Text = v + " days"
+				d.Text = v
 				var more []string
 				for column := 1; column < len(dueMachines); column++ {
 					if v := values.Get(dueID(row, column)); v != "" {

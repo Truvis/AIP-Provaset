@@ -317,7 +317,7 @@ func TestRolesOfSection5(t *testing.T) {
 		// webhook destinations, the audit log, settings.
 		adminOnly := changes && begins(page, "/credentials") || page == "/credentials/new" || page == "/credentials/import" || begins(page, "/settings/users", "/settings/tokens", "/settings/notifications", "/settings/reports", "/settings/due-dates") ||
 			changes && begins(page, "/targets", "/teams", "/appearance/organisation") || page == "/host-keys/{id}/approve-changed" ||
-			begins(page, "/settings/teams", "/settings/walls", "/settings/appearance", "/appearance/colour") || changes && page == "/intel-links/settings" ||
+			begins(page, "/settings/teams", "/settings/walls", "/settings/appearance", "/settings/about", "/appearance/colour") || changes && page == "/intel-links/settings" ||
 			r.Method == remove && page == "/comments/{id}" || page == "/comments/{id}/remove"
 		if adminOnly != (access == "admin") {
 			t.Errorf("%s needs %s", r.name(), access)

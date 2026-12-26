@@ -2,6 +2,7 @@ package web
 
 import (
 	"cmp"
+	"errors"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -20,6 +21,9 @@ type accountPage struct {
 	Fields map[string]Field
 	User   core.User
 	Roles  string
+	// Teams are those of the person, each with its machines, or its page for an
+	// admin.
+	Teams []Pair
 	// Sessions are where the person is signed in.
 	Sessions []sessionRow
 	// Must is what has to be done before anything else: "password" or "totp".
@@ -108,9 +112,9 @@ func (s *Server) accountForm(w http.ResponseWriter, r *Request, status int, form
 	form.Name("new", "new", "the new password")
 	form.Name("rep", "again", "the repeated password")
 	page := accountPage{Form: form, Must: p.Pending, Limits: s.sessionLimits(), Fields: fieldsOf(form,
-		Field{ID: "old", Label: "Password now", Type: "password", Autocomplete: "current-password", Required: true},
-		Field{ID: "new", Label: "New password", Type: "password", Hint: passwordHint, Autocomplete: "new-password", MinLength: 12, Required: true},
-		Field{ID: "rep", Label: "New password again", Type: "password", Autocomplete: "new-password", MinLength: 12, Required: true})}
+		Field{ID: "old", Label: "Password now", Type: "password", InputClass: "mid2", Autocomplete: "current-password", Required: true},
+		Field{ID: "new", Label: "New password", Type: "password", InputClass: "mid2", Hint: passwordHint, Autocomplete: "new-password", MinLength: 12, Required: true},
+		Field{ID: "rep", Label: "New password again", Type: "password", InputClass: "mid2", Autocomplete: "new-password", MinLength: 12, Required: true})}
 	account, err := auth.Account(ctx, p)
 	if err != nil {
 		return err
@@ -128,6 +132,17 @@ func (s *Server) accountForm(w http.ResponseWriter, r *Request, status int, form
 			return err
 		}
 		page.Sessions = sessionRows(list)
+		teams, err := s.opts.Services.Teams.Mine(ctx, p)
+		if err != nil && !errors.Is(err, core.ErrNotImplemented) {
+			return err
+		}
+		for _, t := range teams {
+			x := Pair{Text: core.Visible(t.Name, core.MaxTeamName)}
+			if s.mayOpen(p, "/settings/teams/{id}") {
+				x.Href = "/settings/teams/" + t.ID
+			}
+			page.Teams = append(page.Teams, x)
+		}
 	}
 	return s.Render(w, r, status, "account", titleOf(form, title), page)
 }
@@ -254,22 +269,22 @@ func (s *Server) totpConfirm(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
-	return s.showCodes(w, r, codes, "The one-time code is on. Save these ten codes.")
+	return s.showCodes(w, r, codes, "Save these ten codes", "The one-time code is on. Each of these signs you in once when you do not have your phone. They are shown only now.")
 }
 
 // codesPage is the data of pages/account-recovery.html. The codes are on this
 // one answer and nowhere else.
 type codesPage struct {
-	Title string
-	Codes []string
+	Title, Text string
+	Codes       []string
 }
 
 func (codesPage) Place() string { return "/account" }
 
-func (s *Server) showCodes(w http.ResponseWriter, r *Request, codes []string, title string) error {
+func (s *Server) showCodes(w http.ResponseWriter, r *Request, codes []string, title, text string) error {
 	// Whoever had to set codes up first is free to go on now.
 	r.Principal.Pending = core.PendingNothing
-	return s.Render(w, r, http.StatusOK, "account-recovery", "Recovery codes", codesPage{title, codes})
+	return s.Render(w, r, http.StatusOK, "account-recovery", "Recovery codes", codesPage{title, text, codes})
 }
 
 func (s *Server) recoveryCodesNew(w http.ResponseWriter, r *Request) error {
@@ -277,7 +292,7 @@ func (s *Server) recoveryCodesNew(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
-	return s.showCodes(w, r, codes, "These ten codes are new. Save them.")
+	return s.showCodes(w, r, codes, "Save these ten codes", "They are new, and the old ones do not work any more. Each signs you in once when you do not have your phone. They are shown only now.")
 }
 
 var recoveryForm = regexp.MustCompile(`^[a-z0-9-]{6,30}$`)

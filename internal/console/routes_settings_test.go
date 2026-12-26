@@ -73,6 +73,8 @@ func settingsAndPeople(t *testing.T, c *client) {
 	teams(c)
 	looks(c)
 	ownReports(c)
+	auditor(c)
+	c.page("/settings/about", "Answers in", "Runs since", "Good until")
 
 	// Another person, who signs in with a one-time password.
 	fresh := c.page("/settings/users/new")
@@ -91,7 +93,7 @@ func settingsAndPeople(t *testing.T, c *client) {
 	in := other.page("/login?next=" + url.QueryEscape("/review"))
 	in.submit("/login", url.Values{"name": {"rob"}, "pw": {"wrong"}}, 401, "").has("The user name or the password is wrong")
 	time.Sleep(1100 * time.Millisecond) // the wait after a wrong password
-	in.submit("/login", url.Values{"name": {"rob"}, "pw": {first}}, 303, "/account").follow("Choose a password of your own", "It works once")
+	in.submit("/login", url.Values{"name": {"rob"}, "pw": {first}}, 303, "/account").follow("Choose your own password", "with a one-time password")
 	if a := other.send("GET", "/review", "", nil); a.status == 200 || !strings.Contains(a.text+a.header.Get("Location"), "password") && a.header.Get("Location") != "/account" {
 		t.Errorf("before the new password: %d to %q %s", a.status, a.header.Get("Location"), a.main())
 	}
@@ -200,7 +202,7 @@ func settingsAndPeople(t *testing.T, c *client) {
 
 	// The audit log knows about it, and has no secret.
 	c.page("/settings/audit?area=settings&out=ok&when=any", "Revoked a token Pipeline")
-	c.page("/settings/audit?q=nothing-like-this", "0 entries match")
+	c.page("/settings/audit?q=nothing-like-this", "Nothing in this time fits the filters")
 	c.page("/settings/audit?when=two&since=" + time.Now().UTC().Format(time.DateOnly) + "&until=" + time.Now().UTC().Format(time.DateOnly))
 	a := c.send("GET", "/settings/audit/export", "", nil)
 	if a.status != 200 || bytes.Count(a.body, []byte("\n")) < 50 {
@@ -277,4 +279,22 @@ func ownReports(c *client) {
 	c.page("/own-reports/import", "Import links").submit("/own-reports/import", url.Values{"lines": {csv}}, 200, "").has("1 line: 1 new, 0 changed, 0 refused").
 		submit("/own-reports/import", url.Values{"lines": {csv}, "do": {"store"}}, 303, "/own-reports").follow("1 link is stored", "Build rules")
 	c.page("/own-reports/"+id).submit("/own-reports/"+id+"/delete", nil, 303, "/own-reports").follow("The link is deleted")
+}
+
+// auditor: somebody who reads the audit log and may list no users.
+func auditor(c *client) {
+	made := c.page("/settings/users/new").submit("/settings/users", url.Values{"name": {"eve"}, "dn": {"E. Audit"}, "role": {"auditor"}}, 200, "").has("E. Audit was added")
+	first := made.find(`>([a-z]{4}-[a-z]{4}-[0-9]{4}-[a-z]{4}-[a-z]{4})<`)
+	eve := &client{t: c.t, r: c.r, cookies: map[string]string{}, tracker: c.tracker}
+	eve.page("/login").submit("/login", url.Values{"name": {"eve"}, "pw": {first}}, 303, "/account")
+	eve.page("/account").submit("/account/password", url.Values{"new": {"nine quiet foxes"}, "rep": {"nine quiet foxes"}}, 303, "/")
+	eve.page("/settings/audit?when=any", "Added a user", "E. Audit")
+	if a := eve.send("GET", "/settings/audit/export?format=csv&when=any", "", nil); a.status != 200 {
+		c.t.Errorf("the export for an auditor: %d %.200s", a.status, a.body)
+	}
+	if a := eve.send("GET", "/settings/users", "", nil); a.status != 403 {
+		c.t.Errorf("an auditor lists the users: %d", a.status)
+	}
+	user := c.page("/settings/users").find(`"(/settings/users/[a-z2-7]{26})">E[.] Audit<`)
+	c.page(user).submit(user+"/delete", nil, 303, "/settings/users")
 }

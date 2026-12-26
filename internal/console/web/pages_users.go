@@ -58,7 +58,7 @@ type usersPage struct {
 	Users []userRow
 	Pager Pager
 	Codes string
-	May   []mayRow
+	Roles []Pair
 }
 
 type userRow struct {
@@ -70,51 +70,31 @@ type userRow struct {
 	State    Mark
 }
 
-// mayRow says who may do something, in the order of core.AllRoles.
-type mayRow struct {
-	What string
-	Yes  []bool
+// roleSays are the roles in the order of a form, with what each may do.
+var roleSays = []struct {
+	role core.Role
+	text string
+}{
+	{core.RoleViewer, "Reads everything but settings and commands. Pins, watches, asks a team for a date"},
+	{core.RoleContributor, "Also works on tasks and comments of the own teams. No scans, no settings"},
+	{core.RoleOperator, "Also adds machines, scans, makes reports, accepts risks"},
+	{core.RoleAuditor, "Reads everything and the audit log. Changes nothing"},
+	{core.RoleReviewer, "Reads detections before release and approves them"},
+	{core.RoleAdmin, "All of an operator, and users, keys, changed host keys, destinations, the audit log. Not the review"},
 }
 
-// may holds the sentences of CONSOLE.md section 5. Who may do what is read
-// from the route table: each line names a route that stands for it.
-var may = []struct{ what, route string }{
-	{"Read findings, machines, scans, reports and detections", "GET /findings"},
-	{"Export findings", "GET /findings/export"},
-	{"Add machines, scan, plan reports, accept risks", "POST /machines"},
-	{"Approve the first host key of a machine", "POST /host-keys/approve"},
-	{"Approve a changed host key", "POST /host-keys/{id}/approve-changed"},
-	{"SSH keys, users, tokens, destinations", "POST /settings/users"},
-	{"Read the audit log", "GET /settings/audit"},
-	{"Approve a detection", "POST /review/{id}"},
-}
-
-func (s *Server) mayTable() []mayRow {
-	var out []mayRow
-	for _, x := range may {
-		i := slices.IndexFunc(s.routes, func(r Route) bool { return r.name() == x.route })
-		if i < 0 {
-			continue
-		}
-		row := mayRow{What: x.what}
-		for _, role := range core.AllRoles() {
-			row.Yes = append(row.Yes, core.Roles{role}.HasAny(s.routes[i].Access.roles...))
-		}
-		out = append(out, row)
-	}
-	return out
-}
-
+// stateOfUser is a word for the list. Attend is for somebody who cannot sign in
+// as usual.
 func stateOfUser(u core.User) Mark {
 	switch {
 	case u.Disabled:
-		return Mark{Text: "Disabled", Icon: "close", Kind: "off"}
-	case u.LastLoginAt.IsZero():
-		return Mark{Text: "Has not signed in yet", Icon: "clock", Kind: "off"}
+		return Mark{Text: "Disabled", Kind: "attend"}
 	case u.MustChangePassword:
-		return Mark{Text: "Has a one-time password", Icon: "clock", Kind: "off"}
+		return Mark{Text: "Has to choose a password", Kind: "attend"}
+	case u.LastLoginAt.IsZero():
+		return Mark{Text: "Has not signed in yet"}
 	}
-	return Mark{Text: "Active", Icon: "check"}
+	return Mark{Text: "Active"}
 }
 
 func (s *Server) userList(w http.ResponseWriter, r *Request) error {
@@ -127,7 +107,10 @@ func (s *Server) userList(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
-	page := usersPage{Pager: newPager(r, len(list.Items), list.Next, count(len(all), "user", "users")), May: s.mayTable()}
+	page := usersPage{Pager: newPager(r, len(list.Items), list.Next, count(len(all), "user", "users"))}
+	for _, x := range roleSays {
+		page.Roles = append(page.Roles, Pair{Name: sentence(string(x.role)), Text: x.text})
+	}
 	for _, u := range list.Items {
 		row := userRow{User: u, Href: "/settings/users/" + u.ID, Roles: roleNames(u.Roles), State: stateOfUser(u)}
 		if !u.Disabled {
@@ -139,23 +122,30 @@ func (s *Server) userList(w http.ResponseWriter, r *Request) error {
 		}
 		page.Users = append(page.Users, row)
 	}
-	can, admins, codes := 0, 0, 0
+	can, admins, off, codes := 0, 0, 0, 0
 	var without []string
 	for _, u := range all {
+		if u.Roles.Has(core.RoleAdmin) {
+			admins++
+			if u.Disabled {
+				off++
+			}
+		}
 		if u.Disabled {
 			continue
 		}
 		can++
-		if u.Roles.Has(core.RoleAdmin) {
-			admins++
-		}
 		if u.TOTPEnabled {
 			codes++
 		} else if u.Roles.HasAny(core.RoleOperator, core.RoleAdmin) {
 			without = append(without, core.Visible(u.DisplayName, 60))
 		}
 	}
-	page.Lead = count(len(all), "person", "people") + ", " + num(can) + " can sign in. " + num(admins) + " of them " + map[bool]string{true: "is an admin.", false: "are admins."}[admins == 1]
+	page.Lead = count(len(all), "person", "people") + ", " + num(can) + " can sign in. " + sentence(map[bool]string{true: "one", false: inWords(admins)}[admins == 1]) + " of them " + map[bool]string{true: "is an admin", false: "are admins"}[admins == 1]
+	if off > 0 {
+		page.Lead += ", " + map[bool]string{true: "one of these is", false: inWords(off) + " of these are"}[off == 1] + " disabled"
+	}
+	page.Lead += "."
 	page.Codes = num(codes) + " of " + count(can, "person", "people") + " who can sign in " + map[bool]string{true: "protects", false: "protect"}[codes == 1] + " it with a one-time code."
 	switch {
 	case s.opts.RequireTOTP:
@@ -179,17 +169,9 @@ func andMore(names []string, most int) string {
 
 // roleChoices are the boxes of a form with the roles.
 func roleChoices(form *Form) []Choice {
-	texts := map[core.Role][2]string{
-		core.RoleViewer:      {"Viewer", "Reads everything but settings. Exports findings and opens reports."},
-		core.RoleContributor: {"Contributor", "Also works on tasks and comments of the own teams. For the people who install updates."},
-		core.RoleOperator:    {"Operator", "Also adds machines, scans, makes reports and accepts risks."},
-		core.RoleAuditor:     {"Auditor", "A viewer who also reads the audit log. For somebody who checks and changes nothing."},
-		core.RoleReviewer:    {"Reviewer", "Also reads detections before release and approves them. For the side that writes content."},
-		core.RoleAdmin:       {"Admin", "All of an operator, and users, keys, changed host keys, destinations and the audit log. Not the review."},
-	}
 	var out []Choice
-	for _, r := range core.AllRoles() {
-		c := form.Choice("role", string(r), texts[r][0], texts[r][1], false)
+	for _, x := range roleSays {
+		c := form.Choice("role", string(x.role), sentence(string(x.role)), x.text, false)
 		c.Many = true
 		out = append(out, c)
 	}
@@ -203,6 +185,8 @@ type userFormPage struct {
 	Roles  []Choice
 	// RolesError stands above the roles.
 	RolesError string
+	// Teams are the teams that the person can join at once.
+	Teams []Choice
 }
 
 func (s *Server) userNew(w http.ResponseWriter, r *Request) error {
@@ -215,9 +199,17 @@ func (s *Server) userNewForm(w http.ResponseWriter, r *Request, status int, form
 	form.Name("name", "name", "the sign-in name")
 	form.Name("dn", "display_name", "the name in reports")
 	form.Name("roles", "roles", "the roles")
-	return s.Render(w, r, status, "user-new", titleOf(form, "Add a user"), userFormPage{Form: form, Roles: roleChoices(form), RolesError: form.Error("roles"), Fields: fieldsOf(form,
+	teams, err := s.opts.Services.Teams.List(r.Context(), r.Principal)
+	if err != nil {
+		return err
+	}
+	var options []Option
+	for _, t := range teams {
+		options = append(options, Option{Value: t.ID, Text: core.Visible(t.Name, core.MaxTeamName)})
+	}
+	return s.Render(w, r, status, "user-new", titleOf(form, "Add a user"), userFormPage{Form: form, Roles: roleChoices(form), RolesError: form.Error("roles"), Teams: boxes(form, "team", options), Fields: fieldsOf(form,
 		Field{ID: "name", Label: "Sign-in name", Hint: "Letters, digits and . _ - @. It cannot be changed later.", MaxLength: core.MaxUserName, Plain: true, Required: true, Autocomplete: "off"},
-		Field{ID: "dn", Label: reportName, Hint: "For example D. Park.", MaxLength: core.MaxDisplayName, Required: true, Autocomplete: "off"})})
+		Field{ID: "dn", Label: "Name in reports", Hint: "Shown in the history and in reports, for example D. Park.", MaxLength: core.MaxDisplayName, Required: true, Autocomplete: "off"})})
 }
 
 // oncePage is the data of pages/user-password.html: a one-time password, on
@@ -229,6 +221,9 @@ type oncePage struct {
 	Password Command
 	Until    time.Time
 	New      bool
+	// Teams are those that the person is in now, Missed a sentence about a team
+	// that could not be changed.
+	Teams, Missed string
 }
 
 func (oncePage) Place() string { return "/settings/users" }
@@ -251,7 +246,36 @@ func (s *Server) userCreate(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
-	return s.showPassword(w, r, u, password, true)
+	teams, missed := s.joinTeams(r, u, form.Values["team"])
+	return s.showPassword(w, r, u, password, true, teams, missed)
+}
+
+// joinTeams takes a new person into teams. The account is there already, so what
+// does not work is said and stops nothing.
+func (s *Server) joinTeams(r *Request, u core.User, ids []string) (joined, missed string) {
+	var in, out []string
+	for _, id := range ids {
+		t, err := s.opts.Services.Teams.Get(r.Context(), r.Principal, id)
+		if err != nil {
+			out = append(out, "a team that is gone")
+			continue
+		}
+		members := []string{u.ID}
+		for _, p := range t.Members {
+			members = append(members, p.ID)
+		}
+		name := core.Visible(t.Name, core.MaxTeamName)
+		if _, err := s.opts.Services.Teams.Update(r.Context(), r.Principal, t.ID, core.TeamInput{Name: t.Name, Members: members, Owners: t.Owners, Tags: t.Tags, Destination: t.Destination}); err != nil {
+			s.log.Error("a new user was not taken into a team", "request", r.ID, "team", t.ID, "error", err)
+			out = append(out, name)
+			continue
+		}
+		in = append(in, name)
+	}
+	if len(out) > 0 {
+		missed = "The person was not taken into " + joinWords(out) + ". Do that on the page of the team."
+	}
+	return joinWords(in), missed
 }
 
 // taken turns a conflict into a problem of the field that has the conflict: a
@@ -263,12 +287,12 @@ func taken(err error, field string) error {
 	return err
 }
 
-func (s *Server) showPassword(w http.ResponseWriter, r *Request, u core.User, password string, isNew bool) error {
+func (s *Server) showPassword(w http.ResponseWriter, r *Request, u core.User, password string, isNew bool, teams, missed string) error {
 	name := core.Visible(u.DisplayName, core.MaxDisplayName)
-	page := oncePage{Title: name + " was added.", User: u, Roles: roleNames(u.Roles), Password: newCommand(password), Until: r.Now.Add(core.OneTimePasswordLife), New: isNew}
+	page := oncePage{Title: name + " was added", Teams: teams, Missed: missed, User: u, Roles: roleNames(u.Roles), Password: newCommand(password), Until: r.Now.Add(core.OneTimePasswordLife), New: isNew}
 	title := "User added"
 	if !isNew {
-		page.Title, title = name+" has a new password.", "One-time password"
+		page.Title, title = name+" has a new password", "One-time password"
 	}
 	return s.Render(w, r, http.StatusOK, "user-password", title, page)
 }
@@ -283,11 +307,31 @@ type userPage struct {
 	Roles    []Choice
 	Sessions []sessionRow
 	Limits   string
-	Lately   []auditRow
-	Tokens   []string
+	Lately   []whenRow
+	Tokens   string
 	Self     bool
 	// Stop is set when the last admin would have gone.
 	Stop, StopText string
+	// Sub is the line below the name.
+	Sub string
+}
+
+// whenRow is an entry of the time line with the day in front of each.
+type whenRow struct{ When, Icon, Tone, Text, Sub, Href string }
+
+// actionIcon is the sign of something that a person did, by the first word of
+// its name in the audit log.
+func actionIcon(a core.Action) string {
+	kind, what, _ := strings.Cut(string(a), ".")
+	switch {
+	case strings.Contains(what, "export"):
+		return "download"
+	case kind == "scan" || kind == "schedule":
+		return "scans"
+	}
+	icon := map[string]string{"user": "user", "auth": "lock", "session": "lock", "totp": "lock", "credential": "key", "host_key": "key", "token": "code", "machine": "machines", "report": "reports", "finding": "findings", "exception": "findings", "team": "team", "task": "work",
+		"comment": "work", "content": "detections", "review": "detections", "destination": "inbox"}[kind]
+	return cmp.Or(icon, "audit")
 }
 
 func (s *Server) userPage(w http.ResponseWriter, r *Request) error {
@@ -316,8 +360,8 @@ func (s *Server) userForm(w http.ResponseWriter, r *Request, status int, form *F
 	form.Name("dn", "display_name", "the name in reports")
 	form.Name("roles", "roles", "the roles")
 	page := userPage{Form: form, User: u, RoleText: roleNames(u.Roles), Roles: roleChoices(form), Limits: s.sessionLimits(), Self: u.ID == p.UserID,
-		Bar:    Bar{Back: "/settings/users", BackText: "Users", What: "user"},
-		Fields: fieldsOf(form, Field{ID: "dn", Label: reportName, Hint: "The sign-in name is never printed in a report.", MaxLength: core.MaxDisplayName, Required: true, Autocomplete: "off"})}
+		Bar:    Bar{Back: "/settings/users", BackText: "Users", What: "user", Here: core.Visible(u.DisplayName, core.MaxDisplayName)},
+		Fields: fieldsOf(form, Field{ID: "dn", Label: reportName, InputClass: "mid2", Hint: "The sign-in name is never printed in a report.", MaxLength: core.MaxDisplayName, Required: true, Autocomplete: "off"})}
 	if refusal != nil {
 		page.Stop, page.StopText, _ = cutSentence(refusal.Message)
 	}
@@ -335,22 +379,41 @@ func (s *Server) userForm(w http.ResponseWriter, r *Request, status int, form *F
 		return err
 	}
 	page.Sessions = sessionRows(open)
+	page.Sub = core.Visible(u.Name, core.MaxUserName) + ", " + strings.ToLower(page.RoleText) + ", "
+	switch {
+	case u.Disabled:
+		page.Sub += "disabled"
+	case len(open) > 0:
+		page.Sub += "signed in now"
+	case u.LastLoginAt.IsZero():
+		page.Sub += "has not signed in yet"
+	default:
+		page.Sub += "last signed in " + moment(r.Now, u.LastLoginAt) + " UTC"
+	}
+	page.Sub += ". Added on " + longDay(u.CreatedAt) + "."
 	log, err := services.Audit.List(ctx, p, core.AuditFilter{ActorID: u.ID}, core.Page{Limit: 5})
 	if err != nil {
 		return err
 	}
 	for _, e := range log.Items {
-		page.Lately = append(page.Lately, s.auditRow(e))
+		x := s.auditRow(r, e)
+		row := whenRow{When: sentence(moment(r.Now, x.At)), Icon: actionIcon(e.Action), Text: x.What, Sub: x.Object, Href: x.ObjectHref}
+		if x.State.Kind != "" {
+			row.Tone, row.Text = "u", row.Text+", "+strings.ToLower(x.State.Text)
+		}
+		page.Lately = append(page.Lately, row)
 	}
 	tokens, err := everyPage(ctx, shortList, func(pg core.Page) (core.List[core.APIToken], error) { return services.Tokens.List(ctx, p, pg) })
 	if err != nil {
 		return err
 	}
+	var names []string
 	for _, t := range tokens {
 		if t.UserID == u.ID && t.RevokedAt.IsZero() && t.ExpiresAt.After(r.Now) {
-			page.Tokens = append(page.Tokens, core.Visible(t.Name, 100))
+			names = append(names, core.Visible(t.Name, 100))
 		}
 	}
+	page.Tokens = someNames(names, 6)
 	return s.Render(w, r, status, "user", titleOf(form, core.Visible(u.DisplayName, 100)), page)
 }
 
@@ -413,7 +476,7 @@ func (s *Server) userResetPassword(w http.ResponseWriter, r *Request) error {
 	return s.onUser(w, r, nil, func(u core.User) (err error) {
 		password, err = s.opts.Services.Users.ResetPassword(r.Context(), r.Principal, u.ID)
 		return err
-	}, func(u core.User) error { return s.showPassword(w, r, u, password, false) })
+	}, func(u core.User) error { return s.showPassword(w, r, u, password, false, "", "") })
 }
 
 func (s *Server) userResetCode(w http.ResponseWriter, r *Request) error {
@@ -456,12 +519,14 @@ type tokensPage struct {
 	Fields map[string]Field
 	Lead   string
 	Tokens []tokenRow
-	Pager  Pager
+	// Over are the tokens that do not work any more, each a sentence.
+	Over []string
 }
 
 type tokenRow struct {
 	core.APIToken
 	Role string
+	By   string // who made it
 	Ends Due
 	// Soon is set when it ends within two weeks, Over when it does not work
 	// any more.
@@ -484,32 +549,38 @@ func (s *Server) tokenForm(w http.ResponseWriter, r *Request, status int, form *
 		Field{ID: "name", Label: "Name", Hint: "Say which program uses it, so that you can revoke the right one.", MaxLength: 100, Required: true, Autocomplete: "off"},
 		Field{ID: "role", Label: "Role", Type: "select", Hint: "Only roles that you have yourself.", Options: tokenRoles(p)},
 		Field{ID: "ends", Label: "Ends", Type: "select", Hint: "Every token has an end.", Options: []Option{{Value: "90", Text: "In 90 days"}, {Value: "30", Text: "In 30 days"}, {Value: "365", Text: "In 1 year"}}})}
-	list, err := tokens.List(ctx, p, r.Page())
-	if err != nil {
-		return err
-	}
 	all, err := everyPage(ctx, shortList, func(pg core.Page) (core.List[core.APIToken], error) { return tokens.List(ctx, p, pg) })
 	if err != nil {
 		return err
 	}
-	page.Pager = newPager(r, len(list.Items), list.Next, count(len(all), "token", "tokens"))
-	for _, t := range list.Items {
-		page.Tokens = append(page.Tokens, newTokenRow(r.Now, t))
+	people, err := s.allUsers(r)
+	if err != nil {
+		return err
 	}
 	working, soon, next := 0, 0, time.Time{}
 	for _, t := range all {
-		if x := newTokenRow(r.Now, t); !x.Over {
-			working++
-			if x.Soon {
-				if soon++; next.IsZero() || t.ExpiresAt.Before(next) {
-					next = t.ExpiresAt
-				}
+		x := newTokenRow(r.Now, t)
+		if x.Over {
+			page.Over = append(page.Over, core.Visible(t.Name, 100)+", "+strings.ToLower(x.State[:1])+x.State[1:]+".")
+			continue
+		}
+		if i := slices.IndexFunc(people, func(u core.User) bool { return u.ID == t.UserID }); i >= 0 {
+			x.By = nameOf(core.PersonRef{Name: people[i].Name, DisplayName: people[i].DisplayName})
+		}
+		page.Tokens = append(page.Tokens, x)
+		working++
+		if x.Soon {
+			if soon++; next.IsZero() || t.ExpiresAt.Before(next) {
+				next = t.ExpiresAt
 			}
 		}
 	}
+	if n := len(page.Over); n > 5 {
+		page.Over = append(page.Over[:5], num(n-5)+" more are over.")
+	}
 	page.Lead = "No program can use the API now."
 	if working > 0 {
-		page.Lead = count(working, "program", "programs") + " can use the API."
+		page.Lead = sentence(map[bool]string{true: "one program", false: inWords(working) + " programs"}[working == 1]) + " can use the API."
 	}
 	if soon > 0 {
 		page.Lead += " " + sentence(map[bool]string{true: "one token ends", false: num(soon) + " tokens end, the first"}[soon == 1]) + " in " + count(days(r.Now, next), "day", "days") + "."
@@ -518,12 +589,12 @@ func (s *Server) tokenForm(w http.ResponseWriter, r *Request, status int, form *
 }
 
 func newTokenRow(now time.Time, t core.APIToken) tokenRow {
-	x := tokenRow{APIToken: t, Role: roleNames(t.Roles), Ends: dueAt(now, t.ExpiresAt, true)}
+	x := tokenRow{APIToken: t, By: core.Visible(t.UserName, core.MaxUserName), Role: roleNames(t.Roles), Ends: dueAt(now, t.ExpiresAt, true)}
 	switch {
 	case !t.RevokedAt.IsZero():
-		x.Over, x.State = true, "Revoked on "+day(now, t.RevokedAt)
+		x.Over, x.State = true, "Revoked on "+longDay(t.RevokedAt)
 	case !t.ExpiresAt.After(now):
-		x.Over, x.State = true, "Ended on "+day(now, t.ExpiresAt)
+		x.Over, x.State = true, "Ended on "+longDay(t.ExpiresAt)
 	case t.ExpiresAt.Sub(now) < tokenSoon:
 		x.Soon = true
 		x.Ends.Late = "in " + count(days(now, t.ExpiresAt), "day", "days")

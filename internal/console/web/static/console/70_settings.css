@@ -1,0 +1,10 @@
+/* The settings. The days of the audit log are tables of their own, and their columns stand below each other. */
+@media (min-width: 768px) {
+  .audit-t { table-layout: fixed; }
+  .audit-t th:nth-child(1) { width: 78px; }
+  .audit-t th:nth-child(2) { width: 15%; }
+  .audit-t th:nth-child(3) { width: 23%; }
+  .audit-t th:nth-child(5) { width: 122px; }
+  .audit-t th:nth-child(6) { width: 74px; }
+  .audit-t :is(td, th) { overflow-wrap: anywhere; }
+}
