@@ -237,13 +237,63 @@ var early = dotted(`(?:[.-](eap|alpha|beta|M|RC|rc)([0-9]{0,4}))?`, func(m []str
 	if m[0] == "" {
 		return released
 	}
-	return []Part{{Num: slices.Index([]string{"eap", "alpha", "beta", "m", "rc"}, strings.ToLower(m[0]))}, number(m[1])}
+	return []Part{{Num: slices.Index(stages, strings.ToLower(m[0]))}, number(m[1])}
 })
+
+// stages are the words for what comes before a release, in their order.
+var stages = []string{"eap", "alpha", "beta", "m", "rc"}
 
 // patched: 9.0.0-P41 is patch 41 of 9.0.0 and comes after it.
 var patched = dotted(`(?:-P([0-9]{1,3}))?`, func(m []string) []Part {
 	return []Part{released[0], number(m[0])}
 })
+
+// jenkins: 2.440 is a weekly release and 2.440.1 a long term one. They are two lines: a
+// repair of one says nothing about the other.
+var jenkins = form(`([0-9]{1,2})\.([0-9]{1,4})(?:\.([0-9]{1,3}))?`, func(m []string) Key {
+	if m[3] == "" {
+		return Key{[]Part{{Num: 2}}, numbers(m[1], m[2])}
+	}
+	return Key{[]Part{{Num: 3}}, numbers(m[1:]...)}
+})
+
+// nagiosxi: 5.7.5, and since 2024 the year, the release and what came after it: 2024R1.1.2.
+var nagiosxi = either(
+	form(`(20[0-9]{2})R([0-9]{1,2})((?:\.[0-9]{1,3}){0,3})`, func(m []string) Key { return places(m[1] + "." + m[2] + m[3]) }),
+	form(`[0-9]{1,2}(?:\.[0-9]{1,3}){1,3}`, func(m []string) Key { return places(m[0]) }),
+)
+
+// places fills numbers between dots up with zeros.
+func places(s string) Key {
+	order := numbers(strings.Split(s, ".")...)
+	for len(order) < 6 {
+		order = append(order, Part{})
+	}
+	return Key{Order: order}
+}
+
+// drupal: 7.98 is release 98 of the branch 7. From 8 on there are three numbers, and 10.6
+// is a branch beside 10.5.
+func drupal(s string) (Key, bool) {
+	m := drupalRE.FindStringSubmatch(s)
+	if m == nil {
+		return Key{}, false
+	}
+	order := numbers(m[1], m[2], m[3])
+	if order[0].Num < 8 {
+		if m[3] != "" {
+			return Key{}, false
+		}
+		order = numbers(m[1], "0", m[2])
+	}
+	tail := released
+	if m[4] != "" {
+		tail = []Part{{Num: slices.Index(stages, m[4])}, number(m[5])}
+	}
+	return Key{Order: append(order, tail...)}, true
+}
+
+var drupalRE = regexp.MustCompile(`^([0-9]{1,2})\.([0-9]{1,3})(?:\.([0-9]{1,3}))?(?:-(alpha|beta|rc)([0-9]{1,2}))?$`)
 
 var schemes = map[string]*Scheme{}
 
@@ -290,6 +340,9 @@ func init() {
 	add("dotted1", true, 1, plain)
 	add("early2", true, 2, early)
 	add("zimbra", true, 2, patched)
+	add("jenkins", true, 0, jenkins)
+	add("nagiosxi", true, 0, nagiosxi)
+	add("drupal", true, 2, drupal)
 	// The products of Microsoft. Their branches stand in the file (makers.Branches).
 	add("numbers", true, 0, form(`([0-9]{1,5})\.([0-9]{1,6})\.([0-9]{1,6})(?:\.([0-9]{1,6}))?`, func(m []string) Key {
 		if m[4] == "" {

@@ -361,6 +361,8 @@ var commands = map[string]bool{
 	"apache2":    true,
 	"rpm":        true,
 	"ps":         true,
+	"dpkg-query": true, // which package a file belongs to
+	"apk":        true, // the same
 	// Fixed install locations of source builds, tried when the name is not
 	// in the command path.
 	"/usr/local/nginx/sbin/nginx":  true,

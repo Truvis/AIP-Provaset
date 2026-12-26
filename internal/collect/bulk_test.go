@@ -187,15 +187,15 @@ func TestPrefetchChangesNoAnswer(t *testing.T) {
 	wantUnknown(t, facts, "httpd", "deny list")
 }
 
-// bulkTree adds readMany and lookMany to a remoteTree.
+// bulkTree adds readMany and lookAt to a remoteTree.
 type bulkTree struct{ *remoteTree }
 
-func (b bulkTree) lookMany(ctx context.Context, paths []string) (map[string]FileInfo, []string) {
+func (b bulkTree) lookAt(ctx context.Context, paths []string) (map[string]FileInfo, []string, []string) {
 	below := make([]string, len(paths))
 	for i, p := range paths {
 		below[i] = b.root + p
 	}
-	there, missing := b.fs.lookMany(ctx, below)
+	there, missing, denied := b.fs.lookAt(ctx, below)
 	out := map[string]FileInfo{}
 	for p, fi := range there {
 		out[strings.TrimPrefix(p, b.root)] = fi
@@ -203,7 +203,10 @@ func (b bulkTree) lookMany(ctx context.Context, paths []string) (map[string]File
 	for i, p := range missing {
 		missing[i] = strings.TrimPrefix(p, b.root)
 	}
-	return out, missing
+	for i, p := range denied {
+		denied[i] = strings.TrimPrefix(p, b.root)
+	}
+	return out, missing, denied
 }
 
 func (b bulkTree) readMany(ctx context.Context, paths []string, max int64) map[string][]byte {

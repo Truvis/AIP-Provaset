@@ -232,6 +232,33 @@ def _zimbra(text: str) -> Key | None:
     return ((), (*_places(match.group(1)), _RELEASED[0], int(match.group(2) or 0))) if match else None
 
 
+def _jenkins(text: str) -> Key | None:
+    """2.440 is a weekly release and 2.440.1 a long term one. A repair of one line says nothing about the other: 2.46.2 is
+    repaired, and the later 2.50 is not. So they are two lines, and a row names both or leaves the other one unknown."""
+    if not re.fullmatch(r"[0-9]{1,2}\.[0-9]{1,4}(?:\.[0-9]{1,3})?", text, re.ASCII):
+        return None
+    numbers = _numbers(text)
+    return (len(numbers),), numbers
+
+
+def _nagiosxi(text: str) -> Key | None:
+    """5.7.5, and since 2024 the year, the release and what came after it: 2024R1, 2024R1.1.2, 2026R2.1.1."""
+    match = re.fullmatch(r"(20[0-9]{2})R([0-9]{1,2})((?:\.[0-9]{1,3}){0,3})", text, re.ASCII)
+    if match:
+        return (), _places(f"{match.group(1)}.{match.group(2)}{match.group(3)}")
+    return ((), _places(text)) if re.fullmatch(r"[0-9]{1,2}(?:\.[0-9]{1,3}){1,3}", text, re.ASCII) else None
+
+
+def _drupal(text: str) -> Key | None:
+    """7.98 is release 98 of the branch 7. From 8 on there are three numbers, and 10.6 is a branch beside 10.5: 10.6.22, 11.0.0-rc1."""
+    match = re.fullmatch(r"([0-9]{1,2})\.([0-9]{1,3})(?:\.([0-9]{1,3}))?(?:-(alpha|beta|rc)([0-9]{1,2}))?", text, re.ASCII)
+    if not match or (int(match.group(1)) < 8 and match.group(3) is not None):
+        return None
+    major, minor, release = int(match.group(1)), int(match.group(2)), int(match.group(3) or 0)
+    order = (major, 0, minor) if major < 8 else (major, minor, release)
+    return (), (*order, *((_EARLY.index(match.group(4)), int(match.group(5))) if match.group(4) else _RELEASED))
+
+
 def _product(text: str) -> Key | None:
     """15.2.1748.53, a version of a product of Microsoft. What a branch is stands in its file (microsoft/products.py)."""
     match = re.fullmatch(r"[0-9]{1,5}(?:\.[0-9]{1,6}){2,3}", text, re.ASCII)
@@ -298,6 +325,9 @@ SCHEMES = {
         Scheme("dotted1", _dotted, train=1),
         Scheme("early2", _early, train=2),
         Scheme("zimbra", _zimbra, train=2),
+        Scheme("jenkins", _jenkins),
+        Scheme("nagiosxi", _nagiosxi),
+        Scheme("drupal", _drupal, train=2),
         Scheme("numbers", _product),
     )
 }

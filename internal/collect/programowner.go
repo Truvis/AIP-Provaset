@@ -1,0 +1,135 @@
+package collect
+
+import (
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+
+	"provaset/internal/model"
+)
+
+// --- packages of the distribution ----------------------------------------------------------
+
+// packaged reports whether a package manager puts files into the directory of a path.
+// Policy of Debian (9.1.2) and of the FHS keeps /usr/local, /opt and /srv free of the
+// packages of a distribution. Those of makers go to /opt, and are asked for too when the
+// answer costs nothing more.
+func packaged(p string) bool {
+	return strings.HasPrefix(p, "/usr/") && !strings.HasPrefix(p, "/usr/local/") || strings.HasPrefix(p, "/lib") || strings.HasPrefix(p, "/etc/") || strings.HasPrefix(p, "/var/lib/")
+}
+
+var (
+	dpkgOwnerRE = regexp.MustCompile(`^([a-z0-9][a-z0-9.+-]*)(?::[a-z0-9]+)?(?:, [^/]*)?: (/.*)$`)
+	apkOwnerRE  = regexp.MustCompile(`^(/.*) is owned by (.+)-[0-9][^-]*-r[0-9]+$`)
+)
+
+// owners asks the package manager which of the files belong to a package. why is the reason
+// that it could not be asked.
+func (p *programs) owners(found []*installation) (owner map[string]string, reason string) {
+	owner = map[string]string{}
+	var files []string
+	managed := false
+	for _, in := range found {
+		if in.from != "" {
+			files = append(files, in.from)
+			managed = managed || packaged(in.from) || len(in.e.packages) > 0
+		}
+	}
+	files = uniqueStrings(files...)
+	if len(files) == 0 || !managed {
+		return owner, ""
+	}
+	manager := ""
+	for _, f := range p.c.facts.Pkg {
+		manager = f.Manager
+		break
+	}
+	if manager == "" {
+		return owner, "the list of packages cannot be read"
+	}
+	if !p.c.live {
+		if manager == model.ManagerDpkg {
+			return p.dpkgLists(files)
+		}
+		return owner, "offline rootfs: no commands can run"
+	}
+	for len(files) > 0 && p.ctx.Err() == nil {
+		batch := files[:min(len(files), bulkSize)]
+		files = files[len(batch):]
+		var res *CommandResult
+		var err error
+		switch manager {
+		case model.ManagerDpkg:
+			res, err = p.c.run(p.ctx, append([]string{"dpkg-query", "-S", "--"}, batch...)...)
+		case model.ManagerRPM:
+			res, err = p.c.run(p.ctx, append([]string{"rpm", "-qf", "--queryformat", `%{NAME}\n`, "--"}, batch...)...)
+		default:
+			res, err = p.c.run(p.ctx, append([]string{"apk", "info", "-W", "--"}, batch...)...)
+		}
+		if err != nil {
+			return owner, why(err)
+		}
+		lines := strings.Split(strings.TrimSuffix(string(res.Stdout), "\n"), "\n")
+		switch manager {
+		case model.ManagerDpkg:
+			for _, line := range lines {
+				if m := dpkgOwnerRE.FindStringSubmatch(line); m != nil {
+					owner[m[2]] = m[1]
+				}
+			}
+			if res.ExitCode > 1 {
+				return owner, fmt.Sprintf("dpkg-query ended with %d", res.ExitCode)
+			}
+		case model.ManagerRPM:
+			// One line for each file, "file /x is not owned by any package" among them.
+			if len(lines) != len(batch) {
+				return owner, "rpm gave an answer that cannot be read"
+			}
+			for i, line := range lines {
+				if !strings.Contains(line, " ") {
+					owner[batch[i]] = line
+				}
+			}
+		default:
+			for _, line := range lines {
+				if m := apkOwnerRE.FindStringSubmatch(line); m != nil {
+					owner[m[1]] = m[2]
+				}
+			}
+		}
+	}
+	return owner, ""
+}
+
+// dpkgLists looks into the lists of files that dpkg keeps. It is for a file system that
+// lies on the scanner itself.
+func (p *programs) dpkgLists(files []string) (map[string]string, string) {
+	owner := map[string]string{}
+	files = slices.DeleteFunc(slices.Clone(files), func(f string) bool { return !packaged(f) })
+	if len(files) == 0 {
+		return owner, ""
+	}
+	const dir = "/var/lib/dpkg/info"
+	entries, err := p.c.t.ReadDir(p.ctx, dir)
+	if err != nil {
+		return owner, reasonAt(dir, err)
+	}
+	for _, e := range entries {
+		name, ok := strings.CutSuffix(e.Name, ".list")
+		if !ok || p.ctx.Err() != nil {
+			continue
+		}
+		data, err := p.c.t.ReadFile(p.ctx, dir+"/"+e.Name, 16<<20)
+		if err != nil {
+			return owner, reasonAt(dir+"/"+e.Name, err)
+		}
+		text := "\n" + string(data) + "\n"
+		for _, f := range files {
+			if strings.Contains(text, "\n"+f+"\n") || strings.HasPrefix(f, "/usr/lib/") && strings.Contains(text, "\n"+strings.TrimPrefix(f, "/usr")+"\n") {
+				owner[f], _, _ = strings.Cut(name, ":")
+			}
+		}
+	}
+	return owner, ""
+}

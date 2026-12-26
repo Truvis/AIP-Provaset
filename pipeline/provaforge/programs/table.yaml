@@ -1,0 +1,303 @@
+# Programs that no distribution packages, and where the versions with their flaws come from.
+# Read by reader.py. The names are those of internal/collect/programtable.go.
+#
+#   records   makers of the CVE List whose records about the product are read, all flaws in them
+#   flaws     typed lines. They go before a record with the same number.
+#     affected  [first affected, first repaired]. null: no repair is out
+#     last      [first affected, last affected]. What comes behind it is unknown
+#     versions  single affected versions
+#     fixed     repaired versions beside the ends of "affected"
+#     good      [first good, below]. Without it, it follows from the repaired versions
+#     unless    repairs that leave the version as it was
+#     from      where the numbers stand: an address, "the record" (its own sentence or field) or
+#               "the NVD". The NVD alone is no reason to call a version good
+#   left_out  flaws of the maker's records that are about something else, with the reason
+#
+# Typed by an agent on 2026-12-26 and looked at by no person yet.
+programs:
+
+  # --- step files-1 ---------------------------------------------------------------------
+
+  - id: confluence-data-center
+    name: Atlassian Confluence
+    scheme: early2
+    # The list of the maker (maker-atlassian) begins in 2023. The older flaws stand here.
+    records:
+      - {cna: atlassian, product: "confluence(?: server| data center| server and data center)?"}
+    flaws:
+      2019-3396: {affected: [["0", 6.6.12], [6.7.0, 6.12.3], [6.13.0, 6.13.3], [6.14.0, 6.14.2]], from: ["the record"]}
+    left_out:
+      2022-26138: "An app of Atlassian and an account that it made. The version of Confluence says nothing about it"
+
+  - id: teamcity
+    name: JetBrains TeamCity
+    scheme: early2
+    records:
+      - {cna: jetbrains, product: "teamcity"}
+    flaws:
+      2023-42793:
+        affected: [["0", 2023.05.4]]
+        unless: [{patch: "security patch plugin for CVE-2023-42793", where: "Administration, Plugins of TeamCity, or the folder plugins in its data directory"}]
+        from: ["the record", "https://blog.jetbrains.com/teamcity/2023/09/critical-security-issue-affecting-teamcity-on-premises-update-to-2023-05-4-now/"]
+      2024-27198: &tc2024
+        affected: [["0", 2023.11.4]]
+        unless: [{patch: "security patch plugin for CVE-2024-27198 and CVE-2024-27199", where: "Administration, Plugins of TeamCity, or the folder plugins in its data directory"}]
+        from: ["the record", "https://blog.jetbrains.com/teamcity/2024/03/additional-critical-security-issues-affecting-teamcity-on-premises-cve-2024-27198-and-cve-2024-27199-update-to-2023-11-4-now/"]
+      2024-27199: *tc2024
+      2026-136858:
+        affected: [["0", 2026.1.7], ["2026.2", 2026.2.3]]
+        fixed: ["2026.3"]
+        unless: [{patch: "security patch plugin for CVE-2026-136858", where: "Administration, Updates or Plugins of TeamCity. Servers since 2026.2.2 can install it by themselves", from: "2021.2"}]
+        from: ["the record", "https://blog.jetbrains.com/teamcity/2026/12/cve-2026-136858/"]
+
+  - id: papercut
+    name: PaperCut NG/MF
+    scheme: dotted1
+    records:
+      - {cna: papercut, product: "papercut (?:mf/ng|ng/mf|ng|mf|ng, papercut mf|mf, papercut ng)"}
+    flaws:
+      # The field of the record says "22.0.10 below 2.1.1".
+      2023-2533: {affected: [["0", 20.1.8], [21.0.0, 21.2.12], [22.0.0, 22.1.1]], from: ["the NVD", "https://www.papercut.com/kb/Main/SecurityBulletinJune2023"]}
+      2023-27350: {affected: [["8.0", 20.1.7], [21.0.0, 21.2.11], [22.0.0, 22.0.9]], from: ["https://www.papercut.com/kb/Main/PO-1216-and-PO-1219", "the NVD"]}
+      2023-27351: {affected: [["15.0", 20.1.7], [21.0.0, 21.2.11], [22.0.0, 22.0.9]], from: ["https://www.papercut.com/kb/Main/PO-1216-and-PO-1219", "the NVD"]}
+
+  - id: simplehelp
+    name: SimpleHelp
+    scheme: early2
+    flaws:
+      # 5.4.10 and 5.3.9 were repaired by a file that leaves the version as it was.
+      2024-57726: &simplehelp
+        affected: [["0", 5.5.8]]
+        unless:
+          - {patch: "Patch 070125", where: "the line \"Patch 070125\" behind the last \"Server Version\" in startup.log of the server", from: 5.4.10, below: 5.4.11}
+          - {patch: "Patch 070125", where: "the line \"Patch 070125\" behind the last \"Server Version\" in startup.log of the server", from: 5.3.9, below: 5.3.10}
+        from: ["https://guides.simple-help.com/kb---security-vulnerabilities-01-2025", "the NVD"]
+      2024-57727: *simplehelp
+      2024-57728: *simplehelp
+      # Only servers with a login over OIDC. The setting is not looked at.
+      2026-48558: {affected: [["0", 5.5.16], [6.0-alpha, 6.0-RC2]], from: ["the record", "https://simple-help.com/security/simplehelp-security-update-2026-05"]}
+
+  - id: java
+    name: Oracle Java SE
+    scheme: dotted1
+    # Java 8 update 77 is 8.0.77. The records of Oracle from these years have no versions in
+    # their fields. The last affected ones stand in the sentence. The first update behind
+    # each one came out with the repair: the list of updates and "contains fixes for security
+    # vulnerabilities" stand in the release notes, .../javase/7u-relnotes.html,
+    # 7-support-relnotes.html and 8u-relnotes.html. Those of Java 5 and 6 were not opened.
+    flaws:
+      2010-0840: {affected: [["6.0", 6.0.19], ["5.0", 5.0.24]], from: ["the record"]}
+      2011-3544: {affected: [["7.0", 7.0.1], ["6.0", 6.0.29]], from: ["the record"]}
+      2012-0507: {affected: [["7.0", 7.0.3], ["6.0", 6.0.31], ["5.0", 5.0.34]], from: ["the record"]}
+      2012-1723: {affected: [["7.0", 7.0.5], ["6.0", 6.0.33], ["5.0", 5.0.36]], from: ["the record"]}
+      2012-4681: {affected: [["7.0", 7.0.7]], from: ["the record"]}
+      2012-5076: {affected: [["7.0", 7.0.9]], from: ["the record"]}
+      2013-0422: {affected: [["7.0", 7.0.11]], from: ["the record"]}
+      2013-0431: {affected: [["7.0", 7.0.13]], from: ["the record"]}
+      2013-2423: {affected: [["7.0", 7.0.21]], from: ["the record"]}
+      2013-2465: {affected: [["7.0", 7.0.25], ["6.0", 6.0.51], ["5.0", 5.0.51]], from: ["the record"]}
+      2015-2590: {affected: [["8.0", 8.0.51], ["7.0", 7.0.85], ["6.0", 6.0.101]], from: ["the record"]}
+      2015-4902: {affected: [["8.0", 8.0.65], ["7.0", 7.0.91], ["6.0", 6.0.105]], from: ["the record"]}
+      2016-3427: {affected: [["8.0", 8.0.91], ["7.0", 7.0.101], ["6.0", 6.0.115]], from: ["the record"]}
+
+  # --- step pkg-1 -----------------------------------------------------------------------
+
+  - id: zimbra
+    name: Zimbra Collaboration
+    scheme: zimbra
+    # The table of the maker (maker-zimbra) has the others.
+    flaws:
+      2020-7796: {affected: [["0", 8.8.15-P7]], from: ["the record"]}
+      2022-27926: {affected: [["9.0", 9.0.0-P24]], from: ["the NVD", "https://wiki.zimbra.com/wiki/Zimbra_Releases/9.0.0/P24"]}
+      # Patch 30 came out twice. The first one lacks the repair, and both have the same number.
+      2022-24682:
+        affected: [["8.8", 8.8.15-P31]]
+        unless: [{patch: "8.8.15 Patch 30 (update 1)", where: "the version of the package zimbra-patch: the build of February 5, 2022 or a later one", from: 8.8.15-P30, below: 8.8.15-P31}]
+        from: ["the record"]
+
+  - id: gitlab
+    name: GitLab
+    scheme: early2
+    records:
+      - {cna: gitlab, product: "gitlab(?: ce/ee| ee| ce)?"}
+
+  - id: jenkins
+    name: Jenkins
+    scheme: jenkins
+    flaws:
+      2015-5317: {affected: [["1.0", "1.638"], [1.0.0, 1.625.2]], from: ["https://www.jenkins.io/security/advisory/2015-11-11/", "the record"]}
+      2017-1000353: {affected: [["1.0", "2.57"], [1.0.0, 2.46.2]], from: ["https://www.jenkins.io/security/advisory/2017-04-26/", "the record"]}
+      2018-1000861: {affected: [["1.0", "2.154"], [1.0.0, 2.138.4]], from: ["https://www.jenkins.io/security/advisory/2018-12-05/", "the record"]}
+
+  - id: plex-media-server
+    name: Plex Media Server
+    scheme: dotted
+    records:
+      - {cna: cisa-cg, product: "(?:plex )?media server"}
+
+  - id: elasticsearch
+    name: Elastic Elasticsearch
+    scheme: dotted1
+    records:
+      - {cna: elastic, product: "elasticsearch"}
+    flaws:
+      2014-3120: {affected: [["0", "1.2"]], from: ["the record", "the NVD"]}
+      2015-1427: {affected: [["0", 1.3.8], [1.4.0, 1.4.3]], from: ["the record", "the NVD"]}
+
+  - id: kibana
+    name: Elastic Kibana
+    scheme: dotted1
+    records:
+      - {cna: elastic, product: "kibana"}
+    flaws:
+      2019-7609: {affected: [["0", 5.6.15], [6.0.0, 6.6.1]], from: ["the record"]}
+
+  - id: webmin
+    name: Webmin
+    scheme: dotted
+    flaws:
+      2019-15107: {affected: [["0", "1.930"]], from: ["the record", "https://webmin.com/exploit/"]}
+
+  - id: aspera-faspex
+    name: IBM Aspera Faspex
+    scheme: dotted1
+    flaws:
+      # Patch Level 2 repairs 4.4.2. The version of the package was not seen, so the line says "unless".
+      2022-47986:
+        affected: [["0", 4.4.3]]
+        unless: [{patch: "4.4.2 Patch Level 2", where: "the notes of the administrator, or IBM's page of the patch", from: 4.4.2, below: 4.4.3}]
+        from: ["the record"]
+      2026-123218: {last: [[5.0.0, 5.0.19]], from: ["the record"]}
+
+  # --- step files-2 ---------------------------------------------------------------------
+
+  - id: ofbiz
+    name: Apache OFBiz
+    scheme: early2
+    records:
+      - {cna: apache, product: "apache ofbiz"}
+    clean:
+      - ["^Apache OFBiz ?", ""]
+
+  - id: drupal
+    name: Drupal core
+    scheme: drupal
+    records:
+      - {cna: drupal, product: "(?:drupal )?core"}
+      - {cna: drupal, product: "drupal(?: core)?"}
+    clean:
+      - ["(?i)\\bDrupal ", ""]
+      - ["^([89]|1[0-9])$", "\\1.0.0"]
+      - ["^([89]|1[0-9])\\.([0-9]{1,2})$", "\\1.\\2.0"]
+      - ["^([5-7])$", "\\1.0"]
+      - ["^([5-7])\\.0\\.0$", "\\1.0"]
+    flaws:
+      2018-7600: {affected: [["0.0", "7.58"], ["8.0", 8.3.9], [8.4.0, 8.4.6], [8.5.0, 8.5.1]], from: ["the record"]}
+      2018-7602: {affected: [["7.0", "7.59"], ["8.0", 8.4.8], [8.5.0, 8.5.3]], from: ["the record", "https://www.drupal.org/sa-core-2018-004"]}
+      2020-13671: {affected: [["7.0", "7.74"], ["8.0", 8.8.11], [8.9.0, 8.9.9], [9.0.0, 9.0.8]], from: ["the record"]}
+
+  - id: nagiosxi
+    name: Nagios XI
+    scheme: nagiosxi
+    records:
+      - {cna: vulncheck, product: "(?:nagios )?xi"}
+    flaws:
+      2019-15949: {affected: [["0.0", 5.6.6]], from: ["the record", "the NVD"]}
+      2021-25296: &xi {last: [["0.0", 5.7.5]], from: ["the record", "the NVD"]}
+      2021-25297: *xi
+      2021-25298: *xi
+
+  - id: cpanel
+    name: WebPros cPanel & WHM
+    scheme: early2
+    flaws:
+      2026-41940:
+        affected: [["11.40", 11.86.0.41], ["11.88", 11.94.0.28], ["11.96", 11.102.0.39], ["11.104", 11.110.0.97], ["11.112", 11.118.0.63], ["11.120", 11.124.0.35], ["11.126", 11.126.0.54],
+          ["11.128", 11.130.0.19], ["11.132", 11.132.0.29], ["11.134", 11.134.0.20], ["11.136", 11.136.0.5]]
+        from: ["the record"]
+
+  - id: centos-web-panel
+    name: CWP Control Web Panel (CentOS Web Panel)
+    scheme: dotted
+    records:
+      - {cna: mitre, product: "centos web panel"}
+    flaws:
+      2022-44877: {affected: [["0", 0.9.8.1147]], from: ["the record", "the NVD"]}
+
+  - id: cyberpanel
+    name: CyberPersons CyberPanel
+    scheme: dotted
+    flaws:
+      2024-51378: &cyberpanel
+        affected: [["0", 2.3.8]]
+        # "Versions through 2.3.6 and (unpatched) 2.3.7 are affected."
+        unless: [{patch: "the commits 1c0c6cb and 5b08cd6 of October 2024", where: "the files dns/views.py and databases/views.py in /usr/local/CyberCP: 2.3.7 was also given out with them", from: 2.3.7, below: 2.3.8}]
+        from: ["the record", "the NVD"]
+      2024-51567: *cyberpanel
+
+  - id: pi-hole-web
+    name: Pi-hole web interface (AdminLTE)
+    scheme: dotted
+    flaws:
+      2020-8816: {affected: [["0", 4.3.3]], from: ["the record", "https://raw.githubusercontent.com/pi-hole/web/v4.3.3/scripts/pi-hole/php/savesettings.php"]}
+
+  - id: litespeed-cpanel-plugin
+    name: LiteSpeed user-end cPanel plugin
+    scheme: dotted
+    records:
+      - {cna: mitre, product: "cpanel plugin"}
+
+  - id: manageengine-servicedesk-plus
+    name: Zoho ManageEngine ServiceDesk Plus
+    scheme: dotted
+    # Builds. 14003 is 14.0 build 14003.
+    flaws:
+      2019-8394: {affected: [["0", "10012"]], from: ["the record", "the NVD"]}
+      2021-37415: {affected: [["0", "11302"]], from: ["the record"]}
+      2021-44077: {affected: [["0", "11306"]], from: ["the record", "the NVD"]}
+      2022-47966: {affected: [["0", "14004"]], from: ["https://www.manageengine.com/security/advisory/CVE/cve-2022-47966.html"]}
+
+  - id: manageengine-servicedesk-plus-msp
+    name: Zoho ManageEngine ServiceDesk Plus MSP
+    scheme: dotted
+    flaws:
+      2021-44077: {affected: [["0", "10530"]], from: ["the record"]}
+      2022-47966: {affected: [["0", "13001"]], from: ["https://www.manageengine.com/security/advisory/CVE/cve-2022-47966.html"]}
+
+  - id: manageengine-supportcenter-plus
+    name: Zoho ManageEngine SupportCenter Plus
+    scheme: dotted
+    flaws:
+      2021-44077: {affected: [["0", "11014"]], from: ["the record"]}
+      2022-47966: {affected: [["11017", "11026"]], from: ["https://www.manageengine.com/security/advisory/CVE/cve-2022-47966.html"]}
+
+  - id: manageengine-adselfservice-plus
+    name: Zoho ManageEngine ADSelfService Plus
+    scheme: dotted
+    flaws:
+      2021-40539: {affected: [["0", "6114"]], from: ["the record", "the NVD"]}
+      2022-28810: {affected: [["0", "6122"]], from: ["the record", "the NVD"]}
+      2022-47966: {affected: [["0", "6211"]], from: ["https://www.manageengine.com/security/advisory/CVE/cve-2022-47966.html"]}
+
+  - id: manageengine-password-manager-pro
+    name: Zoho ManageEngine Password Manager Pro
+    scheme: dotted
+    flaws:
+      2022-35405: {affected: [["0", "12101"]], from: ["the record", "the NVD"]}
+      2022-47966: {affected: [["0", "12124"]], from: ["https://www.manageengine.com/security/advisory/CVE/cve-2022-47966.html"]}
+
+  - id: manageengine-pam360
+    name: Zoho ManageEngine PAM360
+    scheme: dotted
+    flaws:
+      2022-35405: {affected: [["0", "5510"]], from: ["the record", "the NVD"]}
+      2022-47966: {affected: [["0", "5713"]], from: ["https://www.manageengine.com/security/advisory/CVE/cve-2022-47966.html"]}
+
+  - id: manageengine-endpoint-central
+    name: Zoho ManageEngine Endpoint Central (Desktop Central)
+    scheme: dotted
+    # Its server runs on Windows only. The rows are for a reader there.
+    flaws:
+      2020-10189: {affected: [["0", 10.0.474]], from: ["the record", "the NVD"]}
+      2021-44515: {affected: [["0", 10.1.2127.18], [10.1.2128.0, 10.1.2137.3]], from: ["the record", "the NVD"]}
+      2022-47966: {affected: [["0", 10.1.2228.11]], from: ["https://www.manageengine.com/security/advisory/CVE/cve-2022-47966.html"]}
