@@ -287,10 +287,10 @@ def test_an_interrupted_push_changes_nothing(way):
 
 def test_a_branch_that_somebody_else_moved_is_not_overwritten(way, monkeypatch):
     way.offer()
+    edit(way.site, DEBIAN, lambda t: many(t, "dash", 5), NEW)
     where = way.clone("offer")
     batch = way.make(where)
     repo = deliver.Repo(where)
-    edit(way.site, DEBIAN, lambda t: many(t, "dash", 5), NEW)
     asked = repo.tip
 
     def tip(branch):  # what this run saw before somebody pushed

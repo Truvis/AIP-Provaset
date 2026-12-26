@@ -260,6 +260,7 @@ An approval is a folder `content/approvals/<id>/` with two files: `report.md`, a
 | "is not the file that ... approved" | A file was changed after the approval | Start `version-data` again and approve the new batch. Find out who changed it |
 | "more changed than usual in ..., and ... has not accepted that by name" | A limit was exceeded, and the approval does not name it | Find out why, then approve again |
 | "compares with other version data than the one in use" | Other version data was released since the batch was made | Start `version-data` again |
+| git says "rejected" when you push the approval | A newer offer has replaced the one that you approved | Get the branch again and approve the new one |
 | "its files are not on the branch version-data/next any more" | Somebody deleted or replaced the branch after the approval | Start `version-data` again and approve the new batch. A release without it: start `content-release` by hand with `skip_version_data` |
 | "is merged and not on content-live yet" | `content-deliver` has not run or has failed | Start it by hand |
 
