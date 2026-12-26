@@ -84,8 +84,12 @@ class Downloads:
         sleep: Callable[[float], None] = time.sleep,
         pause_seconds: float = 0,
         clock: Callable[[], datetime] = utc_now,
+        accept: str = "*/*",
     ) -> None:
-        """pause_seconds is waited between two requests to one site. A caller with many small files on one site sets it."""
+        """pause_seconds is waited between two requests to one site. A caller with many small files on one site sets it.
+
+        accept is for a site that has one address for several forms of a file.
+        """
         self.directory = Path(directory)
         self._pause = pause_seconds
         self._last_host = ""
@@ -96,7 +100,7 @@ class Downloads:
         self._client = httpx.Client(
             timeout=HTTP_TIMEOUT_SECONDS, follow_redirects=False, transport=transport,
             # Without a coding, so that a transfer can be resumed at a byte.
-            headers={"User-Agent": USER_AGENT, "Accept": "*/*", "Accept-Encoding": "identity"},
+            headers={"User-Agent": USER_AGENT, "Accept": accept, "Accept-Encoding": "identity"},
         )
 
     def close(self) -> None:
