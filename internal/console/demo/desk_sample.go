@@ -72,7 +72,7 @@ func desks(s services, all *core.Services, now func() time.Time) {
 	activity := core.NewActivityService(store, now)
 	all.Activity, all.Appearances, all.OwnReports = activity, core.NewAppearanceService(store, now), core.NewOwnReportService(store, now)
 	all.Start = startPages{core.NewStartService(store, all.Content, all.Dashboard, activity, all.Appearances, now), all}
-	all.Attacks = core.NewAttackService(store, all.Content.(content), all.OwnReports, vercmp.Compare, now)
+	all.Attacks = core.NewAttackService(store, all.Content.(content), vercmp.Compare, now)
 	all.Walls = walls{core.NewWallService(store, all.Start, all.Appearances, now), store, all.Start, all.Appearances}
 }
 

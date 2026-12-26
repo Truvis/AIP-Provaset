@@ -248,9 +248,9 @@ type AttackReader interface {
 	// needs, the findings of the detections and the packages that were built from
 	// one of the sources.
 	CVEMachines(ctx context.Context, detectionIDs, sources []string) ([]CVEMachineRow, error)
-	// ReportsNaming returns the newest finished reports that name a flaw, and how
-	// many there are.
-	ReportsNaming(ctx context.Context, flaw string, most int) ([]Report, int, error)
+	// ReportsNaming returns the newest finished reports that name one of some
+	// flaws, and how many there are.
+	ReportsNaming(ctx context.Context, flaws []string, most int) ([]Report, int, error)
 }
 
 // AttackWriter changes it.

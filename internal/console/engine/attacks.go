@@ -408,3 +408,14 @@ func (c *Content) tellAttacks(ctx context.Context, tx core.Tx, changes []core.At
 
 // maxAttackLines is how many flaws a notice names.
 const maxAttackLines = 10
+
+// SupportEnds implements core.SupportContent.
+func (c *Content) SupportEnds(platform string) string {
+	a := c.active.Load()
+	distro, release, ok := strings.Cut(platform, " ")
+	if a == nil || !ok {
+		return ""
+	}
+	p, _ := a.set.Rows.Support(&model.OSFact{ID: distro, VersionID: release})
+	return p.EndOfSupport
+}

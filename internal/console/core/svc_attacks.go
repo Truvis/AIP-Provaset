@@ -18,14 +18,13 @@ type AttackService struct {
 	UnimplementedAttacks
 	store   Store
 	content AttackContent
-	own     OwnReports
 	compare model.CompareFunc
 	now     func() time.Time
 }
 
 // NewAttackService makes the service. now may be nil.
-func NewAttackService(store Store, content AttackContent, own OwnReports, compare model.CompareFunc, now func() time.Time) *AttackService {
-	return &AttackService{store: store, content: content, own: own, compare: compare, now: clock(now)}
+func NewAttackService(store Store, content AttackContent, compare model.CompareFunc, now func() time.Time) *AttackService {
+	return &AttackService{store: store, content: content, compare: compare, now: clock(now)}
 }
 
 // cveOf reads a CVE as somebody types it.
@@ -61,8 +60,8 @@ func (s *AttackService) Record(_ context.Context, p Principal, cve string) (Atta
 	return NewAttackRecord(s.content.AttackRecord(id), f.Severity.Vector), nil
 }
 
-// machines answers for every enabled machine, in the order of the page.
-func (s *AttackService) machines(ctx context.Context, r Reader, f Flaw) (list []CVEMachine, active int64, first *Finding, err error) {
+// machinesOf answers for every enabled machine, in the order of the page.
+func machinesOf(ctx context.Context, r Reader, f Flaw, compare model.CompareFunc, now time.Time) (list []CVEMachine, active int64, first *Finding, err error) {
 	if v, err := r.ContentVersions(ctx, Page{Limit: 1}); err != nil {
 		return nil, 0, nil, err
 	} else if len(v.Items) > 0 {
@@ -72,13 +71,12 @@ func (s *AttackService) machines(ctx context.Context, r Reader, f Flaw) (list []
 	if err != nil {
 		return nil, 0, nil, err
 	}
-	now := s.now()
 	list = make([]CVEMachine, 0, len(rows))
 	for _, m := range rows {
 		if m.Finding != nil && (first == nil || m.Finding.FirstSeenAt.Before(first.FirstSeenAt)) {
 			first = m.Finding
 		}
-		list = append(list, f.AnswerFor(m, active, s.compare, now))
+		list = append(list, f.AnswerFor(m, active, compare, now))
 	}
 	SortCVEMachines(list)
 	return list, active, first, nil
@@ -112,63 +110,68 @@ func withTasks(ctx context.Context, r Reader, lists ...[]CVEMachine) error {
 }
 
 func (s *AttackService) CVE(ctx context.Context, p Principal, cve string) (CVEPage, error) {
-	var out CVEPage
 	if err := p.Require(RoleViewer); err != nil {
-		return out, err
+		return CVEPage{}, err
 	}
 	id, err := cveOf(cve)
 	if err != nil {
-		return out, err
+		return CVEPage{}, err
 	}
-	f, known := s.content.Flaw(id)
-	record := s.content.AttackRecord(id)
-	out = CVEPage{ID: id, Title: f.Title, Severity: f.Severity, Package: f.Package, Known: known || record.Answer != AttackNotKnown, Detection: f.Studied, Through: f.Through, ReviewedBy: notNil(f.Reviewed), References: notNil(f.References),
-		Attacks: NewAttackRecord(record, f.Severity.Vector), States: map[CVEState]int{}, Fixed: []FlawStatement{}, Made: []CVEReport{}, Changes: []AttackChange{}, Reports: LinkedReports{Open: []Linked{}, Folded: []Linked{}}}
-	err = s.store.View(ctx, func(r Reader) error {
-		list, active, first, err := s.machines(ctx, r, f)
-		if err != nil {
-			return err
-		}
-		out.ContentVersion = active
-		if first != nil {
-			out.FirstSeenAt, out.FirstSeenOn = first.FirstSeenAt, &first.Machine
-		}
-		out.count(list)
-		out.Groups = GroupCVEMachines(list)
-		groups := make([][]CVEMachine, len(out.Groups))
-		for i, g := range out.Groups {
-			groups[i] = g.First
-		}
-		if err := withTasks(ctx, r, groups...); err != nil {
-			return err
-		}
-		out.Fixed = fixedBy(f, list)
-		for _, d := range f.Detections {
-			changes, err := r.AttackChanges(ctx, d, Page{Limit: 20})
-			if err != nil {
-				return err
-			}
-			out.Changes = append(out.Changes, changes.Items...)
-		}
-		made, total, err := r.ReportsNaming(ctx, id, maxMadeReports)
-		if err != nil {
-			return err
-		}
-		out.MadeTotal = total
-		for _, m := range made {
-			out.Made = append(out.Made, CVEReport{ID: m.ID, Title: m.Definition.Title, Type: m.Definition.Type, At: m.CreatedAt})
-		}
-		return nil
-	})
-	if err != nil {
+	return query(ctx, s.store, func(ctx context.Context, r Reader) (CVEPage, error) {
+		out, _, err := ReadCVE(ctx, r, s.content, s.compare, s.now(), id, nil)
 		return out, err
+	})
+}
+
+// ReadCVE reads the page of a flaw with all its machines from one state of the
+// store. keep leaves some of the machines, nil all of them.
+func ReadCVE(ctx context.Context, r Reader, content AttackContent, compare model.CompareFunc, now time.Time, id string, keep func(CVEMachine) bool) (CVEPage, []CVEMachine, error) {
+	f, known := content.Flaw(id)
+	record := content.AttackRecord(id)
+	out := CVEPage{ID: id, Title: f.Title, Severity: f.Severity, Package: f.Package, Known: known || record.Answer != AttackNotKnown, Detection: f.Studied, Through: f.Through, ReviewedBy: notNil(f.Reviewed), References: notNil(f.References),
+		Attacks: NewAttackRecord(record, f.Severity.Vector), States: map[CVEState]int{}, Made: []CVEReport{}, Changes: []AttackChange{}}
+	list, active, first, err := machinesOf(ctx, r, f, compare, now)
+	if err != nil {
+		return out, nil, err
+	}
+	if keep != nil {
+		list = slices.DeleteFunc(list, func(m CVEMachine) bool { return !keep(m) })
+	}
+	out.ContentVersion = active
+	if first != nil {
+		out.FirstSeenAt, out.FirstSeenOn = first.FirstSeenAt, &first.Machine
+	}
+	out.count(list)
+	out.Groups = GroupCVEMachines(list)
+	groups := make([][]CVEMachine, len(out.Groups))
+	for i, g := range out.Groups {
+		groups[i] = g.First
+	}
+	if err := withTasks(ctx, r, groups...); err != nil {
+		return out, nil, err
+	}
+	out.Fixed = fixedBy(f, list)
+	for _, d := range f.Detections {
+		changes, err := r.AttackChanges(ctx, d, Page{Limit: 20})
+		if err != nil {
+			return out, nil, err
+		}
+		out.Changes = append(out.Changes, changes.Items...)
+	}
+	made, total, err := r.ReportsNaming(ctx, f.Detections, maxMadeReports)
+	if err != nil {
+		return out, nil, err
+	}
+	out.MadeTotal = total
+	for _, m := range made {
+		out.Made = append(out.Made, CVEReport{ID: m.ID, Title: m.Definition.Title, Type: m.Definition.Type, At: m.CreatedAt})
 	}
 	products := []string{}
 	if f.Package != "" {
 		products = append(products, f.Package)
 	}
-	out.Reports, err = s.own.For(ctx, p, LinkedTo{CVEs: []string{id}, Products: products})
-	return out, err
+	out.Reports, err = linkedTo(ctx, r, LinkedTo{CVEs: f.Detections, Products: products}, now)
+	return out, list, err
 }
 
 // maxMadeReports is how many reports of the console the page names.
@@ -177,12 +180,12 @@ const maxMadeReports = 3
 func (c *CVEPage) count(list []CVEMachine) {
 	c.Machines = len(list)
 	for _, m := range list {
-		if m.Late {
-			c.Late++
-		}
 		switch m.Mark {
 		case model.MarkHas:
 			c.Have++
+			if m.Late {
+				c.Late++
+			}
 			c.States[m.State]++
 		case model.MarkHasNot:
 			c.Clear++
@@ -228,7 +231,7 @@ func (s *AttackService) Machines(ctx context.Context, p Principal, cve string, f
 	}
 	f, _ := s.content.Flaw(id)
 	return out, s.store.View(ctx, func(r Reader) error {
-		list, _, _, err := s.machines(ctx, r, f)
+		list, _, _, err := machinesOf(ctx, r, f, s.compare, s.now())
 		if err != nil {
 			return err
 		}

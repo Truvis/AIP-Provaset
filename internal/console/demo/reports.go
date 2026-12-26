@@ -120,6 +120,11 @@ func (w *World) addReports() {
 		r := add("Fixes by owner", core.ReportRemediation, at(2026, 12, 21, 6, 30), planned, all, 0, html, pdf, xlsx)
 		r.ID, r.Owner, r.PlanID, r.Definition.PerOwner = reportID("Fixes by owner", "2026-12-21", o), o, ID("plan", "Fixes by owner"), true
 	}
+	if w.opts.Size == Usual || w.opts.Size == Large {
+		for _, id := range []string{"CVE-2023-4911", "CVE-2024-6387"} {
+			add("Threat brief "+id, core.ReportBrief, at(2026, 12, 20, 9, 30), hale, all, 0, pdf, html).Definition.CVE = id
+		}
+	}
 	add("Changes of the week", core.ReportChanges, at(2026, 12, 18, 7, 0), planned, all, 7, html, pdf, csvf).PlanID = ID("plan", "Changes of the week")
 	add("What to install, and where", core.ReportRemediation, at(2026, 12, 18, 7, 10), hale, all, 0, html, pdf, csvf, xlsx, js)
 	add("Findings of "+LongName, core.ReportTechnical, at(2026, 12, 2, 13, 48), w.person("s.iyer"), core.Scope{Machines: []string{w.byName(LongName).ID}}, 0, html, pdf, csvf, xlsx)

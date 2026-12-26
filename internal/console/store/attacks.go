@@ -291,12 +291,12 @@ func moreUrgent(a, b core.Finding) bool {
 	return core.Urgency(a.Shown(), a.Priority, a.KEV) > core.Urgency(b.Shown(), b.Priority, b.KEV)
 }
 
-func (t *tx) ReportsNaming(ctx context.Context, flaw string, most int) ([]core.Report, int, error) {
-	const naming = "FROM report_flaws n JOIN reports r ON r.id = n.report_id WHERE n.flaw = ? AND r.state = 'ready'"
+func (t *tx) ReportsNaming(ctx context.Context, flaws []string, most int) ([]core.Report, int, error) {
+	const naming = "FROM reports r WHERE r.id IN (SELECT report_id FROM report_flaws WHERE flaw IN (SELECT value FROM json_each(?))) AND r.state = 'ready'"
 	var n int
-	if err := t.db.QueryRowContext(ctx, "SELECT count(*) "+naming, flaw).Scan(&n); err != nil || n == 0 {
+	if err := t.db.QueryRowContext(ctx, "SELECT count(*) "+naming, asJSON{notNil(flaws)}).Scan(&n); err != nil || n == 0 {
 		return nil, 0, err
 	}
-	list, err := all(ctx, t, scanReport, "SELECT "+reportColumns+" "+naming+" ORDER BY r.created_at DESC, r.id DESC LIMIT ?", flaw, most)
+	list, err := all(ctx, t, scanReport, "SELECT "+reportColumns+" "+naming+" ORDER BY r.created_at DESC, r.id DESC LIMIT ?", asJSON{notNil(flaws)}, most)
 	return list, n, err
 }

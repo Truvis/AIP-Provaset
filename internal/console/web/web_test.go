@@ -311,6 +311,7 @@ func TestRolesOfSection5(t *testing.T) {
 		adminOnly := changes && begins(page, "/credentials") || page == "/credentials/new" || page == "/credentials/import" || begins(page, "/settings/users", "/settings/tokens", "/settings/notifications", "/settings/reports", "/settings/due-dates") ||
 			changes && begins(page, "/targets", "/teams", "/appearance/organisation") || page == "/host-keys/{id}/approve-changed" ||
 			begins(page, "/settings/teams", "/settings/walls", "/settings/appearance", "/appearance/colour", "/settings/log", "/console-log") || strings.HasSuffix(page, "/facts/file") || changes && page == "/logs/settings" || changes && page == "/intel-links/settings" ||
+			changes && (page == "/attacks/settings" || page == "/settings/attacks") ||
 			r.Method == remove && page == "/comments/{id}" || page == "/comments/{id}/remove"
 		if adminOnly != (access == "admin") {
 			t.Errorf("%s needs %s", r.name(), access)

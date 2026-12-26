@@ -384,6 +384,27 @@ func (s scans) Targets(ctx context.Context, p core.Principal, id string, states 
 	return page("targets", out, pg)
 }
 
+func (s scans) Times(ctx context.Context, p core.Principal, id string) (core.ScanTimes, error) {
+	w, done := s.open(ctx)
+	defer done()
+	x, err := w.scan(id)
+	out := core.ScanTimes{Slowest: []core.SlowMachine{}}
+	if err = cmp.Or(p.Require(core.RoleViewer), err); err != nil {
+		return out, err
+	}
+	for _, t := range x.targets {
+		if took := t.FinishedAt.Sub(t.StartedAt).Milliseconds(); !t.StartedAt.IsZero() && took >= 0 && (t.State == core.TargetCompleted || t.State == core.TargetFailed) {
+			out.Slowest = append(out.Slowest, core.SlowMachine{Machine: t.Machine, Took: took, State: t.State, ErrorKind: t.ErrorKind})
+		}
+	}
+	slices.SortStableFunc(out.Slowest, func(a, b core.SlowMachine) int { return cmp.Compare(b.Took, a.Took) })
+	if out.Machines = len(out.Slowest); out.Machines > 0 {
+		out.Median, out.Longest = out.Slowest[out.Machines/2].Took, out.Slowest[0].Took
+	}
+	out.Slowest = out.Slowest[:min(len(out.Slowest), core.MaxSlowest)]
+	return out, nil
+}
+
 func (s scans) Progress(ctx context.Context, p core.Principal, id string) (core.ScanProgress, error) {
 	w, done := s.open(ctx)
 	defer done()

@@ -116,6 +116,19 @@ func (t *tx) ScanTargets(ctx context.Context, scanID string, states []core.Targe
 	return p.page(ctx, t, page)
 }
 
+func (t *tx) ScanTimes(ctx context.Context, scanID string) (core.ScanTimes, error) {
+	list, err := all(ctx, t, func(row scanner) (m core.SlowMachine, err error) {
+		return m, row.Scan(orEmpty{&m.Machine.ID}, &m.Machine.Name, &m.Took, &m.State, &m.ErrorKind)
+	}, `SELECT machine_id, machine_name, finished_at - started_at, state, error_kind FROM scan_targets
+		WHERE scan_id = ? AND started_at > 0 AND finished_at >= started_at AND state IN ('completed', 'failed') ORDER BY 3 DESC, position`, scanID)
+	out := core.ScanTimes{Machines: len(list), Slowest: []core.SlowMachine{}}
+	if err != nil || len(list) == 0 {
+		return out, err
+	}
+	out.Median, out.Longest, out.Slowest = list[len(list)/2].Took, list[0].Took, slices.Clone(list[:min(len(list), core.MaxSlowest)])
+	return out, nil
+}
+
 func (t *tx) CountScanTargets(ctx context.Context, scanID string) (map[core.TargetState]int, error) {
 	type count struct {
 		state core.TargetState

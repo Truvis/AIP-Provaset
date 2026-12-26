@@ -350,6 +350,10 @@ func platformOf(list []Release, platform string) bool {
 // now decides whether an exception is in force and a date is over.
 func (f *Flaw) AnswerFor(m CVEMachineRow, active int64, compare model.CompareFunc, now time.Time) CVEMachine {
 	x := CVEMachine{Machine: m.Machine, Owner: m.Owner, OS: m.OS, Kind: m.Kind, Platform: m.Platform, CheckedAt: m.LastGoodScanAt}
+	if x.Platform == "" && m.Finding != nil {
+		// The last scan was made before the console kept the release of a machine.
+		x.Platform = m.Finding.Fix.Platform()
+	}
 	f.answer(&x, m, active, compare, now)
 	x.Mark = x.Answer.Mark()
 	return x

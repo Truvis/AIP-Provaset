@@ -14,6 +14,7 @@ import (
 	"provaset/internal/console/core"
 	"provaset/internal/model"
 	"provaset/internal/rows"
+	"provaset/internal/vercmp"
 )
 
 // What is known about attacks on the flaws of the sample. The files in
@@ -303,6 +304,10 @@ func (t *deskTx) AttackChanges(ctx context.Context, id string, p core.Page) (cor
 func (t *deskTx) CVEMachines(ctx context.Context, ids, sources []string) ([]core.CVEMachineRow, error) {
 	w, done := t.open(ctx)
 	defer done()
+	return w.cveRows(ids, sources), nil
+}
+
+func (w *World) cveRows(ids, sources []string) []core.CVEMachineRow {
 	out := []core.CVEMachineRow{}
 	place := map[*machine]int{}
 	for _, m := range w.machines {
@@ -332,14 +337,40 @@ func (t *deskTx) CVEMachines(ctx context.Context, ids, sources []string) ([]core
 			out[i].Finding = &f
 		}
 	}
-	return out, nil
+	return out
 }
 
-func (t *deskTx) ReportsNaming(ctx context.Context, flaw string, most int) ([]core.Report, int, error) {
+// briefOutline is what a threat brief of the sample holds.
+func (w *World) briefOutline(d core.ReportDefinition, out *core.ReportOutline) *core.ReportOutline {
+	f, known := w.flaw(d.CVE)
+	record := core.NewAttackRecord(w.attackData().Attack(d.CVE, w.now(), known), f.Severity.Vector)
+	have, unknown, all := 0, 0, 0
+	for _, r := range w.cveRows(f.Detections, f.Sources()) {
+		m := f.AnswerFor(r, 42, vercmp.Compare, w.now())
+		all++
+		have += btoi(m.Mark == model.MarkHas)
+		unknown += btoi(m.Mark == model.MarkUnknown)
+	}
+	begin := map[core.Attack]string{core.AttackUsed: "Attackers use", core.AttackCodePublic: "Exploit code is public for", core.AttackNoReport: "No report of attacks was found for"}[record.Answer]
+	if begin == "" {
+		begin = "It is not known whether attackers use"
+	}
+	out.Answer = fmt.Sprintf("%s a flaw in %s. %d of %s have it.", begin, f.Package, have, many(all, "machine"))
+	out.More = fmt.Sprintf("For %d nobody can say.", unknown)
+	holds := map[string]string{"answer": "1 sentence", "cve_machines": many(all, "machine"), "attacks": many(len(record.Statements), "statement"), "cve_actions": "Text", "traces": "Text", "own_reports": "Text"}
+	out.Sections = []core.ReportPart{{Name: core.SectionAbout, Title: "About this report"}}
+	for _, s := range core.ReportSections(d.Type) {
+		out.Sections = append(out.Sections, core.ReportPart{Name: s.Name, Title: s.Title, Holds: holds[s.Name]})
+	}
+	out.Sections = append(out.Sections, core.ReportPart{Name: core.SectionLimits, Title: "What this report cannot tell"})
+	return out
+}
+
+func (t *deskTx) ReportsNaming(ctx context.Context, flaws []string, most int) ([]core.Report, int, error) {
 	w, done := t.open(ctx)
 	defer done()
 	out, n := []core.Report{}, 0
-	if len(w.openOf(flaw)) == 0 {
+	if !slices.ContainsFunc(flaws, func(id string) bool { return len(w.openOf(id)) > 0 }) {
 		return out, 0, nil
 	}
 	for _, r := range w.reports { // the newest first

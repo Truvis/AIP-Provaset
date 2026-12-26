@@ -67,7 +67,9 @@ func (s machines) Get(ctx context.Context, p core.Principal, id string) (core.Ma
 	if err = cmp.Or(p.Require(core.RoleViewer), err); err != nil {
 		return core.Machine{}, err
 	}
-	return m.Machine, nil
+	out := m.Machine
+	out.SupportEnds = map[string]string{"debian 10": "2024-06-30", "debian 11": "2026-08-31", "debian 12": "2028-06-30", "debian 13": "2030-06-30", "ubuntu 20.04": "2025-05-31", "ubuntu 22.04": "2027-04-30", "ubuntu 24.04": "2029-04-30", "rhel 7": "2024-06-30", "rhel 8": "2029-05-31", "rhel 9": "2032-05-31"}[major(out.OS)]
+	return out, nil
 }
 
 func (s machines) Tags(ctx context.Context, p core.Principal) ([]core.TagCount, error) {

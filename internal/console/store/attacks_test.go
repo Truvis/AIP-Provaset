@@ -175,14 +175,14 @@ func TestReportsNaming(t *testing.T) {
 	old, young := add(true, now.Add(-time.Hour), "CVE-1", "CVE-2", "CVE-1"), add(true, now, "CVE-1")
 	add(false, now, "CVE-1")
 	view(t, s, func(r core.Reader) error {
-		list, n, err := r.ReportsNaming(ctx, "CVE-1", 1)
+		list, n, err := r.ReportsNaming(ctx, []string{"CVE-1"}, 1)
 		if n != 2 || len(list) != 1 || list[0].ID != young.ID {
 			t.Errorf("%d %+v", n, list)
 		}
-		if list, n, _ := r.ReportsNaming(ctx, "CVE-2", 3); n != 1 || list[0].ID != old.ID {
+		if list, n, _ := r.ReportsNaming(ctx, []string{"CVE-2"}, 3); n != 1 || list[0].ID != old.ID {
 			t.Errorf("%d %+v", n, list)
 		}
-		if _, n, _ := r.ReportsNaming(ctx, "CVE-3", 3); n != 0 {
+		if _, n, _ := r.ReportsNaming(ctx, []string{"CVE-3"}, 3); n != 0 {
 			t.Errorf("%d reports name a flaw that none has", n)
 		}
 		return err

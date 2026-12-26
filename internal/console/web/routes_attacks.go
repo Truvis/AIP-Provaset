@@ -44,8 +44,17 @@ func (s *Server) attackRoutes() []Route {
 		{Method: get, Pattern: "/api/v1/attacks/settings", Access: viewer, Handler: s.answer(s.apiAttackSettings), Doc: Doc{Summary: "Whether links to threat reports are shown and count", Answer: core.AttackSettings{}}},
 		{Method: post, Pattern: "/api/v1/attacks/settings", Access: admin, Handler: s.answer(s.apiSetAttackSettings), Doc: Doc{Summary: "Set it. The answers of all flaws are made again", Body: core.AttackSettings{}, Answer: core.AttackSettings{}}},
 
-		// A file of a page, no page is needed for it.
+		// Small things that pages of CONSOLE_NEXT.md show beside a list
+		// (design/PAGES.md section 10).
+		{Method: get, Pattern: "/api/v1/scans/{id}/times", Access: viewer, Handler: s.answer(s.apiScanTimes), Doc: Doc{Summary: "How long the machines of a scan took, and the slowest five", Answer: core.ScanTimes{}}},
+		{Method: post, Pattern: "/api/v1/requests/access", Access: operator, Handler: s.answer(s.apiAskAboutAccess),
+			Doc: Doc{Summary: "Send each owner the list of the machines that cannot be read in full, with the question until when that is repaired. Who was asked in the last 24 hours is not asked again", Answer: core.AccessAsked{}}},
+		{Method: get, Pattern: "/api/v1/about", Access: operator, Handler: s.answer(s.apiAbout), Doc: Doc{Summary: "The version of the console, the disk under its database and the last backup", Answer: core.ConsoleAbout{}}},
+
+		// A file of a page, and the one button that makes a report. No page is
+		// needed for them.
 		{Method: get, Pattern: "/cve/{id}/export", Access: viewer, Handler: s.cveMachinesExport},
+		{Method: post, Pattern: "/cve/{id}/brief", Access: operator, Handler: s.cveBrief},
 	}
 }
 
@@ -140,6 +149,22 @@ func (s *Server) cveMachinesExport(w http.ResponseWriter, r *Request) error {
 		}})
 }
 
+func (s *Server) apiScanTimes(r *Request) (any, error) {
+	id, err := r.PathID()
+	if err != nil {
+		return nil, err
+	}
+	return s.opts.Services.Scans.Times(r.Context(), r.Principal, id)
+}
+
+func (s *Server) apiAskAboutAccess(r *Request) (any, error) {
+	return s.opts.Services.Requests.AskAboutAccess(r.Context(), r.Principal)
+}
+
+func (s *Server) apiAbout(r *Request) (any, error) {
+	return s.opts.Services.Dashboard.About(r.Context(), r.Principal)
+}
+
 func (s *Server) apiAttacks(r *Request) (any, error) {
 	return s.opts.Services.Attacks.Overview(r.Context(), r.Principal)
 }
@@ -162,4 +187,26 @@ func (s *Server) apiSetAttackSettings(r *Request) (any, error) {
 		return nil, err
 	}
 	return s.opts.Services.Attacks.SaveSettings(r.Context(), r.Principal, in)
+}
+
+// cveBrief makes a threat brief of all machines, or of those of a tag or an
+// owner, and goes to the report. The label decides which links it can name.
+func (s *Server) cveBrief(w http.ResponseWriter, r *Request) error {
+	form, err := FormOf(r)
+	if err != nil {
+		return err
+	}
+	id := strings.ToUpper(r.PathValue("id"))
+	def := core.ReportDefinition{Type: core.ReportBrief, CVE: id, Title: "Threat brief " + core.Visible(id, 40), Formats: []core.ReportFormat{core.FormatPDF, core.FormatHTML}, Handling: form.Get("handling"), BrandID: form.Get("brand")}
+	if tag := form.Get("tag"); tag != "" {
+		def.Scope.Tags = []string{tag}
+	}
+	if owner := form.Get("owner"); owner != "" {
+		def.Scope.Owners = []string{owner}
+	}
+	made, err := s.opts.Services.Reports.Create(r.Context(), r.Principal, def)
+	if err != nil {
+		return err
+	}
+	return s.Done(w, r, "/reports/"+made[0].ID, Flash{Lead: def.Title + " is being made.", Text: "It stands under Reports, and on the page of the CVE."})
 }

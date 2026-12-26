@@ -55,6 +55,9 @@ var reportSections = map[ReportType][]ReportSection{
 		{"answer", "The answer"}, {"machines_summary", "Machines"}, {"scan_calendar", "Week by week"}, {"access", "Access of each machine"}, {"access_worse", "Read less well than before"},
 		{"platforms", "Releases without version data"}, {"content", "Detection content"}, {"not_in_inventory", "In the network, not in the list"},
 	},
+	ReportBrief: {
+		{"answer", "The answer"}, {"cve_machines", "Which machines"}, {"attacks", "What is known about attacks"}, {"cve_actions", "What to do"}, {"traces", "Where to look for traces"}, {"own_reports", "Our own reports"},
+	},
 	ReportEvidence: {
 		{"files", "What is in the pack"}, {"sums", "Does it add up?"}, {"scans", "Scans"}, {"machines_summary", "Machines"}, {"closed_list", "Closed findings"},
 	},
@@ -87,6 +90,8 @@ func ReportTypeLabel(t ReportType) string {
 		return "Evidence pack"
 	case ReportCustom:
 		return "Custom report"
+	case ReportBrief:
+		return "Threat brief"
 	}
 	return "Unknown type"
 }
@@ -121,6 +126,10 @@ var (
 		ReportAccepted: {
 			"report_id", "as_of", "exception_id", "kind", "scope", "machine", "tag", "detection_id", "title", "package", "reason", "created_by", "created_at", "until", "days_left", "in_force", "findings_covered",
 			"worst_verdict", "kev", "extended", "accepted_before", "ended_at", "ended_by", "end_reason",
+		},
+		ReportBrief: {
+			"report_id", "as_of", "cve", "machine_id", "machine", "address", "owner", "importance", "platform", "answer", "has_it", "state", "reason", "package", "installed_version", "fixed_version", "due_at", "late", "work_state",
+			"last_good_scan_at", "finding_id",
 		},
 		ReportCoverage: {
 			"report_id", "as_of", "machine_id", "machine", "address", "access_kind", "platform", "tags", "owner", "importance", "state", "last_scan_at", "last_good_scan_at", "reason", "access_level", "facts_not_read",
@@ -162,7 +171,15 @@ const (
 func (d ReportDefinition) Check(now time.Time) error {
 	var p Problems
 	if !slices.Contains(AllReportTypes(), d.Type) {
-		return Invalidf("type", "Choose one of the nine kinds of report, or a custom one.")
+		return Invalidf("type", "Choose one of the nine kinds of report, a threat brief or a custom one.")
+	}
+	switch {
+	case d.Type == ReportBrief && !IsCVE(d.CVE):
+		p.Addf("cve", "A threat brief is about one flaw. Write its number like CVE-2023-46604.")
+	case d.Type == ReportBrief && (len(d.Verdicts)+len(d.Priorities) > 0 || d.KEVOnly || d.WithAccepted):
+		p.Addf("verdicts", "A threat brief says of every machine whether it has the flaw. It has no filter for findings.")
+	case d.Type != ReportBrief && d.CVE != "":
+		p.Addf("cve", "Only a threat brief is about one flaw.")
 	}
 	allowed := ReportFormatsOf(d)
 	if len(d.Formats) == 0 {

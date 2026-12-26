@@ -403,6 +403,11 @@ func (UnimplementedDashboard) Search(context.Context, Principal, string) (_ Sear
 	return
 }
 
+func (UnimplementedDashboard) About(context.Context, Principal) (_ ConsoleAbout, err error) {
+	err = NotImplemented("Dashboard.About")
+	return
+}
+
 // UnimplementedDiscoveries answers every method of Discoveries with an error of code
 // not_implemented. Embed it in an implementation.
 type UnimplementedDiscoveries struct{}
@@ -804,6 +809,11 @@ func (UnimplementedRequests) Answer(context.Context, Principal, string, RequestA
 
 func (UnimplementedRequests) NameOwner(context.Context, Principal, MachineSelection, string) (_ OwnerNamed, err error) {
 	err = NotImplemented("Requests.NameOwner")
+	return
+}
+
+func (UnimplementedRequests) AskAboutAccess(context.Context, Principal) (_ AccessAsked, err error) {
+	err = NotImplemented("Requests.AskAboutAccess")
 	return
 }
 
@@ -1382,6 +1392,11 @@ func (UnimplementedScans) Targets(context.Context, Principal, string, []TargetSt
 
 func (UnimplementedScans) Progress(context.Context, Principal, string) (_ ScanProgress, err error) {
 	err = NotImplemented("Scans.Progress")
+	return
+}
+
+func (UnimplementedScans) Times(context.Context, Principal, string) (_ ScanTimes, err error) {
+	err = NotImplemented("Scans.Times")
 	return
 }
 

@@ -152,6 +152,8 @@ type ReportDefinition struct {
 	// WithAccepted lists findings under an accepted risk too, marked as such.
 	// Without it they are only counted.
 	WithAccepted bool `json:"with_accepted,omitempty"`
+	// CVE is the flaw that a threat brief is about. No other type has one.
+	CVE string `json:"cve,omitempty"`
 	// UpdateOrder is the order of the updates in a remediation plan.
 	UpdateOrder UpdateOrder  `json:"update_order,omitempty"`
 	Period      ReportPeriod `json:"period,omitzero"`

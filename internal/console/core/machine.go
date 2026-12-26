@@ -73,6 +73,10 @@ type Machine struct {
 	// details, and only Machines.Get and MachineReader.Machine fill it.
 	VersionState VersionState `json:"version_state,omitempty"`
 	EndOfSupport string       `json:"end_of_support,omitempty"`
+	// SupportEnds is the last day on which the release gets security fixes, over
+	// or still to come: "2028-06-30". Empty when the table of the content does
+	// not have the release. Only Machines.Get fills it.
+	SupportEnds string `json:"support_ends,omitempty"`
 	// OldPrograms are those that ran since before an update at the last good
 	// scan. Empty also when no detection looks at the programs of the machine.
 	OldPrograms []OldProgram  `json:"old_programs,omitempty"`
@@ -92,6 +96,12 @@ func (m Machine) Removed() bool { return !m.RemovedAt.IsZero() }
 
 // Ref is the short form of the machine.
 func (m Machine) Ref() MachineRef { return MachineRef{ID: m.ID, Name: m.Name} }
+
+// SupportContent knows how long a release gets security fixes. platform is
+// written as Fix.Platform. internal/console/engine implements it.
+type SupportContent interface {
+	SupportEnds(platform string) string
+}
 
 // MachineRef names a machine in a list of something else.
 type MachineRef struct {

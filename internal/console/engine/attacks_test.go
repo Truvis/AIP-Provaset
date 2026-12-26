@@ -190,7 +190,7 @@ func TestOneFlaw(t *testing.T) {
 		no(t, tx.MarkScanned(bg, copied.ID, core.ScanMark{At: b.time(), OS: "Debian GNU/Linux 12", Access: core.AccessState{Level: core.AccessFull}, Versions: core.VersionCheck{State: core.VersionFull, Platform: "debian 12"}}))
 		return tx.MarkScanned(bg, copied.ID, core.ScanMark{At: b.time().Add(time.Hour), Error: "no such directory", Access: core.AccessState{Level: core.AccessNone, ErrorKind: core.ErrorUnreachable}})
 	})
-	s := core.NewAttackService(b.store, b.content, core.NewOwnReportService(b.store, b.time), vercmp.Compare, b.time)
+	s := core.NewAttackService(b.store, b.content, vercmp.Compare, b.time)
 	list, err := s.Machines(bg, operator, "cve-2099-0001", core.CVEMachineFilter{}, core.Page{})
 	no(t, err)
 	got := map[string]string{}
@@ -259,7 +259,7 @@ func TestOneFlaw(t *testing.T) {
 func TestAttackSettings(t *testing.T) {
 	b := newBench(t)
 	b.start()
-	s := core.NewAttackService(b.store, b.content, core.NewOwnReportService(b.store, b.time), vercmp.Compare, b.time)
+	s := core.NewAttackService(b.store, b.content, vercmp.Compare, b.time)
 	if got, err := s.Settings(bg, operator); err != nil || !got.ThreatReports {
 		t.Errorf("links are on until somebody switches them off: %+v %v", got, err)
 	}

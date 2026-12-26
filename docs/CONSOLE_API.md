@@ -245,7 +245,7 @@ type AttackReader interface {
 	AttackChanges(ctx context.Context, detectionID string, page Page) (List[AttackChange], error)
 	OpenOfDetections(ctx context.Context, detectionIDs []string) ([]Finding, error)
 	CVEMachines(ctx context.Context, detectionIDs, sources []string) ([]CVEMachineRow, error)
-	ReportsNaming(ctx context.Context, flaw string, most int) ([]Report, int, error)
+	ReportsNaming(ctx context.Context, flaws []string, most int) ([]Report, int, error)
 }
 
 type AttackWriter interface {
@@ -425,6 +425,7 @@ type Dashboard interface {
 	Movement(ctx context.Context, p Principal, from, to Day) (Movement, error)
 	Trend(ctx context.Context, p Principal, f SpanFilter, from, to Day) ([]TrendPoint, error)
 	Search(ctx context.Context, p Principal, text string) (SearchResult, error)
+	About(ctx context.Context, p Principal) (ConsoleAbout, error)
 }
 
 type SearchReader interface {
@@ -684,6 +685,7 @@ type Requests interface {
 	List(ctx context.Context, p Principal, answered bool) ([]Request, error)
 	Answer(ctx context.Context, p Principal, id string, in RequestAnswer) (Request, error)
 	NameOwner(ctx context.Context, p Principal, sel MachineSelection, owner string) (OwnerNamed, error)
+	AskAboutAccess(ctx context.Context, p Principal) (AccessAsked, error)
 }
 
 type RequestReader interface {
@@ -745,6 +747,10 @@ type LogWriter interface {
 `machine.go`:
 
 ```go
+type SupportContent interface {
+	SupportEnds(platform string) string
+}
+
 type Machines interface {
 	List(ctx context.Context, p Principal, f MachineFilter, sort MachineSort, order Order, page Page) (List[Machine], error)
 	Get(ctx context.Context, p Principal, id string) (Machine, error)
@@ -986,6 +992,7 @@ type Scans interface {
 	Export(ctx context.Context, p Principal, f ScanFilter, opts ExportOptions, w io.Writer) (int, error)
 	Targets(ctx context.Context, p Principal, id string, states []TargetState, page Page) (List[ScanTarget], error)
 	Progress(ctx context.Context, p Principal, id string) (ScanProgress, error)
+	Times(ctx context.Context, p Principal, id string) (ScanTimes, error)
 	Changes(ctx context.Context, p Principal, id string, kinds []EventKind, page Page) (ScanChanges, error)
 	Report(ctx context.Context, p Principal, id string, w io.Writer) error
 	Start(ctx context.Context, p Principal, in NewScan) (Scan, error)
@@ -1004,6 +1011,7 @@ type ScanReader interface {
 	TargetsOfMachine(ctx context.Context, machineID string, scanIDs []string) ([]ScanTarget, error)
 	ChangesOfMachine(ctx context.Context, machineID string, scanIDs []string) ([]FindingChangeRow, error)
 	ScanTargets(ctx context.Context, scanID string, states []TargetState, page Page) (List[ScanTarget], error)
+	ScanTimes(ctx context.Context, scanID string) (ScanTimes, error)
 	CountScanTargets(ctx context.Context, scanID string) (map[TargetState]int, error)
 	ScanMarks(ctx context.Context, scanID string) (string, error)
 	ScanChanges(ctx context.Context, scanID string, kinds []EventKind, page Page) (ScanChanges, error)

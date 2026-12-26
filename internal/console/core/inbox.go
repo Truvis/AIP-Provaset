@@ -225,6 +225,21 @@ type Requests interface {
 	// NameOwner gives machines without an owner to a team or to an owner by
 	// name, and answers the open questions about them. It needs operator.
 	NameOwner(ctx context.Context, p Principal, sel MachineSelection, owner string) (OwnerNamed, error)
+	// AskAboutAccess sends each owner the list of the machines that the console
+	// cannot read, or reads less well than before, with the question until when
+	// that is repaired. It needs operator. Who was asked in RequestAgain is not
+	// asked again.
+	AskAboutAccess(ctx context.Context, p Principal) (AccessAsked, error)
+}
+
+// AccessAsked is what AskAboutAccess has done.
+type AccessAsked struct {
+	// Owners were asked about Machines. Before were asked already.
+	Owners   int `json:"owners"`
+	Machines int `json:"machines"`
+	Before   int `json:"asked_before"`
+	// WithoutOwner machines have nobody who could be asked.
+	WithoutOwner int `json:"without_owner"`
 }
 
 // RequestReader reads questions.

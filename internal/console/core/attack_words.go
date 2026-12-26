@@ -183,6 +183,49 @@ func AttackDayWords(d model.AttackDay) (title, detail string) {
 	return Visible(d.Kind, 40), ""
 }
 
+// AttackHandWords says how a publisher knows what it states.
+func AttackHandWords(h model.Hand) string {
+	switch h {
+	case model.HandFirst:
+		return "Saw it first hand"
+	case model.HandReport:
+		return "Report that names its proof"
+	case model.HandAuthority:
+		return "Public list, shows no evidence"
+	case model.HandRepeated:
+		return "Repeats what another one says"
+	}
+	return "Not said how it knows"
+}
+
+// AttackReviewWords says who has read the source of an entry.
+func AttackReviewWords(r model.AttackReview) string {
+	switch {
+	case r.ReviewedBy != "":
+		return "Read by " + Visible(r.ReviewedBy, 100) + " on " + DayInWords(r.ReviewedOn)
+	case r.By == model.MadeByFeed:
+		return "Taken from the list on " + DayInWords(r.ReadOn)
+	case r.By == model.MadeByPerson:
+		return "Written by a person"
+	case r.By == model.MadeByRule:
+		return "Found by a rule. No person has read it yet"
+	}
+	return "Proposed by a program. No person has read it yet"
+}
+
+// AttackRoleWords is what a technique does in the attack.
+func AttackRoleWords(role string) string {
+	switch role {
+	case model.RoleWayIn:
+		return "How attackers get in"
+	case model.RoleFirstEffect:
+		return "What they reach first"
+	case model.RoleLaterEffect:
+		return "What can follow"
+	}
+	return "Goes with the attack"
+}
+
 // AttackChangeWords says a change in one sentence. where is "CVE-2023-4911 in
 // glibc", or the CVE alone.
 func AttackChangeWords(c AttackChange, where string) (title, detail string) {

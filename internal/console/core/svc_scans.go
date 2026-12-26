@@ -67,6 +67,13 @@ func (s *ScanService) Targets(ctx context.Context, p Principal, id string, state
 	return list, s.phases(ctx, id, list.Items)
 }
 
+func (s *ScanService) Times(ctx context.Context, p Principal, id string) (ScanTimes, error) {
+	if _, err := s.Get(ctx, p, id); err != nil {
+		return ScanTimes{}, err
+	}
+	return query(ctx, s.store, func(ctx context.Context, r Reader) (ScanTimes, error) { return r.ScanTimes(ctx, id) })
+}
+
 // phases asks the engine what it is doing on the machines that run.
 func (s *ScanService) phases(ctx context.Context, id string, targets []ScanTarget) error {
 	if !slices.ContainsFunc(targets, func(t ScanTarget) bool { return t.State == TargetRunning }) {
