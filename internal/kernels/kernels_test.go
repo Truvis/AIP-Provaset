@@ -176,12 +176,12 @@ func TestInstalledAndRunning(t *testing.T) {
 		if now := Which(facts); (now.State == Known) != c.ok || c.ok && (now.Package != c.k.Package || now.Version != "6.1.190-1") {
 			t.Errorf("%s: %+v", c.name, now)
 		}
-		note := Note(facts, "linux-image-6.1.0-48-amd64", 1)
+		note := Note(facts, "linux-image-6.1.0-48-amd64", 1, "", nil)
 		if c.note == "" && note != "" || !strings.Contains(note, c.note) {
 			t.Errorf("%s: note %q", c.name, note)
 		}
 	}
-	if n := Note(&model.Facts{}, "a", 3); !strings.Contains(n, "3 kernels are installed") {
+	if n := Note(&model.Facts{}, "a", 3, "", nil); !strings.Contains(n, "3 kernels are installed") {
 		t.Errorf("note %q", n)
 	}
 }

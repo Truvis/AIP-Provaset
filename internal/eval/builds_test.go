@@ -96,6 +96,35 @@ func TestModuleBuildIsNotJudgedByTheProductRow(t *testing.T) {
 
 // A build that somebody packed again with a raised epoch sorts above every
 // fix. That is no fix.
+// Two branches of a project are two rows. A package that nobody can place is in
+// the range of one and not in that of the other: the second one says nothing
+// about it.
+func TestUnplacedPackageBetweenTwoRanges(t *testing.T) {
+	product := func(id, introduced, fixed string) model.Row {
+		return row(id, model.EcosystemProduct, "", "", "nginx", "", introduced, fixed, model.StatusFixed)
+	}
+	rows := []model.Row{
+		row("debian-12", model.EcosystemDeb, "debian", "12", "nginx", model.PackageSource, "", "1.22.1-9+deb12u8", model.StatusFixed),
+		product("nginx-upstream", "0.1.17", "1.30.2"), product("nginx-upstream-mainline", "1.31.0", "1.31.1"),
+	}
+	for version, want := range map[string]model.Verdict{
+		"1:1.22.1-9+deb12u6": model.VerdictVersionUnknown, // affected, and somebody raised the epoch
+		"1.22.1-9+deb12u6":   model.VerdictExposed,
+		"1.22.1-9+deb12u8":   model.VerdictNotAffected,
+	} {
+		for _, known := range []bool{true, false} {
+			f := target("debian", "12", map[string]model.PkgFact{"nginx-common": debPkg(version, "nginx")})
+			f.Product = map[string]model.ProductFact{}
+			if known {
+				f.Product["nginx"] = model.ProductFact{Version: "1.22.1"}
+			}
+			if got := mustEvaluate(t, withRows(rows...), f, Options{}); got.Verdict != want {
+				t.Errorf("%s, version of the program known %t: %s, want %s; notes %v", version, known, got.Verdict, want, got.Notes)
+			}
+		}
+	}
+}
+
 func TestRaisedEpoch(t *testing.T) {
 	first := row("debian-12", model.EcosystemDeb, "debian", "12", "nginx", model.PackageSource, "", "1.22.1-9+deb12u7", model.StatusFixed)
 	second := row("debian-12-other-build", model.EcosystemDeb, "debian", "12", "nginx-common", model.PackageBinary, "1.22.1-9+deb12v", "1.30.1", model.StatusFixed)

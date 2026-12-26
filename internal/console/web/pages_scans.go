@@ -235,12 +235,24 @@ func (s *Server) scansLead(ctx context.Context, r *Request, page *scansPage, sch
 		return err
 	}
 	if last != nil {
-		page.Lead = "All machines were last scanned " + strings.TrimSuffix(clock(r.Now, scanStart(*last)), " UTC")
+		page.Lead = "The last scan of all machines ran " + strings.TrimSuffix(clock(r.Now, scanStart(*last)), " UTC")
 		page.Lead = strings.Replace(page.Lead, " at ", ", ", 1)
 		if !last.FinishedAt.IsZero() {
 			page.Lead += " to " + last.FinishedAt.UTC().Format("15:04")
 		}
 		page.Lead += " UTC."
+		n, err := s.checkedOf(ctx, r, *last)
+		if err != nil {
+			return err
+		}
+		switch {
+		case last.Machines == 1 && n == 1:
+			page.Lead += " It checked the only machine that there was."
+		case n == last.Machines:
+			page.Lead += " It checked all " + num(n) + " machines that there were."
+		default:
+			page.Lead += " It checked " + num(n) + " of " + num(last.Machines) + "."
+		}
 	}
 	var next time.Time
 	for _, x := range schedules {

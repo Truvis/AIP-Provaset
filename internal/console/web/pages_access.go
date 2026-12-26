@@ -24,6 +24,7 @@ type accessPage struct {
 	Never       []neverRead
 	Fine        bool
 	None        bool
+	Paused      string // said when every machine is paused
 }
 
 // accessCause is one cause with its machines.
@@ -100,6 +101,7 @@ var causes = []struct {
 	{"platform", "System cannot be read", "Provaset knows how to read Linux systems with dpkg, rpm or apk. This is something else.", []core.Trouble{core.TroublePlatform}},
 	{"no_facts", "Nothing could be read", "The login worked, and no command gave an answer. The account needs a shell.", []core.Trouble{core.TroubleNoFacts}},
 	{"other", "Another problem", "The scan ended with an error that has no name here.", []core.Trouble{core.TroubleOther}},
+	{"outdated", "Not scanned lately", "Their last scan was good and is more than " + itoa(core.FreshDays) + " days ago. Nobody knows what is on them now. A schedule keeps them fresh.", []core.Trouble{core.TroubleOutdated}},
 	{"host_key_waits", "Host key waits", "New machines. A person has to compare their keys first.", []core.Trouble{core.TroubleKeyWaits}},
 	{"not_set_up", "Not set up", "Added, but the public key is not on the machine yet.", []core.Trouble{core.TroubleNotSetUp}},
 	{"never_scanned", "Never scanned", "Set up, and no scan has looked at them yet.", []core.Trouble{core.TroubleNeverScanned}},
@@ -123,7 +125,7 @@ func (s *Server) accessShow(w http.ResponseWriter, r *Request) error {
 			bad += c.Machines
 		}
 	}
-	page := accessPage{Title: "Access", Operator: p.Roles.Has(core.RoleOperator), Check: bad + overview.ReadLess, Waiting: n[core.TroubleKeyChanged]+n[core.TroubleKeyWaits] > 0}
+	page := accessPage{Title: "Access", Operator: p.Roles.Has(core.RoleOperator), Check: bad - n[core.TroubleOutdated] + overview.ReadLess, Waiting: n[core.TroubleKeyChanged]+n[core.TroubleKeyWaits] > 0}
 	limits, err := services.Machines.Limits(ctx, p)
 	if err != nil {
 		return err
@@ -170,6 +172,15 @@ func (s *Server) accessShow(w http.ResponseWriter, r *Request) error {
 	switch {
 	case total == 0:
 		page.None, page.Title = true, "No machine is in the list yet."
+		off := false
+		paused, err := services.Machines.Count(ctx, p, core.MachineFilter{Enabled: &off}, core.GroupNothing)
+		if err != nil {
+			return err
+		}
+		if len(paused) > 0 && paused[0].Machines > 0 {
+			page.Paused = plural(paused[0].Machines, "The only machine is paused, so nothing logs in to it.", "All %s machines are paused, so nothing logs in to them.")
+			page.Title = "Every machine is paused."
+		}
 	case bad == 0 && overview.ReadLess == 0:
 		page.Fine, page.All, page.Check = true, true, total
 		page.Title = plural(total, "The machine could be read.", "All %s machines could be read.")
@@ -190,6 +201,9 @@ func (s *Server) accessShow(w http.ResponseWriter, r *Request) error {
 			page.Lead += " " + plural(overview.ReadLess, "1 was", "%s were") + " read less well than before."
 		}
 		page.Lead += " Their findings stay open until a good scan."
+		if page.Check == 0 { // only scans that are too old
+			page.All, page.Check = true, total
+		}
 	}
 	return s.Render(w, r, http.StatusOK, "access", "Access", page)
 }
@@ -230,8 +244,8 @@ func (s *Server) accessRows(ctx context.Context, r *Request, x *accessCause, tro
 		issue, _ := m.Issue(seen[m.ID])
 		g := open[m.ID]
 		row := accessRow{ID: m.ID, Name: core.Visible(m.Name, 0), Host: newHost(m.Name, machineHref(m.ID)), System: systemOf(m), LastGood: newLastGood(r.Now, m), Owner: m.Owner, Say: shortTrouble(r, m, issue)}
-		if g.Findings > 0 {
-			row.Kept = num(g.Findings)
+		if n := openIn(g); n > 0 {
+			row.Kept = num(n)
 			if e := newMachineRow(r.Now, m, g).Exposed; e > 0 {
 				row.Kept += ", " + num(e) + " exposed"
 			}
@@ -276,6 +290,8 @@ func shortTrouble(r *Request, m core.Machine, x core.MachineIssue) string {
 		return "No answer" + port
 	case core.TroubleKeyWaits:
 		return since("Waits")
+	case core.TroubleOutdated:
+		return "No scan since " + day(r.Now, m.LastGoodScanAt)
 	case core.TroubleNotSetUp, core.TroubleNeverScanned:
 		return "Added on " + sinceDay(r.Now, m.CreatedAt)
 	}
@@ -392,6 +408,9 @@ func (s *Server) accessCheck(w http.ResponseWriter, r *Request) error {
 				return err
 			}
 			for _, m := range list {
+				if core.TroubleOf(m) == core.TroubleOutdated {
+					continue // it needs a scan, and nothing is known to be wrong with its access
+				}
 				if !slices.Contains(sel.IDs, m.ID) && len(sel.IDs) < core.MaxSelection {
 					sel.IDs = append(sel.IDs, m.ID)
 				}

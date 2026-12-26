@@ -143,5 +143,5 @@ func (s *Setup) CreateAdmin(ctx context.Context, in core.SetupRequest, c core.Cl
 		return core.SignIn{}, err
 	}
 	s.finish()
-	return core.SignIn{Value: value, ExpiresAt: session.ExpiresAt, Principal: p}, nil
+	return core.SignIn{Value: value, ExpiresAt: session.ExpiresAt, Principal: p, Browser: s.markBrowser(p.UserID, c.Browser)}, nil
 }

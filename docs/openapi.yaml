@@ -225,7 +225,7 @@ paths:
             type: string
         - name: trouble
           in: query
-          description: 'why there is no current answer: host_key_changed, login, no_answer, refused, timeout, platform, no_facts, other, host_key_waits, not_set_up, never_scanned'
+          description: 'why there is no current answer: host_key_changed, login, no_answer, refused, timeout, platform, no_facts, other, outdated, host_key_waits, not_set_up, never_scanned'
           schema:
             type: string
         - name: checked
@@ -5435,9 +5435,11 @@ components:
             - setting
             - subscription
             - restart
+            - stop
             - release
             - no_fix
             - other_build
+            - unread
             - disputed
             - unknown
         ecosystem:
@@ -5470,9 +5472,11 @@ components:
             - setting
             - subscription
             - restart
+            - stop
             - release
             - no_fix
             - other_build
+            - unread
             - disputed
             - unknown
         ecosystem:
@@ -5739,6 +5743,8 @@ components:
           format: date-time
         last_error:
           type: string
+        outdated:
+          type: boolean
         os:
           type: string
         version_state:
@@ -6035,6 +6041,8 @@ components:
           type: string
         unit:
           type: string
+        removed:
+          type: boolean
     OwnerCount:
       type: object
       required:
@@ -7844,6 +7852,8 @@ components:
       properties:
         state:
           type: string
+        web:
+          type: boolean
         platform:
           type: string
         files:

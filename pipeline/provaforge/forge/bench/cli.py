@@ -14,12 +14,15 @@ from . import holdback, released, replay, run
 
 def _run(args: argparse.Namespace) -> int:
     scanner = scanner_of(args)
+    lab = lab_of(args, scanner)
+    if lab is not None and args.keep:
+        lab.kept = Path(args.keep) / "lab"
     earlier = read_json(Path(args.earlier)) if args.earlier else None
-    document, more = run.run(scanner, lists=Published(Path(args.lists) if args.lists else None), lab=lab_of(args, scanner), front=Path(args.work) if args.work else None, held_back=Path(args.held_back) if args.held_back else None,
+    document, more = run.run(scanner, lists=Published(Path(args.lists) if args.lists else None), lab=lab, front=Path(args.work) if args.work else None, held_back=Path(args.held_back) if args.held_back else None,
                              model=args.model, effort=args.effort, earlier=earlier, only=args.cve or None, work=Path(args.keep) if args.keep else None)
     run.write(Path(args.out), document, more)
     print(run.page(document, more))
-    return 0 if document["ships"] else 1
+    return 1 if document["totals"]["wrong_safe"] or more["worse"] else 0
 
 
 def _compare(args: argparse.Namespace) -> int:
@@ -67,6 +70,7 @@ def register(commands: argparse._SubParsersAction) -> None:
         parser.add_argument("--lab", action="store_true", help="build machines in containers. The images come from lab/e2e.py")
         parser.add_argument("--image-prefix", default="provaset-forge-lab")
         parser.add_argument("--jobs", type=int, default=2)
+        parser.add_argument("--patience", type=int, default=60, metavar="MINUTES", help="how long the lab waits while the load is above 12, before it goes on with one container")
 
     whole = commands.add_parser("attack", help="the library, mutations and other machines against checks that exist. Exit status 1: a wrong safe answer")
     common(whole)

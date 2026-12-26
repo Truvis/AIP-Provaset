@@ -350,7 +350,7 @@ func (v *machineView) rows(ctx context.Context, list []core.Machine) ([]machineR
 }
 
 func newMachineRow(now time.Time, m core.Machine, g core.MachineGroup) machineRow {
-	row := machineRow{Machine: m, Now: now, Host: newHost(m.Name, machineHref(m.ID)), System: systemOf(m), State: accessMark(m), LastGood: newLastGood(now, m), Open: g.Findings,
+	row := machineRow{Machine: m, Now: now, Host: newHost(m.Name, machineHref(m.ID)), System: systemOf(m), State: accessMark(m), LastGood: newLastGood(now, m), Open: openIn(g),
 		OpenHref: "/findings?machine=" + m.ID, Exposed: g.Verdicts[model.VerdictExposed]}
 	if row.Worst = string(worstOf(g)); !m.LastGoodScanAt.IsZero() {
 		row.Gap = gapOf(m)
@@ -364,6 +364,10 @@ func newMachineRow(now time.Time, m core.Machine, g core.MachineGroup) machineRo
 func gapOf(m core.Machine) string {
 	gap := ""
 	switch {
+	case m.VersionState == core.VersionUndecided:
+		gap = "Shows no version"
+	case m.VersionState == core.VersionUnread:
+		gap = "Packages not read"
 	case m.VersionState == core.VersionNone:
 		gap = "No version data"
 	case m.EndOfSupport != "":
@@ -372,13 +376,21 @@ func gapOf(m core.Machine) string {
 		gap = "Compared in part"
 	}
 	if len(m.OldPrograms) > 0 {
-		if gap != "" {
-			return gap + ", waits for a restart"
+		waits := "waits for a restart"
+		if !slices.ContainsFunc(m.OldPrograms, func(p core.OldProgram) bool { return !p.Removed }) {
+			waits = "runs a removed program"
 		}
-		return "Waits for a restart"
+		if gap != "" {
+			return gap + ", " + waits
+		}
+		return sentence(waits)
 	}
 	return gap
 }
+
+// openIn is how many findings of a group no exception covers. The lists show the
+// others too, and nothing calls them open.
+func openIn(g core.MachineGroup) int { return g.Findings - g.Accepted - g.FalseAlarms }
 
 // worstOf is the most urgent verdict of a group that no exception covers.
 func worstOf(g core.MachineGroup) model.Verdict {
@@ -623,7 +635,8 @@ func (s *Server) machineFilters(ctx context.Context, r *Request, q machineQuery)
 }
 
 // versionWords say how far the version data covers a machine.
-var versionWords = []Option{{Value: string(core.VersionFull), Text: "Covers it"}, {Value: string(core.VersionPartial), Text: "Covers it in part"}, {Value: string(core.VersionNone), Text: "None for its system"}}
+var versionWords = []Option{{Value: string(core.VersionFull), Text: "Covers it"}, {Value: string(core.VersionPartial), Text: "Covers it in part"}, {Value: string(core.VersionNone), Text: "None for its system"},
+	{Value: string(core.VersionUnread), Text: "Packages could not be read"}, {Value: string(core.VersionUndecided), Text: "Web server without a version"}}
 
 // machineTokens are the filters that are set, in the words of the form.
 func machineTokens(q machineQuery, keys []core.Credential) []Token {

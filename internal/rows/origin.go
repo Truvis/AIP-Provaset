@@ -359,19 +359,27 @@ func (h *host) elsewhere(p part, i int, id ID, c *comparison) (others []origin.C
 }
 
 // fromElsewhere reports whether a build was made for another release than the
-// one a line is about, or by another vendor.
+// one a line is about, or by another vendor. A build of an older release that was
+// kept is one of these: a flaw can be younger than it is.
 func (h *host) fromElsewhere(p part, i int, b binary) bool {
 	if b.noEpoch {
 		return false
 	}
-	kind := h.seenFrom(p, i, b, h.world(p.installed), h.build(p.installed, b)).Kind
-	return kind == origin.Elsewhere || kind == origin.Foreign
+	o := h.seenFrom(p, i, b, h.world(p.installed), h.build(p.installed, b))
+	return o.Kind == origin.Elsewhere || o.Kind == origin.Foreign || o.Kept() != ""
 }
 
-// vendorNote says about an affected build that another vendor made it. The rows
-// of the distribution are about its own packages.
+// KeptNote ends the note of a finding about a deb of an older release. What the
+// rows of the host say about its own builds need not hold for it.
+const KeptNote = " and was kept. The row is about the packages of the release of the host, and a flaw can be younger than this build"
+
+// vendorNote says about an affected build that another vendor made it, or that an
+// older release has. The rows of the distribution are about its own packages.
 func (h *host) vendorNote(p part, i int, b binary) string {
 	o := h.seenFrom(p, i, b, h.world(p.installed), h.build(p.installed, b))
+	if from := o.Kept(); from != "" && h.eco == model.EcosystemDeb && !p.kernel {
+		return b.name + " " + b.installed() + " is from " + origin.Title(h.facts.OS.ID, from) + KeptNote
+	}
 	if o.Kind != origin.Foreign {
 		return ""
 	}

@@ -659,6 +659,6 @@ func TestAnUpdateThatWaitsForARestart(t *testing.T) {
 	v.checkPage(v.get(host[1]).has(t, 200, "An update waits for a restart: sshd (ssh.service"))
 	v.get("/").hasNot(t, "since before its update")
 	v.s.opts.Services.Dashboard = oldOverview{services.Dashboard}
-	v.checkPage(v.get("/").has(t, 200, "On 2 machines a program runs since before its update. See what waits for a restart"))
+	v.checkPage(v.get("/").has(t, 200, "On 2 machines a program runs since before its update or removal. See what waits for a restart"))
 	v.get("/machines?restart=true").has(t, 200, "Update: Waits for a restart")
 }

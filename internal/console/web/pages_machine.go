@@ -234,7 +234,7 @@ func (s *Server) machineHead(r *Request, part string) (*machinePage, error) {
 		return nil, err
 	}
 	g := open[id]
-	page.Open = g.Findings
+	page.Open = openIn(g)
 	running, err := services.Scans.List(ctx, p, core.ScanFilter{MachineID: id, States: []core.ScanState{core.ScanQueued, core.ScanRunning}}, core.Page{Limit: 1})
 	if err != nil {
 		return nil, err
@@ -250,8 +250,10 @@ func (s *Server) machineHead(r *Request, part string) (*machinePage, error) {
 	}
 	page.head(now)
 	page.CanLogin = page.Operator && m.Kind == core.AccessSSH && m.Enabled && len(running.Items) == 0 && m.HostKey == core.HostKeyApproved && m.CredentialID != ""
-	page.CanCheck = page.Operator && m.Enabled && len(running.Items) == 0 && (page.Trouble == core.TroubleNone || page.Trouble == core.TroubleNeverScanned)
-	if issue, ok := issueOf(m); ok && page.Operator && page.Trouble != core.TroubleNeverScanned && len(running.Items) == 0 {
+	// Nothing is wrong with the way in: a scan is what comes next.
+	ready := page.Trouble == core.TroubleNone || page.Trouble == core.TroubleNeverScanned || page.Trouble == core.TroubleOutdated
+	page.CanCheck = page.Operator && m.Enabled && len(running.Items) == 0 && ready
+	if issue, ok := issueOf(m); ok && page.Operator && !ready && len(running.Items) == 0 {
 		page.Next = Segment{Text: core.NextStepLabel(issue.Trouble), Href: nextStepHref(issue)}
 		switch issue.Trouble {
 		case core.TroubleKeyWaits:
@@ -345,8 +347,11 @@ func (s *Server) machineWorking(ctx context.Context, r *Request, m core.Machine,
 func (s *Server) machineAnswer(ctx context.Context, r *Request, page *machinePage, g core.MachineGroup, waiting bool) error {
 	m, now := page.Machine, r.Now
 	kept := "Nothing is known about its flaws."
-	if g.Findings > 0 {
-		kept = plural(g.Findings, "1 finding from that scan stays open.", "%s findings from that scan stay open.")
+	open := openIn(g)
+	if open > 0 {
+		kept = plural(open, "1 finding from that scan stays open.", "%s findings from that scan stay open.")
+	} else if g.Findings > 0 {
+		kept = plural(g.Findings, "1 finding from that scan is under an exception.", "%s findings from that scan are under exceptions.")
 	} else if !m.LastGoodScanAt.IsZero() {
 		kept = "That scan found nothing, and nothing is known since."
 	}
@@ -388,7 +393,7 @@ func (s *Server) machineAnswer(ctx context.Context, r *Request, page *machinePag
 		}
 	}()
 	page.Shown = string(worst)
-	fixes, err := s.opts.Services.Findings.Fixes(ctx, r.Principal, core.FindingFilter{States: listStates(), Machines: []string{m.ID}, FixKinds: []core.FixKind{core.FixUpdate}}, core.Page{Limit: core.MaxPageSize})
+	fixes, err := s.opts.Services.Findings.Fixes(ctx, r.Principal, core.FindingFilter{States: []core.FindingState{core.FindingOpen}, Machines: []string{m.ID}, FixKinds: []core.FixKind{core.FixUpdate}}, core.Page{Limit: core.MaxPageSize})
 	if err != nil {
 		return err
 	}
@@ -399,12 +404,15 @@ func (s *Server) machineAnswer(ctx context.Context, r *Request, page *machinePag
 	updates := ""
 	switch n := len(fixes.Items); {
 	case n == 0:
-	case closes == g.Findings && g.Findings == 1:
+	case closes == open && open == 1:
 		updates = " 1 update closes it."
-	case closes == g.Findings:
-		updates = " " + plural(n, "1 update closes", "%s updates close") + " all " + num(g.Findings) + "."
+	case closes == open:
+		updates = " " + plural(n, "1 update closes", "%s updates close") + " all " + num(open) + "."
 	default:
 		updates = " " + plural(n, "1 update closes", "%s updates close") + " " + num(closes) + " of them."
+	}
+	if k := g.Findings - open; k > 0 && open > 0 {
+		updates += " " + plural(k, "1 more is under an exception.", "%s more are under exceptions.")
 	}
 	exposed, version := g.Verdicts[model.VerdictExposed], g.Verdicts[core.ExposedByVersion]
 	switch worst {
@@ -414,6 +422,9 @@ func (s *Server) machineAnswer(ctx context.Context, r *Request, page *machinePag
 		if gap != "" { // no green mark for a machine that was compared in part
 			page.Shown, page.Lead = "", "Nothing open in what could be compared."
 			page.Answer = ""
+			if m.VersionState == core.VersionUndecided {
+				page.Lead = "Not decided."
+			}
 		}
 		if g.Findings > 0 {
 			page.Answer = plural(g.Findings, "1 finding is open, and an exception covers it.", "%s findings are open, and exceptions cover all of them.")
@@ -424,13 +435,13 @@ func (s *Server) machineAnswer(ctx context.Context, r *Request, page *machinePag
 		if err != nil {
 			return err
 		}
-		if g.Findings == 1 {
+		if open == 1 {
 			page.Answer = "1 finding is open."
 			if known.N > 0 {
 				page.Answer = "1 finding is open, on a flaw that attackers are known to use."
 			}
 		} else {
-			page.Answer = num(exposed) + " of " + num(g.Findings) + " open findings " + map[bool]string{true: "is", false: "are"}[exposed == 1] + " exposed"
+			page.Answer = num(exposed) + " of " + num(open) + " open findings " + map[bool]string{true: "is", false: "are"}[exposed == 1] + " exposed"
 			if known.N > 0 {
 				page.Answer += ", " + num(known.N) + " on " + map[bool]string{true: "a flaw", false: "flaws"}[known.N == 1] + " that attackers are known to use"
 			}
@@ -444,7 +455,7 @@ func (s *Server) machineAnswer(ctx context.Context, r *Request, page *machinePag
 		page.Lead, page.Answer = "Potential.", "The web server names a version with a known flaw. Only a login can show whether it is fixed."
 	default:
 		page.Lead = core.VerdictLabel(worst) + "."
-		page.Answer = plural(g.Findings, "1 finding is open.", "%s findings are open.") + updates
+		page.Answer = plural(open, "1 finding is open.", "%s findings are open.") + updates
 	}
 	return nil
 }
@@ -485,8 +496,11 @@ func (s *Server) machineFindings(r *Request, page *machinePage) (*machineFinding
 			x.Note = core.Visible(g.Fix.Package, 80)
 			if g.Kind == core.FixBuild {
 				x.Name, x.Note = "No fixed version known", "another build than the vendor data is for"
-			} else if g.Kind == core.FixRestart || g.Kind == core.FixDisputed {
+			} else if slices.Contains([]core.FixKind{core.FixRestart, core.FixStop, core.FixUnread, core.FixDisputed}, g.Kind) {
 				x.Note = ""
+				if g.Kind == core.FixRestart && g.Kernel() {
+					x.Note = "the new kernel is installed"
+				}
 			} else if g.Kind == core.FixUnknown && x.Note != "" {
 				x.Name = "The vendor has not decided yet"
 			} else if g.Kind == core.FixUnknown || g.Kind == "" {
@@ -526,8 +540,16 @@ func (s *Server) machineFindings(r *Request, page *machinePage) (*machineFinding
 			return nil, err
 		} else if len(last.Items) > 0 && last.Items[0].Target.State == core.TargetCompleted {
 			t := last.Items[0]
-			page.Answer = count(t.Target.Evaluated, "detection was", "detections were") + " checked on this machine."
-			out.Empty.Text = "The last scan checked " + count(t.Target.Evaluated, "detection", "detections") + " here, " + moment(now, t.Target.FinishedAt) + " UTC, with detection content " + num(t.Scan.ContentVersion) + ". A flaw that has no detection is not found."
+			if checked := count(t.Target.Evaluated, "detection was", "detections were") + " checked on this machine."; t.Target.Evaluated > 0 && page.Shown == "nothing" {
+				page.Answer = checked
+			} else if t.Target.Evaluated > 0 { // what could not be compared stays there
+				page.Answer = strings.TrimSpace(page.Answer + " " + checked)
+			}
+			looked := "The last scan checked " + count(t.Target.Evaluated, "detection", "detections") + " here, "
+			if t.Target.Evaluated == 0 {
+				looked = "No detection got an answer from the last scan, "
+			}
+			out.Empty.Text = looked + moment(now, t.Target.FinishedAt) + " UTC, with detection content " + num(t.Scan.ContentVersion) + ". A flaw that has no detection is not found."
 		}
 		if m.LastGoodScanAt.IsZero() {
 			out.Empty = &Empty{Head: "There is nothing to show yet.", Text: "Provaset has never looked inside this machine. An empty list says nothing about it."}
@@ -608,7 +630,7 @@ func (s *Server) machineAccess(r *Request, page *machinePage) (*machineAccess, e
 		out.Cannot = points("close", "Files that only root may read. They are listed by name when a detection needs them", "Software inside containers that run on the machine",
 			"Libraries of programming languages, and programs that were built by hand outside the usual directories", "A server that was started with another settings file than the default one")
 	}
-	if page.Trouble != core.TroubleNone && page.Trouble != core.TroubleNeverScanned {
+	if page.Trouble != core.TroubleNone && page.Trouble != core.TroubleNeverScanned && page.Trouble != core.TroubleOutdated {
 		if out.Repair, err = s.repairOf(ctx, r, page); err != nil {
 			return nil, err
 		}

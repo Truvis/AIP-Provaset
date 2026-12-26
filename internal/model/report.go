@@ -385,14 +385,15 @@ type TargetReport struct {
 	RowData *RowData `json:"row_data,omitempty"`
 	// Incomplete says in sentences why the version checks of this target do
 	// not cover everything: no row data for the release, an old copy of it,
-	// a package that could not be compared, a release without support. A
-	// target with an entry here is never a clean one.
+	// a package that could not be compared, a release without support, a web
+	// server that does not say which version it runs. A target with an entry
+	// here is never a clean one.
 	Incomplete []string `json:"incomplete,omitempty"`
 	// DetectionsEvaluated is the number of detections that produced a
 	// result on this target.
 	DetectionsEvaluated int `json:"detections_evaluated"`
 	// DetectionsFailed lists detections whose evaluation returned an error
-	// on this target.
+	// on this target, and those whose probe read no version there.
 	DetectionsFailed []SkippedDetection `json:"detections_failed"`
 	// DetectionsWithoutProbe is set for http targets only: the number of
 	// loaded detections that carry no probe and so were not run there.

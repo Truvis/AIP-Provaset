@@ -18,7 +18,7 @@ from typing import Any
 
 from ...util import canonical_json, info, read_json, rfc3339, sha256_hex, utc_now, write_json
 from .. import contracts
-from ..back import engine, kits, library, states, steps
+from ..back import engine, kits, library, packages, states, steps
 from ..back.attacks.rows import Published
 from ..back.machine import NotPossible
 from ..back.prove_states import on_machines
@@ -41,12 +41,12 @@ def one(path: Path, form: dict[str, Any], scanner: Scanner, lab: Any, lists: Pub
     machines, proven = [], []
     if lab is not None:
         mine = [k for k in (known.kits(cve) if own else kits.for_form(form)) if lab.has(k) and lab.suits(k, rows, carriers)]
-        machines = [library.run_kit(lab, k, path, known.versions(cve) if own else {}) for k in mine]
+        machines = [library.run_kit(lab, k, path, packages.versions(k, rows, carriers) | (known.versions(cve) if own else {})) for k in mine]
         if mine:
             table = states.make_states(form, rows, made_at=made_at)
             blank = [{"state": s["id"], "proven": "not_run", "proof": [], "runs": [], "outcome": "not_run", "why_not": None} for s in table["states"]]
             proven = on_machines(lab, mine, table, blank, path, rows, carriers)
-    tried = library.attack(path, form, rows, scanner, know=know, lists=lists, made_at=made_at, machines=machines)
+    tried = library.attack(path, form, rows, scanner, know=know, lists=lists, made_at=made_at, machines=machines, states=proven)
     condition = document["exposure"] is not None
     packages = {n for row in rows for n in [row["package"], *(row.get("binaries") or [])]}
     cases = [(g["class"], c) for g in tried["classes"] for c in g["cases"]] + [("state", {"id": r["state"], "build": r["state"], "runs": r["runs"], "outcome": r["outcome"]}) for r in proven if r["proven"] == "yes"]

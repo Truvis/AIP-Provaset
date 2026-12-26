@@ -177,6 +177,9 @@ func (s *Server) findingData(ctx context.Context, r *Request, id string, q findi
 	default:
 		page.Chain = newChain(chainInput{now: now, detail: d, machine: m, reasons: reasons})
 		page.Answer = answerOf(f)
+		if f.Shown() == core.ExposedByVersion && core.OfOlderRelease(d.Result) {
+			page.Answer = "The installed package is from an older release and older than the fix of this one. The machine was upgraded and kept it. No data says that the flaw came later, and it can be so. Install the package of this release."
+		}
 		if err := s.fixOf(ctx, r, page); err != nil {
 			return nil, err
 		}
@@ -279,6 +282,14 @@ func answerOf(f core.Finding) string {
 	case model.VerdictAffectedNotExposed:
 		return "This machine has the flaw, but its settings keep the affected code from being reached."
 	case model.VerdictVersionUnknown:
+		switch {
+		case f.Fix.Kind == core.FixStop:
+			return "No package with the flaw is installed any more, and a program of it still runs. It has the old code until it is stopped."
+		case f.Fix.Kind == core.FixUnread && f.InstalledVersion == "":
+			return "It is not known whether this is installed, because the list of packages, the release or a version could not be read."
+		case f.Fix.Kind == core.FixUnread:
+			return "The package is installed, and the release of the system or a version could not be read. So nobody can say whether this build has the fix."
+		}
 		return "The package is installed, and nobody can say whether this build has the fix."
 	case model.VerdictPotential:
 		return "The version in the banner is affected. A banner is not proof."
@@ -303,9 +314,14 @@ func (s *Server) fixOf(ctx context.Context, r *Request, page *findingPage) error
 		unknown := core.WordsOfUnknown(f.Fix)
 		page.FixLead = cmp.Or(page.FixLead, unknown.Lead)
 		page.FixText = []FixSentence{{Before: unknown.Do}}
+		if f.Fix.Kind == core.FixUnread && f.InstalledVersion != "" {
+			page.FixLead = "It is not known whether this build has the fix."
+		}
 		switch f.Fix.Kind {
 		case core.FixSetting:
 			page.FixText = []FixSentence{{Before: "It is named below under Mitigation. The finding stays open as not exposed until the update is there."}}
+		case core.FixUnread:
+			page.FixText = []FixSentence{{Before: "What could not be read, and how to change that, stands on the page about ", Href: machineHref(m.ID) + "/access", Link: "the access to this machine", After: ". Install nothing because of this finding."}}
 		case core.FixRelease:
 			page.FixText = []FixSentence{{Before: "Move to a release that still gets them, or accept the risk with a reason and an end date."}}
 		}
@@ -314,9 +330,13 @@ func (s *Server) fixOf(ctx context.Context, r *Request, page *findingPage) error
 	row := d.Result.MatchedRow
 	page.FixLead = "Install " + core.Visible(row.Package, 100)
 	page.FixVersion = Version{Same: core.Visible(f.FixedVersion, 120)}
-	if c := core.UpdateCommand(row.Ecosystem, row.Distro, row.Release, d.Installed); c != "" {
+	c, note := core.UpdateOf(f.Fix, d.Installed)
+	if c != "" {
 		x := newCommand(c)
 		page.Command = &x
+	}
+	if note != "" {
+		page.FixText = append(page.FixText, FixSentence{Before: note})
 	}
 	group, err := s.opts.Services.Findings.Fix(ctx, r.Principal, f.Fix.Key())
 	if errors.Is(err, core.ErrNotFound) {
@@ -521,13 +541,31 @@ func (s *Server) aside(ctx context.Context, r *Request, page *findingPage) error
 	if f.ApprovedBy != "" {
 		review.Text, review.Sub = "Batch review by "+core.Visible(f.ApprovedBy, 100), "No person read this row on its own"
 	}
-	if x := status.Rows; x != nil {
-		if !x.ReadAt.IsZero() {
-			source.Sub = "read " + longDay(x.ReadAt) + ", " + x.ReadAt.UTC().Format("15:04") + " UTC"
-		}
+	if at := feedReadAt(status.Info.Bundles, d.Result); !at.IsZero() {
+		source.Sub = "read " + longDay(at) + ", " + at.UTC().Format("15:04") + " UTC"
 	}
 	page.Source = []Pair{source, review, {Name: "Lab test", Text: "No"}, {Name: "Content", Text: page.Content}}
 	return nil
+}
+
+// feedReadAt is when the file was read that the row of a finding stands in. The
+// files of the releases come from the same feed and can be of different days.
+func feedReadAt(bundles []model.BundleInfo, f *model.Finding) time.Time {
+	row := (*model.Row)(nil)
+	if f != nil {
+		if row = f.MatchedRow; row == nil && f.Origin != nil {
+			row = f.Origin.Row
+		}
+	}
+	if row == nil {
+		return time.Time{}
+	}
+	for _, b := range bundles {
+		if b.Kind == model.BundleRows && b.Status != model.BundleMissing && b.Distro == row.Distro && b.Release == row.Release && (row.Source.Name == "" || b.Feed == row.Source.Name) {
+			return b.FeedTime
+		}
+	}
+	return time.Time{}
 }
 
 // whyRetired is the reason of the scanner as a sentence without its end.
@@ -580,12 +618,17 @@ func (s *Server) closedFinding(ctx context.Context, r *Request, page *findingPag
 	// scanner looks at few programs.
 	rest := "A program that runs since before the update has the old code until it is restarted."
 	if old := core.OldProgramsText(page.Machine.OldPrograms); old != "" {
-		rest = old + " What runs has the old code until then."
+		if rest = old; slices.ContainsFunc(page.Machine.OldPrograms, func(p core.OldProgram) bool { return !p.Removed }) {
+			rest += " What runs has the old code until then."
+		}
 	} else if f.Fix.Kernel() { // the scanner decides by the kernel that runs
 		rest = ""
 	}
 	page.Answer = map[bool]string{true: "A scan read the fixed version " + moment(now, f.ClosedAt) + " UTC. " + rest,
 		false: core.ResolutionLabel(f.Resolution) + ". A scan read it " + moment(now, f.ClosedAt) + " UTC."}[f.Resolution == core.ResolvedFixedVersion]
+	if f.Resolution == core.ResolvedPackageGone { // and its program may be there
+		page.Answer += " " + cmp.Or(core.OldProgramsText(page.Machine.OldPrograms), "A program that ran before the removal has the old code until it is stopped.")
+	}
 	page.Answer = strings.TrimSpace(page.Answer)
 	page.Chain = closedChain(page.FindingDetail, page.Machine.OS, installed)
 	v := newVersions(f.InstalledVersion, installed)

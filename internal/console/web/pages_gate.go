@@ -2,6 +2,7 @@ package web
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -445,7 +446,11 @@ func (s *Server) reauth(w http.ResponseWriter, r *Request) error {
 		SeeOther(w, r, from)
 		return nil
 	}
-	again := r.Request.Clone(r.Context())
+	// The proof is younger than this request: checking the password takes a moment.
+	// Seen from its beginning it would lie in the future and count for nothing.
+	later := *r
+	later.Now = s.now()
+	again := r.Request.Clone(context.WithValue(r.Context(), contextKey{}, &later))
 	again.URL, again.RequestURI = &url.URL{Path: to}, to
 	again.Form, again.PostForm, again.MultipartForm = nil, nil, nil
 	body := kept.Encode()

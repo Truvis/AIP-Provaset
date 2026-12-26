@@ -169,7 +169,7 @@ OWN_VENDOR = {"rpm": "Red Hat, Inc."}
 def package(version: str, manager: str, source: str, *, vendor: str | None = None) -> dict[str, Any]:
     """One entry of the package database. An rpm names who built it, and only another builder is worth a word elsewhere."""
     out = {"version": version, "manager": manager, "arch": "amd64" if manager == "dpkg" else "x86_64", "source": source}
-    vendor = vendor or OWN_VENDOR.get(manager)
+    vendor = OWN_VENDOR.get(manager) if vendor is None else vendor
     return out | {"vendor": vendor} if vendor else out
 
 

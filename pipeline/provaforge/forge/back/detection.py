@@ -81,6 +81,15 @@ def fall_back(detection: dict[str, Any], form: dict[str, Any] | None = None) -> 
     return out
 
 
+def accepted(detection: dict[str, Any], score: dict[str, Any], proof: dict[str, Any]) -> dict[str, Any]:
+    """The check with the tier of the gate and the images on which it was proven, for the person who reviews. Nothing that
+    lowers a finding is set, and nobody is named."""
+    out = copy.deepcopy(detection)
+    images = {r["fixture"].split(" from ", 1)[1].split(".", 1)[0] for r in proof["results"] if r["proven"] == "yes" and " from " in (r.get("fixture") or "")}
+    out["validation"] = {"tier": score["tier"], "may_lower": False, "fixtures": sorted(images) if score["tier"] == "T1" else [], "approved_by": []}
+    return out
+
+
 def with_products(requires: list[dict[str, Any]], rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """A row for the project itself needs the version of the program."""
     out = list(requires)

@@ -277,7 +277,7 @@ func TestSquidOracle(t *testing.T) {
 			t.Errorf("case %d: Squid refuses the file and nothing is unknown\n%s", i, c.Files["/etc/squid/squid.conf"])
 		}
 	}
-	if unknown != 7 {
+	if unknown != 8 { // among them a last line that ends in a backslash: Squid never reads it
 		t.Errorf("%d unknown settings", unknown)
 	}
 }

@@ -109,7 +109,7 @@ CREATE TABLE machines (
     last_error        TEXT NOT NULL DEFAULT '',
     os                TEXT NOT NULL DEFAULT '',
     -- What the version data covered at the last good scan: core.VersionCheck.
-    version_state     TEXT NOT NULL DEFAULT '' CHECK (version_state IN ('', 'full', 'partial', 'none')),
+    version_state     TEXT NOT NULL DEFAULT '' CHECK (version_state IN ('', 'full', 'partial', 'none', 'unread', 'undecided')),
     end_of_support    TEXT NOT NULL DEFAULT '',        -- the last day of support, once it is over
     version_json      TEXT NOT NULL DEFAULT '',
     old_programs_json TEXT NOT NULL DEFAULT '',        -- core.OldProgram: what runs since before an update. '': nothing

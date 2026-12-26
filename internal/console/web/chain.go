@@ -350,6 +350,12 @@ func newChain(in chainInput) []ChainLink {
 			first.Says = fmt.Sprintf("The detection has data for %d releases. %s is not one of them, so nobody can say from this data whether the installed version has the fix.", len(d.Applicability.Rows), core.Visible(in.system(), 80))
 		}
 		end.Class, end.Node, end.Text = "after-gap", "endn", "The package is installed. Whether it has the flaw is not known."
+		switch f.Fix.Kind {
+		case core.FixStop:
+			end.Text = "The package is gone, and a program of it still runs. Which version runs is not known."
+		case core.FixUnread:
+			end.Text = "What is installed could not be read. Whether the flaw is here is not known."
+		}
 		return []ChainLink{first, end}
 	case model.VerdictPotential:
 		rows, _ := readings(rest, nil, eco)
