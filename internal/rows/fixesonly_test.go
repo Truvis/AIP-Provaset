@@ -1,6 +1,8 @@
 package rows
 
 import (
+	"bytes"
+	"os"
 	"strings"
 	"testing"
 
@@ -166,4 +168,62 @@ func TestAnUpdateThatNamesNoBinaryPackage(t *testing.T) {
 	expect(t, host("3.6.24-150000.3.121.1", "3.6.24-150000.3.121.1"), "", "2099-0001", "")
 	expect(t, host("3.6.23-150000.3.115.1", "3.6.24-150000.3.121.1"), "2099-0001", "", "")
 	expect(t, host("3.6.24-150000.3.121.1", "3.6.23-150000.3.115.1"), "2099-0001", "", "")
+}
+
+// AlmaLinux, Rocky Linux and Alpine name what an update repairs. An index that calls their
+// files complete does not make their silence an answer.
+func TestReportsOfReleasesWhoseDataHasNoOpenFlaws(t *testing.T) {
+	for _, c := range []struct{ feed, distro, release, name, version, title string }{
+		{"almalinux-errata", "almalinux", "9", "curl", "7.76.1-31.el9", "AlmaLinux 9"},
+		{"rocky-updateinfo", "rocky", "9", "curl", "7.76.1-31.el9", "Rocky Linux 9"},
+		{"alpine-secdb", "alpine", "3.23", "curl", "8.17.0-r1", "Alpine 3.23"},
+	} {
+		d := data(nil, parseFeed(t, c.feed, true, c.distro, c.release, `{"package":"curl","fixed":{"`+c.version+`":["2099-0001"]}}`))
+		facts := suseFacts(c.distro, c.release, map[string]model.PkgFact{"curl": pkg(c.version, "curl", "")})
+		if c.distro == "alpine" {
+			facts.Pkg["curl"] = model.PkgFact{Version: c.version, Source: "curl", Manager: model.ManagerAPK}
+		}
+		r := d.Host(facts)
+		contains(t, c.feed, strings.Join(r.Incomplete, "\n"), "the version data for "+c.title, "knows only flaws that an update repairs", "can have flaws without an update")
+		if strings.Contains(strings.Join(r.Incomplete, "\n"), "not read in full") || d.Complete(facts.OS) {
+			t.Errorf("%s: the silence of the feed counts as an answer: %q", c.feed, r.Incomplete)
+		}
+	}
+	for _, feed := range []string{"debian-security-tracker", "ubuntu-osv", "redhat-csaf-vex", "azurelinux-osv", "suse-oval", "debian-elts"} {
+		if FixesOnly(feed) {
+			t.Errorf("%s names open flaws", feed)
+		}
+	}
+}
+
+// The table is held against the files of a real content directory: a feed whose files name
+// no open flaw at all belongs into it, and no other one does. Set PROVASET_BENCH_BUNDLES.
+func TestFeedsThatNameOnlyFixesInRealFiles(t *testing.T) {
+	if os.Getenv("PROVASET_BENCH_BUNDLES") == "" {
+		t.Skip("no content directory")
+	}
+	entries, packed := benchFiles(t)
+	names := map[string]bool{}
+	for i, e := range entries {
+		if e.Kind != model.BundleRows {
+			continue
+		}
+		raw, err := Unpack(packed[i], e.RawSize)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if format, _ := peek(raw[:bytes.IndexByte(raw, '\n')]); format == "1.2" {
+			continue
+		}
+		names[e.Feed] = names[e.Feed] || bytes.Contains(raw, []byte(`"unfixed":`))
+	}
+	if len(names) == 0 {
+		t.Fatal("no files")
+	}
+	for feed, open := range names {
+		if FixesOnly(feed) == open {
+			t.Errorf("%s: names open flaws: %v, and the table says the opposite", feed, open)
+		}
+	}
+	t.Logf("%v", names)
 }

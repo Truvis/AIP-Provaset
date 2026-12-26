@@ -12,31 +12,64 @@ import (
 	"provaset/internal/content"
 	"provaset/internal/model"
 	"provaset/internal/rows"
-	"provaset/internal/windows"
 	"provaset/schema"
 )
 
-// Rows with invented ids and the builds of two months. No content set holds
-// rows about Windows, and these are made here.
-func inventedRows(t *testing.T, distro, release, line, months, body string) *windows.File {
-	t.Helper()
-	f, err := windows.Parse([]byte(`{"kind":"rows","schema_version":"1.2","distro":"` + distro + `","release":"` + release + `","ecosystem":"windows","package_kind":"binary","feed":"cve-list","feed_time":"2026-12-25T00:00:00Z","url":"https://www.cve.org/CVERecord?id={id}","licence":"CVE Terms of Use","line":"` + line + `","months":` + months + "}\n" + body + "\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return f
+// inventedRows are rows about Windows with invented ids and the builds of two months.
+func inventedRows(distro, release, line, months, body string) string {
+	return `{"kind":"rows","schema_version":"1.2","distro":"` + distro + `","release":"` + release + `","ecosystem":"windows","package_kind":"binary","feed":"cve-list","feed_time":"2026-12-25T00:00:00Z","url":"https://www.cve.org/CVERecord?id={id}","licence":"CVE Terms of Use","line":"` + line + `","months":` + months + "}\n" + body + "\n"
 }
 
-func scanRecorded(t *testing.T, target string, change func(*Options)) model.TargetReport {
+// makerFiles puts files of format 1.2 into the data of a content set.
+func makerFiles(t testing.TB, idx *model.Index, texts ...string) *rows.Data {
+	t.Helper()
+	return rows.New(makerLoaded(t, texts...), idx)
+}
+
+// both puts rows about packages beside them.
+func both(t testing.TB, files map[string][]string, texts ...string) *rows.Data {
+	t.Helper()
+	return rows.New(append(packageFiles(t, files), makerLoaded(t, texts...)...), nil)
+}
+
+func makerLoaded(t testing.TB, texts ...string) (loaded []rows.Loaded) {
+	t.Helper()
+	for _, text := range texts {
+		var h struct {
+			Distro, Release, Feed, URL, Licence string
+			FeedTime                            time.Time `json:"feed_time"`
+		}
+		if err := json.Unmarshal([]byte(text[:strings.IndexByte(text, '\n')]), &h); err != nil {
+			t.Fatal(err)
+		}
+		no := false
+		e := model.Bundle{Kind: model.BundleRows, Distro: h.Distro, Release: h.Release, Complete: &no, Records: strings.Count(text, "\n") - 1, Feed: h.Feed, FeedTime: h.FeedTime, URL: h.URL, Licence: h.Licence}
+		e.Path = model.BundlePath(e)
+		f, err := rows.Parse(e, []byte(text))
+		if err != nil {
+			t.Fatalf("%s: %v", e.Path, err)
+		}
+		loaded = append(loaded, rows.Loaded{Entry: e, File: f, Status: model.BundleCurrent})
+	}
+	return loaded
+}
+
+func scanRecorded(t *testing.T, target string, data *rows.Data, change func(*Options)) model.TargetReport {
 	t.Helper()
 	opts := Options{FactsDir: "../document/testdata", Now: func() time.Time { return time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC) }}
 	if change != nil {
 		change(&opts)
 	}
-	rep, err := Run(context.Background(), &content.Set{}, []string{target}, opts)
+	rep, err := Run(context.Background(), &content.Set{Rows: data}, []string{target}, opts)
 	if err != nil {
 		t.Fatal(err)
 	}
+	return checked(t, rep).Targets[0]
+}
+
+// checked makes sure that a report has the form that its schema describes.
+func checked(t *testing.T, rep *model.Report) *model.Report {
+	t.Helper()
 	raw, err := json.Marshal(rep)
 	if err != nil {
 		t.Fatal(err)
@@ -44,7 +77,7 @@ func scanRecorded(t *testing.T, target string, change func(*Options)) model.Targ
 	if err := schema.Validate(schema.ReportID, raw); err != nil {
 		t.Errorf("the report does not pass the schema: %v", err)
 	}
-	return rep.Targets[0]
+	return rep
 }
 
 func answersOf(tr model.TargetReport) string {
@@ -56,16 +89,13 @@ func answersOf(tr model.TargetReport) string {
 }
 
 func TestRecordedWindowsMachines(t *testing.T) {
-	rows := func(o *Options) {
-		o.WindowsRows = []*windows.File{
-			inventedRows(t, "windows-server", "2022", "10.0.20348", `{"10.0.20348.5870":"2026-11","10.0.20348.6016":"2026-12"}`,
-				`{"package":"windows-x64","fixed":{"10.0.20348.5870":["2099-0001"],"10.0.20348.6016":["2099-0002"]},"undetermined":["2099-0003"]}`),
-			inventedRows(t, "windows-server", "2025", "10.0.26100", `{"10.0.26100.32230":"2026-01","10.0.26100.32370":"2026-02","10.0.26100.32522":"2026-03"}`,
-				`{"package":"windows-core-x64","fixed":{"10.0.26100.32230":["2099-0001"],"10.0.26100.32370":["2099-0002"],"10.0.26100.32522":["2099-0004"]}}`),
-			inventedRows(t, "windows-client", "11-26h2", "10.0.26300", `{"10.0.26300.6500":"2026-10","10.0.26300.6750":"2026-11","10.0.26300.7000":"2026-12"}`,
-				`{"package":"windows-x64","fixed":{"10.0.26300.6500":["2099-0001"],"10.0.26300.6750":["2099-0002"],"10.0.26300.7000":["2099-0004"]},"undetermined":["2099-0003"]}`),
-		}
-	}
+	data := makerFiles(t, nil,
+		inventedRows("windows-server", "2022", "10.0.20348", `{"10.0.20348.5870":"2026-11","10.0.20348.6016":"2026-12"}`,
+			`{"package":"windows-x64","fixed":{"10.0.20348.5870":["2099-0001"],"10.0.20348.6016":["2099-0002"]},"undetermined":["2099-0003"]}`),
+		inventedRows("windows-server", "2025", "10.0.26100", `{"10.0.26100.32230":"2026-01","10.0.26100.32370":"2026-02","10.0.26100.32522":"2026-03"}`,
+			`{"package":"windows-core-x64","fixed":{"10.0.26100.32230":["2099-0001"],"10.0.26100.32370":["2099-0002"],"10.0.26100.32522":["2099-0004"]}}`),
+		inventedRows("windows-client", "11-26h2", "10.0.26300", `{"10.0.26300.6500":"2026-10","10.0.26300.6750":"2026-11","10.0.26300.7000":"2026-12"}`,
+			`{"package":"windows-x64","fixed":{"10.0.26300.6500":["2099-0001"],"10.0.26300.6750":["2099-0002"],"10.0.26300.7000":["2099-0004"]},"undetermined":["2099-0003"]}`))
 	for name, want := range map[string]struct {
 		verdicts, says string
 		held           bool
@@ -81,7 +111,7 @@ func TestRecordedWindowsMachines(t *testing.T) {
 		"server-2019":           {"", "there is no row data for Windows Server 2019", false},
 		"planted":               {"", "nothing was compared: the release of Windows is not known", false},
 	} {
-		tr := scanRecorded(t, "facts:"+name, rows)
+		tr := scanRecorded(t, "facts:"+name, data, nil)
 		said := strings.Join(tr.Incomplete, "\n")
 		if tr.Error != "" || answersOf(tr) != want.verdicts || !strings.Contains(said, want.says) {
 			t.Errorf("%s: %q %q\n%s", name, tr.Error, answersOf(tr), said)
@@ -96,13 +126,13 @@ func TestRecordedWindowsMachines(t *testing.T) {
 }
 
 func TestARecordedFileThatIsOldIsNotChecked(t *testing.T) {
-	tr := scanRecorded(t, "facts:server-2022-administrator", func(o *Options) {
+	tr := scanRecorded(t, "facts:server-2022-administrator", nil, func(o *Options) {
 		o.Now = func() time.Time { return time.Date(2027, 1, 10, 0, 0, 0, 0, time.UTC) }
 	})
 	if !strings.Contains(tr.Error, "not checked") || len(tr.Findings) != 0 {
 		t.Errorf("%q, %d findings", tr.Error, len(tr.Findings))
 	}
-	tr = scanRecorded(t, "facts:server-2022-administrator", func(o *Options) {
+	tr = scanRecorded(t, "facts:server-2022-administrator", nil, func(o *Options) {
 		o.Now = func() time.Time { return time.Date(2027, 1, 10, 0, 0, 0, 0, time.UTC) }
 		o.FactsMaxAge = 60 * 24 * time.Hour
 	})
@@ -117,12 +147,12 @@ func TestARecordedTargetThatCannotBeRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	for target, want := range map[string]string{"facts:none": "there is no recorded file", "facts:bad": "format"} {
-		tr := scanRecorded(t, target, func(o *Options) { o.FactsDir = dir })
+		tr := scanRecorded(t, target, nil, func(o *Options) { o.FactsDir = dir })
 		if !strings.Contains(tr.Error, want) {
 			t.Errorf("%s: %q", target, tr.Error)
 		}
 	}
-	if tr := scanRecorded(t, "facts:none", func(o *Options) { o.FactsDir = "" }); !strings.Contains(tr.Error, "--facts-dir") {
+	if tr := scanRecorded(t, "facts:none", nil, func(o *Options) { o.FactsDir = "" }); !strings.Contains(tr.Error, "--facts-dir") {
 		t.Error(tr.Error)
 	}
 	for _, target := range []string{"facts:", "facts:../x", "facts:/etc/x"} {

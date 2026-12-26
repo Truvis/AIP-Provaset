@@ -249,7 +249,16 @@ func (t *table) target(tr *model.TargetReport, widths []int) {
 				system = clean(s.OS.PrettyName, 256) + " (" + system + ")"
 			}
 		}
-		t.line("  system: %s, %s", system, plural(s.Packages, "package"))
+		if d := s.Device; d != nil && d.Model != "" {
+			system += ", model " + clean(d.Model, 128)
+		}
+		if s.Device == nil && !(&model.Facts{OS: s.OS}).IsWindows() {
+			system += ", " + plural(s.Packages, "package")
+		}
+		if s.Parts > 0 {
+			system += fmt.Sprintf(", programs and libraries outside of packages: %d", s.Parts)
+		}
+		t.line("  system: %s", system)
 		facts := "none"
 		if len(s.Facts) > 0 {
 			facts = clean(strings.Join(s.Facts, " "), tableTextMax)
@@ -269,7 +278,7 @@ func (t *table) target(tr *model.TargetReport, widths []int) {
 	}
 	if d := tr.RowData; d != nil && len(d.Files) > 0 {
 		t.line("  feed data: %s, %s compared, CVEs: %d affected, %d undetermined, %d not affected, %d without a row for this release",
-			clean(strings.Join(d.Files, " "), tableTextMax), plural(d.Packages, "source package"), d.CVEsAffected, d.CVEsUndetermined, d.CVEsNotAffected, d.CVEsWithoutRow)
+			clean(strings.Join(d.Files, " "), tableTextMax), compared(tr), d.CVEsAffected, d.CVEsUndetermined, d.CVEsNotAffected, d.CVEsWithoutRow)
 	}
 	for _, s := range tr.Incomplete {
 		t.line("  INCOMPLETE: %s", clean(s, tableTextMax))
@@ -316,6 +325,8 @@ func (t *table) target(tr *model.TargetReport, widths []int) {
 			t.blank()
 		}
 		t.updates(Updates(tr.Findings))
+		t.places(tr.Findings)
+		t.patches(tr.Findings)
 		t.undetermined(tr.Findings)
 		if !t.opts.All {
 			t.line("  The table shows one line per update. Use --all, or the JSON report, for every CVE.")
@@ -386,6 +397,61 @@ func (t *table) updates(groups []*Update) {
 		}
 		t.blank()
 	}
+}
+
+// listMost is how many lines a list below the updates has without --all.
+const listMost = 10
+
+// places writes where the programs and libraries are that no package manager installed.
+// Two installations of one version are one line of the updates, and somebody has to find both.
+func (t *table) places(findings []model.Finding) {
+	var list []string
+	for i := range findings {
+		for _, p := range findings[i].Affected {
+			if s := clean(p.Source, 128) + " " + clean(p.InstalledVersion, 64) + " in " + clean(p.Place, tableTextMax); p.Place != "" && !slices.Contains(list, s) {
+				list = append(list, s)
+			}
+		}
+	}
+	sort.Strings(list)
+	t.list("outside of packages", list)
+}
+
+// patches writes the repairs that leave the version as it was, and that nobody could look
+// for. A person who knows that one is in place can set these findings aside.
+func (t *table) patches(findings []model.Finding) {
+	ids := map[string][]string{}
+	for i := range findings {
+		f := &findings[i]
+		for _, u := range f.Unless {
+			key := clean(f.Package, 128) + ": " + clean(u.Patch, 256)
+			if u.Where != "" {
+				key += " (" + clean(u.Where, tableTextMax) + ")"
+			}
+			ids[key] = append(ids[key], clean(f.ID, 64))
+		}
+	}
+	list := make([]string, 0, len(ids))
+	for key, all := range ids {
+		list = append(list, key+" ends "+plural(len(all), "finding"))
+	}
+	sort.Strings(list)
+	t.list("affected, unless one of these patches is in place", list)
+}
+
+func (t *table) list(title string, lines []string) {
+	if len(lines) == 0 {
+		return
+	}
+	t.line("  %s:", title)
+	for i, s := range lines {
+		if i == listMost && !t.opts.All {
+			t.line("    and %d more", len(lines)-i)
+			break
+		}
+		t.line("    %s", s)
+	}
+	t.blank()
 }
 
 // undetermined writes the CVEs about which the feeds give no answer for this
@@ -663,6 +729,18 @@ func age(seconds *int64) string {
 		return fmt.Sprintf("%dm", m)
 	}
 	return fmt.Sprintf("%ds", s)
+}
+
+// compared says how much of a target the rows were held against.
+func compared(tr *model.TargetReport) string {
+	n := tr.RowData.Packages
+	if s := tr.FactsSummary; s != nil && s.OS != nil && (s.Device != nil || (&model.Facts{OS: s.OS}).IsWindows()) {
+		if n == 1 {
+			return "1 system or program"
+		}
+		return fmt.Sprintf("%d systems and programs", n)
+	}
+	return plural(n, "source package")
 }
 
 func plural(n int, noun string) string {

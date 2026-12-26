@@ -71,7 +71,10 @@ type File struct {
 	Header
 	// Statements is the number of statements about one flaw.
 	Statements int
-	Skipped    []Skipped
+	// Open is the number of flaws in ranges without an end: the maker knows them and names
+	// no repair. A file without any is silent about them, and a report says so.
+	Open    int
+	Skipped []Skipped
 
 	names []string // of the programs or libraries. Of a system or of one program its own
 	lines blocks.Blocks
@@ -226,6 +229,11 @@ func (p *parser) line(number int, text []byte) error {
 	}
 	p.lines++
 	f.Statements += n
+	for _, r := range l.Ranges {
+		if r.Fixed == "" {
+			f.Open += len(r.IDs)
+		}
+	}
 	switch {
 	case f.Name != "":
 		p.all = append(p.all, l)

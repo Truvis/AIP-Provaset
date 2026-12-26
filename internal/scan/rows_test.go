@@ -19,7 +19,12 @@ var rowsTime = time.Date(2026, 12, 23, 18, 0, 0, 0, time.UTC)
 // a "-" in front of the distro when the feed was not read in full.
 func withRows(t testing.TB, set *content.Set, idx *model.Index, files map[string][]string) *content.Set {
 	t.Helper()
-	var loaded []rows.Loaded
+	set.Rows = rows.New(packageFiles(t, files), idx)
+	return set
+}
+
+func packageFiles(t testing.TB, files map[string][]string) (loaded []rows.Loaded) {
+	t.Helper()
 	for name, lines := range files {
 		name, partial := strings.CutPrefix(name, "-")
 		distro, release, _ := strings.Cut(name, " ")
@@ -41,8 +46,7 @@ func withRows(t testing.TB, set *content.Set, idx *model.Index, files map[string
 		}
 		loaded = append(loaded, rows.Loaded{Entry: e, File: f, Status: model.BundleCurrent})
 	}
-	set.Rows = rows.New(loaded, idx)
-	return set
+	return loaded
 }
 
 func scanOne(t *testing.T, set *content.Set, h *fakeHost, edit ...func(*Options)) model.TargetReport {

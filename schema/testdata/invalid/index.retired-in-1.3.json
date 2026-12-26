@@ -1,0 +1,148 @@
+{
+  "schema_version": "1.3",
+  "content_version": 43,
+  "generated_at": "2026-12-24T00:00:00Z",
+  "expires_at": "2027-01-07T00:00:00Z",
+  "min_engine": "0.5.0",
+  "entries": [],
+  "bundles": [
+    {
+      "path": "rows/dotnet-framework-all.jsonl.gz",
+      "kind": "rows",
+      "sha256": "c1192e88be7bfe862a6e5a0b63ec0f50c7b9a2b129ecc780b0a91a67332c6f8d",
+      "size": 299,
+      "raw_size": 405,
+      "records": 1,
+      "distro": "dotnet-framework",
+      "release": "all",
+      "feed": "msrc-cvrf",
+      "feed_time": "2026-12-23T18:00:00Z",
+      "url": "https://www.cve.org/CVERecord?id={id}",
+      "licence": "own terms",
+      "complete": false
+    },
+    {
+      "path": "rows/exchange-15.2-all.jsonl.gz",
+      "kind": "rows",
+      "sha256": "c4c0ad712e94d024a7476f50a8bfa1d7055747869be109a3fbb42ebca780d72d",
+      "size": 394,
+      "raw_size": 719,
+      "records": 2,
+      "distro": "exchange-15.2",
+      "release": "all",
+      "feed": "msrc-cvrf",
+      "feed_time": "2026-12-23T18:00:00Z",
+      "url": "https://www.cve.org/CVERecord?id={id}",
+      "licence": "own terms",
+      "complete": false
+    },
+    {
+      "path": "rows/ivanti-epmm-all.jsonl.gz",
+      "kind": "rows",
+      "sha256": "acbc2c4abaf4e1c3333d0ddacd80360bec95d28d1e55314864e04a89d66ee063",
+      "size": 510,
+      "raw_size": 977,
+      "records": 1,
+      "distro": "ivanti-epmm",
+      "release": "all",
+      "feed": "cve-list",
+      "feed_time": "2026-12-23T18:00:00Z",
+      "url": "https://www.cve.org/CVERecord?id={id}",
+      "licence": "CVE Terms of Use",
+      "complete": false
+    },
+    {
+      "path": "rows/maker-example-all.jsonl.gz",
+      "kind": "rows",
+      "sha256": "df2bc6c2843cbb818ea2b25fdfea96c577d2efbe7f91307f6907f55f89a795c3",
+      "size": 340,
+      "raw_size": 589,
+      "records": 2,
+      "distro": "maker-example",
+      "release": "all",
+      "feed": "maker-tomcat",
+      "feed_time": "2026-12-23T18:00:00Z",
+      "url": "https://www.cve.org/CVERecord?id={id}",
+      "licence": "none found",
+      "complete": false
+    },
+    {
+      "path": "rows/maven-all.jsonl.gz",
+      "kind": "rows",
+      "sha256": "47e7ad01583313feffc9234cb5f5c0fb453abf6cd7fedb18fc4d2eb788360071",
+      "size": 276,
+      "raw_size": 368,
+      "records": 1,
+      "distro": "maven",
+      "release": "all",
+      "feed": "cve-list",
+      "feed_time": "2026-12-23T18:00:00Z",
+      "url": "https://www.cve.org/CVERecord?id={id}",
+      "licence": "CVE Terms of Use",
+      "complete": false
+    },
+    {
+      "path": "rows/windows-server-2025.jsonl.gz",
+      "kind": "rows",
+      "sha256": "d6513303333a14624e1e1abf23473b0c99a34365329c2d113a14e4c0c518da30",
+      "size": 440,
+      "raw_size": 957,
+      "records": 2,
+      "distro": "windows-server",
+      "release": "2025",
+      "feed": "msrc-cvrf",
+      "feed_time": "2026-12-23T18:00:00Z",
+      "url": "https://www.cve.org/CVERecord?id={id}",
+      "licence": "own terms",
+      "complete": false
+    }
+  ],
+  "revoked": [],
+  "withdrawn": [
+    {
+      "id": "CVE-2099-0204",
+      "reason": "rejected"
+    }
+  ],
+  "revoked_rows": [
+    {
+      "id": "CVE-2099-0601",
+      "distro": "maven",
+      "release": "all",
+      "package": "org.example:example-core"
+    }
+  ],
+  "platforms": [
+    {
+      "distro": "ivanti-epmm",
+      "release": "11",
+      "end_of_support": "2025-10-31",
+      "url": "https://example.org/end"
+    }
+  ],
+  "retired": [
+    {
+      "id": "example-router-1",
+      "kind": "model",
+      "name": "Example Router 1",
+      "matches": [
+        "ER-1",
+        "ER-1 rev B"
+      ],
+      "url": "https://example.org/end",
+      "attacked": [
+        "2099-0701"
+      ]
+    },
+    {
+      "id": "example-player",
+      "kind": "program",
+      "name": "Example Player",
+      "matches": [
+        "example-player"
+      ],
+      "end_of_support": "2020-12-31",
+      "url": "https://example.org/end"
+    }
+  ]
+}

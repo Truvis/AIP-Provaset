@@ -177,7 +177,8 @@ def test_what_a_release_has_published(run):
     sid = line(out, "rows/debian-sid.jsonl.gz", "openssh")
     assert sid["published"] == sorted(set(entry_of["sid"]["repositories"].values())) and "2024-6387" in sid["fixed"]["1:9.7p1-7"]
     assert "2026-39894" in line(out, "rows/alpine-edge.jsonl.gz", "cacti")["fixed"]["1.2.31-r0"]
-    assert not [e for e in read_json(out / MANIFEST)["bundles"] if e.get("release") in ("sid", "edge") and not e["complete"]]
+    # The tracker of Debian names what is open, and the database of Alpine only what an update repairs.
+    assert {e["release"]: e["complete"] for e in read_json(out / MANIFEST)["bundles"] if e.get("release") in ("sid", "edge")} == {"sid": True, "edge": False}
 
 
 def test_fixes_are_worth_more_than_the_list_of_packages(run, site, capsys):

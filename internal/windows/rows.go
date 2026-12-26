@@ -91,6 +91,17 @@ var (
 	monthRE   = regexp.MustCompile(`^2[0-9]{3}-(0[1-9]|1[0-2])$`)
 )
 
+// Statements returns the number of statements about one flaw on one kind of installation.
+func (f *File) Statements() (n int) {
+	for _, s := range f.lines {
+		n += len(s.open)
+		for _, ids := range s.fixed {
+			n += len(ids)
+		}
+	}
+	return n
+}
+
 // Parse reads the unpacked text of a rows file about Windows. One bad line
 // makes the whole file unusable: it has at most three lines, and a file without
 // one of them would make a machine look better than it is.

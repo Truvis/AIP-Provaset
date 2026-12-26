@@ -11,7 +11,7 @@ It does six things and exits non-zero if any of them fails:
      file name prefix (detection., facts., index., report.).
   4. Runs schema/testdata/cases.json: small documents checked against one
      definition each, with the expected outcome.
-  5. Validates every line of the bundle example in schema/testdata/bundles and
+  5. Validates every line of the bundle examples in schema/testdata/bundles and makers, and
      its index, and checks that the compressed files are what make.py builds.
   6. Checks the two schemas that only the pipeline uses (sources, list), and
      sources/register.yaml against the first. Needs PyYAML.
@@ -94,6 +94,21 @@ SPEC_REFS = {
 }
 
 
+def definition(name, head, number):
+    """The definition in bundle.schema.json that a line of a bundle file has to fit."""
+    if name == "signals.json":
+        return "signals"
+    kind = name.split("/")[0]
+    if head.get("schema_version") == "1.2":
+        if head["ecosystem"] == "windows":
+            kind = "windows"
+        elif number > 1 and "name" in head:
+            return "branch_line"
+        else:
+            kind = "maker"
+    return kind + ("_header" if number == 1 else "_line")
+
+
 def main():
     failures = []
     checked = 0
@@ -138,25 +153,27 @@ def main():
         if not case["valid"] and not errs:
             failures.append(f"case {case['name']!r} was accepted but must be rejected")
 
-    bundles = HERE / "testdata" / "bundles"
-    errs = errors(registry, "index.schema.json", json.loads((bundles / "index.json").read_text()))
-    checked += 1
-    if errs:
-        failures.append(f"bundles/index.json rejected: {errs}")
-    for path in sorted(bundles.rglob("*.json*")):
-        if path.suffix == ".gz" or path.name == "index.json":
-            continue
-        name = path.relative_to(bundles).as_posix()
-        raw = path.read_bytes()
-        if gzip.decompress(path.with_name(path.name + ".gz").read_bytes()) != raw:
-            failures.append(f"bundles/{name}: run schema/testdata/bundles/make.py again")
-        for number, line in enumerate(raw.decode("utf-8").splitlines(), 1):
-            doc = json.loads(line)
-            kind = "signals" if name == "signals.json" else name.split("/")[0] + ("_header" if number == 1 else "_line")
-            errs = errors(registry, f"bundle.schema.json#/$defs/{kind}", doc)
-            checked += 1
-            if errs:
-                failures.append(f"bundles/{name} line {number} rejected: {errs}")
+    for example in ("bundles", "makers"):
+        bundles = HERE / "testdata" / example
+        errs = errors(registry, "index.schema.json", json.loads((bundles / "index.json").read_text()))
+        checked += 1
+        if errs:
+            failures.append(f"{example}/index.json rejected: {errs}")
+        for path in sorted(bundles.rglob("*.json*")):
+            if path.suffix == ".gz" or path.name == "index.json":
+                continue
+            name = path.relative_to(bundles).as_posix()
+            raw = path.read_bytes()
+            if gzip.decompress(path.with_name(path.name + ".gz").read_bytes()) != raw:
+                failures.append(f"{example}/{name}: run schema/testdata/bundles/make.py again")
+            head = {}
+            for number, line in enumerate(raw.decode("utf-8").splitlines(), 1):
+                doc = json.loads(line)
+                head = head or doc
+                errs = errors(registry, f"bundle.schema.json#/$defs/{definition(name, head, number)}", doc)
+                checked += 1
+                if errs:
+                    failures.append(f"{example}/{name} line {number} rejected: {errs}")
 
     own = {n: json.loads((HERE / f"{n}.schema.json").read_text()) for n in PIPELINE_NAMES}
     for name, s in own.items():

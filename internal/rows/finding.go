@@ -16,6 +16,9 @@ const (
 	reviewBatch  = "feed data, batch review by "
 )
 
+// Review returns the text of Finding.Review for findings that rest on a file.
+func Review(b model.Bundle) string { return review(b) }
+
 func review(b model.Bundle) string {
 	if b.Feed == machineFeed {
 		return reviewMachine
@@ -325,6 +328,7 @@ func (d *Data) PlatformFinding(facts *model.Facts, now time.Time) *model.Finding
 		References: []model.Reference{{URL: p.URL, Kind: model.RefVendor}},
 		Origin:     &model.RowOrigin{Row: &model.Row{Distro: p.Distro, Release: p.Release}},
 	}
+	f.Notes = append(f.Notes, attackedNote(p.Attacked)...)
 	f.Normalize()
 	return f
 }

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"provaset/internal/collect"
+	"provaset/internal/device"
 	"provaset/internal/document"
 	"provaset/internal/eval"
 	"provaset/internal/model"
@@ -56,6 +57,9 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answe
 		results.answer(det, finding, eval.Decides(det, facts, options))
 	}
 	results.finish(tr, s.started)
+	j := newJudged(s)
+	j.parts(facts)
+	results.join(j, tr)
 	if s.opts.OnResult != nil {
 		var earlier []Earlier
 		if s.opts.Earlier != nil {
@@ -148,7 +152,8 @@ func (s *scanner) guard(ctx context.Context, t collect.Transport, collect func()
 //  2. the advisories that the package manager of the target keeps, on
 //     distributions whose advisories are not part of the content, and the
 //     kernel fact, when a kernel is installed and rows name one: which of the
-//     installed kernels runs decides about its versions;
+//     installed kernels runs decides about its versions. Then the programs and
+//     libraries outside of packages, of the kinds that rows speak about;
 //  3. the products of detections whose rows cannot be decided without them;
 //  4. the remaining requests of detections whose rows say "affected".
 //
@@ -172,6 +177,9 @@ func (s *scanner) collect(ctx context.Context, t collect.Transport) (*model.Fact
 		}
 	}
 	if err := s.strayKernel(ctx, t, facts); err != nil {
+		return nil, err
+	}
+	if err := collect.Parts(ctx, t, facts, s.data.HasParts, s.wantsPart); err != nil {
 		return nil, err
 	}
 	options := s.evalFor(facts)
@@ -204,6 +212,15 @@ func (s *scanner) collect(ctx context.Context, t collect.Transport) (*model.Fact
 		}
 	}
 	return facts, nil
+}
+
+// wantsPart reports whether the content says anything about a program or a library.
+func (s *scanner) wantsPart(kind model.PartKind, name string) bool {
+	if len(s.data.About(kind, name)) > 0 {
+		return true
+	}
+	_, listed := s.data.Retired(model.RetiredProgram, name, s.started)
+	return listed && !kind.Library()
 }
 
 // union removes repeated requests and keeps the order of first use. Two kv
@@ -240,6 +257,9 @@ func Facts(ctx context.Context, target string, dets []*model.Detection, opts Opt
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.opts.TargetTimeout)
 	defer cancel()
+	if device.Understands(target) {
+		return device.Read(ctx, target, device.Options{Warn: s.opts.Warn})
+	}
 	t, err := s.open(ctx, target)
 	if err != nil {
 		return nil, err

@@ -1,0 +1,61 @@
+{
+  "os": {
+    "id": "debian",
+    "version_id": "12"
+  },
+  "parts": [
+    {
+      "kind": "program",
+      "name": "confluence-data-center",
+      "version": "8.5.1",
+      "place": "/opt/atlassian/confluence",
+      "found": "configuration",
+      "open": true,
+      "patches": []
+    },
+    {
+      "kind": "windows-program",
+      "name": "exchange-15.2",
+      "version": "15.2.1748.24",
+      "place": "%ProgramFiles%\\Microsoft\\Exchange Server\\V15\\Bin\\ExSetup.exe",
+      "instance": "MBX",
+      "found": "file-version"
+    },
+    {
+      "kind": "maven",
+      "name": "org.apache.struts:struts2-core",
+      "version": "2.5.25",
+      "place": "/opt/app/shop.war!/WEB-INF/lib/core.jar",
+      "found": "manifest",
+      "open": false
+    },
+    {
+      "kind": "npm",
+      "name": "@scope/name",
+      "why": "package.json is cut off",
+      "place": "/srv/app/node_modules/@scope/name",
+      "found": "manifest"
+    },
+    {
+      "kind": "pypi",
+      "name": "litellm",
+      "version": "1.82.7",
+      "found": "metadata",
+      "package": "python3-litellm"
+    }
+  ],
+  "unknown": [
+    {
+      "path": "parts.program.teamcity",
+      "reason": "/opt/TeamCity: permission denied"
+    },
+    {
+      "path": "parts.composer",
+      "reason": "no reader"
+    },
+    {
+      "path": "device.hotfixes",
+      "reason": "x"
+    }
+  ]
+}

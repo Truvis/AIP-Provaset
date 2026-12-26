@@ -1,0 +1,35 @@
+{
+  "target": {
+    "id": "fw1",
+    "transport": "api",
+    "collected_at": "2026-12-24T00:00:00Z"
+  },
+  "os": {
+    "id": "ivanti-epmm",
+    "version_id": "12.5.0.1",
+    "family": "device",
+    "pretty_name": "Ivanti ivanti-epmm 12.5.0.1"
+  },
+  "device": {
+    "kind": "management",
+    "vendor": "Ivanti",
+    "system": "ivanti-epmm",
+    "version": "12.5.0.1",
+    "build": "16",
+    "model": "virtual",
+    "hotfixes": [
+      "RPM 2026-01"
+    ],
+    "approved": true
+  },
+  "not_applicable": [
+    "pkg",
+    "unit",
+    "sshd",
+    "sysctl",
+    "proc",
+    "kernel",
+    "kmod",
+    "parts"
+  ]
+}

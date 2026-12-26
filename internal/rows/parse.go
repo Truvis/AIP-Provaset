@@ -16,6 +16,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"provaset/internal/makers"
 	"provaset/internal/model"
 )
 
@@ -74,6 +75,7 @@ type File struct {
 	shelf        *shelved                  // the lines of a file that was put on a shelf (need.go). Read both with table.at, File.each and File.about
 	meta         map[ID]Meta
 	kev          map[ID]KEV
+	other        *other // of a file that is not about packages (makers.go)
 }
 
 // packageLine is what one feed says about one package, or about the package
@@ -150,6 +152,8 @@ func Parse(entry model.Bundle, raw []byte) (*File, error) {
 		}
 		return f, nil
 	case model.BundleRows, model.BundleMeta:
+	case model.BundleIntel, model.BundleAttacks:
+		return nil, errors.New("this engine does not read links to threat reports and data about attacks")
 	default:
 		return nil, fmt.Errorf("unknown kind %q", entry.Kind)
 	}
@@ -157,6 +161,12 @@ func Parse(entry model.Bundle, raw []byte) (*File, error) {
 		return nil, errors.New("the last line does not end with a line feed")
 	}
 	head, rest, _ := bytes.Cut(raw, []byte{'\n'})
+	if format, ecosystem := peek(head); entry.Kind == model.BundleRows && format == makers.FormatVersion {
+		if err := f.parseOther(ecosystem, raw); err != nil {
+			return nil, err
+		}
+		return f, nil
+	}
 	if err := f.parseHeader(head); err != nil {
 		return nil, fmt.Errorf("header: %w", err)
 	}
@@ -257,8 +267,8 @@ func (f *File) parseHeader(line []byte) error {
 func (f *File) checkHeader(h header) error {
 	e := f.Entry
 	version := formatVersion
-	if e.Kind == model.BundleRows && h.SchemaVersion == rowsVersion {
-		version = rowsVersion
+	if e.Kind == model.BundleRows && (h.SchemaVersion == rowsVersion || f.other != nil) {
+		version = h.SchemaVersion
 	}
 	for _, c := range []struct{ name, got, want string }{
 		{"kind", string(h.Kind), string(e.Kind)},

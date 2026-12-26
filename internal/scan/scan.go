@@ -42,12 +42,12 @@ import (
 
 	"provaset/internal/collect"
 	"provaset/internal/content"
+	"provaset/internal/device"
 	"provaset/internal/document"
 	"provaset/internal/eval"
 	"provaset/internal/model"
 	"provaset/internal/probe"
 	"provaset/internal/rows"
-	"provaset/internal/windows"
 )
 
 // Defaults for Options.
@@ -123,9 +123,6 @@ type Options struct {
 	// FactsMaxAge is how old a recorded document may be. Zero means
 	// document.MaxAge.
 	FactsMaxAge time.Duration
-	// WindowsRows holds the rows about Windows. No content set has them yet, so
-	// a machine with Windows is compared with nothing, and its report says so.
-	WindowsRows []*windows.File
 	// ProbeInsecureTLS switches certificate verification off for https
 	// targets. For labs only. One warning is written to Warn.
 	ProbeInsecureTLS bool
@@ -391,7 +388,11 @@ func (s *scanner) target(ctx context.Context, target string) (tr model.TargetRep
 	case model.TransportFacts:
 		s.recorded(tctx, &tr, &found)
 	default:
-		s.host(tctx, &tr, &found)
+		if device.Understands(target) {
+			s.device(tctx, &tr, &found)
+		} else {
+			s.host(tctx, &tr, &found)
+		}
 	}
 	if tr.Error != "" && tctx.Err() != nil && ctx.Err() == nil {
 		tr.Error = fmt.Sprintf("not finished within %s: %s", s.opts.TargetTimeout, tr.Error)
@@ -424,8 +425,8 @@ func (l *lockedWriter) Write(p []byte) (int, error) {
 }
 
 // CheckTarget checks the form of a target of any kind without touching it:
-// local:, rootfs:/path, ssh://user@host[:port], docker:<container>,
-// http://host[:port] and https://host[:port]. The error wraps ErrTarget and
+// local:, rootfs:/path, ssh://user@host[:port], docker:<container>, facts:<name>,
+// http://host[:port] and https://host[:port], and those of package device. The error wraps ErrTarget and
 // never repeats credentials that were typed into a target by mistake.
 func CheckTarget(target string) error {
 	if len(target) > maxTargetLen {
@@ -442,9 +443,15 @@ func CheckTarget(target string) error {
 		err = collect.CheckTarget(target)
 	case document.Understands(target):
 		_, err = document.Name(target)
+	case device.Understands(target):
+		err = device.CheckTarget(target)
 	default:
-		err = fmt.Errorf("target %q: expected local:, rootfs:/path, ssh://user@host[:port], docker:<container>, facts:<name>, http://host[:port] or https://host[:port]",
-			collect.RedactTarget(target))
+		more := ""
+		if forms := device.Forms(); len(forms) > 0 {
+			more = ", or a device: " + strings.Join(forms, ", ")
+		}
+		err = fmt.Errorf("target %q: expected local:, rootfs:/path, ssh://user@host[:port], docker:<container>, facts:<name>, http://host[:port] or https://host[:port]%s",
+			collect.RedactTarget(target), more)
 	}
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrTarget, err)
@@ -478,6 +485,8 @@ func transportOf(target string) string {
 		return model.TransportDocker
 	case document.Understands(target):
 		return model.TransportFacts
+	case device.Understands(target):
+		return device.Transport(target)
 	}
 	return model.TransportLocal
 }

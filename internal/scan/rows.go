@@ -71,6 +71,8 @@ type results struct {
 	through  map[string]string
 	findings []model.Finding
 	counts   model.Counts
+	// parts is what rows of makers say about programs outside of packages. Nil without any.
+	parts *judged
 	// without corrects the number of CVEs without a row: a detection may
 	// know one the feeds do not mention, or decide one they leave open.
 	without int
@@ -227,6 +229,10 @@ func (r *results) follow(found answers, earlier []Earlier, skipped map[string]st
 // detection has a result for.
 func (r *results) became(e Earlier) Result {
 	out := Result{DetectionID: e.ID}
+	if r.parts != nil && r.data.IsMaker(e.Distro) {
+		// The finding was about a program outside of packages.
+		return r.parts.later(nil, []Earlier{e})[0]
+	}
 	// A detection that answers for the CVE under one of its aliases has the
 	// answer for its packages. The CVE has no second one.
 	through, except := r.through[e.ID], map[string]bool(nil)

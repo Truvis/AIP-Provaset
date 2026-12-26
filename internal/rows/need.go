@@ -51,7 +51,7 @@ type shelved struct {
 // Put takes a rows file whose lines were read, with the text of the bundle that it was
 // read from. Files of another kind stay as they are, and without a shelf every file does.
 func (s *Shelf) Put(f *File, raw []byte) {
-	if s == nil || f.Entry.Kind != model.BundleRows || f.shelf != nil {
+	if s == nil || f.Entry.Kind != model.BundleRows || f.shelf != nil || f.other != nil {
 		return
 	}
 	shelf := f.pack(raw, s.back) // before anything is taken back: the text still has it

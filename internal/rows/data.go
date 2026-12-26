@@ -30,6 +30,9 @@ type Data struct {
 	meta      map[string]meta     // by CVE year
 	kev       map[ID]KEV
 	platforms []model.PlatformSupport
+	retired   []model.Retired
+	// others are the files about Windows, systems, programs and libraries.
+	others others
 	// known lists, per source package, every CVE that some release has an
 	// affected row for.
 	known map[string][]ID
@@ -70,7 +73,7 @@ func New(loaded []Loaded, idx *model.Index) *Data { return NewFrom(NewShelf(idx)
 func NewFrom(shelf *Shelf, loaded []Loaded, idx *model.Index) *Data {
 	d := &Data{loaded: loaded, meta: map[string]meta{}, known: shelf.known, binaries: shelf.binaries, byDistro: map[string][]*table{}}
 	if idx != nil {
-		d.platforms = idx.Platforms
+		d.platforms, d.retired = idx.Platforms, idx.Retired
 	}
 	for i := range loaded {
 		l := &loaded[i]
@@ -79,6 +82,10 @@ func NewFrom(shelf *Shelf, loaded []Loaded, idx *model.Index) *Data {
 		}
 		switch l.File.Entry.Kind {
 		case model.BundleRows:
+			if l.File.other != nil {
+				d.others.put(l, shelf.back)
+				break
+			}
 			t := &table{Loaded: l, skipped: map[string]string{}}
 			for _, s := range l.File.Skipped {
 				if s.Name == "" {
@@ -293,16 +300,19 @@ func (d *Data) tablesFor(os *model.OSFact) []*table {
 	return out
 }
 
-// HasRows reports whether there are rows for any release.
-func (d *Data) HasRows() bool { return d != nil && len(d.tables) > 0 }
+// HasRows reports whether there are rows for any release, system or program.
+func (d *Data) HasRows() bool {
+	return d != nil && len(d.tables)+len(d.others.windows)+len(d.others.systems)+len(d.others.parts) > 0
+}
 
 // Covers reports whether there are rows for a release.
 func (d *Data) Covers(os *model.OSFact) bool { return len(d.tablesFor(os)) > 0 }
 
-// Complete reports whether a feed was read in full for a release.
+// Complete reports whether a feed was read in full for a release, so that its silence says
+// something. That of a feed which names only flaws with an update never does.
 func (d *Data) Complete(os *model.OSFact) bool {
 	return slices.ContainsFunc(d.tablesFor(os), func(t *table) bool {
-		return t.File.Entry.Complete != nil && *t.File.Entry.Complete
+		return t.File.Entry.Complete != nil && *t.File.Entry.Complete && !t.fixesOnly()
 	})
 }
 

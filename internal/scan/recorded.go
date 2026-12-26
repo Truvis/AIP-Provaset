@@ -2,11 +2,11 @@ package scan
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"strings"
 	"time"
 
+	"provaset/internal/device"
 	"provaset/internal/document"
 	"provaset/internal/model"
 	"provaset/internal/windows"
@@ -40,11 +40,24 @@ func (s *scanner) recorded(ctx context.Context, tr *model.TargetReport, found *a
 	if s.opts.OnFacts != nil {
 		s.opts.OnFacts(tr.Target, facts)
 	}
-	s.windows(tr, facts)
+	s.others(tr, facts, found)
 	tr.Incomplete = append(tr.Incomplete, "the facts were recorded on "+doc.CollectedAt.UTC().Format(time.RFC3339)+". What changed since then is not in this report")
-	for i := range tr.Findings {
-		*found = append(*found, Result{DetectionID: tr.Findings[i].ID, Finding: &tr.Findings[i]})
+}
+
+// device asks a network system or another appliance and decides what its version means.
+func (s *scanner) device(ctx context.Context, tr *model.TargetReport, found *answers) {
+	s.step(tr.Target, StepRead)
+	facts, err := device.Read(ctx, tr.Target, device.Options{Warn: s.opts.Warn})
+	if err != nil {
+		tr.Error = err.Error()
+		return
 	}
+	tr.ID, tr.FactsSummary, tr.Unknown = facts.Target.ID, model.Summarize(facts), facts.Unknown
+	s.step(tr.Target, StepCheck)
+	if s.opts.OnFacts != nil {
+		s.opts.OnFacts(tr.Target, facts)
+	}
+	s.others(tr, facts, found)
 }
 
 func (s *scanner) readRecorded(target string) (*document.Document, *model.Facts, error) {
@@ -59,44 +72,31 @@ func (s *scanner) readRecorded(target string) (*document.Document, *model.Facts,
 	return doc, doc.Facts(name), nil
 }
 
-// windows decides the flaws of Windows itself. The detections of the content are
-// about programs of other systems: none of them can name Windows, so they do
-// not apply.
-func (s *scanner) windows(tr *model.TargetReport, facts *model.Facts) {
+// others decides a target that is no Linux host. The detections of the content are about
+// programs of Linux distributions: none of them can name Windows or the system of a
+// device, so they do not apply.
+func (s *scanner) others(tr *model.TargetReport, facts *model.Facts, found *answers) {
 	for range s.dets {
 		tr.DetectionsEvaluated++
 		tr.Counts.Add(model.VerdictNotApplicable)
 	}
-	var file *windows.File
-	for _, f := range s.opts.WindowsRows {
-		if facts.OS != nil && f.Distro == facts.OS.ID && f.Release == facts.OS.VersionID {
-			file = f
-		}
-	}
-	r := windows.Decide(file, facts, windows.Proven)
-	tr.Incomplete = append(tr.Incomplete, r.Incomplete...)
-	tr.RowData = &model.RowData{CVEsAffected: len(r.Affected), CVEsUndetermined: len(r.Unknown), CVEsNotAffected: len(r.NotAffected)}
-	if r.Kind != "" {
-		tr.RowData.Files, tr.RowData.Packages = []string{file.Path()}, 1
+	j := newJudged(s)
+	if facts.IsWindows() {
+		j.windows(facts)
 	} else {
-		tr.RowData.NotChecked = append(tr.RowData.NotChecked, model.NotChecked{Package: "windows", Reason: r.Incomplete[0]})
+		j.system(facts)
 	}
-	if r.Held > 0 {
-		tr.RowData.NotChecked = append(tr.RowData.NotChecked, model.NotChecked{Package: "windows", Reason: fmt.Sprintf("the build has the repairs of %d CVEs, and %s", r.Held, r.HeldWhy)})
-	}
-	if file != nil && facts.OS != nil {
-		for _, f := range file.Findings(r, facts.OS) {
-			s.data.Describe(f)
-			f.Normalize()
-			tr.Counts.Add(f.Verdict)
-			tr.Findings = append(tr.Findings, *f)
-		}
-	}
-	slices.SortStableFunc(tr.Findings, func(a, b model.Finding) int { return strings.Compare(a.ID, b.ID) })
-	for range r.NotAffected {
-		tr.Counts.Add(model.VerdictNotAffected)
-	}
+	j.parts(facts)
+	j.retired(facts)
+	j.report(tr)
 	s.support(tr, facts)
+	slices.SortStableFunc(tr.Findings, func(a, b model.Finding) int { return strings.Compare(a.ID, b.ID) })
+	for i := range tr.Findings {
+		*found = append(*found, Result{DetectionID: tr.Findings[i].ID, Finding: &tr.Findings[i]})
+	}
+	if s.opts.OnResult != nil && s.opts.Earlier != nil {
+		*found = j.later(*found, s.opts.Earlier(tr.Target))
+	}
 }
 
 // support adds the finding about a release without support. The table of the
@@ -107,12 +107,17 @@ func (s *scanner) support(tr *model.TargetReport, facts *model.Facts) {
 	}
 	about := *facts
 	about.OS = windows.SupportRelease(facts.OS)
+	if facts.IsDevice() {
+		// "13.0-92.1" of NetScaler and "10.2.4-h16" of PAN-OS belong to 13.0 and to 10.2.
+		about.OS.VersionID = strings.ReplaceAll(facts.OS.VersionID, "-", ".")
+	}
 	if _, ok := s.data.Support(about.OS); !ok {
 		tr.Incomplete = append(tr.Incomplete, "the content does not say how long "+facts.OS.PrettyName+" gets updates")
 		return
 	}
 	if f := s.data.PlatformFinding(&about, s.started); f != nil {
 		f.Title = strings.Replace(f.Title, about.OS.ID+" "+about.OS.VersionID, facts.OS.PrettyName, 1)
+		f.Evidence = []model.FactValue{{Path: "os.id", Value: facts.OS.ID}, {Path: "os.version_id", Value: facts.OS.VersionID}}
 		tr.Counts.Add(f.Verdict)
 		tr.Findings = append(tr.Findings, *f)
 		tr.Incomplete = append(tr.Incomplete, f.Title+": later flaws are not in the feeds")

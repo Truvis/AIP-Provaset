@@ -3805,6 +3805,8 @@ components:
           type: string
         subscription:
           type: string
+        place:
+          type: string
     ApplicabilityRows:
       type: object
       required:
@@ -4674,6 +4676,33 @@ components:
           type: object
           additionalProperties:
             type: string
+    DeviceFact:
+      type: object
+      required:
+        - system
+        - read
+        - approved
+      properties:
+        kind:
+          type: string
+        vendor:
+          type: string
+        system:
+          type: string
+        version:
+          type: string
+        build:
+          type: string
+        model:
+          type: string
+        hotfixes:
+          type: array
+          items:
+            type: string
+        read:
+          type: string
+        approved:
+          type: boolean
     DeviceProgram:
       type: object
       required:
@@ -5338,6 +5367,14 @@ components:
           anyOf:
             - $ref: '#/components/schemas/AdvisoriesFact'
             - type: "null"
+        device:
+          anyOf:
+            - $ref: '#/components/schemas/DeviceFact'
+            - type: "null"
+        parts:
+          type: array
+          items:
+            $ref: '#/components/schemas/Part'
         not_applicable:
           type: array
           items:
@@ -5357,7 +5394,13 @@ components:
           anyOf:
             - $ref: '#/components/schemas/OSFact'
             - type: "null"
+        device:
+          anyOf:
+            - $ref: '#/components/schemas/DeviceFact'
+            - type: "null"
         packages:
+          type: integer
+        parts:
           type: integer
         facts:
           type: array
@@ -6585,6 +6628,37 @@ components:
           type: integer
         sha256:
           type: string
+    Part:
+      type: object
+      required:
+        - kind
+        - name
+        - found
+      properties:
+        kind:
+          type: string
+        name:
+          type: string
+        version:
+          type: string
+        why:
+          type: string
+        place:
+          type: string
+        instance:
+          type: string
+        found:
+          type: string
+        open:
+          anyOf:
+            - type: boolean
+            - type: "null"
+        package:
+          type: string
+        patches:
+          type: array
+          items:
+            type: string
     PkgFact:
       type: object
       required:
@@ -7689,6 +7763,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AffectedPackage'
+        unless:
+          type: array
+          items:
+            $ref: '#/components/schemas/Unless'
         evidence:
           type: array
           items:
@@ -8334,6 +8412,15 @@ components:
         path:
           type: string
         reason:
+          type: string
+    Unless:
+      type: object
+      required:
+        - patch
+      properties:
+        patch:
+          type: string
+        where:
           type: string
     Validation:
       type: object

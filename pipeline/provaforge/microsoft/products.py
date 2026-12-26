@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import Any, Callable, Collection, Iterable, Iterator
 
 from ..bundles import files
-from ..bundles.model import FIXED, UNDETERMINED, UNFIXED, FeedError, Notes
+from ..bundles.model import FIXED, UNDETERMINED, UNFIXED, FeedError, Notes, short_id
 from ..cvelist.record import Record
 from ..cvelist.schemes import parse
 from ..cvelist.write import FORMAT, URL, check_directory
@@ -610,7 +610,10 @@ def dotnet(channels: dict[str, Any], flaws: Iterable[Flaw], notes: Notes) -> lis
                 continue
             builds.append(Release(number, release["release-date"]))
             for item in release.get("cve-list") or []:
-                cve = item["cve-id"].removeprefix("CVE-").strip()
+                cve = short_id(str(item["cve-id"]).strip().upper())  # some have a blank in front
+                if cve is None:
+                    notes.add("a release file of .NET names something that is no CVE id", f"{channel}: {item['cve-id']!r}")
+                    continue
                 known = fixed.get((channel, cve))
                 if known is None or number < known[0]:
                     fixed[(channel, cve)] = (number, release["release-date"])

@@ -1,0 +1,100 @@
+provaset scan report
+  scanner    0.2.0
+  generated  2026-12-26T01:00:00Z
+  mode       normal
+  content    version 43, age 2d 1h, generated 2026-12-24T00:00:00Z, expires 2027-01-07T00:00:00Z
+  trust      signature verified, key dev-example
+  source     https://content.example/content
+  loaded     1 detection, 0 skipped
+  feed data  21 version rows for 6 releases, the oldest from 2026-12-23T18:00:00Z
+
+WARNING: the version checks of 3 of 3 targets are incomplete. The INCOMPLETE lines say why.
+NOTE: 5 findings: feed data, no one approved the batch. Nobody has reviewed the single rows.
+
+target test://box1 (api, id box1)
+  system: Ivanti ivanti-epmm 12.5.0.1 (ivanti-epmm 12.5.0.1), model ER-1
+  facts: os device (collected 2026-12-26T01:00:00Z)
+  detections: 1 evaluated, 0 failed
+  feed data: rows/ivanti-epmm-all.jsonl.gz, 1 system or program compared, CVEs: 2 affected, 1 undetermined, 0 not affected, 0 without a row for this release
+  INCOMPLETE: the version data for Ivanti ivanti-epmm 12.5.0.1 does not say which flaws have no repair yet. The machine can have flaws that this report does not list
+  INCOMPLETE: Example Router 1 gets no security fixes any more: later flaws are not in the feeds
+  INCOMPLETE: the content does not say how long Ivanti ivanti-epmm 12.5.0.1 gets updates
+
+  PRIORITY  ID                          VERDICT               BASIS               PACKAGE  INSTALLED  FIXED  TIER  KEV  REVIEWED
+  high      MODEL-EOL                   exposed               retired             -        -          -      T2    no   -
+      title: Example Router 1 gets no security fixes any more
+      note: Its maker publishes no repairs any more. Flaws that are found now stay open. Replace it.
+      note: The list of attacked flaws of CISA names it once. Whether this one is open here was not checked.
+      evidence: device.model = "ER-1"
+      evidence: device.read = "api"
+
+  updates: 1 update would end 2 findings
+  PRIORITY  PACKAGE      INSTALLED  UPDATE TO  FINDINGS  KEV
+  unknown   ivanti-epmm  12.5.0.1   12.5.0.9   2         0
+
+  affected, unless one of these patches is in place:
+    ivanti-epmm: RPM 2026-01 (in the list of packages of the appliance) ends 1 finding
+
+  undetermined: 1 CVE, and nobody can say whether this target has the flaw
+    ivanti-epmm 12.5.0.1: CVE-2099-0203
+      Ivanti ivanti-epmm 12.5.0.1: no source says anything about this version, and silence about an older or a forgotten branch does not mean that it is fine
+
+  The table shows one line per update. Use --all, or the JSON report, for every CVE.
+  counts: exposed 3, potential 0, affected_exposure_unknown 0, affected_not_exposed 0, version_unknown 1, not_affected 0, not_applicable 1
+
+target facts:server-2025-hotpatch (facts, id server-2025-hotpatch)
+  system: Windows Server 2025 (windows-server 2025)
+  facts: os listeners winupdate winreg winsvc winrole secureboot (collected 2026-12-26T01:00:00Z)
+  detections: 1 evaluated, 0 failed
+  feed data: rows/windows-server-2025.jsonl.gz, 1 system or program compared, CVEs: 1 affected, 0 undetermined, 0 not affected, 0 without a row for this release
+  INCOMPLETE: only Windows itself was compared with version data: no program, no driver and no setting on this machine was checked
+  INCOMPLETE: the version data for Windows Server 2025 does not say which flaws have no repair yet. The machine can have flaws that this report does not list
+  INCOMPLETE: the content does not say how long Windows Server 2025 gets updates
+  INCOMPLETE: the facts were recorded on 2026-12-25T10:00:00Z. What changed since then is not in this report
+  not collected: 2 facts
+    winsvc.http.running        the question failed on the machine: NotListed
+    secureboot.ca2011_revoked  the machine does not have this value
+
+  updates: 1 update would end 1 finding
+  PRIORITY  PACKAGE  INSTALLED         UPDATE TO         FINDINGS  KEV
+  unknown   windows  10.0.26100.32313  10.0.26100.33822  1         0
+
+  The table shows one line per update. Use --all, or the JSON report, for every CVE.
+  counts: exposed 1, potential 0, affected_exposure_unknown 0, affected_not_exposed 0, version_unknown 0, not_affected 0, not_applicable 1
+
+target ssh://scan@app (ssh, id app)
+  system: Debian GNU/Linux 12 (bookworm) (debian 12), 1 package, programs and libraries outside of packages: 4
+  facts: os pkg kv parts (collected 2026-12-26T01:00:00Z)
+  detections: 1 evaluated, 0 failed
+  feed data: rows/maker-example-all.jsonl.gz, 0 source packages compared, CVEs: 1 affected, 0 undetermined, 1 not affected, 0 without a row for this release
+  INCOMPLETE: there is no row data for debian 12: only single detections were checked
+  INCOMPLETE: the version data for example-browser, example-server does not say which flaws have no repair yet. The machine can have flaws that this report does not list
+
+  PRIORITY  ID                          VERDICT               BASIS               PACKAGE  INSTALLED  FIXED  TIER  KEV  REVIEWED
+  high      PROGRAM-EOL-example-player  exposed               retired             -        -          -      T2    no   -
+      title: Example Player has had no security fixes since 2020-12-31
+      note: Its maker publishes no repairs any more. Flaws that are found now stay open. Replace it.
+      evidence: parts.program.example-player.name = "example-player"
+      evidence: parts.program.example-player.place = "/opt/player"
+  high      CVE-2099-0002               affected_not_exposed  precondition_false  demo     1.0-1      2.0-1  T3    no   yes
+      title: Synthetic CVE-2099-0002
+      lowering: not lowered: tier T3 content may not lower priority
+      evidence: os.id = "debian"
+      evidence: os.version_id = "12"
+      evidence: pkg.demo.version = "1.0-1"
+      evidence: kv./etc/demo.conf.mode = false
+
+  updates: 2 updates would end 2 findings
+  PRIORITY  PACKAGE          INSTALLED  UPDATE TO  FINDINGS  KEV
+  high      demo             1.0-1      2.0-1      1         0
+  unknown   example-browser  131.0.1    131.0.2    1         0
+
+  outside of packages:
+    example-browser 131.0.1 in /home/demo/browser
+    example-browser 131.0.1 in /opt/browser
+
+  The table shows one line per update. Use --all, or the JSON report, for every CVE.
+  counts: exposed 2, potential 0, affected_exposure_unknown 0, affected_not_exposed 1, version_unknown 0, not_affected 1, not_applicable 0
+
+summary: 3 targets, 0 failed
+counts: exposed 6, potential 0, affected_exposure_unknown 0, affected_not_exposed 1, version_unknown 1, not_affected 1, not_applicable 2

@@ -215,6 +215,14 @@ func (c *Counts) Add(v Verdict) {
 	}
 }
 
+// Take takes one result with verdict v back, when another answer about the same flaw
+// stands in its place.
+func (c *Counts) Take(v Verdict) {
+	if p := c.field(v); p != nil && *p > 0 {
+		*p--
+	}
+}
+
 // Get returns the count for verdict v.
 func (c Counts) Get(v Verdict) int {
 	if p := c.field(v); p != nil {

@@ -1,0 +1,3 @@
+{"kind":"rows","schema_version":"1.2","distro":"exchange-15.2","release":"all","ecosystem":"program","package_kind":"binary","scheme":"numbers","name":"Exchange Server 2019 and Subscription Edition","completed_from":["cve-list","microsoft-server-builds"],"feed":"msrc-cvrf","feed_time":"2026-12-23T18:00:00Z","url":"https://www.cve.org/CVERecord?id={id}","licence":"own terms"}
+{"package":"15.2.1118","name":"Exchange Server 2019 CU12","line":"15.2.1118","unfixed":["2099-0301"],"undetermined":["2099-0302"]}
+{"package":"15.2.1748","name":"Exchange Server 2019 CU15","line":"15.2.1748","fixed":{"15.2.1748.24":["2099-0301"]},"since":{"15.2.1748.36":["2099-0302"]},"step":["2099-0301"],"only":{"windows":["2099-0302"]}}

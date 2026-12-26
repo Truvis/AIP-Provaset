@@ -173,7 +173,8 @@ func TestPublishedVersionsAreChecked(t *testing.T) {
 		{"empty", `"1.1","published":"latest"`, `{"package":"a","published":[],"unfixed":["2099-0001"]}`, "empty list of versions"},
 		{"no version", `"1.1","published":"latest"`, `{"package":"a","published":["1 2"],"unfixed":["2099-0001"]}`, "characters that no version has"},
 		{"no statement", `"1.1","published":"latest"`, `{"package":"a","published":["1-2"]}`, "makes no statement"},
-		{"another version of the format", `"1.2"`, good, "schema_version"},
+		{"another version of the format", `"1.3"`, good, "schema_version"},
+		{"the format of something else than packages", `"1.2"`, good, "header"},
 	} {
 		text := strings.Replace(rowsText("debian", "12", c.line), `"1.0"`, c.head, 1)
 		_, err := Parse(entry, []byte(text))

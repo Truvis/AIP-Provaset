@@ -82,7 +82,7 @@ func checkPacked(b model.Bundle, packed []byte) error {
 // openBundle turns packed bytes into a checked file, whose rows go on the shelf. An error
 // is why the file is a bad one (SPEC section 7.1, rules 1 and 2). A panic in the
 // parser is contained, so one hostile file cannot take the scanner down.
-func openBundle(b model.Bundle, packed []byte, shelf *rows.Shelf) (f *rows.File, err error) {
+func (l *bundleLoader) openBundle(b model.Bundle, packed []byte) (f *rows.File, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			f, err = nil, fmt.Errorf("the parser panicked: %v", r)
@@ -91,6 +91,9 @@ func openBundle(b model.Bundle, packed []byte, shelf *rows.Shelf) (f *rows.File,
 	if err := checkPacked(b, packed); err != nil {
 		return nil, err
 	}
+	if b.Kind == model.BundleIntel || b.Kind == model.BundleAttacks {
+		return rows.Parse(b, packed) // which says that this engine does not read them
+	}
 	raw, err := rows.Unpack(packed, b.RawSize)
 	if err != nil {
 		return nil, err
@@ -98,7 +101,10 @@ func openBundle(b model.Bundle, packed []byte, shelf *rows.Shelf) (f *rows.File,
 	if f, err = rows.Parse(b, raw); err != nil {
 		return nil, err
 	}
-	shelf.Put(f, raw)
+	if err := f.CheckIndex(l.idx.SchemaVersion); err != nil {
+		return nil, err
+	}
+	l.shelf.Put(f, raw)
 	return f, nil
 }
 
@@ -269,7 +275,7 @@ func (l *bundleLoader) open(w *bundleWork) {
 		}
 	}
 	if w.err == nil {
-		if w.file, w.err = openBundle(w.want, w.packed, l.shelf); w.err == nil {
+		if w.file, w.err = l.openBundle(w.want, w.packed); w.err == nil {
 			w.use, w.usable, w.packed = w.want, w.packed, nil
 			return
 		}
@@ -280,7 +286,7 @@ func (l *bundleLoader) open(w *bundleWork) {
 		if err != nil {
 			continue
 		}
-		if f, err := openBundle(h.entry, packed, l.shelf); err == nil {
+		if f, err := l.openBundle(h.entry, packed); err == nil {
 			w.use, w.usable, w.file = h.entry, packed, f
 			return
 		}
@@ -323,7 +329,7 @@ func (l *bundleLoader) loadStored() (*bundleResult, error) {
 			if !l.unpack {
 				return
 			}
-			f, err := openBundle(r.Entry, packed, l.shelf)
+			f, err := l.openBundle(r.Entry, packed)
 			if err != nil {
 				// The bytes are the ones that were stored. An engine with
 				// stricter rules than the one that stored them ends here.

@@ -15,21 +15,27 @@ import (
 // the OVAL files could not be had, so that the records stand alone. A flaw without an
 // update is in no row there, and the report says so on every host.
 //
-// Amazon Linux (amazon-alas) is a file of the second kind too. Its advisories come with
-// the update, and what is open stands on pages that are not read.
+// Amazon Linux (amazon-alas), AlmaLinux (almalinux-errata), Rocky Linux (rocky-updateinfo)
+// and Alpine (alpine-secdb) have files of the second kind too. Their advisories and their
+// database name what an update repairs. What is open stands on pages that are not read, or
+// nowhere. Counted on the files of 2026-12-25: 53,306, 51,963 and 55,851 fixed flaws of
+// the last three, and not one that is open.
 //
 // Two rules hold for all of them, because they are silent now and then about something
 // that the maker knows:
 //
 //   - Silence is not "not affected": not in the count, and not for a detection that
-//     asks the rows (dropSilent).
+//     asks the rows (dropSilent). Data.Complete is false for them, whatever the index says.
 //   - What a service pack repaired before it came out can be in no row of it. A
 //     package that an older one left on the machine is looked up in the rows of that
 //     one too (withOlderPacks).
 
 // fixesOnly holds the feeds that name only flaws with an update, by the name in the
-// header. Their files are not complete in the index.
-var fixesOnly = map[string]bool{"suse-osv": true, "suse-oval-updates": true, "amazon-alas": true}
+// header. A test holds the table against the files of a content set.
+var fixesOnly = map[string]bool{
+	"suse-osv": true, "suse-oval-updates": true, "amazon-alas": true,
+	"almalinux-errata": true, "rocky-updateinfo": true, "alpine-secdb": true,
+}
 
 // ofSUSE reports whether a file is from one of the two sources of SUSE, or from another
 // feed that writes about binary packages alone. The second rule finds no older service
@@ -44,6 +50,12 @@ func FixesOnly(feed string) bool { return fixesOnly[feed] }
 // FixesOnlyText says it in a report. platform is the release.
 func FixesOnlyText(platform string) string {
 	return "the version data for " + platform + " knows only flaws that an update repairs. The machine can have flaws without an update, and this report does not list them"
+}
+
+// NoOpenText says for Windows, a system or a program that its rows name no flaw without a
+// repair. Makers publish a flaw when the update is out.
+func NoOpenText(what string) string {
+	return "the version data for " + what + " does not say which flaws have no repair yet. The machine can have flaws that this report does not list"
 }
 
 // extended holds the feeds about releases that their distribution has stopped to

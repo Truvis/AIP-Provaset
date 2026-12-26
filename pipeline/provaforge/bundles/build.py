@@ -57,12 +57,13 @@ HEADERS: dict[str, dict[str, str]] = {
     ELTS: {"feed": elts.SOURCE_NAME, "url": "https://deb.freexian.com/extended-lts/tracker/{id}", "licence": elts.LICENCE, "ecosystem": versions.DEB},
     KEV: {"feed": "cisa-kev", "url": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog", "licence": "CC0-1.0"},
 }
-# What stands in for a feed that cannot be read when there are no older rows of it. These name only flaws with an
-# update. A CVE without a row can be open on the host, so their files are never complete.
+# What stands in for a feed that cannot be read when there are no older rows of it.
 SECOND = {SUSE: {**HEADERS[SUSE], "feed": suse_osv.SOURCE_NAME, "licence": suse_osv.LICENCE}}
 # The name of a feed in the file of a release about which it names no open flaw at all, only updates.
+# FIXES_ONLY holds these and the other feeds that name only flaws with an update. A CVE without a row can be open on the
+# host, so their files are never complete. internal/rows/fixesonly.go has the same table for the text of a report.
 UPDATES_ONLY = {suse_oval.SOURCE_NAME: suse_oval.UPDATES_ONLY_NAME}
-FIXES_ONLY = {*UPDATES_ONLY.values(), *(head["feed"] for head in SECOND.values()), amazon.SOURCE_NAME}
+FIXES_ONLY = {*UPDATES_ONLY.values(), *(head["feed"] for head in SECOND.values()), *(HEADERS[f]["feed"] for f in (AMAZON, ALMALINUX, ROCKY, ALPINE))}
 # SUSE makes its files anew once a day. A second run on one day takes the copy that is there.
 ONCE_A_DAY = timedelta(hours=20)
 LEAP = "openSUSE"  # the archive that has Leap

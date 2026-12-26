@@ -1,0 +1,2 @@
+{"kind":"rows","schema_version":"1.2","distro":"maven","release":"all","ecosystem":"lib","package_kind":"binary","scheme":"early2","feed":"cve-list","feed_time":"2026-12-23T18:00:00Z","url":"https://www.cve.org/CVERecord?id={id}","licence":"CVE Terms of Use"}
+{"package":"org.example:example-core","ranges":[{"introduced":"2.0","fixed":"2.5.33","ids":["2099-0601"]}]}
