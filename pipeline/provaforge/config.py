@@ -66,8 +66,10 @@ ROCKY_REPOS = {
     "10": ("10/BaseOS/x86_64", "10/AppStream/x86_64", "10/CRB/x86_64", "10/NFV/x86_64", "10/RT/x86_64", "10/BaseOS/aarch64", "10/AppStream/aarch64", "10/CRB/aarch64"),
 }
 AZURELINUX_OSV_URL = "https://osv-vulnerabilities.storage.googleapis.com/Azure%20Linux/all.zip"
-SUSE_OVAL_URL = "https://ftp.suse.com/pub/projects/security/oval/{file}-affected.xml.bz2"
-# Which file has which releases. SLES for SAP and SLED stand in the file of the server.
+# SUSE's OVAL files lie on a server whose robots.txt asks every program to stay away from all of it (read on
+# 2026-12-25). So there is no address of them here, and nothing in the pipeline fetches them. The reader
+# (bundles/suse.py) takes a file that a person provides. This table says which file has which releases.
+# SLES for SAP and SLED stand in the file of the server.
 SUSE_OVAL_FILES: dict[str, tuple[tuple[str, str], ...]] = {
     "suse.linux.enterprise.server.12": (("sles", "12"), ("sles_sap", "12")),
     "suse.linux.enterprise.server.15": (("sles", "15"), ("sles_sap", "15"), ("sled", "15")),
@@ -143,8 +145,7 @@ MAX_UPDATEINFO_BYTES = 64 * 1024 * 1024
 MAX_UPDATEINFO_UNPACKED_BYTES = 1024 * 1024 * 1024
 MAX_OSV_ARCHIVE_BYTES = 256 * 1024 * 1024
 MAX_OSV_UNPACKED_BYTES = 4 * 1024 * 1024 * 1024
-# The OVAL files of SUSE: 30 MB packed and 1.2 GB unpacked for SLES 15.
-MAX_SUSE_OVAL_BYTES = 256 * 1024 * 1024
+# The OVAL files of SUSE: 1.2 GB unpacked for SLES 15.
 MAX_SUSE_OVAL_UNPACKED_BYTES = 8 * 1024 * 1024 * 1024
 MAX_ARCHIVE_MEMBER_BYTES = 512 * 1024 * 1024
 MAX_ARCHIVE_MEMBERS = 2_000_000
@@ -187,7 +188,6 @@ FEED_HOSTS = (
     "errata.almalinux.org",
     "dl.rockylinux.org",
     "osv-vulnerabilities.storage.googleapis.com",
-    "ftp.suse.com",
 )
 
 # Advisory pages: (host, regular expression the path must match). The order is

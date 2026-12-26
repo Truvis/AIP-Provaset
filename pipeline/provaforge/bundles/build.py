@@ -339,8 +339,7 @@ class Builder:
             hosts = [(distro, release) for distro, major in holds for release in self.releases.get(distro, ()) if release == major or release.startswith(major + ".")]
 
             def read(state: FeedState, file: str = file, hosts: list[tuple[str, str]] = hosts) -> FeedData:
-                stored = self._get(state, config.SUSE_OVAL_URL.format(file=file), config.MAX_SUSE_OVAL_BYTES)
-                return suse.read_suse(self.downloads.path(stored), hosts)
+                raise FeedError(f"suse: robots.txt of the server with {file} asks programs to stay away, so nothing is fetched there")
 
             if hosts:
                 self._rows_feed(SUSE, read, file, lambda entry, hosts=hosts: (entry["distro"], entry["release"]) in hosts)  # type: ignore[misc]

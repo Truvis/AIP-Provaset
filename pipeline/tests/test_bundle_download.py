@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from pathlib import Path
 
 import httpx
 import pytest
@@ -184,6 +185,19 @@ def test_only_feed_hosts_and_https(tmp_path):
     with pytest.raises(FeedError, match="redirect to example.org is not a feed host"):
         Downloads(tmp_path, transport=httpx.MockTransport(away), sleep=lambda s: None).get(URL, 100)
     assert len(site.log) == 1
+
+
+def test_nothing_asks_the_server_that_wants_no_programs(tmp_path):
+    """robots.txt of ftp.suse.com closes the whole server. No address of it stands in the code, and a redirect does not lead there."""
+    closed = "ftp.suse.com"
+    site = Site({})
+    with pytest.raises(FeedError, match="is not a feed host"):
+        site.downloads(tmp_path).get(f"https://{closed}/pub/projects/security/oval/opensuse.leap.16.0-affected.xml.bz2", 100)
+    assert site.log == []
+    policy = HostPolicy()
+    assert not policy.allows_feed(closed) and policy.advisory_rank(closed, "/pub/projects/security/oval/") is None
+    for path in sorted(Path(config.__file__).parent.rglob("*.py")):
+        assert f"https://{closed}" not in path.read_text(encoding="utf-8"), path
 
 
 def test_a_redirect_to_a_feed_host_is_followed(tmp_path):
