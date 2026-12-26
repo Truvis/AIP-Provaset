@@ -236,7 +236,7 @@ The seven sentences of CI 4.2 (R1 to R7) are binding, each with a number that wa
 | **W1** Registry | Pull, for named repositories. Nothing for public images | Contents of every image with a digest or a tag | What was changed after the start, settings, volumes | off until an admin enters one |
 | **W2** A person hands over a file or a mounted directory | none | `docker save`, OCI layout, `rootfs:` | What runs | on |
 | **W3** Reader on the machine | `CAP_SYS_PTRACE` alone, own account, no network, no input | Files in running containers that everybody may read | Variables, `/etc/shadow`, memory, `redis.conf` with mode 0640, names of images, stopped containers | off |
-| **W4** Cluster | Own role: `get` and `list` on ten kinds | Images with digest of all pods, start settings, what will start | Secrets, ConfigMaps, logs, files | off |
+| **W4** Cluster | Own role: `get` and `list` on nine kinds of objects | Images with digest of all pods, start settings, what will start | Secrets, ConfigMaps, logs, files | off |
 | **W5** Login inside of a guest | as for any machine | The guest, completely | The host | as for machines |
 | **W6** Interface of a host for guests | Proxmox: token with the role `PVEAuditor` on `/vms`. LXD, Incus: a certificate that may only view (CW 3.6) | Names, system, also the switched-off ones | Files | off |
 | **W7** Interface of a cloud | `List` and `Describe` of the services in use, and pull | Digest of what runs. Azure names only the tag (CW E57, E58) | Files | off, stage 29 |
@@ -248,7 +248,7 @@ The seven sentences of CI 4.2 (R1 to R7) are binding, each with a number that wa
 
 ### 4.2 The reader (W3)
 
-A Go program of its own, `provaset-reader`, with the collectors of `internal/collect` for files and nothing else. It is a third half of the agent beside those of PLATFORMS 3.5 and is useful without an agent: the SSH scan reads its file as a `Document` (PLATFORMS 2.2).
+A Go program of its own, `provaset-reader`, with the collectors of `internal/collect` for files and nothing else. It joins the two halves of the agent (PLATFORMS 3.5) as a third part and is useful without them: the SSH scan reads its file as a `Document` (PLATFORMS 2.2).
 
 **The right is dangerous, and the draft of CH 4.2 had a hole.** `CAP_SYS_PTRACE` alone, as account 65534, was refused at `environ`, `mem` and `fd` of a process of root. **But the call `pidfd_getfd` gave it an open file of that process, with mode 0600, and it read the contents** [M here]. The manual says so: the call is governed by "a ptrace access mode PTRACE_MODE_ATTACH_REALCREDS check" [V https://man7.org/linux/man-pages/man2/pidfd_getfd.2.html]. The way leads on to every open socket of every program, that of the Docker engine among them. The draft filtered `ptrace`, `process_vm_readv` and `process_vm_writev` and forgot this one. With a filter of the four calls that the program set itself, `pidfd_getfd` and `ptrace` were refused, and `/proc/<pid>/root` could still be read [M here].
 
@@ -437,3 +437,93 @@ One container in the document. Names of settings are the same for a machine and 
 | `GET /v2/<name>/referrers/<digest>`, tag `sha256-<digest>.sig` (stage 46) | `GET /apis/batch/v1/jobs`, `cronjobs` |
 | `GET` for a token at the `realm` that is on the list | `POST .../selfsubjectrulesreviews`: a question that the maker defines as a read |
 | Never `tags/list` or `_catalog` by itself. Only when a person asks for a list | `limit=500`, `continue`. `watch` only when it is switched on |
+
+## 6. Care
+
+This block is the source, as 5.1 of SCAN_CONTROL is for a scan. A test compares it with the constants in the code. All numbers but those marked are first values [D].
+
+```yaml
+container_limits:
+  first_step:                      # W0, part of every scan. Counts into the budget of its level
+    processes: 6000
+    in_one_command: {cgroup: 50, status_and_mounts: 25}
+    bytes_of_one_file: 65536
+    commands: 170                  # 6,000 processes and 500 containers [X]. Measured: 9 for 51 containers [M]
+    seconds: 60
+    containers_listed: 500         # more are only counted
+  reader:                          # W3
+    every_minutes: 60              # spread over 10 minutes
+    images: 200
+    one_image: {seconds: 2, read_mb: 64, files: 1000000}
+    one_run: {seconds: 60, memory_mb: 256, result_mb: 16}
+    file_systems: [overlay, fuse-overlayfs, ext4, xfs, btrfs, zfs]     # everything else is not opened
+  image_reader:                    # in the console or its engine
+    at_once: 1
+    memory_mb: 512
+    one_layer_unpacked_gb: 4
+    one_image_unpacked_gb: 10
+    names: 1000000
+    archive_in_archive: {depth: 2, mb: 64, names: 100000}
+    manifest_mb: 4
+    one_image_minutes: 10
+  registry:
+    connections: 2                 # 1 until a person says "this one is ours"
+    of_its_limit_percent: 50       # the other half stays for the customer
+    look_at_a_tag_hours: 24
+    second_tries_minutes: [1, 5, 30]        # or what Retry-After says
+    redirects: 3
+  cluster:
+    connections: 1
+    list_every_minutes: 60
+    items_in_one_page: 500
+    restarts_of_a_list: 1
+```
+
+| Rule | |
+| --- | --- |
+| A container host is one device: one login, one place in the queue, whatever runs on it | K16 |
+| Container hosts and nodes: level `normal`, one node of a cluster at a time (SCAN_CONTROL 5.2) | |
+| Load and memory pressure that are seen inside of a container are those of its host | |
+| The reader is not part of the scan. It has its own ceiling, set by the unit, and the page shows what it cost: "0.05 s, once an hour" | [M] for 30 containers of 3 images |
+| A run that finds nothing new costs only the first step: package lists with the same inode, size and time of change are taken from its last result | |
+| **Order in a registry:** what runs, then what attackers use, then what is stored. Newest first | |
+| **Said before a plan is saved:** "412 images, 38 GB, about 2 hours" | |
+| Without an account Docker Hub allows 100 pulls in 6 hours (CI C2). With half of it the first reading of 400 public images takes 48 hours [X]. The page says so and offers: a free account (24 hours), a mirror of the customer, or only what runs | |
+| Processor time for the first reading: 3.4 s for an image [M, mean of five], so 23 minutes for 400 [X] | |
+
+## 7. Ladders and situations
+
+### 7.1 Ladders
+
+For SCAN_CONTROL 6.3. The highest step that works is used, tried again at each plan, and named on the page with what it loses. A step that needs a right is offered and never tried.
+
+| Kind | 1 | 2 | 3 | 4 | Last |
+| --- | --- | --- | --- | --- | --- |
+| **Place on a machine** | W3, files as they are now | W1, when a name with a digest is known | W1 by a tag that a unit file names: `potential` | W0: settings and number | "12 containers from 4 images run here. What is inside was not read" |
+| **Place in a cluster** | W4 with W1 by digest | W3 on the node: not offered | Publisher's list for this digest | W4 alone: name, tag, settings | Number from the node |
+| **Guest** | W5 | W3 on the host | Mounted disk as `rootfs:` | W6: name and system | Name from the group of its processes |
+| **Image** | W1 | W2 | Publisher's list | Tag | "In no registry that we may ask" |
+| **Service of a cloud** | W7 with W1 by digest | Publisher's list | Tag | | "Belongs to the provider. Not checked" |
+| **Bundle** (snap, one image as system) | List in the bundle | Its files | Notices of the publisher for this version | | Name and version |
+
+**When two steps know the same place:** what runs wins over what the registry has. The registry adds the name, the digest and the publisher.
+
+**Inside of a step**
+
+| Fact | Ways, in this order | Lost with the last one |
+| --- | --- | --- |
+| Container or not | `mountinfo` with `cgroup`, `cgroup` alone (kernel hides mounts), nothing | Which files it sees: "not known" |
+| Same image | List of layers, package list (reader), nothing | "31 containers. From how many images is not known" (btrfs, zfs, vfs) |
+| Version of an engine | Package of the distribution, program, nothing | "not known". Never the number of the package of another program: Docker's `containerd.io` 2.4.3 brings runc 1.5.3 [M] |
+| Package list in an image | Package manager, `status.d`, `manifest.wall`, nothing | "Debian 12 without a package list" |
+| Base of an image | Annotation confirmed by layers, provenance confirmed by layers, our list of bases, nothing | "Base not known", so no sentence R1 or R2 |
+| Processor | The entry that runs, processor of the node, `linux/amd64` | Said on the page |
+| Signature | `referrers`, tag `sha256-....sig` | "None found". Never "not signed" |
+
+### 7.2 Situations
+
+The rows stand ready in **`docs/research/containers/situations.yaml`**, in the form of `docs/situations.yaml` and checked with the rules of its test. They hold the 56 of CW 8 with their stages corrected, and the ones of CH 13.2, CI 10.6 and CW 4.1 with numbers of their own and without doubles, and new ones for the reader and the registry. **Stage 35 moves them into `docs/situations.yaml`** and changes the line with the count in SCAN_CONTROL 6.1 in the same commit. An id is never used again.
+
+SITUATION_TABLE
+
+**Rules for all of them.** Nothing that was not read closes a finding. An incomplete list of a cluster, a registry that does not answer and a reader that is too old change nothing but the date. "Not here any more" is never "repaired".
