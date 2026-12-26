@@ -49,7 +49,7 @@ HEADERS: dict[str, dict[str, str]] = {
     UBUNTU: {"feed": "ubuntu-osv", "url": "https://ubuntu.com/security/{id}", "licence": "CC-BY-SA-4.0, attribution: Canonical Ltd.", "ecosystem": versions.DEB},
     REDHAT: {"feed": redhat_vex.SOURCE_NAME, "url": "https://access.redhat.com/security/cve/{id}", "licence": redhat_vex.LICENCE, "ecosystem": versions.RPM},
     ALPINE: {"feed": alpine.SOURCE_NAME, "url": "https://security.alpinelinux.org/vuln/{id}", "licence": "CC-BY-SA-4.0, attribution: Alpine Linux", "ecosystem": versions.APK},
-    ALMALINUX: {"feed": "almalinux-errata", "url": "https://osv.dev/list?ecosystem=AlmaLinux&q={id}", "licence": "MIT, attribution: AlmaLinux OS", "ecosystem": versions.RPM},
+    ALMALINUX: {"feed": "almalinux-errata", "url": "https://osv.dev/list?ecosystem=AlmaLinux&q={id}", "licence": "unstated at the file. AlmaLinux gives the same data to OSV under MIT", "ecosystem": versions.RPM},
     ROCKY: {"feed": updateinfo.SOURCE_NAME, "url": "https://apollo.build.resf.org/api/v3/advisories/?cve={id}", "licence": updateinfo.LICENCE, "ecosystem": versions.RPM},
     AZURELINUX: {"feed": "azurelinux-osv", "url": "https://osv.dev/list?ecosystem=Azure%20Linux&q={id}", "licence": "MIT, attribution: Microsoft Corporation", "ecosystem": versions.RPM},
     SUSE: {"feed": suse_osv.SOURCE_NAME, "url": "https://www.suse.com/security/cve/{id}/", "licence": suse_osv.LICENCE, "ecosystem": versions.RPM},

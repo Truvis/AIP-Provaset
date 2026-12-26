@@ -265,6 +265,7 @@ pipeline/             provaforge, the content pipeline (Python)
 lab/                  Docker fixtures and the end-to-end harness
 scripts/              install, scan and test targets for a person who tries the scanner
 examples/             configurations, compose files, the worked example detection
+sources/              the register of every data source, which the pipeline obeys
 docs/                 contract, architecture, authoring guide, security notes, runbook, limits
 .github/workflows/    ci, content-release, content-propose
 Dockerfile            scanner image: static binary on an empty base, non-root
@@ -288,4 +289,5 @@ Makefile              build, test, lint, release and lab targets
 | `docs/API.md` | The Go API between packages |
 | `docs/REVIEW.md` | Findings of the first review, with the decision and the commit for each |
 | `docs/THIRD_PARTY.md` | Third-party code and licences |
+| `docs/SOURCES.md` | Every public list we use or could use: publisher, licence, what we owe, state |
 | `examples/README.md` | Configuration reference and the Docker examples |

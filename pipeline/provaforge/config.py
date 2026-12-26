@@ -20,6 +20,7 @@ ENV_REFUSAL_FALLBACK = "PROVAFORGE_REFUSAL_FALLBACK"
 ENV_BACKEND = "PROVAFORGE_BACKEND"
 ENV_REPLAY_DIR = "PROVAFORGE_REPLAY_DIR"
 ENV_SCHEMA_DIR = "PROVAFORGE_SCHEMA_DIR"
+ENV_REGISTER = "PROVAFORGE_REGISTER"
 ENV_SIGNING_KEY = "PROVAFORGE_SIGNING_KEY"
 ENV_PROVASET_BIN = "PROVASET_BIN"
 
@@ -156,6 +157,19 @@ MAX_BUNDLE_RAW_BYTES = 64 * 1024 * 1024
 MAX_BUNDLES_RAW_BYTES = 512 * 1024 * 1024
 MAX_BUNDLE_LINE_BYTES = 4 * 1024 * 1024
 
+# The lists of "provaforge lists" (sizes of December 2026 in brackets).
+MAX_ENDOFLIFE_BYTES = 32 * 1024 * 1024  # 3 MB
+MAX_VULNRICHMENT_BYTES = 2 * 1024 * 1024 * 1024  # 445 MB
+MAX_VULNRICHMENT_UNPACKED_BYTES = 16 * 1024 * 1024 * 1024  # 1.6 GB
+MAX_VULNRICHMENT_RECORD_BYTES = 64 * 1024 * 1024  # 10 MB for one record of Cisco
+MAX_OSV_ZIP_BYTES = 1024 * 1024 * 1024  # 226 MB for npm
+MAX_OSV_ZIP_UNPACKED_BYTES = 16 * 1024 * 1024 * 1024
+MAX_OSV_RECORD_BYTES = 16 * 1024 * 1024
+MAX_REPOSITORY_BYTES = 512 * 1024 * 1024  # 70 MB for Azure/AKS
+MAX_REPOSITORY_UNPACKED_BYTES = 4 * 1024 * 1024 * 1024
+MAX_REPOSITORY_FILE_BYTES = 16 * 1024 * 1024
+MAX_NUMBERS_BYTES = 32 * 1024 * 1024  # 5 MB for the enterprise numbers
+
 MIN_QUOTE_CHARS = 12
 MAX_QUOTE_CHARS = 2000
 
@@ -181,6 +195,9 @@ FEED_HOSTS = (
     "errata.almalinux.org",
     "dl.rockylinux.org",
     "osv-vulnerabilities.storage.googleapis.com",
+    "endoflife.date",
+    "codeload.github.com",
+    "www.iana.org",
 )
 
 # Advisory pages: (host, regular expression the path must match). The order is

@@ -227,6 +227,59 @@ provaforge release --content dist/content --key-file .dev-keys/dev-lab.private.j
 
 Only a key whose id starts with `dev-` signs an index with bundles. That is a rule in the code until the product owner has decided about the batch review.
 
+## The register of sources
+
+`sources/register.yaml` in the root of the repository names every list, feed and page that Provaset uses, could use or must not use: publisher, address, licence with the deciding sentence, colour, duties, state, and what may be stored, shown and passed on. `docs/SOURCES.md` is the readable version.
+
+The pipeline obeys it:
+
+- A feed is fetched only from an address under `fetch.from` of an entry with the state `used` or `connected`. Anything else ends with `not_registered`, whatever the list of hosts in `config.py` says.
+- A page is read as evidence only when an entry has it under `fetch.pages`, or when a person named its host in the scope file. A site whose terms forbid the use stays shut in both cases.
+- `release` refuses a bundle whose feed has no entry or whose `may.pass_on` is `no`. `test` (Debian today) works only with a key whose id starts with `dev-`. Rows in single detections whose source has open terms are named in a warning.
+
+```sh
+provaforge sources check                 # the sources in use: do they answer, with the same terms and form?
+provaforge sources check --every-green   # the free ones that are not connected too, about ten minutes
+provaforge sources doc                   # writes docs/SOURCES.md; --check only compares
+```
+
+`check` makes at most three requests per source, waits two seconds between two requests to one site, reads robots.txt first and never tries twice. It changes nothing. To add a source, read its terms at the source, write the entry with the sentence letter by letter, and in doubt do not write `green`. The tests check that every feed of the code has an entry and that every licence brings its duties.
+
+## Lists
+
+`provaforge lists build` (or `make content-lists`) makes twelve files from sixteen green sources. `schema/list.schema.json` describes every line.
+
+| List | Lines in December 2026 | From | Good for |
+| --- | --- | --- | --- |
+| `end-of-support` | 490 products | endoflife.date | "no more fixes since", newest version |
+| `attacked` | 1,867 | CISA KEV | maker, product, what to do: the fields that the signals bundle leaves out |
+| `decisions` | 245,452 | CISA Vulnrichment | is it used or shown in public, can an attack run by itself, a score where the maker gave none |
+| `windows-updates` | 423 | three publications of Microsoft | KB number and build of Windows Server 2016 to 2025 |
+| `server-software` | 247 programs | Bitnami | flawed versions of programs that no distribution packages |
+| `libraries` | 13,842 packages | GitHub Advisory Database | flawed versions of npm, PyPI, Maven, NuGet, Packagist, Go, RubyGems, crates.io |
+| `malicious-packages` | 243,591 packages | OpenSSF | packages that are malware themselves |
+| `ports`, `enterprise-numbers`, `algorithms` | 12,125, 68,013, 577 | IANA | names of ports, makers behind SNMP numbers, what the IETF says about TLS and SSH methods |
+| `settings-windows`, `settings-linux` | 1,318 and 1,121 | OSConfig, PowerSTIG, ComplianceAsCode | prepared policy checks with STIG numbers |
+
+Rules that hold for all of them:
+
+- Only green sources. The licence, its address, the words to show and the duties stand in the first line of each file, and `notices/` holds the licence text of every source that asks to keep it.
+- Before a list is made, the page with the terms is read. When the deciding sentence is gone, the list from the last run stays.
+- The same holds when a source cannot be fetched, has another structure, is older than before or has shrunk by more than a tenth (`--accept-move LIST` accepts that). The other lists go on, and `report.md` says what changed.
+- Names and addresses of people, and everything about the CIS Benchmarks, are left out. Tests look for both.
+- What is not understood is counted in the report and never guessed. A build is given to a KB number only when the sources agree.
+
+**No scanner reads these files yet, and they are not in the signed index.** Today they serve the work before a detection:
+
+```sh
+provaforge lists about CVE-2021-44228           # what the lists say, each part with source and licence
+provaforge lists next --bundles dist/bundles    # attacked flaws that nothing covers yet, the most urgent first (--ids for the ids)
+provaforge lists platforms                      # where content/platforms.json and end-of-support do not agree
+provaforge research --id CVE-2024-6387 --lists dist/lists   # puts the same facts beside the evidence, for the reviewer and not for the model
+```
+
+The first run fetches about 850 MB, most of it for `decisions` (445 MB) and the zip of npm (226 MB). A run over files that are there takes about two minutes.
+
 ## The review gate
 
 Nothing a model wrote reaches a scanner without a person's name on it.
@@ -331,6 +384,8 @@ make pytest
 ```
 
 The suite opens no connection and needs no credential: a test that tries to connect fails. A few tests run the scanner's own lint, embedded tests and content pull. They use the binary named by `PROVAFORGE_TEST_PROVASET_BIN` or `PROVASET_BIN`. Without one they build `tests/testdata/enginecheck`, a small program around the same engine packages. They are skipped only when there is neither a binary nor Go with the modules downloaded.
+
+The lists are tested in the same way on `tests/fixtures/lists`, cut by `tests/fixtures/tools/cut_lists.py` and served by `tests/listsite.py`.
 
 The bulk feeds are tested on excerpts of the real files in `tests/fixtures/feeds`, which `tests/fixtures/tools/cut_feeds.py` cuts from downloaded files. `tests/feedsite.py` serves them like a web site. `tests/test_versions.py` holds the version order of the pipeline against the scanner's, on the scanner's own table and on thousands of made-up pairs.
 

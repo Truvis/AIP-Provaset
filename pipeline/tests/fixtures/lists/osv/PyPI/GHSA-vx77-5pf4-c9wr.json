@@ -1,0 +1,42 @@
+{
+ "schema_version": "1.9.0",
+ "id": "GHSA-vx77-5pf4-c9wr",
+ "modified": "2024-09-13T18:02:35.908602Z",
+ "aliases": [
+  "CVE-2006-0847",
+  "PYSEC-2006-1"
+ ],
+ "summary": "CherryPy Directory traversal vulnerability",
+ "affected": [
+  {
+   "package": {
+    "name": "cherrypy",
+    "ecosystem": "PyPI",
+    "purl": "pkg:pypi/cherrypy"
+   },
+   "ranges": [
+    {
+     "type": "ECOSYSTEM",
+     "events": [
+      {
+       "introduced": "0"
+      },
+      {
+       "fixed": "2.1.1"
+      }
+     ]
+    }
+   ],
+   "versions": [
+    "0.10",
+    "2.0.0-final",
+    "2.0.0b",
+    "2.1.0",
+    "2.1.0-beta"
+   ]
+  }
+ ],
+ "database_specific": {
+  "severity": "HIGH"
+ }
+}

@@ -24,6 +24,8 @@ from .model import ALL, FIXED, LATEST, NOT_AFFECTED, RANGE, SUBSCRIPTION, UNDETE
 
 FORMAT = "1.0"
 ROWS_FORMAT = "1.1"  # a rows file that tells which versions the release has published
+# In a file of these feeds the versions that a release has published are from a source of their own, with its own terms.
+PUBLISHED_FROM = {"alpine-secdb": "alpine-index"}
 _GZIP_HEAD = b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x02\xff"
 _ID_RE = re.compile(r"[0-9]{4}-(?:[0-9]{4}|[1-9][0-9]{4,11})", re.ASCII)
 _COPIED = ("distro", "release", "year", "feed", "feed_time", "url", "licence")

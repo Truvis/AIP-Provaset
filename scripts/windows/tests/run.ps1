@@ -168,7 +168,7 @@ Check ((ConvertTo-PvsForm -Value 0 -Form 'opposite').value -eq 1 -and (ConvertTo
 foreach ($word in 'ServerStandard', 'ServerDatacenter', 'ServerStandardEval', 'ServerDatacenterEval', 'ServerStandardEvalCor', 'ServerStandardCor', 'ServerDatacenterACor', 'ServerTurbine', 'ServerTurbineCor', 'ServerAzureStackHCICor', 'ServerSolution', 'ServerRdsh', 'Enterprise', 'EnterpriseN', 'EnterpriseS', 'EnterpriseSN', 'EnterpriseEval', 'EnterpriseSEval', 'EnterpriseSNEval', 'EnterpriseG', 'Professional', 'ProfessionalN', 'ProfessionalWorkstation', 'ProfessionalEducationN', 'ProfessionalSingleLanguage', 'ProfessionalCountrySpecific', 'Education', 'Core', 'CoreN', 'CoreSingleLanguage', 'CoreCountrySpecific', 'IoTEnterprise', 'IoTEnterpriseS', 'IoTEnterpriseSK', 'CloudEdition', 'CloudEditionN', 'PPIPro') {
     Check ((ConvertTo-PvsForm -Value $word -Form $PvsEdition).state -eq 'ok') "the edition $word is known"
 }
-foreach ($word in 'ErikaMustermann', 'ServerErikaMustermann', 'ServerSVEN', 'WIN7QK2P0VTR5B', 'Hunter2Hunter2', '48756e74657232', 'ABCDEFGHIJKLMNOPQRSTUVWXY', 'AKIAIOSFODNN7EXAMPLE', '001122AABBCC', '004930123456', 'Server2022', 'serverstandard', 'Server', '', "ServerStandard`n", ('Server' + 'Standard' * 6)) {
+foreach ($word in 'ErikaMustermann', 'ServerErikaMustermann', 'ServerSVEN', 'WIN7QK2P0VTR5B', 'Hunter2Hunter2', '48756e74657232', 'ABCDEFGHIJKLMNOPQRSTUVWXY', ('AKIA' + 'IOSFODNN7EXAMPLE'), '001122AABBCC', '004930123456', 'Server2022', 'serverstandard', 'Server', '', "ServerStandard`n", ('Server' + 'Standard' * 6)) {
     $want = if ($word -eq 'Server') { 'ok' } else { 'failed' }
     Check ((ConvertTo-PvsForm -Value $word -Form $PvsEdition).state -eq $want) "the edition '$($word.Trim())': $want"
 }

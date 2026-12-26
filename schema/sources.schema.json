@@ -1,0 +1,142 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://provaset.example/schema/sources.schema.json",
+  "title": "Register of the lists and feeds that Provaset knows",
+  "description": "sources/register.yaml. The pipeline fetches only what an entry here allows, and docs/SOURCES.md is made from it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "groups", "sources"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "groups": {
+      "description": "The headings of docs/SOURCES.md in their order.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {"$ref": "#/$defs/line"}
+    },
+    "sources": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/source"}}
+  },
+  "$defs": {
+    "line": {"description": "Text on one line without control characters.", "type": "string", "minLength": 1, "maxLength": 2000, "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2014]+$"},
+    "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,39}$"},
+    "web": {"type": "string", "maxLength": 600, "pattern": "^https?://[^\\s]+$"},
+    "secure": {"type": "string", "maxLength": 600, "pattern": "^https://[^\\s?#*]+$"},
+    "pattern": {"type": "string", "maxLength": 600, "pattern": "^https://[^/\\s?#*]+/[^\\s?#*]*\\*?$"},
+    "day": {"type": "string", "pattern": "^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"},
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "publisher", "group", "address", "format", "licence", "colour", "duties", "may", "brings", "update", "fetch", "state"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "name": {"$ref": "#/$defs/line"},
+        "publisher": {"$ref": "#/$defs/line"},
+        "group": {"$ref": "#/$defs/line"},
+        "address": {"description": "Where the list is, for a person.", "$ref": "#/$defs/web"},
+        "format": {"$ref": "#/$defs/line"},
+        "size": {"$ref": "#/$defs/line"},
+        "licence": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "address", "read_on"],
+          "properties": {
+            "name": {"description": "Short name of the licence, or what was found instead.", "$ref": "#/$defs/line"},
+            "address": {"description": "The page that says so.", "$ref": "#/$defs/web"},
+            "sentence": {"description": "The deciding words, letter by letter. \" ... \" stands where words are left out. Absent when no terms were found.", "$ref": "#/$defs/line"},
+            "remark": {"$ref": "#/$defs/line"},
+            "read_on": {"$ref": "#/$defs/day"},
+            "read_again_on": {"$ref": "#/$defs/day"}
+          }
+        },
+        "colour": {"enum": ["green", "facts only", "ask first", "no"]},
+        "duties": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"enum": ["name the source", "link the licence", "say what was changed", "keep the notice", "share alike", "name the date", "name the author", "say that nobody endorses us", "read the licence of each record", "leave parts out"]}
+        },
+        "duty": {"description": "The duties in words, where the list above is not enough.", "$ref": "#/$defs/line"},
+        "may": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["store", "show", "pass_on"],
+          "properties": {
+            "store": {"enum": ["yes", "compare", "no"]},
+            "show": {"enum": ["yes", "facts", "link", "no"]},
+            "pass_on": {"enum": ["yes", "facts", "test", "no"]}
+          }
+        },
+        "brings": {"description": "What the list adds.", "$ref": "#/$defs/line"},
+        "trap": {"$ref": "#/$defs/line"},
+        "update": {"$ref": "#/$defs/line"},
+        "fetch": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["how"],
+          "properties": {
+            "how": {"$ref": "#/$defs/line"},
+            "from": {
+              "description": "The addresses a program may ask for as a feed. One that ends with * covers everything that begins like it, any other one only itself.",
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {"$ref": "#/$defs/pattern"}
+            },
+            "pages": {
+              "description": "The addresses of pages that a program may read as evidence for one flaw, when a CVE record names them.",
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {"$ref": "#/$defs/pattern"}
+            },
+            "robots": {"description": "Present when the site asks programs to stay away.", "const": "refuses programs"}
+          }
+        },
+        "state": {"enum": ["used", "connected", "candidate", "waiting", "refused"]},
+        "used_by": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/line"}},
+        "feeds": {"description": "The names that bundles, lists and rows carry for this source in the field feed.", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/id"}},
+        "exception": {"description": "Why a source is in use although its terms are open. Needed for may.pass_on test.", "$ref": "#/$defs/line"},
+        "letter": {"description": "The letter in docs/research/sources/letters.md that asks for this source.", "type": "string", "pattern": "^[A-Z][0-9]{1,2}$"},
+        "check": {
+          "description": "How \"provaforge sources check\" recognises the list.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["address", "form"],
+          "properties": {
+            "address": {"$ref": "#/$defs/secure"},
+            "form": {"enum": ["json", "json lines", "zip", "gzip", "xz", "zstd", "text", "html"]},
+            "has": {"description": "Words that stand in the first 64 KB.", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/line"}}
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {"required": ["colour"], "properties": {"colour": {"const": "green"}}},
+          "then": {"properties": {"may": {"properties": {"store": {"const": "yes"}, "show": {"const": "yes"}, "pass_on": {"const": "yes"}}}, "licence": {"required": ["sentence"]}}}
+        },
+        {
+          "if": {"required": ["colour"], "properties": {"colour": {"const": "facts only"}}},
+          "then": {"properties": {"may": {"properties": {"store": {"const": "compare"}, "show": {"enum": ["link", "facts"]}, "pass_on": {"enum": ["no", "facts"]}}}}}
+        },
+        {
+          "if": {"required": ["colour"], "properties": {"colour": {"const": "ask first"}}},
+          "then": {"properties": {"may": {"properties": {"pass_on": {"enum": ["no", "test"]}}}}}
+        },
+        {
+          "if": {"required": ["colour"], "properties": {"colour": {"const": "no"}}},
+          "then": {"properties": {"may": {"properties": {"store": {"const": "no"}, "show": {"const": "no"}, "pass_on": {"const": "no"}}}, "state": {"const": "refused"}}},
+          "else": {"properties": {"state": {"enum": ["used", "connected", "candidate", "waiting"]}}}
+        },
+        {
+          "if": {"required": ["may"], "properties": {"may": {"required": ["pass_on"], "properties": {"pass_on": {"const": "test"}}}}},
+          "then": {"required": ["exception"]}
+        },
+        {
+          "if": {"required": ["state"], "properties": {"state": {"enum": ["used", "connected"]}}},
+          "then": {"required": ["used_by", "check"], "properties": {"fetch": {"anyOf": [{"required": ["from"]}, {"required": ["pages"]}], "properties": {"robots": false}}}},
+          "else": {"properties": {"used_by": false, "exception": false}}
+        }
+      ]
+    }
+  }
+}

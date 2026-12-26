@@ -20,6 +20,7 @@ from urllib.parse import unquote, urljoin
 
 import httpx
 
+from . import register
 from .config import (
     HTTP_CACHE_TTL_SECONDS,
     HTTP_MAX_REDIRECTS,
@@ -103,11 +104,19 @@ def check_url(url: str, policy: HostPolicy, purpose: str, *, redirect: bool = Fa
         if not policy.allows_feed(host):
             kind, what = ("redirect_host", "redirect to ") if redirect else ("host_not_allowed", "")
             raise FetchError(kind, f"{what}{host} is not a feed host")
+        try:
+            register.load().check_fetch(url)
+        except register.NotAllowed as exc:
+            raise FetchError("not_registered", str(exc)) from None
     elif purpose == PURPOSE_ADVISORY:
         if policy.advisory_rank(host, path) is None:
             if redirect:
                 raise FetchError("redirect_host", f"redirect to {url} is outside the advisory allowlist")
             raise FetchError("host_not_allowed", f"{url} is not on the advisory allowlist")
+        try:
+            register.load().check_page(url, named=host in policy.extra_advisory_hosts)
+        except register.NotAllowed as exc:
+            raise FetchError("not_registered", str(exc)) from None
     else:
         raise FetchError("purpose", f"unknown fetch purpose {purpose!r}")
 

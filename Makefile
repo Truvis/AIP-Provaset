@@ -53,6 +53,9 @@ PROVAFORGE ?= PYTHONPATH="$(ROOT)pipeline$(if $(PYTHONPATH),:$(PYTHONPATH),)" PR
 #   FEEDS_DIR     directory of the downloaded bulk feeds (git-ignored, about 700 MB)
 #   BUNDLES       directory with row bundles and their change report
 #   BUNDLE_ARGS   extra options for "provaforge bundle", for example --only debian or --offline
+#   LISTS         directory with the lists of public facts and their report
+#   LIST_ARGS     extra options for "provaforge lists build", for example --only ports
+#   CHECK_ARGS    extra options for "provaforge sources check", for example --every-green
 #   APPROVED_BY   name of the person who read BUNDLES/report.md
 #   BATCH_REPORT  sha256 of that report. With both set, content-release-dev takes the bundles
 WORK   ?= work
@@ -68,6 +71,9 @@ RELEASE_ARGS ?=
 FEEDS_DIR ?= work/feeds
 BUNDLES ?= dist/bundles
 BUNDLE_ARGS ?=
+LISTS ?= dist/lists
+LIST_ARGS ?=
+CHECK_ARGS ?=
 APPROVED_BY ?=
 BATCH_REPORT ?=
 
@@ -88,7 +94,7 @@ DEMO_ARGS ?=
 
 .PHONY: all help build test vet fmt-check schema-check lint-content lint-examples \
 	check-packaging check-scripts pytest dev-keys content-release-dev content-release \
-	content-release-index content-bundle lock content-draft content-publish docker e2e e2e-detections e2e-coverage console-e2e demo clean \
+	content-release-index content-bundle content-lists sources-doc sources-check lock content-draft content-publish docker e2e e2e-detections e2e-coverage console-e2e demo clean \
 	console-demo console-ui-test console-browser console-kit
 
 all: vet test build
@@ -259,6 +265,22 @@ content-release: build
 content-bundle:
 	@mkdir -p $(DEV_CONTENT); if [ ! -f $(DEV_CONTENT)/platforms.json ]; then cp content/platforms.json $(DEV_CONTENT)/platforms.json; fi
 	$(PROVAFORGE) bundle --out "$(BUNDLES)" --content $(DEV_CONTENT) --downloads "$(FEEDS_DIR)" $(BUNDLE_ARGS)
+
+## content-lists: make the lists of public facts and their report in LISTS (needs the network)
+# End of support, attacked flaws, KB numbers, libraries, malware, names and
+# settings, from the green sources of sources/register.yaml. About 850 MB at the
+# first run. Signs nothing, and no scanner reads these files yet.
+content-lists:
+	$(PROVAFORGE) lists build --out "$(LISTS)" --downloads "$(FEEDS_DIR)" $(LIST_ARGS)
+
+## sources-doc: write docs/SOURCES.md from sources/register.yaml
+sources-doc:
+	$(PROVAFORGE) sources doc
+
+## sources-check: ask every source in use whether it still answers with the same terms and form (needs the network)
+# At most three requests for each source, two seconds apart, and robots.txt first.
+sources-check:
+	$(PROVAFORGE) sources check $(CHECK_ARGS)
 
 ## content-draft: run the pipeline up to assembled detections in WORK, without publishing
 # Calls the model unless PROVAFORGE_BACKEND=replay. Exit status 1 means that some

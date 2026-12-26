@@ -39,17 +39,21 @@ Limits inside that scope:
 
 Version rows are generated from structured feeds. The licence terms of some of those feeds are not settled for a commercial product that redistributes derived data. Every row carries its feed and a licence note in `source`, so content from one feed can be found and removed.
 
+`sources/register.yaml` holds the terms of all 320 sources that were looked at, with the sentence that decides, and `docs/SOURCES.md` is the same for reading. The pipeline refuses what the register does not allow. The table below names the ones that matter for a release.
+
 | Source | Used for | Licence status | What that means here |
 | --- | --- | --- | --- |
-| Debian security tracker | Debian rows | No licence is stated | Unresolved. Rows carry `"licence": "unstated"`. Get a written position before shipping them commercially |
+| Debian security tracker | Debian rows | No licence is stated on the tracker. The pages of www.debian.org are under MIT or GPL | Unresolved. Rows carry `"licence": "unstated"`. `release` refuses the Debian bundles for every key that is not a development key. A letter is drafted (`docs/research/sources/letters.md`, A7) |
 | Ubuntu data (read through OSV) | Ubuntu rows | CC BY-SA 4.0 | Share-alike. The study's recommendation is to ship share-alike data as separate open files with attribution, apart from proprietary content |
 | Alpine secdb | Alpine rows | CC BY-SA 4.0 | Same as Ubuntu |
+| Alpine package index | In the Alpine rows: which versions a release holds now, to tell its builds from others | No terms stand beside it | For tests only. `release` refuses an Alpine bundle with these versions for every key that is not a development key. Without them the bundle may go to customers. A letter is drafted (A16) |
 | OSV as an aggregate | Transport for Ubuntu data | Each record keeps the licence of its source | Check the licence per source, not for the aggregate |
 | Windows builds in the CVE List | Windows rows, from 2026-12-25 on | The terms of the CVE List allow commercial use. The product owner decided on 2026-12-25 to use it | The builds that Microsoft itself wrote into its CVE records. Follow the rules of `docs/PLATFORMS.md` section 4.2. Let counsel confirm before a sale |
-| Microsoft's own data (CVRF, CSAF, update catalogue, release health pages) | Not used | Reuse terms unresolved, a letter is drafted in `docs/PLATFORMS.md` section 4.3 | No field of it goes into content, also not as a comparison result, until Microsoft has answered. What only it knows (KB, hotpatch, replaced updates) stays "version unknown" |
-| AlmaLinux errata | Rows of AlmaLinux | The records that AlmaLinux makes from this file for OSV are under the MIT licence. The page of the file itself states none | Read as the same data. The file is used because the records leave out the source and the module of a package. Ask when in doubt |
+| Microsoft's own data (CVRF, CSAF, update catalogue, release health pages) | Not used | Reuse terms unresolved, a letter is drafted in `docs/PLATFORMS.md` section 4.3 | No field of it goes into content, also not as a comparison result, until Microsoft has answered. KB numbers and builds of Windows Server 2016 to 2025 come from three other publications of Microsoft under CC BY 4.0 and MIT (list `windows-updates`). Windows 11, hotpatches, replaced updates and Microsoft 365 Apps still wait for an answer and stay "version unknown" |
+| AlmaLinux errata | Rows of AlmaLinux | The records that AlmaLinux makes from this file for OSV are under the MIT licence. The file itself names none, and the rows say so | For tests only, until AlmaLinux has answered (letter A9): `release` refuses the AlmaLinux bundles for every key that is not a development key. The file is used because the records leave out the source and the module of a package |
 | Rocky Linux, advisories in its repositories | Rows of Rocky Linux | Each advisory says "used under CC BY 4.0" | Attribution to Rocky Enterprise Software Foundation and Red Hat |
-| SUSE OVAL | Nothing. The reader stays for a file that a person provides | CC BY 4.0, in the file `LICENSE` next to the data. The `robots.txt` of the server, ftp.suse.com, asks all programs to stay away from all of it (looked at on 2026-12-25) | Decided on 2026-12-25: Provaset respects that, and no program of it asks this server. A letter to SUSE is drafted (`docs/research/sources/letters.md`, A8) |
+| SUSE and openSUSE updates (read through OSV) | Rows of SUSE and openSUSE | CC BY 4.0, by the page of SUSE about its security data | Attribution is carried per row. **Updates only:** no flaw without an update is in it (section 7.5) |
+| SUSE OVAL files, with open flaws | Nothing | CC BY 4.0 as well. The `robots.txt` of the server, ftp.suse.com, asks all programs to stay away from all of it (looked at on 2026-12-25) | Decided on 2026-12-25: Provaset respects that. No program of it asks this server, not even when a person names it in the scope file. The reader stays for a file that a person provides. A letter to SUSE is drafted (`docs/research/sources/letters.md`, A8) |
 | Azure Linux (read through OSV) | Rows of Azure Linux | MIT, by the list of OSV | Attribution |
 | Amazon Linux, Oracle Linux, Fedora | Not part of the content | No text allows it | Read on the machine of the customer, from the copy of its own package manager. Nothing is shipped and nothing leaves the machine but what is about its packages. A letter is drafted in `docs/PLATFORMS.md` section 4.3 |
 | Red Hat Security Data | RHEL family rows | Listed as clear to use with attribution in the study | Attribution is carried per row |
@@ -57,6 +61,17 @@ Version rows are generated from structured feeds. The licence terms of some of t
 | Vendor advisory text | Evidence quotes | Mostly all rights reserved | Detections store short verbatim quotes and a link. Keep a quote to the sentence that states the condition. Get counsel's view on quoting before commercial release |
 
 Also excluded on purpose: no content, output or site text from Tenable, Qualys, Rapid7 or Greenbone is used anywhere, and no code is copied from Nmap, OpenVAS, Wazuh or Nuclei. Third-party code licences are listed in `docs/THIRD_PARTY.md`.
+
+Limits of the register and the lists:
+
+- The colours are a reading by people and programs, not legal advice. 111 of 143 entries that were called free were read a second time on 2026-12-25, and four of them were not.
+- `provaforge sources check` finds a sentence that is gone. It does not find a sentence that was added.
+- No scanner reads the lists yet. They are not signed and not in the index. Before that, the index needs a place for them, and three branches change the index at the same time.
+- A fixed version in `libraries` or `server-software` is what the publisher says. None was checked against a real installation. Two lists that agree can have the same origin.
+- `windows-updates` names a build for 53 of 84 cumulative updates of Server 2019, 42 of 54 of Server 2022, all 12 of 2026 for Server 2025 and none for Server 2016. Compared with the CVE records of Microsoft, 96 of the 107 builds stand there too, and the other 11 have no record to compare with. The page behind most KB numbers may end with its service on 2027-03-31.
+- `settings-windows` and `settings-linux` are material for policy checks and no checks. PowerSTIG's last edition is of June 2026, older than the STIGs of October. For PowerShell transcripts Microsoft's baseline and the STIG ask for the opposite, and the list says so.
+- `malicious-packages` needs a reader of installed libraries, which the scanner does not have.
+- `end-of-support` is kept by volunteers. For nine Ubuntu releases its last day differs from `content/platforms.json` by up to four weeks, never with another answer today.
 
 Before a commercial release: written positions from counsel, and from the data owner where needed, for every row marked unresolved or share-alike above.
 

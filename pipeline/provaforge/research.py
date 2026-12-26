@@ -46,6 +46,7 @@ KIND_REDHAT_VEX = "redhat_vex"
 KIND_ALPINE = "alpine_secdb"
 KIND_OSV = "osv_ubuntu"
 KIND_ADVISORY = "advisory"
+KIND_LIST = "list"
 
 # The feeds a detection is built from. When one of them fails, a missing row or
 # "kev": false says nothing about the vulnerability.
@@ -227,9 +228,13 @@ def research(
     scope: Scope,
     policy: HostPolicy | None = None,
     extra_urls: list[str] | None = None,
+    lists: Path | None = None,
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """Build <work>/<id>/evidence/ and return the bundle index.
+
+    lists is a directory made by "provaforge lists build". What the lists say
+    about the CVE is added as data for the reviewer. The model does not see it.
 
     A feed that has nothing for the CVE (HTTP 404) is recorded as absent. A
     feed or page that fails is recorded as failed with the reason. Only a
@@ -360,6 +365,14 @@ def research(
         absent = exc.status == 404
         bundle.add(KIND_REDHAT_VEX, vex_url, None, status="absent" if absent else "failed", error="" if absent else str(exc))
 
+    # 9. What the lists say. Nothing is fetched for it.
+    if lists is not None:
+        from .lists.use import Lists
+
+        for name, part in Lists(lists).about(cve_id).items():
+            if name != "id":
+                bundle.add(KIND_LIST, part["sources"][0]["url"], None, data={"list": name, **part})
+
     references, _ = cve_feed.clean_urls(reference_urls + extras)
     index = {
         "cve": cve_id,
@@ -454,7 +467,8 @@ class Evidence:
         out = []
         seen: set[str] = set()
         for item in self.items():
-            if not (item.get("data_file") or item.get("text_file")) or item["url"] in seen:
+            # An item of a list is a part that was cut out before. Its file says where it is from.
+            if not (item.get("data_file") or item.get("text_file")) or item["url"] in seen or item["kind"] == KIND_LIST:
                 continue
             seen.add(item["url"])
             out.append({"url": item["url"], "sha256": item.get("sha256"), "fetched_at": item.get("fetched_at")})

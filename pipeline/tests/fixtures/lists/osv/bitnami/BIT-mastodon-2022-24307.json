@@ -1,0 +1,39 @@
+{
+ "schema_version": "1.9.0",
+ "id": "BIT-mastodon-2022-24307",
+ "modified": "2026-09-08T08:48:13.031400502Z",
+ "aliases": [
+  "CVE-2022-24307"
+ ],
+ "affected": [
+  {
+   "package": {
+    "name": "mastodon",
+    "ecosystem": "Bitnami",
+    "purl": "pkg:bitnami/mastodon"
+   },
+   "ranges": [
+    {
+     "type": "SEMVER",
+     "events": [
+      {
+       "introduced": "0"
+      },
+      {
+       "fixed": "3.3.2"
+      },
+      {
+       "introduced": "3.4.0"
+      },
+      {
+       "fixed": "3.4.6"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "database_specific": {
+  "severity": "Critical"
+ }
+}

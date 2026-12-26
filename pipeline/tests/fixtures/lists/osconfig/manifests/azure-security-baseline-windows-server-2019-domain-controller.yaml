@@ -1,0 +1,14 @@
+$schema: "$schema: https://aka.ms/osc/schemas/prerelease/manifest.json"
+resources:
+  - name: Audit Account Lockout
+    type: Microsoft.Windows/AuditPolicy
+    properties:
+      subcategory: "{0CCE9217-69AE-11D9-BED3-505054503030}"
+      value: 2
+  - name: Turn on PowerShell Transcription
+    type: Microsoft.Windows/Registry
+    properties:
+      keyPath: HKLM:\SOFTWARE\Policies\Microsoft\Windows\PowerShell\Transcription
+      valueName: EnableTranscripting
+      valueType: REG_DWORD
+      value: 0
