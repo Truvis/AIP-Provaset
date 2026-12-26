@@ -228,7 +228,7 @@ content-release-dev: build dev-keys
 		echo "content-release-dev: $(DEV_CONTENT)/intel/tti.json is no longer in content/intel. Run 'make clean' first."; exit 2; \
 	fi; \
 	mkdir -p $(DEV_CONTENT)/intel; cp content/intel/* $(DEV_CONTENT)/intel/; \
-	rm -rf $(DEV_CONTENT)/claims; cp -R content/claims $(DEV_CONTENT)/claims; \
+	mkdir -p $(DEV_CONTENT)/claims; cp -R content/claims/. $(DEV_CONTENT)/claims/; \
 	$(PROVAFORGE) release --content $(DEV_CONTENT) --key-file .dev-keys/$(KEY_ID).private.json --require-provaset \
 		$(if $(BATCH_REPORT),--bundles "$(BUNDLES)" --batch-approved-by "$(APPROVED_BY)" --batch-report "$(BATCH_REPORT)",) \
 		--allow-unreviewed $(foreach id,$(REVOKE),--revoke $(id)) $(foreach id,$(UNREVOKE),--unrevoke $(id)) $(RELEASE_ARGS); \
