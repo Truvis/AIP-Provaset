@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"provaset/internal/console/core"
+	"provaset/internal/model"
 )
 
 // TestRolesOfTheWork calls every method of the services for work, activity,
@@ -23,7 +24,8 @@ func TestRolesOfTheWork(t *testing.T) {
 	activity := core.NewActivityService(o.store, o.now)
 	start := core.NewStartService(o.store, o.content, core.NewDashboardService(o.store, o.content, nil, o.now), activity, looks, o.now)
 	services := core.Services{Appearances: looks, Teams: o.teams, Tasks: o.tasks, Comments: o.comments, Inbox: o.inbox, Requests: o.requests, Groups: core.NewGroupService(o.store), Activity: activity, Start: start,
-		Walls: core.NewWallService(o.store, start, looks, o.now), OwnReports: core.NewOwnReportService(o.store, o.now), SavedFilters: core.NewFilterService(o.store, o.now)}
+		Walls: core.NewWallService(o.store, start, looks, o.now), OwnReports: core.NewOwnReportService(o.store, o.now), SavedFilters: core.NewFilterService(o.store, o.now),
+		Attacks: core.NewAttackService(o.store, noAttacks{}, nil, o.now)}
 	const viewer, contributor, operator, admin, open, system = core.RoleViewer, core.RoleContributor, core.RoleOperator, core.RoleAdmin, core.Role("no session"), core.Role("the console")
 	needs := map[string]core.Role{
 		// The page for signing in has a look too, and the file is a stylesheet.
@@ -34,7 +36,8 @@ func TestRolesOfTheWork(t *testing.T) {
 		"Tasks.Plan": operator, "Tasks.Create": operator, "Tasks.AddMachines": operator, "Tasks.Change": contributor, "Tasks.CheckAgain": contributor, "Tasks.Sweep": system,
 		"Comments.List": viewer, "Comments.Add": contributor, "Comments.Edit": contributor, "Comments.Remove": admin,
 		"Inbox.ForMe": viewer, "Inbox.Count": viewer, "Inbox.Read": viewer, "Inbox.Watches": viewer, "Inbox.Watch": viewer, "Inbox.Watching": viewer,
-		"Requests.List": viewer, "Requests.Ask": viewer, "Requests.Answer": contributor, "Requests.NameOwner": operator,
+		"Requests.List": viewer, "Requests.Ask": viewer, "Requests.Answer": contributor, "Requests.NameOwner": operator, "Requests.AskAboutAccess": operator,
+		"Attacks.Record": viewer, "Attacks.CVE": viewer, "Attacks.Machines": viewer, "Attacks.Overview": viewer, "Attacks.Changes": viewer, "Attacks.Settings": viewer, "Attacks.SaveSettings": admin,
 		"Groups.Findings": viewer, "Groups.Board": viewer, "Activity.List": viewer, "Activity.Export": viewer, "Start.Page": viewer,
 		"Walls.List": admin, "Walls.Create": admin, "Walls.Revoke": admin, "Walls.Screen": open,
 		"OwnReports.List": viewer, "OwnReports.Get": viewer, "OwnReports.For": viewer, "OwnReports.Settings": viewer, "OwnReports.Save": operator, "OwnReports.Delete": operator,
@@ -150,3 +153,13 @@ func argument(of reflect.Type, p core.Principal) reflect.Value {
 	}
 	return reflect.Zero(of)
 }
+
+// noAttacks is a content without any list about attacks.
+type noAttacks struct{}
+
+func (noAttacks) AttackRecord(cve string) *model.AttackRecord {
+	return &model.AttackRecord{ID: cve, Answer: core.AttackNotKnown, Missing: model.AttackNoData}
+}
+func (noAttacks) AttackSources() ([]model.AttackSource, string) { return nil, model.AttackNoData }
+func (noAttacks) Flaw(cve string) (core.Flaw, bool)             { return core.Flaw{ID: cve}, false }
+func (noAttacks) SettingsChanged(context.Context) error         { return nil }

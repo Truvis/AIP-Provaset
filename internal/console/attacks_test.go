@@ -4,6 +4,8 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"provaset/internal/console/core"
 )
 
 // attacksAndOneFlaw reads what is known about attacks through the whole console,
@@ -12,7 +14,7 @@ import (
 func attacksAndOneFlaw(t *testing.T, c *client) {
 	t.Helper()
 	page := c.want("/api/v1/cves/CVE-2024-6387")
-	if at(page, "machines") == 0.0 || at(page, "have") == 0.0 || text(page, "attacks.answer") != "not_looked" || text(page, "attacks.missing") != "none" || !strings.HasPrefix(text(page, "attacks.sentence"), "Not known. ") {
+	if at(page, "machines") == 0.0 || at(page, "have") == 0.0 || text(page, "attacks.answer") != "not_looked" || text(page, "attacks.missing") != "no_data" || !strings.HasPrefix(text(page, "attacks.sentence"), "Not known. ") {
 		t.Errorf("one flaw: %v %v %v", at(page, "machines"), at(page, "have"), at(page, "attacks"))
 	}
 	if n := at(page, "have").(float64) + at(page, "unknown").(float64) + at(page, "clear").(float64); n != at(page, "machines") {
@@ -43,7 +45,7 @@ func attacksAndOneFlaw(t *testing.T, c *client) {
 		t.Errorf("findings that attackers use: %v", l)
 	}
 	o := c.want("/api/v1/attacks")
-	if text(o, "missing") != "none" || at(o, "settings.threat_reports") != true || len(at(o, "counts").([]any)) != 4 {
+	if text(o, "missing") != "no_data" || at(o, "settings.threat_reports") != true || len(at(o, "counts").([]any)) != 4 {
 		t.Errorf("the lists: %v", o)
 	}
 	c.want("/api/v1/attacks/changes?cve=CVE-2023-4911")
@@ -52,4 +54,40 @@ func attacksAndOneFlaw(t *testing.T, c *client) {
 		t.Errorf("the settings: %v", s)
 	}
 	c.call("POST", "/api/v1/attacks/settings", map[string]any{"threat_reports": true}, 200)
+
+	// The small things that pages show beside a list.
+	scan := text(c.want("/api/v1/scans?limit=50"), "items.0.id")
+	if x := c.want("/api/v1/scans/" + scan + "/times"); at(x, "machines") == nil || at(x, "slowest") == nil {
+		t.Errorf("how long the machines took: %v", x)
+	}
+	first := c.call("POST", "/api/v1/requests/access", nil, 200)
+	if again := c.call("POST", "/api/v1/requests/access", nil, 200); at(again, "owners") != 0.0 || at(again, "without_owner") != at(first, "without_owner") {
+		t.Errorf("the owners are asked twice: %v, then %v", first, again)
+	}
+	if a := c.want("/api/v1/about"); at(a, "database_bytes") == 0.0 || text(a, "version") == "" || at(a, "backup_at") != nil {
+		t.Errorf("the console about itself: %v", a)
+	}
+	// The button on the page of a CVE, as a browser sends it. The page is not
+	// built yet.
+	home := c.r.cfg.Server.PublicURL.String()
+	sent := c.send("POST", "/cve/CVE-2024-6387/brief", "application/x-www-form-urlencoded", strings.NewReader(url.Values{"handling": {"TLP:AMBER"}}.Encode()), "Origin", home, "Referer", home+"/cve/CVE-2024-6387")
+	if sent.status != 303 || !strings.HasPrefix(sent.header.Get("Location"), "/reports/") {
+		t.Fatalf("making a brief: %d %s", sent.status, sent.main())
+	}
+	eventually(t, "a threat brief", func() bool {
+		r := c.want("/api/v1/reports?limit=1")
+		return text(r, "items.0.definition.type") == "brief" && text(r, "items.0.state") == "ready"
+	})
+	made := c.want("/api/v1/reports?limit=1")
+	if s := text(made, "items.0.outline.answer"); !strings.HasPrefix(s, "Whether attackers use a flaw in ") {
+		t.Errorf("the brief begins with %q", s)
+	}
+	if p := c.want("/api/v1/cves/CVE-2024-6387"); at(p, "made_total") == 0.0 || text(p, "made.0.type") != "brief" {
+		t.Errorf("the page of the flaw does not name the brief: %v", at(p, "made"))
+	}
+	// The tests after this one count the reports.
+	admin := core.Principal{Kind: core.KindUser, ID: "x", UserID: "x", Name: "x", Roles: core.Roles{core.RoleAdmin, core.RoleOperator}}
+	if err := c.r.parts.services.Reports.Delete(t.Context(), admin, text(made, "items.0.id")); err != nil {
+		t.Error(err)
+	}
 }
