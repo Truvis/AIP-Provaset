@@ -110,6 +110,7 @@ def render(summary: dict, report: str) -> str:
         out.append(paragraph(clean(line)))
     if kinds:
         out += holds(kinds)
+    accept: list[str] = []
     old = [(label, state) for label, state in (summary.get("feeds") or {}).items() if state != "new" and not str(state).endswith("not asked for in this run")]
     if old:
         out.append("")
@@ -121,6 +122,9 @@ def render(summary: dict, report: str) -> str:
             if name is None and ": " in reason:  # a maker that "provaforge gather" asked. Its name stands in front of the reason
                 name, _, reason = reason.partition(": ")
             name = (name or str(label)) + ("" if " " not in str(label) else " " + str(label).split()[1])
+            # "When that is right, name it with --accept-move rows/x": for a person who works with the tool itself.
+            accept += re.findall(r"--accept-move ([a-zA-Z0-9._/-]{1,80})", reason)
+            reason = re.sub(r"\s*When that is right, name it with --accept-move [a-zA-Z0-9._/-]{1,80}", " That can be right", reason)
             what = "the older data stays in use" if kind == "kept" else "there is no older data, so nothing is known here"
             out.append(paragraph(clean(f"{name}: {what}. Reason: {reason or 'unknown'}"), "  - "))
         out.append("NOT-READ")
@@ -129,13 +133,14 @@ def render(summary: dict, report: str) -> str:
         out.append("  HELD BACK, BECAUSE TOO MUCH CHANGED AT ONCE. The older data of these lists stays in use:")
         for one in held:
             out.append(paragraph(clean(one), "  - "))
-        out += [f"HELD-BACK {group}" for group in held_groups(held)]
+        accept += held_groups(held)
     if stops := summary.get("stops") or []:
         out.append("")
         out.append("  TOO MUCH CHANGED AT ONCE:")
         for stop in stops:
             out.append(paragraph(clean(stop), "  - "))
-        out += [f"HELD-BACK {group}" for group in held_groups(stops)]
+        accept += held_groups(stops)
+    out += [f"HELD-BACK {group}" for group in dict.fromkeys(accept)]
     return "\n".join(out) + "\n"
 
 

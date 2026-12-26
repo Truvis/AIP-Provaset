@@ -437,7 +437,7 @@ class VersionData(base.ScriptTest):
         self.assertIn("This is the first time, and it takes one to two hours", " ".join(result.stdout.split()))
         self.assertIn("--only programs --only windows --only network", self.gathered()[0])
         self.assertNotIn("--only", self.bundle())
-        self.assertIn("--hold-back --gathered /work", self.bundle())
+        self.assertIn("--hold-back --accept-move new --gathered /work", self.bundle())
         for call in (self.gathered()[0], self.bundle()):
             self.assertIn("signing/content,target=/in-use,readonly", call)
             for option in ("--read-only", "--cap-drop ALL", "no-new-privileges:true"):
@@ -460,7 +460,7 @@ class VersionData(base.ScriptTest):
     def test_a_kind_alone(self) -> None:
         self.box.run("get-version-data.sh", "--for", "windows")
         self.assertRegex(self.gathered()[0], "gather --work /work --only windows$")
-        self.assertRegex(self.bundle(), "--hold-back --gathered /work --only kev$")
+        self.assertRegex(self.bundle(), "--hold-back --accept-move new --gathered /work --only kev$")
         self.box.run("get-version-data.sh", "--for", "debian network")
         self.assertRegex(self.gathered()[1], "--only network$")
         self.assertIn("--gathered /work --only debian --only kev --meta-from debian", self.bundle())
@@ -492,6 +492,12 @@ class VersionData(base.ScriptTest):
         self.assertIn("--gathered /work --offline --accept-move rows/debian-12.jsonl.gz --only debian", self.bundle())
         self.assertEqual(len(self.gathered()), 1)  # the same data that was looked at, and nothing newer
         self.assertRefused(self.box.run("get-version-data.sh", "--accept"), "No data was held back")
+        # The list of a maker is read again from the disk, and what is no name of a list never becomes a part of a command.
+        (self.box.fake / "batch").write_text("HELD-BACK maker-tomcat\nHELD-BACK maker-x;id\n")
+        self.box.run("get-version-data.sh", "--for", "programs")
+        self.box.run("get-version-data.sh", "--accept")
+        self.assertRegex(self.gathered()[-1], "--only programs --offline --accept-move maker-tomcat$")
+        self.assertIn("--accept-move maker-tomcat --accept-move rows/maker-tomcat-all --accept-move maker-x;id", self.bundle())
 
     def test_nothing_changes_when_no_list_can_be_read(self) -> None:
         (self.box.fake / "bundle-code").write_text("2")

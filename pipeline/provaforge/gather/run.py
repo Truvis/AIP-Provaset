@@ -62,7 +62,7 @@ class Processes:
 
     def start(self, step: Step) -> None:
         command = [sys.executable, "-m", "provaforge.gather", step.id, "--work", str(self._ctx.work), "--result", str(self._results / f"{step.id}.json"), "--now", rfc3339(self._ctx.now)]
-        self._running[step.id] = subprocess.Popen([*command, *(["--offline"] if self._ctx.offline else [])], stdin=subprocess.DEVNULL)
+        self._running[step.id] = subprocess.Popen([*command, *(["--offline"] if self._ctx.offline else []), *(f"--accept-move={name}" for name in self._ctx.accept)], stdin=subprocess.DEVNULL)
 
     def wait(self) -> tuple[str, list[Source]]:
         """(step, its sources) of the next one that ends."""
@@ -166,10 +166,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--result", type=Path, required=True)
     parser.add_argument("--now", type=parse_rfc3339, default=None)
     parser.add_argument("--offline", action="store_true")
+    parser.add_argument("--accept-move", action="append", default=[])
     args = parser.parse_args(argv)
     # Ctrl-C reaches every process of the terminal. The run that started this one says what happened.
     signal.signal(signal.SIGINT, lambda *_: os._exit(130))
-    ctx = Context(args.work, offline=args.offline, **({"now": args.now} if args.now else {}))
+    ctx = Context(args.work, offline=args.offline, accept=tuple(args.accept_move), **({"now": args.now} if args.now else {}))
     began = time.monotonic()
     steps.write_result(args.result, perform(STEPS[args.step], ctx))
     import resource

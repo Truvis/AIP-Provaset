@@ -617,7 +617,8 @@ class ShowBatch(unittest.TestCase):
             "windows": {"files": ["rows/windows-client-11-24h2.jsonl.gz", "rows/exchange-15.2-all.jsonl.gz"], "oldest": "2026-12-08T00:00:00Z", "newest": "2026-12-25T00:00:00Z"},
             "programs": {"files": ["rows/maker-tomcat-all.jsonl.gz"], "oldest": "2026-12-15T00:00:00Z", "newest": "2026-12-15T00:00:00Z"}, "network": {"files": [], "oldest": None, "newest": None},
         }
-        feeds = {"debian": "new", "cisco": "kept: Cisco: https://www.cisco.com/x: the site refuses with HTTP 403", "maker-tomcat": "missing: Apache Tomcat: HTTP 503"}
+        feeds = {"debian": "new", "cisco": "kept: Cisco: https://www.cisco.com/x: the site refuses with HTTP 403", "maker-tomcat": "missing: Apache Tomcat: HTTP 503",
+                 "cve-list": "kept: rows/sdwan-controller-all.jsonl.gz: it would shrink from 8 to 7 rows. When that is right, name it with --accept-move rows/sdwan-controller-all.jsonl.gz"}
         held = ["rows/debian-12.jsonl.gz: 30% went", "rows/debian-12.jsonl.gz: 25 of 100 entries", "rows/exchange-15.2-all.jsonl.gz: gone"]
         lines = show_batch.render({"feeds": feeds, "stops": [], "held_back": held, "kinds": kinds}, self.report(*(
             f"| `rows/{f}.jsonl.gz` | 10 | 12 | 2 | 0 | 0 | 0 | 0 | 0 | 0 |" for f in ("debian-12", "windows-client-11-24h2", "exchange-15.2-all", "maker-tomcat-all")))).splitlines()
@@ -627,7 +628,9 @@ class ShowBatch(unittest.TestCase):
         self.assertIn("Network devices and virtualisation: NOTHING. Such flaws are not looked for, and every report says so", text)
         self.assertIn("Cisco: the older data stays in use. Reason: https://www.cisco.com/x: the site refuses with HTTP 403", text)
         self.assertIn("Apache Tomcat: there is no older data, so nothing is known here. Reason: HTTP 503", text)
-        self.assertEqual([line for line in lines if line.startswith("HELD-BACK")], ["HELD-BACK rows/debian-12.jsonl.gz", "HELD-BACK rows/exchange-15.2-all.jsonl.gz"])
+        self.assertEqual([line for line in lines if line.startswith("HELD-BACK")], 
+                         ["HELD-BACK rows/sdwan-controller-all.jsonl.gz", "HELD-BACK rows/debian-12.jsonl.gz", "HELD-BACK rows/exchange-15.2-all.jsonl.gz"])
+        self.assertIn("the CVE List: the older data stays in use. Reason: rows/sdwan-controller-all.jsonl.gz: it would shrink from 8 to 7 rows. That can be right", text)
         from provaforge.gather import kinds as of_pipeline
         self.assertEqual({k: v[0].upper() + v[1:] for k, v in of_pipeline.KINDS.items()}, show_batch.KINDS)
 

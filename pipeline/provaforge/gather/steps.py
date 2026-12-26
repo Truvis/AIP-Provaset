@@ -71,7 +71,7 @@ class Context:
 
     work: Path
     offline: bool = False
-    jobs: int = 1
+    accept: tuple[str, ...] = ()  # lists of makers that may shrink
     now: datetime = field(default_factory=utc_now)
     net: dict[str, Any] = field(default_factory=dict)  # for tests: transport, sleep, policy
     least: int | None = None  # for tests: the fewest records of a CVE List that is believed
@@ -391,7 +391,7 @@ def lists_of_makers(ctx: Context) -> list[Source]:
     """What the makers of programs publish about their versions."""
     downloads, where = ctx.downloads(pause=1), ctx.work / "lists"
     try:
-        done = lists.build(where, downloads=downloads, only=tuple(lists_rows.TRAIN), now=ctx.now)["lists"]
+        done = lists.build(where, downloads=downloads, only=tuple(lists_rows.TRAIN), accept_moves=tuple(name for name in ctx.accept if name in lists_rows.TRAIN), now=ctx.now)["lists"]
     except WRONG as exc:
         done = {name: f"{KEPT}: {why(exc)}" for name in lists_rows.TRAIN}
     finally:

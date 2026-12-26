@@ -304,6 +304,19 @@ def test_a_page_with_another_form_keeps_what_was_read_before(tmp_path, site):
     assert {name: rows for name, rows in before.items() if name in after} == after
 
 
+def test_a_list_of_a_maker_that_shrank_waits_for_a_person(tmp_path, site):
+    before = go(tmp_path, site, PROGRAMS) and rows_of(tmp_path)
+    url = "https://api.atlassian.com/vuln-transparency/v1/products"
+    document = json.loads(site.bodies[url])
+    site.put(url, json.dumps({**document, "products": dict(sorted(document["products"].items())[:1])}).encode())
+    said = go(tmp_path, site, PROGRAMS)["maker-atlassian"]
+    assert said["status"] == "kept" and "--accept-move maker-atlassian" in said["message"]
+    assert rows_of(tmp_path) == before
+    result = run.gather(replace(context(tmp_path, site), offline=True, accept=("maker-atlassian",)), (PROGRAMS,), runner=run.Here)
+    assert {s["id"]: s["status"] for s in result["sources"]}["maker-atlassian"] == "new"
+    assert 0 < len(rows_of(tmp_path)["maker-atlassian-all"]) < len(before["maker-atlassian-all"])
+
+
 def test_a_damaged_document_is_fetched_again(tmp_path, site):
     before = go(tmp_path, site, NETWORK) and rows_of(tmp_path)
     (path,) = (tmp_path / "work" / "notices" / "cisco").glob("*xe-1*.gz")

@@ -93,12 +93,20 @@ if [ "$accept" = yes ]; then
 fi
 printf '%s\n' "$names" >"$data/names"
 
-set -- --hold-back
+# A file about a system or a program that the data in use does not have hides nothing, so it needs no yes.
+set -- --hold-back --accept-move new
 [ -z "$kinds" ] || set -- "$@" --gathered /work
 if [ "$accept" = yes ]; then
     # The same lists as in the run that you have looked at, and nothing newer.
     set -- "$@" --offline
-    while IFS= read -r group; do set -- "$@" --accept-move "$group"; done <"$held"
+    lists=''
+    while IFS= read -r group; do
+        set -- "$@" --accept-move "$group"
+        case $group in maker-*[!a-z0-9-]*) ;; maker-*) # the list of a maker of programs: its rows are made again from it
+            lists="$lists --accept-move $group"
+            set -- "$@" --accept-move "rows/$group-all" ;;
+        esac
+    done <"$held"
 fi
 if [ "$systems" != all ]; then
     for name in $systems kev; do set -- "$@" --only "$name"; done
@@ -173,6 +181,10 @@ if [ -n "$kinds" ] && [ "$accept" = no ]; then
         say "The makers could not be asked (exit code $gathered). What they said before stays in use."
     fi
 fi
+if [ "$accept" = yes ] && [ -n "$lists" ]; then
+    # shellcheck disable=SC2086 # names of lists that were checked above
+    with_internet gather --work /work --only programs --offline $lists >/dev/null 2>>"$log" || true
+fi
 [ "$systems" != all ] || say "Now the lists of the Linux distributions. This takes 5 to 30 minutes, most of it for Red Hat and Ubuntu."
 bundled=0
 with_internet bundle --out /new/bundles --content /in-use --downloads /downloads "$@" >"$TEMP_DIR/summary.json" 2>>"$log" || bundled=$?
@@ -208,5 +220,6 @@ note_run "new version data in use, exit code $code"
 say ""
 say "REMEMBER: this data is for tests. No person has approved it, and a finding that says \"exposed by"
 say "version\" means only that the installed version is on a list. Look before you act on it."
-[ "$code" -eq 0 ] || say "A part of the data is old. The reasons stand above, and in $log"
+# Not to the same place as the rest: a schedule throws that away, and this is what somebody has to see.
+[ "$code" -eq 0 ] || warn "A part of the version data is old. scripts/get-version-data.sh said why, and $log has every message."
 exit "$code"

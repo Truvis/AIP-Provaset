@@ -147,6 +147,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("gather", help="fetch what is new about programs, Windows and network devices, and make their rows files for provaforge bundle --gathered")
     p.add_argument("--work", type=Path, default=Path("work/gather"), help="directory that keeps the downloads and the rows files between runs (default: work/gather)")
     p.add_argument("--only", action="append", default=[], metavar="KIND", help="only this kind: programs, windows or network, repeatable (default: all three)")
+    p.add_argument("--accept-move", action="append", default=[], metavar="LIST", help="a list of a maker of programs that may shrink by more than 10%%, for example maker-tomcat, repeatable")
     p.add_argument("--offline", action="store_true", help="open no connection, and make the rows files again from what is on disk")
 
     p = sub.add_parser("bundle", help="make row bundles for every supported release from the bulk feeds, with a change report")
@@ -394,7 +395,7 @@ def _dispatch(args: argparse.Namespace) -> int:
         asked = args.only or [kind for kind in kinds.KINDS if kind != kinds.LINUX]
         if wrong := sorted(set(asked) - {kinds.PROGRAMS, kinds.WINDOWS, kinds.NETWORK}):
             raise PipelineError(f"unknown kind: {', '.join(wrong)}. Known are programs, windows and network")
-        result = run.gather(steps.Context(args.work, offline=args.offline), asked)
+        result = run.gather(steps.Context(args.work, offline=args.offline, accept=tuple(args.accept_move)), asked)
         _print(result)
         return 1 if any(source["status"] != steps.NEW for source in result["sources"]) else 0
 
