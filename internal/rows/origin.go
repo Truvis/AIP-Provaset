@@ -363,6 +363,11 @@ func (h *host) doubt(p part, i int, g *group, said map[ID]bool) {
 		}
 		w, build := h.world(p.installed), h.build(p.installed, *b)
 		if w.Holds(build, here, h.seenFrom(p, i, *b, w, build)) {
+			for _, id := range h.repairedLater(p, i, g, build) {
+				if !said[id] {
+					h.judge(p, i, g, id, *b, c, w, build)
+				}
+			}
 			continue
 		}
 		for _, id := range g.ids {
@@ -371,6 +376,35 @@ func (h *host) doubt(p part, i int, g *group, said map[ID]bool) {
 			}
 		}
 	}
+}
+
+// repairedLater returns the CVEs of a statement "not affected" about RHEL for which a
+// minor release got a repair that came out after the one that the build is from. Judge
+// looks at them. On the newest minor release there is nothing to ask.
+func (h *host) repairedLater(p part, i int, g *group, build origin.Package) (out []ID) {
+	if g.kind != groupNotAffected || h.facts.OS.ID != "rhel" {
+		return nil
+	}
+	var ids map[ID]bool
+	for _, s := range h.everywhere(p.installed).lines {
+		if s.line == p.lines[i] || !origin.FromBefore(build, s.file.Entry.Release) {
+			continue
+		}
+		if ids == nil {
+			ids = make(map[ID]bool, len(g.ids))
+			for _, id := range g.ids {
+				ids[id] = true
+			}
+		}
+		for _, x := range s.line.groups {
+			for _, id := range x.ids {
+				if x.fixed != "" && ids[id] {
+					out, ids[id] = append(out, id), false
+				}
+			}
+		}
+	}
+	return out
 }
 
 // seenFrom is the origin of a build, seen from the release of a line. It is the
@@ -433,7 +467,7 @@ func (h *host) elsewhereSays(p part, i int, g *group, id ID, b binary, a origin.
 		}
 		h.r.affected[id] = append(h.r.affected[id], x)
 	case origin.Undetermined:
-		if p.kernel {
+		if p.kernel && !a.One {
 			// A kernel has thousands of rows. One line says it for all of them.
 			h.notChecked(b.name, why)
 			h.r.open[id] = true
