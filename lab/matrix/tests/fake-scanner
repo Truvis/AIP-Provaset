@@ -1,0 +1,25 @@
+#!/usr/bin/env python3
+"""A stand-in for the scanner. FAKE_ANSWERS holds {pattern of the target: {CVE: verdict}}, and it keeps a log of its calls."""
+
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+if sys.argv[1:] == ["version"]:
+    print("provaset 0.0-fake")
+    sys.exit(0)
+options = dict(zip(sys.argv[2::2], sys.argv[3::2]))
+answers = json.loads(Path(os.environ["FAKE_ANSWERS"]).read_text())
+known = Path(options["--known-hosts"])
+with open(os.environ["FAKE_ANSWERS"] + ".log", "a") as log:
+    log.write(json.dumps({"target": options["--target"], "known": known.read_text(), "name": known.name}) + "\n")
+said = next((v for k, v in answers.items() if re.search(k, f"{known.name} {options['--target']}")), {})
+if said == "no report":
+    print("could not write", file=sys.stderr)
+    sys.exit(2)
+target = {"target": options["--target"], "findings": [{"id": c, "kind": "detection", "verdict": v} for c, v in said.items()], "counts": {}}
+if said == {"error": "refused"}:
+    target = {"target": options["--target"], "error": "login refused", "findings": []}
+Path(options["--output"]).write_text(json.dumps({"content": {}, "targets": [target]}))

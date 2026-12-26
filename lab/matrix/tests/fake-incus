@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""A stand-in for "incus", for tests without containers.
+
+It knows the commands that lab/matrix uses with the flags of Incus 6.0.0, as
+"incus COMMAND --help" of the package 6.0.0-1ubuntu0.3 prints them, and refuses
+everything else. The state is one JSON file, FAKE_INCUS. What a script in a
+container prints comes from the list "answers" in it: [pattern, output, exit
+status, name pattern], the first one that fits counts. No shell is started.
+"""
+
+import fcntl
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+STATE = Path(os.environ["FAKE_INCUS"])
+WITH_VALUE = {
+    "list": {"--format", "--columns", "--project"},
+    "create": {"--config", "--project"},
+    "copy": {"--config", "--project"},
+    "start": {"--project"},
+    "stop": {"--timeout", "--project"},
+    "delete": {"--project"},
+    "exec": {"--project"},
+    "query": set(),
+    "image import": {"--alias", "--project"},
+    "image delete": {"--project"},
+    "snapshot create": {"--project"},
+    "file push": {"--mode", "--uid", "--gid", "--project"},
+    "file pull": {"--project"},
+    "config device add": {"--project"},
+    "config device remove": {"--project"},
+}
+ALONE = {"copy": {"--instance-only"}, "stop": {"--force"}, "delete": {"--force"}, "exec": {"-T"}, "snapshot create": {"--reuse"}, "file push": {"--create-dirs"}}
+NAME = re.compile(r"^[A-Za-z][A-Za-z0-9-]{0,62}$")
+
+
+def fail(text: str) -> None:
+    print(f"Error: {text}", file=sys.stderr)
+    sys.exit(1)
+
+
+def main() -> None:
+    words, stdin = sys.argv[1:], sys.stdin.buffer.read()
+    guard = open(f"{STATE}.lock", "w")  # noqa: SIM115  two scans run at the same time. It is let go at the end
+    fcntl.flock(guard, fcntl.LOCK_EX)
+    state = json.loads(STATE.read_text()) if STATE.is_file() else {}
+    command = next((" ".join(words[:n]) for n in (3, 2, 1) if " ".join(words[:n]) in WITH_VALUE), None)
+    if command is None:
+        fail(f"unknown command {' '.join(words[:2])}")
+    rest, plain, options, configs = words[len(command.split()):], [], {}, {}
+    while rest:
+        word = rest.pop(0)
+        if word == "--" and command == "exec":
+            plain += rest
+            break
+        if word.startswith("-") and word != "-":
+            if word == "--config":
+                key, _, value = rest.pop(0).partition("=")
+                configs[key] = value
+            elif word in WITH_VALUE[command]:
+                options[word] = rest.pop(0)
+            elif word in ALONE.get(command, ()):
+                options[word] = True
+            else:
+                fail(f"unknown flag: {word}")
+        else:
+            plain.append(word)
+    if command != "query" and options.get("--project") != "provaset-matrix":
+        fail("a command without the project of the lab")
+    machines, images = state.setdefault("machines", {}), state.setdefault("images", {})
+    state.setdefault("log", []).append(words)
+
+    def machine(name: str) -> dict:
+        if name not in machines:
+            fail("Instance not found")
+        return machines[name]
+
+    out, code = "", 0
+    if command == "list":
+        out = json.dumps([{"name": n, "status": m["status"]} for n, m in machines.items()])
+    elif command == "query":
+        found = re.fullmatch(r"/1\.0/instances/([^/]+)/(snapshots|state)\?project=provaset-matrix", plain[0]) or fail("unknown path")
+        one = machine(found.group(1))
+        out = json.dumps([f"/1.0/instances/{found.group(1)}/snapshots/{s}?project=provaset-matrix" for s in one["snapshots"]] if found.group(2) == "snapshots" else {"memory": {"usage": 30 << 20}})
+    elif command == "image import":
+        if not all(Path(p).is_file() for p in plain):
+            fail("no such file")
+        images[options["--alias"]] = True
+    elif command == "image delete":
+        images.pop(plain[0], None) or fail("Image not found")
+    elif command in ("create", "copy"):
+        source, name = plain
+        if not NAME.match(name) or name in machines:
+            fail(f"bad or used name {name}")
+        files = {}
+        if command == "create":
+            source in images or fail("Image not found")
+        else:
+            origin, _, snapshot = source.partition("/")
+            one = machine(origin)
+            if snapshot and snapshot not in one["snapshots"]:
+                fail("Snapshot not found")
+            files = dict(one["snapshots"][snapshot] if snapshot else one["files"])
+        machines[name] = {"status": "Stopped", "config": configs, "files": files, "snapshots": {}, "devices": {}}
+    elif command == "start":
+        one = machine(plain[0])
+        one["status"] == "Running" and fail("The instance is already running")
+        one["status"] = "Running"
+    elif command == "stop":
+        one = machine(plain[0])
+        one["status"] != "Running" and fail("The instance is already stopped")
+        one["status"] = "Stopped"
+    elif command == "delete":
+        one = machine(plain[0])
+        one["status"] == "Running" and "--force" not in options and fail("The instance is currently running")
+        del machines[plain[0]]
+    elif command == "snapshot create":
+        machine(plain[0])["snapshots"][plain[1]] = dict(machine(plain[0])["files"])
+    elif command == "file push":
+        name, _, path = plain[1].partition("/")
+        machine(name)["files"]["/" + path] = (stdin if plain[0] == "-" else Path(plain[0]).read_bytes()).decode(errors="replace")
+    elif command == "file pull":
+        name, _, path = plain[0].partition("/")
+        Path(plain[1]).write_text(machine(name)["files"].get("/" + path, ""))
+    elif command == "config device add":
+        name, device, kind = plain[:3]
+        fields = dict(word.split("=", 1) for word in plain[3:])
+        if kind != "proxy" or set(fields) != {"listen", "connect", "bind"} or fields["bind"] != "instance":
+            fail("this device is not known here")
+        machine(name)["devices"][device] = fields
+    elif command == "config device remove":
+        machine(plain[0])["devices"].pop(plain[1], None) or fail("Device doesn't exist")
+    elif command == "exec":
+        one = machine(plain[0])
+        one["status"] == "Running" or fail("Instance is not running")
+        script = stdin.decode()
+        one.setdefault("scripts", []).append([script, sorted(one["devices"])])
+        for pattern, text, status, *names in state.get("answers", []):
+            if re.search(pattern, script) and (not names or re.search(names[0], plain[0])):
+                out, code = text, status
+                break
+    STATE.write_text(json.dumps(state))
+    sys.stdout.write(out)
+    sys.exit(code)
+
+
+if __name__ == "__main__":
+    main()
