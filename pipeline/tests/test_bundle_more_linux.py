@@ -237,7 +237,7 @@ def test_azure_linux_ranges_and_several_records(tmp_path):
     assert said(data, "azurelinux", "3", "golang") == {"2026-3333": ("unfixed", ""), "2026-4444": ("fixed", "1.22.7-1")}
 
 
-# --- SUSE ---------------------------------------------------------------------------------
+# --- SUSE, the OVAL files. Nothing fetches them (test_bundle_suse_osv.py has the feed in use) ---------
 
 PRODUCTS = {
     "SUSE Linux Enterprise Server 15 SP7": ("sles-release", "15.7"), "SUSE Linux Enterprise Module for Basesystem 15 SP7": ("sle-module-basesystem-release", "15.7"),
@@ -445,15 +445,6 @@ def test_the_lines_of_all_readers_can_be_read_back(tmp_path):
     assert files.read_rows(Path(tmp_path), entry).packages == rows.packages
 
 
-def test_every_release_of_the_configuration_has_a_file_and_a_title():
-    listed = {(distro, release) for file, holds in config.SUSE_OVAL_FILES.items() for distro, major in holds
-              for release in config.BUNDLE_RELEASES[distro] if release == major or release.startswith(major + ".")}
-    distros = {distro for holds in config.SUSE_OVAL_FILES.values() for distro, _ in holds}
-    assert listed == {(distro, release) for distro in distros for release in config.BUNDLE_RELEASES[distro]}
-    assert suse.Host.of("sles", "15.7").base == "suse linux enterprise server 15 sp7" and suse.Host.of("sles", "16.0").base == "suse linux enterprise server 16.0"
-    assert suse.Host.of("opensuse-tumbleweed", "all").base == "opensuse tumbleweed"
-
-
 @pytest.mark.parametrize("events, reason", [
     ([{"introduced": "0"}, {"fixed": "1-1"}, {"fixed": "2-1"}], "range that is not one introduced and one end"),
     ([{"introduced": "0"}, {"limit": "1-1"}], "range that is not one introduced and one end"),
@@ -488,7 +479,7 @@ def test_older_editions_go_and_those_of_other_repositories_stay(tmp_path):
 
 
 def test_texts_come_only_from_feeds_that_were_read_whole():
-    """SUSE has a file per product. When one is missing, its titles would vanish without a word."""
+    """SUSE has two archives. When one is missing, its titles would vanish without a word."""
     from provaforge.bundles import meta
     from provaforge.bundles.build import _wanted
 

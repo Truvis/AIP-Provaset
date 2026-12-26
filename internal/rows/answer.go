@@ -142,6 +142,8 @@ func (d *Data) Answer(r *HostResult, q Question) Answer {
 		return Answer{Outcome: Settled, Finding: settled}
 	case silent == "":
 		return Answer{Outcome: Settled, Finding: gone(q.ID)}
+	case slices.ContainsFunc(tables, (*table).fixesOnly):
+		return notLooked("the feed for " + platform(os) + " names only flaws that an update repairs, and it has no row about " + silent + " for this CVE")
 	case !d.Complete(os):
 		return notLooked("the feed for " + platform(os) + " was not read in full and has no row about " + silent + " for this CVE")
 	case q.Feed && d.stillNames(id):
@@ -297,7 +299,7 @@ func (r *HostResult) settledBy(x *looked, id ID) *model.Finding {
 				}
 			}
 			h := &hit{file: x.files[i], pkg: x.installed, line: line, g: g, bin: *bin}
-			if x.why != "" {
+			if x.why != "" && i >= x.added {
 				h.note = bin.name + " " + bin.installed() + " " + x.why
 			}
 			return h.settled(id)

@@ -14,8 +14,10 @@ import (
 // for it, and the line about its source decides for the packages that have none
 // of their own. In every other feed both lines are asked and the worse one counts.
 
-// binaryFirst holds the feeds with that rule, by the name in the header.
-var binaryFirst = map[string]bool{"suse-oval": true}
+// binaryFirst holds the feeds with that rule, by the name in the header. The records
+// of SUSE for OSV name the binary packages of an update, and only where they forgot
+// them the source.
+var binaryFirst = map[string]bool{"suse-oval": true, "suse-osv": true}
 
 // splitOwn takes the builds that have lines of their own out of a part about a
 // source package. Each becomes a part that leaves the CVEs of those lines alone.

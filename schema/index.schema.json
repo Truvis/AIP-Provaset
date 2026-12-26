@@ -115,7 +115,7 @@
         "records": {"description": "Lines after the header line, or kev entries.", "type": "integer", "minimum": 1, "maximum": 10000000},
         "distro": {"$ref": "#/$defs/distro"},
         "release": {"$ref": "#/$defs/release"},
-        "complete": {"description": "The feed was read in full for this release: no row means that the feed makes no statement.", "type": "boolean"},
+        "complete": {"description": "The feed was read in full for this release and names open flaws too: no row means that the feed makes no statement. False for a feed that names only updates.", "type": "boolean"},
         "year": {"description": "CVE year of a meta file.", "type": "string", "pattern": "^[0-9]{4}$"},
         "feed": {"$ref": "#/$defs/feed"},
         "feed_time": {"$ref": "facts.schema.json#/$defs/timestamp"},

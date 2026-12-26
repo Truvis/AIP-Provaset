@@ -66,21 +66,14 @@ ROCKY_REPOS = {
     "10": ("10/BaseOS/x86_64", "10/AppStream/x86_64", "10/CRB/x86_64", "10/NFV/x86_64", "10/RT/x86_64", "10/BaseOS/aarch64", "10/AppStream/aarch64", "10/CRB/aarch64"),
 }
 AZURELINUX_OSV_URL = "https://osv-vulnerabilities.storage.googleapis.com/Azure%20Linux/all.zip"
-# SUSE's OVAL files lie on a server whose robots.txt asks every program to stay away from all of it (read on
-# 2026-12-25). So there is no address of them here, and nothing in the pipeline fetches them. The reader
-# (bundles/suse.py) takes a file that a person provides. This table says which file has which releases.
-# SLES for SAP and SLED stand in the file of the server.
-SUSE_OVAL_FILES: dict[str, tuple[tuple[str, str], ...]] = {
-    "suse.linux.enterprise.server.12": (("sles", "12"), ("sles_sap", "12")),
-    "suse.linux.enterprise.server.15": (("sles", "15"), ("sles_sap", "15"), ("sled", "15")),
-    "suse.linux.enterprise.server.16": (("sles", "16"), ("sles_sap", "16")),
-    "suse.linux.micro.6": (("sl-micro", "6"),),
-    "suse.linux.enterprise.micro.5": (("sle-micro", "5"),),
-    "opensuse.leap.15.6": (("opensuse-leap", "15.6"),),
-    "opensuse.leap.16.0": (("opensuse-leap", "16.0"),),
-    "opensuse.leap.16.1": (("opensuse-leap", "16.1"),),
-    "opensuse.tumbleweed": (("opensuse-tumbleweed", "all"),),
+# The updates of SUSE. An archive holds every record that names one of its products, so each host needs one of them.
+SUSE_OSV_URL = "https://osv-vulnerabilities.storage.googleapis.com/{archive}/all.zip"
+SUSE_OSV_ARCHIVES: dict[str, tuple[str, ...]] = {
+    "SUSE": ("sles", "sles_sap", "sled", "sl-micro", "sle-micro"),
+    "openSUSE": ("opensuse-leap", "opensuse-tumbleweed"),
 }
+# SUSE's OVAL files name open flaws too. They lie on a server whose robots.txt asks every program to stay away from
+# all of it (read on 2026-12-25). So there is no address of them here, and nothing in the pipeline fetches them.
 
 ALPINE_REPOS = ("main", "community")
 DEFAULT_ALPINE_RELEASES = ("3.22", "3.23", "3.24", "3.25")

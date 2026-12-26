@@ -24,9 +24,9 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .. import config, platforms, schemas, versions
-from ..feeds import alpine, debian, redhat_vex, suse_oval, updateinfo
+from ..feeds import alpine, debian, redhat_vex, updateinfo
 from ..util import PipelineError, info, loud_warning, parse_json, parse_rfc3339, pretty_json, rfc3339, sha256_hex, utc_now, warn
-from . import files, meta, readers, rebuilds, report, suse
+from . import files, meta, readers, rebuilds, report, suse_osv
 from .download import Downloads, Stored
 from .model import NOT_AFFECTED, FeedData, FeedError, Notes, ReleaseRows
 
@@ -52,9 +52,11 @@ HEADERS: dict[str, dict[str, str]] = {
     ALMALINUX: {"feed": "almalinux-errata", "url": "https://osv.dev/list?ecosystem=AlmaLinux&q={id}", "licence": "MIT, attribution: AlmaLinux OS", "ecosystem": versions.RPM},
     ROCKY: {"feed": updateinfo.SOURCE_NAME, "url": "https://apollo.build.resf.org/api/v3/advisories/?cve={id}", "licence": updateinfo.LICENCE, "ecosystem": versions.RPM},
     AZURELINUX: {"feed": "azurelinux-osv", "url": "https://osv.dev/list?ecosystem=Azure%20Linux&q={id}", "licence": "MIT, attribution: Microsoft Corporation", "ecosystem": versions.RPM},
-    SUSE: {"feed": suse_oval.SOURCE_NAME, "url": "https://www.suse.com/security/cve/{id}/", "licence": suse_oval.LICENCE, "ecosystem": versions.RPM},
+    SUSE: {"feed": suse_osv.SOURCE_NAME, "url": "https://www.suse.com/security/cve/{id}/", "licence": suse_osv.LICENCE, "ecosystem": versions.RPM},
     KEV: {"feed": "cisa-kev", "url": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog", "licence": "CC0-1.0"},
 }
+# Feeds that name only flaws with an update. A CVE without a row can be open on the host, so their files are never complete.
+FIXES_ONLY = {SUSE}
 SUBSCRIPTIONS = {UBUNTU: "Ubuntu Pro", SUSE: "SUSE long-term support (LTSS)"}
 _VEX_ARCHIVE = r"csaf_vex_[0-9]{4}-[0-9]{2}-[0-9]{2}\.tar\.zst"
 
@@ -191,7 +193,7 @@ class Builder:
             prepared.append((rows, header, *files.rows_raw(rows, header)))
         for rows, header, raw, records in prepared:
             # A minor release holds only what differs from its major release.
-            complete = not (rows.distro == "rhel" and "." in rows.release)
+            complete = state.name not in FIXES_ONLY and not (rows.distro == "rhel" and "." in rows.release)
             self._write(rows.path, raw, records, header, complete=complete)
             self._count(rows)
 
@@ -335,14 +337,15 @@ class Builder:
             self._rows_feed(AZURELINUX, read)
 
     def suse(self) -> None:
-        for file, holds in config.SUSE_OVAL_FILES.items():
-            hosts = [(distro, release) for distro, major in holds for release in self.releases.get(distro, ()) if release == major or release.startswith(major + ".")]
+        for archive, distros in config.SUSE_OSV_ARCHIVES.items():
+            hosts = [(distro, release) for distro in distros for release in self.releases.get(distro, ())]
 
-            def read(state: FeedState, file: str = file, hosts: list[tuple[str, str]] = hosts) -> FeedData:
-                raise FeedError(f"suse: robots.txt of the server with {file} asks programs to stay away, so nothing is fetched there")
+            def read(state: FeedState, archive: str = archive, hosts: list[tuple[str, str]] = hosts) -> FeedData:
+                stored = self._get(state, config.SUSE_OSV_URL.format(archive=archive), config.MAX_OSV_ARCHIVE_BYTES)
+                return suse_osv.read_suse_osv(self.downloads.path(stored), archive, hosts)
 
             if hosts:
-                self._rows_feed(SUSE, read, file, lambda entry, hosts=hosts: (entry["distro"], entry["release"]) in hosts)  # type: ignore[misc]
+                self._rows_feed(SUSE, read, archive, lambda entry, hosts=hosts: (entry["distro"], entry["release"]) in hosts)  # type: ignore[misc]
 
     def kev(self) -> None:
         state = FeedState(KEV, KEV, HEADERS[KEV]["feed"])

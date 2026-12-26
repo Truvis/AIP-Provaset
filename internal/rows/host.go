@@ -165,7 +165,9 @@ func (d *Data) Host(facts *model.Facts) *HostResult {
 			r.Incomplete = append(r.Incomplete, fmt.Sprintf("%d line(s) of %s could not be read and do not name their package", t.nameless, e.Path))
 		}
 	}
-	if len(tables) > 0 && !d.Complete(os) && d.machine == nil {
+	if slices.ContainsFunc(tables, (*table).fixesOnly) {
+		r.Incomplete = append(r.Incomplete, FixesOnlyText(origin.Title(os.ID, os.VersionID)))
+	} else if len(tables) > 0 && !d.Complete(os) && d.machine == nil {
 		r.Incomplete = append(r.Incomplete, "the feed was not read in full for "+platform(os)+": a CVE without a row may still affect the host")
 	}
 
@@ -185,6 +187,7 @@ func (d *Data) Host(facts *model.Facts) *HostResult {
 		for _, p := range list {
 			h.count(d.known[p.name], p)
 		}
+		h.dropSilent()
 	}
 	for id := range r.withoutRow {
 		if len(r.affected[id]) > 0 || len(r.undecided[id]) > 0 || r.clean[id] {
@@ -511,7 +514,7 @@ func (h *host) decidePart(x *looked) {
 				if !p.kernel && x.note != "" && h.fromElsewhere(p, i, *c.high) {
 					x.note = "" // nobody can say that a build of another vendor has the fix
 				}
-				if x.note == "" && p.why != "" {
+				if x.note == "" && p.why != "" && i >= p.added {
 					x.note = bin.name + " " + bin.installed() + " " + p.why
 				}
 				if x.note == "" {

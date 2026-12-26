@@ -135,6 +135,30 @@ func (w World) OlderPack(p Package, release string) string {
 	return ""
 }
 
+// PacksBefore returns those of the given releases that can have left a build of SUSE
+// on a host: older ones than that of the host, of the same major release, from the
+// service pack on that the build names. A build that names none can be from each of
+// them. home is that pack, "" when the build names none or is from elsewhere.
+func (w World) PacksBefore(p Package, release string, have []string) (packs []string, home string) {
+	f, ok := rpmFamilies[w.Distro]
+	if !ok || !f.packs {
+		return nil, ""
+	}
+	if o, _ := w.otherRPM(p, release); o.Kind != Own {
+		return nil, ""
+	}
+	if home = f.home(p.Version); home == release {
+		return nil, home
+	}
+	major, _, _ := strings.Cut(release, ".")
+	for _, r := range have {
+		if m, _, _ := strings.Cut(r, "."); m == major && Later(release, r) && (home == "" || !Later(home, r)) {
+			packs = append(packs, r)
+		}
+	}
+	return packs, home
+}
+
 // packBefore looks for what the service packs say that a build of an older one
 // has seen: its own first, then those up to the one of the host. "Never affected"
 // on SP7 can mean that SP7 began with a newer version. That says nothing about a

@@ -74,7 +74,8 @@ type Bundle struct {
 	Distro  string     `json:"distro,omitempty"`
 	Release string     `json:"release,omitempty"`
 	// Complete is set for rows only. True means that the feed was read in
-	// full: a CVE without a row is one the feed makes no statement about.
+	// full and names open flaws too: a CVE without a row is one the feed makes
+	// no statement about.
 	Complete *bool     `json:"complete,omitempty"`
 	Year     string    `json:"year,omitempty"` // meta only
 	Feed     string    `json:"feed"`

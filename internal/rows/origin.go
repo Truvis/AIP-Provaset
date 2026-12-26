@@ -23,6 +23,10 @@ type part struct {
 	// why says why the rows of another release than that of the host come
 	// first. Empty for builds of the release.
 	why string
+	// added is the number of lines in front that are those of the host, when the
+	// others were added for a build of an older service pack. why is about these
+	// then. See fixesonly.go.
+	added int
 	// own are lines about the binary package itself. What they name, the lines
 	// about its source do not decide. See binaryfirst.go.
 	own []*packageLine
@@ -93,6 +97,10 @@ func (h *host) parts(p *installed) []part {
 	var out []part
 	var rest []binary
 	for _, b := range p.binaries {
+		if x, ok := h.withOlderPacks(p, b, here); ok {
+			out = append(out, x)
+			continue
+		}
 		o := h.home(p, b, lines, files)
 		if o.Home == "" && len(lines) == 0 {
 			o = h.newcomer(p, b)
@@ -101,7 +109,7 @@ func (h *host) parts(p *installed) []part {
 			rest = append(rest, b)
 			continue
 		}
-		if i := slices.IndexFunc(out, func(x part) bool { return x.from[0] == o.Home }); i >= 0 {
+		if i := slices.IndexFunc(out, func(x part) bool { return x.from[0] == o.Home && x.added == 0 }); i >= 0 {
 			out[i].binaries = append(out[i].binaries, b.unported(h.eco))
 			continue
 		}

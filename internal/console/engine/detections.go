@@ -854,7 +854,11 @@ func feedsOf(bundles []model.BundleInfo) []core.FeedStatus {
 			if !origin.Developing(b.Release) { // no machine runs the line that a distribution develops on
 				f.Platforms = append(f.Platforms, strings.TrimSpace(b.Distro+" "+b.Release))
 			}
-			if b.Complete == nil || !*b.Complete {
+			if text := "it names only flaws that an update repairs. A machine can have flaws without an update, and no list here has them"; rows.FixesOnly(b.Feed) {
+				if !slices.Contains(f.Problems, text) {
+					problem(text)
+				}
+			} else if b.Complete == nil || !*b.Complete {
 				problem(b.Path + ": the feed was not read in full, so a flaw without a row can still affect a machine")
 			}
 		}

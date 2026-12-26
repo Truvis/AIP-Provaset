@@ -8,12 +8,23 @@ import (
 	"provaset/internal/model"
 )
 
-// parseSUSE is parseRows for a file with the name of SUSE's feed.
+// parseSUSE is parseRows for a file with the name of the feed of SUSE that names
+// open flaws, parseUpdates for one of the feed that names only updates.
 func parseSUSE(t testing.TB, distro, release string, lines ...string) *File {
 	t.Helper()
+	return parseFeed(t, "suse-oval", true, distro, release, lines...)
+}
+
+func parseUpdates(t testing.TB, distro, release string, lines ...string) *File {
+	t.Helper()
+	return parseFeed(t, "suse-osv", false, distro, release, lines...)
+}
+
+func parseFeed(t testing.TB, feed string, complete bool, distro, release string, lines ...string) *File {
+	t.Helper()
 	e := rowsEntry(distro, release, len(lines))
-	e.Feed = "suse-oval"
-	text := strings.Replace(strings.Replace(rowsText(distro, release, lines...), `"test-feed"`, `"suse-oval"`, 1), `"ecosystem":"deb"`, `"ecosystem":"rpm"`, 1)
+	e.Feed, e.Complete = feed, &complete
+	text := strings.Replace(strings.Replace(rowsText(distro, release, lines...), `"test-feed"`, `"`+feed+`"`, 1), `"ecosystem":"deb"`, `"ecosystem":"rpm"`, 1)
 	f, err := Parse(e, []byte(text))
 	if err != nil {
 		t.Fatal(err)

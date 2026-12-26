@@ -181,7 +181,7 @@ def read_almalinux(path: Path, release: str, *, least: int | None = None) -> Fee
 # --- OSV archives ----------------------------------------------------------------------
 
 
-def _records(path: Path, unusable: Notes) -> Iterator[dict[str, Any]]:
+def records(path: Path, unusable: Notes) -> Iterator[dict[str, Any]]:
     """The records of an archive with one file per advisory. What it unpacks to is counted before it is read."""
     try:
         with zipfile.ZipFile(path) as archive:
@@ -205,12 +205,12 @@ def _records(path: Path, unusable: Notes) -> Iterator[dict[str, Any]]:
         raise FeedError(f"{Path(path).name} is no readable zip archive: {exc}") from None
 
 
-def _cves(record: dict[str, Any]) -> list[str]:
+def cves_of(record: dict[str, Any]) -> list[str]:
     named = [n for key in ("upstream", "aliases", "related") for n in record.get(key) or []]
     return sorted({short for n in named if (short := short_id(n))})
 
 
-def _events(affected: dict[str, Any]) -> tuple[str, str, str] | str:
+def events(affected: dict[str, Any]) -> tuple[str, str, str] | str:
     """(introduced, fixed, last affected), "" for what is not there, or why the entry cannot be used."""
     ranges = affected.get("ranges")
     if not isinstance(ranges, list) or len(ranges) != 1 or not isinstance(ranges[0], dict) or ranges[0].get("type") != "ECOSYSTEM":
@@ -309,11 +309,11 @@ def read_azurelinux(path: Path, hosts: Iterable[tuple[str, str]], *, least: int 
     by_release = {rows.release: rows for rows in data.rows}
     found: dict[tuple[str, str], dict[str, list[tuple[str, str, str]]]] = defaultdict(lambda: defaultdict(list))
     unreadable: set[tuple[str, str, str]] = set()
-    for record in _records(path, data.unusable):
+    for record in records(path, data.unusable):
         data.entries += 1
         if not record:
             continue
-        identifier, cves = record["id"], _cves(record)
+        identifier, cves = record["id"], cves_of(record)
         if record.get("withdrawn") or not cves:
             data.notes.add("withdrawn" if record.get("withdrawn") else "record without a CVE", identifier)
             continue
@@ -323,7 +323,7 @@ def read_azurelinux(path: Path, hosts: Iterable[tuple[str, str]], *, least: int 
             release = str(package.get("ecosystem", "")).removeprefix("Azure Linux:") if isinstance(package, dict) else ""
             if release not in by_release:
                 continue
-            limits = _events(affected)
+            limits = events(affected)
             if not valid_package(name):
                 data.unusable.add("entry without a usable name", identifier)
                 continue

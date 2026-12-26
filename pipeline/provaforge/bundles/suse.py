@@ -1,4 +1,8 @@
-"""Reader for SUSE and openSUSE: one OVAL file in, statements for several distributions and service packs out.
+"""Reader for the OVAL files of SUSE and openSUSE: one file in, statements for several distributions and service packs out.
+
+Not in use: no program may fetch these files (feeds/suse_oval.py). The rows
+come from OSV (suse_osv.py), which takes the products, the kernels and the
+order of statements from here.
 
 What a group of a file means is in feeds/suse_oval.py. Here is what its
 products mean for a host, and what is done when groups contradict each other.
@@ -86,16 +90,16 @@ class Host:
         if self.base in titles:
             # Any variant with a contract of its own, also "-TERADATA", tells that the updates for everybody are over.
             contract = paid or bool(self.suffixes) and any(t.startswith(self.base + "-") for t in titles)
-            return _PAID if contract and not more else _BASE
-        return _PAID if paid else _MORE if more else ""
+            return PAID if contract and not more else BASE
+        return PAID if paid else MORE if more else ""
 
 
-_BASE, _PAID, _MORE = "base", "paid", "more"
+BASE, PAID, MORE = "base", "paid", "more"
 
 # --- kernels ----------------------------------------------------------------------------
 
-_IMAGE = re.compile(r"kernel-(?:default|default-base|64kb|azure|debug|kvmsmall|pae|preempt|rt|rt_debug|vanilla|vanilla-base|xen|zfcpdump)")
-_PART = re.compile(r"kernel-.+|(?:cluster-md|dlm|gfs2|ocfs2|reiserfs|kselftests)-kmp-.+|dtb-.+")
+IMAGE = re.compile(r"kernel-(?:default|default-base|64kb|azure|debug|kvmsmall|pae|preempt|rt|rt_debug|vanilla|vanilla-base|xen|zfcpdump)")
+PART = re.compile(r"kernel-.+|(?:cephfs|cluster-md|dlm|gfs2|ocfs2|reiserfs|kselftests)-kmp-.+|dtb-.+")
 _ALWAYS = ("kernel-default", "kernel-default-base", "kernel-64kb", "kernel-zfcpdump")
 
 
@@ -110,13 +114,13 @@ def _kernel_source(image: str, known: set[str]) -> str:
 # --- merging ----------------------------------------------------------------------------
 
 
-def _merge(said: dict[str, dict[str, set[str]]]) -> Statement | None:
+def merge(said: dict[str, dict[str, set[str]]]) -> Statement | None:
     """One statement for a name, from place -> status -> versions."""
-    for places in ((_BASE, _PAID), (_MORE,)):
+    for places in ((BASE, PAID), (MORE,)):
         found = [(place, version) for place in places for version in said.get(place, {}).get(suse_oval.FIXED, ())]
         if found:
             best = versions.highest(versions.RPM, sorted({version for _, version in found}))
-            return (SUBSCRIPTION if all(place == _PAID for place, version in found if version == best) else FIXED, best)
+            return (SUBSCRIPTION if all(place == PAID for place, version in found if version == best) else FIXED, best)
         for status, out in ((AFFECTED, UNFIXED), (UNTOUCHED, NOT_AFFECTED)):
             if any(status in said.get(place, {}) for place in places):
                 return (out, "")
@@ -124,9 +128,9 @@ def _merge(said: dict[str, dict[str, set[str]]]) -> Statement | None:
 
 
 def _write(rows: ReleaseRows, cve: str, names: dict[str, dict[str, dict[str, set[str]]]], known: set[str], images: set[str]) -> None:
-    merged = {name: statement for name, said in names.items() if (statement := _merge(said)) is not None}
+    merged = {name: statement for name, said in names.items() if (statement := merge(said)) is not None}
     for name, statement in merged.items():
-        if _PART.fullmatch(name):
+        if PART.fullmatch(name):
             continue
         rows.add(BINARY + name, cve, statement)
         if statement[0] in (UNFIXED, NOT_AFFECTED):
@@ -155,7 +159,7 @@ def read_suse(path: Path, hosts: Iterable[tuple[str, str]], *, least: int | None
     data = FeedData(rows=[rows for _, rows in targets])
     places: dict[tuple[str, ...], list[str]] = {}  # products -> place per target. A few hundred sets for half a million groups
     known = {package for _, package, _ in document.tests.values()}
-    images = {name for name in known if _IMAGE.fullmatch(name)} | set(_ALWAYS)
+    images = {name for name in known if IMAGE.fullmatch(name)} | set(_ALWAYS)
     shared: dict[Statement, Statement] = {}
     for definition in document.definitions:
         data.entries += 1
