@@ -24,6 +24,13 @@ _STACK = re.compile(r"Windows Server 2016 or older.*install both the Servicing S
 _END = re.compile(r"(?<=[.?!])\**\s+")
 # Answers that begin with yes and are about releases before Windows 10 only.
 _OLD_ONLY = {"2016-3375", "2017-0008"}
+# Flaws whose document does not say it in one of these forms, with the page that does.
+_BY_HAND = {
+    # learn.microsoft.com/exchange/plan-and-deploy/post-installation-tasks/security-best-practices/exchange-extended-protection:
+    # an update of Exchange does not protect while Extended Protection is off. Cumulative update 14 switches it on, and an
+    # administrator can switch it off again.
+    "2024-21410": "Extended Protection has to be on for every virtual directory of Exchange. The build does not show whether it is",
+}
 MAX_WORDS = 400
 
 
@@ -31,6 +38,8 @@ def step(flaw: Flaw) -> str:
     """The sentence that says that more than the update is needed, "" when there is none."""
     if flaw.id in _OLD_ONLY:
         return ""
+    if flaw.id in _BY_HAND:
+        return _BY_HAND[flaw.id]
     for text in (*flaw.answers, *flaw.mitigations):
         sentences = _END.split(text)
         for i, sentence in enumerate(sentences):

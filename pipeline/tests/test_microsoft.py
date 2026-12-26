@@ -339,6 +339,11 @@ def test_net_framework_goes_by_kb_numbers() -> None:
     assert line == {"package": "windows-server-2019 windows-x64 3.5+4.8", "updates": ["5122222", "5137289"], "fixed": {"5122222": ["2099-0401"], "5137289": ["2099-0402"]}}
 
 
+def test_an_exchange_with_the_update_can_lack_the_setting() -> None:
+    (one,) = flaws(ms.flaw("2024-21410", ms.update(["Microsoft Exchange Server 2019 Cumulative Update 14"], "5035606", "15.02.1544.004")))
+    assert "Extended Protection" in steps.step(one)
+
+
 def test_office_2016_and_defender() -> None:
     old = flaws(ms.flaw("2018-0802", ms.update(["Microsoft Excel 2016 (32-bit edition)"], "4011627")), month="2018-01")
     new = flaws(ms.flaw("2099-0501", ms.update(["Microsoft Excel 2016 (32-bit edition)"], "5002900", "16.0.5500.1000")))
