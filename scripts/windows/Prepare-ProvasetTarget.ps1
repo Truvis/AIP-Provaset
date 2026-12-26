@@ -2111,6 +2111,10 @@ function Install-Pvt {
     }
     elseif (@(Get-NetTCPConnection -LocalPort 22 -State Listen -ErrorAction SilentlyContinue).Count -gt 0) { Stop-Pvt 'Another program listens on port 22, perhaps an SSH server of another maker. This script leaves such a machine alone.' }
     elseif ($state.Capability -eq 'none') { Stop-Pvt "Windows does not know the optional feature 'OpenSSH Server' ($PvtCapability). Nothing was changed." }
+    # Who can write there decides who may log in. The rights in the sentence are those that the server gives the folder itself:
+    # wmain_sshd.c of github.com/PowerShell/openssh-portable.
+    $ssh = Get-PvtPlace 'ssh'
+    if ((Test-PvtFolder $ssh) -and (Test-PvtOthers $ssh)) { Stop-Pvt "Somebody who is no administrator may change the folder $ssh, where the SSH server keeps its settings. Nothing was changed. If nobody uses that folder, this line puts it right: icacls.exe $ssh /setowner ""*S-1-5-32-544"" ; icacls.exe $ssh /inheritance:r /grant:r ""*S-1-5-18:(OI)(CI)F"" ""*S-1-5-32-544:(OI)(CI)F"" ""*S-1-5-11:(OI)(CI)RX""" }
     if (-not (Confirm-Pvt -Title "This prepares the machine for the scanner of Provaset. It will:" -Plan (Get-PvtPlan $state $addresses) -Question 'Do all of this?')) { return }
 
     $programs = Get-PvtPlace 'programs'
@@ -2121,7 +2125,7 @@ function Install-Pvt {
         $start = 'none'; $running = $false
         if ($null -ne $state.Service) { $start = $state.Service.Start; $running = $state.Service.Running }
         Save-PvtNotes ([ordered]@{ form = 1; service = $start; running = $running; wide_rule = $state.Wide; only_us = (-not $state.InUse)
-                ssh_folder = (Test-PvtFolder (Get-PvtPlace 'ssh')); config = ($null -ne (Get-PvtBytes (Get-PvtPlace 'config'))); account = '' })
+                ssh_folder = (Test-PvtFolder (Get-PvtPlace 'ssh')); ssh_names = [string]::Join('|', @(Get-PvtNames (Get-PvtPlace 'ssh'))); config = ($null -ne (Get-PvtBytes (Get-PvtPlace 'config'))); account = '' })
     }
     $notes = Get-PvtNotes
 
@@ -2154,8 +2158,9 @@ function Install-Pvt {
     if (-not $script:PvtDeniedWell) { Write-Pvt '  Windows did not take the ban on signing in at the screen. Nobody knows the password, so nobody can do it all the same.' }
 
     Step-Pvt "Writing the programs to $programs"
-    foreach ($n in (Get-PvtPrograms).Keys) { Set-PvtBytes -Path "$programs\$n" -Bytes (ConvertTo-PvtProgram (Get-PvtPrograms)[$n]) }
+    # First the rights of the folder: a file gets them when it is made.
     Grant-PvtRights -Path $programs -Reader $account.Sid -Folder
+    foreach ($n in (Get-PvtPrograms).Keys) { Set-PvtBytes -Path "$programs\$n" -Bytes (ConvertTo-PvtProgram (Get-PvtPrograms)[$n]) }
 
     Step-Pvt 'Storing the public key of the scanner'
     $keys = Get-PvtPlace 'keys'
@@ -2315,11 +2320,11 @@ function Uninstall-Pvt {
         }
         $ssh = Get-PvtPlace 'ssh'
         if (-not $notes.config) { Remove-PvtFile $config }
-        if (-not $notes.ssh_folder) {
-            foreach ($n in @(Get-PvtNames $ssh | Where-Object { $_ -match '^(ssh_host_[a-z0-9]+_key(\.pub)?|sshd\.pid)$' })) { Remove-PvtFile "$ssh\$n" }
-            [void](Remove-PvtFolder "$ssh\logs")
-            if (-not (Remove-PvtFolder $ssh)) { $stays += "the folder $ssh, because it holds something that this script does not know" }
-        }
+        # What the server made at its first start, and nothing that was there before
+        $had = @([string]$notes.ssh_names -split '\|')
+        foreach ($n in @(Get-PvtNames $ssh | Where-Object { $_ -match '^(ssh_host_[a-z0-9]+_key(\.pub)?|sshd\.pid)$' -and $had -notcontains $_ })) { Remove-PvtFile "$ssh\$n" }
+        if ($had -notcontains 'logs' -and -not (Remove-PvtFolder "$ssh\logs")) { $stays += "the logs of the SSH server in $ssh\logs" }
+        if (-not $notes.ssh_folder -and -not (Remove-PvtFolder $ssh)) { $stays += "the folder $ssh, because it holds something that this script does not know" }
     }
 
     # When somebody has removed the account by hand, its number still stands in the notes.

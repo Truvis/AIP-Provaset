@@ -1,19 +1,26 @@
 #!/bin/sh
-# Scans another Linux machine over SSH.
+# Scans another Linux machine over SSH, or a Windows machine.
 #
 #   scripts/scan-ssh.sh 192.168.56.11
 #   scripts/scan-ssh.sh --user provaset --port 2222 server1.example.internal
+#   scripts/scan-ssh.sh --windows 192.168.56.21
 #
 # Prepare the other machine once with scripts/prepare-target.sh. This command
 # shows the line to type there:
 #
 #   scripts/scan-ssh.sh --show-key
 #
+# A Windows machine is prepared with scripts/windows/Prepare-ProvasetTarget.ps1.
+# This shows the lines for it:
+#
+#   scripts/scan-ssh.sh --windows --show-key
+#
 # The first time, the script fetches the host key of the machine, which is its
 # identity, and shows the fingerprint. Compare it with the one that
 # prepare-target.sh printed on the machine itself. Only when you say that both
 # are the same does the scanner log in. After that every scan checks the key.
 #
+#   --windows            the other machine is a Windows machine
 #   --user NAME          account on the other machine (default: provaset)
 #   --port NUMBER        SSH port (default: 22)
 #   --fingerprint TEXT   the expected fingerprint (SHA256:...). It is compared
@@ -42,6 +49,7 @@ host=
 expected=
 action=scan
 facts=no
+scheme=ssh
 while [ "$#" -gt 0 ]; do
     case $1 in
         --user) option_value "$1" "$#"; user=$2; shift ;;
@@ -49,6 +57,7 @@ while [ "$#" -gt 0 ]; do
         --fingerprint) option_value "$1" "$#"; expected=$2; shift ;;
         --forget) action=forget ;;
         --facts) facts=yes ;;
+        --windows) scheme=ssh+windows ;;
         --show-key) action=show ;;
         -h | --help) help; exit 0 ;;
         -*) usage_error "unknown option $1" ;;
@@ -62,6 +71,20 @@ known=$DATA_DIR/ssh/known_hosts
 if [ "$action" = show ]; then
     data_path_ok
     [ -s "$DATA_DIR/ssh/id_ed25519.pub" ] || fail "There is no SSH key yet." "Run scripts/install.sh first."
+    if [ "$scheme" = ssh+windows ]; then
+        script=Prepare-ProvasetTarget.ps1
+        say "Copy scripts/windows/$script to the Windows machine, into the folder C:\\ProvasetSetup."
+        say "There click Start, type powershell, choose \"Run as administrator\", and paste these lines one by one."
+        say "The first one says True when nobody has changed the file:"
+        say ""
+        say "  (Get-FileHash C:\\ProvasetSetup\\$script).Hash -eq '$(sha256sum "$PROJECT_DIR/scripts/windows/$script" | cut -c1-64 | tr a-f A-F)'"
+        say "  Unblock-File C:\\ProvasetSetup\\$script"
+        say "  powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File C:\\ProvasetSetup\\$script -Key '$(cut -d' ' -f1,2 "$DATA_DIR/ssh/id_ed25519.pub")' -From ADDRESS-OF-THE-SCANNER"
+        say ""
+        say "In the last line, put the address of this machine in the place of the capital letters. It has: $(hostname -I 2>/dev/null | plain || true)"
+        say "The key is the public half. It is no secret."
+        exit 0
+    fi
     say "Copy scripts/prepare-target.sh to the machine that you want to scan, for example with:"
     say "  scp scripts/prepare-target.sh YOUR-ACCOUNT@ADDRESS:"
     say "Then type this on that machine, in one line:"
@@ -79,6 +102,7 @@ case $expected in '' | SHA256:*) ;; *) usage_error "a fingerprint starts with SH
 
 if [ "$port" -eq 22 ]; then entry=$host; else entry="[$host]:$port"; fi
 case $host in *:*) address="[$host]" ;; *) address=$host ;; esac
+if [ "$scheme" = ssh+windows ] && [ "$user" != provaset ]; then usage_error "on Windows the account is always provaset, because the set-up script makes no other"; fi
 need_install
 
 if [ "$action" = forget ]; then
@@ -112,7 +136,7 @@ if ! ssh-keygen -F "$entry" -f "$known" >/dev/null; then
     done
     if [ ! -s "$TEMP_DIR/key" ]; then
         note_run "$entry did not answer"
-        fail "No SSH server answered at $entry." "Is the machine on, is the address right, and is SSH installed there (package openssh-server)?" "A firewall on the way can be the reason too."
+        fail "No SSH server answered at $entry." "Is the machine on, is the address right, and is SSH installed there (package openssh-server, or on Windows Prepare-ProvasetTarget.ps1)?" "A firewall on the way can be the reason too."
     fi
     fingerprint=$(ssh-keygen -l -f "$TEMP_DIR/key" | awk '{print $2}')
     kind=$(awk '{print $2}' "$TEMP_DIR/key")
@@ -124,8 +148,12 @@ if ! ssh-keygen -F "$entry" -f "$known" >/dev/null; then
         [ "$expected" = "$fingerprint" ] || fail "This is not the fingerprint that you gave. Nothing was scanned." "expected: $expected"
         say "It is the fingerprint that you gave."
     else
-        say "Compare it with the machine itself. prepare-target.sh printed it there, and this command prints it again:"
-        say "  for f in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -l -f \$f; done"
+        if [ "$scheme" = ssh+windows ]; then
+            say "Compare it with the machine itself. Prepare-ProvasetTarget.ps1 printed it there at its end, and with -Check it prints it again."
+        else
+            say "Compare it with the machine itself. prepare-target.sh printed it there, and this command prints it again:"
+            say "  for f in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -l -f \$f; done"
+        fi
         say "When they differ, another machine answers in its place. Say no then."
         ask "Is it the same?" || fail "Nothing was scanned, and the key was not stored."
     fi
@@ -145,7 +173,7 @@ contained --network host --user "$(scanner_uid):$(scanner_gid)" \
     --mount "type=bind,source=$DATA_DIR/ssh/id_ed25519,target=/ssh/id_ed25519,readonly" \
     --mount "type=bind,source=$known,target=/ssh/known_hosts,readonly" \
     --mount "$(content_mount)" \
-    "$SCANNER_IMAGE" scan --target "ssh://$user@$address:$port" --ssh-key /ssh/id_ed25519 --known-hosts /ssh/known_hosts \
+    "$SCANNER_IMAGE" scan --target "$scheme://$user@$address:$port" --ssh-key /ssh/id_ed25519 --known-hosts /ssh/known_hosts \
     --state /state --format json >"$REPORT" 2>"$REPORT_LOG" || code=$?
 
 end_report "$code" "$user@$entry" || true
@@ -157,7 +185,15 @@ if [ "$code" -eq 2 ]; then
         say "  scripts/scan-ssh.sh --port $port --forget $host"
     elif grep -q 'unable to authenticate' "$REPORT_LOG"; then
         say "The machine refused the login. Is the account \"$user\" there, with the key of this scanner?"
-        say "  scripts/scan-ssh.sh --show-key"
+        if [ "$scheme" = ssh+windows ]; then
+            say "On Windows the key works only from the address that was given with -From. This machine may have another one now."
+            say "  scripts/scan-ssh.sh --windows --show-key"
+        else
+            say "  scripts/scan-ssh.sh --show-key"
+        fi
+    elif grep -q 'the greeting of a Windows machine' "$REPORT_LOG"; then
+        say "This is a Windows machine. Scan it with --windows:"
+        say "  scripts/scan-ssh.sh --windows --port $port $host"
     elif grep -q -e 'connection refused' -e 'i/o timeout' -e 'no route to host' -e 'network is unreachable' "$REPORT_LOG"; then
         say "The machine could not be reached. Is it on, and is the address right?"
     fi
@@ -170,7 +206,7 @@ if [ "$facts" = yes ]; then
         --mount "type=bind,source=$DATA_DIR/ssh/id_ed25519,target=/ssh/id_ed25519,readonly" \
         --mount "type=bind,source=$known,target=/ssh/known_hosts,readonly" \
         --mount "type=bind,source=$DATA_DIR/content/detections,target=/detections,readonly" \
-        "$SCANNER_IMAGE" facts --target "ssh://$user@$address:$port" --ssh-key /ssh/id_ed25519 --known-hosts /ssh/known_hosts \
+        "$SCANNER_IMAGE" facts --target "$scheme://$user@$address:$port" --ssh-key /ssh/id_ed25519 --known-hosts /ssh/known_hosts \
         --without-values --for "$@" >"$DATA_DIR/reports/$REPORT_NAME.facts.json" 2>>"$REPORT_LOG"; then
         chmod 0600 "$DATA_DIR/reports/$REPORT_NAME.facts.json"
         say "Stored: $DATA_DIR/reports/$REPORT_NAME.facts.json"

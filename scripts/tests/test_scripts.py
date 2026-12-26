@@ -12,6 +12,7 @@ docs/VM_TESTING.md says how that was tested.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import pathlib
@@ -357,6 +358,29 @@ class Scans(ScriptTest):
         # A stored key that is not the expected one stops before the scan.
         self.assertRefused(self.box.run("scan-ssh.sh", "--fingerprint", "SHA256:other", "192.0.2.1"), "another fingerprint")
         self.assertEqual(self.box.run("scan-ssh.sh", "--fingerprint", fingerprint, "192.0.2.1").returncode, 0)
+
+    @unittest.skipUnless(KEYGEN, "ssh-keygen is not installed")
+    def test_a_windows_machine(self) -> None:
+        shown = self.box.run("scan-ssh.sh", "--windows", "--show-key")
+        self.assertEqual(shown.returncode, 0, shown.stderr)
+        script = REPO / "scripts/windows/Prepare-ProvasetTarget.ps1"
+        self.assertIn(hashlib.sha256(script.read_bytes()).hexdigest().upper(), shown.stdout)
+        key = " ".join(PUBLIC_KEY.split()[:2])
+        self.assertIn(f"powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File C:\\ProvasetSetup\\Prepare-ProvasetTarget.ps1 -Key '{key}' -From ADDRESS-OF-THE-SCANNER", shown.stdout)
+        self.assertNotIn("sudo", shown.stdout)
+        self.assertRefused(self.box.run("scan-ssh.sh", "--windows", "--user", "erika", "192.0.2.1"), "always provaset")
+        self.box.command("ssh-keyscan", f'#!/bin/sh\necho "192.0.2.1 {PUBLIC_KEY}"\n')
+        code, text = self.box.answer("y", "scan-ssh.sh", "--windows", "192.0.2.1")
+        self.assertEqual(code, 0, text)
+        self.assertIn("Prepare-ProvasetTarget.ps1 printed it there", text)
+        self.assertNotIn("/etc/ssh", text)
+        self.assertIn("--target ssh+windows://provaset@192.0.2.1:22 ", self.scan_call())
+        # Without the option the scanner sees a Windows machine and says nothing to it.
+        (self.box.fake / "code").write_text("2")
+        (self.box.fake / "messages").write_text('warning: target x was not scanned: the server says "SSH-2.0-OpenSSH_for_Windows_9.5", which is the greeting of a Windows machine.\n')
+        self.assertIn("scripts/scan-ssh.sh --windows --port 22 192.0.2.1", self.box.run("scan-ssh.sh", "192.0.2.1").stdout)
+        (self.box.fake / "messages").write_text("warning: target x was not scanned: ssh: unable to authenticate\n")
+        self.assertIn("works only from the address", self.box.run("scan-ssh.sh", "--windows", "192.0.2.1").stdout)
 
     @unittest.skipUnless(KEYGEN, "ssh-keygen is not installed")
     def test_a_changed_host_key_is_explained(self) -> None:

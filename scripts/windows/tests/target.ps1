@@ -205,6 +205,7 @@ if (Test-Part 'refusals') {
             @('AllowGroups without us', { & $server 'AllowGroups administrators' }, @{}, 'AllowGroups lets only certain groups in'),
             @('a jail for everybody', { & $server 'ChrootDirectory C:/jail' }, @{}, 'ChrootDirectory is set'),
             @('host keys elsewhere', { & $server 'HostKey /tmp/other_key' }, @{}, 'host keys in another place'),
+            @('a folder of the server that everybody can change', { $m = New-Machine; $m.folders['C:\ProgramData\ssh'] = $true; $m.acl['C:\ProgramData\ssh'] = Copy-Acl $m.acl['C:\ProgramData']; $m }, @{}, 'may change the folder C:\\ProgramData\\ssh'),
             @('the private key', { New-Machine }, @{ Key = '-----BEGIN OPENSSH ' + 'PRIVATE KEY-----' }, 'must never leave the scanner'),
             @('half a key', { New-Machine }, @{ Key = $Key.Substring(0, 70) }, 'takes the public key|not complete'),
             @('a key with a command', { New-Machine }, @{ Key = "command=`"x`" $Key" }, 'takes the public key'),
@@ -260,6 +261,12 @@ if (Test-Part 'trouble') {
     $m = New-Machine; $m.reading = 'hangs'
     $r = Invoke-Script $m $Fine
     Check ($r.Code -eq 2 -and $r.Text -match 'still runs' -and $global:Waited -eq 300) 'the task takes long: five minutes, and then a sentence'
+    # The right line of the sentence repairs the folder, and then the set-up goes through.
+    $m = New-Machine; $m.folders['C:\ProgramData\ssh'] = $true; $m.acl['C:\ProgramData\ssh'] = Copy-Acl $AdminsOnly; $before = Get-Picture $m
+    $r = Invoke-Script $m $Fine
+    Check ($r.Code -eq 0) 'a folder of the server that is there and empty is fine'
+    $r = Invoke-Script $m @{ Undo = $true; Yes = $true }
+    Check ($r.Code -eq 0 -and (Get-Picture $m) -ceq $before) 'the folder that was there stays, and what the server made in it goes'
     foreach ($how in 'missing', 'deaf') {
         $m = New-Machine; $m.secedit = $how
         $r = Invoke-Script $m $Fine

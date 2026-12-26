@@ -27,7 +27,7 @@ Provaset knows a device in one of four rings. Each ring knows more than the one 
 | Linux: AlmaLinux, Rocky, SUSE, openSUSE, Azure Linux | Ring 4 | | Settings | One virtual machine each for two of them |
 | Linux: Amazon Linux 2023 | Rows of our own | | Flaws without an update | |
 | Linux: Amazon Linux 2, Oracle, Fedora | The answer of the machine's own package manager | | Own data | Several lines of versions under one name (LIMITS 3) |
-| Windows servers and PCs | Ring 4 for Windows itself and about 70 programs (Exchange, SQL Server, SharePoint, Office, Veeam, browsers), from a file that the machine records about itself. **Never tried on a server** | The same over SSH | Settings, the small program (agent), WinRM | Your permission for Windows data, a test machine, six tests |
+| Windows servers and PCs | Ring 4 for Windows itself and about 70 programs (Exchange, SQL Server, SharePoint, Office, Veeam, browsers), from a file that the machine records about itself, or over SSH after one script has set the machine up (`docs/WINDOWS_SSH.md`). **Never tried on a server, and over SSH on no Windows at all** | The same, tried on real machines | Settings, the small program (agent), WinRM | Your permission for Windows data, a test machine, six tests |
 | Firewalls and routers: Fortinet, NetScaler, Palo Alto, Cisco, Juniper, Arista, F5, Check Point, MikroTik, Ivanti, SonicWall, Sophos, VyOS | Ring 4 for the version, from the command line of the scanner only. **Never tried on a real device but VyOS** | Pages in the console, first settings | OPNsense, Aruba, WatchGuard, Zyxel | Test images, most with an account at the maker |
 | Virtualisation: VMware, Proxmox | Version of VMware without a login, tried on VMware's simulator | Proxmox with a login | Hyper-V, Nutanix, Xen | One Proxmox machine |
 | Switches, printers, power supplies, small devices | Open port only | Ring 2, and maker, model and firmware where the device tells it (SNMPv3) | More makers | One real device of each kind for an hour |
@@ -368,7 +368,7 @@ Never: a password for SSH (decision C5), an enable password, NTLM, a domain admi
 | Platform | Account | Asks | To be proven first |
 | --- | --- | --- | --- |
 | New Linux families | The SSH account of today | The same `rpm` query. SUSE also `/etc/products.d/*.prod` [A]. Amazon, Oracle, Fedora: `dnf -C updateinfo --list --security --with-cve` [V https://dnf.readthedocs.io/en/latest/command_ref.html] | Whether an ordinary account may read the cache. "No cache" is unknown, never clean |
-| Windows Server 2019 and later, Windows 10 1809 and later | Local standard account, key in its own file below `%programdata%\ssh`, `Match User` block (W 2.1) | One word, `facts`. The program answers with the document of the SYSTEM task and with what it can read live | W1 to W5 |
+| Windows Server 2019 and later, Windows 10 1809 and later | Local account without any group, key in its own file below `%programdata%\ssh`, `Match User` block (built: `Prepare-ProvasetTarget.ps1`, reasons in `docs/research/platforms/windows-ssh.md`) | One word, `facts-` and 32 digits that are new each time. The program answers with the document of the SYSTEM task and with nothing else | W2 to W4 |
 | VMware ESXi, vCenter | none for the version: `RetrieveServiceContent` needs `System.Anonymous` [V https://developer.broadcom.com/xapis/vsphere-web-services-api/latest/vim.ServiceInstance.html, M with `vcsim`]. Later role Read Only | `about`: name, version, build | Real ESXi. Never ask to switch on SSH there |
 | Proxmox VE | The SSH account of today. Later a token with role `PVEAuditor` [V https://pve.proxmox.com/pve-docs/pveum.1.html] | `dpkg`, files as on Debian | One machine |
 | OPNsense | Own user with an API key and only the privilege for the firmware page [V https://docs.opnsense.org/development/how-tos/api.html] | `GET /api/core/firmware/info` | Name of the privilege |
@@ -391,7 +391,7 @@ A platform is called "supported" when all three proofs exist. Until then the pag
 | Family | 1. Everything that is sent is on a list | 2. The account can not do more | 3. Nothing has changed |
 | --- | --- | --- | --- |
 | Unix | Argv list, compared with a recording | No sudo, `restrict`, no shell trick | Files newer than the start of the scan: only logs |
-| Windows | The word `facts` | W3: other command, `ssh -tt`, sftp, port forward, password are refused. W4: script, task and file can not be changed | Files, services and tasks before and after. Expected are the traces of Windows itself: event log and module cache of PowerShell, `CBS.log` |
+| Windows | The word `facts-...`, compared by a test with what a fake machine received | W3, done behind OpenSSH on Linux, open on Windows: other command, `ssh -tt`, sftp, port forward, password are refused. W4: script, task and file can not be changed | Files, services and tasks before and after. Expected are the traces of Windows itself: event log and module cache of PowerShell, `CBS.log` |
 | Network system | Command table, compared with what a fake device received | `configure`, a reboot and a user change are refused on a snapshot | Text of the configuration before and after, and the device's own change log |
 | API | Method and path of each call | A writing call with our token is refused | Audit log of the system |
 | SNMP | No code for SET in the program | SET with the account is refused | |
@@ -625,7 +625,7 @@ Each stage ends with its tests, the changed contract, the page in the manual and
 | | **First large test** (5.3) | | | | VMs 1 to 3 |
 | 7 | **One reader for the CVE List** (built: `pipeline/provaforge/cvelist`, 40 systems and the makers' own notices, with the loader and the comparators in the engine: `internal/makers`, `internal/scheme`. Open: rows about storage systems, and the ways in of section 5.5) | 3 | Rows, schemes, `listed`, rules 4.2, release gate for Windows and nine device systems | Every record of the list. The fixed cases: Server 2025 against client rows, CVE-2026-50507, `publication`, invisible characters, `changes` out of order | The reader and its tests: nothing. Question 1 of 1.4 before any Windows file goes into `content/` or an index, also a test index |
 | 8 | **Windows: facts and verdicts** (built without a Windows machine: `internal/document`, `internal/windows`, `scripts/windows`. Since 2026-12-26 with rows from the index. Open: W1 and W5) | 3 | Document source, `facts:` targets, recorder and reader for PowerShell 5.1, rules for hotpatch, restart, end of support | Replay of recorded and altered answers on Linux. Static check against the profiles of Server 2012 R2, 2016, 2019 and Windows 10. Planted passwords never come out | Question 1, VM 4, W1 |
-| 9 | **Windows over OpenSSH** | 2.5 | Forced program, SYSTEM task, script to set up, check and remove, console page | W2 to W6 on the owner's machine | VM 4 |
+| 9 | **Windows over OpenSSH** (built 2026-12-26 without a Windows machine: `internal/collect/windows.go`, `internal/document/machine.go`, `scripts/windows/Prepare-ProvasetTarget.ps1`. Open: W2 to W4) | 2.5 | Forced program, SYSTEM task, script to set up, check and remove, console page | W2 to W6 on the owner's machine | VM 4 |
 | 10 | **Base for network systems** (built 2026-12-26, the scanner side: `internal/device`, `internal/snmp`, `docs/DEVICES.md`. Open: the console pages of 5.6, `devconf`, a real device) | 3 | Device source, API source, new credential kinds with approval of certificates, `device`, `devconf`, proof of completeness | A hostile fake device: endless output, pager, changed prompt, secrets with markers in every field, slow bytes, control characters | |
 | 11 | **First systems in the lab** (vSphere and VyOS done with `vcsim` and the image of VyOS 1.3. Open: Proxmox, OPNsense) | 1.5 | vSphere version without a login, Proxmox, OPNsense, VyOS | `vcsim` container, VyOS container from its free image [A], two VMs | VMs 5, 6 |
 | 12 | **FortiOS and NetScaler** | 1.5 | Both with version, first settings, account recipe | Section 3.4 on both | VMs 7, 8 |
@@ -836,6 +836,32 @@ The scanner side is built (2026-12-26, `docs/DEVICES.md`). Nothing of it can be 
 
 **Not built, and needed before a customer uses it:** the recipe for the account of each system, with a check that `configure`, a reboot and a new user are refused (step `ssh-2`), old encryption as a switch per device, and `allowed_networks` for a login.
 
+### 5.7 What the console pages need for Windows
+
+The service is built, and the pages of this branch have the smallest change that works (`internal/console/web/windows_setup.go`, the part `windows-setup` in `machine-new.html`). This is for whoever builds the pages anew.
+
+**What the service offers.** A Windows machine is an SSH machine: `core.NewMachine` with `Kind` "ssh" and `System` "windows". Key, host key, access check, scan, schedules, lists, filters and reports need nothing of their own. `Machine.Windows()` tells the two apart. `core.WindowsSetupFor(credential, from)` gives the lines, the hash and the size of the script. `core.WindowsScript()` is the file. `core.WindowsFrom(sources)` is the address of the console when there is only one that a machine can see. `core.WindowsHostKeyCommand(type)` prints the host key on Windows. `NewAccountSetup` refuses a Windows machine, so that no page shows `sudo` there.
+
+**1. The first step: three words and no more.** "Linux, over SSH" and "Windows, over SSH" stand side by side as the first choice, before the address. Windows has no field for the account: it is always `provaset`. Under it one quiet line: Windows 10 and 11, Windows Server 2019 and later, no domain controller.
+
+**2. The step with the script.** Three blocks from top to bottom, each with one thing to do:
+   - *Get the file.* One button with the name of the file. Under it the hash in one line, in the type for code, that can be copied. No other download on the page.
+   - *Run it.* A numbered list of three lines, each with its own copy button. The third one is long: it wraps and is never cut. When the console does not know its own address, the words `ADDRESS-OF-THE-SCANNER` in that line are marked, and a field above it takes the address and puts it in. Until something stands there, the copy button of this line is off. This field is not built.
+   - *What this account can do*, in two short columns, as for Linux.
+   - Under the list, closed: "Check it, or take it back", with the two lines.
+
+**3. Waiting.** Windows may need 20 minutes. The page says so before the person starts, and it can be left. Nothing on it counts down.
+
+**4. The host key.** The script prints `ED25519  SHA256:...` at its end. The field for the comparison takes that line as it is.
+
+**5. The access check.** For Windows there is one source and not a list of files: "The facts that the machine has written", with their time. The states that need words of their own: nothing written yet (wait, no alarm), too old (the task does not run), of another machine (a copied disk), open account (**red, and above everything else**: whoever has the key can use a command line), open rights (red: somebody who is no administrator may change what Windows starts with full rights). Today they come as one sentence of the scanner. `core.ErrorKind` has one kind for all of them, "no facts", so the page has to take the sentence.
+
+**6. The machine page.** "Facts from 14:20, two hours old" beside the time of the scan, because they are two times. A line "Windows writes new facts every four hours and after a restart". The report has the time in `incomplete`, and a field of its own for it is not built.
+
+**7. Removing a machine.** The line with `-Undo` stands where Linux has `userdel`.
+
+**8. Words.** "Not proven on Windows" stays beside this way until W2 to W4 are done on a real machine.
+
 ## 6. What stays impossible, or would be untrue
 
 | Do not say | Because |
@@ -907,7 +933,7 @@ Not testable by us at all today: AIX (needs POWER hardware), Ivanti, SonicWall a
 - Rare bounds were counted, and five of them looked at. A person has to look at all 48. The script kept at most three version entries per product and record, so the counts of 4.2 can be slightly low.
 - That the log of Windows 10 and of 23H2 names the older build line, as that of 26H2 does. Both lines are accepted.
 - Whether `CAP_DAC_READ_SEARCH` alone is enough for the Linux reader.
-- Whether the forced program, the key file and the SYSTEM task work as described: W3, W4.
+- Whether the forced program, the key file and the SYSTEM task work on Windows as they do behind OpenSSH on Linux: W3, W4. `docs/research/platforms/windows-ssh.md` marks what was read and what is assumed.
 - Rates and sizes are estimates.
 - The colours are no legal advice.
 - `www.cisco.com/c/...`, `dev.mysql.com`, pages of Dell, HPE, Ubiquiti, Broadcom terms and parts of Oracle's site refused or gave nothing. No way around was tried.

@@ -28,7 +28,7 @@ Every affected finding is reported at vendor severity. Unknown is never reported
 ## What this is not
 
 - **Not Nessus parity.** Version checks cover the packages of the Linux distributions in `docs/LIMITS.md` section 3, 66 server programs and 63 libraries that no distribution packages, and nothing else on a Linux machine. The detections with a condition are a few samples. No scanner covers every CVE.
-- **Not proven on Windows and on devices.** The scanner reads a file that a Windows machine records about itself (`docs/WINDOWS_TESTING.md`) and asks 40 systems of firewalls, switches, storage and VMware for their version (`docs/DEVICES.md`). Both were tried on written answers and simulators only, and the web console cannot do either yet. macOS is not read at all.
+- **Not proven on Windows and on devices.** The scanner reads a Windows machine over SSH after one script has set it up (`docs/WINDOWS_SSH.md`), or a file that the machine records about itself (`docs/WINDOWS_TESTING.md`), and asks 40 systems of firewalls, switches, storage and VMware for their version (`docs/DEVICES.md`). All of it was tried on written answers and simulators only. The web console can add Windows machines and no devices yet. macOS is not read at all.
 - **Not an agent that researches at your site.** No model and no research runs in the scanner. It executes signed, declarative content and nothing else.
 - **Not an exploitation tool.** Collection is read-only. Remote checks are non-destructive HTTP fingerprints. There is no exploit code and nothing evasive.
 - **Not production ready.** One signing key, one content origin, unsigned binaries, and seven sample detections that a model wrote and no person has reviewed. See `docs/LIMITS.md` and `docs/SECURITY.md`.

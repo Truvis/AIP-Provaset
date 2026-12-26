@@ -159,6 +159,26 @@ New since 2026-12-26. `docs/PLATFORMS.md` section 3 has the reasoning, `docs/DEV
 | D | A device suffers from the scan, or locks the account | One connection, one login attempt per scan, constant questions, no code for SET of SNMP. A server that answers "half done" gets no second try either. After a refusal `provaset run` leaves the device alone, also after a restart: the file `refused-logins.json` in the state directory remembers it until the secret changes or a person runs `provaset logins --forget` | Whoever can write into the state directory can take a refusal back |
 | E | The account on a device can change something | The questions only read, whatever the account may do | The recipes for accounts that cannot do more are not built (step `ssh-2`). Use the read-only role of the maker |
 
+### 2.10 Windows over SSH
+
+New since 2026-12-26. `docs/research/platforms/windows-ssh.md` has the reasons and the sources, `docs/WINDOWS_SSH.md` the steps. **Never run on a real Windows.** Proven with a real SSH server and PowerShell 7 on Linux (`scripts/windows/tests/test_target.py`).
+
+**The promise.** Whoever steals the key of the scanner gets one document with facts about the machine, and nothing else, and only from the address of the scanner. Whoever has the scan account cannot become administrator or SYSTEM.
+
+| | Threat | Control | Gap |
+| --- | --- | --- | --- |
+| S | Another machine answers | The host key is the one that a person approved, before a name or a key is sent. The greeting has to be that of the SSH server of Windows | |
+| S | A document is stored and sent again, or comes from another machine | The answer repeats 128 random bits of the question. The document names the host keys of the machine that wrote it, and the key of this session has to be one of them. Its age is counted with the clock that wrote it, at most 26 hours | A machine that somebody has taken over writes what he likes. Two machines with the same host keys, after a disk was copied, are one for this check. A machine that was set back to a snapshot shows the facts of that time until its task has run |
+| T | An ordinary user of the machine changes the facts, or the program that SYSTEM runs | Both folders are made with rights for administrators and SYSTEM alone. The scan account reads. The reader asks for these rights each time, and with one wrong answer the scanner takes nothing from this machine | The reader itself says so. Who already is administrator can say what he likes |
+| I | A thief of the key wants more than the document | `ForceCommand` starts one program whatever is asked, `PermitTTY no`, `DisableForwarding yes`, `AuthenticationMethods publickey`, `restrict` and `from=` at the key. The program compares one word with one form and does nothing else with it. Tried: another command, a terminal, sftp, scp, forwarding in both directions, a variable, a password, another key, another address | The document tells which updates are missing. That is worth something to an attacker |
+| I | The password of the account | 68 random signs that exist in memory for a moment. They are not shown and not kept. No password is ever sent | |
+| D | The set-up locks somebody out | An SSH server that is in use keeps its settings. The new block counts for one account, the server itself says before and after what counts for others, and the old settings come back when it does not start. Each change of the set-up failed once in a test, and `-Undo` made the machine from before | The SSH server restarts once. Open sessions can end |
+| D | The machine sends 200 MB, or nothing | At most 16 MB, two minutes without a byte, five minutes in all, one session, one login | |
+| E | The scan account becomes more | It is in no group, may not sign in at the screen or over remote desktop, and cannot start the task. The task takes no input, opens no connection and ends after 20 minutes | A flaw in Windows, in its SSH server or in PowerShell |
+| E | The SSH server is a new door | When the script installs the server, it closes port 22 for everybody but the scanner and lets only the scan account log in | On a machine where SSH was in use, its old rules stay |
+
+`AcceptEnv` for everybody, a jail for everybody (`ChrootDirectory`), host keys in another place, and a shell that is not one of Windows are refused by the set-up, because the promise could not be kept with them.
+
 ## 3. The scanner's verification order
 
 The order is part of the contract (`docs/SPEC.md` section 7). Each step has a negative test. A failure in steps 1 or 2 rejects the whole pull and changes nothing in the state directory. `provaset content pull` then exits with code 3, and `provaset run` keeps the set it already has and tries again at the next interval.

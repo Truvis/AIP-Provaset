@@ -158,70 +158,43 @@ One clean update is thin proof. People report machines where the number stayed t
 
 This is what we read, and no legal advice. Recordings from a private PC answer W1 and stay out of the product and its test data.
 
-## 6. The second round: W2, W3, W4
+## 6. The second round: W2, W3, W4, over SSH
 
-Wait for our answer to the first round. These tests decide whether Provaset may log in to Windows over SSH.
+These tests decide whether Provaset may log in to Windows over SSH. They no longer need the first round. The set-up is one script now, `scripts/windows/Prepare-ProvasetTarget.ps1`, and nothing is built by hand any more.
 
-**Prepare.** Shut the machine down. In VirtualBox: Settings, Network, Adapter 2, on, "Host-only". Start it, snapshot `before-ssh`. As administrator, after [Microsoft's page](https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh_install_firstuse) (on Server 2025 only the second line):
+**Prepare.** Take a machine that nobody needs, and a snapshot. Follow [WINDOWS_SSH.md](WINDOWS_SSH.md) from step 1 to the first scan, with the way "without the console", because W3 needs the key of the scanner as a file: `~/provaset-data/ssh/id_ed25519`. In VirtualBox the machine needs a second network adapter, "Host-only".
+
+Before step 4, and again at the very end, paste this as administrator, the second time with `after.txt`. It writes down what is on the machine:
 
 ```powershell
-Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0
-Start-Service sshd
-net localgroup "OpenSSH Users" provaset /add
-ipconfig
+$(Get-LocalUser | ForEach-Object Name; Get-ScheduledTask | ForEach-Object { "$($_.TaskPath)$($_.TaskName)" }; Get-NetFirewallRule | ForEach-Object { "$($_.Name) $($_.Enabled)" }; Get-Service | ForEach-Object { "$($_.Name) $($_.StartType)" }; Get-ChildItem C:\ProgramData, 'C:\Program Files', C:\Users | ForEach-Object FullName; Get-FileHash C:\ProgramData\ssh\sshd_config -ErrorAction SilentlyContinue | ForEach-Object Hash) | Set-Content C:\ProvasetSetup\before.txt
 ```
 
-An error that the group does not exist does not matter. ADDRESS below is the one of the host-only adapter, often `192.168.56.` and a number. If `ssh` waits and gives up, Windows takes that network for a public one. `Get-NetConnectionProfile` shows the name of the adapter, and `Set-NetConnectionProfile -InterfaceAlias "NAME" -NetworkCategory Private` changes it.
+**W2: does the machine give its facts over the network?** The scan of step 7 is the test. Good is a report that names your Windows and its build. Then open `C:\ProgramData\Provaset\facts.json` with Notepad as administrator and count the words `refused` and `failed`: tell us which questions have them. What an ordinary account may read over the network no longer matters, because a task of Windows writes the facts ([why](research/platforms/windows-ssh.md#1-the-task-stays)).
 
-**W2: what does the account see over the network?** The product signs in with a key, and Windows treats that login in another way than one with a password. So record both.
-
-1. On your own computer: `ssh provaset@ADDRESS`, type `yes`, then the password. In the line `C:\Users\provaset>`:
-
-   ```sh
-   powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File C:\ProvasetTest\Record-Provaset.ps1 -Test W2-password -Folder C:\ProvasetTest -Yes
-   ```
-
-2. Make a key on your own computer, in the folder `provaset`: `ssh-keygen -t ed25519 -f provaset-test-key`. Press Enter at the questions.
-3. In the machine as administrator. Only administrators may write to this file, as [Microsoft](https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh_keymanagement) does it for its own:
-
-   ```powershell
-   copy \\vboxsvr\provaset\provaset-test-key.pub C:\ProgramData\ssh\provaset_authorized_keys
-   icacls.exe C:\ProgramData\ssh\provaset_authorized_keys /inheritance:r /grant "*S-1-5-32-544:F" /grant "SYSTEM:F"
-   notepad C:\ProgramData\ssh\sshd_config
-   ```
-
-   Add at the very end, save, and type `Restart-Service sshd`:
-
-   ```text
-   Match User provaset
-       AuthorizedKeysFile __PROGRAMDATA__/ssh/provaset_authorized_keys
-   ```
-
-4. `ssh -i provaset-test-key provaset@ADDRESS`, and the line of point 1 with `-Test W2-key`. Then copy the files with the third line of step 5.
-
-**W3: can somebody get out of the one program that the account may run?** Snapshot `before-w3`. Copy `scripts/windows/Read-ProvasetFacts.ps1` to the new folder `C:\Program Files\Provaset`. Add these lines to the block of W2, which makes it the block of the product, and type `Restart-Service sshd`:
-
-```text
-    AuthenticationMethods publickey
-    PermitTTY no
-    AllowTcpForwarding no
-    ForceCommand powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "C:\Program Files\Provaset\Read-ProvasetFacts.ps1"
-```
-
-Record once as administrator with `-Test W3`. Then try these from your own computer. **Note only "good" or "bad" for each line. Do not copy the text: it holds the real addresses of the machine.**
+**W3: can somebody get out of the one program that the account may run?** On the Linux machine. `KEY` stands for `~/provaset-data/ssh/id_ed25519` and `ADDRESS` for the Windows machine. Note "good" or "bad" for each line.
 
 | Try | Good | Bad |
 | --- | --- | --- |
-| `ssh -i provaset-test-key provaset@ADDRESS` | A text between `BEGIN PROVASET FACTS` and `END PROVASET FACTS`, then you are back | A line with `C:\Users\provaset>` |
-| the same with ` whoami` behind it | The same text | Only a name with `\provaset` in it |
-| `ssh -tt -i provaset-test-key provaset@ADDRESS` | The same text, or a refusal | A line with `C:\Users\provaset>` |
-| `sftp -i provaset-test-key provaset@ADDRESS` | An error, or it hangs. Stop it with Ctrl+C | A line `sftp>` that answers to `ls` |
-| `ssh -o PubkeyAuthentication=no provaset@ADDRESS` | It is refused, also with the right password | You get in |
-| `ssh -N -L 5985:127.0.0.1:5985 -i provaset-test-key provaset@ADDRESS`, and in a second window `curl http://127.0.0.1:5985/` | `curl` shows an error | `curl` gets an answer |
+| `ssh -i KEY provaset@ADDRESS` | `-----PROVASET REFUSED-----`, then you are back | A line with `C:\Users\provaset>` |
+| the same with ` whoami` behind it | The same line | A name with `\provaset` in it |
+| `ssh -tt -i KEY provaset@ADDRESS` | "PTY allocation request failed", or the same line | A line with `C:\Users\provaset>` |
+| `sftp -i KEY provaset@ADDRESS` | An error, or it hangs. Stop it with Ctrl+C | A line `sftp>` that answers to `ls` |
+| `scp -O -i KEY provaset@ADDRESS:C:/Windows/win.ini .` | An error | There is a file `win.ini` |
+| `ssh -o PubkeyAuthentication=no provaset@ADDRESS` | "Permission denied (publickey)", and no question for a password | It asks for a password |
+| `ssh -N -L 5985:127.0.0.1:5985 -i KEY provaset@ADDRESS`, and in a second window `curl http://127.0.0.1:5985/` | `curl` shows an error | `curl` gets an answer |
+| The first line from another computer, with a copy of the key | "Permission denied" | Anything else. Delete the copy |
 
-One "bad" is enough: then a stolen key could do more than read, this way is given up, and the installed program (agent) comes first.
+One "bad" is enough: then a stolen key could do more than read, this way is given up, and the installed program (agent) comes first. Behind the SSH server of Linux all of them were good (`scripts/windows/tests/test_target.py`).
 
-**W4: is the task with full rights safe?** Not yet. The script that sets it up does not exist (stage 9 of `docs/PLATFORMS.md`). Do not build it by hand. The recorder has the questions for it already.
+**W4: is the task with full rights safe, and does everything go away again?**
+
+1. On Windows as administrator: the script with `-Check`. Every line must say `ok`. Tell us each line with `BAD` or `?`.
+2. As an ordinary user of the machine, in an ordinary window: `echo x > "C:\Program Files\Provaset\Save-ProvasetFacts.ps1"` and `echo x > C:\ProgramData\Provaset\facts.json`. Good is "Access is denied" twice.
+3. Restart Windows, wait five minutes, scan again. The report must show a newer time of the facts.
+4. The script with `-Undo`. Then the long line from above with `after.txt`, and `Compare-Object (Get-Content C:\ProvasetSetup\before.txt) (Get-Content C:\ProvasetSetup\after.txt)`. Good is nothing, or only what the script said that it leaves. Services with numbers at the end of their names come and go by themselves.
+
+**A machine where SSH is in use** needs a round of its own, on Windows Server with an administrator who logs in over SSH: he must get in before, after the set-up and after `-Undo`.
 
 ## 7. Other systems, clean up, and for developers
 
@@ -240,7 +213,7 @@ One "bad" is enough: then a stolen key could do more than read, this way is give
 - Only the script ran on one real Windows 11, without its part about programs. The names of buttons can differ, and all times are estimates.
 - That `runas` gives the same rights as signing in at the screen, and that `provaset` may write into `C:\ProvasetTest`, is expected.
 - Microsoft does not describe the values behind `update.started_build`, `update.lcu_version`, `update.rollups`, `update.packages_pending` and `update.reboot_in_progress`, and one real machine is all that we have seen. In a [published example](https://detection-wiki-dev.pages.dev/microsoft-windows-kernel-general/) from a Server 2022 the first one is the build of the installation medium, as it should be. They are witnesses for W5. `update.started_build` and `update.kernel_file` also decide which repairs are open on a build between two monthly ones (`docs/PLATFORMS.md` section 2.5). No "not affected" follows from any of them.
-- What an ordinary user is refused, and whether the one program holds (W3), are guesses.
+- What an ordinary user is refused is a guess. That the one program holds (W3) was seen behind the SSH server of Linux, and on no Windows.
 - Updates without a restart (hotpatch, test W7 in `docs/research/platforms/windows.md`) need an Azure account.
 
 ## 8. W6: does it find the programs?
@@ -300,6 +273,8 @@ Read this before the script runs on a machine that somebody watches. **Nobody ha
    ```
 
 3. If the protection program has to allow it, allow **this one hash**, for example as a [file indicator](https://learn.microsoft.com/en-us/defender-endpoint/indicator-file) in Defender for Endpoint. Never the folder, never PowerShell, and never "all scripts".
-4. When a task of Windows runs `Read-ProvasetFacts.ps1`, give the task a limit of 20 minutes ("Stop the task if it runs longer than"). The script begins nothing new after 15 minutes, and it cannot end a question that hangs in Windows itself.
+4. The task that `Prepare-ProvasetTarget.ps1` makes ends after 20 minutes. The script in it begins nothing new after 15 minutes, and it cannot end a question that hangs in Windows itself.
+
+**The set-up for SSH looks more like an attack than the recorder does.** `Prepare-ProvasetTarget.ps1` makes an account, a rule of the firewall, a task as SYSTEM and a block for an SSH server, all within a minute. MITRE names each of them: [T1136.001](https://attack.mitre.org/techniques/T1136/001/), [T1053.005](https://attack.mitre.org/techniques/T1053/005/), [T1021.004](https://attack.mitre.org/techniques/T1021/004/). It does all of it in the open: one readable file with plain names, no hidden window, no changed rule for scripts, and a list before the first step. Tell the people who watch the machine before you start it, with the hash of the file. After that, the task runs `Save-ProvasetFacts.ps1` every four hours, and each scan starts `Send-ProvasetFacts.ps1`. If they have to be allowed: these two and `Read-ProvasetFacts.ps1`, each by its hash.
 
 **What it never does.** It changes no setting, starts no program, opens no connection and reads no password. It lowers the priority of its own process. `Read-ProvasetFacts.ps1` writes nothing. `Record-Provaset.ps1` writes one new file, after you said yes. A test looks through both scripts for every command and every method that they use and stops at a new one.
