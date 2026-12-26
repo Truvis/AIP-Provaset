@@ -267,3 +267,12 @@ def test_an_answer_to_older_rules_counts_only_when_it_is_asked_for(tmp_path, mon
     assert readers.make("handoff", tmp_path, apart=True, older=True).ask([other])[0].status == "waiting"  # other documents were read
     write_json(folder / "answer.json", reading(needs("one")))
     assert readers.make("handoff", tmp_path, apart=True).ask([now])[0].status == "waiting"
+
+
+def test_a_condition_without_a_setting_is_named_to_the_person():
+    """Of the second set: Tomcat is open by a connector for AJP on an address that others reach. Only the address has a name."""
+    text = "Tomcat is open when an AJP port is there and address is not 127.0.0.1."
+    said = [claim("precondition", text, program="mongod", test="other", group="A", joined="all", statement="A connector for AJP is there."),
+            claim("precondition", text, program="mongod", setting="net.address", test="not_equals", values=["127.0.0.1"], group="A", joined="all")]
+    _, form, _ = run(text.replace("address is", "net.address is"), reading(*[c | {"quote": text.replace("address is", "net.address is")} for c in said], shape="server-setting"))
+    assert slots(form)["check"]["key"] == "net.address" and any("A connector for AJP is there." in line for line in form["needs_person"])

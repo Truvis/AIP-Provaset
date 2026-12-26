@@ -977,6 +977,15 @@ BUILDERS = {
 }
 
 
+def _not_looked_at(f: "_Filler", form: dict[str, Any]) -> list[str]:
+    """Conditions that both readers have and that stand in no slot, because the pages tell them without a setting. The check is
+    louder than the documents then, and the person who reviews has to know."""
+    used = {name for slot in form["slots"] if slot["slot"] not in ("program", "module_of", "file", "units", "carriers") for name in slot["claims"]}
+    flawed = {names.module(c["about"]["module"]) for c in f.claims if c["kind"] == "flawed_part"} - {None}
+    return [compare._line(f"{c['id']} is a condition that this check does not look at, so it can call a machine exposed that is not: {c['statement']}")
+            for c in f.claims if c["kind"] == "precondition" and not c["setting"] and c["id"] not in used and not (c["test"] is None and names.module(c["about"]["module"]) in flawed)][:4]
+
+
 def _unreadable(claims: list[dict[str, Any]]) -> str | None:
     """The work order for a program whose configuration no fact reads. Without it the condition would stay open whatever the readers write."""
     program, _ = _program(claims, "precondition", "flawed_part", "affected_range", "fixed_version")
@@ -1045,6 +1054,9 @@ def fill(document: dict[str, Any], rows: list[dict[str, Any]], *, made_at: str, 
         try:
             BUILDERS[wanted](filler)
             form = _form(document, wanted, filler, filler.complete() if library.shape(wanted)["not_exposed"]["allowed"] else {"value": False, "claims": []}, [], made_at)
+            untold = _not_looked_at(filler, form)
+            if untold:
+                form["needs_person"] = [*form["needs_person"], *untold][:32]
             problems = contracts.form_problems(form, document)
             if not problems:
                 return form
