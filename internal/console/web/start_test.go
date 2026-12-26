@@ -98,9 +98,12 @@ func TestStartLead(t *testing.T) {
 		{"nobody can tell", core.AnswerBlock{Case: core.AnswerAttacked, UsedFlaws: 1, UsedMachines: 2, UsedUndecided: 2, UsedNotChecked: 1, Machines: 5, NotChecked: 2}, core.FiguresBlock{}, "Attackers use one flaw that we may have. Nobody can tell yet on 2 of 5 machines.", false, "Two of 5 machines were not checked", "u2 t2 n1"},
 		{"by version", core.AnswerBlock{Case: core.AnswerAttacked, UsedFlaws: 2, UsedMachines: 3, UsedVersion: 3, Machines: 5}, core.FiguresBlock{}, "Attackers use two of our open flaws. We have them on 3 of 5 machines.", false, "They run old versions. Nothing is proven open to attack.", "va3 t2"},
 		{"exposed", core.AnswerBlock{Case: core.AnswerExposed, Machines: 5, NotChecked: 2, ExposedNotChecked: 1}, core.FiguresBlock{Exposed: core.Figure{Now: 4}, ExposedMachines: 2}, "Four open flaws are proven open to attack, on 2 of 5 machines.", true, "No source that was read says that attackers use one of them.", "x2 t2 n1"},
-		{"only versions", core.AnswerBlock{Case: core.AnswerByVersion, Machines: 5, Uncovered: 1}, core.FiguresBlock{ByVersion: 1}, "Nothing is proven open to attack, and old versions are installed.", false, "1 flaw comes from the version alone. Nobody has looked whether it can be reached. On 1 more the version data does not cover everything.", "t5"},
+		{"only versions", core.AnswerBlock{Case: core.AnswerByVersion, Machines: 5, Uncovered: 1}, core.FiguresBlock{ByVersion: 1}, "Nothing is proven open to attack, and old versions are installed.", false, "1 flaw comes from the version alone. Nobody has looked whether it can be reached. On 1 machine not everything could be compared.", "t5"},
 		{"gaps", core.AnswerBlock{Case: core.AnswerGaps, Machines: 5, NotChecked: 5, ContentStale: true}, core.FiguresBlock{}, "Nothing is open where we looked.", false, "Five of 5 machines were not checked, so the numbers may be higher. The detection content is old", "n5"},
 		{"never scanned", core.AnswerBlock{Case: core.AnswerNotScanned, Machines: 1, NotChecked: 1}, core.FiguresBlock{}, "No machine has been checked yet.", false, "So nothing is known about it. That is no good news.", "n1"},
+		{"one is paused", core.AnswerBlock{Case: core.AnswerExposed, Machines: 1, Paused: 1, ExposedNotChecked: 1}, core.FiguresBlock{Exposed: core.Figure{Now: 1}, ExposedMachines: 1, Paused: 1}, "One open flaw is proven open to attack, on 1 of 2 machines.", true, "1 machine is paused and was not checked.", "x1 t1"},
+		{"all are paused", core.AnswerBlock{Case: core.AnswerNoMachine, Paused: 2}, core.FiguresBlock{}, "No machine is switched on for checks.", false, "2 machines are paused and were not checked.", ""},
+		{"clean and paused", core.AnswerBlock{Case: core.AnswerClean, Machines: 4, Paused: 1}, core.FiguresBlock{}, "Nothing is open on 4 machines.", false, "All of them were checked, with current data. 1 more machine is paused and was not checked.", "t4 n1"},
 		{"all checked", core.AnswerBlock{Case: core.AnswerClean, Machines: 5}, core.FiguresBlock{}, "Nothing is open on 5 machines.", false, "All of them were checked, with current data.", "t5"},
 	} {
 		got := lead(x.a, x.f)
@@ -110,7 +113,7 @@ func TestStartLead(t *testing.T) {
 		for _, k := range got.Key {
 			key, n = append(key, k.Class+itoa(k.N)), n+k.N
 		}
-		if head != x.head || got.Red != x.red || !strings.Contains(got.Text, x.text) || strings.Join(key, " ") != x.key || n != x.a.Machines || len(got.Marks) != n {
+		if head != x.head || got.Red != x.red || !strings.Contains(got.Text, x.text) || strings.Join(key, " ") != x.key || x.a.Case != core.AnswerNoMachine && n != x.a.Machines+x.a.Paused || len(got.Marks) != n {
 			t.Errorf("%s:\n%s\n%s\nred %v, %v, %d marks", x.name, head, got.Text, got.Red, key, len(got.Marks))
 		}
 	}
@@ -161,6 +164,6 @@ func TestAnUpdateThatWaitsForARestart(t *testing.T) {
 	v.s.opts.Services.Machines = oldMachines{services.Machines}
 	v.get(m[1]).has(t, 200, "An update waits for a restart: sshd (ssh.service", "What runs has the old code until then.")
 	v.checkPage(v.get(host[1]).has(t, 200, "An update waits for a restart: sshd (ssh.service"))
-	v.checkPage(v.get("/?view=security").has(t, 200, "On 2 machines a program runs since before its update. See what waits for a restart"))
+	v.checkPage(v.get("/?view=security").has(t, 200, "On 2 machines a program runs since before its update or removal. See what waits for a restart"))
 	v.get("/machines?restart=true").has(t, 200, "Update: Waits for a restart")
 }

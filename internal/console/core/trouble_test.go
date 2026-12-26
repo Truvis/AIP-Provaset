@@ -26,6 +26,10 @@ func TestTrouble(t *testing.T) {
 		since time.Time
 	}{
 		{"checked", good, TroubleNone, time.Time{}},
+		{"scanned too long ago", with(func(m *Machine) { m.Outdated = true }), TroubleOutdated, t0},
+		{"too long ago, and refused since", with(func(m *Machine) {
+			m.Outdated, m.Access = true, AccessState{Level: AccessNone, ErrorKind: ErrorLogin, Since: t1}
+		}), TroubleLogin, t1},
 		{"another host key", with(func(m *Machine) { m.HostKey = HostKeyChanged }), TroubleKeyChanged, later},
 		{"no key yet", with(func(m *Machine) { m.CredentialID, m.LastGoodScanAt = "", time.Time{} }), TroubleNotSetUp, good.CreatedAt},
 		{"key not tried", with(func(m *Machine) { m.AccessCheckedAt, m.LastGoodScanAt = time.Time{}, time.Time{} }), TroubleNotSetUp, good.CreatedAt},
@@ -50,6 +54,12 @@ func TestTrouble(t *testing.T) {
 		{"closed port", failed(ErrorUnreachable, "connect: connection refused"), TroubleRefused, t1},
 		{"too slow", failed(ErrorTimeout, "x"), TroubleTimeout, t1},
 		{"unknown", failed("", "x"), TroubleOther, t1},
+		{"off during the scan, and read again since", with(func(m *Machine) {
+			m.LastError, m.Access = "connect: connection refused", AccessState{Level: AccessReduced, Since: t1}
+		}), TroubleRepaired, t1},
+		{"the scan failed after the login", with(func(m *Machine) {
+			m.LastError, m.Access = "x", AccessState{Level: AccessFull, ErrorKind: ErrorOther, Since: t1}
+		}), TroubleOther, t1},
 	} {
 		if got := TroubleOf(tc.m); got != tc.want {
 			t.Errorf("%s: %s, want %s", tc.name, got, tc.want)

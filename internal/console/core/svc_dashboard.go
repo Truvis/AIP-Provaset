@@ -272,13 +272,14 @@ func countFilter(ctx context.Context, r Reader, f SavedFilter) (FindingTotal, er
 // clean decides whether a page may show the green state. Everything that is
 // not known counts against it: a machine that was never scanned, whose last
 // scan failed or is old, that is read less well than before or waits for a
-// host key, whose packages were not all compared with version data, whose
+// host key, whose packages were not all compared with version data, a web server
+// that shows no version, a machine whose
 // release gets no fixes any more or on which something runs since before its
 // update, and content that is stale, missing or not complete.
 func clean(ctx context.Context, r Reader, o Overview, now time.Time) (bool, error) {
 	m := o.Machines
 	if m.Enabled == 0 || m.NeverScanned > 0 || m.LastFailed > 0 || m.HostKeyPending > 0 || m.HostKeyChanged > 0 || m.ReadLess > 0 ||
-		m.NoVersionData > 0 || m.PartVersionData > 0 || m.Unsupported > 0 || m.WaitForRestart > 0 {
+		m.NoVersionData > 0 || m.PartVersionData > 0 || m.UnreadPackages > 0 || m.UndecidedWeb > 0 || m.Unsupported > 0 || m.WaitForRestart > 0 {
 		return false, nil
 	}
 	if !o.Content.Active || o.Content.Info.Stale || o.Content.Refused || len(o.Content.Info.DetectionsSkipped) > 0 {
@@ -292,7 +293,7 @@ func clean(ctx context.Context, r Reader, o Overview, now time.Time) (bool, erro
 	if err != nil || len(oldest.Items) == 0 {
 		return false, err
 	}
-	return now.Sub(oldest.Items[0].LastGoodScanAt) <= FreshDays*24*time.Hour, nil
+	return !Outdated(oldest.Items[0].LastGoodScanAt, now), nil
 }
 
 func (s *DashboardService) Trend(ctx context.Context, p Principal, f SpanFilter, from, to Day) ([]TrendPoint, error) {

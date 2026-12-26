@@ -197,7 +197,9 @@ func (b *builder) access() Section {
 				remark.Lines = append(remark.Lines, words(m.VersionGap).Lines...)
 			}
 		case m.VersionGap != "":
-			remark = words(m.VersionGap)
+			if remark = words(m.VersionGap); m.Kind == core.AccessWeb {
+				level = words("Partial")
+			}
 		}
 		runs := cell(quiet("0"))
 		if c := m.Checks; c != nil && m.State == frozen.Checked {

@@ -511,6 +511,7 @@ type taskPage struct {
 	Late *Note
 	// What to do.
 	Command *Command
+	Note    string // what a person has to know about the command, or why there is none
 	Restart string
 	Setting string // the list with the settings of the flaw
 	// The machines. Rest are folded away.
@@ -614,6 +615,7 @@ func (s *Server) taskRender(w http.ResponseWriter, r *Request, status int, id st
 			c := newCommand(d.Command)
 			page.Command = &c
 		}
+		page.Note = d.CommandNote
 		switch {
 		case t.Kind == core.TaskSetting:
 			page.Setting = "/findings?" + url.Values{"task": {id}, "state": {string(core.FindingOpen)}, "group": {byNothing}}.Encode()

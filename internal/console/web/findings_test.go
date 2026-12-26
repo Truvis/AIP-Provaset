@@ -423,6 +423,38 @@ func TestWordsOfAnEmptyList(t *testing.T) {
 	v.get("/machines?tag=payments&owner=Web").has(t, 200, "No machine matches both filters", "Take off Owner: Web (3)", "With one filter less, some machines match.")
 }
 
+// TestButtonsFollowTheCheck: a page that waits for a check asks for its buttons
+// too. Else "Check again" is missing until somebody loads the page again.
+func TestButtonsFollowTheCheck(t *testing.T) {
+	const button = "Check again<"
+	for page, bar := range map[string]string{
+		"/machines/" + machineOf("web-03"):                  `(?s)<header [^>]*id="title"( data-poll)?[^>]*>(.*?)</header>`,
+		"/findings/" + findingID("CVE-2024-6387", "web-03"): `(?s)<div [^>]*id="stay"( data-poll)?[^>]*>(.*?</div>)`,
+	} {
+		look := func(a answer) (asks, has bool) {
+			m := regexp.MustCompile(bar).FindStringSubmatch(a.Body)
+			if m == nil {
+				t.Fatalf("%s has no such part", page)
+			}
+			return m[1] != "", strings.Contains(m[2], button)
+		}
+		v := visit(t, demo.Options{Pace: 1 << 40}, "j.hale")
+		if asks, has := look(v.get(page)); asks || !has {
+			t.Errorf("%s: asks %v, button %v before the check", page, asks, has)
+		}
+		v.post(page+"/check", nil)
+		if asks, has := look(v.get(page)); !asks || has {
+			t.Errorf("%s: the buttons do not wait for the check", page)
+		}
+		v = visit(t, demo.Options{Pace: time.Millisecond}, "j.hale")
+		v.post(page+"/check", nil)
+		time.Sleep(20 * time.Millisecond)
+		if asks, has := look(v.send("GET", page, nil, map[string]string{"Provaset-Live": "1"})); asks || !has {
+			t.Errorf("%s: no button after the check", page)
+		}
+	}
+}
+
 func TestMessageBesideWork(t *testing.T) {
 	w := &Working{Running: true, Href: "/scans/x"}
 	if f := beside(&Flash{Lead: "The key is trusted.", Href: "/scans/x", Link: "Open the scan"}, w); f == nil || f.Href != "" || f.Lead == "" {

@@ -120,7 +120,11 @@ func (w *World) outline(d core.ReportDefinition, owner string, one bool) *core.R
 			accepted++
 		case core.FindingOpen:
 			out.Open++
-			out.NotReviewed += btoi(!x.Reviewed)
+			if x.Origin == core.OriginFeed {
+				out.FromVersionData++
+			} else {
+				out.NotReviewed += btoi(!x.Reviewed)
+			}
 			out.KnownExploited += btoi(x.KEV && x.Shown() == model.VerdictExposed)
 			if x.Shown() == model.VerdictExposed {
 				out.Exposed++

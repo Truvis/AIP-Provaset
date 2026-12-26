@@ -26,31 +26,38 @@ var _ core.Auth = (*Auth)(nil)
 // asks the same questions of the store as a known one.
 const nobodyID = "nobody"
 
-// passwordKeys are the counters of an attempt on an account. trusted says
-// whether the user has signed in from this address before.
-func (b *base) passwordKeys(account, address string, trusted bool) []key {
-	keys := []key{makeKey(passwordPair, account, addressKey(address)), makeKey(passwordAddress, addressKey(address))}
-	if !trusted {
-		keys = append(keys, makeKey(passwordAccount, account))
+// beginPassword counts an attempt on a password, or refuses it. userID is
+// nobodyID for a name that does not exist. keys are the counters that it has to
+// wait for.
+//
+// own names something that only this user has: the mark of a browser in which he
+// has signed in, or his session. Such an attempt waits for its own failures alone.
+// Anybody else waits for three counters: the account at this address, the address,
+// and the account. Of these, the last two do not hold for an address from which
+// the user has signed in before. Its failures count there all the same.
+func (b *base) beginPassword(ctx context.Context, account, userID, address, own string) (*attempt, []key, error) {
+	if own != "" {
+		keys := []key{makeKey(passwordPair, account, "own", own)}
+		a, err := b.throttle.begin(keys...)
+		return a, keys, err
 	}
-	return keys
-}
-
-// beginPassword counts an attempt on a password. userID is nobodyID for a name
-// that does not exist.
-func (b *base) beginPassword(ctx context.Context, account, userID, address string) (*attempt, []key, error) {
-	// The account alone is slowed down only when somebody fails from many
-	// addresses. That is the only case in which it matters whether the user
-	// has been here before, and the question costs a query.
+	keys := []key{makeKey(passwordPair, account, addressKey(address))}
+	shared := []key{makeKey(passwordAddress, addressKey(address)), makeKey(passwordAccount, account)}
+	// Whether the user has been here before matters only while one of the two is
+	// waiting, and the question costs a query.
 	trusted := false
-	if b.throttle.waiting(makeKey(passwordAccount, account)) > 0 {
+	if b.throttle.waiting(shared...) > 0 {
 		var err error
 		if trusted, err = b.signedInFrom(ctx, userID, address); err != nil {
 			return nil, nil, err
 		}
 	}
-	keys := b.passwordKeys(account, address, trusted)
-	a, err := b.throttle.begin(keys...)
+	if !trusted {
+		keys = append(keys, shared...)
+		a, err := b.throttle.begin(keys...)
+		return a, keys, err
+	}
+	a, err := b.throttle.beginAlso(keys, shared[:1])
 	return a, keys, err
 }
 
@@ -94,7 +101,11 @@ func (a *Auth) Login(ctx context.Context, name, password string, c core.Client) 
 	if known {
 		stored, userID = u.PasswordHash, u.ID
 	}
-	try, keys, err := a.beginPassword(ctx, core.UserNameKey(name), userID, c.Address)
+	browser := ""
+	if known {
+		browser = a.knownBrowser(u.ID, c.Browser)
+	}
+	try, keys, err := a.beginPassword(ctx, core.UserNameKey(name), userID, c.Address, browser)
 	if err != nil {
 		return core.SignIn{}, err
 	}
@@ -183,7 +194,11 @@ func (b *base) signIn(ctx context.Context, u core.UserAuth, c core.Client, pendi
 		return core.SignIn{}, err
 	}
 	u.LastLoginAt = now
-	return core.SignIn{Value: value, ExpiresAt: s.ExpiresAt, Principal: b.principal(u.User, s, c.Address)}, nil
+	in := core.SignIn{Value: value, ExpiresAt: s.ExpiresAt, Principal: b.principal(u.User, s, c.Address)}
+	if !pending {
+		in.Browser = b.markBrowser(u.ID, c.Browser)
+	}
+	return in, nil
 }
 
 // LoginCode finishes a login with a one-time code or a recovery code.
@@ -310,7 +325,9 @@ func orNil(yes bool, err error) error {
 // slowed down like a login, so a stolen session cannot be used to find the
 // password.
 func (a *Auth) checkOwn(ctx context.Context, p core.Principal, u core.UserAuth, field, password string) error {
-	try, keys, err := a.beginPassword(ctx, core.UserNameKey(u.Name), u.ID, p.Address)
+	// Whoever has the session has signed in. Others who fail at the same address
+	// or with this name do not hold him up.
+	try, keys, err := a.beginPassword(ctx, core.UserNameKey(u.Name), u.ID, p.Address, string(p.SessionHash[:]))
 	if err != nil {
 		return err
 	}

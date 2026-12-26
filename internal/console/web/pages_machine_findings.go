@@ -43,6 +43,7 @@ type machineFindings struct {
 type machineCommandRow struct {
 	Name    string
 	Command Command
+	Note    string // what a person has to know about it
 }
 
 func (s *Server) machineFindingsShow(w http.ResponseWriter, r *Request) error {
@@ -105,7 +106,10 @@ func (s *Server) machineFindings(r *Request, page *machinePage) (*machineFinding
 			packages[g.Fix.Package] = true
 		}
 	}
-	out.Title = count(n, "open finding", "open findings")
+	out.Title = count(page.Numbers.Findings, "open finding", "open findings")
+	if k := page.Numbers.Accepted; k > 0 {
+		out.Title += plural(k, " and 1 under an exception", " and %s under exceptions")
+	}
 	if len(packages) > 0 {
 		out.Title += " in " + count(len(packages), "package", "packages")
 	}
@@ -145,10 +149,17 @@ func (s *Server) nothingOpen(ctx context.Context, r *Request, page *machinePage)
 	last, err := s.opts.Services.Scans.OfMachine(ctx, r.Principal, m.ID, core.Page{Limit: 1})
 	if err == nil && len(last.Items) > 0 && last.Items[0].Target.State == core.TargetCompleted {
 		t := last.Items[0]
-		out.Text = "The last scan checked " + count(t.Target.Evaluated, "detection", "detections") + " here, " + moment(r.Now, t.Target.FinishedAt) + " UTC, with detection content " + num(t.Scan.ContentVersion) + ". A flaw that has no detection is not found."
+		looked := "The last scan checked " + count(t.Target.Evaluated, "detection", "detections") + " here, "
+		if t.Target.Evaluated == 0 {
+			looked = "No detection got an answer from the last scan, "
+		}
+		out.Text = looked + moment(r.Now, t.Target.FinishedAt) + " UTC, with detection content " + num(t.Scan.ContentVersion) + ". A flaw that has no detection is not found."
 	}
 	if page.Trouble != core.TroubleNone || m.VersionState.Open() {
 		out.Head = "Nothing is open where we looked"
+		if m.VersionState == core.VersionUndecided || m.VersionState == core.VersionUnread {
+			out.Head = "An empty list says nothing here"
+		}
 	}
 	return out
 }
@@ -167,8 +178,8 @@ func (s *Server) machineCommands(ctx context.Context, r *Request, updates []core
 		if err != nil {
 			return err
 		}
-		if c := core.UpdateCommand(g.Fix.Ecosystem, g.Fix.Distro, g.Fix.Release, names); c != "" {
-			out.Commands = append(out.Commands, machineCommandRow{core.Visible(g.Fix.Package, 80), newCommand(c)})
+		if c, note := core.UpdateOf(g.Fix.Fix, names); c != "" {
+			out.Commands = append(out.Commands, machineCommandRow{core.Visible(g.Fix.Package, 80), newCommand(c), note})
 		}
 	}
 	switch rest := all - len(out.Commands); {

@@ -65,6 +65,9 @@ type Machine struct {
 	LastScanAt     time.Time `json:"last_scan_at,omitzero"`
 	LastGoodScanAt time.Time `json:"last_good_scan_at,omitzero"`
 	LastError      string    `json:"last_error,omitempty"`
+	// Outdated is true when the last good scan is more than FreshDays ago. The
+	// machine then counts as not checked. The store sets it from its clock.
+	Outdated bool `json:"outdated,omitempty"`
 	// OS is what the last good scan found, for example "Debian GNU/Linux 12".
 	OS string `json:"os,omitempty"`
 	// VersionState says how far the version data covers the machine, after
@@ -543,7 +546,12 @@ type MachineHealth struct {
 	// in the last one and in one of the others.
 	NoVersionData   int `json:"no_version_data"`
 	PartVersionData int `json:"part_version_data"`
-	Unsupported     int `json:"unsupported"`
+	// UnreadPackages counts machines whose list of packages or release could
+	// not be read, UndecidedWeb web addresses whose server did not show every
+	// detection a version.
+	UnreadPackages int `json:"unread_packages"`
+	UndecidedWeb   int `json:"undecided_web"`
+	Unsupported    int `json:"unsupported"`
 	// WaitForRestart counts machines on which something runs since before an
 	// update.
 	WaitForRestart int `json:"wait_for_restart"`
@@ -576,5 +584,5 @@ func CheckMachineDetails(importance *Importance, internet *Reach, owner *string)
 // VersionText says in one sentence what the version data leaves open on the
 // machine, "" when nothing.
 func (m Machine) VersionText() string {
-	return VersionCheck{State: m.VersionState, EndOfSupport: m.EndOfSupport, Platform: m.OS}.Text()
+	return VersionCheck{State: m.VersionState, EndOfSupport: m.EndOfSupport, Platform: m.OS, Web: m.Kind == AccessWeb}.Text()
 }

@@ -416,7 +416,11 @@ func (c *collector) coverage() error {
 	gaps := map[[2]string]int{}
 	for _, m := range c.doc.MachineList[:c.inScope] {
 		if m.State == frozen.Checked && m.VersionGap != "" {
-			gaps[[2]string{m.OS, m.VersionGap}]++
+			os := m.OS
+			if m.Kind == core.AccessWeb {
+				os = "Web address"
+			}
+			gaps[[2]string{os, m.VersionGap}]++
 		}
 	}
 	for gap, n := range gaps {

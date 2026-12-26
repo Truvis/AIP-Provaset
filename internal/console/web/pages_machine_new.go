@@ -704,7 +704,7 @@ func (s *Server) stepAccess(r *Request, m core.Machine) (*accessStep, error) {
 }
 
 func runningAccess(m core.Machine, name string, scan core.Scan, phase core.ScanPhase) *accessStep {
-	x := &accessStep{State: "running", Work: &Work{ID: "state", Running: true, Lead: "Reading " + name, Text: "Started " + scan.CreatedAt.UTC().Format("15:04") + " UTC. Usually done in a few seconds",
+	x := &accessStep{State: "running", Work: &Work{ID: "state", Running: true, Lead: "Reading " + name, Text: "Started " + scan.CreatedAt.UTC().Format("15:04") + " UTC. Usually done in less than a minute",
 		Total: 5, Label: "Access check", Reload: wizardHref(m.ID, stepAccess)}}
 	first := []string{"Connect", "Compare the host key with the approved one", "Log in as " + core.Visible(m.Account(), 60)}
 	past := []string{"Connected", "The host key is the approved one", "Logged in as " + core.Visible(m.Account(), 60) + " with the key " + core.Visible(m.CredentialName, 60)}
@@ -817,7 +817,7 @@ func (s *Server) machineDone(w http.ResponseWriter, r *Request, m core.Machine) 
 	if err != nil {
 		return err
 	}
-	page.Open = open[m.ID].Findings
+	page.Open = openIn(open[m.ID])
 	if err := s.firstAnswer(ctx, r, page, open[m.ID]); err != nil {
 		return err
 	}
@@ -833,7 +833,11 @@ func (s *Server) machineDone(w http.ResponseWriter, r *Request, m core.Machine) 
 		if m.Versions != nil && m.Versions.Packages > 0 {
 			page.Compared = append(page.Compared, Pair{Name: "Packages", Text: num(m.Versions.Packages)})
 		}
-		page.Compared = append(page.Compared, Pair{Name: "Detections", Text: num(x.Target.Evaluated)}, Pair{Name: "Content", Text: num(x.Scan.ContentVersion)})
+		checked := Pair{Name: "Detections", Text: num(x.Target.Evaluated)}
+		if x.Target.Evaluated == 0 {
+			checked.Text, checked.Late = "None got an answer", true
+		}
+		page.Compared = append(page.Compared, checked, Pair{Name: "Content", Text: num(x.Scan.ContentVersion)})
 	}
 	next, err := services.Machines.NextScans(ctx, p, m.ID)
 	if err != nil {
@@ -851,7 +855,7 @@ func (s *Server) machineDone(w http.ResponseWriter, r *Request, m core.Machine) 
 
 // answer says in one or two sentences what the first scan has found.
 func (s *Server) firstAnswer(ctx context.Context, r *Request, page *machineDonePage, g core.MachineGroup) error {
-	m := page.Machine
+	m, open := page.Machine, openIn(g)
 	worst, gap := worstOf(g), m.VersionText()
 	if m.Versions != nil {
 		gap = m.Versions.Text()
@@ -868,7 +872,7 @@ func (s *Server) firstAnswer(ctx context.Context, r *Request, page *machineDoneP
 	if worst != "" && worst != model.VerdictExposed && worst != core.ExposedByVersion {
 		page.Tone = "u"
 	}
-	fixes, err := s.opts.Services.Findings.Fixes(ctx, r.Principal, core.FindingFilter{States: listStates(), Machines: []string{m.ID}, FixKinds: []core.FixKind{core.FixUpdate}}, core.Page{Limit: core.MaxPageSize})
+	fixes, err := s.opts.Services.Findings.Fixes(ctx, r.Principal, core.FindingFilter{States: []core.FindingState{core.FindingOpen}, Machines: []string{m.ID}, FixKinds: []core.FixKind{core.FixUpdate}}, core.Page{Limit: core.MaxPageSize})
 	if err != nil {
 		return err
 	}
@@ -879,12 +883,15 @@ func (s *Server) firstAnswer(ctx context.Context, r *Request, page *machineDoneP
 	updates := ""
 	switch n := len(fixes.Items); {
 	case n == 0:
-	case closes == g.Findings && g.Findings == 1:
+	case closes == open && open == 1:
 		updates = " 1 update closes it."
-	case closes == g.Findings:
-		updates = " " + plural(n, "1 update closes", "%s updates close") + " all " + num(g.Findings) + "."
+	case closes == open:
+		updates = " " + plural(n, "1 update closes", "%s updates close") + " all " + num(open) + "."
 	default:
 		updates = " " + plural(n, "1 update closes", "%s updates close") + " " + num(closes) + " of them."
+	}
+	if k := g.Findings - open; k > 0 && open > 0 {
+		updates += " " + plural(k, "1 more is under an exception.", "%s more are under exceptions.")
 	}
 	exposed, version := g.Verdicts[model.VerdictExposed], g.Verdicts[core.ExposedByVersion]
 	switch worst {
@@ -894,6 +901,9 @@ func (s *Server) firstAnswer(ctx context.Context, r *Request, page *machineDoneP
 		if gap != "" { // no green mark for a machine that was compared in part
 			page.Shown, page.Tone, page.Lead = "", "u", "Nothing is open in what could be compared"
 			page.Answer = ""
+			if m.VersionState == core.VersionUndecided {
+				page.Lead = "Not decided"
+			}
 		}
 		if g.Findings > 0 {
 			page.Answer = plural(g.Findings, "1 finding is open, and an exception covers it.", "%s findings are open, and exceptions cover all of them.")
@@ -904,13 +914,13 @@ func (s *Server) firstAnswer(ctx context.Context, r *Request, page *machineDoneP
 		if err != nil {
 			return err
 		}
-		if g.Findings == 1 {
+		if open == 1 {
 			page.Answer = "1 finding is open."
 			if known.N > 0 {
 				page.Answer = "1 finding is open, on a flaw that attackers are known to use."
 			}
 		} else {
-			page.Answer = num(exposed) + " of " + num(g.Findings) + " open findings " + map[bool]string{true: "is", false: "are"}[exposed == 1] + " exposed"
+			page.Answer = num(exposed) + " of " + num(open) + " open findings " + map[bool]string{true: "is", false: "are"}[exposed == 1] + " exposed"
 			if known.N > 0 {
 				page.Answer += ", " + num(known.N) + " on " + map[bool]string{true: "a flaw", false: "flaws"}[known.N == 1] + " that attackers are known to use"
 			}
@@ -924,7 +934,7 @@ func (s *Server) firstAnswer(ctx context.Context, r *Request, page *machineDoneP
 		page.Lead, page.Answer = "Potential", "The web server names a version with a known flaw. Only a login can show whether it is fixed."
 	default:
 		page.Lead = core.VerdictLabel(worst)
-		page.Answer = plural(g.Findings, "1 finding is open.", "%s findings are open.") + updates
+		page.Answer = plural(open, "1 finding is open.", "%s findings are open.") + updates
 	}
 	return nil
 }

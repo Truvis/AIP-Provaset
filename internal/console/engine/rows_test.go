@@ -115,6 +115,42 @@ func TestWhyNoUpdateEndsIt(t *testing.T) {
 	if fix := core.FixOf(f, false); f.Verdict != model.VerdictVersionUnknown || fix.Kind != core.FixRestart {
 		t.Errorf("an old program: %s, for %s %q", fix.Kind, f.Verdict, f.Notes)
 	}
+
+	// The sentence about a package that was kept from an older release.
+	if !core.OfOlderRelease(&model.Finding{Notes: []string{"coreutils 9.1-1 is from Debian 12" + rows.KeptNote}}) || core.OfOlderRelease(&model.Finding{Notes: []string{"another sentence"}}) || core.OfOlderRelease(nil) {
+		t.Error("a package of an older release is not recognised")
+	}
+
+	// The package was removed, and its program goes on, also where the account is
+	// not told from which file.
+	for name, exe := range map[string]string{"told": "/usr/sbin/sshd", "not told": ""} {
+		i := model.Instance{Start: model.StartProcess, Name: "sshd", Running: &yes, Exe: exe}
+		if exe != "" {
+			i.Replaced = &yes
+		}
+		facts := &model.Facts{OS: &model.OSFact{ID: "debian", VersionID: "12"}, Pkg: map[string]model.PkgFact{"base-files": {Version: "12", Manager: model.ManagerDpkg}}, Instances: map[string][]model.Instance{"sshd": {i}}}
+		f, err := eval.EvaluateContext(bg, det, facts, eval.Options{})
+		no(t, err)
+		if fix := core.FixOf(f, false); f.Verdict != model.VerdictVersionUnknown || fix.Kind != core.FixStop {
+			t.Errorf("%s: a program without its package: %s, for %s %q", name, fix.Kind, f.Verdict, f.Notes)
+		}
+		if got := oldPrograms([]*model.Detection{det}, facts); !slices.Equal(got, []core.OldProgram{{Name: "sshd", Removed: true}}) {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+
+	// Nobody can say what is installed. That is no other build.
+	for name, facts := range map[string]*model.Facts{
+		"packages": {OS: &model.OSFact{ID: "debian", VersionID: "12"}, Unknown: []model.UnknownFact{{Path: model.UnknownPkg, Reason: "permission denied"}}},
+		"release":  {Pkg: map[string]model.PkgFact{"openssh-server": {Version: "1:9.2p1-2+deb12u2", Manager: model.ManagerDpkg, Source: "openssh"}}, Unknown: []model.UnknownFact{{Path: model.UnknownOS, Reason: "no file"}}},
+	} {
+		f, err := eval.EvaluateContext(bg, det, facts, eval.Options{})
+		no(t, err)
+		why, _ := core.WhyUnfixedOf(core.Finding{Fix: core.FixOf(f, false), Verdict: f.Verdict})
+		if fix := core.FixOf(f, false); f.Verdict != model.VerdictVersionUnknown || fix.Kind != core.FixUnread || why != core.UnfixedUnread {
+			t.Errorf("without the %s: %s, for %s %q", name, fix.Kind, f.Verdict, f.Notes)
+		}
+	}
 }
 
 // TestOldPrograms: a program that runs since before its update is kept with the
@@ -128,11 +164,11 @@ func TestOldPrograms(t *testing.T) {
 		}}
 	}
 	want := []core.OldProgram{{Name: core.KernelProgram, Unit: "6.1.0-13-amd64"}, {Name: "nginx"}, {Name: "sshd", Unit: "ssh.service"}}
-	if got := oldPrograms(facts(&yes)); !slices.Equal(got, want) {
+	if got := oldPrograms(nil, facts(&yes)); !slices.Equal(got, want) {
 		t.Errorf("%+v", got)
 	}
 	for name, f := range map[string]*model.Facts{"nothing": nil, "no facts": {}, "nothing is old": facts(&no1), "nobody knows": facts(nil)} {
-		if got := oldPrograms(f); len(got) != 0 {
+		if got := oldPrograms(nil, f); len(got) != 0 {
 			t.Errorf("%s: %+v", name, got)
 		}
 	}

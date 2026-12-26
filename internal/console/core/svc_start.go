@@ -56,6 +56,7 @@ type run struct {
 	status ContentStatus
 
 	machines []BoardMachine
+	paused   []BoardMachine // those that nobody scans. The numbers have their findings
 	asked    bool
 	blocks   []BlockID // those of the page
 	cells    map[GroupBy][]GroupCell
@@ -220,18 +221,24 @@ func (r *run) boardMachines(ctx context.Context, rd Reader) ([]BoardMachine, err
 	if len(r.base.Owners) == 1 {
 		owner = r.base.Owners[0]
 	}
-	list, err := rd.BoardMachines(ctx, tag, owner)
+	list, err := rd.BoardMachines(ctx, tag, owner, false)
+	if err != nil {
+		return nil, err
+	}
+	paused, err := rd.BoardMachines(ctx, tag, owner, true)
 	if err != nil {
 		return nil, err
 	}
 	if len(r.base.Machines) > 0 || len(r.base.Owners) > 1 {
-		list = slices.DeleteFunc(list, func(m BoardMachine) bool {
+		other := func(m BoardMachine) bool {
 			if len(r.base.Machines) > 0 {
 				return !slices.Contains(r.base.Machines, m.Machine.ID)
 			}
 			return !slices.ContainsFunc(r.base.Owners, func(o string) bool { return strings.EqualFold(o, m.Owner) })
-		})
+		}
+		list, paused = slices.DeleteFunc(list, other), slices.DeleteFunc(paused, other)
 	}
+	r.paused = paused
 	r.machines, r.asked, r.places = list, true, map[string]bool{}
 	for _, m := range list {
 		r.places[m.Machine.ID] = true
@@ -377,7 +384,7 @@ func (r *run) answer(ctx context.Context, rd Reader) (*AnswerBlock, error) {
 	if err != nil {
 		return nil, err
 	}
-	a := &AnswerBlock{Machines: len(machines), ContentStale: !r.status.Active || r.status.Info.Stale || r.status.Refused}
+	a := &AnswerBlock{Machines: len(machines), Paused: len(r.paused), ContentStale: !r.status.Active || r.status.Info.Stale || r.status.Refused}
 	for _, m := range machines {
 		switch {
 		case !m.Checked:
@@ -386,6 +393,11 @@ func (r *run) answer(ctx context.Context, rd Reader) (*AnswerBlock, error) {
 			}
 		case m.Uncovered:
 			a.Uncovered++
+		}
+	}
+	for _, m := range r.paused {
+		if m.Exposed+m.ExposedUsed > 0 {
+			a.ExposedNotChecked++
 		}
 	}
 	flaws, err := rd.GroupCells(ctx, usedNow(r.base), ByDetection, ByMachine)
@@ -413,6 +425,11 @@ func (r *run) answer(ctx context.Context, rd Reader) (*AnswerBlock, error) {
 			a.UsedNotChecked++
 		}
 	}
+	for _, m := range r.paused {
+		if worst[m.Machine.ID] > 0 {
+			a.UsedNotChecked++
+		}
+	}
 	for _, w := range worst {
 		switch w {
 		case 3:
@@ -430,10 +447,10 @@ func (r *run) answer(ctx context.Context, rd Reader) (*AnswerBlock, error) {
 		if err != nil {
 			return nil, err
 		}
-		fresh = len(oldest.Items) > 0 && r.now.Sub(oldest.Items[0].LastGoodScanAt) <= FreshDays*24*time.Hour
+		fresh = len(oldest.Items) > 0 && !oldest.Items[0].LastGoodScanAt.IsZero() && !Outdated(oldest.Items[0].LastGoodScanAt, r.now)
 	}
 	switch {
-	case a.Machines == 0:
+	case a.Machines == 0 && n.Findings == 0:
 		a.Case = AnswerNoMachine
 	case a.UsedProven+a.UsedVersion+a.UsedUndecided > 0:
 		a.Case = AnswerAttacked
@@ -443,9 +460,9 @@ func (r *run) answer(ctx context.Context, rd Reader) (*AnswerBlock, error) {
 		a.Case = AnswerByVersion
 	case n.Findings > n.Verdicts[model.VerdictAffectedNotExposed]:
 		a.Case = AnswerUndecided
-	case a.NotChecked == a.Machines:
+	case a.Machines > 0 && !slices.ContainsFunc(machines, func(m BoardMachine) bool { return m.Read }):
 		a.Case = AnswerNotScanned
-	case a.NotChecked > 0 || a.Uncovered > 0 || a.ContentStale || !fresh || len(r.status.Info.DetectionsSkipped) > 0 || n.Findings > 0:
+	case a.Machines == 0 || a.NotChecked > 0 || a.Uncovered > 0 || a.ContentStale || !fresh || len(r.status.Info.DetectionsSkipped) > 0 || n.Findings > 0:
 		a.Case = AnswerGaps
 	default:
 		a.Case = AnswerClean
@@ -462,9 +479,14 @@ func (r *run) figures(ctx context.Context, rd Reader) (*FiguresBlock, error) {
 	if err != nil {
 		return nil, err
 	}
-	f := &FiguresBlock{ByVersion: n.ByVersion, Late: n.Late, Machines: len(machines)}
+	f := &FiguresBlock{ByVersion: n.ByVersion, Late: n.Late, Machines: len(machines), Paused: len(r.paused)}
 	f.Exposed.Now, f.Used.Now = n.Exposed, n.Used
 	for _, m := range machines {
+		if !m.Checked {
+			f.NotChecked.Now++
+		}
+	}
+	for _, m := range slices.Concat(machines, r.paused) {
 		if m.Exposed+m.ExposedUsed > 0 {
 			f.ExposedMachines++
 		}
@@ -473,9 +495,6 @@ func (r *run) figures(ctx context.Context, rd Reader) (*FiguresBlock, error) {
 		}
 		if m.ExposedUsed+m.VersionUsed > 0 {
 			f.UsedMachines++
-		}
-		if !m.Checked {
-			f.NotChecked.Now++
 		}
 	}
 	late := r.base
@@ -532,6 +551,8 @@ func (r *run) attacks(ctx context.Context, rd Reader) (*AttacksBlock, error) {
 		if !m.Checked {
 			summary.NotChecked++
 		}
+	}
+	for _, m := range slices.Concat(board, r.paused) {
 		if m.ExposedUsed+m.VersionUsed > 0 {
 			summary.ExposedMachines++
 		}
@@ -669,7 +690,7 @@ func (r *run) install(ctx context.Context, rd Reader) (*InstallBlock, error) {
 				return nil, err
 			}
 			row.Installed = installed
-			row.Command = UpdateCommand(g.Ecosystem, g.Distro, g.Release, installed)
+			row.Command, row.CommandNote = UpdateOf(g.Fix, installed)
 		}
 		if i := slices.IndexFunc(open, func(t Task) bool { return t.FixKey == g.Key && t.State.Open() }); i >= 0 {
 			ref := open[i].Ref()

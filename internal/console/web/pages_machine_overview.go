@@ -437,6 +437,10 @@ func machineLayers(page *machinePage, updates []core.Group, access core.AccessRe
 		}
 	case m.VersionState == core.VersionNone:
 		system.Tone, system.End, system.Late, system.Sub = "u", "Not compared", true, "no version data for it"
+	case m.VersionState == core.VersionUnread:
+		system.Tone, system.End, system.Late, system.Sub = "u", "Not compared", true, "the packages or the release could not be read"
+	case m.VersionState == core.VersionUndecided:
+		system.Tone, system.End, system.Late, system.Sub = "u", "Not decided", true, "the server shows no version"
 	case m.VersionState == "":
 		system.End = ""
 	}
@@ -459,6 +463,10 @@ func machineLayers(page *machinePage, updates []core.Group, access core.AccessRe
 		head = plural(n, "1 package", "%s packages") + " with findings, nothing proven"
 	case page.Numbers.Findings > 0:
 		head = count(page.Numbers.Findings, "finding", "findings") + ", nothing proven"
+	case excepted(page.Numbers) > 0:
+		head = "Nothing open but what an exception covers"
+	case m.VersionState == core.VersionUndecided || m.VersionState == core.VersionUnread:
+		head = "Nothing could be compared"
 	default:
 		head = "Nothing open in what was read"
 	}
@@ -489,8 +497,11 @@ func (s *Server) machineDo(ctx context.Context, r *Request, page *machinePage, u
 	case n.Findings == 0:
 		out.Head = "Nothing open in what was read"
 		out.Nothing = "The last scan found no flaw that the detection content knows. A flaw that has no detection is not found."
-		if n.Accepted > 0 {
-			out.Nothing = plural(n.Accepted, "1 finding is open, and an exception covers it.", "%s findings are open, and exceptions cover all of them.")
+		if m.VersionState == core.VersionUndecided || m.VersionState == core.VersionUnread {
+			out.Head, out.Nothing = "Nothing could be compared", "An empty list says nothing about this machine."
+		}
+		if k := excepted(n); k > 0 {
+			out.Nothing = plural(k, "1 finding is open, and an exception covers it.", "%s findings are open, and exceptions cover all of them.")
 		}
 	case len(real) == 0:
 		out.Head = "Nothing to install"
@@ -508,6 +519,9 @@ func (s *Server) machineDo(ctx context.Context, r *Request, page *machinePage, u
 		if n.Used > 0 {
 			out.Say += ", " + num(n.Used) + " with a flaw that attackers use"
 		}
+		if k := excepted(n); k > 0 {
+			out.Nothing = plural(k, "1 more is under an exception.", "%s more are under exceptions.")
+		}
 	}
 	if len(real) == 0 || m.Kind == core.AccessWeb {
 		return out, nil
@@ -518,13 +532,17 @@ func (s *Server) machineDo(ctx context.Context, r *Request, page *machinePage, u
 	}
 	var packages []string
 	var fix core.Fix
-	with := 0
+	with, kernel := 0, false
 	for _, g := range real[:min(len(real), overviewCommands)] {
 		names, err := s.installedFor(ctx, r, g)
 		if err != nil {
 			return out, err
 		}
 		if len(names) == 0 {
+			continue
+		}
+		if names = core.ToUpgrade(g.Fix.Fix, names); len(names) == 0 {
+			kernel = true
 			continue
 		}
 		with, fix = with+1, g.Fix.Fix
@@ -538,6 +556,9 @@ func (s *Server) machineDo(ctx context.Context, r *Request, page *machinePage, u
 		x := newCommand(c)
 		if out.Command = &x; with < len(real) {
 			out.Some = plural(with, "The command has the most urgent update.", "The command has the %s most urgent updates.") + " All of them stand under Findings."
+		}
+		if kernel {
+			out.Some = strings.TrimSpace(out.Some + " A kernel needs a command of its own, which stands there too.")
 		}
 	}
 	return out, nil

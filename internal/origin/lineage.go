@@ -45,6 +45,9 @@ type reach struct {
 	// below is the highest series of a sighting that is lower than that of the
 	// build.
 	below []int
+	// went is true when the line had the same version of the software in a later
+	// revision.
+	went bool
 }
 
 // follows reports whether a build is known to come after a fix that was made on
@@ -61,7 +64,10 @@ type reach struct {
 //     the build at or after the fix and not after the build;
 //   - the line had a series between the two, so that of the build began later;
 //   - the fix came with the first version of an upstream series. All later series
-//     branch off after it.
+//     branch off after it;
+//   - the build has the number that Debian gives to an upload of a new version by
+//     somebody else than its maintainer, such as 5.4.1-0.2, and the line had
+//     5.4.1-1 after it. Nobody else counts like that.
 func (w World) follows(p Package, bound string) bool {
 	r := w.reachOf(p)
 	fix := upstreamNumbers(p.Ecosystem, bound)
@@ -76,8 +82,12 @@ func (w World) follows(p Package, bound string) bool {
 		return true // software with such versions has one series, with few exceptions: 9.6p1, 10.2p1
 	}
 	scheme := p.Ecosystem.Scheme()
-	return r.top != "" && atMost(scheme, bound, r.top) || at(fix, n-1) == 0 && firstRevision(p.Ecosystem, bound)
+	return r.top != "" && atMost(scheme, bound, r.top) || at(fix, n-1) == 0 && firstRevision(p.Ecosystem, bound) ||
+		r.went && w.Distro == "debian" && nonMaintainer.MatchString(p.compared())
 }
+
+// nonMaintainer matches 5.4.1-0.2, with or without the mark of a new build.
+var nonMaintainer = regexp.MustCompile(`-0\.[1-9][0-9]*(\+b[0-9]+)?$`)
 
 func (w World) reachOf(p Package) reach {
 	v := WithoutBackport(rebuilt.ReplaceAllString(p.compared(), ""))
@@ -100,6 +110,9 @@ func (w World) reachOf(p Package) reach {
 		}
 		if len(r.upstream) == 0 || len(s.upstream) == 0 || s.epoch != r.epoch {
 			continue
+		}
+		if !s.marked && !r.went && software(p.Ecosystem, s.version) == software(p.Ecosystem, v) && less(scheme, v, s.version) {
+			r.went = true
 		}
 		n := max(len(s.upstream), len(r.upstream))
 		switch c := compareSeries(s.upstream, r.upstream, n); {
@@ -318,6 +331,29 @@ func leftOver(p Package, here Claim, others []Claim) int {
 		return slices.IndexFunc(others, func(c Claim) bool { return t.minor != "" && c.Release.Name == t.major+"."+t.minor })
 	}
 	return slices.IndexFunc(others, func(c Claim) bool { return olderHas(p, here.Release, c.Release) })
+}
+
+// kept returns the claim of an older release that a deb is from and that says "not
+// affected", -1 without one. The release of the host has another version, and the
+// older one has published exactly this build, so its rows are the ones about it.
+func (w World) kept(p Package, here Claim, others []Claim) int {
+	if p.Ecosystem != model.EcosystemDeb {
+		return -1
+	}
+	return slices.IndexFunc(others, func(c Claim) bool {
+		return c.State == Clean && olderHas(p, here.Release, c.Release) && (c.Bound == "" || w.Holds(p, c, w.Origin(p, c.Release.Name, c.Release)))
+	})
+}
+
+// keptFrom names the newest older release that a build is from. See olderHas.
+func (w World) keptFrom(p Package, here Release) string {
+	from := ""
+	for _, r := range w.Releases {
+		if olderHas(p, here, r) && (from == "" || Later(r.Name, from)) {
+			from = r.Name
+		}
+	}
+	return from
 }
 
 // olderHas reports whether a build is from an older release: that one has it, and

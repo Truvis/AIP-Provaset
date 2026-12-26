@@ -121,9 +121,9 @@ type Origin struct {
 	// guess is true for an Own build of which only this is known: it is not
 	// above the version that the release has.
 	guess bool
-	// leftover is true for an Own build that an older release has published, and
-	// this one, as far as it is known, has not.
-	leftover bool
+	// kept is the older release that has published an Own or Open build, when this
+	// one, as far as it is known, has not. "" for every other build.
+	kept string
 	// Vendor is true for a Foreign build whose builder is another one than the
 	// distribution. It mostly is the software as it was published, without the
 	// fixes that a distribution takes back to an older version.
@@ -131,6 +131,10 @@ type Origin struct {
 	// backport is true for a build from the backports archive of the release.
 	backport bool
 }
+
+// Kept is the older release that has published the build, when the one that it is
+// seen from has not: the machine was upgraded and kept it. "" for every other build.
+func (o Origin) Kept() string { return o.kept }
 
 // State is what rows say about a build.
 type State uint8
@@ -178,7 +182,9 @@ type Answer struct {
 // and for one that nobody can place. A build that is known to be from a newer
 // release, or that is newer than the whole release, can have a fix that the
 // release has under a higher number or not at all. Then the rows of the release
-// that it is from decide.
+// that it is from decide. So do those of an older release that has published this
+// very version, on a machine that was upgraded half-way: a flaw can be younger
+// than the build.
 func (w World) Judge(p Package, release string, here Claim, others []Claim) Answer {
 	if here.State == Undetermined {
 		return Answer{State: Undetermined, By: -1}
@@ -192,12 +198,17 @@ func (w World) Judge(p Package, release string, here Claim, others []Claim) Answ
 	if here.State == Clean && (w.Holds(p, here, o) || o.Kind == Open && closest(p, here, others) || w.fromUpstream(p, here, all)) {
 		return Answer{State: Clean, By: -1}
 	}
-	if here.State == Clean && here.Bound == "" && o.leftover {
+	if here.State == Clean && here.Bound == "" && o.kept != "" {
 		i := leftOver(p, here, others)
 		if i < 0 || others[i].State == Clean {
 			return Answer{State: Clean, By: -1}
 		}
 		return Answer{State: others[i].State, By: i, Why: fmt.Sprintf("%s %s was built for %s. That %s never had the flaw holds for its own builds", p.Name, p.compared(), Title(w.Distro, others[i].Release.Name), Title(w.Distro, here.Release.Name))}
+	}
+	if here.State == Affected && o.Kind != Foreign {
+		if i := w.kept(p, here, others); i >= 0 {
+			return Answer{State: Clean, By: i, Why: fmt.Sprintf("%s %s was published for %s, whose rows answer for it", p.Name, p.compared(), Title(w.Distro, others[i].Release.Name))}
+		}
 	}
 	a := Answer{State: Undetermined, By: -1}
 	if o.Kind != Foreign {
@@ -360,7 +371,7 @@ func (w World) Holds(p Package, c Claim, o Origin) bool {
 		return true
 	}
 	if c.Bound == "" {
-		return (o.Kind == Own || o.Kind == Open) && !o.leftover
+		return (o.Kind == Own || o.Kind == Open) && o.kept == ""
 	}
 	if upstreamOnly(p, c.Bound) {
 		return true
@@ -649,12 +660,12 @@ func (w World) deb(p Package, release string, r Release) Origin {
 	case last == "":
 		return Origin{Kind: Open}
 	case r.All && less(model.SchemeDeb, v, last):
-		if less(model.SchemeDeb, v, oldest(model.SchemeDeb, r.Versions)) {
-			return Origin{Kind: Open} // from before the list
+		if less(model.SchemeDeb, v, oldest(model.SchemeDeb, r.Versions)) { // from before the list
+			return Origin{Kind: Open, kept: w.keptFrom(p, r)}
 		}
 		return Origin{Kind: Elsewhere, Why: "is none of the versions that were published for " + Title(w.Distro, release)}
 	case !r.All && atMost(model.SchemeDeb, v, plain(last)):
-		return Origin{Kind: Own, between: debMark(last) != "", guess: v != plain(last), leftover: slices.ContainsFunc(w.Releases, func(o Release) bool { return olderHas(p, r, o) })}
+		return Origin{Kind: Own, between: debMark(last) != "", guess: v != plain(last), kept: w.keptFrom(p, r)}
 	case sameSeries(p, v, last),
 		w.Distro == "ubuntu" && ubuntuStem(v) == ubuntuStem(last):
 		return Origin{Kind: Own}
@@ -867,7 +878,10 @@ func (w World) rpm(p Package, release string) Origin {
 	if t.major != major || t.minor != "" && minor != "" && number(t.minor) > number(minor) {
 		return Origin{Kind: Elsewhere, Home: home, Why: "was built for " + Title(w.Distro, home) + " and not for " + Title(w.Distro, release)}
 	}
-	return Origin{Kind: Own, leftover: t.minor != "" && minor != "" && t.minor != minor}
+	if t.minor != "" && minor != "" && t.minor != minor {
+		return Origin{Kind: Own, kept: t.major + "." + t.minor}
+	}
+	return Origin{Kind: Own}
 }
 
 // --- apk ---------------------------------------------------------------------
@@ -892,7 +906,7 @@ func (w World) apk(p Package, r Release) Origin {
 	case last == "":
 		return Origin{Kind: Open}
 	case atMost(model.SchemeAPK, p.Version, last):
-		return Origin{Kind: Own, leftover: slices.ContainsFunc(w.Releases, func(o Release) bool { return olderHas(p, r, o) })}
+		return Origin{Kind: Own, kept: w.keptFrom(p, r)}
 	case apkStem(p.Version) == apkStem(last) && !newerHas(func(v string) bool { return apkStem(v) == apkStem(last) }):
 		return Origin{Kind: Own}
 	}

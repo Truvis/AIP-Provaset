@@ -479,6 +479,8 @@ func Lint(raw []byte) (*model.Detection, []Issue)
 func RunTests(det *model.Detection) []TestResult
 func Need(det *model.Detection, facts *model.Facts, opts Options) []model.FactRequest
 func Decides(det *model.Detection, facts *model.Facts, opts Options) map[string]bool   // installed source packages it decides about
+type Orphan struct { Program, Name string; Removed bool }
+func Orphans(det *model.Detection, facts *model.Facts, opts Options) []Orphan          // programs that still run after their package was removed
 ```
 
 - `Need` returns the entries of `det.Requires` that can still change the result, given the facts so far: the products that the rows cannot be decided without, or, when the rows say "affected", the whole list, or nothing. A scan uses it to leave alone what no verdict depends on.
@@ -678,7 +680,12 @@ func Which(facts *model.Facts) Current                           // the kernel t
 func Caveat(facts *model.Facts) string                           // for Incomplete: nobody knows which kernel runs
 func ForeignNote(c Current) string                               // why nothing installed speaks for the running kernel
 func BuildNote(c Current) string                                 // why a fix on disk may not be in use
-func Note(facts *model.Facts, name string, images int) string
+func Note(facts *model.Facts, name string, images int, fixed string, compare model.CompareFunc) string   // begins with FixedAndWaits when only a restart is missing
+const FixedAndWaits = "a kernel with the fix is installed and waits for a restart"
+func ToUpgrade(source string, packages map[string]string) []string    // Debian and Ubuntu: what brings a new kernel, or the kernels themselves
+func Brings(name string) bool                                    // linux-image-amd64, linux-virtual
+func Named(name string) bool                                     // linux-image-6.8.0-31-generic, which has no newer version
+func Missing(distro, release, source, image string, installed []string) string   // the package to install, "" when its name is not known
 ```
 
 - `Finding` gives verdict `exposed` when an installed package is affected, and `version_unknown` with basis `undetermined` when a feed names one and has no answer. The second kind has no `affected` packages and no matched row, and the notes name the packages.
@@ -710,6 +717,7 @@ type Answer struct {
     Outside  *Reading          // every probe read a version and all are outside the affected range
 }
 type Reading struct { Version string; Evidence []model.FactValue }
+func (a Answer) Decided() bool                      // a finding, or a version outside: anything else is no answer
 func Lint(det *model.Detection) []Issue
 func CheckTarget(baseURL string) error              // form only, sends nothing
 var ErrUnsafe, ErrTarget, ErrOptions, ErrUnreachable, ErrInconclusive

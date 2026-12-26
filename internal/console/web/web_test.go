@@ -799,6 +799,21 @@ func TestLogHasNoSecrets(t *testing.T) {
 	}
 }
 
+func TestBrowserCookie(t *testing.T) {
+	w := httptest.NewRecorder()
+	SetSession(w, core.SignIn{Value: "v", ExpiresAt: time.Date(2026, 12, 25, 11, 0, 0, 0, time.UTC), Browser: "a.b"})
+	if got := w.Header().Values("Set-Cookie"); len(got) != 2 || got[1] != "__Host-browser=a.b; Path=/; Max-Age=15552000; HttpOnly; Secure; SameSite=Strict" {
+		t.Errorf("%q", got)
+	}
+	for value, want := range map[string]string{"a.b": "a.b", "": "", strings.Repeat("a", maxBrowserCookie+1): ""} {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.AddCookie(&http.Cookie{Name: BrowserCookie, Value: value})
+		if got := browserOf(r); got != want {
+			t.Errorf("a cookie of %d letters: %d", len(value), len(got))
+		}
+	}
+}
+
 func TestSessionCookie(t *testing.T) {
 	w := httptest.NewRecorder()
 	SetSession(w, core.SignIn{Value: "v", ExpiresAt: now.Add(time.Hour)})

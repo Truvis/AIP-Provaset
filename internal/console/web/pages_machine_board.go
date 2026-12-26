@@ -79,7 +79,8 @@ func newMachineStrip(b core.Board) *machineStrip {
 func (s *Server) numbersOn(ctx context.Context, r *Request, list []core.Machine) (map[string]core.GroupNumbers, error) {
 	out := map[string]core.GroupNumbers{}
 	for part := range slices.Chunk(list, core.MaxPageSize) {
-		q := core.GroupQuery{By: core.ByMachine, Open: []string{}}
+		// What an exception covers is no open finding, and it is no empty list either.
+		q := core.GroupQuery{By: core.ByMachine, Open: []string{}, Filter: core.FindingFilter{States: []core.FindingState{core.FindingOpen, core.FindingAccepted, core.FindingFalseAlarm}}}
 		for _, m := range part {
 			q.Filter.Machines = append(q.Filter.Machines, m.ID)
 		}

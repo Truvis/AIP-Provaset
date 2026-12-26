@@ -228,8 +228,10 @@ func (s *Server) machineHeadOf(r *Request, id string, list url.Values, part stri
 		return nil, err
 	}
 	page.CanLogin = page.Operator && m.Kind == core.AccessSSH && m.Enabled && len(running.Items) == 0 && m.HostKey == core.HostKeyApproved && m.CredentialID != ""
-	page.CanCheck = page.Operator && m.Enabled && len(running.Items) == 0 && (page.Trouble == core.TroubleNone || page.Trouble == core.TroubleNeverScanned)
-	if issue, ok := issueOf(m); ok && page.Operator && page.Trouble != core.TroubleNeverScanned && len(running.Items) == 0 {
+	// Nothing is wrong with the way in: a scan is what comes next.
+	ready := page.Trouble == core.TroubleNone || page.Trouble == core.TroubleNeverScanned || page.Trouble == core.TroubleOutdated || page.Trouble == core.TroubleRepaired
+	page.CanCheck = page.Operator && m.Enabled && len(running.Items) == 0 && ready
+	if issue, ok := issueOf(m); ok && page.Operator && !ready && len(running.Items) == 0 {
 		page.Next = Segment{Text: core.NextStepLabel(issue.Trouble), Href: nextStepHref(issue)}
 		switch issue.Trouble {
 		case core.TroubleKeyWaits, core.TroubleNotSetUp:
@@ -307,6 +309,8 @@ func (p *machinePage) notes(waiting bool) {
 	kept := "Nothing is known about its flaws."
 	if n := p.Numbers.Findings; n > 0 {
 		kept = plural(n, "1 finding from that scan stays open.", "%s findings from that scan stay open.")
+	} else if n := excepted(p.Numbers); n > 0 {
+		kept = plural(n, "1 finding from that scan is under an exception.", "%s findings from that scan are under exceptions.")
 	} else if !m.LastGoodScanAt.IsZero() {
 		kept = "That scan found nothing, and nothing is known since."
 	}
@@ -331,6 +335,8 @@ func (p *machinePage) notes(waiting bool) {
 		add("wait", "Its scans are paused.", "No schedule takes it. What stands here is from "+longDay(m.LastGoodScanAt)+". "+kept, Segment{})
 	case trouble && m.LastGoodScanAt.IsZero():
 		add("no-read", "Provaset has never looked inside this machine.", strings.TrimSpace(say+" An empty list says nothing about it."), p.Next)
+	case trouble && issue.Trouble == core.TroubleOutdated:
+		add("no-read", "Not checked since "+longDay(m.LastGoodScanAt)+".", say+" "+kept, p.Next)
 	case trouble:
 		add("no-read", "Not checked since "+longDay(m.LastGoodScanAt)+".", say+" "+kept+" A failed scan closes nothing.", p.Next)
 	}
@@ -339,11 +345,37 @@ func (p *machinePage) notes(waiting bool) {
 		gap = m.Versions.Text()
 	}
 	if gap != "" && !m.LastGoodScanAt.IsZero() {
-		add("alert", "Not everything could be compared.", gap, Segment{})
+		add("alert", gapLead(m.VersionState), gap, Segment{})
 	}
 	if old := core.OldProgramsText(m.OldPrograms); old != "" {
 		add("again", "", old, Segment{})
 	}
+}
+
+// excepted is how many findings of a group an exception covers.
+func excepted(n core.GroupNumbers) int { return n.Accepted + n.FalseAlarms }
+
+// gapLead says how much could not be compared.
+func gapLead(s core.VersionState) string {
+	switch s {
+	case core.VersionUndecided:
+		return "Not decided."
+	case core.VersionUnread, core.VersionNone:
+		return "Nothing could be compared."
+	}
+	return "Not everything could be compared."
+}
+
+// nothingFor says in a few words that nothing is open on a machine that was not
+// compared in full.
+func nothingFor(s core.VersionState) string {
+	switch s {
+	case core.VersionUndecided:
+		return "nothing decided, the server shows no version"
+	case core.VersionUnread:
+		return "nothing compared, the packages could not be read"
+	}
+	return "nothing open in what could be compared"
 }
 
 // tabs are the parts of the machine. last is its last scan, which has the log
@@ -352,7 +384,7 @@ func (p *machinePage) tabs(s *Server, part string, q machineQuery, last []core.M
 	base := machineHref(p.ID)
 	at := func(suffix string) string { return address(base+suffix, q.url) }
 	access := Tab{Text: "Access", Icon: "key", Href: at("/access"), Current: part == partAccess}
-	if state := accessMark(p.Machine); state.Kind == "attend" {
+	if state := accessMark(p.Machine); state.Kind == "attend" && p.Trouble != core.TroubleRepaired {
 		access.Attend = state.Text
 	}
 	p.Tabs = Tabs{Label: "Parts of this machine", Items: []Tab{{Text: "Overview", Icon: "start", Href: at(""), Current: part == partOverview},
@@ -441,7 +473,7 @@ func (s *Server) machineAccess(r *Request, page *machinePage) (*machineAccess, e
 		out.Cannot = []string{"Files that only root may read. They are listed by name when a detection needs them", "Software inside of containers that run here",
 			"Libraries of programming languages, and programs built by hand outside of the usual directories", "A server that was started with another settings file than the usual one"}
 	}
-	if page.Trouble != core.TroubleNone && page.Trouble != core.TroubleNeverScanned {
+	if page.Trouble != core.TroubleNone && page.Trouble != core.TroubleNeverScanned && page.Trouble != core.TroubleOutdated && page.Trouble != core.TroubleRepaired {
 		if out.Repair, err = s.repairOf(ctx, r, page); err != nil {
 			return nil, err
 		}

@@ -16,6 +16,7 @@ import (
 	"provaset/internal/console/core"
 	"provaset/internal/console/runlog"
 	"provaset/internal/content"
+	"provaset/internal/eval"
 	"provaset/internal/kernels"
 	"provaset/internal/model"
 	"provaset/internal/scan"
@@ -601,7 +602,7 @@ func (e *Engine) scan(ctx context.Context, set *activeSet, j *job, s core.Scan, 
 	opts.OnFacts = func(_ string, f *model.Facts) {
 		mu.Lock()
 		defer mu.Unlock()
-		inventory, old = inventoryOf(f), oldPrograms(f)
+		inventory, old = inventoryOf(f), oldPrograms(set.set.Detections, f)
 		j.log.KeepFacts(f)
 		e.whatWasRead(ctx, set.set.Detections, f, &read)
 	}
@@ -693,9 +694,10 @@ func inventoryOf(f *model.Facts) *core.Inventory {
 	return inv
 }
 
-// oldPrograms lists what runs since before its update. The scanner looks at
-// the programs that a detection asks for, and at the kernel.
-func oldPrograms(f *model.Facts) []core.OldProgram {
+// oldPrograms lists what runs since before its update or the removal of its
+// package. The scanner looks at the programs that a detection asks for, and at
+// the kernel.
+func oldPrograms(dets []*model.Detection, f *model.Facts) []core.OldProgram {
 	var out []core.OldProgram
 	if f == nil {
 		return out
@@ -703,12 +705,20 @@ func oldPrograms(f *model.Facts) []core.OldProgram {
 	if k := f.Kernel; k != nil && k.NewerInstalled != nil && *k.NewerInstalled {
 		out = append(out, core.OldProgram{Name: core.KernelProgram, Unit: core.Visible(k.Release, 100)})
 	}
+	type process struct{ program, name string }
+	left := map[process]bool{}
+	for _, det := range dets {
+		for _, o := range eval.Orphans(det, f, eval.Options{}) {
+			left[process{o.Program, o.Name}] = true
+		}
+	}
 	for _, name := range slices.Sorted(maps.Keys(f.Instances)) {
 		for _, x := range f.Instances[name] {
-			if x.Replaced == nil || !*x.Replaced {
+			removed := left[process{name, x.Name}] && x.Running != nil && *x.Running
+			if !removed && (x.Replaced == nil || !*x.Replaced) {
 				continue
 			}
-			p := core.OldProgram{Name: core.Visible(name, 100)}
+			p := core.OldProgram{Name: core.Visible(name, 100), Removed: removed}
 			if x.Name != name {
 				p.Unit = core.Visible(x.Name, 100)
 			}

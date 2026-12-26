@@ -732,22 +732,29 @@ func (b *builder) versionTail() string {
 	m := b.doc.Machines
 	restart := ""
 	if m.Restart > 0 {
-		restart = "On " + count(m.Restart, "machine") + " a program runs since before its update, so the old code is still there."
+		restart = "On " + count(m.Restart, "machine") + " a program runs since before its update or removal, so the old code is still there."
 	}
-	if m.VersionGaps == 0 {
+	if web := core.UndecidedText(m.Undecided); web != "" {
+		restart = strings.TrimSpace(web + " " + restart)
+	}
+	gaps := m.VersionGaps - m.Undecided
+	if gaps == 0 {
 		return restart
 	}
 	var why []string
 	if m.NoVersionData > 0 {
-		if m.VersionGaps == 1 {
+		if gaps == 1 {
 			return strings.TrimSpace("There is no version data for the system of 1 checked machine. Flaws can be missing there. " + restart)
 		}
 		why = append(why, "for "+num(m.NoVersionData)+" there is none")
 	}
+	if m.Unread > 0 {
+		why = append(why, "the packages of "+num(m.Unread)+" could not be read")
+	}
 	if m.Unsupported > 0 {
 		why = append(why, num(m.Unsupported)+" "+is(m.Unsupported, "gets", "get")+" no security fixes any more")
 	}
-	out := "The version data does not cover " + count(m.VersionGaps, "checked machine") + " in full"
+	out := "The version data does not cover " + count(gaps, "checked machine") + " in full"
 	if len(why) > 0 {
 		out += ": " + strings.Join(why, ", ")
 	}
@@ -827,11 +834,10 @@ func (b *builder) executiveAnswer() []Block {
 		out = answer(count(f.Open, "finding")+" "+is(f.Open, "is", "are")+" open, and none is known to be exposed.", version, u, b.notCheckedTail(), filter)
 	case m.NotChecked() > 0:
 		out = answer("No open findings on the "+count(m.Checked, "machine")+" that "+is(m.Checked, "was", "were")+" checked.", "Nothing is known about "+is(m.NotChecked(), "1 other machine", num(m.NotChecked())+" others")+", because no scan of "+is(m.NotChecked(), "it", "them")+" worked lately.", b.versionTail(), filter)
+	case m.Undecided == m.Checked:
+		out = answer("Nothing could be decided.", b.versionTail(), filter)
 	default:
-		out = answer("No open findings in what was checked.", "All "+count(m.Enabled(), "machine")+" were checked with "+count(b.doc.Content.Loaded, "detection")+".", b.versionTail(), filter)
-		if m.Enabled() == 1 {
-			out = answer("No open findings in what was checked.", "The machine was checked with "+count(b.doc.Content.Loaded, "detection")+".", b.versionTail(), filter)
-		}
+		out = answer("No open findings in what was checked.", b.checkedWith(), b.versionTail(), filter)
 	}
 	late := "exposed and past the due date"
 	lateN := num(f.OverdueExp)
@@ -874,6 +880,33 @@ func (b *builder) usedLead() string {
 		out += " On " + num(f.UsedMaybe) + " more nobody can tell yet."
 	}
 	return out + " This says what attackers use elsewhere. It does not say that we were attacked."
+}
+
+// checkedWith says how many detections looked at the checked machines. It counts
+// those that gave an answer there and not those that are loaded: most of the
+// loaded ones have nothing to ask a web address.
+func (b *builder) checkedWith() string {
+	m := b.doc.Machines
+	low, high := -1, 0
+	for _, x := range b.current() {
+		if x.State == frozen.Checked && x.Checks != nil {
+			if low < 0 || x.Checks.Evaluated < low {
+				low = x.Checks.Evaluated
+			}
+			high = max(high, x.Checks.Evaluated)
+		}
+	}
+	say := "All " + count(m.Enabled(), "machine") + " were checked"
+	if m.Enabled() == 1 {
+		say = "The machine was checked"
+	}
+	switch {
+	case low < 0:
+		return say + "."
+	case low == high:
+		return say + " with " + count(high, "detection") + "."
+	}
+	return say + ", each with " + num(low) + " to " + count(high, "detection") + "."
 }
 
 func upperFirst(s string) string {

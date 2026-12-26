@@ -140,7 +140,8 @@ const steps = {
     await p.fill({ zone: "Europe/Berlin", until: "" });
     await p.press("Work out the next runs again");
     await p.view("schedule-new");
-    ok(/26 December/.test(await p.text()), "the next runs are shown", (await p.text()).slice(0, 900));
+    const days = [0, 1, 2].map((d) => new Date(Date.now() + d * 86400000).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" })), text = await p.text();
+    ok(days.filter((d) => text.includes(d)).length > 1, "the next runs are shown", (await p.text()).slice(0, 900));
     await p.press("Create the schedule");
     ok((await p.text()).includes("The schedule Every night is saved."), "it is saved", (await p.text()).slice(0, 300));
     // One that starts in the next minutes, on its own.

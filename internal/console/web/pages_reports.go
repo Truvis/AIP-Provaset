@@ -953,7 +953,11 @@ func (s *Server) fillReport(r *Request, page *reportPage) error {
 	}
 	page.Data = append(page.Data, content)
 	if o != nil {
-		page.Data = append(page.Data, Pair{Name: "Read by no person", Text: count(o.NotReviewed, "finding", "findings")})
+		text := count(o.NotReviewed, "finding", "findings")
+		if o.FromVersionData > 0 {
+			text += ", and " + num(o.FromVersionData) + " by version data alone"
+		}
+		page.Data = append(page.Data, Pair{Name: "Read by no person", Text: text})
 	}
 	if page.Kept = "Kept until " + longDay(x.ExpiresAt); x.Keep {
 		page.Kept = "Kept without end"

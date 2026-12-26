@@ -54,6 +54,19 @@ func TestOutline(t *testing.T) {
 		t.Errorf("%d reports, %v", len(list.Items), err)
 	}
 
+	// A row without an update is no update, wherever a number of them stands.
+	some := &frozen.Document{Type: core.ReportRemediation, Updates: []frozen.Update{{Fix: core.Fix{Kind: core.FixUpdate}, All: 3}, {Fix: core.Fix{Kind: core.FixNone}, All: 5}, {Fix: core.Fix{Kind: core.FixUpdate}, All: 1}}}
+	some.Findings.Open, some.Findings.FromFeed = 9, 8
+	if o, err := outlineOf(some); err != nil || o.Updates != 2 || o.Closes != 4 || o.FromVersionData != 8 {
+		t.Errorf("%+v, %v", o, err)
+	}
+	if got := heldBy(some)["updates"]; got != "2 updates" {
+		t.Errorf("the section holds %q", got)
+	}
+	if got := answerFor(some); got != "2 updates for 4 of 9 open findings." {
+		t.Errorf("%q", got)
+	}
+
 	// Nothing exposed is not nothing open.
 	doc := &frozen.Document{Type: core.ReportTechnical}
 	doc.Machines.InScope = 2

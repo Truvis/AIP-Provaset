@@ -229,13 +229,13 @@ func newWallPage(x core.WallScreen, now time.Time) wallPage {
 	page.Head = append(page.Head, at, content)
 
 	if f := x.Figures; f != nil {
-		page.Exposed, page.Unseen = f.Exposed.Now, f.Machines == 0 || f.NotChecked.Now == f.Machines && f.Exposed.Now == 0
-		page.On = "on " + num(f.ExposedMachines) + " of " + count(f.Machines, "machine", "machines")
+		page.Exposed, page.Unseen = f.Exposed.Now, f.Machines+f.Paused == 0 || f.NotChecked.Now == f.Machines && f.Exposed.Now == 0
+		page.On = "on " + num(f.ExposedMachines) + " of " + count(f.Machines+f.Paused, "machine", "machines")
 		page.Rows = []wallFigure{{"flag", "Used in attacks", plural2(f.UsedMachines, "machine"), f.UsedMachines}, {"clock", "Past the date", plural2(f.Late, "finding"), f.Late}, {"no-read", "Not checked", plural2(f.NotChecked.Now, "machine"), f.NotChecked.Now}}
 		if page.Unseen { // two zeros that nobody has looked at
 			page.Rows = page.Rows[2:]
 		}
-		if page.None = f.Machines == 0; page.None {
+		if page.None = f.Machines+f.Paused == 0; page.None {
 			page.Rows = nil
 		}
 	}

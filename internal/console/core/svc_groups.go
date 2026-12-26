@@ -284,7 +284,7 @@ func (s *GroupService) Board(ctx context.Context, p Principal, q BoardQuery) (Bo
 		return Board{}, Invalidf("group", "Machines are grouped by owner, unit, system or tag.")
 	}
 	return query(ctx, s.store, func(ctx context.Context, r Reader) (Board, error) {
-		machines, err := r.BoardMachines(ctx, q.Tag, q.Owner)
+		machines, err := r.BoardMachines(ctx, q.Tag, q.Owner, false)
 		return NewBoard(q.By, machines), err
 	})
 }

@@ -230,7 +230,7 @@ paths:
             type: string
         - name: trouble
           in: query
-          description: 'why there is no current answer: host_key_changed, login, no_answer, refused, timeout, platform, no_facts, other, host_key_waits, not_set_up, never_scanned'
+          description: 'why there is no current answer: host_key_changed, login, no_answer, refused, timeout, platform, no_facts, other, repaired, outdated, host_key_waits, not_set_up, never_scanned'
           schema:
             type: string
         - name: checked
@@ -8340,6 +8340,7 @@ components:
         - used_undecided
         - machines
         - not_checked
+        - paused
         - used_not_checked
         - exposed_not_checked
         - uncovered
@@ -8369,6 +8370,8 @@ components:
         machines:
           type: integer
         not_checked:
+          type: integer
+        paused:
           type: integer
         used_not_checked:
           type: integer
@@ -11666,6 +11669,7 @@ components:
         - late_exposed
         - not_checked
         - machines
+        - paused
       properties:
         exposed:
           $ref: '#/components/schemas/Figure'
@@ -11686,6 +11690,8 @@ components:
         not_checked:
           $ref: '#/components/schemas/Figure'
         machines:
+          type: integer
+        paused:
           type: integer
     FileFact:
       type: object
@@ -12157,9 +12163,11 @@ components:
             - setting
             - subscription
             - restart
+            - stop
             - release
             - no_fix
             - other_build
+            - unread
             - disputed
             - unknown
         ecosystem:
@@ -12192,9 +12200,11 @@ components:
             - setting
             - subscription
             - restart
+            - stop
             - release
             - no_fix
             - other_build
+            - unread
             - disputed
             - unknown
         ecosystem:
@@ -12652,9 +12662,11 @@ components:
             - setting
             - subscription
             - restart
+            - stop
             - release
             - no_fix
             - other_build
+            - unread
             - disputed
             - unknown
         ecosystem:
@@ -12708,6 +12720,8 @@ components:
           items:
             type: string
         command:
+          type: string
+        command_note:
           type: string
         kernel:
           type: boolean
@@ -13513,6 +13527,8 @@ components:
           format: date-time
         last_error:
           type: string
+        outdated:
+          type: boolean
         os:
           type: string
         version_state:
@@ -14152,6 +14168,8 @@ components:
           type: string
         unit:
           type: string
+        removed:
+          type: boolean
     "On":
       type: object
       required:
@@ -15311,6 +15329,7 @@ components:
         - exposed
         - known_exploited
         - not_reviewed
+        - from_version_data
         - updates
         - closes
         - sections
@@ -15336,6 +15355,8 @@ components:
         known_exploited:
           type: integer
         not_reviewed:
+          type: integer
+        from_version_data:
           type: integer
         updates:
           type: integer
@@ -17198,6 +17219,8 @@ components:
             $ref: '#/components/schemas/TaskMachine'
         command:
           type: string
+        command_note:
+          type: string
         kernel:
           type: boolean
         more:
@@ -17885,6 +17908,8 @@ components:
       properties:
         state:
           type: string
+        web:
+          type: boolean
         platform:
           type: string
         files:

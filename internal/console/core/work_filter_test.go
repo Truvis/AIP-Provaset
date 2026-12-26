@@ -53,7 +53,7 @@ func TestExceptionAndDetectionFilters(t *testing.T) {
 // data.
 func TestWordsOfUnknown(t *testing.T) {
 	seen := map[UnknownWords]Fix{}
-	for _, f := range []Fix{{Kind: FixUnknown}, {Kind: FixUnknown, Package: "openssl"}, {Kind: FixBuild}, {Kind: FixRestart}, {Kind: FixDisputed}} {
+	for _, f := range []Fix{{Kind: FixUnknown}, {Kind: FixUnknown, Package: "openssl"}, {Kind: FixBuild}, {Kind: FixRestart}, {Kind: FixStop}, {Kind: FixUnread}, {Kind: FixDisputed}} {
 		w := WordsOfUnknown(f)
 		if other, twice := seen[w]; twice || w.State == "" || w.Text == "" || w.Lead == "" || w.Do == "" {
 			t.Errorf("%+v and %+v: %+v", f, other, w)

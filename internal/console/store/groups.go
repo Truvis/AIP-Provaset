@@ -417,7 +417,8 @@ func (t *tx) machineScope(f core.FindingFilter) conds {
 	return c
 }
 
-const notChecked = "(" + troubleOf + ") != ''"
+// notChecked is true for a machine without a current answer.
+func (t *tx) notChecked() string { return "(" + t.trouble() + ") != ''" }
 
 func (t *tx) GroupSizes(ctx context.Context, f core.FindingFilter, by, then core.GroupBy) ([]core.GroupSize, error) {
 	return keep(t, "sizes", f, by, then, func() ([]core.GroupSize, error) { return t.groupSizes(ctx, f, by, then) })
@@ -435,7 +436,7 @@ func (t *tx) groupSizes(ctx context.Context, f core.FindingFilter, by, then core
 		ofMachine := func(text string) string {
 			return strings.ReplaceAll(strings.ReplaceAll(text, joinMachines, ""), "f.machine", "m.seq")
 		}
-		return all(ctx, t, scan, show(l, one, "SELECT "+ofMachine(l.key)+" AS k, '' AS s, count(*) AS machines, count(*) FILTER (WHERE "+notChecked+") AS bad FROM machines m"+ofMachine(joinsOf(l))+scope.where()+" GROUP BY 1", "q.machines, q.bad", true), scope.args...)
+		return all(ctx, t, scan, show(l, one, "SELECT "+ofMachine(l.key)+" AS k, '' AS s, count(*) AS machines, count(*) FILTER (WHERE "+t.notChecked()+") AS bad FROM machines m"+ofMachine(joinsOf(l))+scope.where()+" GROUP BY 1", "q.machines, q.bad", true), scope.args...)
 	}
 	main, owned, err := t.sources(ctx, f, by, then)
 	if err != nil {
@@ -454,7 +455,7 @@ func (t *tx) groupSizes(ctx context.Context, f core.FindingFilter, by, then core
 		if err := t.db.QueryRowContext(ctx, "SELECT count(DISTINCT f.machine) FROM "+main.from, main.args...).Scan(&s.Machines); err != nil {
 			return nil, err
 		}
-		return []core.GroupSize{s}, t.db.QueryRowContext(ctx, "SELECT count(*) FILTER (WHERE "+notChecked+") FROM machines m"+scope.where(), scope.args...).Scan(&s.NotChecked)
+		return []core.GroupSize{s}, t.db.QueryRowContext(ctx, "SELECT count(*) FILTER (WHERE "+t.notChecked()+") FROM machines m"+scope.where(), scope.args...).Scan(&s.NotChecked)
 	}
 	// The number of a machine is in every row that the numbers tables give for a
 	// group of machines only when it was asked for.
@@ -467,7 +468,7 @@ func (t *tx) groupSizes(ctx context.Context, f core.FindingFilter, by, then core
 		return list, err
 	}
 	a, b := t.levels(by, then, main.owned)
-	return all(ctx, t, scan, show(a, b, "SELECT k, s, count(*) AS machines, count(*) FILTER (WHERE machine IN (SELECT m.seq FROM machines m WHERE "+notChecked+")) AS bad FROM (SELECT "+a.key+" AS k, "+b.key+" AS s, f.machine AS machine FROM "+
+	return all(ctx, t, scan, show(a, b, "SELECT k, s, count(*) AS machines, count(*) FILTER (WHERE machine IN (SELECT m.seq FROM machines m WHERE "+t.notChecked()+")) AS bad FROM (SELECT "+a.key+" AS k, "+b.key+" AS s, f.machine AS machine FROM "+
 		main.from+joinsOf(a, b)+" GROUP BY 1, 2, 3) GROUP BY 1, 2", "q.machines, q.bad", true), main.args...)
 }
 
@@ -531,13 +532,13 @@ func (t *tx) FirstOf(ctx context.Context, filters []core.FindingFilter, each int
 	return out, err
 }
 
-func (t *tx) BoardMachines(ctx context.Context, tag, owner string) ([]core.BoardMachine, error) {
+func (t *tx) BoardMachines(ctx context.Context, tag, owner string, paused bool) ([]core.BoardMachine, error) {
 	n, _, err := t.openNumbers(ctx, core.FindingFilter{States: []core.FindingState{core.FindingOpen}}, byMachine)
 	if err != nil {
 		return nil, err
 	}
 	var where conds
-	where.add("m.enabled = 1 AND m.removed_at = 0")
+	where.add("m.enabled = ? AND m.removed_at = 0", !paused)
 	if tag != "" {
 		where.add("m.seq IN (SELECT machine FROM machine_tags WHERE tag = ?)", tag)
 	}
@@ -548,8 +549,8 @@ func (t *tx) BoardMachines(ctx context.Context, tag, owner string) ([]core.Board
 	used, not := kevOfFacet+" = 1", kevOfFacet+" = 0"
 	safe := facetVerdictNumber(model.VerdictAffectedNotExposed)
 	return all(ctx, t, func(row scanner) (m core.BoardMachine, err error) {
-		return m, row.Scan(&m.Machine.ID, &m.Machine.Name, &m.Owner, &m.OS, names{&m.Tags}, &m.Checked, &m.Uncovered, &m.ExposedUsed, &m.Exposed, &m.VersionUsed, &m.Version, &m.Undecided, &m.NotExposed)
-	}, `SELECT m.id, m.name, m.owner, m.os, (SELECT json_group_array(tag ORDER BY tag) FROM machine_tags WHERE machine = m.seq), NOT (`+notChecked+`), m.version_state IN ('partial', 'none') OR m.end_of_support != '',
+		return m, row.Scan(&m.Machine.ID, &m.Machine.Name, &m.Owner, &m.OS, names{&m.Tags}, &m.Checked, &m.Read, &m.Uncovered, &m.ExposedUsed, &m.Exposed, &m.VersionUsed, &m.Version, &m.Undecided, &m.NotExposed)
+	}, `SELECT m.id, m.name, m.owner, m.os, (SELECT json_group_array(tag ORDER BY tag) FROM machine_tags WHERE machine = m.seq), NOT (`+t.notChecked()+`), m.last_good_scan_at > 0, m.version_state NOT IN ('', 'full') OR m.end_of_support != '',
 			coalesce(n.a, 0), coalesce(n.b, 0), coalesce(n.c, 0), coalesce(n.d, 0), coalesce(n.e, 0), coalesce(n.g, 0)
 		FROM machines m LEFT JOIN (SELECT f.machine, `+sum(exposedFacet+" AND "+used)+` AS a, `+sum(exposedFacet+" AND "+not)+` AS b, `+sum(versionFacet+" AND "+used)+` AS c, `+sum(versionFacet+" AND "+not)+` AS d,
 				`+sum("f.facet < 288 AND f.facet / 72 != "+safe)+` AS e, `+sum("f.facet / 72 = "+safe)+` AS g FROM `+n.from+` GROUP BY f.machine) n ON n.machine = m.seq`+where.where()+` ORDER BY m.name, m.id`, append(slices.Clone(n.args), where.args...)...)

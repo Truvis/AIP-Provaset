@@ -282,7 +282,7 @@ func nextStepHref(x core.MachineIssue) string {
 		return "/host-keys"
 	case core.TroubleNotSetUp:
 		return "/machines/new?machine=" + url.QueryEscape(x.Machine.ID)
-	case core.TroubleNeverScanned:
+	case core.TroubleNeverScanned, core.TroubleOutdated, core.TroubleRepaired:
 		return "/machines/" + x.Machine.ID
 	}
 	return "/machines/" + x.Machine.ID + "/access"
@@ -316,6 +316,10 @@ func whatHappened(now time.Time, x core.MachineIssue) string {
 		return "Added on " + sinceDay(now, x.Since) + ", the key is not installed yet."
 	case core.TroubleNeverScanned:
 		return "It is set up, and no scan has looked at it yet."
+	case core.TroubleOutdated:
+		return "The last scan was good and is more than " + itoa(core.FreshDays) + " days ago. No scan has looked at it since."
+	case core.TroubleRepaired:
+		return "The last scan failed. The login works again since then, and no scan has looked at it yet."
 	case core.TroubleLogin:
 		return "The machine did not accept the key."
 	case core.TroubleNoAnswer:

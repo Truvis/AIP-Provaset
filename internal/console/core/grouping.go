@@ -232,7 +232,7 @@ type GroupReader interface {
 	// FirstOf returns the most urgent findings of each of some filters, with
 	// one question to the database.
 	FirstOf(ctx context.Context, filters []FindingFilter, each int) ([][]Finding, error)
-	BoardMachines(ctx context.Context, tag, owner string) ([]BoardMachine, error)
+	BoardMachines(ctx context.Context, tag, owner string, paused bool) ([]BoardMachine, error)
 }
 
 // within narrows a filter to one group of a level.
@@ -501,6 +501,8 @@ type BoardMachine struct {
 	Tags      []string
 	Checked   bool
 	Uncovered bool
+	// Read is true when a scan has looked inside once, however long ago.
+	Read bool
 
 	ExposedUsed, Exposed, VersionUsed, Version, Undecided, NotExposed int
 }

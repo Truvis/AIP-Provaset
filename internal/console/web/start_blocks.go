@@ -29,10 +29,19 @@ type startLead struct {
 	Key                   []TickKey
 }
 
+// pausedText says that some machines are not scanned at all.
+func pausedText(n int, more bool) string {
+	if more {
+		return plural(n, "1 more machine is paused and was not checked.", "%s more machines are paused and were not checked.")
+	}
+	return plural(n, "1 machine is paused and was not checked.", "%s machines are paused and were not checked.")
+}
+
 func (b *startBuilder) lead() *startLead {
 	a, f := b.blocks[core.BlockAnswer].Answer, b.blocks[core.BlockFigures].Figures
-	x := &startLead{Few: a.Machines < 100}
-	of := " of " + count(a.Machines, "machine", "machines") + "."
+	all := a.Machines + a.Paused // the findings of a paused machine are in the numbers
+	x := &startLead{Few: all < 100}
+	of := " of " + count(all, "machine", "machines") + "."
 	var say []string
 	red, half, open, both := 0, 0, 0, a.ExposedNotChecked // machines of the picture
 	switch a.Case {
@@ -79,6 +88,9 @@ func (b *startBuilder) lead() *startLead {
 		say = append(say, "So nothing is known about "+plural(a.Machines, "it", "them")+". That is no good news.")
 	case core.AnswerNoMachine:
 		x.Before = "No machine is switched on for checks."
+		if a.Paused > 0 {
+			x.Text = pausedText(a.Paused, false)
+		}
 		return x
 	default:
 		both = 0
@@ -91,8 +103,11 @@ func (b *startBuilder) lead() *startLead {
 	if a.NotChecked > 0 && a.Case != core.AnswerNotScanned {
 		say = append(say, sentence(word(a.NotChecked))+" of "+count(a.Machines, "machine was", "machines were")+" not checked, so the numbers may be higher.")
 	}
+	if a.Paused > 0 {
+		say = append(say, pausedText(a.Paused, a.Case == core.AnswerClean))
+	}
 	if a.Uncovered > 0 && (a.Case == core.AnswerGaps || a.Case == core.AnswerByVersion) {
-		say = append(say, "On "+num(a.Uncovered)+" more the version data does not cover everything.")
+		say = append(say, "On "+count(a.Uncovered, "machine", "machines")+" not everything could be compared.")
 	}
 	if a.ContentStale {
 		say = append(say, "The detection content is old, so newer flaws are missing here.")
@@ -104,14 +119,14 @@ func (b *startBuilder) lead() *startLead {
 		say = append(say, "This says what attackers use elsewhere. It does not say that you were attacked.")
 	}
 	x.Text = strings.Join(say, " ")
-	no := a.NotChecked - both // each machine is in the picture once
-	rest := max(0, a.Machines-red-half-open-no)
+	no := a.NotChecked + a.Paused - both // each machine is in the picture once
+	rest := max(0, all-red-half-open-no)
 	if a.Case != core.AnswerAttacked {
 		x.Key = tickKeys(TickKey{Class: "x", Text: "Open to attack", N: red}, TickKey{Class: "t", Text: "Others", N: rest}, TickKey{Class: "n", Text: notCheckedOf(red > 0), N: no})
 	} else {
 		x.Key = tickKeys(TickKey{Class: "xa", Text: "Open to attack", N: red}, TickKey{Class: "va", Text: "Old version", N: half}, TickKey{Class: "u", Text: "Nobody can tell yet", N: open}, TickKey{Class: "t", Text: "Others", N: rest}, TickKey{Class: "n", Text: notCheckedOf(true), N: no})
 	}
-	if a.Machines > core.MaxMarks {
+	if all > core.MaxMarks {
 		bar := newStack("", "Machines", 0, Slice{"x", red, "Open to attack"}, Slice{"v", half, "Old version"}, Slice{"u", open, "Nobody can tell yet"}, Slice{"t", rest, "Others"}, Slice{"n", no, "Not checked"})
 		x.Bar = &bar
 		return x
@@ -827,6 +842,8 @@ type startBlind struct {
 	Less     string // machines that are read less well than before
 	Restart  int
 	Gap      string // what the version data does not cover
+	// Undecided is the same for web addresses that show no version.
+	Undecided string
 }
 
 type blindRow struct {
@@ -885,7 +902,7 @@ func (b *startBuilder) blind() error {
 		if err != nil {
 			return err
 		}
-		out.Restart, out.Gap = health.WaitForRestart, core.VersionDataText(health.NoVersionData, health.PartVersionData, health.Unsupported)
+		out.Restart, out.Gap, out.Undecided = health.WaitForRestart, core.VersionDataText(health), core.UndecidedText(health.UndecidedWeb)
 	}
 	b.page.Blind = out
 	return nil
@@ -919,7 +936,7 @@ var boardMarks = map[core.BoardState][2]string{core.BoardExposedUsed: {"xa", "Ex
 func (b *startBuilder) board() *startBoard {
 	d, f := b.blocks[core.BlockBoard].Board, b.blocks[core.BlockFigures].Figures
 	x := &startBoard{N: f.Exposed.Now, Few: d.Machines < 100, Bars: d.Bars}
-	x.Say = plural(f.Exposed.Now, "finding", "findings") + " on " + num(f.ExposedMachines) + " of " + count(f.Machines, "machine", "machines")
+	x.Say = plural(f.Exposed.Now, "finding", "findings") + " on " + num(f.ExposedMachines) + " of " + count(f.Machines+f.Paused, "machine", "machines")
 	if e := f.Exposed; e.Known {
 		switch n := e.Now - e.Before; {
 		case n > 0:
@@ -1226,6 +1243,7 @@ type startJob struct {
 	KEV              bool
 	Text             string
 	Command          *Command
+	Note             string // what a person has to know about the command
 	Names            []string
 	More             int
 	Task             *core.TaskRef
@@ -1423,6 +1441,7 @@ func (b *startBuilder) job(u core.InstallRow, due time.Time, known map[string]co
 		c := newCommand(u.Command)
 		j.Command = &c
 	}
+	j.Note = u.CommandNote
 	j.Names = shortNames(u.Names[:min(len(u.Names), 6)])
 	j.More = u.Machines - len(j.Names)
 	if u.Task != nil {

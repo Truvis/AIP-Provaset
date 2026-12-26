@@ -16,7 +16,8 @@ import (
 type accessPage struct {
 	Lead     string
 	Operator bool
-	Check    int // how many machines the button checks again
+	Check    int  // how many machines the button checks again
+	All      bool // it checks every machine
 	Causes   []accessCause
 	Less     *accessLess
 	Never    []neverRead
@@ -114,6 +115,8 @@ var causes = []struct {
 	{"platform", "System cannot be read", "Provaset knows how to read Linux systems with dpkg, rpm or apk. This is something else.", "machines", []core.Trouble{core.TroublePlatform}},
 	{"no_facts", "Nothing could be read", "The login worked, and no command gave an answer. The account needs a shell.", "question", []core.Trouble{core.TroubleNoFacts}},
 	{"other", "Another problem", "The scan ended with an error that has no name here.", "alert", []core.Trouble{core.TroubleOther}},
+	{"repaired", "Works again", "The last scan failed, and an access check has got in since then. A scan is what comes next.", "check", []core.Trouble{core.TroubleRepaired}},
+	{"outdated", "Not scanned lately", "Their last scan was good and is more than " + itoa(core.FreshDays) + " days ago. Nobody knows what is on them now. A schedule keeps them fresh.", "clock", []core.Trouble{core.TroubleOutdated}},
 	{"host_key_waits", "Host key waits", "New machines. A person has to compare their keys first.", "key", []core.Trouble{core.TroubleKeyWaits}},
 	{"not_set_up", "Not set up", "Added, but the public key is not on the machine yet.", "fixes", []core.Trouble{core.TroubleNotSetUp}},
 	{"never_scanned", "Never scanned", "Set up, and no scan has looked at them yet.", "wait", []core.Trouble{core.TroubleNeverScanned}},
@@ -137,8 +140,11 @@ func (s *Server) accessShow(w http.ResponseWriter, r *Request) error {
 			bad += c.Machines
 		}
 	}
-	page := accessPage{Operator: p.Roles.Has(core.RoleOperator), Check: bad + overview.ReadLess, Total: total, Read: total - bad, ReadLess: overview.ReadLess, AsBefore: max(0, total-bad-overview.ReadLess), Bad: bad}
+	page := accessPage{Operator: p.Roles.Has(core.RoleOperator), Check: bad - n[core.TroubleOutdated] - n[core.TroubleRepaired] + overview.ReadLess, Total: total, Read: total - bad, ReadLess: overview.ReadLess, AsBefore: max(0, total-bad-overview.ReadLess), Bad: bad}
 	page.Bar = newStack("", "Machines", 0, Slice{"d", page.AsBefore, "Read as before"}, Slice{"u", page.ReadLess, "Read less well"}, Slice{"n", page.Bad, "Not checked"})
+	if page.Check == 0 { // nothing to repair, or only machines that wait for a scan
+		page.All, page.Check = true, total
+	}
 	limits, err := services.Machines.Limits(ctx, p)
 	if err != nil {
 		return err
@@ -173,6 +179,13 @@ func (s *Server) accessShow(w http.ResponseWriter, r *Request) error {
 			}
 		case "host_key_waits":
 			x.SinceHead, x.Do = "Seen since", Segment{Text: plural(sum, "Approve the host key", "Approve the host keys"), Href: "/host-keys"}
+		case "outdated", "repaired": // nothing is known to be wrong with the access
+			if x.SinceHead = "Last good scan"; c.id == "repaired" {
+				x.SinceHead = "Failed since"
+			}
+			if page.Operator {
+				x.Do = Segment{Text: plural(sum, "Scan it again", "Scan these again"), Href: "/machines/selection?" + x.All, Icon: "again"}
+			}
 		case "not_set_up", "never_scanned":
 			if x.SinceHead = "Added"; c.id == "never_scanned" && page.Operator {
 				x.Do.Text = again
@@ -207,6 +220,15 @@ func (s *Server) accessShow(w http.ResponseWriter, r *Request) error {
 		page.Empty = Empty{Icon: "key", Head: "There is nothing to log in to", Text: "This page lists the machines that cannot be read, sorted by what a person has to do about it."}
 		if page.Operator {
 			page.Empty.Actions = []Button{{Text: "Add a machine", Href: "/machines/new", Icon: "plus", Main: true}}
+		}
+		off := false
+		paused, err := services.Machines.Count(ctx, p, core.MachineFilter{Enabled: &off}, core.GroupNothing)
+		if err != nil {
+			return err
+		}
+		if n := oneCount(paused).Machines; n > 0 {
+			page.Empty = Empty{Icon: "wait", Head: "Every machine is paused", Text: plural(n, "The only machine is paused, so nothing logs in to it.", "All %s machines are paused, so nothing logs in to them.") + " This page lists the machines that cannot be read, and a paused one is not tried.",
+				Actions: []Button{{Text: "See the paused machines", Href: "/machines?enabled=false"}}}
 		}
 	case bad == 0 && overview.ReadLess == 0:
 		page.Fine = true
@@ -272,8 +294,8 @@ func (s *Server) accessRows(ctx context.Context, r *Request, x *accessCause, tro
 		if !m.LastGoodScanAt.IsZero() {
 			row.Kept = "None"
 		}
-		if g.Findings > 0 {
-			row.Kept = num(g.Findings)
+		if n := openIn(g); n > 0 {
+			row.Kept = num(n)
 			if e := newMachineRow(r.Now, m, g).Exposed; e > 0 {
 				row.Kept += ", " + num(e) + " exposed"
 			}
@@ -313,6 +335,10 @@ func shortTrouble(r *Request, m core.Machine, x core.MachineIssue) string {
 		return "No answer" + port
 	case core.TroubleKeyWaits:
 		return since("Waits")
+	case core.TroubleOutdated:
+		return "No scan since " + day(r.Now, m.LastGoodScanAt)
+	case core.TroubleRepaired:
+		return "The login works again"
 	case core.TroubleNotSetUp, core.TroubleNeverScanned:
 		return "Added on " + sinceDay(r.Now, m.CreatedAt)
 	}
@@ -433,6 +459,9 @@ func (s *Server) accessCheck(w http.ResponseWriter, r *Request) error {
 				return err
 			}
 			for _, m := range list {
+				if t := core.TroubleOf(m); t == core.TroubleOutdated || t == core.TroubleRepaired {
+					continue // it needs a scan, and nothing is known to be wrong with its access
+				}
 				if !slices.Contains(sel.IDs, m.ID) && len(sel.IDs) < core.MaxSelection {
 					sel.IDs = append(sel.IDs, m.ID)
 				}

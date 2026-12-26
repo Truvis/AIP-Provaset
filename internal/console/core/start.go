@@ -219,14 +219,17 @@ type AnswerBlock struct {
 	UsedUndecided int `json:"used_undecided"`
 	Machines      int `json:"machines"`
 	NotChecked    int `json:"not_checked"`
-	// UsedNotChecked are those of NotChecked that UsedMachines has too, and
-	// ExposedNotChecked those with a finding that was exposed at the last good
+	// Paused are machines that nobody scans. They are not in Machines and not in
+	// NotChecked. Every number about findings has theirs.
+	Paused int `json:"paused"`
+	// UsedNotChecked are those of NotChecked and Paused that UsedMachines has too,
+	// and ExposedNotChecked those with a finding that was exposed at the last good
 	// scan. A picture of all machines needs them, so that no machine is in it
 	// twice.
 	UsedNotChecked    int `json:"used_not_checked"`
 	ExposedNotChecked int `json:"exposed_not_checked"`
-	// Uncovered counts checked machines of which the version data does not cover
-	// everything. ContentStale is true when the content is old.
+	// Uncovered counts checked machines of which not everything could be compared
+	// with the version data. ContentStale is true when the content is old.
 	Uncovered    int  `json:"uncovered"`
 	ContentStale bool `json:"content_stale"`
 }
@@ -255,6 +258,9 @@ type FiguresBlock struct {
 	LateExposed  int    `json:"late_exposed"`
 	NotChecked   Figure `json:"not_checked"`
 	Machines     int    `json:"machines"`
+	// Paused are machines that nobody scans. ExposedMachines, UsedMachines and
+	// UsedProven count them, Machines and NotChecked do not.
+	Paused int `json:"paused"`
 }
 
 // AttackedFlaw is a flaw that attackers use and that is open here.
@@ -305,10 +311,12 @@ type AttacksBlock struct {
 // InstallRow is an update with what a person types.
 type InstallRow struct {
 	FixGroup
-	// Command is only there when the page is about one owner or team.
-	Command string  `json:"command,omitempty"`
-	Kernel  bool    `json:"kernel,omitempty"`
-	Due     DueSpan `json:"due"`
+	// Command is only there when the page is about one owner or team. CommandNote
+	// is what a person has to know about it, or why there is none.
+	Command     string  `json:"command,omitempty"`
+	CommandNote string  `json:"command_note,omitempty"`
+	Kernel      bool    `json:"kernel,omitempty"`
+	Due         DueSpan `json:"due"`
 	// Task is an open task for the update.
 	Task *TaskRef `json:"task,omitempty"`
 }

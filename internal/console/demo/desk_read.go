@@ -203,16 +203,16 @@ func (t *deskTx) FirstOf(ctx context.Context, filters []core.FindingFilter, each
 	return out, nil
 }
 
-func (t *deskTx) BoardMachines(ctx context.Context, tag, owner string) ([]core.BoardMachine, error) {
+func (t *deskTx) BoardMachines(ctx context.Context, tag, owner string, paused bool) ([]core.BoardMachine, error) {
 	w, done := t.open(ctx)
 	defer done()
 	now := w.now()
 	rows := map[string]*core.BoardMachine{}
 	var out []core.BoardMachine
 	for _, m := range w.machines {
-		if m.Enabled && (tag == "" || hasTag(m, tag)) && (owner == "" || strings.EqualFold(m.Owner, owner)) {
+		if m.Enabled != paused && (tag == "" || hasTag(m, tag)) && (owner == "" || strings.EqualFold(m.Owner, owner)) {
 			_, bad := m.Issue(m.waiting)
-			rows[m.ID] = &core.BoardMachine{Machine: m.Ref(), Owner: m.Owner, OS: m.OS, Tags: m.Tags, Checked: !bad, Uncovered: m.VersionState.Open() || m.EndOfSupport != ""}
+			rows[m.ID] = &core.BoardMachine{Machine: m.Ref(), Owner: m.Owner, OS: m.OS, Tags: m.Tags, Checked: !bad, Read: !m.LastGoodScanAt.IsZero(), Uncovered: m.VersionState.Open() || m.EndOfSupport != ""}
 		}
 	}
 	for _, f := range w.findings {

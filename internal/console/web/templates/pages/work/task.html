@@ -3,7 +3,7 @@
 <div class="with-side right"><div class="fmain">
 {{- with .Said}}<section class="verdict {{.Tone}}"><header>{{template "icon" (mark "" .Icon "")}}<h2>{{.Head}}</h2><p>{{.Text}}{{if .Href}} <a href="{{.Href}}">{{.Link}}</a>{{end}}</p></header></section>{{end}}
 {{- with .Late}}{{template "note" .}}{{end}}
-{{- if .Command}}<section class="p do"><h2>One command on each machine</h2>{{template "cmd" .Command}}<p class="facts"><span>{{template "i-restart"}}{{.Restart}}</span></p></section>
+{{- if or .Command .Note}}<section class="p do"><h2>One command on each machine</h2>{{with .Note}}<p>{{.}}</p>{{end}}{{with .Command}}{{template "cmd" .}}{{end}}<p class="facts"><span>{{template "i-restart"}}{{.Restart}}</span></p></section>
 {{- else if .Setting}}<section class="p do"><h2>Change the setting on each machine</h2><p>The finding of each machine says which setting lets the flaw be reached, and what keeps it off. <a href="{{.Setting}}">Open the findings</a></p></section>
 {{- else if and .MayChange .Restart}}<section class="p do"><h2>Install the update on each machine</h2><p>The command is not known, because no scan has read which of its packages are installed. <a href="{{.FixHref}}">The update</a></p><p class="facts"><span>{{template "i-restart"}}{{.Restart}}</span></p></section>{{end}}
 <section class="p" id="machines"><header class="p-h">{{template "i-machines"}}<h2>{{.Proof}}</h2></header>{{template "bar" .Stack}}<div class="gap2"></div>{{template "task-machines" .First}}

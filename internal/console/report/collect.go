@@ -448,7 +448,7 @@ func (c *collector) machineState(m core.Machine) (frozen.MachineState, string) {
 		return frozen.Never, "No scan was started yet."
 	case m.LastError != "":
 		return frozen.Failed, because()
-	case c.now.Sub(m.LastGoodScanAt) > frozen.CheckedDays*24*time.Hour:
+	case core.Outdated(m.LastGoodScanAt, c.now):
 		return frozen.Late, "No scan was started for more than 8 days."
 	}
 	return frozen.Checked, ""
@@ -593,8 +593,15 @@ func (c *collector) machineNumbers() {
 		switch m.State {
 		case frozen.Checked:
 			n.Checked++
-			if m.Access == core.AccessReduced {
+			undecided := m.Kind == core.AccessWeb && m.VersionState.Open()
+			if m.Access == core.AccessReduced || undecided || m.VersionState == core.VersionUnread {
 				n.Reduced++
+			}
+			if undecided {
+				n.Undecided++
+			}
+			if m.VersionState == core.VersionUnread {
+				n.Unread++
 			}
 			if m.VersionGap != "" {
 				n.VersionGaps++

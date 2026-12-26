@@ -6,7 +6,7 @@
 #
 # The system is a container with systemd, sudo and Docker Engine inside, which
 # scripts/install.sh installs. inside.sh then plays docs/VM_TESTING.md section
-# 4, Console, as a normal user, with curl in the place of a browser.
+# 4, Console, as a normal user, with web.py in the place of a browser.
 #
 #   --images "SCANNER TOOLS"   take these images from the Docker of this machine
 #                              and build none inside. Saves about 5 minutes

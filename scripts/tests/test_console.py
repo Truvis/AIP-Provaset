@@ -112,6 +112,32 @@ class Start(ConsoleTest):
         self.assertIn('    - "192.0.2.0/24"\n    - "172.30.77.0/24"\n', self.config())
         self.assertIn("docker network connect provaset-test-targets provaset-console", self.box.calls())
 
+    def test_a_machine_with_two_adapters(self) -> None:
+        # The first one leads to the internet, and only the second one to the
+        # machines to scan and to the computer of the person.
+        (self.box.fake / "neighbours").write_text("")
+        result = self.box.run("start-console.sh", "--dry-run")
+        self.assertIn("would allow scans in: 192.0.2.0/24 198.51.100.0/24\n", result.stdout)
+        result = self.box.run("start-console.sh", "--yes", SSH_CONNECTION="198.51.100.1 50000 198.51.100.7 22")
+        self.assertIn('  allowed_networks:\n    - "198.51.100.0/24"\n    - "192.0.2.0/24"\n\n', self.config())
+        self.assertIn("@198.51.100.7\n", result.stdout)
+        self.assertNotIn("more than one address", result.stdout)
+        # On the screen of the machine itself nobody knows which one is reached.
+        for connection in ("", "10.9.9.9 50000 10.9.9.8 22", "garbage"):
+            result = self.box.run("start-console.sh", SSH_CONNECTION=connection)
+            self.assertIn("@192.0.2.7\n", result.stdout)
+            self.assertIn("more than one address. When that one does not answer, take: 198.51.100.7\n", result.stdout)
+
+    def test_the_key_as_the_console_shows_it(self) -> None:
+        known = self.box.data / "test-targets/console-key.pub"
+        (self.box.fake / "network").write_text("true\n")  # it has no way out
+        for line in (base.PUBLIC_KEY, base.PUBLIC_KEY + " provaset-fleet", "restrict " + base.PUBLIC_KEY + " provaset-fleet"):
+            result = self.box.run("start-test-targets.sh", "--console-key", line)
+            self.assertEqual(result.returncode, 0, result.stdout)
+            self.assertEqual(known.read_text(), line.removeprefix("restrict ") + "\n")
+        for line in ("restrict", "restrict restrict " + base.PUBLIC_KEY, 'command="id" ' + base.PUBLIC_KEY, base.PUBLIC_KEY + "\nssh-ed25519 x"):
+            self.assertRefused(self.box.run("start-test-targets.sh", "--console-key", line), "not a public key")
+
     def test_networks_that_are_none(self) -> None:
         for value in ("everything", "10.0.0.0/8;id", "$(id)", '10.0.0.0/8"', "/8", "a.b/c/d", "10.0.0.0/8,10.1.0.0/16"):
             with self.subTest(value=value):

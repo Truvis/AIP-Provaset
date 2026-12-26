@@ -423,7 +423,14 @@ func (f *Flaw) answer(x *CVEMachine, m CVEMachineRow, active int64, compare mode
 		x.FindingID, x.Package, x.Installed, x.Fixed, x.urgency = n.ID, Visible(n.Package, 200), Visible(n.InstalledVersion, 200), n.FixedVersion, Urgency(n.Shown(), n.Priority, n.KEV)
 		x.DueAt, x.Late, x.Work = n.DueAt, n.Overdue(now), n.Work.State
 		if n.Verdict == model.VerdictVersionUnknown {
-			if len(n.MissingFacts) > 0 {
+			switch {
+			case n.Fix.Kind == FixStop:
+				say(model.AnswerNotCompared, "The package is gone, and a program of it still runs. Which version runs is not known")
+				return
+			case n.Fix.Kind == FixUnread:
+				say(model.AnswerNotRead, "What is installed could not be read")
+				return
+			case len(n.MissingFacts) > 0:
 				say(model.AnswerNotRead, "A part of the machine that decides could not be read")
 				return
 			}
@@ -450,7 +457,11 @@ func (f *Flaw) answer(x *CVEMachine, m CVEMachineRow, active int64, compare mode
 		default:
 			x.State, x.Reason = CVEUndecided, "The version has the flaw, and a setting that decides could not be read"
 		}
-		if m.Trouble != TroubleNone {
+		switch m.Trouble {
+		case TroubleNone:
+		case TroubleOutdated:
+			x.Reason += ". The last scan was more than " + strconv.Itoa(FreshDays) + " days ago"
+		default:
 			x.Reason += ". The last scan did not get in"
 		}
 		return
@@ -459,6 +470,10 @@ func (f *Flaw) answer(x *CVEMachine, m CVEMachineRow, active int64, compare mode
 	case m.LastGoodScanAt.IsZero():
 		x.Trouble = m.Trouble
 		say(model.AnswerNotRead, "The machine was never read")
+		return
+	case m.Trouble == TroubleOutdated:
+		x.Trouble = m.Trouble
+		say(model.AnswerNotRead, "The last scan was more than "+strconv.Itoa(FreshDays)+" days ago, on "+m.LastGoodScanAt.UTC().Format("2 January 2006"))
 		return
 	case m.Trouble != TroubleNone:
 		x.Trouble = m.Trouble
@@ -493,8 +508,8 @@ func (f *Flaw) answer(x *CVEMachine, m CVEMachineRow, active int64, compare mode
 // fromPackages answers from the list of the installed packages.
 func (f *Flaw) fromPackages(x *CVEMachine, m CVEMachineRow, active int64, compare model.CompareFunc) {
 	say := func(a model.WhyAnswer, reason string) { x.Answer, x.Reason = a, reason }
-	if m.Unread {
-		say(model.AnswerNotRead, "The list of the installed packages could not be read")
+	if m.Unread || m.Versions == VersionUnread {
+		say(model.AnswerNotRead, "The list of the installed packages or the release could not be read")
 		return
 	}
 	if len(f.Statements) == 0 {
@@ -727,6 +742,10 @@ func TroubleWords(t Trouble) string {
 		return "No scan has looked at it yet"
 	case TroubleLogin:
 		return "The machine did not accept the key"
+	case TroubleOutdated:
+		return "The last scan was more than " + strconv.Itoa(FreshDays) + " days ago"
+	case TroubleRepaired:
+		return "The login works again, and no scan has looked at it since"
 	}
 	return TroubleLabel(t)
 }
@@ -751,7 +770,7 @@ func cveGroupWords(m CVEMachine, never bool) (title, about string) {
 		if never {
 			return "Not known: never read", "No scan has read these machines yet"
 		}
-		return "Not known: not read by the last scan", "The login, the network, the host key, or the list of the packages. An older answer does not count"
+		return "Not known: not read by the last scan", "The login, the network, the host key, or the list of the packages. An answer from before does not count, and none that is more than " + strconv.Itoa(FreshDays) + " days old"
 	case model.AnswerNoStatement:
 		return "Not known: no statement for this system", "The vendor says nothing about this CVE for the release, or the content has no data for it"
 	case model.AnswerNoData:

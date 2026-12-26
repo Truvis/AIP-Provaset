@@ -167,6 +167,10 @@ type Answer struct {
 	Outside *Reading
 }
 
+// Decided reports whether the detection got an answer: a finding, or a version
+// that is not affected. An empty answer without an error is none.
+func (a Answer) Decided() bool { return len(a.Findings) > 0 || a.Outside != nil }
+
 // Reading is a version that a target announces.
 type Reading struct {
 	// Version is the one the first probe captured, made printable.

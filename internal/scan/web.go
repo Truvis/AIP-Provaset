@@ -23,6 +23,11 @@ const maxSilent = 2
 // without a probe say nothing about such a target. Their number is in the
 // report. A target that never answered, and content without a single probe,
 // make the target a failed one: nothing was learned about it.
+//
+// Many servers do not say which version they run. A detection that read no
+// version has decided nothing. It stands among the failed ones with that
+// reason, and the target gets an entry in Incomplete, so that nobody takes the
+// empty list of findings for a clean server.
 func (s *scanner) web(ctx context.Context, tr *model.TargetReport, found *answers, log *model.Tracer) {
 	begin := clock(log)
 	opts := probe.Options{Compare: vercmp.Compare, HTTPClient: s.opts.HTTPClient, InsecureTLS: s.opts.ProbeInsecureTLS, Trace: log}
@@ -61,9 +66,13 @@ func (s *scanner) web(ctx context.Context, tr *model.TargetReport, found *answer
 			answered = true
 		}
 		switch {
-		case err == nil:
+		case err == nil && answer.Decided():
 			answered, silent = true, 0
 			tr.DetectionsEvaluated++
+			continue
+		case err == nil:
+			answered, silent = true, 0
+			tr.DetectionsFailed = append(tr.DetectionsFailed, failed(det, reasonNoVersion))
 			continue
 		case errors.Is(err, probe.ErrUnreachable), ctx.Err() != nil:
 			silent++
@@ -81,6 +90,9 @@ func (s *scanner) web(ctx context.Context, tr *model.TargetReport, found *answer
 	case !answered && silence != nil:
 		tr.Error = silence.Error()
 		tr.DetectionsFailed = nil
+	case len(tr.DetectionsFailed) > 0:
+		tr.Incomplete = append(tr.Incomplete, fmt.Sprintf("%d of %d detection(s) with a probe got no version from the server that they could compare, so they decided nothing",
+			len(tr.DetectionsFailed), len(tr.DetectionsFailed)+tr.DetectionsEvaluated))
 	}
 }
 
@@ -126,8 +138,7 @@ func (s *scanner) probe(ctx context.Context, target string, det *model.Detection
 		}
 	}()
 	if s.opts.runProbes != nil {
-		a.Findings, err = s.opts.runProbes(ctx, target, det, opts)
-		return a, err
+		return s.opts.runProbes(ctx, target, det, opts)
 	}
 	return probe.Ask(ctx, target, det, opts)
 }

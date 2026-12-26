@@ -217,7 +217,7 @@ func taskDetail(ctx context.Context, r Reader, p Principal, id string) (d TaskDe
 		if err != nil {
 			return d, err
 		}
-		d.Command = UpdateCommand(t.Fix.Ecosystem, t.Fix.Distro, t.Fix.Release, installed)
+		d.Command, d.CommandNote = UpdateOf(t.Fix, installed)
 		if t.EndedAt.IsZero() {
 			pairs, _, err := r.TaskPairs(ctx, FindingSelection{Filter: &FindingFilter{FixKey: t.FixKey, States: []FindingState{FindingOpen}}}, false)
 			if err != nil {

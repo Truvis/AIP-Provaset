@@ -225,7 +225,7 @@ func (t *tx) packedSizes(ctx context.Context, s source, by, then core.GroupBy) (
 	}
 	type row struct{ k, machines, bad int }
 	rows, err := all(ctx, t, func(r scanner) (x row, err error) { return x, r.Scan(&x.k, &x.machines, &x.bad) },
-		with+"bad AS MATERIALIZED (SELECT m.seq FROM machines m WHERE "+notChecked+") SELECT s >> "+strconv.Itoa(low)+" AS k, count(*), sum((s & "+strconv.Itoa(1<<low-1)+") IN bad) FROM (SELECT DISTINCT ((("+
+		with+"bad AS MATERIALIZED (SELECT m.seq FROM machines m WHERE "+t.notChecked()+") SELECT s >> "+strconv.Itoa(low)+" AS k, count(*), sum((s & "+strconv.Itoa(1<<low-1)+") IN bad) FROM (SELECT DISTINCT ((("+
 			a.number+" << "+strconv.Itoa(middle)+") + "+b.number+") << "+strconv.Itoa(low)+") + f.machine AS s FROM "+s.from+joins+") GROUP BY k", append(args, s.args...)...)
 	if err != nil {
 		return nil, false, err

@@ -81,3 +81,50 @@ func TestFixedPackageAndWhatRuns(t *testing.T) {
 		}
 	}
 }
+
+// A package that was removed takes its file away and not its process: sshd went on
+// answering on port 22 of a Debian 12 on which openssh-server was purged.
+func TestProcessWithoutItsPackage(t *testing.T) {
+	fixed := row("debian-12", model.EcosystemDeb, "debian", "12", "openssh", model.PackageSource, "", "1:9.2p1-2+deb12u3", model.StatusFixed)
+	never := row("debian-12", model.EcosystemDeb, "debian", "12", "openssh", model.PackageSource, "", "", model.StatusNotAffected)
+	other := row("debian-11", model.EcosystemDeb, "debian", "11", "openssh", model.PackageSource, "", "", model.StatusNotAffected)
+	yes, no := model.Bool(true), model.Bool(false)
+	gone := model.Instance{Start: model.StartProcess, Name: "sshd", Running: yes, Exe: "/usr/sbin/sshd", Replaced: yes}
+	told := func(change func(*model.Instance)) *model.Instance { i := gone; change(&i); return &i }
+	for _, c := range []struct {
+		name string
+		rows []model.Row
+		pkg  map[string]model.PkgFact
+		runs *model.Instance
+		want model.Verdict
+		note string
+	}{
+		{"it still runs", []model.Row{fixed}, nil, &gone, model.VerdictVersionUnknown, "the package is not installed any more, and sshd still runs from a program file that was removed: it has to be stopped"},
+		{"a unit started it", []model.Row{fixed}, nil, told(func(i *model.Instance) { i.Name = "ssh.service" }), model.VerdictVersionUnknown, "sshd (ssh.service) still runs"},
+		{"this account is not told", []model.Row{fixed}, nil, told(func(i *model.Instance) { i.Exe, i.Replaced = "", nil }), model.VerdictVersionUnknown, "no package of it is installed, and sshd still runs"},
+		{"nothing runs", []model.Row{fixed}, nil, nil, model.VerdictNotApplicable, ""},
+		{"it has ended", []model.Row{fixed}, nil, told(func(i *model.Instance) { i.Running = no }), model.VerdictNotApplicable, ""},
+		{"a build of its own", []model.Row{fixed}, nil, told(func(i *model.Instance) { i.Exe, i.Replaced = "/usr/local/sbin/sshd", no }), model.VerdictNotApplicable, ""},
+		{"the release never had the flaw", []model.Row{never}, nil, &gone, model.VerdictNotApplicable, ""},
+		{"another release never had it", []model.Row{other}, nil, &gone, model.VerdictVersionUnknown, "still runs"},
+		{"the package is there", []model.Row{fixed}, map[string]model.PkgFact{"openssh-server": debPkg("1:9.2p1-2+deb12u2", "openssh")}, &gone, model.VerdictAffectedExposureUnknown, ""},
+	} {
+		det := withRows(c.rows...)
+		det.Requires = []model.FactRequest{{Fact: model.FactInstances, Name: "sshd", Keys: model.Keys("logingracetime")}}
+		det.Exposure = condition(`any_instance("sshd", i, size(i.settings["logingracetime"]) > 0)`)
+		facts := target("debian", "12", map[string]model.PkgFact{"base-files": debPkg("12", "base-files")})
+		if c.pkg != nil {
+			facts.Pkg = c.pkg
+		}
+		if c.runs != nil {
+			facts.Instances = map[string][]model.Instance{"sshd": {*c.runs}}
+		}
+		got := mustEvaluate(t, det, facts, Options{})
+		if got.Verdict != c.want || c.note != "" && !hasNote(got, c.note) {
+			t.Errorf("%s: %s, notes %q", c.name, got.Verdict, got.Notes)
+		}
+		if n := len(Orphans(det, facts, Options{})); (n > 0) != (c.want == model.VerdictVersionUnknown) {
+			t.Errorf("%s: %d orphans", c.name, n)
+		}
+	}
+}

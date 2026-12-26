@@ -222,9 +222,11 @@ type TaskDetail struct {
 	// Rows are the machines, those with something left first, then by name.
 	Rows []TaskMachine `json:"rows"`
 	// Command installs the update, for a person to copy. "" when it is not
-	// known. Kernel says that it counts only after a restart.
-	Command string `json:"command,omitempty"`
-	Kernel  bool   `json:"kernel"`
+	// known. CommandNote is what a person has to know about it, or why there is
+	// none. Kernel says that it counts only after a restart.
+	Command     string `json:"command,omitempty"`
+	CommandNote string `json:"command_note,omitempty"`
+	Kernel      bool   `json:"kernel"`
 	// More are machines that need the same update and are in no open task. They
 	// do not join on their own, or a task would grow over night.
 	More []MachineRef `json:"more,omitempty"`

@@ -229,7 +229,7 @@ func (t *tx) CVEMachines(ctx context.Context, detectionIDs, sources []string) ([
 		err = row.Scan(&seq, &r.Machine.ID, &r.Machine.Name, &r.Kind, &r.OS, &r.Platform, &r.Owner, &r.Trouble, at{&r.LastGoodScanAt}, &r.ContentVersion, &r.Failed, &r.Versions, &r.NotComparedN, &r.Unread)
 		place[seq] = len(place)
 		return r, err
-	}, `SELECT m.seq, m.id, m.name, m.kind, m.os, coalesce(nullif(m.version_json, '') ->> 'platform', ''), m.owner, `+troubleOf+`, m.last_good_scan_at, coalesce(s.content_version, 0),
+	}, `SELECT m.seq, m.id, m.name, m.kind, m.os, coalesce(nullif(m.version_json, '') ->> 'platform', ''), m.owner, `+t.trouble()+`, m.last_good_scan_at, coalesce(s.content_version, 0),
 			coalesce((SELECT x.failed FROM scan_targets x WHERE x.scan_id = s.id AND x.machine_id = m.id), 0), m.version_state, coalesce(nullif(m.version_json, '') ->> 'not_checked_n', 0),
 			m.kind != 'web' AND m.last_good_scan_at > 0 AND NOT EXISTS (SELECT 1 FROM machine_inventory i WHERE i.machine = m.seq)
 		FROM machines m LEFT JOIN scans s ON s.seq = m.last_good_scan WHERE m.enabled = 1 AND m.removed_at = 0 ORDER BY m.seq`)

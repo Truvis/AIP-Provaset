@@ -1426,6 +1426,10 @@ func (s *Server) nothingScanned(ctx context.Context, r *Request) (*Empty, error)
 			needs = append(needs, plural(x.N, "one needs the public key installed", "%s need the public key installed"))
 		case core.TroubleNeverScanned:
 			needs = append(needs, plural(x.N, "one is ready for its first scan", "%s are ready for their first scan"))
+		case core.TroubleRepaired:
+			needs = append(needs, plural(x.N, "one can be read again and waits for a scan", "%s can be read again and wait for a scan"))
+		case core.TroubleOutdated:
+			needs = append(needs, plural(x.N, "the last scan of one is old", "the last scans of %s are old"))
 		default:
 			needs = append(needs, plural(x.N, "one could not be read", "%s could not be read"))
 		}

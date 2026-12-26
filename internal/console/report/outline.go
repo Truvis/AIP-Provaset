@@ -95,14 +95,25 @@ func (s *Service) Draft(ctx context.Context, p core.Principal, def core.ReportDe
 	return htmlout.Write(w, drawn)
 }
 
+// updatesOf counts the updates of a document and the findings that they close.
+// Rows without an update, for example because the vendor has none, are in the
+// same list and are none.
+func updatesOf(doc *frozen.Document) (n, closes int) {
+	for _, u := range doc.Updates {
+		if u.Fix.Kind == core.FixUpdate {
+			n++
+			closes += u.All
+		}
+	}
+	return n, closes
+}
+
 // outlineOf says in short what is in a document.
 func outlineOf(doc *frozen.Document) (*core.ReportOutline, error) {
 	n, m := doc.Findings, doc.Machines
 	out := &core.ReportOutline{Machines: m.InScope, Checked: m.Checked, Open: n.Open + n.LeftOut, LeftOut: n.LeftOut, Accepted: n.Accepted, Exposed: n.Exposed, KnownExploited: n.ExposedKEV,
-		NotReviewed: n.NotReviewed, Updates: len(doc.Updates), ContentAt: doc.Content.GeneratedAt, Sections: []core.ReportPart{}}
-	for _, u := range doc.Updates {
-		out.Closes += u.All
-	}
+		NotReviewed: n.NotReviewed, FromVersionData: n.FromFeed, ContentAt: doc.Content.GeneratedAt, Sections: []core.ReportPart{}}
+	out.Updates, out.Closes = updatesOf(doc)
 	for _, x := range doc.MachineList {
 		if !x.RemovedAt.IsZero() {
 			out.Removed++
@@ -189,11 +200,8 @@ func answerFor(doc *frozen.Document) string {
 	case core.ReportEvidence:
 		return "The lists of the period for " + core.Plural(doc.Machines.InScope, "machine", "machines") + "."
 	case core.ReportRemediation:
-		closes := 0
-		for _, u := range doc.Updates {
-			closes += u.All
-		}
-		return fmt.Sprintf("%s for %d of %s.", core.Plural(len(doc.Updates), "update", "updates"), closes, core.Plural(n.Open+n.LeftOut, "open finding", "open findings"))
+		updates, closes := updatesOf(doc)
+		return fmt.Sprintf("%s for %d of %s.", core.Plural(updates, "update", "updates"), closes, core.Plural(n.Open+n.LeftOut, "open finding", "open findings"))
 	case core.ReportClosed:
 		if doc.Closed != nil {
 			return core.Plural(len(doc.Closed.Rows), "finding was", "findings were") + " closed in the period."
@@ -218,6 +226,7 @@ func answerFor(doc *frozen.Document) string {
 // heldBy says how much is in the sections of which that is a number.
 func heldBy(doc *frozen.Document) map[string]string {
 	n, m := doc.Findings, doc.Machines
+	updates, _ := updatesOf(doc)
 	out := map[string]string{
 		"answer":            "1 sentence",
 		"decide":            core.Plural(len(doc.Asks), "request", "requests"),
@@ -226,8 +235,8 @@ func heldBy(doc *frozen.Document) map[string]string {
 		"machines_summary":  core.Plural(m.InScope, "machine", "machines"),
 		"findings":          core.Plural(len(doc.FindingList), "finding", "findings"),
 		"summary_table":     core.Plural(n.Open, "finding", "findings"),
-		"first_actions":     core.Plural(len(doc.Updates), "update", "updates"),
-		"updates":           core.Plural(len(doc.Updates), "update", "updates"),
+		"first_actions":     core.Plural(updates, "update", "updates"),
+		"updates":           core.Plural(updates, "update", "updates"),
 		"config_changes":    core.Plural(len(doc.Settings), "setting", "settings"),
 	}
 	if x := doc.Brief; x != nil {
