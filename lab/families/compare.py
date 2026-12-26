@@ -23,6 +23,11 @@ What the two may disagree about, and what the script does with it:
                 on this release. The update has then brought a newer version of the
                 software, with repairs for flaws that the old one did not have. A person
                 has to look at each of them: the script prints them all
+    silent      the change log names a CVE, and no row of this release does. A feed that names
+                only updates (SUSE) cannot say "never had it", so what would be "denied" with
+                another feed is silence here. The scanner says nothing about these, and must
+                not say "not affected" (internal/rows/fixesonly_test.go). A person has to
+                look at each of them: the script prints them all
     fixed       the package manager offers an update for a CVE that the installed build
                 has fixed already, by the rows of Red Hat (--redhat). Rocky Linux
                 lists old advisories with the newest build of a package
@@ -179,23 +184,33 @@ class RedHat:
         return out
 
 
-def denied(content: str, target: dict, cves: list[str], theirs: dict[str, set[str]]) -> set[str]:
-    """The CVEs that the rows of the release call "not affected" for every package whose log names them."""
+def denied(content: str, target: dict, cves: list[str], theirs: dict[str, set[str]]) -> tuple[set[str], set[str]]:
+    """The CVEs that the rows of the release call "not affected" for every package whose log names them, and
+    those that a feed of updates does not name for any of them."""
     out: set[str] = set()
     files = [Path(content) / f for f in (target.get("row_data") or {}).get("files", []) if (Path(content) / f).is_file()]
     never: dict[str, set[str]] = defaultdict(set)
+    named: dict[str, set[str]] = defaultdict(set)
+    updates_only = False
     for file in files:
         with gzip.open(file, "rt", encoding="utf-8") as handle:
-            next(handle)
+            updates_only = json.loads(next(handle))["feed"] == "suse-osv" or updates_only
             for text in handle:
                 line = json.loads(text)
                 for cve in line.get("not_affected", []):
                     never[f"CVE-{cve}"].add(line["package"])
+                for status in ("fixed", "fixed_subscription"):
+                    for ids in line.get(status, {}).values():
+                        for cve in ids:
+                            named[f"CVE-{cve}"].add(line["package"])
+    silent: set[str] = set()
     for cve in cves:
         names = {line.rpartition(" ")[2] for line in theirs[cve] if " log of " in line}
         if names and names <= never[cve]:
             out.add(cve)
-    return out
+        elif names and updates_only and not names & named[cve]:
+            silent.add(cve)
+    return out, silent
 
 
 def compare(label: str, target: dict, theirs: dict[str, set[str]], show: int, redhat: RedHat, content: str) -> dict:
@@ -208,17 +223,19 @@ def compare(label: str, target: dict, theirs: dict[str, set[str]], show: int, re
     unsure = {c for c, verdict in ours.items() if verdict == "version_unknown"}
     missed = sorted(set(theirs) - affected - unsure)
     fixed = redhat.has_fixed(missed, theirs)
-    never = denied(content, target, missed, theirs)
-    missed = [c for c in missed if c not in fixed | never]
+    never, silent = denied(content, target, missed, theirs)
+    silent -= {c for c, verdict in ours.items() if verdict == "not_affected"}  # that would be a word where there must be none
+    missed = [c for c in missed if c not in fixed | never | silent]
     row = {
-        "image": label, "theirs": len(theirs), "ours": len(affected), "both": len(set(theirs) & affected), "missed": len(missed), "denied": len(never), "fixed": len(fixed),
+        "image": label, "theirs": len(theirs), "ours": len(affected), "both": len(set(theirs) & affected), "missed": len(missed), "denied": len(never), "silent": len(silent), "fixed": len(fixed),
         "unsure": len(set(theirs) & unsure), "more": len(affected - set(theirs)), "unknown": len(unsure - set(theirs)),
     }
     print("  " + "  ".join(f"{k} {v}" for k, v in row.items()), flush=True)
     for cve in missed[:show]:
         print(f"    MISSED {cve}: {'; '.join(sorted(theirs[cve])[:3])[:200]}")
-    for cve in sorted(never):
-        print(f"    denied {cve}: {'; '.join(sorted(theirs[cve]))[:200]}")
+    for word, group in (("denied", never), ("silent", silent)):
+        for cve in sorted(group):
+            print(f"    {word} {cve}: {'; '.join(sorted(theirs[cve]))[:200]}")
     more = sorted(affected - set(theirs))
     by_id = {f["id"]: f for f in target["findings"]}
     for cve in more[:show]:

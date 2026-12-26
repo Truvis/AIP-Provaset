@@ -85,7 +85,7 @@ def texts(details: str) -> dict[str, str]:
         text = " ".join(match.group(2).split())
         while (short := _NUMBERS.sub("", text)) != text:
             text = short
-        text = _DONE.sub("", text)
+        text = _DONE.sub("", text).rstrip(".")
         if len(text) >= 10:
             out.setdefault(match.group(1)[4:], (text[0].upper() + text[1:] if re.match(r"[a-z]+(?:-[a-z]+)*(?:[ ,]|$)", text) else text)[:1000])
     return out

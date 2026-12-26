@@ -170,6 +170,7 @@ def test_an_archive_that_lost_a_product_or_most_of_its_records_is_refused(tmp_pa
     ("- CVE-2026-1111: Fixed a buffer overflow in getLogicalLines (bsc#1295565)\n", "Buffer overflow in getLogicalLines"),
     ("  * CVE-2026-1111: linear-time parsing of quoted-printable soft line\n    breaks in vobject (bsc#1295565, jsc#PED-1).\n- CVE-2026-2222: other", "Linear-time parsing of quoted-printable soft line breaks in vobject"),
     ("- CVE-2026-1111: ipv6: icmp: clear skb2->cb in ip6_err_gen_icmpv6_unreach() (bsc#1264097).\n", "ipv6: icmp: clear skb2->cb in ip6_err_gen_icmpv6_unreach()"),
+    ("- CVE-2026-1111: use after free in Blink.\n", "Use after free in Blink"),
     ("- CVE-2026-1111: fixed an issue where kube play could overwrite host files (bsc#1249154)\n", "Kube play could overwrite host files"),
     ("- update to 1.2 (CVE-2026-1111)\n- Fix CVE-2026-1111\n- CVE-2026-1111: (bsc#1)", None),
     ("- Not XCVE-2026-1111: or CVE-2026-11112: another flaw in it", None),
