@@ -223,6 +223,11 @@ paths:
           description: true for machines whose release gets no security fixes any more
           schema:
             type: string
+        - name: containers
+          in: query
+          description: running for machines on which containers run whose software was not checked, or unknown where nobody knows whether any run
+          schema:
+            type: string
         - name: trouble
           in: query
           description: 'why there is no current answer: host_key_changed, login, no_answer, refused, timeout, platform, no_facts, other, host_key_waits, not_set_up, never_scanned'

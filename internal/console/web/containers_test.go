@@ -40,6 +40,11 @@ func (m holding) List(ctx context.Context, p core.Principal, f core.MachineFilte
 	return list, err
 }
 
+func (m holding) Count(ctx context.Context, p core.Principal, f core.MachineFilter, by core.MachineGrouping) ([]core.MachineCount, error) {
+	f.Containers = ""
+	return m.Machines.Count(ctx, p, f, by)
+}
+
 type holdingScans struct {
 	core.Scans
 	containers []*model.Containers // of the machines, in order
