@@ -287,3 +287,22 @@ Each drawing that shows a log, an answer to "why not" or something about attacks
 | `own-reports.html` | The kind "Policy" | The kinds are report, ticket, hunt, playbook and advisory |
 
 **Who sees what.** The drawings are those of an operator. A viewer gets no command, no path, no button for a bundle and no facts, and the reason of an answer says "a file" in the place of its name. All of that is decided in the service: show what comes.
+
+## 13. Held against the drawings once more
+
+On 26 December 2026 the running pages were looked at beside their drawings, with 3, 41 and 500 machines. What differs on purpose since then:
+
+| Page | What is different | Why |
+| --- | --- | --- |
+| `findings*.html` | "Text, priority, owner, tag" below the facets opens the filters that no drawing has. A group shows four parts, five when there are no more, and "7 more updates with 196 findings" leads to all of them | With 500 machines the next group was a screen away |
+| `finding-*.html` | "Read for this answer" has the whole width. The discussion stays in view from a height of 880 px | It names more lists than the drawing. In a lower window the field for a comment was cut |
+| `start-programme.html` | A step of zero is not in the table of "Why the number moved" | It is no reason |
+| `start-security.html` | "Attackers use CVE-..." in place of "Asked before" | No service keeps what somebody asked. These are the flaws of the panel above it |
+| `start-management.html` | The key of the bars says "A setting prevents it" too | The bars can have that colour |
+| `scan-done.html` | The words of the network library stand in the log of the machine alone. They are in the row when there is no log | The sentence beside them says the same |
+| `wall.html` | A screen that shows no names of machines has two columns, and the line of 30 days stands below the numbers | "Do first" and "Last events" need names, and an empty column took the room of the board |
+| `reports.html` | Below 1240 px the plans stand below the list | Its names had one word in each line |
+| `detection-*-runs.html` | What the bar means is behind the question mark | It was longer than the answer |
+| Links to sources | A known publisher has its name ("Debian tracker"), every other one its host | `siteOf` in `view.go` has the names. The title of a document, "OpenSSH release notes", is not in a detection |
+
+A new name of a publisher goes into `publishers` in `view.go`. The key is the whole host without `www.`, so that a host which only looks like it keeps its own name.
