@@ -504,7 +504,7 @@ def _documents(apps: Product, volumes: dict[str, Product], flaws: Iterable[Flaw]
                     continue
                 said.fixed["all"] = max(said.fixed.get("all", ()), best)
                 said.day = max(said.day, day or f"{flaw.month}-01")
-    for cve in set(where) - listed:
+    for cve in sorted(set(where) - listed):
         notes.add("the page of Office names a flaw that the documents do not give to Microsoft 365 Apps", f"CVE-{cve}")
 
 
