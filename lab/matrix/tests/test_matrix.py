@@ -151,6 +151,16 @@ class TheJudge(unittest.TestCase):
             report["targets"][0]["detections_failed"] = [{"id": "CVE-2025-49844"}]
             self.assertEqual([a.verdict for a in judge.compare(machine, report, judge.Content(Path(tmp)))[0]], [judge.UNKNOWN])
 
+    def test_version_rows_are_counted_and_not_listed(self) -> None:
+        machine = next(m for m in table.load().machines if m.id == "redis-d12-old--default")
+        report = {"targets": [{"findings": [{"id": "CVE-2016-0001", "kind": "row", "verdict": "exposed"}, {"id": "CVE-2024-0001", "kind": "detection", "verdict": "exposed"},
+                                            {"id": "CVE-2025-49844", "kind": "row", "verdict": "exposed"}]}]}
+        with tempfile.TemporaryDirectory() as tmp:
+            answers, extra, _ = judge.compare(machine, report, judge.Content(Path(tmp)))
+        self.assertEqual([a.verdict for a in answers], ["right"])
+        self.assertEqual(extra, {"CVE-2024-0001": "exposed"})
+        self.assertEqual(judge.from_rows(report), {"CVE-2016-0001", "CVE-2025-49844"})
+
     def test_the_worst_of_two_findings_counts_and_an_error_is_no_answer(self) -> None:
         two = {"targets": [{"findings": [{"id": "CVE-2024-0001", "verdict": "affected_not_exposed"}, {"id": "X", "aliases": ["CVE-2024-0001"], "verdict": "exposed"}]}]}
         self.assertEqual(judge.findings(two), ({"CVE-2024-0001": "exposed"}, None))

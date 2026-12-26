@@ -90,8 +90,11 @@ def page(expected: dict[str, Any], results: dict[str, Any]) -> str:
     if lost or broken:
         body += ["<h2>Not tested</h2><p>These machines did not come into their state, or the scan gave no report. Nothing is known about them.</p><ul>",
                  *(f"<li><b>{esc(n)}</b>: {esc(e['why'])}</li>" for n, e in lost.items()), *(f"<li><b>{esc(n)}</b>: {esc(why)}</li>" for n, why in broken.items()), "</ul>"]
+    rows_only = max((v.get("from_rows_not_judged", 0) for e in machines.values() for v in (e.get("views") or {}).values()), default=0)
+    if rows_only:
+        body.append(f'<p class="quiet">The version rows named up to {rows_only} further flaws on a machine, mostly of the system itself and without a repair. The table says nothing about them, so they were not judged.</p>')
     if extra:
-        body += ["<h2>Reported and not foreseen</h2><p>The scanner named these flaws, and the table says nothing about them. Somebody has to look whether they are true.</p>",
+        body += ["<h2>Reported and not foreseen</h2><p>A studied check named these flaws, and the table says nothing about them. Somebody has to look whether they are true.</p>",
                  '<div class="wide"><table><tr><th>Flaw</th><th>What the scanner said</th><th>How often</th></tr>',
                  *(f'<tr><td>{esc(cve)}</td><td>{esc(SAID.get(word, word))}</td><td class="n">{n}</td></tr>' for (cve, word), n in sorted(extra.items())), "</table></div>"]
     body += ["<h2>What this cannot show</h2><p>A container has the kernel of the lab machine. Flaws of the kernel and of its modules, SELinux in force, Secure Boot and live patches need machines of their own: "

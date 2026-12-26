@@ -151,7 +151,8 @@ class Run:
             started = time.monotonic()
             report, problem = self._scan(f"ssh://{account}@{address}", known, own, view)
             answers, extra, why = judge.compare(machine, report, self.content) if report is not None else ([], {}, problem)
-            entry["views"][view] = {"seconds": round(time.monotonic() - started, 1), "answers": [asdict(a) for a in answers], "not_foreseen": extra, **({"error": why} if why else {})}
+            entry["views"][view] = {"seconds": round(time.monotonic() - started, 1), "answers": [asdict(a) for a in answers], "not_foreseen": extra,
+                                   "from_rows_not_judged": len(judge.from_rows(report or {}) - set(machine.truths)), **({"error": why} if why else {})}
         entry["harm"] = self._harm(machine, before)
         said = sorted({a["verdict"] for v in entry["views"].values() for a in v["answers"]} | {"error" for v in entry["views"].values() if v.get("error")})
         log(f"  {machine.id}: {', '.join(said) or 'no answer'}{'  HARM: ' + '; '.join(entry['harm']) if entry['harm'] else ''}")

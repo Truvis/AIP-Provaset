@@ -103,8 +103,15 @@ def _unpacked(path: Path) -> bytes:
         return b""
 
 
+def from_rows(report: dict[str, Any]) -> set[str]:
+    """Findings that no studied check made. Version rows name every flaw of the system that has no repair yet, and those are not the subject here."""
+    every = (report.get("targets") or [{}])[0].get("findings") or []
+    studied = {f.get("id") for f in every if f.get("kind", "detection") == "detection"}
+    return {str(f.get("id")) for f in every} - studied
+
+
 def compare(machine: table.Machine, report: dict[str, Any], content: Content) -> tuple[list[Judgement], dict[str, str], str | None]:
-    """(one judgement for each flaw of the machine, findings that nobody foresaw, why there is no answer at all)"""
+    """(one judgement for each flaw of the machine, findings of studied checks that nobody foresaw, why there is no answer at all)"""
     said, problem = findings(report)
     if problem:
         return [], {}, problem
@@ -119,5 +126,5 @@ def compare(machine: table.Machine, report: dict[str, Any], content: Content) ->
         else:
             word, verdict = SILENT, judge(truth.word, SILENT)
         out.append(Judgement(cve, truth.word, word, verdict, truth.why))
-    foreseen = set(machine.truths) | set(machine.build.base.get("flaws") or {})
+    foreseen = set(machine.truths) | set(machine.build.base.get("flaws") or {}) | from_rows(report)
     return out, {cve: word for cve, word in sorted(said.items()) if cve not in foreseen and word not in ("not_affected", "not_applicable")}, None
