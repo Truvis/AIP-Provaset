@@ -167,9 +167,10 @@ def attack(detection: Path, form: dict[str, Any], rows: list[dict[str, Any]], sc
         elif not cases_ and _does_not_apply(name, form, document, know):
             entry |= {"status": "does_not_apply", "why": _does_not_apply(name, form, document, know)}
         else:
+            lab = "no lab ran" if not kits else f"no recipe of {kits[0].program} builds one"
             entry["why"] = ("Held on facts written by code. " if cases_ else "") + {
-                "tree": "It needs a file system that the program itself has read, and no lab ran.", "container": "It needs a running container, and no lab ran.",
-                "systemd": "It needs a container with systemd, and no lab ran.", "vm": "It needs a virtual machine.",
+                "tree": f"It needs a file system that the program itself has read, and {lab}.", "container": f"It needs a running container in this state, and {lab}.",
+                "systemd": f"It needs a container with systemd, and {lab}.", "vm": "It needs a virtual machine.",
                 "versions": "No list of published versions and no row gave a case.", "facts": "Neither form nor claims name what this class needs."}[by]
             if by_machine.get(name) and not reached:
                 entry["why"] = f"None of {len(by_machine[name])} machines came into the state: {by_machine[name][0].why_not}"[:300]
