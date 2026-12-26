@@ -532,7 +532,7 @@ func (h *host) decide(p *installed) {
 // and none is taken for "not affected".
 func (h *host) alpineKernel(p *installed, all []part) {
 	for _, b := range p.binaries {
-		h.notChecked(b.name, "Alpine does not follow the flaws of its kernel and names a few old ones only, so nobody can say which ones this kernel has")
+		h.notChecked(b.name, "Alpine does not follow the flaws of its kernel and names a few old ones only, so the flaws of this one are not known")
 	}
 	for _, x := range all {
 		for _, line := range x.lines {

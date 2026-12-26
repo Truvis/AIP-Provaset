@@ -256,6 +256,7 @@ func TestProgramsOfAReleaseWithoutData(t *testing.T) {
 		{"one that Debian names for another release only", "debian", "13", "a-tool", "3.0.1-1", "", "a-tool 3.0.1-1 is in no data for Debian 13"},
 		{"of RHEL 7", "rhel", "8.10", "mystery", "1.0-1.el7_9", redHat, "was built for Red Hat Enterprise Linux 7"},
 		{"of another vendor for EL 7", "rhel", "8.10", "agent", "1.0-1.el7", "Example Corp", ""},
+		{"one that only another distribution has a flaw of", "debian", "12", "postgresql-16", "16.4-1", "", ""},
 		{"a program without a known flaw", "debian", "12", "mystery", "1.0-1", "", ""},
 		{"an update of the release", "debian", "12", "mystery", "1.0-1+deb12u1", "", ""},
 		{"Ubuntu names a program only where it has a flaw", "ubuntu", "24.04", "postgresql-16", "16.4-0ubuntu0.24.04.1", "", ""},

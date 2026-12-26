@@ -59,7 +59,7 @@ func (h *host) leftBehind(p *installed) {
 				why = ", and this is no version that is known of it"
 			}
 			h.notChecked(p.name, what+"is a program that "+here+" does not have. "+origin.Title(id, last)+" was the last release with it"+why+". Its flaws are not known")
-		case id == "debian" && len(h.d.known[p.name]) > 0:
+		case id == "debian" && named(h.d.tablesOf(id), p.name):
 			h.notChecked(p.name, what+"is in no data for "+here+", as every package of that release is, and it is no version that is known of another one. Its flaws are not known")
 		default:
 			continue
