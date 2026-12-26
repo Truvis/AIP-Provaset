@@ -62,7 +62,8 @@ type scanPage struct {
 	Parts   []partRow
 	NParts  int
 	// Holders are machines on which containers run, or on which that is not
-	// known. NHolders is their number.
+	// known. NHolders is their number. The page of a scan of one machine says it
+	// in its first sentences.
 	Holders  []containerRow
 	NHolders int
 	Checked  []checkedRow
@@ -871,6 +872,9 @@ func (s *Server) scanAnswer(ctx context.Context, r *Request, page *scanPage, fai
 		if total > 1 {
 			page.changes(changes, n, never, some)
 		}
+	}
+	if total == 1 && len(page.Holders) == 1 { // more have a list of their own
+		page.Text = strings.TrimSpace(page.Text + " " + page.Holders[0].Say)
 	}
 	later, err := s.lastWhole(ctx, r, x.CreatedAt)
 	if err != nil {

@@ -12,6 +12,7 @@ import (
 	"provaset/internal/content"
 	"provaset/internal/model"
 	"provaset/internal/report"
+	"provaset/schema"
 )
 
 // withContainers makes n containers of Docker run on a host.
@@ -100,5 +101,37 @@ func TestContainersOfAnImage(t *testing.T) {
 	h.offline = true
 	if tr := scanOne(t, set, h); tr.Containers != nil || len(tr.Incomplete)+len(tr.RowData.NotChecked) != 0 {
 		t.Errorf("%+v, %q, %+v", tr.Containers, tr.Incomplete, tr.RowData.NotChecked)
+	}
+}
+
+// TestEveryEngineIsInTheSchema: a name that the schema does not know would make the
+// whole report invalid.
+func TestEveryEngineIsInTheSchema(t *testing.T) {
+	c := &model.Containers{Unknown: "x"}
+	for _, name := range model.ContainerEngines() {
+		c.Add(name)
+	}
+	rep := func(c *model.Containers) *model.Report {
+		r := &model.Report{ScannerVersion: "test", GeneratedAt: rowsTime, Targets: []model.TargetReport{{Target: "ssh://scan@host", Transport: model.TransportSSH, Containers: c}}}
+		r.Normalize()
+		r.Tally()
+		return r
+	}
+	check := func(r *model.Report) error {
+		var out bytes.Buffer
+		if err := report.WriteJSON(&out, r); err != nil {
+			t.Fatal(err)
+		}
+		return schema.Validate(schema.ReportID, out.Bytes())
+	}
+	if err := check(rep(c)); err != nil {
+		t.Error(err)
+	}
+	if err := check(rep(&model.Containers{})); err != nil { // nil engines become a list
+		t.Error(err)
+	}
+	c.Add("another one")
+	if check(rep(c)) == nil {
+		t.Error("the schema accepts any name")
 	}
 }

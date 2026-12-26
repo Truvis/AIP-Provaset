@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"regexp"
 	"strings"
@@ -103,15 +104,16 @@ func TestPagesSayContainers(t *testing.T) {
 		}
 	}
 
-	scan := ""
+	scan, single := "", ""
 	for _, m := range regexp.MustCompile(`href="(/scans/[a-z2-7]{26})[?"]`).FindAllStringSubmatch(v.get("/scans").Body, -1) {
-		if strings.Contains(v.get(m[1]).Body, `id="checked"`) {
-			scan = m[1]
-			break
+		if body := v.get(m[1]).Body; strings.Contains(body, `id="checked"`) {
+			scan = cmp.Or(scan, m[1])
+		} else if strings.Contains(body, "Completed, the machine was checked.") {
+			single = cmp.Or(single, m[1])
 		}
 	}
-	if scan == "" {
-		t.Fatal("the sample has no scan with a list of checked machines")
+	if scan == "" || single == "" {
+		t.Fatalf("the sample has no scan of many machines (%s) or of one (%s)", scan, single)
 	}
 	v.get(scan).hasNot(t, "Containers run")
 	v.s.opts.Services.Scans = holdingScans{services.Scans, []*model.Containers{noOne, docker}}
@@ -120,6 +122,10 @@ func TestPagesSayContainers(t *testing.T) {
 	if strings.Index(page.Body, "12 containers run here") > strings.Index(page.Body, "It is not known whether containers") {
 		t.Error("the machine with the most containers does not stand first")
 	}
+	v.s.opts.Services.Scans = holdingScans{services.Scans, []*model.Containers{docker}}
+	page = v.get(single).has(t, 200, "Completed, the machine was checked.", saysOne)
+	page.hasNot(t, "What was noticed")
+	v.checkPage(page)
 	many := make([]*model.Containers, 500)
 	for i := range many {
 		many[i] = docker
