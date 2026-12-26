@@ -433,6 +433,9 @@ func (f *Flaw) answer(x *CVEMachine, m CVEMachineRow, active int64, compare mode
 			case len(n.MissingFacts) > 0:
 				say(model.AnswerNotRead, "A part of the machine that decides could not be read")
 				return
+			case n.Basis == model.BasisNoRow && n.Fix.Kind != FixBuild:
+				say(model.AnswerNoStatement, "The content says nothing about this CVE for "+Visible(cmp.Or(m.Platform, m.OS, "this system"), 60))
+				return
 			}
 			say(model.AnswerNotCompared, "The installed version cannot be held against the data")
 			if n.Basis == model.BasisUndetermined {
@@ -600,7 +603,10 @@ const newerData = "The data is newer than the last scan of this machine. The nex
 // scan will find, and any other answer is unsure.
 func (f *Flaw) compared(x *CVEMachine, m CVEMachineRow, there []InstalledPackage, active int64, compare model.CompareFunc) {
 	say := func(a model.WhyAnswer, reason string) { x.Answer, x.Reason = a, reason }
-	open, older, clear := false, false, FlawStatement{}
+	// A release can have two ranges, such as that of its own packages and one of a
+	// version that it never had. Whoever has the fix of one is repaired, also when his
+	// version is older than the flaw in the other.
+	open, older, repaired, named := false, false, false, false
 	for _, s := range f.statementsFor(m.Platform) {
 		for _, p := range there {
 			if cmp.Or(p.Source, p.Name) != s.Package && p.Name != s.Package {
@@ -618,17 +624,17 @@ func (f *Flaw) compared(x *CVEMachine, m CVEMachineRow, there []InstalledPackage
 			case s.Undetermined:
 				open = true
 			case s.Status == model.StatusNotAffected:
-				if clear.Package == "" {
-					clear, x.Package, x.Installed = s, Visible(p.Name, 200), Visible(p.Version, 200)
+				if !named {
+					named, x.Package, x.Installed = true, Visible(p.Name, 200), Visible(p.Version, 200)
 				}
 			case s.Introduced != "" && is(s.Introduced, func(c int) bool { return c < 0 }):
 				older = true
-				if clear.Package == "" {
-					clear, x.Package, x.Installed = s, Visible(p.Name, 200), Visible(p.Version, 200)
+				if !named {
+					named, x.Package, x.Installed = true, Visible(p.Name, 200), Visible(p.Version, 200)
 				}
 			case s.Status == model.StatusFixed && is(s.Fixed, func(c int) bool { return c >= 0 }):
-				if clear.Status != model.StatusFixed {
-					clear, x.Package, x.Installed, x.Fixed = s, Visible(p.Name, 200), Visible(p.Version, 200), s.Fixed
+				if !repaired {
+					named, repaired, x.Package, x.Installed, x.Fixed = true, true, Visible(p.Name, 200), Visible(p.Version, 200), s.Fixed
 				}
 			default:
 				open = true
@@ -641,7 +647,7 @@ func (f *Flaw) compared(x *CVEMachine, m CVEMachineRow, there []InstalledPackage
 		say(model.AnswerNotRun, newerData)
 	case open:
 		say(model.AnswerNotAffected, "The last scan has compared it and found that this machine does not have it")
-	case clear.Status == model.StatusFixed && !older:
+	case repaired:
 		say(model.AnswerRepaired, "The installed version has the fix")
 	case older:
 		say(model.AnswerNotAffected, "The installed version is older than the flaw")

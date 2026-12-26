@@ -61,6 +61,7 @@ func TestAnswerForOneMachine(t *testing.T) {
 		"repaired, and the scan is old":  {row("debian 12", "3.0.12-1", func(m *CVEMachineRow) { m.Trouble = TroubleOutdated }), model.AnswerNotRead, "", "more than 8 days ago"},
 		"removed, and it still runs":     {row("debian 12", "", finding(FindingOpen, model.VerdictVersionUnknown, func(f *Finding) { f.Fix.Kind = FixStop })), model.AnswerNotCompared, "", "still runs"},
 		"what is installed is not known": {row("debian 12", "", finding(FindingOpen, model.VerdictVersionUnknown, func(f *Finding) { f.Fix.Kind = FixUnread })), model.AnswerNotRead, "", "could not be read"},
+		"no statement for the release":   {row("rocky 9.3", "", finding(FindingOpen, model.VerdictVersionUnknown, func(f *Finding) { f.Basis = model.BasisNoRow })), model.AnswerNoStatement, "", "for rocky 9.3"},
 		"the release was not read":       {row("", "3.0.12-1", func(m *CVEMachineRow) { m.Versions = VersionUnread }), model.AnswerNotRead, "", "or the release could not be read"},
 		"never read":                     {row("", "", func(m *CVEMachineRow) { m.LastGoodScanAt = time.Time{} }), model.AnswerNotRead, "", "never read"},
 		"repaired, and not reached now":  {row("debian 12", "3.0.12-1", func(m *CVEMachineRow) { m.Trouble = TroubleLogin }), model.AnswerNotRead, "", "did not get in"},
@@ -89,6 +90,18 @@ func TestAnswerForOneMachine(t *testing.T) {
 		x := flaw.AnswerFor(c.row, 7, vercmp.Compare, now)
 		if x.Answer != c.answer || x.State != c.state || !strings.Contains(x.Reason, c.says) || x.Reason == "" || x.Mark != x.Answer.Mark() {
 			t.Errorf("%s: %s %q %q, want %s %q %q", name, x.Answer, x.State, x.Reason, c.answer, c.state, c.says)
+		}
+	}
+	// Two ranges for one release, in any order.
+	other := FlawStatement{Release: debian, Package: "libssl3", Status: model.StatusFixed, Introduced: "3.2-1", Fixed: "3.2-7", Ecosystem: model.EcosystemDeb}
+	for _, list := range [][]FlawStatement{{flaw.Statements[0], other}, {other, flaw.Statements[0]}} {
+		two := Flaw{ID: flaw.ID, Detections: flaw.Detections, Package: "openssl", Covered: flaw.Covered, Statements: list}
+		if x := two.AnswerFor(row("debian 12", "3.0.12-1"), 7, vercmp.Compare, now); x.Answer != model.AnswerRepaired || x.Fixed != "3.0.12-1" {
+			t.Errorf("the fix of one range: %+v", x)
+		}
+		two.Statements = []FlawStatement{other}
+		if x := two.AnswerFor(row("debian 12", "3.0.12-1"), 7, vercmp.Compare, now); x.Answer != model.AnswerNotAffected || !strings.Contains(x.Reason, "older than the flaw") || x.Fixed != "" {
+			t.Errorf("older than the flaw: %+v", x)
 		}
 	}
 	// A list of packages has no word about whose build one is, of which stream, or which
