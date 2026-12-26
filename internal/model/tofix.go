@@ -48,22 +48,29 @@ type ToFix struct {
 	InstalledIsHigher bool `json:"installed_is_higher,omitempty"`
 	// Title is that of the finding, for an entry about a single one.
 	Title string `json:"title,omitempty"`
-	// Severity is the highest of the flaws that count: those in use, those of which that is
-	// not known, and the attacked ones whose part lies on the disk. Without any of them it
-	// is that of the rest, and InUseNow is false. Highest is that of all flaws of the entry.
+	// Severity is the highest of the flaws that count: those that apply, those of which that is
+	// not known, and those that something more can open. Without any of them it is that of the
+	// rest, and Counts is false. Highest is that of all flaws of the entry.
 	Severity Level `json:"severity"`
 	Highest  Level `json:"highest"`
-	// InUseNow is true when at least one flaw counts. Entries without one stand behind all others.
-	InUseNow bool `json:"in_use_now"`
-	// Flaws is how many the entry ends, and Use how many of them are in which state.
-	Flaws int       `json:"flaws"`
-	Use   UseCounts `json:"use"`
-	// Attacked is how many of the flaws are used in attacks, and AttackedUse the states of these.
-	Attacked    int       `json:"attacked"`
-	AttackedUse UseCounts `json:"attacked_use"`
-	AttackedIDs []string  `json:"attacked_ids,omitempty"` // at most MaxNamedFlaws
-	// First are the most urgent flaws, at most MaxFirstFlaws: attacked ones that count, then
-	// the others that count, then the rest.
+	// Counts is true when at least one flaw counts. Entries without one stand behind all others.
+	Counts bool `json:"counts"`
+	// Flaws is how many the entry ends, Answer the most urgent answer among them, and Applies
+	// how many of them have which answer.
+	Flaws   int          `json:"flaws"`
+	Answer  Answer       `json:"answer"`
+	Applies AnswerCounts `json:"applies"`
+	// Why is the reason of an entry with one flaw.
+	Why string `json:"why,omitempty"`
+	// ShutBy are steps that shut flaws out before an update is there, the one for the most
+	// flaws first.
+	ShutBy []ShutBy `json:"shut_by,omitempty"`
+	// Attacked is how many of the flaws are used in attacks, and AttackedApplies their answers.
+	Attacked        int          `json:"attacked"`
+	AttackedApplies AnswerCounts `json:"attacked_applies"`
+	AttackedIDs     []string     `json:"attacked_ids,omitempty"` // at most MaxNamedFlaws
+	// First are the most urgent flaws, at most MaxFirstFlaws, in the order of their answers and
+	// the attacked ones before the others.
 	First []string `json:"first"`
 	// Programs are those that use it now, and Reach is from where the widest of them can be
 	// reached.
@@ -87,72 +94,10 @@ const (
 	MaxFirstFlaws = 5
 )
 
-// UseCounts is how many flaws are in each state. The sum is the number of flaws.
-type UseCounts struct {
-	InUse        int `json:"in_use"`
-	NotKnown     int `json:"not_known"`
-	OnDisk       int `json:"on_disk"`
-	Blocked      int `json:"blocked"`
-	NotInstalled int `json:"not_installed"`
-	NotBuilt     int `json:"not_built"`
-}
-
-func (c *UseCounts) field(s UseState) *int {
-	switch s {
-	case UseNow:
-		return &c.InUse
-	case UseOnDisk:
-		return &c.OnDisk
-	case UseBlocked:
-		return &c.Blocked
-	case UseNotInstalled:
-		return &c.NotInstalled
-	case UseNotBuilt:
-		return &c.NotBuilt
-	}
-	return &c.NotKnown
-}
-
-// Add counts one flaw. Nil is one of which nobody knows anything.
-func (c *UseCounts) Add(u *Use) { *c.field(u.StateOf())++ }
-
-// Set writes the number for a state.
-func (c *UseCounts) Set(s UseState, n int) { *c.field(s) = n }
-
-// Get returns the number for a state.
-func (c UseCounts) Get(s UseState) int { return *c.field(s) }
-
-// Merge adds the numbers of another one.
-func (c *UseCounts) Merge(o UseCounts) {
-	for _, s := range UseStates() {
-		*c.field(s) += o.Get(s)
-	}
-}
-
-// Total is the sum.
-func (c UseCounts) Total() int {
-	n := 0
-	for _, s := range UseStates() {
-		n += c.Get(s)
-	}
-	return n
-}
-
-// Counting is the number of flaws that count like one in use.
-func (c UseCounts) Counting() int { return c.InUse + c.NotKnown }
-
 // StateOf returns the state, UseNotKnown for nil.
 func (u *Use) StateOf() UseState {
 	if u == nil || !slices.Contains(UseStates(), u.State) {
 		return UseNotKnown
 	}
 	return u.State
-}
-
-// CountsNow reports whether a flaw counts for the severity of its entry: it is in use, or
-// nobody knows, or attackers use it and the part lies on the disk. An account can have a part
-// loaded, and that is how such flaws are used.
-func CountsNow(u *Use, attacked bool) bool {
-	s := u.StateOf()
-	return s.Counts() || attacked && s == UseOnDisk
 }

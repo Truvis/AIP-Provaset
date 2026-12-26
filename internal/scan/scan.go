@@ -40,6 +40,7 @@ import (
 	"sync"
 	"time"
 
+	"provaset/internal/applies"
 	"provaset/internal/collect"
 	"provaset/internal/content"
 	"provaset/internal/device"
@@ -409,7 +410,8 @@ func (s *scanner) target(ctx context.Context, target string) (tr model.TargetRep
 	}
 	if tr.Error == "" && tr.ToFix == nil {
 		inuse.MarkSystems(tr.Findings)
-		tr.ToFix = report.ToFix(tr.Findings, s.setting, nil)
+		tr.Conditions = applies.New(nil, &model.Facts{}).Mark(tr.Findings)
+		tr.ToFix = report.ToFix(tr.Findings, s.setting, nil, shuts(tr.Conditions))
 	}
 	s.lacking(&tr)
 	if tr.Error == "" && s.opts.OnResult != nil {

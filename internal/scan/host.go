@@ -72,7 +72,7 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answe
 		*tr = model.TargetReport{Target: tr.Target, Transport: tr.Transport, ID: tr.ID, Error: err.Error()}
 		return
 	}
-	tr.ToFix = report.ToFix(tr.Findings, s.setting, users)
+	tr.ToFix = report.ToFix(tr.Findings, s.setting, users, shuts(tr.Conditions))
 	if s.opts.OnFacts != nil {
 		s.opts.OnFacts(tr.Target, facts)
 	}

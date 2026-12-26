@@ -27,6 +27,9 @@ type Facts struct {
 	// collected. When several instances share a name (multi-arch, several
 	// kernels) the collector keeps the lowest version.
 	Pkg map[string]PkgFact `json:"pkg,omitzero"`
+	// Depends are the names of the packages that each package needs, with every choice. It is
+	// read for dpkg only, nil when nobody has read it, and no part of a facts document.
+	Depends map[string][]string `json:"-"`
 	// Snaps are the names of the installed snaps that are programs, without what
 	// other snaps need. Their versions are not read, so nothing is compared.
 	Snaps []string `json:"snaps,omitempty"`
@@ -83,6 +86,9 @@ type Facts struct {
 	// of. No detection can ask for them. See inuse.go.
 	Running     *RunningFact     `json:"running,omitempty"`
 	KernelParts *KernelPartsFact `json:"kernel_parts,omitempty"`
+	// Readings are the answers to what the conditions of flaws ask, by the name of the
+	// question. No detection can ask for them. See readings.go.
+	Readings map[string]Reading `json:"readings,omitempty"`
 	// Advisories is what the package manager of the target says. See advisories.go.
 	Advisories *AdvisoriesFact `json:"advisories,omitempty"`
 	// Device is what a network system or another appliance says about itself, and Parts

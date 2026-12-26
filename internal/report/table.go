@@ -362,6 +362,7 @@ func (t *table) target(tr *model.TargetReport, widths []int) {
 			t.line("  There is one line for each thing to fix. Use --all, or the JSON report, for every CVE.")
 		}
 	}
+	t.conditions(tr)
 	t.inventory(tr)
 	if tr.Error == "" || tr.Counts.Total() > 0 {
 		t.line("  counts: %s", counts(tr.Counts))

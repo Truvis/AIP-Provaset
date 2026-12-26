@@ -5,6 +5,7 @@ import (
 	"runtime/debug"
 	"slices"
 
+	"provaset/internal/applies"
 	"provaset/internal/collect"
 	"provaset/internal/inuse"
 	"provaset/internal/kernelparts"
@@ -18,10 +19,12 @@ type used struct {
 	running *model.RunningFact
 	parts   *model.KernelPartsFact
 	kernel  *kernelparts.Machine
+	// readings are the answers to what the conditions of the flaws ask.
+	readings map[string]model.Reading
 }
 
-// inUse finds out what the machine has in use, writes it into the findings, and makes the
-// inventory for its page. Nothing of it is needed for a verdict. So a look that takes too long
+// inUse finds out what the machine has in use and what the conditions of its flaws ask, writes
+// into the findings whether they apply, and makes the inventory for its page. Nothing of it is needed for a verdict. So a look that takes too long
 // or breaks leaves everything "not known" and the scan good. An error is there only when the
 // connection is lost: nothing of such a scan counts, wherever it broke off.
 func (s *scanner) inUse(ctx context.Context, t collect.Transport, facts *model.Facts, tr *model.TargetReport, r *results) (users report.Users, err error) {
@@ -31,11 +34,11 @@ func (s *scanner) inUse(ctx context.Context, t collect.Transport, facts *model.F
 			users, err = nil, nil
 		}
 	}()
-	flaws := kernelFlaws(tr.Findings)
+	flaws, asks := kernelFlaws(tr.Findings), applies.Wants(s.data.Applies(facts.OS), tr.Findings)
 	got := &used{}
 	_, lost := s.guard(ctx, t, func() (*model.Facts, error) {
 		look := *facts // this can go on after the time is over, and must not write into what others read
-		*got = s.look(ctx, t, &look, flaws)
+		*got = s.look(ctx, t, &look, flaws, asks)
 		return nil, collect.Lost(t)
 	})
 	switch {
@@ -45,11 +48,15 @@ func (s *scanner) inUse(ctx context.Context, t collect.Transport, facts *model.F
 		return nil, lost
 	}
 	facts.Running, facts.KernelParts = got.running, got.parts
+	facts.Readings = got.readings
 	j := inuse.New(facts, t.Live(), s.data.KernelParts(), got.kernel)
 	j.Mark(tr.Findings)
+	judge := applies.New(s.data.Applies(facts.OS), facts)
+	tr.Conditions = judge.Mark(tr.Findings)
 	for _, said := range r.said {
 		if f := said.Finding; f != nil && f.Verdict.Listed() {
 			f.InUse = j.Of(f)
+			f.Applies = judge.Of(f)
 		}
 	}
 	tr.Inventory = inuse.Inventory(facts)
@@ -57,10 +64,11 @@ func (s *scanner) inUse(ctx context.Context, t collect.Transport, facts *model.F
 }
 
 // look asks the target.
-func (s *scanner) look(ctx context.Context, t collect.Transport, facts *model.Facts, flaws []string) (out used) {
+func (s *scanner) look(ctx context.Context, t collect.Transport, facts *model.Facts, flaws []string, asks []applies.Ask) (out used) {
 	out.running = collect.Running(ctx, t, facts)
+	defer func() { out.readings = collect.Readings(ctx, t, facts, out.running, out.kernel, asks) }()
 	parts := s.data.KernelParts()
-	if parts == nil || len(flaws) == 0 {
+	if len(flaws) == 0 || parts == nil && !slices.ContainsFunc(asks, func(a applies.Ask) bool { return a.OfKernel() }) {
 		if t.Live() {
 			out.parts = collect.KernelOf(ctx, t, facts)
 		}
@@ -101,4 +109,9 @@ func settingsOf(dets []*model.Detection) map[string]bool {
 		}
 	}
 	return out
+}
+
+// shuts says which steps shut some findings out, from the conditions that were read.
+func shuts(conditions []model.ConditionRead) report.Shuts {
+	return func(findings []*model.Finding) []model.ShutBy { return applies.ShutBy(findings, conditions) }
 }

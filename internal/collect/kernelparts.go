@@ -191,6 +191,7 @@ func (c *collector) blockedParts(ctx context.Context, facts *model.Facts, m *ker
 			}
 		}
 	}
+	m.Listed = func(part string) bool { return config.blacklist[part] && other.blacklist[part] }
 	boot := facts.Kernel.Args["module_blacklist"]
 	m.Blocked = func(part string) bool {
 		return slices.ContainsFunc(boot, func(b string) bool { return moduleName(b) == part }) || config.blocks(part) && other.blocks(part)

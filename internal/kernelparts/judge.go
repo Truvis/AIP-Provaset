@@ -19,6 +19,9 @@ type Machine struct {
 	Built map[string]bool
 	// Blocked says whether modprobe is told not to load a part. Nil when that is not known.
 	Blocked func(part string) bool
+	// Listed says whether a "blacklist" line names a part. It takes the names away by which a
+	// device or a protocol asks for the part, and no other way to load it.
+	Listed func(part string) bool
 	// LoadingOff is kernel.modules_disabled.
 	LoadingOff bool
 	// Settings are those of the build that are on: 'y' or 'm'.

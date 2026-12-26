@@ -55,10 +55,13 @@ type Finding struct {
 	// above. Empty for verdicts that are not Affected and for products that
 	// were not installed from a package.
 	Affected []AffectedPackage `json:"affected,omitempty"`
-	// InUse says what the machine does with the thing that the flaw is in. It changes
-	// neither the verdict nor the priority: what is not in use has the flaw all the same.
-	// Nil when nobody looked, and that counts like something in use.
-	InUse *Use `json:"in_use,omitempty"`
+	// Applies says whether somebody can get at the flaw on this machine, and what decides it.
+	// It changes neither the verdict nor the priority: only the repaired version ends a flaw.
+	// Nil in a report of before version 1.5.
+	Applies *Applies `json:"applies,omitempty"`
+	// InUse is what the scan saw of the thing that the flaw is in. It is one of the conditions
+	// behind Applies and not a part of a report.
+	InUse *Use `json:"-"`
 	// Unless names repairs that leave the version as it was, when nobody could look
 	// whether one of them is in place: "affected, unless patch X is in place".
 	Unless []Unless `json:"unless,omitempty"`
@@ -422,6 +425,9 @@ type TargetReport struct {
 	// package without one, and for each setting. Every finding that somebody can end is in
 	// one of them. See tofix.go.
 	ToFix []ToFix `json:"to_fix,omitempty"`
+	// Conditions are what the flaws of this machine take, each once, with what was read. The
+	// findings name them in applies.
+	Conditions []ConditionRead `json:"conditions,omitempty"`
 	// Inventory is what the machine has and runs. Nil for a target without packages.
 	Inventory *Inventory `json:"inventory,omitempty"`
 	// Findings holds the listed results: every verdict except not_affected
@@ -474,8 +480,9 @@ type Summary struct {
 // Version 1.2 adds links to threat reports, on the branch of the console. Version 1.3 adds
 // unless to findings, place to affected packages, not_compared to targets, and device and
 // parts to the summary of the facts. A report of an earlier version has none of what a later one adds and is
-// still valid. Version 1.4 adds in_use to findings, and to_fix and inventory to targets.
-const ReportSchemaVersion = "1.4"
+// still valid. Version 1.4 adds to_fix and inventory to targets. Version 1.5 adds
+// applies to findings, and conditions to targets, and to_fix says how many flaws apply.
+const ReportSchemaVersion = "1.5"
 
 // reportSchema10 is the version before that.
 const reportSchema10 = "1.0"

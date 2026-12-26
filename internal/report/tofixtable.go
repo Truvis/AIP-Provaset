@@ -14,7 +14,7 @@ import (
 
 const openMost = 40 // entries of one block without --all
 
-var toFixColumns = []string{"SEVERITY", "TO DO", "FLAWS", "IN USE", "NOT KNOWN", "ATTACKED", "USED BY"}
+var toFixColumns = []string{"SEVERITY", "TO DO", "APPLIES HERE", "ATTACKED", "USED BY"}
 
 func (t *table) toFix(tr *model.TargetReport) {
 	var now, later, possible []model.ToFix
@@ -22,7 +22,7 @@ func (t *table) toFix(tr *model.TargetReport) {
 		switch {
 		case x.Possible:
 			possible = append(possible, x)
-		case x.InUseNow:
+		case x.Counts:
 			now = append(now, x)
 		default:
 			later = append(later, x)
@@ -36,11 +36,11 @@ func (t *table) toFix(tr *model.TargetReport) {
 	}
 	t.blank()
 	if len(now) > 0 {
-		t.line("  IN USE NOW, or not known: %s", plural(len(now), "thing"))
+		t.line("  APPLIES, or can apply: %s", plural(len(now), "thing"))
 		t.toFixRows(now, tr)
 	}
 	if len(later) > 0 {
-		t.line("  NOT IN USE AT THE MOMENT: %s. They have the flaws all the same, and what lies on the disk can be started or loaded later, also by an ordinary account", plural(len(later), "thing"))
+		t.line("  DOES NOT APPLY AS THE MACHINE IS SET UP NOW: %s. Only the repaired version ends the flaws", plural(len(later), "thing"))
 		t.toFixRows(later, tr)
 	}
 	if len(possible) > 0 {
@@ -56,7 +56,7 @@ func (t *table) toFix(tr *model.TargetReport) {
 			case model.ToFixRestart:
 				end = "A restart of the machine ends all of them"
 			}
-			t.line("  %s, %s: %s. %s", clean(x.Package, 128), plural(x.Flaws, "flaw"), useWords(x.Use), end)
+			t.line("  %s, %s: %s. %s", clean(x.Package, 128), plural(x.Flaws, "flaw"), answerWords(x.Applies), end)
 		}
 	}
 }
@@ -72,19 +72,15 @@ func (t *table) toFixRows(list []model.ToFix, tr *model.TargetReport) {
 		attacked := "-"
 		if x.Attacked > 0 {
 			attacked = fmt.Sprint(x.Attacked)
-			if x.AttackedUse.InUse > 0 {
-				attacked += fmt.Sprintf(", %d in use", x.AttackedUse.InUse)
+			if n := x.AttackedApplies.Counting(); n < x.Attacked {
+				attacked += fmt.Sprintf(", %d apply", n)
 			}
 		}
 		severity := string(x.Severity)
 		if x.Highest.Rank() > x.Severity.Rank() {
 			severity += "*"
 		}
-		known, unknown := number(x.Use.InUse), number(x.Use.NotKnown)
-		if x.Kind == model.ToFixRelease || x.Kind == model.ToFixSetting && x.Package == "" {
-			known, unknown = "-", "-" // it is about the whole machine
-		}
-		rows = append(rows, []string{dash(clean(severity, 32)), toDo(x), fmt.Sprint(x.Flaws), known, unknown, attacked, usedBy(x)})
+		rows = append(rows, []string{dash(clean(severity, 32)), toDo(x), appliesShort(x), attacked, usedBy(x)})
 	}
 	widths := make([]int, len(toFixColumns))
 	for _, cells := range rows {
@@ -94,15 +90,18 @@ func (t *table) toFixRows(list []model.ToFix, tr *model.TargetReport) {
 	}
 	for i, cells := range rows {
 		t.row(cells, widths)
-		if t.opts.All && i > 0 {
-			t.toFixFlaws(&list[i-1], tr)
+		if i > 0 {
+			t.shutBy(&list[i-1])
+			if t.opts.All {
+				t.toFixFlaws(&list[i-1], tr)
+			}
 		}
 	}
 	if more > 0 {
 		t.line("  and %d more. Use --all, or the JSON report", more)
 	}
 	if slices.ContainsFunc(list, func(x model.ToFix) bool { return x.Highest.Rank() > x.Severity.Rank() }) {
-		t.line("  * a flaw with a higher severity is in something that is not in use")
+		t.line("  * a flaw with a higher severity does not apply as the machine is set up now")
 	}
 	if slices.ContainsFunc(list, func(x model.ToFix) bool { return len(x.FixedVersions) > 1 }) {
 		t.line("  Where a number of versions stands, nobody can say which one of them is the highest. Take the newest version of the maker.")
@@ -110,11 +109,24 @@ func (t *table) toFixRows(list []model.ToFix, tr *model.TargetReport) {
 	t.blank()
 }
 
-func number(n int) string {
-	if n == 0 {
-		return "-"
+// appliesShort is the answer for an entry, with the reason when it has a single flaw.
+func appliesShort(x *model.ToFix) string {
+	out := x.Applies.Short()
+	if x.Flaws == 1 && x.Why != "" {
+		out += ": " + clean(x.Why, 60)
 	}
-	return fmt.Sprint(n)
+	return out
+}
+
+// shutBy says below an entry what shuts flaws out before an update is there.
+func (t *table) shutBy(x *model.ToFix) {
+	for i, s := range x.ShutBy {
+		if i == 5 && !t.opts.All {
+			t.line("      and %d more steps", len(x.ShutBy)-i)
+			break
+		}
+		t.line("      %s shuts %d", clean(model.PlainRead(s.Do), tableTextMax), s.Flaws)
+	}
 }
 
 // toDo says in words what an entry asks for.
@@ -186,18 +198,12 @@ func usedBy(x *model.ToFix) string {
 	return out
 }
 
-// useWords says in one sentence where the flaws of a kernel are.
-func useWords(c model.UseCounts) string {
+// answerWords says in one sentence how many flaws have which answer.
+func answerWords(c model.AnswerCounts) string {
 	var out []string
-	for _, x := range []struct {
-		n    int
-		text string
-	}{
-		{c.InUse, "in parts that are loaded or built in"}, {c.NotKnown, "not known, which counts like in use"}, {c.OnDisk, "in parts on the disk that are not loaded"},
-		{c.Blocked, "in parts that this machine does not load"}, {c.NotInstalled, "in parts whose package is not installed"}, {c.NotBuilt, "in parts that this build of the kernel does not have"},
-	} {
-		if x.n > 0 {
-			out = append(out, fmt.Sprintf("%d %s", x.n, x.text))
+	for _, a := range model.Answers() {
+		if n := c.Get(a); n > 0 {
+			out = append(out, fmt.Sprintf("%s %d", a.Word(), n))
 		}
 	}
 	return strings.Join(out, ", ")
@@ -223,7 +229,7 @@ func (t *table) toFixFlaws(x *model.ToFix, tr *model.TargetReport) {
 		wide = max(wide, width(clean(f.ID, 64)))
 	}
 	for _, f := range list {
-		text := pad(clean(string(f.Priority), 32), 8) + "  " + pad(clean(f.ID, 64), wide) + "  " + pad(useWord(f.InUse), 22)
+		text := pad(clean(string(f.Priority), 32), 8) + "  " + pad(clean(f.ID, 64), wide) + "  " + pad(answerWord(f.Applies), 40)
 		if f.KEV {
 			text += "  KEV"
 		}
@@ -234,16 +240,35 @@ func (t *table) toFixFlaws(x *model.ToFix, tr *model.TargetReport) {
 	}
 }
 
-// useWord is the state of one flaw, with the part or the program.
-func useWord(u *model.Use) string {
-	if u == nil {
-		return "not known"
-	}
-	s := strings.ReplaceAll(string(u.StateOf()), "_", " ")
-	if u.Part != "" {
-		s += ": " + clean(u.Part, 40)
+// answerWord is the answer for one flaw with its reason.
+func answerWord(a *model.Applies) string {
+	s := a.AnswerOf().Word()
+	if a != nil && a.Why != "" {
+		s += ": " + clean(a.Why, 100)
 	}
 	return s
+}
+
+// conditions writes what the flaws of the machine take and what was read, with --all.
+func (t *table) conditions(tr *model.TargetReport) {
+	if len(tr.Conditions) == 0 || !t.opts.All {
+		return
+	}
+	t.line("  what the flaws take, and what was read:")
+	for _, c := range tr.Conditions {
+		text := fmt.Sprintf("    %s %s: %s", c.State.Mark(), clean(c.Asks, 120), clean(model.PlainRead(c.Read), 200))
+		text += fmt.Sprintf(" (%s)", plural(c.Flaws, "flaw"))
+		if c.State == model.ConditionNotThere && !c.Proven {
+			text += ", not proven"
+		}
+		if s := c.ShutBy; s != "" && c.State != model.ConditionNotThere {
+			text += ". Shut it: " + clean(model.PlainRead(s), 120)
+		} else if c.Keep != "" {
+			text += ". " + clean(model.PlainRead(c.Keep), 120)
+		}
+		t.line("%s", text)
+	}
+	t.blank()
 }
 
 // inventory writes what listens, and with --all everything that runs.

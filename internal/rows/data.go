@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"provaset/internal/applies"
 	"provaset/internal/kernelparts"
 	"provaset/internal/model"
 )
@@ -36,6 +37,8 @@ type Data struct {
 	others others
 	// kernel says in which part of the kernel a flaw is. Nil when the content does not.
 	kernel *kernelparts.Map
+	// applies say for the flaws of a release what they take.
+	applies []*applies.File
 	// known lists, per source package, every CVE that some release has an
 	// affected row for.
 	known map[string][]ID
@@ -109,6 +112,8 @@ func NewFrom(shelf *Shelf, loaded []Loaded, idx *model.Index) *Data {
 			d.kev = l.File.kev
 		case model.BundleKernel:
 			d.kernel = l.File.kernel
+		case model.BundleApplies:
+			d.applies = append(d.applies, l.File.applies)
 		}
 	}
 	d.revoke(shelf.back)
@@ -234,6 +239,30 @@ func (d *Data) KernelParts() *kernelparts.Map {
 		return nil
 	}
 	return d.kernel
+}
+
+// rebuilds are the distributions whose packages are those of another one, built again.
+var rebuilds = map[string]string{"almalinux": "rhel", "rocky": "rhel", "centos": "rhel"}
+
+// Applies says what the flaws of a machine take. Nil when the content does not know its
+// release. The file of RHEL holds for its rebuilds where they have none of their own: a flaw
+// takes the same there, and the machine is asked itself.
+func (d *Data) Applies(os *model.OSFact) *applies.File {
+	if d == nil || os == nil {
+		return nil
+	}
+	for _, id := range []string{os.ID, rebuilds[os.ID]} {
+		var best *applies.File
+		for _, f := range d.applies {
+			if f.Distro == id && model.ReleaseMatches(f.Release, os.VersionID) && (best == nil || len(f.Release) > len(best.Release)) {
+				best = f
+			}
+		}
+		if best != nil {
+			return best
+		}
+	}
+	return nil
 }
 
 // maxNamedLines is how many skipped lines a report names per file.

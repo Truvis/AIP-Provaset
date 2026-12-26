@@ -11,15 +11,14 @@ import (
 // UseState says what a machine does with the thing that a flaw is in: a part of its
 // kernel, or a program or library of a package. It never says that the machine does not
 // have the flaw. A part that lies on the disk can be loaded later, also by an ordinary
-// account or by a device that somebody plugs in, so the verdict, the priority and the
-// number of what an update has to end stay as they are (SPEC section 5.4).
+// account or by a device that somebody plugs in. It is one kind of condition behind the
+// answer whether a flaw applies (applies.go, SPEC section 5.4).
 type UseState string
 
 const (
 	// UseNow: loaded, built in, running, or it starts without a person.
 	UseNow UseState = "in_use"
-	// UseNotKnown: nobody could look, or what was read does not fit together. It counts
-	// like UseNow everywhere.
+	// UseNotKnown: nobody could look, or what was read does not fit together.
 	UseNotKnown UseState = "not_known"
 	// UseOnDisk: it is there, and it is not loaded or does not run at the moment.
 	UseOnDisk UseState = "on_disk"
@@ -37,9 +36,6 @@ const (
 func UseStates() []UseState {
 	return []UseState{UseNow, UseNotKnown, UseOnDisk, UseBlocked, UseNotInstalled, UseNotBuilt}
 }
-
-// Counts reports whether a flaw in this state is counted like one in use.
-func (s UseState) Counts() bool { return s == UseNow || s == UseNotKnown || s == "" }
 
 // Rank is higher for the more urgent state.
 func (s UseState) Rank() int {
