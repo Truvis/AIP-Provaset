@@ -26,7 +26,10 @@ func (f *File) Findings(r *Result, os *model.OSFact) []*model.Finding {
 	var out []*model.Finding
 	for _, h := range r.Affected {
 		e := base(h.ID.String())
-		e.Verdict, e.Basis, e.FixedVersion = model.VerdictExposed, model.BasisUnconditional, h.Fixed.String()
+		e.Verdict, e.Basis = model.VerdictExposed, model.BasisUnconditional
+		if h.Why == "" {
+			e.FixedVersion = h.Fixed.String()
+		}
 		e.Affected = []model.AffectedPackage{{Source: "windows", Ecosystem: model.EcosystemWindows, Package: "windows", InstalledVersion: os.Build, FixedVersion: e.FixedVersion}}
 		e.Notes = append(e.Notes, remedy(h))
 		if r.RestartDue {
@@ -49,6 +52,9 @@ func (f *File) Findings(r *Result, os *model.OSFact) []*model.Finding {
 }
 
 func remedy(h Hit) string {
+	if h.Why != "" {
+		return h.Why + ". Install the newest cumulative update, and restart"
+	}
 	if t, err := time.Parse("2006-01", h.Month); err == nil {
 		return "Install the cumulative update of " + t.Format("January 2006") + " or a later one, and restart. The build must be " + h.Fixed.String() + " or higher"
 	}

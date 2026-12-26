@@ -31,6 +31,7 @@ type File struct {
 	months  []monthly             // ascending
 	lines   map[string]*statement // by package: "windows-x64", "windows-core-x64"
 	history history               // empty in a file made from the CVE List alone
+	days    []daily               // ascending. Empty in a file that does not know when an update came out
 }
 
 // monthly is one cumulative update and the month in which it came out.
@@ -69,6 +70,8 @@ type header struct {
 	CompletedFrom []string       `json:"completed_from,omitempty"`
 	Updates       []int          `json:"updates,omitempty"`
 	Hotpatches    map[string]int `json:"hotpatches,omitempty"`
+	// Days says when each cumulative update came out. Only for the rule of the day (day.go).
+	Days map[string]string `json:"days,omitempty"`
 }
 
 type packageLine struct {
@@ -78,6 +81,7 @@ type packageLine struct {
 	HotpatchKB   map[string][]string `json:"hotpatch_kb,omitempty"`
 	PackageKB    map[string][]string `json:"package_kb,omitempty"`
 	Step         []string            `json:"step,omitempty"`
+	Day          map[string][]string `json:"day,omitempty"`
 	Undetermined []string            `json:"undetermined,omitempty"`
 }
 
@@ -154,6 +158,9 @@ func (h *header) file() (*File, error) {
 		}
 	}
 	if f.history, err = newHistory(h.Updates, h.Hotpatches); err != nil {
+		return nil, err
+	}
+	if f.days, err = f.newDays(h.Days); err != nil {
 		return nil, err
 	}
 	return f, nil

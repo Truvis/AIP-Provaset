@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"time"
 
 	"provaset/internal/rows"
 )
@@ -38,6 +39,7 @@ type extra struct {
 	beside   map[rows.ID][]string // KB numbers: a machine with hotpatches needs one of these packages
 	packages map[rows.ID][]string // KB numbers: every machine needs one of these, and no build shows it
 	step     map[rows.ID]bool     // the update alone does not end it, by Microsoft's words
+	day      map[rows.ID]string   // when Microsoft published a flaw of which no source names a build
 }
 
 var kbRE = regexp.MustCompile(`^[0-9]{6,7}$`)
@@ -68,7 +70,7 @@ func newHistory(full []int, hotpatches map[string]int) (history, error) {
 // extra reads the members of a line that a file from the CVE List alone lacks.
 // They speak only about flaws that the line names anyway.
 func (f *File) extra(p *packageLine, s *statement) (extra, error) {
-	x := extra{hotpatch: map[rows.ID]int{}, beside: map[rows.ID][]string{}, packages: map[rows.ID][]string{}, step: map[rows.ID]bool{}}
+	x := extra{hotpatch: map[rows.ID]int{}, beside: map[rows.ID][]string{}, packages: map[rows.ID][]string{}, step: map[rows.ID]bool{}, day: map[rows.ID]string{}}
 	fixed, open := map[rows.ID]bool{}, map[rows.ID]bool{}
 	for _, ids := range s.fixed {
 		for _, id := range ids {
@@ -120,6 +122,20 @@ func (f *File) extra(p *packageLine, s *statement) (extra, error) {
 			}); err != nil {
 				return x, err
 			}
+		}
+	}
+	for day, ids := range p.Day {
+		if _, err := time.Parse(time.DateOnly, day); err != nil || len(f.days) == 0 {
+			return x, fmt.Errorf("%.20q is no day, or the file does not know the days of its updates", day)
+		}
+		if err := each(ids, open, func(id rows.ID) error {
+			if x.day[id] != "" || x.packages[id] != nil {
+				return errors.New("a flaw has two days, or a package of its own repairs it")
+			}
+			x.day[id] = day
+			return nil
+		}); err != nil {
+			return x, err
 		}
 	}
 	return x, each(p.Step, fixed, func(id rows.ID) error { x.step[id] = true; return nil })

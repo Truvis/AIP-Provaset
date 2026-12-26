@@ -39,8 +39,9 @@ type Open struct {
 // Hit is a CVE that the machine has.
 type Hit struct {
 	ID    rows.ID
-	Fixed Build
+	Fixed Build  // the zero Build when only the day of the flaw decided
 	Month string // of the update that repairs it, "" when it is no monthly one
+	Why   string // how the day decided, "" when a build did
 }
 
 // Result is what the rows say about one machine.
@@ -221,7 +222,7 @@ func Decide(f *File, facts *model.Facts, rules Rules) *Result {
 			}
 			switch {
 			case a == affected:
-				r.Affected = append(r.Affected, Hit{id, bound, f.month(update)})
+				r.Affected = append(r.Affected, Hit{ID: id, Fixed: bound, Month: f.month(update)})
 			case step != "":
 				r.Unknown = append(r.Unknown, Open{id, bound.String(), step})
 			case a == unknown:
@@ -237,6 +238,24 @@ func Decide(f *File, facts *model.Facts, rules Rules) *Result {
 		why := whyNoBuild
 		if kbs := s.more.packages[id]; kbs != nil {
 			why = "KB" + strings.Join(kbs, " or KB") + " repairs it, a package of its own: no build of Windows shows whether it is there"
+		}
+		if day := s.more.day[id]; day != "" && needsStep[id.String()] == "" {
+			a, how := f.byDay(m, day)
+			why = how
+			switch {
+			case a == affected:
+				r.Affected = append(r.Affected, Hit{ID: id, Why: how})
+				continue
+			case a == repaired:
+				// The day is no build, so it is held back until the release is proven,
+				// like every other answer of this kind.
+				if hold != "" || m.second < 0 {
+					r.Held++
+				} else {
+					r.NotAffected = append(r.NotAffected, id)
+				}
+				continue
+			}
 		}
 		r.Unknown = append(r.Unknown, Open{id, "", why})
 	}

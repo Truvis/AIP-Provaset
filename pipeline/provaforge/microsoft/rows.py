@@ -18,6 +18,12 @@ builds. The rules:
   others: there is one cumulative update for all of them.
 * A flaw that an update alone does not end, by Microsoft's words, is marked. Its
   build shows who lacks the update, and never that a machine is safe.
+* No source has a build, the documents have the update of the flaw for other
+  releases, and only the CVE List names this one: the file has the day of the flaw
+  and of every update, and the engine compares the days (internal/windows/day.go).
+  A flaw that Microsoft names without an update for this release gets no day, as
+  CVE-2020-1040, and neither does one whose update is a package of its own or
+  belongs to another release.
 """
 
 from __future__ import annotations
@@ -57,6 +63,7 @@ class Row:
     hot: int | None = None  # the first hotpatch with the repair
     beside: tuple[str, ...] = ()  # a machine with hotpatches needs one of these packages
     packages: tuple[str, ...] = ()  # every machine needs one of these packages
+    day: str = ""  # when the flaw was published. Only without a build, for the rule of the day
 
 
 @dataclass
@@ -150,13 +157,20 @@ class _Release:
 def join(reader: names.Reader, flaws: Iterable[Flaw], histories: dict[tuple[str, int], History], notes: Notes) -> list[ReleaseResult]:
     flaws = list(flaws)
     found = repairs(flaws, histories, notes)
+    by_id = {f.id: f for f in flaws}
     steps = {f.id for f in flaws if step(f)}
     stacked = steps | {f.id for f in flaws if needs_stack(f)}
+    # A package of its own repairs it elsewhere, as Secure Boot in CVE-2020-0689. No cumulative update has that repair.
+    apart = {cve for by_key in found.values() for (_, cve), repair in by_key.items() if repair.packages or repair.beside or not repair.full}
     out = []
     for reviewed in reader.result().releases:
         release = reviewed.release
         history = histories.get(Place(release, ()).where)
         result = _Release(release, history, reviewed).run(reader.said[release.key], found[release.key])
+        for key, row in result.rows.items():
+            flaw = by_id.get(key[1])
+            if row.how == OPEN and history and key not in found[release.key] and flaw and flaw.updates and key[1] not in steps | apart:
+                row.day = flaw.published
         result.steps = {cve for _, cve in result.rows} & (stacked if Place(release, ()).where[1] == SEPARATE_STACK else steps)
         out.append(result)
     return out
@@ -181,6 +195,7 @@ def package_line(package: str, rows: dict[str, Row], line: str, steps: set[str])
         "hotpatch_kb": _numbers(rows, lambda r: r.beside, line),
         "package_kb": _numbers(rows, lambda r: r.packages, line),
         "step": [cve for cve in sorted(rows) if cve in steps and rows[cve].fixed is not None],
+        "day": _numbers(rows, lambda r: [r.day] if r.day else [], line),
         UNDETERMINED: [cve for cve in sorted(rows) if rows[cve].fixed is None],
     }
     return {"package": package, **{k: v for k, v in said.items() if v}}
@@ -205,6 +220,8 @@ def header(result: ReleaseResult, feed_time: str) -> dict[str, Any]:
         if found := hotpatches(result.history):
             head["completed_from"].append("windows-hotpatch-notes")
             head["hotpatches"] = {str(n): base for n, base in sorted(found.items())}
+        if any(row.day for row in result.rows.values()):
+            head["days"] = {f"{line}.{b.number}": b.day for b in full if b.day}
     return head
 
 

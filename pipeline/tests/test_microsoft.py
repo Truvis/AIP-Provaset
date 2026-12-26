@@ -43,11 +43,15 @@ def record(cve: str, product: str, below: str, *, start: str = "10.0.26100.0") -
     }
 
 
-def settle(found: list[months.Flaw], *records: dict[str, Any]) -> dict[str, dict[tuple[str, str], rows.Row]]:
+def joined(found: list[months.Flaw], *records: dict[str, Any]) -> list[rows.ReleaseResult]:
     reader = cve_list.Reader()
     for item in records:
         reader.take(from_document(item))  # type: ignore[arg-type]
-    return {r.release.key: r.rows for r in rows.join(reader, found, histories(), Notes())}
+    return rows.join(reader, found, histories(), Notes())
+
+
+def settle(found: list[months.Flaw], *records: dict[str, Any]) -> dict[str, dict[tuple[str, str], rows.Row]]:
+    return {r.release.key: r.rows for r in joined(found, *records)}
 
 
 # --- the pages ---------------------------------------------------------------------------
@@ -141,6 +145,23 @@ def test_two_builds_and_only_one_source() -> None:
 
 def test_an_affected_release_without_an_update_stays_open() -> None:
     assert settle(flaws(ms.flaw("2013-3900", affected=[ms.S25])))[SERVER25][(X64, "2013-3900")] == rows.Row(None, rows.OPEN)
+
+
+def test_the_day_of_a_flaw_stands_in_for_a_build(tmp_path) -> None:
+    """Only where the CVE List names the release, the documents have an update for other ones, and nobody has a build."""
+    found = flaws(
+        ms.flaw("2020-1040", affected=[ms.S25]),  # Microsoft names the release and no update: that is no question of days
+        ms.flaw("2020-0689", ms.update([ms.S16], "4535680")),  # a package of its own
+        ms.flaw("2026-50509", ms.update([ms.S16], "5134786", "10.0.14393.9782")),
+    )
+    said = [record(cve, ms.S25, "10.0.26100.1") for cve in ("2020-1040", "2020-0689", "2026-50509", "2099-0005")]
+    result = {r.release.key: r for r in joined(found, *said)}[SERVER25]
+    days = {cve: row.day for (package, cve), row in result.rows.items() if package == X64}
+    day = next(f.published for f in found if f.id == "2026-50509")
+    assert days == {"2020-1040": "", "2020-0689": "", "2026-50509": day, "2099-0005": ""}  # nobody knows the last one but the CVE List
+    head = rows.header(result, "2026-12-20T01:00:00Z")
+    assert head["days"]["10.0.26100.34029"] == "2026-12-08" and "10.0.26100.33917" not in head["days"]  # that one is a hotpatch
+    assert rows.package_line(X64, {"2026-50509": result.rows[(X64, "2026-50509")]}, "10.0.26100", set())["day"] == {day: ["2026-50509"]}
 
 
 # --- machines ----------------------------------------------------------------------------
