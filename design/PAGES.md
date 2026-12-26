@@ -322,4 +322,5 @@ On 26 December 2026 the pages were worked through in a browser with the image, 1
 | `task-new.html`, `task-*.html` | The plan says how many findings the update closes on these machines, not only those that the task is about. A viewer reads that the commands are for contributors and operators | People choose the update by it |
 | `cve-*.html` | A machine with two ranges for its release is "repaired" when it has the fix of one, and a machine without a statement for its release says so | The page of the machine said the same, and the two have to agree |
 | The page of an evidence pack | Files beside the ZIP stand below its table | A pack can be asked for as Word too |
+| `setup*.html` | The command for the token has `sudo` and the name of the script beside it, and a sentence says what a password may not be | They are the words that version 1 was tried with on a fresh server |
 | `login-ended.html` | "That happens after 30 minutes without use, after 8 hours in any case, and when you or an admin end it" | Nobody can say here which of them it was |

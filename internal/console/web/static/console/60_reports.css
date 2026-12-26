@@ -9,3 +9,5 @@
 @media (min-width: 1000px) { .rlist .late { white-space: nowrap; } .rlist td[data-l="Covers"] { white-space: nowrap; } .rlist td .names { gap: 5px; } .rlist .filet { padding-inline: 7px; } }
 /* Below 1240 px the list of reports has the whole width, and the plans stand below it. */
 @media (max-width: 1240px) { .with-side.right:has(.rlist) { grid-template-columns: minmax(0, 1fr); } }
+/* With every column switched on the cells break before the list leaves the page. */
+@media (max-width: 1240px) { .rlist td.nw, .rlist td .late, .rlist td .nw { white-space: normal; } }

@@ -19,9 +19,10 @@ const old = async (tab, base) => { await tab.goto(`${base}/demo/old-proof?next=$
 const check = (...selectors) => async (tab) => { for (const s of selectors) await tab.check(s); };
 
 const GATE = [
-  { name: "setup", design: "setup.html", least: 90, open: "size=setup", path: "/setup" },
-  { name: "setup-error", design: "setup-error.html", least: 85, open: "size=setup", path: "/setup", status: 400, steps: then(follow("/setup"), send({ token: "wrong", name: "m.okafor", pw: PASSWORD, pw2: PASSWORD })) },
-  { name: "setup-wait", design: "setup-wait.html", least: 85, open: "size=setup", status: 429, refused: 400, steps: then(follow("/setup"), ...Array(4).fill(send({ token: "wrong", name: "m.okafor", pw: PASSWORD, pw2: PASSWORD }))) },
+  // Two sentences and the command for the token are those that version 1 was installed with.
+  { name: "setup", design: "setup.html", least: 85, open: "size=setup", path: "/setup" },
+  { name: "setup-error", design: "setup-error.html", least: 80, open: "size=setup", path: "/setup", status: 400, steps: then(follow("/setup"), send({ token: "wrong", name: "m.okafor", pw: PASSWORD, pw2: PASSWORD })) },
+  { name: "setup-wait", design: "setup-wait.html", least: 80, open: "size=setup", status: 429, refused: 400, steps: then(follow("/setup"), ...Array(4).fill(send({ token: "wrong", name: "m.okafor", pw: PASSWORD, pw2: PASSWORD }))) },
   { name: "setup-errors", open: "size=setup", status: 400, steps: then(follow("/setup"), send({ token: "", name: "", pw: "a", pw2: "a" })) },
   { name: "login", design: "login.html", least: 85, open: OUT, path: "/login" },
   { name: "login-error", design: "login-error.html", least: 80, open: OUT, status: 401, steps: then(follow("/login"), send({ name: "j.hale", pw: "wrong" })) },
