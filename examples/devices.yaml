@@ -55,3 +55,22 @@ devices:
     certificate: sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
     password_file: mdm-password
   # - target: api+fmc://provaset@fmc.example.internal
+
+  # The command line, for a device that tells its version nowhere else: with a key and never
+  # with a password, and only when the host key is the approved one. "ssh-keygen -lf" on the
+  # device prints it. The scanner types one or two commands that show the version, and
+  # nothing else.
+  #
+  #   ssh+gaia://      Check Point, and the only way that tells the Take of the Jumbo Hotfix
+  #   ssh+ise://       Cisco Identity Services Engine
+  #   ssh+sdwan-manager://, ssh+sdwan-controller://   Cisco Catalyst SD-WAN
+  #   ssh+vyos://      VyOS
+  #   ssh+fortinet://, ssh+panos://, ssh+junos://, ssh+cisco://, ssh+netscaler://
+  #                    for a device without SNMPv3. SNMPv3 is the better way: its account
+  #                    can read and do nothing else
+  - target: ssh+gaia://provaset@gw1.example.internal
+    host_key: SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+    key_file: devices.key
+
+  # upnp://router.example.internal needs no entry. A home router, a camera or a storage box
+  # tells its model to everybody, and the report says when its maker has given that up.

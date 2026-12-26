@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The ways into devices against real programs: vcsim, the simulator of VMware, snmpd of Net-SNMP, and the shell of VyOS.
+"""The ways into devices against real programs: vcsim, the simulator of VMware, snmpd of Net-SNMP, MiniDLNA, and the shell of VyOS.
 
     lab/devices/real.py --provaset bin/provaset [--ca FILE]
 
@@ -140,6 +140,20 @@ def snmp(lab: Lab, ca: Path | None) -> None:
             lab.say(f"snmpd {name} with a wrong secret: {said.strip()[-100:]}", not facts and "refused" in said)
 
 
+def upnp(lab: Lab) -> None:
+    """MiniDLNA under the name of a router: a real program that answers the search and serves its description."""
+    conf = lab.directory / "minidlna.conf"
+    for name, model in (("dir-820l", "DIR-820L"), ("nas", "DIR-820L rev B")):
+        conf.write_text(f"port=8200\nmedia_dir=/media\nfriendly_name={MARK}\nserial={MARK}\nmodel_name={model}\ndb_dir=/tmp\nlog_dir=/tmp\n")
+        conf.chmod(0o644)
+        container = lab.start(f"upnp-{name}", "-v", f"{conf}:/etc/minidlna.conf:ro", IMAGE, "minidlnad", "-S", "-P", "/tmp/pid")
+        time.sleep(3)
+        address = docker("inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", container)
+        facts, said = lab.facts(f"upnp://{address}:8200/rootDesc.xml")
+        device = facts.get("device", {})
+        lab.say(f"MiniDLNA as {model}: {device.get('model') or said.strip()[-200:]}", device.get("model") == model and device["approved"] is False and not facts["os"].get("version_id"))
+
+
 START = """#!/bin/bash
 useradd -m -s /bin/vbash -g users -G "$1" provaset
 mkdir -p /home/provaset/.ssh /run/sshd
@@ -188,6 +202,7 @@ def main() -> int:
         try:
             vmware(lab)
             snmp(lab, args.ca)
+            upnp(lab)
             vyos(lab)
         finally:
             lab.end()

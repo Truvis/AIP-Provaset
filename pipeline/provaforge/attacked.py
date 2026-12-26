@@ -100,6 +100,8 @@ WAYS = (
     ), "internal/device/snmp_test.go TestSystemsOverSNMP"),
     Way("device", ("ivanti-epmm", "fmc"), "internal/device/https_test.go TestDevicesWithAPassword"),
     Way("device", ("ise", "gaia", "sdwan-manager", "sdwan-controller"), "internal/device/shell_test.go TestCommandLines"),
+    # The model that a device announces over UPnP. No real router or camera was tried yet.
+    Way("model", ("*",), "internal/device/upnp_test.go TestAnnouncedModel"),
     # SonicOS 7 told a revision and no build in the only recording of a real device: "SonicOS 7.0.1-R1456".
     Way("device", ("sonicos",), "internal/device/snmp_test.go TestSystemsOverSNMP", reads=r"[56]\."),
 )  # fmt: skip
@@ -141,6 +143,8 @@ def alike(package: str, vendor: str, product: str) -> bool:
 # The maker behind a file that is made from the maker's own records and notices.
 _MAKERS = {"palo_alto": "palo alto networks", "checkpoint": "check point"}
 _BY_SYSTEM = {**{system.id: {_MAKERS.get(cna, cna) for cna in system.cnas} for system in SYSTEMS}, "macos": {"apple"}}
+_BY_SYSTEM["routeros"].add("mikrotik")  # MikroTik numbers no flaws itself: others do it
+_BY_SYSTEM["ivanti-connect-secure"].add("pulse secure")  # its name until 2020
 
 
 # --- what the files say ----------------------------------------------------------------------

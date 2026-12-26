@@ -417,21 +417,36 @@ func (j *judged) aboutPart(facts *model.Facts, e Earlier) bool {
 
 func (j *judged) became(facts *model.Facts, e Earlier) Result {
 	out := Result{DetectionID: e.ID}
+	// Whoever answers without an approved identity ends nothing with its answer.
+	doubt := facts.Device != nil && !facts.Device.Trusted()
 	switch e.ID {
 	case model.PlatformEOLID:
 		if facts.OS == nil || facts.OS.VersionID == "" {
 			out.Reason = "the version of the system is not known"
 			return out
 		}
-		return stillSupported(j.s.data, windows.SupportRelease(facts.OS), e)
+		about := *windows.SupportRelease(facts.OS)
+		if facts.IsDevice() {
+			about.VersionID = releaseOfDevice(about.VersionID)
+		}
+		if out = stillSupported(j.s.data, &about, e); doubt && out.Finding != nil {
+			out.Finding, out.Reason = nil, "nobody has approved the identity of the device that gave the version"
+		}
+		return out
 	case model.ModelEOLID:
 		if facts.Device == nil || facts.Device.Model == "" {
 			out.Reason = "the model of the device is not known"
 			return out
 		}
-		if out.Gone = !j.s.data.HasRetired(e.Distro); out.Gone {
-			out.Reason = "the content no longer says that this model is without support"
-		} else {
+		switch {
+		case !j.s.data.HasRetired(e.Distro):
+			out.Gone, out.Reason = true, "the content no longer says that this model is without support"
+		case facts.Device.Read == model.ReadAnnounce:
+			// Nobody can ever approve who announces something, so the line would stay for good.
+			out.Gone, out.Reason = true, "the device announces another model now. Nobody has approved who answers"
+		case doubt:
+			out.Reason = "nobody has approved the identity of the device that gave the model"
+		default:
 			out.Finding = supported(e.ID, model.BasisRetired)
 		}
 		return out

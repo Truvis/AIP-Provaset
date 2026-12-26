@@ -86,7 +86,7 @@ type Options struct {
 var ways = table()
 
 func table() []Way {
-	out := []Way{vsphereWay, snmpWay, webWay("api+epmm"), webWay("api+fmc")}
+	out := []Way{vsphereWay, snmpWay, upnpWay, webWay("api+epmm"), webWay("api+fmc")}
 	for _, name := range shellNames {
 		out = append(out, shellWay(name))
 	}

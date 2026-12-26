@@ -4409,6 +4409,34 @@ sources:
       how: in the same repository
     state: open
 
+  - id: cisaalerts
+    name: CISA alerts and advisories
+    publisher: CISA, USA
+    group: National and sector centres
+    address: https://www.cisa.gov/news-events/cybersecurity-advisories
+    format: HTML
+    size: 1 advisory is used
+    licence:
+      name: TLP:CLEAR, no licence named
+      address: https://www.cisa.gov/notification
+      sentence: Recipients may share TLP:CLEAR information without restriction, subject to copyright controls
+      read_on: '2026-12-25'
+    duties: []
+    brings: The repaired builds of an old attacked flaw whose record names no version and whose notice the maker took away
+    trap: Prose
+    update: several times a week
+    fetch:
+      how: by a person or an agent, and typed
+      from:
+      - https://www.cisa.gov/news-events/cybersecurity-advisories
+    state: connected
+    used_by: [rows of network systems]
+    feeds: [cisa-alerts]
+    check:
+      address: https://www.cisa.gov/news-events/cybersecurity-advisories/aa20-020a
+      form: html
+      has: ['CVE-2019-19781', '13.0.47.24']
+
   - id: cisaot
     name: CISA industrial and medical advisories
     publisher: CISA, USA
