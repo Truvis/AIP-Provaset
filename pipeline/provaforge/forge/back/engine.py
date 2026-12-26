@@ -1,0 +1,133 @@
+"""One flaw through the back half, step by step. Every step writes its file before the next one starts."""
+
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from ...util import PipelineError, info, read_json, rfc3339, utc_now, write_json, write_text
+from .. import contracts, library
+from . import detection as detection_module
+from . import gate, lessons, page, proof, states, steps
+from . import library as attacks_module
+from .attacks.rows import Knowledge, Published
+from .kits import Kit
+from .scanner import Scanner
+
+
+@dataclass
+class Options:
+    """What a run may use. Without a lab the states stay unproven and the gate falls back, as it should."""
+
+    lab: Any = None  # container.Lab
+    kits: list[Kit] = field(default_factory=list)
+    know: Knowledge = field(default_factory=Knowledge)
+    lists: Published = field(default_factory=lambda: Published(None))
+    versions: dict[str, str] = field(default_factory=dict)
+    meta: dict[str, Any] = field(default_factory=dict)
+    rows_checked: str | None = None  # "" when the rows were compared with their feeds today and match
+
+
+def run(work: Path, cve: str, scanner: Scanner, lab: Any = None, options: Options | None = None) -> Path:
+    root = Path(work) / cve
+    where = contracts.ForgeDir(root / "forge")
+    form = contracts.require("form", read_json(where.form))
+    claims = read_json(where.claims) if where.claims.is_file() else None
+    if claims is not None:
+        found = contracts.form_problems(form, claims)
+        if found:
+            raise PipelineError(f"{cve}: the form goes back to the front half: {'; '.join(found[:3])}")
+    document = read_json(root / "rows.json")
+    rows = document["rows"] if isinstance(document, dict) else document
+    options = options or Options(know=knowledge_of(claims, form))
+    options.lab = options.lab or lab
+    run_documents(form, rows, claims, scanner, where, options)
+    return where.score
+
+
+def knowledge_of(claims: dict[str, Any] | None, form: dict[str, Any]) -> Knowledge:
+    """What agreed claims say about versions. Without claims the classes that need it say so."""
+    from .machine import slots_of
+
+    slots = slots_of(form)
+    carriers: dict[str, list[str]] = {}
+    for carrier in slots.get("carriers", []):
+        carriers.setdefault(carrier["manager"], []).append(carrier["package"])
+    kept = [c for c in (claims or {}).get("claims", []) if c.get("state") not in ("open", "one_reader")]
+    fixed = tuple(dict.fromkeys(c["from_version"] for c in kept if c["kind"] == "fixed_version" and c.get("from_version")))
+    since = next((c["from_version"] for c in kept if c["kind"] == "affected_range" and c.get("from_version")), None)
+    return Knowledge(since=since, fixed=fixed, program=slots.get("program"), carriers=tuple((m, tuple(n)) for m, n in carriers.items()))
+
+
+def run_documents(form: dict[str, Any], rows: list[dict[str, Any]], claims: dict[str, Any] | None, scanner: Scanner, where: contracts.ForgeDir, options: Options) -> dict[str, Any]:
+    cve, made_at, started = form["cve"], rfc3339(utc_now()), time.monotonic()
+    where.root.mkdir(parents=True, exist_ok=True)
+
+    # 1. the table of states, before any expression
+    table = states.make_states(form, rows, made_at=made_at)
+    write_json(where.states, table)
+
+    # 2. the check. A section over the cost limit is made again in its flat form
+    path = where.detection_dir / f"{cve}.json"
+    wrong: list[str] = []
+    for flat in (False, True):
+        check = detection_module.make_detection(form, table, rows, claims=claims, meta=options.meta, flat=flat)
+        wrong = detection_module.settle_tests(check, scanner, path) if check["tests"] else []
+        if check["tests"] and check["exposure"] is not None and not wrong:
+            steps.strengthen(path, scanner, form, detection_module.pool(form, table, rows))
+            check = read_json(path)
+        lint = scanner.lint(path) if check["tests"] else ["no state of this form can be written as facts"]
+        lint = [line for line in lint if not line.startswith("warning")]
+        if not any("cost" in line for line in lint):
+            break
+    lint = lint or [f"a state gives an answer that the table does not allow: {w}" for w in wrong]
+
+    # 3. machines, once for the attacks and for the proof of the states
+    machines, results = [], proof.prove_on_facts(form, table, rows, path, scanner) if check["tests"] else [_not_run(s["id"], "No check was made.") for s in table["states"]]
+    lab_seconds = 0.0
+    if options.lab is not None and check["exposure"] is not None:
+        for kit in options.kits:
+            if options.lab.has(kit):
+                begun = time.monotonic()
+                machines.append(attacks_module.run_kit(options.lab, kit, path, options.versions))
+                lab_seconds += time.monotonic() - begun
+        from .prove_states import on_machines
+
+        results = on_machines(options.lab, options.kits, table, results, path)
+    marker = any(r.marker for m in machines for _, r in m["results"])
+    shown = proof.document(form, table, check, results, scanner.version(), made_at, marker_found=marker)
+    write_json(where.proof, shown)
+
+    # 4. attacks, mutations, other machines
+    tried = attacks_module.attack(path, form, rows, scanner, know=options.know, lists=options.lists, made_at=made_at, machines=machines)
+    write_json(where.attacks, tried)
+    changed = steps.mutations(path, scanner, None if entry_is_free(form) else form) if check["exposure"] is not None and check["tests"] and not lint else None
+    own = {n for row in rows for n in [row["package"], *(row.get("binaries") or [])]}
+    silent = steps.elsewhere(path, scanner, steps.strangers(own)) if check["tests"] else None
+
+    # 5. the gate
+    documents = {"form": form, "states": table, "detection": check, "proof": shown, "attacks": tried, "rows": rows, "claims": claims}
+    score = gate.decide(documents, lint=lint, mutations=changed, elsewhere=silent, rows_checked=options.rows_checked, made_at=made_at, lab_seconds=lab_seconds)
+    documents["score"] = score
+    write_json(where.score, score)
+    if score["decision"] == "fall_back":
+        plain = detection_module.fall_back(check, form)
+        write_json(where.detection_dir / "fallback" / f"{cve}.json", plain)
+    write_text(where.page, page.page(documents))
+    write_json(where.root / "lessons.json", lessons.learn(score, tried, shown))
+    info(f"{cve}: {score['decision']}, {score['tier'] or 'no tier'}, {time.monotonic() - started:.0f} s")
+    return documents
+
+
+def entry_is_free(form: dict[str, Any]) -> bool:
+    """A condition that a person wrote has no form to change, so its text is changed."""
+    return form["shape"]["id"] == "custom"
+
+
+def _not_run(state: str, why: str) -> dict[str, Any]:
+    return {"state": state, "proven": "not_run", "proof": [], "runs": [], "outcome": "not_run", "why_not": why}
+
+
+__all__ = ["Options", "run", "run_documents", "knowledge_of", "library"]

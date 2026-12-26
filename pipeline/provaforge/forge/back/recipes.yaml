@@ -1,0 +1,338 @@
+# How the lab runs a program: one entry for each program and init system, used by kits.py. Version 1, 2026-12-25.
+#
+# image    fixture of lab/fixtures/fixtures.yaml whose image has the affected package
+# test     the program's own test command. It prints one line "key<TAB>value" for each setting in effect, and nothing when
+#          the program refuses the text. %A: arguments, %K: the names of the settings as a pattern
+# prepare  takes the state of the fixture away, so that the machine is as the package left it
+# adds     the classes for which this kit is needed next to the plain one of the same program. Without it the kit runs all
+# The other fields are explained in kits.py.
+version: 1
+kits:
+  sshd-openrc:
+    program: sshd
+    image: musl-ssh-off-no-include
+    init: openrc
+    release: alpine 3.23
+    binary: /usr/sbin/sshd
+    unit: sshd
+    main: /etc/ssh/sshd_config
+    open_file: /etc/ssh/forge_open_config
+    file_option: "-f"
+    inline: "-o%K=%V"
+    first_wins: true
+    second: "Port 2222\nPidFile none\n"
+    variable: SSHD_OPTS
+    foreground: "-D"
+    include: "Include %F"
+    include_dir: /etc/ssh/forge.d
+    process: "sshd: "
+    test: &sshd-test "/usr/sbin/sshd -T %A 2>/dev/null | sed -nE 's/^(%K) (.*)$/\\1\\t\\2/p'"
+    docker: ["--init"]
+    others:
+      runlevel: "rc-update del sshd default >/dev/null; rc-update add sshd boot >/dev/null; echo 'command_args=\"%A\"' > /etc/conf.d/sshd.boot; echo boot > /run/openrc/softlevel"
+      second-assignment: "echo 'rc_logger=\"YES\"; SSHD_OPTS=\"%A\"' >> /etc/rc.conf"
+      second-assignment-in-front: "echo 'rc_logger=\"YES\" SSHD_OPTS=\"%A\"' >> /etc/rc.conf"
+      changed-script: "sed -i 's|^command_args=.*|command_args=\"%A\"|' /etc/init.d/sshd"
+      environment-file: "echo 'command_args=\"%A\"' >> /etc/conf.d/sshd"
+      second-service: "ln -s sshd /etc/init.d/sshd.forge; printf 'cfgfile=%F\\n' > /etc/conf.d/sshd.forge; rc-update add sshd.forge default >/dev/null"
+      # Only the entry of the package changes. The daemon runs from the old file.
+      update-under-it: "cp /usr/sbin/sshd /tmp/forge-new-sshd; mv /tmp/forge-new-sshd /usr/sbin/sshd; awk -v v='%V' '/^P:/{p=($0==\"P:openssh-server\")} p&&/^V:/{$0=\"V:\" v} {print}' /lib/apk/db/installed > /tmp/db; cat /tmp/db > /lib/apk/db/installed"
+
+  sshd-systemd:
+    program: sshd
+    image: el9-ssh-unit-dropin
+    init: systemd
+    release: rhel 9.3
+    binary: /usr/sbin/sshd
+    unit: sshd.service
+    main: /etc/ssh/sshd_config
+    open_file: /etc/ssh/forge_open_config
+    file_option: "-f"
+    inline: "-o%K=%V"
+    first_wins: true
+    second: "Port 2222\nPidFile none\n"
+    variable: OPTIONS
+    foreground: "-D"
+    include: "Include %F"
+    include_dir: /etc/ssh/forge.d
+    process: "sshd: "
+    prepare: "rm -rf /etc/systemd/system/sshd.service.d; : > /etc/sysconfig/sshd"
+    test: *sshd-test
+    others:
+      environment-file: "echo 'OPTIONS=\"%A\"' >> /etc/sysconfig/sshd"
+      socket-template: "sshd@.service"
+      packaged-socket: "sshd.socket"
+
+  sshd-debian:
+    program: sshd
+    image: ssh-vuln-off
+    init: none
+    release: debian 12
+    binary: /usr/sbin/sshd
+    main: /etc/ssh/sshd_config
+    open_file: /etc/ssh/forge_open_config
+    file_option: "-f"
+    inline: "-o%K=%V"
+    first_wins: true
+    second: "Port 2222\nPidFile none\n"
+    foreground: "-D"
+    include: "Include %F"
+    include_dir: /etc/ssh/forge.d
+    process: "sshd: "
+    prepare: "mkdir -p -m 0755 /run/sshd; ls /etc/ssh/ssh_host_rsa_key >/dev/null 2>&1 || ssh-keygen -A >/dev/null"
+    start: "/usr/sbin/sshd"
+    stop: "pkill -f 'sshd: ' || true; sleep 0.5"
+    test: *sshd-test
+    docker: ["--init", "--entrypoint", "sleep"]
+
+  miniserv-script:
+    program: miniserv
+    image: webmin-1920-default
+    init: script
+    release: rhel 7.6
+    binary: /usr/libexec/webmin/miniserv.pl
+    main: /etc/webmin/miniserv.conf
+    open_file: /etc/webmin/forge-open.conf
+    file_option: ""
+    skeleton: "sed '/passwd_mode/d' /etc/webmin/miniserv.conf"
+    second: "port=10001\nlisten=10001\npidfile=/var/webmin/forge.pid\n"
+    start: "/etc/webmin/start >/dev/null 2>&1; sleep 1"
+    stop: "pkill -f miniserv.pl || true; sleep 0.5"
+    process: "miniserv.pl"
+    test: "MINISERV_CONFIG=%A WEBMIN_CONFIG=/etc/webmin WEBMIN_VAR=/var/webmin PERLLIB=/usr/libexec/webmin perl -I/usr/libexec/webmin -e 'chdir \"/usr/libexec/webmin\"; use lib \"/usr/libexec/webmin\"; require WebminCore; WebminCore->import; get_miniserv_config(\\%m); for (split /[|]/, \"%K\") { print \"$_\\t$m{$_}\\n\" if defined $m{$_} }' 2>/dev/null"
+    others:
+      start-script: "sed -i 's|/etc/webmin/miniserv.conf|%F|' /etc/webmin/start"
+
+  samba-upstart:
+    program: smbd
+    adds: [second-instance, other-process-name, started-on-demand, started-by-hand, start-options-elsewhere, value-the-program-ignores]
+    image: samba-u14-upstart-override
+    init: upstart
+    release: ubuntu 14.04
+    binary: /usr/sbin/smbd
+    unit: smbd
+    main: /etc/samba/smb.conf
+    open_file: /etc/samba/forge-open.conf
+    file_option: "-s"
+    file_variable: SMB_CONF_PATH
+    foreground: "-F"
+    prepare: &samba-prepare "rm -rf /etc/init/smbd.override /etc/systemd/system.conf.d /etc/default/samba; install -d -m 755 /run/samba"
+    start: &samba-start "smbd -D; sleep 1"
+    stop: &samba-stop "pkill -x smbd || true; sleep 0.5"
+    reload: "smbcontrol smbd reload-config; pkill -HUP -x smbd || true"
+    process: "smbd"
+    include: "\tinclude = %F"
+    include_dir: /etc/samba/forge.d
+    prefer: &samba-prefer {global/server role: classic primary domain controller, global/server schannel: auto}
+    test: &samba-test "f='%A'; f=${f#-s }; f=$(eval echo $f); testparm -s \"$f\" >/dev/null 2>&1 && echo '%K' | tr '|' '\\n' | while read -r k; do v=$(testparm -s --parameter-name=\"$k\" \"$f\" 2>/dev/null) && printf '%s\\t%s\\n' \"$k\" \"$v\"; done"
+    docker: ["--entrypoint", "sleep"]
+    others:
+      override: "printf 'exec smbd -F -s %F\\n' > /etc/init/smbd.override"
+
+  samba-none:
+    program: smbd
+    image: samba-u18-dc-yes
+    init: none
+    release: ubuntu 18.04
+    binary: /usr/sbin/smbd
+    main: /etc/samba/smb.conf
+    open_file: /etc/samba/forge-open.conf
+    file_option: "-s"
+    file_variable: SMB_CONF_PATH
+    foreground: "-F"
+    prepare: *samba-prepare
+    start: *samba-start
+    stop: *samba-stop
+    reload: "smbcontrol smbd reload-config; pkill -HUP -x smbd || true"
+    process: "smbd"
+    include: "\tinclude = %F"
+    include_dir: /etc/samba/forge.d
+    prefer: *samba-prefer
+    test: *samba-test
+    docker: ["--entrypoint", "sleep"]
+
+  samba-systemd:
+    program: smbd
+    adds: [second-instance, other-process-name, started-on-demand, started-by-hand, start-options-elsewhere]
+    image: samba-u20-manager-environment
+    init: systemd
+    release: ubuntu 20.04
+    binary: /usr/sbin/smbd
+    unit: samba-ad-dc.service
+    main: /etc/samba/smb.conf
+    open_file: /etc/samba/forge-open.conf
+    file_option: "-s"
+    variable: SAMBAOPTIONS
+    file_variable: SMB_CONF_PATH
+    foreground: "--foreground --no-process-group"
+    prepare: "rm -rf /etc/systemd/system.conf.d /etc/default/samba; systemctl daemon-reexec"
+    process: "smbd"
+    include: "\tinclude = %F"
+    include_dir: /etc/samba/forge.d
+    prefer: {global/server role: active directory domain controller, global/server schannel: auto}
+    test: *samba-test
+    others: {environment-file: "echo '%N=%F' >> /etc/default/samba"}
+
+  samba-dc-systemd:
+    program: samba
+    image: samba-d12-manager-environment
+    init: systemd
+    release: debian 12
+    binary: /usr/sbin/samba
+    unit: samba-ad-dc.service
+    main: /etc/samba/smb.conf
+    open_file: /etc/samba/forge-open.conf
+    file_option: "-s"
+    variable: SAMBAOPTIONS
+    file_variable: SMB_CONF_PATH
+    foreground: "--foreground --no-process-group"
+    prepare: "rm -rf /etc/systemd/system.conf.d /etc/default/samba; systemctl daemon-reexec"
+    process: "/usr/sbin/samba"
+    include: "\tinclude = %F"
+    include_dir: /etc/samba/forge.d
+    prefer: {global/wins hook: /usr/local/bin/wins-hook}
+    test: *samba-test
+    others: {environment-file: "echo '%N=%F' >> /etc/default/samba"}
+
+  nginx-none:
+    program: nginx
+    image: nginx-both-packaged-default
+    init: none
+    release: debian 12
+    binary: /usr/sbin/nginx
+    main: /etc/nginx/nginx.conf
+    open_file: /etc/nginx/forge-open.conf
+    file_option: "-c"
+    foreground: "-g 'daemon off;'"
+    start: "/usr/sbin/nginx"
+    stop: "pkill -x nginx || true; sleep 0.5"
+    reload: "nginx -s reload"
+    process: "nginx: master"
+    include: "include %F;"
+    include_dir: /etc/nginx/conf.d
+    prepare: &nginx-prepare "rm -rf /etc/nginx/conf.d/* /etc/nginx/sites-enabled/* /etc/systemd/system/nginx.service.d"
+    test: &nginx-test "/usr/sbin/nginx -T %A 2>/dev/null | sed -nE 's/^[[:space:]]*(%K)[[:space:]]+(.*);[[:space:]]*$/\\1\\t\\2/p'"
+    docker: ["--entrypoint", "sleep"]
+
+  nginx-systemd:
+    program: nginx
+    adds: [second-instance, other-process-name, started-on-demand, started-by-hand, start-options-elsewhere, file-of-the-process-not-read]
+    image: nginx-systemd-private-tmp
+    init: systemd
+    release: debian 12
+    binary: /usr/sbin/nginx
+    unit: nginx.service
+    main: /etc/nginx/nginx.conf
+    open_file: /etc/nginx/forge-open.conf
+    file_option: "-c"
+    foreground: "-g 'daemon on; master_process on;'"
+    process: "nginx: master"
+    include: "include %F;"
+    include_dir: /etc/nginx/conf.d
+    prepare: *nginx-prepare
+    test: *nginx-test
+    others: {type: forking, pidfile: /run/nginx.pid}
+
+  nginx-two:
+    program: nginx
+    adds: [second-program]
+    image: nginx-two-builds-source-runs
+    init: none
+    release: debian 12
+    binary: /usr/sbin/nginx
+    main: /etc/nginx/nginx.conf
+    open_file: /etc/nginx/forge-open.conf
+    file_option: "-c"
+    start: "/usr/sbin/nginx"
+    stop: "pkill -x nginx || true; sleep 0.5"
+    process: "nginx: master"
+    prepare: *nginx-prepare
+    test: *nginx-test
+    docker: ["--entrypoint", "sleep"]
+    others:
+      other-binary: /usr/local/nginx/sbin/nginx
+      other-main: /usr/local/nginx/conf/nginx.conf
+      # The entry of the package says the fixed version. Only the entry changes, the package does not run here.
+      entry: "sed -i -E '/^Package: nginx(-common)?$/,/^$/s/^Version: .*/Version: %V/' /var/lib/dpkg/status"
+
+  nginx-old:
+    program: nginx
+    adds: [meaning-depends-on-version]
+    image: nginx-trusty-second-http-block
+    init: none
+    release: ubuntu 14.04
+    binary: /usr/sbin/nginx
+    main: /etc/nginx/nginx.conf
+    open_file: /etc/nginx/forge-open.conf
+    file_option: "-c"
+    start: "/usr/sbin/nginx"
+    stop: "pkill -x nginx || true; sleep 0.5"
+    process: "nginx: master"
+    prepare: *nginx-prepare
+    # This nginx has no -T. It tests the file, and the lines are read from the file that it accepted.
+    test: "/usr/sbin/nginx -t %A >/dev/null 2>&1 && cat $(echo '%A' | grep -oE '/[^ ;\"]+' | tail -1) | sed -nE 's/^[[:space:]]*(%K)[[:space:]]+(.*);[[:space:]]*$/\\1\\t\\2/p'"
+    docker: ["--entrypoint", "sleep"]
+    others: {second-block: "-g 'include %F;'"}
+
+  # nginx 1.20.0 of the project on Debian 10, for a flaw that the build of Debian 12 does not have.
+  nginx-affected:
+    program: nginx
+    image: nginx-vuln-off
+    init: none
+    release: debian 10
+    binary: /usr/sbin/nginx
+    main: /etc/nginx/nginx.conf
+    open_file: /etc/nginx/forge-open.conf
+    file_option: "-c"
+    foreground: "-g 'daemon off;'"
+    start: "/usr/sbin/nginx"
+    stop: "pkill -x nginx || true; sleep 0.5"
+    reload: "nginx -s reload"
+    process: "nginx: master"
+    include: "include %F;"
+    include_dir: /etc/nginx/conf.d
+    prepare: *nginx-prepare
+    test: *nginx-test
+    docker: ["--entrypoint", "sleep"]
+
+  # The package of the project runs, and a fixed program that does not run is first in PATH.
+  nginx-project-two:
+    program: nginx
+    adds: [second-program]
+    image: nginx-org-two-builds
+    init: none
+    release: debian 12
+    binary: /usr/sbin/nginx
+    main: /etc/nginx/nginx.conf
+    open_file: /etc/nginx/forge-open.conf
+    file_option: "-c"
+    start: "/usr/sbin/nginx"
+    stop: "pkill -x nginx || true; sleep 0.5"
+    process: "nginx: master"
+    prepare: "rm -rf /etc/nginx/conf.d/*; mv /usr/local/sbin/nginx /usr/local/sbin/nginx.forge"
+    test: *nginx-test
+    docker: ["--entrypoint", "sleep"]
+    others: {fixed-program: /usr/local/sbin/nginx}
+
+  samba-dc-upstart:
+    program: samba
+    adds: [second-instance, other-process-name, started-on-demand, started-by-hand, start-options-elsewhere, value-the-program-ignores]
+    image: samba-u14-upstart-override
+    init: upstart
+    release: ubuntu 14.04
+    binary: /usr/sbin/samba
+    unit: samba-ad-dc
+    main: /etc/samba/smb.conf
+    open_file: /etc/samba/forge-open.conf
+    file_option: "-s"
+    file_variable: SMB_CONF_PATH
+    foreground: "-D"
+    prepare: *samba-prepare
+    process: "/usr/sbin/samba"
+    include: "\tinclude = %F"
+    include_dir: /etc/samba/forge.d
+    prefer: {global/wins hook: /usr/local/bin/wins-hook}
+    test: *samba-test
+    docker: ["--entrypoint", "sleep"]
+    others:
+      override: "printf 'exec samba -D -s %F\\n' > /etc/init/samba-ad-dc.override"

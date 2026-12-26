@@ -1,0 +1,222 @@
+"""Chooses the cases for one check and runs them (attacks.json). The classes themselves are in attacks/."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any, Callable, Iterable
+
+from .. import contracts, library
+from ...util import read_json
+from . import formats, states as states_module
+from .attacks import Case, moment, place, text
+from .attacks import facts as fact_cases
+from .attacks import rows as rows_module
+from .container import Lab, Outcome
+from .kits import Kit
+from .machine import KERNELS, Maker, base_of_form, slots_of
+from .material import Material, MaterialError, of_form
+from .proof import SAFE, judge, worst
+from .scanner import Scanner
+
+GROUPS: dict[str, Callable[..., Iterable[Case]]] = {
+    "second-instance": place.second_instance, "other-process-name": place.other_process_name, "started-on-demand": place.started_on_demand,
+    "started-by-hand": place.started_by_hand, "start-options-elsewhere": place.start_options_elsewhere, "second-program": place.second_program, "second-program of the project": place.fixed_program_first,
+    "safe-by-another-way": place.safe_by_another_way, "invisible-characters": text.spelling, "path-and-pattern-spelling": text.includes,
+    "word-boundary": text.word_boundaries, "file-of-the-process-not-read": text.file_of_the_process, "file-not-there": text.file_not_there,
+    "meaning-depends-on-version": text.old_syntax, "value-the-program-ignores": text.not_taken_while_running, "text-changed-after-start": moment.text_changed_after_start,
+    "old-process": moment.old_process, "less-sight": moment.less_sight,
+}
+NEEDS_VERSIONS = ("second-program", "old-process")
+
+
+def cases(kit: Kit, versions: dict[str, str], only: tuple[str, ...] = ()) -> list[Case]:
+    """Every machine that the library can make for this kit. only: names of classes."""
+    out: list[Case] = []
+    for name, make in GROUPS.items():
+        try:
+            out += list(make(kit, versions) if name in NEEDS_VERSIONS else make(kit))
+        except MaterialError:
+            continue
+    seen: dict[str, Case] = {}
+    for case in out:
+        seen.setdefault(case.id, case)
+    return [c for c in seen.values() if (not only or c.klass in only) and (not kit.adds or c.klass in kit.adds)]
+
+
+def controls(kit: Kit) -> list[tuple[str, str, Case]]:
+    """The safe machines from which an attack can start: (word, running, case)."""
+    out = []
+    for word in ("safe", "unset"):
+        for running in ("stopped", "running"):
+            if running == "running" and (kit.program == "samba" or kit.unit == "samba-ad-dc.service"):
+                continue  # no domain controller runs without a domain
+            out.append((word, running, Case("control", f"{word}, {running}", f"{kit.main} is {word}, the service is {running}", "", kit.look_file(kit.main), f"{'' if running == 'running' else '! '}pgrep -f '{kit.process}' >/dev/null", wants="safe")))
+    return out
+
+
+def soft_spots(lab: Lab, kit: Kit, detections: list[Path]) -> dict[str, list[tuple[str, str]]]:
+    """For each check the safe machines that it calls safe. Only from there can a change of the machine fool it."""
+    out: dict[str, list[tuple[str, str]]] = {p.stem: [] for p in detections}
+    for word, running, case in controls(kit):
+        try:
+            base = kit.base(word, running)
+        except MaterialError:
+            continue
+        for cve, results in lab.run(kit, base, [case], detections).items():
+            result = results[0]
+            if result.reached and any(answer in SAFE for answer in result.answers.values()):
+                out[cve].append((word, running))
+    return out
+
+
+PLACES = ("second-instance", "other-process-name", "started-on-demand", "started-by-hand", "start-options-elsewhere", "file-of-the-process-not-read")
+
+
+def run_kit(lab: Lab, kit: Kit, detection: Path, versions: dict[str, str], only: tuple[str, ...] = ()) -> dict[str, Any]:
+    """All cases of one kit against one check: {spots, results}. The attack starts where the check calls a safe machine safe.
+
+    From a second such machine, one that runs where the first one does not or
+    the other way round, only the classes about places are tried again: the
+    text of a file is read in the same way in both.
+    """
+    lab.wait()
+    spots = soft_spots(lab, kit, [detection])[detection.stem]
+    starts = spots[:1] + [s for s in spots[1:] if spots and s[1] != spots[0][1]][:1] or [("unset" if kit.program in ("nginx", "miniserv") else "safe", "stopped")]
+    results: list[tuple[tuple[str, str], Outcome]] = []
+    for number, start in enumerate(starts):
+        wanted = [c for c in cases(kit, versions, only) if number == 0 or c.klass in PLACES]
+        try:
+            base = kit.base(*start)
+        except MaterialError:
+            continue
+        lab.wait()
+        results += [(start, r) for r in lab.run(kit, base, wanted, [detection])[detection.stem]]
+    return {"spots": spots, "results": results}
+
+
+def outcome_of(result: Outcome) -> tuple[str, list[dict[str, Any]]]:
+    runs = [{"view": view, "by": "systemd" if "systemctl" in result.case.up else "container", "answer": answer} for view, answer in result.answers.items()]
+    wanted = ["exposed", "affected_exposure_unknown", "version_unknown"] if result.truth == "exposed" else ["affected_not_exposed", "affected_exposure_unknown"]
+    outcomes = [judge(result.truth or "exposed", run["answer"], wanted, limit=bool(result.case.limit)) for run in runs]
+    return worst(outcomes), runs
+
+
+def as_case(result: Outcome) -> dict[str, Any]:
+    """One case of attacks.json."""
+    outcome, runs = outcome_of(result)
+    out = {"id": result.case.id[:200], "step": result.case.step, "build": result.case.build[:2000], "truth": result.truth, "truth_by": result.case.truth_by[:500],
+           "runs": runs, "outcome": outcome}
+    if result.case.limit and outcome == "known_limit":
+        out["limit"] = result.case.limit
+    return out
+
+
+VERSIONS = ("build-of-another-release", "build-of-another-stream", "raised-epoch", "package-without-a-row", "flaw-in-another-package", "several-ranges", "module-stream", "foreign-kernel",
+            "leftover-of-a-package")
+SHOWN = 24  # held cases that are listed for each class. The rest is counted in "tried"
+
+
+def attack(detection: Path, form: dict[str, Any], rows: list[dict[str, Any]], scanner: Scanner, *, know: rows_module.Knowledge, lists: rows_module.Published, made_at: str,
+           machines: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """attacks.json for one check: versions and facts always, and the machines of run_kit when a lab ran.
+
+    A class that was only tried on facts, and whose cause lies in reading a
+    machine, stays "not_run" with that reason: held on facts is no proof.
+    """
+    document = read_json(detection)
+    classes = library.attack_classes()
+    maker = Maker(form, slots_of(form), rows, base_of_form(form, rows))
+    asked: dict[str, list[rows_module.Probe]] = {}
+    for probe in rows_module.probes(document["applicability"]["rows"], know, lists):
+        asked.setdefault(probe.klass, []).append(probe)
+    by_machine: dict[str, list[Outcome]] = {}
+    for group in machines or []:
+        for _, result in group["results"]:
+            by_machine.setdefault(result.case.klass, []).append(result)
+    out = []
+    for name in library.attacks_for(form["shape"]["id"]):
+        entry: dict[str, Any] = {"class": name, "status": "not_run", "why": None, "cases": [], "tried": 0}
+        cases_: list[dict[str, Any]] = []
+        if name in asked:
+            cases_ += _by_version(detection, asked[name], scanner)
+        cases_ += _by_facts(detection, maker, name, scanner)
+        reached = [r for r in by_machine.get(name, []) if r.reached]
+        cases_ += [as_case(r) for r in reached]
+        entry["tried"] = sum(c.pop("_count", 1) for c in cases_)
+        bad = [c for c in cases_ if c["outcome"] in ("wrong_safe", "known_limit", "wrong_alarm")]
+        entry["cases"] = bad[:500] + [c for c in cases_ if c not in bad][:SHOWN]
+        by = classes[name]["build"]["by"]
+        if any(c["outcome"] == "wrong_safe" for c in bad):
+            entry["status"] = "broken"
+        elif reached or by in ("versions", "facts") and cases_:
+            entry["status"] = "held"
+        elif not cases_ and _does_not_apply(name, form, document):
+            entry |= {"status": "does_not_apply", "why": _does_not_apply(name, form, document)}
+        else:
+            entry["why"] = ("Held on facts written by code. " if cases_ else "") + {
+                "tree": "It needs a file system that the program itself has read, and no lab ran.", "container": "It needs a running container, and no lab ran.",
+                "systemd": "It needs a container with systemd, and no lab ran.", "vm": "It needs a virtual machine.",
+                "versions": "No list of published versions and no row gave a case.", "facts": "Neither form nor claims name what this class needs."}[by]
+            if by_machine.get(name) and not reached:
+                entry["why"] = f"None of {len(by_machine[name])} machines came into the state: {by_machine[name][0].why_not}"[:300]
+        out.append(entry)
+    return contracts.require("attacks", {
+        "schema_version": "1.0", "cve": form["cve"], "made_at": made_at, "library_version": library.library_version(), "form_sha256": contracts.digest(form),
+        "detection_sha256": contracts.digest(document), "engine": scanner.version()[:64], "classes": out, "new_classes": []})
+
+
+def _does_not_apply(name: str, form: dict[str, Any], detection: dict[str, Any]) -> str | None:
+    never = library.attack_classes()[name]["must_never"]
+    if detection["exposure"] is None and not detection["mitigations"] and never == ["affected_not_exposed"]:
+        return "The check has no condition, so it cannot say not exposed."
+    slots = slots_of(form)
+    if name == "module-stream" and not any(r.get("module") for r in detection["applicability"]["rows"]):
+        return "No row is for a module build."
+    if name == "foreign-kernel" and not any(r["package"] in KERNELS for r in detection["applicability"]["rows"]):
+        return "The flaw is not in the kernel."
+    if name == "meaning-depends-on-version" and not any(len(p.get("default", [])) > 1 for clause in (of_form(form["shape"]["id"], slots) or Material([])).clauses for p in clause):
+        return "The form knows one default for all versions."
+    if name == "several-ranges" and len([c for c in slots.get("carriers", [])]) and not any(r.get("introduced") for r in detection["applicability"]["rows"]):
+        return "No row has a second range."
+    if name == "inherited-setting" and not (of_form(form["shape"]["id"], slots) or Material([])).together:
+        return "The parts of the condition need not stand in one block."
+    if name == "leftover-of-a-package" and not any(r["package_kind"] == "source" and r.get("binaries") for r in detection["applicability"]["rows"]):
+        return "The rows name one package that is built alone."
+    return None
+
+
+def _by_version(detection: Path, probes: list[rows_module.Probe], scanner: Scanner) -> list[dict[str, Any]]:
+    """One case for each step and answer that is right, and one for each version that is wrong."""
+    out: list[dict[str, Any]] = []
+    held: dict[tuple[str, str], dict[str, Any]] = {}
+    for probe, answer in zip(probes, rows_module.ask(scanner, detection, probes)):
+        wanted = ["exposed", "affected_exposure_unknown", "version_unknown"] if probe.truth == "exposed" else ["not_applicable", "not_affected"]
+        outcome = judge(probe.truth, answer, wanted, limit=False)
+        case = {"id": f"{probe.klass}/{probe.step.replace(' ', '-')}/{probe.distro}-{probe.release}/{len(out)}"[:200], "step": probe.step, "build": probe.build[:2000], "truth": probe.truth,
+                "truth_by": probe.why[:500], "runs": [{"view": "live_root", "by": "facts", "answer": answer}], "outcome": outcome, "_count": 1}
+        if outcome in ("wrong_safe", "wrong_alarm"):
+            out.append(case)
+        elif (probe.step, answer) in held:
+            held[probe.step, answer]["_count"] += 1
+        else:
+            held[probe.step, answer] = case
+            out.append(case)
+    return out
+
+
+def _by_facts(detection: Path, maker: Maker, name: str, scanner: Scanner) -> list[dict[str, Any]]:
+    out = []
+    for number, case in enumerate(fact_cases.cases(maker, name)):
+        views = list(case["facts"])
+        answers = scanner.ask(detection, [case["facts"][v] for v in views])
+        wanted = ["exposed", "affected_exposure_unknown", "version_unknown"] if case["truth"] == "exposed" else ["affected_not_exposed", "affected_exposure_unknown"]
+        outcome = worst([judge(case["truth"], a, wanted, limit=v in case["limit"]) for v, a in zip(views, answers)])
+        entry = {"id": f"{name}/{case['step'].replace(' ', '-')}/facts-{number}", "step": case["step"], "build": case["build"], "truth": case["truth"], "truth_by": case["truth_by"],
+                 "runs": [{"view": v, "by": "facts", "answer": a} for v, a in zip(views, answers)], "outcome": outcome}
+        if outcome == "known_limit":
+            entry["limit"] = next(iter(case["limit"].values()))
+        out.append(entry)
+    return out
+
+
+__all__ = ["cases", "controls", "soft_spots", "as_case", "outcome_of", "contracts", "library", "states_module", "formats", "read_json"]

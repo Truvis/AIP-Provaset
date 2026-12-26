@@ -1,0 +1,58 @@
+# Where a cause goes (F9): each miss gets a cause, and each cause has a place where it is repaired. Version 1, 2026-12-25.
+#
+# place   shape     the expression or the states of a shape
+#         attack    a step that the library does not have yet
+#         reader    the rules that a reader sees. They stay short: a lesson becomes a rule only when code cannot catch it
+#         fact      what the scanner reads
+#         rows      how rows are made from feeds
+#         engine    how the scanner decides
+#         recipe    how the lab builds a machine
+# first   where to look first for a class of the library
+version: 1
+classes:
+  build-of-another-release: {place: engine, first: "docs/SPEC.md 5.2, and the second ranges of the rows"}
+  build-of-another-stream: {place: engine, first: "docs/SPEC.md 5.2 (elsewhere and foreign)"}
+  raised-epoch: {place: engine, first: "an epoch that nobody has seen, also in a row for other builds"}
+  package-without-a-row: {place: rows, first: "names of other builders in programs.yaml, and the source packages of older releases"}
+  flaw-in-another-package: {place: rows, first: "binaries of the row, from the claims about the flawed part"}
+  several-ranges: {place: rows, first: "one row for each branch"}
+  module-stream: {place: rows, first: "rows with the module stream"}
+  fix-is-a-setting: {place: shape, first: "fix-by-setting"}
+  second-program: {place: engine, first: "internal/eval/builds.go"}
+  foreign-kernel: {place: engine, first: "internal/kernels"}
+  second-instance: {place: fact, first: "instances"}
+  other-process-name: {place: fact, first: "instances, how a process is recognised"}
+  started-on-demand: {place: fact, first: "instances, sockets and super-servers"}
+  started-by-hand: {place: fact, first: "instances, processes without a unit"}
+  start-options-elsewhere: {place: fact, first: "instances, the places from which the init system takes options"}
+  file-of-the-process-not-read: {place: fact, first: "instances, the command line and the file system of the process"}
+  file-not-there: {place: fact, first: "a main file that does not exist makes the fact unknown"}
+  invisible-characters: {place: fact, first: "the reader of the format"}
+  joined-lines: {place: fact, first: "the reader of the format"}
+  value-the-program-ignores: {place: fact, first: "the reader of the format. In the shape: a value on no list is unknown"}
+  path-and-pattern-spelling: {place: fact, first: "the include of the reader"}
+  word-boundary: {place: fact, first: "the words of the reader"}
+  other-name-for-the-same: {place: fact, first: "the names that the reader takes as one"}
+  empty-value: {place: shape, first: "is_not_empty in place of is_set"}
+  meaning-depends-on-version: {place: shape, first: "the default stands for each version"}
+  inherited-setting: {place: shape, first: "related-directives, same_or_nested"}
+  old-process: {place: fact, first: "instances.replaced, and a check that asks for its program"}
+  text-changed-after-start: {place: fact, first: "the time of the change against the start of the process"}
+  saved-and-live-differ: {place: fact, first: "a fact for the files of sysctl.d"}
+  less-sight: {place: fact, first: "what cannot be read is unknown"}
+  safe-by-another-way: {place: fact, first: "instances, options of the command line"}
+  leftover-of-a-package: {place: rows, first: "binaries of the row"}
+  secret-in-the-report: {place: fact, first: "fields with secrets in programs.yaml"}
+# A state of the table that got a wrong answer, by the question that it answers.
+questions:
+  rows: rows
+  switched_on: shape
+  switched_off: shape
+  default: shape
+  absent: rows
+  set_twice: fact
+  overridden: fact
+  unreadable: fact
+  two_instances: fact
+  stopped: fact
+  old_process: engine

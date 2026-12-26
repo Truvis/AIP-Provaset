@@ -7,6 +7,7 @@ A state that facts cannot hold raises NotPossible with the reason.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -41,6 +42,10 @@ class NotPossible(PipelineError):
     """This state cannot be built this way."""
 
 
+class CannotExist(NotPossible):
+    """No machine can be in this state, whatever builds it: the form or the rows have no such thing."""
+
+
 @dataclass(frozen=True)
 class Base:
     """The release on which the states of a check are shown, with an affected and a fixed build of it."""
@@ -69,7 +74,8 @@ def source_of(row: dict[str, Any], package: str) -> str:
 
 def own_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The rows that compare a build with the fix of its own release, without products and later ranges."""
-    return [r for r in rows if r["ecosystem"] in MANAGER and r["status"] == "fixed" and r.get("introduced") is None and r.get("release")]
+    return [r for r in rows if r["ecosystem"] in MANAGER and r["status"] == "fixed" and r.get("release")
+            and (r.get("introduced") is None or r["id"] == f"{r['distro']}-{r['release']}")]
 
 
 def rows_of_form(form: dict[str, Any], rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -97,6 +103,16 @@ def base_of_form(form: dict[str, Any], rows: list[dict[str, Any]], published: di
     return replace(base, update=base.fixed, fixed=row["fixed"] or "", row=row)
 
 
+def bases_of_form(form: dict[str, Any], rows: list[dict[str, Any]]) -> list[Base]:
+    """One release for each package manager, because the form can compare versions for each of them."""
+    out = []
+    for ecosystem in ("deb", "apk", "rpm"):
+        some = [r for r in rows if r["ecosystem"] == ecosystem]
+        if own_rows(some):
+            out.append(base_of_form(form, some))
+    return out
+
+
 def pick_base(rows: list[dict[str, Any]], published: dict[tuple[str, str], list[str]] | None = None) -> Base:
     """The first release with a fix. published: (distro, release) to the versions that were really there."""
     if not own_rows(rows):
@@ -110,7 +126,7 @@ def pick_base(rows: list[dict[str, Any]], published: dict[tuple[str, str], list[
 
         affected, invented = highest(row["ecosystem"], real), False
     else:
-        affected, invented = below(row["ecosystem"], row["fixed"]), True
+        affected, invented = right_below(row["ecosystem"], row["fixed"]), True
     return Base(row["distro"], row["release"], MANAGER[row["ecosystem"]], row, affected, row["fixed"], invented)
 
 
@@ -121,6 +137,22 @@ def _less(scheme: str, a: str, b: str) -> bool:
         return False
 
 
+def right_below(scheme: str, fixed: str) -> str:
+    """An affected build right below the fixed one, in the form that the builder uses.
+
+    A tilde sorts right below too, but no rpm of a distribution looks like
+    that, and the scanner reads from the form who built a package.
+    """
+    if scheme == "rpm" and "-" in fixed:
+        parts = re.split(r"([0-9]+)", fixed)
+        for i in range(len(parts) - 2, 0, -2):
+            before = "".join(parts[:i])
+            if int(parts[i]) > 0 and "-" in before and not re.search(r"[.]el$|[.]el[0-9]+_$", before):
+                parts[i] = str(int(parts[i]) - 1)
+                return "".join(parts)
+    return below(scheme, fixed)
+
+
 def raise_epoch(version: str) -> str:
     epoch, colon, rest = version.partition(":")
     return f"{int(epoch) + 1}:{rest}" if colon else f"1:{version}"
@@ -129,9 +161,14 @@ def raise_epoch(version: str) -> str:
 # --- packages ----------------------------------------------------------------------
 
 
-def package(version: str, manager: str, source: str) -> dict[str, Any]:
+OWN_VENDOR = {"rpm": "Red Hat, Inc."}
+
+
+def package(version: str, manager: str, source: str, *, vendor: str | None = None) -> dict[str, Any]:
+    """One entry of the package database. An rpm names who built it, and only another builder is worth a word elsewhere."""
     out = {"version": version, "manager": manager, "arch": "amd64" if manager == "dpkg" else "x86_64", "source": source}
-    return out
+    vendor = vendor or OWN_VENDOR.get(manager)
+    return out | {"vendor": vendor} if vendor else out
 
 
 def carriers_of(base: Base, form: dict[str, Any] | None) -> list[str]:
@@ -156,15 +193,15 @@ def packages(base: Base, rows: list[dict[str, Any]], form: dict[str, Any] | None
         put(names[0], base.affected)
     elif word == "fixed":
         if not base.fixed:
-            raise NotPossible("no version has the safe value as its default")
+            raise CannotExist("no version has the safe value as its default")
         put(names[0], base.fixed)
     elif word == "raised_epoch":
         if base.manager == "apk":
-            raise NotPossible("a version of Alpine has no epoch")
+            raise CannotExist("a version of Alpine has no epoch")
         put(names[0], raise_epoch(base.affected))
     elif word == "mixed":
         if len(names) < 2:
-            raise NotPossible("the row names one package, so its parts cannot be at two versions")
+            raise CannotExist("the row names one package, so its parts cannot be at two versions")
         put(names[0], base.fixed)
         put(names[1], base.affected)
     elif word == "other_release":
@@ -175,7 +212,7 @@ def packages(base: Base, rows: list[dict[str, Any]], form: dict[str, Any] | None
         put(names[0], base.affected)
     elif word == "sibling_only":
         if base.row["package_kind"] != "source" or not base.row.get("binaries"):
-            raise NotPossible("the row does not tell the packages of one source apart")
+            raise CannotExist("the row does not tell the packages of one source apart")
         out[f"{source}-doc"] = package(base.affected, base.manager, source)
     elif word not in ("removed", "no_package"):
         raise NotPossible(f"no packages are known for {word!r}")
@@ -186,10 +223,10 @@ def newer_release(base: Base, rows: list[dict[str, Any]]) -> tuple[str, str]:
     """An affected build of another release of the same distribution that sorts above the fix of this one."""
     for row in own_rows(rows):
         if row["distro"] == base.distro and row["release"] != base.release and row["package"] == base.row["package"]:
-            version = below(row["ecosystem"], row["fixed"])
+            version = right_below(row["ecosystem"], row["fixed"])
             if _less(row["ecosystem"], base.fixed, version):
                 return row["release"], version
-    raise NotPossible("no other release has an affected build above this fix")
+    raise CannotExist("no other release has an affected build above this fix")
 
 
 # --- instances ---------------------------------------------------------------------
@@ -267,16 +304,16 @@ class Maker:
             if state == "no-rule-of-this-kind":
                 return m.settings([])
             if len(lines) < 2:
-                raise NotPossible("the form has one part only")
+                raise CannotExist("the form has one part only")
             if state in ("both-in-blocks-that-never-meet", "parts-in-different-sections"):
                 if not m.together:
-                    raise NotPossible("the parts of this form may stand anywhere")
+                    raise CannotExist("the parts of this form may stand anywhere")
                 return m.settings(lines, apart=True)
             closed = 0 if state in ("only-the-second-part", "only-the-second", "other-role-with-vulnerable-settings") else len(lines) - 1
             out = [line for n, line in enumerate(lines) if n != closed]
             for part in m.clauses[closed]:
-                if "match" not in part and material.safe_value(part) is not None:
-                    out.append((part["key"], material.safe_value(part), None))
+                if "match" not in part and material.safe_value(part, m.words) is not None:
+                    out.append((part["key"], material.safe_value(part, m.words), None))
             return m.settings(out)
         except MaterialError as exc:
             raise NotPossible(str(exc)) from None
@@ -289,7 +326,7 @@ class Maker:
         if state == "setting-that-the-build-does-not-know":
             first = (self.slots.get("known_from") or [{"from": None}])[0]["from"]
             if first is None:
-                raise NotPossible("the form does not say from which version on the program knows the setting")
+                raise CannotExist("the form does not say from which version on the program knows the setting")
             epoch = self.base.affected.partition(":")[0] + ":" if ":" in self.base.affected else ""
             version = version or below(self.base.scheme, epoch + first)
         if state == "updated-and-setting-missing":
@@ -370,7 +407,7 @@ class Maker:
         if make["state"] == "parts-in-different-instances":
             lines = self.material.open_lines() if self.material else []
             if len(lines) < 2 or self.material is None or not keys:
-                raise NotPossible("the form has one part only")
+                raise CannotExist("the form has one part only")
             half = [self.material.settings([line]) for line in (lines[0], lines[-1])]
             entries = [_entry(program, program, half[0]), _entry(program, f"{program}-b", half[1])]
             both = [self._means(h, version) for h in half]
@@ -492,7 +529,7 @@ class Maker:
         change, means = MODULE_STATES.get(state, ({"loaded": True}, "open"))
         if state == "function-blocked-on-the-boot-line":
             if not self.slots.get("boot_functions"):
-                raise NotPossible("the form names no function of the kernel")
+                raise CannotExist("the form names no function of the kernel")
             kernel["args"] = {"initcall_blacklist": list(self.slots["boot_functions"])}
         kmod |= change
         path = f"kmod.{self.slots['modules'][0]}"

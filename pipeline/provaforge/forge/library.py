@@ -80,6 +80,11 @@ def attack_classes() -> dict[str, dict[str, Any]]:
     return {entry["id"]: entry for entry in _read("attacks.yaml")["classes"]}
 
 
+def library_version() -> int:
+    """Version of the library of attacks. A result of another version is not compared with this one."""
+    return int(_read("attacks.yaml")["version"])
+
+
 @lru_cache(maxsize=1)
 def counterexamples() -> dict[str, list[str]]:
     return _read("attacks.yaml")["counterexamples"]

@@ -95,13 +95,15 @@ def matching(pattern: str) -> str:
 # --- one setting -------------------------------------------------------------------
 
 
-def open_value(check: dict[str, Any]) -> str | None:
-    """A value that opens the flaw, or None when the setting has to be missing."""
+ON_OFF, YES_NO = ("on", "off"), ("yes", "no")
+SAYS_YES = ("sshd", "smbd", "nmbd", "winbindd", "samba", "postfix", "redis-server", "ini", "samba-file")
+
+
+def open_value(check: dict[str, Any], words: tuple[str, str] = ON_OFF) -> str | None:
+    """A value that opens the flaw, or None when the setting has to be missing. words: how the program writes on and off."""
     op = check["op"]
-    if op == "is_on":
-        return "on" if check["key"] == check["key"].lower() and "/" not in check["key"] else "yes"
-    if op == "is_off":
-        return "off" if check["key"] == check["key"].lower() and "/" not in check["key"] else "no"
+    if op in ("is_on", "is_off"):
+        return words[op == "is_off"]
     if op in ("equals", "contains"):
         return check["values"][0]
     if op == "matches":
@@ -114,17 +116,15 @@ def open_value(check: dict[str, Any]) -> str | None:
     return {"is_set": "1", "is_not_empty": "1", "is_not_set": None}[op]
 
 
-def safe_value(check: dict[str, Any]) -> str | None:
+def safe_value(check: dict[str, Any], words: tuple[str, str] = ON_OFF) -> str | None:
     """A value that somebody calls safe, or None when the safe state is that nothing is set.
 
     Raises MaterialError when nobody named a safe value: then no machine can be
     built that is known to be safe.
     """
     op = check["op"]
-    if op == "is_on":
-        return "off" if open_value(check) == "on" else "no"
-    if op == "is_off":
-        return "on" if open_value(check) == "off" else "yes"
+    if op in ("is_on", "is_off"):
+        return words[op == "is_on"]
     if op in ("not_equals", "contains_not"):
         return check["values"][0]
     if op in ("is_set", "is_not_empty"):
@@ -177,6 +177,8 @@ class Material:
     always: list[dict[str, Any]] = field(default_factory=list)
     known_from: list[dict[str, Any]] = field(default_factory=list)
     examples: list[dict[str, Any]] = field(default_factory=list)
+    prefer: dict[str, str] = field(default_factory=dict)  # which of several open values the lab takes, by key
+    words: tuple[str, str] = ON_OFF
 
     @property
     def keys(self) -> list[str]:
@@ -186,7 +188,10 @@ class Material:
 
     def open_part(self, part: dict[str, Any]) -> tuple[str, str | None, list[str] | None]:
         if "match" not in part:
-            return part["key"], open_value(part), None
+            value = self.prefer.get(part["key"], open_value(part, self.words))
+            if value is not None and _word(templates.value_means(part, value)) != "open":
+                raise MaterialError(f"{value!r} does not open the flaw")
+            return part["key"], value, None
         for example in self.examples:
             if example["open"] and example["key"] == part["key"] and _rule_takes(part, example["args"]):
                 return part["key"], " ".join(example["args"]), example["args"]
@@ -218,7 +223,7 @@ class Material:
                     if "match" in part:
                         closed.append((part["key"], None, None))
                     else:
-                        closed.append((part["key"], safe_value(part), None))
+                        closed.append((part["key"], safe_value(part, self.words), None))
             except MaterialError as exc:
                 last_error = exc
                 continue
@@ -297,7 +302,9 @@ def _rule_takes(rule: dict[str, Any], args: list[str]) -> bool:
 
 def of_form(shape_id: str, slots: dict[str, Any]) -> Material | None:
     """The clauses of a form, or None for a shape that reads no setting."""
-    more = {"always": slots.get("always") or [], "known_from": slots.get("known_from") or [], "examples": slots.get("examples") or []}
+    reader = slots.get("program") or (slots.get("file") or {}).get("fact")
+    more: dict[str, Any] = {"always": slots.get("always") or [], "known_from": slots.get("known_from") or [], "examples": slots.get("examples") or [],
+                            "words": YES_NO if reader in SAYS_YES else ON_OFF}
     if "check" in slots:
         return Material([[slots["check"]]], **more)
     if "section" in slots:

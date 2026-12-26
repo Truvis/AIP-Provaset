@@ -6,7 +6,7 @@ from typing import Any
 
 from .. import contracts, library
 from . import formats
-from .machine import Base, Maker, NotPossible, base_of_form, slots_of
+from .machine import Base, CannotExist, Maker, NotPossible, base_of_form, slots_of
 from .material import MaterialError
 
 VERSION_COMMAND = {"dpkg": "dpkg-query -W -f '${Package} ${Version}\\n' %s", "rpm": "rpm -q %s", "apk": "apk info -v | grep -E '^(%s)-[0-9]'"}
@@ -84,8 +84,15 @@ def make_states(form: dict[str, Any], rows: list[dict[str, Any]], *, made_at: st
     may = may_say_not_exposed(form)
     program = library.programs().get(slots.get("program", ""))
     file = program["files"][0] if program and program["files"] else (slots["file"]["paths"][0] if slots.get("file") else None)
-    out = []
+    out, absent = [], []
     for template in templates_of(form):
+        try:
+            maker.build(template["make"], "live_root", state=template["id"])
+        except CannotExist as exc:
+            absent.append({"covers": template["id"][:32], "why": f"This state cannot exist: {exc}"[:300]})
+            continue
+        except NotPossible:
+            pass
         if set(template["answers"]) == {"outside"}:
             os_, pkgs = (base.distro, base.release), {}
         else:
@@ -118,7 +125,7 @@ def make_states(form: dict[str, Any], rows: list[dict[str, Any]], *, made_at: st
     document = {
         "schema_version": "1.0", "cve": form["cve"], "made_at": made_at, "form_sha256": contracts.digest(form), "shape": entry["id"],
         "expression_exists": False, "may_say_not_exposed": may, "states": out,
-        "not_covered": [{"covers": question, "why": why} for question, why in entry["states"]["without"].items()],
+        "not_covered": [{"covers": question, "why": why} for question, why in entry["states"]["without"].items()] + absent[:8],
     }
     problems = contracts.states_problems(document, form)
     if problems:

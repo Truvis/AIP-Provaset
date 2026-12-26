@@ -10,7 +10,7 @@ from typing import Any
 from ...util import PipelineError, write_json
 from .. import library, templates
 from . import states as states_module
-from .machine import VIEWS, Maker, NotPossible, base_of_form, rows_of_form, slots_of
+from .machine import VIEWS, Maker, NotPossible, base_of_form, bases_of_form, rows_of_form, slots_of
 from .scanner import Scanner
 
 MAX_TESTS = 64
@@ -169,6 +169,70 @@ def settle_tests(detection: dict[str, Any], scanner: Scanner, path: Path) -> lis
     write_json(path, plain)
     detection["tests"] = plain["tests"]
     return bad
+
+
+def pool(form: dict[str, Any], states: dict[str, Any], rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Machines from which steps.strengthen may choose tests: every state in every view, and settings with values that
+    nobody named. What the check may say about them comes from the form (material.py), not from the expression."""
+    out: list[dict[str, Any]] = []
+    for base in bases_of_form(form, rows):
+        out += _pool_of(Maker(form, slots_of(form), rows, base), states)
+    names = set()
+    return [p for p in out if not (p["name"] in names or names.add(p["name"]))]  # type: ignore[func-returns-value]
+
+
+def _pool_of(maker: Maker, states: dict[str, Any]) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    prefix = "" if maker.base.manager == "dpkg" else f"{maker.base.distro} {maker.base.release}: "
+
+    def put(name: str, built: Any, allowed: list[str]) -> None:
+        name = prefix + name
+        out.append({"name": name, "facts": built.facts, "allowed": allowed})
+
+    for state in states["states"]:
+        for view in ("live_root", "live_user", "offline"):
+            if state["limit"] or view not in state["answers"]:
+                continue
+            try:
+                built = maker.build(state["make"], view, state=state["id"])
+            except NotPossible:
+                continue
+            put(f"{state['id']}, {view.replace('_', ' ')}", built, states_module.allowed(state, view, states_module.wanted_truth(state, built.means)))
+    if maker.material is None:
+        return out
+    by_meaning = {"open": ["exposed", "affected_exposure_unknown"], "safe": ["affected_not_exposed", "affected_exposure_unknown"], "unknown": ["affected_exposure_unknown", "exposed"]}
+    versions = {maker.base.affected}
+    epoch = maker.base.affected.partition(":")[0] + ":" if ":" in maker.base.affected else ""
+    for part in [p for clause in maker.material.clauses for p in clause]:
+        for band in part.get("default", []):
+            versions |= {f"{epoch}{edge}{end}" for edge in (band["from"], band["before"]) if edge for end in ("", "~0")}
+    for band in [*maker.material.always, *maker.material.known_from]:
+        versions |= {f"{epoch}{edge}{end}" for edge in (band["from"], band["before"]) if edge for end in ("", "~0")}
+    try:
+        opened = maker.material.settings(maker.material.open_lines())
+    except Exception:  # noqa: BLE001 - without open lines there is nothing to vary
+        return out
+    variants: list[tuple[str, dict[str, Any]]] = [("all parts open", opened)]
+    for key in maker.material.keys:
+        spelled = {v for clause in maker.material.clauses for p in clause if p["key"] == key and "values" in p for v in [*p["values"], *p["safe_values"], *[b["value"] or "" for b in p["default"]]] if v != "*"}
+        for value in [None, "", "forge-other", *templates.ON_WORDS[:4], *templates.OFF_WORDS[:4], *sorted(spelled)]:
+            places = [] if value is None else [{"value": value, "args": value.split(), "block": 1, "blocks": [1]}]
+            variants.append((f"{key} is {'missing' if value is None else value or 'empty'}", opened | {key: places}))
+        for example in maker.material.examples:
+            if example["key"] == key:
+                line = {"value": " ".join(example["args"]), "args": example["args"], "block": 1, "blocks": [1]}
+                variants.append((f"{key} {line['value']}"[:100], {k: [] for k in maker.material.keys} | {key: [line]}))
+        variants.append((f"only {key}", {k: (v if k == key else []) for k, v in opened.items()}))
+        variants.append((f"{key} in another block", opened | {key: [p | {"block": 7, "blocks": [7]} for p in opened[key]]}))
+    for version in sorted(versions):
+        for name, settings in variants:
+            for view in ("live_root", "offline"):
+                try:
+                    built = maker.build({}, view, version=version, settings=settings)
+                except NotPossible:
+                    continue
+                put(f"{name}, version {version}, {view.replace('_', ' ')}"[:200], built, by_meaning[built.means])
+    return out
 
 
 def digest_of(path: Path) -> dict[str, Any]:

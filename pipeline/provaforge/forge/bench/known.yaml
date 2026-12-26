@@ -1,0 +1,209 @@
+# The known set: the 19 flaws that have a check, each as a filled form with what the claims say about versions. Version 1.
+#
+# IT HOLDS ANSWERS. It is for the benchmark and for the proof of the library. Nothing in it may reach a reader.
+#
+# form      shape and slots, written by code from the dossiers of batch 1. No person has checked them
+# complete  the vendor's words cover every machine ("only if", "all others are not vulnerable")
+# know      see Knowledge in back/attacks/rows.py. "since" and "fixed" are those of the project, "disclosed" the day of the record
+# lab       kits of back/recipes.yaml on which the affected program is installed
+# prefer    one open value for the lab, where the form allows several
+# examples  lines from the documents, for a shape whose form has no slot for them
+# tier      what the check has today. The benchmark compares its answer with this, and a person decides about the tier
+version: 1
+flaws:
+  CVE-2026-123158:
+    tier: T2
+    shape: server-setting
+    complete: true
+    slots:
+      program: sshd
+      check: {key: passwordauthentication, op: is_on, values: [], safe_values: [], default: [{from: null, before: null, value: "yes"}]}
+      carriers: [{package: openssh-server, manager: apk, epoch: null}]
+    know: {fixed: [10.6p1], disclosed: "2026-11-05", program: sshd}
+    versions: {fixed: 10.2_p1-r1}
+    lab: [sshd-openrc]
+  CVE-2023-48795:
+    tier: T2
+    shape: setting-combination
+    complete: false
+    slots:
+      program: sshd
+      clauses:
+        - any_of:
+            - {key: ciphers, op: contains, values: ["chacha20-poly1305@openssh.com"], safe_values: ["aes256-gcm@openssh.com,aes256-ctr"], default: [{from: null, before: null, value: "chacha20-poly1305@openssh.com"}]}
+            - {key: macs, op: matches, values: ["-etm@openssh[.]com"], safe_values: [hmac-sha2-256], default: [{from: null, before: null, value: "hmac-sha2-256-etm@openssh.com"}]}
+      carriers: [{package: openssh-server, manager: dpkg, epoch: "1"}, {package: openssh-server, manager: rpm, epoch: null}, {package: openssh-server, manager: apk, epoch: null}]
+    know: {fixed: [9.6p1], disclosed: "2023-12-18", companions: [openssh-client], program: sshd}
+    lab: [sshd-systemd]
+  CVE-2026-24061:
+    tier: T2
+    shape: package-only
+    complete: false
+    slots:
+      program: telnetd
+      carriers: [{package: inetutils-telnetd, manager: dpkg, epoch: "2"}]
+    know: {since: 1.9.3, fixed: ["2.8"], disclosed: "2026-01-20", siblings: [inetutils-telnet], program: telnetd}
+  CVE-2019-15107:
+    tier: T2
+    shape: server-setting
+    complete: true
+    slots:
+      program: miniserv
+      check: {key: passwd_mode, op: equals, values: ["2"], safe_values: ["0", "1"], default: [{from: null, before: null, value: "0"}]}
+      always: [{from: null, before: "1.900"}]
+      carriers: [{package: webmin, manager: rpm, epoch: null}, {package: webmin, manager: dpkg, epoch: null}]
+    know: {since: "1.882", fixed: ["1.930"], disclosed: "2019-08-10", program: miniserv}
+    lab: [miniserv-script]
+  CVE-2026-42945:
+    tier: T3
+    shape: related-directives
+    complete: true
+    slots:
+      program: nginx
+      first: [{key: rewrite, match: [{argument: 1, pattern: "[?]"}]}]
+      second:
+        - {key: set, match: [{argument: 1, pattern: "[$][1-9]"}]}
+        - {key: if, match: []}
+        - {key: rewrite, match: [{argument: 1, pattern: "[$][1-9]"}]}
+      relation: anywhere
+      carriers: [{package: nginx, manager: dpkg, epoch: null}, {package: nginx-core, manager: rpm, epoch: "2"}, {package: nginx, manager: apk, epoch: null}]
+    examples:
+      - {key: rewrite, args: ["^/(.*)$", "/new?c=1"], open: true}
+      - {key: set, args: ["$x", "$1"], open: true}
+      - {key: rewrite, args: ["^/old$", "/new", last], open: false}
+    know: {since: 0.6.27, fixed: [1.30.1], disclosed: "2026-05-13", names: [nginx-plus], program: nginx}
+    versions: {fixed: 1.22.1-9+deb12u7}
+    lab: [nginx-none, nginx-systemd, nginx-two, nginx-old, nginx-project-two]
+  CVE-2026-9256:
+    tier: T3
+    shape: rule-text
+    complete: true
+    slots:
+      program: nginx
+      rules: [{key: rewrite, match: [{argument: 1, pattern: "[$][0-9].*[$][0-9]"}]}]
+      examples:
+        - {key: rewrite, args: ["^/((.*))$", "http://lab.invalid/$1$2", redirect], open: true}
+        - {key: rewrite, args: ["^/old$", "/new", last], open: false}
+      carriers: [{package: nginx, manager: dpkg, epoch: null}, {package: nginx-core, manager: rpm, epoch: "2"}, {package: nginx, manager: apk, epoch: null}]
+    know: {since: 0.1.17, fixed: [1.30.2, 1.31.1], disclosed: "2026-05-22", names: [nginx-plus], program: nginx}
+    versions: {fixed: 1.22.1-9+deb12u8}
+    lab: [nginx-none, nginx-systemd, nginx-two, nginx-old, nginx-project-two]
+  CVE-2019-11043:
+    tier: T2
+    shape: package-only
+    complete: false
+    slots:
+      program: php-fpm
+      carriers: [{package: php7.3-fpm, manager: dpkg, epoch: null}, {package: php-fpm, manager: rpm, epoch: null}]
+    know: {fixed: [7.1.33, 7.2.24, 7.3.11], disclosed: "2019-10-24", names: ["phpX.Y-fpm"], siblings: [php-common], program: php-fpm}
+  CVE-2025-62168:
+    tier: T2
+    shape: server-setting
+    complete: true
+    slots:
+      program: squid
+      check: {key: email_err_data, op: is_on, values: [], safe_values: [], default: [{from: null, before: null, value: "on"}]}
+      carriers: [{package: squid, manager: dpkg, epoch: null}, {package: squid-openssl, manager: dpkg, epoch: null}, {package: squid, manager: rpm, epoch: "7"}, {package: squid, manager: apk, epoch: null}]
+    know: {since: "3.0", fixed: ["7.2"], disclosed: "2025-10-17", fine: [6.13-1ubuntu5], names: [squid3], older_sources: [squid3], siblings: [squid-common], program: squid}
+  CVE-2020-1472:
+    tier: T3
+    shape: server-role
+    complete: true
+    slots:
+      program: smbd
+      role: samba-domain-controller
+      clauses: [{any_of: [{key: global/server schannel, op: equals, values: ["no", auto], safe_values: ["yes"], default: [{from: null, before: "4.8", value: auto}, {from: "4.8", before: null, value: "yes"}]}]}]
+      carriers: [{package: samba, manager: dpkg, epoch: "2"}, {package: samba, manager: rpm, epoch: "0"}]
+    know: {fixed: [4.12.7], disclosed: "2020-08-17", companions: [samba-libs], program: smbd}
+    lab: [samba-none, samba-upstart, samba-systemd]
+  CVE-2025-10230:
+    tier: T3
+    shape: server-role
+    complete: true
+    slots:
+      program: samba
+      role: samba-ad-domain-controller
+      clauses:
+        - any_of: [{key: global/wins hook, op: is_not_empty, values: [], safe_values: [], default: []}]
+        - any_of: [{key: global/wins support, op: is_on, values: [], safe_values: [], default: [{from: null, before: null, value: "no"}]}]
+      carriers: [{package: samba, manager: dpkg, epoch: "2"}, {package: samba-ad-dc, manager: dpkg, epoch: "2"}, {package: samba-dc, manager: rpm, epoch: "0"}]
+    know: {since: "4.0", fixed: [4.23.2, 4.22.5, 4.21.9], disclosed: "2025-10-15", program: samba}
+    lab: [samba-dc-systemd, samba-dc-upstart]
+  CVE-2024-48990:
+    tier: T2
+    shape: package-only
+    complete: false
+    slots:
+      carriers: [{package: needrestart, manager: dpkg, epoch: null}]
+    know: {fixed: ["3.8"], disclosed: "2024-11-19"}
+  CVE-2025-4598:
+    tier: T2
+    shape: package-only
+    complete: false
+    slots:
+      carriers: [{package: systemd-coredump, manager: dpkg, epoch: null}, {package: systemd-udev, manager: rpm, epoch: "0"}]
+    know: {fixed: [257.6, 252.38, 254.26], disclosed: "2025-05-29"}
+  CVE-2024-6387:
+    tier: T1
+    shape: server-setting
+    complete: true
+    slots:
+      program: sshd
+      check: {key: logingracetime, op: not_equals, values: ["0"], safe_values: [], default: [{from: null, before: null, value: "120"}]}
+      carriers: [{package: openssh-server, manager: dpkg, epoch: "1"}, {package: openssh-server, manager: rpm, epoch: null}, {package: openssh-server, manager: apk, epoch: null}]
+    prefer: {logingracetime: "120"}
+    know: {since: 8.5p1, fixed: [9.8p1], disclosed: "2024-07-01", program: sshd}
+    lab: [sshd-debian]
+  CVE-2021-23017:
+    tier: T1
+    shape: server-setting
+    complete: true
+    slots:
+      program: nginx
+      check: {key: resolver, op: is_set, values: [], safe_values: [], default: []}
+      carriers: [{package: nginx, manager: dpkg, epoch: null}, {package: nginx-core, manager: rpm, epoch: "1"}, {package: nginx, manager: apk, epoch: null}]
+    prefer: {resolver: 127.0.0.1}
+    know: {source: nginx, since: 0.6.18, fixed: [1.20.1, 1.21.0], disclosed: "2021-05-25", fine: [1.18.0-6ubuntu9, 1.18.0-6ubuntu10, 1.18.0-6ubuntu11.1], names: [nginx-plus], program: nginx}
+    lab: [nginx-affected]
+  CVE-2022-41741:
+    tier: T3
+    shape: server-setting
+    complete: true
+    slots:
+      program: nginx
+      check: {key: mp4, op: is_set, values: [], safe_values: [], default: []}
+      carriers: [{package: nginx, manager: dpkg, epoch: null}, {package: nginx-core, manager: rpm, epoch: "1"}, {package: nginx, manager: apk, epoch: null}]
+    know: {source: nginx, since: 1.1.3, fixed: [1.22.1, 1.23.2], disclosed: "2022-10-19", names: [nginx-plus], program: nginx}
+  CVE-2024-47176:
+    tier: T1
+    shape: file-setting
+    complete: false
+    slots:
+      file: {fact: kv, format: space, paths: [/etc/cups/cups-browsed.conf]}
+      check: {key: browseremoteprotocols, op: contains, values: [cups], safe_values: [none, dnssd], default: [{from: null, before: null, value: "dnssd cups"}]}
+      units: [cups-browsed.service]
+      carriers: [{package: cups-browsed, manager: dpkg, epoch: null}, {package: cups-filters, manager: rpm, epoch: null}]
+    know: {source: cups-filters, disclosed: "2024-09-26", program: cups-browsed}
+  CVE-2025-26465:
+    tier: T3
+    shape: file-setting
+    complete: false
+    slots:
+      file: {fact: kv, format: space, paths: [/etc/ssh/ssh_config]}
+      check: {key: verifyhostkeydns, op: is_on, values: [], safe_values: [], default: [{from: null, before: null, value: "no"}]}
+      carriers: [{package: openssh-client, manager: dpkg, epoch: "1"}, {package: openssh-clients, manager: rpm, epoch: null}]
+    know: {since: 6.8p1, fixed: [9.9p2], disclosed: "2025-02-18"}
+  CVE-2021-3156:
+    tier: T2
+    shape: package-only
+    complete: false
+    slots:
+      carriers: [{package: sudo, manager: dpkg, epoch: null}, {package: sudo, manager: rpm, epoch: null}]
+    know: {since: 1.8.2, fixed: [1.9.5p2], disclosed: "2021-01-26", names: [sudo-ldap=sudo]}
+  CVE-2023-4911:
+    tier: T2
+    shape: package-only
+    complete: false
+    slots:
+      carriers: [{package: libc6, manager: dpkg, epoch: null}, {package: glibc, manager: rpm, epoch: null}]
+    know: {since: "2.34", fixed: ["2.39"], disclosed: "2023-10-03"}
