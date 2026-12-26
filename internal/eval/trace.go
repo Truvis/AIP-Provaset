@@ -73,11 +73,18 @@ func (a *applicability) traceRows(log *model.Tracer, id string, d rowDecision) {
 		}
 		log.Add(model.TraceNormal, at, e)
 	}
+	// The packages of one source often say the same, and next to a row that decided
+	// they say nothing.
 	const most = 5
-	for i, m := range a.open {
-		if i == most {
+	said := map[string]bool{}
+	for _, m := range a.open {
+		if d.state == model.ApplicabilityAffected || len(said) == most {
 			break
 		}
+		if said[m.why] {
+			continue
+		}
+		said[m.why] = true
 		why := model.WhyNoRow
 		if m.aside || m.doubt {
 			why = model.WhyNotCompared

@@ -13,6 +13,7 @@ import (
 	"provaset/internal/console/core"
 	"provaset/internal/console/discover"
 	"provaset/internal/console/engine"
+	"provaset/internal/console/logs"
 	"provaset/internal/console/notify"
 	"provaset/internal/console/report"
 	"provaset/internal/console/vault"
@@ -168,6 +169,8 @@ func (c *Console) wire(ctx context.Context) (parts, error) {
 	p.services.Attacks = core.NewAttackService(c.store, set, p.services.OwnReports, vercmp.Compare, c.opts.Now)
 	p.workers = append(p.workers, engine.NewKeeper(engine.KeeperOptions{Store: c.store, Exceptions: p.services.Exceptions, Tasks: tasks, Log: c.log, Now: c.opts.Now,
 		ScanReports: c.cfg.Retention.ScanReports, Audit: c.cfg.Retention.Audit}))
+
+	p.services.Logs = logs.New(logs.Options{Store: c.store, Engine: p.engine, Sets: set, Lines: c.lines, Steps: c.cfg.Retention.ScanReports, Now: c.opts.Now})
 
 	// 8. report: Reports and its worker, from the store, Content and the
 	// notifier.

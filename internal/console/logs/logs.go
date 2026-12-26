@@ -497,7 +497,7 @@ func (s *Service) view(w whole, q core.LogQuery, may rights) core.MachineLog {
 		}
 		if !q.All {
 			// The steps, and what stands behind a line with a problem.
-			if _, step := important[e.N]; !step && !important[under[e.N]] {
+			if _, step := important[e.N]; !step && (!important[under[e.N]] || quiet(&e)) {
 				continue
 			}
 		}
@@ -546,6 +546,16 @@ func (s *Service) view(w whole, q core.LogQuery, may rights) core.MachineLog {
 		out.Detections = []string{}
 	}
 	return out
+}
+
+// quiet reports whether a line says that a look at a name went well. A search for a
+// program has a hundred of them, and none explains a problem.
+func quiet(e *model.TraceEvent) bool {
+	switch e.Event {
+	case model.TraceStat, model.TraceDir, model.TraceLink, model.TraceFile:
+		return e.Result == model.TraceRead || e.Result == model.TraceAbsent || e.Result == model.TraceOK
+	}
+	return false
 }
 
 // leavesOpen reports whether a verdict leaves open what is true.
@@ -710,15 +720,6 @@ func compare(old, now whole, may rights) []core.LogChange {
 		}
 		add(c)
 	}
-	if readNow {
-		for _, fact := range slices.Sorted(maps.Keys(was)) {
-			if _, still := is[fact]; !still {
-				cut, _ := may.allowed(was[fact])
-				text, _ := core.LogText(&cut)
-				add(core.LogChange{Kind: core.LogGone, Name: hiddenUnless(may, fact), Text: "No detection asks for it any more: " + text, Was: was[fact].Result})
-			}
-		}
-	}
 	saidBefore := index(old, model.TraceVerdict, byDetection)
 	said := index(now, model.TraceVerdict, byDetection)
 	for _, id := range slices.Sorted(maps.Keys(said)) {
@@ -739,6 +740,16 @@ func compare(old, now whole, may rights) []core.LogChange {
 			continue
 		}
 		add(c)
+	}
+	if readNow {
+		for _, fact := range slices.Sorted(maps.Keys(was)) {
+			// What was a problem and is not asked for any more needs no line.
+			if _, still := is[fact]; !still && was[fact].Result == model.TraceRead {
+				cut, _ := may.allowed(was[fact])
+				text, _ := core.LogText(&cut)
+				add(core.LogChange{Kind: core.LogGone, Name: hiddenUnless(may, fact), Text: "No detection asks for it any more: " + text, Was: was[fact].Result})
+			}
+		}
 	}
 	for i, st := range now.run.Stages {
 		if i < len(old.run.Stages) && old.run.Stages[i].Stage == st.Stage && st.MS > 2*old.run.Stages[i].MS && st.MS-old.run.Stages[i].MS >= 1000 {

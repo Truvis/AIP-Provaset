@@ -277,6 +277,9 @@ func (s *Service) renamer(ctx context.Context, w whole) (*renamer, error) {
 	slices.SortFunc(names, func(a, b string) int { return cmp.Or(len(b)-len(a), strings.Compare(a, b)) })
 	for i, n := range names {
 		names[i] = regexp.QuoteMeta(n)
+		if r.kinds[n] == "domain" { // with the host in front of it
+			names[i] = `(?:[a-z0-9_-]+\.)*` + names[i]
+		}
 	}
 	if len(names) > 0 {
 		r.words = regexp.MustCompile("(?i)" + strings.Join(names, "|"))
@@ -313,7 +316,7 @@ func (r *renamer) name(kind, real string) string {
 
 var (
 	address4 = regexp.MustCompile(`\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}\b`)
-	address6 = regexp.MustCompile(`(?i)\b(?:[0-9a-f]{1,4}:){2,7}(?:[0-9a-f]{1,4}|:)?(?:[0-9a-f]{1,4})?\b|::(?:[0-9a-f]{1,4}:){0,6}[0-9a-f]{1,4}\b`)
+	address6 = regexp.MustCompile(`(?i)[0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,7}`)
 	mapped   = regexp.MustCompile(`(?i)::ffff:((?:[0-9]{1,3}\.){3}[0-9]{1,3})\b`)
 	homeDir  = regexp.MustCompile(`(/home/|/Users/|/export/home/)([^/\s"'\\]+)`)
 	mail     = regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`)
@@ -322,10 +325,11 @@ var (
 
 // wordAt reports whether what a pattern has found is a word of its own.
 func wordAt(text string, from, to int) bool {
-	part := func(c byte) bool {
-		return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_'
-	}
-	return (from == 0 || !part(text[from-1])) && (to == len(text) || !part(text[to]))
+	return (from == 0 || !letter(text[from-1])) && (to == len(text) || !letter(text[to]))
+}
+
+func letter(c byte) bool {
+	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_'
 }
 
 // replace takes the names out of a text. The version of a package can look like an
@@ -340,7 +344,7 @@ func (r *renamer) replace(text string) string {
 			}
 			b.WriteString(text[at:m[0]])
 			real := text[m[0]:m[1]]
-			b.WriteString(r.name(cmp.Or(r.kinds[strings.ToLower(real)], "name"), real))
+			b.WriteString(r.name(cmp.Or(r.kinds[strings.ToLower(real)], "host"), real))
 			at = m[1]
 		}
 		text = b.String() + text[at:]
@@ -369,7 +373,7 @@ func (r *renamer) replace(text string) string {
 	})
 	return replaceAt(address6, text, func(s string, before, after byte) string {
 		a, err := netip.ParseAddr(s)
-		if err != nil || !a.Is6() || plainAddress(a) || before == ':' {
+		if err != nil || !a.Is6() || plainAddress(a) || before == ':' || letter(before) || letter(after) {
 			return s
 		}
 		return r.name("address6", s)

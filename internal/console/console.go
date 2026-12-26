@@ -18,6 +18,7 @@ import (
 
 	"provaset/internal/brand"
 	"provaset/internal/console/core"
+	"provaset/internal/console/logs"
 	"provaset/internal/console/store"
 	"provaset/internal/console/web"
 	"provaset/internal/vercmp"
@@ -76,6 +77,8 @@ type Console struct {
 	tls   *tls.Config // nil for plain HTTP
 	// cert is set for a self-signed certificate: its fingerprint is printed.
 	cert *tls.Certificate
+	// lines are the last ones of the log, for an admin in the browser.
+	lines *logs.Ring
 }
 
 // New checks the environment, takes the data directory, opens the database
@@ -134,7 +137,8 @@ func open(ctx context.Context, cfg *Config, opts Options, alone bool) (_ *Consol
 	if opts.limits == (limits{}) {
 		opts.limits = defaultLimits
 	}
-	c := &Console{cfg: cfg, opts: opts, log: opts.Log}
+	c := &Console{cfg: cfg, opts: opts, lines: logs.NewRing(opts.Now())}
+	c.log = slog.New(c.lines.Handler(opts.Log.Handler()))
 	defer func() {
 		if err != nil {
 			c.Close()

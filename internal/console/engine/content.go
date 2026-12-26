@@ -71,6 +71,8 @@ type Content struct {
 	mu   sync.Mutex
 	last pullRecord
 	next time.Time
+
+	older olderSet
 }
 
 var (
@@ -100,7 +102,7 @@ func NewContent(opts ContentOptions) *Content {
 	if c.opts.pull == nil {
 		c.opts.pull = func(ctx context.Context) (*content.Set, error) {
 			return content.Pull(ctx, content.PullOptions{Source: opts.Source, TrustDir: opts.TrustDir, StateDir: opts.StateDir,
-				Validate: scan.Validate, SelfTest: eval.RunTests, Checks: scan.Checks(), MaxContentAge: opts.MaxAge, Now: c.now})
+				Validate: scan.Validate, SelfTest: eval.RunTests, Checks: scan.Checks(), MaxContentAge: opts.MaxAge, Now: c.now, Keep: c.wanted(ctx)})
 		}
 	}
 	if c.opts.catalogue == nil {

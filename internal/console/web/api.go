@@ -371,6 +371,8 @@ type ScanBody struct {
 	Tags         []string      `json:"tags,omitempty"`
 	NotCheckedBy string        `json:"not_checked_by,omitempty"`
 	Strict       bool          `json:"strict,omitempty"`
+	// LogLevel is steps, normal or everything, for this scan alone.
+	LogLevel core.LogLevel `json:"log_level,omitempty"`
 }
 
 func (s *Server) apiStartScan(r *Request) (any, error) {
@@ -378,7 +380,7 @@ func (s *Server) apiStartScan(r *Request) (any, error) {
 	if err := ReadJSON(r, &in); err != nil {
 		return nil, err
 	}
-	return s.opts.Services.Scans.Start(r.Context(), r.Principal, core.NewScan{Trigger: core.TriggerAPI, Kind: in.Kind, All: in.All, MachineIDs: in.MachineIDs, Tags: in.Tags, NotCheckedBy: in.NotCheckedBy, Strict: in.Strict})
+	return s.opts.Services.Scans.Start(r.Context(), r.Principal, core.NewScan{Trigger: core.TriggerAPI, Kind: in.Kind, All: in.All, MachineIDs: in.MachineIDs, Tags: in.Tags, NotCheckedBy: in.NotCheckedBy, Strict: in.Strict, LogLevel: in.LogLevel})
 }
 
 func (s *Server) apiScan(r *Request) (any, error) {

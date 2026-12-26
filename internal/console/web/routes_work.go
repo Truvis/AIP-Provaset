@@ -190,5 +190,15 @@ func (s *Server) comingRoutes() []Route {
 		{Method: get, Pattern: "/reports/builder", Access: operator},
 		{Method: post, Pattern: "/reports/builder", Access: operator, MaxBody: BuilderMaxBody},
 		{Method: get, Pattern: "/reports/basket", Access: operator},
+		{Method: get, Pattern: "/logs", Access: viewer},                        // ?group=kind, detection, cause or machine
+		{Method: get, Pattern: "/logs/{id}", Access: viewer},                   // a search or a content update
+		{Method: get, Pattern: "/scans/{id}/machines/{n}/log", Access: viewer}, // ?lines=all
+		{Method: get, Pattern: "/scans/{id}/machines/{n}/facts", Access: operator},
+		{Method: get, Pattern: "/scans/{id}/machines/{n}/bundle", Access: operator},
+		{Method: get, Pattern: "/machines/{id}/why", Access: viewer}, // ?cve=
+		{Method: post, Pattern: "/machines/{id}/log-level", Access: operator},
+		{Method: get, Pattern: "/detections/{id}/runs", Access: viewer},
+		{Method: get, Pattern: "/settings/log", Access: admin},
+		{Method: post, Pattern: "/settings/log", Access: admin},
 	}
 }
