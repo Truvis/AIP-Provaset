@@ -32,7 +32,13 @@ type contentPage struct {
 	// the server gets out. Both are nil when the last attempt worked.
 	Problem, Try *Command
 	MaxAge       string
+	// Files names the files that are not in use as they were signed, and why.
+	Files []contentFile
 }
+
+// contentFile is a file of the content that this console could not use, or uses in an
+// older copy.
+type contentFile struct{ What, Why string }
 
 type versionRow struct {
 	Version                int64
@@ -63,6 +69,9 @@ func interval(d time.Duration) string {
 	return "every " + lengthOf(d)
 }
 
+// maxContentFiles is how many files with a problem the page names.
+const maxContentFiles = 40
+
 func (s *Server) contentState(w http.ResponseWriter, r *Request) error {
 	ctx, p, content := r.Context(), r.Principal, s.opts.Services.Content
 	status, err := content.Status(ctx, p)
@@ -89,6 +98,18 @@ func (s *Server) contentState(w http.ResponseWriter, r *Request) error {
 		if v := status.Rows; v != nil {
 			page.Facts = append(page.Facts, Pair{Name: "Version data", Text: count(v.Platforms, "release", "releases"), Sub: "Batch review by " + core.Visible(cmp.Or(v.ApprovedBy, "nobody"), 60)})
 		}
+	}
+	for _, f := range status.Feeds {
+		for _, text := range f.Problems {
+			what, why, _ := strings.Cut(text, " ")
+			page.Files = append(page.Files, contentFile{strings.TrimSuffix(what, ":"), core.Visible(sentence(why), 500)})
+		}
+	}
+	for _, d := range i.DetectionsSkipped {
+		page.Files = append(page.Files, contentFile{core.Visible(d.ID, 60), core.Visible("Was skipped: "+d.Reason, 500)})
+	}
+	if rest := len(page.Files) - maxContentFiles; rest > 0 {
+		page.Files = append(page.Files[:maxContentFiles], contentFile{"And " + num(rest) + " more", "The log of the console names them."})
 	}
 	versions, err := content.Versions(ctx, p, core.Page{Limit: 10})
 	if err != nil && !errors.Is(err, core.ErrNotImplemented) {

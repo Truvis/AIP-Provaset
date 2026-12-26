@@ -225,7 +225,7 @@ func TestVersionCheckOf(t *testing.T) {
 	os := &model.FactsSummary{OS: &model.OSFact{ID: "debian", VersionID: "12"}}
 	rows := &model.RowData{Files: []string{rowsFile}, Packages: 80, CVEsWithoutRow: 3}
 	open := &model.RowData{Files: []string{rowsFile}, NotChecked: []model.NotChecked{{Package: "a", Reason: "module"}, {Package: "b\x1b[1m", Reason: "x"}}}
-	eol := []model.Finding{{ID: model.PlatformEOLID, Kind: model.FindingPlatform, Title: "debian 10 has had no security fixes for everybody since 2024-06-30"}}
+	eol := []model.Finding{{ID: model.PlatformEOLID, Kind: model.FindingPlatform, Title: model.PlatformEOLTitle, Notes: []string{"debian 10 has had no security fixes for everybody since 2024-06-30. Flaws found after that day get no fix."}}}
 	read := time.Date(2026, 12, 23, 18, 0, 0, 0, time.UTC)
 	bundles := []model.BundleInfo{{Path: rowsFile, FeedTime: read}, {Path: "rows/debian-11.jsonl.gz"}}
 	for _, c := range []struct {

@@ -370,7 +370,8 @@ func (r *results) finish(tr *model.TargetReport, now time.Time) {
 	tr.Incomplete = r.rows.Incomplete
 	if f := r.data.PlatformFinding(r.facts, now); f != nil {
 		r.add(f)
-		tr.Incomplete = append(tr.Incomplete, f.Title+": later flaws are not in the feeds")
+		since, _, _ := strings.Cut(f.Notes[0], ". ")
+		tr.Incomplete = append(tr.Incomplete, since+": later flaws are not in the feeds")
 	}
 	slices.SortStableFunc(r.findings, func(a, b model.Finding) int { return strings.Compare(a.ID, b.ID) })
 	tr.Findings, tr.Counts = r.findings, r.counts

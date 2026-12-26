@@ -234,9 +234,12 @@ func VersionCheckOf(tr *model.TargetReport, bundles []model.BundleInfo) VersionC
 
 // endOfSupport reads the day from the finding about the release.
 func endOfSupport(f *model.Finding) string {
-	if _, day, ok := strings.Cut(f.Title, " since "); ok {
-		if _, err := time.Parse(time.DateOnly, day); err == nil {
-			return day
+	for _, text := range f.Notes {
+		if _, rest, ok := strings.Cut(text, " since "); ok {
+			day := rest[:min(len(rest), len(time.DateOnly))]
+			if _, err := time.Parse(time.DateOnly, day); err == nil {
+				return day
+			}
 		}
 	}
 	return "an earlier day"
@@ -415,7 +418,7 @@ func VersionDataText(h MachineHealth) string {
 		n    int
 		text string
 	}{{h.NoVersionData, "without version data for the system"}, {h.UnreadPackages, "with a package list or a release that could not be read"}, {h.Unsupported, "on a release without security fixes"},
-		{h.PartVersionData, "with packages that could not be compared"}} {
+		{h.PartVersionData, "that the version data covers only in part"}} {
 		if x.n > 0 {
 			parts = append(parts, fmt.Sprintf("%s %s", Plural(x.n, "machine", "machines"), x.text))
 		}

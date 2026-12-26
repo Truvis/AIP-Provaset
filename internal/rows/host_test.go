@@ -603,7 +603,7 @@ func TestPlatformFinding(t *testing.T) {
 			t.Errorf("%s %s at %s: %v", c.distro, c.version, c.now, f)
 			continue
 		}
-		if f != nil && (f.ID != "PLATFORM-EOL" || f.Basis != "platform_eol" || f.Verdict != model.VerdictExposed || !strings.Contains(f.Title, c.distro+" "+c.version)) {
+		if f != nil && (f.ID != "PLATFORM-EOL" || f.Basis != "platform_eol" || f.Verdict != model.VerdictExposed || f.Title != model.PlatformEOLTitle || !strings.HasPrefix(f.Notes[0], c.distro+" "+c.version+" has had no security fixes for everybody since ")) {
 			t.Errorf("finding %+v", f)
 		}
 	}

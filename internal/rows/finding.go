@@ -312,7 +312,8 @@ func (d *Data) PlatformFinding(facts *model.Facts, now time.Time) *model.Finding
 	}
 	f := &model.Finding{
 		ID: model.PlatformEOLID, Kind: model.FindingPlatform,
-		Title:   platform(facts.OS) + " has had no security fixes for everybody since " + p.EndOfSupport,
+		// The same words for every release: a list of many machines has one title for an id.
+		Title:   model.PlatformEOLTitle,
 		Verdict: model.VerdictExposed, Basis: model.BasisPlatformEOL, Confidence: model.ConfidenceLocal,
 		Severity: model.Severity{Label: model.LevelHigh}, Priority: model.LevelHigh, Tier: model.TierT2,
 		Review: "support dates from the signed content",
@@ -320,7 +321,7 @@ func (d *Data) PlatformFinding(facts *model.Facts, now time.Time) *model.Finding
 			{Path: "os.id", Value: facts.OS.ID}, {Path: "os.version_id", Value: facts.OS.VersionID},
 		},
 		Notes: []string{
-			"The public support of this release has ended. Flaws found after " + p.EndOfSupport +
+			platform(facts.OS) + " has had no security fixes for everybody since " + p.EndOfSupport + ". Flaws found after that day" +
 				" get no fix for everybody and are often not in the feeds, so the CVE results of this target are incomplete.",
 		},
 		References: []model.Reference{{URL: p.URL, Kind: model.RefVendor}},

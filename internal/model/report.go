@@ -112,6 +112,9 @@ const (
 // fixes any more.
 const PlatformEOLID = "PLATFORM-EOL"
 
+// PlatformEOLTitle is its title. The first note names the system and the day.
+const PlatformEOLTitle = "This release gets no security fixes for everybody any more"
+
 // AffectedPackage is one package that has to be updated for a finding to go
 // away.
 type AffectedPackage struct {
