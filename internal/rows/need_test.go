@@ -252,3 +252,50 @@ func TestABlockThatWasChangedGivesNoAnswer(t *testing.T) {
 		d.Host(hostFacts("debian", "12", map[string]model.PkgFact{"openssl": pkg("3.0-1", "", "")}))
 	})
 }
+
+// FuzzShelf reads any text as the lines of a file. Whatever the parser takes says the same
+// with the lines in memory and in blocks.
+func FuzzShelf(f *testing.F) {
+	for _, s := range []string{
+		`{"package":"a","unfixed":["2099-0001"]}` + "\n" + `{"package":"a","package_kind":"binary","fixed":{"1.0-1":["2099-0002"]}}` + "\n" + `{"package":"b","not_affected":["2099-0001"]}`,
+		`{"package":"a","unfixed":["2099-0001"]}` + "\n" + `{"package":"b","x":1}` + "\n\n" + `{"package":"c","undetermined":["2099-0001"]}`,
+		`{"package":"\u0061","ranges":[{"introduced":"1","fixed":"2","ids":["2099-0001"]}]}`,
+	} {
+		f.Add([]byte(s))
+	}
+	f.Fuzz(func(t *testing.T, lines []byte) {
+		raw := append([]byte(rowsText("debian", "12")), lines...)
+		if len(lines) > 0 && lines[len(lines)-1] != '\n' {
+			raw = append(raw, '\n')
+		}
+		read := func() *File {
+			records := strings.Count(string(raw), "\n") - 1
+			file, err := Parse(rowsEntry("debian", "12", records), raw)
+			if err != nil {
+				return nil
+			}
+			return file
+		}
+		memory, shelved := read(), read()
+		if memory == nil {
+			return
+		}
+		shelf := NewShelf(nil)
+		shelf.Put(shelved, raw)
+		a := NewFrom(NewShelf(nil), []Loaded{{Entry: memory.Entry, File: memory, Status: model.BundleCurrent}}, nil)
+		b := NewFrom(shelf, []Loaded{{Entry: shelved.Entry, File: shelved, Status: model.BundleCurrent}}, nil)
+		if !reflect.DeepEqual(a.Listing(), b.Listing()) || !reflect.DeepEqual(a.named(), b.named()) || !reflect.DeepEqual(a.known, b.known) {
+			t.Fatalf("%q says something else on the shelf: %+v and %+v, %v and %v, %v and %v", lines, a.Listing(), b.Listing(), a.named(), b.named(), a.known, b.known)
+		}
+		pkgs := map[string]model.PkgFact{}
+		for key, lines := range memory.packages {
+			pkgs[lines[0].name] = pkg("1.0-1", "", "")
+			if got := b.tables[0].at(key); len(got) != len(lines) {
+				t.Fatalf("%q: %d lines and %d", key, len(lines), len(got))
+			}
+		}
+		if x, y := a.Host(hostFacts("debian", "12", pkgs)).IDs(), b.Host(hostFacts("debian", "12", pkgs)).IDs(); !slices.Equal(x, y) {
+			t.Fatalf("%q: %v and %v", lines, x, y)
+		}
+	})
+}

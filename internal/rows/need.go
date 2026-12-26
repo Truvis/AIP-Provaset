@@ -73,8 +73,8 @@ func (s *Shelf) Put(f *File, raw []byte) {
 			for _, id := range line.all {
 				named[id] = struct{}{}
 			}
-			if tells {
-				known[key] = append(known[key], line.affected()...)
+			if ids := line.affected(); tells && len(ids) > 0 {
+				known[key] = append(known[key], ids...)
 			}
 		}
 	}
