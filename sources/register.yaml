@@ -1205,7 +1205,7 @@ sources:
       read_on: '2026-12-25'
     duties: []
     brings: Container host of AWS, same format as RPM systems
-    trap: Small use
+    trap: "Small use: machines without a login that replace themselves as a whole image"
     update: weekly
     fetch:
       how: one file a day
@@ -1275,7 +1275,7 @@ sources:
     duties: []
     brings: "Another system that Provaset could judge: which image fixes which CVE, versions of kernel, systemd, docker per\
       \ image"
-    trap: CVE numbers stand in Markdown text
+    trap: "CVE numbers stand in Markdown text, 145 releases. Machines of this kind update themselves as a whole image"
     update: every two weeks
     fetch:
       how: one file a day
@@ -1314,7 +1314,7 @@ sources:
       read_on: '2026-12-25'
     duties: []
     brings: Another system that Provaset could judge, also the UEK kernels
-    trap: Fixes only
+    trap: "Updates only. The file for release 9 was read on 2026-12-26: the kernel UEK has two lines of versions under one name (5.15 and 6.12), 1,206 flaws are repaired in one of them only and 4,798 in the other only. Rows by the highest version would call a machine repaired that is not. Builds with ksplice and _fips have versions of their own. The machine answers with its own package manager until the rows can say a line of versions"
     update: daily
     fetch:
       how: one file per release a day
@@ -1348,6 +1348,26 @@ sources:
       address: https://www.oracle.com/security-alerts/public-vuln-to-advisory-mapping-archive.html
       form: text
       has: [Vulnerability Identifier]
+
+  - id: sap-patchday
+    name: SAP Security Patch Day
+    publisher: SAP
+    group: "Fixed versions, builds, end of support"
+    address: https://support.sap.com/en/my-support/knowledge-base/security-notes-news.html
+    format: One HTML page with a table per month
+    size: 38 notes in December 2026
+    licence:
+      name: own terms
+      address: https://support.sap.com/en/my-support/knowledge-base/security-notes-news.html
+      remark: terms of the web site
+      read_on: '2026-12-26'
+    duties: []
+    brings: "Number, priority and components of each security note"
+    trap: "Adds nothing to the records of the CVE List, where SAP writes the same components with their versions and the number of the note. Which support package repairs a flaw stands behind a login"
+    update: second Tuesday of the month
+    fetch:
+      how: one page a month
+    state: open
 
   - id: netbsd
     name: pkgsrc vulnerabilities
@@ -2907,7 +2927,7 @@ sources:
       read_on: '2026-12-25'
     duties: []
     brings: Newest version and since when, share of the roll-out
-    trap: Has no CVEs
+    trap: "Has no CVEs. The records of the CVE List name the repaired version, so this adds the day only"
     update: hourly
     fetch:
       how: one request a day
@@ -2956,7 +2976,7 @@ sources:
       read_on: '2026-12-25'
     duties: []
     brings: Which project a CVE belongs to (Kura, Mojarra and others)
-    trap: No versions
+    trap: "No versions. 485 CVEs on 2026-12-26, none of them on CISA's list"
     update: weekly
     fetch:
       how: CVE List instead
@@ -2976,7 +2996,7 @@ sources:
       read_on: '2026-12-25'
     duties: []
     brings: Exact fixed letter version per line, end of support per line (data.json)
-    trap: The CVE List has the same ranges for new CVEs
+    trap: "The CVE List has the same ranges for new CVEs. data.json holds days of support, which end-of-support has already"
     update: with each advisory
     fetch:
       how: git
@@ -4283,7 +4303,7 @@ sources:
     brings: "Vendor and product under fixed names, and the affected versions in words. 173 of 323 statements have one form\
       \ that code can read (\"Tomcat versions 9.0.x antérieures à 9.0.125\"). A flag for industrial systems. Closed products\
       \ too: Microsoft, Fortinet, Palo Alto, Citrix, Cisco in the 40 newest"
-    trap: "French. Several product lines per notice, one CVE list for all: which line belongs to which CVE is not said"
+    trap: "French. Several product lines per notice, one CVE list for all: which line belongs to which CVE is not said. The 409 alerts say in words and in no field whether a flaw is attacked"
     update: daily
     fetch:
       how: Index once a day, then only notices with a new last_revision_date

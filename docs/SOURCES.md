@@ -2,13 +2,13 @@
 
 <!-- Made from sources/register.yaml by "provaforge sources doc". Do not edit: change the register and run it again. -->
 
-Provaset knows 323 lists, feeds and pages. Every file made from one of them names it, whatever its licence asks for. The licence and the page behind it are information. Questions about them belong to the owner of the product.
+Provaset knows 324 lists, feeds and pages. Every file made from one of them names it, whatever its licence asks for. The licence and the page behind it are information. Questions about them belong to the owner of the product.
 
 | State | Number | Meaning |
 | --- | --- | --- |
 | **used** | 22 | Its data is in the product |
 | **connected** | 35 | A program reads it. What it gives is not in the product yet |
-| **open** | 257 | Nobody has connected it yet |
+| **open** | 258 | Nobody has connected it yet |
 | **not public** | 2 | Closed: a login, a payment or a block stands before it |
 | **written by another scanner maker** | 7 | Closed: nothing that another scanner maker wrote gets into Provaset |
 
@@ -125,6 +125,7 @@ Provaset knows 323 lists, feeds and pages. Every file made from one of them name
 
 | Source | Publisher | What it brings | Licence |
 | --- | --- | --- | --- |
+| [SAP Security Patch Day](https://support.sap.com/en/my-support/knowledge-base/security-notes-news.html) | SAP | Number, priority and components of each security note | [own terms](https://support.sap.com/en/my-support/knowledge-base/security-notes-news.html) |
 | [.NET release metadata](https://github.com/dotnet/core/blob/main/release-notes/releases-index.json) | Microsoft, dotnet/core | End of support, version rows, checksums. Runtime and SDK on Windows, Linux and macOS from one official file. | [MIT](https://raw.githubusercontent.com/dotnet/core/HEAD/LICENSE.TXT) |
 | [AppleDB](https://github.com/littlebyteorg/appledb) | emiyl and contributors | macOS and iOS: "is there a newer build for this device", model names. A Mac model identifier gives the last system it can run. | [MIT](https://raw.githubusercontent.com/littlebyteorg/appledb/HEAD/LICENSE) |
 | [distro-info-data (debian.csv, ubuntu.csv)](https://metadata.ftp-master.debian.org/changelogs/main/d/distro-info-data/unstable_copyright) | Debian, package maintainers | End of support for Debian and Ubuntu. The report can tell "free support ended, paid support runs until". | [ISC](https://metadata.ftp-master.debian.org/changelogs/main/d/distro-info-data/unstable_copyright) |
