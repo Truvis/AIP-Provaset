@@ -69,7 +69,7 @@ def fall_back(detection: dict[str, Any], form: dict[str, Any] | None = None) -> 
     out = copy.deepcopy(detection)
     out["exposure"], out["mitigations"] = None, []
     program = slots_of(form).get("program") if form else next((r["name"] for r in detection["requires"] if r["fact"] == "instances"), None)
-    out["requires"] = [{"fact": "instances", "name": program}] if program else []
+    out["requires"] = with_products([{"fact": "instances", "name": program}] if program else [], out["applicability"]["rows"])
     out["validation"] |= {"tier": "T2", "may_lower": False}
     kept = []
     for test in out["tests"]:
@@ -78,6 +78,16 @@ def fall_back(detection: dict[str, Any], form: dict[str, Any] | None = None) -> 
             test["expect"] = {"verdict": "exposed"}
         kept.append({k: v for k, v in test.items()})
     out["tests"] = kept
+    return out
+
+
+def with_products(requires: list[dict[str, Any]], rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """A row for the project itself needs the version of the program."""
+    out = list(requires)
+    for row in rows:
+        request = {"fact": "product", "name": row["package"]}
+        if row["ecosystem"] == "product" and request not in out:
+            out.append(request)
     return out
 
 
@@ -91,7 +101,7 @@ def make_detection(form: dict[str, Any], states: dict[str, Any], rows: list[dict
     if rendered.may_say_not_exposed != states["may_say_not_exposed"]:
         raise DetectionError("the states and the expression disagree about who may say not exposed")
     out = base_detection(form, rows, claims, meta)
-    out["requires"] = rendered.requires
+    out["requires"] = with_products(rendered.requires, rows)
     if rendered.expr is not None:
         evidence, _ = _links(claims, form, rows)
         out["exposure"] = {

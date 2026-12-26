@@ -109,7 +109,7 @@ def changed_checks(form: dict[str, Any], document: dict[str, Any]) -> list[tuple
             if rendered.expr and rendered.expr not in seen:
                 seen.add(rendered.expr)
                 new = copy.deepcopy(document)
-                new["exposure"]["expr"], new["requires"] = rendered.expr, rendered.requires
+                new["exposure"]["expr"], new["requires"] = rendered.expr, [*rendered.requires, *[r for r in document["requires"] if r["fact"] == "product"]]
                 out.append((text, new))
             break
     return out
@@ -190,7 +190,7 @@ def strangers(own: set[str], folder: Path | None = None, limit: int = 40) -> lis
             packages = test["facts"].get("pkg") or {}
             names = set(packages) | {p.get("source") for p in packages.values()}
             if packages and not names & own:
-                out.append((path.stem, copy.deepcopy(test["facts"])))
+                out.append((path.stem, {"product": {}} | copy.deepcopy(test["facts"])))
                 break
         if len(out) >= limit:
             break

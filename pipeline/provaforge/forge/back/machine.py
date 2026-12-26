@@ -343,6 +343,7 @@ class Maker:
             "os": {"id": distro, "version_id": release, "family": FAMILY[self.base.manager]}, "pkg": pkgs, "unknown": [],
         }
         installed = next((pkgs[n]["version"] for n in carriers_of(self.base, self.slots) if n in pkgs), self.base.affected)
+        self._products(facts, installed if make.get("package") not in ("removed", "sibling_only") else None)
         main, sure = (settings, "sure") if settings is not None else self.lines(make.get("setting", "vulnerable"))
         if self.slots.get("program"):
             means = self._instances(facts, make | {"state": state}, view, main, sure, installed)
@@ -359,6 +360,13 @@ class Maker:
         if make.get("package") in ("sibling_only", "removed"):
             means = "safe"
         return Built(facts, means)
+
+    def _products(self, facts: dict[str, Any], version: str | None) -> None:
+        """What a scan says about the version of the program itself, where a row asks for it. An empty answer: it is not there."""
+        for row in self.rows:
+            if row["ecosystem"] == "product":
+                upstream = re.match(r"[0-9.]*[0-9]", (version or "").split(":", 1)[-1])
+                facts.setdefault("product", {}).update({row["package"]: {"version": upstream.group(0)}} if upstream else {})
 
     def _means(self, settings: Settings, version: str) -> str:
         return self.material.means(settings, version, self.base.scheme) if self.material else "open"
