@@ -47,6 +47,14 @@ class Lab {
 
   file(...parts) { return path.join(this.work, ...parts); }
 
+  /* A folder of the lab without the files of an earlier run. */
+  fresh(...parts) {
+    const dir = this.file(...parts);
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.mkdirSync(dir, { recursive: true });
+    return dir;
+  }
+
   // ---- before the first start ------------------------------------------------
 
   /* Makes the network, the content and the files of the console. */
