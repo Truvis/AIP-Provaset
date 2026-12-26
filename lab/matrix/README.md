@@ -176,6 +176,15 @@ What it found:
 
 And it corrected its own table three times: Samba 4.11 does not start with an unknown value, cups-browsed ends by itself without a protocol, and Docker does not start with a plugin that does not answer.
 
+**A second agent has attacked the lab** on the same day, on a new Incus 6.0.0 with four machines of OpenSSH:
+
+| Tried | What happened first | Now |
+| --- | --- | --- |
+| `setup-host.sh` on a new Ubuntu 24.04 | It stopped: the bridge needs `dnsmasq-base`, which the package of Incus only recommends | It is installed |
+| `kill` and a closed terminal while a system was made | debootstrap was cut off with `/proc` of the lab machine mounted in the half system, and the cleaning up went into it | The mount goes first, and nothing is ever deleted through one |
+| `kill -9` while four machines ran | They would go on running with their addresses | The next `run` removes them, then all four answers came as before |
+| `nft flush ruleset`, which is what a restart of the firewall of Ubuntu does | Nobody would have noticed | The run stops before the first scan |
+
 **Where it ran.** Not on the Proxmox server. Incus and its containers were real, inside of a Docker container with Ubuntu 24.04 and systemd. That machine has control groups of version 1, no AppArmor and no IPv6, and this stays untried until the real one exists:
 
 - `setup-host.sh` on a whole virtual machine, its firewall unit across a restart, and Docker with its own rules next to Incus
