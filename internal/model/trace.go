@@ -200,8 +200,8 @@ type TraceEvent struct {
 	Missing []string `json:"missing,omitempty"`
 	Asked   []string `json:"asked,omitempty"`
 	AskedN  int      `json:"asked_n,omitempty"`
-	// Needed says for an access check that a scan of this machine needs the fact.
-	Needed bool `json:"needed,omitempty"`
+	// Idle says for an access check that no detection needs the fact on this machine.
+	Idle bool `json:"idle,omitempty"`
 	// Was is what the last good scan had, Since when that was.
 	Was   string `json:"was,omitempty"`
 	Since string `json:"since,omitempty"`
@@ -249,6 +249,9 @@ type TraceEvent struct {
 // Problem reports whether somebody should look at the event. What is not there
 // is no problem: a scanner has to look in many places.
 func (e *TraceEvent) Problem() bool {
+	if e.Idle {
+		return false
+	}
 	switch e.Event {
 	case TraceCondition, TraceRow, TraceCompare, TraceCommand, TraceFile, TraceDir, TraceStat, TraceLink, TracePackage:
 		return false // the fact or the verdict that follows says whether it matters

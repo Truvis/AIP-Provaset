@@ -95,6 +95,9 @@ const (
 // LogResults returns every result.
 func LogResults() []LogResult { return []LogResult{LogRead, LogPart, LogFailed, LogCancelled} }
 
+// SettingLogLevel is the key of the level that an admin has set: a LogLevel.
+const SettingLogLevel = "logs.level"
+
 // Causes of a log besides those of ErrorKinds.
 const (
 	// CauseReadLess: something can no longer be read that was read before.

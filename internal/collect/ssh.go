@@ -366,17 +366,7 @@ func openSSH(target string, opts OpenOptions) (Transport, error) {
 	}
 	begin := time.Now()
 	conn, err := dialTCP(t.hostPort(), opts)
-	if opts.Trace != nil {
-		e := model.TraceEvent{Stage: model.StageConnect, Event: model.TraceDial, Result: model.TraceOK, Addr: t.hostPort()}
-		if err != nil {
-			if e.Result, e.Why = model.TraceFailed, whyDial(err); e.Why == model.WhyNoAnswer {
-				e.Result = model.TraceTimeout
-			}
-		} else if a := conn.RemoteAddr(); a != nil {
-			e.Addr = a.String() // the one that the name led to
-		}
-		opts.Trace.Add(model.TraceSteps, begin, e)
-	}
+	TraceDial(opts.Trace, model.TraceSteps, begin, t.hostPort(), conn, err)
 	if err != nil {
 		if closer != nil {
 			closer.Close()

@@ -162,6 +162,24 @@ func whyDial(err error) string {
 	return model.WhyNoAnswer
 }
 
+// TraceDial writes down that a connection was made, or why there is none. It is
+// exported for a caller that dials for a web address, which no transport of this
+// package does.
+func TraceDial(log *model.Tracer, level model.TraceLevel, begin time.Time, address string, conn net.Conn, err error) {
+	if !log.On(level) {
+		return
+	}
+	e := model.TraceEvent{Stage: model.StageConnect, Event: model.TraceDial, Result: model.TraceOK, Addr: address}
+	if err != nil {
+		if e.Result, e.Why = model.TraceFailed, whyDial(err); e.Why == model.WhyNoAnswer {
+			e.Result = model.TraceTimeout
+		}
+	} else if a := conn.RemoteAddr(); a != nil {
+		e.Addr = a.String() // the one that the name led to
+	}
+	log.Add(level, begin, e)
+}
+
 // ---------- SSH ----------
 
 // login follows one handshake, whose parts the library does not tell apart: the

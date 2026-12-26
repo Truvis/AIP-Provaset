@@ -248,6 +248,12 @@ func WhyLabel(why string) string {
 	return "another reason"
 }
 
+// What stands in the place of a verdict in a line about a change.
+const (
+	LogNotFound  = "not_found"  // the last good scan had no such finding
+	LogTakenBack = "taken_back" // the content makes no statement any more
+)
+
 // verdictPlain are the verdicts of the scanner in a sentence about a machine.
 func verdictPlain(v string) string {
 	switch model.Verdict(v) {
@@ -265,6 +271,10 @@ func verdictPlain(v string) string {
 		return "not affected"
 	case model.VerdictNotApplicable:
 		return "not installed here"
+	case LogNotFound:
+		return "not found"
+	case LogTakenBack:
+		return "taken back by the content"
 	}
 	return strings.ReplaceAll(Visible(v, 60), "_", " ")
 }

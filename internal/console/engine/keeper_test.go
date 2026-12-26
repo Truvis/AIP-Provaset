@@ -58,7 +58,7 @@ func TestKeeper(t *testing.T) {
 	for _, e := range purged() {
 		what = append(what, e.Object.Name+" "+e.Details["number"])
 	}
-	if got := strings.Join(what, ", "); got != "entries of the audit log 1, deleted machines 1, scan reports 1" {
+	if got := strings.Join(what, ", "); got != "entries of the audit log 1, logs of scans 1, deleted machines 1, scan reports 1" {
 		t.Errorf("the audit log says %q", got)
 	}
 

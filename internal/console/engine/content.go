@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"provaset/internal/console/core"
+	"provaset/internal/console/runlog"
 	"provaset/internal/content"
 	"provaset/internal/eval"
 	"provaset/internal/model"
@@ -355,10 +356,13 @@ func (c *Content) pullOnce(ctx context.Context, p core.Principal) error {
 	}
 	defer c.pulling.Unlock()
 	before := c.active.Load()
+	log := runlog.New(core.RunLog{Kind: core.LogContent, Name: "content", Engine: scan.Version(), StartedAt: c.now(), Level: core.LogNormal})
+	begin := time.Now()
 	set, err := c.opts.pull(ctx)
 	if ctx.Err() != nil {
 		return ctx.Err() // nobody waits any more, and nothing is known
 	}
+	defer func() { c.saveLog(ctx, log, begin, before, set, err) }()
 	if err != nil {
 		if before == nil && set != nil {
 			// The new set verified and could not be stored. This is the one

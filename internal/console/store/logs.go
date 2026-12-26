@@ -228,7 +228,9 @@ func (t *tx) LogNumbers(ctx context.Context, f core.LogFilter, by string, most i
 	default:
 		return nil, fmt.Errorf("logs have no value %q", by)
 	}
-	return all(ctx, t, func(row scanner) (n core.LogNumber, err error) { return n, row.Scan(&n.Key, &n.Name, &n.Runs, &n.Problems, &n.SlowestMS) },
+	return all(ctx, t, func(row scanner) (n core.LogNumber, err error) {
+		return n, row.Scan(&n.Key, &n.Name, &n.Runs, &n.Problems, &n.SlowestMS)
+	},
 		"SELECT "+key+" AS k, "+name+", count(*) AS n, "+problems+" AS bad, max(r.took_ms) FROM "+from+c.where()+" GROUP BY k ORDER BY bad DESC, n DESC, k LIMIT ?", append(c.args, most)...)
 }
 

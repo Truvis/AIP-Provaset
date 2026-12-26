@@ -57,6 +57,9 @@ type sshServer struct {
 	// files replaces the real files and commands: the machine has these files
 	// and nothing else.
 	files map[string]string
+	// says is what a command of files writes to its standard error besides the usual
+	// words.
+	says string
 	// endsAfter cuts the connection instead of an answer when so many commands
 	// were asked for in it, 0 never.
 	endsAfter int
@@ -105,7 +108,7 @@ func (s *sshServer) serve(conn net.Conn) {
 	for _, k := range s.hostKeys {
 		cfg.AddHostKey(k)
 	}
-	silent, strange, files, endsAfter := s.silent, s.strange, s.files, s.endsAfter
+	silent, strange, files, endsAfter, says := s.silent, s.strange, s.files, s.endsAfter, s.says
 	cfg.ServerVersion = s.version
 	s.mu.Unlock()
 	_, chans, reqs, err := ssh.NewServerConn(conn, cfg)
@@ -140,7 +143,7 @@ func (s *sshServer) serve(conn net.Conn) {
 					out, code := inFiles(files, p.Command)
 					io.WriteString(ch, out)
 					if code != 0 {
-						io.WriteString(ch.Stderr(), "stat: cannot statx 'x': No such file or directory\n")
+						io.WriteString(ch.Stderr(), "stat: cannot statx 'x': No such file or directory\n"+says)
 					}
 					ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{code}))
 					return
