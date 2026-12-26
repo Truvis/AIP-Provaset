@@ -301,4 +301,5 @@ All 16 were reproduced before the fix and none was refuted. All are fixed, one o
 - **`hidepid`.** Where `/proc` is hidden from the account, nobody sees that a removed server goes on, and the finding closes.
 - **Kernels of smaller flavours** (`linux-ibm`, `linux-gke`, `linux-nvidia`) get a sentence and no command when no package brings new ones. `dnf upgrade` of a kernel was not run.
 - **xz-utils 5.4.1-0.2 on a machine that calls itself Debian 13** is still listed for CVE-2024-3094, because no list of versions has it.
+- **The first page of the detections after new content.** The first request makes the list of all entries, 74,503 with the version data of today: 2.5 seconds on a machine under heavy load, more when the content is still being read. In one run in a browser on such a machine the page was stopped after its 10 seconds and answered 503. The next request had it. This was so before the fixes and was not changed.
 - **Not looked at:** the findings that the reviewers called clean were not checked again.
