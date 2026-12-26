@@ -285,6 +285,13 @@ OK_SYSTEM = [
 ]
 
 
+def alive(pid: int) -> bool:
+    try:
+        return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] != "Z"
+    except OSError:
+        return False
+
+
 class ARun(unittest.TestCase):
     """The whole way with the stand-ins, on the row openssh-d12-old."""
 
@@ -539,12 +546,35 @@ class ARun(unittest.TestCase):
         self.state.write_text(json.dumps(state))
         half = self.tmp / "provaset-matrix-abc"
         (half / "root/etc").mkdir(parents=True)
-        with mock.patch.object(machines, "as_root", lambda argv, **_: subprocess.run(argv, check=False)):
-            code, text, _ = self.go("--keep-builds")
+        code, text, _ = self.go("--keep-builds")
         self.assertEqual(code, 0, text)
         left = {n: m["status"] for n, m in self.incus()["machines"].items()}
         self.assertEqual(left, {"base-debian-12": "Stopped", "build-openssh-d12-old": "Stopped", "redis-d12-old--off": "Stopped", "bind-d12-old--off": "Stopped"})
         self.assertFalse(half.exists())
+
+    @unittest.skipUnless(os.geteuid() == 0, "needs root, which may mount")
+    def test_half_a_system_is_never_deleted_through_a_mount(self) -> None:
+        """debootstrap has /proc of this machine mounted in the new system while it works. Seen on a real stop on 2026-12-26."""
+        half, outside = self.tmp / "provaset-matrix-half", self.tmp / "outside"
+        (half / "root/proc").mkdir(parents=True)
+        outside.mkdir()
+        (outside / "precious").write_text("x")
+        if subprocess.run(["mount", "--bind", str(outside), str(half / "root/proc")], capture_output=True, check=False).returncode:
+            self.skipTest("this machine forbids mounts")
+        machines.clear(half)
+        self.assertEqual((half.exists(), (outside / "precious").read_text()), (False, "x"))
+
+    def test_a_command_that_is_stopped_can_clean_up_and_takes_its_children_along(self) -> None:
+        mark, child = self.tmp / "cleaned", self.tmp / "child"
+        script = f"trap 'echo yes > {mark}; exit 130' INT\n(trap - INT; exec sleep 300) & echo $! > {child}\nwait"
+        with mock.patch.object(machines, "PATIENCE", 1), self.assertRaisesRegex(machines.NotReached, "no end after"):
+            machines.as_root(["sh", "-c", script], timeout=1)
+        self.assertEqual(mark.read_text(), "yes\n")
+        for _ in range(50):  # the kernel takes a moment
+            if not alive(int(child.read_text())):
+                return
+            subprocess.run(["sleep", "0.1"], check=False)
+        self.fail("a child goes on")
 
     def test_a_signal_ends_the_lab_and_its_machines(self) -> None:
         """The terminal was closed, or somebody has typed "kill", while the first system was made, and while machines were scanned."""

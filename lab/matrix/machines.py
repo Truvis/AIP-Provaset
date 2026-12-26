@@ -26,6 +26,7 @@ import tarfile
 import tempfile
 import time
 import urllib.parse
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -93,9 +94,41 @@ def way_to(address: str) -> str:
 
 def as_root(argv: list[str], *, stdin: bytes | None = None, env: dict[str, str] | None = None, timeout: float = 1800) -> subprocess.CompletedProcess[bytes]:
     """debootstrap needs administrator rights on the lab machine. Everything else goes through Incus."""
-    words = [f"{k}={v}" for k, v in (env or {}).items()]
-    argv = [*([] if os.geteuid() == 0 else ["sudo", "-n"]), "env", *words, *argv]
-    return subprocess.run(argv, input=stdin or b"", capture_output=True, timeout=timeout * PATIENCE, check=False)
+    sudo = [] if os.geteuid() == 0 else ["sudo", "-n"]
+    argv = [*sudo, "env", *[f"{k}={v}" for k, v in (env or {}).items()], *argv]
+    # A group of its own: who stops the lab stops everything that belongs to the command, and not only its first process.
+    with subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True) as child:
+        try:
+            out, err = child.communicate(stdin or b"", timeout=timeout * PATIENCE)
+        except BaseException as exc:
+            # debootstrap mounts /proc into the new system and takes it away again when it is interrupted, not when it is killed.
+            for name, patience in (("INT", 20), ("KILL", 10)):
+                subprocess.run([*sudo, "kill", f"-{name}", "--", f"-{child.pid}"], capture_output=True, check=False)
+                with contextlib.suppress(subprocess.TimeoutExpired):
+                    child.wait(patience)
+            if isinstance(exc, subprocess.TimeoutExpired):
+                raise NotReached(f"no end after {timeout * PATIENCE:.0f} s: {' '.join(argv)[:200]}") from None
+            raise
+    return subprocess.CompletedProcess(argv, child.returncode, out, err)
+
+
+def clear(directory: Path) -> None:
+    """Takes a directory of the lab away. Never through a mount: half a system can have the real /proc and /sys of this machine in it."""
+    inside = f"{directory.resolve()}/"
+    points = [line.split()[1].encode().decode("unicode_escape") for line in Path("/proc/self/mounts").read_text(encoding="utf-8").splitlines()]
+    for point in sorted((p for p in points if p.startswith(inside)), reverse=True):
+        as_root(["umount", "--lazy", point])
+    as_root(["rm", "-rf", "--one-file-system", str(directory)])
+
+
+@contextlib.contextmanager
+def workplace() -> Iterator[Path]:
+    """A directory for making a system, away again whatever happens."""
+    path = Path(tempfile.mkdtemp(prefix=TEMPORARY))
+    try:
+        yield path
+    finally:
+        clear(path)
 
 
 class Maker:
@@ -123,9 +156,9 @@ class Maker:
     def _base(self, own: str, base: dict[str, Any]) -> str:
         image = f"{own}-image"
         self.incus.delete_image(image)
-        with tempfile.TemporaryDirectory(prefix=TEMPORARY) as tmp:
-            root = getattr(self, f"_{base['make']['way']}")(base, Path(tmp))
-            self.incus.import_image(_metadata(Path(tmp), base["title"]), root, image)
+        with workplace() as tmp:
+            root = getattr(self, f"_{base['make']['way']}")(base, tmp)
+            self.incus.import_image(_metadata(tmp, base["title"]), root, image)
         bare = base["make"]["way"] == "rootfs"
         self.incus.create(image, own, {MARK: "base", "boot.autostart": "false", **({"raw.lxc": BARE} if bare else {})})
         self.incus.delete_image(image)
@@ -162,14 +195,12 @@ rm -f /root/prepare-target.sh
         with_proxy = {"http_proxy": f"http://127.0.0.1:{self.archive.port}", "PATH": "/usr/sbin:/usr/bin:/sbin:/bin"}
         done = as_root(["debootstrap", "--variant=minbase", "--include=" + COMMON["debian"].replace(" ", ","), "--components=" + make.get("parts", "main").replace(" ", ","),
                         f"--keyring={make['keyring']}", "--force-check-gpg", make["suite"], str(root), f"{make['archive']}/{base['day']}/"], env=with_proxy)
-        try:
-            if done.returncode:
-                raise NotReached(f"debootstrap: {(done.stdout + done.stderr).decode(errors='replace').strip()[-400:]}")
-            packed = as_root(["tar", "--numeric-owner", "--exclude=./var/cache/apt/archives/*.deb", "--exclude=./dev/*", "-C", str(root), "-cf", str(out), "."])
-            if packed.returncode:
-                raise NotReached(f"tar: {packed.stderr.decode(errors='replace').strip()[-300:]}")
-        finally:
-            as_root(["rm", "-rf", "--one-file-system", str(root)])
+        if done.returncode:
+            raise NotReached(f"debootstrap: {(done.stdout + done.stderr).decode(errors='replace').strip()[-400:]}")
+        packed = as_root(["tar", "--numeric-owner", "--one-file-system", "--exclude=./var/cache/apt/archives/*.deb", "--exclude=./dev/*", "-C", str(root), "-cf", str(out), "."])
+        if packed.returncode:
+            raise NotReached(f"tar: {packed.stderr.decode(errors='replace').strip()[-300:]}")
+        clear(root)
         as_root(["chown", str(os.getuid()), str(out)])
         return out
 
@@ -395,7 +426,7 @@ tar --numeric-owner --exclude=./dev/* -C /build -cf /root/build.tar .
                 self.incus.delete(name)
         for left in Path(tempfile.gettempdir()).glob(f"{TEMPORARY}*"):
             if left.is_dir() and not left.is_symlink():
-                as_root(["rm", "-rf", "--one-file-system", str(left)])
+                clear(left)
 
     def sealed(self, own: str, address: str) -> None:
         """Tries from inside, as an attacker would, with a route that nobody gave it. Asked for each group, because rules of a
