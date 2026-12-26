@@ -29,3 +29,5 @@ mark { background: var(--unk-w); color: inherit; border-radius: 3px; padding: 0 
 
 /* What stands under each other on plain pages. */
 :is(.sheet, .fcol) > :is(.fpage, .p, form, .fmain) + :is(.fpage, .note, .fmain), :is(.sheet, .fcol) > :is(.fpage, .note) + :is(.p, form, .fmain) { margin-top: var(--gap); } .p p + form > table, .p-h + form > table, .p > .q + :is(p:not(.q), ol, ul, dl, .cmd, .facts2, .prints) { margin-top: 8px; }
+/* Two warnings in the head of a phone stand below each other: machines that were not checked, and content that is old. */
+@media (max-width: 767px) { .data:has(.warn + .warn) { flex-direction: column; align-items: flex-start; gap: 0; } .data:has(.warn + .warn) > * { padding: 1px 5px; } .data:has(.warn + .warn) .nr { display: none; } }
