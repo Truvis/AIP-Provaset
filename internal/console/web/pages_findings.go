@@ -413,6 +413,7 @@ type findingView struct {
 	cells    []findingCell
 	who      map[string]string        // who works on a finding, by its id
 	tasks    map[string]*core.TaskRef // the open task of a finding
+	alone    bool                     // there is one group, or none
 }
 
 func (v *findingView) build(ctx context.Context) error {
@@ -697,6 +698,7 @@ func (v *findingView) groups(ctx context.Context) error {
 	if n := list.All.Accepted + list.All.FalseAlarms; n > 0 {
 		page.Of += ", " + num(n) + " more under an exception"
 	}
+	v.alone = list.Total < 2
 	for i, g := range list.Items {
 		page.Groups = append(page.Groups, v.group(g, i, list.Total > core.OpenGroups, machines))
 	}
@@ -829,10 +831,10 @@ func (v *findingView) group(g core.Group, at int, many bool, machines map[string
 		out.Foot = append(out.Foot, Segment{Text: num(n) + " more", Href: v.plainList(g)})
 	}
 	// The first parts say what a group is about. The others come with one click, so
-	// that the next group is not far.
+	// that the next group is not far. A group that is alone has no next one.
 	asked := slices.Contains(openGroupsOf(v.r.URL.Query()), g.Key)
 	subs := g.Groups
-	if !asked && len(subs)+g.MoreSubs > partsOfGroup+1 {
+	if !asked && !v.alone && len(subs)+g.MoreSubs > partsOfGroup+1 {
 		subs = subs[:min(len(subs), partsOfGroup)]
 	}
 	rest := g.Findings

@@ -668,6 +668,9 @@ func TestTheFirstPartsOfAGroup(t *testing.T) {
 	if g := strings.Split(all.Body, `<details class="grp"`); !slices.ContainsFunc(g, func(s string) bool { return strings.Count(s, `<details class="upd"`) > partsOfGroup+1 }) {
 		t.Error("a group that was asked for does not have more parts")
 	}
+	if one := v.get("/findings?group=unit"); strings.Count(one.Body, `<details class="grp"`) != 1 || strings.Count(one.Body, `<details class="upd"`) <= partsOfGroup+1 {
+		t.Error("a group that is alone is cut")
+	}
 }
 
 func TestTheNameOfASource(t *testing.T) {

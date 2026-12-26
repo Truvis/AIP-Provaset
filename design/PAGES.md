@@ -294,7 +294,7 @@ On 26 December 2026 the running pages were looked at beside their drawings, with
 
 | Page | What is different | Why |
 | --- | --- | --- |
-| `findings*.html` | "Text, priority, owner, tag" below the facets opens the filters that no drawing has. A group shows four parts, five when there are no more, and "7 more updates with 196 findings" leads to all of them | With 500 machines the next group was a screen away |
+| `findings*.html` | "Text, priority, owner, tag" below the facets opens the filters that no drawing has. One of several groups shows four parts, five when there are no more, and "7 more updates with 196 findings" leads to all of them | With 500 machines the next group was a screen away |
 | `finding-*.html` | "Read for this answer" has the whole width. The discussion stays in view from a height of 880 px | It names more lists than the drawing. In a lower window the field for a comment was cut |
 | `start-programme.html` | A step of zero is not in the table of "Why the number moved" | It is no reason |
 | `start-security.html` | "Attackers use CVE-..." in place of "Asked before" | No service keeps what somebody asked. These are the flaws of the panel above it |
