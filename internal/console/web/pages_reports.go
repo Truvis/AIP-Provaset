@@ -37,14 +37,17 @@ type reportsPage struct {
 	Empty    *Empty
 	// Nothing is set while there is no report at all.
 	Nothing bool
-	First   []Choice
 	Note    *undelivered
 	Kept    int
 	List    string
+	// Sub says how the reports of the page stand, Basket is what the reader has
+	// collected.
+	Sub    string
+	Basket int
 }
 
 // planLink is a planned report beside the list.
-type planLink struct{ Day, Name, Href string }
+type planLink struct{ Day, Name, Href, When string }
 
 // undelivered is a report that somebody did not get.
 type undelivered struct {
@@ -63,6 +66,8 @@ type reportRow struct {
 	// Run is the address of the reports of a run, RunN their number.
 	Run  string
 	RunN int
+	// Kind is the type below the title, Missed says that somebody did not get it.
+	Kind, Missed string
 }
 
 type reportCell struct {
@@ -74,10 +79,11 @@ type reportCell struct {
 // reportColumns are the columns that can be chosen, with their width. The name
 // of the report and its files are always there.
 var reportListColumns = []struct{ name, label, class, cell string }{
-	{"type", "Type", "w-152 lo", "lo"}, {"covers", "Covers", "w-152", ""}, {"period", "Period", "w-136", ""}, {"made", "Made (UTC)", "w-128", ""}, {"by", "By", "w-72 lo", "lo"}, {"kept", "Kept until", "w-104", ""}, {"brand", "Brand", "w-128", ""}, {"pages", "Pages", "w-56", "r"},
+	{"type", "Type", "w-152 lo", "lo"}, {"covers", "Covers", "w-152", ""}, {"period", "Period", "w-136", "nw"}, {"made", "Made (UTC)", "w-128", "nw"}, {"by", "By", "w-72 lo", "nw"}, {"kept", "Kept until", "w-104", ""}, {"brand", "Brand", "w-128", ""}, {"pages", "Pages", "w-56", "r"},
 }
 
-var usualReportColumns = []string{"type", "covers", "period", "made", "by"}
+// The type stands below the title, so its column is not one of the usual ones.
+var usualReportColumns = []string{"covers", "period", "made", "by"}
 
 const (
 	whoPlanned = "planned"
@@ -168,8 +174,17 @@ func (s *Server) reportList(w http.ResponseWriter, r *Request) error {
 		}
 		if n == 0 {
 			page.Nothing = true
-			for _, t := range []core.ReportType{core.ReportExecutive, core.ReportRemediation, core.ReportCoverage} {
-				page.First = append(page.First, Choice{Value: "/reports/new?type=" + string(t), Head: core.ReportTypeLabel(t), Text: reportAnswers[t]})
+			page.Empty = &Empty{Icon: "reports", Head: "There is no report yet", Text: "A report is a frozen answer: it keeps the numbers of the moment when it is made, so that you can compare and hand over. "}
+			if page.Operator {
+				page.Empty.Text += "Most people start with one of these."
+				for i, x := range []struct {
+					t    core.ReportType
+					icon string
+				}{{core.ReportExecutive, "manage"}, {core.ReportRemediation, "fixes"}, {core.ReportCoverage, "eye"}} {
+					page.Empty.Actions = append(page.Empty.Actions, Button{Href: "/reports/new?type=" + string(x.t), Text: core.ReportTypeLabel(x.t), Icon: x.icon, Main: i == 0})
+				}
+			} else {
+				page.Empty.Text += "Somebody with the role operator can make one."
 			}
 			return s.Render(w, r, http.StatusOK, "reports", "Reports", page)
 		}
@@ -206,8 +221,25 @@ func (s *Server) reportList(w http.ResponseWriter, r *Request) error {
 			brands[b.ID] = b.Name
 		}
 	}
+	missed, err := s.notDelivered(r, list.Items)
+	if err != nil {
+		return err
+	}
+	if page.Operator {
+		if b, err := reports.Basket(ctx, p); err == nil {
+			page.Basket = len(b.Items)
+		} else if e := core.AsError(err); e == nil || e.Code != core.CodeForbidden { // a token has none
+			return err
+		}
+	}
+	page.Sub = reportsStand(list.Items)
 	for _, x := range list.Items {
 		row := s.reportRow(r, x, chosen, brands)
+		if n := missed[x.CreatedAt]; n > 0 && (x.Definition.PerOwner && f.OnePerRun) {
+			row.Missed = num(n) + " not delivered"
+		} else if missed[x.CreatedAt] > 0 && !x.Definition.PerOwner {
+			row.Missed = "Not delivered to everybody"
+		}
 		if x.Definition.PerOwner && f.OnePerRun && f.Query == "" {
 			if row.RunN, err = reports.Count(ctx, p, core.ReportFilter{Run: x.CreatedAt}); err != nil {
 				return err
@@ -215,11 +247,12 @@ func (s *Server) reportList(w http.ResponseWriter, r *Request) error {
 			if row.RunN > 1 {
 				ms := strconv.FormatInt(x.CreatedAt.UnixMilli(), 10)
 				row.Run, row.Pick = "/reports?run="+ms, runPrefix+ms
+				row.Kind += ", " + num(row.RunN) + " reports"
 				row.Href, row.Title = row.Run, core.Visible(x.Definition.Title, 300)
 				row.Label = "Select the " + num(row.RunN) + " reports " + row.Title + ", " + sentence(moment(r.Now, x.CreatedAt))
 				for i := range row.Cells {
 					if row.Cells[i].Name == "covers" {
-						row.Cells[i].Text = num(row.RunN) + " owners, " + num(row.RunN) + " reports"
+						row.Cells[i].Text = "Each owner"
 					}
 				}
 			}
@@ -237,7 +270,10 @@ func (s *Server) reportList(w http.ResponseWriter, r *Request) error {
 func (s *Server) reportRow(r *Request, x core.Report, columns []string, brands map[string]string) reportRow {
 	d := x.Definition
 	made := sentence(moment(r.Now, x.CreatedAt))
-	row := reportRow{Report: x, Pick: x.ID, Href: "/reports/" + x.ID, Title: core.Visible(d.Title, 300)}
+	row := reportRow{Report: x, Pick: x.ID, Href: "/reports/" + x.ID, Title: core.Visible(d.Title, 300), Kind: core.ReportTypeLabel(d.Type)}
+	if d.Type == core.ReportCustom {
+		row.Kind += ", " + count(len(d.Items), "part", "parts")
+	}
 	if x.Owner != "" {
 		row.Title += ", " + core.Visible(x.Owner, 100)
 	}
@@ -267,7 +303,7 @@ func (s *Server) reportRow(r *Request, x core.Report, columns []string, brands m
 			case x.PlanID != "" || x.Trigger == core.TriggerSchedule:
 				cell.Text = "Planned"
 			default:
-				cell.Text = core.Visible(x.RequestedBy.Name, 60)
+				cell.Text = core.Visible(cmp.Or(x.RequestedBy.DisplayName, x.RequestedBy.Name), 60)
 			}
 		case "kept":
 			if cell.Text = day(r.Now, x.ExpiresAt); x.Keep {
@@ -343,16 +379,16 @@ func (s *Server) reportFilters(ctx context.Context, r *Request, page *reportsPag
 	columns := q["columns"]
 	page.Filters = FilterForm{Action: "/reports", Text: q.Get("q"), Hint: "Title or machine", Clear: address("/reports", url.Values{"columns": columns}), Fields: []Field{
 		form.Field(Field{ID: "type", Label: "Type", Type: "select", Options: types}),
-		form.Field(Field{ID: "covers", Label: "Covers", Type: "select", Options: []Option{{Value: "", Text: "Any"}, {Value: string(core.CoversAll), Text: "All machines"}, {Value: string(core.CoversOwner), Text: "An owner"}, {Value: string(core.CoversTag), Text: "A tag"}, {Value: string(core.CoversMachine), Text: "One machine"}}}),
 		form.Field(Field{ID: "by", Label: "Made by", Type: "select", Options: by}),
-		form.Field(Field{ID: "since", Label: "Made", Type: "select", Options: []Option{{Value: "", Text: "Any time"}, {Value: "7", Text: "In the last 7 days"}, {Value: "30", Text: "In the last 30 days"}, {Value: "year", Text: "This year"}}})}}
+		form.Field(Field{ID: "since", Label: "Made", Type: "select", Options: []Option{{Value: "", Text: "Any time"}, {Value: "7", Text: "In the last 7 days"}, {Value: "30", Text: "In the last 30 days"}, {Value: "year", Text: "This year"}}})}, Wider: []Field{
+		form.Field(Field{ID: "covers", Label: "Covers", Type: "select", Options: []Option{{Value: "", Text: "Any"}, {Value: string(core.CoversAll), Text: "All machines"}, {Value: string(core.CoversOwner), Text: "An owner"}, {Value: string(core.CoversTag), Text: "A tag"}, {Value: string(core.CoversMachine), Text: "One machine"}}})}}
 	for _, c := range columns {
 		page.Filters.Keep = append(page.Filters.Keep, Hidden{"columns", c})
 	}
 	if len(columns) == 0 {
 		page.Filters.Clear = "/reports"
 	}
-	for _, x := range append(slices.Clone(page.Filters.Fields), Field{ID: "q", Label: "Text", Value: q.Get("q")}) {
+	for _, x := range append(slices.Concat(page.Filters.Fields, page.Filters.Wider), Field{ID: "q", Label: "Text", Value: q.Get("q")}) {
 		if x.Value == "" {
 			continue
 		}
@@ -381,7 +417,7 @@ func (s *Server) reportFilters(ctx context.Context, r *Request, page *reportsPag
 		if err != nil {
 			return err
 		}
-		page.Next, page.Plans = nextPlans(r.Now, plans, 2)
+		page.Next, page.Plans = nextPlans(r.Now, plans, 3)
 	}
 	return nil
 }
@@ -395,9 +431,97 @@ func nextPlans(now time.Time, plans []core.ReportPlan, most int) ([]planLink, in
 	slices.SortStableFunc(plans, func(a, b core.ReportPlan) int { return a.NextRunAt.Compare(b.NextRunAt) })
 	var out []planLink
 	for _, x := range plans[:min(len(plans), most)] {
-		out = append(out, planLink{Day: x.NextRunAt.UTC().Format("2 Jan"), Name: core.Visible(x.Name, 60), Href: "/reports/plans/" + x.ID})
+		out = append(out, planLink{Day: x.NextRunAt.UTC().Format("2 Jan"), Name: core.Visible(x.Name, 60), Href: "/reports/plans/" + x.ID, When: planWhen(x)})
 	}
 	return out, n
+}
+
+// planWhen says in a few words how often a plan runs.
+func planWhen(x core.ReportPlan) string {
+	switch {
+	case x.Cadence != nil:
+		when, _, _ := strings.Cut(cadenceText(*x.Cadence), ",")
+		return when
+	case x.AfterScheduleID != "":
+		return "After a scan schedule"
+	}
+	return "When somebody runs it"
+}
+
+// reportsStand says how the reports of a page stand: "Six are ready to hand on,
+// one is being made, and one failed."
+func reportsStand(list []core.Report) string {
+	ready, making, failed := 0, 0, 0
+	for _, x := range list {
+		switch x.State {
+		case core.ReportReady:
+			ready++
+		case core.ReportFailed:
+			failed++
+		default:
+			making++
+		}
+	}
+	var says []string
+	for _, x := range []struct {
+		n         int
+		one, many string
+	}{{ready, "is ready to hand on", "are ready to hand on"}, {making, "is being made", "are being made"}, {failed, "failed", "failed"}} {
+		if x.n > 0 {
+			says = append(says, countWord(x.n)+" "+plural(x.n, x.one, x.many))
+		}
+	}
+	switch len(says) {
+	case 0:
+		return ""
+	case 3:
+		return sentence(says[0]) + ", " + says[1] + ", and " + says[2] + "."
+	}
+	return sentence(strings.Join(says, ", and ")) + "."
+}
+
+// notDelivered counts the reports of a page that somebody did not get, by the
+// moment when they were asked for: a run has one.
+func (s *Server) notDelivered(r *Request, list []core.Report) (map[time.Time]int, error) {
+	out := map[time.Time]int{}
+	since := r.Now
+	for _, x := range list {
+		if x.PlanID != "" && x.CreatedAt.Before(since) {
+			since = x.CreatedAt
+		}
+	}
+	if since.Equal(r.Now) {
+		return out, nil
+	}
+	sent, err := s.opts.Services.Reports.Sent(r.Context(), r.Principal, core.SentFilter{Problems: true, Since: since})
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{}
+	for _, d := range sent {
+		if seen[d.ReportID] {
+			continue
+		}
+		seen[d.ReportID] = true
+		at := time.Time{}
+		for _, x := range list {
+			if x.ID == d.ReportID {
+				at = x.CreatedAt
+			}
+		}
+		if at.IsZero() { // one report of a run whose first one stands in the list
+			x, err := s.opts.Services.Reports.Get(r.Context(), r.Principal, d.ReportID)
+			if errors.Is(err, core.ErrNotFound) {
+				continue
+			}
+			if err != nil {
+				return nil, err
+			}
+			at = x.CreatedAt
+		}
+		out[at]++
+	}
+	return out, nil
 }
 
 // lastUndelivered is the newest report of the last two weeks that somebody did
@@ -556,13 +680,16 @@ type reportPage struct {
 	Bar      Bar
 	Operator bool
 	Title    string
-	On       []string
+	Sub      string
 	PlanName string
+	// Builder opens the same report in the builder, PlanIt the form that plans it.
+	Builder, PlanIt string
 	// While it is being made.
 	Working *Working
+	Work    *Work
 	Steps   []stepRow
 	// When it is ready.
-	Fresh   string
+	Fresh   Note
 	Main    *Segment // the button that hands the best file out
 	Files   []fileRow
 	More    []Segment
@@ -578,9 +705,9 @@ type reportPage struct {
 }
 
 type stepRow struct {
-	Text string
-	Mark Mark
-	Wait bool
+	Text, Tone string
+	Mark       Mark
+	Wait       bool
 }
 
 type fileRow struct {
@@ -611,8 +738,17 @@ func (s *Server) reportView(w http.ResponseWriter, r *Request) error {
 	}
 	ctx, p, reports := r.Context(), r.Principal, s.opts.Services.Reports
 	d := x.Definition
-	page := reportPage{Report: x, Operator: p.Roles.Has(core.RoleOperator), Admin: p.Roles.Has(core.RoleAdmin), Title: core.Visible(d.Title, core.MaxReportTitle), Again: "/reports/new?report=" + x.ID,
-		Bar: Bar{Back: "/reports", BackText: "Reports", What: "report"}}
+	page := reportPage{Report: x, Operator: p.Roles.Has(core.RoleOperator), Admin: p.Roles.Has(core.RoleAdmin), Title: core.Visible(d.Title, core.MaxReportTitle), Again: "/reports/new?report=" + x.ID, PlanIt: "/reports/new?when=plan&report=" + x.ID,
+		Bar: Bar{Back: "/reports", BackText: "Reports", What: "report", Here: map[core.ReportState]string{core.ReportReady: "Ready", core.ReportFailed: "Failed"}[x.State]}}
+	if page.Bar.Here == "" {
+		page.Bar.Here = "Being made"
+	}
+	if d.Type != core.ReportEvidence {
+		page.Builder = builderPath("report", x.ID)
+	}
+	if d.Type == core.ReportCustom { // there is no other form for it
+		page.Again, page.PlanIt, page.Builder = page.Builder, page.Builder, ""
+	}
 	if x.Owner != "" {
 		page.Title += ", " + core.Visible(x.Owner, 100)
 	}
@@ -631,7 +767,7 @@ func (s *Server) reportView(w http.ResponseWriter, r *Request) error {
 	if x.Outline != nil {
 		machines = x.Outline.Machines
 	}
-	page.On = []string{core.ReportTypeLabel(d.Type), reportCovers(d, x.Owner, machines)}
+	page.Sub = core.ReportTypeLabel(d.Type) + ". " + reportCovers(d, x.Owner, machines)
 	if x.PlanID != "" && page.Operator {
 		plan, err := reports.Plan(ctx, p, x.PlanID)
 		if err != nil && !errors.Is(err, core.ErrNotFound) {
@@ -643,15 +779,16 @@ func (s *Server) reportView(w http.ResponseWriter, r *Request) error {
 	switch x.State {
 	case core.ReportQueued, core.ReportRunning:
 		title = "Being made"
-		page.On = append(page.On, "Asked for "+moment(r.Now, x.CreatedAt)+" UTC, by "+core.Visible(x.RequestedBy.Name, 60))
+		page.Sub += ". Asked for " + moment(r.Now, x.CreatedAt) + " UTC, by " + core.Visible(cmp.Or(x.RequestedBy.DisplayName, x.RequestedBy.Name), 60) + "."
 		page.making(x)
 	case core.ReportFailed:
 		title = "Not made"
 		if d.Period.Kind != core.PeriodNone {
-			page.On = append(page.On, periodText(d.Period))
+			page.Sub += ", " + lowerFirst(periodText(d.Period))
 		}
+		page.Sub += "."
 	default:
-		page.On = append(page.On, longPeriod(x))
+		page.Sub += ", " + lowerFirst(longPeriod(x)) + "."
 		if err := s.fillReport(r, &page); err != nil {
 			return err
 		}
@@ -661,12 +798,21 @@ func (s *Server) reportView(w http.ResponseWriter, r *Request) error {
 		// answer: the steps are done, and a link leads to the result.
 		page.Steps = nil
 		page.making(x)
+		page.Work = nil
 		page.Working = &Working{ID: "state", Lead: "The report is ready.", Href: "/reports/" + x.ID, Link: "Open the report"}
 		if x.State == core.ReportFailed {
 			page.Working.Lead, page.Working.Link = "This report was not made.", "See why"
 		}
 	}
 	return s.Render(w, r, http.StatusOK, "report", title, page)
+}
+
+// lowerFirst is for a text in the middle of a sentence.
+func lowerFirst(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToLower(s[:1]) + s[1:]
 }
 
 // making describes the steps of a report that is not finished.
@@ -682,18 +828,21 @@ func (page *reportPage) making(x core.Report) {
 		now = len(steps) + 1
 	}
 	page.Making = x.State == core.ReportQueued || x.State == core.ReportRunning
-	page.Working = &Working{ID: "state", Running: true, Lead: "This report waits to be made.", Text: "Another one is being made before it. You can leave this page, the report then stands in the list."}
-	if now > 0 {
-		page.Working.Lead = "This report is being made."
-		page.Working.Text = "Step " + itoa(now) + " of " + itoa(len(steps)) + ". You can leave this page, the report then stands in the list."
+	if page.Making {
+		page.Work = &Work{ID: "state", Running: true, Lead: "This report waits to be made", Text: "Another one is being made before it. You can leave this page, the report then stands in the list", Total: len(steps), Label: "Steps", Reload: "/reports/" + x.ID}
+		if now > 0 {
+			page.Work.Lead = steps[now-1] + ", step " + itoa(now) + " of " + itoa(len(steps))
+			page.Work.Text, page.Work.Done = "You can leave this page, the report then stands in the list", now-1
+		}
 	}
 	for i, text := range steps {
-		row := stepRow{Text: text, Mark: Mark{Text: "To come", Icon: "clock", Kind: "off"}, Wait: true}
+		row := stepRow{Text: text, Mark: Mark{Text: "To come", Icon: "more", Kind: "off"}, Wait: true}
 		if i+1 < now {
-			row = stepRow{Text: text, Mark: Mark{Text: "Done", Icon: "check"}}
+			row = stepRow{Text: text, Tone: "d", Mark: Mark{Text: "Done", Icon: "check"}}
 		} else if i+1 == now {
-			row = stepRow{Text: text, Mark: Mark{Text: "Now", Icon: "again"}}
+			row = stepRow{Text: text, Tone: "a", Mark: Mark{Text: "Now", Icon: "wait"}}
 			if !page.Making {
+				row.Tone = "u"
 				row.Mark = Mark{Text: "Failed", Icon: "alert", Kind: "attend"}
 			}
 		} else if !page.Making {
@@ -712,11 +861,11 @@ func (s *Server) fillReport(r *Request, page *reportPage) error {
 		return err
 	}
 	if d.Type != core.ReportEvidence {
-		if page.Fresh = "Since it was made nothing was scanned again, so it still matches the console."; state.LastScanAt.After(x.AsOf) {
-			page.Fresh = "Machines were scanned since it was made, so the console can show other numbers. The report keeps its own."
+		if page.Fresh.Text = "Nothing was scanned again since it was made, so it still matches the console."; state.LastScanAt.After(x.AsOf) {
+			page.Fresh.Text = "Machines were scanned since it was made, so the console can show other numbers. The report keeps its own."
 		}
 	} else {
-		page.Fresh = "The pack shows what the console recorded. Whether that is enough for an audit is the decision of the auditor."
+		page.Fresh = Note{Icon: "audit", Text: "The pack shows what the console recorded. Whether that is enough for an audit is the decision of the auditor.", Fact: true}
 	}
 	var have []core.ReportFormat
 	files := map[core.ReportFormat]core.ReportFile{}
@@ -760,15 +909,16 @@ func (s *Server) fillReport(r *Request, page *reportPage) error {
 		}
 	}
 
-	by := core.Visible(x.RequestedBy.Name, 60) + ", by hand"
+	who := core.Visible(cmp.Or(x.RequestedBy.DisplayName, x.RequestedBy.Name), 60)
+	by := who + ", by hand"
 	made := Pair{Name: "By", Text: by}
 	switch {
 	case x.PlanID != "" && page.PlanName != "":
-		made = Pair{Name: "By", Text: "Planned as " + page.PlanName, Href: "/reports/plans/" + x.PlanID}
+		made = Pair{Name: "By", Text: "The plan " + page.PlanName, Href: "/reports/plans/" + x.PlanID}
 	case x.PlanID != "" || x.Trigger == core.TriggerSchedule:
 		made.Text = "A planned report"
 	case x.Trigger == core.TriggerAPI:
-		made.Text = core.Visible(x.RequestedBy.Name, 60) + ", through the API"
+		made.Text = who + ", through the API"
 	}
 	page.Made = []Pair{made, {Name: "At", Text: day(r.Now, x.CreatedAt) + ", " + x.CreatedAt.UTC().Format("15:04") + " UTC"}}
 	if page.Operator {
@@ -783,6 +933,9 @@ func (s *Server) fillReport(r *Request, page *reportPage) error {
 			}
 		}
 		page.Made = append(page.Made, b)
+	}
+	if d.Handling != "" {
+		page.Made = append(page.Made, Pair{Name: "Handling", Text: core.Visible(d.Handling, 200)})
 	}
 	if o != nil {
 		removed := ""
@@ -800,10 +953,10 @@ func (s *Server) fillReport(r *Request, page *reportPage) error {
 	}
 	page.Data = append(page.Data, content)
 	if o != nil {
-		page.Data = append(page.Data, Pair{Name: "Not reviewed", Text: count(o.NotReviewed, "finding", "findings")})
+		page.Data = append(page.Data, Pair{Name: "Read by no person", Text: count(o.NotReviewed, "finding", "findings")})
 	}
-	if page.Kept = "Until " + longDay(x.ExpiresAt); x.Keep {
-		page.Kept = "Without end"
+	if page.Kept = "Kept until " + longDay(x.ExpiresAt); x.Keep {
+		page.Kept = "Kept without end"
 	}
 	if page.Sent, err = reports.Sent(ctx, p, core.SentFilter{ReportIDs: []string{x.ID}}); err != nil {
 		return err

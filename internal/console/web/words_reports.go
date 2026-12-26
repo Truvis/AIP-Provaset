@@ -105,7 +105,7 @@ func formatText(f core.ReportFormat) (name, choose, use string) {
 }
 
 // formatOrder is the order in which a page names formats.
-var formatOrder = []core.ReportFormat{core.FormatHTML, core.FormatPDF, core.FormatDOCX, core.FormatPPTX, core.FormatCSV, core.FormatXLSX, core.FormatMarkdown, core.FormatJSON, core.FormatZIP}
+var formatOrder = []core.ReportFormat{core.FormatPDF, core.FormatDOCX, core.FormatPPTX, core.FormatXLSX, core.FormatHTML, core.FormatCSV, core.FormatMarkdown, core.FormatJSON, core.FormatZIP}
 
 // sorted puts formats into the order of the pages.
 func sortedFormats(list []core.ReportFormat) []core.ReportFormat {

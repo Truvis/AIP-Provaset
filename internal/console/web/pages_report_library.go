@@ -28,10 +28,12 @@ type libraryPage struct {
 	Brands    []brandRow
 	Plain     string
 	Types     []typeRow
+	TypesN    string
 }
 
 type templateRow struct {
-	ID, Name, Type, Sections, Files, Brand, Used string
+	ID, Name, Type, Sections, Brand, Used, Href, Use string
+	Files                                            []string
 }
 
 type brandRow struct {
@@ -41,7 +43,21 @@ type brandRow struct {
 	Logo   string
 }
 
-type typeRow struct{ Type, Name, Answer, Files string }
+type typeRow struct{ Type, Name, Answer, Icon string }
+
+// typeIcons are the signs of the types of reports.
+var typeIcons = map[core.ReportType]string{core.ReportExecutive: "manage", core.ReportTechnical: "findings", core.ReportRemediation: "fixes", core.ReportChanges: "route", core.ReportClosed: "v-resolved", core.ReportTargets: "calendar", core.ReportAccepted: "v-accepted",
+	core.ReportCoverage: "eye", core.ReportEvidence: "audit"}
+
+// formatList are the names of the files of a report, one for each.
+func formatList(list []core.ReportFormat) []string {
+	var out []string
+	for _, f := range sortedFormats(list) {
+		name, _, _ := formatText(f)
+		out = append(out, name)
+	}
+	return out
+}
 
 // sectionsText says how many of the sections of a type are on, the first and
 // the last one of every report included.
@@ -83,9 +99,13 @@ func (s *Server) reportLibrary(w http.ResponseWriter, r *Request) error {
 				planned++
 			}
 		}
-		row := templateRow{ID: t.ID, Name: core.Visible(t.Name, 100), Type: core.ReportTypeLabel(t.Definition.Type), Sections: sectionsText(t.Definition), Files: formatNames(t.Definition.Formats), Brand: cmp.Or(names[t.Definition.BrandID], "Deleted")}
-		if row.Used = "Nothing"; planned > 0 {
-			row.Used = count(planned, "planned report", "planned reports")
+		row := templateRow{ID: t.ID, Name: core.Visible(t.Name, 100), Type: core.ReportTypeLabel(t.Definition.Type), Sections: sectionsText(t.Definition), Files: formatList(t.Definition.Formats), Brand: cmp.Or(names[t.Definition.BrandID], "Deleted"),
+			Href: "/reports/templates/" + t.ID, Use: "/reports/new?template=" + t.ID}
+		if t.Definition.Type == core.ReportCustom {
+			row.Href, row.Use = builderPath("template", t.ID), builderPath("template", t.ID)
+		}
+		if planned > 0 {
+			row.Used = count(planned, "plan", "plans")
 		}
 		page.Templates = append(page.Templates, row)
 	}
@@ -100,8 +120,9 @@ func (s *Server) reportLibrary(w http.ResponseWriter, r *Request) error {
 		page.Brands = append(page.Brands, row)
 	}
 	for _, t := range core.ReportTypes() {
-		page.Types = append(page.Types, typeRow{string(t), core.ReportTypeLabel(t), reportAnswers[t], formatNames(core.ReportFormats(t))})
+		page.Types = append(page.Types, typeRow{string(t), core.ReportTypeLabel(t), reportAnswers[t], typeIcons[t]})
 	}
+	page.TypesN = countWord(len(page.Types))
 	return s.Render(w, r, http.StatusOK, "report-templates", "Templates and brands", page)
 }
 
@@ -123,6 +144,7 @@ type templatePage struct {
 	Updates  bool // it has an order of updates
 	Action   string
 	Stop     string
+	By       string
 }
 
 func (s *Server) templateNew(w http.ResponseWriter, r *Request) error {
@@ -169,7 +191,7 @@ func (s *Server) templateView(w http.ResponseWriter, r *Request) error {
 // page.
 func (s *Server) templateForm(w http.ResponseWriter, r *Request, status int, form *Form, t core.ReportTemplate, stop string) error {
 	kind := t.Definition.Type
-	page := templatePage{Form: form, New: t.ID == "", Template: t, Type: core.ReportTypeLabel(kind), Shown: kind, Updates: kind == core.ReportRemediation, Action: "/reports/templates", Stop: stop}
+	page := templatePage{Form: form, New: t.ID == "", Template: t, Type: core.ReportTypeLabel(kind), Shown: kind, Updates: kind == core.ReportRemediation, Action: "/reports/templates", Stop: stop, By: core.Visible(cmp.Or(t.CreatedBy.DisplayName, t.CreatedBy.Name, "the console"), 60)}
 	form.Name("name", "name", "the name")
 	s.nameReportFields(form)
 	page.Sections, page.Order = reportSections(form, kind)
@@ -497,7 +519,7 @@ func (s *Server) brandSave(w http.ResponseWriter, r *Request, form *Form, logo [
 	switch form.Get("do") {
 	case "preview":
 		if len(logo) > 0 {
-			form.Lead = "The new logo is not in the picture above."
+			form.Lead = "The new logo is not in the picture."
 			form.Refuse(core.Invalidf("logo", "It is drawn when the brand is saved. Choose the file again, a browser does not keep it."))
 		}
 		return s.brandForm(w, r, http.StatusOK, form, old, "")
@@ -572,11 +594,12 @@ type plansPage struct {
 	Plans []planRow
 	Note  *undelivered
 	Admin bool
+	Empty *Empty
 }
 
 type planRow struct {
 	ID, Name, Type string
-	When           string
+	When, Zone     string
 	After          *Segment
 	Next           time.Time
 	Last           *Mark
@@ -688,6 +711,8 @@ func (s *Server) planList(w http.ResponseWriter, r *Request) error {
 	}
 	page := plansPage{Admin: r.Principal.Roles.Has(core.RoleAdmin)}
 	if len(plans) == 0 {
+		page.Empty = &Empty{Icon: "calendar", Head: "No report is planned", Text: "A planned report is made by itself, every week or after a scan schedule, and the people who need it get a link. When a run fails, you get a message.",
+			Actions: []Button{{Href: "/reports/new?type=remediation&scope=each&when=plan", Text: "Plan the fixes for each owner", Icon: "calendar", Main: true}, {Href: "/reports/new?type=executive&when=plan", Text: "Plan a management report"}}}
 		return s.Render(w, r, http.StatusOK, "report-plans", "Planned reports", page)
 	}
 	names, err := s.destinationNames(r)
@@ -704,6 +729,13 @@ func (s *Server) planList(w http.ResponseWriter, r *Request) error {
 		if row.When, row.After, err = s.whenOf(r, x); err != nil {
 			return err
 		}
+		if x.Definition.PerOwner {
+			row.Type += ", one for each owner"
+		}
+		if x.Cadence != nil && x.Cadence.Kind != core.CadenceHours { // the city stands below
+			row.Zone = cityOf(x.Cadence.Zone)
+			row.When = strings.TrimSuffix(row.When, " "+row.Zone)
+		}
 		last, err := s.lastRunOf(r, x.ID)
 		if err != nil {
 			return err
@@ -711,7 +743,7 @@ func (s *Server) planList(w http.ResponseWriter, r *Request) error {
 		row.Last = last.mark(r.Now, x.LastRunAt)
 		page.Plans = append(page.Plans, row)
 	}
-	page.Lead = num(on) + " of " + num(len(plans)) + " " + map[bool]string{true: "is", false: "are"}[on == 1] + " on."
+	page.Lead = sentence(countWord(on)) + " of " + num(len(plans)) + " " + map[bool]string{true: "is", false: "are"}[on == 1] + " on."
 	if next, _ := nextPlans(r.Now, plans, 1); len(next) > 0 {
 		for _, x := range plans {
 			if "/reports/plans/"+x.ID == next[0].Href {
@@ -736,7 +768,6 @@ type planPage struct {
 	Plan       core.ReportPlan
 	Bar        Bar
 	Name       string
-	On         []string
 	After      *Segment
 	Next       string
 	Text       string
@@ -746,7 +777,6 @@ type planPage struct {
 	PerOwner   bool
 	Definition []Pair
 	Delivery   []Pair
-	MadeBy     []Pair
 	Earlier    []earlierRun
 	Kept       int
 }
@@ -783,7 +813,7 @@ func (s *Server) planView(w http.ResponseWriter, r *Request) error {
 		return err
 	}
 	ctx, p, reports := r.Context(), r.Principal, s.opts.Services.Reports
-	page := planPage{Plan: x, Name: core.Visible(x.Name, 100), Bar: Bar{Back: "/reports/plans", BackText: "Planned reports", What: "planned report"}, Kept: s.opts.ReportDays}
+	page := planPage{Plan: x, Name: core.Visible(x.Name, 100), Bar: Bar{Back: "/reports/plans", BackText: "Planned", What: "planned report", Here: core.Visible(x.Name, 100)}, Kept: s.opts.ReportDays}
 	plans, err := s.allPlans(r)
 	if err != nil {
 		return err
@@ -803,17 +833,11 @@ func (s *Server) planView(w http.ResponseWriter, r *Request) error {
 		d, from = t.Definition, Pair{Name: "Template", Text: core.Visible(t.Name, 100), Href: "/reports/templates/" + t.ID}
 	}
 	page.PerOwner = d.PerOwner
-	page.On = []string{core.ReportTypeLabel(d.Type)}
-	if d.PerOwner {
-		page.On = append(page.On, "One report for each owner")
-	}
 	when, after, err := s.whenOf(r, x)
 	if err != nil {
 		return err
 	}
-	if page.After = after; after == nil {
-		page.On = append(page.On, when)
-	}
+	page.After = after
 	switch {
 	case !x.Enabled:
 		page.Next, page.Text = "It is switched off.", "No report is made by itself until somebody switches it on."
@@ -861,16 +885,21 @@ func (s *Server) planView(w http.ResponseWriter, r *Request) error {
 	if from.Name != "" {
 		page.Definition = append(page.Definition, from)
 	}
+	page.Definition = append(page.Definition, Pair{Name: "When", Text: when})
+	if after != nil {
+		page.Definition[len(page.Definition)-1] = Pair{Name: "When", Text: "After " + after.Text, Href: after.Href}
+	}
+	page.Definition = append(page.Definition, Pair{Name: "Planned by", Text: core.Visible(cmp.Or(x.CreatedBy.DisplayName, x.CreatedBy.Name), 60), Sub: longDay(x.CreatedAt)})
 	page.Delivery = []Pair{{Name: "To", Text: namesOf(x.Destinations, names)}}
 	if len(x.Destinations) > 0 {
 		page.Delivery = append(page.Delivery, Pair{Name: "With", Text: map[bool]string{true: "The files", false: "A link, no file"}[x.Attach]}, Pair{Name: "Only when", Text: map[bool]string{true: "Something changed", false: "Always"}[x.OnlyChanges]})
 	}
-	page.MadeBy = []Pair{{Name: "Who", Text: core.Visible(x.CreatedBy.Name, 60)}, {Name: "On", Text: longDay(x.CreatedAt)}}
 	if page.Last, err = s.lastRunOf(r, x.ID); err != nil {
 		return err
 	}
+	page.Head = "No report was made yet"
 	if len(page.Last.Reports) > 0 {
-		page.Head = "Report of " + page.Last.At.UTC().Format("2 January")
+		page.Head = runHead(page.Last)
 		for _, y := range page.Last.Reports {
 			page.Rows = append(page.Rows, newPlanReport(d, y, page.Last.Sent))
 		}
@@ -880,6 +909,27 @@ func (s *Server) planView(w http.ResponseWriter, r *Request) error {
 		return err
 	}
 	return s.Render(w, r, http.StatusOK, "report-plan", page.Name, page)
+}
+
+// runHead says in one line how the last run went.
+func runHead(x lastRun) string {
+	head := "The run of " + x.At.UTC().Format("2 January")
+	failed, refused := 0, map[string]bool{}
+	for _, r := range x.Reports {
+		failed += btoi(r.State == core.ReportFailed)
+	}
+	for _, d := range x.Sent {
+		if d.Problem() {
+			refused[d.ReportID] = true
+		}
+	}
+	switch {
+	case failed > 0:
+		return head + ": " + countWord(failed) + plural(failed, " report was not made", " reports were not made")
+	case len(refused) > 0:
+		return head + ": " + countWord(len(refused)) + plural(len(refused), " message was not delivered", " messages were not delivered")
+	}
+	return head
 }
 
 func newPlanReport(d core.ReportDefinition, x core.Report, sent []core.ReportDelivery) planReport {

@@ -68,7 +68,7 @@ func ReportSections(t ReportType) []ReportSection { return slices.Clone(reportSe
 func ReportTypeLabel(t ReportType) string {
 	switch t {
 	case ReportExecutive:
-		return "Executive summary"
+		return "Management report"
 	case ReportTechnical:
 		return "Technical detail"
 	case ReportRemediation:
@@ -86,7 +86,7 @@ func ReportTypeLabel(t ReportType) string {
 	case ReportEvidence:
 		return "Evidence pack"
 	case ReportCustom:
-		return "Custom report"
+		return "Own report"
 	}
 	return "Unknown type"
 }

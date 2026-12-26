@@ -49,6 +49,8 @@ type reportFormPage struct {
 	Button    string
 	CanPlan   bool
 	Errors    map[string]string
+	TypesN    string
+	Starters  []Line
 }
 
 // reportPreview is what the report would contain.
@@ -56,6 +58,7 @@ type reportPreview struct {
 	Say, More, Owners string
 	Facts             []Pair
 	Chapters          []Chapter
+	Leaf              Leaf
 	NotChecked        int
 	Draft             string
 	// Broken is set when the entries have a problem, so nothing can be
@@ -709,6 +712,11 @@ func (s *Server) reportForm(w http.ResponseWriter, r *Request, status int, form 
 	for _, x := range core.ReportTypes() {
 		page.Types = append(page.Types, form.Choice("type", string(x), core.ReportTypeLabel(x), reportAnswers[x], false))
 	}
+	page.TypesN = countWord(len(page.Types))
+	for _, x := range core.ReportStarters() {
+		page.Starters = append(page.Starters, Line{Icon: starterIcons[x.Name], Text: x.Label, Sub: x.For, Href: "/reports/builder?starter=" + x.Name})
+	}
+	page.Starters = append(page.Starters, Line{Icon: "box", Text: "From your basket", Sub: "What you have collected in the lists, and nothing else", Href: "/reports/builder?basket=1"})
 	page.Sections, page.Order = reportSections(form, t)
 	page.Formats = formatChoices(form, t)
 	if err := s.reportScope(r, form, &page); err != nil {
@@ -747,6 +755,9 @@ func (s *Server) reportForm(w http.ResponseWriter, r *Request, status int, form 
 			form.Lead = "The preview needs a change first."
 			form.Refuse(err)
 		}
+	}
+	if page.Preview != nil && !page.Preview.Broken {
+		page.Preview.Leaf = Leaf{Head: s.leafHead(r, form.Get("brand")), Title: core.ReportTypeLabel(t), Chapters: page.Preview.Chapters}
 	}
 	page.Button = "Make the report"
 	switch {
@@ -915,7 +926,7 @@ func (s *Server) reportLook(r *Request, form *Form, page *reportFormPage) error 
 	}
 	for _, f := range append(fields, form.Field(Field{ID: "from", Label: "From", Type: "date"}), form.Field(Field{ID: "to", Label: "To", Type: "date"}),
 		form.Field(Field{ID: "title", Label: "Title", MaxLength: core.MaxReportTitle, Required: true}),
-		form.Field(Field{ID: "intro", Label: "Introduction", Type: "area", Rows: 3, MaxLength: core.MaxReportIntro, Hint: "Plain text, up to 2,000 characters. It stands after the first section. Leave it empty if you need none."})) {
+		form.Field(Field{ID: "intro", Label: "Introduction", Type: "area", Rows: 3, MaxLength: core.MaxReportIntro, Hint: "Plain text, up to 2,000 characters. Leave it empty if you need none"})) {
 		page.Fields[f.ID] = f
 	}
 	return nil
@@ -939,7 +950,17 @@ func (s *Server) lookFields(r *Request, form *Form) ([]Field, error) {
 	}
 	return []Field{form.Field(look), form.Field(zoneField("zone", "Time zone", "UTC is always printed too.")),
 		form.Field(Field{ID: "size", Label: "Page size", Type: "select", Options: []Option{{Value: string(core.PageA4), Text: "A4"}, {Value: string(core.PageLetter), Text: "Letter"}}}),
-		form.Field(Field{ID: "mono", Label: "Line at the foot of each page", MaxLength: 200})}, nil
+		form.Field(Field{ID: "mono", Label: "Handling", MaxLength: 200, Suggest: handlingLines(), Hint: "Printed on each page. Choose a label, or write a line of your own"})}, nil
+}
+
+// handlingLines are proposed for the line that says how a report may be passed
+// on: the labels of the Traffic Light Protocol, then the usual sentence.
+func handlingLines() []string {
+	var out []string
+	for _, h := range core.Handlings() {
+		out = append(out, string(h))
+	}
+	return append(out, handlingText)
 }
 
 func (s *Server) reportPlanFields(r *Request, form *Form, page *reportFormPage) error {

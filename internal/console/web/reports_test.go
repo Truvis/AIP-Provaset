@@ -15,6 +15,7 @@ import (
 
 	"provaset/internal/console/core"
 	"provaset/internal/console/demo"
+	"provaset/internal/tools/webform"
 )
 
 // Tests of the pages about reports, settings, the account and the sign-in.
@@ -33,6 +34,7 @@ func reportPages() map[string][]string {
 		"j.hale": {"/reports/new", "/reports/new?type=technical", "/reports/new?type=remediation&scope=each&when=plan", "/reports/new?type=changes&period=dates&from=2026-12-01&to=2026-12-20", "/reports/new?type=closed", "/reports/new?type=targets", "/reports/new?type=accepted", "/reports/new?type=coverage", "/reports/new?type=evidence", "/reports/new?tag=web",
 			"/reports/new?template=" + demo.ID("template", "Board, one page"), "/reports/new?plan=" + demo.ID("plan", "Fixes by owner"), "/reports/new?plan=" + demo.ID("plan", "Evidence of the quarter"), "/reports/new?plan=" + demo.ID("plan", "Legacy machines"),
 			"/reports/templates", "/reports/brands", "/reports/templates/new", "/reports/templates/new?from=evidence", at("/reports/templates/", "template", "Fixes for an owner"), at("/reports/templates/", "template", "Monthly report to customers"), "/reports/brands/new", at("/reports/brands/", "brand", "Fennmark"), at("/reports/brands/", "brand", "Oriel IT services"),
+			"/reports/builder", "/reports/builder?starter=engineer", "/reports/builder?starter=it_team&basket=1", "/reports/builder?starter=empty", "/reports/builder?template=" + demo.ID("template", "Fixes for an owner"), "/reports/builder?report=" + strings.TrimPrefix(reportNamed("What to install, and where", "2026-12-25", ""), "/reports/"), "/reports/basket",
 			"/reports/plans", at("/reports/plans/", "plan", "Fixes by owner"), at("/reports/plans/", "plan", "Summary for management"), at("/reports/plans/", "plan", "Legacy machines"), at("/reports/plans/", "plan", "Evidence of the quarter")},
 	}
 }
@@ -44,13 +46,13 @@ func TestReportPages(t *testing.T) { openEverywhere(t, reportPages()) }
 func TestReportList(t *testing.T) {
 	v := visit(t, demo.Options{}, "j.hale")
 	a := v.get("/reports")
-	a.has(t, 200, "15 reports the newest first", "Being made, step 2 of 4", "Failed See why", "6 owners, 6 reports", "Open the 6 reports", "The report Fixes by owner did not reach Workplace on 21 December.", "28 Dec, Fixes by owner", "4 planned")
+	a.has(t, 200, "15 reports the newest first", "Being made, step 2 of 4", "Failed", "Each owner", "Remediation plan, 6 reports", "Open the 6 reports", "1 not delivered", "One was not delivered", "Fixes by owner did not reach Workplace on 21 December.", "Next to come", "Fixes by ownerEvery Monday28 Dec", "All 4", "13 are ready to hand on, one is being made, and one failed.", "Basket, 3")
 	run := regexp.MustCompile(`value="(run-\d+)"`).FindStringSubmatch(a.Body)
 	if run == nil {
 		t.Fatal("the run cannot be selected")
 	}
 	v.get("/reports?run="+strings.TrimPrefix(run[1], "run-")).has(t, 200, "6 reports the newest first", "Machines of Web")
-	v.get("/reports?type=executive&by=planned").has(t, 200, "1 report the newest first", "Type: Executive summary", "Made by: Planned")
+	v.get("/reports?type=executive&by=planned").has(t, 200, "1 report the newest first", "Type: Management report", "Made by: Planned")
 	v.get("/reports?q=no-such-title").has(t, 200, "No report fits these filters.")
 	for _, bad := range []string{"type=x", "covers=x", "since=x", "run=x", "plan=x", "nonsense=1"} {
 		v.get("/reports?"+bad).has(t, 400)
@@ -78,15 +80,15 @@ func TestReportList(t *testing.T) {
 	v.post("/reports/selection", url.Values{"do": {"delete"}, "report": {"../x"}}).has(t, 400)
 	v.as("l.costa")
 	v.post("/reports/selection", url.Values{"do": {"delete"}, "report": {summary}}).has(t, 403)
-	visit(t, demo.Options{Size: demo.Empty}, "j.hale").get("/reports").has(t, 200, "There is no report yet.", "Good first reports")
+	visit(t, demo.Options{Size: demo.Empty}, "j.hale").get("/reports").has(t, 200, "There is no report yet", "Most people start with one of these.")
 }
 
 func TestReport(t *testing.T) {
 	v := visit(t, demo.Options{}, "j.hale")
 	plan := reportNamed("What to install, and where", "2026-12-25", "")
-	v.get(plan).has(t, 200, "16 updates close", "4 of the exposed ones are known exploited.", "Handing over. 4 pages, A4", "Since it was made nothing was scanned again", "Earlier ones", "What changed since", "What is in it", "Nobody got this report from Provaset.")
-	v.get(reportNamed("Evidence for the last 13 weeks", "2026-12-25", "")).has(t, 200, "File in the ZIP", "manifest.json", "sha256sum findings.csv", "Without end", "Let it go at its time")
-	v.get(reportNamed("Everything about the edge machines", "2026-12-23", "")).has(t, 200, "This report was not made.", "Make it again", "What to do")
+	v.get(plan).has(t, 200, "16 updates close", "4 of the exposed ones are known exploited.", "Handing over. 4 pages, A4", "Nothing was scanned again since it was made", "Earlier ones", "What changed since", "What is in it", "Nobody got this report from Provaset", "Change it in the builder")
+	v.get(reportNamed("Evidence for the last 13 weeks", "2026-12-25", "")).has(t, 200, "What is in the ZIP", "manifest.json", "sha256sum findings.csv", "Kept without end", "Let it go at its time")
+	v.get(reportNamed("Everything about the edge machines", "2026-12-23", "")).has(t, 200, "This report was not made", "Make it again", "If it fails again")
 	v.get(reportNamed("Fixes by owner", "2026-12-21", "Workplace")).has(t, 200, "Given up after 12 tries", "550 5.1.1 User unknown", "Machines of Workplace")
 	for _, format := range []string{"html", "pdf", "csv"} {
 		a := v.get(plan + "/files/" + format)
@@ -98,7 +100,7 @@ func TestReport(t *testing.T) {
 	v.post(plan, url.Values{"action": {"keep"}}).has(t, 200, "This report is kept without end.")
 	v.post(plan, url.Values{"action": {"release"}}).has(t, 200, "removed when its time is over")
 	v.post(plan, url.Values{"action": {"nonsense"}}).has(t, 400)
-	v.post(reportNamed("Everything about the edge machines", "2026-12-23", ""), url.Values{"action": {"again"}}).has(t, 200, "being made", "Freeze the data")
+	v.post(reportNamed("Everything about the edge machines", "2026-12-23", ""), url.Values{"action": {"again"}}).has(t, 200, "Freeze the data, step 1 of 4")
 	v.post(reportNamed("Findings of the web machines", "2026-12-25", ""), url.Values{"action": {"cancel"}}).has(t, 200, "Findings of the web machines was cancelled.")
 	v.as("l.costa")
 	v.get(plan).has(t, 200, "Download the report").hasNot(t, "Keep without end", "Make it again")
@@ -113,7 +115,7 @@ func TestReportProgress(t *testing.T) {
 	if a.Status != 303 || !strings.HasPrefix(to, "/reports/") {
 		t.Fatalf("%d %s\n%s", a.Status, to, a.text())
 	}
-	a = v.get(to).has(t, 200, "This report", "being made", "Cancel the report")
+	a = v.get(to).has(t, 200, "Freeze the data, step 1 of 4", "Cancel the report")
 	if !strings.Contains(a.Body, `id="state" data-poll`) || !strings.Contains(a.Body, `id="steps" data-poll`) {
 		t.Error("the page does not ask for itself again")
 	}
@@ -211,9 +213,9 @@ func TestReportDefinitionRoundTrip(t *testing.T) {
 
 func TestReportPlans(t *testing.T) {
 	v := visit(t, demo.Options{}, "j.hale")
-	v.get("/reports/plans").has(t, 200, "4 of 5 are on. The next one is made on Monday.", "Every Monday, 07:30 Berlin", "1 of 6 not delivered", "Every quarter, day 1, 05:00 Berlin", "After Legacy, once a month", "Workplace did not get the report Fixes by owner on 21 December.")
+	v.get("/reports/plans").has(t, 200, "Four of 5 are on. The next one is made on Monday.", "Every Monday, 07:30Berlin", "1 of 6 not delivered", "Every quarter, day 1, 05:00Berlin", "After Legacy, once a month", "Workplace did not get the report Fixes by owner on 21 December.")
 	fixes := "/reports/plans/" + demo.ID("plan", "Fixes by owner")
-	v.get(fixes).has(t, 200, "The next run is on Monday, 28 December, at 07:30 in Berlin.", "Report of 21 December", "No owner", "550 5.1.1 User unknown", "One report for each owner")
+	v.get(fixes).has(t, 200, "The next run is on Monday, 28 December, at 07:30 in Berlin.", "The run of 21 December: one message was not delivered", "No owner", "550 5.1.1 User unknown", "One report for each owner")
 	v.post(fixes, url.Values{"do": {"off"}}).has(t, 200, "Fixes by owner is switched off.", "It is switched off.")
 	v.post(fixes, url.Values{"do": {"on"}}).has(t, 200, "Fixes by owner is switched on.")
 	v.post(fixes+"/run", nil).has(t, 200, "6 reports are being made, one for each owner.")
@@ -228,15 +230,15 @@ func TestReportPlans(t *testing.T) {
 	v.get(fixes).has(t, 404)
 
 	small := visit(t, demo.Options{Size: demo.Small}, "j.hale")
-	small.get("/reports/plans").has(t, 200, "No report is planned.", "Plan the fixes for each owner")
+	small.get("/reports/plans").has(t, 200, "No report is planned", "Plan the fixes for each owner")
 }
 
 func TestReportTemplates(t *testing.T) {
 	v := visit(t, demo.Options{}, "j.hale")
-	v.get("/reports/templates").has(t, 200, "Fixes for an owner", "5 of 7", "1 planned report", "Oriel IT services", "Provaset, no logo", "Built in", "Evidence pack")
+	v.get("/reports/templates").has(t, 200, "Fixes for an owner", "5 of 7", "1 plan", "Oriel IT services", "Provaset, no logo", "Built in", "Evidence pack")
 	id := "/reports/templates/" + demo.ID("template", "Fixes for an owner")
 	a := v.get(id)
-	a.has(t, 200, "5 of 7 are on.", "The next run of Fixes by owner uses what you save here.", "Used in attacks, then exposed")
+	a.has(t, 200, "5 of 7 are on.", "Fixes by owner. The next run uses what you save here.", "Used in attacks, then exposed")
 	form := formOn(a, id)
 	form.Set("up", "updates")
 	if a := v.post(id, form); !strings.Contains(a.Body, `name="order" value="updates,plan_summary,`) {
@@ -261,7 +263,7 @@ func TestReportTemplates(t *testing.T) {
 func TestBrands(t *testing.T) {
 	v := visit(t, demo.Options{}, "j.hale")
 	id := "/reports/brands/" + demo.ID("brand", "Fennmark")
-	v.get(id).has(t, 200, "The default brand", "2 templates use it", "Contrast on white 6.1 to 1.", "Show it above")
+	v.get(id).has(t, 200, "The usual brand. 2 templates use it.", "Contrast on white 6.1 to 1.", "Show it")
 	logo := v.get("/reports/brands/logo/" + demo.ID("brand", "Fennmark"))
 	if logo.Status != 200 || logo.Header.Get("Content-Type") != "image/png" || !strings.HasPrefix(logo.Body, "\x89PNG") {
 		t.Errorf("the logo: %d %v", logo.Status, logo.Header)
@@ -292,15 +294,15 @@ func TestBrands(t *testing.T) {
 		t.Errorf("the proposed colour %s has the contrast %v", better[:7], c)
 	}
 	// Looking at it stores nothing.
-	send(id, map[string]string{"name": "Another", "colour": "#123456", "do": "preview"}, []byte("x")).has(t, 200, "The new logo is not in the picture above.", "Another")
+	send(id, map[string]string{"name": "Another", "colour": "#123456", "do": "preview"}, []byte("x")).has(t, 200, "The new logo is not in the picture.", "Another")
 	v.get(id).has(t, 200, "Fennmark")
 	send(id, map[string]string{"name": "Fennmark", "colour": "#0a6b80"}, []byte("<svg onload=alert(1)>")).has(t, 400, "The logo must be a PNG or a JPEG picture.")
 	png, err := os.ReadFile("testdata/logo-oriel.png")
 	if err != nil {
 		t.Fatal(err)
 	}
-	send("/reports/brands", map[string]string{"name": "New one", "colour": "#0a6b80", "default": "1"}, png).has(t, 200, "The brand New one is saved.", "The default brand")
-	if n := strings.Count(v.get("/reports/templates").text(), "The default"); n != 1 {
+	send("/reports/brands", map[string]string{"name": "New one", "colour": "#0a6b80", "default": "1"}, png).has(t, 200, "The brand New one is saved.", "The usual brand.")
+	if n := strings.Count(v.get("/reports/templates").text(), "Used when nothing else is chosen"); n != 1 {
 		t.Errorf("%d brands are the default", n)
 	}
 	send("/reports/brands", map[string]string{"name": "new one", "colour": "#0a6b80"}, nil).has(t, 400, "Another brand has the name")
@@ -418,10 +420,131 @@ func TestLargePreview(t *testing.T) {
 func TestEveryFormatOfAReport(t *testing.T) {
 	v := visit(t, demo.Options{}, "l.costa")
 	path := reportNamed("Fixes by owner", "2026-12-21", "Web")
-	v.get(path).has(t, 200, "Other files can be made from the same data")
+	v.get(path).has(t, 200, "It can also be made as")
 	for _, f := range []string{"html", "pdf", "xlsx", "csv", "json"} {
 		if a := v.get(path + "/files/" + f); a.Status != 200 {
 			t.Errorf("%s: status %d", f, a.Status)
 		}
 	}
+}
+
+// builder sends the form of the builder as a browser does: with every field that
+// stands on the page, some of them filled in, and one button.
+func (v *visitor) builder(page answer, button string, fill url.Values) answer {
+	v.t.Helper()
+	for _, f := range webform.Parse(page.Body) {
+		if !f.Sends("/reports/builder") {
+			continue
+		}
+		rest := url.Values{}
+		for name, x := range fill {
+			// The fields of the sections are lists: "rows-1" is the second of them.
+			if m := regexp.MustCompile(`^(heading|text|group|sort|rows)-(\d)$`).FindStringSubmatch(name); m != nil {
+				f.Values["part_"+m[1]][int(m[2][0]-'0')] = x[0]
+				continue
+			}
+			rest[name] = x
+		}
+		if err := f.Fill(rest); err != nil {
+			v.t.Fatalf("%s: %v", page.Path, err)
+		}
+		f.Values.Set("do", button)
+		return v.post("/reports/builder", f.Values)
+	}
+	v.t.Fatalf("%s has no builder", page.Path)
+	return answer{}
+}
+
+func TestReportBuilder(t *testing.T) {
+	v := visit(t, demo.Options{}, "j.hale")
+	order := func(a answer) string {
+		var out []string
+		for _, m := range regexp.MustCompile(`name="part" value="([^"]*)"`).FindAllStringSubmatch(a.Body, -1) {
+			out = append(out, m[1])
+		}
+		return strings.Join(out, " ")
+	}
+	a := v.get("/reports/builder?starter="+starterEmpty).has(t, 200, "Build a report", "Nothing is in it yet", "Take one of the starting points above", "3 entries", "Three findings")
+	v.builder(a, "create", url.Values{"title": {"Nothing"}}).has(t, 400, "Nothing was made.", "Choose at least one section with data")
+
+	// Sections are added, moved and taken out, and what was typed stays.
+	a = v.builder(a, "add", url.Values{"add": {"technical.findings"}, "title": {"What we look at"}}).has(t, 200, "Findings", "Columns, order, groups")
+	a = v.builder(a, "add text", nil).has(t, 200, "Own text", "A person wrote this. The report says so")
+	a = v.builder(a, "add", url.Values{"add": {"executive.trend"}, "text-1": {"Two of them are on billing.\nWe need a decision."}, "heading-1": {"Why it matters"}}).has(t, 200, "Why it matters", "Two of them are on billing.")
+	if got := order(a); got != "technical.findings text executive.trend" {
+		t.Fatalf("the sections: %s", got)
+	}
+	if a = v.builder(a, "up 1", nil); order(a) != "text technical.findings executive.trend" {
+		t.Errorf("after moving the text up: %s", order(a))
+	}
+	if a = v.builder(a, "down 1", nil); order(a) != "text executive.trend technical.findings" {
+		t.Errorf("after moving the findings down: %s", order(a))
+	}
+	if a = v.builder(a, "remove 1", nil); order(a) != "text technical.findings" || !strings.Contains(a.Body, `value="What we look at"`) || !strings.Contains(a.Body, "We need a decision.") {
+		t.Errorf("after taking one out: %s", order(a))
+	}
+	v.builder(a, "up 9", nil).has(t, 400, "There is no such part")
+	v.checkPage(a)
+
+	// The choices of one section go into the report, those of another do not.
+	fill := url.Values{"group-1": {"owner"}, "sort-1": {"due_at"}, "rows-1": {"20"}, "detail-1": {"full"}, "from_basket": {"1"}, "cover_note": {"For the meeting on Monday."}, "mono": {"TLP:AMBER"}, "format": {"pdf", "docx"}}
+	v.builder(a, "preview", url.Values{"rows-1": {"many"}}).has(t, 400, "the rows of section 3", "Write a whole number.")
+	a = v.builder(a, "preview", fill).has(t, 200, "Left out by filters", "Not picked", "because you picked others", "Look at the pages")
+	made := v.builder(a, "save_new", nil).has(t, 200, "The template What we look at is saved.", "Save it again, or make a report from it.")
+	var list core.List[core.ReportTemplate]
+	v.json("GET", "/api/v1/report-templates", "", &list)
+	i := slices.IndexFunc(list.Items, func(x core.ReportTemplate) bool { return x.Name == "What we look at" })
+	if i < 0 {
+		t.Fatal("the template is not there")
+	}
+	d := list.Items[i].Definition
+	if len(d.Items) != 2 || d.Items[0].Heading != "Why it matters" || d.Items[1].Group != core.ByOwner || d.Items[1].Sort != "due_at" || d.Items[1].Rows != 20 || d.Items[1].Detail != core.DetailFull || len(d.Picks.Findings) != 3 || d.CoverNote != "For the meeting on Monday." || d.Handling != "TLP:AMBER" || !slices.Equal(d.Formats, []core.ReportFormat{core.FormatPDF, core.FormatDOCX}) {
+		t.Errorf("what was stored: %+v", d)
+	}
+	// What was picked for it stays with the template, also when the basket is empty.
+	v.post("/reports/basket", url.Values{"do": {"clear"}}).has(t, 200, "Nothing is in the basket")
+	again := v.get("/reports/builder?template="+list.Items[i].ID).has(t, 200, "Only what was picked for it before", "3 picks", "Save the template")
+	v.builder(again, "save", url.Values{"title": {"Another title"}}).has(t, 200, "The template What we look at is saved.")
+	v.builder(again, "create", url.Values{"from_basket": {"1"}}).has(t, 400, "Your basket is empty")
+	made.has(t, 200)
+
+	// To plan it takes two steps: the page asks when and to whom.
+	ask := v.builder(v.get("/reports/builder?starter=it_team"), "plan", nil).has(t, 200, "When and to whom", "Save the plan")
+	v.builder(ask, "plan", nil).has(t, 400, "the name of the planned report")
+	v.builder(ask, "plan", url.Values{"pname": {"IT teams"}, "every": {"week"}}).has(t, 200, "The report IT teams is planned.")
+	var plans core.List[core.ReportPlan]
+	v.json("GET", "/api/v1/report-plans", "", &plans)
+	for _, x := range plans.Items {
+		if x.Name == "IT teams" {
+			b := v.get("/reports/new?plan=" + x.ID)
+			if b.Status != 303 {
+				t.Fatalf("a plan of own parts: %d", b.Status)
+			}
+			b = v.get(b.Header.Get("Location")).has(t, 200, "The next run of IT teams uses what you save here", "Save the changes")
+			v.checkPage(b)
+			v.builder(b, "plan", url.Values{"pname": {"IT teams, weekly"}}).has(t, 200, "The changes are saved.", "IT teams, weekly")
+		}
+	}
+
+	// A report of one of the nine types goes on as one of its own.
+	from := strings.TrimPrefix(reportNamed("What to install, and where", "2026-12-25", ""), "/reports/")
+	b := v.get("/reports/builder?report="+from).has(t, 200, "Build a report", "Updates", "Remediation plan")
+	if a := v.builder(b, "create", nil); a.Status != 200 || !strings.Contains(a.text(), "Freeze the data, step 1 of 4") {
+		t.Errorf("a report from another one: %d %.300s", a.Status, a.text())
+	}
+	v.get("/reports/builder?report="+strings.TrimPrefix(reportNamed("Evidence for the last 13 weeks", "2026-12-25", ""), "/reports/")).has(t, 400)
+	v.get("/reports/builder?starter=nonsense").has(t, 400)
+	v.as("l.costa")
+	v.get("/reports/builder").has(t, 403)
+	v.get("/reports/basket").has(t, 403)
+}
+
+func TestReportBasket(t *testing.T) {
+	v := visit(t, demo.Options{}, "j.hale")
+	v.get("/reports/basket").has(t, 200, "Three entries, collected in the lists.", "CVE-2021-23017 on edge-lb-01", "Take out", "Make a report")
+	v.post("/reports/basket", url.Values{"do": {"add update"}, "fix": {fixKey("deb", "debian", "12", "openssh")}}).has(t, 200, "1 entry is new in the report basket.", "Update, debian 12").hasNot(t, "Open the basket")
+	v.post("/reports/basket", url.Values{"do": {"add detection"}, "detection": {"CVE-2021-3156"}, "next": {"/findings"}}).has(t, 200, "1 entry is new in the report basket.", "Open the basket")
+	v.get("/reports/basket").has(t, 200, "Five entries", "Flaw. Looked for on every machine")
+	v.post("/reports/basket", url.Values{"do": {"remove detection"}, "detection": {"CVE-2021-3156"}}).has(t, 200, "1 entry is out of the report basket.", "Four entries")
+	v.post("/reports/basket", url.Values{"do": {"clear"}}).has(t, 200, "The report basket is empty.", "Nothing is in the basket", "Make a report without it")
 }

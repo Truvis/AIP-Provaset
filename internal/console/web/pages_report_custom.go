@@ -9,9 +9,8 @@ import (
 )
 
 // Custom reports, the basket and the pictures for one report. The builder and
-// the page of the basket are to come: their routes say Coming, and
-// docs/CONSOLE_API.md section 12.12 has what they get and send. Everything here
-// works without them.
+// the page of the basket are in pages_report_builder.go, and
+// docs/CONSOLE_API.md section 12.12 has what they get and send.
 
 // customReportRoutes are the addresses of a custom report that need no page of
 // their own.
@@ -66,7 +65,11 @@ func (s *Server) changeBasket(w http.ResponseWriter, r *Request) error {
 		if err != nil {
 			return err
 		}
-		return s.Done(w, r, to, Flash{Lead: count(n, "entry is", "entries are") + " new in the report basket.", Href: "/reports/basket", Link: "Open the basket"})
+		f := Flash{Lead: count(n, "entry is", "entries are") + " new in the report basket."}
+		if to != "/reports/basket" {
+			f.Href, f.Link = "/reports/basket", "Open the basket"
+		}
+		return s.Done(w, r, to, f)
 	case what == "remove" && kind != "":
 		in, err := s.basketInput(r, form, kind)
 		if err != nil {

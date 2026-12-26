@@ -32,7 +32,7 @@ func reportsAndMessages(t *testing.T, c *client, machine, schedule string) {
 	c.page("/reports", "There is no report yet")
 	blank := c.page("/reports/new?type=technical&machine=" + machine)
 	blank.submit("/reports", url.Values{"title": {""}, "zone": {"Moon/Crater"}}, 400, "").has("2 fields need a look: the title and the time zone")
-	draft := blank.submit("/reports", url.Values{"do": {"preview"}}, 200, "").has("What it will contain 1 finding is exposed on 1 of 1 machine.").find(`"(/reports/draft\?[^"]+)"`)
+	draft := blank.submit("/reports", url.Values{"do": {"preview"}}, 200, "").has("What it will hold 1 finding is exposed on 1 of 1 machine.").find(`"(/reports/draft\?[^"]+)"`)
 	if a := c.send("GET", draft, "", nil); a.status != 200 || !strings.Contains(string(a.body), "web-01") {
 		t.Errorf("the draft: %d %s", a.status, a.main())
 	}
@@ -49,7 +49,7 @@ func reportsAndMessages(t *testing.T, c *client, machine, schedule string) {
 		}
 	}
 	c.page("/reports/"+id).submit("/reports/"+id, url.Values{"action": {"keep"}}, 303, "/reports/"+id)
-	c.page("/reports", "This report is kept without end", "1 report the newest first")
+	c.page("/reports", "1 report the newest first")
 	c.want("/api/v1/reports")
 	one := text(c.call("POST", "/api/v1/reports", map[string]any{"type": "executive", "title": "Summary", "formats": []string{"html"}}, 201), "reports.0.id")
 	ready(one)
@@ -105,7 +105,7 @@ func reportsAndMessages(t *testing.T, c *client, machine, schedule string) {
 	monthly := c.page("/reports/new?type=executive").submit("/reports", url.Values{"when": {"plan"}, "every": {"month"}, "mday": {"1"}, "time": {"07:00"}, "pname": {"Every month"}, "period": {"month"}, "format": {"html"}}, 303, "/reports/plans/"+anID)
 	to := "/reports/plans/" + monthly.id()
 	monthly.follow("The report Every month is planned", "1 January")
-	c.page("/reports/plans", "2 of 2 are on")
+	c.page("/reports/plans", "Two of 2 are on")
 	c.page(to).submit(to, url.Values{"do": {"off"}}, 303, to)
 	c.page(to, "Switch on").submit(to, url.Values{"do": {"on"}}, 303, to)
 	c.page(c.page(to).find(`"(/reports/new\?plan=[^"]*)"`)).submit(to, url.Values{"time": {"08:00"}}, 303, to)
@@ -202,7 +202,7 @@ func customReport(t *testing.T, c *client, machine, technical string, ready func
 			t.Errorf("%s: %d %.60q", format, a.status, a.body)
 		}
 	}
-	c.page("/reports/"+id, "Custom report", "Only what we chose", "Going on writing in it")
+	c.page("/reports/"+id, "Own report", "Only what we chose", "Going on writing in it")
 	c.page("/reports?type=custom", "Only what we chose", "1 report")
 
 	// One of the nine types as a Word document, from its page.
@@ -223,7 +223,7 @@ func customReport(t *testing.T, c *client, machine, technical string, ready func
 	c.page("/reports/templates", "Every night", "Copy of Every night", "3 parts")
 	plan := text(c.call("POST", "/api/v1/report-plans", map[string]any{"name": "By a program", "template_id": made, "by_hand": true}, 201), "id")
 	c.want("/api/v1/report-plans/" + plan)
-	c.page("/reports/plans/"+plan, "Custom report", "3 parts")
+	c.page("/reports/plans/"+plan, "Own report", "3 parts")
 	c.call("PATCH", "/api/v1/report-plans/"+plan, map[string]any{"definition": definition}, 200)
 	// The forms of the nine types do not know the parts. They lead to the builder,
 	// whether somebody opens them or sends them.
