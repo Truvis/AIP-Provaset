@@ -8,7 +8,7 @@ Section 0 is for the owner and needs no technical knowledge. Everything after it
 
 A container is a closed box with software of its own. When somebody updates the machine, the software in the box stays old. When somebody repairs the box from the inside, the repair is gone as soon as the box is made again. So containers need a scan of their own, and other advice: not "install this update", but "build the box again, on this newer base".
 
-**Today** Provaset checks the machine and counts the boxes on it. The page says "12 containers run here (Docker), and their software was not checked". Nothing in them is judged.
+**Version 1** of Provaset checks the machine and counts the boxes on it. The page says "12 containers run here (Docker), and their software was not checked". Nothing in them is judged.
 
 ### 0.1 What we do with each kind
 
@@ -38,7 +38,9 @@ A container is a closed box with software of its own. When somebody updates the 
 | First block | Nothing | | |
 | Images | Enter the address of your registry and a key that can only read | Whoever steals the key can download your images | Stage 26 |
 | Inside of containers on one machine | Install one small program, machine by machine. It runs once an hour, takes no orders, has no network and writes one file | It has a strong right, which we close on two sides (section 4.2). If somebody finds a hole in both, that machine is his | Stage 41 |
-| Kubernetes | Let your cluster admin create one role from a file of 20 lines | Whoever steals it can read the description of everything that runs. The password store of the cluster stays closed. **Passwords that somebody wrote straight into such a description are visible to him,** and Kubernetes has no smaller right that hides them | Stage 28 |
+| Kubernetes | Let your cluster admin create one role from a short file that we show | Whoever steals it can read the description of everything that runs. The password store of the cluster stays closed. **Passwords that somebody wrote straight into such a description are visible to him,** and Kubernetes has no smaller right that hides them | Stage 28 |
+
+**For building and testing** we also ask you for: Podman and LXC on the two test machines that you know from the guide (VM 1), a registry with one private image, a test machine with k3s (a small Kubernetes), and a Proxmox. The first block needs only VM 1. Section 15.2 says what for.
 
 **What you should never allow, to us or anybody:** the group `docker`, the socket of Docker, or "a container with full rights on each machine". Many guides ask for it. It is the same as handing over the administrator password. Provaset does not use it even when it is offered, and warns when it finds its own account in that group.
 
@@ -57,7 +59,7 @@ A container is a closed box with software of its own. When somebody updates the 
 
 ### 0.5 What we will not promise
 
-That we see a container that is switched off. That a container which lived for one minute between two scans was noticed. That an image without a finding is safe. That we know the name of the image on a plain Docker machine: without a right that is as strong as the administrator, nobody tells it to us. Section 16 has the whole list.
+That we see a container that is switched off. That a container which lived for one minute between two scans was noticed. That an image without a finding is safe. That we know the name of the image on a plain Docker machine: without a right that opens every key of the machine, nobody tells it to us. Section 16 has the whole list.
 
 ## 1. Marks, words, decisions
 
@@ -92,7 +94,7 @@ The seven kinds of CW 2.1 (place, guest, small machine, service, bundle, own roo
 | K5 | Lines are assets | A line, a guest and a cluster are assets of an own class. So findings, dates, comments, exceptions, tasks and owners need no second life cycle. No page and no report adds classes together (9.1) |
 | K6 | A finding can name a part | Key: asset, check, part. The part is the place for a setting ("container `backup` has full rights") and empty for everything that exists today. Else one exception for the backup container would hide the next one |
 | K7 | Contents once | An image is read once for each digest, and judged once for each content version. Without a digest the package list is the key (2.3) |
-| K8 | Three rights, never joined | Files of containers (`CAP_SYS_PTRACE`), files of the machine (`CAP_DAC_READ_SEARCH`), and the login over SSH are three accounts. No program of ours ever has two of them |
+| K8 | Three rights, never joined | Files of containers (`CAP_SYS_PTRACE`), files of the machine (`CAP_DAC_READ_SEARCH`), and the login over SSH are three programs with three accounts. No program of ours ever has two of these rights |
 | K9 | The reader fences itself in | It sets its own filter of system calls before it reads the first foreign byte. The unit of systemd is the second fence and not the only one (4.2). Reason: the draft in CH 4.2 left a hole that was tried here [M here] |
 | K10 | No socket | No code path outside of the lab knows the socket of an engine, `exec`, `cp`, `nsenter`, `kubectl exec`, or how to start something. Also not when a customer offers it |
 | K11 | A tag is a "perhaps" | Only a digest, or files that were read, can say "affected" or "not affected". A tag alone gives `potential` |
@@ -138,9 +140,9 @@ A place has to survive that its container is made again. The best key that is kn
 | 5 | machine, account, engine, program, package list | Reader | only when nothing else on the machine has the same |
 | 6 | machine, account, engine, program | First step, without a right | only when nothing else on the machine has the same |
 
-**From one scan to the next** [D]: (1) a container with the same number and start time as last time is the same place, whatever the key says. So a place keeps its history when a better key becomes known, for example on the day on which the reader is installed. (2) Same strong key: same place. (3) Same weak key, one on each side: same place. (4) Else it is a new place, and the old one is "not here any more". That is never "repaired".
+**From one scan to the next** [D]: (1) a container with the same number and start time as last time is the same place, whatever the key says. So a place keeps its history when a better key becomes known, for example on the day on which the reader is installed. (2) Same strong key: same place. (3) Same weak key and only one on each side, first no. 5, then no. 6: same place, marked "probably". (4) Else it is a new place, and the old one is "not here any more". That is never "repaired".
 
-Several containers with the same key are copies, and the number of copies is a number at the place. The number of a container is never a key by itself: a container that starts again all night would be a new place each time.
+Several containers with the same key, the same image **and** the same start settings are copies, and the number of copies is a number at the place. Five Java programs from five images share a weak key and are five places. The number of a container is never a key by itself: a container that starts again all night would be a new place each time.
 
 ### 2.3 The key of an image
 
@@ -158,11 +160,11 @@ When a node of a cluster is also read over SSH, both views meet in the number of
 | --- | --- |
 | 1 | Registry and repository, without the tag. When several tags of one repository run for a long time side by side (`traefik:v3.6` and `v3.7`), each is a line. The console proposes that split, a person confirms it |
 | 2 | An image without a name gets one of ours, "Debian 12 with nginx, 151 packages", and a number |
-| 3 | **An image without a name stays in its line when its place stays.** The place `web` ran package list A and now runs B: B is the next build of the same line. Only for places with a strong key. With a weak key a new line begins, because a wrong join would hide a flaw and a wrong split only costs a line |
+| 3 | **An image without a name stays in its line when its place stays.** The place `web` ran package list A and now runs B: B is the next build of the same line. The state of a finding always comes from the builds that run, so a wrong join can not hide a flaw by itself. **What it could hide it with is an exception.** So over a "probably" of 2.2 the history, the dates and the comments go on, and exceptions, owner and publisher's word wait until a person says "yes, the same" |
 | 4 | When a name becomes known, the line without a name goes into the one with it, with its history and its dates. It can be undone, as each join (PLATFORMS 2.1) |
 | 5 | **A copy in a second registry is the same image and a second address of the line**, not a second line |
 
-Proof for 2.2 to 2.4: 10,000 invented histories with known truth (nightly builds, renamed services, two engines, the reader installed in the middle, two containers that swap their names). No wrong join, and no finding that opens or closes by a build alone (stage 40).
+Proof for 2.2 to 2.4: 10,000 invented histories with known truth (nightly builds, renamed services, two engines, the reader installed in the middle, two containers that swap their names). No wrong join over a strong key, no exception that reaches another image, and no finding that opens or closes by a build alone (stage 40).
 
 ### 2.5 Own machine or place
 
@@ -256,10 +258,10 @@ So the fence is not a list of forbidden calls. **It is a list of allowed ones** 
 
 | Fence | What |
 | --- | --- |
-| 1. In the program, before the first foreign byte | `PR_SET_NO_NEW_PRIVS`, then a seccomp filter that allows only what reading needs. `openat` only with the flags for reading (the filter sees them as a number). `write` for the one result file that is open already, and for standard error. **Refused, among all others:** `ptrace`, `pidfd_getfd`, `process_vm_*`, `process_madvise`, `kcmp`, `openat2` (its flags stand behind a pointer, a filter cannot see them), `socket`, `connect`, `execve`, `unlink*`, `rename*`, `chmod*`, `mount`, `setns`. A call that is not on the list ends the program |
+| 1. In the program, before the first foreign byte | `PR_SET_NO_NEW_PRIVS`, then a seccomp filter for all its threads that allows only what reading needs. `openat` only with the flags for reading (the filter sees them as a number). `write` for the one result file that is open already, and for standard error. **Refused, among all others:** `ptrace`, `pidfd_getfd`, `process_vm_*`, `process_madvise`, `kcmp`, `openat2` (its flags stand behind a pointer, a filter cannot see them), `socket`, `connect`, `execve`, `unlink*`, `rename*`, `chmod*`, `mount`, `setns`. These answer "not permitted". Any other call that is not on the list ends the program. **It proves its own fence at each start:** it makes the refused calls with arguments that can do nothing (process 0, file -1) and stops at any answer but "not permitted". The result stands in its document |
 | 2. The unit of systemd | Below. It holds before the program does anything |
 | 3. No input | No argument, no standard input, no configuration file, no name from outside. The environment is emptied. Starting it twice does nothing |
-| 4. Own account | `provaset-reader`, no shell, no group, not root. So `environ` (0400), `mem` (0600) and `/etc/shadow` stay closed even when fence 1 fails [M] |
+| 4. Own account | `provaset-reader`, no shell, not root, no group but `provaset`. So `environ` (0400), `mem` (0600) and `/etc/shadow` stay closed even when fence 1 fails [M]. **Alone it is not enough:** with the right and without the filter an attacker takes open files of root, or a whole process |
 | 5. Hostile files | Every byte comes from somebody who may own the container. Limits of section 6, parsers that are fuzzed as today, and links only through our own walk (`os.Root` opens part by part with `openat`, so it works without `openat2`) |
 
 Why writing has to be closed as well: `/proc/<pid>/root` shows the file system of the container with its own mount options. `ProtectSystem=strict` holds for the mounts of our unit and not for those [A]. A directory that everybody may write to would be open.
@@ -306,11 +308,17 @@ RandomizedDelaySec=10min
 | Way to give the right | For | Note |
 | --- | --- | --- |
 | **A. Unit and timer** | Machines with systemd | Recommended. Nobody starts it but the system |
-| **B. Capability on the file**, `root:provaset` 0750, `cap_sys_ptrace=ep` | Alpine and others without systemd | The SSH account starts it. So it chooses the environment and the limits of the process: only fence 1, 3, 4 and 5 are left. Offered with that sentence |
-| **C. sudo** | | **Not offered** [D, stricter than CH 4.2]. It breaks the rule "never sudo" of SCAN_CONTROL 6.3, and B does the same without it |
+| **B. A line in root's cron**, below | Alpine and others without systemd | Fence 2 is missing, the others hold. New against CH 4.2: the program keeps an account of its own and nobody but the system starts it |
+| **C. Capability on the file**, `root:provaset` 0750, `cap_sys_ptrace=ep` | Where A and B are not possible | **The SSH account starts it, so it runs as this account** and with an environment and limits that somebody else chose. Fences 2 and 4 are missing, and K8 holds only in part. Offered with that sentence |
+| **D. sudo** | | **Not offered** [D, stricter than CH 4.2]. It breaks the rule "never sudo" of SCAN_CONTROL 6.3, and B and C do the same without it |
 | **On Kubernetes nodes** | | Not offered. A DaemonSet with this right would be our program with a strong right on every node, brought by a registry. W4 and W1 see the same from outside |
 
-**Install, check, remove.** One script that a person can read, `scripts/linux/provaset-reader.sh install|check|remove`, without a download: the program lies beside it, and the script prints its sha256 and compares it with the one that the console shows. `check` proves on the machine that each fence holds: it starts the program with a switch that exists only in a test build, and shows "refused" for the calls of fence 1. The console never installs anything.
+```
+# B. /etc/cron.d/provaset-reader. setpriv is a part of util-linux. The line was tried with another program in the place of ours [M here]
+17 * * * *  root  setpriv --reuid=provaset-reader --regid=provaset --clear-groups --inh-caps=+sys_ptrace --ambient-caps=+sys_ptrace --bounding-set=-all,+sys_ptrace --no-new-privs /usr/libexec/provaset-reader
+```
+
+**Install, check, remove.** One script that a person can read, `scripts/linux/provaset-reader.sh install|check|remove`, without a download: the program lies beside it, and the script prints its sha256 and compares it with the one that the console shows. `check` shows owner, mode and sum of the files, the state of the timer, and what the program itself has proven at its last start. The console never installs anything.
 
 **The file.** `/run/provaset/containers.json`, at most 16 MB, strict schema, with a rising number, the time, the start of the machine, the version of the reader and its limits that were reached. The scan reads it with the commands it has. Older than `time.max_age` or written before the last start of the machine: "not checked", with its age.
 
@@ -361,7 +369,7 @@ Every page that asks for a right has the same four lines: what it opens, what st
 
 ### 5.1 Commands over SSH (W0)
 
-Nothing else is added to the table in `internal/collect`. All of them exist today but no. 7 and 8. "Each" is one representative process of a container, the one that has number 1 inside, else the oldest.
+Nothing else is added to the table in `internal/collect`. `ps` and `head` are what a scan uses today. New are the programs of no. 6, `getent`, and the files `uid_map`, `net/tcp` and `attr/current` of other processes. "Each" is one representative process of a container, the one that has number 1 inside, else the oldest.
 
 | # | Command | For | How many in one |
 | --- | --- | --- | --- |
@@ -419,13 +427,13 @@ One container in the document. Names of settings are the same for a machine and 
  "program_on_mount": "", "unknown": [{"path": "start.protection", "reason": "this kernel has neither AppArmor nor SELinux"}]}
 ```
 
-| Rule | |
-| --- | --- |
-| `program` is what process 1 calls itself. A container can choose it. It is shown as said, cleaned and shortened, and decides nothing but the weak key | |
-| `host_paths` holds classes (`/`, `/etc`, `/root`, `/var/run`, `/var/lib/docker`, `/home`, `other`) and the word `writable`. The full path stands only at `fact.values` | |
-| The strongest rights of **all** processes of a container count, because `docker exec --privileged` adds some (CH 8) | |
-| Command lines go through the redaction of `instances` and are kept only for `conmon`, helper processes and process 1 | |
-| `containers.complete` is false with `hidepid`, above 6,000 processes, after a time limit, or when one group could not be read. "Not exposed" then falls back to unknown | |
+**Rules**
+
+- `program` is what process 1 calls itself. A container can choose it. It is shown as said, cleaned and shortened, and decides nothing but the weak key
+- `host_paths` holds classes (`/`, `/etc`, `/root`, `/var/run`, `/var/lib/docker`, `/home`, `other`) and the word `writable`. The full path stands only at `fact.values`
+- The strongest rights of **all** processes of a container count, because `docker exec --privileged` adds some (CH 8)
+- Command lines go through the redaction of `instances` and are kept only for `conmon`, helper processes and process 1
+- `containers.complete` is false with `hidepid`, above 6,000 processes, after a time limit, or when one group could not be read. "Not exposed" then falls back to unknown
 
 ### 5.4 Requests to a registry and to a cluster
 
@@ -479,17 +487,17 @@ container_limits:
     restarts_of_a_list: 1
 ```
 
-| Rule | |
-| --- | --- |
-| A container host is one device: one login, one place in the queue, whatever runs on it | K16 |
-| Container hosts and nodes: level `normal`, one node of a cluster at a time (SCAN_CONTROL 5.2) | |
-| Load and memory pressure that are seen inside of a container are those of its host | |
-| The reader is not part of the scan. It has its own ceiling, set by the unit, and the page shows what it cost: "0.05 s, once an hour" | [M] for 30 containers of 3 images |
-| A run that finds nothing new costs only the first step: package lists with the same inode, size and time of change are taken from its last result | |
-| **Order in a registry:** what runs, then what attackers use, then what is stored. Newest first | |
-| **Said before a plan is saved:** "412 images, 38 GB, about 2 hours" | |
-| Without an account Docker Hub allows 100 pulls in 6 hours (CI C2). With half of it the first reading of 400 public images takes about two days [X]. The page says so and offers: a free account (one day), a mirror of the customer, or only what runs | |
-| The first reading takes 3.4 s for an image on a fast line, 1.6 s of it processor [M, mean of five], so 23 minutes for 400, one after the other [X] | |
+**Rules**
+
+- A container host is one device: one login, one place in the queue, whatever runs on it (K16)
+- Container hosts and nodes: level `normal`, one node of a cluster at a time (SCAN_CONTROL 5.2)
+- Load and memory pressure that are seen inside of a container are those of its host
+- The reader is not part of the scan. It has its own ceiling, set by the unit, and the page shows what it cost: "0.05 s, once an hour" ([M] for 30 containers of 3 images)
+- A run that finds nothing new costs only the first step: package lists with the same inode, size and time of change are taken from its last result
+- **Order in a registry:** what runs, then what attackers use, then what is stored. Newest first
+- **Said before a plan is saved:** "412 images, 38 GB, about 2 hours"
+- Without an account Docker Hub allows 100 pulls in 6 hours (CI C2). With half of it the first reading of 400 public images takes about two days [X]. The page says so and offers: a free account (one day), a mirror of the customer, or only what runs
+- The first reading takes 3.4 s for an image on a fast line, 1.6 s of it processor [M, mean of five], so 23 minutes for 400, one after the other [X]
 
 ## 7. Ladders and situations
 
@@ -752,7 +760,7 @@ nas-1  >  Containers                                   Docker 29.10.2, container
   Runs in      Image                          Ports      Flaws          Start                   Read
   web   x10    shop/web, 19 December          8080       4, 2 to do     as usual                inside
   cache x10    Debian 12 with redis           -          6, 0 to do     as usual                inside
-  jobs  x10    not known                      -          not known      runs as root outside    not read: on a volume
+  jobs  x10    not known                      -          not known      network of the machine  not read: on a volume
 ```
 
 ### 10.4 Pages that change
@@ -826,12 +834,12 @@ For DETECTION_ENGINE 4. A flaw in a package of an image needs **no new shape**: 
 | `product-file` | Path, form, ranges: the step `files` of ATTACKED_FIRST, now also for `image:` | As there | as there | The images of the maker, old and new, by digest: the cheapest laboratory (CI 11) |
 | `cluster-object` | Fields of an object of the cluster | The list was whole | T3, T1 with a cluster | Recorded lists, then k3s |
 
-| Rule for the engine that makes checks | |
-| --- | --- |
-| A new class of counterexamples, `not-this-process`: the program that was read is not the one that runs, because it is in a container, below a mount, or in another build of the same line. Every check with a condition is tried against it (it is how CVE-2026-42945 was nearly wrong, CH 11) | |
-| **`proc` may not be used for "not exposed"** until stage 35 is merged. The lint refuses it | |
-| States for `container-start` are built with the prefix and limits of the lab, `--privileged` only on the machine of the lab and never on a shared one | |
-| A dossier for a check of the group `policy` quotes the maker's sentence and says for whom the setting is needed on purpose (backup, monitoring, network) | |
+**Rules for the engine that makes checks**
+
+- A new class of counterexamples, `not-this-process`: the program that was read is not the one that runs, because it is in a container, below a mount, or in another build of the same line. Every check with a condition is tried against it (it is how CVE-2026-42945 was nearly wrong, CH 11)
+- **`proc` may not be used for "not exposed"** until stage 35 is merged. The lint refuses it
+- States for `container-start` are built with the prefix and limits of the lab, `--privileged` only on the machine of the lab and never on a shared one
+- A dossier for a check of the group `policy` quotes the maker's sentence and says for whom the setting is needed on purpose (backup, monitoring, network)
 
 ## 13. Settings that are checked
 
@@ -1006,7 +1014,7 @@ CW 0 found 18 between the files. The numbers 1 to 18 are its lines, the rest cam
 | 20 | Type of a finding about a setting | CH 8: `configuration`. CI 9.6: `policy` | `policy` | `content/taxonomy.yaml` says of `configuration`: "The installed version is affected, and a setting ... decides". Here no version is involved |
 | 21 | Weight of the engine's socket and port | CH 8: high. CI 9.6: critical | Socket in a container: high. Port open to the network: critical | The first needs somebody inside of the container, the second needs nobody |
 | 22 | Which calls the reader may not make | CH 4.2: three are filtered | A list of allowed calls, set by the program itself (4.2) | `pidfd_getfd` was missing and gave a file of root [M here] |
-| 23 | sudo as a third way | CH 4.2: for customers who forbid the others | Not offered | "Never sudo" is a promise on the page, and way B does the same |
+| 23 | Ways to give the right | CH 4.2: timer, capability on the file, sudo | Timer, line in root's cron, capability on the file. No sudo | With the cron line the program keeps its own account also without systemd. "Never sudo" is a promise on the page |
 | 24 | Libraries: flaw or perhaps? | PLATFORMS 2.7: `potential`. CI 1 counts them as flaws | Main program of the image: as a package. The rest: `potential` | What the image starts does run. For the rest nobody knows |
 | 25 | How many kinds does the role read? | CI 0 says seven. Its list has nine | Nine | Counted |
 | 26 | What a stolen key of a cluster shows | CI 9.1: "no secrets" | True for the object Secret. Variables written into a pod are readable, and the owner is told so | Kept from the store is not the same as closed to the key |
@@ -1059,6 +1067,7 @@ The one who builds the stage changes the file in the same commit.
 | What | How |
 | --- | --- |
 | Hole in the draft of the reader | A process of root, started for this test, with one open file of mode 0600. As account 65534 with nothing but `CAP_SYS_PTRACE` (`setpriv --reuid=65534 --regid=65534 --clear-groups --inh-caps=+sys_ptrace --ambient-caps=+sys_ptrace --bounding-set=-all,+sys_ptrace`): `environ`, `mem`, `fd` refused, `pidfd_open` and `pidfd_getfd` gave the file, its contents were read. Without the right: refused |
+| Way B | The same `setpriv` line with `--no-new-privs`: one right, no group, `/proc/<pid>/root` of a process of root listed, `/etc/shadow` refused |
 | The fence | The same with a seccomp filter that the program set itself (`ptrace`, `process_vm_readv`, `process_vm_writev`, `pidfd_getfd` answer "not permitted"): `pidfd_getfd` and `ptrace` refused, 160 names in `/proc/<pid>/root/etc` listed |
 | Size of facts and names | `provaset facts --target rootfs:` on the five images of CI 1, `gzip -9`: 708, 2,651, 513, 1,616 and 2,378 bytes. List of all names: 30, 42, 14, 59 and 75 KB |
 | Situations | The 95 rows behind the 266 of this tree, the count changed to "361 situations: 86 built, 62 in part, 136 open, 75 for platforms that are not built, 2 that nobody can notice", run with the unchanged test of `docs` |
