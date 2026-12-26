@@ -192,4 +192,18 @@ A version row holds for the builds of its release. `docs/SPEC.md` section 5.2 sa
 - **A link is as fresh as the content.** The report can have been corrected since. The page behind the link has the current state, and `as_of` and `read_at` say how old ours is.
 - **A proof can be gone or can be an http address.** Nobody opens them again. One report of 2026-12-25 has no other proof than an http address.
 - **An index with links needs engine 0.4.0**, which is version 2. An older scanner keeps its last content, and that goes stale. So links go into an index only when no scanner of version 1 reads it any more.
-- **The console does not show the links yet**, does not order its list by them and has no switch for them. The JSON report, the table and the catalogue do. Links to reports of an organisation's own do not exist.
+- **The console counts a link as a statement that the flaw is used** and shows CISA and the report side by side. An admin can switch the links off.
+
+### 7.7 What the answers about attacks cannot tell
+
+- **"No report found" is no good news.** Two public lists of one country were read, and the links of TRUV.IS. The list of the EU, EPSS, VulnCheck and Shadowserver are not used, because nobody has the permission yet (`sources/register.yaml`). An attack that these know and CISA does not is missing here.
+- **CISA assesses a flaw once**, mostly on the day after the CVE was published, and seldom looks again. So the day of the assessment stands beside it. Of about 79,000 flaws that the content covers, about 41,000 have an assessment. The others say "Nobody has assessed it".
+- **"Exploit code is public" has two sources**: the assessment, and the tag `exploit` at a reference of the CVE record. A site with exploits that nobody has noted there is not known. Neither says whether the code works.
+- **"Used" says where nothing about where.** No source knows the machine with the finding. The console says so in every message.
+- **The day on a list is not the day of the first attack.** Often it is years later. The console shows both kinds of days and never puts one for the other.
+- **Techniques are from a mapping of 2025 for 419 flaws**, and for a few from ourselves. Most flaws have none.
+- **Hints for logs are few and mostly unread by a person.** Three flaws have a hint of their own. The texts of ATT&CK are general. Whether a machine keeps such a log is not read.
+- **Names of attackers do not appear at all** until a person has read a source and signed the claim.
+- **The CLI scanner reads the same lists.** It does not read our own claims about a use: `provaset scan` calls a flaw used when CISA lists it or a report of TRUV.IS proves it.
+- **Data that gets old is not refreshed by itself.** The content has to be released again. After 14 days without it every flaw that is not on a list is "not known".
+- **The answer for every machine on the page of a CVE rests on the last scan and on the version data of today.** It is quick and has no steps. Where it could be wrong it says "not known".

@@ -68,6 +68,8 @@ An organisation can switch TTI links off, and can add links to reports of its ow
 
 Detection queries of TTI are not imported: the site marks them as drafts, and they are for other systems. No model reads the reports in this step. The rule is code, with the real head lines of today as tests.
 
+In the console an admin can switch the links off (`POST /api/v1/attacks/settings`). They then count for no answer, no notice and no order, and the next scan leaves them out of its report. Nothing at a customer asks the site: the links come with the signed content.
+
 ## 5. What the site could add to make this exact
 
 The head of a report is written for people. Two things in it cannot be decided by code: one `Activity` line speaks for several CVEs at once, with one date and one list of proofs for all of them, and a CVE that was used in a later step stands in a line that begins with "none in the way in". A third thing is worth a correction: the `CVEs` line of TT-20261121-239 says that two CVEs were "used", and its text says "attempted to exploit" about CVE-2026-54121. One more line in the head of each report would settle the first two, one entry per CVE:
@@ -87,3 +89,21 @@ Better still is the same as one file for the whole site, for example `https://tt
 ```
 
 Then a run is one request instead of up to 355, nothing has to be read out of sentences, and what waits for a person today is decided by the author of the report, who knows it best. `lastmod` with a time and not only a day in `sitemap.xml` would save requests until then: today a report that changed yesterday is asked for once more.
+
+## 6. Our own claims about attacks
+
+A public list says that a flaw is used, and seldom how, since when, or where to look for traces. A claim adds one such fact from one source. It is made by a person or by a program that reads, and it is never more than what the source says.
+
+| Step | Who | What |
+| --- | --- | --- |
+| 1. Write | A person or an agent | One file for each CVE, `content/claims/<year>/<id>.yaml`. Kinds: `statements` (somebody saw it used), `looked` (somebody looked and saw nothing), `techniques`, `hints` (what to look for in which log) and `named` (an attacker). Each has the publisher, the https address, the day and the exact words |
+| 2. Prove | Code | `provaforge attacks prove` opens each page, looks for the exact words, and stores the digest of the page and the day. Words that are not there are an error. Only hosts of `content/claims/publishers.yaml` are asked, and never a host of the clean-room list |
+| 3. Read | A person | Opens the source, compares it with the claim and adds `reviewed_by` and `reviewed_on`. For a name of an attacker the person also checks the verb: "researched" is not "exploited" |
+| 4. Compile | Code | `provaforge attacks notes` writes `content/intel/provaset.json`. A statement and a name without step 3 stay behind and are listed. Techniques and hints go along without it, and every page says "No person has read it yet" |
+| 5. Check | CI | `make lint-intel` runs `attacks check`: the compiled file and the claims are the same, without a network. The release does it again |
+
+**A claim says less than it could.** "Attempts" and "success" are different signals (`signal`), and so are the first hand and a repetition (`hand`). Two publishers that name the same source are one: the second stands under `repeated`. A page that was changed later is no proof of the old words, so `prove` runs again before a release.
+
+**State of 26 December 2026.** Three CVEs have a claim: CVE-2023-4911, CVE-2023-46604 and CVE-2024-6387, all from `docs/research/intel.md`, all proved by code. Shipped are three hints and two techniques. **Three statements wait for a person**: Aqua Security about CVE-2023-4911, Arctic Wolf Labs about CVE-2023-46604, and Trend Micro, who looked and saw nothing, about CVE-2024-6387. Until then the console names CISA alone for these.
+
+There is no agent that looks for new claims by itself. The format, the proof and the gate are there for one.

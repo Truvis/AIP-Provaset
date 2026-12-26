@@ -2154,9 +2154,9 @@ A task is one update (or one setting for one flaw) on chosen machines. `Task` ha
 - `Group.Query` is the filter of the page with this group, ready for a link and for a selection: "Make a task" on a group sends it as `filter`.
 - The order is urgency: used by attackers and exposed, exposed, by version, then the number.
 - `Open` nil opens all groups when there are at most 10. About 60 groups of the second level come on one page: 25 in a group that is open alone, 6 in each of ten. `MoreSubs` says how many are missing, and "Show all" is the address with that one group in `open`.
-- "Attacks" knows `exploited` and `not_looked` until the records about attacks are there (section 12.9). It never says "no attacks".
 
 `Groups.Board` has the worst state of each enabled machine: `core.BoardStates` in the order of their weight. A machine that was not checked is `not_checked`, whatever was found on it before: that is no answer for today. `not_exposed` means that a setting keeps a flaw off. `Uncovered` marks a machine whose version data has gaps. Above 1,500 machines `Machines` is empty and the page draws bars from the numbers.
+- "Attacks" has the four answers of section 12.13. It never says "no attacks".
 
 ### 12.6 Start pages
 
@@ -2204,7 +2204,7 @@ A task is one update (or one setting for one flaw) on chosen machines. `Task` ha
 - `OwnReports.For` gives the links of a flaw, its products and the tags of a machine. `Open` are for the flaw or the product and stand on the page. `Folded` are for a tag: put them behind "More" with their number. `Linked.Why` is the reason, and `Old` says that the day for a review has passed.
 - `Handling` is the label of the Traffic Light Protocol. TLP:RED is refused, because a scanner cannot keep a text to named readers. A report asks `LinkedReports.UpTo(highest)` and prints how many it has left out, never their names.
 - Put `rel="noreferrer"` on a link. The console never opens an address itself.
-- The records about attacks are the work of another team. `core.AttackOf` and `AttacksBlock` are the places where they come in: the names of the answers are those of `docs/research/intel.md`.
+- What is known about attacks is section 12.13.
 
 ### 12.10 Decisions where the contract is silent
 
@@ -2320,3 +2320,34 @@ On the basket page the button "Make a report" is a link to `/reports/builder?bas
 ```
 
 `/api/v1/report-templates` and `/api/v1/report-plans` make, change, copy and delete saved and planned reports. `/api/v1/report-basket` works with a session only.
+
+### 12.13 Attacks, one CVE and the threat brief
+
+`docs/research/intel.md` 2 to 4 and `docs/SPEC.md` 7.4 have the rules. The routes stand in `web/routes_attacks.go`: the API is built, the pages are in `comingAttackPages`.
+
+| Address | What it answers |
+| --- | --- |
+| `GET /api/v1/cves/{id}` | `core.CVEPage`: how many machines have it, for how many nobody knows, how many do not have it, each part with its first machines, the fixed version for each system, the whole record about attacks, links, reports of this console, and what changed |
+| `GET /api/v1/cves/{id}/machines`, `.../export` | Every enabled machine with its answer and the reason. `mark`, `answer`, `state`, `read`, `owner`, `q` |
+| `GET /api/v1/cves/{id}/attacks` | `core.AttackRecord` alone, for the page of a finding |
+| `GET /api/v1/attacks` | The lists with their age, the open findings by answer, the last changes, the lists that are not used and why. For "Settings, attack data" |
+| `GET /api/v1/attacks/changes`, `GET` and `POST /api/v1/attacks/settings` | The history, and the switch for links to threat reports (admin) |
+| `POST /cve/{id}/brief` | The button "Make a threat brief" (operator). Fields: `handling`, `tag`, `owner`, `brand`, all optional. It goes to the report |
+| `GET /cve/{id}/export` | The file of the list, for a page |
+
+**The words.** Take them from `core/attack_words.go` and write none of your own: `AttackLabel`, `AttackMeaning`, `AttackRecord.Sentence`, `Need`, `AttackDayWords` for the time line, `AttackHandWords`, `AttackReviewWords`, `AttackRoleWords`, `DayInWords`. `TestAttackWordsAreHonest` refuses "not exploited", "safe" and "no threat" in all of them. The sentence of the start page is `AttacksBlock.Sentence`.
+
+**The four answers** are `exploited`, `exploit_public`, `none_stated` and `not_looked` (`core.Attack`). In lists they are `Finding.Attacks.Answer`, in filters `attacks=`, once for each. `ransomware=true` and `own_report=true` are two more filters. "No report found" is never green, and "not known" stands beside the reason: `AttackRecord.Missing` is `none` (no lists), `old` or `not_named`.
+
+**`AttackRecord`.** `Statements` are who says that it is used, the first hand first. `Repeated` say the same as another one and are not counted: name them in one line. `Looked` saw nothing. `Code` names a site and is no link. `Techniques` and `Hints` can be proposals: show `AttackReviewWords`. `Named` are attackers, and only ones whose source a person has read. `ObservedSince`, `ReportedSince` and `ListedSince` are three different days and never stand for each other. `Read` are all lists that were asked, with `Names` true for those that know the flaw.
+
+**One machine and one flaw** (`CVEMachine`). `Answer` is one of the ten of the page "why not" (`model.WhyAnswer`), `Mark` one of `has`, `has_not`, `not_known`. `State` divides "has it". `/cve/{id}` answers from the store: the finding, the last scan, the installed packages and the version data of today. It has no steps. Link the answer to the page "why not" of the machine for these. A machine is never clear when no scan has compared it: with data that is newer than the last scan the answer is `not_run`, "Check again".
+
+**When an answer changes.** New content comes into use, the console compares, and in one step it writes an `AttackChange`, marks the open findings (an event with the reason `attacks`, a new due date), tells the destinations (`finding.new_known_exploited`, `finding.ransomware`) and who watches the CVE, and puts it into the time line as `attackers`. A second look finds nothing new. Lists that get too old change the answers to "not known" within the hour, and that is no news. A scan that began before new content came takes no mark away.
+
+**The threat brief** is the report type `brief` with the field `cve`. It is in `core.AllReportTypes` and not in `core.ReportTypes`, because the form for the nine types has no place for a CVE. It takes a scope, an owner, a brand and a handling label. Links of the organisation go in up to the label of the report. A report without a label of the protocol takes them up to TLP:GREEN, and says how many are left out. `Report.Outline.Answer` is its first sentence.
+
+**Reports that name a CVE** (`CVEPage.Made`). A finished report notes the CVEs in its lists. Not counted are reports that were made before migration 0005, and evidence packs, whose lists are files.
+
+**Small things for other pages** (`design/PAGES.md` section 10): `GET /api/v1/scans/{id}/times` has the slowest five machines and the median. `Machine.SupportEnds` is the last day with fixes for the release, over or to come. `POST /api/v1/requests/access` sends each owner the list of the machines that cannot be read. `GET /api/v1/about` has version, disk and last backup. A saved view that somebody watches (`Inbox.Watch` on a view) already tells them after a scan that its number is another one.
+

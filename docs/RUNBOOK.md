@@ -224,7 +224,34 @@ The first run asks for every report, one a second, about six minutes for 351 of 
 
 An index with links has schema version 1.3 and asks for engine 0.4.0, which is version 2. A scanner that is older keeps its last content and says that it is too old. So update the scanners first.
 
+**Switching the links off in a console** is a setting of an admin and needs no release.
+
 When a run says that the site was built earlier than the links in use, or that many reports are missing, the site was being rebuilt or restored. Run it again later. `--accept-missing` is for the day on which reports were really taken down.
+
+### 3.7 Lists about attacks
+
+`make content-bundle` brings them along: the catalogue of CISA, its assessments (Vulnrichment), ATT&CK and the mapping of techniques. The two lists of CISA change every day and count for 14 days. When they are older, every console says "not known" for flaws that are not on the list, and says why. So they need a release at least every week, better every day:
+
+```sh
+make content-bundle BUNDLE_ARGS="--only kev --only vulnrichment"   # about a minute, 445 MB to download, nothing of it stays
+less dist/bundles/report.md
+make content-release-dev APPROVED_BY="Your Name" BATCH_REPORT=<the sha256>
+```
+
+**With a release key none of this goes out yet** (section 3.4), and a person approves each batch. A list that is only good for 14 days needs a decision of the owner: a second key that may sign the lists about attacks and nothing else, or a person every day. Until then a customer sees "not known" for most flaws, which is the truth.
+
+Read "Lists about attacks" in `report.md` before you approve. It names every flaw that left a list and every value that went down. CISA takes entries out a few times a year. Many at once mean that a source is broken.
+
+ATT&CK comes out twice a year. The mapping has a new address with each version: `KEV_MAPPING_URL` in `pipeline/provaforge/config.py`.
+
+**A claim of our own** (`docs/INTEL.md` section 6):
+
+```sh
+$EDITOR content/claims/2024/CVE-2024-6387.yaml                    # read the source, then add reviewed_by and reviewed_on
+PYTHONPATH=pipeline python3 -m provaforge.cli attacks prove --content content   # opens the pages of new claims and compares the words, --again for all
+PYTHONPATH=pipeline python3 -m provaforge.cli attacks notes --content content   # writes content/intel/provaset.json
+make lint-intel
+```
 
 ## 4. Rotating a key
 

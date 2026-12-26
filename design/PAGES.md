@@ -175,15 +175,17 @@ All **new**. Sections 12.3 to 12.7 of `docs/CONSOLE_API.md` have the data.
 
 Each of the 82 templates of today is named above. None is left without a place. The 13 addresses in italics do not exist in the route table yet: one CVE, five parts of a machine (findings, log, bundle, activity, why not), the logs, the runs of a detection, its quality, and four pages of the settings (the list, attack data, about, log of the console).
 
-What the drawings promise and the services do not give yet:
+What the drawings promise, and where it is now:
 
-1. The number of events by day and kind (activity).
-2. The layers of a machine: ports, services, settings and packages with the worst finding of each. The facts of the last scan have them, no service puts them together.
-3. The end of support of a release, on the overview of a machine and as a filter.
-4. The time that each machine took, on the page of a scan ("the slowest five").
-5. "Send each owner the list" on the page of the access.
-6. "Tell me when it grows" for a saved view.
-7. The disk and the last backup on the page about the console.
+1. The number of events by day and kind: `ActivityPage.Days`, each with `Kinds`.
+2. The layers of a machine: ports, services, settings and packages with the worst finding of each. **Not there.** The facts of the last scan are stored (`Logs.Facts`), and no service puts them together with the findings.
+3. The end of support of a release: `Machine.SupportEnds` on the overview, `unsupported=true` as a filter. A filter for "ends in the next 90 days" is not there.
+4. The time that each machine took: `GET /api/v1/scans/{id}/times`.
+5. "Send each owner the list": `POST /api/v1/requests/access`.
+6. "Tell me when it grows" for a saved view: watch the view. The message comes after a scan, for a number that grew and for one that shrank.
+7. The disk and the last backup: `GET /api/v1/about`. It knows the backups of `provaset console backup` only.
+
+What the drawings of a finding and of one CVE show and the content does not have: the list of the EU, "Code in Exploit-DB" with a number, a source of Qualys, and the name of an attacker as long as no person has read its source (`docs/CONSOLE_NEXT.md` M14 and M15).
 
 Leave a block out rather than showing it empty.
 
