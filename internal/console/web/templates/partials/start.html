@@ -1,0 +1,62 @@
+{{/* The blocks of the start pages. Each takes what one function of start_blocks.go makes, and is a panel or, for the management, a plain section. */}}
+
+{{/* The answer with its picture: *startLead, with the day of today. */}}
+{{define "start-lead"}}{{$today := index . 1}}{{with index . 0}}<section class="lead{{if .Few}} few{{end}}"><div><p class="ask">{{$today}}</p><h1>{{.Before}}{{template "start-strong" .}}{{with .After}} {{.}}{{end}}</h1><p>{{.Text}}</p></div>{{if .Key}}<figure>{{if .Bar}}{{template "bar" .Bar}}{{else}}<div class="cells" aria-hidden="true">{{template "marks" .Marks}}</div>{{end}}<figcaption>{{template "key" .Key}}</figcaption></figure>{{end}}</section>{{end}}{{end}}
+{{define "start-strong"}}{{if .Strong}}{{if .Before}} {{end}}{{if .Red}}<em>{{.Strong}}</em>{{else}}{{.Strong}}{{end}}{{end}}{{end}}
+
+{{/* The four figures: []startFigure. Each leads to its list. */}}
+{{define "start-figures"}}{{range .}}<a class="stat" href="{{.Href}}"><span class="lab">{{template "icon" (mark "" .Icon "")}}{{.Text}}</span><span class="mid">{{.N}} <small>{{.Of}}</small></span><span class="q">{{.Sub}}</span></a>{{end}}{{end}}
+
+{{define "start-report"}}{{with .}}{{$title := visible .Title 160}}{{with link .URL}}<a href="{{.}}" rel="noreferrer">{{$title}}</a>{{else}}{{$title}}{{end}}{{else}}{{template "none"}}{{end}}{{end}}
+{{define "start-task"}}{{if .Who}}{{.Who}}<small>{{taskstate .Task.State}}</small>{{else if .Task}}<span class="late">Nobody yet</span><small>{{taskstate .Task.State}}</small>{{else}}<span class="late">No task yet</span>{{end}}{{end}}
+
+{{/* Each flaw that attackers use, once, in plain words: *startAttacks. No number of a flaw stands here. */}}
+{{define "start-used-plain"}}<table class="stack"><thead><tr><th scope="col">Flaw</th><th scope="col" class="r">Machines</th>{{if .Days}}<th scope="col">On the list of attacks since</th>{{end}}<th scope="col">Whose machines</th><th scope="col">Works on it</th><th scope="col" class="nw">Date</th><th scope="col">Our report</th></tr></thead><tbody>
+{{range .Rows}}<tr><th scope="row" class="n"><a href="{{.Href}}"><b>{{.Title}}</b></a><small>{{.Package}}{{if .Ransomware}}, used for ransomware{{end}}</small></th><td class="r" data-l="Machines"><b>{{num .Machines}}</b><small>{{.Proof}}</small></td>{{if $.Days}}<td data-l="On the list of attacks since">{{with .Since}}{{.}}{{else}}<span class="q">Not known</span>{{end}}</td>{{end}}<td data-l="Whose machines">{{.Owners}}</td><td data-l="Works on it">{{template "start-task" .}}</td><td class="nw" data-l="Date">{{template "due" .Due}}</td><td data-l="Our report">{{template "start-report" .Report}}</td></tr>
+{{end}}</tbody></table>{{end}}
+
+{{/* The same for the people who look after it. */}}
+{{define "start-used"}}<table class="stack"><thead><tr><th scope="col">Flaw</th><th scope="col" class="r">Machines</th><th scope="col">Whose machines</th><th scope="col">Works on it</th><th scope="col" class="nw">Date</th><th scope="col">Our report</th></tr></thead><tbody>
+{{range .Rows}}<tr><th scope="row" class="n"><a class="cve" href="{{.Href}}">{{.ID}}</a><small>{{.Title}}{{if .Ransomware}}. Used for ransomware{{end}}</small></th><td class="r" data-l="Machines"><b>{{num .Machines}}</b><small>{{.Proof}}</small></td><td data-l="Whose machines">{{.Owners}}</td><td data-l="Works on it">{{template "start-task" .}}</td><td class="nw" data-l="Date">{{template "due" .Due}}</td><td data-l="Our report">{{template "start-report" .Report}}</td></tr>
+{{end}}</tbody></table>{{end}}
+
+{{define "start-key"}}<div class="key">{{range .}}<span><i class="k-{{.Class}}" aria-hidden="true"></i>{{.Text}}</span>{{end}}</div>{{end}}
+
+{{/* Who needs help first: []startGroup. The machines stand in the bar, the findings in the sentence. */}}
+{{define "start-help"}}<ul class="help">{{range .}}<li><div class="nm"><a class="host" href="{{.Href}}">{{.Name}}</a><small>{{count .Machines "machine" "machines"}}</small></div><p>{{.Say}}</p>{{with .Bar}}{{template "bar" .}}{{end}}{{if .Nobody}}<a class="btn" href="{{.Owned}}">Name an owner</a>{{else if .Asks}}<form class="act" action="/requests" method="post"><input type="hidden" name="kind" value="date"><input type="hidden" name="owner" value="{{.Ask}}"><input type="hidden" name="next" value="/?view=management"><button class="btn" type="submit">Ask for a date</button></form>{{else}}<a class="btn" href="{{.Href}}">See the findings</a>{{end}}</li>{{end}}</ul>{{end}}
+
+{{/* Dates kept, for the management: *startKept. */}}
+{{define "start-kept"}}<ul class="promise">{{range .Rows}}<li><span><b>{{.Name}}</b>{{with .Sub}}<br><span class="q">{{.}}</span>{{end}}</span>{{template "bar" .Bar}}<span class="r"><b>{{num .Met}} of {{num .All}}</b> in time</span></li>{{end}}</ul>{{end}}
+
+{{/* The same by importance of the machine. */}}
+{{define "start-matrix"}}<table class="stack matrix"><thead><tr><th scope="col">Priority</th>{{range .Importances}}<th scope="col">{{.}}</th>{{end}}<th scope="col">All</th></tr></thead><tbody>
+{{range .Rows}}<tr><th scope="row" class="n"><b>{{.Name}}</b>{{with .Sub}}<small>{{.}}</small>{{end}}</th>{{range .Cells}}<td data-l="{{.Name}}">{{if .All}}<b>{{num .Met}}</b> of {{num .All}}{{template "bar" .Bar}}{{else}}<span class="q">None closed</span>{{end}}</td>{{end}}<td data-l="All"><b>{{num .Met}}</b> of {{num .All}}{{template "bar" .Bar}}</td></tr>
+{{end}}</tbody></table>{{end}}
+
+{{/* What waits for a person: *startDecisions. */}}
+{{define "start-decisions"}}{{if .Rows}}<ul class="l">{{range .Rows}}<li><span class="ic {{.Tone}}">{{template "icon" (mark "" .Icon "")}}</span><div><span class="t">{{if .Href}}<a href="{{.Href}}">{{.Text}}</a>{{else}}{{.Text}}{{end}}</span>{{with .Sub}}<small>{{.}}</small>{{end}}</div>{{with .To}}<span class="e">{{template "button" .}}</span>{{end}}</li>{{end}}</ul>{{else}}<p class="q">{{.None}}</p>{{end}}{{end}}
+
+{{/* Machines without an answer, by cause: *startBlind. */}}
+{{define "start-blind"}}{{if .Rows}}<ul class="hb">{{range .Rows}}<li><div class="t"><span>{{.Cause}}</span><b>{{num .N}}</b></div>{{template "bar" .Bar}}<small class="q">{{.Names}}. {{.Read}}.<br><a href="{{.Next.Href}}">{{.Next.Text}}</a></small></li>{{end}}</ul>{{else}}<p>Each of them was read in its last scan.</p>{{end}}{{end}}
+{{define "start-blind-more"}}{{with .Less}}<p class="q sm">{{.}} <a href="/access#read-less">What could not be read</a></p>{{end}}{{with .Restart}}<p class="q sm">On {{count . "machine" "machines"}} a program runs since before its update. <a href="/machines?restart=true">See what waits for a restart</a></p>{{end}}{{with .Gap}}<p class="q sm">Not covered by the version data in full: {{.}}. <a href="/machines">See the machines</a></p>{{end}}{{end}}
+
+{{/* All machines as a picture: *startBoard. The numbers beside it say the same in words. */}}
+{{define "start-board"}}<section class="field situation" aria-labelledby="sit"><div class="situ"><div class="situ-n"><p class="ask" id="sit">Exposed now, proven</p><p class="big">{{num .N}}</p><p class="q">{{.Say}}</p>
+<ul class="figs">{{range .Figures}}<li><a href="{{.Href}}">{{template "icon" (mark "" .Icon "")}}<b>{{.N}}</b><span>{{.Text}}</span></a></li>{{end}}</ul></div>
+<div><div class="situ-h"><h2>{{if .Bars}}All machines by their worst state{{else}}One mark is one machine{{end}}</h2>{{template "seg" .By}}</div><div class="estate{{if .Few}} few{{end}}">{{range .Groups}}<div><h3><a href="{{.Href}}">{{.Name}}</a><span>{{count .Machines "machine" "machines"}}</span></h3>{{with .Bar}}{{template "bar" .}}{{else}}<div class="cells" aria-hidden="true">{{template "marks" .Marks}}</div>{{end}}<p class="why">{{range $i, $w := .Why}}{{if $i}}, {{end}}<b>{{num .N}}</b> {{.Text}}{{else}}Nothing proven, all checked{{end}}</p></div>{{end}}</div></div></div>{{template "key" .Key}}</section>{{end}}
+
+{{/* Updates by urgency: *startInstall. */}}
+{{define "start-install"}}<table class="stack"><thead><tr><th scope="col">Install</th><th scope="col" class="r">Exposed</th><th scope="col" class="r">Machines</th><th scope="col" class="nw">Earliest date</th></tr></thead><tbody>
+{{range .Rows}}<tr><th scope="row" class="n"><a class="host" href="{{.Href}}">{{.Package}}</a> {{if .Version.Same}}<span class="q">to</span> {{template "ver" .Version}}{{end}}<small>{{.Sub}}</small></th><td class="r" data-l="Exposed">{{template "strong" .Exposed}}</td><td class="r" data-l="Machines">{{num .Machines}}</td><td class="nw" data-l="Earliest date">{{if .KEV}}<svg class="i red" role="img" aria-label="Used in attacks"><use href="#i-flag-on"/></svg> {{end}}{{template "due" .Due}}</td></tr>
+{{end}}</tbody></table>{{end}}
+
+{{/* One update in My work: startJob. The first of a kind has its command, the others lead to it. */}}
+{{define "start-job"}}<article class="job{{if .Small}} small{{end}}{{if .Over}} over{{end}}"><div class="day">{{with .Day}}<b>{{.}}</b>{{end}}{{with .Month}}{{.}}<br>{{end}}{{.Left}}</div><div class="b"><div><h3><a href="{{.Href}}">{{.Package}}</a> {{if .Version.Same}}<span class="q">to</span> {{template "ver" .Version}}{{end}}{{if .KEV}}{{template "chip" (chip "Used in attacks" "flag-on" "used")}}{{end}}</h3><p class="q">{{.Text}}</p></div>
+{{- if not .Small}}{{with .Command}}{{template "cmd" .}}{{end}}{{if .Names}}<div class="names">{{range .Names}}<span class="tag">{{.}}</span>{{end}}{{if .More}}<a class="sm" href="{{.Href}}">and {{num .More}} more</a>{{end}}</div>{{end}}{{end}}
+<div class="{{if .Small}}acts{{else}}foot{{end}}">{{template "start-job-acts" .}}{{if not .Small}}{{if .Who}}<span class="who">{{template "avatar" (worker .Who)}}{{if .Mine}}Yours{{else}}{{.Who}}{{end}}, {{.State}}</span>{{end}}<span class="rs">{{if .Restart}}{{template "i-restart"}}The new kernel runs after a restart{{else}}{{template "i-again"}}Programs run the old code until they start again{{end}}</span>{{end}}</div></div></article>{{end}}
+{{define "start-job-acts"}}{{if .Sends}}<form class="act" action="/tasks/{{.Task.ID}}" method="post"><input type="hidden" name="next" value="/?view=work"><button class="btn s{{if not .Small}} main{{end}}" type="submit" name="state" value="waiting">{{template "i-check"}}I installed it</button>{{if not .Who}}<button class="btn s" type="submit" name="take" value="true">{{template "i-user"}}Take it</button>{{end}}</form>{{else}}<a class="btn s" href="{{.Href}}">{{template "i-fixes"}}The update</a>{{end}}{{end}}
+
+{{/* What is open with a date, when nothing was closed: *startKept. */}}
+{{define "start-open"}}<table class="keep"><thead><tr><th scope="col">Priority</th><th scope="col" class="r">Open with a date</th><th scope="col" class="r">Late</th><th scope="col" class="r">More than 30 days late</th></tr></thead><tbody>{{range .Waiting}}<tr><th scope="row" class="n">{{.Name}}</th><td class="r">{{num .Open}}</td><td class="r">{{template "strong" .Late}}</td><td class="r">{{template "strong" .MonthLate}}</td></tr>{{end}}</tbody></table>{{end}}
+
+{{define "start-months"}}<table class="stack"><thead><tr><th scope="col">Month</th><th scope="col" class="r">Scans</th><th scope="col" class="r">Checked</th><th scope="col" class="r">Not checked</th><th scope="col">Gaps</th></tr></thead><tbody>{{range index . 0}}<tr><th scope="row" class="n">{{.Name}}</th><td class="r" data-l="Scans">{{num .Scans}}</td><td class="r" data-l="Checked">{{num .Checked}}</td><td class="r" data-l="Not checked">{{template "zero" .NotChecked}}{{if .LeftOver}}<small>{{num .LeftOver}} left over</small>{{end}}</td><td data-l="Gaps">{{with .Gap}}{{.}}{{else}}<span class="q">None</span>{{end}}</td></tr>{{end}}</tbody>{{with index . 1}}<tfoot><tr><th scope="row" class="n">12 months</th><td class="r" data-l="Scans">{{num .Scans}}</td><td class="r" data-l="Checked">{{num .Checked}}</td><td class="r" data-l="Not checked">{{num .NotChecked}}</td><td data-l="Gaps">{{count .Gaps "day" "days"}}</td></tr></tfoot>{{end}}</table>{{end}}

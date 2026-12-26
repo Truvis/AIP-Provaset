@@ -381,7 +381,9 @@ func (r *run) answer(ctx context.Context, rd Reader) (*AnswerBlock, error) {
 	for _, m := range machines {
 		switch {
 		case !m.Checked:
-			a.NotChecked++
+			if a.NotChecked++; m.Exposed+m.ExposedUsed > 0 {
+				a.ExposedNotChecked++
+			}
 		case m.Uncovered:
 			a.Uncovered++
 		}
@@ -406,6 +408,11 @@ func (r *run) answer(ctx context.Context, rd Reader) (*AnswerBlock, error) {
 		worst[c.Sub] = max(worst[c.Sub], rank)
 	}
 	a.UsedFlaws, a.UsedMachines = len(names), len(worst)
+	for _, m := range machines {
+		if !m.Checked && worst[m.Machine.ID] > 0 {
+			a.UsedNotChecked++
+		}
+	}
 	for _, w := range worst {
 		switch w {
 		case 3:

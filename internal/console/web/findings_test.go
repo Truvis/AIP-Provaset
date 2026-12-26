@@ -23,7 +23,6 @@ func findingID(flaw, machine string) string { return demo.ID("finding", flaw+"/"
 func samplePages() []string {
 	long := demo.LongName
 	return []string{
-		"/", "/?by=tag", "/?by=owner",
 		"/findings", "/findings?group=machine", "/findings?group=update", "/findings?group=none", "/findings?group=none&sort=due&order=asc",
 		"/findings?panel=1", "/findings?state=resolved&group=none", "/findings?tag=payments&owner=Web", "/findings?q=nothing-has-this-name", "/findings?kev=true&verdict=exposed&state=open",
 		"/findings?columns=verdict&columns=ticket&columns=work&columns=first_seen&columns=checked&columns=severity",
@@ -222,9 +221,9 @@ func TestFilters(t *testing.T) {
 	v.get("/findings/save-filter?owner=Data&kev=true").has(t, 200, "Save this filter", "Used in attacks", "Everybody")
 	v.post("/filters", url.Values{"name": {""}, "query": {"owner=Data&kev=true"}}).has(t, 400, "The filter was not saved. 1 field needs a look: the name.")
 	v.post("/filters", url.Values{"name": {"Data, exploited"}, "query": {"owner=Data&kev=true"}, "overview": {"yes"}}).has(t, 200, "The filter Data, exploited is saved.")
-	v.get("/").has(t, 200, "Data, exploited")
+	v.get("/findings").has(t, 200, "Data, exploited")
 	v.as("l.costa")
-	v.get("/").hasNot(t, "Data, exploited")
+	v.get("/findings").hasNot(t, "Data, exploited")
 }
 
 func TestFindingAPI(t *testing.T) {

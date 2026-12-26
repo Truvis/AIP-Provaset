@@ -6673,6 +6673,8 @@ components:
         - used_undecided
         - machines
         - not_checked
+        - used_not_checked
+        - exposed_not_checked
         - uncovered
         - content_stale
       properties:
@@ -6700,6 +6702,10 @@ components:
         machines:
           type: integer
         not_checked:
+          type: integer
+        used_not_checked:
+          type: integer
+        exposed_not_checked:
           type: integer
         uncovered:
           type: integer

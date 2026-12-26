@@ -38,7 +38,7 @@
 
 {{/* The state of the data: *Frame with a State. */}}
 {{define "state"}}{{$now := .Now}}{{with .State}}<span class="opt">{{template "i-clock"}}<span>{{if .LastScanAt.IsZero}}No scan yet{{else}}Scan {{if eq (day $now .LastScanAt) (day $now $now)}}today{{else}}{{day $now .LastScanAt}}{{end}}, <b>{{clock .LastScanAt}} UTC</b>{{end}}</span></span>
-{{- if .Machines}}{{if .NotChecked}}<a class="warn" href="/#not-checked">{{template "i-no-read"}}<span><b>{{num .NotChecked}}<span class="of"> of {{num .Machines}}</span></b> not checked</span></a>{{else}}<span>{{template "i-check"}}<span>{{if eq .Machines 1}}The machine is checked{{else}}All {{num .Machines}} machines checked{{end}}</span></span>{{end}}{{end}}
+{{- if .Machines}}{{if .NotChecked}}<a class="warn" href="/?view=security#not-checked">{{template "i-no-read"}}<span><b>{{num .NotChecked}}<span class="of"> of {{num .Machines}}</span></b> not checked</span></a>{{else}}<span>{{template "i-check"}}<span>{{if eq .Machines 1}}The machine is checked{{else}}All {{num .Machines}} machines checked{{end}}</span></span>{{end}}{{end}}
 {{- if not .ContentVersion}}<a class="warn" href="/settings/content">{{template "i-detections"}}<span>No content yet</span></a>
 {{- else if .ContentStale}}<a class="warn" href="/settings/content">{{template "i-detections"}}<span>Content <b>{{.ContentVersion}}</b> is {{age $now .ContentAt}} old</span></a>
 {{- else}}<a class="opt" href="/settings/content">{{template "i-detections"}}<span>Content <b>{{.ContentVersion}}</b>, {{age $now .ContentAt}} old</span></a>{{end}}{{end}}{{end}}

@@ -219,6 +219,12 @@ type AnswerBlock struct {
 	UsedUndecided int `json:"used_undecided"`
 	Machines      int `json:"machines"`
 	NotChecked    int `json:"not_checked"`
+	// UsedNotChecked are those of NotChecked that UsedMachines has too, and
+	// ExposedNotChecked those with a finding that was exposed at the last good
+	// scan. A picture of all machines needs them, so that no machine is in it
+	// twice.
+	UsedNotChecked    int `json:"used_not_checked"`
+	ExposedNotChecked int `json:"exposed_not_checked"`
 	// Uncovered counts checked machines of which the version data does not cover
 	// everything. ContentStale is true when the content is old.
 	Uncovered    int  `json:"uncovered"`

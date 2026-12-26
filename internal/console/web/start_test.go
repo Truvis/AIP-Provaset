@@ -3,107 +3,129 @@ package web
 import (
 	"context"
 	"regexp"
-	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"provaset/internal/console/core"
 	"provaset/internal/console/demo"
-	"provaset/internal/model"
 )
 
-func TestOverview(t *testing.T) {
-	v := visit(t, demo.Options{}, "j.hale")
-	v.get("/").has(t, 200, "16 findings are exposed on 14 of 41 machines.", "Start with the 4 that attackers are known to use. 6 machines were not checked, so the real number may be higher.",
-		"4 known exploited", "All 16 updates", "legacy-billing-02", "Compare the two keys", "2 more machines were read less well than before.", "Exposed 13", "Why the number moved in 7 days", "Scan all machines")
-	v.as("l.costa") // a viewer reads everything and is offered no change
-	v.get("/").hasNot(t, "Scan all machines", "New report")
-	visit(t, demo.Options{Size: demo.Large}, "j.hale").get("/").has(t, 200, "54 findings are exposed on 50 of 500 machines.", "3,258 findings by version", "One mark is one machine", "38 of 500 not checked")
-	visit(t, demo.Options{Size: demo.Small}, "j.hale").get("/").has(t, 200, "1 of 3 machines is checked", "Your machines", "The chart starts tomorrow.")
-	visit(t, demo.Options{Size: demo.Empty}, "j.hale").get("/").has(t, 200, "Nothing is known yet. Add the first machine.")
-	visit(t, demo.Options{Stale: true}, "j.hale").get("/").has(t, 200, "The detection content is 9 days old.")
+// startPages are the start pages with every filter and every board.
+func startPages() []string {
+	out := []string{"/", "/?by=tag", "/?view=programme&board=unit", "/?view=management&tag=web", "/?view=work&owner=Data", "/?view=work&tag=build", "/?view=security&owner=nobody-has-this-name", "/?view=audit&tag=web"}
+	for _, v := range core.StartViews() {
+		out = append(out, "/?view="+string(v))
+	}
+	for _, g := range []core.GroupBy{core.ByOwner, core.ByUnit, core.BySystem, core.ByTag} {
+		out = append(out, "/?view=security&board="+string(g))
+	}
+	return out
 }
 
-// TestNamedMachines: the small overview calls a machine by its state. One that
-// has no current answer is never drawn as one without findings, whatever was
-// known before, and neither is one that was compared in part.
-func TestNamedMachines(t *testing.T) {
-	at := time.Date(2026, 12, 24, 3, 0, 0, 0, time.UTC)
-	x := core.PackageMark{Package: "openssh", Verdict: model.VerdictExposed}
-	mark := func(name string, f func(*core.MachineMark)) core.MachineMark {
-		m := core.MachineMark{Machine: core.MachineRef{ID: name, Name: name}, Checked: true, LastGoodScanAt: at}
-		f(&m)
-		return m
+func TestStartPages(t *testing.T) {
+	openForAll(t, startPages(), nil)
+}
+
+func TestStartManagement(t *testing.T) {
+	v := visit(t, demo.Options{}, "m.okafor")
+	page := v.get("/?view=management").has(t, 200, "Friday, 25 December 2026", "Attackers use two of our open flaws. We have them on 4 of 41 machines.", "All of them are proven open to attack.", "On 3 more nobody can tell yet.",
+		"Six of 41 machines were not checked, so the numbers may be higher.", "It does not say that you were attacked.", "Open to attack 4", "Others not checked 5", "16 findings on 14 machines", "+3 since 26 November", "Who needs help first",
+		"No owner", "Nobody is responsible for them.", "Name an owner", "We kept 13 of 19 promises in 90 days", "More open than on 27 November: 13 then, 16 now", "Two risks are carried on purpose", "The next one comes on 28 December")
+	// No number of a flaw, no score and no command stands there.
+	main := page.Body[strings.Index(page.Body, `<main`):]
+	if m := regexp.MustCompile(`>[^<]*(CVE-\d|CVSS|sudo apt)`).FindString(main); m != "" {
+		t.Errorf("the page for the management says %q", m)
 	}
-	marks := []core.MachineMark{
-		mark("clean", func(*core.MachineMark) {}),
-		mark("exposed", func(m *core.MachineMark) { m.Packages = []core.PackageMark{x} }),
-		mark("both", func(m *core.MachineMark) {
-			m.Packages, m.ByVersion = []core.PackageMark{x, {Package: "pam", Verdict: model.VerdictVersionUnknown}, {Package: "xz-utils", Verdict: model.VerdictVersionUnknown}}, 347
-		}),
-		mark("versions", func(m *core.MachineMark) {
-			m.Packages, m.ByVersion = []core.PackageMark{{Package: "pam", Verdict: model.VerdictVersionUnknown}}, 290
-		}),
-		mark("part", func(m *core.MachineMark) { m.Uncovered = true }),
-		mark("off", func(m *core.MachineMark) { m.Checked, m.Packages = false, []core.PackageMark{x} }),
-		mark("quiet", func(m *core.MachineMark) { m.Checked = false }),
-		mark("new", func(m *core.MachineMark) { m.Checked, m.LastGoodScanAt = false, time.Time{} }),
+	visit(t, demo.Options{Size: demo.Large}, "m.okafor").get("/?view=management").has(t, 200, "Attackers use three of our open flaws. We have them on 20 of 500 machines.", "Six of these machines are proven open to attack, 14 run an old version.")
+	visit(t, demo.Options{Size: demo.Small}, "m.okafor").get("/?view=management").has(t, 200, "One open flaw is proven open to attack, on 1 of 3 machines.", "It is not on the CISA list", "The chart starts with the second week")
+	visit(t, demo.Options{Size: demo.Empty}, "m.okafor").get("/").has(t, 200, "Nothing is known yet. Add the first machine.")
+	visit(t, demo.Options{Stale: true}, "m.okafor").get("/?view=management").has(t, 200, "The detection content is 9 days old.", "The detection content is old, so newer flaws are missing here.")
+}
+
+func TestStartProgramme(t *testing.T) {
+	v := visit(t, demo.Options{Size: demo.Large}, "j.hale")
+	v.get("/?view=programme").has(t, 200, "23 exposed findings are late. Six of them for more than 30 days.", "489 more are late by version alone.", "8 tasks are open, 6 are late", "Two of 4 urgent updates have nobody", "git on 14 machines", "No task yet",
+		"In 7 days 48 became 54", "On 18 December 48 findings were exposed, today 54.", "Where late work collects", "Waits for a decision", "18 machines without an owner", "38 of 500 machines were not checked", "The key is not accepted", "Install the key again")
+}
+
+func TestStartSecurity(t *testing.T) {
+	v := visit(t, demo.Options{Size: demo.Large}, "j.hale")
+	a := v.get("/?view=security").has(t, 200, "Exposed now, proven", "findings on 50 of 500 machines, 9 more than on 26 November", "One mark is one machine", "Not checked, 3 exposed before 38", "Three flaws that attackers use are open here", "14 by version",
+		"Four updates close what attackers use", "All 51 updates", "The last 24 hours", "Detection content 42", "Scan all machines")
+	if n := strings.Count(a.Body, `data-tip="`); n < 500 {
+		t.Errorf("the board has %d marks for 500 machines", n)
 	}
-	var o core.Overview
-	for _, name := range []string{"off", "quiet"} {
-		o.Issues = append(o.Issues, core.MachineIssue{Machine: core.MachineRef{ID: name, Name: name}, Trouble: core.TroubleNoAnswer, Port: 22, Step: core.StepDone, LastGoodScanAt: at})
+	v.get("/?view=security&board=system").has(t, 200, "RHEL 9.4")
+	v.get("/?view=security&board=nonsense").has(t, 400, "Machines are grouped by owner, unit, system or tag.")
+	v.get("/?view=nonsense").has(t, 400, "The start pages are")
+	v.get("/?view=security&owner=Data").has(t, 200, "Owner: Data", "58 machines")
+	v.as("l.costa") // a viewer reads everything and is offered no change
+	v.get("/?view=security").hasNot(t, "Scan all machines", "New report")
+	visit(t, demo.Options{Size: demo.Small}, "j.hale").get("/?view=security").has(t, 200, "No flaw on the list of attacks is open here", "Only the list of CISA is read for this answer.", "One update closes open findings")
+}
+
+func TestStartWork(t *testing.T) {
+	v := visit(t, demo.Options{}, "t.nakamura")
+	v.get("/?view=work").has(t, 200, "Payments: two updates until 2 January, none is late", "First, attackers use these", "glibc", "to 2.36-9+deb12u3", "sudo apt-get update && sudo apt-get install --only-upgrade libc6", "payments-ledger-reconciliation-worker-03",
+		"This week", "One window for all of it", "None of them is the kernel.", "Nothing. What you report as installed waits here until a scan has proven it.", "All your machines were checked in the last scan.")
+	v.as("j.hale")
+	v.get("/?view=work").has(t, 200, "Platform: one update, one is late", "0 of 3 proven", "S. Iyer reported it today, 06:05 UTC.", "After that: openssh for Debian 12", "edge-lb-03 and build-runner-07: no answer.", "4 findings, each proven by a scan")
+	v.as("m.okafor") // in no team: no command is made for machines that nobody chose
+	v.get("/?view=work").has(t, 200, "You are in no team yet.", "Choose one").hasNot(t, "--only-upgrade")
+}
+
+func TestStartAudit(t *testing.T) {
+	visit(t, demo.Options{}, "m.okafor").get("/?view=audit").has(t, 200, "1 January to 25 December 2026: 359 scans of 41 machines", "0 + 41 \u2212 0 = 41.", "December 2026", "On 9 days a machine had no scan for more than 8 days.", "12 months", "The policy is version 1 of 14 September 2026, set by M. Okafor.",
+		"Who carries which risk?", "6 findings were closed in 14 days, each by a scan", "1:8.9p1-3ubuntu0.13", "41 changes in 30 days.")
+}
+
+// TestStartLead: the first sentence says what is known, and never more. Nobody
+// reads "nothing is open" without the machines that were not checked.
+func TestStartLead(t *testing.T) {
+	lead := func(a core.AnswerBlock, f core.FiguresBlock) *startLead {
+		b := startBuilder{blocks: map[core.BlockID]core.Block{core.BlockAnswer: {Answer: &a}, core.BlockFigures: {Figures: &f}}}
+		return b.lead()
 	}
-	o.Issues = append(o.Issues, core.MachineIssue{Machine: core.MachineRef{ID: "new", Name: "new"}, Trouble: core.TroubleKeyWaits, Step: core.StepHostKey})
-	got := map[string]namedMachine{}
-	for _, m := range named(core.Principal{}, at.Add(24*time.Hour), o, marks) {
-		got[m.Host.Name] = m
-	}
-	for name, want := range map[string]struct {
-		unchecked, uncovered bool
-		shown, found         string
+	for _, x := range []struct {
+		name string
+		a    core.AnswerBlock
+		f    core.FiguresBlock
+		head string
+		red  bool
+		text string
+		key  string
 	}{
-		"clean":    {false, false, "", "Every check ran, and nothing is open."},
-		"exposed":  {false, false, "exposed", "Found in openssh."},
-		"both":     {false, false, "exposed", "Found in openssh. Version unknown: pam and xz-utils. 347 findings by version."},
-		"versions": {false, false, "exposed_by_version", "290 findings by version. Version unknown: pam."},
-		"part":     {false, true, "", "Nothing is open in what could be compared."},
-		"off":      {true, false, "", "No answer on port 22. From 24 December 2026: openssh exposed."},
-		"quiet":    {true, false, "", "No answer on port 22."},
-		"new":      {true, false, "", "host key"},
+		{"nobody can tell", core.AnswerBlock{Case: core.AnswerAttacked, UsedFlaws: 1, UsedMachines: 2, UsedUndecided: 2, UsedNotChecked: 1, Machines: 5, NotChecked: 2}, core.FiguresBlock{}, "Attackers use one flaw that we may have. Nobody can tell yet on 2 of 5 machines.", false, "Two of 5 machines were not checked", "u2 t2 n1"},
+		{"by version", core.AnswerBlock{Case: core.AnswerAttacked, UsedFlaws: 2, UsedMachines: 3, UsedVersion: 3, Machines: 5}, core.FiguresBlock{}, "Attackers use two of our open flaws. We have them on 3 of 5 machines.", false, "They run old versions. Nothing is proven open to attack.", "va3 t2"},
+		{"exposed", core.AnswerBlock{Case: core.AnswerExposed, Machines: 5, NotChecked: 2, ExposedNotChecked: 1}, core.FiguresBlock{Exposed: core.Figure{Now: 4}, ExposedMachines: 2}, "Four open flaws are proven open to attack, on 2 of 5 machines.", true, "None of them is on the CISA list", "x2 t2 n1"},
+		{"only versions", core.AnswerBlock{Case: core.AnswerByVersion, Machines: 5, Uncovered: 1}, core.FiguresBlock{ByVersion: 1}, "Nothing is proven open to attack, and old versions are installed.", false, "1 flaw comes from the version alone. Nobody has looked whether it can be reached. On 1 more the version data does not cover everything.", "t5"},
+		{"gaps", core.AnswerBlock{Case: core.AnswerGaps, Machines: 5, NotChecked: 5, ContentStale: true}, core.FiguresBlock{}, "Nothing is open where we looked.", false, "Five of 5 machines were not checked, so the numbers may be higher. The detection content is old", "n5"},
+		{"never scanned", core.AnswerBlock{Case: core.AnswerNotScanned, Machines: 1, NotChecked: 1}, core.FiguresBlock{}, "No machine has been checked yet.", false, "So nothing is known about it. That is no good news.", "n1"},
+		{"all checked", core.AnswerBlock{Case: core.AnswerClean, Machines: 5}, core.FiguresBlock{}, "Nothing is open on 5 machines.", false, "All of them were checked, with current data.", "t5"},
 	} {
-		if m := got[name]; m.Unchecked != want.unchecked || m.Uncovered != want.uncovered || m.Shown != want.shown || !strings.Contains(m.Found, want.found) {
-			t.Errorf("%s: %+v", name, m)
+		got := lead(x.a, x.f)
+		head := strings.Join(strings.Fields(got.Before+" "+got.Strong+" "+got.After), " ")
+		var key []string
+		n := 0
+		for _, k := range got.Key {
+			key, n = append(key, k.Class+itoa(k.N)), n+k.N
+		}
+		if head != x.head || got.Red != x.red || !strings.Contains(got.Text, x.text) || strings.Join(key, " ") != x.key || n != x.a.Machines || len(got.Marks) != n {
+			t.Errorf("%s:\n%s\n%s\nred %v, %v, %d marks", x.name, head, got.Text, got.Red, key, len(got.Marks))
 		}
 	}
+	many := lead(core.AnswerBlock{Case: core.AnswerAttacked, UsedFlaws: 1, UsedMachines: 1, UsedProven: 1, Machines: core.MaxMarks + 1}, core.FiguresBlock{})
+	if many.Bar == nil || many.Marks != nil {
+		t.Errorf("more machines than marks need a bar")
+	}
 }
 
-// versionsOverview changes the numbers of the findings by version alone.
-type versionsOverview struct {
-	core.Dashboard
-	updates, closed int
-}
-
-func (d versionsOverview) Overview(ctx context.Context, p core.Principal) (core.Overview, error) {
-	o, err := d.Dashboard.Overview(ctx, p)
-	o.Counts = slices.DeleteFunc(slices.Clone(o.Counts), func(c core.FindingCount) bool { return c.Verdict == core.ExposedByVersion })
-	o.Counts = append(o.Counts, core.FindingCount{Status: core.FindingOpen, Verdict: core.ExposedByVersion, Priority: model.LevelLow, N: 499})
-	o.UpdatesByVersion, o.VersionsWithUpdate = d.updates, d.closed
-	return o, err
-}
-
-// The overview never says that updates close what has no fix.
-func TestOverviewCountsWhatUpdatesClose(t *testing.T) {
-	v := visit(t, demo.Options{}, "j.hale")
-	services := v.s.opts.Services
-	for want, d := range map[string]versionsOverview{
-		"Behind these stand 499 findings by version alone, closed by 3 updates.":         {updates: 3, closed: 499},
-		"Behind these stand 499 findings by version alone. 1 update closes 332 of them.": {updates: 1, closed: 332},
-		"Behind these stand 499 findings by version alone, and no update closes them.":   {},
-	} {
-		d.Dashboard = services.Dashboard
-		v.s.opts.Services.Dashboard = d
-		v.get("/").has(t, 200, want)
+func TestStartWords(t *testing.T) {
+	for got, want := range map[string]string{word(0): "no", word(12): "twelve", word(13): "13", word(1500): "1,500", someOf([]string{"a"}, 2): "a", someOf([]string{"a", "b", "c"}, 2): "a, b and c", someOf([]string{"a", "b", "c", "d"}, 2): "a, b and 2 more",
+		calledIn("db-01.example.com"): "db-01", calledIn("10.1.2.3"): "10.1.2.3", calledIn("2001:db8::1"): "2001:db8::1", groupID(core.ByOwner, ""): "g-owner-none", groupID(core.ByOwner, "R & D"): "g-owner-r-d"} {
+		if got != want {
+			t.Errorf("got %q, want %q", got, want)
+		}
 	}
 }
 
@@ -116,12 +138,10 @@ func (m oldMachines) Get(ctx context.Context, p core.Principal, id string) (core
 	return x, err
 }
 
-type oldOverview struct{ core.Dashboard }
-
-func (d oldOverview) Overview(ctx context.Context, p core.Principal) (core.Overview, error) {
-	o, err := d.Dashboard.Overview(ctx, p)
-	o.Machines.WaitForRestart = 2
-	return o, err
+func (m oldMachines) Health(ctx context.Context, p core.Principal) (core.MachineHealth, error) {
+	h, err := m.Machines.Health(ctx, p)
+	h.WaitForRestart = 2
+	return h, err
 }
 
 // A package that has the fix is not all: what runs since before the update has
@@ -137,11 +157,10 @@ func TestAnUpdateThatWaitsForARestart(t *testing.T) {
 	}
 	v.get(m[1]).has(t, 200, "A program that runs since before the update has the old code until it is restarted.")
 	host := regexp.MustCompile(`href="(/machines/[a-z2-7]{26})"`).FindStringSubmatch(v.get("/machines").Body)
+	v.get("/?view=security").hasNot(t, "since before its update")
 	v.s.opts.Services.Machines = oldMachines{services.Machines}
 	v.get(m[1]).has(t, 200, "An update waits for a restart: sshd (ssh.service", "What runs has the old code until then.")
 	v.checkPage(v.get(host[1]).has(t, 200, "An update waits for a restart: sshd (ssh.service"))
-	v.get("/").hasNot(t, "since before its update")
-	v.s.opts.Services.Dashboard = oldOverview{services.Dashboard}
-	v.checkPage(v.get("/").has(t, 200, "On 2 machines a program runs since before its update. See what waits for a restart"))
+	v.checkPage(v.get("/?view=security").has(t, 200, "On 2 machines a program runs since before its update. See what waits for a restart"))
 	v.get("/machines?restart=true").has(t, 200, "Update: Waits for a restart")
 }

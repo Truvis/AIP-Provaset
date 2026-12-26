@@ -14,7 +14,6 @@ import (
 
 	"provaset/internal/console/core"
 	"provaset/internal/console/demo"
-	"provaset/internal/model"
 )
 
 // TestStaticIsTheDesign makes sure that the console looks like the approved
@@ -173,31 +172,6 @@ func TestTrendScale(t *testing.T) {
 		if got := scaleFor(highest); got != want {
 			t.Errorf("the axis for %d ends at %d, want %d", highest, got, want)
 		}
-	}
-}
-
-func TestFleet(t *testing.T) {
-	m := func(name, owner string, checked bool, verdicts ...model.Verdict) core.MachineMark {
-		x := core.MachineMark{Machine: core.MachineRef{ID: name, Name: name}, Owner: owner, Checked: checked}
-		for i, v := range verdicts {
-			x.Packages = append(x.Packages, core.PackageMark{Package: string(rune('a' + i)), Verdict: v})
-		}
-		return x
-	}
-	f := newFleet([]core.MachineMark{m("b", "Web", true, model.VerdictAffectedNotExposed), m("a", "Web", true, model.VerdictExposed), m("c", "", true), m("d", "Web", false, model.VerdictExposed)}, "")
-	var got []string
-	for _, r := range f.Rows {
-		for _, x := range r.Ticks {
-			name, _, _ := strings.Cut(x.Title, "|")
-			got = append(got, r.Name+": "+name+" "+x.Class)
-		}
-	}
-	for _, k := range f.Key {
-		got = append(got, k.Text+" "+itoa(k.N))
-	}
-	want := []string{"Web: a x", "Web: b u", "Web: d n", "No owner: c o", "Exposed 1", "Other open findings 1", "Nothing open 1", "Not checked, 1 exposed before 1"}
-	if !slices.Equal(got, want) {
-		t.Errorf("got  %q\nwant %q", got, want)
 	}
 }
 

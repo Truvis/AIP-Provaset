@@ -91,6 +91,9 @@ func (s *Server) functions() template.FuncMap {
 		"worker":      func(name string) Person { return newPerson(name, false) },
 		"weekdays":    weekDays,
 		"mark":        func(text, icon, kind string) Mark { return Mark{Text: text, Icon: icon, Kind: kind} },
+		"chip":        func(text, icon, kind string) Chip { return Chip{Text: text, Icon: icon, Kind: kind} },
+		"point":       func(icon, text string) Point { return Point{icon, text} }, // for "what", with the title as icon
+		"taskstate":   core.TaskStateLabel,
 		"fingerprint": fingerprintBlocks,
 		"trusted": func(key, by, kind string) Print {
 			return Print{Name: "Trusted host key", Sub: by, Key: fingerprintBlocks(key), Type: core.Visible(kind, 40), Tone: "d"}
