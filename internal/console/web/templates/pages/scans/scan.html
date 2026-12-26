@@ -30,7 +30,7 @@
 {{end}}</tbody></table><div class="p-f">The installed versions, read by this scan and by the one before.{{if .MoreRows}} These are the most urgent ones. <a href="/findings?machine={{.OfMachine}}">All open findings of this machine</a>{{end}}</div></section>{{end}}
 {{- if .NFailed}}{{template "scan-not-checked" .}}{{end}}</div><aside class="aside" aria-label="Facts about the scan">{{template "scan-about" (list . "")}}</aside></div>
 {{- if .Parts}}<div class="gap2"></div>{{template "scan-parts" .}}{{end}}
-{{- else}}{{if .Text}}{{if or (eq .State "cancelled") (eq .State "interrupted")}}<p class="note">{{template "i-alert"}}<span>{{.Text}}{{range .More}}{{if not .Quiet}} {{template "sentence-with" .}}{{end}}{{end}}</span></p><div class="gap2"></div>{{end}}{{end}}
+{{- else}}{{if .Text}}{{if or (eq .State "cancelled") (eq .State "interrupted")}}<p class="note">{{template "i-alert"}}<span>{{if eq .State "interrupted"}}{{.Lead}}. {{end}}{{.Text}}{{range .More}}{{if not .Quiet}} {{template "sentence-with" .}}{{end}}{{end}}</span></p><div class="gap2"></div>{{end}}{{end}}
 {{- if and .Late .More}}{{range .More}}<p class="note">{{template "i-clock"}}<span>{{template "sentence-with" .}}</span></p>{{end}}<div class="gap2"></div>{{end}}
 {{- if .Ticks}}<section class="p"><header class="p-h">{{template "i-machines"}}<h2>{{.TicksHead}}</h2></header>{{template "cells" .Ticks}}<div class="gap2"></div>{{template "key" .Key}}</section><div class="gap2"></div>{{end}}
 {{- if or (eq .State "cancelled") (eq .State "interrupted")}}{{range .More}}{{if .Quiet}}<p class="note fact">{{template "i-check"}}<span>{{template "sentence-with" .}}</span></p><div class="gap2"></div>{{end}}{{end}}{{end}}

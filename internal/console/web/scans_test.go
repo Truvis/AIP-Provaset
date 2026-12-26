@@ -69,8 +69,8 @@ func TestScanResult(t *testing.T) {
 	v.checkPage(v.get(at+"?show=failed").has(t, 200, "38 machines were not checked", "Their findings stay as they were."))
 	v.checkPage(v.get(at+"?show=part").has(t, 200, "17 machines were read in part", "unknown never counts as good", "1 to 17 of 17 machines"))
 	v.get(at+"?show=nothing").has(t, 400)
-	v.get(of(core.ScanCancelled)).has(t, 200, "cancelled by M. Okafor after 4 minutes.", "Nothing changed on the other 489, and none of their findings was closed.", "11 were checked, 489 were not", "Not checked by this scan 488", "Scan the other 489", "has looked at all machines since")
-	v.get(of(core.ScanInterrupted)).has(t, 200, "Interrupted", "A scan is never continued on its own after a restart", "Not checked by this scan")
+	v.get(of(core.ScanCancelled)).has(t, 200, "cancelled by M. Okafor after 4 minutes.", "Nothing changed on the other 489, and none of their findings was closed.", "11 were checked, 489 were not", "Not checked by this scan 488", "Scan the other 489", "has checked them since, except for those that could not be reached.")
+	v.get(of(core.ScanInterrupted)).has(t, 200, "Interrupted", "The console stopped during the scan. 17 of 462 machines were checked before that", "A scan is never continued on its own after a restart", "Not checked by this scan")
 	v.get(of(core.ScanFailed)).has(t, 200, "Failed, no machine was checked", "Nothing was changed, and every finding stayed as it was.", "What to do", "Find out why no content came before. Detection content")
 }
 

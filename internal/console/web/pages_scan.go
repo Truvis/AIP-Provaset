@@ -817,7 +817,7 @@ func (s *Server) scanAnswer(ctx context.Context, r *Request, page *scanPage, fai
 		}
 	case core.ScanInterrupted:
 		page.Icon, page.Tone = Mark{Icon: "alert"}, "u"
-		page.Lead, page.Text = "The console stopped during the scan.", before
+		page.Lead, page.Text = "The console stopped during the scan", before
 		if no > 0 {
 			page.More = append(page.More, sentenceWith{Text: plural(no, "The other one was not touched.", "The other %s were not touched.") + " A scan is never continued on its own after a restart, because nobody would notice that a part of it is older."})
 		}
@@ -947,7 +947,10 @@ func (s *Server) scanAnswer(ctx context.Context, r *Request, page *scanPage, fai
 		}
 		page.Later = later != nil
 		if later != nil && no > 0 {
-			f := sentenceWith{Text: "The scan of " + sinceDay(r.Now, scanStart(*later)) + ", " + scanStart(*later).UTC().Format("15:04") + " UTC, has looked at all machines since.", Href: "/scans/" + later.ID, Link: "Open that scan", Quiet: true}
+			f := sentenceWith{Text: "The scan of " + sinceDay(r.Now, scanStart(*later)) + ", " + scanStart(*later).UTC().Format("15:04") + " UTC, has checked all machines since.", Href: "/scans/" + later.ID, Link: "Open that scan", Quiet: true}
+			if later.MachinesFailed+later.MachinesSkipped > 0 {
+				f.Text = strings.TrimSuffix(f.Text, "has checked all machines since.") + "has checked them since, except for those that could not be reached."
+			}
 			page.More = append(page.More, f)
 		}
 	}
