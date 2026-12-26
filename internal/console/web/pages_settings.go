@@ -243,7 +243,7 @@ type policyDays struct{ Name, Text, Sub string }
 var dueRules = []struct {
 	id, name string
 	level    model.Level // "" is known exploited
-}{{"kev", "Known exploited", ""}, {"critical", "Critical", model.LevelCritical}, {"high", "High", model.LevelHigh}, {"medium", "Medium", model.LevelMedium}, {"low", "Low", model.LevelLow}}
+}{{"kev", "Used in attacks", ""}, {"critical", "Critical", model.LevelCritical}, {"high", "High", model.LevelHigh}, {"medium", "Medium", model.LevelMedium}, {"low", "Low", model.LevelLow}}
 
 var dueMachines = []struct{ id, short, label, suffix string }{
 	{"all", "Every machine", "every machine", ""}, {"imp", "Important", "important machines", ", important machine"}, {"net", "Internet", "reachable from the internet", ", reachable from the internet"}}

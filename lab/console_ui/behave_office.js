@@ -41,15 +41,15 @@ const both = {
     await go({ open: ADMIN, path: "/settings/users/new" });
     await tab.goto(`${base}/demo/old-proof?next=/settings/users/new`);
     await fill(tab, { name: "n.new", dn: "N. New" });
-    await submit(tab, "main .btn-main");
+    await submit(tab, "main .btn.main");
     ok((await main(tab)).includes("Add the user n.new"), "the page says what is about to happen", (await main(tab)).slice(0, 300));
     await fill(tab, { pw: PASSWORD });
-    await submit(tab, "main .btn-main");
+    await submit(tab, "main .btn.main");
     ok((await main(tab)).includes("N. New was added."), "the user is there without typing it again", (await main(tab)).slice(0, 300));
   },
   async "destination: test and send again"({ tab, go, ok }) {
     await go({ open: ADMIN, path: "/settings/notifications" });
-    await submit(tab, "a.main:has-text('Operations chat')");
+    await submit(tab, "th.n a:has-text('Operations chat')");
     await submit(tab, "button:has-text('Send a test message')");
     ok((await main(tab)).includes("The test message arrived."), "the test says how it went", (await main(tab)).slice(0, 300));
   },
@@ -69,7 +69,7 @@ const both = {
     await submit(tab, "button[name=down][value=plan_summary]");
     ok(/^updates,plan_summary/.test(await tab.inputValue("[name=order]")), "a section moves", await tab.inputValue("[name=order]"));
     await tab.fill("[name=title]", "Fixes for this week");
-    await submit(tab, ".form-end .btn-main");
+    await submit(tab, ".go .btn.main");
     ok((await tab.locator("h1").innerText()) === "Fixes for this week", "the report has its page", await tab.locator("h1").innerText());
     for (let i = 0; i < 20 && !(await main(tab)).includes("Download the report"); i++) { await tab.waitForTimeout(200); await tab.reload(); }
     const [file] = await Promise.all([tab.waitForEvent("download"), tab.click("a:has-text('Download the report')")]);
@@ -90,7 +90,7 @@ const both = {
     await tab.check("[name=when][value=plan]");
     await tab.fill("#pname", "Board, every month");
     await tab.selectOption("#every", "month");
-    await submit(tab, ".form-end .btn-main");
+    await submit(tab, ".go .btn.main");
     ok((await main(tab)).includes("The report Board, every month is planned."), "it is planned", (await main(tab)).slice(0, 300));
     await submit(tab, "button:has-text('Run it now')");
     ok((await main(tab)).includes("Being made") || (await main(tab)).includes("being made") || (await main(tab)).includes("waits to be made"), "it runs at once", (await main(tab)).slice(0, 300));
@@ -123,11 +123,11 @@ const tests = {
     ok((await tab.inputValue("[name=title]")) === "My own title", "a title that somebody typed stays");
     ok(!(await main(tab)).includes("Nothing was made yet"), "looking at it reports no mistake");
     await tab.check("[name=when][value=plan]");
-    ok((await tab.locator(".form-end .btn-main").innerText()) === "Plan the report" && await tab.locator("#pname").isVisible(), "the button says what it does");
+    ok((await tab.locator(".go .btn.main").innerText()) === "Plan the report" && await tab.locator("#pname").isVisible(), "the button says what it does");
   },
   async "report: progress without loading again"({ tab, go, ok }) {
     await go({ path: "/reports/new" });
-    await submit(tab, ".form-end .btn-main");
+    await submit(tab, ".go .btn.main");
     ok((await tab.locator("#state[data-poll]").count()) === 1, "the page asks for itself");
     await tab.evaluate(() => { window.stays = true; });
     await tab.waitForFunction(() => !document.querySelector("[data-poll]"), null, { timeout: 60000 });

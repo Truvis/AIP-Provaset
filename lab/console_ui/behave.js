@@ -17,11 +17,13 @@ const tests = {
   async selection({ tab, go, ok }) {
     await go({ path: "/findings" });
     ok(!(await tab.locator(".bulk").isVisible()), "the bar is hidden while nothing is selected");
-    await tab.locator("tbody input[data-group]").first().check();
-    ok((await tab.locator("[data-count]").innerText()) === "5 findings on 5 machines selected", "a group is counted", await tab.locator("[data-count]").innerText());
-    ok(await tab.locator("input[data-all]").evaluate((e) => e.indeterminate), "the box at the top is in between");
-    await tab.locator("[data-clear]").click();
-    ok(!(await tab.locator(".bulk").isVisible()), "clear empties the selection");
+    await tab.locator("input[data-all]").first().check();
+    ok((await tab.locator("[data-count]").innerText()) === "5 findings on 5 machines selected", "the box of a table takes its rows", await tab.locator("[data-count]").innerText());
+    await tab.locator("tbody input[data-item]").first().uncheck();
+    ok(await tab.locator("input[data-all]").first().evaluate((e) => e.indeterminate), "the box at the top is in between");
+    await tab.locator("input[data-all]").first().check();
+    await tab.locator("input[data-all]").first().uncheck();
+    ok(!(await tab.locator(".bulk").isVisible()), "the box empties the selection again");
     await tab.locator("tbody input[data-item]").nth(0).check();
     await submit(tab, "button[name=do][value=owner]");
     await fill(tab, { owner: "Night shift" });
@@ -32,34 +34,46 @@ const tests = {
   },
   async "closed groups"({ tab, go, ok, base }) {
     await go({ open: "size=500&as=j.hale", path: "/findings" });
-    const closed = tab.locator("tr.shut input[data-item]").first(), n = Number(await closed.getAttribute("data-n"));
+    const group = tab.locator("details.grp:not([open])").first();
+    await group.locator("summary").click();
+    const closed = group.locator("input[data-item]"), n = Number(await closed.getAttribute("data-n"));
     await closed.check();
     const said = await tab.locator("[data-count]").innerText();
     ok(said === `${n.toLocaleString("en")} findings selected`, "a closed group counts all of its findings and no machines", said);
-    await tab.locator("tr.shut a.fold").first().click();
-    await tab.waitForLoadState();
+    await submit(tab, "details.grp[open]:not(:first-of-type) .in-f a");
     ok(tab.url().includes("open=") && tab.url().startsWith(base), "a closed group opens with its own address", tab.url());
   },
-  async panel({ tab, go, ok, base }) {
-    await go({ path: "/findings?panel=1" });
+  async drawer({ tab, go, ok, base }) {
+    await go({ path: "/findings" });
+    const row = tab.locator("a[data-open]", { hasText: "bastion-02" }).first(), address = tab.url();
+    await tab.check("[data-beside]");
     let loads = 0; tab.on("load", () => loads++);
-    const row = tab.locator("a[data-open]", { hasText: "bastion-02" }).first();
     await row.click();
-    await tab.locator("[data-panel-body]", { hasText: "bastion-02" }).waitFor();
-    ok(loads === 0, "another finding comes into the panel without a new page");
-    const full = await tab.locator("[data-panel-full]").getAttribute("href");
-    ok((await tab.locator("form[data-panel-check]").getAttribute("action")).endsWith(new URL(full, base).pathname + "/check"), "check again is about the finding in the panel");
+    await tab.locator(".drawer h2").first().waitFor();
+    ok(loads === 0 && tab.url() === address, "a finding opens beside its list");
+    ok((await tab.locator(".drawer").innerText()).includes("bastion-02") && (await tab.locator(".drawer [data-full]").getAttribute("href")).includes("/findings/"), "it is that finding, with a way to its page");
     ok(await row.evaluate((e) => e.closest("tr").classList.contains("here")), "its row is marked");
-    const address = tab.url();
-    await tab.goto(address);
-    ok((await tab.locator("[data-panel-body]").innerText()).includes("bastion-02"), "the address opens the same finding", address);
-    ok((await tab.locator("[data-panel-body] h1").count()) === 0, "the panel has no second heading of the first level");
+    ok(await tab.evaluate(() => document.activeElement.hasAttribute("data-close")), "the focus is in the drawer");
+    ok((await tab.locator(".drawer h1").count()) === 0, "it has no second heading of the first level");
     const ids = await tab.evaluate(() => { const l = [...document.querySelectorAll("[id]")].map((e) => e.id); return l.filter((x, i) => l.indexOf(x) !== i); });
     ok(!ids.length, "no id is there twice", ids);
+    const icons = await tab.evaluate(() => [...document.querySelectorAll(".drawer use")].filter((u) => !document.querySelector(u.getAttribute("href"))).length);
+    ok(icons === 0, "every icon of it has its drawing", icons);
+    const first = await tab.locator(".drawer").innerText();
+    await tab.click("[data-down]");
+    await tab.waitForFunction((was) => document.querySelector(".drawer")?.innerText !== was, first);
+    ok(true, "the next finding comes into it");
+    await tab.keyboard.press("Escape");
+    ok((await tab.locator(".drawer").count()) === 0 && await tab.evaluate(() => document.activeElement.hasAttribute("data-open")), "Escape closes it and gives the focus back");
+    await tab.reload();
+    ok(await tab.isChecked("[data-beside]"), "the browser keeps the choice");
+    await tab.uncheck("[data-beside]");
+    await submit(tab, "a[data-open] >> nth=0");
+    ok(tab.url().startsWith(base + "/findings/"), "without it the page of the finding opens");
   },
   async neighbours({ tab, go, ok }) {
     await go({ path: "/findings?group=none&verdict=exposed&state=open" });
-    await submit(tab, "tbody tr:nth-child(2) a.main");
+    await submit(tab, "tbody tr:nth-child(2) th.n a");
     ok((await tab.locator(".crumb").first().innerText()).includes("2 of 16"), "a finding knows its place in the list", await tab.locator(".crumb").first().innerText());
     const [before] = [tab.url()];
     await Promise.all([tab.waitForEvent("load"), tab.keyboard.press("]")]);
@@ -76,7 +90,7 @@ const tests = {
     await finding("CVE-2024-6387", LONG)(tab, base);
     await reportFixed(tab);
     ok((await main(tab)).includes("Reported fixed"), "the work state is there");
-    ok((await main(tab)).includes("Exposed."), "a report changes no verdict");
+    ok((await main(tab)).includes("Every link holds."), "a report changes no verdict");
     await submit(tab, "form[action$='/check'] button");
     ok((await main(tab)).includes("is being checked now"), "the page says that the machine is being checked", (await main(tab)).slice(0, 200));
     let loads = 0; tab.on("load", () => loads++);
@@ -90,7 +104,7 @@ const tests = {
     await go({});
     await finding("CVE-2024-6387", LONG)(tab, base);
     const address = tab.url();
-    await tab.click("details.edit summary");
+    await tab.click("#change summary");
     await fill(tab, { note: "half a sentence", owner: "Night shift" });
     await tab.goto(base + "/demo/end?next=" + encodeURIComponent(new URL(address).pathname));
     ok(!(await tab.locator("body").getAttribute("data-user")), "the session has ended");
@@ -119,7 +133,7 @@ const tests = {
   async filters({ tab, go, ok, base }) {
     await go({ path: "/findings" });
     await tab.selectOption("select[name=kev]", "true");
-    await submit(tab, ".filters button[type=submit]");
+    await submit(tab, ".fbar > button[type=submit]");
     ok(tab.url() === base + "/findings?kev=true", "the address has only what was set", tab.url());
     await submit(tab, "a.tok");
     ok(tab.url() === base + "/findings", "a filter can be taken off", tab.url());
@@ -130,10 +144,22 @@ const tests = {
     await go({ path: "/" });
     const back = () => tab.evaluate(() => getComputedStyle(document.body).backgroundColor);
     const light = await back();
-    await tab.locator("[data-theme-next]:visible").first().click();
+    await tab.locator(".look summary").click();
+    await Promise.all([tab.waitForResponse((r) => r.url().endsWith("/account/appearance") && r.status() === 204), tab.check(".look input[value=dark]")]);
     const dark = await back();
+    ok(light !== dark, "the choice shows at once", [light, dark]);
     await tab.reload();
-    ok(light !== dark && (await back()) === dark, "the theme is switched and stays", [light, dark, await back()]);
+    ok((await tab.evaluate(() => document.documentElement.dataset.theme)) === "dark" && (await back()) === dark, "the account keeps it", await back());
+    // The server has written it: the page is dark before a script runs, and in another browser too.
+    ok(/<html[^>]*data-theme="dark"/.test(await (await tab.request.get(tab.url())).text()), "the server writes it into the page");
+  },
+  async "look before the sign-in"({ tab, go, ok, base }) {
+    await go({ open: "size=41", path: "/login" });
+    await tab.locator(".look summary").click();
+    await tab.check(".look input[value=spruce]");
+    await tab.reload();
+    ok((await tab.evaluate(() => document.documentElement.dataset.palette)) === "spruce", "this browser keeps it");
+    ok(/<html[^>]*data-palette="spruce"/.test(await (await tab.request.get(base + "/login")).text()), "and the server writes it");
   },
   async copy({ tab, go, ok, base }) {
     await go({});
@@ -144,9 +170,13 @@ const tests = {
   },
   async trend({ tab, go, ok }) {
     await go({ path: "/" });
-    await tab.locator(".plot[tabindex]").first().focus();
-    await tab.keyboard.press("ArrowLeft");
-    ok((await tab.locator(".trend .tip").innerText()).startsWith("24 Dec 2026"), "the arrow keys move through the days", await tab.locator(".trend .tip").innerText());
+    const plot = tab.locator(".chart .plot").first(), box = await plot.boundingBox();
+    await plot.scrollIntoViewIfNeeded();
+    const now = await plot.boundingBox();
+    await tab.mouse.move(now.x + box.width - 3, now.y + 60);
+    ok((await tab.locator("#tip").innerText()).includes("25 Dec"), "a day says its number", await tab.locator("#tip").innerText());
+    await tab.locator("summary", { hasText: "The numbers" }).click();
+    ok((await tab.locator(".scroll table tbody tr").count()) === 30, "every day stands in the table, for the keyboard and a reader");
   },
   async policy({ tab, go, ok, log }) {
     // The rules of the page refuse what an attacker would add, and the harness sees it.
@@ -158,9 +188,9 @@ const tests = {
   },
   async "hostile text"({ tab, go, ok, base }) {
     let asked = 0; tab.on("dialog", (d) => { asked++; d.dismiss(); });
-    for (const path of ["/", "/findings", "/findings?group=machine", "/findings?group=none&panel=1", "/findings/save-filter?owner=Data", "/exceptions/new"]) await go({ open: "size=41&as=j.hale&hostile=1", path });
+    for (const path of ["/", "/findings", "/findings?group=machine", "/findings?group=none", "/findings/save-filter?owner=Data", "/exceptions/new"]) await go({ open: "size=41&as=j.hale&hostile=1", path });
     await finding("CVE-2024-6387", "bastion-02", "state=open")(tab, base);
-    await tab.click("details.edit summary");
+    await tab.click("#change summary");
     ok(!asked && !(await tab.locator("main img").count()) && !(await tab.locator("a[href^=javascript]").count()), "markup and links from machines are text");
     const over = await tab.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     ok(over <= 0, "it does not make the page wider", over);
@@ -168,16 +198,17 @@ const tests = {
   async "small window"({ tab, go, ok }) {
     await tab.setViewportSize({ width: 390, height: 844 });
     await go({ path: "/" });
-    ok(!(await tab.locator(".nav a", { hasText: "Machines" }).first().isVisible()), "the navigation is closed");
-    await tab.locator("summary", { hasText: "Menu" }).click();
-    ok(await tab.locator(".pop a", { hasText: "Fixes" }).isVisible(), "the menu opens");
+    ok(!(await tab.locator(".rail").isVisible()) && await tab.locator(".tabbar a", { hasText: "Machines" }).isVisible(), "the navigation is a bar at the bottom");
+    await tab.locator(".tabbar summary").click();
+    ok(await tab.locator(".tabbar .pop a", { hasText: "Reports" }).isVisible(), "the rest stands behind More");
+    ok(await tab.locator(".to-stop").isVisible(), "the stop is there at every width");
   },
 };
 
 // The same pages without JavaScript.
 const plain = {
   async "no script: every control works"({ tab, go, ok }) {
-    for (const path of ["/", "/findings", "/findings?panel=1", "/findings?group=none", "/exceptions/new", "/findings/selection"]) {
+    for (const path of ["/", "/findings", "/findings?group=none", "/exceptions/new", "/findings/selection"]) {
       await go({ path });
       const dead = await tab.locator("button:visible").evaluateAll((l) => l.filter((b) => !b.form).map((b) => b.outerHTML.slice(0, 90)));
       ok(!dead.length, `${path}: no button without a form is shown`, dead);
@@ -194,24 +225,25 @@ const plain = {
     await submit(tab, "main form button[type=submit]");
     ok((await main(tab)).includes("2 findings"), "a note is added to two findings", (await main(tab)).slice(0, 120));
   },
-  async "no script: panel and groups"({ tab, go, ok }) {
-    await go({ path: "/findings?panel=1" });
-    await submit(tab, "a.main:has-text('bastion-02')");
+  async "no script: groups"({ tab, go, ok }) {
+    await go({ path: "/findings" });
+    await submit(tab, "th.n a:has-text('bastion-02')");
     ok((await main(tab)).includes("bastion-02"), "a finding opens", tab.url());
     await go({ open: "size=500&as=j.hale", path: "/findings" });
-    await submit(tab, "tr.shut a.fold");
+    await tab.locator("details.grp:not([open]) summary").first().click();
+    await submit(tab, "details.grp[open]:not(:first-of-type) .in-f a");
     ok(tab.url().includes("open="), "a closed group opens", tab.url());
   },
   async "no script: check again"({ tab, go, ok, base }) {
     await go({ open: "size=41&as=j.hale&pace=100ms" });
     await finding("CVE-2024-6387", LONG)(tab, base);
-    await tab.click("details.edit summary");
+    await tab.click("#change summary");
     await tab.selectOption("[name=work]", "reported_fixed");
-    await submit(tab, "details.edit button[type=submit]");
+    await submit(tab, "#change button[type=submit]");
     await submit(tab, "form[action$='/check'] button");
     await wait(tab, 800);
     await tab.reload();
-    ok((await main(tab)).includes("Resolved."), "the result is there after the page is loaded again");
+    ok((await main(tab)).includes("Resolved"), "the result is there after the page is loaded again");
   },
 };
 

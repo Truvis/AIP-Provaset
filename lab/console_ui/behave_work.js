@@ -12,7 +12,7 @@ const REVIEW = { open: "size=41&as=r.lindqvist", path: "/review/CVE-2024-6387" }
 const both = {
   async "exception: extend and end"({ tab, go, ok, base }) {
     await go({ path: "/exceptions" });
-    await submit(tab, 'tbody tr:has-text("CVE-2021-3156") a.main');
+    await submit(tab, 'tbody tr:has-text("CVE-2021-3156") th.n a');
     await tab.fill("[name=until]", "2027-03-01");
     await tab.fill("[name=why2]", "The new machine comes in March.");
     await submit(tab, "form[action='/exceptions/extend'] button[type=submit]");
@@ -26,11 +26,11 @@ const both = {
   async "filter: save, use, delete"({ tab, go, ok, base }) {
     await go({ path: "/fixes" });
     await tab.selectOption("[name='is.owner']", { label: "Platform" });
-    await submit(tab, ".filters button[type=submit], form[role=search] button[type=submit]");
+    await submit(tab, ".fbar > button[type=submit]");
     ok(tab.url() === `${base}/fixes?owner=Platform`, "the filter is in the address", tab.url());
     await tab.goto(`${base}/fixes/save-filter?owner=Platform`);
     await tab.fill("[name=name]", "Platform updates");
-    await submit(tab, "main form.confirm button[type=submit]");
+    await submit(tab, "main form.form button[type=submit]");
     ok(tab.url() === `${base}/fixes?owner=Platform`, "saving leads back to the list", tab.url());
     await submit(tab, "a:has-text('Change or delete')");
     await submit(tab, "button:has-text('Delete')");
@@ -49,7 +49,7 @@ const both = {
     await go(REVIEW);
     await submit(tab, "button[value=approve]");
     ok((await main(tab)).includes("14 questions have no answer yet"), "nothing is recorded without answers");
-    for (const id of await tab.$$eval(".ask", (l) => l.map((x) => x.id))) await tab.check(`#${id} input[value=yes]`);
+    for (const id of await tab.$$eval(".qa", (l) => l.map((x) => x.id))) await tab.check(`#${id} input[value=yes]`);
     await submit(tab, "button[value=approve]");
     ok((await main(tab)).includes("CVE-2024-6387 is approved."), "all answers are enough", (await main(tab)).slice(0, 300));
   },
@@ -68,7 +68,7 @@ const tests = {
   ...both,
   async "fix: command and machines"({ tab, go, ok }) {
     await go({ path: "/fixes?platform=debian+12&q=openssh" });
-    await submit(tab, "tbody a.main");
+    await submit(tab, "tbody th.n a");
     await tab.click("[data-copy]");
     const text = await tab.evaluate(() => navigator.clipboard.readText());
     ok(text.startsWith("sudo apt-get update && sudo apt-get install --only-upgrade openssh-client"), "the command is copied", text);
@@ -89,7 +89,7 @@ const tests = {
     await tab.check("#q-memory input[value=no]");
     ok((await count(tab)) === "2 of 14 questions answered, 1 with no", "the bar counts along", await count(tab));
     await tab.click("[data-next]");
-    ok(await tab.evaluate(() => document.activeElement.closest(".ask")?.id === "q-quotes" || document.querySelector("#q-quotes").getBoundingClientRect().top < innerHeight), "the link leads to the next open question");
+    ok(await tab.evaluate(() => document.activeElement.closest(".qa")?.id === "q-quotes" || document.querySelector("#q-quotes").getBoundingClientRect().top < innerHeight), "the link leads to the next open question");
     await tab.reload();
     ok(await tab.isChecked("#q-rows input[value=yes]") || (await count(tab)).startsWith("0"), "after loading again the page and its bar agree", await count(tab));
   },

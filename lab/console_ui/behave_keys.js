@@ -44,7 +44,7 @@ const tests = {
     await until(tab, "Stop everything"); await opens(tab, "Enter");
     // The one page that begins in its field: who opens it has no time.
     const field = await tab.evaluate(stop);
-    ok(field?.name === "Reason" && !field.wrong, "the field has the focus, is marked and in view", field);
+    ok(field?.name === "Why" && !field.wrong, "the field has the focus, is marked and in view", field);
     await press(tab, "Tab");
     const button = await tab.evaluate(stop);
     ok(button?.name === "Stop everything" && !button.wrong, "the button is the next stop", button);
@@ -73,7 +73,7 @@ const tests = {
     await until(tab, "legacy-billing-01"); await opens(tab, "Enter");
     ok((await main(tab)).includes("sudo heap-based buffer overflow"), "a finding opens from the search", tab.url());
     await until(tab, "Accept risk or false alarm"); await opens(tab, "Enter");
-    await until(tab, "Reason"); await tab.keyboard.type("The machine leaves in January.");
+    await until(tab, "Why"); await tab.keyboard.type("The machine leaves in January.");
     await until(tab, "Until"); await tab.keyboard.type("01202027");
     await until(tab, "Make the exception"); await opens(tab, "Enter");
     ok((await main(tab)).includes("Accepted until 20 January 2027"), "the risk is accepted", (await main(tab)).slice(0, 300));
@@ -133,7 +133,7 @@ const tests = {
     await tab.goto(base + "/findings/save-filter?owner=" + encodeURIComponent(EVIL) + "&kev=true"); await tab.fill("[name=name]", WORD); await send("Save the filter");
     await looks("the name of a saved filter"); await tab.goto(base + "/"); await looks("the overview with that filter");
     await tab.goto(base + "/settings/tokens"); await tab.fill("#name", "a" + EVIL.slice(0, 80)); await send("Make the token"); await looks("the name of a token");
-    await tab.goto(base + "/reports/new"); await tab.fill("#title", EVIL); await Promise.all([tab.waitForEvent("load"), tab.click(".form-end .btn-main")]); await looks("the title of a report");
+    await tab.goto(base + "/reports/new"); await tab.fill("#title", EVIL); await Promise.all([tab.waitForEvent("load"), tab.click(".go .btn.main")]); await looks("the title of a report");
     await tab.goto(base + "/reports"); await looks("the list of reports");
     await tab.goto(base + "/schedules/new"); await tab.fill("#name", EVIL); await tab.fill("#zone", EVIL); await send("Create the schedule"); await looks("a schedule that is refused");
     await tab.goto(base + "/settings/audit"); await looks("the audit log with all of it");

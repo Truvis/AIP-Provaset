@@ -72,7 +72,7 @@ var listSection = map[core.ReportType]string{
 
 // columnText is the name of a column of a list for people.
 func columnText(name string) string {
-	if t := map[string]string{"kev": "Known exploited", "as_of": "State of", "report_id": "Report", "machine_id": "Id of the machine", "detection_id": "CVE id", "detection_ids": "CVE ids", "due_at": "Due", "first_seen_at": "First seen", "last_seen_at": "Last seen",
+	if t := map[string]string{"kev": "Used in attacks", "as_of": "State of", "report_id": "Report", "machine_id": "Id of the machine", "detection_id": "CVE id", "detection_ids": "CVE ids", "due_at": "Due", "first_seen_at": "First seen", "last_seen_at": "Last seen",
 		"opened_at": "Open since", "closed_at": "Closed", "resolved_at": "Closed", "days_open": "Days open", "overdue_days": "Days late", "installed_version": "Installed now", "fixed_version": "Fixed in", "findings_closed": "Closes", "task": "Update",
 		"exposed_by_version": "Exposed by version", "work_state": "Work", "accepted_until": "Accepted until", "access_kind": "Way of access", "facts_not_read": "Not read", "facts_lost": "No longer read"}[name]; t != "" {
 		return t

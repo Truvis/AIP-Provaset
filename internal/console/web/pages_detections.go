@@ -250,7 +250,7 @@ type detectionListPage struct {
 	CanPull         bool
 }
 
-func (detectionListPage) Place() string { return "/detections" }
+func (detectionListPage) Place() string { return "/detections?q=" }
 
 func (s *Server) detectionList(w http.ResponseWriter, r *Request) error {
 	u := with(r.URL.Query(), "cursor", "", "from", "", "limit", "")
@@ -369,7 +369,7 @@ func (s *Server) detectionFilters(ctx context.Context, r *Request, f core.Detect
 		choose(&form, "platform", "platform", "Platform", "Any", platforms, u["platform"]),
 		choose(&form, "checks", "is.checks", "Checks", "Any", []Option{{Value: "settings", Text: "Version and settings"}, {Value: "version", Text: "Version only"}, {Value: "web", Text: "Can read a web address"}}, checks),
 		choose(&form, "severity", "severity", "Severity", "Any", []Option{{Value: "critical", Text: "Critical"}, {Value: "high", Text: "High"}, {Value: "medium", Text: "Medium"}, {Value: "low", Text: "Low"}, {Value: "unknown", Text: "Not rated"}}, u["severity"]),
-		choose(&form, "kev", "kev", "Known exploited", "Any", yesNo, u["kev"]),
+		choose(&form, "kev", "kev", "Used in attacks", "Any", yesNo, u["kev"]),
 		choose(&form, "found", "found", "Found here", "Any", yesNo, u["found"]),
 	}
 	words, err := s.opts.Services.Content.Words(ctx, r.Principal)
@@ -432,7 +432,7 @@ func (s *Server) detectionFilters(ctx context.Context, r *Request, f core.Detect
 	add("Product", label(words.Products, f.Product), "product")
 	add("How it is decided", label(words.Types, f.Type), "type")
 	add("Effect", label(words.Tags, f.Tag), "tag")
-	add("Known exploited", flag(f.KEV, "Yes", "No"), "kev")
+	add("Used in attacks", flag(f.KEV, "Yes", "No"), "kev")
 	add("Reviewed by a person", flag(f.Reviewed, "Yes", "No"), "reviewed")
 	add("Found here", flag(f.Found, "Yes", "No"), "found")
 	return form, nil

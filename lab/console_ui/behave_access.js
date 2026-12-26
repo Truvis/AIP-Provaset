@@ -22,7 +22,7 @@ const both = {
     await adding("identity")(tab, base);
     await submit(tab, "a:has-text('Finish later')");
     await submit(tab, "main a:has-text('db-replica-03')");
-    await submit(tab, ".head-bar .btn-main");
+    await submit(tab, ".head-bar .btn.main");
     ok((await text(tab)).includes("Compare it with the machine"), "it goes on at the third step", (await text(tab)).slice(0, 300));
   },
   async "machines: import and compare a list"({ tab, go, ok, base }) {
@@ -95,7 +95,7 @@ const both = {
     for (let i = 0; i < 6; i++) await tab.reload();
     ok((await text(tab)).includes("new machines on 192.168.8.0/24"), "it has found some", (await text(tab)).slice(0, 200));
     await submit(tab, '.bulk button[value="add"]');
-    await submit(tab, "main .foot-acts .btn-main");
+    await submit(tab, "main .foot-acts .btn.main");
     ok((await text(tab)).includes("machines were added."), "they are in the list", (await text(tab)).slice(0, 200));
   },
 };
@@ -119,9 +119,9 @@ const tests = {
   async "scan: the page moves on its own"({ tab, go, ok, base }) {
     await go({ open: "size=41&as=j.hale&pace=700ms", path: "/scans" });
     await startAll(tab, base);
-    const done = () => tab.locator('.answer [data-live="done"]').innerText().then(Number);
+    const done = () => tab.locator('.work-on [data-num="done"]').innerText().then(Number);
     const before = await done();
-    await tab.waitForFunction((n) => Number(document.querySelector('.answer [data-live="done"]').textContent) > n, before, { timeout: 12000 });
+    await tab.waitForFunction((n) => Number(document.querySelector('.work-on [data-num="done"]').textContent) > n, before, { timeout: 12000 });
     ok(await done() > before, "the number of machines grows without a new page");
     await tab.waitForSelector('.flash[data-notice="ended"]', { timeout: 20000 });
     ok((await text(tab)).includes("The scan has ended."), "it says when it is over");

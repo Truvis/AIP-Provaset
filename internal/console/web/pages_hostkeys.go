@@ -48,7 +48,7 @@ type hostKeysPage struct {
 	Pager       Pager
 }
 
-func (hostKeysPage) Place() string { return "/access" }
+func (hostKeysPage) Place() string { return "/host-keys" }
 
 func newHostKeyRow(now time.Time, k core.HostKey) hostKeyRow {
 	row := hostKeyRow{HostKey: k, Host: newHost(k.Machine.Name, machineHref(k.Machine.ID)), Name: core.Visible(k.Machine.Name, 0), Value: k.ID + "/" + k.Fingerprint, Address: core.Visible(k.Address, 120),
@@ -178,7 +178,7 @@ type keysComparedPage struct {
 	Button      string
 }
 
-func (keysComparedPage) Place() string { return "/access" }
+func (keysComparedPage) Place() string { return "/host-keys" }
 
 // hostKeysCompare compares every key that waits with a list that somebody
 // pasted. The result is stored with the keys and shown at once.
@@ -273,7 +273,7 @@ type keysConfirmPage struct {
 	From   string
 }
 
-func (keysConfirmPage) Place() string { return "/access" }
+func (keysConfirmPage) Place() string { return "/host-keys" }
 
 // keysApprovedPage is the data of pages/host-keys-approved.html.
 type keysApprovedPage struct {
@@ -282,7 +282,7 @@ type keysApprovedPage struct {
 	Open     []stillOpen
 }
 
-func (keysApprovedPage) Place() string { return "/access" }
+func (keysApprovedPage) Place() string { return "/host-keys" }
 
 type stillOpen struct {
 	Host Host
@@ -585,7 +585,7 @@ type changedKeyPage struct {
 	Result []Print
 }
 
-func (*changedKeyPage) Place() string { return "/access" }
+func (*changedKeyPage) Place() string { return "/host-keys" }
 
 func (s *Server) hostKeyShow(w http.ResponseWriter, r *Request) error {
 	id, err := r.PathID()

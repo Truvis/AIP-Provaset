@@ -385,7 +385,7 @@ func tagFilter(form *FilterForm, tags []core.TagCount, set []string) Field {
 }
 
 func kevFilter(form *FilterForm, set []string) Field {
-	return choose(form, "kev", "kev", "Known exploited", "Any", []Option{{Value: "true", Text: "Yes"}, {Value: "false", Text: "No"}}, set)
+	return choose(form, "kev", "kev", "Used in attacks", "Any", []Option{{Value: "true", Text: "Yes"}, {Value: "false", Text: "No"}}, set)
 }
 
 func dueFilter(form *FilterForm, f core.FindingFilter) Field {

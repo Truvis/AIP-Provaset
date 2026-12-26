@@ -7,8 +7,8 @@ function inPage() {
   const out = [], D = document.documentElement;
   const over = D.scrollWidth - D.clientWidth;
   if (over > 0) out.push(`OVERFLOW the page is ${over}px too wide`);
-  const cut = [...document.querySelectorAll("td,th,.btn,.st,h1,h2,p,dd,dt,.v,.pr,.kev,label,.nav a")]
-    .filter((e) => e.offsetWidth && !e.closest(".vh,.lo,.md,.clip,details:not([open]) > :not(summary)") && !e.querySelector(".clip,.vh,.menu") && getComputedStyle(e).display !== "inline" && e.scrollWidth > e.clientWidth + 2)
+  const cut = [...document.querySelectorAll("td,th,.btn,.chip,h1,h2,p,dd,dt,.v,.lv,.att,label,.rail a,.seg a,.tabs a")]
+    .filter((e) => e.offsetWidth && !e.closest(".sr,.lo,.seg,.tabs,details:not([open]) > :not(summary)") && !e.querySelector(".sr,.menu,.seg") && getComputedStyle(e).display !== "inline" && e.scrollWidth > e.clientWidth + 2)
     .slice(0, 3).map((e) => `${e.tagName}.${e.className}: ${e.textContent.trim().slice(0, 40)}`);
   if (cut.length) out.push("CUT " + cut.join(" | "));
   document.querySelectorAll("details").forEach((d) => { if (!d.classList.contains("menu")) d.open = true; });
@@ -28,7 +28,7 @@ function inPage() {
   const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   while (walk.nextNode()) {
     const n = walk.currentNode, el = n.parentElement;
-    if (!n.textContent.trim() || el.closest(".vh,.skip,[hidden],script,style,template,svg,:disabled")) continue;
+    if (!n.textContent.trim() || el.closest(".sr,.skip,[hidden],script,style,template,svg,:disabled")) continue;
     const st = getComputedStyle(el), r = el.getBoundingClientRect();
     if (!r.width || st.visibility !== "visible") continue;
     let bg = [255, 255, 255, 255];
@@ -39,9 +39,9 @@ function inPage() {
   }
   if (bad.length) out.push("CONTRAST " + bad.slice(0, 3).join(" | "));
 
-  const small = [...document.querySelectorAll("button,input:not([type=hidden]),select,a.btn,.pick,summary,.seg a,.estate a,.pn a,.nav a,.links a")].filter((e) => {
+  const small = [...document.querySelectorAll("button,input:not([type=hidden]),select,a.btn,.pick,summary,.seg a,.tabs a,.pn a,.rail a,.subs a,.facets a")].filter((e) => {
     const r = e.getBoundingClientRect();
-    if (!r.width || e.closest(".vh")) return false;
+    if (!r.width || e.closest(".sr")) return false;
     const q = e.closest("label")?.getBoundingClientRect() || r;
     return Math.max(q.width, r.width) < 23.5 || Math.max(q.height, r.height) < 23.5;
   }).slice(0, 3).map((e) => `${e.tagName}.${e.className} ${e.textContent.trim().slice(0, 30)}`);

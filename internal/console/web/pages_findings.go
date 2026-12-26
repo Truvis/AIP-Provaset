@@ -812,7 +812,7 @@ func (s *Server) findingFilters(ctx context.Context, r *Request, q findingQuery)
 	form.Fields = []Field{
 		choose(&form, "verdict", "verdict", "Verdict", "Any", verdicts, u["verdict"]),
 		choose(&form, "priority", "priority", "Priority", "Any", []Option{option("critical", "Critical"), option("high", "High"), option("medium", "Medium"), option("low", "Low")}, u["priority"]),
-		choose(&form, "kev", "kev", "Known exploited", "Any", yesNo, u["kev"]),
+		choose(&form, "kev", "kev", "Used in attacks", "Any", yesNo, u["kev"]),
 		choose(&form, "owner", "is.owner", "Owner", "Anyone", owned, owner),
 		choose(&form, "tag", "tag", "Tag", "Any", tagged, u["tag"]),
 		choose(&form, "due", "is.due", "Due", "Any time", []Option{option("late", "Late"), option("7", "In 7 days"), option("30", "In 30 days"), option("none", "No due date")}, due),
@@ -871,7 +871,7 @@ func (s *Server) findingTokens(ctx context.Context, r *Request, q findingQuery) 
 	}
 	add("Verdict", texts(f.Verdicts, core.VerdictLabel), "verdict")
 	add("Priority", texts(f.Priorities, func(l model.Level) string { return sentence(string(l)) }), "priority")
-	flag("Known exploited", f.KEV, "Yes", "No", "kev")
+	flag("Used in attacks", f.KEV, "Yes", "No", "kev")
 	owners := slices.Clone(f.Owners)
 	if f.NoOwner {
 		owners = append(owners, "No owner")

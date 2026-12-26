@@ -41,7 +41,7 @@ func (s *Server) stopForm(w http.ResponseWriter, r *Request, status int, form *F
 		return err
 	}
 	form.Name("reason", "reason", "the reason")
-	reason := form.Field(Field{ID: "reason", Label: "Reason", MaxLength: core.MaxStopReason, Focus: true, Hint: "For example: storage alarm. Everybody who opens the console reads it."})
+	reason := form.Field(Field{ID: "reason", Label: "Why", MaxLength: core.MaxStopReason, Focus: true, Autocomplete: "off", Hint: "One word is enough, for example: storage alarm. Everybody who opens the console reads it, and it stands in the audit log."})
 	page, title := stopPage{Form: form, Reason: reason, Stop: stop}, titleOf(form, "Stop everything")
 	ctx, cancel := context.WithTimeout(r.Context(), stopLook)
 	defer cancel()

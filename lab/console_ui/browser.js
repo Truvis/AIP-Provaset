@@ -7,7 +7,7 @@ const fs = require("fs"), os = require("os"), path = require("path");
 const ROOT = path.resolve(__dirname, "..", "..");
 
 function playwright() {
-  for (const name of ["playwright", "/opt/node-tools/node_modules/playwright"]) {
+  for (const name of ["playwright", "/opt/node22/lib/node_modules/playwright", "/opt/node-tools/node_modules/playwright"]) {
     try { return require(name); } catch { /* the next place */ }
   }
   throw new Error("Playwright is not installed. NODE_PATH has to lead to it.");
@@ -45,7 +45,7 @@ async function startConsole() {
 }
 
 /* Serves design/ for the comparison and for pictures beside each other. */
-function serveDesign(dir = process.env.PROVASET_DESIGN || path.join(ROOT, "design", "first")) {
+function serveDesign(dir = process.env.PROVASET_DESIGN || path.join(ROOT, "design")) {
   const types = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".png": "image/png", ".json": "application/json" };
   const server = require("http").createServer((req, res) => {
     const file = path.join(dir, path.normalize(decodeURIComponent(new URL(req.url, "http://x").pathname)));
