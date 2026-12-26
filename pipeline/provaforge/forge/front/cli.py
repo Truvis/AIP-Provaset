@@ -1,4 +1,4 @@
-"""The commands of the front half: python -m provaforge.forge read | build | decide | review | queue | reopen | orders
+"""The commands of the front half: python -m provaforge.forge read | build | decide | review | queue | reopen | widen | orders
 
     read     the two readings, the questions and the form of one flaw. Exit status 3: it waits for an answer
     build    states, the check and its version-only fallback from the form, tried with the scanner
@@ -6,6 +6,7 @@
     review   write the page for a person again
     queue    every flaw of a work directory with its state and a reason
     reopen   what changed behind the checks of a work directory
+    widen    rows for builds between two minor releases of Red Hat, for checks that exist
     orders   what the scanner would have to read, counted over all forms
 
 "read" expects what "provaforge research" and "provaforge rows" wrote.
@@ -20,7 +21,7 @@ import sys
 from pathlib import Path
 
 from ...config import ENV_PROVASET_BIN
-from ...util import PipelineError, read_json, require_cve_id, rfc3339, utc_now, write_json
+from ...util import PipelineError, read_json, require_cve_id, rfc3339, utc_now, write_json, write_text
 from ...workdir import WorkDir
 from . import chain, manuals, orders, published, queue, readers, reopen, review
 
@@ -58,7 +59,8 @@ def _read(args: argparse.Namespace) -> int:
     lists = published.Files(Path(args.lists)) if args.lists else (published.Online(cache, offline=args.offline) if args.other_builds else None)
     try:
         form = chain.run(work, cve, reader, published=lists, scanner=_scanner(args.provaset_bin) if lists else None,
-                       manual=manuals.fetcher(cache, offline=args.offline) if args.manuals else None, record=Path(args.record) if args.record else None)
+                       manual=manuals.fetcher(cache, offline=args.offline) if args.manuals else None,
+                       names_from=manuals.fetcher(cache, offline=args.offline) if args.check_names else None, record=Path(args.record) if args.record else None)
     except chain.Waiting as waiting:
         print(waiting)
         return WAITING
@@ -130,6 +132,30 @@ def _reopen(args: argparse.Namespace) -> int:
     return 1 if count else 0
 
 
+def _widen(args: argparse.Namespace) -> int:
+    """Rows for builds between two minor releases of Red Hat, for checks that exist. Without --write it only says what is missing."""
+    from . import other_builds
+
+    scanner, missing = _scanner(args.provaset_bin), 0
+    for path in map(Path, args.detection):
+        old = read_json(path)
+        new, notes = other_builds.widen(old, published.Files(Path(args.lists)))
+        for note in notes:
+            print(f"{path.stem}: {note}")
+        if new == old:
+            continue
+        missing += 1
+        if args.write:
+            raw = path.read_text(encoding="utf-8")
+            write_text(path, other_builds.inserted(raw, old, new))
+            bad = [line for line in scanner.lint(path) if not line.startswith("warning")] if scanner else []
+            if bad:
+                write_text(path, raw)
+                raise PipelineError(f"{path.stem} stays as it was, the scanner refuses the new one: {bad[0]}")
+            print(f"{path.stem}: {len(new['applicability']['rows']) - len(old['applicability']['rows'])} rows added")
+    return 1 if missing and not args.write else 0
+
+
 def _orders(args: argparse.Namespace) -> int:
     work, forms, exploited = Path(args.work), [], _ids(args.exploited)
     for cve in queue.flaws_in(work):
@@ -165,9 +191,10 @@ def register(commands: argparse._SubParsersAction) -> None:
     read.add_argument("--apart", action="store_true", help="with handoff and --dir: one directory for each reader (a, b, third), so that none finds the answer of another. All flaws can share the --dir")
     read.add_argument("--record", help="keep every answer in this directory, for --way replay")
     read.add_argument("--no-refusal-fallback", action="store_true", help="do not let another model answer what the first one declines")
-    read.add_argument("--other-builds", action="store_true", help="fetch the versions that Debian and Ubuntu published and add ranges for builds of other releases")
+    read.add_argument("--other-builds", action="store_true", help="fetch the versions that Debian and Ubuntu published and the change logs of CentOS Stream, and add ranges for builds of other releases")
     read.add_argument("--lists", help="read these versions from files snapshot-NAME.json and launchpad-NAME-0.json instead")
-    read.add_argument("--manuals", action="store_true", help="fetch the manual of the program when no page states a default, and read once more")
+    read.add_argument("--manuals", action="store_true", help="fetch the manual of the program when no page states a default or names a directive, and read once more")
+    read.add_argument("--check-names", action="store_true", help="look up in the manual whether the program knows the settings that the pages name. Part of --manuals, and alone it asks no reader again")
     read.add_argument("--offline", action="store_true", help="answer every address from the cache of the work directory")
     read.add_argument("--provaset-bin", help=f"the scanner that judges the rows ({ENV_PROVASET_BIN})")
     make = add("build", _build, "make states, the check and its fallback from the form, and try them with the scanner", one=True)
@@ -184,5 +211,10 @@ def register(commands: argparse._SubParsersAction) -> None:
     again = add("reopen", _reopen, "what changed behind the checks", many=True)
     for parser in (listing, again):
         parser.add_argument("--provaset-bin", help=f"the scanner of today. A check that was tried with another one is named ({ENV_PROVASET_BIN})")
+    wide = add("widen", _widen, "rows for builds between two minor releases of Red Hat, for checks that exist")
+    wide.add_argument("detection", nargs="+", help="files of content/detections")
+    wide.add_argument("--lists", required=True, help='directory with the change logs of CentOS Stream ("dates" fetches them)')
+    wide.add_argument("--write", action="store_true", help="add the rows and a test for each. Without it exit status 1 means that some are missing")
+    wide.add_argument("--provaset-bin", help=f"the scanner that reads the result ({ENV_PROVASET_BIN})")
     order = add("orders", _orders, "what the scanner would have to read")
     order.add_argument("--exploited", help="a file with one CVE id in each line, from own reports about attacks")

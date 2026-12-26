@@ -35,8 +35,10 @@ from __future__ import annotations
 
 import copy
 import functools
+import json
 import re
 import tempfile
+import textwrap
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -154,6 +156,55 @@ def second_ranges(rows: list[dict[str, Any]], published: Lists, *, packages: lis
     return out
 
 
+def widen(detection: dict[str, Any], published: Any) -> tuple[dict[str, Any], list[str]]:
+    """A check that exists, with the rows for builds between two minor releases of Red Hat and a test for the ends of each range.
+    Rows that were made here before are replaced. Everything else stays as it is."""
+    out, found = copy.deepcopy(detection), Found()
+    rows = out["applicability"]["rows"]
+    kept = [r for r in rows if not (is_second(r) and r["source"]["name"] == STREAM)]
+    _between_minor_releases(kept, published, detection["id"], found)
+    out["applicability"]["rows"] = _placed(kept, found.rows)
+    pattern = next(t["facts"] for t in out["tests"] if t["expect"]["verdict"] == "exposed")
+    out["tests"] = [t for t in out["tests"] if not t["name"].startswith("between two minor releases")]
+    for row in found.rows:
+        name = (row.get("binaries") or [row["package"]])[0]
+        for version in dict.fromkeys((row["introduced"], row["fixed"].removesuffix("_0"))):
+            facts = copy.deepcopy(pattern) | {"os": {"id": "rhel", "version_id": row["release"], "family": "rhel"}, "product": {}}
+            facts["pkg"] = {name: {"version": version if ":" in version else f"0:{version}", "manager": "rpm", "arch": "x86_64", "source": row["package"], "vendor": "Red Hat, Inc."}}
+            if len(out["tests"]) >= 64:
+                found.notes.append(f"The check has 64 tests already, so {version} has none.")
+                continue
+            out["tests"].append({"name": f"between two minor releases, {version}", "facts": facts, "expect": {"verdict": "exposed"}})
+    return out, found.notes
+
+
+def inserted(raw: str, old: dict[str, Any], new: dict[str, Any]) -> str:
+    """The text of a check with the new rows and tests, and every other line as it was. The files are written by several hands
+    and in more than one style."""
+    def block(entries: list[dict[str, Any]]) -> str:
+        return "".join(",\n" + textwrap.indent(json.dumps(entry, indent=2, ensure_ascii=False), "      " if "ecosystem" in entry else "    ") for entry in entries)
+
+    known, out = {r["id"] for r in old["applicability"]["rows"]}, raw
+    rows = new["applicability"]["rows"]
+    anchor = None
+    groups: dict[str, list[dict[str, Any]]] = {}
+    for row in rows:
+        if row["id"] in known:
+            anchor = row["id"]
+        else:
+            groups.setdefault(anchor or "", []).append(row)
+    for name, added in groups.items():
+        start = out.index(f'"id": "{name}"', out.index('"rows"'))
+        end = out.index("\n      }", start) + len("\n      }")
+        out = out[:end] + block(added) + out[end:]
+    more = new["tests"][len(old["tests"]):]
+    if more:
+        end = out.rindex("\n    }", 0, out.rindex("\n  ]")) + len("\n    }")
+        out = out[:end] + block(more) + out[end:]
+    return out if json.loads(out) == new else json.dumps(new, indent=2, ensure_ascii=False) + "\n"
+
+
+STREAM = "centos-stream"
 MAX_BUILDS = 12  # rows for single builds of one package on one release. More of them become one range
 
 
@@ -172,7 +223,8 @@ def _between_minor_releases(rows: list[dict[str, Any]], published: Any, cve: str
             continue
         found = stream.gap(builds, cve, row["fixed"], major)
         if not found.named:
-            above = [b.version for b in builds if versions.compare(versions.RPM, f"{row['fixed'].split(':')[0]}:{b.version}.el{major}", row["fixed"]) > 0]
+            epoch = row["fixed"].partition(":")[0] + ":" if ":" in row["fixed"] else ""
+            above = [b.version for b in builds if versions.usable(versions.RPM, f"{epoch}{b.version}.el{major}") and versions.compare(versions.RPM, f"{epoch}{b.version}.el{major}", row["fixed"]) > 0]
             if above:
                 out.notes.append(f"rhel {major}: the change log of CentOS Stream does not name the flaw. {len(above)} builds of {package} sort above {row['fixed']}, from {above[-1]} on. Whether each has the fix is a question for a person.")
             continue
@@ -181,9 +233,12 @@ def _between_minor_releases(rows: list[dict[str, Any]], published: Any, cve: str
         spans = [(v, stream.behind(v)) for v in found.lacking]
         if len(spans) > MAX_BUILDS:
             spans = [(found.lacking[0], stream.behind(found.lacking[-1]))]
-        for number, (start, end) in enumerate(spans, start=1):
-            out.rows.append(row | {"id": f"{row['id']}"[:49] + "-other-build" + (f"-{number}" if number > 1 else ""), "introduced": start, "fixed": end,
-                                   "source": {"name": "centos-stream", "url": stream.address(package, major), "licence": "unstated"}})
+        taken = {r["id"] for r in [*rows, *out.rows]}
+        for start, end in spans:
+            free = next(name for n in range(1, 99) if (name := f"{row['id']}"[:49] + "-other-build" + (f"-{n}" if n > 1 else "")) not in taken)
+            taken.add(free)
+            out.rows.append(row | {"id": free, "introduced": start, "fixed": end,
+                                   "source": {"name": STREAM, "url": stream.address(package, major), "licence": "unstated"}})
         out.notes.append(f"rhel {major}: {len(found.lacking)} builds of {package} sort above {row['fixed']} and lack the fix, from {found.lacking[0]} to {found.lacking[-1]}. "
                          f"CentOS Stream has it from {found.first} on.")
 

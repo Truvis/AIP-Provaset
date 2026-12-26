@@ -74,7 +74,9 @@ def _images(args: argparse.Namespace) -> int:
 
 
 def _dates(args: argparse.Namespace) -> int:
-    """One small request for each fixed version of Debian. The answers stay in the directory of the lists."""
+    """One small request for each fixed version of Debian, and the change log of CentOS Stream for each row of a whole release
+    of Red Hat. The answers stay in the directory of the lists."""
+    from .. import stream
     from ..front.published import HOSTS
     from ...config import FEED_HOSTS, HostPolicy
     from ...fetch import FetchError, HttpFetcher
@@ -85,7 +87,9 @@ def _dates(args: argparse.Namespace) -> int:
     fetcher = HttpFetcher(policy=HostPolicy(feed_hosts=(*FEED_HOSTS, *HOSTS)), cache_dir=lists / "http", offline=False)
     new = old = missing = 0
     wanted = [tuple(text.split("=", 1)) for text in args.version]
+    logs = {}
     for document in map(read_json, map(Path, args.rows)):
+        logs |= {(r["package"], r["release"]): None for r in (document.get("applicability") or document)["rows"] if stream.has_one(r)}
         wanted += [(r["package"], r["fixed"]) for r in own_rows((document.get("applicability") or document)["rows"]) if r["distro"] == "debian" and r["package_kind"] == "source"]
     for source, version in dict.fromkeys(wanted):
         target = lists / day_file(source, version)
@@ -102,6 +106,20 @@ def _dates(args: argparse.Namespace) -> int:
             target.write_bytes(got.body)
             new += 1
     print(f"{new} days fetched, {old} were there, {missing} versions are not known to snapshot.debian.org")
+    found = none = 0
+    for package, major in logs:
+        target = lists / stream.file_name(package, major)
+        if not target.is_file():
+            try:
+                target.write_bytes(fetcher.get(stream.address(package, major), max_bytes=64 << 20, purpose="feed").body)
+            except FetchError as exc:
+                if exc.status not in (403, 404):
+                    raise PipelineError(f"{package} in CentOS Stream {major}: {exc}") from exc
+                none += 1
+                continue
+        found += 1
+    if logs:
+        print(f"{found} change logs of CentOS Stream are there, {none} packages have none")
     return 0
 
 

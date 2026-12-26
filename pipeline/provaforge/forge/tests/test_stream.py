@@ -85,3 +85,19 @@ def test_the_attack_breaks_the_rows_of_the_feed_and_not_the_repaired_ones(tmp_pa
     facts = {"os": {"id": "rhel", "version_id": "9.2", "family": "rhel"}, "product": {}, "unknown": [],
              "pkg": {"httpd-core": {"version": "0:2.4.53-11.el9_2.4", "source": "httpd", "manager": "rpm", "arch": "x86_64", "vendor": "Red Hat, Inc."}}}
     assert scanner().ask_one(tmp_path / f"{CVE}.json", facts) == "not_affected"
+
+
+def test_a_check_that_exists_gets_the_rows_and_keeps_its_text():
+    """Six of the nineteen checks of 2026-12-26 called such a build clean."""
+    import json
+
+    facts = {"os": {"id": "debian", "version_id": "12", "family": "debian"}, "pkg": {}}
+    old = {"id": CVE, "applicability": {"rows": [ROW, FEED[1], ROW | {"id": "rhel-9-other-build", "introduced": "0:2.5-1.el9", "fixed": "0:2.5-2.el9"}]},
+           "tests": [{"name": "open", "facts": facts, "expect": {"verdict": "exposed"}}]}
+    new, _ = other_builds.widen(old, Lists())
+    assert {r["id"] for r in new["applicability"]["rows"]} == {"rhel-9", "rhel-9-other-build", "rhel-9-other-build-2", "rhel-9-other-build-3", "debian-12"}
+    assert [t["name"] for t in new["tests"]][1:] == ["between two minor releases, 0:2.4.53-8.el9", "between two minor releases, 0:2.4.53-11.el9"]
+    assert other_builds.widen(new, Lists())[0] == new
+    raw = json.dumps(old, indent=2).replace('"binaries": null', '"binaries":   null') + "\n"
+    text = other_builds.inserted(raw, old, new)
+    assert json.loads(text) == new and set(raw.splitlines()) - {"      }", "    }"} <= set(text.splitlines()) | {"      }", "    }"}
