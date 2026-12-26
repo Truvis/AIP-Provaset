@@ -3,7 +3,7 @@
     maker-atlassian    Confluence, Jira, Bitbucket, Bamboo, Crowd and others: every version, with every flaw (API)
     maker-tomcat       Apache Tomcat (pages per line)
     maker-httpd        Apache HTTP Server (page)
-    maker-postgresql   PostgreSQL (page)
+    maker-postgresql   PostgreSQL (page, and one for each line whose support has ended)
     maker-curl         curl and libcurl (OSV records)
     maker-mozilla      Firefox, Firefox ESR, Thunderbird and others (files of the advisories)
     maker-zimbra       Zimbra (page)
@@ -248,12 +248,34 @@ def read_httpd(paths: Iterable[Path]) -> Made:
 # --- PostgreSQL ------------------------------------------------------------------------------
 
 
-def read_postgresql(path: Path) -> Made:
-    """The table of the security page: "18, 17" are affected and "18.7, 17.12" repair it. It names only lines that had support."""
-    page = _page(path)
+def _postgresql_rows(path: Path) -> list[str]:
+    return re.findall(r"<tr>(.*?)</tr>", _page(path), re.DOTALL)
+
+
+def postgresql_ended(path: Path) -> list[str]:
+    """The lines that the security page links to and leaves out of its table: their support has ended. Each has a page of its own."""
+    named = {line for row in _postgresql_rows(path) for cell in re.findall(r"<td[^>]*>(.*?)</td>", row, re.DOTALL)[1:2] for line in _plain(cell).split(", ")}
+    linked = re.findall(r'href="/support/security/([0-9]{1,2}(?:\.[0-9])?)/"', _page(path))
+    oldest = min((numbers(line) for line in named if _NUMBERS.fullmatch(line)), default=())
+    return [line for line in dict.fromkeys(linked) if line not in named and numbers(line) < oldest][:MAX_ENDED]
+
+
+MAX_ENDED = 40
+
+
+def read_postgresql(*paths: Path) -> Made:
+    """The table of the security page: "18, 17" are affected and "18.7, 17.12" repair it.
+
+    The first page names only lines with support: on the day after PostgreSQL 14 ended it was gone, and 101 flaws of 14
+    with it. The page of an ended line has the same table with that line in it.
+    """
     programs = _Programs(DOTTED)
     made = programs.made
-    for row in re.findall(r"<tr>(.*?)</tr>", page, re.DOTALL):
+    seen: set[str] = set()
+    for row in (row for path in paths for row in _postgresql_rows(path)):
+        if row in seen:
+            continue  # the pages of two lines have the same row about both
+        seen.add(row)
         cells = [_plain(c) for c in re.findall(r"<td[^>]*>(.*?)</td>", row, re.DOTALL)]
         if len(cells) != 5:
             continue  # the head, and tables about other things

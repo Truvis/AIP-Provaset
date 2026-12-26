@@ -19,7 +19,7 @@ Cut by `tests/fixtures/tools/cut_lists.py` on 2026-12-25 from the files that `pr
 | `makers/atlassian.json` | Atlassian | own terms | `atlassian` |
 | `makers/tomcat-*.html` | Apache Software Foundation | none found | `tomcat` |
 | `makers/httpd-*.html` | Apache Software Foundation | terms of the software only | `httpd` |
-| `makers/postgresql.html` | PostgreSQL | terms of the software only | `postgres` |
+| `makers/postgresql.html`, `makers/postgresql-9.4.html` | PostgreSQL | terms of the software only | `postgres` |
 | `makers/curl.json` | curl | MIT according to OSV only | `curl` |
 | `makers/mozilla/` | Mozilla | MPL-2.0 | `mozilla` |
 | `makers/zimbra.html` | Synacor | none found | `zimbra` |

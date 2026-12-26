@@ -92,6 +92,15 @@ def test_postgresql(put):
         assert len(makers.read_postgresql(put("p.html", page.replace(before, after))).unusable) == 1
 
 
+def test_the_lines_of_postgresql_without_support():
+    first, ended = MAKERS / "postgresql.html", MAKERS / "postgresql-9.4.html"
+    assert makers.postgresql_ended(first) == ["9.4"], "19 is newer than every affected line, and the table has 17 and 9.5"
+    server = flaws(makers.read_postgresql(first, ended), "postgresql")
+    assert {r["introduced"]: r["fixed"] for r in server["CVE-2017-7546"]["ranges"]} == {"9.6": "9.6.4", "9.5": "9.5.8", "9.4": "9.4.13"}
+    assert server["CVE-2015-0241"]["ranges"] == [{"introduced": "9.4", "fixed": "9.4.1"}, {"introduced": "9.3", "fixed": "9.3.6"}]
+    assert "CVE-2015-0241" not in flaws(makers.read_postgresql(first), "postgresql")
+
+
 def test_curl():
     made = makers.read_curl(MAKERS / "curl.json")
     library, program = flaws(made, "libcurl"), flaws(made, "curl")

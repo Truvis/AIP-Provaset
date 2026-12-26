@@ -3084,12 +3084,12 @@ sources:
       read_on: '2026-12-25'
     duties: []
     brings: No new CVE. Fixed version per line, which part (core, client, contrib)
-    trap: "It drops a line on the day its support ends: PostgreSQL 14 is open for the flaws of December 2026, says the CVE List, and the page is silent"
+    trap: "It drops a line on the day its support ends. PostgreSQL 14 was gone in November 2026, and 101 flaws of it stand only on /support/security/14/. Every ended line has such a page"
     update: every quarter
     fetch:
-      how: One page a day
+      how: One page a day, and those of the ended lines once a month
       from:
-      - https://www.postgresql.org/support/security/
+      - https://www.postgresql.org/support/security/*
     state: connected
     used_by: [list maker-postgresql]
     check:

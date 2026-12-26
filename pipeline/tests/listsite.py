@@ -39,6 +39,7 @@ MAKER_FILES = {
     "https://httpd.apache.org/security/vulnerabilities_24.html": "httpd-24.html",
     "https://httpd.apache.org/security/vulnerabilities_22.html": "httpd-22.html",
     "https://www.postgresql.org/support/security/": "postgresql.html",
+    "https://www.postgresql.org/support/security/9.4/": "postgresql-9.4.html",
     "https://curl.se/docs/vuln.json": "curl.json",
     "https://wiki.zimbra.com/wiki/Zimbra_Security_Advisories": "zimbra.html",
     "https://updates.jenkins.io/current/update-center.actual.json": "jenkins.json",

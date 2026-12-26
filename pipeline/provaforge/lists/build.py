@@ -187,6 +187,14 @@ def _known_keys(s: Sources, jobs: int) -> Made:
     return keys.read_known_keys(index, hashes, names)
 
 
+_POSTGRESQL = "https://www.postgresql.org/support/security/"
+
+
+def _postgresql(s: Sources) -> Made:
+    now = s.get("postgres", _POSTGRESQL, config.MAX_SMALL_FEED_BYTES)
+    return makers.read_postgresql(now, *(s.get("postgres", f"{_POSTGRESQL}{line}/", config.MAX_SMALL_FEED_BYTES, every=_MONTH) for line in makers.postgresql_ended(now)))
+
+
 _ORACLE = "https://www.oracle.com/security-alerts/public-vuln-to-advisory-mapping"
 _IEEE = "https://standards-oui.ieee.org/"
 _IANA = "https://www.iana.org/assignments/"
@@ -246,7 +254,7 @@ LISTS: dict[str, Spec] = {
     ),
     "maker-postgresql": Spec(
         "Flawed and repaired versions of PostgreSQL, according to the project", ("postgres",), 2,
-        lambda s, jobs: makers.read_postgresql(s.get("postgres", "https://www.postgresql.org/support/security/", config.MAX_SMALL_FEED_BYTES)),
+        lambda s, jobs: _postgresql(s),
     ),
     "maker-curl": Spec(
         "Flawed and repaired versions of curl and libcurl, according to the project, for every version", ("curl",), 2,
