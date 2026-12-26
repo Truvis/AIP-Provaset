@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	makerHead = `{"kind":"rows","schema_version":"1.2","distro":%q,"release":"all","ecosystem":%q,"package_kind":"binary","scheme":%q%s,"feed":"cve-list","feed_time":"2026-12-25T00:00:00Z","url":"https://www.cve.org/CVERecord?id={id}","licence":"CVE Terms of Use"}` + "\n"
+	makerHead = `{"kind":"rows","schema_version":"1.3","distro":%q,"release":"all","ecosystem":%q,"package_kind":"binary","scheme":%q%s,"feed":"cve-list","feed_time":"2026-12-25T00:00:00Z","url":"https://www.cve.org/CVERecord?id={id}","licence":"CVE Terms of Use"}` + "\n"
 	epmm      = `{"package":"ivanti-epmm","ranges":[{"introduced":"12.5.0.0","fixed":"12.5.0.9","ids":["2099-0001","2099-0002"]}],"repaired":[{"from":"12.5.0.9","ids":["2099-0001"]}],"else_unknown":["2099-0003"],"listed":{"11.2.0.0":["2099-0003"]},` +
 		`"unless":[{"patch":"RPM 2026-01","where":"in the list of packages of the appliance","ids":["2099-0002"]}],"undetermined":["2099-0004"]}` + "\n"
 )
@@ -89,7 +89,7 @@ func TestADevice(t *testing.T) {
 		{"called out to everybody", func(d *model.DeviceFact) { d.Read = model.ReadAnnounce }, "12.5.0.9", "3 version_unknown, 4 version_unknown", 0, model.ConfidenceRemoteBuild, `They are not called "not affected"`, 0},
 		{"no version", nil, "", "", 0, "", "the version of Ivanti ivanti-epmm 12.5.0.1 is not known (the device did not answer", 0},
 		{"a version that cannot be read", nil, "12.5", "1 version_unknown, 2 version_unknown, 3 version_unknown, 4 version_unknown", 0, model.ConfidenceVendorAPI, "", 0},
-		{"another system", func(d *model.DeviceFact) { d.System = "fortios" }, "7.4.1", "", 0, "", "there is no row data for Ivanti fortios", 0},
+		{"another system", func(d *model.DeviceFact) { d.System = "fortios" }, "7.4.1", "", 0, "", "there is no version data for Ivanti fortios", 0},
 	} {
 		x := d
 		if c.change != nil {
@@ -159,13 +159,14 @@ func TestWithoutSupport(t *testing.T) {
 		version string
 		id      string
 		title   string
+		first   string // the first sentence of the notes says which one it is about
 		note    string
 	}{
-		{model.DeviceFact{System: "dir", Model: "dir-823x", Read: model.ReadAnnounce}, "1.0", model.ModelEOLID, "D-Link DIR-823X gets no security fixes any more", "names it once"},
-		{model.DeviceFact{System: "box", Model: "Box 9", Read: model.ReadAPI, Approved: true}, "1.0", "", "", ""},
-		{model.DeviceFact{System: "box", Model: "DIR-823X rev B", Read: model.ReadAPI, Approved: true}, "1.0", "", "", ""}, // another hardware revision is another device
-		{model.DeviceFact{Vendor: "Citrix", System: "netscaler", Version: "13.0-92.1", Read: model.ReadSSH, Approved: true}, "13.0-92.1", model.PlatformEOLID, "Citrix netscaler 13.0-92.1 has had no security fixes since 2024-07-15", "names it 2 times"},
-		{model.DeviceFact{Vendor: "Citrix", System: "netscaler", Version: "13.1-59.19", Read: model.ReadSSH, Approved: true}, "13.1-59.19", "", "", ""},
+		{model.DeviceFact{System: "dir", Model: "dir-823x", Read: model.ReadAnnounce}, "1.0", model.ModelEOLID, model.ModelEOLTitle, "D-Link DIR-823X gets no security fixes any more", "names it once"},
+		{model.DeviceFact{System: "box", Model: "Box 9", Read: model.ReadAPI, Approved: true}, "1.0", "", "", "", ""},
+		{model.DeviceFact{System: "box", Model: "DIR-823X rev B", Read: model.ReadAPI, Approved: true}, "1.0", "", "", "", ""}, // another hardware revision is another device
+		{model.DeviceFact{Vendor: "Citrix", System: "netscaler", Version: "13.0-92.1", Read: model.ReadSSH, Approved: true}, "13.0-92.1", model.PlatformEOLID, model.PlatformEOLTitle, "Citrix netscaler 13.0-92.1 has had no security fixes for everybody since 2024-07-15", "names it 2 times"},
+		{model.DeviceFact{Vendor: "Citrix", System: "netscaler", Version: "13.1-59.19", Read: model.ReadSSH, Approved: true}, "13.1-59.19", "", "", "", ""},
 	} {
 		asked(t, appliance(c.device, c.version))
 		tr := scanDevice(t, set)
@@ -183,7 +184,7 @@ func TestWithoutSupport(t *testing.T) {
 			continue
 		}
 		text := got.Title + " " + strings.Join(got.Notes, " ")
-		if got.ID != c.id || got.Title != c.title || !strings.Contains(text, c.note) || strings.Contains(text, "CVE-") || strings.Contains(text, "affected") {
+		if got.ID != c.id || got.Title != c.title || rows.FirstSentence(got) != c.first || !slices.ContainsFunc(tr.Incomplete, func(s string) bool { return strings.HasPrefix(s, c.first+": ") }) || !strings.Contains(text, c.note) || strings.Contains(text, "CVE-") || strings.Contains(text, "affected") {
 			t.Errorf("%s: %s", got.ID, text)
 		}
 		if tr.RowData.CVEsAffected != 0 {

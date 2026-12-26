@@ -88,7 +88,8 @@ func (s *Service) next(ctx context.Context) (id string, run context.Context, wai
 		}
 		s.waiting = slices.Delete(s.waiting, i, i+1)
 		s.running = w.id
-		run, s.cancel = context.WithCancel(ctx)
+		// A stop of everything ends the run like a cancel.
+		run, s.cancel = s.gate.Hold(ctx)
 		return w.id, run, 0
 	}
 	return "", nil, wait

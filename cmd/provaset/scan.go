@@ -64,6 +64,8 @@ not be collected are listed under "unknown" with a reason.
   --target <target>         one target
   --for <detection.json>... collect what these detections require
   --facts-dir <dir>         directory of the recorded files of facts: targets
+  --without-values          leave out the values of settings, for facts that others will
+                            read. Any setting can hold a secret under a name of its own
 
 ` + targetUsage + devicesUsage + "\n" + sshUsage
 
@@ -136,6 +138,7 @@ func (a *app) facts(ctx context.Context, args []string) (int, error) {
 	fs.StringVar(&opts.FactsDir, "facts-dir", "", "")
 	fs.Var(&dets, "for", "")
 	devices := fs.String("devices", "", "")
+	share := fs.Bool("without-values", false, "")
 	sshFlags(fs, &opts.Open)
 	rest, err := fs.parse(args)
 	if err != nil {
@@ -174,6 +177,9 @@ func (a *app) facts(ctx context.Context, args []string) (int, error) {
 	facts, err := scan.Facts(ctx, targets[0], loaded, opts)
 	if err != nil {
 		return 0, err
+	}
+	if *share {
+		facts.LeaveOutValues()
 	}
 	return model.ExitOK, writeJSON(a.stdout, facts)
 }

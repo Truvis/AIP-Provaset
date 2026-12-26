@@ -61,6 +61,12 @@
       "propertyNames": {"$ref": "#/$defs/product_name"},
       "additionalProperties": {"$ref": "#/$defs/product"}
     },
+    "snaps": {
+      "description": "Names of the installed snaps that are programs. Their versions are not read.",
+      "type": "array",
+      "maxItems": 200,
+      "items": {"type": "string", "minLength": 1, "maxLength": 256}
+    },
     "kernel": {"$ref": "#/$defs/kernel"},
     "kmod": {
       "description": "State of the kernel modules that were asked for, by name with '_' for '-'.",
@@ -663,6 +669,27 @@
         "package": {"description": "The installed package the running kernel came from.", "type": "string", "minLength": 1, "maxLength": 256},
         "package_version": {"description": "Version of the build that runs, in the format of the package manager.", "type": "string", "minLength": 1, "maxLength": 256},
         "newer_installed": {"description": "A newer kernel of the same kind is installed and waits for a restart.", "type": "boolean"},
+        "installed": {
+          "description": "Every kernel image of an rpm system. rpm keeps several builds under one name, and pkg has the lowest of them.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["package", "version"],
+            "properties": {
+              "package": {"type": "string", "minLength": 1, "maxLength": 256},
+              "version": {"type": "string", "minLength": 1, "maxLength": 256},
+              "source": {"description": "The package that it was built from.", "type": "string", "minLength": 1, "maxLength": 256},
+              "vendor": {"type": "string", "minLength": 1, "maxLength": 256}
+            }
+          }
+        },
+        "live_patches": {
+          "description": "Names of the patches that are loaded into the kernel while it runs. What they fix is not known.",
+          "type": "array",
+          "maxItems": 16,
+          "items": {"type": "string", "minLength": 1, "maxLength": 256}
+        },
         "args": {
           "description": "Boot arguments from the engine's fixed list that are set.",
           "type": "object",

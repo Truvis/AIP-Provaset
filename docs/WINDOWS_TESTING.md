@@ -233,7 +233,7 @@ One "bad" is enough: then a stolen key could do more than read, this way is give
   bin/provaset scan --target facts:provaset-facts-W5-before-administrator --facts-dir DIRECTORY --content content --allow-unsigned --format table
   ```
 
-  The report names the Windows and its build and says "there is no row data for Windows Server 2022", because that data is not part of the content yet. A file older than 7 days is "not checked", unless `--facts-max-age` allows more.
+  The report names the Windows and its build and says "there is no version data for Windows Server 2022", because that data is not part of the content yet. A file older than 7 days is "not checked", unless `--facts-max-age` allows more.
 
 **What nobody has tried**
 

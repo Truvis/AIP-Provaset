@@ -42,7 +42,7 @@ def pack(directory):
         }
         entry.update({k: header[k] for k in COPIED if k in header})
         if header["kind"] == "rows":
-            entry["complete"] = header["release"] != "9.2" and header["schema_version"] != "1.2"
+            entry["complete"] = header["release"] != "9.2" and header["schema_version"] != "1.3"
             if header["distro"] == "debian":
                 entry["batch"] = {"approved_by": "Jane Example", "report_sha256": "ab" * 32}
         bundles.append(entry)

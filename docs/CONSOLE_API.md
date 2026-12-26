@@ -119,11 +119,13 @@ The design needs facts that the first interfaces did not have. They are in `core
 | `MachineFilter`: `Trouble`, `Checked`, `NoOwner`, `NoTag`, `NoOS`, `OS`, `AddedWithin`, `Findings`; `SortMachineFindings`, `SortMachineAccess` | store | Filled. `Query` also looks into the note |
 | `AccessResult.Sources` | `core`, `engine` | One line for each source that the collectors ask: read or not, the result in a few words, and which detections need it. A scan that has read a machine stores an access result too, so that the page of a machine is never behind its last scan |
 | `Machine.OldPrograms`, `ScanMark.OldPrograms`, `MachineFilter.WaitsForRestart`, `MachineHealth.WaitForRestart` | `engine`, store | Programs and kernels that run since before their update (`oldPrograms` in `engine`, from `facts.instances` and `facts.kernel`). `core.OldProgramsText` makes the sentence |
-| `Fix.Kind` `other_build`, `restart`, `disputed`, `WhyUnfixed` | `core` | Why no update ends a finding: no vendor data, another build than the data is for, an old program that still runs, two sources that disagree, not decided yet, no fixes for the release any more, no fix, a setting, a subscription. The kinds follow from the words of the scanner. `TestWhyNoUpdateEndsIt` in `engine` holds them against it |
+| `Machine.Containers`, `ScanTarget.Containers`, `ScanMark.Containers`, `MachineFilter.Containers`, `MachineHealth.WithContainers`, `ContainersNotKnown` | `engine`, store | Containers that the last good scan noticed and did not look into, or that nobody knows whether any run (`core.ContainersOf`, from `containers` of the report). Nil when nobody looked, and a count of 0 without a reason when the scan looked and found none. A machine with containers is never marked as one where nothing is open, and no verdict and no finding depends on it. `containers=running` and `containers=unknown` select the machines |
+| `Fix.Kind` `other_build`, `newer_version`, `live_patch`, `restart`, `disputed`, `WhyUnfixed` | `core` | Why no update ends a finding: no vendor data, another build than the data is for, an old program that still runs, two sources that disagree, a live patch that may not be loaded, a version that is newer than the data, not decided yet, no fixes for the release any more, no fix, a setting, a subscription. The kinds follow from the words of the scanner. `TestWhyNoUpdateEndsIt` in `engine` holds them against it |
 | `AccessGroup.Detections`, `Systems` | `core` | What it costs that a source cannot be read, and on which systems |
 | `HostKey.Address`, `Changed` | store | Filled. `HostKeys.Waiting` lists changed keys first |
 | `HostKeys.ApproveFirst`, `ApproveChanged`, `Compare`, `Get` | `core` | As on the branch of the services. A key that a comparison has found to be another one must never be approved as a first key |
 | `Scan.Scope`, `Opened`, `Closed`, `EndedBy`, `ByVersion`; `ScanTarget.OS`, `Opened`, `Closed`, `Before` | `engine` | `Scope` is what somebody asked for (`core.ScopeOf`) and gives a scan its name. `Before` is `Machine.Before()` when a check of the access of many machines is asked for. |
+| `Scans.Stopped`, `StopAll`, `GoOn` | `core` | The bar on every page (`Frame.Stop`) and `/stop`. `Stopped` asks no database |
 | `Scans.Count`, `OfMachine`, `Changes`, `ScanFilter.States`, `Since`, `Query` | `core` | `OfMachine` has the first `core.MaxMachineChanges` changes of each scan |
 | `Scans.Report` | `core` | Writes into an `io.Writer`, because the report of a large scan has more than 100 MB. The page of a scan of one machine reads it too, for the versions before and now |
 | `NewScan.All`, `NotCheckedBy` | `engine` | "Scan the 6 again": the machines that a scan left without an answer |
@@ -735,6 +737,9 @@ type Scans interface {
 	Report(ctx context.Context, p Principal, id string, w io.Writer) error
 	Start(ctx context.Context, p Principal, in NewScan) (Scan, error)
 	Cancel(ctx context.Context, p Principal, id string) error
+	Stopped(ctx context.Context, p Principal) (*Stop, error)
+	StopAll(ctx context.Context, p Principal, reason string) (Stop, error)
+	GoOn(ctx context.Context, p Principal) (Stop, error)
 }
 
 type ScanReader interface {
@@ -750,6 +755,7 @@ type ScanReader interface {
 	ScanMarks(ctx context.Context, scanID string) (string, error)
 	ScanChanges(ctx context.Context, scanID string, kinds []EventKind, page Page) (ScanChanges, error)
 	ScansToClose(ctx context.Context, limit int) ([]Scan, error)
+	CutOff(ctx context.Context) (map[string]time.Time, error)
 	ScanReport(ctx context.Context, scanID string) ([]byte, error)
 	LastGoodScan(ctx context.Context, machineID string) (*GoodScan, error)
 	DetectionSet(ctx context.Context, name string) (DetectionSet, error)
@@ -1130,7 +1136,7 @@ go run ./internal/tools/consoledemo            then open http://localhost:8041/d
 /demo/open?size=41&as=j.hale&next=/findings    a new estate, signed in, and a page of it
            size  setup, none, 3, 41, 500
            as    m.okafor, t.brandt (admin), j.hale, s.iyer (operator), r.lindqvist, a.moreau (reviewer), l.costa (viewer), d.park (has to change the password)
-           stale=1, allread=1, hostile=1, pace=200ms (how long the check of one machine takes), broken=slow or fail (the list of findings gives an error page),
+           stopped=1 (somebody has stopped everything), stale=1, allread=1, hostile=1, pace=200ms (how long the check of one machine takes), broken=slow or fail (the list of findings gives an error page),
            many=1 (with size=500: about 50,000 findings, for the speed of the pages)
 /demo/as?user=l.costa&next=/                   another person, the same estate
 /demo/edit-file?id=CVE-2024-6387&next=/review  somebody saves another version of a file in the review workspace
@@ -1179,7 +1185,7 @@ err = store.Backup(ctx, path, dest)                    // while the console runs
 - WAL mode, foreign keys, busy timeout 10 s, `synchronous=FULL`, STRICT tables. One connection writes and eight read.
 - Every list takes a `core.Page` and returns a `core.List` with an opaque cursor. The cursor holds the sort key of the last row, so deep pages cost the same as the first one. A cursor fits one list and one sort order. Another use is an error with field `cursor`.
 - Times are stored in milliseconds. `0` means never.
-- A migration is a file `NNNN_name.sql` in `internal/console/store/migrations`, numbered without a gap. All missing ones run in one transaction, so a failed upgrade leaves the old database. Each is stored with its SHA-256. **Until the first release** a change of `0001_initial.sql` is fine, and it makes development databases of older builds unusable: the message says so. After the first release a migration is never edited.
+- A migration is a file `NNNN_name.sql` in `internal/console/store/migrations`, numbered from 1. A number is missing only when `migrate.go` has it on the list of those that were given out for work that is not here yet: 0002 to 0005 for logs, reports and attacks, 0006 for the services, 0007 to 0009 are free. All missing ones run in one transaction, in the order of their numbers, so a failed upgrade leaves the old database. Each is stored with its SHA-256. **Until the first release** a change of `0001_initial.sql` is fine, and it makes development databases of older builds unusable: the message says so. After the first release a migration is never edited.
 - A column that ends in `_sealed` holds a secret. It must be in `sealedColumns`, which a test compares with the schema, or a rotation of the master key would lose it.
 - The audit log and the reviews cannot be changed or deleted, except audit entries whose retention time is over (`PurgeAudit`), and the history of a finding and the versions of the target policy cannot be changed. Triggers in the database refuse it.
 - **The findings of version data are thousands per machine and nearly alike.** Three things keep them small and quick (section 7.2):
@@ -1393,7 +1399,7 @@ err = tx.MarkScanned(ctx, m.ID, core.ScanMark{At: now, ScanID: scan.ID, Error: r
 - `ApplyScan` returns nothing for a machine that failed, was cancelled or was skipped. `MarkScanned` records the error, and `NextAccess` still runs, with the kind of the error.
 - `At` is the time when the results are stored. It must not be before the time of the last events of the machine. `NextSpan` corrects a clock that jumps back, and the history then looks odd and stays consistent.
 - Version data: the engine passes `EarlierFindings` of the machine to the scanner, which answers for each of them that its rows no longer hit (section 9.1). `Result.Files` are the bundles that were used, `Result.Inventory` the installed packages. With the inventory of the last good scan, `ApplyScan` tells a flaw that is new because of another package (`machine`) from one that is new in the feed (`content`). `SaveInventory` stores it, and the installed binary packages of each update with it.
-- `VersionCheckOf` makes the version state of a machine from the scan report: `full`, `partial`, `none`, or empty for a web address and before the first scan with bundles. `ScanMark.Versions` stores it. `Open()` is true when an empty list of findings would say too much, and then the machine is never shown as clean.
+- `VersionCheckOf` makes the version state of a machine from the scan report: `full`, `partial`, `none`, `unread` when the packages or the release could not be read, or empty before the first scan with bundles. A web address has `undecided` when no detection got a version from its server, `partial` when some did, and nothing when all of them did. `ScanMark.Versions` stores it. `Open()` is true when an empty list of findings would say too much, and then the machine is never shown as clean.
 - `EndExpiredExceptions` runs in the sweep worker. `ApplyScan` also notes an exception that ran out before the scan, at the moment it ran out, so the order of the two does not matter.
 - New exposed and new known exploited findings for notices are the changes with event `opened`, `reopened` or `changed` whose `After` is exposed (or KEV) and whose `Before` was not. Leave out those that are under an exception, and those of origin `feed` unless they are known exploited (decision U1). `difference.Lost` and `difference.LoginLost` are the notices "access reduced" and "login failed".
 - An access check for many machines is a scan with `Kind: core.KindAccess`. The engine runs `scan.Facts` for each target, stores `SetAccessResult` and `SetAccess`, and touches no finding. Such a scan never counts as a good scan.
@@ -1512,7 +1518,7 @@ Configuration and operation:
 42. **Keys that the contract did not name:** `server.listen`, `server.aliases`, `server.tls.*`, `scan.machines_at_once`, `scan.machine_timeout`, `mounts`, `retention.report_days` and `retention.audit_days` (default 400). The keys under `content` are those of `provaset run`.
 43. **The self-signed certificate** is made again when it has less than 30 days left or does not cover a configured name. The fingerprint is printed at every start.
 44. **`console health` compares the certificate byte by byte** with the file and trusts no name and no authority. When a renewed certificate waits for a restart it says so and reports the console as unhealthy. Exit code 1, because Docker reserves 2.
-45. **A backup changes no data**, not even the schema, so it can be made with the new program before an upgrade. It therefore leaves no entry in the audit log.
+45. **A backup changes no data**, not even the schema, so it can be made with the new program before an upgrade. It therefore leaves no entry in the audit log. The copy itself has one setting more, `console.backup_made`. The first start with it writes `console.restore` into the audit log, with the time of the backup, and takes the setting away.
 46. **The master key file must lie outside `data_dir` after links are followed**, and so must the trust directory by its path: the console can write into its data directory and must not be able to add a key that it trusts.
 
 ### 10.1 Identity, keys and machines
@@ -1520,7 +1526,7 @@ Configuration and operation:
 - **A password hash costs 46 MiB and 2 passes**, more than the minimum of the contract. An unknown name costs the same as a known one, asks the same questions of the store, and gets the same answer. `TestLoginTiming` measures it.
 - **What makes a password too common:** a word of `auth/common.txt` with at most eight signs around it, the name of the user or the product in the same way, fewer than five different characters, a short piece repeated, a row of keys. The list was written for this product. There are no rules about digits and signs.
 - **A one-time password** (decision U14) works for 48 hours and opens nothing but the page for a new password. It ends when the new password is set and not at the first login: a browser that was closed too early would otherwise cost another reset. `ChangePassword` takes an empty current password in the ten minutes after such a login.
-- **The delays of failed logins:** account and address together 1, 2, 4 seconds and so on up to a minute; one address on any account 2, 4, 8 seconds and so on after 20 failures; one account from any address the same after 10. An hour without a failure is forgotten. The last one does not hold for an address from which the user has signed in during the last three months, which the audit log knows. One-time codes slow down to one try in five minutes. An attempt counts from the moment it begins, so attempts at the same time do not get around it. An IPv6 address counts as its /64. The counters are in memory and start again after a restart.
+- **The delays of failed logins:** account and address together 1, 2, 4 seconds and so on up to a minute; one address on any account 2, 4, 8 seconds and so on after 20 failures; one account from any address the same after 10. An hour without a failure is forgotten. The last two do not hold for an address from which the user has signed in during the last three months, which the audit log knows. One-time codes slow down to one try in five minutes. An attempt counts from the moment it begins, so attempts at the same time do not get around it. An IPv6 address counts as its /64. The counters are in memory and start again after a restart. A login with the mark of a browser (`auth/browser.go`, `SignIn.Browser`, cookie `__Host-browser`) and a proof of identity in a session have one counter of their own with the first of these delays.
 - **The page for the one-time code** waits 10 minutes. Then the password is asked for again.
 - **The name of a failed login** is stored as HMAC with a key that the vault keeps, and not as a plain hash: a password that somebody typed into the wrong field could be found from a plain hash by trying. A login that fails for a user who exists names the user as the object.
 - **Activity of a session is written at most once a minute.** A session can end up to a minute early and never late.
@@ -1545,6 +1551,11 @@ How a scan runs:
 - **The store decides, not the memory.** A machine is taken from the queue in one transaction, and its result is stored in one transaction. That second one reads the scan and the machine again: when somebody has cancelled the scan or deleted the machine meanwhile, the result is dropped. `CancelScan` only makes it quick.
 - **The end of a scan is work of its own** (`closeScans`): state, report and notices, all in one transaction. The last machine can end in many ways, and each of them leads there: `ScansToClose` finds every scan that has no waiting or running machine and is not closed. A crash in between loses nothing.
 - **A scan with a machine that failed or was left over by a window is never `completed`**, but `completed_with_errors`. When no machine was checked it is `failed`. When all of its machines were deleted meanwhile it is `cancelled`, with a text that says so.
+- **The queue inside of a scan** follows `ScanTarget.Turn`, which `QueueScan` gives (`setTurns`): the day of `Machine.LastScanAt` in UTC, or of a later try that was cut off (`Reader.CutOff`), never tried first, then SHA-256 of the ids of scan and machine. `Position` is the place on the page and in the report. The last try counts and not the last good scan, or machines that never answer would come first for ever.
+- **`core.Gate`** is part of `CheckedDialer` and the one place that a stop closes. Work that contacts machines runs inside of `Gate.Hold`: its context ends with the stop, stays ended when the stop is lifted, and `core.StoppedBy` has the error of the stop. Whoever stores a result asks that first. So a machine never looks as if it did not answer because somebody pressed Stop. A nil `Gate` is never closed, for tests. The dialer for notices has a gate of its own that nobody closes.
+- **`Scans.StopAll`** closes the gate, stores the setting `scan.stop` with every scan cancelled and the entry in the audit log in one transaction, tells the engine, ends the searches (`StopOptions.EndSearch`) and closes what is still open. It goes on when the person closes the page. When the transaction fails, the gate stays closed and `Stop.Unstored` is set. A second `StopAll` then tries to store the same stop again.
+- **`QueueScan` reads the stop in its own transaction,** so nothing gets into the queue, whoever asks. For a plan that is the reason why its run was left out. `wire()` reads it before any worker runs.
+- **`Scans.GoOn`** starts nothing. What waits in the queue all the same, because the stop could not be stored, is cancelled with it.
 - **A scan that cannot start** (no content, or content older than `content.max_content_age`) is `failed` with the reason. Its machines are `cancelled` and nothing about them changes, because none was contacted. An access check runs without content and then reads only the system and its packages.
 - **A result that cannot be stored** is tried again with growing pauses, eight times. After that only the failure is stored, so that one broken result does not keep the machine out of every later scan.
 - **A machine that does not come back** within `scan.machine_timeout` and 15 seconds is left behind and has failed. After a cancel the engine waits two seconds. The place is then free again, so a scanner that hangs can for a short time run next to the allowed number.
@@ -1701,14 +1712,14 @@ What else holds:
 - **A machine is known** by the address in its target, by the address that its name has now, or by the name that the address has.
 - **A run that the end of the process cuts off** is marked as interrupted and does not go on by itself. The same holds for one that waits for its hours.
 - **The rules** come with the content as `fingerprints.json` and its signature, bound to the index like the catalogue. `engine.Content.DeviceRules` has those in use.
-- **The migration is `0002_devices.sql`.** The branch `console-next` has a `0002` of its own: whoever merges gives this one the next free number.
+- **The migration is `0010_devices.sql`.** It was `0002` before version 1 came in. The numbers from 0010 on belong to the work on devices and platforms.
 
 ## 11. Open points
 
 - Reports in HTML and PDF are in English only, and so are the messages.
 - Host keys cannot be approved or compared through the API: "nothing is trusted on first use without a person" (CONSOLE.md section 5). A machine that a program adds waits for somebody in the console. The API has no users, tokens, destinations and audit log either.
 - `restorecon` in the commands for Red Hat systems was run in a container without SELinux. On a system with SELinux it was not tried.
-- A reverse proxy that is not named in `trusted_proxies`, or an office behind one address, gives many people one address. They then share the delay of an address after 20 failed logins.
+- A reverse proxy that is not named in `trusted_proxies`, or an office behind one address, gives many people one address. They then share the delay of an address after 20 failed logins. It holds up nobody who has signed in there before.
 - The session cookie has the prefix `__Host-` and is `Secure`. Chromium accepts it over `http://localhost`, and the browser tests rest on that. Firefox and Safari were not tested. HTTPS is the default.
 - `core.FixOf` groups by the release that a row names. When one row says RHEL "9" and another one "9.4", the same update stands in the list twice.
 - A closed finding keeps the versions and the verdict and not the facts that the last scan read. The comparison "before and after" therefore has no line for a setting or a service, which the design shows.

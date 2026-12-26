@@ -1,0 +1,11 @@
+source: https://github.com/lxc/lxc/blob/main/src/lxc/cgroups/cgroup.h "lxc.payload." and "lxc.monitor.", https://linuxcontainers.org/lxc/manpages/man5/lxc.container.conf.5.html (lxc.cgroup.dir)
+kind: written
+want: 2 containers run here (LXC). This scan did not look into them
+self: 9000 | 0::/user.slice/user-0.slice/session-5.scope
+1 0 systemd | 1 | 0::/init.scope
+300 1 lxcfs | 300 | 0::/system.slice/lxcfs.service
+810 1 lxc-start | 810 | 0::/lxc.monitor.web
+820 810 systemd | 820 1 | 0::/lxc.payload.web/init.scope
+830 820 nginx | 830 120 | 0::/lxc.payload.web/system.slice/nginx.service
+910 1 lxc-start | 910 | 0::/lxc.monitor.db
+920 910 init | 920 1 | 0::/lxc.payload.db

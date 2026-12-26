@@ -99,7 +99,24 @@ func (f *fakeTransport) ReadDir(ctx context.Context, p string) ([]DirEntry, erro
 	if err, ok := f.fail[p]; ok {
 		return nil, err
 	}
-	return f.rootfsTransport.ReadDir(ctx, p)
+	entries, err := f.rootfsTransport.ReadDir(ctx, p)
+	if !isNotExist(err) || !strings.HasPrefix(p, "/sys/") {
+		return entries, err
+	}
+	seen := map[string]bool{}
+	for name := range f.overlay {
+		if rest, ok := strings.CutPrefix(name, strings.TrimSuffix(p, "/")+"/"); ok {
+			first, _, isDir := strings.Cut(rest, "/")
+			if !seen[first] {
+				seen[first] = true
+				entries = append(entries, DirEntry{Name: first, IsDir: isDir})
+			}
+		}
+	}
+	if len(entries) == 0 {
+		return nil, err
+	}
+	return entries, nil
 }
 
 // identify gives every file the time of its last change that a test has set for

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"time"
 
@@ -25,7 +26,11 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answe
 	defer t.Close()
 
 	s.step(tr.Target, StepRead)
-	facts, err := s.guard(ctx, t, func() (*model.Facts, error) { return s.collect(ctx, t) })
+	var containers *model.Containers
+	facts, err := s.guard(ctx, t, func() (facts *model.Facts, err error) {
+		facts, containers, err = s.collect(ctx, t)
+		return facts, err
+	})
 	if err != nil {
 		tr.Error = err.Error()
 		return
@@ -63,6 +68,7 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answe
 		return
 	}
 	results.join(j, tr)
+	beside(tr, containers)
 	if s.opts.OnResult != nil {
 		var earlier []Earlier
 		if s.opts.Earlier != nil {
@@ -70,6 +76,17 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answe
 		}
 		*found = results.follow(*found, earlier, s.skipped)
 	}
+}
+
+// beside notes the containers of the target: their software was not checked, or
+// nobody knows whether there are any. It changes no finding and no count.
+func beside(tr *model.TargetReport, containers *model.Containers) {
+	tr.Containers = containers
+	if !containers.Open() {
+		return
+	}
+	tr.RowData.NotChecked = append(slices.Clone(tr.RowData.NotChecked), model.NotChecked{Package: model.RunningContainers, Reason: containers.Reason()})
+	tr.Incomplete = append(slices.Clone(tr.Incomplete), containers.Gap())
 }
 
 // open opens a transport and gives up when ctx ends. collect.Open has its own
@@ -158,32 +175,35 @@ func (s *scanner) guard(ctx context.Context, t collect.Transport, collect func()
 //     installed kernels runs decides about its versions. Then the programs and
 //     libraries outside of packages, of the kinds that rows speak about;
 //  3. the products of detections whose rows cannot be decided without them;
-//  4. the remaining requests of detections whose rows say "affected".
+//  4. the remaining requests of detections whose rows say "affected", and the
+//     programs of those whose package is not there. When one of these runs, its
+//     instances are read in another round;
+//  5. which containers run on the target, for the report alone.
 //
 // The conditions of a detection are looked at only when the target is
 // affected by version, so the facts of all other detections would be read
 // from the target and then ignored. The verdicts are the same as with every
 // fact collected.
-func (s *scanner) collect(ctx context.Context, t collect.Transport) (*model.Facts, error) {
+func (s *scanner) collect(ctx context.Context, t collect.Transport) (*model.Facts, *model.Containers, error) {
 	facts, err := collect.Collect(ctx, t, nil)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if !s.data.Covers(facts.OS) {
 		if err := collect.Advisories(ctx, t, facts); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	if s.kernelMatters(facts) {
 		if err := collect.Extend(ctx, t, facts, []model.FactRequest{{Fact: model.FactKernel}}); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	if err := s.strayKernel(ctx, t, facts); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := collect.Parts(ctx, t, facts, s.data.HasParts, s.wantsPart); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	options := s.evalFor(facts)
 	asked := map[string]bool{}
@@ -198,23 +218,46 @@ func (s *scanner) collect(ctx context.Context, t collect.Transport) (*model.Fact
 	}
 	if len(products) > 0 {
 		if err := collect.Extend(ctx, t, facts, products); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
-	var rest []model.FactRequest
-	for _, det := range s.dets {
-		for _, r := range eval.Need(det, facts, options) {
-			if !asked[r.ID()] {
-				rest = append(rest, r)
+	served := map[model.FactRequest]bool{}
+	for {
+		var rest []model.FactRequest
+		aside, wanted := map[string]bool{}, map[string]bool{}
+		for _, det := range s.dets {
+			for _, r := range eval.Need(det, facts, options) {
+				if !asked[r.ID()] && !served[r] {
+					rest = append(rest, r)
+					if leftBehind(det, r) {
+						aside[model.UnknownProc(r.Name)] = true
+					} else if r.Fact == model.FactProc {
+						wanted[model.UnknownProc(r.Name)] = true
+					}
+				}
 			}
 		}
-	}
-	if len(rest) > 0 {
-		if err := collect.Extend(ctx, t, facts, union(rest)); err != nil {
-			return nil, err
+		if len(rest) == 0 {
+			break
 		}
+		rest = union(rest)
+		if err := collect.Extend(ctx, t, facts, rest); err != nil {
+			return nil, nil, err
+		}
+		for _, r := range rest {
+			served[r] = true
+		}
+		// Whether a program runs that is not installed is asked in passing. That
+		// nobody can say is no gap in what was read about the machine.
+		facts.Unknown = slices.DeleteFunc(facts.Unknown, func(u model.UnknownFact) bool { return aside[u.Path] && !wanted[u.Path] })
 	}
-	return facts, nil
+	// Only now is it known that nothing else is asked, so the processes are
+	// listed once more.
+	containers, err := collect.Last(ctx, t, facts, nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	return facts, containers, nil
 }
 
 // wantsPart reports whether the content says anything about a program or a library.

@@ -137,7 +137,7 @@ func ChainOf(f *model.Finding, det *model.Detection, os string) Chain {
 	case model.FindingRows:
 		condition.Text = "Only the version was compared. Nobody has looked at settings that could prevent the flaw."
 	case model.FindingPlatform:
-		condition.Text = "The distribution publishes no security fixes for this release any more."
+		condition.Text = "The distribution publishes no security fixes for this release for everybody any more."
 		if f.ID != model.PlatformEOLID { // a program or a model of a device
 			condition.Text = "Its maker publishes no security fixes any more."
 		}

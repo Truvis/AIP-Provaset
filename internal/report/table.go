@@ -285,9 +285,19 @@ func (t *table) target(tr *model.TargetReport, widths []int) {
 	for _, s := range tr.Incomplete {
 		t.line("  INCOMPLETE: %s", clean(s, tableTextMax))
 	}
-	if d := tr.RowData; d != nil && len(d.NotChecked) > 0 {
-		t.line("  not compared: %s", plural(len(d.NotChecked), "package"))
+	if d := tr.RowData; d != nil {
+		var packages []model.NotChecked
 		for _, n := range d.NotChecked {
+			if n.Package == model.RunningContainers {
+				t.line("  not checked: %s  %s", clean(n.Package, 128), clean(n.Reason, tableTextMax))
+			} else {
+				packages = append(packages, n)
+			}
+		}
+		if len(packages) > 0 {
+			t.line("  not compared: %s", plural(len(packages), "package"))
+		}
+		for _, n := range packages {
 			t.line("    %s  %s", clean(n.Package, 128), clean(n.Reason, tableTextMax))
 		}
 	}
@@ -389,10 +399,14 @@ func (t *table) classes(groups []*Update) {
 			t.line("  no fix published: %s in %s", plural(len(ids), "finding"), plural(len(list), "package"))
 		}
 		rows := [][]string{columns}
+		above := ""
 		for _, u := range list {
 			name := clean(u.Source, 128)
 			if u.Module != "" {
 				name += " (" + clean(u.Module, 129) + ")"
+			}
+			if u.Above {
+				above = clean(u.Subscription, 64)
 			}
 			cells := []string{dash(clean(string(u.Priority), 32)), name, dash(clean(u.InstalledVersion, 64)), updateTo(u), fmt.Sprint(len(u.Findings)), fmt.Sprint(u.Exploited)}
 			if class == FixNone {
@@ -412,6 +426,9 @@ func (t *table) classes(groups []*Update) {
 				t.members(list[i-1])
 			}
 		}
+		if above != "" {
+			t.line("  Where the newest build is named and no version, the installed one is above the first version with the fix. It came out for everybody and does not have it. Its number says nothing.")
+		}
 		t.blank()
 	}
 }
@@ -419,6 +436,9 @@ func (t *table) classes(groups []*Update) {
 // updateTo names the version that ends a group. Several that cannot be compared are not cut in the
 // middle: the one that is needed could be missing.
 func updateTo(u *Update) string {
+	if u.Above { // the fixed version is below the installed one, and no update leads there
+		return "newest build of " + clean(u.Subscription, 64)
+	}
 	if text := dash(clean(u.FixedVersion, 1<<12)); u.Versions < 2 {
 		return clean(text, 64)
 	} else if width(text) <= 40 {
@@ -507,7 +527,7 @@ func (t *table) undetermined(findings []model.Finding) {
 	if n == 0 {
 		return
 	}
-	t.line("  undetermined: %s, and nobody can say whether this target has the flaw", plural(n, "CVE"))
+	t.line("  undetermined: %s, and the data does not say whether this target has the flaw", plural(n, "CVE"))
 	packages := make([]string, 0, len(ids))
 	for p := range ids {
 		packages = append(packages, p)

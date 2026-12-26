@@ -121,10 +121,10 @@ func (h *host) ownElsewhere(p part, i int, id ID, b binary, others []origin.Clai
 	return others, by
 }
 
-// leftBehind places a build of SUSE that an older service pack has left on the
+// leftByPack places a build of SUSE that an older service pack has left on the
 // host, when the rows of the host do not name its package at all. Those of the
 // service pack do: they know every update that it has got since.
-func (h *host) leftBehind(p *installed, w *origin.World, build origin.Package) origin.Origin {
+func (h *host) leftByPack(p *installed, w *origin.World, build origin.Package) origin.Origin {
 	pack := w.OlderPack(build, h.facts.OS.VersionID)
 	if pack == "" {
 		return origin.Origin{}

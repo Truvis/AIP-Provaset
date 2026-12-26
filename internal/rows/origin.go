@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"provaset/internal/kernels"
 	"provaset/internal/model"
 	"provaset/internal/origin"
 )
@@ -34,11 +35,18 @@ type part struct {
 	// own are lines about the binary package itself. What they name, the lines
 	// about its source do not decide. See binaryfirst.go.
 	own []*packageLine
+	// kept is the older minor release of Red Hat that the builds are from, when its
+	// lines stand behind those of the host.
+	kept string
 }
 
 // history is what a line tells about the versions of its release.
 func history(t *table, line *packageLine) origin.Release {
-	return origin.Release{Name: t.File.Entry.Release, Versions: line.published, All: t.File.published == publishedAll, Bounds: line.bounds}
+	r := origin.Release{Name: t.File.Entry.Release, Versions: line.published, All: t.File.published == publishedAll, Bounds: line.bounds}
+	if t.File.Entry.Distro == "alpine" {
+		r.First = firstOf("alpine", line.name, r.Name)
+	}
+	return r
 }
 
 // bounds returns every fixed version that the line names.
@@ -88,6 +96,9 @@ func (h *host) build(p *installed, b binary) origin.Package {
 	o.Compared = b.version
 	if p.kernel {
 		o.Version = b.version // the build that runs can be older than the one on disk
+		if p.before != nil {
+			o.Source = p.name
+		}
 	}
 	return o
 }
@@ -107,9 +118,25 @@ func (h *host) parts(p *installed) []part {
 		}
 		o := h.home(p, b, lines, files)
 		if o.Home == "" && len(lines) == 0 {
-			o = h.newcomer(p, b)
+			if x := h.newcomer(p, b); x.Home != "" {
+				o = x // else what is known stays: Red Hat's rows can name it for an older minor release
+			}
+		}
+		b.foreign = o.Kind == origin.Foreign
+		if kept := o.Kept(); o.Home == "" && kept != "" && h.eco == model.EcosystemRPM {
+			if i := slices.IndexFunc(out, func(x part) bool { return x.kept == kept }); i >= 0 {
+				out[i].binaries = append(out[i].binaries, b)
+				continue
+			}
+			if x := h.keptPart(p, b, here, kept); x != nil {
+				out = append(out, *x)
+				continue
+			}
 		}
 		if o.Home == "" {
+			if to := origin.PortedTo(b.version); to != "" && !model.ReleaseMatches(to, version) {
+				b = b.unported(h.eco) // the machine was upgraded, and the backport is a build like any other
+			}
 			rest = append(rest, b)
 			continue
 		}
@@ -125,6 +152,16 @@ func (h *host) parts(p *installed) []part {
 		one := *p
 		one.binaries = []binary{b.unported(h.eco)}
 		x := part{installed: &one, lines: slices.Clip(lines), files: slices.Clip(files), from: slices.Repeat([]string{o.Home}, len(lines)), why: o.Why}
+		if p.why != "" {
+			x.why = p.why
+		}
+		if p.kernel && h.d.Complete(&model.OSFact{ID: h.facts.OS.ID, VersionID: o.Home}) {
+			// The kernel of a release is not the one of another, and a feed that was
+			// read in full has named every flaw that it has.
+			p.home = o.Home
+			out = append(out, x)
+			continue
+		}
 		// What the rows of its own release do not mention, those of the host
 		// may. They are asked last.
 		for i, t := range here.files {
@@ -134,7 +171,12 @@ func (h *host) parts(p *installed) []part {
 		}
 		out = append(out, x)
 	}
+	here.why = p.why
 	if len(rest) == len(p.binaries) {
+		if one := *p; !slices.Equal(rest, p.binaries) {
+			one.binaries = rest
+			here.installed = &one
+		}
 		return []part{here}
 	}
 	if len(rest) > 0 {
@@ -144,6 +186,26 @@ func (h *host) parts(p *installed) []part {
 		out = append(out, here)
 	}
 	return out
+}
+
+// keptPart returns the part for a build that an older minor release of Red Hat left on
+// the machine. The rows of the host come first, and Judge asks those of the older
+// release about what they say. They can be silent about a flaw that the older release
+// has a fix for. nil when that release has no rows of its own about the package.
+func (h *host) keptPart(p *installed, b binary, here part, kept string) *part {
+	one := *p
+	one.binaries = []binary{b}
+	x := part{installed: &one, lines: slices.Clip(here.lines), files: slices.Clip(here.files), from: slices.Clip(here.from), kept: kept}
+	lines, files := h.linesFor(p, kept)
+	for i, t := range files {
+		if !slices.Contains(here.files, t) {
+			x.lines, x.files, x.from = append(x.lines, lines[i]), append(x.files, t), append(x.from, kept)
+		}
+	}
+	if len(x.lines) == len(here.lines) {
+		return nil
+	}
+	return &x
 }
 
 // unported returns a build from backports as the version it was made of, for
@@ -167,7 +229,19 @@ func (h *host) home(p *installed, b binary, lines []*packageLine, files []*table
 			return origin.Origin{} // the usual case
 		}
 	}
-	return h.world(p).Origin(h.build(p, b), h.facts.OS.VersionID, here)
+	o := h.world(p).Origin(h.build(p, b), h.facts.OS.VersionID, here)
+	switch from := o.Kept(); {
+	case from == "" || o.Home != "":
+	case h.eco == model.EcosystemAPK:
+		// Alpine names a flaw in a release only when an update fixes it there, so the
+		// rows of the host can be silent about a build that was kept.
+		o.Home, o.Why = from, "was built for "+origin.Title(h.facts.OS.ID, from)+" and was kept"
+	case p.kernel && h.eco == model.EcosystemRPM:
+		// After an update to the next minor release the kernel of the last one runs
+		// until the restart. Its fixes have numbers of their own.
+		o.Home, o.Why = from, "was built for "+origin.Title(h.facts.OS.ID, from)+" and was kept"
+	}
+	return o
 }
 
 // groupsOf returns the statements of a line about one CVE. There are several
@@ -206,10 +280,17 @@ func (h *host) newcomer(p *installed, b binary) origin.Origin {
 	}
 	w, build := h.world(p), h.build(p, b)
 	if h.eco == model.EcosystemRPM {
-		return h.leftBehind(p, w, build)
+		return h.leftByPack(p, w, build)
 	}
 	for _, r := range w.Releases {
-		if !origin.Developing(r.Name) && !model.ReleaseMatches(r.Name, h.facts.OS.VersionID) && slices.Contains(r.Versions, b.version) {
+		if !origin.Developing(r.Name) && !model.ReleaseMatches(r.Name, h.facts.OS.VersionID) && origin.Had(r, b.version) {
+			return origin.Origin{Home: r.Name, Why: "is a version of " + origin.Title(h.facts.OS.ID, r.Name) + ", and the feed does not name the package for " + origin.Title(h.facts.OS.ID, h.facts.OS.VersionID)}
+		}
+	}
+	for _, r := range slices.Backward(w.Releases) {
+		// Alpine names the last version of a release only. An older one is from there
+		// too, or from a release before it.
+		if !origin.Developing(r.Name) && origin.Later(h.facts.OS.VersionID, r.Name) && !model.ReleaseMatches(r.Name, h.facts.OS.VersionID) && origin.UpTo(build, r) {
 			return origin.Origin{Home: r.Name, Why: "is a version of " + origin.Title(h.facts.OS.ID, r.Name) + ", and the feed does not name the package for " + origin.Title(h.facts.OS.ID, h.facts.OS.VersionID)}
 		}
 	}
@@ -235,6 +316,9 @@ func claim(t *table, line *packageLine, id ID, c *comparison) (origin.Claim, *gr
 		_, affected, err := c.affected(g)
 		if err != nil {
 			return origin.Claim{Release: out.Release, State: origin.Undetermined}, g
+		}
+		if bound := line.subscribers[id]; affected && bound != "" && hasForSubscribers(c.scheme, c.list[0], bound) {
+			return origin.Claim{Release: out.Release, State: origin.Clean, Bound: bound}, g
 		}
 		if affected {
 			return origin.Claim{Release: out.Release, State: origin.Affected, Bound: g.fixed}, g
@@ -341,6 +425,12 @@ func (h *host) elsewhereSays(p part, i int, g *group, id ID, b binary, a origin.
 		}
 	case origin.Affected:
 		x := &hit{file: by[a.By].file, pkg: by[a.By].about(p.installed), line: by[a.By].line, g: by[a.By].g, bin: b, evidence: evidence, note: why}
+		if p.kernel {
+			x.waits = kernels.Note(h.facts, b.name, p.images)
+			if h.after != nil && h.after.isClean(id) {
+				x.waits = kernels.Waiting(h.next)
+			}
+		}
 		h.r.affected[id] = append(h.r.affected[id], x)
 	case origin.Undetermined:
 		if p.kernel {
@@ -349,7 +439,7 @@ func (h *host) elsewhereSays(p part, i int, g *group, id ID, b binary, a origin.
 			h.r.open[id] = true
 			return
 		}
-		x := &hit{file: p.files[i], pkg: p.installed, line: p.lines[i], g: g, bin: b, evidence: evidence, note: why + ", so nobody can say whether it has the fix", doubt: true}
+		x := &hit{file: p.files[i], pkg: p.installed, line: p.lines[i], g: g, bin: b, evidence: evidence, note: why + ", so this data does not say whether it has the fix", doubt: true}
 		h.r.undecided[id] = append(h.r.undecided[id], x)
 	}
 }
@@ -386,19 +476,27 @@ func (h *host) elsewhere(p part, i int, id ID, c *comparison) (others []origin.C
 }
 
 // fromElsewhere reports whether a build was made for another release than the
-// one a line is about, or by another vendor.
+// one a line is about, or by another vendor. A build of an older release that was
+// kept is one of these: a flaw can be younger than it is.
 func (h *host) fromElsewhere(p part, i int, b binary) bool {
 	if b.noEpoch {
 		return false
 	}
-	kind := h.seenFrom(p, i, b, h.world(p.installed), h.build(p.installed, b)).Kind
-	return kind == origin.Elsewhere || kind == origin.Foreign
+	o := h.seenFrom(p, i, b, h.world(p.installed), h.build(p.installed, b))
+	return o.Kind == origin.Elsewhere || o.Kind == origin.Foreign || o.Kept() != ""
 }
 
-// vendorNote says about an affected build that another vendor made it. The rows
-// of the distribution are about its own packages.
+// KeptNote ends the note of a finding about a deb of an older release. What the
+// rows of the host say about its own builds need not hold for it.
+const KeptNote = " and was kept. The row is about the packages of the release of the host, and a flaw can be younger than this build"
+
+// vendorNote says about an affected build that another vendor made it, or that an
+// older release has. The rows of the distribution are about its own packages.
 func (h *host) vendorNote(p part, i int, b binary) string {
 	o := h.seenFrom(p, i, b, h.world(p.installed), h.build(p.installed, b))
+	if from := o.Kept(); from != "" && h.eco == model.EcosystemDeb && !p.kernel {
+		return b.name + " " + b.installed() + " is from " + origin.Title(h.facts.OS.ID, from) + KeptNote
+	}
 	if o.Kind != origin.Foreign {
 		return ""
 	}

@@ -212,7 +212,7 @@ func TestFeedsThatNameOnlyFixesInRealFiles(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if format, _ := peek(raw[:bytes.IndexByte(raw, '\n')]); format == "1.2" {
+		if format, _ := peek(raw[:bytes.IndexByte(raw, '\n')]); format == "1.3" {
 			continue
 		}
 		names[e.Feed] = names[e.Feed] || bytes.Contains(raw, []byte(`"unfixed":`))

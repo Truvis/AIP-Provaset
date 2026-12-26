@@ -63,7 +63,7 @@ const (
 	IndexMinEngine12 = "0.3.0"
 	// IndexMinEngine13 is the same for version 1.3: the first engine that reads
 	// links to threat reports and data about attacks.
-	IndexMinEngine13 = "0.4.0"
+	IndexMinEngine13 = "0.5.0"
 	// IndexMinEngine14 is the same for version 1.4: the first engine that reads rows
 	// about something else than packages.
 	IndexMinEngine14 = "0.5.0"

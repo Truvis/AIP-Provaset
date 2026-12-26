@@ -22,7 +22,7 @@ from ..util import PipelineError, write_json
 from . import devices
 from .schemes import compare
 
-FORMAT = "1.2"
+FORMAT = "1.3"
 FEED = "cve-list"
 URL = "https://www.cve.org/CVERecord?id={id}"
 LICENCE = "CVE Program Terms of Use (cve.org/Legal/TermsOfUse)"

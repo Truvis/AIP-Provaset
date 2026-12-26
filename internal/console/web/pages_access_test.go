@@ -33,7 +33,7 @@ func accessPages() []string {
 		"/machines?columns=address&columns=key&columns=importance&columns=internet&columns=added&columns=next&columns=tag",
 		"/machines/new", "/machines/new?like=" + long, "/machines/new?machine=" + long + "&step=key", "/machines/new?machine=" + long + "&step=identity", "/machines/new?machine=" + long + "&step=access", "/machines/new?machine=" + long + "&step=scan", "/machines/new?machine=" + long,
 		"/machines/new?machine=" + waits, "/machines/import", "/machines/selection", "/machines/save-filter?tag=web",
-		"/access", "/host-keys", "/credentials", "/discovery", "/scans", "/scans?state=completed", "/scans?trigger=api", "/scans?q=web", "/scans?q=nothing-has-this-name", "/scans/new", "/scans/new?tag=web", "/schedules", "/schedules/new", "/schedules/new?tag=web",
+		"/access", "/host-keys", "/credentials", "/discovery", "/scans", "/scans?state=completed", "/scans?trigger=api", "/scans?q=web", "/scans?q=nothing-has-this-name", "/scans/new", "/scans/new?tag=web", "/stop", "/schedules", "/schedules/new", "/schedules/new?tag=web",
 	}
 }
 
@@ -321,6 +321,32 @@ func TestAccessCheck(t *testing.T) {
 	v.post("/access/check", url.Values{"which": {"all"}}).has(t, 403)
 }
 
+// TestAccessWorksAgain: a scan has failed, somebody repaired the machine, and a
+// check of the access got in. A scan is what comes next, and its button is on
+// the page. No page says that the last error is one without a name.
+func TestAccessWorksAgain(t *testing.T) {
+	for _, trouble := range []core.Trouble{core.TroubleLogin, core.TroubleNoAnswer} {
+		v := visit(t, demo.Options{Size: demo.Usual, Pace: time.Millisecond}, "j.hale")
+		list, err := demo.Services(v.w).Machines.List(context.Background(), v.who, core.MachineFilter{Trouble: trouble}, core.SortMachineName, core.Ascending, core.Page{Limit: 1})
+		if err != nil || len(list.Items) != 1 || list.Items[0].LastGoodScanAt.IsZero() {
+			t.Fatalf("%s: %+v, %v", trouble, list.Items, err)
+		}
+		page := "/machines/" + list.Items[0].ID
+		v.get(page).has(t, 200, "Check access again", "not read").hasNot(t, ">Check again<")
+		run := v.post("/access/check", url.Values{"machine": {list.Items[0].ID}}).has(t, 200)
+		time.Sleep(20 * time.Millisecond)
+		v.get(run.Path).has(t, 200, "The login works again")
+		a := v.get(page).has(t, 200, "Check again", "The login works again since then, and no scan has looked at it yet.")
+		a.hasNot(t, "Repair the access", "Check access again")
+		v.checkPage(a)
+		v.get(page+"/access").has(t, 200, "Check again").hasNot(t, "has no name here", "Look at the error")
+		v.get("/access").has(t, 200, "Works again", "The login works again").hasNot(t, "Another problem")
+		v.post(page+"/check", nil).has(t, 200)
+		time.Sleep(20 * time.Millisecond)
+		v.get(page).has(t, 200, "Checked").hasNot(t, "no scan has looked at it")
+	}
+}
+
 func TestCredentials(t *testing.T) {
 	// Somebody who imports a list needs the commands without a new machine.
 	keys := visit(t, demo.Options{Size: demo.Usual}, "j.hale")
@@ -354,7 +380,7 @@ func TestCredentials(t *testing.T) {
 
 func TestDiscovery(t *testing.T) {
 	v := visit(t, demo.Options{Size: demo.Usual}, "j.hale")
-	v.get("/discovery").has(t, 200, "10.20.0.0/16", "65,534 addresses", "A /24 with two ports takes about a minute, a /20 about 14 minutes.", "Earlier searches")
+	v.get("/discovery").has(t, 200, "10.20.0.0/16", "65,534 addresses", "A /24 with one port takes about half a minute, a /20 about 10 minutes. Each port more adds a third of that.", "2222 EtherNet/IP or SSH", "Port 2222 is also used by machine controls. Choose it only for networks without them.", "Earlier searches")
 	v.post("/discovery", url.Values{"net": {"10.20.0.0/16"}, "part0": {"8.8.8.0/24"}, "port": {"22"}, "other": {"99999, x"}}).has(t, 400, "The search was not started.", "99999 is no port.")
 	v.post("/discovery", url.Values{"net": {"10.20.0.0/16"}, "part0": {"8.8.8.0/24"}, "port": {"22"}}).has(t, 400, "that the configuration allows")
 	v.post("/discovery", url.Values{"net": {"10.20.0.0/16"}, "part0": {"10.20.0.0/16"}, "port": {"22"}}).has(t, 400, "at most a /20")
@@ -382,7 +408,7 @@ func TestDiscovery(t *testing.T) {
 
 func TestScans(t *testing.T) {
 	v := visit(t, demo.Options{Size: demo.Usual}, "j.hale")
-	v.get("/scans").has(t, 200, "All machines were last scanned today, 05:00 to 05:12 UTC.", "newest first", "Export")
+	v.get("/scans").has(t, 200, "The last scan of all machines ran today, 05:00 to 05:12 UTC. It checked ", "newest first", "Export")
 	v.get("/scans?state=nonsense").has(t, 400)
 	v.get("/scans?filter=form&is.state=failed&is.since=30&q=").has(t, 303)
 	v.post("/scans", url.Values{"what": {"tag"}}).has(t, 400, "The scan was not started.", "Choose at least one tag.")
@@ -530,13 +556,21 @@ func TestAddMachineToTheEnd(t *testing.T) {
 	}
 	v, id := add("10.30.0.13")
 	v.checkPage(v.get("/machines/new?machine="+id+"&step=access").has(t, 200, "The login works.", "sources on db-replica-03", "What is missing, and what it costs", "Unknown is never shown as good news.", "Continue to the first scan", "Approved today"))
-	v.get("/machines/new?machine="+id).has(t, 200, "step 5 of 5", "Start the first scan", "Nightly scan", "sources read")
+	v.get("/machines/new?machine="+id).has(t, 200, "step 5 of 5", "Start the first scan", "Nightly scan", "sources read", "Leave it to the schedule")
+
+	// No schedule does it when the one that takes all machines is switched off, or gone.
+	nightly := "/schedules/" + demo.ID("schedule", "Nightly scan")
+	v.post(nightly, url.Values{"do": {"off"}}).has(t, 200)
+	v.get("/machines/new?machine="+id).has(t, 200, "switched off, so somebody has to start its scans", "Not now").hasNot(t, "Leave it to the schedule")
+	v.post(nightly, url.Values{"do": {"on"}}).has(t, 200)
 	v.post("/machines/"+id+"/check", url.Values{"from": {"new"}})
 	time.Sleep(20 * time.Millisecond)
 	// The page that waited for the scan asks with the address of its step.
 	v.send("GET", "/machines/new?machine="+id+"&step=scan", nil, map[string]string{"Provaset-Live": "1"}).has(t, 200, "The first scan is done.", "Show the result").hasNot(t, "could not read")
 	v.get("/machines/new?machine="+id+"&step=scan").has(t, 200, "db-replica-03 is in the list and checked.")
 	v.checkPage(v.get("/machines/new?machine="+id).has(t, 200, "db-replica-03 is in the list and checked.", "Add one like it", "Nightly scan takes it from now on"))
+	v.post(nightly, url.Values{"do": {"off"}}).has(t, 200)
+	v.get("/machines/new?machine="+id).has(t, 200, "Nightly scan would take it, but it is switched off.").hasNot(t, "takes it from now on")
 	v.get("/machines/new?like="+id).has(t, 200, "How is it reached?").hasNot(t, "10.30.0.13")
 	v.post("/machines", url.Values{"how": {"ssh"}, "addr": {"10.30.0.14"}, "mname": {"db-replica-04"}, "like": {id}}).has(t, 200, "step 2 of 5", "Run this on db-replica-04", "sudo useradd")
 

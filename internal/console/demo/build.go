@@ -79,6 +79,9 @@ func (w *World) build() {
 			f.LastSeenAt = lastNight
 		}
 	}
+	if w.opts.Stopped {
+		w.stop = &core.Stop{Since: at(2026, 12, 25, 7, 2), By: w.person("j.hale"), Reason: "storage alarm"}
+	}
 	slices.SortStableFunc(w.machines, func(a, b *machine) int { return fold(a.Name, b.Name) })
 	w.addWaitingKeys()
 	w.forgetScans()

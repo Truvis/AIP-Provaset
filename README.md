@@ -92,7 +92,7 @@ The table shows what to install and not one line per CVE. From a Debian 12 conta
   no fix published: 130 findings in 25 packages
 ```
 
-`--all` and the JSON report list every CVE. A report says which release has no row data, how old the data is, what could not be compared, and when a release gets no fixes any more. `docs/RUNBOOK.md` section 3.4 says what to look at before you give your name for a batch.
+`--all` and the JSON report list every CVE. A report says which release has no version data, how old the data is, what could not be compared, and when a release gets no fixes any more. `docs/RUNBOOK.md` section 3.4 says what to look at before you give your name for a batch.
 
 ### Run the lab
 
@@ -134,7 +134,7 @@ docker run --rm --network none --read-only --cap-drop ALL \
 
 `--content` checks the signature against the keys inside the directory, which shows that it is intact and not who made it. Add `--trust <dir>`, or pull into a state directory as below, to check it against your own keys.
 
-An offline scan reads packages, files and configuration. It reports runtime facts (listeners, processes, active units, sysctl) as unknown, so some findings come back as `affected_exposure_unknown`. `examples/host-rootfs/` has the same thing as a service.
+An offline scan reads packages, files and configuration. It reports runtime facts (listeners, processes, active units, sysctl) as unknown, so some findings come back as `affected_exposure_unknown`. Which kernel runs is not known either, so the oldest installed one is compared. When containers are stored on the disk, the report says that nobody looked into them. For a machine that runs, a scan over SSH tells more. `examples/host-rootfs/` has the same thing as a service.
 
 ### Scan over SSH
 
@@ -245,7 +245,7 @@ And one rule limits what reviewed content can do: only lab-validated content (ti
 `docs/LIMITS.md` has the full list. The ones that matter most:
 
 - Version checks say that an update is missing and not that the flaw can be reached. Only a handful of detections in `content/detections/` look at the configuration. This is not parity with Nessus or any commercial scanner.
-- Amazon Linux 2, Oracle Linux and Fedora have no row data of ours. The scanner reads the advisories that their package manager keeps on the machine and says so. The rows of Amazon Linux 2023 know only flaws that have an update. Software from other repositories, from source or from a language package manager has none at all.
+- Amazon Linux 2, Oracle Linux and Fedora have no version data of ours. The scanner reads the advisories that their package manager keeps on the machine and says so. The rows of Amazon Linux 2023 know only flaws that have an update. Software from other repositories, from source or from a language package manager has none at all.
 - With version rows nearly every host has findings without a fix, so `provaset scan` exits with 1. Gate automation on the counts.
 - Linux first, with a closed catalogue of facts. Windows and devices by their version only, and never tried on a real server or appliance. A new kind of fact needs an engine release.
 - Microsoft's own update data is not connected yet. `docs/SOURCES.md` names every source with its licence: Debian's tracker states none, and the rows of Ubuntu and Alpine are share-alike files of their own (CC BY-SA 4.0).
@@ -284,10 +284,12 @@ Makefile              build, test, lint, release and lab targets
 | `docs/SECURITY.md` | Threats per trust boundary, the verification order, what the prototype lacks |
 | `docs/RUNBOOK.md` | Keys, releases, rotation, revocation, verification failures |
 | `docs/VM_TESTING.md` | From an empty virtual machine to the first scan, and a test plan with expected results |
+| `docs/PROXMOX_LAB.md` | A lab of three virtual machines on a Proxmox VE server, from one block of text to paste |
 | `docs/DEMO.md` | Both loops, start to end, with real output |
 | `docs/LIMITS.md` | What this does not do, and the open licence questions |
 | `docs/API.md` | The Go API between packages |
-| `docs/REVIEW.md` | Findings of the first review, with the decision and the commit for each |
+| `docs/REVIEW.md` | Findings of the reviews and attacks, with what was done about each |
+| `docs/CHANGELOG.md` | What changes for you after an update |
 | `docs/THIRD_PARTY.md` | Third-party code and licences |
 | `docs/SOURCES.md` | Every public list we use or could use: publisher, licence, what we owe, state |
 | `examples/README.md` | Configuration reference and the Docker examples |

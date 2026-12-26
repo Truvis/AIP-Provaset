@@ -61,7 +61,7 @@ case "$1 $2" in
         case $* in *Running*) echo true ;; *RestartCount*) cat "$FAKE/restarts" ;; *Image*) echo sha256:one ;; esac
         exit 0 ;;
     "cp "*:/usr/local/bin/provaset) printf '#!/bin/sh\necho provaset\n' >"$FAKE/provaset"; tar -C "$FAKE" -c provaset; exit 0 ;;
-    "network inspect") [ -e "$FAKE/network" ]; exit ;;
+    "network inspect") cat "$FAKE/network" 2>/dev/null; exit ;;
     "logs "*) cat "$FAKE/console" 2>/dev/null; exit 0 ;;
     "exec "*) exit "$(cat "$FAKE/health")" ;;
     "stop "* | "rm "*) rm -f "$FAKE/console"; exit 0 ;;
@@ -82,6 +82,18 @@ esac
 [ "$1" != run ] || case " $* " in
     *" show_report.py "* | *"/show_report.py "*) cat >/dev/null; echo "(the report in plain words)"; exit 0 ;;
     *"/show_batch.py "*) cat >/dev/null; cat "$FAKE/batch"; exit "$(cat "$FAKE/batch-code")" ;;
+    *" provaforge.cli release "*)
+        [ -e "$FAKE/signs" ] || exit 0
+        target=/content; dir=$(mounted "$*")
+        echo "index of $(ls "$dir/detections")" >"$dir/index.json"; echo signature >"$dir/index.json.sig"; exit 0 ;;
+    *" provaforge.cli catalogue "*)
+        target=/content; dir=$(mounted "$*"); target=/catalogue; out=$(mounted "$*")
+        case $(cat "$FAKE/catalogue") in
+            good) cat "$dir/index.json" "$dir/taxonomy.yaml" >"$out/catalogue.json"; echo signature >"$out/catalogue.json.sig" ;;
+            unsigned) echo list >"$out/catalogue.json" ;;
+            *) echo "a reason of the catalogue" >&2; exit 2 ;;
+        esac
+        exit 0 ;;
     *" provaforge.cli bundle "*)
         target=/new; new=$(mounted "$*")/bundles
         mkdir -p "$new"; echo report >"$new/report.md"; echo '{}' >"$new/manifest.json"
@@ -99,8 +111,19 @@ esac
 exit 0
 """
 
-# A machine with one network of its own and one of Docker.
+# A machine with one network of its own and one of Docker. With the file "neighbours"
+# it is a virtual machine with a second adapter, as docs/VM_TESTING.md section 1.3
+# describes it: only over that one its neighbours and its owner reach it.
 FAKE_IP = r"""#!/bin/sh
+[ ! -e "$FAKE/neighbours" ] || case "$*" in
+    *default*) ;;
+    *route*) printf '169.254.0.0/16 dev eth0 scope link metric 1000\n172.17.0.0/16 dev docker0 proto kernel scope link src 172.17.0.1\n'
+        echo "192.0.2.0/24 dev eth0 proto kernel scope link src 192.0.2.7"
+        echo "198.51.100.0/24 dev eth1 proto kernel scope link src 198.51.100.7"
+        exit ;;
+    *addr*) printf '2: eth0    inet 192.0.2.7/24 brd 192.0.2.255 scope global eth0\n3: eth1    inet 198.51.100.7/24 brd 198.51.100.255 scope global eth1\n'
+        exit ;;
+esac
 case "$*" in
     *default*) echo "default via 192.0.2.1 dev eth0 proto dhcp" ;;
     *route*) echo "192.0.2.0/24 dev eth0 proto kernel scope link src 192.0.2.7" ;;
@@ -355,6 +378,35 @@ class Content(ScriptTest):
             self.assertIn(option, signing[0])
         self.assertEqual(list((self.box.data / "content").glob("index.json*")), [])
 
+    def test_the_catalogue_belongs_to_the_list(self) -> None:
+        self.box.installed()
+        content = self.box.data / "content"
+        (self.box.fake / "signs").touch()
+        (self.box.fake / "catalogue").write_text("good")
+        result = self.box.run("update-content.sh")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        # Made from the list that was signed just now, with the words of the project, and next to it.
+        self.assertEqual((content / "catalogue.json").read_text(), (content / "index.json").read_text() + (REPO / "content/taxonomy.yaml").read_text())
+        self.assertEqual((content / "catalogue.json.sig").read_text(), "signature\n")
+        self.assertNotIn("NOTE", result.stdout)
+        steps = [i for i, c in enumerate(self.box.calls()) if "provaforge.cli release" in c or "provaforge.cli catalogue" in c]
+        call = self.box.calls()[steps[1]]
+        for option in ("--network none", "target=/content,readonly", "target=/signing-key.json,readonly", "--index /content", "--cap-drop ALL"):
+            self.assertIn(option, call)
+        self.assertNotIn("--unsigned", call)
+
+        # Without one the content is used all the same, and the one of the list before is gone.
+        for state in ("broken", "unsigned"):
+            (content / "catalogue.json").write_text("of the list before")
+            (content / "catalogue.json.sig").write_text("of the list before")
+            (self.box.fake / "catalogue").write_text(state)
+            result = self.box.run("update-content.sh")
+            self.assertEqual(result.returncode, 0, result.stdout)
+            self.assertIn("The catalogue could not be made", result.stdout)
+            self.assertEqual("a reason of the catalogue" in result.stdout, state == "broken")
+            self.assertEqual(list(content.glob("catalogue.json*")), [])
+            self.assertTrue((content / "index.json").is_file())
+
 
 class Collect(ScriptTest):
     def test_secrets_stay_out(self) -> None:
@@ -363,6 +415,12 @@ class Collect(ScriptTest):
         (self.box.data / "logs/history.log").write_text(f"a line about {self.box.home}/x\n")
         (self.box.data / "logs/bad.log").write_text("-----BEGIN OPENSSH " + "PRIVATE KEY-----\n")
         (self.box.fake / "console").write_text(f"This console has no user yet. Open /setup and enter this one-time setup token:\n  {SETUP_TOKEN}\nlast line\n")
+        (self.box.data / "content/detections").mkdir(parents=True, exist_ok=True)
+        (self.box.data / "content/detections/CVE-2099-0001.json").write_text("{}")
+        (self.box.data / "bin").mkdir(exist_ok=True)
+        program = self.box.data / "bin/provaset"
+        program.write_text('#!/bin/sh\necho "called with $1 $2 $3 $4 $5"\n')
+        program.chmod(0o755)
         result = self.box.run("collect-results.sh", "--yes", "--note", "it does not work")
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertIn("logs/bad.log is left out", result.stdout)
@@ -374,6 +432,8 @@ class Collect(ScriptTest):
         self.assertIn("reports/20260101T000000Z-a.json", content)
         self.assertIn("it does not work", content["about.txt"])
         self.assertIn("last line", content["logs/console.log"])
+        # The settings of this machine go without their values: any of them can be a secret.
+        self.assertIn("facts --target local: --without-values --for", content["this-machine.facts.json"])
         self.assertNotIn("logs/bad.log", content)
         self.assertFalse([n for n in content if re.search(r"id_ed25519|known_hosts|private\.json|master", n)], sorted(content))
         everything = "\n".join(content.values())
@@ -408,6 +468,14 @@ class PrepareTarget(ScriptTest):
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertIn('with the options restrict,from="192.0.2.10"', result.stdout)
         self.assertFalse(pathlib.Path("/home/provaset-test").exists())
+
+    def test_the_way_back_names_the_account(self) -> None:
+        # Without its name the line would remove the account "provaset" and say that nobody can log in any more.
+        way = "sudo sh prepare-target.sh --undo"
+        for options, line in ((), way), (("--user", "provaset-test"), way + " --user provaset-test"):
+            with self.subTest(options=options):
+                self.assertIn(f"taken back: {line}\n", self.box.run(ON_TARGET, "--dry-run", *options, "--key", PUBLIC_KEY).stdout)
+        self.assertEqual((REPO / "scripts" / ON_TARGET).read_text().count('--undo"'), 1, "every line takes it from one place")
 
     def test_an_account_of_somebody_else_is_never_removed(self) -> None:
         result = self.box.run(ON_TARGET, "--dry-run", "--undo", "--user", "daemon")
@@ -457,7 +525,7 @@ class ShowReport(unittest.TestCase):
         def row(number: int, source: str, fixed: str, **more: object) -> dict:
             return self.finding(id=f"CVE-2099-{number:04}", kind="rows", reviewed=False, affected=[{"source": source, "installed_version": "1.0", "fixed_version": fixed}], **more)
         rows = [row(n, "glibc", "1.1") for n in range(200)] + [row(300, "zlib", "", priority="low"), row(301, "zlib", "1.2", kev=True), row(302, "tar\x1b[2J", "1.2", verdict="version_unknown")]
-        text = show_report.render(self.report(findings=[self.finding(), *rows], row_data={"files": ["rows/debian-12.jsonl.gz"], "packages": 88}, incomplete=["1 installed package(s) could not be compared with the row data"]))
+        text = show_report.render(self.report(findings=[self.finding(), *rows], row_data={"files": ["rows/debian-12.jsonl.gz"], "packages": 88}, incomplete=["1 installed package(s) could not be compared with the version data"]))
         self.assertLess(text.index("1 needs work"), text.index("202 from version data, in 2 packages"))
         self.assertIn("* glibc 1.0: 200 known flaws, highest priority high, update", text)
         self.assertLess(text.index("KNOWN TO BE EXPLOITED: CVE-2099-0301"), text.index("glibc 1.0"))

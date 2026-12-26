@@ -124,7 +124,7 @@ func (p NetworkPolicy) check(addr netip.Addr) error {
 	if slices.ContainsFunc(p.Allowed, func(a netip.Prefix) bool { return a.Contains(addr) }) {
 		return nil
 	}
-	return refuse("it is outside of " + p.setting() + " (" + p.networks() + "). An admin can add a network in the configuration.")
+	return refuse("it is outside of " + p.setting() + " (" + p.networks() + "). Whoever runs the server can add one: " + p.remedy() + ".")
 }
 
 func (p NetworkPolicy) setting() string {
@@ -132,6 +132,19 @@ func (p NetworkPolicy) setting() string {
 		return "network.allowed_networks"
 	}
 	return p.Setting
+}
+
+// remedy is the command that changes the list. It takes the whole list and not
+// only what is new.
+func (p NetworkPolicy) remedy() string {
+	option := "--networks"
+	switch p.setting() {
+	case "network.notification_networks":
+		option = "--mail-networks"
+	case "network.discovery_networks":
+		option = "--find-in"
+	}
+	return "scripts/start-console.sh " + option + ", with the whole list"
 }
 
 // networks lists the allowed networks for a message.
@@ -156,9 +169,14 @@ func (p NetworkPolicy) networks() string {
 // left by its number. A name that changes its address between the check and
 // the connection therefore changes nothing. The socket is checked once more
 // right before it connects.
+//
+// It is also the gate for everything that contacts machines: while a Stop holds
+// it opens nothing. The Dialer for mail and webhooks is another object, whose
+// gate nobody closes.
 type CheckedDialer struct {
 	UnimplementedDialer
 	policy NetworkPolicy
+	gate   Gate
 	// lookup and dial are replaced in tests.
 	lookup func(ctx context.Context, host string) ([]netip.Addr, error)
 	dial   func(ctx context.Context, network, address string) (net.Conn, error)
@@ -183,6 +201,9 @@ func NewDialer(policy NetworkPolicy) *CheckedDialer {
 	}).DialContext
 	return d
 }
+
+// Gate closes and opens this dialer.
+func (d *CheckedDialer) Gate() *Gate { return &d.gate }
 
 // Allowed checks one address without connecting.
 func (d *CheckedDialer) Allowed(addr netip.Addr) error { return d.policy.Check(addr) }
@@ -224,8 +245,25 @@ func (d *CheckedDialer) Addresses(ctx context.Context, host string) ([]netip.Add
 }
 
 // DialContext connects to "host:port". It has the form that
-// http.Transport.DialContext needs.
+// http.Transport.DialContext needs. While everything is stopped it returns the
+// error of the stop, also when that came after the first packet.
 func (d *CheckedDialer) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
+	ctx, done := d.gate.Hold(ctx)
+	defer done()
+	if err := StoppedBy(ctx); err != nil {
+		return nil, err
+	}
+	conn, err := d.connect(ctx, network, address)
+	if stopped := StoppedBy(ctx); err != nil && stopped != nil {
+		return nil, stopped
+	}
+	if err != nil {
+		return nil, err
+	}
+	return d.gate.keep(conn)
+}
+
+func (d *CheckedDialer) connect(ctx context.Context, network, address string) (net.Conn, error) {
 	if network != "tcp" && network != "tcp4" && network != "tcp6" {
 		return nil, &Error{Code: CodeForbidden, Message: "The console makes TCP connections only."}
 	}

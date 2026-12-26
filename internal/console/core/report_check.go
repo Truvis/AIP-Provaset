@@ -123,6 +123,7 @@ var (
 		ReportCoverage: {
 			"report_id", "as_of", "machine_id", "machine", "address", "access_kind", "platform", "tags", "owner", "importance", "state", "last_scan_at", "last_good_scan_at", "reason", "access_level", "facts_not_read",
 			"facts_lost", "access_since", "detections_evaluated", "detections_failed", "detections_not_run", "weeks_checked", "weeks_in_list", "added_at", "open_findings",
+			"version_data", "end_of_support", "version_gap", "waits_for_restart", "containers",
 		},
 	}
 )

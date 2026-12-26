@@ -46,7 +46,7 @@ ADDED, REMOVED, LOWERED, RAISED, GOT_FIX, REOPENED, DECIDED, SAME_ANSWER = (
 
 
 def says(statement: Statement | str) -> str:
-    """A statement in words. One of a file of format 1.2 is in words already."""
+    """A statement in words. One of a file of format 1.3 is in words already."""
     if isinstance(statement, str):
         return statement
     status, version = statement
@@ -130,7 +130,7 @@ class Change:
 
 
 class MakerChange(Change):
-    """The difference between two files of format 1.2: Windows, a system, programs or libraries.
+    """The difference between two files of format 1.3: Windows, a system, programs or libraries.
 
     "lowered" is every change after which some version loses its finding, found with the rule of the scanner. "raised"
     stands for every other change.
@@ -271,7 +271,7 @@ def make(manifest: dict[str, Any], directory: Path, previous: Path | None) -> tu
     new_rows = {e["path"]: e for e in entries if e["kind"] == "rows"}
     old_rows = {e["path"]: e for e in in_use if e["kind"] == "rows"}
     seed = sha256_hex("".join(f"{e['sha256']}  {e['path']}\n" for e in entries).encode())
-    # The files of format 1.2 are many small ones: one row from each, beside those of the releases of distributions.
+    # The files of format 1.3 are many small ones: one row from each, beside those of the releases of distributions.
     of_makers = {path for listed, where in ((new_rows, directory), (old_rows, previous)) for path, e in listed.items() if where and files.format_of(where, e) == makers.FORMAT}
     quotas = {**_quotas([e for path, e in new_rows.items() if path not in of_makers]), **dict.fromkeys(of_makers, 1)}
 

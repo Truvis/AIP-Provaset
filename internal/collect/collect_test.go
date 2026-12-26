@@ -176,14 +176,14 @@ func wantDebianKV(t *testing.T, facts *model.Facts) {
 			"modules":      {"alpha", "beta", "gamma"},
 			"empty":        {},
 			"bare_flag":    {},
-			"upstream_url": {"https://svc:" + Redacted + "@backend.example.com/api"},
+			"upstream_url": {"https://backend.example.com/api"},
 			// The file has one section, so every key is there twice.
 			"main.example_opts": {"--listen", "0.0.0.0", "--verbose"},
 			"main.enabled":      {"Yes"},
 			"main.modules":      {"alpha", "beta", "gamma"},
 			"main.empty":        {},
 			"main.bare_flag":    {},
-			"main.upstream_url": {"https://svc:" + Redacted + "@backend.example.com/api"},
+			"main.upstream_url": {"https://backend.example.com/api"},
 		},
 		"/etc/redis/redis.conf": {
 			"bind":           {"127.0.0.1", "::1"},

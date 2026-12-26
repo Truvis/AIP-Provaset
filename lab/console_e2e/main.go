@@ -205,8 +205,11 @@ func (r *run) steps(binary, scratch string, race bool) {
 		{"what each role and each token may do", r.roles},
 		{"kill the console in the middle of a scan", r.killed},
 		{"stop it in the middle of a scan with SIGTERM", r.terminated},
+		{"stop everything in the middle of a scan, start again, and go on", r.stopAll},
 		{"back up while it runs, lose the data, restore", r.backup},
 		{"replace the master key", r.rotate},
+		{"ask a web server that hides its version: not decided, and not clean", r.silentServer},
+		{"remove sshd while it runs: its finding stays open until it is stopped", r.removed},
 		{"look for secrets in everything that the console sent, logged and stored", r.leaks},
 	} {
 		begin := time.Now()
@@ -714,6 +717,48 @@ func (r *run) terminated() {
 	r.afterRestart(id, before)
 }
 
+// stopAll presses the button for an emergency while a machine is being read,
+// and looks on the machine itself whether somebody is still connected.
+func (r *run) stopAll() {
+	before := r.finding(r.stays)
+	id := r.slowScan()
+	begin := time.Now()
+	a := r.admin.page("/stop", "1 machine is being read now").submit("/stop", url.Values{"reason": {"storage alarm"}}, 303)
+	took := time.Since(begin)
+	docker("unpause", r.stays.container)
+	r.admin.page(a.next(), "Every connection to a machine is closed", "1 machine of the last scan was not checked")
+	fmt.Printf("  the page came back after %s\n", took.Round(10*time.Millisecond))
+	// A line of the table of the system is a connection to port 22 (0016) that is
+	// open (01).
+	connected := func() int {
+		n := 0
+		for _, l := range strings.Split(docker("exec", r.stays.container, "cat", "/proc/net/tcp"), "\n") {
+			if f := strings.Fields(l); len(f) > 3 && strings.HasSuffix(f[1], ":0016") && f[3] == "01" {
+				n++
+			}
+		}
+		return n
+	}
+	check(connected() == 0, "%d connections to the ssh server are open after the stop", connected())
+	scan := r.api.get("/api/v1/scans/" + id)
+	check(text(scan, "state") == "cancelled" && number(scan, "machines_failed") == 0, "the scan after the stop: %v", scan)
+	f := r.finding(r.stays)
+	check(text(f, "state") == "open" && text(f, "last_seen_at") == text(before, "last_seen_at"), "the stop has changed the finding: %v", f)
+
+	check(r.c.end(syscall.SIGTERM) == nil, "the console does not end")
+	r.c.start()
+	r.admin.page("/", "Everything is stopped since", "storage alarm")
+	r.api.call("POST", "/api/v1/scans", map[string]any{"tags": []string{"lab"}}, 409)
+	check(connected() == 0, "the console connects after its start, and everything is stopped")
+
+	a = r.admin.page("/stop", "Everything is stopped").submit("/stop/lift", nil, 303)
+	check(a.next() == "/scans/"+id, "after the end the page is %s", a.next())
+	a = r.admin.page(a.next(), "1 machine of the last scan was not checked").submit("/scans", nil, 303)
+	rest := strings.TrimPrefix(a.next(), "/scans/")
+	wait("the scan of the rest", time.Minute, func() bool { return text(r.api.get("/api/v1/scans/"+rest), "state") == "completed" })
+	check(number(r.api.get("/api/v1/scans/"+rest), "machines") == 1, "the rest is more than one machine")
+}
+
 func (r *run) backup() {
 	file := filepath.Join(r.dir, "backup.db")
 	r.c.must("backup", "--config", r.c.config, "--output", file)
@@ -768,6 +813,39 @@ func (r *run) rotate() {
 	r.c.start()
 	check(text(r.checkAgain(r.stays), "state") == "completed", "the key does not open the machine after the rotation")
 	r.secrets = append(r.secrets, base64.StdEncoding.EncodeToString(fresh), string(fresh))
+}
+
+// silentServer asks the program itself, on the address that the machines of the
+// lab know as their gateway: an nginx with server_tokens off.
+func (r *run) silentServer() {
+	ln, err := net.Listen("tcp", r.l.prefix+"1:0")
+	if err != nil {
+		stop("%v", err)
+	}
+	server := &http.Server{ReadHeaderTimeout: 10 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.Header().Set("Server", "nginx") })}
+	go server.Serve(ln)
+	defer server.Close()
+	id := text(r.api.call("POST", "/api/v1/machines", map[string]any{"kind": "web", "name": "shop", "url": "http://" + ln.Addr().String()}, 201), "id")
+	scan := r.checkAgain(&machine{id: id})
+	m := r.api.get("/api/v1/machines/" + id)
+	check(text(scan, "state") == "completed" && text(m, "version_state") == "undecided" && text(m, "last_error") == "", "a server that hides its version: %v", m)
+	page := r.admin.page("/machines/"+id, "Not decided. The server shows no version that a detection could compare, so nothing could be decided.")
+	check(!strings.Contains(page.text, "Nothing open."), "the page calls it clean: %s", page.text)
+	r.admin.page("/", "1 web address shows no version that every detection could compare")
+}
+
+// removed takes the package away and leaves the server: in a container nothing
+// stops it. The scan then logs in through the very program that is said to be gone.
+func (r *run) removed() {
+	before := r.finding(r.stays)
+	check(text(before, "state") == "open", "the finding before: %v", before)
+	r.stays.sh("dpkg --purge --force-all openssh-server openssh-sftp-server openssh-client >/dev/null 2>&1; test ! -e /usr/sbin/sshd")
+	scan := r.checkAgain(r.stays)
+	check(text(scan, "state") == "completed", "the scan through a removed server: %v", scan)
+	f := r.finding(r.stays)
+	check(text(f, "id") == text(before, "id") && text(f, "state") == "open" && text(f, "verdict") == "version_unknown" && text(f, "fix.kind") == "stop", "a server without its package: %v", f)
+	r.admin.page("/findings/"+text(f, "id"), "The package was removed, and the old program still runs. Stop it.")
+	r.admin.page("/machines/"+r.stays.id, "No package of it is installed any more, and it still runs: sshd.")
 }
 
 func (r *run) leaks() {

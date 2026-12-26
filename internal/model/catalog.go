@@ -161,7 +161,7 @@ func DeniedPath(p string) bool {
 // also when they are not a word of their own ("bindpw", "dbpassword").
 var secretKeySuffixes = []string{
 	"password", "passwd", "passphrase", "secret", "token", "credential", "credentials",
-	"apikey", "privatekey", "presharedkey", "secretkey", "accesskey", "bindpw", "rootpw", "requirepass", "masterauth",
+	"apikey", "privatekey", "presharedkey", "secretkey", "accesskey", "bindpw", "rootpw", "requirepass", "masterauth", "primaryauth", "pass_phrase",
 }
 
 // secretLastWords name a secret when they are the last word of a key.

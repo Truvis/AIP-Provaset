@@ -13,7 +13,7 @@ import (
 	"provaset/internal/model"
 )
 
-const head = `{"kind":"rows","schema_version":"1.2","distro":"windows-server","release":"2025","ecosystem":"windows","package_kind":"binary","feed":"cve-list","feed_time":"2026-12-25T00:00:00Z","url":"https://www.cve.org/CVERecord?id={id}","licence":"CVE Terms of Use","line":"10.0.26100","months":` +
+const head = `{"kind":"rows","schema_version":"1.3","distro":"windows-server","release":"2025","ecosystem":"windows","package_kind":"binary","feed":"cve-list","feed_time":"2026-12-25T00:00:00Z","url":"https://www.cve.org/CVERecord?id={id}","licence":"CVE Terms of Use","line":"10.0.26100","months":` +
 	`{"10.0.26100.32230":"2026-01","10.0.26100.32370":"2026-02","10.0.26100.32522":"2026-03","10.0.26100.32690":"2026-04"}}` + "\n"
 
 // The builds are those of Server 2025 in the CVE List. The ids are invented.
@@ -158,7 +158,7 @@ func TestWhatIsNotKnownIsNotCompared(t *testing.T) {
 			t.Errorf("%s: %s, held %d, %v", name, say(r), r.Held, r.Incomplete)
 		}
 	}
-	if r := Decide(nil, server("32690"), tested); len(r.Incomplete) != 2 || !strings.Contains(r.Incomplete[0], "no row data for Windows Server 2025") {
+	if r := Decide(nil, server("32690"), tested); len(r.Incomplete) != 2 || !strings.Contains(r.Incomplete[0], "no version data for Windows Server 2025") {
 		t.Error(r.Incomplete)
 	}
 }
@@ -179,7 +179,7 @@ func TestParseRefusesWhatIsNotRight(t *testing.T) {
 		"empty":                     "",
 		"cut off":                   strings.TrimSuffix(head+body, "\n"),
 		"only a header":             head,
-		"another format":            strings.Replace(head, `"1.2"`, `"1.1"`, 1) + body,
+		"another format":            strings.Replace(head, `"1.3"`, `"1.2"`, 1) + body,
 		"another ecosystem":         strings.Replace(head, `"ecosystem":"windows"`, `"ecosystem":"deb"`, 1) + body,
 		"an unknown release":        strings.Replace(head, `"release":"2025"`, `"release":"2028"`, 1) + body,
 		"the line of another":       strings.Replace(head, `"line":"10.0.26100"`, `"line":"10.0.26200"`, 1) + body,

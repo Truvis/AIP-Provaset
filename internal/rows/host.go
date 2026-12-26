@@ -16,7 +16,7 @@ import (
 // HostResult is what the feed data says about one host.
 type HostResult struct {
 	// Files names the rows files that were used, the most specific release
-	// first. Empty when there is no row data for the release.
+	// first. Empty when there is no version data for the release.
 	Files []string
 	// NotChecked lists installed packages that could not be compared with
 	// rows, and why. Their CVEs are neither affected nor clean.
@@ -64,6 +64,9 @@ type hit struct {
 	g    *group
 	bin  binary // the build with the lowest version
 	note string
+	// waits says of a kernel that another release decided about that a newer one is
+	// installed, and whether that one has the fix.
+	waits string
 	// doubt is true for a statement that the feed does make, about builds of
 	// its release, when this build is none of them.
 	doubt bool
@@ -78,7 +81,10 @@ type binary struct {
 	// backport is the version as it is installed, when version is the one that
 	// a package from backports was made of.
 	backport string
-	fact     model.PkgFact
+	// foreign is true for a build that no archive of Ubuntu has. That a fix is for
+	// subscribers says nothing about it.
+	foreign bool
+	fact    model.PkgFact
 	// noEpoch is true for the source version of an rpm that is known without
 	// its epoch. The name of a source rpm does not have it.
 	noEpoch bool
@@ -110,6 +116,15 @@ type installed struct {
 	binaries []binary
 	kernel   bool
 	images   int // kernel images that are installed
+	// before holds the lines that have decided about CVEs of this package already,
+	// and why the sentence for the rest. Both are for the second kernel of a
+	// release of Debian: its own line names only the flaws of advisories, and the
+	// line of the kernel that it is a new build of has all others.
+	before []*packageLine
+	why    string
+	// home is the release whose lines alone decide about a kernel, "" for that of
+	// the host.
+	home string
 	// unsure is true for the package of the running kernel when it is not
 	// known which build of it runs. The build on disk can prove that the host
 	// is affected, because an older one is too, and never that it is not.
@@ -118,6 +133,11 @@ type installed struct {
 
 // moduleBuild matches the release of an rpm built for a module stream.
 var moduleBuild = regexp.MustCompile(`\.module[+_]`)
+
+// snapVersion matches the version of a package of Ubuntu that has nothing in it but the
+// order to install a snap: 1:1snap1-0ubuntu2 for firefox. Those of chromium-browser
+// kept the number of the last version with a browser in it.
+var snapVersion = regexp.MustCompile(`^[0-9]+:[0-9]+snap[0-9]|^1:85\.0\.4183\.83-0ubuntu[0-9.]+$`)
 
 // Host decides every row for the packages of one host. It returns a result
 // also when there is no data for the platform: Incomplete then says so.
@@ -136,12 +156,12 @@ func (d *Data) Host(facts *model.Facts) *HostResult {
 		if os != nil {
 			what = "the list of installed packages"
 		}
-		r.Incomplete = append(r.Incomplete, "rows were not checked: "+what+" is unknown")
+		r.Incomplete = append(r.Incomplete, "nothing was compared with the version data: "+what+" is unknown")
 		return r
 	}
 	tables := d.tablesFor(os)
 	for _, l := range d.missingFor(os) {
-		r.Incomplete = append(r.Incomplete, fmt.Sprintf("the row data file %s is not usable: %s", l.Entry.Path, l.Reason))
+		r.Incomplete = append(r.Incomplete, fmt.Sprintf("the version data file %s is not usable: %s", l.Entry.Path, l.Reason))
 	}
 	if caveat := kernels.Caveat(facts); caveat != "" {
 		r.Incomplete = append(r.Incomplete, caveat)
@@ -152,7 +172,7 @@ func (d *Data) Host(facts *model.Facts) *HostResult {
 	}
 	if len(tables) == 0 {
 		if d == nil || d.machine == nil {
-			r.Incomplete = append(r.Incomplete, "there is no row data for "+platform(os)+": only single detections were checked")
+			r.Incomplete = append(r.Incomplete, "there is no version data for "+platform(os)+": only single detections were checked")
 		}
 		if len(others) == 0 {
 			return r
@@ -162,7 +182,7 @@ func (d *Data) Host(facts *model.Facts) *HostResult {
 		e := t.File.Entry
 		r.Files = append(r.Files, e.Path)
 		if t.Status != model.BundleCurrent {
-			r.Incomplete = append(r.Incomplete, fmt.Sprintf("the row data of %s %s is from %s, because the newer file was refused: %s", e.Distro, e.Release, since(e.FeedTime), t.Reason))
+			r.Incomplete = append(r.Incomplete, fmt.Sprintf("the version data of %s %s is from %s, because the newer file was refused: %s", e.Distro, e.Release, since(e.FeedTime), t.Reason))
 		}
 		if t.nameless > 0 {
 			r.Incomplete = append(r.Incomplete, fmt.Sprintf("%d line(s) of %s could not be read and do not name their package", t.nameless, e.Path))
@@ -174,17 +194,26 @@ func (d *Data) Host(facts *model.Facts) *HostResult {
 	if slices.ContainsFunc(tables, (*table).fixesOnly) {
 		r.Incomplete = append(r.Incomplete, FixesOnlyText(origin.Title(os.ID, os.VersionID)))
 	} else if len(tables) > 0 && !d.Complete(os) && d.machine == nil {
-		r.Incomplete = append(r.Incomplete, "the feed was not read in full for "+platform(os)+": a CVE without a row may still affect the host")
+		r.Incomplete = append(r.Incomplete, "the feed was not read in full for "+platform(os)+": a CVE that it does not name may still affect the host")
 	}
 
 	for name, fact := range facts.Pkg {
 		source, _ := kernels.Alias(fact.EffectiveSource(name), "")
 		r.present[name], r.present[source] = true, true
 	}
+	if n := facts.Kernel; n != nil && len(n.LivePatches) > 0 {
+		r.Incomplete = append(r.Incomplete, "a live patch is loaded into the kernel ("+strings.Join(n.LivePatches, ", ")+"), and what it fixes is not known: the findings of the kernel are those of its version")
+	}
+	if n := len(facts.Snaps); n > 0 {
+		r.Incomplete = append(r.Incomplete, "the version of a snap is not read, so nothing is known about "+strings.Join(facts.Snaps[:min(n, 10)], ", ")+map[bool]string{true: fmt.Sprintf(" and %d more", n-10)}[n > 10])
+	}
 	h := host{r: r, d: d, facts: facts, tables: tables, eco: others[0].File.ecosystem, worlds: map[string]*world{}, origins: map[seen]origin.Origin{}}
+	if after, next := kernels.AfterRestart(facts); after != nil && len(tables) > 0 {
+		h.after, h.next = d.Host(after), next.Version
+	}
 	list := h.list()
 	for _, p := range list {
-		if !p.binary && len(tables) > 0 {
+		if !p.binary && p.before == nil && len(tables) > 0 {
 			r.Packages++
 		}
 		h.decide(p)
@@ -209,7 +238,7 @@ func (d *Data) Host(facts *model.Facts) *HostResult {
 		}
 	}
 	if n > 0 {
-		r.Incomplete = append(r.Incomplete, fmt.Sprintf("%d installed package(s) could not be compared with the row data", n))
+		r.Incomplete = append(r.Incomplete, fmt.Sprintf("%d installed package(s) could not be compared with the version data", n))
 	}
 	return r
 }
@@ -220,6 +249,10 @@ type host struct {
 	facts  *model.Facts
 	tables []*table // of the release of the host
 	eco    model.Ecosystem
+	// after is what the rows say about the kernel that starts next, and next its
+	// version. nil when the one that runs starts again.
+	after *HostResult
+	next  string
 
 	worlds  map[string]*world
 	origins map[seen]origin.Origin
@@ -279,12 +312,19 @@ func (h *host) list() []*installed {
 			continue
 		}
 		anyKernel = anyKernel || kernels.IsImage(eco, name)
+		if eco == model.EcosystemRPM && kernels.IsLivePatch(name) {
+			continue // it changes what the rows of the kernel say, see livePatch
+		}
 		module := fact.Module
 		source, version := kernels.Alias(fact.EffectiveSource(name), fact.EffectiveSourceVersion())
 		why := ""
 		switch {
 		case eco == model.EcosystemRPM && module == "" && moduleBuild.MatchString(fact.Version):
 			why = "it is a module build and its module stream is not known: each stream has its own fixed versions"
+		case h.facts.OS.ID == "ubuntu" && snapVersion.MatchString(fact.Version):
+			why = "the package only brings the snap of this program, and the version of a snap is not read"
+		case h.facts.OS.ID == "ubuntu" && source == "chromium-browser":
+			why = fact.Version + " is no version of Ubuntu, whose package only brings the snap of this program, and whose data does not follow the browser itself. Its flaws are not known"
 		}
 		if why != "" {
 			if (h.relevant(source) || h.relevant(name)) && (!kernels.IsSource(eco, source) || kernels.IsImage(eco, name)) {
@@ -335,13 +375,52 @@ func (h *host) list() []*installed {
 		}
 		return cmp.Or(strings.Compare(a.module, b.module), compareBool(a.binary, b.binary))
 	})
-	if !anyKernel {
-		if kernels.Stray(h.facts) {
-			h.unmatchedKernel(kernels.Which(h.facts))
-		}
-		return out
+	if anyKernel {
+		out = h.runningKernel(out)
+	} else if kernels.Stray(h.facts) {
+		h.unmatchedKernel(kernels.Which(h.facts))
 	}
-	return h.runningKernel(out)
+	for _, p := range out {
+		if second := h.rebuilt(p); second != nil {
+			out = append(out, second)
+		}
+	}
+	return out
+}
+
+// rebuilt returns the kernel that the second kernel of a release of Debian is a new
+// build of, so that the rows of that one decide about the CVEs that its own line does
+// not name. The tracker follows linux, and linux-6.12 of Debian 12 only as far as an
+// advisory names a CVE: a flaw without a fix is not in it.
+func (h *host) rebuilt(p *installed) *installed {
+	if !p.kernel || p.binary || h.facts.OS.ID != "debian" {
+		return nil
+	}
+	second := *p
+	second.name, second.binaries = "linux", nil
+	for _, b := range p.binaries {
+		v, ok := kernels.Rebuilt(p.name, b.version)
+		if !ok {
+			return nil
+		}
+		b.version, b.backport = v, b.version
+		second.binaries = append(second.binaries, b)
+	}
+	if len(second.binaries) == 0 {
+		return nil
+	}
+	series := kernels.UpstreamSeries(second.binaries[0].version)
+	home := kernels.ReleaseOf("debian", series, "linux")
+	if lines, _ := h.linesFor(&second, home); home == "" || len(lines) == 0 {
+		return nil
+	}
+	second.before = []*packageLine{} // not nil, also without a line
+	for _, t := range h.d.tablesOf("debian") {
+		second.before = append(second.before, t.at(lineKey(p.name, false))...)
+	}
+	second.home = home
+	second.why = "is a new build of the kernel of " + origin.Title("debian", home) + ", whose rows name the flaws that those for " + p.name + " do not"
+	return &second
 }
 
 // runningKernel narrows the kernels to the one that runs, when the kernel
@@ -356,6 +435,7 @@ func (h *host) runningKernel(list []*installed) []*installed {
 	if now.State == kernels.NotKnown {
 		return list
 	}
+	runs, _ := kernels.Running(h.facts)
 	found := false
 	out := list[:0]
 	for _, p := range list {
@@ -368,8 +448,12 @@ func (h *host) runningKernel(list []*installed) []*installed {
 				continue
 			}
 			if now.State == kernels.Known {
-				b.version = now.Version
-				b.fact.Version, b.fact.SourceVersion, b.noEpoch = now.Version, "", false
+				b.version, b.fact, b.noEpoch = runs.Version, runs.Fact, false
+				// The package on disk can be built from another source than the
+				// kernel that runs.
+				if !p.binary && p.name == p.source {
+					p.name, p.source = runs.Source, runs.Source
+				}
 			}
 			p.images, p.binaries, p.unsure = 1, []binary{b}, now.State == kernels.KnownPackage
 			out, found = append(out, p), true
@@ -442,25 +526,51 @@ func (h *host) decide(p *installed) {
 		all = append(all, h.splitOwn(x)...)
 	}
 	key := lineKey(p.name, p.binary)
+	var list []*looked
 	for _, x := range all {
-		h.r.looked[key] = append(h.r.looked[key], &looked{part: x})
+		list = append(list, &looked{part: x})
+	}
+	h.r.looked[key] = append(h.r.looked[key], list...)
+	if p.before != nil { // whoever asks for the package that is installed gets this answer too
+		key = lineKey(p.source, false)
+		h.r.looked[key] = append(h.r.looked[key], list...)
+	}
+	if p.kernel && h.eco == model.EcosystemAPK {
+		h.alpineKernel(p, all)
 	}
 	if len(all) == 1 && len(all[0].lines) == 0 {
 		// A feed that says nothing about a program knows no flaw in it. That
-		// cannot be true of a kernel.
-		if p.kernel && !h.skipped(p.name) && len(h.tables) > 0 {
+		// cannot be true of a kernel. Its source package is what the rows name:
+		// a line about the binary one is rare, and other releases may have it.
+		if p.kernel && !p.binary && !h.skipped(p.name) && len(h.tables) > 0 && h.eco != model.EcosystemAPK && h.rebuilt(p) == nil {
 			for _, b := range p.binaries {
-				if p.binary || !h.hasLineHere(b.name) { // SUSE writes about the binary package
+				if !h.hasLineHere(b.name) { // SUSE writes about the binary package
 					h.notChecked(b.name, "the feed of the release has no rows for the kernel "+p.name)
 				}
 			}
 		}
+		h.leftBehind(p)
 		return
 	}
-	list := h.r.looked[key]
-	for _, x := range list[len(list)-len(all):] {
+	for _, x := range list {
 		if len(x.lines) > 0 {
 			h.decidePart(x)
+		}
+	}
+}
+
+// alpineKernel says that nobody follows the flaws of the kernel of Alpine. Its feed
+// names a handful, from 2023 and before. Those that it calls affected are findings,
+// and none is taken for "not affected".
+func (h *host) alpineKernel(p *installed, all []part) {
+	for _, b := range p.binaries {
+		h.notChecked(b.name, "Alpine does not follow the flaws of its kernel and names a few old ones only, so the flaws of this one are not known")
+	}
+	for _, x := range all {
+		for _, line := range x.lines {
+			for _, id := range line.all {
+				h.r.open[id] = true
+			}
 		}
 	}
 }
@@ -481,15 +591,21 @@ func (h *host) decidePart(x *looked) {
 	// said holds the ids a more specific release has decided. It is only
 	// needed when there is more than one.
 	var said map[ID]bool
-	if len(lines) > 1 || len(p.own) > 0 {
+	if len(lines) > 1 || p.before != nil || len(p.own) > 0 {
 		said = map[ID]bool{}
+		for _, line := range p.before {
+			for _, id := range line.all {
+				said[id] = true
+			}
+		}
 	}
 	for _, line := range p.own {
 		for _, id := range line.all {
 			said[id] = true
 		}
 	}
-	full := true
+	patched, patch := h.livePatch(p)
+	full := !p.kernel || h.eco != model.EcosystemAPK
 	unsure := false // a fix is on disk, and nobody knows whether it runs
 	for i, line := range lines {
 		state := map[ID]bool{} // ranges: affected in any of them
@@ -515,7 +631,7 @@ func (h *host) decidePart(x *looked) {
 			if !affected && p.unplaced && i >= p.added {
 				continue
 			}
-			var x *hit
+			var x, ends, loaded *hit // x with the note that a restart ends the finding, or that a live patch may have
 			if affected {
 				if evidence[bin.name] == nil {
 					evidence[bin.name] = h.packageEvidence(p.installed, *bin)
@@ -527,8 +643,21 @@ func (h *host) decidePart(x *looked) {
 				if x.note == "" && p.why != "" && i >= p.added {
 					x.note = bin.name + " " + bin.installed() + " " + p.why
 				}
+				if x.note == "" && p.kept != "" && p.from[i] == p.kept {
+					x.note = bin.name + " " + bin.installed() + " was built for " + origin.Title(h.facts.OS.ID, p.kept) + " and was kept. The rows for " + origin.Title(h.facts.OS.ID, h.facts.OS.VersionID) + " do not name this flaw"
+				}
 				if x.note == "" {
 					x.note = h.vendorNote(p, i, *bin)
+				}
+				if p.kernel && h.after != nil {
+					y := *x
+					y.note = kernels.Waiting(h.next)
+					ends = &y
+				}
+				if patched != nil {
+					y := *x
+					y.note, y.doubt = patch, true
+					loaded = &y
 				}
 			} else {
 				h.doubt(p, i, g, said)
@@ -536,6 +665,10 @@ func (h *host) decidePart(x *looked) {
 			newer := affected && h.fromElsewhere(p, i, *bin)
 			for _, id := range g.ids {
 				if said[id] {
+					continue
+				}
+				if affected && h.hadBefore(p, i, g, id) {
+					h.r.clean[id] = true
 					continue
 				}
 				if newer && h.answeredElsewhere(p, i, g, id, *bin) {
@@ -551,9 +684,14 @@ func (h *host) decidePart(x *looked) {
 					}
 					continue
 				}
-				if affected {
+				switch {
+				case affected && patched[id]:
+					h.r.undecided[id] = append(h.r.undecided[id], loaded)
+				case affected && ends != nil && h.after.isClean(id):
+					h.r.affected[id] = append(h.r.affected[id], ends)
+				case affected:
 					h.r.affected[id] = append(h.r.affected[id], x)
-				} else {
+				default:
 					h.r.clean[id] = true
 				}
 			}
@@ -571,27 +709,111 @@ func (h *host) decidePart(x *looked) {
 	}
 	if full && !unsure && !p.binary { // a line about one binary package does not speak for its source
 		h.r.answered[p.name] = append(h.r.answered[p.name], lines...)
+		if p.before != nil {
+			h.r.answered[p.source] = append(h.r.answered[p.source], lines...)
+		}
 	}
 	if unsure {
 		h.notChecked(p.binaries[0].name, kernels.BuildNote(kernels.Which(h.facts)))
 	}
 }
 
+// hadBefore reports whether every build below the fix that everybody gets is one for
+// subscribers that got the fix before, in a version of their own.
+func (h *host) hadBefore(p part, i int, g *group, id ID) bool {
+	bound := p.lines[i].subscribers[id]
+	if bound == "" || g.kind != groupFixed {
+		return false
+	}
+	var last *binary
+	for j := range p.binaries {
+		b := &p.binaries[j]
+		if lower, err := less(h.eco.Scheme(), b.version, g.fixed); err == nil && !lower {
+			continue
+		}
+		if !hasForSubscribers(h.eco.Scheme(), *b, bound) {
+			return false
+		}
+		last = b
+	}
+	if last == nil {
+		return false
+	}
+	h.r.elsewhere[id] = append(h.r.elsewhere[id], &hit{file: p.files[i], pkg: p.installed, line: p.lines[i], g: &group{kind: groupSubscription, fixed: bound}, bin: *last,
+		note: last.name + " " + last.installed() + " is a build of " + p.files[i].File.subscription + ", which got the fix in " + bound})
+	return true
+}
+
+func hasForSubscribers(scheme string, b binary, bound string) bool {
+	if b.foreign || !origin.ForSubscribers(b.version) {
+		return false
+	}
+	lower, err := less(scheme, b.version, bound)
+	return err == nil && !lower
+}
+
+// livePatch returns the CVEs that the live patch for a running kernel of Red Hat
+// fixes, with a sentence about it. The rows name such packages, and the package says
+// for which kernel it is. Whether the patch is loaded is not known, so nobody can say
+// whether the kernel still has these flaws.
+func (h *host) livePatch(p part) (map[ID]bool, string) {
+	if !p.kernel || h.eco != model.EcosystemRPM || len(p.binaries) != 1 || len(p.from) == 0 {
+		return nil, ""
+	}
+	name := kernels.LivePatch(p.binaries[0].version)
+	fact, ok := h.facts.Pkg[name]
+	if !ok {
+		return nil, ""
+	}
+	b := binary{name: name, version: fact.EffectiveSourceVersion(), fact: fact}
+	// The kernel can be that of an older minor release, and its patch is of the same.
+	lines, files := h.linesFor(&installed{name: fact.EffectiveSource(name)}, p.from[0])
+	var fixed map[ID]bool
+	for i, line := range lines {
+		c := single(files[i], b)
+		for j := range line.groups {
+			g := &line.groups[j]
+			if _, affected, err := c.affected(g); err != nil || affected || g.kind == groupUndetermined {
+				continue
+			}
+			for _, id := range g.ids {
+				if fixed == nil {
+					fixed = map[ID]bool{}
+				}
+				fixed[id] = true
+			}
+		}
+	}
+	return fixed, "a live patch with the fix is installed (" + name + " " + fact.Version + "). Whether it is loaded into the kernel that runs was not found out"
+}
+
 // othersKernel reports whether the kernel of a part is one that another vendor has
-// built. The rows of the distribution are about another kernel then, those that
-// say "affected" as well. One entry says so in place of thousands of CVEs.
+// built, or that of a release without rows. The rows that are there are about another
+// kernel then, those that say "affected" as well: the numbers of two series do not
+// compare. One entry says so in place of thousands of CVEs.
 func (h *host) othersKernel(p part) bool {
 	if len(p.lines) == 0 {
 		return false
 	}
 	var others []binary
 	for _, b := range p.binaries {
-		if o := h.seenFrom(p, 0, b, h.world(p.installed), h.build(p.installed, b)); o.Kind == origin.Foreign {
+		switch o := h.seenFrom(p, 0, b, h.world(p.installed), h.build(p.installed, b)); {
+		case o.Kind == origin.Foreign:
 			h.notChecked(b.name, b.name+" "+b.installed()+" "+o.Why+". The rows of "+origin.Title(h.facts.OS.ID, "")+" say nothing about it")
-			others = append(others, b)
+		case o.OtherSeries() && p.binary: // the line about its source package says it
+		case o.OtherSeries():
+			// Its own release would have said more, see parts.
+			of := "for its release"
+			if o.Home != "" {
+				of = "for " + origin.Title(h.facts.OS.ID, o.Home) + ", which it is from"
+			}
+			h.notChecked(b.name, b.name+" "+b.installed()+" "+o.Why+". There is no data "+of)
+		default:
+			continue
 		}
+		others = append(others, b)
 	}
-	if len(others) != len(p.binaries) {
+	if len(others) != len(p.binaries) || p.why != "" {
 		return false
 	}
 	for _, line := range p.lines {
@@ -628,7 +850,8 @@ func (h *host) count(known []ID, p *installed) {
 			return // it is in NotChecked
 		}
 	}
-	lines, _ := h.linesFor(p, h.facts.OS.VersionID)
+	lines, _ := h.linesFor(p, cmp.Or(p.home, h.facts.OS.VersionID))
+	lines = append(slices.Clip(lines), p.before...)
 	pos := make([]int, len(lines))
 	for _, id := range known {
 		found := false
@@ -667,6 +890,11 @@ func (h *host) packageEvidence(p *installed, b binary) []model.FactValue {
 func (h *host) note(p *installed, b binary, c *comparison, g *group) string {
 	if p.kernel {
 		return kernels.Note(h.facts, b.name, p.images)
+	}
+	if withheld, _ := origin.Withheld(b.version, g.fixed); withheld && g.kind == groupSubscription {
+		if below, err := less(c.scheme, b.version, g.fixed); err == nil && !below {
+			return b.name + " " + b.version + " does not carry the mark of Ubuntu Pro, and the fix is published only for its subscribers. That its number is above " + g.fixed + " says nothing"
+		}
 	}
 	if g.fixed == "" || c.high == nil || c.high.name == b.name {
 		return ""
@@ -734,6 +962,14 @@ func (c *comparison) affected(g *group) (*binary, bool, error) {
 		return c.any(), true, nil
 	case groupNotAffected:
 		return c.any(), false, nil
+	case groupSubscription:
+		// The feed lists the versions below the one for subscribers. A build that
+		// everybody gets does not have the fix either when its number is higher.
+		for i := range c.list {
+			if withheld, same := origin.Withheld(c.list[i].version, g.fixed); withheld && same && !c.list[i].foreign {
+				return &c.list[i], true, nil
+			}
+		}
 	}
 	if g.introduced != "" {
 		return c.within(g)

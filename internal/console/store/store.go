@@ -22,6 +22,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -65,6 +66,9 @@ type Store struct {
 	read    *sql.DB
 	write   *sql.DB
 	writes  atomic.Uint64
+	// full is true since a change found no room on the disk, until the next one that
+	// is stored.
+	full atomic.Bool
 }
 
 // Writes counts the transactions that changed something. Who keeps the answer
@@ -135,10 +139,16 @@ func (s *Store) Close() error {
 	return errors.Join(s.read.Close(), s.write.Close())
 }
 
-// Ping runs a trivial query, for the health check.
+// Ping runs a trivial query, for the health check. When the disk was full at the last
+// change, it tries a small one: a console that can only be read is not healthy.
 func (s *Store) Ping(ctx context.Context) error {
 	var n int
-	return s.read.QueryRowContext(ctx, "SELECT count(*) FROM schema_migrations").Scan(&n)
+	if err := s.read.QueryRowContext(ctx, "SELECT count(*) FROM schema_migrations").Scan(&n); err != nil || !s.full.Load() {
+		return err
+	}
+	return s.Update(ctx, func(tx core.Tx) error {
+		return tx.SetSetting(ctx, core.Setting{Key: "store.room", Value: []byte("true"), UpdatedAt: s.now(), UpdatedBy: core.System("console").Actor()})
+	})
 }
 
 // tx implements core.Tx on one transaction. View hands it out as a
@@ -176,11 +186,15 @@ func (s *Store) Update(ctx context.Context, f func(core.Tx) error) error {
 	}
 	defer t.Rollback() // does nothing after Commit, and runs after a panic
 	if err := f(&tx{db: t, now: s.now(), compare: s.compare}); err != nil {
+		if hasCode(err, sqliteFull) {
+			s.full.Store(true)
+		}
 		return translate(err)
 	}
-	err = translate(t.Commit())
+	err = t.Commit()
+	s.full.Store(hasCode(err, sqliteFull))
 	s.writes.Add(1)
-	return err
+	return translate(err)
 }
 
 // Backup writes a consistent copy of the database file path to a new file,
@@ -189,7 +203,8 @@ func (s *Store) Update(ctx context.Context, f func(core.Tx) error) error {
 //
 // It changes nothing in the database, not even its schema: a backup made with
 // a newer program before an upgrade can still be used by the old one. The copy
-// holds the encrypted secrets and not the master key.
+// holds the encrypted secrets and not the master key. It has one setting more,
+// core.BackupMark, from which a console sees that it was started with a backup.
 func Backup(ctx context.Context, path, dest string) (err error) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
@@ -227,5 +242,27 @@ func Backup(ctx context.Context, path, dest string) (err error) {
 	if _, err := db.ExecContext(ctx, "VACUUM INTO ?", dest); err != nil {
 		return fmt.Errorf("store: backup: %w", err)
 	}
+	if err := markBackup(ctx, dest); err != nil {
+		return fmt.Errorf("store: backup: %w", err)
+	}
 	return f.Sync()
+}
+
+// markBackup writes into a copy when it was made.
+func markBackup(ctx context.Context, dest string) error {
+	abs, err := filepath.Abs(dest)
+	if err != nil {
+		return err
+	}
+	db, err := sql.Open("sqlite", dsn(abs, "immediate", "journal_mode(DELETE)", "synchronous(FULL)"))
+	if err != nil {
+		return err
+	}
+	now := time.Now()
+	value, err := json.Marshal(now.UTC().Truncate(time.Second))
+	if err == nil {
+		_, err = db.ExecContext(ctx, `INSERT INTO settings (key, value_json, updated_at, updated_by) VALUES (?, ?, ?, ?)
+			ON CONFLICT (key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`, core.BackupMark, string(value), ms(now), actor(core.System("command line").Actor()))
+	}
+	return errors.Join(err, db.Close())
 }

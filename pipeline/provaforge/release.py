@@ -76,6 +76,8 @@ MIN_ENGINE_11 = "0.2.0"
 # package and an index of version 1.2. It takes a revoked detection back without
 # the rows of the feeds.
 MIN_ENGINE_12 = "0.3.0"
+# The first engine that reads rows files of version 1.2.
+MIN_ENGINE_BOTH = "0.4.0"
 # The first engine that reads an index of version 1.4: rows about Windows, systems, programs
 # and libraries, and the table of what gets no security fixes any more.
 MIN_ENGINE_14 = "0.5.0"
@@ -352,7 +354,7 @@ def _outdated(
     and the row of a detection stays as somebody wrote it. The scanner says "version unknown" for the versions
     between the two. Here somebody can still find out which one is right.
     """
-    by_release = {(e["distro"], e["release"]): e for e in listed if e["kind"] == "rows"}  # no detection has a row about a system of format 1.2
+    by_release = {(e["distro"], e["release"]): e for e in listed if e["kind"] == "rows"}  # no detection has a row about a system of format 1.3
     loaded: dict[tuple[str, str], Any] = {}
     problems = []
     for entry in entries:
@@ -666,7 +668,8 @@ def release(
     formats = {bundle_files.format_of(where, e) for e in listed}
     newest = bool(withdrawn) or any(_needs_new_engine(parse_json((content / e["path"]).read_bytes())) for e in entries) or bool(formats - {bundle_files.FORMAT})
     makers = bool(ended) or bundle_makers.FORMAT in formats or any("attacked" in p for p in supported)
-    least = MIN_ENGINE_14 if makers else MIN_ENGINE_12 if newest else MIN_ENGINE_11 if extended else min_engine
+    both = bundle_files.BOTH_FORMAT in formats
+    least = MIN_ENGINE_14 if makers else MIN_ENGINE_BOTH if both else MIN_ENGINE_12 if newest else MIN_ENGINE_11 if extended else min_engine
     if _engine(min_engine) < _engine(least):
         min_engine = least
     index = {

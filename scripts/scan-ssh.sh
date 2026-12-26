@@ -171,7 +171,7 @@ if [ "$facts" = yes ]; then
         --mount "type=bind,source=$known,target=/ssh/known_hosts,readonly" \
         --mount "type=bind,source=$DATA_DIR/content/detections,target=/detections,readonly" \
         "$SCANNER_IMAGE" facts --target "ssh://$user@$address:$port" --ssh-key /ssh/id_ed25519 --known-hosts /ssh/known_hosts \
-        --for "$@" >"$DATA_DIR/reports/$REPORT_NAME.facts.json" 2>>"$REPORT_LOG"; then
+        --without-values --for "$@" >"$DATA_DIR/reports/$REPORT_NAME.facts.json" 2>>"$REPORT_LOG"; then
         chmod 0600 "$DATA_DIR/reports/$REPORT_NAME.facts.json"
         say "Stored: $DATA_DIR/reports/$REPORT_NAME.facts.json"
     else

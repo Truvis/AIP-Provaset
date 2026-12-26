@@ -162,6 +162,11 @@ type OpenOptions struct {
 	Dial func(ctx context.Context, network, address string) (net.Conn, error)
 	// ConnectTimeout bounds connection set-up. Zero means 15 seconds.
 	ConnectTimeout time.Duration
+	// Rest is the longest pause between two commands on an ssh:// target. The
+	// pause is 7/3 of the time that the last command took, so that the machine
+	// works for the scan during at most 30 % of its time. Zero means one second
+	// at most. Below zero there is no pause, which is for tests.
+	Rest time.Duration
 	// DockerPath is the docker CLI to use for docker: targets. Empty means
 	// "docker" from PATH.
 	DockerPath string

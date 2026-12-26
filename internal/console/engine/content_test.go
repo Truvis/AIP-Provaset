@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -420,3 +421,32 @@ func TestSkippedDetection(t *testing.T) {
 func sha(raw []byte) string { return fmt.Sprintf("%x", sum(raw)) }
 
 func sum(raw []byte) [32]byte { return sha256.Sum256(raw) }
+
+// The page of the content names files with a problem. A file for a minor release that has
+// only the rows that differ is none, and one that cannot be used comes first.
+func TestProblemsOfFeeds(t *testing.T) {
+	yes, no := true, false
+	file := func(release string, complete *bool, status model.BundleStatus) model.BundleInfo {
+		x := model.BundleInfo{Path: "rows/rhel-" + release + ".jsonl.gz", Kind: model.BundleRows, Feed: "redhat", Distro: "rhel", Release: release, Status: status, Complete: complete}
+		if status != model.BundleCurrent {
+			x.Reason = "sha256 mismatch"
+		}
+		return x
+	}
+	list := []model.BundleInfo{file("9", &yes, model.BundleCurrent)}
+	for i := range 30 {
+		list = append(list, file("9."+strconv.Itoa(i), &no, model.BundleCurrent))
+	}
+	if got := feedsOf(list)[0].Problems; len(got) != 0 {
+		t.Errorf("a feed that was read in full: %q", got)
+	}
+	list = append(list, file("10", &no, model.BundleCurrent), file("8", &yes, model.BundleMissing), file("7", &yes, model.BundleLastGood))
+	got := feedsOf(list)[0].Problems
+	if len(got) != 3 || !strings.Contains(got[0], "rhel-8.jsonl.gz cannot be used") || !strings.Contains(got[1], "rhel-7.jsonl.gz is an older copy") || !strings.Contains(got[2], "rhel-10.jsonl.gz: the feed was not read in full") {
+		t.Errorf("%q", got)
+	}
+	list[0].Status = model.BundleMissing
+	if got = feedsOf(list)[0].Problems; len(got) != core.MaxFeedProblems || !strings.Contains(got[0], "rhel-9.jsonl.gz cannot be used") || !strings.Contains(got[1], "rhel-8.jsonl.gz") || !strings.Contains(got[2], "rhel-7.jsonl.gz is an older copy") {
+		t.Errorf("without the file of the major release: %d, %q", len(got), got)
+	}
+}

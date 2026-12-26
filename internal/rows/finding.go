@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"provaset/internal/model"
+	"provaset/internal/origin"
 )
 
 // Texts of Finding.Review. They never say "reviewed": nobody has read the
@@ -227,6 +228,9 @@ func (d *Data) finding(c ID, id string, first *hit, hits, open []*hit) *model.Fi
 		if h.note != "" {
 			f.Notes = add(f.Notes, h.note)
 		}
+		if h.waits != "" {
+			f.Notes = add(f.Notes, h.waits)
+		}
 	}
 	for _, h := range open {
 		f.Evidence = merge(f.Evidence, h.evidence)
@@ -265,6 +269,8 @@ func (h *hit) affected() model.AffectedPackage {
 	}
 	if h.g.kind == groupSubscription {
 		a.Subscription = h.file.File.subscription
+		lower, err := less(h.file.File.ecosystem.Scheme(), h.bin.version, h.g.fixed)
+		a.InstalledIsHigher = err == nil && !lower
 	}
 	return a
 }
@@ -302,24 +308,35 @@ func (d *Data) Mark(f *model.Finding, id string) {
 	}
 }
 
-// PlatformFinding returns the finding for a release that gets no security
-// fixes any more, or nil.
+// FirstSentence is the start of the notes of a finding about something without support. It
+// names what has none, since when, and the title does not: an id has one title everywhere.
+func FirstSentence(f *model.Finding) string {
+	if len(f.Notes) == 0 {
+		return f.Title
+	}
+	first, _, _ := strings.Cut(f.Notes[0], ". ")
+	return strings.TrimSuffix(first, ".")
+}
+
+// PlatformFinding returns the finding for a release that gets no security fixes for
+// everybody any more, or nil. Several distributions go on with fixes for customers. The
+// table does not know them, but for Ubuntu Pro, whose builds carry a mark.
 func (d *Data) PlatformFinding(facts *model.Facts, now time.Time) *model.Finding {
 	p, ok := d.Support(facts.OS)
 	if !ok || !Ended(p, now) {
 		return nil
 	}
-	later := "Flaws found after " + p.EndOfSupport + " stay open and are often not in the feeds, so the CVE results of this target are incomplete."
-	if d.Extended(facts.OS) {
-		later = "Flaws found after " + p.EndOfSupport + " are in the version data as far as somebody still looks at the package. Their repairs are not in the repositories of the distribution."
-	}
-	none := "No fixes are published for this release any more. "
-	if facts.IsWindows() {
-		none = "Microsoft publishes no repairs for this release any more, or only for customers who pay for them. "
+	later := "Flaws found after that day get no fix for everybody and are often not in the feeds, so the CVE results of this target are incomplete."
+	switch {
+	case d.Extended(facts.OS):
+		later = "Flaws found after that day are in the version data as far as somebody still looks at the package. Their repairs are not in the repositories of the distribution."
+	case facts.IsWindows():
+		later = "Microsoft publishes no repairs for this release any more, or only for customers who pay for them. Flaws found after that day are often not in the feeds, so the CVE results of this target are incomplete."
 	}
 	f := &model.Finding{
 		ID: model.PlatformEOLID, Kind: model.FindingPlatform,
-		Title:   platform(facts.OS) + " has had no security fixes since " + p.EndOfSupport,
+		// The same words for every release: a list of many machines has one title for an id.
+		Title:   model.PlatformEOLTitle,
 		Verdict: model.VerdictExposed, Basis: model.BasisPlatformEOL, Confidence: model.ConfidenceLocal,
 		Severity: model.Severity{Label: model.LevelHigh}, Priority: model.LevelHigh, Tier: model.TierT2,
 		Review: "support dates from the signed content",
@@ -327,12 +344,32 @@ func (d *Data) PlatformFinding(facts *model.Facts, now time.Time) *model.Finding
 			{Path: "os.id", Value: facts.OS.ID}, {Path: "os.version_id", Value: facts.OS.VersionID},
 		},
 		Notes: []string{
-			none + later,
+			// Whoever reads the day takes it from the first sentence (console/core/versiondata.go).
+			platform(facts.OS) + " has had no security fixes for everybody since " + p.EndOfSupport + ". " + later,
 		},
 		References: []model.Reference{{URL: p.URL, Kind: model.RefVendor}},
 		Origin:     &model.RowOrigin{Row: &model.Row{Distro: p.Distro, Release: p.Release}},
 	}
 	f.Notes = append(f.Notes, attackedNote(p.Attacked)...)
+	if facts.OS.ID == "ubuntu" {
+		f.Notes = append(f.Notes, "Subscribers of Ubuntu Pro still get fixes for it.")
+		var paid []string
+		for name, fact := range facts.Pkg {
+			if origin.ForSubscribers(fact.Version) {
+				paid = append(paid, name)
+			}
+		}
+		if len(paid) > 0 {
+			name := slices.Min(paid)
+			packages := "1 installed package is"
+			if len(paid) > 1 {
+				packages = fmt.Sprintf("%d installed packages are", len(paid))
+			}
+			f.Notes = append(f.Notes, packages+" from the archive for subscribers, for example "+name+" "+facts.Pkg[name].Version+
+				". So this machine has had such fixes. Is it still attached to Ubuntu Pro, and up to date? The version data does not have the fixes of this release")
+			f.Evidence = append(f.Evidence, model.FactValue{Path: "pkg." + name + ".version", Value: facts.Pkg[name].Version})
+		}
+	}
 	f.Normalize()
 	return f
 }

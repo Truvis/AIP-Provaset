@@ -15,6 +15,7 @@ import (
 
 	"provaset/internal/console/core"
 	"provaset/internal/content"
+	"provaset/internal/eval"
 	"provaset/internal/kernels"
 	"provaset/internal/model"
 	"provaset/internal/scan"
@@ -28,8 +29,11 @@ type Options struct {
 	Credentials core.Credentials
 	HostKeys    core.HostKeys
 	Notifier    core.Notifier // may be nil
-	Log         *slog.Logger  // nil drops the lines
-	Now         func() time.Time
+	// Gate is that of the dialer. While it is closed no machine is taken out of
+	// the queue. Without one nothing is ever stopped.
+	Gate *core.Gate
+	Log  *slog.Logger // nil drops the lines
+	Now  func() time.Time
 
 	// MachinesAtOnce is how many machines are scanned at the same time,
 	// MachineTimeout how long one may take.
@@ -312,7 +316,7 @@ func (e *Engine) skipLate(ctx context.Context) error {
 			e.log.Warn("the window of a schedule was over", "schedule", name, "scan", id, "skipped", n)
 			if err := core.Tell(ctx, e.opts.Notifier, tx, core.Notice{Kind: core.NoticeScheduleCut, At: now, Path: "/scans/" + id,
 				Subject: fmt.Sprintf("%s: %d of %s left over", name, n, core.Plural(s.Machines, "machine was", "machines were")),
-				Lines:   []string{"The latest time to start another machine was " + s.StartBefore.UTC().Format("2 January 2006, 15:04 UTC") + ". The next run takes them again."}}); err != nil {
+				Lines:   []string{"The latest time to start another machine was " + s.StartBefore.UTC().Format("2 January 2006, 15:04 UTC") + ". The next run begins with them."}}); err != nil {
 				return err
 			}
 		}
@@ -323,7 +327,7 @@ func (e *Engine) skipLate(ctx context.Context) error {
 // next starts the next machine of the queue when there is a free place. It
 // reports whether it did.
 func (e *Engine) next(ctx context.Context) (bool, error) {
-	if !e.take() {
+	if e.opts.Gate.Stopped() != nil || !e.take() {
 		return false, nil
 	}
 	started := false
@@ -386,6 +390,13 @@ func (e *Engine) next(ctx context.Context) (bool, error) {
 			t.State, t.Error, t.FinishedAt = core.TargetCancelled, "The machine was deleted.", now
 			return tx.UpdateScanTarget(ctx, t)
 		}
+		if err == nil && !m.Enabled {
+			// Somebody has switched it off since the scan was queued. That is how one
+			// machine is left out, and a queue can be hours long.
+			lost = true
+			t.State, t.Error, t.FinishedAt = core.TargetCancelled, "The machine was switched off before its turn.", now
+			return tx.UpdateScanTarget(ctx, t)
+		}
 		started = err == nil
 		return err
 	})
@@ -404,7 +415,8 @@ func (e *Engine) next(ctx context.Context) (bool, error) {
 		return false, nil
 	}
 
-	jctx, cancel := context.WithCancel(ctx)
+	// A stop ends it like a cancel, also one that came since the look above.
+	jctx, cancel := e.opts.Gate.Hold(ctx)
 	j := &job{cancel: cancel}
 	j.phase.Store(int32(core.PhaseConnect))
 	e.mu.Lock()
@@ -577,7 +589,7 @@ func (e *Engine) scan(ctx context.Context, set *activeSet, j *job, s core.Scan, 
 	opts.OnFacts = func(_ string, f *model.Facts) {
 		mu.Lock()
 		defer mu.Unlock()
-		inventory, old = inventoryOf(f), oldPrograms(f)
+		inventory, old = inventoryOf(f), oldPrograms(set.set.Detections, f)
 		e.whatWasRead(ctx, set.set.Detections, f, &read)
 	}
 	opts.OnResult = func(_ string, r scan.Result) {
@@ -668,9 +680,10 @@ func inventoryOf(f *model.Facts) *core.Inventory {
 	return inv
 }
 
-// oldPrograms lists what runs since before its update. The scanner looks at
-// the programs that a detection asks for, and at the kernel.
-func oldPrograms(f *model.Facts) []core.OldProgram {
+// oldPrograms lists what runs since before its update or the removal of its
+// package. The scanner looks at the programs that a detection asks for, and at
+// the kernel.
+func oldPrograms(dets []*model.Detection, f *model.Facts) []core.OldProgram {
 	var out []core.OldProgram
 	if f == nil {
 		return out
@@ -678,12 +691,20 @@ func oldPrograms(f *model.Facts) []core.OldProgram {
 	if k := f.Kernel; k != nil && k.NewerInstalled != nil && *k.NewerInstalled {
 		out = append(out, core.OldProgram{Name: core.KernelProgram, Unit: core.Visible(k.Release, 100)})
 	}
+	type process struct{ program, name string }
+	left := map[process]bool{}
+	for _, det := range dets {
+		for _, o := range eval.Orphans(det, f, eval.Options{}) {
+			left[process{o.Program, o.Name}] = true
+		}
+	}
 	for _, name := range slices.Sorted(maps.Keys(f.Instances)) {
 		for _, x := range f.Instances[name] {
-			if x.Replaced == nil || !*x.Replaced {
+			removed := left[process{name, x.Name}] && x.Running != nil && *x.Running
+			if !removed && (x.Replaced == nil || !*x.Replaced) {
 				continue
 			}
-			p := core.OldProgram{Name: core.Visible(name, 100)}
+			p := core.OldProgram{Name: core.Visible(name, 100), Removed: removed}
 			if x.Name != name {
 				p.Unit = core.Visible(x.Name, 100)
 			}
@@ -719,8 +740,16 @@ func (e *Engine) check(ctx context.Context, set *activeSet, j *job, s core.Scan,
 	return out
 }
 
-// CheckAccess implements core.Engine. The caller stores the result.
-func (e *Engine) CheckAccess(ctx context.Context, m core.Machine) (core.AccessResult, error) {
+// CheckAccess implements core.Engine. The caller stores the result. What a stop
+// has cut off is no result: the machine would look as if it did not answer.
+func (e *Engine) CheckAccess(ctx context.Context, m core.Machine) (r core.AccessResult, err error) {
+	ctx, done := e.opts.Gate.Hold(ctx)
+	defer done()
+	defer func() {
+		if stopped := core.StoppedBy(ctx); stopped != nil {
+			r, err = core.AccessResult{}, stopped
+		}
+	}()
 	release, err := place(ctx, e.people)
 	if err != nil {
 		return core.AccessResult{}, err

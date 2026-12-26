@@ -3,6 +3,7 @@
 <div class="head tight"><div><h1>
 {{- if eq .Status 500}}This page could not be made.
 {{- else if eq .Status 404}}There is no page at this address.
+{{- else if .Stopped}}This was not started.
 {{- else if .Limit}}{{if .Narrow.Href}}This list takes too long.{{else}}This page takes too long.{{end}}
 {{- else if .Need}}{{if .Place}}Your role cannot open {{.Place}}.{{else}}Your role cannot do this.{{end}}
 {{- else if eq .Code "forbidden"}}You cannot go on here.
@@ -19,5 +20,5 @@
 <div class="actions">{{if .Narrow.Href}}<a class="btn btn-main" href="{{.Narrow.Href}}">{{.Narrow.Text}}</a><a class="btn" href="{{.Instead.Href}}">{{.Instead.Text}}</a><a class="btn" href="{{.Again}}">Try the same again</a>{{else if .Again}}<a class="btn btn-main" href="{{.Again}}">Try again</a><a class="btn" href="/">Go to the overview</a>{{else if $.Frame}}<a class="btn btn-main" href="/">Go to the overview</a>{{if eq .Status 404}}<a class="btn" href="/findings">Findings</a><a class="btn" href="/machines">Machines</a><a class="btn" href="/reports">Reports</a>{{end}}{{else}}<a class="btn btn-main" href="/">Go to the start page</a>{{end}}</div>
 {{- if and $.Frame (eq .Status 404)}}<form class="gap-top" role="search" aria-label="From this page" action="/search" method="get"><div class="f-row"><div class="f long"><label for="eq">Look for it</label><input id="eq" name="q" type="search" placeholder="Machine, CVE, package"></div><button class="btn" type="submit">Search</button></div></form>{{end}}
 {{- if .Need}}<section class="sec gap-top"><header><h2>Who can help</h2></header><div class="sec-body"><p>{{with .Admins}}{{.}} roles under Settings, Users.{{else}}An admin gives roles under Settings, Users.{{end}}</p></div></section>
-{{- else if and (ne .Status 404) (not .Limit)}}<section class="sec gap-top"><header><h2>If it happens again</h2></header><div class="sec-body"><p>Give this number to the person who runs the server. The log of the console has the cause under it.</p>{{template "cmd" (command $.RequestID)}}<p class="quiet">{{longday $.Now}}, {{clock $.Now}} UTC</p></div></section>{{end}}
+{{- else if and (ne .Status 404) (not .Limit) (not .Stopped)}}<section class="sec gap-top"><header><h2>If it happens again</h2></header><div class="sec-body"><p>Give this number to the person who runs the server. The log of the console has the cause under it.</p>{{template "cmd" (command $.RequestID)}}<p class="quiet">{{longday $.Now}}, {{clock $.Now}} UTC</p></div></section>{{end}}
 {{end}}{{end}}

@@ -1,0 +1,10 @@
+source: https://man7.org/linux/man-pages/man7/pid_namespaces.7.html. A browser hides its parts, a service of systemd can have PrivatePIDs=yes, and somebody has used unshare
+kind: written
+want: it is not known whether containers run here: the process 900 (sh) has process numbers of its own, as in a container, and nothing says who started it
+self: 9000 | 0::/user.slice/user-0.slice/session-5.scope
+1 0 systemd | 1 | 0::/init.scope
+700 600 chrome | 700 | 0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-chrome-1.scope
+710 700 chrome | 710 1 | 0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-chrome-1.scope
+800 1 web | 800 1 | 0::/system.slice/web.service
+890 500 unshare | 890 | 0::/user.slice/user-0.slice/session-7.scope
+900 890 sh | 900 1 | 0::/user.slice/user-0.slice/session-7.scope

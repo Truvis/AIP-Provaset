@@ -47,6 +47,8 @@ type Options struct {
 	// Dialer is the one for machines, with network.allowed_networks and
 	// network.denied_networks.
 	Dialer core.Dialer
+	// Gate is that of the dialer. Without one nothing is ever stopped.
+	Gate *core.Gate
 	// Networks is network.discovery_networks. Without one the function is off.
 	Networks []Network
 	// Rules returns the rules for recognising devices, nil for none.
@@ -63,6 +65,7 @@ type Service struct {
 	core.UnimplementedDiscoveries
 	store    core.Store
 	dialer   core.Dialer
+	gate     *core.Gate
 	networks []Network
 	rules    func() *recognise.Rules
 	keep     time.Duration
@@ -93,7 +96,7 @@ var _ core.Discoveries = (*Service)(nil)
 
 // New makes the service. The worker has to run as well.
 func New(o Options) *Service {
-	s := &Service{store: o.Store, dialer: o.Dialer, networks: o.Networks, rules: o.Rules, keep: o.Keep, now: o.Now, log: o.Log,
+	s := &Service{store: o.Store, dialer: o.Dialer, gate: o.Gate, networks: o.Networks, rules: o.Rules, keep: o.Keep, now: o.Now, log: o.Log,
 		run: sweep.Run, ping: sweep.OpenPing, segments: ownSegments, reverse: reverseName, forward: addressesOf, wake: make(chan struct{}, 1)}
 	if s.rules == nil {
 		s.rules = func() *recognise.Rules { return nil }
@@ -207,6 +210,9 @@ func (s *Service) Start(ctx context.Context, p core.Principal, in core.NewDiscov
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := s.gate.Err(); err != nil { // End waits for the lock, so it sees every run that came before
+		return core.Discovery{}, err
+	}
 	if len(s.waiting) >= maxWaiting {
 		return core.Discovery{}, core.Conflictf("%d searches are waiting already. Wait until one of them is done.", maxWaiting)
 	}
@@ -406,4 +412,47 @@ func (s *Service) Record(ctx context.Context, p core.Principal, id string, w io.
 			return err
 		}
 	}
+}
+
+// End is what a stop of everything does to the searches: the one that runs ends
+// now, and those that wait do not start. What was found so far stays.
+func (s *Service) End(ctx context.Context, p core.Principal) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var ended []string
+	for _, w := range s.waiting {
+		ended = append(ended, w.id)
+	}
+	s.waiting = nil
+	if s.running != "" {
+		s.cancel() // the worker writes the state with the last numbers
+	}
+	if len(ended) == 0 && s.running == "" {
+		return nil
+	}
+	return s.store.Update(ctx, func(tx core.Tx) error {
+		for _, id := range append(slices.Clone(ended), s.running) {
+			if id == "" {
+				continue
+			}
+			d, err := tx.Discovery(ctx, id)
+			if err != nil {
+				return err
+			}
+			if d.State.Ended() {
+				continue
+			}
+			d.State, d.Stop = core.DiscoveryCancelled, core.StopPerson
+			if id != s.running {
+				d.FinishedAt = s.time()
+				if err := tx.UpdateDiscovery(ctx, d); err != nil {
+					return err
+				}
+			}
+			if err := tx.AddAudit(ctx, p.Entry(s.time(), actionCancel, object(d))); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }

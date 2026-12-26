@@ -107,6 +107,8 @@ type scanStep struct {
 	Work    *Work
 	Content int64
 	Plan    []Pair
+	// Planned is true when a schedule that is switched on takes the machine.
+	Planned bool
 	Ended   bool
 }
 
@@ -688,7 +690,7 @@ func (s *Server) stepAccess(r *Request, m core.Machine) (*accessStep, error) {
 }
 
 func runningAccess(m core.Machine, name string, scan core.Scan, phase core.ScanPhase) *accessStep {
-	x := &accessStep{State: "running", Work: &Work{ID: "state", Running: true, Lead: "Provaset is reading " + name + ".", Text: "Started " + scan.CreatedAt.UTC().Format("15:04") + " UTC. Usually done in a few seconds.",
+	x := &accessStep{State: "running", Work: &Work{ID: "state", Running: true, Lead: "Provaset is reading " + name + ".", Text: "Started " + scan.CreatedAt.UTC().Format("15:04") + " UTC. Usually done in less than a minute.",
 		Total: 5, Label: "Access check", Reload: wizardHref(m.ID, stepAccess)}}
 	first := []string{"Connect", "Compare the host key with the approved one", "Log in as " + core.Visible(m.Account(), 60)}
 	past := []string{"Connected", "The host key is the approved one", "Logged in as " + core.Visible(m.Account(), 60) + " with the key " + core.Visible(m.CredentialName, 60)}
@@ -784,8 +786,12 @@ func (s *Server) stepScan(r *Request, m core.Machine) (*scanStep, error) {
 		case next[0].Tag != "":
 			why = "because of the tag " + core.Visible(next[0].Tag, 60)
 		}
+		if next[0].NextRunAt.IsZero() {
+			why = "switched off, so somebody has to start its scans"
+		}
 		plan = []Pair{{Name: "Schedule", Text: core.Visible(next[0].Name, 80), Href: "/schedules/" + next[0].ScheduleID, Sub: why}}
 		if !next[0].NextRunAt.IsZero() {
+			x.Planned = true
 			plan = append(plan, Pair{Name: "Next run", Text: next[0].NextRunAt.UTC().Format("2 January, 15:04") + " UTC"})
 		}
 	}
@@ -801,7 +807,7 @@ func (s *Server) machineDone(w http.ResponseWriter, r *Request, m core.Machine) 
 	if err != nil {
 		return err
 	}
-	page.Open = open[m.ID].Findings
+	page.Open = openIn(open[m.ID])
 	if err := s.machineAnswer(ctx, r, page.machinePage, open[m.ID], false); err != nil {
 		return err
 	}
@@ -815,6 +821,9 @@ func (s *Server) machineDone(w http.ResponseWriter, r *Request, m core.Machine) 
 			page.Took = "The first scan took " + longDuration(t.FinishedAt.Sub(t.StartedAt)) + "."
 		}
 		page.Checked = count(x.Target.Evaluated, "detection was", "detections were") + " checked with content " + num(x.Scan.ContentVersion) + "."
+		if x.Target.Evaluated == 0 {
+			page.Checked = "No detection of content " + num(x.Scan.ContentVersion) + " got an answer."
+		}
 	}
 	next, err := services.Machines.NextScans(ctx, p, m.ID)
 	if err != nil {
@@ -825,7 +834,11 @@ func (s *Server) machineDone(w http.ResponseWriter, r *Request, m core.Machine) 
 		if next[0].Tag != "" {
 			why = ", because it has the tag " + core.Visible(next[0].Tag, 60) + "."
 		}
-		page.Schedule = Segment{Text: core.Visible(next[0].Name, 80) + " takes it from now on" + why, Href: "/schedules/" + next[0].ScheduleID}
+		text := core.Visible(next[0].Name, 80) + " takes it from now on" + why
+		if next[0].NextRunAt.IsZero() {
+			text = core.Visible(next[0].Name, 80) + " would take it, but it is switched off. Its findings get older until somebody scans it."
+		}
+		page.Schedule = Segment{Text: text, Href: "/schedules/" + next[0].ScheduleID}
 	}
 	return s.Render(w, r, http.StatusOK, "machine-new-done", shortName(m.Name)+" is checked", page)
 }

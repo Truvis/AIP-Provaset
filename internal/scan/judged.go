@@ -14,7 +14,7 @@ import (
 	"provaset/internal/windows"
 )
 
-// judged brings together what rows of format 1.2 say about one target: about Windows
+// judged brings together what rows of format 1.3 say about one target: about Windows
 // itself, about the system of a device, and about programs and libraries that are no
 // packages of a distribution. A Linux host has only the last ones, and results.join puts
 // them beside its packages.
@@ -169,7 +169,7 @@ func (j *judged) windows(facts *model.Facts) {
 	}
 	j.used(l.File.Entry.Path)
 	if l.Status != model.BundleCurrent {
-		j.say("the row data %s is from %s, because the newer file was refused: %s", l.File.Entry.Path, l.File.Entry.FeedTime.UTC().Format("2006-01-02"), l.Reason)
+		j.say("the version data %s is from %s, because the newer file was refused: %s", l.File.Entry.Path, l.File.Entry.FeedTime.UTC().Format("2006-01-02"), l.Reason)
 	}
 	j.looked++
 	if r.Held > 0 {
@@ -200,7 +200,7 @@ func (j *judged) system(facts *model.Facts) {
 	}
 	m := j.s.data.System(os.ID)
 	if m == nil {
-		why := "there is no row data for " + what + ": its flaws were not checked"
+		why := "there is no version data for " + what + ": its flaws were not checked"
 		j.say("%s", why)
 		j.notSystem(os.ID, why)
 		return
@@ -540,7 +540,7 @@ func (j *judged) retired(facts *model.Facts) {
 				f.Verdict, f.Confidence = model.VerdictPotential, model.ConfidenceRemoteBuild
 			}
 			j.add(f)
-			j.say("%s: later flaws are not in the feeds", f.Title)
+			j.say("%s: later flaws are not in the feeds", rows.FirstSentence(f))
 		}
 	}
 }

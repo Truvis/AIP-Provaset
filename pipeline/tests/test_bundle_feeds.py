@@ -123,7 +123,8 @@ def test_ubuntu_statements(ubuntu):
     assert says(noble, "openssh", "CVE-2024-6387") == ("fixed", "1:9.6p1-3ubuntu13.3")
     assert says(jammy, "dotnet7", "CVE-2026-111497") == ("unfixed", "")
     assert says(jammy, "nodejs", "CVE-2026-111497") is None  # listed for 20.04 only: no statement about 22.04
-    assert reasons(ubuntu) == {"withdrawn": 1}
+    # The excerpt has no record about the three builds that a person looked up.
+    assert reasons(ubuntu) == {"withdrawn": 1, "the record says something else now, so the entry in data/ubuntu_corrections.json can go": 3}
     assert ubuntu.entries == 6  # the USN next to them is not a record of a CVE
 
 

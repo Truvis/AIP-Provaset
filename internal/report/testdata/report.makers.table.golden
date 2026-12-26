@@ -22,8 +22,8 @@ target test://box1 (api, id box1)
 
   PRIORITY  ID                          VERDICT               BASIS               PACKAGE  INSTALLED  FIXED  TIER  KEV  REVIEWED
   high      MODEL-EOL                   exposed               retired             -        -          -      T2    no   -
-      title: Example Router 1 gets no security fixes any more
-      note: Its maker publishes no repairs any more. Flaws that are found now stay open. Replace it.
+      title: This device gets no security fixes any more
+      note: Example Router 1 gets no security fixes any more. Its maker publishes no repairs any more. Flaws that are found now stay open. Replace it.
       note: The list of attacked flaws of CISA names it once. Whether this one is open here was not checked.
       evidence: device.model = "ER-1"
       evidence: device.read = "api"
@@ -35,7 +35,7 @@ target test://box1 (api, id box1)
   affected, unless one of these patches is in place:
     ivanti-epmm: RPM 2026-01 (in the list of packages of the appliance) ends 1 finding
 
-  undetermined: 1 CVE, and nobody can say whether this target has the flaw
+  undetermined: 1 CVE, and the data does not say whether this target has the flaw
     ivanti-epmm 12.5.0.1: CVE-2099-0203
       Ivanti ivanti-epmm 12.5.0.1: the data of Provaset has no statement about this version. That does not mean that it is fine: makers often say nothing about an older or a forgotten branch
 
@@ -71,7 +71,7 @@ target ssh://scan@app (ssh, id app)
   facts: os pkg kv parts (collected 2026-12-26T01:00:00Z)
   detections: 1 evaluated, 0 failed
   feed data: rows/maker-example-all.jsonl.gz, 0 source packages compared, CVEs: 1 affected, 0 undetermined, 1 not affected, 0 without a row for this release
-  INCOMPLETE: there is no row data for debian 12: only single detections were checked
+  INCOMPLETE: there is no version data for debian 12: only single detections were checked
   INCOMPLETE: the version data for example-browser, example-server does not say which flaws have no repair yet. The machine can have flaws that this report does not list
 
   PRIORITY  ID                          VERDICT               BASIS               PACKAGE  INSTALLED  FIXED  TIER  KEV  REVIEWED

@@ -281,8 +281,16 @@ func (s *Server) withoutUpdate(ctx context.Context, r *Request, q findingQuery, 
 			one = with(one, "fix_kind", string(core.FixBuild))
 		case core.UnfixedRestart:
 			one = with(one, "fix_kind", string(core.FixRestart))
+		case core.UnfixedStop:
+			one = with(one, "fix_kind", string(core.FixStop))
+		case core.UnfixedUnread:
+			one = with(one, "fix_kind", string(core.FixUnread))
 		case core.UnfixedDisputed:
 			one = with(one, "fix_kind", string(core.FixDisputed))
+		case core.UnfixedNewer:
+			one = with(one, "fix_kind", string(core.FixNewer))
+		case core.UnfixedLivePatch:
+			one = with(one, "fix_kind", string(core.FixLivePatch))
 		case core.UnfixedRelease:
 			one = with(one, "fix_kind", string(core.FixRelease))
 		case core.UnfixedNoData, core.UnfixedUndecided:
@@ -303,7 +311,11 @@ func (s *Server) withoutUpdate(ctx context.Context, r *Request, q findingQuery, 
 		sums[needs] += u.Findings
 		groups[needs].Rows = append(groups[needs].Rows, row)
 	}
-	groups[true].Text = count(sums[true], "finding", "findings") + ". The vendor has a fixed version for customers with a subscription"
+	paid := "The vendor has a fixed version for customers with a subscription"
+	if !slices.ContainsFunc(groups[true].Rows, func(u unfixedRow) bool { return !strings.HasPrefix(u.System, "Ubuntu ") }) {
+		paid = "Ubuntu has the fix in Ubuntu Pro only"
+	}
+	groups[true].Text = count(sums[true], "finding", "findings") + ". " + paid
 	n := rest.Findings - sums[true]
 	groups[false].Text, groups[false].More = plural(n, "1 finding that no update closes today", "%s findings that no update closes today"), rest.More
 	for _, needs := range []bool{true, false} {
@@ -428,28 +440,31 @@ type fixMachine struct {
 // fixPage is the data of pages/fix.html.
 type fixPage struct {
 	core.FixGroup
-	Bar      Bar
-	Title    string
-	Lede     string
-	Version  Version
-	System   string
-	Update   bool
-	Command  *Command
-	After    string // what happens on the machine after the update
-	Restart  string // the command that lists what still has the old version
-	Flaws    []fixFlaw
-	FlawsSay string
-	MoreFrom string // the address of all flaws
-	Rows     []fixMachine
-	RowsSay  string
-	Pager    Pager
-	Bulk     *Bulk
-	List     string // the query of the findings that it closes
-	From     string
-	CSV      string
-	Report   string
-	Gone     *Empty
-	Operator bool
+	Bar     Bar
+	Title   string
+	Lede    string
+	Version Version
+	System  string
+	Update  bool
+	Command *Command
+	// CommandNote is what a person has to know about the command, or why there is
+	// none.
+	CommandNote string
+	After       string // what happens on the machine after the update
+	Restart     string // the command that lists what still has the old version
+	Flaws       []fixFlaw
+	FlawsSay    string
+	MoreFrom    string // the address of all flaws
+	Rows        []fixMachine
+	RowsSay     string
+	Pager       Pager
+	Bulk        *Bulk
+	List        string // the query of the findings that it closes
+	From        string
+	CSV         string
+	Report      string
+	Gone        *Empty
+	Operator    bool
 }
 
 func (*fixPage) Place() string { return "/fixes" }
@@ -514,6 +529,9 @@ func (p *fixPage) fixTitle() {
 		p.Title = "No fixed version of " + pkg + on + " yet, a setting helps"
 	case core.FixSubscription:
 		p.Title = "The fix of " + pkg + on + " needs a subscription"
+		if of := p.Service(); of != "" {
+			p.Title = "The fix of " + pkg + on + " is only in " + of
+		}
 	case core.FixNone:
 		p.Title = "No fixed version of " + pkg + on + " yet"
 	default:
@@ -655,14 +673,15 @@ func (s *Server) fixMachines(ctx context.Context, r *Request, here core.FindingF
 
 // command is what installs the update, and what happens after it.
 func (p *fixPage) command() {
-	if c := core.UpdateCommand(p.Ecosystem, p.Distro, p.Release, p.Installed); c != "" {
+	c, note := core.UpdateOf(p.Fix, p.Installed)
+	if p.CommandNote = note; c != "" {
 		x := newCommand(c)
 		p.Command = &x
 	}
 	switch {
 	case p.Package == "openssh":
 		p.After = "The ssh server restarts with the update. Open sessions stay."
-	case p.Package == "linux" || strings.HasPrefix(p.Package, "linux-") || strings.HasPrefix(p.Package, "kernel"):
+	case p.Kernel():
 		p.After = "The new kernel runs after a restart of the machine."
 	default:
 		if p.After = "Programs that are running keep the old version until they restart."; p.Ecosystem == model.EcosystemDeb {

@@ -94,7 +94,9 @@ type rowDecision struct {
 //     which build of it runs and the one on disk has the fix;
 //   - the version of the source package is only partly known;
 //   - the package has the fix, and the program that is in use is another build or
-//     a process from before the update (running.go).
+//     a process from before the update (running.go);
+//   - nothing that a row names is installed, and the program still runs from the
+//     file of a package that was removed (Orphans).
 //
 // Kernels are a case of their own, see package kernels. A row that names the
 // kernel source is compared with the packages that hold a kernel image, also
@@ -118,6 +120,19 @@ type rowDecision struct {
 // An error means a version could not be compared. The caller reports the
 // detection as failed for this target.
 func decideApplicability(det *model.Detection, facts *model.Facts, opts Options) (rowDecision, error) {
+	d, err := decideRows(det, facts, opts)
+	if err != nil {
+		return d, err
+	}
+	if list := Orphans(det, facts, opts); len(list) > 0 {
+		d.state, d.notes = model.ApplicabilityVersionUnknown, append([]string{list[0].says()}, d.notes...)
+	}
+	return d, nil
+}
+
+// decideRows is decideApplicability without a look at programs whose package is
+// gone.
+func decideRows(det *model.Detection, facts *model.Facts, opts Options) (rowDecision, error) {
 	a := newApplicability(det, facts, opts)
 	rows := det.Applicability.Rows
 	for i := range rows {
@@ -564,7 +579,11 @@ func (a *applicability) decidePackage(row *model.Row, matches []installedMatch) 
 			InstalledVersion: lowest.installed(row), FixedVersion: row.Fixed,
 		}}
 		if isKernelRow(row) {
-			if note := kernels.Note(a.facts, lowest.name, len(full)); note != "" {
+			note := kernels.Note(a.facts, lowest.name, len(full))
+			if next := a.fixWaits(); next != "" {
+				note = kernels.Waiting(next)
+			}
+			if note != "" {
 				d.notes = append(d.notes, note)
 			}
 			return d, nil
@@ -609,6 +628,27 @@ func (a *applicability) decidePackage(row *model.Row, matches []installedMatch) 
 		}
 	}
 	return d, nil
+}
+
+// fixWaits returns the version of the kernel that starts next, when the rows say
+// that it does not have the flaw.
+func (a *applicability) fixWaits() string {
+	after, next := kernels.AfterRestart(a.facts)
+	if after == nil {
+		return ""
+	}
+	then := newApplicability(&model.Detection{Applicability: model.ApplicabilityRows{Rows: a.rows}}, after, Options{Feeds: a.feeds})
+	then.ids, then.compare = a.ids, a.compare
+	for i := range a.rows {
+		if isKernelRow(&a.rows[i]) && then.packageRow(&a.rows[i]) != nil {
+			return ""
+		}
+	}
+	then.otherKernel(a.rows)
+	if then.result().state != model.ApplicabilityNotAffected {
+		return ""
+	}
+	return next.Version
 }
 
 // productRow decides one product row. rows are all rows of the detection.
@@ -1072,18 +1112,19 @@ func installedFor(row *model.Row, facts *model.Facts) []installedMatch {
 // source is about: the one that runs when that is known, else all of them.
 func kernelsFor(row *model.Row, facts *model.Facts) []installedMatch {
 	running := kernels.Which(facts)
+	build, known := kernels.Running(facts)
 	var out []installedMatch
 	for name, p := range facts.Pkg {
 		source, built := kernels.Alias(p.EffectiveSource(name), p.EffectiveSourceVersion())
+		if known && name == build.Package {
+			p, source, built = build.Fact, build.Source, build.Version
+		}
 		if source != row.Package || !kernels.IsImage(row.Ecosystem, name) || len(row.Binaries) > 0 && !slices.Contains(row.Binaries, name) {
 			continue
 		}
 		if running.Package != "" {
 			if name != running.Package {
 				continue
-			}
-			if running.State == kernels.Known {
-				built = running.Version
 			}
 		}
 		out = append(out, installedMatch{name: name, fact: p, kernel: built})

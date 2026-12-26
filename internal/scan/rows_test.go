@@ -219,12 +219,12 @@ func TestFailedDetectionKeepsRows(t *testing.T) {
 func TestIncompleteIsSaid(t *testing.T) {
 	plain := contentSet(t, detection(t, "PROVASET-TEST-0001"))
 	tr := scanOne(t, plain, debianHost("2.0-1", nil))
-	if len(tr.Incomplete) != 1 || !strings.Contains(tr.Incomplete[0], "no row data for debian 12") || len(tr.RowData.Files) != 0 {
+	if len(tr.Incomplete) != 1 || !strings.Contains(tr.Incomplete[0], "no version data for debian 12") || len(tr.RowData.Files) != 0 {
 		t.Errorf("content without bundles: %q, %+v", tr.Incomplete, tr.RowData)
 	}
 	rocky := hostWith("ID=\"rocky\"\nVERSION_ID=\"9.4\"\n", [3]string{"demo", "1.0-1", ""})
 	tr = scanOne(t, withRows(t, plain, nil, map[string][]string{"debian 12": {`{"package":"demo","unfixed":["2099-0001"]}`}}), rocky)
-	if len(tr.Incomplete) != 1 || !strings.Contains(tr.Incomplete[0], "no row data for rocky 9.4") {
+	if len(tr.Incomplete) != 1 || !strings.Contains(tr.Incomplete[0], "no version data for rocky 9.4") {
 		t.Errorf("a release without rows: %q", tr.Incomplete)
 	}
 }
@@ -243,7 +243,7 @@ func TestPlatformEOL(t *testing.T) {
 	if f == nil || f.Kind != model.FindingPlatform || f.Basis != model.BasisPlatformEOL || tr.Counts.Exposed != 2 {
 		t.Fatalf("finding %+v, counts %+v", f, tr.Counts)
 	}
-	if len(tr.Incomplete) != 1 || !strings.Contains(tr.Incomplete[0], "debian 12 has had no security fixes since 2028-06-30") {
+	if len(tr.Incomplete) != 1 || !strings.Contains(tr.Incomplete[0], "debian 12 has had no security fixes for everybody since 2028-06-30") {
 		t.Errorf("incomplete %q", tr.Incomplete)
 	}
 	// The table is enough: no rows, no detections.

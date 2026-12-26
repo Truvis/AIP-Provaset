@@ -127,8 +127,10 @@ type ScanOrigin struct {
 // ScanTarget is one machine in a scan.
 type ScanTarget struct {
 	ScanID string `json:"scan_id"`
-	// Position is the place in the scan, from 0.
+	// Position is the place in the scan, from 0: that of the page and of the
+	// report. Turn is the place in the queue, from 0.
 	Position int `json:"position"`
+	Turn     int `json:"-"`
 	// Machine keeps the name when the machine is deleted. Its ID is then "".
 	Machine MachineRef  `json:"machine"`
 	Target  string      `json:"target"`
@@ -167,6 +169,9 @@ type ScanTarget struct {
 	Before *AccessBefore `json:"before,omitempty"`
 	// VersionState says how far the version data covered the machine.
 	VersionState VersionState `json:"version_state,omitempty"`
+	// Containers are those that the scan noticed on the machine and did not look
+	// into, as in Machine.
+	Containers *model.Containers `json:"containers,omitempty"`
 	// Alert is the notice that the change of the access is worth, "" when the
 	// machine is read as before.
 	Alert      NoticeKind `json:"-"`
@@ -251,7 +256,7 @@ func (t ScanTarget) Mark() Mark {
 		return MarkExposed
 	case t.ByVersion > 0:
 		return MarkByVersion
-	case c.Potential+c.AffectedExposureUnknown+c.AffectedNotExposed+c.VersionUnknown > 0 || t.VersionState.Open():
+	case c.Potential+c.AffectedExposureUnknown+c.AffectedNotExposed+c.VersionUnknown > 0 || t.VersionState.Open() || t.Containers.Open():
 		return MarkOther
 	}
 	return MarkNone
@@ -368,9 +373,9 @@ type ScanFilter struct {
 	Query  string
 }
 
-// Scans starts and shows scans. Reading needs viewer, Start and Cancel need
-// operator. internal/console/core implements it: it writes the queue into the
-// store and wakes the Engine.
+// Scans starts and shows scans. Reading needs viewer, Start, Cancel, StopAll and
+// GoOn need operator. internal/console/core implements it: it writes the queue
+// into the store and wakes the Engine.
 //
 //console:service
 type Scans interface {
@@ -397,8 +402,19 @@ type Scans interface {
 	// has more than 100 MB, so it is never in memory as a whole. An error
 	// before the first byte is one for people.
 	Report(ctx context.Context, p Principal, id string, w io.Writer) error
+	// Start is a conflict while everything is stopped.
 	Start(ctx context.Context, p Principal, in NewScan) (Scan, error)
 	Cancel(ctx context.Context, p Principal, id string) error
+	// Stopped returns the stop that holds, nil without one. Every page asks, so
+	// it does not read the database.
+	Stopped(ctx context.Context, p Principal) (*Stop, error)
+	// StopAll ends every contact with machines, whatever started it, and holds
+	// until GoOn, also over a restart. When the stop could not be stored it
+	// holds all the same, and Unstored is set. A second StopAll then tries again
+	// to store it, and is a conflict otherwise.
+	StopAll(ctx context.Context, p Principal, reason string) (Stop, error)
+	// GoOn lifts the stop and returns it. Nothing starts by that.
+	GoOn(ctx context.Context, p Principal) (Stop, error)
 }
 
 // ScanReader reads scans.
@@ -430,6 +446,10 @@ type ScanReader interface {
 	// done, somebody cancels, the window is over, a machine is deleted, or the
 	// console was stopped.
 	ScansToClose(ctx context.Context, limit int) ([]Scan, error)
+	// CutOff returns the machines whose last scan began and was never stored,
+	// with the time at which it began: the scan was cancelled or stopped, or the
+	// console ended.
+	CutOff(ctx context.Context) (map[string]time.Time, error)
 	// ScanReport returns the stored report as it was saved, with gzip.
 	ScanReport(ctx context.Context, scanID string) ([]byte, error)
 	// LastGoodScan is what the next scan of a machine compares with. It is nil
@@ -448,13 +468,14 @@ type ScanWriter interface {
 	// ClaimScanTarget moves the next queued target whose machine is not in a
 	// running scan to running and returns it. ok is false when there is none.
 	// A scan that a person started goes before one of a schedule, then the
-	// older one is first. A scan whose StartBefore has passed gets nothing
+	// older one is first, and inside of a scan the Turn decides. A scan whose StartBefore has passed gets nothing
 	// more. The database itself refuses a second running target of a machine.
 	ClaimScanTarget(ctx context.Context, at time.Time) (t ScanTarget, ok bool, err error)
 	// CloseScan records that everything that follows the end of a scan was
 	// done, in the transaction that did it.
 	CloseScan(ctx context.Context, scanID string) error
-	// UpdateScanTarget stores everything but the machine and the target.
+	// UpdateScanTarget stores everything but the machine, the target and the
+	// turn.
 	UpdateScanTarget(ctx context.Context, t ScanTarget) error
 	// CancelQueuedTargets ends the targets of a scan that have not started.
 	CancelQueuedTargets(ctx context.Context, scanID string, at time.Time) (int, error)

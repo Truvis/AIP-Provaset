@@ -101,7 +101,7 @@ func (b *builder) byTrouble() []int {
 			return 3
 		case m.State != frozen.Checked:
 			return 0
-		case m.Access == core.AccessReduced || m.VersionGap != "":
+		case m.Access == core.AccessReduced || m.VersionGap != "" || m.Containers != "":
 			return 1
 		}
 		return 2
@@ -197,7 +197,12 @@ func (b *builder) access() Section {
 				remark.Lines = append(remark.Lines, words(m.VersionGap).Lines...)
 			}
 		case m.VersionGap != "":
-			remark = words(m.VersionGap)
+			if remark = words(m.VersionGap); m.Kind == core.AccessWeb {
+				level = words("Partial")
+			}
+		}
+		if m.State == frozen.Checked && m.Containers != "" {
+			remark.Lines = append(remark.Lines, words(m.Containers).Lines...)
 		}
 		runs := cell(quiet("0"))
 		if c := m.Checks; c != nil && m.State == frozen.Checked {

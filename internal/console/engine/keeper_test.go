@@ -41,6 +41,7 @@ func TestKeeper(t *testing.T) {
 		t.Errorf("nothing was deleted and the audit log says %+v", n)
 	}
 	b.wait(6 * 24 * time.Hour)
+	b.evenly()
 	no(t, k.purge(bg))
 	if has(old.ID) || !has(fresh.ID) {
 		t.Error("the old report is there, or the new one is not")
@@ -65,6 +66,7 @@ func TestKeeper(t *testing.T) {
 	// Without a retention time nothing is deleted.
 	k = NewKeeper(KeeperOptions{Store: b.store, Exceptions: exceptions, Now: b.time})
 	b.wait(10 * 365 * 24 * time.Hour)
+	b.evenly()
 	no(t, k.purge(bg))
 	if !has(fresh.ID) {
 		t.Error("a retention time of zero deletes everything")
@@ -76,6 +78,43 @@ func TestKeeper(t *testing.T) {
 	b.until("the first sweep", func() bool {
 		return b.store.View(bg, func(r core.Reader) error { _, err := r.Setting(bg, "exceptions.ends_told"); return err }) == nil
 	})
+	cancel()
+	no(t, <-done)
+}
+
+// TestTheChartKnowsWhenAnExceptionEnds: the headline counts a finding as open from
+// the second on in which its exception ends, and the chart reads the history. The
+// next sweep could be ten minutes away.
+func TestTheChartKnowsWhenAnExceptionEnds(t *testing.T) {
+	b := newBench(t)
+	b.start()
+	m := b.machine("web-01")
+	b.host(m, finds(result("CVE-1", model.VerdictExposed)))
+	b.scan(m)
+	exceptions := core.NewExceptionService(b.store, b.notices, b.time)
+	exposed := func() int {
+		day := core.DayOf(b.time())
+		points := ask(b, func(r core.Reader) ([]core.TrendPoint, error) {
+			return r.Trend(bg, core.SpanFilter{Verdicts: []model.Verdict{model.VerdictExposed}}, day, day, core.FreshDays)
+		})
+		return points[0].Total()
+	}
+	_, _, err := exceptions.Create(bg, operator, core.NewException{Kind: core.ExceptionAcceptedRisk, Scope: core.ScopeFinding, Findings: core.FindingSelection{IDs: []string{b.findings(m)["CVE-1"].ID}},
+		Reason: "Until the weekend", ExpiresAt: b.time().Add(300 * time.Millisecond)})
+	no(t, err)
+	if n := exposed(); n != 0 {
+		t.Fatalf("%d are exposed under an exception", n)
+	}
+	k := NewKeeper(KeeperOptions{Store: b.store, Exceptions: exceptions, Log: testLog(t), Now: b.time})
+	ctx, cancel := context.WithCancel(bg)
+	done := make(chan error)
+	go func() { done <- k.Run(ctx) }()
+	b.until("the first sweep", func() bool {
+		return b.store.View(bg, func(r core.Reader) error { _, err := r.Setting(bg, "exceptions.ends_told"); return err }) == nil
+	})
+	time.Sleep(100 * time.Millisecond) // it looks for the next end
+	b.wait(time.Second)
+	b.untilWithin(20*time.Second, "the end of the exception in the chart", func() bool { return exposed() == 1 })
 	cancel()
 	no(t, <-done)
 }

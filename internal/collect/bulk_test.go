@@ -128,6 +128,18 @@ func TestGlobOfLinks(t *testing.T) {
 	}
 }
 
+// A file whose name begins with a dot is matched only by a pattern that names
+// the dot. glob(3) of glibc 2.39 takes "\." for that and not "[.]".
+func TestGlobHiddenFiles(t *testing.T) {
+	root := writeTree(t, map[string]string{"etc/x/.rules.conf": "", "etc/x/a.conf": ""})
+	for pattern, want := range map[string]string{`/etc/x/*.conf`: "/etc/x/a.conf", `/etc/x/.r*.conf`: "/etc/x/.rules.conf", `/etc/x/\.r*.conf`: "/etc/x/.rules.conf", `/etc/x/[.]r*.conf`: ""} {
+		got, err := (&collector{t: openTree(t, root)}).glob(t.Context(), pattern)
+		if err != nil || strings.Join(got, " ") != want {
+			t.Errorf("%s: %v, %v, want %q", pattern, got, err, want)
+		}
+	}
+}
+
 func openWay(t *testing.T, root string) {
 	t.Helper()
 	for dir := root; dir != "/" && dir != os.TempDir(); dir = dir[:strings.LastIndexByte(dir, '/')] {

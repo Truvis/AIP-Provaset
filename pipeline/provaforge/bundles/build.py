@@ -27,7 +27,7 @@ from .. import config, platforms, schemas, versions
 from ..cvelist import texts
 from ..feeds import alpine, debian, redhat_vex, suse_oval, updateinfo
 from ..util import PipelineError, info, loud_warning, parse_json, parse_rfc3339, pretty_json, rfc3339, sha256_hex, utc_now, warn
-from . import amazon, elts, files, makers, meta, readers, rebuilds, report, suse, suse_osv
+from . import amazon, elts, files, makers, meta, published, readers, rebuilds, report, suse, suse_osv
 from .download import Downloads, Stored
 from .model import NOT_AFFECTED, STRANGE, UNFIXED, FeedData, FeedError, Notes, ReleaseRows, strange
 
@@ -137,7 +137,7 @@ class Builder:
         self.without_texts: set[str] = set()  # feeds of which a file could not be read
         self.cves: set[str] = set()  # every CVE that can become a finding: some row calls it affected or undetermined
         self.raw_total = 0
-        self.of_makers: set[str] = set()  # those that a file of format 1.2 names
+        self.of_makers: set[str] = set()  # those that a file of format 1.3 names
         self.texts_of_makers: dict[str, dict[str, Any]] = {}
 
     # -- fetching ------------------------------------------------------------------------
@@ -235,7 +235,7 @@ class Builder:
             shutil.copyfile(source, target)
             self.raw_total += entry["raw_size"]
             self.entries.append(dict(entry))
-        what = "The old bundles stay in use" if kept else "There are no older bundles to keep, so these platforms have no row data"
+        what = "The old bundles stay in use" if kept else "There are no older bundles to keep, so these platforms have no version data"
         (loud_warning if asked else info)(f"bundle: {reason}. {what}.")
 
     # -- the feeds -----------------------------------------------------------------------
@@ -268,14 +268,38 @@ class Builder:
     def debian(self) -> None:
         def read(state: FeedState) -> FeedData:
             stored = self._get(state, config.DEBIAN_TRACKER_DATA_URL, config.MAX_DEBIAN_TRACKER_BYTES)
-            return readers.read_debian(self.downloads.path(stored), (*self.releases[DEBIAN], config.DEVELOPMENT[DEBIAN]))
+            return readers.read_debian(self.downloads.path(stored), (*self.releases[DEBIAN], config.DEVELOPMENT[DEBIAN]), known=published.load(DEBIAN))
 
         self._rows_feed(DEBIAN, read)
+
+    def _ubuntu_vex(self, state: FeedState, cve: str) -> dict[str, Any] | None:
+        """The VEX document of a CVE. Without it the scanner says that nobody knows, so one that is missing stops nothing."""
+        url = config.UBUNTU_VEX_URL.format(year=cve[:4], id=f"CVE-{cve}")
+        try:
+            stored = self.downloads.get(url, config.MAX_VEX_DOCUMENT_BYTES)
+            state.files.append({"url": stored.url, "size": stored.size, "sha256": stored.sha256})
+            document = parse_json(self.downloads.path(stored).read_bytes())
+        except (FeedError, OSError, ValueError) as exc:
+            warn(f"ubuntu: no VEX document for CVE-{cve}: {exc}")
+            return None
+        return document if isinstance(document, dict) else None
+
+    def _rows_in_use(self, state: FeedState) -> dict[str, ReleaseRows]:
+        out = {}
+        for entry in self.previous.of_feed(state.feed) if self.previous else []:
+            try:
+                out[entry["release"]] = files.read_rows(self.previous.directory, entry)  # type: ignore[union-attr]
+            except FeedError as exc:
+                warn(f"ubuntu: {exc}")
+        return out
 
     def ubuntu(self) -> None:
         def read(state: FeedState) -> FeedData:
             stored = self._get(state, config.UBUNTU_OSV_ARCHIVE_URL, config.MAX_UBUNTU_ARCHIVE_BYTES)
-            return readers.read_ubuntu(self.downloads.path(stored), self.releases[UBUNTU], jobs=self.jobs, with_meta=meta.UBUNTU in self.meta_from)
+            return readers.read_ubuntu(
+                self.downloads.path(stored), self.releases[UBUNTU], known=published.load(UBUNTU), jobs=self.jobs, with_meta=meta.UBUNTU in self.meta_from,
+                vex=lambda cve: self._ubuntu_vex(state, cve), before=self._rows_in_use(state),
+            )
 
         self._rows_feed(UBUNTU, read)
 
@@ -454,7 +478,7 @@ class Builder:
         state.left_out = notes.as_list()
 
     def prepared(self, directories: list[Path]) -> None:
-        """The files of format 1.2, from the directories that other programs wrote (makers.py).
+        """The files of format 1.3, from the directories that other programs wrote (makers.py).
 
         A file that goes back in time or shrinks by more than a tenth does not replace the one in use, and one that
         no directory has any more stays.

@@ -1,0 +1,7 @@
+source: https://github.com/containers/buildah/blob/main/run_common.go. A step of "podman build" runs in a group with the name of Buildah
+kind: recorded, seen on 2026-12-26 on a machine with Debian 13, systemd 257 and control groups of version 2, Podman 5.4.2 with crun: groups and numbers of a step that sleeps. The other processes are written
+want: 1 container runs here (Podman). This scan did not look into it
+self: 9000 | 0::/user.slice/user-0.slice/session-5.scope
+1 0 systemd | 1 | 0::/init.scope
+810 800 sh | 810 1 | 0::/system.slice/crun-buildah-buildah3644884848.scope/container
+811 810 sleep | 811 2 | 0::/system.slice/crun-buildah-buildah3644884848.scope/container

@@ -672,15 +672,37 @@ func (d *discovery) isProgram(s *server, p *procEntry, files *programFiles) (boo
 	if name := base[:min(len(base), commLen)]; name == p.comm || path.Base(word)[:min(len(path.Base(word)), commLen)] == p.comm || d.isScript(file) {
 		return false, ""
 	}
+	// A program that goes on as another one next to it: /usr/bin/pasta is pasta.avx2 on
+	// most processors.
+	if next := d.commandCalled(p.comm); next != "" && path.Dir(next) == path.Dir(file) {
+		ids := d.c.identify(d.ctx, []string{next})
+		return match(next) || s.interpreter == nil && d.has(files, next, ids[next]), ""
+	}
 	return false, d.hidden(p)
 }
 
 func (d *discovery) hidden(p *procEntry) string {
-	if d.elsewhere(p) || p.comm == "(sd-pam)" {
+	if d.elsewhere(p) || p.comm == "(sd-pam)" || d.ofSSH(p) {
 		return ""
 	}
 	return "this account is not told which program the process " + strconv.Itoa(p.pid) + " (" + printable(p.comm, 20) + ") runs"
 }
+
+// ofSSH reports whether a process is a part of OpenSSH 9.8 or later that serves one
+// connection, sshd-session or its sshd-auth. The one that this scan came in by is always
+// there. The program lies outside of the directories of commands, and the kernel tells
+// nobody but root which file it runs. The name alone would be no proof: any account can
+// give it to a process. So root has to run it, or a process that root runs under this
+// name has started it.
+func (d *discovery) ofSSH(p *procEntry) bool {
+	named := func(p *procEntry) bool { return p != nil && (p.comm == "sshd-session" || p.comm == "sshd-auth") }
+	root := func(p *procEntry) bool { return rootRE.Match(d.procFile(strconv.Itoa(p.pid), "status")) }
+	parent := d.table.byPID[p.ppid]
+	return named(p) && (root(p) || named(parent) && root(parent))
+}
+
+// rootRE matches the status of a process of which every account is root.
+var rootRE = regexp.MustCompile(`(?m)^Uid:\s+0\s+0\s+0\s+0\s*$`)
 
 // argv0 is the first word of the command line as it is there.
 func (p *procEntry) argv0() string {
@@ -729,18 +751,52 @@ func (d *discovery) made(s *server, p, parent *procEntry) bool {
 	return p.raw == parent.raw || p.title() == parent.title() && p.titled() && parent.titled()
 }
 
+const (
+	// shortProcFile is what is read of cgroup and status. A batch of them stays
+	// below DefaultMaxOutputBytes, and so below the time of a usual question.
+	shortProcFile = 64 << 10
+	// longProcFile is what is read of mountinfo, and of a status that is longer:
+	// it names every group of the user.
+	longProcFile = 2 << 20
+)
+
 // procFile returns a file of a process that everybody may read, nil when it
-// cannot be read. It is read once, together with others that are needed next.
+// cannot be read. The first question about cgroup or status reads both of all
+// processes, because an account that is not told what they run has to ask about
+// each of them, and a command for each is a load.
 func (d *discovery) procFile(pid, name string) []byte {
-	if text, ok := d.procFiles[pid+"/"+name]; ok {
-		return text
+	key, short := pid+"/"+name, name == "cgroup" || name == "status"
+	if _, known := d.procFiles[key]; short && !known {
+		d.readShortFiles(pid)
 	}
-	files := []string{"/proc/" + pid + "/cgroup", "/proc/" + pid + "/status", "/proc/" + pid + "/mountinfo"}
-	got := d.c.readProcs(d.ctx, files, 2<<20)
+	text, known := d.procFiles[key]
+	if !known || short && len(text) == shortProcFile { // its end may be missing
+		text = d.c.readProcs(d.ctx, []string{"/proc/" + key}, longProcFile)["/proc/"+key]
+		d.procFiles[key] = text
+	}
+	return text
+}
+
+// readShortFiles reads cgroup and status of a process, and of every program in
+// the table that nobody has asked about yet.
+func (d *discovery) readShortFiles(pid string) {
+	pids := []string{pid}
+	if d.table != nil && pid != "self" { // "self" is asked for once, by itself
+		for _, n := range d.table.pids {
+			p, other := d.table.byPID[n], strconv.Itoa(n)
+			if _, known := d.procFiles[other+"/cgroup"]; !known && other != pid && !p.thread && !p.zombie {
+				pids = append(pids, other)
+			}
+		}
+	}
+	var files []string
+	for _, p := range pids {
+		files = append(files, "/proc/"+p+"/cgroup", "/proc/"+p+"/status")
+	}
+	got := d.c.readProcs(d.ctx, files, shortProcFile)
 	for _, f := range files {
-		d.procFiles[pid+"/"+path.Base(f)] = got[f]
+		d.procFiles[strings.TrimPrefix(f, "/proc/")] = got[f]
 	}
-	return d.procFiles[pid+"/"+name]
 }
 
 var pidSpacesRE = regexp.MustCompile(`(?m)^NSpid:((?:\s+[0-9]+)+)\s*$`)
@@ -1215,6 +1271,8 @@ func (d *discovery) instance(s *server, sp *startPoint, keys []string) model.Ins
 		out.Replaced = model.Bool(slices.ContainsFunc(sp.procs, d.replaced))
 	case len(sp.procs) > 0 && sp.exe != "" && slices.ContainsFunc(sp.procs, func(p *procEntry) bool { return d.newer(sp.exe, p) }):
 		out.Replaced = yes()
+	case len(sp.procs) > 0 && sp.exe != "" && d.gone(sp.exe):
+		out.Replaced = yes()
 	case sp.running != nil && !*sp.running:
 		out.Replaced = no()
 	case len(sp.procs) == 0 && sp.running != nil:
@@ -1314,6 +1372,13 @@ func (d *discovery) isAsked(sp *startPoint) bool {
 func (d *discovery) newer(file string, p *procEntry) bool {
 	id, ok := d.c.identify(d.ctx, []string{file})[file]
 	return ok && p.start != 0 && id.changed() > p.start+changedSlack
+}
+
+// gone reports whether a program file is not there any more, as after its package
+// was removed. False also when nobody can say.
+func (d *discovery) gone(file string) bool {
+	found, _, err := d.c.exists(d.ctx, file)
+	return err == nil && !found
 }
 
 // replaced reports whether the program file of a process is gone or another

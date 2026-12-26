@@ -15,6 +15,32 @@ const rowsFile = "rows/debian-12.jsonl.gz"
 
 // rowResult is what the scanner says about a flaw that only the version data
 // has.
+// The page of a machine names what was not compared, and why.
+func TestVersionGapNamesPackages(t *testing.T) {
+	not := func(names ...string) (out []model.NotChecked) {
+		for _, n := range names {
+			out = append(out, model.NotChecked{Package: n, Reason: n + " is a program that Debian 12 does not have"})
+		}
+		return out
+	}
+	for _, c := range []struct {
+		v    VersionCheck
+		want string
+	}{
+		{VersionCheck{State: VersionPartial}, "The version data covers this system only in part."},
+		{VersionCheck{State: VersionPartial, Reasons: []string{"the version of a snap is not read, so nothing is known about firefox"}},
+			"The version data covers this system only in part. The version of a snap is not read, so nothing is known about firefox."},
+		{VersionCheck{State: VersionPartial, NotCheckedN: 1, NotChecked: not("php7.4"), Reasons: []string{"1 installed package(s) could not be compared with the version data"}},
+			"1 installed package could not be compared with the version data: php7.4. About php7.4: php7.4 is a program that Debian 12 does not have."},
+		{VersionCheck{State: VersionPartial, NotCheckedN: 2, NotChecked: not("php7.4", "python2.7")}, "2 installed packages could not be compared with the version data: php7.4 and python2.7. About php7.4: php7.4 is a program that Debian 12 does not have."},
+		{VersionCheck{State: VersionPartial, NotCheckedN: 9, NotChecked: not("a", "b", "c", "d", "e", "f", "g", "h", "i")}, "9 installed packages could not be compared with the version data: a, b, c, d, e and 4 more. About a: a is a program that Debian 12 does not have."},
+	} {
+		if got := c.v.Text(); got != c.want {
+			t.Errorf("%q\nwant %q", got, c.want)
+		}
+	}
+}
+
 func rowResult(v model.Verdict, installed, fixed, digest string) *model.Finding {
 	row := &model.Row{Ecosystem: model.EcosystemDeb, Distro: "debian", Release: "12", Package: "openssh", Fixed: fixed, Status: model.StatusFixed}
 	f := &model.Finding{ID: det, Kind: model.FindingRows, Title: "from the feed", Verdict: v, Basis: model.BasisUnconditional, Severity: model.Severity{Label: model.LevelHigh}, Priority: model.LevelHigh, Tier: model.TierT2,
@@ -206,7 +232,7 @@ func TestVersionCheckOf(t *testing.T) {
 	os := &model.FactsSummary{OS: &model.OSFact{ID: "debian", VersionID: "12"}}
 	rows := &model.RowData{Files: []string{rowsFile}, Packages: 80, CVEsWithoutRow: 3}
 	open := &model.RowData{Files: []string{rowsFile}, NotChecked: []model.NotChecked{{Package: "a", Reason: "module"}, {Package: "b\x1b[1m", Reason: "x"}}}
-	eol := []model.Finding{{ID: model.PlatformEOLID, Kind: model.FindingPlatform, Title: "debian 10 has had no security fixes since 2024-06-30"}}
+	eol := []model.Finding{{ID: model.PlatformEOLID, Kind: model.FindingPlatform, Title: model.PlatformEOLTitle, Notes: []string{"debian 10 has had no security fixes for everybody since 2024-06-30. Flaws found after that day get no fix."}}}
 	read := time.Date(2026, 12, 23, 18, 0, 0, 0, time.UTC)
 	bundles := []model.BundleInfo{{Path: rowsFile, FeedTime: read}, {Path: "rows/debian-11.jsonl.gz"}}
 	for _, c := range []struct {
@@ -224,7 +250,11 @@ func TestVersionCheckOf(t *testing.T) {
 		{"an old copy of the file", &model.TargetReport{FactsSummary: os, RowData: rows, Incomplete: []string{"the row data is from last week"}}, VersionPartial, true, "only in part"},
 		{"no support", &model.TargetReport{FactsSummary: os, RowData: rows, Findings: eol, Incomplete: []string{"later flaws are not in the feeds"}}, VersionFull, true, "since 2024-06-30"},
 		{"no support and more", &model.TargetReport{FactsSummary: os, RowData: rows, Findings: eol, Incomplete: []string{"x", "later flaws are not in the feeds"}}, VersionPartial, true, "since 2024-06-30"},
-		{"a web address", &model.TargetReport{Transport: model.TransportHTTP}, VersionUnused, false, ""},
+		{"a web address", &model.TargetReport{Transport: model.TransportHTTP, DetectionsEvaluated: 2}, VersionUnused, false, ""},
+		{"a web server without a version", &model.TargetReport{Transport: model.TransportHTTP, Incomplete: []string{"1 of 1"}}, VersionUndecided, true, "shows no version"},
+		{"one that answered one of two", &model.TargetReport{Transport: model.TransportHTTP, DetectionsEvaluated: 1, Incomplete: []string{"1 of 2"}}, VersionPartial, true, "not every detection an answer"},
+		{"packages not read", &model.TargetReport{FactsSummary: os, Unknown: []model.UnknownFact{{Path: "pkg", Reason: "permission denied"}}, Incomplete: []string{"rows were not checked"}}, VersionUnread, true, "list of installed packages could not be read"},
+		{"release not read", &model.TargetReport{FactsSummary: &model.FactsSummary{}, Unknown: []model.UnknownFact{{Path: "os", Reason: "no file"}}, Incomplete: []string{"rows were not checked"}}, VersionUnread, true, "release of the system could not be read"},
 		{"a failed scan", &model.TargetReport{Error: "x"}, VersionUnused, false, ""},
 	} {
 		v := VersionCheckOf(c.tr, bundles)
@@ -239,6 +269,42 @@ func TestVersionCheckOf(t *testing.T) {
 	// A machine with something open has never the mark of one without findings.
 	if (MachineMark{Checked: true, Uncovered: true}).Kind() == MachineNothing || (ScanTarget{State: TargetCompleted, VersionState: VersionNone}).Mark() == MarkNone || (ScanTarget{State: TargetCompleted, VersionState: VersionPartial}).Mark() == MarkNone {
 		t.Error("a machine that was not compared looks clean")
+	}
+}
+
+// TestContainersAreNoVersionData: a machine with containers was compared in full,
+// and is still none without problems.
+func TestContainersAreNoVersionData(t *testing.T) {
+	gap := func(c *model.Containers) *model.TargetReport {
+		return &model.TargetReport{RowData: &model.RowData{Files: []string{rowsFile}, NotChecked: []model.NotChecked{{Package: model.RunningContainers, Reason: c.Reason()}}}, Containers: c, Incomplete: []string{c.Gap()}}
+	}
+	for name, c := range map[string]*model.Containers{"some": {Count: 2}, "not known": {Unknown: "x\x1b[1m"}} {
+		v := VersionCheckOf(gap(c), nil)
+		if v.State != VersionFull || v.NotCheckedN != 0 || len(v.Reasons) != 0 || v.Text() != "" {
+			t.Errorf("%s: %+v", name, v)
+		}
+		got := ContainersOf(gap(c))
+		if got == nil || got.Count != c.Count || strings.ContainsRune(got.Unknown, '\x1b') {
+			t.Errorf("%s: %+v", name, got)
+		}
+		if (ScanTarget{State: TargetCompleted, VersionState: VersionFull, Containers: got}).Mark() == MarkNone {
+			t.Errorf("%s: the machine looks clean", name)
+		}
+	}
+	// A package that was not compared counts as before, next to them.
+	tr := gap(&model.Containers{Count: 1})
+	tr.RowData.NotChecked, tr.Incomplete = append(tr.RowData.NotChecked, model.NotChecked{Package: "tar", Reason: "x"}), append(tr.Incomplete, "1 installed package(s) could not be compared")
+	if v := VersionCheckOf(tr, nil); v.State != VersionPartial || v.NotCheckedN != 1 || v.NotChecked[0].Package != "tar" {
+		t.Errorf("%+v", v)
+	}
+	for name, tr := range map[string]*model.TargetReport{"nothing": nil, "an older engine": {}, "a failed scan": {Error: "x", Containers: &model.Containers{Count: 1}}} {
+		if got := ContainersOf(tr); got != nil {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+	// To have looked and found none is something else than not to have looked.
+	if got := ContainersOf(&model.TargetReport{Containers: &model.Containers{}}); got == nil || got.Open() || got.Text() != "" || got.Engines == nil {
+		t.Errorf("none: %+v", got)
 	}
 }
 

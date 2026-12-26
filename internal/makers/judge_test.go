@@ -146,7 +146,7 @@ func advice(f *File, name, version string, said []Said, at map[string][]Said) st
 	return ""
 }
 
-const panos = `{"kind":"rows","schema_version":"1.2","distro":"panos","release":"all","ecosystem":"device","package_kind":"binary","scheme":"panos","feed":"cve-list","feed_time":"2026-12-25T00:00:00Z","url":"https://www.cve.org/CVERecord?id={id}","licence":"none"}` + "\n"
+const panos = `{"kind":"rows","schema_version":"1.3","distro":"panos","release":"all","ecosystem":"device","package_kind":"binary","scheme":"panos","feed":"cve-list","feed_time":"2026-12-25T00:00:00Z","url":"https://www.cve.org/CVERecord?id={id}","licence":"none"}` + "\n"
 
 func file(t *testing.T, text string) *File {
 	t.Helper()
@@ -245,7 +245,7 @@ func TestFilesThatAreRefused(t *testing.T) {
 	good := `{"package":"panos","ranges":[{"introduced":"10.2.0","fixed":"10.2.4","ids":["2099-0001","2099-0002"]}],"listed":{"9.1.1":["2099-0003"]},"repaired":[{"from":"10.2.4","ids":["2099-0001"]}],"unknown":[{"from":"9.1.1","ids":["2099-0003"]}],"else_unknown":["2099-0002"],"undetermined":["2099-0004"]}`
 	file(t, panos+good+"\n")
 	for name, c := range map[string]struct{ old, new string }{
-		"another format":                   {`"schema_version":"1.2"`, `"schema_version":"1.3"`},
+		"another format":                   {`"schema_version":"1.3"`, `"schema_version":"1.2"`},
 		"a package manager":                {`"ecosystem":"device"`, `"ecosystem":"deb"`},
 		"a scheme that nobody knows":       {`"scheme":"panos"`, `"scheme":"guess"`},
 		"a member that nobody knows":       {`"else_unknown"`, `"else_good"`},
@@ -277,7 +277,7 @@ func TestFilesThatAreRefused(t *testing.T) {
 	}
 }
 
-const programs = `{"kind":"rows","schema_version":"1.2","distro":"maker-x","release":"all","ecosystem":"program","package_kind":"binary","scheme":"early2","feed":"maker-x","feed_time":"2026-12-25T00:00:00Z","url":"https://example.org/{id}","licence":"none"}` + "\n"
+const programs = `{"kind":"rows","schema_version":"1.3","distro":"maker-x","release":"all","ecosystem":"program","package_kind":"binary","scheme":"early2","feed":"maker-x","feed_time":"2026-12-25T00:00:00Z","url":"https://example.org/{id}","licence":"none"}` + "\n"
 
 // In a file about many programs a bad line costs its own program, and the report names it.
 func TestABadLineAboutOneOfManyPrograms(t *testing.T) {

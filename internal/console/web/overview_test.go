@@ -30,6 +30,8 @@ func TestNamedMachines(t *testing.T) {
 			m.Packages, m.ByVersion = []core.PackageMark{{Package: "pam", Verdict: model.VerdictVersionUnknown}}, 290
 		}),
 		mark("part", func(m *core.MachineMark) { m.Uncovered = true }),
+		mark("silent", func(m *core.MachineMark) { m.Uncovered, m.Versions = true, core.VersionUndecided }),
+		mark("unread", func(m *core.MachineMark) { m.Uncovered, m.Versions = true, core.VersionUnread }),
 		mark("off", func(m *core.MachineMark) { m.Checked, m.Packages = false, []core.PackageMark{x} }),
 		mark("quiet", func(m *core.MachineMark) { m.Checked = false }),
 		mark("new", func(m *core.MachineMark) { m.Checked, m.LastGoodScanAt = false, time.Time{} }),
@@ -52,6 +54,8 @@ func TestNamedMachines(t *testing.T) {
 		"both":     {false, false, "exposed", "Found in openssh. Version unknown: pam and xz-utils. 347 findings by version."},
 		"versions": {false, false, "exposed_by_version", "290 findings by version. Version unknown: pam."},
 		"part":     {false, true, "", "Nothing is open in what could be compared."},
+		"silent":   {false, true, "", "The server shows no version"},
+		"unread":   {false, true, "", "The packages or the release could not be read"},
 		"off":      {true, false, "", "No answer on port 22. From 24 December 2026: openssh exposed."},
 		"quiet":    {true, false, "", "No answer on port 22."},
 		"new":      {true, false, "", "host key"},

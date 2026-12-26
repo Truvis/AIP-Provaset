@@ -163,15 +163,22 @@ type MachineNumbers struct {
 	Never   int `json:"never"`
 	Off     int `json:"off"`
 	// Reduced counts checked machines of which some facts could not be read.
+	// The version of a web server is one of them.
 	Reduced int `json:"reduced"`
 	// VersionGaps counts checked machines of which the version data leaves
 	// something open. NoVersionData are those of them without any, Unsupported
-	// those whose release gets no security fixes any more.
+	// those whose release gets no security fixes any more, Unread those whose
+	// packages or release could not be read, and Undecided web addresses whose
+	// server did not show every detection a version.
 	VersionGaps int `json:"with_version_gaps"`
+	Unread      int `json:"unread_packages"`
+	Undecided   int `json:"undecided_web"`
 	// Restart counts checked machines with Machine.Restart.
 	Restart       int `json:"waiting_for_restart"`
 	NoVersionData int `json:"without_version_data"`
 	Unsupported   int `json:"unsupported"`
+	// Containers counts checked machines with Machine.Containers.
+	Containers int `json:"with_containers"`
 }
 
 // Enabled is the number of machines that should be checked.
@@ -250,6 +257,9 @@ type Machine struct {
 	// Restart says what ran since before its update at the last good scan. A
 	// finding can be closed there and the old code still runs.
 	Restart string `json:"waits_for_restart,omitempty"`
+	// Containers says how many containers ran there at the last good scan, or
+	// that nobody knows. Their software was not checked.
+	Containers string `json:"containers,omitempty"`
 }
 
 // Checks are the detections of the last good scan of a machine.

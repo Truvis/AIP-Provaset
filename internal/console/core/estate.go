@@ -30,6 +30,8 @@ type DataState struct {
 	// the number of files that wait. It is 0 for a user who is no reviewer.
 	Review         bool `json:"review"`
 	ReviewsWaiting int  `json:"reviews_waiting"`
+	// Clock is set when the clock of the server does not fit what is stored.
+	Clock ClockDoubt `json:"clock,omitzero"`
 }
 
 // MachineMark is one machine in a picture of all machines.
@@ -46,9 +48,11 @@ type MachineMark struct {
 	Packages  []PackageMark `json:"packages,omitempty"`
 	ByVersion int           `json:"by_version"`
 	// Uncovered is true when the version data does not cover all of the
-	// machine, or when its release gets no fixes any more. An empty list of
-	// findings then says little.
-	Uncovered bool `json:"uncovered,omitempty"`
+	// machine, when its release gets no fixes any more, or when a web server
+	// shows no version. An empty list of findings then says little. Versions
+	// says which of it.
+	Uncovered bool         `json:"uncovered,omitempty"`
+	Versions  VersionState `json:"version_state,omitempty"`
 }
 
 // PackageMark is the worst open finding of one package. One of which something

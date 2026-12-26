@@ -39,7 +39,7 @@ func TestTheAnswerOfTheMachine(t *testing.T) {
 	}
 	contains(t, "review", f.Review, "package manager of the machine")
 	text := strings.Join(r.Incomplete, "\n")
-	contains(t, "the report", text, "there is no row data for ol 9.9", "ol9_baseos", "none that is still open")
+	contains(t, "the report", text, "there is no version data for ol 9.9", "ol9_baseos", "none that is still open")
 	if strings.Contains(text, "from 2026") || d.Complete(facts.OS) {
 		t.Errorf("two days old, and never complete: %s", text)
 	}
@@ -86,7 +86,7 @@ func TestWhatTheMachineCannotKnowIsSaid(t *testing.T) {
 	if len(r.Files) != 0 || len(r.clean) != 0 {
 		t.Errorf("%+v", r)
 	}
-	contains(t, "without a list", strings.Join(r.Incomplete, "\n"), "there is no row data for ol 9.9", "has no answer", "keeps no copy")
+	contains(t, "without a list", strings.Join(r.Incomplete, "\n"), "there is no version data for ol 9.9", "has no answer", "keeps no copy")
 
 	// A feed for the release goes before the list of the machine.
 	facts = machineFacts(now)

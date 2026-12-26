@@ -115,12 +115,18 @@ const (
 // fixes any more.
 const PlatformEOLID = "PLATFORM-EOL"
 
+// PlatformEOLTitle is its title. The first note names the system and the day.
+const PlatformEOLTitle = "This release gets no security fixes for everybody any more"
+
 // ModelEOLID is the id of the finding for a device whose model gets none, and
 // ProgramEOLID the beginning of the id for a program: "PROGRAM-EOL-flash-player".
 const (
 	ModelEOLID   = "MODEL-EOL"
 	ProgramEOLID = "PROGRAM-EOL"
 )
+
+// ModelEOLTitle is the title for every model. The first note names the one that it is about.
+const ModelEOLTitle = "This device gets no security fixes any more"
 
 // AffectedPackage is one package that has to be updated for a finding to go
 // away.
@@ -148,6 +154,11 @@ type AffectedPackage struct {
 	// installed one. FixedVersion is then the first one of a newer branch, and what that
 	// branch repaired later is not in it.
 	NewerBranch bool `json:"newer_branch,omitempty"`
+	// InstalledIsHigher is true when the installed version sorts above
+	// FixedVersion and does not have the fix all the same: that one is for
+	// subscribers, and the installed one came out for everybody. Whoever compares
+	// the two versions would take the finding for a mistake.
+	InstalledIsHigher bool `json:"installed_is_higher,omitempty"`
 }
 
 // Exploited is an entry of the CISA catalogue of known exploited
@@ -324,7 +335,8 @@ type SkippedLine struct {
 }
 
 // NotChecked is an installed package that could not be compared with the row
-// data.
+// data. The names "running kernel" and RunningContainers stand for something that
+// is no package.
 type NotChecked struct {
 	Package string `json:"package"`
 	Reason  string `json:"reason"`
@@ -412,16 +424,23 @@ type TargetReport struct {
 	// RowData is nil for http targets, for targets that were not scanned and
 	// in reports of schema version 1.0.
 	RowData *RowData `json:"row_data,omitempty"`
+	// Containers says which containers were noticed on the target. Nobody
+	// looked into them: when there are some, or when that is not known,
+	// RowData.NotChecked and Incomplete say so. Nil for targets that do not run,
+	// for http targets, for targets that were not scanned and in reports of
+	// older engines.
+	Containers *Containers `json:"containers,omitempty"`
 	// Incomplete says in sentences why the version checks of this target do
 	// not cover everything: no row data for the release, an old copy of it,
-	// a package that could not be compared, a release without support. A
-	// target with an entry here is never a clean one.
+	// a package that could not be compared, a release without support,
+	// containers that were not looked into, a web server that does not say which
+	// version it runs. A target with an entry here is never a clean one.
 	Incomplete []string `json:"incomplete,omitempty"`
 	// DetectionsEvaluated is the number of detections that produced a
 	// result on this target.
 	DetectionsEvaluated int `json:"detections_evaluated"`
 	// DetectionsFailed lists detections whose evaluation returned an error
-	// on this target.
+	// on this target, and those whose probe read no version there.
 	DetectionsFailed []SkippedDetection `json:"detections_failed"`
 	// DetectionsWithoutProbe is set for http targets only: the number of
 	// loaded detections that carry no probe and so were not run there.
@@ -438,10 +457,11 @@ type Summary struct {
 
 // ReportSchemaVersion is the schema_version of the reports this engine
 // writes. Version 1.1 added kind, review, exploited and affected to findings,
-// bundles to the content block, and row_data and incomplete to targets. Version 1.2
-// adds links to threat reports, on the branch of the console. Version 1.3 adds unless to
-// findings, place to affected packages, and device and parts to the summary of the facts.
-// A report of an earlier version has none of what a later one adds and is still valid.
+// bundles to the content block, and row_data, containers and incomplete to targets.
+// Version 1.2 adds links to threat reports, on the branch of the console. Version 1.3 adds
+// unless to findings, place to affected packages, and device and parts to the summary of
+// the facts. A report of an earlier version has none of what a later one adds and is
+// still valid.
 const ReportSchemaVersion = "1.3"
 
 // reportSchema10 is the version before that.
@@ -486,6 +506,9 @@ func (r *Report) Normalize() {
 		}
 		if t.FactsSummary != nil && t.FactsSummary.Facts == nil {
 			t.FactsSummary.Facts = []string{}
+		}
+		if t.Containers != nil && t.Containers.Engines == nil {
+			t.Containers.Engines = []ContainerEngine{}
 		}
 		if t.RowData != nil && t.RowData.Files == nil {
 			t.RowData.Files = []string{}

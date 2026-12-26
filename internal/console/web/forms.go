@@ -37,6 +37,7 @@ type Form struct {
 	names  map[string]string // the name of a field in the service, by its id on the page
 	labels map[string]string // the words of the summary, by id
 	order  []string          // ids
+	seen   string            // see Stored
 }
 
 // SummaryLine is one field in the summary: a link to it.
@@ -174,8 +175,8 @@ func (f *Form) General() []string {
 	var out []string
 	for _, x := range f.errors {
 		known := false
-		for _, name := range f.names {
-			known = known || name == x.Field
+		for id, name := range f.names {
+			known = known || name == x.Field || id == x.Field
 		}
 		if !known {
 			out = append(out, x.Message)
@@ -188,7 +189,7 @@ func (f *Form) General() []string {
 func (f *Form) Error(id string) string {
 	name := cmp.Or(f.names[id], id)
 	for _, x := range f.errors {
-		if x.Field == name {
+		if x.Field == name || x.Field == id {
 			return x.Message
 		}
 	}
@@ -235,6 +236,7 @@ type Field struct {
 	MaxLength, Rows int
 	MinLength       int
 	Required        bool
+	Focus           bool // the field has the focus when the page opens
 	Options         []Option
 	// Suggest fills the list of an input that takes other text too.
 	Suggest []string

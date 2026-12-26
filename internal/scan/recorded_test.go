@@ -17,10 +17,10 @@ import (
 
 // inventedRows are rows about Windows with invented ids and the builds of two months.
 func inventedRows(distro, release, line, months, body string) string {
-	return `{"kind":"rows","schema_version":"1.2","distro":"` + distro + `","release":"` + release + `","ecosystem":"windows","package_kind":"binary","feed":"cve-list","feed_time":"2026-12-25T00:00:00Z","url":"https://www.cve.org/CVERecord?id={id}","licence":"CVE Terms of Use","line":"` + line + `","months":` + months + "}\n" + body + "\n"
+	return `{"kind":"rows","schema_version":"1.3","distro":"` + distro + `","release":"` + release + `","ecosystem":"windows","package_kind":"binary","feed":"cve-list","feed_time":"2026-12-25T00:00:00Z","url":"https://www.cve.org/CVERecord?id={id}","licence":"CVE Terms of Use","line":"` + line + `","months":` + months + "}\n" + body + "\n"
 }
 
-// makerFiles puts files of format 1.2 into the data of a content set.
+// makerFiles puts files of format 1.3 into the data of a content set.
 func makerFiles(t testing.TB, idx *model.Index, texts ...string) *rows.Data {
 	t.Helper()
 	return rows.New(makerLoaded(t, texts...), idx)
@@ -107,8 +107,8 @@ func TestRecordedWindowsMachines(t *testing.T) {
 		// Everything is installed, and the last update came outside of the cycle.
 		"windows-11-26h2-standard": {"3 version_unknown", "has the repairs of 3 CVEs", true},
 		// Windows 11 24H2 has the build line of Server 2025 and a lower number.
-		"windows-11-24h2-arm64": {"", "there is no row data for Windows 11, version 24H2", false},
-		"server-2019":           {"", "there is no row data for Windows Server 2019", false},
+		"windows-11-24h2-arm64": {"", "there is no version data for Windows 11, version 24H2", false},
+		"server-2019":           {"", "there is no version data for Windows Server 2019", false},
 		"planted":               {"", "nothing was compared: the release of Windows is not known", false},
 	} {
 		tr := scanRecorded(t, "facts:"+name, data, nil)
@@ -183,8 +183,8 @@ func TestSupportOfWindows(t *testing.T) {
 		if len(tr.Findings) != want {
 			t.Errorf("%s: %+v", edition, tr.Findings)
 		}
-		if len(tr.Findings) == 1 && (tr.Findings[0].Title != "Windows 10, version 21H2 has had no security fixes since "+day || !strings.Contains(strings.Join(tr.Findings[0].Notes, " "), "or only for customers who pay for them")) {
-			t.Error(tr.Findings[0].Title)
+		if len(tr.Findings) == 1 && (rows.FirstSentence(&tr.Findings[0]) != "Windows 10, version 21H2 has had no security fixes for everybody since "+day || !strings.Contains(strings.Join(tr.Findings[0].Notes, " "), "or only for customers who pay for them")) {
+			t.Error(tr.Findings[0].Notes)
 		}
 	}
 }

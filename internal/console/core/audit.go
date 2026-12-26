@@ -20,6 +20,11 @@ const (
 // router writes ActionDenied.
 type Action string
 
+// BackupMark is the setting that a backup has and the console it was made from
+// has not: when the backup was made. The first start with it writes ActionRestore
+// and takes it away.
+const BackupMark = "console.backup_made"
+
 const (
 	// ActionDenied: the router refused a request for want of a role.
 	ActionDenied Action = "request.denied"
@@ -29,6 +34,8 @@ const (
 	ActionContentExport        Action = "content.export"
 	// ActionRotateKey is written by the vault when the command line asks.
 	ActionRotateKey Action = "console.rotate_master_key"
+	// ActionRestore is written at the first start with a backup.
+	ActionRestore Action = "console.restore"
 
 	// Written by internal/console/auth.
 	ActionSetup             Action = "auth.setup"

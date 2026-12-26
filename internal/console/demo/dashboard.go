@@ -38,6 +38,8 @@ func (w *World) health() core.MachineHealth {
 		h.HostKeyChanged += btoi(m.HostKey == core.HostKeyChanged)
 		h.ReadLess += btoi(m.LastError == "" && len(m.Access.Lost) > 0)
 		h.NotChecked += btoi(core.TroubleOf(m.Machine) != core.TroubleNone)
+		h.WithContainers += btoi(core.ContainersRun.Match(m.Containers))
+		h.ContainersNotKnown += btoi(core.ContainersNotKnown.Match(m.Containers))
 	}
 	return h
 }

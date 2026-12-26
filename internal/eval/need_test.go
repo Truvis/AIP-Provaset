@@ -67,8 +67,21 @@ func TestNeed(t *testing.T) {
 		{"product affected: everything", newDetection(withProduct(productRow())), newFacts(func(f *model.Facts) {
 			f.Product = map[string]model.ProductFact{"nginx": {Version: "1.20.0"}}
 		}), []string{"unit:demo.service", "product:nginx"}},
-		{"product known to be absent: nothing", newDetection(withProduct(productRow())), newFacts(func(f *model.Facts) {
+		{"product known to be absent: does it run all the same", newDetection(withProduct(productRow())), newFacts(func(f *model.Facts) {
 			f.Product = map[string]model.ProductFact{}
+		}), []string{"proc:nginx"}},
+		{"absent, and it runs: from which file", newDetection(withProduct(productRow())), newFacts(func(f *model.Facts) {
+			f.Product, f.Proc = map[string]model.ProductFact{}, map[string]model.ProcFact{"nginx": {Running: true}}
+		}), []string{"instances:nginx"}},
+		{"absent, and it does not run: nothing", newDetection(withProduct(productRow())), newFacts(func(f *model.Facts) {
+			f.Product, f.Proc = map[string]model.ProductFact{}, map[string]model.ProcFact{"nginx": {}}
+		}), []string{}},
+		{"absent, and nobody can say whether it runs: nothing", newDetection(withProduct(productRow())), newFacts(func(f *model.Facts) {
+			f.Product = map[string]model.ProductFact{}
+			f.AddUnknown("proc.nginx", "hidden")
+		}), []string{}},
+		{"absent from files without processes: nothing", newDetection(withProduct(productRow())), newFacts(func(f *model.Facts) {
+			f.Product, f.Target = map[string]model.ProductFact{}, &model.TargetInfo{Transport: model.TransportRootfs}
 		}), []string{}},
 		{"product already tried and unknown: nothing", newDetection(withProduct(productRow())), newFacts(func(f *model.Facts) {
 			f.AddUnknown("product.nginx", "offline")

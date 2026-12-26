@@ -1,0 +1,8 @@
+source: https://man7.org/linux/man-pages/man7/cgroups.7.html "Cgroups versions 1 and 2". Where both versions are mounted, a Docker inside of a container makes groups of version 1 and leaves that of version 2
+kind: recorded on 2026-12-26 with Docker 26.1.5 inside of a container on a host with both versions: groups and numbers. The other processes are written
+want: 3 containers run here (Docker). This scan did not look into them
+self: 9000 | 0::/user.slice/user-0.slice/session-5.scope v1(/user.slice/user-0.slice/session-5.scope)
+1 0 systemd | 1 | 0::/init.scope v1(/init.scope)
+820 800 dockerd | 820 1 | 0::/docker/{a} v1(/docker/{a})
+920 900 sleep | 920 60 1 | 0::/docker/{a} v1(/docker/{a}/docker/{b})
+930 900 sleep | 930 70 1 | 0::/docker/{a} v1(/docker/{a}/docker/{c})

@@ -1,0 +1,8 @@
+source: the same machine as hybrid-docker-inside-docker, read from inside of the outer container
+kind: recorded on 2026-12-26 with Docker 26.1.5 inside of a container on a host with both versions: groups and numbers. The other processes are written
+want: 2 containers run here (Docker). This scan did not look into them
+self: 700 | 0::/docker/{a} v1(/docker/{a})
+1 0 sshd | 1 | 0::/docker/{a} v1(/docker/{a})
+20 1 dockerd | 20 | 0::/docker/{a} v1(/docker/{a})
+60 40 sleep | 60 1 | 0::/docker/{a} v1(/docker/{a}/docker/{b})
+70 50 sleep | 70 1 | 0::/docker/{a} v1(/docker/{a}/docker/{c})

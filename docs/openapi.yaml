@@ -215,17 +215,22 @@ paths:
             type: string
         - name: versions
           in: query
-          description: full, partial or none, how far the version data covers the machine
+          description: 'how far the version data covers the machine: full, partial or none, unread where the packages could not be read, or undecided for a web server that shows no version'
           schema:
             type: string
         - name: unsupported
           in: query
-          description: true for machines whose release gets no security fixes any more
+          description: true for machines whose release gets no security fixes for everybody any more
+          schema:
+            type: string
+        - name: containers
+          in: query
+          description: running for machines on which containers run, into which the scans did not look, or unknown where nobody knows whether any run
           schema:
             type: string
         - name: trouble
           in: query
-          description: 'why there is no current answer: host_key_changed, login, no_answer, refused, timeout, platform, no_facts, other, host_key_waits, not_set_up, never_scanned'
+          description: 'why there is no current answer: host_key_changed, login, no_answer, refused, timeout, platform, no_facts, other, repaired, outdated, host_key_waits, not_set_up, never_scanned'
           schema:
             type: string
         - name: checked
@@ -1008,7 +1013,7 @@ paths:
             type: string
         - name: fix_kind
           in: query
-          description: update, subscription, setting, restart, release, no_fix, other_build, disputed or unknown. Repeat it for several
+          description: update, subscription, setting, restart, release, no_fix, other_build, newer_version, live_patch, disputed or unknown. Repeat it for several
           schema:
             type: array
             items:
@@ -1264,7 +1269,7 @@ paths:
             type: string
         - name: fix_kind
           in: query
-          description: update, subscription, setting, restart, release, no_fix, other_build, disputed or unknown. Repeat it for several
+          description: update, subscription, setting, restart, release, no_fix, other_build, newer_version, live_patch, disputed or unknown. Repeat it for several
           schema:
             type: array
             items:
@@ -1531,7 +1536,7 @@ paths:
             type: string
         - name: fix_kind
           in: query
-          description: update, subscription, setting, restart, release, no_fix, other_build, disputed or unknown. Repeat it for several
+          description: update, subscription, setting, restart, release, no_fix, other_build, newer_version, live_patch, disputed or unknown. Repeat it for several
           schema:
             type: array
             items:
@@ -1757,7 +1762,7 @@ paths:
             type: string
         - name: fix_kind
           in: query
-          description: update, subscription, setting, restart, release, no_fix, other_build, disputed or unknown. Repeat it for several
+          description: update, subscription, setting, restart, release, no_fix, other_build, newer_version, live_patch, disputed or unknown. Repeat it for several
           schema:
             type: array
             items:
@@ -3809,6 +3814,8 @@ components:
           type: string
         newer_branch:
           type: boolean
+        installed_is_higher:
+          type: boolean
     ApplicabilityRows:
       type: object
       required:
@@ -3987,6 +3994,30 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Quote'
+    ContainerEngine:
+      type: object
+      required:
+        - name
+        - count
+      properties:
+        name:
+          type: string
+        count:
+          type: integer
+    Containers:
+      type: object
+      required:
+        - count
+        - engines
+      properties:
+        count:
+          type: integer
+        engines:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContainerEngine'
+        unknown:
+          type: string
     ContentInfo:
       type: object
       required:
@@ -5010,6 +5041,11 @@ components:
           type: string
         fault:
           type: string
+          enum:
+            - patched
+            - condition
+            - wrong_value
+            - other
         ticket_url:
           type: string
         created_by:
@@ -5095,6 +5131,11 @@ components:
           type: string
         fault:
           type: string
+          enum:
+            - patched
+            - condition
+            - wrong_value
+            - other
         ticket_url:
           type: string
     ExceptionExtension:
@@ -5243,6 +5284,10 @@ components:
           type: object
           additionalProperties:
             $ref: '#/components/schemas/PkgFact'
+        snaps:
+          type: array
+          items:
+            type: string
         unit:
           type: object
           additionalProperties:
@@ -5931,9 +5976,13 @@ components:
             - setting
             - subscription
             - restart
+            - stop
             - release
             - no_fix
             - other_build
+            - newer_version
+            - live_patch
+            - unread
             - disputed
             - unknown
         ecosystem:
@@ -5966,9 +6015,13 @@ components:
             - setting
             - subscription
             - restart
+            - stop
             - release
             - no_fix
             - other_build
+            - newer_version
+            - live_patch
+            - unread
             - disputed
             - unknown
         ecosystem:
@@ -6116,12 +6169,34 @@ components:
           anyOf:
             - type: boolean
             - type: "null"
+        installed:
+          type: array
+          items:
+            $ref: '#/components/schemas/KernelImage'
+        live_patches:
+          type: array
+          items:
+            type: string
         args:
           type: object
           additionalProperties:
             type: array
             items:
               type: string
+    KernelImage:
+      type: object
+      required:
+        - package
+        - version
+      properties:
+        package:
+          type: string
+        version:
+          type: string
+        source:
+          type: string
+        vendor:
+          type: string
     KmodFact:
       type: object
       properties:
@@ -6235,6 +6310,8 @@ components:
           format: date-time
         last_error:
           type: string
+        outdated:
+          type: boolean
         os:
           type: string
         version_state:
@@ -6248,6 +6325,10 @@ components:
         version_check:
           anyOf:
             - $ref: '#/components/schemas/VersionCheck'
+            - type: "null"
+        containers:
+          anyOf:
+            - $ref: '#/components/schemas/Containers'
             - type: "null"
         created_by:
           $ref: '#/components/schemas/Actor'
@@ -6552,6 +6633,8 @@ components:
           type: string
         unit:
           type: string
+        removed:
+          type: boolean
     OwnerCount:
       type: object
       required:
@@ -7111,6 +7194,7 @@ components:
         - exposed
         - known_exploited
         - not_reviewed
+        - from_version_data
         - updates
         - closes
         - sections
@@ -7136,6 +7220,8 @@ components:
         known_exploited:
           type: integer
         not_reviewed:
+          type: integer
+        from_version_data:
           type: integer
         updates:
           type: integer
@@ -7667,6 +7753,10 @@ components:
             - type: "null"
         version_state:
           type: string
+        containers:
+          anyOf:
+            - $ref: '#/components/schemas/Containers'
+            - type: "null"
         started_at:
           type: string
           format: date-time
@@ -8456,6 +8546,8 @@ components:
       properties:
         state:
           type: string
+        web:
+          type: boolean
         platform:
           type: string
         files:

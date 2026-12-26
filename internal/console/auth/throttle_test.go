@@ -194,6 +194,105 @@ func TestNobodyLocksAnAdminOut(t *testing.T) {
 	w.login("m.okafor", goodPassword, desk)
 }
 
+// TestNobodyLocksAnAdminOutAtHisOwnAddress: behind an SSH tunnel or the router of
+// an office the attacker has the address of the admin. Finding of 26 December 2026:
+// 21 failed logins with invented names, and the right password was refused.
+func TestNobodyLocksAnAdminOutAtHisOwnAddress(t *testing.T) {
+	w := newWorld(t)
+	w.admin() // has signed in from desk
+	in := w.login("m.okafor", goodPassword, desk)
+	known := desk
+	known.Browser = in.Browser
+	for i := range passwordAddress.free + 1 {
+		w.fails(fmt.Sprint("ghost", i), desk)
+	}
+	// The admin has been at this address before, in whatever browser.
+	w.login("m.okafor", goodPassword, desk)
+	// Another account has not.
+	_, err := w.Auth.Login(ctx, "somebody", "a wrong password", desk)
+	wantCode(t, err, core.CodeTooMany)
+
+	// Now somebody tries the name of the admin as well, as often as he may.
+	tried, refused, out := 0, 0, 0
+	for i := range 240 { // four minutes, one try a second
+		if _, err := w.Auth.Login(ctx, "m.okafor", "a wrong password", desk); core.AsError(err).Code == core.CodeTooMany {
+			refused++
+		} else {
+			tried++
+		}
+		if i%5 == 0 {
+			if _, err := w.Auth.Login(ctx, "m.okafor", goodPassword, known); err != nil {
+				out++
+			}
+		}
+		w.pass(time.Second)
+	}
+	if out > 0 {
+		t.Errorf("the admin was kept out %d times of 48", out)
+	}
+	if tried > 12 || refused < 200 {
+		t.Errorf("%d passwords were tried in four minutes, %d refused", tried, refused)
+	}
+	// Without the mark the right password waits like any other one: otherwise
+	// guessing would cost nothing.
+	_, err = w.Auth.Login(ctx, "m.okafor", goodPassword, desk)
+	wantCode(t, err, core.CodeTooMany)
+	// A new proof of identity is asked for in a session, and nobody holds it up.
+	p, err := w.session(in)
+	check(t, err)
+	_, err = w.Auth.Prove(ctx, p, goodPassword)
+	check(t, err)
+}
+
+// TestMarksOfABrowser: a mark gives a counter of its own with the same delays, and
+// nothing else. Nobody can make one, and it holds for one user.
+func TestMarksOfABrowser(t *testing.T) {
+	w := newWorld(t)
+	admin := w.admin().Principal
+	hale := w.user(admin, "j.hale", core.RoleViewer).ID
+	mark := w.login("m.okafor", goodPassword, desk).Browser
+	at := func(mark string) core.Client { return core.Client{Address: "198.51.100.7", Browser: mark} }
+	// Whoever stole it guesses no faster.
+	for _, want := range []time.Duration{1, 2, 4, 8, 16, 32, 60, 60} {
+		if got := w.fails("m.okafor", at(mark)); got != want*time.Second {
+			t.Fatalf("the wait is %s, want %s", got, want*time.Second)
+		}
+		_, err := w.Auth.Login(ctx, "m.okafor", goodPassword, at(mark))
+		wantCode(t, err, core.CodeTooMany)
+		w.pass(want * time.Second)
+	}
+	_, err := w.Auth.Login(ctx, "m.okafor", "a wrong password", at(mark))
+	wantCode(t, err, core.CodeUnauthenticated)
+	_, err = w.Auth.Login(ctx, "m.okafor", "a wrong password", at(mark+"."+mark))
+	wantCode(t, err, core.CodeTooMany)
+
+	u := admin.UserID
+	if w.Auth.knownBrowser(u, mark) == "" {
+		t.Fatal("the mark is not known")
+	}
+	for name, bad := range map[string]string{"nothing": "", "another one": strings.Repeat("A", len(mark)), "changed": "B" + mark[1:], "cut": mark[:len(mark)-1], "longer": mark + "A", "a dot": ".", "the fifth": "a.b.c.d." + mark} {
+		if bad != mark && w.Auth.knownBrowser(u, bad) != "" {
+			t.Errorf("%s is known", name)
+		}
+	}
+	if w.Auth.knownBrowser(hale, mark) != "" {
+		t.Error("the mark of one user holds for another")
+	}
+	// Two people share a browser, and each keeps a mark.
+	both := w.login("j.hale", goodPassword, core.Client{Address: "10.10.4.17", Browser: mark}).Browser
+	if w.Auth.knownBrowser(u, both) == "" || w.Auth.knownBrowser(hale, both) == "" {
+		t.Errorf("one of two people is forgotten: %q", both)
+	}
+	again := w.login("j.hale", goodPassword, core.Client{Address: "10.10.4.17", Browser: both}).Browser
+	if strings.Count(again, ".") != 1 || again == both {
+		t.Errorf("the marks after another login: %q", again)
+	}
+	w.pass(browserLife + time.Hour)
+	if w.Auth.knownBrowser(u, mark) != "" {
+		t.Error("the mark lives for ever")
+	}
+}
+
 // TestManyAtOnce: a hundred attempts at the same time are one attempt.
 func TestManyAtOnce(t *testing.T) {
 	w := newWorld(t)

@@ -308,7 +308,7 @@
         {
           "id": "MODEL-EOL",
           "kind": "platform",
-          "title": "Example Router 1 gets no security fixes any more",
+          "title": "This device gets no security fixes any more",
           "verdict": "exposed",
           "basis": "retired",
           "confidence": "local",
@@ -332,7 +332,7 @@
           ],
           "missing_facts": [],
           "notes": [
-            "Its maker publishes no repairs any more. Flaws that are found now stay open. Replace it.",
+            "Example Router 1 gets no security fixes any more. Its maker publishes no repairs any more. Flaws that are found now stay open. Replace it.",
             "The list of attacked flaws of CISA names it once. Whether this one is open here was not checked."
           ],
           "references": [
@@ -716,8 +716,12 @@
         "cves_without_row": 0,
         "not_checked": []
       },
+      "containers": {
+        "count": 0,
+        "engines": []
+      },
       "incomplete": [
-        "there is no row data for debian 12: only single detections were checked",
+        "there is no version data for debian 12: only single detections were checked",
         "the version data for example-browser, example-server does not say which flaws have no repair yet. The machine can have flaws that this report does not list"
       ],
       "detections_evaluated": 1,

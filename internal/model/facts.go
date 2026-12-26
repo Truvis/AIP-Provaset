@@ -27,6 +27,9 @@ type Facts struct {
 	// collected. When several instances share a name (multi-arch, several
 	// kernels) the collector keeps the lowest version.
 	Pkg map[string]PkgFact `json:"pkg,omitzero"`
+	// Snaps are the names of the installed snaps that are programs, without what
+	// other snaps need. Their versions are not read, so nothing is compared.
+	Snaps []string `json:"snaps,omitempty"`
 	// Unit is keyed by unit name, for example "cups-browsed.service".
 	Unit map[string]UnitFact `json:"unit,omitzero"`
 	// Listeners holds listening TCP and UDP sockets.

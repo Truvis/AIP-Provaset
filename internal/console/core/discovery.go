@@ -48,8 +48,9 @@ type DiscoveryPort struct {
 
 // DiscoveryPorts returns the ports that the page offers, with a mark on those it
 // suggests. A request without ports gets the list of the profile instead, which
-// is the better choice. Port 2222 belongs to EtherNet/IP, which controllers
-// speak, and is tried only when a person names it.
+// is the better choice. Port 2222 is never one of them: machine controls of a
+// factory speak EtherNet/IP there, and some fail when somebody knocks (web-09,
+// docs/SCAN_CONTROL.md section 10.6). It is tried only when a person names it.
 func DiscoveryPorts() []DiscoveryPort {
 	return []DiscoveryPort{{22, "SSH", true}, {2222, "EtherNet/IP or SSH", false}, {80, "HTTP", false}, {443, "HTTPS", false}, {8080, "HTTP, often used", false}, {8443, "HTTPS, often used", false}}
 }

@@ -22,6 +22,8 @@ const (
 	// shows. The rest stands on a page of its own.
 	checkedOnPage = 50
 	missedOnPage  = 100
+	// holdersOnPage is how many machines with containers it shows.
+	holdersOnPage = 50
 	lastChecked   = 6
 	nextWaiting   = 24
 )
@@ -54,11 +56,16 @@ type scanPage struct {
 	About  []Pair
 	Links  []Segment
 
-	Failed   []failedRow
-	Groups   []failedGroup
-	NFailed  int
-	Parts    []partRow
-	NParts   int
+	Failed  []failedRow
+	Groups  []failedGroup
+	NFailed int
+	Parts   []partRow
+	NParts  int
+	// Holders are machines on which containers run, or on which that is not
+	// known. NHolders is their number. The page of a scan of one machine says it
+	// in its first sentences.
+	Holders  []containerRow
+	NHolders int
 	Checked  []checkedRow
 	NChecked int
 	Versions bool // a column for what is exposed by version
@@ -90,6 +97,12 @@ type sentenceWith struct {
 	// Head is a heading above it, Quiet is set for what is less important.
 	Head  string
 	Quiet bool
+}
+
+// containerRow is a machine with containers, and what the scan noticed of them.
+type containerRow struct {
+	Machine Segment
+	Say     string
 }
 
 type runningRow struct {
@@ -192,8 +205,8 @@ func tickOf(t core.ScanTarget) Tick {
 			words = append(words, num(n)+" other open")
 		}
 		if len(words) == 0 {
-			if words = []string{"nothing open"}; t.VersionState.Open() {
-				words = []string{"nothing open in what could be compared"}
+			if words = []string{"nothing open"}; t.VersionState.Open() || t.Containers.Open() {
+				words = []string{nothingFor(t.VersionState)}
 			}
 		}
 		out.Title += strings.Join(words, ", ")
@@ -635,6 +648,7 @@ func (s *Server) scanResult(ctx context.Context, r *Request, page *scanPage, sch
 		}
 	}
 	slices.Sort(page.Missed)
+	page.holders(done)
 	if err := s.scanParts(ctx, r, page, done); err != nil {
 		return err
 	}
@@ -650,6 +664,30 @@ func (s *Server) scanResult(ctx context.Context, r *Request, page *scanPage, sch
 	return nil
 }
 
+// segmentOf is the machine with its link, unless it is gone.
+func segmentOf(t core.ScanTarget) Segment {
+	m := Segment{Text: core.Visible(shortName(t.Machine.Name), 80)}
+	if t.Machine.ID != "" {
+		m.Href = machineHref(t.Machine.ID)
+	}
+	return m
+}
+
+// holders lists the machines with containers, those with the most first.
+func (p *scanPage) holders(done []core.ScanTarget) {
+	var list []core.ScanTarget
+	for _, t := range done {
+		if t.Containers.Open() {
+			list = append(list, t)
+		}
+	}
+	slices.SortStableFunc(list, func(a, b core.ScanTarget) int { return b.Containers.Count - a.Containers.Count })
+	p.NHolders = len(list)
+	for _, t := range list[:min(holdersOnPage, len(list))] {
+		p.Holders = append(p.Holders, containerRow{segmentOf(t), core.Visible(t.Containers.Text(), 600)})
+	}
+}
+
 // scanParts lists what some machines did not show.
 func (s *Server) scanParts(ctx context.Context, r *Request, page *scanPage, done []core.ScanTarget) error {
 	machines := map[string][]Segment{}
@@ -659,11 +697,7 @@ func (s *Server) scanParts(ctx context.Context, r *Request, page *scanPage, done
 		}
 		page.NParts++
 		for _, fact := range t.Unknown {
-			m := Segment{Text: core.Visible(shortName(t.Machine.Name), 80)}
-			if t.Machine.ID != "" {
-				m.Href = machineHref(t.Machine.ID)
-			}
-			machines[fact] = append(machines[fact], m)
+			machines[fact] = append(machines[fact], segmentOf(t))
 		}
 	}
 	if len(machines) == 0 {
@@ -838,6 +872,9 @@ func (s *Server) scanAnswer(ctx context.Context, r *Request, page *scanPage, fai
 		if total > 1 {
 			page.changes(changes, n, never, some)
 		}
+	}
+	if total == 1 && len(page.Holders) == 1 { // more have a list of their own
+		page.Text = strings.TrimSpace(page.Text + " " + page.Holders[0].Say)
 	}
 	later, err := s.lastWhole(ctx, r, x.CreatedAt)
 	if err != nil {
@@ -1059,7 +1096,10 @@ func (s *Server) scanAbout(ctx context.Context, r *Request, page *scanPage, sche
 		page.About = append(page.About, mode)
 		if x.Machines == 1 {
 			read := Pair{Name: "Read", Text: "Everything that was asked for"}
-			if t := done[0]; t.UnknownFacts > 0 {
+			if t := done[0]; t.VersionState == core.VersionUndecided {
+				read.Text = "Not everything"
+				read.Sub = "the server shows no version that a detection could compare"
+			} else if t.UnknownFacts > 0 {
 				read.Text = "Not everything"
 				read.Sub = count(t.UnknownFacts, "value was", "values were") + " not readable"
 			}
@@ -1226,7 +1266,7 @@ func (s *Server) scanMachines(w http.ResponseWriter, r *Request, x core.Scan, sh
 			page.Failed = append(page.Failed, row)
 		}
 	default:
-		if page.Title, page.What = "Waiting machines", "In the order in which they come."; show == "missed" {
+		if page.Title, page.What = "Waiting machines", "By name. The one whose last try is longest ago comes first."; show == "missed" {
 			page.Title, page.What = "Machines that the scan did not come to", "None of their findings was closed."
 		}
 		for _, t := range list.Items {

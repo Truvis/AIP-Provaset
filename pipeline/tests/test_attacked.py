@@ -201,8 +201,8 @@ def test_a_platform_without_a_way_in_is_not_found(world):
     world.flaw("2099-0002", vendor="Microsoft", product="Windows")
     world.flaw("2099-0003", vendor="OpenSSL", product="OpenSSL")
     prepared = world.base / "prepared"
-    rows(prepared, "fortiproxy", "all", {"package": "fortiproxy", "ranges": [{"introduced": "7.0", "fixed": "7.0.12", "ids": ["2099-0001", "2099-0003"]}]}, ecosystem="device", schema="1.2")
-    rows(prepared, "windows", "10.0.20348", {"package": "windows", "fixed": {"10.0.20348.1": ["2099-0002"]}}, ecosystem="windows", schema="1.2")
+    rows(prepared, "fortiproxy", "all", {"package": "fortiproxy", "ranges": [{"introduced": "7.0", "fixed": "7.0.12", "ids": ["2099-0001", "2099-0003"]}]}, ecosystem="device", schema="1.3")
+    rows(prepared, "windows", "10.0.20348", {"package": "windows", "fixed": {"10.0.20348.1": ["2099-0002"]}}, ecosystem="windows", schema="1.3")
     result = world.count(rows=[prepared])
     assert {cve: (flaw.state, flaw.prepared) for cve, flaw in result.flaws.items()} == {
         "2099-0001": ("open", "no way in"), "2099-0002": ("open", "no way in"),
@@ -210,7 +210,7 @@ def test_a_platform_without_a_way_in_is_not_found(world):
     }  # fmt: skip
     text = attacked.as_text(result)
     assert "with prepared files, not released" in text and re.search(r"^no way in +0 +0 +0 +2 +0$", text, re.M), text
-    world.index["bundles"].append(rows(world.content, "fortiproxy", "all", {"package": "fortiproxy", "unfixed": ["2099-0001"]}, ecosystem="device", schema="1.2"))
+    world.index["bundles"].append(rows(world.content, "fortiproxy", "all", {"package": "fortiproxy", "unfixed": ["2099-0001"]}, ecosystem="device", schema="1.3"))
     said = attacked.rows_file(gzip.decompress((world.content / "rows/fortiproxy-all.jsonl.gz").read_bytes()), "x")
     assert [one.readable for _, one in said] == [False]
 
@@ -397,8 +397,8 @@ def test_a_scanner_that_fails_is_no_proof(world, capsys, tmp_path):
 
 # --- what is no package of a distribution -----------------------------------------------------
 
-SERVER = {"schema": "1.2", "ecosystem": "windows", "package_kind": "binary", "line": "10.0.26100", "months": {"10.0.26100.33650": "2026-10", "10.0.26100.33822": "2026-11"}, "updates": [33650, 33822, 34029], "days": {"10.0.26100.33650": "2026-10-13", "10.0.26100.33822": "2026-11-10", "10.0.26100.34029": "2026-12-08"}}
-MAKERS = {"schema": "1.2", "package_kind": "binary"}
+SERVER = {"schema": "1.3", "ecosystem": "windows", "package_kind": "binary", "line": "10.0.26100", "months": {"10.0.26100.33650": "2026-10", "10.0.26100.33822": "2026-11"}, "updates": [33650, 33822, 34029], "days": {"10.0.26100.33650": "2026-10-13", "10.0.26100.33822": "2026-11-10", "10.0.26100.34029": "2026-12-08"}}
+MAKERS = {"schema": "1.3", "package_kind": "binary"}
 
 
 def newer(world, **tables) -> None:

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"provaset/internal/kernels"
 	"provaset/internal/model"
 )
 
@@ -32,8 +33,20 @@ const (
 	// FixRestart: the package on the disk has the fix, and a program from
 	// before the update still runs. A restart ends the finding.
 	FixRestart FixKind = "restart"
+	// FixStop: the package is not installed any more, and its program still
+	// runs. The finding ends when it was stopped.
+	FixStop FixKind = "stop"
+	// FixUnread: the installed packages, the release or the version of a program
+	// could not be read. Nobody knows whether the flaw can be there at all.
+	FixUnread FixKind = "unread"
 	// FixDisputed: the detection and the feed name different fixed versions.
 	FixDisputed FixKind = "disputed"
+	// FixNewer: the vendor names a fix for subscribers of an older version of the
+	// software, and says nothing about the newer one that everybody gets.
+	FixNewer FixKind = "newer_version"
+	// FixLivePatch: a live patch with the fix is installed for the kernel that runs,
+	// and whether it is loaded is not known.
+	FixLivePatch FixKind = "live_patch"
 	// FixUnknown: nobody can say yet. That is so for banners of web servers,
 	// for platforms without rows, and for flaws about which a feed has no
 	// answer. Only the last kind names a package.
@@ -42,7 +55,7 @@ const (
 
 // FixKinds returns every kind in the order a page lists them.
 func FixKinds() []FixKind {
-	return []FixKind{FixUpdate, FixSetting, FixSubscription, FixRestart, FixRelease, FixNone, FixBuild, FixDisputed, FixUnknown}
+	return []FixKind{FixUpdate, FixSetting, FixSubscription, FixRestart, FixStop, FixRelease, FixNone, FixBuild, FixNewer, FixLivePatch, FixUnread, FixDisputed, FixUnknown}
 }
 
 // Fix names what ends a finding: a package of a distribution release. Findings
@@ -59,16 +72,31 @@ type Fix struct {
 
 // Kernel reports whether the update is one of the kernel, which counts only
 // after a restart.
-func (f Fix) Kernel() bool {
-	switch f.Ecosystem {
-	case model.EcosystemDeb:
-		return f.Package == "linux" || strings.HasPrefix(f.Package, "linux-")
-	case model.EcosystemRPM:
-		return strings.HasPrefix(f.Package, "kernel")
-	case model.EcosystemAPK:
-		return strings.HasPrefix(f.Package, "linux-")
+func (f Fix) Kernel() bool { return kernels.IsSource(f.Ecosystem, f.Package) }
+
+// Service is the name of the paid service that a distribution publishes fixes in
+// which not everybody gets, "" when it is not known.
+func (f Fix) Service() string {
+	if f.Distro == "ubuntu" {
+		return "Ubuntu Pro"
 	}
-	return false
+	return ""
+}
+
+// PaidWords are the texts about a fix that only subscribers get: the state of what
+// is installed, where the fix is, what the number of the version says, and the ways
+// out.
+type PaidWords struct{ State, Where, Number, Do string }
+
+// WordsOfPaid returns them for a finding of the kind FixSubscription.
+func WordsOfPaid(f Fix) PaidWords {
+	if f.Service() == "" {
+		return PaidWords{"Without the fix.", "The vendor has the fix for customers with a subscription only.", "Builds for customers have version numbers of their own, so the installed one can be higher without the fix.",
+			"Ask the vendor for a subscription, move to a release that has the fix, remove the package, or accept the risk with a reason and an end date."}
+	}
+	return PaidWords{"Without the fix.", "The fix is only in " + f.Service() + ".",
+		"Ubuntu keeps an archive for everybody and one for subscribers, each with version numbers of its own. The installed build came out for everybody and does not have this fix, also when its number is higher.",
+		"Attach this machine to " + f.Service() + " and update it, move to a release whose archive for everybody has the fix, remove or replace the package, or accept the risk with a reason and an end date."}
 }
 
 // FixOf reads the Fix from a scanner result: the first value of EndOf.
@@ -117,6 +145,11 @@ func EndOf(f *model.Finding, setting bool) (fix Fix, pkg, installed, fixed strin
 	if row.Fixed != "" {
 		fix.Kind = FixUpdate
 	}
+	// The next kernel is there, and it has the fix. Another update brings nothing.
+	if len(f.Affected) < 2 && fix.Kernel() && slices.ContainsFunc(f.Notes, func(n string) bool { return strings.HasPrefix(n, kernels.FixedAndWaits) }) {
+		fix.Kind = FixRestart
+		return fix, pkg, installed, fixed
+	}
 	hard := func(k FixKind) int { return slices.Index([]FixKind{FixUpdate, FixSubscription, FixNone}, k) }
 	for i, a := range f.Affected {
 		kind := FixUpdate
@@ -154,10 +187,26 @@ func kindOfNote(note string) FixKind {
 		return FixUnknown
 	case strings.Contains(note, " still runs from a program file of before the update"):
 		return FixRestart
+	case strings.HasPrefix(note, "the package is not installed any more, and "), strings.HasPrefix(note, "no package of it is installed, and "):
+		return FixStop
+	case note == "the rows could not be decided because facts are unknown":
+		return FixUnread
 	case strings.HasPrefix(note, "the detection says that ") && strings.Contains(note, "One of the two is outdated"):
 		return FixDisputed
+	case strings.Contains(note, " does not carry the mark of Ubuntu Pro, and the fixed version of "):
+		return FixNewer
+	case strings.HasPrefix(note, "a live patch with the fix is installed "):
+		return FixLivePatch
 	}
 	return FixBuild
+}
+
+// OfOlderRelease reports whether a finding is about a package that the machine kept
+// from the release before. Its note has the sentence of the scanner (rows.KeptNote).
+func OfOlderRelease(f *model.Finding) bool {
+	return f != nil && slices.ContainsFunc(f.Notes, func(n string) bool {
+		return strings.Contains(n, " and was kept. The row is about the packages of the release of the host")
+	})
 }
 
 // UnknownWords say why a version cannot be judged: State and Text in the chain of
@@ -167,12 +216,23 @@ type UnknownWords struct{ State, Text, Lead, Do string }
 // WordsOfUnknown returns them for a finding with the verdict version_unknown.
 func WordsOfUnknown(f Fix) UnknownWords {
 	switch {
+	case f.Kind == FixRestart && f.Kernel():
+		return UnknownWords{"Has the fix on the disk only.", "The kernel that runs is older.", "The update is installed. Restart the machine.", "The finding closes when a scan has seen the new kernel run."}
 	case f.Kind == FixRestart:
 		return UnknownWords{"Has the fix on the disk only.", "What runs is older.", "The update is installed. Restart what runs since before it.", "The finding closes when a scan has seen the new program run."}
+	case f.Kind == FixStop:
+		return UnknownWords{"Not installed, and still runs.", "The package is gone, and its program still runs with the old code.", "The package was removed, and the old program still runs. Stop it.", "The finding closes when a scan no longer sees it run. If somebody built this program, ask them whether it has the fix."}
+	case f.Kind == FixUnread:
+		return UnknownWords{"Not read.", "What is installed could not be read.", "It is not known whether this is installed.", "The page about the access to this machine says what could not be read and how to change that. Install nothing because of this finding."}
 	case f.Kind == FixDisputed:
 		return UnknownWords{"Not decided.", "The detection and the feed name different fixed versions.", "Two sources disagree about the fixed version.", "Install the newest version that the vendor has. New detection content settles it."}
 	case f.Kind == FixBuild:
 		return UnknownWords{"Cannot be compared.", "The installed build is another one than the vendor data is for.", "Another build is installed than the vendor data is for.", "Ask who built it whether it has the fix, or install the package of this release."}
+	case f.Kind == FixNewer:
+		return UnknownWords{"Not in the data yet.", "The vendor names a fix of an older version only.", "This version is newer than what the vendor data is about.",
+			"The vendor names a fix for subscribers of an older version. The installed one is newer and comes from the archive for everybody. Newer version data can settle it. There is nothing to install because of this finding."}
+	case f.Kind == FixLivePatch:
+		return UnknownWords{"Patched while it runs, perhaps.", "A live patch with the fix is installed.", "Look whether the live patch is loaded.", "On the machine, \"kpatch list\" says which patches are loaded. The next kernel with the fix and a restart end this finding for good."}
 	case f.Kind == FixUnknown && f.Package != "":
 		return UnknownWords{"Not decided.", "The vendor names the flaw and has no answer yet.", "The vendor has not decided yet.", "Ask the vendor, or accept the risk with a reason and an end date."}
 	}
@@ -300,8 +360,17 @@ const (
 	UnfixedBuild WhyUnfixed = "other_build"
 	// UnfixedRestart: a program from before the update still runs.
 	UnfixedRestart WhyUnfixed = "restart"
+	// UnfixedStop: the package is gone and its program still runs.
+	UnfixedStop WhyUnfixed = "stop"
+	// UnfixedUnread: what is installed could not be read.
+	UnfixedUnread WhyUnfixed = "unread"
 	// UnfixedDisputed: two sources name different fixed versions.
 	UnfixedDisputed WhyUnfixed = "disputed"
+	// UnfixedNewer: the installed version is newer than what the vendor names a fix
+	// for.
+	UnfixedNewer WhyUnfixed = "newer_version"
+	// UnfixedLivePatch: a live patch is installed, and perhaps not loaded.
+	UnfixedLivePatch WhyUnfixed = "live_patch"
 	// UnfixedUndecided: the vendor names the flaw and has no answer yet.
 	UnfixedUndecided WhyUnfixed = "undecided"
 	// UnfixedRelease: the release gets no fixes any more.
@@ -337,8 +406,16 @@ func WhyUnfixedOf(f Finding) (why WhyUnfixed, ok bool) {
 		return UnfixedBuild, true
 	case f.Fix.Kind == FixRestart:
 		return UnfixedRestart, true
+	case f.Fix.Kind == FixStop:
+		return UnfixedStop, true
+	case f.Fix.Kind == FixUnread:
+		return UnfixedUnread, true
 	case f.Fix.Kind == FixDisputed:
 		return UnfixedDisputed, true
+	case f.Fix.Kind == FixNewer:
+		return UnfixedNewer, true
+	case f.Fix.Kind == FixLivePatch:
+		return UnfixedLivePatch, true
 	case f.Fix.Package != "": // only a feed that has no answer names one
 		return UnfixedUndecided, true
 	}
@@ -354,13 +431,24 @@ func WhyNoVersion(f Finding) string {
 	case UnfixedNoFix, UnfixedSetting:
 		return "No fix yet"
 	case UnfixedSubscription:
+		if s := f.Fix.Service(); s != "" {
+			return "Only in " + s
+		}
 		return "Needs a subscription"
+	case UnfixedNewer:
+		return "Not in the data yet"
+	case UnfixedLivePatch:
+		return "Live patch installed"
 	case UnfixedRelease:
-		return "No fixes any more"
+		return "Public support ended"
 	case UnfixedBuild:
 		return "Cannot be compared"
 	case UnfixedRestart:
 		return "Needs a restart"
+	case UnfixedStop:
+		return "Has to be stopped"
+	case UnfixedUnread:
+		return "Not read"
 	case UnfixedDisputed:
 		return "Sources disagree"
 	case UnfixedUndecided:
@@ -462,6 +550,38 @@ func FixSystem(f Fix) string {
 		name = Visible(f.Distro, 40)
 	}
 	return strings.TrimSpace(name + " " + Visible(f.Release, 20))
+}
+
+// UpdateOf is the command that installs an update on machines with the given
+// packages, and what a person has to know about it. Both can be "". A kernel of
+// Debian and Ubuntu needs more than an upgrade of what is installed: see
+// kernels.ToUpgrade.
+func UpdateOf(f Fix, installed []string) (command, note string) {
+	if f.Ecosystem != model.EcosystemDeb || !slices.ContainsFunc(installed, kernels.Named) {
+		return UpdateCommand(f.Ecosystem, f.Distro, f.Release, installed), ""
+	}
+	var bring []string
+	add := ""
+	for _, name := range installed {
+		if kernels.Brings(name) {
+			bring = append(bring, name)
+		} else if add == "" && kernels.Named(name) {
+			add = kernels.Missing(f.Distro, f.Release, f.Package, name, installed)
+		}
+	}
+	if !packageName(add) {
+		add = ""
+	}
+	const none = "No installed package brings new kernels here. An update leaves this kernel as it is, because the next one has another package name."
+	switch {
+	case len(bring) > 0 && add != "":
+		return UpdateCommand(f.Ecosystem, f.Distro, f.Release, bring), "On a machine without any of these packages an update finds no newer kernel. Install " + add + " there."
+	case len(bring) > 0:
+		return UpdateCommand(f.Ecosystem, f.Distro, f.Release, bring), "On a machine without any of these packages an update finds no newer kernel."
+	case add != "":
+		return "sudo apt-get update && sudo apt-get install " + add, none + " This command installs " + add + ", which does."
+	}
+	return "", none + " Install the package that depends on the newest kernel of this kind."
 }
 
 // UpdateCommand is the command that installs the newest version of the given

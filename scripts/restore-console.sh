@@ -66,7 +66,7 @@ from=$TEMP_DIR/unpacked/provaset-console
 [ -s "$from/about.txt" ] && [ -s "$from/SHA256SUMS" ] && [ -s "$from/console/console.db" ] || fail "This backup is not complete: $file"
 (cd "$from" && sha256sum --check --quiet --strict SHA256SUMS) >"$TEMP_DIR/sums.log" 2>&1 || fail "This backup is damaged: $(plain <"$TEMP_DIR/sums.log" | head -n 1)" "Take another one: scripts/restore-console.sh --list"
 grep -qx 'format 1' "$from/about.txt" || fail "This backup was made by a newer version of the project." "Get that version first."
-say "Made: $(sed -n 's/^made //p' "$from/about.txt" | plain), by version $(sed -n 's/^program //p' "$from/about.txt" | plain)"
+say "Made: $(sed -n 's/^made //p' "$from/about.txt" | plain), by version $(sed -n 's/^program //p' "$from/about.txt" | plain | sed 's/ unknown$//')"
 
 # Say it before anything is touched: with another key nothing could be opened.
 if [ -z "$key" ]; then
@@ -164,3 +164,4 @@ how_to_open
 show_token
 say ""
 say "Start a scan now: what happened after the backup was made is not known to this console."
+say "Users, passwords, roles and API tokens are those of the backup too. Take away again what was taken away since: Settings, Users and Settings, API tokens."

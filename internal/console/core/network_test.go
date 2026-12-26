@@ -102,7 +102,7 @@ func TestNetworkPolicy(t *testing.T) {
 		t.Errorf("the zero address: %v", err)
 	}
 	notices := NetworkPolicy{Allowed: prefixes("10.0.0.0/8"), Setting: "network.notification_networks"}
-	if err := notices.Check(netip.MustParseAddr("11.0.0.1")); err == nil || !strings.Contains(err.Error(), "network.notification_networks (10.0.0.0/8)") {
+	if err := notices.Check(netip.MustParseAddr("11.0.0.1")); err == nil || !strings.Contains(err.Error(), "network.notification_networks (10.0.0.0/8)") || !strings.Contains(err.Error(), "start-console.sh --mail-networks") {
 		t.Errorf("the message names another setting: %v", err)
 	}
 }

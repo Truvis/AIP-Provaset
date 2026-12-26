@@ -6,9 +6,9 @@
 // kernel at all, because the headers and tools built from the same source do
 // not run, and which of several installed kernels is the one that matters.
 //
-// It imports model and nothing else from provaset. Package eval uses it for
-// the rows of single detections and package rows for those of bundles, so
-// that both give one answer.
+// It imports model and vercmp and nothing else from provaset. Package eval uses it
+// for the rows of single detections and package rows for those of bundles, so that
+// both give one answer. Package collect uses its names of packages.
 package kernels
 
 import (
@@ -72,6 +72,11 @@ var (
 	rpmImage  = regexp.MustCompile(`^kernel(-rt|-64k|-uek|-automotive|-lt|-ml|-zfcpdump|-debug)*(-core|-uki-virt|-uki-dtbloader)?$|` + moreImages)
 	apkSource = regexp.MustCompile(`^linux-(lts|virt|edge|stable|rpi[0-9]*|openpax|asahi)$`)
 
+	// debSymbols are the debug symbols of a kernel: linux-image-6.1.0-47-amd64-dbg
+	// of Debian and linux-image-6.8.0-40-generic-dbgsym of Ubuntu. Nothing in them
+	// runs.
+	debSymbols = regexp.MustCompile(`-dbg(sym)?$`)
+
 	debModules = regexp.MustCompile(`^linux-modules-[0-9]`)
 	rpmModules = regexp.MustCompile(`^kernel(-rt|-64k|-uek|-automotive|-lt|-ml|-zfcpdump|-debug)*-modules(-core)?$`)
 )
@@ -95,7 +100,7 @@ func IsSource(eco model.Ecosystem, source string) bool {
 func IsImage(eco model.Ecosystem, name string) bool {
 	switch eco {
 	case model.EcosystemDeb:
-		return debImage.MatchString(name)
+		return debImage.MatchString(name) && !debSymbols.MatchString(name)
 	case model.EcosystemRPM:
 		return rpmImage.MatchString(name)
 	case model.EcosystemAPK:
@@ -127,13 +132,20 @@ func ecosystemOf(manager string) model.Ecosystem {
 	return ""
 }
 
-// series is the upstream series of the kernel that a release came with and keeps.
+// seriesOf is the upstream series of the kernel that a release came with and keeps.
 // Every other one comes from somewhere else: from a newer release, from the
 // kernel developers themselves, from a group that builds newer ones. Kernels with
-// a series in the name of their source are not in the table.
-var series = map[string]string{
+// a series in the name of their source are not in the table. In Ubuntu all others
+// have the series of the release, linux-aws and linux-raspi among them. The
+// releases of Ubuntu between two that are kept for long are here because a machine
+// runs their kernel after an upgrade until it is started again.
+//
+// A test looks that every release with rows has its series here.
+var seriesOf = map[string]string{
 	"debian 10": "4.19", "debian 11": "5.10", "debian 12": "6.1", "debian 13": "6.12",
-	"ubuntu 14.04": "3.13", "ubuntu 16.04": "4.4", "ubuntu 18.04": "4.15", "ubuntu 20.04": "5.4", "ubuntu 22.04": "5.15", "ubuntu 24.04": "6.8",
+	"ubuntu 14.04": "3.13", "ubuntu 16.04": "4.4", "ubuntu 18.04": "4.15", "ubuntu 20.04": "5.4", "ubuntu 21.10": "5.13", "ubuntu 22.04": "5.15",
+	"ubuntu 22.10": "5.19", "ubuntu 23.04": "6.2", "ubuntu 23.10": "6.5", "ubuntu 24.04": "6.8", "ubuntu 24.10": "6.11", "ubuntu 25.04": "6.14",
+	"ubuntu 25.10": "6.17", "ubuntu 26.04": "7.0", "ubuntu 26.10": "7.3",
 	"rhel 7": "3.10", "rhel 8": "4.18", "rhel 9": "5.14", "rhel 10": "6.12",
 }
 
@@ -153,10 +165,77 @@ func Series(distro, release, source string) string {
 	if distro == "rhel" {
 		release, _, _ = strings.Cut(release, ".")
 	}
-	if source != "linux" && source != "kernel" && source != "kernel-rt" {
+	if !ofRelease(distro, source) {
 		return ""
 	}
-	return series[distro+" "+release]
+	return seriesOf[distro+" "+release]
+}
+
+// ofRelease reports whether the kernel of a source package without a series in its
+// name has the series of the release.
+func ofRelease(distro, source string) bool {
+	if distro == "ubuntu" {
+		return debSource.MatchString(source) && strings.HasPrefix(source, "linux") && namedSeriesRE.FindString(source) == ""
+	}
+	return source == "linux" || source == "kernel" || source == "kernel-rt"
+}
+
+var upstreamRE = regexp.MustCompile(`^(?:[0-9]+:)?([0-9]+\.[0-9]+)(?:[^0-9]|$)`)
+
+// UpstreamSeries returns the first two numbers of the version of the software in a
+// package, 6.1 for 6.1.119-1, or "".
+func UpstreamSeries(version string) string {
+	if m := upstreamRE.FindStringSubmatch(version); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
+// ReleaseOf returns the release of a distribution that keeps an upstream series for
+// its kernel, or "". It is the opposite of Series, and it says nothing about a
+// source with the series in its name, which several releases can have.
+func ReleaseOf(distro, series, source string) string {
+	if !ofRelease(distro, source) || series == "" || distro != "debian" && distro != "ubuntu" {
+		return "" // a kernel for Enterprise Linux says it in its version
+	}
+	for key, of := range seriesOf {
+		if d, release, _ := strings.Cut(key, " "); d == distro && of == series {
+			return release
+		}
+	}
+	return ""
+}
+
+// rebuiltRE matches what Debian adds to the version of a kernel that it builds again
+// for an older release: 6.12.122-1~deb12u1.
+var rebuiltRE = regexp.MustCompile(`~deb[0-9]+u[0-9.]+$`)
+
+// Rebuilt returns the version of the source linux that a kernel of Debian is a new
+// build of: 6.12.122-1 for linux-6.12 in 6.12.122-1~deb12u1. The second kernel of a
+// release has a source with the series in its name, and nothing in it but the kernel
+// of the next release. ok is false for every other kernel.
+func Rebuilt(source, version string) (string, bool) {
+	m, at := namedSeriesRE.FindStringSubmatch(source), rebuiltRE.FindStringIndex(version)
+	if m == nil || source != "linux-"+m[1] || at == nil || UpstreamSeries(version) != m[1] {
+		return "", false
+	}
+	return version[:at[0]], true
+}
+
+var (
+	livePatchRE = regexp.MustCompile(`^kpatch-patch-[0-9]`)
+	elTagRE     = regexp.MustCompile(`\.el[0-9]+(_[0-9]+)?$`)
+)
+
+// IsLivePatch reports whether a package of Red Hat holds changes for a kernel that
+// runs. Its name has the kernel that it is for, and a package for any other does
+// nothing.
+func IsLivePatch(name string) bool { return livePatchRE.MatchString(name) }
+
+// LivePatch is the name of the package with the live patches for a build of the
+// kernel of Red Hat: kpatch-patch-5_14_0-427_126_1 for 5.14.0-427.126.1.el9_4.
+func LivePatch(version string) string {
+	return "kpatch-patch-" + strings.ReplaceAll(elTagRE.ReplaceAllString(version, ""), ".", "_")
 }
 
 // mainlineRE matches a build of the plain kernel that Ubuntu offers for tests:
@@ -289,8 +368,15 @@ func Caveat(facts *model.Facts) string {
 	return ""
 }
 
+// FixedAndWaits begins the note of a finding that only a restart ends.
+const FixedAndWaits = "a kernel with the fix is installed and waits for a restart"
+
+// Waiting is the sentence FixedAndWaits with the version of that kernel.
+func Waiting(version string) string { return FixedAndWaits + ": " + version }
+
 // Note says what a reader has to know about the kernel a finding names. images
-// is the number of installed kernels it was chosen from.
+// is the number of installed kernels it was chosen from. Whether the kernel that
+// waits has the fix is for the caller to find out, see AfterRestart.
 func Note(facts *model.Facts, name string, images int) string {
 	c := Which(facts)
 	switch {

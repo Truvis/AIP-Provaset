@@ -1,0 +1,10 @@
+source: https://chromium.googlesource.com/chromium/src/+/main/docs/linux/suid_sandbox.md. Where an account may not make number spaces, the helper chrome-sandbox makes them for the browser
+kind: recorded on 2026-12-26 on a machine with Debian 13 and systemd 257, Chromium with --disable-namespace-sandbox: names, numbers and groups. The first two processes are written
+want: 
+self: 9000 | 0::/user.slice/user-0.slice/session-5.scope
+1 0 systemd | 1 | 0::/init.scope
+3320 1 chromium | 3320 | 0::/user.slice/user-1001.slice/session-25.scope
+3328 3320 chrome-sandbox | 3328 | 0::/user.slice/user-1001.slice/session-25.scope
+3329 3328 chromium | 3329 1 | 0::/user.slice/user-1001.slice/session-25.scope
+3331 3329 chromium | 3331 3 | 0::/user.slice/user-1001.slice/session-25.scope
+3405 3331 chromium | 3405 14 | 0::/user.slice/user-1001.slice/session-25.scope

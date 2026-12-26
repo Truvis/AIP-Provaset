@@ -20,6 +20,7 @@
 | Schedule | A daily schedule starts by itself, and the next run is a day later |
 | Roles | What a viewer, a token and nobody can do, and the denied requests in the audit log |
 | Kill and stop | SIGKILL and SIGTERM in the middle of a scan: the scan is `interrupted`, the finding is unchanged, the next scan works |
+| Stop everything | The button in the middle of a scan: no connection is open on the machine itself, the finding is unchanged, the console is still stopped after a restart, and one button scans the rest |
 | Backup | A copy from the running console, everything else lost, restored: findings are there, the stored key works |
 | Master key | Rotated. The old one is refused, the stored key and the secret of the webhook work |
 | Secrets | No private key, password, token, webhook secret or master key in about 600 answers, in the log and in the database |

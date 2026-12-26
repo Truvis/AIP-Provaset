@@ -1,7 +1,9 @@
 {"kind":"rows","schema_version":"1.0","distro":"debian","release":"11","ecosystem":"deb","package_kind":"source","feed":"debian-security-tracker","feed_time":"2026-12-25T00:00:00Z","url":"https://security-tracker.debian.org/tracker/{id}","licence":"unstated"}
+{"package":"coreutils","unfixed":["2016-2781"]}
 {"package":"glibc","fixed":{"2.31-13+deb11u7":["2023-4911"]}}
 {"package":"gzip","fixed":{"1.10-4+deb11u1":["2022-1271"]}}
 {"package":"nginx","fixed":{"1.18.0-6.1":["2021-23017"],"1.18.0-6.1+deb11u3":["2022-41741"]}}
 {"package":"openssl","unfixed":["2024-6119"]}
+{"package":"pam","undetermined":["2025-8941"]}
 {"package":"xz-utils","fixed":{"5.2.5-2.1~deb11u1":["2022-1271"]}}
 {"package":"zlib","fixed":{"1:1.2.11.dfsg-2+deb11u2":["2022-37434"]}}

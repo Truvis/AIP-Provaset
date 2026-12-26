@@ -19,6 +19,8 @@
 # What happens: the files of content/detections are copied, every one is
 # checked by the scanner, the list is signed with a key that install.sh made on
 # this machine, and the scanner verifies the signature before it loads anything.
+# With the same key a catalogue is signed. The web console sorts the detections
+# by product with it.
 # When one step fails, the scanner keeps the content it had. Version data from an
 # earlier get-version-data.sh stays in the content.
 #
@@ -103,7 +105,7 @@ key_name=$(basename -- "$key" .private.json)
 
 step "Sign the detections with the development key $key_name"
 new_temp
-mkdir -p "$TEMP_DIR/content/detections" "$DATA_DIR/signing/content"
+mkdir -p "$TEMP_DIR/content/detections" "$TEMP_DIR/catalogue" "$DATA_DIR/signing/content"
 # The version number, the list of withdrawn detections and the version data
 # carry over from the last signed list. It is kept apart from the copy that
 # scanners read, so a change to that copy cannot get into the next one.
@@ -145,6 +147,22 @@ say "  $count detections checked and signed. No person has reviewed them yet, so
 releases=$(find "$TEMP_DIR/content/rows" -name '*.jsonl.gz' 2>/dev/null | wc -l)
 [ "$releases" -eq 0 ] || say "  Version data ($releases files) is in it. Nobody has approved it, and every report says so."
 
+# The catalogue belongs to exactly this list. From it the console knows the
+# product group, the products and the labels of each detection. No verdict
+# depends on it, so without one the content is as good as with one.
+catalogue=yes
+if ! contained --network none --user "$user" \
+    --mount "type=bind,source=$TEMP_DIR/content,target=/content,readonly" \
+    --mount "type=bind,source=$TEMP_DIR/catalogue,target=/catalogue" \
+    --mount "type=bind,source=$key,target=/signing-key.json,readonly" \
+    "$TOOLS_IMAGE" python3 -m provaforge.cli catalogue --content /content --index /content --key-file /signing-key.json \
+    --out /catalogue >"$TEMP_DIR/catalogue.log" 2>&1 ||
+    [ ! -s "$TEMP_DIR/catalogue/catalogue.json" ] || [ ! -s "$TEMP_DIR/catalogue/catalogue.json.sig" ]; then
+    catalogue=no
+    plain <"$TEMP_DIR/catalogue.log" | sed 's/^/  /'
+    warn "The catalogue could not be made. Scans are as good as before, and the web console shows no product groups for the detections."
+fi
+
 step "Check the signature and load the content"
 load "$TEMP_DIR/content" "$DATA_DIR/state" || explain "$?"
 
@@ -172,6 +190,11 @@ withdraw "$DATA_DIR/signing/content"
 publish "$DATA_DIR/content"
 cp -- "$TEMP_DIR"/content/detections/*.json "$DATA_DIR/content/detections/"
 cp -- "$TEMP_DIR/content/keys/$key_name.json" "$DATA_DIR/content/keys/"
+if [ "$catalogue" = yes ]; then
+    cp -- "$TEMP_DIR/catalogue/catalogue.json" "$TEMP_DIR/catalogue/catalogue.json.sig" "$DATA_DIR/content/"
+else
+    rm -f -- "$DATA_DIR/content/catalogue.json" "$DATA_DIR/content/catalogue.json.sig" # the one there is of another list
+fi
 cp -- "$TEMP_DIR/content/index.json" "$DATA_DIR/content/"
 cp -- "$TEMP_DIR/content/index.json.sig" "$DATA_DIR/content/"
 withdraw "$DATA_DIR/content"
@@ -180,6 +203,6 @@ note_run "signed and loaded $count detections"
 say ""
 say "Done. Scans use the new content from now on."
 if [ -e "$DATA_DIR/console/console.yaml" ]; then
-    say "The web console takes it within 70 minutes, or at once with \"Get new content now\" under Settings, Content."
+    say "The web console takes it within 70 minutes, or at once with \"Get new content now\" under Settings, Detection content."
 fi
 say "It is good for $CONTENT_DAYS days. After that, run this script again."

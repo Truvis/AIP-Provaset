@@ -263,7 +263,7 @@ func (r *HostResult) settle(id ID, name string) (f *model.Finding, installed boo
 	}
 	// It is there and was not looked up. A kernel that is installed next to the
 	// one that runs does no harm. Anything else has no row that fits.
-	if r.isKernel(name) {
+	if r.isKernel(name) || kernels.IsLivePatch(name) {
 		f := gone(id.String())
 		f.Verdict = model.VerdictNotAffected
 		f.Notes = []string{"another kernel runs, or " + name + " is there without a kernel image"}

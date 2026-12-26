@@ -107,7 +107,7 @@ func TestHostileOffice(t *testing.T) {
 
 func TestSetup(t *testing.T) {
 	v := visit(t, demo.Options{Size: demo.Unclaimed}, "")
-	v.checkPage(v.get("/setup").has(t, 200, "Set up this console", `docker logs provaset-console 2>&1 | grep -A1 "setup token"`))
+	v.checkPage(v.get("/setup").has(t, 200, "Set up this console", "Not your name, not the word Provaset", `sudo docker logs provaset-console 2>&1 | grep -A1 "setup token"`))
 	if a := v.get("/login"); a.Status != 303 || a.Header.Get("Location") != "/setup" {
 		t.Errorf("a console without a user leads to %d %s", a.Status, a.Header.Get("Location"))
 	}

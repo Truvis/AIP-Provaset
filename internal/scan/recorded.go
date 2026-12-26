@@ -11,6 +11,7 @@ import (
 	"provaset/internal/device"
 	"provaset/internal/document"
 	"provaset/internal/model"
+	"provaset/internal/rows"
 	"provaset/internal/windows"
 )
 
@@ -141,13 +142,13 @@ func (s *scanner) support(tr *model.TargetReport, facts *model.Facts) {
 		return
 	}
 	if f := s.data.PlatformFinding(&about, s.started); f != nil {
-		f.Title = strings.Replace(f.Title, about.OS.ID+" "+about.OS.VersionID, facts.OS.PrettyName, 1)
+		f.Notes[0] = strings.Replace(f.Notes[0], about.OS.ID+" "+about.OS.VersionID, facts.OS.PrettyName, 1)
 		f.Evidence = []model.FactValue{{Path: "os.id", Value: facts.OS.ID}, {Path: "os.version_id", Value: facts.OS.VersionID}}
 		if d := facts.Device; d != nil && !d.Trusted() {
 			f.Verdict, f.Confidence = model.VerdictPotential, model.ConfidenceRemoteBuild
 		}
 		tr.Counts.Add(f.Verdict)
 		tr.Findings = append(tr.Findings, *f)
-		tr.Incomplete = append(tr.Incomplete, f.Title+": later flaws are not in the feeds")
+		tr.Incomplete = append(tr.Incomplete, rows.FirstSentence(f)+": later flaws are not in the feeds")
 	}
 }

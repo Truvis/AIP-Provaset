@@ -145,6 +145,111 @@ fixtures:
         argv: ["sh", "-c", "grep -r -i '^[[:space:]]*LoginGraceTime' /etc/ssh || echo none"]
         equals: "none"
 
+  - name: ssh-vuln-other-name
+    dockerfile: ssh-vuln-other-name/Dockerfile
+    family: debian
+    proves: affected package, the packaged server is off and sshd runs under another name on port 2222
+    ready: ["sh", "-c", "ss -H -lnt | grep -q ':2222 '"]
+    packages: [openssh-server]
+    units: [ssh.service]
+    files: [/etc/ssh/sshd_config, "/etc/ssh/sshd_config.d/*.conf", /etc/ssh/ssh_config, "/etc/ssh/ssh_config.d/*.conf"]
+    state:
+      - name: openssh-server version
+        argv: ["dpkg-query", "-W", "-f", "${Version}", "openssh-server"]
+        equals: "1:9.2p1-2+deb12u2"
+      - name: the packaged units are off
+        argv: ["sh", "-c", "find /etc/systemd/system -name 'ssh*' | grep . || echo none"]
+        equals: "none"
+      - name: what the process is called
+        argv: ["sh", "-c", "ps -e -o args= | grep '[l]istener' | cut -d: -f1"]
+        equals: "sshd-mgmt"
+      - name: the name is a link to the packaged program
+        argv: ["readlink", "/usr/sbin/sshd-mgmt"]
+        equals: "/usr/sbin/sshd"
+      - name: VerifyHostKeyDNS is not set in any system-wide client file
+        argv: ["sh", "-c", "grep -r -i '^[[:space:]]*VerifyHostKeyDNS' /etc/ssh || echo none"]
+        equals: "none"
+
+  - name: ssh-vuln-own-socket
+    dockerfile: ssh-vuln-own-socket/Dockerfile
+    family: debian
+    proves: affected package, the packaged server is off and a socket unit of the administrator starts sshd for each connection
+    privileged: true
+    tmpfs: [/run, /run/lock]
+    ready: ["sh", "-c", "systemctl is-active --quiet mgmt-login.socket && ss -H -lnt | grep -q ':2222 '"]
+    packages: [openssh-server, systemd]
+    units: [ssh.service, mgmt-login.socket]
+    files: [/etc/ssh/sshd_config, "/etc/ssh/sshd_config.d/*.conf", /etc/ssh/ssh_config, "/etc/ssh/ssh_config.d/*.conf", /etc/systemd/system/mgmt-login.socket, /etc/systemd/system/mgmt-login@.service]
+    state:
+      - name: openssh-server version
+        argv: ["dpkg-query", "-W", "-f", "${Version}", "openssh-server"]
+        equals: "1:9.2p1-2+deb12u2"
+      - name: the packaged service is off
+        argv: ["sh", "-c", "systemctl is-enabled ssh.service; systemctl is-active ssh.service"]
+        exit: 3
+        equals: "disabled\ninactive"
+      - name: the socket unit is on
+        argv: ["sh", "-c", "systemctl is-enabled mgmt-login.socket; systemctl is-active mgmt-login.socket"]
+        equals: "enabled\nactive"
+      - name: what it starts
+        argv: ["grep", "^ExecStart=", "/etc/systemd/system/mgmt-login@.service"]
+        equals: "ExecStart=-/usr/sbin/sshd -i"
+      - name: no sshd process
+        argv: ["sh", "-c", "pgrep -x sshd || echo none"]
+        equals: "none"
+      - name: VerifyHostKeyDNS is not set in any system-wide client file
+        argv: ["sh", "-c", "grep -r -i '^[[:space:]]*VerifyHostKeyDNS' /etc/ssh || echo none"]
+        equals: "none"
+
+  - name: ssh-vuln-lgt0-late
+    dockerfile: ssh-vuln-lgt0-late/Dockerfile
+    family: debian
+    proves: affected package, LoginGraceTime 0 was written after sshd had started and nobody reloaded it
+    ready: ["sh", "-c", "test -e /run/lab-late"]
+    packages: [openssh-server]
+    units: [ssh.service]
+    files: [/etc/ssh/sshd_config, "/etc/ssh/sshd_config.d/*.conf", /etc/ssh/ssh_config, "/etc/ssh/ssh_config.d/*.conf"]
+    state:
+      - name: openssh-server version
+        argv: ["dpkg-query", "-W", "-f", "${Version}", "openssh-server"]
+        equals: "1:9.2p1-2+deb12u2"
+      - name: what the file says
+        argv: ["sh", "-c", "sshd -T | grep '^logingracetime '"]
+        equals: "logingracetime 0"
+      - name: the file is younger than the server
+        argv: ["sh", "-c", "[ $(stat -c %Y /etc/ssh/sshd_config.d/00-lab-logingracetime.conf) -gt $(stat -c %Y /proc/$(pgrep -o -x sshd)) ] && echo younger"]
+        equals: "younger"
+      - name: VerifyHostKeyDNS is not set in any system-wide client file
+        argv: ["sh", "-c", "grep -r -i '^[[:space:]]*VerifyHostKeyDNS' /etc/ssh || echo none"]
+        equals: "none"
+
+  - name: ssh-vuln-lgt0-own-socket
+    dockerfile: ssh-vuln-lgt0-own-socket/Dockerfile
+    family: debian
+    proves: affected package, LoginGraceTime 0 for the packaged server and 60 for a second one from a socket unit
+    privileged: true
+    tmpfs: [/run, /run/lock]
+    ready: ["sh", "-c", "systemctl is-active --quiet ssh.service mgmt-login.socket && ss -H -lnt | grep -q ':22 ' && ss -H -lnt | grep -q ':2222 '"]
+    packages: [openssh-server, systemd]
+    units: [ssh.service, mgmt-login.socket]
+    files: [/etc/ssh/sshd_config, "/etc/ssh/sshd_config.d/*.conf", /etc/ssh/ssh_config, "/etc/ssh/ssh_config.d/*.conf", /etc/systemd/system/mgmt-login.socket, /etc/systemd/system/mgmt-login@.service]
+    state:
+      - name: openssh-server version
+        argv: ["dpkg-query", "-W", "-f", "${Version}", "openssh-server"]
+        equals: "1:9.2p1-2+deb12u2"
+      - name: LoginGraceTime of the packaged server
+        argv: ["sh", "-c", "sshd -T | grep '^logingracetime '"]
+        equals: "logingracetime 0"
+      - name: what the socket unit starts
+        argv: ["grep", "^ExecStart=", "/etc/systemd/system/mgmt-login@.service"]
+        equals: "ExecStart=-/usr/sbin/sshd -i -o LoginGraceTime=60"
+      - name: LoginGraceTime of the second server
+        argv: ["sh", "-c", "sshd -T -o LoginGraceTime=60 | grep '^logingracetime '"]
+        equals: "logingracetime 60"
+      - name: VerifyHostKeyDNS is not set in any system-wide client file
+        argv: ["sh", "-c", "grep -r -i '^[[:space:]]*VerifyHostKeyDNS' /etc/ssh || echo none"]
+        equals: "none"
+
   # ---- CVE-2024-47176, cups-browsed on Debian 12 ---------------------------
 
   - name: cups-vuln
@@ -215,6 +320,31 @@ fixtures:
       - name: nothing bound to UDP 631
         argv: ["ss", "-H", "-lnu"]
         not_contains: ":631 "
+
+  - name: cups-vuln-other-conf
+    dockerfile: cups-vuln-other-conf/Dockerfile
+    family: debian
+    proves: affected package, BrowseRemoteProtocols none in the packaged file, and a daemon that runs with another file and has UDP 631 open
+    ready: ["sh", "-c", "ss -H -lnt | grep -q '127.0.0.1:631 ' && ss -H -lnu | grep -q ':631 '"]
+    packages: [cups-browsed, libcupsfilters1]
+    units: [cups-browsed.service]
+    files: [/etc/cups/cups-browsed.conf, /etc/cups/cups-browsed-office.conf]
+    state:
+      - name: cups-browsed version
+        argv: ["dpkg-query", "-W", "-f", "${Version}", "cups-browsed"]
+        equals: "1.28.17-3"
+      - name: BrowseRemoteProtocols in the packaged file
+        argv: ["grep", "^BrowseRemoteProtocols", "/etc/cups/cups-browsed.conf"]
+        equals: "BrowseRemoteProtocols none"
+      - name: BrowseRemoteProtocols in the file of the daemon
+        argv: ["grep", "^BrowseRemoteProtocols", "/etc/cups/cups-browsed-office.conf"]
+        equals: "BrowseRemoteProtocols dnssd cups"
+      - name: how the daemon was started
+        argv: ["sh", "-c", "ps -e -o args= | grep '^/usr/sbin/cups-browsed'"]
+        equals: "/usr/sbin/cups-browsed -c /etc/cups/cups-browsed-office.conf"
+      - name: cups-browsed bound to UDP 631 on all addresses
+        argv: ["ss", "-H", "-lnup"]
+        contains: "0.0.0.0:631 "
 
   - name: cups-vuln-systemd
     dockerfile: cups-vuln-systemd/Dockerfile
@@ -292,6 +422,57 @@ fixtures:
       - name: a commented-out resolver line is present
         argv: ["grep", "-c", "^[[:space:]]*# resolver ", "/etc/nginx/conf.d/lab-proxy.conf"]
         equals: "1"
+
+  - name: nginx-vuln-second-conf
+    dockerfile: nginx-vuln-second-conf/Dockerfile
+    family: debian
+    proves: affected upstream build whose default file has no resolver, next to a second nginx with a file that has one
+    ready: ["sh", "-c", "test -s /run/nginx.pid && test -s /run/nginx-edge.pid"]
+    packages: [nginx]
+    units: [nginx.service]
+    files: [/etc/nginx/nginx.conf, "/etc/nginx/conf.d/*.conf", /etc/nginx/edge.conf]
+    full_package_db: true
+    state:
+      - name: nginx version
+        argv: ["nginx", "-v"]
+        equals: "nginx version: nginx/1.20.0"
+      - name: no active resolver directive in the default configuration
+        argv: ["sh", "-c", "nginx -T 2>/dev/null | grep '^[^#]*resolver[[:space:]]' || echo none"]
+        equals: "none"
+      - name: a resolver directive in the second one
+        argv: ["sh", "-c", "nginx -T -c /etc/nginx/edge.conf 2>/dev/null | grep -c '^[^#]*resolver[[:space:]]'"]
+        equals: "1"
+      - name: the second nginx has an empty -g and the other file
+        argv: ["sh", "-c", "tr '\\0' '|' < /proc/$(cat /run/nginx-edge.pid)/cmdline"]
+        contains: "nginx -g  -c /etc/nginx/edge.conf"
+
+  - name: nginx-own-unit
+    dockerfile: nginx-own-unit/Dockerfile
+    family: debian
+    proves: affected distribution package with a harmless default file, and a unit of the administrator that starts nginx with a file that has a resolver and an mp4 directive
+    ready: ["sh", "-c", "ss -H -lnt | grep -q ':8080 ' && ss -H -lnt | grep -q ':8090 '"]
+    packages: [nginx-extras, nginx-common]
+    units: [nginx.service, edge.service]
+    files: [/etc/nginx/nginx.conf, "/etc/nginx/conf.d/*.conf", /etc/nginx/edge.conf, /etc/systemd/system/edge.service]
+    state:
+      - name: nginx-common version
+        argv: ["dpkg-query", "-W", "-f", "${Version}", "nginx-common"]
+        equals: "1.18.0-6"
+      - name: nginx-extras version and source
+        argv: ["dpkg-query", "-W", "-f", "${Version} ${source:Package} ${source:Version}", "nginx-extras"]
+        equals: "1.18.0-6+b1 nginx 1.18.0-6"
+      - name: the program is built with the mp4 module
+        argv: ["nginx", "-V"]
+        contains: "--with-http_mp4_module"
+      - name: neither directive in the default configuration
+        argv: ["sh", "-c", "nginx -T 2>/dev/null | grep -E '^[^#]*(resolver|mp4)[[:space:];]' | grep -v video/mp4 || echo none"]
+        equals: "none"
+      - name: both directives in the second one
+        argv: ["sh", "-c", "nginx -T -c /etc/nginx/edge.conf 2>/dev/null | grep -c -E '^[^#]*(resolver|mp4)[[:space:];]'"]
+        equals: "2"
+      - name: the unit that starts it is enabled by a link
+        argv: ["readlink", "/etc/systemd/system/multi-user.target.wants/edge.service"]
+        equals: "/etc/systemd/system/edge.service"
 
   - name: nginx-fixed-on
     dockerfile: nginx-fixed-on/Dockerfile

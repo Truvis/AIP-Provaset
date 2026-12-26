@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"crypto/sha256"
 	"strings"
 	"testing"
@@ -352,4 +353,33 @@ func TestAdmins(t *testing.T) {
 	}
 	_, err = w.Users.Admins(ctx, core.Principal{})
 	wantCode(t, err, core.CodeUnauthenticated)
+}
+
+// roomless is a store on a full disk: what is there can be read.
+type roomless struct{ core.Store }
+
+func (roomless) Update(context.Context, func(core.Tx) error) error {
+	return &core.Error{Code: core.CodeUnavailable, Message: "The disk of the console is full."}
+}
+
+// Nobody is refused because the time of the last use cannot be stored.
+func TestAFullDiskCanBeRead(t *testing.T) {
+	w := newWorld(t)
+	in := w.admin()
+	_, value, err := w.Tokens.Create(ctx, in.Principal, core.NewToken{Name: "Monitoring", Roles: core.Roles{core.RoleViewer}, ExpiresAt: w.time.Add(24 * time.Hour)})
+	check(t, err)
+	w.pass(10 * time.Minute)
+	w.opts.Store = roomless{w.store}
+	w.Auth.Store = w.opts.Store
+	if p, err := w.Auth.Token(ctx, value, desk); err != nil || p.Name != "Monitoring" {
+		t.Errorf("a token: %+v, %v", p, err)
+	}
+	if p, err := w.Auth.Session(ctx, in.Value, desk, true); err != nil || p.UserID != in.Principal.UserID {
+		t.Errorf("a session: %+v, %v", p, err)
+	}
+	// It still ends when nobody has used it for so long, by what is stored.
+	w.pass(21 * time.Minute)
+	if _, err := w.Auth.Session(ctx, in.Value, desk, true); err == nil {
+		t.Error("the session goes on for ever")
+	}
 }

@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	formatVersion = "1.2"
+	formatVersion = "1.3"
 	maxLineBytes  = 4 << 20
 	maxRawBytes   = 64 << 20
 )

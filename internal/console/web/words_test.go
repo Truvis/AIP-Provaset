@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"provaset/internal/console/core"
 	"provaset/internal/console/demo"
@@ -47,6 +48,26 @@ func TestOneMessageForOneScan(t *testing.T) {
 	a := v.post("/machines/"+machineOf("web-03")+"/check", nil).has(t, 200, "This machine is being checked now.")
 	if n := strings.Count(a.Body, "Open the scan"); n != 1 {
 		t.Errorf("%d buttons lead to the scan", n)
+	}
+}
+
+// TestButtonsFollowTheCheck: a page that waits for a check asks for its buttons
+// too. Else "Check again" is missing until somebody loads the page again.
+func TestButtonsFollowTheCheck(t *testing.T) {
+	const asks, button = `id="acts" data-poll>`, "Check again</button>"
+	for _, page := range []string{"/machines/" + machineOf("web-03"), "/findings/" + findingID("CVE-2024-6387", "web-03")} {
+		v := visit(t, demo.Options{Pace: 1 << 40}, "j.hale")
+		v.get(page).has(t, 200)
+		v.post(page+"/check", nil)
+		if a := v.get(page); !strings.Contains(a.Body, asks) || strings.Contains(a.Body, button) {
+			t.Errorf("%s: the buttons do not wait for the check", page)
+		}
+		v = visit(t, demo.Options{Pace: time.Millisecond}, "j.hale")
+		v.post(page+"/check", nil)
+		time.Sleep(20 * time.Millisecond)
+		if a := v.send("GET", page, nil, map[string]string{"Provaset-Live": "1"}); !strings.Contains(a.Body, `id="acts">`) || !strings.Contains(a.Body, button) {
+			t.Errorf("%s: no button after the check", page)
+		}
 	}
 }
 
@@ -193,6 +214,9 @@ func TestAMachineWithoutVersionData(t *testing.T) {
 		"an old release":          {core.Machine{LastGoodScanAt: read, VersionState: core.VersionFull, EndOfSupport: "2024-06-30"}, nil, "Release without support"},
 		"an old program":          {core.Machine{LastGoodScanAt: read, VersionState: core.VersionFull, OldPrograms: []core.OldProgram{{Name: "sshd"}}}, nil, "Waits for a restart"},
 		"both":                    {core.Machine{LastGoodScanAt: read, VersionState: core.VersionNone, OldPrograms: []core.OldProgram{{Name: "sshd"}}}, nil, "No version data, waits for a restart"},
+		"containers":              {core.Machine{LastGoodScanAt: read, VersionState: core.VersionFull, Containers: &model.Containers{Count: 1}}, nil, "1 container not checked"},
+		"at least two":            {core.Machine{LastGoodScanAt: read, VersionState: core.VersionPartial, Containers: &model.Containers{Count: 2, Unknown: "x"}}, nil, "Compared in part, at least 2 containers not checked"},
+		"containers not known":    {core.Machine{LastGoodScanAt: read, VersionState: core.VersionFull, Containers: &model.Containers{Unknown: "x"}, OldPrograms: []core.OldProgram{{Name: "sshd"}}}, nil, "Containers not known, waits for a restart"},
 		"never read":              {core.Machine{VersionState: core.VersionNone}, nil, ""},
 	} {
 		if got := newMachineRow(demo.Now, tt.m, core.MachineGroup{Verdicts: tt.open, Findings: len(tt.open)}).Gap; got != tt.want {
@@ -331,12 +355,35 @@ func TestAnotherDetectionAnswers(t *testing.T) {
 	v.get("/detections/CVE-2022-41741").has(t, 200, "Also called CVE-2022-41742", "Your machines")
 }
 
+// Ubuntu has versions for everybody that are above the fix for subscribers and do not
+// have it. "Installed 1.2, fixed in 1+esm2" alone would read like a mistake.
+func TestChainOfAFixForSubscribers(t *testing.T) {
+	r := &model.Finding{Verdict: model.VerdictExposed, FixedVersion: "5:6.0.16-1ubuntu1+esm2",
+		Affected:   []model.AffectedPackage{{Source: "redis", Package: "redis-server", InstalledVersion: "5:6.0.16-1ubuntu1.2", FixedVersion: "5:6.0.16-1ubuntu1+esm2", Subscription: "Ubuntu Pro", InstalledIsHigher: true}},
+		MatchedRow: &model.Row{Distro: "ubuntu", Release: "22.04", Package: "redis", Fixed: "5:6.0.16-1ubuntu1+esm2"}}
+	fix := core.Fix{Kind: core.FixSubscription, Ecosystem: model.EcosystemDeb, Distro: "ubuntu", Release: "22.04", Package: "redis"}
+	c := newChain(chainInput{detail: core.FindingDetail{Finding: core.Finding{Verdict: model.VerdictExposed, Origin: core.OriginFeed, Fix: fix, FixedVersion: r.FixedVersion}, Result: r}})[0]
+	if c.State != "Without the fix." || c.Text != "The fix is only in Ubuntu Pro." || !strings.Contains(c.Says, "does not have this fix, also when its number is higher") || c.Pair == nil || c.Pair.Second != "Fixed for subscribers in" {
+		t.Errorf("%+v %+v", c, c.Pair)
+	}
+	fix.Distro = "example"
+	if w := core.WordsOfPaid(fix); strings.Contains(w.Where+w.Number+w.Do, "Ubuntu") {
+		t.Errorf("another vendor: %+v", w)
+	}
+}
+
 // The page says why a version cannot be judged, in the words of the scanner.
 func TestWhyAVersionIsUnknown(t *testing.T) {
 	f := core.FindingDetail{Finding: core.Finding{Verdict: model.VerdictVersionUnknown}, Result: &model.Finding{Verdict: model.VerdictVersionUnknown,
-		Notes: []string{"openssl 3.5.0-1 was built for Debian 13 and not for Debian 12, so nobody can say whether it has the fix"}}}
+		Notes: []string{"openssl 3.5.0-1 was built for Debian 13 and not for Debian 12, so this data does not say whether it has the fix"}}}
 	if c := newChain(chainInput{detail: f}); c[0].Says != f.Result.Notes[0]+"." {
 		t.Errorf("%+v", c[0])
+	}
+	// A release without support is no package and has no version.
+	old := core.FindingDetail{Finding: core.Finding{Verdict: model.VerdictExposed, Basis: model.BasisPlatformEOL}, Result: &model.Finding{Kind: model.FindingPlatform, Verdict: model.VerdictExposed, Basis: model.BasisPlatformEOL,
+		Evidence: []model.FactValue{{Path: "os.id", Value: "debian"}, {Path: "os.version_id", Value: "11"}}, Notes: []string{"debian 11 has had no security fixes for everybody since 2026-08-31."}}}
+	if c := newChain(chainInput{detail: old}); len(c) != 2 || c[0].Name != "Release" || c[0].Pair != nil || len(c[0].Reads) != 2 || c[0].Says != old.Result.Notes[0] || !c[1].End {
+		t.Errorf("%+v", c)
 	}
 	f.Result.Notes, f.Detection = nil, &model.Detection{}
 	if c := newChain(chainInput{detail: f}); !strings.Contains(c[0].Says, "The detection has data for 0 releases") {
@@ -347,5 +394,17 @@ func TestWhyAVersionIsUnknown(t *testing.T) {
 	}
 	if row := newSourceRow(core.AccessSource{Fact: "instances.sshd", Read: true, N: 2}, model.EcosystemDeb); row.Name != "Places that start a server, sshd" || row.Result.Text != "2 places" || row.From == "" {
 		t.Errorf("%+v", row)
+	}
+}
+
+// A page that does not ask again says something that stays true while it is open.
+func TestAScanFromAPageThatDoesNotFollowIt(t *testing.T) {
+	v := visit(t, demo.Options{Pace: time.Millisecond}, "j.hale")
+	fix := v.get("/fixes/"+fixKey(model.EcosystemDeb, "debian", "12", "openssh")).has(t, 200, "Check all")
+	for _, a := range []answer{
+		v.post("/findings/check", url.Values{"query": {fix.value(t, "query")}, "from": {fix.value(t, "from")}}),
+		v.post("/machines/change", url.Values{"machine": {machineOf("web-03")}, "do": {"again"}}),
+	} {
+		a.has(t, 200, "has begun.", "This page does not follow it.", "Open the scan").hasNot(t, "being checked now")
 	}
 }

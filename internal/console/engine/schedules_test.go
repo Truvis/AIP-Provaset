@@ -364,3 +364,131 @@ func TestScheduleIsScanned(t *testing.T) {
 	cancel()
 	no(t, <-done)
 }
+
+// A clock that ran ahead for a minute, after a restart of a virtual machine for example.
+// Nothing may wait for the day that it showed, and nothing that was written then counts
+// as fresh.
+func TestAClockThatRanAhead(t *testing.T) {
+	// A time of time.Now is compared by what has passed since. The worker has to compare
+	// what the clock says.
+	_, real := planner(t)
+	real.now = time.Now
+	no(t, real.look(bg))
+	if real.looked.IsZero() || real.looked != real.looked.Round(0) {
+		t.Errorf("the worker does not remember the clock: %v", real.looked)
+	}
+
+	b, s := planner(t)
+	b.goTo(at(t, "2026-12-26T12:00:00Z"))
+	m := b.machine("web-01")
+	x, err := s.Create(bg, operator, nightly(m.ID))
+	no(t, err)
+	no(t, s.look(bg))
+	b.start()
+	b.host(m, finds())
+	good := func() { b.scan(m) }
+	next := func() time.Time {
+		return ask(b, func(r core.Reader) (core.Schedule, error) { return r.Schedule(bg, x.ID) }).NextRunAt
+	}
+	state := func() core.DataState {
+		out, err := core.NewDashboardService(b.store, b.content, nil, b.time).State(bg, operator)
+		no(t, err)
+		return out
+	}
+	b.goTo(at(t, "2027-01-20T12:00:00Z"))
+	no(t, s.look(bg))
+	b.until("the scan of the schedule", func() bool { return len(b.queued(x.ID)) == 1 && b.queued(x.ID)[0].State.Ended() })
+	good()
+	if want := at(t, "2027-01-21T01:30:00Z"); !next().Equal(want) {
+		t.Fatalf("next run %v, want %v", next(), want)
+	}
+
+	b.goTo(at(t, "2026-12-26T12:02:00Z"))
+	again := NewSchedules(ScheduleOptions{Store: b.store, Engine: b.engine, Notifier: b.notices, Log: testLog(t), Now: b.time})
+	for name, w := range map[string]*Schedules{"while it runs": s, "after a restart": again} {
+		no(t, w.look(bg))
+		if want := at(t, "2026-12-27T01:30:00Z"); !next().Equal(want) {
+			t.Errorf("%s: next run %v, want %v", name, next(), want)
+		}
+	}
+	list := ask(b, func(r core.Reader) (core.List[core.AuditEntry], error) {
+		return r.AuditEntries(bg, core.AuditFilter{Action: core.ActionScheduleClock}, core.Page{})
+	})
+	if len(list.Items) != 1 || list.Items[0].Details["planned"] != "2027-01-21T01:30:00Z" {
+		t.Errorf("the audit log: %+v", list.Items)
+	}
+	y := ask(b, func(r core.Reader) (core.Machine, error) { return r.Machine(bg, m.ID) })
+	if !y.Outdated || core.TroubleOf(y) != core.TroubleOutdated || state().NotChecked != 1 {
+		t.Errorf("a scan from a day that is still to come counts: %+v, state %+v", y.LastGoodScanAt, state())
+	}
+	good()
+	if n := state().NotChecked; n != 0 {
+		t.Errorf("%d machines are not checked after a new scan", n)
+	}
+}
+
+// The pages say when the clock does not fit what is stored, and the keeper deletes
+// nothing then.
+func TestADoubtfulClock(t *testing.T) {
+	b, _ := planner(t)
+	start := at(t, "2026-12-26T12:00:00Z")
+	doubt := func() core.ClockDoubt {
+		t.Helper()
+		out, err := core.NewDashboardService(b.store, b.content, nil, b.time).State(bg, operator)
+		no(t, err)
+		return out.Clock
+	}
+	sign := func(now time.Time) {
+		b.goTo(now)
+		b.update(func(tx core.Tx) error {
+			return errors.Join(core.NoteClock(bg, tx, now), tx.AddAudit(bg, core.System("console").Entry(now, core.ActionLogin, core.Object{Kind: "user"})))
+		})
+	}
+	may := func() bool {
+		return ask(b, func(r core.Reader) (bool, error) { return core.MayDelete(bg, r, b.time()) })
+	}
+	b.goTo(start)
+	if may() || doubt() != (core.ClockDoubt{}) {
+		t.Error("a console that was never seen before")
+	}
+	for h := 0; h <= 96; h += 12 {
+		sign(start.Add(time.Duration(h) * time.Hour))
+	}
+	good := b.time()
+	if !may() || doubt() != (core.ClockDoubt{}) {
+		t.Errorf("four good days: %t, %+v", may(), doubt())
+	}
+	// 500 days ahead, before and after the console has looked, and after a second start.
+	ahead := good.Add(500 * 24 * time.Hour)
+	b.goTo(ahead)
+	if may() || doubt() != (core.ClockDoubt{Now: ahead, Other: good, Jump: true}) {
+		t.Errorf("500 days ahead: %t, %+v", may(), doubt())
+	}
+	for range 2 {
+		if sign(ahead.Add(time.Hour)); may() || !doubt().Jump {
+			t.Errorf("500 days ahead, and the console has seen it: %t, %+v", may(), doubt())
+		}
+	}
+	// Right again. The last entry is from the future until there is a new one.
+	b.goTo(good.Add(2 * time.Hour))
+	if d := doubt(); may() || d.Jump || !d.Other.Equal(ahead.Add(time.Hour)) {
+		t.Errorf("right again: %t, %+v", may(), d)
+	}
+	if sign(good.Add(3 * time.Hour)); may() || doubt() != (core.ClockDoubt{}) {
+		t.Errorf("right again, with a new entry: %t, %+v", may(), doubt())
+	}
+	for h := 12; h <= 84; h += 12 {
+		sign(good.Add(time.Duration(h) * time.Hour))
+	}
+	if !may() {
+		t.Error("nothing is deleted any more")
+	}
+	// Off for two weeks: said for three days, and off for a week: nothing.
+	last := b.time()
+	if sign(last.Add(14 * 24 * time.Hour)); may() || !doubt().Jump {
+		t.Errorf("off for two weeks: %t, %+v", may(), doubt())
+	}
+	if sign(b.time().Add(7 * 24 * time.Hour)); may() || doubt() != (core.ClockDoubt{}) {
+		t.Errorf("off for a week: %t, %+v", may(), doubt())
+	}
+}

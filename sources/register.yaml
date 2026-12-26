@@ -785,10 +785,11 @@ sources:
     brings: Fixed versions per release, those for subscribers of Ubuntu Pro included
     update: daily
     fetch:
-      how: One archive a day, one record per CVE for a single detection
+      how: One archive a day, one record per CVE for a single detection, one VEX document per CVE for a newer version that everybody got after a fix for subscribers
       from:
       - https://security-metadata.canonical.com/osv/*
       - https://api.osv.dev/v1/vulns/UBUNTU-*
+      - https://raw.githubusercontent.com/canonical/ubuntu-security-notices/main/vex/cve/*
     state: used
     used_by: [bundle ubuntu, research, rows]
     feeds: [ubuntu-osv, osv-ubuntu, ubuntu-cve-tracker]

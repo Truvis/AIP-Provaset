@@ -425,7 +425,7 @@ The bulk feeds are tested on excerpts of the real files in `tests/fixtures/feeds
 
 ## Rows about something else than packages
 
-Five commands write rows files of version 1.2 into a directory for work, and `provaforge bundle` takes them from there into the content:
+Five commands write rows files of version 1.3 into a directory for work, and `provaforge bundle` takes them from there into the content:
 
 ```sh
 python -m provaforge.cvelist rows cvelist.tar.gz /tmp/work/cve --feed-time 2026-12-25T00:00:00Z --shelf work/notices

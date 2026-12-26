@@ -389,7 +389,7 @@ func (r *results) finish(tr *model.TargetReport, now time.Time) {
 		if r.data.Extended(r.facts.OS) {
 			later = ": repairs of later flaws are not in its repositories"
 		}
-		tr.Incomplete = append(tr.Incomplete, f.Title+later)
+		tr.Incomplete = append(tr.Incomplete, rows.FirstSentence(f)+later)
 	}
 	slices.SortStableFunc(r.findings, func(a, b model.Finding) int { return strings.Compare(a.ID, b.ID) })
 	tr.Findings, tr.Counts = r.findings, r.counts

@@ -145,7 +145,8 @@ func TestFactNamesMatchFactsSchema(t *testing.T) {
 	}
 	var groups []string
 	for k := range doc.Properties {
-		if k != "target" && k != "unknown" && k != "not_applicable" && !slices.Contains(model.WindowsFactNames(), k) && !slices.Contains(model.MoreFactNames(), k) {
+		// No detection can ask for snaps. They are only a reason in the report.
+		if k != "target" && k != "unknown" && k != "not_applicable" && k != "snaps" && !slices.Contains(model.WindowsFactNames(), k) && !slices.Contains(model.MoreFactNames(), k) {
 			groups = append(groups, k)
 		}
 	}

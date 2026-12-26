@@ -118,7 +118,7 @@ def test_the_file_with_microsofts_own_list_wins(work, capsys):
     (EPMM, lambda x: x[1]["ranges"][0].update(fixed="seven"), "is no version of the scheme ivanti"),
     (EPMM, lambda x: x[1]["ranges"][0]["ids"].reverse(), "not in order"),
     (EPMM, lambda x: x[1].update(package="another"), "it names the system"),
-    (EPMM, lambda x: x[0].update(schema_version="1.0"), "no rows file of format 1.2"),
+    (EPMM, lambda x: x[0].update(schema_version="1.0"), "no rows file of format 1.3"),
     (EPMM, lambda x: x[1].update(note="hello"), "note"),
     (EPMM, lambda x: x[0].update(feed="no-such-feed"), "no-such-feed"),
     ("rows/maker-example-all.jsonl.gz", lambda x: x[1:].reverse() or x.append(x.pop(1)), "not in order"),

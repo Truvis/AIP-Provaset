@@ -3,6 +3,7 @@ package console
 import (
 	"context"
 	"crypto/tls"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -198,6 +199,35 @@ func (c *Console) Close() error {
 	return err
 }
 
+// noteRestore writes into the audit log that this database is a backup. Users,
+// roles, tokens and passwords are those of the day it was made, and whatever was
+// taken back since then holds again. The log of the backup knows nothing of that.
+func (c *Console) noteRestore(ctx context.Context) error {
+	var made time.Time
+	err := c.store.Update(ctx, func(tx core.Tx) error {
+		mark, err := tx.Setting(ctx, core.BackupMark)
+		if err != nil {
+			return err
+		}
+		if err := json.Unmarshal(mark.Value, &made); err != nil {
+			return err
+		}
+		if err := tx.DeleteSetting(ctx, core.BackupMark); err != nil {
+			return err
+		}
+		e := core.System("console").Entry(time.Now(), core.ActionRestore, core.Object{Kind: "console"})
+		e.Details = map[string]string{"backup_made": made.UTC().Format("2006-01-02 15:04 UTC")}
+		return tx.AddAudit(ctx, e)
+	})
+	if errors.Is(err, core.ErrNotFound) {
+		return nil
+	}
+	if err == nil {
+		c.log.Warn("the console was started with a backup: users, passwords, roles and API tokens are those of the time when it was made. Take back again what was taken back since", "backup made", made.UTC().Format(time.RFC3339))
+	}
+	return err
+}
+
 // Run serves until ctx ends, and then ends in order:
 //
 //  1. No new requests. Those in progress may finish, for a few seconds.
@@ -211,6 +241,10 @@ func (c *Console) Run(ctx context.Context) error {
 	ln, err := c.opts.listen("tcp", c.cfg.Server.Listen)
 	if err != nil {
 		return err
+	}
+	if err := c.noteRestore(ctx); err != nil {
+		ln.Close()
+		return fmt.Errorf("the restored backup cannot be noted in the audit log: %w", err)
 	}
 	for _, w := range c.parts.workers {
 		if p, ok := w.(core.Preparer); ok {

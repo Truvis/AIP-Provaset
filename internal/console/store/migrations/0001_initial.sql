@@ -103,15 +103,17 @@ CREATE TABLE machines (
     access_since      INTEGER NOT NULL DEFAULT 0,
     read_until        INTEGER NOT NULL DEFAULT 0,        -- the last good scan that could read what is lost now
     last_scan_at      INTEGER NOT NULL DEFAULT 0,
+    last_try_at       INTEGER NOT NULL DEFAULT 0,      -- when the last scan of it began, also one that never came to its end
     last_good_scan_at INTEGER NOT NULL DEFAULT 0,
     last_good_scan    INTEGER,                         -- scans.seq. Open findings refer to it, see findings.last_seen_at
     last_error        TEXT NOT NULL DEFAULT '',
     os                TEXT NOT NULL DEFAULT '',
     -- What the version data covered at the last good scan: core.VersionCheck.
-    version_state     TEXT NOT NULL DEFAULT '' CHECK (version_state IN ('', 'full', 'partial', 'none')),
+    version_state     TEXT NOT NULL DEFAULT '' CHECK (version_state IN ('', 'full', 'partial', 'none', 'unread', 'undecided')),
     end_of_support    TEXT NOT NULL DEFAULT '',        -- the last day of support, once it is over
     version_json      TEXT NOT NULL DEFAULT '',
     old_programs_json TEXT NOT NULL DEFAULT '',        -- core.OldProgram: what runs since before an update. '': nothing
+    containers_json   TEXT NOT NULL DEFAULT '',        -- model.Containers at the last good scan, which did not look into them. '': nobody looked for any
     created_by        TEXT NOT NULL,
     created_at        INTEGER NOT NULL,
     removed_at        INTEGER NOT NULL DEFAULT 0       -- not 0: hidden, and purged later
@@ -228,7 +230,8 @@ CREATE TABLE detection_sets (
 
 CREATE TABLE scan_targets (
     scan_id       TEXT NOT NULL REFERENCES scans(id) ON DELETE CASCADE,
-    position      INTEGER NOT NULL,
+    position      INTEGER NOT NULL,                    -- the place on the page and in the report
+    turn          INTEGER NOT NULL DEFAULT 0,          -- the place in the queue: core.QueueScan
     machine_id    TEXT REFERENCES machines(id) ON DELETE SET NULL,
     machine_name  TEXT NOT NULL,
     target        TEXT NOT NULL,
@@ -254,6 +257,7 @@ CREATE TABLE scan_targets (
     os            TEXT NOT NULL DEFAULT '',            -- as in machines, at that time
     before_json   TEXT NOT NULL DEFAULT 'null',        -- core.AccessBefore, for an access check
     version_state TEXT NOT NULL DEFAULT '',            -- core.VersionState
+    containers_json TEXT NOT NULL DEFAULT '',          -- model.Containers, '' where nobody looked for any
     alert         TEXT NOT NULL DEFAULT '',            -- core.NoticeKind
     started_at    INTEGER NOT NULL DEFAULT 0,
     finished_at   INTEGER NOT NULL DEFAULT 0,
@@ -264,7 +268,7 @@ CREATE INDEX scan_targets_machine ON scan_targets(machine_id, scan_id);
 -- were checked on a day of the past.
 CREATE INDEX scan_targets_good ON scan_targets(machine_id, finished_at) WHERE state = 'completed' AND kind = 'scan';
 CREATE INDEX scan_targets_set ON scan_targets(evaluated_set) WHERE evaluated_set IS NOT NULL;
-CREATE INDEX scan_targets_queue ON scan_targets(scan_id, position) WHERE state = 'queued';
+CREATE INDEX scan_targets_queue ON scan_targets(scan_id, turn, position) WHERE state = 'queued';
 -- A machine is in at most one running scan. The database holds the rule.
 CREATE UNIQUE INDEX scan_targets_one_running ON scan_targets(machine_id) WHERE state = 'running';
 

@@ -92,7 +92,8 @@ type collector struct {
 // document has Target filled in and is normalised (Facts.Normalize).
 //
 // The error is for failures that leave nothing to report: an invalid
-// request, a missing transport or a cancelled context.
+// request, a missing transport, a cancelled context or a connection that was
+// lost on the way (ErrConnectionLost).
 func Collect(ctx context.Context, t Transport, reqs []model.FactRequest) (*model.Facts, error) {
 	if err := checkCall("collecting facts", ctx, t, reqs); err != nil {
 		return nil, err
@@ -112,6 +113,9 @@ func Collect(ctx context.Context, t Transport, reqs []model.FactRequest) (*model
 
 	c.collectOS(ctx)
 	c.collectPkg(ctx)
+	if err := c.lost(ctx); err != nil {
+		return nil, fmt.Errorf("collecting facts: %w", err)
+	}
 	if err := c.serve("collecting facts", ctx, reqs); err != nil {
 		return nil, err
 	}
@@ -184,6 +188,9 @@ func (c *collector) serve(caller string, ctx context.Context, reqs []model.FactR
 		}
 		if err := c.collectOne(ctx, r); err != nil {
 			return err
+		}
+		if err := c.lost(ctx); err != nil {
+			return fmt.Errorf("%s: %w", caller, err)
 		}
 	}
 	if err := ctx.Err(); err != nil {
@@ -577,7 +584,8 @@ func (c *collector) glob(ctx context.Context, pattern string) ([]string, error) 
 				return nil, fmt.Errorf("%s: %w", d, err)
 			}
 			for _, e := range entries {
-				if strings.HasPrefix(e.Name, ".") && !strings.HasPrefix(seg, ".") {
+				// "\.r*.conf" names the dot too, and "[.]r*.conf" does not.
+				if strings.HasPrefix(e.Name, ".") && !strings.HasPrefix(strings.TrimPrefix(seg, `\`), ".") {
 					continue
 				}
 				if ok, _ := path.Match(match, e.Name); ok {

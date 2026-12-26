@@ -159,7 +159,7 @@ def test_what_a_release_has_published(run):
     run()
     out = run.out
     head = {path: lines(out, path)[0] for path in ("rows/debian-12.jsonl.gz", "rows/ubuntu-22.04.jsonl.gz", "rows/alpine-3.24.jsonl.gz", "rows/rhel-9.jsonl.gz")}
-    assert [(h["schema_version"], h.get("published")) for h in head.values()] == [("1.1", "latest"), ("1.1", "all"), ("1.1", "latest"), ("1.0", None)]
+    assert [(h["schema_version"], h.get("published")) for h in head.values()] == [("1.1", "latest"), ("1.2", "all"), ("1.1", "latest"), ("1.0", None)]
     openssh = line(out, "rows/debian-12.jsonl.gz", "openssh")
     entry_of = json.loads((FEEDS / "debian-tracker.json").read_text())["openssh"]["CVE-2024-6387"]["releases"]
     assert openssh["published"] == sorted(set(entry_of["bookworm"]["repositories"].values()))
@@ -554,7 +554,7 @@ def test_a_first_batch_without_one_feed_says_so(run, site, capsys):
     summary = run()
     assert summary["feeds"]["alpine 3.25"].startswith("missing: ") and "rows/alpine-3.24.jsonl.gz" in tree(run.out)
     assert "rows/alpine-3.25.jsonl.gz" not in tree(run.out)
-    assert "these platforms have no row data" in capsys.readouterr().err and "**no data:**" in (run.out / REPORT).read_text()
+    assert "these platforms have no version data" in capsys.readouterr().err and "**no data:**" in (run.out / REPORT).read_text()
 
 
 @pytest.mark.parametrize("damage, reason", [

@@ -33,7 +33,7 @@ import (
 
 const (
 	// FormatVersion is the format of a rows file about something else than packages.
-	FormatVersion = "1.2"
+	FormatVersion = "1.3"
 	// schemeKB compares no versions: a branch has the list of its updates, by KB number.
 	schemeKB     = "kb"
 	maxLineBytes = 4 << 20

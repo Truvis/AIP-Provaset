@@ -10,7 +10,7 @@ import (
 
 func TestKernelPackageOnSUSEAndAzureLinux(t *testing.T) {
 	row := func(name, version, release string) string {
-		return name + "\t(none)\t" + version + "\t" + release + "\tx86_64\t" + name + "-" + version + "-" + release + ".nosrc.rpm\n"
+		return name + "\t(none)\t" + version + "\t" + release + "\tx86_64\t" + name + "-" + version + "-" + release + ".nosrc.rpm\t\tSUSE LLC <https://www.suse.com/>\n"
 	}
 	sp7 := row("kernel-default", "6.4.0", "150700.53.3.1") + row("kernel-default-devel", "6.4.0", "150700.53.9.1") + row("kernel-macros", "6.4.0", "150700.53.9.1")
 	for _, c := range []struct{ name, release, list, pkg, version, newer string }{
@@ -27,12 +27,17 @@ func TestKernelPackageOnSUSEAndAzureLinux(t *testing.T) {
 		{"Amazon Linux", "6.12.63-84.121.amzn2023.x86_64", row("kernel6.12", "6.12.63", "84.121.amzn2023"), "kernel6.12", "6.12.63-84.121.amzn2023", "false"},
 	} {
 		tr := liveFixture(t, "rocky9", map[string]fakeCmd{
-			strings.Join(rpmQueryArgv, " "):               {stdout: row("bash", "5.1.8", "9")},
-			"rpm -qa --qf " + rpmQueryFormat + " kernel*": {stdout: c.list},
+			strings.Join(rpmQueryArgv, " "):                {stdout: row("bash", "5.1.8", "9") + row("kernel-default", "6.4.0", "150700.53.3.1")},
+			"rpm -qa --qf " + rpmVendorFormat + " kernel*": {stdout: c.list},
 		})
 		tr.overlay["/proc/sys/kernel/osrelease"] = c.release + "\n"
 		tr.overlay["/proc/cmdline"] = "quiet\n"
-		checkKernel(t, c.name, collectOK(t, tr, kernelReq), c.release, c.pkg, c.version, c.newer)
+		facts := collectOK(t, tr, kernelReq)
+		checkKernel(t, c.name, facts, c.release, c.pkg, c.version, c.newer)
+		// What starts next is known for them as for Enterprise Linux.
+		if next := kernels.Next(facts); (next != nil) != (c.newer == "true") || next != nil && (next.Package != "kernel-default" || next.Vendor != "SUSE LLC") {
+			t.Errorf("%s: the next kernel is %+v", c.name, next)
+		}
 	}
 }
 

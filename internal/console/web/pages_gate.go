@@ -2,6 +2,7 @@ package web
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -93,7 +94,7 @@ func (s *Server) setupForm(w http.ResponseWriter, r *Request, status int, form *
 	return s.Render(w, r, status, "setup", titleOf(form, "Set up this console"), s.gate(form,
 		Field{ID: "token", Label: "One-time token", Hint: "It is valid until the first admin exists or the console stops.", InputClass: "mono", Autocomplete: "off", Plain: true, Required: true},
 		Field{ID: "name", Label: "User name", Hint: "Letters, digits and . _ - @. You sign in with it.", Autocomplete: "username", Plain: true, Required: true, MaxLength: core.MaxUserName},
-		Field{ID: "pw", Label: "Password", Type: "password", Hint: "At least 12 characters. A sentence works well. There are no other rules.", Autocomplete: "new-password", MinLength: 12, Required: true},
+		Field{ID: "pw", Label: "Password", Type: "password", Hint: passwordHint, Autocomplete: "new-password", MinLength: 12, Required: true},
 		Field{ID: "pw2", Label: "The same password again", Type: "password", Autocomplete: "new-password", Required: true}))
 }
 
@@ -445,7 +446,11 @@ func (s *Server) reauth(w http.ResponseWriter, r *Request) error {
 		SeeOther(w, r, from)
 		return nil
 	}
-	again := r.Request.Clone(r.Context())
+	// The proof is younger than this request: checking the password takes a moment.
+	// Seen from its beginning it would lie in the future and count for nothing.
+	later := *r
+	later.Now = s.now()
+	again := r.Request.Clone(context.WithValue(r.Context(), contextKey{}, &later))
 	again.URL, again.RequestURI = &url.URL{Path: to}, to
 	again.Form, again.PostForm, again.MultipartForm = nil, nil, nil
 	body := kept.Encode()

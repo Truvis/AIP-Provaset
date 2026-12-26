@@ -178,14 +178,14 @@ func Decide(f *File, facts *model.Facts, rules Rules) *Result {
 		r.Incomplete = append(r.Incomplete, waits)
 	}
 	if f == nil {
-		return stop("there is no row data for %s: its flaws were not checked", os.PrettyName)
+		return stop("there is no version data for %s: its flaws were not checked", os.PrettyName)
 	}
 	host, err := ParseBuild(os.Build)
 	if err != nil {
 		return stop("nothing was compared: the number of the installed update is not known%s", because(facts, "os.build"))
 	}
 	if f.Distro != os.ID || f.Release != os.VersionID || host.Line != f.line {
-		return stop("nothing was compared: the build %s does not belong to the row data of %s %s", host, f.Distro, f.Release)
+		return stop("nothing was compared: the build %s does not belong to the version data of %s %s", host, f.Distro, f.Release)
 	}
 	kind, ok := Kind(os)
 	if !ok {
@@ -194,7 +194,7 @@ func Decide(f *File, facts *model.Facts, rules Rules) *Result {
 	r.Kind = kind
 	s := f.lines[kind]
 	if s == nil {
-		return stop("the row data of %s says nothing about this kind of installation (%s)", os.PrettyName, kind)
+		return stop("the version data of %s says nothing about this kind of installation (%s)", os.PrettyName, kind)
 	}
 
 	m := f.weigh(host.Update, facts)
@@ -302,7 +302,7 @@ func Decide(f *File, facts *model.Facts, rules Rules) *Result {
 		r.Incomplete = append(r.Incomplete, fmt.Sprintf("by its build %s the machine has the repairs of %d CVEs. They are not called \"not affected\", because %s", host, r.Held, hold))
 	}
 	if n := len(f.months); n > 0 && host.Update > f.months[n-1].update {
-		r.Incomplete = append(r.Incomplete, fmt.Sprintf("the build %s is newer than the last monthly update in the row data of %s: what it repairs beyond that is not known", host, f.FeedTime.UTC().Format(time.DateOnly)))
+		r.Incomplete = append(r.Incomplete, fmt.Sprintf("the build %s is newer than the last monthly update in the version data of %s: what it repairs beyond that is not known", host, f.FeedTime.UTC().Format(time.DateOnly)))
 	}
 	return r
 }

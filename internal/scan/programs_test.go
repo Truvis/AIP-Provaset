@@ -14,10 +14,10 @@ import (
 	"provaset/internal/windows"
 )
 
-// programRows is a file of format 1.2 about programs. more goes into the header, body has
+// programRows is a file of format 1.3 about programs. more goes into the header, body has
 // the lines.
 func programRows(distro, scheme, more, body string) string {
-	return `{"kind":"rows","schema_version":"1.2","distro":"` + distro + `","release":"all","ecosystem":"program","package_kind":"binary","scheme":"` + scheme + `",` + more +
+	return `{"kind":"rows","schema_version":"1.3","distro":"` + distro + `","release":"all","ecosystem":"program","package_kind":"binary","scheme":"` + scheme + `",` + more +
 		`"feed":"cve-list","feed_time":"2026-12-25T00:00:00Z","url":"https://www.cve.org/CVERecord?id={id}","licence":"CVE Terms of Use"}` + "\n" + body + "\n"
 }
 
@@ -152,7 +152,7 @@ func TestReleasesThatEnded(t *testing.T) {
 	for _, f := range tr.Findings {
 		ids = append(ids, f.ID)
 		notes := strings.Join(f.Notes, " ")
-		if f.ID == model.PlatformEOLID && (f.Title != "Windows Server 2012 R2 has had no security fixes since 2023-10-10" || !strings.Contains(notes, "names it 2 times") || strings.Contains(notes, "2017-0144")) {
+		if f.ID == model.PlatformEOLID && (f.Title != model.PlatformEOLTitle || !strings.HasPrefix(notes, "Windows Server 2012 R2 has had no security fixes for everybody since 2023-10-10. ") || !strings.Contains(notes, "names it 2 times") || strings.Contains(notes, "2017-0144")) {
 			t.Errorf("%s: %s", f.Title, notes)
 		}
 	}

@@ -12,7 +12,7 @@ import (
 // CVE-2018-8653 (19 December 2018) and CVE-2019-1367 (23 September 2019). The rows say
 // that nobody knows the build. The real files know it, see the test below.
 const (
-	dayHead = `{"kind":"rows","schema_version":"1.2","distro":"windows-server","release":"2019","ecosystem":"windows","package_kind":"binary","feed":"msrc-cvrf","feed_time":"2026-12-25T00:00:00Z","url":"https://www.cve.org/CVERecord?id={id}","licence":"none","completed_from":["windows-release-health"],"line":"10.0.17763",` +
+	dayHead = `{"kind":"rows","schema_version":"1.3","distro":"windows-server","release":"2019","ecosystem":"windows","package_kind":"binary","feed":"msrc-cvrf","feed_time":"2026-12-25T00:00:00Z","url":"https://www.cve.org/CVERecord?id={id}","licence":"none","completed_from":["windows-release-health"],"line":"10.0.17763",` +
 		`"months":{"10.0.17763.134":"2018-11","10.0.17763.194":"2018-12","10.0.17763.253":"2019-01","10.0.17763.678":"2019-08","10.0.17763.737":"2019-09","10.0.17763.805":"2019-10"},` +
 		`"updates":[134,194,195,253,678,737,740,805],` +
 		`"days":{"10.0.17763.134":"2018-11-13","10.0.17763.194":"2018-12-11","10.0.17763.195":"2018-12-19","10.0.17763.253":"2019-01-08","10.0.17763.678":"2019-08-13","10.0.17763.737":"2019-09-10","10.0.17763.740":"2019-09-23","10.0.17763.805":"2019-10-08"}}` + "\n"

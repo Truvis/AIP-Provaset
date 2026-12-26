@@ -39,6 +39,7 @@ var (
 	_ func(*model.Detection) []model.TestResult                                                   = eval.RunTests
 	_ func(*model.Detection, *model.Facts, eval.Options) []model.FactRequest                      = eval.Need
 	_ func(*model.Detection, *model.Facts, eval.Options) map[string]bool                          = eval.Decides
+	_ func(*model.Detection, *model.Facts, eval.Options) []eval.Orphan                            = eval.Orphans
 	_                                                                                             = eval.Options{Strict: true, ContentExpired: true, Compare: vercmp.Compare, Feeds: (*rows.Data)(nil)}
 
 	// origin
@@ -152,6 +153,15 @@ var (
 	_ func(kernels.Current) string                                               = kernels.ForeignNote
 	_ func(kernels.Current) string                                               = kernels.BuildNote
 	_ func(*model.Facts, string, int) string                                     = kernels.Note
+	_ func(string) string                                                        = kernels.Waiting
+	_ func(*model.Facts) (kernels.Build, bool)                                   = kernels.Running
+	_ func(*model.Facts) *model.KernelImage                                      = kernels.Next
+	_ func(*model.Facts) (*model.Facts, *model.KernelImage)                      = kernels.AfterRestart
+	_ func(string, string) (string, bool)                                        = kernels.Rebuilt
+	_ func(string, map[string]string) []string                                   = kernels.ToUpgrade
+	_ func(string) bool                                                          = kernels.Brings
+	_ func(string) bool                                                          = kernels.Named
+	_ func(string, string, string, string, []string) string                      = kernels.Missing
 
 	// scan
 	_ func(context.Context, *content.Set, []string, scan.Options) (*model.Report, error)    = scan.Run

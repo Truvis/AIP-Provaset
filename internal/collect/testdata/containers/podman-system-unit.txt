@@ -1,0 +1,10 @@
+source: https://docs.podman.io/en/latest/markdown/podman.1.html "--cgroup-manager". Podman 5.4.2 of an ordinary account without a session of systemd leaves its containers in the group of what started it: a system unit with User=, and a login by "sudo -iu"
+kind: recorded, seen on 2026-12-26 on a machine with Debian 13, systemd 257 and control groups of version 2, Podman 5.4.2: groups and numbers. The other processes are written
+want: 2 containers run here (Podman). This scan did not look into them
+self: 9000 | 0::/user.slice/user-0.slice/session-5.scope
+1 0 systemd | 1 | 0::/init.scope
+800 1 podman | 800 | 0::/system.slice/app.service
+810 800 conmon | 810 | 0::/system.slice/app.service
+820 810 sleep | 820 1 | 0::/system.slice/app.service
+910 1 conmon | 910 | 0::/user.slice/user-0.slice/session-c19.scope
+920 910 sleep | 920 1 | 0::/user.slice/user-0.slice/session-c19.scope

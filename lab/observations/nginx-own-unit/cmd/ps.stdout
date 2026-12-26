@@ -1,0 +1,9 @@
+    PID    PPID USER     COMMAND         COMMAND
+      1       0 root     nginx           nginx: master process /usr/sbin/nginx -g daemon off;
+      8       1 root     nginx           nginx: master process /usr/sbin/nginx -c /etc/nginx/edge.conf
+      9       8 nobody   nginx           nginx: worker process
+     10       1 www-data nginx           nginx: worker process
+     11       1 www-data nginx           nginx: worker process
+     12       1 www-data nginx           nginx: worker process
+     13       1 www-data nginx           nginx: worker process
+    268       0 root     ps              ps -e -o pid,ppid,user,comm,args

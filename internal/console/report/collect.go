@@ -377,7 +377,7 @@ func (c *collector) readMachines() error {
 		x := frozen.Machine{
 			ID: m.ID, Name: m.Name, Kind: m.Kind, Address: addressOf(m.Target), Tags: m.Tags, Owner: m.Owner, Importance: m.Importance, OS: m.OS,
 			LastScan: m.LastScanAt, LastGood: m.LastGoodScanAt, Access: m.Access.Level, Unknown: m.Access.Unknown, Lost: m.Access.Lost, Since: m.Access.Since, AddedAt: m.CreatedAt, RemovedAt: m.RemovedAt,
-			VersionState: m.VersionState, EndOfSupport: m.EndOfSupport, VersionGap: m.VersionText(), Restart: core.OldProgramsText(m.OldPrograms),
+			VersionState: m.VersionState, EndOfSupport: m.EndOfSupport, VersionGap: m.VersionText(), Restart: core.OldProgramsText(m.OldPrograms), Containers: m.Containers.Text(),
 		}
 		x.State, x.Reason = c.machineState(m)
 		c.doc.MachineList = append(c.doc.MachineList, x)
@@ -431,7 +431,9 @@ func (c *collector) machineState(m core.Machine) (frozen.MachineState, string) {
 		return frozen.Never, "No scan was started yet."
 	case m.LastError != "":
 		return frozen.Failed, because()
-	case c.now.Sub(m.LastGoodScanAt) > frozen.CheckedDays*24*time.Hour:
+	case core.InFuture(m.LastGoodScanAt, c.now):
+		return frozen.Late, "The time of its last scan is still to come. The clock of the server was wrong, and nobody knows how old the scan is."
+	case core.Outdated(m.LastGoodScanAt, c.now):
 		return frozen.Late, "No scan was started for more than 8 days."
 	}
 	return frozen.Checked, ""
@@ -569,14 +571,24 @@ func (c *collector) machineNumbers() {
 		switch m.State {
 		case frozen.Checked:
 			n.Checked++
-			if m.Access == core.AccessReduced {
+			undecided := m.Kind == core.AccessWeb && m.VersionState.Open()
+			if m.Access == core.AccessReduced || undecided || m.VersionState == core.VersionUnread {
 				n.Reduced++
+			}
+			if undecided {
+				n.Undecided++
+			}
+			if m.VersionState == core.VersionUnread {
+				n.Unread++
 			}
 			if m.VersionGap != "" {
 				n.VersionGaps++
 			}
 			if m.Restart != "" {
 				n.Restart++
+			}
+			if m.Containers != "" {
+				n.Containers++
 			}
 			if m.VersionState == core.VersionNone {
 				n.NoVersionData++

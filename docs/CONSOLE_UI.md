@@ -26,7 +26,9 @@ Part of the console contract, next to `docs/CONSOLE.md`. Where the two disagree,
 | U15 | More addresses | `/findings/closed`, `/findings/save-filter`, `/host-keys`, `/credentials/{id}`, `/reports/plans`, `/reports/templates`, `/reports/brands/{id}`, `/settings/due-dates`, `/search`, `/reauth`, `/login/code` |
 | U16 | Sentences in the chain of checks | "The ssh server is running and is set to start" is written for one detection in the samples. The detection format gets optional short texts per condition and mitigation (`met`, `not_met`), at most 120 characters, checked by lint. Without them the page shows the description and the values |
 | U17 | Which package a finding names | When a row matches several installed packages, the page names the one that carries the flaw when the row lists `binaries`, else the source package. "openssh-client" for a flaw of the server confuses |
-| U18 | Commands shown for the fix | Built from the package manager, the source package and the installed binary packages of that machine, quoted, never from content or free text. Provaset never runs them, and the page says so |
+| U18 | Commands shown for the fix | Built from the package manager, the source package and the installed binary packages of that machine, quoted, never from content or free text. For a kernel of Debian and Ubuntu they name the installed package that brings new kernels (`linux-image-amd64`, `linux-image-generic`), because the next kernel has another package name, and without one the package to install. Provaset never runs them, and the page says so |
+
+| U19 | Stop | A button "Stop" in the head of every page for operators, at every width, and none for others. `/stop` begins with the field for the reason, which has the focus: one word and Enter are enough. While everything is stopped a bar in the colour of what is not checked stands above every page, with who, when and why, and for operators the way to go on. All of it are links and forms. After the end the page of the scan that was cut off opens, with its button for the rest |
 
 ## Navigation
 

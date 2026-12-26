@@ -148,7 +148,7 @@ First keys of `devconf`, with one meaning on every platform: `mgmt.https.enabled
 
 ### 2.4 Rows and version schemes
 
-One reader for the CVE List makes the rows of Windows and of devices, one for OSV those of the new Linux families, of libraries and of programs outside of packages. The files keep the format of SPEC 7.1, version 1.2, with these additions [D]. Since 2026-12-26 the signed index takes them and the scanner loads them (SPEC 7.1 has the forms, `schema/testdata/makers` one file of each):
+One reader for the CVE List makes the rows of Windows and of devices, one for OSV those of the new Linux families, of libraries and of programs outside of packages. The files keep the format of SPEC 7.1, version 1.3, with these additions [D]. Since 2026-12-26 the signed index takes them and the scanner loads them (SPEC 7.1 has the forms, `schema/testdata/makers` one file of each):
 
 | Addition | Why |
 | --- | --- |

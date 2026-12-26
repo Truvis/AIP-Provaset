@@ -99,7 +99,7 @@ def definition(name, head, number):
     if name == "signals.json":
         return "signals"
     kind = name.split("/")[0]
-    if head.get("schema_version") == "1.2":
+    if head.get("schema_version") == "1.3":
         if head["ecosystem"] == "windows":
             kind = "windows"
         elif number > 1 and "name" in head:

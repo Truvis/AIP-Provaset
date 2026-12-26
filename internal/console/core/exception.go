@@ -239,7 +239,11 @@ func (n NewException) Check(now time.Time) error {
 		p.Addf("scope", "The scope is finding, tag or all.")
 	}
 	p.Add(CheckExceptionTerms(n.Reason, n.ExpiresAt, now))
-	if n.Fault != "" && (n.Kind != ExceptionFalseAlarm || !slices.Contains(Faults(), n.Fault)) {
+	switch {
+	case n.Fault == "":
+	case !slices.Contains(Faults(), n.Fault):
+		p.Addf("fault", "What is wrong is patched, condition, wrong_value or other.")
+	case n.Kind != ExceptionFalseAlarm:
 		p.Addf("fault", "Say what is wrong for a false alarm only.")
 	}
 	if n.TicketURL != "" {

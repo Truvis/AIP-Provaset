@@ -1,0 +1,52 @@
+# What changes from version to version
+
+## Engine 0.4.0, 26 December 2026
+
+### What changes for you after this update
+
+**Ubuntu machines without a subscription show more findings. These are not new flaws.** Ubuntu gives some fixes to subscribers of Ubuntu Pro and not to everybody. Later, everybody can get another update of the same program, for another flaw. That update has a higher number and does not contain the earlier fix. Provaset compared the numbers and said "not affected". Now it says what is true: the fix is only in Ubuntu Pro. On an Ubuntu 22.04 with every update installed that is up to 129 flaws in 20 packages, and 0 when none of these packages is there. The flaws were on the machine before. Nothing was attacked, and no update went wrong.
+
+You can attach the machine to Ubuntu Pro and update it, move to a newer release, remove the program, or accept the risk with a reason and an end date.
+
+**Other things that look different:**
+
+- **An old kernel after an upgrade,** also from one minor release of Red Hat to the next. Until the machine is started again, the kernel of the older release runs, and it is judged by the data of that release. The number of findings of such a machine can go up or down. The sentence "a kernel with the fix is installed and waits for a restart" stands only where a restart ends the finding.
+- **Debian 12 with the kernel 6.12.** Its open flaws are listed now. They were only counted before.
+- **More is called "not checked", with the reason:** programs that the new release does not have, such as `php7.4` on Debian 12, programs that are installed as snaps, and the kernel of Alpine.
+- **Containers** that were not seen before are counted. A machine with containers never gets the mark of one where nothing is open.
+- **"No security fixes for everybody"** stands where "no security fixes" stood. Several distributions go on with fixes for customers.
+- **Some findings close** without an update, because better data shows that the installed version has the fix: `tomcat9` and `valkey` on Ubuntu 24.04, `containerd` and `pip` on 22.04.
+- **RHEL 9 with the realtime kernel** can show up to 1,700 more open flaws of the kernel. They were there before and were called "not affected".
+- **More packages that an upgrade left behind** are named: on Ubuntu, on Alpine and after an update of RHEL to the next minor release. Some have findings now, others are "version unknown" with the reason. On a RHEL host that stays on an older minor release a few answers change from "not affected" to "version unknown".
+- **Podman without root:** every container is counted once and not twice. A browser is no longer taken for a sign that containers can run.
+- **On machines with OpenSSH 9.8 or later** the settings of nginx, Apache and Tomcat are read, which were "unknown" before because of the login of the scan itself.
+- **A kernel from Debian's backports that waits for a restart:** the finding says that the restart ends it.
+
+**The console:**
+
+- **A page that somebody else has changed meanwhile.** You keep what you changed, and what others changed stays. When both changed the same field, nothing is saved and the page asks.
+- **A wrong clock of the server** is said on every page. Schedules are planned again when it is right, and nothing is deleted for its age before the clock has run evenly for three days. That is so after every update of the console too, so old reports go a few days later than before.
+- **Settings, Detection content** names the files that could not be used, and why. A file that failed once is taken when it comes.
+- **A full disk:** who is signed in and programs with a token can go on reading. `/healthz` answers 503 then, which it did not before. A monitor that asks for it raises the alarm.
+- **Open findings are counted without those under an exception** in the list of detections, as everywhere else.
+- **The finding about a release without support** has the same title for every system, "This release gets no security fixes for everybody any more". The day is in the finding.
+
+**The file for support** (`scripts/collect-results.sh`) has no values of settings any more. A file that you made with an earlier version can hold passwords from the settings of nginx or sshd. Delete it where you do not need it.
+
+**`prepare-target.sh --user NAME`** names the account in the line that takes everything back. Before, the name was missing. When you used that line, look whether the account is still on the machine: `sudo sh prepare-target.sh --undo --user NAME` removes it.
+
+### Before you update
+
+- **Update the scanner before the content.** Version rows of Ubuntu have the format 1.2, and an engine before 0.4.0 refuses such content. It says so and keeps the content that it has.
+- **A console from a development build** of before this version has another database. The program refuses it and says so. Start with a new one.
+
+### For programs that read the reports and the API
+
+- `affected[].installed_is_higher` in the report of a scan: the installed version is above the first one with the fix, and does not have it.
+- `kernel.installed`, `kernel.live_patches` and `snaps` in the facts.
+- `kernel.installed[].source` in the facts: the source package of each installed kernel.
+- `provaset facts --without-values` leaves the values of settings out. The scripts for support use it.
+- The sentences in `incomplete` say "version data" where they said "row data".
+- A wrong kind of a false alarm in the API is refused with the list of the kinds that there are.
+- `containers` of a machine is `{"count": 0, "engines": []}` when a scan has looked and found none, and `null` when nobody looked.
+- The kinds `newer_version` and `live_patch` of a fix in the API, and five more columns in the table of the coverage report and two in the export of the machines.

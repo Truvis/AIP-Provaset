@@ -76,6 +76,10 @@ func VersionStateLabel(s VersionState) string {
 		return "Some packages could not be compared"
 	case VersionNone:
 		return "No version data for this system"
+	case VersionUnread:
+		return "The packages could not be read"
+	case VersionUndecided:
+		return "The server shows no version"
 	}
 	return "Not compared"
 }
@@ -127,8 +131,16 @@ func FixKindLabel(k FixKind) string {
 		return "The installed build cannot be compared"
 	case FixRestart:
 		return "Restart what runs since before the update"
+	case FixStop:
+		return "Stop what still runs without its package"
+	case FixUnread:
+		return "What is installed could not be read"
 	case FixDisputed:
 		return "Two sources disagree about the fixed version"
+	case FixNewer:
+		return "The installed version is newer than the vendor data"
+	case FixLivePatch:
+		return "Look whether the live patch is loaded"
 	case FixUnknown:
 		return "Package or version not known"
 	}
@@ -204,12 +216,20 @@ func WhyUnfixedLabel(w WhyUnfixed) string {
 		return "Another build than the vendor data is for"
 	case UnfixedRestart:
 		return "The update is installed, and the old program still runs"
+	case UnfixedStop:
+		return "The package was removed, and the old program still runs"
+	case UnfixedUnread:
+		return "What is installed could not be read"
 	case UnfixedDisputed:
 		return "The detection and the feed name different fixed versions"
+	case UnfixedNewer:
+		return "The vendor names a fix of an older version only"
+	case UnfixedLivePatch:
+		return "A live patch is installed, and perhaps not loaded"
 	case UnfixedUndecided:
 		return "The vendor has not decided yet"
 	case UnfixedRelease:
-		return "This release gets no fixes any more"
+		return "This release gets no fixes for everybody any more"
 	case UnfixedBanner:
 		return "Only the banner of the web server was read"
 	case UnfixedNoFix:
@@ -257,6 +277,10 @@ func TroubleLabel(t Trouble) string {
 		return "Host key changed"
 	case TroubleKeyWaits, TroubleNotSetUp, TroubleNeverScanned:
 		return "Never scanned"
+	case TroubleOutdated:
+		return "Not scanned lately"
+	case TroubleRepaired:
+		return "Works again"
 	case TroubleLogin:
 		return "Login failed"
 	case TroubleNoAnswer, TroubleRefused:
@@ -283,6 +307,8 @@ func NextStepLabel(t Trouble) string {
 		return "Finish adding it"
 	case TroubleNeverScanned:
 		return "Scan it"
+	case TroubleOutdated, TroubleRepaired:
+		return "Scan it again"
 	case TroubleLogin:
 		return "Install the key again"
 	case TroubleNoAnswer, TroubleTimeout:

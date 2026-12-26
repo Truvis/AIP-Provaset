@@ -11,7 +11,7 @@ import (
 // Rows as the real ones are: the first flaw has no build, because no update repairs it.
 func settingsFile(t *testing.T) *File {
 	t.Helper()
-	f, err := Parse([]byte(`{"kind":"rows","schema_version":"1.2","distro":"windows-server","release":"2016","ecosystem":"windows","package_kind":"binary","feed":"cve-list","feed_time":"2026-12-25T00:00:00Z","url":"https://www.cve.org/CVERecord?id={id}","licence":"x","line":"10.0.14393","months":{"10.0.14393.1480":"2017-07","10.0.14393.8246":"2025-07"}}
+	f, err := Parse([]byte(`{"kind":"rows","schema_version":"1.3","distro":"windows-server","release":"2016","ecosystem":"windows","package_kind":"binary","feed":"cve-list","feed_time":"2026-12-25T00:00:00Z","url":"https://www.cve.org/CVERecord?id={id}","licence":"x","line":"10.0.14393","months":{"10.0.14393.1480":"2017-07","10.0.14393.8246":"2025-07"}}
 {"package":"windows-x64","fixed":{"10.0.14393.1480":["2017-8563"],"10.0.14393.8246":["2023-24932"]},"undetermined":["2013-3900"],"step":["2017-8563","2023-24932"]}
 `))
 	if err != nil {

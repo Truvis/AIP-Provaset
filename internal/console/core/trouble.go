@@ -23,7 +23,13 @@ const (
 	TroubleNotSetUp Trouble = "not_set_up"
 	// TroubleNeverScanned: set up, and no scan has looked at it yet.
 	TroubleNeverScanned Trouble = "never_scanned"
-	TroubleLogin        Trouble = "login"
+	// TroubleOutdated: the last scan was good, and it is more than FreshDays
+	// ago. Nobody has looked since.
+	TroubleOutdated Trouble = "outdated"
+	// TroubleRepaired: the last scan failed, and an access check has got in
+	// since then. A scan is what comes next.
+	TroubleRepaired Trouble = "repaired"
+	TroubleLogin    Trouble = "login"
 	// TroubleNoAnswer: nothing answers. TroubleRefused: the address answers
 	// and the port is closed.
 	TroubleNoAnswer Trouble = "no_answer"
@@ -37,13 +43,13 @@ const (
 // Troubles returns every kind in the order in which a page lists them.
 func Troubles() []Trouble {
 	return []Trouble{TroubleKeyChanged, TroubleLogin, TroubleNoAnswer, TroubleRefused, TroubleTimeout, TroublePlatform, TroubleNoFacts, TroubleOther,
-		TroubleKeyWaits, TroubleNotSetUp, TroubleNeverScanned}
+		TroubleRepaired, TroubleOutdated, TroubleKeyWaits, TroubleNotSetUp, TroubleNeverScanned}
 }
 
 // TroubleOf tells why an enabled machine has no current answer. It is
-// TroubleNone for one whose last scan was good, unless an access check has
-// found since then that Provaset does not get in any more: the next scan will
-// find nothing new, and nobody should learn that a day later.
+// TroubleNone for one whose last scan was good and is not too old, unless an
+// access check has found since then that Provaset does not get in any more: the
+// next scan will find nothing new, and nobody should learn that a day later.
 func TroubleOf(m Machine) Trouble {
 	if m.HostKey == HostKeyChanged {
 		return TroubleKeyChanged
@@ -60,9 +66,16 @@ func TroubleOf(m Machine) Trouble {
 		}
 	}
 	if m.LastError == "" && m.Access.Level != AccessNone {
+		if m.Outdated {
+			return TroubleOutdated
+		}
 		return TroubleNone
 	}
 	switch m.Access.ErrorKind {
+	case "":
+		if m.Access.Level == AccessFull || m.Access.Level == AccessReduced {
+			return TroubleRepaired
+		}
 	case ErrorHostKey:
 		return TroubleKeyWaits // or decided since then, see NextStep
 	case ErrorLogin:
@@ -100,6 +113,8 @@ func (m Machine) Issue(waiting time.Time) (issue MachineIssue, ok bool) {
 		}
 	case TroubleNotSetUp, TroubleNeverScanned:
 		issue.Since = m.CreatedAt
+	case TroubleOutdated:
+		issue.Since = m.LastGoodScanAt
 	}
 	return issue, true
 }

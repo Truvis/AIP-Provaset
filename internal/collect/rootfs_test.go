@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -295,5 +296,23 @@ func TestRootfsCancelledContext(t *testing.T) {
 	}
 	if _, err := Collect(ctx, tr, nil); !errors.Is(err, context.Canceled) {
 		t.Errorf("Collect: %v", err)
+	}
+}
+
+// Snaps are named and not read, on a disk and on a machine that runs.
+func TestSnaps(t *testing.T) {
+	files := baseSystem(map[string]string{"/var/lib/snapd/snaps/partial/.keep": "", "/var/lib/snapd/snaps/README": ""})
+	for _, name := range []string{"firefox_5091", "firefox_5134", "core22_1748", "snapd_23545", "lxd_31333", "bare_5", "gnome-42-2204_202", "nextcloud_4711"} {
+		files["/var/lib/snapd/snaps/"+name+".snap"] = "hsqs"
+	}
+	facts := collectOK(t, openTree(t, writeTree(t, files)))
+	if _, err := Last(t.Context(), openTree(t, writeTree(t, files)), facts, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(facts.Snaps, []string{"firefox", "nextcloud"}) {
+		t.Errorf("snaps %v", facts.Snaps)
+	}
+	if _, err := Last(t.Context(), openTree(t, writeTree(t, baseSystem(nil))), facts, nil); err != nil || facts.Snaps != nil {
+		t.Errorf("without snapd: %v, %v", facts.Snaps, err)
 	}
 }

@@ -1,4 +1,4 @@
-"""Rows files of format 1.2 on their way into the content: Windows, systems, programs and libraries.
+"""Rows files of format 1.3 on their way into the content: Windows, systems, programs and libraries.
 
 They are not made by "provaforge bundle". Three programs write them into a directory for
 work: python -m provaforge.cvelist rows, python -m provaforge.microsoft rows and
@@ -25,7 +25,7 @@ from ..util import parse_json
 from . import files
 from .model import FIXED, UNDETERMINED, FeedError
 
-FORMAT = "1.2"
+FORMAT = "1.3"
 WINDOWS = "windows"
 _LISTS = ("ranges", "repaired", "unknown", "unless")
 _MAX_PROBES = 400  # versions that are tried for one changed flaw
@@ -35,7 +35,7 @@ Said = dict[str, Any]  # what one line says about one flaw: the line with nothin
 
 @dataclass
 class Statements:
-    """A file of format 1.2. Its length is the number of flaws in lines, as for ReleaseRows."""
+    """A file of format 1.3. Its length is the number of flaws in lines, as for ReleaseRows."""
 
     path: str
     header: dict[str, Any]

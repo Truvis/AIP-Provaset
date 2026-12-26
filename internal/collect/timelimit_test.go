@@ -33,7 +33,7 @@ func TestACommandOfRootEndsItself(t *testing.T) {
 	tr, srv := connectTest(t)
 	srv.asRoot = true
 	const line = "sleep 47.1101"
-	for range maxLate {
+	for range maxSlow {
 		if _, err := tr.Run(bg, strings.Fields(line), time.Second); !errors.Is(err, context.DeadlineExceeded) {
 			t.Fatalf("%v", err)
 		}
@@ -44,7 +44,7 @@ func TestACommandOfRootEndsItself(t *testing.T) {
 	before := len(srv.commands())
 	_, err := tr.Run(bg, []string{"true"}, time.Second)
 	if !errors.Is(err, errTooSlow) || len(srv.commands()) != before || !strings.Contains(why(err), "nothing more was asked") {
-		t.Errorf("after %d slow commands: %v", maxLate, err)
+		t.Errorf("after %d slow commands: %v", maxSlow, err)
 	}
 }
 
@@ -54,7 +54,7 @@ func TestATargetWithoutTimeout(t *testing.T) {
 		err error
 	}{
 		"not there":                 {nil, ErrCommandNotFound},
-		"an old version of BusyBox": {nil, ErrCommandNotFound}, // it takes "5" for the command
+		"an old version of BusyBox": {nil, ErrCommandNotFound}, // it takes "15" for the command
 		"another form":              {&CommandResult{ExitCode: 1}, nil},
 	} {
 		var l timeLimit
@@ -71,7 +71,7 @@ func TestATargetWithoutTimeout(t *testing.T) {
 				t.Errorf("%s: %+v, %v", name, res, err)
 			}
 		}
-		if want := []string{"timeout -s KILL 5 true 8s", "stat / 15s", "stat / 15s"}; !slices.Equal(sent, want) {
+		if want := []string{"timeout -s KILL 15 true 18s", "stat / 15s", "stat / 15s"}; !slices.Equal(sent, want) {
 			t.Errorf("%s: %q", name, sent)
 		}
 	}

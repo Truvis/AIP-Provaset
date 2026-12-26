@@ -46,7 +46,7 @@ func (d *Data) On(facts *model.Facts, now time.Time) *Data {
 				why = u.Reason
 			}
 		}
-		about.notes = append(about.notes, "there is no row data for "+platform(facts.OS)+", and the package manager of the machine has no answer: "+why)
+		about.notes = append(about.notes, "there is no version data for "+platform(facts.OS)+", and the package manager of the machine has no answer: "+why)
 		return &out
 	}
 	about.notes = notesOn(facts, now)
@@ -100,7 +100,7 @@ func notesOn(facts *model.Facts, now time.Time) []string {
 	if len(ids) > most {
 		names += fmt.Sprintf(" and %d more", len(ids)-most)
 	}
-	out := []string{"there is no row data for " + platform(facts.OS) + ". The package manager of the machine answered, from the advisories of its repositories (" + names +
+	out := []string{"there is no version data for " + platform(facts.OS) + ". The package manager of the machine answered, from the advisories of its repositories (" + names +
 		"). It knows the flaws that an update repairs, and none that is still open"}
 	switch {
 	case oldest.IsZero():

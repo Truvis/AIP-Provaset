@@ -90,7 +90,7 @@ func TestIndexesOfOlderVersions(t *testing.T) {
 	// Version 1.3 has files that this engine does not read. The rows beside them count, and the report names them.
 	f = exampleIndex(t, "bundles", func(s string) string {
 		s = strings.Replace(s, `"schema_version": "1.2"`, `"schema_version": "1.3"`, 1)
-		s = strings.Replace(s, `"min_engine": "0.3.0"`, `"min_engine": "0.4.0"`, 1)
+		s = strings.Replace(s, `"min_engine": "0.3.0"`, `"min_engine": "0.5.0"`, 1)
 		return strings.Replace(s, `"bundles": [`, `"bundles": [{"path": "intel/threat-reports.json", "kind": "intel", "sha256": "`+sha256Hex([]byte("{}\n"))+`", "size": 3, "raw_size": 3, "records": 1, "feed": "threat-reports", "feed_time": "2026-12-23T18:00:00Z", "url": "https://example.org/x", "licence": "own work"},`, 1)
 	})
 	mustWrite(t, filepath.Join(f.source, "intel", "threat-reports.json"), []byte("{}\n"))
@@ -123,7 +123,7 @@ func TestIndexesThatDoNotFitTheirVersion(t *testing.T) {
 	}{
 		"retired in 1.3":        {"makers", swap(`"schema_version": "1.4"`, `"schema_version": "1.3"`), "/retired"},
 		"1.4 for an old engine": {"makers", swap(`"min_engine": "0.5.0"`, `"min_engine": "0.4.0"`), "needs 0.5.0 or later"},
-		"1.3 for an old engine": {"bundles", swap(`"schema_version": "1.2"`, `"schema_version": "1.3"`), "needs 0.4.0 or later"},
+		"1.3 for an old engine": {"bundles", swap(`"schema_version": "1.2"`, `"schema_version": "1.3"`), "needs 0.5.0 or later"},
 		"a model twice":         {"makers", swap(`"example-player"`+"\n", `"er-1"`+"\n"), ""},
 		"the same model twice": {"makers", func(s string) string {
 			return swap("\"example-player\"\n", "\"er-1\"\n")(swap(`"kind": "program"`, `"kind": "model"`)(s))

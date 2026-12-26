@@ -630,7 +630,7 @@ func TestSSHRun(t *testing.T) {
 	}
 	cmds := srv.commands()
 	const env = "'env' 'LC_ALL=C' 'LANG=C' 'TZ=UTC' 'PATH=" + commandPath + "' "
-	if len(cmds) != 2 || cmds[0] != env+"'timeout' '-s' 'KILL' '5' 'true'" || !strings.HasPrefix(cmds[1], env+"'timeout' '-s' 'KILL' '10' 'printf' '%s' '") {
+	if len(cmds) != 2 || cmds[0] != env+"'timeout' '-s' 'KILL' '15' 'true'" || !strings.HasPrefix(cmds[1], env+"'timeout' '-s' 'KILL' '10' 'printf' '%s' '") {
 		t.Errorf("command line sent: %q", cmds)
 	}
 

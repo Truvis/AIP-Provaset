@@ -224,8 +224,9 @@ var (
 	// "$1" and "%{QUERY_STRING}" in a rewrite rule, a group in its pattern.
 	placeholdersRE = regexp.MustCompile(`^(?:[$%][0-9]|[$%]\{[^{}]*\}|\([^()]*\))+$`)
 	// queryAuthRE matches the password that PHP puts into the address of a
-	// Redis: "tcp://host:6379?auth=x" and "?auth[user]=u&auth[pass]=x".
-	queryAuthRE = regexp.MustCompile(`(?i)([?&]auth(?:\[[^\]]*\])?=)[^&\s"']+`)
+	// Redis: "tcp://host:6379?auth=x" and "?auth[user]=u&auth[pass]=x", and what others
+	// call a key there.
+	queryAuthRE = regexp.MustCompile(`(?i)([?&](?:auth(?:\[[^\]]*\])?|key|sig|signature|hmac)=)[^&\s"']+`)
 	// optionRE matches "--password x" and "-password x".
 	optionRE = regexp.MustCompile(`(?i)(^|\s)(--?[a-z0-9_-]*(?:pass|passwd|password|passphrase|secret|token|apikey|api-key))(\s+)("[^"]*"|'[^']*'|[^\s"'-][^\s"']*)`)
 	// dsnRE matches the address of a database without "://", as the Go
@@ -258,7 +259,7 @@ func squidHelper(name string) bool {
 // commandRE matches the names of settings whose value is a command line: "add
 // user script" and "preexec" of Samba, url_rewrite_program of Squid,
 // mailbox_command of Postfix, sendmail_path of PHP.
-var commandRE = regexp.MustCompile(`(?i)(script|command|program|exec|action|sendmail_path)$`)
+var commandRE = regexp.MustCompile(`(?i)(script|command|program|exec|exec(?:start|stop|reload)[a-z]*|action|sendmail_path)$`)
 
 // isCommand reports whether the value of a setting is a command line. The
 // commands of Redis are none.

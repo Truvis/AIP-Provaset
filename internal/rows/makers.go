@@ -18,7 +18,7 @@ import (
 	"provaset/internal/windows"
 )
 
-// Files of format 1.2 are about something else than packages of a distribution: Windows
+// Files of format 1.3 are about something else than packages of a distribution: Windows
 // itself (package windows), and systems, programs and libraries whose maker names versions
 // (package makers). They are read and checked in full when the content is loaded, like
 // every other file, and then kept packed until a machine of their kind is scanned.
@@ -41,7 +41,7 @@ func peek(line []byte) (format string, ecosystem model.Ecosystem) {
 	return h.SchemaVersion, h.Ecosystem
 }
 
-// parseOther reads a file of format 1.2.
+// parseOther reads a file of format 1.3.
 func (f *File) parseOther(ecosystem model.Ecosystem, raw []byte) error {
 	lines := bytes.Count(raw, []byte{'\n'}) - 1
 	if lines != f.Entry.Records {
@@ -80,7 +80,7 @@ type Maker struct {
 	back takenBack
 }
 
-// others are the files of format 1.2 of a content set.
+// others are the files of format 1.3 of a content set.
 type others struct {
 	windows map[string]*Loaded // by distro and release, "windows-server 2025"
 	systems map[string]*Maker  // by the name of the system
@@ -239,7 +239,7 @@ func (m *Maker) Caveat() string {
 	if m.Status == model.BundleCurrent {
 		return ""
 	}
-	return fmt.Sprintf("the row data %s is from %s, because the newer file was refused: %s", m.File.Entry.Path, since(m.File.Entry.FeedTime), m.Reason)
+	return fmt.Sprintf("the version data %s is from %s, because the newer file was refused: %s", m.File.Entry.Path, since(m.File.Entry.FeedTime), m.Reason)
 }
 
 // NamesOpen reports whether the file has flaws of a system, a program or a library for
@@ -309,20 +309,23 @@ func (d *Data) HasRetired(id string) bool {
 // RetiredFinding is the finding about a model or a program that gets no security fixes any
 // more. It names no flaw and says of none that the target has it.
 func RetiredFinding(r model.Retired, evidence []model.FactValue) *model.Finding {
+	what := r.Name + " gets no security fixes any more"
+	if r.EndOfSupport != "" {
+		what = r.Name + " has had no security fixes since " + r.EndOfSupport
+	}
 	f := &model.Finding{
-		ID: model.ModelEOLID, Kind: model.FindingPlatform, Title: r.Name + " gets no security fixes any more",
+		// The same words for every model, as for every release: an id has one title.
+		ID: model.ModelEOLID, Kind: model.FindingPlatform, Title: model.ModelEOLTitle,
 		Verdict: model.VerdictExposed, Basis: model.BasisRetired, Confidence: model.ConfidenceLocal,
 		Severity: model.Severity{Label: model.LevelHigh}, Priority: model.LevelHigh, Tier: model.TierT2,
 		Review: "support dates from the signed content", Evidence: evidence,
-		Notes:      []string{"Its maker publishes no repairs any more. Flaws that are found now stay open. Replace it."},
+		Notes:      []string{what + ". Its maker publishes no repairs any more. Flaws that are found now stay open. Replace it."},
 		References: []model.Reference{{URL: r.URL, Kind: model.RefVendor}},
 		Origin:     &model.RowOrigin{Row: &model.Row{Distro: r.ID, Release: model.ReleaseAll}},
 	}
 	if r.Kind == model.RetiredProgram {
-		f.ID = model.ProgramEOLID + "-" + r.ID
-	}
-	if r.EndOfSupport != "" {
-		f.Title = r.Name + " has had no security fixes since " + r.EndOfSupport
+		f.ID, f.Title = model.ProgramEOLID+"-"+r.ID, what
+		f.Notes[0] = strings.TrimPrefix(f.Notes[0], what+". ")
 	}
 	f.Notes = append(f.Notes, attackedNote(r.Attacked)...)
 	f.Normalize()

@@ -65,6 +65,9 @@ type Machine struct {
 	LastScanAt     time.Time `json:"last_scan_at,omitzero"`
 	LastGoodScanAt time.Time `json:"last_good_scan_at,omitzero"`
 	LastError      string    `json:"last_error,omitempty"`
+	// Outdated is true when the last good scan is more than FreshDays ago. The
+	// machine then counts as not checked. The store sets it from its clock.
+	Outdated bool `json:"outdated,omitempty"`
 	// OS is what the last good scan found, for example "Debian GNU/Linux 12".
 	OS string `json:"os,omitempty"`
 	// VersionState says how far the version data covers the machine, after
@@ -77,8 +80,13 @@ type Machine struct {
 	// scan. Empty also when no detection looks at the programs of the machine.
 	OldPrograms []OldProgram  `json:"old_programs,omitempty"`
 	Versions    *VersionCheck `json:"version_check,omitempty"`
-	CreatedBy   Actor         `json:"created_by"`
-	CreatedAt   time.Time     `json:"created_at"`
+	// Containers are those that the last good scan noticed on the machine. It
+	// did not look into them, so the machine was not checked in full. A count of 0
+	// without a reason means that it looked and found none. Nil when nobody looked:
+	// a web address, an unpacked file system, a machine that was never scanned.
+	Containers *model.Containers `json:"containers,omitempty"`
+	CreatedBy  Actor             `json:"created_by"`
+	CreatedAt  time.Time         `json:"created_at"`
 	// DisabledAt is set while the machine is not enabled.
 	DisabledAt time.Time `json:"disabled_at,omitzero"`
 	// RemovedAt is set when the machine was deleted. It is then in no list,
@@ -202,6 +210,9 @@ type MachineFilter struct {
 	ReadLess  bool
 	// WaitsForRestart selects machines with OldPrograms.
 	WaitsForRestart bool
+	// Containers selects machines on which containers run, or on which that is
+	// not known.
+	Containers ContainerFilter
 	// Versions selects by what the version data covers, Unsupported machines
 	// whose release gets no security fixes any more, or the others.
 	Versions    VersionState
@@ -222,6 +233,31 @@ type MachineFilter struct {
 	AddedWithin int
 	// Findings selects by the worst open finding that no exception covers.
 	Findings MachineFindings
+}
+
+// ContainerFilter selects machines by their containers.
+type ContainerFilter string
+
+const (
+	ContainersRun      ContainerFilter = "running"
+	ContainersNotKnown ContainerFilter = "unknown"
+)
+
+// ContainerFilters returns every filter.
+func ContainerFilters() []ContainerFilter {
+	return []ContainerFilter{ContainersRun, ContainersNotKnown}
+}
+
+// Match reports whether a machine with these containers is selected. The store
+// asks the same in SQL.
+func (f ContainerFilter) Match(c *model.Containers) bool {
+	switch f {
+	case ContainersRun:
+		return c.Open() && c.Count > 0
+	case ContainersNotKnown:
+		return c.Open() && c.Count == 0
+	}
+	return true
 }
 
 // MachineFindings is the worst that is open on a machine.
@@ -440,9 +476,11 @@ type ScanMark struct {
 	// Access is the state that NextAccess returned.
 	Access AccessState
 	// Versions is what the version data covers, OldPrograms what runs since
-	// before an update. Both are ignored after a failed scan.
+	// before an update, Containers what runs in containers. They are ignored
+	// after a failed scan.
 	Versions    VersionCheck
 	OldPrograms []OldProgram
+	Containers  *model.Containers
 }
 
 // MachineReader reads the inventory.
@@ -529,10 +567,19 @@ type MachineHealth struct {
 	// in the last one and in one of the others.
 	NoVersionData   int `json:"no_version_data"`
 	PartVersionData int `json:"part_version_data"`
-	Unsupported     int `json:"unsupported"`
+	// UnreadPackages counts machines whose list of packages or release could
+	// not be read, UndecidedWeb web addresses whose server did not show every
+	// detection a version.
+	UnreadPackages int `json:"unread_packages"`
+	UndecidedWeb   int `json:"undecided_web"`
+	Unsupported    int `json:"unsupported"`
 	// WaitForRestart counts machines on which something runs since before an
 	// update.
 	WaitForRestart int `json:"wait_for_restart"`
+	// WithContainers counts machines on which containers run that nobody looked
+	// into, ContainersNotKnown those of which nobody knows whether any run.
+	WithContainers     int `json:"with_containers"`
+	ContainersNotKnown int `json:"containers_not_known"`
 }
 
 // CheckMachineDetails checks what people say about a machine and fills the
@@ -562,5 +609,5 @@ func CheckMachineDetails(importance *Importance, internet *Reach, owner *string)
 // VersionText says in one sentence what the version data leaves open on the
 // machine, "" when nothing.
 func (m Machine) VersionText() string {
-	return VersionCheck{State: m.VersionState, EndOfSupport: m.EndOfSupport, Platform: m.OS}.Text()
+	return VersionCheck{State: m.VersionState, EndOfSupport: m.EndOfSupport, Platform: m.OS, Web: m.Kind == AccessWeb}.Text()
 }

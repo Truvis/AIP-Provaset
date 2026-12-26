@@ -69,6 +69,7 @@ func (a AuditArea) Prefixes() []string {
 var actionLabels = map[Action]string{
 	ActionDenied:    "Asked for something without the role",
 	ActionRotateKey: "Changed the master key",
+	ActionRestore:   "Started with a restored backup",
 
 	ActionSetup:             "Set up the console",
 	ActionSetupFailed:       "Tried to set up the console",
@@ -111,11 +112,14 @@ var actionLabels = map[Action]string{
 
 	ActionScanStart:            "Started a scan",
 	ActionScanCancel:           "Cancelled a scan",
+	ActionScanStopAll:          "Stopped everything",
+	ActionScanGoOn:             "Lifted the stop of everything",
 	ActionScanExport:           "Exported scans",
 	ActionScheduleCreate:       "Added a schedule",
 	ActionScheduleUpdate:       "Changed a schedule",
 	ActionScheduleDelete:       "Deleted a schedule",
 	ActionScheduleSkip:         "Left a run of a schedule out",
+	ActionScheduleClock:        "Planned a schedule again after a wrong clock",
 	ActionFindingChange:        "Changed work on findings",
 	ActionFindingExport:        "Exported findings",
 	ActionFindingExportUpdates: "Exported a list of updates",

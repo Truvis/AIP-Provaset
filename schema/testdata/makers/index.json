@@ -9,7 +9,7 @@
     {
       "path": "rows/dotnet-framework-all.jsonl.gz",
       "kind": "rows",
-      "sha256": "c1192e88be7bfe862a6e5a0b63ec0f50c7b9a2b129ecc780b0a91a67332c6f8d",
+      "sha256": "8d74b5a0e988623f24b638f98c63f92f57a2d7bbc8e08419d3af79745f06201e",
       "size": 299,
       "raw_size": 405,
       "records": 1,
@@ -24,8 +24,8 @@
     {
       "path": "rows/exchange-15.2-all.jsonl.gz",
       "kind": "rows",
-      "sha256": "c4c0ad712e94d024a7476f50a8bfa1d7055747869be109a3fbb42ebca780d72d",
-      "size": 394,
+      "sha256": "1d134715059f12c267419bfdccaa902fed60ca0c7d33bad9b391130c1fad08d2",
+      "size": 395,
       "raw_size": 719,
       "records": 2,
       "distro": "exchange-15.2",
@@ -39,8 +39,8 @@
     {
       "path": "rows/ivanti-epmm-all.jsonl.gz",
       "kind": "rows",
-      "sha256": "acbc2c4abaf4e1c3333d0ddacd80360bec95d28d1e55314864e04a89d66ee063",
-      "size": 510,
+      "sha256": "6ae0ab5a5aee5df6b445507889c160b9886488c6d454e3073fbb1b034737d571",
+      "size": 511,
       "raw_size": 977,
       "records": 1,
       "distro": "ivanti-epmm",
@@ -54,8 +54,8 @@
     {
       "path": "rows/maker-example-all.jsonl.gz",
       "kind": "rows",
-      "sha256": "6994b8ebf31dc4441f26d6a232d114da90cf01b24f5a7745dd13a8256d8e2821",
-      "size": 338,
+      "sha256": "c84b14768e174c066e63e43ebc33bb7fd2afba75bb9848e2a356ee7c1e2c15dc",
+      "size": 339,
       "raw_size": 589,
       "records": 2,
       "distro": "maker-example",
@@ -69,7 +69,7 @@
     {
       "path": "rows/maven-all.jsonl.gz",
       "kind": "rows",
-      "sha256": "47e7ad01583313feffc9234cb5f5c0fb453abf6cd7fedb18fc4d2eb788360071",
+      "sha256": "2bea14d3048af3842a9f78516082871f33e62315ebb6f57cc485502865531622",
       "size": 276,
       "raw_size": 368,
       "records": 1,
@@ -84,8 +84,8 @@
     {
       "path": "rows/windows-server-2025.jsonl.gz",
       "kind": "rows",
-      "sha256": "d6513303333a14624e1e1abf23473b0c99a34365329c2d113a14e4c0c518da30",
-      "size": 440,
+      "sha256": "2d28102c6beb94990995099be42452862d47fda9076a9340e539de623dab65c4",
+      "size": 441,
       "raw_size": 957,
       "records": 2,
       "distro": "windows-server",

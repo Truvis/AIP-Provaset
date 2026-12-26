@@ -563,10 +563,10 @@ func TestFixNeedsSubscription(t *testing.T) {
 	services := v.s.opts.Services
 	v.s.opts.Services.Findings = vendorFindings{services.Findings}
 	a := v.get("/fixes")
-	a.has(t, 200, "The fix needs a subscription 4 findings. The vendor has a fixed version for customers with a subscription", "expat on Ubuntu 20.04", "No fixed version known 2 findings that no update closes today", "xz-utils on Debian 12")
+	a.has(t, 200, "The fix needs a subscription 4 findings. Ubuntu has the fix in Ubuntu Pro only", "expat on Ubuntu 20.04", "No fixed version known 2 findings that no update closes today", "xz-utils on Debian 12")
 	v.checkPage(a)
 	one := v.get("/fixes/" + core.Fix{Kind: core.FixSubscription, Ecosystem: model.EcosystemDeb, Distro: "ubuntu", Release: "20.04", Package: "expat"}.Key())
-	one.has(t, 200, "The fix of expat on Ubuntu 20.04 needs a subscription").hasNot(t, "apt-get")
+	one.has(t, 200, "The fix of expat on Ubuntu 20.04 is only in Ubuntu Pro").hasNot(t, "apt-get")
 	v.checkPage(one)
 }
 
@@ -605,7 +605,7 @@ func TestReasonsWithoutAnUpdate(t *testing.T) {
 	v := visit(t, demo.Options{}, "j.hale")
 	v.s.opts.Services.Findings = unfixedFindings{v.s.opts.Services.Findings}
 	a := v.get("/fixes")
-	a.has(t, 200, "nginx on Debian 12Another build than the vendor data is for", "openssl on Debian 12The vendor has not decided yet", "sudo on CentOS 7This release gets no fixes any more", "vim on Rocky 9No vendor data for this release")
+	a.has(t, 200, "nginx on Debian 12Another build than the vendor data is for", "openssl on Debian 12The vendor has not decided yet", "sudo on CentOS 7This release gets no fixes for everybody any more", "vim on Rocky 9No vendor data for this release")
 	v.checkPage(a)
 	for _, kind := range []core.FixKind{core.FixBuild, core.FixRelease} {
 		if !strings.Contains(a.Body, "fix_kind="+string(kind)) {
@@ -659,6 +659,6 @@ func TestAnUpdateThatWaitsForARestart(t *testing.T) {
 	v.checkPage(v.get(host[1]).has(t, 200, "An update waits for a restart: sshd (ssh.service"))
 	v.get("/").hasNot(t, "since before its update")
 	v.s.opts.Services.Dashboard = oldOverview{services.Dashboard}
-	v.checkPage(v.get("/").has(t, 200, "On 2 machines a program runs since before its update. See what waits for a restart"))
+	v.checkPage(v.get("/").has(t, 200, "On 2 machines a program runs since before its update or removal. See what waits for a restart"))
 	v.get("/machines?restart=true").has(t, 200, "Update: Waits for a restart")
 }

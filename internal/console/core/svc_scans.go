@@ -1,11 +1,15 @@
 package core
 
 import (
+	"bytes"
+	"cmp"
 	"context"
+	"crypto/sha256"
 	"io"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -22,6 +26,10 @@ type ScanService struct {
 	store  Store
 	engine Engine
 	now    func() time.Time
+
+	stop StopOptions
+	// stopping makes one stop, or one end of it, after the other.
+	stopping sync.Mutex
 }
 
 // NewScanService makes the service. now may be nil.
@@ -156,8 +164,14 @@ func (s *ScanService) Start(ctx context.Context, p Principal, in NewScan) (Scan,
 // the transaction.
 //
 // Machines that are switched off are left out. It is an error when a machine
-// that was named does not exist, and when nothing is left to scan.
+// that was named does not exist, and when nothing is left to scan. While
+// everything is stopped nothing gets into the queue.
 func QueueScan(ctx context.Context, tx Tx, p Principal, now time.Time, in NewScan) (Scan, error) {
+	if stop, err := StoredStop(ctx, tx); err != nil {
+		return Scan{}, err
+	} else if stop != nil {
+		return Scan{}, stop.Err()
+	}
 	switch in.Kind {
 	case "":
 		in.Kind = KindScan
@@ -213,6 +227,11 @@ func QueueScan(ctx context.Context, tx Tx, p Principal, now time.Time, in NewSca
 			targets[i].Before = m.Before()
 		}
 	}
+	cut, err := tx.CutOff(ctx)
+	if err != nil {
+		return Scan{}, err
+	}
+	setTurns(scan.ID, machines, cut, targets)
 	if err := tx.InsertScan(ctx, scan, targets); err != nil {
 		return Scan{}, err
 	}
@@ -228,6 +247,39 @@ func QueueScan(ctx context.Context, tx Tx, p Principal, now time.Time, in NewSca
 		entry.Details["tags"] = strings.Join(in.Tags, ", ")
 	}
 	return scan, tx.AddAudit(ctx, entry)
+}
+
+// setTurns gives each machine of a scan its place in the queue. The one whose
+// last try is longest ago comes first, by day, so that a window that is too
+// short leaves out others each night. The last try counts and not the last good
+// scan: a machine that never answers would else come first for ever. cut has the
+// machines whose last scan began and never came to its end. That was a try too,
+// or one that ends the whole console each time would keep all others from their
+// turn. Inside of one day chance decides, because neighbours by name often share a
+// host. It is drawn from the ids, so it can be explained and repeated.
+func setTurns(scanID string, machines []Machine, cut map[string]time.Time, targets []ScanTarget) {
+	type place struct {
+		at   int
+		day  Day // "" sorts first: never tried
+		lots [sha256.Size]byte
+	}
+	order := make([]place, len(machines))
+	for i, m := range machines {
+		order[i] = place{at: i, lots: sha256.Sum256([]byte(scanID + "/" + m.ID))}
+		last := m.LastScanAt
+		if at := cut[m.ID]; at.After(last) {
+			last = at
+		}
+		if !last.IsZero() {
+			order[i].day = DayOf(last)
+		}
+	}
+	slices.SortFunc(order, func(a, b place) int {
+		return cmp.Or(cmp.Compare(a.day, b.day), bytes.Compare(a.lots[:], b.lots[:]))
+	})
+	for turn, x := range order {
+		targets[x.at].Turn = turn
+	}
 }
 
 // notChecked lists the machines that a scan has no answer for and that still

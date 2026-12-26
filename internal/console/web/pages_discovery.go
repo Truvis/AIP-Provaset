@@ -103,7 +103,7 @@ func (s *Server) discoveryForm(w http.ResponseWriter, r *Request, status int, fo
 	if err != nil {
 		return err
 	}
-	page := discoveryPage{Form: form, Takes: "A /24 with two ports takes " + roughly(core.DiscoveryTime(254, 2)) + ", a /20 " + roughly(core.DiscoveryTime(4094, 2)) + "."}
+	page := discoveryPage{Form: form, Takes: "A /24 with one port takes " + roughly(core.DiscoveryTime(254, 1)) + ", a /20 " + roughly(core.DiscoveryTime(4094, 1)) + ". Each port more adds a third of that."}
 	chosen := form.Get("net")
 	if !contains(networks, chosen) {
 		chosen = networks[0]

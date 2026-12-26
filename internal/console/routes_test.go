@@ -201,6 +201,15 @@ func TestEveryRoute(t *testing.T) {
 		}
 	}
 
+	// An emergency: everything is stopped, seen on every page, and lifted.
+	halt := c.page("/stop", "Stop everything", "No scan runs or waits now.")
+	halt.submit("/stop", url.Values{"reason": {""}}, 400, "").has("Nothing was stopped")
+	halt.submit("/stop", url.Values{"reason": {"storage alarm"}}, 303, "/stop").follow("Every connection to a machine is closed", "The stop has ended no scan")
+	c.page("/findings", "Everything is stopped since", "by anna: storage alarm. No machine is contacted.")
+	c.call("POST", "/api/v1/scans", map[string]any{"all": true}, 409)
+	c.page("/stop").submit("/stop/lift", nil, 303, "/scans").follow("Goes on since", "Nothing has started by that").hasNot("Everything is stopped")
+	c.page("/settings/audit", "Stopped everything", "Lifted the stop of everything")
+
 	// What is not checked is never shown as good.
 	c.page("/", "3 of 5 machines are checked", "2 exposed findings", "db-replica-03 Not checked", "mail-01 Not checked", "edge-01 Affected, exposure unknown")
 	c.page("/machines/"+mounts["debian12"], fmt.Sprintf("Exposed. 2 of %d open findings are exposed, 3 more are exposed by version alone.", onWeb))
@@ -339,7 +348,7 @@ func TestEveryRoute(t *testing.T) {
 	c.page("/findings/closed", "2 findings closed in the last 30 days")
 	c.call("PATCH", "/api/v1/findings/"+id, map[string]any{"note": "too late"}, 409)
 	both = url.Values{"finding": {alpine}, "do": {"again"}}
-	c.page("/findings").submit("/findings/selection", both, 200, "").has("Check 1 machine again?").submit("/findings/check", nil, 303, "/findings").follow("1 machine is being checked now")
+	c.page("/findings").submit("/findings/selection", both, 200, "").has("Check 1 machine again?").submit("/findings/check", nil, 303, "/findings").follow("A scan of 1 machine has begun")
 	eventually(t, "a third scan", ended(text(c.call("POST", "/api/v1/findings/check", map[string]any{"ids": []string{alpine}}, 201), "id")))
 	c.page("/fixes/"+key).submit("/findings/check", nil, 303, ".*")
 
@@ -372,7 +381,8 @@ func TestEveryRoute(t *testing.T) {
 	eventually(t, "a scan of a selection", idle)
 	edge := "/machines/" + mounts["alpine319"]
 	c.page("/access", "1 was read less well than before", "Settings of the ssh server CVE-2024-6387")
-	c.page(edge+"/access", "Lost since the last good scan", fmt.Sprintf("could be read on %[1]s and cannot be read since %[1]s", time.Now().UTC().Format("2 Jan"))).
+	today := time.Now().UTC().Format("2 Jan")
+	c.page(edge+"/access", "Lost since the last good scan", "could be read on "+today+" and cannot be read since "+today).
 		submit("/access/acknowledge", nil, 303, edge+"/access").follow("What cannot be read stays unknown, and unknown is never shown as good")
 	c.page(edge).submit(edge+"/check", nil, 303, edge)
 	eventually(t, "one more scan", idle)
@@ -467,8 +477,10 @@ func TestEveryRoute(t *testing.T) {
 	hits := c.page("/discovery/"+search, "1 new machine", "1 is in your list")
 	hits.submit("/discovery/"+search+"/add", url.Values{"addr": {"127.91.0.11"}}, 200, "").has("Add 1 machine", "Way in").
 		submit("/discovery/"+search+"/add", url.Values{"name": {"cache-01"}, "tags": {"cache"}}, 303, "/host-keys").follow("1 machine was added")
-	// Its key is fetched in the background, and on a busy computer the page is faster.
-	eventually(t, "the key of the new machine", func() bool { return strings.Contains(c.page("/host-keys").main(), "cache-01") })
+	// The key is fetched in the background. On a busy computer the page can be faster.
+	eventually(t, "the host key of cache-01", func() bool {
+		return strings.Contains(c.send("GET", "/host-keys", "", nil).main(), "cache-01")
+	})
 	started = c.page("/discovery").submit("/discovery", url.Values{"net": {"127.91.0.0/24"}, "other": {"1"}, "port": {}}, 303, "/discovery/"+anID)
 	started.follow().submit("/discovery/"+started.id()+"/cancel", nil, 303, "/discovery/"+started.id())
 	c.page("/discovery", e.port+" 2 1 Completed")

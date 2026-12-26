@@ -370,8 +370,12 @@ func scheduleValues(x core.Schedule) *Form {
 	default:
 		v.Set("cadence", "daily")
 	}
-	return NewForm(v)
+	return NewForm(v).Stored(v, scheduleShared)
 }
+
+var scheduleShared = []Shared{{Key: "name", Words: "the name"}, {Key: "what", Words: "what it scans"}, {Key: "tag", ID: "tags-err", Words: "the tags", Box: true}, {Key: "names", Words: "the machines"},
+	{Key: "cadence", Words: "how often it runs"}, {Key: "hours", Words: "the hours between two runs"}, {Key: "day", ID: "days-err", Words: "the days", Box: true}, {Key: "week", Words: "the week"}, {Key: "wday", Words: "the weekday"},
+	{Key: "mday", Words: "the day of the month"}, {Key: "time", Words: "the time"}, {Key: "until", Words: "the latest start"}, {Key: "zone", Words: "the time zone"}, {Key: "strict", Words: "the strict mode", Box: true}, {Key: "on", Words: "whether it is on", Box: true}}
 
 // clockTime reads "06:30" and "6:30".
 func clockTime(s string) (core.TimeOfDay, bool) {
@@ -600,10 +604,12 @@ func (s *Server) scheduleUpdate(w http.ResponseWriter, r *Request) error {
 // of what is in the form.
 func (s *Server) scheduleSave(w http.ResponseWriter, r *Request, form *Form, old *core.Schedule) error {
 	ctx, p, schedules := r.Context(), r.Principal, s.opts.Services.Schedules
-	in, err := s.scheduleInput(ctx, r, form, old)
 	if form.Lead = "The schedule was not created."; old != nil {
-		form.Lead = "The schedule was not changed."
+		if form.Lead = "The schedule was not changed."; !form.Rebase(scheduleValues(*old).Values, scheduleShared) {
+			return s.scheduleForm(w, r, http.StatusConflict, form, old)
+		}
 	}
+	in, err := s.scheduleInput(ctx, r, form, old)
 	if form.Is("do", "preview") {
 		if form.Refuse(err) {
 			form.Lead = "The next runs cannot be worked out."

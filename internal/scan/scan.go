@@ -175,7 +175,7 @@ type Options struct {
 	// openTransport and runProbes replace collect.Open and probe.Ask in this
 	// package's own tests.
 	openTransport func(target string, opts collect.OpenOptions) (collect.Transport, error)
-	runProbes     func(ctx context.Context, baseURL string, det *model.Detection, opts probe.Options) ([]model.Finding, error)
+	runProbes     func(ctx context.Context, baseURL string, det *model.Detection, opts probe.Options) (probe.Answer, error)
 }
 
 // Step is how far the scan of a target is. Until the first call the
