@@ -44,7 +44,6 @@ You can attach the machine to Ubuntu Pro and update it, move to a newer release,
 - `kernel.installed`, `kernel.live_patches` and `snaps` in the facts.
 - `kernel.installed[].source` in the facts: the source package of each installed kernel.
 - `provaset facts --without-values` leaves the values of settings out. The scripts for support use it.
-- `clock` in the state of the console, when the clock of the server does not fit what is stored.
 - The sentences in `incomplete` say "version data" where they said "row data".
 - A wrong kind of a false alarm in the API is refused with the list of the kinds that there are.
 - `containers` of a machine is `{"count": 0, "engines": []}` when a scan has looked and found none, and `null` when nobody looked.
