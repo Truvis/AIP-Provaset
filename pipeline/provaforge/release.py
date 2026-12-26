@@ -42,12 +42,14 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from . import config, platforms, schemas, signing, taxonomy, versions
 from .assemble import find_provaset, run_provaset
+from .bundles import attacks as attack_lists
 from .bundles import files as bundle_files
 from .bundles import report as bundle_report
 from .bundles.build import MANIFEST, MANIFEST_FORMAT, REPORT
 from .bundles.model import FIXED, SUBSCRIPTION, UNFIXED, FeedError
 from .feeds import BINARY
 from .intel import links as intel_links
+from .intel import notes as attack_notes
 from .signing import (
     DEV_KEY_PREFIX,
     INDEX_FILE,
@@ -83,7 +85,7 @@ MIN_ENGINE_12 = "0.3.0"
 # What a detection can ask for that engine 0.2.0 knows. Any other word needs 0.3.0.
 _OLD_FACTS = frozenset("unit listeners sshd nginx kv file sysctl proc product kernel kmod ini directives httpd xmlconf php jsonconf yamlconf".split())
 _OLD_FORMATS = frozenset("space equals samba grafana airflow redis postfix squid tomcat-server tomcat-web imagemagick activemq docker mongod".split())
-# The first engine that reads links to threat reports, schema version 1.3.
+# The first engine that reads links to threat reports and lists about attacks, schema version 1.3.
 MIN_ENGINE_13 = "0.4.0"
 MAX_SIGNATURE_BYTES = 16 * 1024
 # One release an hour for a hundred years stays below this. A higher number in
@@ -178,6 +180,8 @@ def bundle_path(entry: dict[str, Any]) -> str:
         return f"rows/{entry['distro']}-{entry['release']}.jsonl.gz"
     if entry["kind"] == intel_links.KIND:
         return f"{intel_links.DIRECTORY}/{entry['feed']}.json"
+    if entry["kind"] == attack_lists.KIND:
+        return attack_lists.path_of(entry["feed"])
     return f"meta/{entry['year']}.jsonl.gz" if entry["kind"] == "meta" else bundle_files.SIGNALS_PATH
 
 
@@ -339,6 +343,8 @@ def _take_bundles(
                 bundle_files.read_meta(directory, entry)
             elif entry["kind"] == "signals":
                 bundle_files.read_signals(directory, entry)
+            elif entry["kind"] == attack_lists.KIND:
+                attack_lists.read(directory, entry)
     except FeedError as exc:
         raise PipelineError(f"the bundles in {directory} cannot be used: {exc}") from None
     if again != text:
@@ -426,8 +432,8 @@ def _taken_back(content: Path) -> list[dict[str, Any]]:
 
 
 def _take_links(content: Path, previous: dict[str, Any], now: datetime) -> list[dict[str, Any]]:
-    """The entry for the links to threat reports, after every check of links.py. They never go back in time."""
-    entries = intel_links.index_entries(content, now)
+    """The entries for the links to threat reports and for our own claims about attacks, after every check of links.py and notes.py. They never go back in time."""
+    entries = intel_links.index_entries(content, now) + attack_notes.index_entries(content, now)
     for entry in entries:
         for old in previous["bundles"]:
             if old["path"] == entry["path"] and old["feed"] == entry["feed"] and parse_rfc3339(entry["feed_time"]) < parse_rfc3339(old["feed_time"]):
@@ -599,9 +605,9 @@ def release(
     in_use = feed_bundles(previous["bundles"])
     links = _take_links(content, previous, moment)
     for entry in links:
-        info(f"release: {entry['records']} links to threat reports in {entry['path']}, as of {entry['feed_time']}")
+        info(f"release: {entry['records']} {'claims about attacks' if entry['feed'] == attack_notes.FEED else 'links to threat reports'} in {entry['path']}, as of {entry['feed_time']}")
     if any(path.startswith(f"{intel_links.DIRECTORY}/") for path in drop_bundles or []):
-        raise PipelineError(f"--drop-bundle: the links to threat reports come from {content / intel_links.PATH}. Without that file they leave the index")
+        raise PipelineError(f"--drop-bundle: the links to threat reports come from {content / intel_links.PATH}, and our claims from {content / attack_notes.PATH}. Without that file they leave the index")
     unknown = [path for path in drop_bundles or [] if path not in {e["path"] for e in in_use}]
     if unknown:
         raise PipelineError(f"--drop-bundle: {', '.join(unknown)} is not in the index in use")
@@ -645,11 +651,12 @@ def release(
         bool(withdrawn) or any(_needs_new_engine(parse_json((content / e["path"]).read_bytes())) for e in entries)
         or any(bundle_files.format_of(where, e) != bundle_files.FORMAT for e in listed)
     )
-    least = MIN_ENGINE_13 if links else MIN_ENGINE_12 if newest else MIN_ENGINE_11 if extended else min_engine
+    about_attacks = bool(links) or any(e["kind"] == attack_lists.KIND for e in listed)
+    least = MIN_ENGINE_13 if about_attacks else MIN_ENGINE_12 if newest else MIN_ENGINE_11 if extended else min_engine
     if _engine(min_engine) < _engine(least):
         min_engine = least
     index = {
-        "schema_version": "1.3" if links else "1.2" if withdrawn else "1.1" if extended else "1.0",
+        "schema_version": "1.3" if about_attacks else "1.2" if withdrawn else "1.1" if extended else "1.0",
         "content_version": previous_version + 1,
         "generated_at": rfc3339(moment),
         "expires_at": rfc3339(moment + timedelta(days=expires_days)),
@@ -700,7 +707,8 @@ def release(
         "expires_at": index["expires_at"],
         "entries": len(entries),
         "bundles": len(listed),
-        "threat_report_links": sum(e["records"] for e in links),
+        "threat_report_links": sum(e["records"] for e in links if e["feed"] != attack_notes.FEED),
+        "attack_notes": sum(e["records"] for e in links if e["feed"] == attack_notes.FEED),
         "revoked": index["revoked"],
         "withdrawn": [e["id"] for e in withdrawn],
         "unrevoked": unrevoke,

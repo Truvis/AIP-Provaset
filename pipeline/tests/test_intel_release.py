@@ -10,7 +10,7 @@ from datetime import timedelta
 import pytest
 from conftest import NOW, fake_provaset
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from feedsite import RELEASES, Site, pages
+from feedsite import RELEASES, Site, few_are_enough, pages
 
 from provaforge import config, schemas
 from provaforge.bundles.build import build as build_bundles
@@ -129,10 +129,7 @@ def test_the_file_is_not_dropped_like_a_feed(content):
 
 
 def test_links_and_row_bundles_do_not_disturb_each_other(content, tmp_path, monkeypatch):
-    from provaforge.bundles import readers
-
-    for name in ("LEAST_DEBIAN", "LEAST_UBUNTU", "LEAST_REDHAT", "LEAST_ALPINE", "LEAST_KEV"):
-        monkeypatch.setattr(readers, name, 1)
+    few_are_enough(monkeypatch)
     release(content, key=DEV, now=NOW)  # the links are in use before the first bundle
     out = tmp_path / "bundles"
     made = build_bundles(out, downloads=Site(pages()).downloads(tmp_path / "downloads"), content=content, releases=RELEASES, now=NOW)

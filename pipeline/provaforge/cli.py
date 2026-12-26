@@ -105,7 +105,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--out", type=Path, default=Path("dist/bundles"), help="output directory, replaced as a whole (default: dist/bundles)")
     p.add_argument("--content", type=Path, default=Path("content"), help="directory of the release in use, to compare with and to keep bundles from (default: content)")
     p.add_argument("--downloads", type=Path, default=Path("work/feeds"), help="directory of the downloaded feed files (default: work/feeds)")
-    p.add_argument("--only", action="append", default=[], metavar="FEED", help="read this feed only and keep the bundles of the others: debian, ubuntu, redhat, alpine or kev, repeatable")
+    p.add_argument("--only", action="append", default=[], metavar="FEED", help="read this feed only and keep the bundles of the others: debian, ubuntu, redhat, alpine, kev, or the lists about attacks attack, ctid and vulnrichment, repeatable")
     p.add_argument("--meta-from", default="redhat,debian", metavar="FEEDS", help="feeds that titles and severities come from, the first one goes first; ubuntu is possible and makes the files share-alike (default: redhat,debian)")
     p.add_argument("--accept-move", action="append", default=[], metavar="GROUP", help="a group that may move by more than 10%%, for example rows/debian-12 or meta, repeatable; the report names it")
     p.add_argument("--jobs", type=int, default=2, help="processes that parse the archives (default: 2)")
@@ -120,6 +120,12 @@ def build_parser() -> argparse.ArgumentParser:
     group.add_argument("--check", action="store_true", help="only check the files in the content directory, read and write nothing else")
     p.add_argument("--pause", type=float, default=None, metavar="SECONDS", help="pause between two requests, at least 1 (default: 1)")
     p.add_argument("--accept-missing", action="store_true", help="go on although more than a tenth of the reports left the index")
+
+    p = sub.add_parser("attacks", help="our own claims about attacks: look for their words in the pages, and make content/intel/provaset.json (docs/INTEL.md section 6)")
+    p.add_argument("step", choices=("prove", "notes", "check"), help="prove: open the page of each claim that has no digest yet and look for its words. notes: write content/intel/provaset.json. check: only say what is ready and what waits")
+    p.add_argument("--content", type=Path, default=Path("content"), help="content directory (default: content)")
+    p.add_argument("--cache", type=Path, default=Path("work/attacks"), help="directory for the pages that were read (default: work/attacks)")
+    p.add_argument("--again", action="store_true", help="prove: look up every claim, also those that were proved before")
 
     p = sub.add_parser("release", help="rebuild and sign content/index.json")
     p.add_argument("--content", type=Path, default=Path("content"), help="content directory (default: content)")
@@ -279,6 +285,25 @@ def _dispatch(args: argparse.Namespace) -> int:
         _print(summary)
         # 1: the links are written, and the change report has something to look at first.
         return 1 if summary["trouble"] else 0
+
+    if args.command == "attacks":
+        from .intel import notes
+        from .util import utc_now
+
+        problems: list[str] = []
+        proved = 0
+        if args.step == "prove":
+            from .fetch import HttpFetcher
+            from .intel.prove import policy, prove
+
+            fetcher = HttpFetcher(policy(args.content), args.cache)
+            try:
+                proved, problems = prove(args.content, fetcher, utc_now(), again=args.again)
+            finally:
+                fetcher.close()
+        document, waiting = notes.write(args.content, utc_now()) if args.step == "notes" else notes.make(args.content, utc_now())
+        _print({"proved": proved, "problems": problems, "ready": [note["id"] for note in (document or {"notes": []})["notes"]], "waiting": waiting})
+        return 1 if problems else 0
 
     if args.command == "release":
         from .release import load_signing_key, release

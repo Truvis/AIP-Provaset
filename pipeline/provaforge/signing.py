@@ -58,7 +58,7 @@ MAX_VALID_DAYS = 90
 # How far the clock of the machine that built the index may be ahead.
 CLOCK_SKEW = timedelta(hours=1)
 DETECTION_ID_RE = re.compile(r"^[A-Z][A-Z0-9]{1,15}(-[A-Za-z0-9]{1,32}){1,4}$")
-BUNDLE_PATH_RE = re.compile(r"^(?:rows/[a-z0-9][a-z0-9._-]{0,31}-[A-Za-z0-9][A-Za-z0-9._-]{0,31}\.jsonl\.gz|meta/[0-9]{4}\.jsonl\.gz|signals\.json\.gz)$")
+BUNDLE_PATH_RE = re.compile(r"^(?:rows/[a-z0-9][a-z0-9._-]{0,31}-[A-Za-z0-9][A-Za-z0-9._-]{0,31}\.jsonl\.gz|meta/[0-9]{4}\.jsonl\.gz|signals\.json\.gz|attacks/[a-z0-9][a-z0-9._-]{0,63}\.jsonl\.gz)$")
 INTEL_FILE_RE = re.compile(r"^intel/[a-z0-9][a-z0-9._-]{0,63}\.json$")
 KEY_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
@@ -283,6 +283,11 @@ def _committed_keys(content: Path) -> list[dict[str, Any]]:
     return keys
 
 
+def _entries(document: dict[str, Any]) -> list[Any]:
+    """The links to threat reports, or our own claims about attacks."""
+    return document["notes"] if document["feed"] == "provaset" else document["links"]
+
+
 def _link_problems(entries: list[dict[str, Any]], index: dict[str, Any], content: Path) -> list[str]:
     """What is wrong with the links to threat reports: they have to be the reviewed files, all of them and unchanged."""
     problems: list[str] = []
@@ -299,12 +304,12 @@ def _link_problems(entries: list[dict[str, Any]], index: dict[str, Any], content
             problems.append(f"{name} is not the file in {content}")
             continue
         document = _parse(raw)
-        if entry["records"] != len(document["links"]) or any(document[key] != entry[key] for key in ("kind", "feed", "feed_time", "url", "licence")):
+        if entry["records"] != len(_entries(document)) or any(document[key] != entry[key] for key in ("kind", "feed", "feed_time", "url", "licence")):
             problems.append(f"the entry of {name} says something else than the file")
         if _time(entry["feed_time"]) > _time(index["generated_at"]):
             problems.append(f"{name} has data from {entry['feed_time']}, after the index was made")
     for path in sorted((content / "intel").glob("*.json")):
-        if f"intel/{path.name}" not in listed and _parse(path.read_bytes())["links"]:
+        if f"intel/{path.name}" not in listed and _entries(_parse(path.read_bytes())):
             problems.append(f"{path} holds links and is not in the index")
     return problems
 
@@ -317,7 +322,7 @@ def _bundle_problems(index: dict[str, Any], content: Path, key_id: str) -> list[
     if bundles and not key_id.startswith(DEV_KEY_PREFIX):
         problems.append(f"the index has {len(bundles)} row bundles, and those are signed with a key whose id starts with {DEV_KEY_PREFIX!r} only")
     for entry in bundles:
-        names = {"rows": f"rows/{entry.get('distro')}-{entry.get('release')}.jsonl.gz", "meta": f"meta/{entry.get('year')}.jsonl.gz", "signals": "signals.json.gz"}
+        names = {"rows": f"rows/{entry.get('distro')}-{entry.get('release')}.jsonl.gz", "meta": f"meta/{entry.get('year')}.jsonl.gz", "signals": "signals.json.gz", "attacks": f"attacks/{entry['feed']}.jsonl.gz"}
         if entry["path"] != names.get(entry["kind"]) or not BUNDLE_PATH_RE.match(entry["path"]):
             problems.append(f"bundle {entry['path']!r} has an unusable path")
             continue

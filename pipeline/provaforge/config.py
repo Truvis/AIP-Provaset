@@ -53,6 +53,12 @@ UBUNTU_OSV_ARCHIVE_URL = "https://security-metadata.canonical.com/osv/osv-all.ta
 REDHAT_VEX_BASE_URL = "https://security.access.redhat.com/data/csaf/v2/vex/"
 REDHAT_VEX_URL = REDHAT_VEX_BASE_URL + "{year}/{name}.json"
 
+# Lists about attacks, read by "provaforge bundle" too (bundles/attacks.py).
+VULNRICHMENT_URL = "https://codeload.github.com/cisagov/vulnrichment/zip/refs/heads/develop"
+ATTACK_STIX_URL = "https://raw.githubusercontent.com/mitre-attack/attack-stix-data/master/enterprise-attack/enterprise-attack.json"
+# The newest version of the mapping in December 2026. A new one has another address.
+KEV_MAPPING_URL = "https://ctid.mitre.org/mappings/data/kev/attack-16.1/kev-07.28.2025/enterprise/kev-07.28.2025_attack-16.1-enterprise.csv"
+
 ALPINE_REPOS = ("main", "community")
 DEFAULT_ALPINE_RELEASES = ("3.22", "3.23", "3.24", "3.25")
 # Long-term support releases in their standard support period. A release that
@@ -97,6 +103,10 @@ MAX_UBUNTU_ARCHIVE_BYTES = 512 * 1024 * 1024
 MAX_UBUNTU_UNPACKED_BYTES = 64 * 1024 * 1024 * 1024
 MAX_REDHAT_ARCHIVE_BYTES = 2 * 1024 * 1024 * 1024
 MAX_REDHAT_UNPACKED_BYTES = 128 * 1024 * 1024 * 1024
+MAX_VULNRICHMENT_BYTES = 2 * 1024 * 1024 * 1024  # 445 MB
+MAX_VULNRICHMENT_UNPACKED_BYTES = 16 * 1024 * 1024 * 1024  # 1.6 GB
+MAX_VULNRICHMENT_RECORD_BYTES = 64 * 1024 * 1024  # 10 MB for one record of Cisco
+MAX_ATTACK_STIX_BYTES = 256 * 1024 * 1024
 MAX_ARCHIVE_MEMBER_BYTES = 512 * 1024 * 1024
 MAX_ARCHIVE_MEMBERS = 2_000_000
 MAX_VEX_DOCUMENT_BYTES = 64 * 1024 * 1024
@@ -143,6 +153,8 @@ FEED_HOSTS = (
     "api.osv.dev",
     "security-metadata.canonical.com",
     "security.access.redhat.com",
+    "codeload.github.com",
+    "ctid.mitre.org",
 )
 
 # Advisory pages: (host, regular expression the path must match). The order is

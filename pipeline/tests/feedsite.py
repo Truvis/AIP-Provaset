@@ -7,6 +7,7 @@ import hashlib
 import io
 import json
 import tarfile
+import zipfile
 from pathlib import Path
 
 import httpx
@@ -24,6 +25,7 @@ UBUNTU = config.UBUNTU_OSV_ARCHIVE_URL
 REDHAT = config.REDHAT_VEX_BASE_URL + ARCHIVE
 LATEST = config.REDHAT_VEX_BASE_URL + "archive_latest.txt"
 KEV = config.KEV_URL
+ATTACK, MAPPING, VULNRICHMENT = config.ATTACK_STIX_URL, config.KEV_MAPPING_URL, config.VULNRICHMENT_URL
 OLD, NEW = "Sun, 20 Dec 2026 10:00:00 GMT", "Mon, 21 Dec 2026 10:00:00 GMT"
 
 
@@ -60,6 +62,37 @@ def redhat_files() -> dict[str, bytes]:
     return files
 
 
+def cve_record(cve: str, exploitation: str = "", *, published: str = "2024-07-01", issuer: tuple[str, ...] = (), cisa: tuple[str, ...] = (), state: str = "PUBLISHED") -> dict:
+    """A CVE record as the archive of Vulnrichment holds it. issuer and cisa are addresses with the tag "exploit"."""
+    tagged = lambda urls: [{"url": u, "tags": ["exploit", "third-party-advisory"]} for u in urls] + [{"url": "https://example.org/advisory", "tags": ["vendor-advisory"]}]
+    options = [{"Exploitation": exploitation}, {"Automatable": "no"}, {"Technical Impact": "total"}]
+    metrics = [{"other": {"type": "ssvc", "content": {"id": cve, "options": options, "role": "CISA Coordinator", "version": "2.0.3", "timestamp": "2024-07-02T13:18:34.695298Z"}}}] if exploitation else []
+    return {
+        "dataType": "CVE_RECORD", "cveMetadata": {"cveId": cve, "state": state, "datePublished": published + "T12:37:25.431Z"},
+        "containers": {"cna": {"references": tagged(issuer)}, "adp": [{"title": "CISA ADP Vulnrichment", "metrics": metrics, "references": tagged(cisa)}, {"title": "CVE Program Container", "references": tagged(())}]},
+    }
+
+
+def vulnrichment_files() -> dict[str, dict]:
+    return {
+        "CVE-2024-6387": cve_record("CVE-2024-6387", "poc", issuer=("https://www.exploit-db.com/exploits/52269", "https://www.tenable.com/plugins/1"), cisa=("https://github.com/example/poc",)),
+        "CVE-2026-111497": cve_record("CVE-2026-111497", "active", published="2026-11-01"),
+        "CVE-2022-30123": cve_record("CVE-2022-30123", "none", published="2022-12-05"),
+        "CVE-2021-0001": cve_record("CVE-2021-0001", "poc"),  # no row and no detection names it
+    }
+
+
+def zipped(records: dict[str, dict]) -> bytes:
+    """The archive as GitHub makes it: vulnrichment-develop/2024/6xxx/CVE-2024-6387.json."""
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("vulnrichment-develop/README.md", "not read")
+        for cve, record in records.items():
+            _, year, number = cve.split("-")
+            archive.writestr(f"vulnrichment-develop/{year}/{number[:-3] or 0}xxx/{cve}.json", json.dumps(record))
+    return out.getvalue()
+
+
 def alpine_secdb(release: str, repo: str) -> bytes:
     """The secdb file of a release. Edge has the entries of 3.25 under its own name."""
     if release != "edge":
@@ -91,12 +124,24 @@ def pages() -> dict[str, bytes]:
         LATEST: (ARCHIVE + "\n").encode(),
         REDHAT + ".sha256": f"{hashlib.sha256(redhat).hexdigest()}  {ARCHIVE}\n".encode(),
         KEV: (FEEDS / "kev.json").read_bytes(),
+        ATTACK: (FEEDS / "attack" / "enterprise-attack.json").read_bytes(),
+        MAPPING: (FEEDS / "attack" / "kev-mapping.csv").read_bytes(),
+        VULNRICHMENT: zipped(vulnrichment_files()),
     }
     for release in (*RELEASES["alpine"], "edge"):
         for repo in config.ALPINE_REPOS:
             out[alpine.address(config.ALPINE_SECDB_URL, release, repo)] = alpine_secdb(release, repo)
             out[alpine.address(config.ALPINE_INDEX_URL, release, repo)] = alpine_index(ALPINE_PACKAGES[release] if repo == "main" else {"cacti": ("1.2.31-r0", "cacti")})
     return out
+
+
+def few_are_enough(monkeypatch) -> None:
+    """The stand-in feeds are excerpts, so the limits for a feed that was cut off are lifted."""
+    from provaforge.bundles import attacks, readers
+
+    for name in ("LEAST_DEBIAN", "LEAST_UBUNTU", "LEAST_REDHAT", "LEAST_ALPINE", "LEAST_KEV"):
+        monkeypatch.setattr(readers, name, 1)
+    monkeypatch.setattr(attacks, "LEAST", dict.fromkeys(attacks.LEAST, 1))
 
 
 def stream(status: int, headers: dict[str, str], body: bytes) -> httpx.Response:

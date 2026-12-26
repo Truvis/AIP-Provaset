@@ -13,6 +13,8 @@ import io
 import lzma
 import multiprocessing
 import tarfile
+import zipfile
+import zlib
 from collections import deque
 from concurrent.futures import ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
@@ -119,6 +121,33 @@ def members(path: Path, max_unpacked: int, *, wanted: Callable[[str], bool]) -> 
         raise FeedError(f"{path.name} is damaged or cut off: {type(exc).__name__}: {exc}") from exc
     except (MemoryError, RecursionError) as exc:
         raise FeedError(f"{path.name} cannot be read with the memory of this machine: {type(exc).__name__}") from exc
+
+
+def zip_members(path: Path, max_unpacked: int, *, wanted: Callable[[str], bool], max_member: int) -> Iterator[tuple[str, bytes]]:
+    """(name, content) of the files of a zip whose name is wanted, in the order of the archive."""
+    path = Path(path)
+    left = max_unpacked
+    try:
+        with zipfile.ZipFile(path) as archive:
+            names = archive.infolist()
+            if len(names) > config.MAX_ARCHIVE_MEMBERS:
+                raise FeedError(f"{path.name} has more than {config.MAX_ARCHIVE_MEMBERS} members")
+            for member in names:
+                if member.is_dir() or not wanted(member.filename):
+                    continue
+                if member.flag_bits & 0x1:
+                    raise FeedError(f"{path.name}: {member.filename[:100]} is encrypted")
+                # The size in the directory of the zip is a claim. What comes out is counted.
+                with archive.open(member) as source:
+                    raw = source.read(max_member + 1)
+                if len(raw) > max_member:
+                    raise FeedError(f"{path.name}: {member.filename[:100]} has more than {max_member} bytes")
+                left -= len(raw)
+                if left < 0:
+                    raise FeedError(f"{path.name} unpacks to more than {max_unpacked} bytes")
+                yield member.filename, raw
+    except (zipfile.BadZipFile, zlib.error, EOFError, OSError, NotImplementedError, RuntimeError, ValueError) as exc:
+        raise FeedError(f"{path.name} is damaged or cut off: {type(exc).__name__}: {exc}") from exc
 
 
 def _batches(items: Iterator[tuple[str, bytes]]) -> Iterator[list[tuple[str, bytes]]]:

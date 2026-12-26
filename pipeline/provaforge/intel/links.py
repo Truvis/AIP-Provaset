@@ -12,7 +12,7 @@ from typing import Any
 
 from .. import config, schemas
 from ..util import PipelineError, parse_json, parse_rfc3339, pretty_json, sha256_hex
-from . import review
+from . import notes, review
 from .addresses import is_cited, is_proof, report_of
 from .rule import MAX_PROOFS
 
@@ -99,7 +99,7 @@ def index_entries(content: Path, now: datetime) -> list[dict[str, Any]]:
     directory = Path(content) / DIRECTORY
     if not directory.is_dir():
         return []
-    others = sorted(p.name for p in directory.iterdir() if p.name not in (FILE, review.REVIEW_FILE))
+    others = sorted(p.name for p in directory.iterdir() if p.name not in (FILE, review.REVIEW_FILE, Path(notes.PATH).name))
     if others:
         raise PipelineError(f"{directory} holds files that nobody knows: {', '.join(others)}")
     path = directory / FILE
