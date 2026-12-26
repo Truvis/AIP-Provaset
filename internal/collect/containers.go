@@ -184,9 +184,11 @@ func (f *finder) look() {
 				}
 			}
 		}
+		// The group of a target that is a container itself says nothing about the
+		// processes in it.
 		switch {
-		case len(list) > 0:
-		case engineOf(string(text)) != "":
+		case slices.ContainsFunc(list, func(x groupContainer) bool { return !f.own[x.key] }):
+		case len(list) == 0 && engineOf(string(text)) != "":
 			unsure[pid] = nil // an engine, or a container without a name of its own
 		default:
 			rest = append(rest, pid)
