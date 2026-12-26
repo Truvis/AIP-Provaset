@@ -381,6 +381,22 @@ func TestWebApplications(t *testing.T) {
 	sameLines(t, "offline", parts, "drupal 7.98 /var/www/html/intranet", "drupal 10.2.5 ~/shop/web", "drupal 7.32 /usr/share/drupal7 package: drupal7")
 }
 
+// The file of WordPress as it is in 4.9.8 and 7.1.4. The one that a package has brought belongs to it.
+func TestWordPress(t *testing.T) {
+	version := func(v string) string {
+		return "<?php\n/**\n * WordPress Version\n *\n * Contains version information for the current WordPress release.\n */\n\n/**\n * The WordPress version string.\n *\n * @global string $wp_version\n */\n$wp_version = '" + v + "';\n\n$wp_db_version = 60717;\n"
+	}
+	files := host(map[string]string{
+		"etc/nginx/nginx.conf":                      "http { server { listen 80; root /var/www/html; } server { listen 81; root /srv/blog; } }\n",
+		"var/www/html/wp-includes/version.php":      version("4.9.8"),
+		"var/www/html/news/wp-includes/version.php": version("7.1"),
+		"srv/blog/wp-includes/version.php":          version("7.2-alpha-61000"),
+	})
+	parts, unknown := programsOf(t, newRooted(t, files, nil), "wordpress")
+	sameLines(t, "parts", parts, "wordpress 4.9.8 /var/www/html", "wordpress 7.1 /var/www/html/news", "wordpress  /srv/blog why: version.php holds no version in the form that the engine knows")
+	sameLines(t, "unknown", unknown)
+}
+
 func TestSimpleHelpPatch(t *testing.T) {
 	run := func(log string) []string {
 		parts, _ := programsOf(t, newRooted(t, host(map[string]string{"opt/SimpleHelp/serverstart.sh": "", "opt/SimpleHelp/startup.log": log}), ps()), "simplehelp")

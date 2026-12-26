@@ -193,7 +193,8 @@ var mavenGroups = map[string]string{
 	"solr-core": "org.apache.solr", "flink-runtime": "org.apache.flink", "flink-dist": "org.apache.flink", "kylin-server-base": "org.apache.kylin", "spark-core": "org.apache.spark",
 	"rocketmq-broker": "org.apache.rocketmq", "rocketmq-namesrv": "org.apache.rocketmq", "hugegraph-core": "org.apache.hugegraph", "primefaces": "org.primefaces", "zk": "org.zkoss.zk",
 	"jasperreports": "net.sf.jasperreports", "richfaces-impl": "org.richfaces.framework", "richfaces-core-impl": "org.richfaces.core", "jboss-seam": "org.jboss.seam",
-	"xwiki-platform-legacy-oldcore": "org.xwiki.platform", "xwiki-platform-oldcore": "org.xwiki.platform",
+	"xwiki-platform-legacy-oldcore": "org.xwiki.platform", "xwiki-platform-oldcore": "org.xwiki.platform", "log4j-core": "org.apache.logging.log4j", "spring-beans": "org.springframework",
+	"shiro-core": "org.apache.shiro", "xstream": "com.thoughtworks.xstream", "activemq-client": "org.apache.activemq", "activemq-broker": "org.apache.activemq",
 }
 
 var jarNameRE = regexp.MustCompile(`^([A-Za-z][A-Za-z0-9_-]*?)(?:_2\.1[0-9])?(?:-([0-9][0-9A-Za-z._-]*?))?\.jar$`)

@@ -89,11 +89,61 @@ programs:
     flaws:
       2022-24816: {affected: [["0", 1.1.22]], from: ["the record", "https://osv.dev/vulnerability/CVE-2022-24816"]}
 
+  # --- found by the count already, but only as packages of a distribution. An application brings its own ---
+
+  - id: "org.apache.logging.log4j:log4j-core"
+    kind: maven
+    name: Apache Log4j 2
+    scheme: early2
+    flaws:
+      2021-44228: {affected: [[2.0-beta9, 2.3.1], ["2.4", 2.12.2], [2.13.0, 2.15.0]], unless: [{patch: "JndiLookup.class taken out of the jar", where: "unzip -l log4j-core-*.jar lists no org/apache/logging/log4j/core/lookup/JndiLookup.class (https://github.com/advisories/GHSA-7rjr-3q55-vv33)"}], from: ["https://osv.dev/vulnerability/CVE-2021-44228", "the record", "https://logging.apache.org/security.html"]}
+      2021-45046: {affected: [["0", 2.3.1], ["2.4", 2.12.3], [2.13.0, 2.16.0]], unless: [{patch: "JndiLookup.class taken out of the jar", where: "unzip -l log4j-core-*.jar lists no org/apache/logging/log4j/core/lookup/JndiLookup.class (https://github.com/advisories/GHSA-7rjr-3q55-vv33)"}], from: ["https://osv.dev/vulnerability/CVE-2021-45046", "the record", "https://logging.apache.org/security.html"]}
+
+  - id: "org.springframework:spring-beans"
+    kind: maven
+    name: Spring Framework
+    scheme: early2
+    flaws:
+      # The known attack needs Java 9 or later and Tomcat. The maker calls every older version affected and names no setting that ends it.
+      2022-22965: {affected: [["0", 5.2.20], ["5.3", 5.3.18]], from: ["https://osv.dev/vulnerability/CVE-2022-22965", "the record", "https://spring.io/security/cve-2022-22965"]}
+
+  - id: "org.apache.shiro:shiro-core"
+    kind: maven
+    name: Apache Shiro
+    scheme: early2
+    flaws:
+      2016-4437: {affected: [["0", 1.2.5]], from: ["https://osv.dev/vulnerability/CVE-2016-4437", "the record"]}
+
+  - id: "com.thoughtworks.xstream:xstream"
+    kind: maven
+    name: XStream
+    scheme: early2
+    flaws:
+      2021-39144: {affected: [["0", 1.4.18]], from: ["https://osv.dev/vulnerability/CVE-2021-39144", "the record", "https://x-stream.github.io/CVE-2021-39144.html"]}
+
+  - id: "org.apache.activemq:activemq-client"
+    kind: maven
+    name: Client of Apache ActiveMQ
+    scheme: early2
+    flaws:
+      2023-46604: {affected: [["0", 5.15.16], ["5.16", 5.16.7], ["5.17", 5.17.6], ["5.18", 5.18.3]], from: ["https://osv.dev/vulnerability/CVE-2023-46604", "the record", "https://activemq.apache.org/security-advisories.data/CVE-2023-46604-announcement.txt"]}
+
+  - id: "org.apache.activemq:activemq-broker"
+    kind: maven
+    name: Apache ActiveMQ
+    scheme: early2
+    flaws:
+      # The flaw is in the file server of the broker, and the advisory of GitHub names the jar of the client, which every application has that talks to one.
+      2016-3088: {affected: [["5.0", 5.14.0]], from: ["https://osv.dev/vulnerability/CVE-2016-3088", "the record", "https://activemq.apache.org/security-advisories.data/CVE-2016-3088-announcement.txt"]}
+      # The record says 5.19.4 and the advisory of GitHub 5.19.5.
+      2026-34197: {affected: [["0", 5.19.5], ["6.0", 6.2.3]], from: ["https://osv.dev/vulnerability/CVE-2026-34197", "the record"]}
+
   - id: "org.apache.solr:solr-core"
     kind: maven
     name: Apache Solr
     scheme: early2
     flaws:
+      2019-0193: {affected: [["0", 8.2.0]], from: ["https://osv.dev/vulnerability/CVE-2019-0193", "the record"]}
       2019-17558: {affected: [["5.0", 8.4.0]], from: ["https://osv.dev/vulnerability/CVE-2019-17558", "the record"]}
 
   - id: "org.apache.flink:flink-dist"
@@ -171,6 +221,7 @@ programs:
 
   # --- PyPI -----------------------------------------------------------------------------
 
+  - {id: starlette, kind: pypi, name: Kludex Starlette, scheme: early2, flaws: {2026-48710: {affected: [["0", 1.0.1]], from: ["the record", "https://osv.dev/vulnerability/CVE-2026-48710"]}}}
   - id: langflow
     kind: pypi
     name: Langflow
@@ -306,3 +357,6 @@ programs:
   - {id: typo3/cms-core, kind: composer, name: TYPO3 CMS, scheme: early2, flaws: {2026-125160: {affected: [["10.0", 10.4.63], ["11.0", 11.5.57], ["12.0", 12.4.52], ["13.0", 13.4.40], ["14.0", 14.3.12]], from: ["the record"]}}}
   - {id: topthink/framework, kind: composer, name: ThinkPHP, scheme: early2, flaws: {2019-9082: {affected: [["0", 3.2.4]], from: ["the record"]}}}
   - {id: mirasvit/module-cache-warmer, kind: composer, name: Mirasvit Full Page Cache Warmer, scheme: early2, flaws: {2026-45247: {affected: [["0", 1.11.12]], from: ["the record"]}}}
+  - {id: phpunit/phpunit, kind: composer, name: PHPUnit, scheme: early2, flaws: {2017-9841: {affected: [["0", 4.8.28], ["5.0", 5.6.3]], from: ["the record", "https://osv.dev/vulnerability/CVE-2017-9841"]}}}
+  - {id: phpmailer/phpmailer, kind: composer, name: PHPMailer, scheme: early2, flaws: {2016-10033: {affected: [["0", 5.2.18]], from: ["the record", "https://osv.dev/vulnerability/CVE-2016-10033"]}}}
+  - {id: adodb/adodb-php, kind: composer, name: ADOdb, scheme: early2, flaws: {2025-46337: {affected: [["0", 5.22.9]], from: ["the record", "https://osv.dev/vulnerability/CVE-2025-46337"]}}}

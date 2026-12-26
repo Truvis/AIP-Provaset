@@ -90,6 +90,7 @@ FILES: dict[str, Callable[[str], Files]] = {
         ("joomla-jce", "jce"), ("joomla-sp-page-builder", "sppagebuilder"), ("joomla-icagenda", "icagenda"), ("joomla-page-builder-ck", "pagebuilderck"), ("joomla-balbooa-forms", "baforms"))},
     **{name: _site(f"wp-content/plugins/{f}", "<?php\n/*\n * Plugin Name: x\n * Version: %\n */\n") for name, f in (
         ("wordpress-social-warfare", "social-warfare/social-warfare.php"), ("wordpress-duplicator", "duplicator/duplicator.php"), ("wordpress-file-manager", "wp-file-manager/file_folder_manager.php"))},
+    "wordpress": _site("wp-includes/version.php", "<?php\n$wp_version = '%';\n"),
     "roundcube": _site("program/include/iniset.php", "<?php\ndefine('RCMAIL_VERSION', '%');\n"),
     "glpi": _site("inc/define.php", "<?php\ndefine('GLPI_VERSION', '%');\n"),
     "owncloud": _site("version.php", "<?php\n$OC_VersionString = '%';\n$vendor = 'owncloud';\n"),
@@ -190,6 +191,7 @@ FORMS = {
     "centos-web-panel": r"[0-9]\.[0-9]\.[0-9]\.[0-9]{1,4}", "litespeed-cpanel-plugin": r"[0-9](?:\.[0-9]{1,2}){2,3}", "zimbra": r"[0-9]{1,2}\.[0-9]\.[0-9]{1,2}(?:-P[1-9][0-9]?)?",
     "jenkins": r"[12]\.[0-9]{1,4}(?:\.[1-9])?", "plex-media-server": r"[0-9]+(?:\.[0-9]+){3}", "webmin": r"[0-9]\.[0-9]{3}", "simplehelp": r"[4-9]\.[0-9]\.[0-9]{1,2}|6\.0-RC[0-9]",
     "google-chrome": r"[0-9]+(?:\.[0-9]+){3}", "omi": r"[0-9](?:\.[0-9]{1,2}){3}", "acronis-backup-cpanel": r"[0-9]\.[0-9]\.[0-9]\.[0-9]{2,4}", "joomla-jce": r"[0-9](?:\.[0-9]{1,2}){2,3}",
+    "wordpress": r"[4-7]\.[0-9](?:\.[1-9][0-9]?)?",
     "wordpress-file-manager": r"[0-9]\.[0-9]{1,2}(?:\.[0-9]{1,2})?", "collabora-code-server": r"[0-9]{2}\.[0-9]{1,2}\.[0-9]{3}", "solarwinds-web-help-desk": r"[0-9]{2}\.[0-9]\.[0-9]{1,2}|20[0-9]{2}\.[0-9]",
     "dotcms": r"[0-9]{1,2}\.[0-9]{1,2}(?:\.[0-9])?", **dict.fromkeys(("jenkins-script-security", "jenkins-workflow-cps"), r"[0-9]\.[0-9]{1,2}"),
     "tomcat": rf"{_THREE}|[0-9]+\.0\.0[.-]M[0-9]{{1,2}}", **{name: r"[0-9]{4,5}" for name in FILES if name.startswith("manageengine-")},

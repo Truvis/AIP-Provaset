@@ -315,6 +315,12 @@ var programTable = []programEntry{
 	joomlaExtension("joomla-icagenda", "iCagenda for Joomla", "icagenda"),
 	joomlaExtension("joomla-page-builder-ck", "Page Builder CK for Joomla", "pagebuilderck"),
 	joomlaExtension("joomla-balbooa-forms", "Balbooa Forms for Joomla", "baforms"),
+	{
+		// real: $wp_version in wp-includes/version.php of 4.9.8, 6.4.2 and 7.1.4:
+		// https://github.com/WordPress/WordPress/blob/6.4.2/wp-includes/version.php
+		name: "wordpress", title: "WordPress", web: true,
+		files: []versionFile{{file: "wp-includes/version.php", version: regexp.MustCompile(`(?m)^\$wp_version = '([0-9]{1,2}\.[0-9]{1,2}(?:\.[0-9]{1,3})?)';`), found: "version-file"}},
+	},
 	// real: the main files of social-warfare 3.5.2, duplicator 1.3.26 and wp-file-manager
 	// 8.0.7 on plugins.svn.wordpress.org. A plugin that is switched off counts: its files
 	// can still be called.

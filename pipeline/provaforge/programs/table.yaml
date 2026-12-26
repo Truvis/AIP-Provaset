@@ -141,6 +141,7 @@ programs:
       2015-5317: {affected: [["1.0", "1.638"], [1.0.0, 1.625.2]], from: ["https://www.jenkins.io/security/advisory/2015-11-11/", "the record"]}
       2017-1000353: {affected: [["1.0", "2.57"], [1.0.0, 2.46.2]], from: ["https://www.jenkins.io/security/advisory/2017-04-26/", "the record"]}
       2018-1000861: {affected: [["1.0", "2.154"], [1.0.0, 2.138.4]], from: ["https://www.jenkins.io/security/advisory/2018-12-05/", "the record"]}
+      2024-23897: {affected: [["1.606", "2.442"], [1.606.0, 2.426.3]], from: ["https://www.jenkins.io/security/advisory/2024-01-24/", "the record"]}
 
   - id: plex-media-server
     name: Plex Media Server
@@ -359,6 +360,16 @@ programs:
     flaws:
       2026-56291: {affected: [["0", 2.4.1]], from: ["the record", "the NVD"]}
 
+  - id: wordpress
+    name: WordPress
+    scheme: early2
+    flaws:
+      # Only the attacked ones. WordPress repairs each branch, and its pages about 7.1.2 and 7.1.4 name the release for every one.
+      2026-60137: {affected: [["6.8", 6.8.6], ["6.9", 6.9.5], ["7.0", 7.0.2]], from: ["the record", "https://wordpress.org/news/2026/07/wordpress-7-0-2-release/"]}
+      2026-63030: {affected: [["6.9", 6.9.5], ["7.0", 7.0.2]], from: ["the record", "https://wordpress.org/news/2026/07/wordpress-7-0-2-release/"]}
+      2026-87902: {affected: [["0", "4.7.37"], ["4.8", "4.8.32"], ["4.9", "4.9.33"], ["5.0", "5.0.29"], ["5.1", "5.1.26"], ["5.2", "5.2.28"], ["5.3", "5.3.25"], ["5.4", "5.4.23"], ["5.5", "5.5.22"], ["5.6", "5.6.21"], ["5.7", "5.7.19"], ["5.8", "5.8.17"], ["5.9", "5.9.18"], ["6.0", "6.0.16"], ["6.1", "6.1.14"], ["6.2", "6.2.13"], ["6.3", "6.3.12"], ["6.4", "6.4.12"], ["6.5", "6.5.12"], ["6.6", "6.6.9"], ["6.7", "6.7.9"], ["6.8", "6.8.10"], ["6.9", "6.9.9"], ["7.0", "7.0.6"], ["7.1", "7.1.2"]], from: ["the record", "https://wordpress.org/documentation/wordpress-version/version-7-1-2/"]}
+      2026-119977: {affected: [["4.7", "4.7.39"], ["4.8", "4.8.34"], ["4.9", "4.9.35"], ["5.0", "5.0.31"], ["5.1", "5.1.28"], ["5.2", "5.2.30"], ["5.3", "5.3.27"], ["5.4", "5.4.25"], ["5.5", "5.5.24"], ["5.6", "5.6.23"], ["5.7", "5.7.21"], ["5.8", "5.8.19"], ["5.9", "5.9.20"], ["6.0", "6.0.18"], ["6.1", "6.1.16"], ["6.2", "6.2.15"], ["6.3", "6.3.14"], ["6.4", "6.4.14"], ["6.5", "6.5.14"], ["6.6", "6.6.11"], ["6.7", "6.7.11"], ["6.8", "6.8.12"], ["6.9", "6.9.11"], ["7.0", "7.0.8"], ["7.1", "7.1.4"]], from: ["the record", "https://wordpress.org/documentation/wordpress-version/version-7-1-4/"]}
+
   - id: wordpress-social-warfare
     name: WordPress Social Warfare Plugin
     scheme: dotted
@@ -381,8 +392,19 @@ programs:
     name: Roundcube Webmail
     scheme: early2
     flaws:
+      # The sentences of the records name the repair of each line: "before 1.1.10, 1.2.x before 1.2.7, and 1.3.x before 1.3.3".
+      2017-16651: {affected: [["0", "1.1.10"], ["1.2", "1.2.7"], ["1.3", "1.3.3"]], from: ["the record", "https://roundcube.net/news/2017/11/08/security-updates-1.3.3-1.2.7-and-1.1.10"]}
       # "Before 1.4.4". The repair of the lines 1.2 and 1.3 stands in the notes of the maker.
       2020-12641: {affected: [["0", 1.2.10], ["1.3", 1.3.11], ["1.4", 1.4.4]], from: ["the record", "https://roundcube.net/news/2020/04/29/security-updates-1.4.4-1.3.11-and-1.2.10"]}
+      2020-13965: {affected: [["0", "1.3.12"], ["1.4", "1.4.5"]], from: ["the record", "https://roundcube.net/news/2020/06/02/security-updates-1.4.5-and-1.3.12"]}
+      2020-35730: {affected: [["0", "1.2.13"], ["1.3", "1.3.16"], ["1.4", "1.4.10"]], from: ["the record", "https://github.com/roundcube/roundcubemail/releases/tag/1.4.10"]}
+      2021-44026: {affected: [["0", "1.3.17"], ["1.4", "1.4.12"]], from: ["the record"]}
+      2023-43770: {affected: [["0", "1.4.14"], ["1.5", "1.5.4"], ["1.6", "1.6.3"]], from: ["the record", "https://roundcube.net/news/2023/09/15/security-update-1.6.3-released"]}
+      2023-5631: {affected: [["0", "1.4.15"], ["1.5", "1.5.5"], ["1.6", "1.6.4"]], from: ["the record", "https://roundcube.net/news/2023/10/16/security-update-1.6.4-released"]}
+      2024-37383: {affected: [["0", "1.5.7"], ["1.6", "1.6.7"]], from: ["the record", "https://github.com/roundcube/roundcubemail/releases/tag/1.6.7"]}
+      2024-42009: {affected: [["0", "1.5.8"], ["1.6", "1.6.8"]], from: ["the record", "https://roundcube.net/news/2024/08/04/security-updates-1.6.8-and-1.5.8"]}
+      2025-49113: {affected: [["0", "1.5.10"], ["1.6", "1.6.11"]], from: ["the record", "https://roundcube.net/news/2025/06/01/security-updates-1.6.11-and-1.5.10"]}
+      2025-68461: {affected: [["0", "1.5.12"], ["1.6", "1.6.12"]], from: ["the record", "https://roundcube.net/news/2025/12/13/security-updates-1.6.12-and-1.5.12"]}
 
   - id: glpi
     name: Teclib GLPI
