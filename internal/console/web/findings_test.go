@@ -265,9 +265,12 @@ func TestSelection(t *testing.T) {
 	v := visit(t, demo.Options{}, "j.hale")
 	x, y := findingID("CVE-2024-6387", "bastion-01"), findingID("CVE-2024-6387", "web-01")
 	other := findingID("CVE-2021-3156", "legacy-billing-01")
-	v.post("/findings/selection", url.Values{"do": {"accept"}, "finding": {x, y}}).has(t, 200, "Accept the risk of 2 findings?", "bastion-01", "web-01")
+	v.post("/findings/selection", url.Values{"do": {"accept"}, "finding": {x, y}}).has(t, 200, "Accept the risk of 2 findings", "Exposed", "bastion-01", "web-01")
 	// One reason cannot fit two flaws (decision U2).
-	v.post("/findings/selection", url.Values{"do": {"accept"}, "finding": {x, other}}).has(t, 200, "Choose one", "CVE-2021-3156").hasNot(t, "Write a reason")
+	v.post("/findings/selection", url.Values{"do": {"accept"}, "finding": {x, other}}).has(t, 200, "One reason has to fit all of them", "CVE-2021-3156").hasNot(t, "Until")
+	v.post("/findings/selection", url.Values{"do": {"again"}, "finding": {x, other}}).has(t, 200, "Check 2 machines again", "It checks everything on them")
+	v.post("/findings/selection", url.Values{"do": {"work"}, "finding": {x}}).has(t, 200, "Report 1 finding as installed", "Nobody can close a finding by hand.")
+	v.post("/findings/selection", url.Values{"do": {"due"}, "finding": {x, other}}).has(t, 200, "Change 2 findings", "What is in itExposed2", "1 of them is used in attacks", "Not offered here")
 	v.post("/findings/selection", url.Values{"do": {"owner"}}).has(t, 200, "Nothing is selected.")
 	v.post("/exceptions", url.Values{"do": {"accept"}, "finding": {x, y}, "why": {""}, "until": {""}}).has(t, 400, "The exception was not made. 2 fields need a look: the reason and the end date.")
 	v.post("/exceptions", url.Values{"do": {"accept"}, "finding": {x, y}, "why": {"The port is closed from outside."}, "until": {"2027-03-01"}}).has(t, 200, "Findings")
@@ -280,6 +283,7 @@ func TestSelection(t *testing.T) {
 	v.post("/findings/change", url.Values{"do": {"owner"}, "finding": {y, other}, "owner": {"Night shift"}}).has(t, 200, "2 findings belong to Night shift now.")
 	// All that match a filter.
 	v.get("/findings/selection?owner=Night+shift&state=open").has(t, 200, "Change all 1 findings")
+	v.get("/findings/selection?state=open").has(t, 200, "This is every finding. No filter is set.")
 	v.as("l.costa")
 	v.post("/findings/change", url.Values{"do": {"owner"}, "finding": {y}, "owner": {"x"}}).has(t, 403)
 }

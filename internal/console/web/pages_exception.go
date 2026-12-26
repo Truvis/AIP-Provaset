@@ -232,7 +232,7 @@ func (s *Server) exceptionCreate(w http.ResponseWriter, r *Request) error {
 			if err != nil {
 				return err
 			}
-			return s.confirm(w, r, http.StatusBadRequest, form, sel)
+			return s.confirmChosen(w, r, http.StatusBadRequest, form, sel)
 		}
 		return s.exceptionForm(w, r, http.StatusBadRequest, form)
 	}

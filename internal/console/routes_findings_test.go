@@ -99,7 +99,7 @@ func (w *tour) workOnFindings() {
 	}
 	c.call("PATCH", "/api/v1/findings", map[string]any{"owner": "Build"}, 400) // nothing is named: never "all"
 	both := url.Values{"finding": {id, alpine}, "do": {"owner"}}
-	c.page("/findings?group=machine").submit("/findings/selection", both, 200, "").has("Set the owner of 2 findings?", "They are on 2 machines").
+	c.page("/findings?group=machine").submit("/findings/selection", both, 200, "").has("Change 2 findings", "They are on 2 machines").
 		submit("/findings/change", url.Values{"owner": {"Platform"}}, 303, "/findings").follow("2 findings belong to Platform now")
 	both.Set("do", "due")
 	c.page("/findings").submit("/findings/selection", both, 200, "").submit("/findings/change", url.Values{"due": {"tomorrow"}}, 400, "").has("Give a date as year, month and day")

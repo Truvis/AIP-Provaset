@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"net/url"
@@ -19,15 +20,21 @@ import (
 // keepsSelection is the most ids that the way back carries in its address.
 const keepsSelection = 40
 
-// selectionPage is the data of pages/findings-confirm.html (some findings,
-// one action) and pages/findings-confirm-all.html (a whole filter).
+// selectionPage is the data of pages/findings-change.html: one page for some
+// findings and for everything that matches a filter.
 type selectionPage struct {
 	// Do is the action: again, owner, due, note, accept, alarm or work.
-	Do      string
-	Preview core.SelectionPreview
-	Title   string
-	Lead    string
-	Button  string
+	Do string
+	// Whole is set for a filter, One when the page is about one action that was
+	// chosen before. Else it offers the ones that need no reason.
+	Whole, One bool
+	Action     string // the address of the form
+	Now        time.Time
+	Counts     []Pair
+	Preview    core.SelectionPreview
+	Title      string
+	Lead       string
+	Button     string
 	// Happens are the consequences, one sentence each.
 	Happens []string
 	Form    *Form
@@ -48,7 +55,6 @@ type selectionPage struct {
 	// detections, which is not offered (decision U2).
 	Mixed []DetectionLink
 	// The page about a whole filter.
-	Counts   []Pair
 	NoFilter bool
 	Tokens   []Token
 	Choices  map[string]Choice
@@ -174,15 +180,6 @@ func (s *Server) findingSelection(w http.ResponseWriter, r *Request) error {
 	return s.confirmChosen(w, r, http.StatusOK, form, sel)
 }
 
-// confirmChosen shows the page for one action when it is known, and the one
-// that offers all of them for a whole filter.
-func (s *Server) confirmChosen(w http.ResponseWriter, r *Request, status int, form *Form, sel core.FindingSelection) error {
-	if sel.Filter != nil && (form.Get("do") == "" || form.Has("all")) {
-		return s.confirmAll(w, r, status, form, sel)
-	}
-	return s.confirm(w, r, status, form, sel)
-}
-
 // findingSelectAll is the same page for everything that matches a filter. It
 // has an address, because a link leads to it.
 func (s *Server) findingSelectAll(w http.ResponseWriter, r *Request) error {
@@ -190,91 +187,178 @@ func (s *Server) findingSelectAll(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
-	return s.confirmAll(w, r, http.StatusOK, NewForm(url.Values{"query": {q.encoded().Encode()}, "list": {q.url.Encode()}}), core.FindingSelection{Filter: &q.filter})
+	return s.confirmChosen(w, r, http.StatusOK, NewForm(url.Values{"query": {q.encoded().Encode()}, "list": {q.url.Encode()}}), core.FindingSelection{Filter: &q.filter})
 }
 
-// confirm shows the page for chosen findings and one action.
-func (s *Server) confirm(w http.ResponseWriter, r *Request, status int, form *Form, sel core.FindingSelection) error {
+// shownOfSelection is how many of the chosen findings the page lists.
+const shownOfSelection = 25
+
+// confirmChosen shows what a selection has in it beside what can be done.
+func (s *Server) confirmChosen(w http.ResponseWriter, r *Request, status int, form *Form, sel core.FindingSelection) error {
 	ctx, findings := r.Context(), s.opts.Services.Findings
 	preview, err := findings.Preview(ctx, r.Principal, sel)
 	if err != nil {
 		return err
 	}
-	list, err := findings.Selected(ctx, r.Principal, sel, core.Page{Limit: core.DefaultPageSize})
-	if err != nil {
-		return err
-	}
-	page := selectionPage{Do: form.Get("do"), Preview: preview, Form: form, IDs: sel.IDs, List: form.Get("list"), From: form.Get("from")}
+	page := selectionPage{Do: cmp.Or(form.Get("do"), "owner"), Preview: preview, Form: form, IDs: sel.IDs, List: form.Get("list"), From: form.Get("from"), Whole: sel.Filter != nil, Now: r.Now, Action: "/findings/change"}
 	if sel.Filter != nil {
 		page.Filter = core.EncodeFindingFilter(*sel.Filter).Encode()
 	}
 	page.Back, page.BackText = findingsBack(form, sel.IDs)
-	if preview.Open == 0 {
+	if preview.Open == 0 && r.Method != http.MethodGet {
 		return s.Done(w, r, page.Back, Flash{Stop: true, Lead: "Nothing can be done with these findings.", Text: "They are closed, or they are gone. Open the list again."})
 	}
-	for _, f := range list.Items {
+	list, err := findings.Selected(ctx, r.Principal, sel, core.Page{Limit: core.MaxPageSize})
+	if err != nil {
+		return err
+	}
+	for i, f := range list.Items {
+		if i == shownOfSelection {
+			break
+		}
 		row := findingRow{Finding: f, Now: r.Now, Href: "/findings/" + f.ID, Due: newDue(r.Now, f), System: f.DetectionID}
 		h := newHost(f.Machine.Name, row.Href)
 		row.Name = &h
 		page.Rows = append(page.Rows, row)
 	}
-	page.More = preview.Findings - len(list.Items)
-	n := count(preview.Findings, "finding", "findings")
-	page.Lead = known(preview)
+	page.More = preview.Findings - len(page.Rows)
+	if page.Counts, err = s.countsOf(ctx, r, sel, list); err != nil {
+		return err
+	}
 	form.Name("why", "reason", "the reason")
 	form.Name("until", "expires_at", "the end date")
 	form.Name("own", "owner", "the owner")
 	form.Name("dd", "due_at", "the due date")
 	form.Name("nt", "note", "the note")
+	n, m := count(preview.Findings, "finding", "findings"), count(preview.Machines, "machine", "machines")
+	page.Lead = known(preview)
+	page.Title, page.Button = "Change "+n, "Change "+n
+	if page.Whole {
+		if err := s.wholeFilter(ctx, r, form, &page); err != nil {
+			return err
+		}
+	}
 	switch page.Do {
 	case "accept", "alarm":
+		page.One, page.Action = true, "/exceptions"
 		if preview.Detections > 1 {
 			for _, g := range countDetections(list.Items) {
 				page.Mixed = append(page.Mixed, g)
 			}
 			page.Title = "One reason has to fit all of them"
-			page.Lead = n + " of " + count(preview.Detections, "detection", "detections") + " are chosen. An exception is about one detection, because its reason has to be true for every finding under it."
-			return s.Render(w, r, status, "findings-confirm", page.Title, page)
+			page.Lead = n + " of " + count(preview.Detections, "flaw", "flaws") + " are chosen. An exception is about one flaw, because its reason has to be true for every finding under it."
+			break
 		}
 		page.Fields = exceptionTerms(form, r.Now)
-		if page.Title, page.Button = "Accept the risk of "+n+"?", "Accept the risk of "+n; page.Do == "alarm" {
-			page.Title, page.Button = "Mark "+n+" as a false alarm?", "Mark "+n+" as a false alarm"
+		if page.Title, page.Button = "Accept the risk of "+n, "Accept the risk of "+n; page.Do == "alarm" {
+			page.Title, page.Button = "Mark "+n+" as a false alarm", "Mark "+n+" as a false alarm"
 			page.Happens = []string{"They leave the open list and are counted as false alarms, apart from accepted risks. Nothing is hidden.", "Each one comes back when the date is reached, when its verdict gets worse or when the detection changes.", "Your name and the reason are kept in the history and in the report on accepted risks."}
 		} else {
 			page.Happens = []string{"They leave the open list and are counted as accepted. Nothing is hidden.", "Each one comes back when the date is reached, when its verdict gets worse or when its priority rises.", "Your name and the reason are kept in the history and in the report on accepted risks."}
 		}
-	case "owner":
-		page.Title, page.Button = "Set the owner of "+n+"?", "Set the owner of "+n
-		page.Happens = []string{ownedNow(preview.Owned), "Later findings of these machines keep the owner of the machine.", "The change is in the history of each finding, with your name."}
+	case "work":
+		page.One = true
+		page.Title, page.Button = "Report "+n+" as installed", "Report "+n+" as installed"
+		page.Happens = []string{"They stay open until a scan has read the fixed version. Nobody can close a finding by hand.", "When the next scan still finds the flaw, the finding goes back to \"in progress\", and the history says so."}
+	case "again":
+		page.One, page.Action = true, "/findings/check"
+		page.Title, page.Button = "Check "+m+" again", "Check "+m+" again"
+		page.Lead = plural(preview.Findings, "The chosen finding is on it.", "The %s chosen findings are on them.")
+		page.Happens = []string{"A scan of these machines starts now, also outside of their scan hours. It checks everything on them, not only these findings.", "Nothing on the machines is changed. The findings show before and after when it is done."}
+	case "owner", "due", "note":
 		owner, err := s.ownerField(ctx, r, form)
 		if err != nil {
 			return err
 		}
-		page.Fields = []Field{owner}
-	case "due":
-		page.Title, page.Button = "Set the due date of "+n+"?", "Set the due date of "+n
-		page.Happens = []string{"The date replaces the one that the due date rule has set. A later change of the rule leaves it alone.", "A due date never closes anything. It only says what is late."}
-		page.Fields = []Field{dueField(form, r.Now)}
-	case "note":
-		page.Title, page.Button = "Add a note to "+n+"?", "Add the note to "+n
-		page.Happens = []string{"It is added to the notes that are there.", "Everybody who can open the console can read it."}
-		page.Fields = []Field{noteField(form)}
-	case "work":
-		page.Title, page.Button = "Report "+n+" as fixed?", "Report "+n+" as fixed"
-		page.Happens = []string{"They stay open until a scan has read the fixed version. Nobody can close a finding by hand.", "When the next scan still finds the flaw, the finding goes back to \"in progress\", and the history says so."}
-	case "again":
-		m := count(preview.Machines, "machine", "machines")
-		page.Title, page.Button = "Check "+m+" again?", "Check "+m+" again"
-		page.Lead = plural(preview.Findings, "The chosen finding is on it.", "The %s chosen findings are on them.")
-		page.Happens = []string{"A scan of these machines is queued now, also outside of their scan hours. It checks everything on them, not only these findings.", "Nothing on the machines is changed. The findings show before and after when it is done."}
+		owner.Hint = ownedNow(preview.Owned) + " Empty means the owner of the machine."
+		due := dueField(form, r.Now)
+		due.Hint = "It replaces the dates that the rule has set. Empty means the date of the rule."
+		page.ByField = map[string]Field{"owner": owner, "due": due, "note": noteField(form)}
+		page.Choices = map[string]Choice{
+			"owner": form.Choice("do", "owner", "Set the owner", "A team or a person. New findings of these machines keep the owner of the machine", true),
+			"due":   form.Choice("do", "due", "Set the due date", "One date for all of them. It never closes anything, it only says what is late", false),
+			"note":  form.Choice("do", "note", "Add a note", "Added to the note of each of them. Everybody who can open the console can read it", false),
+			"work":  form.Choice("do", "work", "Report as installed", "They wait for a check and stay open until a scan has read the fixed version", false),
+			"again": form.Choice("do", "again", "Check the "+m+" again", "A scan of these machines starts now, also outside the hours of a schedule", false),
+		}
+		page.Happens = []string{"Every change stands in the history of the finding with your name.", "In the time line it is one entry.", "Nothing here closes a finding. Only a scan does."}
 	default:
 		return core.Invalidf("do", "Choose what to do with the findings.")
 	}
-	title := page.Title
-	if status != http.StatusOK {
-		title = "Error: " + title
+	return s.Render(w, r, status, "findings-change", titleOf(form, page.Title), page)
+}
+
+// countsOf divides a selection by verdict. Everything that is chosen one by one
+// is counted from the list, as long as the list is complete.
+func (s *Server) countsOf(ctx context.Context, r *Request, sel core.FindingSelection, list core.List[core.Finding]) ([]Pair, error) {
+	shownAs, statuses := map[model.Verdict]int{}, map[core.FindingState]int{}
+	var first time.Time
+	for _, f := range list.Items {
+		if f.Status == core.FindingOpen && !f.DueAt.IsZero() && (first.IsZero() || f.DueAt.Before(first)) {
+			first = f.DueAt
+		}
+		if sel.Filter == nil {
+			if f.Status == core.FindingOpen {
+				shownAs[f.Shown()]++
+			} else {
+				statuses[f.Status]++
+			}
+		}
 	}
-	return s.Render(w, r, status, "findings-confirm", strings.TrimSuffix(title, "?"), page)
+	if sel.Filter != nil {
+		counts, err := s.opts.Services.Findings.Count(ctx, r.Principal, *sel.Filter)
+		if err != nil {
+			return nil, err
+		}
+		for _, c := range counts {
+			if c.Status == core.FindingOpen {
+				shownAs[c.Verdict] += c.N
+			} else {
+				statuses[c.Status] += c.N
+			}
+		}
+	}
+	var out []Pair
+	if sel.Filter != nil || list.Next == "" {
+		for _, v := range core.ShownVerdicts() {
+			if shownAs[v] > 0 {
+				out = append(out, Pair{Name: verdictWords[v], Text: num(shownAs[v])})
+			}
+		}
+		for _, x := range core.FindingStates()[1:] {
+			if statuses[x] > 0 {
+				out = append(out, Pair{Name: core.StatusLabel(x), Text: num(statuses[x])})
+			}
+		}
+	}
+	if d := dueAt(r.Now, first, false); d.Date != "" && list.Next == "" {
+		text := d.Date
+		if d.Late != "" {
+			text += ", " + d.Late
+		}
+		out = append(out, Pair{Name: "Earliest date", Text: text, Late: d.Late != ""})
+	}
+	return out, nil
+}
+
+// wholeFilter says what is special about everything that matches a filter.
+func (s *Server) wholeFilter(ctx context.Context, r *Request, form *Form, page *selectionPage) error {
+	state, err := s.opts.Services.Dashboard.State(ctx, r.Principal)
+	if err != nil {
+		return err
+	}
+	page.Machines = state.Machines
+	page.Title = "Change all " + num(page.Preview.Findings) + " findings that match the filter"
+	page.Lead = "They are on " + num(page.Preview.Machines) + " of " + count(state.Machines, "machine", "machines") + ". The list was read " + moment(r.Now, r.Now) + " UTC. Findings that a scan adds before you press the button are changed too."
+	listed, err := url.ParseQuery(form.Get("list"))
+	if err != nil {
+		listed = url.Values{}
+	}
+	if q, err := readFindingQuery(listed); err == nil {
+		page.Tokens = s.findingTokens(ctx, r, q)
+		page.NoFilter = !slices.ContainsFunc(page.Tokens, func(t Token) bool { return !strings.HasPrefix(t.Text, "State: ") }) && slices.Contains(q.filter.States, core.FindingOpen) && !form.Values.Has("group") && page.From == ""
+	}
+	return nil
 }
 
 // known says what a selection holds that asks for attention.
@@ -342,83 +426,6 @@ func noteField(form *Form) Field {
 	return form.Field(Field{ID: "nt", Name: "note", Label: "Note", Type: "area", Rows: 2, MaxLength: core.MaxNotes})
 }
 
-// confirmAll shows the page for everything that matches a filter.
-func (s *Server) confirmAll(w http.ResponseWriter, r *Request, status int, form *Form, sel core.FindingSelection) error {
-	ctx, findings, p := r.Context(), s.opts.Services.Findings, r.Principal
-	preview, err := findings.Preview(ctx, p, sel)
-	if err != nil {
-		return err
-	}
-	counts, err := findings.Count(ctx, p, *sel.Filter)
-	if err != nil {
-		return err
-	}
-	state, err := s.opts.Services.Dashboard.State(ctx, p)
-	if err != nil {
-		return err
-	}
-	page := selectionPage{Preview: preview, Form: form, Filter: form.Get("query"), List: form.Get("list"), From: form.Get("from"), Machines: state.Machines, Do: form.Get("do")}
-	page.Back, page.BackText = findingsBack(form, nil)
-	n, m := count(preview.Findings, "finding", "findings"), count(preview.Machines, "machine", "machines")
-	page.Title = "Change all " + num(preview.Findings) + " findings that match the filter"
-	page.Lead = "They are on " + num(preview.Machines) + " of " + count(state.Machines, "machine", "machines") + ". The list was read " + moment(r.Now, r.Now) + " UTC. Findings that a scan adds before you press the button are changed too."
-	page.Button = "Change " + n
-	shownAs, statuses := map[model.Verdict]int{}, map[core.FindingState]int{}
-	for _, c := range counts {
-		if c.Status == core.FindingOpen {
-			shownAs[c.Verdict] += c.N
-		} else {
-			statuses[c.Status] += c.N
-		}
-	}
-	for _, v := range core.ShownVerdicts() {
-		if shownAs[v] > 0 || v != core.ExposedByVersion {
-			page.Counts = append(page.Counts, Pair{Name: strings.TrimSuffix(core.VerdictLabel(v), " (banner only)"), Text: num(shownAs[v])})
-		}
-	}
-	for _, x := range core.FindingStates()[1:] {
-		if statuses[x] > 0 {
-			page.Counts = append(page.Counts, Pair{Name: core.StatusLabel(x), Text: num(statuses[x])})
-		}
-	}
-	listed, err := url.ParseQuery(form.Get("list"))
-	if err != nil {
-		listed = url.Values{}
-	}
-	if q, err := readFindingQuery(listed); err == nil {
-		page.Tokens = s.findingTokens(ctx, r, q)
-		// Open and accepted ones are what a list shows without a filter.
-		page.NoFilter = len(page.Tokens) == 0 || len(page.Tokens) == 1 && len(q.filter.States) == 2 &&
-			slices.Contains(q.filter.States, core.FindingOpen) && slices.Contains(q.filter.States, core.FindingAccepted)
-	}
-	if page.NoFilter {
-		page.Lead = strings.Replace(page.Lead, ". The list", ", open or with an accepted risk. The list", 1)
-	}
-	form.Name("own", "owner", "the owner")
-	form.Name("dd", "due_at", "the due date")
-	form.Name("nt", "note", "the note")
-	owner, err := s.ownerField(ctx, r, form)
-	if err != nil {
-		return err
-	}
-	owner.Hint = plural(preview.Owned, "1 of these findings has an owner now. It is replaced.", "%s of these findings have an owner now. It is replaced.")
-	due := dueField(form, r.Now)
-	due.Hint = "Replaces the dates that the due date rule set. Empty means the date of the rule."
-	page.ByField = map[string]Field{"owner": owner, "due": due, "note": noteField(form)}
-	page.Choices = map[string]Choice{
-		"owner": form.Choice("do", "owner", "Set the owner", "A team or a person. Future findings of these machines keep the owner of the machine.", true),
-		"due":   form.Choice("do", "due", "Set the due date", "One date for all of them.", false),
-		"note":  form.Choice("do", "note", "Add a note", "Added to the notes that are there.", false),
-		"work":  form.Choice("do", "work", "Report them as fixed", "They stay open until a scan has read the fixed version.", false),
-		"again": form.Choice("do", "again", "Check the "+m+" again", "Queues a scan of these machines now, also outside their scan hours.", false),
-	}
-	title := "Change many findings"
-	if status != http.StatusOK {
-		title = "Error: " + title
-	}
-	return s.Render(w, r, status, "findings-confirm-all", title, page)
-}
-
 // findingsChange does what the page before has announced: owner, target date,
 // note or work state. "again" goes to the scan.
 func (s *Server) findingsChange(w http.ResponseWriter, r *Request) error {
@@ -465,7 +472,7 @@ func (s *Server) findingsChange(w http.ResponseWriter, r *Request) error {
 		v := core.WorkReportedFixed
 		change.State = &v
 		said = func(n string) string {
-			return n + " are reported as fixed. They stay open until a scan has read the fixed version."
+			return n + " are reported as installed. They stay open until a scan has read the fixed version."
 		}
 	default:
 		return core.Invalidf("do", "Choose what to do with the findings.")
