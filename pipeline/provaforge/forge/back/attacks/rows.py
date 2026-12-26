@@ -127,12 +127,24 @@ class Published:
                 first[key] = min(known, day) if known and day else known or day
         return [(home, version, day) for (home, version), day in sorted(first.items())]
 
+    def day(self, distro: str, source: str, version: str, release: str) -> str | None:
+        """The day on which a build was published. For Debian a file of its own for each version ("dates" fetches them)."""
+        if distro == "ubuntu":
+            return next((d for home, v, d in self.ubuntu(source) if v == version and home == release), None)
+        entries = [e for some in ((self._read(day_file(source, version)) or {}).get("fileinfo") or {}).values() for e in some if e["name"].endswith(".dsc")]
+        first = min((e["first_seen"] for e in entries), default=None)
+        return f"{first[:4]}-{first[4:6]}-{first[6:8]}" if first else None
+
     def _read(self, name: str) -> Any:
         path = self.cache / name if self.cache else None
         return json.loads(path.read_text(encoding="utf-8")) if path and path.is_file() else None
 
     def has(self, distro: str, source: str) -> bool:
         return bool(self.cache and (self.cache / (f"snapshot-{source}.json" if distro == "debian" else f"launchpad-{source}-0.json")).is_file())
+
+
+def day_file(source: str, version: str) -> str:
+    return f"day-{source}-{re.sub(r'[^0-9A-Za-z.+~-]', '_', version)}.json"
 
 
 def has_it_upstream(know: Knowledge, version: str) -> bool:
@@ -175,12 +187,12 @@ def lacks_the_fix(rows: list[dict[str, Any]], know: Knowledge, distro: str, sour
 
 def too_early(rows: list[dict[str, Any]], know: Knowledge, lists: Published) -> list[str]:
     """Rows whose fixed version was published before the flaw was known. No build of that day has the fix, so the row
-    ends too early and calls affected builds clean. Only Launchpad gives the day, so only rows of Ubuntu are seen."""
+    ends too early and calls affected builds clean. Red Hat and Alpine publish no such days."""
     out = []
     for row in own_rows(rows):
-        if row["distro"] != "ubuntu" or not know.disclosed or row["package_kind"] != "source":
+        if row["distro"] not in ("ubuntu", "debian") or not know.disclosed or row["package_kind"] != "source":
             continue
-        day = next((d for home, version, d in lists.ubuntu(row["package"]) if version == row["fixed"] and home == row["release"]), None)
+        day = lists.day(row["distro"], row["package"], row["fixed"], row["release"])
         if day and day < know.disclosed and row["fixed"] not in know.fine and not has_it_upstream(know, row["fixed"]):
             out.append(f"{row['id']} ends at {row['fixed']}, which was published on {day}, before the flaw was known on {know.disclosed}.")
     return out

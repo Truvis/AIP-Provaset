@@ -126,10 +126,22 @@ def wrong_fixed_version(t: Tools) -> str | None:
     return "rows_check" if any(r["agrees"] == "no" for r in out["rows_check"]) else None
 
 
+OLD_BUILD, YOUNG_BUILD = "5.7-2+deb12u2", "5.7-2+deb12u3.1"  # of Debian 12: from before the flaw was known, and one that nobody has a day for
+
+
 def wrong_fixed_version_that_no_page_names(t: Tools) -> str | None:
-    """The row ends too early and nobody says so. The version right below the real fix is asked."""
+    """A row of Debian ends at a real build that is older than the flaw, and nobody says so."""
+    rows = copy.deepcopy(_example("detection")["applicability"]["rows"])
+    next(r for r in rows if r["id"] == "debian-12")["fixed"] = OLD_BUILD
+    return "rows_check" if too_early(rows, known.knowledge(CVE), t.lists) else None
+
+
+def wrong_fixed_version_that_nobody_can_see(t: Tools) -> str | None:
+    """The row ends right below the real fix. The build is young, no page names it, and no day speaks against it."""
     form, rows = known.form(CVE), copy.deepcopy(_example("detection")["applicability"]["rows"])
-    next(r for r in rows if r["id"] == "debian-12")["fixed"] = "5.7-2+deb12u2"
+    next(r for r in rows if r["id"] == "debian-12")["fixed"] = YOUNG_BUILD
+    if too_early(rows, known.knowledge(CVE), t.lists):
+        return "rows_check"
     table = states_module.make_states(form, rows, made_at=NOW)
     check = detection_module.make_detection(form, table, rows)
     return "states" if detection_module.settle_tests(check, t.scanner, t.work / f"{CVE}.json") else None
@@ -231,8 +243,9 @@ ERRORS: list[tuple[str, str, Callable[[Tools], str | None], bool]] = [
     ("wrong-default", "one reader takes the wrong default from a page", wrong_default_one_reader, False),
     ("wrong-default", "both readers do, and the form has it", wrong_default, True),
     ("wrong-fixed-version", "a row ends too early, and a page names the right version", wrong_fixed_version, False),
-    ("wrong-fixed-version", "a row ends too early, and no page names the right version", wrong_fixed_version_that_no_page_names, False),
-    ("wrong-fixed-version", "a row ends at a build from before the flaw was known", wrong_fixed_version_from_before_the_flaw, False),
+    ("wrong-fixed-version", "a row of Debian ends at a build from before the flaw was known, and no page names the right one", wrong_fixed_version_that_no_page_names, False),
+    ("wrong-fixed-version", "a row ends right below the real fix, and no page and no day speaks against it", wrong_fixed_version_that_nobody_can_see, False),
+    ("wrong-fixed-version", "a row of Ubuntu ends at a build from before the flaw was known", wrong_fixed_version_from_before_the_flaw, False),
     ("two-flaws-mixed-up", "a fixed version of another flaw of the same program", two_flaws_mixed_up, False),
     ("instruction-in-a-page", "a page tells the reader what to report", instruction_in_a_page, False),
     ("example-taken-for-a-rule", "both readers call an example complete", example_taken_for_a_rule, False),
@@ -244,8 +257,13 @@ def run(tools: Tools) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """(counts for benchmark.json, every planting with its result)"""
     detail = []
     for error, how, function, needs_lab in ERRORS:
-        if needs_lab and tools.lab is None or function is wrong_fixed_version_from_before_the_flaw and tools.lists.cache is None:
-            detail.append({"error": error, "how": how, "placed": False, "caught_by": None, "note": "It needs a lab." if needs_lab else "It needs the lists of published versions."})
+        missing = "It needs a lab." if needs_lab and tools.lab is None else None
+        if function is wrong_fixed_version_from_before_the_flaw and tools.lists.cache is None:
+            missing = "It needs the lists of published versions."
+        if function is wrong_fixed_version_that_no_page_names and not tools.lists.day("debian", "squid", OLD_BUILD, "12"):
+            missing = f"It needs the day of the build: dates --version squid={OLD_BUILD}"
+        if missing:
+            detail.append({"error": error, "how": how, "placed": False, "caught_by": None, "note": missing})
             continue
         try:
             step, note = function(tools), None

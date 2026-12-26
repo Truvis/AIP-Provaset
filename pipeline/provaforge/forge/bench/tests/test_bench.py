@@ -99,7 +99,7 @@ def test_planted_errors_are_noticed(tmp_path):
     counts, detail = planted.run(planted.Tools(scanner(), work=tmp_path))
     missed = [d["how"] for d in detail if d["placed"] and not d["caught_by"]]
     # Nobody can see from inside that a feed ends too early. It stands here so that an improvement is noticed.
-    assert missed == ["a row ends too early, and no page names the right version"]
+    assert missed == ["a row ends right below the real fix, and no page and no day speaks against it"]
     assert {c["error"] for c in counts} == set(contracts.schema("benchmark")["properties"]["planted"]["items"]["properties"]["error"]["enum"])
 
 
@@ -139,3 +139,14 @@ def test_a_finished_flaw_is_not_run_again_unless_something_changed(tmp_path, mon
     assert ask()[0] == first[0] and ask()[1]["score"] == first[1]["score"] and len(calls) == 1
     ask(rows[:1])
     assert len(calls) == 2
+
+
+def test_a_day_from_before_the_flaw_speaks_against_a_row(tmp_path):
+    from provaforge.forge.back.attacks.rows import Knowledge, Published, day_file, too_early
+
+    seen = {"fileinfo": {"a": [{"name": "exampled_5.7-2+deb12u2.dsc", "first_seen": "20240309T190546Z"}, {"name": "exampled_5.7.orig.tar.xz", "first_seen": "20221004T144933Z"}]}}
+    (tmp_path / day_file("exampled", "5.7-2+deb12u2")).write_text(__import__("json").dumps(seen))
+    rows, lists = [row("12", "5.7-2+deb12u2")], Published(tmp_path)
+    assert "2024-03-09" in too_early(rows, Knowledge(disclosed="2025-10-17"), lists)[0]
+    assert too_early(rows, Knowledge(disclosed="2024-03-09"), lists) == [] and too_early(rows, Knowledge(), lists) == []
+    assert too_early(rows, Knowledge(disclosed="2025-10-17", fine=("5.7-2+deb12u2",)), lists) == []
