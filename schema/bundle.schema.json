@@ -22,7 +22,7 @@
       "required": ["kind", "schema_version", "distro", "release", "ecosystem", "package_kind", "feed", "feed_time", "url", "licence"],
       "properties": {
         "kind": {"const": "rows"},
-        "schema_version": {"description": "1.1 for a file whose lines say which versions the release has published.", "enum": ["1.0", "1.1"]},
+        "schema_version": {"description": "1.1 for a file whose lines say which versions the release has published, 1.2 when a line has subscribers as well.", "enum": ["1.0", "1.1", "1.2"]},
         "published": {"description": "What the lists published hold: all versions from the first one in the list to the last, or the latest ones, which are in the archive now, for Debian with the one that the release came out with.", "enum": ["all", "latest"]},
         "distro": {"$ref": "index.schema.json#/$defs/distro"},
         "release": {"$ref": "index.schema.json#/$defs/release"},
@@ -34,7 +34,7 @@
         "licence": {"type": "string", "minLength": 1, "maxLength": 200},
         "subscription": {"description": "The paid service that fixed_subscription refers to.", "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9 ._()-]{0,62}[A-Za-z0-9)]$"}
       },
-      "if": {"properties": {"schema_version": {"const": "1.1"}}},
+      "if": {"properties": {"schema_version": {"enum": ["1.1", "1.2"]}}},
       "then": {"required": ["published"]},
       "else": {"properties": {"published": false}}
     },
@@ -47,9 +47,10 @@
         "package": {"$ref": "#/$defs/package"},
         "module": {"$ref": "index.schema.json#/$defs/module"},
         "package_kind": {"description": "Only in a file about source packages: the line is about the binary package with this name, because the feed does not say what it was built from.", "const": "binary"},
-        "published": {"description": "Versions of the source package that the release has published. Only in a file of version 1.1.", "$ref": "#/$defs/versions"},
+        "published": {"description": "Versions of the source package that the release has published. Not in a file of version 1.0.", "$ref": "#/$defs/versions"},
         "fixed": {"$ref": "#/$defs/by_version"},
         "fixed_subscription": {"$ref": "#/$defs/by_version"},
+        "subscribers": {"description": "The version with the fix for subscribers, for ids of fixed: everybody got it in another version. Only in a file of version 1.2.", "$ref": "#/$defs/by_version"},
         "unfixed": {"$ref": "#/$defs/cves"},
         "not_affected": {"$ref": "#/$defs/cves"},
         "undetermined": {"description": "The feed names the package and gives no answer: it has not decided yet, or its fixed version cannot be read.", "$ref": "#/$defs/cves"},

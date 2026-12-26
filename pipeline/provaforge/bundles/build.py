@@ -239,10 +239,34 @@ class Builder:
 
         self._rows_feed(DEBIAN, read)
 
+    def _ubuntu_vex(self, state: FeedState, cve: str) -> dict[str, Any] | None:
+        """The VEX document of a CVE. Without it the scanner says that nobody knows, so one that is missing stops nothing."""
+        url = config.UBUNTU_VEX_URL.format(year=cve[:4], id=f"CVE-{cve}")
+        try:
+            stored = self.downloads.get(url, config.MAX_VEX_DOCUMENT_BYTES)
+            state.files.append({"url": stored.url, "size": stored.size, "sha256": stored.sha256})
+            document = parse_json(self.downloads.path(stored).read_bytes())
+        except (FeedError, OSError, ValueError) as exc:
+            warn(f"ubuntu: no VEX document for CVE-{cve}: {exc}")
+            return None
+        return document if isinstance(document, dict) else None
+
+    def _rows_in_use(self, state: FeedState) -> dict[str, ReleaseRows]:
+        out = {}
+        for entry in self.previous.of_feed(state.feed) if self.previous else []:
+            try:
+                out[entry["release"]] = files.read_rows(self.previous.directory, entry)  # type: ignore[union-attr]
+            except FeedError as exc:
+                warn(f"ubuntu: {exc}")
+        return out
+
     def ubuntu(self) -> None:
         def read(state: FeedState) -> FeedData:
             stored = self._get(state, config.UBUNTU_OSV_ARCHIVE_URL, config.MAX_UBUNTU_ARCHIVE_BYTES)
-            return readers.read_ubuntu(self.downloads.path(stored), self.releases[UBUNTU], known=published.load(UBUNTU), jobs=self.jobs, with_meta=meta.UBUNTU in self.meta_from)
+            return readers.read_ubuntu(
+                self.downloads.path(stored), self.releases[UBUNTU], known=published.load(UBUNTU), jobs=self.jobs, with_meta=meta.UBUNTU in self.meta_from,
+                vex=lambda cve: self._ubuntu_vex(state, cve), before=self._rows_in_use(state),
+            )
 
         self._rows_feed(UBUNTU, read)
 
