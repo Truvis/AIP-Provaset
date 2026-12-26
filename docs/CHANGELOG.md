@@ -22,7 +22,7 @@ You can attach the machine to Ubuntu Pro and update it, move to a newer release,
 - **On machines with OpenSSH 9.8 or later** the settings of nginx, Apache and Tomcat are read, which were "unknown" before because of the login of the scan itself.
 - **A kernel from Debian's backports that waits for a restart:** the finding says that the restart ends it.
 
-**Windows over SSH, for the first time.** A scanner on Linux reads a Windows machine over the network. One script prepares the machine, checks it and takes everything back ([WINDOWS_SSH.md](WINDOWS_SSH.md)). On the command line: `ssh+windows://provaset@ADDRESS`, or `scripts/scan-ssh.sh --windows ADDRESS`. In the console: "Windows, over SSH" in the first step of "Add a machine". It has never run on a real Windows.
+**Windows over SSH, for the first time.** A scanner on Linux reads a Windows machine over the network. One script prepares the machine, checks it and takes everything back ([WINDOWS_SSH.md](WINDOWS_SSH.md)). On the command line: `ssh+windows://provaset@ADDRESS`, or `scripts/scan-ssh.sh --windows ADDRESS`. In the console: "Windows, over SSH" in the first step of "Add a machine". It has never run on a real Windows. When you tried the script of an earlier build: take that set-up back with its own `-Undo`, and set the machine up again with the new one. The scanner does not take the answers of the old one.
 
 **The console:**
 

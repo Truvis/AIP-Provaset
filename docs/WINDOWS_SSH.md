@@ -49,7 +49,7 @@ It removes the account, the key, the task, the rule of the firewall, and the SSH
 | You see | What to do |
 | --- | --- |
 | "Windows has to restart" | Nothing is broken. Restart, and paste the last line of step 4 again |
-| `STOPPED` and `Reason:` | Send us both lines. When it does not say "Nothing was changed", run `-Undo` |
+| `STOPPED`, `Reason:` and `Where:` | Send us these lines. When it does not say "Nothing was changed", run `-Undo` |
 | A line with `BAD` | Send us the line, and run `-Undo`. A line with `?` is a note |
 | "does not lie where only administrators can change it" | Do the first line of step 4 again |
 | Red text and no line of ours | Something protects the machine. Leave it on, and send us its name |

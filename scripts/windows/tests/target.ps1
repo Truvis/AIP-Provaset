@@ -24,7 +24,7 @@ $Fine = @{ Key = $Key; From = $From; Yes = $true }
 function New-Machine {
     # A Windows 11 without an SSH server
     return @{
-        admin = $true; shell = @('FullLanguage', $false, 5, $false); me = 'erika.mustermann'; myself = $Script; local = @('192.0.2.50', 'fe80::5', '127.0.0.1', '::1'); wall = 'on'; links = @(); maker = 'S-1-5-32-544'; policy = 'Undefined'; build = '26300'; product = 1
+        admin = $true; shell = @('FullLanguage', $false, 5, $false); me = 'erika.mustermann'; myself = $Script; local = @('192.0.2.50', 'fe80::5', '127.0.0.1', '::1'); wall = 'on'; links = @(); maker = 'S-1-5-32-544'; newer = ''; policy = 'Undefined'; build = '26300'; product = 1
         service = $null; capability = 'NotPresent'; source = 'ok'; hates_block = $false; active = ''; other_server = $false; registry = @{}
         # C:\ and C:\ProgramData let everybody make folders, and C:\ gives everybody the right to change what is made there:
         # www.stigviewer.com, V-253274
@@ -93,7 +93,7 @@ function Get-Effective {
 }
 
 $Custom = "Port 2222`nPasswordAuthentication no`n# K$([char]0xFC)che`nAuthorizedKeysFile .ssh/authorized_keys`nSubsystem sftp sftp-server.exe`n  match user backup`n    PasswordAuthentication yes`n    PermitTTY no`nMatch Group administrators`n    AuthorizedKeysFile __PROGRAMDATA__/ssh/administrators_authorized_keys"
-$Server2025 = "AuthorizedKeysFile .ssh/authorized_keys`r`nAllowGroups administrators `"openssh users`"`r`nSubsystem sftp sftp-server.exe`r`nMatch Group administrators`r`n       AuthorizedKeysFile __PROGRAMDATA__/ssh/administrators_authorized_keys`r`n"
+$Server2025 = $NewerConfig
 $Makers = [ordered]@{
     'a new Windows 11'                 = { New-Machine }
     'a server that others use'         = { Set-Server (New-Machine) $Custom 'Auto' $true }
@@ -299,6 +299,9 @@ if (Test-Part 'trouble') {
     $m = New-Machine; $m.reading = 'fails'
     $r = Invoke-Script $m $Fine
     Check ($r.Code -eq 2 -and $r.Text -match 'BAD .*There are no facts: the reading failed with the word ManagementException') 'the task cannot read the facts: that is said'
+    # What stops the script by surprise is told with its place, and the folder of the script is not.
+    $m = New-Machine; $r = Invoke-Script $m $Fine -FailAt 9
+    Check ($r.Code -eq 2 -and $r.Text -match '(?m)^Where: [\w-]+ \d+, .*Install-Pvt \d+, <ScriptBlock> \d+' -and $r.Text -notmatch 'Where: .*(/|\\)') 'an error that nobody expected names its place in the script'
     $m = New-Machine; $m.reading = 'hangs'
     $r = Invoke-Script $m $Fine
     Check ($r.Code -eq 2 -and $r.Text -match 'still runs' -and $global:Waited -eq 300) 'the task takes long: five minutes, and then a sentence'
@@ -308,6 +311,13 @@ if (Test-Part 'trouble') {
     Check ($r.Code -eq 0) 'a folder of the server that is there and empty is fine'
     $r = Invoke-Script $m @{ Undo = $true; Yes = $true }
     Check ($r.Code -eq 0 -and (Get-Picture $m) -ceq $before) 'the folder that was there stays, and what the server made in it goes'
+    foreach ($when in 'when it comes', 'when it starts') {
+        $m = New-Machine; $m.newer = $when; $before = Get-Picture $m
+        $r = Invoke-Script $m $Fine
+        Check ($r.Code -eq 0 -and $r.Text -notmatch 'BAD' -and "$($m.groups['OpenSSH Users'].members)" -eq $m.users.provaset.sid) "Windows brings the group for SSH $when`: the scan account gets into it"
+        $r = Invoke-Script $m @{ Undo = $true; Yes = $true }; $left = "$($m.groups['OpenSSH Users'].members)"; $m.groups.Remove('OpenSSH Users')
+        Check ($r.Code -eq 0 -and $left -eq '' -and $r.Text -match 'the group "OpenSSH Users", if Windows brought it' -and (Get-Picture $m) -ceq $before) "Windows brings the group for SSH $when`: -Undo"
+    }
     $m = New-Machine; $m.maker = 'S-1-5-21-1111111111-2222222222-3333333333-1001'; $before = Get-Picture $m
     $r = Invoke-Script $m $Fine
     Check ($r.Code -eq 0 -and (Test-Safe $m 'C:\Program Files\Provaset') -and (Test-Safe $m 'C:\ProgramData\ssh')) 'new files belong to the person who makes them: the script gives them to the administrators'
@@ -558,6 +568,11 @@ if (Test-Part 'others') {
             if ($r.Code) { $r.Text }
         }
     }
+
+    $m = Set-Server (New-Machine) $Custom 'Auto' $true; [void](Invoke-Script $m $Fine); $global:M = $m; $copy = 'C:\Program Files\Provaset\sshd_config.before'
+    Set-Played $copy ([Text.Encoding]::ASCII.GetBytes("AllowUsers mallory`r`n")); $m.acl[$copy].owner = $Mallory; Set-Played $config ([byte[]]@())
+    $r = Invoke-Script $m @{ Undo = $true; Yes = $true }
+    Check ($r.Code -eq 0 -and (Get-Text $config) -ceq '' -and -not $m.files.ContainsKey("$config.before-provaset")) 'a copy of the settings that others could have written is never used'
 
     # What an older version, or a repair of the disk, could have left of the settings
     foreach ($kind in 'empty', 'zeros', 'missing') {

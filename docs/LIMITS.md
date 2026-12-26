@@ -23,10 +23,16 @@ What this prototype does not do, and what must be true before anyone relies on i
 Limits of Windows over SSH (`docs/WINDOWS_SSH.md`, `docs/SECURITY.md` section 2.10):
 
 - **Nothing of it has run on a real Windows.** The set-up ran against a played machine, and its settings and programs ran behind the SSH server of OpenSSH with PowerShell 7 on Linux. The version that Windows brings is another one.
-- **The facts are up to four hours old.** An update that was installed since then is not seen, and one that was taken back neither. The report says when the machine wrote them. Older than 26 hours counts as not checked.
+- **The facts are up to four hours old.** An update that was installed since then is not seen, and one that was taken back neither. The report says when the machine wrote them. When the last reading failed, or more than one is missing, the report says that. Older than nine hours counts as not checked for a server, and older than 26 hours for a computer, because it may have slept.
 - **Windows 10 1809, Windows Server 2019 and later.** No domain controller, and no machine where only signed scripts may run or where Smart App Control is on: the set-up refuses them, and a recorded file is the way. Nobody has thought Windows Home through.
 - **What the machine says about itself is believed.** The document is tied to the machine and to the question, and not to the truth.
 - **A hardened machine can refuse the login.** Some companies take the right to sign in over the network from all local accounts. The set-up does not see that beforehand.
+- **The set-up cannot tell who needs an SSH server.** It goes by signs: does it run, does it start with Windows, are its settings those that Windows brings, is there a list of keys of administrators. Keys in the folder of a person are not looked for. The list before the question says what it takes the server for.
+- **The settings are tried for the addresses that the scanner may have.** Of a network behind `-From` the first and the last address are tried and not the ones between. Later changes of the settings are seen by `-Check` only.
+- **The firewall is asked whether it is on, and not what else it lets in.** Another rule for the port, or one for the program of the SSH server, is not named.
+- **After `-Undo` the settings of an SSH server that was there before are the same byte for byte, and the file is another one.** Its rights stay (Microsoft promises that for the list of rights). Its owner is then the group of the administrators.
+- **A thief of the key can log in many times at once** from the address of the scanner. Each login starts one PowerShell and takes memory.
+- **A script that lies where others can change it stops itself, but only as long as nobody has changed it.** So the first comparison of the hash is the one that counts.
 
 Limits of the rule for Windows, which holds for a recorded file and for a document over SSH alike (`docs/PLATFORMS.md` section 2.5):
 

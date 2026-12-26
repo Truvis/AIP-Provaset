@@ -171,6 +171,7 @@ function Invoke-PvtProgram {
 
 # --- services and the SSH server -------------------------------------------------------------
 $DefaultConfig = "# settings of the server`r`nAuthorizedKeysFile`t.ssh/authorized_keys`r`nSubsystem`tsftp`tsftp-server.exe`r`n`r`nMatch Group administrators`r`n       AuthorizedKeysFile __PROGRAMDATA__/ssh/administrators_authorized_keys`r`n"
+$NewerConfig = "AuthorizedKeysFile .ssh/authorized_keys`r`nAllowGroups administrators `"openssh users`"`r`nSubsystem sftp sftp-server.exe`r`nMatch Group administrators`r`n       AuthorizedKeysFile __PROGRAMDATA__/ssh/administrators_authorized_keys`r`n"
 function Set-Played { param([string]$Path, [byte[]]$Bytes) $global:M.files[$Path] = [Convert]::ToBase64String($Bytes); if (-not $global:M.acl.ContainsKey($Path)) { $global:M.acl[$Path] = New-Acl $false } }
 function Get-CimInstance {
     [CmdletBinding()] param([string]$ClassName, [string]$Filter, [string[]]$Property)
@@ -184,6 +185,7 @@ function Get-CimInstance {
 }
 function Remove-CimInstance { [CmdletBinding()] param([Parameter(ValueFromPipeline)]$InputObject) process { if ($InputObject) { Use-Change 'delete the profile'; if ($global:M.profile_in_use) { throw 'in use' }; $global:M.profiles = @($global:M.profiles | Where-Object { $_ -ne $InputObject.Sid }) } } }
 function Start-Played {
+    if ($global:M.newer -eq 'when it starts' -and -not $global:M.groups.ContainsKey('OpenSSH Users')) { $global:M.groups['OpenSSH Users'] = @{ sid = 'S-1-5-32-585'; members = @() } }
     # What the server does when Windows starts it: wmain_sshd.c of github.com/PowerShell/openssh-portable
     $ssh = 'C:\ProgramData\ssh'
     foreach ($f in $ssh, "$ssh\logs") { if (-not $global:M.folders.ContainsKey($f)) { $global:M.folders[$f] = $true; $global:M.acl[$f] = New-Acl $true $(if ($f -eq $ssh) { $Admins + , @('Allow', 'S-1-5-11', 1179817) } else { $Admins }) } }
@@ -211,7 +213,9 @@ function Add-WindowsCapability {
     $global:M.capability = 'Installed'
     $global:M.service = @{ path = 'C:\Windows\System32\OpenSSH\sshd.exe'; start = 'Manual'; state = 'Stopped' }
     $global:M.rules['OpenSSH-Server-In-TCP'] = @{ enabled = 'True'; port = 22; from = @('Any') }
-    Set-Played 'C:\Windows\System32\OpenSSH\sshd_config_default' ([Text.Encoding]::ASCII.GetBytes($DefaultConfig))
+    # Newer Windows brings a group with the server, and settings that let only this group and the administrators in
+    Set-Played 'C:\Windows\System32\OpenSSH\sshd_config_default' ([Text.Encoding]::ASCII.GetBytes($(if ($global:M.newer) { $NewerConfig } else { $DefaultConfig })))
+    if ($global:M.newer -eq 'when it comes') { $global:M.groups['OpenSSH Users'] = @{ sid = 'S-1-5-32-585'; members = @() } }
     if ($global:During) { & $global:During }
     return [pscustomobject]@{ Online = $true; RestartNeeded = $false }
 }

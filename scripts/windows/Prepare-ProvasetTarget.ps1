@@ -2087,6 +2087,18 @@ function Get-PvtUsersGroup {
     return ([string]$g[0].Name).ToLowerInvariant()
 }
 
+function Join-PvtGroup {
+    # Puts the scan account into the group of those who may use the SSH server, and returns the name of the group. Newer
+    # Windows brings the group with the server, so this is asked again after the server has come and has started.
+    param([string]$Sid)
+    $group = Get-PvtUsersGroup
+    if ($group) {
+        $id = @(Get-LocalGroup -ErrorAction Stop | Where-Object { $_.Name -eq $group })[0].SID
+        if (@(Get-PvtGroups $Sid) -notcontains [string]$id) { Add-LocalGroupMember -SID $id -Member $PvtUser -ErrorAction Stop }
+    }
+    return $group
+}
+
 # --- the rights to sign in ----------------------------------------------------------------
 
 function Read-PvtDenied {
@@ -2400,7 +2412,7 @@ function Install-PvtServer {
 function Set-PvtServer {
     # The one step that touches something that others may use. The new settings are tried in a file of their own, and
     # the old ones come back when the server does not start with them.
-    param([string]$UsersGroup, [string[]]$Addresses, [bool]$InUse, [bool]$KeepOut)
+    param([string]$Sid, [string[]]$Addresses, [bool]$InUse, [bool]$KeepOut)
     $service = Get-PvtService
     $config = Get-PvtPlace 'config'
     # Windows may have needed 20 minutes to install the server. So this is looked at again, right before the server reads it.
@@ -2414,6 +2426,7 @@ function Set-PvtServer {
         Start-Service -Name sshd -ErrorAction Stop
         if (-not (Wait-PvtService)) { Stop-Pvt 'The SSH server of Windows does not start. The event log "OpenSSH/Operational" says why.' }
     }
+    $group = Join-PvtGroup $Sid
     $old = Get-PvtBytes $config
     if ($null -eq $old) { Stop-Pvt "The SSH server has no settings: $config is missing." }
     $copy = Get-PvtPlace 'copy'
@@ -2425,7 +2438,7 @@ function Set-PvtServer {
     $trial = (Get-PvtPlace 'programs') + '\sshd_config.new'
     Set-PvtBytes -Path $trial -Bytes $new
     try {
-        $faults = @(Find-PvtFaults -Sshd $service.Program -File $trial -Addresses $Addresses -UsersGroup $UsersGroup)
+        $faults = @(Find-PvtFaults -Sshd $service.Program -File $trial -Addresses $Addresses -UsersGroup $group)
         if ($faults.Count -gt 0) { Stop-Pvt ('The settings of the SSH server do not go together with the scan account. They stay as they are. ' + [string]::Join(' ', $faults)) }
         if ($InUse) {
             # For everybody else nothing may change, from here and from the scanner
@@ -2562,10 +2575,7 @@ function Install-Pvt {
     }
     if ([string]$notes.account -cne $account.Sid) { $notes.account = $account.Sid; Save-PvtNotes $notes }
     if (-not $account.Enabled) { Stop-Pvt "The account '$PvtUser' is switched off. Somebody did that, so this script does not switch it on. -Undo removes it." }
-    if ($group) {
-        $id = @(Get-LocalGroup -ErrorAction Stop | Where-Object { $_.Name -eq $group })[0].SID
-        if (@(Get-PvtGroups $account.Sid) -notcontains [string]$id) { Add-LocalGroupMember -SID $id -Member $PvtUser -ErrorAction Stop }
-    }
+    [void](Join-PvtGroup $account.Sid)
     $script:PvtDeniedWell = Set-PvtDenied -Sid $account.Sid -Denied $true
     if (-not $script:PvtDeniedWell) { Write-Pvt '  Windows did not take the ban on signing in at the screen. Nobody knows the password, so nobody can do it all the same.' }
 
@@ -2582,7 +2592,7 @@ function Install-Pvt {
     Remove-PvtFile $keys
     Set-PvtBytes -Path $keys -Bytes ([System.Text.Encoding]::ASCII.GetBytes('restrict,from="' + [string]::Join(',', $addresses) + '" ' + $line + " provaset-scanner`n"))
     Grant-PvtRights -Path $keys
-    Set-PvtServer -UsersGroup $group -Addresses $addresses -InUse $state.InUse -KeepOut $keepOut
+    Set-PvtServer -Sid $account.Sid -Addresses $addresses -InUse $state.InUse -KeepOut $keepOut
 
     Step-Pvt "Making the task '$PvtTaskFolder$PvtTask'"
     $data = Get-PvtPlace 'data'
@@ -2694,8 +2704,9 @@ function Set-PvtOldServer {
     param($Service, $Notes)
     $config = Get-PvtPlace 'config'
     $copy = Get-PvtBytes (Get-PvtPlace 'copy')
-    # Without a file from before there is nothing to compare with
+    # Without a file from before there is nothing to compare with. And a copy that others could have written is none.
     if ($null -ne $Notes -and -not $Notes.config) { $copy = $null }
+    elseif ($null -ne $copy -and ((Test-PvtOthers (Get-PvtPlace 'programs')) -or (Test-PvtOthers (Get-PvtPlace 'copy')))) { $copy = $null }
     $old = Get-PvtBytes $config
     $new = $null
     if (Test-PvtEmpty $old) { if ($null -ne $copy) { $new = $copy; $old = $null } }
@@ -2819,6 +2830,8 @@ function Uninstall-Pvt {
             if ($null -ne $service) {
                 $again = [bool](Remove-WindowsCapability -Online -Name $PvtCapability -ErrorAction Stop).RestartNeeded
                 if ($again) { $stays += 'parts of the SSH server until the next restart of Windows' }
+                $stays += 'perhaps the empty key HKEY_LOCAL_MACHINE\SOFTWARE\OpenSSH of the registry, which the SSH server makes at its first start'
+                if (Get-PvtUsersGroup) { $stays += 'the group "OpenSSH Users", if Windows brought it with the SSH server. Nobody of Provaset is in it any more' }
             }
             if ((Get-PvtRule $PvtWideRule) -ne 'none') { Remove-NetFirewallRule -Name $PvtWideRule -ErrorAction Stop }
         }
@@ -2896,6 +2909,9 @@ catch {
     Write-Pvt
     if ($script:PvtStep) { Write-Pvt "STOPPED at this step: $script:PvtStep" } else { Write-Pvt 'STOPPED. Nothing was changed.' }
     Write-Pvt "Reason: $($_.Exception.Message)"
+    # For us: the functions of this script and the lines in them, without its folder
+    $where = @([regex]::Matches([string]$_.ScriptStackTrace, '(?m)^\S+ ([^,\r\n]+), [^\r\n]*?(\d+)\r?$') | ForEach-Object { $_.Groups[1].Value + ' ' + $_.Groups[2].Value })
+    if ($where.Count -gt 0) { Write-Pvt "Where: $([string]::Join(', ', $where))" }
     if ($script:PvtWaits) { Write-Pvt 'Only when you want to give up: -Undo takes back what was done until here.' }
     elseif ($script:PvtStep -and -not $Undo) { Write-Pvt 'What was done until here can be taken back: start this script with -Undo.' }
     if ($script:PvtStep -and $Undo) { Write-Pvt 'Start this script with -Undo once more when the reason is gone.' }

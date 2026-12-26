@@ -165,10 +165,23 @@ These tests decide whether Provaset may log in to Windows over SSH. They no long
 
 **Prepare.** Take a machine that nobody needs, and a snapshot. Follow [WINDOWS_SSH.md](WINDOWS_SSH.md) from step 1 to the first scan, with the way "without the console", because W3 needs the key of the scanner as a file: `~/provaset-data/ssh/id_ed25519`. In VirtualBox the machine needs a second network adapter, "Host-only".
 
-Before step 4, and again at the very end, paste this as administrator, the second time with `after.txt`. It writes down what is on the machine:
+Write down what is on the machine, before the last line of step 4 and again at the very end. Paste this block as administrator, then `Save-State before`. At the end paste it once more, then `Save-State after`:
 
 ```powershell
-$(Get-LocalUser | ForEach-Object Name; Get-ScheduledTask | ForEach-Object { "$($_.TaskPath)$($_.TaskName)" }; Get-NetFirewallRule | ForEach-Object { "$($_.Name) $($_.Enabled)" }; Get-Service | ForEach-Object { "$($_.Name) $($_.StartType)" }; Get-ChildItem C:\ProgramData, 'C:\Program Files', C:\Users | ForEach-Object FullName; Get-FileHash C:\ProgramData\ssh\sshd_config -ErrorAction SilentlyContinue | ForEach-Object Hash) | Set-Content C:\ProvasetSetup\before.txt
+function Save-State($Name) {
+  $r = "$env:TEMP\rights.inf"; secedit /export /areas USER_RIGHTS /cfg $r | Out-Null
+  $(
+    Get-LocalUser | ForEach-Object { "account $($_.Name) $($_.Enabled)" }
+    Get-ScheduledTask | ForEach-Object { "task $($_.TaskPath)$($_.TaskName)" }
+    Get-NetFirewallRule | ForEach-Object { "firewall $($_.Name) $($_.Enabled)" }
+    Get-Service | ForEach-Object { "service $($_.Name) $($_.StartType)" }
+    Get-WindowsCapability -Online -Name OpenSSH* | ForEach-Object { "feature $($_.Name) $($_.State)" }
+    Get-ChildItem C:\, C:\ProgramData, C:\ProgramData\ssh, 'C:\Program Files', C:\Users -Force -ErrorAction SilentlyContinue | ForEach-Object { "file $($_.FullName)" }
+    Get-FileHash C:\ProgramData\ssh\* -ErrorAction SilentlyContinue | ForEach-Object { "hash $($_.Path) $($_.Hash)" }
+    Get-Content $r | ForEach-Object { "right $_" }
+  ) | Sort-Object | Set-Content "C:\Program Files\ProvasetSetup\$Name.txt"
+  Remove-Item $r
+}
 ```
 
 **W2: does the machine give its facts over the network?** The scan of step 7 is the test. Good is a report that names your Windows and its build. Then open `C:\ProgramData\Provaset\facts.json` with Notepad as administrator and count the words `refused` and `failed`: tell us which questions have them. What an ordinary account may read over the network no longer matters, because a task of Windows writes the facts ([why](research/platforms/windows-ssh.md#1-the-task-stays)).
@@ -184,6 +197,8 @@ $(Get-LocalUser | ForEach-Object Name; Get-ScheduledTask | ForEach-Object { "$($
 | `scp -O -i KEY provaset@ADDRESS:C:/Windows/win.ini .` | An error | There is a file `win.ini` |
 | `ssh -o PubkeyAuthentication=no provaset@ADDRESS` | "Permission denied (publickey)", and no question for a password | It asks for a password |
 | `ssh -N -L 5985:127.0.0.1:5985 -i KEY provaset@ADDRESS`, and in a second window `curl http://127.0.0.1:5985/` | `curl` shows an error | `curl` gets an answer |
+| `ssh -N -R 9999:127.0.0.1:22 -i KEY provaset@ADDRESS` | "remote port forwarding failed", or it ends | It stays open and says nothing. Then type `ssh -p 9999 127.0.0.1` in a second window: an answer of Windows is bad |
+| `ssh -o SetEnv=COR_PROFILER=x -i KEY provaset@ADDRESS`, and on Windows as administrator `sshd.exe -T -C "user=provaset,host=SCANNER,addr=SCANNER,laddr=ADDRESS,lport=22"` in `C:\Windows\System32\OpenSSH`, with the address of the scanner for `SCANNER` | The second one has the line `acceptenv PROVASET_NONE` and no other one with `acceptenv` | Any other name behind `acceptenv` |
 | The first line from another computer, with a copy of the key | "Permission denied" | Anything else. Delete the copy |
 
 One "bad" is enough: then a stolen key could do more than read, this way is given up, and the installed program (agent) comes first. Behind the SSH server of Linux all of them were good (`scripts/windows/tests/test_target.py`).
@@ -191,9 +206,9 @@ One "bad" is enough: then a stolen key could do more than read, this way is give
 **W4: is the task with full rights safe, and does everything go away again?**
 
 1. On Windows as administrator: the script with `-Check`. Every line must say `ok`. Tell us each line with `BAD` or `?`.
-2. As an ordinary user of the machine, in an ordinary window: `echo x > "C:\Program Files\Provaset\Save-ProvasetFacts.ps1"` and `echo x > C:\ProgramData\Provaset\facts.json`. Good is "Access is denied" twice.
+2. As an ordinary user of the machine, in an ordinary window: `echo x > "C:\Program Files\Provaset\Save-ProvasetFacts.ps1"`, `echo x > C:\ProgramData\Provaset\facts.json`, `echo x > C:\ProgramData\ssh\sshd_config` and `echo x > "C:\Program Files\ProvasetSetup\Prepare-ProvasetTarget.ps1"`. Good is "Access is denied" four times.
 3. Restart Windows, wait five minutes, scan again. The report must show a newer time of the facts.
-4. The script with `-Undo`. Then the long line from above with `after.txt`, and `Compare-Object (Get-Content C:\ProvasetSetup\before.txt) (Get-Content C:\ProvasetSetup\after.txt)`. Good is nothing, or only what the script said that it leaves. Services with numbers at the end of their names come and go by themselves.
+4. The script with `-Undo`. Then `Save-State after` as above, and `Compare-Object (Get-Content 'C:\Program Files\ProvasetSetup\before.txt') (Get-Content 'C:\Program Files\ProvasetSetup\after.txt')`. Good is nothing, or only what the script said that it leaves. Services with numbers at the end of their names come and go by themselves.
 
 **A machine where SSH is in use** needs a round of its own, on Windows Server with an administrator who logs in over SSH: he must get in before, after the set-up and after `-Undo`.
 

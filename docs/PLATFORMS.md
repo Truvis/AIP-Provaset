@@ -391,7 +391,7 @@ A platform is called "supported" when all three proofs exist. Until then the pag
 | Family | 1. Everything that is sent is on a list | 2. The account can not do more | 3. Nothing has changed |
 | --- | --- | --- | --- |
 | Unix | Argv list, compared with a recording | No sudo, `restrict`, no shell trick | Files newer than the start of the scan: only logs |
-| Windows | The word `facts-...`, compared by a test with what a fake machine received | W3, done behind OpenSSH on Linux, open on Windows: other command, `ssh -tt`, sftp, port forward, password are refused. W4: script, task and file can not be changed | Files, services and tasks before and after. Expected are the traces of Windows itself: event log and module cache of PowerShell, `CBS.log` |
+| Windows | The word `facts-...`, compared by a test with what a fake machine received | W3, done behind OpenSSH on Linux, open on Windows: other command, `ssh -tt`, sftp, port forward in both directions, variables, password, a key signed by an authority are refused. W4: script, task and file can not be changed | Files, services and tasks before and after. Expected are the traces of Windows itself: event log and module cache of PowerShell, `CBS.log` |
 | Network system | Command table, compared with what a fake device received | `configure`, a reboot and a user change are refused on a snapshot | Text of the configuration before and after, and the device's own change log |
 | API | Method and path of each call | A writing call with our token is refused | Audit log of the system |
 | SNMP | No code for SET in the program | SET with the account is refused | |
@@ -846,17 +846,17 @@ The service is built, and the pages of this branch have the smallest change that
 
 **2. The step with the script.** Three blocks from top to bottom, each with one thing to do:
    - *Get the file.* One button with the name of the file. Under it the hash in one line, in the type for code, that can be copied. No other download on the page.
-   - *Run it.* A numbered list of three lines, each with its own copy button. The third one is long: it wraps and is never cut. When the console does not know its own address, the words `ADDRESS-OF-THE-SCANNER` in that line are marked, and a field above it takes the address and puts it in. Until something stands there, the copy button of this line is off. This field is not built.
+   - *Run it.* A numbered list of four lines, each with its own copy button. The first one copies the file into `C:\Program Files\ProvasetSetup`, where only administrators can change it. The last one is long: it wraps and is never cut. When the console does not know its own address, the words `ADDRESS-OF-THE-SCANNER` in that line are marked, and a field above it takes the address and puts it in. Until something stands there, the copy button of this line is off. This field is not built.
    - *What this account can do*, in two short columns, as for Linux.
-   - Under the list, closed: "Check it, or take it back", with the two lines.
+   - Under the list, closed: "Check it, or take it back", with the two lines. Both compare the hash first.
 
 **3. Waiting.** Windows may need 20 minutes. The page says so before the person starts, and it can be left. Nothing on it counts down.
 
 **4. The host key.** The script prints `ED25519  SHA256:...` at its end. The field for the comparison takes that line as it is.
 
-**5. The access check.** For Windows there is one source and not a list of files: "The facts that the machine has written", with their time. The states that need words of their own: nothing written yet (wait, no alarm), too old (the task does not run), of another machine (a copied disk), open account (**red, and above everything else**: whoever has the key can use a command line), open rights (red: somebody who is no administrator may change what Windows starts with full rights). Today they come as one sentence of the scanner. `core.ErrorKind` has one kind for all of them, "no facts", so the page has to take the sentence.
+**5. The access check.** For Windows there is one source and not a list of files: "The facts that the machine has written", with their time. The states that need words of their own: nothing written yet (wait, no alarm), too old (the task does not run: nine hours for a server, 26 for a client), of another machine (a copied disk), open account (**red, and above everything else**: whoever has the key can use a command line), open rights (red: somebody who is no administrator may change what Windows starts with full rights). Today they come as one sentence of the scanner. `core.ErrorKind` has one kind for all of them, "no facts", so the page has to take the sentence.
 
-**6. The machine page.** "Facts from 14:20, two hours old" beside the time of the scan, because they are two times. A line "Windows writes new facts every four hours and after a restart". The report has the time in `incomplete`, and a field of its own for it is not built.
+**6. The machine page.** "Facts from 14:20, two hours old" beside the time of the scan, because they are two times. A line "Windows writes new facts every four hours and after a restart", and in its place "This machine could not read itself the last time" when the report says so. The report has the time in `incomplete`, and a field of its own for it is not built.
 
 **7. Removing a machine.** The line with `-Undo` stands where Linux has `userdel`.
 
