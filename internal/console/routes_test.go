@@ -110,6 +110,7 @@ func TestEveryRoute(t *testing.T) {
 	w.workOnFindings()
 	workAndLook(t, w.c, w.mounts["debian12"])
 	attacksAndOneFlaw(t, w.c)
+	w.logsOnPages()
 	workOnPages(t, w.c)
 	w.exceptions()
 	w.dueDates()
