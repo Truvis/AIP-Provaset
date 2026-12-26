@@ -66,7 +66,7 @@ func (s *Server) reviewList(w http.ResponseWriter, r *Request) error {
 		page.Rows = append(page.Rows, row)
 	}
 	if n := len(list); n > 0 {
-		page.Lede = plural(n, "1 file waits for a person", "%s files wait for a person") + ", " + plural(ready, "1 of them is ready to read", "%s of them are ready to read") + "."
+		page.Lede = sentence(inWords(n)) + " files wait for a person, " + map[bool]string{true: "one of them is", false: inWords(ready) + " of them are"}[ready == 1] + " ready to read."
 		if n == 1 {
 			page.Lede = "1 file waits for a person" + map[bool]string{true: ", and it is ready to read.", false: "."}[ready == 1]
 		}
@@ -276,6 +276,10 @@ type reviewItemPage struct {
 	Stop      *stopped
 	// Fresh is set when the file is another one than the person has read.
 	Fresh bool
+	// Parts are the sections of the page with how many of their questions are
+	// answered. Done is the length of the bar of all of them, in percent.
+	Parts []reviewPart
+	Done  string
 }
 
 func (*reviewItemPage) Place() string { return "/review" }
@@ -298,6 +302,19 @@ func (s *Server) renderReview(w http.ResponseWriter, r *Request, status int, pag
 
 // reviewData collects everything about one file. open are the questions that
 // need another answer, with the reason.
+// reviewPart is a section of the page.
+type reviewPart struct {
+	ID, Text        string
+	Answered, Total int
+}
+
+// reviewSections are the sections with the questions that stand in each.
+var reviewSections = []struct {
+	id, text string
+	asks     []string
+}{{"rows", "Version rows", []string{"rows", "memory"}}, {"cond", "Condition", []string{"quotes", "tests-setting", "default", "setting-default", "origin", "texts", "runtime"}}, {"read", "What is read", []string{"secrets"}},
+	{"tests", "Tests", []string{"cover"}}, {"tier", "Tier and lint", []string{"tier", "removes", "lint"}}}
+
 func (s *Server) reviewData(ctx context.Context, r *Request, form *Form, open map[string]string) (*reviewItemPage, error) {
 	id := r.PathValue("id")
 	if id == "" || len(id) > 200 {
@@ -329,9 +346,27 @@ func (s *Server) reviewData(ctx context.Context, r *Request, form *Form, open ma
 			page.Asked[q.ID] = x
 		}
 	}
+	for _, x := range reviewSections {
+		part := reviewPart{ID: x.id, Text: x.text}
+		for _, id := range x.asks {
+			if q := page.Asked[id]; q.ID != "" {
+				part.Total++
+				part.Answered += btoi(q.Answer != "")
+			}
+		}
+		page.Parts = append(page.Parts, part)
+	}
+	if len(page.Extra) > 0 {
+		part := reviewPart{ID: "more", Text: "More questions", Total: len(page.Extra)}
+		for _, q := range page.Extra {
+			part.Answered += btoi(q.Answer != "")
+		}
+		page.Parts = append(page.Parts, part)
+	}
+	page.Done = percent(100 * float64(page.Answered) / float64(max(page.Total, 1)))
 	form.Name("comment", "comment", "the comment")
 	page.Comment = form.Field(Field{ID: "comment", Label: "Comment", Type: "area", Rows: 3, MaxLength: core.MaxReason, Hint: "Needed to reject. Say what has to change."})
-	page.LintMark = Mark{Text: "No error and no warning", Icon: "check"}
+	page.LintMark = Mark{Text: "No error and no warning", Icon: "check", Kind: "good"}
 	if len(page.Lint) > 0 {
 		page.LintMark = page.Row.Lint
 	}
@@ -402,7 +437,7 @@ func (p *reviewItemPage) evidence() {
 		row := &d.Applicability.Rows[i]
 		x := platformRow{Name: cmp.Or(platformName(core.Fix{Distro: row.Distro, Release: row.Release}.Platform()), "Any system"), Package: core.Visible(row.Package, 100), Fixed: Version{Same: core.Visible(row.Fixed, 120)}, Feed: feedName(row), URL: row.Source.URL}
 		if row.Status == model.StatusNotAffected {
-			x.Says = "The vendor says: not affected"
+			x.Says = "Not affected, says the vendor"
 		} else {
 			x.NoFix = row.Fixed == ""
 		}
@@ -441,16 +476,13 @@ func (p *reviewItemPage) evidence() {
 	}
 	passed := 0
 	for _, t := range p.Tests {
-		row := testRow{Name: core.Visible(t.Name, 400), Want: string(t.Want.Verdict), Mark: Mark{Text: "As expected", Icon: "check"}}
+		row := testRow{Name: core.Visible(t.Name, 400), Want: string(t.Want.Verdict), Mark: Mark{Text: "As expected", Icon: "check", Kind: "good"}}
 		if passed += btoi(t.Passed); !t.Passed {
 			row.Mark, row.Message = Mark{Text: "Different", Icon: "alert", Kind: "attend"}, core.Visible(t.Message, 400)
 		}
 		p.Rows = append(p.Rows, row)
 	}
-	p.TestsSay = num(passed) + " of " + count(len(p.Tests), "test gives", "tests give") + " the expected verdict. They ran when this page was made."
-	if passed == len(p.Tests) {
-		p.TestsSay = num(passed) + " of " + num(len(p.Tests)) + " give the expected verdict. They ran when this page was made."
-	}
+	p.TestsSay = num(passed) + " of " + count(len(p.Tests), "test gives", "tests give") + " the expected verdict"
 	v := d.Validation
 	p.Tier = []Pair{{Name: "Tier", Text: map[model.Tier]string{model.TierT1: "T1, checked in the lab", model.TierT2: "T2, from structured data alone", model.TierT3: "T3, from an advisory"}[v.Tier]},
 		{Name: "Lab fixtures", Text: core.Visible(strings.Join(v.Fixtures, ", "), 400)}, {Name: "May lower a priority", Text: "No"},

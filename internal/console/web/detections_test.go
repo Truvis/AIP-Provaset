@@ -16,6 +16,7 @@ func detectionPages() []string {
 	return []string{
 		"/detections", "/detections?q=expat", "/detections?q=openssh", "/detections?origin=feed", "/detections?conditions=true&severity=high", "/detections?platform=debian+12&kev=true&found=true", "/detections?q=CVE-2026-990012", "/detections?q=nothing-has-this-name&probe=true",
 		"/detections/CVE-2024-6387", "/detections/CVE-2021-23017", "/detections/CVE-2021-3156", "/detections/CVE-2024-47176", "/detections/CVE-2025-26465", "/detections/CVE-2026-115506",
+		"/detections/quality", "/detections/CVE-2024-6387/runs", "/detections/CVE-2025-26465/runs", "/detections/CVE-2021-3156/runs", "/detections/CVE-2026-115506/runs",
 	}
 }
 
@@ -48,20 +49,20 @@ func TestFactsOfAnExpression(t *testing.T) {
 
 func TestDetections(t *testing.T) {
 	v := visit(t, demo.Options{Size: demo.Large}, "l.costa")
-	v.get("/detections").has(t, 200, "Provaset checks 62,491 flaws with content 42. 7 of them were studied one by one, 5 of these with the settings that decide.", "483 of the 494 machines whose system is known run a platform with version data.", "Also covered, without a machine here", "11 machines run a system without version data.", "All 62,484, found here first").hasNot(t, "0xc")
+	v.get("/detections").has(t, 200, "Content 42 knows 62,491 flaws. 7 of them were studied one by one, 5 of these with the settings that decide.", "483 of the 494 machines whose system is known run a platform with version data", "Also covered, without a machine here", "11 machines run a system without version data.", "All 62,484", "165 are found on your machines", "Lab test").hasNot(t, "0xc")
 	v.get("/detections?q=expat").has(t, 200, "flaws in ", "of them are open on", "The update of expat on Debian 12")
 	v.get("/detections?platform=debian+12&found=true").has(t, 200, "Platform: Debian 12", "Found here: Yes")
-	v.get("/detections?platform=nonsense").has(t, 200, "No detection matches.")
+	v.get("/detections?platform=nonsense").has(t, 200, "No detection matches")
 	v.get("/detections?severity=nonsense").has(t, 400)
 	v.get("/detections?origin=feed&cursor=nonsense").has(t, 400)
 	if a := v.get("/detections?filter=form&q=&is.checks=version&severity=&kev="); a.Status != 303 || a.Header.Get("Location") != "/detections?conditions=false" {
 		t.Errorf("the filter leads to %d %s", a.Status, a.Header.Get("Location"))
 	}
-	v.get("/detections?q=CVE-2026-990012").has(t, 200, "Provaset has no detection for CVE-2026-990012.")
+	v.get("/detections?q=CVE-2026-990012").has(t, 200, "Provaset has no detection for CVE-2026-990012")
 
 	// Pages of a long list: each row once.
 	seen, path := map[string]bool{}, "/detections?q=expat&limit=10"
-	row, next := regexp.MustCompile(`<th scope="row" class="n"><a href="/detections/([^"]+)"`), regexp.MustCompile(`rel="next"[^>]*href="([^"]*)"|href="([^"]*)"[^>]*rel="next"`)
+	row, next := regexp.MustCompile(`<th scope="row" class="n"><a class="cve" href="/detections/([^"]+)"`), regexp.MustCompile(`rel="next"[^>]*href="([^"]*)"|href="([^"]*)"[^>]*rel="next"`)
 	for range 10 {
 		a := v.get(path).has(t, 200)
 		for _, m := range row.FindAllStringSubmatch(a.Body, -1) {
@@ -81,6 +82,20 @@ func TestDetections(t *testing.T) {
 	}
 
 	v.get("/detections/CVE-2026-115506").has(t, 200, "Exposed by version on 27 of your 500 machines.", "Whether an attacker can reach it was not checked.", "Batch review by R. Lindqvist", "Nothing else is read.", "called batch review, and never reviewed").hasNot(t, "Reviewed by")
+	// The machines stand on a page of their own: those where nobody knows first,
+	// and the ones that were not checked never as an answer.
+	runs := v.get("/detections/CVE-2024-6387/runs").has(t, 200, "It ran on 462 machines in the last scan", "2 not known", "Did not run 38", "Not known first", "backup-01", "With an answer", "38 machines were not checked in the last scan.")
+	inOrder(t, runs.text(), "Not known first", "Version unknown", "With an answer", "Exposed")
+	if n := strings.Count(runs.Body, `<th scope="row" class="n">`); n != 2+runRows {
+		t.Errorf("%d machines on a page of the runs", n)
+	}
+	v.get(runs.href(t, "/detections/CVE-2024-6387/runs?cursor=")).has(t, 200, "With an answer")
+	v.get("/detections/CVE-2025-26465/runs").has(t, 200, "92 not known", "Not known 84", "/etc/ssh/ssh_config", "All of them")
+	if a := v.get("/detections/CVE-2026-990012/runs"); a.Status != 303 {
+		t.Errorf("the runs of a flaw without a detection: %d", a.Status)
+	}
+	v.get("/detections/quality").has(t, 200, "Of 7 detections that were studied one by one, 6 had no clear answer everywhere and 2 were read by no person yet.", "Not known on", "No person yet", "Content 42")
+
 	usual := visit(t, demo.Options{}, "l.costa")
 	usual.get("/detections/CVE-2024-6387").has(t, 200, "Exposed on 7 of your 41 machines.", `sshd["logingracetime"] == "0"`, "Set LoginGraceTime to 0 in /etc/ssh/sshd_config.", "Fixed versions", "What it cannot see", "By A. Moreau")
 	usual.get("/detections/CVE-2021-23017").has(t, 200, "Only a web address was looked at")
@@ -108,8 +123,8 @@ func reviewAnswers(t *testing.T, a answer, value string) url.Values {
 func TestReview(t *testing.T) {
 	const path = "/review/CVE-2024-6387"
 	v := visit(t, demo.Options{}, "r.lindqvist")
-	v.get("/review").has(t, 200, "5 files wait for a person, 3 of them are ready to read.", "changed since its review of 12 December", "lint and a test must be repaired first", "by A. Moreau on 23 December, not changed since", "/srv/provaset/detections", "Decided")
-	page := v.get(path).has(t, 200, "Changed since its last review. A. Moreau approved another version of this file on 12 December.", "Worded by a model, no vendor names this setting", "The vendor names this setting", "14 of 14 give the expected verdict.", "0 of 14 questions answered")
+	v.get("/review").has(t, 200, "Five files wait for a person, three of them are ready to read.", "Changed since its review of 12 December", "Lint and a test must be repaired first", "By A. Moreau on 23 December, not changed since", "/srv/provaset/detections", "Decided")
+	page := v.get(path).has(t, 200, "Changed since its last review. A. Moreau approved another version of this file on 12 December.", "Worded by a model, no vendor names this setting", "The vendor names this setting", "14 of 14 tests give the expected verdict", "Version rows0 of 2", "0 of 14 questions answered")
 
 	// Nothing answered: every open question is named at once.
 	form := url.Values{"sha256": reviewAnswers(t, page, "yes")["sha256"], "do": {"approve"}, "comment": {"Read <i>twice</i>."}}
@@ -141,7 +156,7 @@ func TestReview(t *testing.T) {
 	v.post(path, form).has(t, 409, "You saw another version")
 	form = reviewAnswers(t, v.get(path), "yes")
 	form.Set("do", "approve")
-	v.post(path, form).has(t, 200, "CVE-2024-6387 is approved. Your name now stands in provenance.reviewed_by of the file.", "4 files wait for a person")
+	v.post(path, form).has(t, 200, "CVE-2024-6387 is approved. Your name now stands in provenance.reviewed_by of the file.", "Four files wait for a person")
 
 	// A file with errors offers no approval, and refuses one.
 	const broken = "/review/CVE-2025-4598"
@@ -165,7 +180,7 @@ func TestReview(t *testing.T) {
 		v.post(path, form).has(t, 403)
 		v.post(path+"/evaluate", url.Values{"machine": {"bastion-01"}}).has(t, 403)
 	}
-	visit(t, demo.Options{Size: demo.Small}, "r.lindqvist").get("/review").has(t, 200, "No file waits for a review.")
+	visit(t, demo.Options{Size: demo.Small}, "r.lindqvist").get("/review").has(t, 200, "No file waits for a review")
 }
 
 func TestReviewEvaluate(t *testing.T) {
@@ -176,14 +191,14 @@ func TestReviewEvaluate(t *testing.T) {
 		t.Fatal("bastion-02 cannot be chosen")
 	} else {
 		a := v.post(path+"/evaluate", url.Values{"sha256": {"x"}, "machine": {m[1]}, "q-rows": {"yes"}, "q-rows-note": {"Seen."}})
-		a.has(t, 200, "Affected, not exposed. Read today at", "nothing was stored.", "sshd.logingracetime", "1 of 14 questions answered")
+		a.has(t, 200, "Affected, not exposedRead today at", "nothing was stored.", "sshd.logingracetime", "1 of 14 questions answered")
 		if !strings.Contains(a.Body, `value="Seen."`) && !strings.Contains(a.Body, ">Seen.<") {
 			t.Error("the note of a question is gone")
 		}
 		v.checkPage(a)
 	}
-	v.post(path+"/evaluate", url.Values{"machine": {"nobody-knows-it"}}).has(t, 200, "It could not be tried. There is no machine with this name.")
-	v.post(path+"/evaluate", url.Values{}).has(t, 200, "It could not be tried. Choose a machine.")
+	v.post(path+"/evaluate", url.Values{"machine": {"nobody-knows-it"}}).has(t, 200, "It could not be triedThere is no machine with this name.")
+	v.post(path+"/evaluate", url.Values{}).has(t, 200, "It could not be triedChoose a machine.")
 }
 
 // TestChecklistOfTheGuide makes sure that the page has its own words and its

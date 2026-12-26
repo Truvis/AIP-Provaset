@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -22,7 +23,7 @@ const (
 	// studiedRows is how many detections of their own the first page lists,
 	// versionRows how many of those by version alone.
 	studiedRows = 25
-	versionRows = 8
+	versionRows = 5
 	// detectionRows is a page of the list.
 	detectionRows = 25
 )
@@ -39,6 +40,7 @@ type detectionLine struct {
 	Beside, Checks string
 	Package        string
 	By             string // who reviewed it
+	Lab            bool   // tested in the lab
 }
 
 func newDetectionLine(d core.DetectionRow, find string) detectionLine {
@@ -55,12 +57,13 @@ func newDetectionLine(d core.DetectionRow, find string) detectionLine {
 		beside = append(beside, count(d.Mitigations, "mitigation", "mitigations"))
 	}
 	if len(beside) > 0 {
-		x.Checks = "Settings"
+		x.Checks = "Version and settings"
 	}
 	if d.Probe {
 		beside, x.Checks = append(beside, "web banner"), x.Checks+", web"
 	}
-	x.Beside = cmp.Or(strings.Join(beside, ", "), "Nothing, version decides")
+	x.Lab = d.Tier == model.TierT1
+	x.Beside = cmp.Or(strings.Join(beside, ", "), "Nothing, the version decides")
 	if len(d.Packages) > 0 {
 		if x.Package = core.Visible(d.Packages[0], 60); len(d.Packages) > 1 {
 			x.Package += ", " + num(len(d.Packages)-1) + " more"
@@ -83,8 +86,8 @@ type platformLine struct {
 type detectionsPage struct {
 	Status  core.ContentStatus
 	Counts  core.DetectionCounts
-	Lede    []Piece // Hit stands for a strong word
-	Covers  string
+	Lede    string
+	Covers  string // the heading of the platforms
 	Lines   []platformLine
 	Others  string // platforms without a machine here
 	Without int
@@ -131,7 +134,7 @@ func (s *Server) detections(w http.ResponseWriter, r *Request) error {
 		return err
 	}
 	if !page.Status.Active {
-		page.None = &Empty{Head: "There is no detection content yet.", Text: "Provaset pulls it from the source in the configuration and uses it only when the signature is good. Until then no scan can start.",
+		page.None = &Empty{Icon: "detections", Head: "There is no detection content yet", Text: "Provaset pulls it from the source in the configuration and uses it only when the signature is good. Until then no scan can start.",
 			Actions: []Button{{Href: "/settings/content", Text: "Look at the content", Main: true}}}
 		return s.Render(w, r, http.StatusOK, "detections", "Detections", page)
 	}
@@ -160,8 +163,8 @@ func (s *Server) detections(w http.ResponseWriter, r *Request) error {
 		for _, d := range rows.Items {
 			page.Version = append(page.Version, newDetectionLine(d, ""))
 		}
-		page.Links = []Segment{{Text: "All " + num(n) + ", found here first", Href: "/detections?origin=" + string(core.OriginFeed)}, {Text: num(page.Counts.KEV) + " known exploited", Href: "/detections?kev=true"},
-			{Text: num(page.Counts.Found) + " found on your machines", Href: "/detections?found=true"}}
+		page.Links = []Segment{{Text: "All " + num(n), Href: "/detections?origin=" + string(core.OriginFeed)}, {Text: num(page.Counts.KEV) + " are on the CISA list of flaws that attackers use", Href: "/detections?kev=true"},
+			{Text: num(page.Counts.Found) + " are found on your machines", Href: "/detections?found=true"}}
 	}
 	return s.Render(w, r, http.StatusOK, "detections", "Detections", page)
 }
@@ -169,10 +172,8 @@ func (s *Server) detections(w http.ResponseWriter, r *Request) error {
 // lede says how much the content covers.
 func (p *detectionsPage) lede() {
 	c := p.Counts
-	text := func(s string) { p.Lede = append(p.Lede, Piece{Text: s}) }
-	text("Provaset checks ")
-	p.Lede = append(p.Lede, Piece{Text: count(c.All, "flaw", "flaws"), Hit: true})
-	text(" with content " + num(p.Status.Info.ContentVersion) + ". ")
+	text := func(s string) { p.Lede += s }
+	text("Content " + strconv.FormatInt(p.Status.Info.ContentVersion, 10) + " knows " + count(c.All, "flaw", "flaws") + ". ")
 	settings := ""
 	if c.Conditions > 0 {
 		settings = ", " + num(c.Conditions) + " of these with the settings that decide"
@@ -199,7 +200,7 @@ func (s *Server) coverage(ctx context.Context, r *Request, page *detectionsPage)
 		page.Systems = c.Without
 		return nil
 	}
-	page.Covers = num(c.Covered) + " of the " + count(all, "machine", "machines") + " whose system is known " + map[bool]string{true: "runs", false: "run"}[c.Covered == 1] + " a platform with version data."
+	page.Covers = num(c.Covered) + " of the " + count(all, "machine", "machines") + " whose system is known " + map[bool]string{true: "runs", false: "run"}[c.Covered == 1] + " a platform with version data"
 	var others, lacking []string
 	for _, x := range c.Platforms {
 		line := platformLine{PlatformCoverage: x, Name: platformName(x.Platform), Href: address("/detections", url.Values{"platform": {x.Platform}}), Feed: feedName(&model.Row{Source: x.Source})}
@@ -219,7 +220,7 @@ func (s *Server) coverage(ctx context.Context, r *Request, page *detectionsPage)
 	if n := len(c.Without) - len(lacking); n > 0 {
 		lacking = append(lacking, count(n, "more system", "more systems"))
 	}
-	page.Lacking = strings.Join(lacking, ", ")
+	page.Lacking = joinAnd(lacking)
 	return nil
 }
 
@@ -267,7 +268,7 @@ func (s *Server) detectionList(w http.ResponseWriter, r *Request) error {
 	if page.Filters, err = s.detectionFilters(ctx, r, f, u); err != nil {
 		return err
 	}
-	title := "Detections"
+	title := "All flaws that Provaset can find"
 	if f.Query != "" {
 		title += ": " + core.Visible(f.Query, 60)
 	}
@@ -330,7 +331,7 @@ func (s *Server) noDetection(ctx context.Context, r *Request, f core.DetectionFi
 		page.Record = "https://www.cve.org/CVERecord?id=" + page.Missing
 		return nil
 	}
-	page.Empty = &Empty{Head: "No detection matches.", Text: "The number, the title and the packages of the detections were searched. That a flaw is not in the content says nothing about your machines.",
+	page.Empty = &Empty{Icon: "detections", Head: "No detection matches", Text: "The number, the title and the packages of the detections were searched. That a flaw is not in the content says nothing about your machines.",
 		Actions: []Button{{Href: "/detections", Text: "All detections"}}}
 	return nil
 }
@@ -354,7 +355,7 @@ func (s *Server) detectionFilters(ctx context.Context, r *Request, f core.Detect
 		}
 	}
 	slices.SortStableFunc(platforms, func(a, b Option) int { return strings.Compare(a.Text, b.Text) })
-	form := FilterForm{Action: "/detections", Text: f.Query, Label: "Is it covered?", Says: "Search the detections", Hint: "CVE, package or words of the title", Clear: "/detections"}
+	form := FilterForm{Action: "/detections", Text: f.Query, Label: "Is it covered?", Says: "Search the detections", Hint: "CVE, package, title", Clear: "/detections"}
 	var checks []string
 	switch {
 	case f.Conditions != nil && *f.Conditions:
@@ -368,9 +369,12 @@ func (s *Server) detectionFilters(ctx context.Context, r *Request, f core.Detect
 	form.Fields = []Field{
 		choose(&form, "platform", "platform", "Platform", "Any", platforms, u["platform"]),
 		choose(&form, "checks", "is.checks", "Checks", "Any", []Option{{Value: "settings", Text: "Version and settings"}, {Value: "version", Text: "Version only"}, {Value: "web", Text: "Can read a web address"}}, checks),
+		choose(&form, "found", "found", "Found here", "Any", yesNo, u["found"]),
+	}
+	form.Wider = []Field{
 		choose(&form, "severity", "severity", "Severity", "Any", []Option{{Value: "critical", Text: "Critical"}, {Value: "high", Text: "High"}, {Value: "medium", Text: "Medium"}, {Value: "low", Text: "Low"}, {Value: "unknown", Text: "Not rated"}}, u["severity"]),
 		choose(&form, "kev", "kev", "Used in attacks", "Any", yesNo, u["kev"]),
-		choose(&form, "found", "found", "Found here", "Any", yesNo, u["found"]),
+		choose(&form, "reviewed", "reviewed", "Reviewed by a person", "Any", yesNo, u["reviewed"]),
 	}
 	words, err := s.opts.Services.Content.Words(ctx, r.Principal)
 	if err != nil {
@@ -390,7 +394,7 @@ func (s *Server) detectionFilters(ctx context.Context, r *Request, f core.Detect
 			form.Wider = append(form.Wider, choose(&form, x.name, x.name, x.text, "Any", options, u[x.name]))
 		}
 	}
-	form.keepRest(u, "q", "platform", "conditions", "probe", "severity", "kev", "found", "group", "product", "type", "tag")
+	form.keepRest(u, "q", "platform", "conditions", "probe", "severity", "kev", "found", "reviewed", "group", "product", "type", "tag")
 	add := func(name, text string, params ...string) {
 		if text != "" {
 			var out []string
@@ -462,7 +466,7 @@ func (s *Server) detectionExport(w http.ResponseWriter, r *Request) error {
 // detectionLink is one link of the chain that shows how a detection decides.
 type detectionLink struct {
 	Name, Asks string
-	Tone       string // as in ChainLink
+	Icon       string
 	Reads      []factLine
 	Nothing    string
 	Expr       string
@@ -507,43 +511,66 @@ type detectionPage struct {
 	Shown    string
 	Lead     string
 	Text     string
-	How      string
-	Links    []detectionLink
-	N        int
-	Found    string
-	Update   *Segment
-	Answer   *Segment // the detection that answers for it
-	CVSS     string
+	Tabs     Tabs
+	// Unknown counts machines where the answer is not known.
+	Unknown int
+	Links   []detectionLink
+	N       int
+	Found   string
+	Update  *Segment
+	Answer  *Segment // the detection that answers for it
+	CVSS    string
 	// CVSSVersion is the version of the standard that the score is of.
 	CVSSVersion string
 	Vector      []string
 	Trust       []Pair
 	Content     []Pair
-	Rows        []findingRow
 	Checked     string
-	Released    []platformRow
-	Several     bool // more than one package has rows
-	Fixes       string
-	Blind       []string
-	Rowed       int
+	// Released are the releases of the machines here, Rest all others.
+	Released []platformRow
+	Rest     []platformRow
+	Several  bool // more than one package has rows
+	Fixes    string
+	Blind    []string
+	Rowed    int
 }
 
 func (*detectionPage) Place() string { return "/detections" }
 
 func (s *Server) detectionShow(w http.ResponseWriter, r *Request) error {
+	page, err := s.detectionOf(w, r)
+	if page == nil || err != nil {
+		return err
+	}
+	d := page.DetectionDetail
+	page.platforms()
+	if page.ByFeed {
+		page.Links = feedLinks(d.Row)
+	} else if d.Detection != nil {
+		page.Links = studiedLinks(d)
+		page.Blind = blindSpots(d.Detection)
+	}
+	page.facts(d)
+	return s.Render(w, r, http.StatusOK, "detection", core.Visible(d.Row.ID, 60)+", detection", page)
+}
+
+// detectionOf reads the detection of an address with what both of its parts have:
+// the head, the tabs and what it found here. The page is nil when the answer was
+// written already.
+func (s *Server) detectionOf(w http.ResponseWriter, r *Request) (*detectionPage, error) {
 	id := r.PathValue("id")
 	if id == "" || len(id) > 200 {
-		return core.NotFoundf("There is no such detection.")
+		return nil, core.NotFoundf("There is no such detection.")
 	}
 	ctx, p, services := r.Context(), r.Principal, s.opts.Services
 	d, err := services.Content.Detection(ctx, p, id)
 	if errors.Is(err, core.ErrNotFound) && cveNumber.MatchString(id) {
 		// The list says what that means, and what can be done.
 		SeeOther(w, r, address("/detections", url.Values{"q": {strings.ToUpper(id)}}))
-		return nil
+		return nil, nil
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
 	page := &detectionPage{DetectionDetail: d, ByFeed: d.Row.Origin == core.OriginFeed, Title: cmp.Or(d.Row.Title, d.Row.ID), Found: address("/findings", url.Values{"detection": {d.Row.ID}})}
 	page.Packages = core.Visible(strings.Join(d.Row.Packages, ", "), 200)
@@ -551,54 +578,45 @@ func (s *Server) detectionShow(w http.ResponseWriter, r *Request) error {
 		page.Also = core.Visible(strings.Join(d.Detection.Aliases, ", "), 200)
 	}
 	if err := s.detectionBar(ctx, r, page); err != nil {
-		return err
+		return nil, err
 	}
 	if err := s.detectionHits(ctx, r, page); err != nil {
-		return err
+		return nil, err
 	}
-	page.platforms()
-	page.How = howItChecks(d)
-	if page.ByFeed {
-		page.Links = feedLinks(d.Row)
-	} else if d.Detection != nil {
-		page.Links = studiedLinks(d)
-		page.Blind = blindSpots(d.Detection)
-		page.How = strings.TrimSpace(strings.Split(page.How, " Reviewed by ")[0])
-		page.How = strings.TrimSuffix(page.How, " No person has reviewed it yet.") + " Only when all of it holds does it say exposed."
-		if d.Detection.Exposure == nil && len(d.Detection.Mitigations) == 0 {
-			page.How = "Provaset compares the version. No setting matters for this flaw."
-		} else {
-			page.How = "Provaset c" + strings.TrimPrefix(page.How, "C")
-		}
+	here := "/detections/" + url.PathEscape(d.Row.ID)
+	runs := Tab{Text: "Runs", Href: here + "/runs", Icon: "log", Current: strings.HasSuffix(r.URL.Path, "/runs")}
+	if page.Unknown > 0 {
+		runs.Attend = num(page.Unknown) + " not known"
 	}
-	page.facts(d)
-	return s.Render(w, r, http.StatusOK, "detection", core.Visible(d.Row.ID, 60)+", detection", page)
+	page.Tabs = Tabs{Label: "Parts of this detection", Items: []Tab{{Text: "How it decides", Href: here, Icon: "detections", Current: !runs.Current}, runs}}
+	return page, nil
 }
 
 // detectionBar is the place among the detections that were studied one by one,
 // or among those of the same package.
 func (s *Server) detectionBar(ctx context.Context, r *Request, page *detectionPage) error {
 	page.Bar = Bar{Back: "/detections", BackText: "Detections", What: "detection"}
-	f, words := core.DetectionFilter{Origin: core.OriginDetection}, "studied one by one"
+	page.Bar.Here = "Studied one by one"
+	f := core.DetectionFilter{Origin: core.OriginDetection}
 	if page.ByFeed {
+		page.Bar.Here = "By version alone"
 		if len(page.Row.Packages) == 0 {
 			return nil
 		}
 		pkg := page.Row.Packages[0]
-		f, words = core.DetectionFilter{Query: pkg}, core.Visible(pkg, 60)
+		f = core.DetectionFilter{Query: pkg}
 		page.Bar.Back = address("/detections", url.Values{"q": {pkg}})
 	}
 	list, err := s.opts.Services.Content.Detections(ctx, r.Principal, f, core.Page{Limit: core.MaxPageSize})
 	if err != nil {
 		return err
 	}
-	page.Bar.Position = words
 	i := slices.IndexFunc(list.Items, func(d core.DetectionRow) bool { return d.ID == page.Row.ID })
 	if i < 0 {
 		return nil
 	}
 	if list.Next == "" {
-		page.Bar.Position = num(i+1) + " of " + num(len(list.Items)) + ", " + words
+		page.Bar.Position = num(i+1) + " of " + num(len(list.Items))
 	}
 	if i > 0 {
 		page.Bar.Previous = "/detections/" + url.PathEscape(list.Items[i-1].ID)
@@ -630,6 +648,7 @@ func (s *Server) detectionHits(ctx context.Context, r *Request, page *detectionP
 			accepted += c.N
 		}
 	}
+	page.Unknown = n[model.VerdictAffectedExposureUnknown] + n[model.VerdictVersionUnknown] + n[model.VerdictPotential]
 	of := " of your " + count(state.Machines, "machine", "machines") + "."
 	if state.Machines == 1 {
 		of = " of 1 machine."
@@ -682,15 +701,6 @@ func (s *Server) detectionHits(ctx context.Context, r *Request, page *detectionP
 		if x := list.Items[0]; x.Fix.Kind == core.FixUpdate {
 			page.Update = &Segment{Text: "Open the update", Href: "/fixes/" + x.Fix.Key()}
 		}
-		return nil
-	}
-	for _, x := range list.Items[:min(len(list.Items), searchCVE)] {
-		h := newHost(x.Machine.Name, "/findings/"+x.ID)
-		row := findingRow{Finding: x, Now: r.Now, Name: &h, System: x.OS, Versions: newVersions(x.InstalledVersion, x.FixedVersion), Due: newDue(r.Now, x)}
-		if x.Kind == core.AccessWeb {
-			row.System = "web address"
-		}
-		page.Rows = append(page.Rows, row)
 	}
 	return nil
 }
@@ -707,7 +717,7 @@ func (p *detectionPage) platforms() {
 		case !x.Listed:
 			out.Fixed, out.Says = Version{}, "Not in the data of this platform"
 		case row.Status == model.StatusNotAffected:
-			out.Says = "The vendor says: not affected"
+			out.Says = "Not affected, says the vendor"
 		case row.Fixed == "":
 			out.NoFix = true
 		}
@@ -715,7 +725,15 @@ func (p *detectionPage) platforms() {
 			out.Found = address("/findings", url.Values{"detection": {p.Row.ID}, "platform": {core.Fix{Distro: row.Distro, Release: row.Release}.Platform()}})
 		}
 		p.Rowed += btoi(x.Listed)
-		p.Released = append(p.Released, out)
+		if x.Machines > 0 {
+			p.Released = append(p.Released, out)
+		} else {
+			p.Rest = append(p.Rest, out)
+		}
+	}
+	slices.SortStableFunc(p.Released, func(a, b platformRow) int { return b.Machines - a.Machines })
+	if len(p.Released) == 0 {
+		p.Released, p.Rest = p.Rest, nil
 	}
 	p.Several = len(packages) > 1
 	p.Fixes = "A release without a row gives the verdict version unknown, never not affected."
@@ -742,11 +760,11 @@ func (p *detectionPage) facts(d core.DetectionDetail) {
 		}
 		lab := Pair{Name: "Lab test", Text: "No"}
 		if d.Row.Tier == model.TierT1 {
-			lab = Pair{Name: "Lab test", Text: "Yes", Sub: "on vulnerable, fixed and switched-off machines"}
+			lab = Pair{Name: "Lab test", Text: "Yes", Sub: "On vulnerable, fixed and switched-off machines"}
 		}
-		lower := Pair{Name: "Priority", Text: "Never lowered", Sub: "no person has approved that here"}
+		lower := Pair{Name: "Priority", Text: "Never lowered", Sub: "No person has approved that here"}
 		if x := d.Detection; x != nil && x.Validation.MayLower {
-			lower = Pair{Name: "Priority", Text: "Lower when not exposed", Sub: "approved by " + core.Visible(strings.Join(x.Validation.ApprovedBy, ", "), 200)}
+			lower = Pair{Name: "Priority", Text: "Lower when not exposed", Sub: "Approved by " + core.Visible(strings.Join(x.Validation.ApprovedBy, ", "), 200)}
 		}
 		p.Trust = []Pair{reviewed, lab, lower}
 	}
@@ -781,11 +799,11 @@ func studiedLinks(d core.DetectionDetail) []detectionLink {
 	x := d.Detection
 	pkg := core.Visible(strings.Join(d.Row.Packages, ", "), 100)
 	n := len(x.Applicability.Rows)
-	first := detectionLink{Name: "Version", Asks: "Is a package of " + pkg + " older than the fix?", Reads: []factLine{{Fact: "Installed version of " + pkg, From: "from dpkg, rpm or apk, with every package built from it", Words: true}},
+	first := detectionLink{Name: "Version", Icon: "layers", Asks: "Is a package of " + pkg + " older than the fix?", Reads: []factLine{{Fact: "Installed version", From: "From dpkg, rpm or apk, with every package built from it", Words: true}},
 		Says: "The first fixed version for " + count(n, "release", "releases") + ", as the distributions name it.", Href: "#fixed", Link: "All " + num(n)}
 	out := []detectionLink{first}
 	condition := func(name string, c *model.Condition) detectionLink {
-		l := detectionLink{Name: name, Asks: firstSentence(c.Description), Reads: factsOf(x.Requires, c.Expr), Expr: c.Expr, Quote: said(c)}
+		l := detectionLink{Name: name, Icon: map[bool]string{true: "question", false: "lock"}[name == "Condition"], Asks: firstSentence(c.Description), Reads: factsOf(x.Requires, c.Expr), Expr: c.Expr, Quote: said(c)}
 		if len(l.Reads) == 0 {
 			l.Nothing = "Nothing else is read."
 		}
@@ -794,7 +812,7 @@ func studiedLinks(d core.DetectionDetail) []detectionLink {
 	exposed, not := "The version is older", []string{}
 	if x.Exposure != nil {
 		out = append(out, condition("Condition", x.Exposure))
-		exposed += " and the condition holds"
+		exposed += ", the condition holds"
 		not = append(not, "the condition does not hold")
 	}
 	for i := range x.Mitigations {
@@ -805,18 +823,18 @@ func studiedLinks(d core.DetectionDetail) []detectionLink {
 		out = append(out, condition(name, &x.Mitigations[i].Condition))
 	}
 	if n := len(x.Mitigations); n > 0 {
-		exposed += plural(n, ", and the mitigation is not in place", ", and no mitigation is in place")
+		exposed += ", and nothing prevents it"
 		not = append(not, plural(n, "the mitigation is in place", "a mitigation is in place"))
 	}
-	end := detectionLink{Name: "Verdict", Outs: []outcome{{Verdict: string(model.VerdictExposed), When: exposed}}}
+	end := detectionLink{Name: "Verdict", Icon: "check", Outs: []outcome{{Verdict: string(model.VerdictExposed), When: exposed}}}
 	if len(not) > 0 {
-		end.Outs = append(end.Outs, outcome{Verdict: string(model.VerdictAffectedNotExposed), When: "The version is older, but " + strings.Join(not, ", or ")},
-			outcome{Verdict: string(model.VerdictAffectedExposureUnknown), When: "The version is older, and what decides could not be read"})
+		end.Outs = append(end.Outs, outcome{Verdict: string(model.VerdictAffectedNotExposed), When: "The version is older, and " + strings.Join(not, " or ")},
+			outcome{Verdict: string(model.VerdictAffectedExposureUnknown), When: "The version is older, and a value that decides could not be read"})
 	}
 	if len(x.Probes) > 0 {
 		end.Outs = append(end.Outs, outcome{Verdict: string(model.VerdictPotential), When: "Only a web address was looked at, and its banner shows an affected version"})
 	}
-	end.Outs = append(end.Outs, outcome{Verdict: string(model.VerdictVersionUnknown), When: "No row for the release of this machine"})
+	end.Outs = append(end.Outs, outcome{Verdict: string(model.VerdictVersionUnknown), When: "There is no row for the release of the machine"})
 	return append(out, end)
 }
 
@@ -824,10 +842,10 @@ func studiedLinks(d core.DetectionDetail) []detectionLink {
 func feedLinks(d core.DetectionRow) []detectionLink {
 	pkg := core.Visible(strings.Join(d.Packages, ", "), 100)
 	return []detectionLink{
-		{Name: "Version", Tone: "half", Asks: "Is a package of " + pkg + " older than the fix?", Reads: []factLine{{Fact: "Installed version of " + pkg, From: "from dpkg, rpm or apk, with every package built from it", Words: true}},
+		{Name: "Version", Icon: "layers", Asks: "Is a package of " + pkg + " older than the fix?", Reads: []factLine{{Fact: "Installed version", From: "From dpkg, rpm or apk, with every package built from it", Words: true}},
 			Says: "The version data of the distributions.", Href: "#fixed", Link: "By platform"},
-		{Name: "Condition and mitigation", Tone: "off", Asks: "Not looked at.", Nothing: "Nothing else is read.", Says: "The data says which version is fixed. It does not say when a machine can be attacked."},
-		{Name: "Verdict", Tone: "half", Outs: []outcome{{Verdict: string(core.ExposedByVersion), When: "The installed version is older than the fix"}, {Text: "No finding", When: "The version is the fix or newer, or the distribution lists nothing"}}},
+		{Name: "Condition and mitigation", Icon: "more", Asks: "Not looked at.", Nothing: "Nothing else is read.", Says: "The data says which version is fixed. It does not say when a machine can be attacked."},
+		{Name: "Verdict", Icon: "check", Outs: []outcome{{Verdict: string(core.ExposedByVersion), When: "The installed version is older than the fix"}, {Text: "No finding", When: "The version is the fix or newer, or the distribution lists nothing"}}},
 	}
 }
 
@@ -915,7 +933,7 @@ func requestFrom(f model.FactRequest) string {
 	case model.FactUnit:
 		return "systemctl"
 	case model.FactProc:
-		return "process list"
+		return "Process list"
 	case model.FactSSHD:
 		return "sshd -T, the settings in effect"
 	case model.FactListeners:
@@ -923,17 +941,17 @@ func requestFrom(f model.FactRequest) string {
 	case model.FactNginx:
 		return "nginx configuration, includes followed"
 	case model.FactKV:
-		return "the file, as pairs of name and value"
+		return "The file, as pairs of name and value"
 	case model.FactFile:
-		return "the file, and who may read and change it"
+		return "The file, and who may read and change it"
 	case model.FactSysctl:
 		return "/proc/sys"
 	case model.FactProduct:
-		return "the program itself, with its version"
+		return "The program itself, with its version"
 	case model.FactInstances:
-		return "processes, units and start scripts"
+		return "Processes, units and start scripts"
 	}
-	return "the machine"
+	return "The machine"
 }
 
 // blindSpots are the limits of a detection that follow from what it reads.

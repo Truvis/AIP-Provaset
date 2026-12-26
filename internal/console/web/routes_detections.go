@@ -5,6 +5,8 @@ func (s *Server) detectionRoutes() []Route {
 	return []Route{
 		{Method: get, Pattern: "/detections", Access: viewer, Handler: s.detections},
 		{Method: get, Pattern: "/detections/export", Access: viewer, Handler: s.detectionExport},
+		{Method: get, Pattern: "/detections/quality", Access: viewer, Handler: s.quality},
 		{Method: get, Pattern: "/detections/{id}", Access: viewer, Handler: s.detectionShow},
+		{Method: get, Pattern: "/detections/{id}/runs", Access: viewer, Handler: s.detectionRuns},
 	}
 }

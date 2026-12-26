@@ -1,3 +1,5 @@
 GET    /detections                                   viewer
 GET    /detections/export                            viewer
+GET    /detections/quality                           viewer
 GET    /detections/{id}                              viewer
+GET    /detections/{id}/runs                         viewer

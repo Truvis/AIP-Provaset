@@ -28,6 +28,9 @@ type contentPage struct {
 	Keys     []keyRow
 	Source   []Pair
 	Operator bool
+	// Lists are the bundles about attacks that the content has, with the day on
+	// which each was read. Empty when the content names none.
+	Lists []Pair
 	// Problem is what the last attempt said, Try a command that tells whether
 	// the server gets out. Both are nil when the last attempt worked.
 	Problem, Try *Command
@@ -83,12 +86,25 @@ func (s *Server) contentState(w http.ResponseWriter, r *Request) error {
 		if n := len(i.DetectionsSkipped); n > 0 {
 			skipped = num(n) + " skipped"
 		}
-		page.Facts = []Pair{{Name: "Version", Text: strconv.FormatInt(i.ContentVersion, 10)}, {Name: "Made", Text: day(r.Now, i.GeneratedAt) + ", " + i.GeneratedAt.UTC().Format("15:04") + " UTC, " + age(r.Now, i.GeneratedAt) + " ago"},
-			until, {Name: "In use since", Text: day(r.Now, status.PulledAt) + ", " + status.PulledAt.UTC().Format("15:04") + " UTC"},
-			{Name: "Detections", Text: num(i.DetectionsLoaded) + " loaded, " + skipped, Href: "/detections"}, {Name: "Read by a person", Text: num(status.Reviewed) + " of " + num(i.DetectionsLoaded)}}
+		page.Facts = []Pair{{Name: "Version", Text: strconv.FormatInt(i.ContentVersion, 10)}, {Name: "Made", Text: i.GeneratedAt.UTC().Format("2 January, 15:04") + " UTC", Sub: age(r.Now, i.GeneratedAt) + " ago"},
+			until, {Name: "In use since", Text: status.PulledAt.UTC().Format("2 January, 15:04") + " UTC"}, {Name: "Detections", Text: num(i.DetectionsLoaded) + " loaded, " + skipped, Href: "/detections"}}
 		if v := status.Rows; v != nil {
 			page.Facts = append(page.Facts, Pair{Name: "Version data", Text: count(v.Platforms, "release", "releases"), Sub: "Batch review by " + core.Visible(cmp.Or(v.ApprovedBy, "nobody"), 60)})
 		}
+		page.Facts = append(page.Facts, Pair{Name: "Read by a person", Text: num(status.Reviewed) + " of " + num(i.DetectionsLoaded)})
+	}
+	for _, b := range i.Bundles {
+		if b.Kind != model.BundleSignals && b.Kind != model.BundleIntel {
+			continue
+		}
+		x := Pair{Name: attackListName(b.Feed), Text: longDay(b.FeedTime), Sub: count(b.Records, "entry", "entries")}
+		switch b.Status {
+		case model.BundleMissing:
+			x.Text, x.Sub, x.Late = "Cannot be used", core.Visible(b.Reason, 200), true
+		case model.BundleLastGood:
+			x.Sub, x.Late = "An older copy, because the newer one is bad", true
+		}
+		page.Lists = append(page.Lists, x)
 	}
 	versions, err := content.Versions(ctx, p, core.Page{Limit: 10})
 	if err != nil && !errors.Is(err, core.ErrNotImplemented) {
@@ -110,6 +126,7 @@ func (s *Server) contentState(w http.ResponseWriter, r *Request) error {
 	} else {
 		page.Source = append(page.Source, Pair{Name: "Refused", Text: "Never for its age. Scans go on in strict mode"})
 	}
+	page.Source = append([]Pair{{Name: "Address", Text: core.Visible(source, 300), Mono: true}}, append(page.Source, Pair{Name: "Set in", Text: "The configuration file, under content"})...)
 	page.Status.Source = source
 	if status.LastError != "" {
 		c := newCommand(core.Visible(status.LastError, 2000))
@@ -120,6 +137,14 @@ func (s *Server) contentState(w http.ResponseWriter, r *Request) error {
 		}
 	}
 	return s.Render(w, r, http.StatusOK, "content", "Detection content", page)
+}
+
+// attackListName is the name of a list about attacks for people.
+func attackListName(feed string) string {
+	if name := map[string]string{"cisa-kev": "CISA list", "tti": "TRUV.IS reports"}[feed]; name != "" {
+		return name
+	}
+	return core.Visible(feed, 60)
 }
 
 func newVersionRow(v core.ContentVersion) versionRow {

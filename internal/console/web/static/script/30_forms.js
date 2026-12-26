@@ -37,6 +37,12 @@ P.ready(() => {
     out.textContent = `${asks.length - open.length} of ${asks.length} questions answered` + (no ? `, ${no} with no` : "");
     next.hidden = !open.length;
     if (open.length) next.href = "#" + open[0].id;
+    // The bar, and the list of the sections beside the page.
+    P.$("[data-done]", bar)?.setAttribute("width", `${asks.length ? 100 * (asks.length - open.length) / asks.length : 0}%`);
+    P.$$("[data-part-of]", bar.parentElement).forEach((e) => {
+      const all = asks.filter((a) => a.closest(`#${e.dataset.partOf}`)), left = all.filter((a) => open.includes(a)).length;
+      e.textContent = `${all.length - left} of ${all.length}`; e.classList.toggle("late", left > 0);
+    });
   };
   asks.forEach((a) => a.addEventListener("change", refresh));
   next.addEventListener("click", (ev) => {

@@ -1,0 +1,9 @@
+{{define "content"}}{{template "flash" .Flash}}{{with .Data}}
+<header class="ph"><div><h1>Quality of the detections</h1><p class="sub">{{.Lead}}</p></div></header>
+{{- with .Failed}}<p class="note">{{template "i-alert"}}<span>{{.}}{{with $.Data.FailedHref}} <a href="{{.}}">Open the scan</a>{{end}}</span></p>{{end}}
+<div class="grid">{{if .Rows}}<section class="p c8 w-c12"><header class="p-h">{{template "i-alert"}}<h2>Without an answer, called wrong, or not read</h2></header><table class="stack"><thead><tr><th scope="col">Detection</th><th scope="col" class="r">Not known on</th><th scope="col" class="r">False alarms</th><th scope="col">Reviewed by</th><th scope="col">Lab test</th></tr></thead><tbody>
+{{range .Rows}}<tr><th scope="row" class="n"><a class="cve" href="{{.Runs}}">{{visible .ID 60}}</a><small>{{if .Titled}}{{template "marked" .Marked}}{{else}}No title yet{{end}}</small></th><td class="r" data-l="Not known on">{{template "strong" .Unknown}}</td><td class="r" data-l="False alarms">{{template "strong" .Alarms}}</td><td data-l="Reviewed by">{{if .By}}{{.By}}{{else}}<span class="late">No person yet</span>{{end}}</td><td data-l="Lab test">{{if .Lab}}Yes{{else}}<span class="q">No</span>{{end}}</td></tr>
+{{end}}</tbody></table><p class="p-f">Not known counts open findings without a clear verdict, one for each machine. False alarms: exceptions of that kind in the last 30 days.</p></section>
+{{- else}}<div class="c8 w-c12">{{template "empty" .Empty}}</div>{{end}}
+{{- if .Versions}}<section class="p c4 w-c12"><header class="p-h">{{template "i-clock"}}<h2>What the last versions did here</h2><div class="end"><a href="/settings/content">Content</a></div></header>{{template "lately" .Versions}}</section>{{end}}</div>
+{{end}}{{end}}

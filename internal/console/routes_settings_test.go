@@ -48,11 +48,13 @@ func (w *tour) dueDates() {
 func settingsAndPeople(t *testing.T, c *client) {
 	t.Helper()
 	// Detections, content, review.
-	c.page("/detections", "Provaset checks 18 flaws with content 1. 7 of them were studied one by one", "1 of the 2 machines whose system is known runs a platform with version data", "1 with Alpine 3.19.1")
+	c.page("/detections", "Content 1 knows 18 flaws. 7 of them were studied one by one", "1 of the 2 machines whose system is known runs a platform with version data", "1 with Alpine 3.19.1")
 	c.page("/detections?conditions=true", "Checks: version and settings Clear all")
 	c.page("/detections?origin=feed&platform=debian+12&group=security&product=openssl&type=version", "4 flaws", "Product group: Cryptography Product: OpenSSL")
 	c.page("/detections/CVE-2024-6387", "Exposed on none of your 4 machines. 1 is affected, and whether it is exposed is unknown")
-	c.page("/detections/CVE-2099-0002", "Found by version alone", "Whether an attacker can reach it was not checked")
+	c.page("/detections/CVE-2024-6387/runs", "It ran on", "Not known first", "Did not run")
+	c.page("/detections/quality", "Of 7 detections that were studied one by one", "What the last versions did here")
+	c.page("/detections/CVE-2099-0002", "By version alone", "Whether an attacker can reach it was not checked")
 	if a := c.send("GET", "/api/v1/detections/CVE-2099-0077", "", nil); a.status != 404 || !strings.Contains(string(a.body), "The number was rejected") {
 		t.Errorf("a detection that was taken back: %d %s", a.status, a.body)
 	}
@@ -88,7 +90,7 @@ func settingsAndPeople(t *testing.T, c *client) {
 		}
 	}
 	user := "/settings/users/" + rob
-	c.page(user, "Has not signed in yet", "The person has to choose a new one")
+	c.page(user, "has not signed in yet", "The person has to choose a new one")
 	other := &client{t: t, r: c.r, cookies: map[string]string{}, tracker: c.tracker}
 	in := other.page("/login?next=" + url.QueryEscape("/review"))
 	in.submit("/login", url.Values{"name": {"rob"}, "pw": {"wrong"}}, 401, "").has("The user name or the password is wrong")
@@ -110,7 +112,7 @@ func settingsAndPeople(t *testing.T, c *client) {
 	if err := os.WriteFile(file, regexp.MustCompile(`("reviewed_by":\s*)\[[^\]]*\]`).ReplaceAll(data, []byte("${1}[]")), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	other.page("/review", "7 files wait for a person")
+	other.page("/review", "Seven files wait for a person")
 	item := "/review/CVE-2024-6387"
 	page := other.page(item, "No person has read this file yet")
 	machine := regexp.MustCompile(`<option value="([a-z2-7]{26})"[^>]*>edge-01`).FindStringSubmatch(string(page.body))
@@ -127,7 +129,7 @@ func settingsAndPeople(t *testing.T, c *client) {
 	if want := len(core.ReviewChecklist()); len(yes)-1 != want {
 		t.Errorf("the page asks %d questions, want %d", len(yes)-1, want)
 	}
-	page.submit(item, yes, 303, "/review").follow("CVE-2024-6387 is approved", "6 files wait for a person")
+	page.submit(item, yes, 303, "/review").follow("CVE-2024-6387 is approved", "Six files wait for a person")
 
 	// One-time codes.
 	const herons = "seven grey herons"
@@ -155,7 +157,7 @@ func settingsAndPeople(t *testing.T, c *client) {
 	proof.submit("/reauth", url.Values{"pw": {"wrong"}}, 400, "").has("This is not your password")
 	time.Sleep(1100 * time.Millisecond)
 	proof.submit("/reauth", url.Values{"pw": {herons}}, 303, "/account").follow("9")
-	other.page("/account").submit("/account/totp/recovery-codes", nil, 200, "").has("These ten codes are new")
+	other.page("/account").submit("/account/totp/recovery-codes", nil, 200, "").has("Save these ten codes", "They are new")
 	mine := c.page("/account").submit("/account/totp", nil, 200, "")
 	mine.submit("/account/totp/confirm", url.Values{"otp": {code(t, strings.ReplaceAll(mine.find(key), " ", ""), time.Now())}}, 200, "")
 	c.page("/account").submit("/account/totp/disable", nil, 303, "/account").follow("The one-time code is off")
