@@ -26,7 +26,7 @@ const steps = {
   async review({ lab, person, state, ok }) {
     const p = await signedIn(person, state, "r.lindqvist"), CVE = "CVE-2024-6387";
     await p.go("/review"); await p.view("reviews");
-    await p.click(`main tbody a.main:has-text('${CVE}')`);
+    await p.click(`main tbody th.n a:has-text('${CVE}')`);
     await p.shot("review", { full: true });
     await p.press("Approve");
     ok(/questions? ha(?:s|ve) no answer yet/.test(await p.text()), "nothing is approved without answers", (await p.text()).slice(0, 300));

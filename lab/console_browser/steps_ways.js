@@ -114,7 +114,7 @@ const steps = {
     // The machines one by one.
     let sum = 0, exposed = 0;
     await p.go("/machines?limit=200", { look: false });
-    const hrefs = await p.tab.locator("main tbody td.name a.main").evaluateAll((l) => l.map((a) => a.getAttribute("href").split("?")[0]));
+    const hrefs = await p.tab.locator("main tbody th.n a").evaluateAll((l) => l.map((a) => a.getAttribute("href").split("?")[0]));
     for (const href of new Set(hrefs)) {
       const id = last(href), n = await total(p, "state=open&machine=" + id), x = await total(p, "state=open&verdict=exposed&machine=" + id);
       await p.go(href);

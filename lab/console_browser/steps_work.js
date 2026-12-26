@@ -16,7 +16,7 @@ const steps = {
     const p = await signedIn(person, state, "j.hale");
     const exposed = await total(p, "verdict=exposed&state=open");
     await p.go(`/findings?group=none&detection=${CVE}&q=bastion-02&state=open`);
-    await p.click("main tbody a.main");
+    await p.click("main tbody th.n a");
     state.accepted = last(p.tab.url());
     await p.follow("Accept risk or false alarm");
     await p.press("Make the exception");
@@ -28,7 +28,7 @@ const steps = {
     ok(/Accepted until/.test(await p.text()), "the risk is accepted", (await p.text()).slice(0, 500));
     ok(await total(p, "verdict=exposed&state=open") === exposed - 1, "one finding less is open");
     await p.go("/exceptions"); await p.view("exceptions");
-    await p.click("main tbody a.main"); await p.view("exception");
+    await p.click("main tbody th.n a"); await p.view("exception");
     await p.click("form[action='/exceptions/revoke'] button[type=submit]");
     ok(/is back in the open list|came back/.test(await p.text()), "its end brings the finding back", (await p.text()).slice(0, 400));
     ok(await total(p, "verdict=exposed&state=open") === exposed, "the number is the one from before");

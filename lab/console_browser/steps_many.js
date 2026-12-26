@@ -26,7 +26,7 @@ const steps = {
 
     // The commands for the fleet stand on the page of its key.
     await p.go("/credentials"); await p.view("keys-operator");
-    await p.click("main tbody a.main:has-text('fleet')");
+    await p.click("main tbody th.n a:has-text('fleet')");
     await p.view("key-operator");
     await p.tab.locator("main summary:has-text('Show the commands')").click();
     const blocks = [];
@@ -112,11 +112,11 @@ const steps = {
     await p.go("/machines?group=owner"); await p.view("machines-by-owner");
     await p.go("/findings?group=detection&verdict=exposed"); await p.shot("findings-exposed");
     await p.go("/findings?group=machine"); await p.view("findings-by-machine");
-    await p.go("/machines?q=app-legacy"); await p.click("main tbody a.main"); await p.view("machine-without-version-data");
+    await p.go("/machines?q=app-legacy"); await p.click("main tbody th.n a"); await p.view("machine-without-version-data");
     ok(/no version data|not cover/i.test(await p.text()), "a system without version data is never called clean", (await p.text()).slice(0, 600));
-    await p.go("/machines?q=shop"); await p.click("main tbody a.main"); await p.view("machine-web");
+    await p.go("/machines?q=shop"); await p.click("main tbody th.n a"); await p.view("machine-web");
     ok(/Potential/.test(await p.text()), "the web server has a potential finding", (await p.text()).slice(0, 500));
-    await p.go("/machines?q=web-03"); await p.click("main tbody a.main"); await p.view("machine-not-exposed");
+    await p.go("/machines?q=web-03"); await p.click("main tbody th.n a"); await p.view("machine-not-exposed");
   },
 
   async discovery({ person, state, ok }) {

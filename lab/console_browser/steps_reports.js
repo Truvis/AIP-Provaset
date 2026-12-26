@@ -93,7 +93,7 @@ const steps = {
     fs.writeFileSync(lab.file("report-mail.txt"), mail);
     ok(/^Subject: .*(?:Management|Vulnerability summary)/m.test(mail), "the mail names the report", mail.slice(0, 400));
     await p.go(state.plan); await p.shot("planned-report", { full: true });
-    await p.click("main tbody a.main");
+    await p.click("main tbody th.n a");
     ok(/Mail to operations[\s\S]*Delivered/.test(await p.text("#sent")), "the page of the report says that it was delivered", await p.text("#sent"));
     await p.go("/reports/plans"); await p.view("report-plans");
   },

@@ -49,29 +49,30 @@ const steps = {
     state.long = await add(p, lab, ok, m, state.web, {});
     await p.view("machine-added-operator");
     await p.go(`/findings?machine=${state.long}&detection=${CVE}&group=none`);
-    await p.click("main tbody a.main");
+    await p.click("main tbody th.n a");
     state.longFinding = last(p.tab.url());
     const before = lab.hooks.length;
 
     docker("stop", "-t", "5", m.container);
     const text = await checkAgain(p, `/findings/${state.longFinding}`);
-    ok(/Exposed\./.test(text) && /Not checked since|Not looked at by the last scan/.test(text), "the finding is open, and the page says that it is old", text.slice(0, 900));
+    ok(/^Exposed$/m.test(text) && /not checked since/i.test(text), "the finding is open, and the page says that it is old", text.slice(0, 900));
     await p.shot("finding-machine-off");
     await p.go("/access"); await p.shot("access-machine-off", { full: true });
-    ok((await p.text()).includes(LONG) && /no answer|not answer|not reach/i.test(await p.text()), "the page Access names the machine and why", (await p.text()).slice(0, 700));
+    ok((await p.text()).includes(LONG) && /No connection: 1 machine/.test(await p.text()), "the page Access names the machine and why", (await p.text()).slice(0, 700));
     await p.go(`/machines/${state.long}`); await p.view("machine-off");
     await p.go(`/machines/${state.long}/access`); await p.view("machine-off-access");
     await p.go("/scans"); await p.view("scans-with-failure");
-    await p.click("main tbody a.main >> nth=0"); await p.view("scan-failed");
+    await p.click("main tbody th.n a >> nth=0"); await p.view("scan-failed");
     ok(/every finding stayed as it was/i.test(await p.text()), "the scan closed nothing", (await p.text()).slice(0, 500));
-    await p.go("/"); await p.view("overview-machine-off");
-    const said = await p.text();
-    ok(/1 machine was not checked|1 of 2 machines/.test(said) && !/All .* were checked/.test(said), "the overview does not call it checked", said.slice(0, 700));
+    await p.go("/?view=security"); await p.view("start-machine-off");
+    ok(/1 of 2 machines was not checked/.test(await p.text()), "the start names it", (await p.text()).slice(0, 1500));
+    await p.go("/?view=management"); await p.view("start-machine-off-management");
+    ok(/One of 2 machines was not checked, so the numbers may be higher/.test(await p.text()), "and does not call it checked", (await p.text()).slice(0, 700));
     await until("the message about it", 60, () => lab.hooks.slice(before).some((h) => /"kind":"(?:machine\.unreachable|scan\.failed)"/.test(h.body)));
 
     docker("start", m.container);
     await lab.up(m);
-    ok(!/Not checked since/.test(await checkAgain(p, `/findings/${state.longFinding}`)), "after a good scan the note is gone");
+    ok(!/not checked since/i.test(await checkAgain(p, `/findings/${state.longFinding}`)), "after a good scan the note is gone");
   },
 
   async hostkey({ lab, person, state, ok }) {
@@ -98,7 +99,7 @@ const steps = {
     ok(/new host key|is trusted|approved/i.test(await admin.text()), "the new key is trusted", (await admin.text()).slice(0, 400));
     await admin.view("host-key-kept");
     let text = await checkAgain(admin, `/findings/${state.longFinding}`);
-    ok(/Exposed\./.test(text) && !/Not checked since/.test(text), "its finding is the same one, checked again", text.slice(0, 500));
+    ok(/^Exposed$/m.test(text) && !/not checked since/i.test(text), "its finding is the same one, checked again", text.slice(0, 500));
 
     // Another machine takes the address: the history of the old one ends.
     await newKeys(lab, m);
@@ -118,8 +119,8 @@ const steps = {
     ok(new RegExp(`${LONG}\\s+${CVE} and \\d+ more\\s+The machine was taken off the list`).test(text), "the findings of the old machine ended, and not as fixed", text.slice(-700));
     await admin.view("closed-machine-replaced");
     await admin.go(`/machines?q=${LONG}`);
-    ok(await admin.tab.locator("tbody a.main").count() === 1, "one machine has the name now", await admin.tab.locator("tbody a.main").count());
-    state.long = last(await admin.tab.locator("tbody a.main").first().getAttribute("href"));
+    ok(await admin.tab.locator("tbody th.n a").count() === 1, "one machine has the name now", await admin.tab.locator("tbody th.n a").count());
+    state.long = last(await admin.tab.locator("tbody th.n a").first().getAttribute("href"));
     await checkAgain(admin, `/machines/${state.long}`);
     await admin.view("machine-started-new");
     ok(/Exposed/.test(await admin.text()), "the new machine was scanned", (await admin.text()).slice(0, 400));
