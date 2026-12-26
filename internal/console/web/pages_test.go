@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -325,6 +326,21 @@ func TestFindingList(t *testing.T) {
 	}
 	v.get("/findings?verdict=nonsense").has(t, 400)
 	v.get("/findings?cursor=nonsense&group=none").has(t, 400)
+
+	// What stands under an exception is not counted as exposed in its group.
+	id := regexp.MustCompile(`href="/findings/([a-z2-7]{26})`).FindStringSubmatch(v.get("/findings?group=none&detection=CVE-2024-6387&verdict=exposed&state=open&platform=debian+12").Body)[1]
+	exposed := func() (n string) {
+		m := regexp.MustCompile(`openssh</a>.*?Debian 12<.*?<b>(\d+) exposed</b>`).FindStringSubmatch(strings.ReplaceAll(v.get("/findings?group=update").Body, "\n", ""))
+		if m == nil {
+			t.Fatal("there is no group for the update of openssh")
+		}
+		return m[1]
+	}
+	before, _ := strconv.Atoi(exposed())
+	v.post("/exceptions", url.Values{"do": {"accept"}, "finding": {id}, "why": {"It is replaced soon."}, "until": {"2027-01-20"}}).has(t, 200)
+	if after, _ := strconv.Atoi(exposed()); after != before-1 {
+		t.Errorf("%d are exposed in the group, and %d after one was accepted", before, after)
+	}
 
 	// The form of the filter sends every field. The address afterwards has only
 	// what was set, so that it can be sent to somebody.

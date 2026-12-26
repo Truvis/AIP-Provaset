@@ -7,6 +7,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"slices"
 	"strings"
@@ -803,7 +804,7 @@ func (m metaLine) check(year string) (Meta, error) {
 			return out, fmt.Errorf("reference kind %q is not known", clip(r.Kind, 40))
 		}
 	}
-	out = Meta{Title: onePrefix(*m.Title), References: m.References, Severity: model.Severity{Label: model.LevelUnknown, CVSSv3: m.CVSSv3}}
+	out = Meta{Title: readable(*m.Title), References: m.References, Severity: model.Severity{Label: model.LevelUnknown, CVSSv3: m.CVSSv3}}
 	if m.Severity != nil {
 		out.Severity.Label = *m.Severity
 	}
@@ -813,10 +814,13 @@ func (m metaLine) check(year string) (Meta, error) {
 	return out, nil
 }
 
-// onePrefix takes a name out of a title that starts with it twice. Red Hat
-// writes the package and then a title that names it again: "openssl: OpenSSL:
-// Denial of service".
-func onePrefix(title string) string {
+// readable is a title as a person reads it. Some titles of Red Hat hold signs
+// as they stand in HTML, "ctr-&gt;cnr", and many begin with the package and
+// then name it again: "openssl: OpenSSL: Denial of service".
+func readable(title string) string {
+	if plain := html.UnescapeString(title); oneLine(plain) {
+		title = plain
+	}
 	first, rest, _ := strings.Cut(title, ": ")
 	if second, _, ok := strings.Cut(rest, ": "); ok && strings.EqualFold(first, second) {
 		return rest

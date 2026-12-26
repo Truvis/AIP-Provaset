@@ -1094,6 +1094,7 @@ td > .links { row-gap: 4px; }
   .bulk .acts { position: relative; }
   .bulk .menu.up { position: static; }
   .result .menu > .pop, .bulk .menu.up > .pop { left: 0; right: 0; }
+  .sec > header .more + .seg { display: flex; margin-top: 8px; } /* below the link, not against it */
 }
 /* Names that people and machines give can be one long word. */
 .saved a, .g-line > *, .stack td[data-l]::before, .crumb a, .opt b, .opt .d, .check, .check > *, .tok, .paper-head :is(span, small) { overflow-wrap: anywhere; min-width: 0; }

@@ -525,8 +525,10 @@ func (s *Service) readContent(ctx context.Context) (c contentState, err error) {
 	if !c.status.Active {
 		return c, nil
 	}
+	// The flaws that only the version data has are tens of thousands. Nobody
+	// studies them one by one, so a count of what was reviewed is not about them.
 	err = each(ctx, func(p core.Page) (core.List[core.DetectionRow], error) {
-		return s.content.Detections(ctx, by, core.DetectionFilter{}, p)
+		return s.content.Detections(ctx, by, core.DetectionFilter{Origin: core.OriginDetection}, p)
 	}, func(d core.DetectionRow) error { c.rows = append(c.rows, d); return nil })
 	known := map[string]*model.Detection{}
 	c.detail = func(id string) *model.Detection {
