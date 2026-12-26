@@ -212,6 +212,21 @@ FEED_HOSTS = (
     "endoflife.date",
     "codeload.github.com",
     "www.iana.org",
+    # Notices of makers and authorities (advisories/publishers.py)
+    "www.cisco.com",
+    "security.paloaltonetworks.com",
+    "fortiguard.fortinet.com",
+    "filestore.fortinet.com",
+    "psirtapi.global.sonicwall.com",
+    "www.virten.net",
+    "cert-portal.siemens.com",
+    "www.se.com",
+    "psirt.abb.com",
+    "www.sick.com",
+    *(f"{maker}.csaf-tp.certvde.com" for maker in (
+        "auma", "balluff", "beckhoff", "bender", "certvde", "codesys", "festo", "frauscher", "helmholz", "hima", "ifm", "janitza", "jumo", "kuka", "lenze", "mbconnectline",
+        "metz-connect", "miele", "murrelektronik", "pepperl-fuchs", "phoenixcontact", "pilz", "sauter", "sma", "swarco", "trumpf", "turck", "vega", "wago", "weidmueller", "welotec",
+    )),
 )
 
 # Advisory pages: (host, regular expression the path must match). The order is

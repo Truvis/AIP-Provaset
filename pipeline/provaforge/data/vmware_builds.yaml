@@ -1,0 +1,8 @@
+# Releases of vCenter that the lists of virten.net lacked when they were needed. Typed from the release notes of the
+# maker: "VMware vCenter 8.0 Update 3m | 19 NOV 2026 | ISO Build 25934264". A line that the lists have later too has to
+# say the same there, or the run stops.
+vcenter:
+  - name: 8.0 U3m
+    build: 25934264
+    page: https://techdocs.broadcom.com/us/en/vmware-cis/vsphere/vsphere/8-0/release-notes/vcenter-server-update-and-patch-release-notes/vsphere-vcenter-server-80u3m-release-notes.html
+    read_on: 2026-12-26

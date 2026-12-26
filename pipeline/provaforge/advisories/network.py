@@ -1,0 +1,146 @@
+"""Put the notices of the makers of network systems beside the records of the CVE List.
+
+The CVE List comes first. Where a record gives every version an answer, the notice
+changes nothing and is only compared with it. Where the record is silent or says
+nothing about some versions, the notice fills the gap (devices.Reader.merge).
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from dataclasses import dataclass, field
+from typing import Iterable, Iterator
+
+from ..bundles.model import Notes
+from ..cvelist import devices, vmware
+from ..cvelist.schemes import SCHEMES, compare
+from ..util import parse_json
+from . import cisco, document, fortinet, paloalto
+from .shelf import Shelf
+
+Said = tuple[devices.System, str, devices.Said]
+
+
+@dataclass
+class Merged:
+    """What the notices of one maker did, for the report."""
+
+    feed: str
+    documents: int = 0
+    unusable: Notes = field(default_factory=Notes)
+    did: Counter[str] = field(default_factory=Counter)  # new, filled, same, kept
+    compared: int = 0  # versions that both sources judge
+    differ: Notes = field(default_factory=Notes)
+
+
+def _cisco(shelf: Shelf, reader: devices.Reader, out: Merged) -> Iterator[Said]:
+    for url, raw in shelf.documents("cisco"):
+        out.documents += 1
+        try:
+            yield from cisco.read(document.read(parse_json(raw)))
+        except ValueError as exc:
+            out.unusable.add(str(exc)[:80], url)
+
+
+def _paloalto(shelf: Shelf, reader: devices.Reader, out: Merged) -> Iterator[Said]:
+    for url, raw in shelf.documents("panw"):
+        out.documents += 1
+        try:
+            yield from paloalto.read(parse_json(raw))
+        except ValueError as exc:
+            out.unusable.add(str(exc)[:80], url)
+
+
+def _fortinet(shelf: Shelf, reader: devices.Reader, out: Merged) -> Iterator[Said]:
+    for url, raw in shelf.documents("fortinet"):
+        out.documents += 1
+        try:
+            if url.endswith(".json"):
+                yield from fortinet.from_csaf(document.read(parse_json(raw)), reader)
+            else:
+                yield from fortinet.from_notice(fortinet.read_cvrf(raw), reader)
+        except ValueError as exc:
+            out.unusable.add(str(exc)[:80], url)
+
+
+PUBLISHER = {cisco.FEED: "cisco", paloalto.FEED: "panw", fortinet.FEED: "fortinet"}
+_MAKERS = {cisco.FEED: _cisco, paloalto.FEED: _paloalto, fortinet.FEED: _fortinet}
+
+
+def _edges(*said: devices.Said) -> list[str]:
+    """Versions at which two statements can differ: every one that either names."""
+    out: set[str] = set()
+    for one in said:
+        out |= one.listed | {v for limits in one.ranges for v in limits if v} | {v for v, _ in one.repaired}
+    return sorted(out)
+
+
+def compare_with(reader: devices.Reader, system: devices.System, cve: str, more: devices.Said, out: Merged) -> None:
+    """Judge every version that one of the two names by both, and note where one says affected and the other good."""
+    old = reader.said[system.id].get(cve)
+    if old is None or not (old.ranges or old.listed) or not (more.ranges or more.listed):
+        return
+    if not SCHEMES[system.scheme].ordered:
+        # Both only list what is affected. A version that one lists and the other does not is no contradiction, but it says how complete the lists are.
+        both = old.listed & more.listed
+        out.compared += len(old.listed | more.listed)
+        for only, words in ((old.listed - both, "only the CVE List"), (more.listed - both, "only the maker")):
+            for version in sorted(only):
+                out.differ.add(f"{system.id}: {words} names an affected version", f"CVE-{cve} {version}")
+        return
+    lines = []
+    for one in (old, more):
+        alone = devices.Reader()
+        alone.said[system.id][cve] = one
+        lines.append(alone.line(system))
+    for version in _edges(old, more):
+        a, b = (devices.judge(line, system.scheme, version).get(cve, devices.UNKNOWN) for line in lines)
+        if devices.UNKNOWN in (a, b):
+            continue
+        out.compared += 1
+        if a != b:
+            out.differ.add(f"{system.id}: {a} by the CVE List, {b} by the maker", f"CVE-{cve} {version}")
+
+
+def builds(shelf: Shelf) -> vmware.Builds:
+    """The names and builds of VMware's releases, empty when the lists were not fetched."""
+    files = {url: raw for url, raw in shelf.documents("virten")}
+    return vmware.read(files[vmware.VCENTER_URL], files[vmware.ESXI_URL]) if len(files) == 2 else vmware.Builds()
+
+
+def merge(shelf: Shelf, reader: devices.Reader, feeds: Iterable[str] = tuple(_MAKERS)) -> list[Merged]:
+    """Fill the gaps of reader with every notice on the shelf."""
+    done = []
+    for feed in feeds:
+        out = Merged(feed)
+        # A flaw can stand in several notices, and each is about some versions. All of them are put together first.
+        whole: dict[tuple[str, str], devices.Said] = {}
+        for system, cve, said in _MAKERS[feed](shelf, reader, out):
+            one = whole.setdefault((system.id, cve), said)
+            if one is not said:
+                one.ranges |= said.ranges
+                one.listed |= said.listed
+                one.repaired = _both(system.scheme, one.repaired, said.repaired)
+                one.unsure |= said.unsure
+                one.doubts |= said.doubts
+                one.open |= said.open
+        for (identifier, cve), said in sorted(whole.items()):
+            system = devices.BY_ID[identifier]
+            compare_with(reader, system, cve, said, out)
+            out.did[reader.merge(system, cve, said, feed)] += 1
+        done.append(out)
+    return done
+
+
+def _both(scheme: str, a: set[tuple[str, str]], b: set[tuple[str, str]]) -> set[tuple[str, str]]:
+    """Two notices about one flaw: a version is good when both say so, and in a line that one does not name when the other says so.
+
+    The first repair is not always the whole one, and then a second notice names a higher version.
+    """
+    out = set()
+    for one, other in ((a, b), (b, a)):
+        for start, below in one:
+            against = [s for s, _ in other if compare(scheme, s, start) is not None]
+            if not against or scheme == "panos" or all(compare(scheme, s, start) != 1 for s in against):
+                out.add((start, below))
+    return out
