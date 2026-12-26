@@ -614,12 +614,14 @@ func (s *Service) Elsewhere(ctx context.Context, p core.Principal, scanID string
 		return out, notFound("line")
 	}
 	e, ok := rightsOf(p).allowed(w.lines[i])
-	if out.Same = core.SameLine(&w.lines[i]); !ok || out.Same == "" {
+	digest := core.SameLine(&w.lines[i])
+	if !ok || digest == "" {
 		return out, core.Conflictf("Only a line with a problem is looked for on other machines.")
 	}
+	out.Same = core.LineRef(w.run.ID, n)
 	out.Text, _ = core.LogText(&e)
-	f := core.LogFilter{Same: out.Same, Last: true}
-	out.Query = core.EncodeLogFilter(f).Encode()
+	out.Query = core.EncodeLogFilter(core.LogFilter{Same: out.Same, Last: true}).Encode()
+	f := core.LogFilter{SameDigest: digest, Last: true} // a run that goes on is not stored yet
 	return read(ctx, s, func(ctx context.Context, r core.Reader) (core.LogElsewhere, error) {
 		numbers, err := r.LogNumbers(ctx, f, "", 1)
 		if err != nil {

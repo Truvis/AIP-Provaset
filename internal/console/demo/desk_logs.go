@@ -25,7 +25,18 @@ func (t *deskTx) Now() time.Time {
 func (w *World) logsOf(f core.LogFilter) []*runRecord {
 	var out []*runRecord
 	last := map[string]bool{}
-	for _, r := range w.syncLogs() {
+	all := w.syncLogs()
+	if run, n, ok := core.ParseLineRef(f.Same); ok {
+		f.SameDigest = "none"
+		for _, r := range all {
+			for _, p := range r.Found {
+				if r.ID == run && p.N == n && p.Same != "" {
+					f.SameDigest = p.Same
+				}
+			}
+		}
+	}
+	for _, r := range all {
 		var m *machine
 		if r.Machine.ID != "" {
 			if m = w.machineAt[r.Machine.ID]; m == nil {
@@ -42,7 +53,7 @@ func (w *World) logsOf(f core.LogFilter) []*runRecord {
 		case len(f.Kinds) > 0 && !slices.Contains(f.Kinds, r.Kind), len(f.Results) > 0 && !slices.Contains(f.Results, r.Result), len(f.Causes) > 0 && !slices.Contains(f.Causes, r.Cause),
 			len(f.Levels) > 0 && !slices.Contains(f.Levels, r.Level), f.MachineID != "" && r.Machine.ID != f.MachineID, f.Owner != nil && (m == nil || m.Owner != *f.Owner), f.Tag != "" && (m == nil || !hasTag(m, f.Tag)),
 			f.Detection != "" && !slices.ContainsFunc(r.Found, func(p core.LogProblem) bool { return p.Detection == f.Detection && (p.Failed || !f.NoResult) }),
-			f.Same != "" && !slices.ContainsFunc(r.Found, func(p core.LogProblem) bool { return p.Same == f.Same }),
+			f.SameDigest != "" && !slices.ContainsFunc(r.Found, func(p core.LogProblem) bool { return p.Same == f.SameDigest }),
 			f.SlowerThan > 0 && r.TookMS <= int64(f.SlowerThan)*1000, f.Days > 0 && r.StartedAt.Before(w.now().AddDate(0, 0, -f.Days)), f.On != "" && (r.StartedAt.Before(day) || !r.StartedAt.Before(day.AddDate(0, 0, 1))),
 			f.Problems && r.Problems+r.Unclear == 0, f.Last && !newest:
 			continue

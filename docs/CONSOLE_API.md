@@ -239,6 +239,10 @@ type AttackContent interface {
 	SettingsChanged(ctx context.Context) error
 }
 
+type AttackExplainer interface {
+	Explained(ctx context.Context, r Reader, cve string, machineIDs []string) (map[string]model.Explanation, error)
+}
+
 type AttackReader interface {
 	AttackStates(ctx context.Context) ([]AttackKnown, error)
 	AttackNumbers(ctx context.Context) ([]AttackCounts, error)
@@ -2343,11 +2347,11 @@ On the basket page the button "Make a report" is a link to `/reports/builder?bas
 
 **The words.** Take them from `core/attack_words.go` and write none of your own: `AttackLabel`, `AttackMeaning`, `AttackRecord.Sentence`, `Need`, `AttackDayWords` for the time line, `AttackHandWords`, `AttackReviewWords`, `AttackRoleWords`, `DayInWords`. `TestAttackWordsAreHonest` refuses "not exploited", "safe" and "no threat" in all of them. The sentence of the start page is `AttacksBlock.Sentence`.
 
-**The four answers** are `exploited`, `exploit_public`, `none_stated` and `not_looked` (`core.Attack`). In lists they are `Finding.Attacks.Answer`, in filters `attacks=`, once for each. `ransomware=true` and `own_report=true` are two more filters. `GET /api/v1/detections` has `attacks` for each flaw of the catalogue and the same filter. "No report found" is never green, and "not known" stands beside the reason: `AttackRecord.Missing` is `no_data` (no lists), `old` or `not_named`.
+**The four answers** are `exploited`, `exploit_public`, `none_stated` and `not_looked` (`core.Attack`). In lists they are `Finding.Attacks.Answer`, in filters `attacks=`, once for each. `ransomware=true` and `own_report=true` are two more filters. `GET /api/v1/detections` has `attacks` for each flaw of the catalogue and the same filter. "No report found" is never green, and "not known" stands beside the reason: `AttackRecord.Missing` is `no_data` (no lists), `old`, `not_named`, `not_read` (a line that could be about this flaw was damaged) or `too_new` (the flaw became public after the lists were read).
 
 **`AttackRecord`.** `Statements` are who says that it is used, the first hand first. `Repeated` say the same as another one and are not counted: name them in one line. `Looked` saw nothing. `Code` names a site and is no link. `Techniques` and `Hints` can be proposals: show `AttackReviewWords`. `Named` are attackers, and only ones whose source a person has read. `ObservedSince`, `ReportedSince` and `ListedSince` are three different days and never stand for each other. `Read` are all lists that were asked, with `Names` true for those that know the flaw.
 
-**One machine and one flaw** (`CVEMachine`). `Answer` is one of the ten of the page "why not" (`model.WhyAnswer`), `Mark` one of `has`, `has_not`, `not_known`. `State` divides "has it". `/cve/{id}` answers from the store: the finding, the last scan, the installed packages and the version data of today. It has no steps. Link the answer to the page "why not" of the machine for these. A machine is never clear when no scan has compared it: with data that is newer than the last scan the answer is `not_run`, "Check again", and without a list of its packages it is `not_read`.
+**One machine and one flaw** (`CVEMachine`). `Answer` is one of the ten of the page "why not" (`model.WhyAnswer`), `Mark` one of `has`, `has_not`, `not_known`. `State` divides "has it". `/cve/{id}` answers from the store: the finding, the last scan, the installed packages and the version data of today. It has no steps. Link the answer to the page "why not" of the machine for these. A machine is never clear when no scan has compared it, and the list of its packages is not enough for that: it does not say whose build a package is, of which stream it is, and which kernel runs. So where the last scan had older data, or where a package comes in several streams, the page asks the facts of the machine (`core.AttackExplainer`), with the code of a scan and the data of today. When there are none, or when they say that it has the flaw and no scan has said so yet, the answer is `not_run`, "Check again". Without a list of its packages it is `not_read`. The first look at a CVE after new content costs as much as the first `WhyAll` (12.14), and the answers are kept.
 
 **When an answer changes.** New content comes into use, the console compares, and in one step it writes an `AttackChange`, marks the open findings (an event with the reason `attacks`, a new due date), tells the destinations (`finding.new_known_exploited`, `finding.ransomware`) and who watches the CVE, and puts it into the time line as `attackers`. A second look finds nothing new. Lists that get too old change the answers to "not known" within the hour, and that is no news. A scan that began before new content came takes no mark away.
 
@@ -2388,13 +2392,16 @@ On the basket page the button "Make a report" is a link to `/reports/builder?bas
 
 - **What a program writes to standard error is stored at no level**, only a word of the closed list and the number of bytes. `audiences.md` 3.7 would allow one line of it. A line of a configuration can be in it, and no pattern finds every secret.
 - **"Not installed" needs somebody who speaks for this release.** When only other releases name a package, the answer is "no statement", and that is "not known". The page of a CVE follows the same rule.
-- **An answer from an older scan is not one for today.** When the last scan failed, "does not have it" becomes "not known", with the old answer and its date in the sentence. A finding stays a finding.
+- **An answer from an older scan is not one for today.** When the last scan failed, when a later look did not get in, or when the machine is switched off, "does not have it" becomes "not known", with the old answer and its date in the sentence. A finding stays a finding.
+- **A reason without a place.** Who may not see commands reads "a file: permission denied". The place of a file is in no field of an answer for a viewer, and no filter of a log says whether it is there.
+- **"The same line elsewhere"** goes by the place of a line in an address (`same=<id of the log>.<number>`) and not by a digest of what it is about: whoever has a digest can try which path it is.
+- **A machine cannot make a log cost what it wants.** A line has 8 kB at most, a full log takes no time any more, the steps lose their names after 256 kB, facts over 8 MB are not kept (the log says so, and "why not" is then "not known"), and the lines and facts of one machine take 64 MB of the store.
 - **A web address never gets "does not have it".** A header proves no fix.
 - **Content that a stored facts document was made with stays on the disk** (`content.PullOptions.Keep`), at most 30 versions or 500 MB, listed in `older.json` beside `state.json`. A program that does not know the list deletes them with its next pull, and nothing else changes. When a version is gone, the answers come from the content of today.
 - **Logs of searches** are for operator and admin only: they have addresses of machines that nobody has added. They and the logs of content go after 30 days.
 - **A search for a text** looks into the lines for operator and admin only. For everybody else it looks at names: a hit without a line would tell which path is there.
 - **The facts document has no name, no address and no time.** Two machines that are alike share one, and a file that somebody passes on does not say whose it is.
-- **Names in a bundle** are replaced where the console knows them (machines, their hosts and accounts), where the form shows them (addresses, mail addresses, home directories, hosts under a usual ending) and in the settings that hold a name (`AllowUsers`, `server_name` and others: `nameSettings`). A name in the middle of any other value is not found. The page shows the whole text before the download for that reason.
+- **Names in a bundle** are replaced where the console knows them (machines, their hosts and accounts, the name of the stored key, the vendor of packages that somebody builds for himself), where the form shows them (addresses, hardware addresses, machine ids, mail addresses, home directories with the folder below, hosts under a usual ending), for the key of the host, because lists of these keys lead to an address, and in the settings that hold a name (`AllowUsers`, `server_name` and others: `nameSettings`). A name in the middle of any other value is not found. The page shows the whole text before the download for that reason.
 - **The level "everything" cannot be the usual one**, for nobody. One scan (`log_level` of `POST /api/v1/scans`) or one machine for 24 hours.
 - **Migration 0004** has the tables. `0004_logs.sql` changed once on this branch after its first commit: a database that a branch of version 2 has made before has to be made again.
 
@@ -2417,4 +2424,6 @@ PROVASET_LOG_TIMES=/path/to/logs.db go test ./internal/console/logs -run TestTim
 
 **The limit of 300 ms (N16) does not hold there for the first question about all machines, for a list of one detection, for groups by detection and for a text or a name that is looked for.** The first question computes 500 answers and keeps them until the facts or the content change. Measure again without the load.
 
-What the tracer costs a scan: a line about 2 microseconds and 2 allocations. A mounted Debian took 1.23 ms without a log, 1.51 with the steps, 1.72 at "normal" and 2.49 at "everything", without the time of the decisions. Without a tracer nothing is allocated.
+The same page of a CVE asks for the answers of the machines that it is not sure about, so its first look after new content has the time of "why, all machines, the first time". The bound for each machine (`LogKeep.MachineBytes`) takes 86 ms every six hours.
+
+What the tracer costs a scan: with names that a machine has chosen to cost as much as possible, a line took up to 200 ms and takes 2 at most now, and only until the log is full. An ordinary line takes about 2 microseconds and 2 allocations. A mounted Debian took 1.23 ms without a log, 1.51 with the steps, 1.72 at "normal" and 2.49 at "everything", without the time of the decisions. Without a tracer nothing is allocated.

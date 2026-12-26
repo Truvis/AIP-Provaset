@@ -120,7 +120,10 @@ func TestRunLogs(t *testing.T) {
 		{core.LogFilter{Tag: "office"}, "print-gw-01"},
 		{core.LogFilter{Owner: &owner, Results: []core.LogResult{core.LogPart}}, "print-gw-01 db-01"},
 		{core.LogFilter{Detection: "CVE-2024-6387"}, "print-gw-01 db-01"},
-		{core.LogFilter{Same: "fact kv./etc/cups/cups-browsed.conf permission"}, "print-gw-01 db-01"},
+		{core.LogFilter{SameDigest: "fact kv./etc/cups/cups-browsed.conf permission"}, "print-gw-01 db-01"},
+		{core.LogFilter{Same: core.LineRef(last.ID, 3)}, "print-gw-01 db-01"},
+		{core.LogFilter{Same: core.LineRef(last.ID, 2)}, ""}, // a line without a problem
+		{core.LogFilter{Same: "fact kv./etc/cups/cups-browsed.conf permission"}, ""},
 		{core.LogFilter{SlowerThan: 30}, "print-gw-01"},
 		{core.LogFilter{On: "2026-12-24"}, ""},
 		{core.LogFilter{On: "2026-12-25", Query: "GW"}, "print-gw-01"},

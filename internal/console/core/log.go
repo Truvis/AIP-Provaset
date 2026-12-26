@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"provaset/internal/model"
@@ -241,9 +242,10 @@ type RunLogRecord struct {
 }
 
 // SameLine stands for what a line is about and why, without the machine: two
-// machines on which the same thing goes wrong have the same one. It is a digest,
-// because it goes into the address of a page, and a fact can have a path in its name
-// that not every role may read. "" for a line that is no problem.
+// machines on which the same thing goes wrong have the same one. "" for a line that is
+// no problem. It stays in the console: a fact can have a path in its name that not
+// every role may read, and whoever has the digest can try which path it is. An address
+// has the place of the line in its stead: see LineRef.
 func SameLine(e *model.TraceEvent) string {
 	if !e.Problem() {
 		return ""
@@ -254,6 +256,16 @@ func SameLine(e *model.TraceEvent) string {
 	}
 	sum := sha256.Sum256([]byte(e.Event + "\x00" + about + "\x00" + e.Why))
 	return hex.EncodeToString(sum[:8])
+}
+
+// LineRef names a line of a log in an address, for LogFilter.Same.
+func LineRef(runID string, n int) string { return runID + "." + strconv.Itoa(n) }
+
+// ParseLineRef reads it.
+func ParseLineRef(s string) (runID string, n int, ok bool) {
+	runID, number, _ := strings.Cut(s, ".")
+	n, err := strconv.Atoi(number)
+	return runID, n, err == nil && n > 0 && strconv.Itoa(n) == number && ValidID(runID)
 }
 
 // LogFilter selects logs. A zero field selects everything.
@@ -270,8 +282,10 @@ type LogFilter struct {
 	// NoResult selects of these the runs in which the detection has no result at all.
 	// It is no part of an address.
 	NoResult bool
-	// Same selects runs with this line: see SameLine.
-	Same string
+	// Same selects runs with the same problem as a line: see LineRef. SameDigest does so
+	// by SameLine and is no part of an address.
+	Same       string
+	SameDigest string
 	// SlowerThan is in seconds. Days is the period, 0 for all. On is one day.
 	SlowerThan int
 	Days       int
@@ -329,7 +343,11 @@ func ParseLogFilter(q url.Values, ignore ...string) (LogFilter, error) {
 	p.text("machine", &f.MachineID)
 	p.text("tag", &f.Tag)
 	p.text("detection", &f.Detection)
-	p.text("same", &f.Same)
+	if p.text("same", &f.Same); f.Same != "" {
+		if _, _, ok := ParseLineRef(f.Same); !ok {
+			p.problem("same", f.Same)
+		}
+	}
 	p.text("q", &f.Query)
 	if q.Has("owner") {
 		var owner string
@@ -488,7 +506,7 @@ type MachineLog struct {
 // LogElsewhere answers "the same line elsewhere": the machines whose last run has
 // the same problem.
 type LogElsewhere struct {
-	// Same names the line, Text is the sentence of it.
+	// Same names the line for the filter of the logs, Text is the sentence of it.
 	Same     string   `json:"same"`
 	Text     string   `json:"text"`
 	Machines int      `json:"machines"` // others than the one that was asked from

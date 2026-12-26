@@ -173,7 +173,7 @@ All **new**. Sections 12.3 to 12.7 of `docs/CONSOLE_API.md` have the data.
 
 ## 10. Numbers
 
-Each of the 82 templates of today is named above. None is left without a place. The 13 addresses in italics do not exist in the route table yet: one CVE, five parts of a machine (findings, log, bundle, activity, why not), the logs, the runs of a detection, its quality, and four pages of the settings (the list, attack data, about, log of the console).
+Each of the 82 templates of today is named above. None is left without a place. Of the 13 addresses in italics these stand in no list of routes yet, also not among those to come (`comingRoutes` in `web/routes_work.go`): `/machines/{id}/findings`, `/machines/{id}/activity`, `/detections/quality`, `/settings` and `/settings/about`.
 
 What the drawings promise, and where it is now:
 
@@ -187,8 +187,52 @@ What the drawings promise, and where it is now:
 
 What the drawings of a finding and of one CVE show and the content does not have: the list of the EU, "Code in Exploit-DB" with a number, a source of Qualys, and the name of an attacker as long as no person has read its source (`docs/CONSOLE_NEXT.md` M14 and M15).
 
-Leave a block out rather than showing it empty.
+Leave a block out rather than showing it empty. Section 11 goes through the drawings of logs and attacks one by one.
 
 What version 1 has and the drawings do not show yet:
 
 1. The stop of everything (`/stop`, `docs/SCAN_CONTROL.md` 5.6): the button "Stop" in the head of every page for operators at every width, the bar above every page while everything is stopped, and the page with the reason. `design/icons/stop.svg` is there. The templates of version 1 have the words and the behaviour.
+
+## 11. The drawings of logs and attacks beside the services
+
+Each drawing that shows a log, an answer to "why not" or something about attacks, held against what the services give (26 December 2026). What is not named here is there, under the names of `docs/CONSOLE_API.md` 12.13 and 12.14.
+
+**Where the drawing is wrong and the service is right**
+
+| Drawing | It shows | Show instead |
+| --- | --- | --- |
+| `cve-2026-109618.html` | "461 do not have it, not installed", and below it that the content has no data about the CVE | All machines are "not known". Without a word about the flaw nobody knows which package it is in |
+| `cve-2023-4911.html`, `finding-cve-2023-4911-*.html`, `paper-brief.html` | "Kinsing used it", with "No person has read it yet" | Nothing. The name of an attacker comes only after a person has read the source (N11), and the service does not give it before. The same holds for the line of Aqua Security: it waits for a person |
+| The same | The words of Aqua Security as a quotation | `Words` is empty for a publisher that does not allow it (`content/claims/publishers.yaml`). Then the fact and the link stand alone |
+| The same, `attack-data.html`, `content.html` | The list of the EU, Exploit-DB, Red Hat as a source | M15. The time line has no "Code in Exploit-DB" and no "Warning of CISA" |
+| `why.html` | "not affected" for a package of which the vendor names no version | Only what the version data says for this release. "It came with 5.6.0" needs `Explanation.From` |
+| `search-cve.html` | "each version is older than the flaw" | The largest group of `CVEPage.Groups` that does not have it, with its title. It can be another reason |
+
+**What no service gives yet**
+
+| Drawing | Missing | Until then |
+| --- | --- | --- |
+| `logs*.html` | The list as a file (CSV, JSON) | Leave the menu out. One log is there as a file |
+| `logs.html` | What a group of scans was: "Nightly scan, 05:00 UTC". One line for an access check of 8 machines with "2 can be read again" | The number and the slowest run. Each machine has a line of its own. `ScanID` leads to the scan |
+| `logs-detection.html` | For a run in this group: the answer of **this** detection, why, and how long it took. How many runs there were in all, and the detections with nothing to look at | `RunLog.What` is about the whole run. The answers for each machine are on `/detections/{id}/runs` |
+| `machine-*-log.html` | "by the second way" for the settings of the ssh server. "Debian 12" beside "System and release". "as before" at an answer that did not change | The commands below the line show both ways. The release is `RunLog.System`. Only a change has `was` |
+| `why.html` | All installed packages that come from the source ("xz-utils and liblzma5"), and the file that the version was read from | The package that decided |
+| `why.html`, `why-all.html` | When a finding that is closed was opened, and who accepted a risk | `FindingID` and `ExceptionID` lead to both |
+| `why-unknown.html`, `search-cve.html` | "You are told when content with it arrives". A CVE can be watched that nobody knows, and the message comes when a machine here has it, or when something about attacks changes for a flaw that has a finding | Write "when a machine here has it" |
+| `bundle.html` | A bundle without the log. The tick at "The log of this scan" | The log is always in it |
+| `console-log.html` | Pages that took long. A search and "Only problems" | Requests that went well are left out on purpose. The page can filter the 2,000 lines itself: level `warn` and `error` are problems |
+| `about.html` | How large each kind of data is. Whether the clock is right, how fast the database answers, how many messages wait | `ConsoleAbout` has version, start, disk, database and backup. Engine and content are in `Content.Status`, and how long something is kept in `LogSettings` and the settings of the server |
+| `attack-data.html` | The column "What it says" | Words of the page, one for each `Feed` |
+| `cve-*.html` | Who works on it, beside a machine. "For this CVE and CVE-2021-3156" at a link that stands for two flaws | `CVEMachine.Task` has the task, `Tasks.Get` its person. A link has one target, and two links with one address are two lines |
+| `cve-*.html`, `finding-*.html` | "First seen here" in the time line | `CVEPage.FirstSeenAt` and `FirstSeenOn`. Put the day between those of `Timeline` |
+| `quality.html` | The whole page: "failed on" and "not known on" apart for each detection, packages that nothing can be compared with over all machines, false alarms by detection beside them, what the last versions did here | `Logs.Groups` by detection counts both together. `Start.Page` with the block `content` has the false alarms of 30 days. `VersionCheck.NotChecked` has the packages of one machine |
+| `detection-*-runs.html` | How long the detection took on a machine and in all. What the last scan changed: new answers, the same, failed | `Logs.WhyAll` has the answer, the reason and what was not read |
+| `scan-done.html`, `scan-running.html` | One mark for each machine with its worst finding, for this scan. What was different from the scan before | `Scans.Targets` has the state and the numbers of each machine |
+| `fixes*.html`, `start-security.html` | "Code public" and "No report" at an update: `FixGroup.KEV` knows "used" alone. Which service has to restart: `Fix.Kernel` knows the machine alone. Filters by task and by restart | Show the mark for "used" and leave the others out |
+| `machine-*.html` | The layers of a machine (section 10, no. 2) | |
+| `start-security.html` | "What it gives" and "Where to look for traces" at the attacked flaws. The CVEs that somebody asked about before | `Attacks.Record` for each of the rows, three to five. `Need` says what an attacker needs, and nothing says what he gets |
+| `start-management.html` | "Somebody with an account on the machine becomes its administrator" and "a part of every system" | The title of the flaw. Such a sentence needs a person who writes it |
+| `search.html` | Owners, tags, tasks, tickets, own reports, pages of the settings | `SearchResult` has machines, flaws and packages |
+| `own-reports.html` | The kind "Policy" | The kinds are report, ticket, hunt, playbook and advisory |
+
+**Who sees what.** The drawings are those of an operator. A viewer gets no command, no path, no button for a bundle and no facts, and the reason of an answer says "a file" in the place of its name. All of that is decided in the service: show what comes.

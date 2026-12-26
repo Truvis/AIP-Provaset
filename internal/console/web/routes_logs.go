@@ -18,7 +18,7 @@ var (
 		"owner: an owner of machines. An empty value means machines without one",
 		"tag: a tag of machines",
 		"detection: the id of a detection that failed or has no clear answer in the run",
-		"same: the same line elsewhere, as /log/elsewhere gives it",
+		"same: the same problem as a line of a log, as /log/elsewhere gives it",
 		"slower: runs that took longer than so many seconds",
 		"days: runs of the last so many days",
 		"on: the runs of one day",

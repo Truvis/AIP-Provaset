@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -364,12 +365,21 @@ func TestCureAndElsewhere(t *testing.T) {
 		t.Errorf("the viewer: %+v, %+v", l.Lines[0], c)
 	}
 	e, err := b.Elsewhere(bg, viewer, scans[0].ID, 0, line.N)
-	if err != nil || e.Machines != 1 || len(e.First) != 1 || e.First[0].Name != "b" || strings.Contains(e.Query+e.Same, "cups") {
+	if err != nil || e.Machines != 1 || len(e.First) != 1 || e.First[0].Name != "b" || strings.Contains(e.Query+e.Same, "cups") || strings.Contains(e.Query+e.Same, core.SameLine(&line.TraceEvent)) {
 		t.Errorf("elsewhere: %+v, %v", e, err)
 	}
 	f := core.LogFilter{Same: e.Same}
 	if list, err := b.List(bg, viewer, f, core.Page{}); err != nil || list.Total != 2 || list.Causes[core.CauseNotRead] != 2 || len(list.Detections) != 1 || list.Detections[0].Runs != 2 {
 		t.Errorf("the list of the same line: %+v, %v", list, err)
+	}
+	q, err := url.ParseQuery(e.Query)
+	no(t, err)
+	if f, err = core.ParseLogFilter(q); err != nil || f.Same != e.Same {
+		t.Errorf("the address of the list: %+v, %v", f, err)
+	}
+	// Whoever has the digest of a line can try which path it is, so no address takes one.
+	if _, err := core.ParseLogFilter(url.Values{"same": {core.SameLine(&line.TraceEvent)}}); !errors.Is(err, core.ErrInvalid) {
+		t.Errorf("the digest of a path in an address: %v", err)
 	}
 	if _, err := b.Elsewhere(bg, viewer, scans[0].ID, 0, 99); !errors.Is(err, core.ErrNotFound) {
 		t.Errorf("a line that is not there: %v", err)

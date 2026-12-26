@@ -74,7 +74,11 @@ func logConds(f core.LogFilter, now time.Time) conds {
 		c.add("r.seq IN (SELECT run FROM run_detections WHERE detection = ? AND state >= ?)", f.Detection, detectionState(false, f.NoResult))
 	}
 	if f.Same != "" {
-		c.add("r.seq IN (SELECT run FROM run_problems WHERE same = ?)", f.Same)
+		run, n, _ := core.ParseLineRef(f.Same) // one that nobody can read finds nothing
+		c.add("r.seq IN (SELECT p.run FROM run_problems p WHERE p.same = (SELECT q.same FROM run_problems q JOIN run_logs o ON o.seq = q.run WHERE o.id = ? AND q.n = ?))", run, n)
+	}
+	if f.SameDigest != "" {
+		c.add("r.seq IN (SELECT run FROM run_problems WHERE same = ?)", f.SameDigest)
 	}
 	if f.SlowerThan > 0 {
 		c.add("r.took_ms > ?", int64(f.SlowerThan)*1000)

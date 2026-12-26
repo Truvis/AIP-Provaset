@@ -6428,7 +6428,7 @@ paths:
             type: string
         - name: same
           in: query
-          description: the same line elsewhere, as /log/elsewhere gives it
+          description: the same problem as a line of a log, as /log/elsewhere gives it
           schema:
             type: string
         - name: slower
@@ -6558,7 +6558,7 @@ paths:
             type: string
         - name: same
           in: query
-          description: the same line elsewhere, as /log/elsewhere gives it
+          description: the same problem as a line of a log, as /log/elsewhere gives it
           schema:
             type: string
         - name: slower
