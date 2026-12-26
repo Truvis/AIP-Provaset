@@ -20,7 +20,7 @@ from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timedelta
 from email.utils import parsedate_to_datetime
 from pathlib import Path
-from typing import Callable, Iterable
+from typing import Any, Callable, Iterable
 
 import httpx
 
@@ -147,17 +147,7 @@ class Downloads:
                 raise FeedError(f"{url} is not in {self.directory}, and offline mode opens no connection")
         else:
             self.directory.mkdir(parents=True, exist_ok=True)
-            for attempt in range(1, ATTEMPTS + 1):
-                try:
-                    known = self._request(url, max_bytes, known, accept)
-                    break
-                except FetchError as exc:
-                    raise FeedError(str(exc)) from None
-                except _Again as exc:
-                    if attempt == ATTEMPTS:
-                        raise FeedError(f"{exc}. Gave up after {ATTEMPTS} attempts") from None
-                    info(f"{exc}. Trying again in {exc.wait:.0f} s")
-                    self._sleep(exc.wait)
+            known = self._patiently(lambda: self._request(url, max_bytes, known, accept))
         assert known is not None
         if known.size > max_bytes:
             raise FeedError(f"{url}: {known.size} bytes is over the cap of {max_bytes}")
@@ -165,6 +155,48 @@ class Downloads:
             self.forget(known)
             raise FeedError(f"{url}: the file has sha256 {known.sha256} and its publisher states {sha256}")
         return known
+
+    def first(self, url: str, size: int) -> bytes:
+        """The first bytes of a file, for one that begins with a list of what is in it. Nothing is stored."""
+        url = normalise_url(url)
+        if self._offline:
+            raise FeedError(f"{url} is read in part, and offline mode opens no connection")
+
+        def ask() -> bytes:
+            check_url(url, self._policy, PURPOSE_FEED)
+            if self._pause and httpx.URL(url).host == self._last_host:
+                self._sleep(self._pause)
+            self._last_host = httpx.URL(url).host
+            try:
+                with self._client.stream("GET", url, headers={"Range": f"bytes=0-{size - 1}"}) as response:
+                    if response.status_code in (429, 500, 502, 503, 504):
+                        raise _Again(f"{url}: HTTP {response.status_code}", 30)
+                    if response.status_code not in (200, 206):
+                        raise FeedError(f"{url}: HTTP {response.status_code}")
+                    parts, have = [], 0
+                    for chunk in response.iter_raw():  # a server can ignore the range and send everything
+                        parts.append(chunk)
+                        have += len(chunk)
+                        if have >= size:
+                            break
+                    return b"".join(parts)[:size]
+            except httpx.HTTPError as exc:
+                raise _Again(f"{url}: {type(exc).__name__}: {exc}", 5) from None
+
+        return self._patiently(ask)
+
+    def _patiently(self, ask: Callable[[], Any]) -> Any:
+        for attempt in range(1, ATTEMPTS + 1):
+            try:
+                return ask()
+            except FetchError as exc:
+                raise FeedError(str(exc)) from None
+            except _Again as exc:
+                if attempt == ATTEMPTS:
+                    raise FeedError(f"{exc}. Gave up after {ATTEMPTS} attempts") from None
+                info(f"{exc}. Trying again in {exc.wait:.0f} s")
+                self._sleep(exc.wait)
+        raise AssertionError("not reached")
 
     def _fresh(self, stored: Stored, every: timedelta) -> bool:
         try:

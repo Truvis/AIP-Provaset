@@ -1697,6 +1697,119 @@ sources:
       how: One GET a day
     state: open
 
+  - id: kernel-cna
+    name: Records of the Linux kernel CVE team
+    publisher: Linux kernel CVE team
+    group: Systems and distributions
+    address: https://git.kernel.org/pub/scm/linux/security/vulns.git
+    format: CVE JSON 5, one file per CVE, with the source files in programFiles
+    size: 21,901 records on 2026-12-26, 41 MB packed and 700 MB unpacked
+    licence:
+      name: CVE Terms of Use
+      address: https://git.kernel.org/pub/scm/linux/security/vulns.git/plain/LICENSES/cve-tou.txt
+      sentence: perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license
+      read_on: '2026-12-26'
+    duties: [keep the notice]
+    duty: MITRE notice
+    brings: The source files of every flaw of the kernel. With the build rules they say which part of the kernel it is in
+    trap: The files have the names of the newest kernel. The archive of the branch can come back empty, the one of a commit does not
+    update: several times a day
+    fetch:
+      how: The name of the newest commit, and its archive only when that is a new one
+      from:
+      - https://git.kernel.org/pub/scm/linux/security/vulns.git/info/refs
+      - https://git.kernel.org/pub/scm/linux/security/vulns.git/snapshot/*
+    state: used
+    used_by: [parts of the kernel]
+    feeds: [kernel-cna]
+    check:
+      address: https://git.kernel.org/pub/scm/linux/security/vulns.git/info/refs
+      form: text
+      has: [refs/heads/master]
+
+  - id: kernel-sources
+    name: Sources of the Linux kernel
+    publisher: The Linux Kernel Organization
+    group: Systems and distributions
+    address: https://cdn.kernel.org/pub/linux/kernel/
+    format: tar.xz, one per version
+    size: about 150 MB for a version, 19 series
+    licence:
+      name: GPL-2.0
+      address: https://cdn.kernel.org/pub/linux/kernel/COPYING
+      remark: "Only facts are taken: which file becomes which part, and under which settings. No text of the sources is passed on"
+      read_on: '2026-12-26'
+    duties: []
+    brings: The build rules. They say which part of the kernel a source file becomes
+    trap: Red Hat adds much from later kernels, so its own build rules are read from the package kernel-devel
+    update: with each release. A series is read once
+    fetch:
+      how: One archive for each series, once
+      from:
+      - https://cdn.kernel.org/pub/linux/kernel/*
+    state: used
+    used_by: [parts of the kernel]
+    check:
+      address: https://cdn.kernel.org/pub/linux/kernel/v6.x/sha256sums.asc
+      form: text
+      has: [linux-6.12.tar.xz]
+
+  - id: debian-archive
+    name: Archive of Debian
+    publisher: Debian
+    group: Systems and distributions
+    address: https://deb.debian.org/debian/
+    format: Lists of packages and of files, and the package linux-config
+    size: 9 MB, 12 MB and 1.5 MB for a release
+    licence:
+      name: GPL-2.0
+      address: https://www.debian.org/legal/licenses/
+      remark: "For the settings of the kernel. Only numbers about them are passed on: how many parts the build rules name"
+      read_on: '2026-12-26'
+    duties: []
+    brings: The settings and the parts of the kernel as Debian builds it, to check the build rules against
+    trap: The list of files is from the last point release
+    update: with each point release
+    fetch:
+      how: Three files for each release, when a new kernel series is added
+      from:
+      - https://deb.debian.org/debian/dists/*
+      - https://deb.debian.org/debian/pool/main/l/linux/*
+    state: used
+    used_by: [parts of the kernel]
+    check:
+      address: https://deb.debian.org/debian/dists/trixie/Release
+      form: text
+      has: ["Codename: trixie"]
+
+  - id: ubuntu-archive
+    name: Archive of Ubuntu
+    publisher: Canonical
+    group: Systems and distributions
+    address: https://archive.ubuntu.com/ubuntu/
+    format: Lists of packages, and the package linux-buildinfo
+    size: 2 MB and 1 MB for each kernel
+    licence:
+      name: GPL-2.0
+      address: https://ubuntu.com/legal/open-source-licences
+      remark: "For the settings of the kernel. Only numbers about them are passed on: how many parts the build rules name"
+      read_on: '2026-12-26'
+    duties: []
+    brings: The settings and the parts of the kernel as Ubuntu builds it, to check the build rules against
+    trap: Newer kernels of an older release have a source package of their own
+    update: with each update of a kernel
+    fetch:
+      how: Two files for each kernel series, when a new one is added
+      from:
+      - https://archive.ubuntu.com/ubuntu/dists/*
+      - https://archive.ubuntu.com/ubuntu/pool/main/l/*
+    state: used
+    used_by: [parts of the kernel]
+    check:
+      address: https://archive.ubuntu.com/ubuntu/dists/noble/Release
+      form: text
+      has: ["Codename: noble"]
+
   - id: kubernetes-schedule
     name: Kubernetes releases, schedule.yaml and eol.yaml
     publisher: The Kubernetes Authors
