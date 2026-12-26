@@ -363,7 +363,7 @@ systemctl list-jobs --no-pager | head; exit 1"""
     def _with_archive(self, name: str, script: str, *, timeout: float = 1200) -> None:
         self.incus.open_archive(name, self.archive.port)
         try:
-            done = self.incus.shell(name, "set -e\numask 022\n" + script, timeout=timeout)
+            done = self.incus.long(name, "set -e\numask 022\n" + script, timeout=timeout)
         finally:
             self.incus.close_archive(name)
         if done.returncode:

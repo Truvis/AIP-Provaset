@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import time
 from pathlib import Path
 from typing import Any
 
@@ -106,6 +107,23 @@ class Incus:
     def shell(self, name: str, script: str, *, timeout: float = 120, check: bool = False) -> subprocess.CompletedProcess[str]:
         """Runs a script in the container as root. It is given on standard input, so nothing has to be quoted."""
         return self.run(*self._in("exec"), name, "-T", "--", "sh", stdin=script, timeout=timeout, check=check)
+
+    def long(self, name: str, script: str, *, timeout: float = 1200) -> subprocess.CompletedProcess[str]:
+        """Like shell, for something that takes minutes. It runs on its own in the container and is asked again and again
+        whether it has ended, because on a busy machine the connection of one long "exec" breaks (seen on 2026-12-26)."""
+        self.push(name, "/root/lab-step", script, "0700")
+        self.shell(name, "rm -f /root/lab-done\nsetsid sh -c 'sh /root/lab-step > /root/lab-out 2>&1; echo $? > /root/lab-end; mv /root/lab-end /root/lab-done' > /dev/null 2>&1 < /dev/null &", check=True)
+        end = time.monotonic() + timeout * PATIENCE
+        while time.monotonic() < end:
+            time.sleep(3)
+            try:
+                done = self.shell(name, "cat /root/lab-done")
+            except IncusError:
+                continue
+            if done.returncode == 0 and done.stdout.strip().isdigit():
+                shown = self.shell(name, "tail -c 4000 /root/lab-out; rm -f /root/lab-step /root/lab-done /root/lab-out").stdout
+                return subprocess.CompletedProcess([], int(done.stdout), shown, "")
+        raise IncusError(f"{name}: no end after {timeout * PATIENCE:.0f} s")
 
     def push(self, name: str, path: str, text: str | bytes, mode: str = "0644") -> None:
         self.run(*self._in("file", "push"), "-", f"{name}{path}", "--create-dirs", "--mode", mode, "--uid", "0", "--gid", "0", stdin=text)

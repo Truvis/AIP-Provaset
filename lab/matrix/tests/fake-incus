@@ -141,6 +141,15 @@ def main() -> None:
         one["status"] == "Running" or fail("Instance is not running")
         script = stdin.decode()
         one.setdefault("scripts", []).append([script, sorted(one["devices"])])
+        if "setsid sh -c 'sh /root/lab-step" in script:  # it runs on its own, and its end is asked for later
+            script = one["files"]["/root/lab-step"]
+            found = next(((text, status) for pattern, text, status, *names in state.get("answers", []) if re.search(pattern, script) and (not names or re.search(names[0], plain[0]))), ("", 0))
+            one["step"] = found
+            script = "started"
+        elif script == "cat /root/lab-done":
+            out, script = str(one["step"][1]), "asked"
+        elif "/root/lab-out" in script:
+            out, script = one["step"][0], "read"
         for pattern, text, status, *names in state.get("answers", []):
             if re.search(pattern, script) and (not names or re.search(names[0], plain[0])):
                 out, code = text, status
