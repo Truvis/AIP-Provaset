@@ -15,22 +15,30 @@ import (
 type VersionState string
 
 const (
-	// VersionUnused: nothing was compared, because the machine was not scanned
-	// yet or is a web address, which has no list of packages.
+	// VersionUnused: nothing had to be compared. The machine was not scanned
+	// yet, or it is a web address, which has no list of packages, and its server
+	// gave every detection an answer.
 	VersionUnused VersionState = ""
 	// VersionFull: every installed package was compared with a feed that was
 	// read in full.
 	VersionFull VersionState = "full"
-	// VersionPartial: some packages or some flaws could not be compared.
+	// VersionPartial: some packages or some flaws could not be compared, or a
+	// web server gave some detections an answer and others not.
 	VersionPartial VersionState = "partial"
 	// VersionNone: the content has no version data for the release. Only
 	// detections with a file of their own looked at the machine.
 	VersionNone VersionState = "none"
+	// VersionUnread: the list of installed packages or the release could not be
+	// read, so nothing was compared. The content is not at fault.
+	VersionUnread VersionState = "unread"
+	// VersionUndecided: a web server that shows no version which a detection
+	// could compare. Hiding it is common, and the flaws are there as before.
+	VersionUndecided VersionState = "undecided"
 )
 
 // VersionStates returns the states that a filter can ask for.
 func VersionStates() []VersionState {
-	return []VersionState{VersionFull, VersionPartial, VersionNone}
+	return []VersionState{VersionFull, VersionPartial, VersionNone, VersionUnread, VersionUndecided}
 }
 
 // Valid reports whether the state is one that a filter can ask for.
@@ -38,11 +46,14 @@ func (s VersionState) Valid() bool { return slices.Contains(VersionStates(), s) 
 
 // Open reports whether something was left without an answer. A machine in such
 // a state is never shown as one without problems.
-func (s VersionState) Open() bool { return s == VersionPartial || s == VersionNone }
+func (s VersionState) Open() bool { return s != VersionUnused && s != VersionFull }
 
 // VersionCheck is what the version data said about a machine as a whole.
 type VersionCheck struct {
 	State VersionState `json:"state"`
+	// Web is true for a web address. It has no packages, and State says whether
+	// its server showed a version.
+	Web bool `json:"web,omitempty"`
 	// Platform is the release as Fix.Platform writes it, "debian 12".
 	Platform string `json:"platform,omitempty"`
 	// Files are the bundles that were used, ReadAt is when the oldest of their
@@ -86,6 +97,19 @@ func (v VersionCheck) Text() string {
 		platform = "this system"
 	}
 	switch {
+	case v.State == VersionUndecided:
+		return "The server shows no version that a detection could compare, so nothing could be decided."
+	case v.Web && v.State.Open():
+		return "The server gave not every detection an answer, so a flaw can be missing."
+	case v.State == VersionUnread:
+		text := "The list of installed packages could not be read, so nothing was compared with the version data."
+		if v.Platform == "" {
+			text = "The release of the system could not be read, so nothing was compared with the version data."
+		}
+		if v.EndOfSupport != "" {
+			text += " There have been no security fixes for " + platform + " since " + v.EndOfSupport + "."
+		}
+		return text
 	case v.State == VersionNone:
 		text := "The content has no version data for " + platform + ". Only single detections were checked."
 		if v.EndOfSupport != "" {
@@ -105,16 +129,32 @@ func (v VersionCheck) Text() string {
 // VersionCheckOf reads it from the entry of a machine in a scan report.
 func VersionCheckOf(tr *model.TargetReport, bundles []model.BundleInfo) VersionCheck {
 	v := VersionCheck{Files: []string{}, NotChecked: []model.NotChecked{}, Reasons: []string{}}
-	if tr == nil || tr.Error != "" || tr.Transport == model.TransportHTTP {
+	if tr == nil || tr.Error != "" {
+		return v
+	}
+	if tr.Transport == model.TransportHTTP {
+		v.Web = true
+		for _, s := range tr.Incomplete[:min(len(tr.Incomplete), maxVersionReasons)] {
+			v.Reasons = append(v.Reasons, Visible(s, 500))
+		}
+		if len(tr.Incomplete) > 0 {
+			if v.State = VersionPartial; tr.DetectionsEvaluated == 0 {
+				v.State = VersionUndecided
+			}
+		}
 		return v
 	}
 	if s := tr.FactsSummary; s != nil && s.OS != nil {
 		v.Platform = Visible(strings.TrimSpace(s.OS.ID+" "+s.OS.VersionID), 100)
 	}
 	d := tr.RowData
-	if d == nil || len(d.Files) == 0 {
+	unread := func(u model.UnknownFact) bool { return u.Path == model.UnknownOS || u.Path == model.UnknownPkg }
+	switch {
+	case slices.ContainsFunc(tr.Unknown, unread):
+		v.State = VersionUnread
+	case d == nil || len(d.Files) == 0:
 		v.State = VersionNone
-	} else {
+	default:
 		v.State = VersionFull
 		v.Files, v.Packages, v.Undetermined, v.WithoutRow = slices.Clone(d.Files), d.Packages, d.CVEsUndetermined, d.CVEsWithoutRow
 		for _, b := range bundles {
@@ -289,17 +329,30 @@ func (v *Inventory) InstalledFor(fixes []Fix) map[string][]string {
 	return out
 }
 
-// VersionDataText is a sentence for a number of machines that the version data
-// does not cover, for the overview.
-func VersionDataText(none, partial, ended int) string {
+// VersionDataText is a sentence for the machines that the version data does not
+// cover, for the overview. Web addresses are in UndecidedText.
+func VersionDataText(h MachineHealth) string {
 	var parts []string
 	for _, x := range []struct {
 		n    int
 		text string
-	}{{none, "without version data for the system"}, {ended, "on a release without security fixes"}, {partial, "with packages that could not be compared"}} {
+	}{{h.NoVersionData, "without version data for the system"}, {h.UnreadPackages, "with a package list or a release that could not be read"}, {h.Unsupported, "on a release without security fixes"},
+		{h.PartVersionData, "with packages that could not be compared"}} {
 		if x.n > 0 {
 			parts = append(parts, fmt.Sprintf("%s %s", Plural(x.n, "machine", "machines"), x.text))
 		}
 	}
 	return strings.Join(parts, ", ")
+}
+
+// UndecidedText is the same for web addresses whose server did not show every
+// detection a version, "" for none.
+func UndecidedText(n int) string {
+	switch n {
+	case 0:
+		return ""
+	case 1:
+		return "1 web address shows no version that every detection could compare, so its flaws are not known."
+	}
+	return Plural(n, "", "web addresses") + " show no version that every detection could compare, so their flaws are not known."
 }

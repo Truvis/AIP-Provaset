@@ -7844,6 +7844,8 @@ components:
       properties:
         state:
           type: string
+        web:
+          type: boolean
         platform:
           type: string
         files:

@@ -815,6 +815,9 @@ func (s *Server) machineDone(w http.ResponseWriter, r *Request, m core.Machine) 
 			page.Took = "The first scan took " + longDuration(t.FinishedAt.Sub(t.StartedAt)) + "."
 		}
 		page.Checked = count(x.Target.Evaluated, "detection was", "detections were") + " checked with content " + num(x.Scan.ContentVersion) + "."
+		if x.Target.Evaluated == 0 {
+			page.Checked = "No detection of content " + num(x.Scan.ContentVersion) + " got an answer."
+		}
 	}
 	next, err := services.Machines.NextScans(ctx, p, m.ID)
 	if err != nil {

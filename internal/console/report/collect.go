@@ -569,8 +569,15 @@ func (c *collector) machineNumbers() {
 		switch m.State {
 		case frozen.Checked:
 			n.Checked++
-			if m.Access == core.AccessReduced {
+			undecided := m.Kind == core.AccessWeb && m.VersionState.Open()
+			if m.Access == core.AccessReduced || undecided || m.VersionState == core.VersionUnread {
 				n.Reduced++
+			}
+			if undecided {
+				n.Undecided++
+			}
+			if m.VersionState == core.VersionUnread {
+				n.Unread++
 			}
 			if m.VersionGap != "" {
 				n.VersionGaps++
