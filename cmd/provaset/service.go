@@ -46,34 +46,37 @@ type service struct {
 	// set is what rounds scan with. Nil until content was pulled once.
 	set *content.Set
 
-	// devices is devices_file. refused holds the devices that did not accept their login:
-	// nobody uses it again until a person has looked and started the service again.
+	// devices is devices_file. logins holds the devices that did not accept their login:
+	// nobody uses it again until a person has looked.
 	devices func(target string) (device.Access, error)
-	mu      sync.Mutex
-	refused map[string]time.Time
+	logins  *logins
 }
 
 // allowed is scan.Options.Devices.
 func (s *service) allowed(target string) (device.Access, error) {
-	s.mu.Lock()
-	at, refused := s.refused[target]
-	s.mu.Unlock()
-	switch {
-	case refused:
-		return device.Access{}, fmt.Errorf("it was not asked again, because the device refused the login at %s. Look at the account, and start the service again", at.UTC().Format(time.RFC3339))
-	case s.devices == nil:
+	if s.devices == nil {
 		return device.Access{}, nil
 	}
-	return s.devices(target)
+	a, err := s.devices(target)
+	if err == nil {
+		err = s.logins.check(target, a)
+	}
+	if err != nil {
+		return device.Access{}, err
+	}
+	return a, nil
 }
 
 func (s *service) deviceRefused(target string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.refused == nil {
-		s.refused = map[string]time.Time{}
+	var a device.Access
+	if s.devices != nil {
+		a, _ = s.devices(target)
 	}
-	s.refused[target] = s.now()
+	if err := s.logins.refused(target, a, s.now()); err != nil {
+		s.log.printf("the device %s refused its login. That could not be written into %s, so a restart of the service would send it again: %v", target, s.logins.path, err)
+		return
+	}
+	s.log.printf("the device %s refused its login. It is not asked again until the secret has changed or somebody runs \"provaset logins --forget\"", target)
 }
 
 func (a *app) service(ctx context.Context, args []string) (int, error) {
@@ -117,7 +120,7 @@ func (a *app) service(ctx context.Context, args []string) (int, error) {
 }
 
 func newService(cfg *config, stderr io.Writer, now func() time.Time) *service {
-	s := &service{cfg: cfg, log: &logger{w: stderr, now: now}, now: now, wait: sleep, jitter: randomUpTo}
+	s := &service{cfg: cfg, logins: newLogins(cfg.Content.StateDir), log: &logger{w: stderr, now: now}, now: now, wait: sleep, jitter: randomUpTo}
 	c := &cfg.Content
 	s.pull = func(ctx context.Context) (*content.Set, error) {
 		return content.Pull(ctx, pullOptions(c.Source, c.TrustDir, c.StateDir, time.Duration(c.MaxContentAge), now))

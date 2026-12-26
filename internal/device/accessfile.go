@@ -8,8 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"golang.org/x/crypto/ssh"
@@ -82,7 +84,7 @@ func ReadAccess(path string, warn io.Writer) (func(target string) (Access, error
 		if errors.Is(err, io.EOF) {
 			return nil, fmt.Errorf("%s is empty", path)
 		}
-		return nil, fmt.Errorf("%s: %w", path, err)
+		return nil, fmt.Errorf("%s: %s", path, quotedRE.ReplaceAllString(err.Error(), "a value"))
 	}
 	if err := dec.Decode(new(yaml.Node)); !errors.Is(err, io.EOF) {
 		return nil, fmt.Errorf("%s holds more than one YAML document", path)
@@ -159,15 +161,28 @@ func (e *accessEntry) access(dir string, warn io.Writer) (a Access, err error) {
 			continue
 		}
 		if *s.to, err = readSecret(within(dir, s.file), warn); err != nil {
-			return a, fmt.Errorf("%s: %w", s.name, err)
+			return a, secretFileError(s.name, "the password", err)
 		}
 	}
 	if e.PrivateKeyFile != "" {
 		if a.Key, err = readKey(within(dir, e.PrivateKeyFile), warn); err != nil {
-			return a, fmt.Errorf("key_file: %w", err)
+			return a, secretFileError("key_file", "the key", err)
 		}
 	}
 	return a, find(e.Target).takes(&a)
+}
+
+// quotedRE matches the beginning of a value that package yaml puts into its message.
+var quotedRE = regexp.MustCompile("`[^`]*`")
+
+// secretFileError says why a file with a secret cannot be used. When it cannot be opened, the
+// name is left out: somebody may have typed the secret itself there.
+func secretFileError(key, what string, err error) error {
+	var p *fs.PathError
+	if errors.As(err, &p) {
+		return fmt.Errorf("the file that %s names cannot be read: %w. The name of a file belongs there, and not %s itself", key, p.Err, what)
+	}
+	return fmt.Errorf("%s: %w", key, err)
 }
 
 func within(dir, file string) string {

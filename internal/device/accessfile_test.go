@@ -97,11 +97,15 @@ func TestMistakesInTheFileOfDevices(t *testing.T) {
 		"a certificate for SNMP":        {"version: 1\ndevices:\n" + entry(fw, "certificate: "+somePin), "needs no such thing"},
 		"one password for two devices": {"version: 1\ndevices:\n" + entry(mdm, "password_file: password") + entry("api+fmc://provaset@fmc", "password_file: password"),
 			"password of its own"},
-		"a file that is not there": {"version: 1\ndevices:\n" + entry(mdm, "password_file: nowhere"), "nowhere"},
-		"a short secret":           {"version: 1\ndevices:\n" + entry(mdm, "password_file: short"), "shorter"},
-		"two lines":                {"version: 1\ndevices:\n" + entry(mdm, "password_file: lines"), "more than one line"},
-		"no ASCII":                 {"version: 1\ndevices:\n" + entry(mdm, "password_file: umlaut"), "printable ASCII"},
-		"no authority":             {"version: 1\ndevices:\n" + entry(mdm, "certificate_authority: password"), "no certificate"},
+		"a file that is not there":          {"version: 1\ndevices:\n" + entry(mdm, "password_file: nowhere"), "the file that password_file names cannot be read: no such file"},
+		"a password in the place of a file": {"version: 1\ndevices:\n" + entry(mdm, "password_file: "+mark+"-typed"), "and not the password itself"},
+		"a secret of SNMP, typed":           {"version: 1\ndevices:\n" + entry(fw, "auth_secret_file: "+mark+"-typed"), "auth_secret_file"},
+		"a key, typed":                      {"version: 1\ndevices:\n" + entry("ssh+vyos://provaset@r", "host_key: "+someHost, "key_file: "+mark+"-typed"), "key_file"},
+		"a password in the place of a list": {"version: 1\ndevices: " + mark + "-typed\n", "cannot unmarshal"},
+		"a short secret":                    {"version: 1\ndevices:\n" + entry(mdm, "password_file: short"), "shorter"},
+		"two lines":                         {"version: 1\ndevices:\n" + entry(mdm, "password_file: lines"), "more than one line"},
+		"no ASCII":                          {"version: 1\ndevices:\n" + entry(mdm, "password_file: umlaut"), "printable ASCII"},
+		"no authority":                      {"version: 1\ndevices:\n" + entry(mdm, "certificate_authority: password"), "no certificate"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()

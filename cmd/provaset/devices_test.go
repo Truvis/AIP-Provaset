@@ -9,37 +9,84 @@ import (
 	"testing"
 
 	"provaset/internal/device"
+	"provaset/internal/model"
 )
 
-// A device that refused its login is not asked again until a person has looked and started
-// the service again. The others go on.
+// A device that refused its login is not asked again until a person has looked or the login is
+// another one, also when the service was started again in between. The others go on.
 func TestARefusedDeviceIsLeftAlone(t *testing.T) {
-	const one, two = "snmp://provaset@a.example", "snmp://provaset@b.example"
-	c := newClockwork(t, nil)
-	asked := map[string]int{}
-	c.s.devices = func(target string) (device.Access, error) {
-		asked[target]++
-		return device.Access{}, nil
-	}
-	for range 2 {
-		for _, target := range []string{one, two} {
-			if _, err := c.s.allowed(target); err != nil {
-				t.Fatal(err)
+	const one, two, free = "snmp://provaset@a.example", "snmp://provaset@b.example", "upnp://c.example"
+	secret := map[string]string{one: "the first secret of one", two: "the secret of two"}
+	state := t.TempDir()
+	start := func() *clockwork {
+		c := newClockwork(t, func(c *config) { c.Content.StateDir = state })
+		c.s.devices = func(target string) (device.Access, error) {
+			a := device.Access{}
+			if text := secret[target]; text != "" {
+				a.AuthSecret = device.NewSecret([]byte(text))
 			}
+			return a, nil
 		}
+		return c
+	}
+	ask := func(c *clockwork, target, says string) {
+		t.Helper()
+		a, err := c.s.allowed(target)
+		if says == "" && (err != nil || a.AuthSecret.Empty() != (target == free)) || says != "" && (err == nil || !strings.Contains(err.Error(), says) || !a.AuthSecret.Empty() || errors.Is(err, device.ErrRefused)) {
+			t.Fatalf("%s: %v", target, err)
+		}
+	}
+	c := start()
+	for _, target := range []string{one, two, free} {
+		ask(c, target, "")
 	}
 	c.s.deviceRefused(one)
-	for range 3 {
-		_, err := c.s.allowed(one)
-		if err == nil || !strings.Contains(err.Error(), "refused the login at 2026-12-24T01:00:00Z") || errors.Is(err, device.ErrRefused) {
-			t.Fatal(err)
-		}
-		if _, err := c.s.allowed(two); err != nil {
-			t.Fatal(err)
-		}
+	const says = "refused the login at 2026-12-24T01:00:00Z"
+	ask(c, one, says)
+	for range 3 { // the container is started again and again
+		c = start()
+		ask(c, one, says)
+		ask(c, two, "")
+		ask(c, free, "")
 	}
-	if asked[one] != 2 || asked[two] != 5 {
-		t.Errorf("%v", asked)
+	raw, err := os.ReadFile(filepath.Join(state, loginsFile))
+	if err != nil || strings.Contains(string(raw), "secret") {
+		t.Fatalf("%v\n%s", err, raw)
+	}
+	if fi, _ := os.Stat(filepath.Join(state, loginsFile)); fi.Mode().Perm() != 0o600 {
+		t.Errorf("mode %o", fi.Mode().Perm())
+	}
+	// Another secret is another login.
+	secret[one] = "the second secret of one"
+	ask(c, one, "")
+	secret[one] = "the first secret of one"
+	ask(c, one, "")
+
+	// A person clears one.
+	file := filepath.Join(t.TempDir(), "run.yaml")
+	if err := os.WriteFile(file, []byte(strings.Replace(minimalConfig, "/state", state, 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c.s.deviceRefused(one)
+	c.s.deviceRefused(two)
+	provaset(t, "logins", "--config", file).want(t, 0, "2026-12-24T01:00:00Z  "+one, "")
+	provaset(t, "logins", "--config", file, "--forget", "snmp://provaset@nobody").want(t, model.ExitError, "", "no such target")
+	provaset(t, "logins", "--config", file, "--forget", one).want(t, 0, "1 taken off the list", "")
+	ask(c, one, "")
+	ask(c, two, says)
+	provaset(t, "logins", "--config", file, "--forget-all").want(t, 0, "1 taken off the list", "")
+	ask(c, two, "")
+	provaset(t, "logins", "--config", file).want(t, 0, "no device has refused its login", "")
+
+	// A list that nobody can read is no reason to try.
+	if err := os.WriteFile(filepath.Join(state, loginsFile), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ask(c, one, "nobody knows whether it has refused the login before")
+	ask(c, free, "")
+	c.s.deviceRefused(one)
+	if !strings.Contains(c.log.String(), "could not be written") {
+		t.Error(c.log.String())
 	}
 }
 

@@ -11,7 +11,7 @@
 //   - One connection per device and one login attempt per scan. An answer has a limit in
 //     size and in time. More than that is an error, and an error means "not known".
 //   - No secret is sent before a person has approved the identity of the device, and none
-//     stands in a fact, an error text or a log.
+//     stands in a fact, an error text or a log, also when the device sends it back (hide.go).
 //   - What the device says is data. A version that does not fit the scheme of its system
 //     is unknown with the reason, and never the nearest one that would fit.
 package device
@@ -155,7 +155,7 @@ func Read(ctx context.Context, target string, o Options) (*model.Facts, error) {
 	if o.Warn == nil {
 		o.Warn = io.Discard
 	}
-	f, err := w.Read(ctx, target, o)
+	f, err := hiding(ctx, target, o, w.Read)
 	if err != nil {
 		return nil, err
 	}

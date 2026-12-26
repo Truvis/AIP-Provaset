@@ -54,7 +54,7 @@ func newClockwork(t *testing.T, edit func(*config)) *clockwork {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.Report.Dir = t.TempDir()
+	cfg.Report.Dir, cfg.Content.StateDir = t.TempDir(), t.TempDir()
 	if edit != nil {
 		edit(cfg)
 	}

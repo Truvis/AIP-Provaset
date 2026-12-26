@@ -2,7 +2,9 @@ package device
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -175,4 +177,68 @@ func TestPasswordPagesThatLie(t *testing.T) {
 			t.Error("no error")
 		}
 	})
+}
+
+// A device sends the password back in every place that the scanner repeats. The report and the
+// log go to more people than the device.
+func TestADeviceThatRepeatsThePassword(t *testing.T) {
+	login := base64.StdEncoding.EncodeToString([]byte("provaset:" + password))
+	raw := func(first string) http.HandlerFunc {
+		return func(w http.ResponseWriter, _ *http.Request) {
+			conn, _, _ := w.(http.Hijacker).Hijack()
+			io.WriteString(conn, first)
+			conn.Close()
+		}
+	}
+	text := func(body string) http.HandlerFunc {
+		return func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, body) }
+	}
+	fmc := func(body string) http.HandlerFunc {
+		return member(mark[:4]+"-token", "/api/fmc_platform/v1/info/serverversion", body)
+	}
+	for name, c := range map[string]struct {
+		way    string
+		answer http.HandlerFunc
+		says   string // of what the reader makes of it
+	}{
+		"as its version":              {"api+epmm", text(`{"results":{"vspVersion":"` + password + `"}}`), "for its version"},
+		"in front of a good version":  {"api+epmm", text(`{"results":{"vspVersion":"12.5.0.1 Build ` + password + `"}}`), "12.5.0.1"},
+		"behind a long text":          {"api+epmm", text(`{"results":{"vspVersion":"` + strings.Repeat("x", 45) + password + `"}}`), "for its version"},
+		"as it stood in the question": {"api+epmm", text(`{"results":{"vspVersion":"` + login[:50] + `"}}`), "for its version"},
+		"as its model":                {"api+fmc", fmc(`{"items":[{"serverVersion":"7.1.0 (build 90)","model":"FMC ` + password + `"}]}`), "FMC "},
+		"as its hotfix":               {"api+fmc", fmc(`{"items":[{"serverVersion":"7.1.0 (build 90)","model":"FMC","latestHotfix":"` + password + `"}]}`), "the latest hotfix"},
+		"in a broken answer":          {"api+epmm", raw("HTTP/1.1 " + password + " OK\r\n\r\n"), "malformed"},
+		"in a broken header":          {"api+epmm", raw("HTTP/1.1 200 OK\r\n" + password + "\r\n\r\n"), "malformed"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := serve(t, c.answer)
+			f, warned, err := readPage(t.Context(), t, strings.Replace(p.at(c.way), "://", "://provaset@", 1), passwordAccess(p))
+			said := warned
+			if err != nil {
+				said += err.Error() + fmt.Sprintf("%+v", err)
+			}
+			if f != nil {
+				said += strings.NewReplacer(`\u003c`, "<", `\u003e`, ">").Replace(dump(t, f))
+			}
+			if !strings.Contains(said, c.says) || !strings.Contains(said, secretText) {
+				t.Errorf("it was not repeated at all: %s", said)
+			}
+			for i := range len(password) - leastRun {
+				if strings.Contains(said, password[i:i+leastRun]) {
+					t.Fatalf("a part of the password came out: %s", said)
+				}
+			}
+			if strings.Contains(said, login[12:24]) {
+				t.Errorf("the login came out: %s", said)
+			}
+		})
+	}
+	h := newHider([][]byte{[]byte("abcdefgh-abcdefXX")}, "u")
+	for in, want := range map[string]string{
+		"FortiGate-200E v7.4.4,build2662": "FortiGate-200E v7.4.4,build2662", "abcdefg": "abcdefg", "xabcdefghx": "x<secret>x", "abcdefgh-abcdefXXabcdefgh": "<secret><secret>", "": "",
+	} {
+		if got := h.text(in); got != want {
+			t.Errorf("%q becomes %q", in, got)
+		}
+	}
 }
