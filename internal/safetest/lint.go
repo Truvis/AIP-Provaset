@@ -69,6 +69,19 @@ func Lint(det *model.Detection) []model.Issue {
 			if !onlyBehaviour(t, way.All) {
 				add(fmt.Sprintf("/repaired/any/%d", i), "a version that a service announces never means repaired")
 			}
+			if len(way.All) > 0 && !oneAnswer(way.All) {
+				add(fmt.Sprintf("/repaired/any/%d", i), "the answers of two connections never mean repaired together: a load balancer can lead them to two servers")
+			}
+			for j, part := range way.All {
+				// A server refuses an offer for many reasons: a name it does not know, a curve, a kind of key.
+				if part.Field == "accepted" && slices.Contains(part.Values, "no") {
+					add(fmt.Sprintf("/repaired/any/%d/all/%d", i, j), "a service that refuses an offer is not repaired by that")
+				}
+				// A page can be missing, or behind a login, on every server.
+				if part.Field == "status" {
+					add(fmt.Sprintf("/repaired/any/%d/all/%d", i, j), "the status of a page does not say that something is repaired")
+				}
+			}
 		}
 	}
 	if len(t.CannotTell) == 0 {

@@ -184,6 +184,18 @@ func classOf(t *model.SafeTest, c model.SafeClause) (Class, bool) {
 	return "", false
 }
 
+// oneAnswer reports whether all clauses read the answer of one connection. Two
+// connections to one address can end at two servers behind a load balancer, and what
+// both say together is true of none of them.
+func oneAnswer(all []model.SafeClause) bool {
+	for _, c := range all {
+		if c.Question != all[0].Question {
+			return false
+		}
+	}
+	return len(all) > 0
+}
+
 // onlyBehaviour reports whether no clause rests on what a service says of itself.
 func onlyBehaviour(t *model.SafeTest, all []model.SafeClause) bool {
 	for _, c := range all {

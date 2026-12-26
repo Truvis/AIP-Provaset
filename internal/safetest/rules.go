@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"slices"
 	"strings"
+	"unicode"
 
 	"gopkg.in/yaml.v3"
 )
@@ -38,10 +39,26 @@ const functionCare = "care.level"
 // careLevels from the safe side.
 var careLevels = []string{"lists-only", "careful", "normal", "thorough"}
 
-// neverKinds are kinds of devices on which no rule can switch the function on.
-var neverKinds = []string{"controller", "medical"}
+// kinds are the kinds of devices of docs/research/control/control.md 2.1. Another word
+// is an error: a kind with a typing mistake would take the protection of it away.
+var kinds = []string{"server", "workstation", "laptop", "domain controller", "network device", "firewall", "hypervisor", "storage", "management board",
+	"printer", "camera", "phone", "power", "controller", "medical", "cloud", "web address", "offline", "unknown"}
 
-var neverTags = []string{"careful", "industrial", "medical"}
+// neverKinds are kinds of devices on which no rule can switch the function on:
+// controllers and medical devices, and those that come with a locked level "careful"
+// (docs/SCAN_CONTROL.md 5.2), because small ones fall over from an ordinary question
+// and others are what a whole site depends on.
+var neverKinds = []string{"controller", "medical", "printer", "camera", "phone", "power", "management board", "domain controller", "network device", "firewall"}
+
+// neverWords protect a device when one of them stands anywhere in a tag.
+var neverWords = []string{"careful", "fragile", "industrial", "medical", "scada", "plc"}
+
+// protectedTag returns whether a tag marks a device that is never asked. The words of a
+// tag count one by one, so "zone:medical-lab 2" does what the person has meant.
+func protectedTag(tag string) bool {
+	words := strings.FieldsFunc(strings.ToLower(tag), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	return slices.ContainsFunc(words, func(w string) bool { return slices.Contains(neverWords, w) })
+}
 
 // Rules is the part of a file provaset-control/1 (docs/research/control/control.md
 // 2.9) that this function needs: networks, devices with their marks, and policies.
@@ -114,15 +131,28 @@ func ParseRules(data []byte) (*Rules, error) {
 		if err != nil {
 			problem("device %s: %q is no address", d.Name, d.Address)
 		}
+		if d.Kind != "" && !slices.Contains(kinds, d.Kind) {
+			problem("device %s: no kind is called %q (%s)", d.Name, d.Kind, strings.Join(kinds, ", "))
+		}
 		d.addr = addr.Unmap()
 		devices[d.Name] = true
 	}
 	for _, p := range r.Policies {
+		if len(p.AppliesTo) == 0 {
+			problem("policy %s: applies_to is empty, so it protects nothing", p.Name)
+		}
 		for _, where := range p.AppliesTo {
+			if len(where) != 1 {
+				problem("policy %s: each entry of applies_to names one place. Two in one entry look as if both had to be true, and each would count alone", p.Name)
+			}
 			for place, name := range where {
 				switch {
 				case !slices.Contains(Description.Where, place):
 					problem("policy %s: no place is called %q", p.Name, place)
+				case place == "organisation" && name != "all":
+					problem("policy %s: organisation is always \"all\", not %q", p.Name, name)
+				case place == "kind" && !slices.Contains(kinds, name):
+					problem("policy %s: no kind is called %q (%s)", p.Name, name, strings.Join(kinds, ", "))
 				case place == "network" && !names[name]:
 					problem("policy %s: no network is called %q", p.Name, name)
 				case place == "device" && !devices[name]:
@@ -186,11 +216,8 @@ func (r *Rules) Decide(address netip.Addr) Decision {
 		return Decision{Reason: fmt.Sprintf("never on a device of the kind %s", kind)}
 	}
 	for _, tag := range tags {
-		_, value, found := strings.Cut(tag, ":")
-		for _, word := range neverTags {
-			if strings.EqualFold(tag, word) || found && strings.EqualFold(value, word) {
-				return Decision{Reason: fmt.Sprintf("never on a device with the mark %s", tag)}
-			}
+		if protectedTag(tag) {
+			return Decision{Reason: fmt.Sprintf("never on a device with the mark %s", tag)}
 		}
 	}
 	here := map[string][]string{"organisation": {"all"}, "network": inside, "kind": {kind}, "tag": tags, "device": names}
@@ -202,7 +229,8 @@ func (r *Rules) Decide(address netip.Addr) Decision {
 		var levelName, answerName string
 		for _, p := range r.Policies {
 			for _, where := range p.AppliesTo {
-				if name, there := where[place]; !there || !slices.Contains(here[place], name) {
+				// Case does not count (docs/SCAN_CONTROL.md 4.9).
+				if name, there := where[place]; !there || !slices.ContainsFunc(here[place], func(have string) bool { return strings.EqualFold(have, name) }) {
 					continue
 				}
 				if v, given := p.Settings[functionCare]; given {

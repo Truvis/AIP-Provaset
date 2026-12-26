@@ -22,23 +22,27 @@ const Page = "page"
 // hold a session, an address or a name and are never read.
 var versionHeaders = []string{"Server", "X-Powered-By", "X-Generator", "X-OWA-Version", "X-Jenkins"}
 
-var pathRe = regexp.MustCompile(`^/[A-Za-z0-9._/-]{0,100}$`)
-
-// startingWords must not stand in a path. A GET should never start anything, and
-// some devices do it all the same.
-var startingWords = regexp.MustCompile(`(?i)(?:log-?(?:out|off)|shut-?down|re-?(?:boot|start|set|load|move)|power|stop|kill|delete|erase|format|purge|flush|clear|install|up(?:load|grade|date)|exec|cmd|shell|cgi-bin|eval|run|debug|heapdump|dump|backup|export|passwd|password|shadow|secret|token|session|private|credential|admin-ajax)`)
-
-// pathProblem says why a path is not sent, "" when it is a plain one.
+// pathProblem says why a path is not sent, "" when it is one of the list Pages. A GET
+// should never start anything, and some devices do it all the same: /relay/0/toggle,
+// /set/factory, /door/open. No list of forbidden words knows them all, so there is a
+// list of allowed pages.
 func pathProblem(path string) string {
-	switch {
-	case !pathRe.MatchString(path):
-		return "a path has at most 100 letters, digits, dots, dashes and slashes, and no query"
-	case strings.Contains(path, "//"), strings.Contains(path, "/."), strings.Contains(path, ".."):
-		return "a path has no empty part and none that begins with a dot"
-	case startingWords.MatchString(path):
-		return fmt.Sprintf("the word %q can start something or open something private on a device", startingWords.FindString(path))
+	for _, p := range Pages() {
+		if p.Path == path {
+			return ""
+		}
 	}
-	return ""
+	return fmt.Sprintf("the page %q is not on the list of pages that may be asked for", clean(path, maxName))
+}
+
+// hostHeader names the server as an ordinary client does: without the usual port, which
+// some servers would take for the name of another one.
+func hostHeader(service, host string, port int) string {
+	whole := net.JoinHostPort(host, strconv.Itoa(port))
+	if service == ServiceHTTP && port == 80 || service == ServiceHTTPS && port == 443 {
+		return strings.TrimSuffix(whole, ":"+strconv.Itoa(port))
+	}
+	return whole
 }
 
 // askHTTP asks for one page.
@@ -63,7 +67,7 @@ func askHTTP(ctx context.Context, w *wire, ask model.SafeRequest, service, host 
 			TLSClientConfig: &tls.Config{InsecureSkipVerify: true, CurvePreferences: []tls.CurveID{tls.X25519, tls.CurveP256, tls.CurveP384}, SessionTicketsDisabled: true},
 		},
 	}
-	u := &url.URL{Scheme: service, Host: net.JoinHostPort(host, strconv.Itoa(port)), Path: ask.Path}
+	u := &url.URL{Scheme: service, Host: hostHeader(service, host, port), Path: ask.Path}
 	req, err := http.NewRequestWithContext(ctx, ask.Method, u.String(), nil)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrUnsafe, err)

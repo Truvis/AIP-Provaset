@@ -98,9 +98,15 @@ type Session struct {
 	opts    Options
 	allowed Decision
 	answers map[string]kept
+	heard   bool // the service has answered on this port before
 	// Asked is the number of connections that were opened.
 	Asked int
+	// Gone is set when the service had answered and took no connection any more.
+	Gone bool
 }
+
+// ErrGone: the service answered a question, and at the next one nobody was there.
+var ErrGone = errors.New("the service answered before and takes no connection now. It may limit how often somebody may connect, or it has stopped. Have a look at it. Nothing more is asked of this device for now")
 
 type kept struct {
 	answer Answer
@@ -212,11 +218,11 @@ func (s *Session) judge(det *model.Detection, answers map[string]Answer, out mod
 	case flawed == yep:
 		out.Outcome, out.Answers = model.SafeSeen, seen
 		out.Reason = "The service answers like a flawed one."
-		f := s.finding(det, seen, onlyBehaviour(t, way.All) && way.Decides != "")
+		f := s.finding(det, seen, onlyBehaviour(t, way.All) && oneAnswer(way.All) && way.Decides != "")
 		return out, &f, nil
 	case repaired == yep:
 		out.Outcome, out.Answers = model.SafeRepaired, proof
-		out.Reason = "This service on this port gives an answer that only a repaired one gives. Other services of the device and programs of the same package are not covered, and no finding is taken away."
+		out.Reason = "This service on this port gives an answer that only a repaired one gives. Other services of the device, other servers behind the same address and programs of the same package are not covered, and no finding is taken away."
 	case flawed == unknown:
 		out.Outcome, out.Reason = model.SafeNoAnswer, "The service answered, and not what the test needs to know."
 	default:
@@ -232,6 +238,7 @@ const (
 	noteAnnounced = "The version is what the service says of itself. A distribution can have repaired it without another number. Confirm it with a login."
 	noteNotProven = "The answer fits a flawed service, and no source says that it decides."
 	noteTLS       = "The certificate of the service was not checked."
+	noteWho       = "This is what answers at %s port %d. When a load balancer or a proxy stands there, it can be the one that answers, and the servers behind it have to be looked at one by one."
 )
 
 func (s *Session) finding(det *model.Detection, seen []model.FactValue, decides bool) model.Finding {
@@ -260,6 +267,7 @@ func (s *Session) finding(det *model.Detection, seen []model.FactValue, decides 
 	default:
 		f.Notes = append(f.Notes, noteNotProven)
 	}
+	f.Notes = append(f.Notes, fmt.Sprintf(noteWho, s.address, s.target.Port))
 	if s.target.Service == ServiceHTTPS || s.target.Service == ServiceTLS {
 		f.Notes = append(f.Notes, noteTLS)
 	}
@@ -309,6 +317,10 @@ func (s *Session) connect(ctx context.Context, q model.SafeQuestion) (answer Ans
 	defer cancel()
 	s.Asked++
 	conn, err := s.opts.Dial(short, "tcp", net.JoinHostPort(s.address.String(), strconv.Itoa(s.target.Port)))
+	if err != nil && s.heard && ctx.Err() == nil {
+		s.Gone = true // one question more than it could take, for all we know. It counts as silent
+		return nil, noAnswer(ErrGone)
+	}
 	if err != nil {
 		// A closed port is an answer of the device: it lives, and another service of it may be asked.
 		answered = errors.Is(err, syscall.ECONNREFUSED)
@@ -343,5 +355,6 @@ func (s *Session) connect(ctx context.Context, q model.SafeQuestion) (answer Ans
 	}
 	// Silent means that not one byte came back. A service that talks nonsense is alive.
 	answered = err == nil || w.read > 0
+	s.heard = s.heard || answered
 	return answer, err
 }

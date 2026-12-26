@@ -92,8 +92,8 @@ func Catalogue() []Question {
 		},
 		{
 			Kind: KindHTTP, Services: []string{ServiceHTTP, ServiceHTTPS},
-			Sends:    "One request GET, HEAD or OPTIONS for a plain path, without a body, a query, a cookie or a header of the author.",
-			Harmless: "These methods read. The path has no query and no words that start something. Redirects are not followed.",
+			Sends:    "One request GET, HEAD or OPTIONS for a page of a short list, without a body, a query, a cookie or a header of the author.",
+			Harmless: "These methods read. The list has the first page and a page that nobody has, so nothing can be started. Redirects are not followed.",
 			Fields:   map[string]Class{"status": Behaviour, "allow": Behaviour, "version": Announced},
 		},
 		{
@@ -120,6 +120,25 @@ func Catalogue() []Question {
 			Harmless: "It answers with the version of the program. It reads no data of anybody. A server that wants a login for it says so, and nothing more is tried.",
 			Fields:   map[string]Class{"version": Announced},
 		},
+	}
+}
+
+// Allowed is a page that a question can ask for, and why that is harmless.
+type Allowed struct {
+	Path     string `json:"path"`
+	Harmless string `json:"harmless"`
+}
+
+// NoPage is a page that nobody has.
+const NoPage = "/provaset-no-such-page"
+
+// Pages is every page that is ever asked for. Content chooses one of them, and a new
+// one is a change of the scanner with a reason. So no text of content is sent.
+func Pages() []Allowed {
+	return []Allowed{
+		{NoPage, "Nobody has it. The server answers itself, and no application is reached that could do something."},
+		{"/", "The first page, which every browser and every monitoring system asks for."},
+		{"/index.html", "A file that is read. Servers hand it out without a program behind it."},
 	}
 }
 
@@ -152,9 +171,13 @@ func Services() []string {
 // neverPorts are refused whatever a target or a rule says: controllers (S7, Modbus,
 // IEC 60870-5-104, OPC UA, HART, DNP3, PROFINET, EtherNet/IP) and the two ports of
 // printers where every byte is printed (docs/PLATFORMS.md 3.7, the list of
-// internal/outside/sweep on the branch platforms). 2222 is not among them: many SSH
-// servers use it, and only a person who names the service gets there.
-var neverPorts = []int{102, 502, 2404, 4840, 5094, 20000, 34964, 44818, 515, 9100}
+// internal/outside/sweep on the branch platforms). Behind them stand the ports of more
+// controllers and buildings (GE, Codesys, Niagara, PCWorx, ProConOS, Omron, BACnet), of
+// patient data (DICOM, HL7), of tank gauges, and the other ports of print servers.
+// 2222 is not among them: many SSH servers use it, and only a person who names the
+// service gets there.
+var neverPorts = []int{102, 502, 2404, 4840, 5094, 20000, 34964, 44818, 515, 9100,
+	789, 1911, 1962, 2455, 4911, 9600, 18245, 18246, 20547, 47808, 104, 2575, 11112, 10001, 9101, 9102, 9103, 9104, 9105, 9106, 9107}
 
 // NeverPort reports whether a port is never touched.
 func NeverPort(port int) bool { return slices.Contains(neverPorts, port) }

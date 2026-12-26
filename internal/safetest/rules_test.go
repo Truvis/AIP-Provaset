@@ -3,7 +3,9 @@ package safetest
 import (
 	"context"
 	"errors"
+	"io"
 	"net"
+	"net/http"
 	"net/netip"
 	"os"
 	"strings"
@@ -12,6 +14,7 @@ import (
 	"time"
 
 	"provaset/internal/model"
+	"provaset/internal/vercmp"
 )
 
 const fleet = `
@@ -30,6 +33,11 @@ devices:
   - {name: desk, address: 10.3.0.7, tags: ["env:test"]}
   - {name: prod, address: 10.2.0.12, tags: ["env:prod"]}
   - {name: weak, address: 10.2.0.13, tags: ["env:test"]}
+  - {name: paper, address: 10.2.0.14, kind: printer, tags: ["env:test"]}
+  - {name: board, address: 10.2.0.15, kind: management board}
+  - {name: ward, address: 10.2.0.16, tags: ["place:Medical devices, floor 2"]}
+  - {name: loud, address: 10.2.0.17, tags: ["ENV:Prod"]}
+  - {name: words, address: 10.2.0.18, tags: ["owner:industrialist"]}
 policies:
   - {name: Servers, applies_to: [{network: servers}], settings: {care.level: normal, ask.safe_tests: on}}
   - {name: Core, applies_to: [{network: core}], settings: {ask.safe_tests: off}}
@@ -56,6 +64,11 @@ func TestWhoMayBeAsked(t *testing.T) {
 		"10.2.0.11":       "the kind medical",
 		"10.2.0.12":       `by "Production" at tag`,
 		"10.2.0.13":       "the level careful",
+		"10.2.0.14":       "the kind printer",
+		"10.2.0.15":       "the kind management board",
+		"10.2.0.16":       "the mark place:Medical devices",
+		"10.2.0.17":       `by "Production" at tag`, // case does not count
+		"10.2.0.18":       "",
 		"10.2.9.4":        `by "Core" at network`, // two networks, the safer answer
 		"10.3.0.8":        "by nobody",
 		"10.60.0.4":       "by nobody",
@@ -89,7 +102,15 @@ func TestRulesThatAreRefused(t *testing.T) {
 		head + "policies: [{name: p, applies_to: [{network: n}], settings: {ask.safe_tests: sometimes}}]": "is on or off",
 		head + "policies: [{name: p, applies_to: [{network: n}], settings: {care.level: gentle}}]":        "is one of",
 		head + "polices: []": "field polices not found",
-		"format: provaset-control/1\nnetworks: [{name: n, ranges: [10.0.0.0]}]": "is no range",
+		// Each of these would leave a protection out, or switch on more than the person has read.
+		head + "devices: [{name: d, address: 10.0.0.1, kind: Medical}]":                                      "no kind is called",
+		head + "devices: [{name: d, address: 10.0.0.1, kind: controler}]":                                    "no kind is called",
+		head + "policies: [{name: p, applies_to: [{organisation: us}], settings: {ask.safe_tests: off}}]":    "always \"all\"",
+		head + "policies: [{name: p, applies_to: [{kind: printers}], settings: {ask.safe_tests: off}}]":      "no kind is called",
+		head + "policies: [{name: p, settings: {ask.safe_tests: off}}]":                                      "protects nothing",
+		head + "policies: [{name: p, applies_to: [{network: n, tag: web}], settings: {ask.safe_tests: on}}]": "names one place",
+		head + "policies: [{name: p, applies_to: [{}], settings: {care.level: careful}}]":                    "names one place",
+		"format: provaset-control/1\nnetworks: [{name: n, ranges: [10.0.0.0]}]":                              "is no range",
 		head + "---\nformat: x": "more than one document",
 	} {
 		if _, err := ParseRules([]byte(text)); err == nil || !strings.Contains(err.Error(), want) {
@@ -225,14 +246,16 @@ func TestLint(t *testing.T) {
 		det  *model.Detection
 		want string
 	}{
-		"query":                {path("/?class.module.classLoader.x=1"), "no query"},
-		"traversal":            {path("/icons/../../etc/x"), "begins with a dot"},
-		"escape":               {path("/%2e%2e/x"), "no query"},
-		"hidden file":          {path("/.git/config"), "begins with a dot"},
-		"starts something":     {path("/admin/reboot"), "can start something"},
-		"ends a session":       {path("/logout"), "can start something"},
-		"private":              {path("/etc/passwd"), "open something private"},
-		"new line":             {path("/a\r\nX: y"), "no query"},
+		"query":                {path("/?class.module.classLoader.x=1"), "is not on the list"},
+		"traversal":            {path("/icons/../../etc/x"), "is not on the list"},
+		"escape":               {path("/%2e%2e/x"), "is not on the list"},
+		"hidden file":          {path("/.git/config"), "is not on the list"},
+		"starts something":     {path("/admin/reboot"), "is not on the list"},
+		"switches something":   {path("/relay/0/toggle"), "is not on the list"}, // no list of forbidden words had these three
+		"opens a door":         {path("/door/1/open"), "is not on the list"},
+		"factory settings":     {path("/set/factory"), "is not on the list"},
+		"new line":             {path("/a\r\nX: y"), "is not on the list"},
+		"no page":              {path(""), "is not on the list"},
 		"POST":                 {page(func(r *model.SafeRequest) { r.Method = "POST" }), "is not GET"},
 		"cookie":               {page(func(r *model.SafeRequest) { r.VersionFrom = "Set-Cookie" }), "from one of the headers"},
 		"any number":           {pattern(`([0-9.]+)`), "in front of the group"},
@@ -365,5 +388,90 @@ func TestClosedPortAndTLSOnTheWeb(t *testing.T) {
 	}
 	if s := (&Session{target: Target{Service: ServiceHTTP}}); s.Understands(d.SafeTest) {
 		t.Error("a web server without TLS is asked for its offers")
+	}
+}
+
+// A service that answers one question and is gone at the next may have fallen over from
+// it. That is said, and the device is left alone on every port.
+func TestServiceThatIsGoneAfterAQuestion(t *testing.T) {
+	g := quick()
+	conns := 0
+	where, _ := ParseTarget("outside:192.0.2.7:8080/http")
+	dial := func(ctx context.Context, network, address string) (net.Conn, error) {
+		conns++
+		if conns > 1 {
+			return nil, &net.OpError{Op: "dial", Err: syscall.ECONNREFUSED}
+		}
+		ours, theirs := net.Pipe()
+		go pages(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "Apache Tomcat/9.0.98") })(theirs, theirs)
+		return ours, nil
+	}
+	s, err := Open(t.Context(), where, Options{Rules: allowAll(t), Gate: g, Compare: vercmp.Compare, Dial: dial})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, finding, err := s.Test(t.Context(), webTest(tomcatQuestions()...))
+	if err != nil || finding != nil || result.Outcome != model.SafeNoAnswer || !strings.Contains(result.Reason, "Have a look at it") || !s.Gone {
+		t.Fatalf("%+v, %+v, %v, gone %v", result, finding, err, s.Gone)
+	}
+	other, _ := ParseTarget("outside:192.0.2.7:22/ssh")
+	s, _ = Open(t.Context(), other, Options{Rules: allowAll(t), Gate: g, Dial: dial})
+	if result, _, _ := s.Test(t.Context(), terrapin()); conns != 2 || !strings.Contains(result.Reason, "left alone") {
+		t.Errorf("asked again, %d connections: %+v", conns, result)
+	}
+}
+
+// Behind one address can be several servers. What two connections say together is never
+// more than "potential", and never "repaired".
+func TestTwoConnectionsCanBeTwoServers(t *testing.T) {
+	d := terrapin()
+	d.SafeTest.Service = ServiceWeb
+	d.SafeTest.Questions = []model.SafeQuestion{
+		{ID: "first", Kind: KindHTTP, HTTP: &model.SafeRequest{Method: "OPTIONS", Path: "/"}},
+		{ID: "second", Kind: KindHTTP, HTTP: &model.SafeRequest{Method: "OPTIONS", Path: NoPage}},
+	}
+	both := []model.SafeClause{{Question: "first", Field: "allow", Op: OpHas, Values: []string{"PUT"}}, {Question: "second", Field: "allow", Op: OpHas, Values: []string{"DELETE"}}}
+	d.SafeTest.Flawed.Any = []model.SafeAlternative{{Decides: "vendor", All: both}}
+	d.SafeTest.Repaired = nil
+	server := func(w http.ResponseWriter, _ *http.Request) { w.Header().Set("Allow", "PUT, DELETE") }
+	s, _ := open(t, "outside:192.0.2.7:8080/http", pages(server))
+	if result, finding, err := s.Test(t.Context(), d); err != nil || finding == nil || finding.Verdict != model.VerdictPotential {
+		t.Errorf("two answers: %+v, %+v, %v", result, finding, err)
+	}
+	d.SafeTest.Flawed.Any[0].All = both[:1]
+	s, _ = open(t, "outside:192.0.2.7:8080/http", pages(server))
+	if _, finding, err := s.Test(t.Context(), d); err != nil || finding == nil || finding.Verdict != model.VerdictExposed || !strings.Contains(strings.Join(finding.Notes, " "), "192.0.2.7 port 8080") {
+		t.Errorf("one answer: %+v, %v", finding, err)
+	}
+	repaired := func(service string, q []model.SafeQuestion, all ...model.SafeClause) string {
+		c := terrapin()
+		c.SafeTest.Service, c.SafeTest.Questions, c.SafeTest.Flawed.Any = service, q, []model.SafeAlternative{{All: all}}
+		c.SafeTest.Repaired = &model.SafeCondition{Evidence: says("repaired"), Any: []model.SafeAlternative{{Decides: "vendor", All: all}}}
+		return errorsAll(Lint(c))
+	}
+	if text := repaired(ServiceWeb, d.SafeTest.Questions, both...); !strings.Contains(text, "two connections never mean repaired") {
+		t.Errorf("two connections: %q", text)
+	}
+	if text := repaired(ServiceWeb, d.SafeTest.Questions, model.SafeClause{Question: "first", Field: "status", Op: OpIs, Values: []string{"404"}}); !strings.Contains(text, "the status of a page") {
+		t.Errorf("status: %q", text)
+	}
+	tls := []model.SafeQuestion{{ID: "old", Kind: KindTLS, TLS: &model.SafeOffer{Version: "tls1.2", Ciphers: "3des"}}}
+	if text := repaired(ServiceTLS, tls, model.SafeClause{Question: "old", Field: "accepted", Op: OpIs, Values: []string{"no"}}); !strings.Contains(text, "refuses an offer") {
+		t.Errorf("refusal: %q", text)
+	}
+}
+
+// The usual port is not in the header, as with every client.
+func TestHostHeader(t *testing.T) {
+	for want, c := range map[string]struct {
+		service, host string
+		port          int
+	}{
+		"web.example.org": {"https", "web.example.org", 443}, "web.example.org:80": {"https", "web.example.org", 80},
+		"192.0.2.7": {"http", "192.0.2.7", 80}, "192.0.2.7:8080": {"http", "192.0.2.7", 8080}, "[2001:db8::1]": {"http", "2001:db8::1", 80},
+	} {
+		if got := hostHeader(c.service, c.host, c.port); got != want {
+			t.Errorf("%s, want %s", got, want)
+		}
 	}
 }

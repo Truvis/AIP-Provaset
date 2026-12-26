@@ -461,6 +461,7 @@ func TestCatalogueFile(t *testing.T) {
 	const file = "../../pipeline/provaforge/forge/questions.json"
 	want, err := json.MarshalIndent(map[string]any{
 		"note":            "Written from internal/safetest/catalogue.go by its test. Do not change it here.",
+		"pages":           Pages(),
 		"questions":       Catalogue(),
 		"tls":             map[string]any{"versions": sorted(tlsVersions), "ciphers": sorted(tlsCiphers)},
 		"version_headers": versionHeaders,
@@ -476,6 +477,16 @@ func TestCatalogueFile(t *testing.T) {
 	}
 	if got, err := os.ReadFile(file); err != nil || !bytes.Equal(got, want) {
 		t.Errorf("%s is not what the list of the scanner says (err %v). Run with PROVASET_UPDATE=1", file, err)
+	}
+	// The schema has the same pages, so that a wrong one is refused before the scanner.
+	raw, err := os.ReadFile("../../schema/detection.schema.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range Pages() {
+		if p.Harmless == "" || !bytes.Contains(raw, []byte(`"`+p.Path+`"`)) {
+			t.Errorf("the schema does not know the page %s, or nobody says why it is harmless", p.Path)
+		}
 	}
 	for _, q := range Catalogue() {
 		if q.Sends == "" || q.Harmless == "" || len(q.Fields) == 0 || len(q.Services) == 0 {

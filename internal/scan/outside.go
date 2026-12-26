@@ -74,6 +74,9 @@ func (s *scanner) outside(ctx context.Context, tr *model.TargetReport, found *an
 		tr.Findings = append(tr.Findings, *finding)
 		found.add(det, finding)
 	}
+	if session.Gone {
+		s.warnf("%s: %v", tr.Target, safetest.ErrGone)
+	}
 	switch {
 	case len(tr.SafeTests) == 0:
 		tr.Error = fmt.Sprintf("nothing was checked: none of the %d loaded detections has a harmless test for the service %s", len(s.dets), where.Service)

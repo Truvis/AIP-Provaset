@@ -1,5 +1,19 @@
 {
   "note": "Written from internal/safetest/catalogue.go by its test. Do not change it here.",
+  "pages": [
+    {
+      "path": "/provaset-no-such-page",
+      "harmless": "Nobody has it. The server answers itself, and no application is reached that could do something."
+    },
+    {
+      "path": "/",
+      "harmless": "The first page, which every browser and every monitoring system asks for."
+    },
+    {
+      "path": "/index.html",
+      "harmless": "A file that is read. Servers hand it out without a program behind it."
+    }
+  ],
   "questions": [
     {
       "kind": "ssh-offer",
@@ -36,8 +50,8 @@
         "http",
         "https"
       ],
-      "sends": "One request GET, HEAD or OPTIONS for a plain path, without a body, a query, a cookie or a header of the author.",
-      "harmless": "These methods read. The path has no query and no words that start something. Redirects are not followed.",
+      "sends": "One request GET, HEAD or OPTIONS for a page of a short list, without a body, a query, a cookie or a header of the author.",
+      "harmless": "These methods read. The list has the first page and a page that nobody has, so nothing can be started. Redirects are not followed.",
       "fields": {
         "allow": "behaviour",
         "status": "behaviour",

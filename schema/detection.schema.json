@@ -319,7 +319,7 @@
           "required": ["method", "path"],
           "properties": {
             "method": {"enum": ["GET", "HEAD", "OPTIONS"]},
-            "path": {"type": "string", "pattern": "^/[A-Za-z0-9._/-]{0,100}$"},
+            "path": {"description": "One of the pages of internal/safetest. No other path is ever sent.", "enum": ["/provaset-no-such-page", "/", "/index.html"]},
             "version_from": {"enum": ["page", "Server", "X-Powered-By", "X-Generator", "X-OWA-Version", "X-Jenkins"]},
             "version": {"description": "RE2 with one group, which holds the version, behind the name of the program.", "type": "string", "minLength": 1, "maxLength": 200}
           }
