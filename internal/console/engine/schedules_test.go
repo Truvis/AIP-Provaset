@@ -485,7 +485,9 @@ func TestADoubtfulClock(t *testing.T) {
 	// A machine that was scanned meanwhile shows it until its next scan.
 	m := b.machine("from-tomorrow")
 	scanned := func(at time.Time) {
-		b.update(func(tx core.Tx) error { return tx.MarkScanned(bg, m.ID, core.ScanMark{At: at, Access: core.AccessState{Level: core.AccessFull}}) })
+		b.update(func(tx core.Tx) error {
+			return tx.MarkScanned(bg, m.ID, core.ScanMark{At: at, Access: core.AccessState{Level: core.AccessFull}})
+		})
 	}
 	if scanned(b.time().Add(20 * 24 * time.Hour)); doubt() != (core.ClockDoubt{Now: b.time(), Other: b.time().Add(20 * 24 * time.Hour)}) {
 		t.Errorf("a scan that is still to come: %+v", doubt())
