@@ -73,7 +73,7 @@ def deb_files(path: Path, wanted: Callable[[str], bool]) -> Iterator[tuple[str, 
 
 def _rpm_header(data: bytes, at: int) -> tuple[dict[int, tuple[int, int, int]], int, int]:
     """(entries, where their data begins, where the header ends)."""
-    if data[at : at + 3] != b"\x8e\xad\xe8":
+    if data[at : at + 3] != b"\x8e\xad\xe8" or len(data) < at + 16:
         raise FeedError("the package has no header where one belongs")
     count, size = struct.unpack(">II", data[at + 8 : at + 16])
     if count > 1000 or size > 256 << 20 or at + 16 + 16 * count + size > len(data):

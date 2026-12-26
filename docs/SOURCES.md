@@ -2,11 +2,11 @@
 
 <!-- Made from sources/register.yaml by "provaforge sources doc". Do not edit: change the register and run it again. -->
 
-Provaset knows 331 lists, feeds and pages. Every file made from one of them names it, whatever its licence asks for. The licence and the page behind it are information. Questions about them belong to the owner of the product.
+Provaset knows 335 lists, feeds and pages. Every file made from one of them names it, whatever its licence asks for. The licence and the page behind it are information. Questions about them belong to the owner of the product.
 
 | State | Number | Meaning |
 | --- | --- | --- |
-| **used** | 22 | Its data is in the product |
+| **used** | 26 | Its data is in the product |
 | **connected** | 57 | A program reads it. What it gives is not in the product yet |
 | **open** | 243 | Nobody has connected it yet |
 | **not public** | 2 | Closed: a login, a payment or a block stands before it |
@@ -30,6 +30,10 @@ Provaset knows 331 lists, feeds and pages. Every file made from one of them name
 | [SUSE OVAL files with open flaws](https://www.suse.com/support/security/oval/) | SUSE | version data for SUSE and openSUSE | [CC-BY-4.0](https://www.suse.com/support/security/oval/) | name the source, link the licence, say what was changed | daily |
 | [Amazon Linux advisories](https://alas.aws.amazon.com/AL2023/alas.rss) | Amazon | version data for Amazon Linux | [own terms](https://aws.amazon.com/terms/) | nothing stated | several a week |
 | [Debian ELTS tracker](https://deb.freexian.com/extended-lts/tracker/data/json) | Freexian | version data for Debian 9, 10 and 11 | [none found](https://deb.freexian.com/extended-lts/tracker/data/json) | nothing stated | daily |
+| [Records of the Linux kernel CVE team](https://git.kernel.org/pub/scm/linux/security/vulns.git) | Linux kernel CVE team | parts of the kernel | [CVE Terms of Use](https://git.kernel.org/pub/scm/linux/security/vulns.git/plain/LICENSES/cve-tou.txt) | MITRE notice | several times a day |
+| [Sources of the Linux kernel](https://cdn.kernel.org/pub/linux/kernel/) | The Linux Kernel Organization | parts of the kernel | [GPL-2.0](https://cdn.kernel.org/pub/linux/kernel/COPYING) | nothing stated | with each release. A series is read once |
+| [Archive of Debian](https://deb.debian.org/debian/) | Debian | parts of the kernel | [GPL-2.0](https://www.debian.org/legal/licenses/) | nothing stated | with each point release |
+| [Archive of Ubuntu](https://archive.ubuntu.com/ubuntu/) | Canonical | parts of the kernel | [GPL-2.0](https://ubuntu.com/legal/open-source-licences) | nothing stated | with each update of a kernel |
 | [Alpine pages about single flaws](https://security.alpinelinux.org/) | Alpine Linux | evidence for single flaws | [none found at the page](https://secdb.alpinelinux.org/license.txt) | A short quote with the address, never the page | with each advisory |
 | [Apache HTTP Server vulnerabilities](https://httpd.apache.org/security/) | Apache Software Foundation | evidence for single flaws | [terms for the software only](https://httpd.apache.org/security/vulnerabilities_24.html) | A short quote with the address, never the page | with each advisory |
 | [Debian advisories and lists](https://www.debian.org/security/) | Debian | evidence for single flaws | [MIT or GPL, for the pages of www.debian.org](https://www.debian.org/license) | A short quote with the address, never the page | with each advisory |

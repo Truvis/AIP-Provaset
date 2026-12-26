@@ -26,6 +26,7 @@ from . import files
 from .model import FIXED, UNDETERMINED, FeedError
 
 FORMAT = "1.3"
+KERNEL_PATH = "kernel.jsonl.gz"  # the parts of the kernel, which python -m provaforge.kernelparts writes
 WINDOWS = "windows"
 _LISTS = ("ranges", "repaired", "unknown", "unless")
 _MAX_PROBES = 400  # versions that are tried for one changed flaw
@@ -156,7 +157,7 @@ def collect(directories: list[Path]) -> tuple[list[tuple[Statements, bytes]], li
     replaced = []
     for directory in directories:
         paths = sorted(Path(directory).glob("rows/*.jsonl.gz"))
-        if not paths:
+        if not paths and not (Path(directory) / KERNEL_PATH).is_file():
             raise FeedError(f"{directory} holds no rows file")
         for path in paths:
             raw = files.unpack_file(path)

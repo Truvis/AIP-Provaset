@@ -32,7 +32,7 @@ def files_of(record: dict) -> list[str]:
     """The source files that a record names."""
     found: set[str] = set()
     for item in record["containers"]["cna"].get("affected", []):
-        found.update(name for name in item.get("programFiles") or [] if isinstance(name, str) and len(name) < 200 and _FILE.fullmatch(name))
+        found.update(name for name in item.get("programFiles") or [] if isinstance(name, str) and len(name) < 200 and _FILE.fullmatch(name) and ".." not in name.split("/"))
     return sorted(found)
 
 

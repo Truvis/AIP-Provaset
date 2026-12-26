@@ -4,14 +4,15 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
+from .. import schemas
 from ..bundles import files
 from ..bundles.download import Downloads
 from ..bundles.model import FeedError
-from ..util import info, pretty_json
+from ..util import info, parse_json, pretty_json
 from . import builds, records
 from .kbuild import UNSURE, Rule
 from .parts import nearest, place
@@ -88,6 +89,49 @@ def raw(found: dict[str, list[str]], trees: list[Tree], versions: dict[str, str]
         body.append(files.dump(line))
     out += sorted(body)
     return b"\n".join(out) + b"\n", len(out) - 1, header
+
+
+@dataclass(frozen=True)
+class Contents:
+    """The file, read back."""
+
+    header: dict[str, Any]
+    places: dict[str, str]  # CVE to the text of its place, the same for two files that say the same
+
+    def __len__(self) -> int:
+        return len(self.places)
+
+
+def read(raw_text: bytes, origin: str = PATH) -> Contents:
+    """The file with the checks that the scanner makes too: every number leads to a rule or a tree, and no flaw stands twice."""
+    try:
+        lines = [parse_json(line) for line in raw_text.removesuffix(b"\n").split(b"\n")]
+        header = lines[0]
+        errors = schemas.schema_errors(schemas.BUNDLE_REF + "#/$defs/kernel_header", header)
+        if errors:
+            raise ValueError(f"the header: {errors[0]}")
+        rules, body = lines[1 : 1 + header["rules"]], lines[1 + header["rules"] :]
+        if len(rules) != header["rules"] or not body or not raw_text.endswith(b"\n"):
+            raise ValueError("it is cut off")
+        texts = []
+        for rule in rules:
+            if not set(rule) <= {"part", "needs", "piece", "unsure"} or not _PART.fullmatch(rule.get("part", "x")):
+                raise ValueError(f"a rule that is none: {str(rule)[:200]}")
+            texts.append(json.dumps(rule, sort_keys=True))
+        names = [t["name"] for t in header["trees"]]
+        places: dict[str, str] = {}
+        for line in body:
+            ways = {name: line["rules"] for name in names}
+            for other in line.get("else", ()):
+                ways.update({names[t]: other["rules"] for t in other["trees"]})
+            text = json.dumps({name: sorted(texts[n] for n in ways[name]) for name in names})
+            for cve in line["ids"]:
+                if cve in places or min((n for r in ways.values() for n in r), default=0) < 0:
+                    raise ValueError(f"{cve} stands twice, or a rule has a number below 0")
+                places[cve] = text
+    except (ValueError, KeyError, TypeError, IndexError) as exc:
+        raise FeedError(f"{origin} is not the file about the parts of the kernel: {type(exc).__name__}: {exc}") from None
+    return Contents(header, places)
 
 
 def build(work: Path, out: Path, *, offline: bool = False, only: list[str] | None = None) -> dict[str, Any]:

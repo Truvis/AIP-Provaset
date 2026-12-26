@@ -44,6 +44,7 @@ from .bundles import report as bundle_report
 from .bundles.build import MANIFEST, MANIFEST_FORMAT, REPORT
 from .bundles.model import FIXED, SUBSCRIPTION, UNFIXED, FeedError
 from .feeds import BINARY
+from .kernelparts import write as kernelparts
 from .signing import (
     DEV_KEY_PREFIX,
     INDEX_FILE,
@@ -81,6 +82,8 @@ MIN_ENGINE_BOTH = "0.4.0"
 # The first engine that reads an index of version 1.4: rows about Windows, systems, programs
 # and libraries, and the table of what gets no security fixes any more.
 MIN_ENGINE_14 = "0.5.0"
+# The first engine that reads an index of version 1.5: in which part of the kernel a flaw is.
+MIN_ENGINE_15 = "0.5.0"
 # What a detection can ask for that engine 0.2.0 knows. Any other word needs 0.3.0.
 _OLD_FACTS = frozenset("unit listeners sshd nginx kv file sysctl proc product kernel kmod ini directives httpd xmlconf php jsonconf yamlconf".split())
 _OLD_FORMATS = frozenset("space equals samba grafana airflow redis postfix squid tomcat-server tomcat-web imagemagick activemq docker mongod".split())
@@ -175,6 +178,8 @@ def bundle_path(entry: dict[str, Any]) -> str:
     """The only path an index may list for a bundle."""
     if entry["kind"] == "rows":
         return f"rows/{entry['distro']}-{entry['release']}.jsonl.gz"
+    if entry["kind"] == "kernel":
+        return kernelparts.PATH
     return f"meta/{entry['year']}.jsonl.gz" if entry["kind"] == "meta" else bundle_files.SIGNALS_PATH
 
 
@@ -331,6 +336,8 @@ def _take_bundles(
                 bundle_files.read_meta(directory, entry)
             elif entry["kind"] == "signals":
                 bundle_files.read_signals(directory, entry)
+            elif entry["kind"] == "kernel":
+                kernelparts.read(bundle_files.raw_of(directory, entry))
     except FeedError as exc:
         raise PipelineError(f"the bundles in {directory} cannot be used: {exc}") from None
     if again != text:
@@ -669,11 +676,12 @@ def release(
     newest = bool(withdrawn) or any(_needs_new_engine(parse_json((content / e["path"]).read_bytes())) for e in entries) or bool(formats - {bundle_files.FORMAT})
     makers = bool(ended) or bundle_makers.FORMAT in formats or any("attacked" in p for p in supported)
     both = bundle_files.BOTH_FORMAT in formats
-    least = MIN_ENGINE_14 if makers else MIN_ENGINE_BOTH if both else MIN_ENGINE_12 if newest else MIN_ENGINE_11 if extended else min_engine
+    kernel = any(e["kind"] == "kernel" for e in listed)
+    least = MIN_ENGINE_15 if kernel else MIN_ENGINE_14 if makers else MIN_ENGINE_BOTH if both else MIN_ENGINE_12 if newest else MIN_ENGINE_11 if extended else min_engine
     if _engine(min_engine) < _engine(least):
         min_engine = least
     index = {
-        "schema_version": "1.4" if makers else "1.2" if withdrawn else "1.1" if extended else "1.0",
+        "schema_version": "1.5" if kernel else "1.4" if makers else "1.2" if withdrawn else "1.1" if extended else "1.0",
         "content_version": previous_version + 1,
         "generated_at": rfc3339(moment),
         "expires_at": rfc3339(moment + timedelta(days=expires_days)),

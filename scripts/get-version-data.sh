@@ -102,7 +102,7 @@ code=0
     set -- --mount "type=bind,source=$DATA_DIR/signing/content,target=/in-use,readonly" \
         --mount "type=bind,source=$data/downloads,target=/downloads" \
         --mount "type=bind,source=$data/new,target=/new" \
-        "$TOOLS_IMAGE" python3 -m provaforge.cli bundle --out /new/bundles --content /in-use --downloads /downloads "$@"
+        "$TOOLS_IMAGE" python3 -m provaforge.cli bundle --out /new/bundles --content /in-use --downloads /downloads --with-kernel-parts "$@"
     if [ -n "${PROVASET_BUILD_CA:-}" ]; then
         set -- --mount "type=bind,source=$PROVASET_BUILD_CA,target=/ca.crt,readonly" --env SSL_CERT_FILE=/ca.crt "$@"
     fi

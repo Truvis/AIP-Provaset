@@ -109,7 +109,7 @@ mkdir -p "$TEMP_DIR/content/detections" "$TEMP_DIR/catalogue" "$DATA_DIR/signing
 # The version number, the list of withdrawn detections and the version data
 # carry over from the last signed list. It is kept apart from the copy that
 # scanners read, so a change to that copy cannot get into the next one.
-for part in index.json index.json.sig rows meta signals.json.gz; do
+for part in index.json index.json.sig rows meta signals.json.gz kernel.jsonl.gz; do
     [ ! -e "$DATA_DIR/signing/content/$part" ] || cp -R -- "$DATA_DIR/signing/content/$part" "$TEMP_DIR/content/$part"
 done
 mkdir -p "$TEMP_DIR/content/keys"
@@ -121,7 +121,7 @@ for file in platforms.json retired.json taxonomy.yaml withdrawn.yaml; do
 done
 set --
 if [ "$drop" = yes ]; then
-    for file in "$TEMP_DIR"/content/rows/*.gz "$TEMP_DIR"/content/meta/*.gz "$TEMP_DIR/content/signals.json.gz"; do
+    for file in "$TEMP_DIR"/content/rows/*.gz "$TEMP_DIR"/content/meta/*.gz "$TEMP_DIR/content/signals.json.gz" "$TEMP_DIR/content/kernel.jsonl.gz"; do
         [ ! -f "$file" ] || set -- "$@" --drop-bundle "${file#"$TEMP_DIR/content/"}"
     done
 fi
@@ -177,10 +177,12 @@ publish() { # publish <directory>: rows and titles, only what changed
             [ ! -f "$file" ] || cmp -s -- "$file" "$1/$part/${file##*/}" || cp -- "$file" "$1/$part/"
         done
     done
-    [ ! -f "$TEMP_DIR/content/signals.json.gz" ] || cp -- "$TEMP_DIR/content/signals.json.gz" "$1/"
+    for file in signals.json.gz kernel.jsonl.gz; do
+        [ ! -f "$TEMP_DIR/content/$file" ] || cp -- "$TEMP_DIR/content/$file" "$1/"
+    done
 }
 withdraw() { # withdraw <directory>: files that no list names any more
-    for file in "$1"/rows/*.gz "$1"/meta/*.gz "$1/signals.json.gz" "$1"/detections/*.json; do
+    for file in "$1"/rows/*.gz "$1"/meta/*.gz "$1/signals.json.gz" "$1/kernel.jsonl.gz" "$1"/detections/*.json; do
         [ ! -f "$file" ] || [ -e "$TEMP_DIR/content/${file#"$1/"}" ] || rm -f -- "$file"
     done
 }

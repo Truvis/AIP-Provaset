@@ -26,6 +26,7 @@ from typing import Any, Callable
 from .. import config, platforms, schemas, versions
 from ..cvelist import texts
 from ..feeds import alpine, debian, redhat_vex, suse_oval, updateinfo
+from ..kernelparts import write as kernelparts
 from ..util import PipelineError, info, loud_warning, parse_json, parse_rfc3339, pretty_json, rfc3339, sha256_hex, utc_now, warn
 from . import amazon, elts, files, makers, meta, published, readers, rebuilds, report, suse, suse_osv
 from .download import Downloads, Stored
@@ -527,6 +528,42 @@ class Builder:
             self.texts_of_makers.update(texts.read(directory))
         self.states += [states[name] for name in sorted(states)]
 
+    def kernel(self, directories: list[Path]) -> None:
+        """The file about the parts of the kernel, from a directory of python -m provaforge.kernelparts.
+
+        It says nothing about which machine has a flaw. A wrong one puts a flaw behind others, so an older or a much
+        shorter file does not replace the one in use either.
+        """
+        old = next((e for e in (self.previous.bundles if self.previous else []) if e["kind"] == "kernel"), None)
+        found = [Path(d) / kernelparts.PATH for d in directories if (Path(d) / kernelparts.PATH).is_file()]
+        if len(found) > 1:
+            raise FeedError(f"{found[0]} and {found[1]} are both about the parts of the kernel. One of the two has to go")
+        if not found and old is None:
+            return
+        state = FeedState("kernel", "parts of the kernel", kernelparts.FEED)
+        self.states.append(state)
+        why = "not asked for in this run" if not directories else "no directory has it"
+        if found:
+            raw = files.unpack_file(found[0])
+            new = kernelparts.read(raw, str(found[0]))
+            if parse_rfc3339(new.header["feed_time"]) > self.now + CLOCK_SKEW:
+                raise PipelineError(f"{found[0]} says that it is from {new.header['feed_time']}, and that is in the future")
+            was = kernelparts.read(files.raw_of(self.previous.directory, old)) if old else None  # type: ignore[union-attr]
+            if was is not None and parse_rfc3339(new.header["feed_time"]) < parse_rfc3339(was.header["feed_time"]):
+                why = f"the new file is from {new.header['feed_time']}, and the one in use from {was.header['feed_time']}"
+            elif was is not None and len(new) < len(was) * (1 - report.MAX_MOVE) and kernelparts.PATH not in self.accepted:
+                why = f"it would shrink from {len(was)} to {len(new)} flaws. When that is right, name it with --accept-move {kernelparts.PATH}"
+            else:
+                state.feed_time = new.header["feed_time"]
+                self._write(kernelparts.PATH, raw, raw.count(b"\n") - 1, new.header)
+                return
+        assert old is not None
+        shutil.copyfile(self.previous.directory / old["path"], self.staging / old["path"])  # type: ignore[union-attr]
+        self.raw_total += old["raw_size"]
+        self.entries.append(dict(old))
+        state.status, state.feed_time, state.message = "kept", old["feed_time"], f"{old['path']}: {why}"
+        (loud_warning if directories else info)(f"bundle: {old['path']} stays as it is: {why}.")
+
     def titles(self) -> None:
         """The meta files. They need every feed they draw from, else the old ones stay."""
         if not self.meta_from:
@@ -652,6 +689,7 @@ def build(
                 builder.keep(state, f"{feed}: not asked for in this run", asked=False)
         try:
             builder.prepared([Path(d) for d in prepared or []])
+            builder.kernel([Path(d) for d in prepared or []])
         except FeedError as exc:
             raise PipelineError(f"--prepared: {exc}. Nothing was written") from None
         builder.titles()
@@ -659,7 +697,7 @@ def build(
             raise PipelineError("no feed could be read and there is nothing to keep. Nothing was written")
         if builder.raw_total > config.MAX_BUNDLES_RAW_BYTES:
             raise PipelineError(f"all bundles together unpack to {builder.raw_total} bytes, over the cap of {config.MAX_BUNDLES_RAW_BYTES}")
-        kinds = {"rows": 0, "meta": 1, "signals": 2}
+        kinds = {"rows": 0, "meta": 1, "signals": 2, "kernel": 3}
         entries = sorted(builder.entries, key=lambda e: (kinds[e["kind"]], e["path"]))
         manifest = {
             "format": MANIFEST_FORMAT,
