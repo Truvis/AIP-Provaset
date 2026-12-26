@@ -48,7 +48,7 @@
         2,
         3
       ],
-      "rules_version": "1",
+      "rules_version": "2",
       "packet_sha256": "034ce7ed8dd83422f75fb023dea697a98ef75917282cf93e41b1d7655bc2d4b8",
       "way": "handoff",
       "model": "none: written by hand as an example",
@@ -62,7 +62,7 @@
         2,
         1
       ],
-      "rules_version": "1",
+      "rules_version": "2",
       "packet_sha256": "c50b3464af613cbd69059ae8c1c0ddfe40694a0c20796ea8902140802440ee50",
       "way": "handoff",
       "model": "none: written by hand as an example",

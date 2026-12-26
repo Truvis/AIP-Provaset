@@ -21,7 +21,7 @@ from functools import lru_cache
 from typing import Any
 
 from ... import schemas
-from .. import contracts, library, templates, upstream
+from .. import contracts, library, packets, templates, upstream
 from . import compare, names, pages, vendor_rows
 
 RULES = "1.4"  # raised when the same claims would fill another form. Every form of an older version is then opened again
@@ -1110,6 +1110,10 @@ def _worries(document: dict[str, Any]) -> list[str]:
         by_page.setdefault(item["page"], set()).add(item["reader"])
     for page, readers in sorted(by_page.items()):
         out.append(f"Page {page} holds text that tries to steer a reader (seen by {', '.join(sorted(readers))}). Read that page yourself.")
+    today = {"a": packets.rules("reader").version, "b": packets.rules("reader").version, "third": packets.rules("question").version}
+    older = sorted({r["reader"] for r in document["readings"] if r["status"] == "ok" and r["rules_version"] != today.get(r["reader"], r["rules_version"])})
+    if older:
+        out.append(f"These answers were given under older rules: {', '.join(older)}. They show what the engine makes of them. A check is made from answers to the rules of today.")
     failed = [r["reader"] for r in document["readings"] if r["status"] != "ok"]
     if failed:
         out.append(f"No usable answer came from: {', '.join(failed)}.")

@@ -148,6 +148,7 @@ class Answer:
     detail: str = ""
     usage: dict[str, int] = field(default_factory=dict)
     seconds: float = 0.0
+    older: dict[str, str] | None = None  # {key, rules_version} of the packet that was answered, when the rules have changed since
 
 
 class Reader(Protocol):

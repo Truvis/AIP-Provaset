@@ -2,7 +2,7 @@
   "schema_version": "1.0",
   "cve": "CVE-2025-62168",
   "made_at": "2026-12-25T21:00:00Z",
-  "form_sha256": "014c73271d64129b4b3d90dcd040d46389fe7f16d926060a9539773a1307a94c",
+  "form_sha256": "908116bd67a6246f0773db3248904df7a304cb0dea6d660327cbbbf51b958012",
   "shape": "server-setting",
   "expression_exists": false,
   "may_say_not_exposed": true,

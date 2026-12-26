@@ -55,7 +55,7 @@ def _read(args: argparse.Namespace) -> int:
     directory = Path(args.dir) if args.dir else (folder.packets if args.way == "handoff" else folder.root if args.way == "batch" else None)
     if args.apart and (args.way != "handoff" or not args.dir):
         raise PipelineError("--apart is for --way handoff with a directory of its own (--dir)")
-    reader = readers.make(args.way, directory, refusal_fallback=not args.no_refusal_fallback, apart=args.apart)
+    reader = readers.make(args.way, directory, refusal_fallback=not args.no_refusal_fallback, apart=args.apart, older=args.older_rules)
     lists = published.Files(Path(args.lists)) if args.lists else (published.Online(cache, offline=args.offline) if args.other_builds else None)
     try:
         form = chain.run(work, cve, reader, published=lists, scanner=_scanner(args.provaset_bin) if lists else None,
@@ -189,6 +189,7 @@ def register(commands: argparse._SubParsersAction) -> None:
     read.add_argument("--way", choices=readers.WAYS, default="handoff", help="who reads: the API, a batch, files for somebody else, or stored answers (default: handoff)")
     read.add_argument("--dir", help="directory of the folders or of the stored answers")
     read.add_argument("--apart", action="store_true", help="with handoff and --dir: one directory for each reader (a, b, third), so that none finds the answer of another. All flaws can share the --dir")
+    read.add_argument("--older-rules", action="store_true", help="with handoff: take answers that were given to the same documents under older rules. For judging the engine with readings that exist, not for a check that is released")
     read.add_argument("--record", help="keep every answer in this directory, for --way replay")
     read.add_argument("--no-refusal-fallback", action="store_true", help="do not let another model answer what the first one declines")
     read.add_argument("--other-builds", action="store_true", help="fetch the versions that Debian and Ubuntu published and the change logs of CentOS Stream, and add ranges for builds of other releases")

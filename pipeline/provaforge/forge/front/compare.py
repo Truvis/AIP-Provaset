@@ -185,7 +185,8 @@ def _line(text: str) -> str:
 def _record(got: Got, reader: str, status: str) -> dict[str, Any]:
     output = got.answer.output or {}
     return {
-        "reader": reader, "order": list(got.packet.order), "rules_version": got.packet.rules_version, "packet_sha256": got.packet.key(),
+        "reader": reader, "order": list(got.packet.order), "rules_version": (got.answer.older or {}).get("rules_version") or got.packet.rules_version,
+        "packet_sha256": (got.answer.older or {}).get("key") or got.packet.key(),
         "way": got.way, "model": got.answer.model or "unknown", "shape": output.get("shape") or "package-only", "status": status,
     }
 

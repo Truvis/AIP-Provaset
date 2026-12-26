@@ -245,3 +245,24 @@ def test_what_the_scanner_cannot_read_becomes_a_work_order(said, shape, order):
     text = f"It is open with {said['setting']} there."
     _, form, _ = run(text, reading(claim("precondition", text, **said), shape=shape))
     assert form["shape"]["id"] == "package-only" and [o["work_order"] for o in form["open"]] == [order]
+
+
+def test_an_answer_to_older_rules_counts_only_when_it_is_asked_for(tmp_path, monkeypatch):
+    from provaforge.forge import packets
+    from provaforge.forge.front import readers
+    from provaforge.util import write_json, write_text
+
+    given = [page("https://example.org/a", TEXT)]
+    first = packets.reading(CVE, given, "a")
+    folder = packets.write_handoff(first, tmp_path / "a" / CVE)
+    write_json(folder / "answer.json", reading(needs("one")))
+    write_text(folder / "model.txt", "somebody\n")
+    book = packets.rules("reader")
+    monkeypatch.setattr(packets, "rules", lambda kind: packets.Rules("reader", "99", book.text + "\nOne more rule."))
+    now = packets.reading(CVE, given, "a")
+    (answer,) = readers.make("handoff", tmp_path, apart=True, older=True).ask([now])
+    assert answer.status == "ok" and answer.older == {"key": first.key(), "rules_version": book.version}
+    other = packets.reading(CVE, [page("https://example.org/a", TEXT + " More.")], "a")
+    assert readers.make("handoff", tmp_path, apart=True, older=True).ask([other])[0].status == "waiting"  # other documents were read
+    write_json(folder / "answer.json", reading(needs("one")))
+    assert readers.make("handoff", tmp_path, apart=True).ask([now])[0].status == "waiting"

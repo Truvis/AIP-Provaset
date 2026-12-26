@@ -199,12 +199,17 @@ class Handoff:
 
     Whoever may open one of them does not find the answer of the other reader
     next to it. The work directory of the flaw is in none of them.
+
+    With older an answer counts that was given to the same documents and the
+    same task under other rules. That is for judging the engine with readings
+    that exist (bench of docs/research): it says nothing about the new rules,
+    and claims.json names the rules that the reader had.
     """
 
     way = "handoff"
 
-    def __init__(self, directory: Path, *, apart: bool = False) -> None:
-        self.directory, self.apart = Path(directory), apart
+    def __init__(self, directory: Path, *, apart: bool = False, older: bool = False) -> None:
+        self.directory, self.apart, self.older = Path(directory), apart, older
 
     def ask(self, asked: list[Packet]) -> list[Answer]:
         return [self._one(packet) for packet in asked]
@@ -218,7 +223,20 @@ class Handoff:
     def folder(self, packet: Packet) -> Path:
         return self.home(packet) / f"{packet.kind}-{packet.label}"
 
+    def _given_before(self, packet: Packet) -> Answer | None:
+        """An answer to the same documents and task under older rules, also when the question had another number then."""
+        for folder in sorted(self.home(packet).glob(f"{packet.kind}-*")):
+            if packet.kind == "reading" and folder != self.folder(packet) or not (folder / "answer.json").is_file():
+                continue
+            asked = read_json(folder / "packet.json")
+            if asked["key"] == packet.key() or (folder / "documents.md").read_text(encoding="utf-8") != packet.evidence or (folder / "task.md").read_text(encoding="utf-8").strip() != packet.task.strip():
+                continue
+            return checked(packet, Answer("ok", read_json(folder / "answer.json"), (folder / "model.txt").read_text(encoding="utf-8").strip(), older={"key": asked["key"], "rules_version": asked["rules_version"]}))
+        return None
+
     def _one(self, packet: Packet) -> Answer:
+        if self.older and (given := self._given_before(packet)):
+            return given
         folder = self.folder(packet)
         known = folder / "packet.json"
         if known.is_file() and read_json(known).get("key") != packet.key():
@@ -273,7 +291,7 @@ def record(directory: Path, packet: Packet, answer: Answer, way: str) -> None:
     })
 
 
-def make(way: str, directory: Path | None, *, refusal_fallback: bool = True, apart: bool = False) -> Any:
+def make(way: str, directory: Path | None, *, refusal_fallback: bool = True, apart: bool = False, older: bool = False) -> Any:
     """A reader by its name. handoff and replay need a directory, batch one for the ids of its batches. apart is for handoff."""
     if way == "api":
         return Api(refusal_fallback=refusal_fallback)
@@ -283,4 +301,4 @@ def make(way: str, directory: Path | None, *, refusal_fallback: bool = True, apa
         raise ReaderError(f"the way {way} needs a directory")
     if way == "batch":
         return Batch(directory, alone=lambda: Api(refusal_fallback=refusal_fallback))
-    return Handoff(directory, apart=apart) if way == "handoff" else Replay(directory)
+    return Handoff(directory, apart=apart, older=older) if way == "handoff" else Replay(directory)
