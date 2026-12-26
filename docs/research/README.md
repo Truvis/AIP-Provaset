@@ -8,6 +8,7 @@
 | What users of vulnerability scanners value | `users.md` |
 | What reports have to do | `reporting.md` |
 | How to reach broad coverage, and 60 ranked CVEs | `coverage.md`, `candidates.json` |
+| Containers: on a machine, images and clusters, all the ways, and the situations that go into the table | `containers/`. The design is `docs/CONTAINERS.md` |
 
 The complete archive of the feasibility study, with the notes of every topic, the scripts and their results, is on the branch `research-archive`.
 

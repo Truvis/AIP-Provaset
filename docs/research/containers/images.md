@@ -2,6 +2,8 @@
 
 Date: 2026-12-25 (UTC). Research and proposal. No code of the product was changed, no system of anybody was scanned. Neighbour file: `host.md` (containers on a machine that is read over SSH).
 
+**The design that follows from this is `docs/CONTAINERS.md`. Where the two disagree, that file counts, and its section 17 says why.**
+
 Marks: **[M]** measured here today, **[R]** read in our code or contracts, **[C]** cited from the maker, number in section 14, **[D]** a proposal, **[A]** assumed, to be checked.
 
 ## 0. For the owner

@@ -246,7 +246,7 @@ The seven sentences of CI 4.2 (R1 to R7) are binding, each with a number that wa
 
 "The docker group grants root-level privileges to the user" [V https://docs.docker.com/engine/install/linux-postinstall/]. The groups `lxd` and `incus-admin` are the same (CH E12). A socket that is mounted read-only, or behind a filter that lets only `GET` through, is no way either: the answers hold variables with passwords, and the filter is one more program with full rights.
 
-**We check ourselves.** Each scan reads the line `Groups:` of its own `/proc/self/status` and compares it with the numbers of `docker`, `lxd`, `incus-admin`, `libvirt` and `podman`. A hit is a finding of the machine, `ENGINE-GROUP`, with the sentence "Our own account is in the group docker. That is too much. Please remove it" (cont-86).
+**We check ourselves.** Each scan reads the line `Groups:` of its own `/proc/self/status` and compares it with the numbers of `docker`, `lxd` and `incus-admin`, and of `libvirt` and `podman` [A for these two]. A hit is a finding of the machine, `ENGINE-GROUP`, with the sentence "Our own account is in the group docker. That is too much. Please remove it" (cont-86).
 
 ### 4.2 The reader (W3)
 
@@ -508,7 +508,7 @@ For SCAN_CONTROL 6.3. The highest step that works is used, tried again at each p
 | Kind | 1 | 2 | 3 | 4 | Last |
 | --- | --- | --- | --- | --- | --- |
 | **Place on a machine** | W3, files as they are now | W1, when a name with a digest is known | W1 by a tag that a unit file names: `potential` | W0: settings and number | "12 containers from 4 images run here. What is inside was not read" |
-| **Place in a cluster** | W4 with W1 by digest | W3 on the node: not offered | Publisher's list for this digest | W4 alone: name, tag, settings | Number from the node |
+| **Place in a cluster** | W4 with W1 by digest | Publisher's list for this digest | W4 alone: name, tag, settings | | Number from the node |
 | **Guest** | W5 | W3 on the host | Mounted disk as `rootfs:` | W6: name and system | Name from the group of its processes |
 | **Image** | W1 | W2 | Publisher's list | Tag | "In no registry that we may ask" |
 | **Service of a cloud** | W7 with W1 by digest | Publisher's list | Tag | | "Belongs to the provider. Not checked" |
@@ -926,7 +926,7 @@ Numbers go on from `docs/PLATFORMS.md` 5, so that `situations.yaml` and its test
 | 11 | **43** | **Guests** | 2 | Guests as assets, "runs on", joining, Proxmox and LXD or Incus with a reading account, group `host:` | An LXC or Proxmox house is seen whole, also switched-off guests | 35, PLATFORMS 4 and 11 |
 | 12 | **44** | **Flaws of engines** | 1.5 | Fact `engine`, shape `engine-version-and-state`, the five flaws with a condition of CH 10, engine updated and containers not | The best samples for the detection engine: version **and** state, read without a right | 35, 37 |
 | 13 | **45** | **Systems and programs that are one image** | 2 | Snaps, Flatcar, CoreOS, bootc, extensions, "repaired, waits for a start" | Snaps come with every Ubuntu and need no right | |
-| 14 | **46** | **What publishers say** | 1.5 | Signature, list of contents, statements: shown. Red Hat's words about its images | | 26, 40, question 7 |
+| 14 | **46** | **What publishers say** | 1.5 | Signature, list of contents, statements: shown. Red Hat's words about its images | An unsigned image in a repository that should be signed is a finding without any flaw | 26, 40, question 7 |
 | later | **47** | Windows containers and WSL | 2 | Named first, then read | | PLATFORMS 9, tests W1 to W4 |
 | later | 27, 29, 31 | npm, Python, Java. Clouds. NAS | | As planned there, now with places and lines | | |
 | | | **Sum of the 14** | **28.5** | | | |

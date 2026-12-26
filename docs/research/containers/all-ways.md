@@ -2,6 +2,8 @@
 
 Research of 2026-12-25 (UTC) for the sentence "we need to consider all the ways". One table with every way we could find, from Docker to a chroot, and for each: how a scan finds it, reads it, and what the page says when it cannot. No code of the product was changed, no container was started, no system of anybody was scanned.
 
+**The design that follows from this is `docs/CONTAINERS.md`. Where the two disagree, that file counts, and its section 17 says why.**
+
 Marks: **E12** cited, the quotation and its address stand in section 5, each was compared by a program with the page it names. **[M]** measured here. **[H]** measured or shown in `host.md` beside this file. **[R]** read in our code. **[P]** decided in `docs/PLATFORMS.md`. **A cell without a mark is assumed or proposed, and nothing may be built on it before the test in its row.** That holds for nearly every statement about how common something is.
 
 ## 0. For the architect: where the files contradict each other
@@ -738,7 +740,7 @@ All addresses were opened on 2026-12-25. The words in quotation marks stand on t
 
 ## 8. More situations
 
-In the form of `docs/situations.yaml` and checked with the rules of `docs/situations_test.go`, rebuilt as a small program because nothing was built here. Names begin with `cont-`, so that they do not meet the numbers that `host.md` proposes. Not in the table yet: that is the work of the architect. 4.1 is a list without form and stays as it is.
+In the form of `docs/situations.yaml` and checked with the rules of `docs/situations_test.go`, rebuilt as a small program because nothing was built here. Names begin with `cont-`, so that they do not meet the numbers that `host.md` proposes. **The rows that count now stand in `situations.yaml` beside this file**, with other stages for many of them. These here stay as they were found, and 4.1 as well.
 
 "today" is the state of this branch. Where `v1-containers` does more, `note` says so. **Where the rows come from:** a volume over the program E141, software at the start E142, another maker's engine E149, engine updated and containers not E150, address of its own E140, other `/` E135 and E136, node with the files of the machine E147, driver E148, machine number E137, name of a cluster E146, name of an image E144, two digests and a digest of a copy (`images.md` 1 and 8), processor E145, day of an image E143, store on a network drive E169, files on demand E139, answers of registries E168 and [M], plans of their own kind E164, buildpacks E172, paused E170, directory in the place of an image E167. The others follow from the files named in section 0.
 

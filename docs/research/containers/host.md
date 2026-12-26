@@ -2,6 +2,8 @@
 
 How a scan over SSH sees the containers of a machine, reads them, and whose finding is whose. Research of 2026-12-25 (UTC). No code of the product was changed and no system of anybody was scanned.
 
+**The design that follows from this is `docs/CONTAINERS.md`. Where the two disagree, that file counts, and its section 17 says why.**
+
 Marks: [M] measured on the build machine, [R] read in our code, [V address] stated by the maker there, [A] assumed. CVE records are those that the maker wrote, at `https://cveawg.mitre.org/api/cve/<id>`. "Attacked" means listed in the catalogue of CISA, version 2026.12.23 (`https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json`).
 
 **Only Docker was measured.** Podman, containerd on its own, CRI-O, LXC, Incus, nspawn, Proxmox, WSL and Windows are from documentation, and their group names went through a test of our code. Section 13 lists what is open.
@@ -88,7 +90,7 @@ Never: `docker exec`, `docker cp`, `docker export`, `nsenter`, `ctr`, `pct mount
 | --- | --- |
 | Runs as an account of its own, not as root | `environ` (0400), `mem` (0600), `/etc/shadow` of host and container are refused, tried [M] |
 | Holds nothing but `CAP_SYS_PTRACE` | Layers below `/var/lib/docker` are refused [M] |
-| The calls `ptrace`, `process_vm_readv` and `process_vm_writev` are filtered away | The dangerous half of the right is gone [A, stage 3 proves it] |
+| The calls `ptrace`, `process_vm_readv` and `process_vm_writev` are filtered away | **Not enough.** `pidfd_getfd` was missing here and gives an open file of root (`docs/CONTAINERS.md` 4.2, tried) |
 | No arguments, no input, no network | The scan account can start it or read its result, and nothing more |
 | One JSON document, at most 16 MB, closed catalogue of facts | The same document as that of the agent |
 
