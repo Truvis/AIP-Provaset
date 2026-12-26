@@ -369,14 +369,17 @@
     const box = (el) => el.type === "checkbox" || el.type === "radio";
     $$("form[data-keep]").forEach((form) => {
       const key = PRE + form.dataset.keep, fields = () => [...form.elements].filter(may), held = tab.get(key);
+      const seen = form.elements.namedItem("seen"), fresh = seen && seen.value;
       const save = () => {
         const v = {};
         fields().forEach((el) => { if (!box(el) || el.checked) (v[el.name] ||= []).push(el.value); });
-        tab.set(key, { user: who, at: Date.now(), fields: v });
+        tab.set(key, { user: who, at: Date.now(), fields: v, seen: seen ? seen.value : "" });
       };
       form.addEventListener("input", save);
       form.addEventListener("change", save);
       if (!held) return;
+      // What the text was typed over. The server then sees what somebody else changed.
+      if (seen && held.seen) seen.value = held.seen;
       fields().forEach((el) => {
         const v = held.fields[el.name] || [];
         if (box(el)) el.checked = v.includes(el.value); else if (v.length) el.value = v[0];
@@ -388,7 +391,7 @@
       say.className = "note fact"; say.setAttribute("role", "status");
       text.textContent = "What you had typed before the session ended is back. Nothing was sent. ";
       undo.type = "button"; undo.className = "act"; undo.textContent = "Take it out again";
-      undo.addEventListener("click", () => { form.reset(); tab.forget(key); say.remove(); });
+      undo.addEventListener("click", () => { form.reset(); if (seen) seen.value = fresh; tab.forget(key); say.remove(); });
       text.append(undo); say.append(text); form.prepend(say);
     });
   }
