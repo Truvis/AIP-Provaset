@@ -25,6 +25,8 @@ This file wins over `docs/CONSOLE.md` and `docs/CONSOLE_UI.md` where they disagr
 | N15 | Wall screen | An address without navigation, with a read-only token that can do nothing else |
 | N16 | Speed | The limits of CONSOLE.md section 14 hold for every new page |
 
+**The product owner saw seven of the drawn pages on 2026-12-25 (management, security, one finding, board, activity, log, report builder) and said: "Build it like this".** The drawings in `design/` are the reference for every page. A page that has to differ from its drawing says why in `design/PAGES.md`.
+
 ## Order
 
 1. The complete design in one system (`design/` is replaced).
