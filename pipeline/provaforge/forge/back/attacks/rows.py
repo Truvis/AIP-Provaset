@@ -323,6 +323,8 @@ def _derived(row: dict[str, Any], rows: list[dict[str, Any]], own: list[dict[str
         # Somebody's own build of a later version that still has the flaw. It names no commit of Alpine's package tree.
         for fixed in know.fixed:
             last = re.sub(r"([0-9])p([0-9]+)$", r"\1_p\2", before(fixed)) + "-r0"
+            if has_it_upstream(know, last) or (know.since and (_cmp("deb", before(fixed), know.since) or 0) < 0):
+                continue  # its own branch was repaired earlier, or the flaw is younger
             if (_cmp(scheme, last, row["fixed"]) or 0) > 0:
                 yield Probe("build-of-another-stream", "vendor repository", distro, os_, _packages(row, last, know, vendor=NO_BUILDER[scheme]), "exposed", f"The project repaired {fixed}, and this is a build of the version before it that Alpine did not make.")
         return

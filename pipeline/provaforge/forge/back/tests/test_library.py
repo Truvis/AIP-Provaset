@@ -151,3 +151,9 @@ def test_a_second_build_of_an_unlisted_program_is_a_named_limit():
     limited = library.cases(next(iter(known.kits("CVE-2024-47176"))), versions, ("second-program",))
     assert limited and all(c.limit for c in limited) and data.attack_classes()["second-program"]["limit_when"]
     assert not any(c.limit for c in library.cases(next(iter(known.kits("CVE-2025-62168"))), versions, ("second-program",)))
+
+
+def test_a_later_build_of_a_repaired_branch_is_no_case():
+    one = row("3.20", "1.20.1-r0", package="nginx", distro="alpine", ecosystem="apk")
+    asked = lambda *fixed: [next(iter(p.packages.values()))["version"] for p in rows.probes([one], rows.Knowledge(fixed=fixed), rows.Published(None)) if p.klass == "build-of-another-stream"]  # noqa: E731
+    assert asked("1.20.1", "1.21.0") == [] and asked("1.21.0") == ["1.20.9-r0"]
