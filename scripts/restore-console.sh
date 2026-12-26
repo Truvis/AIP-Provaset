@@ -63,7 +63,9 @@ fi
 mkdir "$TEMP_DIR/unpacked"
 tar -C "$TEMP_DIR/unpacked" --no-same-owner --no-same-permissions -xzf "$file"
 from=$TEMP_DIR/unpacked/provaset-console
-[ -s "$from/about.txt" ] && [ -s "$from/SHA256SUMS" ] && [ -s "$from/console/console.db" ] || fail "This backup is not complete: $file"
+for part in about.txt SHA256SUMS console/console.db; do
+    [ -s "$from/$part" ] || fail "This backup is not complete: $file"
+done
 (cd "$from" && sha256sum --check --quiet --strict SHA256SUMS) >"$TEMP_DIR/sums.log" 2>&1 || fail "This backup is damaged: $(plain <"$TEMP_DIR/sums.log" | head -n 1)" "Take another one: scripts/restore-console.sh --list"
 grep -qx 'format 1' "$from/about.txt" || fail "This backup was made by a newer version of the project." "Get that version first."
 say "Made: $(sed -n 's/^made //p' "$from/about.txt" | plain), by version $(sed -n 's/^program //p' "$from/about.txt" | plain | sed 's/ unknown$//')"

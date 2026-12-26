@@ -153,7 +153,9 @@ card=$(grep -E '^net[0-9]+:' <<<"$like_config" || true)
 card=${card%%$'\n'*}
 home_bridge=$(sed -n 's/.*[ ,]bridge=\([A-Za-z0-9_.-]*\).*/\1/p' <<<"$card")
 vlan=$(sed -n 's/.*,tag=\([0-9]*\).*/\1/p' <<<"$card")
-[ -n "$home_bridge" ] && [ -e "$top/sys/class/net/$home_bridge" ] || fail "The network of machine $like was not found: $card"
+if [ -z "$home_bridge" ] || ! [ -e "$top/sys/class/net/$home_bridge" ]; then
+    fail "The network of machine $like was not found: $card"
+fi
 wall= # the firewall of Proxmox can be used for provaset-lab when it can be used for that machine
 [[ $card, != *,firewall=1,* ]] || wall=,firewall=1
 
@@ -203,7 +205,9 @@ bridge=
 if grep -qs "^# $mark" "$network_file"; then
     bridge=$(sed -n 's/^iface \(vmbr[0-9]*\) .*/\1/p' "$network_file")
     net=$(sed -n 's/^# network \([0-9.]*\)\.0\/24$/\1/p' "$network_file")
-    [ -n "$bridge" ] && [ -n "$net" ] || fail "The file $network_file was changed by somebody." "Ask the person who sent you this script."
+    if [ -z "$bridge" ] || [ -z "$net" ]; then
+        fail "The file $network_file was changed by somebody." "Ask the person who sent you this script."
+    fi
 elif [ -n "${ids[0]}${ids[1]}${ids[2]}" ]; then
     fail "The file $network_file of the lab is gone." "Remove the lab and build it again: bash $dir/remove-lab.sh"
 fi
@@ -303,8 +307,9 @@ find_storage() {
 memory_now=$(available_mb)
 [ "$memory_now" -lt 20480 ] || { memory[0]=4096; least[0]=3072; }
 say "  Memory: $(gb "$memory_now") GB are available."
-awk '/^SwapTotal:/ {t = $2} /^SwapFree:/ {f = $2} END {exit !(t > 0 && f * 10 < t)}' "$top/proc/meminfo" &&
-    note "The swap memory of this server is full. It is short of memory, so the lab is small." || true
+if awk '/^SwapTotal:/ {t = $2} /^SwapFree:/ {f = $2} END {exit !(t > 0 && f * 10 < t)}' "$top/proc/meminfo"; then
+    note "The swap memory of this server is full. It is short of memory, so the lab is small."
+fi
 others=$(qm list | awk '$3 == "running" && $2 !~ /^provaset-(lab|old-debian|rocky)$/ {sum += $4} END {print sum + 0}')
 all_mb=$(awk '/^MemTotal:/ {print int($2 / 1024)}' "$top/proc/meminfo")
 if [ $((others + memory[0] + memory[1] + memory[2])) -gt "$all_mb" ]; then
@@ -342,7 +347,9 @@ if [ -z "$bridge" ]; then
         # Free means: the server would send it to the internet, like any unknown address.
         if [ "$(way_to "$try.1")" = "$(way_to 192.0.2.1)" ] && ! grep -rqsF -- "$try." "$top/etc/network" "$top/etc/hosts" "$top"/etc/pve/nodes/*/qemu-server "$top"/etc/pve/nodes/*/lxc; then net=$try; break; fi
     done
-    [ -n "$bridge" ] && [ -n "$net" ] || fail "No free name or no free addresses for the network of the lab. Nothing was changed."
+    if [ -z "$bridge" ] || [ -z "$net" ]; then
+        fail "No free name or no free addresses for the network of the lab. Nothing was changed."
+    fi
 fi
 addresses=("$net.1" "$net.11" "$net.12")
 
@@ -402,7 +409,7 @@ if [ "${#missing[@]}" -gt 0 ]; then
 fi
 
 # From here on something can be half done. Say what is there, whatever happens.
-# shellcheck disable=SC2329 # the trap below calls it
+# shellcheck disable=SC2317,SC2329 # the trap below calls it
 at_the_end() {
     local status=$?
     trap - EXIT
