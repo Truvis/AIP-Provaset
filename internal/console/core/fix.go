@@ -181,6 +181,12 @@ func EndOf(f *model.Finding, setting bool) (fix Fix, pkg, installed, fixed strin
 // and what stands where the update would.
 type EndedWords struct{ Name, Text, Answer, Lead, Do string }
 
+// EndedSupport reports whether an id is that of the finding about something that gets no
+// security fixes any more. It is no flaw with a number.
+func EndedSupport(id string) bool {
+	return id == model.PlatformEOLID || id == model.ModelEOLID || strings.HasPrefix(id, model.ProgramEOLID+"-")
+}
+
 // WordsOfEnded returns them for a finding of the kind FixRelease. id tells a release from
 // a model of a device and from a program.
 func WordsOfEnded(id string) EndedWords {
@@ -505,7 +511,14 @@ type SettingFix struct {
 	SideEffect string `json:"side_effect,omitempty"`
 	// Exposed is the number of findings that it would take the exposure from.
 	Exposed int `json:"exposed"`
+	// OnDisk are more exposed findings, on mounted disks. A scan reads the setting there,
+	// and it cannot see whether a second server runs without it, so the finding stays
+	// exposed.
+	OnDisk int `json:"on_disk,omitempty"`
 }
+
+// needsInstances reports whether an answer about a mitigation needs the list of what runs.
+func needsInstances(m model.Mitigation) bool { return strings.Contains(m.Expr, "_instance(") }
 
 // SettingOf describes a mitigation of a detection. The number of findings is
 // for the caller.

@@ -304,6 +304,18 @@ func TestFindingsBesideTheUpdates(t *testing.T) {
 	} else if x := w.Settings[1]; x.Setting != "mode safe" || x.File != "/etc/x.conf" || x.SideEffect != "It is slower." || x.Words() != "mode safe in /etc/x.conf. It is slower." {
 		t.Errorf("the short texts of a mitigation: %+v", x)
 	}
+	// On a mounted disk nobody can tell whether a second server runs without the setting.
+	// The list must not promise that it ends the finding there.
+	l.content.dets["CVE-1"].Mitigations[1].Expr = `every_instance("x", i, true)`
+	disk := core.Machine{ID: core.NewID(), Name: "disk", Kind: core.AccessRootfs, Target: "rootfs:/mnt/disk", Tags: []string{}, Enabled: true, HostKey: core.HostKeyNone, Importance: core.ImportanceNormal, Internet: core.ReachUnknown, CreatedBy: operator.Actor(), CreatedAt: l.now()}
+	l.update(func(tx core.Tx) error { return tx.InsertMachine(bg, disk) })
+	l.scanned(disk, "d", benchFinding("CVE-1", model.VerdictExposed, model.LevelHigh))
+	if w, err = l.findings.WithoutUpdate(bg, viewer, core.FindingFilter{}); err != nil || w.Settings[0].Exposed != 3 || w.Settings[0].OnDisk != 0 || w.Settings[1].Exposed != 2 || w.Settings[1].OnDisk != 1 {
+		t.Errorf("%+v, %v", w.Settings, err)
+	}
+	if w, err = l.findings.WithoutUpdate(bg, viewer, core.FindingFilter{Machines: []string{a.ID}}); err != nil || w.Settings[1].Exposed != 1 || w.Settings[1].OnDisk != 0 {
+		t.Errorf("%+v, %v", w.Settings, err)
+	}
 	if w, err = l.findings.WithoutUpdate(bg, viewer, core.FindingFilter{Verdicts: []model.Verdict{core.ExposedByVersion}}); err != nil || w.Findings != 0 || len(w.Settings) != 0 {
 		t.Errorf("%+v, %v", w, err)
 	}

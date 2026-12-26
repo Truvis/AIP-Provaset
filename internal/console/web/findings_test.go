@@ -565,6 +565,23 @@ func TestAChainHasTheShortTexts(t *testing.T) {
 	}
 }
 
+// "LoginGraceTime is not 0" stood above the 0 that was read: the setting of a mounted
+// disk is in its file, and nobody can list there what else runs. The page says that this
+// is not known, and it names no command that did not run.
+func TestASettingThatIsNotEnough(t *testing.T) {
+	det := &model.Detection{Exposure: &model.Condition{Expr: `unit["ssh.service"].enabled`, Description: "A server starts.", Met: "A server starts."},
+		Mitigations: []model.Mitigation{{ID: "m1", Condition: model.Condition{Expr: `sshd["logingracetime"] == "0" && every_instance("sshd", i, true)`, Description: "LoginGraceTime is 0.", Met: "It is 0.", NotMet: "LoginGraceTime is not 0 for every ssh server."}}}}
+	r := &model.Finding{Verdict: model.VerdictExposed, Basis: model.BasisConditionMet, Notes: []string{"mitigation m1 could not be evaluated: unknown facts: instances.sshd.complete"},
+		Evidence: []model.FactValue{{Path: "unit.ssh.service.enabled", Value: true}, {Path: "sshd.logingracetime", Value: "0"}}}
+	link := newChain(chainInput{machine: core.Machine{Kind: core.AccessRootfs}, detail: core.FindingDetail{Finding: core.Finding{Verdict: r.Verdict, Basis: r.Basis}, Result: r, Detection: det}})[2]
+	if link.State != "Not known." || strings.Contains(link.Text, "not 0") || len(link.Reads) != 2 || link.Reads[0].Value != "0" || link.Reads[0].From != "the files of sshd" || link.Reads[1].Path != "everything that runs sshd" || !link.Reads[1].Missing {
+		t.Errorf("%+v", link)
+	}
+	if l := core.ChainOf(r, det, "").Links[2]; l.Outcome != core.ChainUnknown || l.Short != "" || len(l.Reads) != 1 || !slices.Equal(l.Missing, []string{"instances.sshd.complete"}) {
+		t.Errorf("the API: %+v", l)
+	}
+}
+
 // A list says that the version data does not cover a machine, whether something
 // is open on it or not. A machine that nobody has read says so in another way.
 func TestAMachineWithoutVersionData(t *testing.T) {

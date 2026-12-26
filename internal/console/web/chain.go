@@ -498,6 +498,7 @@ func newChain(in chainInput) []ChainLink {
 				x = y
 			}
 		}
+		notKnown, undecided := r.MitigationUndecided(x.ID)
 		m.Quote = said(&x.Condition)
 		m.Reads, m.Also = readings(prevents, nil, eco)
 		switch {
@@ -506,6 +507,15 @@ func newChain(in chainInput) []ChainLink {
 			after = "off"
 			if x.SideEffect != "" {
 				m.Also = append(m.Also, "Side effect: "+short(x.SideEffect))
+			}
+		case undecided:
+			m.State, m.Text = "Not known.", "What was read is not enough to say that it holds for everything that runs here."
+			for _, name := range notKnown {
+				row := Reading{Path: factName(name), From: "it could not be read", Missing: true}
+				if what, ok := strings.CutPrefix(strings.TrimSuffix(name, ".complete"), "instances."); ok && strings.HasSuffix(name, ".complete") {
+					row = Reading{Path: "everything that runs " + core.Visible(what, 60), From: "no scan can list it here", Missing: true}
+				}
+				m.Reads = append(m.Reads, row)
 			}
 		case len(r.MitigationsApplied) > 0:
 			m.State, m.Text = "In place.", cmp.Or(short(x.Met), "The documented setting of the vendor is there.")
@@ -542,7 +552,17 @@ func newChain(in chainInput) []ChainLink {
 			end.Low = "not lowered. No person has approved that for this detection."
 		}
 	}
-	return append(links, end)
+	links = append(links, end)
+	if in.machine.Kind == core.AccessRootfs { // no command ran on a disk
+		for i := range links {
+			for k := range links[i].Reads {
+				if from := &links[i].Reads[k].From; *from == readFrom("sshd", eco) {
+					*from = "the files of sshd"
+				}
+			}
+		}
+	}
+	return links
 }
 
 // shownOpen is the mark of the verdict alone, whatever the state is.

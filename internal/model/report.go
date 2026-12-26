@@ -96,6 +96,28 @@ type Finding struct {
 	Conditions []ConditionResult `json:"-"`
 }
 
+// MitigationUndecided says that a mitigation of this finding could not be evaluated, and
+// names the facts that were not known. The setting itself can have been read: a disk says
+// what a file has and not whether another server runs without it.
+func (f *Finding) MitigationUndecided(id string) (missing []string, undecided bool) {
+	for _, note := range f.Notes {
+		rest, ok := strings.CutPrefix(note, "mitigation "+id+" could not be evaluated")
+		if !ok {
+			continue
+		}
+		undecided = true
+		for _, before := range []string{"unknown facts: ", "(reading "} {
+			if _, names, ok := strings.Cut(rest, before); ok {
+				for _, name := range strings.Split(strings.TrimSuffix(names, ")"), ", ") {
+					missing = append(missing, strings.TrimSpace(name))
+				}
+				return missing, true
+			}
+		}
+	}
+	return nil, undecided
+}
+
 // ConditionResult is how one condition of a detection came out on a target.
 type ConditionResult struct {
 	// ID is "exposure", or MitigationPrefix with the id of the mitigation.
