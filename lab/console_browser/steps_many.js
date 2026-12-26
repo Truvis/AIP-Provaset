@@ -127,7 +127,7 @@ const steps = {
     await until("the end of the search", 240, async () => { await p.tab.reload(); return !(await p.tab.locator("main [data-poll]").count()); });
     await p.look();
     await p.view("discovery-result");
-    ok(/new machine|known/i.test(await p.text()), "it has found the machines", (await p.text()).slice(0, 700));
+    ok(/14 are in your list/.test(await p.text()), "it has found the machines", (await p.text()).slice(0, 700));
   },
 
   async schedule({ person, state, ok }) {
