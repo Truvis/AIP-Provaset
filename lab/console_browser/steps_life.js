@@ -93,7 +93,7 @@ const steps = {
 
     await admin.go(`/machines/${state.long}/host-key`);
     await admin.shot("host-key-changed", { full: true });
-    ok((await admin.text()).includes("j.hale compared the keys"), "the admin sees who compared them");
+    ok((await admin.text()).includes("J. Hale compared the keys"), "the admin sees who compared them");
     await admin.press("Trust the new key");
     await password(admin, state);
     ok(/new host key|is trusted|approved/i.test(await admin.text()), "the new key is trusted", (await admin.text()).slice(0, 400));
@@ -123,7 +123,7 @@ const steps = {
     state.long = last(await admin.tab.locator("tbody th.n a").first().getAttribute("href"));
     await checkAgain(admin, `/machines/${state.long}`);
     await admin.view("machine-started-new");
-    ok(/Exposed/.test(await admin.text()), "the new machine was scanned", (await admin.text()).slice(0, 400));
+    ok(/openssh is open to attack/.test(await admin.text()), "the new machine was scanned", (await admin.text()).slice(0, 400));
   },
 };
 
@@ -132,7 +132,7 @@ async function password(p, state) {
   if (!p.tab.url().endsWith("/reauth") && !(p.answer.status() === 403 && await p.tab.locator("main input[type=password]").count())) return false;
   await p.view("password-again");
   await p.tab.locator("main input[type=password]").first().fill(state.passwords[p.name]);
-  await p.click("main .btn-main");
+  await p.click("main .go .btn.main");
   return true;
 }
 

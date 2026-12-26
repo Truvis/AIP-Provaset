@@ -30,7 +30,7 @@ const steps = {
     await p.view("key-operator");
     await p.tab.locator("main summary:has-text('Show the commands')").click();
     const blocks = [];
-    for (const task of await p.tab.locator("main .todo").first().locator("li").all()) blocks.push({ text: await task.innerText(), command: await p.copied(task.locator(".cmd")) });
+    for (const task of await p.tab.locator("main ol.nums").first().locator("li").all()) blocks.push({ text: await task.innerText(), command: await p.copied(task.locator(".cmd")) });
     ok(blocks.length === 3 && JSON.stringify(blocks.slice(0, 2).map((b) => b.command)) === JSON.stringify(state.commands), "the page of the key shows the same commands as the five steps", blocks);
     for (const m of machines) for (const b of blocks) if (m.redHat ? !b.text.includes("restorecon") : !b.text.includes("Only on Red Hat")) await lab.type(m, b.command);
 
@@ -43,9 +43,9 @@ const steps = {
     await p.press("Show what is in it");
     await p.shot("import-preview", { full: true });
     const text = await p.text();
-    ok(/Add 15 machines and leave 5 lines out/.test(text), "15 lines are good and 5 are not", text.slice(0, 600));
+    ok(/Add 15 machines, leave 5 lines out/.test(text), "15 lines are good and 5 are not", text.slice(0, 600));
     for (const why of [new RegExp(`${NET}\\.11`), /flet\b/, /203\.0\.113\.40/, /The port is a number/]) ok(why.test(text), `a bad line says why: ${why}`);
-    await p.press("Add 15 machines and leave 5 lines out");
+    await p.press("Add 15 machines, leave 5 lines out");
     ok((await p.text()).includes("15 machines were added."), "they are added", (await p.text()).slice(0, 300));
     await p.view("imported");
     state.imported = true;
@@ -59,8 +59,8 @@ const steps = {
     await until("the host keys of the new machines", 60, async () => { await p.tab.reload(); return await p.tab.locator("#new tbody tr").count() >= 12; });
     await p.shot("host-keys", { full: true });
     ok(/^12 host keys wait for you/m.test(await p.text()), "12 keys wait, and not the machines that have shown none", (await p.text()).slice(0, 200));
-    await p.tab.locator("main summary:has-text('Compare one by hand')").click();
-    const command = await p.copied(p.tab.locator("#new .cmd").first());
+    await p.tab.locator("main summary:has-text('How to collect them')").click();
+    const command = await p.copied(p.tab.locator("main details[open] .cmd").nth(1));
     const printed = [];
     for (const m of machines) printed.push(await lab.type(m, command));
     // One line was cut when it was copied.
@@ -100,22 +100,22 @@ const steps = {
     await sleep(900);
     await p.shot("scan-running");
     await until("the end of the scan", 300, async () => {
-      steps.add(await p.tab.locator('.answer [data-live="done"]').innerText().catch(() => "end"));
+      steps.add(await p.tab.locator('.work-on [data-num="done"]').first().innerText({ timeout: 2000 }).catch(() => "end"));
       return await p.tab.locator('.flash[data-notice="ended"]').count() > 0;
     });
     ok(await p.tab.evaluate(() => window.stays === true) && steps.size > 2, "the numbers move without a new page", [...steps]);
     await p.view("scan-ended-live");
     await p.click('.flash[data-notice="ended"] a');
     await p.shot("scan-result", { full: true });
-    ok(/3 of 18 machines were not checked/.test(await p.text()), "the three that nobody answers for are named", (await p.text()).slice(0, 600));
-    for (const [at, name] of [["/", "overview"], ["/findings", "findings"], ["/fixes", "fixes"], ["/machines", "machines"], ["/access", "access"]]) { await p.go(at); await p.shot(name); }
+    ok(/15 of 18 machines were checked/.test(await p.text()) && /3 machines were not checked/.test(await p.text()), "the three that nobody answers for are named", (await p.text()).slice(0, 600));
+    for (const [at, name] of [["/?view=management", "start-management"], ["/?view=programme", "start-programme"], ["/?view=security", "start-security"], ["/?view=audit", "start-audit"], ["/findings", "findings"], ["/fixes", "fixes"], ["/machines", "machines"], ["/access", "access"], ["/tasks/new", "tasks-new"], ["/logs", "logs"]]) { await p.go(at); await p.shot(name); }
     await p.go("/machines?group=owner"); await p.view("machines-by-owner");
     await p.go("/findings?group=detection&verdict=exposed"); await p.shot("findings-exposed");
     await p.go("/findings?group=machine"); await p.view("findings-by-machine");
     await p.go("/machines?q=app-legacy"); await p.click("main tbody th.n a"); await p.view("machine-without-version-data");
-    ok(/no version data|not cover/i.test(await p.text()), "a system without version data is never called clean", (await p.text()).slice(0, 600));
+    ok(/no version data/i.test(await p.text()) && !/Every check ran|found no flaw/.test(await p.text()), "a system without version data is never called clean", (await p.text()).slice(0, 600));
     await p.go("/machines?q=shop"); await p.click("main tbody th.n a"); await p.view("machine-web");
-    ok(/Potential/.test(await p.text()), "the web server has a potential finding", (await p.text()).slice(0, 500));
+    ok(/potential/i.test(await p.text()) || /1 finding, nothing proven/.test(await p.text()), "the web server has a potential finding", (await p.text()).slice(0, 500));
     await p.go("/machines?q=web-03"); await p.click("main tbody th.n a"); await p.view("machine-not-exposed");
   },
 
@@ -134,15 +134,15 @@ const steps = {
     const p = await signedIn(person, state, "j.hale");
     await p.go("/schedules/new");
     await p.fill({ name: "Every night", until: "01:00", zone: "Europe/Berln" });
-    await p.press("Create the schedule");
+    await p.press("Save the schedule");
     ok(p.answer.status() === 400, "mistakes are named", p.answer.status());
     await p.view("schedule-refused");
     await p.fill({ zone: "Europe/Berlin", until: "" });
-    await p.press("Work out the next runs again");
+    await p.press("Work out the next runs");
     await p.view("schedule-new");
     const days = [0, 1, 2].map((d) => new Date(Date.now() + d * 86400000).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" })), text = await p.text();
     ok(days.filter((d) => text.includes(d)).length > 1, "the next runs are shown", (await p.text()).slice(0, 900));
-    await p.press("Create the schedule");
+    await p.press("Save the schedule");
     ok((await p.text()).includes("The schedule Every night is saved."), "it is saved", (await p.text()).slice(0, 300));
     // One that starts in the next minutes, on its own.
     const at = new Date(Date.now() + 100000), hhmm = at.toISOString().slice(11, 16);
@@ -150,7 +150,7 @@ const steps = {
     await p.fill({ name: "Web, soon", time: hhmm, zone: "UTC" });
     await p.tab.check("main input[name=what][value=tag]");
     await p.tab.check("main input[name=tag][value=web]");
-    await p.press("Create the schedule");
+    await p.press("Save the schedule");
     state.soon = at.getTime();
     await p.go("/schedules"); await p.shot("schedules");
     await until("the scan of the schedule", 240, async () => { await p.go("/scans", { look: false }); return await p.tab.locator("main tbody tr:has-text('Web, soon')").count() > 0; });
