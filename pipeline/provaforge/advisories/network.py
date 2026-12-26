@@ -11,7 +11,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Iterable, Iterator
 
-from ..bundles.model import Notes
+from ..bundles.model import STRANGE, Notes, strange
 from ..cvelist import devices, vmware
 from ..cvelist.schemes import SCHEMES, compare
 from ..util import parse_json
@@ -38,8 +38,8 @@ def _cisco(shelf: Shelf, reader: devices.Reader, out: Merged) -> Iterator[Said]:
         out.documents += 1
         try:
             yield from cisco.read(cvrf.read(raw) if url.endswith(".xml") else document.read(parse_json(raw)))
-        except ValueError as exc:
-            out.unusable.add(str(exc)[:80], url)
+        except STRANGE as exc:
+            out.unusable.add(str(exc)[:80] if isinstance(exc, ValueError) else strange(exc)[:80], url)
 
 
 def _paloalto(shelf: Shelf, reader: devices.Reader, out: Merged) -> Iterator[Said]:
@@ -47,8 +47,8 @@ def _paloalto(shelf: Shelf, reader: devices.Reader, out: Merged) -> Iterator[Sai
         out.documents += 1
         try:
             yield from paloalto.read(parse_json(raw))
-        except ValueError as exc:
-            out.unusable.add(str(exc)[:80], url)
+        except STRANGE as exc:
+            out.unusable.add(str(exc)[:80] if isinstance(exc, ValueError) else strange(exc)[:80], url)
 
 
 def _fortinet(shelf: Shelf, reader: devices.Reader, out: Merged) -> Iterator[Said]:
@@ -59,8 +59,8 @@ def _fortinet(shelf: Shelf, reader: devices.Reader, out: Merged) -> Iterator[Sai
                 yield from fortinet.from_csaf(document.read(fortinet.mend(parse_json(raw))), reader)
             else:
                 yield from fortinet.from_notice(cvrf.read(raw), reader)
-        except ValueError as exc:
-            out.unusable.add(str(exc)[:80], url)
+        except STRANGE as exc:
+            out.unusable.add(str(exc)[:80] if isinstance(exc, ValueError) else strange(exc)[:80], url)
 
 
 def _sonicwall(shelf: Shelf, reader: devices.Reader, out: Merged) -> Iterator[Said]:
@@ -68,8 +68,8 @@ def _sonicwall(shelf: Shelf, reader: devices.Reader, out: Merged) -> Iterator[Sa
         out.documents += 1
         try:
             yield from sonicwall.read(parse_json(raw), out.unusable)
-        except ValueError as exc:
-            out.unusable.add(str(exc)[:80], url)
+        except STRANGE as exc:
+            out.unusable.add(str(exc)[:80] if isinstance(exc, ValueError) else strange(exc)[:80], url)
 
 
 def _nvd(shelf: Shelf, reader: devices.Reader, out: Merged) -> Iterator[Said]:
@@ -80,8 +80,8 @@ def _nvd(shelf: Shelf, reader: devices.Reader, out: Merged) -> Iterator[Said]:
                 old = reader.said[system.id].get(cve)
                 if old is None or not (old.ranges or old.listed):  # only where nobody else names a version
                     yield system, cve, said
-        except ValueError as exc:
-            out.unusable.add(str(exc)[:80], url)
+        except STRANGE as exc:
+            out.unusable.add(str(exc)[:80] if isinstance(exc, ValueError) else strange(exc)[:80], url)
 
 
 PUBLISHER = {cisco.FEED: "cisco", paloalto.FEED: "panw", fortinet.FEED: "fortinet", sonicwall.FEED: "sonicwall", nvd.FEED: "nvd"}

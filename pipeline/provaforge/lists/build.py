@@ -30,7 +30,7 @@ from ..advisories.shelf import Shelf
 from ..bundles import files, report as bundle_report
 from ..bundles.build import CLOCK_SKEW
 from ..bundles.download import Downloads
-from ..bundles.model import FeedError, Notes
+from ..bundles.model import STRANGE, FeedError, Notes, strange
 from ..microsoft import health, months
 from ..sourcecheck import says
 from ..util import PipelineError, host_of, info, loud_warning, parse_json, parse_rfc3339, pretty_json, read_json, rfc3339, sha256_hex, utc_now
@@ -423,7 +423,10 @@ def _one(name: str, spec: Spec, staging: Path, before: Path, old: dict[str, Any]
         if source.closed:
             raise FeedError(f"{name}: {source.why_not()}")
     sources = Sources(known, downloads, now)
-    made = spec.make(sources, jobs)
+    try:
+        made = spec.make(sources, jobs)
+    except STRANGE as exc:
+        raise FeedError(f"{name}: a source has another structure than the one that is known: {strange(exc)}") from None
     made.check(name, spec.least)
     if made.time and len(spec.sources) == 1:
         # What the data says about itself is better than the date of the file.

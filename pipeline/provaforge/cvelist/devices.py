@@ -34,7 +34,7 @@ from dataclasses import dataclass, field
 from functools import cmp_to_key
 from typing import Any, Callable
 
-from ..bundles.model import Notes
+from ..bundles.model import STRANGE, Notes
 from . import sentences, vmware
 from .record import Record, text
 from .schemes import PRINTABLE, SCHEMES, branch, compare, first_of_line, parse
@@ -205,6 +205,12 @@ class _Unreadable(Exception):
     pass
 
 
+def _versions(entry: dict[str, Any]) -> list[Any]:
+    """The versions of an entry. Without any the product is named, and one version that says nothing stands for that."""
+    found = entry.get("versions")
+    return found if isinstance(found, list) and found else [{}]
+
+
 class Reader:
     def __init__(self, builds: vmware.Builds | None = None) -> None:
         """builds joins the names of VMware's releases with the numbers of a machine. Without it most of these records say nothing."""
@@ -235,7 +241,7 @@ class Reader:
 
     def _shared(self, system: System, said: Said, entry: dict[str, Any]) -> bool:
         """An entry about several products: only sentences that name the system can be read. False when one of them cannot."""
-        versions = entry.get("versions") or [{}]
+        versions = _versions(entry)
         said.open = True
         done = True
         for version in versions:
@@ -394,7 +400,7 @@ class Reader:
             said.doubts.add(DEFAULT)
         elif default != "unaffected":
             said.open = True
-        for version in entry.get("versions") or [{}]:
+        for version in _versions(entry):
             if not isinstance(version, dict):
                 version = {}
             if version.get("status") == "unaffected":
@@ -406,6 +412,9 @@ class Reader:
             except _Unreadable as why:
                 self.unreadable[system.id] += 1
                 said.doubts.add(str(why))
+            except STRANGE:  # "changes": 5. What was read of the record before stays, and every other version is unknown
+                self.unreadable[system.id] += 1
+                said.doubts.add(NOT_READ)
 
     def _good_only(self, system: System, said: Said, versions: Any) -> bool:
         """Ivanti names the repaired versions and calls everything else affected: "22.7R2.6 is unaffected".
@@ -430,6 +439,8 @@ class Reader:
         return True
 
     def _version(self, system: System, said: Said, version: dict[str, Any]) -> None:
+        if any(not isinstance(version.get(key) or "", str) for key in ("version", "lessThan", "lessThanOrEqual")):
+            raise _Unreadable(NOT_READ)  # an end that is no text would look like no end
         start, below, last = (text(version.get(key)) for key in ("version", "lessThan", "lessThanOrEqual"))
         for value in (start, below, last):
             if value and not PRINTABLE.fullmatch(value):
@@ -729,7 +740,7 @@ def _good_lines(scheme: str, version: dict[str, Any]) -> set[tuple[str, str]]:
     where the page of the maker says "None" beside "All". Juniper writes "0 up to 21.1R1" for all older branches.
     """
     start, below = text(version.get("version")), text(version.get("lessThan"))
-    if version.get("lessThanOrEqual") or not SCHEMES[scheme].ordered:
+    if version.get("lessThanOrEqual") or not SCHEMES[scheme].ordered or not isinstance(version.get("lessThan") or "", str):
         return set()
     if below == "All" and scheme == "panos":
         below = ""

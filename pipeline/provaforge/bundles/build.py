@@ -28,7 +28,7 @@ from ..feeds import alpine, debian, redhat_vex, suse_oval, updateinfo
 from ..util import PipelineError, info, loud_warning, parse_json, parse_rfc3339, pretty_json, rfc3339, sha256_hex, utc_now, warn
 from . import amazon, elts, files, meta, readers, rebuilds, report, suse, suse_osv
 from .download import Downloads, Stored
-from .model import NOT_AFFECTED, UNFIXED, FeedData, FeedError, Notes, ReleaseRows
+from .model import NOT_AFFECTED, STRANGE, UNFIXED, FeedData, FeedError, Notes, ReleaseRows, strange
 
 MANIFEST = "manifest.json"
 REPORT = "report.md"
@@ -242,7 +242,10 @@ class Builder:
         self.states.append(state)
         written, raw_total = len(self.entries), self.raw_total
         try:
-            data = read(state)
+            try:
+                data = read(state)
+            except STRANGE as exc:
+                raise FeedError(f"the feed has another structure than the one that is known: {strange(exc)}") from None
             self._check_rows(state, data.rows)
             self._write_rows(state, data.rows, data.whole)
         except FeedError as exc:

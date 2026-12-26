@@ -27,6 +27,10 @@ _WORDY = re.compile(r"\b(?:with|without|and|or|to|only|if|when|using|between|bef
 _FROM_TO = re.compile(r"([^<>=|]*[0-9][^<>=|]*?)\s*(<=|<|\bup to\b|\bto\b)\s*([^<>=|]*[0-9][^<>=|]*)", re.IGNORECASE)
 
 
+# Of 6,000 real notices the longest text that is understood has 64 characters. The patterns above need seconds for 20,000.
+MAX_TEXT = 1000
+
+
 @dataclass(frozen=True)
 class Span:
     """The versions from low to high. "" is an open end. One version has the same text at both ends."""
@@ -59,6 +63,8 @@ def plain(text: str) -> str | None:
 def read(text: str, *, is_range: bool) -> list[Span] | None:
     """The spans in the text of a branch, None when it says something else. [] never comes back."""
     text = text.strip()
+    if len(text) > MAX_TEXT:
+        return None
     if _ALL.fullmatch(text):
         return [ALL]
     body = _WORDS.sub("", re.sub(r"^vers:[a-z]+/", "", text))

@@ -208,7 +208,7 @@ def read(sources: dict[str, Iterable[tuple[str, bytes]]]) -> Made:
         made.notes.counts[reason] = count
     for key, groups in sorted(lines.items()):
         product = products[key]
-        flaws = sorted(groups.values(), key=lambda f: (f["cve"][0], f["notice"], str(f.get("affected"))))
+        flaws = sorted(groups.values(), key=lambda f: (f["cve"][0], f.get("notice", ""), str(f.get("affected"))))
         if len(flaws) > MAX_FLAWS_PER_PRODUCT:
             raise FeedError(f"{key} has {len(flaws)} entries")
         line = {"id": key, "vendor": product["vendor"], "product": product["product"], "flaws": flaws}

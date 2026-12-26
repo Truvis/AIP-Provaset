@@ -156,6 +156,9 @@ def reduce(document: Any, unusable: Notes) -> tuple[dict[str, Any], list[Flaw]]:
         entries = document.get("Vulnerability") or []
         if entries and not names:  # the document of 2017-05-08 holds neither
             raise KeyError("FullProductName")
+        changed = tracking["CurrentReleaseDate"]
+        if not isinstance(entries, list):
+            raise TypeError("Vulnerability is no list")
     except (KeyError, TypeError, AttributeError) as exc:
         raise FeedError(f"a monthly document of Microsoft has another structure: {exc}") from None
     names = {k: v for k, v in names.items() if not _LINUX.match(v)}
@@ -164,12 +167,12 @@ def reduce(document: Any, unusable: Notes) -> tuple[dict[str, Any], list[Flaw]]:
         try:
             flaw = _flaw(entry, month, names)
         except (ValueError, KeyError, TypeError, AttributeError) as exc:
-            if not str(entry.get("CVE")).upper().startswith("ADV"):  # an advisory without a CVE is no flaw of its own
+            if not isinstance(entry, dict) or not str(entry.get("CVE")).upper().startswith("ADV"):  # an advisory without a CVE is no flaw of its own
                 unusable.add("an entry that cannot be read", f"{identifier}: {exc}")
             continue
         if flaw:
             flaws.append(flaw)
-    return {"format": FORMAT, "id": identifier, "month": month, "changed": tracking["CurrentReleaseDate"], "entries": len(entries)}, flaws
+    return {"format": FORMAT, "id": identifier, "month": month, "changed": changed, "entries": len(entries)}, flaws
 
 
 def listed(raw: bytes) -> dict[str, str]:
