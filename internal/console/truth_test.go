@@ -289,3 +289,23 @@ func TestNobodyHoldsASignInUp(t *testing.T) {
 		t.Errorf("the admin in his browser: %d, mark %q", status, mark)
 	}
 }
+
+// TestPausedMachinesAreCounted: "1 finding is exposed on 1 of 1 machine", and the
+// exposed one was another machine, which is paused.
+func TestPausedMachinesAreCounted(t *testing.T) {
+	e := newEstate(t)
+	c := signedIn(t, e)
+	old, _ := mounted(c, e, "debian12")
+	other, _ := mounted(c, e, "rocky9")
+	scanned(t, c, old, other)
+	scanned(t, c, old, other) // after the first scan the page is another one
+	c.page("/", "exposed on 1 of 2 machines.", "All 2 machines were checked.").hasNot("paused")
+	c.call("PATCH", "/api/v1/machines/"+old, map[string]any{"enabled": false}, 200)
+	c.page("/", "exposed on 1 of 2 machines.", "1 machine is paused and was not checked. Every other machine was checked.").hasNot("1 of 1 machine").hasNot("All 1 machines")
+	if r := reportText(t, e, core.ReportExecutive); !strings.Contains(r, "on 1 of 2 machines") {
+		t.Errorf("the report has other numbers: %s", r)
+	}
+	c.call("PATCH", "/api/v1/machines/"+other, map[string]any{"enabled": false}, 200)
+	c.page("/", "exposed on 1 of 2 machines.", "2 machines are paused and were not checked.").hasNot("Nothing is known yet").hasNot("Add the first machine").hasNot("Every other machine").hasNot("All 0 machines")
+	c.page("/access", "All 2 machines are paused").hasNot("No machine is in the list yet")
+}

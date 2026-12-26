@@ -39,6 +39,9 @@ type overviewPage struct {
 	// None is a console without a machine, First one whose first scan was the
 	// only one so far.
 	None, First bool
+	// All are the machines that the numbers are about, Paused those of them that
+	// nobody scans.
+	All, Paused int
 	Checked     int
 	Exposed     int
 	ByVersion   int
@@ -140,12 +143,15 @@ func (s *Server) overview(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
-	page := overviewPage{Overview: o, State: state, None: len(marks) == 0, Operator: p.Roles.Has(core.RoleOperator)}
+	page := overviewPage{Overview: o, State: state, None: len(marks) == 0 && o.Machines.Disabled == 0, Operator: p.Roles.Has(core.RoleOperator)}
 	page.First = state.First || state.LastScanAt.IsZero()
 	if slices.ContainsFunc(o.IssueGroups, func(g core.IssueGroup) bool { return g.Trouble == core.TroubleOutdated }) {
 		page.First = false // the one scan is no news any more
 	}
 	page.Checked = state.Machines - state.NotChecked
+	// The findings of a paused machine are in the numbers, so the machine is too.
+	page.Paused = o.Machines.Disabled
+	page.All = state.Machines + page.Paused
 	for _, c := range o.Counts {
 		if c.Status != core.FindingOpen {
 			continue

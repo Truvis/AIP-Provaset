@@ -24,6 +24,7 @@ type accessPage struct {
 	Never       []neverRead
 	Fine        bool
 	None        bool
+	Paused      string // said when every machine is paused
 }
 
 // accessCause is one cause with its machines.
@@ -171,6 +172,15 @@ func (s *Server) accessShow(w http.ResponseWriter, r *Request) error {
 	switch {
 	case total == 0:
 		page.None, page.Title = true, "No machine is in the list yet."
+		off := false
+		paused, err := services.Machines.Count(ctx, p, core.MachineFilter{Enabled: &off}, core.GroupNothing)
+		if err != nil {
+			return err
+		}
+		if len(paused) > 0 && paused[0].Machines > 0 {
+			page.Paused = plural(paused[0].Machines, "The only machine is paused, so nothing logs in to it.", "All %s machines are paused, so nothing logs in to them.")
+			page.Title = "Every machine is paused."
+		}
 	case bad == 0 && overview.ReadLess == 0:
 		page.Fine, page.All, page.Check = true, true, total
 		page.Title = plural(total, "The machine could be read.", "All %s machines could be read.")
