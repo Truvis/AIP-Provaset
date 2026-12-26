@@ -90,6 +90,7 @@ type AccessBefore struct {
 
 // Before is the state of the machine for a check that is asked for now.
 func (m Machine) Before() *AccessBefore {
+	m.Outdated = false // it says nothing about the access
 	return &AccessBefore{Trouble: TroubleOf(m), Lost: slices.Clone(m.Access.Lost)}
 }
 

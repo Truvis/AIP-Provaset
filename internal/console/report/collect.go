@@ -431,7 +431,7 @@ func (c *collector) machineState(m core.Machine) (frozen.MachineState, string) {
 		return frozen.Never, "No scan was started yet."
 	case m.LastError != "":
 		return frozen.Failed, because()
-	case c.now.Sub(m.LastGoodScanAt) > frozen.CheckedDays*24*time.Hour:
+	case core.Outdated(m.LastGoodScanAt, c.now):
 		return frozen.Late, "No scan was started for more than 8 days."
 	}
 	return frozen.Checked, ""

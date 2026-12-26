@@ -77,19 +77,20 @@ const machineColumns = `m.id, m.name, m.kind, m.target, m.credential_id, c.name,
 	m.access_level, m.error_kind, m.facts_json, m.unknown_json, m.lost_json, m.access_since, m.read_until,
 	m.last_scan_at, m.last_good_scan_at, m.last_error, m.os, m.created_by, m.created_at, m.disabled_at, m.removed_at, m.version_state, m.end_of_support, m.old_programs_json`
 
-func scanMachine(row scanner) (core.Machine, error) {
+func (t *tx) scanMachine(row scanner) (core.Machine, error) {
 	var m core.Machine
 	err := row.Scan(&m.ID, &m.Name, &m.Kind, &m.Target, orEmpty{&m.CredentialID}, orEmpty{&m.CredentialName},
 		fromJSON{&m.Tags}, &m.Enabled, &m.Notes, &m.Importance, &m.Internet, &m.Owner, &m.HostKey, at{&m.AccessCheckedAt},
 		&m.Access.Level, &m.Access.ErrorKind, names{&m.Access.Facts}, names{&m.Access.Unknown}, names{&m.Access.Lost}, at{&m.Access.Since}, at{&m.Access.ReadUntil},
 		at{&m.LastScanAt}, at{&m.LastGoodScanAt}, &m.LastError, &m.OS, fromJSON{&m.CreatedBy}, at{&m.CreatedAt}, at{&m.DisabledAt}, at{&m.RemovedAt}, &m.VersionState, &m.EndOfSupport, fromJSON{&m.OldPrograms})
+	m.Outdated = core.Outdated(m.LastGoodScanAt, t.now)
 	return m, err
 }
 
 // scanWholeMachine reads machineColumns and m.version_json.
-func scanWholeMachine(row scanner) (core.Machine, error) {
+func (t *tx) scanWholeMachine(row scanner) (core.Machine, error) {
 	var v core.VersionCheck
-	m, err := scanMachine(followed{row, []any{fromJSON{&v}}})
+	m, err := t.scanMachine(followed{row, []any{fromJSON{&v}}})
 	if err == nil && v.State != core.VersionUnused {
 		m.Versions = &v
 	}
@@ -97,12 +98,12 @@ func scanWholeMachine(row scanner) (core.Machine, error) {
 }
 
 func (t *tx) Machine(ctx context.Context, id string) (core.Machine, error) {
-	m, err := scanWholeMachine(t.db.QueryRowContext(ctx, "SELECT "+machineColumns+", m.version_json FROM "+machineFrom+" WHERE m.id = ?", id))
+	m, err := t.scanWholeMachine(t.db.QueryRowContext(ctx, "SELECT "+machineColumns+", m.version_json FROM "+machineFrom+" WHERE m.id = ?", id))
 	return m, missing(err, "machine")
 }
 
 func (t *tx) MachineByTarget(ctx context.Context, target string) (core.Machine, error) {
-	m, err := scanMachine(t.db.QueryRowContext(ctx, "SELECT "+machineColumns+" FROM "+machineFrom+" WHERE m.target = ? AND m.removed_at = 0", target))
+	m, err := t.scanMachine(t.db.QueryRowContext(ctx, "SELECT "+machineColumns+" FROM "+machineFrom+" WHERE m.target = ? AND m.removed_at = 0", target))
 	return m, missing(err, "machine")
 }
 
@@ -134,7 +135,7 @@ func (t *tx) CountMachines(ctx context.Context, f core.MachineFilter, by core.Ma
 	case core.GroupOS:
 		key = "m.os"
 	case core.GroupTrouble:
-		key = troubleOf
+		key = t.trouble()
 	case core.GroupTag:
 		from, key = "machines m LEFT JOIN machine_tags g ON g.machine = m.seq", "coalesce(g.tag, '')"
 	default:
@@ -146,7 +147,7 @@ func (t *tx) CountMachines(ctx context.Context, f core.MachineFilter, by core.Ma
 	}
 	out, err := all(ctx, t, func(row scanner) (n core.MachineCount, err error) {
 		return n, row.Scan(&n.Key, &n.Machines, &n.NotChecked, &n.Exposed)
-	}, `SELECT k, count(*), count(*) FILTER (WHERE bad), count(*) FILTER (WHERE exposed) FROM (SELECT `+key+` AS k, m.enabled = 0 OR `+troubleOf+` != '' AS bad,
+	}, `SELECT k, count(*), count(*) FILTER (WHERE bad), count(*) FILTER (WHERE exposed) FROM (SELECT `+key+` AS k, m.enabled = 0 OR `+t.trouble()+` != '' AS bad,
 			EXISTS (SELECT 1 FROM findings f WHERE f.machine = m.seq AND f.state = 'open' AND f.accepted_until <= ? AND `+exposedFacet+`) AS exposed FROM `+from+c.where()+`)
 		GROUP BY k COLLATE NOCASE ORDER BY k = '', k COLLATE NOCASE`, append([]any{t.now.UnixMilli()}, c.args...)...)
 	if by == core.GroupNothing && len(out) == 0 && err == nil {
@@ -173,7 +174,7 @@ func (t *tx) machineList(f core.MachineFilter, sort core.MachineSort, order core
 		return paged[core.Machine]{}, core.Invalidf("sort", "Machines cannot be sorted by %q.", core.Visible(string(sort), 40))
 	}
 	c, err := t.machineConds(f)
-	return paged[core.Machine]{columns: machineColumns, from: machineFrom, where: c, name: "m" + string(sort), keys: keys, desc: bool(order), scan: scanMachine}, err
+	return paged[core.Machine]{columns: machineColumns, from: machineFrom, where: c, name: "m" + string(sort), keys: keys, desc: bool(order), scan: t.scanMachine}, err
 }
 
 func (t *tx) machineConds(f core.MachineFilter) (conds, error) {
@@ -204,7 +205,7 @@ func (t *tx) machineConds(f core.MachineFilter) (conds, error) {
 	}
 	for _, x := range []struct{ column, value string }{
 		{"m.importance", string(f.Importance)}, {"m.internet", string(f.Internet)}, {"m.owner", f.Owner}, {"m.access_level", string(f.Access)}, {"m.error_kind", string(f.ErrorKind)},
-		{troubleOf, string(f.Trouble)}, {"m.os", f.OS},
+		{t.trouble(), string(f.Trouble)}, {"m.os", f.OS},
 	} {
 		if x.value != "" {
 			c.add(x.column+" = ?", x.value)
@@ -220,7 +221,7 @@ func (t *tx) machineConds(f core.MachineFilter) (conds, error) {
 		c.add("m.old_programs_json != ''")
 	}
 	if f.Checked != nil {
-		c.add("m.enabled = 1 AND ("+troubleOf+" = '') = ?", *f.Checked)
+		c.add("m.enabled = 1 AND ("+t.trouble()+" = '') = ?", *f.Checked)
 	}
 	if f.NoOwner {
 		c.add("m.owner = ''")
@@ -267,14 +268,20 @@ func (t *tx) machineConds(f core.MachineFilter) (conds, error) {
 	return c, nil
 }
 
-// troubleOf is core.TroubleOf in SQL. TestTroubleInTheStore compares the two.
+// trouble is core.TroubleOf in SQL. TestTroubleInTheStore compares the two. The
+// time is part of the query, because the expression stands in many places. It is
+// a number that this program made.
+func (t *tx) trouble() string {
+	return strings.Replace(troubleOf, "$fresh", strconv.FormatInt(t.now.Add(-core.FreshDays*24*time.Hour).UnixMilli(), 10), 1)
+}
+
 const troubleOf = `CASE
 	WHEN m.host_key = 'changed' THEN 'host_key_changed'
 	WHEN m.last_good_scan_at = 0 AND m.kind = 'ssh' AND m.credential_id IS NULL THEN 'not_set_up'
 	WHEN m.last_good_scan_at = 0 AND m.kind = 'ssh' AND m.host_key != 'approved' AND NOT (m.host_key = 'none' AND m.access_level = 'none' AND m.error_kind IN ('unreachable', 'timeout')) THEN 'host_key_waits'
 	WHEN m.last_good_scan_at = 0 AND m.access_checked_at = 0 AND m.last_error = '' AND m.access_level != 'none' THEN 'not_set_up'
 	WHEN m.last_good_scan_at = 0 AND m.access_level != 'none' AND (m.last_error = '' OR m.access_level != '') THEN 'never_scanned'
-	WHEN m.last_error = '' AND m.access_level != 'none' THEN ''
+	WHEN m.last_error = '' AND m.access_level != 'none' THEN CASE WHEN m.last_good_scan_at < $fresh THEN 'outdated' ELSE '' END
 	WHEN m.error_kind = 'host_key' THEN 'host_key_waits'
 	WHEN m.error_kind = 'unreachable' THEN CASE WHEN instr(m.last_error, 'refused') > 0 THEN 'refused' ELSE 'no_answer' END
 	WHEN m.error_kind IN ('login', 'timeout', 'platform', 'no_facts') THEN m.error_kind
@@ -297,7 +304,7 @@ func (t *tx) SelectedMachines(ctx context.Context, sel core.MachineSelection) ([
 		c.add("m.removed_at = 0")
 		c.add("m.id IN (SELECT value FROM json_each(?))", asJSON{sel.IDs})
 	}
-	return all(ctx, t, scanMachine, "SELECT "+machineColumns+" FROM "+machineFrom+c.where()+" ORDER BY m.name, m.id", c.args...)
+	return all(ctx, t, t.scanMachine, "SELECT "+machineColumns+" FROM "+machineFrom+c.where()+" ORDER BY m.name, m.id", c.args...)
 }
 
 func (t *tx) SelectMachines(ctx context.Context, ids, tags []string) ([]core.Machine, error) {
@@ -306,7 +313,7 @@ func (t *tx) SelectMachines(ctx context.Context, ids, tags []string) ([]core.Mac
 	}
 	// json_each keeps the number of arguments constant, whatever the number
 	// of machines.
-	return all(ctx, t, scanMachine, "SELECT "+machineColumns+" FROM "+machineFrom+` WHERE m.enabled = 1 AND m.removed_at = 0 AND (
+	return all(ctx, t, t.scanMachine, "SELECT "+machineColumns+" FROM "+machineFrom+` WHERE m.enabled = 1 AND m.removed_at = 0 AND (
 			m.id IN (SELECT value FROM json_each(?))
 			OR m.seq IN (SELECT machine FROM machine_tags WHERE tag IN (SELECT value FROM json_each(?))))
 		ORDER BY m.name, m.id`, asJSON{notNil(ids)}, asJSON{notNil(tags)})
@@ -334,7 +341,7 @@ func (t *tx) MachineHealth(ctx context.Context) (core.MachineHealth, error) {
 			count(*) FILTER (WHERE enabled = 1 AND host_key = ?),
 			count(*) FILTER (WHERE enabled = 1 AND host_key = ?),
 			count(*) FILTER (WHERE enabled = 1 AND access_level = 'reduced' AND lost_json != '[]'),
-			count(*) FILTER (WHERE enabled = 1 AND `+troubleOf+` != ''),
+			count(*) FILTER (WHERE enabled = 1 AND `+t.trouble()+` != ''),
 			count(*) FILTER (WHERE enabled = 1 AND version_state = 'none'),
 			count(*) FILTER (WHERE enabled = 1 AND version_state = 'partial' AND kind != 'web'),
 			count(*) FILTER (WHERE enabled = 1 AND version_state = 'unread'),
@@ -701,7 +708,7 @@ func (t *tx) MachineMarks(ctx context.Context) ([]core.MachineMark, error) {
 	open := core.FindingFilter{States: []core.FindingState{core.FindingOpen}}
 	out, err := all(ctx, t, func(row scanner) (m core.MachineMark, err error) {
 		return m, row.Scan(&m.Machine.ID, &m.Machine.Name, &m.Owner, fromJSON{&m.Tags}, &m.Checked, at{&m.LastGoodScanAt}, &m.Versions, &m.Uncovered)
-	}, `SELECT m.id, m.name, m.owner, (SELECT json_group_array(tag) FROM (SELECT tag FROM machine_tags WHERE machine = m.seq ORDER BY tag)), `+troubleOf+` = '', m.last_good_scan_at, m.version_state, m.version_state NOT IN ('', 'full') OR m.end_of_support != ''
+	}, `SELECT m.id, m.name, m.owner, (SELECT json_group_array(tag) FROM (SELECT tag FROM machine_tags WHERE machine = m.seq ORDER BY tag)), `+t.trouble()+` = '', m.last_good_scan_at, m.version_state, m.version_state NOT IN ('', 'full') OR m.end_of_support != ''
 		FROM machines m WHERE m.enabled = 1 AND m.removed_at = 0 ORDER BY m.name, m.id`)
 	if err != nil || len(out) == 0 {
 		return out, err

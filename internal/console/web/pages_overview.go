@@ -142,6 +142,9 @@ func (s *Server) overview(w http.ResponseWriter, r *Request) error {
 	}
 	page := overviewPage{Overview: o, State: state, None: len(marks) == 0, Operator: p.Roles.Has(core.RoleOperator)}
 	page.First = state.First || state.LastScanAt.IsZero()
+	if slices.ContainsFunc(o.IssueGroups, func(g core.IssueGroup) bool { return g.Trouble == core.TroubleOutdated }) {
+		page.First = false // the one scan is no news any more
+	}
 	page.Checked = state.Machines - state.NotChecked
 	for _, c := range o.Counts {
 		if c.Status != core.FindingOpen {
@@ -196,7 +199,7 @@ func nextStepHref(x core.MachineIssue) string {
 		return "/host-keys"
 	case core.TroubleNotSetUp:
 		return "/machines/new?machine=" + url.QueryEscape(x.Machine.ID)
-	case core.TroubleNeverScanned:
+	case core.TroubleNeverScanned, core.TroubleOutdated:
 		return "/machines/" + x.Machine.ID
 	}
 	return "/machines/" + x.Machine.ID + "/access"
@@ -230,6 +233,8 @@ func whatHappened(now time.Time, x core.MachineIssue) string {
 		return "Added on " + sinceDay(now, x.Since) + ", the key is not installed yet."
 	case core.TroubleNeverScanned:
 		return "It is set up, and no scan has looked at it yet."
+	case core.TroubleOutdated:
+		return "The last scan was good and is more than " + itoa(core.FreshDays) + " days ago. No scan has looked at it since."
 	case core.TroubleLogin:
 		return "The machine did not accept the key."
 	case core.TroubleNoAnswer:

@@ -261,6 +261,8 @@ func TroubleLabel(t Trouble) string {
 		return "Host key changed"
 	case TroubleKeyWaits, TroubleNotSetUp, TroubleNeverScanned:
 		return "Never scanned"
+	case TroubleOutdated:
+		return "Not scanned lately"
 	case TroubleLogin:
 		return "Login failed"
 	case TroubleNoAnswer, TroubleRefused:
@@ -287,6 +289,8 @@ func NextStepLabel(t Trouble) string {
 		return "Finish adding it"
 	case TroubleNeverScanned:
 		return "Scan it"
+	case TroubleOutdated:
+		return "Scan it again"
 	case TroubleLogin:
 		return "Install the key again"
 	case TroubleNoAnswer, TroubleTimeout:
