@@ -110,6 +110,9 @@ class Person {
     if (this.options.js === false) return; // the rules run as a script
     const url = this.tab.url().replace(this.base, "").replace(/[a-z2-7]{26}/g, "ID");
     this.web.seen.page(url);
+    // An address that the console cannot read, or an error inside of it, is never what
+    // a step wants. A form that is refused comes back as a form.
+    if (await this.tab.evaluate(() => /^(?:The address or the form cannot be read|Something went wrong|The console .*(?:error|failed))/.test(document.querySelector("main h1")?.textContent.trim() || ""))) this.web.seen.problem("REFUSED " + (await this.text()).replace(/\s+/g, " ").slice(0, 160), this.where());
     if (options.look === false) return;
     for (const p of await problems(this.tab)) this.web.seen.problem(p, this.where());
   }

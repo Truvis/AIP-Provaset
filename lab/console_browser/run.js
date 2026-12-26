@@ -22,7 +22,7 @@ const { Web } = require("./web.js");
 const { playwright } = require("../console_ui/browser.js");
 // The steps in their order. The task is made before its update is installed.
 const order = ["start", "code", "people", "messages", "machine", "exposed", "task", "fix"];
-const all = Object.assign({}, ...["begin", "machine", "desk", "life", "many", "logs", "work", "reports", "settings", "ways"].map((f) => require(`./steps_${f}.js`)));
+const all = Object.assign({}, ...["begin", "machine", "desk", "life", "many", "logs", "work", "reports", "settings", "office", "ways"].map((f) => require(`./steps_${f}.js`)));
 if (process.env.PROVASET_LAB_TRY) Object.assign(all, require(process.env.PROVASET_LAB_TRY));
 const steps = Object.fromEntries([...order, ...Object.keys(all).filter((name) => !order.includes(name))].map((name) => [name, all[name]]));
 
