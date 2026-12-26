@@ -640,7 +640,7 @@ classes:
     needs: [safe_test]
     shapes: [safe-test]
     must_never: [not_exposed, not_affected]
-    engine: {state: covered, by: "no outcome of a test makes a finding smaller, and an unknown field decides nothing", measured: lab}
+    engine: {state: covered, by: "no outcome of a test makes a finding smaller, and an unknown field decides nothing. The lab showed the first step, played servers in the tests of internal/safetest the others", measured: lab}
 
   - id: test-leaves-a-trace
     group: outside

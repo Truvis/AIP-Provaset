@@ -49,3 +49,25 @@ def test_only_short_quotes_of_others_are_kept(cve):
     quotes = [s["quote"] for part in (public["claims"], public["ways"]) for entry in part for s in entry["sources"]]
     assert quotes and max(map(len, quotes)) <= 600
     assert all(len(source["sha256"]) == 64 and source["url"].startswith("https://") for source in public["sources"])
+
+
+def test_a_check_gets_a_test_only_after_its_gate(tmp_path):
+    from provaforge.forge.front import build
+    from provaforge.util import write_json
+
+    folder = contracts.ForgeDir(tmp_path)
+    documents = {name: load("CVE-2023-48795", name) for name in ("public", "safetest", "safeproof")}
+
+    def put(**changed):
+        for name, document in {**documents, **changed}.items():
+            write_json(getattr(folder, name), document)
+        return build.safe_test(folder)
+
+    assert build.safe_test(folder) == {}  # nobody has made one
+    assert put() == {"safe_test": documents["safetest"]["test"]}
+    assert put(safeproof=documents["safeproof"] | {"decision": "refuse"}) == {}
+    # Another test than the one that was proven, or other claims than the ones it was made from.
+    assert put(safetest=documents["safetest"] | {"made_at": "2027-01-01T00:00:00Z"}) == {}
+    assert put(public=documents["public"] | {"repositories_found": 999}) == {}
+    folder.safeproof.unlink()
+    assert build.safe_test(folder) == {}

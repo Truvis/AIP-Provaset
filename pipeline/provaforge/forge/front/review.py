@@ -305,7 +305,7 @@ def _asked(d: dict[str, Any]) -> list[str]:
     out += [f"- It cannot tell: {_plain(line)}" for line in test["cannot_tell"]]
     if proof is None:
         return [*out, "", "**No service has been asked yet**, so the test is not in the detection."]
-    out += ["", f"Decision: {'the test goes into the detection once a person has read it' if proof['decision'] == 'accept_for_review' else '**the test is refused**: ' + ', '.join(proof['refused_by']).replace('_', ' ')}.", "",
+    out += ["", f"Decision: {'the gate takes the test. It stands in the detection, which waits for a person' if proof['decision'] == 'accept_for_review' else '**the test is refused**: ' + ', '.join(proof['refused_by']).replace('_', ' ')}.", "",
             "| Machine | It is really | The test says | |", "| --- | --- | --- | --- |"]
     for run in proof["runs"]:
         out.append(f"| {_code(run['what'], 200)} | {run['state'].replace('-', ' ')} | {OUTCOMES[run['outcome']]}{', ' + run['verdict'] if run['verdict'] else ''} | {run['result'].replace('_', ' ')} |")

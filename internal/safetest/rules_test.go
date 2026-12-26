@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"os"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -325,5 +326,44 @@ func TestWire(t *testing.T) {
 	}
 	if total != MaxRead {
 		t.Errorf("read %d", total)
+	}
+}
+
+// A closed port does not make a device silent, and a TLS test is asked at a web server too.
+func TestClosedPortAndTLSOnTheWeb(t *testing.T) {
+	g := quick()
+	ask := func(port string, dial func() error) model.SafeTestResult {
+		where, err := ParseTarget("outside:192.0.2.7:" + port + "/ssh")
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, err := Open(t.Context(), where, Options{Rules: allowAll(t), Gate: g, Dial: func(context.Context, string, string) (net.Conn, error) { return nil, dial() }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		result, _, err := s.Test(t.Context(), terrapin())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	refused := func() error {
+		return &net.OpError{Op: "dial", Err: os.NewSyscallError("connect", syscall.ECONNREFUSED)}
+	}
+	silent := func() error { return context.DeadlineExceeded }
+	for i, c := range []struct {
+		dial func() error
+		want string
+	}{{refused, model.SafeNoAnswer}, {silent, model.SafeNoAnswer}, {refused, model.SafeNotAsked}} {
+		if got := ask("22", c.dial); got.Outcome != c.want {
+			t.Errorf("%d: %+v, want %s", i, got, c.want)
+		}
+	}
+	d := &model.Detection{ID: "X", SafeTest: &model.SafeTest{Service: ServiceTLS}}
+	if s := (&Session{target: Target{Service: ServiceHTTPS}}); !s.Understands(d.SafeTest) {
+		t.Error("a web server behind TLS is not asked for its offers")
+	}
+	if s := (&Session{target: Target{Service: ServiceHTTP}}); s.Understands(d.SafeTest) {
+		t.Error("a web server without TLS is asked for its offers")
 	}
 }

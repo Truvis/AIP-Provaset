@@ -135,8 +135,11 @@ func find(kind, name string) (Question, bool) {
 
 // servicesOf turns the service of a test into those a target can name.
 func servicesOf(service string) []string {
-	if service == ServiceWeb {
+	switch service {
+	case ServiceWeb:
 		return []string{ServiceHTTP, ServiceHTTPS}
+	case ServiceTLS: // a web server behind TLS makes the same offers
+		return []string{ServiceTLS, ServiceHTTPS}
 	}
 	return []string{service}
 }

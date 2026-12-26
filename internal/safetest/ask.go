@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"provaset/internal/model"
@@ -309,6 +310,8 @@ func (s *Session) connect(ctx context.Context, q model.SafeQuestion) (answer Ans
 	s.Asked++
 	conn, err := s.opts.Dial(short, "tcp", net.JoinHostPort(s.address.String(), strconv.Itoa(s.target.Port)))
 	if err != nil {
+		// A closed port is an answer of the device: it lives, and another service of it may be asked.
+		answered = errors.Is(err, syscall.ECONNREFUSED)
 		return nil, noAnswer(err)
 	}
 	defer conn.Close()
