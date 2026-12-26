@@ -32,6 +32,8 @@ func troubleMark(t core.Trouble) Mark {
 		text = "First scan waits"
 	case core.TroubleOutdated:
 		text = "Last scan is old"
+	case core.TroubleRepaired:
+		text = "Next scan waits"
 	}
 	return Mark{Text: text, Icon: "no-read", Kind: "attend"}
 }

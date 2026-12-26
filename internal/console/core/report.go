@@ -267,7 +267,10 @@ type ReportOutline struct {
 	Accepted       int `json:"accepted"`
 	Exposed        int `json:"exposed"`
 	KnownExploited int `json:"known_exploited"`
-	NotReviewed    int `json:"not_reviewed"`
+	// NotReviewed rest on a detection that no person has reviewed,
+	// FromVersionData on a public list alone, which is no better.
+	NotReviewed     int `json:"not_reviewed"`
+	FromVersionData int `json:"from_version_data"`
 	// Updates close Closes of the open findings.
 	Updates int `json:"updates"`
 	Closes  int `json:"closes"`

@@ -54,6 +54,12 @@ func TestTrouble(t *testing.T) {
 		{"closed port", failed(ErrorUnreachable, "connect: connection refused"), TroubleRefused, t1},
 		{"too slow", failed(ErrorTimeout, "x"), TroubleTimeout, t1},
 		{"unknown", failed("", "x"), TroubleOther, t1},
+		{"off during the scan, and read again since", with(func(m *Machine) {
+			m.LastError, m.Access = "connect: connection refused", AccessState{Level: AccessReduced, Since: t1}
+		}), TroubleRepaired, t1},
+		{"the scan failed after the login", with(func(m *Machine) {
+			m.LastError, m.Access = "x", AccessState{Level: AccessFull, ErrorKind: ErrorOther, Since: t1}
+		}), TroubleOther, t1},
 	} {
 		if got := TroubleOf(tc.m); got != tc.want {
 			t.Errorf("%s: %s, want %s", tc.name, got, tc.want)

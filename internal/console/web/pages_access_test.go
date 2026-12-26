@@ -321,6 +321,32 @@ func TestAccessCheck(t *testing.T) {
 	v.post("/access/check", url.Values{"which": {"all"}}).has(t, 403)
 }
 
+// TestAccessWorksAgain: a scan has failed, somebody repaired the machine, and a
+// check of the access got in. A scan is what comes next, and its button is on
+// the page. No page says that the last error is one without a name.
+func TestAccessWorksAgain(t *testing.T) {
+	for _, trouble := range []core.Trouble{core.TroubleLogin, core.TroubleNoAnswer} {
+		v := visit(t, demo.Options{Size: demo.Usual, Pace: time.Millisecond}, "j.hale")
+		list, err := demo.Services(v.w).Machines.List(context.Background(), v.who, core.MachineFilter{Trouble: trouble}, core.SortMachineName, core.Ascending, core.Page{Limit: 1})
+		if err != nil || len(list.Items) != 1 || list.Items[0].LastGoodScanAt.IsZero() {
+			t.Fatalf("%s: %+v, %v", trouble, list.Items, err)
+		}
+		page := "/machines/" + list.Items[0].ID
+		v.get(page).has(t, 200, "Check access again", "not read").hasNot(t, ">Check again<")
+		run := v.post("/access/check", url.Values{"machine": {list.Items[0].ID}}).has(t, 200)
+		time.Sleep(20 * time.Millisecond)
+		v.get(run.Path).has(t, 200, "The login works again")
+		a := v.get(page).has(t, 200, "Check again", "The login works again since then, and no scan has looked at it yet.")
+		a.hasNot(t, "Repair the access", "Check access again")
+		v.checkPage(a)
+		v.get(page+"/access").has(t, 200, "Check again").hasNot(t, "has no name here", "Look at the error")
+		v.get("/access").has(t, 200, "Works again", "The login works again").hasNot(t, "Another problem")
+		v.post(page+"/check", nil).has(t, 200)
+		time.Sleep(20 * time.Millisecond)
+		v.get(page).has(t, 200, "Checked").hasNot(t, "no scan has looked at it")
+	}
+}
+
 func TestCredentials(t *testing.T) {
 	// Somebody who imports a list needs the commands without a new machine.
 	keys := visit(t, demo.Options{Size: demo.Usual}, "j.hale")
