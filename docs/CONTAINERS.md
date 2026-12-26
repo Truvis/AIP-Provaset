@@ -448,7 +448,7 @@ container_limits:
     processes: 6000
     in_one_command: {cgroup: 50, status_and_mounts: 25}
     bytes_of_one_file: 65536
-    commands: 170                  # 6,000 processes and 500 containers [X]. Measured: 9 for 51 containers [M]
+    commands: 200                  # 6,000 processes and 500 containers [X]. Measured: 9 for 51 containers [M]
     seconds: 60
     containers_listed: 500         # more are only counted
   reader:                          # W3
@@ -488,8 +488,8 @@ container_limits:
 | A run that finds nothing new costs only the first step: package lists with the same inode, size and time of change are taken from its last result | |
 | **Order in a registry:** what runs, then what attackers use, then what is stored. Newest first | |
 | **Said before a plan is saved:** "412 images, 38 GB, about 2 hours" | |
-| Without an account Docker Hub allows 100 pulls in 6 hours (CI C2). With half of it the first reading of 400 public images takes 48 hours [X]. The page says so and offers: a free account (24 hours), a mirror of the customer, or only what runs | |
-| Processor time for the first reading: 3.4 s for an image [M, mean of five], so 23 minutes for 400 [X] | |
+| Without an account Docker Hub allows 100 pulls in 6 hours (CI C2). With half of it the first reading of 400 public images takes about two days [X]. The page says so and offers: a free account (one day), a mirror of the customer, or only what runs | |
+| The first reading takes 3.4 s for an image on a fast line, 1.6 s of it processor [M, mean of five], so 23 minutes for 400, one after the other [X] | |
 
 ## 7. Ladders and situations
 
@@ -524,6 +524,22 @@ For SCAN_CONTROL 6.3. The highest step that works is used, tried again at each p
 
 The rows stand ready in **`docs/research/containers/situations.yaml`**, in the form of `docs/situations.yaml` and checked with the rules of its test. They hold the 56 of CW 8 with their stages corrected, and the ones of CH 13.2, CI 10.6 and CW 4.1 with numbers of their own and without doubles, and new ones for the reader and the registry. **Stage 35 moves them into `docs/situations.yaml`** and changes the line with the count in SCAN_CONTROL 6.1 in the same commit. An id is never used again.
 
-SITUATION_TABLE
+| Area | Rows | The most dangerous one, and what it would claim |
+| --- | --- | --- |
+| Checked in part (cont-01 to 07) | 7 | A program on a volume: "WordPress is up to date", read from the image (cont-03) |
+| One flaw a thousand times (08 to 13) | 6 | The new image is in the registry, the old one runs: "repaired" (cont-12) |
+| Comes, goes, comes back (14 to 20) | 7 | A container that was not there at the time of the scan: "fixed" (cont-19) |
+| Engines, stores, groups (21 to 24) | 4 | An engine of another maker with the same kind of number (cont-24) |
+| Is it a container, is it a machine (25 to 39) | 15 | A container with an address of its own becomes a machine and a day later a missing one (cont-25) |
+| Names, digests, processors (40 to 45) | 6 | A name without a registry is asked at Docker Hub and tells outsiders what runs here (cont-40) |
+| Clock, disks, registries that answer oddly (46 to 50) | 5 | One closed name stops the key for all the others (cont-49) |
+| Who may repair (51 to 56) | 6 | "Replace the image" for a device that only its maker may change (cont-53) |
+| The reader (57 to 65) | 9 | A container that ended while it was read: "no packages" (cont-57) |
+| Registries (66 to 76, 88 to 90) | 14 | A program without a package: "findings: none" (cont-74) |
+| Clusters (77 to 79) | 3 | We see a part of the namespaces: "repaired everywhere" (cont-78) |
+| Publishers and systems that are one image (80 to 85) | 6 | An extension lies over the system, and the list of packages looks whole (cont-83) |
+| Machines (86, 87, 91 to 95) | 7 | Our own account is root through a group and nobody notices (cont-86) |
+
+95 rows: 7 work in part today, 30 are not built, 57 belong to parts that do not exist yet, 1 can be noticed by nobody. Joined with the 266 rows of this tree they pass the test of `docs/situations.yaml` [M here].
 
 **Rules for all of them.** Nothing that was not read closes a finding. An incomplete list of a cluster, a registry that does not answer and a reader that is too old change nothing but the date. "Not here any more" is never "repaired".

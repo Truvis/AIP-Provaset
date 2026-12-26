@@ -1,0 +1,1144 @@
+# Situations with containers, ready for docs/situations.yaml.
+#
+# Form, words and rules are those of docs/situations.yaml. docs/CONTAINERS.md
+# section 7.2 is the contract. Stage 35 moves these rows there, changes the line
+# with the count in docs/SCAN_CONTROL.md 6.1 in the same commit, and deletes this
+# file. Until then its test does not read it.
+#
+# "today" is the state of branch v1-containers (3bd1406). P26, P28 and P35 to P47
+# are stages of docs/PLATFORMS.md as docs/CONTAINERS.md section 15 orders them.
+# cont-01 to cont-56 came from docs/research/containers/all-ways.md section 8,
+# and where a stage or a word differs, this file counts.
+#
+# Rows that are there already and stay: guest-01, guest-02 (built), guest-03,
+# guest-04 (stage P35 in the place of 2), guest-05 to guest-12, same-02, right-02.
+version: 1
+
+situations:
+  # A machine that counts as checked although most of its software was not read
+  - id: cont-01
+    name: "Most of the software of a machine is in containers"
+    seen_by: "Number of containers, and ports that no program of the machine holds"
+    does: less
+    how: "The machine counts as checked in part until each container was read. The number stands beside the date of its last check, on the board and in the report"
+    says: "The system was checked. 12 containers on it were not"
+    you_can: "Allow the reader, or add the registry"
+    today: part
+    note: "branch v1-containers: such a machine is never \"nothing open\", and the report names the gap. The mark on the board and the split are missing"
+    stage: "P40"
+    fault: has-containers
+    test: {at: U, open: "P40"}
+    from: "containers/all-ways 8"
+  - id: cont-02
+    name: "A port of the machine leads to a program in a container"
+    seen_by: "Docker's proxy or no program of the machine holds the port that answered"
+    does: less
+    how: "The login speaks for programs of the machine only. What was seen from outside on this port stays open, also when the machine has the same product in a repaired version"
+    says: "Port 8080 leads to a container. The check of the machine says nothing about it"
+    you_can: "Allow the reader, or add the registry"
+    today: "no"
+    note: "PLATFORMS 2.7: the answer of the login replaces the one from outside, for each product"
+    stage: "P6"
+    fault: port-of-a-container
+    test: {at: C, open: "P6"}
+    from: "containers/all-ways 8"
+  - id: cont-03
+    name: "The program lies on a volume and not in the image"
+    seen_by: "A mount over the place of the program: `mountinfo`, or the volumes of the pod"
+    does: less
+    how: "What the image has at this place does not count, neither as a flaw nor as repaired. The program is not read"
+    says: "WordPress runs from a volume here. The version in the image is not the one that runs"
+    you_can: "Look at the version in the program itself"
+    today: "no"
+    stage: "P41"
+    fault: program-on-a-volume
+    test: {at: C, open: "P41"}
+    from: "containers/all-ways 8"
+  - id: cont-04
+    name: "The container loads software when it starts"
+    seen_by: "Package list differs from the one of the image, or a name of a variable that is known for it (`DOCKER_MODS`)"
+    does: less
+    how: "Only the reader sees it. An image from the registry never clears a finding of such a container"
+    says: "This container loads more software at its start. That part is in no image"
+    today: "no"
+    stage: "P41"
+    fault: loads-at-start
+    test: {at: C, open: "P41"}
+    from: "containers/all-ways 8"
+  - id: cont-05
+    name: "The program that runs was put in by another container"
+    seen_by: "The program lies on another mount than `/`: a shared directory that an init container filled"
+    does: less
+    how: "Its image is that of the other container. Read there when the cluster names it, else not known"
+    says: "The program that runs here comes from the container agent-init"
+    today: planned
+    stage: "P28"
+    fault: program-from-init
+    test: {at: U, open: "P28"}
+    from: "containers/all-ways 8"
+  - id: cont-06
+    name: "An image names its system and has no package list"
+    seen_by: "`os-release` is there, the list of dpkg, rpm or apk is not"
+    does: less
+    how: "Not known, never without findings. Programs in it are named as in the row for programs without a package"
+    says: "Debian 12 without a package list. What it contains is not known"
+    you_can: "Ask who builds the image for its list"
+    today: part
+    note: "the list is then unknown, with its reason (internal/collect/pkg.go). Not tried for an image"
+    stage: "P26"
+    fault: no-package-list
+    test: {at: U, open: "P26"}
+    from: "containers/all-ways 8"
+  - id: cont-07
+    name: "The system in an image has no support any more"
+    seen_by: "Release in the table of ends of support, or no rows for it"
+    does: less
+    how: "A finding by itself. The feeds have dropped the release, so few flaws are not a good sign"
+    says: "Debian 10 in this image gets no repairs any more. New flaws are not listed for it"
+    you_can: "Newer base"
+    today: part
+    note: "works for a machine and an unpacked image. Not tried for images"
+    stage: "P26"
+    fault: old-release
+    test: {at: U, open: "P26"}
+    from: "containers/all-ways 8"
+  # One flaw counted a thousand times
+  - id: cont-08
+    name: "One flaw in one image with 1,000 copies"
+    seen_by: "Digest, or list of layers on one machine"
+    does: goes_on
+    how: "One finding for the line of the image. Places are a number under it, copies a number under a place. One message"
+    says: "1 flaw in 1 image, in 3 places with 1,000 copies"
+    you_can: "New image once"
+    today: planned
+    note: "guest-05 says it for 200 nodes, this row for copies in one place"
+    stage: "P40"
+    fault: many-copies
+    test: {at: U, open: "P40"}
+    from: "containers/all-ways 8"
+  - id: cont-09
+    name: "The same image is seen on the machine, in the cluster and in the registry"
+    seen_by: "List of the unpacked layers (`diff_ids`), else a digest of the same kind"
+    does: goes_on
+    how: "One image with three ways to see it. The way that saw what runs decides, the others add names"
+    silent: "the page of the image names the ways"
+    today: planned
+    stage: "P28"
+    fault: seen-three-times
+    test: {at: U, open: "P28"}
+    from: "containers/all-ways 8"
+  - id: cont-10
+    name: "One flaw of a base in 40 images"
+    seen_by: "Same first layers"
+    does: goes_on
+    how: "40 findings stay, because each image has to be built. One line and one message for the base"
+    says: "1 base, 40 images: build them again on the base of 18 December"
+    you_can: "Base first, then the images"
+    today: planned
+    stage: "P40"
+    fault: shared-base
+    test: {at: U, open: "P40"}
+    from: "containers/all-ways 8"
+  - id: cont-11
+    name: "Copies come and go with the load"
+    seen_by: "Same image and same place, another number"
+    does: goes_on
+    how: "A new copy of a known image opens nothing and sends nothing. A copy less closes nothing"
+    silent: "only the number changes"
+    today: planned
+    stage: "P28"
+    fault: copies-change
+    test: {at: U, open: "P28"}
+    from: "containers/all-ways 8"
+  # A repaired image and an old container
+  - id: cont-12
+    name: "The image is repaired, the container still runs the old one"
+    seen_by: "Contents or digest of the place against the newest build of its line"
+    does: goes_on
+    how: "The finding stays open until the place runs the new build. A good image in the registry closes nothing"
+    says: "The new image is there since 18 December. This container still runs the old one"
+    you_can: "Replace the container"
+    today: planned
+    stage: "P40"
+    fault: old-container
+    test: {at: C, open: "P40"}
+    from: "containers/all-ways 8"
+  - id: cont-13
+    name: "The container was started again and not replaced"
+    seen_by: "New start time, same contents"
+    does: goes_on
+    how: "A start time is never a proof of a repair. Only the contents are"
+    says: "Started again today, still from the old image"
+    you_can: "Replace it, a new start is not enough"
+    today: "no"
+    stage: "P41"
+    fault: only-restarted
+    test: {at: C, open: "P41"}
+    from: "containers/all-ways 8"
+  - id: cont-14
+    name: "The old image can come back"
+    seen_by: "Stopped container, workload with zero copies, older revision, old image under the same tag on a node"
+    does: less
+    how: "Repaired is said for what runs. What can start again is named, and where it can not be seen that is said too"
+    says: "Repaired where it runs. Stopped containers can not be seen here"
+    today: planned
+    note: "on a machine nobody can answer without a right that is not used (docs/CONTAINERS.md 4.1)"
+    stage: "P28"
+    fault: stopped-container
+    test: {at: C, open: "P28"}
+    from: "containers/all-ways 8"
+  - id: cont-15
+    name: "The engine was updated, its containers run on"
+    seen_by: "Helper process of a container is older than the program file of the engine"
+    does: goes_on
+    how: "Flaws of the engine and of its helper stay open for these containers, as with any program that waits for a restart"
+    says: "Docker is updated. 9 containers were started before and still use the old helper"
+    you_can: "Start them again"
+    today: "no"
+    note: "`instances` does this for 16 servers (replaced), not for engines"
+    stage: "P44"
+    fault: live-restore
+    test: {at: V, open: "P44"}
+    from: "containers/all-ways 8"
+  - id: cont-16
+    name: "Something renews the containers by itself"
+    seen_by: "Other contents under the same name, and a helper such as Watchtower, `AutoUpdate=` or a panel"
+    does: goes_on
+    how: "Findings close by the new contents, never by the helper being there. The history has the day"
+    says: "Renewed by itself on 20 December. 12 findings are gone, 2 are new"
+    today: "no"
+    stage: "P40"
+    fault: renews-itself
+    test: {at: U, open: "P40"}
+    from: "containers/all-ways 8"
+  # A container that was gone before the scan
+  - id: cont-17
+    name: "It ran and was gone before the scan, and left a trace"
+    seen_by: "Ended pod or task, template of a cron job, Quadlet or compose file"
+    does: less
+    how: "Judged from the trace, with the day. A name without a digest is a perhaps"
+    says: "Not running now. Last seen on 24 December, image known from that run"
+    today: planned
+    stage: "P42"
+    fault: gone-with-trace
+    test: {at: U, open: "P42"}
+    from: "containers/all-ways 8"
+  - id: cont-18
+    name: "It ran between two scans and left nothing"
+    seen_by: "Nothing"
+    does: cannot
+    how: "No way without a right that we refuse. `watch` in a cluster sees it, when a person switches it on"
+    silent: "each page says that the numbers are those of one moment, with the hour"
+    today: never
+    test: {at: U}
+    from: "containers/all-ways 8"
+  - id: cont-19
+    name: "A container of the last scan is not there now"
+    seen_by: "The process list was whole and the machine was read well"
+    does: goes_on
+    how: "Its findings are gone, not repaired. When it comes back they have their first day again"
+    says: "Not here any more since 20 December. That is no repair"
+    today: "no"
+    stage: "P40"
+    fault: container-gone
+    test: {at: U, open: "P40"}
+    from: "containers/all-ways 8"
+  - id: cont-20
+    name: "A container ends and starts again all the time"
+    seen_by: "`restartCount` in a cluster. On a machine a young process 1 at each scan"
+    does: goes_on
+    how: "One place, not one for each start. The key is that of docs/CONTAINERS.md 2.2, never the number of the container"
+    says: "web starts again and again. It is counted once"
+    you_can: "Look at its log"
+    today: planned
+    stage: "P28"
+    fault: restart-loop
+    test: {at: U, open: "P28"}
+    from: "containers/all-ways 8"
+  # Two engines, and stores that look alike
+  - id: cont-21
+    name: "Two engines on one machine"
+    seen_by: "Groups of two engines"
+    does: goes_on
+    how: "Counted and named apart. Both engines are judged"
+    says: "7 with Docker, 4 with Podman. Both have to be kept up to date"
+    today: part
+    note: "branch v1-containers counts by engine. The second engine is not judged"
+    stage: "P35"
+    fault: two-engines
+    test: {at: U, open: "P35"}
+    from: "containers/all-ways 8"
+  - id: cont-22
+    name: "Two stores have lists of layers that look the same"
+    seen_by: "Short paths such as `lowerdir=12/fs:11/fs`"
+    does: goes_on
+    how: "The key of an image on a machine is engine, account and list, never the list alone"
+    silent: "two images stay two"
+    today: "no"
+    stage: "P35"
+    fault: same-layer-numbers
+    test: {at: U, open: "P35"}
+    from: "containers/all-ways 8"
+  - id: cont-23
+    name: "The store does not show its layers (btrfs, zfs, vfs, device mapper)"
+    seen_by: "Type of the mount at `/`"
+    does: less
+    how: "Containers are counted, images are not. With the reader they are grouped by package list"
+    says: "31 containers. From how many images is not known"
+    today: "no"
+    stage: "P35"
+    fault: no-layers
+    test: {at: V, open: "P35"}
+    from: "containers/all-ways 8"
+  - id: cont-24
+    name: "The engine is a build of another maker with the same kind of number"
+    seen_by: "Vendor of the package, title of the version command"
+    does: less
+    how: "Ranges of Docker do not speak about it. Not known until a row names this line of versions"
+    says: "Docker engine 25.0.21 of Mirantis. The list of flaws does not speak about this line"
+    you_can: "Look at the notes of the maker"
+    today: "no"
+    stage: "P44"
+    fault: other-maker
+    test: {at: U, open: "P44"}
+    from: "containers/all-ways 8"
+  # A container that looks like a machine, and a machine that is one
+  - id: cont-25
+    name: "A container has an address of its own in the network"
+    seen_by: "Hardware address made by software, or an address that the page of a container host names"
+    does: goes_on
+    how: "Stays a sighting of its machine and never becomes a device by itself. What answers there belongs to the container"
+    says: "This address is a container on nas-1, not a machine"
+    you_can: "Say which machine it runs on"
+    today: "no"
+    stage: "P4"
+    fault: own-address
+    test: {at: C, open: "P4"}
+    from: "containers/all-ways 8"
+  - id: cont-26
+    name: "A range of the network holds pods and not machines"
+    seen_by: "Range named by the cloud or the cluster, or thousands of addresses that live for hours"
+    does: refuses
+    how: "Not searched. The cluster is asked instead. Addresses from there are never counted as devices or as missing"
+    says: "10.20.0.0/16 belongs to pods. We ask the cluster and do not search there"
+    you_can: "Add the cluster"
+    today: "no"
+    stage: "P3"
+    fault: range-of-pods
+    test: {at: U, open: "P3"}
+    from: "containers/all-ways 8"
+  - id: cont-27
+    name: "A machine of the list is a container made from an image"
+    seen_by: "From inside: `/` made of layers, `/.dockerenv` or `/run/.containerenv`. Not for LXC and its family"
+    does: goes_on
+    how: "Read as today. The findings go to the image, and the text says new image in the place of an update"
+    says: "This is a container. An update inside is lost when it is replaced"
+    you_can: "Add its machine and its image"
+    today: part
+    note: "guest-01 says it for the kernel only"
+    stage: "P40"
+    fault: is-container
+    test: {at: C, open: "P40"}
+    from: "containers/all-ways 8"
+  - id: cont-28
+    name: "This machine is a node of a cluster that is not in the list"
+    seen_by: "A kubelet runs"
+    does: goes_on
+    how: "The node is judged. Its pods are counted and not read"
+    says: "This machine belongs to a cluster that we do not know. 41 pods were not read"
+    you_can: "Add the cluster"
+    today: planned
+    stage: "P28"
+    fault: unknown-cluster
+    test: {at: U, open: "P28"}
+    from: "containers/all-ways 8"
+  # Is it a container at all
+  - id: cont-29
+    name: "A program has another `/` and is no container (sandbox, snap, Flatpak)"
+    seen_by: "No engine in its group, and `/` is not made of layers of a store"
+    does: goes_on
+    how: "Not counted. A snap is a bundle, a sandbox with files of the machine belongs to the machine"
+    silent: "nothing is lost"
+    today: "no"
+    note: "branch v1-containers looks at groups only and does not count them"
+    stage: "P35"
+    fault: other-root
+    test: {at: C, how: "`unshare` with an empty root and `/usr` of the machine", open: "P35"}
+    from: "containers/all-ways 8"
+  - id: cont-30
+    name: "A service process sits in an empty directory (sshd before a login, Dovecot)"
+    seen_by: "Empty `mountinfo`, and the start file names an empty directory"
+    does: goes_on
+    how: "That is a protection. It holds no copies of libraries, so nothing is said about old ones"
+    silent: "nothing is lost"
+    today: "no"
+    stage: "P35"
+    fault: empty-root
+    test: {at: C, open: "P35"}
+    from: "containers/all-ways 8"
+  - id: cont-31
+    name: "A container has no group of its own"
+    seen_by: "`/` made of layers and numbers of its own, but no engine in the group (`--cgroups=disabled`)"
+    does: goes_on
+    how: "Counted, with the sentence that its engine is not known"
+    says: "2 containers run here that do not say which engine started them"
+    today: "no"
+    note: "groups alone miss it"
+    stage: "P35"
+    fault: no-group
+    test: {at: V, open: "P35"}
+    from: "containers/all-ways 8"
+  - id: cont-32
+    name: "A program of a container works on the files of the machine"
+    seen_by: "Group of a container, but `/` of the machine (`kubectl debug node`, `chroot /host`)"
+    does: goes_on
+    how: "Its files are those of the machine and are judged there. It is no program of the image"
+    says: "The container node-debugger works here with the files of the machine"
+    you_can: "End it when the work is done"
+    today: "no"
+    stage: "P35"
+    fault: container-on-host-files
+    test: {at: U, open: "P35"}
+    from: "containers/all-ways 8"
+  - id: cont-33
+    name: "A container brings programs or drivers to the machine"
+    seen_by: "Program or kernel module that no package owns, on a machine with an operator for it"
+    does: goes_on
+    how: "Finding of the machine. The repair is a new version of the container that brings it"
+    says: "The graphics driver was put here by a container. Renew it there, not on the machine"
+    today: planned
+    stage: "P42"
+    fault: driver-from-container
+    test: {at: D, open: "P42"}
+    from: "containers/all-ways 8"
+  - id: cont-34
+    name: "The helper of a pod (`pause`) looks like a container"
+    seen_by: "Name of the program, one for each pod"
+    does: goes_on
+    how: "Not counted, and by the same rule in the cluster and on the node. Else the node always has more containers than the cluster knows"
+    silent: "it holds no software of the customer"
+    today: "no"
+    note: "branch v1-containers counts them, and says so in the guide. Stage 35 stops it, on the node and in the cluster alike"
+    stage: "P35"
+    fault: pod-helper
+    test: {at: U, open: "P35"}
+    from: "containers/all-ways 8"
+  - id: cont-35
+    name: "A container is paused"
+    seen_by: "State of its group (freezer)"
+    does: goes_on
+    how: "Counts as running: it goes on with one command. Its files are read as those of the others"
+    says: "1 of 12 containers is paused"
+    today: "no"
+    stage: "P35"
+    fault: paused
+    test: {at: C, open: "P35"}
+    from: "containers/all-ways 8"
+  # A name or a number that is used twice
+  - id: cont-36
+    name: "Containers of one image have the same machine number"
+    seen_by: "Keyed hash of `/etc/machine-id`, in a place"
+    does: goes_on
+    how: "Never used for places. For guests a number that is there twice joins nothing (same-02)"
+    silent: "each place stays what it is"
+    today: planned
+    stage: "P4"
+    fault: same-machine-id
+    test: {at: C, open: "P4"}
+    from: "containers/all-ways 8"
+  - id: cont-37
+    name: "A work box has the machine number of its host (Toolbx, Distrobox)"
+    seen_by: "Same number, and seen inside of that host"
+    does: goes_on
+    how: "A guest of this host, never the same machine. Else its findings and those of the host would overwrite each other"
+    says: "Work box fedora-43 on laptop-7"
+    today: planned
+    stage: "P43"
+    fault: number-of-the-host
+    test: {at: V, open: "P43"}
+    from: "containers/all-ways 8"
+  - id: cont-38
+    name: "Two containers have one name"
+    seen_by: "Same name on two machines, or with two accounts or engines on one"
+    does: goes_on
+    how: "A name counts only together with machine, engine and account"
+    silent: "the page always names all four"
+    today: "no"
+    stage: "P40"
+    fault: same-name
+    test: {at: U, open: "P40"}
+    from: "containers/all-ways 8"
+  - id: cont-39
+    name: "Two clusters have one name, or a cluster was built again"
+    seen_by: "Other number (UID) of the namespace `kube-system`"
+    does: person
+    how: "Two clusters until a person says that one follows the other. The findings of the old one stay"
+    says: "This is not the cluster prod that we know. Was it built again?"
+    you_can: "Yes, or give it another name"
+    today: planned
+    stage: "P28"
+    fault: other-cluster
+    test: {at: U, open: "P28"}
+    from: "containers/all-ways 8"
+  - id: cont-40
+    name: "An image name does not say its registry"
+    seen_by: "No host in front of the name, and no digest from the engine"
+    does: refuses
+    how: "Not looked up anywhere. At Docker Hub the name can belong to somebody else, and the question would tell outsiders a name of the customer"
+    says: "shop:latest does not say where it comes from. We did not look it up"
+    you_can: "Name the registry"
+    today: planned
+    stage: "P26"
+    fault: short-name
+    test: {at: U, open: "P26"}
+    from: "containers/all-ways 8"
+  - id: cont-41
+    name: "The image exists on this machine only"
+    seen_by: "Compose file with `build`, engine without a digest of a registry, `docker commit`"
+    does: less
+    how: "Read from the running container, with the reader. Without it not known"
+    says: "Built on this machine and in no registry. It was not read"
+    you_can: "Allow the reader"
+    today: planned
+    stage: "P41"
+    fault: local-image
+    test: {at: C, open: "P41"}
+    from: "containers/all-ways 8"
+  - id: cont-42
+    name: "One image has two digests"
+    seen_by: "List for all processors against the entry for one, or packed again on its way to another registry"
+    does: goes_on
+    how: "Compared by the list of the unpacked layers. A different digest alone never says other contents, or a new version"
+    silent: "one image stays one"
+    today: planned
+    stage: "P26"
+    fault: two-digests
+    test: {at: U, open: "P26"}
+    from: "containers/all-ways 8"
+  # Processor and clock
+  - id: cont-43
+    name: "The container runs for another processor than its machine"
+    seen_by: "Head of the program file against the processor of the machine"
+    does: goes_on
+    how: "Judges the entry that runs, not the one that fits the node"
+    says: "An image for amd64 runs on this arm64 machine"
+    today: planned
+    stage: "P28"
+    fault: other-processor
+    test: {at: V, open: "P28"}
+    from: "containers/all-ways 8"
+  - id: cont-44
+    name: "One tag, two processors, two states"
+    seen_by: "Package lists of the entries differ"
+    does: goes_on
+    how: "Read for each processor that runs. One finding with the processor beside it. Repaired only when both are"
+    says: "Repaired for amd64. The entry for arm64 is one build older"
+    today: planned
+    stage: "P40"
+    fault: processors-differ
+    test: {at: U, open: "P40"}
+    from: "containers/all-ways 8"
+  - id: cont-45
+    name: "The image says that it was built in 1970 or 1980, or nothing"
+    seen_by: "Field `created`"
+    does: other_way
+    how: "The day is that on which we saw this digest first. An image is never called forgotten because of this field"
+    says: "This image does not say when it was built. We know it since 3 March"
+    today: planned
+    stage: "P39"
+    fault: no-build-day
+    test: {at: U, open: "P39"}
+    from: "containers/all-ways 8"
+  - id: cont-46
+    name: "The clock of the machine is wrong, and the reader wrote a time"
+    seen_by: "Time in the document against ours, and a number that rises with each document"
+    does: less
+    how: "Age is counted from the last document that was new for us. The time in it alone never makes facts fresh"
+    says: "Its clock is 3 h ahead. The age of what is inside its containers is not certain"
+    you_can: "Time server"
+    today: planned
+    note: "sys-12 for the machine itself"
+    stage: "P41"
+    fault: clock-wrong
+    test: {at: U, open: "P41"}
+    from: "containers/all-ways 8"
+  # Stores and registries
+  - id: cont-47
+    name: "The store of the engine lies on a network drive"
+    seen_by: "Type of the mount below the store or below `/` of the container"
+    does: less
+    how: "Not opened, a dead server would hold the reader. The registry is asked when a digest is known"
+    says: "Its images lie on a network drive. Not read"
+    today: planned
+    stage: "P41"
+    fault: store-on-network
+    test: {at: V, how: "NFS stopped", open: "P41"}
+    from: "containers/all-ways 8"
+  - id: cont-48
+    name: "The files of a container come only when they are read"
+    seen_by: "Name of the store in `lowerdir`, or a FUSE file system below the layers"
+    does: other_way
+    how: "Read from the registry by digest. A look into the container would load from the network, and can hang"
+    says: "Its files are fetched piece by piece. We read the image in the registry"
+    today: planned
+    stage: "P41"
+    fault: lazy-layers
+    test: {at: V, open: "P41"}
+    from: "containers/all-ways 8"
+  - id: cont-49
+    name: "A registry refuses one name and not the key"
+    seen_by: "401 or 403 for one image, while others work with the same key"
+    does: less
+    how: "Many registries answer so for an image that they do not have. The key is not stopped, the last reading stays"
+    says: "The registry does not say whether shop/api is gone or closed to us"
+    you_can: "Look whether it is still there"
+    today: planned
+    stage: "P26"
+    fault: one-name-refused
+    test: {at: U, open: "P26"}
+    from: "containers/all-ways 8"
+  - id: cont-50
+    name: "The registry can be reached from the machines and not from the console"
+    seen_by: "No answer here, and its images run there"
+    does: less
+    how: "Images are named and counted as not checked. Nothing goes through a machine of the customer"
+    says: "registry.example can not be reached from here. 120 images were not read"
+    you_can: "Scan engine in that network, or a saved image"
+    today: planned
+    stage: "P26"
+    fault: registry-elsewhere
+    test: {at: U, open: "P26"}
+    from: "containers/all-ways 8"
+  # Who may change it, and what we may show
+  - id: cont-51
+    name: "Pods come from objects of their own kind (Argo, Tekton, notebooks)"
+    seen_by: "Owner of a pod is of a kind that our role does not list"
+    does: less
+    how: "Images are known only from pods that we saw. The kind is named, and that its plans were not read"
+    says: "Workflows start pods here. We know the images of those that ran while we looked"
+    you_can: "Allow one more kind"
+    today: planned
+    stage: "P28"
+    fault: own-kind
+    test: {at: U, open: "P28"}
+    from: "containers/all-ways 8"
+  - id: cont-52
+    name: "An image was built without a build file (buildpacks)"
+    seen_by: "Labels `io.buildpacks.*`, confirmed by its layers"
+    does: goes_on
+    how: "The base can be exchanged below the program. The page names that way and not a line FROM"
+    says: "The base of this image can be exchanged without building the program again"
+    you_can: "`pack rebase`"
+    today: planned
+    stage: "P39"
+    fault: buildpack-image
+    test: {at: U, open: "P39"}
+    from: "containers/all-ways 8"
+  - id: cont-53
+    name: "Only the maker may change the device or the product"
+    seen_by: "Tag or label of the maker: medical device, controller, appliance"
+    does: goes_on
+    how: "No sentence that asks the owner to change an image. The task is a question to the maker, the protection is the network"
+    says: "Only the maker may renew these 23 containers. The task is a question to the maker"
+    today: "no"
+    stage: "P40"
+    fault: maker-only
+    test: {at: U, open: "P40"}
+    from: "containers/all-ways 8"
+  - id: cont-54
+    name: "Containers of private persons or of other customers"
+    seen_by: "Account of the container, rule for this machine"
+    does: refuses
+    how: "Counted by account, no names and no contents, unless a rule allows it"
+    says: "14 containers of 9 accounts. Only counted, by a rule of this machine"
+    you_can: "Change the rule"
+    today: "no"
+    stage: "6"
+    fault: private-containers
+    test: {at: U, open: "6"}
+    from: "containers/all-ways 8"
+  - id: cont-55
+    name: "A container runs from a directory and has no image"
+    seen_by: "`/` is a plain directory or an overlay of one, no layers of a store (`podman run --rootfs`)"
+    does: less
+    how: "There is nothing to build again and no registry to ask. Read with the reader, as a place of its own"
+    says: "1 container has no image. It runs from a directory on this machine"
+    today: planned
+    stage: "P41"
+    fault: no-image
+    test: {at: V, open: "P41"}
+    from: "containers/all-ways 8"
+  - id: cont-56
+    name: "Provaset itself is one of the containers"
+    seen_by: "Label of our image"
+    does: goes_on
+    how: "Counted and judged like the others. Never left out in silence"
+    says: "Provaset runs here too. 2 findings are ours: take version 1.4"
+    you_can: "Update Provaset"
+    today: planned
+    stage: "P35"
+    fault: own-container
+    test: {at: U, open: "P35"}
+    from: "containers/all-ways 8"
+  # The reader on the machine
+  - id: cont-57
+    name: "A container ends while the reader reads it"
+    seen_by: "No `os-release` and no package list after a good start, or another start time at the end"
+    does: goes_on
+    how: "Left out, and taken again at the next run. An empty directory is never \"no packages\""
+    silent: "nothing is lost, the next run is in an hour"
+    today: planned
+    stage: "P41"
+    fault: ends-while-read
+    test: {at: C, open: "P41"}
+    from: "containers/host 4.3, 13.2"
+  - id: cont-58
+    name: "A container is no longer like its image"
+    seen_by: "Inode, size or time of change of the package list differ from the first container of this image"
+    does: goes_on
+    how: "Read on its own. Its findings belong to the place and not to the image"
+    says: "Changed since its start. A new start loses this"
+    you_can: "Put the change into the image"
+    today: planned
+    stage: "P41"
+    fault: changed-by-hand
+    test: {at: C, open: "P41"}
+    from: "containers/host 4.3"
+  - id: cont-59
+    name: "A file that a check needs lies on a volume or on another disk"
+    seen_by: "Mount in `mountinfo`, before the first look"
+    does: less
+    how: "Not opened. One exception: a single file that a fact names, on a local disk"
+    says: "nginx.conf lies on another disk here. It was not read"
+    today: planned
+    stage: "P41"
+    fault: setting-on-a-volume
+    test: {at: C, open: "P41"}
+    from: "containers/host 4.3, 12"
+  - id: cont-60
+    name: "The answer of the reader is too old"
+    seen_by: "Time and number of its document, start time of the machine"
+    does: less
+    how: "Older than `time.max_age`, or from before the last start of the machine: what is inside counts as not checked. Findings stay"
+    says: "What is inside of its containers was last read on 3 January"
+    you_can: "`systemctl status provaset-reader.timer`"
+    today: planned
+    stage: "P41"
+    fault: reader-old
+    test: {at: U, open: "P41"}
+    from: "containers/host 13.2"
+  - id: cont-61
+    name: "The reader is not installed"
+    seen_by: "No document"
+    does: less
+    how: "Settings and number without it. The page offers the ways that would work here"
+    says: "What is inside of 12 containers was not read. Two ways to allow it"
+    you_can: "Install the reader, or enter the registry"
+    today: part
+    note: "branch v1-containers says that they were not checked. The offer is missing"
+    stage: "P41"
+    fault: reader-missing
+    test: {at: U, open: "P41"}
+    from: "containers/host 13.2"
+  - id: cont-62
+    name: "The document of the reader is damaged, too large or from a newer version"
+    seen_by: "Strict schema, 16 MB, version"
+    does: less
+    how: "Nothing of it is used. What was known stays, with its age"
+    says: "The reader wrote something that we do not understand"
+    you_can: "Install the version that fits this console"
+    today: planned
+    stage: "P41"
+    fault: reader-damaged
+    test: {at: U, open: "P41"}
+    from: "containers 4.2"
+  - id: cont-63
+    name: "Another program stands in the place of the reader"
+    seen_by: "Its sha256 differs from the ones that the console knows"
+    does: person
+    how: "Its answers count as not checked until a person has looked"
+    says: "The program that reads the containers on nas-1 is not the one that we made"
+    you_can: "Compare and install again"
+    today: planned
+    note: "the sum comes from the machine itself, so this finds mistakes and no attacker"
+    stage: "P41"
+    fault: reader-other
+    test: {at: U, open: "P41"}
+    from: "containers 4.2"
+  - id: cont-64
+    name: "The reader is ended by its own fence"
+    seen_by: "The unit failed with a refused system call"
+    does: less
+    how: "No answer from this run. The text names the call, so that we can repair it"
+    says: "The reader was stopped by its own protection. Nothing inside was read"
+    you_can: "Send us the support file"
+    today: planned
+    stage: "P41"
+    fault: reader-fenced
+    test: {at: C, open: "P41"}
+    from: "containers 4.2"
+  - id: cont-65
+    name: "More images on one machine than the limit"
+    seen_by: "Number of images"
+    does: less
+    how: "The first 200 by number of containers, the rest is named"
+    says: "200 of 340 images were read on this machine"
+    you_can: "A higher limit for this machine"
+    today: planned
+    stage: "P41"
+    fault: many-images
+    test: {at: U, open: "P41"}
+    from: "containers/host 13.2"
+  # Registries
+  - id: cont-66
+    name: "The registry of an image was not entered"
+    seen_by: "Name of the image"
+    does: less
+    how: "Not asked. Counted beside the machines that were not checked"
+    says: "12 images come from registry.example. We have no access to it"
+    you_can: "Enter the registry"
+    today: planned
+    stage: "P26"
+    fault: registry-unknown
+    test: {at: U, open: "P26"}
+    from: "containers/images 10.6"
+  - id: cont-67
+    name: "The registry refuses the key for every name"
+    seen_by: "401 or 403 for all of them, also for one that worked yesterday"
+    does: stops
+    how: "The key rests, as after a refused login. The last readings stay, with their age"
+    says: "The registry does not accept the key any more. 40 images were not read"
+    you_can: "Enter a new key"
+    today: planned
+    note: "one name alone: cont-49"
+    stage: "P26"
+    fault: registry-refuses
+    test: {at: U, open: "P26"}
+    from: "containers/images 10.6"
+  - id: cont-68
+    name: "The pulls of the registry are used up"
+    seen_by: "429, or the number that the answer names"
+    does: waits
+    how: "Waits as told. Half of the limit is always left for the customer"
+    says: "Docker Hub allows no more until 14:20. 31 images wait"
+    you_can: "An account, or a mirror of your own"
+    today: planned
+    stage: "P26"
+    fault: registry-limit
+    test: {at: U, open: "P26"}
+    from: "containers/images 10.6"
+  - id: cont-69
+    name: "What the registry sends does not match the digest"
+    seen_by: "Own sum over the bytes, before they are read"
+    does: person
+    how: "Nothing of it is used, and no second try at once"
+    says: "The registry sent something else than the name says. Nothing of it was used"
+    you_can: "Look at the registry, or at a proxy on the way"
+    today: planned
+    stage: "P26"
+    fault: wrong-digest
+    test: {at: U, open: "P26"}
+    from: "containers/images 10.6"
+  - id: cont-70
+    name: "An image runs and is gone from its registry"
+    seen_by: "404 for a digest that was read before"
+    does: goes_on
+    how: "The last reading counts for as long as it runs. New flaws are found from it"
+    says: "It runs in 3 places and its registry has cleared it away. Last read on 2 May"
+    you_can: "Build and deliver a new one"
+    today: planned
+    stage: "P40"
+    fault: image-gone
+    test: {at: U, open: "P40"}
+    from: "containers/images 10.6"
+  - id: cont-71
+    name: "The image is not there for the processor that runs it"
+    seen_by: "List of the image"
+    does: less
+    how: "Not read. Another processor is never taken in its place"
+    says: "No image for linux/arm64 in the list. Not checked"
+    today: planned
+    stage: "P26"
+    fault: no-such-processor
+    test: {at: U, open: "P26"}
+    from: "containers/images 10.6"
+  - id: cont-72
+    name: "A layer has a form that we do not know"
+    seen_by: "Media type"
+    does: less
+    how: "The others count. What it holds is not known, and nothing is \"not affected\""
+    says: "Layer 4 of 7 was not read. What it holds is not known"
+    today: planned
+    stage: "P26"
+    fault: unknown-layer
+    test: {at: U, open: "P26"}
+    from: "containers/images 10.6"
+  - id: cont-73
+    name: "An image is larger than the limits, or made to break us"
+    seen_by: "Counter behind the reader of the archive, number of names"
+    does: less
+    how: "Stops there. Whole parts count, the package list first"
+    says: "Read 8 of 14 GB. Programs in layer 9 are not known"
+    you_can: "A higher limit for this registry"
+    today: planned
+    stage: "P26"
+    fault: image-bomb
+    test: {at: U, open: "P26"}
+    from: "containers/images 3.4, 10.6"
+  - id: cont-74
+    name: "A program belongs to no package"
+    seen_by: "Files that packages name, compared with the programs that are there"
+    does: less
+    how: "Named, the largest first. Such an image or directory is never without findings"
+    says: "The program /coredns belongs to no package. It was not checked"
+    today: "no"
+    note: "CoreDNS 1.12.1 gives \"findings: none\", exit code 0 and no warning today"
+    stage: "P36"
+    fault: program-without-package
+    test: {at: U, open: "P36"}
+    from: "containers/images 5"
+  - id: cont-75
+    name: "There are no version data for the system of an image"
+    seen_by: "`os-release`"
+    does: less
+    how: "Packages not checked, Go programs are"
+    says: "We have no data for Wolfi. 35 packages were not checked"
+    today: part
+    note: "data-06 and `incomplete` say it for a machine and an unpacked image"
+    stage: "P26"
+    fault: no-rows-for-image
+    test: {at: U, open: "P26"}
+    from: "containers/images 10.6"
+  - id: cont-76
+    name: "Two different images run under one name"
+    seen_by: "Same tag, two digests in the list of the cluster"
+    does: goes_on
+    how: "Two builds of one line. Both are read, both are named"
+    says: "Two different images run under the name api:1.4"
+    you_can: "Name the digest in the manifest"
+    today: planned
+    stage: "P28"
+    fault: tag-moved
+    test: {at: U, open: "P28"}
+    from: "containers/images 10.6"
+  - id: cont-88
+    name: "The registry wants the password at another address"
+    seen_by: "`realm` names a host that is not on the list of this registry"
+    does: refuses
+    how: "Nothing is sent. An admin can add the address, with the password asked again"
+    says: "registry.example wants our key at login.other.example. We did not send it"
+    you_can: "Ask who runs the registry"
+    today: planned
+    stage: "P26"
+    fault: foreign-realm
+    test: {at: U, open: "P26"}
+    from: "containers 4.3"
+  - id: cont-89
+    name: "A redirect leads into the own network"
+    seen_by: "Address of the target, `denied_networks`"
+    does: refuses
+    how: "Not followed. The layer counts as not read"
+    says: "The registry sent us to an address inside of your network. We did not go there"
+    you_can: "Allow it when it is your own store"
+    today: planned
+    stage: "P26"
+    fault: redirect-inside
+    test: {at: U, open: "P26"}
+    from: "containers 4.3"
+  - id: cont-90
+    name: "An image makes our reader crash"
+    seen_by: "The process that reads images ends"
+    does: less
+    how: "Only this image is lost. It is not tried again before a new version of Provaset"
+    says: "This image could not be read. It made our reader stop"
+    you_can: "Send us its digest"
+    today: planned
+    stage: "P26"
+    fault: reader-crash
+    test: {at: U, open: "P26"}
+    from: "containers 4.3"
+  # Clusters
+  - id: cont-77
+    name: "The key of a cluster can do too much"
+    seen_by: "Question about the own rights, before the first list"
+    does: refuses
+    how: "Not used and not stored. The page shows the small role"
+    says: "This key can read secrets. Please use the small role"
+    you_can: "Create the role from the file"
+    today: planned
+    stage: "P28"
+    fault: wide-role
+    test: {at: U, open: "P28"}
+    from: "containers/images 9.1, 10.6"
+  - id: cont-78
+    name: "The key sees only a part of the namespaces"
+    seen_by: "403 for the list of all, or a role inside of one namespace"
+    does: less
+    how: "What is seen is judged. \"Repaired everywhere\" is never said"
+    says: "We see 4 namespaces of a cluster that has more"
+    you_can: "A role for the whole cluster"
+    today: planned
+    stage: "P28"
+    fault: part-of-cluster
+    test: {at: U, open: "P28"}
+    from: "containers/images 10.6"
+  - id: cont-79
+    name: "A node runs a container that the cluster does not know"
+    seen_by: "Numbers of the containers on the node and in the list, without helpers"
+    does: person
+    how: "Counted and shown on both pages. Nothing is touched"
+    says: "node-7 runs one container more than Kubernetes knows"
+    you_can: "Look who started it"
+    today: planned
+    stage: "P28"
+    fault: unknown-container
+    test: {at: V, open: "P28"}
+    from: "containers/images 9.2"
+  # Names, publishers, builds
+  - id: cont-80
+    name: "Only a tag is known"
+    seen_by: "Unit file, compose file, or a cloud that names no digest"
+    does: less
+    how: "What stands behind the tag today is judged as \"perhaps\", never as good"
+    says: "Runs shop:v2. Which build of v2 is not known"
+    today: planned
+    stage: "P26"
+    fault: only-a-tag
+    test: {at: U, open: "P26"}
+    from: "containers/all-ways 4.1"
+  - id: cont-81
+    name: "The provider exchanges the base by itself"
+    seen_by: "Kind of the service (Cloud Run)"
+    does: less
+    how: "The part of the customer is judged, the base is not"
+    says: "The base is renewed by Google. We see your part only"
+    today: planned
+    stage: "P29"
+    fault: base-by-provider
+    test: {at: U, open: "P29"}
+    from: "containers/all-ways 4.1"
+  - id: cont-82
+    name: "The system of a machine is one image"
+    seen_by: "`os-release`, `bootc status`, name of the system"
+    does: goes_on
+    how: "Judged by its release or by its list of packages. The sentence about the repair names the release"
+    says: "This machine is an image. Repair it in the pipeline, not here"
+    today: "no"
+    stage: "P45"
+    fault: system-is-image
+    test: {at: V, open: "P45"}
+    from: "containers/all-ways 4.1"
+  - id: cont-83
+    name: "An extension lies over the system"
+    seen_by: "`/var/lib/extensions`, `/run/systemd/sysext`"
+    does: less
+    how: "Named. Its programs are in no list of packages"
+    says: "An extension docker-29 lies over this system. Not in the list of packages"
+    today: "no"
+    stage: "P45"
+    fault: extension
+    test: {at: V, open: "P45"}
+    from: "containers/all-ways 4.1"
+  - id: cont-84
+    name: "A product brings its containers"
+    seen_by: "Table of names and registries of makers"
+    does: goes_on
+    how: "One line for the product, its images are grouped below it"
+    says: "Only a new version of X renews these 23 containers"
+    you_can: "Ask its maker"
+    today: "no"
+    stage: "P40"
+    fault: product-containers
+    test: {at: U, open: "P40"}
+    from: "containers/all-ways 4.1"
+  - id: cont-85
+    name: "A bundle does not name its contents"
+    seen_by: "No `snap/manifest.yaml`, or an empty list in it"
+    does: less
+    how: "Name and version are known. An empty list is \"names no package\", not \"has no flaws\""
+    says: "This program does not say what it is made of"
+    today: "no"
+    stage: "P45"
+    fault: silent-bundle
+    test: {at: U, open: "P45"}
+    from: "containers/all-ways 4.1, 7"
+  # Machines
+  - id: cont-86
+    name: "Our own account can use an engine"
+    seen_by: "Groups of our own process, compared with those of the engines"
+    does: person
+    how: "Not used, at no time. A finding of this machine until the group is gone"
+    says: "Our account is in the group docker. That is too much. Please remove it"
+    you_can: "`gpasswd -d provaset docker`"
+    today: "no"
+    stage: "P37"
+    fault: account-in-docker
+    test: {at: C, open: "P37"}
+    from: "containers/all-ways 3.19, 4.1"
+  - id: cont-87
+    name: "Containers come and go on a build machine"
+    seen_by: "More than half of the containers are other ones at the end of the scan, or runners are known by name"
+    does: goes_on
+    how: "Counted with the time. They are not places, and none of them is \"gone\""
+    says: "This is a build machine: 31 containers at 02:10, 0 at 02:40"
+    today: "no"
+    stage: "P40"
+    fault: build-machine
+    test: {at: U, open: "P40"}
+    from: "containers/all-ways 3.14, 4.1"
+  - id: cont-91
+    name: "WSL or Windows containers are switched on"
+    seen_by: "Feature or list of the distributions"
+    does: less
+    how: "Named. Nothing is started to look into it"
+    says: "Containers are switched on here. They were not checked"
+    today: planned
+    stage: "P47"
+    fault: windows-containers
+    test: {at: V, open: "P47"}
+    from: "containers/host 9.7, 9.8"
+  - id: cont-92
+    name: "A guest is seen from its host and by its own login"
+    seen_by: "Hash of `/etc/machine-id`, seen in one guest only"
+    does: goes_on
+    how: "One asset with two ways. The login wins, the host adds the kernel and the settings of the start"
+    says: "Runs on pve-3"
+    today: planned
+    stage: "P43"
+    fault: guest-twice
+    test: {at: V, open: "P43"}
+    from: "containers/host 7.1"
+  - id: cont-93
+    name: "A guest moved to another host"
+    seen_by: "Same guest, another host"
+    does: goes_on
+    how: "Keeps its findings, dates and comments"
+    says: "Moved from pve-3 to pve-1"
+    today: planned
+    stage: "P43"
+    fault: guest-moved
+    test: {at: V, open: "P43"}
+    from: "containers/host 7.1"
+  - id: cont-94
+    name: "The engine answers everybody on the network"
+    seen_by: "One connection to 2375 or 2376 and a TLS greeting that brings no question for a certificate"
+    does: goes_on
+    how: "A finding of the machine. No question is sent to the engine, not even for its version"
+    says: "Anybody who reaches this port controls this machine"
+    you_can: "Close it, or certificates on both sides"
+    today: "no"
+    stage: "P37"
+    fault: engine-port-open
+    test: {at: C, open: "P37"}
+    from: "containers/host 8"
+  - id: cont-95
+    name: "A better key for a place becomes known"
+    seen_by: "Same number of the container under two keys"
+    does: goes_on
+    how: "The place keeps its history and gets the better name"
+    silent: "only the name changes, the history has the day"
+    today: "no"
+    stage: "P40"
+    fault: better-key
+    test: {at: U, open: "P40"}
+    from: "containers 2.2"
