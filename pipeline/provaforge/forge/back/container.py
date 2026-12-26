@@ -30,7 +30,7 @@ from .scanner import REPO, Scanner
 
 MARKER = "lab-marker"
 CUT = "==forge=="
-VERSION_OF = {"ssh": "ssh -V 2>&1", "smbd": "smbd -V", "samba": "samba -V", "nginx": "nginx -v 2>&1", "sshd": "sshd -V 2>&1 || ssh -V 2>&1", "miniserv": "cat /usr/libexec/webmin/version"}
+VERSION_OF = {"ssh": "%B -V 2>&1", "smbd": "%B -V", "samba": "%B -V", "nginx": "%B -v 2>&1", "sshd": "%B -V 2>&1 || ssh -V 2>&1", "miniserv": "cat /usr/libexec/webmin/version"}  # %B: the program of the kit
 SHARED = 12  # cases that share a container when they only change the text of the main file
 ROOTFS = Path("/var/lib/docker/rootfs/overlayfs")
 
@@ -90,6 +90,7 @@ class Lab:
         self.images = images or {}
         self.fixtures = {f["name"]: f for f in yaml.safe_load((REPO / "lab/fixtures/fixtures.yaml").read_text(encoding="utf-8"))["fixtures"]}
         self.count, self.lock = 0, threading.Lock()
+        self.inside: dict[str, tuple[str, str]] = {}  # image to its packages and the version of its program
         self.waited, self.patience, self.busy = 0.0, patience, False
 
     def image(self, kit: Kit) -> str:
@@ -97,6 +98,19 @@ class Lab:
 
     def has(self, kit: Kit) -> bool:
         return _run(["docker", "image", "inspect", self.image(kit)]).returncode == 0
+
+    def suits(self, kit: Kit, rows: list[dict[str, Any]], carriers: list[str]) -> bool:
+        """Whether the image has a build that the rows call affected. It is looked into once."""
+        from . import packages
+
+        image = self.image(kit)
+        if image not in self.inside:
+            script = f"{packages.LIST[kit.manager]}\necho '{CUT}'\n{_version(kit)}\n"
+            done = _run(["docker", "run", "--rm", "-i", "--network", "none", "--name", f"{self.name_prefix}-{os.getpid()}-look-{len(self.inside)}", "--entrypoint", "sh", image], stdin=script)
+            shown, _, version = done.stdout.partition(CUT)
+            found = re.search(r"[0-9]+(?:\.[0-9]+)+", version)
+            self.inside[image] = (shown, found.group(0) if found else "0")
+        return packages.affected(kit, rows, packages.names_of(kit, rows, carriers), *self.inside[image])
 
     def build(self, names: list[str]) -> None:
         """Builds the images of fixtures with lab/e2e.py, which also proves that each fixture is in its state."""
@@ -187,7 +201,7 @@ class Lab:
 
         # One call for everything: a busy machine needs most of the time to start commands. Each part runs in a shell of its
         # own, because a test command may end with "exit".
-        steps = [f"umask 022\n{base}\n{case.make}", case.look, VERSION_OF.get(kit.program, "true"), case.up]
+        steps = [f"umask 022\n{base}\n{case.make}", case.look, _version(kit), case.up]
         script = PRELUDE + "\n" + "\n".join(f"({PRELUDE if n else ''}\n{step}\n)" + (f" > /tmp/forge-made 2>&1\necho \"{CUT} $?\"\nsleep 0.5" if n == 0 else f" 2>/dev/null\necho; echo \"{CUT} $?\"") for n, step in enumerate(steps))
         done = _run(["docker", "exec", "-i", name, "sh"], stdin=script)
         parts = re.split(rf"{CUT} ([0-9]+)\n?", done.stdout)
@@ -265,6 +279,10 @@ class Lab:
             except (ValueError, KeyError):
                 raise LabError(f"eval: {done.stderr.strip()[:300]}") from None
         return out
+
+
+def _version(kit: Kit) -> str:
+    return VERSION_OF.get(kit.program, "true").replace("%B", kit.binary)
 
 
 def _clean(text: str) -> str:

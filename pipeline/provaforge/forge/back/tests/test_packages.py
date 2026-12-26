@@ -79,3 +79,11 @@ def test_every_way_is_valid_shell_and_says_when_it_is_not_the_real_thing(cve):
     done = subprocess.run(["sh", "-n"], input=script, capture_output=True, text=True, check=False)
     assert done.returncode == 0, done.stderr
     assert "package-removed" not in by_hand
+
+
+def test_an_image_without_an_affected_build_is_not_used():
+    names = ("openssh-server",)
+    assert packages.affected(kit(), ROWS, names, "openssh-server\t1:9.2p1-2+deb12u2\topenssh", "9.2")
+    assert not packages.affected(kit(), ROWS, names, "openssh-server\t1:9.2p1-2+deb12u3\topenssh", "9.2")
+    assert not packages.affected(kit(), [row("12", "1:9.2p1-2+deb12u3", package="openssh") | {"introduced": "1:9.2p1-3"}], names, "openssh-server\t1:9.2p1-2+deb12u2\topenssh", "9.2")
+    assert not packages.affected(kit(), ROWS, names, "nginx\t1.0\tnginx", "1.0")

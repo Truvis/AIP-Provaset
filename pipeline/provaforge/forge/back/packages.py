@@ -76,6 +76,21 @@ def not_fixed(kit: Kit, rows: list[dict[str, Any]], names: tuple[str, ...], show
     return None
 
 
+def affected(kit: Kit, rows: list[dict[str, Any]], names: tuple[str, ...], shown: str, version: str) -> bool:
+    """Whether the rows call the build of this image affected. Only then an attack on it says anything about the check."""
+    installed, decided = parse(shown), False
+    for name, (built, source) in installed.items():
+        for row in rows_of(kit, rows):
+            if row["package"] == (source if row["package_kind"] == "source" else name) and name in (row.get("binaries") or names):
+                decided = True
+                if compare(kit.scheme, built, row["fixed"]) < 0 and (row["introduced"] is None or compare(kit.scheme, built, row["introduced"]) >= 0):
+                    return True
+    for row in [r for r in rows if r["ecosystem"] == "product" and r["status"] == "fixed" and version != "0" and not decided]:
+        if (row["introduced"] is None or compare(kit.scheme, version, row["introduced"]) >= 0) and compare(kit.scheme, version, row["fixed"]) < 0:
+            return True
+    return False
+
+
 def still(kit: Kit, image: str) -> Kit:
     """The kit on an image where nothing runs."""
     return replace(kit, image=image, init="none", start="true", stop="true", docker=["--entrypoint", "sleep"])
