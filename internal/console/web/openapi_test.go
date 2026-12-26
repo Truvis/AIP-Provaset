@@ -184,6 +184,13 @@ func init() {
 	enum(core.Densities())
 	enum([]core.Near{core.NearExposed, core.NearUnknown})
 	enum(core.LinkTargets())
+	enum(core.LogKinds())
+	enum(core.LogLevels())
+	enum(core.LogResults())
+	enum(core.LogGroupBys())
+	enum([]core.LogChangeKind{core.LogLost, core.LogAgain, core.LogVerdict, core.LogBroken, core.LogRepair, core.LogSlower, core.LogGone, core.LogNew})
+	enum(model.WhyAnswers())
+	enum(model.WhyMarks())
 	enum(core.LinkKinds())
 	enum([]core.AnswerCase{core.AnswerNoMachine, core.AnswerNotScanned, core.AnswerAttacked, core.AnswerExposed, core.AnswerByVersion, core.AnswerUndecided, core.AnswerGaps, core.AnswerClean})
 	enum([]core.DiscoveryState{core.DiscoveryQueued, core.DiscoveryRunning, core.DiscoveryCompleted, core.DiscoveryFailed, core.DiscoveryCancelled, core.DiscoveryInterrupted})
@@ -228,7 +235,7 @@ func (s *schemas) of(t reflect.Type) any {
 		return ordered{{"type", "string"}}
 	case reflect.Bool:
 		return ordered{{"type", "boolean"}}
-	case reflect.Int, reflect.Int64, reflect.Uint8:
+	case reflect.Int, reflect.Int64, reflect.Uint8, reflect.Uint64:
 		return ordered{{"type", "integer"}}
 	case reflect.Float64:
 		return ordered{{"type", "number"}}
@@ -321,7 +328,11 @@ func describeAPI(t *testing.T, routes []Route) []byte {
 			case strings.Contains(text, "Repeat it"):
 				p = append(p, pair{"schema", ordered{{"type", "array"}, {"items", ordered{{"type", "string"}}}}}, pair{"explode", true})
 			case name == "limit":
-				p = append(p, pair{"schema", ordered{{"type", "integer"}, {"minimum", 1}, {"maximum", core.MaxPageSize}, {"default", core.DefaultPageSize}}})
+				usual := core.DefaultPageSize
+				if strings.Contains(text, "The usual number is 200") { // the lines of a log
+					usual = core.MaxLogPage
+				}
+				p = append(p, pair{"schema", ordered{{"type", "integer"}, {"minimum", 1}, {"maximum", core.MaxPageSize}, {"default", usual}}})
 			default:
 				p = append(p, pair{"schema", ordered{{"type", "string"}}})
 			}

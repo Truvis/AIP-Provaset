@@ -6266,6 +6266,979 @@ paths:
           $ref: '#/components/responses/Conflict'
         "429":
           $ref: '#/components/responses/TooMany'
+  /api/v1/logs:
+    get:
+      operationId: getLogs
+      summary: List the logs of scans, access checks, searches and content updates, the last one first, with the numbers for the filters
+      tags:
+        - logs
+      x-role: viewer
+      parameters:
+        - name: kind
+          in: query
+          description: ssh, web, access, rootfs, discovery, content. Repeat it for several. discovery is for operator
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: result
+          in: query
+          description: read, part, failed, cancelled. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: cause
+          in: query
+          description: unreachable, host_key, login, timeout, platform, no_facts, other, read_less, not_read, detection. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: level
+          in: query
+          description: steps, normal, everything. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: machine
+          in: query
+          description: the id of a machine
+          schema:
+            type: string
+        - name: owner
+          in: query
+          description: an owner of machines. An empty value means machines without one
+          schema:
+            type: string
+        - name: tag
+          in: query
+          description: a tag of machines
+          schema:
+            type: string
+        - name: detection
+          in: query
+          description: the id of a detection that failed or has no clear answer in the run
+          schema:
+            type: string
+        - name: same
+          in: query
+          description: the same line elsewhere, as /log/elsewhere gives it
+          schema:
+            type: string
+        - name: slower
+          in: query
+          description: runs that took longer than so many seconds
+          schema:
+            type: string
+        - name: days
+          in: query
+          description: runs of the last so many days
+          schema:
+            type: string
+        - name: "on"
+          in: query
+          description: the runs of one day
+          schema:
+            type: string
+        - name: problems
+          in: query
+          description: true for runs with something to look at
+          schema:
+            type: string
+        - name: last
+          in: query
+          description: true for the last run of each machine
+          schema:
+            type: string
+        - name: q
+          in: query
+          description: a part of the name. For operator also a part of a command, a path, a package or a detection in the lines
+          schema:
+            type: string
+        - name: cursor
+          in: query
+          description: the value of next of the page before. Empty for the first page
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: rows of a page, 1 to 200. The usual number is 50
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogPage'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/logs/groups:
+    get:
+      operationId: getLogsGroups
+      summary: The same in groups, the ones with the most to look at first
+      tags:
+        - logs
+      x-role: viewer
+      parameters:
+        - name: group
+          in: query
+          description: kind, detection, cause, machine
+          schema:
+            type: string
+        - name: kind
+          in: query
+          description: ssh, web, access, rootfs, discovery, content. Repeat it for several. discovery is for operator
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: result
+          in: query
+          description: read, part, failed, cancelled. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: cause
+          in: query
+          description: unreachable, host_key, login, timeout, platform, no_facts, other, read_less, not_read, detection. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: level
+          in: query
+          description: steps, normal, everything. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: machine
+          in: query
+          description: the id of a machine
+          schema:
+            type: string
+        - name: owner
+          in: query
+          description: an owner of machines. An empty value means machines without one
+          schema:
+            type: string
+        - name: tag
+          in: query
+          description: a tag of machines
+          schema:
+            type: string
+        - name: detection
+          in: query
+          description: the id of a detection that failed or has no clear answer in the run
+          schema:
+            type: string
+        - name: same
+          in: query
+          description: the same line elsewhere, as /log/elsewhere gives it
+          schema:
+            type: string
+        - name: slower
+          in: query
+          description: runs that took longer than so many seconds
+          schema:
+            type: string
+        - name: days
+          in: query
+          description: runs of the last so many days
+          schema:
+            type: string
+        - name: "on"
+          in: query
+          description: the runs of one day
+          schema:
+            type: string
+        - name: problems
+          in: query
+          description: true for runs with something to look at
+          schema:
+            type: string
+        - name: last
+          in: query
+          description: true for the last run of each machine
+          schema:
+            type: string
+        - name: q
+          in: query
+          description: a part of the name. For operator also a part of a command, a path, a package or a detection in the lines
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogGroups'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/logs/settings:
+    get:
+      operationId: getLogsSettings
+      summary: The usual level, the machines that write everything down, and how long logs are kept
+      tags:
+        - logs
+      x-role: operator
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogSettings'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+    post:
+      operationId: postLogsSettings
+      summary: 'Set the usual level: normal or steps'
+      tags:
+        - logs
+      x-role: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LogLevelBody'
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogSettings'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/logs/{id}:
+    get:
+      operationId: getLogsId
+      summary: One log by its own id, also that of a search or of a content update
+      tags:
+        - logs
+      x-role: viewer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: lines
+          in: query
+          description: all for every line. Without it the steps come, and what went wrong with what stands behind it
+          schema:
+            type: string
+        - name: detection
+          in: query
+          description: the lines about one detection, and those of the facts that it wanted
+          schema:
+            type: string
+        - name: part
+          in: query
+          description: the name of a fact, or its beginning such as kv
+          schema:
+            type: string
+        - name: stage
+          in: query
+          description: connect, login, read, ask, decide, store
+          schema:
+            type: string
+        - name: q
+          in: query
+          description: a part of a line, of what the role may see
+          schema:
+            type: string
+        - name: after
+          in: query
+          description: the number of the last line that the caller has
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: 1 to 200 lines. The usual number is 200
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 200
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MachineLog'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/scans/{id}/targets/{n}/log:
+    get:
+      operationId: getScansIdTargetsNLog
+      summary: The log of one machine in a scan. While it runs, ask again with after and the last number. Asking does not keep a session alive. Commands and paths are for operator, rows and conditions for reviewer too
+      tags:
+        - scans
+      x-role: viewer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: "n"
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: lines
+          in: query
+          description: all for every line. Without it the steps come, and what went wrong with what stands behind it
+          schema:
+            type: string
+        - name: detection
+          in: query
+          description: the lines about one detection, and those of the facts that it wanted
+          schema:
+            type: string
+        - name: part
+          in: query
+          description: the name of a fact, or its beginning such as kv
+          schema:
+            type: string
+        - name: stage
+          in: query
+          description: connect, login, read, ask, decide, store
+          schema:
+            type: string
+        - name: q
+          in: query
+          description: a part of a line, of what the role may see
+          schema:
+            type: string
+        - name: after
+          in: query
+          description: the number of the last line that the caller has
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: 1 to 200 lines. The usual number is 200
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 200
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MachineLog'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/scans/{id}/targets/{n}/log/elsewhere:
+    get:
+      operationId: getScansIdTargetsNLogElsewhere
+      summary: The machines whose last run has the same problem
+      tags:
+        - scans
+      x-role: viewer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: "n"
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: line
+          in: query
+          description: the number of a line with a problem
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogElsewhere'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/scans/{id}/targets/{n}/log/compare:
+    get:
+      operationId: getScansIdTargetsNLogCompare
+      summary: What is different from the last good run before it
+      tags:
+        - scans
+      x-role: viewer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: "n"
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogComparison'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/scans/{id}/targets/{n}/log/file:
+    get:
+      operationId: getScansIdTargetsNLogFile
+      summary: The whole log, one JSON object in each line. The audit log keeps who took it
+      tags:
+        - scans
+      x-role: operator
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: "n"
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/x-ndjson:
+              schema:
+                type: string
+                contentMediaType: application/x-ndjson
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/scans/{id}/targets/{n}/facts:
+    get:
+      operationId: getScansIdTargetsNFacts
+      summary: What was read on the machine, one group at a time
+      tags:
+        - scans
+      x-role: operator
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: "n"
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: group
+          in: query
+          description: one of groups in the answer. Without it the first one
+          schema:
+            type: string
+        - name: cursor
+          in: query
+          description: the value of next of the page before. Empty for the first page
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: rows of a page, 1 to 200. The usual number is 50
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunFacts'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/scans/{id}/targets/{n}/facts/file:
+    get:
+      operationId: getScansIdTargetsNFactsFile
+      summary: The whole facts document as provaset facts writes it, without the name of the machine. The audit log keeps who took it
+      tags:
+        - scans
+      x-role: admin
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: "n"
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: string
+                contentMediaType: application/json
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/scans/{id}/targets/{n}/bundle:
+    get:
+      operationId: getScansIdTargetsNBundle
+      summary: What a support bundle would hold, with the whole text of each file and the table of the names. Nothing leaves the console
+      tags:
+        - scans
+      x-role: operator
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: "n"
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: cve
+          in: query
+          description: a CVE to explain in it. Repeat it for several, at most 20
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: facts
+          in: query
+          description: true to put the facts in
+          schema:
+            type: string
+        - name: real_names
+          in: query
+          description: true to leave the names as they are, for admin
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupportBundle'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+    post:
+      operationId: postScansIdTargetsNBundle
+      summary: The support bundle as a ZIP file. The audit log keeps who took it and its SHA-256
+      tags:
+        - scans
+      x-role: operator
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: "n"
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BundleBody'
+      responses:
+        "200":
+          description: Done
+          content:
+            application/zip:
+              schema:
+                type: string
+                contentMediaType: application/zip
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/machines/{id}/why:
+    get:
+      operationId: getMachinesIdWhy
+      summary: Why a machine does not have a CVE, or that it has it. Five of the ten answers say that nobody knows
+      tags:
+        - machines
+      x-role: viewer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: cve
+          in: query
+          description: a CVE, or the id of a detection
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MachineWhy'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/machines/{id}/log-level:
+    post:
+      operationId: postMachinesIdLogLevel
+      summary: Write everything down in the next scans of a machine, for at most 24 hours. 0 ends it
+      tags:
+        - machines
+      x-role: operator
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EverythingBody'
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogWatch'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/why:
+    get:
+      operationId: getWhy
+      summary: The same for every enabled machine, those that have it first and then those of which nobody knows
+      tags:
+        - why
+      x-role: viewer
+      parameters:
+        - name: cve
+          in: query
+          description: a CVE, or the id of a detection
+          schema:
+            type: string
+        - name: answer
+          in: query
+          description: not_installed, repaired, not_affected, no_statement, no_data, not_compared, not_run, not_read, has_it, other_entry
+          schema:
+            type: string
+        - name: mark
+          in: query
+          description: has, not_known, see_there, has_not
+          schema:
+            type: string
+        - name: owner
+          in: query
+          description: an owner of machines. An empty value means machines without one
+          schema:
+            type: string
+        - name: tag
+          in: query
+          description: a tag of machines
+          schema:
+            type: string
+        - name: q
+          in: query
+          description: a part of the name of a machine
+          schema:
+            type: string
+        - name: cursor
+          in: query
+          description: the value of next of the page before. Empty for the first page
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: rows of a page, 1 to 200. The usual number is 50
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WhyOverview'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/detections/{id}/runs:
+    get:
+      operationId: getDetectionsIdRuns
+      summary: What a detection said about every enabled machine, and what it could not read
+      tags:
+        - detections
+      x-role: viewer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: answer
+          in: query
+          description: not_installed, repaired, not_affected, no_statement, no_data, not_compared, not_run, not_read, has_it, other_entry
+          schema:
+            type: string
+        - name: mark
+          in: query
+          description: has, not_known, see_there, has_not
+          schema:
+            type: string
+        - name: owner
+          in: query
+          description: an owner of machines. An empty value means machines without one
+          schema:
+            type: string
+        - name: tag
+          in: query
+          description: a tag of machines
+          schema:
+            type: string
+        - name: q
+          in: query
+          description: a part of the name of a machine
+          schema:
+            type: string
+        - name: cursor
+          in: query
+          description: the value of next of the page before. Empty for the first page
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: rows of a page, 1 to 200. The usual number is 50
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WhyOverview'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/console-log:
+    get:
+      operationId: getConsoleLog
+      summary: The last 2,000 lines of the console itself since it was started
+      tags:
+        - console-log
+      x-role: admin
+      parameters:
+        - name: after
+          in: query
+          description: the number of the last line that the caller has
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsoleLog'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
 components:
   securitySchemes:
     token:
@@ -6864,6 +7837,30 @@ components:
           type: string
         team_id:
           type: string
+    AttackState:
+      type: object
+      required:
+        - answer
+        - cisa
+        - threat_report
+        - assessed
+        - ransomware
+        - traces_first
+      properties:
+        answer:
+          type: string
+        cisa:
+          type: boolean
+        threat_report:
+          type: boolean
+        assessed:
+          type: boolean
+        ransomware:
+          type: boolean
+        traces_first:
+          type: boolean
+        since:
+          type: string
     AttackedFlaw:
       type: object
       required:
@@ -6875,6 +7872,7 @@ components:
         - undecided
         - owners
         - no_owner
+        - attacks
         - reports
       properties:
         detection_id:
@@ -6897,6 +7895,8 @@ components:
             $ref: '#/components/schemas/OwnerCount'
         no_owner:
           type: integer
+        attacks:
+          $ref: '#/components/schemas/AttackState'
         since:
           type: string
         ransomware:
@@ -6922,6 +7922,8 @@ components:
         - findings
         - machines
         - unassigned
+        - sentence
+        - ransomware
       properties:
         flaws:
           type: array
@@ -6935,6 +7937,12 @@ components:
           type: integer
         unassigned:
           type: integer
+        sentence:
+          type: string
+        ransomware:
+          type: integer
+        missing:
+          type: string
     BasketBody:
       type: object
       required:
@@ -7200,6 +8208,33 @@ components:
             - not_checked
         before:
           type: boolean
+    BundleBody:
+      type: object
+      properties:
+        cves:
+          type: array
+          items:
+            type: string
+        facts:
+          type: boolean
+        real_names:
+          type: boolean
+    BundleFile:
+      type: object
+      required:
+        - name
+        - bytes
+        - sha256
+        - text
+      properties:
+        name:
+          type: string
+        bytes:
+          type: integer
+        sha256:
+          type: string
+        text:
+          type: string
     BundleInfo:
       type: object
       required:
@@ -7249,6 +8284,16 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/SkippedLine'
+    BundleName:
+      type: object
+      required:
+        - shown
+        - real
+      properties:
+        shown:
+          type: string
+        real:
+          type: string
     Cadence:
       type: object
       required:
@@ -7408,6 +8453,16 @@ components:
           type: string
         "on":
           type: boolean
+    Command:
+      type: object
+      required:
+        - about
+        - text
+      properties:
+        about:
+          type: string
+        text:
+          type: string
     Comment:
       type: object
       required:
@@ -7513,6 +8568,47 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Quote'
+    ConsoleLine:
+      type: object
+      required:
+        - "n"
+        - at
+        - level
+        - text
+        - values
+      properties:
+        "n":
+          type: integer
+        at:
+          type: string
+          format: date-time
+        level:
+          type: string
+        text:
+          type: string
+        values:
+          type: array
+          items:
+            $ref: '#/components/schemas/FactRow'
+    ConsoleLog:
+      type: object
+      required:
+        - lines
+        - last
+        - since
+        - left
+      properties:
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConsoleLine'
+        last:
+          type: integer
+        since:
+          type: string
+          format: date-time
+        left:
+          type: integer
     ContentBlock:
       type: object
       required:
@@ -8484,6 +9580,13 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/FieldError'
+    EverythingBody:
+      type: object
+      required:
+        - hours
+      properties:
+        hours:
+          type: integer
     Exception:
       type: object
       required:
@@ -8723,6 +9826,19 @@ components:
           type: string
         expires_at:
           type: string
+    FactGroup:
+      type: object
+      required:
+        - key
+        - name
+        - "n"
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+        "n":
+          type: integer
     FactRequest:
       type: object
       required:
@@ -8742,6 +9858,16 @@ components:
           type: array
           items:
             type: string
+    FactRow:
+      type: object
+      required:
+        - name
+        - value
+      properties:
+        name:
+          type: string
+        value:
+          type: string
     FactValue:
       type: object
       required:
@@ -9043,7 +10169,9 @@ components:
         - priority
         - tier
         - reviewed
+        - used_in_attacks
         - kev
+        - attacks
         - origin
         - fix
         - first_seen_at
@@ -9115,8 +10243,12 @@ components:
           type: string
         reviewed:
           type: boolean
+        used_in_attacks:
+          type: boolean
         kev:
           type: boolean
+        attacks:
+          $ref: '#/components/schemas/AttackState'
         origin:
           type: string
           enum:
@@ -9867,6 +10999,7 @@ components:
             - asked
             - answered
             - cancelled
+            - attacks
         "on":
           $ref: '#/components/schemas/On'
         name:
@@ -10282,6 +11415,426 @@ components:
           type: integer
         process:
           type: string
+    LogChange:
+      type: object
+      required:
+        - kind
+        - name
+        - text
+      properties:
+        kind:
+          type: string
+          enum:
+            - lost
+            - again
+            - verdict
+            - broken
+            - repair
+            - slower
+            - gone
+            - new
+        name:
+          type: string
+        text:
+          type: string
+        was:
+          type: string
+        now:
+          type: string
+        "n":
+          type: integer
+    LogComparison:
+      type: object
+      required:
+        - run
+        - changes
+      properties:
+        run:
+          $ref: '#/components/schemas/RunLog'
+        before:
+          anyOf:
+            - $ref: '#/components/schemas/RunLog'
+            - type: "null"
+        changes:
+          type: array
+          items:
+            $ref: '#/components/schemas/LogChange'
+    LogCure:
+      type: object
+      required:
+        - commands
+      properties:
+        text:
+          type: string
+        how:
+          type: string
+        commands:
+          type: array
+          items:
+            $ref: '#/components/schemas/Command'
+        path:
+          type: string
+    LogDetection:
+      type: object
+      required:
+        - id
+        - runs
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        runs:
+          type: integer
+    LogElsewhere:
+      type: object
+      required:
+        - same
+        - text
+        - machines
+        - first
+        - query
+      properties:
+        same:
+          type: string
+        text:
+          type: string
+        machines:
+          type: integer
+        first:
+          type: array
+          items:
+            $ref: '#/components/schemas/RunLog'
+        query:
+          type: string
+    LogFact:
+      type: object
+      required:
+        - key
+        - name
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+    LogGroup:
+      type: object
+      required:
+        - key
+        - title
+        - runs
+        - problems
+        - slowest_ms
+        - first
+        - query
+      properties:
+        key:
+          type: string
+        title:
+          type: string
+        next:
+          type: string
+        runs:
+          type: integer
+        problems:
+          type: integer
+        slowest_ms:
+          type: integer
+        first:
+          type: array
+          items:
+            $ref: '#/components/schemas/RunLog'
+        query:
+          type: string
+    LogGroups:
+      type: object
+      required:
+        - by
+        - groups
+        - total
+        - problems
+      properties:
+        by:
+          type: string
+          enum:
+            - kind
+            - detection
+            - cause
+            - machine
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/LogGroup'
+        total:
+          type: integer
+        problems:
+          type: integer
+    LogLevelBody:
+      type: object
+      required:
+        - level
+      properties:
+        level:
+          type: string
+          enum:
+            - steps
+            - normal
+            - everything
+    LogLine:
+      type: object
+      required:
+        - "n"
+        - t
+        - ev
+        - text
+      properties:
+        "n":
+          type: integer
+        t:
+          type: integer
+        st:
+          type: string
+        ev:
+          type: string
+        res:
+          type: string
+        why:
+          type: string
+        msg:
+          type: string
+        ms:
+          type: integer
+        us:
+          type: integer
+        addr:
+          type: string
+        type:
+          type: string
+        fp:
+          type: string
+        state:
+          type: string
+        key:
+          type: string
+        server:
+          type: string
+        fact:
+          type: string
+        argv:
+          type: array
+          items:
+            type: string
+        more:
+          type: integer
+        path:
+          type: string
+        exit:
+          type: integer
+        out:
+          type: integer
+        err:
+          type: integer
+        count:
+          type: integer
+        cmds:
+          type: integer
+        rest:
+          type: integer
+        missing:
+          type: array
+          items:
+            type: string
+        asked:
+          type: array
+          items:
+            type: string
+        asked_n:
+          type: integer
+        idle:
+          type: boolean
+        was:
+          type: string
+        since:
+          type: string
+        det:
+          type: string
+        row:
+          type: string
+        pkg:
+          type: string
+        have:
+          type: string
+        op:
+          type: string
+        fixed:
+          type: string
+        from:
+          type: string
+        id:
+          type: string
+        reads:
+          type: array
+          items:
+            type: string
+        basis:
+          type: string
+        cost:
+          type: integer
+        failed:
+          type: integer
+        no_probe:
+          type: integer
+        pkgs:
+          type: integer
+        compared:
+          type: integer
+        affected:
+          type: integer
+        undetermined:
+          type: integer
+        not_affected:
+          type: integer
+        no_row:
+          type: integer
+        not_compared:
+          type: array
+          items:
+            type: string
+        method:
+          type: string
+        status:
+          type: integer
+        tls:
+          type: string
+        headers:
+          type: array
+          items:
+            type: string
+        opened:
+          type: integer
+        closed:
+          type: integer
+        changed:
+          type: integer
+        lines:
+          type: integer
+        problem:
+          type: boolean
+        part:
+          type: string
+        text:
+          type: string
+        code:
+          type: string
+        under:
+          type: integer
+        cure:
+          anyOf:
+            - $ref: '#/components/schemas/LogCure'
+            - type: "null"
+    LogPage:
+      type: object
+      required:
+        - items
+        - total
+        - problems
+        - kinds
+        - results
+        - causes
+        - detections
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/RunLog'
+        next:
+          type: string
+        total:
+          type: integer
+        problems:
+          type: integer
+        kinds:
+          type: object
+          additionalProperties:
+            type: integer
+        results:
+          type: object
+          additionalProperties:
+            type: integer
+        causes:
+          type: object
+          additionalProperties:
+            type: integer
+        detections:
+          type: array
+          items:
+            $ref: '#/components/schemas/LogDetection'
+        searched:
+          type: integer
+    LogSettings:
+      type: object
+      required:
+        - level
+        - machines
+        - detail_days
+        - everything_days
+        - step_days
+        - fact_days
+      properties:
+        level:
+          type: string
+          enum:
+            - steps
+            - normal
+            - everything
+        machines:
+          type: array
+          items:
+            $ref: '#/components/schemas/LogWatch'
+        detail_days:
+          type: integer
+        everything_days:
+          type: integer
+        step_days:
+          type: integer
+        fact_days:
+          type: integer
+    LogStage:
+      type: object
+      required:
+        - stage
+        - title
+        - state
+        - ms
+        - problems
+        - parts
+      properties:
+        stage:
+          type: string
+        title:
+          type: string
+        state:
+          type: string
+        ms:
+          type: integer
+        problems:
+          type: integer
+        parts:
+          type: integer
+    LogWatch:
+      type: object
+      required:
+        - machine
+        - until
+        - by
+      properties:
+        machine:
+          $ref: '#/components/schemas/MachineRef'
+        until:
+          type: string
+          format: date-time
+        by:
+          $ref: '#/components/schemas/Actor'
     LogoBody:
       type: object
       required:
@@ -10483,6 +12036,49 @@ components:
             $ref: '#/components/schemas/Machine'
         next:
           type: string
+    MachineLog:
+      type: object
+      required:
+        - run
+        - answer
+        - lines
+        - last
+        - more
+        - running
+        - parts
+        - detections
+        - commands
+        - download
+      properties:
+        run:
+          $ref: '#/components/schemas/RunLog'
+        answer:
+          type: string
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/LogLine'
+        last:
+          type: integer
+        more:
+          type: boolean
+        running:
+          type: boolean
+        parts:
+          type: array
+          items:
+            $ref: '#/components/schemas/LogFact'
+        detections:
+          type: array
+          items:
+            type: string
+        commands:
+          type: boolean
+        download:
+          type: boolean
+        everything:
+          type: string
+          format: date-time
     MachineRef:
       type: object
       required:
@@ -10493,6 +12089,149 @@ components:
           type: string
         name:
           type: string
+    MachineWhy:
+      type: object
+      required:
+        - id
+        - answer
+        - mark
+        - title
+        - sentence
+        - machine
+        - position
+        - content_version
+        - scan_content
+      properties:
+        id:
+          type: string
+        answer:
+          type: string
+          enum:
+            - not_installed
+            - repaired
+            - not_affected
+            - no_statement
+            - no_data
+            - not_compared
+            - not_run
+            - not_read
+            - has_it
+            - other_entry
+        mark:
+          type: string
+          enum:
+            - has
+            - not_known
+            - see_there
+            - has_not
+        title:
+          type: string
+        sentence:
+          type: string
+        system:
+          type: string
+        packages:
+          type: array
+          items:
+            type: string
+        package:
+          type: string
+        installed:
+          type: string
+        op:
+          type: string
+        fixed:
+          type: string
+        from:
+          type: string
+        verdict:
+          type: string
+          enum:
+            - exposed
+            - exposed_by_version
+            - potential
+            - affected_exposure_unknown
+            - affected_not_exposed
+            - version_unknown
+            - not_affected
+            - not_applicable
+        basis:
+          type: string
+        detection:
+          type: string
+        through:
+          type: string
+        source:
+          $ref: '#/components/schemas/RowSource'
+        feed_time:
+          type: string
+          format: date-time
+        others:
+          type: array
+          items:
+            type: string
+        reason:
+          type: string
+        missing:
+          type: array
+          items:
+            type: string
+        steps:
+          type: array
+          items:
+            $ref: '#/components/schemas/TraceEvent'
+        machine:
+          $ref: '#/components/schemas/MachineRef'
+        owner:
+          type: string
+        os:
+          type: string
+        scan_id:
+          type: string
+        position:
+          type: integer
+        read_at:
+          type: string
+          format: date-time
+        content_version:
+          type: integer
+        scan_content:
+          type: integer
+        finding_id:
+          type: string
+        status:
+          type: string
+          enum:
+            - open
+            - accepted
+            - false_alarm
+            - resolved
+            - retired
+        closed_at:
+          type: string
+          format: date-time
+        exception_id:
+          type: string
+        exception_until:
+          type: string
+          format: date-time
+        since:
+          type: string
+          format: date-time
+        last_error:
+          type: string
+        error_kind:
+          type: string
+          enum:
+            - unreachable
+            - host_key
+            - login
+            - timeout
+            - platform
+            - no_facts
+            - other
+        fault:
+          type: boolean
     MachinesBody:
       type: object
       properties:
@@ -12458,6 +14197,127 @@ components:
         read_at:
           type: string
           format: date-time
+    RunFacts:
+      type: object
+      required:
+        - sha256
+        - bytes
+        - groups
+        - group
+        - items
+      properties:
+        sha256:
+          type: string
+        bytes:
+          type: integer
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/FactGroup'
+        group:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/FactRow'
+        next:
+          type: string
+    RunLog:
+      type: object
+      required:
+        - id
+        - kind
+        - position
+        - name
+        - level
+        - result
+        - what
+        - problems
+        - unclear
+        - lines
+        - stages
+        - engine
+        - content_version
+        - started_at
+        - took_ms
+        - detail
+        - facts
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+          enum:
+            - ssh
+            - web
+            - access
+            - rootfs
+            - discovery
+            - content
+        scan_id:
+          type: string
+        position:
+          type: integer
+        machine:
+          $ref: '#/components/schemas/MachineRef'
+        name:
+          type: string
+        object_id:
+          type: string
+        owner:
+          type: string
+        system:
+          type: string
+        level:
+          type: string
+          enum:
+            - steps
+            - normal
+            - everything
+        result:
+          type: string
+          enum:
+            - read
+            - part
+            - failed
+            - cancelled
+        cause:
+          type: string
+        what:
+          type: string
+        problems:
+          type: integer
+        unclear:
+          type: integer
+        lines:
+          type: integer
+        dropped:
+          type: integer
+        stages:
+          type: array
+          items:
+            $ref: '#/components/schemas/LogStage'
+        engine:
+          type: string
+        content_version:
+          type: integer
+        started_at:
+          type: string
+          format: date-time
+        took_ms:
+          type: integer
+        detail:
+          type: boolean
+        detail_until:
+          type: string
+          format: date-time
+        steps_until:
+          type: string
+          format: date-time
+        facts:
+          type: boolean
+        running:
+          type: boolean
     RunningCheck:
       type: object
       required:
@@ -12603,6 +14463,12 @@ components:
           format: date-time
         ended_by:
           $ref: '#/components/schemas/Actor'
+        log_level:
+          type: string
+          enum:
+            - steps
+            - normal
+            - everything
         has_report:
           type: boolean
     ScanBody:
@@ -12627,6 +14493,12 @@ components:
           type: string
         strict:
           type: boolean
+        log_level:
+          type: string
+          enum:
+            - steps
+            - normal
+            - everything
     ScanChanges:
       type: object
       required:
@@ -13225,6 +15097,31 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Block'
+    SupportBundle:
+      type: object
+      required:
+        - run
+        - files
+        - names
+        - bytes
+        - never
+      properties:
+        run:
+          $ref: '#/components/schemas/RunLog'
+        files:
+          type: array
+          items:
+            $ref: '#/components/schemas/BundleFile'
+        names:
+          type: array
+          items:
+            $ref: '#/components/schemas/BundleName'
+        bytes:
+          type: integer
+        never:
+          type: array
+          items:
+            type: string
     SystemCount:
       type: object
       required:
@@ -14066,6 +15963,143 @@ components:
           type: integer
         minute:
           type: integer
+    TraceEvent:
+      type: object
+      required:
+        - "n"
+        - t
+        - ev
+      properties:
+        "n":
+          type: integer
+        t:
+          type: integer
+        st:
+          type: string
+        ev:
+          type: string
+        res:
+          type: string
+        why:
+          type: string
+        msg:
+          type: string
+        ms:
+          type: integer
+        us:
+          type: integer
+        addr:
+          type: string
+        type:
+          type: string
+        fp:
+          type: string
+        state:
+          type: string
+        key:
+          type: string
+        server:
+          type: string
+        fact:
+          type: string
+        argv:
+          type: array
+          items:
+            type: string
+        more:
+          type: integer
+        path:
+          type: string
+        exit:
+          type: integer
+        out:
+          type: integer
+        err:
+          type: integer
+        count:
+          type: integer
+        cmds:
+          type: integer
+        rest:
+          type: integer
+        missing:
+          type: array
+          items:
+            type: string
+        asked:
+          type: array
+          items:
+            type: string
+        asked_n:
+          type: integer
+        idle:
+          type: boolean
+        was:
+          type: string
+        since:
+          type: string
+        det:
+          type: string
+        row:
+          type: string
+        pkg:
+          type: string
+        have:
+          type: string
+        op:
+          type: string
+        fixed:
+          type: string
+        from:
+          type: string
+        id:
+          type: string
+        reads:
+          type: array
+          items:
+            type: string
+        basis:
+          type: string
+        cost:
+          type: integer
+        failed:
+          type: integer
+        no_probe:
+          type: integer
+        pkgs:
+          type: integer
+        compared:
+          type: integer
+        affected:
+          type: integer
+        undetermined:
+          type: integer
+        not_affected:
+          type: integer
+        no_row:
+          type: integer
+        not_compared:
+          type: array
+          items:
+            type: string
+        method:
+          type: string
+        status:
+          type: integer
+        tls:
+          type: string
+        headers:
+          type: array
+          items:
+            type: string
+        opened:
+          type: integer
+        closed:
+          type: integer
+        changed:
+          type: integer
+        lines:
+          type: integer
     TrendAnswer:
       type: object
       required:
@@ -14315,6 +16349,70 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Watch'
+        next:
+          type: string
+    WhyGroup:
+      type: object
+      required:
+        - answer
+        - mark
+        - title
+        - machines
+      properties:
+        answer:
+          type: string
+          enum:
+            - not_installed
+            - repaired
+            - not_affected
+            - no_statement
+            - no_data
+            - not_compared
+            - not_run
+            - not_read
+            - has_it
+            - other_entry
+        mark:
+          type: string
+          enum:
+            - has
+            - not_known
+            - see_there
+            - has_not
+        title:
+          type: string
+        machines:
+          type: integer
+    WhyOverview:
+      type: object
+      required:
+        - id
+        - content_version
+        - machines
+        - marks
+        - groups
+        - items
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        content_version:
+          type: integer
+        machines:
+          type: integer
+        marks:
+          type: object
+          additionalProperties:
+            type: integer
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/WhyGroup'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/MachineWhy'
         next:
           type: string
     Work:
