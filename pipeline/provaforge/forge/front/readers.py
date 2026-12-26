@@ -191,18 +191,32 @@ class Handoff:
 
     The answer is checked by schema when it is fetched. A wrong one is named and
     left where it is, so that it can be put right.
+
+    With apart each reader gets a directory of its own with one folder for each
+    flaw, and the questions of a third reading get another one:
+
+        a/<CVE>/reading-a    b/<CVE>/reading-b    third/<CVE>/question-q01
+
+    Whoever may open one of them does not find the answer of the other reader
+    next to it. The work directory of the flaw is in none of them.
     """
 
     way = "handoff"
 
-    def __init__(self, directory: Path) -> None:
-        self.directory = Path(directory)
+    def __init__(self, directory: Path, *, apart: bool = False) -> None:
+        self.directory, self.apart = Path(directory), apart
 
     def ask(self, asked: list[Packet]) -> list[Answer]:
         return [self._one(packet) for packet in asked]
 
+    def home(self, packet: Packet) -> Path:
+        """The directory in which the folder of a packet stands."""
+        if not self.apart:
+            return self.directory
+        return self.directory / (packet.label if packet.kind == "reading" else "third") / packet.cve
+
     def folder(self, packet: Packet) -> Path:
-        return self.directory / f"{packet.kind}-{packet.label}"
+        return self.home(packet) / f"{packet.kind}-{packet.label}"
 
     def _one(self, packet: Packet) -> Answer:
         folder = self.folder(packet)
@@ -212,11 +226,11 @@ class Handoff:
             for name in ("answer.json", "model.txt"):
                 if (folder / name).is_file():
                     (folder / name).replace(folder / f"old-{name}")
-        packets.write_handoff(packet, self.directory)
+        packets.write_handoff(packet, self.home(packet))
         if not (folder / "answer.json").is_file():
             return Answer("waiting", detail=f"no answer in {folder}")
         try:
-            output, model = packets.read_handoff(packet, self.directory)
+            output, model = packets.read_handoff(packet, self.home(packet))
         except (PipelineError, ValueError, OSError) as exc:
             return Answer("schema_failed", detail=str(exc)[:500])
         return checked(packet, Answer("ok", output, model))
@@ -259,8 +273,8 @@ def record(directory: Path, packet: Packet, answer: Answer, way: str) -> None:
     })
 
 
-def make(way: str, directory: Path | None, *, refusal_fallback: bool = True) -> Any:
-    """A reader by its name. handoff and replay need a directory, batch one for the ids of its batches."""
+def make(way: str, directory: Path | None, *, refusal_fallback: bool = True, apart: bool = False) -> Any:
+    """A reader by its name. handoff and replay need a directory, batch one for the ids of its batches. apart is for handoff."""
     if way == "api":
         return Api(refusal_fallback=refusal_fallback)
     if way not in WAYS:
@@ -269,4 +283,4 @@ def make(way: str, directory: Path | None, *, refusal_fallback: bool = True) -> 
         raise ReaderError(f"the way {way} needs a directory")
     if way == "batch":
         return Batch(directory, alone=lambda: Api(refusal_fallback=refusal_fallback))
-    return Handoff(directory) if way == "handoff" else Replay(directory)
+    return Handoff(directory, apart=apart) if way == "handoff" else Replay(directory)

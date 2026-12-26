@@ -186,6 +186,20 @@ def test_an_answer_without_a_name_is_none(packet, tmp_path):
     assert way.ask([packet])[0].status == "schema_failed"
 
 
+def test_readers_apart_find_nothing_of_each_other(tmp_path):
+    way = readers.Handoff(tmp_path, apart=True)
+    asked = [packets.reading(CVE, squid_pages(), label) for label in ("a", "b")] + [packets.question(CVE, squid_pages(), "q01", "What holds without the line?")]
+    assert [a.status for a in way.ask(asked)] == ["waiting"] * 3
+    homes = [tmp_path / "a" / CVE / "reading-a", tmp_path / "b" / CVE / "reading-b", tmp_path / "third" / CVE / "question-q01"]
+    assert [way.folder(p) for p in asked] == homes and all((home / "documents.md").is_file() for home in homes)
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["a", "b", "third"] and [p.name for p in (tmp_path / "a" / CVE).iterdir()] == ["reading-a"]
+    # Nothing in a folder says where the others are.
+    for home in homes:
+        assert not any(str(tmp_path) in file.read_text(encoding="utf-8") for file in home.iterdir())
+    answer_in(homes[0], example("reading"))
+    assert [a.status for a in way.ask(asked)] == ["ok", "waiting", "waiting"]
+
+
 # --- replay
 
 

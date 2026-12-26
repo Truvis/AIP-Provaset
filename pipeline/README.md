@@ -311,7 +311,7 @@ python -m provaforge.forge queue                            # every flaw with it
 
 | `--way` | Who reads | Needs |
 | --- | --- | --- |
-| `handoff` (default) | Somebody in a session. Each question is a folder with rules, text, task and form, and `answer.json` is checked against the form | nothing |
+| `handoff` (default) | Somebody in a session. Each question is a folder with rules, text, task and form, and `answer.json` is checked against the form. With `--dir DIR --apart` each reader has a directory of its own (`a`, `b`, `third`), so that none finds the answer of another | nothing |
 | `api` | The provider, one streamed request after the other | a credential, as for `extract`. Billed |
 | `batch` | The provider, all questions of a run as one batch at half the price. The first run sends it, a later one fetches it | the same |
 | `replay` | Nobody. Stored answers, found by a hash of the question. `--record DIR` stores them | `--dir` |

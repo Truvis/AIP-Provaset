@@ -285,6 +285,9 @@ def test_the_commands(work, capsys, monkeypatch):
     monkeypatch.delenv("PROVASET_BIN", raising=False)
     at = ["--work", str(work)]
     assert main(["read", *at, "--id", CVE]) == cli.WAITING
+    assert main(["read", *at, "--id", CVE, "--apart"]) == 2, "readers apart need a directory outside of the work directory"
+    assert main(["read", *at, "--id", CVE, "--apart", "--dir", str(work / "trial")]) == cli.WAITING
+    assert (work / "trial" / "b" / CVE / "reading-b" / "task.md").is_file()
     folder = chain.forge_dir(work, CVE)
     for label, output in zip("ab", both_readings(work)):
         answer(folder.packets / f"reading-{label}", output)

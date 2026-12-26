@@ -233,7 +233,7 @@ Designed after the documentation of 2026-12, checked against the SDK's own schem
 | Limits | The SDK repeats rate limits and overload itself. The monthly spend limit stops the queue. Tokens are counted with `count_tokens` before a batch is sent, never estimated from characters |
 | Price | **An estimate, nothing is measured:** the three pages of the Squid example have 11,319 characters, rules, shapes and schema about 10,000. With four characters per token that is about 5,000 tokens in and perhaps 4,000 out with thinking, so about 0.10 dollars for a reading and half of that in a batch |
 
-**Hand-off.** `packets.write_handoff` makes a folder with rules, documents, task and schema. An agent in a session gets this folder and nothing else, above all not the repository, which holds the answers of the trial.
+**Hand-off.** `packets.write_handoff` makes a folder with rules, documents, task and schema. An agent in a session gets this folder and nothing else, above all not the repository, which holds the answers of the trial. Beside each other the folders of both readers would show one the answer of the other. With `--apart` each reader has a directory of its own (`a/<CVE>`, `b/<CVE>`, `third/<CVE>`), and all flaws can share the three.
 
 ## 7. The gate
 
@@ -292,7 +292,7 @@ reopen.look(work, cve) -> list                          # what changed behind a 
 
 | Command, after `python -m provaforge.forge` | Does |
 | --- | --- |
-| `read --id CVE --way api, batch, handoff or replay` | Both readings, the questions, the form. Exit status 3 means that an answer is missing: give it and start the same command again |
+| `read --id CVE --way api, batch, handoff or replay` | Both readings, the questions, the form. Exit status 3 means that an answer is missing: give it and start the same command again. `--dir DIR --apart` keeps the hand-off folders of the readers in separate directories |
 | `decide --id CVE --difference d02 --result c05` | A person settles what no reading could. `none` leaves the slot open |
 | `build --id CVE` | States and the check, tried with the scanner. It also writes `detection/<CVE>.version-only.json`, the same rows without the condition |
 | `review`, `queue`, `reopen`, `orders` | The page for a person, every flaw with its state, what changed, what the scanner lacks |
