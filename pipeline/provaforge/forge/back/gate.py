@@ -4,8 +4,8 @@ Three rules stand above the table in docs/DETECTION_ENGINE.md section 7:
 
 - What was not run did not pass. A line without a result is "not_run", and a
   check with such a line for its condition falls back to its version rows.
-- A wrong safe answer that the rows give refuses the check. Any other one takes
-  the condition away.
+- A wrong "not affected", or silence, comes from the rows and refuses the check,
+  whatever class found it. A wrong "not exposed" takes the condition away.
 - reviewed_by stays empty.
 """
 
@@ -41,7 +41,6 @@ def decide(documents: dict[str, Any], *, lint: list[str], mutations: dict[str, A
     form, states, detection = documents["form"], documents["states"], documents["detection"]
     proof, attacks, claims = documents["proof"], documents["attacks"], documents.get("claims")
     entry = library.shape(form["shape"]["id"])
-    classes = library.attack_classes()
     limits = {s["id"] for s in states["states"] if s["limit"]}
     levels = {s["id"]: s["level"] for s in states["states"]}
     condition = detection["exposure"] is not None
@@ -58,7 +57,8 @@ def decide(documents: dict[str, Any], *, lint: list[str], mutations: dict[str, A
                 bad = next((r["answer"] for r in case["runs"] if r["answer"] in contracts_safe()), case["runs"][0]["answer"])
                 (wrong_safe if case["outcome"] == "wrong_safe" else wrong_alarms).append({"where": "attack", "name": case["id"], "answer": bad if case["outcome"] == "wrong_safe" else "exposed", "cause": group["class"]})
 
-    in_rows = [w for w in wrong_safe if w["cause"] and classes[w["cause"]]["group"] == "rows" and classes[w["cause"]]["build"]["by"] in ("versions", "facts") or w["where"] == "state" and _about_rows(states, w["name"])]
+    # "Not affected" and silence come from the rows, so dropping the condition does not repair them.
+    in_rows = [w for w in wrong_safe if w["answer"] != "affected_not_exposed"]
 
     # the lines
     unproven = [{"state": r["state"], "needs": levels[r["state"]]} for r in proof["results"] if r["proven"] != "yes" and levels[r["state"]] != "facts" and r["state"] not in limits]
@@ -137,8 +137,3 @@ def contracts_safe() -> tuple[str, ...]:
     from .proof import SAFE
 
     return SAFE
-
-
-def _about_rows(states: dict[str, Any], name: str) -> bool:
-    state = next((s for s in states["states"] if s["id"] == name), None)
-    return bool(state and state["covers"] == "rows" and state["truth"]["is"] == "exposed")
