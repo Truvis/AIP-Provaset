@@ -17,7 +17,8 @@ type Containers struct {
 	// Engines says what they belong to, the most frequent first.
 	Engines []ContainerEngine `json:"engines"`
 	// Unknown is the reason why there can be more: the list of processes or the
-	// group of one could not be read. With a Count of 0 nobody knows then whether
+	// group of one could not be read, or the target is a file system in which
+	// containers are stored. With a Count of 0 nobody knows then whether
 	// containers run here.
 	Unknown string `json:"unknown,omitempty"`
 }
@@ -100,9 +101,9 @@ func (c *Containers) Reason() string {
 	case c.Count == 0:
 		return "it is not known whether containers run here: " + c.Unknown
 	}
-	run, their := " run here", "their"
+	run, them := " run here", "them"
 	if c.Count == 1 {
-		run, their = " runs here", "its"
+		run, them = " runs here", "it"
 	}
 	var by []string
 	for _, e := range c.Engines {
@@ -116,7 +117,8 @@ func (c *Containers) Reason() string {
 	if len(by) > 0 {
 		out += " (" + strings.Join(by, ", ") + ")"
 	}
-	out += ", and " + their + " software was not checked"
+	// A container can be a target of its own, which this report does not know.
+	out += ". This scan did not look into " + them
 	if c.Unknown != "" {
 		out += ". There can be more: " + c.Unknown
 	}
@@ -131,7 +133,11 @@ func (c *Containers) Gap() string {
 	case c.Count == 0:
 		return "it is not known whether containers run here"
 	}
-	return "the software in " + c.Short() + " was not checked"
+	run := " that run here"
+	if c.Count == 1 {
+		run = " that runs here"
+	}
+	return "this scan did not look into the software of " + c.Short() + run
 }
 
 // Text is Reason as a sentence.

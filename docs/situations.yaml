@@ -1484,7 +1484,7 @@ situations:
     seen_by: "Group of the process"
     does: less
     how: "Left out, and counted"
-    says: "12 containers run here (Docker), and their software was not checked"
+    says: "12 containers run here (Docker). This scan did not look into them"
     you_can: "Images, agent"
     today: "yes"
     note: "`collect.Last`, `Machine.Containers`. One that is stopped can not be seen"

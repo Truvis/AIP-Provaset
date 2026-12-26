@@ -32,7 +32,7 @@ const (
 )
 
 // Last is Extend for the last questions of a scan, and says which containers run
-// on the target. Both need the list of processes, which is then read once. The
+// on the target and which programs are installed as snaps. The first two need the list of processes, which is then read once. The
 // answer is nil for a target that does not run.
 //
 // A machine that is too slow to list its processes is not an error: the facts are
@@ -50,6 +50,7 @@ func Last(ctx context.Context, t Transport, facts *model.Facts, reqs []model.Fac
 	if err := c.serve(caller, ctx, reqs); err != nil {
 		return nil, err
 	}
+	facts.Snaps = c.snaps(ctx)
 	out := c.containers(ctx)
 	if err := c.lost(ctx); err != nil && !errors.Is(err, ErrNoLongerAnswers) {
 		return nil, fmt.Errorf("%s: %w", caller, err)
@@ -60,7 +61,7 @@ func Last(ctx context.Context, t Transport, facts *model.Facts, reqs []model.Fac
 // containers counts the containers that the groups of the processes show.
 func (c *collector) containers(ctx context.Context) *model.Containers {
 	if !c.live {
-		return nil
+		return c.storedContainers(ctx)
 	}
 	most := containerTime
 	if end, ok := ctx.Deadline(); ok {
@@ -81,6 +82,40 @@ func (c *collector) containers(ctx context.Context) *model.Containers {
 	return out
 }
 
+// Where the engines keep the containers of root, and what an entry there is.
+var containerStores = []struct{ dir, engine string }{
+	{"/var/lib/docker/containers", model.EngineDocker},
+	{"/var/lib/containers/storage/overlay-containers", model.EnginePodman},
+	{"/var/lib/rancher/k3s/agent/containerd/io.containerd.grpc.v1.cri/containers", model.EngineKubernetes},
+	{"/var/lib/containerd/io.containerd.grpc.v1.cri/containers", model.EngineContainerd},
+	{"/var/lib/containerd/io.containerd.runtime.v2.task", model.EngineContainerd},
+	{"/var/lib/lxc", model.EngineLXC},
+	{"/var/lib/incus/containers", model.EngineLXC},
+	{"/var/lib/lxd/containers", model.EngineLXC},
+	{"/var/lib/machines", model.EngineNspawn},
+}
+
+// storedContainers says for a file system that containers are stored in it. Nothing
+// runs there, so nobody can count them, and whoever scans the disk of a machine must
+// not take their software for checked. It returns nil when none is found, as in an
+// image.
+func (c *collector) storedContainers(ctx context.Context) *model.Containers {
+	var engines, dirs []string
+	for _, s := range containerStores {
+		entries, err := c.readDir(ctx, s.dir)
+		if err != nil || !slices.ContainsFunc(entries, func(e DirEntry) bool { return e.IsDir && !strings.HasPrefix(e.Name, ".") }) {
+			continue
+		}
+		if dirs = append(dirs, s.dir); !slices.Contains(engines, s.engine) {
+			engines = append(engines, s.engine)
+		}
+	}
+	if len(dirs) == 0 {
+		return nil
+	}
+	return &model.Containers{Engines: []model.ContainerEngine{}, Unknown: printable("some are stored here ("+strings.Join(engines, ", ")+" in "+dirs[0]+"), and a file system does not tell which of them run", maxReasonLen)}
+}
+
 // finder looks for containers.
 type finder struct {
 	c   *collector
@@ -88,6 +123,8 @@ type finder struct {
 	by  map[string]string // the engine of each container
 	own map[string]bool   // those that the target itself is in
 	why string            // why there can be more
+	// parent of each process, 0 where it is not told.
+	parent map[int]int
 }
 
 func (f *finder) doubt(format string, args ...any) {
@@ -123,7 +160,9 @@ func (f *finder) look() {
 	groups := f.read(files...)
 
 	var gone []string
+	var rest []int // no container and no engine in the group
 	unsure := map[int][]groupContainer{}
+	nameless := map[string][]int{} // the processes of containers whose engine is not known
 	for i, pid := range pids {
 		text, ok := groups[files[i]]
 		if !ok {
@@ -140,17 +179,48 @@ func (f *finder) look() {
 			case x.unsure:
 				unsure[pid] = append(unsure[pid], x)
 			default:
-				f.by[x.key] = x.engine
+				if f.by[x.key] = x.engine; x.engine == model.EngineNotKnown {
+					nameless[x.key] = append(nameless[x.key], pid)
+				}
 			}
 		}
-		if len(list) == 0 && engineOf(string(text)) != "" {
+		switch {
+		case len(list) > 0:
+		case engineOf(string(text)) != "":
 			unsure[pid] = nil // an engine, or a container without a name of its own
+		default:
+			rest = append(rest, pid)
 		}
 	}
+	for key, members := range nameless {
+		f.by[key] = f.startedBy(key, members, groups)
+	}
 	f.decide(unsure, groups)
+	f.watched(rest, groups)
 	if n := f.stillThere(gone); n > 0 {
 		f.doubt("the groups of %d of %d processes cannot be read", n, len(pids))
 	}
+}
+
+// startedBy names the engine of a container by the group of the program that watches
+// it. Docker without root is a service of its user, and its containers are in groups
+// like runc-<number>.scope beside it, as those of any other engine with runc.
+func (f *finder) startedBy(key string, members []int, groups map[string][]byte) string {
+	first := members[0]
+	if f.parent[first] == 0 { // without ps nobody has said it yet
+		status, _ := f.status([]int{first})
+		f.parent[first] = parentIn(status[statusFile(first)])
+	}
+	for _, pid := range members {
+		text := string(groups[groupFile(f.parent[pid])])
+		if text == "" || slices.ContainsFunc(containersIn(text), func(x groupContainer) bool { return x.key == key }) {
+			continue
+		}
+		if engine := engineOf(text); engine != "" {
+			return engine
+		}
+	}
+	return model.EngineNotKnown
 }
 
 // decide looks at the number spaces of processes whose group does not say whether
@@ -160,26 +230,14 @@ func (f *finder) decide(unsure map[int][]groupContainer, groups map[string][]byt
 	if len(unsure) == 0 {
 		return
 	}
-	const self = "/proc/self/status"
-	files := []string{self}
-	for _, pid := range slices.Sorted(maps.Keys(unsure)) {
-		files = append(files, "/proc/"+strconv.Itoa(pid)+"/status")
-	}
-	status := f.read(files...)
-	spaces := func(file string) []string {
-		if m := pidSpacesRE.FindSubmatch(status[file]); m != nil {
-			return strings.Fields(string(m[1]))
-		}
-		return nil
-	}
-	mine := max(len(spaces(self)), 1)
+	status, mine := f.status(slices.Sorted(maps.Keys(unsure)))
 	begun, part := map[string]bool{}, map[string]bool{} // by engine
 	for _, pid := range slices.Sorted(maps.Keys(unsure)) {
-		file := "/proc/" + strconv.Itoa(pid) + "/status"
+		file := statusFile(pid)
 		if _, ok := status[file]; !ok {
 			continue // it ended
 		}
-		numbers := spaces(file)
+		numbers := spacesIn(status[file])
 		inside := len(numbers) > mine
 		if len(unsure[pid]) > 0 {
 			for _, x := range unsure[pid] {
@@ -208,10 +266,98 @@ func (f *finder) decide(unsure map[int][]groupContainer, groups map[string][]byt
 	}
 }
 
+// watched looks at the processes whose group says nothing. An engine can leave the
+// group of what started it: Podman does for a container of a system unit with User=
+// and after "sudo -iu", and for "--cgroups=disabled". ctr and nspawn take the name
+// that somebody chose. The first process of such a container has the number 1 in a
+// space of its own, and the program that watches it is known.
+//
+// Any other program can give a process numbers of its own. When it is of the same
+// name, as in a browser, it hides a part of itself, and systemd does it for a service
+// with PrivatePIDs=. The rest is a doubt.
+func (f *finder) watched(pids []int, groups map[string][]byte) {
+	if len(pids) == 0 {
+		return
+	}
+	status, mine := f.status(pids)
+	parent := map[int]int{} // of the first process of each space
+	var ask []string
+	for _, pid := range pids {
+		text := status[statusFile(pid)]
+		if numbers := spacesIn(text); len(numbers) <= mine || numbers[len(numbers)-1] != "1" {
+			continue
+		}
+		parent[pid] = parentIn(text)
+		if file := statusFile(parent[pid]); parent[pid] > 0 && status[file] == nil && !slices.Contains(ask, file) {
+			ask = append(ask, file)
+		}
+	}
+	maps.Copy(status, f.read(ask...))
+	for _, pid := range slices.Sorted(maps.Keys(parent)) {
+		key, name := "process "+strconv.Itoa(pid), nameIn(status[statusFile(pid)])
+		switch by := nameIn(status[statusFile(parent[pid])]); {
+		case by == "conmon":
+			f.by[key] = model.EnginePodman
+		case strings.HasPrefix(by, "containerd-shim"):
+			f.by[key] = model.EngineContainerd
+		case by == "systemd-nspawn":
+			f.by[key] = model.EngineNspawn
+		case by == "runc", by == "crun":
+			f.by[key] = model.EngineNotKnown
+		case parent[pid] == 1 && slices.ContainsFunc(strings.Fields(string(groups[groupFile(pid)])), func(line string) bool { return strings.HasSuffix(line, ".service") }):
+			// The service itself, which systemd gives numbers of its own when its unit
+			// has PrivatePIDs=yes.
+		case by != name:
+			f.doubt("the process %d (%s) has process numbers of its own, as in a container, and nothing says who started it", pid, printable(name, 32))
+		}
+	}
+}
+
+func statusFile(pid int) string { return "/proc/" + strconv.Itoa(pid) + "/status" }
+
+// status reads the status of processes, and in how many number spaces this one is.
+func (f *finder) status(pids []int) (status map[string][]byte, mine int) {
+	const self = "/proc/self/status"
+	files := []string{self}
+	for _, pid := range pids {
+		files = append(files, statusFile(pid))
+	}
+	status = f.read(files...)
+	return status, max(len(spacesIn(status[self])), 1)
+}
+
+var (
+	parentRE = regexp.MustCompile(`(?m)^PPid:[\t ]*([0-9]+)$`)
+	commRE   = regexp.MustCompile(`(?m)^Name:[\t ]*(.*)$`)
+)
+
+func parentIn(status []byte) int {
+	if m := parentRE.FindSubmatch(status); m != nil {
+		pid, _ := strconv.Atoi(string(m[1]))
+		return pid
+	}
+	return 0
+}
+
+func nameIn(status []byte) string {
+	if m := commRE.FindSubmatch(status); m != nil {
+		return string(m[1])
+	}
+	return ""
+}
+
+func spacesIn(status []byte) []string {
+	if m := pidSpacesRE.FindSubmatch(status); m != nil {
+		return strings.Fields(string(m[1]))
+	}
+	return nil
+}
+
 // programs lists the processes that are no threads of the kernel. A part of a
 // machine can have thousands of those, and none is in a container.
 func (f *finder) programs() []int {
 	var out []int
+	f.parent = map[int]int{}
 	if d := f.c.found; d != nil && d.table != nil {
 		if d.table.why != "" {
 			f.doubt("%s", d.table.why)
@@ -219,6 +365,7 @@ func (f *finder) programs() []int {
 		for _, pid := range d.table.pids {
 			if p := d.table.byPID[pid]; !p.thread && !p.zombie {
 				out = append(out, pid)
+				f.parent[pid] = p.ppid
 			}
 		}
 		return f.few(out)
@@ -228,6 +375,7 @@ func (f *finder) programs() []int {
 		f.doubt("the processes cannot be listed: %s", why(err))
 		return nil
 	}
+	f.parent = parent
 	if _, ok := parent[1]; !ok {
 		f.doubt("this account cannot see every process: process 1 is not visible")
 	}
@@ -353,8 +501,10 @@ var (
 
 // containersIn returns the containers that a process is in, the outermost first,
 // from its file /proc/<pid>/cgroup. An old kernel has a line for each hierarchy,
-// and they need not agree. One of them decides: that of version 2, then that of
-// systemd, then the first that names a container.
+// and they need not agree. The one that names the most containers decides: where both
+// versions are in use, an engine inside of a container makes groups of version 1 and
+// leaves that of version 2 as it is. Among equals it is that of version 2, then that
+// of systemd.
 func containersIn(file string) []groupContainer {
 	var lines [3][]string
 	for _, line := range strings.Split(file, "\n") {
@@ -371,12 +521,13 @@ func containersIn(file string) []groupContainer {
 		}
 		lines[at] = append(lines[at], x[2])
 	}
+	var most []groupContainer
 	for _, group := range slices.Concat(lines[0], lines[1], lines[2]) {
-		if list := containersOf(group); len(list) > 0 {
-			return list
+		if list := containersOf(group); len(list) > len(most) {
+			most = list
 		}
 	}
-	return nil
+	return most
 }
 
 // containersOf returns the containers in the name of one group.
@@ -458,7 +609,7 @@ func engineOfID(before, part string) string {
 // groupWords are the words of engines in groups that have no number, in the order
 // of the search. The processes of an engine itself have them too.
 var groupWords = []struct{ word, engine string }{
-	{"kubepods", model.EngineKubernetes}, {"libpod", model.EnginePodman}, {"podman", model.EnginePodman}, {"docker", model.EngineDocker}, {"buildkit", model.EngineNotKnown},
+	{"kubepods", model.EngineKubernetes}, {"libpod", model.EnginePodman}, {"podman", model.EnginePodman}, {"buildah", model.EnginePodman}, {"docker", model.EngineDocker}, {"buildkit", model.EngineNotKnown},
 	{"crio", model.EngineCRIO}, {"containerd", model.EngineContainerd}, {"nspawn", model.EngineNspawn}, {"lxc", model.EngineLXC},
 }
 

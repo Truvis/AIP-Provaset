@@ -333,6 +333,61 @@ func leftOver(p Package, here Claim, others []Claim) int {
 	return slices.IndexFunc(others, func(c Claim) bool { return olderHas(p, here.Release, c.Release) })
 }
 
+// hasOlder reports whether anything is known about the package in a release before
+// one.
+func (w World) hasOlder(r Release) bool {
+	return slices.ContainsFunc(w.Releases, func(o Release) bool { return Later(r.Name, o.Name) })
+}
+
+// olderSays answers for a build that the row of the release calls not affected,
+// when an older release knows better. ok is false when it has nothing to say.
+//
+//   - Red Hat keeps minor releases with updates of their own, and their numbers do
+//     not go up from one to the next: libxslt was fixed in 1.1.32-8.el8_8.1 for RHEL
+//     8.8 and in 1.1.32-6.4.el8_10 for 8.10. A machine that was updated from the one
+//     to the other keeps 1.1.32-8.el8_8 without the fix, because its number is
+//     higher.
+//   - "Never affected" of Alpine means that the first version of the release had the
+//     fix. A build from before can be on a machine that was upgraded, and Alpine
+//     names the last version of a release only, so the build itself does not show
+//     where it is from.
+func (w World) olderSays(p Package, here Claim, o Origin, others []Claim) (Answer, bool) {
+	if here.State != Clean || here.Before || o.Kind != Own && o.Kind != Open {
+		return Answer{}, false
+	}
+	switch p.Ecosystem {
+	case model.EcosystemAPK:
+		if here.Bound != "" || o.kept != "" || sameLine(p, here.Release) {
+			return Answer{State: Clean, By: -1}, here.Bound == "" && o.kept == ""
+		}
+		newest := -1
+		for i, c := range others {
+			if c.State == Affected && c.Bound != "" && Later(here.Release.Name, c.Release.Name) && (newest < 0 || Later(c.Release.Name, others[newest].Release.Name)) {
+				newest = i
+			}
+		}
+		if newest >= 0 {
+			return Answer{State: Affected, By: newest, Why: fmt.Sprintf("%s %s is a build from before %s, and an older release has the fix in a later version", p.Name, p.compared(), Title(w.Distro, here.Release.Name))}, true
+		}
+		return Answer{State: Clean, By: -1}, true
+	case model.EcosystemRPM:
+		if o.kept == "" || here.Bound == "" {
+			return Answer{}, false
+		}
+		i := leftOver(p, here, others)
+		switch {
+		case i >= 0 && others[i].State == Affected:
+			return Answer{State: Affected, By: i, Why: fmt.Sprintf("%s %s was built for %s. That its number is above %s, the fixed version of %s, says nothing", p.Name, p.compared(), Title(w.Distro, o.kept), here.Bound, Title(w.Distro, here.Release.Name))}, true
+		case i >= 0 && others[i].State == Clean:
+			return Answer{State: Clean, By: -1}, true
+		case number(rpmTag(here.Bound).minor) > number(rpmTag(p.compared()).minor) && rpmStem(here.Bound) != rpmStem(p.compared()):
+			return Answer{State: Undetermined, By: -1, Why: fmt.Sprintf("%s %s was built for %s, and %s, the fixed version, for a later one. The numbers of two minor releases do not tell which one has a fix", p.Name, p.compared(), Title(w.Distro, o.kept), here.Bound)}, true
+		}
+		return Answer{State: Clean, By: -1}, w.updateOf(p, here, o)
+	}
+	return Answer{}, false
+}
+
 // kept returns the claim of an older release that a deb is from and that says "not
 // affected", -1 without one. The release of the host has another version, and the
 // older one has published exactly this build, so its rows are the ones about it.
@@ -369,14 +424,25 @@ func olderHas(p Package, here, other Release) bool {
 		v := rebuilt.ReplaceAllString(p.Version, "")
 		return Had(other, v) && !Had(here, v)
 	case model.EcosystemAPK:
-		n := upstreamNumbers(p.Ecosystem, p.Version)
-		same := func(k string) bool {
-			o := upstreamNumbers(p.Ecosystem, k)
-			return slices.Equal(n, o) || len(n) > 2 && len(o) == len(n) && compareSeries(n, o, len(n)) == 0
-		}
-		return slices.ContainsFunc(other.Versions, same) && !slices.ContainsFunc(here.Versions, same)
+		return sameLine(p, other) && !sameLine(p, here)
 	}
 	return false
+}
+
+// UpTo reports whether an apk can be a version that a release has had or that one
+// before it had: it is not above the last one, or of its upstream series.
+func UpTo(p Package, r Release) bool {
+	return p.Ecosystem == model.EcosystemAPK && len(r.Versions) > 0 && (atMost(model.SchemeAPK, p.Version, newest(model.SchemeAPK, r.Versions)) || sameLine(p, r))
+}
+
+// sameLine reports whether a release of Alpine is known to have had a version of
+// the upstream series of a build. Alpine names only the last version of each.
+func sameLine(p Package, r Release) bool {
+	n := upstreamNumbers(p.Ecosystem, p.Version)
+	return slices.ContainsFunc(r.Versions, func(k string) bool {
+		o := upstreamNumbers(p.Ecosystem, k)
+		return slices.Equal(n, o) || len(n) > 2 && len(o) == len(n) && compareSeries(n, o, len(n)) == 0
+	})
 }
 
 // hint returns the first claim that the development line has the fix of a flaw in
@@ -408,6 +474,9 @@ func (w World) otherKernel(p Package, r Release) (Origin, bool) {
 		return Origin{}, false
 	}
 	o := Origin{Kind: Elsewhere, Home: kernels.ReleaseOf(w.Distro, have, p.Source), Why: fmt.Sprintf("is a kernel of the series %s, and %s has %s", have, Title(w.Distro, r.Name), want)}
+	// What Debian develops on has every series after the last release, and its rows
+	// speak for them.
+	o.series = o.Home != "" || w.Distro != "debian"
 	if p.Ecosystem == model.EcosystemRPM {
 		o.Kind, o.Vendor = Foreign, true
 	}

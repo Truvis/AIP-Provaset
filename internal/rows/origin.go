@@ -77,6 +77,9 @@ func (h *host) build(p *installed, b binary) origin.Package {
 	o.Compared = b.version
 	if p.kernel {
 		o.Version = b.version // the build that runs can be older than the one on disk
+		if p.before != nil {
+			o.Source = p.name
+		}
 	}
 	return o
 }
@@ -94,7 +97,11 @@ func (h *host) parts(p *installed) []part {
 		if o.Home == "" && len(lines) == 0 {
 			o = h.newcomer(p, b)
 		}
+		b.foreign = o.Kind == origin.Foreign
 		if o.Home == "" {
+			if to := origin.PortedTo(b.version); to != "" && !model.ReleaseMatches(to, version) {
+				b = b.unported(h.eco) // the machine was upgraded, and the backport is a build like any other
+			}
 			rest = append(rest, b)
 			continue
 		}
@@ -110,6 +117,16 @@ func (h *host) parts(p *installed) []part {
 		one := *p
 		one.binaries = []binary{b.unported(h.eco)}
 		x := part{installed: &one, lines: slices.Clip(lines), files: slices.Clip(files), from: slices.Repeat([]string{o.Home}, len(lines)), why: o.Why}
+		if p.why != "" {
+			x.why = p.why
+		}
+		if p.kernel && h.d.Complete(&model.OSFact{ID: h.facts.OS.ID, VersionID: o.Home}) {
+			// The kernel of a release is not the one of another, and a feed that was
+			// read in full has named every flaw that it has.
+			p.home = o.Home
+			out = append(out, x)
+			continue
+		}
 		// What the rows of its own release do not mention, those of the host
 		// may. They are asked last.
 		for i, t := range here.files {
@@ -119,7 +136,12 @@ func (h *host) parts(p *installed) []part {
 		}
 		out = append(out, x)
 	}
+	here.why = p.why
 	if len(rest) == len(p.binaries) {
+		if one := *p; !slices.Equal(rest, p.binaries) {
+			one.binaries = rest
+			here.installed = &one
+		}
 		return []part{here}
 	}
 	if len(rest) > 0 {
@@ -152,7 +174,13 @@ func (h *host) home(p *installed, b binary, lines []*packageLine, files []*table
 			return origin.Origin{} // the usual case
 		}
 	}
-	return h.world(p).Origin(h.build(p, b), h.facts.OS.VersionID, here)
+	o := h.world(p).Origin(h.build(p, b), h.facts.OS.VersionID, here)
+	if from := o.Kept(); from != "" && o.Home == "" && h.eco == model.EcosystemAPK {
+		// Alpine names a flaw in a release only when an update fixes it there, so the
+		// rows of the host can be silent about a build that was kept.
+		o.Home, o.Why = from, "was built for "+origin.Title(h.facts.OS.ID, from)+" and was kept"
+	}
+	return o
 }
 
 // groupsOf returns the statements of a line about one CVE. There are several
@@ -195,6 +223,13 @@ func (h *host) newcomer(p *installed, b binary) origin.Origin {
 			return origin.Origin{Home: r.Name, Why: "is a version of " + origin.Title(h.facts.OS.ID, r.Name) + ", and the feed does not name the package for " + origin.Title(h.facts.OS.ID, h.facts.OS.VersionID)}
 		}
 	}
+	for _, r := range slices.Backward(w.Releases) {
+		// Alpine names the last version of a release only. An older one is from there
+		// too, or from a release before it.
+		if !origin.Developing(r.Name) && origin.Later(h.facts.OS.VersionID, r.Name) && !model.ReleaseMatches(r.Name, h.facts.OS.VersionID) && origin.UpTo(build, r) {
+			return origin.Origin{Home: r.Name, Why: "is a version of " + origin.Title(h.facts.OS.ID, r.Name) + ", and the feed does not name the package for " + origin.Title(h.facts.OS.ID, h.facts.OS.VersionID)}
+		}
+	}
 	if h.facts.OS.ID != "debian" {
 		return origin.Origin{}
 	}
@@ -217,6 +252,9 @@ func claim(t *table, line *packageLine, id ID, c *comparison) (origin.Claim, *gr
 		_, affected, err := c.affected(g)
 		if err != nil {
 			return origin.Claim{Release: out.Release, State: origin.Undetermined}, g
+		}
+		if bound := line.subscribers[id]; affected && bound != "" && hasForSubscribers(c.scheme, c.list[0], bound) {
+			return origin.Claim{Release: out.Release, State: origin.Clean, Bound: bound}, g
 		}
 		if affected {
 			return origin.Claim{Release: out.Release, State: origin.Affected, Bound: g.fixed}, g

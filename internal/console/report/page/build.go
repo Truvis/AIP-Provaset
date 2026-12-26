@@ -573,7 +573,7 @@ func (b *builder) versionTail() string {
 		rest = strings.TrimSpace(web + " " + rest)
 	}
 	if m.Containers > 0 {
-		rest = strings.TrimSpace("Containers run, or may run, on " + count(m.Containers, "checked machine") + ", and their software was not checked. " + rest)
+		rest = strings.TrimSpace("Containers run, or may run, on " + count(m.Containers, "checked machine") + ". The scans did not look into them. " + rest)
 	}
 	gaps := m.VersionGaps - m.Undecided
 	if gaps == 0 {

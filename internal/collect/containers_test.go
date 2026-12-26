@@ -50,8 +50,11 @@ func groupsOf(text string) string {
 	return strings.Join(strings.Fields(text), "\n") + "\n"
 }
 
-func statusWith(name, numbers string) string {
+func statusWith(name, numbers string, parent ...int) string {
 	out := "Name:\t" + name + "\nUid:\t0\t0\t0\t0\n"
+	for _, p := range parent {
+		out += fmt.Sprintf("PPid:\t%d\n", p)
+	}
 	if numbers = strings.TrimSpace(numbers); numbers != "-" {
 		out += "NSpid:\t" + strings.Join(strings.Fields(numbers), "\t") + "\n"
 	}
@@ -94,7 +97,7 @@ func readMachine(t *testing.T, name string) machineList {
 		}
 		dir := fmt.Sprintf("/proc/%d/", pid)
 		m.files[dir+"stat"] = fmt.Sprintf("%d (%s) S %d 1 1 0 -1 %d 1 1 1 1 1 1 1 1 20 0 1 0 500 1 1 1\n", pid, comm, parent, flags)
-		m.files[dir+"cgroup"], m.files[dir+"status"] = groupsOf(f[2]), statusWith(comm, f[1])
+		m.files[dir+"cgroup"], m.files[dir+"status"] = groupsOf(f[2]), statusWith(comm, f[1], parent)
 		m.files[dir+"cmdline"] = comm + "\x00"
 		m.ps += fmt.Sprintf("%7d %7d\n", pid, parent)
 	}
@@ -185,7 +188,7 @@ func TestContainersNotKnown(t *testing.T) {
 		"process 1 is hidden, and one runs": {func(d *device) {
 			d.special = listing("300 1\n")
 			d.files["/proc/300/cgroup"] = docker
-		}, "at least 1 container runs here (Docker), and its software was not checked. There can be more: this account cannot see every process: process 1 is not visible"},
+		}, "at least 1 container runs here (Docker). This scan did not look into it. There can be more: this account cannot see every process: process 1 is not visible"},
 		"no list": {func(d *device) {
 			for p := range d.files {
 				if strings.HasPrefix(p, "/proc/") {
@@ -249,10 +252,25 @@ func TestNoCommandListsTheProcesses(t *testing.T) {
 }
 
 // TestContainersOfATargetThatDoesNotRun: nobody is told that containers may run in
-// an image.
+// an image. The disk of a machine with an engine is another thing: what is stored
+// there was not checked, and nobody knows what runs.
 func TestContainersOfATargetThatDoesNotRun(t *testing.T) {
 	if got := last(t, openFixture(t, "debian12")); got != nil {
 		t.Errorf("%+v", got)
+	}
+	system := func(files map[string]string) map[string]string { return baseSystem(files) }
+	for _, c := range []struct {
+		files map[string]string
+		want  string
+	}{
+		{map[string]string{"/var/lib/docker/containers/" + longID("a") + "/config.v2.json": "{}"}, "it is not known whether containers run here: some are stored here (Docker in /var/lib/docker/containers), and a file system does not tell which of them run"},
+		{map[string]string{"/var/lib/lxc/web/config": "", "/var/lib/machines/db/etc/os-release": ""}, "it is not known whether containers run here: some are stored here (LXC, systemd-nspawn in /var/lib/lxc), and a file system does not tell which of them run"},
+		// An engine without a container.
+		{map[string]string{"/var/lib/containers/storage/overlay-containers/containers.json": "[]", "/var/lib/docker/buildkit/x": ""}, ""},
+	} {
+		if got := last(t, openTree(t, writeTree(t, system(c.files)))); got.Reason() != c.want {
+			t.Errorf("%q, want %q", got.Reason(), c.want)
+		}
 	}
 }
 
@@ -265,7 +283,7 @@ func TestContainersCostLittle(t *testing.T) {
 		name string
 		reqs []model.FactRequest
 		most int
-	}{{"alone", nil, 10}, {"after instances", []model.FactRequest{{Fact: model.FactInstances, Name: "sshd"}}, 1}} {
+	}{{"alone", nil, 16}, {"after instances", []model.FactRequest{{Fact: model.FactInstances, Name: "sshd"}}, 2}} {
 		t.Run(c.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				d := busyDevice()

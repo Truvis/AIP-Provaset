@@ -1,6 +1,6 @@
 source: https://github.com/kubernetes/kubernetes/blob/master/pkg/kubelet/cm/cgroup_manager_linux.go "/kubepods.slice/kubepods-burstable.slice/kubepods-burstable-pod1234_abcd_5678_efgh.slice", https://github.com/containerd/containerd/blob/main/internal/cri/server/helpers.go getCgroupsPath (slice:cri-containerd:id), https://kubernetes.io/docs/concepts/architecture/cgroups/
 kind: written. {a} and {c} hold the network of a pod and run "pause"
-want: 5 containers run here (Kubernetes with containerd), and their software was not checked
+want: 5 containers run here (Kubernetes with containerd). This scan did not look into them
 self: 9000 | 0::/user.slice/user-1000.slice/session-5.scope
 1 0 systemd | 1 | 0::/init.scope
 700 1 containerd | 700 | 0::/system.slice/containerd.service

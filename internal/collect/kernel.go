@@ -1,12 +1,15 @@
 package collect
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
+	"provaset/internal/kernels"
 	"provaset/internal/model"
 )
 
@@ -15,7 +18,11 @@ const (
 	kernelReleaseFile = "/proc/sys/kernel/osrelease" // uname -r
 	kernelVersionFile = "/proc/sys/kernel/version"   // uname -v
 	kernelCmdlineFile = "/proc/cmdline"
+	livePatchDir      = "/sys/kernel/livepatch" // one directory for each patch that is loaded
 )
+
+// maxLivePatches is the most live patches that are named. A kernel has one or two.
+const maxLivePatches = 16
 
 // maxBootLine caps /proc/cmdline. The kernel's own limit is lower.
 const maxBootLine = 64 << 10
@@ -56,7 +63,8 @@ func (c *collector) collectKernel(ctx context.Context, r model.FactRequest) erro
 		c.unknown(model.UnknownKernelVersion, reason)
 		c.unknown(model.UnknownKernelNewer, reason)
 	} else {
-		fact.Package, fact.PackageVersion = id.name, id.version
+		fact.Package, fact.PackageVersion, fact.Installed = id.name, id.version, id.installed
+		fact.LivePatches = c.livePatches(ctx)
 		if id.version == "" {
 			c.unknown(model.UnknownKernelVersion, id.reason)
 		}
@@ -76,6 +84,24 @@ func (c *collector) collectKernel(ctx context.Context, r model.FactRequest) erro
 	return nil
 }
 
+// livePatches returns the names of the patches that are loaded into the running
+// kernel. A machine without the directory has none, and that it cannot be read is
+// no gap in what is known about versions.
+func (c *collector) livePatches(ctx context.Context) []string {
+	entries, err := c.readDir(ctx, livePatchDir)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, e := range entries {
+		if e.IsDir && validPkgToken(e.Name) && len(out) < maxLivePatches {
+			out = append(out, e.Name)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
 // kernelID is what is known about the package of the running kernel.
 type kernelID struct {
 	name    string // installed package
@@ -84,6 +110,8 @@ type kernelID struct {
 	newer   bool   // a newer kernel of the same kind is installed
 	// newerReason says why newer is unknown.
 	newerReason string
+	// installed is every kernel image of an rpm system, with who built it.
+	installed []model.KernelImage
 }
 
 // errKernelPackage marks a running kernel that no installed package accounts
@@ -113,7 +141,7 @@ func (c *collector) identifyKernel(ctx context.Context, release string) (*kernel
 		}
 		return dpkgKernel(release, strings.TrimSpace(string(build)), c.facts.Pkg)
 	case model.ManagerRPM:
-		res, err := c.run(ctx, "rpm", "-qa", "--qf", rpmQueryFormat, "kernel*")
+		res, err := c.run(ctx, "rpm", "-qa", "--qf", rpmVendorFormat, "kernel*")
 		if err != nil {
 			return nil, fmt.Errorf("rpm -qa kernel*: %w", err)
 		}
@@ -130,6 +158,7 @@ func (c *collector) identifyKernel(ctx context.Context, release string) (*kernel
 var (
 	// "linux-image-6.1.0-50-amd64", "linux-image-unsigned-6.8.0-163-generic".
 	// The last part is the kind of kernel: "amd64", "cloud-amd64", "generic".
+	// Debian's kernel without a signature is linux-image-6.1.0-50-amd64-unsigned.
 	dpkgImageRE = regexp.MustCompile(`^linux-image-(?:unsigned-)?([0-9][0-9A-Za-z.+~]*(?:-[0-9][0-9A-Za-z.]*)?)-([a-z][0-9A-Za-z.-]*)$`)
 	// uname -v on Debian: "#1 SMP PREEMPT_DYNAMIC Debian 6.1.176-1 (2026-07-02)",
 	// and on Proxmox "#1 SMP PREEMPT_DYNAMIC PMX 6.8.12-9 (2025-03-16T19:18Z)".
@@ -141,6 +170,8 @@ var (
 	ubuntuBaseRE  = regexp.MustCompile(`^([0-9]+\.[0-9]+\.[0-9]+-[0-9]+)-[a-z]`)
 )
 
+const unsigned = "-unsigned"
+
 // dpkgKernel finds the package of a running kernel on Debian and Ubuntu.
 //
 // The release is a part of the package name. It stays the same for several
@@ -149,7 +180,7 @@ var (
 // names the build that runs.
 func dpkgKernel(release, build string, pkgs map[string]model.PkgFact) (*kernelID, error) {
 	id := &kernelID{}
-	for _, name := range []string{"linux-image-" + release, "linux-image-unsigned-" + release,
+	for _, name := range []string{"linux-image-" + release, "linux-image-unsigned-" + release, "linux-image-" + release + unsigned,
 		// Proxmox
 		"proxmox-kernel-" + release + "-signed", "proxmox-kernel-" + release, "pve-kernel-" + release + "-signed", "pve-kernel-" + release} {
 		if _, ok := pkgs[name]; ok {
@@ -173,13 +204,15 @@ func dpkgKernel(release, build string, pkgs map[string]model.PkgFact) (*kernelID
 		id.newerReason = id.reason
 		return id, nil
 	}
-	kind := ""
-	if m := dpkgImageRE.FindStringSubmatch(id.name); m != nil {
-		kind = m[2]
+	kindOf := func(name string) string {
+		if m := dpkgImageRE.FindStringSubmatch(name); m != nil && kernels.IsImage(model.EcosystemDeb, name) {
+			return strings.TrimSuffix(m[2], unsigned)
+		}
+		return ""
 	}
+	kind := kindOf(id.name)
 	for name, p := range pkgs {
-		m := dpkgImageRE.FindStringSubmatch(name)
-		if name != id.name && (m == nil || m[2] != kind) {
+		if k := kindOf(name); name != id.name && (k == "" || k != kind) {
 			continue
 		}
 		older, ok := lowerVersion(model.ManagerDpkg, id.version, p.Version)
@@ -203,7 +236,7 @@ var rpmImageRE = regexp.MustCompile(`^kernel(?:[0-9]+\.[0-9]+)?(?:-(uek|rt|64k|d
 // such as "+rt" for a variant that is built from the same source.
 func rpmKernel(release string, out []byte) (*kernelID, error) {
 	base, variant, _ := strings.Cut(release, "+")
-	type image struct{ name, kind, version string }
+	type image struct{ name, kind, version, vendor string }
 	var images []image
 	var match *image
 	better := func(a, b *image) bool { // a is the better match
@@ -217,14 +250,14 @@ func rpmKernel(release string, out []byte) (*kernelID, error) {
 			continue
 		}
 		f := strings.Split(line, "\t")
-		if len(f) != 6 {
-			return nil, fmt.Errorf("rpm printed a line with %d fields, expected 6: %w", len(f), errKernelPackage)
+		if len(f) != 8 {
+			return nil, fmt.Errorf("rpm printed a line with %d fields, expected 8: %w", len(f), errKernelPackage)
 		}
 		m := rpmImageRE.FindStringSubmatch(f[0])
 		if m == nil {
 			continue
 		}
-		img := image{name: f[0], kind: strings.ReplaceAll(m[1], "-", "+"), version: f[2] + "-" + f[3]}
+		img := image{name: f[0], kind: strings.ReplaceAll(m[1], "-", "+"), version: f[2] + "-" + f[3], vendor: cmp.Or(vendorText(f[7]), model.NoVendor)}
 		images = append(images, img)
 		if img.version+"."+f[4] == base && (variant == "" || img.kind == variant) && (match == nil || better(&img, match)) {
 			match = &img
@@ -235,6 +268,9 @@ func rpmKernel(release string, out []byte) (*kernelID, error) {
 	}
 	id := &kernelID{name: match.name, version: match.version}
 	for _, img := range images {
+		if validPkgToken(img.version) {
+			id.installed = append(id.installed, model.KernelImage{Package: img.name, Version: img.version, Vendor: img.vendor})
+		}
 		if img.name == match.name {
 			older, _ := lowerVersion(model.ManagerRPM, match.version, img.version)
 			id.newer = id.newer || older

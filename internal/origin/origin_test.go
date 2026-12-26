@@ -189,11 +189,11 @@ func TestCounterexamples(t *testing.T) {
 			fixed(all("24.04", "1.0-2ubuntu1", "1.0.1-1ubuntu2~24.04.1"), Clean, "1.0-2ubuntu1.2"), nil, Undetermined, "names Ubuntu 24.04"},
 		// Ubuntu has one archive for everybody and one for subscribers.
 		{"redis for everybody, above a fix for subscribers (CVE-2024-46981)", "ubuntu", "22.04", deb("redis", "5:6.0.16-1ubuntu1.2"),
-			fixed(all("22.04", "5:6.0.16-1ubuntu1", "5:6.0.16-1ubuntu1+esm2", "5:6.0.16-1ubuntu1.2"), Clean, "5:6.0.16-1ubuntu1+esm2"), nil, Undetermined, "is from the public archive"},
+			fixed(all("22.04", "5:6.0.16-1ubuntu1", "5:6.0.16-1ubuntu1+esm2", "5:6.0.16-1ubuntu1.2"), Clean, "5:6.0.16-1ubuntu1+esm2"), nil, Undetermined, "does not carry the mark of Ubuntu Pro"},
 		{"the same without feed data, and another release with this fix", "ubuntu", "22.04", deb("redis", "5:6.0.16-1ubuntu1.2"),
-			fixed(Release{Name: "22.04"}, Clean, "5:6.0.16-1ubuntu1+esm2"), []Claim{fixed(Release{Name: "24.04"}, Clean, "5:6.0.16-1ubuntu1+esm2")}, Undetermined, "is from the public archive"},
+			fixed(Release{Name: "22.04"}, Clean, "5:6.0.16-1ubuntu1+esm2"), []Claim{fixed(Release{Name: "24.04"}, Clean, "5:6.0.16-1ubuntu1+esm2")}, Undetermined, "does not carry the mark of Ubuntu Pro"},
 		{"a newer version of the software for everybody, and a fix with a higher number in another release", "ubuntu", "24.04", deb("valkey", "7.2.14+dfsg1-0ubuntu0.1"),
-			fixed(all("24.04", "7.2.13+dfsg1-0ubuntu0.1", "7.2.13+dfsg1-0ubuntu0.1+esm1", "7.2.14+dfsg1-0ubuntu0.1"), Clean, "7.2.13+dfsg1-0ubuntu0.1+esm1"), []Claim{fixed(all("26.04", "9.0.3-1"), Affected, "9.0.4-1")}, Undetermined, "is from the public archive"},
+			fixed(all("24.04", "7.2.13+dfsg1-0ubuntu0.1", "7.2.13+dfsg1-0ubuntu0.1+esm1", "7.2.14+dfsg1-0ubuntu0.1"), Clean, "7.2.13+dfsg1-0ubuntu0.1+esm1"), []Claim{fixed(all("26.04", "9.0.3-1"), Affected, "9.0.4-1")}, Undetermined, "does not carry the mark of Ubuntu Pro"},
 		// Builds for a product on top of Enterprise Linux.
 		{"libreswan of Fast Datapath, and a fix of Enterprise Linux itself", "rhel", "9.8", rpm("libreswan", "5.3.2-1.el9fdp", redhat),
 			fixed(Release{Name: "9", Bounds: bounds("4.12-1.el9", "5.3.2-1.el9fdp")}, Clean, "4.12-1.el9"), nil, Undetermined, "el9fdp"},

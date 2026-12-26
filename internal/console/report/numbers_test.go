@@ -687,7 +687,7 @@ func TestMachinesWithVersionGaps(t *testing.T) {
 		return nil
 	})
 	const tail = "The version data does not cover 5 checked machines in full: for 2 there is none, the packages of 1 could not be read, 2 get no security fixes any more. Flaws can be missing there. " +
-		"Containers run, or may run, on 2 checked machines, and their software was not checked. 1 web address shows no version that every detection could compare, so its flaws are not known. On 1 machine a program runs since before its update or removal, so the old code is still there."
+		"Containers run, or may run, on 2 checked machines. The scans did not look into them. 1 web address shows no version that every detection could compare, so its flaws are not known. On 1 machine a program runs since before its update or removal, so the old code is still there."
 	for _, typ := range []core.ReportType{core.ReportExecutive, core.ReportTechnical, core.ReportRemediation, core.ReportCoverage} {
 		r := b.make(t, core.ReportDefinition{Type: typ})
 		doc := b.document(t, r)
@@ -708,7 +708,7 @@ func TestMachinesWithVersionGaps(t *testing.T) {
 		}
 		html := htmlText(b.download(t, r, core.FormatHTML))
 		for _, want := range []string{"What the version data leaves open", "The version data covers this system only in part.", "The content has no version data for Example Linux 7.",
-			"12 containers run here (Docker), and their software was not checked.", "It is not known whether containers run here: the processes cannot be listed."} {
+			"12 containers run here (Docker). This scan did not look into them.", "It is not known whether containers run here: the processes cannot be listed."} {
 			if !strings.Contains(html, squeeze(want)) {
 				t.Errorf("the coverage report does not have %q", want)
 			}

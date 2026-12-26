@@ -156,7 +156,7 @@ func TestVersionDataClosesOnlyWhatWasCompared(t *testing.T) {
 			hostFacts("rhel", "9.4", ssl("1:3.0.7-2.el9")), "openssl", NotLooked, "sha256 mismatch"},
 		// The data says less than before.
 		{"only a row for another package is left, and that one has the fix", data(nil, file("12", other)), hostFacts("debian", "12", with(ssl("3.0-1"), vim("9-2"))), "openssl", NotLooked, "says nothing about this CVE and openssl any more"},
-		{"only another release has it now", data(nil, file("12", `{"package":"vim","unfixed":["2099-0009"]}`), file("13", line)), hostFacts("debian", "12", ssl("3.0-1")), "openssl", NotLooked, "says nothing about this CVE"},
+		{"only another release has it now", data(nil, file("12", `{"package":"vim","unfixed":["2099-0009"]}`), file("13", line)), hostFacts("debian", "12", ssl("3.0-1")), "openssl", NotLooked, "openssl could not be compared: openssl 3.0-1 is in no data for Debian 12"},
 		{"a line that cannot be read may have it", data(nil, file("12", `{"package":"vim","fixed":{"not a version":["2099-0001"]}}`, `{"package":"zlib","unfixed":["2099-0009"]}`)), hostFacts("debian", "12", ssl("3.0-1")), "openssl", NotLooked, "says nothing about this CVE"},
 		{"the feed was not read in full", data(nil, partial), hostFacts("debian", "12", ssl("3.0-1")), "openssl", NotLooked, "not read in full"},
 		{"a release without data", data(nil, file("12", line)), hostFacts("debian", "13", ssl("3.0-1")), "openssl", NotLooked, "no version data for debian 13"},

@@ -1,6 +1,6 @@
 source: https://linuxcontainers.org/lxc/manpages/man5/lxc.system.conf.5.html lxc.cgroup.pattern "Format string used to generate the cgroup path (e.g. lxc/%n)"
 kind: written, of a system before Linux 4.1 without NSpid
-want: 2 containers run here (LXC), and their software was not checked
+want: 2 containers run here (LXC). This scan did not look into them
 self: - | v1(/user.slice/user-0.slice/session-5.scope)
 1 0 systemd | - | v1(/)
 820 810 systemd | - | v1(/lxc/web) 

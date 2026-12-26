@@ -36,6 +36,9 @@ const (
 	// rowsVersion is the format of a rows file that tells which versions a
 	// release has published. Files of formatVersion stay valid.
 	rowsVersion = "1.1"
+	// bothVersion is the format of a rows file with fixes that everybody and
+	// subscribers get in different versions.
+	bothVersion = "1.2"
 	// maxPublished is the most versions of one package. A kernel of Ubuntu has
 	// some 200 after four years.
 	maxPublished = 5000
@@ -69,6 +72,7 @@ type File struct {
 	ecosystem    model.Ecosystem
 	packageKind  model.PackageKind
 	subscription string
+	both         bool                      // the format is bothVersion
 	published    string                    // publishedAll, publishedLatest or ""
 	packages     map[string][]*packageLine // by lineKey, the line without a module first
 	meta         map[ID]Meta
@@ -88,7 +92,10 @@ type packageLine struct {
 	// feed names them. See package origin.
 	published []string
 	groups    []group
-	all       []ID // every id of the line, sorted and without duplicates
+	// subscribers has the version from which on a build for subscribers has the fix of
+	// a CVE that everybody gets in another version. fixed says that one.
+	subscribers map[ID]string
+	all         []ID // every id of the line, sorted and without duplicates
 
 	// byID is made when somebody asks for a single CVE (groupsOf).
 	once sync.Once
@@ -241,12 +248,12 @@ func (f *File) parseHeader(line []byte) error {
 		f.subscription = *h.Subscription
 	}
 	if h.Published != nil {
-		if h.SchemaVersion != rowsVersion || *h.Published != publishedAll && *h.Published != publishedLatest {
-			return fmt.Errorf("published is all or latest, in a file of version %s", rowsVersion)
+		if h.SchemaVersion == formatVersion || *h.Published != publishedAll && *h.Published != publishedLatest {
+			return fmt.Errorf("published is all or latest, in a file of version %s or %s", rowsVersion, bothVersion)
 		}
 		f.published = *h.Published
 	}
-	f.ecosystem, f.packageKind = h.Ecosystem, h.PackageKind
+	f.ecosystem, f.packageKind, f.both = h.Ecosystem, h.PackageKind, h.SchemaVersion == bothVersion
 	return nil
 }
 
@@ -256,8 +263,8 @@ func (f *File) parseHeader(line []byte) error {
 func (f *File) checkHeader(h header) error {
 	e := f.Entry
 	version := formatVersion
-	if e.Kind == model.BundleRows && h.SchemaVersion == rowsVersion {
-		version = rowsVersion
+	if e.Kind == model.BundleRows && (h.SchemaVersion == rowsVersion || h.SchemaVersion == bothVersion) {
+		version = h.SchemaVersion
 	}
 	for _, c := range []struct{ name, got, want string }{
 		{"kind", string(h.Kind), string(e.Kind)},
@@ -311,6 +318,9 @@ func (f *File) parseRows(data []byte) error {
 			}
 			if err == nil && f.published == "" && pl.published != nil {
 				err = errors.New("published needs published in the header")
+			}
+			if err == nil && pl.subscribers != nil && (f.subscription == "" || !f.both) {
+				err = fmt.Errorf("subscribers needs a subscription in the header, in a file of version %s", bothVersion)
 			}
 			if err == nil && f.subscription == "" && slices.ContainsFunc(pl.groups, func(g group) bool { return g.kind == groupSubscription }) {
 				err = errors.New("fixed_subscription needs a subscription in the header")
@@ -453,6 +463,8 @@ func (p *lineParser) object(out *packageLine) error {
 			return p.byVersion(out, groupFixed)
 		case "fixed_subscription":
 			return p.byVersion(out, groupSubscription)
+		case "subscribers":
+			return p.forSubscribers(out)
 		case "unfixed":
 			return p.list(out, group{kind: groupUnfixed})
 		case "not_affected":
@@ -549,6 +561,25 @@ func (p *lineParser) byVersion(out *packageLine, kind groupKind) error {
 		err = errors.New("an empty object where fixed versions are expected")
 	}
 	return err
+}
+
+// forSubscribers reads the versions that brought a fix to subscribers which everybody
+// gets in another one.
+func (p *lineParser) forSubscribers(out *packageLine) error {
+	out.subscribers = map[ID]string{}
+	return p.members(func(version string) error {
+		if err := p.version(version); err != nil {
+			return err
+		}
+		ids, err := p.idList()
+		for _, id := range ids {
+			if _, twice := out.subscribers[id]; twice {
+				return fmt.Errorf("%s stands twice in subscribers", id)
+			}
+			out.subscribers[id] = version
+		}
+		return err
+	})
 }
 
 // versions reads a list of versions in ascending byte order. It must not be
@@ -711,6 +742,19 @@ func (p *lineParser) complete(out *packageLine) error {
 		}
 	}
 	out.all = all
+	n = 0
+	for _, g := range out.groups {
+		if g.kind == groupFixed && out.subscribers != nil {
+			for _, id := range g.ids {
+				if _, has := out.subscribers[id]; has {
+					n++
+				}
+			}
+		}
+	}
+	if n != len(out.subscribers) || out.subscribers != nil && n == 0 {
+		return errors.New("subscribers names a CVE without a fix for everybody, or none")
+	}
 	return nil
 }
 

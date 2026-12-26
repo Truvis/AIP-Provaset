@@ -15,7 +15,7 @@ import (
 var (
 	docker  = &model.Containers{Count: 12, Engines: []model.ContainerEngine{{Name: model.EngineDocker, Count: 11}, {Name: model.EngineLXC, Count: 1}}}
 	noOne   = &model.Containers{Unknown: "this account cannot see every process: process 1 is not visible" + demo.Hostile}
-	saysOne = "12 containers run here (11 Docker, 1 LXC), and their software was not checked."
+	saysOne = "12 containers run here (11 Docker, 1 LXC). This scan did not look into them."
 	saysNo  = "It is not known whether containers run here: this account cannot see every process"
 )
 
@@ -96,7 +96,7 @@ func TestPagesSayContainers(t *testing.T) {
 	}
 
 	v.s.opts.Services.Dashboard = holdingOverview{services.Dashboard}
-	page := v.get("/").has(t, 200, "Containers run on 3 machines, and their software was not checked. On 1 machine it is not known whether containers run.")
+	page := v.get("/").has(t, 200, "Containers run on 3 machines. The scans of these machines did not look into them. On 1 machine it is not known whether containers run.")
 	v.checkPage(page)
 	for _, link := range []string{`href="/machines?containers=running"`, `href="/machines?containers=unknown"`} {
 		if !strings.Contains(page.Body, link) {

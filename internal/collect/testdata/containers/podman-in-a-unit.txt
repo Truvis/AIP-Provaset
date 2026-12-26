@@ -1,6 +1,6 @@
 source: https://github.com/containers/podman/blob/main/libpod/container.go "/libpod-payload-%s/" for --cgroups=split, https://docs.podman.io/en/latest/markdown/podman-run.1.html "The split option splits the current cgroup in two sub-cgroups: one for conmon and one for the container payload"
 kind: written
-want: 2 containers run here (Podman), and their software was not checked
+want: 2 containers run here (Podman). This scan did not look into them
 self: 9000 | 0::/user.slice/user-0.slice/session-5.scope
 1 0 systemd | 1 | 0::/init.scope
 810 1 conmon | 810 | 0::/system.slice/web.service/runtime

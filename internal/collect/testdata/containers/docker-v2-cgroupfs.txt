@@ -1,6 +1,6 @@
 source: https://docs.docker.com/engine/containers/runmetrics/ "/sys/fs/cgroup/docker/<longid>/ on cgroup v2, cgroupfs driver"
 kind: written
-want: 2 containers run here (Docker), and their software was not checked
+want: 2 containers run here (Docker). This scan did not look into them
 self: 9000 | 0::/user.slice
 1 0 init | 1 | 0::/
 710 1 dockerd | 710 | 0::/docker.service

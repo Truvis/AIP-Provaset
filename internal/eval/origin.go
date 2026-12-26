@@ -63,7 +63,9 @@ func (a *applicability) versionFor(row *model.Row, m installedMatch) string {
 		return version
 	}
 	p := m.build(row)
-	home := a.world(p.Source).Origin(p, version, a.history(row.Release, p.Source)).Home
+	// Seen from the release of the target, whatever release the row is for. Seen from
+	// its own, the kernel of the release before is a build like any other.
+	home := a.world(p.Source).Origin(p, version, a.history(a.releaseHere(row), p.Source)).Home
 	if model.ReleaseMatches(row.Release, version) {
 		// Seen from a row of the target. Any other row for the build's own
 		// release goes first.
@@ -74,6 +76,26 @@ func (a *applicability) versionFor(row *model.Row, m installedMatch) string {
 	}
 	if home != "" && model.ReleaseMatches(row.Release, home) {
 		return home
+	}
+	return version
+}
+
+// releaseHere is the release of the target in the words of the rows about a package,
+// the VERSION_ID when none is for it.
+func (a *applicability) releaseHere(row *model.Row) string {
+	version := a.facts.OS.VersionID
+	if model.ReleaseMatches(row.Release, version) {
+		return row.Release
+	}
+	for i := range a.rows {
+		if r := &a.rows[i]; samePackage(r, row) && model.ReleaseMatches(r.Release, version) {
+			return r.Release
+		}
+	}
+	for _, r := range a.world(row.Package).Releases {
+		if model.ReleaseMatches(r.Name, version) {
+			return r.Name
+		}
 	}
 	return version
 }

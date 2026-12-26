@@ -26,12 +26,9 @@ var rpmDBFiles = []string{
 	"/usr/share/rpm/rpmdb.sqlite", "/usr/share/rpm/Packages.db", "/usr/share/rpm/Packages",
 }
 
-// rpmQueryFormat is the fixed --qf argument. The backslash sequences are
-// interpreted by rpm itself, so they are passed as written.
-const rpmQueryFormat = `%{NAME}\t%{EPOCH}\t%{VERSION}\t%{RELEASE}\t%{ARCH}\t%{SOURCERPM}\n`
-
-// rpmVendorFormat also asks who built a package, and leaves the place of the
-// module stream empty.
+// rpmVendorFormat is a fixed --qf argument. The backslash sequences are
+// interpreted by rpm itself, so they are passed as written. It leaves the place of
+// the module stream empty.
 const rpmVendorFormat = `%{NAME}\t%{EPOCH}\t%{VERSION}\t%{RELEASE}\t%{ARCH}\t%{SOURCERPM}\t\t%{VENDOR}\n`
 
 // rpmModuleFormat asks for the module stream a package was built for as well.

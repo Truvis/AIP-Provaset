@@ -29,7 +29,7 @@ func withContainers(h *fakeHost, n int) *fakeHost {
 func TestContainersAreARemark(t *testing.T) {
 	files := map[string][]string{"debian 12": {`{"package":"demo","fixed":{"2.0-1":["2099-0001"],"0.5-1":["2099-0003"]}}`}}
 	set := func() *content.Set { return withRows(t, contentSet(t, detection(t, "CVE-2099-0005")), nil, files) }
-	const reason = "3 containers run here (Docker), and their software was not checked"
+	const reason = "3 containers run here (Docker). This scan did not look into them"
 	unread := "it is not known whether containers run here: the processes cannot be listed: /proc: does not exist"
 	var plain model.TargetReport
 	var plainResults []Result
@@ -39,7 +39,7 @@ func TestContainersAreARemark(t *testing.T) {
 		reason, summary string // of row_data.not_checked and of incomplete
 	}{
 		{"none", withContainers(hostWith(debian12, [3]string{"demo", "1.0-1", ""}), 0), "", ""},
-		{"three", withContainers(hostWith(debian12, [3]string{"demo", "1.0-1", ""}), 3), reason, "the software in 3 containers was not checked"},
+		{"three", withContainers(hostWith(debian12, [3]string{"demo", "1.0-1", ""}), 3), reason, "this scan did not look into the software of 3 containers that run here"},
 		{"not known", &fakeHost{noProc: true, files: hostWith(debian12, [3]string{"demo", "1.0-1", ""}).files}, unread, "it is not known whether containers run here"},
 	} {
 		var results []Result

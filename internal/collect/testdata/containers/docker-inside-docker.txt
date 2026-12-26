@@ -1,6 +1,6 @@
 source: https://docs.docker.com/engine/containers/runmetrics/ the group of the inner engine is below that of the outer container
 kind: written
-want: 3 containers run here (Docker), and their software was not checked
+want: 3 containers run here (Docker). This scan did not look into them
 self: 9000 | 0::/user.slice/user-1000.slice/session-5.scope
 1 0 systemd | 1 | 0::/init.scope
 820 800 dockerd | 820 1 | 0::/system.slice/docker-{a}.scope/init

@@ -1,6 +1,6 @@
 source: https://github.com/kubernetes/design-proposals-archive/blob/main/node/pod-resource-management.md "ROOT/kubepods" and one group for each pod below it, https://github.com/containerd/containerd/blob/main/internal/cri/server/helpers.go getCgroupsPath: the parent and the id with the cgroupfs driver, "slice:cri-containerd:id" with the one of systemd
 kind: written. {c} is of a machine where the kubelet uses systemd and containerd does not
-want: 4 containers run here (2 Kubernetes, 1 Kubernetes with Docker, 1 Kubernetes with containerd), and their software was not checked
+want: 4 containers run here (2 Kubernetes, 1 Kubernetes with Docker, 1 Kubernetes with containerd). This scan did not look into them
 self: 9000 | v1(/user.slice/user-1000.slice/session-5.scope)
 1 0 systemd | 1 | v1(/init.scope)
 700 1 containerd | 700 | v1(/system.slice/containerd.service)

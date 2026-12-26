@@ -1,6 +1,6 @@
 source: https://github.com/proxmox/pve-container/blob/master/src/PVE/LXC.pm "lxc.cgroup.dir.monitor = lxc.monitor/$vmid", "lxc.cgroup.dir.container = lxc/$vmid", "lxc.cgroup.dir.container.inner = ns"
 kind: written. The group of a virtual machine (qemu.slice) is assumed
-want: 2 containers run here (LXC), and their software was not checked
+want: 2 containers run here (LXC). This scan did not look into them
 self: 9000 | 0::/user.slice/user-0.slice/session-5.scope
 1 0 systemd | 1 | 0::/init.scope
 500 1 kvm | 500 | 0::/qemu.slice/100.scope

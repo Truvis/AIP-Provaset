@@ -50,10 +50,23 @@ type KernelFact struct {
 	// NewerInstalled is true when a newer kernel of the same kind is
 	// installed and will run after a restart.
 	NewerInstalled *bool `json:"newer_installed,omitempty"`
+	// Installed is every kernel image of an rpm system. rpm keeps several builds
+	// under one name, and the package list has one of them.
+	Installed []KernelImage `json:"installed,omitempty"`
+	// LivePatches are the names of the patches that are loaded into the kernel
+	// while it runs. What they fix is not known.
+	LivePatches []string `json:"live_patches,omitempty"`
 	// Args holds the boot arguments of KernelArgs that are set, with "_" for
 	// "-" in the name. Values are split at commas. A name that is given
 	// several times keeps all its values.
 	Args map[string][]string `json:"args,omitzero"`
+}
+
+// KernelImage is one installed package that holds a kernel.
+type KernelImage struct {
+	Package string `json:"package"`
+	Version string `json:"version"`
+	Vendor  string `json:"vendor,omitempty"` // as PkgFact has it
 }
 
 // KmodFact is the state of one kernel module. A nil field is unknown.

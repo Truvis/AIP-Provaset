@@ -233,11 +233,11 @@ func TestFixesForSubscribers(t *testing.T) {
 		`{"package":"containerd-app","published":["1.7.28-0ubuntu1~22.04.1","1.7.28-0ubuntu1~22.04.1+esm1","2.2.1-0ubuntu1~22.04.2"],"fixed_subscription":{"1.7.28-0ubuntu1~22.04.1+esm1":["2024-25621"]}}`,
 		`{"package":"redis","published":["5:6.0.16-1ubuntu1","5:6.0.16-1ubuntu1+esm1","5:6.0.16-1ubuntu1+esm2","5:6.0.16-1ubuntu1.2"],"fixed":{"5:6.0.16-1ubuntu1.2":["2026-81934"]},"fixed_subscription":{"5:6.0.16-1ubuntu1+esm1":["2022-24834"],"5:6.0.16-1ubuntu1+esm2":["2024-46981"]}}`))
 	for _, c := range []struct{ name, build, source, affected, clean, unknown, note string }{
-		{"for everybody, with a higher number", "5:6.0.16-1ubuntu1.2", "redis", "2022-24834 2024-46981", "2026-81934", "", "redis-server 5:6.0.16-1ubuntu1.2 is from the archive for everybody, for which the feed knows no fix"},
+		{"for everybody, with a higher number", "5:6.0.16-1ubuntu1.2", "redis", "2022-24834 2024-46981", "2026-81934", "", "redis-server 5:6.0.16-1ubuntu1.2 does not carry the mark of Ubuntu Pro, and the fix is published only for its subscribers"},
 		{"with a lower one", "5:6.0.16-1ubuntu1", "redis", "2022-24834 2024-46981 2026-81934", "", "", "the fixed version of redis is published only for Example Pro"},
 		{"for subscribers", "5:6.0.16-1ubuntu1.2+esm1", "redis", "", "2022-24834 2024-46981 2026-81934", "", ""},
 		{"for subscribers, without the last fix", "5:6.0.16-1ubuntu1+esm1", "redis", "2024-46981 2026-81934", "2022-24834", "", ""},
-		{"a newer version of the software for everybody", "2.2.1-0ubuntu1~22.04.2", "containerd-app", "", "", "2024-25621", "redis-server 2.2.1-0ubuntu1~22.04.2 is from the public archive, and the fixed version of Ubuntu 22.04, 1.7.28-0ubuntu1~22.04.1+esm1, is for subscribers of Ubuntu Pro only"},
+		{"a newer version of the software for everybody", "2.2.1-0ubuntu1~22.04.2", "containerd-app", "", "", "2024-25621", "redis-server 2.2.1-0ubuntu1~22.04.2 does not carry the mark of Ubuntu Pro, and the fixed version of Ubuntu 22.04, 1.7.28-0ubuntu1~22.04.1+esm1, is for its subscribers only"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			r := d.Host(hostFacts("ubuntu", "22.04", map[string]model.PkgFact{"redis-server": pkg(c.build, c.source, "")}))
@@ -272,7 +272,8 @@ func TestPublishedVersionsAreChecked(t *testing.T) {
 		{"empty", `"1.1","published":"latest"`, `{"package":"a","published":[],"unfixed":["2099-0001"]}`, "empty list of versions"},
 		{"no version", `"1.1","published":"latest"`, `{"package":"a","published":["1 2"],"unfixed":["2099-0001"]}`, "characters that no version has"},
 		{"no statement", `"1.1","published":"latest"`, `{"package":"a","published":["1-2"]}`, "makes no statement"},
-		{"another version of the format", `"1.2"`, good, "schema_version"},
+		{"the format that also has fixes of subscribers", `"1.2","published":"latest"`, good, ""},
+		{"another version of the format", `"1.3"`, good, "schema_version"},
 	} {
 		text := strings.Replace(rowsText("debian", "12", c.line), `"1.0"`, c.head, 1)
 		_, err := Parse(entry, []byte(text))

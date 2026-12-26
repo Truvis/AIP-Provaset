@@ -1,0 +1,318 @@
+package rows
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"provaset/internal/model"
+)
+
+// The attack on version 1 (docs/REVIEW.md). Versions and rows are those of the feeds
+// of 25 December 2026, with invented ids where the number of the CVE does not matter.
+
+const redHat = "Red Hat, Inc."
+
+// both is published for a file with fixes that subscribers got in another version.
+func both(t *testing.T, distro, release string, lines ...string) *File {
+	t.Helper()
+	text := strings.Replace(rowsText(distro, release, lines...), `"schema_version":"1.0"`, `"schema_version":"1.2","published":"all"`, 1)
+	f, err := Parse(rowsEntry(distro, release, len(lines)), []byte(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(f.Skipped) > 0 {
+		t.Fatalf("skipped %+v", f.Skipped)
+	}
+	return f
+}
+
+type hostCase struct {
+	name, distro, release    string
+	pkgs                     map[string]model.PkgFact
+	kernel                   *model.KernelFact
+	affected, clean, unknown string
+	not                      string            // part of the one entry in NotChecked, "" for none
+	notes                    map[string]string // by CVE, a part of the first note
+}
+
+func runs(name, version string, newer bool, installed ...model.KernelImage) *model.KernelFact {
+	return &model.KernelFact{Release: strings.TrimPrefix(name, "linux-image-"), Package: name, PackageVersion: version, NewerInstalled: boolean(newer), Installed: installed}
+}
+
+func by(vendor string, p model.PkgFact) model.PkgFact { p.Vendor = vendor; return p }
+
+func (c hostCase) check(t *testing.T, d *Data) {
+	t.Run(c.name, func(t *testing.T) {
+		facts := hostFacts(c.distro, c.release, c.pkgs)
+		facts.Kernel = c.kernel
+		r := d.Host(facts)
+		agree(t, d, r)
+		clear(r.withoutRow)
+		expect(t, r, c.affected, c.clean, "")
+		if got := undecided(r); got != c.unknown {
+			t.Errorf("undetermined: %q, want %q", got, c.unknown)
+		}
+		said := ""
+		for _, n := range r.NotChecked {
+			said += n.Package + ": " + n.Reason + "\n"
+		}
+		if c.not == "" && said != "" || !strings.Contains(said, c.not) || c.not != "" && len(r.NotChecked) != 1 {
+			t.Errorf("not checked: %q, want %q", said, c.not)
+		}
+		for id, want := range c.notes {
+			if f := d.Finding(r, "CVE-"+id, nil); f == nil || len(f.Notes) == 0 || !strings.Contains(strings.Join(f.Notes, "\n"), want) {
+				t.Errorf("CVE-%s: %+v, want a note with %q", id, f, want)
+			}
+		}
+	})
+}
+
+const (
+	newerWaits = "a newer kernel is installed and waits for a restart"
+	fixWaits   = "a kernel with the fix is installed and waits for a restart: "
+)
+
+// The second kernel of Debian 12 is a new build of the one of 13. The tracker names it
+// for the CVEs of advisories only, and says nothing about a flaw without a fix.
+func TestSecondKernelOfDebian(t *testing.T) {
+	d := data(nil,
+		published(t, "debian", "12", "latest", `{"package":"linux","published":["6.1.195-1"],"fixed":{"6.1.90-1":["2099-0001"]},"unfixed":["2099-0002","2099-0004"]}`,
+			`{"package":"linux-6.12","published":["6.12.122-1~deb12u1"],"fixed":{"6.12.115-2~deb12u1":["2099-0003"],"6.12.122-1~deb12u1":["2099-0004"]}}`),
+		published(t, "debian", "13", "latest", `{"package":"linux","published":["6.12.122-1"],"fixed":{"6.12.57-1":["2099-0001"],"6.12.115-2":["2099-0003"],"6.12.121-1":["2099-0004"]},"unfixed":["2099-0002"],"undetermined":["2099-0005"]}`))
+	image := func(v string) map[string]model.PkgFact {
+		return map[string]model.PkgFact{"linux-image-6.12+deb12-amd64": pkg(v, "linux-signed-6.12-amd64", strings.Replace(v, "-", "+", 1))}
+	}
+	of11 := map[string]model.PkgFact{"linux-image-6.1.0-0.deb11.21-amd64": pkg("6.1.90-1~deb11u1", "linux-signed-6.1-amd64", "6.1.90+1~deb11u1")}
+	for _, c := range []hostCase{
+		{name: "the newest", distro: "debian", release: "12", pkgs: image("6.12.122-1~deb12u1"), kernel: runs("linux-image-6.12+deb12-amd64", "6.12.122-1~deb12u1", false), affected: "2099-0002", clean: "2099-0001 2099-0003 2099-0004", unknown: "2099-0005",
+			notes: map[string]string{"2099-0002": "is a new build of the kernel of Debian 13, whose rows name the flaws that those for linux-6.12 do not"}},
+		{name: "after an upgrade", distro: "debian", release: "13", pkgs: image("6.12.122-1~deb12u1"), affected: "2099-0002", clean: "2099-0001 2099-0003 2099-0004", unknown: "2099-0005"},
+		// Its own line decides about what it names.
+		{name: "an older one", distro: "debian", release: "12", pkgs: image("6.12.121-1~deb12u1"), affected: "2099-0002 2099-0004", clean: "2099-0001 2099-0003", unknown: "2099-0005"},
+		{name: "that of Debian 11, for which there are no rows", distro: "debian", release: "12", pkgs: of11, affected: "2099-0002 2099-0004", clean: "2099-0001"},
+	} {
+		c.check(t, d)
+	}
+	// A finding ends when a scan has seen another kernel, asked by the name of the installed source.
+	facts := hostFacts("debian", "12", map[string]model.PkgFact{"linux-image-6.1.0-59-amd64": pkg("6.1.195-1", "linux-signed-amd64", "6.1.195+1")})
+	if a := d.Answer(d.Host(facts), Question{ID: "CVE-2099-0005", Packages: []string{"linux-6.12"}, Distro: "debian", Release: "13", Feed: true}); a.Outcome != Settled {
+		t.Errorf("the second kernel is gone: %+v", a)
+	}
+	r := d.Host(hostFacts("debian", "12", image("6.12.122-1~deb12u1")))
+	if a := d.Answer(r, Question{ID: "CVE-2099-0001", Packages: []string{"linux-6.12"}, Distro: "debian", Release: "13", Feed: true}); a.Outcome != Settled || a.Finding.Verdict != model.VerdictNotAffected {
+		t.Errorf("fixed in the second kernel: %+v", a)
+	}
+}
+
+// What starts next decides whether a restart ends a finding.
+func TestWhatARestartEnds(t *testing.T) {
+	d := data(nil,
+		published(t, "ubuntu", "22.04", "all", `{"package":"linux","published":["5.15.0-100.110","5.15.0-217.227"],"fixed":{"5.15.0-130.140":["2099-0001","2099-0002"]},"unfixed":["2099-0003"]}`,
+			`{"package":"linux-hwe-6.8","published":["6.8.0-163.163~22.04.1","6.8.0-40.40~22.04.3"],"fixed":{"6.8.0-39.39~22.04.1":["2099-0001"],"6.8.0-90.90~22.04.1":["2099-0002"]},"unfixed":["2099-0004"]}`),
+		published(t, "ubuntu", "24.04", "all", `{"package":"linux","published":["6.5.0-9.9","6.8.0-163.163","6.8.0-40.40"],"fixed":{"6.8.0-39.39":["2099-0001"],"6.8.0-90.90":["2099-0002"]},"unfixed":["2099-0004","2099-0005"]}`),
+		published(t, "ubuntu", "26.04", "all", `{"package":"linux","published":["6.17.0-5.5","7.0.0-56.56"],"fixed":{"7.0.0-10.10":["2099-0002"]},"unfixed":["2099-0004","2099-0006"]}`),
+		parseRows(t, "rhel", "9", `{"package":"kernel","fixed":{"0:5.14.0-741.22.1.el9_9":["2099-0001"],"0:5.14.0-741.40.1.el9_9":["2099-0002"]},"unfixed":["2099-0003"]}`),
+		parseRows(t, "rhel", "8", `{"package":"kernel","fixed":{"0:4.18.0-553.el8_10":["2099-0001"]},"unfixed":["2099-0004"]}`),
+		published(t, "debian", "12", "latest", `{"package":"linux","published":["6.1.195-1"],"fixed":{"6.1.137-1":["2099-0001"],"6.1.192-1":["2099-0002"]}}`),
+		published(t, "debian", "13", "latest", `{"package":"linux","published":["6.12.122-1","6.12.38-1"],"fixed":{"6.12.57-1":["2099-0001","2099-0003"],"6.12.30-1":["2099-0002"]}}`))
+	five, five217, hwe, next := pkg("5.15.0-100.110", "linux-signed", ""), pkg("5.15.0-217.227", "linux-signed", ""), pkg("6.8.0-40.40~22.04.3", "linux-signed-hwe-6.8", ""), pkg("6.8.0-40.40", "linux-signed", "")
+	const name5 = "linux-image-5.15.0-100-generic"
+	six := func(v string) model.PkgFact { return pkg(v, "linux-signed-amd64", strings.Replace(v, "-", "+", 1)) }
+	image := func(v, vendor string) model.KernelImage {
+		return model.KernelImage{Package: "kernel-core", Version: v, Vendor: vendor}
+	}
+	core := func(v, vendor string) map[string]model.PkgFact {
+		return map[string]model.PkgFact{"kernel-core": by(vendor, pkg(v, "kernel", ""))}
+	}
+	old, newer := image("5.14.0-741.20.1.el9_9", redHat), image("5.14.0-741.38.1.el9_9", redHat)
+	stream, el8 := image("5.14.0-763.el9", "CentOS"), image("4.18.0-553.40.1.el8_10", redHat)
+	for _, c := range []hostCase{
+		{name: "the highest kernel is one of the next series", distro: "ubuntu", release: "22.04", pkgs: map[string]model.PkgFact{name5: five, "linux-image-5.15.0-217-generic": five217, "linux-image-6.8.0-40-generic": hwe},
+			kernel: runs(name5, "5.15.0-100.110", true), affected: "2099-0001 2099-0002 2099-0003",
+			notes: map[string]string{"2099-0001": fixWaits + "6.8.0-40.40~22.04.3", "2099-0002": newerWaits, "2099-0003": newerWaits}},
+		{name: "a plain kernel of Ubuntu, of which nobody can say anything", distro: "ubuntu", release: "24.04", pkgs: map[string]model.PkgFact{"linux-image-6.8.0-40-generic": next, "linux-image-unsigned-6.8.12-060812-generic": pkg("6.8.12-060812.202405301036", "linux", "")},
+			kernel: runs("linux-image-6.8.0-40-generic", "6.8.0-40.40", true), affected: "2099-0002 2099-0004 2099-0005", clean: "2099-0001", notes: map[string]string{"2099-0002": newerWaits}},
+		{name: "debug symbols are no kernel", distro: "debian", release: "12", pkgs: map[string]model.PkgFact{"linux-image-6.1.0-47-amd64": six("6.1.170-3"), "linux-image-6.1.0-50-amd64": six("6.1.176-1"), "linux-image-6.1.0-59-amd64-dbg": pkg("6.1.195-1", "linux", "")},
+			kernel: runs("linux-image-6.1.0-47-amd64", "6.1.170-3", true), affected: "2099-0002", clean: "2099-0001", notes: map[string]string{"2099-0002": newerWaits}},
+		{name: "three kernels after an upgrade of Debian", distro: "debian", release: "13", pkgs: map[string]model.PkgFact{"linux-image-6.1.0-28-amd64": six("6.1.119-1"), "linux-image-6.1.0-37-amd64": six("6.1.140-1"), "linux-image-6.12.38+deb13-amd64": six("6.12.38-1")},
+			kernel: runs("linux-image-6.1.0-28-amd64", "6.1.119-1", true), affected: "2099-0001 2099-0002", notes: map[string]string{"2099-0001": newerWaits, "2099-0002": fixWaits + "6.12.38-1"}},
+		// rpm keeps the kernels under one name, and the package list has the lowest one.
+		{name: "Red Hat", distro: "rhel", release: "9.9", pkgs: core(old.Version, redHat), kernel: runs("kernel-core", old.Version, true, old, newer), affected: "2099-0001 2099-0002 2099-0003",
+			notes: map[string]string{"2099-0001": fixWaits + newer.Version, "2099-0002": newerWaits, "2099-0003": newerWaits}},
+		{name: "a kernel of CentOS runs beside one of Red Hat", distro: "rhel", release: "9.9", pkgs: core(old.Version, redHat), kernel: runs("kernel-core", stream.Version, false, old, stream), not: "kernel-core 5.14.0-763.el9 was built by CentOS and not by Red Hat"},
+		{name: "the kernel of Red Hat runs, and an older one of CentOS is left", distro: "rhel", release: "9.9", pkgs: core("5.14.0-632.el9", "CentOS"), kernel: runs("kernel-core", newer.Version, false, image("5.14.0-632.el9", "CentOS"), newer), affected: "2099-0002 2099-0003", clean: "2099-0001"},
+		{name: "RHEL 8 was upgraded to 9, and its own rows answer in full", distro: "rhel", release: "9.9", pkgs: core(el8.Version, redHat), kernel: runs("kernel-core", el8.Version, true, el8, newer), affected: "2099-0004", clean: "2099-0001", notes: map[string]string{"2099-0004": newerWaits}},
+		// The rows of the machine are about another kernel, those that name a flaw as well.
+		{name: "22.04 was upgraded to 24.04 and runs its old kernel", distro: "ubuntu", release: "24.04", pkgs: map[string]model.PkgFact{name5: five, "linux-image-6.8.0-40-generic": next}, kernel: runs(name5, "5.15.0-100.110", true),
+			affected: "2099-0001 2099-0002 2099-0003", notes: map[string]string{"2099-0001": fixWaits + "6.8.0-40.40"}},
+		{name: "the same with the kernel of the next series, which has the same name in 24.04", distro: "ubuntu", release: "24.04", pkgs: map[string]model.PkgFact{"linux-image-6.8.0-163-generic": pkg("6.8.0-163.163", "linux-signed", "")},
+			kernel: runs("linux-image-6.8.0-163-generic", "6.8.0-163.163~22.04.1", true), affected: "2099-0004", clean: "2099-0001 2099-0002", notes: map[string]string{"2099-0004": newerWaits}},
+		{name: "a kernel of 24.04 that is newer than the feed, on 26.04", distro: "ubuntu", release: "26.04", pkgs: map[string]model.PkgFact{"linux-image-6.8.0-170-generic": pkg("6.8.0-170.170", "linux-signed", "")}, affected: "2099-0004 2099-0005", clean: "2099-0001 2099-0002"},
+		{name: "the kernel of a release without rows", distro: "ubuntu", release: "26.04", pkgs: map[string]model.PkgFact{"linux-image-6.17.0-14-generic": pkg("6.17.0-14.14", "linux-signed", "")}, not: "There is no data for Ubuntu 25.10, which it is from"},
+		{name: "the same in a version from before 26.04 was out", distro: "ubuntu", release: "26.04", pkgs: map[string]model.PkgFact{"linux-image-6.17.0-5-generic": pkg("6.17.0-5.5", "linux-signed", "")}, not: "is a kernel of the series 6.17, and Ubuntu 26.04 has 7.0"},
+		{name: "the kernel of Debian 11", distro: "debian", release: "12", pkgs: map[string]model.PkgFact{"linux-image-5.10.0-30-amd64": six("5.10.218-1")}, not: "There is no data for Debian 11, which it is from"},
+		{name: "a backport that was kept has the fixes of the version that it was made of", distro: "debian", release: "13", pkgs: map[string]model.PkgFact{"linux-image-6.12.57+bpo-amd64": six("6.12.57-1~bpo12+1")}, clean: "2099-0001 2099-0002 2099-0003"},
+	} {
+		c.check(t, d)
+	}
+}
+
+// Alpine names nine flaws of its kernel, the newest from 2023.
+func TestKernelOfAlpine(t *testing.T) {
+	d := data(nil, published(t, "alpine", "3.22", "latest", `{"package":"linux-lts","published":["6.12.31-r0"],"fixed":{"6.6.13-r1":["2023-46838"],"6.13.1-r0":["2099-0001"]}}`),
+		published(t, "alpine", "3.24", "latest", `{"package":"openssl","published":["3.5.4-r0"],"fixed":{"3.5.4-r0":["2099-0002"]}}`))
+	for _, c := range []hostCase{
+		{name: "with rows", distro: "alpine", release: "3.22.1", affected: "2099-0001", not: "linux-virt: Alpine does not follow the flaws of its kernel"},
+		{name: "without rows", distro: "alpine", release: "3.24.0", affected: "2099-0001", not: "linux-virt: Alpine does not follow the flaws of its kernel"},
+	} {
+		c.pkgs = map[string]model.PkgFact{"linux-virt": pkg("6.12.31-r0", "linux-lts", "")}
+		c.kernel = &model.KernelFact{Release: "6.12.31-0-virt", Package: "linux-virt", PackageVersion: "6.12.31-r0", NewerInstalled: boolean(false)}
+		c.check(t, d)
+	}
+}
+
+// The live patch of a kernel of Red Hat is a package of its own.
+func TestLivePatchesOfRedHat(t *testing.T) {
+	d := data(nil, parseRows(t, "rhel", "9.4", `{"package":"kernel","fixed":{"0:5.14.0-427.168.1.el9_4":["2099-0001","2099-0002"]}}`,
+		`{"package":"kpatch-patch-5_14_0-427_126_1","fixed":{"0:1-18.el9_4":["2099-0001"],"0:1-19.el9_4":["2099-0002"]}}`))
+	const patch = "kpatch-patch-5_14_0-427_126_1"
+	kernel := func(v string) *model.KernelFact {
+		return runs("kernel-core", v, false, model.KernelImage{Package: "kernel-core", Version: v, Vendor: redHat})
+	}
+	host := func(v, patched string) map[string]model.PkgFact {
+		return map[string]model.PkgFact{"kernel-core": by(redHat, pkg(v, "kernel", "")), patch: by(redHat, pkg(patched, patch, ""))}
+	}
+	for _, c := range []hostCase{
+		{name: "it has one of two fixes", pkgs: host("5.14.0-427.126.1.el9_4", "1-18.el9_4"), kernel: kernel("5.14.0-427.126.1.el9_4"), affected: "2099-0002", unknown: "2099-0001",
+			notes: map[string]string{"2099-0001": "a live patch with the fix is installed (" + patch + " 1-18.el9_4). Whether it is loaded"}},
+		{name: "one for a kernel that does not run says nothing", pkgs: host("5.14.0-427.171.1.el9_4", "1-1.el9_4"), kernel: kernel("5.14.0-427.171.1.el9_4"), clean: "2099-0001 2099-0002"},
+	} {
+		c.distro, c.release = "rhel", "9.4"
+		c.check(t, d)
+	}
+	facts := hostFacts("debian", "12", map[string]model.PkgFact{})
+	facts.Kernel = &model.KernelFact{Release: "6.1.0-1-amd64", LivePatches: []string{"livepatch_a"}}
+	if r := data(nil, parseRows(t, "debian", "12", `{"package":"a","unfixed":["2099-0001"]}`)).Host(facts); !slices.ContainsFunc(r.Incomplete, func(s string) bool {
+		return strings.Contains(s, "a live patch is loaded into the kernel (livepatch_a)")
+	}) {
+		t.Errorf("incomplete %q", r.Incomplete)
+	}
+}
+
+// Red Hat's numbers do not go up from one minor release to the next.
+func TestBuildsOfAnOlderMinorRelease(t *testing.T) {
+	d := data(nil,
+		parseRows(t, "rhel", "8", `{"package":"libxslt","fixed":{"0:1.1.32-6.4.el8_10":["2025-10911"]},"not_affected":["2099-0001"]}`, `{"package":"runc","fixed":{"0:1.0.0-73.el8_10":["2099-0002"],"0:1.0.0-70.el8_6":["2099-0003"]}}`,
+			`{"package":"webkit2gtk3","fixed":{"0:2.38.5-1.el8_8.3":["2024-23222"]}}`),
+		parseRows(t, "rhel", "8.8", `{"package":"libxslt","fixed":{"0:1.1.32-8.el8_8.1":["2025-10911"]}}`, `{"package":"webkit2gtk3","fixed":{"0:2.46.3-1.el8_8":["2024-23222"]}}`))
+	host := func(source, v string) map[string]model.PkgFact {
+		return map[string]model.PkgFact{source: by(redHat, pkg(v, source, ""))}
+	}
+	for _, c := range []hostCase{
+		{name: "kept from 8.8 without the fix", pkgs: host("libxslt", "1.1.32-8.el8_8"), affected: "2025-10911", clean: "2099-0001", notes: map[string]string{"2025-10911": "libxslt 1.1.32-8.el8_8 was built for Red Hat Enterprise Linux 8.8. That its number is above 0:1.1.32-6.4.el8_10"}},
+		{name: "kept with it", pkgs: host("libxslt", "1.1.32-8.el8_8.1"), clean: "2025-10911 2099-0001"},
+		{name: "the build of 8.10", pkgs: host("libxslt", "1.1.32-6.4.el8_10"), clean: "2025-10911 2099-0001"},
+		{name: "a second fix for the older release", pkgs: host("webkit2gtk3", "2.46.1-1.el8_8"), affected: "2024-23222"},
+		{name: "its own release names no fix, and only one of the bounds is from before the build", pkgs: host("runc", "1.0.0-76.el8_8"), clean: "2099-0003", unknown: "2099-0002",
+			notes: map[string]string{"2099-0002": "The numbers of two minor releases do not tell which one has a fix"}},
+	} {
+		c.distro, c.release = "rhel", "8.10"
+		c.check(t, d)
+	}
+}
+
+// What an older release of Alpine left on a machine.
+func TestWhatAlpineLeavesBehind(t *testing.T) {
+	d := data(nil,
+		published(t, "alpine", "3.22", "latest", `{"package":"librelp","published":["1.15.0-r0"],"fixed":{"1.15.0-r0":["2026-132888"]}}`, `{"package":"php82","published":["8.2.35-r0"],"fixed":{"8.2.29-r0":["2099-0001"],"8.2.5-r0":["2099-0002"]}}`,
+			`{"package":"postgresql15","published":["15.20-r0"],"fixed":{"15.16-r0":["2099-0003"]}}`),
+		published(t, "alpine", "3.23", "latest", `{"package":"openssl","published":["3.5.4-r0"],"fixed":{"3.5.4-r0":["2099-0009"]}}`),
+		published(t, "alpine", "3.24", "latest", `{"package":"librelp","published":["1.15.0-r1"],"not_affected":["2026-132888"]}`))
+	for _, c := range []hostCase{
+		{name: "never affected in the new release, and the build is older than the fix of the last one", release: "3.24.1", pkgs: map[string]model.PkgFact{"librelp": pkg("1.11.0-r2", "librelp", "")}, affected: "2026-132888",
+			notes: map[string]string{"2026-132888": "is a build from before Alpine 3.24"}},
+		{name: "the build of the new release", release: "3.24.1", pkgs: map[string]model.PkgFact{"librelp": pkg("1.15.0-r1", "librelp", "")}, clean: "2026-132888"},
+		{name: "a program that the new release does not have", release: "3.23.0", pkgs: map[string]model.PkgFact{"php82": pkg("8.2.28-r1", "php82", "")}, affected: "2099-0001", clean: "2099-0002",
+			notes: map[string]string{"2099-0001": "is a version of Alpine 3.22"}},
+		{name: "the same with versions of two numbers", release: "3.24.1", pkgs: map[string]model.PkgFact{"postgresql15": pkg("15.13-r0", "postgresql15", "")}, affected: "2099-0003"},
+		{name: "a version that the last release never reached", release: "3.23.0", pkgs: map[string]model.PkgFact{"php82": pkg("9.0.1-r0", "php82", "")}, not: "Alpine 3.22 was the last release with it, and this is no version that is known of it"},
+	} {
+		c.distro = "alpine"
+		c.check(t, d)
+	}
+}
+
+// Programs of a release for which there is no version data at all.
+func TestProgramsOfAReleaseWithoutData(t *testing.T) {
+	d := data(nil, parseRows(t, "debian", "12", `{"package":"a-tool","unfixed":["2099-0002"]}`, `{"package":"openssl","fixed":{"3.0.17-1~deb12u2":["2099-0001"]}}`), parseRows(t, "debian", "13", `{"package":"openssl","unfixed":["2099-0001"]}`),
+		parseRows(t, "ubuntu", "22.04", `{"package":"openssl","unfixed":["2099-0001"]}`, `{"package":"postgresql-16","unfixed":["2099-0003"]}`), parseRows(t, "ubuntu", "24.04", `{"package":"openssl","unfixed":["2099-0001"]}`),
+		parseRows(t, "alpine", "3.23", `{"package":"openssl","fixed":{"3.5.4-r0":["2099-0001"]}}`), parseRows(t, "rhel", "8", `{"package":"openssl","unfixed":["2099-0001"]}`))
+	for _, c := range []struct{ name, distro, release, source, version, vendor, not string }{
+		{"by its mark", "debian", "12", "mystery", "2.7.18-8+deb11u1", "", "mystery 2.7.18-8+deb11u1 was built for Debian 11, for which there is no data"},
+		{"by its name", "debian", "12", "python2.7", "2.7.18-8", "", "python2.7 2.7.18-8 is a program that Debian 12 does not have. Debian 11 was the last release with it"},
+		{"by its name, on Ubuntu", "ubuntu", "24.04", "php7.2", "7.2.24-0ubuntu0.18.04.17", "", "php7.2 7.2.24-0ubuntu0.18.04.17 is a program that Ubuntu 24.04 does not have. Ubuntu 18.04 was the last release with it"},
+		{"by its name, on Alpine", "alpine", "3.23.0", "php81", "8.1.22-r0", "", "Alpine 3.19 was the last release with it"},
+		{"one that Debian names for another release only", "debian", "13", "a-tool", "3.0.1-1", "", "a-tool 3.0.1-1 is in no data for Debian 13"},
+		{"of RHEL 7", "rhel", "8.10", "mystery", "1.0-1.el7_9", redHat, "was built for Red Hat Enterprise Linux 7"},
+		{"of another vendor for EL 7", "rhel", "8.10", "agent", "1.0-1.el7", "Example Corp", ""},
+		{"a program without a known flaw", "debian", "12", "mystery", "1.0-1", "", ""},
+		{"an update of the release", "debian", "12", "mystery", "1.0-1+deb12u1", "", ""},
+		{"Ubuntu names a program only where it has a flaw", "ubuntu", "24.04", "postgresql-16", "16.4-0ubuntu0.24.04.1", "", ""},
+		{"a version that Ubuntu took over from an older release", "ubuntu", "22.04", "gitlab-shell", "13.19.1-2ubuntu0.20.04.3", "", ""},
+	} {
+		(hostCase{name: c.name, distro: c.distro, release: c.release, pkgs: map[string]model.PkgFact{c.source: by(c.vendor, pkg(c.version, c.source, ""))}, not: c.not}).check(t, d)
+	}
+}
+
+// A package that only brings a snap has nothing of the program in it.
+func TestSnapsAreNotRead(t *testing.T) {
+	d := data(nil, published(t, "ubuntu", "22.04", "all", `{"package":"chromium-browser","published":["1:85.0.4183.83-0ubuntu2.22.04.1"],"unfixed":["2099-0002"]}`, `{"package":"firefox","published":["1:1snap1-0ubuntu2"],"fixed":{"95.0-1":["2099-0001"]}}`))
+	for name, version := range map[string]string{"firefox": "1:1snap1-0ubuntu2", "chromium-browser": "1:85.0.4183.83-0ubuntu2.22.04.1"} {
+		(hostCase{name: name, distro: "ubuntu", release: "22.04", pkgs: map[string]model.PkgFact{name: pkg(version, name, "")}, not: name + ": the package only brings the snap"}).check(t, d)
+	}
+	facts := hostFacts("ubuntu", "22.04", map[string]model.PkgFact{})
+	facts.Snaps = []string{"firefox", "nextcloud"}
+	if r := d.Host(facts); !slices.Contains(r.Incomplete, "the version of a snap is not read, so nothing is known about firefox, nextcloud") {
+		t.Errorf("incomplete %q", r.Incomplete)
+	}
+}
+
+// The two archives of Ubuntu, and builds that come from neither.
+func TestTheTwoArchivesOfUbuntu(t *testing.T) {
+	d := data(nil, both(t, "ubuntu", "24.04",
+		`{"package":"ffmpeg","published":["7:6.1.1-3ubuntu5","7:6.1.1-3ubuntu5+esm2"],"fixed_subscription":{"7:6.1.1-3ubuntu5+esm2":["2099-0001"]}}`,
+		`{"package":"python-apt","published":["2.7.7ubuntu1","2.7.7ubuntu1esm2"],"fixed_subscription":{"2.7.7ubuntu1esm2":["2025-6966"]}}`,
+		`{"package":"tomcat10","published":["10.1.16-1","10.1.16-1ubuntu0.1~esm4","10.1.61~us1-0ubuntu1~24.04.2"],"fixed":{"10.1.61~us1-0ubuntu1~24.04.2":["2025-24813","2026-41293","2099-0002"]},"subscribers":{"10.1.16-1ubuntu0.1~esm1":["2025-24813"],"10.1.16-1ubuntu0.1~esm4":["2026-41293"]}}`))
+	for _, c := range []struct{ name, source, version, affected, clean, unknown, note string }{
+		{"for everybody", "ffmpeg", "7:6.1.1-3ubuntu5.1", "2099-0001", "", "", "does not carry the mark of Ubuntu Pro"},
+		{"a build of somebody else is judged as before", "ffmpeg", "7:6.1.1-3ubuntu5.1+sav1", "", "", "2099-0001", `has "sav" in its version`},
+		{"one of the FIPS archive", "ffmpeg", "7:6.1.1-3ubuntu5.fips.1", "", "", "2099-0001", "belongs to the fips stream"},
+		{"a mark without a sign before it", "python-apt", "2.7.7ubuntu1esm2", "", "2025-6966", "", ""},
+		{"everybody got the fix later, and this one is for subscribers", "tomcat10", "10.1.16-1ubuntu0.1~esm4", "2099-0002", "2025-24813 2026-41293", "", ""},
+		{"an older one for subscribers", "tomcat10", "10.1.16-1ubuntu0.1~esm2", "2026-41293 2099-0002", "2025-24813", "", ""},
+		{"the last one for everybody before the fix", "tomcat10", "10.1.16-1", "2025-24813 2026-41293 2099-0002", "", "", ""},
+		{"with the fix for everybody", "tomcat10", "10.1.61~us1-0ubuntu1~24.04.2", "", "2025-24813 2026-41293 2099-0002", "", ""},
+	} {
+		x := hostCase{name: c.name, distro: "ubuntu", release: "24.04", pkgs: map[string]model.PkgFact{c.source: pkg(c.version, c.source, "")}, affected: c.affected, clean: c.clean, unknown: c.unknown}
+		if c.note != "" {
+			x.notes = map[string]string{strings.Fields(c.affected + " " + c.unknown)[0]: c.note}
+		}
+		x.check(t, d)
+	}
+	r := d.Host(hostFacts("ubuntu", "24.04", map[string]model.PkgFact{"tomcat10": pkg("10.1.16-1ubuntu0.1~esm4", "tomcat10", "")}))
+	if f := r.Settled("CVE-2026-41293"); f == nil || f.FixedVersion != "10.1.16-1ubuntu0.1~esm4" || !strings.Contains(strings.Join(f.Notes, ""), "which got the fix in 10.1.16-1ubuntu0.1~esm4") {
+		t.Errorf("settled by %+v", f)
+	}
+	good := `{"package":"a","fixed":{"1-2":["2099-0001"]},"subscribers":{"1-1+esm1":["2099-0001"]}}`
+	for _, c := range []struct{ name, head, line, want string }{
+		{"an older format", `"1.1","published":"all"`, good, "in a file of version 1.2"},
+		{"no fix for everybody", `"1.2"`, `{"package":"a","fixed_subscription":{"1-1+esm1":["2099-0001"]},"subscribers":{"1-1+esm1":["2099-0001"]}}`, "without a fix for everybody"},
+		{"twice", `"1.2"`, `{"package":"a","fixed":{"1-2":["2099-0001"]},"subscribers":{"1-1+esm1":["2099-0001"],"1-1+esm2":["2099-0001"]}}`, "stands twice"},
+		{"empty", `"1.2"`, `{"package":"a","fixed":{"1-2":["2099-0001"]},"subscribers":{}}`, "or none"},
+	} {
+		if _, err := Parse(rowsEntry("ubuntu", "24.04", 1), []byte(strings.Replace(rowsText("ubuntu", "24.04", c.line), `"1.0"`, c.head, 1))); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v, want %q", c.name, err, c.want)
+		}
+	}
+}

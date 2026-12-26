@@ -131,7 +131,15 @@ type Origin struct {
 	Vendor bool
 	// backport is true for a build from the backports archive of the release.
 	backport bool
+	// series is true for a kernel of another upstream series than that of the
+	// release, except a backport and what Debian develops on. The numbers of its
+	// fixes are those of its own release and of no other one.
+	series bool
 }
+
+// OtherSeries reports whether a build is the kernel of another release. Nothing but
+// the rows of that release says anything about it.
+func (o Origin) OtherSeries() bool { return o.series }
 
 // Kept is the older release that has published the build, when the one that it is
 // seen from has not: the machine was upgraded and kept it. "" for every other build.
@@ -196,6 +204,12 @@ func (w World) Judge(p Package, release string, here Claim, others []Claim) Answ
 	}
 	o := w.Origin(p, release, here.Release)
 	all := append(slices.Clip(others), here)
+	if o.series && !slices.ContainsFunc(others, func(c Claim) bool { return o.Home != "" && model.ReleaseMatches(c.Release.Name, o.Home) }) {
+		return Answer{State: Undetermined, By: -1, Why: p.Name + " " + p.compared() + " " + o.Why}
+	}
+	if a, ok := w.olderSays(p, here, o, others); ok {
+		return a
+	}
 	if here.State == Clean && (w.Holds(p, here, o) || o.Kind == Open && closest(p, here, others) || w.fromUpstream(p, here, all)) {
 		return Answer{State: Clean, By: -1}
 	}
@@ -381,8 +395,17 @@ func (w World) Holds(p Package, c Claim, o Origin) bool {
 		return true
 	}
 	if c.Bound == "" {
-		return (o.Kind == Own || o.Kind == Open) && o.kept == ""
+		return (o.Kind == Own || o.Kind == Open) && o.kept == "" && (p.Ecosystem != model.EcosystemAPK || !w.hasOlder(c.Release))
 	}
+	if p.Ecosystem == model.EcosystemRPM && o.kept != "" {
+		return false // olderSays has the answer
+	}
+	return w.updateOf(p, c, o)
+}
+
+// updateOf reports whether a build is an update of the fixed version of a claim, or
+// has the fix for another reason that does not depend on who kept it.
+func (w World) updateOf(p Package, c Claim, o Origin) bool {
 	if upstreamOnly(p, c.Bound) {
 		return true
 	}
@@ -408,7 +431,7 @@ func (w World) why(p Package, c Claim, o Origin) string {
 	case o.Why != "":
 		return o.Why
 	case withheld:
-		return fmt.Sprintf("is from the public archive, and the fixed version of %s, %s, is for subscribers of Ubuntu Pro only", Title(w.Distro, c.Release.Name), c.Bound)
+		return fmt.Sprintf("does not carry the mark of Ubuntu Pro, and the fixed version of %s, %s, is for its subscribers only", Title(w.Distro, c.Release.Name), c.Bound)
 	case c.Bound != "" && !w.sameEpoch(p, c.Bound):
 		return fmt.Sprintf("has another epoch than %s, the fixed version of %s", c.Bound, Title(w.Distro, c.Release.Name))
 	}
@@ -424,8 +447,13 @@ func upstreamOnly(p Package, bound string) bool {
 }
 
 // esm matches what Ubuntu adds to the versions that only subscribers of Ubuntu Pro
-// get.
-var esm = regexp.MustCompile(`[+~]esm[0-9]`)
+// get: mostly +esm1 or ~esm1, and 2.0.1ubuntu0.20.04.2esm2 for python-apt.
+var esm = regexp.MustCompile(`esm[0-9]`)
+
+// ForSubscribers reports whether a version carries the mark of Ubuntu Pro.
+func ForSubscribers(version string) bool {
+	return strings.Contains(version, "esm") && esm.MatchString(version)
+}
 
 // Withheld reports whether a fixed version is one for subscribers of Ubuntu Pro and
 // a build is one that everybody gets. The two archives have lines of their own.
@@ -526,9 +554,15 @@ func (w World) Origin(p Package, release string, r Release) Origin {
 	case model.EcosystemAPK:
 		return w.apk(p, r)
 	}
-	if isKernel(p) && (o.Kind == Own || o.Kind == Open) && !slices.Contains(r.Versions, p.Version) {
-		if other, ok := w.otherKernel(p, r); ok {
+	if !isKernel(p) || o.Kind == Foreign || o.backport {
+		return o
+	}
+	if other, ok := w.otherKernel(p, r); ok {
+		if o.Kind != Elsewhere {
 			return other
+		}
+		if o.series = other.series; o.Home == "" {
+			o.Home = other.Home
 		}
 	}
 	return o
@@ -730,6 +764,21 @@ func (w World) mark(v string) string {
 	return debMark(v)
 }
 
+// BuiltFor returns the release that the version of a package names, in the form in
+// which the distribution itself marks its updates, or "": 11 for 2.7.18-8+deb11u1,
+// 7 for 1.0.2k-26.el7_9 of Red Hat. The mark says little on Ubuntu, whose releases
+// take over versions of the ones before: 22.04 has gitlab-shell
+// 13.19.1-2ubuntu0.20.04.3.
+func BuiltFor(distro string, p Package) string {
+	switch {
+	case distro == "debian" && (p.Vendor == "" || strings.EqualFold(p.Vendor, distro)):
+		return debMark(WithoutBackport(p.Version))
+	case distro == "rhel" && slices.Contains(vendors[distro], p.Vendor):
+		return rpmTag(p.Version).major
+	}
+	return ""
+}
+
 // foreignDeb recognises a build that no release of the distribution has.
 func (w World) foreignDeb(p Package, v string) (Origin, bool) {
 	no := func(format string, args ...any) (Origin, bool) {
@@ -787,6 +836,15 @@ func WithoutBackport(v string) string {
 		return v[:at[0]]
 	}
 	return v
+}
+
+// PortedTo returns the release of Debian for which the backports archive built a
+// version, 12 for 3.7-3~bpo12+1, or "".
+func PortedTo(v string) string {
+	if !Backport(v) {
+		return ""
+	}
+	return bpoRE.FindStringSubmatch(v)[1]
 }
 
 // Backport reports whether a version comes from the backports archive.
