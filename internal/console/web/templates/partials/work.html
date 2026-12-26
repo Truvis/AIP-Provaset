@@ -37,3 +37,6 @@
 
 {{/* The handling label of a report of the organisation: core.Handling. */}}
 {{define "tlp"}}{{if .}}<span class="tlp{{if eq . "TLP:GREEN"}} green{{else if eq . "TLP:CLEAR"}} clear{{else}} amber{{end}}">{{.}}</span>{{end}}{{end}}
+
+{{/* An event of the time line: activityLine. The page writes the <ol class="tline"> around it. */}}
+{{define "act-line"}}<li><time datetime="{{machinetime .At}}">{{.When}}</time><span class="ic {{.Tone}}">{{template "icon" (mark "" .Icon "")}}</span><div><p class="t">{{if .Href}}<a href="{{.Href}}">{{.Text}}</a>{{else}}{{.Text}}{{end}}</p>{{with .Sub}}<small>{{.}}</small>{{end}}</div>{{if .Chips}}<div class="e">{{range .Chips}}{{template "chip" .}}{{end}}</div>{{end}}</li>{{end}}

@@ -8,6 +8,4 @@
 {{- with .Loose}}<p class="q sm gap3">{{.}}</p>{{end}}<div class="pager"><span class="q">The time line is for the people who work here. It does not say that it is complete: the {{if .Audit}}<a href="/settings/audit">audit log</a>{{else}}audit log{{end}} does.</span>{{if or .First .More}}<span class="acts">{{with .First}}<a class="btn s" href="{{.}}">Latest events</a>{{end}}{{if .More}}<a class="btn s" href="{{.More}}" rel="next">{{.MoreText}}</a>{{end}}</span>{{end}}</div></section>{{end}}</div></div>
 {{end}}{{end}}
 
-{{define "act-line"}}<li><time datetime="{{machinetime .At}}">{{.When}}</time><span class="ic {{.Tone}}">{{template "icon" (mark "" .Icon "")}}</span><div><p class="t">{{if .Href}}<a href="{{.Href}}">{{.Text}}</a>{{else}}{{.Text}}{{end}}</p>{{with .Sub}}<small>{{.}}</small>{{end}}</div>{{if .Chips}}<div class="e">{{range .Chips}}{{template "chip" .}}{{end}}</div>{{end}}</li>{{end}}
-
 {{define "heat"}}<div class="heat {{.Class}}" role="img" aria-label="{{.Label}}"><div class="hr hh"><span></span>{{range .Columns}}<span>{{.}}</span>{{end}}</div>{{range .Rows}}<div class="hr"><span>{{.Name}}</span>{{range .Cells}}<i class="{{.Class}}" data-tip="{{.Tip}}"></i>{{end}}</div>{{end}}</div>{{template "numbers" .Numbers}}{{end}}
