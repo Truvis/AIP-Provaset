@@ -1277,14 +1277,16 @@ The steps are in the package comment of `internal/console/web`: observe, securit
 
 ### 6.2 Adding a page
 
+`design/BUILDING.md` has the way from a drawing to a page: which files belong to an area, which part is there for what, how a page is tested and looked at. This section has the rules of the code.
+
 For a new page:
 
 1. Write the handler in `pages_<area>.go`: `func (s *Server) machineList(w http.ResponseWriter, r *Request) error`.
 2. Set `Handler: s.machineList` in the line of the table.
-3. Write `templates/pages/<name>.html`. It defines `{{define "content"}}` and begins with `{{template "flash" .Flash}}`. The markup and the words are those of the page in `design/`. The components are partials (section 6.5).
+3. Write `templates/pages/<area>/<name>.html`. A name is there once in all areas. The template defines `{{define "content"}}` and begins with `{{template "flash" .Flash}}`. The markup and the words are those of the page in `design/`. The components are partials (section 6.5).
 4. End with `s.Render(w, r, http.StatusOK, "<name>", "Title", data)`, or after a change with `s.Done(w, r, "/machines/"+m.ID, Flash{Lead: "The machine is stored."})`.
-5. Add its addresses to `samplePages()` in `pages_test.go`, its states to `lab/console_ui/pages.js`, and a test for each form (section 6.6).
-6. Call the route in `TestEveryRoute` in `internal/console`. It fails for a route that no test calls.
+5. Add its addresses to the list of its area (`samplePages()` in `findings_test.go`, `accessPages()` in `machines_test.go` and so on), its states to `lab/console_ui/pages_<area>.js`, and a test for each form (section 6.6).
+6. Call the route in a step of `TestEveryRoute` in `internal/console/routes_<area>_test.go`. The test fails for a route that no step calls.
 
 The findings pages are the pattern: `pages_findings.go` for a list, `pages_finding.go` for one thing with a form beside it, `pages_selection.go` for a question before many things change, `pages_exception.go` for a form with several sections, `api.go` for the JSON API.
 
@@ -1313,7 +1315,7 @@ The function that renders the page says what its fields are called with `form.Na
 
 **Messages.** `s.Done` puts a `Flash` into a cookie that lives for 60 seconds and is shown once. `Stop: true` is for "nothing was changed". `Href` and `Link` offer the next step. `Begun: true` is for a message that says no more than that work has begun: a page that shows the work itself leaves it out (`beside`).
 
-**A page of the navigation.** The entries follow from the route table: an entry is there when its page may be opened by the role. The entry of a page follows from its address, the longest one wins. Data with a method `Place() string` names another one, and `elsewhere` in `render.go` has the pages that stand under another entry.
+**A page of the navigation.** `navigation` and `settings` in `frame.go` have the entries. An entry is there when its page is built and may be opened by the role. The entry of a page follows from its address, the longest one wins. Data with a method `Place() string` names another one, and `elsewhere` has the pages that stand under another entry.
 
 API handlers live in `api.go`. They return what they send, and `s.answer` writes it. The line of the table has a `Doc` with a summary, the parameters and the Go types of body and answer: `docs/openapi.yaml` is made from it with `go test ./internal/console/web -run TestOpenAPI -update`. `Request` has `Principal`, `Client`, `Now`, `ID`, `Page()`, `PathID()`, `PathFix()` for `{key}` and `PathFormat()` for `{format}`.
 
@@ -1331,7 +1333,7 @@ The form of a filter is `FilterForm` with the partial `filters`. It is sent with
 
 **A page never hides its filter.** `/findings` without a state shows open findings, and the data of the page then says `state=open`, so every link, export and "select all that match" of the page means the same rows. A saved filter of that page gets the state too. The API has no such rule: a list without a state has every state.
 
-A new or changed route also changes `testdata/routes.txt`: `go test ./internal/console/web -run TestRouteTable -update`. That file is the place to review who may do what. `TestAuthorizationMatrix` then checks the behaviour of every line with every role, without a session, with an expired one and with tokens. `TestRolesOfSection5` holds the table against the sentences of the contract, so a new area needs a line there too. A route that needs no session must also be added to `openRoutes`.
+A new or changed route also changes the file of its area in `testdata/routes`: `go test ./internal/console/web -run TestRouteTable -update`. These files are the place to review who may do what. `TestAuthorizationMatrix` then checks the behaviour of every line with every role, without a session, with an expired one and with tokens. `TestRolesOfSection5` holds the table against the sentences of the contract, so a new area needs a line there too. A route that needs no session must also be added to `openRoutes`.
 
 `NotBuilt()` lists routes without a handler and pages without a template.
 
@@ -1346,9 +1348,10 @@ A new or changed route also changes `testdata/routes.txt`: `go test ./internal/c
 - Names of verdicts, states and causes come from `verdict`, `status`, `resolution`, `cause`, `work`, `fixkind`, `exception`, `endreason`, `access` and `errorkind`. Reports and mails use the same functions in `core/labels.go`.
 - Static files are addressed with `{{asset "app.css"}}`. Allowed types: css, js, svg, png, ico, woff2, txt.
 
-- `static/app.css` begins with `design/app.css`, byte for byte. A new class goes into the design first. What only the running console needs stands in the last section of the file.
+- `static/app.css`, `static/themes.css`, the fonts and the icons are the files of `design/`, byte for byte (`TestStaticIsTheDesign`). A new class goes into the design first. What only the running console needs stands in `static/console/`, one file for each area, joined to `console.css`. No colour is written there. The script has its parts in `static/script/`, joined to `app.js`.
+- A template uses no class that no style sheet has.* No icon that `icons/all.svg` does not have.
 
-The data of a template is a `View`: `.Data` is what the handler passed, `.Principal`, `.Can "admin"`, `.Role`, `.Flash`, `.Frame` (nil before the sign-in), `.Path`, `.Title`, `.Now`, `.RequestID`, `.Product`, `.Version`.
+The data of a template is a `View`: `.Data` is what the handler passed, `.Principal`, `.Can "admin"`, `.Opens "/tasks"` (the page is built and the role may open it), `.Role`, `.Flash`, `.Frame` (nil before the sign-in), `.Look`, `.Path`, `.Here` (path and query, for a form that comes back), `.Title`, `.Now`, `.RequestID`, `.Product`, `.Version`.
 
 Template functions, all in `view.go`:
 
@@ -1358,7 +1361,7 @@ Template functions, all in `view.go`:
 | Numbers | `num`, `count n "finding" "findings"`, `add` |
 | Dates, all in UTC | `day $.Now t` (8 Nov), `longday t`, `clock t`, `moment $.Now t` (today, 05:12), `ago $.Now t`, `age $.Now t`, `isodate t`, `datetime t`, `machinetime t` for `<time datetime>` |
 | Names from `core/labels.go` | the ones above, and `system`, `fault`, `trouble`, `nextstep`, `scanstate` |
-| What the partials take | `shown finding`, `host name href`, `due $.Now finding`, `versions a b`, `version v`, `mark text icon kind`, `fingerprint`, `command`, `points icon text...`, `list ...` |
+| What the partials take | `shown finding`, `host name href`, `due $.Now finding`, `versions a b`, `version v`, `mark text icon kind`, `person name`, `team name`, `fingerprint`, `command`, `points icon text...`, `list ...` |
 
 ### 6.4 Errors
 
@@ -1387,28 +1390,18 @@ The services of a page have `Options.PageLimit` (10 seconds) to answer. Then the
 
 ### 6.5 Components
 
-One partial for each component of `design/README.md`, in `templates/partials/`. The comment above a partial names the Go type that it takes. The types are in `components.go` (lists), `parts.go` (the rest), `forms.go`, `view.go` and `chain.go`.
+One partial for each component of `design/README.md`, in `templates/partials/`. The comment above a partial names the Go type that it takes. `design/BUILDING.md` section 2 lists all of them with the functions that make their values. The types are in `components.go` (lists), `parts.go`, `charts.go`, `forms.go`, `view.go` and `chain.go`.
 
-| File | Partials |
+| File | What is in it |
 | --- | --- |
-| `frame.html` | `nav`, `state`, `theme`, `leave` |
-| `icons.html` | `i-<name>` for each icon, with an optional class, and `icon` for a name in a value |
-| `marks.html` | `verdict`, `answer-mark`, `mark` (a state), `kev`, `prio`, `ver`, `host`, `host-text`, `host-plain`, `due`, `owner`, `owners`, `zero`, `strong`, `none`, `fp`, `stp`, `ticks`, `marked` (a text with the searched words marked), `exception-kind` |
-| `messages.html` | `flash`, `refused`, `empty`, `button`, `cmd`, `kv`, `facts`, `working` (short work, one line) |
-| `forms.html` | `field`, `choice`, `hidden`, `seg` |
-| `lists.html` | `filters`, `saved`, `export`, `columns`, `columns-head`, `pager`, `bulk`, `pick-all`, `crumb` |
-| `machines.html` | `estate`, `fleet`, `ticks-legend`, `trend`, `fix-rows` |
-| `findings.html` | `finding-row`, `finding-group`, `finding-title`, `finding-body`, `finding-work` |
-| `chain.html` | `chain`, `chain-link`, `chain-end`, `said`, `node`. The page of a detection uses the same links |
-| `detections.html` | `detection-name` (the first cell of a detection in a list), `severity`, `decides` (how a detection decides, as a chain), `facts-read`, `fixed-in` |
-| `people.html` | `sessions` (where somebody is signed in), `leave-gate`, `roles` |
-| `settings.html` | `audit-object`, `days` (the matrix of the due dates), `policies`, `events` (who hears what), `report-files` |
-| `reports.html` | `undelivered`, `sent-mark`, `part-error`, `preview` |
-| `parts.html` | `tabs`, `steps`, `todo`, `points`, `prints` (fingerprints under each other), `work` (longer work with a bar), `strip`, `ticks-key`, `week`, `next-runs`, `weekdays`, `question`, `toc`, `order`, `swatch`, `codes` |
+| `frame.html` | What stands around a page: `rail`, `top`, `state`, `stopped`, `look`, `pages`, `side`, `tabbar`, and `part`, the page without its frame |
+| `icons.html` | `icon` for a name in a value. `i-<name>` for each symbol of `icons/all.svg` is made at start |
+| `marks.html`, `messages.html`, `forms.html`, `lists.html`, `parts.html`, `charts.html`, `chain.html` | The shared parts |
+| `findings.html`, `machines.html`, `access.html`, `detections.html`, `reports.html`, `settings.html`, `people.html` | What several pages of one area have |
 
-A page redefines `{{define "above"}}` for a band across the page, such as "The detection content is 9 days old". `TestPartsAreTheDesign` renders `parts.html` and finds the same markup in the design. The partials of `parts.html` have no page yet that uses them. Change them when a page needs it, with their test.
+A page redefines `{{define "above"}}` for a band across the page, such as "The detection content is 9 days old". `TestPartsAreTheDesign` renders the parts and finds the same markup in `design/parts.html`.
 
-Small pieces that are plain markup and take no data (`.head`, `.sec`, `.confirm`, `.compose`, `.gate-form`, `.paper-head`) are written out in the pages.
+**The page without its frame.** A request with the header `X-Part: drawer` gets the content of a page alone, with the drawings of its icons. The script puts the parts marked with `data-part` into the drawer beside a list. The checks of the route are the same.
 
 ### 6.6 Sample data and tests
 
@@ -1428,31 +1421,40 @@ go run ./internal/tools/consoledemo            then open http://localhost:8041/d
 
 Every browser gets an estate of its own. The command listens on 127.0.0.1 and has no option for another address. Every page carries a band that says that its data is invented (`Options.Sample`). `cmd/provaset` does not link the package, and `TestNotInTheProduct` holds that, so no configuration can switch it on. The password is in `demo.Password`, the code in `demo.Code`. A stand-in does what the comment of the interface says, but it is no reference: where it and the real service differ, the real one counts. It writes no PDF. For teams, tasks, comments, questions, activity, groups, start pages, appearance, wall screens and own reports there is no stand-in: the services of `core` run on a store in memory (`demo/desk.go`, `desk_read.go`), and `desk_sample.go` makes their sample with the same services. With 500 machines the content has 62,484 flaws of version data. Most of them are entries without a meaning, so that the list has the length of a real one.
 
-Go tests use the same world without a browser. `visit(t, demo.Options{Size: demo.Large}, "j.hale")` in `pages_test.go` gives a visitor with `get`, `post` (follows the redirect) and `json`. `answer.has(t, 200, "text")` reads the page as a person does. `checkPage` finds inline code, addresses without a route, links and forms that the role of the person may not use, characters that nobody can see (outside of fields), ids that stand twice, and is run on all of `samplePages()` in seven estates, two of them with hostile text in every name and value.
+Go tests use the same world without a browser. `visit(t, demo.Options{Size: demo.Large}, "j.hale")` in `visitor_test.go` gives a visitor with `get`, `post` (follows the redirect) and `json`. `answer.has(t, 200, "text")` reads the page as a person does. `checkPage` finds inline code, addresses without a route, links and forms that the role of the person may not use, characters that nobody can see (outside of fields), ids that stand twice, and is run on the list of pages of each area in seven estates, two of them with hostile text in every name and value.
 
 `lab/console_ui` has the tests in the browser. Its README has the options.
 
 ```
 node lab/console_ui/run.js      every page and state at three widths, light and dark: axe-core, overflow, cut text, contrast, size of targets, errors and refused
-                                content in the console, requests to other hosts, and how much of the outline of the design page is there
-node lab/console_ui/behave.js   selection, panel, keys, check again, sessions that end, the same without JavaScript, and the console with the keyboard alone
+                                content in the console, requests to other hosts, and how much of the outline of its drawing is there, for a page that has "least"
+                                --beside DIR makes a picture of each page beside its drawing
+node lab/console_ui/behave.js   selection, drawer, look, keys, check again, sessions that end, the same without JavaScript, and the console with the keyboard alone
 ```
 
 ### 6.7 What app.js reads
 
-`design/README.md` section 4 describes the attributes. The running console differs in these:
+`design/README.md` describes the attributes of the drawings, and the console has the same. These have more to them:
 
 | Attribute | On | Meaning |
 | --- | --- | --- |
 | `data-user` | `<body>` | The id of the person, only for `data-keep`. Not there before the sign-in |
+| `data-look`, `data-set` | The menu for the look, its fields | A choice shows at once and goes to `/account/appearance`, or into the cookie before the sign-in |
 | `data-keep="name"` | A form | What is typed survives the end of a session, for the same person, for an hour |
 | `data-secret` | A field | Never held |
 | `data-forget` | The button that signs out | Takes held text out of the tab |
 | `data-focus` | The summary of a refused form | Gets the focus |
-| `data-open`, `data-full` | A link in a list | `data-full` is the page of the finding whose parts `[data-part]` go into the panel. The link itself opens the same finding without a script |
-| `data-panel-check` | The form in the bar of the panel | Its action follows the finding in the panel |
+| `data-beside` | The box "Open beside the list" | Kept by the browser. Without it a link opens its page |
+| `data-open`, `data-full` | A link in a list | `data-full` is the page whose parts `[data-part]` go into the drawer |
+| `data-up`, `data-down`, `data-pos`, `data-close` | The head of the drawer | The neighbours in the list, the place in it, the end |
+| `data-select`, `data-item`, `data-all`, `data-count`, `data-noun` | A list with a selection | The form, the box of a row, the box of a table, the sentence, the word for one and for many |
 | `data-preview` | The form of a report | After a change the form is sent with `do=preview`. The parts with `data-preview-part` and an id are taken from the answer. A part with the focus stays |
 | `data-label-plan`, `data-label-now` | The last button of that form | Its text for the two choices of the field `when` |
+| `data-poll` | A part with an id | The page is asked again and the part replaced until it comes without the attribute |
+| `data-refresh`, `data-while` | Parts of the page of a scan that runs | The first, with an id, are taken from the page itself, at most every 6 seconds and never while the focus is in them. The second are there only while it runs |
+| `data-progress`, `data-machines`, `data-num`, `data-rows`, `data-row`, `data-f`, `data-say` | A scan that runs | The address with its numbers, and where each goes |
+| `data-tip` | A mark of a picture | "name\|what it says". The same stands in the table beside the picture |
+| `data-answers`, `data-next` | The bar of a review | How many questions are answered, and the way to the next open one |
 
 Requests that a page makes on its own (`data-poll`, `data-progress`, `data-refresh`) have the header `Provaset-Live: 1`. They do not extend the session and take no message out of its cookie. A page that polls should end with a sentence in the same `role="status"` element that says what came out of it, see `Working` in `pages_finding.go`.
 
@@ -2004,15 +2006,9 @@ For the ones who build the pages of `docs/CONSOLE_NEXT.md`. The comments in `int
 
 ### 12.1 Building one of these pages
 
-`web/routes_work.go` has three lists:
+The JSON API is done: `workRoutes` in `web/routes_work.go`. The pages and forms that are missing stand in the files of their areas (`routes_tasks.go`, `routes_activity.go`, `routes_settings.go`, `routes_look.go`, `routes_wall.go`, `routes_own_reports.go`, `routes_reports.go`, `routes_findings.go`), each with its role and with `Coming: true`. They answer "not built yet" after the checks of every other page.
 
-| List | What it is |
-| --- | --- |
-| `workRoutes` | The JSON API. Done |
-| `lookRoutes` | `/appearance/{file}`, `/wall/open`, `/wall/data`, `/tasks/calendar`, `/activity/export`. Done |
-| `comingRoutes` | The pages and forms that are missing, each with its role. They answer "not built yet" after the checks of every other page |
-
-Fill in the handler, and move the line into the file of your area. `TestEveryRouteIsBuilt` fails while a line with a handler stays in `comingRoutes`. `TestEveryRoute` in `internal/console` then asks for a call of the route with real services. A path that the design needs and the list lacks is a new line with its role. `testdata/routes.txt` shows the change to the reviewer.
+Write the handler in the place of `Coming`. `TestEveryRouteIsBuilt` fails for a line with both and for one with neither. `TestEveryRoute` in `internal/console` then asks for a call of the route with real services. A path that the design needs and the table lacks is a new line with its role. The file of the area in `testdata/routes` shows the change to the reviewer.
 
 A form of a page and the body of the API are read by different code and end in the same method of a service. Field names of errors are those of the API, also in forms: `assignee`, `due_at`, `state`, `reason`, `members`, `owners`.
 
@@ -2093,19 +2089,15 @@ A task is one update (or one setting for one flaw) on chosen machines. `Task` ha
 
 ### 12.8 Appearance
 
-`Appearances.State` never refuses, so the page for signing in can call it with an empty principal. It says what to write:
+`Appearances.State` never refuses, so the page for signing in can call it with an empty principal. `Server.look` makes the `Look` of a page from it, and `base.html` writes `data-palette`, `data-theme` and `data-density` into `<html>`, so nothing flashes. `data-theme` is not there for the mode `system`.
 
-```html
-<html data-palette="{{.Look.Shown.Palette}}" data-theme="{{.Look.Shown.Mode}}" data-density="{{.Look.Shown.Density}}">
-<link rel="stylesheet" href="{{.Look.Stylesheet}}">   only when the palette is "org", and on the page of the appearance
-```
-
-- Leave `data-theme` out for the mode `system`.
+- Before the sign-in the cookie `__Host-look` has the choice of this browser (`palette.mode.density`). The script writes it, the server reads it, and a value that is none of the known ones counts as no choice.
+- The style sheet of an organisation is linked on every page when there is one: the menu for the look shows its colour as one of the choices.
 - The stylesheet has 18 custom properties for `[data-palette="org"]`, each as `light-dark(...)`. They are solved in Go (`color.go`) from the one colour: every pair of text and ground reaches 4.5, borders of fields 3. The test compares 9 colours with the values of the design.
 - The name of the file holds a hash of its text. It is cached for a year, needs no session, and an address that is not the present one is a 404. The Content Security Policy stays as it is: the file comes from the console itself.
 - **A colour near to that of "Exposed" or "By version"** gives links and buttons the accent of Harbour, and marks on the board a grey. `ColourCheck.Near` says which, `Darkened` that the frame is darker than the colour that was given.
 - An organisation can fix the palette. High contrast can always be chosen (`AppearanceState.Palettes`).
-- A form in a page without JavaScript is a POST to `/account/appearance` with `palette`, `mode`, `density` and `start`. "" goes back to what the organisation has.
+- A form in a page without JavaScript is a POST to `/account/appearance` with `palette`, `mode`, `density` and `start`. "" goes back to what the organisation has. It is built, and the menu in the head of each page sends it. The page with that address is to come.
 
 ### 12.9 Wall screens and own reports
 

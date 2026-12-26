@@ -1,0 +1,17 @@
+GET    /setup                                        setup only
+POST   /setup                                        setup only
+GET    /login                                        public
+POST   /login                                        public
+GET    /login/code                                   code pending
+POST   /login/code                                   code pending
+POST   /logout                                       any session
+GET    /reauth                                       signed in
+POST   /reauth                                       signed in
+GET    /account                                      signed in
+POST   /account/password                             signed in
+POST   /account/sessions/end                         signed in
+POST   /account/totp                                 signed in
+POST   /account/totp/confirm                         signed in
+POST   /account/totp/disable                         signed in proof
+POST   /account/totp/recovery-codes                  signed in proof
+POST   /account/totp/codes-file                      signed in

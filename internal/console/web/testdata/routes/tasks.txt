@@ -1,0 +1,17 @@
+GET    /tasks                                        viewer
+POST   /tasks                                        operator
+GET    /tasks/new                                    operator
+GET    /tasks/{id}                                   viewer
+POST   /tasks/{id}                                   contributor
+POST   /tasks/{id}/machines                          operator
+POST   /tasks/{id}/check                             contributor
+GET    /tasks/calendar                               viewer
+GET    /for-me                                       viewer
+POST   /for-me/read                                  viewer
+POST   /watches                                      viewer
+POST   /comments                                     contributor
+POST   /comments/{id}                                contributor
+POST   /comments/{id}/remove                         admin
+POST   /requests                                     viewer
+POST   /requests/{id}                                contributor
+POST   /owners                                       operator

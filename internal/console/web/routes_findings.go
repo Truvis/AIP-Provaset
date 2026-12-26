@@ -42,5 +42,6 @@ func (s *Server) findingRoutes() []Route {
 		// checks.
 		{Method: post, Pattern: "/filters", Access: viewer, Handler: s.filterSave},
 		{Method: post, Pattern: "/filters/{id}/delete", Access: viewer, Handler: s.filterDelete},
+		{Method: post, Pattern: "/filters/pins", Access: viewer, Coming: true},
 	}
 }

@@ -1,0 +1,38 @@
+GET    /settings/users                               admin
+POST   /settings/users                               admin proof
+GET    /settings/users/new                           admin
+GET    /settings/users/{id}                          admin
+POST   /settings/users/{id}                          admin proof
+POST   /settings/users/{id}/sessions                 admin
+POST   /settings/users/{id}/reset-password           admin proof
+POST   /settings/users/{id}/reset-totp               admin proof
+POST   /settings/users/{id}/delete                   admin proof
+GET    /settings/tokens                              admin
+POST   /settings/tokens                              admin proof
+POST   /settings/tokens/{id}/revoke                  admin
+GET    /settings/content                             viewer
+POST   /settings/content/pull                        operator
+GET    /settings/due-dates                           admin
+POST   /settings/due-dates                           admin
+GET    /settings/reports                             admin
+POST   /settings/reports                             admin
+GET    /settings/notifications                       admin
+POST   /settings/notifications                       admin
+GET    /settings/notifications/new                   admin
+GET    /settings/notifications/{id}                  admin
+POST   /settings/notifications/{id}                  admin
+POST   /settings/notifications/{id}/test             admin
+POST   /settings/notifications/{id}/resend           admin
+POST   /settings/notifications/{id}/delete           admin
+GET    /settings/audit                               admin or auditor
+GET    /settings/audit/export                        admin or auditor
+GET    /settings/appearance                          admin
+POST   /settings/appearance                          admin
+GET    /settings/teams                               admin
+POST   /settings/teams                               admin
+GET    /settings/teams/{id}                          admin
+POST   /settings/teams/{id}                          admin
+POST   /settings/teams/{id}/delete                   admin
+GET    /settings/walls                               admin
+POST   /settings/walls                               admin proof
+POST   /settings/walls/{id}/revoke                   admin

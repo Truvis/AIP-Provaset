@@ -154,8 +154,10 @@ func factName(fact string) string {
 }
 
 // factValue writes a value. Text from a machine is shortened and made
-// visible.
-func factValue(v any) string {
+// visible. A list with nothing in it was read too, and says so.
+func factValue(v any) string { return cmp.Or(strings.TrimSpace(plainValue(v)), "none") }
+
+func plainValue(v any) string {
 	switch v := v.(type) {
 	case []any:
 		var out []string

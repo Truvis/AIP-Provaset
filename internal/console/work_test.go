@@ -147,6 +147,11 @@ func workAndLook(t *testing.T, c *client, machine string) {
 	c.call("POST", "/api/v1/appearance/organisation", map[string]any{"name": "Oriel", "colour": "#0a6b5b", "palette": "org"}, 200)
 	look := c.call("PATCH", "/api/v1/appearance", map[string]any{"mode": "dark"}, 200)
 	sheet := text(look, "stylesheet")
+	// The menu in the head sends its form without a script, and comes back.
+	mine := c.page("/findings/closed").submit("/account/appearance", url.Values{"palette": {"cobalt"}, "density": {"compact"}}, 303, "/findings/closed").follow("Saved. Every device where you sign in looks like this now.")
+	if !strings.Contains(string(mine.body), `data-theme="dark"`) || !strings.Contains(string(mine.body), `data-palette="cobalt"`) || !strings.Contains(string(mine.body), `data-density="compact"`) {
+		t.Errorf("the page does not have the look: %.300s", mine.body)
+	}
 	nobody := &client{t: t, r: c.r, cookies: map[string]string{}, tracker: c.tracker}
 	if a := nobody.send("GET", sheet, "", nil); a.status != 200 || !strings.HasPrefix(a.header.Get("Content-Type"), "text/css") || !strings.Contains(a.header.Get("Cache-Control"), "immutable") || !strings.Contains(string(a.body), `[data-palette="org"]`) {
 		t.Errorf("the stylesheet %q: %d %.200s", sheet, a.status, a.body)

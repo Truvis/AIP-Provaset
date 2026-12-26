@@ -52,5 +52,11 @@ func (s *Server) reportRoutes() []Route {
 		{Method: post, Pattern: "/reports/plans/{id}", Access: operator, Handler: s.planChange},
 		{Method: post, Pattern: "/reports/plans/{id}/run", Access: operator, Handler: s.planRun},
 		{Method: post, Pattern: "/reports/plans/{id}/delete", Access: operator, Handler: s.planDelete},
+
+		// The builder and what is picked for it. The rest of a custom report stands
+		// in customReportRoutes.
+		{Method: get, Pattern: "/reports/builder", Access: operator, Coming: true},
+		{Method: post, Pattern: "/reports/builder", Access: operator, MaxBody: BuilderMaxBody, Coming: true},
+		{Method: get, Pattern: "/reports/basket", Access: operator, Coming: true},
 	}
 }

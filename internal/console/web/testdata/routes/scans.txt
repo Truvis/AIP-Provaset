@@ -1,0 +1,10 @@
+GET    /scans                                        viewer
+GET    /scans/export                                 viewer
+GET    /scans/new                                    operator
+POST   /scans                                        operator
+GET    /scans/{id}                                   viewer
+GET    /scans/{id}/report                            viewer
+POST   /scans/{id}/cancel                            operator
+GET    /stop                                         operator
+POST   /stop                                         operator
+POST   /stop/lift                                    operator

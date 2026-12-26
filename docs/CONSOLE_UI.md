@@ -2,7 +2,7 @@
 
 Part of the console contract, next to `docs/CONSOLE.md`. Where the two disagree, this file wins, because it was written after the pages were drawn.
 
-- `design/` holds the approved look: static pages for every page and state, `app.css`, `app.js`, fonts, icons, `README.md` with tokens, components, markup and words, and `report-docs/` with the printed look of all nine report types. Binding for the pages and for the HTML and PDF reports. The names, machines and people in it are invented. Pages of single findings, updates and machines, the pictures and the generator are left out here.
+- `design/` holds the approved look: static pages for every page and state, `themes.css`, `app.css`, `app.js`, fonts, icons, `README.md` with tokens, components, markup and words, `PAGES.md` with the drawing of each address, and `BUILDING.md` with the way from a drawing to a page. Binding for the pages and, with `500/paper-*.html`, for the reports. The names, machines and people in it are invented. It is the second design. The first one, which version 1 was built from, stands in the history of git (`design/first`, until December 2026).
 - Fonts: Instrument Sans and Spline Sans Mono, both SIL Open Font License 1.1, embedded with their licences and listed in `docs/THIRD_PARTY.md`. This replaces "System fonts" in CONSOLE.md section 9. Text in other scripts falls back to system fonts in the browser and to embedded Noto fonts in the PDF.
 
 ## Decisions
@@ -14,7 +14,7 @@ Part of the console contract, next to `docs/CONSOLE.md`. Where the two disagree,
 | U3 | Counting false alarms | Off the open list and counted on their own, apart from accepted risks. Never part of "closed" |
 | U4 | Cadence | Every N hours, daily, several weekdays, monthly by day (1 to 28 or last) or by weekday ("first Sunday"), with time of day, IANA time zone and latest time to start another machine |
 | U5 | Forms with several errors | `core.Error` carries a list of field errors. A form shows all of them at once |
-| U6 | Progress of a scan | Per machine one state letter in scan order, the current step as a number and a word, seconds, and counts by result. The example is `design/data/scan-running-500.json`. Asking for it does not count as activity of the session |
+| U6 | Progress of a scan | Per machine one state letter in scan order, the current step as a number and a word, seconds, and counts by result. The fields are those of `core.ScanProgress`. Asking for it does not count as activity of the session |
 | U7 | CSV import | Columns `name,address,port,user,credential,tags,owner`. The preview shows every line. "Add 10 machines and leave 5 lines out" is an explicit choice and stores the good lines in one transaction |
 | U8 | Changed host key | The approval takes the choice "keep the history" or "start a new machine", and a reason when nobody compared the fingerprint. An operator can store a comparison (match or no match) that the admin sees. A pasted fingerprint or a pasted list is compared by the server |
 | U9 | Text of a half-written form after the session ended | Kept in the browser by `app.js` (`sessionStorage`, attribute `data-keep`), never a password, code, token or private key, and removed after the form was sent. The page promises it only when the script runs |

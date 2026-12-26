@@ -9,9 +9,9 @@ import (
 )
 
 // Custom reports, the basket and the pictures for one report. The builder and
-// the page of the basket are not drawn yet: their routes stand in comingRoutes,
-// and docs/CONSOLE_API.md section 12.12 has what they get and send. Everything
-// here works without them.
+// the page of the basket are to come: their routes say Coming, and
+// docs/CONSOLE_API.md section 12.12 has what they get and send. Everything here
+// works without them.
 
 // customReportRoutes are the addresses of a custom report that need no page of
 // their own.

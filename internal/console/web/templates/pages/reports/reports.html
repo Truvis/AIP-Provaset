@@ -3,7 +3,7 @@
 {{- if .Nothing}}<section class="p"><div class="empty"><h2>There is no report yet.</h2><p>A report is a frozen answer: it keeps the numbers of the moment it is made, so that you can compare and hand over. {{if .Operator}}Most people start with one of these.{{else}}Somebody with the role operator can make one.{{end}}</p></div></section>
 {{- if .Operator}}<section class="p"><header class="p-h"><h2>Good first reports</h2></header><p class="q sm">All nine types are on the next page.</p><ul class="tiles one">{{range .First}}<li><span class="ic a">{{template "i-reports"}}</span><div><span class="t"><a href="{{.Value}}">{{.Head}}</a></span><small>{{.Text}}</small></div></li>{{end}}</ul></section>{{end}}
 {{- else}}{{with .Note}}{{template "undelivered" .}}{{end}}{{template "filters" .Filters}}
-{{- if .Empty}}<div class="gbar"><p class="cnt">0 reports <span>match</span></p><div class="acts"></div></div>{{template "empty" .Empty}}
+{{- if .Empty}}<div class="gbar"><p class="cnt">0 reports <span>match</span></p></div>{{template "empty" .Empty}}
 {{- else}}<div class="gbar"><p class="cnt">{{count .Total "report" "reports"}} <span>the newest first</span></p><div class="acts">{{if .Plans}}<nav class="names" aria-label="Next planned reports">{{range .Next}}<a class="chip" href="{{.Href}}">{{template "i-calendar"}}{{.Day}}, {{.Name}}</a>{{end}}<a class="chip" href="/reports/plans">{{.Plans}} planned</a></nav>{{end}}{{with .Columns}}{{template "columns" .}}{{end}}</div></div>
 {{- if .Operator}}<form class="p" data-select action="/reports/selection" method="post"><input type="hidden" name="list" value="{{.List}}">{{else}}<div class="p">{{end}}
 <table class="stack{{if .Operator}} sel{{end}}">{{template "columns-head" .Head}}<tbody>

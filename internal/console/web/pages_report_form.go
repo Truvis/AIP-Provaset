@@ -868,7 +868,7 @@ func (s *Server) reportScope(r *Request, form *Form, page *reportFormPage) error
 	}
 	page.Fields = fieldsOf(form, Field{ID: "own", Label: "Owner", Type: "select", Options: own}, Field{ID: "tag", Label: "Tag", Type: "select", Options: tag}, Field{ID: "machine", Label: "Name or address", Plain: true, Autocomplete: "off", MaxLength: 1000},
 		Field{ID: "verdict", Label: "Verdicts", Type: "select", Options: verdicts}, Field{ID: "prio", Label: "Priority", Type: "select", Options: priorities},
-		Field{ID: "sort", Label: "Order of the updates", Type: "select", Options: []Option{{Value: string(core.OrderUrgency), Text: "Known exploited, then exposed"}, {Value: string(core.OrderDue), Text: "Earliest due date"}, {Value: string(core.OrderPackage), Text: "Name of the package"}}})
+		Field{ID: "sort", Label: "Order of the updates", Type: "select", Options: []Option{{Value: string(core.OrderUrgency), Text: "Used in attacks, then exposed"}, {Value: string(core.OrderDue), Text: "Earliest due date"}, {Value: string(core.OrderPackage), Text: "Name of the package"}}})
 	return nil
 }
 

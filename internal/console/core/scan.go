@@ -259,8 +259,8 @@ func (t ScanTarget) Mark() Mark {
 	return MarkNone
 }
 
-// ScanProgress is what the polling endpoint answers (decision U6). The names
-// of its JSON are those of design/data/scan-running-500.json.
+// ScanProgress is what the polling endpoint answers (decision U6). app.js reads
+// the names of its JSON.
 type ScanProgress struct {
 	ID    string    `json:"id"`
 	State ScanState `json:"state"`

@@ -186,37 +186,44 @@ func fillPath(pattern string) string {
 	return strings.ReplaceAll(p, "{$}", "")
 }
 
-// TestRouteTable compares the table with a reviewed copy. A change of who may
-// do what shows up as a change of testdata/routes.txt.
+// TestRouteTable compares the table with a reviewed copy, one file for each
+// area. A change of who may do what shows up as a change of testdata/routes.
 //
 //	go test ./internal/console/web -run TestRouteTable -update
 func TestRouteTable(t *testing.T) {
-	var b strings.Builder
-	for _, r := range newServer(t, nil).Routes() {
-		extra := ""
-		if r.Proof {
-			extra += " proof"
+	files, _ := filepath.Glob(filepath.Join("testdata", "routes", "*.txt"))
+	for _, a := range newServer(t, nil).areas() {
+		var b strings.Builder
+		for _, r := range a.routes {
+			extra := ""
+			if r.Proof {
+				extra += " proof"
+			}
+			if r.Live {
+				extra += " live"
+			}
+			if r.MaxBody != 0 {
+				extra += fmt.Sprintf(" body=%d", r.MaxBody)
+			}
+			fmt.Fprintf(&b, "%-6s %-45s %s%s\n", r.Method, r.Pattern, r.Access, extra)
 		}
-		if r.Live {
-			extra += " live"
+		file := filepath.Join("testdata", "routes", a.name+".txt")
+		files = slices.DeleteFunc(files, func(name string) bool { return name == file })
+		if *update {
+			if err := os.WriteFile(file, []byte(b.String()), 0o644); err != nil {
+				t.Fatal(err)
+			}
 		}
-		if r.MaxBody != 0 {
-			extra += fmt.Sprintf(" body=%d", r.MaxBody)
+		want, err := os.ReadFile(file)
+		if err != nil {
+			t.Error(err)
 		}
-		fmt.Fprintf(&b, "%-6s %-45s %s%s\n", r.Method, r.Pattern, r.Access, extra)
+		if b.String() != string(want) {
+			t.Errorf("the routes of the area %s have changed. Check who may do what, then run with -update.\ngot:\n%s", a.name, b.String())
+		}
 	}
-	file := filepath.Join("testdata", "routes.txt")
-	if *update {
-		if err := os.WriteFile(file, []byte(b.String()), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	want, err := os.ReadFile(file)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if b.String() != string(want) {
-		t.Errorf("the route table has changed. Check who may do what, then run with -update.\ngot:\n%s", b.String())
+	if len(files) > 0 {
+		t.Errorf("no area has these files: %v", files)
 	}
 }
 
@@ -438,21 +445,28 @@ func TestBadTables(t *testing.T) {
 	}
 }
 
-// TestEveryRouteIsBuilt: a route without a handler is one of comingRoutes, the
-// pages that others build. The list gets shorter until it is empty.
+// TestEveryRouteIsBuilt: a route without a handler says that it is coming. That
+// is a page, never a part of the API. There are less of them with every page.
 func TestEveryRouteIsBuilt(t *testing.T) {
-	s := newServer(t, func(o *Options) { o.override = nil })
-	var coming []string
-	for _, r := range s.comingRoutes() {
-		if coming = append(coming, r.name()); r.Handler != nil {
-			t.Errorf("%s is built. Move it out of comingRoutes", r.name())
+	for _, r := range newServer(t, func(o *Options) { o.override = nil }).Routes() {
+		if r.Handler == nil && (!r.Coming || r.API()) {
+			t.Errorf("%s has no handler", r.name())
+		}
+		if r.Handler != nil && r.Coming {
+			t.Errorf("%s has a handler, so it is not coming any more", r.name())
 		}
 	}
-	for _, name := range s.NotBuilt() {
-		if !slices.Contains(coming, name) {
-			t.Errorf("%s has no handler", name)
+}
+
+// coming counts the routes that are not built yet.
+func (f *fixture) coming() int {
+	n := 0
+	for _, r := range f.Routes() {
+		if r.Coming {
+			n++
 		}
 	}
+	return n
 }
 
 func TestNotBuiltAnswersClearly(t *testing.T) {
@@ -466,7 +480,7 @@ func TestNotBuiltAnswersClearly(t *testing.T) {
 			return list
 		}
 	})
-	if got := f.NotBuilt(); len(got) != 1+len(f.comingRoutes()) {
+	if got := f.NotBuilt(); len(got) != 1+f.coming() {
 		t.Fatalf("not built: %v", got)
 	}
 	if resp := f.do(req{path: "/api/v1/machines", session: "none"}); resp.StatusCode != 403 {

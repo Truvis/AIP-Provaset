@@ -1,0 +1,7 @@
+GET    /own-reports                                  viewer
+POST   /own-reports                                  operator
+GET    /own-reports/new                              operator
+GET    /own-reports/import                           operator
+POST   /own-reports/import                           operator body=5242880
+POST   /own-reports/{id}                             operator
+POST   /own-reports/{id}/delete                      operator

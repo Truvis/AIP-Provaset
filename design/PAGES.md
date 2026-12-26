@@ -11,11 +11,13 @@ For the people who build the pages of `docs/CONSOLE_NEXT.md` in `internal/consol
 
 A page that names a route in *italics* needs one that the route table does not have.
 
+**Where it stands.** Section 1 is done: frame, look, parts and script are those of the design, and every template of today uses them. The templates stand in `templates/pages/<area>/`. "Stays" means for the most part that the page is done but for the order of its blocks. "Grows", "splits", "joins" and "new" are to do. `BUILDING.md` says how.
+
 ## 1. What every page gets
 
 | Part of today | Becomes | What to do |
 | --- | --- | --- |
-| `base.html`, `nav` | `page()` in `src/parts.py` | Coloured frame, words below the icons, sub entries and pinned views from 1600 px on, a bar at the bottom on a phone |
+| `base.html`, `nav` (now `rail`, `top`, `tabbar` in `frame.html`) | `page()` in `src/parts.py` | Coloured frame, words below the icons, sub entries and pinned views from 1600 px on, a bar at the bottom on a phone |
 | Sub entries of an area | `.subn` with `.seg` below 1600 px, `.subs` in the navigation from 1600 px on | One list for both (`SUB`). Hide entries that the role may not open: Review, SSH keys, Discovery |
 | `state` (the band with the last scan) | `.data` in the header | Always: last scan, not checked, age of the content |
 | `theme` | `looks()` and `/account/appearance` | The server writes the three attributes |
@@ -184,6 +186,7 @@ What the drawings promise and the services do not give yet:
 5. "Send each owner the list" on the page of the access.
 6. "Tell me when it grows" for a saved view.
 7. The disk and the last backup on the page about the console.
+8. The four answers about attacks. The lists and findings of today know whether the CISA list has a flaw, and nothing else. So they say "Used" or "Not on the CISA list", and not "Attack code is public" or "No sign of use". The four signs are ready (`attacks`), and the service comes with N11 of `docs/CONSOLE_NEXT.md`.
 
 Leave a block out rather than showing it empty.
 

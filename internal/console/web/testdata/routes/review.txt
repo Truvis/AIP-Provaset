@@ -1,0 +1,4 @@
+GET    /review                                       reviewer
+GET    /review/{id}                                  reviewer
+POST   /review/{id}/evaluate                         reviewer
+POST   /review/{id}                                  reviewer

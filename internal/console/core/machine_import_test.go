@@ -160,7 +160,7 @@ func TestImportRefuses(t *testing.T) {
 		t.Errorf("%+v", p)
 	}
 	// The sample files of the design have the columns that are read here.
-	head, err := os.ReadFile("../../../design/first/machines-import-template.csv")
+	head, err := os.ReadFile("../../../design/data/machines-import-template.csv")
 	no(t, err)
 	if strings.TrimSpace(string(head)) != strings.Join(core.ImportColumns(), ",") {
 		t.Errorf("the template has %s", head)

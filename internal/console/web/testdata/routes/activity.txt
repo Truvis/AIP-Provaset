@@ -1,0 +1,2 @@
+GET    /activity                                     viewer
+GET    /activity/export                              viewer

@@ -12,7 +12,7 @@
 {{- else if eq $c "machine"}}{{template "host" $row.On}}{{template "unchecked" $row}}
 {{- else if eq $c "priority"}}{{template "prio" $row.Priority}}
 {{- else if eq $c "severity"}}{{template "prio" $row.Severity}}
-{{- else if eq $c "exploited"}}{{if $row.KEV}}{{template "kev" "Used"}}{{else}}<span class="q">Not on the CISA list</span>{{end}}
+{{- else if eq $c "exploited"}}{{if $row.KEV}}{{template "kev" "Used"}}{{else}}{{template "not-listed"}}{{end}}
 {{- else if eq $c "installed"}}{{if $row.InstalledVersion}}{{template "ver" $row.Versions.Installed}}{{else}}<span class="q">Not read</span>{{end}}
 {{- else if eq $c "fixed"}}{{if $row.FixedVersion}}{{template "ver" $row.Versions.Fixed}}{{else}}<span class="q">{{noversion $row.Finding}}</span>{{end}}
 {{- else if eq $c "owner"}}{{template "owner" $row.Owner}}
@@ -49,7 +49,7 @@
 
 {{/* Updates, the most urgent first: *overviewPage. Findings by version have a column when there are any. */}}
 {{define "fix-rows"}}{{$versions := .HasVersions}}<table class="stack"><thead><tr><th scope="col">Install this update</th><th scope="col">System</th><th scope="col">Attacks</th><th scope="col" class="r">Exposed</th>{{if $versions}}<th scope="col" class="r">By version</th>{{end}}<th scope="col" class="r">Machines</th><th scope="col" class="r">Closes</th><th scope="col">Owner</th><th scope="col">Earliest due</th></tr></thead><tbody>
-{{range .Fixes}}<tr><th scope="row" class="n"><a href="/fixes/{{.Key}}"><b>{{visible .Package 80}}</b></a>{{if .FixedVersion}} <span class="q">to</span> {{template "ver" (version .FixedVersion)}}{{end}}</th><td data-l="System">{{.System}}</td><td data-l="Attacks">{{if .KEV}}{{template "kev" "Used"}}{{else}}<span class="q">Not on the CISA list</span>{{end}}</td><td class="r" data-l="Exposed">{{template "strong" .Exposed}}</td>{{if $versions}}<td class="r" data-l="By version">{{template "zero" .ByVersion}}</td>{{end}}<td class="r" data-l="Machines">{{num .Machines}}</td><td class="r" data-l="Closes">{{num .Findings}}</td><td data-l="Owner">{{template "owners" .Owners}}</td><td data-l="Due">{{template "due" .Due}}</td></tr>
+{{range .Fixes}}<tr><th scope="row" class="n"><a href="/fixes/{{.Key}}"><b>{{visible .Package 80}}</b></a>{{if .FixedVersion}} <span class="q">to</span> {{template "ver" (version .FixedVersion)}}{{end}}</th><td data-l="System">{{.System}}</td><td data-l="Attacks">{{if .KEV}}{{template "kev" "Used"}}{{else}}{{template "not-listed"}}{{end}}</td><td class="r" data-l="Exposed">{{template "strong" .Exposed}}</td>{{if $versions}}<td class="r" data-l="By version">{{template "zero" .ByVersion}}</td>{{end}}<td class="r" data-l="Machines">{{num .Machines}}</td><td class="r" data-l="Closes">{{num .Findings}}</td><td data-l="Owner">{{template "owners" .Owners}}</td><td data-l="Due">{{template "due" .Due}}</td></tr>
 {{end}}</tbody></table>{{end}}
 
 {{/* The frame that the script puts the parts of a finding into, beside its list. A page with links that have data-open writes it once. */}}

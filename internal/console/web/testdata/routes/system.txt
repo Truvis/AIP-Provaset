@@ -1,0 +1,2 @@
+GET    /healthz                                      always
+GET    /static/{path...}                             always

@@ -1,0 +1,15 @@
+GET    /api/v1/report-catalogue                      viewer
+POST   /api/v1/reports/preview                       operator
+GET    /api/v1/report-basket                         operator
+POST   /api/v1/report-basket                         operator
+DELETE /api/v1/report-basket                         operator
+POST   /api/v1/report-logos                          operator body=1671168
+POST   /api/v1/report-templates                      operator
+GET    /api/v1/report-templates/{id}                 operator
+PATCH  /api/v1/report-templates/{id}                 operator
+DELETE /api/v1/report-templates/{id}                 operator
+POST   /api/v1/report-templates/{id}/copy            operator
+POST   /api/v1/report-plans                          operator
+GET    /api/v1/report-plans/{id}                     operator
+PATCH  /api/v1/report-plans/{id}                     operator
+DELETE /api/v1/report-plans/{id}                     operator

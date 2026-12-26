@@ -7,12 +7,13 @@ node lab/console_ui/run.js                              every page, 1440, 1024 a
     --pages findings,overview-*                         only these
     --widths 1440 --themes light                        only this window
     --shots DIR                                         keep a picture of each view
+    --beside DIR                                        a picture of each page beside its drawing
     --diff                                              print where a page differs from its page of the design
     --form                                              compare tags and classes, not the words
     --js off                                            without JavaScript, and then without axe-core
     --no-axe                                            without axe-core
     --jobs 2                                            tabs at the same time, 3 without it
-node lab/console_ui/behave.js [name ...]                what the pages do: forms, panel, keys, sessions, no JavaScript
+node lab/console_ui/behave.js [name ...]                what the pages do: forms, drawer, look, keys, sessions, no JavaScript
 ```
 
 Both end with status 1 when something is wrong and 2 when they could not run.
@@ -29,6 +30,6 @@ Both end with status 1 when something is wrong and 2 when they could not run.
 | `behave.js` | One function per behaviour |
 | `browser.js` | Starts the console, serves `design/`, opens a page of the sample |
 
-A page may have less of the design than 90 percent. Then its line in `pages.js` has the lower number in `least` and the reason in `why`.
+`design` names the drawing of a page or a state, a file below `design/`. A page that is built as it is drawn gets a number in `least`: how many percent of the outline of the drawing have to be there. Without `least` the drawing is there for `--beside` and `--diff` alone. The pages of the first, plain move onto the new design have none (`design/BUILDING.md`).
 
 What has to be there: Node 22, Playwright with its Chromium (`require("playwright")` or `NODE_PATH`), and axe-core 4. axe-core is not part of the repository (MPL-2.0): `PROVASET_AXE` names a copy of `axe.min.js`. `PROVASET_DESIGN` names another directory with the pages of the design, for example the one with all sample machines.

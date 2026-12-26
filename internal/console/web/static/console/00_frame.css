@@ -23,3 +23,6 @@ mark { background: var(--unk-w); color: inherit; border-radius: 3px; padding: 0 
 /* A filter is as wide as what it offers. */
 .fbar select { width: auto; max-width: 190px; min-height: 30px; padding-block: 2px; } .sels select { width: 170px; }
 .sample + .frame .rail { height: calc(100vh - 24px); }
+
+/* What stands under each other on plain pages. */
+:is(.sheet, .fcol) > :is(.fpage, .p, form, .fmain) + :is(.fpage, .note, .fmain), :is(.sheet, .fcol) > :is(.fpage, .note) + :is(.p, form, .fmain) { margin-top: var(--gap); } .p p + form > table, .p-h + form > table, .p > .q + :is(p:not(.q), ol, ul, dl, .cmd, .facts2, .prints) { margin-top: 8px; }

@@ -2,7 +2,8 @@
 // tables and drawings. It knows the words and nothing about HTML or PDF: both
 // writers draw the same Page, so they cannot show different numbers.
 //
-// The look is the approved one of design/report-docs. Red means exposed and
+// The look is that of the first approved design. design/500/paper-*.html has the
+// one that comes after it. Red means exposed and
 // ochre means not checked or late. The colour of a brand is for the names of
 // the sections and for one line, never for data (decision U11).
 package page

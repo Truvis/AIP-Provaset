@@ -1,0 +1,3 @@
+GET    /wall                                         public
+GET    /wall/data                                    public live
+GET    /wall/open                                    public

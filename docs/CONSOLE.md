@@ -201,7 +201,7 @@ Web and SSH access to the same host are two machines. The console says so and do
 
 `/setup`, `/login`, `/` (dashboard), `/search`, `/fixes`, `/fixes/{key}`, `/findings`, `/findings/closed`, `/findings/save-filter`, `/findings/{id}`, `/exceptions`, `/exceptions/{id}`, `/machines`, `/access`, `/machines/new`, `/machines/import`, `/machines/{id}`, `/scans`, `/scans/{id}`, `/schedules`, `/discovery`, `/reports`, `/reports/new`, `/reports/{id}`, `/reports/templates`, `/reports/brands`, `/reports/plans`, `/credentials`, `/credentials/{id}`, `/host-keys`, `/detections`, `/detections/{id}`, `/review`, `/review/{id}`, `/settings/users`, `/settings/tokens`, `/settings/content`, `/settings/due-dates`, `/settings/reports`, `/settings/notifications`, `/settings/audit`, `/account`.
 
-Version 2 adds pages (`docs/CONSOLE_NEXT.md`). Those that are not built yet stand in `comingRoutes` of `web/routes_work.go`.
+Version 2 adds pages (`docs/CONSOLE_NEXT.md`). Those that are not built yet say `Coming` in the route table (`web/routes_<area>.go`).
 
 - **Dashboard** answers, in this order: what is exposed and needs work, which machines were not checked and why, how old the detection content is. Known exploited findings come first. Zero findings on machines that were never scanned successfully is not a green state, and neither is one with a machine that the version data does not cover.
 - Navigation has at most eight entries: Overview, Fixes, Findings, Machines, Scans, Reports, Detections, Settings. Exceptions belong to Findings, Access and Discovery to Machines, Schedules to Scans. Review appears only when section 10 is switched on. A search box in the header finds a machine, a CVE or a package.

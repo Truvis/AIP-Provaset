@@ -1,0 +1,33 @@
+GET    /reports                                      viewer
+GET    /reports/new                                  operator
+POST   /reports                                      operator
+GET    /reports/draft                                operator
+POST   /reports/selection                            operator
+GET    /reports/{id}                                 viewer
+GET    /reports/{id}/files/{format}                  viewer
+POST   /reports/{id}                                 operator
+GET    /reports/templates                            operator
+POST   /reports/templates                            operator
+GET    /reports/templates/new                        operator
+GET    /reports/templates/{id}                       operator
+POST   /reports/templates/{id}                       operator
+POST   /reports/templates/{id}/delete                operator
+GET    /reports/brands                               operator
+POST   /reports/brands                               operator body=1114112
+GET    /reports/brands/new                           operator
+GET    /reports/brands/{id}                          operator
+GET    /reports/brands/logo/{id}                     operator
+POST   /reports/brands/{id}                          operator body=1114112
+POST   /reports/brands/{id}/delete                   operator
+GET    /reports/plans                                operator
+POST   /reports/plans                                operator
+GET    /reports/plans/{id}                           operator
+POST   /reports/plans/{id}                           operator
+POST   /reports/plans/{id}/run                       operator
+POST   /reports/plans/{id}/delete                    operator
+GET    /reports/builder                              operator
+POST   /reports/builder                              operator body=3145728
+GET    /reports/basket                               operator
+POST   /reports/basket                               operator
+GET    /reports/logos/{id}                           operator
+POST   /reports/templates/{id}/copy                  operator

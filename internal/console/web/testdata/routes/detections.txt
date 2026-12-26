@@ -1,0 +1,3 @@
+GET    /detections                                   viewer
+GET    /detections/export                            viewer
+GET    /detections/{id}                              viewer

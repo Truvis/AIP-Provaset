@@ -41,6 +41,8 @@ type Route struct {
 	// Handler is nil while the page is not built. The route then answers with
 	// not_implemented, after the same checks.
 	Handler Handler
+	// Coming says that the page is not built yet, and that this is no mistake.
+	Coming bool
 	// Doc describes a route of the API. docs/openapi.yaml is made from it.
 	Doc Doc
 }
@@ -145,7 +147,7 @@ var openRoutes = []string{
 	"POST /login",
 	// The colours of the organisation, which the page for signing in needs.
 	"GET /appearance/{file}",
-	// A wall screen has a key of its own and no session (routes_work.go).
+	// A wall screen has a key of its own and no session (routes_wall.go).
 	"GET /wall",
 	"GET /wall/open",
 	"GET /wall/data",
@@ -229,34 +231,48 @@ func checkRoutes(routes []Route) error {
 	return errors.Join(problems...)
 }
 
+// area is a part of the table with a name. Each has a file of its own,
+// routes_<area>.go, next to it the handlers and a file in testdata/routes with
+// who may do what.
+type area struct {
+	name   string
+	routes []Route
+}
+
+func (s *Server) areas() []area {
+	return []area{
+		{"system", s.systemRoutes()},
+		{"account", s.accountRoutes()},
+		{"look", s.frameRoutes()},
+		{"dashboard", s.dashboardRoutes()},
+		{"findings", s.findingRoutes()},
+		{"machines", s.machineRoutes()},
+		{"credentials", s.credentialRoutes()},
+		{"scans", s.scanRoutes()},
+		{"schedules", s.scheduleRoutes()},
+		{"discovery", s.discoveryRoutes()},
+		{"tasks", s.taskRoutes()},
+		{"activity", s.activityRoutes()},
+		{"reports", slices.Concat(s.reportRoutes(), s.customReportRoutes())},
+		{"own_reports", s.ownReportRoutes()},
+		{"detections", s.detectionRoutes()},
+		{"review", s.reviewRoutes()},
+		{"settings", s.settingRoutes()},
+		{"wall", s.wallRoutes()},
+		{"api", s.apiRoutes()},
+		{"api_reports", s.customReportAPI()},
+		{"api_work", s.workRoutes()},
+	}
+}
+
 // Routes returns the whole table, one area after the other. The matrix test
 // and the comparison with docs/openapi.yaml read it.
-//
-// Each area has a file of its own, routes_<area>.go, with the routes and next
-// to it the handlers.
 func (s *Server) Routes() []Route {
-	return slices.Concat(
-		s.systemRoutes(),
-		s.accountRoutes(),
-		s.frameRoutes(),
-		s.dashboardRoutes(),
-		s.findingRoutes(),
-		s.machineRoutes(),
-		s.credentialRoutes(),
-		s.scanRoutes(),
-		s.scheduleRoutes(),
-		s.discoveryRoutes(),
-		s.reportRoutes(),
-		s.detectionRoutes(),
-		s.reviewRoutes(),
-		s.settingRoutes(),
-		s.apiRoutes(),
-		s.customReportRoutes(),
-		s.customReportAPI(),
-		s.workRoutes(),
-		s.lookRoutes(),
-		s.comingRoutes(),
-	)
+	var all []Route
+	for _, a := range s.areas() {
+		all = append(all, a.routes...)
+	}
+	return all
 }
 
 // Short names for the tables.

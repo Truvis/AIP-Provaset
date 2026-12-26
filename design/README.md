@@ -10,13 +10,13 @@ Start with `index.html`. Direction B ("command centre"), with the finding page o
 | `app.css` | The style sheet of the console. It holds no colour |
 | `paper.css` | The style sheet of the reports, always light |
 | `PAGES.md` | For the people who build the pages: each sample with its address, the template of today, what stays, what grows, what is new |
+| `BUILDING.md` | For the same people: which part of the code is there for what, how a page is added, tested and looked at |
 | `app.js` | The only script. Every page works without it |
 | `fonts/`, `icons/` | Instrument Sans with its width axis and Spline Sans Mono, both OFL 1.1. One file for each icon, and `icons/all.svg` with all of them as symbols |
 | `index.html`, `parts.html`, `themes.html` | All pages, all components with their markup, all themes |
 | `500/`, `41/` | The same pages with 500 and with 41 machines |
 | `login*.html` | Before the sign-in |
 | `data/`, `src/` | The samples, and the generator that makes every page from them |
-| `first/` | The first design. The tests of the console that runs today read it. Every page has been drawn again, so it goes when the last template has moved |
 
 ```
 python3 design/src/build.py           # writes all pages in three seconds. Python 3.12 or later, no package

@@ -43,5 +43,18 @@ func (s *Server) settingRoutes() []Route {
 
 		{Method: get, Pattern: "/settings/audit", Access: auditor, Handler: s.auditList},
 		{Method: get, Pattern: "/settings/audit/export", Access: auditor, Handler: s.auditExport},
+
+		{Method: get, Pattern: "/settings/appearance", Access: admin, Coming: true},
+		{Method: post, Pattern: "/settings/appearance", Access: admin, Coming: true},
+
+		{Method: get, Pattern: "/settings/teams", Access: admin, Coming: true},
+		{Method: post, Pattern: "/settings/teams", Access: admin, Coming: true},
+		{Method: get, Pattern: "/settings/teams/{id}", Access: admin, Coming: true},
+		{Method: post, Pattern: "/settings/teams/{id}", Access: admin, Coming: true},
+		{Method: post, Pattern: "/settings/teams/{id}/delete", Access: admin, Coming: true},
+
+		{Method: get, Pattern: "/settings/walls", Access: admin, Coming: true},
+		{Method: post, Pattern: "/settings/walls", Access: admin, Proof: true, Coming: true},
+		{Method: post, Pattern: "/settings/walls/{id}/revoke", Access: admin, Coming: true},
 	}
 }

@@ -1,0 +1,255 @@
+package web
+
+import (
+	"encoding/json"
+	"net/url"
+	"regexp"
+	"strings"
+	"testing"
+
+	"provaset/internal/console/core"
+	"provaset/internal/console/demo"
+)
+
+// settingPages are the pages of this area by the role that they need. Whoever
+// builds a page adds it here with every state that an address can lead to.
+func settingPages() map[string][]string {
+	at := func(area, kind, name string) string { return area + demo.ID(kind, name) }
+	return map[string][]string{
+		"l.costa": {"/settings/content", "/account", "/reauth", "/reauth?next=/findings"},
+		"m.okafor": {"/settings/users", "/settings/users?limit=3", "/settings/users/new", at("/settings/users/", "user", "j.hale"), at("/settings/users/", "user", "m.okafor"), at("/settings/users/", "user", "d.park"), at("/settings/users/", "user", "k.novak"), "/settings/tokens", "/settings/due-dates", "/settings/reports", "/settings/notifications", "/settings/notifications/new?kind=smtp", "/settings/notifications/new?kind=webhook",
+			at("/settings/notifications/", "destination", "Operations chat"), at("/settings/notifications/", "destination", "Mail to operations"), at("/settings/notifications/", "destination", "Mail to operations") + "?when=all&dstate=failed",
+			"/settings/audit", "/settings/audit?when=any&limit=10", "/settings/audit?who=token", "/settings/audit?who=t.brandt&q=vault-01&when=two&since=2026-12-24&until=2026-12-25", "/settings/audit?area=sign_in&out=failed&ip=10.10.4.9&when=30"},
+	}
+}
+
+// TestSettingPages opens every page of the area in every estate, two of them
+// with hostile text, and holds it to the rules of all pages.
+func TestSettingPages(t *testing.T) { openEverywhere(t, settingPages()) }
+
+// TestHostileOffice makes sure that hostile text reaches these pages at all.
+func TestHostileOffice(t *testing.T) {
+	v := visit(t, demo.Options{Hostile: true}, "m.okafor")
+	for _, path := range []string{"/settings/audit?when=any", "/settings/users", "/settings/notifications", "/settings/tokens", "/reports", "/reports/plans", "/reports/templates"} {
+		a := v.get(path)
+		a.Body = typed.ReplaceAllString(a.Body, "")
+		if !strings.Contains(a.Body, "&lt;script&gt;alert(1)&lt;/script&gt;") {
+			t.Errorf("%s has no hostile text", path)
+		}
+	}
+}
+
+func TestAccount(t *testing.T) {
+	v := visit(t, demo.Options{}, "j.hale")
+	v.get("/account").has(t, 200, "Signed in as j.hale with the role operator", "10 of 10 recovery codes are left", "Safari on iPhone", "This one", "Sign out everywhere, here too")
+	v.post("/account/password", url.Values{"old": {"wrong"}, "new": {"a better sentence"}, "rep": {"a better sentence"}}).has(t, 400, "This is not your password. Nothing was changed.")
+	v.post("/account/password", url.Values{"old": {demo.Password}, "new": {"a better sentence"}, "rep": {"another one"}}).has(t, 400, "This is not the same password as above.")
+	other := regexp.MustCompile(`name="session" value="([a-z2-7]+)"`)
+	id := other.FindStringSubmatch(v.get("/account").Body)
+	if id == nil {
+		t.Fatal("no other session can be ended")
+	}
+	v.post("/account/sessions/end", url.Values{"session": {id[1]}}).has(t, 200, "The session was ended.")
+	v.post("/account/sessions/end", url.Values{"session": {id[1]}}).has(t, 404)
+	v.post("/account/password", url.Values{"old": {demo.Password}, "new": {"a better sentence"}, "rep": {"a better sentence"}}).has(t, 200, "Your password was changed.").hasNot(t, "Safari on iPhone")
+	v.post("/account/sessions/end", url.Values{"do": {"all"}}).has(t, 200, "You are signed out everywhere.")
+	if a := v.get("/account"); a.Status != 303 {
+		t.Errorf("after signing out everywhere the account answers %d", a.Status)
+	}
+}
+
+func TestOneTimeCodes(t *testing.T) {
+	v := visit(t, demo.Options{}, "s.iyer")
+	v.get("/account").has(t, 200, "One-time code is offWhoever knows your password can sign in as you, start scans and accept risks.")
+	a := v.post("/account/totp", nil)
+	a.has(t, 200, "Set up the one-time code", "QZ7M 4KXN")
+	v.checkPage(a)
+	path := regexp.MustCompile(`<path stroke="#000" d="(M[0-9Mhm .]+)"/>`).FindStringSubmatch(a.Body)
+	if path == nil {
+		t.Fatal("the page has no QR code")
+	}
+	if a := v.post("/account/totp/confirm", url.Values{"otp": {"999999"}}); !strings.Contains(a.Body, path[1]) || a.Status != 400 {
+		t.Errorf("a wrong code: status %d, and the same picture has to stay", a.Status)
+	}
+	a = v.post("/account/totp/confirm", url.Values{"otp": {demo.Code}})
+	a.has(t, 200, "The one-time code is on. Save these ten codes.")
+	v.checkPage(a)
+	codes := regexp.MustCompile(`name="shown" value="([^"]+)"`).FindAllStringSubmatch(a.Body, -1)
+	if len(codes) != 10 {
+		t.Fatalf("%d codes", len(codes))
+	}
+	form := url.Values{}
+	for _, c := range codes {
+		form.Add("shown", c[1])
+	}
+	file := v.post("/account/totp/codes-file", form)
+	if file.Header.Get("Content-Disposition") != `attachment; filename="provaset-recovery-codes.txt"` || !strings.Contains(file.Body, codes[9][1]) || file.Header.Get("Content-Type") != "text/plain; charset=utf-8" {
+		t.Errorf("the file: %v\n%s", file.Header, file.Body)
+	}
+	v.post("/account/totp/codes-file", url.Values{"shown": {"<script>"}}).has(t, 400)
+
+	// Switching it off asks for the password when the last proof is old, and
+	// then does it.
+	v.w.AgeProof()
+	a = v.post("/account/totp/disable", nil)
+	a.has(t, 403, "Enter your password again", "Switch your one-time code off", "Confirm and switch it off")
+	v.checkPage(a)
+	v.post("/reauth", url.Values{"to": {"/account/totp/disable"}, "from": {"/account"}, "pw": {"wrong"}}).has(t, 400, "This is not your password. Nothing was changed.", "Confirm and switch it off")
+	v.post("/reauth", url.Values{"to": {"/account/totp/disable"}, "from": {"/account"}, "pw": {demo.Password}}).has(t, 200, "The one-time code is off.")
+}
+
+func TestUsers(t *testing.T) {
+	v := visit(t, demo.Options{}, "m.okafor")
+	v.get("/settings/users").has(t, 200, "11 people, 10 can sign in. 2 of them are admins.", "Reviewer, viewer", "Has not signed in yet", "Approve a detection")
+	a := v.post("/settings/users", url.Values{"name": {"a b"}, "dn": {""}})
+	a.has(t, 400, "No user was added. 3 fields need a look: the sign-in name, the name in reports and the roles.", "Choose at least one role.")
+	v.post("/settings/users", url.Values{"name": {"j.hale"}, "dn": {"Another"}, "role": {"viewer"}}).has(t, 400, "There is a user with this name already.")
+	v.post("/settings/users", url.Values{"name": {"x.y"}, "dn": {"X"}, "role": {"root"}}).has(t, 400)
+	hale, okafor := "/settings/users/"+demo.ID("user", "j.hale"), "/settings/users/"+demo.ID("user", "m.okafor")
+	v.get(hale).has(t, 200, "3 of 11", "Monitoring", "Firefox on Linux", "Asked for a report")
+	v.post(hale, url.Values{"dn": {"J. Hale"}, "role": {"viewer"}}).has(t, 200, "The changes are saved.", "Viewer")
+	v.post(hale, url.Values{"dn": {""}, "role": {"viewer"}}).has(t, 400, "1 field needs a look: the name in reports.")
+	v.post(hale, url.Values{"do": {"disable"}}).has(t, 200, "The account is disabled.", "Enable")
+	v.post(hale+"/reset-password", nil).has(t, 200, "J. Hale has a new password.", "one-time-", "Once, until 27 December, 07:40 UTC")
+	v.post(hale+"/reset-totp", nil).has(t, 200, "The one-time code of J. Hale is off.")
+
+	// The last admin stays.
+	v.post("/settings/users/"+demo.ID("user", "t.brandt"), url.Values{"do": {"disable"}}).has(t, 200)
+	for _, form := range []url.Values{{"do": {"disable"}}, {"dn": {"M. Okafor"}, "role": {"viewer"}}} {
+		v.post(okafor, form).has(t, 409, "Nothing was changed.", "M. Okafor is the last admin who can sign in.")
+	}
+	v.post(okafor+"/delete", nil).has(t, 409, "M. Okafor is the last admin")
+	v.post(okafor+"/sessions", nil).has(t, 400)
+	v.post(hale+"/delete", nil).has(t, 200, "The account of J. Hale is deleted.")
+	v.get(hale).has(t, 404)
+	v.as("s.iyer")
+	v.post("/settings/users", url.Values{"name": {"x"}}).has(t, 403)
+}
+
+func TestTokens(t *testing.T) {
+	v := visit(t, demo.Options{}, "m.okafor")
+	v.get("/settings/tokens").has(t, 200, "4 programs can use the API. One token ends in 9 days.", "3 Jan 2027, in 9 days", "Revoked on 1 Dec", "Today, 05:30 from 10.10.0.88")
+	v.post("/settings/tokens", url.Values{"name": {""}, "role": {"reviewer"}, "ends": {"90"}}).has(t, 400, "No token was made. 2 fields need a look: the name and the role.")
+	a := v.post("/settings/tokens", url.Values{"name": {"Dash <i>"}, "role": {"viewer"}, "ends": {"30"}})
+	a.has(t, 200, "The token Dash <i> was made.", "curl -H", "https://console.example.com/api/v1/findings?verdict=exposed", "24 January 2027")
+	v.checkPage(a)
+	v.post("/settings/tokens/"+demo.ID("token", "Monitoring")+"/revoke", nil).has(t, 200, "The token is revoked.", "Revoked on 25 Dec")
+	v.post("/settings/tokens/"+demo.ID("token", "Monitoring")+"/revoke", nil).has(t, 409)
+	visit(t, demo.Options{Size: demo.Small}, "m.okafor").get("/settings/tokens").has(t, 200, "No program uses the API.")
+}
+
+func TestDueDates(t *testing.T) {
+	v := visit(t, demo.Options{}, "m.okafor")
+	v.get("/settings/due-dates").has(t, 200, "Show what it changes", "Since 14 September 2026", "M. Okafor", "180 days")
+	form := url.Values{"kev-all": {"14"}, "critical-all": {"15"}, "high-all": {"30"}, "high-net": {"14"}, "medium-all": {"90"}, "medium-net": {"30"}, "low-all": {"180"}, "do": {"preview"}}
+	v.get("/settings/due-dates")
+	a := v.post("/settings/due-dates", form)
+	a.has(t, 200, "Not saved yet.", "would get an earlier date", "Late today:", "Save as version 2", "Discard", "What it changes")
+	v.checkPage(a)
+	if !strings.Contains(a.Body, `name="high-net" type="number" min="1" max="3650" value="14"`) {
+		t.Error("the preview lost what was typed")
+	}
+	form.Set("high-net", "soon")
+	form.Set("low-imp", "0")
+	v.post("/settings/due-dates", form).has(t, 400, "2 fields need a look: High, reachable from the internet and Low, important machines.")
+	v.post("/settings/due-dates", url.Values{"do": {"save"}}).has(t, 400, "Add at least one rule")
+	form.Set("high-net", "14")
+	form.Del("low-imp")
+	form.Set("do", "save")
+	v.post("/settings/due-dates", form).has(t, 200, "Version 2 is in force.", "internet 14", "14 September 2026 to 25 December 2026")
+	v.post("/settings/due-dates", url.Values{"do": {"off"}}).has(t, 200, "The due dates are switched off.", "Off. No finding has a due date, so none can be late.", "Switch the due dates on", "exposed findings get a due date")
+
+	// Rules that somebody has set through the API and that the matrix cannot
+	// show are named, not lost in silence.
+	if a := v.json("POST", "/api/v1/targets", `{"rules":[{"name":"Edge","days":3,"reachable":["yes"]}]}`, nil); a.Status != 200 {
+		t.Fatalf("the API: %d %s", a.Status, a.Body)
+	}
+	v.get("/settings/due-dates").has(t, 200, "The policy in force has rules that this page cannot show. Edge (3 days).")
+}
+
+func TestNotifications(t *testing.T) {
+	v := visit(t, demo.Options{}, "m.okafor")
+	v.get("/settings/notifications").has(t, 200, "3 destinations. 1 of them does not accept messages now.", "Failing since today, 05:13", "Who hears what", "Access reduced", "fennmark.example")
+	chat, mail := "/settings/notifications/"+demo.ID("destination", "Operations chat"), "/settings/notifications/"+demo.ID("destination", "Mail to operations")
+	v.get(chat).has(t, 200, "1 of 3", "This destination does not accept messages since today, 05:13 UTC.", "403 Forbidden", "The secret on the other side may have been changed.", "3 messages wait, the next try is at 08:20 UTC.", "Provaset-Signature")
+	v.get(mail+"?when=all").has(t, 200, "Given up after 12 tries", "550 5.1.1 User unknown", "Send again")
+	v.post(chat+"/test", nil).has(t, 200, "The test message arrived. The answer was 200 OK after 0.2 seconds. The 3 messages that waited are sent now too.")
+	delivery := regexp.MustCompile(`name="delivery" value="([a-z2-7]+)"`).FindStringSubmatch(v.get(mail + "?when=all").Body)
+	if delivery == nil {
+		t.Fatal("no message can be sent again")
+	}
+	v.post(mail+"/resend", url.Values{"delivery": {delivery[1]}}).has(t, 200, "The message is sent again.")
+
+	// Mistakes in every field at once, and no secret comes back.
+	a := v.post("/settings/notifications", url.Values{"kind": {"smtp"}, "name": {""}, "srv": {"mail.example.com"}, "port": {"99999"}, "from": {"x"}, "to": {""}, "usr": {"u"}, "pw": {"hunter2 hunter2"}})
+	a.has(t, 400, "Nothing was saved.", "The port is a number from 1 to 65535.")
+	a = v.post("/settings/notifications", url.Values{"kind": {"smtp"}, "name": {""}, "srv": {"mail.example.com"}, "port": {"465"}, "from": {"x"}, "to": {"a@example.com, b"}, "usr": {"u"}, "pw": {"hunter2 hunter2"}, "event-scan-failed": {"daily"}})
+	a.has(t, 400, "3 fields need a look: the name, the sender and the recipients.", "b is no mail address.")
+	if strings.Contains(a.Body, "hunter2") || !strings.Contains(a.Body, `<option value="daily" selected>`) {
+		t.Error("the password is on the page, or the choice of an event is lost")
+	}
+	v.checkPage(a)
+	v.post("/settings/notifications", url.Values{"kind": {"webhook"}, "name": {"Pager"}, "url": {"http://example.com"}, "sec": {"short"}}).has(t, 400, "2 fields need a look: the address and the secret.")
+	v.post("/settings/notifications", url.Values{"kind": {"webhook"}, "name": {"Pager"}, "url": {"https://pager.example.com/x"}, "sec": {"a long shared secret"}, "event-scan-failed": {"now"}}).has(t, 200, "Pager is added.", "Send a test message")
+	v.post("/settings/notifications", url.Values{"kind": {"fax"}}).has(t, 400)
+	// Without a network for messages nothing is sent, and the page says it.
+	v.get("/settings/notifications").hasNot(t, "Notifications are switched off.")
+	v.s.opts.NotificationsOff = true
+	a = v.get("/settings/notifications").has(t, 200, "Notifications are switched off.", "network.notification_networks")
+	v.checkPage(a)
+	v.s.opts.NotificationsOff = false
+	v.post(chat, url.Values{"do": {"off"}}).has(t, 200, "Operations chat is switched off.", "Switch on")
+	v.post(chat, url.Values{"do": {"delete"}}).has(t, 200, "Operations chat is deleted.")
+
+	v.post("/settings/notifications", url.Values{"do": {"daily"}, "at": {"7 o'clock"}, "zone": {"Mars/Olympus"}}).has(t, 400, "2 fields need a look: the time and the time zone.")
+	v.post("/settings/notifications", url.Values{"do": {"daily"}, "at": {"06:45"}, "zone": {"Europe/Lisbon"}}).has(t, 200, "The daily summary goes out at 06:45, Europe/Lisbon.")
+	v.post("/settings/reports", url.Values{"dom": {"fennmark.example, not a domain"}}).has(t, 400, "1 field needs a look: the domains.")
+	v.post("/settings/reports", url.Values{"dom": {"Fennmark.example, @oriel.example"}}).has(t, 200, "Reports can go as a file to fennmark.example, oriel.example.")
+	visit(t, demo.Options{Size: demo.Small}, "m.okafor").get("/settings/notifications").has(t, 200, "Nobody gets a message.")
+}
+
+func TestAuditLog(t *testing.T) {
+	v := visit(t, demo.Options{}, "m.okafor")
+	v.get("/settings/audit").has(t, 200, "Today, 25 December", "Yesterday, 24 December", "Nobody signed in", "Token Ticket sync", "Refused", "With password and one-time code")
+	v.get("/settings/audit?who=token").has(t, 200, "1 entry", "Who: A token").hasNot(t, "Nobody signed in198")
+	v.get("/settings/audit?who=t.brandt&q=vault-01&when=two&since=2026-12-24&until=2026-12-25").has(t, 200, "0 entries match", "Nothing in this time fits the filters.")
+	v.get("/settings/audit?who=t.brandt&when=today").has(t, 200, "At another time there is one entry that fits.", "The same, any time (1)")
+	for _, bad := range []string{"who=nobody-here", "area=x", "out=x", "when=x", "nonsense=1", "when=two&since=x", "when=two&since=2026-12-25&until=2026-12-01"} {
+		v.get("/settings/audit?"+bad).has(t, 400)
+	}
+	if a := v.get("/settings/audit?filter=form&q=&who=token&area=&out=&when=&since=&until=&ip="); a.Header.Get("Location") != "/settings/audit?who=token" {
+		t.Errorf("the filter leads to %s", a.Header.Get("Location"))
+	}
+	a := v.get("/settings/audit/export?area=sign_in&when=any&format=csv")
+	if a.Status != 200 || a.Header.Get("Content-Type") != "text/csv; charset=utf-8" || !strings.Contains(a.Body, "auth.login") || strings.Contains(a.Body, "scan.start") {
+		t.Errorf("the CSV: %d %v %.200s", a.Status, a.Header, a.Body)
+	}
+	var list []core.AuditEntry
+	if a := v.get("/settings/audit/export?format=json&when=any"); json.Unmarshal([]byte(a.Body), &list) != nil || len(list) < 20 {
+		t.Errorf("the JSON has %d entries", len(list))
+	}
+	v.get("/settings/audit").has(t, 200, "Exported the audit log")
+	v.get("/settings/audit/export?format=exe").has(t, 400)
+}
+
+// A message that nobody has tried does not show the answer to another one.
+func TestAMessageBehindAnotherOne(t *testing.T) {
+	for want, x := range map[string]core.Delivery{
+		"Waits behind another one":    {State: core.DeliveryPending, LastError: "connection refused"},
+		"On its way":                  {State: core.DeliveryPending},
+		"Waits for the next try":      {State: core.DeliveryPending, Attempts: 1, LastError: "connection refused"},
+		"Waits for the daily summary": {State: core.DeliveryPending, Digest: true},
+	} {
+		if row := newSentRow(x); row.Mark.Text != want || (row.LastError != "") != (x.Attempts > 0) {
+			t.Errorf("%q: %+v", want, row)
+		}
+	}
+}
+
+func TestOneMessageForOneScan(t *testing.T) {
+	v := visit(t, demo.Options{Pace: 1 << 40}, "j.hale")
+	a := v.post("/machines/"+machineOf("web-03")+"/check", nil).has(t, 200, "This machine is being checked now.")
+	if n := strings.Count(a.Body, "Open the scan"); n != 1 {
+		t.Errorf("%d buttons lead to the scan", n)
+	}
+}

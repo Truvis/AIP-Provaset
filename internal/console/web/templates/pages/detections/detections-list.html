@@ -1,6 +1,6 @@
 {{define "content"}}{{template "flash" .Flash}}{{with .Data}}
 <header class="ph"><div><h1>Detections</h1></div></header>{{template "filters" .Filters}}
-<div class="gbar"><p>{{.Result}} <span>{{.What}}</span></p>{{if .Rows}}<div>{{template "export" .Export}}</div>{{end}}</div>
+<div class="gbar"><p class="cnt">{{.Result}} <span>{{.What}}</span></p>{{if .Rows}}<div>{{template "export" .Export}}</div>{{end}}</div>
 {{- if .Hint}}<p class="gap3 q">{{.Hint}}{{with .Fix}} <a href="{{.Href}}">{{.Text}}</a> closes the most of them.{{end}}</p>{{end}}
 {{- if .Rows}}<section class="p"><table class="stack"><thead><tr><th scope="col">Flaw</th><th scope="col">Package</th><th scope="col">Severity</th><th scope="col">Attacks</th><th scope="col">Checks</th><th scope="col" class="r lo">Platforms</th><th scope="col" class="r">Machines here</th></tr></thead><tbody>
 {{- range .Rows}}<tr>{{template "detection-name" .}}<td data-l="Package">{{.Package}}</td><td data-l="Severity">{{template "severity" .Severity}}</td><td data-l="Exploited">{{if .KEV}}{{template "kev" "Used"}}{{else}}{{template "none"}}{{end}}</td><td data-l="Checks">{{.Checks}}</td><td class="r lo" data-l="Platforms">{{len .Platforms}}</td><td class="r" data-l="Machines here">{{template "machines-here" .}}</td></tr>

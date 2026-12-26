@@ -32,6 +32,9 @@
 {{/* The first of them in a list whose data says only that much, with another word: {{template "kev" "Used"}}. */}}
 {{define "kev"}}<span class="att att-used">{{template "i-flag-on"}}{{if .}}{{.}}{{else}}Used in attacks{{end}}</span>{{end}}
 
+{{/* A flaw that the list of CISA does not have. That is no answer about attacks, and it says no more than that. */}}
+{{define "not-listed"}}<span class="q">Not on the CISA list</span>{{end}}
+
 {{/* A state of a scan, a machine, a fact, a delivery: {{template "mark" (mark "6 not checked" "no-read" "attend")}}. Kind is attend (amber),
      good (green, for what is proven), off (quiet) or nothing. */}}
 {{define "mark"}}<span class="v{{if eq .Kind "attend"}} v-unknown{{else if eq .Kind "good"}} v-resolved{{else if eq .Kind "off"}} v-accepted{{end}}">{{template "icon" .}}{{.Text}}</span>{{end}}
