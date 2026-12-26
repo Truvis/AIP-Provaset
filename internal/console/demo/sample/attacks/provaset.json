@@ -54,7 +54,7 @@
    "statements": [
     {
      "publisher": "Aqua Security",
-     "url": "https://www.aquasec.com/blog/loony-tunables-vulnerability-exploited-by-kinsing/",
+     "url": "https://www.aquasec.com/blog/",
      "published": "2023-11-03",
      "hand": "first",
      "signal": "in_the_wild_attempts",
