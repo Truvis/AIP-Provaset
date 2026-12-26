@@ -278,3 +278,31 @@ func TestIcons(t *testing.T) {
 		t.Error("a name without an icon is no mistake")
 	}
 }
+
+// TestPinnedViews: what somebody has pinned stands in the navigation with its
+// number, for that person alone, and a view of a page that is not built does not.
+func TestPinnedViews(t *testing.T) {
+	v := visit(t, demo.Options{}, "j.hale")
+	pinned := regexp.MustCompile(`(?s)<div class="pins">.*?</div>`)
+	text := func() string { // main is not where it stands
+		return strings.TrimSpace(spaces.ReplaceAllString(tagsOf.ReplaceAllString(pinned.FindString(v.get("/machines").Body), " "), " "))
+	}
+	if got := text(); got != "" {
+		t.Errorf("nobody has pinned %q", got)
+	}
+	if a := v.json("POST", "/api/v1/views/pins", `{"pins":[{"standard":"used-no-owner"},{"standard":"internet-exposed"},{"standard":"still-there"}]}`, nil); a.Status != 200 {
+		t.Fatalf("pinning: %d %s", a.Status, a.Body)
+	}
+	v.checkPage(v.get("/machines"))
+	if got := text(); !strings.HasPrefix(got, "Pinned views Attackers use it, no owner 2 On the internet, exposed 6") {
+		t.Errorf("the navigation has %q", got)
+	}
+	built := slices.ContainsFunc(newServer(t, func(o *Options) { o.override = nil }).Routes(), func(r Route) bool { return r.name() == "GET /tasks" && r.Handler != nil })
+	if strings.Contains(text(), "Reported as fixed, still there") != built {
+		t.Errorf("the page of the tasks is built: %v, and its view in the navigation is not the same", built)
+	}
+	v.as("l.costa")
+	if got := text(); got != "" {
+		t.Errorf("another person sees %q", got)
+	}
+}
