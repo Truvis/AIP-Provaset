@@ -7668,6 +7668,86 @@ paths:
           $ref: '#/components/responses/Conflict'
         "429":
           $ref: '#/components/responses/TooMany'
+  /api/v1/scans/{id}/times:
+    get:
+      operationId: getScansIdTimes
+      summary: How long the machines of a scan took, and the slowest five
+      tags:
+        - scans
+      x-role: viewer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScanTimes'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/requests/access:
+    post:
+      operationId: postRequestsAccess
+      summary: Send each owner the list of the machines that cannot be read in full, with the question until when that is repaired. Who was asked in the last 24 hours is not asked again
+      tags:
+        - requests
+      x-role: operator
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessAsked'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/about:
+    get:
+      operationId: getAbout
+      summary: The version of the console, the disk under its database and the last backup
+      tags:
+        - about
+      x-role: operator
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsoleAbout'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
 components:
   securitySchemes:
     token:
@@ -7711,6 +7791,22 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorBody'
   schemas:
+    AccessAsked:
+      type: object
+      required:
+        - owners
+        - machines
+        - asked_before
+        - without_owner
+      properties:
+        owners:
+          type: integer
+        machines:
+          type: integer
+        asked_before:
+          type: integer
+        without_owner:
+          type: integer
     AccessBefore:
       type: object
       properties:
@@ -9497,6 +9593,7 @@ components:
             - coverage
             - evidence
             - custom
+            - brief
         at:
           type: string
           format: date-time
@@ -9774,6 +9871,36 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Quote'
+    ConsoleAbout:
+      type: object
+      required:
+        - version
+        - database_bytes
+        - disk_known
+        - disk_free_bytes
+        - disk_size_bytes
+        - disk_low
+      properties:
+        version:
+          type: string
+        started_at:
+          type: string
+          format: date-time
+        database_bytes:
+          type: integer
+        disk_known:
+          type: boolean
+        disk_free_bytes:
+          type: integer
+        disk_size_bytes:
+          type: integer
+        disk_low:
+          type: boolean
+        backup_at:
+          type: string
+          format: date-time
+        backup_bytes:
+          type: integer
     ConsoleLine:
       type: object
       required:
@@ -10247,6 +10374,7 @@ components:
             - coverage
             - evidence
             - custom
+            - brief
         name:
           type: string
         title:
@@ -12807,7 +12935,6 @@ components:
         - title
         - runs
         - problems
-        - slowest_ms
         - first
         - query
       properties:
@@ -13206,6 +13333,8 @@ components:
         version_state:
           type: string
         end_of_support:
+          type: string
+        support_ends:
           type: string
         old_programs:
           type: array
@@ -14756,6 +14885,7 @@ components:
             - coverage
             - evidence
             - custom
+            - brief
         formats:
           type: array
           items:
@@ -14814,6 +14944,8 @@ components:
           type: boolean
         with_accepted:
           type: boolean
+        cve:
+          type: string
         update_order:
           type: string
         period:
@@ -15316,6 +15448,7 @@ components:
             - coverage
             - evidence
             - custom
+            - brief
         label:
           type: string
         sections:
@@ -15986,6 +16119,24 @@ components:
             $ref: '#/components/schemas/ScanTarget'
         next:
           type: string
+    ScanTimes:
+      type: object
+      required:
+        - machines
+        - median_ms
+        - longest_ms
+        - slowest
+      properties:
+        machines:
+          type: integer
+        median_ms:
+          type: integer
+        longest_ms:
+          type: integer
+        slowest:
+          type: array
+          items:
+            $ref: '#/components/schemas/SlowMachine'
     ScannerFinding:
       type: object
       required:
@@ -16301,6 +16452,37 @@ components:
           type: string
         reason:
           type: string
+    SlowMachine:
+      type: object
+      required:
+        - machine
+        - took_ms
+        - state
+      properties:
+        machine:
+          $ref: '#/components/schemas/MachineRef'
+        took_ms:
+          type: integer
+        state:
+          type: string
+          enum:
+            - queued
+            - running
+            - completed
+            - failed
+            - cancelled
+            - interrupted
+            - skipped
+        error_kind:
+          type: string
+          enum:
+            - unreachable
+            - host_key
+            - login
+            - timeout
+            - platform
+            - no_facts
+            - other
     SourceRef:
       type: object
       required:
