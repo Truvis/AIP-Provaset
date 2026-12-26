@@ -1,13 +1,14 @@
-"""ports, enterprise-numbers and algorithms: names and judgements from the registries of IANA.
+"""ports, enterprise-numbers and algorithms from the registries of IANA, card-makers from the one of IEEE.
 
 - ports: what a port is reserved for, and the names that mDNS uses. It does not
   say what answers there.
 - enterprise-numbers: the organisation behind a number in SNMP.
 - algorithms: names of the methods of TLS and SSH, and what the IETF says about
   each: recommended or not.
+- card-makers: the organisation behind the first digits of a MAC address.
 
-The registries also hold names, mail addresses and dates of people. None of
-that is read into a list.
+The registries also hold names, mail addresses, postal addresses and dates of
+people. None of that is read into a list.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ import io
 import re
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
+from typing import Iterable
 
 from ..bundles.model import FeedError
 from .model import Made, day, put, text
@@ -26,6 +28,9 @@ _SERVICE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.+*/-]{0,63}", re.ASCII)
 _PROTOCOLS = ("tcp", "udp", "sctp", "dccp")
 _NS = "{http://www.iana.org/assignments}"
 _VALUE = re.compile(r"[!-~]{1,80}", re.ASCII)
+_CARD_HEAD = ["Registry", "Assignment", "Organization Name", "Organization Address"]
+_CARD_DIGITS = {"MA-L": 6, "MA-M": 7, "MA-S": 9}
+_IEEE = "IEEE Registration Authority"  # it holds the blocks that it hands out in smaller parts
 
 # Registry -> (name in the list, field with the judgement). Without a judgement the table is names only.
 _TLS = {"tls-parameters-4": ("tls-cipher", "rec"), "tls-parameters-8": ("tls-group", "rec"), "tls-signaturescheme": ("tls-signature", "recommended")}
@@ -144,4 +149,28 @@ def read_algorithms(tls: Path, ssh: Path) -> Made:
     made = Made()
     _tables(tls, _TLS, made)
     _tables(ssh, _SSH, made)
+    return made
+
+
+def read_card_makers(paths: Iterable[Path]) -> Made:
+    """First digits of a MAC address -> who has them. The longest beginning that is in the list counts."""
+    made = Made()
+    names: dict[str, set[str]] = {}
+    for path in paths:
+        rows = csv.reader(io.StringIO(Path(path).read_bytes().decode("utf-8", "replace"), newline=""))
+        if next(rows, []) != _CARD_HEAD:
+            raise FeedError("card-makers: the first line does not name the known columns")
+        for row in rows:
+            made.entries += 1
+            name = text(row[2], 200) if len(row) == 4 else ""
+            if not name or len(row[1]) != _CARD_DIGITS.get(row[0]) or not re.fullmatch(r"[0-9A-F]+", row[1]):
+                made.unusable.add("line in another form", ",".join(row[:3])[:80])
+            elif name == "Private":
+                made.notes.add("the owner does not want to be named", row[1])
+            elif name != _IEEE:
+                names.setdefault(row[1], set()).add(name)
+            else:
+                made.notes.add("block that is given out in smaller parts", row[1])
+    for digits, owners in names.items():
+        made.add({"id": digits, "names": sorted(owners)})
     return made

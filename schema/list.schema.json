@@ -23,7 +23,7 @@
       "properties": {
         "kind": {"const": "list"},
         "schema_version": {"const": "1.0"},
-        "list": {"enum": ["end-of-support", "attacked", "decisions", "attacked-eu", "exploit-db", "exploit-repositories", "exploit-forecast", "windows-updates", "server-software", "maker-atlassian", "maker-tomcat", "maker-httpd", "maker-postgresql", "maker-curl", "maker-mozilla", "maker-zimbra", "maker-jenkins", "maker-apple", "libraries", "malicious-packages", "ports", "enterprise-numbers", "algorithms", "settings-windows", "settings-linux"]},
+        "list": {"enum": ["end-of-support", "attacked", "decisions", "attacked-eu", "exploit-db", "exploit-repositories", "exploit-forecast", "windows-updates", "server-software", "maker-atlassian", "maker-tomcat", "maker-httpd", "maker-postgresql", "maker-curl", "maker-mozilla", "maker-zimbra", "maker-jenkins", "maker-apple", "oracle-patches", "known-keys", "libraries", "malicious-packages", "ports", "enterprise-numbers", "card-makers", "algorithms", "settings-windows", "settings-linux"]},
         "about": {"$ref": "#/$defs/line"},
         "read_on": {"description": "The day on which the sources were asked. For the lists about attacks: their silence about a flaw means nothing after 14 days.", "$ref": "#/$defs/day"},
         "version": {"description": "The model or edition of the data. Values of two versions do not compare.", "type": "string", "pattern": "^[!-~]{1,40}$"},
@@ -309,6 +309,63 @@
       "additionalProperties": false,
       "required": ["id", "name"],
       "properties": {"id": {"type": "string", "pattern": "^(0|[1-9][0-9]{0,7})$"}, "name": {"$ref": "#/$defs/line"}}
+    },
+    "card-makers": {
+      "description": "The longest beginning of an address that is in the list counts. An address whose second digit is 2, 6, A or E was made up by the machine itself and has no maker.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "names"],
+      "properties": {
+        "id": {"description": "The first 6, 7 or 9 digits of the address.", "type": "string", "pattern": "^([0-9A-F]{6}|[0-9A-F]{7}|[0-9A-F]{9})$"},
+        "names": {"description": "Two old blocks have several owners.", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/line"}}
+      }
+    },
+    "known-keys": {
+      "description": "A machine that shows this public key can be imitated by everybody. A key that is not in the list is unknown and not good. No line says where the private half is.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "in"],
+      "properties": {
+        "id": {"description": "The first 15 bytes of SHA-256 over one number of the key without leading zeros, big-endian. RSA: the modulus. ECDSA: x. DSA and DH: y. Ed25519: its 32 bytes. This is not the usual hash over the whole public key.", "type": "string", "pattern": "^[0-9a-f]{30}$"},
+        "in": {"description": "Where the key was found: the software of a device, a system image that many load, a published package, a program that installs it, an example in a document or a test. \"guessable\" is a key that somebody can find by trying.", "enum": ["device", "system image", "package", "program", "example", "guessable"]},
+        "names": {
+          "description": "Products that have the key. Others can have it too: makers buy the same software.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 200,
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "minProperties": 1,
+            "properties": {"maker": {"description": "As the source writes it. For a package its collection, such as \"debian\".", "$ref": "#/$defs/line"}, "product": {"description": "A model, or the name of the file with the software.", "$ref": "#/$defs/line"}}
+          }
+        },
+        "cve": {"$ref": "#/$defs/cves"}
+      }
+    },
+    "oracle-patches": {
+      "description": "The page of an advisory is https://www.oracle.com/security-alerts/<name>.html. Oracle names some flaws again in a later update, for the same product too. A product is only known to be repaired from the LATEST update on that names it. The updates are cumulative for most products.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "advisories"],
+      "properties": {
+        "id": {"$ref": "#/$defs/cve"},
+        "advisories": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "products"],
+            "properties": {
+              "name": {"type": "string", "pattern": "^[a-z0-9-]{4,60}$"},
+              "month": {"description": "Absent for an alert about a single flaw.", "type": "string", "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"},
+              "products": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/line"}}
+            }
+          }
+        }
+      }
     },
     "algorithms": {
       "type": "object",

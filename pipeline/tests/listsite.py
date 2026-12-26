@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import gzip
+import hashlib
 import io
 import json
+import lzma
 import tarfile
 import zipfile
 from pathlib import Path
@@ -12,6 +14,7 @@ from pathlib import Path
 from feedsite import FEEDS, Site
 
 from provaforge import config, register
+from provaforge.lists import keys as known_keys
 from provaforge.lists.build import ECOSYSTEMS
 
 LISTS = Path(__file__).resolve().parent / "fixtures" / "lists"
@@ -41,6 +44,30 @@ MAKER_FILES = {
     "https://wiki.zimbra.com/wiki/Zimbra_Security_Advisories": "zimbra.html",
     "https://updates.jenkins.io/current/update-center.actual.json": "jenkins.json",
     "https://sofafeed.macadmins.io/v2/macos_data_feed.json": "apple.json",
+}
+
+
+ORACLE, CARDS = "https://www.oracle.com/security-alerts/public-vuln-to-advisory-mapping{}.html", "https://standards-oui.ieee.org/{}.csv"
+BADKEYS = "https://update.badkeys.info/v0/"
+
+
+def badkeys(entries: dict[bytes, tuple[str, str]], number: int = 1798223213, **changed) -> dict[str, bytes]:
+    """An edition of badkeys: 15 bytes of a hash -> (collection, place of the key)."""
+    names = [*known_keys.COLLECTIONS, *known_keys.LEFT_OUT]
+    hashes = b"".join(identifier + bytes([names.index(collection) + 1]) for identifier, (collection, _) in sorted(entries.items()))
+    places = "".join(f"{identifier[:8].hex()};{place}\n" for identifier, (_, place) in sorted(entries.items())).encode()
+    index = {
+        "bkformat": 0, "date": "2026-12-25T18:26:53+00:00",
+        "blocklist_url": f"{BADKEYS}{number}/blocklist.dat.xz", "blocklist_sha256": hashlib.sha256(hashes).hexdigest(),
+        "lookup_url": f"{BADKEYS}{number}/lookup.txt.xz", "lookup_sha256": hashlib.sha256(places).hexdigest(),
+        "blocklists": [{"id": i, "name": n, "type": "github", "repo": known_keys.COLLECTIONS.get(n, ("badkeys/other",))[0], "path": "main"} for i, n in enumerate(names, 1)],
+    } | changed
+    return {BADKEYS + "badkeysdata.json": json.dumps(index).encode(), index["blocklist_url"]: lzma.compress(hashes), index["lookup_url"]: lzma.compress(places)}
+
+
+KEYS = {
+    bytes([1]) * 15: ("firmwares", "dlink/DSR-1000AC_v3.12.zip/pem.UOl4B.key"), bytes([2]) * 15: ("misc", "jenkinsdocker/ssh-agent-CVE-2025-32754/rsa.vP9-.key"),
+    bytes([3]) * 15: ("osimage", "docker/postgres/17.1-bookworm/ssl-cert-snakeoil.q1tbG.key"), bytes([4]) * 15: ("ransomware", "somebody/x.key"),
 }
 
 
@@ -91,6 +118,9 @@ def pages() -> dict[str, bytes]:
         OSV + "Bitnami/all.zip": zipped(osv("bitnami")),
         **{f"{OSV}{name}/all.zip": zipped(osv(name)) for name in ECOSYSTEMS},
         IANA + "service-names-port-numbers/service-names-port-numbers.csv": (LISTS / "ports.csv").read_bytes(),
+        **{ORACLE.format(part): (MAKERS / f"oracle{part}.html").read_bytes() for part in ("", "-archive")},
+        **{CARDS.format(where): (LISTS / f"{where.rpartition('/')[2]}.csv").read_bytes() for where in ("oui/oui", "oui28/mam", "oui36/oui36")},
+        **badkeys(KEYS),
         IANA + "enterprise-numbers/enterprise-numbers": (LISTS / "enterprise-numbers.txt").read_bytes(),
         IANA + "tls-parameters/tls-parameters.xml": (LISTS / "tls.xml").read_bytes(),
         IANA + "ssh-parameters/ssh-parameters.xml": (LISTS / "ssh.xml").read_bytes(),

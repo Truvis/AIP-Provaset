@@ -1320,6 +1320,35 @@ sources:
       how: one file per release a day
     state: open
 
+  - id: oracle-map
+    name: Map of CVE to Advisory/Alert
+    publisher: Oracle
+    group: "Fixed versions, builds, end of support"
+    address: https://www.oracle.com/security-alerts/public-vuln-to-advisory-mapping.html
+    format: Two HTML pages with one table each
+    size: 31,958 rows, 14,581 CVEs since 2016, 6 MB
+    licence:
+      name: none found
+      address: https://www.oracle.com/legal/terms.html
+      remark: terms of the web site
+      read_on: '2026-12-26'
+    duties: []
+    brings: "The patch update that repairs a flaw, for each product. The records of the CVE List name the version that has the flaw, and Oracle keeps that version when it repairs one"
+    trap: "Some flaws are named again in a later update for the same product (CVE-2023-21839). Only the latest one counts as the repair. An alert has no month"
+    update: with every update, now monthly
+    fetch:
+      how: two pages, at most once a day
+      from:
+      - https://www.oracle.com/security-alerts/public-vuln-to-advisory-mapping.html
+      - https://www.oracle.com/security-alerts/public-vuln-to-advisory-mapping-archive.html
+    state: connected
+    used_by: [list oracle-patches]
+    feeds: [oracle-map]
+    check:
+      address: https://www.oracle.com/security-alerts/public-vuln-to-advisory-mapping-archive.html
+      form: text
+      has: [Vulnerability Identifier]
+
   - id: netbsd
     name: pkgsrc vulnerabilities
     publisher: NetBSD
@@ -6170,19 +6199,29 @@ sources:
     group: Devices, protocols and numbers
     address: https://standards-oui.ieee.org/oui/oui.csv
     format: CSV
-    size: 40,790 blocks in MA-L, 3.9 MB
+    size: 54,922 blocks in three files, 5.4 MB
     licence:
       name: none found
       address: https://standards.ieee.org/faqs/regauth/
       sentence: Please see the public listings available on our website to view public directories for each active registry
       read_on: '2026-12-25'
     duties: []
-    brings: Maker of a network card. The first word about a silent device.
+    brings: Maker of a network card. The first word about a silent device. The postal addresses in the file are not read
     trap: Phones and laptops use random addresses. The second bit of the first byte tells
     update: Daily
     fetch:
-      how: one file a month
-    state: open
+      how: Three files a month
+      from:
+      - https://standards-oui.ieee.org/oui/oui.csv
+      - https://standards-oui.ieee.org/oui28/mam.csv
+      - https://standards-oui.ieee.org/oui36/oui36.csv
+    state: connected
+    used_by: [list card-makers]
+    feeds: [ieee-oui]
+    check:
+      address: https://standards-oui.ieee.org/oui36/oui36.csv
+      form: text
+      has: ['Registry,Assignment,Organization Name']
 
   - id: lvfs
     name: Linux Vendor Firmware Service, metadata
@@ -6486,7 +6525,7 @@ sources:
     group: Certificates and keys
     address: https://github.com/badkeys/badkeys
     format: One binary file of short hashes of public keys, one list of names
-    size: 52 MB and 57 MB packed, 18 collections
+    size: 52 MB and 57 MB packed, 3.8 million keys in 19 collections, 28,467 of them used
     licence:
       name: MIT for the program only
       address: https://raw.githubusercontent.com/badkeys/badkeys/HEAD/LICENSE
@@ -6499,8 +6538,17 @@ sources:
       \ web pages and malware: leave them out by our rule"
     update: Daily, 2026-12-25
     fetch:
-      how: the files that the program itself loads, once a day
-    state: open
+      how: The two files that the program itself loads, once a month
+      from:
+      - https://update.badkeys.info/v0/badkeysdata.json
+      - "https://update.badkeys.info/v0/*"
+    state: connected
+    used_by: [list known-keys]
+    feeds: [badkeys]
+    check:
+      address: https://update.badkeys.info/v0/badkeysdata.json
+      form: json
+      has: ['"blocklist_url"', '"blocklists"']
 
   - id: houseofkeys
     name: House of Keys
@@ -6515,12 +6563,20 @@ sources:
       sentence: The names of products that contained the certificates/keys are included as well
       read_on: '2026-12-25'
     duties: []
-    brings: Finding `weakness`, and maker and model from a certificate. Names the product behind a default certificate.
-    trap: The second folder holds private keys, never download it
+    brings: "The products behind 313 keys: 1,551 names of devices of 58 makers"
+    trap: Private keys lie in the second folder and also beside the certificates (.key). Load .json and .pem only, never those
     update: Closed since 2016-09-06
     fetch:
-      how: only the folder with certificates
-    state: open
+      how: Read once into pipeline/provaforge/data/device_keys.json, only the certificates and the names beside them. The source is closed since 2016
+      from:
+      - https://github.com/sec-consult/houseofkeys
+    state: connected
+    used_by: [list known-keys]
+    feeds: [houseofkeys]
+    check:
+      address: https://raw.githubusercontent.com/sec-consult/houseofkeys/HEAD/README.md
+      form: text
+      has: ['The names of products that contained the certificates/keys are included']
 
   - id: onecrl
     name: OneCRL, revoked intermediate certificates

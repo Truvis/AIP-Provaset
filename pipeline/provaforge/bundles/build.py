@@ -360,7 +360,7 @@ class Builder:
                 except updateinfo.UpdateinfoError as exc:
                     raise FeedError(f"amazon {release}: {base}: {exc}") from None
                 stored = self._get(state, base + where, config.MAX_UPDATEINFO_BYTES, digest)
-                self.downloads.drop_same_name(stored, base.rsplit("/guids/", 1)[0])
+                self.downloads.drop_same_name(stored.url, base.rsplit("/guids/", 1)[0] + "/guids/")
                 return amazon.read_amazon(self.downloads.path(stored), release)
 
             self._rows_feed(AMAZON, read, release)

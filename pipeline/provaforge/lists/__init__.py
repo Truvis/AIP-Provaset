@@ -10,9 +10,14 @@ the contract.
     stream.py    reading zip and tar.gz as a stream, with limits
     support.py   end-of-support (endoflife.date)
     attacked.py  attacked (CISA KEV) and decisions (CISA Vulnrichment)
+    signs.py     attacked-eu (EU KEV, EUVD, CIRCL), exploit-db, exploit-repositories, exploit-forecast (EPSS)
+    attacks.py   the same lists in the form that the console reads
+    makers.py    maker-*: what nine makers say about their own versions
+    oracle.py    oracle-patches: which patch update repairs a flaw
+    keys.py      known-keys (badkeys, House of Keys)
     windows.py   windows-updates (three sources of Microsoft)
     flaws.py     server-software (Bitnami), libraries (GitHub), malicious-packages (OpenSSF)
-    numbers.py   ports, enterprise-numbers and algorithms (IANA)
+    numbers.py   ports, enterprise-numbers and algorithms (IANA), card-makers (IEEE)
     settings.py  settings-windows (OSConfig, PowerSTIG) and settings-linux (ComplianceAsCode)
     build.py     fetch, read, compare with the files before, write, report
     use.py       what the lists say about a flaw, what to build next, the table of platforms

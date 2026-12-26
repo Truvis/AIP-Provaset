@@ -2,13 +2,13 @@
 
 <!-- Made from sources/register.yaml by "provaforge sources doc". Do not edit: change the register and run it again. -->
 
-Provaset knows 322 lists, feeds and pages. Every file made from one of them names it, whatever its licence asks for. The licence and the page behind it are information. Questions about them belong to the owner of the product.
+Provaset knows 323 lists, feeds and pages. Every file made from one of them names it, whatever its licence asks for. The licence and the page behind it are information. Questions about them belong to the owner of the product.
 
 | State | Number | Meaning |
 | --- | --- | --- |
 | **used** | 22 | Its data is in the product |
-| **connected** | 31 | A program reads it. What it gives is not in the product yet |
-| **open** | 260 | Nobody has connected it yet |
+| **connected** | 35 | A program reads it. What it gives is not in the product yet |
+| **open** | 257 | Nobody has connected it yet |
 | **not public** | 2 | Closed: a login, a payment or a block stands before it |
 | **written by another scanner maker** | 7 | Closed: nothing that another scanner maker wrote gets into Provaset |
 
@@ -46,6 +46,7 @@ Provaset knows 322 lists, feeds and pages. Every file made from one of them name
 | [Exploit-DB, index of its entries](https://gitlab.com/exploit-database/exploitdb/-/raw/main/files_exploits.csv) (connected) | OffSec | the list "exploit-db" | [GPL-2.0](https://gitlab.com/exploit-database/exploitdb/-/raw/main/LICENSE.md) | Keep the notice. No code, title or author gets into a file of ours: only the day, the kind and the number of entries | several a week, last 2026-12-21 |
 | [EPSS](https://epss.empiricalsecurity.com/epss_scores-current.csv.gz) (connected) | FIRST | the list "exploit-forecast" | [own terms](https://www.first.org/epss/faq) | FIRST asks to name EPSS as the source | daily |
 | [SOFA feed for Apple systems](https://sofafeed.macadmins.io/v2/macos_data_feed.json) (connected) | Mac Admins Open Source | the list "maker-apple" | [Apache-2.0 for the project only](https://raw.githubusercontent.com/macadmins/sofa/main/LICENSE) | nothing stated | within hours of a release |
+| [Map of CVE to Advisory/Alert](https://www.oracle.com/security-alerts/public-vuln-to-advisory-mapping.html) (connected) | Oracle | the list "oracle-patches" | [none found](https://www.oracle.com/legal/terms.html) | nothing stated | with every update, now monthly |
 | [AKS node image notes for Windows and Linux](https://github.com/Azure/AKS/tree/master/vhd-notes) (connected) | Microsoft, Azure/AKS | the list "windows-updates" | [MIT](https://raw.githubusercontent.com/Azure/AKS/HEAD/LICENSE.MD) | Keep the copyright line and the MIT text | Monthly, last commit 2026-12-18 |
 | [Azure Local security updates and release information](https://raw.githubusercontent.com/MicrosoftDocs/azure-stack-docs/HEAD/azure-local/security-update/security-update.md) (connected) | Microsoft, MicrosoftDocs/azure-stack-docs | the list "windows-updates" | [CC-BY-4.0](https://raw.githubusercontent.com/MicrosoftDocs/azure-stack-docs/HEAD/LICENSE) | Name Microsoft, link the licence, say that we changed it | Monthly, last 2026-12-16 |
 | [endoflife.date API v1](https://endoflife.date/api/v1/products/full) (connected) | endoflife.date contributors | the list "end-of-support" | [MIT](https://raw.githubusercontent.com/endoflife-date/endoflife.date/master/LICENSE) | Keep the copyright line and the MIT text | Several commits a day, last on 2026-12-25 |
@@ -69,6 +70,9 @@ Provaset knows 322 lists, feeds and pages. Every file made from one of them name
 | [Service names and port numbers](https://www.iana.org/assignments/service-names-port-numbers/service-names-port-numbers.csv) (connected) | IANA | the list "ports" | [CC0-1.0](https://www.iana.org/help/licensing-terms) | nothing stated | Several times a week, last 2026-12-24 |
 | [SSH protocol parameters](https://www.iana.org/assignments/ssh-parameters/ssh-parameters.xml) (connected) | IANA | the list "algorithms" | [CC0-1.0](https://www.iana.org/help/licensing-terms) | nothing stated | Monthly, last 2026-12-24 |
 | [TLS parameters](https://www.iana.org/assignments/tls-parameters/tls-parameters.xml) (connected) | IANA | the list "algorithms" | [CC0-1.0](https://www.iana.org/help/licensing-terms) | nothing stated | Monthly, last 2026-12-23 |
+| [IEEE public listing of MAC address blocks (MA-L, MA-M, MA-S)](https://standards-oui.ieee.org/oui/oui.csv) (connected) | IEEE Registration Authority | the list "card-makers" | [none found](https://standards.ieee.org/faqs/regauth/) | nothing stated | Daily |
+| [badkeys blocklist](https://github.com/badkeys/badkeys) (connected) | Hanno Boeck, badkeys project | the list "known-keys" | [MIT for the program only](https://raw.githubusercontent.com/badkeys/badkeys/HEAD/LICENSE) | nothing stated | Daily, 2026-12-25 |
+| [House of Keys](https://github.com/sec-consult/houseofkeys) (connected) | SEC Consult | the list "known-keys" | [own terms](https://raw.githubusercontent.com/sec-consult/houseofkeys/HEAD/README.md) | nothing stated | Closed since 2016-09-06 |
 
 ## What can be connected
 
@@ -352,7 +356,6 @@ Provaset knows 322 lists, feeds and pages. Every file made from one of them name
 | [Google Play supported devices](https://storage.googleapis.com/play_public/supported_devices.csv) | Google | Name of Android devices from the model code. Small: "SM-S921B" becomes "Galaxy S24". | [none found](https://developers.google.com/terms) |
 | [Intel microcode release notes](https://raw.githubusercontent.com/intel/Intel-Linux-Processor-Microcode-Data-Files/HEAD/releasenote.md) | Intel | Processor flaws: installed microcode against the newest for this processor. | [own terms](https://raw.githubusercontent.com/intel/Intel-Linux-Processor-Microcode-Data-Files/HEAD/license) |
 | [netdisco-mibs](https://github.com/netdisco/netdisco-mibs) | Netdisco project, files of the makers | Object numbers for SNMP tables. One place to look up a number for a maker. | [none found](https://raw.githubusercontent.com/netdisco/netdisco-mibs/HEAD/README) |
-| [IEEE public listing of MAC address blocks (MA-L, MA-M, MA-S)](https://standards-oui.ieee.org/oui/oui.csv) | IEEE Registration Authority | Maker of a network card. The first word about a silent device. | [none found](https://standards.ieee.org/faqs/regauth/) |
 | [Linux Vendor Firmware Service, metadata](https://cdn.fwupd.org/downloads/firmware.xml.gz) | LVFS, Linux Foundation | Firmware rows for Linux hosts. "BIOS 1.18 repairs CVE X, you have 1.14" for business PCs of Dell, Lenovo, HP. | [none found for the data](https://lvfs.readthedocs.io/en/latest/offline.html) |
 | [Matter Distributed Compliance Ledger](https://on.dcl.csa-iot.org/dcl/model/models) | Connectivity Standards Alliance | Newest firmware of smart devices. Would answer "is this plug up to date" for makers that publish nothing else. | [none found for the data](https://raw.githubusercontent.com/zigbee-alliance/distributed-compliance-ledger/HEAD/README.md) |
 | [Foomatic printer database](https://github.com/OpenPrinting/foomatic-db) | OpenPrinting | Models of printers. The printer says its model itself (IPP, SNMP). | [GPL-2.0](https://raw.githubusercontent.com/OpenPrinting/foomatic-db/HEAD/COPYING) |
@@ -370,8 +373,6 @@ Provaset knows 322 lists, feeds and pages. Every file made from one of them name
 | [Mozilla root certificates as PEM](https://curl.se/ca/cacert.pem) | curl project, data from Mozilla | Certificate check: chain to a public authority or not. Same answer on every engine, not that of the container image. | [MPL-2.0](https://curl.se/docs/caextract.html) |
 | [Secure Boot revocations (dbx) as JSON](https://raw.githubusercontent.com/microsoft/secureboot_objects/HEAD/PreSignedObjects/DBX/dbx_info_msft_latest.json) | Microsoft, secureboot_objects | Fact `secureboot`, finding "revocation list of the firmware is old". Tells which boot loaders a machine would still start (BootHole, BlackLotus). | [BSD-2-Clause-Patent](https://raw.githubusercontent.com/microsoft/secureboot_objects/HEAD/License.txt) |
 | [Certificate Transparency log list](https://www.gstatic.com/ct/log_list/v3/log_list.json) | Google | Certificate check: is the timestamp from a known log. Small. | [none found](https://developers.google.com/terms) |
-| [badkeys blocklist](https://github.com/badkeys/badkeys) | Hanno Boeck, badkeys project | Finding `weakness`: SSH host key or TLS certificate with a known private key. | [MIT for the program only](https://raw.githubusercontent.com/badkeys/badkeys/HEAD/LICENSE) |
-| [House of Keys](https://github.com/sec-consult/houseofkeys) | SEC Consult | Finding `weakness`, and maker and model from a certificate. Names the product behind a default certificate. | [own terms](https://raw.githubusercontent.com/sec-consult/houseofkeys/HEAD/README.md) |
 | [OneCRL, revoked intermediate certificates](https://firefox.settings.services.mozilla.com/v1/buckets/security-state/collections/onecrl/records) | Mozilla | Certificate check: revoked intermediate authority. Works without a request to the authority from the customer's network. | [none found](https://www.mozilla.org/en-US/foundation/licensing/website-content/) |
 | [pwnedkeys.com](https://pwnedkeys.com/) | pwnedkeys | Finding `weakness`. Much larger than badkeys, but each question tells a stranger the key of a customer. | [none found](https://pwnedkeys.com/api) |
 

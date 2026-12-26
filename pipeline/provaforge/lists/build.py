@@ -20,7 +20,7 @@ import json
 import shutil
 import tempfile
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable
 
@@ -31,7 +31,7 @@ from ..bundles.download import Downloads
 from ..bundles.model import FeedError
 from ..sourcecheck import says
 from ..util import PipelineError, info, loud_warning, parse_json, parse_rfc3339, pretty_json, read_json, rfc3339, sha256_hex, utc_now
-from . import attacked, flaws, makers, numbers, settings, signs, support, windows
+from . import attacked, flaws, keys, makers, numbers, oracle, settings, signs, support, windows
 from .model import FORMAT, Made
 
 MANIFEST, REPORT = "manifest.json", "report.md"
@@ -51,16 +51,20 @@ class Sources:
         self.times: dict[str, str] = {}
         self.asked: list[str] = []  # when the server last said that a file is the current one
 
-    def get(self, identifier: str, url: str, max_bytes: int) -> Path:
-        """The file at url, which has to be an address of this source in the register."""
+    def get(self, identifier: str, url: str, max_bytes: int, *, every: timedelta | None = None) -> Path:
+        """The file at url, which has to be an address of this source in the register. every: how long the server is not asked again."""
         source = self._known.get(identifier)
         if source not in self._known.of_url(url):
             raise FeedError(f"{url} is no address of {identifier} in {register.FILE_NAME}")
-        stored = self._downloads.get(url, max_bytes)
+        stored = self._downloads.get(url, max_bytes, every=every)
         self.asked.append(stored.asked_at or stored.fetched_at)
         self.saw(identifier, stored.time)
         info(f"{identifier}: {url}, {stored.size} bytes, last changed {stored.time}")
         return self._downloads.path(stored)
+
+    def only_edition(self, url: str, below: str) -> None:
+        """Delete the files of older editions, of a source that gives every edition a directory of its own."""
+        self._downloads.drop_same_name(url, below)
 
     def saw(self, identifier: str, time: str) -> None:
         given = parse_rfc3339(time)
@@ -113,6 +117,21 @@ def _attacked_eu(s: Sources, jobs: int) -> Made:
     return signs.read_eu(listed, pages, attacked.read_kev(s.get("kev", config.KEV_URL, config.MAX_SMALL_FEED_BYTES)).lines, own)
 
 
+_MONTH = timedelta(days=30)  # what changes little, or is large
+_BADKEYS = "https://update.badkeys.info/v0/"
+
+
+def _known_keys(s: Sources, jobs: int) -> Made:
+    index = s.get("badkeys", _BADKEYS + "badkeysdata.json", config.MAX_SMALL_FEED_BYTES, every=_MONTH)
+    now = keys.edition(index)
+    hashes, names = (s.get("badkeys", now[key], config.MAX_BADKEYS_BYTES, every=_MONTH) for key in ("blocklist_url", "lookup_url"))
+    s.only_edition(now["blocklist_url"], _BADKEYS)
+    s.saw("houseofkeys", keys.HOUSE_OF_KEYS_TIME)
+    return keys.read_known_keys(index, hashes, names)
+
+
+_ORACLE = "https://www.oracle.com/security-alerts/public-vuln-to-advisory-mapping"
+_IEEE = "https://standards-oui.ieee.org/"
 _IANA = "https://www.iana.org/assignments/"
 _RAW, _LOAD = "https://raw.githubusercontent.com/", "https://codeload.github.com/"
 
@@ -192,6 +211,13 @@ LISTS: dict[str, Spec] = {
         "The release of each line of macOS that repairs a flaw, from the pages of Apple as SOFA reads them", ("sofa",), 4,
         lambda s, jobs: makers.read_apple(s.get("sofa", "https://sofafeed.macadmins.io/v2/macos_data_feed.json", config.MAX_NUMBERS_BYTES)),
     ),
+    "oracle-patches": Spec(
+        "The patch updates of Oracle that repair a flaw, and the products in each of them", ("oracle-map",), 12_000,
+        lambda s, jobs: oracle.read_patches([s.get("oracle-map", f"{_ORACLE}{part}.html", config.MAX_NUMBERS_BYTES) for part in ("", "-archive")]),
+    ),
+    "known-keys": Spec(
+        "Public keys whose private half is published, because every copy of a device, a system image or a program has the same", ("badkeys", "houseofkeys"), 20_000, _known_keys,
+    ),
     "libraries": Spec("Flawed versions of packages that applications bring along", ("ghsa",), 12_000, _osv(flaws.GITHUB, "ghsa")),
     "malicious-packages": Spec("Packages that are malware themselves", ("mal",), 200_000, _osv(flaws.MALWARE, "mal")),
     "ports": Spec(
@@ -201,6 +227,10 @@ LISTS: dict[str, Spec] = {
     "enterprise-numbers": Spec(
         "The organisation behind a number in SNMP", ("iana-pen",), 60_000,
         lambda s, jobs: numbers.read_enterprises(s.get("iana-pen", _IANA + "enterprise-numbers/enterprise-numbers", config.MAX_NUMBERS_BYTES)),
+    ),
+    "card-makers": Spec(
+        "The organisation behind the first digits of a MAC address", ("ieee-oui",), 40_000,
+        lambda s, jobs: numbers.read_card_makers([s.get("ieee-oui", f"{_IEEE}{name}.csv", config.MAX_NUMBERS_BYTES, every=_MONTH) for name in ("oui/oui", "oui28/mam", "oui36/oui36")]),
     ),
     "algorithms": Spec(
         "Methods of TLS and SSH and what the IETF says about them", ("iana-tls", "iana-ssh"), 400,

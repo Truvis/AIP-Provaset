@@ -190,6 +190,8 @@ MAX_REPOSITORY_UNPACKED_BYTES = 4 * 1024 * 1024 * 1024
 MAX_REPOSITORY_FILE_BYTES = 16 * 1024 * 1024
 MAX_NUMBERS_BYTES = 32 * 1024 * 1024  # 5 MB for the enterprise numbers
 MAX_EXPLOIT_DB_BYTES = 64 * 1024 * 1024  # 11 MB
+MAX_BADKEYS_BYTES = 256 * 1024 * 1024  # 57 MB
+MAX_BADKEYS_UNPACKED_BYTES = 1024 * 1024 * 1024  # 200 MB
 MAX_EPSS_UNPACKED_BYTES = 64 * 1024 * 1024  # 11 MB
 MAX_EUVD_PAGES = 60  # 20 pages of 100 flaws
 
@@ -221,6 +223,9 @@ FEED_HOSTS = (
     "ftp.suse.com",
     "cdn.amazonlinux.com",
     "deb.freexian.com",
+    "update.badkeys.info",
+    "standards-oui.ieee.org",
+    "www.oracle.com",
     "endoflife.date",
     "codeload.github.com",
     "www.iana.org",

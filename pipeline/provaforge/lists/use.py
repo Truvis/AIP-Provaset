@@ -12,7 +12,7 @@ from ..bundles.build import load_previous
 from ..bundles.build import MANIFEST as BUNDLE_MANIFEST
 from ..bundles.model import short_id
 from ..util import PipelineError, read_json, require_cve_id
-from . import build
+from . import build, keys
 
 # The os-release ID of a distribution -> the product in the list end-of-support.
 PRODUCTS = {
@@ -21,7 +21,7 @@ PRODUCTS = {
 }
 
 # Lists with one line per flaw, and those whose lines are programs or libraries with their flawed versions.
-ONE_FLAW = ("attacked", "attacked-eu", "decisions", "exploit-db", "exploit-repositories", "exploit-forecast")
+ONE_FLAW = ("attacked", "attacked-eu", "decisions", "exploit-db", "exploit-repositories", "exploit-forecast", "oracle-patches")
 VERSIONS = ("server-software", "libraries", *(name for name in build.LISTS if name.startswith("maker-")))
 
 
@@ -76,6 +76,11 @@ class Lists:
             if said:
                 out[name] = {"says": said, "sources": [{k: s[k] for k in ("id", "time", "url", "licence", "attribution")} for s in self.sources(name)]}
         return out
+
+    def key(self, raw: bytes) -> dict[str, Any]:
+        """What the list known-keys says about the public key in a certificate or in a host key. No entry says nothing about the key."""
+        identifier = keys.key_id(keys.number_in(raw))
+        return {"id": identifier, "known": self.lines("known-keys").get(identifier), "sources": [{k: s[k] for k in ("id", "time", "url", "licence", "attribution")} for s in self.sources("known-keys")]}
 
 
 def covered(content: Path, bundles: Path | None = None) -> set[str]:

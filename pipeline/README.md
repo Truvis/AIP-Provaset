@@ -253,13 +253,20 @@ provaforge sources doc                   # writes docs/SOURCES.md; --check only 
 
 ## Lists
 
-`provaforge lists build` (or `make content-lists`) makes twelve files from sixteen sources. `schema/list.schema.json` describes every line.
+`provaforge lists build` (or `make content-lists`) makes 28 files from 35 sources. `schema/list.schema.json` describes every line.
 
 | List | Lines in December 2026 | From | Good for |
 | --- | --- | --- | --- |
 | `end-of-support` | 490 products | endoflife.date | "no more fixes since", newest version |
 | `attacked` | 1,867 | CISA KEV | maker, product, what to do: the fields that the signals bundle leaves out |
 | `decisions` | 245,452 | CISA Vulnrichment | is it used or shown in public, can an attack run by itself, a score where the maker gave none |
+| `attacked-eu` | 182 | EU KEV, EUVD, CIRCL | flaws that authorities in Europe call attacked. 40 of them are not on CISA's list |
+| `exploit-db`, `exploit-repositories` | 28,160 and 13,207 | Exploit-DB, PoC-in-GitHub | since when something about a flaw is public, and how much. Never a link, a title or an author |
+| `exploit-forecast` | 434,330 | EPSS | a forecast, never "not attacked" |
+| `maker-*`, nine files | 811 programs | Atlassian, Tomcat, httpd, PostgreSQL, curl, Mozilla, Zimbra, Jenkins, Apple | flawed and repaired versions, according to the maker. What it does not name is unknown |
+| `oracle-patches` | 14,578 flaws | Oracle | the patch update that repairs a flaw. Oracle keeps the version when it repairs, so no list of versions can say it. All 29 attacked flaws of Oracle since 2016 are in it |
+| `known-keys` | 28,473 keys | badkeys, House of Keys | SSH host keys and certificates that are the same in every copy of a device, an image or a program, so that everybody has the private half. No line says where that is |
+| `card-makers` | 54,253 | IEEE | the maker behind a MAC address |
 | `windows-updates` | 423 | three publications of Microsoft | KB number and build of Windows Server 2016 to 2025 |
 | `server-software` | 247 programs | Bitnami | flawed versions of programs that no distribution packages |
 | `libraries` | 13,842 packages | GitHub Advisory Database | flawed versions of npm, PyPI, Maven, NuGet, Packagist, Go, RubyGems, crates.io |
@@ -278,12 +285,14 @@ Rules that hold for all of them:
 
 ```sh
 provaforge lists about CVE-2021-44228           # what the lists say, each part with source and licence
+provaforge lists key host.pub cert.pem          # is the private half of this key published?
+provaforge lists attacks --bundles dist/bundles # the lists about attacks in the form that the console reads (docs/ATTACK_LISTS.md)
 provaforge lists next --bundles dist/bundles    # attacked flaws that nothing covers yet, the most urgent first (--ids for the ids)
 provaforge lists platforms                      # where content/platforms.json and end-of-support do not agree
 provaforge research --id CVE-2024-6387 --lists dist/lists   # puts the same facts beside the evidence, for the reviewer and not for the model
 ```
 
-The first run fetches about 850 MB, most of it for `decisions` (445 MB) and the zip of npm (226 MB). A run over files that are there takes about two minutes.
+The first run fetches about 1 GB, most of it for `decisions` (445 MB), the zip of npm (226 MB) and `known-keys` (110 MB, asked for once a month). A run over files that are there takes about two minutes.
 
 ## The review gate
 

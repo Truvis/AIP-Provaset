@@ -65,6 +65,8 @@ Limits of the register and the lists:
 - A fixed version in `libraries` or `server-software` is what the publisher says. None was checked against a real installation. Two lists that agree can have the same origin.
 - `windows-updates` names a build for 53 of 84 cumulative updates of Server 2019, 42 of 54 of Server 2022, all 12 of 2026 for Server 2025 and none for Server 2016. Compared with the CVE records of Microsoft, 96 of the 107 builds stand there too, and the other 11 have no record to compare with. The page behind most KB numbers may end with its service on 2027-03-31.
 - `settings-windows` and `settings-linux` are material for policy checks and no checks. PowerSTIG's last edition is of June 2026, older than the STIGs of October. For PowerShell transcripts Microsoft's baseline and the STIG ask for the opposite, and the list says so.
+- `known-keys` finds a key only when badkeys or House of Keys has it. A key that is not in it is unknown and not good. The 2.5 million weak keys of the Debian of 2008 are left out for their number, and 61 keys that the maker of another scanner collected by our own rule. A product name says where a key was found first. Other makers can sell the same software.
+- `oracle-patches` names the update and not the versions. Oracle names some flaws again later for the same product (CVE-2023-21839 in January 2023 and in August 2026), so only the latest update counts. An alert has no month. 17 attacked flaws from 2008 to 2015 are too old for the page.
 - `malicious-packages` needs a reader of installed libraries, which the scanner does not have.
 - `end-of-support` is kept by volunteers. For nine Ubuntu releases its last day differs from `content/platforms.json` by up to four weeks, never with another answer today.
 
