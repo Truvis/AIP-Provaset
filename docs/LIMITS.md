@@ -18,7 +18,7 @@ What this prototype does not do, and what must be true before anyone relies on i
 | Version data | Distribution package rows (`deb`, `rpm`, `apk`) with native version comparison, and `product` rows for three products: `nginx`, `openssh`, `httpd` | Language ecosystems, container image layers as such, firmware. A release without support is found only when the content lists it |
 | Local facts | The closed catalogue in `docs/AUTHORING.md`: units, listeners, sshd, nginx, key-value files, file metadata, sysctl, processes, product versions, the running kernel and its modules, and named settings of Samba, Grafana, Airflow, Redis, Postfix, Squid, the Apache HTTP Server, Tomcat, ActiveMQ, ImageMagick, PHP, Docker and MongoDB, and every place that runs or can start one of 16 servers | Anything else, among them MariaDB, ProFTPD, HAProxy, BIND, Exim, sudo and Java archives. A missing fact type needs an engine release, not a content release |
 | Remote checks | One kind: an HTTP response header matched by a regular expression | Other protocols, authenticated web checks, crawling, anything that sends a payload |
-| Transports | `local:`, `rootfs:`, `ssh://`, `docker:` (lab), `http(s)://` (probes only) | WinRM, SMB, SNMP, vendor CLIs, cloud APIs |
+| Transports | `local:`, `rootfs:`, `ssh://`, `docker:` (lab), `http(s)://` (probes only). For the version of a device: SNMPv3, the vSphere API, two APIs with a password, ten command lines (section 7.4b) | WinRM, SMB, SNMP v1 and v2c, cloud APIs |
 
 Limits of the rule for Windows, which only a recorded file can reach today (`docs/PLATFORMS.md` section 2.5):
 
@@ -210,6 +210,24 @@ A version row holds for the builds of its release. `docs/SPEC.md` section 5.2 sa
 - **The rules know few products**, those of `content/fingerprints`. No rule was written for a switch, a camera, a phone, a storage box or a management board, because nobody has recorded one. A port alone gives them a probable kind or none. The printer rules were proven on a printer program and on no real printer.
 - **MySQL and MariaDB count connections that end without a login.** After 100 in a row from one address (`max_connect_errors`) the server refuses that address until somebody resets it. The profile `careful` never tries port 3306, `normal` does it once per search, on servers only.
 - **Not tried on real devices, in a real office network, through a real firewall, or with IPv6.** The proof ran in containers on one machine (`lab/outside/run.py`).
+
+### 7.4b What the ways into devices cannot tell
+
+Firewalls, gateways, switches, storage systems, VMware and other appliances. `docs/DEVICES.md` has the table for each system.
+
+- **No real appliance was asked.** VMware's own simulator, `snmpd` of Net-SNMP, MiniDLNA and VyOS 1.3 ran in containers. Every other system was tried on answers that were written after the documentation of its maker or after recordings of other people. "Found" for a FortiGate means: the scanner understands the text that a FortiGate is documented to say.
+- **Two places of a version were not checked**: SMA 1000 and QNAP. The object of SMA 1000 was read in the text of a search engine, that of QNAP at a third party.
+- **Only the version decides.** Whether a VPN portal is switched on, or a page of the administration is open to the Internet, is not read yet. A finding says "affected" where the maker names no condition that the version does not show.
+- **Repairs that leave the version as it was** cannot be seen: hotfixes of Sophos, engineering hotfixes of F5, small updates of Synology, the RPM of Ivanti EPMM. The finding stands and says "unless".
+- **SonicOS 7 and 8 stay unknown.** In the only recording SNMP tells a revision and no build, and the build decides.
+- **Check Point over SNMP has no Take**, and so no answer. Use the command line.
+- **IOS XE before 16** tells on some models only the IOS inside of it. The version is unknown then.
+- **Panorama is judged as PAN-OS.** It tells the same object, and the records name both.
+- **A search of UPnP reaches only a device that listens to a question sent to it alone.** Many do not. The target can name the page.
+- **The name of a retired model has to be the same text as in the list.** What real routers write was not seen. No line is no statement about the model.
+- **The last day of a release** was read on the page of the maker for PAN-OS, Gaia and NetScaler 13.1 only. The others are named in `docs/DEVICES.md` section 5.
+- **Flaws typed by hand.** 22 flaws of RouterOS, Sophos, Ivanti and NetScaler have no usable record. An agent typed them from the pages of the makers (`pipeline/provaforge/data/device_typed.yaml`, with the words and the address). No person has compared them.
+- **The console cannot ask a device yet** (`docs/PLATFORMS.md` 5.6).
 
 ### 7.5 What version rows from feeds cannot tell
 

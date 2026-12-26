@@ -32,7 +32,7 @@ content/
   taxonomy.yaml                         the closed lists
   withdrawn.yaml                        what was taken back, and why
   platforms.json                        end of support per release
-  retired.json                          models and programs without support (not there yet)
+  retired.json                          models without support, 57 since 2026-12-26
   fingerprints/<product>.json           rules that say what a device is
   detections/<year>/<ID>/
       <ID>.json                         the check. Only this file is shipped

@@ -31,7 +31,8 @@ internal/collect/          transports (local, rootfs, ssh, docker) and fact coll
 internal/rows/             bundles: reading, lookup by release and package, decision for one host
 internal/makers/           rows about systems, programs and libraries: reading and the decision for one version
 internal/scheme/           comparison of their versions, one for each maker's way of writing them
-internal/device/           ways of asking network systems, hypervisors and appliances for their version
+internal/device/           ways of asking network systems, hypervisors and appliances for their version (section 8.5)
+internal/snmp/             SNMPv3 with a checksum and with encryption, reading only
 internal/origin/           whether an installed build can come from the release a row is about
 internal/kernels/          how distributions package the kernel: signed images, which one runs
 internal/content/          content source, signature and hash verification, rollback and freshness, state
@@ -525,16 +526,16 @@ provaset content status --state <dir>
 provaset lint  <detection.json>...                 # schema, CEL type-check, lint rules, probe safe-check, embedded tests
 provaset test  <detection.json>...                 # run embedded tests only
 provaset eval  --detection <file> --facts <file>   # one detection against one facts file, prints the finding as JSON
-provaset facts --target <target> [--for <detection.json>...] [--facts-dir <dir>] [ssh options]   # dump collected facts as JSON
+provaset facts --target <target> [--for <detection.json>...] [--facts-dir <dir>] [--devices <file>] [ssh options]   # dump collected facts as JSON
 provaset scan  --target <target>... (--content <dir> [--trust <dir> | --allow-unsigned] | --state <dir>)
             [--strict] [--max-content-age <duration>] [--format json|table] [--all] [--output <file>]
-            [--facts-dir <dir>] [--facts-max-age <duration>] [ssh options] [--probe-insecure-tls]
+            [--facts-dir <dir>] [--facts-max-age <duration>] [--devices <file>] [ssh options] [--probe-insecure-tls]
 provaset run   --config <file>                     # loop: pull on an interval with jitter, scan targets on a schedule, write reports
 
 ssh options: --ssh-key <file> --known-hosts <file> --ssh-insecure-host-key
 ```
 
-Targets: `local:` (the machine or container the scanner runs in), `rootfs:/path` (a mounted filesystem, offline facts only), `ssh://user@host[:port]` (key from `--ssh-key` or agent; host key checked against `--known-hosts`; `--ssh-insecure-host-key` exists for labs and prints a warning), `docker:<container>` (lab use, needs the docker CLI), `facts:<name>` (the file `<name>.json` in `--facts-dir`, see 8.4), `http://host[:port]` or `https://` (probes only). `--target` and `--for` may be repeated or take several values. Secrets are never accepted as command-line values; they come from files or environment variables.
+Targets: `local:` (the machine or container the scanner runs in), `rootfs:/path` (a mounted filesystem, offline facts only), `ssh://user@host[:port]` (key from `--ssh-key` or agent; host key checked against `--known-hosts`; `--ssh-insecure-host-key` exists for labs and prints a warning), `docker:<container>` (lab use, needs the docker CLI), `facts:<name>` (the file `<name>.json` in `--facts-dir`, see 8.4), `http://host[:port]` or `https://` (probes only), and the forms for devices of section 8.5. `--target` and `--for` may be repeated or take several values. Secrets are never accepted as command-line values; they come from files or environment variables.
 
 Several targets are scanned at the same time, at most 4. The report lists them in the order given. A target or a detection that fails never stops the others.
 
@@ -589,6 +590,24 @@ The configuration is one YAML file. `examples/provaset.yaml` is the reference an
 `internal/windows` decides the flaws of Windows itself, by docs/PLATFORMS.md 2.5. The release follows from the build line, the kind of installation and the display version together, because Windows 11 24H2 and Server 2025 have one build line. A bound below a monthly update that is missing as a whole: `exposed`. A build between two monthly updates on a release with hotpatch: `version_unknown` for everything behind the last full update that the started kernel proves, or behind the last quarter update when nothing proves a later one. **No CVE of Windows is `not_affected` today**: test W5 of `docs/WINDOWS_TESTING.md` has to show first when Windows changes its number, for each release on its own (`Proven` lists releases). The report says in `incomplete` and in `row_data.not_checked` how many CVEs that concerns and why. The three flaws that an update alone does not end (CVE-2013-3900, CVE-2017-8563, CVE-2023-24932) stay `version_unknown`.
 
 Rows about Windows have the form of section 7.1 with `schema_version` `1.2`, `ecosystem` `windows`, and in the header `line` (the first three numbers of the builds) and `months` (monthly build to month). A line is one kind of installation on one architecture: `windows-x64`, `windows-core-x64`, `windows-arm64`, `windows-x86`. `python -m provaforge.cvelist` writes them, and `python -m provaforge.microsoft` with more members: `completed_from`, `updates` and `hotpatches` in the header, `hotpatch`, `hotpatch_kb`, `package_kb` and `step` in a line (`docs/research/platforms/microsoft.md` section 4). `internal/windows` reads both forms. An index of version 1.4 lists them. A flaw for which only the CVE List names a release, and Microsoft's own list a repair for other releases, has the key `day`: a machine whose last cumulative update came out before that day has the flaw, and any other one is `version_unknown` (`internal/windows/day.go`).
+
+### 8.5 Devices
+
+A target about a device asks one firewall, gateway, switch, storage system or hypervisor for its version, and nothing else. `docs/DEVICES.md` has the questions for each system and says what was tried.
+
+| Target | Way |
+| --- | --- |
+| `api+vsphere://host[:port]` | The one read of vCenter Server and ESXi that needs no login |
+| `snmp://user@host[:port]` | SNMPv3 with a checksum and with encryption. One closed table of objects |
+| `api+epmm://user@host[:port]`, `api+fmc://user@host[:port]` | A password, for Ivanti EPMM and Cisco Firewall Management Center |
+| `ssh+<kind>://user@host[:port]` | The command line, with a key: `fortinet`, `panos`, `junos`, `cisco`, `ise`, `sdwan-manager`, `sdwan-controller`, `gaia`, `netscaler`, `vyos` |
+| `upnp://host[:port]`, `upnp://host:port/<page>` | The model that a device announces to everybody |
+
+- **The list of the devices** (`--devices`, and `devices_file` for `provaset run`) is one YAML file with `version: 1` and `devices`. An entry has the `target`, the approved identity (`certificate`, `certificate_authority`, `engine_id` or `host_key`) and the names of files with secrets (`auth_secret_file`, `privacy_secret_file`, `password_file`, `key_file`), and for SNMP `auth` and `privacy`. `examples/devices.yaml` explains each line. An unknown key, something that the way does not need, a target that is there twice and one password for two devices are errors.
+- **Without an approved identity** no secret is sent. The target fails, and the message has the identity that the device showed. vSphere alone is read, with `approved` false. An identity that differs from the approved one fails every way.
+- **A refused login** is not tried again in the scan. `provaset run` leaves the device alone until it is started again.
+- What a device says is data. A version that does not have the form of its scheme is `unknown` under `device.version`, with the words of the device. An answer in another form than the documentation says, one that is too long or too slow, and another prompt than the first one fail the target.
+- A device whose release or model gets no repairs any more has `PLATFORM-EOL` or `MODEL-EOL`. The release is the part of the version before the first `-`, letter, bracket or blank behind two numbers: `13.0` for `13.0-92.21`, `21.4` for `21.4R3-S5`. For the FIPS builds of NetScaler nothing is said. An answer without an approved identity ends no earlier finding.
 
 ## 9. Pipeline (provaforge)
 

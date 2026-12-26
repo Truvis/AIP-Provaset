@@ -44,7 +44,7 @@ Every compose file for the scanner mounts a content directory at `/content` (`PR
 | `devices_file` | path | Approved identities and places of secrets of devices, `devices.yaml` in this directory. May be left out |
 | `report.dir` | path | One report file per scan round is written here |
 | `report.format` | `json` or `table` | Report format |
-| `targets` | list of strings | `local:`, `rootfs:/path`, `ssh://user@host[:port]`, `docker:<container>`, `http://host[:port]` or `https://host[:port]` |
+| `targets` | list of strings | `local:`, `rootfs:/path`, `ssh://user@host[:port]`, `docker:<container>`, `http://host[:port]` or `https://host[:port]`, and the forms for devices in `docs/SPEC.md` section 8.5 |
 
 These keys may be left out: `content.pull_jitter` (default `0`), `content.max_content_age` (`0`), `scan.jitter` (`0`), `scan.on_start` (`true`), `scan.strict` (`false`), `report.format` (`json`) and the `ssh` section when there is no `ssh://` target. All others are required.
 
