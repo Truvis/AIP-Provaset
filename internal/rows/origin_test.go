@@ -42,6 +42,7 @@ func TestBuildsFromElsewhere(t *testing.T) {
 		published(t, "debian", "12", "latest",
 			`{"package":"linux","published":["6.1.162-1","6.1.164-1"],"fixed":{"6.1.90-1":["2024-26581"]},"unfixed":["2099-0010"]}`,
 			`{"package":"needrestart","published":["3.6-4+deb12u3","3.6-4+deb12u4"],"fixed":{"3.6-1":["2022-30688"],"3.6-4+deb12u2":["2024-48990","2024-48991"]}}`,
+			`{"package":"oldpython","published":["3.11.2-6+deb12u6"],"fixed":{"3.11.2-6+deb12u3":["2099-0023"]}}`,
 			`{"package":"oldtool","published":["1.0-1"],"unfixed":["2099-0021"]}`,
 			`{"package":"openssh","published":["1:9.2p1-2+deb12u7"],"fixed":{"1:9.2p1-2+deb12u2":["2023-48795"],"1:9.2p1-2+deb12u3":["2024-6387"]},"unfixed":["2099-0011"]}`,
 			`{"package":"ranged","published":["2.0-1"],"ranges":[{"introduced":"1.5-1","fixed":"1.8-1","ids":["2099-0022"]}]}`,
@@ -114,6 +115,7 @@ func TestBuildsFromElsewhere(t *testing.T) {
 		{"and the one of Debian 12 there", old, "debian", "11", map[string]model.PkgFact{"coreutils": pkg("9.1-1", "coreutils", "")}, "2016-2781", "", "", "", "is a version of Debian 12"},
 		{"another revision of it", old, "debian", "11", map[string]model.PkgFact{"coreutils": pkg("9.1-0.1", "coreutils", "")}, "2016-2781", "", "", "", "was built for Debian 12: Debian 11 does not have this package"},
 		{"a package left over from Debian 12", debian, "debian", "13", map[string]model.PkgFact{"oldtool": pkg("1.0-1", "oldtool", "")}, "2099-0021", "", "", "", "is a version of Debian 12"},
+		{"one from before its updates, which the list shows by them", debian, "debian", "13", map[string]model.PkgFact{"oldpython": pkg("3.11.2-6", "oldpython", "")}, "2099-0023", "", "", "3.11.2-6+deb12u3", "is a version of Debian 12"},
 		{"an older version of it", debian, "debian", "13", map[string]model.PkgFact{"oldtool": pkg("0.9-1", "oldtool", "")}, "", "", "", "", ""},
 		{"of another vendor, older than the flaw", debian, "debian", "12", map[string]model.PkgFact{"ranged": pkg("1.4-1~bookworm", "ranged", "")}, "", "2099-0022", "", "", ""},
 		{"of another vendor, above the fix", debian, "debian", "12", map[string]model.PkgFact{"ranged": pkg("1.9-1~bookworm", "ranged", "")}, "", "", "2099-0022", "", `has "bookworm" in its version`},
@@ -195,7 +197,7 @@ func TestFirstVersionsOfARelease(t *testing.T) {
 		{"a revision that Debian 12 never had", "12", told, pkg("5.4.1-0", "xz-utils", ""), "2025-31115 2026-34743", "2024-3094", "2022-1271"},
 		{"a series that Debian never had", "12", told, pkg("5.3.4-1", "xz-utils", ""), "2025-31115 2026-34743", "2024-3094", "2022-1271"},
 		{"the first version, from somebody else", "12", told, from("Example Corp", pkg("5.4.1-0.2", "xz-utils", "")), "2025-31115 2026-34743", "", "2022-1271 2024-3094"},
-		{"kept on Debian 13, whose row for one of them names a later version", "13", told, pkg("5.4.1-0.2", "xz-utils", ""), "2024-3094 2025-31115 2026-34743", "2022-1271", ""},
+		{"kept on Debian 13, whose row for one of them names a later version", "13", told, pkg("5.4.1-0.2", "xz-utils", ""), "2025-31115 2026-34743", "2022-1271 2024-3094", ""},
 	} {
 		r := c.d.Host(hostFacts("debian", c.release, map[string]model.PkgFact{"liblzma5": c.pkg}))
 		t.Run(c.name, func(t *testing.T) {

@@ -275,7 +275,7 @@ A row of one release says "fixed from version X". A build of a newer release, of
 | Kind | Evidence |
 | --- | --- |
 | of the release | the version is in the `published` list of the release (section 7.1), carries its mark (`+deb12u3`, `ubuntu0.22.04.1`) in a form that the distribution uses for this package, is an update of the last version the release has (same stem, same kernel series), or is not above that version. For Red Hat: the vendor is `Red Hat, Inc.` and the tag is `el9` or a minor release that is not later than the host's, or it names a product (`el9fdp`) and the rows of the release for this package are all about builds with this tag |
-| elsewhere | it carries the mark of another release, it is in the list of another one, it is newer than everything the release has published, or the list is complete and the version is missing in it. Backports (`~bpo`) are always elsewhere |
+| elsewhere | it carries the mark of another release, another one has had this very version and the release has not (the lists say so, for Debian also by an update that carries on from it: `6.8.2-1+deb12u1` shows `6.8.2-1`), it is newer than everything the release has published, or the list is complete and the version is missing in it. Backports (`~bpo`) are always elsewhere |
 | foreign | the vendor field names somebody else (then the version does not matter), the version has a word in its revision that no version of the distribution has (`bookworm`, `pgdg`, `ssl`), it names a release of Ubuntu in a form that no version Ubuntu published has (`2.14.2-1+ubuntu22.04`), it belongs to a FIPS stream, something follows the mark that Debian ends its versions with, or its epoch is one that nobody has seen |
 | open | nothing speaks for the release and nothing against it. Without bundles that is the usual case for a version without a mark |
 
@@ -292,7 +292,7 @@ A row of one release says "fixed from version X". A build of a newer release, of
 
 "Affected" stands as before, with one exception: a build that is known to be from a later release is judged by the rows of that release, because a fix can have a lower number there. When those have no answer, a deb or apk stays affected, and an rpm is `version_unknown`: the numbers of Red Hat do not go up from one minor release to the next. "No fix" is weaker than a bound: when the line that the distribution develops on has the fix in an older version than the build, the answer is `version_unknown`, for a build of another vendor and for one of a newer series alike. Any other "affected" about the build of another vendor stands, with a note that the row is about the packages of the distribution.
 
-A package that the file of the release does not name at all is judged by another release that has published this very version, and on Debian by the first newer release that can have it.
+A package that the file of the release does not name at all is judged by another release that has had this very version, and on Debian by the first newer release that can have it.
 
 A single detection decides only about packages that it could place. The rows of the bundles answer for the others.
 

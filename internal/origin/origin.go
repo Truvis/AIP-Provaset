@@ -636,7 +636,7 @@ func (w World) deb(p Package, release string, r Release) Origin {
 	}
 	for _, other := range w.Releases {
 		// Without a list of its own versions the release may have it too.
-		if other.Name != r.Name && other.All && len(r.Versions) > 0 && slices.Contains(other.Versions, v) {
+		if other.Name != r.Name && len(r.Versions) > 0 && (other.All && slices.Contains(other.Versions, v) || w.Distro == "debian" && !Developing(other.Name) && Had(other, v) && !Had(r, v)) {
 			return Origin{Kind: Elsewhere, Home: other.Name, Why: "was published for " + Title(w.Distro, other.Name) + " and not for " + Title(w.Distro, release)}
 		}
 	}
@@ -673,6 +673,13 @@ func (w World) deb(p Package, release string, r Release) Origin {
 		return Origin{Kind: Own}
 	}
 	return Origin{Kind: Elsewhere, Why: "is newer than " + last + ", the last version known to be published for " + Title(w.Distro, release)}
+}
+
+// Had reports whether a release has had a version: it is in the list, or an update
+// of Debian in the list carries on from it. 6.8.2-1+deb12u1 is one of 6.8.2-1.
+// 2.4.68-1~deb12u1 is a build of a version that a newer release has.
+func Had(r Release, v string) bool {
+	return slices.ContainsFunc(r.Versions, func(k string) bool { return k == v || strings.HasPrefix(k, v+"+deb") })
 }
 
 func (w World) mark(v string) string {

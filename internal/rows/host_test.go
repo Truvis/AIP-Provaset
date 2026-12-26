@@ -816,7 +816,7 @@ func TestRestartAfterAnUpgrade(t *testing.T) {
 		want  map[string]string
 	}{
 		{true, map[string]string{"2099-0001": fixed, "2099-0002": newer, "2099-0003": newer, "2099-0004": fixed}},
-		{false, map[string]string{"2099-0001": "linux-image-6.1.0-9-amd64 6.1.27-1 is a kernel of the series 6.1, and Debian 13 has 6.12"}},
+		{false, map[string]string{"2099-0001": "linux-image-6.1.0-9-amd64 6.1.27-1 was published for Debian 12 and not for Debian 13"}},
 	} {
 		facts.Kernel = &model.KernelFact{Release: "6.1.0-9-amd64", Package: "linux-image-6.1.0-9-amd64", PackageVersion: "6.1.27-1", NewerInstalled: boolean(c.waits)}
 		r := d.Host(facts)

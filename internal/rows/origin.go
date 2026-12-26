@@ -191,7 +191,7 @@ func (h *host) newcomer(p *installed, b binary) origin.Origin {
 	}
 	w, build := h.world(p), h.build(p, b)
 	for _, r := range w.Releases {
-		if !origin.Developing(r.Name) && !model.ReleaseMatches(r.Name, h.facts.OS.VersionID) && slices.Contains(r.Versions, b.version) {
+		if !origin.Developing(r.Name) && !model.ReleaseMatches(r.Name, h.facts.OS.VersionID) && origin.Had(r, b.version) {
 			return origin.Origin{Home: r.Name, Why: "is a version of " + origin.Title(h.facts.OS.ID, r.Name) + ", and the feed does not name the package for " + origin.Title(h.facts.OS.ID, h.facts.OS.VersionID)}
 		}
 	}
