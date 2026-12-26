@@ -222,14 +222,9 @@ func (t *tx) fixSince(ctx context.Context, f core.FindingFilter, seqs []int64, o
 		if p.closed || p.empty {
 			continue
 		}
-		var queries []string
-		var args []any
-		for _, seq := range seqs {
-			queries = append(queries, fmt.Sprintf("SELECT * FROM (SELECT f.fix, f.opened_at FROM findings f INDEXED BY findings_open_fix_opened%s AND f.fix = %d ORDER BY f.opened_at LIMIT 1)", p.where.where(), seq))
-			args = append(args, p.where.args...)
-		}
-		// SQLite takes 500 parts of a UNION, and a page has 200 groups at most.
-		if err := take(strings.Join(queries, " UNION ALL "), args); err != nil {
+		// One look for each group, and the lists of the condition are read once for all of them.
+		query := "SELECT x.value, (SELECT f.opened_at FROM findings f INDEXED BY findings_open_fix_opened" + p.where.where() + " AND f.fix = x.value ORDER BY f.opened_at LIMIT 1) AS first FROM json_each(?) x WHERE first IS NOT NULL"
+		if err := take(query, append(slices.Clone(p.where.args), asJSON{seqs})); err != nil {
 			return err
 		}
 	}

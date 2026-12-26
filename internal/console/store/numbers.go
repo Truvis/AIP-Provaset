@@ -139,8 +139,10 @@ func (t *tx) openNumbers(ctx context.Context, f core.FindingFilter, by ...string
 		return n, false, nil
 	case need[byUse] && need[byDetection]:
 		table = "open_use_flaws"
-	case need[byUse]:
+	case need[byUse] && need[byMachine]:
 		table = "open_use"
+	case need[byUse]:
+		table = "open_use_by_fix"
 	case need[byVersion]:
 		table = "open_fix_versions"
 	case need[byDetection] && need[byFix]:
