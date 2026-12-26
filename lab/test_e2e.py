@@ -920,5 +920,30 @@ class CoverageFilesTest(ConfigFilesTest):
             self.assertTrue(self.expected["fixtures"][f"settings-{state}"]["secrets"])
 
 
+class DemoTampering(unittest.TestCase):
+    """The bytes that lab/demo.sh changes stand in the detections of today."""
+
+    def test_the_changed_detection(self):
+        import shlex
+
+        import demo_tools
+
+        lines = [line for line in (LAB / "demo.sh").read_text(encoding="utf-8").splitlines() if " tools flip " in line and "/detections/" in line]
+        self.assertEqual(len(lines), 1, "demo.sh changes one detection")
+        file, *rest = shlex.split(lines[0].split(" tools flip ", 1)[1])
+        source = LAB.parent / "content" / "detections" / Path(file).name
+        with tempfile.TemporaryDirectory() as tmp:
+            copy = Path(tmp) / source.name
+            copy.write_bytes(source.read_bytes())
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(demo_tools.main(["flip", str(copy), *rest]), 0)
+            before, after = source.read_bytes(), copy.read_bytes()
+        self.assertEqual(sum(a != b for a, b in zip(before, after)), 1)
+        rows = {r["id"]: r for r in json.loads(before)["applicability"]["rows"]}
+        changed = [r for r in json.loads(after)["applicability"]["rows"] if r != rows[r["id"]]]
+        # The machine that the demo scans runs Debian 12 with the version that is now called fixed.
+        self.assertEqual([(r["release"], r["package_kind"], r["fixed"]) for r in changed], [("12", "source", "1:9.2p1-2+deb12u2")])
+
+
 if __name__ == "__main__":
     unittest.main()
