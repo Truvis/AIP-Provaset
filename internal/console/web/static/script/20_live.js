@@ -1,7 +1,11 @@
 /* Pages that show work while it goes on. Every question that such a page asks has the header of a live request. */
 
 /* A part of the page that came later gets what the page had from the start. */
-P.adopt = (old, now) => { const part = document.adoptNode(now); P.$$("[data-select]", part).forEach(P.select); old.replaceWith(part); };
+P.adopt = (old, now) => {
+  const part = document.adoptNode(now);
+  P.$$("details[id][open]", old).forEach((d) => { const x = P.$$("details[id]", part).find((y) => y.id === d.id); if (x) x.open = true; }); // what was opened stays open
+  P.$$("[data-select]", part).forEach(P.select); old.replaceWith(part);
+};
 
 /* A scan. The page asks a small JSON address every 2 seconds. Numbers, marks and the rows of the machines that are being
    checked change in place. What is true only while it runs, [data-while], is hidden at the end. The other sections,

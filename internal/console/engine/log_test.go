@@ -308,7 +308,7 @@ func TestLogOfReadingLess(t *testing.T) {
 	b.host(m, fact(model.TraceUnknown))
 	run, lines := b.logOf(b.done(b.queue(m).ID))
 	e := linesOf(lines, model.TraceFact)[0]
-	if e.Was != model.TraceRead || e.Since != "2026-12-25" || run.Cause != core.CauseReadLess || run.Result != core.LogPart || run.What != "Settings of the ssh server could not be read any more: permission denied. It could be read until 2026-12-25" {
+	if e.Was != model.TraceRead || e.Since != "2026-12-25" || run.Cause != core.CauseReadLess || run.Result != core.LogPart || run.What != "Settings of the ssh server could not be read any more: permission denied. It could be read until 25 December 2026" {
 		t.Errorf("%+v\n%+v", run, e)
 	}
 }

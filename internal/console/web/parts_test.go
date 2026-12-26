@@ -148,7 +148,7 @@ func TestPartsAreTheDesign(t *testing.T) {
 		{"prints", []Print{{Name: "Trusted key", Sub: "last seen on 16 December", Key: fingerprintBlocks("SHA256:yjENBxoCkDiT94gw5dKL/3XB1iX1CnRNFWlUPl6F5Ug")}, {Name: "Key shown now", Sub: "since 17 December", Key: fingerprintBlocks("SHA256:gqIoi5DCVGlp+U+LkEikRnj90unE4WqfD3NoHikFY68"), Tone: "u"}}, ""},
 		{"tline", []Event{{At: at("07:36"), Icon: "scans", Tone: "a", Text: "J. Hale started a scan of all machines", Sub: "It runs now", End: &Chip{Text: "Running", Icon: "wait"}}, {At: at("05:12"), Icon: "no-read", Tone: "u", Text: "print-gw-01 is read less well", Sub: "Permission denied since this night"}}, ""},
 		{"nights", nights, ""},
-		{"log-line", LogLine{At: "0.171", Icon: "check", Result: "read", Text: "Installed packages: 418", Steps: []LogLine{{At: "0.171", Icon: "check", Result: "read", Code: "head -c 67108865 -- /var/lib/dpkg/status", Took: "864,053 bytes"}}}, ""},
+		{"log-line", LogLine{At: "0.171", Icon: "check", Result: "read", Text: "Installed packages: 418", Commands: 1, Steps: []LogLine{{At: "0.171", Icon: "check", Result: "read", Code: "head -c 67108865 -- /var/lib/dpkg/status", Took: "864,053 bytes"}}}, ""},
 		{"log-line", LogLine{At: "0.520", Icon: "no-read", Result: "not read", Tone: "u", Lead: "Settings of cups-browsed.", Text: "Permission denied", Code: "/etc/cups/cups-browsed.conf", Took: "35 ms", Cure: &fix}, ""},
 		{"why", Why{Tone: "open", Icon: "question", Answer: "No statement for this release", Text: "Debian says nothing about this CVE for Debian 12. Other releases have it.", Reason: "Version data of content 42"}, ""},
 		{"tokens", FilterForm{Tokens: []Token{{Text: "Owner: Data"}}}, ""}, {"pager", Pager{From: 1, To: 20, Of: "214 scans", Next: "/"}, ""},

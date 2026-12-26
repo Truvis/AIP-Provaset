@@ -372,7 +372,7 @@ func LogText(e *model.TraceEvent) (text, code string) {
 	case model.TraceCommand:
 		code = commandLine(e.Argv, e.More)
 		switch e.Result {
-		case model.TraceRead:
+		case model.TraceRead, model.TraceOK:
 			return byteCount(e.Out), code
 		case model.TraceAbsent:
 			return "Not there", code
@@ -414,7 +414,7 @@ func LogText(e *model.TraceEvent) (text, code string) {
 			text += " any more"
 		}
 		if text = fail(text); e.Since != "" && e.Was == model.TraceRead {
-			text += ". It could be read until " + Visible(e.Since, 20)
+			text += ". It could be read until " + DayInWords(Visible(e.Since, 20))
 		}
 		return text, Visible(e.Msg, 300)
 	case model.TraceRow, model.TracePackage, model.TraceCompare:

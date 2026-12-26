@@ -20,7 +20,7 @@ import (
 
 func machineOf(name string) string { return demo.ID("machine", name) }
 
-var accessArea = regexp.MustCompile(`^/(machines|access|host-keys|credentials|discovery|scans|schedules)\b`)
+var accessArea = regexp.MustCompile(`^/(machines|access|host-keys|credentials|discovery|scans|schedules|logs)\b`)
 
 // accessPages are pages with states that a walk along the links does not
 // reach.

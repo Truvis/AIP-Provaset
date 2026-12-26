@@ -1,0 +1,7 @@
+{{/* What the pages about logs share. */}}
+
+{{/* Where a page stands that has more than one page above it: []Segment. The last one has no address when it is the page itself. */}}
+{{define "trail"}}<nav class="crumb" aria-label="Position">{{range $i, $x := .}}{{if $i}}{{template "i-next"}}{{end}}{{if .Href}}<a href="{{.Href}}">{{.Text}}</a>{{else}}<span>{{.Text}}</span>{{end}}{{end}}</nav>{{end}}
+
+{{/* Runs in a list: []logsRow. The name leads to the log. */}}
+{{define "log-runs"}}<table class="stack"><thead><tr><th scope="col">Machine</th><th scope="col">Result</th><th scope="col">What happened</th><th scope="col" class="nw">At (UTC)</th><th scope="col" class="r nw">Took</th></tr></thead><tbody>{{range .}}<tr><th scope="row" class="n">{{if .Text}}<a class="host" href="{{.Href}}">{{.Text}}</a>{{else}}{{template "host" .Name}}<small>{{.About}}</small>{{end}}</th><td data-l="Result">{{if eq .Result.Kind "attend"}}<span class="late">{{.Result.Text}}</span>{{else}}{{.Result.Text}}{{end}}</td><td data-l="What happened"><span class="q">{{.What}}</span></td><td class="nw" data-l="At (UTC)"><time datetime="{{machinetime .At}}">{{clock .At}}</time>{{with .Day}}<small>{{.}}</small>{{end}}</td><td class="r nw" data-l="Took">{{if .Running}}<span class="q">Runs now</span>{{else}}{{.Took}}{{end}}</td></tr>{{end}}</tbody></table>{{end}}

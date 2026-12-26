@@ -22,6 +22,7 @@ const (
 	partScans    = "scans"
 	partActivity = "activity"
 	partSettings = "edit"
+	partLog      = "log" // it stands below a scan
 )
 
 // machinePage is what every part of a machine has: its head. Each part adds
@@ -164,7 +165,13 @@ func (s *Server) machineHead(r *Request, part string) (*machinePage, error) {
 	}
 	// The query is that of the list which the machine was opened from. Parts
 	// with a list of their own add its cursor.
-	q, err := readMachineQuery(with(r.URL.Query(), "cursor", "", "from", "", "kind", ""))
+	return s.machineHeadOf(r, id, with(r.URL.Query(), "cursor", "", "from", "", "kind", ""), part)
+}
+
+// machineHeadOf is the head of a machine on a page whose address is that of
+// something else, such as the log of a scan.
+func (s *Server) machineHeadOf(r *Request, id string, list url.Values, part string) (*machinePage, error) {
+	q, err := readMachineQuery(list)
 	if err != nil {
 		return nil, err
 	}
@@ -187,7 +194,7 @@ func (s *Server) machineHead(r *Request, part string) (*machinePage, error) {
 		page.Bar.Position = num(n.Position) + " of " + num(n.Total.N)
 	}
 	suffix := ""
-	if part != partOverview && part != partSettings {
+	if part != partOverview && part != partSettings && part != partLog {
 		suffix = "/" + part
 	}
 	at := func(id string) string {
@@ -351,7 +358,7 @@ func (p *machinePage) tabs(s *Server, part string, q machineQuery, last []core.M
 		{Text: "Findings", Icon: "findings", Href: at("/findings"), Current: part == partFindings, N: p.Numbers.Findings, Zero: !p.LastGoodScanAt.IsZero()}, access,
 		{Text: "Scans", Icon: "scans", Href: at("/scans"), Current: part == partScans}}}
 	if len(last) > 0 && s.mayOpen(p.who, logPattern) {
-		p.Tabs.Items = append(p.Tabs.Items, Tab{Text: "Log", Icon: "log", Href: logHref(last[0].Target)})
+		p.Tabs.Items = append(p.Tabs.Items, Tab{Text: "Log", Icon: "log", Href: logHref(last[0].Target), Current: part == partLog})
 	}
 	p.Tabs.Items = append(p.Tabs.Items, Tab{Text: "Activity", Icon: "activity", Href: at("/activity"), Current: part == partActivity})
 	if p.Operator {

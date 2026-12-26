@@ -93,9 +93,19 @@ type LogLine struct {
 	At, Icon, Result, Tone string
 	Lead, Text, Code, Took string
 	Steps                  []LogLine
-	// Harm says which detection suffers, Cure is the command that helps.
-	Harm string
+	// ID is the place of the line in the page. Flaw is the detection that the line
+	// is about. Commands counts those of Steps, 0 when they are something else.
+	ID       string
+	Flaw     Segment
+	Commands int
+	// More leads to the commands behind the line when they are not on the page.
+	More, MoreText string
+	// Harm says which detection suffers, How what to do about it, Cure is the
+	// command that helps, and Next a page that does.
+	Harm []Segment
+	How  string
 	Cure *Command
+	Next *Segment
 }
 
 // Stage is one of the five stages of a run. Tone is u, off, now or nothing.
