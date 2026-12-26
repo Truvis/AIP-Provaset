@@ -376,6 +376,8 @@ func MovementLabel(k MovementKind) string {
 		return "New on a machine"
 	case MoveContent:
 		return "Found by a new detection"
+	case MoveProven:
+		return "Known before, proven now"
 	case MoveBack:
 		return "Came back"
 	case MoveFixed:

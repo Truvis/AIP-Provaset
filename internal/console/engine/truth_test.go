@@ -95,3 +95,36 @@ func TestTheFlawOfAProgramOutsideOfPackages(t *testing.T) {
 		t.Errorf("%+v", x)
 	}
 }
+
+// "19 Nov, late" stood in the brief about a risk that somebody carries, and "No date" on
+// the page of the flaw.
+func TestAnAcceptedFindingHasNoDate(t *testing.T) {
+	b := newBench(t, onDisk)
+	b.set = feedSet(t, 1, attackSet(t, 1, []string{listed("2099-0001", "true")}, []string{assessed("2099-0003", "poc")}))
+	b.start()
+	admin := operator
+	admin.Roles, admin.ProofAt = core.Roles{core.RoleAdmin}, b.time()
+	_, _, err := core.NewTargetService(b.store, b.time).Set(bg, admin, []core.TargetRule{{Name: "all", Verdicts: []model.Verdict{core.ExposedByVersion}, Days: 3}}, false)
+	no(t, err)
+	m, d := b.disk("one")
+	d.write("12", "libssl3 openssl 3.0.11-1")
+	b.scan(m)
+	s := core.NewAttackService(b.store, b.content, vercmp.Compare, b.time)
+	at := func() core.CVEMachine {
+		t.Helper()
+		list, err := s.Machines(bg, operator, "CVE-2099-0001", core.CVEMachineFilter{}, core.Page{})
+		no(t, err)
+		if len(list.Items) != 1 {
+			t.Fatalf("%+v", list.Items)
+		}
+		return list.Items[0]
+	}
+	if x := at(); x.DueAt.IsZero() {
+		t.Fatalf("no date before: %+v", x)
+	}
+	_, _, err = core.NewExceptionService(b.store, b.notices, b.time).Create(bg, operator, core.NewException{Kind: core.ExceptionAcceptedRisk, Scope: core.ScopeFinding, Findings: core.FindingSelection{IDs: []string{at().FindingID}}, Reason: "x", ExpiresAt: b.time().AddDate(0, 0, 30)})
+	no(t, err)
+	if x := at(); !x.DueAt.IsZero() || x.Late {
+		t.Errorf("%+v", x)
+	}
+}

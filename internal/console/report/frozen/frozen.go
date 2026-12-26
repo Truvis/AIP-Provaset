@@ -228,6 +228,9 @@ type Content struct {
 	// newest first. More than one means that some machines wait for a scan
 	// with the present content.
 	ScanVersions []int64 `json:"scan_versions,omitempty"`
+	// AttacksMissing says why the lists about attacks give no answer, "" when they do and
+	// in a report from before. A number of flaws that attackers use is not a zero then.
+	AttacksMissing string `json:"attacks_missing,omitempty"`
 }
 
 // CheckedDays is how old a good scan can be for a machine to count as checked.
@@ -313,10 +316,12 @@ type FindingNumbers struct {
 	// that have one of them: UsedProven where it is exposed, the others by their
 	// version. On UsedMaybe more machines nobody can tell. All are 0 in a report
 	// that was made before these numbers were kept.
-	UsedFlaws   int `json:"used_flaws,omitempty"`
-	UsedOn      int `json:"used_on_machines,omitempty"`
-	UsedProven  int `json:"used_exposed_on_machines,omitempty"`
-	UsedMaybe   int `json:"used_unknown_on_machines,omitempty"`
+	UsedFlaws  int `json:"used_flaws,omitempty"`
+	UsedOn     int `json:"used_on_machines,omitempty"`
+	UsedProven int `json:"used_exposed_on_machines,omitempty"`
+	UsedMaybe  int `json:"used_unknown_on_machines,omitempty"`
+	// UsedLost are those of UsedOn that were not checked.
+	UsedLost    int `json:"used_on_machines_not_checked,omitempty"`
 	Overdue     int `json:"overdue"`
 	OverdueExp  int `json:"overdue_exposed"`
 	OldChecks   int `json:"on_machines_not_checked"`
@@ -429,6 +434,16 @@ func Days(from, to time.Time) int {
 		return 0
 	}
 	return int(to.Sub(from) / (24 * time.Hour))
+}
+
+// DaysLeft is the number of days of the calendar from one date to another, as every page
+// of the console counts them: from Thursday evening to Friday morning it is one.
+func DaysLeft(from, to time.Time, loc *time.Location) int {
+	day := func(t time.Time) time.Time {
+		y, m, d := t.In(loc).Date()
+		return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+	}
+	return max(int(day(to).Sub(day(from))/(24*time.Hour)), 0)
 }
 
 // The chain of checks behind a verdict is a rule of core, and the page of a
@@ -566,6 +581,9 @@ type Ask struct {
 	Late int `json:"late,omitempty"`
 	// Since is when the oldest of the findings was first seen.
 	Since time.Time `json:"since,omitzero"`
+	// Why is the state that most of the machines are in, for AskAccess. An access that
+	// works needs no repair, only a scan. It is empty in a report from before.
+	Why MachineState `json:"why,omitempty"`
 }
 
 // NotChecked are the machines that were not checked for one reason.

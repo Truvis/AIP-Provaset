@@ -350,7 +350,7 @@ func (s *Server) withoutUpdate(ctx context.Context, r *Request, q findingQuery, 
 			one = with(base, "fix", u.Key, "group", byNothing)
 		}
 		if row.Package == "" {
-			row.Package = "Web server"
+			row.Package = map[bool]string{true: "Web server", false: cmp.Or(core.Visible(u.System, 80), "The system")}[u.Why == core.UnfixedBanner]
 		}
 		switch u.Why {
 		case core.UnfixedBuild:

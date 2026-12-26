@@ -153,7 +153,7 @@ func (b *builder) dueSoon() Section {
 	n := b.take(len(list))
 	t := &Table{Cols: []Col{{Head: "Machine", Share: 1}, {Head: "Finding", Share: 1}, {Head: "Verdict", Share: .6}, {Head: "Owner", Share: .4}, {Head: "Due", Fit: true}, {Head: "In days", Right: true, Fit: true}}}
 	for _, f := range list[:n] {
-		t.Rows = append(t.Rows, Row{Cells: []Cell{cell(b.machine(f.Machine)...), cell(flaw(f.Fix.Package, f.Detection)...), cell(verdict(f.Verdict)), cell(owner(f.Owner)), cell(Span{Text: b.day(f.DueAt), Style: Whole}), words(num(frozen.Days(b.doc.AsOf, f.DueAt)))}})
+		t.Rows = append(t.Rows, Row{Cells: []Cell{cell(b.machine(f.Machine)...), cell(flaw(f.Fix.Package, f.Detection)...), cell(verdict(f.Verdict)), cell(owner(f.Owner)), cell(Span{Text: b.day(f.DueAt), Style: Whole}), words(num(b.daysLeft(f.DueAt)))}})
 	}
 	return Section{Wide: true, Blocks: append(b.cut(n, len(list)), t)}
 }
@@ -302,7 +302,7 @@ func (b *builder) inForce() Section {
 				v = v.and(Span{Text: "Known exploited", Mark: MarkFlag})
 			}
 		}
-		t.Rows = append(t.Rows, Row{Cells: []Cell{aboutException(x), b.why(x), number(x.Covers), v, cell(Span{Text: b.day(x.Until), Style: Whole}), words(num(frozen.Days(b.doc.AsOf, x.Until)))}})
+		t.Rows = append(t.Rows, Row{Cells: []Cell{aboutException(x), b.why(x), number(x.Covers), v, cell(Span{Text: b.day(x.Until), Style: Whole}), words(num(b.daysLeft(x.Until)))}})
 	}
 	s.Blocks = append(b.cut(n, len(list)), t)
 	return s

@@ -810,6 +810,8 @@ func (b *builder) executiveAnswer() []Block {
 	kev := ""
 	switch {
 	case f.Exposed == 0:
+	case f.ExposedKEV == 0 && b.doc.Content.AttacksMissing != "":
+		kev = "Whether attackers use " + is(f.Exposed, "it", "one of them") + " is not known: " + core.AttacksMissingText(b.doc.Content.AttacksMissing) + "."
 	case f.ExposedKEV == 0:
 		kev = "None of them is known to be used by attackers."
 		if f.Exposed == 1 {
@@ -822,7 +824,10 @@ func (b *builder) executiveAnswer() []Block {
 	}
 	version := ""
 	if f.ByVersion > 0 {
-		version = num(f.ByVersion) + " more " + is(f.ByVersion, "finding is", "findings are") + " exposed by version alone: no setting was looked at."
+		version = num(f.ByVersion) + " " + is(f.ByVersion, "finding is", "findings are") + " exposed by version alone: no setting was looked at."
+		if f.Exposed > 0 { // more than those of the sentence before
+			version = strings.Replace(version, " finding", " more finding", 1)
+		}
 	}
 	if n := f.KEV - f.ExposedKEV; n > 0 {
 		// An answer that names the exploited ones among the exposed must not
@@ -875,9 +880,13 @@ func (b *builder) executiveAnswer() []Block {
 		}
 		return append(out, Figures{{unknown, "exposed findings"}, {unknown, "known exploited findings"}, {lateN, late}, {num(m.NotChecked()), "of " + count(m.Enabled(), "machine") + " not checked"}})
 	}
+	kevN := num(f.ExposedKEV)
+	if f.ExposedKEV == 0 && b.doc.Content.AttacksMissing != "" {
+		kevN = unknown
+	}
 	out = append(out, Figures{
 		{num(f.Exposed), "exposed " + is(f.Exposed, "finding", "findings") + " on " + count(f.ExposedOn, "machine")},
-		{num(f.ExposedKEV), "of them known exploited"},
+		{kevN, "of them known exploited"},
 		{lateN, late},
 		{num(m.NotChecked()), "of " + count(m.Enabled(), "machine") + " not checked"},
 	})

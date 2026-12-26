@@ -599,6 +599,12 @@ func (r *run) figures(ctx context.Context, rd Reader) (*FiguresBlock, error) {
 	}
 	f := &FiguresBlock{Extents: parts, ByVersion: n.ByVersion, Late: n.Late, Machines: len(machines), Paused: len(r.paused)}
 	f.Exposed.Now, f.Used.Now = n.Exposed, n.Used
+	switch policy, err := rd.TargetPolicy(ctx); {
+	case err != nil && AsError(err).Code != CodeNotFound:
+		return nil, err
+	default:
+		f.NoDates = err != nil || policy.Off
+	}
 	never := false
 	for _, m := range machines {
 		if !m.Checked {

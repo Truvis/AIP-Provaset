@@ -432,6 +432,10 @@ func addressOf(target string) string {
 
 // machineState says whether the report can speak about a machine, and why not.
 // The text of an error stays out of reports: it can name an account.
+// noScanYet is the reason of a machine whose access nobody has tried, so nothing says that
+// it is broken.
+const noScanYet = "No scan was started yet."
+
 func (c *collector) machineState(m core.Machine) (frozen.MachineState, string) {
 	because := func() string {
 		switch {
@@ -457,7 +461,7 @@ func (c *collector) machineState(m core.Machine) (frozen.MachineState, string) {
 		if why := because(); why != "" {
 			return frozen.Never, why
 		}
-		return frozen.Never, "No scan was started yet."
+		return frozen.Never, noScanYet
 	case m.LastError != "":
 		return frozen.Failed, because()
 	case core.InFuture(m.LastGoodScanAt, c.now):
@@ -737,7 +741,8 @@ func (n *counter) add(x *info) {
 func (n *counter) end() {
 	n.f.ExposedOn, n.f.OpenOn = len(n.exposedOn), len(n.openOn)
 	n.f.UsedFlaws = len(n.used)
-	for _, known := range n.usedOn {
+	for i, known := range n.usedOn {
+		n.f.UsedLost += btoi(known >= 2 && n.c.doc.MachineList[i].State != frozen.Checked)
 		n.f.UsedProven += btoi(known == 3)
 		n.f.UsedOn += btoi(known >= 2)
 		n.f.UsedMaybe += btoi(known == 1)
@@ -812,6 +817,11 @@ func (c *collector) contentNumbers() {
 	info := c.content.status.Info
 	x := &c.doc.Content
 	x.Known, x.Version, x.GeneratedAt, x.Stale, x.Loaded, x.Skipped = c.content.status.Active, info.ContentVersion, info.GeneratedAt, info.Stale, info.DetectionsLoaded, len(info.DetectionsSkipped)
+	if c.content.attacks != nil {
+		_, x.AttacksMissing = c.content.attacks.AttackSources()
+	} else if !x.Known {
+		x.AttacksMissing = model.AttackNoData
+	}
 	versions := map[int64]bool{}
 	var delays []float64
 	for i, m := range c.machines {
@@ -916,6 +926,7 @@ func (c *collector) asks() {
 	type numbers struct {
 		name                       string
 		machines, notChecked, late int
+		why                        map[frozen.MachineState]int
 		used, exposed              map[int]bool
 		since                      time.Time
 	}
@@ -923,7 +934,7 @@ func (c *collector) asks() {
 	of := func(name string) *numbers {
 		key := strings.ToLower(name)
 		if owners[key] == nil {
-			owners[key] = &numbers{name: name, used: map[int]bool{}, exposed: map[int]bool{}}
+			owners[key] = &numbers{name: name, used: map[int]bool{}, exposed: map[int]bool{}, why: map[frozen.MachineState]int{}}
 		}
 		return owners[key]
 	}
@@ -933,6 +944,11 @@ func (c *collector) asks() {
 		o.machines++
 		if m.State != frozen.Checked && m.State != frozen.Off {
 			o.notChecked++
+			why := m.State
+			if why == frozen.Never && m.Reason != noScanYet {
+				why = frozen.Failed
+			}
+			o.why[why]++
 		}
 	}
 	for x := range c.allOpen() {
@@ -968,8 +984,19 @@ func (c *collector) asks() {
 		c.doc.Asks = append(c.doc.Asks, frozen.Ask{Kind: frozen.AskDate, Owner: o.name, Machines: len(o.used), Of: o.machines, Late: o.late})
 	}
 	if o := most(func(a, b *numbers) int { return a.notChecked - b.notChecked }); o != nil && o.notChecked > 0 {
-		c.doc.Asks = append(c.doc.Asks, frozen.Ask{Kind: frozen.AskAccess, Owner: o.name, Machines: o.notChecked, Of: o.machines})
+		c.doc.Asks = append(c.doc.Asks, frozen.Ask{Kind: frozen.AskAccess, Owner: o.name, Machines: o.notChecked, Of: o.machines, Why: worst(o.why)})
 	}
+}
+
+// worst is the state that most machines have, and the one that asks for a repair when two
+// are equal.
+func worst(n map[frozen.MachineState]int) (best frozen.MachineState) {
+	for _, s := range []frozen.MachineState{frozen.Failed, frozen.Never, frozen.Late} {
+		if n[s] > n[best] {
+			best = s
+		}
+	}
+	return best
 }
 
 func btoi(x bool) int {

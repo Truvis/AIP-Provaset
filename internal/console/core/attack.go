@@ -233,6 +233,20 @@ type AttackContent interface {
 	SettingsChanged(ctx context.Context) error
 }
 
+// AttacksMissingText puts the reason why the lists about attacks give no answer into words,
+// for the end of a sentence. It is "" when there is an answer.
+func AttacksMissingText(missing string) string {
+	switch missing {
+	case "":
+		return ""
+	case model.AttackOldData:
+		return "the lists about attacks are too old"
+	case model.AttackUnread:
+		return "a line of a list about attacks could not be read"
+	}
+	return "the content has no lists about attacks"
+}
+
 // AttackExplainer is a second thing that an AttackContent can be. It answers from the
 // facts of the last good scans, with the code of a scan, for machines of which the list
 // of the packages does not tell enough. A machine without facts is not in the answer.

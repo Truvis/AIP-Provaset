@@ -244,7 +244,7 @@ func newWallPage(x core.WallScreen, now time.Time) wallPage {
 			page.Rows[0].More = num(f.UsedUndecided) + map[bool]string{true: " more", false: ""}[f.UsedMachines > 0] + " not decided"
 		}
 		if f.UsedMachines == 0 && f.Missing != "" {
-			page.Rows[0].More = "not known, " + missingText(f.Missing)
+			page.Rows[0].More = "not known, " + core.AttacksMissingText(f.Missing)
 		}
 		if f.Paused > 0 {
 			page.Rows[2].More = num(f.Paused) + " more paused"

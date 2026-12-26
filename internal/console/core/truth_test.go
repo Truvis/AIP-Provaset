@@ -55,6 +55,9 @@ func TestAProvenFlawBesideAnAttackedOne(t *testing.T) {
 		b.scanned(b.owned(name, "Web"), "x", ofPackage("CVE-1", "php", model.VerdictExposed, true), ofPackage("CVE-2", "openssh", model.VerdictExposed, false), ofPackage("CVE-3", "openssh", model.VerdictExposed, false))
 	}
 	_, blocks := b.page(viewer, core.StartQuery{View: core.StartManagement, Owner: "Web"})
+	if !blocks[core.BlockFigures].Figures.NoDates {
+		t.Error("0 of 4 are late, where nobody has set a date")
+	}
 	a := blocks[core.BlockAnswer].Answer
 	if a.Case != core.AnswerAttacked || a.UsedVersion != 2 || a.UsedProven != 0 || a.Proven != (core.Extent{Findings: 4, Flaws: 2, Machines: 2}) || a.ProvenOthers != a.Proven || a.Versions != (core.Extent{Findings: 2, Flaws: 1, Machines: 2}) {
 		t.Errorf("%+v", a)

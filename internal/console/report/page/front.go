@@ -263,8 +263,9 @@ func (b *builder) dots() *Dots {
 			out.Parts = append(out.Parts, DotPart{fill, n, what})
 		}
 	}
-	// A machine that has such a flaw and was not checked is among the first two.
-	lost := max(min(m.NotChecked(), m.InScope-f.UsedOn), 0)
+	// Each machine is in one part. One that has such a flaw and was not checked is among the
+	// first two, and one that is switched off was not checked either.
+	lost := max(min(m.InScope-m.Checked-f.UsedLost, m.InScope-f.UsedOn), 0)
 	add(FillExposed, f.UsedProven, "open to attack")
 	add(FillVersion, f.UsedOn-f.UsedProven, "old version")
 	add(FillOther, m.InScope-f.UsedOn-lost, "others")
@@ -327,6 +328,12 @@ func (b *builder) ask(x frozen.Ask) AskItem {
 	which := fmt.Sprintf("%s of their %s %s", num(x.Machines), count(x.Of, "machine"), is(x.Machines, "was", "were"))
 	if x.Of == 1 {
 		which = "Their only machine was"
+	}
+	switch x.Why {
+	case frozen.Late:
+		return AskItem{"Ask " + who + " to start the scans again.", which + " not checked for more than " + count(core.FreshDays, "day") + ", so nobody can say what is open there."}
+	case frozen.Never:
+		return AskItem{"Ask " + who + " for the first scan.", which + " never checked, so nobody can say what is open there."}
 	}
 	return AskItem{"Give " + who + " the time to repair the access.", which + " not checked, so nobody can say what is open there."}
 }

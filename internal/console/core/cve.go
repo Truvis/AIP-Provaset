@@ -459,7 +459,9 @@ func (f *Flaw) answer(x *CVEMachine, m CVEMachineRow, active int64, compare mode
 	say := func(a model.WhyAnswer, reason string) { x.Answer, x.Reason = a, reason }
 	if n := m.Finding; n != nil && n.State == FindingOpen {
 		x.FindingID, x.Package, x.Installed, x.Fixed, x.urgency = n.ID, Visible(n.Package, 200), Visible(n.InstalledVersion, 200), n.FixedVersion, Urgency(n.Shown(), n.Priority, n.KEV)
-		x.DueAt, x.Late, x.Work = n.DueAt, n.Overdue(now), n.Work.State
+		if x.Late, x.Work = n.Overdue(now), n.Work.State; !n.Accepted(now) { // an accepted one has no date
+			x.DueAt = n.DueAt
+		}
 		if n.Verdict == model.VerdictVersionUnknown {
 			switch {
 			case n.Fix.Kind == FixStop:

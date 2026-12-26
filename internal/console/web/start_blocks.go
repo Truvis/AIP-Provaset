@@ -72,7 +72,7 @@ func (b *startBuilder) lead() *startLead {
 	case core.AnswerExposed:
 		red = a.Proven.Machines
 		x.Strong, x.After, x.Red = sentence(word(a.Proven.Flaws))+plural(a.Proven.Flaws, " open flaw", " open flaws"), plural(a.Proven.Flaws, "is", "are")+" proven open to attack, on "+num(a.Proven.Machines)+of, true
-		if gap := missingText(a.Missing); gap != "" {
+		if gap := core.AttacksMissingText(a.Missing); gap != "" {
 			say = append(say, "Whether attackers use "+plural(a.Proven.Flaws, "it", "one of them")+" is not known: "+gap+".")
 		} else {
 			say = append(say, "No source that was read says that attackers use "+plural(a.Proven.Flaws, "it", "one of them")+". The sources do not know everything.")
@@ -137,7 +137,7 @@ func (b *startBuilder) lead() *startLead {
 	} else if a.ContentFiles > 0 {
 		say = append(say, plural(a.ContentFiles, "1 file of the detection content is not in use as it was signed", "%s files of the detection content are not in use as they were signed")+", so flaws can be missing here.")
 	}
-	if gap := missingText(a.Missing); gap != "" && a.Case == core.AnswerAttacked {
+	if gap := core.AttacksMissingText(a.Missing); gap != "" && a.Case == core.AnswerAttacked {
 		say = append(say, "Attackers can use more of them: "+gap+".")
 	} else if gap != "" && (a.Case == core.AnswerByVersion || a.Case == core.AnswerUndecided) {
 		say = append(say, "Whether attackers use one of them is not known: "+gap+".")
@@ -172,20 +172,7 @@ func (b *startBuilder) listsMissing() string {
 	if x == nil {
 		return ""
 	}
-	return missingText(x.Missing)
-}
-
-// missingText puts the reason why the lists give no answer into words.
-func missingText(missing string) string {
-	switch missing {
-	case "":
-		return ""
-	case model.AttackOldData:
-		return "the lists about attacks are too old"
-	case model.AttackUnread:
-		return "a line of a list about attacks could not be read"
-	}
-	return "the content has no lists about attacks"
+	return core.AttacksMissingText(x.Missing)
 }
 
 func notCheckedOf(others bool) string {
@@ -241,7 +228,7 @@ func (b *startBuilder) figures(first string) []startFigure {
 		used.Sub = plural(f.Used.Now, "1 finding is not decided", "%s findings are not decided")
 		used.Href = list("kev", "true")
 	case f.UsedMachines == 0 && f.Missing != "": // and neither is this one
-		used.N, used.Of, used.Sub = "?", "not known", sentence(missingText(f.Missing))
+		used.N, used.Of, used.Sub = "?", "not known", sentence(core.AttacksMissingText(f.Missing))
 	case f.UsedMachines == 0:
 	case f.UsedProven == f.UsedMachines:
 		used.Sub = "All proven"
@@ -258,7 +245,9 @@ func (b *startBuilder) figures(first string) []startFigure {
 	if n := f.Late - f.LateExposed; n > 0 {
 		late.Sub = num(n) + " more late by version alone"
 	}
-	late.Sub = both(late.Sub, since(f.LateThen))
+	if late.Sub = both(late.Sub, since(f.LateThen)); f.NoDates {
+		late.N, late.Of, late.Sub = "?", "not known", "No due dates are set"
+	}
 	exposed := startFigure{Icon: "v-exposed", Text: "Exposed, proven", N: num(f.Exposed.Now), Of: plural(f.Exposed.Now, "finding", "findings") + " on " + count(f.ExposedMachines, "machine", "machines"), Sub: since(f.Exposed), Href: list("verdict", string(model.VerdictExposed))}
 	if plain {
 		exposed.Text, late.Text = "Open to attack, proven", "Later than we promised"
@@ -810,7 +799,7 @@ type startUpdate struct {
 func (b *startBuilder) urgent() *startUrgent {
 	in := b.blocks[core.BlockInstall].Install
 	x := &startUrgent{Head: "No update closes a flaw that attackers use"}
-	if gap := missingText(in.Missing); gap != "" {
+	if gap := core.AttacksMissingText(in.Missing); gap != "" {
 		x.Head = "Whether attackers use a flaw here is not known: " + gap
 	}
 	for _, u := range in.Rows {
@@ -854,7 +843,7 @@ type startMoves struct {
 type moveRow struct{ Text, Sub, N string }
 
 // moveNames are the words below the columns of the picture.
-var moveNames = map[core.MovementKind]string{core.MoveNew: "New", core.MoveContent: "Detection", core.MoveBack: "Came back", core.MoveFixed: "Repaired", core.MoveAccepted: "Accepted", core.MoveUncovered: "Not accepted", core.MoveOther: "Other"}
+var moveNames = map[core.MovementKind]string{core.MoveNew: "New", core.MoveContent: "Detection", core.MoveProven: "Proven", core.MoveBack: "Came back", core.MoveFixed: "Repaired", core.MoveAccepted: "Accepted", core.MoveUncovered: "Not accepted", core.MoveOther: "Other"}
 
 func (b *startBuilder) moves() *startMoves {
 	m := b.blocks[core.BlockMovement].Movement
@@ -876,7 +865,7 @@ func (b *startBuilder) moves() *startMoves {
 		now += l.N
 		high = max(high, now)
 		steps = append(steps, BridgeStep{Text: moveNames[l.Kind], N: l.N})
-		what := map[core.MovementKind]string{core.MoveNew: "new on a machine", core.MoveContent: "found by a new detection", core.MoveBack: "came back", core.MoveFixed: "repaired and checked", core.MoveAccepted: "accepted as a risk", core.MoveUncovered: "no longer accepted", core.MoveOther: "for another reason"}[l.Kind]
+		what := map[core.MovementKind]string{core.MoveNew: "new on a machine", core.MoveContent: "found by a new detection", core.MoveProven: "known before and proven now", core.MoveBack: "came back", core.MoveFixed: "repaired and checked", core.MoveAccepted: "accepted as a risk", core.MoveUncovered: "no longer accepted", core.MoveOther: "for another reason"}[l.Kind]
 		n := l.N
 		if n < 0 {
 			n = -n
@@ -1432,7 +1421,7 @@ func (b *startBuilder) work() error {
 	var later []string
 	machines, systems, kernel, until, overdue := 0, []string{}, false, time.Time{}, 0
 	for _, u := range in.Rows {
-		if u.Task != nil && waits[u.Task.ID] {
+		if u.Task != nil && waits[u.Task.ID] && u.Waiting >= u.Machines {
 			continue // it stands under "waiting for a check"
 		}
 		due := u.DueAt
@@ -1568,7 +1557,12 @@ func (b *startBuilder) job(u core.InstallRow, due time.Time, known map[string]co
 	j.More = u.Machines - len(j.Names)
 	if u.Task != nil {
 		j.State = strings.ToLower(core.TaskStateLabel(u.Task.State))
-		j.Sends = b.s.sends(b.r.Principal, "/tasks/{id}")
+		if u.InTask < u.Machines {
+			j.State += ", " + num(u.InTask) + " of " + count(u.Machines, "machine", "machines") + " in the task"
+		}
+		// The button reports the whole task. It is only there when the task is about these
+		// machines and all of them.
+		j.Sends = u.Whole && b.s.sends(b.r.Principal, "/tasks/{id}")
 		if t, ok := known[u.Task.ID]; ok {
 			j.Who = core.Visible(t.Assignee.Label(), 80)
 			j.Seen = taskForm(t).Seen()

@@ -320,6 +320,8 @@ type FiguresBlock struct {
 	// oldest one, zero when a machine was never read. Paused ones are in neither.
 	LastReadAt   time.Time `json:"last_read_at,omitzero"`
 	OldestReadAt time.Time `json:"oldest_read_at,omitzero"`
+	// NoDates is true when nobody has set due dates. Late and LateExposed say nothing then.
+	NoDates bool `json:"no_dates,omitempty"`
 }
 
 // AttackedFlaw is a flaw that attackers use and that is open here.

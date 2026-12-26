@@ -53,6 +53,12 @@ func (b *builder) changesAnswer() []Block {
 	add(n(frozen.StepContent), "was found by a new detection", "were found by a new detection")
 	add(n(frozen.StepReopened), "came back", "came back")
 	add(n(frozen.StepClosed, frozen.StepGone), "was closed", "were closed")
+	add(n(frozen.StepVerdict), "has another verdict or priority", "have another verdict or priority")
+	if x := f.Get(frozen.StepVerdict).Exposed; x > 0 && len(parts) > 0 {
+		parts[len(parts)-1] += ", which made " + num(x) + " more exposed"
+	}
+	add(n(frozen.StepAcceptEnded), "is no longer accepted", "are no longer accepted")
+	add(n(frozen.StepRetired, frozen.StepRemoved), "left the list without a fix", "left the list without a fix")
 	add(n(frozen.StepAccepted, frozen.StepFalseAlarm), "was accepted or called a false alarm", "were accepted or called a false alarm")
 	lead := "Nothing changed."
 	if len(parts) > 0 {
@@ -111,7 +117,10 @@ func (b *builder) comparability() Section {
 		case c.ByNewDetection > 0:
 			rest = " " + count(c.ByNewDetection, "finding") + " below " + is(c.ByNewDetection, "comes", "come") + " from a new detection and not from a change on a machine."
 		default:
-			rest = " No finding below comes from a new detection."
+			rest = " No finding below was opened by a new detection."
+		}
+		if n := b.byNewContent(); n > 0 {
+			rest += " " + count(n, "finding") + " " + is(n, "has", "have") + " another verdict or priority because of it."
 		}
 		add(bold, rest)
 	}
@@ -139,7 +148,7 @@ func (b *builder) ledger() Section {
 	sum := func(at time.Time, p frozen.Pair) {
 		t.Rows = append(t.Rows, Row{Kind: Sum, Cells: []Cell{words("Open on " + b.local(at).Format("2 January")), {}, words(num(p.All)), words(num(p.Exposed))}})
 	}
-	sum(b.doc.Period.From, f.Start)
+	sum(b.doc.Period.From.AddDate(0, 0, -1), f.Start) // at the end of the day before
 	change := func(n int) Cell {
 		if n == 0 {
 			return cell(quiet("0"))
@@ -167,6 +176,14 @@ func (b *builder) ledger() Section {
 	return Section{Note: note, Blocks: []Block{Key{Items: []KeyItem{{FillExposed, "Exposed"}, {FillOther, "Other verdicts"}}}, t}}
 }
 
+// byNewContent counts the findings that were open and got another answer from new content.
+func (b *builder) byNewContent() (n int) {
+	for _, c := range b.doc.Changes {
+		n += btoi(c.Kind == frozen.StepVerdict && c.Cause == core.CauseContent)
+	}
+	return n
+}
+
 func abs(n int) int { return max(n, -n) }
 
 func (b *builder) changeList(name string) Section {
@@ -177,7 +194,7 @@ func (b *builder) changeList(name string) Section {
 		}
 	}
 	none := map[string]string{
-		"new_on_machine": "None.", "new_by_content": "None. No finding comes from a detection that was new in the period.", "reopened": "None.", "resolved": "None.", "worse_better": "None.",
+		"new_on_machine": "None.", "new_by_content": "None. No finding was opened by a detection that was new in the period.", "reopened": "None.", "resolved": "None.", "worse_better": "None.",
 		"accepted_changes": "None.", "retired": "None. No finding left the list without a fix.", "not_comparable": "None. No finding is open on a machine that was not checked at the end of the period.",
 	}[name]
 	if len(list) == 0 {
@@ -352,7 +369,15 @@ func (b *builder) closedAnswer() []Block {
 	if len(rows) == 1 {
 		lead = "A later scan read a version that has the fix."
 	}
-	return answer(one, lead, b.halfSentence(), b.summedTail())
+	again := 0
+	for _, r := range rows {
+		again += btoi(!r.Again.IsZero())
+	}
+	back := ""
+	if again > 0 {
+		back = fewWords(again) + " of them " + is(again, "is", "are") + " open again."
+	}
+	return answer(one, lead, back, b.halfSentence(), b.summedTail())
 }
 
 func (b *builder) halfSentence() string {

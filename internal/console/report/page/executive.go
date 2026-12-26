@@ -152,7 +152,7 @@ func (b *builder) trend() Section {
 		lower.Data.add(b.day(b.dayTime(d.Day)), d.NotChecked)
 	}
 	c := &Chart{Plots: []Plot{upper, lower}}
-	c.Label = fmt.Sprintf("%s. %s at the start, %s at the end, between %s and %s. Machines not checked: %s of %s on the last day.", what, num(value(days[0])), num(value(end)), num(low), num(most), num(end.NotChecked), num(end.Machines))
+	c.Label = fmt.Sprintf("%s. %s on the first day, %s on the last, between %s and %s. Machines not checked: %s of %s on the last day.", what, num(value(days[0])), num(value(end)), num(low), num(most), num(end.NotChecked), num(end.Machines))
 	marks := []int{0, (n - 1) / 3, 2 * (n - 1) / 3, n - 1}
 	if n < 8 {
 		marks = []int{0, n - 1}
@@ -231,7 +231,8 @@ func (b *builder) flowTable() []Block {
 	sum := func(name string, n int) {
 		t.Rows = append(t.Rows, Row{Kind: Sum, Cells: []Cell{words(name), words(num(n))}})
 	}
-	sum(word+b.local(b.doc.Period.From).Format("2 January"), pick(f.Start))
+	// Both are the numbers at the end of a day, as on the start pages.
+	sum(word+b.local(b.doc.Period.From.AddDate(0, 0, -1)).Format("2 January"), pick(f.Start))
 	for _, s := range f.Steps {
 		if n := pick(s.Pair); n != 0 || slices.Contains([]string{frozen.StepNew, frozen.StepContent, frozen.StepReopened, frozen.StepClosed}, s.Kind) {
 			c := cell(plain(signed(n)))

@@ -399,7 +399,7 @@ func TestMovement(t *testing.T) {
 	from := day()
 	l.wait(24 * time.Hour)
 	l.accept(fs["CVE-2"].ID, 40)
-	// CVE-1 is fixed, CVE-4 is new, CVE-5 comes and goes, CVE-7 gets worse.
+	// CVE-1 is no longer affected, and no version says why. CVE-4 is new, CVE-5 comes and goes, CVE-7 gets worse.
 	l.scanned(a, "d", exposed("CVE-2"), exposed("CVE-3"), exposed("CVE-4"), exposed("CVE-5"), exposed("CVE-7"))
 	l.wait(24 * time.Hour)
 	l.scanned(a, "d", exposed("CVE-2"), exposed("CVE-3"), exposed("CVE-4"), exposed("CVE-7"))
@@ -409,8 +409,14 @@ func TestMovement(t *testing.T) {
 	for _, x := range m.Lines {
 		got[x.Kind], sum = x.N, sum+x.N
 	}
-	if m.Start != 3 || m.End != 3 || sum != m.End || got[core.MoveNew] != 1 || got[core.MoveAccepted] != -1 || got[core.MoveOther] != 0 {
+	if m.Start != 3 || m.End != 3 || sum != m.End || got[core.MoveNew] != 1 || got[core.MoveAccepted] != -1 || got[core.MoveOther] != -1 || got[core.MoveProven] != 1 {
 		t.Errorf("%+v", m)
+	}
+	// CVE-7 was on the list the whole time. No new detection has found it, not even when a
+	// new detection is what proves it.
+	proven := core.ExposedMove{FindingID: "x", In: true, Machine: a.Ref(), Event: core.FindingEvent{Kind: core.EventChanged, Cause: core.CauseContent, ContentVersion: 16}}
+	if x := core.NewMovement(from, day(), 66, 67, []core.ExposedMove{proven}); len(x.Lines) != 2 || x.Lines[0].N != 0 || x.Lines[1].Kind != core.MoveProven || x.Lines[1].N != 1 || x.Lines[1].ContentVersion != 16 {
+		t.Errorf("%+v", x.Lines)
 	}
 	if _, there := got[core.MoveContent]; !there {
 		t.Error("the line about the content is missing")
