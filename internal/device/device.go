@@ -3,7 +3,7 @@
 // decided by the rows of the maker (package makers), the same for every way.
 //
 // This file has the frame. Each way in is a file of its own that adds one entry to ways
-// (docs/PLATFORMS.md section 5.4 says how). The rules hold for all of them:
+// (docs/PLATFORMS.md section 5.5 says how). The rules hold for all of them:
 //
 //   - Only questions from a closed table in the code. Nothing from the content, from the
 //     configuration or from an answer of the device becomes a command, an address or an

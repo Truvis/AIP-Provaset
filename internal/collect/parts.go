@@ -11,7 +11,7 @@ import (
 
 // Programs and libraries that no package manager installed (SPEC section 4, "parts").
 // This file has the frame. Each reader is a file of its own that adds one entry to
-// partReaders (docs/PLATFORMS.md section 5.4 says how).
+// partReaders (docs/PLATFORMS.md section 5.5 says how).
 
 // PartReader looks for the programs or the libraries of one kind on a target.
 type PartReader struct {
