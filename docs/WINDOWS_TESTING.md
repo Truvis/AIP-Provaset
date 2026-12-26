@@ -57,12 +57,14 @@ You need the scanner machine of `docs/VM_TESTING.md` section 2 (Linux, with `scr
 
 | It says | Meaning |
 | --- | --- |
-| `windows ... : 312 known flaws, highest priority critical, update` | Windows itself: so many flaws end with the newest monthly update. `KNOWN TO BE EXPLOITED` names those that are attacked. Begin there |
-| `7-zip`, `firefox` or another program with its version | A program from a list of about 70 is older than the repair |
-| `Not covered: by its build it has the repairs of ...` | Provaset does not say "not affected" yet. That stays so until test W5 has shown on this release of Windows when the build number changes. Not a flaw |
-| `Not covered: ... nobody has tried on a real machine yet whether the version stands where Provaset reads it` | The same for programs, until test W6 |
+| `windows 10.0.26300.7003: 1331 known flaws, highest priority high, update` | Windows itself: so many flaws end with the newest monthly update. `KNOWN TO BE EXPLOITED` names those that are attacked. Begin there |
+| `7-zip 24.08: 19 known flaws ... update` | A program from a list of about 70 is older than the repair |
+| `... no fix yet` | The maker names the flaw and no repair |
+| `Not decided by the lists yet` | Microsoft names the flaw and no build. Nobody knows |
+| `Not covered: by its build ... the machine has the repairs of 6465 CVEs. They are not called "not affected"` | That stays so until test W5 has shown on this release of Windows when the build number changes. Not a flaw |
+| `Not covered: by their versions these programs have the repairs ... nobody has tried on a real machine yet` | The same for programs, until test W6 |
 | `Not covered: the content has no version data about Windows and the products of Microsoft` | Step 1 is missing |
-| `NOT SCANNED: ... is older than` | Record again, or `--max-age` |
+| `NOT SCANNED`, because the recording is too old | Record again, or `--max-age` |
 
 **Compare it by hand, once.** Open Settings, Windows Update, "Update history" on the Windows machine. When every monthly update is installed and no restart waits, the report should have no or few lines about `windows`. When it has many, tell us: that is the mistake that we look for.
 
