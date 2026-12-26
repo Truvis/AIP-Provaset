@@ -26,6 +26,7 @@ import yaml
 from ...util import PipelineError
 from .attacks import Case
 from .kits import Kit
+from .kits import images as own_images
 from .scanner import REPO, Scanner
 
 MARKER = "lab-marker"
@@ -88,7 +89,7 @@ class Lab:
             raise LabError("no Docker daemon answers")
         self.scanner, self.image_prefix, self.name_prefix, self.jobs, self.max_load = scanner, image_prefix, name_prefix, jobs, max_load
         self.images = images or {}
-        self.fixtures = {f["name"]: f for f in yaml.safe_load((REPO / "lab/fixtures/fixtures.yaml").read_text(encoding="utf-8"))["fixtures"]}
+        self.fixtures = {f["name"]: f for f in yaml.safe_load((REPO / "lab/fixtures/fixtures.yaml").read_text(encoding="utf-8"))["fixtures"]} | own_images()
         self.count, self.lock = 0, threading.Lock()
         self.inside: dict[str, tuple[str, str]] = {}  # image to its packages and the version of its program
         self.waited, self.patience, self.busy = 0.0, patience, False
@@ -98,6 +99,9 @@ class Lab:
 
     def has(self, kit: Kit) -> bool:
         return _run(["docker", "image", "inspect", self.image(kit)]).returncode == 0
+
+    def there(self, name: str) -> bool:
+        return _run(["docker", "image", "inspect", f"{self.image_prefix}/{name}:lab"]).returncode == 0
 
     def suits(self, kit: Kit, rows: list[dict[str, Any]], carriers: list[str]) -> bool:
         """Whether the image has a build that the rows call affected. It is looked into once."""
@@ -113,7 +117,20 @@ class Lab:
         return packages.affected(kit, rows, packages.names_of(kit, rows, carriers), *self.inside[image])
 
     def build(self, names: list[str]) -> None:
-        """Builds the images of fixtures with lab/e2e.py, which also proves that each fixture is in its state."""
+        """Builds images: those of fixtures with lab/e2e.py, which also proves that each fixture is in its state, and the
+        ones that only the recipes know with the same settings."""
+        own = [n for n in names if n in own_images()]
+        for name in own:
+            proxy, bundle = os.environ.get("HTTPS_PROXY", ""), os.environ.get("LAB_CA_BUNDLE") or os.environ.get("SSL_CERT_FILE") or ""
+            more = (["--build-arg", f"HTTPS_PROXY={proxy}", "--network", "host"] if proxy else []) + (["--secret", f"id=lab_ca,src={bundle}"] if proxy and bundle else [])
+            more += [part for key, value in own_images()[name].get("build_args", {}).items() for part in ("--build-arg", f"{key}={value}")]
+            folder = REPO / "lab" / "fixtures"
+            done = _run(["docker", "build", *more, "-f", str(folder / own_images()[name]["dockerfile"]), "-t", f"{self.image_prefix}/{name}:lab", str(folder)], timeout=1800)
+            if done.returncode:
+                raise LabError(f"{name}: {done.stderr.strip()[-300:]}")
+        names = [n for n in names if n not in own]
+        if not names:
+            return
         with tempfile.TemporaryDirectory(prefix="provaset-forge-lab-") as out:
             done = subprocess.run(["python3", str(REPO / "lab/e2e.py"), "--dry-run", "--modes", "docker", "--jobs", "1", "--image-prefix", self.image_prefix, "--name-prefix",
                                    f"{self.name_prefix}-lab", "--out", out, "--fixtures", ",".join(names)], capture_output=True, text=True, check=False)
@@ -246,7 +263,7 @@ class Lab:
     @staticmethod
     def _empty_is_an_answer(kit: Kit) -> bool:
         # A test that prints nothing has refused the text, except for a program that prints only what is there.
-        return kit.program in ("nginx", "miniserv")
+        return kit.program in ("nginx", "miniserv", "squid")
 
     def _shell(self, name: str, script: str) -> subprocess.CompletedProcess[str]:
         return _run(["docker", "exec", "-i", name, "sh"], stdin=PRELUDE + script)

@@ -340,7 +340,7 @@ python -m provaforge.forge bench run --lists ../work/lists --lab --keep ../work/
 | `attack` | Do the released checks still hold? | a wrong "not exposed" or "not affected" |
 | `bench run` | Is this version of rules, shapes, library and scanner as good as the one before? | a wrong safe answer, or anything worse than in `--earlier` |
 
-**What the lab needs.** Docker, and the images of the fixtures that `recipes.yaml` names: `python3 lab/e2e.py --dry-run --modes docker --image-prefix provaset-forge-lab --fixtures NAME,NAME`. The containers have no network and are removed at once. The lab waits while the load of the machine is above 12, for an hour at most, and then goes on with one container at a time. An interrupted `bench run --keep` or `attack` goes on where it stopped.
+**What the lab needs.** Docker, and about 5 GB for the images: `python -m provaforge.forge images --build` makes those that are missing, or only the ones of a recipe that you name. The containers have no network and are removed at once. The lab waits while the load of the machine is above 12, for an hour at most, and then goes on with one container at a time. An interrupted `bench run --keep` or `attack` goes on where it stopped.
 
 **Without `--lab`** only versions and facts are tried. A condition then never passes the gate, and the check falls back to its version rows. That is on purpose: what was not run did not pass.
 

@@ -87,3 +87,18 @@ def test_an_image_without_an_affected_build_is_not_used():
     assert not packages.affected(kit(), ROWS, names, "openssh-server\t1:9.2p1-2+deb12u3\topenssh", "9.2")
     assert not packages.affected(kit(), [row("12", "1:9.2p1-2+deb12u3", package="openssh") | {"introduced": "1:9.2p1-3"}], names, "openssh-server\t1:9.2p1-2+deb12u2\topenssh", "9.2")
     assert not packages.affected(kit(), ROWS, names, "nginx\t1.0\tnginx", "1.0")
+
+
+def test_every_image_of_a_recipe_can_be_built():
+    import yaml
+
+    from provaforge.forge.back import kits
+    from provaforge.forge.back.scanner import REPO
+
+    folder = REPO / "lab" / "fixtures"
+    there = {f["name"]: f for f in yaml.safe_load((folder / "fixtures.yaml").read_text())["fixtures"]}
+    assert not set(there) & set(kits.images())
+    for name, entry in kits.recipes().items():
+        for image in [entry["image"], *entry.get("fixed", [])]:
+            assert image in there or image in kits.images(), (name, image)
+    assert all((folder / entry["dockerfile"]).is_file() for entry in kits.images().values())

@@ -67,6 +67,7 @@ def register(commands: argparse._SubParsersAction) -> None:
         parser.add_argument("--lab", action="store_true", help="build machines in containers. The images come from lab/e2e.py")
         parser.add_argument("--image-prefix", default="provaset-forge-lab")
         parser.add_argument("--jobs", type=int, default=2)
+        parser.add_argument("--patience", type=int, default=60, metavar="MINUTES", help="how long the lab waits while the load is above 12, before it goes on with one container")
 
     whole = commands.add_parser("attack", help="the library, mutations and other machines against checks that exist. Exit status 1: a wrong safe answer")
     common(whole)

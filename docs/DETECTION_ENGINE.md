@@ -315,7 +315,7 @@ orders.merge(...) -> dict                             # work orders with the num
 | --- | --- |
 | `attacks/rows.py`, `facts.py` | Classes that need no container: published and made-up versions on every release with a row, and facts written by code |
 | `attacks/place.py`, `text.py`, `moment.py` | Classes that change one thing on a machine: what starts the program, how the text is written, what is older than the disk |
-| `recipes.yaml`, `kits.py` | How the lab runs a program: 18 recipes for 7 programs on systemd, OpenRC, Upstart and none, each with the program's own test command |
+| `recipes.yaml`, `kits.py` | How the lab runs a program: 19 recipes for 8 programs on systemd, OpenRC, Upstart and none, each with the program's own test command |
 | `packages.py` | The states about packages. A fixed build is a real one wherever a fixture has it |
 | `container.py` | One container for each machine, no network, removed at once. It waits while the load of the machine is above 12 |
 
@@ -330,7 +330,7 @@ orders.merge(...) -> dict                             # work orders with the num
 | `bench hold-back --out FILE` | Draws flaws whose names nobody sees, into a file outside of the repository |
 | `bench replay --detections DIR --scanner BIN` | The proof of the library: the checks of batch 1 before their repair |
 
-`--lists` is the cache of `lab/tools/published_versions.py`. Without it the classes about published versions say that they did not run. The images come from `lab/e2e.py --dry-run --image-prefix provaset-forge-lab`.
+`--lists` is the cache of `lab/tools/published_versions.py`. Without it the classes about published versions say that they did not run. `images --build` makes the images that the recipes need, and `dates` fetches the day of each fixed version of Debian.
 
 **Rules between them**
 
