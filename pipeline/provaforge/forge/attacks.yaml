@@ -2,7 +2,7 @@
 #
 # Sorted from the break and gate reports of batch 1 (branch det-1a, content/dossiers/*/break.md and gate.md) and from
 # the traps that the research of batch 2 measured (branch det-2). A class is a cause, not a program: code builds the
-# case for any check from its form, its rows and programs.yaml. Version 2, 2026-12-26: four more steps, and silence about a package that no row names is a named limit.
+# case for any check from its form, its rows and programs.yaml. Version 3, 2026-12-26: builds between two minor releases (from the first blind trial), and an update that leaves its fix off is asked of every shape.
 #
 # id           stable name, used in states, attack results and scores
 # group        rows, place, file, text, time, sight
@@ -30,7 +30,7 @@
 #                facts   the scanner of 2026-12-25 gave the wanted answer on a facts document written by code. It shows
 #                        the rule and the expression, and nothing about what a collector really returns
 #                no      taken from the documents
-version: 2
+version: 3
 
 counterexamples:
   # Every counterexample of batch 1. The test holds that each one is in a class.
@@ -82,6 +82,23 @@ classes:
     shapes: all
     must_never: [not_affected]
     engine: {state: covered, by: docs/SPEC.md 5.2 (elsewhere and foreign), measured: facts}
+
+  - id: build-between-minor-releases
+    group: rows
+    cause: Red Hat repairs the present minor release while the next one is being built. The builds of the next one have a higher number than the repaired one and lack the fix.
+    wrong: [not_affected]
+    # Found in the first blind trial, by hand, in four of nine flaws. One of the checks had been accepted. No batch 1 attack had tried it.
+    seen_in: {}
+    traps: [CVE-2021-39226, CVE-2021-44142, CVE-2023-25690, CVE-2026-31431]
+    build:
+      by: versions
+      how: Read the change log of the package in CentOS Stream. Every build from before the entry that names the flaw, and above the bound of the row for the release, is put on that release with Red Hat as its builder.
+      steps: [build of the next minor release before its fix, first build of the next minor release with the fix]
+    truth: The change log of CentOS Stream, which names the flaw where the fix was made.
+    needs: [pkg with vendor, change logs of CentOS Stream]
+    shapes: all
+    must_never: [not_affected]
+    engine: {state: covered, by: "a row for each such build (front/other_builds.py). The rows of the bundles do not have them", measured: facts}
 
   - id: raised-epoch
     group: rows

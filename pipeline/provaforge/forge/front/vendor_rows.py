@@ -40,7 +40,7 @@ def table() -> dict[str, Any]:
 
 def is_vendor(row: dict[str, Any]) -> bool:
     """Whether a row was made here."""
-    return bool(MARK.search(row["id"]))
+    return bool(MARK.search(row.get("id") or ""))
 
 
 def _next(version: str) -> str:

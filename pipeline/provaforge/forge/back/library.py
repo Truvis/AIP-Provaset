@@ -113,7 +113,7 @@ def as_case(result: Outcome) -> dict[str, Any]:
     return out
 
 
-VERSIONS = ("build-of-another-release", "build-of-another-stream", "raised-epoch", "package-without-a-row", "flaw-in-another-package", "several-ranges", "module-stream", "foreign-kernel",
+VERSIONS = ("build-of-another-release", "build-between-minor-releases", "build-of-another-stream", "raised-epoch", "package-without-a-row", "flaw-in-another-package", "several-ranges", "module-stream", "foreign-kernel",
             "leftover-of-a-package")
 SHOWN = 24  # held cases that are listed for each class. The rest is counted in "tried"
 
@@ -164,8 +164,10 @@ def attack(detection: Path, form: dict[str, Any], rows: list[dict[str, Any]], sc
             entry |= {"status": "does_not_apply", "why": "Every text of this class was tried. The program refuses it or is not open with it."}
         elif kits and _no_such_thing(name, kits):
             entry |= {"status": "does_not_apply", "why": _no_such_thing(name, kits)}
-        elif not cases_ and _does_not_apply(name, form, document, know):
-            entry |= {"status": "does_not_apply", "why": _does_not_apply(name, form, document, know)}
+        elif not cases_ and (reason := _does_not_apply(name, form, document, know) or name == "build-between-minor-releases" and _no_gap(document, know, lists)):
+            entry |= {"status": "does_not_apply", "why": reason}
+        elif name == "build-between-minor-releases":
+            entry["why"] = "The change log of CentOS Stream is missing or does not name the flaw. Whether the builds of the next minor release have the fix is a question for a person."
         else:
             lab = "no lab ran" if not kits else f"no recipe of {kits[0].program} builds one"
             entry["why"] = ("Held on facts written by code. " if cases_ else "") + {
@@ -223,6 +225,16 @@ def _does_not_apply(name: str, form: dict[str, Any], detection: dict[str, Any], 
         return "One package holds the flawed code on each platform, by the form and by the claims."
     if name == "leftover-of-a-package" and not any(r["package_kind"] == "source" and r.get("binaries") for r in detection["applicability"]["rows"]):
         return "The rows name one package that is built alone."
+    return None
+
+
+def _no_gap(document: dict[str, Any], know: rows_module.Knowledge, lists: rows_module.Published) -> str | None:
+    """Why no build between two minor releases of Red Hat can be called clean wrongly."""
+    asked = rows_module.streams(own_rows(document["applicability"]["rows"]), know, lists)
+    if not asked:
+        return "No row ends at a build of a whole release of Red Hat."
+    if all(found is not None and found.named and not found.lacking for _, found in asked):
+        return "The change log of CentOS Stream has no build above the rows that lacks the fix."
     return None
 
 

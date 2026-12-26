@@ -49,7 +49,7 @@ def knowledge(cve: str) -> Knowledge:
     carriers: dict[str, list[str]] = {}
     for carrier in flaws()[cve]["slots"].get("carriers", []):
         carriers.setdefault(carrier["manager"], []).append(carrier["package"])
-    return Knowledge(carriers=tuple((m, tuple(names)) for m, names in carriers.items()), **{k: tuple(str(x) for x in v) if isinstance(v, list) else str(v) for k, v in flaws()[cve]["know"].items()})
+    return Knowledge(cve=cve, carriers=tuple((m, tuple(names)) for m, names in carriers.items()), **{k: tuple(str(x) for x in v) if isinstance(v, list) else str(v) for k, v in flaws()[cve]["know"].items()})
 
 
 def kits(cve: str) -> list[Kit]:

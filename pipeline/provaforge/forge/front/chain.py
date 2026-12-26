@@ -146,7 +146,7 @@ def _rows(folder: ForgeDir, evidence: Any, rows: dict[str, Any], form: dict[str,
         slots = contracts.slot_values(form)
         of_maker = {r["package"] for r in maker}
         packages = [c["package"] for c in slots["carriers"] if c["manager"] == "dpkg" and c["package"] not in of_maker]
-        found = other_builds.second_ranges(rows["rows"], published, packages=packages or None, line=development_line(evidence), scanner=scanner)
+        found = other_builds.second_ranges(rows["rows"], published, packages=packages or None, line=development_line(evidence), scanner=scanner, cve=evidence.cve)
         document["rows"] = other_builds.add(rows["rows"], found)
         notes = list(found.notes)
         if scanner is None:

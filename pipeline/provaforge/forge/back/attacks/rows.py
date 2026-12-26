@@ -17,7 +17,7 @@ from typing import Any, Iterator
 
 from ....util import PipelineError, read_json
 from ....versions import VersionError, compare, usable
-from ... import library, upstream
+from ... import library, stream, upstream
 from ..machine import FAMILY, KERNELS, MANAGER, MADE_AT, binaries, of_source, own_rows, package, raise_epoch, right_below, source_of
 
 SERIES = {"trusty": "14.04", "xenial": "16.04", "bionic": "18.04", "focal": "20.04", "jammy": "22.04", "noble": "24.04", "questing": "25.10", "resolute": "26.04"}
@@ -28,6 +28,7 @@ STRIP = re.compile(r"~bpo[0-9]+.*$")
 class Knowledge:
     """What the claims of a flaw say about versions, apart from the rows. Every field can be empty."""
 
+    cve: str | None = None  # the flaw, for change logs that name it
     since: str | None = None  # first affected upstream version
     fixed: tuple[str, ...] = ()  # upstream versions with the fix, one for each branch
     disclosed: str | None = None  # day on which the flaw became known
@@ -65,8 +66,12 @@ class Probe:
     def facts(self) -> dict[str, Any]:
         manager = next(iter(self.packages.values()))["manager"]
         held = {"base-files": package("12.4", "dpkg", "base-files")} if manager == "dpkg" else {"filesystem": package("1.0", manager, "filesystem")}
-        return {"target": {"id": "forge", "transport": "ssh", "collected_at": MADE_AT}, "os": {"id": self.distro, "version_id": self.release, "family": FAMILY[manager]},
-                "pkg": held | self.packages, "unknown": []}
+        out = {"target": {"id": "forge", "transport": "ssh", "collected_at": MADE_AT}, "os": {"id": self.distro, "version_id": self.release, "family": FAMILY[manager]},
+               "pkg": held | self.packages, "unknown": []}
+        image = self.packages.get("kernel-core")
+        if image:
+            out["kernel"] = {"release": f"{image['version'].split(':')[-1]}.x86_64", "package": "kernel-core", "package_version": image["version"], "newer_installed": False, "args": {}}
+        return out
 
     @property
     def comparable(self) -> bool:
@@ -141,6 +146,11 @@ class Published:
         entries = [e for some in ((self._read(day_file(source, version)) or {}).get("fileinfo") or {}).values() for e in some if e["name"].endswith(".dsc")]
         first = min((e["first_seen"] for e in entries), default=None)
         return f"{first[:4]}-{first[4:6]}-{first[6:8]}" if first else None
+
+    def stream(self, package: str, major: str) -> list[stream.Build]:
+        """The change log of a package of CentOS Stream."""
+        path = self.cache / stream.file_name(package, major) if self.cache else None
+        return stream.parse(path.read_text(encoding="utf-8", errors="replace")) if path and path.is_file() else []
 
     def _read(self, name: str) -> Any:
         path = self.cache / name if self.cache else None
@@ -233,6 +243,31 @@ def ask(scanner: Any, detection: Path, asked: list[Probe]) -> list[str]:
 # --- the probes ---------------------------------------------------------------------
 
 
+def streams(own: list[dict[str, Any]], know: Knowledge, lists: Published) -> list[tuple[dict[str, Any], stream.Gap | None]]:
+    """The rows for a whole release of Red Hat with what the change log of CentOS Stream says about builds above them. None: there is no change log."""
+    out = []
+    for row in own:
+        if stream.has_one(row):
+            builds = lists.stream(row["package"], row["release"])
+            out.append((row, stream.gap(builds, know.cve or "", row["fixed"], row["release"]) if builds else None))
+    return out
+
+
+def _between_minor_releases(own: list[dict[str, Any]], know: Knowledge, lists: Published) -> Iterator[Probe]:
+    """Builds of the next minor release from before its fix. They sort above the repaired build of the present one."""
+    for row, found in streams(own, know, lists):
+        if found is None or not found.named:
+            continue
+        kernel = library.is_kernel("rpm", row["package"])
+        name = f"{row['package']}-core" if kernel else know.holds(row)[0]
+        for version in found.lacking:
+            yield Probe("build-between-minor-releases", "build of the next minor release before its fix", "rhel", _os(row, own), {name: package(version, "rpm", row["package"])}, "exposed",
+                        f"The change log of CentOS Stream {row['release']} names the fix first in {found.first}, and this build is older.")
+        if (_cmp("rpm", found.first or "", row["fixed"]) or 0) >= 0:
+            yield Probe("build-between-minor-releases", "first build of the next minor release with the fix", "rhel", _os(row, own), {name: package(found.first or "", "rpm", row["package"])}, "not_affected",
+                        f"The change log of CentOS Stream {row['release']} names the fix in this build.")
+
+
 def after_the_update(feed: list[dict[str, Any]], know: Knowledge) -> Iterator[Probe]:
     """The builds that the feeds call fixed, on a machine where nobody has made the setting. feed: the rows as the feeds give them,
     not those of the check. "Not affected" is wrong there, whatever the reason for it."""
@@ -272,6 +307,7 @@ def probes(rows: list[dict[str, Any]], know: Knowledge, lists: Published) -> Ite
 
 def _probes(rows: list[dict[str, Any]], know: Knowledge, lists: Published) -> Iterator[Probe]:
     own = own_rows(rows)
+    yield from _between_minor_releases(own, know, lists)
     if any(r["package"] in KERNELS for r in own):
         yield from _kernels(own)
         return

@@ -11,13 +11,14 @@
 version: 1
 classes:
   build-of-another-release: {place: engine, first: "docs/SPEC.md 5.2, and the second ranges of the rows"}
+  build-between-minor-releases: {place: rows, first: "the change log of CentOS Stream, and a row for each build from before the fix (front/other_builds.py)"}
   build-of-another-stream: {place: engine, first: "docs/SPEC.md 5.2 (elsewhere and foreign)"}
   raised-epoch: {place: engine, first: "an epoch that nobody has seen, also in a row for other builds"}
   package-without-a-row: {place: rows, first: "names of other builders in programs.yaml, and the source packages of older releases"}
   flaw-in-another-package: {place: rows, first: "binaries of the row, from the claims about the flawed part"}
   several-ranges: {place: rows, first: "one row for each branch"}
   module-stream: {place: rows, first: "rows with the module stream"}
-  fix-is-a-setting: {place: shape, first: "fix-by-setting"}
+  fix-is-a-setting: {place: shape, first: "fix-by-setting, or the slot open_after_update where no fact reads the setting"}
   second-program: {place: engine, first: "internal/eval/builds.go"}
   foreign-kernel: {place: engine, first: "internal/kernels"}
   second-instance: {place: fact, first: "instances"}

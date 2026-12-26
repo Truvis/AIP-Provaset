@@ -1,7 +1,8 @@
 """Every version that Debian and Ubuntu ever published of a source package, with the release it was made for.
 
 Two public lists: snapshot.debian.org and the archive of Ubuntu at Launchpad.
-Red Hat and Alpine have none, so nothing is said about their builds here.
+Red Hat has none. The change logs of CentOS Stream take their place (../stream.py).
+Alpine has none either, so nothing is said about its builds here.
 """
 
 from __future__ import annotations
@@ -11,8 +12,9 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from ...util import PipelineError, parse_json, sha256_hex
+from .. import stream
 
-HOSTS = ("snapshot.debian.org", "api.launchpad.net")
+HOSTS = ("snapshot.debian.org", "api.launchpad.net", stream.HOST)
 MAX_BYTES = 64 * 1024 * 1024
 MAX_PAGES = 40
 # Series of Ubuntu that can still be met on a machine, and those between them.
@@ -87,6 +89,18 @@ class Online:
         except ValueError as exc:
             raise PublishedError(f"{url}: not JSON: {exc}") from exc
 
+    def stream(self, package: str, major: str) -> list[stream.Build]:
+        """The change log of a package of CentOS Stream. Empty when the branch has no such package."""
+        url = stream.address(package, major)
+        try:
+            got = self._fetcher.get(url, max_bytes=MAX_BYTES, purpose="feed")
+        except Exception as exc:
+            if getattr(exc, "status", None) in (403, 404):
+                return []
+            raise PublishedError(f"{url}: {exc}") from exc
+        self.sources.append({"url": url, "sha256": got.sha256, "fetched_at": got.fetched_at})
+        return stream.parse(got.body.decode("utf-8", "replace"))
+
     def builds(self, distro: str, package: str) -> Builds:
         try:
             if distro == "debian":
@@ -105,7 +119,7 @@ class Online:
 
 
 class Files:
-    """The same lists from a directory with files snapshot-NAME.json and launchpad-NAME-0.json, as lab/tools keeps them."""
+    """The same lists from a directory with files snapshot-NAME.json, launchpad-NAME-0.json and stream-NAME-9.txt, as lab/tools keeps them."""
 
     def __init__(self, directory: Path) -> None:
         self.directory = Path(directory)
@@ -115,6 +129,14 @@ class Files:
         body = (self.directory / name).read_bytes()
         self.sources.append({"url": url, "sha256": sha256_hex(body), "fetched_at": "1970-01-01T00:00:00Z"})
         return parse_json(body)
+
+    def stream(self, package: str, major: str) -> list[stream.Build]:
+        path = self.directory / stream.file_name(package, major)
+        if not path.is_file():
+            return []
+        body = path.read_bytes()
+        self.sources.append({"url": stream.address(package, major), "sha256": sha256_hex(body), "fetched_at": "1970-01-01T00:00:00Z"})
+        return stream.parse(body.decode("utf-8", "replace"))
 
     def builds(self, distro: str, package: str) -> Builds:
         if distro == "debian":

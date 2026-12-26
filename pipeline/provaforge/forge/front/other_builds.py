@@ -26,7 +26,9 @@ lacks it is not found (glibc 2.38-1 was one).
 The scanner is the judge when there is one. Without it only the rows that say
 "never affected" get a range, by the rule alone.
 
-Debian and Ubuntu only. Red Hat and Alpine publish no list of old versions.
+Red Hat publishes no list of old versions. For the builds between two of its
+minor releases the change logs of CentOS Stream say where the fix came
+(_between_minor_releases). Nothing is known about builds of Alpine.
 """
 
 from __future__ import annotations
@@ -41,7 +43,7 @@ from typing import Any
 
 from ... import versions
 from ...util import write_json
-from .. import library, upstream
+from .. import library, stream, upstream
 from .published import Builds, Lists
 
 DISTROS = ("debian", "ubuntu")
@@ -106,7 +108,7 @@ class _Distro:
 
 
 def second_ranges(rows: list[dict[str, Any]], published: Lists, *, packages: list[str] | None = None, source_of: dict[str, str] | None = None,
-                  sources: dict[str, list[str]] | None = None, line: dict[str, str] | None = None, scanner: Any = None) -> Found:
+                  sources: dict[str, list[str]] | None = None, line: dict[str, str] | None = None, scanner: Any = None, cve: str | None = None) -> Found:
     """Rows to add for one flaw.
 
     packages    the binary packages that carry the flaw. Without them those of the rows
@@ -114,6 +116,7 @@ def second_ranges(rows: list[dict[str, Any]], published: Lists, *, packages: lis
     sources     more source packages by distribution, such as an older name of the same software
     line        by distribution, or by "distribution/source package", the fixed version of the line it develops on
     scanner     has ask(path of a detection, facts documents) -> verdicts
+    cve         the flaw, to find its fix in the change logs of CentOS Stream
     """
     out = Found()
     source_of, line = source_of or {}, line or {}
@@ -146,7 +149,43 @@ def second_ranges(rows: list[dict[str, Any]], published: Lists, *, packages: lis
             if builds:
                 _for_distro(_Distro(distro, own, builds, known[0] if known else None, more=[r for r in mine if r not in own]), plain,
                             upstream.of_source(packages, group[0]) if packages and len(groups) > 1 else packages, source_of, scanner, out)
+    if cve and hasattr(published, "stream"):
+        _between_minor_releases(plain, published, cve, out)
     return out
+
+
+MAX_BUILDS = 12  # rows for single builds of one package on one release. More of them become one range
+
+
+def _between_minor_releases(rows: list[dict[str, Any]], published: Any, cve: str, out: Found) -> None:
+    """Rows for the builds of CentOS Stream that sort above the repaired build of a release of Red Hat and lack the fix.
+
+    Each build gets a row of its own, from itself to right behind it. The build
+    of the next minor release that Red Hat repaired later is made from one of
+    them (2.4.53-11.el9_2.4 from 2.4.53-11.el9) and lies between two of these rows.
+    """
+    for row in [r for r in rows if stream.has_one(r)]:
+        major, package = row["release"], row["package"]
+        builds = published.stream(package, major)
+        if not builds:
+            out.notes.append(f"rhel {major}: CentOS Stream has no change log of {package}, so builds between two minor releases were not looked at.")
+            continue
+        found = stream.gap(builds, cve, row["fixed"], major)
+        if not found.named:
+            above = [b.version for b in builds if versions.compare(versions.RPM, f"{row['fixed'].split(':')[0]}:{b.version}.el{major}", row["fixed"]) > 0]
+            if above:
+                out.notes.append(f"rhel {major}: the change log of CentOS Stream does not name the flaw. {len(above)} builds of {package} sort above {row['fixed']}, from {above[-1]} on. Whether each has the fix is a question for a person.")
+            continue
+        if not found.lacking:
+            continue
+        spans = [(v, stream.behind(v)) for v in found.lacking]
+        if len(spans) > MAX_BUILDS:
+            spans = [(found.lacking[0], stream.behind(found.lacking[-1]))]
+        for number, (start, end) in enumerate(spans, start=1):
+            out.rows.append(row | {"id": f"{row['id']}"[:49] + "-other-build" + (f"-{number}" if number > 1 else ""), "introduced": start, "fixed": end,
+                                   "source": {"name": "centos-stream", "url": stream.address(package, major), "licence": "unstated"}})
+        out.notes.append(f"rhel {major}: {len(found.lacking)} builds of {package} sort above {row['fixed']} and lack the fix, from {found.lacking[0]} to {found.lacking[-1]}. "
+                         f"CentOS Stream has it from {found.first} on.")
 
 
 MARK = re.compile(r"-other-build(-[0-9]+)?$")

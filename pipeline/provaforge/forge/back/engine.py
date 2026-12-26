@@ -99,7 +99,7 @@ def knowledge_of(claims: dict[str, Any] | None, form: dict[str, Any]) -> Knowled
     # One reader is enough for the question whether the update ends the flaw. A wrong yes costs an alarm, a wrong no hides open machines.
     left_open = "fix-by-setting" in {form["shape"]["id"], *(r["shape"] for r in (claims or {}).get("readings", []) if r["reader"] in ("a", "b"))}
     closed_from = tuple(dict.fromkeys(c["versions"]["from"] for c in (claims or {}).get("claims", []) if c["kind"] == "default" and c["versions"] and upstream.is_project_version(c["versions"]["from"])))
-    return Knowledge(since=since, fixed=fixed, left_open=left_open, closed_from=closed_from if left_open else (), program=slots.get("program"), carriers=tuple((m, tuple(n)) for m, n in carriers.items()))
+    return Knowledge(cve=form["cve"], since=since, fixed=fixed, left_open=left_open, closed_from=closed_from if left_open else (), program=slots.get("program"), carriers=tuple((m, tuple(n)) for m, n in carriers.items()))
 
 
 def run_documents(form: dict[str, Any], rows: list[dict[str, Any]], claims: dict[str, Any] | None, scanner: Scanner, where: contracts.ForgeDir, options: Options) -> dict[str, Any]:
