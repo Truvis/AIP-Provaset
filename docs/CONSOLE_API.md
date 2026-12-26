@@ -2258,19 +2258,18 @@ What was done for it, and has to stay:
 - **The filters beside a list ask for numbers alone** (`GroupQuery.Numbers`): no machines, no names, nothing about what is late.
 - **An answer about groups is kept until something is written**, half a minute at most (`store/groups_kept.go`, 25 MB in all). A filter that differs in anything has an answer of its own, and a transaction that writes always asks.
 
-**The pages themselves**, with every query and the HTML (`PROVASET_PAGE_TIMING_ONLY=pages`), the same file and a load of 14 to 24 from other programs. "Before" is the state when the last pages were built. "First" is the page right after something was written, "again" every other time. Processor time in milliseconds:
+**The pages themselves**, with every query and the HTML (`PROVASET_PAGE_TIMING_ONLY=pages`), the same file, measured twice with a load of 14 to 24 and of 6 to 20 from other programs. "Before" is the state when the last pages were built. "First" is the page right after something was written, "again" every other time. Processor time in milliseconds:
 
 | Page | Before | First | Again | Page | Before | First | Again |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Findings by owner | **608** | **412** | 214 | Start: management | 291 | **361** | 171 |
-| Findings by attacks | **687** | **391** | 196 | Start: programme | 288 | **353** | 183 |
-| Findings by due date | **602** | **396** | 189 | Start: security | 220 | 273 | 189 |
-| Findings by scan | **755** | **460** | 128 | Start: my work, audit | 179, 175 | 255, 261 | 144, 159 |
-| Findings by product | **468** | 216 | 59 | One CVE | | 173 | 99 |
-| Quality of the detections | **503** | 121 | 29 | Fixes, one update | 195, 144 | 271, 180 | 191, 142 |
-| Findings by tag | | about 420 | 150 | A machine, its findings | 112, 87 | 192, 148 | 144, 107 |
+| Findings by owner (the usual one) | **608** | **412 to 502** | 214 to 225 | Start: management | 291 | **307 to 361** | 171 to 200 |
+| Findings by attacks | **687** | **391 to 410** | 184 to 196 | Start: programme | 288 | **326 to 353** | 183 to 237 |
+| Findings by due date | **602** | **364 to 396** | 189 to 208 | Start: security | 220 | 273 to **302** | 189 to 192 |
+| Findings by scan | **755** | **460 to 512** | 128 to 172 | Start: my work, audit | 179, 175 | 255, 261 | 144, 159 |
+| Findings by product | **468** | 216 | 59 | Fixes | 195 | 271 to **308** | 191 to 209 |
+| Quality of the detections | **503** | 121 | 29 | One update, one CVE | 144 | 180, 173 | 142, 99 |
 
-"First" has about 40 ms for things that every page counts anew after a write, such as the numbers in the navigation, and "before" was measured without a write in between. All other pages of the console are under 230 ms, most of them under 60. **So N16 holds for each page that is opened again, and not for the first look at five of the grouped lists and two of the start pages after a write.** While a scan writes, every look is a first one. On four free cores all of them are quicker: measure there before the release.
+"First" has about 40 ms for things that every page counts anew after a write, such as the numbers in the navigation, and "before" was measured without a write in between. All other pages of the console are under 280 ms, most of them under 60. **So N16 holds for each page that is opened again, and not for the first look after a write at the findings in groups, at three of the start pages and, just, at the updates.** While a scan writes, every look is a first one. Measure on a machine that does nothing else before the release.
 
 ### 12.12 The report builder and the basket
 
