@@ -67,6 +67,7 @@ Types that cross a package border live in `core`, one file per area. Each area f
 | `Discoveries` | `discover` | Built: `discover.New`. Worker: runs queued discoveries, one at a time |
 | `Notifier`, `Destinations` | `notify` | Built: `notify.New` makes both. Worker: sends deliveries |
 | `Worker` | every package with a loop | Added to `parts.workers` in `wire.go` |
+| `InUse` | `core` | Built: `NewInUseService`. The engine writes with `SaveUse` and `SaveContents` after each good scan |
 | Pages and JSON API | `web` | Section 6 |
 
 Services that live in `core` take `core.Store`, not `*store.Store`. Put them in files named `svc_<area>.go`.
@@ -158,6 +159,11 @@ The design needs facts that the first interfaces did not have. They are in `core
 | `Reports.Destinations` | `report` | The names of the destinations that a plan can send to, for operators. They may choose one and may not read its address |
 | `Report.Step`, `Outline`, `ReportData.Outline` | `report` | The step of a report in the making, from 1 to 4 (`core.ReportSteps`). The outline is stored with the report when it is finished (column `outline_json`) |
 | `ReportDefinition.WithAccepted`, `UpdateOrder`, `Brand.Default` | `report` | Findings with an accepted risk in the lists, the order of the updates, and the brand that is taken when nothing else is chosen. Only one brand is the default |
+
+| `InUse.ToFix`, `CountToFix`, `FixGroup.InUse` | `core` | The things to fix, for one machine or for all, in the order of SPEC 5.5. `core.UseOfFindings` and `core.SortToDo` are the rules, and the store counts the same in SQL. `Programs`, `Reach` and `Restart` are there for one machine only. The filter is that of the findings |
+| `InUse.Contents`, `ExportContents` | `core` | What ran and what was installed at the last good scan (`model.Inventory` of the report). `Measured` is false before the first scan with this version and for a web address: show nothing then |
+| `InUse.Changes` | `core` | What a scan saw otherwise than the one before (`core.CompareContents`), the last `core.MaxContentsScans` scans with a change. What one of the two could not see is no change |
+| `Finding.InUse`, `FindingFilter.Use` | store | The answer of the last scan that looked. Nil before it. It is kept beside the result and is no event in the history: a part that was loaded makes no other finding |
 
 `Finding.InstalledVersion` of a finding that closes keeps the version that was exposed. The version that the closing scan read is in `After.InstalledVersion` of its last event, and the page shows both.
 
@@ -1224,6 +1230,8 @@ err = store.Backup(ctx, path, dest)                    // while the console runs
 - **Shown verdict, priority, known exploited, reviewed and the kind of exception are also one number**, `facet` (`store/facets.go`). The tables check it against the columns. The order of the verdicts is part of it, and the order of `core.Causes()` is part of `finding_spans.begins`: a new cause goes to the end, a new verdict needs a migration.
 - Groups and counts of open findings use smaller indexes in the order of the group. A look at `EXPLAIN QUERY PLAN` shows `COVERING INDEX` and no `TEMP B-TREE` for the inner query when that works.
 - **No page may read all open findings.** Seven tables have the numbers of the open ones: `open_by_machine`, `open_by_fix`, `open_by_detection`, `open_by_machine_fix`, `open_fix_versions`, `open_fix_detections` and `open_by_package`. `openNumbers` in `store/numbers.go` finds the smallest that can answer a filter and corrects it for the two things that are in none of them: exceptions that ran out a moment ago, and findings with an owner of their own. The list of updates, the groups, the counts and the total come from there. A list by urgency or priority asks them first which keys there are, and then reads the first rows of each from the index (`quickList`).
+- **Three more are about use**: `open_use` (machine, update, state), `open_use_by_fix` and `open_use_flaws` (how many different flaws). `findings.use` is the place of the state in `model.UseStates`, so the smallest number of a flaw on several machines is its most urgent one. `SaveUse` writes only what is different.
+- `machine_contents` has what the last good scan saw of a machine, packed. A scan that sees the same writes only its time. `machine_contents_changes` has the differences.
 - **A write of many findings goes past the triggers.** `writeFindings` sets the row `findings_bulk`, writes with one JSON argument per statement, and adds up the numbers itself. The triggers do nothing meanwhile. The tests compare all tables of numbers with a count after every test.
 - **Four more hold numbers of closed findings and spans**: `closed_in_all`, `closed_by_machine`, `closed_by_detection` and `span_days`. Triggers on `findings` and `finding_spans` keep them, in the same transaction, and nothing else writes them. They can be computed again from the rows at any time. `newStore` in the tests compares them with a count at the end of every test. A trend of some machines and a filter for anything but state, verdict, priority, flags and machines do not use them.
 - **The driver parses a statement every time**, also a prepared one, and its cost per value grows with their number. Write many rows with `rows` in `query.go`, or with one JSON argument and `json_each`.
@@ -1443,7 +1451,7 @@ err = tx.MarkScanned(ctx, m.ID, core.ScanMark{At: now, ScanID: scan.ID, Error: r
 | `collect.OpenOptions.Dial` | `Dialer.DialContext` |
 | `scan.Options.OnStep` | The step of a machine on the page of a running scan |
 | `scan.Options.Earlier`, `scan.Result.Gone` | The findings of version data that the console has of a machine. For each that the rows no longer hit, `OnResult` gets the reason: fixed, not looked at this time, or no longer in the feed |
-| `scan.Options.OnFacts` | The facts of a machine before they are matched, for its installed packages |
+| `scan.Options.OnFacts` | The facts of a machine after they were matched, for its installed packages. The report has what runs and the things to fix |
 | `scan.Unread` | Which of the facts that an access check could not read a scan would ask for too, and which detections have no full answer because of one. An access check asks for every fact that the content knows, a scan only for those that matter on the machine. Without the difference, the first check after a scan would report facts as lost that nobody ever read |
 
 On a web address, a detection whose probe read a version outside the affected range comes back as a `Finding` with verdict `not_affected` and basis `remote_banner`. It resolves the finding with the reason "banner changed". A server that shows no version comes back without a `Finding`: the finding is then marked "not checked in the last scan" and stays open.

@@ -216,6 +216,9 @@ Rules:
 - **Windows** (docs/PLATFORMS.md 2.3) has more fields in `os` (`build`, `installation`, `edition`, `arch`) and five groups of its own: `winupdate` (`kb`, `restart_due`, `last_boot`, and the builds `started_build`, `kernel_file`, `lcu_version` and `newest_rollup`, which can carry the build line of an older release), `winreg`, `winsvc`, `winrole` and `secureboot`. The names in `winreg`, `winsvc` and `winrole` are closed lists in `internal/model/windows.go`, never a path. They come from a recorded document. No detection can ask for them yet: they are not in the catalogue above and have no CEL variable.
 - **`device`** is what a firewall, a hypervisor or another appliance says about itself: `kind`, `vendor`, `system`, `version`, `build`, `model`, `hotfixes`, `read` (`snmp`, `api`, `ssh`, `announce`, `document`) and `approved`. `system` is the `distro` of its rows file, and `os` says the same with `family` `device`, `id` the system and `version_id` the version in the form that the scheme of the file reads. `hotfixes` is left out when nobody looked, and empty when somebody did and there is none. `approved` says that a person approved the identity of the device: its certificate, its SSH host key, its SNMP engine. A serial number stands nowhere. The ways in are the table of package `internal/device`.
 - **`parts`** lists programs and libraries that no package manager installed. Each has a `kind` (`program`, `windows-program`, `maven`, `pypi`, `npm`, `composer`), the `name` that rows use, a `version` or in `why` the reason that there is none, the `place`, how it was `found`, and where it is known `instance` (the branch or the installation, as the rows name it), `open` (a running process has the file open), `package` (the package that the file belongs to: then the rows of the distribution decide, and the part is not looked at) and `patches`. A kind that nobody looked for is not named in the list, and what could not be looked at is `parts.<kind>` or `parts.<kind>.<name>` in `unknown`. The readers are the table in `internal/collect/parts.go`. They are asked only about kinds and names that the loaded rows speak about. On Linux `internal/collect/programs.go` reads the programs of the closed table in `programtable.go`, and `libraries.go` the libraries. Both follow processes, units, usual directories and the web server, and search nothing else. A name of a jar without its group gets it from a closed list (`mavenGroups`). They run `ps`, `stat`, `find`, `head`, `tail`, `readlink`, `dpkg-query -S`, `rpm -qf` and `apk info -W`, and no program that they find. Each command of a live target runs behind `timeout` where the target has that, so that it ends there too when the scanner stops waiting.
+- **`running`** is what runs on a live target when the scan looks: `programs` with `name`, `with` (the interpreter), `package`, `version`, `place` (the file of a program that no package brought), `account`, `processes`, `since`, `unit`, `starts` (it does not run and starts on its own), `ports` and `old` (it runs from before an update), then `packages` with how each installed package is used, `ports` of which nobody knows the program, `interpreters`, `complete` and `not_known`. It is read after every verdict stands, in one look of at most 90 seconds and a third of the time that is left: some fifteen commands, whatever the number of processes. No command line, no argument and no variable is read into it, and the directory of a person is written as `~`.
+- **`kernel_parts`** is what a target says about the parts of the kernel that runs: `release`, `of_host` (in a container it is the kernel of the machine around it), `loaded`, the numbers `built_in`, `on_disk` and `blocked`, `loading_off`, `tree` and `proven` (section 7.3), `not_known`. The sources are `/proc/modules`, `/proc/sys/kernel/modules_disabled`, `modules.builtin` and the first column of `modules.dep` below `/lib/modules`, `/boot/config-<release>` and `modprobe.d`. They are read only when the kernel has open flaws.
+- No detection can ask for `running` or `kernel_parts`, no verdict rests on them, and what is missing in them is no entry in `unknown`.
 - Expressions are type-checked against this catalogue at lint time. The CEL environment has no I/O and an enforced cost limit, and the conditions of one detection get at most 10 seconds on one target. Extra helpers: `listening(proto, port)`, `nginx_has(name)`, `kmod_usable(name)`, `setting(list, default)`, `setting_on(list, default)`, `vercmp(scheme, a, b)` returning -1, 0 or 1, and the three helpers of `instances`.
 
 ## 5. Verdicts
@@ -351,6 +354,37 @@ A rows file of version 1.3 (section 7.1) is about Windows, a system, programs or
 - A program whose version is not known, or that belongs to no branch in the file, stands in `row_data.not_checked`, and so does a kind that could not be looked at.
 - **Without support.** A release whose last day is over gives `PLATFORM-EOL`. A model gives `MODEL-EOL` and a program `PROGRAM-EOL-<id>`, both with basis `retired`, from the table `retired` (section 7.2). These findings name no flaw. When the entry has attacked flaws, a note says how many times CISA's list names the thing and that nobody checked which of them are open here.
 
+### 5.4 What is in use
+
+Each finding about something installed has `in_use`: what the machine does with the thing that the flaw is in, at the moment of the scan. It has `state`, `how` somebody knows, and `part`: the part of the kernel or the program.
+
+| State | Meaning | Counts now |
+| --- | --- | --- |
+| `in_use` | A part of the kernel is loaded or built in. A program or library of the package runs, a service of it starts on its own, systemd listens in its place, or every account can start it with the rights of another one | yes |
+| `not_known` | Nobody could look, or what was read does not fit together | yes |
+| `on_disk` | It is there, and it is not loaded or does not run at the moment | when attackers use the flaw |
+| `blocked` | It is on the disk, and `modprobe` is told not to load it, or the kernel loads nothing more until its next start | no |
+| `not_installed` | This kernel was built with the part, and the package that brings it is not installed | no |
+| `not_built` | This build of the kernel does not have the part or the file | no |
+
+- **None of these says "not affected".** A part that lies on the disk can be loaded later, also by an ordinary account or by a device that somebody plugs in. So the verdict, the priority, the counts and the number of what an update has to end are the same with and without this section. It changes the order and the words.
+- **What nobody knows counts like something in use.** That is so on a file system (`rootfs:`), for a kernel of which no build rules are known, for a flaw whose files nobody names, for a program that the account may not look into, and for a package whose files an interpreter can read unseen.
+- **`not_built` needs proof for exactly this build**: its own settings (`/boot/config-<release>` of the installed package of the same version), a tree that is `proven` for the distribution and its release (section 7.3), and a rule without a condition that nobody could read. For a part that is a file of its own, no list of the machine may have it either. Without one of these the answer is `on_disk` or `not_known`.
+- A flaw of the kernel is looked up by the source files that the record of the CVE names. In several parts the most urgent answer counts. A header belongs to the parts whose sources take it in, and one that more than 60 parts take in belongs to nobody: `not_known`.
+- For a package the answer is that of all packages built from its source. The packages are found by the files that processes have mapped or run. `not_running` needs `complete`: the account could look into every program.
+- In a container the kernel is that of the machine around it. The scan says so and lists no flaw of it.
+- A flaw of a device or of Windows itself is in something that runs. Of the programs of such a system nobody knows.
+
+### 5.5 Things to fix
+
+`to_fix` of a target is what somebody does about its findings, one entry for each update, setting or restart, and one for each package without a repair. `kind` is `update`, `restart` (the repaired kernel is installed and waits), `setting` (a detection names a setting that ends the flaw), `subscription`, `newer_branch`, `release`, `other`, or `none`: no update yet from the maker. A finding that nobody can decide (`version_unknown`) is in no entry, because there is nothing to do for it, and one that needs the updates of two packages is in both.
+
+- `flaws` is the number of flaws that the entry ends, `use` how many are in each state, `attacked` and `attacked_use` the same for those used in attacks, `attacked_ids` names at most 20 of them. `first` are the five to look at first.
+- **A flaw counts now** when it is `in_use` or `not_known`, or when attackers use it and the part lies `on_disk`. An account can have a part loaded, and that is how such flaws are used.
+- **`severity` is the highest one among the flaws that count now**, and among all when none does. `highest` is the highest one of all. A flaw that is attacked and that nobody has rated is `critical`. `in_use_now` says whether one counts now.
+- **The order**: what is only possible stands last. Then entries with something that counts now, before all others. Among them those with an attacked flaw that counts, then by `severity`, then what can be done before what waits for the maker, then by the number that counts now, then by the number of flaws.
+- `programs` use the package now, and `reach` is from where the widest of them can be reached: `all_addresses`, `some_addresses`, `this_machine`, `no_port` or `not_known`. No firewall is looked at. `restart` says what has to start again after the update: the `machine` or the `programs`.
+
 ## 6. Probes (remote, unauthenticated)
 
 Optional `probes` array. Version 0.1 supports HTTP fingerprints only, and a match looks at one response header. The body is never matched:
@@ -401,6 +435,7 @@ TLS certificates are verified. `provaset scan --probe-insecure-tls` switches tha
 | 1.2 | `withdrawn` | 0.3.0 |
 | 1.3 | bundles of kind `intel` and `attacks`, for the console | 0.5.0 |
 | 1.4 | rows files of version 1.3, the table `retired`, and `attacked` in `platforms` | 0.5.0 |
+| 1.5 | a bundle of kind `kernel` | 0.5.0 |
 
 Every older index still loads. This engine passes over the kinds of version 1.3: the report names such a file as one that this engine does not read, and everything beside it counts.
 
@@ -548,6 +583,23 @@ A bundle is a file of facts from one public feed, made by code and without a mod
 
 `platforms` says when a release stops getting fixes: `distro` and `release` as in a rows bundle, `end_of_support` as the last day on which the distribution publishes security fixes for everybody without a contract, and the `url` that says so. Releases that are still supported are listed with their future date. After that day a host of the release gets the finding `PLATFORM-EOL` (section 5.1).
 
+### 7.3 The parts of the kernel
+
+`kernel.jsonl.gz` says in which part of the kernel each flaw is. There is one for all distributions, 0.3 MB packed, and `python -m provaforge.kernelparts` makes it. It obeys the rules of section 7.1 for size, digest, time and the last good copy. A line that is not valid makes the whole file a bad one, because its lines point at each other. Without the file every flaw of a kernel is `not_known`.
+
+```jsonl
+{"kind": "kernel", "schema_version": "1.0", "feed": "kernel-cna", "feed_time": "2026-12-24T14:49:13Z", "url": "https://www.cve.org/CVERecord?id={id}", "licence": "CVE Terms of Use", "trees": [{"name": "6.12", "version": "6.12.123", "checked": [{"distro": "debian", "release": "13", "build": "6.12.117-1", "parts": 4230, "named": 4226, "denied": 0}]}, {"name": "6.18", "version": "6.18.14", "checked": []}], "rules": 2}
+{"needs": ["NET", "NETFILTER", "NF_TABLES"], "part": "nf_tables"}
+{"needs": ["DRM_AMD"], "part": "amdgpu", "piece": ["DEBUG_FS"], "unsure": true}
+{"ids": ["2099-0001", "2099-0002"], "rules": [0]}
+{"ids": ["2099-0003"], "rules": [1], "else": [{"rules": [0], "trees": [1]}]}
+```
+
+- A **tree** is a series of the sources: one of kernel.org, or `el8`, `el9`, `el10` for Red Hat and those who build from it. The scanner takes the tree of the series of the kernel that runs, else the nearest one, which is then not `proven`.
+- A **rule** is one way in which a source file gets into a kernel. `part` is the module, left out when the file is in the kernel itself. `needs` are the settings (without `CONFIG_`) without which the part does not exist, `piece` those without which the part does not have the file. `unsure` marks a condition of the build rules that nobody could read. Such a rule never says that something is not there.
+- A **place** lists flaws and the numbers of their rules, `else` other numbers for some trees. No rule at all means that the files never become a part of a kernel. A flaw without a line is one of which nobody knows the place.
+- `checked` are real builds that a tree was held against: how many parts the build has, how many of them the rules `named`, and how many they `denied`, which are parts that are there although the rules and the settings of the build say no. Only a check that passed stands here: at least 200 parts, 97 of 100 named, and at most 5 of 1,000 denied. A tree is `proven` for the distributions and releases in this list.
+
 ## 8. Scanner CLI
 
 ```
@@ -582,7 +634,7 @@ From one target the scanner reads `os` and `pkg` first, then the products that a
 | 2 | Usage or runtime error. `scan`: no exposed or potential finding, and at least one target could not be scanned. `content status`: no active set |
 | 3 | Content verification failure |
 
-`--format table` shows findings from version rows grouped by the update that ends them, one line per source package with the one version that ends them all (both versions when they cannot be compared). Where the installed branch gets no repairs any more, the line names the newer branch. Groups with an attacked flaw stand first, then those without a severity, and what is only possible has a group of its own. There are separate groups for fixes that need a subscription and for packages without a fix. CVEs that nobody can decide stand below them by package, with the reason. `--all` lists every CVE under its update. The JSON report always has every finding.
+`--format table` begins each target with the things to fix (section 5.5), not with the numbers of CVEs: one line for each with what to install, the severity, how many flaws it ends, how many of them are in use, whether attackers use one, and which programs use it. For a report of before version 1.4 it shows findings from version rows grouped by the update that ends them, one line per source package with the one version that ends them all (both versions when they cannot be compared). Where the installed branch gets no repairs any more, the line names the newer branch. Groups with an attacked flaw stand first, then those without a severity, and what is only possible has a group of its own. There are separate groups for fixes that need a subscription and for packages without a fix. CVEs that nobody can decide stand below them by package, with the reason. `--all` lists every CVE under its update. The JSON report always has every finding.
 
 `provaset content status` prints the active set and the last known good set as JSON and exits 0 when a set is active. `provaset run` exits 0 when it is stopped by SIGINT or SIGTERM and 2 when it cannot start.
 
@@ -598,7 +650,7 @@ Validated by `schema/report.schema.json`: scanner version, content version and a
 
 `reviewed` is true when the detection's `provenance.reviewed_by` names somebody. The table marks every other finding with `NO` in its REVIEWED column and says at the top how many there are. Findings from version rows are counted apart, with who approved the batch.
 
-Schema version 1.1 of the report added: `kind`, `review`, `exploited` and `affected` (each with the `ecosystem` that says how its versions compare) to findings, `content.bundles` (every bundle with feed, age, licence, status and skipped lines), and `row_data`, `containers` and `incomplete` to targets. `counts` covers the detections, the CVEs that version rows decided and the finding about the release, and one CVE counts once. Reports of version 1.0 stay valid and readable. `aliases` of a finding lists the other CVEs that its detection answers for.
+Schema version 1.1 of the report added: `kind`, `review`, `exploited` and `affected` (each with the `ecosystem` that says how its versions compare) to findings, `content.bundles` (every bundle with feed, age, licence, status and skipped lines), and `row_data`, `containers` and `incomplete` to targets. `counts` covers the detections, the CVEs that version rows decided and the finding about the release, and one CVE counts once. Reports of version 1.0 stay valid and readable. Version 1.4 added `in_use` to findings (section 5.4), and `to_fix` (section 5.5) and `inventory` to targets. `inventory` is the list for the page of a machine: `programs`, `ports`, `kernel`, and every installed package with version, architecture, source, maker (as the package says it, so not for Debian, Ubuntu and Alpine) and how it is used. `aliases` of a finding lists the other CVEs that its detection answers for.
 
 ### 8.3 `provaset run`
 

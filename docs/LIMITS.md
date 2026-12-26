@@ -327,6 +327,22 @@ Firewalls, gateways, switches, storage systems, VMware and other appliances. `do
 - **The console says less than the report.** The page of a machine has one sentence, "The version data covers this system only in part" or the number of what could not be compared. Which directory was closed and of which programs only some flaws are known stands in the report of `provaset scan` and in the API (`version_check.reasons` of a machine).
 - **The name of a program is a word for the scanner** (`mssql-2019`, `confluence-data-center`), and only some places of a report write the name that its maker uses.
 
+### 7.4e What "in use" cannot tell
+
+`docs/SPEC.md` section 5.4 has the rules. The answer is that of the moment of the scan, and it orders the work. It never says that a machine does not have a flaw.
+
+- **Not in use now is not never.** A part of the kernel is loaded when somebody opens a socket of its kind, mounts a file system or plugs in a device. A program can be started by a person, by cron, by D-Bus or by another program a minute after the scan. A service that systemd starts on its own or on a connection is found, and the other three are not.
+- **A flaw in several files counts in its most urgent part.** The records of the kernel name the files of the repair. A repair that touches a header or a common file as well can so show a flaw as in use although only a driver has it. The other way round is possible too: when the repair is in another file than the flaw.
+- **A flaw in a loaded part need not be reachable.** Whether the part has the hardware, the setting or the caller that the flaw needs is not looked at.
+- **About 1 in 100 flaws of the kernel has files that belong to no part**, or that nobody knows. They are "not known".
+- **Proven are the kernels of Debian 11 to 13, Ubuntu 22.04 to 26.04 and Red Hat 8 to 10 with those who build from it.** For SUSE, Amazon Linux, Azure Linux, Raspberry Pi and a kernel that somebody built the nearest tree is used, and nothing is called "not in this build". The rules of Red Hat were checked with the packages of Rocky Linux. Alpine has no rows about its kernel, so there is nothing to order there.
+- **Live patches are not looked at.** The kernel says which are loaded, and a flaw that one of them ends is judged in section 5.1, not here.
+- **What an interpreter reads is not seen.** A process with Python, Perl, Ruby, PHP, Node or Java reads the files of its libraries and closes them. Packages with such files are "not known" while a program of that language runs.
+- **Without rights to look into the processes of others almost everything is "not known".** An account without root sees the names of all processes and the files of its own ones. The same is so inside of a container without the right to trace (`CAP_SYS_PTRACE`), and for `docker:` targets, where the engine grants it to nobody. "Not known" counts like "in use", so nothing is put behind by mistake.
+- **From where a port can be reached is read from the addresses that a program listens on.** No firewall, no router and no rule of a cloud is looked at.
+- **Files that something uses for a moment** (a command in a pipe, a script that ends in a second) are not there when the scan looks.
+- **The list of programs has at most 500 entries**, and at most 4,000 different files are looked up. More is said in `not_known`.
+
 ### 7.5 What version rows from feeds cannot tell
 
 - **An update that brings a repair switched off counts as the repair.** The feeds name the version, and nobody reads the setting. Known case: Postfix and CVE-2023-51764 (SMTP smuggling) on Debian 12. The fixed version has `smtpd_forbid_bare_newline`, and before Postfix 3.9 it is off by default (<https://www.postfix.org/smtp-smuggling.html>). A server with all updates is still open to the attack until somebody sets it, and the report says nothing about it. Look at a mail server by hand: `postconf smtpd_forbid_bare_newline`. A detection that reads the setting is planned.

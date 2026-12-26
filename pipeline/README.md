@@ -448,6 +448,24 @@ provaforge bundle --out dist/bundles --content dist/content --downloads work/fee
 
 `content/retired.json`, when it is there, names models and programs that get no security fixes any more. It goes into the index like `platforms.json` (`docs/SPEC.md` section 7.2).
 
+## Parts of the kernel
+
+`python -m provaforge.kernelparts DIRECTORY --work WORK` writes `kernel.jsonl.gz`: in which part of the kernel each flaw is (`docs/SPEC.md` section 7.3). `provaforge bundle --prepared DIRECTORY` takes it into the content. It says nothing about which machine has a flaw. It puts the flaws of a kernel in an order.
+
+| Source | What is read | Kept |
+| --- | --- | --- |
+| Records of the kernel's own CVE team, `git.kernel.org/pub/scm/linux/security/vulns.git` | the archive of one commit, only when there is a new one | the names of the files in each record, 1 MB |
+| Sources of 19 series of the kernel, `cdn.kernel.org` | the newest archive of each, 90 to 160 MB, as a stream | the build rules and which file takes in which, 2 to 3 MB each |
+| `kernel-devel` of Rocky Linux 8, 9 and 10 | the package, 20 to 25 MB | the build rules of Red Hat |
+| Kernel packages of Debian 11 to 13, Ubuntu 22.04 to 26.04 and Rocky Linux 8 to 10 | settings and names of the parts | the result of the check |
+
+- The build rules are read as text and never run. What a reader cannot decide, such as a condition that a program computes, is marked `unsure`, and the scanner never says "not in this build" because of it.
+- Each tree is held against real builds: with the settings of the build the rules have to name at least 97 of 100 of its parts, and to deny at most 5 of 1,000 that are there. A build that does not pass is named in the log and left out. Then nothing is called "not in this build" for that distribution.
+- The first run reads some 2.5 GB from kernel.org, one file after the other with a pause, and takes about half an hour. A later one takes one minute when only the records are new. `--offline` reads what is there, `--only TREE` one tree.
+- A new series of the kernel needs a line in `TREES` in `provaforge/kernelparts/builds.py`. Until then its kernels use the nearest tree without proof.
+
+`provaforge/data/kernel/kernel.jsonl.gz` is the last file that was made. `provaforge bundle --with-kernel-parts` takes it when no directory has a newer one, so a machine that makes its version data itself does not read the sources. Make it again for each release, and copy it there. An index with the file has version 1.5 and needs engine 0.5.0.
+
 ## Rows about programs and libraries that no distribution packages
 
 `python -m provaforge.programs rows ARCHIVE DIRECTORY --feed-time TIME` writes one file about 68 programs and one each for libraries of Maven, npm, PyPI and Composer. Two tables in `provaforge/programs` say what goes in:

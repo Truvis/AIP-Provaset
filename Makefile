@@ -266,7 +266,7 @@ content-release: build
 # and the report has something to look at first, for example a feed that failed.
 content-bundle:
 	@mkdir -p $(DEV_CONTENT); if [ ! -f $(DEV_CONTENT)/platforms.json ]; then cp content/platforms.json $(DEV_CONTENT)/platforms.json; fi
-	$(PROVAFORGE) bundle --out "$(BUNDLES)" --content $(DEV_CONTENT) --downloads "$(FEEDS_DIR)" $(BUNDLE_ARGS)
+	$(PROVAFORGE) bundle --out "$(BUNDLES)" --content $(DEV_CONTENT) --downloads "$(FEEDS_DIR)" --with-kernel-parts $(BUNDLE_ARGS)
 
 ## content-lists: make the lists of public facts and their report in LISTS (needs the network)
 # End of support, attacked flaws, public code, updates of Windows, libraries,
