@@ -310,7 +310,7 @@ func TestRolesOfSection5(t *testing.T) {
 		}
 		// A viewer reads. What is a viewer's own: filters, views and pins, the page
 		// "For me", what they watch, the look of the pages, and a question.
-		if changes && access == "viewer" && !begins(page, "/filters", "/views", "/for-me", "/watches", "/account/appearance") && page != "/requests" && (page != "/appearance" || r.Method != patch) {
+		if changes && access == "viewer" && !begins(page, "/filters", "/views", "/for-me", "/watches", "/account/appearance", "/activity/save-view") && page != "/requests" && (page != "/appearance" || r.Method != patch) {
 			t.Errorf("%s changes something and needs only viewer", r.name())
 		}
 		// Only admin: credentials, users, tokens, changed host keys, mail and

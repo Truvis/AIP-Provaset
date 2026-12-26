@@ -2,30 +2,26 @@ package web
 
 // taskRoutes are the pages of the work: tasks, what waits for the reader,
 // watches, comments and questions. Services: Tasks, Comments, ForMe, Requests.
-//
-// A page that is not built yet says Coming. It answers "not built yet" after the
-// checks of every other page, and no link of the frame leads to it. Whoever
-// builds it writes the handler in the place of Coming.
 func (s *Server) taskRoutes() []Route {
 	return []Route{
-		{Method: get, Pattern: "/tasks", Access: viewer, Coming: true}, // ?as=board
-		{Method: post, Pattern: "/tasks", Access: operator, Coming: true},
-		{Method: get, Pattern: "/tasks/new", Access: operator, Coming: true},
-		{Method: get, Pattern: "/tasks/{id}", Access: viewer, Coming: true},
-		{Method: post, Pattern: "/tasks/{id}", Access: contributor, Coming: true}, // state, assignee, date, ticket
-		{Method: post, Pattern: "/tasks/{id}/machines", Access: operator, Coming: true},
-		{Method: post, Pattern: "/tasks/{id}/check", Access: contributor, Coming: true},
+		{Method: get, Pattern: "/tasks", Access: viewer, Handler: s.taskList}, // ?as=board
+		{Method: post, Pattern: "/tasks", Access: operator, Handler: s.taskMake},
+		{Method: get, Pattern: "/tasks/new", Access: operator, Handler: s.taskNew},
+		{Method: get, Pattern: "/tasks/{id}", Access: viewer, Handler: s.taskShow},
+		{Method: post, Pattern: "/tasks/{id}", Access: contributor, Handler: s.taskChange}, // state, assignee, date, ticket
+		{Method: post, Pattern: "/tasks/{id}/machines", Access: operator, Handler: s.taskGrow},
+		{Method: post, Pattern: "/tasks/{id}/check", Access: contributor, Handler: s.taskCheck},
 		{Method: get, Pattern: "/tasks/calendar", Access: viewer, Handler: s.taskCalendar},
 
-		{Method: get, Pattern: "/for-me", Access: viewer, Coming: true},
-		{Method: post, Pattern: "/for-me/read", Access: viewer, Coming: true},
-		{Method: post, Pattern: "/watches", Access: viewer, Coming: true},
+		{Method: get, Pattern: "/for-me", Access: viewer, Handler: s.forMeShow},
+		{Method: post, Pattern: "/for-me/read", Access: viewer, Handler: s.forMeRead},
+		{Method: post, Pattern: "/watches", Access: viewer, Handler: s.watchChange},
 
-		{Method: post, Pattern: "/comments", Access: contributor, Coming: true},
-		{Method: post, Pattern: "/comments/{id}", Access: contributor, Coming: true},
-		{Method: post, Pattern: "/comments/{id}/remove", Access: admin, Coming: true},
-		{Method: post, Pattern: "/requests", Access: viewer, Coming: true},
-		{Method: post, Pattern: "/requests/{id}", Access: contributor, Coming: true},
-		{Method: post, Pattern: "/owners", Access: operator, Coming: true},
+		{Method: post, Pattern: "/comments", Access: contributor, Handler: s.commentAdd},
+		{Method: post, Pattern: "/comments/{id}", Access: contributor, Handler: s.commentEdit},
+		{Method: post, Pattern: "/comments/{id}/remove", Access: admin, Handler: s.commentRemove},
+		{Method: post, Pattern: "/requests", Access: viewer, Handler: s.askSend},
+		{Method: post, Pattern: "/requests/{id}", Access: contributor, Handler: s.askAnswer},
+		{Method: post, Pattern: "/owners", Access: operator, Handler: s.ownerName},
 	}
 }

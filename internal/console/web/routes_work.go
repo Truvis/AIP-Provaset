@@ -33,6 +33,7 @@ var (
 		"owner: an owner of machines",
 		"days: the length of the period, 1 to 92. The usual one is 14",
 		"to: the end of the period, a day or a time. Without it now",
+		"q: a part of what stands in the entry, or of the name of a machine",
 	}
 	linkParameters = []string{
 		"target_kind: cve, product, technique or tag",
@@ -102,6 +103,8 @@ func (s *Server) workRoutes() []Route {
 
 		{Method: get, Pattern: "/api/v1/activity", Access: viewer, Handler: s.answer(s.apiActivity),
 			Doc: Doc{Summary: "What happened, as events that a person would tell. A scan that opens 1,200 findings is one entry", Query: parameters(activityParameters, pageParameters), Answer: core.ActivityPage{}}},
+		{Method: get, Pattern: "/api/v1/activity/groups", Access: viewer, Handler: s.answer(s.apiActivityGroups),
+			Doc: Doc{Summary: "The same entries by machine, scan, person or kind, each group with its last five. loose are those that belong to no group", Query: parameters([]string{"group: machine, scan, person or kind"}, activityParameters, pageParameters), Answer: core.ActivityGroups{}}},
 		{Method: get, Pattern: "/api/v1/activity/export", Access: viewer, Handler: s.activityExport,
 			Doc: Doc{Summary: "The same as a file", Query: parameters([]string{"format: csv, xlsx or json"}, activityParameters), File: "text/csv"}},
 

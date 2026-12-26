@@ -1,0 +1,9 @@
+/* The picture above the time line has 14 squares in the design. These are for the other periods of the filter: 7 days, and up to 30. */
+.heat.w7 .hr { grid-template-columns: 108px repeat(7, minmax(0, 1fr)); } .heat.w30 .hr { grid-template-columns: 108px repeat(30, minmax(0, 1fr)); gap: 2px; }
+@media (max-width: 767px) { .heat.w7 .hr { grid-template-columns: 74px repeat(7, minmax(0, 1fr)); } .heat.w30 .hr { grid-template-columns: 74px repeat(30, minmax(0, 1fr)); gap: 1px; } .heat.w30 .hh > span + span { visibility: hidden; } }
+
+/* What stands below a group of events, beside each other. */
+.grp.lg .in-f { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+
+/* A word below the state of a task. */
+.stack td small.late { display: block; }

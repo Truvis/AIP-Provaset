@@ -31,6 +31,7 @@ PATCH  /api/v1/teams/{id}                            admin
 DELETE /api/v1/teams/{id}                            admin
 GET    /api/v1/assignees                             viewer
 GET    /api/v1/activity                              viewer
+GET    /api/v1/activity/groups                       viewer
 GET    /api/v1/activity/export                       viewer
 GET    /api/v1/views                                 viewer
 POST   /api/v1/views                                 viewer

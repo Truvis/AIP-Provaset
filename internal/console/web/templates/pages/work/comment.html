@@ -1,0 +1,4 @@
+{{define "content"}}{{template "flash" .Flash}}{{with .Data}}{{template "refused" .Form}}
+<header class="ph"><div><nav class="crumb" aria-label="Position"><a href="{{.Next}}">Back without writing</a></nav><h1>{{.Head}}</h1></div></header>
+<section class="p"><form class="form" action="{{.Action}}" method="post"><input type="hidden" name="on" value="{{.On}}"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="next" value="{{.Next}}">{{template "field" .Text}}<div class="go"><button class="btn main" type="submit">{{.Button}}</button><a class="btn" href="{{.Next}}">Cancel</a></div></form></section>
+{{end}}{{end}}

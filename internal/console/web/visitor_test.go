@@ -99,7 +99,8 @@ func (v *visitor) post(path string, form url.Values) answer {
 	v.t.Helper()
 	a := v.send("POST", path, strings.NewReader(form.Encode()), map[string]string{"Content-Type": "application/x-www-form-urlencoded", "Origin": "https://console.example.com", "Sec-Fetch-Site": "same-origin"})
 	if a.Status == http.StatusSeeOther {
-		return v.get(a.Header.Get("Location"))
+		to, _, _ := strings.Cut(a.Header.Get("Location"), "#") // a browser keeps the fragment for itself
+		return v.get(to)
 	}
 	return a
 }
