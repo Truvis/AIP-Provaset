@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"provaset/internal/kernelparts"
 	"provaset/internal/kernels"
@@ -43,6 +44,8 @@ func KernelParts(ctx context.Context, t Transport, facts *model.Facts, missing f
 	if !validPkgToken(release) || strings.Contains(release, "/") || strings.HasPrefix(release, ".") {
 		return nil, nil
 	}
+	ctx, cancel := partsTime(ctx)
+	defer cancel()
 	c := &collector{t: t, live: true, facts: &model.Facts{OS: facts.OS, Pkg: facts.Pkg}}
 	out, m := &model.KernelPartsFact{Release: release}, &kernelparts.Machine{}
 	unknown := func(format string, args ...any) {
@@ -121,6 +124,8 @@ func KernelParts(ctx context.Context, t Transport, facts *model.Facts, missing f
 // kernel has no open flaw, and for a container, which has the kernel of its host. It is one
 // command.
 func KernelOf(ctx context.Context, t Transport, facts *model.Facts) *model.KernelPartsFact {
+	ctx, cancel := partsTime(ctx)
+	defer cancel()
 	c := &collector{t: t, live: true, facts: facts}
 	files := c.readProcs(ctx, []string{procModulesFile, kernelReleaseFile}, maxBuildConfig)
 	out := &model.KernelPartsFact{Release: strings.TrimSpace(string(files[kernelReleaseFile]))}
@@ -139,6 +144,15 @@ func KernelOf(ctx context.Context, t Transport, facts *model.Facts) *model.Kerne
 		}
 	}
 	return out
+}
+
+// partsTime bounds a look at the kernel. The rest of the scan needs time too.
+func partsTime(ctx context.Context) (context.Context, context.CancelFunc) {
+	most := time.Minute
+	if end, ok := ctx.Deadline(); ok {
+		most = min(most, time.Until(end)/2)
+	}
+	return context.WithTimeout(ctx, most)
 }
 
 // moduleNames reads the first column of /proc/modules.

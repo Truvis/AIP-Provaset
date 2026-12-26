@@ -255,7 +255,7 @@ func (t *tx) CountToDo(ctx context.Context, f core.FindingFilter) (core.ToFixCou
 		out.Findings.Set(stateOfUse(use), findings)
 		out.Attacked.Set(stateOfUse(use), attacked)
 		return x, nil
-	}, "SELECT f.use, sum(f.n), sum(f.n * "+kevOfFacet+") FROM "+n.from+" GROUP BY f.use", n.args...)
+	}, "SELECT f.use, sum(f.n), sum(f.n * ("+kevOfFacet+")) FROM "+n.from+" GROUP BY f.use", n.args...)
 	if err != nil {
 		return out, err
 	}

@@ -67,7 +67,12 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answe
 	}
 	results.join(j, tr)
 	beside(tr, containers)
-	tr.ToFix = report.ToFix(tr.Findings, s.setting, s.inUse(ctx, t, facts, tr, results))
+	users, err := s.inUse(ctx, t, facts, tr, results)
+	if err != nil {
+		*tr = model.TargetReport{Target: tr.Target, Transport: tr.Transport, ID: tr.ID, Error: err.Error()}
+		return
+	}
+	tr.ToFix = report.ToFix(tr.Findings, s.setting, users)
 	if s.opts.OnFacts != nil {
 		s.opts.OnFacts(tr.Target, facts)
 	}

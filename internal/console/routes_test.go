@@ -254,6 +254,23 @@ func TestEveryRoute(t *testing.T) {
 	}
 	c.page("/fixes/" + key)
 	c.want("/api/v1/fixes/" + key)
+	todo := c.want("/api/v1/to-fix?machine=" + mounts["debian12"])
+	counts := c.want("/api/v1/to-fix/counts?machine=" + mounts["debian12"])
+	if n := len(at(todo, "items").([]any)); n == 0 || at(counts, "things") != float64(n) || at(todo, "items.0.in_use.now") != true || text(todo, "items.0.in_use.since") == "" {
+		t.Errorf("the things to fix: %v, %v", todo, counts)
+	}
+	c.want("/api/v1/findings?use=in_use&use=not_known")
+	has := c.want("/api/v1/machines/" + mounts["debian12"] + "/contents")
+	if at(has, "measured") != true || text(has, "inventory.packages.0.name") == "" {
+		t.Errorf("what is on the machine: %v", has)
+	}
+	c.want("/api/v1/machines/" + mounts["debian12"] + "/contents/changes")
+	if a = c.send("GET", "/api/v1/machines/"+mounts["debian12"]+"/contents/export?list=package", "", nil); a.status != 200 || !strings.HasPrefix(string(a.body), "package,version,") {
+		t.Errorf("the packages as a file: %d %.200s", a.status, a.body)
+	}
+	if a = c.send("GET", "/api/v1/machines/"+mounts["debian12"]+"/contents/export?list=files", "", nil); a.status != 400 {
+		t.Errorf("a list that is not there: %d %.200s", a.status, a.body)
+	}
 	c.page("/search?q=openssh")
 	c.want("/api/v1/search?q=CVE-2024")
 	c.want("/api/v1/trend?tag=web")

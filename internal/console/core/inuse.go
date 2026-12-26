@@ -125,6 +125,11 @@ const (
 	ContentsVersion ContentsStep = "changed"
 )
 
+// ContentsSteps returns every step.
+func ContentsSteps() []ContentsStep {
+	return []ContentsStep{ContentsCame, ContentsWent, ContentsVersion}
+}
+
 // ContentsChange is one thing that a scan saw otherwise than the one before.
 type ContentsChange struct {
 	Kind ContentsKind `json:"kind"`
