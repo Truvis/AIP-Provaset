@@ -295,9 +295,10 @@ def build(
         if index_dir is None or _read_index(index_dir)[2] != key.key_id:
             raise PipelineError(f"key {key.key_id!r} signs only the catalogue of an index that it has signed itself (--index)")
         if bundles is not None:
-            listed = _read_index(index_dir)[0].get("bundles", [])
+            index = _read_index(index_dir)[0]
+            listed = index.get("bundles", [])
             # The same check as for the index itself. What is in use and what is counted is one set, so nothing is new here.
-            problems = signing.batch_problems(listed, listed, content, required=True)
+            problems = signing.batch_problems(listed, listed, content, version=index["content_version"], required=True)
             if not listed or problems:
                 raise PipelineError("the numbers of version data are not signed:\n  " + "\n  ".join(dict.fromkeys(problems) or ["the index lists none"]))
     checked = taxonomy.check(content)
