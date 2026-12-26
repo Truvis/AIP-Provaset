@@ -39,10 +39,10 @@ HERE = Path(__file__).resolve().parent
 READERS = ("a", "b")
 
 # Starting points. The benchmark decides whether another level is worth its price.
-EFFORT = {"reading": "medium", "question": "high"}
+EFFORT = {"reading": "medium", "question": "high", "public": "high"}
 # About twice what a long answer takes, thinking included. Above the limit for
 # requests without streaming, so the API backend has to stream.
-MAX_TOKENS = {"reading": 32000, "question": 16000}
+MAX_TOKENS = {"reading": 32000, "question": 16000, "public": 32000}
 
 # Characters that a person does not see on a page: zero width, direction marks and the tag block.
 _HIDDEN = re.compile("[\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\U000e0000-\U000e007f]")
@@ -55,7 +55,7 @@ class Rules:
     text: str
 
 
-@lru_cache(maxsize=4)
+@lru_cache(maxsize=8)
 def rules(kind: str) -> Rules:
     raw = (HERE / "rules" / f"{kind}.md").read_text(encoding="utf-8")
     head, text = raw.removeprefix("---\n").split("\n---\n", 1)
@@ -70,8 +70,8 @@ class Packet:
     """One task for one reader."""
 
     cve: str
-    kind: str  # reading or question
-    label: str  # a, b, or the id of a question
+    kind: str  # reading, question or public
+    label: str  # a, b, third, or the id of a question
     system: tuple[str, ...]
     evidence: str
     task: str
@@ -82,7 +82,7 @@ class Packet:
 
     @property
     def schema_name(self) -> str:
-        return {"reading": "reading", "question": "answer"}[self.kind]
+        return {"reading": "reading", "question": "answer", "public": "public-reading"}[self.kind]
 
     def key(self) -> str:
         """The hash of everything that can change the answer. Replay and the claims file name it."""
@@ -246,6 +246,20 @@ def question(cve: str, documents: list[dict[str, Any]], question_id: str, ask: s
     return Packet(
         cve=cve, kind="question", label=question_id, system=(book.text,), evidence=_evidence(cve, kept, left_out, order),
         task=task, order=order, rules_version=book.version, share_evidence=several, model=model,
+    )
+
+
+def public(cve: str, documents: list[dict[str, Any]], label: str, *, model: str = DEFAULT_MODEL) -> Packet:
+    """The packet for the research of others (public/). The same pages for all readers, each in another order."""
+    if label not in (*READERS, "third"):
+        raise PipelineError(f"a reader of public research is one of {READERS} or third, not {label!r}")
+    kept, left_out = pages(documents)
+    order = document_order(len(kept), label)
+    book = rules("public")
+    return Packet(
+        cve=cve, kind="public", label=label, system=(book.text, library.question_catalogue()), evidence=_evidence(cve, kept, left_out, order),
+        task=f"Write down what these documents say about {cve} beyond the version, and which signs a client can see from outside.",
+        order=order, rules_version=book.version, model=model,
     )
 
 

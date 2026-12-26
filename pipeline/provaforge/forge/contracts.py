@@ -24,7 +24,8 @@ BASE_URL = "https://provaset.example/schema/forge/"
 
 # The documents of the chain in the order in which they are made, with the
 # field of the next one that holds the hash of the one before.
-DOCUMENTS = ("claims", "form", "states", "proof", "attacks", "score", "workorders", "benchmark", "reading", "answer", "shape", "inputs", "queue")
+DOCUMENTS = ("claims", "form", "states", "proof", "attacks", "score", "workorders", "benchmark", "reading", "answer", "shape", "inputs", "queue",
+             "public", "public-reading", "safetest", "safeproof")
 
 MAX_CLAIMS = 60
 
@@ -295,6 +296,8 @@ LINKS = (
     ("states", "form_sha256", "form"),
     ("proof", "states_sha256", "states"),
     ("attacks", "form_sha256", "form"),
+    ("safetest", "public_sha256", "public"),
+    ("safeproof", "safetest_sha256", "safetest"),
 )
 
 
@@ -389,6 +392,24 @@ class ForgeDir:
     @property
     def score(self) -> Path:
         return self.root / "score.json"
+
+    # public research and the harmless test (docs/SAFE_TESTS.md)
+    @property
+    def public(self) -> Path:
+        return self.root / "public.json"
+
+    @property
+    def public_texts(self) -> Path:
+        """Pages of others while they are read. Deleted when public.json is written."""
+        return self.root / "public-temporary"
+
+    @property
+    def safetest(self) -> Path:
+        return self.root / "safetest.json"
+
+    @property
+    def safeproof(self) -> Path:
+        return self.root / "safeproof.json"
 
     @property
     def page(self) -> Path:

@@ -1,0 +1,305 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://provaset.example/schema/forge/safeproof.schema.json",
+  "title": "provaset forge: what the lab saw of a harmless test",
+  "description": "Each machine with what is true on it, what the scanner said, and what was another way afterwards, and the decision of the gate (docs/SAFE_TESTS.md section 4).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "cve",
+    "made_at",
+    "safetest_sha256",
+    "scanner",
+    "runs",
+    "not_built",
+    "attacks",
+    "gate",
+    "decision",
+    "refused_by",
+    "reviewed_by"
+  ],
+  "properties": {
+    "schema_version": {
+      "$ref": "common.schema.json#/$defs/schema_version"
+    },
+    "cve": {
+      "$ref": "common.schema.json#/$defs/cve"
+    },
+    "made_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "safetest_sha256": {
+      "$ref": "common.schema.json#/$defs/sha256"
+    },
+    "scanner": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "runs": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "state",
+          "machine",
+          "what",
+          "truth",
+          "true_as_built",
+          "outcome",
+          "reason",
+          "verdict",
+          "answers",
+          "changes",
+          "log_lines",
+          "log",
+          "seconds",
+          "result",
+          "why"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "maxLength": 96
+          },
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "what": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "truth": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "command",
+                "said"
+              ],
+              "properties": {
+                "command": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                },
+                "said": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                }
+              }
+            }
+          },
+          "true_as_built": {
+            "type": "boolean"
+          },
+          "outcome": {
+            "enum": [
+              "seen",
+              "not_seen",
+              "service_repaired",
+              "no_answer",
+              "not_asked"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "enum": [
+                  "exposed",
+                  "potential"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "answers": {
+            "type": "array",
+            "maxItems": 12,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "path",
+                "value"
+              ],
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "value": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                }
+              }
+            }
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            }
+          },
+          "log_lines": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "log": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            },
+            "maxItems": 3
+          },
+          "seconds": {
+            "type": "number",
+            "minimum": 0
+          },
+          "result": {
+            "enum": [
+              "right",
+              "limit",
+              "wrong_alarm",
+              "calms",
+              "missed",
+              "trace",
+              "not_reached"
+            ]
+          },
+          "why": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        }
+      }
+    },
+    "not_built": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "state",
+          "why"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "maxLength": 96
+          },
+          "why": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        }
+      }
+    },
+    "attacks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "class",
+          "status",
+          "cases",
+          "limits"
+        ],
+        "properties": {
+          "class": {
+            "$ref": "common.schema.json#/$defs/word"
+          },
+          "status": {
+            "enum": [
+              "held",
+              "broken",
+              "not_run"
+            ]
+          },
+          "cases": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "limits": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 64
+            }
+          }
+        }
+      }
+    },
+    "gate": {
+      "type": "array",
+      "minItems": 8,
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "line",
+          "passed",
+          "detail"
+        ],
+        "properties": {
+          "line": {
+            "type": "string",
+            "pattern": "^[a-z_]+$"
+          },
+          "passed": {
+            "type": "boolean"
+          },
+          "detail": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        }
+      }
+    },
+    "decision": {
+      "enum": [
+        "accept_for_review",
+        "refuse"
+      ]
+    },
+    "refused_by": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "reviewed_by": {
+      "type": "array",
+      "maxItems": 0,
+      "description": "Always empty. The engine is no person."
+    }
+  }
+}

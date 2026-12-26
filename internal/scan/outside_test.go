@@ -35,13 +35,13 @@ func sshOffer(kex string) func(net.Conn) {
 func safeTestDetection(id, service string) *model.Detection {
 	d := &model.Detection{ID: id, Title: "An offer", Validation: model.Validation{Tier: model.TierT3}, Severity: model.Severity{Label: model.LevelMedium}, SafeTest: &model.SafeTest{
 		Service: service, Questions: []model.SafeQuestion{{ID: "offer", Kind: safetest.KindSSH}},
-		Flawed: model.SafeCondition{Decides: "vendor", Evidence: []model.Quote{{Quote: "without it a server is vulnerable", URL: "https://project.example/"}},
-			Any: [][]model.SafeClause{{{Question: "offer", Field: "kex", Op: safetest.OpHasNot, Values: []string{"kex-strict-s-v00@openssh.com"}}}}},
+		Flawed: model.SafeCondition{Evidence: []model.Quote{{Quote: "without it a server is vulnerable", URL: "https://project.example/"}},
+			Any: []model.SafeAlternative{{Decides: "vendor", All: []model.SafeClause{{Question: "offer", Field: "kex", Op: safetest.OpHasNot, Values: []string{"kex-strict-s-v00@openssh.com"}}}}}},
 		CannotTell: []string{"what the client does"},
 	}}
 	if service != "ssh" {
 		d.SafeTest.Questions[0] = model.SafeQuestion{ID: "offer", Kind: safetest.KindGreeting, Name: service}
-		d.SafeTest.Flawed.Any[0][0] = model.SafeClause{Question: "offer", Field: "version", Op: safetest.OpInRange, Ranges: []model.SafeRange{{Fixed: "4.92"}}}
+		d.SafeTest.Flawed.Any[0].All[0] = model.SafeClause{Question: "offer", Field: "version", Op: safetest.OpInRange, Ranges: []model.SafeRange{{Fixed: "4.92"}}}
 	}
 	return d
 }

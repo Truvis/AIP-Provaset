@@ -1,0 +1,109 @@
+# Who wrote a page. Decided by the address, never by what the page says of itself.
+#
+# rank         what a claim from there can do
+#   repair     the commit that repairs the flaw, with its tests, in the repository of the project
+#   vendor     the maker, the project or a distribution
+#   research   people whose name stands behind the work. The list is short on purpose and a person adds to it
+#   unknown    everybody else. One alone proves nothing
+version: 1
+
+# Repositories in which a commit is a repair, as host/owner/name.
+projects:
+  - github.com/openssh/openssh-portable
+  - github.com/nginx/nginx
+  - github.com/apache/activemq
+  - github.com/apache/tomcat
+  - github.com/apache/httpd
+  - github.com/mongodb/mongo
+  - github.com/mongodb/specifications
+  - github.com/openssl/openssl
+  - github.com/php/php-src
+  - github.com/squid-cache/squid
+  - github.com/samba-team/samba
+  - github.com/sudo-project/sudo
+  - github.com/erlang/otp
+  - github.com/Exim/exim
+  - github.com/redis/redis
+  - github.com/OpenPrinting/cups-browsed
+  - github.com/OpenPrinting/cups-filters
+  - github.com/liske/needrestart
+  - github.com/roundcube/roundcubemail
+
+# A host, or a host with the beginning of a path.
+vendors:
+  - www.openssh.com
+  - www.openssh.org
+  - nginx.org
+  - mailman.nginx.org
+  - httpd.apache.org
+  - tomcat.apache.org
+  - activemq.apache.org
+  - lists.apache.org
+  - logging.apache.org
+  - www.mongodb.com
+  - jira.mongodb.org
+  - openssl-library.org
+  - www.openssl.org
+  - www.exim.org
+  - www.samba.org
+  - www.php.net
+  - www.squid-cache.org
+  - ml-archives.squid-cache.org
+  - redis.io
+  - roundcube.net
+  - access.redhat.com
+  - security-tracker.debian.org
+  - www.debian.org
+  - lists.debian.org
+  - ubuntu.com
+  - security.alpinelinux.org
+  - alpinelinux.org
+  - learn.microsoft.com
+  - msrc.microsoft.com
+  - www.cisa.gov
+
+research:
+  - www.openwall.com/lists/oss-security/
+  - terrapin-attack.com
+  - kb.cert.org
+  - www.rfc-editor.org
+  - datatracker.ietf.org
+
+# Owners of repositories whose name stands behind the work.
+research_owners:
+  - RUB-NDS
+  - BishopFox
+  - CERTCC
+  - fox-it
+  - vulncheck-oss
+
+# What other makers of scanners wrote is never read (clean room). Their hosts stand in config.py.
+never_owners: [tenable, rapid7, greenbone, qualys, qualyslabs, metasploit, metasploit-framework, openvas, nessus]
+never_paths: ['\.nasl$', '\.nbin$', '\.audit$', '/metasploit[-_]?(?:framework|modules?)?/', '/modules/(?:exploits|auxiliary)/']
+never_text:
+  - {pattern: 'class Metasploit(?:Module|[34])\b|Msf::(?:Exploit|Auxiliary)|\bmsfconsole\b', who: Metasploit}
+  - {pattern: 'script_oid\(|script_family\(|1\.3\.6\.1\.4\.1\.25623|include\("(?:misc_func|http_func|global_settings)\.inc"\)', who: a feed of NASL}
+  - {pattern: '^\s*Qualys Security Advisory\b|^\s*From:? .{0,80}qualys\.com', who: Qualys}
+  - {pattern: '\bplugin_id\b.{0,40}\bnessus\b|\bnessus plugin [0-9]+\b', who: Tenable}
+
+# Kinds of text that are read. Anything else is refused by its type, its name or its first bytes.
+types: [text/html, application/xhtml+xml, text/plain, text/markdown, text/x-markdown, application/json, text/x-diff, text/x-patch]
+never_names: '\.(?:zip|rar|7z|t?gz|bz2|xz|zst|tar|jar|war|ear|apk|deb|rpm|whl|egg|exe|dll|so|dylib|elf|bin|lnx|msi|iso|img|ova|vmdk|qcow2|pdf|docx?|xlsx?|pptx?|class|pyc|o|a|ps1|bat|cmd|vbs|scr|lnk|hta)$'
+max_bytes: {page: 2097152, repository: 393216}
+# How many of each are read. What a person or an agent names comes first and has no limit of its own.
+max_sources: 14
+most: {repair: 4, advisory: 3, write-up: 4, checker: 5}
+
+# Addresses that say nothing beyond the evidence, or need a program to be seen.
+skip: ['^www\.cisa\.gov/known-exploited', '^(?:www\.)?cve\.org/', '^nvd\.nist\.gov/', '^(?:www\.)?packetstorm', '^(?:twitter|x)\.com/', '^www\.reddit\.com/', '^news\.ycombinator\.com/', '/commits/(?:master|main)$', '/releases/tag/', '^github\.com/[^/]+/[^/]+/blob/']
+
+# Signs that a text means harm to whoever reads or uses it. One of them, and an unknown source is not shown to a reader.
+# where: text looks only at what a person sees. A page of the web holds long blocks for pictures.
+hostile:
+  - {pattern: '(?:exec|eval)\s*\(\s*(?:base64|codecs|zlib|bytes\.fromhex|__import__|atob)', why: runs something that it hides}
+  - {pattern: '(?:curl|wget|iwr|invoke-webrequest)\b[^\n|]{0,300}\|\s*(?:sudo\s+)?(?:ba|z|da)?sh\b', why: loads something and runs it}
+  - {pattern: '(?:FromBase64String|base64\s+(?:-d|--decode))[^\n]{0,200}(?:\|\s*(?:ba)?sh|iex\b)', why: runs something that it hides}
+  - {pattern: '\b(?:password|pass|pwd)\b[^\n]{0,40}\b(?:zip|rar|7z|archive)\b|\b(?:zip|rar|7z|archive)\b[^\n]{0,40}\b(?:password|pass|pwd)\b', why: an archive with a password}
+  - {pattern: 'https?://(?:bit\.ly|tinyurl\.com|t\.me/(?!share)\w+|adf\.ly|cutt\.ly|is\.gd|goo\.gl|shorturl\.at|rb\.gy|ouo\.io|satoshidisk\.com|mega\.nz|anonfiles\.com|gofile\.io|mediafire\.com)/', why: a hidden address or a shop}
+  - {pattern: '[A-Za-z0-9+/]{600,}={0,2}', why: a long block that nobody can read, where: text}
+  - {pattern: 'pip3? install (?!-r\b)[^\n]{0,60}(?:git\+|https?://)', why: installs something from an address}

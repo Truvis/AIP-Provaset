@@ -141,12 +141,13 @@ func clause(c model.SafeClause, answers map[string]Answer, compare model.Compare
 }
 
 // holds says whether one alternative of a condition is true, with what was seen.
-func holds(c *model.SafeCondition, answers map[string]Answer, compare model.CompareFunc) (truth, []model.FactValue, []model.SafeClause) {
+func holds(c *model.SafeCondition, answers map[string]Answer, compare model.CompareFunc) (truth, []model.FactValue, *model.SafeAlternative) {
 	if c == nil {
 		return no, nil, nil
 	}
 	result := no
-	for _, all := range c.Any {
+	for i := range c.Any {
+		all := c.Any[i].All
 		one, seen := yep, []model.FactValue{}
 		for _, part := range all {
 			t, value := clause(part, answers, compare)
@@ -162,7 +163,7 @@ func holds(c *model.SafeCondition, answers map[string]Answer, compare model.Comp
 			}
 		}
 		if len(all) > 0 && one == yep {
-			return yep, seen, all
+			return yep, seen, &c.Any[i]
 		}
 		if one == unknown {
 			result = unknown

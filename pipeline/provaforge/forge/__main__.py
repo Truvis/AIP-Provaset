@@ -22,7 +22,7 @@ from pathlib import Path
 from ..util import PipelineError, read_json
 from . import contracts, library, templates
 
-HALVES = ("front", "back", "bench")
+HALVES = ("front", "back", "bench", "public", "safe")
 
 
 def tables() -> str:

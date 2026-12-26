@@ -198,7 +198,7 @@ func (s *Session) Test(ctx context.Context, det *model.Detection) (model.SafeTes
 
 func (s *Session) judge(det *model.Detection, answers map[string]Answer, out model.SafeTestResult) (model.SafeTestResult, *model.Finding, error) {
 	t := det.SafeTest
-	flawed, seen, all := holds(&t.Flawed, answers, s.opts.Compare)
+	flawed, seen, way := holds(&t.Flawed, answers, s.opts.Compare)
 	repaired, proof, _ := holds(t.Repaired, answers, s.opts.Compare)
 	switch {
 	case flawed == yep && repaired == yep:
@@ -210,7 +210,7 @@ func (s *Session) judge(det *model.Detection, answers map[string]Answer, out mod
 	case flawed == yep:
 		out.Outcome, out.Answers = model.SafeSeen, seen
 		out.Reason = "The service answers like a flawed one."
-		f := s.finding(det, seen, onlyBehaviour(t, all) && t.Flawed.Decides != "")
+		f := s.finding(det, seen, onlyBehaviour(t, way.All) && way.Decides != "")
 		return out, &f, nil
 	case repaired == yep:
 		out.Outcome, out.Answers = model.SafeRepaired, proof

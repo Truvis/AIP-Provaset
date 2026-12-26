@@ -62,11 +62,11 @@ func Lint(det *model.Detection) []model.Issue {
 	lintCondition("/flawed", t, &t.Flawed, add)
 	if t.Repaired != nil {
 		lintCondition("/repaired", t, t.Repaired, add)
-		if t.Repaired.Decides == "" {
-			add("/repaired/decides", "an answer means repaired only when the vendor or the source code of the repair says so")
-		}
-		for i, all := range t.Repaired.Any {
-			if !onlyBehaviour(t, all) {
+		for i, way := range t.Repaired.Any {
+			if way.Decides == "" {
+				add(fmt.Sprintf("/repaired/any/%d/decides", i), "an answer means repaired only when the vendor or the source code of the repair says so")
+			}
+			if !onlyBehaviour(t, way.All) {
 				add(fmt.Sprintf("/repaired/any/%d", i), "a version that a service announces never means repaired")
 			}
 		}
@@ -145,18 +145,19 @@ func lintCondition(at string, t *model.SafeTest, c *model.SafeCondition, add fun
 	if n := len(c.Any); n == 0 || n > MaxAny {
 		add(at+"/any", "%d alternatives: a condition has 1 to %d", n, MaxAny)
 	}
-	if c.Decides != "" && c.Decides != "vendor" && c.Decides != "repair" {
-		add(at+"/decides", "%q: only \"vendor\" and \"repair\" can say that an answer decides", c.Decides)
-	}
 	if len(c.Evidence) == 0 {
 		add(at+"/evidence", "a condition needs a sentence of a source")
 	}
-	for i, all := range c.Any {
+	for i, way := range c.Any {
+		all := way.All
+		if way.Decides != "" && way.Decides != "vendor" && way.Decides != "repair" {
+			add(fmt.Sprintf("%s/any/%d/decides", at, i), "%q: only \"vendor\" and \"repair\" can say that an answer decides", way.Decides)
+		}
 		if n := len(all); n == 0 || n > MaxClauses {
 			add(fmt.Sprintf("%s/any/%d", at, i), "%d clauses: an alternative has 1 to %d", n, MaxClauses)
 		}
 		for j, part := range all {
-			path := fmt.Sprintf("%s/any/%d/%d", at, i, j)
+			path := fmt.Sprintf("%s/any/%d/all/%d", at, i, j)
 			class, ok := classOf(t, part)
 			if !ok {
 				add(path, "no answer has the field %q of the question %q", part.Field, part.Question)

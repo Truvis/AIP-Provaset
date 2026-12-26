@@ -299,7 +299,7 @@
         "flawed": {"$ref": "#/$defs/safe_condition"},
         "repaired": {
           "description": "What only a repaired service answers. It never takes a finding away.",
-          "allOf": [{"$ref": "#/$defs/safe_condition"}, {"required": ["decides"]}]
+          "allOf": [{"$ref": "#/$defs/safe_condition"}, {"properties": {"any": {"items": {"required": ["all", "decides"]}}}}]
         },
         "cannot_tell": {"type": "array", "minItems": 1, "maxItems": 8, "items": {"type": "string", "minLength": 1, "maxLength": 300}}
       }
@@ -336,16 +336,23 @@
       }
     },
     "safe_condition": {
-      "description": "True when all clauses of one alternative are.",
+      "description": "True when one alternative is, and an alternative is true when all of its clauses are.",
       "type": "object",
       "additionalProperties": false,
       "required": ["any", "evidence"],
       "properties": {
         "any": {
           "type": "array", "minItems": 1, "maxItems": 6,
-          "items": {"type": "array", "minItems": 1, "maxItems": 6, "items": {"$ref": "#/$defs/safe_clause"}}
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["all"],
+            "properties": {
+              "all": {"type": "array", "minItems": 1, "maxItems": 6, "items": {"$ref": "#/$defs/safe_clause"}},
+              "decides": {"description": "Who says that this answer decides.", "enum": ["vendor", "repair"]}
+            }
+          }
         },
-        "decides": {"description": "Who says that this answer decides.", "enum": ["vendor", "repair"]},
         "evidence": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"$ref": "#/$defs/evidence"}}
       }
     },

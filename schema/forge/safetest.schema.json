@@ -1,0 +1,190 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://provaset.example/schema/forge/safetest.schema.json",
+  "title": "provaset forge: the harmless test of a flaw",
+  "description": "Made from public.json by code, with its states, before a machine exists (docs/SAFE_TESTS.md section 3). test is null when there is none, and why says the reason.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "cve",
+    "made_at",
+    "public_sha256",
+    "shape",
+    "test",
+    "why_none",
+    "why",
+    "ways",
+    "never",
+    "states",
+    "needs_person"
+  ],
+  "properties": {
+    "schema_version": {
+      "$ref": "common.schema.json#/$defs/schema_version"
+    },
+    "cve": {
+      "$ref": "common.schema.json#/$defs/cve"
+    },
+    "made_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "public_sha256": {
+      "$ref": "common.schema.json#/$defs/sha256"
+    },
+    "shape": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "version",
+        "sha256"
+      ],
+      "properties": {
+        "id": {
+          "const": "safe-test"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sha256": {
+          "$ref": "common.schema.json#/$defs/sha256"
+        }
+      }
+    },
+    "test": {
+      "anyOf": [
+        {
+          "$ref": "https://provaset.example/schema/detection.schema.json#/$defs/safe_test"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "why_none": {
+      "anyOf": [
+        {
+          "enum": [
+            "no_sign",
+            "only_crossing",
+            "only_feature",
+            "no_question",
+            "readers_differ"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "why": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "ways": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^w[0-9]{2}$"
+      },
+      "maxItems": 24
+    },
+    "never": {
+      "type": "array",
+      "maxItems": 24,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "way",
+          "why"
+        ],
+        "properties": {
+          "way": {
+            "type": "string",
+            "pattern": "^w[0-9]{2}$"
+          },
+          "why": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        }
+      }
+    },
+    "states": {
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "truth",
+          "may_say",
+          "never_exposed",
+          "never_seen",
+          "never_repaired",
+          "limit"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "maxLength": 96
+          },
+          "truth": {
+            "enum": [
+              "flawed",
+              "repaired",
+              "switched_off",
+              "another_program"
+            ]
+          },
+          "may_say": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "seen",
+                "quiet"
+              ]
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          },
+          "never_exposed": {
+            "type": "boolean"
+          },
+          "never_seen": {
+            "type": "boolean"
+          },
+          "never_repaired": {
+            "type": "boolean"
+          },
+          "limit": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "needs_person": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300
+      },
+      "maxItems": 16
+    }
+  }
+}

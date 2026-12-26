@@ -658,6 +658,9 @@
           "maxItems": 64
         }
       }
+    },
+    "safe_test": {
+      "$ref": "https://provaset.example/schema/detection.schema.json#/$defs/safe_test"
     }
   }
 }

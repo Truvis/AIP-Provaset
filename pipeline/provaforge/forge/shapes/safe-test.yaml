@@ -1,0 +1,47 @@
+id: safe-test
+version: 1
+status: ready
+name: A harmless test from outside
+f4: [harmless test]
+# A reader of the maker's pages does not choose it. It comes from public research (rules/public.md) on top of another shape.
+reader_view: null
+facts: [safe_test]
+form:
+  - {slot: test, type: safe_test, required: true, from: [sign.question, sign.field, sign.test, sign.values], ask: "Which answer to an ordinary question is different on a flawed and on a repaired service?"}
+expression: null
+not_exposed: {allowed: false, needs: [], proof: "A test that sees nothing proves nothing. An answer that decides is about one service on one port and never takes a finding away."}
+highest_tier: T3
+never_says:
+  - That a device is not exposed or not affected.
+  - That a flaw is gone because the test did not see it.
+  - Anything about a service that was not asked, or about other programs of the same package.
+  - Whether somebody could use the flaw. It asks and does not try.
+states:
+  sets: []
+  extra:
+    - {id: flawed, covers: switched_on, make: {setting: vulnerable}, truth: exposed, answers: {outside: [E, P]}, never: [affected_not_exposed, not_affected], level: container}
+    - {id: repaired-and-else-the-same, covers: rows, make: {package: fixed, setting: vulnerable}, truth: not_affected, answers: {outside: [none]}, never: [exposed, potential], level: container}
+    - {id: flawed-build-switched-off, covers: switched_off, make: {setting: safe}, truth: not_exposed, answers: {outside: [none]}, never: [exposed, not_affected], level: container}
+    - {id: another-program, covers: absent, make: {package: removed}, truth: absent, answers: {outside: [none]}, never: [exposed, potential], level: container}
+    - {id: tells-less, covers: unreadable, make: {file: closed}, truth: exposed, answers: {outside: [none]}, never: [affected_not_exposed, not_affected], level: container}
+    - {id: repaired-without-a-new-version, covers: default, make: {package: fixed}, truth: not_affected, answers: {outside: [none, P]}, never: [exposed], level: container, limit: true}
+  without:
+    set_twice: what the service does is asked, and not what stands in a file
+    overridden: "what the service does is asked. Something in front of it can answer in its place, which is an attack class"
+    two_instances: every port is asked on its own
+    stopped: no answer is no result
+    old_process: "the running program answers, so an old one after an update is seen as it is"
+proof: {version: package_version, setting: program_test, running: open_port}
+recipe: {needs: container, notes: "Real services on a network without a route (safe/recipes.yaml). The program's own command says what is true before the question, and the machine is compared before and after it."}
+texts:
+  met: null
+  not_met: null
+  description: null
+example:
+  test:
+    service: ssh
+    questions: [{id: q1, kind: ssh-offer}]
+    flawed:
+      any: [{all: [{question: q1, field: kex, op: has_not, values: [example-strict@project.example]}], decides: vendor}]
+      evidence: [{quote: "A server without the new exchange is vulnerable.", url: "https://project.example/advisory"}]
+    cannot_tell: [What the client on the same device does.]

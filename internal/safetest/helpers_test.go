@@ -120,15 +120,15 @@ func says(text string) []model.Quote {
 func terrapin() *model.Detection {
 	return &model.Detection{ID: "CVE-2099-0001", Title: "Offer", Severity: model.Severity{Label: model.LevelMedium}, SafeTest: &model.SafeTest{
 		Service: "ssh", Questions: []model.SafeQuestion{{ID: "offer", Kind: KindSSH}},
-		Flawed: model.SafeCondition{Decides: "vendor", Evidence: says("a server without the strict exchange is vulnerable"), Any: [][]model.SafeClause{
-			{{Question: "offer", Field: "kex", Op: OpHasNot, Values: []string{"kex-strict-s-v00@openssh.com"}},
-				{Question: "offer", Field: "ciphers", Op: OpHas, Values: []string{"chacha20-poly1305@openssh.com"}}},
-			{{Question: "offer", Field: "kex", Op: OpHasNot, Values: []string{"kex-strict-s-v00@openssh.com"}},
+		Flawed: model.SafeCondition{Evidence: says("a server without the strict exchange is vulnerable"), Any: []model.SafeAlternative{
+			{Decides: "vendor", All: []model.SafeClause{{Question: "offer", Field: "kex", Op: OpHasNot, Values: []string{"kex-strict-s-v00@openssh.com"}},
+				{Question: "offer", Field: "ciphers", Op: OpHas, Values: []string{"chacha20-poly1305@openssh.com"}}}},
+			{Decides: "vendor", All: []model.SafeClause{{Question: "offer", Field: "kex", Op: OpHasNot, Values: []string{"kex-strict-s-v00@openssh.com"}},
 				{Question: "offer", Field: "ciphers", Op: OpHasEnding, Values: []string{"-cbc"}},
-				{Question: "offer", Field: "macs", Op: OpHasEnding, Values: []string{"-etm@openssh.com"}}},
+				{Question: "offer", Field: "macs", Op: OpHasEnding, Values: []string{"-etm@openssh.com"}}}},
 		}},
-		Repaired: &model.SafeCondition{Decides: "vendor", Evidence: says("a server that offers it is repaired"), Any: [][]model.SafeClause{
-			{{Question: "offer", Field: "kex", Op: OpHas, Values: []string{"kex-strict-s-v00@openssh.com"}}}}},
+		Repaired: &model.SafeCondition{Evidence: says("a server that offers it is repaired"), Any: []model.SafeAlternative{
+			{Decides: "vendor", All: []model.SafeClause{{Question: "offer", Field: "kex", Op: OpHas, Values: []string{"kex-strict-s-v00@openssh.com"}}}}}},
 		CannotTell: []string{"what the client on the same device does"},
 	}}
 }

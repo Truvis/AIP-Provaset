@@ -110,7 +110,8 @@
               "rule",
               "rules",
               "section",
-              "version"
+              "version",
+              "safe_test"
             ]
           },
           "required": {

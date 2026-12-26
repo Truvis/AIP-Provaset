@@ -130,8 +130,8 @@ func greetingTest(service, name string, r model.SafeRange) *model.Detection {
 	}
 	return &model.Detection{ID: "CVE-2099-0002", Title: "Version", SafeTest: &model.SafeTest{
 		Service: service, Questions: []model.SafeQuestion{{ID: "says", Kind: kind, Name: name}},
-		Flawed: model.SafeCondition{Decides: "vendor", Evidence: says("versions before 4.92 are affected"), Any: [][]model.SafeClause{
-			{{Question: "says", Field: "version", Op: OpInRange, Ranges: []model.SafeRange{r}}}}},
+		Flawed: model.SafeCondition{Evidence: says("versions before 4.92 are affected"), Any: []model.SafeAlternative{
+			{Decides: "vendor", All: []model.SafeClause{{Question: "says", Field: "version", Op: OpInRange, Ranges: []model.SafeRange{r}}}}}},
 		CannotTell: []string{"whether a distribution has repaired it"},
 	}}
 }
@@ -236,7 +236,7 @@ const one = 0x3ff0000000000000
 func mongoTest() *model.Detection {
 	d := greetingTest(ServiceMongoDB, "mongodb-version", model.SafeRange{Introduced: "8.0.0", Fixed: "8.0.17"})
 	d.SafeTest.Questions = append(d.SafeTest.Questions, model.SafeQuestion{ID: "hello", Kind: KindDatabase, Name: "mongodb-hello"})
-	d.SafeTest.Flawed.Any[0] = append(d.SafeTest.Flawed.Any[0], model.SafeClause{Question: "hello", Field: "compression", Op: OpHas, Values: []string{"zlib"}})
+	d.SafeTest.Flawed.Any[0].All = append(d.SafeTest.Flawed.Any[0].All, model.SafeClause{Question: "hello", Field: "compression", Op: OpHas, Values: []string{"zlib"}})
 	return d
 }
 
@@ -284,10 +284,10 @@ func TestMongoDB(t *testing.T) {
 func webTest(q ...model.SafeQuestion) *model.Detection {
 	return &model.Detection{ID: "CVE-2099-0003", Title: "Pages", SafeTest: &model.SafeTest{
 		Service: ServiceWeb, Questions: q,
-		Flawed: model.SafeCondition{Decides: "vendor", Evidence: says("9.0.0 to 9.0.98 with writes enabled"), Any: [][]model.SafeClause{{
+		Flawed: model.SafeCondition{Evidence: says("9.0.0 to 9.0.98 with writes enabled"), Any: []model.SafeAlternative{{Decides: "vendor", All: []model.SafeClause{
 			{Question: "page", Field: "version", Op: OpInRange, Ranges: []model.SafeRange{{Introduced: "9.0.0", Fixed: "9.0.99"}}},
 			{Question: "methods", Field: "allow", Op: OpHas, Values: []string{"PUT"}},
-		}}},
+		}}}},
 		CannotTell: []string{"whether partial PUT is allowed"},
 	}}
 }
@@ -400,8 +400,8 @@ func TestTLSOffer(t *testing.T) {
 	}
 	det := &model.Detection{ID: "CVE-2099-0004", Title: "Old encryption", SafeTest: &model.SafeTest{
 		Service: ServiceTLS, Questions: []model.SafeQuestion{{ID: "old", Kind: KindTLS, TLS: &model.SafeOffer{Version: "tls1.2", Ciphers: "3des"}}},
-		Flawed: model.SafeCondition{Decides: "vendor", Evidence: says("servers that accept 3DES are affected"), Any: [][]model.SafeClause{
-			{{Question: "old", Field: "accepted", Op: OpIs, Values: []string{"yes"}}}}},
+		Flawed: model.SafeCondition{Evidence: says("servers that accept 3DES are affected"), Any: []model.SafeAlternative{
+			{Decides: "vendor", All: []model.SafeClause{{Question: "old", Field: "accepted", Op: OpIs, Values: []string{"yes"}}}}}},
 		CannotTell: []string{"what other versions of TLS accept"},
 	}}
 	for name, c := range map[string]struct {
@@ -489,4 +489,18 @@ func sorted[V any](m map[string]V) []string {
 	}
 	slices.Sort(out)
 	return out
+}
+
+// Of two ways to see a flaw only the one whose source decides gives exposed.
+func TestOnlyTheWayThatDecides(t *testing.T) {
+	d := terrapin()
+	d.SafeTest.Flawed.Any[1].Decides = ""
+	for ciphers, want := range map[string]model.Verdict{
+		"chacha20-poly1305@openssh.com": model.VerdictExposed, "aes128-cbc": model.VerdictPotential,
+	} {
+		s, _ := open(t, "outside:192.0.2.7:22/ssh", sshServer("SSH-2.0-x\r\n", offer("curve25519-sha256", ciphers, "hmac-sha2-256-etm@openssh.com")))
+		if _, finding, err := s.Test(t.Context(), d); err != nil || finding == nil || finding.Verdict != want {
+			t.Errorf("%s: %+v, %v, want %s", ciphers, finding, err, want)
+		}
+	}
 }

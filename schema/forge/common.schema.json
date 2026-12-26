@@ -64,6 +64,7 @@
         "kernel-module",
         "kernel-setting",
         "outside-answer",
+        "safe-test",
         "custom",
         "windows-build-and-setting",
         "device-version-and-setting"

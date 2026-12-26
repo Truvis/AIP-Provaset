@@ -104,7 +104,12 @@ def run(work: Path, cve: str, reader: Reader, *, published: Any = None, scanner:
         keep(folder.claims, compare.settle(claims, given, []))
         raise
     claims = keep(folder.claims, compare.settle(claims, given, answers, decisions(folder, claims)))
-    form = keep(folder.form, fill.fill(claims, rows["rows"], made_at=stamp, hints=rows.get("hints")))
+    form = fill.fill(claims, rows["rows"], made_at=stamp, hints=rows.get("hints"))
+    if folder.public.is_file():
+        from ..public.claims import effect
+
+        form = effect(form, claims, read_json(folder.public))  # it can take "not exposed" away and never give it
+    form = keep(folder.form, form)
     found = _rows(folder, evidence, rows, form, published, scanner)
     keep(folder.inputs, _inputs(cve, given, claims, form, rows, found, stamp))
     keep(folder.orders, orders.orders([form], made_at=stamp, exploited={cve} if evidence.summary.get("kev") else set()))

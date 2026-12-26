@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -53,7 +54,7 @@ def shapes() -> dict[str, dict[str, Any]]:
         found[shape["id"]] = shape
     order = [FALLBACK, "service-used", "listening-service", "server-setting", "file-setting", "setting-combination",
              "fix-by-setting", "rule-text", "related-directives", "server-role", "program-module", "kernel-module",
-             "kernel-setting", "outside-answer", "windows-build-and-setting", "device-version-and-setting", "custom"]
+             "kernel-setting", "outside-answer", "safe-test", "windows-build-and-setting", "device-version-and-setting", "custom"]
     if set(order) != set(found):
         raise LibraryError(f"shapes without a place in the order: {sorted(set(order) ^ set(found))}")
     return {name: found[name] for name in order}
@@ -144,6 +145,23 @@ def reader_catalogue() -> str:
     for name, entry in shapes().items():
         if entry["reader_view"] and entry["status"] != "planned":
             lines.append(f"- {name}: {' '.join(entry['reader_view'].split())}")
+    return "\n".join(lines) + "\n"
+
+
+@lru_cache(maxsize=1)
+def questions() -> dict[str, Any]:
+    """The closed list of harmless questions. The scanner writes the file (internal/safetest), and nobody changes it here."""
+    return json.loads((HERE / "questions.json").read_text(encoding="utf-8"))
+
+
+def question_catalogue() -> str:
+    """The list as a reader of public research sees it."""
+    lines = ["The questions that a scanner can ask, each with the fields of its answer. No other question can be asked."]
+    for entry in questions()["questions"]:
+        name = f"{entry['kind']} {entry['name']}".strip() if entry.get("name") else entry["kind"]
+        fields = ", ".join(f"{field} ({'what the service does' if kind == 'behaviour' else 'what it says of itself'})" for field, kind in sorted(entry["fields"].items()))
+        lines.append(f"- {name}: sends: {entry['sends']} Fields: {fields}.")
+    lines.append("In http-request, allow is the list of methods in the header Allow. In tls-offer, accepted is yes or no.")
     return "\n".join(lines) + "\n"
 
 

@@ -241,12 +241,12 @@ func TestLint(t *testing.T) {
 		"unknown name":         {ssh(func(s *model.SafeTest) { s.Questions[0].Name = "x" }), "no question of the list"},
 		"wrong service":        {ssh(func(s *model.SafeTest) { s.Service = "smtp" }), "is not for the service"},
 		"unknown service":      {ssh(func(s *model.SafeTest) { s.Service = "printer" }), "no service is called"},
-		"unknown field":        {ssh(func(s *model.SafeTest) { s.Flawed.Any[0][0].Field = "banner" }), "no answer has the field"},
-		"nobody says repaired": {ssh(func(s *model.SafeTest) { s.Repaired.Decides = "" }), "only when the vendor"},
-		"a blog says repaired": {ssh(func(s *model.SafeTest) { s.Repaired.Decides = "research" }), "can say that an answer decides"},
+		"unknown field":        {ssh(func(s *model.SafeTest) { s.Flawed.Any[0].All[0].Field = "banner" }), "no answer has the field"},
+		"nobody says repaired": {ssh(func(s *model.SafeTest) { s.Repaired.Any[0].Decides = "" }), "only when the vendor"},
+		"a blog says repaired": {ssh(func(s *model.SafeTest) { s.Repaired.Any[0].Decides = "research" }), "can say that an answer decides"},
 		"a version says repaired": {func() *model.Detection {
 			d := greetingTest("smtp", "smtp", model.SafeRange{Fixed: "4.92"})
-			d.SafeTest.Repaired = &model.SafeCondition{Decides: "vendor", Evidence: says("4.92 is repaired"), Any: [][]model.SafeClause{{{Question: "says", Field: "version", Op: OpInRange, Ranges: []model.SafeRange{{Introduced: "4.92", Fixed: "99"}}}}}}
+			d.SafeTest.Repaired = &model.SafeCondition{Evidence: says("4.92 is repaired"), Any: []model.SafeAlternative{{Decides: "vendor", All: []model.SafeClause{{Question: "says", Field: "version", Op: OpInRange, Ranges: []model.SafeRange{{Introduced: "4.92", Fixed: "99"}}}}}}}
 			return d
 		}(), "never means repaired"},
 		"no sentence":     {ssh(func(s *model.SafeTest) { s.Flawed.Evidence = nil }), "needs a sentence"},
@@ -288,7 +288,7 @@ func errorsAll(issues []model.Issue) string {
 // A test whose two sides both hold contradicts itself. The flaw counts then.
 func TestContradiction(t *testing.T) {
 	d := terrapin()
-	d.SafeTest.Repaired.Any[0][0] = model.SafeClause{Question: "offer", Field: "ciphers", Op: OpHas, Values: []string{"chacha20-poly1305@openssh.com"}}
+	d.SafeTest.Repaired.Any[0].All[0] = model.SafeClause{Question: "offer", Field: "ciphers", Op: OpHas, Values: []string{"chacha20-poly1305@openssh.com"}}
 	s, _ := open(t, "outside:192.0.2.7:22/ssh", sshServer("SSH-2.0-x\r\n", offer("curve25519-sha256", "chacha20-poly1305@openssh.com", "hmac-sha2-256")))
 	result, finding, err := s.Test(t.Context(), d)
 	if err != nil || result.Outcome != model.SafeSeen || finding == nil || finding.Verdict != model.VerdictPotential {

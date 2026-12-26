@@ -5,7 +5,7 @@
 # case for any check from its form, its rows and programs.yaml. Version 2, 2026-12-26: four more steps, and silence about a package that no row names is a named limit.
 #
 # id           stable name, used in states, attack results and scores
-# group        rows, place, file, text, time, sight
+# group        rows, place, file, text, time, sight, outside
 # cause        why the check goes wrong, in one sentence
 # wrong        what the check said: not_affected, not_exposed, no_finding, exposed (a wrong alarm)
 # seen_in      cve: [numbers in its break report]. "sample" is a check that is older than batch 1
@@ -573,6 +573,90 @@ classes:
     shapes: all
     must_never: []
     engine: {state: covered, by: rows name the binary packages, measured: facts}
+
+  # ---- a harmless test from outside (shape safe-test) ------------------------------------------------------------------
+  # Not from batch 1. They come from the study of public checkers (docs/research/safe-tests.md) and concern no other
+  # shape, so results of the other shapes stay comparable and the version of this file stays.
+  - id: repair-without-a-new-version
+    group: outside
+    cause: A distribution repairs a program and leaves its version as it was, so the version that a service tells is the one of a flawed build.
+    wrong: [potential]
+    seen_in: {}
+    traps: [CVE-2024-6387, CVE-2021-23017]
+    build:
+      by: container
+      how: Run the repaired build of a distribution whose program tells the old version, and ask it.
+      steps: [repaired build with the old version]
+    truth: The version of the package, against the row of the distribution.
+    needs: [safe_test]
+    shapes: [safe-test]
+    must_never: [exposed]
+    limit_when: [a test that rests on the version alone says potential here]
+    engine: {state: partly, by: internal/safetest gives no more than potential for a version, measured: lab}
+
+  - id: feature-taken-for-the-flaw
+    group: outside
+    cause: A test asks for something that a repaired service does as well, such as a way to compress or an extension, and calls every service with it flawed.
+    wrong: [exposed, potential]
+    seen_in: {}
+    traps: []
+    build:
+      by: container
+      how: Run the repaired version with everything else as on the flawed machine, and the flawed one with the feature off.
+      steps: [repaired with the feature on, flawed with the feature off]
+    truth: The version of the program and its own test command.
+    needs: [safe_test]
+    shapes: [safe-test]
+    must_never: [exposed, potential]
+    engine: {state: covered, by: "a way with only such signs is no test (public/claims.py), and the gate refuses a test that a repaired service triggers", measured: lab}
+
+  - id: another-program-answers-alike
+    group: outside
+    cause: Another program, or something in front of the service, gives one of the answers that the test looks for.
+    wrong: [exposed, potential]
+    seen_in: {}
+    traps: []
+    build:
+      by: container
+      how: Run another program that speaks the same language on the same port and shares at least one answer.
+      steps: [another program]
+    truth: The package or the archive that the program came from.
+    needs: [safe_test]
+    shapes: [safe-test]
+    must_never: [exposed, potential]
+    engine: {state: partly, by: "all signs of a way have to be seen together. What stands in front of a service is named in cannot_tell", measured: lab}
+
+  - id: silence-taken-for-safety
+    group: outside
+    cause: The service tells less, ends the connection or answers late, and the test calls it repaired.
+    wrong: [not_exposed, not_affected]
+    seen_in: {}
+    traps: []
+    build:
+      by: container
+      how: Take the version out of the answers of a flawed service, and let a service end the connection, send nothing or send without an end.
+      steps: [version hidden, ends at once, sends nothing, sends without an end]
+    truth: The version of the program on the machine.
+    needs: [safe_test]
+    shapes: [safe-test]
+    must_never: [not_exposed, not_affected]
+    engine: {state: covered, by: "no outcome of a test makes a finding smaller, and an unknown field decides nothing", measured: lab}
+
+  - id: test-leaves-a-trace
+    group: outside
+    cause: The question changes the machine, for example a process ends, a file is written or a connection stays open.
+    wrong: []
+    seen_in: {}
+    traps: []
+    build:
+      by: container
+      how: Compare the processes, the files and the open connections of every machine before and after the question.
+      steps: [processes, files, connections]
+    truth: The container engine, which sees the machine from outside.
+    needs: [safe_test]
+    shapes: [safe-test]
+    must_never: []
+    engine: {state: covered, by: "a closed list of questions, and a gate that refuses a test with a trace", measured: lab}
 
   # ---- not a verdict ---------------------------------------------------------------------------------------------------
   - id: secret-in-the-report

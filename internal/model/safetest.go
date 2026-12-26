@@ -48,14 +48,19 @@ type SafeOffer struct {
 	Ciphers string `json:"ciphers"`
 }
 
-// SafeCondition is true when all clauses of one of its alternatives are.
+// SafeCondition is true when one of its alternatives is.
 type SafeCondition struct {
-	Any [][]SafeClause `json:"any"`
+	Any []SafeAlternative `json:"any"`
+	// Evidence are the sentences behind it.
+	Evidence []Quote `json:"evidence"`
+}
+
+// SafeAlternative is true when all of its clauses are.
+type SafeAlternative struct {
+	All []SafeClause `json:"all"`
 	// Decides names who says that this answer decides: "vendor", or "repair"
 	// for the source code of the repair. Empty when nobody does.
 	Decides string `json:"decides,omitempty"`
-	// Evidence are the sentences behind it.
-	Evidence []Quote `json:"evidence"`
 }
 
 // SafeClause compares one field of one answer.

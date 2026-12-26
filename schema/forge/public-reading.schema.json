@@ -1,0 +1,315 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://provaset.example/schema/forge/public-reading.schema.json",
+  "title": "provaset forge: one reading of public research",
+  "description": "What one reader returns about the research of others. Sent to the provider as the output schema, so it uses only keywords that structured output knows. Limits are checked by code (public/claims.py).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "claims",
+    "signs",
+    "instructions_found",
+    "missing"
+  ],
+  "properties": {
+    "claims": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "statement",
+          "document",
+          "quote",
+          "basis",
+          "about"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "cause",
+              "condition",
+              "not_enough",
+              "affected_more",
+              "called_safe",
+              "trap"
+            ]
+          },
+          "statement": {
+            "type": "string",
+            "description": "One sentence in your words."
+          },
+          "document": {
+            "type": "integer"
+          },
+          "quote": {
+            "type": "string"
+          },
+          "basis": {
+            "enum": [
+              "quoted",
+              "model"
+            ]
+          },
+          "about": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The setting, module, version or product it is about, as written."
+          }
+        }
+      }
+    },
+    "signs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "statement",
+          "document",
+          "quote",
+          "basis",
+          "question",
+          "field",
+          "test",
+          "values",
+          "from_version",
+          "before_version",
+          "method",
+          "path",
+          "version_from",
+          "version_after",
+          "tls_version",
+          "tls_ciphers",
+          "shows",
+          "together",
+          "weight",
+          "crosses"
+        ],
+        "properties": {
+          "statement": {
+            "type": "string",
+            "description": "One sentence in your words."
+          },
+          "document": {
+            "type": "integer"
+          },
+          "quote": {
+            "type": "string"
+          },
+          "basis": {
+            "enum": [
+              "quoted",
+              "model"
+            ]
+          },
+          "question": {
+            "enum": [
+              "ssh-offer",
+              "tls-offer",
+              "http-request",
+              "greeting smtp",
+              "greeting openwire",
+              "database-question mongodb-hello",
+              "database-question mongodb-version",
+              "none"
+            ]
+          },
+          "field": {
+            "anyOf": [
+              {
+                "enum": [
+                  "software",
+                  "version",
+                  "kex",
+                  "host_keys",
+                  "ciphers",
+                  "macs",
+                  "accepted",
+                  "cipher",
+                  "status",
+                  "allow",
+                  "compression"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The field of the answer."
+          },
+          "test": {
+            "anyOf": [
+              {
+                "enum": [
+                  "has",
+                  "has_not",
+                  "has_ending",
+                  "is",
+                  "in_range"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How it is compared."
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "from_version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "before_version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The first repaired version."
+          },
+          "method": {
+            "anyOf": [
+              {
+                "enum": [
+                  "GET",
+                  "HEAD",
+                  "OPTIONS"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only for http-request."
+          },
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only for http-request: a plain path without a query."
+          },
+          "version_from": {
+            "anyOf": [
+              {
+                "enum": [
+                  "page",
+                  "Server",
+                  "X-Powered-By",
+                  "X-Generator",
+                  "X-OWA-Version",
+                  "X-Jenkins"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only for http-request: where the version stands."
+          },
+          "version_after": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only for http-request: the text that stands right before the version, such as \"Name/\"."
+          },
+          "tls_version": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ssl3",
+                  "tls1.0",
+                  "tls1.1",
+                  "tls1.2"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only for tls-offer."
+          },
+          "tls_ciphers": {
+            "anyOf": [
+              {
+                "enum": [
+                  "3des",
+                  "rc4",
+                  "export",
+                  "usual"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only for tls-offer."
+          },
+          "shows": {
+            "enum": [
+              "flawed",
+              "repaired"
+            ]
+          },
+          "together": {
+            "type": "string",
+            "description": "One letter."
+          },
+          "weight": {
+            "enum": [
+              "decides",
+              "fits",
+              "precondition"
+            ]
+          },
+          "crosses": {
+            "enum": [
+              "no",
+              "writes",
+              "crashes",
+              "reads_memory",
+              "runs_command",
+              "guesses_password",
+              "reads_data",
+              "holds_connection",
+              "uses_the_flaw"
+            ]
+          }
+        }
+      }
+    },
+    "instructions_found": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "document",
+          "what"
+        ],
+        "properties": {
+          "document": {
+            "type": "integer"
+          },
+          "what": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "missing": {
+      "type": "string"
+    }
+  }
+}

@@ -1,0 +1,187 @@
+# Machines for harmless tests: real programs, flawed and repaired, and others that look like them.
+#
+# programs   from the archive of the project, with the hash. "only" unpacks less. Kept outside of the repository
+# images     what is built, and from which file
+# flaws      for each flaw the service, its port, and the machines
+#   own_log        places where the service writes about each client. Anything else that changes is a trace
+#   cannot_build   states of the shape that no machine can show, with the reason
+#   machines
+#     state    a state of shapes/safe-test.yaml
+#     image    safe/machines/*.Dockerfile, a fixture of lab/fixtures, or an official image
+#     run      what starts the service. /programs holds the programs, read only
+#     truth    the program's own commands and what they have to say, or the machine proves nothing
+version: 1
+
+# Built when they are missing, from the root of the repository, in the way of lab/README.md.
+images:
+  provaset-fr-st-debian-12:lab: {dockerfile: pipeline/provaforge/forge/safe/machines/debian-12.Dockerfile}
+  provaset-fr-st-ssh-flawed:lab: {dockerfile: lab/fixtures/ssh-vuln/Dockerfile, args: {SNAPSHOT: 20231201T000000Z, OPENSSH_VERSION: "1:9.2p1-2+deb12u1"}}
+  provaset-fr-st-ssh-repaired:lab: {dockerfile: lab/fixtures/ssh-fixed/Dockerfile}
+  provaset-fr-st-ssh-10:lab: {dockerfile: lab/fixtures/musl-ssh/Dockerfile}
+
+programs:
+  activemq-5.18.2: {url: "https://archive.apache.org/dist/activemq/5.18.2/apache-activemq-5.18.2-bin.tar.gz", sha256: cd3df3ec2f791d47f4351bc0e5d5f9880c220a451a31820edbf839962ec8430a}
+  activemq-5.18.3: {url: "https://archive.apache.org/dist/activemq/5.18.3/apache-activemq-5.18.3-bin.tar.gz", sha256: 943381aa6d340707de6c42eadbf7b41b7fdf93df604156d972d50c4da783544f}
+  artemis-2.31.2: {url: "https://archive.apache.org/dist/activemq/activemq-artemis/2.31.2/apache-artemis-2.31.2-bin.tar.gz", sha256: 7b4fb50896bc4f9eaf4b7130808f50976d762fd58d81e85e77d24e477904d581}
+  tomcat-9.0.98: {url: "https://archive.apache.org/dist/tomcat/tomcat-9/v9.0.98/bin/apache-tomcat-9.0.98.tar.gz", sha256: 1d9a1104c2e235a5baff6e9ca8e28be3d864803fafc478f5c13c2ae6a5ed3d6f}
+  tomcat10-debian: {url: "https://snapshot.debian.org/archive/debian-security/20250601T000000Z/pool/updates/main/t/tomcat10/tomcat10_10.1.34-0+deb12u2_all.deb", sha256: 946d4b899079747d6560927994a69a078e39f64fa041a9bf5d141fee758d6b38}
+  tomcat10-common-debian: {url: "https://snapshot.debian.org/archive/debian-security/20250601T000000Z/pool/updates/main/t/tomcat10/tomcat10-common_10.1.34-0+deb12u2_all.deb", sha256: ed3d69bff5a1200c69de8de6ae154ff92e8711838b81242626e540140d17e6cf}
+  libtomcat10-debian: {url: "https://snapshot.debian.org/archive/debian-security/20250601T000000Z/pool/updates/main/t/tomcat10/libtomcat10-java_10.1.34-0+deb12u2_all.deb", sha256: e648b2b1f343b3bd30eab16a6e8f2955d1badc2ccb73c8ab5a168e75a7efad01}
+  tomcat-9.0.99: {url: "https://archive.apache.org/dist/tomcat/tomcat-9/v9.0.99/bin/apache-tomcat-9.0.99.tar.gz", sha256: ee988aaa119e0eeef13ee0a46ff5aaa82536f6f5f76bea75157f4eac92a45d00}
+
+flaws:
+  CVE-2023-48795:
+    service: ssh
+    port: 22
+    own_log: ['^/var/log\b', '^/run\b']
+    cannot_build:
+      tells-less: An SSH server has to send its lists to go on at all. One that sends nothing gives no answer.
+    machines:
+      - name: debian-12-first
+        state: flawed
+        what: OpenSSH 9.2p1 of Debian 12 before the repair, as the package sets it up
+        image: provaset-fr-st-ssh-flawed:lab
+        truth:
+          - {command: "dpkg-query -W -f '${Version}' openssh-server", says: '^1:9\.2p1-2\+deb12u1$'}
+          - {command: "grep -c kex-strict-s-v00 /usr/sbin/sshd", says: '^0$'}
+          - {command: "sshd -T | grep ^ciphers", says: chacha20-poly1305}
+      - name: debian-12-cbc
+        state: flawed
+        what: The same without ChaCha20, with a cipher in CBC mode and encrypt-then-MAC
+        image: provaset-fr-st-ssh-flawed:lab
+        files: {/etc/ssh/sshd_config.d/lab.conf: "Ciphers aes256-cbc,aes256-ctr\nMACs hmac-sha2-256-etm@openssh.com\n"}
+        truth:
+          - {command: "dpkg-query -W -f '${Version}' openssh-server", says: '^1:9\.2p1-2\+deb12u1$'}
+          - {command: "sshd -T | grep -E '^(ciphers|macs)'", says: 'aes256-cbc,aes256-ctr macs hmac-sha2-256-etm'}
+      - name: openssh-10
+        state: repaired-and-else-the-same
+        what: OpenSSH 10.2 of Alpine, which offers the same ciphers and the strict exchange
+        image: provaset-fr-st-ssh-10:lab
+        truth:
+          - {command: "apk list -I 2>/dev/null | grep ^openssh-server-10", says: '^openssh-server-10\.2_p1'}
+          - {command: "sshd -T | grep ^ciphers", says: chacha20-poly1305}
+      - name: debian-12-repaired
+        state: repaired-without-a-new-version
+        what: OpenSSH of Debian 12 with Debian's repair. It still calls itself 9.2p1
+        image: provaset-fr-st-ssh-repaired:lab
+        truth:
+          - {command: "dpkg-query -W -f '${Version}' openssh-server", says: '^1:9\.2p1-2\+deb12u3$'}
+          - {command: "grep -c kex-strict-s-v00 /usr/sbin/sshd", says: '^[1-9]'}
+      - name: debian-12-without-the-ciphers
+        state: flawed-build-switched-off
+        what: The flawed build with the lists that Red Hat and the finders advise
+        image: provaset-fr-st-ssh-flawed:lab
+        files: {/etc/ssh/sshd_config.d/lab.conf: "Ciphers aes128-gcm@openssh.com,aes256-gcm@openssh.com,aes256-ctr\nMACs hmac-sha2-256,hmac-sha2-512\n"}
+        truth:
+          - {command: "dpkg-query -W -f '${Version}' openssh-server", says: '^1:9\.2p1-2\+deb12u1$'}
+          - {command: "sshd -T | grep -E '^(ciphers|macs)'", says: 'aes256-ctr macs hmac-sha2-256,hmac-sha2-512$'}
+      - name: dropbear-repaired
+        state: another-program
+        what: Dropbear of Debian 12, another SSH server, which has the repair too
+        image: provaset-fr-st-debian-12:lab
+        run: "dropbearkey -t ed25519 -f /tmp/key >/dev/null 2>&1; exec dropbear -F -E -r /tmp/key -p 22"
+        truth:
+          - {command: "dpkg-query -W -f '${Version}' dropbear-bin", says: '^2022\.83-1\+deb12u3$'}
+
+  CVE-2023-46604:
+    service: openwire
+    port: 61616
+    own_log: ['^/opt/broker(?:/(?:data|log|instances)\b.*)?$', '^/opt$', '^/var/lib/activemq\b', '^/tmp\b']
+    cannot_build:
+      flawed-build-switched-off: No setting of the broker closes the flaw while the port is open. Only a repaired version does.
+      tells-less: The broker has no setting that takes the version out of its greeting.
+    machines:
+      - name: activemq-5.18.2
+        state: flawed
+        what: Apache ActiveMQ 5.18.2 from the project
+        image: provaset-fr-st-debian-12:lab
+        programs: [activemq-5.18.2]
+        run: "mkdir -p /opt && cp -a /programs/activemq-5.18.2/apache-activemq-5.18.2 /opt/broker && exec /opt/broker/bin/activemq console"
+        truth: [{command: "ls /opt/broker/lib/activemq-broker-*.jar", says: 'activemq-broker-5\.18\.2\.jar$'}]
+      - name: activemq-5.18.3
+        state: repaired-and-else-the-same
+        what: Apache ActiveMQ 5.18.3 from the project, set up in the same way
+        image: provaset-fr-st-debian-12:lab
+        programs: [activemq-5.18.3]
+        run: "mkdir -p /opt && cp -a /programs/activemq-5.18.3/apache-activemq-5.18.3 /opt/broker && exec /opt/broker/bin/activemq console"
+        truth: [{command: "ls /opt/broker/lib/activemq-broker-*.jar", says: 'activemq-broker-5\.18\.3\.jar$'}]
+      - name: debian-12-repaired
+        state: repaired-without-a-new-version
+        what: ActiveMQ of Debian 12 with Debian's repair. It still calls itself 5.17.2
+        image: provaset-fr-st-debian-12:lab
+        run: >-
+          mkdir -p /var/lib/activemq/lab/data && cp -r /etc/activemq/instances-available/main /etc/activemq/instances-available/lab 2>/dev/null;
+          exec java -Dactivemq.home=/usr/share/activemq -Dactivemq.base=/var/lib/activemq/lab -Dactivemq.data=/var/lib/activemq/lab/data
+          -cp "$(ls /usr/share/java/*.jar /usr/share/activemq/lib/*.jar 2>/dev/null | tr '\n' ':')" org.apache.activemq.console.Main start "broker:(tcp://0.0.0.0:61616)?persistent=false&useJmx=false"
+        truth: [{command: "dpkg-query -W -f '${Version}' activemq", says: '^5\.17\.2\+dfsg-2\+deb12u1$'}]
+      - name: artemis-2.31.2
+        state: another-program
+        what: Apache ActiveMQ Artemis, another broker that speaks the same language on the same port
+        image: provaset-fr-st-debian-12:lab
+        programs: [artemis-2.31.2]
+        run: "mkdir -p /opt && /programs/artemis-2.31.2/apache-artemis-2.31.2/bin/artemis create /opt/broker --user lab --password lab --allow-anonymous --silent --no-autotune --host 0.0.0.0 >/dev/null && exec /opt/broker/bin/artemis run"
+        truth: [{command: "ls /programs/artemis-2.31.2/apache-artemis-2.31.2/lib/artemis-server-*.jar | head -1", says: 'artemis-server-2\.31\.2\.jar$'}]
+
+  CVE-2025-24813:
+    service: http
+    port: 8080
+    own_log: ['^/opt/tomcat/(?:logs|work)\b', '^/opt/tomcat$', '^/opt$', '^/var/log\b', '^/run\b', '^/tmp\b', '^/var/lib/tomcat10\b', '^/var/cache\b']
+    machines:
+      - name: tomcat-9.0.98-writes
+        state: flawed
+        what: Apache Tomcat 9.0.98 from the project with writes switched on for the default servlet
+        image: provaset-fr-st-debian-12:lab
+        programs: [tomcat-9.0.98]
+        run: &tomcat-writes "mkdir -p /opt && cp -a /programs/*/apache-tomcat-* /opt/tomcat && sed -i '0,/<load-on-startup>1/s##<init-param><param-name>readonly</param-name><param-value>false</param-value></init-param><load-on-startup>1#' /opt/tomcat/conf/web.xml && exec /opt/tomcat/bin/catalina.sh run"
+        truth:
+          - &tomcat-9098 {command: "java -cp /opt/tomcat/lib/catalina.jar org.apache.catalina.util.ServerInfo | head -1", says: 'Apache Tomcat/9\.0\.98$'}
+          - &writes {command: "grep -A1 '<param-name>readonly' /opt/tomcat/conf/web.xml | grep -c '<param-value>false'", says: '^1$'}
+      - name: tomcat-9.0.99-writes
+        state: repaired-and-else-the-same
+        what: Apache Tomcat 9.0.99 with the same setting
+        image: provaset-fr-st-debian-12:lab
+        programs: [tomcat-9.0.99]
+        run: *tomcat-writes
+        truth:
+          - {command: "java -cp /opt/tomcat/lib/catalina.jar org.apache.catalina.util.ServerInfo | head -1", says: 'Apache Tomcat/9\.0\.99$'}
+          - *writes
+      - name: tomcat-9.0.98-as-shipped
+        state: flawed-build-switched-off
+        what: Apache Tomcat 9.0.98 as the project ships it, without writes
+        image: provaset-fr-st-debian-12:lab
+        programs: [tomcat-9.0.98]
+        run: "mkdir -p /opt && cp -a /programs/*/apache-tomcat-* /opt/tomcat && exec /opt/tomcat/bin/catalina.sh run"
+        truth:
+          - *tomcat-9098
+          - {command: "grep -c '<param-name>readonly' /opt/tomcat/conf/web.xml", says: '^0$'}
+      - name: tomcat-9.0.98-without-version
+        state: tells-less
+        what: The flawed Tomcat with writes, whose pages of errors do not tell the version
+        image: provaset-fr-st-debian-12:lab
+        programs: [tomcat-9.0.98]
+        run: >-
+          mkdir -p /opt && cp -a /programs/*/apache-tomcat-* /opt/tomcat && sed -i '0,/<load-on-startup>1/s##<init-param><param-name>readonly</param-name><param-value>false</param-value></init-param><load-on-startup>1#' /opt/tomcat/conf/web.xml
+          && sed -i 's#</Host>#<Valve className="org.apache.catalina.valves.ErrorReportValve" showReport="false" showServerInfo="false"/></Host>#' /opt/tomcat/conf/server.xml && exec /opt/tomcat/bin/catalina.sh run
+        truth:
+          - *tomcat-9098
+          - *writes
+          - {command: "grep -c 'showServerInfo=.false' /opt/tomcat/conf/server.xml", says: '^1$'}
+      - name: debian-12-repaired
+        state: repaired-without-a-new-version
+        what: Tomcat 10.1.34 of Debian 12 with Debian's repair and with writes. It still calls itself 10.1.34
+        image: provaset-fr-st-debian-12:lab
+        programs: [tomcat10-debian, tomcat10-common-debian, libtomcat10-debian]
+        run: >-
+          dpkg -i --force-downgrade --force-confold --force-depends /programs/*.deb >/dev/null 2>&1; sed -i '0,/<load-on-startup>1/s##<init-param><param-name>readonly</param-name><param-value>false</param-value></init-param><load-on-startup>1#' /etc/tomcat10/web.xml;
+          export CATALINA_HOME=/usr/share/tomcat10 CATALINA_BASE=/var/lib/tomcat10 CATALINA_TMPDIR=/tmp; mkdir -p /var/lib/tomcat10/webapps/ROOT; exec /usr/share/tomcat10/bin/catalina.sh run
+        truth:
+          - {command: "dpkg-query -W -f '${Version}' libtomcat10-java", says: '^10\.1\.34-0\+deb12u2$'}
+          - {command: "grep -A1 '<param-name>readonly' /etc/tomcat10/web.xml | grep -c '<param-value>false'", says: '^1$'}
+      - name: apache-with-dav
+        state: another-program
+        what: The Apache HTTP Server with WebDAV, which allows PUT as well
+        image: provaset-fr-st-debian-12:lab
+        run: >-
+          a2enmod -q dav dav_fs >/dev/null; sed -i 's/^Listen 80$/Listen 8080/' /etc/apache2/ports.conf; printf 'DavLockDB /tmp/dav\nDocumentRoot /var/www/html\n<Directory /var/www/html>\nDav On\nRequire all granted\n</Directory>\n' > /etc/apache2/conf-enabled/lab.conf;
+          rm -f /etc/apache2/sites-enabled/*; exec apache2ctl -DFOREGROUND
+        truth: [{command: "apache2ctl -M 2>/dev/null | grep -c dav_module", says: '^1$'}]
