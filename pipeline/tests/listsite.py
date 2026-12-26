@@ -35,7 +35,7 @@ MAKERS = LISTS / "makers"
 MOZILLA = LOAD + "mozilla/foundation-security-advisories/tar.gz/HEAD"
 MAKER_FILES = {
     "https://api.atlassian.com/vuln-transparency/v1/products": "atlassian.json",
-    **{f"https://tomcat.apache.org/security-{line}.html": f"tomcat-{'9' if line > 8 else '8'}.html" for line in (11, 10, 9, 8, 7)},
+    **{f"https://tomcat.apache.org/security-{line}.html": f"tomcat-{'9' if line > 8 else '8'}.html" for line in (11, 10, 9, 8, 7, 6)},
     "https://httpd.apache.org/security/vulnerabilities_24.html": "httpd-24.html",
     "https://httpd.apache.org/security/vulnerabilities_22.html": "httpd-22.html",
     "https://www.postgresql.org/support/security/": "postgresql.html",
