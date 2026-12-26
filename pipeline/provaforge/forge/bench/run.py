@@ -62,19 +62,20 @@ def _plain(value: Any) -> Any:
     return {k: _plain(v) for k, v in value.items()} if isinstance(value, dict) else value.lower() if isinstance(value, str) else value
 
 
-def one_flaw(cve: str, entry: dict[str, Any], rows: list[dict[str, Any]], scanner: Scanner, lab: Any, lists: Published, work: Path, front: Path | None) -> tuple[dict[str, Any], dict[str, Any]]:
+def one_flaw(cve: str, entry: dict[str, Any], rows: list[dict[str, Any]], scanner: Scanner, lab: Any, lists: Published, work: Path, front: Path | None, quiet: bool = False) -> tuple[dict[str, Any], dict[str, Any]]:
     """(the line of the benchmark, the documents). The known form goes in, or that of the front half when there is one."""
     form, got = known.form(cve), None
     if front and (front / cve / "forge" / "form.json").is_file():
         got = read_json(front / cve / "forge" / "form.json")
-    options = engine.Options(lab=lab, kits=known.kits(cve) if lab else [], know=known.knowledge(cve), lists=lists, versions=known.versions(cve))
+    options = engine.Options(lab=lab, kits=known.kits(cve) if lab else [], know=known.knowledge(cve), lists=lists, versions=known.versions(cve), quiet=quiet)
     line: dict[str, Any] = {"cve": cve, "shape_wanted": form["shape"]["id"], **compare_forms(form, got if front else form), "wrong_safe": 0, "wrong_alarm": 0, "unknown": 0, "finished": "failed"}
     if not front:
         line |= {"claims_right": 0, "claims_wrong": 0, "claims_missing": 0}
     try:
         documents = engine.run_documents(got or form, rows, None, scanner, contracts.ForgeDir(work / cve / "forge"), options)
     except PipelineError as exc:
-        info(f"{cve}: {exc}")
+        if not quiet:
+            info(f"{cve}: {exc}")
         return line, {"error": str(exc)[:300]}
     score = documents["score"]
     line |= {"wrong_safe": len(score["wrong_safe"]), "wrong_alarm": len(score["wrong_alarms"]), "unknown": _unknown(documents),
@@ -106,7 +107,7 @@ def run(scanner: Scanner, *, lists: Published, lab: Any = None, front: Path | No
                               "states": documents["score"]["states"], "attacks": documents["score"]["attacks"]}
         else:
             decisions[cve] = {"decision": "failed", "tier": None, "why": documents["error"], "tier_today": known.flaws()[cve]["tier"]}
-    hidden = _held_back(held_back, scanner, lab, lists, folder)
+    hidden = _held_back(held_back, scanner, lab, lists)
     work_dir = folder / "planted"
     work_dir.mkdir(parents=True, exist_ok=True)
     counts, detail = planted.run(planted.Tools(scanner, lab, lists, work_dir))
@@ -140,7 +141,7 @@ def _spent(front: Path, names: list[str]) -> dict[str, Any]:
     return out
 
 
-def _held_back(path: Path | None, scanner: Scanner, lab: Any, lists: Published, folder: Path) -> list[dict[str, Any]]:
+def _held_back(path: Path | None, scanner: Scanner, lab: Any, lists: Published) -> list[dict[str, Any]]:
     """The hidden flaws, run like the others. The names stay in this function and in the temporary folder."""
     if path is None:
         return []
@@ -149,11 +150,11 @@ def _held_back(path: Path | None, scanner: Scanner, lab: Any, lists: Published, 
     document = yaml.safe_load(path.read_text(encoding="utf-8"))
     out = []
     open_set = known.flaws()
-    with known.instead(document["flaws"]):
+    with known.instead(document["flaws"]), tempfile.TemporaryDirectory(prefix="provaset-forge-hidden-") as hidden:
         for number, (cve, entry) in enumerate(document["flaws"].items(), start=1):
             if cve in open_set:
                 raise PipelineError(f"entry {number} of the held-back part is in the open set too")
-            line, _ = one_flaw(cve, entry, entry["rows"], scanner, lab, lists, folder / "hidden", None)
+            line, _ = one_flaw(cve, entry, entry["rows"], scanner, lab, lists, Path(hidden), None, quiet=True)
             out.append(line)
     return out
 

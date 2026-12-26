@@ -1,4 +1,4 @@
-"""python -m provaforge.forge bench: run, compare, replay."""
+"""python -m provaforge.forge bench: run, compare, hold-back, replay."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from pathlib import Path
 from ...util import PipelineError, read_json
 from ..back.attacks.rows import Published
 from ..back.cli import lab_of, scanner_of
-from . import replay, run
+from . import holdback, replay, run
 
 
 def _run(args: argparse.Namespace) -> int:
@@ -38,6 +38,12 @@ def _replay(args: argparse.Namespace) -> int:
     return 0
 
 
+def _hold_back(args: argparse.Namespace) -> int:
+    digest = holdback.draw(args.count, args.branch, Path(args.out))
+    print(f"{args.count} flaws are held back. sha256 {digest}")
+    return 0
+
+
 def register(commands: argparse._SubParsersAction) -> None:
     bench = commands.add_parser("bench", help="the benchmark, and the proof of the library on old checks").add_subparsers(dest="bench", required=True)
 
@@ -63,6 +69,11 @@ def register(commands: argparse._SubParsersAction) -> None:
     two.add_argument("earlier")
     two.add_argument("now")
     two.set_defaults(func=_compare)
+    hidden = bench.add_parser("hold-back", help="draw flaws whose names nobody sees, into a file outside of the repository")
+    hidden.add_argument("--count", type=int, default=6)
+    hidden.add_argument("--branch", default="det-2", help="branch with the dossiers of batch 2")
+    hidden.add_argument("--out", required=True)
+    hidden.set_defaults(func=_hold_back)
     old = bench.add_parser("replay", help="run the library against the checks before their repair")
     common(old)
     old.add_argument("cve", nargs="*")

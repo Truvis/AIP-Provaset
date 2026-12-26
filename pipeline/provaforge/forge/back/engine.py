@@ -32,6 +32,7 @@ class Options:
     meta: dict[str, Any] = field(default_factory=dict)
     rows_checked: str | None = None  # "" when the rows were compared with their feeds today and match
     dress: Any = None  # front.build.dress: title, severity, quotes and sources from the evidence
+    quiet: bool = False  # the held-back part: no line of the log names the flaw
     review: Any = None  # front.review.write: its page has the quotes with their addresses. Without claims page.py writes one
 
 
@@ -147,7 +148,8 @@ def run_documents(form: dict[str, Any], rows: list[dict[str, Any]], claims: dict
         write_json(where.detection_dir / "fallback" / f"{cve}.json", plain)
     write_text(where.page, page.page(documents))
     write_json(where.root / "lessons.json", lessons.learn(score, tried, shown))
-    info(f"{cve}: {score['decision']}, {score['tier'] or 'no tier'}, {time.monotonic() - started:.0f} s")
+    if not options.quiet:
+        info(f"{cve}: {score['decision']}, {score['tier'] or 'no tier'}, {time.monotonic() - started:.0f} s")
     return documents
 
 

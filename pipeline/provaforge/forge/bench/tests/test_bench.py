@@ -7,7 +7,7 @@ import yaml
 
 from provaforge.forge import contracts, library, packets
 from provaforge.forge.back.scanner import REPO
-from provaforge.forge.back.tests.helpers import needs_scanner, scanner
+from provaforge.forge.back.tests.helpers import needs_scanner, row, scanner
 from provaforge.forge.bench import known, planted, replay, run
 
 
@@ -49,16 +49,28 @@ def test_two_scores_are_compared():
 
 def test_the_held_back_part_stays_out_of_the_repository_and_of_the_result(tmp_path, monkeypatch):
     with pytest.raises(run.PipelineError, match="must not stand in the repository"):
-        run._held_back(REPO / "content" / "x.yaml", None, None, None, tmp_path)
+        run._held_back(REPO / "content" / "x.yaml", None, None, None)
     path = tmp_path / "hidden.yaml"
     path.write_text(yaml.safe_dump({"flaws": {"CVE-2021-3156": {"rows": []}}}))
     with pytest.raises(run.PipelineError, match="in the open set too") as caught:
-        run._held_back(path, None, None, None, tmp_path)
+        run._held_back(path, None, None, None)
     assert "CVE" not in str(caught.value)
     path.write_text(yaml.safe_dump({"flaws": {"CVE-2099-7777": {"rows": []}}}))
-    monkeypatch.setattr(run, "one_flaw", lambda cve, *a: ({"cve": cve, "wrong_safe": 0}, {}))
-    assert run._held_back(path, None, None, None, tmp_path)[0]["wrong_safe"] == 0
+    monkeypatch.setattr(run, "one_flaw", lambda cve, *a, quiet: ({"cve": cve, "wrong_safe": 0 if quiet else 1}, {}))
+    assert run._held_back(path, None, None, None)[0]["wrong_safe"] == 0
     assert "CVE-2099-7777" not in known.flaws()
+
+
+@needs_scanner
+def test_no_line_of_a_run_names_a_hidden_flaw(tmp_path, capsys):
+    path = tmp_path / "hidden.yaml"
+    entry = {"tier": "T2", "shape": "package-only", "complete": False, "slots": {"carriers": [{"package": "exampled", "manager": "dpkg", "epoch": None}]}, "know": {}, "rows": [row("12", "5.7-2+deb12u4"), row("13", "6.13-2+deb13u1")]}
+    path.write_text(yaml.safe_dump({"flaws": {"CVE-2099-7777": entry, "CVE-2099-8888": entry | {"rows": []}}}))
+    document, more = run.run(scanner(), lists=run.Published(None), held_back=path, only=["CVE-2024-48990"], work=tmp_path / "work")
+    said = capsys.readouterr()
+    everything = said.out + said.err + str(document) + str(more) + run.page(document, more) + "".join(str(p) for p in tmp_path.rglob("*") if p != path)
+    assert document["set"]["held_back"] == 2
+    assert "2099-7777" not in everything and "2099-8888" not in everything
 
 
 def test_answers_never_reach_a_reader(tmp_path):
