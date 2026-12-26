@@ -3,7 +3,8 @@
 A file is written as it arrives and never held in memory. A transfer that
 breaks off keeps what it has, and the next request asks for the rest. The
 server is asked with the validators of the last answer, so a file that did
-not change is not sent again.
+not change is not sent again. For a file that its publisher makes anew once a day
+the caller can say so, and a second run on that day asks for nothing.
 
 What this does not do: try again when a site refuses. An answer such as 401,
 403 or 404 ends the attempt with a message, and the old bundles stay.
@@ -15,7 +16,8 @@ import hashlib
 import json
 import re
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field, replace
+from datetime import datetime, timedelta
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Callable, Iterable
@@ -24,7 +26,7 @@ import httpx
 
 from ..config import HTTP_MAX_REDIRECTS, HTTP_TIMEOUT_SECONDS, USER_AGENT, HostPolicy
 from ..fetch import PURPOSE_FEED, FetchError, check_url, normalise_url
-from ..util import info, rfc3339, sha256_hex, utc_now, write_json
+from ..util import info, parse_rfc3339, rfc3339, sha256_hex, utc_now, write_json
 from .model import FeedError
 
 ATTEMPTS = 4
@@ -42,6 +44,7 @@ class Stored:
     etag: str
     last_modified: str  # as the server wrote it, for the next conditional request
     fetched_at: str
+    asked_at: str = field(default="", compare=False)  # when the server last said that this is the current file
 
     @property
     def time(self) -> str:
@@ -80,6 +83,7 @@ class Downloads:
         transport: httpx.BaseTransport | None = None,
         sleep: Callable[[float], None] = time.sleep,
         pause_seconds: float = 0,
+        clock: Callable[[], datetime] = utc_now,
     ) -> None:
         """pause_seconds is waited between two requests to one site. A caller with many small files on one site sets it."""
         self.directory = Path(directory)
@@ -88,6 +92,7 @@ class Downloads:
         self._policy = policy or HostPolicy()
         self._offline = offline
         self._sleep = sleep
+        self._clock = clock
         self._client = httpx.Client(
             timeout=HTTP_TIMEOUT_SECONDS, follow_redirects=False, transport=transport,
             # Without a coding, so that a transfer can be resumed at a byte.
@@ -121,10 +126,16 @@ class Downloads:
 
     # -- the network -------------------------------------------------------------------
 
-    def get(self, url: str, max_bytes: int, *, sha256: str | None = None) -> Stored:
-        """The current file at url. sha256 is the digest the publisher states, when it states one."""
+    def get(self, url: str, max_bytes: int, *, sha256: str | None = None, every: timedelta | None = None) -> Stored:
+        """The current file at url.
+
+        sha256 is the digest the publisher states, when it states one. every is
+        how long an answer of the server holds. Before that it is not asked again.
+        """
         url = normalise_url(url)
         known = self._stored(url)
+        if known is not None and every is not None and not self._offline and self._fresh(known, every):
+            return known
         if self._offline:
             if known is None:
                 raise FeedError(f"{url} is not in {self.directory}, and offline mode opens no connection")
@@ -148,6 +159,12 @@ class Downloads:
             self.forget(known)
             raise FeedError(f"{url}: the file has sha256 {known.sha256} and its publisher states {sha256}")
         return known
+
+    def _fresh(self, stored: Stored, every: timedelta) -> bool:
+        try:
+            return timedelta(0) <= self._clock() - parse_rfc3339(stored.asked_at) < every
+        except ValueError:
+            return False  # a note from before asked_at existed
 
     def forget(self, stored: Stored) -> None:
         """Delete a download that cannot be used, so that the next run asks for the whole file and not only for changes."""
@@ -217,6 +234,8 @@ class Downloads:
     def _answer(self, url: str, response: httpx.Response, have: int, part: Path, note: Path, max_bytes: int, known: Stored | None) -> Stored:
         status, headers = response.status_code, response.headers
         if status == 304 and known is not None and not have:
+            known = replace(known, asked_at=rfc3339(self._clock()))
+            write_json(self.directory / f"{known.file}.json", asdict(known))
             return known
         if status == 416 and have:
             part.unlink(missing_ok=True)
@@ -262,7 +281,7 @@ class Downloads:
             raise _Again(f"{url}: {have} of {total} bytes arrived", 5)
         begun = json.loads(note.read_text(encoding="utf-8"))
         name = self.file_name(url)
-        stored = Stored(url=url, file=name, sha256=_digest(part), size=have, etag=begun["etag"], last_modified=begun["last_modified"], fetched_at=rfc3339(utc_now()))
+        stored = Stored(url=url, file=name, sha256=_digest(part), size=have, etag=begun["etag"], last_modified=begun["last_modified"], fetched_at=rfc3339(self._clock()), asked_at=rfc3339(self._clock()))
         part.replace(self.directory / name)
         write_json(self.directory / f"{name}.json", asdict(stored))
         note.unlink(missing_ok=True)

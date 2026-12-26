@@ -7,19 +7,27 @@ import (
 	"provaset/internal/origin"
 )
 
-// Some feeds list updates and not flaws. They name a flaw from the day on that its
-// repair is out, and only for the releases that got it. Two things follow:
+// The rows of SUSE have two sources. Its OVAL files (suse-oval) name open flaws, and
+// its records of updates (suse-osv) fill what those lack. When the OVAL files could
+// not be had, the records stand alone. They name a flaw from the day on that its
+// repair is out, and only for the releases that got it. Then a flaw without an update
+// is in no row, and the report says so on every host.
 //
-//   - A flaw without an update is in no row. The report says so on every host, and
-//     nothing calls such a flaw "not affected": not the count, and not a detection
-//     that asks the rows.
-//   - What a release repaired before it came out is in no row of it either. A
-//     package that an older service pack left on the machine is looked up in the
-//     rows of that one too.
+// Two rules hold for both, because both are silent now and then about something that
+// SUSE knows:
+//
+//   - Silence is not "not affected": not in the count, and not for a detection that
+//     asks the rows (dropSilent).
+//   - What a service pack repaired before it came out can be in no row of it. A
+//     package that an older one left on the machine is looked up in the rows of that
+//     one too (withOlderPacks).
 
-// fixesOnly holds these feeds, by the name in the header. Their files are not
-// complete in the index.
+// fixesOnly holds the feeds that name only flaws with an update, by the name in the
+// header. Their files are not complete in the index.
 var fixesOnly = map[string]bool{"suse-osv": true}
+
+// ofSUSE reports whether a file is from one of the two sources of SUSE.
+func (t *table) ofSUSE() bool { return binaryFirst[t.File.Entry.Feed] }
 
 func (t *table) fixesOnly() bool { return fixesOnly[t.File.Entry.Feed] }
 
@@ -37,7 +45,7 @@ func FixesOnlyText(platform string) string {
 func (h *host) withOlderPacks(p *installed, b binary, here part) (out part, ok bool) {
 	var have []string
 	for _, t := range h.d.tablesOf(h.facts.OS.ID) {
-		if t.fixesOnly() {
+		if t.ofSUSE() {
 			have = append(have, t.File.Entry.Release)
 		}
 	}
@@ -76,7 +84,7 @@ func (h *host) withOlderPacks(p *installed, b binary, here part) (out part, ok b
 // Every flaw of this kind is counted among those without a row. host.count does that
 // for lines about source packages, and these feeds write about binary ones.
 func (h *host) dropSilent() {
-	if !slices.ContainsFunc(h.tables, (*table).fixesOnly) {
+	if !slices.ContainsFunc(h.tables, (*table).ofSUSE) {
 		return
 	}
 	type program struct {

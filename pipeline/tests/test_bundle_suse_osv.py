@@ -1,18 +1,23 @@
-"""SUSE and openSUSE from OSV: what the reader makes of the records of updates. The forms are those of real records."""
+"""SUSE and openSUSE from two sources: what the reader makes of the records of updates, and how they complete the OVAL files.
+
+The forms are those of real records.
+"""
 
 from __future__ import annotations
 
+import bz2
 import json
+from datetime import timedelta
 
 import pytest
-from feedsite import Site
-from test_bundle_more_linux import B, archive, reasons, said
+from feedsite import NEW, Site
+from test_bundle_more_linux import B, SP7, Oval, archive, reasons, said
 
 from provaforge import config
 from provaforge.bundles import files, suse, suse_osv
-from provaforge.bundles.build import FIXES_ONLY, HEADERS, SUSE, build
-from provaforge.bundles.model import FeedError
-from provaforge.util import PipelineError, parse_rfc3339
+from provaforge.bundles.build import FIXES_ONLY, HEADERS, MANIFEST, SECOND, SUSE, build
+from provaforge.bundles.model import FeedData, FeedError, ReleaseRows
+from provaforge.util import PipelineError, parse_json, parse_rfc3339
 
 BASE7, WEB7 = "SUSE:Linux Enterprise Module for Basesystem 15 SP7", "SUSE:Linux Enterprise Module for Web and Scripting 15 SP7"
 
@@ -38,11 +43,11 @@ def test_every_package_of_an_update_gets_its_version(tmp_path):
     assert said(data, "sles", "15.7", "openssl-3") == {}  # what the package is built from is said nowhere for sure
 
 
-def test_nothing_is_ever_called_not_affected_or_open(tmp_path):
+def test_a_record_calls_nothing_not_affected_or_open(tmp_path):
     """The records name updates. "No update yet" and "not affected" are both silence there."""
     data = read(tmp_path, update("SUSE-SU-2026:1-1", ["CVE-2026-1111"], (BASE7, "vim", "9-150700.1", {"vim": "9-150700.1"}), (BASE7, "wireshark", "3-150000.1", {})))
     assert {s[0] for rows in data.rows for cves in rows.packages.values() for s in cves.values()} == {"fixed"}
-    assert SUSE in FIXES_ONLY
+    assert FIXES_ONLY == {suse_osv.SOURCE_NAME}
 
 
 def test_the_highest_of_several_updates_stands(tmp_path):
@@ -106,8 +111,9 @@ def test_sles_16_gets_what_only_the_records_of_leap_name(tmp_path):
 
 
 def test_the_step_that_writes_the_files(tmp_path, monkeypatch):
-    """Only the two archives are asked for. The files are never complete. Without the archive of openSUSE those of SLES 16 stay as they are."""
+    """SLES 16 has the word of its own file, then that of its records, then that of the records of Leap 16."""
     monkeypatch.setattr(suse_osv, "LEAST_RECORDS", {"SUSE": 1, "openSUSE": 1})
+    monkeypatch.setattr(suse, "LEAST_DEFINITIONS", 1)
     server, leap = "SUSE:Linux Enterprise Server 16.0", "openSUSE:Leap 16.0"
     (tmp_path / "zip").mkdir()
 
@@ -117,7 +123,7 @@ def test_the_step_that_writes_the_files(tmp_path, monkeypatch):
     first, second = (config.SUSE_OSV_URL.format(archive=name) for name in ("SUSE", "openSUSE"))
     site = Site({
         first: packed(update("SUSE-SU-2026:1-1", ["CVE-2026-1111"], (server, "curl", "8-160000.1.1", {"curl": "8-160000.1.1"}))),
-        second: packed(update("openSUSE-SU-2026:1-1", ["CVE-2026-2222"], (leap, "curl", "8-160000.2.1", {"curl": "8-160000.2.1"}))),
+        second: packed(update("openSUSE-SU-2026:1-1", ["CVE-2026-2222", "CVE-2026-3333"], (leap, "curl", "8-160000.2.1", {"curl": "8-160000.2.1"}))),
     })
     releases = {"sles": ("16.0",), "opensuse-leap": ("16.0",)}
     (tmp_path / "content").mkdir()
@@ -128,11 +134,22 @@ def test_the_step_that_writes_the_files(tmp_path, monkeypatch):
         return {e["path"]: e for e in manifest["bundles"] if e["kind"] == "rows"}
 
     entries = run("one")
-    assert {str(r.url) for r in site.log} == {first, second}
+    ovals = {config.SUSE_OVAL_URL.format(file=file) for file in ("suse.linux.enterprise.server.16", "opensuse.leap.16.0")}
+    assert {str(r.url) for r in site.log} == {first, second} | ovals  # the two files are not there, so the records stand alone
     assert set(entries) == {"rows/sles-16.0.jsonl.gz", "rows/opensuse-leap-16.0.jsonl.gz"} and not any(e["complete"] for e in entries.values())
     assert {e["feed"] for e in entries.values()} == {"suse-osv"}
     rows = files.read_rows(tmp_path / "one", entries["rows/sles-16.0.jsonl.gz"])
-    assert rows.packages[(B + "curl", "")] == {"2026-1111": ("fixed", "8-160000.1.1"), "2026-2222": ("fixed", "8-160000.2.1")}
+    assert rows.packages[(B + "curl", "")] == {"2026-1111": ("fixed", "8-160000.1.1"), "2026-2222": ("fixed", "8-160000.2.1"), "2026-3333": ("fixed", "8-160000.2.1")}
+
+    # What SUSE says about SLES itself stands, also when Leap has an update that SLES does not have yet.
+    o = Oval()
+    o.cve("CVE-2026-3333", o.group(("SUSE Linux Enterprise Server 16.0",), [("curl", "affected")]))
+    site.put(config.SUSE_OVAL_URL.format(file="suse.linux.enterprise.server.16"), bz2.compress(o.text().encode()))
+    entries = run("three")
+    assert {e["path"]: (e["feed"], e["complete"]) for e in entries.values()} == {"rows/sles-16.0.jsonl.gz": ("suse-oval", True), "rows/opensuse-leap-16.0.jsonl.gz": ("suse-osv", False)}
+    assert files.read_rows(tmp_path / "three", entries["rows/sles-16.0.jsonl.gz"]).packages[(B + "curl", "")] == {
+        "2026-1111": ("fixed", "8-160000.1.1"), "2026-2222": ("fixed", "8-160000.2.1"), "2026-3333": ("unfixed", "")}
+    del site.bodies[config.SUSE_OVAL_URL.format(file="suse.linux.enterprise.server.16")]
 
     site.status[second] = 404
     with pytest.raises(PipelineError, match="no feed could be read"):  # and not SLES 16 with holes
@@ -232,12 +249,150 @@ def test_the_text_about_a_flaw_becomes_its_title(tmp_path, text, title):
     assert data.meta.get("2026-1111") == ({"title": title} if title else None)
 
 
-def test_every_release_of_the_configuration_has_an_archive_and_a_title():
+def test_every_release_of_the_configuration_has_a_file_an_archive_and_a_title():
     distros = [distro for names in config.SUSE_OSV_ARCHIVES.values() for distro in names]
     assert sorted(distros) == sorted(suse._TITLES) and all(config.BUNDLE_RELEASES[distro] for distro in distros)
     for archive_name, names in config.SUSE_OSV_ARCHIVES.items():
         assert archive_name in suse_osv.LEAST_RECORDS and config.HostPolicy().allows_feed(config.SUSE_OSV_URL.format(archive=archive_name).split("/")[2])
         assert all(suse.Host.of(distro, release).base.startswith(archive_name.lower() + " ") for distro in names for release in config.BUNDLE_RELEASES[distro])
+    listed = [(distro, release) for holds in config.SUSE_OVAL_FILES.values() for distro, major in holds for release in config.BUNDLE_RELEASES[distro] if release == major or release.startswith(major + ".")]
+    assert sorted(listed) == sorted((distro, release) for distro in distros for release in config.BUNDLE_RELEASES[distro])  # each in one file
+    for holds in config.SUSE_OVAL_FILES.values():  # one file needs one archive, beside Leap for SLES 16
+        assert len({name for name, names in config.SUSE_OSV_ARCHIVES.items() for distro, _ in holds if distro in names}) == 1
     assert suse.Host.of("sles", "15.7").base == "suse linux enterprise server 15 sp7" and suse.Host.of("sles", "16.0").base == "suse linux enterprise server 16.0"
     assert suse.Host.of("opensuse-tumbleweed", "all").base == "opensuse tumbleweed"
-    assert HEADERS[SUSE]["feed"] == suse_osv.SOURCE_NAME == "suse-osv"
+    assert (HEADERS[SUSE]["feed"], SECOND[SUSE]["feed"]) == ("suse-oval", "suse-osv") and files.COMPLETED_FROM == {"suse-oval": ("suse-osv",)}
+
+
+# --- both together ------------------------------------------------------------------------
+
+
+def rows_of(**packages):
+    """{"b_vim": {"2026-1111": ("fixed", "1-1")}} as the rows of SLES 15 SP7. b_ is for a binary package."""
+    rows = ReleaseRows("sles", "15.7")
+    for name, cves in packages.items():
+        for cve, statement in cves.items():
+            rows.add(B + name[2:] if name.startswith("b_") else name, cve, statement)
+    return FeedData(rows=[rows])
+
+
+def test_what_the_records_add_to_the_oval_files():
+    fixed, open_, never, paid = ("fixed", "9-150700.2"), ("unfixed", ""), ("not_affected", ""), ("fixed_subscription", "9-150700.2")
+    data = rows_of(b_vim={"2026-1001": fixed, "2026-1002": fixed, "2026-1003": open_, "2026-1004": never, "2026-1005": paid, "2026-1006": fixed, "2026-1007": open_, "2026-1008": never}, vim={"2026-1003": open_, "2026-1004": never})
+    higher, lower = ("fixed", "9-150700.10"), ("fixed", "9-150700.1")
+    updates = rows_of(b_vim={"2026-1001": lower, "2026-1002": higher, "2026-1003": lower, "2026-1004": lower, "2026-1005": fixed, "2026-1006": paid, "2026-1009": lower}, b_nss={"2026-1009": lower})
+    updates.meta["2026-1009"] = {"title": "From a record"}
+    suse_osv.add_updates(data, updates)
+    assert said(data, "sles", "15.7", B + "vim") == {
+        "2026-1001": fixed, "2026-1002": higher,  # of two versions the higher one
+        "2026-1003": lower, "2026-1004": lower,  # an update that is out goes before "none yet" and "never affected"
+        "2026-1005": fixed, "2026-1006": fixed,  # one version, and one of them says that everybody gets it
+        "2026-1007": open_, "2026-1008": never, "2026-1009": lower,
+    }
+    assert said(data, "sles", "15.7", B + "nss") == {"2026-1009": lower} and data.meta["2026-1009"] == {"title": "From a record"}
+    assert said(data, "sles", "15.7", "vim") == {"2026-1003": open_, "2026-1004": never}  # the source answers for packages without a line of their own
+    assert [(n["reason"].rpartition(" files ")[2], n["examples"]) for n in data.notes.as_list()] == [
+        ("call the package not affected", ["sles 15.7: 1 rows"]), ("have a lower version", ["sles 15.7: 1 rows"]), ("have another update for subscribers", ["sles 15.7: 1 rows"]),
+        ("know no update", ["sles 15.7: 1 rows"]), ("say nothing", ["sles 15.7: 2 rows"]),
+    ]
+
+
+OVAL = config.SUSE_OVAL_URL.format(file="suse.linux.enterprise.server.15")
+RECORDS = config.SUSE_OSV_URL.format(archive="SUSE")
+
+
+class Suse:
+    """A web with the two sources of SLES 15 SP7, and a clock."""
+
+    def __init__(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(suse, "LEAST_DEFINITIONS", 0)
+        monkeypatch.setitem(suse_osv.LEAST_RECORDS, "SUSE", 0)
+        self.dir, self.now = tmp_path, parse_rfc3339("2026-12-26T06:00:00Z")
+        self.site = Site({OVAL: self.oval("vim", "affected"), RECORDS: archive(tmp_path, update("SUSE-SU-2026:1-1", ["CVE-2026-2222"], (BASE7, "nss", "3-1", {"nss": "3-1"}))).read_bytes()})
+
+    @staticmethod
+    def oval(*package):
+        o = Oval()
+        return bz2.compress(o.cve("CVE-2026-1111", o.group(SP7, [package])).text().encode())
+
+    def run(self, content="none"):
+        """(entry of the rows, its statements, what happened to the feed)."""
+        out = self.dir / "out"
+        build(out, downloads=self.site.downloads(self.dir / "feeds", clock=lambda: self.now), content=self.dir / content, only=(SUSE,), releases={"sles": ("15.7",)}, meta_from=(SUSE,), now=self.now)
+        manifest = parse_json((out / MANIFEST).read_bytes())
+        entry = next(e for e in manifest["bundles"] if e["kind"] == "rows")
+        return entry, {k[0]: v for k, v in files.read_rows(out, entry).packages.items()}, next(f for f in manifest["feeds"] if f["name"] == SUSE)
+
+    def release(self):
+        """Make the last output the release in use."""
+        manifest = parse_json((self.dir / "out" / MANIFEST).read_bytes())
+        index = {"schema_version": "1.1", "content_version": 1, "generated_at": "2026-12-26T06:00:00Z", "expires_at": "2027-01-09T06:00:00Z", "min_engine": "0.2.0", "entries": [], "revoked": [], "bundles": manifest["bundles"]}
+        (self.dir / "out").rename(self.dir / "content")
+        (self.dir / "content" / "index.json").write_text(json.dumps(index), encoding="utf-8")
+
+    def asked(self, url):
+        return [r for r in self.site.log if str(r.url) == url]
+
+
+def test_a_file_has_the_open_flaws_of_one_source_and_the_updates_of_both(tmp_path, monkeypatch):
+    entry, rows, feed = Suse(tmp_path, monkeypatch).run()
+    assert (entry["feed"], entry["complete"], entry["feed_time"]) == ("suse-oval", True, "2026-12-20T10:00:00Z") and "CC-BY-4.0, attribution: SUSE LLC" in entry["licence"] and "OSV" in entry["licence"]
+    assert rows == {"vim": {"2026-1111": ("unfixed", "")}, B + "vim": {"2026-1111": ("unfixed", "")}, B + "nss": {"2026-2222": ("fixed", "3-1")}}
+    assert [f["url"] for f in feed["files"]] == [OVAL, RECORDS]
+
+
+def test_suse_is_asked_once_a_day_and_only_for_what_is_new(tmp_path, monkeypatch):
+    web = Suse(tmp_path, monkeypatch)
+    web.run()
+    web.now += timedelta(hours=3)
+    web.run()
+    assert len(web.asked(OVAL)) == len(web.asked(RECORDS)) == 1
+    web.now += timedelta(hours=20)
+    web.run()
+    assert len(web.asked(OVAL)) == 2 and web.asked(OVAL)[1].headers["if-none-match"]
+    web.now += timedelta(hours=1)  # "nothing new" counts as an answer
+    web.run()
+    assert len(web.asked(OVAL)) == 2
+    web.now += timedelta(hours=24)
+    web.site.put(OVAL, web.oval("vim", "9-1"), NEW)
+    assert web.run()[1][B + "vim"] == {"2026-1111": ("fixed", "9-1")} and len(web.asked(OVAL)) == 3
+
+
+def test_the_records_stand_alone_when_there_is_nothing_else(tmp_path, monkeypatch, capsys):
+    web = Suse(tmp_path, monkeypatch)
+    web.site.status[OVAL] = 403
+    entry, rows, feed = web.run()
+    assert (entry["feed"], entry["complete"], entry["licence"]) == ("suse-osv", False, suse_osv.LICENCE) and list(rows) == [B + "nss"] and feed["feed"] == "suse-osv"
+    assert "name no flaw without an update" in capsys.readouterr().err
+    # The next run finds the files again, and nothing of the stand-in is left.
+    web.release()
+    del web.site.status[OVAL]
+    entry, rows, _ = web.run("content")
+    assert (entry["feed"], entry["complete"]) == ("suse-oval", True) and len(rows) == 3
+
+
+@pytest.mark.parametrize("gone", [OVAL, RECORDS])
+def test_the_old_rows_stay_when_one_of_the_two_sources_is_gone(tmp_path, monkeypatch, gone):
+    web = Suse(tmp_path, monkeypatch)
+    before, rows, _ = web.run()
+    web.release()
+    web.site.status[gone] = 403
+    web.now += timedelta(days=2)
+    entry, kept, feed = web.run("content")
+    assert entry == before and kept == rows and feed["status"] == "kept" and "HTTP 403" in feed["message"]
+
+
+def test_without_the_records_and_older_rows_the_file_is_not_called_complete(tmp_path, monkeypatch):
+    web = Suse(tmp_path, monkeypatch)
+    web.site.status[RECORDS] = 403
+    entry, rows, _ = web.run()
+    assert (entry["feed"], entry["complete"]) == ("suse-oval", False) and set(rows) == {"vim", B + "vim"}
+
+
+def test_rows_of_the_second_source_are_not_lost_when_nobody_asks_for_suse(tmp_path, monkeypatch):
+    web = Suse(tmp_path, monkeypatch)
+    web.site.status[OVAL] = 403
+    web.run()
+    web.release()
+    build(tmp_path / "out", downloads=web.site.downloads(tmp_path / "feeds"), content=tmp_path / "content", only=(), releases={"sles": ("15.7",)}, meta_from=(SUSE,), now=web.now)
+    assert [e["feed"] for e in parse_json((tmp_path / "out" / MANIFEST).read_bytes())["bundles"] if e["kind"] == "rows"] == ["suse-osv"]

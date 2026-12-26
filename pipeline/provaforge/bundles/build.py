@@ -24,9 +24,9 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .. import config, platforms, schemas, versions
-from ..feeds import alpine, debian, redhat_vex, updateinfo
+from ..feeds import alpine, debian, redhat_vex, suse_oval, updateinfo
 from ..util import PipelineError, info, loud_warning, parse_json, parse_rfc3339, pretty_json, rfc3339, sha256_hex, utc_now, warn
-from . import files, meta, readers, rebuilds, report, suse_osv
+from . import files, meta, readers, rebuilds, report, suse, suse_osv
 from .download import Downloads, Stored
 from .model import NOT_AFFECTED, FeedData, FeedError, Notes, ReleaseRows
 
@@ -52,11 +52,15 @@ HEADERS: dict[str, dict[str, str]] = {
     ALMALINUX: {"feed": "almalinux-errata", "url": "https://osv.dev/list?ecosystem=AlmaLinux&q={id}", "licence": "unstated at the file. AlmaLinux gives the same data to OSV under MIT", "ecosystem": versions.RPM},
     ROCKY: {"feed": updateinfo.SOURCE_NAME, "url": "https://apollo.build.resf.org/api/v3/advisories/?cve={id}", "licence": updateinfo.LICENCE, "ecosystem": versions.RPM},
     AZURELINUX: {"feed": "azurelinux-osv", "url": "https://osv.dev/list?ecosystem=Azure%20Linux&q={id}", "licence": "MIT, attribution: Microsoft Corporation", "ecosystem": versions.RPM},
-    SUSE: {"feed": suse_osv.SOURCE_NAME, "url": "https://www.suse.com/security/cve/{id}/", "licence": suse_osv.LICENCE, "ecosystem": versions.RPM},
+    SUSE: {"feed": suse_oval.SOURCE_NAME, "url": "https://www.suse.com/security/cve/{id}/", "licence": f"{suse_oval.LICENCE}. From its OVAL files, completed with its update records at OSV", "ecosystem": versions.RPM},
     KEV: {"feed": "cisa-kev", "url": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog", "licence": "CC0-1.0"},
 }
-# Feeds that name only flaws with an update. A CVE without a row can be open on the host, so their files are never complete.
-FIXES_ONLY = {SUSE}
+# What stands in for a feed that cannot be read when there are no older rows of it. These name only flaws with an
+# update. A CVE without a row can be open on the host, so their files are never complete.
+SECOND = {SUSE: {**HEADERS[SUSE], "feed": suse_osv.SOURCE_NAME, "licence": suse_osv.LICENCE}}
+FIXES_ONLY = {head["feed"] for head in SECOND.values()}
+# SUSE makes its files anew once a day. A second run on one day takes the copy that is there.
+ONCE_A_DAY = timedelta(hours=20)
 LEAP = "openSUSE"  # the archive that has Leap
 SUBSCRIPTIONS = {UBUNTU: "Ubuntu Pro", SUSE: "SUSE long-term support (LTSS)"}
 _VEX_ARCHIVE = r"csaf_vex_[0-9]{4}-[0-9]{2}-[0-9]{2}\.tar\.zst"
@@ -88,9 +92,9 @@ class Previous:
     def bundles(self) -> list[dict[str, Any]]:
         return self.index.get("bundles") or []
 
-    def of_feed(self, feed: str) -> list[dict[str, Any]]:
+    def of_feed(self, *feeds: str) -> list[dict[str, Any]]:
         """The rows or signals of a feed. The titles name a feed as well, and they are kept on their own."""
-        return [e for e in self.bundles if e["feed"] == feed and e["kind"] != "meta"]
+        return [e for e in self.bundles if e["feed"] in feeds and e["kind"] != "meta"]
 
 
 def load_previous(content: Path) -> Previous | None:
@@ -141,8 +145,8 @@ class Builder:
             raise FeedError(f"{state.name}: the feed says it is from {time}, and that is in the future")
         return rfc3339(min(given, self.now))
 
-    def _get(self, state: FeedState, url: str, max_bytes: int, sha256: str | None = None) -> Stored:
-        stored = self.downloads.get(url, max_bytes, sha256=sha256)
+    def _get(self, state: FeedState, url: str, max_bytes: int, sha256: str | None = None, every: timedelta | None = None) -> Stored:
+        stored = self.downloads.get(url, max_bytes, sha256=sha256, every=every)
         state.files.append({"url": url, "size": stored.size, "sha256": stored.sha256})
         try:
             state.feed_time = max(state.feed_time or "", self._not_ahead(state, stored.time))
@@ -181,8 +185,8 @@ class Builder:
             if after[group] < count * (1 - report.MAX_MOVE) and group not in self.accepted:
                 raise FeedError(f"{state.name}: {group} would shrink from {count} to {after[group]} rows. When that is right, name it with --accept-move {group}")
 
-    def _write_rows(self, state: FeedState, all_rows: list[ReleaseRows]) -> None:
-        head = HEADERS[state.name]
+    def _write_rows(self, state: FeedState, all_rows: list[ReleaseRows], whole: bool) -> None:
+        head = HEADERS[state.name] if state.feed == HEADERS[state.name]["feed"] else SECOND[state.name]
         prepared = []
         for rows in all_rows:
             header = {
@@ -194,7 +198,7 @@ class Builder:
             prepared.append((rows, header, *files.rows_raw(rows, header)))
         for rows, header, raw, records in prepared:
             # A minor release holds only what differs from its major release.
-            complete = state.name not in FIXES_ONLY and not (rows.distro == "rhel" and "." in rows.release)
+            complete = whole and state.feed not in FIXES_ONLY and not (rows.distro == "rhel" and "." in rows.release)
             self._write(rows.path, raw, records, header, complete=complete)
             self._count(rows)
 
@@ -204,7 +208,8 @@ class Builder:
 
     def keep(self, state: FeedState, reason: str, only: Callable[[dict[str, Any]], bool] = lambda entry: True, *, asked: bool = True) -> None:
         """Copy the bundles in use of a feed that could not be read, or that nobody asked for. only chooses among its files."""
-        kept = [e for e in (self.previous.of_feed(state.feed) if self.previous else []) if only(e)]
+        names = [head["feed"] for head in (HEADERS[state.name], SECOND.get(state.name)) if head]
+        kept = [e for e in (self.previous.of_feed(*names) if self.previous else []) if only(e)]
         state.status, state.message = ("kept" if kept else "missing"), reason
         state.files, state.left_out = [], []
         state.feed_time = max((e["feed_time"] for e in kept), default=None)
@@ -233,7 +238,7 @@ class Builder:
         try:
             data = read(state)
             self._check_rows(state, data.rows)
-            self._write_rows(state, data.rows)
+            self._write_rows(state, data.rows, data.whole)
         except FeedError as exc:
             for entry in self.entries[written:]:  # a later file of the feed was too large
                 (self.staging / entry["path"]).unlink()
@@ -338,21 +343,56 @@ class Builder:
             self._rows_feed(AZURELINUX, read)
 
     def suse(self) -> None:
-        for archive, distros in config.SUSE_OSV_ARCHIVES.items():
-            hosts = [(distro, release) for distro in distros for release in self.releases.get(distro, ())]
+        for file, holds in config.SUSE_OVAL_FILES.items():
+            hosts = [(distro, release) for distro, major in holds for release in self.releases.get(distro, ()) if release == major or release.startswith(major + ".")]
 
-            def read(state: FeedState, archive: str = archive, hosts: list[tuple[str, str]] = hosts) -> FeedData:
-                stored = self._get(state, config.SUSE_OSV_URL.format(archive=archive), config.MAX_OSV_ARCHIVE_BYTES)
-                data = suse_osv.read_suse_osv(self.downloads.path(stored), archive, hosts)
-                # SLES 16 needs the records of Leap 16 too. When they cannot be had, the old files are better than rows with holes.
-                if leap := suse_osv.siblings(hosts):
-                    other = self.downloads.get(config.SUSE_OSV_URL.format(archive=LEAP), config.MAX_OSV_ARCHIVE_BYTES)
-                    state.files.append({"url": other.url, "size": other.size, "sha256": other.sha256})
-                    suse_osv.fill(data, suse_osv.read_suse_osv(self.downloads.path(other), LEAP, leap))
+            def mine(entry: dict[str, Any], hosts: list[tuple[str, str]] = hosts) -> bool:
+                return (entry["distro"], entry["release"]) in hosts
+
+            def read(state: FeedState, file: str = file, hosts: list[tuple[str, str]] = hosts, mine: Callable[[dict[str, Any]], bool] = mine) -> FeedData:
+                older = any(map(mine, self.previous.of_feed(state.feed))) if self.previous else False
+                try:
+                    stored = self._get(state, config.SUSE_OVAL_URL.format(file=file), config.MAX_SUSE_OVAL_BYTES, every=ONCE_A_DAY)
+                    data = suse.read_suse(self.downloads.path(stored), hosts)
+                except FeedError as exc:
+                    if older:
+                        raise
+                    # A list of the updates is better than nothing. It has a name of its own, and the scanner says what it lacks.
+                    loud_warning(f"bundle: {exc}. These rows of SUSE come from the records of its updates alone and name no flaw without an update")
+                    state.feed, state.feed_time, state.files = suse_osv.SOURCE_NAME, None, []
+                    data, leap = self._updates_of_suse(state, hosts, first=True)
+                    suse_osv.fill(data, leap)
+                    return data
+                try:
+                    updates, leap = self._updates_of_suse(state, hosts)
+                except FeedError as exc:
+                    if older:
+                        raise FeedError(f"suse: {file} was read, and the records of updates were not: {exc}") from None
+                    loud_warning(f"bundle: {exc}. These rows of SUSE come from {file} alone, and updates can be missing")
+                    data.whole = False
+                    return data
+                suse_osv.add_updates(data, updates)
+                suse_osv.fill(data, leap)
                 return data
 
             if hosts:
-                self._rows_feed(SUSE, read, archive, lambda entry, hosts=hosts: (entry["distro"], entry["release"]) in hosts)  # type: ignore[misc]
+                self._rows_feed(SUSE, read, file, mine)
+
+    def _updates_of_suse(self, state: FeedState, hosts: list[tuple[str, str]], *, first: bool = False) -> tuple[FeedData, FeedData]:
+        """The records of updates for some releases, and those of Leap 16 for the ones among them that get the same builds."""
+
+        def read(archive: str, wanted: list[tuple[str, str]], first: bool) -> FeedData:
+            url = config.SUSE_OSV_URL.format(archive=archive)
+            if first:
+                stored = self._get(state, url, config.MAX_OSV_ARCHIVE_BYTES)
+            else:  # the time of the rows is that of the first source
+                stored = self.downloads.get(url, config.MAX_OSV_ARCHIVE_BYTES, every=ONCE_A_DAY)
+                state.files.append({"url": stored.url, "size": stored.size, "sha256": stored.sha256})
+            return suse_osv.read_suse_osv(self.downloads.path(stored), archive, wanted)
+
+        own = next(archive for archive, distros in config.SUSE_OSV_ARCHIVES.items() if hosts[0][0] in distros)
+        leap = suse_osv.siblings(hosts)
+        return read(own, hosts, first), read(LEAP, leap, False) if leap else FeedData()
 
     def kev(self) -> None:
         state = FeedState(KEV, KEV, HEADERS[KEV]["feed"])

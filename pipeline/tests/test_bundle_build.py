@@ -734,7 +734,7 @@ def test_the_command(run, site, tmp_path, monkeypatch, capsys):
     from provaforge.bundles import download
 
     monkeypatch.setattr(config, "BUNDLE_RELEASES", RELEASES)
-    monkeypatch.setattr(download, "Downloads", lambda directory, offline: site.downloads(directory, offline=offline))
+    monkeypatch.setattr(download, "Downloads", lambda directory, **options: site.downloads(directory, **options))
     base = ["bundle", "--out", str(run.out), "--content", str(run.content), "--downloads", str(tmp_path / "downloads"), "--jobs", "1"]
     assert cli.main(base) == 0
     printed = json.loads(capsys.readouterr().out)

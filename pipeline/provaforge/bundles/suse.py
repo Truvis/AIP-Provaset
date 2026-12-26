@@ -1,8 +1,8 @@
 """Reader for the OVAL files of SUSE and openSUSE: one file in, statements for several distributions and service packs out.
 
-Not in use: no program may fetch these files (feeds/suse_oval.py). The rows
-come from OSV (suse_osv.py), which takes the products, the kernels and the
-order of statements from here.
+They are the first source of the rows. The second one (suse_osv.py) fills what
+they lack, and takes the products, the kernels and the order of statements from
+here.
 
 What a group of a file means is in feeds/suse_oval.py. Here is what its
 products mean for a host, and what is done when groups contradict each other.

@@ -186,6 +186,8 @@ On a test machine without a developer, `scripts/get-version-data.sh` does all of
 | A download breaks off | It is resumed at the byte where it stopped, also by the next run | Nothing |
 | Red Hat's archive has another sha256 than its publisher states | The file is thrown away and RHEL keeps its old bundles | Run again. When it happens twice, the publisher is replacing the file or somebody is in between |
 | RHEL lacks a fix of the last days | Red Hat makes its archive about once a week, and rows are as old as `feed_time` of the file | Wait for the next archive. `https://security.access.redhat.com/data/csaf/v2/vex/changes.csv` shows when a document changed |
+| The rows of SUSE grow to more than three times their number and stop the gate | The first run after 2026-12-26: open flaws are in them again | Look at the numbers and take them with `--accept-move`, once |
+| "These rows of SUSE come from the records of its updates alone" | The OVAL files on ftp.suse.com could not be read, and there were no older rows | The reports say that flaws without an update are not listed. Run again. The next good run puts the whole rows in place |
 | One row is wrong | | `RELEASE_ARGS="--revoke-row CVE-2024-6387/debian/12/openssh"`, for a module stream with `/php:7.2` at the end. `--unrevoke-row` takes it back |
 | One CVE is wrong everywhere | | An entry with `takes_back: id` in `content/withdrawn.yaml` (section 5). `REVOKE` does not do it: that takes back our own detection only |
 | "rows/debian-sid" or "rows/alpine-edge" is new and stops the gate | The first run with these files. They hold the development lines and are used to judge packages from newer releases | `--accept-move rows/debian-sid --accept-move rows/alpine-edge`, once |

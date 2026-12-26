@@ -132,6 +132,7 @@ class FeedData:
     notes: Notes = field(default_factory=Notes)
     entries: int = 0  # how many entries were read
     unusable: Notes = field(default_factory=Notes)  # those that did not have the known form
+    whole: bool = True  # False when a second source of the feed could not be read
 
     def check(self, feed: str, least: int) -> None:
         """Raise FeedError when the feed is too small or too much of it was not understood."""

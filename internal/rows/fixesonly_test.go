@@ -7,24 +7,33 @@ import (
 	"provaset/internal/model"
 )
 
-// The rows of a feed that names only updates. SP5 has the flaws that were repaired
-// before SP7 came out, and SP7 does not name them.
-func updatesOfSUSE(t *testing.T) *Data {
+// The two sources of SUSE: the OVAL files, completed with the records of updates, and
+// these records alone.
+var sourcesOfSUSE = map[string]func(testing.TB, string, string, ...string) *File{"suse-oval": parseSUSE, "suse-osv": parseUpdates}
+
+// SP5 has the flaws that were repaired before SP7 came out, and SP7 does not name them.
+func updatesOfSUSE(t *testing.T, parse func(testing.TB, string, string, ...string) *File) *Data {
 	return data(nil,
-		parseUpdates(t, "sles", "15.5",
+		parse(t, "sles", "15.5",
 			`{"package":"libjpeg62","package_kind":"binary","fixed":{"62-150500.3.9.1":["2099-0003"]}}`,
 			`{"package":"libopenssl3","package_kind":"binary","fixed":{"3.0.8-150500.5.20.1":["2099-0001"],"3.0.8-150500.5.5.1":["2099-0002"]}}`,
 			`{"package":"zlib1","package_kind":"binary","fixed":{"1.2-150000.3.9.1":["2099-0004"]}}`),
-		parseUpdates(t, "sles", "15.6",
+		parse(t, "sles", "15.6",
 			`{"package":"libopenssl3","package_kind":"binary","fixed":{"3.1.4-150600.5.7.1":["2099-0001"],"3.1.4-150600.5.9.1":["2099-0005"]}}`),
-		parseUpdates(t, "sles", "15.7",
+		parse(t, "sles", "15.7",
 			`{"package":"libopenssl3","package_kind":"binary","fixed":{"3.2.3-150700.5.9.1":["2099-0009"]}}`))
 }
 
 // The same machines as in TestAPackageThatAnOlderServicePackLeft: what the attack on
 // the rows with open flaws found must not come back with those that have none.
-func TestAnOlderServicePackWithoutOpenFlaws(t *testing.T) {
-	d := updatesOfSUSE(t)
+func TestAnOlderServicePackThatTheHostDoesNotName(t *testing.T) {
+	for feed, parse := range sourcesOfSUSE {
+		t.Run(feed, func(t *testing.T) { olderServicePack(t, parse) })
+	}
+}
+
+func olderServicePack(t *testing.T, parse func(testing.TB, string, string, ...string) *File) {
+	d := updatesOfSUSE(t, parse)
 	host := func(pkgs map[string]model.PkgFact) *HostResult { return d.Host(suseFacts("sles", "15.7", pkgs)) }
 
 	r := host(map[string]model.PkgFact{"libopenssl3": pkg("3.0.8-150500.5.11.1", "openssl-3", "")})
@@ -60,8 +69,8 @@ func TestAnOlderServicePackWithoutOpenFlaws(t *testing.T) {
 	}
 
 	// The builds of SLES 16.1 before it came out were "160099": above the fix of 16.0 in number, and without it.
-	r = data(nil, parseUpdates(t, "sles", "16.0", `{"package":"curl","package_kind":"binary","fixed":{"8.14-160000.5.1":["2099-0001"]}}`),
-		parseUpdates(t, "sles", "16.1", `{"package":"bash","package_kind":"binary","fixed":{"5-160100.1.1":["2099-0002"]}}`)).
+	r = data(nil, parse(t, "sles", "16.0", `{"package":"curl","package_kind":"binary","fixed":{"8.14-160000.5.1":["2099-0001"]}}`),
+		parse(t, "sles", "16.1", `{"package":"bash","package_kind":"binary","fixed":{"5-160100.1.1":["2099-0002"]}}`)).
 		Host(suseFacts("sles", "16.1", map[string]model.PkgFact{"curl": pkg("8.14-160099.1.2", "curl", "")}))
 	expect(t, r, "", "", "2099-0001")
 
@@ -118,6 +127,23 @@ func TestAFlawWithoutAnUpdateIsNeverNotAffected(t *testing.T) {
 	// A feed that names open flaws too says it by its silence.
 	d = data(nil, parseSUSE(t, "sles", "16.0", `{"package":"bash","package_kind":"binary","fixed":{"5-160000.1.1":["2099-0001"]}}`))
 	if r = d.Host(suseFacts("sles", "16.0", map[string]model.PkgFact{"bash": pkg("5-160000.1.1", "bash", "")})); len(r.Incomplete) != 0 {
+		t.Errorf("incomplete: %q", r.Incomplete)
+	}
+}
+
+// The OVAL files name open flaws, so the report is complete. Their silence about one
+// program is still no word about it when they speak about the other.
+func TestSilenceAboutAProgramIsNeverNotAffected(t *testing.T) {
+	d := data(nil,
+		parseSUSE(t, "sles", "16.0",
+			`{"package":"libpython3_11-1_0","package_kind":"binary","fixed":{"3.11.9-160000.2.1":["2099-0001","2099-0002","2099-0003"]}}`,
+			`{"package":"python313","not_affected":["2099-0002"],"unfixed":["2099-0003"]}`),
+		parseSUSE(t, "sles", "16.1",
+			`{"package":"libpython3_13-1_0","package_kind":"binary","fixed":{"3.13.1-160100.1.1":["2099-0001","2099-0002","2099-0003"]}}`))
+	r := d.Host(suseFacts("sles", "16.0", map[string]model.PkgFact{
+		"libpython3_11-1_0": pkg("3.11.9-160000.2.1", "python311", ""), "libpython3_13-1_0": pkg("3.13.0-160000.1.1", "python313", "")}))
+	expect(t, r, "2099-0003", "2099-0002", "2099-0001")
+	if len(r.Incomplete) != 0 {
 		t.Errorf("incomplete: %q", r.Incomplete)
 	}
 }

@@ -200,7 +200,7 @@ provaforge bundle --out dist/bundles --content dist/content --downloads work/fee
 | AlmaLinux | `errata.full.json` per release, 24 to 50 MB | JSON, whole |
 | Rocky Linux | `updateinfo.xml.gz` of 8 to 12 repositories per release, named by `repomd.xml` and checked against its sha256 | stream |
 | Azure Linux | `Azure Linux/all.zip` of OSV, 22 MB | one record at a time |
-| SUSE and openSUSE | `SUSE/all.zip` and `openSUSE/all.zip` of OSV, 54 and 25 MB | one record at a time |
+| SUSE and openSUSE | nine OVAL files, `<product>-affected.xml.bz2`, 6 to 30 MB, up to 1.2 GB unpacked. Then `SUSE/all.zip` and `openSUSE/all.zip` of OSV, 54 and 25 MB. Each once a day at most | stream, then one record at a time |
 | CISA KEV | `known_exploited_vulnerabilities.json` | JSON, whole |
 
 Sizes are of December 2026. What the readers decide, and where that needed care:
@@ -212,7 +212,7 @@ Sizes are of December 2026. What the readers decide, and where that needed care:
 
 - **AlmaLinux and Rocky Linux.** Every package of an advisory gets every CVE of it, and the highest version stands, as in `dnf`. The epoch of a source is that of its packages when they agree. `mod_ssl` and `httpd` do not, and then the rows are about the packages. A module build whose stream nobody names is left out and counted.
 - **Azure Linux.** A flaw is open when its last affected version is the newest one that any record names for the package. Otherwise it is undetermined.
-- **SUSE.** The records name updates and no open flaw, so these files are never complete (`docs/LIMITS.md` 7.5). SLES 16 and SL Micro 6.2 also get what only the records of Leap 16 name. Products, modules, updates for subscribers and packages: see the text at the top of `provaforge/bundles/suse_osv.py`. `provaforge/bundles/suse.py` reads the OVAL files, which name open flaws too. Nothing fetches them, because the `robots.txt` of their server refuses programs. The reader waits for the answer of SUSE.
+- **SUSE.** The OVAL files are the first source: they name open flaws too. The records of updates at OSV fill what the files lack, and `report.md` counts what they added. When both name a fixed version, the higher one stands. SLES 16 and SL Micro 6.2 also get what only the records of Leap 16 name. When one of the two sources cannot be read, the old rows stay. Without old rows the other one stands alone: the file is then not complete, and from the records alone it has the feed name `suse-osv` and no open flaws. Products, modules, updates for subscribers, kernels and packages: see the texts at the top of `suse.py` and `suse_osv.py` in `provaforge/bundles`.
 
 So is an entry of any other feed that cannot be read: a host must not look clean because a publisher mistyped a version. Everything of this kind, and all that was left out, is counted in `report.md`, with examples.
 

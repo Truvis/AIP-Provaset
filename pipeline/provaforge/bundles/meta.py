@@ -29,7 +29,7 @@ LICENCES = {
     UBUNTU: "CC-BY-SA-4.0 (share-alike), Canonical",
     SUSE: "CC-BY-4.0, attribution: SUSE LLC",
 }
-FEEDS = {REDHAT: "redhat-csaf-vex", DEBIAN: "debian-security-tracker", UBUNTU: "ubuntu-osv", SUSE: "suse-osv"}
+FEEDS = {REDHAT: "redhat-csaf-vex", DEBIAN: "debian-security-tracker", UBUNTU: "ubuntu-osv", SUSE: "suse-oval"}
 URL = config.CVE_ORG_URL
 
 MAX_TITLE = 200

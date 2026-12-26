@@ -23,11 +23,11 @@ What the two may disagree about, and what the script does with it:
                 on this release. The update has then brought a newer version of the
                 software, with repairs for flaws that the old one did not have. A person
                 has to look at each of them: the script prints them all
-    silent      the change log names a CVE, and no row of this release does. A feed that names
-                only updates (SUSE) cannot say "never had it", so what would be "denied" with
-                another feed is silence here. The scanner says nothing about these, and must
-                not say "not affected" (internal/rows/fixesonly_test.go). A person has to
-                look at each of them: the script prints them all
+    silent      the change log names a CVE, and no row of this release does. SUSE does not speak
+                about every flaw, and its records of updates alone cannot say "never had it".
+                The scanner says nothing about these, and must not say "not affected"
+                (internal/rows/fixesonly_test.go). A person has to look at each of them: the
+                script prints them all
     fixed       the package manager offers an update for a CVE that the installed build
                 has fixed already, by the rows of Red Hat (--redhat). Rocky Linux
                 lists old advisories with the newest build of a package
@@ -186,15 +186,15 @@ class RedHat:
 
 def denied(content: str, target: dict, cves: list[str], theirs: dict[str, set[str]]) -> tuple[set[str], set[str]]:
     """The CVEs that the rows of the release call "not affected" for every package whose log names them, and
-    those that a feed of updates does not name for any of them."""
+    those that a feed of SUSE does not name for any of them."""
     out: set[str] = set()
     files = [Path(content) / f for f in (target.get("row_data") or {}).get("files", []) if (Path(content) / f).is_file()]
     never: dict[str, set[str]] = defaultdict(set)
     named: dict[str, set[str]] = defaultdict(set)
-    updates_only = False
+    of_suse = False
     for file in files:
         with gzip.open(file, "rt", encoding="utf-8") as handle:
-            updates_only = json.loads(next(handle))["feed"] == "suse-osv" or updates_only
+            of_suse = json.loads(next(handle))["feed"] in ("suse-oval", "suse-osv") or of_suse
             for text in handle:
                 line = json.loads(text)
                 for cve in line.get("not_affected", []):
@@ -208,7 +208,7 @@ def denied(content: str, target: dict, cves: list[str], theirs: dict[str, set[st
         names = {line.rpartition(" ")[2] for line in theirs[cve] if " log of " in line}
         if names and names <= never[cve]:
             out.add(cve)
-        elif names and updates_only and not names & named[cve]:
+        elif names and of_suse and not names & named[cve]:
             silent.add(cve)
     return out, silent
 

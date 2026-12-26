@@ -351,7 +351,7 @@ def _dispatch(args: argparse.Namespace) -> int:
         from .bundles.build import FEEDS, build
         from .bundles.download import Downloads
 
-        downloads = Downloads(args.downloads, offline=args.offline)
+        downloads = Downloads(args.downloads, offline=args.offline, pause_seconds=1)
         try:
             summary = build(
                 args.out, downloads=downloads, content=args.content, only=tuple(args.only) or FEEDS,

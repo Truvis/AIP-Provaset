@@ -1,13 +1,23 @@
-"""Reader for SUSE and openSUSE: the records that SUSE writes for OSV, statements per distribution and service pack.
+"""The second source for SUSE and openSUSE: the records that SUSE writes for OSV, statements per distribution and service pack.
 
 SUSE writes one record per update that is out (SUSE-SU-2026:5762-1). It names
 the CVEs, the products and modules that get the update, and per product the
-version of every binary package in it. So these rows know every flaw that an
-update repairs, and **no flaw without an update**. Nothing in the records says
-"affected, no update yet" or "not affected". The rows are written as those of
-a feed that is not complete (build.py), and the scanner says so in every
-report. The files of SUSE that do name open flaws may not be read by a program
-(feeds/suse_oval.py).
+version of every binary package in it. So these records know every flaw that an
+update repairs, and **no flaw without an update**. Nothing in them says
+"affected, no update yet" or "not affected". That stands in the OVAL files
+(suse.py), which are the first source.
+
+add_updates() puts the two together. The OVAL files lack updates: in December
+2026 all those of Mozilla NSS 3.125, and of SUSE Linux Micro 6.2 those of podman.
+A flaw that only a record names gets its row from there. When both name a fixed
+version, the higher one stands: a machine between the two is called affected
+once too often, and never repaired when it is not. A record also goes before
+"no update yet" and "not affected" about the same package. The file says less
+then than SUSE has done.
+
+When the OVAL files cannot be had and there are no older rows, these records
+stand alone. Then the rows are those of a feed that is not complete (build.py),
+and the scanner says so in every report.
 
 Products are those of suse.py. A record names each module by itself, "SUSE
 Linux Enterprise Module for Basesystem 15 SP7", and not next to the server that
@@ -29,24 +39,24 @@ SLES 16 and Leap 16. Both get the same builds of SUSE: of the statements that
 the two have in common, 95% (16.0) and 99.9% (16.1) name one version to the
 last digit. SUSE Linux Micro 6.2 has 90% in common with Leap 16.0. Most of the
 rest differs in the counter of a rebuild, and some of it because one of the two
-got a newer update first. The records of the two come out separately, and in December 2026 those of SLES lacked every
-kernel update of 16.1, and updates of the kernel, curl, glibc and libxml2 for
-16.0 that its repository had. So what only Leap names is written for SLES and
-SUSE Linux Micro 6.2 too, as long as SUSE has built it: packages of the
-community, "bp160", do not come from SUSE.
+got a newer update first. The records of the two come out separately, and in
+December 2026 those of SLES lacked every kernel update of 16.1. So what only
+Leap names is written for SLES and SUSE Linux Micro 6.2 too, as long as SUSE
+has built it: packages of the community, "bp160", do not come from SUSE. It is
+the last word: whatever SUSE says about SLES itself stands.
 """
 
 from __future__ import annotations
 
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any, Iterable
 
 from .. import versions
 from ..feeds import BINARY, valid_package
 from ..feeds.suse_oval import FIXED
-from .model import FIXED as FIXED_ROW, FeedData, ReleaseRows, Statement
+from .model import FIXED as FIXED_ROW, NOT_AFFECTED, SUBSCRIPTION, UNFIXED, FeedData, ReleaseRows, Statement
 from .rebuilds import cves_of, events, records
 from .suse import BASE, IMAGE, MORE, PAID, PART, Host, merge
 
@@ -154,6 +164,35 @@ def read_suse_osv(path: Path, archive: str, hosts: Iterable[tuple[str, str]], *,
                     rows.add(name, cve, shared.setdefault(statement, statement))
     data.check(f"suse {archive}", LEAST_RECORDS[archive] if least is None else least)
     return data
+
+
+def _both(first: Statement, second: Statement) -> Statement:
+    """One statement from two that name a fixed version."""
+    order = versions.compare(versions.RPM, first[1], second[1])
+    if order == 0:
+        return first if first[0] == FIXED_ROW else second  # everybody gets it, says one of them
+    return first if order > 0 else second
+
+
+def add_updates(data: FeedData, updates: FeedData) -> None:
+    """Complete the rows of the OVAL files with the records of updates. The text at the top says how."""
+    by_host = {(rows.distro, rows.release): rows for rows in updates.rows}
+    for rows in data.rows:
+        counts: Counter[str] = Counter()
+        for (package, module), cves in by_host[(rows.distro, rows.release)].packages.items():
+            known = rows.packages.get((package, module), {})
+            for cve, statement in cves.items():
+                said = known.get(cve)
+                new = statement if said is None or said[0] in (UNFIXED, NOT_AFFECTED) else _both(said, statement)
+                if new != said:
+                    rows.add(package, cve, new, module)
+                    counts["silent" if said is None else said[0]] += 1
+        for word, why in (("silent", "say nothing"), (UNFIXED, "know no update"), (NOT_AFFECTED, "call the package not affected"), (FIXED_ROW, "have a lower version"), (SUBSCRIPTION, "have another update for subscribers")):
+            if counts[word]:
+                data.notes.add(f"release that also has updates from the records, where the OVAL files {why}", f"{rows.distro} {rows.release}: {counts[word]} rows")
+    for cve, text in updates.meta.items():
+        data.meta.setdefault(cve, text)
+    data.notes.merge(updates.notes)
 
 
 def siblings(hosts: Iterable[tuple[str, str]]) -> list[tuple[str, str]]:

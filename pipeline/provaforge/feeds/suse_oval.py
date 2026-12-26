@@ -1,10 +1,9 @@
 """SUSE's OVAL files, the ones that end with "-affected" (https://www.suse.com/support/security/oval/).
 
-Nothing in the pipeline fetches them. They lie on ftp.suse.com, and robots.txt
-there asks every program to stay away from the whole server. The licence is
-open (CC BY 4.0), the server is not. This reader waits for the day when SUSE
-agrees (docs/research/sources/letters.md, A8) and takes a file that a person
-provides. The rows of SUSE come from OSV until then (bundles/suse_osv.py).
+SUSE makes them anew once a day, one file per product, and offers them to tools
+under CC BY 4.0. They are the first source of the rows of SUSE, because they
+name open flaws too. What they lack comes from the records of SUSE's updates
+(bundles/suse_osv.py).
 
 A file has one definition per CVE. Its criteria are a list of groups. A group
 names products and packages, and it holds when one of the products is there and

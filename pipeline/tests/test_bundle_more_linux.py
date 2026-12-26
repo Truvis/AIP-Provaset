@@ -237,7 +237,7 @@ def test_azure_linux_ranges_and_several_records(tmp_path):
     assert said(data, "azurelinux", "3", "golang") == {"2026-3333": ("unfixed", ""), "2026-4444": ("fixed", "1.22.7-1")}
 
 
-# --- SUSE, the OVAL files. Nothing fetches them (test_bundle_suse_osv.py has the feed in use) ---------
+# --- SUSE, the OVAL files (test_bundle_suse_osv.py has the second source and both together) ---------
 
 PRODUCTS = {
     "SUSE Linux Enterprise Server 15 SP7": ("sles-release", "15.7"), "SUSE Linux Enterprise Module for Basesystem 15 SP7": ("sle-module-basesystem-release", "15.7"),
@@ -245,7 +245,7 @@ PRODUCTS = {
     "SUSE Linux Enterprise Server 15 SP5": ("sles-release", "15.5"), "SUSE Linux Enterprise Server 15 SP5-LTSS": ("sles-ltss-release", "15.5"),
     "SUSE Linux Enterprise Server 15 SP5-TERADATA": ("sles-teradata-release", "15.5"),
     "SUSE Linux Enterprise Module for Basesystem 15 SP5": ("sle-module-basesystem-release", "15.5"), "SUSE Linux Enterprise Live Patching 15 SP7": ("sle-live-patching-release", "15.7"),
-    "SUSE Linux Enterprise Server for SAP Applications 15 SP7": ("SLES_SAP-release", "15.7"), "openSUSE Leap 16.0": ("Leap-release", "16.0+leap"),
+    "SUSE Linux Enterprise Server for SAP Applications 15 SP7": ("SLES_SAP-release", "15.7"), "openSUSE Leap 16.0": ("Leap-release", "16.0+leap"), "SUSE Linux Enterprise Server 16.0": ("sles-release", "16.0"),
 }
 SP7, SP5 = ("SUSE Linux Enterprise Server 15 SP7", "SUSE Linux Enterprise Module for Basesystem 15 SP7"), ("SUSE Linux Enterprise Server 15 SP5", "SUSE Linux Enterprise Module for Basesystem 15 SP5")
 LTSS = ("SUSE Linux Enterprise Server 15 SP5", "SUSE Linux Enterprise Server 15 SP5-LTSS")
@@ -479,7 +479,7 @@ def test_older_editions_go_and_those_of_other_repositories_stay(tmp_path):
 
 
 def test_texts_come_only_from_feeds_that_were_read_whole():
-    """SUSE has two archives. When one is missing, its titles would vanish without a word."""
+    """SUSE has a file per product. When one is missing, its titles would vanish without a word."""
     from provaforge.bundles import meta
     from provaforge.bundles.build import _wanted
 
