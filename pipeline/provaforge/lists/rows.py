@@ -1,6 +1,6 @@
 """The lists of makers as rows files that the scanner loads (SPEC section 7.1, format 1.2).
 
-    provaforge lists rows LISTS DIRECTORY
+    provaforge lists rows --lists dist/lists --out /tmp/work/makers
 
 One file for each maker, one line for each program. A list says what the maker says, and
 a rows file says what that means for a version, in the statements of docs/PLATFORMS.md 2.4.

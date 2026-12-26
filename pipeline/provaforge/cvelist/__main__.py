@@ -1,12 +1,15 @@
 """python -m provaforge.cvelist: rows from one archive of the CVE List, for work and research.
 
     python -m provaforge.cvelist rows cvelist.tar.gz /tmp/work/new --feed-time 2026-12-25T00:00:00Z
+    python -m provaforge.cvelist texts cvelist.tar.gz /tmp/work/new [/tmp/work/more]...
     python -m provaforge.cvelist gate /tmp/work/old /tmp/work/new
     python -m provaforge.cvelist vectors /tmp/work/new [/tmp/work/more]... --out questions.json
 
 The archive is one download: https://codeload.github.com/CVEProject/cvelistV5/tar.gz/refs/heads/main
-"rows" refuses a content directory and a directory with an index. "gate" says
-why new files must not replace older ones without a person, and ends with 1.
+"rows" refuses a content directory and a directory with an index: the files get into the
+content through "provaforge bundle --prepared DIRECTORY", with its change report and the
+approval of a person. "texts" puts the titles and severities of the flaws beside them. "gate"
+compares two directories before that, and ends with 1 when a person has to look.
 "vectors" writes the answers of the reference for the test of the scanner (vectors.py).
 """
 
@@ -32,6 +35,9 @@ def main(argv: list[str] | None = None) -> int:
     rows.add_argument("--reviewed", type=Path, help="JSON list of rare bounds that a person has looked at")
     rows.add_argument("--shelf", type=Path, help="directory of \"python -m provaforge.advisories fetch\": what the makers say themselves is put in for network systems")
     rows.add_argument("--least", type=int, default=400_000, help="fewer records mean that the archive is cut off (default: %(default)s)")
+    say = commands.add_parser("texts", help="write the titles and severities of the flaws that the files of directories name")
+    say.add_argument("archive", type=Path)
+    say.add_argument("directories", type=Path, nargs="+")
     gate = commands.add_parser("gate", help="compare two directories")
     gate.add_argument("before", type=Path)
     gate.add_argument("after", type=Path)
@@ -45,6 +51,12 @@ def main(argv: list[str] | None = None) -> int:
             from . import vectors  # here, because it reads the products of Microsoft too
 
             args.out.write_text(vectors.dump(vectors.make(args.directories, args.flaws)), encoding="utf-8")
+            return 0
+        if args.command == "texts":
+            from . import texts
+
+            for directory, number in texts.write(args.archive, args.directories).items():
+                print(f"{directory}: {number} flaws have a text")
             return 0
         if args.command == "gate":
             reasons = write.gate(args.before, args.after)

@@ -1,5 +1,7 @@
 """The bundle files of SPEC section 7.1: writing them, and reading them back.
 
+Rows about something else than packages (format 1.2) are in makers.py.
+
 The same statements give the same bytes: every list and every line is sorted,
 the JSON is compact and the gzip header has no time and no name. (The packed
 bytes also depend on the zlib library. Another one may pack differently, and
@@ -128,7 +130,22 @@ def write(directory: Path, path: str, raw: bytes, records: int, header: dict[str
 # --- reading ---------------------------------------------------------------------------
 
 
-def _raw_of(directory: Path, entry: dict[str, Any]) -> bytes:
+def unpack_file(path: Path) -> bytes:
+    """The text of a packed file for which there is no entry yet."""
+    try:
+        packed = Path(path).read_bytes()
+    except OSError as exc:
+        raise FeedError(f"{path} cannot be read: {exc.strerror}") from None
+    size = int.from_bytes(packed[-4:], "little")
+    if len(packed) > config.MAX_BUNDLE_BYTES or not 0 < size <= config.MAX_BUNDLE_RAW_BYTES:
+        raise FeedError(f"{path} is too large")
+    try:
+        return unpack(packed, size)
+    except FeedError as exc:
+        raise FeedError(f"{path} {exc}") from None
+
+
+def raw_of(directory: Path, entry: dict[str, Any]) -> bytes:
     path = Path(directory) / entry["path"]
     try:
         packed = path.read_bytes()
@@ -146,8 +163,13 @@ def _raw_of(directory: Path, entry: dict[str, Any]) -> bytes:
 
 def format_of(directory: Path, entry: dict[str, Any]) -> str:
     """The version of the format of a bundle file, which decides what engine can read it."""
-    raw = _raw_of(directory, entry)
+    raw = raw_of(directory, entry)
     return str(parse_json(raw if entry["kind"] == "signals" else raw.partition(b"\n")[0]).get("schema_version"))
+
+
+def differs(header: dict[str, Any], entry: dict[str, Any]) -> bool:
+    """Whether the header of a file says something else than its entry in an index."""
+    return header.get("kind") != entry["kind"] or any(header.get(key) != entry.get(key) for key in _COPIED)
 
 
 def _lines(raw: bytes, entry: dict[str, Any]) -> list[bytes]:
@@ -156,7 +178,7 @@ def _lines(raw: bytes, entry: dict[str, Any]) -> list[bytes]:
         raise FeedError(f"{entry['path']} does not have {entry['records']} lines after its header")
     header = parse_json(lines[0])
     formats = (FORMAT, ROWS_FORMAT) if entry["kind"] == "rows" else (FORMAT,)
-    if header.get("schema_version") not in formats or header.get("kind") != entry["kind"] or any(header.get(key) != entry.get(key) for key in _COPIED):
+    if header.get("schema_version") not in formats or differs(header, entry):
         raise FeedError(f"{entry['path']}: the header is not the one of its entry")
     return lines
 
@@ -167,7 +189,7 @@ def _ascending(values: list[Any]) -> bool:
 
 def read_rows(directory: Path, entry: dict[str, Any]) -> ReleaseRows:
     """Read a rows file and check everything the scanner checks, so that no line is skipped there."""
-    lines = _lines(_raw_of(directory, entry), entry)
+    lines = _lines(raw_of(directory, entry), entry)
     header = parse_json(lines[0])
     ecosystem = header.get("ecosystem")
     if ecosystem not in (versions.DEB, versions.RPM, versions.APK) or header.get("package_kind") != "source":
@@ -225,7 +247,7 @@ def read_rows(directory: Path, entry: dict[str, Any]) -> ReleaseRows:
 def read_meta(directory: Path, entry: dict[str, Any]) -> dict[str, dict[str, Any]]:
     out: dict[str, dict[str, Any]] = {}
     last = ""
-    for number, raw in enumerate(_lines(_raw_of(directory, entry), entry)[1:], 2):
+    for number, raw in enumerate(_lines(raw_of(directory, entry), entry)[1:], 2):
         try:
             line = parse_json(raw)
             identifier = line["id"]
@@ -240,7 +262,7 @@ def read_meta(directory: Path, entry: dict[str, Any]) -> dict[str, dict[str, Any
 
 def read_signals(directory: Path, entry: dict[str, Any]) -> dict[str, dict[str, Any]]:
     try:
-        document = parse_json(_raw_of(directory, entry))
+        document = parse_json(raw_of(directory, entry))
         listed = {item["id"]: item for item in document["kev"]}
         if len(listed) != entry["records"] or len(document["kev"]) != entry["records"] or not _ascending([i["id"] for i in document["kev"]]):
             raise ValueError("the entries are not in order or their number is wrong")

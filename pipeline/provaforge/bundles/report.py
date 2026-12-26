@@ -27,7 +27,7 @@ from typing import Any
 from .. import versions
 from ..feeds import split_kind
 from ..util import sha256_hex
-from . import files
+from . import files, makers
 from .model import FIXED, NOT_AFFECTED, RANGE, SUBSCRIPTION, UNDETERMINED, UNFIXED, ReleaseRows, Statement
 
 MAX_MOVE = 0.10
@@ -38,14 +38,17 @@ MAX_MOVE = 0.10
 MAX_SUSPICIOUS = 0.01
 FEW_SUSPICIOUS = 20
 DRAWN = 50
+NEW = "new"  # --accept-move new: every file that the release in use does not have
 
 ADDED, REMOVED, LOWERED, RAISED, GOT_FIX, REOPENED, DECIDED, SAME_ANSWER = (
     "added", "removed", "lowered", "raised", "got a fix", "reopened", "decided", "now in the major release",
 )
 
 
-def says(statement: Statement) -> str:
-    """A statement in words."""
+def says(statement: Statement | str) -> str:
+    """A statement in words. One of a file of format 1.2 is in words already."""
+    if isinstance(statement, str):
+        return statement
     status, version = statement
     if status == RANGE:
         introduced, _, fixed = version.partition(" ")
@@ -126,6 +129,37 @@ class Change:
                         self.lowered.append((*key, cve, x, y))
 
 
+class MakerChange(Change):
+    """The difference between two files of format 1.2: Windows, a system, programs or libraries.
+
+    "lowered" is every change after which some version loses its finding, found with the rule of the scanner. "raised"
+    stands for every other change.
+    """
+
+    def __init__(self, path: str, old: makers.Statements | None, new: makers.Statements | None) -> None:
+        self.path, self.quiet = path, 0
+        self.old, self.new = len(old) if old else 0, len(new) if new else 0
+        self.counts = Counter()
+        self.older_fix, self.first_fix = [], Counter()
+        self.removed, self.lowered = [], []  # type: ignore[assignment]
+        before, after = old.said() if old else {}, new.said() if new else {}
+        for key in sorted(before.keys() | after.keys()):
+            package, cve = key
+            was, now = before.get(key), after.get(key)
+            if was == now:
+                continue
+            if was is None:
+                self.counts[ADDED] += 1
+            elif now is None:
+                self.counts[REMOVED] += 1
+                self.removed.append((package, "", cve, makers.says(was)))  # type: ignore[arg-type]
+            elif makers.weaker(old, new, package, cve, was, now):  # type: ignore[arg-type]
+                self.counts[LOWERED] += 1
+                self.lowered.append((package, "", cve, makers.says(was), makers.says(now)))  # type: ignore[arg-type]
+            else:
+                self.counts[DECIDED if set(was) == {UNDETERMINED} else RAISED] += 1
+
+
 _LEVELS = {"critical": 5, "high": 4, "medium": 3, "low": 2, "none": 1}
 
 
@@ -177,7 +211,7 @@ def _gate(old: Counter[str], new: Counter[str], churn: Counter[str], accepted: l
     for group in sorted(old.keys() | new.keys()):
         if not old[group]:
             if not first:
-                out.append((group, f"new, {new[group]} entries, nothing to compare with", group in accepted))
+                out.append((group, f"new, {new[group]} entries, nothing to compare with", group in accepted or NEW in accepted))
             continue
         if not new[group]:
             out.append((group, f"gone, it had {old[group]} entries", group in accepted))
@@ -203,7 +237,7 @@ def _quotas(entries: list[dict[str, Any]]) -> dict[str, int]:
     return dict(out)
 
 
-def _draw(rows: ReleaseRows, seed: str, number: int) -> list[tuple[str, str, str, Statement]]:
+def _draw(rows: ReleaseRows | makers.Statements, seed: str, number: int) -> list[tuple[str, str, str, Any]]:
     """Rows by lot. The digests of the files are the seed: nobody can choose them, and anybody can repeat the draw."""
     total = len(rows)
     chosen: set[int] = set()
@@ -211,6 +245,8 @@ def _draw(rows: ReleaseRows, seed: str, number: int) -> list[tuple[str, str, str
     while len(chosen) < min(number, total):
         chosen.add(int(sha256_hex(f"{seed}:{rows.path}:{counter}".encode()), 16) % total)
         counter += 1
+    if isinstance(rows, makers.Statements):
+        return [(package, "", cve, makers.says(said)) for index, ((package, cve), said) in enumerate(sorted(rows.said().items(), key=lambda kv: kv[0])) if index in chosen]
     return [row for index, row in enumerate(rows) if index in chosen]
 
 
@@ -235,7 +271,9 @@ def make(manifest: dict[str, Any], directory: Path, previous: Path | None) -> tu
     new_rows = {e["path"]: e for e in entries if e["kind"] == "rows"}
     old_rows = {e["path"]: e for e in in_use if e["kind"] == "rows"}
     seed = sha256_hex("".join(f"{e['sha256']}  {e['path']}\n" for e in entries).encode())
-    quotas = _quotas(list(new_rows.values()))
+    # The files of format 1.2 are many small ones: one row from each, beside those of the releases of distributions.
+    of_makers = {path for listed, where in ((new_rows, directory), (old_rows, previous)) for path, e in listed.items() if where and files.format_of(where, e) == makers.FORMAT}
+    quotas = {**_quotas([e for path, e in new_rows.items() if path not in of_makers]), **dict.fromkeys(of_makers, 1)}
 
     changes: list[Change] = []
     suspicious: list[tuple[str, str, bool]] = []
@@ -244,6 +282,7 @@ def make(manifest: dict[str, Any], directory: Path, previous: Path | None) -> tu
     new_size: Counter[str] = Counter()
     churn: Counter[str] = Counter()
     older: Counter[str] = Counter()
+    weaker: Counter[str] = Counter()
     major: ReleaseRows | None = None
 
     def order(path: str) -> tuple:
@@ -252,6 +291,21 @@ def make(manifest: dict[str, Any], directory: Path, previous: Path | None) -> tu
 
     for path in sorted(new_rows.keys() | old_rows.keys(), key=order):
         entry, was = new_rows.get(path), old_rows.get(path)
+        if path in of_makers:
+            if entry and was and entry["sha256"] == was["sha256"]:
+                read = makers.read(directory, entry)
+                change = MakerChange(path, read, read)
+            else:
+                read = makers.read(directory, entry) if entry else None
+                change = MakerChange(path, makers.read(previous, was) if was and previous else None, read)
+            changes.append(change)
+            old_size[path] += change.old
+            new_size[path] += change.new
+            churn[path] += sum(change.counts[k] for k in (REMOVED, LOWERED, RAISED, DECIDED))
+            weaker[path] = change.counts[REMOVED] + change.counts[LOWERED]
+            if read is not None and entry is not None:
+                drawn += [(entry, row) for row in _draw(read, seed, quotas[path])]
+            continue
         new = files.read_rows(directory, entry) if entry else None
         old = files.read_rows(previous, was) if was and previous else None
         if group_of(path) == path:
@@ -272,6 +326,9 @@ def make(manifest: dict[str, Any], directory: Path, previous: Path | None) -> tu
     accept = manifest["accepted_moves"]
     for group in sorted(older):
         suspicious += _suspicious(group, older[group], old_size[group], "got a fix in a version older than one the package already had", accept)
+
+    for group in sorted(weaker):
+        suspicious += _suspicious(group, weaker[group], old_size[group], "a version that had a finding by the old file has none by the new one", accept)
 
     def others(kind: str, read: Any) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
         """The lines of the meta or signals files that are not the same file in both batches."""
@@ -338,6 +395,8 @@ def make(manifest: dict[str, Any], directory: Path, previous: Path | None) -> tu
         "called not affected or undetermined. *Got a fix*: there was none before. *Reopened*: the fix was taken back, or a",
         "package that was called not affected no longer is. *Decided*: the feed had no answer before. A fix ends the findings of",
         "every host that has its version or a later one, so a wrong one hides a flaw as well as a removed row does.",
+        "In the files about Windows, systems, programs and libraries a row is one CVE in one line. *Lowered* is there every",
+        "change after which some version has no finding any more, and *raised* every other change.",
         "",
         "| File | Before | Now | Added | Removed | Lowered | Raised | Got a fix | Reopened | Decided |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]

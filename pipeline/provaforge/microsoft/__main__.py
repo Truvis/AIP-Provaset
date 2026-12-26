@@ -6,7 +6,7 @@
 "rows" fetches what changed at Microsoft, reads the CVE List from an archive
 (python -m provaforge.cvelist says where it is) and writes one file for each
 release and product, and summary.json. "attacked" counts what the files say
-about the flaws on CISA's list. No scanner takes these files yet.
+about the flaws on CISA's list. "provaforge bundle --prepared" takes the directory.
 """
 
 from __future__ import annotations

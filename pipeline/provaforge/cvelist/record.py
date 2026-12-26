@@ -62,7 +62,7 @@ class Read:
 
 def records(path: Path, seen: Read) -> Iterator[Record]:
     """Every published record of an archive, or of a file with one record per line (.jsonl or .jsonl.gz, for work on an extract)."""
-    for name, content in _contents(Path(path)):
+    for name, content in contents(Path(path)):
         seen.files += 1
         try:
             record = from_document(json.loads(content))
@@ -75,7 +75,7 @@ def records(path: Path, seen: Read) -> Iterator[Record]:
         yield record
 
 
-def _contents(path: Path) -> Iterator[tuple[str, bytes]]:
+def contents(path: Path) -> Iterator[tuple[str, bytes]]:
     if path.name.endswith((".jsonl", ".jsonl.gz")):
         opener = gzip.open if path.name.endswith(".gz") else open
         try:

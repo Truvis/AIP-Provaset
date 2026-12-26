@@ -34,18 +34,18 @@ HIDDEN = 0.01  # changes after which a host is no longer told something
 
 
 def check_directory(directory: Path) -> Path:
-    """Refuse a place from which a scanner or a release could take the files.
+    """Refuse a place from which a scanner or a release could take the files unseen.
 
-    No release takes these files yet. Until one does, with its gate and the
-    approval of a person, none may lie in content/ or beside an index, a test
-    index included.
+    They get into the content through "provaforge bundle --prepared" alone, with its change
+    report, its gate and the approval of a person. So none may lie in content/ or beside an
+    index, a test index included.
     """
     directory = Path(directory).resolve()
     if "content" in directory.parts:
-        raise PipelineError(f"{directory} is a content directory: rows of the CVE List are for work only, until a release takes them")
+        raise PipelineError(f"{directory} is a content directory: write the files somewhere else, provaforge bundle --prepared takes them from there")
     for parent in (directory, *directory.parents):
         if (parent / "index.json").exists() or (parent / "index.json.sig").exists():
-            raise PipelineError(f"{parent} holds a content index: rows of the CVE List are for work only, until a release takes them")
+            raise PipelineError(f"{parent} holds a content index: write the files somewhere else, provaforge bundle --prepared takes them from there")
     if directory.exists() and any(p.name.startswith("index.json") for p in directory.rglob("index.json*")):
         raise PipelineError(f"{directory} holds a content index")
     return directory

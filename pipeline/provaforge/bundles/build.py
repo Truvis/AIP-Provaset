@@ -24,9 +24,10 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .. import config, platforms, schemas, versions
+from ..cvelist import texts
 from ..feeds import alpine, debian, redhat_vex, suse_oval, updateinfo
 from ..util import PipelineError, info, loud_warning, parse_json, parse_rfc3339, pretty_json, rfc3339, sha256_hex, utc_now, warn
-from . import amazon, elts, files, meta, readers, rebuilds, report, suse, suse_osv
+from . import amazon, elts, files, makers, meta, readers, rebuilds, report, suse, suse_osv
 from .download import Downloads, Stored
 from .model import NOT_AFFECTED, STRANGE, UNFIXED, FeedData, FeedError, Notes, ReleaseRows, strange
 
@@ -136,6 +137,8 @@ class Builder:
         self.without_texts: set[str] = set()  # feeds of which a file could not be read
         self.cves: set[str] = set()  # every CVE that can become a finding: some row calls it affected or undetermined
         self.raw_total = 0
+        self.of_makers: set[str] = set()  # those that a file of format 1.2 names
+        self.texts_of_makers: dict[str, dict[str, Any]] = {}
 
     # -- fetching ------------------------------------------------------------------------
 
@@ -450,6 +453,56 @@ class Builder:
             return
         state.left_out = notes.as_list()
 
+    def prepared(self, directories: list[Path]) -> None:
+        """The files of format 1.2, from the directories that other programs wrote (makers.py).
+
+        A file that goes back in time or shrinks by more than a tenth does not replace the one in use, and one that
+        no directory has any more stays.
+        """
+        old: dict[str, dict[str, Any]] = {}
+        for entry in self.previous.bundles if self.previous else []:
+            if entry["kind"] == "rows" and files.format_of(self.previous.directory, entry) == makers.FORMAT:  # type: ignore[union-attr]
+                old[entry["path"]] = entry
+        found, replaced = makers.collect(directories) if directories else ([], [])
+        for text in replaced:
+            info(f"bundle: {text}")
+        states: dict[str, FeedState] = {}
+        kept: dict[str, str] = {path: "not asked for in this run" if not directories else "no directory has it" for path in old}
+        for one, raw in found:
+            head = one.header
+            state = states.setdefault(head["feed"], FeedState(head["feed"], head["feed"], head["feed"]))
+            if parse_rfc3339(head["feed_time"]) > self.now + CLOCK_SKEW:
+                raise PipelineError(f"{one.path} says that it is from {head['feed_time']}, and that is in the future")
+            if one.path in old:
+                was = makers.read(self.previous.directory, old[one.path])  # type: ignore[union-attr]
+                if parse_rfc3339(head["feed_time"]) < parse_rfc3339(was.header["feed_time"]):
+                    kept[one.path] = f"the new file is from {head['feed_time']}, and the one in use from {was.header['feed_time']}"
+                    continue
+                if len(one) < len(was) * (1 - report.MAX_MOVE) and one.path not in self.accepted:
+                    kept[one.path] = f"it would shrink from {len(was)} to {len(one)} rows. When that is right, name it with --accept-move {one.path}"
+                    continue
+                del kept[one.path]
+            state.feed_time = max(state.feed_time or "", head["feed_time"])
+            self._write(one.path, raw, len(one.lines), head, complete=False)
+            self.of_makers |= one.cves()
+        for path, why in sorted(kept.items()):
+            entry = old[path]
+            one = makers.read(self.previous.directory, entry)  # type: ignore[union-attr]
+            target = self.staging / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(self.previous.directory / path, target)  # type: ignore[union-attr]
+            self.raw_total += entry["raw_size"]
+            self.entries.append(dict(entry))
+            self.of_makers |= one.cves()
+            state = states.setdefault(entry["feed"], FeedState(entry["feed"], entry["feed"], entry["feed"]))
+            state.status, state.feed_time = "kept", max(state.feed_time or "", entry["feed_time"])
+            state.message = "; ".join(filter(None, (state.message, f"{path}: {why}")))
+            (loud_warning if directories else info)(f"bundle: {path} stays as it is: {why}.")
+        self.cves |= self.of_makers
+        for directory in directories:
+            self.texts_of_makers.update(texts.read(directory))
+        self.states += [states[name] for name in sorted(states)]
+
     def titles(self) -> None:
         """The meta files. They need every feed they draw from, else the old ones stay."""
         if not self.meta_from:
@@ -468,6 +521,11 @@ class Builder:
         if why:
             state = FeedState("meta", "titles", name, "kept" if old else "missing", why)
             self.states.append(state)
+            if old and self.texts_of_makers:
+                self._add_titles(old)
+                state.message += ". Those of the files from --prepared were added"
+                info(f"bundle: {state.message}")
+                return
             for entry in old:
                 target = self.staging / entry["path"]
                 target.parent.mkdir(parents=True, exist_ok=True)
@@ -476,8 +534,12 @@ class Builder:
                 self.entries.append(dict(entry))
             loud_warning(f"bundle: {why}. " + ("The old titles stay in use." if old else "Findings show the CVE id as their title."))
             return
-        lines = meta.merge(self.cves, [self.texts[s] for s in self.meta_from])
-        licence = "; ".join(meta.LICENCES[s] for s in self.meta_from)
+        own = self.texts_of_makers
+        if self.of_makers and not own and self.previous:
+            # Their texts come with the prepared files. A run without those keeps the texts in use.
+            own = {cve: line for e in old for cve, line in files.read_meta(self.previous.directory, e).items() if cve in self.of_makers}
+        lines = meta.merge(self.cves, [*(self.texts[s] for s in self.meta_from), own])
+        licence = "; ".join([*(meta.LICENCES[s] for s in self.meta_from), *([texts.LICENCE] if own else [])])
         by_year: dict[str, list[dict[str, Any]]] = defaultdict(list)
         for cve, line in lines.items():
             by_year[cve[:4]].append(line)
@@ -494,6 +556,23 @@ class Builder:
         self.states.append(FeedState("meta", "titles", name, "new", "", feed_time, [], notes.as_list()))
 
 
+    def _add_titles(self, old: list[dict[str, Any]]) -> None:
+        """The meta files in use, with the texts of the prepared files for flaws that have none yet."""
+        assert self.previous is not None
+        lines = {cve: line for e in old for cve, line in files.read_meta(self.previous.directory, e).items()}
+        lines.update(meta.merge(self.of_makers - lines.keys(), [self.texts_of_makers]))
+        by_year: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        for cve, line in lines.items():
+            by_year[cve[:4]].append(line)
+        heads = {e["year"]: e for e in old}
+        for year in sorted(by_year):
+            like = heads.get(year, old[0])
+            licence = like["licence"] if texts.LICENCE in like["licence"] else f"{like['licence']}; {texts.LICENCE}"
+            header = {"kind": "meta", "schema_version": files.FORMAT, "year": year, **{k: like[k] for k in ("feed", "feed_time", "url")}, "licence": licence}
+            raw, records = files.meta_raw(by_year[year], header)
+            self._write(f"meta/{year}.jsonl.gz", raw, records, header)
+
+
 def _wanted(feed: str, releases: dict[str, tuple[str, ...]]) -> bool:
     """Is there a release that gets rows from this feed?"""
     return any(releases.get(name) for name in (feed, *DISTROS.get(feed, ())))
@@ -508,6 +587,7 @@ def build(
     releases: dict[str, tuple[str, ...]] | None = None,
     meta_from: tuple[str, ...] = meta.DEFAULT_SOURCES,
     accept_moves: list[str] | None = None,
+    prepared: list[Path] | None = None,
     jobs: int = 1,
     now: datetime | None = None,
 ) -> dict[str, Any]:
@@ -515,7 +595,9 @@ def build(
 
     content is the directory of the release in use. Feeds that are not in only
     keep their bundles in use. accept_moves names groups that may move by more
-    than a tenth, for example rows/debian-12.jsonl.gz.
+    than a tenth, for example rows/debian-12.jsonl.gz, and "new" stands for every file
+    that the release in use does not have. prepared names directories with
+    files about Windows, systems, programs and libraries.
     """
     out = Path(out)
     if out.exists() and any(out.iterdir()) and not (out / MANIFEST).is_file():
@@ -525,7 +607,7 @@ def build(
         raise PipelineError(f"unknown feed: {', '.join(unknown) or 'none given'}")
     previous = load_previous(content)
     releases = releases or config.BUNDLE_RELEASES
-    accepted = sorted({a if a.endswith(".gz") or a == "meta" else f"{a}.jsonl.gz" for a in accept_moves or []})
+    accepted = sorted({a if a.endswith(".gz") or a in ("meta", report.NEW) else f"{a}.jsonl.gz" for a in accept_moves or []})
     for line in platforms.out_of_step(platforms.load(content), releases, (now or utc_now()).date()):
         warn(line)
 
@@ -544,6 +626,10 @@ def build(
                 state = FeedState(feed, feed, HEADERS[feed]["feed"])
                 builder.states.append(state)
                 builder.keep(state, f"{feed}: not asked for in this run", asked=False)
+        try:
+            builder.prepared([Path(d) for d in prepared or []])
+        except FeedError as exc:
+            raise PipelineError(f"--prepared: {exc}. Nothing was written") from None
         builder.titles()
         if not builder.entries:
             raise PipelineError("no feed could be read and there is nothing to keep. Nothing was written")

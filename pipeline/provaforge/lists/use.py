@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from .. import platforms
-from ..bundles import files
+from ..bundles import files, makers
 from ..bundles.build import load_previous
 from ..bundles.build import MANIFEST as BUNDLE_MANIFEST
 from ..bundles.model import short_id
@@ -108,7 +108,9 @@ def covered(content: Path, bundles: Path | None = None) -> set[str]:
         previous = load_previous(Path(content))
         entries, directory = (previous.bundles, Path(content)) if previous else ([], Path(content))
     for entry in entries:
-        if entry["kind"] == "rows":
+        if entry["kind"] == "rows" and files.format_of(directory, entry) == makers.FORMAT:
+            out |= makers.read(directory, entry).cves()
+        elif entry["kind"] == "rows":
             for cves in files.read_rows(directory, entry).packages.values():
                 out.update(cves)
     return out
