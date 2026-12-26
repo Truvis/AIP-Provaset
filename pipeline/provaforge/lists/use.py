@@ -22,7 +22,7 @@ PRODUCTS = {
 
 # Lists with one line per flaw, and those whose lines are programs or libraries with their flawed versions.
 ONE_FLAW = ("attacked", "attacked-eu", "decisions", "exploit-db", "exploit-repositories", "exploit-forecast")
-VERSIONS = ("server-software", "libraries")
+VERSIONS = ("server-software", "libraries", *(name for name in build.LISTS if name.startswith("maker-")))
 
 
 class Lists:

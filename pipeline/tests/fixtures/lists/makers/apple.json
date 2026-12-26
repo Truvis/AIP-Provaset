@@ -1,0 +1,61 @@
+{
+ "SchemaVersion": "2",
+ "OSVersions": [
+  {
+   "OSVersion": "Golden Gate 27",
+   "SecurityReleases": [
+    {
+     "UpdateName": "macOS 27.3.1",
+     "ProductName": "macOS",
+     "ProductVersion": "27.3.1",
+     "ReleaseDate": "2026-12-21T00:00:00Z",
+     "ReleaseType": "OS",
+     "SecurityInfo": "https://support.apple.com/en-us/150285",
+     "CVEs": {
+      "CVE-2026-114015": {},
+      "CVE-2026-145443": {}
+     }
+    },
+    {
+     "UpdateName": "macOS 27.0",
+     "ProductName": "macOS",
+     "ProductVersion": "27.0",
+     "ReleaseDate": "2026-09-14T00:00:00Z",
+     "ReleaseType": "OS",
+     "SecurityInfo": "https://support.apple.com/en-us/150285",
+     "CVEs": {
+      "CVE-2026-1": {},
+      "CVE-2026-90001": {}
+     }
+    }
+   ]
+  },
+  {
+   "OSVersion": "Sequoia 15",
+   "SecurityReleases": [
+    {
+     "UpdateName": "macOS 15.8.5",
+     "ProductName": "macOS",
+     "ProductVersion": "15.8.5",
+     "ReleaseDate": "2026-12-21T00:00:00Z",
+     "ReleaseType": "OS",
+     "SecurityInfo": "https://support.apple.com/en-us/150285",
+     "CVEs": {
+      "CVE-2026-145443": {}
+     }
+    },
+    {
+     "UpdateName": "macOS 15.6.1 (a)",
+     "ProductName": "macOS",
+     "ProductVersion": "15.6.1 (a)",
+     "ReleaseDate": "2025-08-20T00:00:00Z",
+     "ReleaseType": "RSR",
+     "SecurityInfo": "https://support.apple.com/en-us/150285",
+     "CVEs": {
+      "CVE-2025-43300": {}
+     }
+    }
+   ]
+  }
+ ]
+}

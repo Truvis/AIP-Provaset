@@ -23,7 +23,7 @@
       "properties": {
         "kind": {"const": "list"},
         "schema_version": {"const": "1.0"},
-        "list": {"enum": ["end-of-support", "attacked", "decisions", "attacked-eu", "exploit-db", "exploit-repositories", "exploit-forecast", "windows-updates", "server-software", "libraries", "malicious-packages", "ports", "enterprise-numbers", "algorithms", "settings-windows", "settings-linux"]},
+        "list": {"enum": ["end-of-support", "attacked", "decisions", "attacked-eu", "exploit-db", "exploit-repositories", "exploit-forecast", "windows-updates", "server-software", "maker-atlassian", "maker-tomcat", "maker-httpd", "maker-postgresql", "maker-curl", "maker-mozilla", "maker-zimbra", "maker-jenkins", "maker-apple", "libraries", "malicious-packages", "ports", "enterprise-numbers", "algorithms", "settings-windows", "settings-linux"]},
         "about": {"$ref": "#/$defs/line"},
         "read_on": {"description": "The day on which the sources were asked. For the lists about attacks: their silence about a flaw means nothing after 14 days.", "$ref": "#/$defs/day"},
         "version": {"description": "The model or edition of the data. Values of two versions do not compare.", "type": "string", "pattern": "^[!-~]{1,40}$"},
@@ -242,6 +242,41 @@
       "properties": {
         "id": {"description": "The name of a program, or ecosystem/name of a library.", "type": "string", "pattern": "^[ -~]{1,300}$"},
         "flaws": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/flaw"}}
+      }
+    },
+    "maker": {
+      "description": "A program, and what its maker says about its versions. A version that no statement names is unknown.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "scheme", "flaws"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z0-9][A-Za-z0-9._/-]{0,140}$"},
+        "name": {"$ref": "#/$defs/line"},
+        "scheme": {
+          "description": "How versions are compared. dotted: numbers between dots. tomcat: M, RC, alpha and beta come before the release. zimbra: -P41 is patch 41 and comes after the release. jenkins: two numbers are a weekly release, three a long term one, and the two are never compared.",
+          "enum": ["dotted", "tomcat", "zimbra", "jenkins"]
+        },
+        "flaws": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id"],
+            "anyOf": [{"required": ["ranges"]}, {"required": ["versions"]}, {"required": ["fixed"]}],
+            "properties": {
+              "id": {"description": "The number of the CVE, or that of the maker.", "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._()/-]{0,120}$"},
+              "cve": {"$ref": "#/$defs/cves"},
+              "severity": {"$ref": "#/$defs/severity"},
+              "ranges": {"description": "Every version in it is affected.", "$ref": "#/$defs/ranges"},
+              "versions": {"description": "These versions are affected.", "$ref": "#/$defs/versions"},
+              "fixed": {"description": "The first repaired versions, one for each line of versions.", "$ref": "#/$defs/versions"},
+              "on": {"$ref": "#/$defs/day"},
+              "url": {"$ref": "#/$defs/web"},
+              "complete": {"description": "The maker looks at every version: one outside of the ranges does not have the flaw. Without this word it is unknown.", "const": true}
+            }
+          }
+        }
       }
     },
     "server-software": {"$ref": "#/$defs/flaws_of_a_package"},

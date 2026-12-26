@@ -323,7 +323,7 @@ def test_every_list_with_its_sources_and_licences(tmp_path):
         head, lines = build.read(tmp_path / "out", entry)
         assert schemas.schema_errors(schemas.LIST_REF + "#/$defs/header", head) == []
         for line in lines.values():
-            assert schemas.schema_errors(schemas.LIST_REF + f"#/$defs/{name}", line) == [], (name, line)
+            assert schemas.schema_errors(schemas.LIST_REF + f"#/$defs/{build.definition(name)}", line) == [], (name, line)
         for source in head["sources"]:
             entry_of = known.get(source["id"])
             assert source["licence"] == entry_of.licence and entry_of.data["publisher"] in source["attribution"]

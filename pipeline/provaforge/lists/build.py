@@ -31,7 +31,7 @@ from ..bundles.download import Downloads
 from ..bundles.model import FeedError
 from ..sourcecheck import says
 from ..util import PipelineError, info, loud_warning, parse_json, parse_rfc3339, pretty_json, read_json, rfc3339, sha256_hex, utc_now
-from . import attacked, flaws, numbers, settings, signs, support, windows
+from . import attacked, flaws, makers, numbers, settings, signs, support, windows
 from .model import FORMAT, Made
 
 MANIFEST, REPORT = "manifest.json", "report.md"
@@ -156,6 +156,42 @@ LISTS: dict[str, Spec] = {
         "Flawed versions of server programs by the version of the project, for what no distribution packages", ("bitnami",), 200,
         lambda s, jobs: flaws.read([s.get("bitnami", _OSV + "Bitnami/all.zip", config.MAX_OSV_ZIP_BYTES)], flaws.BITNAMI, jobs=jobs),
     ),
+    "maker-atlassian": Spec(
+        "Every version of Confluence, Jira, Bitbucket and the others of Atlassian with its flaws since 2023, according to Atlassian", ("atlassian",), 12,
+        lambda s, jobs: makers.read_atlassian(s.get("atlassian", "https://api.atlassian.com/vuln-transparency/v1/products", config.MAX_NUMBERS_BYTES)),
+    ),
+    "maker-tomcat": Spec(
+        "Flawed and repaired versions of Tomcat, according to the project", ("tomcat",), 1,
+        lambda s, jobs: makers.read_tomcat([s.get("tomcat", f"https://tomcat.apache.org/security-{line}.html", config.MAX_SMALL_FEED_BYTES) for line in (11, 10, 9, 8, 7)]),
+    ),
+    "maker-httpd": Spec(
+        "Flawed and repaired versions of the Apache HTTP Server, according to the project", ("httpd",), 1,
+        lambda s, jobs: makers.read_httpd([s.get("httpd", f"https://httpd.apache.org/security/vulnerabilities_{line}.html", config.MAX_SMALL_FEED_BYTES) for line in (24, 22)]),
+    ),
+    "maker-postgresql": Spec(
+        "Flawed and repaired versions of PostgreSQL, according to the project", ("postgres",), 2,
+        lambda s, jobs: makers.read_postgresql(s.get("postgres", "https://www.postgresql.org/support/security/", config.MAX_SMALL_FEED_BYTES)),
+    ),
+    "maker-curl": Spec(
+        "Flawed and repaired versions of curl and libcurl, according to the project, for every version", ("curl",), 2,
+        lambda s, jobs: makers.read_curl(s.get("curl", "https://curl.se/docs/vuln.json", config.MAX_SMALL_FEED_BYTES)),
+    ),
+    "maker-mozilla": Spec(
+        "The releases of Firefox, Firefox ESR, Thunderbird and others that repair a flaw, according to Mozilla", ("mozilla",), 5,
+        lambda s, jobs: makers.read_mozilla(s.get("mozilla", _LOAD + "mozilla/foundation-security-advisories/tar.gz/HEAD", config.MAX_REPOSITORY_BYTES)),
+    ),
+    "maker-zimbra": Spec(
+        "The releases and patches of Zimbra that repair a flaw, according to its maker", ("zimbra",), 1,
+        lambda s, jobs: makers.read_zimbra(s.get("zimbra", "https://wiki.zimbra.com/wiki/Zimbra_Security_Advisories", config.MAX_SMALL_FEED_BYTES)),
+    ),
+    "maker-jenkins": Spec(
+        "Flawed versions of Jenkins and its plugins, according to the project", ("jenkins-update-center",), 500,
+        lambda s, jobs: makers.read_jenkins(s.get("jenkins-update-center", "https://updates.jenkins.io/current/update-center.actual.json", config.MAX_NUMBERS_BYTES)),
+    ),
+    "maker-apple": Spec(
+        "The release of each line of macOS that repairs a flaw, from the pages of Apple as SOFA reads them", ("sofa",), 4,
+        lambda s, jobs: makers.read_apple(s.get("sofa", "https://sofafeed.macadmins.io/v2/macos_data_feed.json", config.MAX_NUMBERS_BYTES)),
+    ),
     "libraries": Spec("Flawed versions of packages that applications bring along", ("ghsa",), 12_000, _osv(flaws.GITHUB, "ghsa")),
     "malicious-packages": Spec("Packages that are malware themselves", ("mal",), 200_000, _osv(flaws.MALWARE, "mal")),
     "ports": Spec(
@@ -189,6 +225,11 @@ def path_of(name: str) -> str:
     return f"lists/{name}.jsonl.gz"
 
 
+def definition(name: str) -> str:
+    """The definition of a line in list.schema.json. The lists of the makers share one."""
+    return "maker" if name.startswith("maker-") else name
+
+
 # --- one file -----------------------------------------------------------------------------
 
 
@@ -209,7 +250,7 @@ def write(directory: Path, name: str, head: dict[str, Any], lines: dict[str, dic
     """Write one list. Returns its entry in the manifest."""
     ordered = [lines[key] for key in sorted(lines)]
     step = max(1, len(ordered) // FULL_CHECK)
-    for document, ref in [(head, "#/$defs/header"), *((line, f"#/$defs/{name}") for line in ordered[::step])]:
+    for document, ref in [(head, "#/$defs/header"), *((line, f"#/$defs/{definition(name)}") for line in ordered[::step])]:
         errors = schemas.schema_errors(schemas.LIST_REF + ref, document)
         if errors:
             raise FeedError(f"{name}: a line does not have the agreed form: {json.dumps(document, ensure_ascii=False)[:160]}: {errors[0]}")

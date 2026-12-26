@@ -219,6 +219,17 @@ FEED_HOSTS = (
     "vulnerability.circl.lu",
     "gitlab.com",
     "epss.empiricalsecurity.com",
+    "api.atlassian.com",
+    "tomcat.apache.org",
+    "httpd.apache.org",
+    "www.postgresql.org",
+    "curl.se",
+    "wiki.zimbra.com",
+    "updates.jenkins.io",
+    "mirrors.updates.jenkins.io",
+    "eastamerica.cloudflare.jenkins.io",
+    "westeurope.cloudflare.jenkins.io",
+    "sofafeed.macadmins.io",
 )
 
 # Advisory pages: (host, regular expression the path must match). The order is

@@ -2,13 +2,13 @@
 
 <!-- Made from sources/register.yaml by "provaforge sources doc". Do not edit: change the register and run it again. -->
 
-Provaset knows 321 lists, feeds and pages. Every file made from one of them names it, whatever its licence asks for. The licence and the page behind it are information. Questions about them belong to the owner of the product.
+Provaset knows 322 lists, feeds and pages. Every file made from one of them names it, whatever its licence asks for. The licence and the page behind it are information. Questions about them belong to the owner of the product.
 
 | State | Number | Meaning |
 | --- | --- | --- |
 | **used** | 20 | Its data is in the product |
-| **connected** | 22 | A program reads it. What it gives is not in the product yet |
-| **open** | 270 | Nobody has connected it yet |
+| **connected** | 31 | A program reads it. What it gives is not in the product yet |
+| **open** | 262 | Nobody has connected it yet |
 | **not public** | 2 | Closed: a login, a payment or a block stands before it |
 | **written by another scanner maker** | 7 | Closed: nothing that another scanner maker wrote gets into Provaset |
 
@@ -43,10 +43,19 @@ Provaset knows 321 lists, feeds and pages. Every file made from one of them name
 | [PoC-in-GitHub](https://github.com/nomi-sec/PoC-in-GitHub) (connected) | nomi-sec | the list "exploit-repositories" | [CC0-1.0](https://raw.githubusercontent.com/nomi-sec/PoC-in-GitHub/master/LICENSE) | nothing stated | hourly |
 | [Exploit-DB, index of its entries](https://gitlab.com/exploit-database/exploitdb/-/raw/main/files_exploits.csv) (connected) | OffSec | the list "exploit-db" | [GPL-2.0](https://gitlab.com/exploit-database/exploitdb/-/raw/main/LICENSE.md) | Keep the notice. No code, title or author gets into a file of ours: only the day, the kind and the number of entries | several a week, last 2026-12-21 |
 | [EPSS](https://epss.empiricalsecurity.com/epss_scores-current.csv.gz) (connected) | FIRST | the list "exploit-forecast" | [own terms](https://www.first.org/epss/faq) | FIRST asks to name EPSS as the source | daily |
+| [SOFA feed for Apple systems](https://sofafeed.macadmins.io/v2/macos_data_feed.json) (connected) | Mac Admins Open Source | the list "maker-apple" | [Apache-2.0 for the project only](https://raw.githubusercontent.com/macadmins/sofa/main/LICENSE) | nothing stated | within hours of a release |
 | [AKS node image notes for Windows and Linux](https://github.com/Azure/AKS/tree/master/vhd-notes) (connected) | Microsoft, Azure/AKS | the list "windows-updates" | [MIT](https://raw.githubusercontent.com/Azure/AKS/HEAD/LICENSE.MD) | Keep the copyright line and the MIT text | Monthly, last commit 2026-12-18 |
 | [Azure Local security updates and release information](https://raw.githubusercontent.com/MicrosoftDocs/azure-stack-docs/HEAD/azure-local/security-update/security-update.md) (connected) | Microsoft, MicrosoftDocs/azure-stack-docs | the list "windows-updates" | [CC-BY-4.0](https://raw.githubusercontent.com/MicrosoftDocs/azure-stack-docs/HEAD/LICENSE) | Name Microsoft, link the licence, say that we changed it | Monthly, last 2026-12-16 |
 | [endoflife.date API v1](https://endoflife.date/api/v1/products/full) (connected) | endoflife.date contributors | the list "end-of-support" | [MIT](https://raw.githubusercontent.com/endoflife-date/endoflife.date/master/LICENSE) | Keep the copyright line and the MIT text | Several commits a day, last on 2026-12-25 |
 | [Updates applied to the Azure Guest OS](https://raw.githubusercontent.com/MicrosoftDocs/azure-docs/HEAD/articles/cloud-services-extended-support/cloud-services-guestos-microsoft-security-response-center-releases.md) (connected) | Microsoft, MicrosoftDocs/azure-docs | the list "windows-updates" | [CC-BY-4.0](https://raw.githubusercontent.com/MicrosoftDocs/azure-docs/HEAD/LICENSE) | Name Microsoft, link the licence, say that we changed it | Monthly, last 2026-12-23, out-of-band updates included |
+| [Jenkins update center](https://updates.jenkins.io/current/update-center.actual.json) (connected) | Jenkins project | the list "maker-jenkins" | [MIT for the program only](https://www.jenkins.io/license/) | nothing stated | Several times a day |
+| [Mozilla advisories](https://github.com/mozilla/foundation-security-advisories) (connected) | Mozilla | the list "maker-mozilla" | [MPL-2.0](https://raw.githubusercontent.com/mozilla/foundation-security-advisories/master/LICENSE) | MPL 2.0: changed files stay under MPL, name the source | every 2 to 4 weeks |
+| [Zimbra security advisories](https://wiki.zimbra.com/wiki/Zimbra_Security_Advisories) (connected) | Synacor | the list "maker-zimbra" | [none found](https://wiki.zimbra.com/wiki/Zimbra_Security_Advisories) | nothing stated | with each release, last 2026-12 |
+| [Apache HTTP Server JSON](https://httpd.apache.org/security/json/) (connected) | Apache Software Foundation | the list "maker-httpd" | [terms of the software only](https://www.apache.org/licenses/) | nothing stated | with each release |
+| [Atlassian vulnerability API](https://api.atlassian.com/vuln-transparency/v1/products) (connected) | Atlassian | the list "maker-atlassian" | [own terms](https://developer.atlassian.com/platform/marketplace/atlassian-developer-terms/) | nothing stated | daily |
+| [curl vulnerabilities](https://curl.se/docs/vuln.json) (connected) | curl | the list "maker-curl" | [MIT according to OSV only](https://google.github.io/osv.dev/data/) | nothing stated | with each release |
+| [PostgreSQL security page](https://www.postgresql.org/support/security/) (connected) | PostgreSQL | the list "maker-postgresql" | [terms of the software only](https://www.postgresql.org/about/licence/) | nothing stated | every quarter |
+| [Tomcat security pages](https://tomcat.apache.org/security-9.html) (connected) | Apache Software Foundation | the list "maker-tomcat" | [none found](https://www.apache.org/licenses/) | nothing stated | with each release |
 | [Bitnami vulnerability database](https://osv-vulnerabilities.storage.googleapis.com/Bitnami/all.zip) (connected) | Bitnami, Broadcom | the list "server-software" | [Apache-2.0](https://raw.githubusercontent.com/bitnami/vulndb/main/LICENSE.md) | keep the notice, say what was changed | daily |
 | [GitHub Advisory Database](https://github.com/github/advisory-database) (connected) | GitHub | the list "libraries" | [CC-BY-4.0](https://raw.githubusercontent.com/github/advisory-database/main/LICENSE.md) | name the source, link the licence, say what was changed | hourly |
 | [OpenSSF Malicious Packages](https://raw.githubusercontent.com/ossf/malicious-packages/main/README.md) (connected) | OpenSSF | the list "malicious-packages" | [Apache-2.0](https://raw.githubusercontent.com/ossf/malicious-packages/main/LICENSE) | keep the notice, say what was changed | hourly |
@@ -106,7 +115,6 @@ Provaset knows 321 lists, feeds and pages. Every file made from one of them name
 | [Mageia](https://osv-vulnerabilities.storage.googleapis.com/Mageia/all.zip) | Mageia | Another system that Provaset could judge. 3,361 CVEs that Provaset does not cover, mostly old | [none found](https://advisories.mageia.org/) |
 | [Oracle Linux OVAL](https://linux.oracle.com/security/oval/) | Oracle | Another system that Provaset could judge, also the UEK kernels | [none found](https://linux.oracle.com/security/oval/) |
 | [pkgsrc vulnerabilities](https://ftp.netbsd.org/pub/NetBSD/packages/vulns/pkg-vulnerabilities) | NetBSD | One simple line: package below version, kind of flaw, link | [none found](https://ftp.netbsd.org/pub/NetBSD/packages/vulns/pkg-vulnerabilities) |
-| [SOFA feed for Apple systems](https://sofafeed.macadmins.io/v2/macos_data_feed.json) | Mac Admins Open Source | Newest build per macOS, CVEs per release, which of them were attacked, which Mac runs which macOS | [Apache-2.0 for the project only](https://raw.githubusercontent.com/macadmins/sofa/main/LICENSE) |
 | [Samsung Mobile updates](https://security.samsungmobile.com/securityUpdate.smsb) | Samsung | Phones, monthly level | [own terms](https://www.samsung.com/us/common/legal/) |
 
 ### Fixed versions, builds, end of support
@@ -143,7 +151,6 @@ Provaset knows 321 lists, feeds and pages. Every file made from one of them name
 | [WatchGuard end of life policy](https://www.watchguard.com/wgrd-trust-center/end-of-life-policy) | WatchGuard Technologies | End of support for firewalls. Fills a maker that endoflife.date does not have. | [own terms](https://www.watchguard.com/wgrd-trust-center/terms-of-use) |
 | [Zyxel end of life](https://www.zyxel.com/global/en/support/end-of-life) | Zyxel Networks | End of support for small firewalls and routers. Fills a maker that endoflife.date does not have, 247 CVE records. | [none found](https://www.zyxel.com/global/en/terms-of-use) |
 | [Exchange and SQL Server builds](https://learn.microsoft.com/en-us/exchange/new-features/build-numbers-and-release-dates) | Microsoft | Build to update for products that a banner names | [own terms](https://learn.microsoft.com/en-us/legal/termsofuse) |
-| [Jenkins update center](https://updates.jenkins.io/current/update-center.actual.json) | Jenkins project | Rows for Jenkins plugins, which no package manager knows. | [MIT for the program only](https://www.jenkins.io/license/) |
 | [Mozilla product details](https://product-details.mozilla.org/1.0/firefox_versions.json) | Mozilla | Newest Firefox, ESR and developer version | [CC-BY-SA-4.0](https://www.mozilla.org/en-US/foundation/licensing/website-content/) |
 | [MSRC update guide (CVRF)](https://api.msrc.microsoft.com/cvrf/v3.0/updates) | Microsoft | KB number, fixed build, which KB replaces which (10,882 entries in December 2026), restart needed (11,785), and a mark for hotpatches (2,931 entries ... | [own terms](https://learn.microsoft.com/en-us/legal/termsofuse) |
 | [sec-certs data](https://sec-certs.org/cc/data) | CRoCS, Masaryk University | Product names. Checked links between certificate names and CPE for firewalls, printers, smart cards. | [MIT for the program only](https://sec-certs.org/about/) |
@@ -162,7 +169,6 @@ Provaset knows 321 lists, feeds and pages. Every file made from one of them name
 | [Chromium policy feed](https://raw.githubusercontent.com/google/chromium-policy-vulnfeed/main/README.md) | Google | Says when an embedded V8 is too old: Electron and other programs with a browser inside | [Apache-2.0](https://raw.githubusercontent.com/google/chromium-policy-vulnfeed/main/LICENSE) |
 | [Google Cloud bulletins](https://cloud.google.com/feeds/google-cloud-security-bulletins.xml) | Google | Fixed GKE and image versions, flaws without a CVE | [CC-BY-4.0](https://docs.cloud.google.com/support/bulletins) |
 | [Kubernetes CVE feed](https://kubernetes.io/docs/reference/issues-security/official-cve-feed/index.json) | Kubernetes | Issue text with "fixed versions" (72 of 102) and a word on detection (67 of 102) | [CC-BY-4.0](https://kubernetes.io/docs/reference/issues-security/official-cve-feed/) |
-| [Mozilla advisories](https://github.com/mozilla/foundation-security-advisories) | Mozilla | First fixed version of Firefox, ESR and Thunderbird | [MPL-2.0](https://raw.githubusercontent.com/mozilla/foundation-security-advisories/master/LICENSE) |
 | [Node.js core vulnerabilities](https://raw.githubusercontent.com/nodejs/security-wg/main/vuln/core/index.json) | Node.js | Fixed version per line, affected systems | [MIT](https://raw.githubusercontent.com/nodejs/security-wg/main/LICENSE.md) |
 | [Open Cloud Vulnerability Database](https://github.com/wiz-sec/open-cvdb) | community, Wiz | Flaws of cloud services that never got a CVE, with what the customer must do | [CC-BY-4.0](https://raw.githubusercontent.com/wiz-sec/open-cvdb/main/LICENSE.md) |
 | [Python (CPython) advisories](https://raw.githubusercontent.com/psf/advisory-database/main/README.md) | Python Software Foundation | Python itself on Windows and macOS | [CC-BY-4.0](https://raw.githubusercontent.com/psf/advisory-database/main/LICENSE) |
@@ -178,14 +184,9 @@ Provaset knows 321 lists, feeds and pages. Every file made from one of them name
 | [Splunk advisories](https://advisory.splunk.com/feed.xml) | Splunk | Lists flaws in third-party parts inside Splunk | [own terms](https://www.splunk.com/en_us/legal/terms/terms-of-use.html) |
 | [Tailscale bulletins](https://tailscale.com/security-bulletins/index.xml) | Tailscale | 54 bulletins in the feed, 3 CVEs: flaws that no CVE list knows | [own terms](https://tailscale.com/terms) |
 | [Xen advisories](https://xenbits.xen.org/xsa/xsa.json) | Xen Project | 13 numbers not in the CVE List, day of publication, patches per line | [none found](https://xenbits.xen.org/xsa/xsa.json) |
-| [Apache HTTP Server JSON](https://httpd.apache.org/security/json/) | Apache Software Foundation | Old flaws of httpd whose CVE record has no version | [terms of the software only](https://www.apache.org/licenses/) |
-| [Atlassian vulnerability API](https://api.atlassian.com/vuln-transparency/v1/products) | Atlassian | For every version of Jira, Confluence, Bitbucket and others: AFFECTED (66,481) or FIXED (5,332) per CVE, with flaws in the libraries inside. | [own terms](https://developer.atlassian.com/platform/marketplace/atlassian-developer-terms/) |
 | [Chrome version history](https://versionhistory.googleapis.com/v1/chrome/platforms/win/channels/stable/versions) | Google | Newest version and since when, share of the roll-out | [none found](https://developers.google.com/terms) |
-| [curl vulnerabilities](https://curl.se/docs/vuln.json) | curl | First and last affected version, all fixes of the lines, fixing commit, "tool" or "lib" | [MIT according to OSV only](https://google.github.io/osv.dev/data/) |
 | [Eclipse Foundation CVEs](https://api.eclipse.org/cve) | Eclipse Foundation | Which project a CVE belongs to (Kura, Mojarra and others) | [own terms](https://www.eclipse.org/legal/terms-of-use/) |
 | [OpenSSL release data](https://raw.githubusercontent.com/openssl/release-metadata/main/data.json) | OpenSSL | Exact fixed letter version per line, end of support per line (data.json) | [none found](https://github.com/openssl/release-metadata) |
-| [PostgreSQL security page](https://www.postgresql.org/support/security/) | PostgreSQL | No new CVE. Fixed version per line, which part (core, client, contrib) | [terms of the software only](https://www.postgresql.org/about/licence/) |
-| [Tomcat security pages](https://tomcat.apache.org/security-9.html) | Apache Software Foundation | 8 old CVEs. Says which fix was in a release that never shipped | [none found](https://www.apache.org/licenses/) |
 | [Trend Micro](https://www.trendmicro.com/.well-known/csaf/) | Trend Micro | Small, holds test files ("TESTIGNORE") | [own terms](https://www.trendmicro.com/en_us/about/legal/terms-of-use.html) |
 
 ### Libraries and packages

@@ -29,6 +29,20 @@ CIRCL = "https://vulnerability.circl.lu/api/kev/?vulnerability_lookup_origin=1a8
 EPSS = "https://epss.empiricalsecurity.com/epss_scores-current.csv.gz"
 RULES = LOAD + "ComplianceAsCode/content/tar.gz/refs/heads/master"
 
+MAKERS = LISTS / "makers"
+MOZILLA = LOAD + "mozilla/foundation-security-advisories/tar.gz/HEAD"
+MAKER_FILES = {
+    "https://api.atlassian.com/vuln-transparency/v1/products": "atlassian.json",
+    **{f"https://tomcat.apache.org/security-{line}.html": f"tomcat-{'9' if line > 8 else '8'}.html" for line in (11, 10, 9, 8, 7)},
+    "https://httpd.apache.org/security/vulnerabilities_24.html": "httpd-24.html",
+    "https://httpd.apache.org/security/vulnerabilities_22.html": "httpd-22.html",
+    "https://www.postgresql.org/support/security/": "postgresql.html",
+    "https://curl.se/docs/vuln.json": "curl.json",
+    "https://wiki.zimbra.com/wiki/Zimbra_Security_Advisories": "zimbra.html",
+    "https://updates.jenkins.io/current/update-center.actual.json": "jenkins.json",
+    "https://sofafeed.macadmins.io/v2/macos_data_feed.json": "apple.json",
+}
+
 
 def files_below(directory: str) -> dict[str, bytes]:
     root = LISTS / directory
@@ -69,6 +83,8 @@ def pages() -> dict[str, bytes]:
         EXPLOIT_DB: (LISTS / "exploit-db.csv").read_bytes(),
         POC: tarred(files_below("poc") | {"README.md": b"# not read"}),
         EPSS: gzip.compress((LISTS / "epss.csv").read_bytes(), mtime=0),
+        **{url: (MAKERS / name).read_bytes() for url, name in MAKER_FILES.items()},
+        MOZILLA: tarred(files_below("makers/mozilla") | {"README.md": b"not read"}),
         GUEST: (LISTS / "guestos.md").read_bytes(),
         LOCAL: (LISTS / "azurelocal.md").read_bytes(),
         NODES: tarred({f"vhd-notes/AKSWindows/{k}": v for k, v in files_below("nodes").items()} | {"vhd-notes/aks-ubuntu/x.txt": b"not read"}),

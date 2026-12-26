@@ -1340,11 +1340,18 @@ sources:
       read_again_on: '2026-12-25'
     duties: []
     brings: Newest build per macOS, CVEs per release, which of them were attacked, which Mac runs which macOS
-    trap: Take the ranges from the CVE List, use SOFA to check
+    trap: It says which release repairs a flaw, not where the flaw began. A line of macOS without a statement can be open
     update: within hours of a release
     fetch:
-      how: one file every 6 hours, own agent name as they ask
-    state: open
+      how: One file a day
+      from:
+      - https://sofafeed.macadmins.io/v2/macos_data_feed.json
+    state: connected
+    used_by: [list maker-apple]
+    check:
+      address: https://sofafeed.macadmins.io/v2/macos_data_feed.json
+      form: json
+      has: ['"OSVersions"', '"SecurityReleases"']
 
   - id: samsung
     name: Samsung Mobile updates
@@ -2147,11 +2154,21 @@ sources:
     brings: Rows for Jenkins plugins, which no package manager knows. Would answer 1,597 flaws of Jenkins and its plugins
       with one file, once a plugin list can be read. Which plugin version is unsafe, as a pattern, and 67 warnings where no
       fixed version exists; withdrawn plugins
-    trap: The warning patterns are regular expressions, compile them in RE2 only
+    trap: The patterns decide for Jenkins, the versions beside them are for people. 7 of 1,597 warnings do not agree with their own pattern and have no statement. No CVE in it, only the number of the project
     update: Several times a day
     fetch:
-      how: One GET a day with `If-Modified-Since`
-    state: open
+      how: One file a day. The address leads to a mirror near the machine
+      from:
+      - https://updates.jenkins.io/current/update-center.actual.json
+      - https://mirrors.updates.jenkins.io/current/update-center.actual.json
+      - https://eastamerica.cloudflare.jenkins.io/current/update-center.actual.json
+      - https://westeurope.cloudflare.jenkins.io/current/update-center.actual.json
+    state: connected
+    used_by: [list maker-jenkins]
+    check:
+      address: https://updates.jenkins.io/current/update-center.actual.json
+      form: json
+      has: ['"connectionCheckUrl"']
 
   - id: mozver
     name: Mozilla product details
@@ -2431,11 +2448,17 @@ sources:
     duties: [keep the notice, share alike]
     duty: "MPL 2.0: changed files stay under MPL, name the source"
     brings: First fixed version of Firefox, ESR and Thunderbird
-    trap: Needed for Windows and macOS. Ship facts as own rows
+    trap: It names the repaired release and not the first flawed one. Needed for Windows and macOS. Ship facts as own rows
     update: every 2 to 4 weeks
     fetch:
-      how: git pull once a day
-    state: open
+      how: One archive a day, 0.6 MB
+      from:
+      - https://codeload.github.com/mozilla/foundation-security-advisories/tar.gz/HEAD
+    state: connected
+    used_by: [list maker-mozilla]
+    check:
+      address: https://codeload.github.com/mozilla/foundation-security-advisories/tar.gz/HEAD
+      form: gzip
 
   - id: node
     name: Node.js core vulnerabilities
@@ -2700,6 +2723,33 @@ sources:
       how: RSS once a day
     state: open
 
+  - id: zimbra
+    name: Zimbra security advisories
+    publisher: Synacor
+    group: Applications, databases, browsers, cloud
+    address: https://wiki.zimbra.com/wiki/Zimbra_Security_Advisories
+    format: HTML, one table
+    size: 259 flaws since 2011, 194 CVEs, 160 KB
+    licence:
+      name: none found
+      address: https://wiki.zimbra.com/wiki/Zimbra_Security_Advisories
+      remark: nothing about the use of the page stands on it
+      read_on: '2026-12-26'
+    duties: []
+    brings: "The first repaired release or patch of every line (9.0.0 Patch 41, 10.0.9) for 20 attacked flaws, 6 of them used for ransomware. The CVE List names it in a field for 2 of them"
+    trap: "Names of reporters stand in the last column and are not read. 63 flaws have no CVE"
+    update: with each release, last 2026-12
+    fetch:
+      how: One page a day
+      from:
+      - https://wiki.zimbra.com/wiki/Zimbra_Security_Advisories
+    state: connected
+    used_by: [list maker-zimbra]
+    check:
+      address: https://wiki.zimbra.com/wiki/Zimbra_Security_Advisories
+      form: html
+      has: ['Zimbra']
+
   - id: tailscale
     name: Tailscale bulletins
     publisher: Tailscale
@@ -2758,8 +2808,16 @@ sources:
     brings: Old flaws of httpd whose CVE record has no version
     update: with each release
     fetch:
-      how: CVE List first
-    state: open
+      how: Two pages, for 2.4 and 2.2, and not the 305 single files
+      from:
+      - https://httpd.apache.org/security/vulnerabilities_24.html
+      - https://httpd.apache.org/security/vulnerabilities_22.html
+    state: connected
+    used_by: [list maker-httpd]
+    check:
+      address: https://httpd.apache.org/security/vulnerabilities_24.html
+      form: html
+      has: ['Fixed in Apache HTTP Server']
 
   - id: atlassian
     name: Atlassian vulnerability API
@@ -2777,11 +2835,18 @@ sources:
     duties: []
     brings: "For every version of Jira, Confluence, Bitbucket and others: AFFECTED (66,481) or FIXED (5,332) per CVE, with\
       \ flaws in the libraries inside. Found nowhere else in this form"
-    trap: 88 CVEs without a range
+    trap: "It begins in 2023: 8 attacked flaws are in it, 4 of them of Atlassian's own programs, and the older ones stand in the CVE List. One version can stand for many: 1.0.0 means everything from there on (CVE-2023-22518). So what it does not name is unknown, never repaired"
     update: daily
     fetch:
-      how: one answer a day
-    state: open
+      how: One answer a day
+      from:
+      - https://api.atlassian.com/vuln-transparency/v1/products
+    state: connected
+    used_by: [list maker-atlassian]
+    check:
+      address: https://api.atlassian.com/vuln-transparency/v1/products
+      form: json
+      has: ['"products"', '"AFFECTED"']
 
   - id: chromevh
     name: Chrome version history
@@ -2818,11 +2883,18 @@ sources:
       read_on: '2026-12-25'
     duties: []
     brings: First and last affected version, all fixes of the lines, fixing commit, "tool" or "lib"
-    trap: Best kept list of a single program, for curl outside of packages
+    trap: Best kept list of a single program, for curl outside of packages. Ranges and versions of CVE-2019-5443 do not agree, so it has no statement
     update: with each release
     fetch:
-      how: one file a day
-    state: open
+      how: One file a day
+      from:
+      - https://curl.se/docs/vuln.json
+    state: connected
+    used_by: [list maker-curl]
+    check:
+      address: https://curl.se/docs/vuln.json
+      form: json
+      has: ['"CURL-CVE-', '"last_affected"']
 
   - id: eclipse
     name: Eclipse Foundation CVEs
@@ -2881,11 +2953,18 @@ sources:
       read_on: '2026-12-25'
     duties: []
     brings: No new CVE. Fixed version per line, which part (core, client, contrib)
-    trap: For PostgreSQL outside of packages
+    trap: "It drops a line on the day its support ends: PostgreSQL 14 is open for the flaws of December 2026, says the CVE List, and the page is silent"
     update: every quarter
     fetch:
-      how: one page a week
-    state: open
+      how: One page a day
+      from:
+      - https://www.postgresql.org/support/security/
+    state: connected
+    used_by: [list maker-postgresql]
+    check:
+      address: https://www.postgresql.org/support/security/
+      form: html
+      has: ['Affected', 'CVSS']
 
   - id: tomcat
     name: Tomcat security pages
@@ -2901,11 +2980,18 @@ sources:
       read_on: '2026-12-25'
     duties: []
     brings: 8 old CVEs. Says which fix was in a release that never shipped
-    trap: HTML
+    trap: "Lines without support are missing: 8.5 is open for CVE-2025-24813 and the page does not say so. For CVE-2023-45648 the page calls 9.0.81 repaired and the CVE record calls it open"
     update: with each release
     fetch:
-      how: CVE List first
-    state: open
+      how: Five pages, for 11, 10, 9, 8 and 7
+      from:
+      - "https://tomcat.apache.org/security-*"
+    state: connected
+    used_by: [list maker-tomcat]
+    check:
+      address: https://tomcat.apache.org/security-9.html
+      form: html
+      has: ['Fixed in Apache Tomcat']
 
   - id: trendmicro
     name: Trend Micro
