@@ -24,6 +24,7 @@ from ... import schemas
 from .. import contracts, library, templates
 from . import compare, names, pages
 
+RULES = "1.3"  # raised when the same claims would fill another form. Every form of an older version is then opened again
 MANAGER = {"deb": "dpkg", "rpm": "rpm", "apk": "apk"}
 SWITCHES = ("is_on", "is_off", "is_set", "is_not_set", "is_not_empty")
 OPPOSITE = {"is_on": "is_off", "is_off": "is_on", "is_set": "is_not_set", "equals": "not_equals", "contains": "contains_not", "is_not_empty": "is_not_set"}

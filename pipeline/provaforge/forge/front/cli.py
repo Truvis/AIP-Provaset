@@ -39,6 +39,14 @@ def _scanner(named: str | None):
     return scanner
 
 
+def _version(named: str | None) -> str | None:
+    """The scanner as inputs.json names it, to see whether a check was tried with another one."""
+    from ..back.scanner import Scanner
+
+    path = named or os.environ.get(ENV_PROVASET_BIN, "").strip()
+    return Scanner(path).version()[:128] if path else None
+
+
 def _read(args: argparse.Namespace) -> int:
     cve = require_cve_id(args.id)
     work = Path(args.work)
@@ -104,16 +112,16 @@ def _weights(path: str | None) -> dict[str, int]:
 
 def _queue(args: argparse.Namespace) -> int:
     document = queue.build(Path(args.work), args.id or None, exploited=_ids(args.exploited), weights=_weights(args.weights),
-                           detections=Path(args.detections) if args.detections else None)
+                           detections=Path(args.detections) if args.detections else None, scanner=_version(args.provaset_bin))
     write_json(Path(args.work) / "queue.json", document)
     print(json.dumps(document, indent=2, ensure_ascii=False) if args.json else queue.text(document), end="")
     return 0
 
 
 def _reopen(args: argparse.Namespace) -> int:
-    count = 0
+    count, scanner = 0, _version(args.provaset_bin)
     for cve in args.id or queue.flaws_in(Path(args.work)):
-        for reason in reopen.look(Path(args.work), require_cve_id(cve)):
+        for reason in reopen.look(Path(args.work), require_cve_id(cve), scanner=scanner):
             print(f"{cve} {reason['weight']}: {reason['why']}")
             count += 1
     print("nothing has changed" if not count else f"{count} reasons", file=sys.stderr)
@@ -170,6 +178,8 @@ def register(commands: argparse._SubParsersAction) -> None:
     listing.add_argument("--weights", help="a YAML file with \"package: number\", how common the software is")
     listing.add_argument("--detections", help="the detections that exist, such as content/detections")
     listing.add_argument("--json", action="store_true")
-    add("reopen", _reopen, "what changed behind the checks", many=True)
+    again = add("reopen", _reopen, "what changed behind the checks", many=True)
+    for parser in (listing, again):
+        parser.add_argument("--provaset-bin", help=f"the scanner of today. A check that was tried with another one is named ({ENV_PROVASET_BIN})")
     order = add("orders", _orders, "what the scanner would have to read")
     order.add_argument("--exploited", help="a file with one CVE id in each line, from own reports about attacks")

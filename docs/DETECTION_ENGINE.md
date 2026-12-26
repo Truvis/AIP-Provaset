@@ -290,7 +290,7 @@ reopen.look(work, cve) -> list                          # what changed behind a 
 
 **One answer, one question.** An answer belongs to the hash of its packet: rules, pages, order, task, schema, model and effort. When one of them changes, the folder of a hand-off keeps the old answer under another name and waits for a new one, a batch is sent again, and replay stops. A decision of a person belongs to the claims it was made on and is void when a new reading gives others.
 
-**Opened again.** `inputs.json` names every page with the claims that quote it, the rows, the rules and the shape. After a new `research` and `rows`, `reopen` says "must" when a quote is gone, a bound or the shape has changed, and "look" when a page has another text and every quote still stands. It fetches nothing itself.
+**Opened again.** `inputs.json` names every page with the claims that quote it, the rows, the rules and the shape. After a new `research` and `rows`, `reopen` says "must" when a quote is gone, or when a bound, the shape or the rules that fill a form have changed, and "look" when a page has another text and every quote still stands, or when the scanner is another one (`--provaset-bin`). A form of older rules needs no reader: `read` and `build` make it again from the stored answers. It fetches nothing itself.
 
 **Modules of the back half**
 

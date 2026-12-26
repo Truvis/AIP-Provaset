@@ -1,7 +1,7 @@
 """What changed behind a check since its form was filled (F12).
 
 inputs.json says what the form rests on: the pages and which claims quote them,
-the rows, the rules of the readers, the shape. This compares it with what is
+the rows, the rules of the readers and of the form, the shape. This compares it with what is
 there now. A new run of the stages research and rows brings the new pages, and
 nothing is fetched here.
 
@@ -17,7 +17,7 @@ from typing import Any
 
 from ...util import read_json
 from .. import contracts, library, packets
-from . import compare, manuals, pages
+from . import compare, fill, manuals, pages
 from .chain import base_rows, forge_dir, rows_sha256, text_sha256
 from .other_builds import is_second
 
@@ -39,6 +39,9 @@ def look(work: Path, cve: str, *, scanner: str | None = None) -> list[dict[str, 
     shape = library.shape(inputs["shape"]["id"])
     if inputs["shape"]["sha256"] != library.shape_sha256(shape["id"]):
         out.append(_why("must", f"The shape {shape['id']} has changed, so the condition would be another one."))
+    if inputs.get("filled_by") != fill.RULES:
+        out.append(_why("must", f"The rules by which code fills a form are now version {fill.RULES}, and this form was filled by {inputs.get('filled_by') or 'an older one'}. "
+                                "The answers of the readers still hold: start \"read\" and \"build\" again."))
     for kind in ("reader", "question"):
         version = packets.rules(kind).version
         if inputs["rules"][kind] != version:

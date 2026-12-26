@@ -152,6 +152,11 @@
     "form_sha256": {
       "$ref": "common.schema.json#/$defs/sha256"
     },
+    "filled_by": {
+      "description": "Version of the rules by which code filled the form (front/fill.py). Missing in files from before 2026-12-26.",
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+$"
+    },
     "scanner": {
       "oneOf": [
         {

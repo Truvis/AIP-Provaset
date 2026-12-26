@@ -27,7 +27,7 @@ from . import fill, review
 from .chain import forge_dir, keep
 from .other_builds import is_second
 
-VERSION = "forge-1.2"
+VERSION = f"forge-{fill.RULES}"
 MAX_TESTS = 64  # the limit of the detection schema
 FAMILY = {"deb": "debian", "rpm": "rhel", "apk": "alpine"}
 

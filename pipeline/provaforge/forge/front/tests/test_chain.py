@@ -6,7 +6,7 @@ import pytest
 
 from provaforge.config import HostPolicy
 from provaforge.forge import contracts, front, packets
-from provaforge.forge.front import chain, cli, manuals, orders, queue, readers, reopen, review
+from provaforge.forge.front import chain, cli, fill, manuals, orders, queue, readers, reopen, review
 from provaforge.forge.front.published import Files
 from provaforge.util import read_json, sha256_hex, write_json
 
@@ -219,6 +219,36 @@ def test_rules_and_shapes_that_change(work, monkeypatch):
     monkeypatch.setattr(packets, "rules", lambda kind: packets.Rules(kind, "99", book.text))
     monkeypatch.setattr(reopen.library, "shape_sha256", lambda name: "0" * 64)
     assert [r["weight"] for r in reopen.look(work, CVE)] == ["must", "look", "look"]
+
+
+def test_a_form_of_older_rules_is_filled_again_without_a_reader(work, monkeypatch):
+    way = handed(work)
+    monkeypatch.setattr(fill, "RULES", "1.2")
+    chain.run(work, CVE, way)
+    assert reopen.look(work, CVE) == []
+    monkeypatch.undo()
+    (reason,) = reopen.look(work, CVE)
+    assert reason["weight"] == "must" and "1.2" in reason["why"]
+    chain.run(work, CVE, way)
+    assert reopen.look(work, CVE) == []
+    # A file from before the rules had a number.
+    path = chain.forge_dir(work, CVE).inputs
+    write_json(path, {k: v for k, v in read_json(path).items() if k != "filled_by"})
+    assert "an older one" in reopen.look(work, CVE)[0]["why"]
+
+
+def test_another_scanner_is_noticed_on_the_command_line(work, monkeypatch, capsys):
+    from provaforge.forge.__main__ import main
+
+    chain.run(work, CVE, handed(work))
+    path = chain.forge_dir(work, CVE).inputs
+    write_json(path, read_json(path) | {"scanner": "provaset 0.2.0 aaaaaaaaaaaa"})
+    monkeypatch.setattr(cli, "_version", lambda named: named)
+    assert main(["reopen", "--work", str(work), "--provaset-bin", "provaset 0.2.0 aaaaaaaaaaaa"]) == 0
+    assert main(["reopen", "--work", str(work), "--provaset-bin", "provaset 0.3.0 bbbbbbbbbbbb"]) == 1
+    assert "The scanner is now provaset 0.3.0" in capsys.readouterr().out
+    main(["queue", "--work", str(work), "--provaset-bin", "provaset 0.3.0 bbbbbbbbbbbb"])
+    assert "OPENED AGAIN" in capsys.readouterr().out
 
 
 def test_a_form_that_was_changed_by_hand(work):

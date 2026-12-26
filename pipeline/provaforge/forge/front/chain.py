@@ -176,7 +176,7 @@ def _inputs(cve: str, given: list[dict[str, Any]], claims: dict[str, Any], form:
         "schema_version": "1.0", "cve": cve, "made_at": stamp, "pages": entries, "rows": {"sha256": rows_sha256(rows), "count": len(rows["rows"])},
         "published": [{k: s[k] for k in ("url", "sha256", "fetched_at")} for s in found["second_ranges"]["sources"]][:64],
         "rules": {kind: packets.rules("reader" if kind == "reader" else "question").version for kind in ("reader", "question")},
-        "shape": form["shape"], "form_sha256": contracts.digest(form), "scanner": None,
+        "shape": form["shape"], "form_sha256": contracts.digest(form), "filled_by": fill.RULES, "scanner": None,
     })
 
 
