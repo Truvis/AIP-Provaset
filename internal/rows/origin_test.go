@@ -161,6 +161,48 @@ func TestBuildsFromElsewhere(t *testing.T) {
 	}
 }
 
+// A machine that nobody has updated has the versions that its release came out
+// with. The feed names what the release has today, so the bundles add the first
+// version (pipeline/provaforge/bundles/published.py). Without it Debian's own
+// liblzma5 got "version unknown" on every Debian 12 machine from before May 2025.
+func TestFirstVersionsOfARelease(t *testing.T) {
+	const xz = `"fixed":{"5.2.5-2.1":["2022-1271"],"5.4.1-1":["2025-31115"],"5.4.1-1+deb12u1":["2026-34743"]},"not_affected":["2024-3094"]}`
+	with := func(versions string) *Data {
+		return data(nil,
+			published(t, "debian", "12", "latest", `{"package":"xz-utils","published":[`+versions+`"5.4.1-1+deb12u1","5.4.1-1+deb12u2"],`+xz),
+			published(t, "debian", "13", "latest", `{"package":"xz-utils","published":["5.8.1-1+deb13u2"],"fixed":{"5.2.5-2.1":["2022-1271"],"5.6.1+really5.4.5-1":["2024-3094"],"5.8.1-1":["2025-31115"],"5.8.1-1+deb13u1":["2026-34743"]}}`),
+			published(t, "debian", "sid", "latest", `{"package":"xz-utils","published":["5.8.5-2"],"fixed":{"5.2.5-2.1":["2022-1271"],"5.6.1+really5.4.5-1":["2024-3094"],"5.8.1-1":["2025-31115"],"5.8.3-1":["2026-34743"]}}`))
+	}
+	told, untold := with(`"5.4.1-0.2",`), with("")
+	from := func(vendor string, p model.PkgFact) model.PkgFact { p.Vendor = vendor; return p }
+	for _, c := range []struct {
+		name, release            string
+		d                        *Data
+		pkg                      model.PkgFact
+		affected, clean, unknown string
+	}{
+		{"as Debian 12 came out", "12", told, pkg("5.4.1-0.2", "xz-utils", ""), "2025-31115 2026-34743", "2022-1271 2024-3094", ""},
+		{"the same, and nobody has told that version", "12", untold, pkg("5.4.1-0.2", "xz-utils", ""), "2025-31115 2026-34743", "2024-3094", "2022-1271"},
+		{"after the first update", "12", told, pkg("5.4.1-1", "xz-utils", ""), "2026-34743", "2022-1271 2024-3094 2025-31115", ""},
+		{"today", "12", told, pkg("5.4.1-1+deb12u2", "xz-utils", ""), "", "2022-1271 2024-3094 2025-31115 2026-34743", ""},
+		{"a revision that Debian 12 never had", "12", told, pkg("5.4.1-0.1", "xz-utils", ""), "2025-31115 2026-34743", "2024-3094", "2022-1271"},
+		{"a series that Debian never had", "12", told, pkg("5.3.4-1", "xz-utils", ""), "2025-31115 2026-34743", "2024-3094", "2022-1271"},
+		{"the first version, from somebody else", "12", told, from("Example Corp", pkg("5.4.1-0.2", "xz-utils", "")), "2025-31115 2026-34743", "", "2022-1271 2024-3094"},
+		{"kept on Debian 13, whose row for one of them names a later version", "13", told, pkg("5.4.1-0.2", "xz-utils", ""), "2024-3094 2025-31115 2026-34743", "2022-1271", ""},
+		{"the same, and nobody has told that version", "13", untold, pkg("5.4.1-0.2", "xz-utils", ""), "2024-3094 2025-31115 2026-34743", "", "2022-1271"},
+	} {
+		r := c.d.Host(hostFacts("debian", c.release, map[string]model.PkgFact{"liblzma5": c.pkg}))
+		t.Run(c.name, func(t *testing.T) {
+			agree(t, c.d, r)
+			clear(r.withoutRow)
+			expect(t, r, c.affected, c.clean, "")
+			if got := undecided(r); got != c.unknown {
+				t.Errorf("undetermined: %q, want %q", got, c.unknown)
+			}
+		})
+	}
+}
+
 // What the rows of a release have to say about its versions.
 func TestPublishedVersionsAreChecked(t *testing.T) {
 	good := `{"package":"a","published":["1-1","1-2"],"fixed":{"1-2":["2099-0001"]}}`

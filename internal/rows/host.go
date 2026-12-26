@@ -421,8 +421,9 @@ func (h *host) decide(p *installed) {
 	}
 	if len(all) == 1 && len(all[0].lines) == 0 {
 		// A feed that says nothing about a program knows no flaw in it. That
-		// cannot be true of a kernel.
-		if p.kernel && !h.skipped(p.name) && len(h.tables) > 0 {
+		// cannot be true of a kernel. Its source package is what the rows name:
+		// a line about the binary one is rare, and other releases may have it.
+		if p.kernel && !p.binary && !h.skipped(p.name) && len(h.tables) > 0 {
 			for _, b := range p.binaries {
 				h.notChecked(b.name, "the feed of the release has no rows for the kernel "+p.name)
 			}

@@ -763,7 +763,8 @@ func TestKernelsOfAnotherOrigin(t *testing.T) {
 			`{"package":"linux-6.12","published":["6.12.122-1~deb12u1"],"fixed":{"6.12.90-1~deb12u1":["2099-0001"]},"unfixed":["2099-0004"]}`),
 		published(t, "debian", "13", "latest", `{"package":"linux","published":["6.12.57-1"],"fixed":{"6.12.41-1":["2099-0001"]},"unfixed":["2099-0002"]}`),
 		published(t, "ubuntu", "22.04", "all", `{"package":"linux","published":["5.15.0-25.25","5.15.0-97.107"],"fixed":{"5.15.0-60.66":["2099-0001"]},"unfixed":["2099-0002"]}`),
-		parseRows(t, "rhel", "9", `{"package":"kernel","fixed":{"0:5.14.0-503.11.1.el9_5":["2099-0001"]},"unfixed":["2099-0002"]}`))
+		parseRows(t, "rhel", "9", `{"package":"kernel","fixed":{"0:5.14.0-503.11.1.el9_5":["2099-0001"]},"unfixed":["2099-0002"]}`, `{"package":"kernel-core","package_kind":"binary","fixed":{"0:5.14.0-503.11.1.el9_5":["2099-0003"]}}`),
+		parseRows(t, "rhel", "8", `{"package":"kernel","fixed":{"0:4.18.0-553.el8_10":["2099-0001"]},"unfixed":["2099-0002"]}`))
 	from := func(vendor string, p model.PkgFact) model.PkgFact { p.Vendor = vendor; return p }
 	for _, c := range []struct {
 		name, distro, release, image string
@@ -775,6 +776,7 @@ func TestKernelsOfAnotherOrigin(t *testing.T) {
 		{"a plain kernel of Ubuntu", "ubuntu", "22.04", "linux-image-unsigned-5.15.60-051560-generic", pkg("5.15.60-051560.202208110735", "linux", ""), "", "", "is a plain kernel that Ubuntu builds for tests"},
 		{"the Kmods group", "rhel", "9.6", "kernel-core", from("CentOS Kmods SIG", pkg("0:6.12.20-1.el9", "kernel", "")), "", "", "was built by CentOS Kmods SIG"},
 		{"the same without a vendor", "rhel", "9.6", "kernel-core", pkg("0:6.12.20-1.el9", "kernel", ""), "", "", "is a kernel of the series 6.12"},
+		{"RHEL 8, whose file has no line about the binary package, as that of RHEL 9 does", "rhel", "8.10", "kernel-core", from("Red Hat, Inc.", pkg("0:4.18.0-553.5.1.el8_10", "kernel", "")), "2099-0002", "2099-0001", ""},
 		{"the one of Debian 13 on 12 is judged by its rows", "debian", "12", "linux-image-6.12.38-amd64", pkg("6.12.38-1", "linux-signed-amd64", "6.12.38+1"), "2099-0001 2099-0002", "", "is newer than 6.1.176-1"},
 		{"the second one of Debian 12", "debian", "12", "linux-image-6.12.57+deb12-amd64", pkg("6.12.57-1~deb12u1", "linux-signed-6.12-amd64", "6.12.57+1~deb12u1"), "2099-0001 2099-0004", "", ""},
 		{"and with a fix", "debian", "12", "linux-image-6.12.95+deb12-amd64", pkg("6.12.95-1~deb12u1", "linux-signed-6.12-amd64", "6.12.95+1~deb12u1"), "2099-0004", "2099-0001", ""},

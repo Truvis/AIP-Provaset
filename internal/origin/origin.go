@@ -371,6 +371,9 @@ func (w World) Holds(p Package, c Claim, o Origin) bool {
 	if Backport(p.Version) && Backport(c.Bound) && o.backport {
 		return true // both are from the backports archive
 	}
+	if p.Ecosystem == model.EcosystemRPM && !o.Vendor && rpmProduct(p.Version) != "" && rpmProduct(p.Version) == rpmProduct(c.Bound) {
+		return true // both are for one product, and the package has rows of Enterprise Linux as well
+	}
 	if (o.guess || Developing(c.Release.Name)) && !isKernel(p) && !w.madeForRelease(p.Ecosystem, c.Bound) && !w.follows(p, c.Bound) {
 		return false
 	}
@@ -479,7 +482,7 @@ func (w World) Origin(p Package, release string, r Release) Origin {
 	case model.EcosystemDeb:
 		o = w.deb(p, release, r)
 	case model.EcosystemRPM:
-		o = w.rpm(p, release)
+		o = w.rpm(p, release, r)
 	case model.EcosystemAPK:
 		return w.apk(p, r)
 	}
@@ -615,6 +618,10 @@ func plain(v string) string {
 
 func (w World) deb(p Package, release string, r Release) Origin {
 	v := rebuilt.ReplaceAllString(p.Version, "")
+	if p.Vendor != "" && !strings.EqualFold(p.Vendor, w.Distro) {
+		// Somebody else can have built a version that the release has as well.
+		return Origin{Kind: Foreign, Vendor: true, Why: fmt.Sprintf("was built by %s and not by %s", quoted(p.Vendor), Title(w.Distro, ""))}
+	}
 	if slices.Contains(r.Versions, v) || slices.Contains(r.Versions, p.Version) {
 		return Origin{Kind: Own}
 	}
@@ -676,11 +683,6 @@ func (w World) mark(v string) string {
 func (w World) foreignDeb(p Package, v string) (Origin, bool) {
 	no := func(format string, args ...any) (Origin, bool) {
 		return Origin{Kind: Foreign, Why: fmt.Sprintf(format, args...)}, true
-	}
-	if p.Vendor != "" && !strings.EqualFold(p.Vendor, w.Distro) {
-		o, _ := no("was built by %s and not by %s", quoted(p.Vendor), Title(w.Distro, ""))
-		o.Vendor = true
-		return o, true
 	}
 	if w.Distro == "ubuntu" && isKernel(p) && kernels.Mainline(v) {
 		o, _ := no("is a plain kernel that Ubuntu builds for tests, without the fixes that it adds to its own")
@@ -802,8 +804,11 @@ var (
 	// elTag is the end of the release of a package for Enterprise Linux:
 	// el9, el9_4, el9_4.2, el8.0.1.
 	elTag    = regexp.MustCompile(`[._]el([0-9]{1,2})(?:_([0-9]{1,2}))?((?:\.[0-9]+)*)$`)
-	elModule = regexp.MustCompile(`\.module[+_]el([0-9]{1,2})(?:\.([0-9]{1,2}))?(?:\.[0-9]+)?\+[0-9]+\+[0-9a-f]+(?:\.[0-9]+)*$`)
+	elModule = regexp.MustCompile(`\.module[+_]el([0-9]{1,2})(?:\.([0-9]{1,2}))?(?:\.[0-9]+)?(?:\.z)?\+[0-9]+\+[0-9a-f]+(?:\.[0-9]+)*$`)
 	elAny    = regexp.MustCompile(`el[0-9]{1,2}.*$`)
+	// elProduct is the end of the release of a package for a product on top of
+	// Enterprise Linux: el9fdp, el9fdp.6 for Fast Datapath.
+	elProduct = regexp.MustCompile(`[._]el([0-9]{1,2}[a-z]+)(?:\.[0-9]+)*$`)
 	// group is the mark of a special interest group of CentOS.
 	group = regexp.MustCompile(`\.[a-z0-9]+\+[a-z]+\.el[0-9]`)
 )
@@ -827,7 +832,29 @@ func rpmStem(v string) string {
 	return v
 }
 
-func (w World) rpm(p Package, release string) Origin {
+// rpmProduct returns the release and the product that the version of an rpm
+// names, 9fdp for 3.3.0-92.el9fdp. Empty for a package of Enterprise Linux itself.
+func rpmProduct(v string) string {
+	if m := elProduct.FindStringSubmatch(v); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
+// ofProduct reports whether every row of a release about a package is about
+// builds for the product that the installed one names. Open vSwitch is in no
+// repository of Enterprise Linux 9 but in that of Fast Datapath, and Red Hat's
+// rows for 9 name el9fdp.
+func ofProduct(p Package, r Release) bool {
+	product := rpmProduct(p.Version)
+	if product == "" || r.Bounds == nil {
+		return false
+	}
+	bounds := r.Bounds()
+	return len(bounds) > 0 && !slices.ContainsFunc(bounds, func(b string) bool { return rpmProduct(b) != product })
+}
+
+func (w World) rpm(p Package, release string, r Release) Origin {
 	want := vendors[w.Distro]
 	known := slices.Contains(want, p.Vendor)
 	if p.Vendor != "" && len(want) > 0 && !known {
@@ -838,6 +865,8 @@ func (w World) rpm(p Package, release string) Origin {
 	}
 	t := rpmTag(p.Version)
 	switch {
+	case t.major == "" && ofProduct(p, r):
+		return Origin{Kind: Own}
 	case t.major == "" && elAny.MatchString(p.Version):
 		return Origin{Kind: Foreign, Why: fmt.Sprintf("has %q in its release, as no package of %s itself does", elAny.FindString(p.Version), Title(w.Distro, ""))}
 	case t.major == "" && known:

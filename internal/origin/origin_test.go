@@ -26,6 +26,8 @@ func all(name string, versions ...string) Release {
 }
 func latest(name string, versions ...string) Release { return Release{Name: name, Versions: versions} }
 
+func bounds(list ...string) func() []string { return func() []string { return list } }
+
 func fixed(r Release, state State, bound string) Claim {
 	return Claim{Release: r, State: state, Bound: bound}
 }
@@ -163,6 +165,27 @@ func TestCounterexamples(t *testing.T) {
 			fixed(latest("3.22", "1.37.0-r24"), Clean, "1.37.0-r24"), []Claim{fixed(latest("3.23", "1.37.0-r34"), Affected, "1.37.0-r34"), fixed(latest("3.25", "1.38.0-r13"), Affected, "1.38.0-r11")}, Affected, "newer than 1.37.0-r24"},
 		{"an apk of the development line, and a fix of an older series", "alpine", "3.24.1", apk("haproxy", "3.3.2-r0", ""),
 			fixed(latest("3.24", "3.2.12-r0"), Clean, "3.2.11-r1"), []Claim{fixed(latest("edge", "3.4.11-r0"), Clean, "3.2.11-r1")}, Undetermined, "newer than 3.2.12-r0"},
+		// What the first versions of a release must not let through. The lists
+		// hold the version that the release came out with and the one it has now.
+		{"xz of Debian 12 as it came out, and nobody has told that version", "debian", "12", deb("xz-utils", "5.4.1-0.2"),
+			fixed(latest("12", "5.4.1-1+deb12u1", "5.4.1-1+deb12u2"), Clean, "5.2.5-2.1"), []Claim{fixed(latest("sid", "5.8.4-1"), Clean, "5.2.5-2.1")}, Undetermined, "is no update of 5.2.5-2.1"},
+		{"a build between the two, of a series that Debian never had", "debian", "14", deb("haproxy", "3.3.2-1"),
+			fixed(latest("14", "3.2.4-1", "3.4.11-1~deb14u1"), Clean, "3.2.11-2"), []Claim{fixed(latest("sid", "3.4.11-1"), Clean, "3.2.11-2")}, Undetermined, "is no update of 3.2.11-2"},
+		{"the first version, built by somebody who says so", "debian", "12", Package{Ecosystem: model.EcosystemDeb, Name: "liblzma5", Source: "xz-utils", Version: "5.4.1-0.2", Vendor: "Example Corp"},
+			fixed(latest("12", "5.4.1-0.2", "5.4.1-1+deb12u2"), Clean, "5.2.5-2.1"), nil, Undetermined, "was built by Example Corp"},
+		{"the first version with something of another builder behind it", "debian", "12", deb("xz-utils", "5.4.1-0.2+deb12u1+acme1"),
+			fixed(latest("12", "5.4.1-0.2", "5.4.1-1+deb12u2"), Clean, "5.2.5-2.1"), nil, Undetermined, `has "acme" in its version`},
+		{"apache2 as Debian 12 came out with it, kept on 13", "debian", "13", deb("apache2", "2.4.57-2"),
+			Claim{Release: latest("13", "2.4.65-2", "2.4.72-1~deb13u1"), State: Clean}, []Claim{fixed(latest("12", "2.4.57-2", "2.4.72-1~deb12u1"), Affected, "2.4.62-1~deb12u1")}, Affected, "was built for Debian 12"},
+		{"an update of Ubuntu that no record names, in another form than those it names", "ubuntu", "24.04", deb("netplan.io", "1.1.2-2~ubuntu24.04.1"),
+			fixed(all("24.04", "1.0-2ubuntu1", "1.0.1-1ubuntu2~24.04.1"), Clean, "1.0-2ubuntu1.2"), nil, Undetermined, "names Ubuntu 24.04"},
+		// Builds for a product on top of Enterprise Linux.
+		{"libreswan of Fast Datapath, and a fix of Enterprise Linux itself", "rhel", "9.8", rpm("libreswan", "5.3.2-1.el9fdp", redhat),
+			fixed(Release{Name: "9", Bounds: bounds("4.12-1.el9", "5.3.2-1.el9fdp")}, Clean, "4.12-1.el9"), nil, Undetermined, "el9fdp"},
+		{"a build of Fast Datapath for RHEL 9 on 8", "rhel", "8.10", rpm("openvswitch3.3", "3.3.0-92.el9fdp", redhat),
+			fixed(Release{Name: "8", Bounds: bounds("3.3.0-10.el8fdp")}, Clean, "3.3.0-10.el8fdp"), nil, Undetermined, "el9fdp"},
+		{"one that somebody else built", "rhel", "9.8", rpm("openvswitch3.3", "3.3.0-92.el9fdp", "Example Corp"),
+			fixed(Release{Name: "9", Bounds: bounds("3.3.0-92.el9fdp")}, Clean, "3.3.0-92.el9fdp"), nil, Undetermined, "was built by Example Corp"},
 		// Kernels of another origin (research of batch 2, item 2).
 		{"Raspberry Pi OS", "debian", "12", deb("linux", "1:6.12.25-1+rpt1"), fixed(latest("12", "6.1.176-1"), Clean, "6.1.90-1"), nil, Undetermined, "epoch"},
 		{"a kernel of Debian 13 on 12, and nobody has told the versions", "debian", "12", deb("linux", "6.12.38-1"), Claim{Release: Release{Name: "12"}, State: Clean}, nil, Undetermined, "is a kernel of the series 6.12, and Debian 12 has 6.1"},
@@ -253,6 +276,18 @@ func TestBuildsOfTheRelease(t *testing.T) {
 		{"a fix from before a series that the distribution had since", "debian", "12", deb("nginx", "1.27.0-1"), fixed(latest("12", "1.22.1-9+deb12u12"), Clean, "1.18.0-6"), []Claim{fixed(latest("13", "1.26.3-3+deb13u12"), Clean, "1.18.0-6")}},
 		{"a fix that the version of Debian 13 has, in its package without the updates", "debian", "12", deb("perl", "5.40.1-6"), fixed(latest("12", "5.36.0-7+deb12u3"), Clean, "5.36.0-7+deb12u1"), []Claim{fixed(latest("13", "5.40.1-6+deb13u2"), Clean, "5.38.2-4")}},
 		{"a microcode, whose versions are days", "debian", "12", deb("intel-microcode", "3.20251111.1"), fixed(latest("12", "3.20250812.1~deb12u1"), Clean, "3.20250812.1~deb12u1"), []Claim{fixed(latest("sid", "3.20260512.1"), Clean, "3.20250812.1")}},
+		{"xz of Debian 12 as it came out (CVE-2022-1271)", "debian", "12", deb("xz-utils", "5.4.1-0.2"), fixed(latest("12", "5.4.1-0.2", "5.4.1-1+deb12u1", "5.4.1-1+deb12u2"), Clean, "5.2.5-2.1"),
+			[]Claim{fixed(latest("13", "5.8.1-1+deb13u1"), Clean, "5.2.5-2.1"), fixed(latest("sid", "5.8.4-1"), Clean, "5.2.5-2.1")}},
+		{"xz between the first version and the one of today", "debian", "12", deb("xz-utils", "5.4.1-1"), fixed(latest("12", "5.4.1-0.2", "5.4.1-1+deb12u2"), Clean, "5.2.5-2.1"), nil},
+		{"apache2 as Debian 12 came out with it, kept on 13, and a fix from before", "debian", "13", deb("apache2", "2.4.57-2"), Claim{Release: latest("13", "2.4.65-2", "2.4.72-1~deb13u1"), State: Clean}, []Claim{fixed(latest("12", "2.4.57-2", "2.4.72-1~deb12u1"), Clean, "2.4.56-1")}},
+		{"an update of Ubuntu that no record names, with its versions told", "ubuntu", "24.04", deb("netplan.io", "1.1.2-2~ubuntu24.04.1"),
+			fixed(all("24.04", "1.0-2ubuntu1", "1.1.1-1~ubuntu24.04.1", "1.1.2-2~ubuntu24.04.1"), Clean, "1.0-2ubuntu1.2"), nil},
+		{"and the next one in this form, which nobody has told", "ubuntu", "24.04", deb("netplan.io", "1.1.3-1~ubuntu24.04.1"),
+			fixed(all("24.04", "1.0-2ubuntu1", "1.1.1-1~ubuntu24.04.1", "1.1.2-2~ubuntu24.04.1"), Clean, "1.0-2ubuntu1.2"), nil},
+		{"Open vSwitch of Fast Datapath, whose rows are all about it", "rhel", "9.8", rpm("openvswitch3.3", "3.3.0-92.el9fdp", redhat), fixed(Release{Name: "9", Bounds: bounds("3.3.0-92.el9fdp", "3.3.8-12.el9fdp.6")}, Clean, "3.3.0-92.el9fdp"), nil},
+		{"the same, and a row that says never affected", "rhel", "9.8", rpm("openvswitch3.3", "3.3.0-92.el9fdp", redhat), Claim{Release: Release{Name: "9", Bounds: bounds("3.3.0-92.el9fdp")}, State: Clean}, nil},
+		{"libreswan of Fast Datapath, and a fix there", "rhel", "9.8", rpm("libreswan", "5.3.3-3.el9fdp", redhat), fixed(Release{Name: "9", Bounds: bounds("4.12-1.el9", "5.3.2-1.el9fdp")}, Clean, "5.3.2-1.el9fdp"), nil},
+		{"a module build of an update that came between two minor releases", "rhel", "9.2", rpm("nodejs", "1:18.12.1-1.module+el9.1.0.z+17326+318294bb", redhat), fixed(Release{Name: "9"}, Clean, "1:18.12.1-1.module+el9.1.0.z+17326+318294bb"), nil},
 		{"a build of trixie on Debian 12 with the fix of trixie", "debian", "12", deb("openssh", "1:10.0p1-7+deb13u1"), fixed(latest("12", "1:9.2p1-2+deb12u7"), Clean, "1:9.2p1-2+deb12u6"), []Claim{fixed(latest("13", "1:10.0p1-7+deb13u1"), Clean, "1:10.0p1-7+deb13u1")}},
 	} {
 		w := World{Distro: c.distro}
