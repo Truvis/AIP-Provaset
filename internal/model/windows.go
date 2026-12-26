@@ -44,6 +44,20 @@ type WinUpdateFact struct {
 	RestartDue *bool `json:"restart_due,omitempty"`
 	// LastBoot is the last start of the machine.
 	LastBoot time.Time `json:"last_boot,omitzero"`
+	// The next four are builds beside the one in OSFact.Build, as four numbers.
+	// They can carry the build line of an older release: Windows 11 26H2 calls
+	// itself 26300, and its files say 26100. internal/windows weighs them.
+
+	// StartedBuild is the build of the kernel that was started last, from the
+	// System log.
+	StartedBuild string `json:"started_build,omitempty"`
+	// KernelFile is the version of ntoskrnl.exe on the disk.
+	KernelFile string `json:"kernel_file,omitempty"`
+	// LCUVersion is the last cumulative update as the registry names it.
+	LCUVersion string `json:"lcu_version,omitempty"`
+	// NewestRollup is the newest cumulative update of this release in the store
+	// of Windows, whatever its state is.
+	NewestRollup string `json:"newest_rollup,omitempty"`
 }
 
 // WinKB is one installed update.
@@ -119,4 +133,4 @@ func (f *Facts) windowsGroups(add func(present bool, name string)) {
 
 // windowsUnknown is the part of the pattern of unknown paths that is about
 // Windows, as in $defs/unknown_path of the facts schema.
-const windowsUnknown = `winupdate(\.(kb|restart_due|last_boot))?|(winreg|winrole)\.[a-z0-9_-]{1,64}|winsvc\.[a-z0-9_-]{1,64}(\.(start|running))?|secureboot(\.(enabled|ca2011_revoked))?|os\.(build|installation|edition|arch)`
+const windowsUnknown = `winupdate(\.(kb|restart_due|last_boot|started_build|kernel_file|lcu_version|newest_rollup))?|(winreg|winrole)\.[a-z0-9_-]{1,64}|winsvc\.[a-z0-9_-]{1,64}(\.(start|running))?|secureboot(\.(enabled|ca2011_revoked))?|os\.(build|installation|edition|arch)`

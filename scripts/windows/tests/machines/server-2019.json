@@ -101,7 +101,7 @@
  ],
  "boot": "2026-12-09T03:12:44Z",
  "files": {
-  "C:\\Windows\\system32\\ntoskrnl.exe": "10.0.20348.6016",
+  "C:\\Windows\\system32\\ntoskrnl.exe": "10.0.17763.6293",
   "C:\\Windows\\system32\\OpenSSH\\sshd.exe": "8.1.0.1",
   "C:\\ProgramData\\ssh\\sshd_config": [
    "# PVS-MARKER-7431",

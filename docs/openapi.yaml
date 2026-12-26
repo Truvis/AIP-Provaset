@@ -8446,6 +8446,14 @@ components:
         last_boot:
           type: string
           format: date-time
+        started_build:
+          type: string
+        kernel_file:
+          type: string
+        lcu_version:
+          type: string
+        newest_rollup:
+          type: string
     Work:
       type: object
       required:

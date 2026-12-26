@@ -1,6 +1,6 @@
 # Windows for Provaset: ways in, facts, patch state, data, tests
 
-Written 2026-12-25. Tags: [V] opened and read today at the address given. [N] from research notes 04, 06, 14 or gap-06-23, address repeated here. [M] measured today with own scripts in `win-tools/` and `win-lab/`. [I] own conclusion. [A] assumption, a test in section 9 settles it. **Nothing in this file has run on a Windows machine.**
+Written 2026-12-25. Tags: [V] opened and read today at the address given. [N] from research notes 04, 06, 14 or gap-06-23, address repeated here. [M] measured today with own scripts in `win-tools/` and `win-lab/`. [I] own conclusion. [A] assumption, a test in section 9 settles it. **Nothing in this file has run on a Windows machine.** Since 2026-12-26 there are recorded facts of one Windows 11, and section 4.3 and 4.4 name what they changed.
 
 ## 0. Result
 
@@ -224,7 +224,7 @@ Never request `ms-LAPS-*`, `ms-Mcs-AdmPwd`, `unicodePwd`, `msDS-ManagedPassword`
 - Windows 11 24H2 and later through Intune, Server 2025 through Azure Arc, Server 2022 and 2025 Azure Edition. Needs VBS running. Baseline each quarter with a restart, hotpatches in between. [V https://learn.microsoft.com/en-us/windows-server/get-started/hotpatch, https://learn.microsoft.com/en-us/windows/deployment/windows-autopatch/manage/windows-autopatch-hotpatch-updates]
 - Example Server 2025, February 2026: hotpatch build 32313, cumulative update 32370. Nearly the same fixes, lower number. [V release health page]
 - `Get-HotFix` lists installed hotpatches according to Microsoft. [V hotpatch page for servers]
-- **Rule until hotpatch rows exist:** the host is on the track when its UBR is none of the cumulative builds known from the CVE list, or a hotpatch KB is installed. Then a CVE whose bound lies above the UBR and was published after the last baseline is `version_unknown` with the reason "hotpatch track, build X", and not `affected`. CVEs up to the baseline are decided as usual. Preview and out-of-band updates also have builds that the list does not know, so the installed KB is the better sign and the first one alone gives some needless "unknown". [I]
+- **Replaced by `docs/PLATFORMS.md` section 2.5.** Since 2026-12-26 that rule also looks at the kernel that was started, because without it 1,325 CVEs were open on a real machine with every update. The first rule was: the host is on the track when its UBR is none of the cumulative builds known from the CVE list, or a hotpatch KB is installed. Then a CVE whose bound lies above the UBR and was published after the last baseline is `version_unknown` with the reason "hotpatch track, build X", and not `affected`. CVEs up to the baseline are decided as usual. Preview and out-of-band updates also have builds that the list does not know, so the installed KB is the better sign and the first one alone gives some needless "unknown". [I]
 - To decide them: about eight to ten hotpatch builds per year and release (KB, build, date), typed by a person with the address, or taken from CVRF after a written answer from Microsoft. Which of the two is allowed is for the owner. The build alone is not enough: some CVEs of a month have only the cumulative update, 63 of 661 for 24H2 and 63 of 690 for Server 2025 in November, 23 of 750 and 24 of 774 in December. Only the field `SubType` in CVRF tells which. Without it those stay `version_unknown`. [M]
 
 ### 4.4 Restart due
@@ -239,11 +239,13 @@ Never request `ms-LAPS-*`, `ms-Mcs-AdmPwd`, `unicodePwd`, `msDS-ManagedPassword`
 
 Open: does the UBR in the registry change when the update is installed or only after the restart? If at once, a build comparison calls an unprotected machine fixed. W5 must answer this before any "not affected" ships.
 
-One clean update is thin proof. A person reports machines with Windows 11 25H2 where `UBR` was higher than the kernel after updates that failed late, while `LCUVer` and the version of `ntoskrnl.exe` stayed right [V https://learn.microsoft.com/en-us/answers/a/12734895, a forum]. So the recorder asks for more witnesses, and nothing is decided from them:
+**Not a sign: a started build that is lower than the registry.** The first real machine had every update, no restart waiting and a kernel that was three numbers older than the registry. The last update had brought no new kernel. In the file lists of Microsoft 76 of 205 full updates have a kernel with a lower number than their own [M]. These are signs: the kernel file on the disk and the started kernel differ, or the started kernel is not newer than the monthly update before the last one.
+
+One clean update is thin proof. A person reports machines with Windows 11 25H2 where `UBR` was higher than the kernel after updates that failed late, while `LCUVer` and the version of `ntoskrnl.exe` stayed right [V https://learn.microsoft.com/en-us/answers/a/12734895, a forum]. So the recorder asks for more witnesses. What each of them decides is in `docs/PLATFORMS.md` section 2.5:
 
 | Witness | What it says | Source |
 | --- | --- | --- |
-| Event 12 of `Microsoft-Windows-Kernel-General` in the System log: `BuildVersion`, `QfeVersion`, `StartTime` | The build that was started. No file on the disk can change it. In the example of a Server 2022 it is 20348 and 587, the build of the installation medium | [V https://detection-wiki-dev.pages.dev/microsoft-windows-kernel-general/, not from Microsoft] |
+| Event 12 of `Microsoft-Windows-Kernel-General` in the System log: `BuildVersion`, `QfeVersion`, `StartTime` | The build of the kernel that was started. No file on the disk can change it. It is the number of the kernel file and not that of the registry (first real machine). In the example of a Server 2022 it is 20348 and 587, the build of the installation medium | [V https://detection-wiki-dev.pages.dev/microsoft-windows-kernel-general/, not from Microsoft] |
 | Value `LCUVer` beside `UBR` | The last cumulative update as four numbers | The forum above. No page of Microsoft describes it |
 | Keys `...\Component Based Servicing\Packages\Package_for_RollupFix~...`: `CurrentState`, `InstallTimeHigh`, `InstallTimeLow` | State and time of each monthly update. The numbers of the state are not described: DISM names its states with others [V https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/dism/dismpackagefeaturestate-enumeration] | [A], W5 |
 
@@ -332,7 +334,7 @@ Machines: Server 2022 and Server 2025 (evaluation, 180 days, must be activated i
 | W4 | Register the task, read `facts.json` as `provaset`, try to change script, task and file as `provaset` | Section 2.2 |
 | W5 | Install one cumulative update, do **not** restart. Record. Restart. Record | When UBR and restart keys change (4.4) |
 | W6 | Add the roles DNS, WSUS and IIS, set the values of rows 2, 3, 5, 6, 9 in section 6, record before and after | Facts for the first detections |
-| W7 | Server 2025 with Azure Arc hotpatch: one month with a hotpatch. Record | Rule 4.3. Can come later, needs an Azure account |
+| W7 | Server 2025 with Azure Arc hotpatch: one month with a hotpatch. Record, restart, record | `docs/PLATFORMS.md` 2.5: whether the log and the kernel file keep the number of the baseline, and what `UBR`, `LCUVer` and the store say. Can come later, needs an Azure account |
 | W8 | Free SQL Server Express or Developer, .NET 8 runtime, Edge, Firefox, 7-Zip in an old version | Section 5 |
 | W9 | Second machine as domain controller with a member server: LDAP read as ordinary user | Table for Active Directory |
 | W10 | Shut down, copy the disk file, scan offline, compare with W1 | Section 2.5 |

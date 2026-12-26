@@ -14,11 +14,21 @@ What this prototype does not do, and what must be true before anyone relies on i
 
 | Area | Supported | Not supported |
 | --- | --- | --- |
-| Operating systems | Linux distributions that use dpkg, rpm or apk. A recorded file of a Windows machine is read and its release named, but no flaw of Windows is reported: the content has no rows about it, and nothing has run on Windows (`docs/WINDOWS_TESTING.md`) | Windows as a scan target, macOS, BSD, network devices, hypervisors, mobile |
+| Operating systems | Linux distributions that use dpkg, rpm or apk. A recorded file of a Windows machine is read and its release named, but no flaw of Windows is reported: the content has no rows about it, and only the recorder has run on Windows, on one machine (`docs/WINDOWS_TESTING.md`) | Windows as a scan target, macOS, BSD, network devices, hypervisors, mobile |
 | Version data | Distribution package rows (`deb`, `rpm`, `apk`) with native version comparison, and `product` rows for three products: `nginx`, `openssh`, `httpd` | Language ecosystems, container image layers as such, firmware. A release without support is found only when the content lists it |
 | Local facts | The closed catalogue in `docs/AUTHORING.md`: units, listeners, sshd, nginx, key-value files, file metadata, sysctl, processes, product versions, the running kernel and its modules, and named settings of Samba, Grafana, Airflow, Redis, Postfix, Squid, the Apache HTTP Server, Tomcat, ActiveMQ, ImageMagick, PHP, Docker and MongoDB, and every place that runs or can start one of 16 servers | Anything else, among them MariaDB, ProFTPD, HAProxy, BIND, Exim, sudo and Java archives. A missing fact type needs an engine release, not a content release |
 | Remote checks | One kind: an HTTP response header matched by a regular expression | Other protocols, authenticated web checks, crawling, anything that sends a payload |
 | Transports | `local:`, `rootfs:`, `ssh://`, `docker:` (lab), `http(s)://` (probes only) | WinRM, SMB, SNMP, vendor CLIs, cloud APIs |
+
+Limits of the rule for Windows, which only a recorded file and rows given by hand can reach today (`docs/PLATFORMS.md` section 2.5):
+
+- **Nothing is called "not affected".** Test W5 has not been done for any release. The report says how many repairs the build speaks for, and that they were held back.
+- **One real machine was looked at**, a Windows 11 without hotpatches and after its restart. That the kernel which was started tells a hotpatch from an update outside of the cycle rests on Microsoft's words and on file lists, not on a hotpatched machine (test W7).
+- **A machine with hotpatches keeps many open answers**: everything since the last full update that was started, some 1,300 in December 2026. Microsoft's CVE records name only the full updates.
+- **An update on top of a monthly one can leave one month open**, when the kernel of that month has a slightly lower number than its update. About one in four monthly updates is like that. An account that may not read the System log or the version of the kernel file leaves up to two months open.
+- **Server 2016 and 2019 have some 1,250 open answers on every machine**: records up to 2021 that name no build.
+- **An update that failed late is seen only by what contradicts it.** When the registry has a number that is too high and `LCUVer` was refused, the store can name the failed update too, and the started kernel shows it only when it is not newer than the monthly update before. So without `LCUVer` nothing will be "not affected", also after test W5.
+- **A System log that takes no new entries looks like a missing restart.** The report then says that one of the two is so, and leaves the months since that entry open.
 
 Limits inside that scope:
 

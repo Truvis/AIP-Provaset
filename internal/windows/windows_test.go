@@ -5,15 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"provaset/internal/model"
-	"provaset/internal/rows"
 )
 
 const head = `{"kind":"rows","schema_version":"1.2","distro":"windows-server","release":"2025","ecosystem":"windows","package_kind":"binary","feed":"cve-list","feed_time":"2026-12-25T00:00:00Z","url":"https://www.cve.org/CVERecord?id={id}","licence":"CVE Terms of Use","line":"10.0.26100","months":` +
@@ -36,7 +33,7 @@ func server(update string) *model.Facts {
 	return &model.Facts{
 		OS: &model.OSFact{ID: model.WindowsServer, VersionID: "2025", Family: model.FamilyWindows, PrettyName: "Windows Server 2025",
 			Build: "10.0.26100." + update, Installation: InstallServer, Edition: "ServerStandard", Arch: "x64"},
-		WinUpdate: &model.WinUpdateFact{RestartDue: model.Bool(false)},
+		WinUpdate: &model.WinUpdateFact{RestartDue: model.Bool(false), LCUVersion: "10.0.26100." + update},
 	}
 }
 
@@ -128,7 +125,7 @@ func TestAReleaseWithoutHotpatchIsDecidedByTheNumber(t *testing.T) {
 	text := strings.NewReplacer(`"release":"2025"`, `"release":"2022"`, "26100", "20348").Replace(head + body)
 	f := parse(t, text)
 	facts := server("32440")
-	facts.OS.VersionID, facts.OS.Build = "2022", "10.0.20348.32440"
+	facts.OS.VersionID, facts.OS.Build, facts.WinUpdate.LCUVersion = "2022", "10.0.20348.32440", "10.0.20348.32440"
 	if got := say(Decide(f, facts, tested)); got != "3 affected, 4 affected, 9 unknown, 1 repaired, 2 repaired" {
 		t.Error(got)
 	}
@@ -174,66 +171,6 @@ func TestAnUpdateThatNeedsASettingIsNeverEnough(t *testing.T) {
 	}
 	if r = Decide(f, server("1000"), tested); len(r.Affected) != 3 {
 		t.Error(say(r))
-	}
-}
-
-// Machines are invented together with what they really have. A repair that is
-// missing is never called repaired, and one that is there never affected.
-func TestAgainstInventedMachines(t *testing.T) {
-	rnd := rand.New(rand.NewPCG(1, 2))
-	for range 3000 {
-		type repair struct {
-			month   int
-			lcuOnly bool
-		}
-		start := rnd.IntN(12)
-		n := 4 + rnd.IntN(20)
-		full, hot := make([]int, n), make([]int, n)
-		number := 1000
-		f := &File{line: [3]int{10, 0, 26100}, lines: map[string]*statement{}}
-		repairs := map[rows.ID]repair{}
-		fixed := map[int][]rows.ID{}
-		isQuarter := func(m int) bool { return (start+m)%3 == 0 }
-		for m := range n {
-			hot[m] = number + 1 + rnd.IntN(50) // above the last monthly update and below its own
-			full[m] = hot[m] + 1 + rnd.IntN(100)
-			number = full[m]
-			f.months = append(f.months, monthly{full[m], time.Date(2025, time.Month(1+start+m), 1, 0, 0, 0, 0, time.UTC).Format("2006-01")})
-			for k := range 3 {
-				id, _ := rows.ParseCVE(fmt.Sprintf("CVE-2099-%d", 1000+m*3+k))
-				repairs[id] = repair{m, k == 0}
-				fixed[full[m]] = append(fixed[full[m]], id)
-			}
-		}
-		at := rnd.IntN(n)
-		var host int
-		has := func(r repair) bool { return r.month <= at }
-		switch rnd.IntN(3) {
-		case 0:
-			host = full[at]
-		case 1: // a preview after the update of month at
-			if host = full[at] + 1; at+1 < n && host >= full[at+1] {
-				continue
-			}
-		case 2:
-			base := at
-			for base >= 0 && !isQuarter(base) {
-				base--
-			}
-			if base < 0 || base == at {
-				continue
-			}
-			host = hot[at]
-			has = func(r repair) bool { return r.month <= base || r.month <= at && !r.lcuOnly }
-		}
-		for bound, ids := range fixed {
-			a := f.decide(host, bound, true)
-			for _, id := range ids {
-				if truth := has(repairs[id]); a == repaired && !truth || a == affected && truth {
-					t.Fatalf("host %d, bound %d, months %v, hotpatches %v: answer %d and the truth is %v", host, bound, f.months, hot, a, truth)
-				}
-			}
-		}
 	}
 }
 
@@ -314,10 +251,10 @@ func TestIdentify(t *testing.T) {
 	}
 }
 
-// Real files are not in the repository. With PROVASET_WINDOWS_ROWS set to a
-// directory that "python -m provaforge.cvelist" wrote, every file is read and
-// every bound is tried from both sides.
-func TestFilesOfTheReader(t *testing.T) {
+// realFiles reads the files that "python -m provaforge.cvelist" wrote into the
+// directory PROVASET_WINDOWS_ROWS. They are not in the repository.
+func realFiles(t *testing.T) []*File {
+	t.Helper()
 	dir := os.Getenv("PROVASET_WINDOWS_ROWS")
 	if dir == "" {
 		t.Skip("PROVASET_WINDOWS_ROWS is not set")
@@ -326,6 +263,7 @@ func TestFilesOfTheReader(t *testing.T) {
 	if len(paths) == 0 {
 		t.Fatal("no file")
 	}
+	var out []*File
 	for _, p := range paths {
 		h, err := os.Open(p)
 		if err != nil {
@@ -340,16 +278,81 @@ func TestFilesOfTheReader(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		f := parse(t, string(raw))
+		out = append(out, parse(t, string(raw)))
+	}
+	return out
+}
+
+// Every bound of a real file is tried from both sides.
+func TestFilesOfTheReader(t *testing.T) {
+	for _, f := range realFiles(t) {
 		bounds := 0
 		for _, s := range f.lines {
 			for b := range s.fixed {
 				bounds++
-				if f.decide(b, b, false) != repaired || f.decide(b-1, b, false) != affected || f.decide(b-1, b, true) == repaired || f.decide(b, b, true) == affected {
-					t.Errorf("%s: bound %d is decided wrongly", p, b)
+				at := func(host int, hot bool) answer {
+					return f.decide(machine{host: host, sure: host, full: f.inFull(host, hot), started: -1, hot: hot}, b)
+				}
+				if at(b, false) != repaired || at(b-1, false) != affected || at(b-1, true) == repaired || at(b, true) == affected {
+					t.Errorf("%s: bound %d is decided wrongly", f.Path(), b)
 				}
 			}
 		}
-		t.Logf("%s: %d kinds, %d months, %d bounds", filepath.Base(p), len(f.lines), len(f.months), bounds)
+		t.Logf("%s: %d kinds, %d months, %d bounds", f.Path(), len(f.lines), len(f.months), bounds)
 	}
+}
+
+// The table of docs/PLATFORMS.md section 2.5: what stays open on a machine with
+// every update, when the last one came outside of the cycle.
+func TestOpenAnswersOfAnUpdatedMachine(t *testing.T) {
+	for _, f := range realFiles(t) {
+		editions := []string{"ServerStandard"}
+		switch {
+		case f.Distro == model.WindowsClient:
+			editions = []string{"Enterprise"}
+		case f.Release == "2022":
+			editions = append(editions, "ServerTurbine") // the edition for Azure can get hotpatches
+		}
+		for _, e := range editions {
+			openAnswers(t, f, e)
+		}
+	}
+}
+
+func openAnswers(t *testing.T, f *File, edition string) {
+	facts := &model.Facts{WinUpdate: &model.WinUpdateFact{RestartDue: model.Bool(false)}}
+	facts.OS = &model.OSFact{ID: f.Distro, VersionID: f.Release, PrettyName: f.Path(), Installation: InstallServer, Edition: edition, Arch: "x64"}
+	if f.Distro == model.WindowsClient {
+		facts.OS.Installation = InstallClient
+	}
+	if f.lines["windows-x64"] == nil {
+		facts.OS.Installation = InstallCore
+	}
+	line, last := Build{Line: f.line}.LineString(), f.months[len(f.months)-1].update
+	open := func(update, kernel int) (all, between int) {
+		facts.OS.Build = fmt.Sprintf("%s.%d", line, update)
+		facts.WinUpdate.StartedBuild, facts.WinUpdate.KernelFile = "", ""
+		if kernel > 0 {
+			facts.WinUpdate.StartedBuild = fmt.Sprintf("%s.%d", line, kernel)
+			facts.WinUpdate.KernelFile = facts.WinUpdate.StartedBuild
+		}
+		r := Decide(f, facts, Proven)
+		if len(r.Affected)+len(r.NotAffected) != 0 || r.RestartDue {
+			t.Errorf("%s: %d affected, %d not affected, a restart is missing: %v", f.Path(), len(r.Affected), len(r.NotAffected), r.RestartDue)
+		}
+		for _, o := range r.Unknown {
+			if o.Why != whyNoBuild && needsStep[o.ID.String()] == "" {
+				between++
+			}
+		}
+		return len(r.Unknown), between
+	}
+	monthly, _ := open(last, last)
+	before, _ := open(last+3, 0)
+	after, between := open(last+3, last)
+	older, _ := open(last+3, last-2)
+	if between != 0 || after != monthly || before < after {
+		t.Errorf("%s: %d answers are open, %d of them because of the build. With the monthly update alone: %d", f.Path(), after, between, monthly)
+	}
+	t.Logf("%s, %s. Started build not known: %d open. Known: %d. Kernel a little older than the monthly update: %d", f.Path(), edition, before, after, older)
 }

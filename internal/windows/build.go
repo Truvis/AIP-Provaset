@@ -7,7 +7,9 @@
 //   - Windows 11 24H2 and Server 2025 have the same build line with other
 //     numbers. The release is told apart before anything is compared.
 //   - A machine that gets hotpatches has a lower number than the monthly update
-//     with the same repairs, and some repairs are only in the monthly update.
+//     with the same repairs, and some repairs are only in the monthly update. A
+//     machine with an update outside of the cycle has such a number too, and
+//     every repair. The kernel that was started tells them apart (weigh.go).
 //   - A repaired file on the disk repairs nothing before the restart.
 //   - Nobody has shown yet when Windows changes the number, before or after
 //     the restart (test W5 in docs/WINDOWS_TESTING.md). Until then no answer is

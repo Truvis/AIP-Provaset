@@ -79,7 +79,7 @@
   "update.agent_restart": {"state":"failed","why":"COMException.OperationStopped.0x80070422"},
   "update.file_renames": {"state":"ok","value":false},
   "update.kb": {"state":"ok","value":[{"id":"KB5075942","installed":"2026-12-09","text":"12/9/2026"},{"id":"KB5074204","installed":"2026-12-09","text":"9.12.2026"},{"id":"KB5012170"}]},
-  "update.kernel_file": {"state":"ok","value":"10.0.20348.6016"},
+  "update.kernel_file": {"state":"ok","value":"10.0.17763.6293"},
   "update.last_boot": {"state":"ok","value":"2026-12-09T03:12:44Z"},
   "update.lcu_version": {"state":"missing"},
   "update.packages_pending": {"state":"ok","value":false},

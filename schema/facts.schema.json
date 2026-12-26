@@ -360,7 +360,7 @@
       "description": "Canonical path of a fact that could not be collected.",
       "type": "string",
       "maxLength": 320,
-      "pattern": "^(os|pkg|listeners|sshd|nginx|nginx\\.version|nginx\\.modules|unit\\.[A-Za-z0-9_][A-Za-z0-9_.@:+-]*\\.(enabled|active)|(kv|file)\\./[A-Za-z0-9_.@:+/-]+|(sysctl|proc|product)\\.[A-Za-z0-9_][A-Za-z0-9_.@:+-]*|kernel(\\.(release|package|package_version|newer_installed|args))?|kmod\\.[A-Za-z0-9_]{1,64}\\.(loaded|builtin|available|blocked|blacklisted)|(ini|directives|xmlconf|jsonconf|yamlconf)\\./[A-Za-z0-9_.@:+/-]+(#[A-Za-z0-9_*][A-Za-z0-9_.@:+/* -]{0,99})?|httpd(\\.(version|modules|directives\\.[a-z0-9_]{1,64}))?|php|advisories|instances\\.[a-z-]{1,32}(\\.complete)?|winupdate(\\.(kb|restart_due|last_boot))?|(winreg|winrole)\\.[a-z0-9_-]{1,64}|winsvc\\.[a-z0-9_-]{1,64}(\\.(start|running))?|secureboot(\\.(enabled|ca2011_revoked))?|os\\.(build|installation|edition|arch))$"
+      "pattern": "^(os|pkg|listeners|sshd|nginx|nginx\\.version|nginx\\.modules|unit\\.[A-Za-z0-9_][A-Za-z0-9_.@:+-]*\\.(enabled|active)|(kv|file)\\./[A-Za-z0-9_.@:+/-]+|(sysctl|proc|product)\\.[A-Za-z0-9_][A-Za-z0-9_.@:+-]*|kernel(\\.(release|package|package_version|newer_installed|args))?|kmod\\.[A-Za-z0-9_]{1,64}\\.(loaded|builtin|available|blocked|blacklisted)|(ini|directives|xmlconf|jsonconf|yamlconf)\\./[A-Za-z0-9_.@:+/-]+(#[A-Za-z0-9_*][A-Za-z0-9_.@:+/* -]{0,99})?|httpd(\\.(version|modules|directives\\.[a-z0-9_]{1,64}))?|php|advisories|instances\\.[a-z-]{1,32}(\\.complete)?|winupdate(\\.(kb|restart_due|last_boot|started_build|kernel_file|lcu_version|newest_rollup))?|(winreg|winrole)\\.[a-z0-9_-]{1,64}|winsvc\\.[a-z0-9_-]{1,64}(\\.(start|running))?|secureboot(\\.(enabled|ca2011_revoked))?|os\\.(build|installation|edition|arch))$"
     },
     "advisories": {
       "description": "What the package manager of the target knows about fixed flaws, from the copy of the advisories of its own repositories that it keeps on disk. Only for distributions whose advisories are not shipped, and only about installed packages.",
@@ -470,8 +470,17 @@
           }
         },
         "restart_due": {"type": "boolean"},
-        "last_boot": {"$ref": "#/$defs/timestamp"}
+        "last_boot": {"$ref": "#/$defs/timestamp"},
+        "started_build": {"description": "Build of the kernel that was started last, from the System log.", "$ref": "#/$defs/winbuild"},
+        "kernel_file": {"description": "Version of ntoskrnl.exe on the disk.", "$ref": "#/$defs/winbuild"},
+        "lcu_version": {"description": "The last cumulative update as the registry names it.", "$ref": "#/$defs/winbuild"},
+        "newest_rollup": {"description": "The newest cumulative update of this release in the store of Windows, whatever its state is.", "$ref": "#/$defs/winbuild"}
       }
+    },
+    "winbuild": {
+      "description": "Four numbers. The third one can be that of an older release whose files this one shares.",
+      "type": "string",
+      "pattern": "^[0-9]{1,5}(\\.[0-9]{1,7}){3}$"
     },
     "winreg": {
       "type": "object",
