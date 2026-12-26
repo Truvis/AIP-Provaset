@@ -42,10 +42,71 @@ WHOLE = re.compile(
     r"\b(?:only|all|any|every|each|unless|never|always|none|no other|without|must be|has to be|required|requires|needs)\b"
     r"|\b(?:is|are) (?:not|un)[ -]?(?:affected|vulnerable|exposed|exploitable)\b|\bnot (?:be )?(?:affected|vulnerable|exposed|exploitable)\b", re.IGNORECASE)
 
-# "All servers with it on are vulnerable" says nothing about the others. These words do.
-NECESSARY = re.compile(
-    r"\b(?:only|unless|must|has to be|have to be|required|requires|needs|need to|necessary|prerequisite|except)\b"
-    r"|\bwithout\b[^.]*\bnot\b|\bnot\b[^.]*\bwithout\b", re.IGNORECASE)
+
+# --- words that make a condition a needed one ---------------------------------------
+
+# "All servers with it on are vulnerable" says nothing about the others. "Only if", "unless" and "must be on" do, when they
+# belong to the thing itself: "must be updated" and "an attacker only has to send one request" stand near a setting as well.
+_CHANGES = r"(?:up(?:grad|dat)\w*|patch\w*|install\w*|appl(?:y|ied)\w*|replac\w+|restart\w*|reboot\w*|review\w*|check\w*|migrat\w+|rebuil\w+|recompil\w+|fix\w*|contact\w*|tak(?:e|en)|disabl\w+|remov\w+|chang\w+|switch\w*|turn\w*|avoid\w*)"
+_HAS_TO = r"(?:must|should|has to|have to|needs? to|(?:is|are) (?:required|advised|urged|recommended) to)"
+_NO_CONDITION = tuple(re.compile(pattern, re.IGNORECASE) for pattern in (
+    rf"\b(?:only )?{_HAS_TO}(?: \w+){{0,2}}? (?:be )?{_CHANGES}\b",
+    rf"\b(?:only )?{_HAS_TO} (?:\w+ )?(?:set|enable|configure|add|edit|send|open|know|guess|wait)\b",
+    r"\bnot only\b",
+    r"\bonly(?: \w+){0,2} (?:workarounds?|mitigations?|fix(?:es)?|solutions?|remed(?:y|ies)|patch(?:es)?)\b",
+    r"\bonly (?:been )?(?:tested|confirmed|observed|seen|reproduced|verified|checked|needs?|has|have|takes?|requires?)\b",
+    r"\b(?:attackers?|adversar(?:y|ies)|intruders?|clients?|users?|anyone|somebody|somebody else|victims?)\b[^,;.]{0,30}?\b"
+    r"(?:only(?! (?:exploit|if|when|reach|succeed|trigger|do so))|must|needs?|has to|have to|requires?)\b",
+))
+_GAP = r"(?:(?!\.\s)[^;:,]){0,200}?"  # anything of the same clause
+_AFFECTS = re.compile(r"\b(?:affect\w*|vulnerab\w*|exploit\w*|expos\w*|impact\w*|susceptible|reach\w*|trigger\w*)\b", re.IGNORECASE)
+_EITHER_WAY = re.compile(r"\b(?:regardless|irrespective|whether or not|no matter|with or without|with and without|even (?:if|when|with|without))\b", re.IGNORECASE)
+_NOT_IT = r"(?:updat\w*|upgrad\w*|patch\w*|restart\w*|attention|authentication|credentials?|access|privileges?|accounts?|requests?|packets?|if|when)"
+_NEAR = rf"(?:\W+(?!{_NOT_IT}\b)[\w./-]+){{0,8}}?\W+"  # a few words, none of them another thing that is needed
+_KIND = r"(?:directive|setting|option|parameter|keyword|variable|module|feature|support|role|servers?|line|value|on|off|enabled|disabled|set|is|are|be|to|yes|no|true|false|used|loaded|running)"
+
+
+def _term(words: str) -> str:
+    return r"(?<![\w-])" + r"[\s_-]+".join(re.escape(part) for part in re.split(r"[\s_-]+", words.strip()) if part) + r"(?![\w-])"
+
+
+def necessary(quote: str, things: list[str]) -> bool:
+    """Whether the words say that one of these things has to be there for the flaw to be open.
+
+    Only a sentence that also says who is affected counts, and the word that
+    makes it a condition has to belong to the thing. What this rule does not
+    know costs a "not exposed" and never makes one.
+    """
+    text = normalize_ws(quote)
+    if not _AFFECTS.search(text) or _EITHER_WAY.search(text):
+        return False
+    for pattern in _NO_CONDITION:
+        text = pattern.sub(" ~ ", text)
+    for thing in things:
+        if not re.search(r"\w", thing):
+            continue
+        it = _term(thing)
+        if any(re.search(pattern, text, re.IGNORECASE) for pattern in (
+            rf"(?<![\w-])(?:only|unless|except)(?![\w-]){_GAP}{it}",
+            rf"(?<![\w-])(?:requires?|needs?|depends? on|(?:must|has to|have to) (?:have|use|contain|include|run|be)|prerequisite|precondition|necessary (?:that|condition)){_NEAR}{it}",
+            rf"\bnot\b{_GAP}\bwithout\b(?:\W+\w+){{0,3}}?\W+{it}",
+            rf"\bwithout\b(?:\W+\w+){{0,3}}?\W+{it}{_GAP}\bnot\b",
+            rf"{it}(?:\W+{_KIND}\b){{0,5}}?\W+(?:must|has to|have to|needs? to) (?:be|have|contain|include)\b",
+            rf"{it}(?:\W+{_KIND}\b){{0,5}}?\W+(?:is|are) (?:required|needed|necessary|a (?:prerequisite|requirement|precondition))\b",
+            rf"{it}\W{{1,3}}only(?![\w-])",
+        )):
+            return True
+    return False
+
+
+_SAFE_WORDS = re.compile(r"\b(?:is|are|be) (?:not|never|un)[ -]?(?:affected|vulnerable|exposed|exploitable)\b|\bnot (?:be )?(?:affected|vulnerable|exposed|exploitable)\b", re.IGNORECASE)
+_MISSING = re.compile(r"\b(?:no|not|never|cannot|can't|isn't|aren't|doesn't|without|unless|except|other than|neither|nor|stopped|disabled|removed|absent|missing|blocked|blacklisted|blocklisted|denylisted|unloaded|only)\b", re.IGNORECASE)
+
+
+def missing(quote: str, things: list[str]) -> bool:
+    """Whether a sentence about safe machines speaks of machines without this thing. "Squid 8 is not vulnerable" says nothing about a stopped Squid."""
+    text = _SAFE_WORDS.sub(" ~ ", normalize_ws(quote))
+    return bool(_MISSING.search(text)) and any(re.search(_term(thing), text, re.IGNORECASE) for thing in things if re.search(r"\w", thing))
 
 
 # --- documents --------------------------------------------------------------------

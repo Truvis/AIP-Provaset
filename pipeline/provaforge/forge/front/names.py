@@ -106,6 +106,15 @@ def value(text: str) -> str:
     return "off" if word in templates.OFF_WORDS else word
 
 
+def module(text: str | None) -> str | None:
+    """esp4.ko and esp4 are one module of the kernel, algif-aead and algif_aead too, mod_dav and dav_module one of Apache."""
+    word = plain(text)
+    if word is None:
+        return None
+    word = word.removesuffix(".ko").replace("-", "_")
+    return f"{word[4:]}_module" if word.startswith("mod_") else word
+
+
 def values(claim: dict[str, Any]) -> tuple[str, ...]:
     """The values that a claim compares with. A switch has none: is_on says everything."""
     if claim["test"] in ("is_on", "is_off", "is_set", "is_not_set", "is_not_empty"):

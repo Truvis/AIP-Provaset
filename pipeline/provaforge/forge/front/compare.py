@@ -95,7 +95,7 @@ class _Scope:
 
 def _thing(claim: dict[str, Any]) -> tuple[str | None, ...]:
     """What a condition is about when it names no setting."""
-    return (names.plain(claim["module"]), names.plain(claim["role"]), names.plain(claim["service"]))
+    return (names.module(claim["module"]), names.plain(claim["role"]), names.plain(claim["service"]))
 
 
 def _bare(claim: dict[str, Any]) -> str | None:
@@ -115,7 +115,8 @@ def subject(claim: dict[str, Any]) -> tuple[Any, ...]:
     if kind == "default":
         return kind, _bare(claim)
     if kind == "flawed_part":
-        return kind, names.plain(claim["package"]), names.plain(claim["module"])
+        # Who names the module may leave the package out.
+        return kind, None if claim["module"] else names.plain(claim["package"]), names.module(claim["module"])
     if kind == "place":
         return kind, _bare(claim), names.plain(claim["place"])
     return kind, _bare(claim), normalize_ws(claim["quote"]).lower()
@@ -146,7 +147,7 @@ def same(one: dict[str, Any], other: dict[str, Any], scope: _Scope) -> bool:
     if all(sections) and all("/" in s for s in sections) and sections[0] != sections[1]:  # type: ignore[operator]
         return False
     return _no_conflict(names.program(one["program"]), names.program(other["program"])) and (
-        one["kind"] == "flawed_part" or _no_conflict(names.plain(one["package"]), names.plain(other["package"])))
+        _no_conflict(names.plain(one["package"]), names.plain(other["package"])))
 
 
 def _merge(into: _Said, other: _Said) -> None:
@@ -402,6 +403,9 @@ def _differences(document: dict[str, Any], both: list[_Said], choices: dict[str,
                           for m in single for s in both if s.claim["kind"] in ("safe_when", "precondition"))
             if any(m.claim["completeness"] == "complete" for m in single) and not covered:
                 add(kind, "safe_when", single, True)
+        elif kind == "flawed_part" and "modules" in slots.get(kind, []) and single and key[2] is not None:
+            # A module that one reader left out would stay open while the check calls the machine safe.
+            add(kind, "flawed_part", members, True)
         elif kind == "mitigation" and "mitigation" in slots and single and (key[1] is not None):
             add(kind, "mitigation", members, True)
     for entry in both:

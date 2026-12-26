@@ -201,7 +201,9 @@ def check_of(claims: list[dict[str, Any]], conditions: list[dict[str, Any]], pro
     safe: list[str] = []
     if op not in (*SWITCHES, "not_equals", "contains_not"):
         for claim in claims:
-            if claim["kind"] == "safe_when" and _key(claim) == mine and claim["test"] in ("equals", "contains", "is_on", "is_off") and _for_all(claim, everything or claims, platforms):
+            # A value that only an example calls safe stays unknown: another sentence may be the one that allows "not exposed".
+            if claim["kind"] == "safe_when" and _key(claim) == mine and claim["test"] in ("equals", "contains", "is_on", "is_off") and claim["completeness"] == "complete" \
+                    and claim["basis"] == "quoted" and _for_all(claim, everything or claims, platforms):
                 safe += claim["values"]
                 used += [claim["id"]]
         opened = {names.value(v) for v in values}
@@ -344,12 +346,46 @@ def _for_all(claim: dict[str, Any], everything: list[dict[str, Any]], platforms:
     return sure.limits(compare.as_said(claim)) == (None, None, None) and (platform is None or platforms == {platform})
 
 
-def _complete(claims: list[dict[str, Any]], needed: list[tuple[str, str]], everything: list[dict[str, Any]], platforms: set[str]) -> dict[str, Any]:
+def _fits(claim: dict[str, Any], check: dict[str, Any] | None) -> bool:
+    """Whether a sentence about safe machines names a state that the check calls safe.
+
+    "Safe with the value none" says nothing about a machine where the setting is
+    not there. Without a check the shape looks for lines, and only a machine
+    without such a line is meant.
+    """
+    op, values = names.test({"test": claim["test"], "values": claim["values"]})
+    if check is None or check["op"] in ("is_set", "is_not_set", "is_not_empty"):
+        return op == ("is_not_set" if check is None else {"is_set": "is_not_set", "is_not_empty": "is_not_set", "is_not_set": "is_set"}[check["op"]])
+    if op == "is_not_set":
+        return True  # what holds then is said by the default of the check
+    said = {"is_on": ("on",), "is_off": ("off",)}.get(op or "", values)
+    try:
+        return bool(said) and all(templates.value_means(check, value) == "false" for value in said)
+    except templates.TemplateError:
+        return False
+
+
+def _words(claim: dict[str, Any], kind: str, name: str) -> list[str]:
+    """How the sentence of a claim can call the thing that the condition needs."""
+    about = claim["about"]
+    if kind == "setting":
+        return [names.bare(names.setting(claim["setting"]) or name)]
+    if kind == "module":
+        return [w for w in (about["module"], name, f"mod_{name.removesuffix('_module')}" if name.endswith("_module") else None) if w]
+    if kind == "role":
+        role = names.plain(about["role"]) or ""
+        return [w for w in (role, *(["domain controller", "domain controllers", "dc"] if re.search(r"domain controller|\bdc\b", role) else [])) if w]
+    spoken = [k for k, v in names.SPOKEN.items() if v == name]
+    return [w for w in (about["program"], about["service"], name, *spoken, *library.programs().get(name, {}).get("names", [])) if w]
+
+
+def _complete(claims: list[dict[str, Any]], needed: list[tuple[str, str]], everything: list[dict[str, Any]], platforms: set[str], checks: dict[str, dict[str, Any]]) -> dict[str, Any]:
     """Whether the vendor's words cover every machine for every part of the condition, and the claims that say so.
 
-    A claim that names safe machines counts, and a condition only when its
-    words make it a needed one: "only if", "requires", "not without". That all
-    machines with a setting are open says nothing about the rest.
+    A claim that names safe machines counts when it names those that the check
+    calls safe, and a condition only when its words make it a needed one: "only
+    if", "requires", "not without". That all machines with a setting are open
+    says nothing about the rest.
     """
     out: list[str] = []
     for kind, name in needed:
@@ -359,13 +395,18 @@ def _complete(claims: list[dict[str, Any]], needed: list[tuple[str, str]], every
             if kind == "role":
                 return names.plain(claim["about"]["role"]) is not None
             if kind == "module":
-                return names.plain(claim["about"]["module"]) == name
+                return names.module(claim["about"]["module"]) == name
             # "Safe with this setting off" says nothing about a program that does not run.
             return claim["setting"] is None and (names.program(claim["about"]["program"]) == name or names.plain(claim["about"]["service"]) is not None)
 
         for wanted in ("safe_when", "precondition"):
-            behind = [c["id"] for c in claims if c["kind"] == wanted and c["completeness"] == "complete" and c["basis"] == "quoted" and about(c) and _for_all(c, everything, platforms)
-                      and (wanted == "safe_when" or any(pages.NECESSARY.search(s["quote"]) for s in c["sources"]))]
+            def says(claim: dict[str, Any], kind: str = kind, name: str = name, wanted: str = wanted) -> bool:
+                if wanted == "safe_when" and kind == "setting":
+                    return _fits(claim, checks.get(name))
+                holds = pages.missing if wanted == "safe_when" else pages.necessary
+                return any(holds(source["quote"], _words(claim, kind, name)) for source in claim["sources"])
+
+            behind = [c["id"] for c in claims if c["kind"] == wanted and c["completeness"] == "complete" and c["basis"] == "quoted" and about(c) and _for_all(c, everything, platforms) and says(c)]
             if behind:
                 out += behind
                 break
@@ -386,6 +427,7 @@ class _Filler:
         self.wanted = document["shape"]["chosen"]
         self.file: dict[str, Any] | None = None
         self.others: list[str] = []
+        self.apart = ""  # why two parts of the condition may not belong together
 
     def put(self, slot: str, value: Any, used: list[str], by: str | None = None) -> None:
         self.slots.append({"slot": slot, "value": value, "claims": list(dict.fromkeys(used))[:32], "by": by or (_by(self.all, used) if used else "code")})
@@ -395,7 +437,44 @@ class _Filler:
         if self.others and not any(s["slot"] == "other_parts" for s in self.slots):
             self.lines.append(f"The flaw is in {', '.join(self.others)} too, which this condition says nothing about. So the check never says \"not exposed\".")
             return {"value": False, "claims": []}
-        return _complete(self.claims, self.needed, self.all, self.platforms)
+        checks = {names.bare(names.setting(c["key"]) or ""): c for s in self.slots if s["slot"] in ("check", "clauses") for c in self._checks(s["value"])}
+        out = _complete(self.claims, self.needed, self.all, self.platforms, checks)
+        why = self.left_out(out["claims"]) if out["value"] else ""
+        if why:
+            self.lines.append(f"{why} So the check never says \"not exposed\".")
+            return {"value": False, "claims": []}
+        return out
+
+    @staticmethod
+    def _checks(value: Any) -> list[dict[str, Any]]:
+        return [value] if isinstance(value, dict) else [check for clause in value for check in clause["any_of"]]
+
+    def left_out(self, complete: list[str]) -> str:
+        """Why a machine can be open although this condition is false: something else that opens the flaw is in no slot.
+
+        A condition that has to hold as well may be missing, the check is only
+        louder then. One that opens the flaw alone may not, and neither may one
+        about which nobody says how it belongs to the others.
+        """
+        if self.apart:
+            return self.apart
+        # A claim can name the program and nothing else that this check looks at.
+        used = {name for slot in self.slots if slot["slot"] not in ("program", "module_of", "file", "units", "carriers") for name in slot["claims"]}
+        programs = {slot["value"] for slot in self.slots if slot["slot"] in ("program", "module_of")}
+        by_safe = all(c["kind"] == "safe_when" for c in self.all if c["id"] in complete)
+        conditions = [c for c in self.all if c["kind"] == "precondition" and c["state"] != "one_reader"]
+        for claim in conditions:
+            about, joined = claim["about"], (claim["group"] or {}).get("joined")
+            program = names.program(about["program"])
+            what = claim["setting"] or about["module"] or about["role"] or (about["service"] if names.program(about["service"]) not in programs else None) \
+                or (about["program"] if program not in programs | {None} else None)
+            if claim["id"] in used:
+                members = [c for c in conditions if joined == "any" and (c["group"] or {}).get("name") == claim["group"]["name"]]
+                if joined == "any" and (len(members) < 2 or any(c["id"] not in used for c in members)):
+                    return f"{claim['id']} is one of several conditions of which any one is enough, and this check does not hold the others."
+            elif what and joined != "all" and not (by_safe and joined is None) and not (self.wanted in ("service-used", "listening-service") and program in programs):
+                return compare._line(f"{claim['id']} names another condition ({what}) that this check does not look at, and no claim says that both have to hold.")
+        return ""
 
     def other_parts(self, program: str | None) -> list[str]:
         """Packages that hold the flaw and are not those of the program. One reader is enough here: a name can only take "not exposed" away."""
@@ -571,6 +650,11 @@ def _role(f: _Filler) -> None:
     f.needed = [("role", chosen)]
     conditions = f.conditions()
     if conditions:
+        joined = {(c["group"] or {}).get("joined") for c in [*said, *conditions]}
+        if "any" in joined:
+            raise _Open("clauses", "The claims say that the role or a setting is enough, and this shape asks for both")
+        if joined != {"all"}:
+            f.apart = "No claim says that the role and the settings have to hold together."
         clauses, used = _clauses(f, conditions, program, "clauses")
         f.put("clauses", clauses, used)
         f.needed += [("setting", k) for k in sorted({_key(c) or "" for c in conditions})]
@@ -626,8 +710,10 @@ def _kernel_module(f: _Filler) -> None:
     if others:
         f.put("also_blocked", others, [c["id"] for c in blocked])
     f.lines.append("A module that can be loaded on demand counts as open. Say so if the documents ask for one that is loaded already.")
-    f.needed = [("module", names.plain(c["about"]["module"]) or "") for c in said]
+    f.needed = [("module", names.module(c["about"]["module"]) or "") for c in said]
     f.carriers(None)
+    # One reader is enough here, as with other packages: a name can only take "not exposed" away.
+    f.others = sorted({names.module(c["about"]["module"]) or "" for c in f.all if c["kind"] in ("flawed_part", "precondition") and c["about"]["module"]} - {n for _, n in f.needed})
 
 
 def _kernel_setting(f: _Filler) -> None:
