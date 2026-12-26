@@ -2,7 +2,7 @@
 {{define "chain"}}<section class="p" id="checks"><header class="p-h">{{template "i-detections"}}<h2>How this verdict was reached</h2></header><div class="chain-h" aria-hidden="true"><span>Check</span><span>Read on this machine</span><span>What it rests on</span></div><ol class="chain">{{range .}}{{if .End}}{{template "chain-end" .}}{{else}}{{template "chain-link" .}}{{end}}{{end}}</ol></section>{{end}}
 
 {{/* The same in one line: the checks and their results. */}}
-{{define "mini"}}<ol class="mini" aria-label="The checks in short">{{range .}}<li class="{{.Tone}}">{{template "tone" .Tone}}<b>{{if .End}}Verdict{{else}}{{.Name}}{{end}}</b><small>{{if .End}}{{.Text}}{{else}}{{.State}}{{end}}</small></li>{{end}}</ol>{{end}}
+{{define "mini"}}<ol class="mini" aria-label="The checks in short">{{range .}}<li class="{{.Tone}}">{{template "tone" .Tone}}<b>{{if .End}}{{template "verdict-word" .Verdict}}{{else}}{{.Name}}{{end}}</b><small>{{if .End}}{{title .Text 200}}{{else}}{{title .State 100}}{{end}}</small></li>{{end}}</ol>{{end}}
 
 {{define "chain-link"}}<li class="{{.Tone}}"><div class="c1"><h3>{{.Name}}</h3>{{with .State}}<p class="res">{{.}}</p>{{end}}<p class="q">{{.Text}}</p></div><div class="w">{{template "tone" .Tone}}</div><div class="c2">
 {{- with .Pair}}<dl class="reads words"><div><dt>{{.First}}</dt><dd>{{template "ver" .Installed}}</dd></div>{{if .Second}}<div><dt>{{.Second}}</dt><dd>{{template "ver" .Fixed}}</dd></div>{{end}}</dl>{{with .Package}}<p class="also">{{.}}</p>{{end}}{{end}}
@@ -14,7 +14,7 @@
 {{- with .Feed}}{{if .Fixed.Same}}<p>{{.Source}} names {{template "ver" .Fixed}} as the first fixed version of {{.Package}} for {{.System}}.</p>{{else}}<p>{{.Source}} lists {{.Package}} for {{.System}} as affected, without a fixed version.</p>{{end}}{{with link .URL}}<p class="also"><a href="{{.}}" rel="noreferrer">{{hostof .}}</a></p>{{end}}{{end}}
 {{- with .Says}}<p>{{.}}</p>{{end}}</div></li>{{end}}
 
-{{define "chain-end"}}<li class="end{{with .Tone}} {{.}}{{end}}"><div class="c1"><h3>Verdict</h3></div><div class="w">{{template "tone" .Tone}}</div><div class="c2"><p class="res">{{if eq .Verdict "exposed_by_version"}}Exposed by version{{else if eq .Verdict "potential"}}Potential{{else if eq .Verdict "resolved"}}Resolved{{else}}{{verdict .Verdict}}{{end}}</p><p>{{.Text}}</p>{{if or .Weight .Low}}<p class="also">{{range $i, $w := .Weight}}{{if $i}}, {{end}}{{.Name}} <b>{{.Text}}</b>{{if and $.Low $i}}, {{$.Low}}{{end}}{{else}}{{.Low}}{{end}}</p>{{end}}</div></li>{{end}}
+{{define "chain-end"}}<li class="end{{with .Tone}} {{.}}{{end}}"><div class="c1"><h3>Verdict</h3></div><div class="w">{{template "tone" .Tone}}</div><div class="c2"><p class="res">{{template "verdict-word" .Verdict}}</p><p>{{.Text}}</p>{{if or .Weight .Low}}<p class="also">{{range $i, $w := .Weight}}{{if $i}}, {{end}}{{.Name}} <b>{{.Text}}</b>{{if and $.Low $i}}, {{$.Low}}{{end}}{{else}}{{.Low}}{{end}}</p>{{end}}</div></li>{{end}}
 
 {{/* Values that were read: []Reading. A value names where it was read, and one that could not be read says so. */}}
 {{define "reads"}}<dl class="reads">{{range .}}<div><dt>{{.Path}}</dt>{{if .Missing}}<dd class="miss">not read</dd>{{else}}<dd>{{.Value}}</dd>{{end}}{{with .From}}<dd class="src">{{.}}</dd>{{end}}</div>{{end}}</dl>{{end}}
@@ -24,3 +24,5 @@
 
 {{/* The icon of a tone: live, half, gap1, stop1, ok1, off or nothing. */}}
 {{define "tone"}}{{if eq . "live"}}{{template "i-v-exposed"}}{{else if eq . "half"}}{{template "i-v-byver"}}{{else if eq . "gap1"}}{{template "i-v-unknown"}}{{else if eq . "stop1"}}{{template "i-v-stopped"}}{{else if eq . "ok1"}}{{template "i-v-resolved"}}{{else if eq . "off"}}{{template "i-v-noversion"}}{{else}}{{template "i-v-banner"}}{{end}}{{end}}
+
+{{define "verdict-word"}}{{if eq . "exposed_by_version"}}Exposed by version{{else if eq . "potential"}}Potential{{else if eq . "resolved"}}Resolved{{else}}{{verdict .}}{{end}}{{end}}

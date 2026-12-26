@@ -22,32 +22,55 @@ type findingPage struct {
 	Machine core.Machine
 	Host    Host
 	Bar     Bar
-	// Shown names the mark in the answer, Answer is the sentence after it.
+	// Shown names the mark in the answer, Head and Answer are the heading and the
+	// sentence after it.
 	Shown   string
+	Head    string
 	Answer  string
 	Address string
+	Flaw    string // the page of the flaw
+	// MakeTask is the page that makes a task of the finding.
+	MakeTask string
+	// Reach says whether the machine can be reached from the internet.
+	Reach Mark
 	// What to do.
 	FixLead    string
 	FixVersion Version
 	FixText    []FixSentence
 	Command    *Command
 	FixLink    string // the group of machines that need the same update
-	Compare    []CompareRow
-	CompareAt  [2]time.Time // before and after
-	Chain      []ChainLink
-	// The side column.
-	Work []Pair
-	Form *Form
-	Edit []Field
-	CVSS string
+	// Remedy comes before the update when one value would give a clear answer.
+	Remedy *Remedy
+	// Facts stand below the command: what has to start again, and how many other
+	// machines need the same.
+	Facts     []FixFact
+	Compare   []CompareRow
+	CompareAt [2]time.Time // before and after
+	Chain     []ChainLink
+	Attacks   flawAttacks
+	Reports   flawReports
+	// The side column. Steps are the states of the work, Moves those that a
+	// person can choose.
+	Steps     []Step
+	Moves     []Option
+	First     string // the state that the first button sets, "" for none
+	Task      *core.Task
+	TaskTitle string
+	Worker    Person // who has the task
+	Now       string // the state in the bar that stays: "In progress, 2 Jan 2027"
+	Talk      *Talk
+	Log       string // the log of the scan that reached the verdict
+	Work      []Pair
+	Form      *Form
+	Edit      []Field
+	CVSS      string
 	// CVSSVersion is the version of the standard that the score is of.
 	CVSSVersion string
 	Vector      []string
 	Content     string
 	Source      []Pair
 	Closed      string // what else the same update closed here
-	History     []historyRow
-	// More is the address of older entries.
+	// More is the address of older changes.
 	More    string
 	Others  *otherFindings
 	Working *Working
@@ -59,6 +82,9 @@ type findingPage struct {
 	Operator            bool
 }
 
+// Short is the machine as the bar calls it.
+func (p *findingPage) Short() string { return calledIn(p.Machine.Name) }
+
 // Place is the entry of the navigation: a closed finding belongs to the closed
 // ones.
 func (p *findingPage) Place() string {
@@ -67,6 +93,9 @@ func (p *findingPage) Place() string {
 	}
 	return "/findings"
 }
+
+// FixFact is a short fact with an icon, and a link where there is one.
+type FixFact struct{ Icon, Text, Href string }
 
 // FixSentence is a sentence below the update, with an optional version and an
 // optional link.
@@ -94,6 +123,8 @@ type historyRow struct {
 	Cause  string
 	By     string
 	Href   string
+	Icon   string
+	Tone   string
 }
 
 // otherFindings are the findings that the same update closes on the same
@@ -105,7 +136,7 @@ type otherFindings struct {
 	Href    string
 }
 
-const historyRows = 20
+const historyRows = 50
 
 func (s *Server) findingShow(w http.ResponseWriter, r *Request) error {
 	id, err := r.PathID()
@@ -149,7 +180,7 @@ func (s *Server) findingData(ctx context.Context, r *Request, id string, q findi
 		return nil, err
 	}
 	page := &findingPage{FindingDetail: d, Machine: m, Host: newHost(m.Name, "/machines/"+m.ID), Shown: shown(f), Operator: p.Roles.Has(core.RoleOperator), Query: q.url.Encode()}
-	page.Address = addressOf(m)
+	page.Address, page.Flaw = addressOf(m), flawHref(f.DetectionID)
 	if err := s.findingBar(ctx, r, page, q); err != nil {
 		return nil, err
 	}
@@ -166,7 +197,7 @@ func (s *Server) findingData(ctx context.Context, r *Request, id string, q findi
 		return nil, err
 	}
 	if events.Next != "" {
-		page.More = address("/findings/"+id, with(q.url, "cursor", events.Next)) + "#history"
+		page.More = address("/findings/"+id, with(q.url, "cursor", events.Next)) + "#talk"
 	}
 	switch f.Status {
 	case core.FindingResolved, core.FindingRetired:
@@ -175,11 +206,21 @@ func (s *Server) findingData(ctx context.Context, r *Request, id string, q findi
 		}
 	default:
 		page.Chain = newChain(chainInput{now: now, detail: d, machine: m, reasons: reasons})
-		page.Answer = answerOf(f)
+		page.Head, page.Answer = headOf(now, f, d.Exception)
 		if err := s.fixOf(ctx, r, page); err != nil {
 			return nil, err
 		}
-		page.Work = openWork(now, f, d.Exception)
+		page.takeRemedy()
+		if err := s.openWork(ctx, r, page); err != nil {
+			return nil, err
+		}
+	}
+	page.Reach = Mark{Text: "Not known whether the internet reaches it", Icon: "globe"}
+	switch m.Internet {
+	case core.ReachYes:
+		page.Reach.Text = "Reachable from the internet"
+	case core.ReachNo:
+		page.Reach = Mark{Text: "Inside only", Icon: "lock"}
 	}
 	page.Form = NewForm(url.Values{"work": {string(cmp.Or(f.Work.State, core.WorkNone))}, "owner": {f.Work.Owner}, "due": {isoDate(f.DueAt)}, "ticket": {f.Work.TicketURL}, "note": {f.Work.Note}})
 	page.fields()
@@ -192,7 +233,41 @@ func (s *Server) findingData(ctx context.Context, r *Request, id string, q findi
 	if err := s.aside(ctx, r, page); err != nil {
 		return nil, err
 	}
-	page.History = historyOf(now, page, events.Items, r.URL.Query().Get("cursor") == "")
+	here := []timeStep{{At: f.FirstSeenAt, Tone: "a", Head: "First seen here", Text: ago(now, f.FirstSeenAt)}}
+	if !f.DueAt.IsZero() {
+		here = append(here, timeStep{At: f.DueAt, Tone: "a", Head: "Due here", Text: whyDue(f)})
+	}
+	if !f.ClosedAt.IsZero() {
+		here = append(here, timeStep{At: f.ClosedAt, Tone: "d", Head: "Closed here", Text: "By a scan"})
+	}
+	var entry *model.Exploited
+	var threats []model.ThreatReport
+	if d.Result != nil {
+		entry, threats = d.Result.Exploited, d.Result.ThreatReports
+	}
+	page.Attacks = newFlawAttacks(f.DetectionID, f.KEV && (entry != nil || len(threats) == 0), entry, threats, here...)
+	to := core.LinkedTo{CVEs: []string{f.DetectionID}, Tags: m.Tags}
+	if f.Fix.Package != "" {
+		to.Products = []string{f.Fix.Package}
+	}
+	if page.Reports, err = s.flawReports(ctx, r, to, f.Work.TicketURL); err != nil {
+		return nil, err
+	}
+	var changes []TalkEntry
+	for _, x := range historyOf(now, page, events.Items, r.URL.Query().Get("cursor") == "") {
+		e := TalkEntry{At: x.At, Icon: x.Icon, Tone: x.Tone, Who: lowerScan(x.By), What: x.What, Sub: x.Detail, Href: x.Href}
+		changes = append(changes, e)
+	}
+	may := (page.Operator || p.Roles.Has(core.RoleContributor)) && s.sends(p, "/comments")
+	if page.Talk, err = s.newTalk(ctx, r, core.On{Kind: core.OnFinding, ID: id}, q.one(id)+"#talk", may, changes); err != nil {
+		return nil, err
+	}
+	page.Talk.Narrow = true
+	if f.LastScanID != "" {
+		if to := "/scans/" + f.LastScanID + "/machines/" + m.ID + "/log"; s.leads(p, to) {
+			page.Log = to
+		}
+	}
 	if d.Detection != nil {
 		page.Summary, page.Links = d.Detection.Summary, d.Detection.References
 	} else if d.Result != nil {
@@ -275,23 +350,44 @@ func (s *Server) findingBar(ctx context.Context, r *Request, page *findingPage, 
 	return nil
 }
 
-// answerOf is the verdict in one sentence.
-func answerOf(f core.Finding) string {
+// headOf is the verdict as a heading and in one sentence.
+func headOf(now time.Time, f core.Finding, x *core.Exception) (head, answer string) {
 	switch f.Shown() {
 	case model.VerdictExposed:
-		return "This machine has the flaw, the affected part is in use, and nothing on it prevents the attack."
+		head, answer = "Exposed", "This machine has the flaw, the affected part is in use, and nothing on it prevents the attack."
 	case core.ExposedByVersion:
-		return "The installed package has the flaw. Nothing else was checked, because this finding comes from version data alone."
+		head, answer = "Exposed by version", "The installed version has the flaw. Nobody has looked whether it can be reached on this machine."
 	case model.VerdictAffectedExposureUnknown:
-		return "The flaw is here. A value that decides about exposure was not read."
+		head, answer = "Affected, exposure unknown", "The flaw is here. A value that decides about exposure was not read."
 	case model.VerdictAffectedNotExposed:
-		return "This machine has the flaw, but its settings keep the affected code from being reached."
+		head, answer = "Affected, not exposed", "The flaw is here, and the settings of this machine keep it from being reached."
 	case model.VerdictVersionUnknown:
-		return "The package is installed, and nobody can say whether this build has the fix."
+		head, answer = "Version unknown", "The package is installed, and nobody can say whether this build has the fix."
 	case model.VerdictPotential:
-		return "The version in the banner is affected. A banner is not proof."
+		head, answer = "Potential, by banner only", "The version in the banner is affected. A banner is not proof."
 	}
-	return ""
+	if x != nil && f.Status != core.FindingOpen {
+		still := strings.ToLower(head[:1]) + head[1:]
+		head, answer = "Risk accepted until "+longDay(x.ExpiresAt), core.Visible(x.CreatedBy.Public(), 80)+" accepted it on "+longDay(x.CreatedAt)+": "+sentenceEnd(core.Visible(x.Reason, 500))+" The verdict stays: "+still+"."
+		if x.Kind == core.ExceptionFalseAlarm {
+			head, answer = "Marked as a false alarm until "+longDay(x.ExpiresAt), core.Visible(x.CreatedBy.Public(), 80)+" marked it on "+longDay(x.CreatedAt)+": "+sentenceEnd(core.Visible(x.Reason, 500))+" The scan still says: "+still+"."
+		}
+		return head, answer
+	}
+	if f.KEV {
+		if head += ", and attackers use this flaw"; f.Shown() != model.VerdictExposed {
+			head = strings.TrimSuffix(head, ", and attackers use this flaw") + ". Attackers use this flaw"
+		}
+	}
+	return head, answer
+}
+
+// sentenceEnd puts a full stop behind what a person has written.
+func sentenceEnd(s string) string {
+	if s = strings.TrimSpace(s); s == "" || strings.ContainsAny(s[len(s)-1:], ".!?") {
+		return s
+	}
+	return s + "."
 }
 
 // fixOf says what ends the finding, and how many other machines need the same.
@@ -349,22 +445,24 @@ func (s *Server) fixOf(ctx context.Context, r *Request, page *findingPage) error
 	} else if group.FixedVersion != "" && group.FixedVersion != f.FixedVersion && others > 0 {
 		page.FixText = append(page.FixText, FixSentence{Before: "Version ", Version: core.Visible(group.FixedVersion, 120), After: " also closes the other findings of this package here."})
 	}
-	if f.Verdict == model.VerdictAffectedExposureUnknown && hasRemedy(page.Chain) {
-		page.FixText = []FixSentence{{Before: "For a clear answer first, ", Href: "#readable", Link: "make one file readable", After: " and check again."}}
+	page.Facts = []FixFact{{Icon: "again", Text: "Programs that run keep the old code until they start again"}}
+	if f.Fix.Kernel() {
+		page.Facts = []FixFact{{Icon: "restart", Text: "The new kernel runs after a restart of the machine"}}
 	}
 	if n := group.Machines - 1; n > 0 {
-		page.FixText = append(page.FixText, FixSentence{Href: "/fixes/" + f.Fix.Key(), Link: plural(n, "1 other machine needs", "%s other machines need") + " the same update", After: "."})
+		page.Facts = append(page.Facts, FixFact{Icon: "machines", Text: plural(n, "1 other machine needs", "%s other machines need") + " the same update", Href: "/fixes/" + f.Fix.Key()})
 	}
 	return nil
 }
 
-func hasRemedy(chain []ChainLink) bool {
-	for _, l := range chain {
-		if l.Remedy != nil {
-			return true
+// takeRemedy moves the command that makes a value readable from the chain to
+// the head of the page.
+func (p *findingPage) takeRemedy() {
+	for i := range p.Chain {
+		if l := &p.Chain[i]; l.Remedy != nil && p.Remedy == nil {
+			p.Remedy, l.Remedy = l.Remedy, nil
 		}
 	}
-	return false
 }
 
 // closedTogether lists what else the update closes on this machine, for a
@@ -387,42 +485,116 @@ func (s *Server) closedTogether(ctx context.Context, r *Request, page *findingPa
 	return nil
 }
 
-// openWork is the side column about the work on an open finding.
-func openWork(now time.Time, f core.Finding, x *core.Exception) []Pair {
-	state := Pair{Name: "State", Text: core.StatusLabel(f.Status)}
-	if f.Work.State != core.WorkNone && f.Work.State != "" {
-		state.Sub = core.WorkLabel(f.Work.State)
+// whyDue says why a finding has its date, or why it has none.
+func whyDue(f core.Finding) string {
+	switch {
+	case f.DueRule == core.DueByPerson:
+		return "Set by a person"
+	case !f.DueAt.IsZero() && f.DueRule != "" && f.DueDays > 0:
+		return count(f.DueDays, "day", "days") + ", by the rule " + core.Visible(f.DueRule, 60)
+	case !f.DueAt.IsZero():
+		return "By the rule for due dates"
 	}
-	owner := Pair{Name: "Owner", Text: core.Visible(f.Owner, 100), Sub: "from the machine"}
+	switch f.Shown() {
+	case model.VerdictAffectedNotExposed:
+		return "Not exposed has no date. The update is still needed"
+	case model.VerdictExposed, core.ExposedByVersion:
+		return "No rule for due dates gives it one"
+	}
+	return "An undecided finding has no date"
+}
+
+// workSteps are the states of the work in their order. Only a scan sets the last.
+func workSteps(state core.WorkState, done bool) []Step {
+	at := map[core.WorkState]int{core.WorkInProgress: 1, core.WorkReportedFixed: 2}[state]
+	if done {
+		at = 3
+	}
+	var out []Step
+	for i, text := range []string{"To do", "In progress", "Waiting for a check", "Done, only by a scan"} {
+		out = append(out, Step{Text: text, Done: i < at, Current: i == at})
+	}
+	return out
+}
+
+// openWork is the side column about the work on an open finding.
+func (s *Server) openWork(ctx context.Context, r *Request, page *findingPage) error {
+	f, now, x := page.Finding, r.Now, page.Exception
+	tasks, _, err := s.people(ctx, r.Principal, []core.Finding{f})
+	if err != nil {
+		return err
+	}
+	if ref := tasks[f.ID]; ref != nil {
+		t, err := s.opts.Services.Tasks.Get(ctx, r.Principal, ref.ID)
+		if err != nil && !errors.Is(err, core.ErrNotFound) {
+			return err
+		}
+		if err == nil {
+			page.Task = &t.Task
+			page.TaskTitle = title(t.Task.Title, 200)
+			if t.Task.Kind == core.TaskUpdate && t.Task.Package != "" { // without the long names of machines
+				page.TaskTitle = "Install " + core.Visible(t.Task.Package, 80) + " on " + count(t.Task.Machines, "machine", "machines")
+			}
+			page.Worker = newPerson(t.Task.Assignee.Label(), t.Task.Assignee.Team != nil)
+		}
+	}
+	owner := Pair{Name: "Team", Text: core.Visible(f.Owner, 100), Sub: "From the machine"}
 	switch {
 	case f.Owner == "":
-		owner.Text, owner.Sub = "No owner", "the machine has none"
+		owner.Text, owner.None, owner.Sub = "No owner", true, "The machine has none"
 	case f.Work.Owner != "":
-		owner.Sub = "set for this finding"
+		owner.Sub = "Set for this finding"
 	}
-	due := Pair{Name: "Due", Text: "None set", None: true}
-	if f.Status != core.FindingOpen {
-		due = Pair{Name: "Due", Text: "Stands still", Sub: "while the exception lasts"}
+	due := Pair{Name: "Due", Text: "No date", None: true, Sub: whyDue(f)}
+	if f.Status != core.FindingOpen && x != nil {
+		due = Pair{Name: "Due", Text: "Not counted until " + longDay(x.ExpiresAt)}
 	} else if d := dueAt(now, f.DueAt, false); d.Date != "" {
-		due = Pair{Name: "Due", Text: d.Date}
-		if d.Late != "" {
+		if due.Text, due.None = strings.TrimSpace(d.Date+" "+d.In), false; d.Late != "" {
 			due.Text, due.Late = d.Date+", "+d.Late, true
-		} else {
-			due.Sub = d.In
-		}
-		if f.DueRule == core.DueByPerson {
-			due.Sub = strings.TrimPrefix(due.Sub+", set by a person", ", ")
 		}
 	}
-	seen := Pair{Name: "First seen", Text: longDay(f.FirstSeenAt), Sub: ago(now, f.FirstSeenAt)}
+	page.Work = []Pair{owner, due}
 	if f.Reopened > 0 {
-		seen.Sub += ", came back " + times(f.Reopened)
+		page.Work = append(page.Work, Pair{Name: "Came back", Text: sentence(times(f.Reopened))})
 	}
-	exception := Pair{Name: "Exception", Text: "None", None: true}
-	if x != nil {
-		exception = Pair{Name: "Exception", Text: map[core.ExceptionKind]string{core.ExceptionAcceptedRisk: "Accepted until ", core.ExceptionFalseAlarm: "False alarm until "}[x.Kind] + longDay(x.ExpiresAt), Href: "/exceptions/" + x.ID}
+	if t := ticketOf(f.Work.TicketURL); !t.None {
+		t.Sub = "A link. Its state is not read"
+		page.Work = append(page.Work, t)
 	}
-	return []Pair{state, owner, due, seen, ticketOf(f.Work.TicketURL), noteOf(f.Work.Note), exception}
+	if f.Status != core.FindingOpen {
+		if x != nil {
+			page.Now = "Until " + day(now, x.ExpiresAt)
+		}
+		return nil
+	}
+	state := cmp.Or(f.Work.State, core.WorkNone)
+	if page.Task != nil && state == core.WorkNone { // somebody works on it through its task
+		state = map[core.TaskState]core.WorkState{core.TaskInProgress: core.WorkInProgress, core.TaskWaiting: core.WorkReportedFixed}[page.Task.State]
+		state = cmp.Or(state, core.WorkNone)
+	}
+	page.Steps = workSteps(state, false)
+	page.Now = map[core.WorkState]string{core.WorkNone: "To do", core.WorkInProgress: "In progress", core.WorkReportedFixed: "Waiting for a check"}[state]
+	if d := dueAt(now, f.DueAt, true); d.Date != "" {
+		page.Now += ", " + d.Date
+		if d.Late != "" {
+			page.Now += ", " + d.Late
+		}
+	}
+	if !page.Operator {
+		return nil
+	}
+	for _, w := range []Option{{Value: string(core.WorkNone), Text: "To do"}, {Value: string(core.WorkInProgress), Text: "In progress"}, {Value: string(core.WorkReportedFixed), Text: "Waiting for a check"}} {
+		if w.Value != string(state) {
+			page.Moves = append(page.Moves, w)
+		}
+	}
+	if page.Task == nil && f.Fix.Kind == core.FixUpdate && s.mayOpen(r.Principal, "/tasks/new") {
+		page.MakeTask = address("/tasks/new", url.Values{"finding": {f.ID}})
+	}
+	if state != core.WorkReportedFixed && f.Fix.Kind == core.FixUpdate {
+		page.First = string(core.WorkReportedFixed)
+	}
+	return nil
 }
 
 func times(n int) string {
@@ -575,6 +747,13 @@ func (s *Server) closedFinding(ctx context.Context, r *Request, page *findingPag
 	if f.Reopened > 0 {
 		again.Text = sentence(times(f.Reopened))
 	}
+	page.Head, page.Now = map[bool]string{true: "Repaired and checked", false: "Retired, no longer checked"}[f.Status == core.FindingResolved], "Closed"
+	if f.Status == core.FindingResolved && f.Resolution != core.ResolvedFixedVersion {
+		page.Head = "Gone, checked by a scan"
+	}
+	if f.Status == core.FindingResolved {
+		page.Steps = workSteps("", true)
+	}
 	page.Work = []Pair{{Name: "State", Text: core.StatusLabel(f.Status), Sub: map[bool]string{true: core.ResolutionLabel(f.Resolution)}[f.Status == core.FindingResolved]},
 		closed, {Name: "Open for", Text: count(open, "day", "days"), Sub: "since " + longDay(f.OpenedAt)}, was, owner, ticketOf(f.Work.TicketURL), again}
 	if f.Status == core.FindingRetired {
@@ -686,7 +865,7 @@ func historyOf(now time.Time, page *findingPage, events []core.FindingEvent, fir
 			}
 		}
 		if checked.After(newest) {
-			row := historyRow{At: checked, What: "Checked, no change"}
+			row := historyRow{At: checked, What: "Checked, no change", Icon: "scans"}
 			scan(&row, f.LastScanID, page.LastScan)
 			out = append(out, row)
 		}
@@ -702,11 +881,50 @@ func historyOf(now time.Time, page *findingPage, events []core.FindingEvent, fir
 			row.By = core.Visible(e.By.Name, 80)
 		}
 		row.What, row.Detail = describe(now, f, e)
+		row.Icon, row.Tone = eventMark(e)
 		out = append(out, row)
 	}
 	// Somebody may have worked on the finding since the last check.
 	slices.SortStableFunc(out, func(a, b historyRow) int { return b.At.Compare(a.At) })
 	return out
+}
+
+// lowerScan is a name in the middle of a line: "by a scan", "by Nightly scan".
+func lowerScan(by string) string {
+	return map[string]string{"Scan": "a scan", "A scan": "a scan", "The console": "the console", "Scan of a schedule": "a scan of a schedule"}[by] + map[bool]string{true: by}[by != "Scan" && by != "A scan" && by != "The console" && by != "Scan of a schedule"]
+}
+
+// eventMark is the icon of a change. Red is for what was proven to be exposed.
+func eventMark(e core.FindingEvent) (icon, tone string) {
+	switch e.Kind {
+	case core.EventOpened, core.EventReopened, core.EventChanged, core.EventNotFixed:
+		switch core.ShownVerdict(e.After.Verdict, e.After.Origin) {
+		case model.VerdictExposed:
+			return "v-exposed", "x"
+		case core.ExposedByVersion:
+			return "v-byver", ""
+		case model.VerdictAffectedNotExposed:
+			return "v-stopped", ""
+		}
+		return "v-unknown", "u"
+	case core.EventResolved:
+		return "v-resolved", "d"
+	case core.EventAccepted, core.EventAcceptanceExtended, core.EventAcceptanceEnded:
+		if e.After.FalseAlarm {
+			return "v-alarm", ""
+		}
+		return "v-accepted", ""
+	case core.EventWork:
+		if a, b := e.WorkAfter, e.WorkBefore; a != nil && a.State == core.WorkReportedFixed && (b == nil || b.State != a.State) {
+			return "check", ""
+		} else if a != nil && (b == nil || !a.DueAt.Equal(b.DueAt)) && !a.DueAt.IsZero() {
+			return "calendar", ""
+		} else if a != nil && b != nil && a.TicketURL != b.TicketURL {
+			return "ticket", ""
+		}
+		return "user", ""
+	}
+	return "machines", ""
 }
 
 func lowerVerdict(s core.FindingSnapshot) string {
@@ -847,6 +1065,23 @@ func (s *Server) findingChange(w http.ResponseWriter, r *Request) error {
 		return err
 	}
 	f := detail.Finding
+	if form.Has("move") { // the buttons for the state alone
+		state := core.WorkState(form.Get("move"))
+		if state == cmp.Or(f.Work.State, core.WorkNone) {
+			return s.Done(w, r, q.one(id), Flash{Lead: "Nothing was different.", Text: "The finding is as it was."})
+		}
+		if _, err := s.opts.Services.Findings.Change(r.Context(), r.Principal, core.FindingSelection{IDs: []string{id}}, core.WorkChange{State: &state}); err != nil {
+			return err
+		}
+		done := Flash{Lead: "Moved to " + strings.ToLower(core.WorkLabel(state)) + "."}
+		switch state {
+		case core.WorkReportedFixed:
+			done = Flash{Lead: "Reported as installed.", Text: "A scan has to prove it. Check again does it now."}
+		case core.WorkNone:
+			done.Lead = "Moved back to to do."
+		}
+		return s.Done(w, r, q.one(id), done)
+	}
 	var problems core.Problems
 	due := form.DateEnd("due", &problems, "due_at")
 	// Only what differs is a change: a date of the rule that the form shows
@@ -891,7 +1126,7 @@ func (s *Server) findingChange(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
-	return s.Done(w, r, to, Flash{Lead: "The changes are saved.", Text: "They are in the history below."})
+	return s.Done(w, r, to, Flash{Lead: "The changes are saved.", Text: "They stand in the discussion."})
 }
 
 // findingCheck starts a scan of the machine of one finding.

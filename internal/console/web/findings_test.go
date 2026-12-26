@@ -234,7 +234,31 @@ func TestFindingWork(t *testing.T) {
 	v.post(path, url.Values{"work": {"reported_fixed"}}).has(t, 200, "Reported fixed")
 	v.post(path+"/check", nil).has(t, 200)
 	time.Sleep(20 * time.Millisecond)
-	v.get(path).has(t, 200, "ResolvedA scan read the fixed version", "Before,", "Open for", "A fixed version is installed")
+	v.get(path).has(t, 200, "Repaired and checkedA scan read the fixed version", "Before,", "Open for", "A fixed version is installed")
+}
+
+// TestFindingPage: the verdict with what to do comes first, in words that fit
+// the state, and the work, the attacks and the discussion have their place.
+func TestFindingPage(t *testing.T) {
+	v := visit(t, demo.Options{Pace: time.Hour}, "j.hale")
+	path := "/findings/" + findingID("CVE-2023-4911", demo.LongName)
+	v.get(path).has(t, 200, "Exposed, and attackers use this flaw", "ExposedEvery link holds", "Install glibc 2.36-9+deb12u3 or later", "Programs that run keep the old code until they start again", "Used in attacks.", "Known exploited. Entry", "First seen here",
+		"Loader review, payments cluster", "TLP:AMBER", "1 more for the machine", "T. Nakamura", "Install glibc on 1 machine", "In progress, 0 of 1 proven", "14 days, by the rule Known exploited", "The batch jobs of payments run as one.", "It does not say that you were attacked.")
+	unread := "/findings/" + findingID("CVE-2024-47176", "print-gw-01")
+	v.get(unread).has(t, 200, "Affected, exposure unknown", "For a clear answer first, make one file readable", "sudo setfacl -m u:provaset:r /etc/cups/cups-browsed.conf", "Not known. The list of CISA does not name this flaw", "An undecided finding has no date", "1 other machine needs the same update", "Make a task")
+	v.get("/findings/"+findingID("CVE-2021-3156", "legacy-erp-01")).has(t, 200, "Risk accepted until 31 January 2027", "J. Hale accepted it on 23 December 2026: The vendor replaces this machine on 31 January.", "The verdict stays: exposed.", "Extend or end it").hasNot(t, "I installed it")
+	v.get("/findings/"+findingID("CVE-2021-3156", "legacy-billing-02")).has(t, 200, "This machine was not checked since 16 December 2026. The finding is as old as that, and it stays open.")
+	v.get("/findings/"+findingID("CVE-2021-23017", "shop.example.com")).has(t, 200, "Potential, by banner only", "Add this machine with SSH access.")
+
+	// The buttons move the state alone, and nobody can set the last one.
+	v.post(unread, url.Values{"move": {"reported_fixed"}}).has(t, 200, "Reported as installed. A scan has to prove it.", "Waiting for a check")
+	v.post(unread, url.Values{"move": {"reported_fixed"}}).has(t, 200, "Nothing was different.")
+	v.post(unread, url.Values{"move": {"none"}}).has(t, 200, "Moved back to to do.")
+	v.post(unread, url.Values{"move": {"done"}}).has(t, 400)
+	v.post("/comments", url.Values{"on": {"finding"}, "id": {strings.TrimPrefix(unread, "/findings/")}, "text": {"I look at it tomorrow."}, "next": {unread}}).has(t, 200, "The comment is written.", "I look at it tomorrow.")
+	v.as("l.costa")
+	v.get(unread).has(t, 200, "I look at it tomorrow.", "To do").hasNot(t, "I installed it", "Move to", "Make a task", "Write a comment")
+	v.post(unread, url.Values{"move": {"in_progress"}}).has(t, 403)
 }
 
 func TestSelection(t *testing.T) {
