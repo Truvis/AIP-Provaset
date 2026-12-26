@@ -349,6 +349,15 @@ func newChain(in chainInput) []ChainLink {
 		}
 	}
 	end := ChainLink{Name: "Verdict", End: true, Verdict: shownOpen(f), Weight: weightOf(f, r)}
+	if r.Kind == model.FindingPlatform { // about the release: no package, no version, no setting
+		rows, _ := readings(base, nil, eco)
+		first := ChainLink{Name: "Release", State: "Out of support.", Text: "It gets no security fixes for everybody any more.", Class: "live", Node: "hold", Reads: rows}
+		if len(r.Notes) > 0 {
+			first.Says = core.Visible(r.Notes[0], 500)
+		}
+		end.Class, end.Node, end.Text = "live", "end", "Later flaws in it are often in no feed, so a scan cannot name them."
+		return []ChainLink{first, end}
+	}
 	versions := newVersions(f.InstalledVersion, f.FixedVersion)
 	switch f.Verdict {
 	case model.VerdictVersionUnknown:

@@ -379,6 +379,12 @@ func TestWhyAVersionIsUnknown(t *testing.T) {
 	if c := newChain(chainInput{detail: f}); c[0].Says != f.Result.Notes[0]+"." {
 		t.Errorf("%+v", c[0])
 	}
+	// A release without support is no package and has no version.
+	old := core.FindingDetail{Finding: core.Finding{Verdict: model.VerdictExposed, Basis: model.BasisPlatformEOL}, Result: &model.Finding{Kind: model.FindingPlatform, Verdict: model.VerdictExposed, Basis: model.BasisPlatformEOL,
+		Evidence: []model.FactValue{{Path: "os.id", Value: "debian"}, {Path: "os.version_id", Value: "11"}}, Notes: []string{"debian 11 has had no security fixes for everybody since 2026-08-31."}}}
+	if c := newChain(chainInput{detail: old}); len(c) != 2 || c[0].Name != "Release" || c[0].Pair != nil || len(c[0].Reads) != 2 || c[0].Says != old.Result.Notes[0] || !c[1].End {
+		t.Errorf("%+v", c)
+	}
 	f.Result.Notes, f.Detection = nil, &model.Detection{}
 	if c := newChain(chainInput{detail: f}); !strings.Contains(c[0].Says, "The detection has data for 0 releases") {
 		t.Errorf("%+v", c[0])
@@ -394,7 +400,7 @@ func TestWhyAVersionIsUnknown(t *testing.T) {
 // A page that does not ask again says something that stays true while it is open.
 func TestAScanFromAPageThatDoesNotFollowIt(t *testing.T) {
 	v := visit(t, demo.Options{Pace: time.Millisecond}, "j.hale")
-	fix := v.get("/fixes/" + fixKey(model.EcosystemDeb, "debian", "12", "openssh")).has(t, 200, "Check all")
+	fix := v.get("/fixes/"+fixKey(model.EcosystemDeb, "debian", "12", "openssh")).has(t, 200, "Check all")
 	for _, a := range []answer{
 		v.post("/findings/check", url.Values{"query": {fix.value(t, "query")}, "from": {fix.value(t, "from")}}),
 		v.post("/machines/change", url.Values{"machine": {machineOf("web-03")}, "do": {"again"}}),

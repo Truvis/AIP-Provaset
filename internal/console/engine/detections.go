@@ -829,14 +829,19 @@ func feedsOf(bundles []model.BundleInfo) []core.FeedStatus {
 				f.Problems = append(f.Problems, core.Visible(text, 500))
 			}
 		}
+		// A file that is not in use comes first, so that no list of small things hides it.
+		first := func(text string) {
+			f.Problems = slices.Insert(f.Problems, min(f.Missing+f.Old-1, len(f.Problems)), core.Visible(text, 500))
+			f.Problems = f.Problems[:min(len(f.Problems), core.MaxFeedProblems)]
+		}
 		switch b.Status {
 		case model.BundleMissing:
 			f.Missing++
-			problem(b.Path + " cannot be used, and there is no older copy: " + b.Reason)
+			first(b.Path + " cannot be used, and there is no older copy: " + b.Reason)
 			continue // nothing else is known about it
 		case model.BundleLastGood:
 			f.Old++
-			problem(b.Path + " is an older copy, because the newer file was refused: " + b.Reason)
+			first(b.Path + " is an older copy, because the newer file was refused: " + b.Reason)
 		}
 		if f.Oldest.IsZero() || b.FeedTime.Before(f.Oldest) {
 			f.Oldest = b.FeedTime
@@ -854,7 +859,7 @@ func feedsOf(bundles []model.BundleInfo) []core.FeedStatus {
 			if !origin.Developing(b.Release) { // no machine runs the line that a distribution develops on
 				f.Platforms = append(f.Platforms, strings.TrimSpace(b.Distro+" "+b.Release))
 			}
-			if b.Complete == nil || !*b.Complete {
+			if !readInFull(bundles, b) {
 				problem(b.Path + ": the feed was not read in full, so a flaw without a row can still affect a machine")
 			}
 		}
@@ -874,6 +879,15 @@ func feedsOf(bundles []model.BundleInfo) []core.FeedStatus {
 		return cmp.Or(cmp.Compare(len(b.Platforms), len(a.Platforms)), strings.Compare(a.Feed, b.Feed))
 	})
 	return out
+}
+
+// readInFull reports whether a flaw that no row names is none on the release of b. A file
+// for a minor release has the rows that differ, and the one of its major release says that
+// for both.
+func readInFull(bundles []model.BundleInfo, b model.BundleInfo) bool {
+	return slices.ContainsFunc(bundles, func(x model.BundleInfo) bool {
+		return x.Kind == model.BundleRows && x.Status != model.BundleMissing && x.Complete != nil && *x.Complete && x.Distro == b.Distro && model.ReleaseMatches(x.Release, b.Release)
+	})
 }
 
 // rowsStatus is the short form of all feeds, nil without version data.
