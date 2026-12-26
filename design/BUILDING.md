@@ -13,7 +13,7 @@ Every area has files of its own. Stay in those of your area, and nobody meets an
 | Start | `start/` | `overview` | `dashboard` | `start_test.go` | `machines.html` (`fleet`, `trend`) | `pages.js` |
 | Findings, fixes, exceptions, one CVE | `findings/` | `findings`, `finding`, `selection`, `fixes`, `closed`, `exceptions`, `exception`, `filters` | `findings` | `findings_test.go`, `fixes_test.go` | `findings.html`, `chain.html` | `pages.js`, `pages_work.js` |
 | Machines, access, keys, discovery | `machines/` | `machines`, `machine*`, `access`, `hostkeys`, `credentials`, `import`, `discovery` | `machines`, `credentials`, `discovery` | `machines_test.go` | `access.html` | `pages_access.js` |
-| Scans, schedules, logs, stop | `scans/` | `scans`, `scan`, `schedules`, `stop` | `scans`, `schedules` | `scans_test.go`, `pages_stop_test.go` | `access.html` | `pages_access.js` |
+| Scans, schedules, logs, stop | `scans/` | `scans`, `scan`, `schedules`, `stop` | `scans`, `schedules`, `log_pages` | `scans_test.go`, `pages_stop_test.go` | `access.html` | `pages_access.js` |
 | Work, activity | `work/` | `tasks`, `tasks_new`, `comments`, `forme`, `activity` | `tasks`, `activity`, `work` | `work_test.go`, `routes_work_test.go` | `work.html` | `pages_desk.js` |
 | Reports | `reports/` | `reports`, `report_form`, `report_builder`, `report_library`, `report_custom` | `reports`, `own_reports` | `reports_test.go` | `reports.html` | `pages_office.js`, `pages_desk.js` |
 | Detections, review, content | `detections/` | `detections`, `review` | `detections`, `review` | `detections_test.go` | `detections.html` | `pages_work.js` |
@@ -176,7 +176,7 @@ cp design/fonts/* internal/console/web/static/fonts/
 
 | What | Why |
 | --- | --- |
-| Entries for Work, Activity, Logs, Quality and some pages of the settings are not there | They appear with their pages |
+| Entries for Work, Activity, Logs, Quality and some pages of the settings are not there | They appear with their pages. The addresses of the logs and of "why not" are in `routes_log_pages.go` with `Coming`: give one a handler, and the tab, the links and the buttons that lead to it are there |
 | "Appearance" has only the menu in the head | `/account/appearance` is to come. The menu sends its form without a script |
 | No facets at the side of the findings, one level of groups | The first, plain move. `core.GroupedFindings` has the data |
 | Lists say "Used" and "Not on the CISA list" about attacks | The four answers of `attacks` need the services of `docs/CONSOLE_NEXT.md` N11 |

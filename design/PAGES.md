@@ -58,37 +58,41 @@ A page that names a route in *italics* needs one that the route table does not h
 
 ## 3. Machines
 
-| Sample | Address | Template of today | |
+Built. The templates are in `templates/pages/machines/`.
+
+| Sample | Address | Template | What is different from the drawing |
 | --- | --- | --- | --- |
-| `machines.html`, `machines-owner.html`, `machines-nomatch.html` | `/machines` | `machines.html` | Grows: bar of all machines, group by unit, filter "support ended", the basket |
-| `machines-none.html` | `/machines` | `machines-none.html` | Stays |
-| `change-machines.html` | `/machines/selection` | `machines-all.html`, `machines-confirm.html` | **Join**: one template for one, some and all |
-| `machine-*.html` | `/machines/{id}` | `machine.html` | **Splits**. This page is the overview: layers from outside to inside, updates with one command, 30 scans, work, events, how well it is read |
-| `machine-*-findings.html` | *`/machines/{id}/findings`* | `machine.html` | The list that `machine.html` has today, plus "is another flaw on it?" |
-| `machine-*-access.html` | `/machines/{id}/access` | `machine-access.html` | Grows: list of packages for operators |
-| `machine-*-scans.html` | `/machines/{id}/scans` | `machine-scans.html` | Stays |
-| `machine-*-log.html`, `log-all.html`, `log-live.html` | *`/scans/{id}/machines/{n}/log`* | none | **New**, see section 5 |
-| `machine-*-activity.html` | *`/machines/{id}/activity`* | none | **New**: the partial of the time line with `machine=` |
-| `machine-*-settings.html` | `/machines/{id}/edit` | `machine-settings.html` | Grows: level of the log for the next scans |
-| `machine-remove.html` | `/machines/{id}/remove` | `machine-remove.html` | Stays |
-| `machine-new*.html` | `/machines/new` and its steps | `machine-new.html`, `machine-new-done.html` | Stays: five steps, each state of them is drawn |
-| `import*.html` | `/machines/import` | `machines-import.html`, `machines-import-preview.html` | Stays |
-| `access*.html` | `/access` | `access.html`, `access-run.html` | Stays. Never readable stands at the side. New button: send each owner the list, a question of the kind "access" for each team |
-| `host-keys*.html` | `/host-keys` | `host-keys.html`, `host-keys-compared.html`, `host-keys-confirm.html`, `host-keys-approved.html` | Stays |
-| `host-key-changed*.html` | `/machines/{id}/host-key` | `host-key-changed.html` | Stays |
-| `discovery*.html` | `/discovery` | `discovery.html`, `discovery-run.html`, `discovery-add.html`, `discovery-off.html` | Stays |
-| `keys.html`, `key-*.html` | `/credentials` | `credentials.html`, `credential.html`, `credential-new.html`, `credential-import.html`, `credential-made.html` | Stays. The name in the navigation is "SSH keys" |
+| `machines.html`, `machines-owner.html`, `machines-nomatch.html` | `/machines` | `machines.html` | Views are in a menu, and a tag is a fourth way to group. 25 rows, or all of them up to 50 |
+| `machines-none.html` | `/machines` | `machines-none.html` | |
+| `change-machines.html` | `/machines/selection` | `machines-change.html` | One template for one, some and all. Each row says what the change does to it |
+| `machine-*.html` | `/machines/{id}` | `machine.html` | The layers "Listens" and "Runs" have no findings of their own, see section 10 |
+| `machine-*-findings.html` | `/machines/{id}/findings` | `machine-findings.html` | The first 10 updates, each with its first findings. The rest is in the list of findings with the filter of this machine |
+| `machine-*-access.html` | `/machines/{id}/access` | `machine-access.html` | No list of packages, see section 10 |
+| `machine-*-scans.html` | `/machines/{id}/scans` | `machine-scans.html` | |
+| `machine-*-log.html`, `log-all.html`, `log-live.html` | `/scans/{id}/machines/{n}/log` | none | The place is there (`routes_log_pages.go`). The tab and each link to a log come with the page, see section 5 |
+| `machine-*-activity.html` | `/machines/{id}/activity` | `machine-activity.html` | One kind of event at a time. The other filters are in the time line of all machines, one link away |
+| `machine-*-settings.html` | `/machines/{id}/edit` | `machine-settings.html` | No level of the log yet, see section 10 |
+| `machine-remove.html` | `/machines/{id}/remove` | `machine-remove.html` | |
+| `machine-new*.html` | `/machines/new` and its steps | `machine-new.html`, `machine-new-done.html` | The commands are the longer ones that `docs/CONSOLE.md` asks for. "The account exists already" is a third way |
+| `import*.html` | `/machines/import` | `machines-import.html`, `machines-import-preview.html` | The columns are `user` and `credential`, and there is none for importance and internet, see section 10 |
+| `access*.html` | `/access` | `access.html`, `access-run.html` | No button that sends each owner the list, see section 10. A machine without a key is a cause of its own, "Not set up" |
+| `host-keys*.html` | `/host-keys` | `host-keys.html`, `host-keys-compared.html`, `host-keys-confirm.html`, `host-keys-approved.html` | Machines that have not shown a key yet have a table of their own |
+| `host-key-changed*.html` | `/machines/{id}/host-key` | `host-key-changed.html` | An admin without a comparison sees the way to compare and the decision, which then needs a reason |
+| `discovery*.html` | `/discovery` | `discovery.html`, `discovery-run.html`, `discovery-add.html`, `discovery-off.html` | "Leave out from now on" is not there, see section 10 |
+| `keys.html`, `key-*.html` | `/credentials` | `credentials.html`, `credential.html`, `credential-new.html`, `credential-import.html`, `credential-made.html` | The page of a key has the commands too, for somebody who imports a list |
 
 ## 4. Scans
 
-| Sample | Address | Template of today | |
+Built. The templates are in `templates/pages/scans/`.
+
+| Sample | Address | Template | What is different from the drawing |
 | --- | --- | --- | --- |
-| `scans.html`, `scans-none.html` | `/scans` | `scans.html` | Grows: a scan that runs stands above the list, filter by kind |
-| `scan-running.html`, `scan-done.html`, `scan-one.html`, `scan-failed.html`, `scan-cancelled.html`, `scan-interrupted.html` | `/scans/{id}` | `scan.html` | Grows: one mark for each machine, also while it runs. Links to the log |
-| `scan-machines.html` | `/scans/{id}?list=` | `scan-machines.html` | Stays |
-| `scan-new.html` | `/scans/new` | `scan-new.html` | Grows: machines of an owner, level of the log |
-| `schedules*.html` | `/schedules` | `schedules.html` | Stays |
-| `schedule.html`, `schedule-new.html`, `schedule-error.html` | `/schedules/{id}` | `schedule.html` | Stays |
+| `scans.html`, `scans-none.html` | `/scans` | `scans.html` | The filters "Schedule" and "Kind" are under "More filters" |
+| `scan-running.html`, `scan-done.html`, `scan-one.html`, `scan-failed.html`, `scan-cancelled.html`, `scan-interrupted.html` | `/scans/{id}` | `scan.html` | The marks do not know attacks, see section 10. A row of what runs keeps its place until its machine is done |
+| `scan-machines.html` | `/scans/{id}?show=` | `scan-machines.html` | `checked`, `failed`, `part`, `missed` or `waiting`. No filters and no export, see section 10 |
+| `scan-new.html` | `/scans/new` | `scan-new.html` | Several tags at once. No level of the log yet, see section 10 |
+| `schedules*.html` | `/schedules` | `schedules.html` | At most three notes above the table |
+| `schedule.html`, `schedule-new.html`, `schedule-error.html` | `/schedules/{id}` | `schedule.html` | A fifth way of "How often", on a weekday of the month, and several tags at once |
 
 ## 5. Logs and "why not"
 
@@ -186,20 +190,26 @@ What the files do in another way than `src/paper.py`:
 
 ## 10. Numbers
 
-Each of the 82 templates of today is named above. None is left without a place. The 13 addresses in italics do not exist in the route table yet: one CVE, five parts of a machine (findings, log, bundle, activity, why not), the logs, the runs of a detection, its quality, and four pages of the settings (the list, attack data, about, log of the console).
+Each of the 82 templates of today is named above. None is left without a place. The addresses in italics are new. Four of them have no page yet: the logs, the log of one machine, its bundle and "why not". Their places are in `routes_log_pages.go`.
 
 What the drawings promise and the services do not give yet:
 
 1. Which team works on a task on a card of the board, and whether attack code for its flaw is public.
-2. The layers of a machine: ports, services, settings and packages with the worst finding of each. The facts of the last scan have them, no service puts them together.
-3. The end of support of a release, on the overview of a machine and as a filter.
-4. The time that each machine took, on the page of a scan ("the slowest five").
-5. "Send each owner the list" on the page of the access.
+2. The findings of a port and of a service, for the layers "Listens" and "Runs" of a machine. The page takes its layers from the findings, the access and the last scan. The facts of a scan have the ports and services, no service puts them together.
+3. The date until which a release is supported, and "Ends in 6 months". That support has ended is known, on the overview of a machine and as a filter.
+4. On the page of a scan: which marks attackers use, and which machine had something exposed before it could not be read. How many machines were checked at once is known while a scan runs, not of a past one. "What followed" after an interruption.
+5. "Send each owner the list" on the page of the access, and "Leave out from now on" for an address that a discovery has found.
 6. "Tell me when it grows" for a saved view.
 7. The disk and the last backup on the page about the console.
 8. The four answers about attacks. The lists and findings of today know whether the CISA list has a flaw, and nothing else. So they say "Used" or "Not on the CISA list", and not "Attack code is public" or "No sign of use". The four signs are ready (`attacks`), and the service comes with N11 of `docs/CONSOLE_NEXT.md`.
 
 9. The threat brief as a type of report, with its rule for links to own reports: one with a stricter label than the report is left out.
+
+10. The filters (owner, tag, slower than) and the export of the machines of a scan.
+11. The list of the installed packages on the access page of a machine, and the account and the port of a machine as fields of its settings. The address has both.
+12. The level of the log, for the next scans of a machine and for a new scan. It comes with the logs (section 5).
+13. Who else watches a machine ("Who is told"). A person sees whether they watch it themselves.
+14. The columns `importance` and `internet` of an import.
 
 Leave a block out rather than showing it empty.
 
