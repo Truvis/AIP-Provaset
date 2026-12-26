@@ -171,9 +171,11 @@ check-scripts:
 	$(PYTHON) scripts/tests/test_console.py
 
 ## pytest: run the pipeline tests (no network, no API key)
-# Runs from the root, so that PYTHON=.venv/bin/python works.
+# Runs from the root, so that PYTHON=.venv/bin/python works. The tests of the
+# detection engine that ask the scanner need PROVASET_BIN and are skipped
+# without it.
 pytest:
-	$(PYTHON) -m pytest -c pipeline/pyproject.toml --rootdir pipeline pipeline/tests
+	$(PYTHON) -m pytest -c pipeline/pyproject.toml --rootdir pipeline pipeline/tests pipeline/provaforge/forge
 
 ## lock: rewrite the pinned requirements that the workflows with a secret install (needs uv)
 lock:

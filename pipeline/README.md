@@ -292,6 +292,34 @@ make catalogue CATALOGUE_ARGS="--bundles dist/bundles"    # and count what the f
 - A key whose id does not start with `dev-` signs only the catalogue of an index that it has signed itself.
 - The same content gives the same bytes, so anybody can build the catalogue again and compare.
 
+## The detection engine
+
+`python -m provaforge.forge` is the newer way from a flaw to a check. A model does not write the condition there. Two readers write down what the pages say, each statement with its quote, code compares them and fills in a form, and code writes the check and its tests from the form. The contract is `docs/DETECTION_ENGINE.md`. The commands above stay as they are.
+
+It starts from what `research` and `rows` wrote:
+
+```sh
+provaforge research --id CVE-2024-6387
+provaforge rows --id CVE-2024-6387
+python -m provaforge.forge read --id CVE-2024-6387          # makes two folders and stops with exit status 3
+# somebody answers in work/CVE-2024-6387/forge/packets/reading-a and reading-b, as the README.md there says
+python -m provaforge.forge read --id CVE-2024-6387 --other-builds --manuals --provaset-bin bin/provaset
+python -m provaforge.forge build --id CVE-2024-6387 --provaset-bin bin/provaset
+cat work/CVE-2024-6387/forge/review.md                      # the page for the person who reviews
+python -m provaforge.forge queue                            # every flaw with its state and a reason
+```
+
+| `--way` | Who reads | Needs |
+| --- | --- | --- |
+| `handoff` (default) | Somebody in a session. Each question is a folder with rules, text, task and form, and `answer.json` is checked against the form | nothing |
+| `api` | The provider, one streamed request after the other | a credential, as for `extract`. Billed |
+| `batch` | The provider, all questions of a run as one batch at half the price. The first run sends it, a later one fetches it | the same |
+| `replay` | Nobody. Stored answers, found by a hash of the question. `--record DIR` stores them | `--dir` |
+
+`--other-builds` reads the versions that Debian and Ubuntu published from snapshot.debian.org and api.launchpad.net and adds ranges for builds of other releases. `--manuals` fetches the manual of the program when no page says what holds without a setting. With `--offline` both use the cache of the work directory only.
+
+No model has read anything this way yet. The tests use readings that were written by hand.
+
 ## Costs and limits
 
 Each CVE costs two model requests, one per draft. `provaforge` sends a request a second time only when the API reports that the output never matched the schema, so four is the most. Rate limits and server errors are retried by the Anthropic SDK (two retries by default), and `provaforge` adds nothing on top.
@@ -323,6 +351,8 @@ make pytest
 ```
 
 The suite opens no connection and needs no credential: a test that tries to connect fails. A few tests run the scanner's own lint, embedded tests and content pull. They use the binary named by `PROVAFORGE_TEST_PROVASET_BIN` or `PROVASET_BIN`. Without one they build `tests/testdata/enginecheck`, a small program around the same engine packages. They are skipped only when there is neither a binary nor Go with the modules downloaded.
+
+The tests of the detection engine lie next to its code, in `provaforge/forge/*/tests`. Those that ask the scanner need `PROVASET_BIN` and are skipped without it.
 
 The bulk feeds are tested on excerpts of the real files in `tests/fixtures/feeds`, which `tests/fixtures/tools/cut_feeds.py` cuts from downloaded files. `tests/feedsite.py` serves them like a web site. `tests/test_versions.py` holds the version order of the pipeline against the scanner's, on the scanner's own table and on thousands of made-up pairs.
 

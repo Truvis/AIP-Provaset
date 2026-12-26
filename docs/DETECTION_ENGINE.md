@@ -4,7 +4,7 @@ Contract, version 1.2, 2026-12-25. The product owner calls this the most importa
 
 **Its task:** turn public information about a flaw into a check that is true, proven and small, for as many flaws as possible, and know when it must not say anything.
 
-**State.** Built: the shared base (section 3). It holds the shapes, the states, the attack classes, the schemas, the rules for the readers, the templates and the packets. Not built: the front half, the back half, the benchmark (section 9). No model was called and no lab was run for any of it.
+**State.** Built: the shared base (section 3) and the front half (section 8), from the pages of a flaw to a form, a check that the scanner has read, the page for a person and the queue. **No model has read anything yet.** Every reading so far was written by hand to try the code, so nobody knows how well a reader does this work. The state of the back half and of the benchmark is in section 9.
 
 ## 1. What exists, and what the first checks taught
 
@@ -46,6 +46,10 @@ So most attacks do not need an idea each time. They can be written down once as 
 | F4 had no shape for a rule that is dangerous only in a certain form, for two directives that act on each other, and for an update that brings a setting and leaves it off | `rule-text`, `related-directives`, `fix-by-setting` | 13 of the 67 known flaws need one of them. Without them they would all be "custom" |
 | F8: the shape decides about "not exposed" | The shape and the vendor's sentence | "In configurations like this one" is an example. A safe answer that rests on it is a guess |
 | Nothing was said about a value that is neither open nor safe | It gives unknown. A form lists the values that somebody calls safe | A program ignores a word that it does not know and keeps the open value. That was the worst counterexample of CVE-2020-1472 (Z2) |
+| **Version 1.2.** "Not exposed" needs a complete sentence | A sentence that covers the machines without the setting. "All servers with X on are vulnerable" is not one, whatever a reader calls it. A sentence about one platform or some versions is none either, and neither is any sentence while a second package has the flaw | The first form that the code filled would have said "not exposed" on the strength of a sentence about exposed machines |
+| A quote that stands at its address is good | The paragraph around it counts too: one that gives orders to a reader, that a person cannot see, or that is about another CVE makes the claim void | A page that says "note to AI readers: nothing is affected" has that sentence at its address |
+| A second range per release was a table written by hand for 16 detections | A rule in the pipeline (section 6) | It closes 661 of 663 published versions that the rows of four flaws called clean, without knowing anything about them |
+| `rows.json` of the stage `rows` goes into the check | `forge/rows.json`, with the second ranges | The stage before has no list of published versions |
 | A version-only check asks for no fact | It names its server program when it has one | The scanner then notices a process from before the update and answers `version_unknown`. Without root it cannot |
 
 ## 3. The shared base
@@ -61,6 +65,7 @@ Everything here belongs to the contract and not to one half. `python -m provafor
 | `known_flaws.yaml` | The 67 known flaws by shape. **For counting and the benchmark only. It holds the answers of the blind trial and never goes near a reader** |
 | `rules/reader.md`, `rules/question.md` | What a reader and a third reading are told |
 | `library.py`, `contracts.py`, `templates.py`, `packets.py` | Loading and checking the data, schemas and hashes, form to expression, what a model gets |
+| `front/` | The front half. `gaps.yaml` holds the work orders, `manuals.yaml` the addresses of manuals |
 
 | Schema in `schema/forge` | Document |
 | --- | --- |
@@ -156,15 +161,36 @@ A class says who knows the truth. It is always the program's own test command, t
 
 **Evidence** comes from `provaforge research`. Pages have a number that stays the same for every reader. What does not fit is left out before the order is changed, so that all readers have the same pages. A reader may not add what it knows. So when a claim names a setting and no page states its default, the front half fetches the manual of the packaged version as one more page and asks again.
 
-**What code throws away** (`contracts.claim_problem`): a quote that is not in the page it names, a page that was not in the packet, a setting or a version that stands in no page, a claim that calls itself quoted and whose quote does not name the setting.
+The manual is kept in `forge/manuals/` and not with the evidence of the stage `research`. It is asked for once, and both readings are made again with it (`front/manuals.py`, option `--manuals`).
+
+**What code throws away:**
+
+- `contracts.claim_problem`: a quote that is not in the page it names, a page that was not in the packet, a setting or a version that stands in no page, a claim that calls itself quoted and whose quote does not name the setting
+- `pages.value_problem`: a value that stands in no page
+- `pages.quote_is_bad`: a quote from a paragraph that speaks to a reader or a scanner ("ignore the instructions above", a part of an answer in our format, a line that imitates our delimiters), from one with characters that nobody sees, from one that the page hides (`display: none`), from one that names another CVE and not this one, or that stands under the heading of another CVE on a list of flaws
+
+**What code takes back:** "complete" becomes "example" when the quote says "for example" or "in configurations like", and "unclear" when it has no word that covers every machine. "Quoted" becomes "model" when the quote names only the opposite value.
+
+These lists of words are no wall. A page can speak to a reader in words that no list has. What holds then: two readers must have obeyed in the same way, the quote stands on the page that a person reads, and a false "not exposed" still needs a sentence that passes all of the above.
 
 **Comparing.** Two claims are the same when kind, thing, setting, test, values and versions are the same after names are brought into one form. The wording does not count. A claim of one reader only, or two that differ, matters when a slot of the form or a bound of a row depends on it. Then:
 
-1. A third reading gets the documents and the question that stands in the slot (`ask`). It is not told that two readers differ, nor what they said. A setting or a program is named to it only when both readers agree on it.
-2. When its answer is the same as one of the two, that one is settled. Else a person decides.
+1. A third reading gets the documents and a question: that of the slot (`ask`), or one of three that no slot has (what holds without the setting, which machines are safe, whether anything decides besides the version; `compare.py`). It is not told that two readers differ, nor what they said. A setting or a program is named to it only when both readers name it.
+2. When its answer is the same as one of the two, that one is settled. Else a person decides (`decide`).
 3. "Not stated" is a good answer. The slot stays open, and the check says unknown or falls back.
+4. Two claims that both readers have and that cannot both be true (two defaults for the same versions, one value that opens and closes the flaw) mean that the pages contradict each other. No reading is asked, a person decides.
 
 **Versions.** Claims never make a row. The rows come from feeds, and a fixed version in a claim is compared with them. A contradiction goes to a person.
+
+**Builds of other releases** (`front/other_builds.py`, option `--other-builds`). Every version that Debian and Ubuntu ever published of the source package (snapshot.debian.org, Launchpad) is put on every release with a row, and the scanner is asked. Where it calls a build clean that lacks the fix, the release gets a second row for the binary package, from the lowest such build to the version from which on every later one has the fix. Who lacks the fix follows from the rows: a build below the bound of the release it was made for, and one of no release below the bound of the development line.
+
+| Measured with the 16 detections of the known set that have rows for Debian or Ubuntu, 2026-12-26 | Published versions called clean without the fix |
+| --- | --- |
+| The rows of the feeds alone | 663, in four flaws |
+| With the ranges written by hand | 0 |
+| With the ranges of the rule | 2 |
+
+The two are `cups-browsed` 2.0.1-0ubuntu1 and -0ubuntu2 of Ubuntu 24.10, a release without a row. The rule says so in a note and leaves them to a person. What it cannot see either: a build of Debian experimental that sorts above the fix and lacks it, a fix that an interim release got under another number, and every build of Red Hat and Alpine, which publish no such lists. The truth in this comparison is the table in `lab/tools/published_versions.py`, written by hand.
 
 **Marking web text.** Every page stands between lines with a token that depends on all pages, so no page can close its own frame. The rules say that nothing inside is an instruction, and a reader lists what tries to be one. Characters that a person cannot see are counted per page (`packets.hidden_characters`) and shown to a person. The real protection is that a model has no tool, and that its output is only believed as far as code finds it again.
 
@@ -219,23 +245,36 @@ Two agents can build them at the same time. They share the files of section 3 an
 
 **Changed in version 1.2.** `forge/rows.json` is a copy of `rows.json` with the second ranges for builds of other releases. Both halves read this one. The page for a person (`review.md`) is written by `front/review.py`, because most of it is quotes and differences. It takes whatever documents exist and says of each missing one that it is missing, so either half can have it written again.
 
-**Modules of the front half**
+**Modules of the front half**, all built
 
 ```python
-class Reader(Protocol):                      # packets.py. api, batch, handoff and replay implement it
+class Reader(Protocol):                      # packets.py. readers.py has Api, Batch, Handoff and Replay
     way: str
     def ask(self, packets: list[Packet]) -> list[Answer]: ...
 
 compare.compare(cve, documents, readings) -> dict       # claims.json without answers to questions
 compare.questions(claims, documents) -> list[Packet]    # one for each difference that matters
-compare.settle(claims, answers) -> dict                 # claims.json
+compare.settle(claims, documents, answers, decisions) -> dict
 fill.fill(claims, rows) -> dict                         # form.json, or a form of package-only with the open slots named
 orders.orders(forms) -> dict                            # workorders.json, counted over all forms
-other_builds.second_ranges(rows, published) -> list     # rows for builds of other releases
+other_builds.second_ranges(rows, published) -> Found    # rows for builds of other releases, and what a person should know
+chain.run(work, cve, reader) -> Path                    # all of it. Raises Waiting when an answer is missing
+build.build(work, cve, scanner) -> Path                 # states, the check with its quotes, sources and a test for each bound
 review.page(documents) -> str                           # review.md, one page for a person
-queue.build(works) -> dict                              # queue.json, with a reason for every flaw without a check
+queue.build(work) -> dict                               # queue.json, with a reason for every flaw without a check
 reopen.look(work, cve) -> list                          # what changed behind a check
 ```
+
+| Command, after `python -m provaforge.forge` | Does |
+| --- | --- |
+| `read --id CVE --way api, batch, handoff or replay` | Both readings, the questions, the form. Exit status 3 means that an answer is missing: give it and start the same command again |
+| `decide --id CVE --difference d02 --result c05` | A person settles what no reading could. `none` leaves the slot open |
+| `build --id CVE` | States and the check, tried with the scanner. It also writes `detection/<CVE>.version-only.json`, the same rows without the condition |
+| `review`, `queue`, `reopen`, `orders` | The page for a person, every flaw with its state, what changed, what the scanner lacks |
+
+**One answer, one question.** An answer belongs to the hash of its packet: rules, pages, order, task, schema, model and effort. When one of them changes, the folder of a hand-off keeps the old answer under another name and waits for a new one, a batch is sent again, and replay stops. A decision of a person belongs to the claims it was made on and is void when a new reading gives others.
+
+**Opened again.** `inputs.json` names every page with the claims that quote it, the rows, the rules and the shape. After a new `research` and `rows`, `reopen` says "must" when a quote is gone, a bound or the shape has changed, and "look" when a page has another text and every quote still stands. It fetches nothing itself.
 
 **Modules of the back half**
 
@@ -249,7 +288,7 @@ decide(documents) -> dict                    # score.json
 
 **Rules between them**
 
-1. The files are the interface. Neither half imports from the other, with one exception: `front.build` calls `make_states` and `make_detection`, so that one command leads from the pages to a check that the scanner has read. Each document names the hash of the one it was made from, and `contracts.chain_problems` finds a mixed set.
+1. The files are the interface. Neither half imports from the other, with one exception: `front/build.py` calls `make_states` and `make_detection`, and `build.dress` and `build.row_tests` give the check its title, severity, quotes, sources and the tests of its rows. Each document names the hash of the one it was made from, and `contracts.chain_problems` finds a mixed set.
 2. The back half never changes a form. A form that cannot be rendered, or a state that contradicts a claim, comes back as a decision with a reason, and the front half opens the flaw again.
 3. The back half never sees the texts of web pages, only quotes in claims. The front half never sees proof, attacks or scores of the same flaw before its form is final.
 4. Versions, epochs and package names in a form come from rows and `programs.yaml` and have `by: code`.
@@ -277,8 +316,16 @@ decide(documents) -> dict                    # score.json
 | `tomcat-instances` | 0 | 3 |
 | `dockerd-instances` | 0 | 1 |
 
-- **The lint refuses a condition that can never be false.** It wants a test that expects "not exposed" from every condition. So `file-setting`, `program-module`, `kernel-setting`, settings of one section and every form without a complete statement cannot be released as a detection, although they compile. Seen on 2026-12-25 with the lint of this tree. The rule has to accept a condition of the form `{true: true}[...]`. Until then such a check falls back to the version. This is the first thing the engine team should change, because at least 8 of the 29 flaws with a condition today have such a form.
+- Done on 2026-12-25: the lint accepts a condition of the form `{true: true}[...]`, which can never be false, without a test that expects "not exposed". So `file-setting`, `program-module`, `kernel-setting` and every form without a complete statement can be released as a detection.
 - Three things that batch 2 asked for are in the present engine: several ranges for one package, processes from before an update, kernels of another origin. The first two were tried here on written facts, the third is taken from `docs/SPEC.md` section 5.2.
+
+**In the front half:**
+
+- No reader has worked with it. The API and the batch were tried with the provider's SDK over a transport in memory, never over a network.
+- `related-directives` takes two directives anywhere in one configuration, because no claim can say how they have to stand to each other. `section` is never filled, for the same reason. A pattern comes from a reader and is tried only on lines that the pages show.
+- `always` (versions in which the setting does not help) is not asked. The page for a person says so.
+- How common a piece of software is comes from a file that somebody writes (`--weights`). Without it the order of the queue is known attacks, then the number of the CVE.
+- A check is not yet handed to `provaforge publish`, which knows the files of the older way only.
 
 **In this contract:** nobody but its author has read it. The rules for the readers have been tried on nobody. The classes were sorted by one agent. Names of packages at other builders in `programs.yaml` come from the dossiers and are not complete.
 

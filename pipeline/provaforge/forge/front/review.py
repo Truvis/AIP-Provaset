@@ -20,16 +20,17 @@ from .. import contracts, library
 from . import compare
 
 MAX_ROWS = 40
+ANSWERS = {"affected_not_exposed": "not exposed", "affected_exposure_unknown": "unknown", "version_unknown": "version unknown", "not_affected": "not affected", "not_applicable": "nothing"}
 WORDS = {
     "accept": "The gate takes it.", "accept_for_review": "The gate takes it once a person has read it.",
     "fall_back": "The gate drops the condition. Only the versions are used.", "refuse": "The gate refuses it. Not even the versions can be used.",
 }
 
 
-def _code(text: Any) -> str:
+def _code(text: Any, limit: int = 400) -> str:
     """Text from outside inside of a line."""
     plain = normalize_ws("".join(ch if ch.isprintable() else " " for ch in str(text))).replace("`", "'").replace("|", "/")
-    return f"`{plain[:200] or ' '}`"
+    return f"`{plain[:limit] or ' '}`"
 
 
 def _one(value: Any) -> str:
@@ -104,7 +105,10 @@ def _says(d: dict[str, Any]) -> list[str]:
         out += ["", "| State | It is really | The scanner should say |", "| --- | --- | --- |"]
         for state in states["states"]:
             if state["covers"] in ("switched_on", "switched_off", "default", "two_instances", "stopped") and "live_root" in state["answers"]:
-                out.append(f"| {state['id']} | {state['truth']['is'].replace('_', ' ')} | {' or '.join(a.replace('_', ' ') for a in state['answers']['live_root'][:2])} |")
+                really = state["truth"]["is"]
+                answers = " or ".join(ANSWERS.get(a, a.replace("_", " ")) for a in state["answers"]["live_root"][:2])
+                out.append(f"| {state['id']} | {'what the test command of the program shows' if really == 'by_test' else really.replace('_', ' ')} | "
+                           f"{'exposed when the test shows it, else ' if really == 'by_test' else ''}{answers} |")
     return out
 
 
