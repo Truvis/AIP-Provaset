@@ -464,6 +464,7 @@ type Options struct {
     ContentExpired bool                // content older than its expiry
     Compare        model.CompareFunc   // nil means vercmp.Compare
     Feeds          Feeds               // the version rows of the content, nil without any. *rows.Data fits
+    Trace          *model.Tracer       // the log: rows, conditions and the verdict. The finding is the same without it
 }
 type Feeds interface {
     Known(distro, source string) []origin.Release                                       // versions that the releases have published
@@ -513,6 +514,7 @@ type OpenOptions struct {
     SSHHostKeyTypes []string            // key types to ask the server for, with SSHHostKey only
     Dial func(ctx context.Context, network, address string) (net.Conn, error)          // nil: a plain connection
     ConnectTimeout time.Duration; DockerPath string; Warn io.Writer
+    Trace *model.Tracer; SSHKeyName string   // the log: connection, commands, files, facts. The name of the key for it
 }
 
 func Open(target string, opts OpenOptions) (Transport, error)   // local:, rootfs:/path, ssh://user@host[:port], docker:<container>
@@ -553,6 +555,7 @@ type PullOptions struct {
     Checks        string             // names what Validate and SelfTest do and the program that does it. "" remembers nothing
     MaxContentAge time.Duration      // 0 means stale content is used and flagged
     Now           func() time.Time   // nil means time.Now
+    Keep          func(version int64) bool   // which older versions stay for LoadVersion. nil: none
     HTTPClient    *http.Client
 }
 type Set struct {
@@ -577,6 +580,7 @@ type SetStatus struct {
 func Pull(ctx context.Context, opts PullOptions) (*Set, error)
 func LoadActive(stateDir string) (*Set, error)
 func LoadActiveChecked(stateDir string, v Validator, name string) (*Set, error)   // LoadActive and Revalidate, without the files that passed before
+func LoadVersion(stateDir string, version int64, v Validator, name string) (*Set, error)   // one that Keep has kept, checked in the same way
 func LoadDir(dir string, allowUnsigned bool) (*Set, error)      // keys from <dir>/keys
 func LoadDirTrusted(dir, trustDir string) (*Set, error)         // keys from the scanner's own directory
 func CheckSource(source string) error                           // form only, fetches nothing
@@ -695,6 +699,7 @@ type Options struct {
     UserAgent  string              // "" means "provaset/<engine version>"
     InsecureTLS bool               // lab option, noted on every finding it produced
     Warn        io.Writer          // one line per Run while InsecureTLS is in effect. scan warns once itself
+    Trace       *model.Tracer      // the log: requests with the names of headers, and what each probe has matched
 }
 type Issue = model.Issue
 
@@ -755,6 +760,7 @@ type Options struct {
     OnFacts          func(target string, f *model.Facts)   // the facts of a target that could be read. Read only
     OnStep           func(target string, s Step)     // StepRead, StepCheck: for somebody who watches
     NoThreatReports  bool                 // leave the links to threat reports out
+    Trace            func(target string) *model.Tracer   // the log of a target. nil, or a nil tracer: none
     Warn             io.Writer            // one line per warning, safe for concurrent targets
     Now              func() time.Time
 }
@@ -770,6 +776,10 @@ func Run(ctx context.Context, set *content.Set, targets []string, opts Options) 
 func Facts(ctx context.Context, target string, dets []*model.Detection, opts Options) (*model.Facts, error)
 func Unread(ctx context.Context, dets []*model.Detection, facts *model.Facts, strict bool) (needed, affected []string)
                                                                  // what the unknown facts of Facts mean for a scan of the same target
+func Explain(ctx context.Context, set *content.Set, facts *model.Facts, id string, strict bool) (model.Explanation, error)
+                                                                 // one of ten answers why a machine has a CVE or not, with its steps
+func NewExplainer(set *content.Set, strict bool) *Explainer      // the same for many machines: Explain(ctx, facts, id), ParseID(text)
+var ErrNoSuchID                                                  // the text is no CVE and no detection
 func Validate(raw []byte) (*model.Detection, []model.Issue)      // eval.Lint plus probe.Lint, a content.Validator
 func CheckTarget(target string) error                            // every target form, wraps ErrTarget
 func Version() string

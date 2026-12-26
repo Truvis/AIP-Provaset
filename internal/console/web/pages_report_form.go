@@ -86,8 +86,8 @@ func (s *Server) reportNew(w http.ResponseWriter, r *Request) error {
 			def = t.Definition
 			def.TemplateID = t.ID
 		}
-		if def.Type == core.ReportCustom {
-			SeeOther(w, r, builderPath("plan", x.ID))
+		if path := formOf(def, "plan", x.ID); path != "" {
+			SeeOther(w, r, path)
 			return nil
 		}
 	case q.Get("template") != "":
@@ -95,8 +95,9 @@ func (s *Server) reportNew(w http.ResponseWriter, r *Request) error {
 		if err != nil {
 			return err
 		}
-		if def = t.Definition; def.Type == core.ReportCustom {
-			SeeOther(w, r, builderPath("template", t.ID))
+		def = t.Definition
+		if path := formOf(def, "template", t.ID); path != "" {
+			SeeOther(w, r, path)
 			return nil
 		}
 		def.TemplateID = t.ID
@@ -106,8 +107,8 @@ func (s *Server) reportNew(w http.ResponseWriter, r *Request) error {
 			return err
 		}
 		def = x.Definition
-		if def.Type == core.ReportCustom {
-			SeeOther(w, r, builderPath("report", x.ID))
+		if path := formOf(def, "report", x.ID); path != "" {
+			SeeOther(w, r, path)
 			return nil
 		}
 	default:

@@ -27,7 +27,7 @@ type Index struct {
 	Entries   []IndexEntry `json:"entries"`
 	// Bundles lists the files with rows, titles and signals from public
 	// feeds (SPEC section 7.1). Schema version 1.1. Links to threat reports
-	// need version 1.3.
+	// and data about attacks need version 1.3.
 	Bundles []Bundle `json:"bundles,omitempty"`
 	// Revoked lists ids of detections that must not be loaded. Rows in bundles
 	// that name the same CVE still count: only our own check is taken back.
@@ -47,7 +47,7 @@ const (
 	IndexSchema10 = "1.0"
 	IndexSchema11 = "1.1" // adds bundles, revoked_rows and platforms
 	IndexSchema12 = "1.2" // adds withdrawn
-	IndexSchema13 = "1.3" // adds bundles of kind intel
+	IndexSchema13 = "1.3" // adds bundles of the kinds intel and attacks
 	// IndexMinEngine11 is the lowest min_engine an index of version 1.1 may
 	// name: the first engine that reads bundles.
 	IndexMinEngine11 = "0.2.0"
@@ -55,7 +55,7 @@ const (
 	// the difference between a check that is taken back and an id.
 	IndexMinEngine12 = "0.3.0"
 	// IndexMinEngine13 is the same for version 1.3: the first engine that reads
-	// links to threat reports.
+	// links to threat reports and data about attacks.
 	IndexMinEngine13 = "0.4.0"
 )
 
@@ -66,7 +66,12 @@ const (
 	BundleRows    BundleKind = "rows"    // version rows of one release from one feed
 	BundleMeta    BundleKind = "meta"    // title, severity and references of the CVEs of one year
 	BundleSignals BundleKind = "signals" // the CISA KEV catalogue
-	BundleIntel   BundleKind = "intel"   // links to threat reports, not packed (SPEC section 7.3)
+	// BundleIntel is a file that a person has read: links to threat reports, or
+	// our own claims about attacks. It is not packed (SPEC section 7.3).
+	BundleIntel BundleKind = "intel"
+	// BundleAttacks is what one public list says about attacks (SPEC section
+	// 7.4). The feed says which list, and how its lines are read.
+	BundleAttacks BundleKind = "attacks"
 )
 
 // Bundle describes one bundle file in the index.
@@ -108,6 +113,8 @@ func BundlePath(b Bundle) string {
 		return "signals.json.gz"
 	case BundleIntel:
 		return "intel/" + b.Feed + ".json"
+	case BundleAttacks:
+		return "attacks/" + b.Feed + ".jsonl.gz"
 	}
 	return ""
 }

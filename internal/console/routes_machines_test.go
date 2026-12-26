@@ -3,6 +3,7 @@ package console
 import (
 	"crypto/ed25519"
 	"errors"
+	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -106,6 +107,10 @@ func (w *tour) oneAndManyMachines() {
 	eventually(t, "a scan of a selection", w.idle)
 	edge := "/machines/" + mounts["alpine319"]
 	c.page("/access", "1 was read less well than before", "Read less well than before: 1 machine", "CVE-2024-6387")
+	less := c.want("/api/v1/logs?last=true&result=part&machine=" + mounts["alpine319"])
+	if x := c.want(fmt.Sprintf("/api/v1/scans/%s/targets/%v/log/compare", text(less, "items.0.scan_id"), at(less, "items.0.position"))); text(less, "items.0.cause") != "read_less" || text(x, "changes.0.kind") != "lost" || text(x, "changes.0.name") != "sshd" {
+		t.Errorf("a scan that read less: %.900s\n%.900s", fmt.Sprint(less), fmt.Sprint(x))
+	}
 	today := time.Now().UTC().Format("2 Jan")
 	c.page(edge+"/access", "One part is no longer readable", "could be read until "+today).
 		submit("/access/acknowledge", nil, 303, edge+"/access").follow("What cannot be read stays unknown, and unknown is never shown as good")

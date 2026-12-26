@@ -311,6 +311,16 @@ func (b *builder) section(name string) []Section {
 		return one(b.content())
 	case "not_in_inventory":
 		return one(b.strangers())
+	case "cve_machines":
+		return one(b.briefMachines())
+	case "attacks":
+		return one(b.briefAttacks())
+	case "cve_actions":
+		return one(b.briefActions())
+	case "traces":
+		return one(b.briefTraces())
+	case "own_reports":
+		return one(b.briefLinks())
 	case "files":
 		return one(b.files())
 	case "sums":
@@ -332,6 +342,8 @@ func ListFile(t core.ReportType) string {
 		return ""
 	case core.ReportCustom:
 		return "the workbook of this report (XLSX)"
+	case core.ReportBrief:
+		return "machines.csv"
 	}
 	return string(t) + ".csv"
 }
@@ -480,6 +492,9 @@ func (b *builder) scope() string {
 	}
 	if s.KEVOnly {
 		out += ". Known exploited only"
+	}
+	if x := b.doc.Brief; x != nil {
+		out += ". " + vis(x.ID, 40) + " only"
 	}
 	return out + b.picked()
 }
@@ -659,6 +674,9 @@ func (b *builder) limits() Section {
 		first = "It covers the machines named above, at the times named above, with the detections of content version " + num64(c.Version) + ". That content holds " + count(c.Loaded, "detection") + ". "
 	}
 	p := func(spans ...Span) Block { return Para{Look: Limit, Spans: spans} }
+	if b.doc.Brief != nil {
+		return b.briefLimits(p)
+	}
 	return Section{Key: core.SectionLimits, Name: "What this report cannot tell", Blocks: []Block{
 		p(plain(first), strong("A flaw without a detection is not found"), plain(", and this report does not say so for each flaw.")),
 		p(strong("A machine that was not checked is not a machine without findings."), plain(fmt.Sprintf(" A machine counts as checked when its last scan worked and is at most %d days old.", frozen.CheckedDays))),
@@ -684,6 +702,8 @@ func (b *builder) answer() Section {
 		s.Blocks = b.acceptedAnswer()
 	case core.ReportCoverage:
 		s.Blocks = b.coverageAnswer()
+	case core.ReportBrief:
+		s.Blocks = b.briefAnswer()
 	}
 	return s
 }

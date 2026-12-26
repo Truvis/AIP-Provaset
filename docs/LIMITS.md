@@ -49,6 +49,9 @@ Version rows are generated from structured feeds. The licence terms of some of t
 | Red Hat Security Data | RHEL family rows | Listed as clear to use with attribution in the study | Attribution is carried per row |
 | CVE List, CISA KEV | Discovery and the `kev` flag | Listed as clear to use in the study | |
 | TRUV.IS Threat Tracking Intel | Links from CVEs to reports | Belongs to the owner of this product, who decided about the links on 2026-12-25. Its public terms ask to cite and link and not to reproduce, and reserve text and data mining | Stored are the title, the words about the activity, dates and addresses. No text, no detection query. No model reads the reports |
+| CISA Vulnrichment | Assessments, and who says that exploit code is public | CC0-1.0 for the assessments. The CVE records around them follow the terms of the CVE Program | Shipped are the three values with their day, the day of publication and the name of the site with the tag `exploit`. No address of code |
+| MITRE ATT&CK 20.2 | Names of techniques, and which logs show them | Free to use, also commercially, with the notice of MITRE | The notice stands in the file and in `AttackSource.Notice`. **The page about attack data has to show it** |
+| Mapping of techniques to KEV entries (Center for Threat-Informed Defense) | Techniques for 419 flaws | Apache-2.0 with a notice | The same. The comments of the mapping are left out, because they name attackers |
 | Vendor advisory text | Evidence quotes | Mostly all rights reserved | Detections store short verbatim quotes and a link. Keep a quote to the sentence that states the condition. Get counsel's view on quoting before commercial release |
 
 Also excluded on purpose: no content, output or site text from Tenable, Qualys, Rapid7 or Greenbone is used anywhere, and no code is copied from Nmap, OpenVAS, Wazuh or Nuclei. Third-party code licences are listed in `docs/THIRD_PARTY.md`.
@@ -192,4 +195,31 @@ A version row holds for the builds of its release. `docs/SPEC.md` section 5.2 sa
 - **A link is as fresh as the content.** The report can have been corrected since. The page behind the link has the current state, and `as_of` and `read_at` say how old ours is.
 - **A proof can be gone or can be an http address.** Nobody opens them again. One report of 2026-12-25 has no other proof than an http address.
 - **An index with links needs engine 0.4.0**, which is version 2. An older scanner keeps its last content, and that goes stale. So links go into an index only when no scanner of version 1 reads it any more.
-- **The console does not show the links yet**, does not order its list by them and has no switch for them. The JSON report, the table and the catalogue do. Links to reports of an organisation's own do not exist.
+- **The console counts a link as a statement that the flaw is used** and shows CISA and the report side by side. An admin can switch the links off.
+
+### 7.7 What the answers about attacks cannot tell
+
+- **"No report found" is no good news.** Two public lists of one country were read, and the links of TRUV.IS. The list of the EU, EPSS, VulnCheck and Shadowserver are not used, because nobody has the permission yet (`sources/register.yaml`). An attack that these know and CISA does not is missing here.
+- **CISA assesses a flaw once**, mostly on the day after the CVE was published, and seldom looks again. So the day of the assessment stands beside it. Of about 79,000 flaws that the content covers, about 41,000 have an assessment. The others say "Nobody has assessed it".
+- **"Exploit code is public" has two sources**: the assessment, and the tag `exploit` at a reference of the CVE record. A site with exploits that nobody has noted there is not known. Neither says whether the code works.
+- **"Used" says where nothing about where.** No source knows the machine with the finding. The console says so in every message.
+- **The day on a list is not the day of the first attack.** Often it is years later. The console shows both kinds of days and never puts one for the other.
+- **Techniques are from a mapping of 2025 for 419 flaws**, and for a few from ourselves. Most flaws have none.
+- **Hints for logs are few and mostly unread by a person.** Three flaws have a hint of their own. The texts of ATT&CK are general. Whether a machine keeps such a log is not read.
+- **Names of attackers do not appear at all** until a person has read a source and signed the claim.
+- **The CLI scanner reads the same lists.** It does not read our own claims about a use: `provaset scan` calls a flaw used when CISA lists it or a report of TRUV.IS proves it.
+- **Data that gets old is not refreshed by itself.** The content has to be released again. After 14 days without it every flaw that is not on a list is "not known".
+- **The answer for every machine on the page of a CVE rests on the last scan and on the version data of today.** It is quick and has no steps. Where it could be wrong it asks what the last scan has read, and where that is gone it says "not known".
+- **A detection can say that CISA lists a flaw when the list of today does not have it any more.** The mark in a detection is from the day on which it was written. The page then says "Named by the detection. The content has no entry of the list".
+
+### 7.8 What logs and support bundles cannot tell
+
+- **A name can say something.** The log has names of files, units, packages and settings. When somebody has put a password into the name of a file, it is there. Patterns take out what looks like a secret, and no pattern finds every one.
+- **A bundle replaces the names that it knows or recognises.** A name of a person or a project in the middle of a value, in the name of a unit or of a package stays, and so does a host under an ending that is not a usual one. The one who sends the file has to read it, and the page shows all of it.
+- **The log does not say what a program answered.** For "another reason" a person has to run the command by hand.
+- **"Why does this machine not have it" is as old as the last scan.** What was installed or changed since then is not seen, and the answer names the date.
+- **"Not installed" is about packages.** Software that was copied to a machine without a package is seen for the few products that the scanner knows by their program (`product` rows), and for nothing else.
+- **Five of the ten answers say that nobody knows.** They are common for systems without version data, and they are no fault of a scan.
+- **The lines of a running scan are in memory.** When the process ends, they are gone. The log of the machine is stored with its result or not at all.
+- **A secret under a name that says nothing is not found.** `add_header X-Vault ...` in the settings of nginx stands in the facts, because nothing tells that the value is one. An operator can read the facts of a machine, and a bundle has them only when somebody ticks them.
+- **A machine with more than 8 MB of facts has no answer to "why not".** Its log says so. No ordinary machine comes near it: 840 packages with the settings for 17 detections took 84 kB.

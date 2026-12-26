@@ -47,8 +47,23 @@ func feedSet(t testing.TB, version int64, files map[string][]string, edit ...fun
 			continue
 		}
 		distro, release, _ := strings.Cut(name, " ")
+		if distro == "attacks" { // "attacks cisa-kev": read on the day before the start
+			e := model.Bundle{Kind: model.BundleAttacks, Feed: release, FeedTime: read, URL: "https://list.example/{id}", Licence: "CC0-1.0", Records: len(lines)}
+			e.Path = model.BundlePath(e)
+			text := fmt.Sprintf(`{"kind":"attacks","schema_version":"1.0","feed":%q,"feed_time":%q,"url":%q,"licence":"CC0-1.0","read_on":%q}`, release, read.Format(time.RFC3339), e.URL, read.Format(time.DateOnly)) + "\n" + strings.Join(append(lines, ""), "\n")
+			e.SHA256 = fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprint(version, text))))
+			f, err := rows.Parse(e, []byte(text))
+			no(t, err)
+			loaded = append(loaded, rows.Loaded{Entry: e, File: f, Status: model.BundleCurrent})
+			s.Index.Bundles = append(s.Index.Bundles, e)
+			continue
+		}
+		eco := "deb"
+		if distro == "rhel" {
+			eco = "rpm"
+		}
 		load(model.Bundle{Kind: model.BundleRows, Distro: distro, Release: release, Complete: &complete},
-			`{"kind":"rows","schema_version":"1.0","distro":"`+distro+`","release":"`+release+`","ecosystem":"deb","package_kind":"source","feed":"test-feed","feed_time":"%s","url":"https://feed.example/{id}","licence":"CC0-1.0","subscription":"Example Pro"}`, lines)
+			`{"kind":"rows","schema_version":"1.0","distro":"`+distro+`","release":"`+release+`","ecosystem":"`+eco+`","package_kind":"source","feed":"test-feed","feed_time":"%s","url":"https://feed.example/{id}","licence":"CC0-1.0","subscription":"Example Pro"}`, lines)
 	}
 	s.Rows = rows.New(loaded, s.Index)
 	return s

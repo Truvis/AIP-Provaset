@@ -8,7 +8,9 @@ import (
 	"time"
 
 	"provaset/internal/console/core"
+	"provaset/internal/console/logs"
 	"provaset/internal/model"
+	"provaset/internal/vercmp"
 )
 
 // product and address are what the calendar file says.
@@ -71,6 +73,8 @@ func desks(s services, all *core.Services, now func() time.Time) {
 	activity := core.NewActivityService(store, now)
 	all.Activity, all.Appearances, all.OwnReports = activity, core.NewAppearanceService(store, now), core.NewOwnReportService(store, now)
 	all.Start = startPages{core.NewStartService(store, all.Content, all.Dashboard, activity, all.Appearances, now), all}
+	all.Attacks = core.NewAttackService(store, all.Content.(content), vercmp.Compare, now)
+	all.Logs = logs.New(logs.Options{Store: store, Engine: logEngine{services: s}, Sets: sampleSets{}, Lines: consoleLines(), Now: now})
 	all.Walls = walls{core.NewWallService(store, all.Start, all.Appearances, now), store, all.Start, all.Appearances}
 }
 
@@ -105,6 +109,7 @@ func (w *World) addDesk() {
 		return
 	}
 
+	w.addAttackChanges()
 	members := map[string][]string{"Payments": {"t.nakamura"}, "Platform": {"j.hale", "s.iyer"}, "Web": {"s.iyer"}, "Data": {"r.lindqvist"}, "Workplace": {"d.park"}, "Containers": {"j.hale"}, "Stores": {"a.moreau"}}
 	teams := map[string]string{}
 	for _, m := range w.machines {

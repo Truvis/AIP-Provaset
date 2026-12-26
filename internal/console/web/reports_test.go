@@ -46,7 +46,7 @@ func TestReportPages(t *testing.T) { openEverywhere(t, reportPages()) }
 func TestReportList(t *testing.T) {
 	v := visit(t, demo.Options{}, "j.hale")
 	a := v.get("/reports")
-	a.has(t, 200, "15 reports the newest first", "Being made, step 2 of 4", "Failed", "Each owner", "Remediation plan, 6 reports", "Open the 6 reports", "1 not delivered", "One was not delivered", "Fixes by owner did not reach Workplace on 21 December.", "Next to come", "Fixes by ownerEvery Monday28 Dec", "All 4", "13 are ready to hand on, one is being made, and one failed.", "Basket, 3")
+	a.has(t, 200, "17 reports the newest first", "Being made, step 2 of 4", "Failed", "Each owner", "Remediation plan, 6 reports", "Open the 6 reports", "1 not delivered", "One was not delivered", "Fixes by owner did not reach Workplace on 21 December.", "Next to come", "Fixes by ownerEvery Monday28 Dec", "All 4", "15 are ready to hand on, one is being made, and one failed.", "Basket, 3")
 	run := regexp.MustCompile(`value="(run-\d+)"`).FindStringSubmatch(a.Body)
 	if run == nil {
 		t.Fatal("the run cannot be selected")

@@ -34,9 +34,12 @@ type rootfsTransport struct {
 	root      *os.Root
 	closeOnce sync.Once
 	closeErr  error
+	log       *model.Tracer
 }
 
-func openRootfs(p string) (Transport, error) {
+func (r *rootfsTransport) tracer() *model.Tracer { return r.log }
+
+func openRootfs(p string, opts OpenOptions) (Transport, error) {
 	if p == "" {
 		return nil, fmt.Errorf("rootfs target has no path: %w", ErrUnsupportedTarget)
 	}
@@ -58,7 +61,7 @@ func openRootfs(p string) (Transport, error) {
 	if err != nil {
 		return nil, fmt.Errorf("rootfs: %w", err)
 	}
-	return &rootfsTransport{path: abs, root: root}, nil
+	return &rootfsTransport{path: abs, root: root, log: opts.Trace}, nil
 }
 
 func (r *rootfsTransport) Kind() string { return model.TransportRootfs }
@@ -175,13 +178,16 @@ func (r *rootfsTransport) open(ctx context.Context, p string) (*os.File, error) 
 	return f, nil
 }
 
-func (r *rootfsTransport) ReadFile(ctx context.Context, p string, maxBytes int64) ([]byte, error) {
+func (r *rootfsTransport) ReadFile(ctx context.Context, p string, maxBytes int64) (data []byte, err error) {
+	if r.log != nil {
+		defer func(begin time.Time) { looked(r.log, model.TraceFile, begin, p, len(data), 0, err) }(time.Now())
+	}
 	f, err := r.open(ctx, p)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	data, err := readRegular(f, maxBytes)
+	data, err = readRegular(f, maxBytes)
 	if err != nil {
 		return nil, &fs.PathError{Op: "read", Path: p, Err: err}
 	}
@@ -204,7 +210,10 @@ func (r *rootfsTransport) openFile(ctx context.Context, p string) (io.ReadCloser
 	return f, fi.Size(), nil
 }
 
-func (r *rootfsTransport) Stat(ctx context.Context, p string) (FileInfo, error) {
+func (r *rootfsTransport) Stat(ctx context.Context, p string) (info FileInfo, err error) {
+	if r.log != nil {
+		defer func(begin time.Time) { looked(r.log, model.TraceStat, begin, p, 0, 0, err) }(time.Now())
+	}
 	if err := ctxErr(ctx); err != nil {
 		return FileInfo{}, err
 	}
@@ -219,7 +228,10 @@ func (r *rootfsTransport) Stat(ctx context.Context, p string) (FileInfo, error) 
 	return fileInfoOf(fi), nil
 }
 
-func (r *rootfsTransport) ReadDir(ctx context.Context, p string) ([]DirEntry, error) {
+func (r *rootfsTransport) ReadDir(ctx context.Context, p string) (list []DirEntry, err error) {
+	if r.log != nil {
+		defer func(begin time.Time) { looked(r.log, model.TraceDir, begin, p, 0, len(list), err) }(time.Now())
+	}
 	if err := ctxErr(ctx); err != nil {
 		return nil, err
 	}
@@ -246,7 +258,10 @@ func (r *rootfsTransport) ReadDir(ctx context.Context, p string) ([]DirEntry, er
 	return dirEntriesOf(entries), nil
 }
 
-func (r *rootfsTransport) ReadLink(ctx context.Context, p string) (string, error) {
+func (r *rootfsTransport) ReadLink(ctx context.Context, p string) (to string, err error) {
+	if r.log != nil {
+		defer func(begin time.Time) { looked(r.log, model.TraceLink, begin, p, 0, 0, err) }(time.Now())
+	}
 	if err := ctxErr(ctx); err != nil {
 		return "", err
 	}
@@ -262,7 +277,10 @@ func (r *rootfsTransport) ReadLink(ctx context.Context, p string) (string, error
 }
 
 // resolvePath returns the absolute path inside the image that p leads to.
-func (r *rootfsTransport) resolvePath(ctx context.Context, p string) (string, error) {
+func (r *rootfsTransport) resolvePath(ctx context.Context, p string) (to string, err error) {
+	if r.log != nil {
+		defer func(begin time.Time) { looked(r.log, model.TraceLink, begin, p, 0, 0, err) }(time.Now())
+	}
 	if err := ctxErr(ctx); err != nil {
 		return "", err
 	}

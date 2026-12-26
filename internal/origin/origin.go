@@ -796,6 +796,17 @@ var vendors = map[string][]string{
 	"rhel": {"Red Hat, Inc."}, "rocky": {"Rocky Enterprise Software Foundation", "Rocky"}, "almalinux": {"AlmaLinux"},
 }
 
+// publicVendors are parts of the names of those who publish packages for everybody.
+var publicVendors = []string{"debian", "ubuntu", "canonical", "red hat", "centos", "fedora", "epel", "rocky", "almalinux", "alma linux", "suse", "alpine", "amazon", "oracle", "docker", "nginx", "postgresql", "mariadb", "mysql",
+	"percona", "hashicorp", "elastic", "microsoft", "google", "gitlab", "github", "grafana", "zabbix", "mongodb", "redis", "remi", "nodesource", "apache", "kubernetes", "vmware", "hewlett", "dell", "nvidia", "mozilla"}
+
+// KnownVendor reports whether the builder of a package is a distribution or somebody
+// who publishes for everybody. Any other name can be that of a customer.
+func KnownVendor(vendor string) bool {
+	name := strings.ToLower(vendor)
+	return vendor == model.NoVendor || slices.ContainsFunc(publicVendors, func(v string) bool { return strings.Contains(name, v) })
+}
+
 type tag struct{ major, minor, rest string }
 
 var (

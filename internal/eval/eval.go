@@ -70,6 +70,9 @@ type Options struct {
 	// fake here. It is used for the applicability rows and for the vercmp
 	// helper in expressions.
 	Compare model.CompareFunc
+	// Trace takes the log of the evaluation: the rows, the conditions and the
+	// verdict. The finding is the same with and without one.
+	Trace *model.Tracer
 	// Feeds are the version rows of the content. Nil when there are none. Then
 	// only the versions themselves and the rows of the detection show where an
 	// installed build comes from.
@@ -200,6 +203,7 @@ func EvaluateContext(ctx context.Context, det *model.Detection, facts *model.Fac
 	if facts == nil {
 		return nil, fmt.Errorf("%s: no facts", det.ID)
 	}
+	begin := traceBegin(opts.Trace)
 	// Compile first, so that a broken detection fails on every target and
 	// not only on the affected ones.
 	conds, err := compileConditions(det)
@@ -245,10 +249,13 @@ func EvaluateContext(ctx context.Context, det *model.Detection, facts *model.Fac
 		s := newSession(facts, opts.Compare, append([]*compiled{conds.exposure}, conds.mitigations...)...)
 		var evidence []model.FactValue
 		if conds.exposure != nil {
+			start := traceBegin(opts.Trace)
 			out, err := s.eval(ctx, conds.exposure)
 			if err != nil {
 				return nil, fmt.Errorf("%s: exposure: %w", det.ID, err)
 			}
+			finding.Conditions = append(finding.Conditions, conditionResult("exposure", conds.exposure, out))
+			traceCondition(opts.Trace, start, det.ID, "exposure", conds.exposure, out, facts)
 			switch out.value {
 			case isTrue:
 				exposure = exposureTrue
@@ -271,10 +278,13 @@ func EvaluateContext(ctx context.Context, det *model.Detection, facts *model.Fac
 		}
 		for i, c := range conds.mitigations {
 			id := det.Mitigations[i].ID
+			start := traceBegin(opts.Trace)
 			out, err := s.eval(ctx, c)
 			if err != nil {
 				return nil, fmt.Errorf("%s: mitigation %s: %w", det.ID, id, err)
 			}
+			finding.Conditions = append(finding.Conditions, conditionResult(model.MitigationPrefix+id, c, out))
+			traceCondition(opts.Trace, start, det.ID, model.MitigationPrefix+id, c, out, facts)
 			switch out.value {
 			case isTrue:
 				mitigated = true
@@ -308,6 +318,7 @@ func EvaluateContext(ctx context.Context, det *model.Detection, facts *model.Fac
 		finding.Notes[i] = truncate(note, maxNoteLen)
 	}
 	finding.Normalize()
+	traceVerdict(opts.Trace, begin, finding)
 	return finding, nil
 }
 

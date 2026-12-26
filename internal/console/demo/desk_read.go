@@ -55,7 +55,7 @@ func (w *World) keysOf(f *finding, by core.GroupBy) ([]string, string) {
 	case core.ByProduct:
 		return one(f.Fix.Package)
 	case core.ByAttacks:
-		return one(string(core.AttackOf(f.KEV)))
+		return one(string(f.Attacks.Answer))
 	case core.ByDue:
 		return one(string(core.DueSpanOf(f.DueAt, w.now())))
 	case core.ByScan:
@@ -324,6 +324,15 @@ func (t *deskTx) ActivityRows(ctx context.Context, q core.ActivityQuery) (core.A
 	for _, r := range w.reports {
 		if in(r.FinishedAt) {
 			out.Reports = append(out.Reports, r)
+		}
+	}
+	for _, c := range w.desk.attacks {
+		if in(c.At) {
+			row := core.ActivityAttackRow{AttackChange: c}
+			for _, f := range w.openOf(c.DetectionID) {
+				row.Package, row.Where = f.Fix.Package, append(row.Where, f.machine.Ref())
+			}
+			out.Attacks = append(out.Attacks, row)
 		}
 	}
 	if q.Discoveries {

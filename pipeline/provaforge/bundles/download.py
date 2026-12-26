@@ -83,6 +83,7 @@ class Downloads:
         self.directory = Path(directory)
         self._policy = policy or HostPolicy()
         self._offline = offline
+        self._used: set[str] = set()  # when the files that were handed out were fetched
         self._sleep = sleep
         self._client = httpx.Client(
             timeout=HTTP_TIMEOUT_SECONDS, follow_redirects=False, transport=transport,
@@ -95,6 +96,10 @@ class Downloads:
 
     def path(self, stored: Stored) -> Path:
         return self.directory / stored.file
+
+    def asked_on(self, now: str) -> str:
+        """The time for which the files speak: now, or offline the oldest day on which one of those that were used was fetched."""
+        return min([now, *self._used]) if self._offline else now
 
     # -- the directory ---------------------------------------------------------------
 
@@ -138,6 +143,7 @@ class Downloads:
                     info(f"{exc}. Trying again in {exc.wait:.0f} s")
                     self._sleep(exc.wait)
         assert known is not None
+        self._used.add(known.fetched_at)
         if known.size > max_bytes:
             raise FeedError(f"{url}: {known.size} bytes is over the cap of {max_bytes}")
         if sha256 is not None and known.sha256 != sha256.lower():

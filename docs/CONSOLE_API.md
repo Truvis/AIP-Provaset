@@ -220,6 +220,46 @@ type PersonWriter interface {
 }
 ```
 
+`attack.go`:
+
+```go
+type Attacks interface {
+	Record(ctx context.Context, p Principal, cve string) (AttackRecord, error)
+	CVE(ctx context.Context, p Principal, cve string) (CVEPage, error)
+	Machines(ctx context.Context, p Principal, cve string, f CVEMachineFilter, page Page) (List[CVEMachine], error)
+	Overview(ctx context.Context, p Principal) (AttackOverview, error)
+	Changes(ctx context.Context, p Principal, cve string, page Page) (List[AttackChange], error)
+	Settings(ctx context.Context, p Principal) (AttackSettings, error)
+	SaveSettings(ctx context.Context, p Principal, in AttackSettings) (AttackSettings, error)
+}
+
+type AttackContent interface {
+	AttackRecord(cve string) *model.AttackRecord
+	AttackSources() (sources []model.AttackSource, missing string)
+	Flaw(cve string) (f Flaw, ok bool)
+	SettingsChanged(ctx context.Context) error
+}
+
+type AttackExplainer interface {
+	Explained(ctx context.Context, r Reader, cve string, machineIDs []string) (map[string]model.Explanation, error)
+}
+
+type AttackReader interface {
+	AttackStates(ctx context.Context) ([]AttackKnown, error)
+	AttackNumbers(ctx context.Context) ([]AttackCounts, error)
+	AttackChanges(ctx context.Context, detectionID string, page Page) (List[AttackChange], error)
+	OpenOfDetections(ctx context.Context, detectionIDs []string) ([]Finding, error)
+	CVEMachines(ctx context.Context, detectionIDs, sources []string) ([]CVEMachineRow, error)
+	ReportsNaming(ctx context.Context, flaws []string, most int) ([]Report, int, error)
+}
+
+type AttackWriter interface {
+	SaveAttackStates(ctx context.Context, states map[string]AttackState) error
+	AddAttackStates(ctx context.Context, states map[string]AttackState) error
+	AddAttackChanges(ctx context.Context, changes []AttackChange) error
+}
+```
+
 `audit.go`:
 
 ```go
@@ -390,6 +430,7 @@ type Dashboard interface {
 	Movement(ctx context.Context, p Principal, from, to Day) (Movement, error)
 	Trend(ctx context.Context, p Principal, f SpanFilter, from, to Day) ([]TrendPoint, error)
 	Search(ctx context.Context, p Principal, text string) (SearchResult, error)
+	About(ctx context.Context, p Principal) (ConsoleAbout, error)
 }
 
 type SearchReader interface {
@@ -430,6 +471,7 @@ type Engine interface {
 	Wake()
 	CancelScan(scanID string)
 	Phases(ctx context.Context, scanID string) (map[int]ScanPhase, error)
+	Log(ctx context.Context, scanID string, position, after int) (*LiveLog, error)
 	FetchHostKey(ctx context.Context, m Machine) (HostKey, error)
 	CheckAccess(ctx context.Context, m Machine) (AccessResult, error)
 	CollectFacts(ctx context.Context, m Machine, det *model.Detection) (*model.Facts, error)
@@ -648,6 +690,7 @@ type Requests interface {
 	List(ctx context.Context, p Principal, answered bool) ([]Request, error)
 	Answer(ctx context.Context, p Principal, id string, in RequestAnswer) (Request, error)
 	NameOwner(ctx context.Context, p Principal, sel MachineSelection, owner string) (OwnerNamed, error)
+	AskAboutAccess(ctx context.Context, p Principal) (AccessAsked, error)
 }
 
 type RequestReader interface {
@@ -661,9 +704,59 @@ type RequestWriter interface {
 }
 ```
 
+`log.go`:
+
+```go
+type Logs interface {
+	List(ctx context.Context, p Principal, f LogFilter, page Page) (LogPage, error)
+	Groups(ctx context.Context, p Principal, f LogFilter, by LogGroupBy) (LogGroups, error)
+	Of(ctx context.Context, p Principal, scanID string, position int, q LogQuery) (MachineLog, error)
+	Get(ctx context.Context, p Principal, id string, q LogQuery) (MachineLog, error)
+	Elsewhere(ctx context.Context, p Principal, scanID string, position, n int) (LogElsewhere, error)
+	Compare(ctx context.Context, p Principal, scanID string, position int) (LogComparison, error)
+	Download(ctx context.Context, p Principal, scanID string, position int, w io.Writer) error
+	Facts(ctx context.Context, p Principal, scanID string, position int, group string, page Page) (RunFacts, error)
+	DownloadFacts(ctx context.Context, p Principal, scanID string, position int, w io.Writer) error
+	Bundle(ctx context.Context, p Principal, scanID string, position int, q BundleQuery) (SupportBundle, error)
+	WriteBundle(ctx context.Context, p Principal, scanID string, position int, q BundleQuery, w io.Writer) error
+	Why(ctx context.Context, p Principal, machineID, id string) (MachineWhy, error)
+	WhyAll(ctx context.Context, p Principal, id string, f WhyFilter, page Page) (WhyOverview, error)
+	Settings(ctx context.Context, p Principal) (LogSettings, error)
+	SetLevel(ctx context.Context, p Principal, level LogLevel) (LogSettings, error)
+	Everything(ctx context.Context, p Principal, machineID string, hours int) (LogWatch, error)
+	Console(ctx context.Context, p Principal, after int) (ConsoleLog, error)
+}
+
+type LogReader interface {
+	RunLogs(ctx context.Context, f LogFilter, page Page) (List[RunLog], error)
+	RunLogsWith(ctx context.Context, f LogFilter, page Page, most int) (List[RunLog], int, error)
+	RunLog(ctx context.Context, id string) (RunLog, error)
+	RunLogOf(ctx context.Context, scanID string, position int) (RunLog, error)
+	RunLogLines(ctx context.Context, id string, level LogLevel) ([]model.TraceEvent, error)
+	LogNumbers(ctx context.Context, f LogFilter, by string, most int) ([]LogNumber, error)
+	LogFacets(ctx context.Context, f LogFilter) ([]LogFacet, error)
+	GoodRunBefore(ctx context.Context, machineID string, kind LogKind, before time.Time) (r RunLog, ok bool, err error)
+	FactsOf(ctx context.Context, machineIDs []string) (map[string]MachineFacts, error)
+	FactsDocument(ctx context.Context, sha256 string) ([]byte, error)
+	FactsOfRun(ctx context.Context, runID string) (sha256 string, err error)
+	ContentOfFacts(ctx context.Context) ([]int64, error)
+	LogWatches(ctx context.Context, at time.Time) ([]LogWatch, error)
+}
+
+type LogWriter interface {
+	SaveRunLog(ctx context.Context, r RunLogRecord) error
+	SetLogWatch(ctx context.Context, w LogWatch) error
+	PurgeLogs(ctx context.Context, k LogKeep) (int, error)
+}
+```
+
 `machine.go`:
 
 ```go
+type SupportContent interface {
+	SupportEnds(platform string) string
+}
+
 type Machines interface {
 	List(ctx context.Context, p Principal, f MachineFilter, sort MachineSort, order Order, page Page) (List[Machine], error)
 	Get(ctx context.Context, p Principal, id string) (Machine, error)
@@ -905,6 +998,7 @@ type Scans interface {
 	Export(ctx context.Context, p Principal, f ScanFilter, opts ExportOptions, w io.Writer) (int, error)
 	Targets(ctx context.Context, p Principal, id string, states []TargetState, page Page) (List[ScanTarget], error)
 	Progress(ctx context.Context, p Principal, id string) (ScanProgress, error)
+	Times(ctx context.Context, p Principal, id string) (ScanTimes, error)
 	Changes(ctx context.Context, p Principal, id string, kinds []EventKind, page Page) (ScanChanges, error)
 	Report(ctx context.Context, p Principal, id string, w io.Writer) error
 	Start(ctx context.Context, p Principal, in NewScan) (Scan, error)
@@ -923,6 +1017,7 @@ type ScanReader interface {
 	TargetsOfMachine(ctx context.Context, machineID string, scanIDs []string) ([]ScanTarget, error)
 	ChangesOfMachine(ctx context.Context, machineID string, scanIDs []string) ([]FindingChangeRow, error)
 	ScanTargets(ctx context.Context, scanID string, states []TargetState, page Page) (List[ScanTarget], error)
+	ScanTimes(ctx context.Context, scanID string) (ScanTimes, error)
 	CountScanTargets(ctx context.Context, scanID string) (map[TargetState]int, error)
 	ScanMarks(ctx context.Context, scanID string) (string, error)
 	ScanChanges(ctx context.Context, scanID string, kinds []EventKind, page Page) (ScanChanges, error)
@@ -2063,9 +2158,9 @@ A task is one update (or one setting for one flaw) on chosen machines. `Task` ha
 - `Group.Query` is the filter of the page with this group, ready for a link and for a selection: "Make a task" on a group sends it as `filter`.
 - The order is urgency: used by attackers and exposed, exposed, by version, then the number.
 - `Open` nil opens all groups when there are at most 10. About 60 groups of the second level come on one page: 25 in a group that is open alone, 6 in each of ten. `MoreSubs` says how many are missing, and "Show all" is the address with that one group in `open`.
-- "Attacks" knows `exploited` and `not_looked` until the records about attacks are there (section 12.9). It never says "no attacks".
 
 `Groups.Board` has the worst state of each enabled machine: `core.BoardStates` in the order of their weight. A machine that was not checked is `not_checked`, whatever was found on it before: that is no answer for today. `not_exposed` means that a setting keeps a flaw off. `Uncovered` marks a machine whose version data has gaps. Above 1,500 machines `Machines` is empty and the page draws bars from the numbers.
+- "Attacks" has the four answers of section 12.13. It never says "no attacks".
 
 ### 12.6 Start pages
 
@@ -2109,7 +2204,7 @@ A task is one update (or one setting for one flaw) on chosen machines. `Task` ha
 - `OwnReports.For` gives the links of a flaw, its products and the tags of a machine. `Open` are for the flaw or the product and stand on the page. `Folded` are for a tag: put them behind "More" with their number. `Linked.Why` is the reason, and `Old` says that the day for a review has passed.
 - `Handling` is the label of the Traffic Light Protocol. TLP:RED is refused, because a scanner cannot keep a text to named readers. A report asks `LinkedReports.UpTo(highest)` and prints how many it has left out, never their names.
 - Put `rel="noreferrer"` on a link. The console never opens an address itself.
-- The records about attacks are the work of another team. `core.AttackOf` and `AttacksBlock` are the places where they come in: the names of the answers are those of `docs/research/intel.md`.
+- What is known about attacks is section 12.13.
 
 ### 12.10 Decisions where the contract is silent
 
@@ -2129,21 +2224,21 @@ PROVASET_FILL=/path/to/pages.db go test ./internal/console/store -run TestFillFo
 PROVASET_PAGE_TIMING_ONLY=work PROVASET_PAGE_TIMING=/path/to/pages.db go test ./internal/console -run TestTimesOfThePages -v -timeout 30m
 ```
 
-The first command makes a file of 210 MB with 50,000 open and 30,000 closed findings, 120 scans and 20,000 entries in the audit log. The second one adds 7 teams, 168 tasks and 200 comments and measures the answers of the API, 20 times each. Results of 25 December 2026, one user, **with a load of about 20 from other programs on the 4 cores**, so the time on the clock says little: it was one and a half to three times as long. Processor time in milliseconds:
+The first command makes a file of 210 MB with 50,000 open and 30,000 closed findings, 120 scans and 20,000 entries in the audit log. The second one adds 7 teams, 168 tasks and 200 comments and measures the answers of the API, 20 times each. Results of 26 December 2026, one user, **with a load of about 35 from other programs on the 4 cores**, so the time on the clock says little: it was one and a half to two and a half times as long. Processor time in milliseconds, before and after the work of that day. "Before" was measured with a load of 8, so "after" is rather too high:
 
-| Answer | Processor | Answer | Processor |
-| --- | --- | --- | --- |
-| "For me", its count | 32, 3 | Groups by machine, system, attacks | 63, 94, 75 |
-| Board of tasks, one task | 32, 4 | Groups by product, fix, unit, owner | 111, 113, 132, 139 |
-| Findings of a task | 86 | Groups by due date, tag, detection | 202, 198, 261 |
-| Board of the machines | 20 | Groups by scan, scan then machine | 382, 373 |
-| Activity of 14 days | 91 | Product then fix, owner then fix | 114, 297 |
-| Activity of 92 days with a tag | 304 | Due date then owner, attacks then detection | 284, 299 |
-| Views with pins, teams | 1, 4 | Owner then fix, one package searched | 15 |
-| Start: my work, management | 304, 341 | Start: audit | 372 |
-| Start: security | 500 | Start: programme | 533 |
+| Answer | Before | After | Answer | Before | After |
+| --- | --- | --- | --- | --- | --- |
+| Start: audit | **325** | 163 | Groups by scan | **345** | 198 |
+| Start: management | 274 | 255 | Groups by scan, then machine | 294 | 200 |
+| Start: programme | 269 | 261 | Groups by owner, then fix | 296 | 249 |
+| Start: security | 239 | 230 | Groups by attacks, then detection | 287 | 297 |
+| Start: my work | 220 | 164 | Groups by detection | 238 | 189 |
+| Start: security, one tag | 262 | 255 | Groups by due date, then owner | 218 | 234 |
+| Activity of 14 days | 83 | 36 | Groups by owner, unit, tag | 127, 116, 169 | 92, 104, 140 |
+| Activity of 92 days with a tag | 252 | 68 | Groups by product, system, machine | 104, 72, 61 | 83, 57, 46 |
+| "For me", board of tasks | 34, 25 | 32, 25 | Findings of a task | 71 | 71 |
 
-**The limit of 300 ms (N16) does not hold for the start pages and for groups by scan here, and the test fails because of them.** Whether it holds on a machine that does nothing else was not measured. Measure it before the release. The overview of the first version needed 690 to 860 on a file of this kind on the same day, so these pages are not slower than the one they replace. What a start page does is about 15 looks at all open findings or their numbers. The dearest blocks are "why the number moved" (110 to 190, its query is that of the first version), the figures, the trend and the updates.
+**The limit of 300 ms (N16) holds for all of them, in processor time.** The page of one CVE takes 16, the page about attack data 16. Groups by attacks, then detection, have no room left: they have four answers now and look up more than before, when there were two. On the clock, with that load, five of them took longer than 450. Run the test on a machine that does nothing else before the release.
 
 What was done for it, and has to stay:
 
@@ -2153,6 +2248,11 @@ What was done for it, and has to stay:
 - `run` in `svc_start.go` asks once for what several blocks need. A new block uses `totals`, `trend` and `boardMachines`.
 - `+f.fix IN (...)` in `fixConds`: without the plus, a list of updates for a tag took five times as long. The page of the updates profits too.
 - The list of exceptions looked at every finding for each of its lines (1.5 seconds). It takes two looks into an index now.
+- The time line names the kinds of events that it needs (`e.kind IN (...)`), although the condition behind it says the same: the index has the kind, and without this a finding was looked up for each of 80,000 events that nobody sees.
+- `ActivityQuery.Kinds` leaves out what a block of a start page does not show.
+- With less than 100,000 open findings one look over all of them makes the groups of owners and finds what is late. The tables of numbers and the index of the dates are for more.
+- Thousands of groups are put in order by their places (`groupsOf`): to move them took 40 ms.
+- The answer about attacks is looked up once for each flaw (`levels` in `store/groups.go`), and `finding_spans_scan` has the scan that opened a finding.
 
 ### 12.12 The report builder and the basket
 
@@ -2225,3 +2325,100 @@ On the basket page the button "Make a report" is a link to `/reports/builder?bas
 ```
 
 `/api/v1/report-templates` and `/api/v1/report-plans` make, change, copy and delete saved and planned reports. `/api/v1/report-basket` works with a session only.
+
+### 12.13 Attacks, one CVE and the threat brief
+
+`docs/research/intel.md` 2 to 4 and `docs/SPEC.md` 7.4 have the rules. The routes stand in `web/routes_attacks.go`: the API is built, the pages are in `comingAttackPages`.
+
+| Address | What it answers |
+| --- | --- |
+| `GET /api/v1/cves/{id}` | `core.CVEPage`: how many machines have it, for how many nobody knows, how many do not have it, each part with its first machines, the fixed version for each system, the whole record about attacks, links, reports of this console, and what changed |
+| `GET /api/v1/cves/{id}/machines`, `.../export` | Every enabled machine with its answer and the reason. `mark`, `answer`, `state`, `read`, `owner`, `q` |
+| `GET /api/v1/cves/{id}/attacks` | `core.AttackRecord` alone, for the page of a finding |
+| `GET /api/v1/attacks` | The lists with their age, the open findings by answer, the last changes, the lists that are not used and why. For "Settings, attack data" |
+| `GET /api/v1/attacks/changes`, `GET` and `POST /api/v1/attacks/settings` | The history, and the switch for links to threat reports (admin) |
+| `POST /cve/{id}/brief` | The button "Make a threat brief" (operator). Fields: `handling`, `tag`, `owner`, `brand`, all optional. It goes to the report |
+| `GET /cve/{id}/export` | The file of the list, for a page |
+
+**The words.** Take them from `core/attack_words.go` and write none of your own: `AttackLabel`, `AttackMeaning`, `AttackRecord.Sentence`, `Need`, `AttackDayWords` for the time line, `AttackHandWords`, `AttackReviewWords`, `AttackRoleWords`, `DayInWords`. `TestAttackWordsAreHonest` refuses "not exploited", "safe" and "no threat" in all of them. The sentence of the start page is `AttacksBlock.Sentence`.
+
+**The four answers** are `exploited`, `exploit_public`, `none_stated` and `not_looked` (`core.Attack`). In lists they are `Finding.Attacks.Answer`, in filters `attacks=`, once for each. `ransomware=true` and `own_report=true` are two more filters. `GET /api/v1/detections` has `attacks` for each flaw of the catalogue and the same filter. "No report found" is never green, and "not known" stands beside the reason: `AttackRecord.Missing` is `no_data` (no lists), `old`, `not_named`, `not_read` (a line that could be about this flaw was damaged) or `too_new` (the flaw became public after the lists were read).
+
+**`AttackRecord`.** `Statements` are who says that it is used, the first hand first. `Repeated` say the same as another one and are not counted: name them in one line. `Looked` saw nothing. `Code` names a site and is no link. `Techniques` and `Hints` can be proposals: show `AttackReviewWords`. `Named` are attackers, and only ones whose source a person has read. `ObservedSince`, `ReportedSince` and `ListedSince` are three different days and never stand for each other. `Read` are all lists that were asked, with `Names` true for those that know the flaw.
+
+**One machine and one flaw** (`CVEMachine`). `Answer` is one of the ten of the page "why not" (`model.WhyAnswer`), `Mark` one of `has`, `has_not`, `not_known`. `State` divides "has it". `/cve/{id}` answers from the store: the finding, the last scan, the installed packages and the version data of today. It has no steps. Link the answer to the page "why not" of the machine for these. A machine is never clear when no scan has compared it, and the list of its packages is not enough for that: it does not say whose build a package is, of which stream it is, and which kernel runs. So where the last scan had older data, or where a package comes in several streams, the page asks the facts of the machine (`core.AttackExplainer`), with the code of a scan and the data of today. When there are none, or when they say that it has the flaw and no scan has said so yet, the answer is `not_run`, "Check again". Without a list of its packages it is `not_read`. The first look at a CVE after new content costs as much as the first `WhyAll` (12.14), and the answers are kept.
+
+**When an answer changes.** New content comes into use, the console compares, and in one step it writes an `AttackChange`, marks the open findings (an event with the reason `attacks`, a new due date), tells the destinations (`finding.new_known_exploited`, `finding.ransomware`) and who watches the CVE, and puts it into the time line as `attackers`. A second look finds nothing new. Lists that get too old change the answers to "not known" within the hour, and that is no news. A scan that began before new content came takes no mark away.
+
+**The threat brief** is the report type `brief` with the field `cve`. It is in `core.AllReportTypes` and not in `core.ReportTypes`, because the form for the nine types has no place for a CVE. It takes a scope, an owner, a brand and a handling label. Links of the organisation go in up to the label of the report. A report without a label of the protocol takes them up to TLP:GREEN, and says how many are left out. `Report.Outline.Answer` is its first sentence.
+
+**Reports that name a CVE** (`CVEPage.Made`). A finished report notes the CVEs in its lists. Not counted are reports that were made before migration 0005, and evidence packs, whose lists are files.
+
+**Small things for other pages** (`design/PAGES.md` section 10): `GET /api/v1/scans/{id}/times` has the slowest five machines and the median. `Machine.SupportEnds` is the last day with fixes for the release, over or to come. `POST /api/v1/requests/access` sends each owner the list of the machines that cannot be read. `GET /api/v1/about` has version, disk and last backup. A saved view that somebody watches (`Inbox.Watch` on a view) already tells them after a scan that its number is another one.
+
+### 12.14 Logs and "why not"
+
+`docs/research/audiences.md` section 3 has the rules. The API is built (`web/routes_logs.go`), and so are the downloads of the pages. The pages are to come: `/logs`, `/logs/{id}`, `/scans/{id}/machines/{n}/log`, `.../facts`, `.../bundle`, `/machines/{id}/why`, `/detections/{id}/runs`, `/settings/log` and the form `POST /machines/{id}/log-level` stand in `comingRoutes`. Everything runs on the sample estates, also a log that grows: start a scan with `/demo/open?size=41&as=j.hale&pace=20s`.
+
+**One package, `internal/console/logs`, answers for the page and for the API.** It cuts a line down to what the role may see before it makes a sentence of it. So a page can show everything that it gets, and never asks for a role itself.
+
+| Page | Service | What to know |
+| --- | --- | --- |
+| `/logs?group=` | `Logs.List`, `Logs.Groups` | `LogPage` has the numbers for the filters at the side, each one counted without the filter of its own field. `Searched` is how many logs were opened for a text. When there is a `Next`, say that the search goes on. `LogFilter` and its address are `ParseLogFilter` and `EncodeLogFilter` |
+| `/scans/{id}/machines/{n}/log` | `Logs.Of` with `web.LogQueryOf` | `MachineLog.Answer` is the first line. `Lines` are the steps and what went wrong. `?lines=all` is every line |
+| `/logs/{id}` | `Logs.Get` | A search or an update of the content. They have no machine, no facts and no bundle |
+| `.../facts` | `Logs.Facts` | One group at a time |
+| `.../bundle` | `Logs.Bundle`, then the form to `.../bundle/file` | `Files` has the whole text for the look before the download, `Names` the table that never leaves, `Never` the sentence below. Fields of the form: `cve` (several in one field are fine), `facts`, `real_names` |
+| `/machines/{id}/why?cve=` | `Logs.Why` | `Mark` gives the tone, `Title` the answer, `Sentence` the reason, `Steps` the lines below |
+| `/detections/{id}/runs` | `Logs.WhyAll` | Groups in the order of the page, then one list. `web` reads the filter with `core.ParseWhyFilter` |
+| `/settings/log` | `Logs.Settings`, `SetLevel`, `Everything`, `Console` | The last 2,000 messages of the console itself since its start, without the requests that went well |
+
+**A line** (`core.LogLine`) has `Text`, the sentence with no value and no path, and `Code`, what stands below it in the narrow face. `Under` is the number of the line that a command or a condition belongs to: put it into the `details` of that line. `Problem` asks for a look. `Cure` says who suffers and what to do, with commands to copy where one is known. The short names in the JSON (`ev`, `res`, `det`) are those of the stored file.
+
+**The live view.** Ask `GET /api/v1/scans/{id}/targets/{n}/log?after=<last>` every two seconds. `running` false ends it, and the same address then has the stored log with the same numbers. Asking does not keep a session alive.
+
+**The ten answers** are `model.WhyAnswers`, the four marks `model.WhyMarks`. Never write "nothing found". `Fault` is true when the list of findings and the computation disagree with the same content and the same facts: that is a mistake of Provaset, the list counts, and the page should ask for a support bundle. `ContentVersion` is the content that the answer was computed with. When it is not `ScanContent`, say both.
+
+`provaset why --facts facts.json --state <dir> CVE-2024-3094` gives the same answer on the command line, for example for `facts.json` of a support bundle.
+
+`/cve/{id}` has a quick answer of its own from what is stored (12.13). `TestQuickAnswersKnowNoMore` and `TestEveryRoute` hold the two against each other: the quick one may know less, and never more.
+
+**Decisions where the contract is silent**
+
+- **What a program writes to standard error is stored at no level**, only a word of the closed list and the number of bytes. `audiences.md` 3.7 would allow one line of it. A line of a configuration can be in it, and no pattern finds every secret.
+- **"Not installed" needs somebody who speaks for this release.** When only other releases name a package, the answer is "no statement", and that is "not known". The page of a CVE follows the same rule.
+- **An answer from an older scan is not one for today.** When the last scan failed, when a later look did not get in, or when the machine is switched off, "does not have it" becomes "not known", with the old answer and its date in the sentence. A finding stays a finding.
+- **A reason without a place.** Who may not see commands reads "a file: permission denied". The place of a file is in no field of an answer for a viewer, and no filter of a log says whether it is there.
+- **"The same line elsewhere"** goes by the place of a line in an address (`same=<id of the log>.<number>`) and not by a digest of what it is about: whoever has a digest can try which path it is.
+- **A machine cannot make a log cost what it wants.** A line has 8 kB at most, a full log takes no time any more, the steps lose their names after 256 kB, facts over 8 MB are not kept (the log says so, and "why not" is then "not known"), and the lines and facts of one machine take 64 MB of the store.
+- **A web address never gets "does not have it".** A header proves no fix.
+- **Content that a stored facts document was made with stays on the disk** (`content.PullOptions.Keep`), at most 30 versions or 500 MB, listed in `older.json` beside `state.json`. A program that does not know the list deletes them with its next pull, and nothing else changes. When a version is gone, the answers come from the content of today.
+- **Logs of searches** are for operator and admin only: they have addresses of machines that nobody has added. They and the logs of content go after 30 days.
+- **A search for a text** looks into the lines for operator and admin only. For everybody else it looks at names: a hit without a line would tell which path is there.
+- **The facts document has no name, no address and no time.** Two machines that are alike share one, and a file that somebody passes on does not say whose it is.
+- **Names in a bundle** are replaced where the console knows them (machines, their hosts and accounts, the name of the stored key, the vendor of packages that somebody builds for himself), where the form shows them (addresses, hardware addresses, machine ids, mail addresses, home directories with the folder below, hosts under a usual ending), for the key of the host, because lists of these keys lead to an address, and in the settings that hold a name (`AllowUsers`, `server_name` and others: `nameSettings`). A name in the middle of any other value is not found. The page shows the whole text before the download for that reason.
+- **The level "everything" cannot be the usual one**, for nobody. One scan (`log_level` of `POST /api/v1/scans`) or one machine for 24 hours.
+- **Migration 0004** has the tables. `0004_logs.sql` changed once on this branch after its first commit: a database that a branch of version 2 has made before has to be made again.
+
+**Times with 500 machines and 30 nights**, 15,000 logs, every machine with 400 packages and facts of its own, and in each log nine things that could not be read. That is worse than a real estate:
+
+```
+PROVASET_LOG_TIMES=/path/to/logs.db go test ./internal/console/logs -run TestTimes -v -timeout 30m
+```
+
+26 December 2026, with a load of about 40 from other programs on the 4 cores, so the time on the clock was two to three times as long. Processor time in milliseconds:
+
+| Answer | Processor | Answer | Processor |
+| --- | --- | --- | --- |
+| List with its numbers | 76 | One log, all of its lines | 1 |
+| List of the last problems | 50 | Compared with the last good one | 2 |
+| List of one detection, which every log has | 326 | Why, one machine | 2 |
+| A text that no line has (1,500 logs opened) | 312 | Why, all machines, the first time | 531 to 930 |
+| Groups by kind, machine, cause | 80, 97, 134 | Why, all machines, again | 82 |
+| Groups by detection | 315 | Support bundle with the facts | 27 |
+
+**The limit of 300 ms (N16) does not hold there for the first question about all machines, for a list of one detection, for groups by detection and for a text or a name that is looked for.** The first question computes 500 answers and keeps them until the facts or the content change. Measure again without the load.
+
+The same page of a CVE asks for the answers of the machines that it is not sure about, so its first look after new content has the time of "why, all machines, the first time". The bound for each machine (`LogKeep.MachineBytes`) takes 86 ms every six hours.
+
+What the tracer costs a scan: with names that a machine has chosen to cost as much as possible, a line took up to 200 ms and takes 2 at most now, and only until the log is full. An ordinary line takes about 2 microseconds and 2 allocations. A mounted Debian took 1.23 ms without a log, 1.51 with the steps, 1.72 at "normal" and 2.49 at "everything", without the time of the decisions. Without a tracer nothing is allocated.

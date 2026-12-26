@@ -47,6 +47,7 @@ func (w *World) match(f *finding, q core.FindingFilter) bool {
 		(len(q.Machines) == 0 || slices.Contains(q.Machines, x.Machine.ID)) &&
 		(len(q.Tags) == 0 || slices.ContainsFunc(q.Tags, func(t string) bool { return hasTag(f.machine, t) })) &&
 		(q.DetectionID == "" || q.DetectionID == x.DetectionID) &&
+		(len(q.Attacks) == 0 || slices.Contains(q.Attacks, x.Attacks.Answer)) && flag(q.Ransomware, x.Attacks.Ransomware) && flag(q.OwnReport, w.linked(x)) &&
 		flag(q.KEV, x.KEV) && flag(q.Reviewed, x.Reviewed) && flag(q.NotChecked, x.NotChecked) &&
 		flag(q.Checked, !x.NotChecked && f.machine.LastError == "") &&
 		(q.Origin == "" || q.Origin == x.Origin) && (q.Internet == "" || q.Internet == f.machine.Internet) &&

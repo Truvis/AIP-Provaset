@@ -157,6 +157,11 @@ def _lines(raw: bytes, entry: dict[str, Any]) -> list[bytes]:
     return lines
 
 
+def lines_of(directory: Path, entry: dict[str, Any]) -> list[bytes]:
+    """The header line and the lines of a file whose bytes and frame are those of its entry."""
+    return _lines(_raw_of(directory, entry), entry)
+
+
 def _ascending(values: list[Any]) -> bool:
     return all(a < b for a, b in zip(values, values[1:]))
 

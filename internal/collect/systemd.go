@@ -1114,6 +1114,7 @@ func (s *systemd) environment(u *sdUnit) (map[string]string, []string, string) {
 			}
 		}
 	}
+	s.c.hideVars(env)
 	return env, files, envWhy
 }
 

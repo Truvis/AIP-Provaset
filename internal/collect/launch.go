@@ -206,6 +206,7 @@ func (c *collector) processLaunches(ctx context.Context, p program, hasUnit bool
 							l.env[key] = value
 						}
 					}
+					c.hideVars(l.env)
 				case ctx.Err() != nil:
 					return nil, ctx.Err()
 				case isNotExist(err):

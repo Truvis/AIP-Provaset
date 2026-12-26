@@ -15,6 +15,7 @@ make build                                              # bin/provaset
 bin/provaset lint content/detections/CVE-2026-12345.json   # schema, CEL type-check, lint rules, embedded tests
 bin/provaset test content/detections/CVE-2026-12345.json   # embedded tests only
 bin/provaset eval --detection content/detections/CVE-2026-12345.json --facts facts.json
+bin/provaset why --content content --allow-unsigned --facts facts.json CVE-2026-12345   # in one sentence, with the version data
 bin/provaset facts --target docker:lab-debian12 --for content/detections/CVE-2026-12345.json > facts.json
 ```
 

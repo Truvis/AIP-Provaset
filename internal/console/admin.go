@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"provaset/internal/console/core"
 	"provaset/internal/console/store"
@@ -108,8 +109,16 @@ func quote(path string) string { return `"` + path + `"` }
 
 // Backup writes a consistent copy of the database to a new file. The console
 // may be running. The copy does not contain the master key.
+//
+// The page about the console says when the last one was made. That it could not
+// be noted, for example because the data directory belongs to another user, is no
+// fault of the backup.
 func Backup(ctx context.Context, cfg *Config, output string) error {
-	return store.Backup(ctx, cfg.DatabaseFile(), output)
+	if err := store.Backup(ctx, cfg.DatabaseFile(), output); err != nil {
+		return err
+	}
+	noteBackup(cfg, output, time.Now())
+	return nil
 }
 
 // ResetPassword gives a user a one-time password and ends all their sessions.

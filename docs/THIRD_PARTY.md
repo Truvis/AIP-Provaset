@@ -111,3 +111,11 @@ How Provaset keeps to them:
 - The tests hold the title and three head lines of 30 reports (`pipeline/tests/fixtures/intel/heads.json`), because the contract asks for tests with real lines. They are not shipped either.
 
 The owner of both can change the terms of one for the other at any time. If the site or the product ever changes hands, these links need a written permission or have to go: remove the file and release.
+
+## Data in the signed content
+
+Feeds are in `docs/LIMITS.md` section 3. Two of them ask for a notice wherever their data is shown:
+
+- **MITRE ATT&CK**: © 2026 The MITRE Corporation. This work is reproduced and distributed with the permission of The MITRE Corporation. The whole text is in `ATTACK_NOTICE` of `pipeline/provaforge/bundles/attacks.py`, in the header of `attacks/mitre-attack.jsonl.gz` and in the answer of `GET /api/v1/attacks`.
+- **Mappings Explorer of the Center for Threat-Informed Defense**: © 2024 MITRE, Apache-2.0, changed by Provaset (only ids and roles are kept). The text is in `MAPPING_NOTICE` of the same file.
+

@@ -72,6 +72,7 @@ func init() {
 		"eval":    {evalUsage, (*app).eval},
 		"facts":   {factsUsage, (*app).facts},
 		"scan":    {scanUsage, (*app).scan},
+		"why":     {whyUsage, (*app).why},
 		"run":     {runUsage, (*app).service},
 		"console": {consoleUsage, (*app).console},
 	}
@@ -87,6 +88,7 @@ const mainUsage = `usage: provaset <command> [arguments]
   eval             evaluate one detection against one facts file
   facts            collect facts from a target and print them
   scan             scan targets and write a report
+  why              say why a machine has a CVE or not, from its facts
   run              pull content and scan on a schedule
   console          run the web console, or prepare and maintain it
 

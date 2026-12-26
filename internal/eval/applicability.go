@@ -142,6 +142,7 @@ func decideApplicability(det *model.Detection, facts *model.Facts, opts Options)
 	if why := a.runsOther(d, watched(det)); why != "" {
 		d.state, d.row, d.notes = model.ApplicabilityVersionUnknown, nil, append([]string{why}, d.notes...)
 	}
+	a.traceRows(opts.Trace, det.ID, d)
 	return d, nil
 }
 
@@ -150,7 +151,7 @@ func newApplicability(det *model.Detection, facts *model.Facts, opts Options) *a
 		facts:      facts,
 		rows:       det.Applicability.Rows,
 		ids:        det.CVEs(),
-		compare:    opts.comparator(),
+		compare:    traceCompare(opts.Trace, det.ID, opts.comparator()),
 		feeds:      opts.Feeds,
 		osUnknown:  facts.OS == nil || listedUnknown(facts, model.UnknownOS),
 		pkgUnknown: facts.Pkg == nil || listedUnknown(facts, model.UnknownPkg),

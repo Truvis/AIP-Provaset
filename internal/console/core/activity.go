@@ -113,6 +113,9 @@ type ActivityFilter struct {
 	To   time.Time
 	// Query matches a part of the title, the detail or a name of a machine.
 	Query string
+	// bare is set by a caller that looks at the entries of Kinds and not at the
+	// numbers of the other ones.
+	bare bool
 }
 
 // EncodeActivityFilter and ParseActivityFilter turn it into the query of a URL
@@ -217,6 +220,15 @@ type ActivityQuery struct {
 	Machines []string
 	// Discoveries and SignIns ask for these rows too.
 	Discoveries, SignIns bool
+	// Kinds are the only ones that the caller looks at, nil for all. The store
+	// can leave out rows that make no entry of these kinds. Scans are always
+	// there: they give the entries of their machines a kind.
+	Kinds []ActivityKind
+}
+
+// Wants reports whether rows that make entries of one of some kinds are needed.
+func (q ActivityQuery) Wants(kinds ...ActivityKind) bool {
+	return q.Kinds == nil || slices.ContainsFunc(kinds, func(k ActivityKind) bool { return slices.Contains(q.Kinds, k) })
 }
 
 // ActivityRows are the rows behind the time line, in any order. No text in them
@@ -233,6 +245,15 @@ type ActivityRows struct {
 	Tasks       []ActivityTaskRow
 	Comments    []Comment
 	Requests    []Request
+	Attacks     []ActivityAttackRow
+}
+
+// ActivityAttackRow is a change of what is known about attacks on a flaw that
+// machines here have. Where are those that have it now.
+type ActivityAttackRow struct {
+	AttackChange
+	Package string
+	Where   []MachineRef
 }
 
 // ActivityScanRow is a scan that ended.
@@ -432,6 +453,7 @@ func NewActivity(rows ActivityRows) []ActivityEntry {
 		}
 		out = append(out, e)
 	}
+	out = append(out, attackEntries(rows.Attacks)...)
 	out = append(out, auditEntries(rows.Audit)...)
 	slices.SortStableFunc(out, func(a, b ActivityEntry) int { return cmp.Or(b.At.Compare(a.At), cmp.Compare(a.ID, b.ID)) })
 	return out
@@ -585,6 +607,70 @@ func foundEntries(rows []ActivityFoundRow) []ActivityEntry {
 		r.Title = Plural(r.N, "more flaw", "more flaws") + " in the same scan"
 	}
 	return kept
+}
+
+// attackEntries tells what new content says about attacks. A flaw that attackers
+// use now has an entry of its own. What says less than before, and code that
+// became public, is one entry for each content: there can be dozens.
+func attackEntries(rows []ActivityAttackRow) []ActivityEntry {
+	var groups entryGroup[ActivityAttackRow]
+	alone := map[string]int{}
+	slices.SortStableFunc(rows, func(a, b ActivityAttackRow) int { return cmp.Or(b.Exposed-a.Exposed, b.Machines-a.Machines) })
+	for _, r := range rows {
+		at := strconv.FormatInt(r.At.UnixMilli(), 10)
+		if worse := !r.Better() && (r.After.Used() || r.Kind != AttackAnswerChanged); worse {
+			if alone[at]++; alone[at] <= maxFlawEntries {
+				groups.add(at+"/"+string(r.Kind)+"/"+r.DetectionID, r)
+				continue
+			}
+		}
+		groups.add(at+"/"+string(r.Kind)+"/"+string(r.After.Answer)+"/"+strconv.FormatBool(r.Better()), r)
+	}
+	var out []ActivityEntry
+	for _, k := range groups.keys {
+		list := groups.rows[k]
+		first := list[0]
+		e := ActivityEntry{ID: "attacks/" + k, At: first.At, Kind: ActivityAttackers, N: len(list), Problem: !first.Better()}
+		var machines []MachineRef
+		for _, r := range list {
+			machines, e.Exposed = append(machines, r.Where...), e.Exposed+r.Exposed
+		}
+		e.at(machines)
+		if len(list) == 1 {
+			where := Visible(first.DetectionID, 100)
+			if first.Package != "" {
+				where += " in " + Visible(first.Package, 100)
+			}
+			e.Title, e.Detail = AttackChangeWords(first.AttackChange, where)
+			e.Path, e.about = "/cve/"+url.PathEscape(first.DetectionID), On{OnCVE, first.DetectionID}
+			out = append(out, e)
+			continue
+		}
+		n := Plural(len(list), "flaw", "flaws") + " that you have"
+		e.Path, e.Detail = "/findings?state=open&attacks="+string(first.After.Answer), fmt.Sprintf("Content %d", first.ContentVersion)
+		switch {
+		case first.Kind == AttackRansomware && !first.Better():
+			e.Title, e.Path = "Ransomware uses "+n+" now", "/findings?state=open&ransomware=true"
+		case first.Kind == AttackRansomware:
+			e.Title = "Ransomware use of " + n + " is no longer stated"
+		case first.Kind == AttackListed && !first.Better():
+			e.Title = "CISA lists " + n + " now, which were known to be used"
+		case first.Kind == AttackListed:
+			e.Title = "CISA no longer lists " + n
+		case first.After.Used():
+			e.Title = "Attackers use " + n
+		case first.After.Answer == AttackCodePublic && !first.Better():
+			e.Title = "Exploit code is public for " + n
+		case first.After.Answer == AttackCodePublic:
+			e.Title = "No source says any more that attackers use " + n
+		case first.After.Answer == AttackNoReport:
+			e.Title = "The sources name no code and no attacks for " + n + " any more"
+		default:
+			e.Title = "Whether attackers use " + n + " is not known any more"
+		}
+		out = append(out, e)
+	}
+	return out
 }
 
 // refs are the machines of the entry, each once, for a sentence.

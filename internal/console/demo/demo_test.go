@@ -48,7 +48,7 @@ func TestEveryMethodIsThere(t *testing.T) {
 	// Only the engine calls these.
 	left := []string{"HostKeys.Verify", "Credentials.Use", "Exceptions.Sweep"}
 	// The real services on a store in memory. TestDesk calls their methods.
-	real := []string{"Appearances", "Teams", "Tasks", "Comments", "Inbox", "Requests", "Groups", "Activity", "Start", "Walls", "OwnReports"}
+	real := []string{"Appearances", "Teams", "Tasks", "Comments", "Inbox", "Requests", "Groups", "Activity", "Start", "Walls", "OwnReports", "Attacks"}
 	for i := range services.NumField() {
 		name := services.Type().Field(i).Name
 		if slices.Contains(real, name) {

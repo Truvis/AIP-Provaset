@@ -47,6 +47,15 @@ func (s *Server) settingRoutes() []Route {
 		{Method: get, Pattern: "/settings/audit", Access: auditor, Handler: s.auditList},
 		{Method: get, Pattern: "/settings/audit/export", Access: auditor, Handler: s.auditExport},
 
+		// The lists about attacks, their age, and the switch for the links to threat
+		// reports. What the lists changed here has a page of its own.
+		{Method: get, Pattern: "/settings/attacks", Access: viewer, Coming: true},
+		{Method: post, Pattern: "/settings/attacks", Access: admin, Coming: true},
+		{Method: get, Pattern: "/attacks/changes", Access: viewer, Coming: true}, // ?cve=
+
+		{Method: get, Pattern: "/settings/log", Access: admin, Coming: true},
+		{Method: post, Pattern: "/settings/log", Access: admin, Coming: true},
+
 		{Method: get, Pattern: "/settings/about", Access: admin, Handler: s.about},
 
 		{Method: get, Pattern: "/settings/appearance", Access: admin, Handler: s.organisationLook},

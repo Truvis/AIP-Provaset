@@ -154,9 +154,10 @@ INTEL_WORK ?= work/intel
 content-intel:
 	$(PROVAFORGE) intel --content content --work "$(INTEL_WORK)" $(INTEL_ARGS)
 
-## lint-intel: check the links to threat reports and the decisions about them (no network)
+## lint-intel: check the links to threat reports, the decisions about them and our own claims about attacks (no network)
 lint-intel:
 	$(PROVAFORGE) intel --check --content content
+	$(PROVAFORGE) attacks check --content content
 
 ## lint-taxonomy: check ids, places and words of the detections against content/taxonomy.yaml
 lint-taxonomy:

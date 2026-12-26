@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"provaset/internal/console/core"
+	"provaset/internal/console/runlog"
 	"provaset/internal/content"
 	"provaset/internal/eval"
 	"provaset/internal/model"
@@ -62,9 +63,16 @@ type Content struct {
 
 	open openCounts
 
+	// noThreatReports is set when an admin does not want the links of
+	// docs/INTEL.md. marking is held while the answers about attacks are written.
+	noThreatReports atomic.Bool
+	marking         sync.Mutex
+
 	mu   sync.Mutex
 	last pullRecord
 	next time.Time
+
+	older olderSet
 }
 
 var (
@@ -94,7 +102,7 @@ func NewContent(opts ContentOptions) *Content {
 	if c.opts.pull == nil {
 		c.opts.pull = func(ctx context.Context) (*content.Set, error) {
 			return content.Pull(ctx, content.PullOptions{Source: opts.Source, TrustDir: opts.TrustDir, StateDir: opts.StateDir,
-				Validate: scan.Validate, SelfTest: eval.RunTests, Checks: scan.Checks(), MaxContentAge: opts.MaxAge, Now: c.now})
+				Validate: scan.Validate, SelfTest: eval.RunTests, Checks: scan.Checks(), MaxContentAge: opts.MaxAge, Now: c.now, Keep: c.wanted(ctx)})
 		}
 	}
 	if c.opts.catalogue == nil {
@@ -283,6 +291,8 @@ func (c *Content) Run(ctx context.Context) error {
 			if err := c.tellStale(ctx); err != nil && ctx.Err() == nil {
 				c.log.Error("the notice about stale content could not be written", "error", err)
 			}
+			// What the lists do not say means nothing any more once they are old.
+			c.keepAttacks(ctx)
 		}
 	}
 }
@@ -315,6 +325,9 @@ func (c *Content) load(ctx context.Context) {
 	if err != nil && ctx.Err() == nil {
 		c.log.Warn("the time of the last content pull is not known", "error", err)
 	}
+	if err := c.readAttackSettings(ctx); err != nil && ctx.Err() == nil {
+		c.log.Error("the settings of the data about attacks could not be read", "error", err)
+	}
 	set, err := c.opts.load()
 	switch {
 	case err == nil:
@@ -323,6 +336,7 @@ func (c *Content) load(ctx context.Context) {
 		if err := c.record(ctx, nil, a, core.System("content")); err != nil && ctx.Err() == nil {
 			c.log.Error("the content version could not be recorded", "error", err)
 		}
+		c.keepAttacks(ctx)
 	case !errors.Is(err, content.ErrNoContent):
 		c.log.Error("the stored content cannot be used", "error", err)
 	}
@@ -344,10 +358,13 @@ func (c *Content) pullOnce(ctx context.Context, p core.Principal) error {
 	}
 	defer c.pulling.Unlock()
 	before := c.active.Load()
+	log := runlog.New(core.RunLog{Kind: core.LogContent, Name: "content", Engine: scan.Version(), StartedAt: c.now(), Level: core.LogNormal})
+	begin := time.Now()
 	set, err := c.opts.pull(ctx)
 	if ctx.Err() != nil {
 		return ctx.Err() // nobody waits any more, and nothing is known
 	}
+	defer func() { c.saveLog(ctx, log, begin, before, set, err) }()
 	if err != nil {
 		if before == nil && set != nil {
 			// The new set verified and could not be stored. This is the one
@@ -422,7 +439,9 @@ func (c *Content) finish(ctx context.Context, p core.Principal, last pullRecord,
 		return tx.AddAudit(ctx, e)
 	})
 	if err == nil && after != nil && after != before {
-		err = c.record(ctx, before, after, p)
+		if err = c.record(ctx, before, after, p); err == nil {
+			c.keepAttacks(ctx)
+		}
 	}
 	if err == nil {
 		err = c.tellStale(ctx)

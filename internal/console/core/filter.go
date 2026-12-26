@@ -21,8 +21,8 @@ import (
 // work, detection, fix, fix_kind, exception, q, kev, reviewed, not_checked,
 // overdue, due_before, seen_since, opened_since, closed_since, origin,
 // internet, checked, no_due, platform, resolution, due_met, unit, with_tag,
-// system, product, importance, due, opened_in, closed_in, task, and in days
-// due_within, opened_within, opened_before, closed_within. Lists repeat the
+// system, product, importance, due, opened_in, closed_in, task, attacks,
+// ransomware, own_report, and in days due_within, opened_within, opened_before, closed_within. Lists repeat the
 // name. "owner=" selects findings without an owner. Times are days or
 // RFC 3339.
 
@@ -49,6 +49,7 @@ func EncodeFindingFilter(f FindingFilter) url.Values {
 	addAll(q, "product", f.Products)
 	addAll(q, "importance", f.Importances)
 	addAll(q, "due", f.Due)
+	addAll(q, "attacks", f.Attacks)
 	addAll(q, "opened_in", f.OpenedIn)
 	addAll(q, "closed_in", f.ClosedIn)
 	for name, v := range map[string]string{"task": f.TaskID, "detection": f.DetectionID, "fix": f.FixKey, "q": f.Query, "origin": string(f.Origin), "internet": string(f.Internet)} {
@@ -56,7 +57,7 @@ func EncodeFindingFilter(f FindingFilter) url.Values {
 			q.Set(name, v)
 		}
 	}
-	for name, v := range map[string]*bool{"kev": f.KEV, "reviewed": f.Reviewed, "not_checked": f.NotChecked, "checked": f.Checked, "due_met": f.DueMet} {
+	for name, v := range map[string]*bool{"kev": f.KEV, "reviewed": f.Reviewed, "not_checked": f.NotChecked, "checked": f.Checked, "due_met": f.DueMet, "ransomware": f.Ransomware, "own_report": f.OwnReport} {
 		if v != nil {
 			q.Set(name, strconv.FormatBool(*v))
 		}
@@ -102,6 +103,7 @@ func ParseFindingFilter(q url.Values, ignore ...string) (FindingFilter, error) {
 	list(&p, "product", &f.Products, nil)
 	list(&p, "importance", &f.Importances, Importances())
 	list(&p, "due", &f.Due, DueSpans())
+	list(&p, "attacks", &f.Attacks, model.Attacks())
 	for name, dest := range map[string]*[]string{"opened_in": &f.OpenedIn, "closed_in": &f.ClosedIn} {
 		list(&p, name, dest, nil)
 		for _, id := range *dest {
@@ -128,6 +130,8 @@ func ParseFindingFilter(q url.Values, ignore ...string) (FindingFilter, error) {
 	p.flag("not_checked", &f.NotChecked)
 	p.flag("checked", &f.Checked)
 	p.flag("due_met", &f.DueMet)
+	p.flag("ransomware", &f.Ransomware)
+	p.flag("own_report", &f.OwnReport)
 	one(&p, "origin", &f.Origin, []Origin{OriginDetection, OriginFeed})
 	one(&p, "internet", &f.Internet, Reaches())
 	var overdue, noDue *bool
@@ -312,7 +316,7 @@ func ParseExceptionFilter(q url.Values, ignore ...string) (ExceptionFilter, erro
 func EncodeDetectionFilter(f DetectionFilter) url.Values {
 	q := url.Values{}
 	for name, v := range map[string]string{"q": f.Query, "severity": string(f.Severity), "tier": string(f.Tier), "platform": f.Platform, "origin": string(f.Origin),
-		"group": f.Group, "product": f.Product, "type": f.Type, "tag": f.Tag} {
+		"group": f.Group, "product": f.Product, "type": f.Type, "tag": f.Tag, "attacks": string(f.Attacks)} {
 		if v != "" {
 			q.Set(name, v)
 		}
@@ -338,6 +342,7 @@ func ParseDetectionFilter(q url.Values, ignore ...string) (DetectionFilter, erro
 	one(&p, "severity", &f.Severity, model.Levels())
 	one(&p, "tier", &f.Tier, []model.Tier{model.TierT1, model.TierT2, model.TierT3})
 	one(&p, "origin", &f.Origin, []Origin{OriginDetection, OriginFeed})
+	one(&p, "attacks", &f.Attacks, model.Attacks())
 	p.flag("kev", &f.KEV)
 	p.flag("reviewed", &f.Reviewed)
 	p.flag("probe", &f.Probe)

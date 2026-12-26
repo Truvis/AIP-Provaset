@@ -356,7 +356,7 @@ func (c *collector) nginxBuildInfo(ctx context.Context) (*nginxBuild, string, er
 		}
 		out := string(res.Stderr) + "\n" + string(res.Stdout)
 		if res.ExitCode != 0 {
-			return nil, bin, fmt.Errorf("exit code %d: %s", res.ExitCode, firstLine(res.Stderr))
+			return nil, bin, fmt.Errorf("exit code %d: %s", res.ExitCode, output(res.Stderr))
 		}
 		return parseNginxBuild(out), bin, nil
 	}

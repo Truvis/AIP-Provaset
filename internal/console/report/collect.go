@@ -49,6 +49,8 @@ type contentState struct {
 	status core.ContentStatus
 	rows   []core.DetectionRow
 	detail func(id string) *model.Detection
+	// attacks is nil when no content is loaded.
+	attacks core.AttackContent
 }
 
 // collector reads the data of one report from one snapshot of the store.
@@ -226,6 +228,8 @@ func (c *collector) collect() (doc *frozen.Document, err error) {
 		err = c.coverage()
 	case core.ReportCustom:
 		err = c.custom()
+	case core.ReportBrief:
+		err = c.brief()
 	}
 	return c.doc, err
 }
@@ -559,6 +563,10 @@ func (c *collector) openFilter() core.FindingFilter {
 	}
 	if c.report.Owner != "" {
 		f.Owners = []string{c.report.Owner}
+	}
+	if c.def.Type == core.ReportBrief && c.content.attacks != nil {
+		flaw, _ := c.content.attacks.Flaw(c.def.CVE)
+		f.Detections = flaw.Detections
 	}
 	return f
 }

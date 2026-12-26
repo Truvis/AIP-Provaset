@@ -112,6 +112,9 @@ type Scan struct {
 	FinishedAt time.Time `json:"finished_at,omitzero"`
 	// EndedBy is who cancelled the scan.
 	EndedBy Actor `json:"ended_by,omitzero"`
+	// LogLevel is what somebody has chosen for the log of this scan, "" for the usual
+	// level.
+	LogLevel LogLevel `json:"log_level,omitempty"`
 	// HasReport is false before the end and after the report was removed.
 	HasReport bool `json:"has_report"`
 }
@@ -175,6 +178,28 @@ type ScanTarget struct {
 	StartedAt  time.Time  `json:"started_at,omitzero"`
 	FinishedAt time.Time  `json:"finished_at,omitzero"`
 }
+
+// ScanTimes is how long the machines of a scan took.
+type ScanTimes struct {
+	// Machines have ended, good or bad. Median and Longest are in milliseconds,
+	// 0 while none has.
+	Machines int   `json:"machines"`
+	Median   int64 `json:"median_ms"`
+	Longest  int64 `json:"longest_ms"`
+	// Slowest are the machines that took longest, at most MaxSlowest.
+	Slowest []SlowMachine `json:"slowest"`
+}
+
+// SlowMachine is a machine with the time that it took.
+type SlowMachine struct {
+	Machine   MachineRef  `json:"machine"`
+	Took      int64       `json:"took_ms"`
+	State     TargetState `json:"state"`
+	ErrorKind ErrorKind   `json:"error_kind,omitempty"`
+}
+
+// MaxSlowest is how many machines ScanTimes names.
+const MaxSlowest = 5
 
 // NewFindings is what a scan found on a machine that was not there or not
 // exposed before, without what an exception covers. It is kept until the
@@ -342,7 +367,9 @@ type NewScan struct {
 	NotCheckedBy string
 	Tags         []string
 	Strict       bool
-	Trigger      ScanTrigger
+	// LogLevel is "" for the usual level, or LogEverything.
+	LogLevel LogLevel
+	Trigger  ScanTrigger
 	// ScheduleID and StartBefore are set by the scheduler only.
 	ScheduleID  string
 	StartBefore time.Time
@@ -391,6 +418,8 @@ type Scans interface {
 	// Targets lists the machines of a scan in scan order. No states means all.
 	Targets(ctx context.Context, p Principal, id string, states []TargetState, page Page) (List[ScanTarget], error)
 	Progress(ctx context.Context, p Principal, id string) (ScanProgress, error)
+	// Times says how long the machines of a scan took.
+	Times(ctx context.Context, p Principal, id string) (ScanTimes, error)
 	// Changes says what the scan changed: the numbers of findings by the kind
 	// of the change, and the changes themselves, the oldest first. No kinds
 	// means all.
@@ -431,6 +460,7 @@ type ScanReader interface {
 	// ScanTargets lists the machines of a scan in scan order. No states means
 	// all.
 	ScanTargets(ctx context.Context, scanID string, states []TargetState, page Page) (List[ScanTarget], error)
+	ScanTimes(ctx context.Context, scanID string) (ScanTimes, error)
 	// CountScanTargets counts the machines of a scan by state.
 	CountScanTargets(ctx context.Context, scanID string) (map[TargetState]int, error)
 	// ScanMarks returns ScanTarget.Mark of every machine, in scan order.

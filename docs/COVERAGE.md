@@ -31,6 +31,8 @@ The producing side is built too: `provaforge bundle` and the options of `provafo
 
 **Group by update.** Findings from rows carry source package, installed version and fixed version, so that the table output, the reports and the console can group them. `provaset scan --format table` shows one line per update by default and all CVEs with `--all`.
 
+Beside the rows, `provaforge bundle` makes the lists about attacks (`docs/SPEC.md` 7.4) from four more feeds. On 26 December 2026: 1,867 entries of CISA, 41,162 assessments and 3,595 references with the tag `exploit` for the 79,464 flaws that the version data names, 545 techniques of ATT&CK 20.2 and the mapping for 419 flaws. Packed they have about 600 KB.
+
 ## 2. Defects of section A6
 
 Fix what is still open after the review fixes, each with a test that uses the real case named there: signed Debian kernels are matched to `linux`; Debian `unimportant` and `not-affected` entries never become findings; all affected packages of a CVE are decided; missing rows of a complete feed are not listed; Red Hat module streams get a `module` in the row and are compared only with packages of that stream; minor release rows; the lowered version of the boundary test really sorts below; the licence note for Alpine.

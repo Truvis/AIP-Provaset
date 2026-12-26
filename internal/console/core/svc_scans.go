@@ -67,6 +67,13 @@ func (s *ScanService) Targets(ctx context.Context, p Principal, id string, state
 	return list, s.phases(ctx, id, list.Items)
 }
 
+func (s *ScanService) Times(ctx context.Context, p Principal, id string) (ScanTimes, error) {
+	if _, err := s.Get(ctx, p, id); err != nil {
+		return ScanTimes{}, err
+	}
+	return query(ctx, s.store, func(ctx context.Context, r Reader) (ScanTimes, error) { return r.ScanTimes(ctx, id) })
+}
+
 // phases asks the engine what it is doing on the machines that run.
 func (s *ScanService) phases(ctx context.Context, id string, targets []ScanTarget) error {
 	if !slices.ContainsFunc(targets, func(t ScanTarget) bool { return t.State == TargetRunning }) {
@@ -179,6 +186,9 @@ func QueueScan(ctx context.Context, tx Tx, p Principal, now time.Time, in NewSca
 	default:
 		return Scan{}, Invalidf("kind", "The kind is scan or access.")
 	}
+	if in.LogLevel != "" && !slices.Contains(LogLevels(), in.LogLevel) {
+		return Scan{}, Invalidf("log_level", "The level of the log is steps, normal or everything.")
+	}
 	if in.Trigger == "" {
 		in.Trigger = TriggerManual
 		if p.Kind == KindToken {
@@ -218,7 +228,7 @@ func QueueScan(ctx context.Context, tx Tx, p Principal, now time.Time, in NewSca
 	if len(machines) == 0 {
 		return Scan{}, Conflictf("There is no machine to scan. No machine that is switched on was named or has one of the tags.")
 	}
-	scan := Scan{ID: NewID(), Kind: in.Kind, Trigger: in.Trigger, RequestedBy: p.Actor(), ScheduleID: in.ScheduleID, State: ScanQueued, Strict: in.Strict,
+	scan := Scan{ID: NewID(), Kind: in.Kind, Trigger: in.Trigger, RequestedBy: p.Actor(), ScheduleID: in.ScheduleID, State: ScanQueued, Strict: in.Strict, LogLevel: in.LogLevel,
 		Scope: ScopeOf(in, machines), Machines: len(machines), StartBefore: in.StartBefore, CreatedAt: now}
 	targets := make([]ScanTarget, len(machines))
 	for i, m := range machines {
@@ -242,6 +252,9 @@ func QueueScan(ctx context.Context, tx Tx, p Principal, now time.Time, in NewSca
 	}
 	if in.All {
 		entry.Details["all"] = "true"
+	}
+	if in.LogLevel != "" {
+		entry.Details["log"] = string(in.LogLevel)
 	}
 	if len(in.Tags) > 0 {
 		entry.Details["tags"] = strings.Join(in.Tags, ", ")

@@ -8,7 +8,7 @@ It does five things and exits non-zero if any of them fails:
   2. Validates the example documents in docs/SPEC.md (sections 3, 4, 6, 7).
   3. Validates schema/testdata/valid/*.json and expects every file under
      schema/testdata/invalid/ to be rejected. The schema is chosen by the
-     file name prefix (detection., facts., index., report., intel.).
+     file name prefix (detection., facts., index., report., intel., attacks.).
   4. Runs schema/testdata/cases.json: small documents checked against one
      definition each, with the expected outcome.
   5. Validates every line of the bundle example in schema/testdata/bundles and
@@ -29,7 +29,7 @@ from referencing import Registry, Resource
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
 BASE = "https://provaset.example/schema/"
-NAMES = ["detection", "index", "facts", "report", "bundle", "catalogue", "intel"]
+NAMES = ["detection", "index", "facts", "report", "bundle", "catalogue", "intel", "attacks"]
 # The SPEC examples use two placeholders that cannot satisfy a pattern:
 # "<hex>" where a digest goes and "..." where a mitigation evidence URL goes.
 # They are replaced before validation. Nothing else is changed.

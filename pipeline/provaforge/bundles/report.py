@@ -27,7 +27,7 @@ from typing import Any
 from .. import versions
 from ..feeds import split_kind
 from ..util import sha256_hex
-from . import files
+from . import attacks, files
 from .model import FIXED, NOT_AFFECTED, RANGE, SUBSCRIPTION, UNDETERMINED, UNFIXED, ReleaseRows, Statement
 
 MAX_MOVE = 0.10
@@ -38,6 +38,7 @@ MAX_MOVE = 0.10
 MAX_SUSPICIOUS = 0.01
 FEW_SUSPICIOUS = 20
 DRAWN = 50
+MAX_NAMED = 200  # of what a list about attacks says less than before
 
 ADDED, REMOVED, LOWERED, RAISED, GOT_FIX, REOPENED, DECIDED, SAME_ANSWER = (
     "added", "removed", "lowered", "raised", "got a fix", "reopened", "decided", "now in the major release",
@@ -289,12 +290,22 @@ def make(manifest: dict[str, Any], directory: Path, previous: Path | None) -> tu
     churn["meta"] += titles.changed + len(titles.removed)
     churn[files.SIGNALS_PATH] += len(exploited.removed) + len(exploited.no_ransomware)
 
+    # The lists about attacks: what says less than before could hide that a flaw is used.
+    less: dict[str, list[str]] = {}
+    now_listed, then_listed = ({e["path"]: e for e in listed if e["kind"] == attacks.KIND} for listed in (entries, in_use))
+    for path in sorted(now_listed.keys() & then_listed.keys()):
+        if previous and now_listed[path]["sha256"] != then_listed[path]["sha256"]:
+            less[path] = attacks.weaker(now_listed[path]["feed"], attacks.read(previous, then_listed[path]), attacks.read(directory, now_listed[path]))
+            churn[path] += len(less[path])
+
     for listed, size in ((in_use, old_size), (entries, new_size)):
         for entry in listed:
             if entry["kind"] != "rows":
                 size[group_of(entry["path"])] += entry["records"]
     suspicious += _suspicious("meta", len(titles.faded), old_size["meta"], "less severe than before", accept)
     suspicious += _suspicious(files.SIGNALS_PATH, churn[files.SIGNALS_PATH], old_size[files.SIGNALS_PATH], "no longer listed as exploited, or no longer as used by ransomware", accept)
+    for path, what in sorted(less.items()):
+        suspicious += _suspicious(path, len(what), old_size[path], "say less about attacks than before", accept)
     moves = _gate(old_size, new_size, churn, accept, first=not in_use) + suspicious
     stops = [f"{group}: {what}" for group, what, accepted in moves if not accepted]
 
@@ -398,6 +409,20 @@ def make(manifest: dict[str, Any], directory: Path, previous: Path | None) -> tu
     lines += ["", "## Known exploited CVEs", ""]
     for what, cves in (("No longer in the catalogue", exploited.removed), ("No longer marked as used by ransomware", exploited.no_ransomware)):
         lines.append(f"- {what}: " + (", ".join(f"CVE-{c}" for c in cves) or "none"))
+
+    lines += ["", "## Lists about attacks", ""]
+    if not now_listed:
+        lines.append("None in this batch.")
+    elif in_use:
+        lines.append("What says less than before. Everything else was added or changed without a loss.")
+        lines.append("")
+        if not any(less.values()):
+            lines.append("None.")
+    for path, what in sorted(less.items()):
+        for one in what[:MAX_NAMED]:
+            lines.append(f"- `{path}` {_cell(one)}")
+        if len(what) > MAX_NAMED:
+            lines.append(f"- `{path}` and {len(what) - MAX_NAMED} more")
 
     lines += ["", f"## {len(drawn)} rows drawn by lot", "", "Open each page and compare. The digests of the files below are the seed of the draw, so it can be repeated.", ""]
     lines += ["| File | Package | CVE | The row says | Source page |", "| --- | --- | --- | --- | --- |"]

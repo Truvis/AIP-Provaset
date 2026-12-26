@@ -100,6 +100,13 @@ func (s dashboard) Overview(ctx context.Context, p core.Principal) (core.Overvie
 	return out, nil
 }
 
+func (s dashboard) About(_ context.Context, p core.Principal) (core.ConsoleAbout, error) {
+	if err := p.Require(core.RoleOperator); err != nil {
+		return core.ConsoleAbout{}, err
+	}
+	return core.ConsoleAbout{Version: product + " 2.0", StartedAt: at(2026, 12, 21, 4, 2), Database: 412 << 20, DiskKnown: true, DiskFree: 31 << 30, DiskSize: 80 << 30, BackupAt: at(2026, 12, 25, 2, 30), BackupSize: 398 << 20}, nil
+}
+
 func (s dashboard) State(ctx context.Context, p core.Principal) (core.DataState, error) {
 	w, done := s.open(ctx)
 	defer done()

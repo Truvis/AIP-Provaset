@@ -74,6 +74,9 @@ type File struct {
 	meta         map[ID]Meta
 	kev          map[ID]KEV
 	threats      map[ID][]model.ThreatReport
+	publisher    string // of links to threat reports
+	attacks      *attackFile
+	notes        map[ID]*note
 }
 
 // packageLine is what one feed says about one package, or about the package
@@ -154,7 +157,7 @@ func Parse(entry model.Bundle, raw []byte) (*File, error) {
 			return nil, err
 		}
 		return f, nil
-	case model.BundleRows, model.BundleMeta:
+	case model.BundleRows, model.BundleMeta, model.BundleAttacks:
 	default:
 		return nil, fmt.Errorf("unknown kind %q", entry.Kind)
 	}
@@ -162,7 +165,11 @@ func Parse(entry model.Bundle, raw []byte) (*File, error) {
 		return nil, errors.New("the last line does not end with a line feed")
 	}
 	head, rest, _ := bytes.Cut(raw, []byte{'\n'})
-	if err := f.parseHeader(head); err != nil {
+	parseHeader := f.parseHeader
+	if entry.Kind == model.BundleAttacks {
+		parseHeader = f.parseAttackHeader
+	}
+	if err := parseHeader(head); err != nil {
 		return nil, fmt.Errorf("header: %w", err)
 	}
 	lines := bytes.Count(rest, []byte{'\n'})
@@ -170,15 +177,18 @@ func Parse(entry model.Bundle, raw []byte) (*File, error) {
 		return nil, fmt.Errorf("the file has %d lines after the header, the index says %d", lines, entry.Records)
 	}
 	var err error
-	if entry.Kind == model.BundleRows {
+	switch entry.Kind {
+	case model.BundleRows:
 		err = f.parseRows(rest)
-	} else {
+	case model.BundleAttacks:
+		err = f.parseAttacks(rest)
+	default:
 		err = f.parseMeta(rest)
 	}
 	if err != nil {
 		return nil, err
 	}
-	if len(f.packages) == 0 && len(f.meta) == 0 {
+	if len(f.packages) == 0 && len(f.meta) == 0 && f.attacks.empty() {
 		return nil, fmt.Errorf("no line is usable, the first problem: %s", f.firstProblem())
 	}
 	return f, nil

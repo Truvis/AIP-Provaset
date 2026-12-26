@@ -39,6 +39,7 @@ schema/                    JSON Schemas: detection, index, bundle, intel, facts,
 content/detections/        one JSON file per detection, named <ID>.json
 content/rows/, meta/, signals.json.gz   bundles of feed data (section 7.1)
 content/intel/tti.json     links to threat reports that prove an exploitation (section 7.3)
+content/intel/provaset.json, content/claims/   our own claims about attacks and their sources (section 7.4)
 content/intel/tti-review.yaml   what people decided about such links
 content/index.json         signed index; content/index.json.sig detached signature
 content/keys/              public keys only
@@ -381,7 +382,8 @@ A bundle is a file of facts from one public feed, made by code and without a mod
 | `rows` | `rows/<distro>-<release>.jsonl.gz` | which versions of which packages of one release have which CVE. One file per release, from one feed |
 | `meta` | `meta/<year>.jsonl.gz` | title, severity and references per CVE of one CVE year |
 | `signals` | `signals.json.gz` | the CISA KEV catalogue: date added, due date, ransomware flag |
-| `intel` | `intel/<feed>.json` | links to threat reports, not packed. Section 7.3 |
+| `intel` | `intel/<feed>.json` | links to threat reports, and our own claims about attacks, not packed. Sections 7.3 and 7.4 |
+| `attacks` | `attacks/<feed>.jsonl.gz` | what one public list says about attacks. Section 7.4 |
 
 **Index entry** (`$defs/bundle` in `schema/index.schema.json`):
 
@@ -483,6 +485,34 @@ The path follows from `feed`. The file is **not packed**, so that the bytes a pe
 5. The links are in ascending order of id and report, and none stands twice.
 6. An id in `withdrawn` has no link either. `revoked` takes back our own check alone, and the link stays, as the rows of the feeds do.
 
+### 7.4 What is known about attacks
+
+One file for each list, so that one list can be taken out without the others. `docs/research/intel.md` sections 2 to 4 decide what may be said. The answer about a CVE is not in a file: the engine makes it from all of them (`rows.Data.Attack`), because it depends on how old they are.
+
+| File | From | A line |
+| --- | --- | --- |
+| `attacks/cisa-kev.jsonl.gz` | The catalogue of CISA | `{"id":"2023-4911","name":"...","added":"2023-11-21","due":"2023-12-12","ransomware":false,"triage":false,"about":"...","asked":"..."}` |
+| `attacks/cisa-ssvc.jsonl.gz` | The assessment of CISA (Vulnrichment) | `{"id":"2024-6387","exploitation":"poc","automatable":false,"impact":"total","on":"2024-07-02"}` |
+| `attacks/cve-records.jsonl.gz` | The CVE records in Vulnrichment | `{"id":"2025-26465","published":"2025-02-18","exploit":[{"at":"seclists.org","by":"cisa"}]}` |
+| `attacks/mitre-attack.jsonl.gz` | ATT&CK for enterprises | `{"id":"T1068","name":"...","platforms":["Linux"],"logs":[...]}` |
+| `attacks/ctid-kev.jsonl.gz` | The mapping of the Center for Threat-Informed Defense | `{"id":"2023-46604","techniques":[{"id":"T1190","role":"way_in"}]}` |
+| `intel/provaset.json` | `content/claims/`, our own claims | statements, who looked and saw nothing, techniques, hints for logs and names, each with address, day, exact words and who has read it |
+
+The first line of a packed file is its header: `kind`, `schema_version` 1.0, `feed`, `feed_time`, `url`, `licence`, `read_on`, and where the licence asks for it `notice`, with `version` for data that has one. `read_on` is the day on which somebody asked the source, also when the source had nothing new. `schema/attacks.schema.json` and `schema/intel.schema.json` describe both. Ids are in ascending order, and none stands twice.
+
+**The four answers.** `exploited`: at least one statement says that the flaw is used. `exploit_public`: no such statement, and CISA says that a proof of concept is public or the CVE record has a reference with the tag `exploit`. `none_stated`: both lists of CISA are there, were read in the last 14 days, and say neither. `not_looked`: one of the two is missing or older, or nothing in the content names the flaw, so no list was asked for it. There is no fifth: nothing says "not exploited". A statement stays true when it gets old. Silence does not.
+
+**Rules.**
+
+1. The two CISA files say the same as `signals.json.gz` about what is listed. `kev` of a finding stays the entry of CISA alone (section 5.1).
+2. Exploit code is never linked. The name of the site and who says so is all that is shipped.
+3. A list never brings the name of an attacker. `provaforge` leaves out a text of CISA or ATT&CK that holds a name which ATT&CK gives to a group or a campaign, and the comments of the mapping. A name comes from a claim whose source a person has read.
+4. In `provaset.json` a statement about attacks and a name need `reviewed_by`. A technique and a hint do not: they are shipped as a proposal, and every place that shows them says that no person has read them.
+5. An id in `withdrawn` takes along everything that is said about it here.
+6. A packed file that is damaged is left out with a reason. The last good one stays in use, as with the other bundles.
+
+An index with such a file has schema version 1.3 and needs engine 0.4.0, as with section 7.3.
+
 ## 8. Scanner CLI
 
 ```
@@ -573,6 +603,8 @@ Gate for bundles, enforced by `release`. `python -m provaforge.signing` checks t
 Model calls go through one interface with three backends: `anthropic` (the official Python SDK), `replay` (recorded responses, used by tests) and `record`. No API key is needed to run the test suite.
 
 `catalogue` stands beside these stages. It checks ids, places and labels of all detections against `content/taxonomy.yaml` and `content/withdrawn.yaml` (`--check`), and builds `catalogue.json` with a detached signature like that of the index, and a readable `coverage.md`. The same content gives the same bytes. With `--index` the catalogue holds exactly the detections of one signed index and names its sha256. `threat_reports` lists the CVEs that a threat report proves to be exploited, with the checks that answer for them, and whether the feeds know them. `schema/catalogue.schema.json` and `docs/CONTENT_LAYOUT.md` section 6 are the contract. No scanner reads it.
+
+The lists of section 7.4 are made by `bundle` with the feeds `kev`, `vulnrichment`, `attack` and `ctid`. The archive of Vulnrichment has 445 MB: it is read as a stream, only the CVEs that version data or a detection names are kept, and the archive is deleted. `report.md` has a section "Lists about attacks" with every entry that says less than before, and the release stops there until a person has read it. `provaforge attacks prove` opens the pages that `content/claims/` names and compares the exact words, `notes` writes `content/intel/provaset.json`, and `check` compares the two without a network. `docs/INTEL.md` section 6 has the way of a claim.
 
 ## 10. Quality bar
 

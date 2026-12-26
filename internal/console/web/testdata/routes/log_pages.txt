@@ -1,4 +1,7 @@
 GET    /logs                                         viewer
+GET    /logs/{id}                                    viewer
 GET    /scans/{id}/machines/{n}/log                  viewer
+GET    /scans/{id}/machines/{n}/facts                operator
 GET    /scans/{id}/machines/{n}/bundle               operator
 GET    /machines/{id}/why                            viewer
+POST   /machines/{id}/log-level                      operator

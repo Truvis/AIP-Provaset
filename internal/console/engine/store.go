@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"provaset/internal/console/core"
+	"provaset/internal/console/runlog"
 	"provaset/internal/model"
 	"provaset/internal/scan"
 	"provaset/internal/vercmp"
@@ -70,8 +71,12 @@ func (e *Engine) apply(ctx context.Context, tx core.Tx, r *run, s core.Scan, t c
 		t.State = core.TargetCancelled
 		if gone {
 			t.Error = "The machine was deleted during the scan."
+			return true, tx.UpdateScanTarget(ctx, t) // and its log goes with it
 		}
-		return true, tx.UpdateScanTarget(ctx, t)
+		if err := tx.UpdateScanTarget(ctx, t); err != nil {
+			return true, err
+		}
+		return true, saveLog(ctx, tx, out, runlog.End{Result: core.LogCancelled}, nil)
 	}
 
 	t.State, t.Error, t.ErrorKind = core.TargetCompleted, "", ""
@@ -138,7 +143,77 @@ func (e *Engine) apply(ctx context.Context, tx core.Tx, r *run, s core.Scan, t c
 	if err := tx.UpdateScanTarget(ctx, t); err != nil {
 		return false, err
 	}
-	return false, tx.UpdateScan(ctx, s)
+	if err := tx.UpdateScan(ctx, s); err != nil {
+		return false, err
+	}
+	end := runlog.End{Lost: state.Lost, Until: state.ReadUntil, Changes: verdictChanges(found)}
+	if t.State == core.TargetFailed {
+		end = runlog.End{Result: core.LogFailed, Cause: string(t.ErrorKind), Error: t.Error}
+	}
+	if out.access != nil {
+		end.Needed = []string{"os", "pkg"}
+		for _, x := range out.access.Sources {
+			end.Needed = append(end.Needed, x.Fact)
+		}
+	}
+	changed := len(end.Changes) - t.Opened - t.Closed
+	return false, saveLog(ctx, tx, out, end, &model.TraceEvent{Opened: t.Opened, Closed: t.Closed, Changed: max(changed, 0)})
+}
+
+// saveLog stores the log of a run in the transaction of its result, so that there is
+// no result without one. stored is the line about the storing, nil for a result that
+// does not count.
+func saveLog(ctx context.Context, tx core.Tx, out outcome, end runlog.End, stored *model.TraceEvent) error {
+	if out.log == nil {
+		return nil
+	}
+	if stored != nil {
+		stored.Stage, stored.Event, stored.Result, stored.MS = model.StageStore, model.TraceStored, model.TraceOK, time.Since(out.done).Milliseconds()
+		end.Stored = stored
+	}
+	return tx.SaveRunLog(ctx, out.log.Record(end))
+}
+
+// verdictChanges are the verdicts that a scan has changed on a machine. Those of
+// single detections come first, and then the worst.
+func verdictChanges(changes []core.FindingChange) []runlog.Change {
+	type change struct {
+		runlog.Change
+		rank int
+	}
+	var list []change
+	verdicts := model.Verdicts()
+	for _, c := range changes {
+		if len(c.Events) == 0 {
+			continue
+		}
+		f := c.Finding
+		x := change{Change: runlog.Change{ID: f.DetectionID, Was: core.LogNotFound, Now: string(f.Verdict)}, rank: slices.Index(verdicts, f.Verdict)}
+		if b := c.Events[0].Before; b != nil && b.State == core.FindingOpen {
+			x.Was = string(b.Verdict)
+		}
+		switch {
+		case f.State == core.FindingRetired:
+			x.Now = core.LogTakenBack
+		case f.State != core.FindingOpen && f.Resolution == core.ResolvedPackageGone:
+			x.Now = string(model.VerdictNotApplicable)
+		case f.State != core.FindingOpen:
+			x.Now = string(model.VerdictNotAffected)
+		}
+		if x.Was == x.Now {
+			continue // another version, or a note
+		}
+		if f.Origin == core.OriginFeed {
+			x.rank += len(verdicts)
+		}
+		list = append(list, x)
+	}
+	slices.SortStableFunc(list, func(a, b change) int { return cmp.Or(a.rank-b.rank, strings.Compare(a.ID, b.ID)) })
+	out := make([]runlog.Change, len(list))
+	for i, x := range list {
+		out[i] = x.Change
+	}
+	return out
 }
 
 // findings applies the results to the findings of the machine and returns what
@@ -158,13 +233,19 @@ func (e *Engine) findings(ctx context.Context, tx core.Tx, r *run, s *core.Scan,
 	} else if !errors.Is(err, core.ErrNotFound) {
 		return nil, err
 	}
+	marker := e.opts.Content.currentMarker(r.content)
 	result := core.MachineResult{State: core.TargetCompleted, Results: out.results, Report: &out.report, Files: r.content.filesOf(&out.report), Inventory: out.inventory}
 	changes := core.ApplyScan(m, current, result, core.ScanStamp{
 		ScanID: s.ID, At: now, ReadAt: t.StartedAt, ContentVersion: r.content.version, Strict: out.strict,
-		Content: r.content.entry, Compare: vercmp.Compare, Previous: previous, Policy: policy,
+		Content: r.content.entry, Compare: vercmp.Compare, Previous: previous, Policy: policy, Used: marker.used,
 	}, core.NewID)
 	if err := tx.SaveFindings(ctx, changes, self.Actor()); err != nil {
 		return nil, err
+	}
+	if states := marker.newStates(changes); len(states) > 0 {
+		if err := tx.AddAttackStates(ctx, states); err != nil {
+			return nil, err
+		}
 	}
 	if m.Kind != core.AccessWeb {
 		if err := tx.SaveInventory(ctx, m.ID, out.inventory); err != nil {

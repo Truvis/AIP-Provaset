@@ -230,6 +230,11 @@ func heldBy(doc *frozen.Document) map[string]string {
 		"updates":           core.Plural(len(doc.Updates), "update", "updates"),
 		"config_changes":    core.Plural(len(doc.Settings), "setting", "settings"),
 	}
+	if x := doc.Brief; x != nil {
+		out["cve_machines"] = core.Plural(len(x.Machines), "machine", "machines")
+		out["attacks"] = core.Plural(len(x.Attacks.Statements), "statement", "statements")
+		out["own_reports"] = core.Plural(len(x.Links), "link", "links")
+	}
 	if doc.Groups != nil {
 		out["by_group"] = core.Plural(len(doc.Groups.Rows), "row", "rows")
 	}

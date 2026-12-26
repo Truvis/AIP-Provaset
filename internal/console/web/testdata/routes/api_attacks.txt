@@ -1,0 +1,13 @@
+GET    /api/v1/cves/{id}                             viewer
+GET    /api/v1/cves/{id}/machines                    viewer
+GET    /api/v1/cves/{id}/machines/export             viewer
+GET    /api/v1/cves/{id}/attacks                     viewer
+GET    /api/v1/attacks                               viewer
+GET    /api/v1/attacks/changes                       viewer
+GET    /api/v1/attacks/settings                      viewer
+POST   /api/v1/attacks/settings                      admin
+GET    /api/v1/scans/{id}/times                      viewer
+POST   /api/v1/requests/access                       operator
+GET    /api/v1/about                                 operator
+GET    /cve/{id}/export                              viewer
+POST   /cve/{id}/brief                               operator

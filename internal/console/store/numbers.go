@@ -148,8 +148,10 @@ func (t *tx) openNumbers(ctx context.Context, f core.FindingFilter, by ...string
 		table = "open_by_machine_fix"
 	case need[byFix]:
 		table = "open_by_fix"
-	default:
+	case need[byMachine]:
 		table = "open_by_machine"
+	default: // the shortest one
+		table = "open_by_fix"
 	}
 	if table == "open_by_machine_fix" && f.FixKey != "" {
 		table += " INDEXED BY open_by_machine_fix_fix"

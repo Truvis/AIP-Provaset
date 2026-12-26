@@ -2,7 +2,7 @@
 
 The output directory gets
 
-    rows/<distro>-<release>.jsonl.gz, meta/<year>.jsonl.gz, signals.json.gz
+    rows/<distro>-<release>.jsonl.gz, meta/<year>.jsonl.gz, signals.json.gz, attacks/<list>.jsonl.gz
     manifest.json   the index entries of these files, and where the data came from
     report.md       the change report (report.py)
 
@@ -26,9 +26,9 @@ from typing import Any, Callable
 from .. import config, platforms, schemas, versions
 from ..feeds import alpine, debian, redhat_vex
 from ..util import PipelineError, info, loud_warning, parse_json, parse_rfc3339, pretty_json, rfc3339, sha256_hex, utc_now, warn
-from . import files, meta, readers, report
+from . import attacks, files, meta, readers, report
 from .download import Downloads, Stored
-from .model import NOT_AFFECTED, FeedData, FeedError, Notes, ReleaseRows
+from .model import NOT_AFFECTED, FeedData, FeedError, Notes, ReleaseRows, short_id
 
 MANIFEST = "manifest.json"
 REPORT = "report.md"
@@ -38,7 +38,10 @@ MANIFEST_FORMAT = 1
 CLOCK_SKEW = timedelta(hours=1)
 
 DEBIAN, UBUNTU, REDHAT, ALPINE, KEV = "debian", "ubuntu", "redhat", "alpine", "kev"
-FEEDS = (DEBIAN, UBUNTU, REDHAT, ALPINE, KEV)
+# Lists about attacks (attacks.py). They come after the rows: of the flaws in the
+# CVE records only those are kept that a row or a detection names.
+ATTACK, MAPPING, VULNRICHMENT = "attack", "ctid", "vulnrichment"
+FEEDS = (DEBIAN, UBUNTU, REDHAT, ALPINE, ATTACK, KEV, MAPPING, VULNRICHMENT)
 
 # What the header of a file says, per feed. "{id}" stands for the CVE id.
 HEADERS: dict[str, dict[str, str]] = {
@@ -46,6 +49,7 @@ HEADERS: dict[str, dict[str, str]] = {
     UBUNTU: {"feed": "ubuntu-osv", "url": "https://ubuntu.com/security/{id}", "licence": "CC-BY-SA-4.0, attribution: Canonical Ltd.", "ecosystem": versions.DEB},
     REDHAT: {"feed": redhat_vex.SOURCE_NAME, "url": "https://access.redhat.com/security/cve/{id}", "licence": redhat_vex.LICENCE, "ecosystem": versions.RPM},
     ALPINE: {"feed": alpine.SOURCE_NAME, "url": "https://security.alpinelinux.org/vuln/{id}", "licence": "CC-BY-SA-4.0, attribution: Alpine Linux", "ecosystem": versions.APK},
+    ATTACK: {"feed": attacks.ATTACK}, MAPPING: {"feed": attacks.MAPPING}, VULNRICHMENT: {"feed": attacks.SSVC},
     KEV: {"feed": "cisa-kev", "url": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog", "licence": "CC0-1.0"},
 }
 SUBSCRIPTIONS = {UBUNTU: "Ubuntu Pro"}
@@ -64,6 +68,7 @@ class FeedState:
     feed_time: str | None = None
     files: list[dict[str, Any]] = field(default_factory=list)
     left_out: list[dict[str, Any]] = field(default_factory=list)
+    also: list[str] = field(default_factory=list)  # other lists that are made from the same files
 
 
 @dataclass
@@ -99,6 +104,18 @@ def load_previous(content: Path) -> Previous | None:
     return Previous(Path(content), index, sha256_hex(raw))
 
 
+def own_flaws(content: Path) -> set[str]:
+    """The CVEs that our own detections answer for, without "CVE-"."""
+    out: set[str] = set()
+    for path in sorted((content / "detections").glob("*.json")):
+        try:
+            document = parse_json(path.read_bytes())
+            out.update(short for i in (document["id"], *document.get("aliases", [])) if (short := short_id(i)))
+        except (ValueError, KeyError, TypeError):
+            warn(f"bundle: {path} is no detection and is left out here")
+    return out
+
+
 class Builder:
     def __init__(
         self, staging: Path, downloads: Downloads, previous: Previous | None, *, releases: dict[str, tuple[str, ...]],
@@ -116,6 +133,8 @@ class Builder:
         self.entries: list[dict[str, Any]] = []
         self.texts: dict[str, dict[str, dict[str, Any]]] = {}
         self.cves: set[str] = set()  # every CVE that can become a finding: some row calls it affected or undetermined
+        self.own: set[str] = set()  # those of our own detections
+        self._matrix: attacks.Matrix | None = None
         self.raw_total = 0
 
     # -- fetching ------------------------------------------------------------------------
@@ -194,7 +213,7 @@ class Builder:
 
     def keep(self, state: FeedState, reason: str, release: str = "", *, asked: bool = True) -> None:
         """Copy the bundles in use of a feed that could not be read, or that nobody asked for."""
-        kept = [e for e in (self.previous.of_feed(state.feed) if self.previous else []) if not release or e["release"] == release]
+        kept = [e for feed in (state.feed, *state.also) for e in (self.previous.of_feed(feed) if self.previous else []) if not release or e["release"] == release]
         state.status, state.message = ("kept" if kept else "missing"), reason
         state.files, state.left_out = [], []
         state.feed_time = max((e["feed_time"] for e in kept), default=None)
@@ -290,6 +309,7 @@ class Builder:
         try:
             stored = self._get(state, config.KEV_URL, config.MAX_SMALL_FEED_BYTES)
             listed, released, notes = readers.read_kev(self.downloads.path(stored))
+            lines, _, notes = attacks.read_catalogue(self.downloads.path(stored), self._names())
             try:
                 state.feed_time = self._not_ahead(state, rfc3339(parse_rfc3339(released)))
             except ValueError:
@@ -300,11 +320,93 @@ class Builder:
                 if len(listed) < old["records"] * (1 - report.MAX_MOVE) and files.SIGNALS_PATH not in self.accepted:
                     raise FeedError(f"kev: the catalogue would shrink from {old['records']} to {len(listed)} entries")
             header = {"kind": "signals", "schema_version": files.FORMAT, "feed": state.feed, "feed_time": state.feed_time, "url": HEADERS[KEV]["url"], "licence": HEADERS[KEV]["licence"]}
+            self._list(attacks.CATALOGUE, lines, state.feed_time)
             self._write(files.SIGNALS_PATH, files.dump({**header, "kev": listed}) + b"\n", len(listed), header)
         except FeedError as exc:
             self.keep(state, str(exc))
             return
         state.left_out = notes.as_list()
+
+    # -- the lists about attacks -----------------------------------------------------------
+
+    def _list(self, feed: str, lines: list[dict[str, Any]], feed_time: str | None, version: str = "") -> None:
+        """Write one list. Its silence counts from the day on which the source was asked: today, or the one of the download that is used again."""
+        assert feed_time is not None
+        read_on = self.downloads.asked_on(rfc3339(self.now))[:10]
+        for old in self.previous.of_feed(feed) if self.previous else []:
+            if old["kind"] == attacks.KIND and parse_rfc3339(feed_time) < parse_rfc3339(old["feed_time"]):
+                raise FeedError(f"{feed}: the data is from {feed_time} and the one in use from {old['feed_time']}. A feed must not go back")
+        entry = attacks.write(self.staging, feed, lines, attacks.header_of(feed, feed_time, read_on, version))
+        self.raw_total += entry["raw_size"]
+        self.entries.append(entry)
+
+    def _attack_matrix(self, state: FeedState | None = None) -> attacks.Matrix:
+        """ATT&CK, read once. The catalogue and the mapping need it also when nobody asked for its own list."""
+        if self._matrix is None:
+            stored = self._get(state or FeedState(ATTACK, ATTACK, attacks.ATTACK), config.ATTACK_STIX_URL, config.MAX_ATTACK_STIX_BYTES)
+            self._matrix = attacks.Matrix(self.downloads.path(stored))
+        return self._matrix
+
+    def _names(self) -> attacks.Names | None:
+        try:
+            return self._attack_matrix().names
+        except FeedError as exc:
+            warn(f"kev: the texts of the catalogue are left out, because the names of attackers are not known: {exc}")
+            return None
+
+    def _enough(self, feed: str, lines: list[dict[str, Any]], least: int) -> None:
+        if len(lines) < least:
+            raise FeedError(f"{feed}: only {len(lines)} lines, at least {least} are expected. The source is cut off or has another structure")
+
+    def attack(self) -> None:
+        def read(state: FeedState) -> list[dict[str, Any]]:
+            matrix = self._attack_matrix(state)
+            lines, notes = matrix.lines()
+            self._enough(attacks.ATTACK, lines, attacks.LEAST[attacks.ATTACK])
+            state.feed_time = self._not_ahead(state, matrix.time)
+            self._list(attacks.ATTACK, lines, state.feed_time, matrix.version)
+            return notes.as_list()
+
+        self._attack_feed(ATTACK, read)
+
+    def ctid(self) -> None:
+        def read(state: FeedState) -> list[dict[str, Any]]:
+            stored = self._get(state, config.KEV_MAPPING_URL, config.MAX_SMALL_FEED_BYTES)
+            lines, version, made, notes = attacks.read_mapping(self.downloads.path(stored), self._attack_matrix())
+            self._enough(attacks.MAPPING, lines, attacks.LEAST[attacks.MAPPING])
+            state.feed_time = self._not_ahead(state, f"{made}T00:00:00Z")
+            self._list(attacks.MAPPING, lines, state.feed_time, version)
+            return notes.as_list()
+
+        self._attack_feed(MAPPING, read)
+
+    def vulnrichment(self) -> None:
+        wanted = self.cves | self.own
+
+        def read(state: FeedState) -> list[dict[str, Any]]:
+            stored = self._get(state, config.VULNRICHMENT_URL, config.MAX_VULNRICHMENT_BYTES)
+            assessed, records, notes = attacks.read_records(self.downloads.path(stored), wanted.__contains__, jobs=self.jobs)
+            # The version data of one release of a lab names few flaws.
+            for feed, lines in ((attacks.SSVC, assessed), (attacks.RECORDS, records)):
+                self._enough(feed, lines, min(attacks.LEAST[feed], max(1, len(wanted) // 20)))
+            self._list(attacks.SSVC, assessed, state.feed_time)
+            self._list(attacks.RECORDS, records, state.feed_time)
+            return notes.as_list()
+
+        self._attack_feed(VULNRICHMENT, read, also=[attacks.RECORDS])
+
+    def _attack_feed(self, name: str, read: Callable[[FeedState], list[dict[str, Any]]], also: list[str] | None = None) -> None:
+        state = FeedState(name, name, HEADERS[name]["feed"], also=also or [])
+        self.states.append(state)
+        written, raw_total = len(self.entries), self.raw_total
+        try:
+            state.left_out = read(state)
+        except FeedError as exc:
+            for entry in self.entries[written:]:
+                (self.staging / entry["path"]).unlink()
+            del self.entries[written:]
+            self.raw_total = raw_total
+            self.keep(state, str(exc))
 
     def titles(self) -> None:
         """The meta files. They need every feed they draw from, else the old ones stay."""
@@ -383,11 +485,12 @@ def build(
         staging = Path(name) / "new"
         staging.mkdir()
         builder = Builder(staging, downloads, previous, releases=releases, accepted=accepted, meta_from=tuple(meta_from), jobs=jobs, now=now or utc_now())
+        builder.own = own_flaws(Path(content))
         for feed in FEEDS:
             if feed in only:
                 getattr(builder, feed)()
             else:
-                state = FeedState(feed, feed, HEADERS[feed]["feed"])
+                state = FeedState(feed, feed, HEADERS[feed]["feed"], also=[attacks.RECORDS] if feed == VULNRICHMENT else [])
                 builder.states.append(state)
                 builder.keep(state, f"{feed}: not asked for in this run", asked=False)
         builder.titles()
@@ -395,7 +498,7 @@ def build(
             raise PipelineError("no feed could be read and there is nothing to keep. Nothing was written")
         if builder.raw_total > config.MAX_BUNDLES_RAW_BYTES:
             raise PipelineError(f"all bundles together unpack to {builder.raw_total} bytes, over the cap of {config.MAX_BUNDLES_RAW_BYTES}")
-        kinds = {"rows": 0, "meta": 1, "signals": 2}
+        kinds = {"rows": 0, "meta": 1, "signals": 2, attacks.KIND: 3}
         entries = sorted(builder.entries, key=lambda e: (kinds[e["kind"]], e["path"]))
         manifest = {
             "format": MANIFEST_FORMAT,

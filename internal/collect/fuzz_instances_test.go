@@ -20,7 +20,7 @@ func FuzzStartFiles(f *testing.F) {
 		f.Add(seed)
 	}
 	root := f.TempDir()
-	tr, err := openRootfs(root)
+	tr, err := openRootfs(root, OpenOptions{})
 	if err != nil {
 		f.Fatal(err)
 	}

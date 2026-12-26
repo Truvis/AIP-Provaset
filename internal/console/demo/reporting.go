@@ -166,6 +166,9 @@ func (w *World) outline(d core.ReportDefinition, owner string, one bool) *core.R
 	if d.Type == core.ReportCustom {
 		return w.customOutline(d, out, holds)
 	}
+	if d.Type == core.ReportBrief {
+		return w.briefOutline(d, out)
+	}
 	names := d.Sections
 	catalogue := core.ReportSections(d.Type)
 	if len(names) == 0 {

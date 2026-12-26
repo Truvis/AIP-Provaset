@@ -234,6 +234,7 @@ func (w *World) addFinding(m *machine, r model.Finding, first time.Time, origin 
 	if m.LastError != "" {
 		f.UncheckedSince = m.LastGoodScanAt
 	}
+	f.mark(r.KEV)
 	f.event(core.FindingEvent{At: first, Kind: core.EventOpened, Cause: core.CauseMachine, ScanID: ID("scan", "of "+first.Format(time.DateOnly)), ContentVersion: 41}, nil)
 	w.findings = append(w.findings, f)
 	w.findingAt[f.ID] = f

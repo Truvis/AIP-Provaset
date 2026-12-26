@@ -13,8 +13,13 @@ import (
 // one of the nine types of ReportTypes, which have a fixed meaning.
 const ReportCustom ReportType = "custom"
 
-// AllReportTypes are the nine types and the custom one.
-func AllReportTypes() []ReportType { return append(ReportTypes(), ReportCustom) }
+// ReportBrief is the threat brief: one flaw on all machines, on one or two pages.
+// It needs a flaw, so it begins on the page of a CVE and is not one of
+// ReportTypes, which a form can offer by themselves.
+const ReportBrief ReportType = "brief"
+
+// AllReportTypes are the nine types, the custom one and the threat brief.
+func AllReportTypes() []ReportType { return append(ReportTypes(), ReportCustom, ReportBrief) }
 
 // ReportText is the name of a part that is a text of the person who makes the
 // report.

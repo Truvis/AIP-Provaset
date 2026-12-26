@@ -88,7 +88,33 @@ type Dashboard interface {
 	// Search finds a machine, a detection or a package by a part of its name,
 	// for the box in the header.
 	Search(ctx context.Context, p Principal, text string) (SearchResult, error)
+	// About is the page about the console itself: its version, the disk under
+	// its database and the last backup. It needs operator.
+	About(ctx context.Context, p Principal) (ConsoleAbout, error)
 }
+
+// ConsoleAbout says how the console itself is doing. It names no path.
+type ConsoleAbout struct {
+	Version   string    `json:"version"`
+	StartedAt time.Time `json:"started_at,omitzero"`
+	// Database is the size of the database with its journal, in bytes.
+	Database int64 `json:"database_bytes"`
+	// DiskKnown is false when the system does not say how full the disk is. Free
+	// is what the console can still use.
+	DiskKnown bool  `json:"disk_known"`
+	DiskFree  int64 `json:"disk_free_bytes"`
+	DiskSize  int64 `json:"disk_size_bytes"`
+	// Low is true when less is free than a second copy of the database needs,
+	// or less than a gigabyte: a backup or an upgrade can fail then.
+	Low bool `json:"disk_low"`
+	// BackupAt is the last backup that "provaset console backup" has made, zero
+	// without any. A copy that somebody made in another way is not known here.
+	BackupAt   time.Time `json:"backup_at,omitzero"`
+	BackupSize int64     `json:"backup_bytes,omitempty"`
+}
+
+// MinDiskFree is how much should always be free.
+const MinDiskFree = 1 << 30
 
 // MaxTrendDays is the longest trend.
 const MaxTrendDays = 400

@@ -176,8 +176,8 @@ func (s *Server) templateView(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
-	if t.Definition.Type == core.ReportCustom {
-		SeeOther(w, r, builderPath("template", t.ID))
+	if path := formOf(t.Definition, "template", t.ID); path != "" {
+		SeeOther(w, r, path)
 		return nil
 	}
 	form := NewForm(url.Values{"name": {t.Name}})
@@ -265,8 +265,8 @@ func (s *Server) templateSave(w http.ResponseWriter, r *Request, form *Form, old
 	if form.Is("do", "delete") && old.ID != "" {
 		return s.templateDrop(w, r, old)
 	}
-	if kind == core.ReportCustom { // this form does not know its parts
-		SeeOther(w, r, builderPath("template", old.ID))
+	if path := formOf(old.Definition, "template", old.ID); path != "" { // this form does not know its parts
+		SeeOther(w, r, path)
 		return nil
 	}
 	if move(form) {
@@ -309,7 +309,7 @@ func (s *Server) templateDelete(w http.ResponseWriter, r *Request) error {
 
 func (s *Server) templateDrop(w http.ResponseWriter, r *Request, t core.ReportTemplate) error {
 	err := s.opts.Services.Reports.DeleteTemplate(r.Context(), r.Principal, t.ID)
-	if errors.Is(err, core.ErrConflict) && t.Definition.Type != core.ReportCustom {
+	if errors.Is(err, core.ErrConflict) && formOf(t.Definition, "template", t.ID) == "" {
 		form := NewForm(url.Values{"name": {t.Name}})
 		if err := s.fillDefinition(r, form, t.Definition); err != nil {
 			return err
@@ -1027,16 +1027,16 @@ func (s *Server) planChange(w http.ResponseWriter, r *Request) error {
 		}
 		return s.Done(w, r, "/reports/plans/"+x.ID, f)
 	}
-	kind := x.Definition.Type
+	def := x.Definition
 	if x.TemplateID != "" {
 		t, err := s.opts.Services.Reports.Template(r.Context(), r.Principal, x.TemplateID)
 		if err != nil {
 			return err
 		}
-		kind = t.Definition.Type
+		def = t.Definition
 	}
-	if kind == core.ReportCustom { // this form does not know its parts
-		SeeOther(w, r, builderPath("plan", x.ID))
+	if path := formOf(def, "plan", x.ID); path != "" { // this form does not know its parts
+		SeeOther(w, r, path)
 		return nil
 	}
 	return s.reportSent(w, r, form, &x)

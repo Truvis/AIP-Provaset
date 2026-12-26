@@ -72,7 +72,11 @@ func (s *MachineService) Get(ctx context.Context, p Principal, id string) (Machi
 	if err := checkID(id, "machine"); err != nil {
 		return Machine{}, err
 	}
-	return query(ctx, s.Store, func(ctx context.Context, r Reader) (Machine, error) { return live(ctx, r, id) })
+	m, err := query(ctx, s.Store, func(ctx context.Context, r Reader) (Machine, error) { return live(ctx, r, id) })
+	if c, ok := s.Content.(SupportContent); ok && err == nil && m.Versions != nil {
+		m.SupportEnds = c.SupportEnds(m.Versions.Platform)
+	}
+	return m, err
 }
 
 func (s *MachineService) Tags(ctx context.Context, p Principal) ([]TagCount, error) {

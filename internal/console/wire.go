@@ -13,13 +13,28 @@ import (
 	"provaset/internal/console/core"
 	"provaset/internal/console/discover"
 	"provaset/internal/console/engine"
+	"provaset/internal/console/logs"
 	"provaset/internal/console/notify"
 	"provaset/internal/console/report"
 	"provaset/internal/console/vault"
 	"provaset/internal/eval"
 	"provaset/internal/model"
 	"provaset/internal/scan"
+	"provaset/internal/vercmp"
 )
+
+// explainedContent is the content together with the answers from the facts of the
+// machines: core.AttackContent and core.AttackExplainer.
+type explainedContent struct {
+	*engine.Content
+	core.AttackExplainer
+}
+
+var _ interface {
+	core.Content
+	core.AttackContent
+	core.AttackExplainer
+} = explainedContent{}
 
 // parts is everything that is built between the store and the web server.
 type parts struct {
@@ -150,7 +165,9 @@ func (c *Console) wire(ctx context.Context) (parts, error) {
 			return eval.EvaluateContext(ctx, det, facts, eval.Options{Strict: c.cfg.Scan.Strict})
 		}})
 	p.services.Reviews = reviews
-	p.services.Dashboard = core.NewDashboardService(c.store, set, reviews, c.opts.Now)
+	board := core.NewDashboardService(c.store, set, reviews, c.opts.Now)
+	board.SetHost(hostOf(c.cfg, c.opts.Now))
+	p.services.Dashboard = board
 	tasks := core.NewTaskService(c.store, p.engine, p.notifier, brand.Name, c.cfg.Server.PublicURL.String(), c.opts.Now)
 	p.services.Tasks = tasks
 	p.services.Teams = core.NewTeamService(c.store, c.opts.Now)
@@ -167,9 +184,16 @@ func (c *Console) wire(ctx context.Context) (parts, error) {
 	p.workers = append(p.workers, engine.NewKeeper(engine.KeeperOptions{Store: c.store, Exceptions: p.services.Exceptions, Tasks: tasks, Log: c.log, Now: c.opts.Now,
 		ScanReports: c.cfg.Retention.ScanReports, Audit: c.cfg.Retention.Audit}))
 
+	runs := logs.New(logs.Options{Store: c.store, Engine: p.engine, Sets: set, Lines: c.lines, Steps: c.cfg.Retention.ScanReports, Now: c.opts.Now})
+	p.services.Logs = runs
+	// The page of a CVE and the threat brief ask the facts where the store knows too
+	// little.
+	explained := explainedContent{set, runs}
+	p.services.Attacks = core.NewAttackService(c.store, explained, vercmp.Compare, c.opts.Now)
+
 	// 8. report: Reports and its worker, from the store, Content and the
 	// notifier.
-	reports := report.New(report.Options{Store: c.store, Content: set, Notifier: p.notifier, Retention: c.cfg.Retention.Reports, Now: c.opts.Now, Log: c.log})
+	reports := report.New(report.Options{Store: c.store, Content: explained, Notifier: p.notifier, Retention: c.cfg.Retention.Reports, Now: c.opts.Now, Log: c.log})
 	p.services.Reports = reports
 	p.workers = append(p.workers, reports.Worker())
 

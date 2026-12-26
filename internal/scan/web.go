@@ -23,8 +23,9 @@ const maxSilent = 2
 // without a probe say nothing about such a target. Their number is in the
 // report. A target that never answered, and content without a single probe,
 // make the target a failed one: nothing was learned about it.
-func (s *scanner) web(ctx context.Context, tr *model.TargetReport, found *answers) {
-	opts := probe.Options{Compare: vercmp.Compare, HTTPClient: s.opts.HTTPClient, InsecureTLS: s.opts.ProbeInsecureTLS}
+func (s *scanner) web(ctx context.Context, tr *model.TargetReport, found *answers, log *model.Tracer) {
+	begin := clock(log)
+	opts := probe.Options{Compare: vercmp.Compare, HTTPClient: s.opts.HTTPClient, InsecureTLS: s.opts.ProbeInsecureTLS, Trace: log}
 	silent, answered, told := 0, false, false
 	var silence error
 	for _, det := range s.dets {
@@ -42,7 +43,9 @@ func (s *scanner) web(ctx context.Context, tr *model.TargetReport, found *answer
 			told = true
 			s.step(tr.Target, StepCheck)
 		}
+		began := clock(log)
 		answer, err := s.probe(ctx, tr.Target, det, opts)
+		traceWeb(log, began, det.ID, answer, err)
 		for i := range answer.Findings {
 			for _, id := range det.CVEs() {
 				s.data.Mark(&answer.Findings[i], id)
@@ -71,6 +74,7 @@ func (s *scanner) web(ctx context.Context, tr *model.TargetReport, found *answer
 		}
 		tr.DetectionsFailed = append(tr.DetectionsFailed, failed(det, err.Error()))
 	}
+	traceChecks(log, begin, tr)
 	switch {
 	case tr.DetectionsWithoutProbe == len(s.dets):
 		tr.Error = fmt.Sprintf("nothing was checked: none of the %d loaded detections has a probe for http and https targets", len(s.dets))

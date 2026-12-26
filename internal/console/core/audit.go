@@ -27,6 +27,7 @@ const (
 	ActionFindingExportUpdates Action = "finding.export_updates"
 	ActionExceptionExport      Action = "exception.export"
 	ActionContentExport        Action = "content.export"
+	ActionCVEExport            Action = "finding.export_cve"
 	// ActionRotateKey is written by the vault when the command line asks.
 	ActionRotateKey Action = "console.rotate_master_key"
 

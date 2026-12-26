@@ -36,6 +36,7 @@ func (s *sshTransport) rest(ctx context.Context) error {
 	if pause <= 0 {
 		return nil
 	}
+	s.log.Rested(pause)
 	timer := time.NewTimer(pause)
 	defer timer.Stop()
 	select {

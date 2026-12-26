@@ -348,10 +348,10 @@ func checkBundles(idx *model.Index) error {
 		if b.Size < 1 || b.Size > model.MaxBundleBytes || b.RawSize < 1 || b.RawSize > model.MaxBundleRawBytes {
 			return fmt.Errorf("%w: bundle %d: size %d or raw_size %d is outside its cap", ErrInvalidIndex, i, b.Size, b.RawSize)
 		}
+		if (b.Kind == model.BundleIntel || b.Kind == model.BundleAttacks) && idx.SchemaVersion != model.IndexSchema13 {
+			return fmt.Errorf("%w: bundle %d: links to threat reports and data about attacks need schema_version %s", ErrInvalidIndex, i, model.IndexSchema13)
+		}
 		if b.Kind == model.BundleIntel {
-			if idx.SchemaVersion != model.IndexSchema13 {
-				return fmt.Errorf("%w: bundle %d: links to threat reports need schema_version %s", ErrInvalidIndex, i, model.IndexSchema13)
-			}
 			if b.Size != b.RawSize || b.Size > model.MaxIntelBytes {
 				return fmt.Errorf("%w: bundle %d: size %d and raw_size %d of a file that is not packed have to be equal and within its cap", ErrInvalidIndex, i, b.Size, b.RawSize)
 			}

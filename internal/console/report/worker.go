@@ -351,7 +351,7 @@ func (s *Service) produce(ctx context.Context, r core.Report) (out core.ReportDa
 		return out, nil, err
 	}
 	out.Outline.Pages = pages
-	out.ContentVersion, out.AsOf = doc.Content.Version, doc.AsOf
+	out.ContentVersion, out.AsOf, out.Flaws = doc.Content.Version, doc.AsOf, flawsIn(doc)
 	if doc.Period != nil {
 		out.From, out.To = doc.Period.From, doc.Period.To
 	}
@@ -525,6 +525,7 @@ func (s *Service) readContent(ctx context.Context) (c contentState, err error) {
 	if !c.status.Active {
 		return c, nil
 	}
+	c.attacks, _ = s.content.(core.AttackContent)
 	// The flaws that only the version data has are tens of thousands. Nobody
 	// studies them one by one, so a count of what was reviewed is not about them.
 	err = each(ctx, func(p core.Page) (core.List[core.DetectionRow], error) {

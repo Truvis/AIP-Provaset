@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"provaset/internal/console/core"
+	"provaset/internal/console/runlog"
 	"provaset/internal/content"
 	"provaset/internal/kernels"
 	"provaset/internal/model"
@@ -110,6 +111,8 @@ type run struct {
 type job struct {
 	cancel context.CancelFunc
 	phase  atomic.Int32
+	// log is nil for a check that a person waits for: nobody asks for its lines.
+	log *runlog.Recorder
 }
 
 // New makes an engine. It does nothing before Run.
@@ -345,6 +348,7 @@ func (e *Engine) next(ctx context.Context) (bool, error) {
 	var t core.ScanTarget
 	var s core.Scan
 	var m core.Machine
+	level := core.LogNormal
 	refused, lost := false, false
 	err := e.opts.Store.Update(ctx, func(tx core.Tx) error {
 		now := e.now()
@@ -397,6 +401,9 @@ func (e *Engine) next(ctx context.Context) (bool, error) {
 			return tx.UpdateScanTarget(ctx, t)
 		}
 		started = err == nil
+		if started {
+			level = levelOf(ctx, tx, s, m, now)
+		}
 		return err
 	})
 	if err != nil {
@@ -416,7 +423,8 @@ func (e *Engine) next(ctx context.Context) (bool, error) {
 
 	// A stop ends it like a cancel, also one that came since the look above.
 	jctx, cancel := e.opts.Gate.Hold(ctx)
-	j := &job{cancel: cancel}
+	j := &job{cancel: cancel, log: runlog.New(core.RunLog{Kind: core.LogKindOf(s.Kind, m.Kind), ScanID: s.ID, Position: t.Position, Machine: m.Ref(), Owner: m.Owner, System: m.OS, Level: level,
+		Engine: scan.Version(), ContentVersion: s.ContentVersion, StartedAt: t.StartedAt})}
 	j.phase.Store(int32(core.PhaseConnect))
 	e.mu.Lock()
 	r := e.runs[s.ID]
@@ -481,12 +489,13 @@ func (e *Engine) do(ctx, jctx context.Context, r *run, j *job, s core.Scan, t co
 	}
 	out.cancelled = jctx.Err() != nil
 	j.phase.Store(int32(core.PhaseStore))
+	out.log, out.done = j.log, time.Now()
 	tries := 0
 	e.again(ctx, "the result of a machine could not be stored", func(ctx context.Context) error {
 		// A result that cannot be stored must not keep the machine out of every
 		// later scan. After some time, only that it failed is stored.
 		if tries++; tries == maxStoreTries {
-			out = outcome{kind: core.ErrorOther, report: model.TargetReport{Target: t.Target, Error: "The result could not be stored in the database of the console."}}
+			out = outcome{kind: core.ErrorOther, report: model.TargetReport{Target: t.Target, Error: "The result could not be stored in the database of the console."}, log: j.log, done: out.done}
 		}
 		return e.store(ctx, r, s, t, out)
 	})
@@ -513,6 +522,9 @@ type outcome struct {
 	// machine: both say what could be read, and the page of the machine shows
 	// the last one.
 	access, read *core.AccessResult
+	// log is that of the run, nil without one, and done when the machine was let go.
+	log  *runlog.Recorder
+	done time.Time
 }
 
 func failed(target string, kind core.ErrorKind, format string, args ...any) outcome {
@@ -571,6 +583,7 @@ func (e *Engine) scan(ctx context.Context, set *activeSet, j *job, s core.Scan, 
 	if err != nil {
 		return e.noWay(m, err)
 	}
+	j.record(c, &opts)
 	opts.Strict, opts.OnStep = s.Strict, j.follow(opts.OnStep)
 	// What the machine had before is read first: without it a flaw of the
 	// version data that is gone would not be told of.
@@ -589,6 +602,7 @@ func (e *Engine) scan(ctx context.Context, set *activeSet, j *job, s core.Scan, 
 		mu.Lock()
 		defer mu.Unlock()
 		inventory, old = inventoryOf(f), oldPrograms(f)
+		j.log.KeepFacts(f)
 		e.whatWasRead(ctx, set.set.Detections, f, &read)
 	}
 	opts.OnResult = func(_ string, r scan.Result) {
@@ -769,6 +783,7 @@ func (e *Engine) access(ctx context.Context, set *activeSet, j *job, m core.Mach
 		r.Error, r.ErrorKind, r.CheckedAt = errNoKey.Message, core.ErrorLogin, e.now()
 		return r, nil
 	}
+	j.record(c, &opts)
 	opts.TargetTimeout, opts.OnStep = limit, j.follow(opts.OnStep)
 	if m.Kind == core.AccessWeb {
 		return e.accessWeb(ctx, set, c, opts, m, r)
@@ -860,9 +875,11 @@ func cut(s string) string {
 type logWriter struct {
 	log     *slog.Logger
 	machine string
+	run     *runlog.Recorder
 }
 
 func (w *logWriter) Write(p []byte) (int, error) {
+	w.run.Warned(string(p))
 	w.log.Warn("the scanner says", "machine", w.machine, "text", core.Visible(strings.TrimSpace(string(p)), 4000))
 	return len(p), nil
 }

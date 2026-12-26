@@ -248,8 +248,8 @@ func (b *startBuilder) attacks() *startAttacks {
 			}
 		}
 		row.Proof = strings.Join(proof, ", ")
-		if d := f.Since.Time(); !d.IsZero() {
-			row.Since, x.Days = d.Format("January 2006"), true
+		if f.Since != "" {
+			row.Since, x.Days = core.DayInWords(f.Since[:min(len(f.Since), 7)]), true
 		}
 		owners := ownersOf(f.Owners)
 		if f.NoOwner > 0 {

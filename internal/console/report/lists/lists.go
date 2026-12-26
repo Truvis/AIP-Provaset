@@ -63,6 +63,8 @@ func Main(d *frozen.Document) (List, bool) {
 		l = pick(d, "Exceptions", len(d.Accepted.Exceptions), exceptionRow)
 	case core.ReportCoverage:
 		l = pick(d, "Machines", d.Machines.InScope, coverageRow)
+	case core.ReportBrief:
+		l = pick(d, "Machines", len(d.Brief.Machines), briefRow)
 	case core.ReportCustom:
 		for i := range d.Items {
 			if l, ok := customList(d, i, "List"); ok {
@@ -185,6 +187,18 @@ func more(d *frozen.Document) []List {
 			s := c.Strangers[i]
 			return []any{s.Address, s.Name, strings.Trim(strings.ReplaceAll(fmt.Sprint(s.Ports), " ", ", "), "[]"), s.SeenAt}
 		}}}
+	case core.ReportBrief:
+		b := d.Brief
+		return []List{
+			{Name: "Fixed versions", Columns: []string{"system", "package", "status", "fixed_version", "subscription", "machines", "machines_that_need_it", "source"}, Len: len(b.Fixed), Row: func(i int) []any {
+				f := b.Fixed[i]
+				return []any{f.Platform(), f.Package, string(f.Status), f.Fixed, f.Subscription, f.Machines, f.Need, f.Source.URL}
+			}},
+			{Name: "Who says what", Columns: []string{"publisher", "kind", "says", "published", "listed", "as_of", "source", "read_on", "read_by_a_person"}, Len: len(b.Attacks.Statements), Row: func(i int) []any {
+				s := b.Attacks.Statements[i]
+				return []any{s.Publisher, string(s.Hand), first(s.Words, s.Title), s.Published, s.Listed, s.AsOf, s.URL, s.ReadOn, s.ReviewedBy}
+			}},
+		}
 	case core.ReportAccepted:
 		r := d.Accepted.Renewed
 		return []List{{Name: "Accepted more than once", Columns: []string{"machine", "tag", "detection_id", "title", "decisions", "since", "days_accepted"}, Len: len(r), Row: func(i int) []any {
@@ -231,6 +245,15 @@ func findingRow(d *frozen.Document, i int) map[string]any {
 		"days_open": frozen.Days(f.OpenedAt, d.AsOf), "due_at": f.DueAt, "overdue_days": overdue(f, d.AsOf), "not_checked": f.NotRun != "" || m.State != frozen.Checked, "not_checked_reason": first(f.NotRun, m.Reason),
 		"resolved_at": nil, "resolution": "", "reopened": f.Reopened, "accepted_until": f.Until, "tier": string(f.Tier), "reviewed": f.Reviewed, "content_version": version, "last_scan_id": f.LastScan,
 		"finding_id": f.ID, "origin": string(f.Origin), "approved_by": f.Approved, "source_package": f.Fix.Package, "platform": PlatformOf(f.Fix), "work_state": string(f.Work),
+	}
+}
+
+func briefRow(d *frozen.Document, i int) map[string]any {
+	x := d.Brief.Machines[i]
+	m := machineOf(d, x.Machine)
+	return map[string]any{
+		"cve": d.Brief.ID, "machine_id": m.ID, "machine": m.Name, "address": m.Address, "owner": m.Owner, "importance": string(m.Importance), "platform": x.Platform, "answer": string(x.Answer), "has_it": string(x.Mark), "state": string(x.State),
+		"reason": x.Reason, "package": x.Package, "installed_version": x.Installed, "fixed_version": x.Fixed, "due_at": x.DueAt, "late": x.Late, "work_state": string(x.Work), "last_good_scan_at": m.LastGood, "finding_id": x.Finding,
 	}
 }
 

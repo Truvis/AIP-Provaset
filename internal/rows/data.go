@@ -27,13 +27,17 @@ type Loaded struct {
 
 // Data is the feed data of one content set. It is read-only.
 type Data struct {
-	loaded    []Loaded
-	tables    []*table            // rows files, the more specific release first
-	byDistro  map[string][]*table // the same, the older release first
-	meta      map[string]meta     // by CVE year
-	kev       map[ID]KEV
-	threats   map[ID][]model.ThreatReport // reports that prove the exploitation of a CVE
-	platforms []model.PlatformSupport
+	loaded   []Loaded
+	tables   []*table            // rows files, the more specific release first
+	byDistro map[string][]*table // the same, the older release first
+	meta     map[string]meta     // by CVE year
+	kev      map[ID]KEV
+	threats  map[ID][]model.ThreatReport // reports that prove the exploitation of a CVE
+	attacks  map[model.AttackFeed]*attackFile
+	notes    map[ID]*note
+	// threatsOff is true for an organisation that does not want the links.
+	threatsOff bool
+	platforms  []model.PlatformSupport
 	// known lists, per source package, every CVE that some release has an
 	// affected row for.
 	known map[string][]ID
@@ -93,6 +97,15 @@ func New(loaded []Loaded, idx *model.Index) *Data {
 			for id, list := range l.File.threats {
 				d.threats[id] = append(d.threats[id], list...)
 			}
+			if l.File.notes != nil {
+				d.notes = l.File.notes
+			}
+		case model.BundleAttacks:
+			if d.attacks == nil {
+				d.attacks = map[model.AttackFeed]*attackFile{}
+			}
+			l.File.attacks.leaves(l.File.Skipped)
+			d.attacks[l.File.attacks.feed] = l.File.attacks
 		}
 	}
 	if idx != nil {
@@ -142,6 +155,10 @@ func (d *Data) revoke(idx *model.Index) {
 	for id := range ids {
 		delete(d.kev, id)
 		delete(d.threats, id)
+		delete(d.notes, id)
+		for _, f := range d.attacks {
+			f.forget(id)
+		}
 	}
 	var wg sync.WaitGroup
 	for _, t := range d.tables {

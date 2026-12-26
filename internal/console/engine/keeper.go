@@ -88,6 +88,9 @@ func (k *Keeper) purge(ctx context.Context) error {
 	}{
 		{"scan reports", k.opts.ScanReports, func(tx core.Tx, before time.Time) (int, error) { return tx.DeleteScanReports(ctx, before) }},
 		{"deleted machines", k.opts.ScanReports, func(tx core.Tx, before time.Time) (int, error) { return tx.PurgeMachines(ctx, before) }},
+		{"logs of scans", k.opts.ScanReports, func(tx core.Tx, before time.Time) (int, error) {
+			return tx.PurgeLogs(ctx, core.LogKeep{Steps: before, Detail: now.Add(-core.KeepLogDetail), Extra: now.Add(-core.KeepLogExtra), Facts: now.Add(-core.KeepFacts), MachineBytes: core.MaxMachineLogs})
+		}},
 		{"entries of the audit log", k.opts.Audit, func(tx core.Tx, before time.Time) (int, error) { return tx.PurgeAudit(ctx, before) }},
 	} {
 		if x.keep <= 0 {

@@ -60,6 +60,7 @@ on:
       - "content/detections/**"
       - "content/platforms.json"
       - "content/intel/tti.json"
+      - "content/intel/provaset.json"
   workflow_dispatch:
     inputs:
       revoke:

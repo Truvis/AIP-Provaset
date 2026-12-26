@@ -79,26 +79,12 @@ func DueSpanOf(due, now time.Time) DueSpan {
 	return DueLater
 }
 
-// Attack is one of the four answers to "do attackers use it?"
-// (docs/research/intel.md 2.1). There is no fifth: nothing says "not used".
-type Attack string
-
 const (
-	AttackUsed       Attack = "exploited"
-	AttackCodePublic Attack = "exploit_public"
-	AttackNoReport   Attack = "none_stated"
-	AttackNotKnown   Attack = "not_looked"
+	AttackUsed       = model.AttackUsed
+	AttackCodePublic = model.AttackCodePublic
+	AttackNoReport   = model.AttackNoReport
+	AttackNotKnown   = model.AttackNotKnown
 )
-
-// AttackOf is the answer that a finding alone gives. Without the records about
-// attacks nothing but the list of known exploited flaws is known, so everything
-// else is "not known" and never "no".
-func AttackOf(kev bool) Attack {
-	if kev {
-		return AttackUsed
-	}
-	return AttackNotKnown
-}
 
 // GroupNumbers are the numbers of a group, the same for every kind of group.
 type GroupNumbers struct {
@@ -263,9 +249,9 @@ func (f FindingFilter) within(by GroupBy, keys ...string) FindingFilter {
 	case ByProduct:
 		f.Products = keys
 	case ByAttacks:
-		if len(keys) == 1 {
-			used := Attack(keys[0]) == AttackUsed
-			f.KEV = &used
+		f.Attacks = nil
+		for _, k := range keys {
+			f.Attacks = append(f.Attacks, Attack(k))
 		}
 	case ByDue:
 		f.Due = nil
@@ -368,21 +354,37 @@ func groupsOf(by GroupBy, base FindingFilter, cells []GroupCell, sizes []GroupSi
 		}
 	}
 	addSizes(by, out, sizes, sizeKey)
-	fixed := func(g Group) int { // the order of what has one
+	fixed := func(g *Group) int { // the order of what has one
 		switch by {
 		case ByDue:
 			return slices.Index(DueSpans(), DueSpan(g.Key))
 		case ByAttacks:
-			return slices.Index([]Attack{AttackUsed, AttackCodePublic, AttackNotKnown, AttackNoReport}, Attack(g.Key))
+			return -Attack(g.Key).Weight()
 		}
 		return 0
 	}
-	slices.SortStableFunc(out, func(a, b Group) int {
-		if d := cmp.Or(fixed(a)-fixed(b), b.urgency-a.urgency, b.Used-a.Used, b.Exposed-a.Exposed, b.Late-a.Late, b.Findings-a.Findings, b.NotChecked-a.NotChecked); d != 0 {
+	// There can be thousands of flaws, and a group is large: what is moved while
+	// they are put in order is their places.
+	type placed struct {
+		*Group
+		fixed int
+		name  string
+	}
+	order := make([]placed, len(out))
+	for i := range out {
+		order[i] = placed{&out[i], fixed(&out[i]), strings.ToLower(out[i].Name)}
+	}
+	slices.SortStableFunc(order, func(a, b placed) int {
+		if d := cmp.Or(a.fixed-b.fixed, b.urgency-a.urgency, b.Used-a.Used, b.Exposed-a.Exposed, b.Late-a.Late, b.Findings-a.Findings, b.NotChecked-a.NotChecked); d != 0 {
 			return d
 		}
-		return cmp.Or(cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)), cmp.Compare(a.Key, b.Key))
+		return cmp.Or(cmp.Compare(a.name, b.name), cmp.Compare(a.Key, b.Key))
 	})
+	sorted := make([]Group, len(out))
+	for i, x := range order {
+		sorted[i] = *x.Group
+	}
+	out = sorted
 	for i := range out {
 		if out[i].Verdicts == nil {
 			out[i].Verdicts = map[model.Verdict]int{}

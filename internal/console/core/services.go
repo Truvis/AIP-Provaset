@@ -35,6 +35,8 @@ type Services struct {
 	Start        Start
 	Walls        Walls
 	OwnReports   OwnReports
+	Attacks      Attacks
+	Logs         Logs
 }
 
 // NewUnimplementedServices returns services that all answer with an error of
@@ -73,5 +75,7 @@ func NewUnimplementedServices() Services {
 		Start:        UnimplementedStart{},
 		Walls:        UnimplementedWalls{},
 		OwnReports:   UnimplementedOwnReports{},
+		Attacks:      UnimplementedAttacks{},
+		Logs:         UnimplementedLogs{},
 	}
 }

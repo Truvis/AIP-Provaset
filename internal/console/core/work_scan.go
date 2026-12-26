@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"time"
 )
@@ -262,6 +263,31 @@ func tellWatchers(ctx context.Context, tx Tx, in MachineScanned) error {
 	}
 	for _, id := range findings {
 		if err := tell(On{OnFinding, id}, 1); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// TellAttackWatchers tells the people who watch a flaw that something else is
+// known about attacks on it, once for each content and flaw.
+func TellAttackWatchers(ctx context.Context, tx Tx, changes []AttackChange, version int64, now time.Time) error {
+	var ids []string
+	for _, c := range changes {
+		ids = append(ids, c.DetectionID)
+	}
+	slices.Sort(ids)
+	watched, err := tx.WatchedFlaws(ctx, slices.Compact(ids))
+	if err != nil {
+		return err
+	}
+	for _, id := range watched {
+		on := On{OnCVE, id}
+		people, err := tx.Watchers(ctx, on)
+		if err != nil {
+			return err
+		}
+		if err := tellInbox(ctx, tx, people, "", InboxItem{At: now, Kind: InboxAttacks, On: on, N: 1, Once: fmt.Sprintf("attacks/%d/%s", version, id)}); err != nil {
 			return err
 		}
 	}

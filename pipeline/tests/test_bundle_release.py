@@ -9,7 +9,7 @@ from datetime import timedelta
 import pytest
 from conftest import NOW, REPO_ROOT, fake_provaset
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from feedsite import RELEASES, Site, pages
+from feedsite import RELEASES, Site, few_are_enough, pages
 
 from provaforge import cli, platforms, schemas
 from provaforge.bundles.build import MANIFEST, REPORT, build
@@ -25,10 +25,7 @@ TABLE = {"platforms": [{"distro": "debian", "release": "11", "end_of_support": "
 @pytest.fixture
 def made(tmp_path, monkeypatch):
     """(content directory, directory of new bundles, sha256 of their report)."""
-    from provaforge.bundles import readers
-
-    for name in ("LEAST_DEBIAN", "LEAST_UBUNTU", "LEAST_REDHAT", "LEAST_ALPINE", "LEAST_KEV"):
-        monkeypatch.setattr(readers, name, 1)
+    few_are_enough(monkeypatch)
     monkeypatch.setenv("PROVASET_BIN", str(fake_provaset(tmp_path / "scanner")))
     content, out = tmp_path / "content", tmp_path / "bundles"
     content.mkdir()
@@ -63,7 +60,7 @@ def test_the_index_names_the_approver_and_the_report(made, capsys):
     content, out, digest = made
     summary = sign(made)
     index = index_of(content)
-    assert (index["schema_version"], index["min_engine"], summary["bundles"]) == ("1.1", "0.3.0", len(index["bundles"]))
+    assert (index["schema_version"], index["min_engine"], summary["bundles"]) == ("1.3", "0.4.0", len(index["bundles"]))
     assert all(b["batch"] == {"approved_by": "Jane Example", "report_sha256": digest} for b in index["bundles"])
     for bundle in index["bundles"]:
         assert sha256_hex((content / bundle["path"]).read_bytes()) == bundle["sha256"]
@@ -309,7 +306,7 @@ def test_an_unchanged_file_keeps_its_approval(made, tmp_path):
     summary = build(out, downloads=site.downloads(tmp_path / "downloads"), content=content, releases=RELEASES, now=NOW)
     release(content, key=DEV, bundles=out, batch_approved_by="John Other", batch_report=summary["report_sha256"], now=NOW)
     by_path = {b["path"]: b["batch"]["approved_by"] for b in index_of(content)["bundles"]}
-    assert by_path.pop("signals.json.gz") == "John Other" and set(by_path.values()) == {"Jane Example"}
+    assert by_path.pop("signals.json.gz") == by_path.pop("attacks/cisa-kev.jsonl.gz") == "John Other" and set(by_path.values()) == {"Jane Example"}
 
 
 def test_single_rows_can_be_taken_back(made, tmp_path):

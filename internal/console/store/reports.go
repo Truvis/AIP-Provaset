@@ -204,7 +204,8 @@ func (t *tx) FinishReport(ctx context.Context, id string, d core.ReportData, whe
 			return err
 		}
 	}
-	return nil
+	_, err = t.exec(ctx, "INSERT INTO report_flaws (flaw, report_id) SELECT value, ? FROM json_each(?) WHERE 1 ON CONFLICT DO NOTHING", id, asJSON{notNil(d.Flaws)})
+	return err
 }
 
 func (t *tx) AddReportFile(ctx context.Context, id string, f core.RenderedFile) error {

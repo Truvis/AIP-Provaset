@@ -245,7 +245,7 @@ func (r *run) totals(ctx context.Context, rd Reader) (GroupNumbers, error) {
 		return *r.numbers, nil
 	}
 	// The groups of the page add up to the same, when nothing is in two of them.
-	by := ByAttacks
+	by := ByNothing
 	if slices.Contains(r.blocks, BlockGroups) && (r.q.Group == ByOwner || r.q.Group == BySystem) {
 		by = r.q.Group
 	}
@@ -504,6 +504,43 @@ func (r *run) attacks(ctx context.Context, rd Reader) (*AttacksBlock, error) {
 		return nil, err
 	}
 	out.Total = len(list.Items)
+	summary := AttackSummary{Flaws: out.Total}
+	if out.Total > 0 {
+		ransom, yes := used, true
+		ransom.Ransomware = &yes
+		some, err := rd.FindingsByDetection(ctx, ransom, Page{Limit: maxFlawsCount})
+		if err != nil {
+			return nil, err
+		}
+		out.Ransomware = len(some.Items)
+	}
+	if lists, ok := r.s.content.(AttackContent); ok {
+		var sources []model.AttackSource
+		sources, out.Missing = lists.AttackSources()
+		for _, s := range sources {
+			if s.Feed == model.FeedKEV {
+				summary.ReadOn = s.ReadOn
+			}
+		}
+	}
+	board, err := r.boardMachines(ctx, rd)
+	if err != nil {
+		return nil, err
+	}
+	for _, m := range board {
+		summary.All++
+		if !m.Checked {
+			summary.NotChecked++
+		}
+		if m.ExposedUsed+m.VersionUsed > 0 {
+			summary.ExposedMachines++
+		}
+	}
+	for _, g := range list.Items {
+		if g.Verdicts[model.VerdictExposed]+g.Verdicts[ExposedByVersion] > 0 {
+			summary.Exposed++
+		}
+	}
 	sizes, err := rd.GroupSizes(ctx, used, ByNothing, ByNothing)
 	if err != nil {
 		return nil, err
@@ -511,6 +548,8 @@ func (r *run) attacks(ctx context.Context, rd Reader) (*AttacksBlock, error) {
 	for _, s := range sizes {
 		out.Machines += s.Machines
 	}
+	summary.Machines, summary.Ransomware, summary.Missing = out.Machines, out.Ransomware, out.Missing
+	out.Sentence = summary.Text(r.now)
 	slices.SortStableFunc(list.Items, func(a, b DetectionGroup) int {
 		return cmp.Or(b.Verdicts[model.VerdictExposed]-a.Verdicts[model.VerdictExposed], b.Machines-a.Machines)
 	})
@@ -572,16 +611,7 @@ func (r *run) attacks(ctx context.Context, rd Reader) (*AttacksBlock, error) {
 		for k, x := range first[f.DetectionID] {
 			if k == 0 {
 				f.Package, f.FixKey = cmp.Or(x.Fix.Package, x.Package), x.Fix.Key()
-				result, err := rd.FindingResult(ctx, x.ID)
-				if err != nil {
-					return nil, err
-				}
-				if result != nil && result.Exploited != nil {
-					if d := Day(result.Exploited.Added); !d.Time().IsZero() {
-						f.Since = d
-					}
-					f.Ransomware = result.Exploited.Ransomware
-				}
+				f.Attacks, f.Since, f.Ransomware = x.Attacks, x.Attacks.Since, x.Attacks.Ransomware
 			}
 			f.DueAt = earlier(f.DueAt, x.DueAt)
 			if p := x.Fix.Package; p != "" && !slices.Contains(products, p) {
@@ -924,7 +954,7 @@ func (r *run) lastDay(ctx context.Context, rd Reader) (*ActivityBlock, error) {
 	f := r.activityFilter()
 	f.Days = 2
 	if r.q.View == StartAudit {
-		f.Days, f.Kinds = startDays, []ActivityKind{ActivityPerson, ActivityAccess}
+		f.Days, f.Kinds, f.bare = startDays, []ActivityKind{ActivityPerson, ActivityAccess}, true
 	}
 	page, err := r.s.activity.list(ctx, rd, r.p, f, Page{Limit: MaxPageSize})
 	if err != nil {
@@ -962,6 +992,7 @@ func (r *run) news(ctx context.Context, rd Reader) (*NewsBlock, error) {
 	f := r.activityFilter()
 	f.Days = min(int(DayOf(r.now).Time().Sub(DayOf(out.Since).Time())/(24*time.Hour))+1, MaxActivityDays)
 	f.Kinds = []ActivityKind{ActivityScan, ActivityFinding, ActivityAccess, ActivityContent, ActivityAttackers}
+	f.bare = true
 	for page := (Page{Limit: MaxPageSize}); ; {
 		list, err := r.s.activity.list(ctx, rd, r.p, f, page)
 		if err != nil {

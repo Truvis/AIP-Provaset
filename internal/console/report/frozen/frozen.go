@@ -75,6 +75,7 @@ type Document struct {
 	Accepted   *Accepted    `json:"accepted,omitempty"`
 	Coverage   *Coverage    `json:"coverage,omitempty"`
 	Evidence   *Evidence    `json:"evidence,omitempty"`
+	Brief      *Brief       `json:"brief,omitempty"`
 
 	// MachineList has the machines of the scope, by id. The lists name a
 	// machine by its position here.
@@ -87,6 +88,68 @@ type Document struct {
 	// Scans are the scans that the rows of a custom report name, when it puts
 	// rows together by them.
 	Scans map[string]ScanRef `json:"scans,omitempty"`
+}
+
+// Brief is a threat brief: one flaw on the machines of the scope.
+type Brief struct {
+	ID       string         `json:"id"`
+	Title    string         `json:"title"`
+	Package  string         `json:"package,omitempty"`
+	Severity model.Severity `json:"severity"`
+	// Known is false when neither the content nor a list of attacks names it.
+	Known bool `json:"known"`
+	// Have, Unknown and Clear add up to the enabled machines of the scope.
+	// NotRead are those of Unknown that no scan could read.
+	Have    int                   `json:"have"`
+	Unknown int                   `json:"unknown"`
+	Clear   int                   `json:"clear"`
+	NotRead int                   `json:"not_read"`
+	Late    int                   `json:"late"`
+	States  map[core.CVEState]int `json:"states"`
+	// Machines has every one of them, those that have it first.
+	Machines   []BriefMachine       `json:"machines"`
+	WhyUnknown []BriefReason        `json:"why_unknown,omitempty"`
+	Fixed      []core.FlawStatement `json:"fixed"`
+	Attacks    core.AttackRecord    `json:"attacks"`
+	// Links are reports of the organisation whose label allows it. LinksLeftOut
+	// have a stricter label than LinksUpTo, or none. The report does not name them.
+	Links        []BriefLink   `json:"links"`
+	LinksLeftOut int           `json:"links_left_out"`
+	LinksUpTo    core.Handling `json:"links_up_to"`
+	From         string        `json:"links_from,omitempty"`
+}
+
+// BriefMachine is the answer about the flaw on one machine.
+type BriefMachine struct {
+	Machine   int             `json:"machine"` // position in Document.MachineList
+	Platform  string          `json:"platform,omitempty"`
+	Mark      model.WhyMark   `json:"has_it"`
+	Answer    model.WhyAnswer `json:"answer"`
+	State     core.CVEState   `json:"state,omitempty"`
+	Reason    string          `json:"reason"`
+	Package   string          `json:"package,omitempty"`
+	Installed string          `json:"installed_version,omitempty"`
+	Fixed     string          `json:"fixed_version,omitempty"`
+	Finding   string          `json:"finding_id,omitempty"`
+	DueAt     time.Time       `json:"due_at,omitzero"`
+	Late      bool            `json:"late,omitempty"`
+	Work      core.WorkState  `json:"work_state,omitempty"`
+}
+
+// BriefReason is why nothing is known about some machines.
+type BriefReason struct {
+	Reason   string `json:"reason"`
+	Machines int    `json:"machines"`
+}
+
+// BriefLink is a link to a report of the organisation.
+type BriefLink struct {
+	Title    string        `json:"title"`
+	URL      string        `json:"url"`
+	Kind     core.LinkKind `json:"kind"`
+	Day      time.Time     `json:"day,omitzero"`
+	Owner    string        `json:"owner,omitempty"`
+	Handling core.Handling `json:"handling,omitempty"`
 }
 
 // Brand is the sender of the report as it was when the report was made.

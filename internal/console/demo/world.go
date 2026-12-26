@@ -104,6 +104,12 @@ type World struct {
 	setupToken   string
 	desk         desk
 	stop         *core.Stop // set while everything is stopped
+
+	// The logs, made when somebody looks at them for the first time: see logs.go.
+	logs    map[string]*runRecord // by scan and place
+	logList []*runRecord          // the newest first
+	said    map[string]*drafted
+	watched []core.LogWatch
 }
 
 type machine struct {
@@ -141,6 +147,7 @@ func New(opts Options) *World {
 	w := &World{opts: opts, findingAt: map[string]*finding{}, machineAt: map[string]*machine{}, sessions: map[string]*session{}, hosts: map[string][]core.DiscoveredHost{}}
 	w.build()
 	w.addDesk()
+	w.watchOne()
 	if opts.Hostile {
 		w.makeHostile()
 		w.makeDeskHostile()

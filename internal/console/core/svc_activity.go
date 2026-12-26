@@ -78,6 +78,9 @@ func (s *ActivityService) entries(ctx context.Context, r Reader, p Principal, f 
 	// Whole days, so that the picture above the list has no half one.
 	from = DayOf(to.Add(-time.Millisecond)).Time().AddDate(0, 0, 1-days)
 	q := ActivityQuery{From: from, To: to, Discoveries: p.Roles.Has(RoleOperator), SignIns: p.Roles.HasAny(RoleAdmin, RoleAuditor)}
+	if f.bare && len(f.Kinds) > 0 {
+		q.Kinds = f.Kinds
+	}
 	var places map[string]bool
 	if f.MachineID != "" || f.Tag != "" || f.Owner != "" {
 		q.Machines, places = []string{}, map[string]bool{}

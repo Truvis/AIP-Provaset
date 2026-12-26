@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"provaset/internal/brand"
 	"provaset/internal/model"
 )
 
@@ -17,6 +18,24 @@ type DashboardService struct {
 	content Content
 	reviews WaitingReviews
 	now     func() time.Time
+	// host looks at the disk and the last backup. nil when nobody has said how.
+	host func() (ConsoleAbout, error)
+}
+
+// SetHost says how the console looks at its own disk.
+func (s *DashboardService) SetHost(f func() (ConsoleAbout, error)) { s.host = f }
+
+func (s *DashboardService) About(_ context.Context, p Principal) (ConsoleAbout, error) {
+	if err := p.Require(RoleOperator); err != nil {
+		return ConsoleAbout{}, err
+	}
+	if s.host == nil {
+		return ConsoleAbout{Version: brand.Full()}, nil
+	}
+	out, err := s.host()
+	out.Version = brand.Full()
+	out.Low = out.DiskKnown && out.DiskFree < max(MinDiskFree, out.Database)
+	return out, err
 }
 
 // WaitingReviews says how many files wait in the review workspace, and whether

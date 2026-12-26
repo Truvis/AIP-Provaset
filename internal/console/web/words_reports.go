@@ -22,6 +22,20 @@ var reportAnswers = map[core.ReportType]string{
 	core.ReportCoverage:    "Which machines were checked, how well, and which were not.",
 	core.ReportEvidence:    "A ZIP with all lists of a period, for an auditor.",
 	core.ReportCustom:      "Parts that somebody put together, with text of their own.",
+	core.ReportBrief:       "One or two pages about one CVE with your machines, frozen on the day.",
+}
+
+// formOf is the page on which a report of a type begins that the form for new
+// reports does not know: the builder for a custom one, and the page of the flaw
+// for a threat brief. It is "" for all others.
+func formOf(d core.ReportDefinition, what, id string) string {
+	switch d.Type {
+	case core.ReportCustom:
+		return builderPath(what, id)
+	case core.ReportBrief:
+		return "/cve/" + d.CVE
+	}
+	return ""
 }
 
 // reportTitles are proposed as the title of a report.
@@ -60,6 +74,7 @@ var sectionTexts = map[string]string{
 	"closed_summary": "Days open, with the open ones counted in", "closed_list": "Machine, versions, dates and the scan that closed it", "closed_not_fixed": "A package, a machine or a check that is gone", "reopened_later": "Closed in the period and open again",
 	"policy": "The days for each priority, and since when they count", "matrix": "In time and late, by priority and importance", "overdue": "What is late, the longest first", "due_soon": "What comes next", "aging": "Open findings by the days since they were first seen", "paused": "Accepted risks. Their clock stands still",
 	"in_force": "Reason, person and end of each exception", "timeline": "When each exception began and ends", "ending_soon": "What somebody has to decide again", "ended": "With the reason why it ended", "renewed": "Risks that are accepted again and again",
+	"cve_machines": "How many have it, how many do not, and for how many nobody knows", "attacks": "Who says what, on which day", "cve_actions": "The first fixed version of each system", "traces": "Hints with their source, and who has read it", "own_reports": "Links that the label of the report allows",
 	"machines_summary": "How many were checked, and why others were not", "scan_calendar": "One row for each machine, one mark for each week", "access": "How each machine was reached and what could not be read", "access_worse": "Values that the account could read before",
 	"platforms": "Systems whose versions no source describes", "content": "Version, age and number of the checks", "not_in_inventory": "Addresses that a search has found and nobody has added",
 	"files": "Name, rows and SHA-256 of each file", "sums": "The numbers of the lists against each other", "scans": "Every scan of the period",
@@ -68,6 +83,7 @@ var sectionTexts = map[string]string{
 // updatesSection is the section that each type has its columns in.
 var listSection = map[core.ReportType]string{
 	core.ReportTechnical: "findings", core.ReportRemediation: "updates", core.ReportChanges: "ledger", core.ReportClosed: "closed_list", core.ReportTargets: "overdue", core.ReportAccepted: "in_force", core.ReportCoverage: "access",
+	core.ReportBrief: "cve_machines",
 }
 
 // columnText is the name of a column of a list for people.

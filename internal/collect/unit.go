@@ -440,7 +440,7 @@ func (c *collector) systemdActive(ctx context.Context, name string) *bool {
 		// Older systemd prints "unknown" for a unit that is not loaded.
 		return model.Bool(false)
 	}
-	c.unknown(unknownPath, "systemctl is-active gave no usable answer: "+firstLine(res.Stderr))
+	c.unknown(unknownPath, "systemctl is-active gave no usable answer: "+output(res.Stderr))
 	return nil
 }
 

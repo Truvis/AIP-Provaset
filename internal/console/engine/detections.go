@@ -412,6 +412,7 @@ func (c *Content) matches(ctx context.Context, f core.DetectionFilter) (*searchL
 	if err != nil {
 		return nil, nil, err
 	}
+	attacks := c.marker(a)
 	var hit, rest []found
 	for i := range l.entries {
 		if i%4096 == 0 && ctx.Err() != nil {
@@ -419,6 +420,9 @@ func (c *Content) matches(ctx context.Context, f core.DetectionFilter) (*searchL
 		}
 		e := &l.entries[i]
 		if !match(e) {
+			continue
+		}
+		if f.Attacks != "" && attacks.of(e) != f.Attacks {
 			continue
 		}
 		n := open[e.id]
@@ -461,8 +465,13 @@ func (c *Content) Detections(ctx context.Context, p core.Principal, f core.Detec
 		}
 	}
 	end := min(start+page.Size(), len(list))
-	for _, x := range list[start:end] {
-		out.Items = append(out.Items, l.row(&l.entries[x.at], x.open))
+	if start < end {
+		attacks := c.marker(c.active.Load())
+		for _, x := range list[start:end] {
+			r := l.row(&l.entries[x.at], x.open)
+			r.Attacks = attacks.of(&l.entries[x.at])
+			out.Items = append(out.Items, r)
+		}
 	}
 	if end < len(list) {
 		out.Next = detectionCursor(out.Items[len(out.Items)-1])

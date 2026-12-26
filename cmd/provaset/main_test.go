@@ -160,6 +160,25 @@ func TestEval(t *testing.T) {
 	provaset(t, "eval", "--detection", bad, "--facts", facts(sshFixed)).want(t, 2, "", "provaset eval:")
 }
 
+func TestWhy(t *testing.T) {
+	facts := func(version string) string {
+		return write(t, filepath.Join(t.TempDir(), "facts.json"), []byte(`{"os":{"id":"debian","version_id":"12"},
+			"pkg":{"openssh-server":{"version":"`+version+`","source":"openssh","manager":"dpkg"}},
+			"unit":{"ssh.service":{"enabled":true,"active":true},"sshd.service":{"enabled":false,"active":false},"ssh.socket":{"enabled":false,"active":false},"sshd.socket":{"enabled":false,"active":false}},
+			"proc":{"sshd":{"running":true}},"sshd":{"logingracetime":"120"}}`))
+	}
+	dir := repoFile(t, "content")
+	provaset(t, "why", "--content", dir, "--allow-unsigned", "--facts", facts(sshVulnerable), "cve-2024-6387").want(t, 1, "CVE-2024-6387: It has it.", "")
+	provaset(t, "why", "--content", dir, "--allow-unsigned", "--facts", facts(sshFixed), "CVE-2024-6387", "CVE-2099-31337").want(t, 0, "CVE-2024-6387: Repaired.", "")
+	r := provaset(t, "why", "--content", dir, "--allow-unsigned", "--format", "json", "--facts", facts(sshFixed), "CVE-2099-31337").want(t, 0, `"answer": "no_data"`, "")
+	if !strings.Contains(r.stdout, `"mark": "not_known"`) {
+		t.Errorf("a CVE that nobody knows: %s", r.stdout)
+	}
+	for _, args := range [][]string{{}, {"CVE-2024-6387"}, {"--facts", "x", "CVE-2024-6387"}, {"--facts", facts(sshFixed), "--content", dir}, {"--facts", facts(sshFixed), "--content", dir, "--allow-unsigned", "openssl"}, {"--facts", facts(sshFixed), "--content", dir, "--allow-unsigned", "--format", "xml", "CVE-2024-6387"}} {
+		provaset(t, append([]string{"why"}, args...)...).want(t, 2, "", "")
+	}
+}
+
 func TestContentPullAndStatus(t *testing.T) {
 	c := freshContent(t)
 	state := filepath.Join(t.TempDir(), "state")
