@@ -207,3 +207,13 @@ A version row holds for the builds of its release. `docs/SPEC.md` section 5.2 sa
 - **The CLI scanner reads the same lists.** It does not read our own claims about a use: `provaset scan` calls a flaw used when CISA lists it or a report of TRUV.IS proves it.
 - **Data that gets old is not refreshed by itself.** The content has to be released again. After 14 days without it every flaw that is not on a list is "not known".
 - **The answer for every machine on the page of a CVE rests on the last scan and on the version data of today.** It is quick and has no steps. Where it could be wrong it says "not known".
+
+### 7.8 What logs and support bundles cannot tell
+
+- **A name can say something.** The log has names of files, units, packages and settings. When somebody has put a password into the name of a file, it is there. Patterns take out what looks like a secret, and no pattern finds every one.
+- **A bundle replaces the names that it knows or recognises.** A name of a person or a project in the middle of a value, in the name of a unit or of a package stays. The one who sends the file has to read it, and the page shows all of it.
+- **The log does not say what a program answered.** For "another reason" a person has to run the command by hand.
+- **"Why does this machine not have it" is as old as the last scan.** What was installed or changed since then is not seen, and the answer names the date.
+- **"Not installed" is about packages.** Software that was copied to a machine without a package is seen for the few products that the scanner knows by their program (`product` rows), and for nothing else.
+- **Five of the ten answers say that nobody knows.** They are common for systems without version data, and they are no fault of a scan.
+- **The lines of a running scan are in memory.** When the process ends, they are gone. The log of the machine is stored with its result or not at all.

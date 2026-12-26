@@ -2352,3 +2352,62 @@ On the basket page the button "Make a report" is a link to `/reports/builder?bas
 
 **Small things for other pages** (`design/PAGES.md` section 10): `GET /api/v1/scans/{id}/times` has the slowest five machines and the median. `Machine.SupportEnds` is the last day with fixes for the release, over or to come. `POST /api/v1/requests/access` sends each owner the list of the machines that cannot be read. `GET /api/v1/about` has version, disk and last backup. A saved view that somebody watches (`Inbox.Watch` on a view) already tells them after a scan that its number is another one.
 
+### 12.14 Logs and "why not"
+
+`docs/research/audiences.md` section 3 has the rules. The API is built (`web/routes_logs.go`), and so are the downloads of the pages. The pages are to come: `/logs`, `/logs/{id}`, `/scans/{id}/machines/{n}/log`, `.../facts`, `.../bundle`, `/machines/{id}/why`, `/detections/{id}/runs`, `/settings/log` and the form `POST /machines/{id}/log-level` stand in `comingRoutes`. Everything runs on the sample estates, also a log that grows: start a scan with `/demo/open?size=41&as=j.hale&pace=20s`.
+
+**One package, `internal/console/logs`, answers for the page and for the API.** It cuts a line down to what the role may see before it makes a sentence of it. So a page can show everything that it gets, and never asks for a role itself.
+
+| Page | Service | What to know |
+| --- | --- | --- |
+| `/logs?group=` | `Logs.List`, `Logs.Groups` | `LogPage` has the numbers for the filters at the side, each one counted without the filter of its own field. `Searched` is how many logs were opened for a text. When there is a `Next`, say that the search goes on. `LogFilter` and its address are `ParseLogFilter` and `EncodeLogFilter` |
+| `/scans/{id}/machines/{n}/log` | `Logs.Of` with `web.LogQueryOf` | `MachineLog.Answer` is the first line. `Lines` are the steps and what went wrong. `?lines=all` is every line |
+| `/logs/{id}` | `Logs.Get` | A search or an update of the content. They have no machine, no facts and no bundle |
+| `.../facts` | `Logs.Facts` | One group at a time |
+| `.../bundle` | `Logs.Bundle`, then the form to `.../bundle/file` | `Files` has the whole text for the look before the download, `Names` the table that never leaves, `Never` the sentence below. Fields of the form: `cve` (several in one field are fine), `facts`, `real_names` |
+| `/machines/{id}/why?cve=` | `Logs.Why` | `Mark` gives the tone, `Title` the answer, `Sentence` the reason, `Steps` the lines below |
+| `/detections/{id}/runs` | `Logs.WhyAll` | Groups in the order of the page, then one list. `web` reads the filter with `core.ParseWhyFilter` |
+| `/settings/log` | `Logs.Settings`, `SetLevel`, `Everything`, `Console` | The last 2,000 messages of the console itself since its start, without the requests that went well |
+
+**A line** (`core.LogLine`) has `Text`, the sentence with no value and no path, and `Code`, what stands below it in the narrow face. `Under` is the number of the line that a command or a condition belongs to: put it into the `details` of that line. `Problem` asks for a look. `Cure` says who suffers and what to do, with commands to copy where one is known. The short names in the JSON (`ev`, `res`, `det`) are those of the stored file.
+
+**The live view.** Ask `GET /api/v1/scans/{id}/targets/{n}/log?after=<last>` every two seconds. `running` false ends it, and the same address then has the stored log with the same numbers. Asking does not keep a session alive.
+
+**The ten answers** are `model.WhyAnswers`, the four marks `model.WhyMarks`. Never write "nothing found". `Fault` is true when the list of findings and the computation disagree with the same content and the same facts: that is a mistake of Provaset, the list counts, and the page should ask for a support bundle. `ContentVersion` is the content that the answer was computed with. When it is not `ScanContent`, say both.
+
+`/cve/{id}` has a quick answer of its own from what is stored (12.13). `TestQuickAnswersKnowNoMore` and `TestEveryRoute` hold the two against each other: the quick one may know less, and never more.
+
+**Decisions where the contract is silent**
+
+- **What a program writes to standard error is stored at no level**, only a word of the closed list and the number of bytes. `audiences.md` 3.7 would allow one line of it. A line of a configuration can be in it, and no pattern finds every secret.
+- **"Not installed" needs somebody who speaks for this release.** When only other releases name a package, the answer is "no statement", and that is "not known". The page of a CVE follows the same rule.
+- **An answer from an older scan is not one for today.** When the last scan failed, "does not have it" becomes "not known", with the old answer and its date in the sentence. A finding stays a finding.
+- **A web address never gets "does not have it".** A header proves no fix.
+- **Content that a stored facts document was made with stays on the disk** (`content.PullOptions.Keep`), at most 30 versions or 500 MB, listed in `older.json` beside `state.json`. A program that does not know the list deletes them with its next pull, and nothing else changes. When a version is gone, the answers come from the content of today.
+- **Logs of searches** are for operator and admin only: they have addresses of machines that nobody has added. They and the logs of content go after 30 days.
+- **A search for a text** looks into the lines for operator and admin only. For everybody else it looks at names: a hit without a line would tell which path is there.
+- **The facts document has no name, no address and no time.** Two machines that are alike share one, and a file that somebody passes on does not say whose it is.
+- **Names in a bundle** are replaced where the console knows them (machines, their hosts and accounts), where the form shows them (addresses, mail addresses, home directories, hosts under a usual ending) and in the settings that hold a name (`AllowUsers`, `server_name` and others: `nameSettings`). A name in the middle of any other value is not found. The page shows the whole text before the download for that reason.
+- **The level "everything" cannot be the usual one**, for nobody. One scan (`log_level` of `POST /api/v1/scans`) or one machine for 24 hours.
+- **Migration 0004** has the tables. `0004_logs.sql` changed once on this branch after its first commit: a database that a branch of version 2 has made before has to be made again.
+
+**Times with 500 machines and 30 nights**, 15,000 logs, every machine with 400 packages and facts of its own, and in each log nine things that could not be read. That is worse than a real estate:
+
+```
+PROVASET_LOG_TIMES=/path/to/logs.db go test ./internal/console/logs -run TestTimes -v -timeout 30m
+```
+
+26 December 2026, with a load of about 50 from other programs on the 4 cores, so these are upper limits. Processor time in milliseconds:
+
+| Answer | Processor | Answer | Processor |
+| --- | --- | --- | --- |
+| List with its numbers | 117 | One log, all of its lines | 2 |
+| List of the last problems | 77 | Compared with the last good one | 2 |
+| List of one detection, which every log has | 370 | Why, one machine | 3 |
+| A text that no line has (1,500 logs opened) | 361 | Why, all machines, the first time | 595 to 1,108 |
+| Groups by kind, machine, cause | 71, 121, 152 | Why, all machines, again | 124 |
+| Groups by detection | 386 | Support bundle with the facts | 34 |
+
+**The limit of 300 ms (N16) does not hold there for the first question about all machines, for a list of one detection and for groups by detection.** The first question computes 500 answers and keeps them until the facts or the content change. Measure again without the load.
+
+What the tracer costs a scan: a line about 2 microseconds and 2 allocations. A mounted Debian took 1.23 ms without a log, 1.51 with the steps, 1.72 at "normal" and 2.49 at "everything", without the time of the decisions. Without a tracer nothing is allocated.
