@@ -26,6 +26,7 @@ import json
 import re
 import tarfile
 import time
+import zlib
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -37,7 +38,7 @@ import httpx
 from ..bundles.model import FeedError
 from ..config import HTTP_MAX_REDIRECTS, HTTP_TIMEOUT_SECONDS, USER_AGENT, HostPolicy
 from ..fetch import PURPOSE_FEED, FetchError, _read_body, check_url
-from ..util import info, parse_json, rfc3339, sha256_hex, utc_now, write_json
+from ..util import info, parse_json, rfc3339, sha256_hex, utc_now, write_bytes_atomic, write_json
 
 MAX_LIST_BYTES = 16 * 1024 * 1024
 MAX_DOCUMENT_BYTES = 32 * 1024 * 1024
@@ -47,6 +48,7 @@ SLOW_SECONDS, SLOW_TIMES = 15.0, 4  # so many answers in a row that took so long
 MISSING_TIMES = 10  # so many documents in a row that the list names and the site does not have
 KNOWN = "known.json"
 REFUSED = (401, 403, 407, 451)
+GONE = (400, 404, 410, 422)  # there is no such document. Fortinet answers 422 to a number that is none
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._()+-]{0,240}")
 
 
@@ -84,6 +86,7 @@ class Filled:
     new: int = 0
     same: int = 0
     missing: list[str] = field(default_factory=list)
+    refused: list[str] = field(default_factory=list)  # came in a form that nobody can read, and the older copy could be read: that one stays
     left: int = 0  # named by the list and not fetched yet
     stopped: str = ""
 
@@ -159,11 +162,29 @@ class Shelf:
             path = self.directory / publisher / f"{name}.gz"
             try:
                 raw = gzip.decompress(path.read_bytes())
-            except (OSError, EOFError, ValueError) as exc:
+            except (OSError, EOFError, ValueError, zlib.error) as exc:
                 raise FeedError(f"{path} cannot be read: {exc}") from None
             if sha256_hex(raw) != entry["sha256"]:
                 raise FeedError(f"{path} is not the file that was fetched")
             yield entry["url"], raw
+
+    def heal(self, publisher: str) -> int:
+        """Forget every document whose file is damaged or gone, after a power cut for example. The next run fetches it again. Returns how many."""
+        known = self._known(publisher)
+        bad = []
+        for name, entry in known.items():
+            try:
+                if entry.get("sha256") and sha256_hex(gzip.decompress((self.directory / publisher / f"{name}.gz").read_bytes())) != entry["sha256"]:
+                    bad.append(name)
+            except (OSError, EOFError, ValueError, zlib.error):
+                bad.append(name)
+        if bad:
+            write_json(self.directory / publisher / KNOWN, {name: entry for name, entry in known.items() if name not in bad})
+        return len(bad)
+
+    def count(self, publisher: str) -> int:
+        """How many documents of a publisher are on disk."""
+        return sum(1 for entry in self._known(publisher).values() if entry.get("sha256"))
 
     def time(self, publisher: str) -> str:
         """When a document of this publisher was last fetched."""
@@ -200,7 +221,7 @@ class Shelf:
                 self._sleep(wait)
                 waited = True
                 continue
-            if status in (200, 304, 404, 410):
+            if status in (200, 304, *GONE):
                 return status, body, headers.get("etag", "")
             raise Stopped(f"{url}: HTTP {status}")
 
@@ -220,8 +241,12 @@ class Shelf:
                     out.setdefault(url, Listed(url, one.time[:10] if publisher.by_day else one.time))
         return sorted(out.values(), key=lambda one: (one.time, one.url), reverse=True)
 
-    def fill(self, publisher: Publisher, wanted: Iterable[Listed], *, limit: int | None = None) -> Filled:
-        """Fetch what is new among wanted, in that order, at most limit documents."""
+    def fill(self, publisher: Publisher, wanted: Iterable[Listed], *, limit: int | None = None, readable: Callable[[str, bytes], bool] | None = None, guessed: bool = False) -> Filled:
+        """Fetch what is new among wanted, in that order, at most limit documents.
+
+        readable says whether a reader understands a document. guessed: the addresses are made by a rule and not named by a
+        list, so that many of them can be missing.
+        """
         known, done = self._known(publisher.id), Filled()
         home = self.directory / publisher.id
         home.mkdir(parents=True, exist_ok=True)
@@ -248,13 +273,15 @@ class Shelf:
                     done.stopped, done.left = str(exc), done.left + 1
                     continue
                 slow = slow + 1 if self._stopwatch() - began > SLOW_SECONDS else 0
-                gone = gone + 1 if status in (404, 410) else 0
+                gone = gone + 1 if status in GONE else 0
                 now = rfc3339(self._clock())
                 if status == 304:
                     known[name] = {**entry, "time": one.time}
                     done.same += 1
+                elif status == 200 and readable and entry.get("sha256") and not readable(one.url, body) and self._was(publisher.id, name, one.url, readable):
+                    done.refused.append(one.url)  # asked for again by the next run
                 elif status == 200:
-                    (home / f"{name}.gz").write_bytes(gzip.compress(body, 6, mtime=0))
+                    write_bytes_atomic(home / f"{name}.gz", gzip.compress(body, 6, mtime=0))
                     known[name] = {"url": one.url, "time": one.time, "etag": etag, "sha256": sha256_hex(body), "fetched_at": now}
                     done.new += 1
                 else:
@@ -263,7 +290,7 @@ class Shelf:
                     done.missing.append(one.url)
                 if slow >= SLOW_TIMES:
                     done.stopped = f"the last {slow} answers took more than {SLOW_SECONDS:.0f} s each"
-                elif gone >= MISSING_TIMES:
+                elif gone >= MISSING_TIMES and not guessed:
                     done.stopped = f"the last {gone} documents of the list are not there"
                 if done.asked % 25 == 0:
                     write_json(home / KNOWN, known)
@@ -271,6 +298,13 @@ class Shelf:
         finally:
             write_json(home / KNOWN, known)
         return done
+
+    def _was(self, publisher: str, name: str, url: str, readable: Callable[[str, bytes], bool]) -> bool:
+        """Whether the copy on disk can be read."""
+        try:
+            return readable(url, gzip.decompress((self.directory / publisher / f"{name}.gz").read_bytes()))
+        except (OSError, EOFError, ValueError, zlib.error):
+            return False
 
     def keep(self, publisher: Publisher, listed: Iterable[Listed]) -> int:
         """Forget the documents that the lists no longer name: the publisher has taken them back. Returns how many.
@@ -319,7 +353,7 @@ class Shelf:
                         if known.get(name, {}).get("sha256") == digest:
                             fresh[name], done.same = known[name], done.same + 1
                             continue
-                        (home / f"{name}.gz").write_bytes(gzip.compress(raw, 6, mtime=0))
+                        write_bytes_atomic(home / f"{name}.gz", gzip.compress(raw, 6, mtime=0))
                         fresh[name] = {"url": base + path, "time": "", "etag": "", "sha256": digest, "fetched_at": now}
                         done.new += 1
         except (tarfile.TarError, EOFError, httpx.HTTPError, OSError) as exc:

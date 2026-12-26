@@ -23,7 +23,7 @@ from typing import Any
 from ..bundles import files
 from ..bundles.model import FeedError, short_id
 from ..feeds.cve import parse_cve_record
-from ..util import parse_json
+from ..util import parse_json, write_bytes_atomic
 from .record import Read, contents
 
 FILE = "texts.jsonl.gz"
@@ -58,8 +58,11 @@ def text(document: dict[str, Any]) -> dict[str, Any] | None:
     return line
 
 
-def write(archive: Path, directories: list[Path]) -> dict[str, int]:
-    """Write texts.jsonl.gz into each directory. Returns how many flaws of each one have a text."""
+def write(archive: Path, directories: list[Path], *, ready: Path | None = None) -> dict[str, int]:
+    """Write texts.jsonl.gz into each directory. Returns how many flaws of each one have a text.
+
+    ready is a file with lines that text() made before, for flaws that the archive does not hold (gather/cvelist.py).
+    """
     wanted = {Path(d): named(d) for d in directories}
     every = set().union(*wanted.values())
     if not every:
@@ -78,9 +81,14 @@ def write(archive: Path, directories: list[Path]) -> dict[str, int]:
             continue
         if line:
             found[line["id"]] = line
+    rest = every - found.keys()
+    for _, content in contents(ready) if ready else ():
+        match = re.match(rb'\{"id":"([0-9]{4}-[0-9]{4,12})"', content)
+        if match and match.group(1).decode() in rest:
+            found[match.group(1).decode()] = parse_json(content)
     for directory, cves in wanted.items():
         raw = b"".join(files.dump(found[cve]) + b"\n" for cve in sorted(cves) if cve in found)
-        (directory / FILE).write_bytes(files.pack(raw))
+        write_bytes_atomic(directory / FILE, files.pack(raw))
     return {str(directory): sum(cve in found for cve in cves) for directory, cves in wanted.items()}
 
 

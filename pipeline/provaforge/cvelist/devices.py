@@ -249,7 +249,18 @@ class Reader:
         self.notes = Notes()  # what was not believed, and why
         self._builds = builds or vmware.Builds()
 
+    @staticmethod
+    def wants(record: Record) -> bool:
+        """Whether a product of the record can be one of the systems. A record that this refuses says nothing here, so nobody has to keep it."""
+        for entry in record.affected:
+            name = " ".join(text(entry.get("product")).lower().split())
+            if (record.cna, name) in _BY_NAME or any(record.cna in s.cnas and (_WORDS[s.id].search(name) or s.id in _PARTS and _PARTS[s.id].fullmatch(name)) for s in SYSTEMS):
+                return True
+        return False
+
     def take(self, record: Record) -> None:
+        if not self.wants(record):
+            return
         together: dict[str, list[dict[str, Any]]] = {}
         for entry in record.affected:
             name = " ".join(text(entry.get("product")).lower().split())

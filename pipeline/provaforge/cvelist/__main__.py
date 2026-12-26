@@ -22,7 +22,7 @@ from pathlib import Path
 
 from ..bundles.model import MAX_UNUSABLE_SHARE, FeedError
 from ..util import PipelineError, parse_rfc3339, rfc3339
-from . import boxes, devices, programs, vmware, windows, write
+from . import boxes, devices, programs, windows, write
 from .record import Read, records
 
 
@@ -107,11 +107,7 @@ def _rows(args: argparse.Namespace) -> int:
     boxes.merge(dev, boxes.typed())
     summary, times = write.write_windows(args.directory, win.result(), feed_time), {}
     if shelf:
-        summary["makers"] = {}
-        for item in network.merge(shelf, dev):
-            times[item.feed] = shelf.time(network.PUBLISHER[item.feed])
-            summary["makers"][item.feed] = {"documents": item.documents, "unusable": item.unusable.as_list(), "did": dict(sorted(item.did.items())), "compared": item.compared, "differ": item.differ.as_list()}
-        times[vmware.FEED] = shelf.time("virten")
+        summary["makers"], times = network.told(shelf, network.merge(shelf, dev))
     boxes.merge(dev, boxes.typed(), last=True)
     summary = write.write_devices(args.directory, dev, feed_time, summary, times)
     print(f"{seen.files} records, {seen.rejected} rejected or withdrawn, {len(seen.unusable)} not usable")

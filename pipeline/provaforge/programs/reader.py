@@ -114,14 +114,30 @@ _V = r"v?([0-9][0-9A-Za-z.+_-]*)"
 _AND = re.compile(r"\s*(?:,\s*and\s+|,|;|\band\b|\bor\b)\s*")
 
 
+def _named(entry: dict[str, Any]) -> tuple[str, str]:
+    """(product, vendor) of an entry of a record, on one line."""
+    return " ".join(text(entry.get("product")).split()), " ".join(text(entry.get("vendor")).split())
+
+
 class Reader:
     def __init__(self, programs: list[Program]) -> None:
         self.programs = programs
         self.said: dict[str, dict[str, Said]] = {p.id: dict(p.typed) for p in programs}
         self.notes: dict[str, Notes] = defaultdict(Notes)
         self.read: Counter[str] = Counter()
+        self._records: dict[str, list[tuple[re.Pattern[str], re.Pattern[str]]]] = defaultdict(list)
+        for program in programs:
+            for cna, form, house in program.records:
+                self._records[cna].append((form, house))
+
+    def wants(self, record: Record) -> bool:
+        """Whether a product of the record is one of the programs. A record that this refuses says nothing here, so nobody has to keep it."""
+        forms = self._records.get(record.cna, ())
+        return bool(forms) and any(form.fullmatch(name) and house.fullmatch(vendor) for name, vendor in map(_named, record.affected) for form, house in forms)
 
     def take(self, record: Record) -> None:
+        if not self.wants(record):
+            return
         for program in self.programs:
             if record.id in program.typed or not any(cna == record.cna for cna, _, _ in program.records):
                 continue
@@ -133,7 +149,7 @@ class Reader:
                 continue
             points: list[tuple[str, str]] = []
             for entry in record.affected:
-                name, vendor = (" ".join(text(entry.get(key)).split()) for key in ("product", "vendor"))
+                name, vendor = _named(entry)
                 if any(cna == record.cna and form.fullmatch(name) and house.fullmatch(vendor) for cna, form, house in program.records):
                     said = self.said[program.id].setdefault(record.id, Said())
                     self.read[program.id] += 1
