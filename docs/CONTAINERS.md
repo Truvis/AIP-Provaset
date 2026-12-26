@@ -896,3 +896,171 @@ Colours of `docs/SOURCES.md`. CI 7 has more lines and the reasons.
 
 - **Repo-info of Docker's official images** (SOURCES, "known answers") may be used as a test: its lists come from the package managers inside of the image and not from a scanner [V https://raw.githubusercontent.com/docker-library/repo-info/HEAD/scan-local.sh]. The SBOM that lies beside the same images may not (CI 6.3).
 - Fetched by our pipeline and shipped as signed content. A scanner or console asks nobody but the registries and clusters that were entered.
+
+## 15. Order of work
+
+Numbers go on from `docs/PLATFORMS.md` 5, so that `situations.yaml` and its test know them as P35 and so on. **Two old numbers keep their place and change their size:** 26 (images and registries) was one day and is three, because one day holds the reading and not the hostile cases. 28 was "Kubernetes and AWS" in two days, and is Kubernetes alone in three. AWS joins the other clouds in 29. A stage is one to three agent days, with its tests and a second agent that tries to break it, plus or minus half.
+
+### 15.1 The stages
+
+| Order | No. | Stage | Days | What is built | Useful alone, because | Needs before it |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | **35** | **Whose process is it** | 1.5 | `whereIs` for all three places that ask today, the first step in front of `instances`, faults F1 to F4, fact `containers` with number, images, ports and helpers, situations moved into the table | A machine is no longer blamed for a program in a container, and a check can no longer say "not exposed" because a container runs the program. A host with 200 containers stays inside of its budget | Version 1 with `v1-containers` |
+| 2 | **36** | **Say what no package owns** | 1 | Comparison of files and packages, `unowned`, `incomplete`, exit code 2, for `rootfs:` | Whoever reads an unpacked image today gets an honest answer | |
+| 3 | **37** | **Who can take over the machine** | 2 | Settings of 13.1, `ENGINE-OPEN-PORT`, `ENGINE-GROUP`, `ENGINE-ENDED`, shape `container-start`, `part` of a finding, tab "Containers" | Warnings that need no version data, no right and no licence | 35 |
+| 4 | **26** | **Images from a registry or a file** | 3 | Targets `image:` and `image-file:`, tree in memory, limits of 6, process of its own, registries with key and the rules of 4.3 | On the command line and in a customer's pipeline at once, before a page exists | 36 |
+| 5 | **38** | **Go programs** | 1.5 | `parts` of kind `go`, list `lib-go`, rule for "attacked" (3.2) | Also for machines: Docker, Traefik, CoreDNS and others are Go programs outside of packages | 36 |
+| 6 | **39** | **Who repairs it** | 2 | Bases: annotation, layers, own signed list. Candidates read and compared, sentences R1 to R8 with counted numbers | The report of stage 26 says what to do | 26 |
+| 7 | **40** | **Images in the console** | 3 | Lines, places, images, tables of 9, two clocks, design and pages of 10, part "Images" in reports, functions of 8 | From here on it is a daily tool | 26, 39, PLATFORMS 4 (assets), pages of `console-next` |
+| 8 | **41** | **A look inside** | 2.5 | `provaset-reader` with its five fences, script, `Document` source, comparison "changed since its start", page | Every single Docker or Podman machine is read, also images that are in no registry | 35, 40 for the pages |
+| 9 | **28** | **Kubernetes: what runs, and has it arrived** | 3 | Role, client, decoder, whole lists, places of workloads, nodes, pod ranges, proof of K12 | One key, and the whole cluster is seen | 26, 40 |
+| 10 | **42** | **Kubernetes: settings and short-lived things** | 2 | Settings of 13 from the cluster, jobs and templates, `watch`, optional rights, version and its end | Warnings without version data, for the cluster | 28, 37 |
+| 11 | **43** | **Guests** | 2 | Guests as assets, "runs on", joining, Proxmox and LXD or Incus with a reading account, group `host:` | An LXC or Proxmox house is seen whole, also switched-off guests | 35, PLATFORMS 4 and 11 |
+| 12 | **44** | **Flaws of engines** | 1.5 | Fact `engine`, shape `engine-version-and-state`, the five flaws with a condition of CH 10, engine updated and containers not | The best samples for the detection engine: version **and** state, read without a right | 35, 37 |
+| 13 | **45** | **Systems and programs that are one image** | 2 | Snaps, Flatcar, CoreOS, bootc, extensions, "repaired, waits for a start" | Snaps come with every Ubuntu and need no right | |
+| 14 | **46** | **What publishers say** | 1.5 | Signature, list of contents, statements: shown. Red Hat's words about its images | | 26, 40, question 7 |
+| later | **47** | Windows containers and WSL | 2 | Named first, then read | | PLATFORMS 9, tests W1 to W4 |
+| later | 27, 29, 31 | npm, Python, Java. Clouds. NAS | | As planned there, now with places and lines | | |
+| | | **Sum of the 14** | **28.5** | | | |
+
+### 15.2 Proof, and what is needed from the owner
+
+| No. | Proven by | From the owner |
+| --- | --- | --- |
+| 35 | Table of CH 6 again: 9 commands or fewer for 51 containers. Every line of CW 2.7 as a test, `bwrap`, `unshare` and a `chroot` give 0 containers. nginx only in a container: `proc[nginx].running` is false. `pause` counts nowhere. **Podman with and without root, and LXC, as real ones** | VM 1 of PLATFORMS 5.3 (Debian 12 and Rocky 9 have these packages). Until then recorded lines, and the page says "tried with Docker only" |
+| 36 | CoreDNS, `kube-proxy`, `node`, `busybox`: none ends with code 0 and an empty list. No wrong name on the eleven images of CI 5 | |
+| 37 | A weak and a good container for each of nine settings. The good one never reports. A second process with more rights in a good container reports. Our account in the group `docker`: said, and not used | A quiet hour on VM 1 for the containers with full rights: they do not belong on the shared build machine |
+| 26 | The images of CI 1 and CI 5: same facts as unpacked. Each hostile archive of CI 3.4 meets its limit. **A registry of our own that lies:** wrong digest, `realm` elsewhere, redirect to 169.254.169.254, answer without an end, 401 for one name and for all. The process that reads is ended in the middle: one image lost, nothing else | A registry with one private image and a key that can only read. Question 1 |
+| 38 | Three programs, old and new. `(devel)` is unknown. The Brotli case has no red mark | |
+| 39 | `traefik:v3.6`: "12 of 31" and "81 of 85". A flattened image: "base not known". No sentence without a number | |
+| 40 | 10,000 histories of 2.4. A simulated month of nightly builds: no finding opens or closes by the build alone, no date moves. The test of 9.1. Pages in a real browser, wide and phone | Look at the drawn pages before they are built. Question 3 |
+| 41 | **Attacks from inside of a container:** absolute link, link to `/proc/1/root`, volume on a dead NFS server, container that ends, changed list, 500 containers, package list of 16 MB. **Attacks on the fences:** a build of the reader with a hole on purpose may not reach `environ`, a file with mode 0600, an open file of root (`pidfd_getfd`), a socket, or write anywhere. Rootless Podman and unprivileged LXC open. No byte of a marker in the document | Question 2. VM 1. One hour of a second pair of eyes for 4.2 |
+| 28 | A simulated interface first: 410, 429, a page that ends early, 403 for a namespace, two builds under one tag. Then k3s: what `imageID` holds, whether the number joins node and cluster, whether the role is enough. A password in `env`, `args` and an annotation never comes out | VM 12 with k3s. For a real cluster its admin |
+| 42 | A pod that lives for one minute, with and without `watch`. A weak and a good pod for each setting, on k3s | The same |
+| 43 | A guest with its own login and seen from its host is one asset. Two clones with one number: a question. A guest that moves keeps its history | VM 5 (Proxmox) |
+| 44 | Each flaw through the gate of the detection engine. Docker updated and not restarted. `runc` of Debian with a repaired old number is not reported. 25.0.21 of Mirantis: unknown | VM 1, once with cgroup v1 and once with v2 |
+| 45 | Files of the 26 snaps of CW, then an Ubuntu with snaps. Flatcar and bootc in a virtual machine | One Ubuntu machine. A letter to Flatcar (SOURCES: ask first) |
+| 46 | One signature that is right, one wrong, one missing, one of another name | Question 7 |
+
+**How it is tested in general.** U first: recorded files and invented answers, in the simulated fleet of SCAN_CONTROL 8.2, which gets the fault names of the rows. C: containers with the prefix `provaset-cont-`, 64 MB, removed at once, no second engine, nothing with full rights beside the containers of others. V: everything that needs another engine, cgroup v2, systemd or a cluster. The load ledger (SCAN_CONTROL 8.4) gets three devices: 30 containers, 500 containers, node of a cluster.
+
+### 15.3 Side by side, and where it fits
+
+| Line | Stages | With |
+| --- | --- | --- |
+| Machine | 35, 37, 44, 41, 43 | The Linux line of PLATFORMS |
+| Image | 36, 26, 38, 39, 46 | The steps `files` and `pkg` of ATTACKED_FIRST: the same readers of version files |
+| Console and cluster | 40, 28, 42 | After `console-next` and PLATFORMS 4 |
+
+- 35, 36, 37, 26, 38, 41 and 28 change `schema/` or `internal/model`: never two of them at once, and never beside a step of ATTACKED_FIRST that does the same.
+- **Where in the whole plan.** 35, 36 and 37 come right after version 1: they repair faults of today and need nothing. Then ATTACKED_FIRST goes on with its steps 0 to 7, because they open 346 attacked flaws in 6 days, and containers open almost none by themselves: 2 of 1,867 are flaws of the container world (CI 11). 26, 38 and 39 follow or run beside them. **What containers add is not more flaws but the places where today nobody looks:** 113 of the 467 attacked server flaws that we cannot see belong to programs that have an image.
+- PLATFORMS 5.2 grows from 49 to about 75 days. Its "Docker hosts through the agent (0.6)" is gone, 41 does it. Stage 17 becomes smaller, because the first Linux reader exists.
+- **What the owner can use after each block:** 0.2.
+
+## 16. What stays impossible, or would be untrue
+
+| Do not say | Because |
+| --- | --- |
+| "Nothing else is on this machine" | A stopped container and an image that nobody started have no process. Only a right that opens every key of the machine shows them |
+| "This machine runs `shop/web:1.4`", on a plain Docker machine | Name and digest lie in a file that also holds the passwords of the container. We do not take the right to open it |
+| "Repaired", when only the registry was looked at | The old build runs until somebody starts the new one |
+| "Not affected", from a tag, a label, a list of contents or a statement of the publisher | Tags move, labels are inherited, lists can be older than the image, statements are opinions |
+| "Not exposed", for an image that nobody runs | Arguments, variables and mounts decide |
+| "This image is safe" | We name what we read. Programs in C, C++ and Rust without a package say nothing about themselves |
+| "This flaw can be reached", for a library | A version is no proof that the function is used |
+| "We saw every container" | One that lives between two looks leaves nothing on a plain machine |
+| "The container is separated, so it is less urgent" | No maker says so, and flaws of the kernel make it untrue |
+| "We can read a container without any right" | Its files are closed to other accounts, and that is good |
+| "The reader cannot be misused" | Its right is strong. We fence it in twice and show that the fences hold. That is all |
+| "Read-only access to the Docker socket" | It does not exist |
+| "Our key for the cluster sees no passwords" | It can read what people wrote into the description of a pod |
+| The contents of virtual machines around containers (Kata, Hyper-V isolation, Docker Desktop), of Fargate without a digest, of Azure Container Apps by digest | Nobody tells it from outside |
+| When a tag was pushed, or how old an image really is | Registries do not say, and builders write 1970 |
+| "The same as product X" | Nobody has compared them, and we do not |
+
+## 17. Contradictions, settled
+
+CW 0 found 18 between the files. The numbers 1 to 18 are its lines, the rest came up while this file was written.
+
+| # | Subject | Who says what | Counts | Reason |
+| --- | --- | --- | --- | --- |
+| 1 | A login clears what the outside saw | PLATFORMS 2.7: for the product. CH 7: packages in a container are not those of the machine | Only for ports that a program of the machine holds (3.2) | A repaired nginx would hide an old one behind port 8080 |
+| 2 | Programs on a volume | CW 2.4: contents by digest clear a finding. CI 11: plugins lie on a volume | A mount over the program: "not read" (K14) | Wrong in both directions, and the wrong "repaired" is the worse one |
+| 3 | What is a place on a plain machine? | CI 10.1: machine and name of the container. CH 4.4: the name is not known | Ladder of six keys, and the number of the container as a bridge between two scans (2.2) | Works from the first day and gets better with each right, without losing the history |
+| 4 | "Everywhere" with stopped containers | CI 10.4: a complete list. CH 2: stopped ones are not read | "Repaired where it runs" on machines, "repaired everywhere" only in a cluster with a whole list (K12) | |
+| 5 | Which processor | CI 8: that of the node. CW E145: emulation | The entry that runs, when it is known. Else that of the node, and said | |
+| 6 | 401, 403, 404 of a registry | CI 10.6: key bad, or image gone. CW measured six registries that answer otherwise | One name refused: gone or closed to us. All refused: the key (cont-49, cont-67) | One deleted image would stop the key for all |
+| 7 | Range of versions of Docker Engine | CH 10: open "before 29.3.1". CW: 25.0.21 is newer than that and in no record | A line that no range names: unknown | |
+| 8 | How a container is recognised | CH 3.2: another `/`. `v1-containers`: the group. CW: each is wrong in some rows | Both, for two different questions (K2, table CW 2.7) | |
+| 9 | Joining by `/etc/machine-id` | CH 7.1: joins guests. CW: two containers had the same, Toolbx has that of its host | Guests only, never when seen twice or when it is the host's | |
+| 10 | `pause` | CH 9: not counted. CI 9.2 and version 1: counted | Never counted, on both sides | Else node and cluster always differ, and cont-79 would cry every day |
+| 11 | "Nobody builds it any more" after 90 days | CI 10.3, from the day of the build. CW E143: that field is often 1970 | From the day on which we saw the digest first, or our list of bases | |
+| 12 | Same list of layers, same image | CH 3.2 for every engine. CW: only overlay prints one | Key with engine and account. Others: "from how many images is not known" | |
+| 13 | overlay may be opened | CH 4.3. CW E139: files can come from the network while they are read | The store below is looked at first (cont-48) | |
+| 14 | Which right the reader has | PLATFORMS 3.5: `CAP_DAC_READ_SEARCH`. CH 4.2: `CAP_SYS_PTRACE` "in its place" | Two programs with one right each (K8) | One with both would open the variables of every process |
+| 15 | Templates say what will run | CI 9.4. CW E164: Argo, Tekton and others keep plans in kinds of their own | The kinds that we do not read are named (cont-51) | |
+| 16 | Containers of Incus and Proxmox | CH 7.1 has two answers | The table, not its rule: 2.5 | |
+| 17 | Numbers of situations and stages | CH, CI and CW each had their own | One file, 95 rows, stages P26, P28 and P35 to P47 | |
+| 18 | `v1-containers` points to `containers-v1.md` | That file is in no branch | The present state of that branch has no such line any more [R] | |
+| 19 | **To whom does a finding of an image belong?** | CH 5 and 7: to the build (package list). CI 0: to the line | **To the line.** The build is where it is judged once | With the build as key each nightly build closes and opens everything. With the line alone each image would be judged again |
+| 20 | Type of a finding about a setting | CH 8: `configuration`. CI 9.6: `policy` | `policy` | `content/taxonomy.yaml` says of `configuration`: "The installed version is affected, and a setting ... decides". Here no version is involved |
+| 21 | Weight of the engine's socket and port | CH 8: high. CI 9.6: critical | Socket in a container: high. Port open to the network: critical | The first needs somebody inside of the container, the second needs nobody |
+| 22 | Which calls the reader may not make | CH 4.2: three are filtered | A list of allowed calls, set by the program itself (4.2) | `pidfd_getfd` was missing and gave a file of root [M here] |
+| 23 | sudo as a third way | CH 4.2: for customers who forbid the others | Not offered | "Never sudo" is a promise on the page, and way B does the same |
+| 24 | Libraries: flaw or perhaps? | PLATFORMS 2.7: `potential`. CI 1 counts them as flaws | Main program of the image: as a package. The rest: `potential` | What the image starts does run. For the rest nobody knows |
+| 25 | How many kinds does the role read? | CI 0 says seven. Its list has nine | Nine | Counted |
+| 26 | What a stolen key of a cluster shows | CI 9.1: "no secrets" | True for the object Secret. Variables written into a pod are readable, and the owner is told so | Kept from the store is not the same as closed to the key |
+| 27 | "Not exposed", the reader, and images | CI I12: never from an image. CH 5: for each container | Both: never from the image, yes from a running container that was read (3.2) | |
+| 28 | Size of the marks for images | CI 10.5: by places | One size, sorted by places | Size has no meaning in the form language of the design |
+| 29 | How large is this work? | PLATFORMS: 1 day for images, 1 of 2 for Kubernetes, 0.6 for Docker hosts | 28.5 | It counted the reading. Hostile images, who repairs it, places, pages, proof and engines were in no stage |
+| 30 | Requests to registries | CONSOLE.md 5: none. CI I3: to those entered | As CI, after question 1. A line of its own in the configuration, beside `allowed_networks` | |
+| 31 | Test data from Docker's official images | SOURCES: "known answers". CI 6.3: written by another scanner | Repo-info yes, SBOM no (14) | Two different lists beside the same images |
+
+## 18. What has to change elsewhere
+
+The one who builds the stage changes the file in the same commit.
+
+| File | Change | Stage |
+| --- | --- | --- |
+| `docs/SPEC.md` 4, 5.1.1 | Commands and facts of 5, `whereIs` in the place of the group alone, the rule for `proc` | 35, 37 |
+| `docs/SPEC.md` 5, 8 | Values of `confidence`, `part`, targets `image:` and `image-file:`, exit code 2 | 26, 36, 37 |
+| `docs/SPEC.md` 7.1 | Bundles `lib-go` and `bases` | 38, 39 |
+| `docs/PLATFORMS.md` 1.2, 2.1, 2.7 | Lines for containers in the table of the owner. Classes `guest`, `image`, `cluster`. Rows of 3.2, rule for ports | 40, 26 |
+| `docs/PLATFORMS.md` 3.5 | Reader for containers beside the reader for settings, with the fences of 4.2 **for both** | 41 |
+| `docs/PLATFORMS.md` 5.2 | Stages 26 to 29 and 35 to 47 | with this file |
+| `docs/SCAN_CONTROL.md` 4.1, 4.8 | "Where from", "This one", 35 functions, area O | 40 |
+| `docs/SCAN_CONTROL.md` 5, 6 | Block of section 6, ladders of 7.1, count of the situations | 35 |
+| `docs/situations.yaml` | 95 rows. `guest-04` gets stage P35 | 35 |
+| `docs/DETECTION_ENGINE.md` 4, 5, 9 | Shapes of 12, class `not-this-process`, `proc` in the lint | 35, 37, 44 |
+| `docs/COVERAGE.md` 1 | An image without a judged program is incomplete. Colour letter A7 before any image is sold | 36 |
+| `docs/CONSOLE.md` 4, 5, 8, 13 | Tables, requests to registries and clusters, life cycle of a line, events | 40, 28 |
+| `docs/CONSOLE_NEXT.md`, `design/PAGES.md` | Section 10. Migration with the next free number, nothing in 0001 (M1) | 40 |
+| `docs/SECURITY.md` 2 | Threats of 4.2 to 4.4, the process that reads images | 26, 28, 41 |
+| `docs/LIMITS.md` 7.4 | "Only counted" ends step by step | 37, 26, 41 |
+| `docs/CONSOLE_GUIDE.md` | How to allow each way, and how to take it back. The number of containers falls with stage 35, and why | 35, 26, 41, 28 |
+| `docs/VM_TESTING.md` | VM 1 with Podman and LXC, VM 12 with k3s | 35, 28 |
+| `docs/SOURCES.md` | Repo-info: which lists may be used. Table for snaps | 36, 45 |
+
+## 19. Not verified, and how to repeat
+
+**Not verified**
+
+- Everything about Podman, containerd alone, CRI-O, LXC, Incus, Proxmox, Kubernetes, AppArmor, SELinux and cgroup v2 is from documentation. Stages 35, 28 and 43 try it first.
+- The unit of 4.2 did not run under systemd. The exact list of calls that a Go program needs is not known. The filter was tried with four forbidden calls in a small Python program, not with a list of allowed ones.
+- That a container's writable directory can be written through `/proc/<pid>/root` from a unit with `ProtectSystem=strict`. It follows from the manuals and was not tried.
+- That the number of a container in the cluster and in the group of its process are the same.
+- The rules for keys of places and lines (2.2, 2.4) are thought through and not simulated.
+- Which registries tell whether a key may also push.
+- That `SelfSubjectRulesReview` names everything a key can do. The right to ask it comes with `system:basic-user`, "read-only access to basic information about themselves" [V https://kubernetes.io/docs/reference/access-authn-authz/rbac/], that this call is part of it is assumed.
+- All sizes in days, all limits without a mark, and how long people need to read the pages.
+
+**Measured for this file**, kernel 6.18.44, load about 20 on 4 cores:
+
+| What | How |
+| --- | --- |
+| Hole in the draft of the reader | A process of root, started for this test, with one open file of mode 0600. As account 65534 with nothing but `CAP_SYS_PTRACE` (`setpriv --reuid=65534 --regid=65534 --clear-groups --inh-caps=+sys_ptrace --ambient-caps=+sys_ptrace --bounding-set=-all,+sys_ptrace`): `environ`, `mem`, `fd` refused, `pidfd_open` and `pidfd_getfd` gave the file, its contents were read. Without the right: refused |
+| The fence | The same with a seccomp filter that the program set itself (`ptrace`, `process_vm_readv`, `process_vm_writev`, `pidfd_getfd` answer "not permitted"): `pidfd_getfd` and `ptrace` refused, 160 names in `/proc/<pid>/root/etc` listed |
+| Size of facts and names | `provaset facts --target rootfs:` on the five images of CI 1, `gzip -9`: 708, 2,651, 513, 1,616 and 2,378 bytes. List of all names: 30, 42, 14, 59 and 75 KB |
+| Situations | The 95 rows behind the 266 of this tree, the count changed to "361 situations: 86 built, 62 in part, 136 open, 75 for platforms that are not built, 2 that nobody can notice", run with the unchanged test of `docs` |
+
+No container was started, no image was pulled, no cluster and no registry was asked for this file.
