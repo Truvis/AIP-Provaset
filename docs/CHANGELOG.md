@@ -42,6 +42,8 @@ You can attach the machine to Ubuntu Pro and update it, move to a newer release,
 
 **The file for support** (`scripts/collect-results.sh`) has no values of settings any more. A file that you made with an earlier version can hold passwords from the settings of nginx or sshd. Delete it where you do not need it.
 
+**`prepare-target.sh --user NAME`** names the account in the line that takes everything back. Before, the name was missing. When you used that line, look whether the account is still on the machine: `sudo sh prepare-target.sh --undo --user NAME` removes it.
+
 ### Before you update
 
 - **Update the scanner before the content.** Version rows of Ubuntu have the format 1.2, and an engine before 0.4.0 refuses such content. It says so and keeps the content that it has.

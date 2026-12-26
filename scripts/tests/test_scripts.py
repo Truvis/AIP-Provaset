@@ -469,6 +469,14 @@ class PrepareTarget(ScriptTest):
         self.assertIn('with the options restrict,from="192.0.2.10"', result.stdout)
         self.assertFalse(pathlib.Path("/home/provaset-test").exists())
 
+    def test_the_way_back_names_the_account(self) -> None:
+        # Without its name the line would remove the account "provaset" and say that nobody can log in any more.
+        way = "sudo sh prepare-target.sh --undo"
+        for options, line in ((), way), (("--user", "provaset-test"), way + " --user provaset-test"):
+            with self.subTest(options=options):
+                self.assertIn(f"taken back: {line}\n", self.box.run(ON_TARGET, "--dry-run", *options, "--key", PUBLIC_KEY).stdout)
+        self.assertEqual((REPO / "scripts" / ON_TARGET).read_text().count('--undo"'), 1, "every line takes it from one place")
+
     def test_an_account_of_somebody_else_is_never_removed(self) -> None:
         result = self.box.run(ON_TARGET, "--dry-run", "--undo", "--user", "daemon")
         self.assertRefused(result, "was not made by this script")

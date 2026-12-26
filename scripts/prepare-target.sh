@@ -80,6 +80,10 @@ case $user in '' | [!a-z_]* | *[!a-z0-9_-]*) usage_error "an account name has sm
 case $from in *[!A-Za-z0-9.:/]*) usage_error "--from takes one address or network, for example 192.168.56.10 or 192.168.56.0/24" ;; esac
 [ "$(id -u)" -eq 0 ] || [ "$dry" = yes ] || fail "This script changes accounts and needs administrator rights." "Start it with: sudo sh $name ..."
 
+# Without the name it would remove another account, and this one could still log in.
+take_back="sudo sh $name --undo"
+[ "$user" = provaset ] || take_back="$take_back --user $user"
+
 home=/home/$user
 entry=$(grep "^$user:" /etc/passwd || true)
 ours=no
@@ -188,7 +192,7 @@ if command -v restorecon >/dev/null 2>&1; then run restorecon -R "$home"; fi
 
 if [ "$dry" = yes ]; then
     say ""
-    say "Dry run finished. Nothing was changed."
+    say "Dry run finished. Nothing was changed. What it does can be taken back: $take_back"
     exit 0
 fi
 
@@ -218,4 +222,4 @@ done
 [ "$shown" = yes ] || say "  (none found: is the SSH server installed?)"
 if addresses=$(hostname -I 2>/dev/null); then say "Its addresses: $addresses"; fi
 say ""
-say "To take all of this back: sudo sh $name --undo"
+say "To take all of this back: $take_back"

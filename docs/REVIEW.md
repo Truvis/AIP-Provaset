@@ -524,3 +524,21 @@ Two model agents attacked the repaired version (`e80faab7`) on 26 December 2026.
 ## Second attack: what is left
 
 `docs/LIMITS.md` 6, 7.1 and 7.5 have the limits: a clock that stays wrong for three days or longer, secrets with ordinary names, builds of Alpine 3.20 and 3.21, `w3m` of Alpine, and a build that was kept from an older minor release of RHEL with the fix of that release, which counts as affected.
+
+# The proof of version 1
+
+An agent that wrote none of the repairs ran everything again on 26 December 2026, from a fresh clone of `81e857e5`, and played `docs/VM_TESTING.md` and the console guide on three machines (`docs/VM_TESTING.md` section 8). No person has reviewed this part.
+
+**Two faults were repaired. Neither is in the program itself.**
+
+- **`make demo` stopped in the middle.** The demo changes one byte of the detection for CVE-2024-6387 and looked for a version that had to stand there once. Since the detection has rows for builds of another release (`1b3af828`), it stands there twice. The demo names the row now. Test: `DemoTampering` in `lab/test_e2e.py`.
+- **`prepare-target.sh --user NAME` ended with a line to take it back that lacked the name.** On a machine that has the account `provaset` as well, that line removed this one and said "The scanner can no longer log in here", while NAME could still log in. The line has the name now, and a dry run shows it. Test: `test_the_way_back_names_the_account`.
+
+Both tests fail with the files of before.
+
+**Run again, all passed:** the Go suite, `go vet` and `gofmt`; the tests of the pipeline with Python 3.11, 3.12 and 3.13 (961 each); 29 and 31 tests of the scripts; the schemas (486 checks); the packaging with shellcheck 0.12.0 (2,446 checks); all 32 fixtures of the lab (1,402 checks); the console from the outside with version data (25 steps), once more with the race detector; the console in a real browser in one go (302 checks on 120 pages); 2,070 views of the sample pages and 269 checks of what they do; the scripts of the console on Ubuntu 24.04 and Debian 12; the demo. The two sweeps over packages that a RHEL host kept, which the last rule change had left out: no flaw missing in 7,724 builds, and in 22,454 pairs the same 3 answers "not affected" as before.
+
+**Seen and left as it is,** because it does not stand in the way:
+
+- **The list of closed findings says "Not read" under "Version now"** when a scan before had read the new version already and only a restart closed the finding. The version was read then too. The page of the finding says it right.
+- **`prepare-target.sh` and the console both call their account `provaset`.** The script refuses an account that it did not make. The commands of the console replace the key of the script, and `scan-ssh.sh` cannot log in any more. Use `--user` for one of the two.

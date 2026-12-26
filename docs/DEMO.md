@@ -205,8 +205,8 @@ exit code 3
 
 # One byte of a detection changed, so that the vulnerable openssh would pass as fixed. The index is intact. A new scanner skips that detection and says so.
 
-$ python3 lab/demo_tools.py flip $WORK/www/bad-detection/detections/CVE-2024-6387.json "fixed": "1:9.2p1-2+deb12u3" "fixed": "1:9.2p1-2+deb12u2"
-CVE-2024-6387.json, byte 2001: "fixed": "1:9.2p1-2+deb12u3" became "fixed": "1:9.2p1-2+deb12u2"
+$ python3 lab/demo_tools.py flip $WORK/www/bad-detection/detections/CVE-2024-6387.json "fixed": "1:9.2p1-2+deb12u3" "fixed": "1:9.2p1-2+deb12u2" --after "id": "debian-12"
+CVE-2024-6387.json, byte 3245: "fixed": "1:9.2p1-2+deb12u3" became "fixed": "1:9.2p1-2+deb12u2"
 
 $ SSL_CERT_FILE=$WORK/ca/ca.pem provaset content pull --source https://127.0.0.1:46479/bad-detection --trust $WORK/trust --state $WORK/state-new
 content version 2 is active
