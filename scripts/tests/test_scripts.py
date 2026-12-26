@@ -415,6 +415,12 @@ class Collect(ScriptTest):
         (self.box.data / "logs/history.log").write_text(f"a line about {self.box.home}/x\n")
         (self.box.data / "logs/bad.log").write_text("-----BEGIN OPENSSH " + "PRIVATE KEY-----\n")
         (self.box.fake / "console").write_text(f"This console has no user yet. Open /setup and enter this one-time setup token:\n  {SETUP_TOKEN}\nlast line\n")
+        (self.box.data / "content/detections").mkdir(parents=True, exist_ok=True)
+        (self.box.data / "content/detections/CVE-2099-0001.json").write_text("{}")
+        (self.box.data / "bin").mkdir(exist_ok=True)
+        program = self.box.data / "bin/provaset"
+        program.write_text('#!/bin/sh\necho "called with $1 $2 $3 $4 $5"\n')
+        program.chmod(0o755)
         result = self.box.run("collect-results.sh", "--yes", "--note", "it does not work")
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertIn("logs/bad.log is left out", result.stdout)
@@ -426,6 +432,8 @@ class Collect(ScriptTest):
         self.assertIn("reports/20260101T000000Z-a.json", content)
         self.assertIn("it does not work", content["about.txt"])
         self.assertIn("last line", content["logs/console.log"])
+        # The settings of this machine go without their values: any of them can be a secret.
+        self.assertIn("facts --target local: --without-values --for", content["this-machine.facts.json"])
         self.assertNotIn("logs/bad.log", content)
         self.assertFalse([n for n in content if re.search(r"id_ed25519|known_hosts|private\.json|master", n)], sorted(content))
         everything = "\n".join(content.values())

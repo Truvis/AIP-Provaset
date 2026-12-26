@@ -486,7 +486,7 @@ provaset content status --state <dir>
 provaset lint  <detection.json>...                 # schema, CEL type-check, lint rules, probe safe-check, embedded tests
 provaset test  <detection.json>...                 # run embedded tests only
 provaset eval  --detection <file> --facts <file>   # one detection against one facts file, prints the finding as JSON
-provaset facts --target <target> [--for <detection.json>...] [ssh options]   # dump collected facts as JSON
+provaset facts --target <target> [--for <detection.json>...] [--without-values] [ssh options]   # dump collected facts as JSON
 provaset scan  --target <target>... (--content <dir> [--trust <dir> | --allow-unsigned] | --state <dir>)
             [--strict] [--max-content-age <duration>] [--format json|table] [--all] [--output <file>]
             [ssh options] [--probe-insecure-tls]

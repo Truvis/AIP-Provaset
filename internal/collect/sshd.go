@@ -68,6 +68,9 @@ func (c *collector) setSSHD(ctx context.Context, conf map[string]string) {
 		c.unknown(model.UnknownSSHD, why)
 		return
 	}
+	for key, value := range conf {
+		conf[key] = scrubSSHD(key, value)
+	}
 	c.facts.SSHD = conf
 }
 

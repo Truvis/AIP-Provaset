@@ -158,12 +158,13 @@ func addPkg(pkgs map[string]model.PkgFact, name string, f model.PkgFact) error {
 
 // vendorText returns the name of a vendor for a fact: one line of printable
 // text without a mail address, at most 128 bytes long. An address can be the one
-// of a person, and the name alone tells who it is.
+// of a person, and the name alone tells who it is. Some builders write the address of
+// their archive, and a login can stand in it.
 func vendorText(s string) string {
 	if at := strings.IndexByte(s, '<'); at >= 0 {
 		s = s[:at]
 	}
-	return printable(strings.Join(strings.Fields(s), " "), 120)
+	return printable(redactUserInfo(strings.Join(strings.Fields(s), " ")), 120)
 }
 
 // validPkgToken accepts 1 to 256 printable ASCII characters without a space.
