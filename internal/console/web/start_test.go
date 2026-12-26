@@ -8,6 +8,7 @@ import (
 
 	"provaset/internal/console/core"
 	"provaset/internal/console/demo"
+	"provaset/internal/model"
 )
 
 // startPages are the start pages with every filter and every board.
@@ -181,5 +182,25 @@ func TestWithoutDomain(t *testing.T) {
 		if got := withoutDomain(in); got != want {
 			t.Errorf("withoutDomain(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// TestDatesOfWhatNobodyHasRated: flaws without a rating have dates too. The rows
+// of both tables add up to their sums.
+func TestDatesOfWhatNobodyHasRated(t *testing.T) {
+	cells := []core.OnTimeCell{{Priority: model.LevelHigh, Importance: core.ImportanceNormal, Open: 1, Met: 1}, {Priority: model.LevelUnknown, Importance: core.ImportanceNormal, Open: 9, Met: 4, Missed: 1}}
+	b := startBuilder{blocks: map[core.BlockID]core.Block{core.BlockOnTime: {OnTime: &core.OnTimeBlock{Off: true, Cells: cells, Sum: core.OnTimeCell{Open: 10, Met: 5, Missed: 1}}}, core.BlockFigures: {Figures: &core.FiguresBlock{}}}, page: &startPage{}}
+	if err := b.kept(); err != nil {
+		t.Fatal(err)
+	}
+	x, met, all, open := b.page.Kept, 0, 0, 0
+	for _, r := range x.Rows {
+		met, all = met+r.Met, all+r.All
+	}
+	for _, r := range x.Waiting {
+		open += r.Open
+	}
+	if met != x.Met || all != x.All || open != 10 || x.Rows[len(x.Rows)-1].Name != "Not rated" {
+		t.Errorf("%d of %d in the rows, %d of %d in the head, %d open: %+v", met, all, x.Met, x.All, open, x.Rows)
 	}
 }

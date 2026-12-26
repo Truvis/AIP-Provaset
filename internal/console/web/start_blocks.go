@@ -434,6 +434,16 @@ type keptCell struct {
 	Bar      Stack
 }
 
+// ratingName is a priority in a table. Flaws that nobody has rated are a row of
+// their own: with real version data they are most of them, and without it the
+// rows would not add up to the sum.
+func ratingName(l model.Level) string {
+	if l == model.LevelUnknown {
+		return "Not rated"
+	}
+	return sentence(string(l))
+}
+
 func (b *startBuilder) kept() error {
 	o := b.blocks[core.BlockOnTime].OnTime
 	x := &startKept{Off: o.Off, Met: o.Sum.Met, All: o.Sum.Met + o.Sum.Missed, Late: o.Exposed.Late, Open: b.blocks[core.BlockFigures].Figures.Exposed.Now, Importances: []string{"Important machines", "Normal", "Less important"}, Since: o.Since.Time().Format("2 January")}
@@ -456,8 +466,8 @@ func (b *startBuilder) kept() error {
 	bar := func(met, missed int) Stack {
 		return newStack("", "Closed", 0, Slice{"d", met, "In time"}, Slice{"u", missed, "Too late"})
 	}
-	for _, p := range []model.Level{model.LevelCritical, model.LevelHigh, model.LevelMedium, model.LevelLow} {
-		row := keptRow{Name: sentence(string(p)), Sub: rules[p]}
+	for _, p := range model.Levels() {
+		row := keptRow{Name: ratingName(p), Sub: rules[p]}
 		missed, open := 0, openRow{Name: row.Name}
 		for i, imp := range []core.Importance{core.ImportanceHigh, core.ImportanceNormal, core.ImportanceLow} {
 			cell := keptCell{Name: x.Importances[i]}
@@ -1540,8 +1550,8 @@ func (b *startBuilder) audit() error {
 		}
 	}
 	x.Sum.Name = "All"
-	for _, l := range []model.Level{model.LevelCritical, model.LevelHigh, model.LevelMedium, model.LevelLow} {
-		row := auditRule{Name: sentence(string(l)), Days: days[l]}
+	for _, l := range model.Levels() {
+		row := auditRule{Name: ratingName(l), Days: days[l]}
 		n := 0
 		for _, c := range o.Cells {
 			if c.Priority == l {
