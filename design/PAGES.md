@@ -218,7 +218,7 @@ What the drawings promise, and where it is now:
 21. The quality of the detections: on how many machines each one failed. The number of the last scan is there for all of them together. Packages that no source has data for.
 22. The runs of a detection: the time for each machine, and what the last scan changed in its answers.
 23. The day on which a key that signs content was added.
-24. On the start: on how many further machines nobody can say whether they have one of the used flaws ("On 7 more machines ..."), the CVEs that somebody asked about before, the number of machines and of findings by month, the next planned scans, and which exposed findings of a team have no task.
+24. On the start: on how many further machines nobody can say whether they have one of the used flaws is there now (`used_undecided`). Missing are the CVEs that somebody asked about before, the number of machines and of findings by month, the next planned scans, and which exposed findings of a team have no task.
 25. In a group of findings: the earliest due date. A group says how many are late.
 26. Filters of the fixes for "has a task" and "needs a restart". Both stand in the list. The selection of updates goes into the report basket from their findings.
 27. A calendar file for an update without a task. With a task the page of the task has it.
@@ -306,3 +306,20 @@ On 26 December 2026 the running pages were looked at beside their drawings, with
 | Links to sources | A known publisher has its name ("Debian tracker"), every other one its host | `siteOf` in `view.go` has the names. The title of a document, "OpenSSH release notes", is not in a detection |
 
 A new name of a publisher goes into `publishers` in `view.go`. The key is the whole host without `www.`, so that a host which only looks like it keeps its own name.
+
+## 14. Held against real machines
+
+On 26 December 2026 the pages were worked through in a browser with the image, 18 real machines and the version data of that day (`lab/console_browser`). What the drawings did not foresee:
+
+| Page | What is different | Why |
+| --- | --- | --- |
+| `start-management.html` | When a flaw is proven open to attack, the sentence begins with it, also when attackers use another one that nobody can judge yet. A team that has findings and none of the machines reads "3 flaws are proven open to attack, on machines of others" | The page began with what nobody knows, and "nothing is proven" stood beside three exposed findings |
+| `start-security.html`, `wall.html` | "1 more not decided" beside the number of machines with a flaw that attackers use | A zero there said more than anybody knows |
+| `wall.html` | Fewer than 100 machines are drawn larger from 1700 px on, and everything from 2500 px on. A new key can have the name of a screen whose key is over | The room is read from a chair |
+| `start-audit.html` | "No rule" where a person has set the dates and the policy has none. "had no good scan of the last 8 days" | An empty cell looks like an error. The days are those of version 1 |
+| `machine-*.html`, `machine-*-activity.html` | A scan says what it closed, opened and changed: "Checked, 59 findings closed, 26 changed" | "85 findings changed" hid the repair |
+| `machines.html`, `access.html` | Machines that nobody scans count as paused in every number. The causes "Works again" and "Not scanned lately" stand on the page about access, and "version not read" and "not decided" are filters of the machines | They came with version 1 (`core.Trouble`) |
+| `task-new.html`, `task-*.html` | The plan says how many findings the update closes on these machines, not only those that the task is about. A viewer reads that the commands are for contributors and operators | People choose the update by it |
+| `cve-*.html` | A machine with two ranges for its release is "repaired" when it has the fix of one, and a machine without a statement for its release says so | The page of the machine said the same, and the two have to agree |
+| The page of an evidence pack | Files beside the ZIP stand below its table | A pack can be asked for as Word too |
+| `login-ended.html` | "That happens after 30 minutes without use, after 8 hours in any case, and when you or an admin end it" | Nobody can say here which of them it was |

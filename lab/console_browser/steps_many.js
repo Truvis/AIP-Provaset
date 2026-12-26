@@ -108,7 +108,7 @@ const steps = {
     await p.click('.flash[data-notice="ended"] a');
     await p.shot("scan-result", { full: true });
     ok(/15 of 18 machines were checked/.test(await p.text()) && /3 machines were not checked/.test(await p.text()), "the three that nobody answers for are named", (await p.text()).slice(0, 600));
-    for (const [at, name] of [["/?view=management", "start-management"], ["/?view=programme", "start-programme"], ["/?view=security", "start-security"], ["/?view=audit", "start-audit"], ["/findings", "findings"], ["/fixes", "fixes"], ["/machines", "machines"], ["/access", "access"], ["/tasks/new", "tasks-new"], ["/logs", "logs"]]) { await p.go(at); await p.shot(name); }
+    for (const [at, name] of [["/?view=management", "start-management"], ["/?view=programme", "start-programme"], ["/?view=security", "start-security"], ["/?view=work", "start-work"], ["/?view=audit", "start-audit"], ["/findings", "findings"], ["/fixes", "fixes"], ["/machines", "machines"], ["/access", "access"], ["/tasks/new", "tasks-new"], ["/logs", "logs"]]) { await p.go(at); await p.shot(name); }
     await p.go("/machines?group=owner"); await p.view("machines-by-owner");
     await p.go("/findings?group=detection&verdict=exposed"); await p.shot("findings-exposed");
     await p.go("/findings?group=machine"); await p.view("findings-by-machine");

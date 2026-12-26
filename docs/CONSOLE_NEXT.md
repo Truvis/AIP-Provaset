@@ -61,6 +61,7 @@ What two branches had both decided, and what counts now. A branch that comes lat
 | M19 | What was closed once | Gives a day to an answer of today and is none itself. A web address that shows another version is "not known" | The packages can be unread since then, or be of another vendor, and a header proves no fix |
 | M20 | Silence of a list about one flaw | Counts only when the line of the flaw could be read and the flaw was public when the list was read. Otherwise `AttackRecord.Missing` is `not_read` or `too_new` | "No report found" said that somebody had looked |
 | M21 | How much a machine can make a log hold | 8 kB for a line, 256 kB for the steps with their names, 8 MB for the facts, 64 MB for the lines and facts of one machine in the store. The oldest go first, and what is missing is said | A machine decides about its names, its files and its packages. The steps stay for 400 days |
+| M22 | What version 1 decided after version 2 had begun | Everything of `console-final` up to 26 December 2026 is in (merge `ac3a6cf4`), and each later change of `0001_initial.sql` there has to come too before a release. A scan counts for 8 days (`core.FreshDays`), also on the board, on the page of a flaw and in reports. Paused machines are counted and named, `BoardMachines` takes them with `paused` | M1. Two versions that answer "was it checked" in two ways cannot be compared, and an upgrade would change the numbers of a customer |
 
 ### What the branch `platforms` changes when it comes
 

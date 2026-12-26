@@ -13,6 +13,27 @@ const LEAVE = /^\/(?:logout|scripts?|static|asset|a)\b|\/files\/|\/export|\/bund
 /* The connections that machines have to their SSH server now. */
 const contacts = (machines) => machines.reduce((n, m) => n + Number(run("docker", ["exec", m, "sh", "-c", "cat /proc/net/tcp /proc/net/tcp6 2>/dev/null | awk '$2 ~ /:0016$/ && $4 == \"01\"' | wc -l"]).out.trim() || 0), 0);
 
+/* Follows the links from the start, two addresses of each kind and not every
+   machine and every sorting. What does not open is wrong. */
+async function offered(p) {
+  const kinds = new Map(), queue = [["/", "the address bar"]], known = new Set(["/"]), wrong = [];
+  let n = 0;
+  while (queue.length) {
+    const [at, from] = queue.shift(), a = await p.file(at); n++;
+    if (a.status !== 200) { wrong.push(`${a.status} ${at} from ${from}`); continue; }
+    if (a.name) continue;
+    const links = await p.tab.evaluate((html) => [...new DOMParser().parseFromString(html, "text/html").querySelectorAll("a[href]")].map((x) => x.getAttribute("href")), a.data.toString("utf8"));
+    for (const link of links) {
+      const to = link.split("#")[0];
+      if (!to.startsWith("/") || LEAVE.test(to) || known.has(to)) continue;
+      known.add(to);
+      const kind = to.replace(/[a-z2-7]{26}/g, "ID").replace(/CVE-\d+-\d+/g, "CVE").replace(/=[^&]*/g, "="), have = kinds.get(kind) || 0;
+      if (have < 2 && kinds.size < 700) { kinds.set(kind, have + 1); queue.push([to, at]); }
+    }
+  }
+  return { n, wrong };
+}
+
 const steps = {
   /* Every look in light and dark, with the rules of the pages: contrast, cut text,
      size of targets. The choice is one form, and it holds on every page. */
@@ -148,29 +169,12 @@ const steps = {
 
   /* Follows every link that a role is offered. No page may offer what the server
      then refuses, and none may lead to an address that is not there. */
-  async roles({ person, state, ok, seen }) {
+  async roles({ person, state, ok }) {
     for (const [name, role] of [["m.okafor", "admin"], ["j.hale", "operator"], ["r.lindqvist", "reviewer"], ["t.nakamura", "contributor"], ["e.sorensen", "auditor"], ["l.costa", "viewer"]]) {
       const p = await signedIn(person, state, name);
       await p.go("/"); await p.view("role-" + role);
-      const kinds = new Map(), queue = [["/", "the address bar"]], known = new Set(["/"]), wrong = [];
-      let n = 0;
-      while (queue.length) {
-        const [at, from] = queue.shift();
-        const a = await p.file(at); n++;
-        if (a.status !== 200) { wrong.push(`${a.status} ${at} from ${from}`); continue; }
-        if (a.name) continue;
-        const links = await p.tab.evaluate((html) => [...new DOMParser().parseFromString(html, "text/html").querySelectorAll("a[href]")].map((x) => x.getAttribute("href")), a.data.toString("utf8"));
-        for (const link of links) {
-          const to = link.split("#")[0];
-          if (!to.startsWith("/") || LEAVE.test(to) || known.has(to)) continue;
-          known.add(to);
-          // Two addresses of each kind, not every machine and every sorting.
-          const kind = to.replace(/[a-z2-7]{26}/g, "ID").replace(/CVE-\d+-\d+/g, "CVE").replace(/=[^&]*/g, "="), have = kinds.get(kind) || 0;
-          if (have < 2 && kinds.size < 700) { kinds.set(kind, have + 1); queue.push([to, at]); }
-        }
-      }
+      const { n, wrong } = await offered(p);
       ok(!wrong.length && n > 40, `the ${role} is offered ${n} addresses, and all of them open`, wrong.slice(0, 12));
-      void seen;
     }
   },
 };
@@ -179,3 +183,4 @@ const steps = {
 async function fetchable(p) { try { return (await p.file("/healthz")).status === 200; } catch { return false; } }
 
 module.exports = steps;
+Object.defineProperty(module.exports, "help", { enumerable: false, value: { offered } });

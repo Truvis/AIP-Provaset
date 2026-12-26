@@ -83,7 +83,7 @@ class Lab {
   /* Signs the detections and the version data the way scripts/update-content.sh
      does: with a development key, and approved by nobody. Release 1 leaves one
      detection out, so that release 2 has something new. */
-  content(release) {
+  content(release, lists = release === 1) {
     const made = this.file("release"), key = this.file("signing", "dev-browser.private.json");
     if (!fs.existsSync(key)) must("go", ["run", "./internal/tools/devkeys", "-out", this.file("signing"), "-key-id", "dev-browser"], { cwd: ROOT });
     fs.mkdirSync(path.join(made, "detections"), { recursive: true }); fs.mkdirSync(path.join(made, "keys"), { recursive: true });
@@ -94,7 +94,7 @@ class Lab {
     for (const d of ["intel", "claims"]) fs.cpSync(path.join(ROOT, "content", d), path.join(made, d), { recursive: true });
     fs.copyFileSync(this.file("signing", "dev-browser.public.json"), path.join(made, "keys", "dev-browser.json"));
     const env = { ...process.env, PYTHONPATH: path.join(ROOT, "pipeline"), PROVASET_BIN: this.binary() };
-    const bundles = release === 1 && this.options.bundles ? ["--bundles", path.resolve(this.options.bundles)] : [];
+    const bundles = lists && this.options.bundles ? ["--bundles", path.resolve(this.options.bundles)] : [];
     must(this.options.python, ["-m", "provaforge.cli", "release", "--content", made, "--key-file", key, "--require-provaset", "--allow-unreviewed", "--expires-days", "14", ...bundles], { env, cwd: ROOT });
     // The console reads the new files first and the list that names them last.
     const to = this.file("content");

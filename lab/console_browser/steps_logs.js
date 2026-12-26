@@ -73,6 +73,7 @@ const steps = {
       asked[name] = /^Not known/i.test(head) ? "?" : /^Has it/i.test(head) ? "yes" : "no";
       ok(good === (asked[name] === "no"), `${name}: green only for a machine that does not have it`, head);
       if (["web-01", "web-03", "app-legacy-01", "kiosk-lobby-01", "bastion-02", "shop.example.com"].includes(name)) await p.view("why-" + name.replace(/\W+/g, "-"));
+      if (name === "web-03") await p.shot("why");
     }
     ok(JSON.stringify(Object.entries(said).sort()) === JSON.stringify(Object.entries(asked).sort()), "the page of the flaw and the pages of the machines say the same", [said, asked]);
     ok(asked["web-01"] === "no" && asked["bastion-02"] === "yes" && asked["kiosk-lobby-01"] === "?" && asked["app-legacy-01"] === "?", "repaired, open, never read and not covered", asked);
@@ -110,7 +111,7 @@ const steps = {
 
   async activity({ person, state, ok, lab }) {
     const p = await signedIn(person, state, "j.hale"), auditor = await signedIn(person, state, "e.sorensen"), viewer = await signedIn(person, state, "l.costa");
-    for (const group of ["", "machine", "person", "scan", "kind"]) { await p.go("/activity" + (group && "?group=" + group)); await p.view("activity" + (group && "-by-" + group)); }
+    for (const group of ["", "machine", "person", "scan", "kind"]) { await p.go("/activity" + (group && "?group=" + group)); await p.shot("activity" + (group && "-by-" + group)); }
     await p.go("/activity");
     const text = await p.text();
     ok(/15 checked, 3 not/.test(text), "the scan of all machines is one event", text.slice(0, 1500));
