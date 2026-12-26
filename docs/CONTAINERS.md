@@ -225,3 +225,215 @@ The seven sentences of CI 4.2 (R1 to R7) are binding, each with a number that wa
 | R14 | Copied files (chroot) | "Copy again after the update of the machine" | own root |
 
 **Never, for a place:** `apt upgrade`, `docker exec`, "install the update". **A state between open and done** [D]: *repaired, waits for a start*. It exists for programs today (sys-10) and holds for new images that no place runs yet, for engines, for CoreOS and for bootc. It is open, with that word.
+
+## 4. Access: the narrowest right for each way
+
+### 4.1 At a glance
+
+| Way | Right | Opens | Stays closed | Default |
+| --- | --- | --- | --- | --- |
+| **W0** SSH account of today | none | Number, engine, user, start settings, shared images, ports inside [M] | Files, names of images, stopped containers | on |
+| **W1** Registry | Pull, for named repositories. Nothing for public images | Contents of every image with a digest or a tag | What was changed after the start, settings, volumes | off until an admin enters one |
+| **W2** A person hands over a file or a mounted directory | none | `docker save`, OCI layout, `rootfs:` | What runs | on |
+| **W3** Reader on the machine | `CAP_SYS_PTRACE` alone, own account, no network, no input | Files in running containers that everybody may read | Variables, `/etc/shadow`, memory, `redis.conf` with mode 0640, names of images, stopped containers | off |
+| **W4** Cluster | Own role: `get` and `list` on ten kinds | Images with digest of all pods, start settings, what will start | Secrets, ConfigMaps, logs, files | off |
+| **W5** Login inside of a guest | as for any machine | The guest, completely | The host | as for machines |
+| **W6** Interface of a host for guests | Proxmox: token with the role `PVEAuditor` on `/vms`. LXD, Incus: a certificate that may only view (CW 3.6) | Names, system, also the switched-off ones | Files | off |
+| **W7** Interface of a cloud | `List` and `Describe` of the services in use, and pull | Digest of what runs. Azure names only the tag (CW E57, E58) | Files | off, stage 29 |
+| never | Socket or group of an engine, `exec`, `cp`, `export`, `nsenter`, `kubectl debug`, `nodes/proxy`, a pod with full rights on each node, starting something to look into it | | | cannot be switched on |
+
+"The docker group grants root-level privileges to the user" [V https://docs.docker.com/engine/install/linux-postinstall/]. The groups `lxd` and `incus-admin` are the same (CH E12). A socket that is mounted read-only, or behind a filter that lets only `GET` through, is no way either: the answers hold variables with passwords, and the filter is one more program with full rights.
+
+**We check ourselves.** Each scan reads the line `Groups:` of its own `/proc/self/status` and compares it with the numbers of `docker`, `lxd`, `incus-admin`, `libvirt` and `podman`. A hit is a finding of the machine, `ENGINE-GROUP`, with the sentence "Our own account is in the group docker. That is too much. Please remove it" (cont-86).
+
+### 4.2 The reader (W3)
+
+A Go program of its own, `provaset-reader`, with the collectors of `internal/collect` for files and nothing else. It is a third half of the agent beside those of PLATFORMS 3.5 and is useful without an agent: the SSH scan reads its file as a `Document` (PLATFORMS 2.2).
+
+**The right is dangerous, and the draft of CH 4.2 had a hole.** `CAP_SYS_PTRACE` alone, as account 65534, was refused at `environ`, `mem` and `fd` of a process of root. **But the call `pidfd_getfd` gave it an open file of that process, with mode 0600, and it read the contents** [M here]. The manual says so: the call is governed by "a ptrace access mode PTRACE_MODE_ATTACH_REALCREDS check" [V https://man7.org/linux/man-pages/man2/pidfd_getfd.2.html]. The way leads on to every open socket of every program, that of the Docker engine among them. The draft filtered `ptrace`, `process_vm_readv` and `process_vm_writev` and forgot this one. With a filter of the four calls that the program set itself, `pidfd_getfd` and `ptrace` were refused, and `/proc/<pid>/root` could still be read [M here].
+
+So the fence is not a list of forbidden calls. **It is a list of allowed ones** [D]:
+
+| Fence | What |
+| --- | --- |
+| 1. In the program, before the first foreign byte | `PR_SET_NO_NEW_PRIVS`, then a seccomp filter that allows only what reading needs. `openat` only with the flags for reading (the filter sees them as a number). `write` for the one result file that is open already, and for standard error. **Refused, among all others:** `ptrace`, `pidfd_getfd`, `process_vm_*`, `process_madvise`, `kcmp`, `openat2` (its flags stand behind a pointer, a filter cannot see them), `socket`, `connect`, `execve`, `unlink*`, `rename*`, `chmod*`, `mount`, `setns`. A call that is not on the list ends the program |
+| 2. The unit of systemd | Below. It holds before the program does anything |
+| 3. No input | No argument, no standard input, no configuration file, no name from outside. The environment is emptied. Starting it twice does nothing |
+| 4. Own account | `provaset-reader`, no shell, no group, not root. So `environ` (0400), `mem` (0600) and `/etc/shadow` stay closed even when fence 1 fails [M] |
+| 5. Hostile files | Every byte comes from somebody who may own the container. Limits of section 6, parsers that are fuzzed as today, and links only through our own walk (`os.Root` opens part by part with `openat`, so it works without `openat2`) |
+
+Why writing has to be closed as well: `/proc/<pid>/root` shows the file system of the container with its own mount options. `ProtectSystem=strict` holds for the mounts of our unit and not for those [A]. A directory that everybody may write to would be open.
+
+```ini
+# /etc/systemd/system/provaset-reader.service        draft, first test of stage 41
+[Service]
+Type=oneshot
+User=provaset-reader
+Group=provaset                      # may read the result. The SSH account is in it
+AmbientCapabilities=CAP_SYS_PTRACE
+CapabilityBoundingSet=CAP_SYS_PTRACE
+NoNewPrivileges=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=none
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@debug @ipc @network-io @setuid @chown @keyring @memlock kcmp openat2
+SystemCallErrorNumber=EPERM
+RuntimeDirectory=provaset
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+UMask=0027
+Nice=19
+CPUWeight=idle
+IOSchedulingClass=idle
+MemoryMax=256M
+TimeoutStartSec=300
+ExecStart=/usr/libexec/provaset-reader
+
+# /etc/systemd/system/provaset-reader.timer
+[Timer]
+OnBootSec=10min
+OnUnitActiveSec=1h
+RandomizedDelaySec=10min
+```
+
+`pidfd_getfd` and `ptrace` stand in the group `@debug` of systemd, `process_vm_readv` in `@ipc` [V https://raw.githubusercontent.com/systemd/systemd/main/src/shared/seccomp-util.c]. Older versions of systemd may lack a group or a call [A], another reason why fence 1 has to stand alone. Go's runtime itself needs some calls that the groups take away (`pipe2` for example stands in `@ipc`): the exact list comes from a trace of the finished program, and a test fails when a new version of Go wants one more.
+
+| Way to give the right | For | Note |
+| --- | --- | --- |
+| **A. Unit and timer** | Machines with systemd | Recommended. Nobody starts it but the system |
+| **B. Capability on the file**, `root:provaset` 0750, `cap_sys_ptrace=ep` | Alpine and others without systemd | The SSH account starts it. So it chooses the environment and the limits of the process: only fence 1, 3, 4 and 5 are left. Offered with that sentence |
+| **C. sudo** | | **Not offered** [D, stricter than CH 4.2]. It breaks the rule "never sudo" of SCAN_CONTROL 6.3, and B does the same without it |
+| **On Kubernetes nodes** | | Not offered. A DaemonSet with this right would be our program with a strong right on every node, brought by a registry. W4 and W1 see the same from outside |
+
+**Install, check, remove.** One script that a person can read, `scripts/linux/provaset-reader.sh install|check|remove`, without a download: the program lies beside it, and the script prints its sha256 and compares it with the one that the console shows. `check` proves on the machine that each fence holds: it starts the program with a switch that exists only in a test build, and shows "refused" for the calls of fence 1. The console never installs anything.
+
+**The file.** `/run/provaset/containers.json`, at most 16 MB, strict schema, with a rising number, the time, the start of the machine, the version of the reader and its limits that were reached. The scan reads it with the commands it has. Older than `time.max_age` or written before the last start of the machine: "not checked", with its age.
+
+| Threat | Answer |
+| --- | --- |
+| A container holds files that attack our parsers | Fence 1: an attacker inside of the reader can read files that everybody may read in containers, and write nonsense into our result. That is the whole gain [A, attack of stage 41] |
+| Somebody replaces the program | It belongs to root. The scan compares its sha256, which the document names, **and says so as what it is: a word of the machine**, no proof |
+| Somebody else on the machine reads the result | Mode 0640, group `provaset`. It holds names of packages and settings, no values |
+| A lying container | Whoever owns a container can write any package list. It is his word, as with any machine (SPEC 5). Programs without a package are named |
+| The reader becomes a habit and asks for more | One right, forever. Something that needs a second one is another program with another account (K8) |
+
+### 4.3 Registries (W1)
+
+Rules: CI 3.1 and 3.2, binding. The dangers and what holds them:
+
+| Threat | Answer |
+| --- | --- |
+| **The registry says where the password goes** (`realm` in its answer) | The place has to be on the list of this registry, in code for the known ones or entered by an admin. Else nothing is sent (cont-88) |
+| A redirect or an address in the manifest leads into the customer's network, or to 169.254.169.254 | `urls` are never followed. Redirects only to `https`, three at most, without the token, and through the dialer with `denied_networks` (cont-89) |
+| Another image than asked | Every byte is compared with the digest before it is parsed (cont-69) |
+| Bombs, sparse files, millions of names | Limits of section 6. Sparse entries are not read: 285 bytes made the test reader write 315 million [M] |
+| A parser falls over | Reading and parsing run in a process of their own, without the key store and without a network: it gets a stream. When it dies, one image is "not read" (cont-90) |
+| The console tells the world what the customer runs | Only registries that were entered. A name without a registry is asked nowhere (cont-40). Usual bases come with our signed content |
+| Stolen key | Encrypted in the vault as the others, bound to one host name, `pull` only. **An account that can also push is refused,** where the registry tells it: "This key can change images" [A for each registry] |
+| Build steps hold passwords | Kind of the step only, never its text. Variables: names only |
+
+### 4.4 Clusters (W4)
+
+The role is CI 9.1, word for word: `get` and `list` on nodes, namespaces, pods, deployments, statefulsets, daemonsets, replicasets, jobs, cronjobs, and `/version`. A switch adds the optional ones one by one (section 8).
+
+**What this role really opens.** Pod descriptions hold the values of variables that somebody wrote into them. RBAC gives or refuses an object as a whole [A], so the token can read them, although Provaset does not keep them. The page for the owner says it (0.3), and so does the page on which the key is entered.
+
+| Threat | Answer |
+| --- | --- |
+| Values of variables pass through us | A decoder that knows only the fields of CI 9.2 drops the rest while it reads. A marker in `env`, `args` and an annotation must never come out: not in the store, a log, a report or a crash |
+| Stolen token | Short life (`TokenRequest`), bound to our service account. For a cluster outside of the console's network: the address of the console can be the only one allowed |
+| A token with more rights | Asked with `SelfSubjectRulesReview` before the first use [A]. Secrets, `nodes/proxy`, `pods/exec` or a writing verb in it: **refused**, with the small role ready to copy (cont-77) |
+| Wrong cluster | Certificate of its authority, entered by an admin. Never "skip the check" |
+| We load the interface | One list an hour, 500 at a time, one connection, 429 obeyed (guest-07) |
+
+**Later, on request** [D]: a small pod inside of the cluster that holds the token, drops the values there and sends the rest out. The token then never leaves the cluster. It is the sender of PLATFORMS stage 17 with another reader, and no change of this design.
+
+### 4.5 What a person needs to see before he agrees
+
+Every page that asks for a right has the same four lines: what it opens, what stays closed, what a thief could do with it, and how to take it back. A test compares the lines with this section.
+
+## 5. Commands and facts: closed lists
+
+### 5.1 Commands over SSH (W0)
+
+Nothing else is added to the table in `internal/collect`. All of them exist today but no. 7 and 8. "Each" is one representative process of a container, the one that has number 1 inside, else the oldest.
+
+| # | Command | For | How many in one |
+| --- | --- | --- | --- |
+| 1 | `ps -e -o pid=,ppid=` | All processes, threads of the kernel left out | all |
+| 2 | `head -v -c 4096 -- /proc/<pid>/cgroup ...` | All processes | 50 |
+| 3 | `head -v -c 65536 -- /proc/<pid>/status /proc/<pid>/mountinfo /proc/<pid>/uid_map ...` | Each, and our own | 25 containers |
+| 4 | `head -v -c 4096 -- /proc/<pid>/stat /proc/<pid>/cmdline ...` | Each: start time and program. `conmon` and helper processes: name, namespace | 25 |
+| 5 | `head -v -c 65536 -- /proc/<pid>/net/tcp /proc/<pid>/net/tcp6 ...` | Each number space of the network once: ports inside | 25 |
+| 6 | `dockerd --version`, `containerd --version`, `runc --version`, `crun --version`, `podman --version`, `crio --version`, `nvidia-ctk --version` | Only when the engine is there. As `product`, fixed places, under `fact.versions` | 1 |
+| 7 | `getent group docker lxd incus incus-admin podman libvirt` | Who is root without the name. Groups can come from a directory, so `/etc/group` alone is not enough | all |
+| 8 | `head -v -c 4096 -- /proc/<pid>/attr/current ...` | Each: AppArmor or SELinux [A] | 50 |
+| 9 | Files that exist as facts: `/etc/docker/daemon.json` (`jsonconf`), `/etc/containers/systemd/**` (Quadlet, new form of `ini`), unit of the engine, mode of `/var/lib/containerd` | | |
+
+**Not in the list, and why:** `docker ps`, `docker info`, `podman ps`, `crictl`, `ctr`, `lxc-ls`, `machinectl` (need the socket, or show only the own containers and look like an answer), `find` for compose files (a walk over the disk), and **every command with a path below `/proc/<pid>/root`**: an absolute link in a container led `head` to a file of the host [M].
+
+Order in the scan: after system, packages and kernel, **before** `instances`. Processes of containers are then left out before anything more is asked about them. That takes the growth of today away, which reaches 1,000 commands at about 140 containers [X, CH 6].
+
+### 5.2 `whereIs`
+
+```go
+// whereIs says whose files a process sees and whether it is in a container.
+// It is the only place in the code that decides this.
+type Where struct {
+    Files     Files    // FilesHere, FilesOther, FilesUnknown
+    Container string   // key inside of this scan, "" for none
+    Outer     string   // the container around it, "" for none
+    Helper    bool     // pause, conmon, a shim: no software of the customer
+    Why       string   // for unknown
+}
+```
+
+The table of CW 2.7 is its specification, with two additions: an empty `mountinfo` means a directory of its own (`chroot`) and not "ended" [M], and no group **and** no mounts means that the process is gone and is left out (fault F4). It replaces `inOtherContainer`, the filter in `instances` and the count of `v1-containers`, and `proc[name].running` asks it too. That repairs F1 to F4 of CH 11.
+
+`pause` and `conmon` are helpers and do not count, on the node and in the cluster alike. So the number falls by one for each pod compared with version 1. The page of the scan says it once: "Helper containers of Kubernetes are not counted any more".
+
+### 5.3 New facts
+
+| Fact | Asked | CEL | Live | `rootfs:` and `image:` |
+| --- | --- | --- | --- | --- |
+| `containers` | always | `containers.complete`, `.counted`, and the helpers `any_container(c, x)`, `every_container(c, x)`, `no_container()` with the rules of the three for `instances` | Commands 1 to 5, 8 | unknown |
+| `engine` | `{"fact":"engine","name":N}` | `engine[N].version`, `.by` (`package`, `program`), `.maker`, `.running`, `.replaced`, `.uses` (`cri`, `checkpoints`) | 6, packages, unit | version from packages |
+| `accounts_like_root` | always | `accounts_like_root[group]`, numbers and not names in reports | 7 | `/etc/group`, marked "without a directory" |
+| `image` | always, for an image | `image.user`, `.start`, `.ports`, `.variables` (names), `.base`, `.layers` | from the reader's document: only what files show | from the configuration of the image |
+| `parts` | always, for an image | list of PLATFORMS 2.3, new kinds `go`, later `npm`, `maven`, `pypi` | reader, later | yes |
+| `unowned` | always, for an image and `rootfs:` | not in CEL. Programs that no package owns: path, size, what was recognised | - | yes |
+| `cluster` | cluster only | `cluster.version`, `cluster.places[]` with the fields of `containers.list[].start` | - | - |
+
+One container in the document. Names of settings are the same for a machine and for a cluster, so that a check exists once:
+
+```json
+{"id": "3f2c9a1b77de", "kind": "place", "engine": "docker", "account": 0, "outer": "", "started": "2026-12-19T08:11:02Z",
+ "program": "nginx", "same_image": 1, "files": "other", "ports": [{"proto": "tcp", "port": 80}],
+ "start": {"privileged": false, "engine_socket": false, "host_paths": [], "host_network": false, "host_pids": false, "host_ipc": false,
+           "capabilities_added": [], "system_calls": "filtered", "root_is_root": true, "may_gain_rights": true, "read_only": false, "protection": "unknown"},
+ "program_on_mount": "", "unknown": [{"path": "start.protection", "reason": "this kernel has neither AppArmor nor SELinux"}]}
+```
+
+| Rule | |
+| --- | --- |
+| `program` is what process 1 calls itself. A container can choose it. It is shown as said, cleaned and shortened, and decides nothing but the weak key | |
+| `host_paths` holds classes (`/`, `/etc`, `/root`, `/var/run`, `/var/lib/docker`, `/home`, `other`) and the word `writable`. The full path stands only at `fact.values` | |
+| The strongest rights of **all** processes of a container count, because `docker exec --privileged` adds some (CH 8) | |
+| Command lines go through the redaction of `instances` and are kept only for `conmon`, helper processes and process 1 | |
+| `containers.complete` is false with `hidepid`, above 6,000 processes, after a time limit, or when one group could not be read. "Not exposed" then falls back to unknown | |
+
+### 5.4 Requests to a registry and to a cluster
+
+| Registry | Cluster |
+| --- | --- |
+| `HEAD /v2/<name>/manifests/<tag>` | `GET /version` |
+| `GET /v2/<name>/manifests/<digest>` | `GET /api/v1/nodes`, `namespaces`, `pods` |
+| `GET /v2/<name>/blobs/<digest>`, with `Range` after a break | `GET /apis/apps/v1/deployments`, `statefulsets`, `daemonsets`, `replicasets` |
+| `GET /v2/<name>/referrers/<digest>`, tag `sha256-<digest>.sig` (stage 46) | `GET /apis/batch/v1/jobs`, `cronjobs` |
+| `GET` for a token at the `realm` that is on the list | `POST .../selfsubjectrulesreviews`: a question that the maker defines as a read |
+| Never `tags/list` or `_catalog` by itself. Only when a person asks for a list | `limit=500`, `continue`. `watch` only when it is switched on |
