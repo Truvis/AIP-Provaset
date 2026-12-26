@@ -6,7 +6,7 @@
 // priority and no count changes here. And what nobody could look at counts like something
 // in use.
 //
-// It imports model, kernels, kernelparts and vercmp and nothing else from provaset.
+// It imports model, kernels and kernelparts and nothing else from provaset.
 package inuse
 
 import (

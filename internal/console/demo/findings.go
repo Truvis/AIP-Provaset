@@ -52,7 +52,7 @@ func (w *World) match(f *finding, q core.FindingFilter) bool {
 		(!q.Overdue || x.Overdue(now)) && (!q.NoDue || !closed && x.DueAt.IsZero()) &&
 		(q.DueWithin == 0 || !closed && !x.DueAt.IsZero() && x.DueAt.Before(now.AddDate(0, 0, q.DueWithin))) &&
 		(q.DueBefore.IsZero() || !closed && !x.DueAt.IsZero() && x.DueAt.Before(q.DueBefore)) &&
-		(q.FixKey == "" || q.FixKey == x.Fix.Key()) && (len(q.FixKinds) == 0 || slices.Contains(q.FixKinds, x.Fix.Kind)) &&
+		(q.FixKey == "" || q.FixKey == x.Fix.Key()) && (len(q.FixKinds) == 0 || slices.Contains(q.FixKinds, x.Fix.Kind)) && (len(q.Use) == 0 || slices.Contains(q.Use, x.InUse.StateOf())) &&
 		(len(q.Exceptions) == 0 || x.Accepted(now) && slices.Contains(q.Exceptions, x.ExceptionKind)) &&
 		(q.Query == "" || contains(x.DetectionID, q.Query) || contains(x.Title, q.Query) || contains(x.Package, q.Query) || contains(x.Fix.Package, q.Query) || contains(x.Machine.Name, q.Query)) &&
 		!x.LastSeenAt.Before(q.SeenSince) && !x.OpenedAt.Before(q.OpenedSince) &&

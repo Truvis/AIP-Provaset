@@ -46,6 +46,8 @@ func checkNumbers(t testing.TB, s *Store) {
 		"open_by_machine_fix": "SELECT machine, fix, facet, urgency, count(*) FROM findings WHERE state = 'open' GROUP BY 1, 2, 3, 4",
 		"open_fix_versions":   "SELECT fix, fixed_version, facet, urgency, count(*) FROM findings WHERE state = 'open' GROUP BY 1, 2, 3, 4",
 		"open_fix_detections": "SELECT fix, detection, facet, urgency, count(*) FROM findings WHERE state = 'open' GROUP BY 1, 2, 3, 4",
+		"open_use":            "SELECT machine, fix, use, facet, urgency, count(*) FROM findings WHERE state = 'open' GROUP BY 1, 2, 3, 4, 5",
+		"open_use_flaws":      "SELECT fix, detection, use, facet, urgency, count(*) FROM findings WHERE state = 'open' GROUP BY 1, 2, 3, 4, 5",
 		"open_by_package":     "SELECT package, count(*) FROM findings WHERE state = 'open' GROUP BY 1",
 		"span_days": `SELECT 0, facet, start_day, begins, count(*) FROM finding_spans GROUP BY 1, 2, 3, 4
 			UNION ALL SELECT 1, facet, end_day, closing, count(*) FROM finding_spans GROUP BY 1, 2, 3, 4`,

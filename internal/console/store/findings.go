@@ -32,7 +32,7 @@ const findingFrom = `findings f JOIN machines m ON m.seq = f.machine JOIN detect
 const findingColumns = `f.id, m.id, m.name, m.os, m.kind, ` + uncheckedSince + `, d.id, d.title, f.state, f.verdict, f.basis, f.severity, f.priority, f.tier, f.reviewed, f.kev, f.origin, f.approved_by,
 	pk.name, f.installed_version, f.fixed_version, fx.fix, f.missing_json, f.detection_sha256, f.first_seen_at, f.opened_at, CASE WHEN f.last_seen_at = 0 THEN m.last_good_scan_at ELSE f.last_seen_at END, s.id,
 	f.not_checked, f.not_checked_reason, f.closed_at, f.resolution, f.reopened, f.accepted_until, f.accepted_since, f.exception_id, x.kind,
-	f.work_state, f.work_at, f.owner, f.note, f.ticket_url, f.due_at, f.due_rule, f.due_days, m.owner`
+	f.work_state, f.work_at, f.owner, f.note, f.ticket_url, f.due_at, f.due_rule, f.due_days, m.owner, f.use, f.use_how, f.use_part`
 
 // uncheckedSince is the last good scan of a machine m whose last scan failed.
 const uncheckedSince = "CASE WHEN m.last_error != '' THEN m.last_good_scan_at ELSE 0 END"
@@ -41,13 +41,19 @@ const uncheckedSince = "CASE WHEN m.last_error != '' THEN m.last_good_scan_at EL
 func (t *tx) scanFinding(row scanner) (core.Finding, error) {
 	var f core.Finding
 	var fix, kind, machineOwner string
+	var use int
+	var used model.Use
 	err := row.Scan(&f.ID, &f.Machine.ID, &f.Machine.Name, &f.OS, &f.Kind, at{&f.UncheckedSince}, &f.DetectionID, &f.Title, &f.State, &f.Verdict, &f.Basis, &f.Severity, &f.Priority,
 		&f.Tier, &f.Reviewed, &f.KEV, &f.Origin, &f.ApprovedBy, &f.Package, &f.InstalledVersion, &f.FixedVersion, &fix, fromJSON{&f.MissingFacts}, &f.DetectionSHA256,
 		at{&f.FirstSeenAt}, at{&f.OpenedAt}, at{&f.LastSeenAt}, orEmpty{&f.LastScanID}, &f.NotChecked, &f.NotCheckedReason, at{&f.ClosedAt}, &f.Resolution,
 		&f.Reopened, at{&f.AcceptedUntil}, at{&f.AcceptedSince}, orEmpty{&f.ExceptionID}, orEmpty{&kind},
-		&f.Work.State, at{&f.Work.StateAt}, &f.Work.Owner, &f.Work.Note, &f.Work.TicketURL, at{&f.DueAt}, &f.DueRule, &f.DueDays, &machineOwner)
+		&f.Work.State, at{&f.Work.StateAt}, &f.Work.Owner, &f.Work.Note, &f.Work.TicketURL, at{&f.DueAt}, &f.DueRule, &f.DueDays, &machineOwner, &use, &used.How, &used.Part)
 	f.Fix, _ = core.FixFromStored(fix)
 	f.ExceptionKind = core.ExceptionKind(kind)
+	if used.How != "" {
+		used.State = stateOfUse(use)
+		f.InUse = &used
+	}
 	f.Owner = f.Work.Owner
 	if f.Owner == "" {
 		f.Owner = machineOwner
@@ -288,6 +294,9 @@ func (t *tx) findingConds(ctx context.Context, f core.FindingFilter) (c conds, n
 	}
 	if len(f.Work) > 0 && !slices.Contains(f.Work, core.WorkNone) {
 		use("findings_open_work", "f.work_state != 'none'")
+	}
+	if len(f.Use) > 0 {
+		c.add("f.use IN " + numberList(usesOf(f.Use)))
 	}
 	if f.NotChecked != nil {
 		c.add("f.not_checked = ?", *f.NotChecked)
@@ -1345,8 +1354,15 @@ func (t *tx) FindingsByFix(ctx context.Context, f core.FindingFilter, page core.
 	if err != nil || len(groups.Items) == 0 {
 		return out, err
 	}
-	known := map[int64]*core.FixGroup{}
-	in := " f.fix IN " + numberList(groups.Items)
+	out.Items, err = t.fixGroups(ctx, f, n, quick, groups.Items)
+	return out, err
+}
+
+// fixGroups says what is known about some groups, in their order. n are the numbers of the
+// filter, as fixNumbers returns them.
+func (t *tx) fixGroups(ctx context.Context, f core.FindingFilter, n numbers, quick bool, seqs []int64) ([]core.FixGroup, error) {
+	known, out := map[int64]*core.FixGroup{}, []core.FixGroup{}
+	in := " f.fix IN " + numberList(seqs)
 	list, err := all(ctx, t, func(row scanner) (g fixGroup, err error) {
 		var fix string
 		var rank int
@@ -1365,14 +1381,14 @@ func (t *tx) FindingsByFix(ctx context.Context, f core.FindingFilter, page core.
 	if err := t.fixReach(ctx, f, in, quick, known); err != nil {
 		return out, err
 	}
-	owners, names, err := t.fixOwners(ctx, f, groups.Items, quick)
+	owners, names, err := t.fixOwners(ctx, f, seqs, quick)
 	if err != nil {
 		return out, err
 	}
-	for _, seq := range groups.Items {
+	for _, seq := range seqs {
 		g := *known[seq]
 		g.Owners, g.Names = owners[seq], names[seq]
-		out.Items = append(out.Items, g)
+		out = append(out, g)
 	}
 	return out, nil
 }

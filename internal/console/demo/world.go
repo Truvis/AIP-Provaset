@@ -183,6 +183,7 @@ func Services(w *World) core.Services {
 		Findings: findings{services: s}, Exceptions: exceptions{services: s}, Targets: targets{services: s}, SavedFilters: savedFilters{services: s},
 		Content: content{services: s}, Reviews: reviews{services: s}, Reports: reports{services: s}, Discoveries: discoveries{services: s},
 		Destinations: destinations{services: s}, Audit: audit{services: s}, Dashboard: dashboard{services: s},
+		InUse: inUse{services: s},
 	}
 }
 

@@ -107,6 +107,7 @@ var actionLabels = map[Action]string{
 	ActionMachineUpdate:        "Changed a machine",
 	ActionMachineDelete:        "Removed a machine",
 	ActionMachineExport:        "Exported machines",
+	ActionContentsExport:       "exported what runs and what is installed on a machine",
 	ActionMachineCheck:         "Checked the access",
 	ActionMachineAcknowledge:   "Accepted that values are not read",
 

@@ -333,6 +333,8 @@ type FixGroup struct {
 	// on its machines, for the command that updates them. Only Findings.Fix
 	// sets it. Empty when it is not known, and no command is then shown.
 	Installed []string `json:"installed,omitempty"`
+	// InUse says what of it is in use. Only InUse.ToFix sets it.
+	InUse *FixUse `json:"in_use,omitempty"`
 }
 
 // FixCounts are numbers about the groups of a filter.

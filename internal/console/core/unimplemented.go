@@ -605,6 +605,37 @@ func (UnimplementedHostKeys) Verify(context.Context, Principal, string, string, 
 	return
 }
 
+// UnimplementedInUse answers every method of InUse with an error of code
+// not_implemented. Embed it in an implementation.
+type UnimplementedInUse struct{}
+
+var _ InUse = UnimplementedInUse{}
+
+func (UnimplementedInUse) ToFix(context.Context, Principal, FindingFilter, Page) (_ List[FixGroup], err error) {
+	err = NotImplemented("InUse.ToFix")
+	return
+}
+
+func (UnimplementedInUse) CountToFix(context.Context, Principal, FindingFilter) (_ ToFixCounts, err error) {
+	err = NotImplemented("InUse.CountToFix")
+	return
+}
+
+func (UnimplementedInUse) Contents(context.Context, Principal, string) (_ MachineContents, err error) {
+	err = NotImplemented("InUse.Contents")
+	return
+}
+
+func (UnimplementedInUse) Changes(context.Context, Principal, string, Page) (_ List[ContentsChanges], err error) {
+	err = NotImplemented("InUse.Changes")
+	return
+}
+
+func (UnimplementedInUse) ExportContents(context.Context, Principal, string, ContentsKind, io.Writer) (_ int, err error) {
+	err = NotImplemented("InUse.ExportContents")
+	return
+}
+
 // UnimplementedMachines answers every method of Machines with an error of code
 // not_implemented. Embed it in an implementation.
 type UnimplementedMachines struct{}

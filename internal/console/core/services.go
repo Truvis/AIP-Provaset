@@ -24,6 +24,7 @@ type Services struct {
 	Destinations Destinations
 	Audit        Audit
 	Dashboard    Dashboard
+	InUse        InUse
 }
 
 // NewUnimplementedServices returns services that all answer with an error of
@@ -51,5 +52,6 @@ func NewUnimplementedServices() Services {
 		Destinations: UnimplementedDestinations{},
 		Audit:        UnimplementedAudit{},
 		Dashboard:    UnimplementedDashboard{},
+		InUse:        UnimplementedInUse{},
 	}
 }

@@ -531,6 +531,30 @@ type HostKeyWriter interface {
 }
 ```
 
+`inuse.go`:
+
+```go
+type InUse interface {
+	ToFix(ctx context.Context, p Principal, f FindingFilter, page Page) (List[FixGroup], error)
+	CountToFix(ctx context.Context, p Principal, f FindingFilter) (ToFixCounts, error)
+	Contents(ctx context.Context, p Principal, machineID string) (MachineContents, error)
+	Changes(ctx context.Context, p Principal, machineID string, page Page) (List[ContentsChanges], error)
+	ExportContents(ctx context.Context, p Principal, machineID string, list ContentsKind, w io.Writer) (int, error)
+}
+
+type InUseReader interface {
+	FixesToDo(ctx context.Context, f FindingFilter, page Page) (List[FixGroup], error)
+	CountToDo(ctx context.Context, f FindingFilter) (ToFixCounts, error)
+	ContentsOfMachine(ctx context.Context, machineID string) (*MachineContents, error)
+	ContentsChanges(ctx context.Context, machineID string, page Page) (List[ContentsChanges], error)
+}
+
+type InUseWriter interface {
+	SaveUse(ctx context.Context, machineID string, uses map[string]model.Use) error
+	SaveContents(ctx context.Context, machineID string, c *MachineContents) error
+}
+```
+
 `machine.go`:
 
 ```go

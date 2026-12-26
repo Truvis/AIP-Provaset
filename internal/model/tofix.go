@@ -116,6 +116,9 @@ func (c *UseCounts) field(s UseState) *int {
 // Add counts one flaw. Nil is one of which nobody knows anything.
 func (c *UseCounts) Add(u *Use) { *c.field(u.StateOf())++ }
 
+// Set writes the number for a state.
+func (c *UseCounts) Set(s UseState, n int) { *c.field(s) = n }
+
 // Get returns the number for a state.
 func (c UseCounts) Get(s UseState) int { return *c.field(s) }
 

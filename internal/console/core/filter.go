@@ -18,7 +18,7 @@ import (
 // filter must not show everything.
 //
 // Names of the finding filter: state, verdict, priority, machine, tag, owner,
-// work, detection, fix, fix_kind, exception, q, kev, reviewed, not_checked,
+// work, detection, fix, fix_kind, use, exception, q, kev, reviewed, not_checked,
 // overdue, due_before, seen_since, opened_since, closed_since, origin,
 // internet, checked, no_due, platform, resolution, due_met, and in days
 // due_within, opened_within, opened_before, closed_within. Lists repeat the
@@ -40,6 +40,7 @@ func EncodeFindingFilter(f FindingFilter) url.Values {
 	addAll(q, "work", f.Work)
 	addAll(q, "fix_kind", f.FixKinds)
 	addAll(q, "exception", f.Exceptions)
+	addAll(q, "use", f.Use)
 	addAll(q, "platform", f.Platforms)
 	addAll(q, "resolution", f.Resolutions)
 	for name, v := range map[string]string{"detection": f.DetectionID, "fix": f.FixKey, "q": f.Query, "origin": string(f.Origin), "internet": string(f.Internet)} {
@@ -82,6 +83,7 @@ func ParseFindingFilter(q url.Values, ignore ...string) (FindingFilter, error) {
 	list(&p, "work", &f.Work, WorkStates())
 	list(&p, "fix_kind", &f.FixKinds, FixKinds())
 	list(&p, "exception", &f.Exceptions, ExceptionKinds())
+	list(&p, "use", &f.Use, model.UseStates())
 	list(&p, "machine", &f.Machines, nil)
 	list(&p, "tag", &f.Tags, nil)
 	list(&p, "owner", &f.Owners, nil)

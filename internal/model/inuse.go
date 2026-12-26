@@ -1,7 +1,10 @@
 package model
 
 import (
+	"net"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -153,6 +156,11 @@ type OpenPort struct {
 	Port    int    `json:"port"`
 }
 
+// String is "tcp 10.0.0.1:443", as other programs write it.
+func (p OpenPort) String() string {
+	return p.Proto + " " + net.JoinHostPort(p.Address, strconv.Itoa(p.Port))
+}
+
 // ReachOf is the widest reach of some ports.
 func ReachOf(ports []OpenPort) Reach {
 	out := ReachNone
@@ -235,6 +243,15 @@ type Inventory struct {
 	// Packages are all installed packages by name.
 	Packages []InventoryPackage `json:"packages"`
 	NotKnown []string           `json:"not_known,omitempty"`
+}
+
+// PortsNotRead is the start of the sentence in NotKnown that says that nobody knows which
+// ports are open.
+const PortsNotRead = "the open ports cannot be read"
+
+// PortsRead reports whether the list of the ports is complete.
+func (i *Inventory) PortsRead() bool {
+	return !slices.ContainsFunc(i.NotKnown, func(s string) bool { return strings.HasPrefix(s, PortsNotRead) })
 }
 
 // InventoryPackage is one installed package.

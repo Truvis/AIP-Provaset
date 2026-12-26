@@ -41,6 +41,7 @@ type Reader interface {
 	DestinationReader
 	AuditReader
 	SettingReader
+	InUseReader
 }
 
 // Tx has every query and every change. Queries see the changes made before
@@ -70,4 +71,5 @@ type Tx interface {
 	AuditWriter
 	SettingWriter
 	SecretWriter
+	InUseWriter
 }

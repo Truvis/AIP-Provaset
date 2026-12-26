@@ -472,7 +472,7 @@ func (r *runLook) ports() {
 		one, err := parseSS([]byte(line))
 		if err != nil {
 			r.noPorts = true
-			r.unknown("the open ports cannot be read: %s", why(err))
+			r.unknown(model.PortsNotRead+": %s", why(err))
 			return
 		}
 		for _, l := range one {
@@ -531,7 +531,7 @@ func (r *runLook) portsWithoutSS() {
 	}
 	if read == 0 {
 		r.noPorts = true
-		r.unknown("the open ports cannot be read")
+		r.unknown(model.PortsNotRead)
 		return
 	}
 	if len(of) == 0 {
