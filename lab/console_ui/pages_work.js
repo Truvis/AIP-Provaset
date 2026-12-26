@@ -39,7 +39,7 @@ const FIXES = [
     for (const [name, at] of [["Late at the data team", "/findings/save-filter?owner=Data&overdue=true"], ["Closed too late", "/findings/save-filter?state=resolved&due_met=false&closed_within=30"], ["Updates of Platform", "/fixes/save-filter?owner=Platform"]]) {
       await tab.goto(base + at);
       await tab.fill("[name=name]", name);
-      await submit(tab, "main form.form button[type=submit]");
+      await submit(tab, "main form[action='/filters'] button[type=submit]");
     }
     await tab.goto(`${base}/findings/save-filter`);
   } },

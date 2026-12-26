@@ -10,3 +10,4 @@
 
 /* The names of systems come from machines, and one can be a long word. */
 .kv dt { overflow-wrap: anywhere; }
+.gbar > .menu:last-child { margin-left: auto; } /* its list opens to the left, also when the line has wrapped */

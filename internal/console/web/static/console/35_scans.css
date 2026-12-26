@@ -10,3 +10,7 @@
 .ln-r.two { grid-template-columns: 110px minmax(0, 1fr); padding-inline: 0; }
 .code2.long { max-height: 420px; overflow: auto; }
 @media (max-width: 767px) { .stages:has(> :nth-child(4):last-child), .stages:has(> :nth-child(2):last-child) { grid-template-columns: minmax(0, 1fr); } }
+.log-all { padding: 4px 14px 8px 190px; font-size: var(--t-xs); }
+.alone a, .log-all a { display: inline-block; padding-block: 5px; }
+@container (max-width: 560px) { .log-all { padding-left: 14px; } }
+@media (min-width: 1241px) { .with-side > div > .fbar .pop.wide { left: auto; right: 0; } } /* beside the facets the window ends sooner */
