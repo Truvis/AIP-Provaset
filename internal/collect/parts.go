@@ -2,8 +2,10 @@ package collect
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
+	"path"
 	"slices"
 	"strings"
 
@@ -88,7 +90,15 @@ type partSearch struct {
 	inside   map[string]bool   // processes that run in a container
 	links    map[string]string // procLinks
 	asked    map[string]bool   // the processes whose links and containers are known
+	files    map[string]openFiles
+	begun    map[string]int64 // when processes were started
 	web      *webPlaces
+}
+
+// openFiles are the files that a process has open.
+type openFiles struct {
+	names []string
+	err   error
 }
 
 type partSearchKey struct{}
@@ -96,6 +106,7 @@ type partSearchKey struct{}
 func newPartSearch(t Transport, facts *model.Facts) *partSearch {
 	return &partSearch{
 		c: &collector{t: t, live: t.Live(), facts: &model.Facts{OS: facts.OS, Pkg: facts.Pkg}}, inside: map[string]bool{}, links: map[string]string{}, asked: map[string]bool{},
+		files: map[string]openFiles{}, begun: map[string]int64{},
 	}
 }
 
@@ -116,10 +127,12 @@ func (s *partSearch) processes(ctx context.Context) (map[string]string, error) {
 	return s.lines, s.linesErr
 }
 
-// about returns which of the processes run in containers, and the links of all of them.
-func (s *partSearch) about(ctx context.Context, pids []string) (inside map[string]bool, links map[string]string) {
+// about returns which of the processes run in containers, and the links of all of them. Of a
+// great many the last ones are left out: left is their number.
+func (s *partSearch) about(ctx context.Context, pids []string) (inside map[string]bool, links map[string]string, left int) {
+	left = max(0, len(pids)-maxAsked)
 	var ask []string
-	for _, pid := range pids {
+	for _, pid := range pids[:len(pids)-left] {
 		if !s.asked[pid] {
 			s.asked[pid] = true
 			ask = append(ask, pid)
@@ -129,7 +142,63 @@ func (s *partSearch) about(ctx context.Context, pids []string) (inside map[strin
 		maps.Copy(s.inside, s.c.containerProcesses(ctx, ask))
 		maps.Copy(s.links, s.c.procLinks(ctx, ask))
 	}
-	return s.inside, s.links
+	return s.inside, s.links, left
+}
+
+// errManyOpen is for the processes beyond maxOpen.
+var errManyOpen = errors.New("the open files of too many processes would have to be listed")
+
+// open returns the files that a process has open, as far as this account is told.
+func (s *partSearch) open(ctx context.Context, pid string) ([]string, error) {
+	have, asked := s.files[pid]
+	if !asked {
+		if len(s.files) >= maxOpen {
+			return nil, errManyOpen
+		}
+		have.names, have.err = s.c.openFilesOf(ctx, pid)
+		s.files[pid] = have
+	}
+	return have.names, have.err
+}
+
+// archives returns the archives of Java that a process has open, without those of Java itself.
+// One that is not there any more has goneMark behind its name.
+func (s *partSearch) archives(ctx context.Context, pid string) (out []string, err error) {
+	files, err := s.open(ctx, pid)
+	home := path.Dir(path.Dir(s.links[pid+"/exe"]))
+	for _, f := range files {
+		if archiveRE.MatchString(strings.TrimSuffix(f, goneMark)) && (home == "/" || home == "." || !strings.HasPrefix(f, home+"/")) {
+			out = append(out, f)
+		}
+	}
+	return out, err
+}
+
+// started returns when processes were started, in seconds since 1970. One that nobody knows
+// it of is missing.
+func (s *partSearch) started(ctx context.Context, pids []string) map[string]int64 {
+	var files []string
+	for _, pid := range pids {
+		if _, known := s.begun[pid]; !known {
+			s.begun[pid] = 0
+			files = append(files, "/proc/"+pid+"/stat")
+		}
+	}
+	if len(files) > 0 {
+		boot := s.c.bootTime(ctx)
+		for file, data := range s.c.readProcs(ctx, files, 4096) {
+			if e := (&procEntry{}); e.parseStat(string(data), boot) {
+				s.begun[path.Base(path.Dir(file))] = e.start
+			}
+		}
+	}
+	out := map[string]int64{}
+	for _, pid := range pids {
+		if at := s.begun[pid]; at > 0 {
+			out[pid] = at
+		}
+	}
+	return out
 }
 
 func clipReason(s string) string {

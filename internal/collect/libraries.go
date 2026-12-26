@@ -50,6 +50,9 @@ const (
 	maxModules = 200
 	// maxNames is the longest list of names from one search.
 	maxNames = 4 << 20
+	// maxJars bounds the libraries of one directory with applications, and of a whole target
+	// there are maxAppDirs of them.
+	maxJars = 1000
 	// maxArchives bounds the archives whose names are read, and maxDirectory the end of one.
 	maxArchives  = 20
 	maxDirectory = 1 << 20
@@ -79,9 +82,8 @@ var libraryRunsRE = map[model.PartKind]*regexp.Regexp{
 // namesItsPlaceRE matches a command line that leads to the libraries without the working
 // directory of the process.
 var namesItsPlaceRE = map[model.PartKind]*regexp.Regexp{
-	model.PartMaven: regexp.MustCompile(`[\s:=]/\S+\.[jw]ar(?:[\s:]|$)|\s-D(?:catalina|jetty|jboss|karaf|carbon)\S*(?:home|base)\S*=/`),
-	model.PartPyPI:  regexp.MustCompile(`(?:^|\s)/\S+/bin/\S+`),
-	model.PartNPM:   regexp.MustCompile(`^\S+(?:\s.*)?\s/\S+`),
+	model.PartPyPI: regexp.MustCompile(`(?:^|\s)/\S+/bin/\S+`),
+	model.PartNPM:  regexp.MustCompile(`^\S+(?:\s.*)?\s/\S+`),
 }
 
 // processesOf reads the processes of a kind that run on the target itself.
@@ -106,9 +108,12 @@ func (l *libraries) processesOf(kind model.PartKind) {
 	if len(pids) == 0 {
 		return
 	}
-	inside, links := l.s.about(l.ctx, sortedKeys(pids))
+	inside, links, left := l.s.about(l.ctx, byAge(pids))
+	if left > 0 {
+		l.unsure("", "%d processes can have libraries, and only the first %d were looked at", len(pids), len(pids)-left)
+	}
 	elsewhere := 0
-	for _, pid := range sortedKeys(pids) {
+	for _, pid := range byAge(pids)[:len(pids)-left] {
 		if inside[pid] {
 			elsewhere++
 			continue
@@ -118,7 +123,8 @@ func (l *libraries) processesOf(kind model.PartKind) {
 	l.links = links
 	lost := 0
 	for pid, line := range l.lines {
-		if links[pid+"/cwd"] == "" && !namesItsPlaceRE[kind].MatchString(line) {
+		// Of Java the open files tell too, so maven asks itself which process leads nowhere.
+		if kind != model.PartMaven && links[pid+"/cwd"] == "" && !namesItsPlaceRE[kind].MatchString(line) {
 			lost++
 		}
 	}
@@ -126,7 +132,7 @@ func (l *libraries) processesOf(kind model.PartKind) {
 		l.unsure("", "this account is not told the working directory of processes (%d), so their libraries were not looked for", lost)
 	}
 	if elsewhere > 0 {
-		l.unsure("", "%d processes run in containers of this machine, and their libraries are inside of them: scan the containers as targets of their own", elsewhere)
+		l.unsure("", "%d processes run in containers of this machine, and their libraries are inside of them. Each container is another machine: "+model.ScanTheContainer, elsewhere)
 	}
 }
 
@@ -218,8 +224,11 @@ var javaServers = []string{"/usr/local/tomcat", "/opt/tomcat", "/var/lib/tomcat9
 
 var (
 	// relativeJarRE matches an archive that a command line names from the working directory.
-	relativeJarRE = regexp.MustCompile(`(?:^|[\s:=])((?:[A-Za-z0-9_.@+-]+/)*[A-Za-z0-9_@+-][A-Za-z0-9_.@+-]*\.[jw]ar)(?:$|[\s:])`)
-	homeDirRE     = regexp.MustCompile(`^(?:/root|(?:/usr|/export|/var)?/home[0-9]?/[^/]+)$`)
+	relativeJarRE = regexp.MustCompile(`^(?:[A-Za-z0-9_.@+-]+/)*[A-Za-z0-9_@+-][A-Za-z0-9_.@+-]*\.[jw]ar$`)
+	// anyJarRE matches a directory of which every archive counts, "/opt/shop/lib/*":
+	// https://docs.oracle.com/en/java/javase/17/docs/specs/man/java.html ("Class Path")
+	anyJarRE  = regexp.MustCompile(`^/?(?:[A-Za-z0-9_.@+~%-]+/)*\*$`)
+	homeDirRE = regexp.MustCompile(`^(?:/root|(?:/usr|/export|/var)?/home[0-9]?/[^/]+)$`)
 )
 
 // wide reports whether a directory holds much more than one application. It is not searched.
@@ -229,50 +238,104 @@ func (l *libraries) maven() {
 	l.processesOf(model.PartMaven)
 	var roots []string
 	of := map[string][]string{} // directory -> the processes that lead to it
+	led := 0                    // how often a process led to a directory
 	see := func(pid, dir string) {
 		if dir = cleanAbs(dir); wide(dir) || checkTargetPath(dir) != nil {
 			return
 		}
-		if of[dir] = append(of[dir], pid); !slices.Contains(roots, dir) {
+		if led++; of[dir] == nil {
 			roots = append(roots, dir)
 		}
+		if !slices.Contains(of[dir], pid) {
+			of[dir] = append(of[dir], pid)
+		}
 	}
-	for _, pid := range sortedKeys(l.lines) {
-		line := l.lines[pid]
-		for _, m := range pathInTextRE.FindAllStringSubmatch(line, 500) {
-			if jar := cleanAbs(m[1]); (strings.HasSuffix(jar, ".jar") || strings.HasSuffix(jar, ".war")) && wide(path.Dir(jar)) {
-				see(pid, jar) // "java -jar /app.jar"
-			} else if strings.HasSuffix(jar, ".jar") || strings.HasSuffix(jar, ".war") {
-				see(pid, path.Dir(jar))
+	archiveOf := func(pid, jar string) {
+		if jar = cleanAbs(jar); wide(path.Dir(jar)) {
+			see(pid, jar) // "java -jar /app.jar"
+		} else {
+			see(pid, path.Dir(jar))
+		}
+	}
+	gone := map[string]string{} // archives that a process has open and that are not there any more
+	nowhere, closed := 0, 0
+	for _, pid := range byAge(l.lines) {
+		if l.ctx.Err() != nil {
+			return
+		}
+		line, before := l.lines[pid], led
+		for _, m := range pathInTextRE.FindAllStringSubmatch(line, -1) {
+			if archiveRE.MatchString(m[1]) {
+				archiveOf(pid, m[1])
 			}
+		}
+		cwd := l.links[pid+"/cwd"]
+		for _, word := range classPath(line) {
+			switch {
+			case !anyJarRE.MatchString(word):
+				if cwd != "" && relativeJarRE.MatchString(word) {
+					// The working directory can be one full of data, so it is searched only when an archive in it is named.
+					archiveOf(pid, cwd+"/"+word)
+				}
+				continue
+			case word == "*" && !strings.Contains(line, " -cp ") && !strings.Contains(line, " -classpath ") && !strings.Contains(line, " --class-path"):
+				continue // "*" can mean anything
+			}
+			dir := strings.TrimSuffix(word, "*")
+			if !strings.HasPrefix(dir, "/") {
+				if cwd == "" {
+					continue // counted below when nothing else leads anywhere
+				}
+				dir = cwd + "/" + dir
+			}
+			if dir = cleanAbs(dir); wide(dir) {
+				l.unsure("", "a process of Java takes its libraries from %s as a whole, which is not searched", hideHome(dir))
+			}
+			see(pid, dir)
+		}
+		// What Java got in its environment or in a file with arguments stands in no command line.
+		// The archives that it has open say it, and also which ones were replaced since.
+		open, err := l.s.archives(l.ctx, pid)
+		for _, f := range open {
+			name, isGone := strings.CutSuffix(f, goneMark)
+			if isGone {
+				gone[name] = pid
+			}
+			archiveOf(pid, name)
 		}
 		for _, name := range javaHomes {
 			if dir := javaProperty(strings.Fields(line), name); strings.HasPrefix(dir, "/") {
 				see(pid, dir)
 			}
 		}
-		// The working directory can be one full of data, so it counts only for "-jar start.jar".
-		if dir := l.links[pid+"/cwd"]; dir != "" {
-			for _, m := range relativeJarRE.FindAllStringSubmatch(line, 50) {
-				if jar := cleanAbs(dir + "/" + m[1]); wide(path.Dir(jar)) {
-					see(pid, jar)
-				} else {
-					see(pid, path.Dir(jar))
-				}
+		if led == before && !isNotExist(err) { // one that is not there any more has ended
+			if nowhere++; err != nil {
+				closed++
 			}
 		}
 	}
+	switch {
+	case closed > 0:
+		l.unsure("", "%d processes of Java name no directory with libraries, and this account is not told which files they have open, so their libraries were not looked for", closed)
+	case nowhere > 0:
+		l.unsure("", "%d processes of Java name no directory with libraries and have none open, so their libraries were not looked for", nowhere)
+	}
 	l.c.look(l.ctx, javaServers)
+	named := roots
+	roots = nil
 	for _, dir := range javaServers {
 		if ok, isDir, _ := l.c.exists(l.ctx, dir); ok && isDir {
-			see("", dir)
+			if of[dir] == nil {
+				see("", dir)
+			} else {
+				roots = append(roots, dir)
+			}
 		}
 	}
-	// A directory in another one of the list is searched with it.
-	slices.Sort(roots)
-	roots = slices.DeleteFunc(roots, func(dir string) bool {
-		return slices.ContainsFunc(roots, func(r string) bool { return r != "" && strings.HasPrefix(dir, r+"/") })
-	})
+	// What the machine has at its usual places comes first, and then the oldest processes. A
+	// directory in another one of the list is searched with it.
+	roots = uniqueStrings(append(roots, named...)...)
+	roots = slices.DeleteFunc(roots, func(dir string) bool { return len(l.above(of, path.Dir(dir))) > 0 })
 	if len(roots) > maxAppDirs {
 		l.unsure("", "applications of Java are in %d directories, and only the first %d were looked at", len(roots), maxAppDirs)
 		roots = roots[:maxAppDirs]
@@ -281,6 +344,12 @@ func (l *libraries) maven() {
 		return
 	}
 	names, err := l.c.namesBelow(l.ctx, roots, maxAppDepth, "*.jar", "*.war", "*.ear")
+	// A running process still has the old library, whatever lies on the disk now.
+	for _, f := range sortedKeys(gone) {
+		if id, version, ok := l.jar(path.Base(f)); ok {
+			l.found(id, version, f+" (replaced since, and a running process still uses it)", f, "file-name", model.Bool(true))
+		}
+	}
 	if err != nil {
 		l.unsure("", "not every library of the applications can be listed: %s", hideHome(why(err)))
 	}
@@ -291,11 +360,20 @@ func (l *libraries) maven() {
 	for _, f := range names {
 		there[path.Dir(path.Dir(path.Dir(f)))] = true // x of x/WEB-INF/lib/a.jar
 	}
+	most := map[string]int{}
 	for _, f := range names {
+		if l.ctx.Err() != nil {
+			return
+		}
 		base := path.Base(f)
 		id, version, ok := l.jar(base)
 		switch {
 		case ok:
+			root := roots[max(0, slices.IndexFunc(roots, func(r string) bool { return f == r || strings.HasPrefix(f, r+"/") }))]
+			if most[root]++; most[root] > maxJars {
+				l.unsure("", "%s has more than %d libraries that can have a flaw, and only the first ones were compared", hideHome(root), maxJars)
+				continue
+			}
 			hits = append(hits, hit{id, version, f, f})
 		case strings.HasSuffix(f, ".jar") && l.started(f), !strings.HasSuffix(f, ".jar") && !there[strings.TrimSuffix(f, path.Ext(f))]:
 			// "java -jar app.jar" can hold its libraries, and so does a war that no server has unpacked.
@@ -330,18 +408,19 @@ func (l *libraries) maven() {
 	// Only the processes that can have one of them open are asked.
 	open, silent := map[string]bool{}, false
 	var ask []string
+	asked := map[string]bool{}
 	for _, h := range hits {
-		for _, dir := range sortedKeys(of) {
-			if h.file == dir || strings.HasPrefix(h.file, dir+"/") {
-				ask = append(ask, of[dir]...)
-			}
+		if dir := path.Dir(h.file); h.file != h.place || !asked[dir] {
+			asked[dir] = h.file == h.place
+			ask = append(ask, l.above(of, h.file)...)
 		}
 	}
-	ask = slices.DeleteFunc(uniqueStrings(ask...), func(pid string) bool { return pid == "" })
-	silent = len(ask) > maxAppDirs
-	for _, pid := range ask[:min(len(ask), maxAppDirs)] {
-		files, err := l.openFilesOf(pid)
-		silent = silent || err != nil
+	for _, pid := range uniqueStrings(ask...) {
+		if pid == "" {
+			continue // a directory that no process leads to
+		}
+		files, err := l.s.open(l.ctx, pid)
+		silent = silent || err != nil && !isNotExist(err)
 		for _, f := range files {
 			open[f] = true
 		}
@@ -357,6 +436,14 @@ func (l *libraries) maven() {
 	}
 }
 
+// above returns the processes that lead to a file or to one of the directories above it.
+func (l *libraries) above(of map[string][]string, file string) (pids []string) {
+	for ; len(file) > 1; file = path.Dir(file) {
+		pids = append(pids, of[file]...)
+	}
+	return pids
+}
+
 var startedJarRE = regexp.MustCompile(`\s-jar\s+(\S+)`)
 
 // started reports whether a process runs the archive as its program.
@@ -370,20 +457,20 @@ func (l *libraries) started(file string) bool {
 }
 
 // openFilesOf returns the files that a process has open, as far as this account is told.
-func (l *libraries) openFilesOf(pid string) ([]string, error) {
-	if r, ok := l.c.t.(interface {
+func (c *collector) openFilesOf(ctx context.Context, pid string) ([]string, error) {
+	if r, ok := c.t.(interface {
 		openFiles(ctx context.Context, pid string) ([]string, error)
 	}); ok {
-		return r.openFiles(l.ctx, pid)
+		return r.openFiles(ctx, pid)
 	}
 	dir := "/proc/" + pid + "/fd"
-	entries, err := l.c.t.ReadDir(l.ctx, dir)
+	entries, err := c.t.ReadDir(ctx, dir)
 	if err != nil {
 		return nil, err
 	}
 	var out []string
 	for _, e := range entries {
-		if to, err := l.c.t.ReadLink(l.ctx, dir+"/"+e.Name); err == nil {
+		if to, err := c.t.ReadLink(ctx, dir+"/"+e.Name); err == nil {
 			out = append(out, to)
 		}
 	}
@@ -553,8 +640,8 @@ func (l *libraries) python() {
 			libs = append(libs, dir)
 		}
 	}
-	for _, pid := range sortedKeys(l.lines) {
-		for _, m := range pathInTextRE.FindAllStringSubmatch(l.lines[pid]+" "+l.links[pid+"/exe"], 100) {
+	for _, pid := range byAge(l.lines) {
+		for _, m := range pathInTextRE.FindAllStringSubmatch(l.links[pid+"/exe"]+" "+l.lines[pid], -1) {
 			// <environment>/bin/python, <environment>/bin/langflow
 			if env, name := path.Dir(path.Dir(m[1])), path.Base(path.Dir(m[1])); name == "bin" && env != "/" && env != "/usr" {
 				see(env)
@@ -568,7 +655,7 @@ func (l *libraries) python() {
 		}
 	}
 	see("/usr/local")
-	libs = append(libs, "/usr/local/lib64") // Red Hat, for packages with compiled parts
+	libs = uniqueStrings(append([]string{"/usr/local/lib", "/usr/local/lib64"}, libs...)...) // lib64: Red Hat, for packages with compiled parts
 	l.c.look(l.ctx, libs)
 	libs = slices.DeleteFunc(libs, func(dir string) bool { ok, isDir, _ := l.c.exists(l.ctx, dir); return !ok || !isDir })
 	if len(libs) == 0 {
@@ -587,6 +674,9 @@ func (l *libraries) python() {
 		m := distInfoRE.FindStringSubmatch(path.Base(f))
 		if m == nil {
 			continue
+		}
+		if l.ctx.Err() != nil {
+			return
 		}
 		// https://packaging.python.org/en/latest/specifications/name-normalization/
 		name := strings.ToLower(regexp.MustCompile(`[-_.]+`).ReplaceAllString(m[1], "-"))
@@ -635,8 +725,8 @@ func (l *libraries) node() {
 			dir = path.Dir(dir)
 		}
 	}
-	for _, pid := range sortedKeys(l.lines) {
-		for _, m := range pathInTextRE.FindAllStringSubmatch(l.lines[pid], 50) {
+	for _, pid := range byAge(l.lines) {
+		for _, m := range pathInTextRE.FindAllStringSubmatch(l.lines[pid], -1) {
 			see(path.Dir(cleanAbs(m[1])))
 		}
 		if dir := l.links[pid+"/cwd"]; dir != "" {
@@ -711,6 +801,9 @@ func (l *libraries) ofTheirOwn(files []string, tail func(string) string) (own []
 
 // --- Composer ------------------------------------------------------------------------------
 
+// composerDir is where Composer installs: https://getcomposer.org/doc/06-config.md#vendor-dir
+const composerDir = "vendor"
+
 var composerRE = regexp.MustCompile(`"name":\s*"([a-z0-9][a-z0-9_.-]*/[a-z0-9][a-z0-9_.-]*)",\s*"version":\s*"([^"]{1,60})"`)
 
 func (l *libraries) composer() {
@@ -720,7 +813,9 @@ func (l *libraries) composer() {
 	}
 	var files []string
 	for _, dir := range web.dirs {
-		files = append(files, dir+"/vendor/composer/installed.json")
+		if web.can(dir, []string{composerDir}) {
+			files = append(files, dir+"/"+composerDir+"/composer/installed.json")
+		}
 	}
 	l.c.look(l.ctx, files)
 	files = slices.DeleteFunc(files, func(f string) bool {
@@ -738,7 +833,7 @@ func (l *libraries) composer() {
 			l.unsure("", "%s: %s", hideHome(f), cause(err))
 			continue
 		}
-		for _, m := range composerRE.FindAllSubmatch(data, 5000) {
+		for _, m := range composerRE.FindAllSubmatch(data, -1) {
 			l.found(string(m[1]), string(m[2]), path.Dir(path.Dir(f))+"/"+string(m[1]), to, "lock-file", nil)
 		}
 	}

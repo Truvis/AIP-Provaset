@@ -195,7 +195,7 @@ func TestWithoutSupport(t *testing.T) {
 	s := newScanner(nil, Options{})
 	s.data, s.started = set.Rows, time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC)
 	j := newJudged(s)
-	j.parts(f)
+	j.parts(t.Context(), f)
 	if x := j.findings["PROGRAM-EOL-flash-player"]; x == nil || x.Title != "Adobe Flash Player has had no security fixes since 2020-12-31" {
 		t.Errorf("%+v", j.findings)
 	}

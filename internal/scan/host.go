@@ -58,7 +58,10 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answe
 	}
 	results.finish(tr, s.started)
 	j := newJudged(s)
-	j.parts(facts)
+	if j.parts(ctx, facts); ctx.Err() != nil {
+		*tr = model.TargetReport{Target: tr.Target, Transport: tr.Transport, ID: tr.ID, Error: "comparing what was found: " + ctx.Err().Error()}
+		return
+	}
 	results.join(j, tr)
 	if s.opts.OnResult != nil {
 		var earlier []Earlier

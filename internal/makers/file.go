@@ -554,6 +554,28 @@ func clip(s string) string {
 	return s
 }
 
+// Order compares two versions of a system, a program or a library. ok is false when they have
+// no order, or when the file says nothing about the name.
+func (f *File) Order(name, a, b string) (order int, ok bool) {
+	s, known := scheme.Get(f.Scheme)
+	if f.Name == "" {
+		l := f.about(name)
+		if l == nil {
+			return 0, false
+		}
+		s, _ = l.scheme(&f.Header)
+	}
+	if !known && s == nil {
+		return 0, false
+	}
+	x, ok1 := s.Parse(a)
+	y, ok2 := s.Parse(b)
+	if !ok1 || !ok2 {
+		return 0, false
+	}
+	return scheme.Compare(x, y)
+}
+
 // Names returns the programs or libraries that a file is about, in ascending order. For
 // one about a system or a single program that is its own name.
 func (f *File) Names() []string { return f.names }

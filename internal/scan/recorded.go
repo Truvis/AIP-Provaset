@@ -42,7 +42,7 @@ func (s *scanner) recorded(ctx context.Context, tr *model.TargetReport, found *a
 	if s.opts.OnFacts != nil {
 		s.opts.OnFacts(tr.Target, facts)
 	}
-	s.others(tr, facts, found)
+	s.others(ctx, tr, facts, found)
 	tr.Incomplete = append(tr.Incomplete, "the facts were recorded on "+doc.CollectedAt.UTC().Format(time.RFC3339)+". What changed since then is not in this report")
 }
 
@@ -59,7 +59,7 @@ func (s *scanner) device(ctx context.Context, tr *model.TargetReport, found *ans
 	if s.opts.OnFacts != nil {
 		s.opts.OnFacts(tr.Target, facts)
 	}
-	s.others(tr, facts, found)
+	s.others(ctx, tr, facts, found)
 }
 
 func (s *scanner) readDevice(ctx context.Context, target string) (*model.Facts, error) {
@@ -85,7 +85,7 @@ func (s *scanner) readRecorded(target string) (*document.Document, *model.Facts,
 // others decides a target that is no Linux host. The detections of the content are about
 // programs of Linux distributions: none of them can name Windows or the system of a
 // device, so they do not apply.
-func (s *scanner) others(tr *model.TargetReport, facts *model.Facts, found *answers) {
+func (s *scanner) others(ctx context.Context, tr *model.TargetReport, facts *model.Facts, found *answers) {
 	for range s.dets {
 		tr.DetectionsEvaluated++
 		tr.Counts.Add(model.VerdictNotApplicable)
@@ -96,7 +96,10 @@ func (s *scanner) others(tr *model.TargetReport, facts *model.Facts, found *answ
 	} else {
 		j.system(facts)
 	}
-	j.parts(facts)
+	if j.parts(ctx, facts); ctx.Err() != nil {
+		*tr = model.TargetReport{Target: tr.Target, Transport: tr.Transport, ID: tr.ID, Error: "comparing what was found: " + ctx.Err().Error()}
+		return
+	}
 	j.retired(facts)
 	j.report(tr)
 	s.support(tr, facts)

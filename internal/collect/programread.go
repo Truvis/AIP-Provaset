@@ -25,6 +25,7 @@ type installation struct {
 	dir  string
 	real string // where the directory lies
 	try  []choice
+	pids []string // the processes that led to it
 }
 
 // choice is a file that can say the version of an installation. The first one that does
@@ -85,7 +86,7 @@ func (p *programs) look() {
 			}
 			p.refused(e.name, dir, denied[dir]) // the reason is without the name, so that a report has one line for a directory
 		}
-		if here == 0 && p.runs[e] && !slices.ContainsFunc(p.out, func(x model.Part) bool { return x.Name == e.name }) {
+		if here == 0 && len(p.runs[e]) > 0 && !slices.ContainsFunc(p.out, func(x model.Part) bool { return x.Name == e.name }) {
 			p.unsure(e.name, "a process of %s runs, and the file that says its version is in none of the directories that its command line names", e.title)
 		}
 	}
@@ -110,10 +111,13 @@ func (p *programs) read(found []*installation) {
 	bad := p.choices(found)
 	p.resolve(found)
 	seen, others := map[string]bool{}, map[string]bool{}
+	led := map[string][]string{} // a process can lead to a link, and a usual directory to where it lies
 	for _, in := range found {
 		if !in.e.part && in.e.inside == nil {
 			others[in.real] = true
 		}
+		key := in.e.name + "\x00" + in.real
+		led[key] = append(led[key], p.led[in.e][in.dir]...)
 	}
 	var good []*installation
 	for _, in := range found {
@@ -122,8 +126,10 @@ func (p *programs) read(found []*installation) {
 			continue
 		}
 		seen[key] = true
+		in.pids = uniqueStrings(led[key]...)
 		good = append(good, in)
 	}
+	p.renewed(good)
 	owners, ownWhy := p.owners(good)
 	parts := map[*installation]*model.Part{}
 	left := good
@@ -153,11 +159,74 @@ func (p *programs) read(found []*installation) {
 		}
 		left = again
 	}
+	// An installation without a process is one that nobody uses, as far as every process of
+	// the program was found to belong to another one.
+	placed := map[*programEntry][]string{}
+	for _, in := range found {
+		placed[in.e] = append(placed[in.e], p.led[in.e][in.dir]...)
+	}
 	for _, in := range good {
+		if part := parts[in]; part != nil && in.e.runs != nil && p.saw {
+			if used := len(in.pids) > 0; used || len(uniqueStrings(placed[in.e]...)) == len(p.runs[in.e]) {
+				part.Open = model.Bool(used)
+			}
+		}
 		if part := parts[in]; part != nil && (part.Package == "" || !p.packageOf(in.e, part.Package)) {
 			p.out = append(p.out, *part)
 		} // else the package of the maker is in the list already
 	}
+}
+
+// renewed says of which programs the process is older than the files in its directory:
+// somebody has put a new version there and has not started it again, and the old one with its
+// flaws still runs. What a file says is then not what runs.
+func (p *programs) renewed(found []*installation) {
+	var pids, files []string
+	for _, in := range found {
+		if pids = append(pids, in.pids...); len(in.pids) == 0 {
+			continue
+		}
+		for _, t := range in.try {
+			if t.from != "" && !t.file.last && !t.file.ofDir { // a log is written while the program runs
+				files = append(files, t.from)
+			}
+		}
+	}
+	if len(pids) == 0 {
+		return
+	}
+	begun := p.s.started(p.ctx, uniqueStrings(pids...))
+	ids := p.c.identify(p.ctx, uniqueStrings(files...))
+	_, links, _ := p.s.about(p.ctx, nil)
+	for _, in := range found {
+		for _, pid := range in.pids {
+			open, err := p.s.open(p.ctx, pid)
+			gone := slices.ContainsFunc(open, func(f string) bool {
+				name, gone := strings.CutSuffix(f, goneMark)
+				return gone && programFileRE.MatchString(name) && in.holds(name)
+			}) || in.holds(links[pid+"/exe"+goneMark])
+			for _, t := range in.try {
+				id, at := ids[t.from], begun[pid]
+				// A program that starts can give its files to an account of its own, which changes the
+				// time of the rights. So that time counts only when nobody can look at what is open.
+				if at > 0 && (id.mtime > at+2 || err != nil && !isNotExist(err) && id.ctime > at+2) {
+					gone = true
+				}
+			}
+			if gone {
+				p.unsure(in.e.name, "the files of %s in %s are newer than its process, which can still be the old version. Start it again and scan once more", in.e.title, hideHome(in.dir))
+				break
+			}
+		}
+	}
+}
+
+// programFileRE matches the files that make a program, and not its logs and data.
+var programFileRE = regexp.MustCompile(`\.(?:[jw]ar|so(?:\.[0-9.]+)?)$`)
+
+// holds reports whether a file lies below the directory of the installation.
+func (in *installation) holds(file string) bool {
+	return strings.HasPrefix(file, in.dir+"/") || in.real != "" && strings.HasPrefix(file, in.real+"/")
 }
 
 // choices finds out which files of the installations can say a version.

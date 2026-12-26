@@ -202,9 +202,9 @@ func TestProgramsSideBySide(t *testing.T) {
 	})
 	tr := newRooted(t, files, ps(fmt.Sprintf(confluenceRun, "/srv/wiki")))
 	parts, unknown := programsOf(t, tr)
-	sameLines(t, "parts", parts, "confluence-data-center 8.5.3 /opt/atlassian/confluence", "confluence-data-center 7.19.16 /srv/wiki", "tomcat 9.0.80 /opt/tomcat",
-		"teamcity 2023.11.3 /opt/TeamCity", "teamcity 2019.2.4 /data/tc-old", "papercut 22.0.5 /home/papercut", "java 17.0.18 /opt/java/openjdk", "java 7.0.21 /usr/java/jdk1.7.0_21",
-		"java 7.0.352 /opt/jdk7", "java 6.0.119 /opt/jdk6", "java  /opt/jdk-ga why: release holds no version in the form that the engine knows")
+	sameLines(t, "parts", parts, "confluence-data-center 8.5.3 /opt/atlassian/confluence not open", "confluence-data-center 7.19.16 /srv/wiki open", "tomcat 9.0.80 /opt/tomcat not open",
+		"teamcity 2023.11.3 /opt/TeamCity not open", "teamcity 2019.2.4 /data/tc-old not open", "papercut 22.0.5 /home/papercut not open", "java 17.0.18 /opt/java/openjdk open", "java 7.0.21 /usr/java/jdk1.7.0_21 not open",
+		"java 7.0.352 /opt/jdk7 not open", "java 6.0.119 /opt/jdk6 not open", "java  /opt/jdk-ga why: release holds no version in the form that the engine knows not open")
 	sameLines(t, "unknown", unknown)
 	if tr.count > 40 {
 		t.Errorf("%d commands:\n%s", tr.count, strings.Join(tr.lines, "\n"))
@@ -242,7 +242,7 @@ func TestProgramsThatCannotBeSeen(t *testing.T) {
 		tr := newRooted(t, host(map[string]string{"proc/100/cgroup": "0::/system.slice/docker-" + id + ".scope\n"}), ps(fmt.Sprintf(confluenceRun, "/opt/atlassian/confluence")))
 		parts, unknown := programsOf(t, tr, "confluence-data-center", "papercut")
 		sameLines(t, "parts", parts)
-		sameLines(t, "unknown", unknown, "parts.program.confluence-data-center: a process of Atlassian Confluence runs in a container of this machine, and its files are inside of it: scan the container as a target of its own")
+		sameLines(t, "unknown", unknown, "parts.program.confluence-data-center: a process of Atlassian Confluence runs in a container of this machine, and its files are inside of it: scan it as a target of its own")
 	})
 	t.Run("a process without its file", func(t *testing.T) {
 		tr := newRooted(t, host(nil), ps(fmt.Sprintf(confluenceRun, "/srv/wiki")))
@@ -310,15 +310,15 @@ func TestProgramFilesThatLie(t *testing.T) {
 		t.Error("a pipe was read")
 	}
 	sameLines(t, "parts", parts,
-		"confluence-data-center 8.5.3 /opt/atlassian/confluence-real",
-		"confluence-data-center  /opt/confluence-out why: pom.properties is a link that leads out of the directory of the program, and was not read",
-		"confluence-data-center  /opt/confluence-odd why: pom.properties holds no version in the form that the engine knows",
-		"confluence-data-center  /opt/confluence-dir why: no file in its directory says a version",
-		"teamcity  /opt/TeamCity why: 2 files name a version",
-		"teamcity  /opt/teamcity2 why: build-version.jar: it is no archive that can be read",
-		"papercut  /opt/papercut why: version.txt: not a regular file",
-		"manageengine-pam360 8800 /opt/ManageEngine/PAM360",
-		"manageengine-password-manager-pro 14000 /opt/ManageEngine/PMP",
+		"confluence-data-center 8.5.3 /opt/atlassian/confluence-real not open",
+		"confluence-data-center  /opt/confluence-out why: pom.properties is a link that leads out of the directory of the program, and was not read not open",
+		"confluence-data-center  /opt/confluence-odd why: pom.properties holds no version in the form that the engine knows not open",
+		"confluence-data-center  /opt/confluence-dir why: no file in its directory says a version not open",
+		"teamcity  /opt/TeamCity why: 2 files name a version not open",
+		"teamcity  /opt/teamcity2 why: build-version.jar: it is no archive that can be read not open",
+		"papercut  /opt/papercut why: version.txt: not a regular file not open",
+		"manageengine-pam360 8800 /opt/ManageEngine/PAM360 not open",
+		"manageengine-password-manager-pro 14000 /opt/ManageEngine/PMP not open",
 	)
 	sameLines(t, "unknown", unknown)
 }
@@ -417,10 +417,10 @@ func TestSimpleHelpPatch(t *testing.T) {
 		return parts
 	}
 	first := "[SimpleHelp] Server Version v5.3.9\n[SimpleHelp] Patch 070125\n"
-	sameLines(t, "patched", run("[SimpleHelp] Server Version v5.4.10\n[SimpleHelp] x\n[SimpleHelp] Patch 070125\n"), `simplehelp 5.4.10 /opt/SimpleHelp patches: ["Patch 070125"]`)
-	sameLines(t, "the last start counts", run(first+"[SimpleHelp] Server Version v5.4.10\n"), `simplehelp 5.4.10 /opt/SimpleHelp patches: []`)
-	sameLines(t, "an empty log", run(""), "simplehelp  /opt/SimpleHelp why: startup.log holds no version in the form that the engine knows")
-	sameLines(t, "a long log", run(first+strings.Repeat("x\n", 600_000)), "simplehelp  /opt/SimpleHelp why: startup.log is longer than what is read of a log")
+	sameLines(t, "patched", run("[SimpleHelp] Server Version v5.4.10\n[SimpleHelp] x\n[SimpleHelp] Patch 070125\n"), `simplehelp 5.4.10 /opt/SimpleHelp patches: ["Patch 070125"] not open`)
+	sameLines(t, "the last start counts", run(first+"[SimpleHelp] Server Version v5.4.10\n"), `simplehelp 5.4.10 /opt/SimpleHelp patches: [] not open`)
+	sameLines(t, "an empty log", run(""), "simplehelp  /opt/SimpleHelp why: startup.log holds no version in the form that the engine knows not open")
+	sameLines(t, "a long log", run(first+strings.Repeat("x\n", 600_000)), "simplehelp  /opt/SimpleHelp why: startup.log is longer than what is read of a log not open")
 }
 
 func TestManifestOfABigArchive(t *testing.T) {

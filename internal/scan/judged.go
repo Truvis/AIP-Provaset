@@ -1,6 +1,8 @@
 package scan
 
 import (
+	"cmp"
+	"context"
 	"fmt"
 	"maps"
 	"slices"
@@ -30,10 +32,27 @@ type judged struct {
 	// by its name, and about all of them ("").
 	openSystem string
 	openPart   map[string]string
+	// named is how many places stand in all findings, and left how many a finding leaves out.
+	named int
+	left  map[string]int
 }
 
+// Every account of a machine can put copies of a program into its own directories, and each
+// copy has every flaw of the program. So a finding does not name all of them.
+const (
+	// maxVersions is how many versions of one program or library are compared, the lowest first.
+	maxVersions = 100
+	// maxNamed is how many places one finding names, and maxNamedAll how many all findings
+	// name together. From then on each names only fewNamed.
+	maxNamed    = 100
+	maxNamedAll = 50_000
+	fewNamed    = 5
+	// maxProofs is how many values stand in the evidence of one finding.
+	maxProofs = 15
+)
+
 func newJudged(s *scanner) *judged {
-	return &judged{s: s, findings: map[string]*model.Finding{}, goodSystem: map[string]bool{}, goodPart: map[string]bool{}, openPart: map[string]string{}}
+	return &judged{s: s, findings: map[string]*model.Finding{}, goodSystem: map[string]bool{}, goodPart: map[string]bool{}, openPart: map[string]string{}, left: map[string]int{}}
 }
 
 // clean returns the CVEs that something has the repair for and nothing has the flaw of.
@@ -84,9 +103,23 @@ func (j *judged) used(path string) {
 
 // add takes one finding. Two installations can have one flaw, and it is one finding then.
 func (j *judged) add(f *model.Finding) {
+	had := 0
 	if have := j.findings[f.ID]; have != nil {
+		had = len(have.Affected)
 		f = joined(have, f)
 	}
+	most := maxNamed
+	if j.named > maxNamedAll {
+		most = fewNamed
+	}
+	if n := len(f.Affected); n > max(most, had) {
+		j.left[f.ID] += n - max(most, had)
+		f.Affected = f.Affected[:max(most, had)]
+	}
+	if len(f.Evidence) > maxProofs {
+		f.Evidence = f.Evidence[:maxProofs]
+	}
+	j.named += len(f.Affected) - had
 	j.findings[f.ID] = f
 }
 
@@ -251,8 +284,61 @@ func (j *judged) compare(m *rows.Maker, name, title string, q makers.Question, g
 	return held, ""
 }
 
+// installed is one version of a program or a library and everywhere it is.
+type installed struct {
+	model.Part
+	places []string
+}
+
+// installations puts the parts together that have the same answer. Of a program with more
+// than maxVersions only the lowest are left: cut has their number, and nothing about the
+// program is called repaired then.
+func (j *judged) installations(parts []model.Part) (list []*installed, cut map[string]int) {
+	type key struct{ kind, name, version, instance, of, why, patches, open string }
+	at := map[key]*installed{}
+	versions := map[string][]*installed{}
+	for _, p := range parts {
+		open := "nobody knows"
+		if p.Open != nil {
+			open = fmt.Sprint(*p.Open)
+		}
+		k := key{string(p.Kind), p.Name, p.Version, p.Instance, p.Package, p.Why, fmt.Sprintf("%#v", p.Patches), open}
+		if at[k] == nil {
+			at[k] = &installed{Part: p}
+			list = append(list, at[k])
+			if p.Version != "" && p.Package == "" {
+				versions[partOf(p)] = append(versions[partOf(p)], at[k])
+			}
+		}
+		at[k].places = append(at[k].places, p.Place)
+	}
+	cut = map[string]int{}
+	drop := map[*installed]bool{}
+	for name, all := range versions {
+		if len(all) <= maxVersions {
+			continue
+		}
+		cut[name] = len(all)
+		files := j.s.data.About(all[0].Kind, all[0].Name)
+		slices.SortStableFunc(all, func(a, b *installed) int {
+			if len(files) > 0 {
+				if c, ok := files[0].Order(a.Name, a.Version, b.Version); ok {
+					return c
+				}
+			}
+			return strings.Compare(a.Version, b.Version)
+		})
+		for _, p := range all[maxVersions:] {
+			drop[p] = true
+		}
+	}
+	return slices.DeleteFunc(list, func(p *installed) bool { return drop[p] }), cut
+}
+
+func partOf(p model.Part) string { return string(p.Kind) + "/" + p.Name }
+
 // parts decides the flaws of programs and libraries that are no packages.
-func (j *judged) parts(facts *model.Facts) {
+func (j *judged) parts(ctx context.Context, facts *model.Facts) {
 	system := "linux"
 	switch {
 	case facts.IsWindows():
@@ -268,10 +354,15 @@ func (j *judged) parts(facts *model.Facts) {
 	}
 	// What the facts call unknown about one program holds back its "not affected" too: the
 	// files of a SharePoint can be new while its update is not in place.
-	unsure := map[string]string{}
+	// So does a place that nobody could look into: there can be another one that has the flaw.
+	unsure, unsureOf := map[string]string{}, map[string]string{} // by the name, and by the kind
 	for _, u := range facts.Unknown {
-		if ref, ok := model.ParseUnknownPath(u.Path); ok && ref.Fact == model.FactParts && ref.Key != "" && unsure[ref.Key] == "" {
-			unsure[ref.Key] = u.Reason
+		if ref, ok := model.ParseUnknownPath(u.Path); ok && ref.Fact == model.FactParts && !model.OnlyContainers(u.Reason) {
+			if ref.Key != "" && unsure[ref.Key] == "" {
+				unsure[ref.Key] = u.Reason
+			} else if ref.Key == "" && unsureOf[ref.Param] == "" {
+				unsureOf[ref.Param] = u.Reason
+			}
 		}
 	}
 	// So does another installation whose version nobody could read: it can have the flaw.
@@ -280,16 +371,28 @@ func (j *judged) parts(facts *model.Facts) {
 			unsure[p.Name] = "the version of " + placed(p) + " is not known: " + p.Why
 		}
 	}
-	heldFor := map[string]string{} // what the report has said already about a program that was found
-	unproven := map[string]int{}   // programs of Windows whose place nobody has seen on a real machine
-	var silent []string            // programs whose rows name no flaw without a repair
-	for _, p := range facts.Parts {
+	heldFor := map[string]string{}  // what the report has said already about a program that was found
+	heldOf := map[string][]string{} // what could not be looked at of a whole kind -> the names that it holds back
+	unproven := map[string]int{}    // programs of Windows whose place nobody has seen on a real machine
+	var silent []string             // programs whose rows name no flaw without a repair
+	all, cut := j.installations(facts.Parts)
+	for _, p := range all {
+		if ctx.Err() != nil {
+			return
+		}
 		if p.Package != "" {
 			continue // the rows of the distribution decide about its files
 		}
-		title := placed(p)
+		title := placed(p.Part)
+		if n := len(p.places) - 1; n > 0 {
+			title += fmt.Sprintf(" and %d more", n)
+		}
+		if n := cut[partOf(p.Part)]; n > 0 && unsure[p.Name] == "" {
+			unsure[p.Name] = fmt.Sprintf("there are %d versions of it, and only the %d lowest ones were compared", n, maxVersions)
+			j.say("%s: %s", p.Name, unsure[p.Name])
+		}
 		if r, over := j.s.data.Retired(model.RetiredProgram, p.Name, j.s.started); over {
-			f := rows.RetiredFinding(r, []model.FactValue{{Path: partPath(p, "name"), Value: p.Name}, {Path: partPath(p, "place"), Value: p.Place}})
+			f := rows.RetiredFinding(r, []model.FactValue{{Path: partPath(p.Part, "name"), Value: p.Name}, {Path: partPath(p.Part, "place"), Value: p.Place}})
 			j.add(f)
 		}
 		files := j.s.data.About(p.Kind, p.Name)
@@ -305,17 +408,29 @@ func (j *judged) parts(facts *model.Facts) {
 		if !slices.ContainsFunc(files, func(m *rows.Maker) bool { return m.NamesOpen(p.Name) }) && !slices.Contains(silent, p.Name) {
 			silent = append(silent, p.Name)
 		}
-		hold := unsure[p.Name]
+		hold := cmp.Or(unsure[p.Name], unsureOf[string(p.Kind)], unsureOf[""])
 		tried := p.Kind != model.PartWindowsProgram || slices.Contains(windows.Proven.Programs, p.Name)
 		held := 0
 		for _, m := range files {
 			n, why := j.compare(m, p.Name, title, makers.Question{Version: p.Version, Patches: p.Patches, System: system, Branch: p.Instance, KBs: kbs}, j.goodPart, func(f *model.Finding) {
-				f.Evidence = []model.FactValue{{Path: partPath(p, "version"), Value: p.Version}, {Path: partPath(p, "found"), Value: p.Found}}
-				if p.Place != "" {
-					f.Evidence = append(f.Evidence, model.FactValue{Path: partPath(p, "place"), Value: p.Place})
+				f.Evidence = []model.FactValue{{Path: partPath(p.Part, "version"), Value: p.Version}, {Path: partPath(p.Part, "found"), Value: p.Found}}
+				for _, place := range p.places[:min(len(p.places), fewNamed)] {
+					if place != "" {
+						f.Evidence = append(f.Evidence, model.FactValue{Path: partPath(p.Part, "place"), Value: place})
+					}
 				}
-				for i := range f.Affected {
-					f.Affected[i].Place = p.Place
+				if len(f.Affected) == 1 {
+					one := f.Affected[0]
+					named := min(len(p.places), maxNamed)
+					j.left[f.ID] += len(p.places) - named
+					f.Affected = make([]model.AffectedPackage, named)
+					for i := range f.Affected {
+						f.Affected[i] = one
+						f.Affected[i].Place = p.places[i]
+					}
+				}
+				if p.Kind == model.PartProgram && p.Open != nil && !*p.Open {
+					f.Notes = append(f.Notes, "no running process is known to belong to "+title)
 				}
 				if p.Kind.Library() && (p.Open == nil || !*p.Open) {
 					f.Confidence = model.ConfidenceLibraryOnDisk
@@ -332,7 +447,12 @@ func (j *judged) parts(facts *model.Facts) {
 		}
 		switch {
 		case held == 0:
-		case hold != "":
+		case unsure[p.Name] == "" && tried:
+			j.notPart(p.Name, p.Name, title+": by its version it has the repairs of other CVEs. They are not called \"not affected\": "+hold)
+			if !slices.Contains(heldOf[hold], p.Name) {
+				heldOf[hold] = append(heldOf[hold], p.Name)
+			}
+		case unsure[p.Name] != "":
 			why := fmt.Sprintf("by its version it has the repairs of %d CVEs. They are not called \"not affected\": %s", held, hold)
 			j.say("%s: %s", title, why)
 			j.notPart(p.Name, p.Name, title+": "+why)
@@ -341,6 +461,14 @@ func (j *judged) parts(facts *model.Facts) {
 			unproven[p.Name] += held
 			j.notPart(p.Name, p.Name, title+": nobody has tried on a real machine yet whether the version stands where Provaset reads it")
 		}
+	}
+	for id, n := range j.left {
+		if f := j.findings[id]; f != nil && n > 0 {
+			f.Notes = append(f.Notes, fmt.Sprintf("the report names only some of the places. It leaves out %d more on this target that have this flaw", n))
+		}
+	}
+	for _, hold := range slices.Sorted(maps.Keys(heldOf)) {
+		j.say("by their versions these have the repairs of the other CVEs that are known about them: %s. They are not called \"not affected\", because there can be another installation: %s", strings.Join(slices.Sorted(slices.Values(heldOf[hold])), ", "), hold)
 	}
 	if len(unproven) > 0 {
 		names := slices.Sorted(maps.Keys(unproven))

@@ -140,8 +140,10 @@ func (c *collector) look(ctx context.Context, paths []string) {
 		return
 	}
 	var ask []string
+	twice := make(map[string]bool, len(paths))
 	for _, p := range paths {
-		if _, known := c.memo.stats[p]; !known && p == cleanAbs(p) && remembers(p) && !slices.Contains(ask, p) {
+		if _, known := c.memo.stats[p]; !known && !twice[p] && p == cleanAbs(p) && remembers(p) {
+			twice[p] = true
 			ask = append(ask, p)
 		}
 	}
@@ -681,6 +683,9 @@ func (r remoteFS) openFiles(ctx context.Context, pid string) ([]string, error) {
 		if _, target, ok := strings.Cut(line, "' -> '"); ok {
 			out = append(out, strings.TrimSuffix(target, "'"))
 		}
+	}
+	if len(out) == 0 && res.ExitCode != 0 {
+		return nil, toolError("readdir", "/proc/"+pid+"/fd", res)
 	}
 	return out, nil
 }

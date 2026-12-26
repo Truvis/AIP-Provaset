@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"path"
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 
 	"provaset/internal/model"
 )
@@ -29,6 +31,10 @@ import (
 //     has. It is said, and the container is a target of its own.
 //   - Command lines, units and configuration files can hold secrets. Only paths are taken
 //     from them, and none of their text goes into a reason.
+//   - Everything has a limit, and a limit that is reached is said: a program that nobody
+//     looked at can have a flaw that the others do not have. The usual directories and the
+//     web server come first and the processes last, and each source has a limit of its own,
+//     because every account of a machine can start processes and name directories with them.
 //
 // The commands are few: the list of processes, two or three for the units, and about ten
 // when a program is there, however many there are (programs_test.go counts them).
@@ -42,14 +48,28 @@ const (
 	maxVersionBytes = 64 << 10
 	// maxLogBytes is the longest log that is read.
 	maxLogBytes = 1 << 20
-	// maxPlaces bounds the directories that are looked at for all programs.
-	maxPlaces = 1500
+	// maxPlaces bounds the directories that one source names for all programs together, and
+	// maxPlacesOf those for one program. maxPlacesIn is for one program from one command line,
+	// unit or script.
+	maxPlaces   = 1500
+	maxPlacesOf = 200
+	maxPlacesIn = 60
+	// maxPathsIn is how many paths of one text are looked at.
+	maxPathsIn = 1000
 	// maxAncestors is how many directories above a path of a command line are looked at.
 	maxAncestors = 6
-	// maxWebDirs bounds the directories below one web root.
-	maxWebDirs = 100
+	// maxWebFiles bounds the files of the configuration of web servers, maxWebRoots the
+	// directories that they name, maxWebDirs those below one of them, and maxWebPlaces all.
+	maxWebFiles  = 1000
+	maxWebRoots  = 1000
+	maxWebDirs   = 1000
+	maxWebPlaces = 4000
 	// maxUnitFiles bounds the units and scripts that are read.
-	maxUnitFiles = 120
+	maxUnitFiles = 2000
+	// maxAsked bounds the processes that are looked at one by one, and maxOpen those whose
+	// open files are listed, which takes a command for each.
+	maxAsked = 1000
+	maxOpen  = 40
 )
 
 // programEntry is one program of the closed table.
@@ -160,10 +180,14 @@ type programs struct {
 	kind    model.PartKind
 	entries []*programEntry
 
-	// dirs are the directories where a program may be, in the order they were found.
+	// dirs are the directories where a program may be, in the order they were found, and
+	// known the same as a set.
 	dirs  map[*programEntry][]string
-	runs  map[*programEntry]bool // a process of it runs on the target itself
-	total int
+	known map[*programEntry]map[string]bool
+	room  room
+	runs  map[*programEntry][]string            // its processes on the target itself
+	led   map[*programEntry]map[string][]string // directory -> the processes that lead to it
+	saw   bool                                  // the processes of the whole target were listed
 
 	out     []model.Part
 	unknown []model.UnknownFact
@@ -171,7 +195,19 @@ type programs struct {
 
 func newPrograms(ctx context.Context, t Transport, facts *model.Facts, kind model.PartKind) *programs {
 	s := partSearchOf(ctx, t, facts)
-	return &programs{s: s, c: s.c, ctx: ctx, kind: kind, dirs: map[*programEntry][]string{}, runs: map[*programEntry]bool{}}
+	return &programs{s: s, c: s.c, ctx: ctx, kind: kind, dirs: map[*programEntry][]string{}, known: map[*programEntry]map[string]bool{}, runs: map[*programEntry][]string{}, led: map[*programEntry]map[string][]string{}}
+}
+
+// room is what one source of directories may still name.
+type room struct {
+	who       string // the source, for a reason
+	all, each int
+	used      map[*programEntry]int
+}
+
+// source begins with another source of directories.
+func (p *programs) source(who string, all, each int) {
+	p.room = room{who: who, all: all, each: each, used: map[*programEntry]int{}}
 }
 
 func readPrograms(ctx context.Context, t Transport, facts *model.Facts, want func(string) bool) ([]model.Part, []model.UnknownFact, error) {
@@ -185,10 +221,10 @@ func readPrograms(ctx context.Context, t Transport, facts *model.Facts, want fun
 		return nil, nil, nil
 	}
 	p.fromPackages()
-	p.fromProcesses()
-	p.fromUnits()
 	p.fromUsual()
 	p.fromWeb()
+	p.fromUnits()
+	p.fromProcesses()
 	p.look()
 	return p.out, joinReasons(p.unknown), ctx.Err()
 }
@@ -215,13 +251,22 @@ func (p *programs) unsure(name, format string, args ...any) {
 	}
 }
 
-// add notes a directory where a program may be.
+// add notes a directory where a program may be. What does not fit any more is said.
 func (p *programs) add(e *programEntry, dir string) {
 	dir = cleanAbs(dir)
-	if dir == "/" || checkTargetPath(dir) != nil || slices.Contains(p.dirs[e], dir) || p.total >= maxPlaces {
+	if dir == "/" || checkTargetPath(dir) != nil || p.known[e][dir] {
 		return
 	}
-	p.total++
+	if p.room.all <= 0 || p.room.used[e] >= p.room.each {
+		p.unsure(e.name, "%s name more directories than are looked at, so an installation can be missing", p.room.who)
+		return
+	}
+	p.room.all--
+	p.room.used[e]++
+	if p.known[e] == nil {
+		p.known[e] = map[string]bool{}
+	}
+	p.known[e][dir] = true
 	p.dirs[e] = append(p.dirs[e], dir)
 }
 
@@ -317,16 +362,17 @@ func (p *programs) fromProcesses() {
 		p.unsure("", "the processes cannot be listed, so programs in directories of their own were not looked for: %s", why(err))
 		return
 	}
-	if _, ok := lines["1"]; !ok {
+	if _, p.saw = lines["1"]; !p.saw {
 		p.unsure("", "this account cannot see the processes of others, so programs in directories of their own can be missing")
 	}
+	p.source("the command lines of processes", maxPlaces, maxPlacesOf)
 	type hit struct {
 		e   *programEntry
 		pid string
 	}
 	var hits []hit
 	pids := map[string]bool{}
-	for _, pid := range sortedKeys(lines) {
+	for _, pid := range byAge(lines) {
 		for _, e := range p.entries {
 			if e.runs != nil && e.runs.MatchString(lines[pid]) || e.inside != nil && e.inside.MatchString(lines[pid]) {
 				hits = append(hits, hit{e, pid})
@@ -337,49 +383,97 @@ func (p *programs) fromProcesses() {
 	if len(hits) == 0 {
 		return
 	}
-	inside, links := p.s.about(p.ctx, sortedKeys(pids))
+	inside, links, left := p.s.about(p.ctx, byAge(pids))
+	if left > 0 {
+		p.unsure("", "%d processes look like programs, and only the first %d were looked at", len(pids), len(pids)-left)
+	}
 	for _, h := range hits {
+		if p.ctx.Err() != nil {
+			return
+		}
 		if inside[h.pid] {
 			if h.e.inside != nil {
 				continue // the reader of the libraries says that Java runs in a container
 			}
-			p.unsure(h.e.name, "a process of %s runs in a container of this machine, and its files are inside of it: scan the container as a target of its own", h.e.title)
+			p.unsure(h.e.name, "a process of %s runs in a container of this machine, and its files are inside of it: "+model.ScanTheContainer, h.e.title)
 			continue
 		}
-		p.runs[h.e] = h.e.inside == nil
+		if h.e.inside == nil {
+			p.runs[h.e] = append(p.runs[h.e], h.pid)
+		}
 		text := links[h.pid+"/exe"]
 		if h.e.file {
 			if first, _, _ := strings.Cut(lines[h.pid], " "); text == "" {
 				text = first
 			}
 		} else {
-			text = lines[h.pid] + " " + text + " " + links[h.pid+"/cwd"]
+			text = text + " " + links[h.pid+"/cwd"] + " " + lines[h.pid]
+			if h.e.inside == nil {
+				// Somebody can have moved the directory since the start. An archive that the command
+				// line names is open under the name that it has now.
+				names := map[string]bool{}
+				for _, word := range classPath(lines[h.pid]) {
+					names[path.Base(word)] = true
+				}
+				open, _ := p.s.archives(p.ctx, h.pid)
+				for _, f := range open {
+					if f = strings.TrimSuffix(f, goneMark); names[path.Base(f)] {
+						text += " " + f
+					}
+				}
+			}
 		}
-		p.above(h.e, text)
+		p.above(h.e, text, h.pid)
 	}
+}
+
+// goneMark stands behind the name of a file that a process has open and that is not there
+// any more: it was taken away, or another one has its name now.
+const goneMark = " (deleted)"
+
+var archiveRE = regexp.MustCompile(`^/.*\.[jw]ar$`)
+
+// classPath takes a command line apart where the parts of a class path end too.
+func classPath(line string) []string {
+	return strings.FieldsFunc(line, func(r rune) bool { return strings.ContainsRune(" \t:=,;\"'", r) })
+}
+
+// byAge sorts the numbers of processes. What the machine started itself has the low ones, so
+// it comes before what an account starts to get into the way.
+func byAge[V any](pids map[string]V) []string {
+	out := sortedKeys(pids)
+	slices.SortStableFunc(out, func(a, b string) int { return len(a) - len(b) })
+	return out
 }
 
 var procLinkRE = regexp.MustCompile(`^/proc/([0-9]+)/(exe|cwd) '/proc/[0-9]+/(?:exe|cwd)' -> '([^']*)'$`)
 
 // procLinks returns the program file and the directory of processes, by "<pid>/exe" and
-// "<pid>/cwd". An account without rights sees those of its own processes only.
+// "<pid>/cwd", and once more with goneMark behind it when the file is not there any more. An
+// account without rights sees those of its own processes only.
 func (c *collector) procLinks(ctx context.Context, pids []string) map[string]string {
 	out := map[string]string{}
 	var links []string
-	for _, pid := range pids[:min(len(pids), bulkSize/2)] {
+	for _, pid := range pids {
 		links = append(links, "/proc/"+pid+"/exe", "/proc/"+pid+"/cwd")
 	}
 	put := func(pid, name, target string) {
-		if target = strings.TrimSuffix(target, " (deleted)"); strings.HasPrefix(target, "/") {
-			out[pid+"/"+name] = target
+		target, gone := strings.CutSuffix(target, goneMark)
+		if !strings.HasPrefix(target, "/") {
+			return
+		}
+		if out[pid+"/"+name] = target; gone {
+			out[pid+"/"+name+goneMark] = target
 		}
 	}
 	if r, ok := c.t.(interface {
 		linksOf(ctx context.Context, links []string) string
 	}); ok {
-		for _, line := range strings.Split(r.linksOf(ctx, links), "\n") {
-			if m := procLinkRE.FindStringSubmatch(line); m != nil {
-				put(m[1], m[2], m[3])
+		for i := 0; i < len(links) && ctx.Err() == nil; i += bulkSize {
+			for _, line := range strings.Split(r.linksOf(ctx, links[i:min(len(links), i+bulkSize)]), "\n") {
+				if m := procLinkRE.FindStringSubmatch(line); m != nil {
+					put(m[1], m[2], m[3])
+				}
 			}
 		}
 		return out
@@ -428,18 +522,70 @@ func (c *collector) containerProcesses(ctx context.Context, pids []string) map[s
 // pathInTextRE finds the absolute paths in a command line or in a script.
 var pathInTextRE = regexp.MustCompile(`(?:^|[\s"'=:,;(\[])(/[A-Za-z0-9_.@+~/%-]{2,400})`)
 
-// above notes the directories above every path in a text as places of a program.
-func (p *programs) above(e *programEntry, text string) {
-	for _, m := range pathInTextRE.FindAllStringSubmatch(text, 200) {
-		dir := cleanAbs(m[1])
+// above notes the directories above every path in a text as places of a program. The path in
+// which the pattern of the program was found comes first. pid is the process that the text is
+// about, "" for a file.
+func (p *programs) above(e *programEntry, text, pid string) {
+	paths := pathInTextRE.FindAllStringSubmatchIndex(text, maxPathsIn+1)
+	full := len(paths) > maxPathsIn
+	if re := e.pattern(); re != nil && !e.file {
+		if at := re.FindStringIndex(text); at != nil {
+			slices.SortStableFunc(paths, func(a, b []int) int {
+				return compareTouch(a[2], a[3], at) - compareTouch(b[2], b[3], at)
+			})
+		}
+	}
+	n, seen := 0, map[string]bool{}
+	for _, m := range paths {
+		dir := cleanAbs(text[m[2]:m[3]])
 		for range maxAncestors {
 			if notADirectoryOf[dir] {
 				break
 			}
+			if seen[dir] {
+				dir = path.Dir(dir)
+				continue
+			}
+			if n++; n > maxPlacesIn {
+				full = true
+				break
+			}
+			seen[dir] = true
 			p.add(e, dir)
+			if pid != "" && p.known[e][dir] {
+				if p.led[e] == nil {
+					p.led[e] = map[string][]string{}
+				}
+				if len(p.led[e][dir]) < maxOpen {
+					p.led[e][dir] = append(p.led[e][dir], pid)
+				}
+			}
 			dir = path.Dir(dir)
 		}
 	}
+	if full {
+		what := "a unit or a script"
+		if pid != "" {
+			what = "a process"
+		}
+		p.unsure(e.name, "%s names more directories than are looked at, so an installation can be missing", what)
+	}
+}
+
+// pattern is the one that finds the program, or the server that has it inside.
+func (e *programEntry) pattern() *regexp.Regexp {
+	if e.runs != nil {
+		return e.runs
+	}
+	return e.inside
+}
+
+// compareTouch is 0 for a path that the match lies in or touches, and 1 for the others.
+func compareTouch(from, to int, match []int) int {
+	if from <= match[1] && match[0] <= to {
+		return 0
+	}
+	return 1
 }
 
 // notADirectoryOf are directories that hold no program themselves.
@@ -476,7 +622,9 @@ func (p *programs) fromUnits() {
 		p.unsure("", "programs that a unit starts can be missing: %s", why(err))
 		return
 	}
+	p.source("units and scripts", maxPlaces, maxPlacesOf)
 	var files []string
+	n := 0
 	for _, dir := range there {
 		for _, e := range tree[dir] {
 			if e.IsDir || e.IsSymlink || dir != sysvInitDir && !strings.HasSuffix(e.Name, ".service") {
@@ -485,10 +633,13 @@ func (p *programs) fromUnits() {
 			if dir == sysvInitDir && !scriptNameRE.MatchString(e.Name) {
 				continue
 			}
-			if len(files) < maxUnitFiles {
+			if n++; n <= maxUnitFiles {
 				files = append(files, dir+"/"+e.Name)
 			}
 		}
+	}
+	if n > maxUnitFiles {
+		p.unsure("", "programs that a unit starts can be missing: there are %d units and scripts, and only the first %d were read", n, maxUnitFiles)
 	}
 	p.c.prefetchSome(p.ctx, files)
 	for _, file := range files {
@@ -502,7 +653,7 @@ func (p *programs) fromUnits() {
 		text := path.Base(file) + "\n" + withoutComments(string(data))
 		for _, e := range p.entries {
 			if e.runs != nil && e.runs.MatchString(text) {
-				p.above(e, text)
+				p.above(e, text, "")
 			}
 		}
 	}
@@ -587,6 +738,7 @@ func (p *programs) refused(name, dir string, err error) {
 // --- usual directories ---------------------------------------------------------------------
 
 func (p *programs) fromUsual() {
+	p.source("the usual directories", maxPlaces, maxPlacesOf)
 	var parents []string
 	for _, e := range p.entries {
 		for _, dir := range e.usual {
@@ -647,6 +799,10 @@ var (
 		"/etc/httpd/conf.d", "/etc/httpd/vhosts.d", "/usr/local/apache2/conf/extra", "/usr/local/nginx/conf/conf.d"}
 	// DocumentRoot and Alias of Apache, root and alias of nginx.
 	webRootRE = regexp.MustCompile(`(?im)(?:^|[{;])[ \t]*(?:DocumentRoot|(?:Script)?Alias[ \t]+\S+|root|alias)[ \t]+["']?(/[A-Za-z0-9_.@+/-]{1,300})["']?[ \t]*(?:;|$)`)
+	// anyRootRE matches every directory of a server, also one that webRootRE cannot read. nginx puts a
+	// relative one below its own directory, which has no application of somebody else.
+	// VirtualDocumentRoot: https://httpd.apache.org/docs/2.4/mod/mod_vhost_alias.html
+	anyRootRE = regexp.MustCompile(`(?im)(?:^|[{;])[ \t]*(?:(?:Virtual)?DocumentRoot|root)[ \t]+["']?[/$%][^;\n]*(?:;|$)`)
 )
 
 // fromWeb looks for web applications in every directory that a web server serves: in the
@@ -666,17 +822,59 @@ func (p *programs) fromWeb() {
 	for _, reason := range web.missing {
 		p.unsure("", "%s", reason)
 	}
+	p.source("the web servers", 2*maxWebPlaces, maxWebPlaces)
 	for _, dir := range web.dirs {
 		for _, e := range apps {
-			p.add(e, dir)
+			if web.can(dir, e.names()) {
+				p.add(e, dir)
+			}
 		}
 	}
 }
 
+// names are the first parts of the paths of the files that tell whether a program is in a
+// directory.
+func (e *programEntry) names() []string {
+	list := []string{firstName(e.marks())}
+	for _, f := range e.files {
+		if !f.ofDir && !slices.Contains(list, firstName(f.file)) {
+			list = append(list, firstName(f.file))
+		}
+	}
+	return list
+}
+
+func firstName(file string) string {
+	name, _, _ := strings.Cut(file, "/")
+	return name
+}
+
+// webNames are the names that make a directory of a web server worth a look: one listing
+// costs less than a question for each program of the table.
+var webNames = sync.OnceValue(func() []string {
+	list := []string{composerDir}
+	for i := range programTable {
+		if programTable[i].web {
+			list = append(list, programTable[i].names()...)
+		}
+	}
+	slices.Sort(list)
+	return slices.Compact(list)
+})
+
 // webPlaces are the directories where a web application can be.
 type webPlaces struct {
-	dirs    []string
+	dirs []string
+	// has are those of webNames that a directory has. A directory that could not be listed is
+	// missing here, and is asked for every program.
+	has     map[string]map[string]bool
 	missing []string // why some can be missing
+}
+
+// can reports whether a directory can have a program whose files begin with one of the names.
+func (w *webPlaces) can(dir string, names []string) bool {
+	has, listed := w.has[dir]
+	return !listed || slices.ContainsFunc(names, func(n string) bool { return has[n] })
 }
 
 func (w *webPlaces) say(format string, args ...any) {
@@ -713,19 +911,107 @@ func (s *partSearch) webPlaces(ctx context.Context) *webPlaces {
 			}
 		}
 	}
-	for _, r := range there {
-		dirs := []string{r}
-		if up := path.Dir(r); !notADirectoryOf[up] {
-			dirs = append(dirs, up)
+	// First what the web server names itself, then what lies below it: whoever may write in
+	// one of these directories can make as many new ones as he likes.
+	seen := map[string]bool{}
+	add := func(dir string) bool {
+		if seen[dir] {
+			return true
 		}
+		if len(w.dirs) >= maxWebPlaces {
+			w.say("web applications can be missing: there are more than %d directories where one can be", maxWebPlaces)
+			return false
+		}
+		seen[dir] = true
+		w.dirs = append(w.dirs, dir)
+		return true
+	}
+	for _, r := range there {
+		add(r)
+		if up := path.Dir(r); !notADirectoryOf[up] {
+			add(up)
+		}
+	}
+	for _, r := range there {
+		n := 0
 		for _, entry := range tree[r] {
-			if (entry.IsDir || entry.IsSymlink) && !strings.HasPrefix(entry.Name, ".") && len(dirs) < maxWebDirs {
-				dirs = append(dirs, r+"/"+entry.Name)
+			if (entry.IsDir || entry.IsSymlink) && !strings.HasPrefix(entry.Name, ".") {
+				if n++; n > maxWebDirs {
+					w.say("web applications can be missing: %s has more than %d directories, and only these were looked at", hideHome(r), maxWebDirs)
+					break
+				}
+				if !add(r + "/" + entry.Name) {
+					break
+				}
 			}
 		}
-		w.dirs = append(w.dirs, dirs...)
 	}
+	w.has = s.c.namesIn(ctx, w.dirs, webNames())
 	return w
+}
+
+// namesIn finds out which of some names directories have. A directory without a clear answer is
+// missing in the result.
+func (c *collector) namesIn(ctx context.Context, dirs, names []string) map[string]map[string]bool {
+	out := map[string]map[string]bool{}
+	r, bulk := c.t.(interface {
+		namesInMany(ctx context.Context, dirs, names []string) map[string]map[string]bool
+	})
+	for i := 0; bulk && i < len(dirs) && ctx.Err() == nil; i += bulkSize {
+		maps.Copy(out, r.namesInMany(ctx, dirs[i:min(len(dirs), i+bulkSize)], names))
+	}
+	for _, dir := range dirs {
+		if bulk || ctx.Err() != nil {
+			break
+		}
+		entries, err := c.t.ReadDir(ctx, dir)
+		if err != nil && !isNotExist(err) {
+			continue
+		}
+		has := map[string]bool{}
+		for _, e := range entries {
+			if slices.Contains(names, e.Name) {
+				has[e.Name] = true
+			}
+		}
+		out[dir] = has
+	}
+	return out
+}
+
+// namesInMany is namesIn with one command. The pattern is one that find of findutils and that of
+// BusyBox read in the same way, and one that knows no -regex gives no answer.
+func (r remoteFS) namesInMany(ctx context.Context, dirs, names []string) map[string]map[string]bool {
+	quoted := make([]string, len(names))
+	for i, n := range names {
+		quoted[i] = strings.ReplaceAll(n, ".", "[.]")
+	}
+	argv := append([]string{"find", "-H"}, dirs...)
+	argv = append(argv, "-mindepth", "1", "-maxdepth", "1", "-regex", `.*/\(`+strings.Join(quoted, `\|`)+`\)`)
+	res, err := r.run(ctx, argv, DefaultCommandTimeout, 0)
+	if err != nil {
+		return nil
+	}
+	out := map[string]map[string]bool{}
+	for _, dir := range dirs {
+		out[dir] = map[string]bool{}
+	}
+	for _, line := range strings.Split(string(res.Stderr), "\n") {
+		m := findErrorRE.FindStringSubmatch(strings.TrimSpace(line))
+		switch {
+		case strings.TrimSpace(line) == "" || m != nil && m[2] == "No such file or directory":
+		case m != nil && out[m[1]] != nil:
+			delete(out, m[1])
+		default:
+			return nil
+		}
+	}
+	for _, line := range strings.Split(string(res.Stdout), "\n") {
+		if has := out[path.Dir(line)]; has != nil && slices.Contains(names, path.Base(line)) {
+			has[path.Base(line)] = true
+		}
+	}
+	return out
 }
 
 // roots returns the directories that the configuration of a web server names.
@@ -749,16 +1035,23 @@ func (w *webPlaces) roots(ctx context.Context, c *collector) []string {
 		if err != nil {
 			w.say("web applications were not looked for in every place: %s", why(err))
 		}
+		n := 0
 		for _, d := range dirs {
 			for _, e := range tree[d] {
-				if !e.IsDir && !strings.HasPrefix(e.Name, ".") && len(files) < 200 {
-					files = append(files, d+"/"+e.Name)
+				if !e.IsDir && !strings.HasPrefix(e.Name, ".") {
+					if n++; n <= maxWebFiles {
+						files = append(files, d+"/"+e.Name)
+					}
 				}
 			}
+		}
+		if n > maxWebFiles {
+			w.say("web applications can be missing: the web servers have %d files with settings, and only the first %d were read", n, maxWebFiles)
 		}
 	}
 	c.prefetchSome(ctx, files)
 	var roots []string
+	known := map[string]bool{}
 	for _, f := range files {
 		data, err := c.readFile(ctx, f, DefaultMaxFileBytes)
 		if err != nil {
@@ -767,9 +1060,25 @@ func (w *webPlaces) roots(ctx context.Context, c *collector) []string {
 			}
 			continue
 		}
-		for _, m := range webRootRE.FindAllStringSubmatch(string(data), 500) {
-			if dir := cleanAbs(m[1]); !notADirectoryOf[dir] && !slices.Contains(roots, dir) && len(roots) < 50 {
+		for _, m := range webRootRE.FindAllStringSubmatch(string(data), -1) {
+			dir := cleanAbs(m[1])
+			if known[dir] {
+				continue
+			}
+			known[dir] = true
+			switch {
+			case notADirectoryOf[dir]:
+				w.say("web applications can be missing: a web server serves %s as a whole, which is not searched", dir)
+			case len(roots) < maxWebRoots:
 				roots = append(roots, dir)
+			default:
+				w.say("web applications can be missing: the web servers name more than %d directories", maxWebRoots)
+			}
+		}
+		for _, m := range anyRootRE.FindAllStringSubmatch(string(data), -1) {
+			if !webRootRE.MatchString(m[0]) {
+				// "root /var/www/$host" of nginx, "VirtualDocumentRoot /var/www/%0" of Apache
+				w.say("web applications can be missing: a web server has a directory whose name is put together from others or has unusual characters, and this engine does not follow it")
 			}
 		}
 	}

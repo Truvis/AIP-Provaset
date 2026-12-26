@@ -103,26 +103,42 @@ func TestATriedProgramCanBeGood(t *testing.T) {
 	old := windows.Proven
 	defer func() { windows.Proven = old }()
 	windows.Proven.Programs = []string{"office-2016-word", "sharepoint-2019", "veeam-backup-replication", "mssql-2022"}
-	var good []string
-	tr := scanRecorded(t, "facts:server-2022-programs", makerFiles(t, nil, trapRows()...), func(o *Options) {
-		o.Earlier = func(string) (e []Earlier) {
-			for _, x := range [][2]string{{"2099-0104", "office-2016-word"}, {"2025-53770", "sharepoint-2019"}, {"2023-27532", "veeam-backup-replication"}, {"2099-0102", "mssql-2022"}} {
-				e = append(e, Earlier{ID: "CVE-" + x[0], Distro: x[1], Release: "all", Packages: []string{x[1]}, Feed: true})
+	answer := func(facts string) (model.TargetReport, []string) {
+		var good []string
+		tr := scanRecorded(t, "facts:server-2022-programs", makerFiles(t, nil, trapRows()...), func(o *Options) {
+			o.FactsDir = facts
+			o.Earlier = func(string) (e []Earlier) {
+				for _, x := range [][2]string{{"2099-0104", "office-2016-word"}, {"2025-53770", "sharepoint-2019"}, {"2023-27532", "veeam-backup-replication"}, {"2099-0102", "mssql-2022"}} {
+					e = append(e, Earlier{ID: "CVE-" + x[0], Distro: x[1], Release: "all", Packages: []string{x[1]}, Feed: true})
+				}
+				return e
 			}
-			return e
-		}
-		o.OnResult = func(_ string, r Result) {
-			if r.Finding != nil && r.Finding.Verdict == model.VerdictNotAffected {
-				good = append(good, r.DetectionID)
+			o.OnResult = func(_ string, r Result) {
+				if r.Finding != nil && r.Finding.Verdict == model.VerdictNotAffected {
+					good = append(good, r.DetectionID)
+				}
 			}
+		})
+		if said := strings.Join(tr.Incomplete, "\n"); !strings.Contains(said, "the configuration wizard of SharePoint has not run") {
+			t.Error(said)
 		}
-	})
-	// One entry of the list of programs was refused, so an earlier finding does not end for any program on this machine.
-	if tr.Counts.NotAffected != 3 || len(good) != 0 {
+		return tr, good
+	}
+	// One entry of the list of programs was refused. It can be a second copy of any program, so none is good on this
+	// machine, and no earlier finding ends.
+	if tr, good := answer("../document/testdata"); tr.Counts.NotAffected != 0 || len(good) != 0 {
 		t.Errorf("%d not affected, ended %v", tr.Counts.NotAffected, good)
 	}
-	if said := strings.Join(tr.Incomplete, "\n"); !strings.Contains(said, "the configuration wizard of SharePoint has not run") {
-		t.Error(said)
+	raw, err := os.ReadFile("../document/testdata/server-2022-programs.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(dir+"/server-2022-programs.json", []byte(strings.ReplaceAll(string(raw), `"unread":1`, `"unread":0`)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if tr, good := answer(dir); tr.Counts.NotAffected != 3 || len(good) != 3 {
+		t.Errorf("%d not affected, ended %v", tr.Counts.NotAffected, good)
 	}
 }
 

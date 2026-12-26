@@ -122,6 +122,20 @@ type Part struct {
 	Patches []string `json:"patches,omitzero"`
 }
 
+// ScanTheContainer ends the reason of what lies inside of a container on the target. It is a
+// target of its own, so it says nothing against what was found on the machine itself.
+const ScanTheContainer = "scan it as a target of its own"
+
+// OnlyContainers reports whether a reason, or every part of it, is about containers.
+func OnlyContainers(reason string) bool {
+	for part := range strings.SplitSeq(reason, "; ") {
+		if !strings.HasSuffix(part, ScanTheContainer) {
+			return false
+		}
+	}
+	return true
+}
+
 // PartKind says what a part is.
 type PartKind string
 

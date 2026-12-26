@@ -230,6 +230,10 @@ func (m *Maker) Judge(name string, q makers.Question) ([]makers.Said, bool, erro
 	return said, known, err
 }
 
+// Order compares two versions of a program or a library by the scheme of the file. ok is false
+// when they have no order.
+func (m *Maker) Order(name, a, b string) (order int, ok bool) { return m.file.Order(name, a, b) }
+
 // Caveat says in a sentence that the file is an older copy, "" for a current one.
 func (m *Maker) Caveat() string {
 	if m.Status == model.BundleCurrent {
