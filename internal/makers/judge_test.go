@@ -132,6 +132,9 @@ func advice(f *File, name, version string, said []Said, at map[string][]Said) st
 				return fmt.Sprintf("%s should be repaired in %s, and the file calls that version affected", x.ID, v)
 			}
 			s, _ := scheme.Get(f.Scheme)
+			if l := f.about(name); f.Name == "" && l != nil { // a line can have a scheme of its own
+				s, _ = l.scheme(&f.Header)
+			}
 			a, _ := s.Parse(version)
 			b, _ := s.Parse(v)
 			if order, ok := scheme.Compare(a, b); ok && order >= 0 {
