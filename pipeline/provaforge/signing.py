@@ -819,7 +819,7 @@ def sign_index(
     index_path: Path, content: Path, key: SigningKey, *, revoke: list[str] | None = None, unrevoke: list[str] | None = None,
     revoke_rows: list[str] | None = None, accept_unverified_previous: bool = False, pending: Path | None = None,
     bundles: Path | None = None, drop_bundles: list[str] | None = None, skip_version_data: bool = False,
-    valid_days: int = MAX_VALID_DAYS, engine: str | None = None, now: datetime | None = None,
+    valid_days: int = VALID_DAYS, engine: str | None = None, now: datetime | None = None,
 ) -> dict[str, Any]:
     """Check a finished index against the content directory, sign it and put it and its signature there.
 

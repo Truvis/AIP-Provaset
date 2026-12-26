@@ -464,7 +464,7 @@ def test_the_signing_step_refuses_a_key_that_is_not_committed(content, tmp_path)
     (lambda i: (i["entries"].clear(), i["revoked"].extend(CVES)), "is newly revoked, and --revoke does not name it"),
     (lambda i: i.update(revoked_rows=[{"id": "CVE-2024-6387", "distro": "debian", "release": "12", "package": "openssh"}]), "revoked_rows must not be there"),
     (lambda i: i.update(schema_version="1.1", min_engine="0.2.0", revoked_rows=[{"id": "CVE-2024-6387", "distro": "debian", "release": "12", "package": "openssh"}]), "openssh is newly revoked"),
-    (lambda i: i.update(expires_at="2099-01-05T00:00:00Z"), "is more than 90 days away"),
+    (lambda i: i.update(expires_at="2099-01-05T00:00:00Z"), "is more than 14 days away"),
     (lambda i: i.update(generated_at="2099-01-05T00:00:00Z"), "is in the future"),
     (lambda i: i.update(expires_at="2026-12-31T00:00:00"), "expires_at does not have the form"),
     # Scanners never take a lower number again. One jump ends all updates.

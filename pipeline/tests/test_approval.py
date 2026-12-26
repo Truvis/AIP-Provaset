@@ -156,6 +156,89 @@ def test_a_list_that_could_not_be_read_stands_on_the_first_page(batch, site):
     assert "| Debian | no data | not asked for. The older data stays |" in page_of(batch)
 
 
+def test_a_list_that_was_read_and_not_taken_is_not_called_unread(batch, site):
+    """It arrived, and something is wrong with it. That is another thing to look for than a server that does not answer."""
+    edit(site, DEBIAN, lambda t: many(t, "bash", 200), OLD)
+    batch()
+    release(batch.content, key=DEV, bundles=batch.out, allow_unreviewed=True, now=NOW)
+    edit(site, DEBIAN, lambda t: [t["bash"].pop(f"CVE-2098-{n:04d}") for n in range(1, 101)], NEW)
+    batch()
+    page = page_of(batch)
+    assert "- **1 list was read and not taken, because something is wrong with it.**" in page and "could not be read" not in page
+    assert "| Debian | 5 days | **Read and not taken.** The older data stays in use |" in page
+    assert "**Debian was read and not taken,** because something is wrong with the list. The older data stays in use" in page and "would shrink from" in page
+    assert "| Titles and severities | 5 days | **Not made new.** The older data stays in use |" in page
+
+
+def test_a_first_batch_shows_the_size_of_each_list_and_stops_at_half_a_list(batch, site, monkeypatch):
+    """There is nothing to compare it with, so no row can be seen to be missing."""
+    from provaforge.bundles import sizes
+
+    edit(site, DEBIAN, lambda t: many(t, "bash", 200), OLD)
+    batch()
+    rows = {e["path"]: e["records"] for e in read_json(batch.out / "manifest.json")["bundles"]}
+    assert "**Look at the size of each list.**" in page_of(batch) and "| Debian 12 | 2" in page_of(batch) and "| not known |" in page_of(batch) and rows
+    count = int(re.search(r"\| Debian 12 \| ([0-9,]+) \| not known \|", page_of(batch)).group(1).replace(",", ""))
+    monkeypatch.setattr(sizes, "table", lambda: {"rows/debian-12.jsonl.gz": {"entries": count * 10 // 9, "packages": 5}})
+    assert batch()["gate"] == "passed"
+    monkeypatch.setattr(sizes, "table", lambda: {"rows/debian-12.jsonl.gz": {"entries": count * 2, "packages": 5}})
+    made = batch()
+    assert made["stops"] == [f"rows/debian-12.jsonl.gz: {count} entries, and about {count * 2} are expected"]
+    page = page_of(batch)
+    assert f"| Debian 12 | {count} | about {count * 2} |" in page and "- **1 thing is over a limit.**" in page and "lists only grow" in page
+    result, said = decide(batch, "", PERSON, "approve")
+    assert not result["approved"] and "MORE CHANGED THAN USUAL: Debian 12" in said
+
+
+def test_the_expected_sizes_name_every_list_that_is_made():
+    """A system that is added needs its numbers, or half of its first list looks like a whole one."""
+    from provaforge import config
+    from provaforge.bundles import sizes
+    from provaforge.bundles.build import DISTROS
+    from provaforge.util import parse_json
+
+    table = parse_json(sizes.TABLE.read_bytes())["lists"]
+    wanted = {f"rows/{DISTROS[feed]}-{release}.jsonl.gz" for feed, releases in config.BUNDLE_RELEASES.items() for release in releases}
+    wanted |= {f"rows/{distro}-{release}.jsonl.gz" for distro, release in config.DEVELOPMENT.items()} | {"meta", "signals.json.gz"}
+    assert wanted <= table.keys() and all(numbers["entries"] > 1000 for numbers in table.values())
+
+
+def test_one_row_of_each_kind_of_change_is_opened(tmp_path):
+    """Severity decides about the rest only. Rows with a lower fix of a low severity would never be seen beside two hundred ordinary ones of a high one."""
+    def rows(n, was):
+        if n % 2 == 0 and 100 <= n < 160:
+            return ("not_affected", "")
+        return ("fixed", "2.0-1") if n == 8 else ("fixed", "3.0-9") if n == 200 else was
+
+    text, _ = compare(tmp_path, rows=rows, meta=lambda n, line: line if 100 <= n < 160 else {**line, "severity": "low", "cvss_v3": 1.0})
+    page = summary.of_report(text.encode())
+    opened = page.partition("## Open these rows")[2]
+    assert 'CVE-2099-0009 in openssl, Debian 12' in opened and 'now "fixed in 2.0-1"' in opened
+    assert 'CVE-2099-0201 in openssl, Debian 12' in opened and '"fixed in 3.0-9", and the package already had 3.0-9' in opened
+    assert opened.count('now "not affected"') >= 1 and opened.count("By lot: ") >= 3
+
+
+def test_what_is_usual_depends_on_the_days_between_two_batches():
+    from dataclasses import replace
+
+    counted = summary.Counted("2026-12-26", first=False, version=1, feeds=[])
+    kind = replace(summary.KINDS[summary.GONE], day=3, week=30, kernel_day=5, kernel_week=50)
+    assert [summary._most(replace(counted, days=days), kind, kernel) for days in (0, 2, 3, 40) for kernel in (False, True)] == [3, 5, 3, 5, 30, 50, 30, 50]
+    # What was seen in a week is never less than what was seen in a day, and no limit is below the usual number for a day.
+    for known in summary.KINDS.values():
+        assert known.day <= known.week and known.kernel_day <= known.kernel_week
+
+
+@pytest.mark.parametrize("package, kernel", [
+    ("linux", True), ("linux-aws-6.8", True), ("linux-lts", True), ("kernel", True), ("kernel-rt", True), ("binary:linux-image-6.1.0-9-amd64", True),
+    ("linux-pam", False), ("linux-firmware", False), ("linuxptp", False), ("openssl", False), ("util-linux", False),
+])
+def test_which_package_is_a_kernel(package, kernel):
+    from provaforge.feeds import BINARY
+
+    assert summary.is_kernel(package.replace("binary:", BINARY)) is kernel
+
+
 def test_what_is_over_a_limit_says_why_it_is_unusual(tmp_path):
     text, stops = compare(tmp_path, rows=lambda n, was: was if n < 10 else ("fixed", "0.0.1-1"))
     page = summary.of_report(text.encode())
@@ -349,6 +432,7 @@ def test_an_approval_that_is_as_it_was_written(approved):
     (lambda d: d.update(approved_by=" Jane"), "it names nobody"),
     (lambda d: d.update(approved_by=["Jane Example", "John Other"]), "it names nobody"),
     (lambda d: d.update(approved_by="---"), "it names nobody"),
+    *[(lambda d, name=name: d.update(approved_by=name), "it names nobody") for name in ("\u3164", "\u115f\u1160", "Jane\uffa0Example", "J", "x 1", "nobody", "Unknown", "github-actions[bot]")],
     (lambda d: d.pop("approved_by"), "does not have the form"),
     (lambda d: d.update(approved_on="soon"), "approval.json is not usable"),
     (lambda d: d.update(approved_on="20261225"), "its day is no day"),

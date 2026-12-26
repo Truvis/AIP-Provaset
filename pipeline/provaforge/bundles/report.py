@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter, defaultdict
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -39,12 +40,11 @@ from .summary import (
 )
 
 MAX_MOVE = 0.10
-# Changes that are rare in ordinary work and make findings vanish or fade. The
-# gate closes when more than this many rows of one release change in the same
-# way (docs/research/version_data_changes.md has what was measured). Flaws of
-# the kernel come by the hundred and are the same flaw in thirty packages, so
-# for kernels the limit is a share of the release.
-FEW_SUSPICIOUS = 20
+# Changes that are rare in ordinary work and make findings vanish or fade have a
+# limit for each kind and release (summary.py, KINDS). Flaws of the kernel come
+# by the hundred and are the same flaw in thirty packages, so for kernels the
+# limit is a share of the release, and never less than a few.
+FEW_SUSPICIOUS = summary.FEW
 MAX_SUSPICIOUS = 0.01
 DRAWN = 50
 
@@ -101,6 +101,9 @@ class Change:
         # A new fix comes in a new build. Publishers do find out later that an
         # old build had it, a few at a time. (..., cve, version, what it had)
         self.known_fix: list[tuple[str, str, str, str, str]] = []
+        # Those of them that are above every earlier fix, and in the archive since before the last batch. A publisher can
+        # name the flaws a day after the build, all at once, and only for the program that has just been mended.
+        self.named_late: set[tuple[str, str, str]] = set()
         # The first fixed version of a package whose versions nobody told has nothing to be compared with.
         self.first_fix: list[tuple[str, str, str, str]] = []
         self.removed: list[tuple[str, str, str, Statement]] = []
@@ -180,6 +183,7 @@ class Change:
         elif listed and not self.development and versions.compare(self.ecosystem, version, listed) <= 0:
             # In a development line the list of packages is ahead of the list of flaws every day.
             self.known_fix.append((*key, cve, version, listed))
+            self.named_late.add((*key, cve))
         elif fixed or listed:
             self.new_fixes += 1
         else:
@@ -274,8 +278,8 @@ def _kinds(group: str, changes: list[Change], suspects: list[Suspect], size: int
     """Every kind of change that could hide a flaw, against its own limit in one release with its minor releases."""
     out: list[Move] = []
 
-    def over(what: str, why: str) -> None:
-        out.append(Move(group, what, f"{why}.", group in accepted))
+    def over(what: str, why: str, kind: tuple[str, bool] = ("", False)) -> None:
+        out.append(Move(group, what, f"{why}.", group in accepted, kind))
 
     if against := sum(len(c.against_major) for c in changes):
         over(f"{against} rows of a minor release say less than the ones of its major release", NOT_MAJOR)
@@ -283,13 +287,17 @@ def _kinds(group: str, changes: list[Change], suspects: list[Suspect], size: int
         before, now = next(c.how for c in changes if c.how[0] != c.how[1])
         over(f"the lists of published versions have another form, {before or 'none'} before and {now or 'none'} now", NO_LISTS)
     number: Counter[tuple[str, bool]] = Counter((s.kind, is_kernel(s.package)) for s in suspects)
+    # Of a program whose flaws were named after its build, all rows count as one. A reader that is wrong is so for hundreds of programs.
+    late = {(c.path, *row) for c in changes for row in c.named_late}
+    rows_of_late = [s for s in suspects if s.kind == KNOWN_FIX and not is_kernel(s.package) and (s.path, s.package, s.module, s.cve) in late]
     for kind, known in summary.KINDS.items():
         programs, kernels = number[(kind, False)], number[(kind, True)]
         most = max(FEW_SUSPICIOUS, int(size * MAX_SUSPICIOUS))
-        if programs > FEW_SUSPICIOUS:
-            over(f"{programs} times: {known.one}", f"The limit is {FEW_SUSPICIOUS} for a release. {known.reason}")
+        counted = programs if kind != KNOWN_FIX else programs - len(rows_of_late) + len({(s.path, s.package) for s in rows_of_late})
+        if counted > known.limit:
+            over(f"{programs} times: {known.one}", f"The limit is {known.limit} for a release. {known.reason}", (kind, False))
         if kernels > most:
-            over(f"{kernels} times in packages of the kernel: {known.one}", f"The limit is 1% of the release, {most}. {known.reason}")
+            over(f"{kernels} times in packages of the kernel: {known.one}", f"The limit is 1% of the release, {most}. {known.reason}", (kind, True))
     return out
 
 
@@ -476,6 +484,9 @@ def make(manifest: dict[str, Any], directory: Path, previous: Path | None) -> tu
     counted.changed["rows"] = sum(total[kind] for kind in (LOWERED, RAISED, GOT_FIX, REOPENED, DECIDED))
     counted.lost_flaws = sorted(flaws[0] - flaws[1])
     counted.new_fixes = sum(c.new_fixes for c in changes)
+    if in_use:
+        newest = max(entry["feed_time"] for entry in in_use)
+        counted.days = max((date.fromisoformat(manifest["made_on"]) - date.fromisoformat(newest[:10])).days, 0)
     counted.faded, counted.lost_titles = len(titles.faded), len(titles.removed)
     counted.not_exploited, counted.no_ransomware = exploited.removed, exploited.no_ransomware
     counted.drawn = [(entry["path"], entry["url"].replace("{id}", "CVE-" + cve), package, module, cve, says(statement)) for entry, (package, module, cve, statement) in drawn]
@@ -503,7 +514,7 @@ def make(manifest: dict[str, Any], directory: Path, previous: Path | None) -> tu
     if not moves:
         lines += [
             f"- In no release, nor in the titles or the KEV data, more than {MAX_MOVE:.0%} of the entries came, went or changed.",
-            f"- No kind of change that could hide a flaw stands in more than {FEW_SUSPICIOUS} rows of a release, or for packages of the kernel in more than {MAX_SUSPICIOUS:.0%} of them. Each such row is listed below.",
+            f"- No kind of change that could hide a flaw is over its limit in a release: {FEW_SUSPICIOUS} rows, {summary.KINDS[SAYS_CLEAN].limit} for rows that now say \"not affected\", and {MAX_SUSPICIOUS:.0%} of the release for packages of the kernel. Each such row is listed below.",
             f"- Lower severities and entries that left the KEV data are below {MAX_SUSPICIOUS:.0%} of their list or not more than {FEW_SUSPICIOUS}. They are listed below.",
         ] if in_use else [f"- First batch: no move can be measured. No system has less than {1 - MAX_MOVE:.0%} of the entries that are expected."]
     lines += ["", "## Feeds", "", "| Feed | State | Data from | Files read |", "| --- | --- | --- | --- |"]

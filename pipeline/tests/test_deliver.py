@@ -600,7 +600,7 @@ def test_a_delivery_never_goes_back(released):
     deliver.take_in_use(deliver.Repo(other), other / "content")
     unsigned = way.root / "again" / "index.json"
     release(other / "content", key=None, index_out=unsigned, expires_days=20, provaset_bin=way.scanner)
-    signing.sign_index(unsigned, other / "content", KEY, bundles=unsigned.parent)
+    signing.sign_index(unsigned, other / "content", KEY, bundles=unsigned.parent, valid_days=20)
     with pytest.raises(PipelineError, match="another index with the same content version 2"):
         deliver.deliver(deliver.Repo(other), other / "content", provaset_bin=way.scanner)
     assert way.tip(deliver.LIVE) == before

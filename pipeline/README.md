@@ -267,7 +267,7 @@ provaforge release --index-out new-index.json --provaset-bin bin/provaset --requ
 python -m provaforge.signing --index new-index.json --content content     # needs PROVAFORGE_SIGNING_KEY
 ```
 
-The first command runs every check and changes nothing in `content/`. The second needs the `cryptography` package and nothing else, and refuses a key that is not committed in `content/keys`. `--pending DIR` names a directory with an index that was signed earlier and is not merged yet. The new version is then above that one too, and its revocations are kept. Two different indexes with one version are an error for every scanner that has seen the first.
+The first command runs every check and changes nothing in `content/`. The second needs the `cryptography` package and nothing else, and refuses a key that is not committed in `content/keys`. `--pending DIR` names a directory with an index that was signed earlier and is not merged yet. The new version is then above that one too, and its revocations are kept. An index whose version is not above the one in use counts for nothing. The signing step also refuses an index that does not fit its schema, a version that is not the next one, more than 14 days until it expires (`--valid-days`), and one without a batch that a person has approved for this release (`--skip-version-data`). Two different indexes with one version are an error for every scanner that has seen the first.
 
 ### Development content
 
