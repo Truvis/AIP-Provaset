@@ -11,11 +11,14 @@ import (
 
 	"provaset/internal/brand"
 	"provaset/internal/console/core"
+	"provaset/internal/console/report/docxout"
 	"provaset/internal/console/report/frozen"
 	"provaset/internal/console/report/htmlout"
 	"provaset/internal/console/report/lists"
+	"provaset/internal/console/report/mdout"
 	"provaset/internal/console/report/page"
 	"provaset/internal/console/report/pdfout"
+	"provaset/internal/console/report/pptxout"
 	"provaset/internal/model"
 	"provaset/internal/vercmp"
 )
@@ -167,6 +170,15 @@ func checkReferences(ctx context.Context, r core.Reader, def core.ReportDefiniti
 			return err
 		}
 	}
+	if def.LogoID != "" {
+		_, _, err := r.ReportLogo(ctx, def.LogoID)
+		if err := missing("logo_id", "The logo", err); err != nil {
+			return err
+		}
+	}
+	if err := checkPicks(ctx, r, def.Picks, &p); err != nil {
+		return err
+	}
 	for _, id := range def.Scope.Machines {
 		m, err := r.Machine(ctx, id)
 		if err == nil && m.Removed() {
@@ -294,7 +306,7 @@ func (s *Service) Download(ctx context.Context, p core.Principal, id string, for
 	case core.ReportFailed:
 		return none, core.Conflictf("This report could not be made, so it has no files.")
 	}
-	if !slices.Contains(core.ReportFormats(r.Definition.Type), format) {
+	if !slices.Contains(core.ReportFormatsOf(r.Definition), format) {
 		return none, core.Invalidf("format", "This kind of report has no file of this format.")
 	}
 	file, data, err := s.file(ctx, r, format)
@@ -357,9 +369,8 @@ func (s *Service) render(ctx context.Context, doc *frozen.Document, raw []byte, 
 	switch format {
 	case core.FormatJSON:
 		out.Contents = raw
-		if l, ok := lists.Main(doc); ok {
-			out.Rows, out.TotalRows = l.Len, l.Len
-		}
+		n := lists.Total(doc)
+		out.Rows, out.TotalRows = n, n
 		return out, nil
 	case core.FormatCSV:
 		n, err := lists.CSV(&b, doc)
@@ -372,21 +383,29 @@ func (s *Service) render(ctx context.Context, doc *frozen.Document, raw []byte, 
 		if err != nil {
 			return out, err
 		}
-		n, err := lists.XLSX(&b, doc, page.Summary(p))
+		n, err := lists.XLSX(&b, doc, page.Summary(p), page.Titles(doc))
 		if err != nil {
 			return out, err
 		}
 		out.Rows, out.TotalRows = n, n
-	case core.FormatHTML, core.FormatPDF:
+	case core.FormatHTML, core.FormatPDF, core.FormatDOCX, core.FormatPPTX, core.FormatMarkdown:
 		p, err := page.Build(doc, core.MaxReportRows)
 		if err != nil {
 			return out, err
 		}
 		out.Rows, out.TotalRows = p.Rows, p.TotalRows
-		if format == core.FormatHTML {
+		letter := doc.PageSize == core.PageLetter
+		switch format {
+		case core.FormatHTML:
 			err = htmlout.Write(&b, p)
-		} else {
-			out.pages, err = pdfout.Write(ctx, &b, p, pdfout.Options{Letter: doc.PageSize == core.PageLetter, At: doc.AsOf})
+		case core.FormatPDF:
+			out.pages, err = pdfout.Write(ctx, &b, p, pdfout.Options{Letter: letter, At: doc.AsOf})
+		case core.FormatDOCX:
+			err = docxout.Write(ctx, &b, p, docxout.Options{Letter: letter, At: doc.AsOf})
+		case core.FormatPPTX:
+			out.Rows, err = pptxout.Write(ctx, &b, p, pptxout.Options{At: doc.AsOf, Every: doc.Type == core.ReportCustom})
+		default:
+			err = mdout.Write(&b, p)
 		}
 		if err != nil {
 			return out, err
@@ -402,7 +421,7 @@ func (s *Service) render(ctx context.Context, doc *frozen.Document, raw []byte, 
 // it belongs to, and has no text that people typed.
 func fileName(doc *frozen.Document, format core.ReportFormat) string {
 	what := string(doc.Type)
-	if format == core.FormatCSV {
+	if format == core.FormatCSV && doc.Type != core.ReportCustom {
 		what = strings.TrimSuffix(page.ListFile(doc.Type), ".csv")
 	}
 	return "report-" + page.Number(doc.ID) + "-" + what + "-" + doc.AsOf.UTC().Format(time.DateOnly) + "." + string(format)

@@ -631,6 +631,7 @@ func reportsAndMessages(t *testing.T, c *client, machine, schedule string) {
 	if a := c.send("POST", "/reports/brands/"+brand+"/delete", "application/x-www-form-urlencoded", nil); a.status != 303 {
 		t.Errorf("deleting a brand: %d %s", a.status, a.main())
 	}
+	customReport(t, c, machine, id, ready)
 	mail := c.page("/settings/reports")
 	mail.submit("/settings/reports", url.Values{"dom": {"not a domain"}}, 400, "").has("Nothing was changed", "is no mail domain")
 	mail.submit("/settings/reports", url.Values{"dom": {"example.com\nexample.org"}}, 303, "/settings/notifications").follow("Reports can go as a file to example.com, example.org")
@@ -661,6 +662,111 @@ func reportsAndMessages(t *testing.T, c *client, machine, schedule string) {
 	c.page(to).submit(to, url.Values{"do": {"delete"}}, 303, "/settings/notifications")
 	if a := c.send("POST", to+"/delete", "application/x-www-form-urlencoded", nil); a.status != 404 {
 		t.Errorf("deleting what is deleted: %d", a.status)
+	}
+}
+
+// customReport collects a basket from the lists, and makes, saves, copies and
+// plans a report of its own parts through the API. The builder and the page of
+// the basket are to come: until then the pages for the nine types must neither
+// show such a report wrongly nor take its parts away.
+func customReport(t *testing.T, c *client, machine, technical string, ready func(id string)) {
+	t.Helper()
+	finding := text(c.want("/api/v1/findings?limit=1"), "items.0.id")
+	send := func(fill url.Values, status int, to string) answer {
+		t.Helper()
+		a := c.send("POST", "/reports/basket", "application/x-www-form-urlencoded", strings.NewReader(fill.Encode()))
+		if a.status != status || a.header.Get("Location") != to {
+			t.Errorf("the basket gets %v: %d to %q %s", fill, a.status, a.header.Get("Location"), a.main())
+		}
+		return a
+	}
+	send(url.Values{"do": {"add finding"}, "finding": {finding}}, 303, "/reports/basket")
+	send(url.Values{"do": {"add finding"}, "query": {"state=open"}, "next": {"/findings"}}, 303, "/findings")
+	send(url.Values{"do": {"add machine"}, "machine": {machine}, "next": {"//evil.example"}}, 303, "/")
+	send(url.Values{"do": {"add detection"}, "detection": {"CVE-2024-6387"}}, 303, "/reports/basket")
+	send(url.Values{"do": {"add"}, "finding": {finding}}, 400, "")
+	send(url.Values{"do": {"add update"}}, 400, "")
+	if n := len(at(c.want("/api/v1/report-basket"), "items").([]any)); n < 3 {
+		t.Errorf("%d entries in the basket", n)
+	}
+	c.call("POST", "/api/v1/report-basket", map[string]any{"kind": "machine", "filter": "tag=nowhere"}, 200)
+	c.call("POST", "/api/v1/report-basket", map[string]any{"kind": "update", "ids": []string{"x"}}, 400)
+	if a := c.send("DELETE", "/api/v1/report-basket?kind=detection&id=CVE-2024-6387", "", nil); a.status != 200 {
+		t.Errorf("taking an entry out: %d %s", a.status, a.body)
+	}
+	if n := len(at(c.want("/api/v1/report-catalogue"), "starters").([]any)); n != 3 {
+		t.Errorf("%d starting points", n)
+	}
+
+	definition := map[string]any{"type": "custom", "title": "Only what we chose", "cover_note": "For Monday", "formats": []string{"pdf", "docx", "pptx", "md", "xlsx"},
+		"items": []any{map[string]any{"section": "technical.findings", "group": "attacks", "detail": "summary"}, map[string]any{"section": "text", "text": "Hello"}, map[string]any{"section": "executive.answer"}}}
+	if size := c.call("POST", "/api/v1/reports/preview", definition, 200); at(size, "exact") != true || at(size, "pages") == 0.0 || len(at(size, "sections").([]any)) != 5 {
+		t.Errorf("the preview: %v", size)
+	}
+	c.call("POST", "/api/v1/reports/preview", map[string]any{"type": "custom"}, 400)
+	id := text(c.call("POST", "/api/v1/reports", definition, 201), "reports.0.id")
+	ready(id)
+	for format, begins := range map[string]string{"docx": "PK", "pptx": "PK", "md": "# Only what we chose"} {
+		if a := c.send("GET", "/reports/"+id+"/files/"+format, "", nil); a.status != 200 || !strings.HasPrefix(string(a.body), begins) {
+			t.Errorf("%s: %d %.60q", format, a.status, a.body)
+		}
+	}
+	c.page("/reports/"+id, "Custom report", "Only what we chose", "Going on writing in it")
+	c.page("/reports?type=custom", "Only what we chose", "1 report")
+
+	// One of the nine types as a Word document, from its page.
+	c.page("/reports/"+technical, "Word", "Markdown")
+	if a := c.send("GET", "/reports/"+technical+"/files/docx", "", nil); a.status != 200 || !strings.HasPrefix(string(a.body), "PK") {
+		t.Errorf("a report as a Word document: %d %.60q", a.status, a.body)
+	}
+
+	// Saved and planned.
+	made := text(c.call("POST", "/api/v1/report-templates", map[string]any{"name": "Nightly", "definition": definition}, 201), "id")
+	c.want("/api/v1/report-templates/" + made)
+	c.call("PATCH", "/api/v1/report-templates/"+made, map[string]any{"name": "Every night"}, 200)
+	copied := text(c.call("POST", "/api/v1/report-templates/"+made+"/copy", map[string]any{}, 201), "id")
+	again := c.send("POST", "/reports/templates/"+made+"/copy", "application/x-www-form-urlencoded", strings.NewReader("name="))
+	if again.status != 303 || !strings.HasPrefix(again.header.Get("Location"), "/reports/builder?template=") {
+		t.Errorf("a copy: %d to %q", again.status, again.header.Get("Location"))
+	}
+	c.page("/reports/templates", "Every night", "Copy of Every night", "3 parts")
+	plan := text(c.call("POST", "/api/v1/report-plans", map[string]any{"name": "By a program", "template_id": made, "by_hand": true}, 201), "id")
+	c.want("/api/v1/report-plans/" + plan)
+	c.page("/reports/plans/"+plan, "Custom report", "3 parts")
+	c.call("PATCH", "/api/v1/report-plans/"+plan, map[string]any{"definition": definition}, 200)
+	// The forms of the nine types do not know the parts. They lead to the builder,
+	// whether somebody opens them or sends them.
+	for from, to := range map[string]string{"GET /reports/new?template=" + made: "template=" + made, "GET /reports/new?plan=" + plan: "plan=" + plan, "GET /reports/new?report=" + id: "report=" + id, "GET /reports/templates/" + made: "template=" + made,
+		"POST /reports/templates/" + made: "template=" + made, "POST /reports/plans/" + plan: "plan=" + plan} {
+		method, path, _ := strings.Cut(from, " ")
+		if a := c.send(method, path, "application/x-www-form-urlencoded", strings.NewReader("name=Lost&pname=Lost&type=executive&title=Lost")); a.status != 303 || a.header.Get("Location") != "/reports/builder?"+to {
+			t.Errorf("%s: %d to %q", from, a.status, a.header.Get("Location"))
+		}
+	}
+	for path, items := range map[string]string{"/api/v1/report-plans/" + plan: "definition.items", "/api/v1/report-templates/" + made: "definition.items"} {
+		if n := len(at(c.want(path), items).([]any)); n != 3 {
+			t.Errorf("%s has %d parts after the forms were sent", path, n)
+		}
+	}
+
+	var logo bytes.Buffer
+	if err := png.Encode(&logo, image.NewGray(image.Rect(0, 0, 60, 20))); err != nil {
+		t.Fatal(err)
+	}
+	picture := text(c.call("POST", "/api/v1/report-logos", map[string]any{"data": logo.Bytes()}, 201), "id")
+	if a := c.send("GET", "/reports/logos/"+picture, "", nil); a.status != 200 || a.header.Get("Content-Type") != "image/png" {
+		t.Errorf("the logo of a report: %d %v", a.status, a.header)
+	}
+	c.call("POST", "/api/v1/report-logos", map[string]any{"data": []byte("GIF89a")}, 400)
+	for _, path := range []string{"/api/v1/report-plans/" + plan, "/api/v1/report-templates/" + made, "/api/v1/report-templates/" + copied} {
+		if a := c.send("DELETE", path, "", nil); a.status != 204 {
+			t.Errorf("deleting %s: %d %s", path, a.status, a.body)
+		}
+	}
+	send(url.Values{"do": {"remove finding"}, "finding": {finding}}, 303, "/reports/basket")
+	send(url.Values{"do": {"clear"}}, 303, "/reports/basket")
+	if n := len(at(c.want("/api/v1/report-basket"), "items").([]any)); n != 0 {
+		t.Errorf("%d entries are left in the basket", n)
 	}
 }
 

@@ -4,6 +4,10 @@ package web
 // lines of text.
 const LogoMaxBody = 1<<20 + 64<<10
 
+// BuilderMaxBody is the limit for the form of a custom report: forty texts and
+// a logo of 1 MiB.
+const BuilderMaxBody = 3 << 20
+
 // reportRoutes make and hand out reports. Every user may read a finished
 // report. Service: Reports. What an admin decides about reports is on
 // /settings/reports.

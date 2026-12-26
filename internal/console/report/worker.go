@@ -1,6 +1,7 @@
 package report
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"errors"
@@ -264,7 +265,8 @@ const (
 
 // writtenIn is the step in which a format is written.
 func writtenIn(f core.ReportFormat) int {
-	if f == core.FormatHTML || f == core.FormatPDF {
+	switch f {
+	case core.FormatHTML, core.FormatPDF, core.FormatDOCX, core.FormatPPTX, core.FormatMarkdown:
 		return stepPages
 	}
 	return stepLists
@@ -320,6 +322,14 @@ func (s *Service) produce(ctx context.Context, r core.Report) (out core.ReportDa
 	if out.Document, err = marshal(doc); err != nil {
 		return out, nil, err
 	}
+	// JSON cannot hold a byte that is no UTF-8 and has U+FFFD in its place. A file
+	// that is made now has to say the same as one that is made from the stored
+	// document next year.
+	if bytes.Contains(out.Document, []byte(`\ufffd`)) || bytes.Contains(out.Document, []byte("\uFFFD")) {
+		if doc, err = unmarshal(out.Document); err != nil {
+			return out, nil, err
+		}
+	}
 	pages := 0
 	for _, f := range formats {
 		if f == core.FormatZIP {
@@ -373,19 +383,8 @@ func (s *Service) freeze(ctx context.Context, r core.Report, now time.Time) (out
 	err = s.store.View(ctx, func(rd core.Reader) error {
 		out.plan = s.planOf(ctx, rd, r)
 		in.plan = out.plan.Name
-		if id := r.Definition.BrandID; id != "" {
-			b, err := rd.Brand(ctx, id)
-			if err != nil && core.AsError(err).Code != core.CodeNotFound {
-				return err
-			}
-			if err == nil {
-				in.brand = b
-				if b.LogoType != "" {
-					if in.logo, _, err = rd.BrandLogo(ctx, id); err != nil {
-						return err
-					}
-				}
-			}
+		if err := in.readLook(ctx, rd); err != nil {
+			return err
 		}
 		before, err := s.lastOfPlan(ctx, rd, r)
 		if err != nil {
@@ -419,6 +418,37 @@ func (s *Service) freeze(ctx context.Context, r core.Report, now time.Time) (out
 		return err
 	})
 	return out, err
+}
+
+// readLook reads the brand of the report and its logo. One that was deleted
+// meanwhile holds no report up.
+func (in *input) readLook(ctx context.Context, rd core.Reader) error {
+	def := in.report.Definition
+	gone := func(err error) bool { return core.AsError(err) != nil && core.AsError(err).Code == core.CodeNotFound }
+	if def.BrandID != "" {
+		b, err := rd.Brand(ctx, def.BrandID)
+		if err != nil && !gone(err) {
+			return err
+		}
+		if err == nil {
+			in.brand = b
+			if b.LogoType != "" {
+				if in.logo, _, err = rd.BrandLogo(ctx, def.BrandID); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	if def.LogoID != "" {
+		data, l, err := rd.ReportLogo(ctx, def.LogoID)
+		if err != nil && !gone(err) {
+			return err
+		}
+		if err == nil {
+			in.logo, in.brand.LogoType = data, l.Type
+		}
+	}
+	return nil
 }
 
 // lastOfPlan is the end of the period of the last finished report of the same
@@ -517,6 +547,9 @@ func (s *Service) readContent(ctx context.Context) (c contentState, err error) {
 func (s *Service) expire(ctx context.Context) error {
 	now := s.time()
 	return s.store.Update(ctx, func(tx core.Tx) error {
+		if _, err := tx.PurgeReportExtras(ctx, now.Add(-core.BasketKeep), now.Add(-core.LogoKeep)); err != nil {
+			return err
+		}
 		n, err := tx.DeleteExpiredReports(ctx, now)
 		if err != nil || n == 0 {
 			return err

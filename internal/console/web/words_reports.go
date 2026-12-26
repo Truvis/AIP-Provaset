@@ -21,6 +21,7 @@ var reportAnswers = map[core.ReportType]string{
 	core.ReportAccepted:    "Which risks were accepted, by whom, why and until when.",
 	core.ReportCoverage:    "Which machines were checked, how well, and which were not.",
 	core.ReportEvidence:    "A ZIP with all lists of a period, for an auditor.",
+	core.ReportCustom:      "Parts that somebody put together, with text of their own.",
 }
 
 // reportTitles are proposed as the title of a report.
@@ -87,6 +88,12 @@ func formatText(f core.ReportFormat) (name, choose, use string) {
 		return "HTML", "One file that opens in every browser. The one to use with a screen reader", "Reading, printing, screen readers"
 	case core.FormatPDF:
 		return "PDF", "To print and to hand over", "Handing over"
+	case core.FormatDOCX:
+		return "Word", "To go on writing. Real headings, nothing is locked", "Going on writing in it"
+	case core.FormatPPTX:
+		return "PowerPoint", "Slides with charts that can be changed", "Showing it to others"
+	case core.FormatMarkdown:
+		return "Markdown", "For a mail or a ticket", "A mail or a ticket"
 	case core.FormatCSV:
 		return "CSV", "All rows, for other programs", "Other programs, one line each"
 	case core.FormatXLSX:
@@ -98,7 +105,7 @@ func formatText(f core.ReportFormat) (name, choose, use string) {
 }
 
 // formatOrder is the order in which a page names formats.
-var formatOrder = []core.ReportFormat{core.FormatHTML, core.FormatPDF, core.FormatCSV, core.FormatXLSX, core.FormatJSON, core.FormatZIP}
+var formatOrder = []core.ReportFormat{core.FormatHTML, core.FormatPDF, core.FormatDOCX, core.FormatPPTX, core.FormatCSV, core.FormatXLSX, core.FormatMarkdown, core.FormatJSON, core.FormatZIP}
 
 // sorted puts formats into the order of the pages.
 func sortedFormats(list []core.ReportFormat) []core.ReportFormat {
@@ -136,6 +143,10 @@ func fileSize(n int64) string {
 
 // reportCovers says which machines a definition is about.
 func reportCovers(d core.ReportDefinition, owner string, machines int) string {
+	if n := d.Picks.Len(); n > 0 {
+		d.Picks = core.ReportPicks{}
+		return reportCovers(d, owner, machines) + ", and of these only what was picked (" + num(n) + ")"
+	}
 	some := ""
 	if machines > 0 {
 		some = ", " + count(machines, "machine", "machines")

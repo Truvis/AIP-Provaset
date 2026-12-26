@@ -34,8 +34,13 @@ type ReportFormat string
 const (
 	FormatHTML ReportFormat = "html"
 	FormatPDF  ReportFormat = "pdf"
-	FormatCSV  ReportFormat = "csv"
-	FormatXLSX ReportFormat = "xlsx"
+	// FormatDOCX is a document for Word that people can go on writing in,
+	// FormatPPTX a few slides, FormatMarkdown plain text for a mail or a ticket.
+	FormatDOCX     ReportFormat = "docx"
+	FormatPPTX     ReportFormat = "pptx"
+	FormatMarkdown ReportFormat = "md"
+	FormatCSV      ReportFormat = "csv"
+	FormatXLSX     ReportFormat = "xlsx"
 	// FormatJSON is the frozen data itself.
 	FormatJSON ReportFormat = "json"
 	// FormatZIP is the evidence pack.
@@ -49,6 +54,12 @@ func (f ReportFormat) ContentType() string {
 		return "text/html; charset=utf-8"
 	case FormatPDF:
 		return "application/pdf"
+	case FormatDOCX:
+		return "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+	case FormatPPTX:
+		return "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+	case FormatMarkdown:
+		return "text/markdown; charset=utf-8"
 	case FormatCSV:
 		return "text/csv; charset=utf-8"
 	case FormatXLSX:
@@ -61,16 +72,23 @@ func (f ReportFormat) ContentType() string {
 	return "application/octet-stream"
 }
 
+// AllReportFormats returns every format that some report can have.
+func AllReportFormats() []ReportFormat {
+	return []ReportFormat{FormatHTML, FormatPDF, FormatDOCX, FormatPPTX, FormatCSV, FormatXLSX, FormatMarkdown, FormatJSON, FormatZIP}
+}
+
 // ReportFormats returns the formats that a type can have, the best for
 // reading first (docs/research/reporting.md section 4.4).
 func ReportFormats(t ReportType) []ReportFormat {
 	switch t {
 	case ReportExecutive:
-		return []ReportFormat{FormatPDF, FormatHTML, FormatJSON}
+		return []ReportFormat{FormatPDF, FormatHTML, FormatDOCX, FormatPPTX, FormatMarkdown, FormatJSON}
+	case ReportChanges, ReportTargets:
+		return []ReportFormat{FormatPDF, FormatHTML, FormatDOCX, FormatPPTX, FormatXLSX, FormatCSV, FormatMarkdown, FormatJSON}
 	case ReportEvidence:
-		return []ReportFormat{FormatZIP}
+		return []ReportFormat{FormatZIP, FormatDOCX, FormatMarkdown}
 	}
-	return []ReportFormat{FormatPDF, FormatHTML, FormatXLSX, FormatCSV, FormatJSON}
+	return []ReportFormat{FormatPDF, FormatHTML, FormatDOCX, FormatXLSX, FormatCSV, FormatMarkdown, FormatJSON}
 }
 
 // PeriodKind says which time a report covers. The period is fixed when the
@@ -145,6 +163,14 @@ type ReportDefinition struct {
 	// TemplateID is the template it was filled from, BrandID the brand.
 	TemplateID string `json:"template_id,omitempty"`
 	BrandID    string `json:"brand_id,omitempty"`
+	// CoverNote is plain text below the title. LogoID is a picture that stands
+	// in place of the logo of the brand.
+	CoverNote string `json:"cover_note,omitempty"`
+	LogoID    string `json:"logo_id,omitempty"`
+	// Items are the parts of a custom report, Picks what was chosen for it one
+	// by one. The other types have neither.
+	Items []ReportItem `json:"items,omitempty"`
+	Picks ReportPicks  `json:"picks,omitzero"`
 }
 
 // UpdateOrder is an order of updates.
@@ -244,7 +270,7 @@ type ReportData struct {
 
 // ReportSteps are the steps of the work on a report.
 func ReportSteps() []string {
-	return []string{"Freeze the data", "Read findings, machines and scans", "Write HTML and PDF", "Write the lists and the SHA-256"}
+	return []string{"Freeze the data", "Read findings, machines and scans", "Write the documents", "Write the lists and the SHA-256"}
 }
 
 // ReportOutline says in short what is in a report. It comes from the frozen
@@ -495,6 +521,21 @@ type Reports interface {
 	// change it otherwise.
 	SaveTemplate(ctx context.Context, p Principal, in ReportTemplate) (ReportTemplate, error)
 	DeleteTemplate(ctx context.Context, p Principal, id string) error
+	// CopyTemplate makes another one with the same definition. Without a name
+	// it finds a free one.
+	CopyTemplate(ctx context.Context, p Principal, id, name string) (ReportTemplate, error)
+	// Preview says how large a report will be, without making or storing it.
+	PreviewSize(ctx context.Context, p Principal, def ReportDefinition) (ReportSize, error)
+
+	// Basket is what the user has collected in the lists. AddToBasket returns
+	// how many entries are new. RemoveFromBasket without entries empties it.
+	Basket(ctx context.Context, p Principal) (ReportBasket, error)
+	AddToBasket(ctx context.Context, p Principal, in BasketInput) (int, error)
+	RemoveFromBasket(ctx context.Context, p Principal, kind BasketKind, refs []string) (int, error)
+	// SaveLogo stores a picture for one report. It is drawn again, like that of
+	// a brand.
+	SaveLogo(ctx context.Context, p Principal, data []byte) (ReportLogo, error)
+	Logo(ctx context.Context, p Principal, id string) (data []byte, contentType string, err error)
 
 	Brands(ctx context.Context, p Principal, page Page) (List[Brand], error)
 	Brand(ctx context.Context, p Principal, id string) (Brand, error)
@@ -538,6 +579,10 @@ type ReportReader interface {
 	DueReportPlans(ctx context.Context, now time.Time) ([]ReportPlan, error)
 	// PlansAfterSchedule returns the enabled plans that wait for a schedule.
 	PlansAfterSchedule(ctx context.Context, scheduleID string) ([]ReportPlan, error)
+	// BasketItems returns the basket of a user, the oldest entry first, without
+	// labels.
+	BasketItems(ctx context.Context, userID string) ([]BasketItem, error)
+	ReportLogo(ctx context.Context, id string) (data []byte, l ReportLogo, err error)
 }
 
 // ReportWriter changes reports.
@@ -576,4 +621,15 @@ type ReportWriter interface {
 	SaveReportPlan(ctx context.Context, p ReportPlan) error
 	SetReportPlanRun(ctx context.Context, id string, ranAt, next time.Time) error
 	DeleteReportPlan(ctx context.Context, id string) error
+
+	// AddBasketItems adds entries that are not there yet and returns their
+	// number. DeleteBasketItems removes some of a kind, or all entries when the
+	// kind is "".
+	AddBasketItems(ctx context.Context, userID string, kind BasketKind, refs []string, at time.Time) (int, error)
+	DeleteBasketItems(ctx context.Context, userID string, kind BasketKind, refs []string) (int, error)
+	InsertReportLogo(ctx context.Context, l ReportLogo, data []byte) error
+	// PurgeReportExtras removes entries of baskets that are older than one
+	// moment, and logos older than another that no report, template or plan
+	// names.
+	PurgeReportExtras(ctx context.Context, baskets, logos time.Time) (int, error)
 }

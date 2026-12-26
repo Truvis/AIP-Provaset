@@ -17,10 +17,20 @@ import (
 // builder makes one page.
 type builder struct {
 	doc *frozen.Document
-	loc *time.Location
+	// kind is the type whose sections are being built. In a custom report it
+	// changes with the part.
+	kind core.ReportType
+	// chainless is set for a list that does not show how a verdict was reached.
+	chainless bool
+	loc       *time.Location
 	// left is how many rows may still be shown.
 	left        int
 	rows, total int
+	// own are the rows of the section that is being built.
+	own struct{ rows, total int }
+	// noSheet is set for a part of a custom report that has no sheet in its
+	// workbook. The JSON file has everything.
+	noSheet bool
 }
 
 // Build makes the page of a document. most is the largest number of rows of
@@ -30,8 +40,8 @@ func Build(doc *frozen.Document, most int) (*Page, error) {
 	if err != nil {
 		return nil, err
 	}
-	b := &builder{doc: doc, loc: loc, left: most}
-	p := &Page{Title: vis(doc.Title, core.MaxReportTitle), Handling: vis(doc.Handling, 200), Number: Number(doc.ID), Footer: vis(doc.Brand.Footer, 200)}
+	b := &builder{doc: doc, kind: doc.Type, loc: loc, left: most}
+	p := &Page{Cover: paragraphs(doc.CoverNote), Title: vis(doc.Title, core.MaxReportTitle), Handling: vis(doc.Handling, 200), Number: Number(doc.ID), Footer: vis(doc.Brand.Footer, 200)}
 	p.Brand = b.brand()
 	p.State = "State of " + doc.AsOf.UTC().Format("2 January 2006, 15:04") + " UTC"
 	if p.Brand.Name != "" {
@@ -52,6 +62,13 @@ func Build(doc *frozen.Document, most int) (*Page, error) {
 	if intro := strings.TrimSpace(doc.Intro); intro != "" {
 		p.Sections = append(p.Sections, b.intro(intro))
 	}
+	for i, x := range doc.Items {
+		list := b.item(doc.Items[i])
+		if part, ok := core.CustomPartOf(x.Section); ok {
+			b.unseen(part.Type, part.Name, list)
+		}
+		p.Sections = append(p.Sections, list...)
+	}
 	for i := 0; i < len(doc.Sections); i++ {
 		name := doc.Sections[i]
 		// Two halves of one section stand side by side when they follow each
@@ -64,11 +81,62 @@ func Build(doc *frozen.Document, most int) (*Page, error) {
 		if name == "machines" && i+1 < len(doc.Sections) && doc.Sections[i+1] == "findings" {
 			continue // the findings bring their machines
 		}
-		p.Sections = append(p.Sections, b.section(name)...)
+		list := b.counted(name)
+		b.unseen(doc.Type, name, list)
+		p.Sections = append(p.Sections, list...)
 	}
-	p.Sections = append(together(p.Sections), b.limits())
+	last := b.limits()
+	for _, s := range append(slices.Clone(p.Sections), last) {
+		p.Outline = append(p.Outline, Outlined{s.Key, s.Name, s.Rows, s.Total})
+	}
+	p.Sections = append(together(p.Sections), last)
 	p.Rows, p.TotalRows = b.rows, b.total
 	return p, nil
+}
+
+// nobodyLooked reports whether the report is about machines of which none was
+// checked.
+func (b *builder) nobodyLooked() bool {
+	m := b.doc.Machines
+	return m.InScope > 0 && m.Checked == 0
+}
+
+// restOnScans are the sections about findings, which are empty for a machine
+// that nobody checked as they are for one without a flaw.
+var restOnScans = map[core.ReportType][]string{
+	core.ReportExecutive:   {"first_actions"},
+	core.ReportRemediation: {"updates", "config_changes", "no_fix"},
+	core.ReportChanges:     {"new_on_machine", "new_by_content", "reopened", "resolved", "worse_better", "accepted_changes", "retired", "not_comparable", "unchanged"},
+	core.ReportClosed:      {"closed_summary", "closed_list", "closed_not_fixed", "reopened_later"},
+	core.ReportTargets:     {"overdue", "due_soon", "aging"},
+	core.ReportCoverage:    {"access_worse", "platforms"},
+}
+
+// unseen says behind "None." that machines were not checked. Without it a list
+// that nobody could fill looks like good news.
+func (b *builder) unseen(kind core.ReportType, name string, list []Section) {
+	n := b.doc.Machines.NotChecked()
+	if len(list) == 0 || n == 0 || !slices.Contains(restOnScans[kind], name) || kind == core.ReportCoverage && !b.nobodyLooked() {
+		return
+	}
+	s := &list[0]
+	i := slices.IndexFunc(s.Blocks, func(x Block) bool { p, ok := x.(Para); return !ok || p.Look != Small })
+	if i < 0 {
+		return
+	}
+	p, ok := s.Blocks[i].(Para)
+	if !ok || slices.ContainsFunc(s.Blocks, func(x Block) bool {
+		p, ok := x.(Para)
+		return !ok || p.Look != Small && strings.Contains(strings.ToLower(PlainText(p.Spans)), "no machine was checked")
+	}) {
+		return
+	}
+	s.Doubt = count(n, "machine") + " " + is(n, "was", "were") + " not checked."
+	if b.nobodyLooked() {
+		s.Doubt = "No machine was checked, so nobody knows."
+	}
+	s.Blocks = slices.Clone(s.Blocks)
+	s.Blocks[i] = Para{Look: p.Look, Spans: append(slices.Clone(p.Spans), attend(" "+s.Doubt))}
 }
 
 // together puts sections that have nothing to show into one, when several
@@ -86,7 +154,15 @@ func together(list []Section) []Section {
 		}
 		s := Section{Key: list[i].Key, Name: "Nothing to list", Note: "The report looked for these and found none.", Empty: true}
 		for _, x := range list[i:n] {
-			s.Blocks = append(s.Blocks, Para{Spans: append(text(strong(x.Name+". ")), x.Blocks[0].(Para).Spans...)})
+			spans := x.Blocks[0].(Para).Spans
+			if x.Doubt != "" { // once for all of them is enough
+				if s.Doubt == "" {
+					s.Doubt = x.Doubt
+					s.Note += " " + x.Doubt
+				}
+				spans = spans[:len(spans)-1]
+			}
+			s.Blocks = append(s.Blocks, Para{Spans: append(text(strong(x.Lead())), spans...)})
 		}
 		out = append(out, s)
 		i = n - 1
@@ -118,12 +194,22 @@ func (b *builder) brand() Brand {
 	return out
 }
 
+// counted builds a section and notes how many rows of its list it shows.
+func (b *builder) counted(name string) []Section {
+	b.own.rows, b.own.total = 0, 0
+	out := b.section(name)
+	if len(out) > 0 {
+		out[0].Rows, out[0].Total, out[0].File = b.own.rows, b.own.total, b.file()
+	}
+	return out
+}
+
 // section builds a section of the catalogue.
 func (b *builder) section(name string) []Section {
 	one := func(s Section) []Section {
 		s.Key = name
 		if s.Name == "" {
-			for _, x := range core.ReportSections(b.doc.Type) {
+			for _, x := range core.ReportSections(b.kind) {
 				if x.Name == name {
 					s.Name = x.Title
 				}
@@ -237,25 +323,42 @@ func ListFile(t core.ReportType) string {
 		return "updates.csv"
 	case core.ReportExecutive:
 		return ""
+	case core.ReportCustom:
+		return "the workbook of this report (XLSX)"
 	}
 	return string(t) + ".csv"
+}
+
+// file names where the whole list is.
+func (b *builder) file() string {
+	if b.noSheet {
+		return "the JSON file of this report"
+	}
+	return ListFile(b.doc.Type)
 }
 
 // take asks for rows of a list and returns how many can be shown.
 func (b *builder) take(n int) int {
 	shown := min(n, b.left)
+	b.count(shown, n)
+	return shown
+}
+
+// count notes that a list shows some of its rows.
+func (b *builder) count(shown, all int) {
 	b.left -= shown
 	b.rows += shown
-	b.total += n
-	return shown
+	b.total += all
+	b.own.rows += shown
+	b.own.total += all
 }
 
 // cut says that a list is not complete. It is nil for a whole one.
 func (b *builder) cut(shown, all int) []Block {
-	if shown >= all {
+	if shown >= all || b.doc.Type == core.ReportCustom { // a custom report says it with every other choice
 		return nil
 	}
-	return []Block{Para{Look: Small, Spans: text(attend("Showing "+num(shown)+" of "+num(all)+". "), plain("The full list is in "+ListFile(b.doc.Type)+"."))}}
+	return []Block{Para{Look: Small, Spans: text(attend("Showing "+num(shown)+" of "+num(all)+". "), plain("The full list is in "+b.file()+"."))}}
 }
 
 func say(s string) Block { return Para{Spans: text(plain(s))} }
@@ -291,17 +394,32 @@ func (b *builder) about() Section {
 		how = "Through the API"
 	}
 	add("Made", plain(how+". Report "+Number(d.ID)))
+	if len(paragraphs(d.CoverNote)) > 0 {
+		// The note stands where the results begin and could say anything.
+		add("Below the title", plain("A note of the sender. No scan says this"))
+	}
 	return Section{Key: core.SectionAbout, Name: "About this report", Blocks: []Block{f}}
 }
 
+// ownText is the remark on every text that somebody wrote for the report.
+const ownText = "A text of the sender. No scan says this."
+
 func (b *builder) intro(s string) Section {
-	sec := Section{Key: "intro", Name: "Introduction"}
-	for _, p := range strings.Split(strings.ReplaceAll(s, "\r\n", "\n"), "\n") {
-		if p = strings.TrimSpace(p); p != "" {
-			sec.Blocks = append(sec.Blocks, say(vis(p, 0)))
-		}
+	sec := Section{Key: "intro", Name: "Introduction", Note: ownText}
+	for _, p := range paragraphs(s) {
+		sec.Blocks = append(sec.Blocks, say(p))
 	}
 	return sec
+}
+
+// paragraphs cuts a text that somebody typed at its line breaks.
+func paragraphs(s string) (out []string) {
+	for _, p := range strings.Split(strings.ReplaceAll(s, "\r\n", "\n"), "\n") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, vis(p, 0))
+		}
+	}
+	return out
 }
 
 // scope says what was selected in the words of the form.
@@ -356,7 +474,7 @@ func (b *builder) scope() string {
 	if s.KEVOnly {
 		out += ". Known exploited only"
 	}
-	return out
+	return out + b.picked()
 }
 
 func list2(names []string) string { return list(names) }
@@ -364,6 +482,20 @@ func list2(names []string) string { return list(names) }
 func (b *builder) filtered() bool {
 	s := b.doc.Scope
 	return len(s.Verdicts)+len(s.Priorities) > 0 || s.KEVOnly
+}
+
+// onlyWhat says that an answer is not about everything, "" when it is.
+func (b *builder) onlyWhat() string {
+	picked := b.doc.Scope.Picked != nil
+	switch {
+	case picked && b.filtered():
+		return "This counts only what was picked and what the filters of the report let through."
+	case picked:
+		return "This counts only what was picked for the report."
+	case b.filtered():
+		return "This counts only what the filters of the report let through."
+	}
+	return ""
 }
 
 func (b *builder) machineSentence() string {
@@ -382,6 +514,9 @@ func (b *builder) machineSentence() string {
 		parts = append(parts, num(n.Off)+" switched off")
 	}
 	out := num(n.InScope) + " selected. " + strings.Join(parts, ", ")
+	if n.NotPicked > 0 {
+		out += ". " + num(n.NotPicked) + " more " + is(n.NotPicked, "is", "are") + " in the scope and " + is(n.NotPicked, "was", "were") + " not picked"
+	}
 	if n.NotChecked() == 0 {
 		return out
 	}
@@ -418,11 +553,14 @@ func (b *builder) findingSentence() string {
 	out := strings.Join(parts, ", ")
 	switch {
 	case n.LeftOut > 0:
-		out += ". " + num(n.LeftOut) + " open " + is(n.LeftOut, "one is", "ones are") + " left out by the filters"
+		out += ". " + num(n.LeftOut) + " open " + is(n.LeftOut, "one is", "ones are") + " left out by the filters" + ofThem(n.LeftOutExposed)
 	case b.filtered():
 		out += ". The filters leave none out"
 	default:
 		out += ". None left out by a filter"
+	}
+	if n.NotPicked > 0 {
+		out += ". " + num(n.NotPicked) + " more " + is(n.NotPicked, "is", "are") + " open in the scope and " + is(n.NotPicked, "was", "were") + " not picked" + ofThem(n.NotPickedExposed)
 	}
 	if n.Summed > 0 {
 		out += ". " + num(n.Summed) + " of them are exposed by version alone: they are counted and not listed one by one"
@@ -526,7 +664,7 @@ func (b *builder) limits() Section {
 
 func (b *builder) answer() Section {
 	var s Section
-	switch b.doc.Type {
+	switch b.kind {
 	case core.ReportExecutive:
 		s.Blocks = b.executiveAnswer()
 	case core.ReportChanges:
@@ -593,6 +731,9 @@ func (b *builder) versionTailAfter() string {
 	return ""
 }
 
+// unknown stands in place of a number that nobody has.
+const unknown = "Unknown"
+
 // executiveAnswer makes one sentence from fixed rules. The order matters:
 // what makes every other number doubtful comes first, and a good answer needs
 // that every machine was checked.
@@ -617,10 +758,12 @@ func (b *builder) executiveAnswer() []Block {
 	if f.ByVersion > 0 {
 		version = count(f.ByVersion, "finding") + " more " + is(f.ByVersion, "is", "are") + " exposed by version alone: no setting was looked at."
 	}
-	filter := ""
-	if b.filtered() {
-		filter = "This counts only what the filters of the report let through."
+	if n := f.KEV - f.ExposedKEV; n > 0 {
+		// An answer that names the exploited ones among the exposed must not
+		// hide that there are others.
+		version = strings.TrimSpace(version + " Of the open findings that are not known to be exposed, " + num(n) + " " + is(n, "has a flaw", "have a flaw") + " that attackers use.")
 	}
+	filter := b.onlyWhat()
 	var out []Block
 	switch {
 	case m.InScope == 0:
@@ -652,8 +795,16 @@ func (b *builder) executiveAnswer() []Block {
 	}
 	late := "exposed and past the due date"
 	lateN := num(f.OverdueExp)
+	noDates := false
 	if t := b.doc.Targets; t != nil && len(t.Policies) == 0 && f.OverdueExp == 0 && t.Cases == 0 {
-		late, lateN = "no due dates are set", "None"
+		noDates, late, lateN = true, "no due dates are set", "None"
+	}
+	if m.Checked == 0 && f.Open == 0 {
+		// A zero would say that somebody looked.
+		if !noDates {
+			lateN = unknown
+		}
+		return append(out, Figures{{unknown, "exposed findings"}, {unknown, "known exploited findings"}, {lateN, late}, {num(m.NotChecked()), "of " + count(m.Enabled(), "machine") + " not checked"}})
 	}
 	return append(out, Figures{
 		{num(f.Exposed), "exposed " + is(f.Exposed, "finding", "findings") + " on " + count(f.ExposedOn, "machine")},

@@ -46,7 +46,7 @@ func (b *builder) coverageAnswer() []Block {
 func (b *builder) machinesSummary() Section {
 	m := b.doc.Machines
 	s := Section{Note: "Where the program could look, and where not."}
-	if b.doc.Type == core.ReportEvidence {
+	if b.kind == core.ReportEvidence {
 		s.Note = "State of " + b.longDay(b.doc.AsOf) + "."
 		if e := b.doc.Evidence; e != nil && len(e.RemovedInTime) > 0 {
 			var names []string
@@ -229,7 +229,7 @@ func (b *builder) accessWorse() Section {
 	}
 	s := Section{Note: "The login works, and less can be read. Findings go quiet there without a fix.", Blocks: []Block{t}}
 	if all > 50 {
-		s.Blocks = append(s.Blocks, Para{Look: Small, Spans: text(quiet("And " + num(all-50) + " more, in " + ListFile(b.doc.Type) + "."))})
+		s.Blocks = append(s.Blocks, Para{Look: Small, Spans: text(quiet("And " + num(all-50) + " more, in " + b.file() + "."))})
 	}
 	return s
 }
@@ -254,7 +254,7 @@ func (b *builder) platforms() Section {
 		}
 		s.Note, s.Blocks = "These machines were checked, and flaws can be missing there. An empty list of findings says little.", append(s.Blocks, t)
 		if len(gaps) > n {
-			s.Blocks = append(s.Blocks, Para{Look: Small, Spans: text(quiet("And " + num(len(gaps)-n) + " more, in " + ListFile(b.doc.Type) + "."))})
+			s.Blocks = append(s.Blocks, Para{Look: Small, Spans: text(quiet("And " + num(len(gaps)-n) + " more, in " + b.file() + "."))})
 		}
 	}
 	if len(list) == 0 {
@@ -273,6 +273,9 @@ func (b *builder) platforms() Section {
 		s.Blocks = append(s.Blocks, say(note))
 	}
 	s.Blocks = append(s.Blocks, t)
+	if n := len(list) - len(t.Rows); n > 0 {
+		s.Blocks = append(s.Blocks, Para{Look: Small, Spans: text(quiet("And " + count(n, "more release") + ", in " + b.file() + "."))})
+	}
 	return s
 }
 

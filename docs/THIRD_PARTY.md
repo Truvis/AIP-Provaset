@@ -19,6 +19,7 @@ These are imported by provaset code. `internal/deps/deps.go` blank-imports them 
 | github.com/glebarez/go-sqlite | v1.23.0 | BSD-3-Clause | Pure Go `database/sql` driver named `sqlite`: the database of the console (`internal/console/store`), and needed by go-rpmdb for the sqlite rpm database |
 | github.com/santhosh-tekuri/jsonschema/v6 | v6.0.3 | Apache-2.0 | JSON Schema draft 2020-12 validation (`schema`) |
 | golang.org/x/crypto | v0.62.0 | BSD-3-Clause | SSH transport (`internal/collect`), the format of SSH keys (`internal/console/core`), argon2id for passwords (`internal/console/auth`) |
+| golang.org/x/image | v0.47.0 | BSD-3-Clause | Outlines of letters and filled shapes for the charts of Word and PowerPoint reports (`internal/console/report/draw`). Folio needs it too |
 | golang.org/x/text | v0.45.0 | BSD-3-Clause | Message printer for schema error text (`schema`), one form for passwords with accents (`internal/console/auth`) |
 | gopkg.in/yaml.v3 | v3.0.1 | MIT and Apache-2.0 (dual notice in LICENSE, plus NOTICE) | The configuration files of `provaset run` and `provaset console` |
 
@@ -44,7 +45,6 @@ Pulled in by the modules above. Listed because they end up in the binary.
 | google.golang.org/genproto/googleapis/api | v0.0.0-20240826202546-f6391c0de4c7 | Apache-2.0 | cel-go |
 | google.golang.org/genproto/googleapis/rpc | v0.0.0-20240826202546-f6391c0de4c7 | Apache-2.0 | cel-go |
 | google.golang.org/protobuf | v1.36.10 | BSD-3-Clause | cel-go |
-| golang.org/x/image | v0.47.0 | BSD-3-Clause | folio |
 | golang.org/x/net | v0.65.0 | BSD-3-Clause | folio |
 | golang.org/x/sys | v0.51.0 | BSD-3-Clause | x/crypto, sqlite driver |
 | golang.org/x/xerrors | v0.0.0-20200804184101-5ec99f83aff1 | BSD-3-Clause | go-rpmdb |
@@ -60,7 +60,7 @@ Nothing on either list is GPL, AGPL, LGPL, MPL or source-available, so nothing w
 
 ## Fonts
 
-They are part of the program, because a PDF has to carry its fonts and an HTML report asks no server for one. `internal/console/report/fonts/README.md` says how the files were made. The text of each licence lies next to the files and in the program.
+They are part of the program, because a PDF has to carry its fonts, a Word document would look different without them, and an HTML report asks no server for one. `internal/console/report/fonts/README.md` says how the files were made. The text of each licence lies next to the files and in the program.
 
 | Font | Files | Licence | Used for |
 | --- | --- | --- | --- |

@@ -46,6 +46,9 @@ type typeRow struct{ Type, Name, Answer, Files string }
 // sectionsText says how many of the sections of a type are on, the first and
 // the last one of every report included.
 func sectionsText(d core.ReportDefinition) string {
+	if d.Type == core.ReportCustom {
+		return count(len(d.Items), "part", "parts")
+	}
 	all := len(core.ReportSections(d.Type)) + 2
 	on := len(d.Sections) + 2
 	if len(d.Sections) == 0 {
@@ -151,6 +154,10 @@ func (s *Server) templateView(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
+	if t.Definition.Type == core.ReportCustom {
+		SeeOther(w, r, builderPath("template", t.ID))
+		return nil
+	}
 	form := NewForm(url.Values{"name": {t.Name}})
 	if err := s.fillDefinition(r, form, t.Definition); err != nil {
 		return err
@@ -233,13 +240,17 @@ func (s *Server) templateChange(w http.ResponseWriter, r *Request) error {
 func (s *Server) templateSave(w http.ResponseWriter, r *Request, form *Form, old core.ReportTemplate) error {
 	kind := old.Definition.Type
 	form.Values.Set("type", string(kind))
+	if form.Is("do", "delete") && old.ID != "" {
+		return s.templateDrop(w, r, old)
+	}
+	if kind == core.ReportCustom { // this form does not know its parts
+		SeeOther(w, r, builderPath("template", old.ID))
+		return nil
+	}
 	if move(form) {
 		return s.templateForm(w, r, http.StatusOK, form, old, "")
 	}
 	ctx, p, reports := r.Context(), r.Principal, s.opts.Services.Reports
-	if form.Is("do", "delete") && old.ID != "" {
-		return s.templateDrop(w, r, old)
-	}
 	t := old
 	t.Name = form.Get("name")
 	d := &t.Definition
@@ -276,7 +287,7 @@ func (s *Server) templateDelete(w http.ResponseWriter, r *Request) error {
 
 func (s *Server) templateDrop(w http.ResponseWriter, r *Request, t core.ReportTemplate) error {
 	err := s.opts.Services.Reports.DeleteTemplate(r.Context(), r.Principal, t.ID)
-	if errors.Is(err, core.ErrConflict) {
+	if errors.Is(err, core.ErrConflict) && t.Definition.Type != core.ReportCustom {
 		form := NewForm(url.Values{"name": {t.Name}})
 		if err := s.fillDefinition(r, form, t.Definition); err != nil {
 			return err
@@ -965,6 +976,18 @@ func (s *Server) planChange(w http.ResponseWriter, r *Request) error {
 			f = Flash{Lead: core.Visible(x.Name, 100) + " is switched off.", Text: "The reports that were made stay."}
 		}
 		return s.Done(w, r, "/reports/plans/"+x.ID, f)
+	}
+	kind := x.Definition.Type
+	if x.TemplateID != "" {
+		t, err := s.opts.Services.Reports.Template(r.Context(), r.Principal, x.TemplateID)
+		if err != nil {
+			return err
+		}
+		kind = t.Definition.Type
+	}
+	if kind == core.ReportCustom { // this form does not know its parts
+		SeeOther(w, r, builderPath("plan", x.ID))
+		return nil
 	}
 	return s.reportSent(w, r, form, &x)
 }

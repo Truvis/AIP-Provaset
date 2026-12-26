@@ -150,7 +150,7 @@ Give machines **tags**, for example `web` or `berlin`. Schedules and reports use
 
 **Scans, Schedules, Add.** Choose tags, days and time, and the latest time at which one more machine may be started. The page shows the next runs in your time. The machine whose last try is longest ago comes first, so a window that is too short leaves out others each time.
 
-**Reports, New report.** Nine types, from two pages for the management to a ZIP file with every list. A report keeps the numbers of the moment it was made. A report can be planned as well.
+**Reports, New report.** Nine types, from two pages for the management to a ZIP file with every list. A report keeps the numbers of the moment it was made. It comes as a web page, PDF, Word, PowerPoint, Markdown, CSV or XLSX, whatever fits its type. A report can be planned as well.
 
 **Mail and webhooks.** The console sends nothing until you name the network of your mail server:
 

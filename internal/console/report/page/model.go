@@ -7,10 +7,15 @@
 // the sections and for one line, never for data (decision U11).
 package page
 
+import "strings"
+
 // Page is a report that is ready to be drawn.
 type Page struct {
 	Title, Subtitle string
-	Brand           Brand
+	// Cover are the paragraphs of a note below the title, by the person who made
+	// the report.
+	Cover []string
+	Brand Brand
 	// State is the short line about the time of the data, for the head of the
 	// following pages.
 	State    string
@@ -22,6 +27,39 @@ type Page struct {
 	// Rows is how many rows of the lists are shown, TotalRows how many there
 	// are.
 	Rows, TotalRows int
+	// Outline are the sections as they were asked for. Sections has those that
+	// found nothing in one.
+	Outline []Outlined
+}
+
+// Lead is the name of a section in front of its only sentence.
+func (s Section) Lead() string {
+	if strings.HasSuffix(s.Name, "?") || strings.HasSuffix(s.Name, "!") {
+		return s.Name + " "
+	}
+	return s.Name + ". "
+}
+
+// ShortState is State for the head of a page. A name that is too long for one
+// line is cut, and the date never is.
+func (p *Page) ShortState(fits func(string) bool) string {
+	if fits(p.State) {
+		return p.State
+	}
+	date := p.State[max(strings.LastIndex(p.State, "State of "), 0):]
+	name := []rune(p.Brand.Name)
+	for n := len(name) - 1; n > 0; n-- {
+		if s := strings.TrimSpace(string(name[:n])) + " [...] " + date; fits(s) {
+			return s
+		}
+	}
+	return date
+}
+
+// Outlined is a section with the number of its rows.
+type Outlined struct {
+	Key, Name   string
+	Rows, Total int
 }
 
 // Brand is the head of the first page.
@@ -42,6 +80,17 @@ type Section struct {
 	// Empty marks a section that has one sentence, which says that there is
 	// nothing to list.
 	Empty bool
+	// Doubt is why such a sentence can be wrong: machines were not checked. The
+	// sentence has it behind it, and the remark when several stand together.
+	Doubt string
+	// Brief is a table of the first rows for a section whose blocks need pages. A
+	// slide shows it in their place.
+	Brief *Table
+	// File says which file has the whole list, "" when no file has it.
+	File string
+	// Rows is how many rows of its list the section shows, Total how many there
+	// are. Both are 0 for a section without a list.
+	Rows, Total int
 }
 
 // Block is a piece of a section. The types below are all there are.
@@ -230,6 +279,25 @@ type Table struct {
 	Rows []Row
 	// Narrow keeps it from using the whole width. Tight is for a calendar.
 	Narrow, Tight bool
+	// Data are the numbers behind the bars, nil when there are none.
+	Data *Data
+}
+
+// Data are the numbers behind a drawing. PowerPoint draws them by itself, so
+// that people can change them.
+type Data struct {
+	// Unit is what the numbers count: "Machines". A chart without it can be read
+	// as anything.
+	Unit   string
+	Names  []string // of the places on the axis
+	Series []Series
+}
+
+// Series is one kind of number, one for each name.
+type Series struct {
+	Name   string
+	Fill   Fill
+	Values []int
 }
 
 // Chart is a drawing with one axis of time below several plots. Label says in
@@ -254,6 +322,9 @@ type Plot struct {
 	Events []Event
 	// Ends are the labels at the right of the plot.
 	Ends []End
+	// Data are the numbers of the line or of the columns, nil when a plot has
+	// none that a chart of an office program could take.
+	Data *Data
 }
 
 // Event is a thin upright line with a name.

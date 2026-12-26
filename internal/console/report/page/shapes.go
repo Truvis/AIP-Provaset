@@ -82,6 +82,34 @@ func NodeShapes(n Node, verdict Mark) []Shape {
 	return []Shape{x}
 }
 
+// Sign is the character for a mark, for a format that writes text and does not
+// draw. The word beside it says the same.
+func (m Mark) Sign() string {
+	return map[Mark]string{MarkExposed: "\u25CF", MarkByVersion: "\u25CE", MarkUnknown: "\u25D0", MarkStopped: "\u2296", MarkNoVersion: "\u25CC", MarkBanner: "\u2299", MarkFlag: "\u2691"}[m]
+}
+
+// Colour is the colour of a mark.
+func (m Mark) Colour() string {
+	switch m {
+	case MarkExposed, MarkByVersion, MarkFlag:
+		return ColourAct
+	}
+	return ColourInk2
+}
+
+// Sign is the character for a fill, in a key and in a calendar.
+func (f Fill) Sign() string {
+	switch f {
+	case FillHollow:
+		return "\u25A1"
+	case FillNothing:
+		return "\u2581"
+	case FillLine:
+		return "\u2013"
+	}
+	return "\u25A0"
+}
+
 // Colours of a report. Red is for exposed and ochre for not checked or late,
 // and for nothing else.
 const (

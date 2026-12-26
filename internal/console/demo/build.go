@@ -56,6 +56,7 @@ func (w *World) build() {
 			w.addClosed(s)
 		}
 		w.addExceptions()
+		w.addCustom()
 		w.addScans()
 		w.addSchedules()
 		w.addReports()

@@ -222,10 +222,18 @@ func columnWidth(name string) int {
 		return 56
 	case strings.HasSuffix(name, "_at"), strings.HasSuffix(name, "as_of"), strings.Contains(name, "seen"), strings.Contains(name, "due"), strings.Contains(name, "until"), strings.Contains(name, "scan"), strings.Contains(name, "date"):
 		return 21
-	case strings.HasPrefix(name, "machine"), strings.Contains(name, "address"), strings.Contains(name, "version"), strings.Contains(name, "package"), strings.Contains(name, "detection"), name == "what", name == "os", name == "verdict":
+	case strings.HasPrefix(name, "machine"), strings.HasSuffix(name, "_id"), strings.Contains(name, "address"), strings.Contains(name, "version"), strings.Contains(name, "package"), strings.Contains(name, "detection"), name == "what", name == "os", name == "verdict":
 		return 28
 	}
 	return min(max(len(name)+4, 12), 40)
+}
+
+// sheetColumn is the name of a column by its number from 1: "A", "Z", "AA".
+func sheetColumn(n int) (name string) {
+	for ; n > 0; n = (n - 1) / 26 {
+		name = string(rune('A'+(n-1)%26)) + name
+	}
+	return name
 }
 
 // excelDay is a time as Excel stores it: days since the last day of 1899, in
@@ -236,7 +244,11 @@ func excelDay(t time.Time) float64 {
 }
 
 func (s *sheet) end() error {
-	s.w.WriteString("</sheetData></worksheet>")
+	s.w.WriteString("</sheetData>")
+	if s.rows > 1 {
+		fmt.Fprintf(s.w, `<autoFilter ref="A1:%s%d"/>`, sheetColumn(len(s.columns)), s.rows)
+	}
+	s.w.WriteString("</worksheet>")
 	return s.w.Flush()
 }
 

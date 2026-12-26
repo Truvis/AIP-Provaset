@@ -168,6 +168,7 @@ func (b *builder) aging() Section {
 		most = max(most, a.All)
 	}
 	t := &Table{Cols: []Col{{Head: "Open for", Share: .3}, {Head: "Open findings", Share: 1}, {Head: "All", Right: true, Fit: true}, {Head: "Exposed", Right: true, Fit: true}}}
+	t.Data = &Data{Unit: "Open findings", Series: []Series{{Name: "Exposed", Fill: FillExposed}, {Name: "Other verdicts", Fill: FillOther}}}
 	for i, a := range ages {
 		name := num(a.From) + " to " + num(a.To)
 		switch {
@@ -176,6 +177,7 @@ func (b *builder) aging() Section {
 		case i == 0:
 			name += " days"
 		}
+		t.Data.add(name, a.Exposed, a.All-a.Exposed)
 		t.Rows = append(t.Rows, Row{Cells: []Cell{words(name), {Bar: exposedBar(a.Pair, most)}, number(a.All), number(a.Exposed)}})
 	}
 	return Section{Note: "Counted from the day a scan first saw the finding, or saw it again after it had been closed.", Blocks: []Block{Key{Items: []KeyItem{{FillExposed, "Exposed"}, {FillOther, "Other verdicts"}}}, t}}
@@ -191,7 +193,7 @@ func (b *builder) paused() Section {
 	if len(list) == 0 {
 		return Section{Empty: true, Blocks: []Block{say("None. No finding has an accepted risk or is called a false alarm.")}}
 	}
-	s := Section{Note: "Under an exception the clock stands still. They are in no number above."}
+	s := Section{Note: "Under an exception the clock stands still. They count neither as late nor as in time."}
 	t := &Table{Cols: []Col{{Head: "Machine", Share: 1}, {Head: "Finding", Share: 1}, {Head: "Why", Share: .6}, {Head: "Until", Fit: true}}}
 	n := b.take(len(list))
 	for _, f := range list[:n] {
@@ -364,7 +366,7 @@ func (b *builder) timeline() Section {
 	s := Section{Note: "One line is one exception."}
 	s.Blocks = []Block{Key{Items: []KeyItem{{FillInk, "In force now"}, {FillOther, "Ended"}, {FillHollow, "Allowed, not used"}}, Extra: "The darker line is " + b.local(b.doc.AsOf).Format("2 January")}, t}
 	if n := len(list) - most; n > 0 {
-		s.Blocks = append(s.Blocks, Para{Look: Small, Spans: text(quiet("And " + num(n) + " more, in " + ListFile(b.doc.Type) + "."))})
+		s.Blocks = append(s.Blocks, Para{Look: Small, Spans: text(quiet("And " + num(n) + " more, in " + b.file() + "."))})
 	}
 	return s
 }

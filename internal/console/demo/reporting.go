@@ -163,6 +163,9 @@ func (w *World) outline(d core.ReportDefinition, owner string, one bool) *core.R
 		"not_checked_short": many(out.Machines-out.Checked, "machine"), "summary_table": many(out.Open-out.LeftOut, "finding"), "machines": many(out.Machines, "machine"), "findings": many(out.Open-out.LeftOut, "finding"),
 		"plan_summary": fmt.Sprintf("%s close %d of %s", many(out.Updates, "update"), out.Closes, many(out.Open, "open finding")), "updates": many(out.Updates, "update"), "config_changes": many(settings, "setting"), "no_fix": many(none, "finding"),
 		"check_again": "Check again after the update", "machines_summary": many(out.Machines, "machine"), "in_force": many(accepted, "accepted risk"), "closed_list": many(changed, "finding"), "files": "10 files"}
+	if d.Type == core.ReportCustom {
+		return w.customOutline(d, out, holds)
+	}
 	names := d.Sections
 	catalogue := core.ReportSections(d.Type)
 	if len(names) == 0 {

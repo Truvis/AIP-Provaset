@@ -638,7 +638,7 @@ func TestWorkbook(t *testing.T) {
 	for i := range 3 {
 		sheet := parts[fmt.Sprintf("xl/worksheets/sheet%d.xml", i+1)]
 		rows := strings.Count(sheet, "<row>")
-		if rows > 4 || !strings.HasSuffix(sheet, "</sheetData></worksheet>") || !strings.Contains(sheet, "a &amp; b [U+0001]") {
+		if rows > 4 || !strings.HasSuffix(sheet, fmt.Sprintf(`</sheetData><autoFilter ref="A1:B%d"/></worksheet>`, rows)) || !strings.Contains(sheet, "a &amp; b [U+0001]") {
 			t.Errorf("sheet %d: %s", i+1, sheet)
 		}
 		total += rows - 1

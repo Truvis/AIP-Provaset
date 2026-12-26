@@ -63,6 +63,13 @@ func Main(d *frozen.Document) (List, bool) {
 		l = pick(d, "Exceptions", len(d.Accepted.Exceptions), exceptionRow)
 	case core.ReportCoverage:
 		l = pick(d, "Machines", d.Machines.InScope, coverageRow)
+	case core.ReportCustom:
+		for i := range d.Items {
+			if l, ok := customList(d, i, "List"); ok {
+				return l, true
+			}
+		}
+		return l, false
 	default:
 		return l, false
 	}
@@ -119,14 +126,25 @@ func write(t core.TableWriter, l List) error {
 
 // XLSX writes a workbook: what the report is about, its list, and the numbers
 // that belong to it.
-func XLSX(w io.Writer, d *frozen.Document, about [][2]string) (int, error) {
+//
+// A custom report has one sheet for each part with a list. titles are the names
+// of its parts.
+func XLSX(w io.Writer, d *frozen.Document, about [][2]string, titles []string) (int, error) {
 	l, ok := Main(d)
 	if !ok {
 		return 0, core.Invalidf("format", "This kind of report has no list.")
 	}
 	b := core.NewWorkbook(w)
 	facts := List{Name: "About this report", Columns: []string{"what", "value"}, Len: len(about), Row: func(i int) []any { return []any{about[i][0], about[i][1]} }}
-	for _, x := range append([]List{facts, l}, more(d)...) {
+	sheets := append([]List{facts, l}, more(d)...)
+	rows := l.Len
+	if d.Type == core.ReportCustom {
+		sheets, rows = append([]List{facts}, customLists(d, titles)...), 0
+		for _, x := range sheets[1:] {
+			rows += x.Len
+		}
+	}
+	for _, x := range sheets {
 		t, err := b.Sheet(x.Name, x.Columns)
 		if err != nil {
 			return 0, err
@@ -135,7 +153,7 @@ func XLSX(w io.Writer, d *frozen.Document, about [][2]string) (int, error) {
 			return 0, err
 		}
 	}
-	return l.Len, b.Close()
+	return rows, b.Close()
 }
 
 // more are the further sheets of a workbook.

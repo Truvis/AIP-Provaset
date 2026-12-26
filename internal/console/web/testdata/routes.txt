@@ -231,6 +231,24 @@ GET    /api/v1/content                               viewer
 GET    /api/v1/content/versions                      viewer
 POST   /api/v1/content/pull                          operator
 GET    /api/v1/discoveries/{id}                      operator live
+POST   /reports/basket                               operator
+GET    /reports/logos/{id}                           operator
+POST   /reports/templates/{id}/copy                  operator
+GET    /api/v1/report-catalogue                      viewer
+POST   /api/v1/reports/preview                       operator
+GET    /api/v1/report-basket                         operator
+POST   /api/v1/report-basket                         operator
+DELETE /api/v1/report-basket                         operator
+POST   /api/v1/report-logos                          operator body=1671168
+POST   /api/v1/report-templates                      operator
+GET    /api/v1/report-templates/{id}                 operator
+PATCH  /api/v1/report-templates/{id}                 operator
+DELETE /api/v1/report-templates/{id}                 operator
+POST   /api/v1/report-templates/{id}/copy            operator
+POST   /api/v1/report-plans                          operator
+GET    /api/v1/report-plans/{id}                     operator
+PATCH  /api/v1/report-plans/{id}                     operator
+DELETE /api/v1/report-plans/{id}                     operator
 GET    /api/v1/start                                 viewer
 GET    /api/v1/board                                 viewer
 GET    /api/v1/findings/groups                       viewer
@@ -324,3 +342,6 @@ GET    /own-reports/import                           operator
 POST   /own-reports/import                           operator body=5242880
 POST   /own-reports/{id}                             operator
 POST   /own-reports/{id}/delete                      operator
+GET    /reports/builder                              operator
+POST   /reports/builder                              operator body=3145728
+GET    /reports/basket                               operator

@@ -98,7 +98,7 @@ func readReportFilter(q url.Values, now time.Time) (core.ReportFilter, error) {
 		case "q":
 			f.Query = v
 		case "type":
-			if f.Type = core.ReportType(v); !slices.Contains(core.ReportTypes(), f.Type) {
+			if f.Type = core.ReportType(v); !slices.Contains(core.AllReportTypes(), f.Type) {
 				problems.Addf("type", "There is no type of report %q.", core.Visible(v, 40))
 			}
 		case "covers":
@@ -323,7 +323,7 @@ func (s *Server) reportFilters(ctx context.Context, r *Request, page *reportsPag
 	reports := s.opts.Services.Reports
 	form := NewForm(q)
 	types := []Option{{Value: "", Text: "Any"}}
-	for _, t := range core.ReportTypes() {
+	for _, t := range core.AllReportTypes() {
 		types = append(types, Option{Value: string(t), Text: core.ReportTypeLabel(t)})
 	}
 	// Whoever has asked for one of the last reports can be chosen.
@@ -752,7 +752,7 @@ func (s *Server) fillReport(r *Request, page *reportPage) error {
 		}
 		page.Files = append(page.Files, row)
 	}
-	for _, format := range sortedFormats(core.ReportFormats(d.Type)) {
+	for _, format := range sortedFormats(core.ReportFormatsOf(d)) {
 		if !slices.Contains(have, format) {
 			name, _, _ := formatText(format)
 			page.More = append(page.More, Segment{Text: name, Href: to + string(format)})
@@ -853,7 +853,8 @@ func (s *Server) earlierReports(r *Request, page *reportPage) error {
 }
 
 func sameScope(a, b core.ReportDefinition) bool {
-	return slices.Equal(a.Scope.Machines, b.Scope.Machines) && slices.Equal(a.Scope.Tags, b.Scope.Tags) && slices.Equal(a.Scope.Owners, b.Scope.Owners) && a.PerOwner == b.PerOwner && slices.Equal(a.Verdicts, b.Verdicts) && slices.Equal(a.Priorities, b.Priorities) && a.KEVOnly == b.KEVOnly
+	return slices.Equal(a.Scope.Machines, b.Scope.Machines) && slices.Equal(a.Scope.Tags, b.Scope.Tags) && slices.Equal(a.Scope.Owners, b.Scope.Owners) && a.PerOwner == b.PerOwner && slices.Equal(a.Verdicts, b.Verdicts) && slices.Equal(a.Priorities, b.Priorities) && a.KEVOnly == b.KEVOnly &&
+		slices.Equal(a.Picks.Findings, b.Picks.Findings) && slices.Equal(a.Picks.Machines, b.Picks.Machines) && slices.Equal(a.Picks.Detections, b.Picks.Detections) && slices.Equal(a.Picks.Updates, b.Picks.Updates)
 }
 
 // reportFile hands a file out, for the page and for the API. It is always a

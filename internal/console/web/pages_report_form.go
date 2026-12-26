@@ -83,12 +83,19 @@ func (s *Server) reportNew(w http.ResponseWriter, r *Request) error {
 			def = t.Definition
 			def.TemplateID = t.ID
 		}
+		if def.Type == core.ReportCustom {
+			SeeOther(w, r, builderPath("plan", x.ID))
+			return nil
+		}
 	case q.Get("template") != "":
 		t, err := reports.Template(ctx, p, q.Get("template"))
 		if err != nil {
 			return err
 		}
-		def = t.Definition
+		if def = t.Definition; def.Type == core.ReportCustom {
+			SeeOther(w, r, builderPath("template", t.ID))
+			return nil
+		}
 		def.TemplateID = t.ID
 	case q.Get("report") != "":
 		x, err := reports.Get(ctx, p, q.Get("report"))
@@ -96,6 +103,10 @@ func (s *Server) reportNew(w http.ResponseWriter, r *Request) error {
 			return err
 		}
 		def = x.Definition
+		if def.Type == core.ReportCustom {
+			SeeOther(w, r, builderPath("report", x.ID))
+			return nil
+		}
 	default:
 		t := core.ReportType(cmp.Or(q.Get("type"), string(core.ReportExecutive)))
 		if !slices.Contains(core.ReportTypes(), t) {

@@ -122,8 +122,8 @@ All **new**. Sections 12.3 to 12.7 of `docs/CONSOLE_API.md` have the data.
 | --- | --- | --- | --- |
 | `reports.html`, `reports-none.html` | `/reports` | `reports.html` | Grows: Word, slides and Markdown, the basket |
 | `report-new.html`, `report-new-error.html` | `/reports/new` | `report-new.html` | Grows: threat brief, handling label, Word, PowerPoint, Markdown, three starting points for the builder |
-| `builder*.html` | `/reports/builder` | none | **New**. Its handler, types and examples are on the branch `report-word` (section 12.5 of its `CONSOLE_API.md`). The buttons `up`, `down`, `remove` and `add` send the form, so it works without a script |
-| `basket.html`, `basket-none.html` | `/reports/basket` | none | **New**, same branch |
+| `builder*.html` | `/reports/builder` | none | **New**. `docs/CONSOLE_API.md` section 12.12 has its form and its rules. The buttons `up`, `down`, `remove` and `add` send the form, so it works without a script |
+| `basket.html`, `basket-none.html` | `/reports/basket` | none | **New**, same section. `POST /reports/basket` is built and takes the selection of the lists |
 | `report.html`, `report-making.html`, `report-failed.html`, `report-evidence.html` | `/reports/{id}` | `report.html` | Grows: what the report says, stands above its files |
 | `plans.html`, `plans-none.html`, `plan.html` | `/reports/plans` | `report-plans.html`, `report-plan.html` | Stays |
 | `templates.html`, `template.html` | `/reports/templates` | `report-templates.html`, `report-template.html` | Stays. A template of the builder opens the builder |

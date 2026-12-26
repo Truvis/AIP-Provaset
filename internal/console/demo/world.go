@@ -87,6 +87,8 @@ type World struct {
 	brands       []core.Brand
 	logos        map[string][]byte // by brand
 	plans        []core.ReportPlan
+	baskets      map[string][]core.BasketItem // by the id of a user
+	pictures     map[string][]byte            // logos of single reports
 	reporting    core.ReportSettings
 	users        []*user
 	sessions     map[string]*session

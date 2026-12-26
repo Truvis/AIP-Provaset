@@ -187,5 +187,8 @@ func (s *Server) comingRoutes() []Route {
 		{Method: post, Pattern: "/own-reports/import", Access: operator, MaxBody: ImportMaxBody},
 		{Method: post, Pattern: "/own-reports/{id}", Access: operator},
 		{Method: post, Pattern: "/own-reports/{id}/delete", Access: operator},
+		{Method: get, Pattern: "/reports/builder", Access: operator},
+		{Method: post, Pattern: "/reports/builder", Access: operator, MaxBody: BuilderMaxBody},
+		{Method: get, Pattern: "/reports/basket", Access: operator},
 	}
 }

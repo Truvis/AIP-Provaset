@@ -14,3 +14,5 @@ The files for PDF are made by `make.py`. It takes fixed weights out of the varia
 The files for HTML are the ones of the console (`design/fonts`). The part with Latin Extended goes into a report only when the report needs it. For other scripts an HTML report uses the fonts of the reader's system.
 
 A letter that no font has is printed as its code, for example `[U+0E40]`. Thai, Devanagari and other scripts that need rules for the order and form of their letters are such a case.
+
+A Word document gets the regular and the semibold face of both families. `fonts.Office` writes the semibold one again with the names and marks of a bold face, because a word processor finds it by them. The letters do not change.

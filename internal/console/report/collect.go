@@ -73,6 +73,7 @@ type collector struct {
 	fixed    map[string][]string // with sums, the versions of each update
 	history  *history
 	attempts map[string][]attempt // by machine id, the oldest first
+	picks    *picks               // of a custom report, nil without any
 }
 
 // info is what the report keeps of a finding in memory.
@@ -162,7 +163,7 @@ func newCollector(ctx context.Context, r core.Reader, in input, now time.Time) (
 			Accent: in.brand.Accent, HideProduct: in.brand.HideProduct, LogoType: in.brand.LogoType, Logo: in.logo},
 		Made:        frozen.Made{Trigger: in.report.Trigger, Plan: in.plan, By: in.report.RequestedBy.Public()},
 		Scope:       frozen.Scope{Tags: c.def.Scope.Tags, Owners: c.def.Scope.Owners, Verdicts: c.def.Verdicts, Priorities: c.def.Priorities, KEVOnly: c.def.KEVOnly},
-		MachineList: []frozen.Machine{},
+		MachineList: []frozen.Machine{}, CoverNote: c.def.CoverNote, Items: c.def.Items,
 	}
 	if c.doc.Handling == "" {
 		c.doc.Handling = DefaultHandling
@@ -172,6 +173,9 @@ func newCollector(ctx context.Context, r core.Reader, in input, now time.Time) (
 
 func (c *collector) collect() (doc *frozen.Document, err error) {
 	if err := c.period(); err != nil {
+		return nil, err
+	}
+	if err := c.readPicks(); err != nil {
 		return nil, err
 	}
 	if err := c.readMachines(); err != nil {
@@ -218,6 +222,8 @@ func (c *collector) collect() (doc *frozen.Document, err error) {
 		err = c.accepted()
 	case core.ReportCoverage:
 		err = c.coverage()
+	case core.ReportCustom:
+		err = c.custom()
 	}
 	return c.doc, err
 }
@@ -230,7 +236,7 @@ func sectionsOf(d core.ReportDefinition) []string {
 	if len(d.Sections) > 0 {
 		return d.Sections
 	}
-	var out []string
+	out := []string{}
 	for _, s := range core.ReportSections(d.Type) {
 		out = append(out, s.Name)
 	}
@@ -238,7 +244,9 @@ func sectionsOf(d core.ReportDefinition) []string {
 }
 
 // has reports whether the report shows a section.
-func (c *collector) has(section string) bool { return slices.Contains(c.doc.Sections, section) }
+func (c *collector) has(section string) bool {
+	return slices.Contains(c.doc.Sections, section) || slices.ContainsFunc(c.def.Items, func(x core.ReportItem) bool { return strings.HasSuffix(x.Section, "."+section) })
+}
 
 // each reads a list page by page.
 func each[T any](ctx context.Context, list func(core.Page) (core.List[T], error), visit func(T) error) error {
@@ -275,6 +283,9 @@ func (c *collector) period() error {
 	p := c.report.Definition.Period
 	if p.Kind == core.PeriodNone {
 		p = core.DefaultPeriod(c.def.Type)
+		if c.def.Type == core.ReportCustom && !c.def.NeedsPeriod() {
+			return nil // every part is about now
+		}
 	}
 	from, to, err := periodBounds(p, c.now, c.report.From, c.loc)
 	switch {
@@ -357,7 +368,7 @@ func (c *collector) readMachines() error {
 		return each(c.ctx, func(p core.Page) (core.List[core.Machine], error) {
 			return c.r.Machines(c.ctx, f, core.SortMachineName, core.Ascending, p)
 		}, func(m core.Machine) error {
-			if keep(m) {
+			if keep(m) && c.pickedMachine(m) {
 				c.index[m.ID] = len(c.machines)
 				c.machines = append(c.machines, m)
 			}
@@ -461,7 +472,7 @@ func (c *collector) add(f *core.Finding) *info {
 
 func (c *collector) infoOf(f *core.Finding) *info {
 	at, ok := c.index[f.Machine.ID]
-	if !ok || c.report.Owner != "" && !strings.EqualFold(f.Owner, c.report.Owner) {
+	if !ok || c.report.Owner != "" && !strings.EqualFold(f.Owner, c.report.Owner) || !c.picks.has(f) {
 		return nil
 	}
 	x := &info{id: f.ID, detection: f.DetectionID, title: f.Title, machine: at, owner: f.Owner, pkg: f.Package, fix: f.Fix, fixed: f.FixedVersion, firstSeen: f.FirstSeenAt, openedAt: f.OpenedAt,
@@ -472,6 +483,9 @@ func (c *collector) infoOf(f *core.Finding) *info {
 }
 
 func (c *collector) readFindings() error {
+	if c.picks != nil {
+		return c.readPicked()
+	}
 	if !c.summed {
 		// This count is quick, and reading 200,000 findings in vain is not.
 		all, err := c.r.TotalFindings(c.ctx, c.openFilter(), 1<<30)
@@ -622,6 +636,9 @@ func (n *counter) add(x *info) {
 	if !c.passes(s) {
 		if !s.accepted {
 			f.LeftOut += w
+			if s.verdict == model.VerdictExposed {
+				f.LeftOutExposed += w
+			}
 		}
 		return
 	}

@@ -231,7 +231,7 @@ func (s *Server) apiRoutes() []Route {
 		{Method: patch, Pattern: "/api/v1/reports/{id}", Access: operator, Handler: s.answer(s.apiKeepReport), Doc: Doc{Summary: "Keep a report beyond its time, or let it go", Body: ReportBody{}, Answer: core.Report{}}},
 		{Method: remove, Pattern: "/api/v1/reports/{id}", Access: operator, Handler: s.answer(s.apiDeleteReport), Doc: Doc{Summary: "Delete a report", Status: 204}},
 		{Method: get, Pattern: "/api/v1/reports/{id}/files/{format}", Access: viewer, Handler: s.reportFile,
-			Doc: Doc{Summary: "A file of a report: html, pdf, csv, xlsx, json or zip. One that is not there yet is made from the frozen data", File: "application/octet-stream"}},
+			Doc: Doc{Summary: "A file of a report: html, pdf, docx, pptx, csv, xlsx, md, json or zip. One that is not there yet is made from the frozen data", File: "application/octet-stream"}},
 		{Method: get, Pattern: "/api/v1/report-templates", Access: operator, Handler: s.answer(s.apiReportTemplates), Doc: Doc{Summary: "List report templates", Query: pageParameters, Answer: core.List[core.ReportTemplate]{}}},
 		{Method: get, Pattern: "/api/v1/report-plans", Access: operator, Handler: s.answer(s.apiReportPlans), Doc: Doc{Summary: "List planned reports", Query: pageParameters, Answer: core.List[core.ReportPlan]{}}},
 		{Method: post, Pattern: "/api/v1/report-plans/{id}/run", Access: operator, Handler: s.answer(s.apiRunPlan), Doc: Doc{Summary: "Make a planned report now", Answer: ReportsMade{}, Status: 201}},
