@@ -98,6 +98,26 @@ func newWorld(rnd *rand.Rand, f *File, edition string) *world {
 	for n := range 3 {
 		w.add(f.months[len(f.months)-1].update+3*n+2, len(f.months)-1)
 	}
+	for i := range w.hots { // Microsoft's days never go back with a higher number
+		if i > 0 && w.hots[i].base == w.hots[i-1].base {
+			w.hots[i].month = max(w.hots[i].month, w.hots[i-1].month)
+		}
+	}
+	w.f.history.hotpatches = map[int]int{}
+	for _, x := range w.fulls {
+		w.f.history.full = append(w.f.history.full, x.number)
+	}
+	s.more.hotpatch = map[rows.ID]int{}
+	for _, h := range w.hots {
+		w.f.history.hotpatches[h.number] = w.fulls[h.base].number
+		for id, r := range w.repairs {
+			if !r.lcuOnly && r.month <= h.month && r.month > w.fulls[h.base].month {
+				if n, ok := s.more.hotpatch[id]; !ok || h.number < n {
+					s.more.hotpatch[id] = h.number
+				}
+			}
+		}
+	}
 	return w
 }
 
@@ -292,7 +312,13 @@ func live(t *testing.T, w *world, seen map[string]int) {
 		seen["not affected"] += len(r.NotAffected)
 		for id, x := range w.repairs {
 			bound := w.f.months[x.month].update
-			a, clean := w.f.decide(m, bound), slices.Contains(r.NotAffected, id)
+			a, clean := w.f.settle(m, w.f.lines["windows-x64"], id, bound, facts), slices.Contains(r.NotAffected, id)
+			if w.f.decide(m, bound) == unknown {
+				seen["open before"]++
+				if a == unknown {
+					seen["open now"]++
+				}
+			}
 			there, runs := w.has(x, p.disk, p.diskHot), w.has(x, p.run, p.runHot)
 			wrong := ""
 			switch {
@@ -337,7 +363,7 @@ func TestMachinesThatLiveForAWhile(t *testing.T) {
 			live(t, newWorld(rnd, f, edition), seen)
 		}
 	}
-	if len(seen) != 2 || seen["not affected"] < 200_000 {
+	if seen["not affected"] < 200_000 {
 		t.Errorf("the machines did not see enough: %v", seen)
 	}
 	t.Log(seen)

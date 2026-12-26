@@ -90,14 +90,14 @@ That branch asks witnesses on the machine: the kernel that was started, `LCUVer`
 | Update not started, or failed late | Sees it | Cannot see it |
 | Number newer than the data | Works | Not placed |
 
-So the witnesses speak first. Only where they leave a flaw open, and none of them contradicts the registry, the list decides. `tools/started-build-and-microsofts-list.patch` does that in `decide.go`, some 30 lines. This branch changes no file that the other one changes, and both merge without a conflict. The patch was tried on a merge of both:
+So the witnesses speak first. Only where they leave a flaw open, and none of them contradicts the registry, the list decides (`settle` in `internal/windows/decide.go`). Both parts were joined on 2026-12-26:
 
 - All tests of the package pass, also with the real rows. One test had to learn the real number of the newest update.
 - The simulated machines of that branch (`history_test.go`) live through installations, late failures, removals and lost logs with the list switched on. No answer was wrong, and open answers fell by 24 to 66 percent on releases with hotpatches.
 - The simulation found one mistake in the first version of the rule: a preview that failed late can leave its number on a machine that runs a newer hotpatch. Such a flaw is now unknown.
 - On an updated Server 2025 it no longer matters whether the started build is known: 23 open answers in each case. Before: 1,393 without it, and 753 when the kernel is a little older.
 
-**The patch is needed before a release is added to `Proven`.** Without it `Decide` does not know the 83 flaws of `step`. `TestAFlawThatNeedsAStepIsNeverNotAffected` fails when somebody forgets it.
+**No release may be added to `Proven` without this.** `TestAFlawThatNeedsAStepIsNeverNotAffected` fails when `Decide` forgets the 83 flaws of `step`.
 
 ## 5. Products beyond Windows
 

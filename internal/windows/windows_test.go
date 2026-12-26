@@ -341,16 +341,20 @@ func openAnswers(t *testing.T, f *File, edition string) {
 			t.Errorf("%s: %d affected, %d not affected, a restart is missing: %v", f.Path(), len(r.Affected), len(r.NotAffected), r.RestartDue)
 		}
 		for _, o := range r.Unknown {
-			if o.Why != whyNoBuild && needsStep[o.ID.String()] == "" {
+			if o.Why != whyNoBuild && needsStep[o.ID.String()] == "" && !strings.Contains(o.Why, "by Microsoft's words") && !strings.Contains(o.Why, "a package of its own") {
 				between++
 			}
 		}
 		return len(r.Unknown), between
 	}
-	monthly, _ := open(last, last)
-	before, _ := open(last+3, 0)
-	after, between := open(last+3, last)
-	older, _ := open(last+3, last-2)
+	newest := last + 3
+	if n := len(f.history.full); n > 0 {
+		newest = f.history.full[n-1] // Microsoft's list has the real one, and the rows know what it repairs
+	}
+	monthly, _ := open(newest, newest)
+	before, _ := open(newest, 0)
+	after, between := open(newest, last)
+	older, _ := open(newest, last-2)
 	if between != 0 || after != monthly || before < after {
 		t.Errorf("%s: %d answers are open, %d of them because of the build. With the monthly update alone: %d", f.Path(), after, between, monthly)
 	}

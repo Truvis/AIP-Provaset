@@ -94,6 +94,24 @@ func (f *File) decide(m machine, bound int) answer {
 	return unknown
 }
 
+// settle asks Microsoft's list where the rule by months and by the started kernel
+// has no answer, and only when no witness contradicts the registry.
+func (f *File) settle(m machine, s *statement, id rows.ID, bound int, facts *model.Facts) answer {
+	a := f.decide(m, bound)
+	if a == unknown && m.sure == m.host && !m.notStarted {
+		var kbs []string
+		if facts.WinUpdate != nil {
+			for _, kb := range facts.WinUpdate.KB {
+				kbs = append(kbs, strings.TrimPrefix(kb.ID, "KB"))
+			}
+		}
+		if exact, ok := f.exactly(s, id, bound, m.host, mayHotpatch(facts.OS), kbs); ok {
+			return exact
+		}
+	}
+	return a
+}
+
 // from returns the place of the first monthly update that is not below n, and
 // whether it is n.
 func (f *File) from(n int) (int, bool) {
@@ -196,8 +214,11 @@ func Decide(f *File, facts *model.Facts, rules Rules) *Result {
 	for update, ids := range s.fixed {
 		bound := Build{Line: f.line, Update: update}
 		for _, id := range ids {
-			a := f.decide(m, update)
+			a := f.settle(m, s, id, update, facts)
 			step := needsStep[id.String()]
+			if step == "" && s.more.step[id] {
+				step = "the update alone does not end it, by Microsoft's words: a setting or a second update is needed, and Provaset does not look at that yet"
+			}
 			switch {
 			case a == affected:
 				r.Affected = append(r.Affected, Hit{id, bound, f.month(update)})
@@ -213,7 +234,11 @@ func Decide(f *File, facts *model.Facts, rules Rules) *Result {
 		}
 	}
 	for _, id := range s.open {
-		r.Unknown = append(r.Unknown, Open{id, "", whyNoBuild})
+		why := whyNoBuild
+		if kbs := s.more.packages[id]; kbs != nil {
+			why = "KB" + strings.Join(kbs, " or KB") + " repairs it, a package of its own: no build of Windows shows whether it is there"
+		}
+		r.Unknown = append(r.Unknown, Open{id, "", why})
 	}
 	slices.SortFunc(r.Affected, func(a, b Hit) int { return cmp.Compare(a.ID, b.ID) })
 	slices.SortFunc(r.Unknown, func(a, b Open) int { return cmp.Compare(a.ID, b.ID) })

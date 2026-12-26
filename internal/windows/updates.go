@@ -22,9 +22,9 @@ import (
 //     although the number of the hotpatch can be above that of the repair.
 //   - Any other number is not placed. It can be newer than the file.
 //
-// Decide does not ask exactly yet. The rule for the witnesses of a machine (its
-// started kernel, LCUVer, the store) is being changed on another branch, and the
-// document above says where the two meet.
+// Decide asks the witnesses of the machine first (weigh.go): they tell whether an
+// update really started. Only where they leave a flaw open, and none of them
+// contradicts the registry, this list decides (settle).
 
 // history is the list of the updates of a release.
 type history struct {
