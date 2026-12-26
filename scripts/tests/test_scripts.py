@@ -82,6 +82,18 @@ esac
 [ "$1" != run ] || case " $* " in
     *" show_report.py "* | *"/show_report.py "*) cat >/dev/null; echo "(the report in plain words)"; exit 0 ;;
     *"/show_batch.py "*) cat >/dev/null; cat "$FAKE/batch"; exit "$(cat "$FAKE/batch-code")" ;;
+    *" provaforge.cli release "*)
+        [ -e "$FAKE/signs" ] || exit 0
+        target=/content; dir=$(mounted "$*")
+        echo "index of $(ls "$dir/detections")" >"$dir/index.json"; echo signature >"$dir/index.json.sig"; exit 0 ;;
+    *" provaforge.cli catalogue "*)
+        target=/content; dir=$(mounted "$*"); target=/catalogue; out=$(mounted "$*")
+        case $(cat "$FAKE/catalogue") in
+            good) cat "$dir/index.json" "$dir/taxonomy.yaml" >"$out/catalogue.json"; echo signature >"$out/catalogue.json.sig" ;;
+            unsigned) echo list >"$out/catalogue.json" ;;
+            *) echo "a reason of the catalogue" >&2; exit 2 ;;
+        esac
+        exit 0 ;;
     *" provaforge.cli bundle "*)
         target=/new; new=$(mounted "$*")/bundles
         mkdir -p "$new"; echo report >"$new/report.md"; echo '{}' >"$new/manifest.json"
@@ -354,6 +366,35 @@ class Content(ScriptTest):
         for option in ("--network none", "target=/signing-key.json,readonly", "--require-provaset", "--cap-drop ALL"):
             self.assertIn(option, signing[0])
         self.assertEqual(list((self.box.data / "content").glob("index.json*")), [])
+
+    def test_the_catalogue_belongs_to_the_list(self) -> None:
+        self.box.installed()
+        content = self.box.data / "content"
+        (self.box.fake / "signs").touch()
+        (self.box.fake / "catalogue").write_text("good")
+        result = self.box.run("update-content.sh")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        # Made from the list that was signed just now, with the words of the project, and next to it.
+        self.assertEqual((content / "catalogue.json").read_text(), (content / "index.json").read_text() + (REPO / "content/taxonomy.yaml").read_text())
+        self.assertEqual((content / "catalogue.json.sig").read_text(), "signature\n")
+        self.assertNotIn("NOTE", result.stdout)
+        steps = [i for i, c in enumerate(self.box.calls()) if "provaforge.cli release" in c or "provaforge.cli catalogue" in c]
+        call = self.box.calls()[steps[1]]
+        for option in ("--network none", "target=/content,readonly", "target=/signing-key.json,readonly", "--index /content", "--cap-drop ALL"):
+            self.assertIn(option, call)
+        self.assertNotIn("--unsigned", call)
+
+        # Without one the content is used all the same, and the one of the list before is gone.
+        for state in ("broken", "unsigned"):
+            (content / "catalogue.json").write_text("of the list before")
+            (content / "catalogue.json.sig").write_text("of the list before")
+            (self.box.fake / "catalogue").write_text(state)
+            result = self.box.run("update-content.sh")
+            self.assertEqual(result.returncode, 0, result.stdout)
+            self.assertIn("The catalogue could not be made", result.stdout)
+            self.assertEqual("a reason of the catalogue" in result.stdout, state == "broken")
+            self.assertEqual(list(content.glob("catalogue.json*")), [])
+            self.assertTrue((content / "index.json").is_file())
 
 
 class Collect(ScriptTest):
