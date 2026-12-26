@@ -180,7 +180,7 @@ One reader for the CVE List makes the rows of Windows and of devices, one for OS
 | `junos`, `junos-evo` | `23.4R2-S8.13`, `15.1X49-D100` | Branch, `R`, `S`, build | With several ends in one entry a service release repairs its own `R` only |
 | `netscaler` | `14.1-73.64` | Branch first | FIPS and NDcPP builds have a second line |
 | `bigip` | `17.5.1.11` plus hotfix list | Branch of two numbers | 296 open ends: only an engineering hotfix fixes it, and the version does not show it |
-| `vsphere` | `8.0.3-24674464` | Build inside a release | The records say `8.0 U3b`. Up to 6.7 the machine tells no update: 6.7 U3 is `6.7.0` |
+| `vsphere` | `8.0.3-24674464` | Build inside a release | The records say `8.0 U3b`. Up to 6.7 the machine tells no update: 6.7 U3 is `6.7.0`. A `6.7.3` put together from the name is no version, because it would sort above every repair |
 | `eos` | `4.32.2F`, `4.30.9M` | Four numbers over all trains | |
 | `gaia` | `R81.20 Take 99` | Release, take | The take is the repair, the release stays |
 | `sonicos` | `7.0.1-5035`, `6.5.4.14-109n`, `6.5.4.4-44v-21-1452` | Per generation and per kind of machine | Hardware and virtual machines have numbers of their own |

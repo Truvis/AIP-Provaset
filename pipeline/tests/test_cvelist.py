@@ -378,6 +378,7 @@ def test_vcenter_names_updates_and_the_machine_tells_builds(monkeypatch: pytest.
     # Sentences of 2021 and 2022. The build is the one that the running server tells, and 6.7 U3 calls itself 6.7.0.
     item = vsphere(builds, "vcenter", "VMware vCenter Server and VMware Cloud Foundation", [{"version": "VMware vCenter Server (7.x before 7.0 U1c and 6.7 before 6.7 U3l) and VMware Cloud Foundation (4.x before 4.2)"}], None)
     assert said(item, "vsphere", "7.0.1-17327585", "7.0.1-17327586", "7.0.2-17958471", "6.7.0-17137231", "6.7.0-17137232", "6.7.0-17137327", "6.5.0-1000000") == "annannu"
+    assert said(item, "vsphere", "6.7.3-1000000", "6.7.3-99999999") == "uu", "a machine with 6.7 Update 3 says 6.7.0"
     item = vsphere(builds, "vcenter", "vCenter", [{"version": "9.0.x.x", "lessThan": "9.0.2.0300"}, {"version": "8.0", "lessThan": "8.0 U3b"}])
     assert said(item, "vsphere", "8.0.3-24262321", "8.0.3-24262322", "9.0.2-25148086") == "anu", "no build is known for 9.0.2.0300"
     assert vsphere(vmware.Builds(), "vcenter", "vCenter", [{"version": "8.0", "lessThan": "8.0 U3b"}]) == {"package": "vcenter", "undetermined": ["2099-0001"]}

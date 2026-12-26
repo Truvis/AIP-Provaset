@@ -59,9 +59,13 @@ def _netscaler(text: str) -> Key | None:
 
 
 def _vsphere(text: str) -> Key | None:
-    """8.0.3-24674464: the first two numbers are the release. An update has builds of its own: a repaired 8.0.2 can have a lower build than an open 8.0.3."""
+    """8.0.3-24674464: the first two numbers are the release. An update has builds of its own: a repaired 8.0.2 can have a lower build than an open 8.0.3.
+
+    Up to 6.7 a machine and the rows both say 6.7.0, whatever the update is. A 6.7.3 is a name that somebody put
+    together from "6.7 Update 3". It would sort above every repair of 6.7.0, so it is no version.
+    """
     match = re.fullmatch(r"([0-9]{1,2})\.([0-9]{1,2})\.([0-9]{1,2})-([0-9]{5,10})", text, re.ASCII)
-    if not match:
+    if not match or (int(match.group(1)) < 7 and int(match.group(3))):
         return None
     return (int(match.group(1)), int(match.group(2))), (int(match.group(3)), int(match.group(4)))
 
