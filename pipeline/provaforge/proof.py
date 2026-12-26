@@ -331,7 +331,7 @@ def prove(scanner: Path, content: Path, found: dict[str, list[Statement]]) -> di
     releases: dict[str, Release] = {}
     programs: dict[str, bytes] = {}
     for entry in index.get("bundles") or []:
-        if entry["path"] in wanted and entry["distro"].startswith("windows-"):
+        if entry["path"] in wanted and entry["distro"] in ("windows-server", "windows-client"):
             releases[entry["path"]] = _updates(files.raw_of(Path(content), entry))
         elif entry["path"] in wanted and any(s.ecosystem == "program" and s.file == entry["path"] for statements in found.values() for s in statements):
             programs[entry["path"]] = files.raw_of(Path(content), entry)

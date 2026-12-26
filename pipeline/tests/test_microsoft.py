@@ -344,6 +344,11 @@ def test_office_2016_and_defender() -> None:
     new = flaws(ms.flaw("2099-0501", ms.update(["Microsoft Excel 2016 (32-bit edition)"], "5002900", "16.0.5500.1000")))
     excel = products.office_2016([*old, *new])[0]
     assert judge(excel, "16.0.4300.1000") == {"2018-0802": "unknown", "2099-0501": "affected"} and judge(excel, "16.0.5500.1000")["2018-0802"] == "repaired"
+    # A document names a build of the Office that updates itself. No program from an installer gets there, so every machine would be affected.
+    wrong = flaws(ms.flaw("2025-24078", ms.update(["Microsoft Excel 2016 (64-bit edition)"], "5002700", "16.0.18526.20080")), month="2025-03")
+    later = flaws(ms.flaw("2099-0502", ms.update(["Microsoft Excel 2016 (64-bit edition)"], "5002950", "16.0.5510.1000")), month="2099-02")
+    excel = products.office_2016([*new, *wrong, *later])[0]
+    assert judge(excel, "16.0.5510.1000")["2025-24078"] == "repaired" and judge(excel, "16.0.4300.1000")["2025-24078"] == "unknown"
     text = "Last version of the Microsoft Malware Protection Engine affected by this vulnerability Version 1.1.17600.5 First version of the Microsoft Malware Protection Engine with this vulnerability addressed Version 1.1.17700.4 See"
     engine = products.by_version(flaws(ms.flaw("2021-1647", affected=["Microsoft Malware Protection Engine"], answers=(text,))), Notes())[0]
     assert judge(engine, "1.1.17600.5") == {"2021-1647": "affected"} and judge(engine, "1.1.17700.4") == {"2021-1647": "repaired"}
