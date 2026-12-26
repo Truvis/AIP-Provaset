@@ -248,6 +248,11 @@ func TestProgramsBesideThePackagesOfAHost(t *testing.T) {
 		{"files of a package", []model.Part{{Kind: model.PartProgram, Name: "confluence", Version: "8.5.1", Package: "confluence", Found: "manifest"}}, nil, "3 exposed", 1, 0, ""},
 		{"a version that could not be read", []model.Part{{Kind: model.PartProgram, Name: "confluence", Why: "the file is empty", Place: "/opt/a", Found: "version-file"}}, nil, "3 exposed", 1, 0, "the version of confluence in /opt/a is not known: the file is empty"},
 		{"a directory that the account may not enter", nil, []model.UnknownFact{{Path: model.UnknownParts(model.PartProgram, "confluence"), Reason: "/opt/a: permission denied"}}, "3 exposed", 1, 0, "nobody could look for confluence: /opt/a: permission denied"},
+		// The second installation is not known, and the report says so whatever it knows about the first one.
+		{"an old one, and a directory that the account may not enter", []model.Part{part("8.5.1", "/opt/a")}, []model.UnknownFact{{Path: model.UnknownParts(model.PartProgram, "confluence"), Reason: "/opt/b: permission denied"}},
+			"1 exposed, 2 exposed, 3 exposed", 0, 1, "nobody could look for confluence: /opt/b: permission denied"},
+		{"a repaired one, and a directory that the account may not enter", []model.Part{part("8.5.2", "/opt/a")}, []model.UnknownFact{{Path: model.UnknownParts(model.PartProgram, "confluence"), Reason: "/opt/b: permission denied"}},
+			"3 exposed", 1, 0, "confluence in /opt/a: by its version it has the repairs of 2 CVEs. They are not called \"not affected\": /opt/b: permission denied"},
 	} {
 		found(t, model.PartProgram, c.parts, c.unknown...)
 		rep := run(t, set(), &lab{hosts: map[string]*fakeHost{"ssh://scan@host": host()}}, []string{"ssh://scan@host"})
@@ -268,6 +273,47 @@ func TestProgramsBesideThePackagesOfAHost(t *testing.T) {
 		}
 		if (c.says != "") != (len(tr.RowData.NotChecked) > 0) {
 			t.Errorf("%s: %+v", c.name, tr.RowData.NotChecked)
+		}
+	}
+}
+
+// Two files made from the CVE List can name one program, and each of them leaves out the
+// flaws that the program has on the other system.
+func TestAProgramOfTwoSystems(t *testing.T) {
+	chrome := func(ids string) string {
+		return `{"package":"google-chrome","name":"Google Chrome","ranges":[{"introduced":"0","fixed":"134.0.6998.177","ids":[` + ids + `]}],"repaired":[{"from":"134.0.6998.177","ids":[` + ids + `]}]}` + "\n"
+	}
+	files := []string{
+		makerFile("programs", "program", "dotted", "", chrome(`"2099-0001","2099-0002"`)),
+		makerFile("windows-programs", "program", "dotted", "", chrome(`"2099-0001","2099-0003"`)),
+		makerFile("maker-x", "program", "dotted", "", `{"package":"google-chrome","ranges":[{"introduced":"0","fixed":"135.0.0.0","ids":["2099-0004"]}]}`+"\n"),
+	}
+	part := model.Part{Kind: model.PartProgram, Name: "google-chrome", Version: "134.0.6998.100", Place: "the package google-chrome-stable", Found: "metadata"}
+	found(t, model.PartProgram, []model.Part{part})
+	set := contentSet(t)
+	set.Rows = both(t, map[string][]string{"debian 12": {`{"package":"demo","fixed":{"0.5-1":["2099-0009"]}}`}}, files...)
+	tr := run(t, set, &lab{hosts: map[string]*fakeHost{"ssh://scan@host": hostWith(debian12, [3]string{"demo", "1.0-1", ""})}}, []string{"ssh://scan@host"}).Targets[0]
+	if got := answersOf(tr); got != "1 exposed, 2 exposed, 4 exposed" || !slices.Contains(tr.RowData.Files, "rows/programs-all.jsonl.gz") || slices.Contains(tr.RowData.Files, "rows/windows-programs-all.jsonl.gz") {
+		t.Errorf("on Linux: %s, %v", got, tr.RowData.Files)
+	}
+	for _, c := range []struct {
+		kind model.PartKind
+		want []string
+	}{{model.PartProgram, []string{"programs", "maker-x"}}, {model.PartWindowsProgram, []string{"windows-programs", "maker-x"}}} {
+		var got []string
+		for _, m := range set.Rows.About(c.kind, "google-chrome") {
+			got = append(got, m.Entry.Distro)
+		}
+		slices.Sort(got)
+		slices.Sort(c.want)
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s: %v", c.kind, got)
+		}
+	}
+	// Rows about the other system alone are no reason to look for programs.
+	for kind, want := range map[model.PartKind]bool{model.PartProgram: false, model.PartWindowsProgram: true} {
+		if got := makerFiles(t, nil, files[1]).HasParts(kind); got != want {
+			t.Errorf("%s: %v", kind, got)
 		}
 	}
 }

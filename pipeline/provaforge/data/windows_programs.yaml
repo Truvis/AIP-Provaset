@@ -207,6 +207,14 @@
 - id: plex-media-server
   name: Plex Media Server
   products: ["plex media server (windows)", "plex media server"]
+  flaws:
+    # The records call the program "Media Server" of Plex and name no system, so they hold on Windows and on Linux
+    # (programs/table.yaml has them for Linux).
+    2026-96651: {ranges: [["0", "1.43.3.10861"]], repaired: [["1.43.3.10861"]], source: "https://raw.githubusercontent.com/cisagov/CSAF/develop/csaf_files/IT/white/2026/va-26-266-01.json"}
+    2026-96652: {ranges: [["0", "1.43.3.10861"]], repaired: [["1.43.3.10861"]], source: "https://raw.githubusercontent.com/cisagov/CSAF/develop/csaf_files/IT/white/2026/va-26-266-01.json"}
+    2026-96654: {ranges: [["0", "1.43.3.10861"]], repaired: [["1.43.3.10861"]], source: "https://raw.githubusercontent.com/cisagov/CSAF/develop/csaf_files/IT/white/2026/va-26-266-01.json"}
+    2026-96655: {ranges: [["0", "1.43.3.10861"]], repaired: [["1.43.3.10861"]], source: "https://raw.githubusercontent.com/cisagov/CSAF/develop/csaf_files/IT/white/2026/va-26-266-01.json"}
+    2026-96656: {ranges: [["0", "1.43.3.10861"]], repaired: [["1.43.3.10861"]], source: "https://raw.githubusercontent.com/cisagov/CSAF/develop/csaf_files/IT/white/2026/va-26-266-01.json"}
 
 - id: prtg
   name: PRTG Network Monitor

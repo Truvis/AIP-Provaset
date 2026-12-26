@@ -88,9 +88,24 @@ type others struct {
 
 func partKey(kind model.PartKind, name string) string {
 	if !kind.Library() {
-		return name // a program is the same one on Windows and on Linux
+		return name // a program of its maker is the same one on Windows and on Linux
 	}
 	return string(kind) + "/" + name
+}
+
+// onlyOn returns the kind of the programs that a file speaks about, "" when it speaks about
+// both kinds. Two files are made from the CVE List: "programs" leaves out the flaws that a
+// program has on other systems than Linux, and "windows-programs" those that it does not
+// have on Windows. Both can name one program, Chrome for example, and what one of them says
+// is wrong on the machines of the other.
+func onlyOn(distro string) model.PartKind {
+	switch distro {
+	case string(model.PartProgram) + "s":
+		return model.PartProgram
+	case string(model.PartWindowsProgram) + "s":
+		return model.PartWindowsProgram
+	}
+	return ""
 }
 
 func (o *others) put(l *Loaded, back takenBack) {
@@ -161,13 +176,18 @@ func (d *Data) IsParts(distro string) bool {
 	})
 }
 
-// About returns the files that speak about a program or a library. Several can: a list of
-// its maker, and rows from the CVE List.
-func (d *Data) About(kind model.PartKind, name string) []*Maker {
+// About returns the files that speak about a program or a library on the system of its
+// kind. Several can: a list of its maker, and rows from the CVE List.
+func (d *Data) About(kind model.PartKind, name string) (files []*Maker) {
 	if d == nil {
 		return nil
 	}
-	return d.others.parts[partKey(kind, name)]
+	for _, m := range d.others.parts[partKey(kind, name)] {
+		if only := onlyOn(m.file.Distro); only == "" || only == kind {
+			files = append(files, m)
+		}
+	}
+	return files
 }
 
 // HasParts reports whether there are rows about any program or library of a kind, or a day
@@ -185,7 +205,8 @@ func (d *Data) HasParts(kind model.PartKind) bool {
 			return false
 		}
 		m := l.File.other.makers
-		return m.Ecosystem == model.EcosystemLib && kind.Library() && m.Distro == string(kind) || m.Ecosystem == model.EcosystemProgram && !kind.Library()
+		only := onlyOn(m.Distro)
+		return m.Ecosystem == model.EcosystemLib && kind.Library() && m.Distro == string(kind) || m.Ecosystem == model.EcosystemProgram && !kind.Library() && (only == "" || only == kind)
 	})
 }
 

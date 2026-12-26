@@ -274,11 +274,10 @@ func (j *judged) parts(facts *model.Facts) {
 			unsure[ref.Key] = u.Reason
 		}
 	}
-	unproven := map[string]int{} // programs of Windows whose place nobody has seen on a real machine
+	heldFor := map[string]string{} // what the report has said already about a program that was found
+	unproven := map[string]int{}   // programs of Windows whose place nobody has seen on a real machine
 	var silent []string          // programs whose rows name no flaw without a repair
-	found := map[string]bool{}
 	for _, p := range facts.Parts {
-		found[p.Name] = true
 		if p.Package != "" {
 			continue // the rows of the distribution decide about its files
 		}
@@ -334,6 +333,7 @@ func (j *judged) parts(facts *model.Facts) {
 			why := fmt.Sprintf("by its version it has the repairs of %d CVEs. They are not called \"not affected\": %s", held, hold)
 			j.say("%s: %s", title, why)
 			j.notPart(p.Name, p.Name, title+": "+why)
+			heldFor[p.Name] = hold
 		default:
 			unproven[p.Name] += held
 			j.notPart(p.Name, p.Name, title+": nobody has tried on a real machine yet whether the version stands where Provaset reads it")
@@ -372,8 +372,9 @@ func (j *judged) parts(facts *model.Facts) {
 		}
 	}
 	for _, reason := range reasons {
-		// A program that was found has a line of its own above when it matters.
-		missing := slices.DeleteFunc(names[reason], func(what string) bool { return unsure[what] != "" && found[what] })
+		// A program that was found can have this reason in a line of its own above. Nothing else is left out: what could
+		// not be looked at can be a second installation, and the flaws of the first one say nothing about it.
+		missing := slices.DeleteFunc(names[reason], func(what string) bool { return heldFor[what] == reason })
 		if len(missing) > 0 {
 			j.say("nobody could look for %s: %s", strings.Join(missing, ", "), reason)
 		}
