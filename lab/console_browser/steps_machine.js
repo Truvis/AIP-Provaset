@@ -136,36 +136,64 @@ const steps = {
     await p.click("main tbody th.n a >> nth=0"); await p.view("scan-first");
   },
 
+  /* The one who got the task installs the update and says so. The console
+     believes no one: a scan looks, and ends the finding and the task. */
   async fix({ lab, person, state, ok }) {
-    const p = await signedIn(person, state, "m.okafor");
-    const m = await lab.machine("web-01", 11);
+    const p = await signedIn(person, state, "j.hale"), t = await signedIn(person, state, "t.nakamura");
+    const m = await lab.machine("web-01", 11), command = (tab) => tab.locator("main .cmd").first();
     await p.go("/findings/" + state.finding);
-    const shown = await p.copied(p.tab.locator("main .cmd").first());
+    const shown = await p.copied(command(p.tab));
     await p.go("/fixes");
     await p.click("main tbody th.n a:has-text('openssh')");
     await p.shot("fix", { full: true });
-    const command = await p.copied(p.tab.locator("main .cmd").first());
-    ok(/^sudo apt-get update && sudo apt-get install --only-upgrade .*openssh-server/.test(command), "the page shows the update", command);
-    ok(shown === command, "the finding shows the same", [shown, command]);
-    const said = await lab.type(m, command.replace("apt-get install", "apt-get install -y"));
+    const update = await p.copied(command(p.tab));
+    await t.go("/tasks/" + state.task);
+    const typed = await t.copied(command(t.tab));
+    ok(/^sudo apt-get update && sudo apt-get install --only-upgrade .*openssh-server/.test(typed), "the page shows the update", typed);
+    ok(shown === typed && update === typed, "finding, update and task show the same", [shown, update, typed]);
+    const said = await lab.type(m, typed.replace("apt-get install", "apt-get install -y"));
     state.installed = await lab.type(m, "dpkg-query -W -f '${Version}' openssh-server");
     ok(state.installed !== "1:9.2p1-2+deb12u2", "the machine has the update", [state.installed, said.slice(-600)]);
     await lab.up(m);
-    // Check again.
+
+    await t.press("I installed it");
+    await t.view("task-waiting");
+    ok(/Waiting for a check/.test(await t.text()) && /0 of 1 machine proven/.test(await t.text()), "what somebody says proves nothing", (await t.text()).slice(0, 700));
     await p.go("/findings/" + state.finding);
-    await p.press("Check again");
+    ok(/^Exposed$/m.test(await p.text("#verdict")), "the finding is open as before", await p.text("#verdict"));
+    await p.view("finding-reported");
+    await p.go("/tasks"); await p.view("board-waiting");
+    ok(/Waiting for a check\s+1/.test(await p.text()), "the board has it in the third column", (await p.text()).slice(0, 700));
+    await p.go("/?view=work"); await p.view("start-work-waiting");
+
+    // The operator starts the scan from the task, and looks at the finding meanwhile.
+    await p.go("/tasks/" + state.task);
+    await p.click("main button[formaction$='/check'], main form[action$='/check'] button");
+    await p.view("task-checking");
+    await p.go("/findings/" + state.finding);
     await p.view("finding-checking");
     await p.tab.evaluate(() => { window.stays = true; });
     await until("the end of the check", 240, async () => !(await p.tab.locator("main [data-poll]").count()));
     ok(await p.tab.evaluate(() => window.stays === true), "the page follows the check on its own");
+    ok(await p.tab.locator("main .stay").innerText().then((x) => !/^Exposed/.test(x)), "the bar of the page does so too", await p.tab.locator("main .stay").innerText());
     await p.view("finding-after-check");
     await p.go("/findings/" + state.finding);
     const text = await p.text();
-    ok(/Resolved|Closed/.test(text) && text.includes("1:9.2p1-2+deb12u2") && text.includes(state.installed), "the finding is closed, with before and after", text.slice(0, 1500));
+    ok(/Repaired|Resolved|Closed/.test(text) && text.includes("1:9.2p1-2+deb12u2") && text.includes(state.installed), "the finding is closed, with before and after", text.slice(0, 1500));
     await p.shot("finding-resolved", { full: true });
+
+    await p.go("/tasks/" + state.task);
+    await p.shot("task-done", { full: true });
+    const done = await p.text();
+    ok(/1 of 1 machine proven/.test(done) && /Done/.test(done), "the scan has set the task to Done", done.slice(0, 900));
+    ok(/scan/i.test(await p.text("#talk")), "its history says that a scan did", await p.text("#talk"));
+    await p.go("/tasks"); await p.view("board-done");
+    ok(/Done in 14 days\s+1/.test(await p.text()), "the board has it in the last column", (await p.text()).slice(0, 900));
+    await t.go("/for-me"); await t.view("for-me-done");
+    ok(/openssh/.test(await t.text()), "the one who did it hears of it", (await t.text()).slice(0, 600));
     await p.go("/findings/closed"); await p.view("closed");
-    ok((await p.text()).includes(CVE), "it stands in the list of closed findings", (await p.text()).slice(0, 500));
-    await p.go("/"); await p.view("overview-after-fix");
+    ok((await p.text()).includes(CVE), "the finding stands in the list of the closed ones", (await p.text()).slice(0, 500));
+    for (const view of ["management", "programme", "security"]) { await p.go("/?view=" + view); await p.view("start-after-fix-" + view); }
   },
 };
 
