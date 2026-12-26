@@ -62,9 +62,20 @@ func namesSecret(name string) bool {
 func redactNginxArgs(name string, args []string) []string {
 	out := make([]string, len(args))
 	for i, a := range args {
-		out[i] = redactURLPassword(a)
+		// Also in the query of an address and in the words for a database: the facts of
+		// a machine can be read on a page, and they can leave in a support bundle.
+		out[i] = scrubPairs(redactURLPassword(a))
 	}
 	switch {
+	case name == "if" && len(out) >= 3 && namesSecret(out[0]):
+		// "if ($http_x_api_key != x)" compares with the secret itself.
+		for i := 2; i < len(out); i++ {
+			out[i] = Redacted
+		}
+	case name == "perl_set" && len(out) >= 2:
+		for i := 1; i < len(out); i++ {
+			out[i] = Redacted // a program, with whatever stands in it
+		}
 	case nginxSecretDirectives[name]:
 		for i := range out {
 			out[i] = Redacted

@@ -168,6 +168,14 @@ func TestRedactNginxArgs(t *testing.T) {
 		{"server_tokens", []string{"off"}, []string{"off"}},
 		{"ssl_certificate_key", []string{"/etc/ssl/private/server.key"}, []string{"/etc/ssl/private/server.key"}},
 		{"return", []string{}, []string{}},
+		{"return", []string{"301", "https://x.example/?api_key=abc&a=b"}, []string{"301", "https://x.example/?api_key=" + Redacted + "&a=b"}},
+		{"rewrite", []string{"^", "/x?token=abc", "last"}, []string{"^", "/x?token=" + Redacted, "last"}},
+		{"fastcgi_param", []string{"DB_DSN", "mysql:host=x;password=abc"}, []string{"DB_DSN", "mysql:host=x;password=" + Redacted}},
+		{"if", []string{"($http_x_api_key", "!=", "abc)"}, []string{"($http_x_api_key", "!=", Redacted}},
+		{"if", []string{"($arg_token", "=", "abc)"}, []string{"($arg_token", "=", Redacted}},
+		{"if", []string{"($request_method", "=", "POST)"}, []string{"($request_method", "=", "POST)"}},
+		{"perl_set", []string{"$x", `sub { return "abc"; }`}, []string{"$x", Redacted}},
+		{"proxy_cache_path", []string{"/var/cache", "keys_zone=one:10m", "max_size=1g"}, []string{"/var/cache", "keys_zone=one:10m", "max_size=1g"}},
 	}
 	for _, c := range cases {
 		if got := redactNginxArgs(c.name, c.args); !reflect.DeepEqual(got, c.want) {
