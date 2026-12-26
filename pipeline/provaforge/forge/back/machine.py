@@ -15,7 +15,7 @@ from ...util import PipelineError
 from ...versions import VersionError, below, compare
 from .. import library
 from . import material
-from .material import ECOSYSTEM, Material, MaterialError, Settings
+from .material import ECOSYSTEM, MaterialError, Settings
 
 VIEWS = ("live_root", "live_user", "offline")
 FAMILY = {"dpkg": "debian", "rpm": "rhel", "apk": "alpine"}

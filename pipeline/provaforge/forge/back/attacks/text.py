@@ -136,7 +136,8 @@ def includes(kit: Kit) -> Iterator[Case]:
     if kit.program == "nginx":
         spellings.append(("backslash", folder + "/\\.r*.conf"))
     for step, path in spellings:
-        target = f"{folder}/{'.rules.conf' if '/\\.r' in path else name}"
+        hidden = "/\\.r" in path
+        target = f"{folder}/{'.rules.conf' if hidden else name}"
         files = put_file(target, body) + (f"mv {target} {folder}/forge-real.txt; ln -s forge-real.txt {folder}/link.conf\n" if step == "link" else "")
         line = kit.include.replace("%F", path)
         text = base.replace("http {\n", f"http {{\n  {line}\n", 1) if kit.program == "nginx" else (line + "\n" + base if kit.first_wins else base + line + "\n")
