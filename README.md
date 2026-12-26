@@ -286,6 +286,7 @@ Makefile              build, test, lint, release and lab targets
 | `docs/DEMO.md` | Both loops, start to end, with real output |
 | `docs/LIMITS.md` | What this does not do, and the open licence questions |
 | `docs/API.md` | The Go API between packages |
-| `docs/REVIEW.md` | Findings of the first review, with the decision and the commit for each |
+| `docs/REVIEW.md` | Findings of the reviews and attacks, with what was done about each |
+| `docs/CHANGELOG.md` | What changes for you after an update |
 | `docs/THIRD_PARTY.md` | Third-party code and licences |
 | `examples/README.md` | Configuration reference and the Docker examples |
