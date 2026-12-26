@@ -4,7 +4,7 @@
 {{define "account-code-on"}}<p>With it you also type a code of 6 digits from an app on your phone. Any app that reads a QR code of this kind works. It takes about a minute.</p><div class="p-f"><form class="act" action="/account/totp" method="post"><button class="btn main s" type="submit">{{template "i-lock"}}Set it up</button></form></div>{{end}}
 
 {{define "content"}}{{with .Data}}
-{{- if eq .Must "password"}}<div><h1>Choose your own password</h1><p class="q">You signed in as <b>{{.User.Name}}</b> with a one-time password. It works no more. Nothing else opens before you have chosen a new one.</p></div>{{template "flash" $.Flash}}{{template "refused" .Form}}{{template "account-password" .}}<div class="foot">{{template "leave-gate"}}</div>
+{{- if eq .Must "password"}}<div><h1>Choose your own password</h1><p class="q">You signed in as <b>{{.User.Name}}</b> with a one-time password. It ends when you have chosen a new one, and nothing else opens before that.</p></div>{{template "flash" $.Flash}}{{template "refused" .Form}}{{template "account-password" .}}<div class="foot">{{template "leave-gate"}}</div>
 {{- else if eq .Must "totp"}}<div><h1>Set up the one-time code</h1><p class="q">You are signed in as <b>{{.User.Name}}</b>. This console requires a one-time code for your role.</p></div>{{template "flash" $.Flash}}{{template "account-code-on"}}<div class="foot">{{template "leave-gate"}}</div>
 {{- else}}{{template "flash" $.Flash}}{{template "refused" .Form}}
 <header class="ph"><div><h1>Your account</h1><p class="sub">Signed in as {{.User.Name}} with the role {{$.Role}}.</p></div></header>
