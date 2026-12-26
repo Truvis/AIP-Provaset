@@ -1,4 +1,4 @@
-"""Rows about Exchange, SQL Server, SharePoint, Office and .NET.
+"""Rows about Exchange, SQL Server, SharePoint, Office, .NET, Defender and Visual Studio.
 
 Microsoft repairs several branches of a product side by side: each cumulative
 update of Exchange, the two lines of SQL Server, each version of Microsoft 365
@@ -533,6 +533,47 @@ def office_2016(flaws: Iterable[Flaw]) -> list[Product]:
         for said in product.said.values():
             if said.fixed:
                 said.named.clear()
+        out.append(product)
+    return out
+
+
+_DEFENDER = {
+    "defender-engine": ("Malware Protection Engine of Defender", re.compile(r"microsoft malware protection engine", re.IGNORECASE), (1, 1, 0, 0)),
+    "defender-platform": ("Antimalware Platform of Defender", re.compile(r"(?:(?:microsoft|windows) defender antimalware|microsoft malware protection) platform", re.IGNORECASE), (4, 18, 0, 0)),
+}
+_FIRST = re.compile(r"First version of the ([A-Za-z ]+?) with this vulnerability addressed\W+(?:Version )?([0-9]+(?:\.[0-9]+){3})")
+_STUDIO = re.compile(r"Microsoft Visual Studio 20[0-9]{2} version ([0-9]{2}\.[0-9]{1,2})(?: .*)?")
+
+
+def by_version(flaws: Iterable[Flaw], notes: Notes) -> list[Product]:
+    """The two parts of Defender, and Visual Studio with a branch for each minor version. The documents have the version of every repair."""
+    said: dict[str, dict[str, dict[str, Version]]] = defaultdict(lambda: defaultdict(dict))  # product -> CVE -> branch -> version
+    for flaw in flaws:
+        for update in flaw.updates:
+            number = version(re.sub(r"^Version ", "", update.build))
+            for name in update.products:
+                studio = _STUDIO.fullmatch(name)
+                key = "visual-studio" if studio else next((k for k, (_, form, _) in _DEFENDER.items() if form.fullmatch(name)), "")
+                if not key:
+                    continue
+                branch = studio.group(1) if studio else "all"
+                if number is None or studio and written(number[:2]) != branch:
+                    notes.add("no version of the product", f"CVE-{flaw.id}: {update.build} for {name}")
+                    continue
+                known = said[key][flaw.id]
+                known[branch] = max(known.get(branch, ()), number)
+        for text in flaw.answers:
+            for name, number_ in _FIRST.findall(text):
+                key = next((k for k, (_, form, _) in _DEFENDER.items() if form.fullmatch(name)), "")
+                if key:
+                    known = said[key][flaw.id]
+                    known["all"] = max(known.get("all", ()), version(number_) or ())
+    out = []
+    for key, found in sorted(said.items()):
+        name = _DEFENDER[key][0] if key in _DEFENDER else "Visual Studio"
+        starts = {branch: _DEFENDER[key][2] if key in _DEFENDER else (*map(int, branch.split(".")), 0) for known in found.values() for branch in known}
+        product = Product(key, name, [Branch(b, name if b == "all" else f"{name} {b}", [Release(start, "")]) for b, start in starts.items()], (), alone=True)
+        product.said = {cve: Said(fixed=dict(known)) for cve, known in found.items() if known}
         out.append(product)
     return out
 

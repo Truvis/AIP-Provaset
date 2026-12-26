@@ -84,12 +84,8 @@ class Downloads:
         sleep: Callable[[float], None] = time.sleep,
         pause_seconds: float = 0,
         clock: Callable[[], datetime] = utc_now,
-        accept: str = "*/*",
     ) -> None:
-        """pause_seconds is waited between two requests to one site. A caller with many small files on one site sets it.
-
-        accept is for a site that has one address for several forms of a file.
-        """
+        """pause_seconds is waited between two requests to one site. A caller with many small files on one site sets it."""
         self.directory = Path(directory)
         self._pause = pause_seconds
         self._last_host = ""
@@ -100,11 +96,15 @@ class Downloads:
         self._client = httpx.Client(
             timeout=HTTP_TIMEOUT_SECONDS, follow_redirects=False, transport=transport,
             # Without a coding, so that a transfer can be resumed at a byte.
-            headers={"User-Agent": USER_AGENT, "Accept": accept, "Accept-Encoding": "identity"},
+            headers={"User-Agent": USER_AGENT, "Accept": "*/*", "Accept-Encoding": "identity"},
         )
 
     def close(self) -> None:
         self._client.close()
+
+    @property
+    def offline(self) -> bool:
+        return self._offline
 
     def path(self, stored: Stored) -> Path:
         return self.directory / stored.file
@@ -130,11 +130,12 @@ class Downloads:
 
     # -- the network -------------------------------------------------------------------
 
-    def get(self, url: str, max_bytes: int, *, sha256: str | None = None, every: timedelta | None = None) -> Stored:
+    def get(self, url: str, max_bytes: int, *, sha256: str | None = None, every: timedelta | None = None, accept: str = "*/*") -> Stored:
         """The current file at url.
 
         sha256 is the digest the publisher states, when it states one. every is
         how long an answer of the server holds. Before that it is not asked again.
+        accept is for a site that has several forms of a file at one address.
         """
         url = normalise_url(url)
         known = self._stored(url)
@@ -147,7 +148,7 @@ class Downloads:
             self.directory.mkdir(parents=True, exist_ok=True)
             for attempt in range(1, ATTEMPTS + 1):
                 try:
-                    known = self._request(url, max_bytes, known)
+                    known = self._request(url, max_bytes, known, accept)
                     break
                 except FetchError as exc:
                     raise FeedError(str(exc)) from None
@@ -197,17 +198,17 @@ class Downloads:
             (self.directory / old).unlink()
         return gone
 
-    def _request(self, url: str, max_bytes: int, known: Stored | None) -> Stored:
+    def _request(self, url: str, max_bytes: int, known: Stored | None, accept: str) -> Stored:
         part = self.directory / f"{self.file_name(url)}.part"
         note = self.directory / f"{self.file_name(url)}.part.json"
-        headers: dict[str, str] = {}
+        headers = {} if accept == "*/*" else {"Accept": accept}
         have = 0
         try:
             begun = json.loads(note.read_text(encoding="utf-8"))
             validator = begun["etag"] if begun["etag"].startswith('"') else begun["last_modified"]
             if part.stat().st_size and validator:
                 have = part.stat().st_size
-                headers = {"Range": f"bytes={have}-", "If-Range": validator}
+                headers.update({"Range": f"bytes={have}-", "If-Range": validator})
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             pass
         if not have and known is not None:

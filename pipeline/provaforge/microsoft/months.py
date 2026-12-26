@@ -18,17 +18,21 @@ import html
 import json
 import re
 from dataclasses import dataclass, field
+from datetime import timedelta
 from pathlib import Path
-from typing import Any, Callable, Iterator
+from typing import Any, Iterator
 
 from ..bundles import files
+from ..bundles.download import Downloads
 from ..bundles.model import FeedError, Notes, short_id
 from ..util import info, parse_json, write_bytes_atomic
 
 INDEX_URL = "https://api.msrc.microsoft.com/cvrf/v3.0/updates"
 DOCUMENT_URL = "https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/"
 MAX_INDEX_BYTES, MAX_DOCUMENT_BYTES = 4 * 1024 * 1024, 256 * 1024 * 1024
+JSON = "application/json"  # without this header the site sends XML
 FORMAT = 1
+LEAST = 120  # fewer documents in the list mean that it has another structure
 _ID = re.compile(r"[A-Za-z0-9-]{4,20}", re.ASCII)
 _LINUX = re.compile(r"(azl[0-9]|cbl[0-9]|cm[0-9]|azure linux|cbl mariner|mariner)\b", re.IGNORECASE)
 _KB = re.compile(r"(?:KB)?([0-9]{6,7})", re.ASCII | re.IGNORECASE)
@@ -174,8 +178,8 @@ def listed(raw: bytes) -> dict[str, str]:
         found = {item["ID"]: item["CurrentReleaseDate"] for item in parse_json(raw)["value"] if "mariner" not in item["DocumentTitle"].lower() and _ID.fullmatch(item["ID"])}
     except (ValueError, KeyError, TypeError, AttributeError) as exc:
         raise FeedError(f"the list of Microsoft's monthly documents has another structure: {exc}") from None
-    if len(found) < 120:
-        raise FeedError(f"Microsoft lists only {len(found)} monthly documents, at least 120 are expected")
+    if len(found) < LEAST:
+        raise FeedError(f"Microsoft lists only {len(found)} monthly documents, at least {LEAST} are expected")
     return found
 
 
@@ -226,16 +230,21 @@ class Store:
         """When the newest change was made that this directory holds."""
         return max((h["changed"] for p in self.directory.glob("*.jsonl.gz") if (h := self.header(p.name.removesuffix(".jsonl.gz")))), default="")
 
-    def bring_up_to_date(self, get: Callable[[str, int], bytes], *, unusable: Notes, limit: int | None = None) -> list[str]:
+    def bring_up_to_date(self, downloads: Downloads, *, unusable: Notes, limit: int | None = None) -> list[str]:
         """Fetch what changed since the last time. Returns the documents that were read.
 
-        get(url, cap) returns the body. limit ends the run after so many documents, for work in parts.
+        limit ends the run after so many documents, for work in parts.
         """
-        wanted = listed(get(INDEX_URL, MAX_INDEX_BYTES))
+
+        index = downloads.get(INDEX_URL, MAX_INDEX_BYTES, every=timedelta(hours=20), accept=JSON)
+        wanted = listed(downloads.path(index).read_bytes())
         stale = [i for i, changed in sorted(wanted.items()) if (self.header(i) or {}).get("listed") != changed]
         done = []
         for identifier in stale[:limit]:
-            head, flaws = reduce(parse_json(get(DOCUMENT_URL + identifier, MAX_DOCUMENT_BYTES)), unusable)
+            stored = downloads.get(DOCUMENT_URL + identifier, MAX_DOCUMENT_BYTES, accept=JSON)
+            raw = downloads.path(stored).read_bytes()
+            downloads.forget(stored)  # one document at a time lies on the disk
+            head, flaws = reduce(parse_json(raw), unusable)
             if head["id"].lower() != identifier.lower():
                 raise FeedError(f"asked for {identifier}, and Microsoft sent {head['id']}")
             self.write({**head, "id": identifier, "listed": wanted[identifier]}, flaws)

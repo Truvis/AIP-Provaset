@@ -1324,14 +1324,7 @@ sources:
     update: Monthly, last commit 2026-12-18
     fetch:
       how: One archive of 70 MB, once a month, only the folder vhd-notes/AKSWindows is read
-      from:
-      - https://codeload.github.com/Azure/AKS/tar.gz/refs/heads/master
-    state: connected
-    used_by: [list windows-updates]
-    feeds: [aks-windows-vhd]
-    check:
-      address: https://codeload.github.com/Azure/AKS/tar.gz/refs/heads/master
-      form: gzip
+    state: open
 
   - id: azure-local-updates
     name: Azure Local security updates and release information
@@ -1356,15 +1349,7 @@ sources:
     update: Monthly, last 2026-12-16
     fetch:
       how: Three raw files a month
-      from:
-      - https://raw.githubusercontent.com/MicrosoftDocs/azure-stack-docs/HEAD/azure-local/security-update/security-update.md
-    state: connected
-    used_by: [list windows-updates]
-    feeds: [azure-local-updates]
-    check:
-      address: https://raw.githubusercontent.com/MicrosoftDocs/azure-stack-docs/HEAD/azure-local/security-update/security-update.md
-      form: text
-      has: [Security updates for Azure Local, OS build]
+    state: open
 
   - id: endoflife-date
     name: endoflife.date API v1
@@ -1416,20 +1401,12 @@ sources:
     duty: Name Microsoft, link the licence, say that we changed it
     brings: "Windows rows: \"install KB X\", .NET Framework updates. From \"build too old\" to the number of the update for\
       \ Server 2016, 2019 and 2022, back to 2020."
-    trap: "The service ends on 2027-03-31, and the page may stop then: save each edition. Some links in the page point to\
+    trap: "Was the first source of the list windows-updates and is not needed any more: the entries winhealth and msrc say the same at first hand. The service ends on 2027-03-31, and the page may stop then: save each edition. Some links in the page point to\
       \ a wrong number, so use the number in the table. No build numbers here, see the next two lists"
     update: Monthly, last 2026-12-23, out-of-band updates included
     fetch:
       how: One raw file a month, on the Friday after the second Tuesday
-      from:
-      - https://raw.githubusercontent.com/MicrosoftDocs/azure-docs/HEAD/articles/cloud-services-extended-support/cloud-services-guestos-microsoft-security-response-center-releases.md
-    state: connected
-    used_by: [list windows-updates]
-    feeds: [azure-guestos-kb]
-    check:
-      address: https://raw.githubusercontent.com/MicrosoftDocs/azure-docs/HEAD/articles/cloud-services-extended-support/cloud-services-guestos-microsoft-security-response-center-releases.md
-      form: text
-      has: ["# Azure Guest OS", Parent KB Article]
+    state: open
 
   - id: dotnet-core
     name: ".NET release metadata"
@@ -2155,7 +2132,7 @@ sources:
       - https://api.msrc.microsoft.com/cvrf/v3.0/updates
       - https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/*
     state: connected
-    used_by: [microsoft rows, list windows-updates]
+    used_by: [microsoft rows, list windows-updates, list microsoft-flaws]
     feeds: [msrc-cvrf]
     check:
       address: https://api.msrc.microsoft.com/cvrf/v3.0/updates
@@ -2182,7 +2159,7 @@ sources:
     state: open
 
   - id: m365
-    name: Security updates for Microsoft 365 Apps
+    name: Updates for Microsoft 365 Apps, Office LTSC and SharePoint
     publisher: Microsoft
     group: Fixed versions, builds, end of support
     address: https://learn.microsoft.com/en-us/officeupdates/microsoft365-apps-security-updates
@@ -2199,10 +2176,11 @@ sources:
       decides, not the channel
     update: monthly
     fetch:
-      how: Two pages, once a day at most, conditionally
+      how: Three pages, once a day at most, conditionally
       from:
       - https://learn.microsoft.com/en-us/officeupdates/microsoft365-apps-security-updates
       - https://learn.microsoft.com/en-us/officeupdates/update-history-microsoft365-apps-by-date
+      - https://learn.microsoft.com/en-us/officeupdates/sharepoint-updates
     state: connected
     used_by: [microsoft rows]
     feeds: [office-updates]
@@ -2241,6 +2219,36 @@ sources:
       address: https://learn.microsoft.com/en-us/windows/release-health/windows-server-release-info
       form: text
       has: [Windows Server hotpatch calendar, Baseline (Restart)]
+
+  - id: hotpatch-notes
+    name: Release notes for hotpatches
+    publisher: Microsoft
+    group: Fixed versions, builds, end of support
+    address: https://support.microsoft.com/en-us/servicing/os/hotpatch/windows-11/2026/release-notes-for-hotpatch-updates-on-windows-11-enterprise-version-26h2
+    format: HTML, the menu beside each article has the list
+    size: One page, 141 KB. 111 builds of hotpatches since 2021, 57 restart months, 17 packages beside them
+    licence:
+      name: own terms
+      address: https://learn.microsoft.com/en-us/legal/termsofuse
+      sentence: for your personal and non-commercial use
+      read_on: '2026-12-26'
+    duties: []
+    brings: The only full list of hotpatches, with those outside of the calendar, the months in which a machine installs the
+      full update, and the packages that a machine with hotpatches needs beside them, for example for PowerShell
+    trap: A package beside a hotpatch leaves the build alone, only its KB number shows it. 20348.1251 is a cumulative update
+      and a hotpatch. The address names a version of Windows and can move with the next one
+    update: with each hotpatch
+    fetch:
+      how: One page, once a day at most
+      from:
+      - https://support.microsoft.com/en-us/servicing/os/hotpatch/*
+    state: connected
+    used_by: [microsoft rows, list windows-updates]
+    feeds: [windows-hotpatch-notes]
+    check:
+      address: https://support.microsoft.com/en-us/servicing/os/hotpatch/windows-11/2026/release-notes-for-hotpatch-updates-on-windows-11-enterprise-version-26h2
+      form: html
+      has: [Baseline, Hotpatch KB]
 
   - id: ibm-lifecycle
     name: IBM product lifecycle
