@@ -25,6 +25,7 @@ const Greeting = "SSH-2.0-OpenSSH_for_Windows_9.5"
 
 // Machine is one machine.
 type Machine struct {
+	Address  string // where it listens, "" for a free port of 127.0.0.1
 	User     string
 	Key      ssh.PublicKey // the key that may log in
 	Greeting string        // "" for the one of Windows
@@ -73,7 +74,10 @@ func (m *Machine) Start(t interface {
 	if m.signer, err = ssh.NewSignerFromSigner(key); err != nil {
 		t.Fatal(err)
 	}
-	if m.l, err = net.Listen("tcp", "127.0.0.1:0"); err != nil {
+	if m.Address == "" {
+		m.Address = "127.0.0.1:0"
+	}
+	if m.l, err = net.Listen("tcp", m.Address); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { m.l.Close() })

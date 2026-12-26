@@ -16,6 +16,7 @@ func (s *Server) machineRoutes() []Route {
 		{Method: post, Pattern: "/machines/selection", Access: operator, Handler: s.machineSelection},    // says what a bulk action will do, changes nothing
 		{Method: get, Pattern: "/machines/selection", Access: operator, Handler: s.machineSelectAll},     // the same for all that match a filter
 		{Method: post, Pattern: "/machines/change", Access: operator, Handler: s.machineChange},
+		{Method: get, Pattern: scriptHref, Access: operator, Handler: s.windowsScript}, // sets up a Windows machine
 		{Method: get, Pattern: "/machines/{id}", Access: viewer, Handler: s.machineShow},
 		// The parts of a machine. Each has its own address, and /edit are the
 		// settings.

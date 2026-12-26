@@ -172,7 +172,7 @@ scripts/get-version-data.sh
 
 ## 6. Many machines at once
 
-**Machines, Import a list** takes a CSV file with the columns `name,address,port,user,credential,tags,owner`. Only `address` is needed. You see every line and its problems before anything is stored. Every machine needs the account and the key, too: **Settings, SSH keys**, your key, **Show the commands that put it on a machine**. They are the same for all machines. The host keys then wait under **Machines, Access, Host keys**. Paste what your machines print, and the console finds the pairs.
+**Machines, Import a list** takes a CSV file with the columns `name,address,port,user,credential,tags,owner,system`. Only `address` is needed. You see every line and its problems before anything is stored. Every machine needs the account and the key, too: **Settings, SSH keys**, your key, **Show the commands that put it on a machine**. They are the same for all machines. The host keys then wait under **Machines, Access, Host keys**. Paste what your machines print, and the console finds the pairs.
 
 **Discovery** searches a network for machines. It is off until you name the networks: `scripts/start-console.sh --find-in "192.168.1.0/24"`. A search tries port 22 and the ports that you choose. Port 2222 belongs to many SSH servers and to machine controls as well: choose it only for networks without them.
 

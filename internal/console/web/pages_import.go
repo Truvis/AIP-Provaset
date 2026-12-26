@@ -232,6 +232,6 @@ func (s *Server) importProblems(w http.ResponseWriter, r *Request, preview core.
 // importTemplate is an empty file with the columns.
 func (s *Server) importTemplate(w http.ResponseWriter, _ *Request) error {
 	out := &lazyFile{w: w, contentType: exportTypes[core.ExportCSV], name: "machines-import-template.csv"}
-	_, err := io.WriteString(out, "name,address,port,user,credential,tags,owner\r\n")
+	_, err := io.WriteString(out, strings.Join(core.ImportColumns(), ",")+"\r\n")
 	return ignoreWrite(err)
 }

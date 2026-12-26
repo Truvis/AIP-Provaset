@@ -8,6 +8,7 @@
 <tr><td class="name"><code>user</code></td><td data-l="Needed">No</td><td data-l="What">The account on the machine. Empty means provaset</td></tr>
 <tr><td class="name"><code>credential</code></td><td data-l="Needed">No</td><td data-l="What">The name of a stored SSH key. Empty means the one chosen above</td></tr>
 <tr><td class="name"><code>tags</code></td><td data-l="Needed">No</td><td data-l="What">Separated by semicolons</td></tr>
-<tr><td class="name"><code>owner</code></td><td data-l="Needed">No</td><td data-l="What">A team or a person</td></tr></tbody></table>{{template "cmd" .Example}}<p><a href="/machines/import/template" download>Download an empty file with these columns</a></p></div></section>
+<tr><td class="name"><code>owner</code></td><td data-l="Needed">No</td><td data-l="What">A team or a person</td></tr>
+<tr><td class="name"><code>system</code></td><td data-l="Needed">No</td><td data-l="What"><code>linux</code> or <code>windows</code>. Empty means linux</td></tr></tbody></table>{{template "cmd" .Example}}<p><a href="/machines/import/template" download>Download an empty file with these columns</a></p></div></section>
 <section class="sec"><header><h2>What happens next</h2></header><div class="sec-body"><div class="confirm"><ul><li>Every machine needs the account and the public key. The page of the <a href="/credentials">SSH key</a> has the commands, the same for all of them. You can run them before or after the import.</li><li>You see a preview. Lines with a problem say what is wrong.</li><li>Provaset fetches the host key of every new machine and does not log in.</li><li>You compare the keys and approve them, many at once if you have a list of fingerprints.</li></ul></div></div></section>
 {{end}}{{end}}

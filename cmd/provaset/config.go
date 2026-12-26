@@ -197,7 +197,7 @@ func parseConfig(data []byte) (*config, error) {
 			problem("targets[%d]: %s is listed twice", i, t)
 		}
 		seen[t] = true
-		if strings.HasPrefix(t, "ssh://") && c.SSH.KnownHostsFile == "" {
+		if scan.NeedsHostKey(t) && c.SSH.KnownHostsFile == "" {
 			problem("targets[%d]: an ssh:// target needs ssh.known_hosts_file", i)
 		}
 	}

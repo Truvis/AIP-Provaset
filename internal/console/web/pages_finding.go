@@ -208,7 +208,7 @@ func (s *Server) findingData(ctx context.Context, r *Request, id string, q findi
 // addressOf is the address of a machine without the account.
 func addressOf(m core.Machine) string {
 	t := m.Target
-	if rest, ok := strings.CutPrefix(t, "ssh://"); ok {
+	if rest, ok := core.CutSSH(t); ok {
 		if _, host, ok := strings.Cut(rest, "@"); ok {
 			rest = host
 		}

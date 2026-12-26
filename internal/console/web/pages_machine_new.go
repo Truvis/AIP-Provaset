@@ -16,6 +16,9 @@ import (
 // one stores the machine. From then on its address is
 // /machines/new?machine=ID, and what is stored says at which step it goes on,
 // so everybody can leave and come back at any point.
+// howWindows is the choice for a Windows machine. For the service it is an SSH machine too.
+const howWindows = "windows"
+
 const (
 	stepAddress  = "address"
 	stepKey      = "key"
@@ -47,7 +50,9 @@ func (*newMachinePage) Place() string { return "/machines" }
 
 type addressStep struct {
 	SSH, Web, Mount      Choice
+	Windows              Choice
 	Addr, Port, User     Field
+	WinAddr, WinPort     Field
 	URL                  Field
 	MountField           Field
 	Name, Owner, Tags    Field
@@ -150,11 +155,16 @@ func (s *Server) fillLike(r *Request, form *Form, id string) error {
 	if err != nil {
 		return err
 	}
-	form.Values = url.Values{"like": {id}, "how": {string(m.Kind)}, "mowner": {m.Owner}, "mtags": {strings.Join(m.Tags, ", ")}, "importance": {string(m.Importance)}, "internet": {string(m.Internet)}}
+	how := string(m.Kind)
+	if m.Windows() {
+		how = howWindows
+	}
+	form.Values = url.Values{"like": {id}, "how": {how}, "mowner": {m.Owner}, "mtags": {strings.Join(m.Tags, ", ")}, "importance": {string(m.Importance)}, "internet": {string(m.Internet)}}
 	if m.Kind == core.AccessSSH {
 		form.Values.Set("user", m.Account())
 		if i := strings.LastIndexByte(m.Address(), ':'); i > 0 && !strings.HasSuffix(m.Address(), "]") {
 			form.Values.Set("port", m.Address()[i+1:])
+			form.Values.Set("winport", m.Address()[i+1:])
 		}
 	}
 	return nil
@@ -177,18 +187,29 @@ func (s *Server) newMachineForm(w http.ResponseWriter, r *Request, status int, f
 	form.Name("mtags", "tags", "the tags")
 	form.Name("mnote", "notes", "the note")
 	form.Set("port", "22")
+	form.Set("winport", "22")
 	form.Set("user", core.DefaultSSHUser)
+	if form.Get("how") == howWindows { // the same fields of the service have other names on the page
+		form.Name("winaddr", "address", "the address")
+		form.Name("winport", "port", "the port")
+	}
+	if form.Get("winaddr") == "" { // from a page that leads here
+		form.Set("winaddr", form.Get("addr"))
+	}
 	x := &addressStep{Like: form.Get("like"), Refused: form.Refused,
-		SSH:   form.Choice("how", "ssh", "SSH", "The full answer: installed packages, services and settings.", true),
-		Web:   form.Choice("how", "web", "Web address", "Only what the web server says about itself. No login.", false),
-		Mount: form.Choice("how", "rootfs", "Mounted file system", "A disk or an image that is mounted on the console. Nothing runs, so services and ports stay unknown.", false),
-		Addr:  form.Field(Field{ID: "addr", Label: "Address", Autocomplete: "off", Plain: true, MaxLength: 253, Hint: "A name or an IP address."}),
-		Port:  form.Field(Field{ID: "port", Label: "Port", InputMode: "numeric", Class: "short", MaxLength: 5}),
-		User:  form.Field(Field{ID: "user", Label: "Account on the machine", Plain: true, MaxLength: 32, Hint: "An ordinary account of its own. The next step gives you the commands that make it."}),
-		URL:   form.Field(Field{ID: "url", Label: "Web address", Plain: true, Placeholder: "https://shop.example.com", MaxLength: 300, Hint: "Starts with https:// or http://. Provaset sends one request and reads the answer header."}),
-		Name:  form.Field(Field{ID: "mname", Label: "Name", MaxLength: core.MaxMachineName, Hint: "Shown in lists and reports. Empty means the address."}),
-		Tags:  form.Field(Field{ID: "mtags", Label: "Tags", Hint: "Separated by commas. Schedules use them."}),
-		Note:  form.Field(Field{ID: "mnote", Label: "Note", Type: "area", Rows: 2, MaxLength: core.MaxNotes}),
+		SSH:     form.Choice("how", "ssh", "Linux, over SSH", "The full answer: installed packages, services and settings.", true),
+		Windows: form.Choice("how", howWindows, "Windows, over SSH", "Windows 10 and 11, Windows Server 2019 and later. The next step gives you one script. Not for domain controllers.", false),
+		WinAddr: form.Field(Field{ID: "winaddr", Label: "Address", Autocomplete: "off", Plain: true, MaxLength: 253, Hint: "A name or an IP address."}),
+		WinPort: form.Field(Field{ID: "winport", Label: "Port", InputMode: "numeric", Class: "short", MaxLength: 5}),
+		Web:     form.Choice("how", "web", "Web address", "Only what the web server says about itself. No login.", false),
+		Mount:   form.Choice("how", "rootfs", "Mounted file system", "A disk or an image that is mounted on the console. Nothing runs, so services and ports stay unknown.", false),
+		Addr:    form.Field(Field{ID: "addr", Label: "Address", Autocomplete: "off", Plain: true, MaxLength: 253, Hint: "A name or an IP address."}),
+		Port:    form.Field(Field{ID: "port", Label: "Port", InputMode: "numeric", Class: "short", MaxLength: 5}),
+		User:    form.Field(Field{ID: "user", Label: "Account on the machine", Plain: true, MaxLength: 32, Hint: "An ordinary account of its own. The next step gives you the commands that make it."}),
+		URL:     form.Field(Field{ID: "url", Label: "Web address", Plain: true, Placeholder: "https://shop.example.com", MaxLength: 300, Hint: "Starts with https:// or http://. Provaset sends one request and reads the answer header."}),
+		Name:    form.Field(Field{ID: "mname", Label: "Name", MaxLength: core.MaxMachineName, Hint: "Shown in lists and reports. Empty means the address."}),
+		Tags:    form.Field(Field{ID: "mtags", Label: "Tags", Hint: "Separated by commas. Schedules use them."}),
+		Note:    form.Field(Field{ID: "mnote", Label: "Note", Type: "area", Rows: 2, MaxLength: core.MaxNotes}),
 	}
 	var options []Option
 	for _, m := range mounts {
@@ -216,13 +237,20 @@ func (s *Server) machineCreate(w http.ResponseWriter, r *Request) error {
 		return err
 	}
 	ctx, p, machines := r.Context(), r.Principal, s.opts.Services.Machines
-	in := core.NewMachine{Kind: core.AccessKind(cmp.Or(form.Get("how"), "ssh")), Name: form.Get("mname"), Owner: form.Get("mowner"), Tags: splitTags(form.Get("mtags")), Notes: form.Get("mnote"),
+	how, addr, port := cmp.Or(form.Get("how"), "ssh"), "addr", "port"
+	var system core.MachineSystem
+	if how == howWindows {
+		how, system, addr, port = string(core.AccessSSH), core.SystemWindows, "winaddr", "winport"
+	}
+	in := core.NewMachine{Kind: core.AccessKind(how), System: system, Name: form.Get("mname"), Owner: form.Get("mowner"), Tags: splitTags(form.Get("mtags")), Notes: form.Get("mnote"),
 		Importance: core.Importance(form.Get("importance")), Internet: core.Reach(form.Get("internet"))}
 	var problems core.Problems
 	switch in.Kind {
 	case core.AccessSSH:
-		in.Address, in.User = form.Get("addr"), form.Get("user")
-		if port := form.Get("port"); port != "" {
+		if in.Address = form.Get(addr); system != core.SystemWindows {
+			in.User = form.Get("user")
+		}
+		if port := form.Get(port); port != "" {
 			if in.Port = number(port, 0, 1<<20); in.Port < 1 || in.Port > 65535 {
 				problems.Addf("port", "The port is a number from 1 to 65535.")
 				in.Port = 0
@@ -446,7 +474,11 @@ func (s *Server) stepKey(r *Request, form *Form, m core.Machine) (*keyStep, erro
 	for j, k := range keys {
 		x.Others = append(x.Others, KeyChoice{Credential: k, On: j == i})
 	}
-	setup, err := newKeySetup(m.Account(), keys[i])
+	limits, err := s.opts.Services.Machines.Limits(ctx, r.Principal)
+	if err != nil {
+		return nil, err
+	}
+	setup, err := keySetupOf(m, keys[i], limits.Sources)
 	if e := core.AsError(err); e != nil {
 		x.Error = e.Message
 		return x, nil
@@ -566,7 +598,7 @@ func (s *Server) hostKeyFetch(w http.ResponseWriter, r *Request) error {
 // machine prints.
 func (s *Server) stepIdentity(r *Request, form *Form, m core.Machine, problem *core.Error) (*identityStep, error) {
 	ctx, p, services := r.Context(), r.Principal, s.opts.Services
-	x := &identityStep{State: "none", Address: core.Visible(m.Address(), 200), Port: 22, Print: printCommand("")}
+	x := &identityStep{State: "none", Address: core.Visible(m.Address(), 200), Port: 22, Print: printCommandOf(m, "")}
 	if issue, ok := issueOf(m); ok && issue.Port > 0 {
 		x.Port = issue.Port
 	}
@@ -598,7 +630,7 @@ func (s *Server) stepIdentity(r *Request, form *Form, m core.Machine, problem *c
 		return x, nil
 	}
 	k := x.Key
-	x.Print, x.Seen = printCommand(k.Type), "by "+core.Visible(k.Address, 100)+", "+moment(r.Now, k.LastSeenAt)+" UTC"
+	x.Print, x.Seen = printCommandOf(m, k.Type), "by "+core.Visible(k.Address, 100)+", "+moment(r.Now, k.LastSeenAt)+" UTC"
 	x.Shown = []Print{{Name: "Shown to Provaset", Sub: x.Seen, Key: fingerprintBlocks(k.Fingerprint), Type: core.Visible(k.Type, 40)}}
 	if c := k.Compared; x.State == "new" && c != nil && !form.Refused && r.URL.Query().Get("again") == "" {
 		x.State = "differs"
@@ -695,6 +727,9 @@ func runningAccess(m core.Machine, name string, scan core.Scan, phase core.ScanP
 	first := []string{"Connect", "Compare the host key with the approved one", "Log in as " + core.Visible(m.Account(), 60)}
 	past := []string{"Connected", "The host key is the approved one", "Logged in as " + core.Visible(m.Account(), 60) + " with the key " + core.Visible(m.CredentialName, 60)}
 	later := []string{"Read the system, its packages, services, ports and running programs", "Read the settings that the detections ask for"}
+	if m.Windows() {
+		later = []string{"Take the facts that the machine has written"}
+	}
 	if m.Kind != core.AccessSSH {
 		first, past = first[:1], past[:1]
 	}
@@ -732,8 +767,12 @@ func (s *Server) failedAccess(r *Request, m core.Machine, result core.AccessResu
 		if err != nil && !errors.Is(err, core.ErrNotFound) {
 			return nil, err
 		}
-		if setup, err := newKeySetup(m.Account(), c); err == nil {
+		if setup, err := keySetupOf(m, c, limits.Sources); err == nil {
 			x.Again = setup
+		}
+		if m.Windows() {
+			x.Trouble.Text = "Run this again on " + name + ". It puts the public key back, and shows what else is not right."
+			x.Trouble.Journal = false
 		}
 	case core.TroubleNoAnswer, core.TroubleRefused:
 		x.Flash = &Flash{Stop: true, Lead: name + " did not answer.", Text: core.Visible(sentence(result.Error), 200)}

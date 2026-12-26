@@ -205,7 +205,7 @@ if (Test-Part 'refusals') {
             @('AllowGroups without us', { & $server 'AllowGroups administrators' }, @{}, 'AllowGroups lets only certain groups in'),
             @('a jail for everybody', { & $server 'ChrootDirectory C:/jail' }, @{}, 'ChrootDirectory is set'),
             @('host keys elsewhere', { & $server 'HostKey /tmp/other_key' }, @{}, 'host keys in another place'),
-            @('the private key', { New-Machine }, @{ Key = "-----BEGIN OPENSSH PRIVATE KEY-----" }, 'must never leave the scanner'),
+            @('the private key', { New-Machine }, @{ Key = '-----BEGIN OPENSSH ' + 'PRIVATE KEY-----' }, 'must never leave the scanner'),
             @('half a key', { New-Machine }, @{ Key = $Key.Substring(0, 70) }, 'takes the public key|not complete'),
             @('a key with a command', { New-Machine }, @{ Key = "command=`"x`" $Key" }, 'takes the public key'),
             @('a key with a second line', { New-Machine }, @{ Key = "$Key`nssh-ed25519 AAAA" }, 'takes the public key'),

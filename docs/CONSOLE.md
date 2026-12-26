@@ -139,7 +139,7 @@ The last enabled admin cannot be disabled, deleted or lose the role.
 4. **Access check.** One connection that runs the normal read-only collectors and lists in plain words what could be read, what could not and which detections suffer from it. It creates no finding.
 5. **First scan.**
 
-Other ways in: CSV import (`name,address,port,user,credential,tags,owner`, several tags separated by a semicolon; a preview shows every line with its problem before anything is stored, and lines with a problem can be left out; the host keys of imported machines are fetched in the background and wait for approval, which can be done in bulk with every fingerprint visible), a web address (`https://...`, header check only), and a named offline mount (`rootfs:`). Each machine page says how it is reached and what that method cannot see.
+Other ways in: CSV import (`name,address,port,user,credential,tags,owner,system`, several tags separated by a semicolon; a preview shows every line with its problem before anything is stored, and lines with a problem can be left out; the host keys of imported machines are fetched in the background and wait for approval, which can be done in bulk with every fingerprint visible), a web address (`https://...`, header check only), and a named offline mount (`rootfs:`). Each machine page says how it is reached and what that method cannot see.
 
 ## 7. Scans
 

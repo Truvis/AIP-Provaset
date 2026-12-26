@@ -195,7 +195,7 @@ func TestImportMachines(t *testing.T) {
 	v.get("/machines").has(t, 200, "43 machines")
 	v.post("/machines/import", url.Values{}).has(t, 400, "Choose a file", "Nothing was stored.")
 	v.post("/machines/import", url.Values{"lines": {"hostname;ip\nx;y\n"}}).has(t, 400, "Nothing was stored.")
-	if a := v.get("/machines/import/template"); a.Body != "name,address,port,user,credential,tags,owner\r\n" {
+	if a := v.get("/machines/import/template"); a.Body != "name,address,port,user,credential,tags,owner,system\r\n" {
 		t.Errorf("the template is %q", a.Body)
 	}
 }
