@@ -206,7 +206,7 @@ func TestContainersNotKnown(t *testing.T) {
 		"a process that ended": {func(d *device) { d.special = listing("1 0\n300 1\n4711 1\n") }, ""},
 		"a group that is too long": {func(d *device) { d.files["/proc/300/cgroup"] = "0::/" + strings.Repeat("a/", shortProcFile) },
 			"it is not known whether containers run here: the group of the process 300 is too long to read"},
-		"a dead process of a container that is gone": {func(d *device) { d.files["/proc/300/cgroup"] = strings.TrimSpace(docker) + " (deleted)\n" }, ""},
+		"a dead process of a container that is gone": {func(d *device) { d.files["/proc/300/cgroup"] = "0::/lxc.payload.web (deleted)\n" }, ""},
 		"a group without a form":                     {func(d *device) { d.files["/proc/300/cgroup"] = "docker\n::\n/docker/\n" }, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
