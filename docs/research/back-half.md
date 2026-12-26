@@ -55,3 +55,24 @@ And in the engine that makes checks:
 - The form of CVE-2024-47176 said that cups-browsed listens when nothing is set. The lab showed that 1.28.17-3 of Debian 12 does not. The released check says "unknown" there, so no wrong answer went out.
 - A row of Debian that ends too early was seen by nobody. The day on which the build was published shows it now (`dates`). All 19 checks pass: none of their dated fixes is older than the day of disclosure.
 - Facts for a row that names a source package had a package with the name of the source. That gave five false alarms about CVE-2025-26465 before it was repaired.
+
+## 3. The states of the table, on machines
+
+Each check here was written by code from the known form of its flaw. Then every state of its table that a recipe can build was built, shown with the program's own test, and asked as root, as an account without root, and from outside like an unpacked image. One container at a time.
+
+| Flaw | Shape | States that a container can hold | Built and proven | Cannot exist | Not built |
+| --- | --- | --- | --- | --- | --- |
+| CVE-2025-62168 (Squid) | `server-setting` | 26 | 24 | 2 | |
+| CVE-2024-6387 (OpenSSH) | `server-setting` | 25 | 24 | 1 | |
+| CVE-2026-123158 (OpenSSH, Alpine) | `server-setting` | 26 | 25 | 1 | |
+| CVE-2021-23017 (nginx) | `server-setting` | 25 | 20 | 2 | 3: no image of this nginx with systemd |
+| CVE-2023-48795 (OpenSSH, RHEL 9) | `setting-combination` | 26 | 25 | 1 | |
+| CVE-2026-42945 (nginx) | `related-directives` | 30 | 28 | 2 | |
+| CVE-2026-9256 (nginx) | `rule-text` | 29 | 27 | 2 | |
+| CVE-2020-1472 (Samba) | `server-role` | 28 | 27 | 1 | |
+| CVE-2025-10230 (Samba AD) | `server-role` | 28 | 18 | 2 | 8: the run was stopped for the machine's sake |
+
+**218 states, no wrong "not exposed" or "not affected", no wrong alarm.** Three are the known limit that an account without root cannot see an old process. "Cannot exist" means that the program refuses the text, or that the form knows no such thing.
+
+The states of the two forms of `file-setting` were built too, for the OpenSSH client and for cups-browsed. One gives a wrong alarm: `ssh` takes the first of two values, and the shape looks at all of them. What `scan` says without an unsafe value is always "unknown" there, as the shape wants.
+
