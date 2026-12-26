@@ -195,6 +195,8 @@ classes:
     needs: [product, instances]
     shapes: all
     must_never: [not_affected, affected_not_exposed]
+    limit_when:
+      - The program is not on the list of the fact instances, so nobody looks for a build of it outside of the package manager.
     engine: {state: covered, by: docs/SPEC.md 5 (product rows) and the fact instances, measured: lab}
 
   - id: foreign-kernel

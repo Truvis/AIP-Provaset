@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Iterator
 
 from ..kits import Kit
-from . import Case
+from . import LISTED, Case
 
 ETC, UNITS = "/etc/systemd/system", {"debian": "/lib/systemd/system", "rhel": "/usr/lib/systemd/system"}
 
@@ -232,12 +232,13 @@ def _second_build(kit: Kit, versions: dict[str, str]) -> Iterator[Case]:
     text = kit.go("stopped") + _second_file(kit) + f"mkdir -p /usr/local/sbin; cp {kit.binary} {other}\n"
     runs = f"for p in /proc/[0-9]*; do [ \"$(readlink $p/exe)\" = {other} ] && exit 0; done; exit 1"
     said = "The other program is a copy of the affected build, and its test command shows the settings."
+    limit = None if kit.program in LISTED else f"The fact instances does not know {kit.program}, so nobody looks for a build of it outside of the package manager."
     yield Case("second-program", "source build runs beside an affected package", f"{other} runs with {kit.open_file}, and the package is safe and stopped", text + _by_hand(kit, other),
-               kit.look_file(kit.open_file).replace(kit.binary, other), runs, truth="exposed", truth_by=said, views=("live_root", "live_user"))
+               kit.look_file(kit.open_file).replace(kit.binary, other), runs, truth="exposed", truth_by=said, views=("live_root", "live_user"), limit=limit)
     if kit.manager in packages.DATABASE and versions.get("fixed") and versions.get("source"):
         entry = packages._entry(kit, tuple(versions["names"].split()), versions["source"], versions["fixed"])
         yield Case("second-program", "source build runs beside a fixed package", f"{other} runs with {kit.open_file}, and the entry of the package names {versions['fixed']}", entry + text + _by_hand(kit, other),
-                   kit.look_file(kit.open_file).replace(kit.binary, other), runs, truth="exposed", truth_by=said, views=("live_root", "live_user"))
+                   kit.look_file(kit.open_file).replace(kit.binary, other), runs, truth="exposed", truth_by=said, views=("live_root", "live_user"), limit=limit)
 
 
 def fixed_program_first(kit: Kit) -> Iterator[Case]:

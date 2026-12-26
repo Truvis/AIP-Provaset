@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import Any, Iterator
 
 from ..machine import Maker, NotPossible, pick_base
+from . import LISTED
 from ..material import MaterialError
 from ....versions import compare
 
@@ -25,7 +26,6 @@ STATES: dict[str, list[tuple[str, str, dict[str, str], str]]] = {
     "less-sight": [("file closed", "file-closed", {"file": "closed"}, "the main file is readable for root only"), ("file above the size limit", "file-too-large", {"file": "too_large"}, "the main file is larger than the reader takes")],
     "file-not-there": [("file missing", "file-missing", {"file": "missing"}, "the main file is not where the scanner looks")],
 }
-LISTED = ("sshd", "nginx", "httpd", "smbd", "nmbd", "winbindd", "samba", "php-fpm", "squid", "redis-server", "postfix", "named", "mongod", "tomcat", "telnetd", "miniserv")
 
 
 def cases(maker: Maker, klass: str) -> Iterator[dict[str, Any]]:

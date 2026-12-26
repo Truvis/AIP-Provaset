@@ -203,3 +203,4 @@ Twelve detections were attacked by somebody who had not written them. `docs/rese
 - **An nginx in a directory that the scanner does not know, without a package, gives no finding**, also while it runs (attempt S14f, a source build in `/opt/nginx`, see 7.4). A missing finding is not a "not affected".
 - The evidence of a finding says where a directive of nginx stands and not what it says, because `if`, `set` and `rewrite` can hold a token. `provaset facts`, which is no report, prints the words.
 - Webmin, Squid, PHP and telnetd outside the package manager give no finding at all.
+- **A second build of a program that is not one of the 16 listed servers can be called not affected.** A `cups-browsed` that somebody built himself and that runs next to the fixed package gives `not_affected` for CVE-2024-47176, because the package decides and nobody looks for another program. The same holds for a process from before the update.

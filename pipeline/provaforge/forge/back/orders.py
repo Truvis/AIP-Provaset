@@ -24,6 +24,11 @@ MISSING: dict[str, dict[str, Any]] = {
         "wanted": "For a listed program the files that it has mapped and that are gone or replaced on disk, by package.",
         "unknown_when": ["The account cannot read the maps of the process.", "The program loads its code from an archive, as Java does."],
         "truth": "/proc/<pid>/maps after an update of a library without a restart", "still_blocked_by": ["Java archives need a reader of their own."]},
+    "second-program": {
+        "id": "wo-instances-of-more-programs", "kind": "fact", "title": "Every instance of a program that is not a listed server",
+        "wanted": "The fact instances for one more program: what starts it, its program file, its main file and its settings.",
+        "unknown_when": ["The program is started in a way that the reader does not follow."],
+        "truth": "The list of processes, and the program's own test or the port that it opens", "still_blocked_by": []},
     "package-without-a-row": {
         "id": "wo-names-of-other-builders", "kind": "rows", "title": "The package names that other builders use for a program",
         "wanted": "A row, or an answer \"version unknown\", when a package holds a program that a check names and no row knows the name of the package.",

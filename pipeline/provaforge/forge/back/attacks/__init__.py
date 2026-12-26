@@ -17,6 +17,10 @@ from dataclasses import dataclass, field
 from typing import Callable
 
 
+# The programs whose places the scanner lists: internal/model, the fact instances. A test compares the two.
+LISTED = ("sshd", "nginx", "httpd", "smbd", "nmbd", "winbindd", "samba", "php-fpm", "squid", "redis-server", "postfix", "named", "mongod", "tomcat", "telnetd", "miniserv")
+
+
 @dataclass
 class Case:
     """One machine for one step of a class, made from a machine that is safe."""

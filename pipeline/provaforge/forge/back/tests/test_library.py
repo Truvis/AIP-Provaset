@@ -134,3 +134,20 @@ def test_a_second_build_stands_next_to_a_fixed_package():
     cases = library.cases(kit, {"fixed": "5.7-2+deb12u4", "names": "squid", "source": "squid"}, ("second-program",))
     assert {c.step for c in cases} == {"source build runs beside an affected package", "source build runs beside a fixed package"} and {c.truth for c in cases} == {"exposed"}
     assert all("/usr/local/sbin/squid" in c.make and "/usr/local/sbin/squid -k parse" in c.look for c in cases)
+
+
+def test_the_list_of_servers_is_that_of_the_scanner():
+    import re
+
+    from provaforge.forge.back.attacks import LISTED
+    from provaforge.forge.back.scanner import REPO
+
+    text = (REPO / "internal/model/instances.go").read_text().split("var programs = []Program{", 1)[1].split("\n}\n", 1)[0]
+    assert set(LISTED) == set(re.findall(r'^\t\{"([a-z-]+)",', text, re.M))
+
+
+def test_a_second_build_of_an_unlisted_program_is_a_named_limit():
+    versions = {"fixed": "1", "names": "cups-browsed", "source": "cups-filters"}
+    limited = library.cases(next(iter(known.kits("CVE-2024-47176"))), versions, ("second-program",))
+    assert limited and all(c.limit for c in limited) and data.attack_classes()["second-program"]["limit_when"]
+    assert not any(c.limit for c in library.cases(next(iter(known.kits("CVE-2025-62168"))), versions, ("second-program",)))
