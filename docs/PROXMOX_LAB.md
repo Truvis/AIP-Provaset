@@ -10,7 +10,7 @@ One block of text, pasted into the shell of your Proxmox web page, builds three 
 | `provaset-old-debian` | Debian 12 from February 2024, with known flaws, and it stays like that | 1 core, 768 MB, 10 GB | Only the lab, 10.77.0.11 |
 | `provaset-rocky` | Rocky Linux 9 | 1 core, 1.5 GB, 15 GB | Only the lab, 10.77.0.12 |
 
-The disks are thin: together they take about 8 GB at first, and more only when they fill up. The two targets may give memory back to the server when it is short of it.
+The disks are thin: together they take about 5 GB at first, and more only when they fill up. The two targets may give memory back to the server when it is short of it.
 
 ## Why this is safe for the server and your network
 
@@ -36,7 +36,7 @@ When something interrupts it, type `bash /root/provaset-lab/create-lab.sh` and i
 
 ## What to send back
 
-Only the lines between the two dashed lines at the end: the address of `provaset-lab` and three fingerprints of host keys. Nothing in them is secret. `bash /root/provaset-lab/create-lab.sh` shows them again later. When everything is there it builds nothing, and it asks before it starts a machine that you have stopped.
+Only the lines between the two dashed lines at the end: the address of `provaset-lab`, three fingerprints of host keys, and the numbers and networks of the machines. Nothing in them is secret. `bash /root/provaset-lab/create-lab.sh` shows them again later. When everything is there it builds nothing, and it asks before it starts a machine that you have stopped.
 
 ## How the agent works then
 
@@ -98,5 +98,10 @@ Send back the last two lines. `sudo` without a password means that the key can d
 
 ## What was tried, and what was not
 
-Nobody who worked on this has a Proxmox server.
+Nobody who worked on this has a Proxmox server. This was tried in December 2026:
 
+- `scripts/tests/test_proxmox.py` runs the scripts against stand-ins that refuse every option and value that the manual pages of Proxmox VE 8.3 do not allow. It covers the refusals, a stop in the middle, and the removal.
+- The same scripts with the real programs of Proxmox VE 8.3.4 in a container, with the real three systems: bridge, disks, first settings, first start, snapshots, the way on after a stop, and the removal. The processors were emulated, because the container has none for virtual machines.
+- The paste, into the bash of Debian 12, in both ways in which a terminal can paste.
+
+Not tried: a server with real processors for virtual machines, LVM-thin and ZFS storage, VLANs, a cluster, Proxmox VE 9, and the paste in the web page itself.

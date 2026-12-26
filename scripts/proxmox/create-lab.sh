@@ -460,12 +460,13 @@ ip6tables -w -A LAB-TARGETS -o eth1 -j REJECT
 echo "The way from the targets to the internet is $1."
 END
 }
+# Not before the network: on Ubuntu that closes a circle with cloud-init, and
+# systemd then leaves something out. Nothing is passed on before Docker starts.
 internet_unit() {
     cat <<'END'
 [Unit]
 Description=The targets of the lab have no way to the internet
-Before=network-pre.target docker.service
-Wants=network-pre.target
+Before=docker.service
 [Service]
 Type=oneshot
 RemainAfterExit=yes

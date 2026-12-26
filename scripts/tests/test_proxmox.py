@@ -467,6 +467,8 @@ class Create(Lab):
                 self.assertEqual([c["subnets"][0]["type"] for c in cards], ["dhcp4", "static"])
                 self.assertEqual(cards[1]["subnets"][0]["address"], "10.77.0.1/24")
                 self.assertIn("lab-internet off", files["/etc/systemd/system/lab-internet.service"])
+                # In a real start of Ubuntu this closed a circle: network, cloud-init, basic.target, this unit, network.
+                self.assertNotIn("network-pre.target", files["/etc/systemd/system/lab-internet.service"])
                 self.assertIn("-s 10.77.0.0/24", files["/usr/local/sbin/lab-internet"])
             else:
                 self.assertEqual(cards[0]["subnets"][0]["gateway"], "10.77.0.1")
