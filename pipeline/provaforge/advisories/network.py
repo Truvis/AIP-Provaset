@@ -71,9 +71,11 @@ def _fortinet(shelf: Shelf, reader: devices.Reader, out: Merged) -> Iterator[Sai
                 if url.rpartition("/")[2] in apart:
                     raise ValueError("a page about several flaws that are in different versions")
                 # The page of FG-IR-24-535 names two flaws, and the document for programs only the second one.
+                about = fortinet.about(raw)
                 for identifier, said in fortinet.from_page(raw).items():
-                    for cve in fortinet.about(raw):
-                        if said.ranges:
+                    for cve in about:
+                        # One table for two flaws: FG-IR-25-647 is about CVE-2025-59718 in FortiOS and CVE-2025-59719 in FortiWeb. The records say which is which.
+                        if said.ranges and (len(about) == 1 or cve in reader.said[identifier]):
                             yield devices.BY_ID[identifier], cve, copy.deepcopy(said)
             else:
                 yield from fortinet.from_notice(cvrf.read(raw), reader)

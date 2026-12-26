@@ -3,11 +3,14 @@ package collect
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"provaset/internal/model"
 )
 
 // running counts the processes of this machine with a command line.
@@ -71,5 +74,17 @@ func TestATargetWithoutTimeout(t *testing.T) {
 		if want := []string{"timeout -s KILL 5 true 8s", "stat / 15s", "stat / 15s"}; !slices.Equal(sent, want) {
 			t.Errorf("%s: %q", name, sent)
 		}
+	}
+}
+
+// Behind the third slow command every directory fails for the same reason. It is said
+// once, and it holds back "not affected" for all programs.
+func TestASlowTargetIsSaidOnce(t *testing.T) {
+	p := &programs{kind: model.PartProgram}
+	for _, dir := range []string{"/opt", "/srv", "/usr/local"} {
+		p.refused("confluence-data-center", dir, fmt.Errorf("find: %w", errTooSlow))
+	}
+	if len(p.unknown) != 1 || p.unknown[0].Path != model.UnknownParts(model.PartProgram, "") || !strings.Contains(p.unknown[0].Reason, "took too long") {
+		t.Fatalf("%+v", p.unknown)
 	}
 }

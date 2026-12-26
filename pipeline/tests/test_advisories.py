@@ -652,3 +652,19 @@ def test_an_attacked_flaw_that_only_a_notice_names(tmp_path: Path) -> None:
     (tmp_path / "panos-all.jsonl.gz").write_bytes(gzip.compress(b'{"package":"panos","undetermined":["2099-0001"]}'))
     found = command.silent(Notices(), {"2099-0001", "2099-0002"}, tmp_path)  # type: ignore[arg-type]
     assert found == [{"maker": "cisco", "cve": CVE, "notices": ["https://example.org/one"]}]
+
+
+def test_a_page_of_fortinet_about_two_flaws() -> None:
+    table = page(("FortiOS 7.0", "7.0.0 through 7.0.16", "Upgrade to 7.0.17 or above"), ("FortiWeb 7.6", "7.6.0 through 7.6.4", "Upgrade to 7.6.5 or above"))
+    raw = table + b'<a data-cveid="CVE-2099-0001"></a><a data-cveid="CVE-2099-0002"></a>'
+
+    class Pages:
+        def documents(self, publisher: str) -> list[tuple[str, bytes]]:
+            return [("https://fortiguard.fortinet.com/psirt/FG-IR-99-001", raw)]
+
+    reader = reader_of(listed([{"version": "7.0.0", "lessThanOrEqual": "7.0.16", "status": "affected"}], "FortiOS", "fortinet"))
+    out = network.Merged("x")
+    found = {(system.id, cve) for system, cve, _ in network._fortinet(Pages(), reader, out)}  # type: ignore[arg-type]
+    assert found == {("fortios", "2099-0001")} and not out.unusable.as_list()
+    raw = table + b'<a data-cveid="CVE-2099-0001"></a>'
+    assert {(system.id, cve) for system, cve, _ in network._fortinet(Pages(), devices.Reader(), out)} == {("fortios", "2099-0001"), ("fortiweb", "2099-0001")}  # type: ignore[arg-type]

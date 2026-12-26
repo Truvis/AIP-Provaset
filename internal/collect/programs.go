@@ -732,6 +732,10 @@ func (p *programs) refused(name, dir string, err error) {
 		p.unsure("", "the target has no command that lists a directory, so the directories of programs were not looked at")
 		return
 	}
+	if errors.Is(err, errTooSlow) { // it is the reason for every directory behind the third one, and stands in the report once
+		p.unsure("", "%s: directories of programs were not looked at", errTooSlow)
+		return
+	}
 	p.unsure(name, "%s: %s", hideHome(dir), cause(err))
 }
 
