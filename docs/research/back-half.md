@@ -107,7 +107,7 @@ CVE-2025-62168 (Squid) went from the pages of the vendor to a tier: claims, form
 | Wrong safe answers outside of the known limits | 0 | 0 |
 | Wrong safe answers that the contract names as known limits | not counted | 61 cases: 29 an old process, 16 a program without a package, 8 a file that was changed right after the start, 7 a package name that no row has, 1 a second build of a program that is not a listed server |
 | Wrong alarms | 27, all of one kind: a build with the fix of an older branch, installed on a release whose row knows one branch only (PHP-FPM 6, systemd 21) | 28: the same, and the OpenSSH client that takes the first of two values |
-| "Unknown" on machines whose truth is known | 335 | 580, on more machines |
+| "Unknown" on machines whose truth is known | 336 | 580, on more machines |
 | Planted errors caught | 10 of 11 | 12 of 13 |
 | Accepted for review | the 6 version-only checks of the open set, as T2 | the same 6 |
 | Conditions accepted | none, because without a lab nothing about a condition was proven | none, because the forms of the known set have no claims behind them |

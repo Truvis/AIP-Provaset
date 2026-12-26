@@ -1,13 +1,13 @@
 {
   "schema_version": "1.0",
-  "made_at": "2026-12-26T04:07:29Z",
+  "made_at": "2026-12-26T16:21:50Z",
   "combination": {
     "model": "none",
     "effort": "none",
     "rules_version": "0bb51bf42fd6",
     "shapes_sha256": "468ff632f4d34c3b2940048aa4f83d18f2e570f7b4a535a69c296820388f2c7f",
     "library_version": 2,
-    "engine": "provaset 0.3.0 fa8886a3c3ff"
+    "engine": "provaset 0.3.0 611dc655d76c"
   },
   "set": {
     "open": [
@@ -43,7 +43,7 @@
       "claims_missing": 0,
       "wrong_safe": 0,
       "wrong_alarm": 0,
-      "unknown": 12,
+      "unknown": 13,
       "finished": "fell_back"
     },
     {
@@ -332,14 +332,14 @@
   "totals": {
     "wrong_safe": 0,
     "wrong_alarm": 27,
-    "unknown": 335,
+    "unknown": 336,
     "planted": 11,
     "planted_caught": 10,
     "finished_without_help": 0,
     "requests": 0,
     "input_tokens": 0,
     "output_tokens": 0,
-    "seconds": 246.6
+    "seconds": 126.9
   },
   "better_than": null,
   "ships": false
