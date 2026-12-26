@@ -90,6 +90,8 @@ WAYS = (
     Way("windows", ("windows-server", "windows-client"), "internal/scan/recorded_test.go TestRecordedWindowsMachines"),
     # Programs that no distribution packages. The names are those of internal/collect/programtable.go.
     Way("program", machine.names(), "internal/collect/programs_test.go TestProgramsSideBySide"),
+    # Libraries of applications, by their names. One that no running process has open is reported as a possibility.
+    Way("lib", ("composer", "maven", "npm", "pypi"), "internal/collect/libraries_test.go TestLibraries"),
 )
 READABLE = {(way.ecosystem, distro) for way in WAYS for distro in way.distros}
 # Lines that their distribution develops on. Their rows stand in the content, and no host has them.

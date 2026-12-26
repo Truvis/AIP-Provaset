@@ -208,7 +208,7 @@ var programTable = []programEntry{
 		// doc: https://tomcat.apache.org/tomcat-9.0-doc/RUNNING.txt
 		name: "tomcat", title: "Apache Tomcat", part: true,
 		runs:  regexp.MustCompile(`org\.apache\.catalina\.startup\.Bootstrap|\bcatalina\.(?:sh|home)`),
-		usual: []string{"/usr/local/tomcat*", "/opt/tomcat*", "/opt/apache-tomcat*", "/usr/local/apache-tomcat*", "/usr/share/tomcat*"},
+		usual: tomcatDirs,
 		mark:  "lib/catalina.jar",
 		files: []versionFile{{file: "RELEASE-NOTES", version: regexp.MustCompile(`(?m)^\s*Apache Tomcat Version ([0-9]+\.[0-9]+\.[0-9]+(?:[.-]M[0-9]{1,2})?)\s*$`), found: "version-file"}},
 	},
@@ -375,6 +375,47 @@ var programTable = []programEntry{
 		files: []versionFile{{file: "sugar_version.php", of: regexp.MustCompile(`(?m)^\$sugar_flavor\s*=\s*'(?:PRO|ENT|ULT|CORP)'`), version: regexp.MustCompile(`(?m)^\$sugar_version\s*=\s*'([0-9]+\.[0-9]+\.[0-9]+)`), found: "version-file"}},
 	},
 
+	// --- applications of Java ---
+	{
+		// real: sonatype/nexus3:3.21.1. Its parts lie in directories with the version as their name.
+		// Since 3.78 there is one archive instead, and that form was not seen.
+		name: "nexus-repository", title: "Sonatype Nexus Repository",
+		runs:  regexp.MustCompile(`org\.sonatype\.nexus\.`),
+		usual: []string{"/opt/sonatype/nexus", "/opt/nexus*"},
+		mark:  "system/org/sonatype/nexus/assemblies/nexus-base-feature",
+		files: []versionFile{{file: "system/org/sonatype/nexus/assemblies/nexus-base-feature/[0-9]*", inName: true, ofSub: true, version: regexp.MustCompile(`^([0-9]+\.[0-9]+\.[0-9]+)-[0-9]{2}$`), found: "file-name"}},
+	},
+	{
+		// real: nextgenhealthcare/connect:4.4.0. Every extension that comes with it names its version.
+		name: "mirth-connect", title: "NextGen Mirth Connect",
+		runs:  regexp.MustCompile(`mirth-server-launcher\.jar|com\.mirth\.connect\.`),
+		usual: []string{"/opt/connect"},
+		files: []versionFile{{file: "extensions/http/destination.xml", version: regexp.MustCompile(`<mirthVersion>([0-9]+\.[0-9]+\.[0-9]+)</mirthVersion>`), found: "manifest"}},
+	},
+	{
+		// real: dotcms/dotcms:22.01
+		name: "dotcms", title: "dotCMS",
+		inside: tomcatRE, usual: append(tomcatDirs, "/var/lib/tomcat*"), mark: "webapps/ROOT/WEB-INF/felix",
+		files: []versionFile{{file: "webapps/ROOT/WEB-INF/lib/dotcms_[0-9]*.jar", inName: true, version: regexp.MustCompile(`^dotcms_([0-9]{1,2}\.[0-9]{1,2}(?:\.[0-9]{1,2}){0,2})_`), found: "file-name"}},
+	},
+	{
+		// real: roller.war in apache-roller-6.1.4-binary.zip of archive.apache.org
+		name: "roller", title: "Apache Roller",
+		inside: tomcatRE, usual: append(tomcatDirs, "/var/lib/tomcat*"),
+		files: []versionFile{
+			{file: "webapps/roller/WEB-INF/classes/roller-version.properties", version: rollerRE, found: "version-file"},
+			{file: "webapps/ROOT/WEB-INF/classes/roller-version.properties", version: rollerRE, found: "version-file"},
+		},
+	},
+	// real: the directory wso2am-4.0.0 in wso2/wso2am:4.0.0. Only the name of the directory tells the
+	// version of the product: bin/wso2carbon-version.txt is about the platform below it.
+	wso2("wso2-api-manager", "WSO2 API Manager", "wso2am"),
+	wso2("wso2-identity-server", "WSO2 Identity Server", "wso2is"),
+	// doc: https://www.jenkins.io/doc/book/managing/plugins/ and https://www.jenkins.io/doc/book/installing/linux/.
+	// real: the plugins in a container of jenkins/jenkins:2.440.1-alpine
+	jenkinsPlugin("jenkins-script-security", "Script Security Plugin of Jenkins", "script-security"),
+	jenkinsPlugin("jenkins-workflow-cps", "Pipeline: Groovy Plugin of Jenkins", "workflow-cps"),
+
 	// --- more packages of makers. real: the form of each version stands in the package list of
 	// the maker, read on 2026-12-26 ---
 	maker("solarwinds-web-help-desk", "SolarWinds Web Help Desk", `(?i:webhelpdesk)`, `^([0-9]{2,4}\.[0-9]+(?:\.[0-9]+)?)(?:[.-]|$)`),                                                                        // doc: thwack.solarwinds.com names webhelpdesk-12.7.10.172.x86_64.rpm. Not seen
@@ -398,6 +439,28 @@ var (
 	manifestVersionRE = regexp.MustCompile(`<version>([0-9]+(?:\.[0-9]+){1,4})</version>`)
 	glpiRE            = regexp.MustCompile(`(?m)^\s*define\(["']GLPI_VERSION["'], ["']([0-9]+\.[0-9]+\.[0-9]+)["']\);`)
 )
+
+var (
+	// tomcatRE matches the server that can have an application inside.
+	tomcatRE   = regexp.MustCompile(`-Dcatalina\.base=`)
+	tomcatDirs = []string{"/usr/local/tomcat*", "/opt/tomcat*", "/opt/apache-tomcat*", "/usr/local/apache-tomcat*", "/usr/share/tomcat*"}
+	rollerRE   = regexp.MustCompile(`(?m)^ro\.version=([0-9]+\.[0-9]+\.[0-9]+)\s*$`)
+)
+
+func wso2(name, title, dir string) programEntry {
+	return programEntry{
+		name: name, title: title, runs: regexp.MustCompile(`/` + dir + `-[0-9.]+(?:/|\s|$)`), usual: []string{"/opt/" + dir + "-*", "/opt/wso2/" + dir + "-*"},
+		mark: "repository/conf/carbon.xml", files: []versionFile{{ofDir: true, version: regexp.MustCompile(`^` + dir + `-([0-9]+\.[0-9]+\.[0-9]+)$`), found: "file-name"}},
+	}
+}
+
+// jenkinsPlugin is a plugin in the directory of the data. "1433.v17c58a_e45cc1" is version 1433: the
+// letters name the commit (https://www.jenkins.io/doc/developer/publishing/releasing-cd/).
+func jenkinsPlugin(name, title, plugin string) programEntry {
+	return programEntry{name: name, title: title, usual: []string{"/var/lib/jenkins", "/var/jenkins_home"}, files: []versionFile{{
+		file: "plugins/" + plugin + "/META-INF/MANIFEST.MF", version: regexp.MustCompile(`(?m)^Plugin-Version: ([0-9]+(?:\.[0-9]+)*)(?:\.v[0-9a-f_]+)?\s*$`), found: "manifest",
+	}}}
+}
 
 func joomlaExtension(name, title, component string) programEntry {
 	return programEntry{name: name, title: title, web: true, files: []versionFile{{

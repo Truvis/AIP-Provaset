@@ -49,7 +49,7 @@ _VENDOR = {
 }  # fmt: skip
 _SUSE = "SUSE LLC <https://www.suse.com/>"
 REPORTED = {"exposed", "potential", "affected_exposure_unknown", "affected_not_exposed"}
-WINDOWS, PROGRAM = "windows", "program"
+WINDOWS, PROGRAM, LIBRARY = "windows", "program", "lib"
 SPAN = 12  # updates
 ROUNDS = 6
 MACHINES = 20  # for one call of the scanner, which keeps the report of all of them in memory
@@ -252,10 +252,10 @@ def _windows(scanner: Path, content: Path, found: dict[str, list[Statement]], re
                 proven.update((cve, True) for cve in cves if f"CVE-{cve}" in reported)
 
 
-def _versions(line: dict[str, Any], scheme: str) -> dict[str, set[str]]:
+def _versions(name: str, line: dict[str, Any], scheme: str) -> dict[str, set[str]]:
     """version -> the flaws that the line calls affected there: every version that it names and the one below each, as far
     as the program writes versions like these."""
-    tried = {v for bound in vectors.bounds(line) for v in programs_of.before(bound) if programs_of.fits(line["package"], v)}
+    tried = {v for bound in vectors.bounds(line) for v in programs_of.before(bound) if programs_of.fits(name, v)}
     out = {}
     for version in tried:
         flaws = {cve for cve, answer in devices.judge(line, scheme, version).items() if answer == devices.AFFECTED}
@@ -271,21 +271,22 @@ def _programs(scanner: Path, content: Path, found: dict[str, list[Statement]], r
     known = set(programs_of.names())
     for cve, statements in found.items():
         for one in statements:
-            name = one.package.partition(" ")[0]
-            if one.ecosystem == PROGRAM and name in known and not proven[cve]:
+            name = programs_of.key(one.ecosystem == LIBRARY and one.where.partition(" ")[0] or "", one.package.partition(" ")[0])
+            if (one.ecosystem == LIBRARY or one.ecosystem == PROGRAM and name in known) and not proven[cve]:
                 left[name].add(cve)
     for raw in raws.values():
         head, *rest = map(parse_json, raw.splitlines())
-        if head.get("ecosystem") == PROGRAM and "name" not in head:
+        if head.get("ecosystem") in (PROGRAM, LIBRARY) and "name" not in head:
             for line in rest:
-                if line["package"] in left:
-                    lines[line["package"]].append((line, line.get("scheme", head["scheme"])))
+                name = programs_of.key(head["distro"] if head["ecosystem"] == LIBRARY else "", line["package"])
+                if name in left:
+                    lines[name].append((line, line.get("scheme", head["scheme"])))
     plans: dict[str, list[str]] = {}
     for name, flaws in left.items():
         plans[name], open_ = [], set(flaws)
         choices: dict[str, set[str]] = defaultdict(set)
         for line, scheme in lines[name]:
-            for version, cves in _versions(line, scheme).items():
+            for version, cves in _versions(name, line, scheme).items():
                 choices[version] |= cves
         while open_ and choices:
             version = max(sorted(choices), key=lambda v: len(choices[v] & open_))
@@ -336,7 +337,7 @@ def prove(scanner: Path, content: Path, found: dict[str, list[Statement]]) -> di
     bounds: dict[str, dict[tuple[str, str], set[str]]] = {}
     releases: dict[str, Release] = {}
     makers: dict[str, bytes] = {}
-    about_programs = {one.file for statements in found.values() for one in statements if one.ecosystem == PROGRAM}
+    about_programs = {one.file for statements in found.values() for one in statements if one.ecosystem in (PROGRAM, LIBRARY)}
     for entry in index.get("bundles") or []:
         if entry["path"] in about_programs:
             makers[entry["path"]] = files.raw_of(Path(content), entry)

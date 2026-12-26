@@ -60,6 +60,9 @@ type programEntry struct {
 	// unit or an init script that starts it. The directory is one of those above the paths
 	// in it. Nil when no process tells.
 	runs *regexp.Regexp
+	// inside matches a server that can have this program inside, as Tomcat has. It leads to the
+	// directory, and nothing is said when the program is not there.
+	inside *regexp.Regexp
 	// usual are the directories that the maker names in his documentation. The last part
 	// may have a wildcard.
 	usual []string
@@ -100,6 +103,8 @@ type versionFile struct {
 	// form brings it into the form that the rows have. Nil: it is in it.
 	form  func(string) string
 	found string
+	// ofSub is true when inName means the name of a directory.
+	ofSub bool
 	// member is the file inside of the archive that file is. The manifest stands at the
 	// beginning of an archive of Java, so it is read without the rest.
 	member string
@@ -146,8 +151,10 @@ var programVersionRE = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z.+_~-]{0,63}$`)
 
 // programs is the state of one search.
 type programs struct {
+	s       *partSearch
 	c       *collector
 	ctx     context.Context
+	kind    model.PartKind
 	entries []*programEntry
 
 	// dirs are the directories where a program may be, in the order they were found.
@@ -159,11 +166,13 @@ type programs struct {
 	unknown []model.UnknownFact
 }
 
+func newPrograms(ctx context.Context, t Transport, facts *model.Facts, kind model.PartKind) *programs {
+	s := partSearchOf(ctx, t, facts)
+	return &programs{s: s, c: s.c, ctx: ctx, kind: kind, dirs: map[*programEntry][]string{}, runs: map[*programEntry]bool{}}
+}
+
 func readPrograms(ctx context.Context, t Transport, facts *model.Facts, want func(string) bool) ([]model.Part, []model.UnknownFact, error) {
-	p := &programs{
-		c:   &collector{t: t, live: t.Live(), facts: &model.Facts{OS: facts.OS, Pkg: facts.Pkg}},
-		ctx: ctx, dirs: map[*programEntry][]string{}, runs: map[*programEntry]bool{},
-	}
+	p := newPrograms(ctx, t, facts, model.PartProgram)
 	for i := range programTable {
 		if want(programTable[i].name) {
 			p.entries = append(p.entries, &programTable[i])
@@ -197,7 +206,7 @@ func joinReasons(list []model.UnknownFact) []model.UnknownFact {
 
 // unsure notes that a program, or with an empty name all of them, could not be looked for.
 func (p *programs) unsure(name, format string, args ...any) {
-	u := model.UnknownFact{Path: model.UnknownParts(model.PartProgram, name), Reason: printable(fmt.Sprintf(format, args...), maxReasonLen)}
+	u := model.UnknownFact{Path: model.UnknownParts(p.kind, name), Reason: printable(fmt.Sprintf(format, args...), maxReasonLen)}
 	if !slices.Contains(p.unknown, u) {
 		p.unknown = append(p.unknown, u)
 	}
@@ -295,10 +304,10 @@ func (c *collector) commandLinesByPID(ctx context.Context) (map[string]string, e
 }
 
 func (p *programs) fromProcesses() {
-	if !p.c.live || !slices.ContainsFunc(p.entries, func(e *programEntry) bool { return e.runs != nil }) {
+	if !p.c.live || !slices.ContainsFunc(p.entries, func(e *programEntry) bool { return e.runs != nil || e.inside != nil }) {
 		return
 	}
-	lines, err := p.c.commandLinesByPID(p.ctx)
+	lines, err := p.s.processes(p.ctx)
 	if err != nil {
 		p.unsure("", "the processes cannot be listed, so programs in directories of their own were not looked for: %s", why(err))
 		return
@@ -314,7 +323,7 @@ func (p *programs) fromProcesses() {
 	pids := map[string]bool{}
 	for _, pid := range sortedKeys(lines) {
 		for _, e := range p.entries {
-			if e.runs != nil && e.runs.MatchString(lines[pid]) {
+			if e.runs != nil && e.runs.MatchString(lines[pid]) || e.inside != nil && e.inside.MatchString(lines[pid]) {
 				hits = append(hits, hit{e, pid})
 				pids[pid] = true
 			}
@@ -323,14 +332,16 @@ func (p *programs) fromProcesses() {
 	if len(hits) == 0 {
 		return
 	}
-	inside := p.c.containerProcesses(p.ctx, sortedKeys(pids))
-	links := p.c.procLinks(p.ctx, sortedKeys(pids))
+	inside, links := p.s.about(p.ctx, sortedKeys(pids))
 	for _, h := range hits {
 		if inside[h.pid] {
+			if h.e.inside != nil {
+				continue // the reader of the libraries says that Java runs in a container
+			}
 			p.unsure(h.e.name, "a process of %s runs in a container of this machine, and its files are inside of it: scan the container as a target of its own", h.e.title)
 			continue
 		}
-		p.runs[h.e] = true
+		p.runs[h.e] = h.e.inside == nil
 		text := links[h.pid+"/exe"]
 		if h.e.file {
 			if first, _, _ := strings.Cut(lines[h.pid], " "); text == "" {
@@ -635,25 +646,54 @@ func (p *programs) fromWeb() {
 	if len(apps) == 0 {
 		return
 	}
-	roots := p.webRoots()
-	if len(roots) == 0 {
-		return
+	web := p.s.webPlaces(p.ctx)
+	for _, reason := range web.missing {
+		p.unsure("", "%s", reason)
 	}
-	p.c.look(p.ctx, roots)
-	var there []string
-	for _, r := range roots {
-		if fi, err := p.c.stat(p.ctx, r); err == nil && fi.IsDir {
-			there = append(there, r)
-		} else if err != nil && !isNotExist(err) {
-			p.unsure("", "web applications can be missing: %s", why(err))
+	for _, dir := range web.dirs {
+		for _, e := range apps {
+			p.add(e, dir)
 		}
 	}
-	tree, err := p.c.listDirs(p.ctx, there)
+}
+
+// webPlaces are the directories where a web application can be.
+type webPlaces struct {
+	dirs    []string
+	missing []string // why some can be missing
+}
+
+func (w *webPlaces) say(format string, args ...any) {
+	if reason := fmt.Sprintf(format, args...); !slices.Contains(w.missing, reason) {
+		w.missing = append(w.missing, reason)
+	}
+}
+
+func (s *partSearch) webPlaces(ctx context.Context) *webPlaces {
+	if s.web != nil {
+		return s.web
+	}
+	w := &webPlaces{}
+	s.web = w
+	roots := w.roots(ctx, s.c)
+	if len(roots) == 0 {
+		return w
+	}
+	s.c.look(ctx, roots)
+	var there []string
+	for _, r := range roots {
+		if fi, err := s.c.stat(ctx, r); err == nil && fi.IsDir {
+			there = append(there, r)
+		} else if err != nil && !isNotExist(err) {
+			w.say("web applications can be missing: %s", why(err))
+		}
+	}
+	tree, err := s.c.listDirs(ctx, there)
 	if err != nil { // one of them cannot be listed, so each is asked on its own
 		tree = map[string][]DirEntry{}
 		for _, r := range there {
-			if tree[r], err = p.c.readDir(p.ctx, r); err != nil {
-				p.unsure("", "web applications can be missing: %s", reasonAt(r, err))
+			if tree[r], err = s.c.readDir(ctx, r); err != nil {
+				w.say("web applications can be missing: %s", reasonAt(r, err))
 			}
 		}
 	}
@@ -667,34 +707,31 @@ func (p *programs) fromWeb() {
 				dirs = append(dirs, r+"/"+entry.Name)
 			}
 		}
-		for _, dir := range dirs {
-			for _, e := range apps {
-				p.add(e, dir)
-			}
-		}
+		w.dirs = append(w.dirs, dirs...)
 	}
+	return w
 }
 
-// webRoots returns the directories that the configuration of a web server names.
-func (p *programs) webRoots() []string {
-	p.c.look(p.ctx, slices.Concat(webFiles, webDirs))
+// roots returns the directories that the configuration of a web server names.
+func (w *webPlaces) roots(ctx context.Context, c *collector) []string {
+	c.look(ctx, slices.Concat(webFiles, webDirs))
 	var files, dirs []string
 	for _, f := range webFiles {
-		if fi, err := p.c.stat(p.ctx, f); err == nil && !fi.IsDir {
+		if fi, err := c.stat(ctx, f); err == nil && !fi.IsDir {
 			files = append(files, f)
 		} else if err != nil && !isNotExist(err) {
-			p.unsure("", "web applications were not looked for in every place: %s", why(err))
+			w.say("web applications were not looked for in every place: %s", why(err))
 		}
 	}
 	for _, d := range webDirs {
-		if fi, err := p.c.stat(p.ctx, d); err == nil && fi.IsDir {
+		if fi, err := c.stat(ctx, d); err == nil && fi.IsDir {
 			dirs = append(dirs, d)
 		}
 	}
 	if len(dirs) > 0 {
-		tree, err := p.c.listDirs(p.ctx, dirs)
+		tree, err := c.listDirs(ctx, dirs)
 		if err != nil {
-			p.unsure("", "web applications were not looked for in every place: %s", why(err))
+			w.say("web applications were not looked for in every place: %s", why(err))
 		}
 		for _, d := range dirs {
 			for _, e := range tree[d] {
@@ -704,13 +741,13 @@ func (p *programs) webRoots() []string {
 			}
 		}
 	}
-	p.c.prefetchSome(p.ctx, files)
+	c.prefetchSome(ctx, files)
 	var roots []string
 	for _, f := range files {
-		data, err := p.c.readFile(p.ctx, f, DefaultMaxFileBytes)
+		data, err := c.readFile(ctx, f, DefaultMaxFileBytes)
 		if err != nil {
 			if !isNotExist(err) {
-				p.unsure("", "web applications were not looked for in every place: %s", reasonAt(f, err))
+				w.say("web applications were not looked for in every place: %s", reasonAt(f, err))
 			}
 			continue
 		}

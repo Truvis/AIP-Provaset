@@ -437,6 +437,72 @@ programs:
       2025-40536: &whd {affected: [["0", "2026.1"]], from: ["the record", "the NVD"]}
       2025-40551: *whd
 
+  # --- step libs-3: applications of Java that name their own version -----------------------
+
+  - id: nexus-repository
+    name: Sonatype Nexus Repository Manager
+    scheme: dotted
+    flaws:
+      # "Before 3.15.0" and "before 3.21.2". The 2 of Nexus Repository Manager 2 is another program.
+      2019-7238: {affected: [["3.0", 3.15.0]], from: ["the record", "the NVD"]}
+      2020-10199: {affected: [["3.0", 3.21.2]], from: ["the record", "the NVD"]}
+
+  - id: mirth-connect
+    name: NextGen Healthcare Mirth Connect
+    scheme: dotted
+    flaws:
+      2023-43208: {affected: [["0", 4.4.1]], from: ["the record", "the NVD"]}
+
+  - id: dotcms
+    name: dotCMS
+    scheme: early2
+    flaws:
+      # "3.0 through 22.02". The versions before 21 were called 5.3.8.
+      2022-26352: {last: [["3.0", "22.02"]], from: ["the record", "the NVD"]}
+
+  - id: roller
+    name: Apache Roller
+    scheme: dotted
+    flaws:
+      # "4.0.0 through 6.1.4", "the same vulnerability as CVE-2026-82384, which listed only 6.1.5", "upgrade to 6.1.6 or later".
+      2026-129448: {affected: [["4.0", 6.1.6]], from: ["the record"]}
+
+  - id: wso2-api-manager
+    name: WSO2 API Manager
+    scheme: early2
+    # An update leaves the version as it was. Only the update level tells, and the scanner does not read it.
+    flaws:
+      2022-29464:
+        last: [[2.2.0, 4.0.0]]
+        unless: [{patch: "update of WSO2-2021-1738", where: "the update level that the tool WSO2 Updates shows. 4.0.0 needs 64, 3.2.0 needs 122, 3.1.0 needs 107, 3.0.0 needs 70, 2.6.0 needs 72, 2.5.0 needs 44, 2.2.0 needs 43"}]
+        from: ["the record", "https://security.docs.wso2.com/en/latest/security-announcements/security-advisories/2022/WSO2-2021-1738/"]
+      2026-5430:
+        last: [[4.1.0, 4.6.0]]
+        unless: [{patch: "the update that repairs CVE-2026-5430", where: "the update level that the tool WSO2 Updates shows. 4.1.0 needs 257, 4.2.0 needs 197, 4.3.0 needs 108, 4.4.0 needs 72, 4.5.0 needs 57, 4.6.0 needs 21"}]
+        from: ["the record"]
+
+  - id: wso2-identity-server
+    name: WSO2 Identity Server
+    scheme: early2
+    flaws:
+      2022-29464:
+        last: [[5.2.0, 5.11.0]]
+        unless: [{patch: "update of WSO2-2021-1738", where: "the update level that the tool WSO2 Updates shows. 5.11.0 needs 103, 5.10.0 needs 112, 5.9.0 needs 55, 5.8.0 needs 39, 5.7.0 needs 48, 5.6.0 needs 27, 5.5.0 needs 34"}]
+        from: ["the record", "https://security.docs.wso2.com/en/latest/security-announcements/security-advisories/2022/WSO2-2021-1738/"]
+
+  - id: jenkins-script-security
+    name: Jenkins Script Security Plugin
+    scheme: dotted
+    flaws:
+      # "1.53 and earlier". The repair is in 1.54.
+      2019-1003029: {affected: [["0", "1.54"]], from: ["the record", "https://www.jenkins.io/security/advisory/2019-03-06/"]}
+
+  - id: jenkins-workflow-cps
+    name: Jenkins Pipeline Groovy Plugin
+    scheme: dotted
+    flaws:
+      2019-1003030: {affected: [["0", "2.64"]], from: ["the record", "https://www.jenkins.io/security/advisory/2019-03-06/"]}
+
   # --- step pkg-2 -----------------------------------------------------------------------
 
   - id: google-chrome

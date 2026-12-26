@@ -1,0 +1,301 @@
+# Libraries inside of applications, by the names of their ecosystem. Read by reader.py, as table.yaml.
+#
+# Only those that flaws on CISA's list name. The bounds come from the advisories of GitHub, read
+# through OSV on 2026-12-26 (https://osv.dev/vulnerability/<CVE>), and from the records of the CVE List.
+# Where the two differ, the higher repaired version counts.
+#
+# Typed by an agent on 2026-12-26 and looked at by no person yet.
+programs:
+
+  # --- Maven: the name of the jar tells artifact and version ----------------------------
+
+  - id: "struts:struts"
+    kind: maven
+    name: Apache Struts 1
+    scheme: early2
+    flaws:
+      2006-1547: {affected: [["0", 1.2.9]], from: ["the record"]}
+
+  - id: "org.apache.struts:struts2-core"
+    kind: maven
+    name: Apache Struts 2
+    scheme: early2
+    flaws:
+      2012-0391: {affected: [["2.0", 2.2.3.1]], from: ["the record"]}
+      2013-2251: {affected: [["2.0", 2.3.15.1]], from: ["the record", "https://cwiki.apache.org/confluence/display/WW/S2-016"]}
+      2016-3081: {affected: [[2.3.19, 2.3.20.3], [2.3.21, 2.3.24.3], [2.3.25, 2.3.28.1]], from: ["https://osv.dev/vulnerability/CVE-2016-3081", "the record"]}
+      2017-5638: {affected: [["2.3", 2.3.32], ["2.5", 2.5.10.1]], from: ["https://osv.dev/vulnerability/CVE-2017-5638", "the record"]}
+      2018-11776: {affected: [[2.0.4, 2.3.35], ["2.5", 2.5.17]], from: ["https://osv.dev/vulnerability/CVE-2018-11776", "the record"]}
+      # The NVD says 2.5.30, and Apache 2.5.26.
+      2020-17530: {affected: [["2.0", 2.5.26]], from: ["https://osv.dev/vulnerability/CVE-2020-17530", "https://cwiki.apache.org/confluence/display/WW/S2-061"]}
+
+  - id: "org.apache.struts:struts2-rest-plugin"
+    kind: maven
+    name: REST plugin of Apache Struts 2
+    scheme: early2
+    flaws:
+      2017-9805: {affected: [[2.1.1, 2.3.34], ["2.5", 2.5.13]], from: ["https://osv.dev/vulnerability/CVE-2017-9805", "the record"]}
+
+  - id: "org.apache.struts:struts2-struts1-plugin"
+    kind: maven
+    name: Struts 1 plugin of Apache Struts 2
+    scheme: early2
+    flaws:
+      2017-9791: {last: [["2.1", 2.3.37]], from: ["https://osv.dev/vulnerability/CVE-2017-9791", "the record"]}
+
+  - id: "org.springframework.data:spring-data-commons"
+    kind: maven
+    name: VMware Tanzu Spring Data Commons
+    scheme: early2
+    flaws:
+      2018-1273: {affected: [["0", 1.13.11], ["2.0", 2.0.6]], from: ["https://osv.dev/vulnerability/CVE-2018-1273", "the record"]}
+
+  - id: "org.springframework.cloud:spring-cloud-config-server"
+    kind: maven
+    name: VMware Tanzu Spring Cloud Configuration (Config) Server
+    scheme: early2
+    flaws:
+      2020-5410: {affected: [["0", 2.1.9], ["2.2", 2.2.3]], from: ["https://osv.dev/vulnerability/CVE-2020-5410", "the record"]}
+
+  - id: "org.springframework.cloud:spring-cloud-gateway-server"
+    kind: maven
+    name: VMware Spring Cloud Gateway
+    scheme: early2
+    flaws:
+      2022-22947: {affected: [["0", 3.0.7], ["3.1", 3.1.1]], from: ["https://osv.dev/vulnerability/CVE-2022-22947", "the record"]}
+
+  - id: "org.springframework.cloud:spring-cloud-function-context"
+    kind: maven
+    name: VMware Tanzu Spring Cloud Function
+    scheme: early2
+    flaws:
+      2022-22963: {affected: [["0", 3.1.7], ["3.2", 3.2.3]], from: ["https://osv.dev/vulnerability/CVE-2022-22963", "the record"]}
+
+  - id: "org.geoserver:gs-main"
+    kind: maven
+    name: OSGeo GeoServer
+    scheme: early2
+    # All jars of GeoServer have its version. Those of GeoTools (33.7) have a number of their own.
+    flaws:
+      2024-36401: {affected: [["0", 2.22.6], ["2.23", 2.23.6], ["2.24", 2.24.4], ["2.25", 2.25.2]], from: ["the record", "https://osv.dev/vulnerability/CVE-2024-36401"]}
+      2025-58360: {affected: [["0", 2.25.6], ["2.26", 2.26.2]], from: ["the record", "https://osv.dev/vulnerability/CVE-2025-58360"]}
+      2026-120705: &geoserver {affected: [["0", 2.27.7], ["2.28", 2.28.6], ["3.0", 3.0.2]], from: ["the record"]}
+      2026-129243: *geoserver
+
+  - id: "it.geosolutions.jaiext.jiffle:jt-jiffle-language"
+    kind: maven
+    name: OSGeo JAI-EXT
+    scheme: early2
+    flaws:
+      2022-24816: {affected: [["0", 1.1.22]], from: ["the record", "https://osv.dev/vulnerability/CVE-2022-24816"]}
+
+  - id: "org.apache.solr:solr-core"
+    kind: maven
+    name: Apache Solr
+    scheme: early2
+    flaws:
+      2019-17558: {affected: [["5.0", 8.4.0]], from: ["https://osv.dev/vulnerability/CVE-2019-17558", "the record"]}
+
+  - id: "org.apache.flink:flink-dist"
+    kind: maven
+    name: Apache Flink
+    scheme: early2
+    flaws:
+      2020-17519: {affected: [["1.11", 1.11.3]], from: ["https://osv.dev/vulnerability/CVE-2020-17519", "the record"]}
+
+  - id: "org.apache.kylin:kylin-server-base"
+    kind: maven
+    name: Apache Kylin
+    scheme: early2
+    flaws:
+      2020-1956: {affected: [["2.3", 2.6.6], ["3.0", 3.0.2]], from: ["https://osv.dev/vulnerability/CVE-2020-1956", "the record"]}
+
+  - id: "org.apache.spark:spark-core"
+    kind: maven
+    name: Apache Spark
+    scheme: early2
+    flaws:
+      # 3.1.3 is called repaired by the package of Python, and the one of Java begins with 3.2.2.
+      2022-33891: {affected: [["0", 3.1.3], ["3.2", 3.2.2]], from: ["https://osv.dev/vulnerability/CVE-2022-33891", "the record"]}
+
+  - id: "org.apache.rocketmq:rocketmq-broker"
+    kind: maven
+    name: Apache RocketMQ
+    scheme: early2
+    flaws:
+      2023-33246: {affected: [["0", 4.9.6], ["5.0", 5.1.1]], from: ["https://osv.dev/vulnerability/CVE-2023-33246", "the record"]}
+
+  - id: "org.apache.hugegraph:hugegraph-core"
+    kind: maven
+    name: Apache HugeGraph-Server
+    scheme: early2
+    flaws:
+      2024-27348: {affected: [["1.0", 1.3.0]], from: ["https://osv.dev/vulnerability/CVE-2024-27348", "the record"]}
+
+  - id: "org.zkoss.zk:zk"
+    kind: maven
+    name: ZK Framework
+    scheme: early2
+    flaws:
+      2022-36537: {affected: [["0", 8.6.4.2], ["9.0", 9.0.1.3], ["9.5", 9.5.1.4], ["9.6", 9.6.0.2], [9.6.1, 9.6.2]], from: ["https://osv.dev/vulnerability/CVE-2022-36537"]}
+
+  # All jars of XWiki have its version. XWiki Standard has the one with "legacy" in its name.
+  - id: "org.xwiki.platform:xwiki-platform-oldcore"
+    kind: maven
+    name: XWiki Platform
+    scheme: early2
+    flaws:
+      2025-24893: &xwiki {affected: [["5.3", 15.10.11], ["16.0", 16.4.1]], from: ["the record"]}
+
+  - id: "org.xwiki.platform:xwiki-platform-legacy-oldcore"
+    kind: maven
+    name: XWiki Platform
+    scheme: early2
+    flaws:
+      2025-24893: *xwiki
+
+  - id: "org.primefaces:primefaces"
+    kind: maven
+    name: Primetek Primefaces Application
+    scheme: early2
+    flaws:
+      2017-1000486: {affected: [["5.0", 5.2.21], ["5.3", 5.3.8]], last: [["4.0", 4.0.24]], from: ["the NVD", "the record"]}
+
+  - id: "org.richfaces.framework:richfaces-impl"
+    kind: maven
+    name: Red Hat JBoss RichFaces Framework
+    scheme: early2
+    flaws:
+      # "3.X through 3.3.4", which is the last one. No repair came out.
+      2018-14667: {affected: [["3.0", null]], from: ["the record"]}
+
+  # --- PyPI -----------------------------------------------------------------------------
+
+  - id: langflow
+    kind: pypi
+    name: Langflow
+    scheme: early2
+    flaws:
+      2025-3248: {affected: [["0", 1.3.0]], from: ["the record", "https://osv.dev/vulnerability/CVE-2025-3248"]}
+      2025-34291: {affected: [["0", 1.7.0]], from: ["https://osv.dev/vulnerability/CVE-2025-34291", "the record"]}
+      2026-0770: {last: [["0", 1.7.3]], from: ["https://osv.dev/vulnerability/CVE-2026-0770"]}
+      2026-9198: {last: [["1.0", 1.10.0]], from: ["the record"]}
+      # The NVD says 1.8.2.
+      2026-33017: {affected: [["0", 1.9.0]], from: ["the record", "https://osv.dev/vulnerability/CVE-2026-33017"]}
+      2026-55255: {affected: [["0", 1.9.1]], from: ["the record", "https://osv.dev/vulnerability/CVE-2026-55255"]}
+
+  - id: litellm
+    kind: pypi
+    name: BerriAI LiteLLM
+    scheme: early2
+    flaws:
+      2026-40217: {affected: [[1.81.8, 1.83.10]], from: ["https://osv.dev/vulnerability/CVE-2026-40217"]}
+      2026-42208: {affected: [[1.81.16, 1.83.7]], from: ["the record", "https://osv.dev/vulnerability/CVE-2026-42208"]}
+      2026-42271: {affected: [[1.74.2, 1.83.7]], from: ["the record", "https://osv.dev/vulnerability/CVE-2026-42271"]}
+      2026-59822: {affected: [["0", 1.84.0]], from: ["the record", "https://osv.dev/vulnerability/CVE-2026-59822"]}
+      # Two versions that somebody poisoned. An update is not enough: change every secret of the machine.
+      2026-33634: {versions: [1.82.7, 1.82.8], from: ["the record"]}
+
+  - id: telnyx
+    kind: pypi
+    name: telnyx, a library that was poisoned together with Aquasecurity Trivy
+    scheme: early2
+    flaws:
+      2026-33634: {versions: [4.87.1, 4.87.2], from: ["the record", "https://osv.dev/vulnerability/CVE-2026-33634"]}
+
+  - {id: ray, kind: pypi, name: Ray, scheme: early2, flaws: {2025-62593: {affected: [["0", 2.52.0]], from: ["the record", "https://osv.dev/vulnerability/CVE-2025-62593"]}}}
+  - {id: gpustack, kind: pypi, name: GPUStack, scheme: early2, flaws: {2026-102895: {affected: [["0", 2.2.0]], from: ["the record", "https://osv.dev/vulnerability/CVE-2026-102895"]}}}
+  - {id: monailabel, kind: pypi, name: MONAI Label, scheme: early2, flaws: {2026-133968: {affected: [["0", 0.8.6]], from: ["the record", "https://osv.dev/vulnerability/CVE-2026-133968"]}}}
+  - {id: marimo, kind: pypi, name: Marimo, scheme: early2, flaws: {2026-39987: {affected: [["0", 0.23.0]], from: ["the record", "https://osv.dev/vulnerability/CVE-2026-39987"]}}}
+  - {id: mlflow, kind: pypi, name: MLflow, scheme: early2, flaws: {2026-64849: {affected: [[3.10.0, 3.15.0]], from: ["the record", "https://osv.dev/vulnerability/CVE-2026-64849"]}}}
+
+  - id: apache-airflow
+    kind: pypi
+    name: Apache Airflow
+    scheme: early2
+    flaws:
+      2020-11978: {affected: [["0", 1.10.11]], from: ["https://osv.dev/vulnerability/CVE-2020-11978", "the record"]}
+      # An airflow.cfg from before 1.10.11 keeps the open setting.
+      2020-13927:
+        affected: [["0", 1.10.11]]
+        from: ["https://osv.dev/vulnerability/CVE-2020-13927", "the record"]
+
+  - {id: apache-superset, kind: pypi, name: Apache Superset, scheme: early2, flaws: {2023-27524: {affected: [["0", 2.1.0]], from: ["https://osv.dev/vulnerability/CVE-2023-27524", "the record"]}}}
+
+  # --- npm ------------------------------------------------------------------------------
+
+  - id: next
+    kind: npm
+    name: Vercel Next.js
+    scheme: early2
+    flaws:
+      # The field says 11.1.4, and the sentence "starting in version 1.11.4".
+      2025-29927: {affected: [[1.11.4, 12.3.5], ["13.0", 13.5.9], ["14.0", 14.2.25], ["15.0", 15.2.3]], from: ["the record", "https://osv.dev/vulnerability/CVE-2025-29927"]}
+
+  - id: react-server-dom-webpack
+    kind: npm
+    name: Meta React Server Components
+    scheme: early2
+    flaws:
+      2025-55182: &rsc {affected: [["19.0", 19.0.1], ["19.1", 19.1.2], ["19.2", 19.2.1]], from: ["the record", "https://osv.dev/vulnerability/CVE-2025-55182"]}
+  - {id: react-server-dom-turbopack, kind: npm, name: Meta React Server Components, scheme: early2, flaws: {2025-55182: *rsc}}
+  - {id: react-server-dom-parcel, kind: npm, name: Meta React Server Components, scheme: early2, flaws: {2025-55182: *rsc}}
+
+  - id: vite
+    kind: npm
+    name: Vite
+    scheme: early2
+    flaws:
+      2025-31125: {affected: [["0", 4.5.11], ["5.0", 5.4.16], ["6.0", 6.0.13], ["6.1", 6.1.3], ["6.2", 6.2.4]], from: ["the record", "https://osv.dev/vulnerability/CVE-2025-31125"]}
+      2026-140097: {affected: [["4.0", 6.4.6], ["7.0", 7.3.8], ["8.0", 8.1.7], ["8.2", 8.2.5], ["8.3", 8.3.7]], from: ["the record", "https://osv.dev/vulnerability/CVE-2026-140097"]}
+
+  - id: n8n
+    kind: npm
+    name: n8n
+    scheme: early2
+    flaws:
+      2025-68613: {affected: [["0.211", 1.120.4], ["1.121", 1.121.1]], from: ["the record", "https://osv.dev/vulnerability/CVE-2025-68613"]}
+
+  - {id: mongo-express, kind: npm, name: MongoDB mongo-express, scheme: early2, flaws: {2019-10758: {affected: [["0", 0.54.0]], from: ["the record", "https://osv.dev/vulnerability/CVE-2019-10758"]}}}
+  - {id: "@strapi/strapi", kind: npm, name: Strapi, scheme: early2, flaws: {2023-22894: {affected: [[3.2.1, 4.8.0]], from: ["https://osv.dev/vulnerability/CVE-2023-22894"]}}}
+  - {id: systeminformation, kind: npm, name: System Information Library for Node.JS, scheme: early2, flaws: {2021-21315: {affected: [["0", 5.3.1]], from: ["the record", "https://osv.dev/vulnerability/CVE-2021-21315"]}}}
+
+  - id: "@react-native-community/cli-server-api"
+    kind: npm
+    name: React Native Community CLI
+    scheme: early2
+    flaws:
+      2025-11953: {affected: [["4.8", 18.0.1], ["19.0", 19.1.2]], fixed: [20.0.0], from: ["https://osv.dev/vulnerability/CVE-2025-11953", "the record"]}
+
+  # Versions that somebody poisoned. An update is not enough: change every secret of the machine.
+  - {id: eslint-config-prettier, kind: npm, name: Prettier eslint-config-prettier, scheme: early2, flaws: {2025-54313: {versions: [8.10.1, 9.1.1, 10.1.6, 10.1.7], good: [["0", 8.10.1], [8.10.2, 9.1.1], [9.1.2, 10.1.6], [10.1.8, null]], from: ["the record", "https://osv.dev/vulnerability/CVE-2025-54313"]}}}
+  - {id: "@tanstack/react-router", kind: npm, name: TanStack, scheme: early2, flaws: {2026-45321: {versions: [1.169.5, 1.169.8], good: [["0", 1.169.5], [1.169.9, null]], from: ["the record", "https://osv.dev/vulnerability/CVE-2026-45321"]}}}
+  - {id: "@tanstack/history", kind: npm, name: TanStack, scheme: early2, flaws: {2026-45321: {versions: [1.161.9, 1.161.12], good: [["0", 1.161.9], [1.161.13, null]], from: ["the record", "https://osv.dev/vulnerability/CVE-2026-45321"]}}}
+
+  # --- Composer -------------------------------------------------------------------------
+
+  - id: craftcms/cms
+    kind: composer
+    name: Craft CMS
+    scheme: early2
+    flaws:
+      2024-56145: {affected: [["3.0", 3.9.14], [4.0.0-RC1, 4.13.2], [5.0.0-RC1, 5.5.2]], from: ["the record", "https://osv.dev/vulnerability/CVE-2024-56145"]}
+      # The record says 5.5.5, GitHub 5.5.8.
+      2025-23209: {affected: [[4.0.0-RC1, 4.13.8], [5.0.0-RC1, 5.5.8]], from: ["the record", "https://osv.dev/vulnerability/CVE-2025-23209"]}
+      2025-32432: {affected: [[3.0.0-RC1, 3.9.15], [4.0.0-RC1, 4.14.15], [5.0.0-RC1, 5.6.17]], from: ["the record", "https://osv.dev/vulnerability/CVE-2025-32432"]}
+      2025-35939: {affected: [["0", 4.15.3], [5.0.0-alpha1, 5.7.5]], from: ["the record", "https://osv.dev/vulnerability/CVE-2025-35939"]}
+
+  - id: facade/ignition
+    kind: composer
+    name: Laravel Ignition
+    scheme: early2
+    flaws:
+      2021-3129: {affected: [["0", 1.6.15], ["1.7", 1.16.14], ["2.0", 2.4.2], ["2.5", 2.5.2]], from: ["https://osv.dev/vulnerability/CVE-2021-3129"]}
+
+  - {id: october/system, kind: composer, name: October CMS, scheme: early2, flaws: {2021-32648: {affected: [["0", 1.0.472], ["1.1", 1.1.5]], from: ["the record", "https://osv.dev/vulnerability/CVE-2021-32648"]}}}
+  - {id: yiisoft/yii2, kind: composer, name: Yiiframework Yii, scheme: early2, flaws: {2024-58136: {affected: [["2.0", 2.0.52]], from: ["the record", "https://osv.dev/vulnerability/CVE-2024-58136"]}}}
+  - {id: livewire/livewire, kind: composer, name: Laravel Livewire, scheme: early2, flaws: {2025-54068: {affected: [[3.0.0-beta1, 3.6.4]], from: ["the record", "https://osv.dev/vulnerability/CVE-2025-54068"]}}}
+  - {id: laravel/framework, kind: composer, name: Laravel Framework, scheme: early2, flaws: {2018-15133: {affected: [["0", 5.5.41], ["5.6", 5.6.30]], from: ["the record", "https://osv.dev/vulnerability/CVE-2018-15133"]}}}
+  - {id: typo3/cms-core, kind: composer, name: TYPO3 CMS, scheme: early2, flaws: {2026-125160: {affected: [["10.0", 10.4.63], ["11.0", 11.5.57], ["12.0", 12.4.52], ["13.0", 13.4.40], ["14.0", 14.3.12]], from: ["the record"]}}}
+  - {id: topthink/framework, kind: composer, name: ThinkPHP, scheme: early2, flaws: {2019-9082: {affected: [["0", 3.2.4]], from: ["the record"]}}}
+  - {id: mirasvit/module-cache-warmer, kind: composer, name: Mirasvit Full Page Cache Warmer, scheme: early2, flaws: {2026-45247: {affected: [["0", 1.11.12]], from: ["the record"]}}}

@@ -1,6 +1,7 @@
 package collect
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"slices"
@@ -24,10 +25,8 @@ var (
 	apkOwnerRE  = regexp.MustCompile(`^(/.*) is owned by (.+)-[0-9][^-]*-r[0-9]+$`)
 )
 
-// owners asks the package manager which of the files belong to a package. why is the reason
-// that it could not be asked.
+// owners asks for the files of installations.
 func (p *programs) owners(found []*installation) (owner map[string]string, reason string) {
-	owner = map[string]string{}
 	var files []string
 	managed := false
 	for _, in := range found {
@@ -38,36 +37,46 @@ func (p *programs) owners(found []*installation) (owner map[string]string, reaso
 			}
 		}
 	}
+	if !managed {
+		return map[string]string{}, ""
+	}
+	return p.c.owners(p.ctx, files)
+}
+
+// owners asks the package manager which of the files belong to a package. reason is why it
+// could not be asked.
+func (c *collector) owners(ctx context.Context, files []string) (owner map[string]string, reason string) {
+	owner = map[string]string{}
 	files = uniqueStrings(files...)
-	if len(files) == 0 || !managed {
+	if len(files) == 0 {
 		return owner, ""
 	}
 	manager := ""
-	for _, f := range p.c.facts.Pkg {
+	for _, f := range c.facts.Pkg {
 		manager = f.Manager
 		break
 	}
 	if manager == "" {
 		return owner, "the list of packages cannot be read"
 	}
-	if !p.c.live {
+	if !c.live {
 		if manager == model.ManagerDpkg {
-			return p.dpkgLists(files)
+			return c.dpkgLists(ctx, files)
 		}
 		return owner, "offline rootfs: no commands can run"
 	}
-	for len(files) > 0 && p.ctx.Err() == nil {
+	for len(files) > 0 && ctx.Err() == nil {
 		batch := files[:min(len(files), bulkSize)]
 		files = files[len(batch):]
 		var res *CommandResult
 		var err error
 		switch manager {
 		case model.ManagerDpkg:
-			res, err = p.c.run(p.ctx, append([]string{"dpkg-query", "-S", "--"}, batch...)...)
+			res, err = c.run(ctx, append([]string{"dpkg-query", "-S", "--"}, batch...)...)
 		case model.ManagerRPM:
-			res, err = p.c.run(p.ctx, append([]string{"rpm", "-qf", "--queryformat", `%{NAME}\n`, "--"}, batch...)...)
+			res, err = c.run(ctx, append([]string{"rpm", "-qf", "--queryformat", `%{NAME}\n`, "--"}, batch...)...)
 		default:
-			res, err = p.c.run(p.ctx, append([]string{"apk", "info", "-W", "--"}, batch...)...)
+			res, err = c.run(ctx, append([]string{"apk", "info", "-W", "--"}, batch...)...)
 		}
 		if err != nil {
 			return owner, why(err)
@@ -106,23 +115,23 @@ func (p *programs) owners(found []*installation) (owner map[string]string, reaso
 
 // dpkgLists looks into the lists of files that dpkg keeps. It is for a file system that
 // lies on the scanner itself.
-func (p *programs) dpkgLists(files []string) (map[string]string, string) {
+func (c *collector) dpkgLists(ctx context.Context, files []string) (map[string]string, string) {
 	owner := map[string]string{}
 	files = slices.DeleteFunc(slices.Clone(files), func(f string) bool { return !packaged(f) })
 	if len(files) == 0 {
 		return owner, ""
 	}
 	const dir = "/var/lib/dpkg/info"
-	entries, err := p.c.t.ReadDir(p.ctx, dir)
+	entries, err := c.t.ReadDir(ctx, dir)
 	if err != nil {
 		return owner, reasonAt(dir, err)
 	}
 	for _, e := range entries {
 		name, ok := strings.CutSuffix(e.Name, ".list")
-		if !ok || p.ctx.Err() != nil {
+		if !ok || ctx.Err() != nil {
 			continue
 		}
-		data, err := p.c.t.ReadFile(p.ctx, dir+"/"+e.Name, 16<<20)
+		data, err := c.t.ReadFile(ctx, dir+"/"+e.Name, 16<<20)
 		if err != nil {
 			return owner, reasonAt(dir+"/"+e.Name, err)
 		}

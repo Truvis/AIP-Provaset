@@ -108,7 +108,7 @@ sources:
       from:
       - https://services.nvd.nist.gov/rest/json/cves/2.0
     state: connected
-    used_by: [rows of network systems]
+    used_by: [rows of network systems, rows of programs and libraries]
     feeds: [nvd]
     check:
       address: https://services.nvd.nist.gov/rest/json/cves/2.0
@@ -3210,7 +3210,7 @@ sources:
       - https://osv-vulnerabilities.storage.googleapis.com/RubyGems/all.zip
       - https://osv-vulnerabilities.storage.googleapis.com/crates.io/all.zip
     state: connected
-    used_by: [list libraries]
+    used_by: [list libraries, rows of libraries]
     feeds: [ghsa]
     check:
       address: https://osv-vulnerabilities.storage.googleapis.com/NuGet/all.zip

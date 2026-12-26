@@ -363,6 +363,8 @@ var commands = map[string]bool{
 	"ps":         true,
 	"dpkg-query": true, // which package a file belongs to
 	"apk":        true, // the same
+	"find":       true, // the names of the libraries below the directory of an application
+	"tail":       true, // the end of an archive, where the names of its files stand
 	// Fixed install locations of source builds, tried when the name is not
 	// in the command path.
 	"/usr/local/nginx/sbin/nginx":  true,

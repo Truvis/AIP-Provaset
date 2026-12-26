@@ -112,12 +112,17 @@ func (r *rootedCommands) Run(ctx context.Context, argv []string, d time.Duration
 // lines. Nothing of the text of a command line may stand in them.
 func programsOf(t *testing.T, tr Transport, names ...string) (parts, unknown []string) {
 	t.Helper()
+	return partsOf(t, tr, []model.PartKind{model.PartProgram}, names...)
+}
+
+func partsOf(t *testing.T, tr Transport, kinds []model.PartKind, names ...string) (parts, unknown []string) {
+	t.Helper()
 	facts, err := Collect(t.Context(), tr, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := func(name string) bool { return len(names) == 0 || slices.Contains(names, name) }
-	if err := Parts(t.Context(), tr, facts, func(k model.PartKind) bool { return k == model.PartProgram }, func(_ model.PartKind, name string) bool { return want(name) }); err != nil {
+	if err := Parts(t.Context(), tr, facts, func(k model.PartKind) bool { return slices.Contains(kinds, k) }, func(_ model.PartKind, name string) bool { return want(name) }); err != nil {
 		t.Fatal(err)
 	}
 	checkFactsSchema(t, facts)
@@ -131,6 +136,9 @@ func programsOf(t *testing.T, tr Transport, names ...string) (parts, unknown []s
 		}
 		if p.Patches != nil {
 			line += fmt.Sprintf(" patches: %q", p.Patches)
+		}
+		if p.Open != nil {
+			line += map[bool]string{true: " open", false: " not open"}[*p.Open]
 		}
 		parts = append(parts, line)
 	}
@@ -414,7 +422,7 @@ func TestProgramTable(t *testing.T) {
 			t.Errorf("%s stands twice or has no title", e.name)
 		}
 		seen[e.name] = true
-		if len(e.usual) == 0 && !e.web && len(e.packages) == 0 {
+		if len(e.usual) == 0 && !e.web && len(e.packages) == 0 && e.inside == nil {
 			t.Errorf("%s: nothing leads to it", e.name)
 		}
 		if (len(e.usual) > 0 || e.web || e.runs != nil) && len(e.files) == 0 {

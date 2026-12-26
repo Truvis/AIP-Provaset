@@ -201,7 +201,7 @@ func (p *programs) choices(found []*installation) (bad map[*installation]string)
 			full := in.dir + "/" + f.file
 			var match []string
 			for _, e := range tree[path.Dir(full)] {
-				if ok, _ := path.Match(path.Base(full), e.Name); f.inName && ok && !e.IsDir {
+				if ok, _ := path.Match(path.Base(full), e.Name); f.inName && ok && e.IsDir == f.ofSub {
 					match = append(match, path.Dir(full)+"/"+e.Name)
 				}
 			}

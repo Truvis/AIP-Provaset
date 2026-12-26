@@ -1,0 +1,643 @@
+package collect
+
+import (
+	"bytes"
+	"context"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+
+	"provaset/internal/model"
+)
+
+// Libraries that an application brings along: the jars of a Java application, Python
+// packages of an environment, node_modules, and what Composer installed. They are looked
+// for below the applications that run and below the directories of the web server, and
+// nowhere else: nobody searches the whole disk.
+//
+// Names tell nearly everything, so nearly nothing is read. A jar is called
+// struts2-core-2.5.25.jar, a Python package leaves litellm-1.83.6.dist-info behind, and the
+// names inside of a war or of a Spring Boot archive stand at its end. A jar that somebody
+// renamed is not recognised.
+//
+// A library that no running process has open is only a possibility (model.Part.Open).
+
+func init() {
+	for kind, read := range map[model.PartKind]func(*libraries){
+		model.PartMaven: (*libraries).maven, model.PartPyPI: (*libraries).python, model.PartNPM: (*libraries).node, model.PartComposer: (*libraries).composer,
+	} {
+		partReaders = append(partReaders, PartReader{Kind: kind, Read: func(ctx context.Context, t Transport, facts *model.Facts, want func(string) bool) ([]model.Part, []model.UnknownFact, error) {
+			l := &libraries{programs: *newPrograms(ctx, t, facts, kind), want: want, lines: map[string]string{}, links: map[string]string{}, place: map[int]string{}}
+			read(l)
+			return l.finish()
+		}})
+	}
+	slices.SortFunc(partReaders, func(a, b PartReader) int { return strings.Compare(string(a.Kind), string(b.Kind)) })
+}
+
+const (
+	// maxAppDirs bounds the applications of one kind, maxAppDepth how deep their jars lie.
+	maxAppDirs  = 20
+	maxAppDepth = 8
+	// maxNames is the longest list of names from one search.
+	maxNames = 4 << 20
+	// maxArchives bounds the archives whose names are read, and maxDirectory the end of one.
+	maxArchives  = 20
+	maxDirectory = 1 << 20
+	// maxLockBytes is the longest list of Composer that is read.
+	maxLockBytes = 4 << 20
+)
+
+// libraries is the state of one search. It uses the ways of programs to the directories.
+type libraries struct {
+	programs
+	want func(string) bool
+	// lines are the processes of the target itself, not those in containers.
+	lines map[string]string
+	links map[string]string
+	place map[int]string // where a part really lies, by its number
+}
+
+// libraryRunsRE matches the processes that load libraries of a kind.
+var libraryRunsRE = map[model.PartKind]*regexp.Regexp{
+	model.PartMaven: regexp.MustCompile(`^(?:/\S*/)?java(?:\s|$)`),
+	model.PartPyPI:  regexp.MustCompile(`^(?:/\S*/)?(?:python[0-9.]*|gunicorn|uvicorn|celery)(?:\s|:|$)|^/\S+/bin/\S+`),
+	model.PartNPM:   regexp.MustCompile(`^(?:/\S*/)?(?:node|nodejs|bun)(?:\s|$)|node_modules/`),
+}
+
+// processesOf reads the processes of a kind that run on the target itself.
+func (l *libraries) processesOf(kind model.PartKind) {
+	if !l.c.live {
+		return
+	}
+	all, err := l.s.processes(l.ctx)
+	if err != nil {
+		l.unsure("", "the processes cannot be listed, so the libraries of what runs were not looked for: %s", why(err))
+		return
+	}
+	if _, ok := all["1"]; !ok {
+		l.unsure("", "this account cannot see the processes of others, so the libraries of what they run can be missing")
+	}
+	pids := map[string]bool{}
+	for pid, line := range all {
+		if libraryRunsRE[kind].MatchString(line) {
+			pids[pid] = true
+		}
+	}
+	if len(pids) == 0 {
+		return
+	}
+	inside, links := l.s.about(l.ctx, sortedKeys(pids))
+	elsewhere := 0
+	for _, pid := range sortedKeys(pids) {
+		if inside[pid] {
+			elsewhere++
+			continue
+		}
+		l.lines[pid] = all[pid]
+	}
+	l.links = links
+	if elsewhere > 0 {
+		l.unsure("", "%d processes run in containers of this machine, and their libraries are inside of them: scan the containers as targets of their own", elsewhere)
+	}
+}
+
+// found adds a library. place is where it is, real the file on the disk that holds it.
+func (l *libraries) found(name, version, place, real, how string, open *bool) {
+	if !l.want(name) {
+		return
+	}
+	part := model.Part{Kind: l.kind, Name: name, Version: libraryVersion(version), Place: hideHome(place), Found: how, Open: open}
+	if part.Version == "" {
+		part.Why = "its version is written in a form that the engine does not know"
+		if version == "" {
+			part.Why = "the file says no version"
+			if how == "file-name" {
+				part.Why = "its name says no version"
+			}
+		}
+	}
+	l.place[len(l.out)] = real
+	l.out = append(l.out, part)
+}
+
+// finish asks whose files they are.
+func (l *libraries) finish() ([]model.Part, []model.UnknownFact, error) {
+	var files []string
+	for i := range l.out {
+		if packaged(l.place[i]) {
+			files = append(files, l.place[i])
+		}
+	}
+	owners, why := l.c.owners(l.ctx, files)
+	for i := range l.out {
+		if !packaged(l.place[i]) {
+			continue
+		}
+		if l.out[i].Package = owners[l.place[i]]; l.out[i].Package == "" && why != "" {
+			l.out[i].Version, l.out[i].Why = "", "whether it belongs to a package of the distribution is not known: "+why
+		}
+	}
+	return l.out, joinReasons(l.unknown), l.ctx.Err()
+}
+
+// libraryVersion brings a version into the form of the rows. The words behind a finished
+// release of Java mean nothing: 3.1.6.RELEASE is 3.1.6.
+func libraryVersion(v string) string {
+	v = strings.TrimPrefix(v, "v")
+	for _, word := range []string{".RELEASE", ".Final", ".GA", "-GA", ".release"} {
+		v = strings.TrimSuffix(v, word)
+	}
+	if !programVersionRE.MatchString(v) || v[0] < '0' || v[0] > '9' {
+		return ""
+	}
+	return v
+}
+
+// --- Java ----------------------------------------------------------------------------------
+
+// mavenGroups are the artifacts that rows speak about, with their groups: the name of a jar
+// has no group. "_2.12" behind the name of an artifact is the version of Scala.
+var mavenGroups = map[string]string{
+	"struts": "struts", "struts-core": "org.apache.struts", "struts2-core": "org.apache.struts", "struts2-rest-plugin": "org.apache.struts", "struts2-struts1-plugin": "org.apache.struts",
+	"spring-data-commons": "org.springframework.data", "spring-cloud-config-server": "org.springframework.cloud", "spring-cloud-gateway-server": "org.springframework.cloud",
+	"spring-cloud-function-context": "org.springframework.cloud", "gs-main": "org.geoserver", "gs-wfs": "org.geoserver", "gs-wms": "org.geoserver", "gs-ows": "org.geoserver", "jt-jiffle-language": "it.geosolutions.jaiext.jiffle",
+	"solr-core": "org.apache.solr", "flink-runtime": "org.apache.flink", "flink-dist": "org.apache.flink", "kylin-server-base": "org.apache.kylin", "spark-core": "org.apache.spark",
+	"rocketmq-broker": "org.apache.rocketmq", "rocketmq-namesrv": "org.apache.rocketmq", "hugegraph-core": "org.apache.hugegraph", "primefaces": "org.primefaces", "zk": "org.zkoss.zk",
+	"jasperreports": "net.sf.jasperreports", "richfaces-impl": "org.richfaces.framework", "richfaces-core-impl": "org.richfaces.core", "jboss-seam": "org.jboss.seam",
+	"xwiki-platform-legacy-oldcore": "org.xwiki.platform", "xwiki-platform-oldcore": "org.xwiki.platform",
+}
+
+var jarNameRE = regexp.MustCompile(`^([A-Za-z][A-Za-z0-9_-]*?)(?:_2\.1[0-9])?(?:-([0-9][0-9A-Za-z._-]*?))?\.jar$`)
+
+// jar takes the name of a jar apart. ok is false when rows cannot speak about it.
+func (l *libraries) jar(name string) (id, version string, ok bool) {
+	m := jarNameRE.FindStringSubmatch(name)
+	if m == nil {
+		return "", "", false
+	}
+	group, known := mavenGroups[m[1]]
+	id = group + ":" + m[1]
+	return id, m[2], known && l.want(id)
+}
+
+// javaHomes are the properties that name the directory of a server of Java.
+var javaHomes = []string{"catalina.base", "catalina.home", "jetty.base", "jetty.home", "jboss.home.dir", "jboss.server.home.dir", "solr.solr.home", "geoserver.home"}
+
+// javaServers are the directories of servers that may be there and not run.
+var javaServers = []string{"/usr/local/tomcat", "/opt/tomcat", "/var/lib/tomcat9", "/var/lib/tomcat10", "/var/lib/tomcats"}
+
+func (l *libraries) maven() {
+	l.processesOf(model.PartMaven)
+	var roots []string
+	of := map[string][]string{} // directory -> the processes that lead to it
+	see := func(pid, dir string) {
+		if dir = cleanAbs(dir); notADirectoryOf[dir] || checkTargetPath(dir) != nil {
+			return
+		}
+		if of[dir] = append(of[dir], pid); !slices.Contains(roots, dir) {
+			roots = append(roots, dir)
+		}
+	}
+	for _, pid := range sortedKeys(l.lines) {
+		line := l.lines[pid]
+		for _, m := range pathInTextRE.FindAllStringSubmatch(line, 500) {
+			if strings.HasSuffix(m[1], ".jar") || strings.HasSuffix(m[1], ".war") {
+				see(pid, path.Dir(m[1]))
+			}
+		}
+		for _, name := range javaHomes {
+			if dir := javaProperty(strings.Fields(line), name); strings.HasPrefix(dir, "/") {
+				see(pid, dir)
+			}
+		}
+		if dir := l.links[pid+"/cwd"]; dir != "" {
+			see(pid, dir)
+		}
+	}
+	l.c.look(l.ctx, javaServers)
+	for _, dir := range javaServers {
+		if ok, isDir, _ := l.c.exists(l.ctx, dir); ok && isDir {
+			see("", dir)
+		}
+	}
+	// A directory in another one of the list is searched with it.
+	slices.Sort(roots)
+	roots = slices.DeleteFunc(roots, func(dir string) bool {
+		return slices.ContainsFunc(roots, func(r string) bool { return r != "" && strings.HasPrefix(dir, r+"/") })
+	})
+	if len(roots) > maxAppDirs {
+		l.unsure("", "applications of Java are in %d directories, and only the first %d were looked at", len(roots), maxAppDirs)
+		roots = roots[:maxAppDirs]
+	}
+	if len(roots) == 0 {
+		return
+	}
+	names, err := l.c.namesBelow(l.ctx, roots, maxAppDepth, "*.jar", "*.war", "*.ear")
+	if err != nil {
+		l.unsure("", "not every library of the applications can be listed: %s", hideHome(why(err)))
+	}
+	type hit struct{ id, version, place, file string }
+	var hits []hit
+	var archives []string
+	there := map[string]bool{}
+	for _, f := range names {
+		there[path.Dir(path.Dir(path.Dir(f)))] = true // x of x/WEB-INF/lib/a.jar
+	}
+	for _, f := range names {
+		base := path.Base(f)
+		id, version, ok := l.jar(base)
+		switch {
+		case ok:
+			hits = append(hits, hit{id, version, f, f})
+		case strings.HasSuffix(f, ".jar") && l.started(f), !strings.HasSuffix(f, ".jar") && !there[strings.TrimSuffix(f, path.Ext(f))]:
+			// "java -jar app.jar" can hold its libraries, and so does a war that no server has unpacked.
+			archives = append(archives, f)
+		}
+	}
+	if len(archives) > maxArchives {
+		l.unsure("", "there are %d archives, and only the first %d were looked into", len(archives), maxArchives)
+		archives = archives[:maxArchives]
+	}
+	for _, a := range archives {
+		inner, err := l.c.archiveNames(l.ctx, a)
+		if err != nil {
+			l.unsure("", "%s cannot be looked into: %s", hideHome(a), why(err))
+		}
+		for _, name := range inner {
+			if id, version, ok := l.jar(path.Base(name)); ok {
+				hits = append(hits, hit{id, version, a + "!/" + name, a})
+			} else if strings.HasSuffix(name, ".war") && strings.HasSuffix(a, ".ear") {
+				l.unsure("", "%s holds %s, and an archive in an archive is not opened", hideHome(a), path.Base(name))
+			}
+		}
+	}
+	// Only the processes that can have one of them open are asked.
+	open, silent := map[string]bool{}, false
+	var ask []string
+	for _, h := range hits {
+		for _, dir := range sortedKeys(of) {
+			if strings.HasPrefix(h.file, dir+"/") {
+				ask = append(ask, of[dir]...)
+			}
+		}
+	}
+	ask = slices.DeleteFunc(uniqueStrings(ask...), func(pid string) bool { return pid == "" })
+	silent = len(ask) > maxAppDirs
+	for _, pid := range ask[:min(len(ask), maxAppDirs)] {
+		files, err := l.openFilesOf(pid)
+		silent = silent || err != nil
+		for _, f := range files {
+			open[f] = true
+		}
+	}
+	for _, h := range hits {
+		var is *bool
+		if open[h.file] {
+			is = model.Bool(true)
+		} else if !silent && l.c.live {
+			is = model.Bool(false)
+		}
+		l.found(h.id, h.version, h.place, h.file, "file-name", is)
+	}
+}
+
+// started reports whether a process runs the archive as its program.
+func (l *libraries) started(file string) bool {
+	for _, line := range l.lines {
+		if strings.Contains(line+" ", "-jar "+file+" ") || strings.Contains(line+" ", "-jar "+path.Base(file)+" ") {
+			return true
+		}
+	}
+	return false
+}
+
+// openFilesOf returns the files that a process has open, as far as this account is told.
+func (l *libraries) openFilesOf(pid string) ([]string, error) {
+	if r, ok := l.c.t.(interface {
+		openFiles(ctx context.Context, pid string) ([]string, error)
+	}); ok {
+		return r.openFiles(l.ctx, pid)
+	}
+	dir := "/proc/" + pid + "/fd"
+	entries, err := l.c.t.ReadDir(l.ctx, dir)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, e := range entries {
+		if to, err := l.c.t.ReadLink(l.ctx, dir+"/"+e.Name); err == nil {
+			out = append(out, to)
+		}
+	}
+	return out, nil
+}
+
+// namesBelow lists the files below directories whose names match one of the patterns.
+func (c *collector) namesBelow(ctx context.Context, roots []string, depth int, patterns ...string) ([]string, error) {
+	if !c.live {
+		return c.walkNames(ctx, roots, depth, patterns)
+	}
+	argv := append([]string{"find", "-H"}, roots...)
+	argv = append(argv, "-maxdepth", strconv.Itoa(depth))
+	for i, p := range patterns {
+		if i > 0 {
+			argv = append(argv, "-o")
+		}
+		argv = append(argv, "-name", p)
+	}
+	res, err := c.runBig(ctx, maxNames, argv...)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, line := range strings.Split(string(res.Stdout), "\n") {
+		if strings.HasPrefix(line, "/") && utf8Path(line) {
+			out = append(out, line)
+		}
+	}
+	// find goes on when it may not enter a directory, and says so at the end.
+	if m := findDeniedRE.FindStringSubmatch(string(res.Stderr)); m != nil {
+		err = &os.PathError{Op: "find", Path: m[1], Err: os.ErrPermission}
+	}
+	return out, err
+}
+
+// findDeniedRE matches what find of findutils and of BusyBox say about a directory that this
+// account may not enter.
+var findDeniedRE = regexp.MustCompile(`(?m)^find: ['‘]?(/[^'’\n]*)['’]?: Permission denied$`)
+
+// walkNames is namesBelow for a file system without commands.
+func (c *collector) walkNames(ctx context.Context, roots []string, depth int, patterns []string) ([]string, error) {
+	const most = 20_000
+	var out []string
+	seen := 0
+	var walk func(dir string, left int) error
+	walk = func(dir string, left int) error {
+		entries, err := c.t.ReadDir(ctx, dir)
+		if err != nil {
+			return reasonFor(dir, err)
+		}
+		for _, e := range entries {
+			if seen++; seen > most {
+				return errors.New("there are more than " + strconv.Itoa(most) + " files")
+			}
+			full := dir + "/" + e.Name
+			switch {
+			case slices.ContainsFunc(patterns, func(p string) bool { ok, _ := path.Match(p, e.Name); return ok }):
+				out = append(out, full)
+			case e.IsDir && left > 1:
+				if err := walk(full, left-1); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}
+	for _, r := range roots {
+		if err := walk(r, depth); err != nil {
+			return out, err
+		}
+	}
+	return out, nil
+}
+
+// archiveNames returns the names of the files in a zip archive. They stand at its end.
+func (c *collector) archiveNames(ctx context.Context, file string) ([]string, error) {
+	if model.DeniedPath(file) {
+		return nil, errDenied
+	}
+	fi, err := c.stat(ctx, file)
+	if err != nil {
+		return nil, err
+	}
+	if fi.IsDir || fi.Special {
+		return nil, errNotRegular
+	}
+	var end []byte
+	n := min(fi.Size, maxDirectory)
+	if o, ok := c.t.(fileOpener); ok {
+		r, size, err := o.openFile(ctx, file)
+		if err != nil {
+			return nil, err
+		}
+		defer r.Close()
+		if s, ok := r.(io.Seeker); ok {
+			if _, err := s.Seek(max(0, size-n), io.SeekStart); err != nil {
+				return nil, err
+			}
+		}
+		if end, err = io.ReadAll(io.LimitReader(r, n)); err != nil {
+			return nil, err
+		}
+	} else {
+		res, err := c.runBig(ctx, n+1024, "tail", "-c", strconv.FormatInt(n, 10), "--", file)
+		if err != nil {
+			return nil, err
+		}
+		if res.ExitCode != 0 {
+			return nil, toolError("read", file, res)
+		}
+		end = res.Stdout
+	}
+	return directoryNames(end, fi.Size)
+}
+
+// directoryNames reads the list of files at the end of a zip archive of the given size.
+func directoryNames(end []byte, size int64) ([]string, error) {
+	at := bytes.LastIndex(end, []byte("PK\x05\x06"))
+	if at < 0 || len(end) < at+22 {
+		return nil, errors.New("it is no archive that can be read")
+	}
+	start := int64(binary.LittleEndian.Uint32(end[at+16:])) - (size - int64(len(end)))
+	if start < 0 {
+		return nil, fmt.Errorf("the list of its files is longer than %d bytes: %w", maxDirectory, ErrTooLarge)
+	}
+	var out []string
+	list := end[min(start, int64(at)):at]
+	for len(list) >= 46 && string(list[:4]) == "PK\x01\x02" {
+		name, extra, comment := int(binary.LittleEndian.Uint16(list[28:])), int(binary.LittleEndian.Uint16(list[30:])), int(binary.LittleEndian.Uint16(list[32:]))
+		if len(list) < 46+name+extra+comment {
+			break
+		}
+		if text := string(list[46 : 46+name]); utf8Path(text) {
+			out = append(out, text)
+		}
+		list = list[46+name+extra+comment:]
+	}
+	if len(list) > 0 || len(out) != int(binary.LittleEndian.Uint16(end[at+10:])) {
+		return out, errors.New("the list of its files is damaged")
+	}
+	return out, nil
+}
+
+// --- Python --------------------------------------------------------------------------------
+
+var distInfoRE = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9._]*)-([0-9][0-9A-Za-z.+!_]*)\.dist-info$`)
+
+func (l *libraries) python() {
+	l.processesOf(model.PartPyPI)
+	var libs []string
+	see := func(env string) {
+		if dir := cleanAbs(env) + "/lib"; !slices.Contains(libs, dir) && len(libs) < maxAppDirs && checkTargetPath(dir) == nil {
+			libs = append(libs, dir)
+		}
+	}
+	for _, pid := range sortedKeys(l.lines) {
+		for _, m := range pathInTextRE.FindAllStringSubmatch(l.lines[pid]+" "+l.links[pid+"/exe"], 100) {
+			// <environment>/bin/python, <environment>/bin/langflow
+			if env, name := path.Dir(path.Dir(m[1])), path.Base(path.Dir(m[1])); name == "bin" && env != "/" && env != "/usr" {
+				see(env)
+			}
+		}
+	}
+	see("/usr/local")
+	l.c.look(l.ctx, libs)
+	libs = slices.DeleteFunc(libs, func(dir string) bool { ok, isDir, _ := l.c.exists(l.ctx, dir); return !ok || !isDir })
+	if len(libs) == 0 {
+		return
+	}
+	// lib/python3.12/site-packages/<name>-<version>.dist-info
+	names, err := l.c.namesBelow(l.ctx, libs, 3, "*.dist-info")
+	if err != nil {
+		l.unsure("", "not every Python package can be listed: %s", hideHome(why(err)))
+	}
+	for _, f := range names {
+		m := distInfoRE.FindStringSubmatch(path.Base(f))
+		if m == nil {
+			continue
+		}
+		// https://packaging.python.org/en/latest/specifications/name-normalization/
+		name := strings.ToLower(regexp.MustCompile(`[-_.]+`).ReplaceAllString(m[1], "-"))
+		if !l.want(name) {
+			continue
+		}
+		env := path.Dir(path.Dir(path.Dir(path.Dir(f))))
+		var open *bool
+		for _, line := range l.lines {
+			if strings.Contains(line+" ", env+"/bin/"+name+" ") || strings.HasPrefix(line, env+"/bin/") && strings.Contains(line+" ", " -m "+strings.ReplaceAll(name, "-", "_")+" ") {
+				open = model.Bool(true) // the process runs the program of this package
+			}
+		}
+		l.found(name, m[2], path.Dir(f)+"/"+name, f, "file-name", open)
+	}
+}
+
+// --- Node.js -------------------------------------------------------------------------------
+
+// npmNames are the packages that rows speak about. Each one is looked for by its name,
+// because a node_modules holds hundreds of others.
+var npmNames = []string{"next", "vite", "vite-plus", "n8n", "mongo-express", "systeminformation", "@strapi/strapi", "@strapi/plugin-users-permissions", "@react-native-community/cli-server-api", "@react-native-community/cli",
+	"react-server-dom-webpack", "react-server-dom-turbopack", "react-server-dom-parcel", "eslint-config-prettier", "@tanstack/react-router", "@tanstack/router-core", "@tanstack/history"}
+
+var npmVersionRE = regexp.MustCompile(`(?m)^\s*"version":\s*"([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)"`)
+
+func (l *libraries) node() {
+	l.processesOf(model.PartNPM)
+	var modules []string
+	see := func(dir string) {
+		for range maxAncestors {
+			if dir == "/" || len(modules) >= 4*maxAppDirs {
+				return
+			}
+			m := dir + "/node_modules"
+			if path.Base(dir) == "node_modules" {
+				m = dir
+			}
+			if !slices.Contains(modules, m) {
+				modules = append(modules, m)
+			}
+			dir = path.Dir(dir)
+		}
+	}
+	for _, pid := range sortedKeys(l.lines) {
+		for _, m := range pathInTextRE.FindAllStringSubmatch(l.lines[pid], 50) {
+			see(path.Dir(cleanAbs(m[1])))
+		}
+		if dir := l.links[pid+"/cwd"]; dir != "" {
+			see(dir)
+		}
+	}
+	for _, dir := range []string{"/usr/lib/node_modules", "/usr/local/lib/node_modules"} {
+		if !slices.Contains(modules, dir) {
+			modules = append(modules, dir)
+		}
+	}
+	l.c.look(l.ctx, modules)
+	var files []string
+	for _, m := range modules {
+		if ok, isDir, err := l.c.exists(l.ctx, m); err != nil {
+			l.unsure("", "%s cannot be looked into: %s", hideHome(m), cause(err))
+		} else if ok && isDir {
+			for _, name := range npmNames {
+				if l.want(name) {
+					files = append(files, m+"/"+name+"/package.json")
+				}
+			}
+		}
+	}
+	l.c.look(l.ctx, files)
+	files = slices.DeleteFunc(files, func(f string) bool { ok, isDir, _ := l.c.exists(l.ctx, f); return !ok || isDir })
+	texts := l.c.beginnings(l.ctx, files, func(string) int64 { return maxVersionBytes })
+	for _, f := range files {
+		_, name, _ := strings.Cut(strings.TrimSuffix(f, "/package.json"), "/node_modules/")
+		version := ""
+		if m := npmVersionRE.FindSubmatch(texts[f].value); m != nil {
+			version = string(m[1])
+		}
+		dir := path.Dir(f)
+		var open *bool
+		for _, line := range l.lines {
+			if strings.Contains(line, dir+"/") || strings.Contains(line+" ", "/.bin/"+name+" ") || strings.Contains(line+" ", "/bin/"+name+" ") {
+				open = model.Bool(true)
+			}
+		}
+		l.found(name, version, dir, f, "manifest", open)
+	}
+}
+
+// --- Composer ------------------------------------------------------------------------------
+
+var composerRE = regexp.MustCompile(`"name":\s*"([a-z0-9][a-z0-9_.-]*/[a-z0-9][a-z0-9_.-]*)",\s*"version":\s*"([^"]{1,60})"`)
+
+func (l *libraries) composer() {
+	web := l.s.webPlaces(l.ctx)
+	for _, reason := range web.missing {
+		l.unsure("", "%s", reason)
+	}
+	var files []string
+	for _, dir := range web.dirs {
+		files = append(files, dir+"/vendor/composer/installed.json")
+	}
+	l.c.look(l.ctx, files)
+	files = slices.DeleteFunc(files, func(f string) bool {
+		ok, isDir, err := l.c.exists(l.ctx, f)
+		if err != nil {
+			l.unsure("", "%s: %s", hideHome(f), cause(err))
+		}
+		return !ok || isDir
+	})
+	real := map[string]bool{}
+	for _, f := range files {
+		to, err := resolveVia(l.ctx, l.c.t, f)
+		if err != nil || real[to] {
+			continue
+		}
+		real[to] = true
+		data, err := l.c.readFile(l.ctx, to, maxLockBytes)
+		if err != nil {
+			l.unsure("", "%s: %s", hideHome(f), cause(err))
+			continue
+		}
+		for _, m := range composerRE.FindAllSubmatch(data, 5000) {
+			l.found(string(m[1]), string(m[2]), path.Dir(path.Dir(f))+"/"+string(m[1]), to, "lock-file", nil)
+		}
+	}
+}

@@ -136,9 +136,38 @@ def test_the_real_table() -> None:
 
 def test_the_scanner_and_the_table_have_the_same_names() -> None:
     text = (ROOT / "internal/collect/programtable.go").read_text(encoding="utf-8")
-    engine = set(re.findall(r'^\t\tname: "([a-z0-9-]+)"', text, re.M)) | set(re.findall(r'^\t(?:manageEngine|joomlaExtension|wordpressPlugin|maker)\("([a-z0-9-]+)"', text, re.M))
+    engine = set(re.findall(r'^\t\tname: "([a-z0-9-]+)"', text, re.M)) | set(re.findall(r'^\t(?:manageEngine|joomlaExtension|wordpressPlugin|maker|wso2|jenkinsPlugin)\("([a-z0-9-]+)"', text, re.M))
     assert set(machine.names()) == engine
     assert engine - {p.id for p in reader.load()} <= {"tomcat"}  # its rows are the list of its maker
+
+
+def test_the_scanner_can_read_every_library() -> None:
+    """A row about a library that no reader looks for would count as found and never be reported."""
+    text = (ROOT / "internal/collect/libraries.go").read_text(encoding="utf-8")
+    groups = dict(re.findall(r'"([a-z0-9-]+)":\s+"([a-z0-9.-]+)"', text[text.index("var mavenGroups") : text.index("var jarNameRE")]))
+    npm = re.findall(r'"([^"]+)"', text[text.index("var npmNames") : text.index("var npmVersionRE")])
+    for one in reader.load(reader.LIBRARIES):
+        if one.kind == "maven":
+            group, _, artifact = one.id.partition(":")
+            assert groups[artifact] == group
+        elif one.kind == "npm":
+            assert one.id in npm
+        else:
+            assert re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*" if one.kind == "pypi" else r"[a-z0-9-]+/[a-z0-9-]+", one.id)
+
+
+def test_libraries() -> None:
+    libraries = {p.id: p for p in reader.load(reader.LIBRARIES)}
+
+    def ask(name: str, cve: str, *versions: str) -> str:
+        line = reader.line(libraries[name], libraries[name].typed)
+        return "".join(LETTER[judge(line, libraries[name].scheme, v)[cve]] for v in versions)
+
+    assert ask("org.apache.struts:struts2-core", "2017-5638", "2.3.31", "2.3.32", "2.5.10", "2.5.10.1", "2.5.33", "6.1.2", "2.1.8") == "agagggu"
+    assert ask("org.apache.struts:struts2-core", "2020-17530", "2.5.25", "2.5.26", "6.0.3") == "agg"
+    assert ask("next", "2025-29927", "12.3.4", "12.3.5", "13.5.8", "14.2.25", "15.2.2", "15.2.3", "16.0.0", "11.1.3") == "agagagga"
+    assert ask("litellm", "2026-33634", "1.82.6", "1.82.7", "1.82.8", "1.83.0") == "uaau"
+    assert ask("craftcms/cms", "2025-32432", "3.9.14", "3.9.15", "4.14.15", "5.6.16", "5.6.17", "2.9.2") == "aggagu"
 
 
 def test_a_file_is_written_that_the_bundle_takes(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -155,5 +184,8 @@ def test_a_file_is_written_that_the_bundle_takes(tmp_path: Path, capsys: pytest.
     lines = {line["package"]: line for line in checked.lines}
     assert "2026-9999" in {cve for item in lines["teamcity"]["ranges"] for cve in item["ids"]} and lines["java"]["scheme"] == "dotted1" and "scheme" not in lines["teamcity"]
     assert makers.collect([out])[1] == []
+    assert sorted(p.name for p in (out / "rows").iterdir()) == ["composer-all.jsonl.gz", "maven-all.jsonl.gz", "npm-all.jsonl.gz", "programs-all.jsonl.gz", "pypi-all.jsonl.gz"]
+    head = json.loads(gzip.decompress((out / "rows/maven-all.jsonl.gz").read_bytes()).splitlines()[0])
+    assert (head["ecosystem"], head["distro"]) == ("lib", "maven") and "ghsa" in [m["feed"] for m in head["more"]]
     assert "teamcity: 5 flaws, 4 typed" in capsys.readouterr().out
     assert command.main(["rows", str(records), str(out), "--feed-time", "2026-12-25T00:00:00Z"]) == 2  # one record is no CVE List

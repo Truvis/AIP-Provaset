@@ -9,6 +9,7 @@ tried on real programs stands in docs/LIMITS.md.
 from __future__ import annotations
 
 import io
+import json
 import re
 import zipfile
 from pathlib import Path
@@ -104,6 +105,47 @@ FILES: dict[str, Callable[[str], Files]] = {
 }  # fmt: skip
 
 
+def _webapp(path: str, form: str) -> Callable[[str], Files]:
+    """A file of an application inside of Tomcat."""
+    return _text(f"usr/local/tomcat/webapps/{path}", form)
+
+
+FILES |= {
+    "nexus-repository": lambda v: {f"opt/sonatype/nexus/system/org/sonatype/nexus/assemblies/nexus-base-feature/{v}-01/nexus-base-feature-{v}-01-features.xml": b""},
+    "mirth-connect": _text("opt/connect/extensions/http/destination.xml", '<connectorMetaData path="http">\n\t<mirthVersion>%</mirthVersion>\n'),
+    "dotcms": lambda v: {f"usr/local/tomcat/webapps/ROOT/WEB-INF/lib/dotcms_{v}_999999.jar": b"", "usr/local/tomcat/webapps/ROOT/WEB-INF/felix/x": b""},
+    "roller": _webapp("roller/WEB-INF/classes/roller-version.properties", "ro.version=%\n"),
+    "wso2-api-manager": lambda v: {f"opt/wso2am-{v}/repository/conf/carbon.xml": b""},
+    "wso2-identity-server": lambda v: {f"opt/wso2is-{v}/repository/conf/carbon.xml": b""},
+    "jenkins-script-security": _text("var/lib/jenkins/plugins/script-security/META-INF/MANIFEST.MF", "Manifest-Version: 1.0\nPlugin-Version: %\n"),
+    "jenkins-workflow-cps": _text("var/lib/jenkins/plugins/workflow-cps/META-INF/MANIFEST.MF", "Manifest-Version: 1.0\nPlugin-Version: %\n"),
+}
+
+
+def _maven(name: str, v: str) -> Files:
+    return {f"usr/local/tomcat/webapps/app/WEB-INF/lib/{name.partition(':')[2]}-{v}.jar": b""}
+
+
+def _pypi(name: str, v: str) -> Files:
+    return {f"usr/local/lib/python3.12/site-packages/{name.replace('-', '_')}-{v}.dist-info/METADATA": f"Name: {name}\nVersion: {v}\n".encode()}
+
+
+def _npm(name: str, v: str) -> Files:
+    return {f"usr/local/lib/node_modules/{name}/package.json": f'{{\n  "name": "{name}",\n  "version": "{v}"\n}}\n'.encode()}
+
+
+def _composer(name: str, v: str) -> Files:
+    return {f"var/www/lib-{name.replace('/', '-')}/vendor/composer/installed.json": json.dumps({"packages": [{"name": name, "version": v}]}, indent=4).encode()}
+
+
+LIBRARIES: dict[str, Callable[[str, str], Files]] = {"maven": _maven, "pypi": _pypi, "npm": _npm, "composer": _composer}
+
+
+def key(kind: str, name: str) -> str:
+    """The name of a program, or the kind and the name of a library."""
+    return f"{kind} {name}".strip()
+
+
 def _zimbra(v: str) -> str:
     version, _, patch = v.partition("-P")
     return f"{version}.1700000000" + (f".p{patch}" if patch else "") + "-1.u20"
@@ -149,13 +191,14 @@ FORMS = {
     "jenkins": r"[12]\.[0-9]{1,4}(?:\.[1-9])?", "plex-media-server": r"[0-9]+(?:\.[0-9]+){3}", "webmin": r"[0-9]\.[0-9]{3}", "simplehelp": r"[4-9]\.[0-9]\.[0-9]{1,2}|6\.0-RC[0-9]",
     "google-chrome": r"[0-9]+(?:\.[0-9]+){3}", "omi": r"[0-9](?:\.[0-9]{1,2}){3}", "acronis-backup-cpanel": r"[0-9]\.[0-9]\.[0-9]\.[0-9]{2,4}", "joomla-jce": r"[0-9](?:\.[0-9]{1,2}){2,3}",
     "wordpress-file-manager": r"[0-9]\.[0-9]{1,2}(?:\.[0-9]{1,2})?", "collabora-code-server": r"[0-9]{2}\.[0-9]{1,2}\.[0-9]{3}", "solarwinds-web-help-desk": r"[0-9]{2}\.[0-9]\.[0-9]{1,2}|20[0-9]{2}\.[0-9]",
+    "dotcms": r"[0-9]{1,2}\.[0-9]{1,2}(?:\.[0-9])?", **dict.fromkeys(("jenkins-script-security", "jenkins-workflow-cps"), r"[0-9]\.[0-9]{1,2}"),
     "tomcat": rf"{_THREE}|[0-9]+\.0\.0[.-]M[0-9]{{1,2}}", **{name: r"[0-9]{4,5}" for name in FILES if name.startswith("manageengine-")},
 }  # fmt: skip
 
 
 def fits(name: str, version: str) -> bool:
     """Whether the program could write a version like this."""
-    return re.fullmatch(FORMS.get(name, _THREE), version) is not None
+    return re.fullmatch(FORMS.get(name, r"[0-9]+(?:\.[0-9]+){2,3}" if " " in name else _THREE), version) is not None
 
 
 def before(version: str) -> list[str]:
@@ -179,10 +222,16 @@ def write(root: Path, programs: dict[str, str]) -> None:
     packages: Packages = {"base-files": "12.4+deb12u5"}
     files: Files = {"etc/os-release": b'ID=debian\nVERSION_ID="12"\nPRETTY_NAME="Debian GNU/Linux 12"\n'}
     for name, version in programs.items():
-        if name in PACKAGES:
+        kind, _, library = name.partition(" ")
+        if library:
+            files.update(LIBRARIES[kind](library, version))
+        elif name in PACKAGES:
             packages.update(PACKAGES[name](version))
         else:
             files.update(FILES[name](version))
+    if any(name.startswith("composer ") for name in programs):
+        files |= {"etc/nginx/nginx.conf": b"http { }\n", "etc/nginx/conf.d/libraries.conf": "".join(
+            f"server {{\n  root /{path.partition('/vendor/')[0]};\n}}\n" for path in files if path.endswith("/vendor/composer/installed.json")).encode()}  # fmt: skip
     files["var/lib/dpkg/status"] = "".join(f"Package: {n}\nStatus: install ok installed\nArchitecture: amd64\nVersion: {v}\nDescription: made for a test\n\n" for n, v in sorted(packages.items())).encode()
     files["var/lib/dpkg/info/base-files.list"] = b"/.\n/etc\n"  # nothing of the programs belongs to a package
     for path, content in files.items():

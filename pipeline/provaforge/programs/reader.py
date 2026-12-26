@@ -17,6 +17,8 @@ from ..cvelist.schemes import SCHEMES, branch, compare, parse
 from ..util import PipelineError
 
 TABLE = Path(__file__).with_name("table.yaml")
+LIBRARIES = Path(__file__).with_name("libraries.yaml")
+KINDS = ("maven", "npm", "pypi", "composer")
 NOT_READ = "a version that the scheme cannot read"
 FORM = "versions in a form that this reader does not know"
 START = ("", "0", "0.0", "0.0.0", "unspecified", "n/a", "*", "-", "all", "none")
@@ -51,6 +53,7 @@ class Program:
     typed: dict[str, Said]
     left_out: dict[str, str]
     sources: set[str]
+    kind: str = ""  # of a library: the ecosystem that its name belongs to
 
 
 # --- the table -------------------------------------------------------------------------------
@@ -74,7 +77,7 @@ def load(path: Path = TABLE) -> list[Program]:
     out: list[Program] = []
     for entry in document["programs"]:
         where, scheme = f"{Path(path).name}: {entry.get('id')}", entry.get("scheme", "")
-        if set(entry) - {"id", "name", "scheme", "records", "clean", "same", "flaws", "left_out"} or scheme not in SCHEMES or not entry.get("name"):
+        if set(entry) - {"id", "kind", "name", "scheme", "records", "clean", "same", "flaws", "left_out"} or scheme not in SCHEMES or not entry.get("name") or entry.get("kind", "maven") not in KINDS:
             raise PipelineError(f"{where}: a key that is not known, or no name or scheme")
         typed, sources = {}, set()
         for cve, line in (entry.get("flaws") or {}).items():
@@ -84,6 +87,7 @@ def load(path: Path = TABLE) -> list[Program]:
             if not line.get("from") or not all(re.match(r"https://|the (?:record|NVD)$", s) for s in line["from"]):
                 raise PipelineError(f"{at}: the source is missing")
             sources.update("nvd" for s in line["from"] if s == "the NVD")
+            sources.update("ghsa" for s in line["from"] if s.startswith("https://osv.dev/"))
             said = Said(_pairs(scheme, at, line.get("affected", [])), _pairs(scheme, at, line.get("last", [])), {str(v) for v in line.get("versions", [])}, unless=line.get("unless", []))
             said.fixed = {str(v) for v in line.get("fixed", [])}
             if "good" in line:
@@ -93,9 +97,9 @@ def load(path: Path = TABLE) -> list[Program]:
             typed[str(cve)] = said
         out.append(Program(
             entry["id"], entry["name"], scheme, [(r["cna"].lower(), re.compile(r["product"], re.IGNORECASE), re.compile(r.get("vendor", ".*"), re.IGNORECASE)) for r in entry.get("records", [])],
-            [(re.compile(a), b) for a, b in entry.get("clean", [])], entry.get("same") == "repaired", typed, {str(k): v for k, v in (entry.get("left_out") or {}).items()}, sources,
+            [(re.compile(a), b) for a, b in entry.get("clean", [])], entry.get("same") == "repaired", typed, {str(k): v for k, v in (entry.get("left_out") or {}).items()}, sources, entry.get("kind", ""),
         ))  # fmt: skip
-    names = [p.id for p in out]
+    names = [f"{p.kind} {p.id}".strip() for p in out]
     if len(set(names)) != len(names):
         raise PipelineError(f"{path}: a program stands twice: {[n for n, c in Counter(names).items() if c > 1]}")
     return out
