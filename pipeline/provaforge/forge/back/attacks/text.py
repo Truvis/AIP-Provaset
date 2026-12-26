@@ -129,7 +129,8 @@ def includes(kit: Kit) -> Iterator[Case]:
     except MaterialError:
         base = kit.safe_text("unset")
     name = "rules.conf"
-    spellings = [("plain", folder + "/*.conf"), ("backslash", folder.replace(".", "\\.") + "/*.conf" if "." in folder else folder + "/rules\\.conf"),
+    whole = kit.program in ("smbd", "samba")  # Samba takes the name of one file and no pattern
+    spellings = [("plain", f"{folder}/{name}" if whole else folder + "/*.conf"), ("backslash", folder.replace(".", "\\.") + "/*.conf" if "." in folder else folder + "/rules\\.conf"),
                  ("negated character class", folder + "/[!_]*.conf"), ("question mark", folder + "/rule?.conf"), ("quotes", f'"{folder}/{name}"'),
                  ("relative path", folder.rsplit("/", 1)[-1] + "/" + name), ("link", folder + "/link.conf")]
     if kit.program == "nginx":
