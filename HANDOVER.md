@@ -6,8 +6,8 @@ Saved on 26 December 2026, 22:50 UTC, when the work was paused. This branch has 
 
 | What | Branch, commit | State |
 | --- | --- | --- |
-| Version 1, engine 0.4.0 | `main` 6ed5686d, `v1-join` 34e2f59d | Released. Runs on a real virtual machine with Debian 13 since today |
-| Release of version data after one person has looked | `data-release` 9d5a411e | Built, attacked, repaired. Contains `v1-join`. Not merged further. Never ran on GitHub |
+| Version 1, engine 0.4.0 | `main` e54ac07e | Released. Runs on a real virtual machine with Debian 13 since today |
+| Release of version data after one person has looked | in `main` (pull request 1, `data-release` 240553c6) | Built, attacked, repaired, merged. Its release workflows never ran on GitHub |
 | Windows, devices, VMware, programs: the engine | `platforms` 78654573 | Built, attacked, repaired, joined with version 1. 1,058 of CISA's 1,867 attacked flaws. The last job on it was cut off (section 2) |
 | First run on a real Windows 11 | `win-first-real-run` bd3ba965 | Reader 1.3. Is part of `win-ssh` |
 | Detection engine, first round and blind trial | `forge` 6b4ed93a | 16 of 16 flaws decided, no condition proven in the lab yet |
@@ -33,7 +33,7 @@ Each job is a chain of agents. What had finished is in `results/`, one file for 
 2. **E, frame:** put `design-a/` into the console as the frame on which four builders work side by side. (a) dashboard, vulnerabilities, one vulnerability, search. (b) machines, one machine with its four tabs, adding a machine (Linux, Windows, device), access. (c) scans, scan log, schedules, reports, report files. (d) settings, sign-in, set-up, users, content, discovery, logs. `BUILD.md` has the parts.
 3. **C and D** beside it: attack and repair `in-use`, finish `applies`. Both give the fields that the pages need (`BUILD.md` section 3).
 4. **B and A:** finish the repair of `win-ssh` and the one command.
-5. Merge into `simple`: `in-use`, `applies`, `win-ssh`, `platforms`, `data-release`. Then the four builders fill their pages.
+5. Merge into `simple`: `in-use`, `applies`, `win-ssh`, `platforms`, `main` (it has the release of version data now). Then the four builders fill their pages.
 6. One agent plays the owner on real machines, repairs, the browser run, an update from version 1 with real data.
 7. **Update the test machine** (the owner has said yes to every stage): backup first, then `scripts/update-console.sh`.
 8. Afterwards: detection engine round two (lab recipes for MongoDB, Apache, Postfix and kernel modules; a second blind trial with new readers and flaws), reading the next packages for "Does it apply here?" (first the attacked ones), the README with real pictures, the page with all designs and flows.
@@ -61,6 +61,7 @@ git worktree add ../provaset-simple simple      # the same for in-use, applies, 
 - The rows with version data are not in the repository: `scripts/get-version-data.sh` makes them (4 to 8 minutes for Linux). The kernel records: `git clone --depth 1 https://git.kernel.org/pub/scm/linux/security/vulns.git` (700 MB).
 - `design-a/src` is the generator of the sample pages. Two large data files are left out (`facts/sub.jsonl`, `trixie.json`): the finished pages in `site/` do not need them.
 - `tools/kernel-parts-in-use.py` is the first calculation of which kernel flaws lie in loaded parts. The product's own version is on `in-use`.
+- GitHub's own checks run now, because the repository is public. They have shellcheck 0.9.0 (`pip install shellcheck-py==0.9.0.6` gives the same) and an ssh server on port 22 of the machine that runs the tests. Merge only what is green there.
 - With few processors: long test runs in parts and one after the other. `tools/guard.sh` keeps room on a small disk.
 
 ## 6. Rules that stay
