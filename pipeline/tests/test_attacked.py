@@ -197,11 +197,11 @@ def test_a_single_detection_answers_for_its_aliases(world):
 
 def test_a_platform_without_a_way_in_is_not_found(world):
     """A row for a firewall does not become "found" by being loaded, and a prepared file never enters the first number."""
-    world.flaw("2099-0001", vendor="Fortinet", product="FortiOS")
+    world.flaw("2099-0001", vendor="Fortinet", product="FortiProxy")
     world.flaw("2099-0002", vendor="Microsoft", product="Windows")
     world.flaw("2099-0003", vendor="OpenSSL", product="OpenSSL")
     prepared = world.base / "prepared"
-    rows(prepared, "fortios", "all", {"package": "fortios", "ranges": [{"introduced": "7.0", "fixed": "7.0.12", "ids": ["2099-0001", "2099-0003"]}]}, ecosystem="device", schema="1.2")
+    rows(prepared, "fortiproxy", "all", {"package": "fortiproxy", "ranges": [{"introduced": "7.0", "fixed": "7.0.12", "ids": ["2099-0001", "2099-0003"]}]}, ecosystem="device", schema="1.2")
     rows(prepared, "windows", "10.0.20348", {"package": "windows", "fixed": {"10.0.20348.1": ["2099-0002"]}}, ecosystem="windows", schema="1.2")
     result = world.count(rows=[prepared])
     assert {cve: (flaw.state, flaw.prepared) for cve, flaw in result.flaws.items()} == {
@@ -210,8 +210,8 @@ def test_a_platform_without_a_way_in_is_not_found(world):
     }  # fmt: skip
     text = attacked.as_text(result)
     assert "with prepared files, not released" in text and re.search(r"^no way in +0 +0 +0 +2 +0$", text, re.M), text
-    world.index["bundles"].append(rows(world.content, "fortios", "all", {"package": "fortios", "unfixed": ["2099-0001"]}, ecosystem="device", schema="1.2"))
-    said = attacked.rows_file(gzip.decompress((world.content / "rows/fortios-all.jsonl.gz").read_bytes()), "x")
+    world.index["bundles"].append(rows(world.content, "fortiproxy", "all", {"package": "fortiproxy", "unfixed": ["2099-0001"]}, ecosystem="device", schema="1.2"))
+    said = attacked.rows_file(gzip.decompress((world.content / "rows/fortiproxy-all.jsonl.gz").read_bytes()), "x")
     assert [one.readable for _, one in said] == [False]
 
 
@@ -409,12 +409,13 @@ def test_windows_counts_and_what_has_no_way_in_does_not(world):
     newer(world)
     for short, vendor, product in (
         ("2099-0001", "Microsoft", "Windows"), ("2099-0002", "Microsoft", "Windows"), ("2099-0003", "Adobe", "Flash Player"), ("2099-0004", "Microsoft", "Exchange Server"),
-        ("2099-0005", "Fortinet", "FortiOS"), ("2099-0006", "Atlassian", "Confluence Data Center"), ("2099-0007", "Google", "Chromium WebP"), ("2099-0008", "Microsoft", "Windows"), ("2099-0009", "Apple", "Multiple Products"),
+        ("2099-0005", "Fortinet", "FortiProxy"), ("2099-0010", "Fortinet", "FortiOS"), ("2099-0006", "Atlassian", "Confluence Data Center"), ("2099-0007", "Google", "Chromium WebP"), ("2099-0008", "Microsoft", "Windows"), ("2099-0009", "Apple", "Multiple Products"),
     ):  # fmt: skip
         world.flaw(short, vendor=vendor, product=product)
     world.rows("windows-server", "2025", {"package": "windows-x64", "fixed": {"10.0.26100.33822": ["2099-0001", "2099-0003"]}, "day": {"2026-11-10": ["2099-0008"]}, "undetermined": ["2099-0002", "2099-0008"]}, **SERVER)
     world.rows("exchange-15.2", "all", {"package": "15.2.1748", "line": "15.2.1748", "fixed": {"15.2.1748.24": ["2099-0004"]}}, ecosystem="program", scheme="numbers", name="Exchange Server 2019", **MAKERS)
-    world.rows("fortios", "all", {"package": "fortios", "ranges": [{"introduced": "7.4.0", "fixed": "7.4.5", "ids": ["2099-0005"]}]}, ecosystem="device", scheme="fortinet", **MAKERS)
+    world.rows("fortiproxy", "all", {"package": "fortiproxy", "ranges": [{"introduced": "7.4.0", "fixed": "7.4.5", "ids": ["2099-0005"]}]}, ecosystem="device", scheme="fortios", **MAKERS)
+    world.rows("fortios", "all", {"package": "fortios", "ranges": [{"introduced": "7.4.0", "fixed": "7.4.5", "ids": ["2099-0010"]}]}, ecosystem="device", scheme="fortios", **MAKERS)
     world.rows("macos", "all", {"package": "macos", "ranges": [{"introduced": "0", "fixed": "15.2", "ids": ["2099-0009"]}]}, ecosystem="device", scheme="dotted", **MAKERS)
     # Firefox repairs a flaw of a library inside of it. That is no answer for the flaw of the library, and no pair for somebody to look at.
     world.rows(
@@ -423,7 +424,7 @@ def test_windows_counts_and_what_has_no_way_in_does_not(world):
     )  # fmt: skip
     assert world.states() == {
         "2099-0001": "found", "2099-0002": "unknown", "2099-0003": "open", "2099-0004": "no way in", "2099-0005": "no way in", "2099-0006": "no way in", "2099-0007": "open", "2099-0008": "found",
-        "2099-0009": "no way in",
+        "2099-0009": "no way in", "2099-0010": "found",
     }  # fmt: skip
 
 
@@ -442,14 +443,16 @@ def test_what_has_no_support_is_a_line_and_not_found(world, monkeypatch):
         world.flaw(f"2099-000{number}", vendor="Maker", product="Thing")
     newer(
         world,
-        platforms=[{"distro": distro, "release": "1", "end_of_support": "2020-01-14", "url": "https://example.org/end", "attacked": [short]} for distro, short in (("windows-server", "2099-0001"), ("fortios", "2099-0002"))],
+        platforms=[{"distro": distro, "release": "1", "end_of_support": "2020-01-14", "url": "https://example.org/end", "attacked": [short]} for distro, short in (("windows-server", "2099-0001"), ("fortiproxy", "2099-0002"))],
         retired=[
             {"id": "example-router-1", "kind": "model", "name": "Example Router 1", "matches": ["ER-1"], "url": "https://example.org/end", "attacked": ["2099-0003"]},
             {"id": "flash-player", "kind": "program", "name": "Flash Player", "matches": ["flash-player"], "url": "https://example.org/end", "attacked": ["2099-0004"]},
         ],
     )  # fmt: skip
-    assert world.states() == {"2099-0001": "line", "2099-0002": "no way in", "2099-0003": "no way in", "2099-0004": "no way in"}
-    monkeypatch.setattr(attacked, "READABLE", attacked.READABLE | {("model", "*"), ("program", "flash-player")})
+    assert world.states() == {"2099-0001": "line", "2099-0002": "no way in", "2099-0003": "line", "2099-0004": "no way in"}
+    monkeypatch.setattr(attacked, "READABLE", attacked.READABLE - {("model", "*")} | {("program", "flash-player")})
+    assert world.states() == {"2099-0001": "line", "2099-0002": "no way in", "2099-0003": "no way in", "2099-0004": "line"}
+    monkeypatch.setattr(attacked, "READABLE", attacked.READABLE | {("model", "*")})
     result = world.count()
     assert [f.state for f in result.flaws.values()] == ["line", "no way in", "line", "line"] and result.totals()["found"][0] == 0
 

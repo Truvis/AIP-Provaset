@@ -17,7 +17,7 @@ from typing import Any
 import pytest
 
 from provaforge.bundles.model import FIXED, UNDETERMINED, FeedError
-from provaforge.cvelist import devices, sentences, vmware, windows, write
+from provaforge.cvelist import boxes, devices, sentences, vmware, windows, write
 from provaforge.cvelist.__main__ import main
 from provaforge.cvelist.record import Read, from_document, records
 from provaforge.cvelist.schemes import SCHEMES, compare, parse
@@ -237,6 +237,10 @@ SAMPLES = {
     "jenkins": ["2.46", "2.440", "2.57", "2.46.1", "2.46.2", "2.440.1", "1.625.2"],
     "nagiosxi": ["2011R1.9", "2014R2.7", "5R1.0", "5.2.0", "5.6.6", "5.7.5", "2024R1", "2024R1.0.1", "2024R1.1.2", "2024R2", "2026R2.1.1"],
     "drupal": ["6.38", "7.0", "7.58", "7.98", "8.3.9", "8.10.0", "10.6.22", "11.0.0-rc1", "11.0.0"],
+    "sfos": ["18.5.3-408", "18.5.3", "18.5.4", "18.5.10", "19.0.0", "21.0.1-277"],
+    "dsm": ["7.2-64570", "7.2-64570-4", "7.2.1-69057", "7.2.1-69057-6", "7.2.1-69057-11", "6.2.4-25556-8", "7.2.2-72806"],
+    "qts": ["5.1.2.2533", "5.1.10.2533", "5.2.0.2737", "4.3.6.2805", "4.5.4.2790"],
+    "routeros": ["7.24.2", "7.24", "7.24rc2", "7.24beta10", "7.23.10", "6.49.21", "6.49"],
     "numbers": ["15.2.1748.53", "15.2.986", "15.2.986.5", "16.0.20625.20001"],
 }
 
@@ -567,7 +571,8 @@ def run(tmp_path: Any, name: str, documents: list[dict[str, Any]], least: int = 
     return main(["rows", str(path), str(out), "--feed-time", "2026-12-25T00:00:00Z", "--least", str(least)]), out
 
 
-def test_files_are_the_same_for_the_same_statements(tmp_path: Any) -> None:
+def test_files_are_the_same_for_the_same_statements(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(boxes, "typed", list)
     more = [document("CVE-2099-9100", [{"product": "Cisco IOS XE Software", "versions": [{"version": "17.9.4a", "status": "affected"}]}], cna="cisco")]
     documents = JUNE + more
     assert run(tmp_path, "one", documents)[0] == 0
@@ -736,3 +741,68 @@ def test_a_repair_that_leaves_the_version() -> None:
         answers = devices.judge(said, "ivanti", version, patches)
         assert (answers["2099-0001"], answers["2099-0002"]) == (want, "affected")
     assert devices.unless(said, "ivanti", "12.5.0.1") == {"2099-0001": ["RPM 2026-01"]} and devices.unless(said, "ivanti", "12.5.0.5") == {}
+
+
+# --- several branches in one breath, and what was typed (boxes.py) ------------------------
+
+
+def until(*ends: str, start: str = "unspecified") -> list[dict[str, Any]]:
+    return [{"version": start, "lessThan": end, "status": "affected", "versionType": "custom"} for end in ends]
+
+
+def test_sophos_names_several_maintenance_releases() -> None:
+    item = line("sfos", "Sophos Firewall", until("18.5 MR5", "19.0 MR2", "19.5 GA"), "sophos")
+    # Everything below the highest end is affected, but what the end of its own branch has repaired.
+    assert said(item, "sfos", "17.5.14", "18.0.3", "18.5.4", "18.5.5", "18.5.6-100", "19.0.1-365", "19.0.2-472", "19.5.0-197", "20.0.0-222") == "aaannannn"
+
+
+def test_synology_repairs_releases_side_by_side() -> None:
+    item = line("dsm", "DiskStation Manager (DSM)", until("7.2.1-69057-6", "7.2-64570-4", "6.2.4-25556-8"), "synology")
+    assert said(item, "dsm", "6.2.4-25556-7", "6.2.4-25556-8", "7.2-64570-3", "7.2-64570-4", "7.2.1-69057-5", "7.2.1-69057-6", "7.2.2-72806") == "anananN".lower()
+    # The way in does not tell the small update, so the finding says "unless".
+    assert set(devices.unless(item, "dsm", "7.2.1-69057")["2099-0001"]) == {"7.2.1-69057 Update 6"}
+    assert devices.unless(item, "dsm", "7.2.2-72806") == {}
+
+
+def test_qnap_has_branches_of_three_numbers() -> None:
+    item = line("qts", "QTS", [{"version": "5.1.x", "lessThan": "5.1.2.2533 build 20230926", "status": "affected"}, {"version": "4.5.x", "lessThan": "4.5.4.2467 build 20230718", "status": "affected"}], "qnap")
+    assert said(item, "qts", "5.1.1.2491", "5.1.2.2533", "4.5.4.2466", "4.5.4.2467", "4.3.6.2805") == "ananu"
+
+
+def test_a_record_that_another_wrote_is_believed_for_affected_only() -> None:
+    item = line("routeros", "RouterOS", until("7.24.2", start="0"), "vulncheck")
+    assert said(item, "routeros", "6.49.10", "7.24.1", "7.24.2", "7.25beta3") == "aauu"
+
+
+def test_what_was_typed_from_the_pages_of_the_makers(tmp_path: Any) -> None:
+    entries = boxes.typed()
+    assert len({(e["system"], e["cve"]) for e in entries}) == len(entries) >= 20
+    reader = devices.Reader()
+    boxes.merge(reader, entries)
+
+    def judged(system: str, cve: str, *versions: str) -> str:
+        item = reader.line(next(s for s in devices.SYSTEMS if s.id == system))
+        return "".join(devices.judge(item, next(s.scheme for s in devices.SYSTEMS if s.id == system), v)[cve][0] for v in versions)
+
+    # https://www.cisa.gov/news-events/cybersecurity-advisories/aa20-020a: 13.1 is newer, and the page does not name it.
+    assert judged("netscaler", "2019-19781", "13.0-47.23", "13.0-47.24", "12.1-55.17", "12.1-55.18", "10.5-70.11", "13.1-4.43") == "ananau"
+    # https://mikrotik.com/supportsec/winbox-vulnerability/
+    assert judged("routeros", "2018-14847", "6.40.7", "6.40.8", "6.42", "6.42.1", "6.43rc3", "6.43rc4", "6.28") == "anananu"
+    assert judged("ivanti-connect-secure", "2020-8218", "9.1R7", "9.1R8", "9.0R4") == "aua"
+
+    good = {"system": "routeros", "cve": "CVE-2099-0001", "feed": "mikrotik-supportsec", "affected": [["6.0", "6.1"]], "page": "https://example.org/", "words": "x", "read_on": "2026-12-26"}
+    path = tmp_path / "typed.yaml"
+    for change in ({"system": "nothing"}, {"page": "http://example.org/"}, {"words": " "}, {"affected": [["6.1", "6.0"]]}, {"affected": [["six", ""]]}, {"more": 1}, {"page": None}):
+        path.write_text(json.dumps({"flaws": [{**good, **change}]}))
+        with pytest.raises(FeedError):
+            boxes.typed(path)
+    path.write_text(json.dumps({"flaws": [good]}))
+    assert boxes.typed(path) == [good]
+
+
+def test_an_engineering_hotfix_leaves_the_version_of_big_ip() -> None:
+    changes = [{"at": "17.5.1.11.0.177.12-EHF", "status": "unaffected"}]
+    item = line("bigip", "BIG-IP", [{"version": "17.5.0", "lessThan": "17.5.2", "status": "affected", "changes": changes}], "f5")
+    assert said(item, "bigip", "17.5.1.11")[0] == "a"
+    assert devices.unless(item, "bigip", "17.5.1.11")["2099-0001"] == ["Hotfix-BIGIP-17.5.1.11.0.177.12-ENG"]
+    assert "2099-0001" not in devices.unless(item, "bigip", "17.5.1.10")

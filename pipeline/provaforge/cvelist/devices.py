@@ -35,7 +35,7 @@ from functools import cmp_to_key
 from typing import Any, Callable, Collection
 
 from ..bundles.model import STRANGE, Notes
-from . import sentences, vmware
+from . import boxes, sentences, vmware
 from .record import Record, text
 from .schemes import PRINTABLE, SCHEMES, branch, compare, first_of_line, parse
 
@@ -52,10 +52,16 @@ def _netscaler(version: str) -> str:
     return f"{match.group(1)}{match.group(2) or ''} FIPS" if match and second else version
 
 
+# An engineering hotfix of F5: the release that it is built on, and behind it three numbers of its build. A record writes
+# "Hotfix-BIGIP-17.1.1.0.2.6-ENG.iso" or "17.5.1.11.0.177.12-EHF".
+_ENGINEERING = re.compile(r"(Hotfix-BIGIP-)?([0-9]{2}\.[0-9]{1,2}\.[0-9]{1,2}(?:\.[0-9]{1,2})?)((?:\.[0-9]+){3})-(?:ENG|EHF)(?:\.iso)?")
+WHERE_BIGIP = "tmsh show sys version, or System, Software Management: the edition is Engineering Hotfix, and the build has the last three numbers of this name"
+
+
 def _bigip_text(version: str) -> str:
     """ "16.1.x" begins at 16.1.0. "Hotfix-BIGIP-17.5.1.9.0.160.12-ENG" is built on 17.5.1.9, the last affected release."""
-    if hotfix := re.fullmatch(r"Hotfix-BIGIP-([0-9]{2}\.[0-9]{1,2}\.[0-9]{1,2}(?:\.[0-9]{1,2})?)(?:\.[0-9]+)*-ENG(?:\.iso)?", version):
-        return ".".join([*(hotfix.group(1).split(".") + ["0"])[:4], "1"])
+    if hotfix := _ENGINEERING.fullmatch(version):
+        return ".".join([*(hotfix.group(2).split(".") + ["0"])[:4], "1"])
     return re.sub(r"^([0-9]{2}\.[0-9]{1,2})\.x(\*?)$", lambda m: f"{m.group(1)}.*" if m.group(2) else f"{m.group(1)}.0", version)
 
 
@@ -75,6 +81,8 @@ class System:
     word: str = ""  # a product name with this word is about the system too, or about a sister of it
     spoken: tuple[str, ...] = ()  # how sentences call it, lower case. Only for makers that write sentences
     end_is_open: bool = False  # the last affected version of a record is only the newest one of its day
+    chain: bool = False  # one record speaks about several branches at once (boxes.py)
+    foreign: bool = False  # the maker writes no records. Those of others are believed for "affected" only
     names_repair: bool = False  # the end of a range is the first good version by the words of the maker, whatever the default says
 
 
@@ -128,6 +136,11 @@ SYSTEMS = (
     System("sdwan-manager", ("cisco",), ("cisco catalyst sd-wan manager", "cisco sd-wan vmanage"), "cisco", word=r"\bvmanage\b|sd-wan manager"),
     System("sdwan-controller", ("cisco",), ("cisco catalyst sd-wan controller", "cisco catalyst sd-wan controller (formerly sd-wan vsmart)", "cisco sd-wan vsmart"), "cisco", word=r"\bvsmart\b|sd-wan controller"),
     System("cisco-secure-email", ("cisco",), ("cisco secure email", "cisco email security appliance (esa)", "cisco secure email gateway"), "cisco", word=r"\bemail security appliance\b|\bsecure email(?! and)\b"),
+    System("sfos", ("sophos",), ("sophos firewall",), "sfos", word=r"\bsophos firewall\b", chain=True),
+    System("dsm", ("synology",), ("diskstation manager (dsm)", "synology diskstation manager (dsm)", "synology diskstation manager"), "dsm", word=r"\bdiskstation manager\b", chain=True),
+    System("qts", ("qnap",), ("qts", "qnap qts"), "qts", word=r"\bqts\b", chain=True),
+    System("quts-hero", ("qnap",), ("quts hero",), "qts", word=r"\bquts hero\b", chain=True),
+    System("routeros", ("cert-pl", "vulncheck", "enisa", "icscert"), ("routeros", "mikrotik routeros"), "routeros", word=r"\brouteros\b", chain=True, foreign=True),
     System("cisco-ucm", ("cisco",), ("cisco unified communications manager",), "cisco", word=r"\bunified communications manager(?! im)\b"),
 )
 BY_ID = {system.id: system for system in SYSTEMS}
@@ -160,6 +173,7 @@ class Said:
     unsure: set[str] = field(default_factory=set)  # from this version on to the end of its line nobody says anything
     words: set[tuple[str, str]] = field(default_factory=set)  # what the sentence of the record calls affected, beside its fields
     by: set[str] = field(default_factory=set)  # the feeds that said so
+    unless: set[tuple[str, str, str, str]] = field(default_factory=set)  # (patch, where to see it, from, below): a repair that leaves the version as it was
 
     @property
     def clear(self) -> bool:
@@ -222,9 +236,13 @@ class Reader:
         self._builds = builds or vmware.Builds()
 
     def take(self, record: Record) -> None:
+        together: dict[str, list[dict[str, Any]]] = {}
         for entry in record.affected:
             name = " ".join(text(entry.get("product")).lower().split())
             system = _BY_NAME.get((record.cna, name)) or next((BY_ID[i] for i, form in _PARTS.items() if record.cna in BY_ID[i].cnas and form.fullmatch(name)), None)
+            if system is not None and system.chain:
+                together.setdefault(system.id, []).append(entry)
+                continue
             if system is not None:
                 said = self.said[system.id].setdefault(record.id, Said())
                 self._entry(system, said, entry)
@@ -238,6 +256,8 @@ class Reader:
                     if not self._shared(other, said, entry):
                         said.doubts.add(NOT_READ)
                     self.near.add(f"a product name that holds a word of {other.id} and is not in the table", f"CVE-{record.id}: {name[:100]}")
+        for identifier, entries in together.items():
+            boxes.read(BY_ID[identifier], self.said[identifier].setdefault(record.id, Said()), entries, self.versions, self.unreadable)
 
     def _shared(self, system: System, said: Said, entry: dict[str, Any]) -> bool:
         """An entry about several products: only sentences that name the system can be read. False when one of them cannot."""
@@ -445,6 +465,8 @@ class Reader:
         for value in (start, below, last):
             if value and not PRINTABLE.fullmatch(value):
                 raise _Unreadable(CHARACTERS)
+        if system.id == "bigip":
+            self._engineering(said, version)
         start, below, last = (system.clean(value) for value in (start, below, last))
         if not SCHEMES[system.scheme].ordered:
             if below or last or parse(system.scheme, start) is None:
@@ -526,11 +548,21 @@ class Reader:
         if last and not below and system.end_is_open:
             said.unsure.add(end)
         if system.names_repair:
-            if text(version.get("lessThan")).startswith("Hotfix-"):
+            if _ENGINEERING.fullmatch(text(version.get("lessThan"))):
                 said.unsure.add(end)  # the version is the same with and without the hotfix, and a later release is not named
             else:
                 good = {at.strip() for change in changes or [] if change["status"] == "unaffected" for at in text(change.get("at")).split(",")}
                 said.repaired |= good_after(system.scheme, good | (set(several) if below else set()))
+
+    @staticmethod
+    def _engineering(said: Said, version: dict[str, Any]) -> None:
+        """The hotfixes that a record of F5 names as the repair. The release with one says the same version as without it."""
+        changes = version.get("changes")
+        named = [version.get("lessThan"), *(c.get("at") for c in changes or [] if isinstance(changes, list) and isinstance(c, dict) and c.get("status") == "unaffected")]
+        for name in named:
+            if match := _ENGINEERING.fullmatch(text(name)):
+                release = ".".join((match.group(2).split(".") + ["0"])[:4])
+                said.unless.add((f"Hotfix-BIGIP-{match.group(2)}{match.group(3)}-ENG", WHERE_BIGIP, release, release + ".1"))
 
     def behind(self, system: System, last: str) -> str:
         """The version right behind the last affected one. "Up to and including 7.4.3" is "below 7.4.4"."""
@@ -661,6 +693,7 @@ class Reader:
         repaired: dict[tuple[str, str], list[str]] = {}
         listed: dict[str, list[str]] = {}
         unsure: dict[str, list[str]] = {}
+        unless_: dict[tuple[str, str, str, str], list[str]] = {}
         unknown, undetermined = [], []
         for cve, said in sorted(self.said[system.id].items()):
             if not said.ranges and not said.listed:
@@ -678,6 +711,8 @@ class Reader:
                     unsure.setdefault(start, []).append(cve)
             for limits in good:
                 repaired.setdefault(limits, []).append(cve)
+            for patch in said.unless:
+                unless_.setdefault(patch, []).append(cve)
         out: dict[str, Any] = {"package": system.id}
         if undetermined:
             out["undetermined"] = undetermined
@@ -691,6 +726,8 @@ class Reader:
             out["unknown"] = [{"from": a, "ids": ids} for a, ids in sorted(unsure.items())]
         if unknown:
             out["else_unknown"] = unknown
+        if unless_:
+            out["unless"] = [{"patch": patch, **({"where": where} if where else {}), "from": a, "below": b, "ids": ids} for (patch, where, a, b), ids in sorted(unless_.items())]
         return out
 
     @staticmethod

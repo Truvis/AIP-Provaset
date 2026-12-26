@@ -201,6 +201,42 @@ def _exact(text: str) -> Key | None:
     return ((text,), ()) if match else None
 
 
+# All versions of the next four are one line, because one range of a record goes over several branches ("7.0.0 up to 7.23.4").
+# The first two numbers name the branch.
+_ROUTEROS_EARLY = {"beta": 0, "rc": 1}
+
+
+def _routeros(text: str) -> Key | None:
+    """7.24.2, 6.49 and 7.24rc2. What comes before a release stands below it."""
+    match = re.fullmatch(r"([0-9]{1,2})\.([0-9]{1,3})(?:\.([0-9]{1,3}))?(?:(beta|rc)([0-9]{1,3}))?", text, re.ASCII)
+    if not match:
+        return None
+    major, minor, patch = (int(part or 0) for part in match.groups()[:3])
+    return (), (major, minor, patch, _ROUTEROS_EARLY.get(match.group(4), 9), int(match.group(5) or 0))
+
+
+def _sfos(text: str) -> Key | None:
+    """Sophos Firewall: "18.5 MR3" is 18.5.3, and the device adds the build: 18.5.3-408."""
+    match = re.fullmatch(r"([0-9]{1,2})\.([0-9]{1,2})\.([0-9]{1,3})(?:-([0-9]{1,5}))?", text, re.ASCII)
+    return ((), tuple(int(part or 0) for part in match.groups())) if match else None
+
+
+def _dsm(text: str) -> Key | None:
+    """Synology: 7.2.1-69057-5 is the small update 5 of build 69057.
+
+    The third number is read and does not count: over SNMP the device says "7.2-69057" for the same build, and
+    the builds of a branch grow from one release to the next.
+    """
+    match = re.fullmatch(r"([0-9]{1,2})\.([0-9])(?:\.[0-9]{1,2})?-([0-9]{1,6})(?:-([0-9]{1,2}))?", text, re.ASCII)
+    return ((), tuple(int(part or 0) for part in match.groups())) if match else None
+
+
+def _qts(text: str) -> Key | None:
+    """QTS and QuTS hero of QNAP: 5.1.2.2533. The day behind it, "build 20230926", says nothing more."""
+    match = re.fullmatch(r"([0-9]{1,2})\.([0-9]{1,2})\.([0-9]{1,2})\.([0-9]{1,5})", text, re.ASCII)
+    return ((), tuple(map(int, match.groups()))) if match else None
+
+
 # Programs. All versions of one are a single line, and "train" says how many places of it name a branch.
 _PLACES = 6
 _RELEASED = (9, 0)  # behind the numbers: a release stands above every version before it and below its patches
@@ -322,6 +358,10 @@ SCHEMES = {
         Scheme("fmc", _ftd, ordered=False),
         Scheme("ise", _ise, ordered=False),
         Scheme("cisco", _exact, ordered=False),
+        Scheme("routeros", _routeros, train=2, first=_line(r"\1.\2"), after=lambda v: _count(_LAST)(v if len(re.findall("[0-9]+", v)) > 2 else v + ".0")),
+        Scheme("sfos", _sfos, train=2, first=_line(r"\1.\2.0"), after=_count(_LAST)),
+        Scheme("dsm", _dsm, train=2, first=_line(r"\1.\2-0", r"([0-9]+)\.([0-9]+).*"), after=lambda v: _count(_LAST)(v if v.count("-") == 2 else v + "-0")),
+        Scheme("qts", _qts, train=2, first=_line(r"\1.\2.0.0"), after=_count(_LAST)),
         # The number behind the name is the train: Confluence cares for 8.5 and 8.9 side by side, Firefox ESR for 115 and
         # 128, and Firefox for one version.
         Scheme("dotted", _dotted),

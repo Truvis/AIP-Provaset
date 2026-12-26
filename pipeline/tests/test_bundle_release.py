@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from datetime import timedelta
 
@@ -382,7 +383,22 @@ def test_the_table_of_this_repository():
     ends = {(p["distro"], p["release"]): p["end_of_support"] for p in table}
     assert ends[("debian", "11")] == "2026-08-31" and ends[("alpine", "3.21")] == "2026-11-01" and ends[("rhel", "9")] == "2032-05-31"
     assert all(p["url"].startswith("https://") for p in table)
-    assert [(p["distro"], [int(x) for x in p["release"].split(".")]) for p in table] == sorted((p["distro"], [int(x) for x in p["release"].split(".")]) for p in table)
+    order = [(p["distro"], [int(x) for x in re.findall("[0-9]+", p["release"])]) for p in table]  # "R81.20" of Gaia has a letter
+    assert order == sorted(order)
+    # Devices. The days of 10.2 and 13.1 were read on the pages of the makers.
+    assert ends[("panos", "10.2")] == "2027-03-31" and ends[("netscaler", "13.1")] == "2027-09-15" and ends[("gaia", "R81.10")] == "2026-03-31"
+
+
+def test_the_retired_models_of_this_repository():
+    from provaforge import retired
+
+    table = retired.load(REPO_ROOT / "content")
+    assert len(table) >= 55 and all(e["kind"] == "model" and e["url"].startswith("https://") for e in table)
+    by_name = {name: e for e in table for name in e["matches"]}
+    assert by_name["DIR-859"]["end_of_support"] == "2020-12-10" and by_name["DIR-859"]["attacked"] == ["2019-17621", "2024-0769"]
+    assert by_name["DNS-320L"]["attacked"] == ["2024-3272", "2024-3273"]
+    # Only one revision of the hardware is retired, nobody knows how the device writes its name, or the name says too little.
+    assert not {"TL-WR841N", "Archer C7", "DIR-825", "DIR-860L", "NVRmini 2", "C1 Pro"} & set(by_name)
 
 
 def test_the_table_and_the_releases_with_rows_are_compared():

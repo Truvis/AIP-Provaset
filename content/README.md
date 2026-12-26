@@ -93,7 +93,7 @@ Each file holds one feed and names its terms, so a feed is taken out by taking i
 
 ## The platform table
 
-`platforms.json` has one line per release: `distro` and `release` as in `/etc/os-release`, `end_of_support` and the page of the publisher that says so. Every date was read on that page on 2026-12-25. Releases that ended long ago are listed as well, as far back as a release has an `/etc/os-release`: a host that still runs one hears that its support has ended, and not only that there are no rows for it.
+`platforms.json` has one line per release: `distro` and `release` as in `/etc/os-release`, `end_of_support` and the page of the publisher that says so. Every date about a distribution was read on that page on 2026-12-25. Releases that ended long ago are listed as well, as far back as a release has an `/etc/os-release`: a host that still runs one hears that its support has ended, and not only that there are no rows for it.
 
 - The date is the last day on which everybody gets security fixes without a contract. For Debian that is the end of LTS and not the end of the work of the security team. For Red Hat, which needs a subscription in any case, it is the end of the Maintenance Support phase.
 - Ubuntu names a month. The table has its last day, so that no host is called unsupported too early.
@@ -103,7 +103,9 @@ Each file holds one feed and names its terms, so a feed is taken out by taking i
 - The dates of Ubuntu releases that have ended come from the list of releases in Ubuntu's own documentation, which gives the day for most of them. It names a month for 25.10.
 - RHEL 6 has no `/etc/os-release` of its own. Its line holds for hosts where one was added. Without the file the scanner does not know the distribution, and its report says that.
 
-An entry can have `attacked`: the flaws on CISA's list that name the release, without `CVE-`. The report of a machine with it gives their number and says that nobody has checked them. `retired.json`, when it exists, is the same for what has no release: models of devices and programs that nobody repairs any more (`docs/SPEC.md` section 7.2).
+- **Devices** (ESXi, vCenter, FortiOS, PAN-OS, BIG-IP, NetScaler, IOS XE, Gaia, SMA 100) came on 2026-12-26. `url` is the page where the date was read. Where that is endoflife.date, nobody has compared it with the maker. `docs/DEVICES.md` section 5 says which ones those are.
+
+An entry can have `attacked`: the flaws on CISA's list that name the release, without `CVE-`. The report of a machine with it gives their number and says that nobody has checked them. `retired.json` is the same for what has no release: models of devices and programs that nobody repairs any more (`docs/SPEC.md` section 7.2). It has 55 models. `url` is the notice of the maker. Where that is CISA's catalogue, CISA itself says "end-of-life" about this model. An agent typed them on 2026-12-26, and no person has compared them. A model comes in only when the notice names every hardware revision, or none.
 
 When a new release appears, add its line here and its name to `BUNDLE_RELEASES` in `pipeline/provaforge/config.py`. `provaforge bundle` warns when the two do not fit together or when a release with rows has ended.
 

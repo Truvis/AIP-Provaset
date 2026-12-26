@@ -117,6 +117,12 @@ type Options struct {
 	TargetTimeout time.Duration
 	// Open configures the transports. Open.Warn is ignored: Warn is used.
 	Open collect.OpenOptions
+	// Devices tells what a person has allowed for a target of package device: its
+	// approved identity and its secrets. Nil means that nobody has approved anything.
+	Devices func(target string) (device.Access, error)
+	// DeviceRefused is called when a device refused a login. A caller that scans again and
+	// again must not use the login a second time before a person has looked.
+	DeviceRefused func(target string)
 	// FactsDir holds the recorded documents of targets "facts:<name>". Empty:
 	// there are none, and such a target fails.
 	FactsDir string

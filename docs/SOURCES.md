@@ -2,13 +2,13 @@
 
 <!-- Made from sources/register.yaml by "provaforge sources doc". Do not edit: change the register and run it again. -->
 
-Provaset knows 327 lists, feeds and pages. Every file made from one of them names it, whatever its licence asks for. The licence and the page behind it are information. Questions about them belong to the owner of the product.
+Provaset knows 328 lists, feeds and pages. Every file made from one of them names it, whatever its licence asks for. The licence and the page behind it are information. Questions about them belong to the owner of the product.
 
 | State | Number | Meaning |
 | --- | --- | --- |
 | **used** | 22 | Its data is in the product |
-| **connected** | 50 | A program reads it. What it gives is not in the product yet |
-| **open** | 246 | Nobody has connected it yet |
+| **connected** | 54 | A program reads it. What it gives is not in the product yet |
+| **open** | 243 | Nobody has connected it yet |
 | **not public** | 2 | Closed: a login, a payment or a block stands before it |
 | **written by another scanner maker** | 7 | Closed: nothing that another scanner maker wrote gets into Provaset |
 
@@ -68,6 +68,8 @@ Provaset knows 327 lists, feeds and pages. Every file made from one of them name
 | [GitHub Advisory Database](https://github.com/github/advisory-database) (connected) | GitHub | the list "libraries"; rows of libraries | [CC-BY-4.0](https://raw.githubusercontent.com/github/advisory-database/main/LICENSE.md) | name the source, link the licence, say what was changed | hourly |
 | [OpenSSF Malicious Packages](https://raw.githubusercontent.com/ossf/malicious-packages/main/README.md) (connected) | OpenSSF | the list "malicious-packages" | [Apache-2.0](https://raw.githubusercontent.com/ossf/malicious-packages/main/LICENSE) | keep the notice, say what was changed | hourly |
 | [Fortinet PSIRT](https://fortiguard.fortinet.com/psirt) (connected) | Fortinet | rows of network systems | [none found](https://fortiguard.fortinet.com/psirt/cvrf/FG-IR-18-384) | nothing stated | monthly and as needed |
+| [MikroTik](https://mikrotik.com/supportsec) (connected) | MikroTik | rows of network systems | [none found](https://mikrotik.com/supportsec) | nothing stated | rare |
+| [Sophos advisories](https://www.sophos.com/en-us/security-advisories) (connected) | Sophos | rows of network systems | [none found](https://www.sophos.com/en-us/security-advisories) | nothing stated | a few a month |
 | [Cisco CSAF](https://www.cisco.com/.well-known/csaf/) (connected) | Cisco | rows of network systems | [own terms](https://www.cisco.com/.well-known/csaf/changes.csv) | nothing stated | weekly |
 | [SonicWall PSIRT API](https://psirtapi.global.sonicwall.com/api/v1/vulnsummary/) (connected) | SonicWall | rows of network systems | [own terms](https://www.sonicwall.com/legal/terms-of-use) | nothing stated | as needed |
 | [Palo Alto Networks](https://security.paloaltonetworks.com/.well-known/csaf/) (connected) | Palo Alto Networks | rows of network systems | [own terms](https://security.paloaltonetworks.com/.well-known/csaf/) | nothing stated | monthly |
@@ -77,6 +79,8 @@ Provaset knows 327 lists, feeds and pages. Every file made from one of them name
 | [Schneider Electric](https://www.se.com/.well-known/csaf/) (connected) | Schneider Electric | the list "industrial" | [own terms](https://www.se.com/ww/en/about-us/legal/terms-of-use/) | nothing stated | monthly |
 | [Siemens ProductCERT](https://cert-portal.siemens.com/productcert/csaf/ssa-feed-tlp-white.json) (connected) | Siemens | the list "industrial" | [own terms](https://productcert.siemens.com/terms-of-use/) | nothing stated | monthly and as needed |
 | [SICK](https://www.sick.com/.well-known/csaf/white/csaf-feed-tlp-white.json) (connected) | SICK | the list "industrial" | [own terms](https://www.sick.com/de/en/terms-of-use/s/terms-of-use) | nothing stated | monthly |
+| [CISA alerts and advisories](https://www.cisa.gov/news-events/cybersecurity-advisories) (connected) | CISA, USA | rows of network systems | [TLP:CLEAR, no licence named](https://www.cisa.gov/notification) | nothing stated | several times a week |
+| [CERT-EU security advisories](https://cert.europa.eu/publications/security-advisories/) (connected) | CERT-EU | rows of network systems | [CC-BY-4.0](https://cert.europa.eu/legal-notice) | name the source, link the licence, say what was changed | 2 to 3 a month |
 | [EU KEV of the CSIRTs network](https://raw.githubusercontent.com/enisaeu/CNW/main/eukev/eukev.json) (connected) | EU CSIRTs network, ENISA | the list "attacked-eu" | [none found](https://raw.githubusercontent.com/enisaeu/CNW/main/README.md) | nothing stated | several a week, last 2026-12-22 |
 | [ComplianceAsCode content](https://github.com/ComplianceAsCode/content) (connected) | ComplianceAsCode project (Red Hat, SUSE, Canonical, Oracle and others) | the list "settings-linux" | [BSD-3-Clause](https://raw.githubusercontent.com/ComplianceAsCode/content/HEAD/LICENSE) | keep the notice | Daily, last commit 2026-12-18 |
 | [OSConfig security baselines for Windows Server](https://github.com/microsoft/osconfig) (connected) | Microsoft | the list "settings-windows" | [MIT](https://raw.githubusercontent.com/microsoft/osconfig/HEAD/LICENSE) | Keep the copyright line and the MIT text | Twice a year for 2025, last commit 2026-12-02 |
@@ -243,9 +247,7 @@ Provaset knows 327 lists, feeds and pages. Every file made from one of them name
 | [D-Link US announcements](https://supportannouncement.us.dlink.com/) | D-Link | Says "end of life, no fix will come" per model: the answer that no CVE record gives | [none found](https://supportannouncement.us.dlink.com/) |
 | [HPE Aruba Networking](https://csaf.arubanetworking.hpe.com/) | HPE | Ranges, workaround in 23 of 25 files | [own terms](https://csaf.arubanetworking.hpe.com/index.txt) |
 | [Konica Minolta advisories](https://www.konicaminolta.com/global-en/security/advisory/index.html) | Konica Minolta | Printers | [none found](https://www.konicaminolta.com/global-en/security/advisory/index.html) |
-| [MikroTik](https://mikrotik.com/supportsec) | MikroTik | 2 CVEs that are not in the CVE List | [none found](https://mikrotik.com/supportsec) |
 | [RUCKUS bulletins](https://support.ruckuswireless.com/security_bulletins) | CommScope RUCKUS | Some flaws with numbers that the CVE List does not have as published | [none found](https://support.ruckuswireless.com/security_bulletins) |
-| [Sophos advisories](https://www.sophos.com/en-us/security-advisories) | Sophos | 21 of its 126 CVEs are on the CISA list | [none found](https://www.sophos.com/en-us/security-advisories) |
 | [Supermicro security center](https://www.supermicro.com/en/support/security_center) | Supermicro | BIOS and BMC: which flaw of Intel, AMD or AMI touches which board | [none found](https://www.supermicro.com/en/support/security_center) |
 | [Zyxel advisories](https://www.zyxel.com/global/en/support/security-advisories) | Zyxel | Table of models and fixed firmware | [none found](https://www.zyxel.com/global/en/support/security-advisories) |
 | [Huawei](https://www.huawei.com/.well-known/csaf/provider-metadata.json) | Huawei | Not measured | [none found](https://securitybulletin.huawei.com/robots.txt) |
@@ -268,7 +270,6 @@ Provaset knows 327 lists, feeds and pages. Every file made from one of them name
 
 | Source | Publisher | What it brings | Licence |
 | --- | --- | --- | --- |
-| [CERT-EU security advisories](https://cert.europa.eu/publications/security-advisories/) | CERT-EU | Short advice on the few flaws that matter most to EU bodies | [CC-BY-4.0](https://cert.europa.eu/legal-notice) |
 | [CERT-FR avis and alertes](https://cert.cyber.gouv.fr/avis/json/) | ANSSI, France | Vendor and product under fixed names, and the affected versions in words. | [Etalab-2.0](https://cert.cyber.gouv.fr/mentions-legales/) |
 | [NCSC New Zealand alerts](https://www.ncsc.govt.nz/alerts/) | NCSC, New Zealand | A choice of flaws with first steps. 30 of its 38 CVEs are on the CISA list | [CC-BY-4.0](https://www.ncsc.govt.nz/legal-privacy-and-copyright/) |
 | [NCSC UK news and alerts](https://www.ncsc.gov.uk/api/1/services/v1/all-rss-feed.xml) | NCSC, United Kingdom | Statements on attacks in the UK, 3 CVEs in the feed | [OGL-UK-3.0](https://www.ncsc.gov.uk/section/about-this-website/terms-and-conditions) |

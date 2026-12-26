@@ -213,6 +213,15 @@ var vsphereForm = form(`([0-9]{1,2})\.([0-9]{1,2})\.([0-9]{1,2})-([0-9]{5,10})`,
 	return Key{numbers(m[1], m[2]), numbers(m[3], m[4])}
 })
 
+// routeros: 7.24.2, 6.49 and 7.24rc2. What comes before a release stands below it.
+var routeros = form(`([0-9]{1,2})\.([0-9]{1,3})(?:\.([0-9]{1,3}))?(?:(beta|rc)([0-9]{1,3}))?`, func(m []string) Key {
+	rank := slices.Index([]string{"beta", "rc"}, m[4])
+	if rank < 0 {
+		rank = 9
+	}
+	return Key{Order: []Part{number(m[1]), number(m[2]), number(m[3]), {Num: rank}, number(m[5])}}
+})
+
 // dotted reads the versions of programs: numbers between dots, and trailing zeros mean
 // nothing. What comes before a release sorts below it, and a patch above it.
 func dotted(tail string, rank func(m []string) []Part) func(string) (Key, bool) {
@@ -346,6 +355,17 @@ func init() {
 	add("fmc", false, 0, ftd)
 	add("ise", false, 0, form(`([1-9])\.([0-9])(?:\.0)?(?: ?(?:Patch|P|p) ?([0-9]{1,2}))?`, two))
 	add("cisco", false, 0, form(`[0-9]{1,2}(?:\.[0-9]{1,5}){0,4}[a-z]?(?:[(][0-9]{1,2}[a-z]?[)])?(?:SU[0-9]{1,2}[a-z]?|EFT[0-9]{1,2})?(?:[-_][0-9A-Za-z]{1,8}){0,3}`, only))
+
+	// All versions of the next four are one line, because one range of a record goes over
+	// several branches. The first two numbers name the branch.
+	one := func(m []string) Key { return Key{Order: numbers(m[1:]...)} }
+	add("routeros", true, 2, routeros)
+	// Sophos Firewall: "18.5 MR3" is 18.5.3, and the device adds the build.
+	add("sfos", true, 2, form(`([0-9]{1,2})\.([0-9]{1,2})\.([0-9]{1,3})(?:-([0-9]{1,5}))?`, one))
+	// Synology: 7.2.1-69057-5 is the small update 5 of a build. The third number does not
+	// count, because over SNMP the device leaves it out, and the builds of a branch grow.
+	add("dsm", true, 2, form(`([0-9]{1,2})\.([0-9])(?:\.[0-9]{1,2})?-([0-9]{1,6})(?:-([0-9]{1,2}))?`, one))
+	add("qts", true, 2, form(`([0-9]{1,2})\.([0-9]{1,2})\.([0-9]{1,2})\.([0-9]{1,5})`, one))
 
 	// Programs. The number behind the name says how many places name a branch: Confluence
 	// cares for 8.5 and 8.9 side by side, Firefox ESR for 115 and 128, and Firefox for one.

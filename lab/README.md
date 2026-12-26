@@ -13,6 +13,7 @@ Docker containers in known states, and a harness that scans them and compares ev
 | `e2e.py`, `run.sh` | The harness. `make e2e` calls `run.sh`, which calls `e2e.py` |
 | `selftest.py`, `selftest/fake-provaset` | A test of the harness with a stand-in that prints canned reports |
 | `test_e2e.py` | Unit tests of the harness logic and consistency checks of the files above. No Docker needed |
+| `devices/` | Devices that this machine plays, for `provaforge.attacked --prove --play` (`go build ./lab/devices`), and `real.py`: the ways into devices against real programs in containers. `docs/DEVICES.md` section 4 |
 | `console_ui/` | Browser tests of the console pages with sample data. No Docker needed. It has a README of its own |
 | `demo.sh`, `demo_tools.py` | `make demo`: the signed content loop and the pipeline loop from start to end, with every refusal. `docs/DEMO.md` shows a run |
 
@@ -141,7 +142,7 @@ To add a detection: add its id and a verdict for every fixture. To add a fixture
 ## Limits
 
 - **Containers share the host's kernel.** A kernel vulnerability, a loaded module or a sysctl default cannot be reproduced here. That needs virtual machines. The `kernel` fixture shows what is on disk, and the live answers of the kernel facts are those of the machine that runs the lab: `coverage.yaml` expects one without `initcall_blacklist` in its boot arguments.
-- **Appliances and Windows are not covered.** Network devices, hypervisors and vendor appliances do not run as containers, and neither does anything on Windows in this lab.
+- **Appliances and Windows are not covered by the fixtures.** `devices/` plays the answers of appliances, which shows that the scanner understands them and nothing about a real one. Network devices, hypervisors and vendor appliances do not run as containers, and neither does anything on Windows in this lab.
 - **A fixture is a minimal install.** Most have no init system, few packages and one service. The lab shows that a detection is right on these states. It says nothing about accuracy on real hosts, and it is not a measurement of false positives.
 - **`exposed` means the precondition holds.** Nothing is exploited, so the lab does not show that a fixture can be attacked.
 - **`docker:` is a lab transport.** The `ssh` mode is the one that resembles use on real hosts, and only three fixtures have it. RPM and Alpine systems are not scanned over SSH.

@@ -2,6 +2,8 @@ package scan
 
 import (
 	"context"
+	"errors"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -47,7 +49,7 @@ func (s *scanner) recorded(ctx context.Context, tr *model.TargetReport, found *a
 // device asks a network system or another appliance and decides what its version means.
 func (s *scanner) device(ctx context.Context, tr *model.TargetReport, found *answers) {
 	s.step(tr.Target, StepRead)
-	facts, err := device.Read(ctx, tr.Target, device.Options{Warn: s.opts.Warn})
+	facts, err := s.readDevice(ctx, tr.Target)
 	if err != nil {
 		tr.Error = err.Error()
 		return
@@ -58,6 +60,14 @@ func (s *scanner) device(ctx context.Context, tr *model.TargetReport, found *ans
 		s.opts.OnFacts(tr.Target, facts)
 	}
 	s.others(tr, facts, found)
+}
+
+func (s *scanner) readDevice(ctx context.Context, target string) (*model.Facts, error) {
+	facts, err := device.Read(ctx, target, device.Options{Warn: s.opts.Warn, Access: s.opts.Devices, Dial: s.opts.Open.Dial})
+	if errors.Is(err, device.ErrRefused) && s.opts.DeviceRefused != nil {
+		s.opts.DeviceRefused(target)
+	}
+	return facts, err
 }
 
 func (s *scanner) readRecorded(target string) (*document.Document, *model.Facts, error) {
@@ -99,6 +109,19 @@ func (s *scanner) others(tr *model.TargetReport, facts *model.Facts, found *answ
 	}
 }
 
+var behindRelease = regexp.MustCompile(`^(R?[0-9]+(?:\.[0-9]+)?)([^0-9.].*)$`)
+
+// releaseOfDevice writes the version of a device so that its release stands before a dot:
+// "13.0-92.1" of NetScaler belongs to 13.0, "21.4R3-S5" of Junos to 21.4, "R80.40 Take 94"
+// of Gaia to R80.40 and "9.12(4)52" of ASA to 9.12. The FIPS builds of NetScaler get
+// repairs after the end of their release, so nothing is said about them.
+func releaseOfDevice(version string) string {
+	if strings.HasSuffix(version, " FIPS") {
+		return version
+	}
+	return behindRelease.ReplaceAllString(strings.ReplaceAll(version, "-", "."), "$1.$2")
+}
+
 // support adds the finding about a release without support. The table of the
 // content can list a release for long-term servicing under a name of its own.
 func (s *scanner) support(tr *model.TargetReport, facts *model.Facts) {
@@ -108,8 +131,7 @@ func (s *scanner) support(tr *model.TargetReport, facts *model.Facts) {
 	about := *facts
 	about.OS = windows.SupportRelease(facts.OS)
 	if facts.IsDevice() {
-		// "13.0-92.1" of NetScaler and "10.2.4-h16" of PAN-OS belong to 13.0 and to 10.2.
-		about.OS.VersionID = strings.ReplaceAll(facts.OS.VersionID, "-", ".")
+		about.OS.VersionID = releaseOfDevice(facts.OS.VersionID)
 	}
 	if _, ok := s.data.Support(about.OS); !ok {
 		tr.Incomplete = append(tr.Incomplete, "the content does not say how long "+facts.OS.PrettyName+" gets updates")

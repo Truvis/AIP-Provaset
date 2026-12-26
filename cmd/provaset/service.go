@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"provaset/internal/content"
+	"provaset/internal/device"
 	"provaset/internal/model"
 	"provaset/internal/scan"
 )
@@ -44,6 +45,35 @@ type service struct {
 
 	// set is what rounds scan with. Nil until content was pulled once.
 	set *content.Set
+
+	// devices is devices_file. refused holds the devices that did not accept their login:
+	// nobody uses it again until a person has looked and started the service again.
+	devices func(target string) (device.Access, error)
+	mu      sync.Mutex
+	refused map[string]time.Time
+}
+
+// allowed is scan.Options.Devices.
+func (s *service) allowed(target string) (device.Access, error) {
+	s.mu.Lock()
+	at, refused := s.refused[target]
+	s.mu.Unlock()
+	switch {
+	case refused:
+		return device.Access{}, fmt.Errorf("it was not asked again, because the device refused the login at %s. Look at the account, and start the service again", at.UTC().Format(time.RFC3339))
+	case s.devices == nil:
+		return device.Access{}, nil
+	}
+	return s.devices(target)
+}
+
+func (s *service) deviceRefused(target string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.refused == nil {
+		s.refused = map[string]time.Time{}
+	}
+	s.refused[target] = s.now()
 }
 
 func (a *app) service(ctx context.Context, args []string) (int, error) {
@@ -76,7 +106,13 @@ func (a *app) service(ctx context.Context, args []string) (int, error) {
 	if _, err := content.LoadTrust(cfg.Content.TrustDir); err != nil {
 		return 0, fmt.Errorf("configuration %s: content.trust_dir: %v", *file, err)
 	}
-	newService(cfg, a.stderr, a.now).run(ctx)
+	devices, err := a.devices(cfg.DevicesFile)
+	if err != nil {
+		return 0, fmt.Errorf("configuration %s: devices_file: %w", *file, err)
+	}
+	s := newService(cfg, a.stderr, a.now)
+	s.devices = devices
+	s.run(ctx)
 	return model.ExitOK, nil
 }
 
@@ -91,6 +127,7 @@ func newService(cfg *config, stderr io.Writer, now func() time.Time) *service {
 	}
 	opts := scan.Options{Strict: cfg.Scan.Strict, Warn: s.log, Now: now,
 		Started: func(target string) { s.log.printf("scanning %s", target) }}
+	opts.Devices, opts.DeviceRefused = s.allowed, s.deviceRefused
 	opts.Open.SSHKeyFile = cfg.SSH.KeyFile
 	opts.Open.SSHKnownHostsFile = cfg.SSH.KnownHostsFile
 	s.scan = func(ctx context.Context, set *content.Set) (*model.Report, error) {

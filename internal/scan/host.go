@@ -258,7 +258,7 @@ func Facts(ctx context.Context, target string, dets []*model.Detection, opts Opt
 	ctx, cancel := context.WithTimeout(ctx, s.opts.TargetTimeout)
 	defer cancel()
 	if device.Understands(target) {
-		return device.Read(ctx, target, device.Options{Warn: s.opts.Warn})
+		return s.readDevice(ctx, target)
 	}
 	t, err := s.open(ctx, target)
 	if err != nil {

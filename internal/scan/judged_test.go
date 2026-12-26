@@ -432,6 +432,34 @@ func TestWhatBecameOfTheEndOfSupport(t *testing.T) {
 			t.Errorf("%q: %v", c.version, got)
 		}
 	}
+	// The release stands before a dot, a letter, a bracket or a blank, whatever the maker.
+	for version, want := range map[string]string{
+		"13.0-92.1": "13.0", "10.2.4-h16": "10.2", "21.4R3-S5.4": "21.4", "R80.40 Take 94": "R80.40", "R81 Take 44": "R81", "9.12(4)52": "9.12", "2.7 Patch 4": "2.7", "6.7.0-19832247": "6.7",
+		"9.1R18.9": "9.1", "7.2-69057": "7.2", "6.49.21": "6.49", "15.2(7)E0a": "15.2",
+	} {
+		if got := releaseOfDevice(version); !model.ReleaseMatches(want, got) || model.ReleaseMatches(strings.TrimSuffix(want, want[len(want)-1:]), got) {
+			t.Errorf("%s is %s, and not of %s", version, got, want)
+		}
+	}
+	if got := releaseOfDevice("12.1-55.330 FIPS"); model.ReleaseMatches("12.1", got) {
+		t.Errorf("%s has ended", got)
+	}
+	// Without an approved identity nothing ends as "not affected".
+	for _, c := range []struct{ read, want string }{
+		{model.ReadAPI, "CVE-2099-0001 version_unknown, MODEL-EOL ?, PLATFORM-EOL ?"},
+		{model.ReadAnnounce, "CVE-2099-0001 version_unknown, MODEL-EOL gone, PLATFORM-EOL ?"},
+	} {
+		asked(t, appliance(model.DeviceFact{System: "netscaler", Model: "Box 10", Read: c.read}, "14.1-73.64"))
+		var got []string
+		scanDevice(t, set, func(o *Options) {
+			o.Earlier = func(string) []Earlier { return earlier }
+			o.OnResult = func(_ string, r Result) { got = append(got, became(r)) }
+		})
+		slices.Sort(got)
+		if strings.Join(got, ", ") != c.want {
+			t.Errorf("%s: %v", c.read, got)
+		}
+	}
 	// The end of support by an identity that nobody has approved is a guess.
 	asked(t, appliance(model.DeviceFact{System: "netscaler", Read: model.ReadSNMP}, "13.0-92.1"))
 	for _, f := range scanDevice(t, set).Findings {

@@ -622,8 +622,8 @@ Each stage ends with its tests, the changed contract, the page in the manual and
 | 7 | **One reader for the CVE List** (built: `pipeline/provaforge/cvelist`, 40 systems and the makers' own notices, with the loader and the comparators in the engine: `internal/makers`, `internal/scheme`. Open: rows about storage systems, and the ways in of section 5.5) | 3 | Rows, schemes, `listed`, rules 4.2, release gate for Windows and nine device systems | Every record of the list. The fixed cases: Server 2025 against client rows, CVE-2026-50507, `publication`, invisible characters, `changes` out of order | The reader and its tests: nothing. Question 1 of 1.4 before any Windows file goes into `content/` or an index, also a test index |
 | 8 | **Windows: facts and verdicts** (built without a Windows machine: `internal/document`, `internal/windows`, `scripts/windows`. Since 2026-12-26 with rows from the index. Open: W1 and W5) | 3 | Document source, `facts:` targets, recorder and reader for PowerShell 5.1, rules for hotpatch, restart, end of support | Replay of recorded and altered answers on Linux. Static check against the profiles of Server 2012 R2, 2016, 2019 and Windows 10. Planted passwords never come out | Question 1, VM 4, W1 |
 | 9 | **Windows over OpenSSH** | 2.5 | Forced program, SYSTEM task, script to set up, check and remove, console page | W2 to W6 on the owner's machine | VM 4 |
-| 10 | **Base for network systems** | 3 | Device source, API source, new credential kinds with approval of certificates, `device`, `devconf`, proof of completeness | A hostile fake device: endless output, pager, changed prompt, secrets with markers in every field, slow bytes, control characters | |
-| 11 | **First systems in the lab** | 1.5 | vSphere version without a login, Proxmox, OPNsense, VyOS | `vcsim` container, VyOS container from its free image [A], two VMs | VMs 5, 6 |
+| 10 | **Base for network systems** (built 2026-12-26, the scanner side: `internal/device`, `internal/snmp`, `docs/DEVICES.md`. Open: the console pages of 5.6, `devconf`, a real device) | 3 | Device source, API source, new credential kinds with approval of certificates, `device`, `devconf`, proof of completeness | A hostile fake device: endless output, pager, changed prompt, secrets with markers in every field, slow bytes, control characters | |
+| 11 | **First systems in the lab** (vSphere and VyOS done with `vcsim` and the image of VyOS 1.3. Open: Proxmox, OPNsense) | 1.5 | vSphere version without a login, Proxmox, OPNsense, VyOS | `vcsim` container, VyOS container from its free image [A], two VMs | VMs 5, 6 |
 | 12 | **FortiOS and NetScaler** | 1.5 | Both with version, first settings, account recipe | Section 3.4 on both | VMs 7, 8 |
 | 13 | **PAN-OS, Cisco IOS, IOS XE, ASA** | 2 | Same | Same | VMs 9, 10 |
 | 14 | **SNMPv3** | 2.5 | Own user per device group, system and inventory, neighbour, switch and LLDP tables as a source for stage 3 | `snmpd` container with own tables, a responder that lies | |
@@ -798,6 +798,32 @@ The rows are there and the engine can judge them. What is missing is the part th
 
 What a reader found is judged by one path, `internal/scan/judged.go`, and none of the three has to write a verdict.
 
+### 5.6 What the console pages need for devices
+
+The scanner side is built (2026-12-26, `docs/DEVICES.md`). Nothing of it can be reached from the console yet. This is the list for whoever builds the pages.
+
+**What the engine offers.** `scan.Options.Devices` is a function: a target goes in, a `device.Access` comes out. It holds the approved identity and the secrets of this one device. The program reads it from `devices.yaml`. The console answers it from its own database. `scan.Options.DeviceRefused` is called with the target when a device refused a login. `device.Options.Dial` lets the console open the connection itself, so that its rules about networks hold here too. `device.CheckTarget` says in words what is wrong with a target.
+
+**1. Add a device.** Name or address, and the kind from a closed list. The page writes the target: `api+vsphere`, `snmp`, `api+epmm`, `api+fmc`, `ssh+<kind>`, `upnp`. It says what each one needs, and offers SNMPv3 before the command line, and a password only for the two kinds that take one.
+
+**2. Approve the identity.** A first scan without an approval ends with `device.IdentityError`. Its field `Shown` has the identity: `sha256/...` for a certificate, the engine id as `80:00:30:44:...`, `SHA256:...` for a host key. The page shows it beside the way to read the same value on the device itself, and a person approves. Nothing is approved by itself, not even the first time.
+
+- vSphere is the exception that needs a sentence: it is read without an approval, and every finding is "possible" until somebody approves the certificate.
+- For a certificate a second form is offered: "issued by this authority for this name". It survives a renewal.
+- `ErrChanged` is another identity than the approved one. That is an alert and no question to click away. Nothing is asked on this device until a person has decided. The old value and the new one stand side by side.
+
+**3. Keep the secrets.** Four kinds: an SNMPv3 user with two secrets, a key for the command line, a password. The console makes the two secrets of SNMP (32 random characters each) and the password (at least 24), and shows them once for typing them into the device. They are never shown again. A password belongs to one device: the page refuses a second one, as `device.ReadAccess` does. The dashboard counts the stored passwords and names the devices.
+
+**4. A refused login.** `ErrRefused` stops the use of this login until a person looks. The machine page says so with the time, and has one button: "I have looked, try once more". A schedule never does that.
+
+**5. The machine page.** System, version, model, and on which way they were read (`device.read`). "Identity approved" or "not approved, so everything here is possible only". What the device did not tell stands in `unknown` with a reason, as the Take of a Check Point over SNMP: show the reason, it says which way tells more. A finding with "unless" names the repair that leaves the version as it was, and where a person can see it.
+
+**6. No repairs any more.** `PLATFORM-EOL` for a release and `MODEL-EOL` for a model are lines of their own, without a CVE number, and they never count as found flaws. The page keeps the sentence that nobody has checked the flaws that name the model.
+
+**7. Words.** "Not proven on a device" stands beside each kind until the three proofs of section 3.4 exist for it. Today they exist for none.
+
+**Not built, and needed before a customer uses it:** the recipe for the account of each system, with a check that `configure`, a reboot and a new user are refused (step `ssh-2`), old encryption as a switch per device, and `allowed_networks` for a login.
+
 ## 6. What stays impossible, or would be untrue
 
 | Do not say | Because |
@@ -856,7 +882,7 @@ Not testable by us at all today: AIX (needs POWER hardware), Ivanti, SonicWall a
 | `docs/SECURITY.md` 2.7, 2.8, 6 | Tables 3.1 and 3.2, agent, engines | 9, 10, 17, 20 |
 | `docs/LIMITS.md` 2, 3 | "Linux only" ends step by step. The line about Microsoft splits in two, after the owner's word. 7.5: the CVE List can be read | 1, 7, 9 |
 | `docs/COVERAGE.md` 1 | Rules 4.2 | 7 |
-| `docs/THIRD_PARTY.md` | gosnmp (BSD style) in stage 14, `golang.org/x/sys` for the Windows program. No library for the network systems and for vSphere: a small own part is enough and keeps the closed table (N 9) | 14, 18 |
+| `docs/THIRD_PARTY.md` | No gosnmp: since 2026-12-26 an own SNMPv3 client that can only read (`internal/snmp`). `golang.org/x/sys` for the Windows program. No library for the network systems and for vSphere: a small own part is enough and keeps the closed table (N 9) | 14, 18 |
 | `docs/VM_TESTING.md` | Tables 5.3 and 5.4 | each |
 | `docs/research/platforms/` | The four research files go there, so that W, N, O and X can be opened | 0 |
 

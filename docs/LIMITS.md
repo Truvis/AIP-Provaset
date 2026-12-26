@@ -18,7 +18,7 @@ What this prototype does not do, and what must be true before anyone relies on i
 | Version data | Distribution package rows (`deb`, `rpm`, `apk`) with native version comparison, `product` rows for three products (`nginx`, `openssh`, `httpd`), rows about 65 programs that no distribution packages, and rows about 53 libraries of Java, Python, Node.js and PHP (section 7.4b) | Every other program and library, container image layers as such, firmware. A release without support is found only when the content lists it |
 | Local facts | The closed catalogue in `docs/AUTHORING.md`: units, listeners, sshd, nginx, key-value files, file metadata, sysctl, processes, product versions, the running kernel and its modules, and named settings of Samba, Grafana, Airflow, Redis, Postfix, Squid, the Apache HTTP Server, Tomcat, ActiveMQ, ImageMagick, PHP, Docker and MongoDB, and every place that runs or can start one of 16 servers | Anything else, among them MariaDB, ProFTPD, HAProxy, BIND, Exim, sudo and Java archives. A missing fact type needs an engine release, not a content release |
 | Remote checks | One kind: an HTTP response header matched by a regular expression | Other protocols, authenticated web checks, crawling, anything that sends a payload |
-| Transports | `local:`, `rootfs:`, `ssh://`, `docker:` (lab), `http(s)://` (probes only) | WinRM, SMB, SNMP, vendor CLIs, cloud APIs |
+| Transports | `local:`, `rootfs:`, `ssh://`, `docker:` (lab), `http(s)://` (probes only). For the version of a device: SNMPv3, the vSphere API, two APIs with a password, ten command lines (section 7.4c) | WinRM, SMB, SNMP v1 and v2c, cloud APIs |
 
 Limits of the rule for Windows, which only a recorded file can reach today (`docs/PLATFORMS.md` section 2.5):
 
@@ -243,6 +243,24 @@ The scanner looks for the programs of a closed table (`internal/collect/programt
 **Only from documents or from knowledge of the format, never seen**: SimpleHelp, cPanel, ADSelfService Plus, Aspera Faspex, Zimbra's packages, the packages of Java by Oracle, the packages of Web Help Desk, Splunk, APISIX and Acronis, the rpm of Zabbix, the five extensions of Joomla, the Graph API app of ownCloud, WSO2 Identity Server, and the jars of Struts 1, Spring, Kylin, HugeGraph, ZK, PrimeFaces and RichFaces (the names follow Maven Central).
 
 **What it costs.** Measured with written files and 208 processes on a machine with 20 such programs and libraries: 40 more commands and 360 KB more output than the 8 commands of the basic facts. 260 KB of that are the list of Composer. No file is longer than 4 MB, no search goes deeper than eight directories, and nobody searches the whole disk. Without any such program it is ten commands and 7 KB. On the real Confluence container the programs took 10 commands and 13 KB.
+
+### 7.4c What the ways into devices cannot tell
+
+Firewalls, gateways, switches, storage systems, VMware and other appliances. `docs/DEVICES.md` has the table for each system.
+
+- **No real appliance was asked.** VMware's own simulator, `snmpd` of Net-SNMP, MiniDLNA and VyOS 1.3 ran in containers. Every other system was tried on answers that were written after the documentation of its maker or after recordings of other people. "Found" for a FortiGate means: the scanner understands the text that a FortiGate is documented to say.
+- **Two places of a version were not checked**: SMA 1000 and QNAP. The object of SMA 1000 was read in the text of a search engine, that of QNAP at a third party.
+- **Only the version decides.** Whether a VPN portal is switched on, or a page of the administration is open to the Internet, is not read yet. A finding says "affected" where the maker names no condition that the version does not show.
+- **Repairs that leave the version as it was** cannot be seen: hotfixes of Sophos, engineering hotfixes of F5, small updates of Synology, the RPM of Ivanti EPMM. The finding stands and says "unless".
+- **SonicOS 7 and 8 stay unknown.** In the only recording SNMP tells a revision and no build, and the build decides.
+- **Check Point over SNMP has no Take**, and so no answer. Use the command line.
+- **IOS XE before 16** tells on some models only the IOS inside of it. The version is unknown then.
+- **Panorama is judged as PAN-OS.** It tells the same object, and the records name both.
+- **A search of UPnP reaches only a device that listens to a question sent to it alone.** Many do not. The target can name the page.
+- **The name of a retired model has to be the same text as in the list.** What real routers write was not seen. No line is no statement about the model.
+- **The last day of a release** was read on the page of the maker for PAN-OS, Gaia and NetScaler 13.1 only. The others are named in `docs/DEVICES.md` section 5.
+- **Flaws typed by hand.** 22 flaws of RouterOS, Sophos, Ivanti and NetScaler have no usable record. An agent typed them from the pages of the makers (`pipeline/provaforge/data/device_typed.yaml`, with the words and the address). No person has compared them.
+- **The console cannot ask a device yet** (`docs/PLATFORMS.md` 5.6).
 
 ### 7.5 What version rows from feeds cannot tell
 
