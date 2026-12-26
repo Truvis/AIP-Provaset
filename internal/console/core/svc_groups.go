@@ -67,7 +67,7 @@ func groupFindings(ctx context.Context, r Reader, q GroupQuery, page Page) (out 
 			out.All.add(c)
 		}
 	} else {
-		all, err := r.GroupCells(ctx, q.Filter, ByAttacks, ByNothing)
+		all, err := r.GroupCells(ctx, q.Filter, ByNothing, ByNothing)
 		if err != nil {
 			return out, err
 		}

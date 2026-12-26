@@ -245,7 +245,7 @@ func (r *run) totals(ctx context.Context, rd Reader) (GroupNumbers, error) {
 		return *r.numbers, nil
 	}
 	// The groups of the page add up to the same, when nothing is in two of them.
-	by := ByAttacks
+	by := ByNothing
 	if slices.Contains(r.blocks, BlockGroups) && (r.q.Group == ByOwner || r.q.Group == BySystem) {
 		by = r.q.Group
 	}
@@ -947,7 +947,7 @@ func (r *run) lastDay(ctx context.Context, rd Reader) (*ActivityBlock, error) {
 	f := r.activityFilter()
 	f.Days = 2
 	if r.q.View == StartAudit {
-		f.Days, f.Kinds = startDays, []ActivityKind{ActivityPerson, ActivityAccess}
+		f.Days, f.Kinds, f.bare = startDays, []ActivityKind{ActivityPerson, ActivityAccess}, true
 	}
 	page, err := r.s.activity.list(ctx, rd, r.p, f, Page{Limit: MaxPageSize})
 	if err != nil {
@@ -985,6 +985,7 @@ func (r *run) news(ctx context.Context, rd Reader) (*NewsBlock, error) {
 	f := r.activityFilter()
 	f.Days = min(int(DayOf(r.now).Time().Sub(DayOf(out.Since).Time())/(24*time.Hour))+1, MaxActivityDays)
 	f.Kinds = []ActivityKind{ActivityScan, ActivityFinding, ActivityAccess, ActivityContent, ActivityAttackers}
+	f.bare = true
 	for page := (Page{Limit: MaxPageSize}); ; {
 		list, err := r.s.activity.list(ctx, rd, r.p, f, page)
 		if err != nil {

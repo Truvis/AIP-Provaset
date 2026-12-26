@@ -471,7 +471,7 @@ func TestAuditLog(t *testing.T) {
 func TestReportList(t *testing.T) {
 	v := visit(t, demo.Options{}, "j.hale")
 	a := v.get("/reports")
-	a.has(t, 200, "15 reports the newest first", "Being made, step 2 of 4", "Failed. See why", "6 owners, 6 reports", "Open the 6 reports", "The report Fixes by owner did not reach Workplace on 21 December.", "28 Dec Fixes by owner", "4 planned")
+	a.has(t, 200, "17 reports the newest first", "Being made, step 2 of 4", "Failed. See why", "6 owners, 6 reports", "Open the 6 reports", "The report Fixes by owner did not reach Workplace on 21 December.", "28 Dec Fixes by owner", "4 planned")
 	run := regexp.MustCompile(`value="(run-\d+)"`).FindStringSubmatch(a.Body)
 	if run == nil {
 		t.Fatal("the run cannot be selected")

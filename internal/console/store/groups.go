@@ -47,6 +47,23 @@ var attackShown = func() string {
 	return text + " END"
 }()
 
+// levels are the two levels of a query. Of the flaws of an answer about attacks
+// the answer is looked up once for each flaw and not for each finding: beside the
+// flaw it is enough to group by the mark of the finding.
+func (t *tx) levels(by, then core.GroupBy, owned bool) (a, b level) {
+	a, b = t.level(by, owned), t.level(then, owned)
+	mark := func(flaw string) level {
+		return level{key: kevOfFacet, shown: strings.Replace(attackShown, "CASE #", "CASE CASE WHEN # = 1 THEN 3 ELSE min(coalesce(lak.answer, 0), 2) END", 1), outer: "LEFT JOIN attack_states lak ON lak.detection = q." + flaw}
+	}
+	switch {
+	case by == core.ByAttacks && then == core.ByDetection:
+		a = mark("s")
+	case by == core.ByDetection && then == core.ByAttacks:
+		b = mark("k")
+	}
+	return a, b
+}
+
 func (t *tx) level(by core.GroupBy, ownedFindings bool) level {
 	switch by {
 	case core.ByOwner:
@@ -88,7 +105,7 @@ func show(a, b level, inner, columns string, named bool) string {
 		if l.shown == "" {
 			return "q." + column, ""
 		}
-		return strings.Replace(l.shown, "#", "q."+column, 1), " " + strings.Replace(l.outer, "#", "q."+column, 1)
+		return strings.ReplaceAll(l.shown, "#", "q."+column), " " + strings.ReplaceAll(l.outer, "#", "q."+column)
 	}
 	first, join := place(a, "k")
 	second, more := place(b, "s")
@@ -135,10 +152,10 @@ func (t *tx) sources(ctx context.Context, f core.FindingFilter, by, then core.Gr
 	}
 	for _, g := range []core.GroupBy{by, then} {
 		switch g {
-		case core.ByDue, core.ByScan, core.ByDetection:
+		case core.ByDue, core.ByScan:
 			main, err = t.raw(ctx, f)
 			return main, nil, err
-		case core.ByAttacks:
+		case core.ByAttacks, core.ByDetection:
 			need(byDetection)
 		case core.ByProduct, core.ByFix:
 			need(byFix)
@@ -162,18 +179,15 @@ func (t *tx) sources(ctx context.Context, f core.FindingFilter, by, then core.Gr
 	if err != nil || !some {
 		return main, nil, err
 	}
-	// Four questions then make the numbers. With few findings the table by machine
-	// and update is as long as the list of the findings, and one look at all of
-	// these is faster.
-	if slices.Contains(columns, byFix) {
-		var open int
-		if err := t.db.QueryRowContext(ctx, "SELECT coalesce(sum(n), 0) FROM open_by_machine").Scan(&open); err != nil {
-			return main, nil, err
-		}
-		if open < fewFindings {
-			main, err = t.raw(ctx, f)
-			return main, nil, err
-		}
+	// Four questions then make the numbers. With few findings the tables are nearly
+	// as long as the list of the findings, and one look at all of these is faster.
+	few, err := t.few(ctx)
+	if err != nil {
+		return main, nil, err
+	}
+	if few {
+		main, err = t.raw(ctx, f)
+		return main, nil, err
 	}
 	parts, err := t.findingParts(ctx, f)
 	if err != nil {
@@ -190,6 +204,12 @@ func (t *tx) sources(ctx context.Context, f core.FindingFilter, by, then core.Gr
 // fewFindings is how many open findings are read faster than their numbers are
 // corrected.
 var fewFindings = 100_000
+
+func (t *tx) few(ctx context.Context) (bool, error) {
+	var open int
+	err := t.db.QueryRowContext(ctx, "SELECT coalesce(sum(n), 0) FROM open_by_fix").Scan(&open)
+	return open < fewFindings, err
+}
 
 func joinsOf(levels ...level) string {
 	var out []string
@@ -238,7 +258,7 @@ func (t *tx) GroupCells(ctx context.Context, f core.FindingFilter, by, then core
 	// Of a facet the groups need the verdict, the attacks and the exception.
 	seen := "f.facet / 72 * 72 + f.facet / 6 % 2 * 6 + f.facet % 3"
 	count := func(s source, owned bool, sign int) error {
-		a, b := t.level(by, owned), t.level(then, owned)
+		a, b := t.levels(by, then, owned)
 		late := "0"
 		if s.whole {
 			late = "sum(f.late)"
@@ -286,15 +306,25 @@ func (t *tx) GroupCells(ctx context.Context, f core.FindingFilter, by, then core
 	if main.whole || len(f.States) > 0 && !slices.Contains(f.States, core.FindingOpen) {
 		return out, nil // counted already. What an exception covers is not late
 	}
-	late := f
-	late.Overdue = true
+	// With few findings one look over all of them is quicker than the index of the
+	// dates, which does not have every column.
+	late, only := f, ""
+	few, err := t.few(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if few {
+		only = " WHERE f.late = 1"
+	} else {
+		late.Overdue = true
+	}
 	s, err := t.raw(ctx, late)
 	if err != nil {
 		return nil, err
 	}
-	a, b := t.level(by, true), t.level(then, true)
+	a, b := t.levels(by, then, true)
 	list, err := all(ctx, t, func(row scanner) (c core.GroupCell, err error) { return c, row.Scan(&c.Key, &c.Sub, &c.Late) },
-		show(a, b, "SELECT "+a.key+" AS k, "+b.key+" AS s, count(*) AS n FROM "+s.from+joinsOf(a, b)+" GROUP BY 1, 2", "q.n", false), s.args...)
+		show(a, b, "SELECT "+a.key+" AS k, "+b.key+" AS s, count(*) AS n FROM "+s.from+joinsOf(a, b)+only+" GROUP BY 1, 2", "q.n", false), s.args...)
 	for _, c := range list {
 		c.Key, c.Sub = fixKeyOf(by, c.Key), fixKeyOf(then, c.Sub)
 		out = append(out, c)
@@ -332,7 +362,7 @@ func (t *tx) GroupSizes(ctx context.Context, f core.FindingFilter, by, then core
 	}
 	scope := t.machineScope(f)
 	if then == core.ByNothing && (by == core.ByOwner || by == core.ByUnit || by == core.ByTag || by == core.ByMachine || by == core.BySystem) {
-		l, one := t.level(by, false), t.level(then, false)
+		l, one := t.levels(by, then, false)
 		ofMachine := func(text string) string {
 			return strings.ReplaceAll(strings.ReplaceAll(text, joinMachines, ""), "f.machine", "m.seq")
 		}
@@ -357,17 +387,17 @@ func (t *tx) GroupSizes(ctx context.Context, f core.FindingFilter, by, then core
 		}
 		return []core.GroupSize{s}, t.db.QueryRowContext(ctx, "SELECT count(*) FILTER (WHERE "+notChecked+") FROM machines m"+scope.where(), scope.args...).Scan(&s.NotChecked)
 	}
-	a, b := t.level(by, main.owned), t.level(then, main.owned)
+	a, b := t.levels(by, then, main.owned)
 	// The number of a machine is in every row that the numbers tables give for a
 	// group of machines only when it was asked for.
 	if !main.owned {
 		if main, err = t.byMachineToo(ctx, f, by, then); err != nil {
 			return nil, err
 		}
-		a, b = t.level(by, main.owned), t.level(then, main.owned)
+		a, b = t.levels(by, then, main.owned)
 	}
-	return all(ctx, t, scan, show(a, b, "SELECT k, s, count(*) AS machines, count(*) FILTER (WHERE machine IN (SELECT m.seq FROM machines m WHERE "+notChecked+")) AS bad FROM (SELECT DISTINCT "+a.key+" AS k, "+b.key+" AS s, f.machine AS machine FROM "+
-		main.from+joinsOf(a, b)+") GROUP BY 1, 2", "q.machines, q.bad", true), main.args...)
+	return all(ctx, t, scan, show(a, b, "SELECT k, s, count(*) AS machines, count(*) FILTER (WHERE machine IN (SELECT m.seq FROM machines m WHERE "+notChecked+")) AS bad FROM (SELECT "+a.key+" AS k, "+b.key+" AS s, f.machine AS machine FROM "+
+		main.from+joinsOf(a, b)+" GROUP BY 1, 2, 3) GROUP BY 1, 2", "q.machines, q.bad", true), main.args...)
 }
 
 // withFindings are the machines with a finding of a filter.
@@ -382,7 +412,7 @@ func (t *tx) withFindings(ctx context.Context, f core.FindingFilter) (string, []
 
 // byMachineToo is a source in which every row has its machine.
 func (t *tx) byMachineToo(ctx context.Context, f core.FindingFilter, by, then core.GroupBy) (source, error) {
-	if by == core.ByAttacks || then == core.ByAttacks {
+	if slices.ContainsFunc([]core.GroupBy{by, then}, func(g core.GroupBy) bool { return g == core.ByAttacks || g == core.ByDetection }) {
 		return t.raw(ctx, f) // the answer belongs to the flaw, and no table has flaw and machine
 	}
 	columns := []string{byMachine}

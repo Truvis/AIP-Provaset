@@ -41,13 +41,16 @@ func (t *tx) ActivityRows(ctx context.Context, q core.ActivityQuery) (core.Activ
 		alert core.ActivityAlertRow
 		found core.NewFindings
 	}
-	list, err := all(ctx, t, func(row scanner) (n news, err error) {
-		a := &n.alert
-		return n, row.Scan(&a.ScanID, at{&a.At}, orEmpty{&a.Machine.ID}, &a.Machine.Name, &a.Alert, names{&a.Lost}, &a.ErrorKind, fromJSON{&n.found})
-	}, `SELECT t.scan_id, t.finished_at, t.machine_id, t.machine_name, t.alert, t.lost_json, t.error_kind, t.new_json FROM scan_targets t INDEXED BY scan_targets_news
+	var list []news
+	if q.Wants(core.ActivityAccess, core.ActivityFinding) {
+		list, err = all(ctx, t, func(row scanner) (n news, err error) {
+			a := &n.alert
+			return n, row.Scan(&a.ScanID, at{&a.At}, orEmpty{&a.Machine.ID}, &a.Machine.Name, &a.Alert, names{&a.Lost}, &a.ErrorKind, fromJSON{&n.found})
+		}, `SELECT t.scan_id, t.finished_at, t.machine_id, t.machine_name, t.alert, t.lost_json, t.error_kind, t.new_json FROM scan_targets t INDEXED BY scan_targets_news
 		WHERE (t.alert != '' OR t.new_json != '`+noNews+`') AND t.finished_at > 0 AND t.finished_at >= ? AND t.finished_at < ? ORDER BY t.finished_at DESC, t.machine_name LIMIT `+limit(maxActivityRows), within()...)
-	if err != nil {
-		return out, err
+		if err != nil {
+			return out, err
+		}
 	}
 	fresh := map[string]bool{} // the detections of new findings, to find their packages
 	for _, n := range list {
@@ -55,6 +58,9 @@ func (t *tx) ActivityRows(ctx context.Context, q core.ActivityQuery) (core.Activ
 			out.Alerts = append(out.Alerts, n.alert)
 		}
 		for _, id := range n.found.ExposedIn {
+			if !q.Wants(core.ActivityFinding) {
+				break
+			}
 			fresh[id] = true
 			out.Found = append(out.Found, core.ActivityFoundRow{ScanID: n.alert.ScanID, At: n.alert.At, Kind: core.EventOpened, DetectionID: id, Machine: n.alert.Machine, Exposed: true})
 		}
@@ -63,24 +69,31 @@ func (t *tx) ActivityRows(ctx context.Context, q core.ActivityQuery) (core.Activ
 		return out, err
 	}
 
-	// What came back, was not repaired, or is used by attackers now.
-	events, err := all(ctx, t, func(row scanner) (r core.ActivityFoundRow, err error) {
-		var fix string
-		var shown facet
-		err = row.Scan(&r.ScanID, at{&r.At}, &r.Kind, &r.DetectionID, &r.Machine.ID, &r.Machine.Name, &fix, &shown)
-		f, _ := core.FixFromStored(fix)
-		r.Package, r.Exposed = f.Package, shown >= 360
-		return r, err
-	}, `SELECT s.id, e.at, e.kind, d.id, m.id, m.name, x.fix, f.facet FROM scans s INDEXED BY scans_finished JOIN finding_events e INDEXED BY finding_events_scan ON e.scan = s.seq
+	// What came back, was not repaired, or is used by attackers now. The kinds
+	// stand there once more by themselves: the index has them, and a finding of
+	// each of the 80,000 other events is then not looked up.
+	if q.Wants(core.ActivityFinding) {
+		events, err := all(ctx, t, func(row scanner) (r core.ActivityFoundRow, err error) {
+			var fix string
+			var shown facet
+			err = row.Scan(&r.ScanID, at{&r.At}, &r.Kind, &r.DetectionID, &r.Machine.ID, &r.Machine.Name, &fix, &shown)
+			f, _ := core.FixFromStored(fix)
+			r.Package, r.Exposed = f.Package, shown >= 360
+			return r, err
+		}, `SELECT s.id, e.at, e.kind, d.id, m.id, m.name, x.fix, f.facet FROM scans s INDEXED BY scans_finished JOIN finding_events e INDEXED BY finding_events_scan ON e.scan = s.seq
 			JOIN findings f ON f.seq = e.finding JOIN detections d ON d.seq = f.detection JOIN machines m ON m.seq = f.machine JOIN fixes x ON x.seq = f.fix
-		WHERE s.finished_at > 0 AND s.finished_at >= ?1 AND s.finished_at < ?2 AND m.removed_at = 0 AND (e.kind = 'reopened' AND f.facet >= 288 OR e.kind = 'not_fixed'
+		WHERE s.finished_at > 0 AND s.finished_at >= ?1 AND s.finished_at < ?2 AND m.removed_at = 0 AND e.kind IN ('reopened', 'not_fixed', 'changed') AND (e.kind = 'reopened' AND f.facet >= 288 OR e.kind = 'not_fixed'
 			OR s.new_kev > 0 AND e.kind = 'changed' AND EXISTS (SELECT 1 FROM snapshots a, snapshots b WHERE a.seq = e.before AND b.seq = e.after AND a.snapshot ->> 'kev' = 0 AND b.snapshot ->> 'kev' = 1))
 		ORDER BY e.seq DESC LIMIT `+limit(maxActivityRows), from, to)
-	if err != nil {
-		return out, err
+		if err != nil {
+			return out, err
+		}
+		out.Found = append(out.Found, events...)
 	}
-	out.Found = append(out.Found, events...)
 
+	if !q.Wants(core.ActivityPerson) {
+		return t.activityOfConsole(ctx, q, out, within())
+	}
 	if out.Changes, err = all(ctx, t, func(row scanner) (r core.ActivityChangeRow, err error) {
 		var work workPair
 		err = row.Scan(at{&r.At}, fromJSON{&r.By}, &r.Kind, &r.Reason, fromJSON{&work}, &r.FindingID, &r.DetectionID, &r.Machine.ID, &r.Machine.Name, at{&r.Until})
@@ -104,20 +117,27 @@ func (t *tx) ActivityRows(ctx context.Context, q core.ActivityQuery) (core.Activ
 	if out.Requests, err = all(ctx, t, scanRequest, "SELECT "+requestColumns+" FROM "+requestFrom+" WHERE q.at >= ? AND q.at < ? ORDER BY q.at DESC LIMIT "+limit(maxActivityRows), within()...); err != nil {
 		return out, err
 	}
-	if out.Attacks, err = t.attackRows(ctx, within()); err != nil {
+	return t.activityOfConsole(ctx, q, out, within())
+}
+
+// activityOfConsole adds the rows that are few and that no person has made in
+// the work with findings.
+func (t *tx) activityOfConsole(ctx context.Context, q core.ActivityQuery, out core.ActivityRows, period []any) (_ core.ActivityRows, err error) {
+	if !q.Wants(core.ActivityAttackers) {
+	} else if out.Attacks, err = t.attackRows(ctx, period); err != nil {
 		return out, err
 	}
 	if out.Audit, err = t.toldEntries(ctx, q); err != nil || q.Machines != nil {
 		return out, err // the rest is about no machine
 	}
-	if out.Content, err = all(ctx, t, scanVersion, "SELECT "+versionColumns+" FROM content_versions WHERE activated_at >= ? AND activated_at < ? ORDER BY activated_at DESC", within()...); err != nil {
+	if out.Content, err = all(ctx, t, scanVersion, "SELECT "+versionColumns+" FROM content_versions WHERE activated_at >= ? AND activated_at < ? ORDER BY activated_at DESC", period...); err != nil {
 		return out, err
 	}
-	if out.Reports, err = all(ctx, t, scanReport, "SELECT "+reportColumns+" FROM reports r INDEXED BY reports_finished WHERE r.finished_at > 0 AND r.finished_at >= ? AND r.finished_at < ? ORDER BY r.finished_at DESC LIMIT "+limit(maxActivityRows), within()...); err != nil {
+	if out.Reports, err = all(ctx, t, scanReport, "SELECT "+reportColumns+" FROM reports r INDEXED BY reports_finished WHERE r.finished_at > 0 AND r.finished_at >= ? AND r.finished_at < ? ORDER BY r.finished_at DESC LIMIT "+limit(maxActivityRows), period...); err != nil {
 		return out, err
 	}
 	if q.Discoveries {
-		out.Discoveries, err = all(ctx, t, scanDiscovery, "SELECT "+discoveryColumns+" FROM discoveries INDEXED BY discoveries_finished WHERE finished_at > 0 AND finished_at >= ? AND finished_at < ? ORDER BY finished_at DESC LIMIT "+limit(maxActivityRows), within()...)
+		out.Discoveries, err = all(ctx, t, scanDiscovery, "SELECT "+discoveryColumns+" FROM discoveries INDEXED BY discoveries_finished WHERE finished_at > 0 AND finished_at >= ? AND finished_at < ? ORDER BY finished_at DESC LIMIT "+limit(maxActivityRows), period...)
 	}
 	return out, err
 }

@@ -328,7 +328,11 @@ GET    /api/v1/attacks                               viewer
 GET    /api/v1/attacks/changes                       viewer
 GET    /api/v1/attacks/settings                      viewer
 POST   /api/v1/attacks/settings                      admin
+GET    /api/v1/scans/{id}/times                      viewer
+POST   /api/v1/requests/access                       operator
+GET    /api/v1/about                                 operator
 GET    /cve/{id}/export                              viewer
+POST   /cve/{id}/brief                               operator
 GET    /appearance/{file}                            public
 GET    /wall/data                                    public live
 GET    /wall/open                                    public

@@ -18,7 +18,7 @@ func TestAttacksOverTheAPI(t *testing.T) {
 		t.Run(fmt.Sprintf("%s hostile=%v", opts.Size, opts.Hostile), func(t *testing.T) {
 			v := visit(t, opts, "m.okafor")
 			for _, r := range v.s.attackRoutes() {
-				if r.Method != get {
+				if r.Method != get || strings.Contains(r.Pattern, "/scans/") {
 					continue
 				}
 				a := v.json("GET", strings.ReplaceAll(r.Pattern, "{id}", "cve-2024-6387"), "", nil)
@@ -117,5 +117,40 @@ func TestAttackAnswersOverTheAPI(t *testing.T) {
 	}
 	if a := v.json("GET", "/api/v1/activity?kind=attackers&days=30", "", nil); !strings.Contains(a.Body, "CVE-2025-26465") {
 		t.Errorf("the time line does not tell it: %.400s", a.Body)
+	}
+}
+
+// TestSmallThingsBesideTheLists: the slowest machines of a scan, the question to
+// every owner, and the disk of the console.
+func TestSmallThingsBesideTheLists(t *testing.T) {
+	v := visit(t, demo.Options{}, "l.costa")
+	var scans core.List[core.Scan]
+	v.json("GET", "/api/v1/scans?limit=5", "", &scans)
+	slow := 0
+	for _, x := range scans.Items {
+		var times core.ScanTimes
+		if a := v.json("GET", "/api/v1/scans/"+x.ID+"/times", "", &times); a.Status != 200 || len(times.Slowest) > core.MaxSlowest || times.Machines > 0 && times.Longest != times.Slowest[0].Took {
+			t.Errorf("%d %+v", a.Status, times)
+		}
+		slow += len(times.Slowest)
+	}
+	if slow == 0 {
+		t.Error("no scan of the sample took any time")
+	}
+	for path, method := range map[string]string{"/api/v1/about": "GET", "/api/v1/requests/access": "POST"} {
+		if a := v.json(method, path, "", nil); a.Status != 403 {
+			t.Errorf("a viewer calls %s: %d", path, a.Status)
+		}
+	}
+	v.as("j.hale")
+	var asked, again core.AccessAsked
+	v.json("POST", "/api/v1/requests/access", "", &asked)
+	v.json("POST", "/api/v1/requests/access", "", &again)
+	if asked.Owners == 0 || asked.Machines < asked.Owners || again.Owners != 0 || again.Before != asked.Owners+asked.Before {
+		t.Errorf("asked %+v, and again %+v", asked, again)
+	}
+	var about core.ConsoleAbout
+	if v.json("GET", "/api/v1/about", "", &about); about.Version == "" || !about.DiskKnown || about.BackupAt.IsZero() {
+		t.Errorf("%+v", about)
 	}
 }

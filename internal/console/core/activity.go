@@ -111,6 +111,9 @@ type ActivityFilter struct {
 	// and a zero To now.
 	Days int
 	To   time.Time
+	// bare is set by a caller that looks at the entries of Kinds and not at the
+	// numbers of the other ones.
+	bare bool
 }
 
 // EncodeActivityFilter and ParseActivityFilter turn it into the query of a URL
@@ -209,6 +212,15 @@ type ActivityQuery struct {
 	Machines []string
 	// Discoveries and SignIns ask for these rows too.
 	Discoveries, SignIns bool
+	// Kinds are the only ones that the caller looks at, nil for all. The store
+	// can leave out rows that make no entry of these kinds. Scans are always
+	// there: they give the entries of their machines a kind.
+	Kinds []ActivityKind
+}
+
+// Wants reports whether rows that make entries of one of some kinds are needed.
+func (q ActivityQuery) Wants(kinds ...ActivityKind) bool {
+	return q.Kinds == nil || slices.ContainsFunc(kinds, func(k ActivityKind) bool { return slices.Contains(q.Kinds, k) })
 }
 
 // ActivityRows are the rows behind the time line, in any order. No text in them

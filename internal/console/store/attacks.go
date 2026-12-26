@@ -77,7 +77,11 @@ func attackConds(c *conds, f core.FindingFilter) {
 			}
 			list := "(SELECT detection FROM attack_states WHERE answer IN (" + strings.Join(others, ", ") + "))"
 			cond := "f.detection IN " + list
-			if slices.Contains(others, "0") {
+			if f.DetectionID != "" || len(f.Detections) > 0 {
+				// A page asks for the first findings of dozens of flaws at once. One
+				// look for each is quicker than the list of all flaws for each.
+				cond = "coalesce((SELECT answer FROM attack_states WHERE detection = f.detection), 0) IN (" + strings.Join(others, ", ") + ")"
+			} else if slices.Contains(others, "0") {
 				var rest []string
 				for i := 1; i < len(attackNumbers); i++ {
 					if !slices.Contains(others, strconv.Itoa(i)) {

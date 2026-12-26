@@ -62,3 +62,7 @@ CREATE TABLE report_flaws (
     PRIMARY KEY (flaw, report_id)
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX report_flaws_report ON report_flaws(report_id);
+
+-- The scan that opened a finding, without a look at the span itself: 50,000
+-- findings are grouped by it on one page.
+CREATE INDEX finding_spans_scan ON finding_spans(finding, start_at, start_scan);
