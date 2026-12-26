@@ -133,7 +133,7 @@ CVE-2025-62168 (Squid) went from the pages of the vendor to a tier: claims, form
 | CVE-2026-9256 | T3 | 128 | A service that is off |
 | CVE-2025-26465 | T3 | 41 | The second of two values |
 | CVE-2023-48795, CVE-2025-62168, CVE-2026-123158, CVE-2019-15107 | T2 | 267 | Every safe setting, because these checks know versions only |
-| The other seven | T1 to T3 | 0 | 29 from versions: a fix of an older branch on a release that knows one branch |
+| The other seven | T2, T3 | 0 | 27 from versions: a fix of an older branch on a release that knows one branch |
 
 - One limit is new in the contract: next to a fixed package a cups-browsed that somebody built himself is called "not affected", because the scanner does not list the instances of that program. The first run counted it as a wrong safe answer, and by the letter it is one. It stands in `docs/LIMITS.md` and as a work order.
 - Ten more "wrong" answers of that first run were mistakes of the library. In four cases the program was never started, so the machine was not open. Six asked about builds of Alpine that have the fix. Both are repaired, and the cases ran again.
