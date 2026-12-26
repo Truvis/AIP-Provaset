@@ -313,7 +313,7 @@ func TestDueDateAhead(t *testing.T) {
 
 func TestFilters(t *testing.T) {
 	v := visit(t, demo.Options{}, "j.hale")
-	v.get("/findings/save-filter?owner=Data&kev=true&group=owner&then=fix").has(t, 200, "Save this view", "Used in attacks", "Everybody", "Pinned views stand in the navigation with their number, at most eight. You have no", "None yet.")
+	v.get("/findings/save-filter?owner=Data&kev=true&group=owner&then=fix").has(t, 200, "Save this view", "Used in attacks", "Everybody", "Pinned views stand in the navigation with their number, at most eight. You have none", "None yet.")
 	v.post("/filters", url.Values{"name": {""}, "query": {"owner=Data&kev=true"}}).has(t, 400, "The filter was not saved. 1 field needs a look: the name.")
 	v.post("/filters", url.Values{"name": {"Data, exploited"}, "query": {"owner=Data&kev=true"}, "pin": {"yes"}}).has(t, 200, "The view Data, exploited is saved. It is pinned to the navigation, with its number.", "Pinned views")
 	a := v.get("/findings/save-filter").has(t, 200, "Saved views", "Data, exploited", "Your pinned views")

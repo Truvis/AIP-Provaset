@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"net/http"
 	"net/url"
 	"slices"
@@ -89,7 +90,7 @@ func (s *Server) filterForm(w http.ResponseWriter, r *Request, status int, form 
 		return err
 	}
 	page.Full = len(page.Pins) >= core.MaxPins
-	page.Pin = form.Choice("pin", "yes", "Pin it", "Pinned views stand in the navigation with their number, at most "+word(core.MaxPins)+". You have "+word(len(page.Pins)), false)
+	page.Pin = form.Choice("pin", "yes", "Pin it", "Pinned views stand in the navigation with their number, at most "+word(core.MaxPins)+". You have "+cmp.Or(map[int]string{0: "none"}[len(page.Pins)], word(len(page.Pins))), false)
 	page.Pin.Many = true
 	if page.Saved, err = s.savedFilters(r, page.Pins); err != nil {
 		return err
