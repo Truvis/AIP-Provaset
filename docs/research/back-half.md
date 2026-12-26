@@ -2,6 +2,8 @@
 
 2026-12-26, branch `forge`. The contract is `docs/DETECTION_ENGINE.md`. This page says what was run, what it found and what it did not find.
 
+> **The numbers about machines in sections 1, 3 and 4 are being measured again.** From commit `18e7bad` to the one that adds this note, the lab did not check whether the program really ran: the status of that question was overwritten by an `echo`. The settings of each machine were proven all the same, by the program's own test. Numbers from versions and facts are not touched.
+
 ## 1. Can code do what thirteen agents did by hand?
 
 Agents attacked the twelve checks of batch 1 for a day and wrote down 91 counterexamples. Two older samples add one each, so 93. CVE-2026-9256 was attacked together with CVE-2026-42945 and has the same 17, so 76 are different.

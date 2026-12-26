@@ -57,6 +57,23 @@ command -v pkill >/dev/null 2>&1 || pkill() {
 """
 
 
+def one_script(steps: list[str]) -> str:
+    """One script for all steps: a busy machine needs most of the time to start commands. Each step runs in a shell of its
+    own, because a test command may end with "exit". Behind its output stands a mark with its status."""
+    out = [PRELUDE]
+    for number, step in enumerate(steps):
+        to = "> /tmp/forge-made 2>&1" if number == 0 else "2>/dev/null"
+        # The status is kept before anything else runs. An "echo" in between would make every step a success.
+        out.append(f"(\n{step}\n) {to}\ns=$?\necho\necho \"{CUT} $s\"" + ("\nsleep 0.5" if number == 0 else ""))
+    return "\n".join(out) + "\n"
+
+
+def answers(output: str) -> list[tuple[str, int]]:
+    """(output, status) of each step."""
+    parts = re.split(rf"{CUT} ([0-9]+)\n?", output)
+    return [(parts[n], int(parts[n + 1])) for n in range(0, len(parts) - 1, 2)]
+
+
 class LabError(PipelineError):
     """The lab cannot run here."""
 
@@ -247,18 +264,16 @@ class Lab:
             seconds = time.monotonic() - started
             return {p.stem: Outcome(case, False, None, proof, why_not=why[:300], refused=refused, seconds=seconds) for p in detections}
 
-        # One call for everything: a busy machine needs most of the time to start commands. Each part runs in a shell of its
-        # own, because a test command may end with "exit".
         steps = [f"umask 022\n{base}\n{case.make}", case.look, _version(kit), case.up]
-        script = PRELUDE + "\n" + "\n".join(f"({PRELUDE if n else ''}\n{step}\n)" + (f" > /tmp/forge-made 2>&1\necho \"{CUT} $?\"\nsleep 0.5" if n == 0 else f" 2>/dev/null\necho; echo \"{CUT} $?\"") for n, step in enumerate(steps))
+        script = one_script(steps)
         done = _run(["docker", "exec", "-i", name, "sh"], stdin=script, timeout=SCAN)
         if done.returncode == 124 and done.stderr == "timeout":
             return failed(f"{BUSY} the state was not built in {SCAN} seconds")
-        parts = re.split(rf"{CUT} ([0-9]+)\n?", done.stdout)
-        if len(parts) < 2 * len(steps) + 1:
+        parts = answers(done.stdout)
+        if len(parts) < len(steps):
             return failed(f"the state could not be made: {done.stderr.strip()[-200:] or 'the shell ended early'}")
-        shown, alive = parts[2].strip("\n") + "\n", int(parts[7])
-        found = re.search(r"[0-9]+(?:\.[0-9]+)+", parts[4])
+        shown, alive = parts[1][0].strip("\n") + "\n", parts[3][1]
+        found = re.search(r"[0-9]+(?:\.[0-9]+)+", parts[2][0])
         if case.holds is not None:
             why = case.holds(shown, found.group(0) if found else "0")
             proof.append({"command": case.look[:480], "output": _clean(shown)[:1500], "as_wanted": why is None})

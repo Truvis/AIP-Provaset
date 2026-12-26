@@ -132,3 +132,19 @@ def test_a_program_that_cannot_run_has_no_old_process():
     assert packages.machines(running, "old-process-of-a-listed-server", ROWS, ["openssh-server"])
     assert packages.machines(replace(running, runs=False), "old-process-of-a-listed-server", ROWS, ["openssh-server"]) == []
     assert packages.machines(replace(running, runs=False), "fixed-package", ROWS, ["openssh-server"])
+
+
+def test_a_step_that_fails_comes_back_as_failed():
+    """The status of "the program runs" was once that of an echo, and every machine counted as running."""
+    from provaforge.forge.back import container
+
+    def run(*steps):
+        done = subprocess.run(["sh"], input=container.one_script(list(steps)), capture_output=True, text=True, check=False)
+        return container.answers(done.stdout)
+
+    made, shown, version, up = run("true", "printf 'key\\tvalue\\n'", "echo 1.2.3", "false")
+    assert (made[1], shown[0].strip("\n"), version[0].strip(), up[1]) == (0, "key\tvalue", "1.2.3", 1)
+    assert [status for _, status in run("exit 3", "exit 4", "printf no-line-end", "exit 5")] == [3, 4, 0, 5]
+    assert run("true", "true", "true", "pgrep -x no-such-program-here >/dev/null")[3][1] != 0
+    assert run("true", "true", "true", "exit 0")[3][1] == 0
+    assert len(run("true", "true", "true", "true")) == 4
