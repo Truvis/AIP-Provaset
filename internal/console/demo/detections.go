@@ -183,11 +183,12 @@ func (w *World) detections(f core.DetectionFilter) ([]core.DetectionRow, map[str
 }
 
 func (w *World) findDetections(f core.DetectionFilter) ([]core.DetectionRow, map[string]map[string]bool) {
-	open := w.openBy()
+	open, attacks := w.openBy(), w.attackData().AttacksAt(w.now())
 	flag := func(want *bool, is bool) bool { return want == nil || *want == is }
 	fits := func(r *core.DetectionRow) bool {
 		r.OpenFindings = len(open[r.ID])
-		return (f.Origin == "" || f.Origin == r.Origin) && (f.Severity == "" || f.Severity == r.Severity) && (f.Tier == "" || f.Tier == r.Tier) &&
+		r.Attacks = attacks.Mark(r.ID, true).Answer
+		return (f.Attacks == "" || f.Attacks == r.Attacks) && (f.Origin == "" || f.Origin == r.Origin) && (f.Severity == "" || f.Severity == r.Severity) && (f.Tier == "" || f.Tier == r.Tier) &&
 			flag(f.KEV, r.KEV) && flag(f.Reviewed, r.Reviewed) && flag(f.Probe, r.Probe) && flag(f.Conditions, r.Conditions || r.Mitigations > 0) && flag(f.Found, r.OpenFindings > 0 || len(open[r.AnsweredBy]) > 0) &&
 			(f.Platform == "" || slices.Contains(r.Platforms, f.Platform)) &&
 			(f.Query == "" || contains(r.ID, f.Query) || contains(r.Title, f.Query) || alsoCalled(r.ID, f.Query) || slices.ContainsFunc(r.Packages, func(p string) bool { return contains(p, f.Query) }))

@@ -139,9 +139,12 @@ type DetectionRow struct {
 	ID       string      `json:"id"`
 	Title    string      `json:"title"`
 	Severity model.Level `json:"severity"`
-	KEV      bool        `json:"kev"`
-	Tier     model.Tier  `json:"tier"`
-	Reviewed bool        `json:"reviewed"`
+	// KEV is true when CISA lists the flaw, Attacks one of the four answers to "do
+	// attackers use it?".
+	KEV      bool       `json:"kev"`
+	Attacks  Attack     `json:"attacks,omitempty"`
+	Tier     model.Tier `json:"tier"`
+	Reviewed bool       `json:"reviewed"`
 	// Origin is OriginFeed for a flaw that only the version data has. No person
 	// read such a row on its own. ReviewedBy are the names in a detection,
 	// ApprovedBy is who approved the batch of rows.
@@ -182,6 +185,7 @@ type DetectionFilter struct {
 	Severity model.Level
 	Tier     model.Tier
 	KEV      *bool
+	Attacks  Attack
 	Reviewed *bool
 	Probe    *bool
 	// Conditions selects detections that look at settings, or those that only

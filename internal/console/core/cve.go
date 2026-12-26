@@ -127,9 +127,15 @@ type CVEMachineRow struct {
 	// Installed are the packages that were built from one of the sources that the
 	// question names.
 	Installed []InstalledPackage
+	// Unread is true when the last good scan could not read what is installed.
+	// Installed is empty then and means nothing.
+	Unread bool
 	// NotCompared are packages of the machine that the last scan could not hold
 	// against the version data, by name.
 	NotCompared []model.NotChecked
+	// NotComparedN is their number. It is larger than the list when there are more
+	// than MaxNotChecked.
+	NotComparedN int
 }
 
 // CVEState divides the machines that have a flaw. The other answers are those
@@ -430,6 +436,10 @@ func (f *Flaw) answer(x *CVEMachine, m CVEMachineRow, active int64, compare mode
 		say(model.AnswerNotRun, "A look at a web address cannot see this package")
 		return
 	}
+	if m.Unread {
+		say(model.AnswerNotRead, "The list of the installed packages could not be read")
+		return
+	}
 	if len(f.Statements) == 0 {
 		reason := "Nothing in the content names this CVE"
 		if f.TakenBack {
@@ -486,6 +496,12 @@ func (f *Flaw) answer(x *CVEMachine, m CVEMachineRow, active int64, compare mode
 // scan will find.
 func (f *Flaw) compared(x *CVEMachine, m CVEMachineRow, there []InstalledPackage, active int64, compare model.CompareFunc) {
 	say := func(a model.WhyAnswer, reason string) { x.Answer, x.Reason = a, reason }
+	if m.NotComparedN > len(m.NotCompared) {
+		// The list was cut, so nobody can say that this package is not on it.
+		x.Package, x.Installed = Visible(there[0].Name, 200), Visible(there[0].Version, 200)
+		say(model.AnswerNotCompared, "The last scan could not compare "+strconv.Itoa(m.NotComparedN)+" packages, and this one can be among them")
+		return
+	}
 	open, older, clear := false, false, FlawStatement{}
 	for _, s := range f.statementsFor(m.Platform) {
 		for _, p := range there {
@@ -652,7 +668,7 @@ func cveGroupWords(m CVEMachine, never bool) (title, about string) {
 		if never {
 			return "Not known: never read", "No scan has read these machines yet"
 		}
-		return "Not known: not read by the last scan", "Login, network or host key. The last good scan is older"
+		return "Not known: not read by the last scan", "The login, the network, the host key, or the list of the packages. An older answer does not count"
 	case model.AnswerNoStatement:
 		return "Not known: no statement for this system", "The vendor says nothing about this CVE for the release, or the content has no data for it"
 	case model.AnswerNoData:

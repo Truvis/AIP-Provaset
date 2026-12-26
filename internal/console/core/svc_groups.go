@@ -89,7 +89,11 @@ func groupFindings(ctx context.Context, r Reader, q GroupQuery, page Page) (out 
 	out.List = list
 	address(q.By, out.Items, q.Filter, "")
 	if !q.By.ofMachine() && len(out.Items) > 0 {
-		if sizes, err = r.GroupSizes(ctx, only(q.Filter, q.By, out.Items), q.By, ByNothing); err != nil {
+		shown := q.Filter
+		if len(out.Items) < out.Total {
+			shown = only(q.Filter, q.By, out.Items)
+		}
+		if sizes, err = r.GroupSizes(ctx, shown, q.By, ByNothing); err != nil {
 			return out, err
 		}
 		addSizes(q.By, out.Items, sizes, outer)
@@ -126,6 +130,11 @@ func groupFindings(ctx context.Context, r Reader, q GroupQuery, page Page) (out 
 			}
 		}
 		most := max(minSubGroups, min(MaxSubGroups, maxLeaves/len(open)))
+		inGroup := map[string][]GroupCell{} // the cells by the first level
+		for _, c := range cells {
+			k := FoldKey(q.By, c.Key)
+			inGroup[k] = append(inGroup[k], c)
+		}
 		var named []Group // all of the second level, for one question about names
 		var owner []int
 		for i := range out.Items {
@@ -133,8 +142,7 @@ func groupFindings(ctx context.Context, r Reader, q GroupQuery, page Page) (out 
 			if !g.Open {
 				continue
 			}
-			mine := func(k string) bool { return FoldKey(q.By, k) == FoldKey(q.By, g.Key) }
-			subs := groupsOf(q.Then, g.filter, slices.DeleteFunc(slices.Clone(cells), func(c GroupCell) bool { return !mine(c.Key) }), nil, func(c GroupCell) string { return c.Sub }, inner)
+			subs := groupsOf(q.Then, g.filter, inGroup[FoldKey(q.By, g.Key)], nil, func(c GroupCell) string { return c.Sub }, inner)
 			if len(subs) > most {
 				g.MoreSubs, subs = len(subs)-most, subs[:most]
 			}

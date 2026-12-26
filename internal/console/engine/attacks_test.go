@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -179,6 +181,11 @@ func TestOneFlaw(t *testing.T) {
 	d11.write("11", "libssl3 openssl 1.1.1-1")
 	b.scan(alien)
 	b.disk("never")
+	// The scan gets in and cannot read what is installed.
+	blind, dir := b.disk("blind")
+	no(t, os.MkdirAll(filepath.Join(dir.path, "etc"), 0o755))
+	no(t, os.WriteFile(filepath.Join(dir.path, "etc", "os-release"), []byte("ID=debian\nVERSION_ID=\"12\"\n"), 0o644))
+	b.scan(blind)
 	// One that cannot be read any more: nobody knows, although it had an answer.
 	b.update(func(tx core.Tx) error {
 		list, err := tx.Machines(bg, core.MachineFilter{Query: "without"}, "", core.Ascending, core.Page{})
@@ -202,7 +209,7 @@ func TestOneFlaw(t *testing.T) {
 	}
 	for name, want := range map[string]string{
 		"exposed": "has has_it", "old": "has has_it", "repaired": "has_not repaired", "without": "has_not not_installed", "vendor": "has_not not_affected",
-		"alien": "not_known no_statement", "never": "not_known not_read", "gone": "not_known not_read",
+		"alien": "not_known no_statement", "never": "not_known not_read", "blind": "not_known not_read", "gone": "not_known not_read",
 	} {
 		if got[name] != want {
 			t.Errorf("%s: %q, want %q", name, got[name], want)
@@ -214,7 +221,7 @@ func TestOneFlaw(t *testing.T) {
 
 	p, err := s.CVE(bg, operator, "CVE-2099-0001")
 	no(t, err)
-	if p.Machines != 8 || p.Have != 2 || p.Unknown != 3 || p.Clear != 3 || p.NotRead != 2 || p.States[core.CVEByVersion] != 2 || !p.Known || p.Package != "openssl" || p.FirstSeenOn == nil {
+	if p.Machines != 9 || p.Have != 2 || p.Unknown != 4 || p.Clear != 3 || p.NotRead != 3 || p.States[core.CVEByVersion] != 2 || !p.Known || p.Package != "openssl" || p.FirstSeenOn == nil {
 		t.Errorf("%+v", p)
 	}
 	if p.Attacks.Answer != core.AttackUsed || !strings.HasPrefix(p.Attacks.Sentence, "Used in attacks. On the CISA list since 5 January 2099. Ransomware is known to use it.") {
@@ -237,7 +244,7 @@ func TestOneFlaw(t *testing.T) {
 	// A flaw that nothing names: every machine is "not known", and none is clear.
 	p, err = s.CVE(bg, operator, "CVE-2099-7777")
 	no(t, err)
-	if p.Known || p.Clear != 0 || p.Have != 0 || p.Unknown != 8 || p.Attacks.Answer != core.AttackNotKnown || p.Attacks.Missing != model.AttackNotNamed {
+	if p.Known || p.Clear != 0 || p.Have != 0 || p.Unknown != 9 || p.Attacks.Answer != core.AttackNotKnown || p.Attacks.Missing != model.AttackNotNamed {
 		t.Errorf("%+v", p)
 	}
 	if _, err := s.CVE(bg, operator, "openssl"); core.AsError(err).Code != core.CodeNotFound {
@@ -278,5 +285,26 @@ func TestAttackSettings(t *testing.T) {
 	no(t, err)
 	if o.Settings.ThreatReports || o.Missing != model.AttackNoData || len(o.Counts) != 4 || len(o.LeftOut) == 0 {
 		t.Errorf("%+v", o)
+	}
+}
+
+// TestCatalogueByAttacks: the list of all flaws has the answer, and a filter for
+// each of the four.
+func TestCatalogueByAttacks(t *testing.T) {
+	b := newBench(t, onDisk)
+	b.set = feedSet(t, 1, attackSet(t, 1, []string{listed("2099-0001", "false")}, []string{assessed("2099-0003", "poc")}))
+	b.start()
+	for answer, want := range map[core.Attack]string{core.AttackUsed: "CVE-2099-0001", core.AttackCodePublic: "CVE-2099-0003", core.AttackNoReport: "CVE-2099-0002", core.AttackNotKnown: ""} {
+		list, err := b.content.Detections(bg, operator, core.DetectionFilter{Attacks: answer}, core.Page{})
+		no(t, err)
+		got := ""
+		for _, r := range list.Items {
+			if got += r.ID; r.Attacks != answer {
+				t.Errorf("%s has the answer %s, and the filter says %s", r.ID, r.Attacks, answer)
+			}
+		}
+		if got != want {
+			t.Errorf("%s: %s, want %s", answer, got, want)
+		}
 	}
 }

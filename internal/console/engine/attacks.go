@@ -187,6 +187,15 @@ func (m attackMarker) state(id string, also []string) core.AttackState {
 	return core.WorstAttack(list)
 }
 
+// of is the answer for an entry of the catalogue.
+func (m attackMarker) of(e *searchEntry) core.Attack {
+	var also []string
+	if e.det != nil {
+		also = e.det.Aliases
+	}
+	return m.state(e.id, also).Answer
+}
+
 // used reports whether a source of the content says that attackers use a flaw.
 // A scan asks it for each finding, so it looks at the flaw itself only: what a
 // detection has among its aliases is in the result of the scanner.

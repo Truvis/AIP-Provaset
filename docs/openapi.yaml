@@ -3311,7 +3311,12 @@ paths:
             type: string
         - name: kev
           in: query
-          description: true or false
+          description: true or false, whether CISA lists it
+          schema:
+            type: string
+        - name: attacks
+          in: query
+          description: exploited, exploit_public, none_stated or not_looked
           schema:
             type: string
         - name: reviewed
@@ -3419,7 +3424,12 @@ paths:
             type: string
         - name: kev
           in: query
-          description: true or false
+          description: true or false, whether CISA lists it
+          schema:
+            type: string
+        - name: attacks
+          in: query
+          description: exploited, exploit_public, none_stated or not_looked
           schema:
             type: string
         - name: reviewed
@@ -10717,6 +10727,13 @@ components:
             - unknown
         kev:
           type: boolean
+        attacks:
+          type: string
+          enum:
+            - exploited
+            - exploit_public
+            - not_looked
+            - none_stated
         tier:
           type: string
         reviewed:

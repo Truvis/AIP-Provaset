@@ -316,7 +316,7 @@ func ParseExceptionFilter(q url.Values, ignore ...string) (ExceptionFilter, erro
 func EncodeDetectionFilter(f DetectionFilter) url.Values {
 	q := url.Values{}
 	for name, v := range map[string]string{"q": f.Query, "severity": string(f.Severity), "tier": string(f.Tier), "platform": f.Platform, "origin": string(f.Origin),
-		"group": f.Group, "product": f.Product, "type": f.Type, "tag": f.Tag} {
+		"group": f.Group, "product": f.Product, "type": f.Type, "tag": f.Tag, "attacks": string(f.Attacks)} {
 		if v != "" {
 			q.Set(name, v)
 		}
@@ -342,6 +342,7 @@ func ParseDetectionFilter(q url.Values, ignore ...string) (DetectionFilter, erro
 	one(&p, "severity", &f.Severity, model.Levels())
 	one(&p, "tier", &f.Tier, []model.Tier{model.TierT1, model.TierT2, model.TierT3})
 	one(&p, "origin", &f.Origin, []Origin{OriginDetection, OriginFeed})
+	one(&p, "attacks", &f.Attacks, model.Attacks())
 	p.flag("kev", &f.KEV)
 	p.flag("reviewed", &f.Reviewed)
 	p.flag("probe", &f.Probe)
