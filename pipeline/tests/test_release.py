@@ -425,7 +425,7 @@ def test_an_index_is_built_in_one_place_and_signed_in_another(content, tmp_path)
     assert code == 2 and f"{CVES[0]} is newly revoked, and --revoke does not name it" in err and tree(content) == before
     code, out, err = _python("-m", "provaforge.signing", "--index", unsigned, "--content", content, "--revoke", f" {CVES[0]} ", env=env)
     assert code == 0, err
-    assert json.loads(out) == {"content_version": 2, "entries": 1, "revoked": [CVES[0]], "withdrawn": [], "key_id": "release-2026"}
+    assert json.loads(out) == {"content_version": 2, "entries": 1, "revoked": [CVES[0]], "withdrawn": [], "bundles": 0, "batches_approved_by": [], "key_id": "release-2026"}
     after = tree(content)
     assert after["index.json"] == unsigned.read_bytes()
     assert check_index(after["index.json"], after["index.json.sig"], [PROD.public_document()]) == "ok"

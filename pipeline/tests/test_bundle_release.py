@@ -1,8 +1,9 @@
-"""Signing an index with bundles: the approval, the report hash, the gate, the development key, and what carries over."""
+"""Signing an index with bundles: whose approval counts, what may not change after it, and what carries over."""
 
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 from datetime import timedelta
 
@@ -12,6 +13,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from feedsite import RELEASES, Site, pages
 
 from provaforge import cli, platforms, schemas
+from provaforge.approval import record
 from provaforge.bundles.build import MANIFEST, REPORT, build
 from provaforge.release import SigningKey, check_index, release
 from provaforge.signing import SigningError, sign_index
@@ -36,9 +38,15 @@ def made(tmp_path, monkeypatch):
     return content, out, summary["report_sha256"]
 
 
-def sign(made, key=DEV, **options):
-    content, out, digest = made
-    return release(content, key=key, **{"bundles": out, "batch_approved_by": "Jane Example", "batch_report": digest, "now": NOW, **options})
+def approve(made, name="Jane Example", accepted=()):
+    """What "provaforge approve" writes after a person said yes."""
+    return record(made[0], (made[1] / REPORT).read_bytes(), name, NOW.date(), list(accepted))
+
+
+def sign(made, key=DEV, by="Jane Example", **options):
+    if by:
+        approve(made, by)
+    return release(made[0], key=key, **{"bundles": made[1], "now": NOW, **options})
 
 
 def tree(directory):
@@ -50,10 +58,17 @@ def index_of(content):
 
 
 def refuse(made, message, **options):
+    """A release that is refused, with an approval that was there before, and that changes nothing."""
     before = tree(made[0])
     with pytest.raises(PipelineError, match=message):
-        sign(made, **options)
+        sign(made, by=None, **options)
     assert tree(made[0]) == before
+
+
+def unsigned(tmp_path, index):
+    path = tmp_path / "unsigned.json"
+    path.write_bytes(pretty_json(index))
+    return path
 
 
 # --- what gets signed ---------------------------------------------------------------------
@@ -90,35 +105,65 @@ def test_the_scanner_pulls_what_was_signed(made, tmp_path, engine_tool, monkeypa
 # --- the approval -----------------------------------------------------------------------------
 
 
-def test_a_release_key_does_not_sign_bundles(made, tmp_path):
-    """The product owner has not decided whether a batch review is enough for a real release."""
-    refuse(made, "development key only: key id 'release-2026'", key=PROD)
-    refuse(made, "no key id yet", key=None, index_out=tmp_path / "unsigned.json")
-    for name in ("dev", "Dev-1", "my-dev-1"):
-        refuse(made, "open decision of the product owner", key=SigningKey(name, Ed25519PrivateKey.generate()))
-    assert not (tmp_path / "unsigned.json").exists()
+def test_a_release_key_signs_what_a_person_approved_and_nothing_else(made, tmp_path):
+    """One person's look at the summary is enough (decision of the product owner, 26 December 2026)."""
+    content, _, digest = made
+    refuse(made, "nobody has approved the change report", key=PROD)
+    refuse(made, "nobody has approved the change report", key=None, index_out=tmp_path / "out" / "index.json")
+    refuse(made, "development keys only", key=PROD, allow_unreviewed=True)
+    for name in ("dev", "Dev-1", "my-dev-1"):  # not development keys, whatever they sound like
+        refuse(made, "nobody has approved", key=SigningKey(name, Ed25519PrivateKey.generate()))
+    assert not (tmp_path / "out").exists()
+    approve(made)
+    assert sign(made, key=PROD, by=None)["bundles"] > 10
+    assert {b["batch"]["report_sha256"] for b in index_of(content)["bundles"]} == {digest}
 
 
-def test_the_separate_signing_step_refuses_them_too(made, tmp_path):
-    """signing.py runs alone in the job that holds the release key, so it has the rule itself."""
+def test_the_signing_step_reads_the_approval_itself(made, tmp_path):
+    """The index comes from a job that ran foreign code. Only the reviewed checkout says who approved what."""
     content = made[0]
-    sign(made)
-    unsigned = tmp_path / "unsigned.json"
-    unsigned.write_bytes(pretty_json({**index_of(content), "content_version": 2}))
+    (content / "keys").mkdir()
+    (content / "keys" / "release-2026.json").write_bytes(pretty_json(PROD.public_document()))
+    approve(made)
+    out = tmp_path / "built"
+    release(content, key=None, bundles=made[1], index_out=out / "index.json", now=NOW)
+    assert not (content / "rows").exists() and not (content / "index.json").exists()
+    folder = next((content / "approvals").iterdir())
+    kept = tmp_path / "kept"
+    folder.rename(kept)
+    with pytest.raises(SigningError, match=r"the approval of rows/\S+ is missing: there is no .*approval.json. One person reads the change report"):
+        sign_index(out / "index.json", content, PROD, bundles=out, now=NOW)
+    kept.rename(folder)
+    # The bundle files lie elsewhere. An approval that lies with them does not count.
+    assert sign_index(out / "index.json", content, PROD, bundles=out, now=NOW)["batches_approved_by"] == ["Jane Example"]
+    assert check_index((content / "index.json").read_bytes(), (content / "index.json.sig").read_bytes(), [PROD.public_document()]) == "ok"
+
+
+def test_the_signing_step_takes_a_batch_without_a_name_with_a_development_key_only(made, tmp_path):
+    content = made[0]
+    sign(made, by=None, allow_unreviewed=True)
+    path = unsigned(tmp_path, {**index_of(content), "content_version": 2})
     (content / "keys" / "release-2026.json").write_bytes(pretty_json(PROD.public_document()))
     before = tree(content)
-    with pytest.raises(SigningError, match="signed with a key whose id starts with 'dev-' only"):
-        sign_index(unsigned, content, PROD, now=NOW)
+    with pytest.raises(SigningError, match="nobody has approved rows/"):
+        sign_index(path, content, PROD, now=NOW)
     assert tree(content) == before
-    assert sign_index(unsigned, content, DEV, now=NOW)["content_version"] == 2
+    assert sign_index(path, content, DEV, now=NOW)["batches_approved_by"] == []
 
 
 @pytest.mark.parametrize("change, message", [
     (lambda i: i["bundles"][0].update(sha256="0" * 64), "is not the file in"),
     (lambda i: i["bundles"][0].update(path="../../etc/passwd"), "unusable path"),
     (lambda i: i["bundles"][0].update(path="rows/../../x-1.jsonl.gz", distro="../../x", release="1"), "unusable path"),
-    (lambda i: i["bundles"][0].pop("batch"), "names nobody who approved"),
-    (lambda i: i["bundles"][0]["batch"].update(approved_by=" "), "names nobody who approved"),
+    (lambda i: i["bundles"][0]["batch"].update(approved_by=" "), "nobody has approved rows/"),
+    (lambda i: i["bundles"][0]["batch"].update(approved_by="John Other"), "the index says that John Other approved rows/.* is by Jane Example"),
+    (lambda i: i["bundles"][0]["batch"].update(report_sha256="0" * 64), "A file that stays from an earlier release keeps its approval. Restore that folder"),
+    (lambda i: i["bundles"][0].update(records=i["bundles"][0]["records"] + 1), "another size or number of records"),
+    (lambda i: i["bundles"][0].update(complete=False), "is called not complete in the index, and that is wrong"),
+    (lambda i: i["bundles"][0].update(licence="MIT", feed="another"), "says something else about feed, licence than the index"),
+    (lambda i: i["bundles"][-1].update(url="https://example.org"), "bundle signals.json.gz says something else about url"),
+    (lambda i: i["bundles"].append(i["bundles"][0]), "lists one bundle twice"),
+    (lambda i: i["bundles"].pop(0), "is in use and not in the new index, and no approved report says so. Name it with --drop-bundle"),
     (lambda i: i.update(platforms=[]), "platform table is not the one"),
     (lambda i: i.pop("revoked_rows"), "the row CVE-2024-6387/debian/12/openssh is revoked today"),
     (lambda i: i["revoked_rows"].append({"id": "CVE-2024-6387", "distro": "debian", "release": "13", "package": "openssh"}),
@@ -131,29 +176,26 @@ def test_the_signing_step_checks_the_new_parts_of_the_index(made, tmp_path, chan
     sign(made, revoke_rows=["CVE-2024-6387/debian/12/openssh"])
     index = {**index_of(content), "content_version": 2}
     change(index)
-    (tmp_path / "unsigned.json").write_bytes(pretty_json(index))
     with pytest.raises(SigningError, match=message):
-        sign_index(tmp_path / "unsigned.json", content, DEV, now=NOW)
+        sign_index(unsigned(tmp_path, index), content, DEV, now=NOW)
 
 
 def test_the_signing_step_takes_the_rows_that_are_named(made, tmp_path):
     content = made[0]
     sign(made)
     row = "CVE-2019-11043/rhel/8/php/php:7.2"
-    unsigned = tmp_path / "unsigned.json"
-    unsigned.write_bytes(pretty_json({**index_of(content), "content_version": 2, "revoked_rows": [
-        {"id": "CVE-2019-11043", "distro": "rhel", "release": "8", "package": "php", "module": "php:7.2"}]}))
+    path = unsigned(tmp_path, {**index_of(content), "content_version": 2, "revoked_rows": [
+        {"id": "CVE-2019-11043", "distro": "rhel", "release": "8", "package": "php", "module": "php:7.2"}]})
     with pytest.raises(SigningError, match="php:7.2 is newly revoked"):
-        sign_index(unsigned, content, DEV, now=NOW, revoke_rows=["CVE-2019-11043/rhel/8/php"])
-    assert sign_index(unsigned, content, DEV, now=NOW, revoke_rows=[row])["content_version"] == 2
+        sign_index(path, content, DEV, now=NOW, revoke_rows=["CVE-2019-11043/rhel/8/php"])
+    assert sign_index(path, content, DEV, now=NOW, revoke_rows=[row])["content_version"] == 2
 
 
 def test_data_from_the_future_is_not_released(made, tmp_path):
     """The clock went back after the bundles were made. Scanners would refuse the bundle, or everything after it."""
-    before = tree(made[0])
-    with pytest.raises(PipelineError, match="is from the future"):
-        sign(made, now=NOW - timedelta(days=30))
-    assert tree(made[0]) == before
+    refuse(made, "is from the future", now=NOW - timedelta(days=30), allow_unreviewed=True)
+    approve(made)
+    refuse(made, "its day is no day, or lies in the future", now=NOW - timedelta(days=30))
 
 
 def test_the_platform_table_of_the_repository_has_no_gaps():
@@ -190,34 +232,23 @@ def test_an_edited_previous_index_is_not_taken_with_other_paths(made, tmp_path, 
     assert victim.read_bytes() == b"precious" and tree(content) == before
 
 
-def test_an_approval_needs_a_name_and_the_report_that_was_read(made):
-    refuse(made, "with the name of the person", batch_approved_by="  ")
-    refuse(made, "with the name of the person", batch_approved_by="Jane\u202e Example")
-    for digest in ("", "0" * 64, sha256_hex(b"another report")):
-        refuse(made, "is not the report that was approved", batch_report=digest)
-    refuse(made, "belong to --bundles", bundles=None)
-
-
 def test_a_lab_may_use_a_batch_that_nobody_has_approved(made):
     """The index then names nobody. Nothing pretends that a person has read the report."""
-    nobody = {"batch_approved_by": "", "batch_report": ""}
-    refuse(made, "with the name of the person", **nobody)
-    refuse(made, "development", key=PROD, allow_unreviewed=True, **nobody)
-    refuse(made, "with the name of the person", allow_unreviewed=True, batch_approved_by="")
-    refuse(made, "is not the report that was approved", allow_unreviewed=True, batch_report="")
-    sign(made, allow_unreviewed=True, **nobody)
+    refuse(made, "nobody has approved the change report")
+    sign(made, by=None, allow_unreviewed=True)
     assert [b for b in index_of(made[0])["bundles"] if "batch" in b] == []
     # The same files, and now somebody has read the report.
     content, out, _ = made
     from provaforge.bundles.build import build as again
     summary = again(out, downloads=Site(pages()).downloads(out.parent / "downloads"), content=content, releases=RELEASES, now=NOW)
-    sign((content, out, summary["report_sha256"]))
+    sign((content, out, summary["report_sha256"]), allow_unreviewed=True)
     assert {b["batch"]["approved_by"] for b in index_of(content)["bundles"]} == {"Jane Example"}
 
 
 def test_nothing_may_change_after_the_report(made):
     """The report is made again from the files. Any other file, entry or text gives another report."""
-    content, out, digest = made
+    content, out, _ = made
+    approve(made)
     good = tree(out)
 
     def damaged(name, data, message):
@@ -226,7 +257,7 @@ def test_nothing_may_change_after_the_report(made):
         (out / name).write_bytes(good[name])
 
     manifest = json.loads(good[MANIFEST])
-    damaged(REPORT, good[REPORT] + b" ", "is not the report that was approved")
+    damaged(REPORT, good[REPORT] + b" ", "Something changed after")
     damaged("rows/debian-12.jsonl.gz", good["rows/debian-13.jsonl.gz"], "is not the file that its entry describes")
     damaged(MANIFEST, pretty_json({**manifest, "accepted_moves": ["rows/debian-12.jsonl.gz"], "bundles": manifest["bundles"][1:]}), "Something changed after")
     damaged(MANIFEST, pretty_json({**manifest, "feeds": []}), "Something changed after")
@@ -250,12 +281,18 @@ def test_another_file_with_its_own_digest_is_noticed(made):
     raw, records = files.rows_raw(rows, head)
     entry.update(files.write(out, entry["path"], raw, records, head, complete=True))
     (out / MANIFEST).write_bytes(pretty_json(manifest))
+    approve(made)
     refuse(made, "Something changed after the report was made")
+    # With a new report that fits, everything is consistent. But that is not the report that Jane Example read.
+    from provaforge.bundles import report
+    text, _ = report.make(manifest, out, None)
+    (out / REPORT).write_bytes(text)
+    refuse(made, "nobody has approved the change report .* There is an approval by Jane Example on 2026-12-25 for another report")
 
 
 def test_a_report_about_another_release_is_refused(made, tmp_path):
     sign(made)
-    refuse(made, "compares with another index")
+    refuse(made, "compares with other version data than the one in")
 
 
 def test_a_report_with_another_past_is_refused(made, tmp_path):
@@ -272,7 +309,8 @@ def test_a_report_with_another_past_is_refused(made, tmp_path):
     assert stops == []
     (out / MANIFEST).write_bytes(pretty_json(manifest))
     (out / REPORT).write_bytes(text)
-    refuse((content, out, sha256_hex(text)), "lists other bundles in use than the index")
+    approve(made, accepted=["rows/debian-12.jsonl.gz"])
+    refuse(made, "compares with other version data than the one in")
 
 
 def test_a_directory_that_is_no_batch_is_refused(made, tmp_path):
@@ -306,10 +344,73 @@ def test_an_unchanged_file_keeps_its_approval(made, tmp_path):
     site = Site(pages())
     site.put(next(u for u in site.bodies if u.endswith("exploited_vulnerabilities.json")), json.dumps(
         {**json.loads(site.bodies[next(u for u in site.bodies if u.endswith("exploited_vulnerabilities.json"))]), "dateReleased": "2026-12-24T00:00:00Z"}).encode())
-    summary = build(out, downloads=site.downloads(tmp_path / "downloads"), content=content, releases=RELEASES, now=NOW)
-    release(content, key=DEV, bundles=out, batch_approved_by="John Other", batch_report=summary["report_sha256"], now=NOW)
+    build(out, downloads=site.downloads(tmp_path / "downloads"), content=content, releases=RELEASES, now=NOW)
+    sign(made, key=PROD, by="John Other")
     by_path = {b["path"]: b["batch"]["approved_by"] for b in index_of(content)["bundles"]}
     assert by_path.pop("signals.json.gz") == "John Other" and set(by_path.values()) == {"Jane Example"}
+    # Both approvals have to stay in the repository as long as a file of theirs is in use.
+    shutil.rmtree(content / "approvals" / first[:16])
+    with pytest.raises(PipelineError, match=r"the approval of rows/\S+ is missing: .* A file that stays from an earlier release keeps its approval"):
+        release(content, key=PROD, now=NOW)
+
+
+def test_a_part_of_a_batch_is_not_released(made, tmp_path):
+    """Whoever builds the index could leave out the one file that would show a flaw."""
+    content = made[0]
+    approve(made)
+    out = tmp_path / "built"
+    release(content, key=None, bundles=made[1], index_out=out / "index.json", now=NOW)
+    (content / "keys").mkdir()
+    (content / "keys" / "release-2026.json").write_bytes(pretty_json(PROD.public_document()))
+    index = read_json(out / "index.json")
+    index["bundles"] = [b for b in index["bundles"] if b["path"] != "rows/debian-12.jsonl.gz"]
+    with pytest.raises(SigningError, match="does not hold exactly the files of the approved report. These differ: rows/debian-12.jsonl.gz"):
+        sign_index(unsigned(tmp_path, index), content, PROD, bundles=out, now=NOW)
+
+
+def test_an_old_approval_does_not_bring_old_data_back(made, tmp_path):
+    """Its files and its report are genuine. But the report compares with what was in use then."""
+    content, out, _ = made
+    sign(made, key=PROD)
+    first = tmp_path / "first"
+    shutil.copytree(out, first)
+    old = index_of(content)
+    site = Site(pages())
+    kev = next(u for u in site.bodies if u.endswith("exploited_vulnerabilities.json"))
+    site.put(kev, json.dumps({**json.loads(site.bodies[kev]), "dateReleased": "2026-12-24T00:00:00Z"}).encode())
+    build(out, downloads=site.downloads(tmp_path / "downloads"), content=content, releases=RELEASES, now=NOW)
+    sign(made, key=PROD, by="John Other")
+    refuse((content, first, ""), "compares with other version data than the one in", key=PROD)
+    with pytest.raises(SigningError) as caught:
+        sign_index(unsigned(tmp_path, {**old, "content_version": 3}), content, PROD, bundles=first, now=NOW)
+    assert "compares with other version data than the one in use, so it does not show what this release changes" in str(caught.value)
+    assert "bundle signals.json.gz has data from 2026-12-23T17:48:01Z, and the one in use is from 2026-12-24T00:00:00Z. Data must not go back" in str(caught.value)
+
+
+def test_a_bundle_can_be_taken_out_by_name(made, tmp_path):
+    content = made[0]
+    sign(made, key=PROD)
+    out = tmp_path / "built"
+    release(content, key=None, index_out=out / "index.json", drop_bundles=["rows/debian-12.jsonl.gz"], now=NOW)
+    with pytest.raises(SigningError, match="rows/debian-12.jsonl.gz is in use and not in the new index"):
+        sign_index(out / "index.json", content, PROD, now=NOW)
+    assert sign_index(out / "index.json", content, PROD, now=NOW, drop_bundles=["rows/debian-12.jsonl.gz"])["content_version"] == 2
+
+
+def test_an_expired_index_is_not_signed(made, tmp_path):
+    content = made[0]
+    sign(made, key=PROD)
+    out = tmp_path / "built"
+    release(content, key=None, index_out=out / "index.json", now=NOW)
+    with pytest.raises(SigningError, match="expires_at 2027-01-08T12:00:00Z has passed. Build the index again"):
+        sign_index(out / "index.json", content, PROD, now=NOW + timedelta(days=14))
+
+
+def test_an_approved_batch_that_was_left_out_is_named(made, capsys):
+    """A release for a detection goes out without the batch that a person approved. Somebody has to hear that."""
+    approve(made)
+    release(made[0], key=PROD, now=NOW)
+    assert "the version data that Jane Example approved on 2026-12-25 is NOT in this release" in capsys.readouterr().err
 
 
 def test_single_rows_can_be_taken_back(made, tmp_path):
@@ -399,12 +500,15 @@ def test_the_table_and_the_releases_with_rows_are_compared():
 
 
 def test_release_from_the_command_line(made, tmp_path, monkeypatch, capsys):
-    content, out, digest = made
+    content, out, _ = made
     monkeypatch.setenv("PROVAFORGE_SIGNING_KEY", json.dumps(DEV.private_document()))
     base = ["release", "--content", str(content), "--bundles", str(out)]
-    assert cli.main(base) == 2 and "--batch-approved-by" in capsys.readouterr().err
+    assert cli.main(base) == 2 and "runs provaforge approve" in capsys.readouterr().err
+    with pytest.raises(SystemExit):  # the option of before, with which a program could name somebody
+        cli.main([*base, "--batch-approved-by", "Jane Example"])
+    approve(made)
     monkeypatch.setenv("PROVAFORGE_SIGNING_KEY", json.dumps(DEV.private_document()))
-    assert cli.main([*base, "--batch-approved-by", "Jane Example", "--batch-report", digest, "--revoke-row", "CVE-2024-6387/debian/12/openssh"]) == 0
+    assert cli.main([*base, "--revoke-row", "CVE-2024-6387/debian/12/openssh"]) == 0
     printed = json.loads(capsys.readouterr().out)
     assert printed["bundles"] > 10 and printed["revoked_rows"] == 1
     monkeypatch.setenv("PROVAFORGE_SIGNING_KEY", json.dumps(DEV.private_document()))
@@ -433,14 +537,15 @@ def test_a_detection_whose_row_is_older_than_the_feed_is_not_released(made):
     assert right == "1:9.2p1-2+deb12u3"
     build(made[1], downloads=Site(pages()).downloads(made[1].parent / "again"), content=made[0], releases=RELEASES, now=NOW)
     again = (made[0], made[1], sha256_hex((made[1] / REPORT).read_bytes()))
+    approve(again)
     with_detection(again, lambda row: row.update(fixed="1:9.2p1-2+deb12u2"))
     refuse(again, r"CVE-2024-6387: row \S+ says that openssh is fixed in 1:9.2p1-2\+deb12u2, and in rows/debian-12.jsonl.gz CVE-2024-6387 is fixed in 1:9.2p1-2\+deb12u3", allow_unreviewed=True)
     # A later version than that of the feed calls nothing clean that the feed calls affected.
     with_detection(again, lambda row: row.update(fixed="1:9.2p1-2+deb12u4"))
-    assert sign(again, allow_unreviewed=True, bundles=None, batch_approved_by="", batch_report="")["entries"] == 1
+    assert sign(again, by=None, allow_unreviewed=True, bundles=None)["entries"] == 1
     # The row of the feed can be the wrong one. It is then taken back by name.
     with_detection(again, lambda row: row.update(fixed="1:9.2p1-2+deb12u2"))
-    assert sign(again, allow_unreviewed=True, bundles=None, batch_approved_by="", batch_report="", revoke_rows=["CVE-2024-6387/debian/12/openssh"])["revoked_rows"] == 1
+    assert sign(again, by=None, allow_unreviewed=True, bundles=None, revoke_rows=["CVE-2024-6387/debian/12/openssh"])["revoked_rows"] == 1
 
 
 def test_a_detection_with_a_fix_that_the_feed_does_not_have_is_not_released(made, monkeypatch):

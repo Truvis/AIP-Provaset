@@ -268,7 +268,8 @@ def verify_signature(index_bytes: bytes, signature_document: dict[str, Any], pub
 def _write(path: Path, data: bytes) -> None:
     fd, name = tempfile.mkstemp(prefix=".provaforge-", dir=str(path.parent))
     try:
-        os.fchmod(fd, 0o644)
+        if hasattr(os, "fchmod"):  # Windows has no modes
+            os.fchmod(fd, 0o644)
         with os.fdopen(fd, "wb") as handle:
             handle.write(data)
         os.replace(name, path)

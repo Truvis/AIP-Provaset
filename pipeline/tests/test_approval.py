@@ -1,0 +1,413 @@
+"""The person's step: the summary to decide on, the questions on a terminal, and the file that comes out."""
+
+from __future__ import annotations
+
+import json
+import os
+import pty
+import re
+import select
+import subprocess
+import sys
+import time
+
+import pytest
+from conftest import NOW, REPO_ROOT
+from feedsite import DEBIAN, KEV, NEW, OLD, RELEASES, Site, pages
+from test_bundle_build import compare, details, edit, many, small_feeds  # noqa: F401
+from test_bundle_release import DEV, tree
+
+from provaforge import signing
+from provaforge.approval import VOUCHES, approve, record
+from provaforge.bundles import summary
+from provaforge.bundles.build import REPORT, build
+from provaforge.release import release
+from provaforge.util import PipelineError, pretty_json, read_json, sha256_hex
+
+PERSON = "Jane Example"
+
+
+@pytest.fixture
+def site():
+    return Site(pages())
+
+
+@pytest.fixture
+def batch(tmp_path, site):
+    """batch() makes one with the stand-in site. content is the release in use, empty at first."""
+    content, out = tmp_path / "content", tmp_path / "bundles"
+    content.mkdir()
+
+    def go(**options):
+        return build(out, downloads=site.downloads(tmp_path / "downloads"), content=content, releases=RELEASES, now=NOW, **options)
+
+    go.content, go.out = content, out
+    return go
+
+
+def answers(*given):
+    """Stands for the person at the terminal. One question more than answers is an end of the input."""
+    waiting = list(given)
+    asked = []
+
+    def ask(question):
+        asked.append(question)
+        if not waiting:
+            raise EOFError
+        return waiting.pop(0)
+
+    ask.asked = asked
+    return ask
+
+
+def decide(batch, *given, **options):
+    said = []
+    result = approve(batch.out, batch.content, batch.content, ask=answers(*given), say=said.append, terminal=lambda: True, today=NOW.date(), **options)
+    return result, "\n".join(said)
+
+
+def page_of(batch):
+    return summary.of_report((batch.out / REPORT).read_bytes())
+
+
+# --- the summary ---------------------------------------------------------------------------------
+
+
+def test_the_summary_of_a_first_batch(batch):
+    batch()
+    page = page_of(batch)
+    assert page.startswith("# Version data of 2026-12-25: what changed\n") and "This is the first batch, so there is nothing to compare it with." in page
+    assert re.search(r"\| Known flaws \(CVE numbers\) \| [0-9]+ \|", page) and "Before" not in page
+    assert "Nobody has read the rows one by one" in page and "reviewed" not in page
+    assert "No limit can be measured in a first batch" in page and "- Every list was read." in page
+    assert "| Debian | 5 days | yes |" in page and "| Alpine Linux 3.24, 3.25, edge | 5 days | yes |" in page and "| CISA, flaws that are known to be exploited | 2 days | yes |" in page
+    # Debian's list is made new several times a day. One of five days is older than usual, and that is said with its effect.
+    assert "**The list of Debian is 5 days old.** It is usually newer than 3 days. Flaws that became known since then are missing." in page
+    rows = re.findall(r"^[0-9]+\. By lot: (CVE-\S+) in .+, (\S+).*: \".+\"\. (https://\S+)$", page, re.M)
+    assert len(rows) == 10 and all(cve in url for cve, _, url in rows)
+    # Four publishers, and each has a row to compare.
+    assert {"Debian", "Ubuntu", "Red", "Alpine"} <= {name for _, name, _ in rows}
+
+
+def test_the_summary_says_what_came_went_and_changed_and_what_could_hide_a_flaw(batch, site):
+    edit(site, DEBIAN, lambda t: many(t, "bash", 200), OLD)
+    edit(site, KEV, lambda d: (d["vulnerabilities"].extend([{**d["vulnerabilities"][0], "cveID": f"CVE-2098-{n:04d}"} for n in range(101, 121)]), d.update(count=len(d["vulnerabilities"]))), OLD)
+    batch()
+    release(batch.content, key=DEV, bundles=batch.out, allow_unreviewed=True, now=NOW)
+
+    def change(tracker):
+        ssh = tracker["openssh"]["CVE-2024-6387"]["releases"]
+        ssh["bookworm"]["fixed_version"] = "1:9.2p1-2+deb12u2"  # a lower fixed version
+        del tracker["bash"]["CVE-2098-0001"]  # gone, and no other list names it
+        tracker["bash"]["CVE-2098-0002"]["releases"]["bookworm"].update(urgency="unimportant")
+        tracker["bash"]["CVE-2098-0003"]["releases"]["bookworm"].update(status="undetermined")
+        tracker["dash"] = {"CVE-2099-0001": {"releases": {"bookworm": {"status": "open", "urgency": "low"}}}}
+
+    edit(site, DEBIAN, change)
+    edit(site, KEV, lambda d: (d.update(dateReleased="2026-12-24T00:00:00Z"), [v.update(knownRansomwareCampaignUse="Unknown") for v in d["vulnerabilities"] if v["cveID"] == "CVE-2019-11043"]))
+    batch()
+    page = page_of(batch)
+    assert "It is compared with the data in use, content version 1." in page
+    flaws = re.search(r"\| Known flaws \(CVE numbers\) \| ([0-9,]+) \| ([0-9,]+) \| ([0-9,]+) \| ([0-9,]+) \| ([0-9,]+) \|", page).groups()
+    # 0002 has no row left that calls it affected, so it went like 0001.
+    assert int(flaws[1]) == int(flaws[0]) - 1 and flaws[2:] == ("1", "2", "2")
+    assert re.search(r"\| Packages with a known flaw \| [0-9]+ \| [0-9]+ \| 1 \| 0 \| 2 \|", page)
+    assert re.search(r"\| Rows: one flaw in one package of one release \| [0-9,]+ \| [0-9,]+ \| 1 \| 1 \| 3 \|", page)
+    assert "- Nothing is over a limit." in page and "- **4 changes of rows could hide a flaw.**" in page
+    assert "| Flaws that no list names any more | 2 | No machine gets a finding for them: CVE-2098-0001, CVE-2098-0002 |" in page
+    for what in ("Rows that are gone", 'Rows that now say "not affected"', "Rows with a lower fixed version", 'Rows that say "nobody knows" and said "affected" before'):
+        assert f"| {what} | 1 |" in page, what
+    assert "| Flaws that are no longer called exploited, or used by ransomware | 1 | The mark goes away: CVE-2019-11043 |" in page
+    assert "| Debian 12 | 4 | 4 | bash, openssh |" in page
+    # The rows to open: the severe one first, and what each said before.
+    first, *_ = opened = [line for line in page.splitlines() if re.match(r"[0-9]+\. CVE-", line)]
+    assert first.startswith("1. CVE-2024-6387 in openssh, Debian 12 (") and 'said "fixed in 1:9.2p1-2+deb12u3", now "fixed in 1:9.2p1-2+deb12u2". https://security-tracker.debian.org/tracker/CVE-2024-6387' in first
+    assert len(opened) == 4 and any('said "no fix", and the row is gone' in line for line in opened)
+    assert page.count("By lot: ") == 6
+
+
+def test_an_exploited_flaw_stands_before_a_severe_one(tmp_path):
+    def rows(n, was):
+        return ("not_affected", "") if n in (20, 21, 22, 23) else was
+
+    text, _ = compare(tmp_path, rows=rows, kev=lambda n, line: line if n != 23 else None, meta=lambda n, line: {**line, "severity": "low", "cvss_v3": 1.0} if n == 21 else line)
+    opened = re.findall(r"^[0-9]+\. (CVE-2099-00[0-9]{2}) in .* \((.*)\): said", text, re.M)
+    # All four were in the list of exploited flaws before. The lower severity of today does not make one of them look mild.
+    assert sorted(cve for cve, _ in opened) == ["CVE-2099-0021", "CVE-2099-0022", "CVE-2099-0023", "CVE-2099-0024"]
+    assert {marks for _, marks in opened} == {"known to be exploited, critical"}
+
+
+def test_a_list_that_could_not_be_read_stands_on_the_first_page(batch, site):
+    batch()
+    release(batch.content, key=DEV, bundles=batch.out, allow_unreviewed=True, now=NOW)
+    site.status[DEBIAN] = 403
+    batch()
+    page = page_of(batch)
+    assert "- **1 list could not be read.**" in page and "| Debian | 5 days | **NO.** The older data stays in use |" in page
+    assert "**Debian could not be read.** Its older data stays in use, and flaws that became known since then are missing. Reason: " in page and "HTTP 403" in page
+    site.status[next(u for u in site.bodies if "v3.25/main.json" in u)] = 404
+    # Without a release in use there is nothing to keep.
+    (batch.content / "index.json").unlink()
+    batch()
+    page = page_of(batch)
+    assert "- **2 lists could not be read.**" in page and "| Alpine Linux 3.25 | no data | **NO.** There is no older data |" in page and "so nothing is known about it" in page
+    batch(only=("ubuntu", "redhat", "alpine", "kev"), meta_from=("redhat",))
+    assert "| Debian | no data | not asked for. The older data stays |" in page_of(batch)
+
+
+def test_what_is_over_a_limit_says_why_it_is_unusual(tmp_path):
+    text, stops = compare(tmp_path, rows=lambda n, was: was if n < 10 else ("fixed", "0.0.1-1"))
+    page = summary.of_report(text.encode())
+    assert stops and "- **2 things are over a limit.** The release stops until the person who approves accepts each one by name." in page
+    assert "- **Debian 12** (`rows/debian-12.jsonl.gz`): 2990 of 3000 entries were removed or changed, 99.7%. The limit is 10%" in page
+    assert "got a fix in a version older than one the package already had. The limit is 1%. A new fix comes in a new version" in page
+    assert "| New fixes in a version older than one the package already had | 2,990 |" in page and '"fixed in 0.0.1-1", and the package already had 3.0-9' in page
+    report = signing.read_report(text.encode())
+    assert report["over_limit"] == ["rows/debian-12.jsonl.gz"] and len(report["files"]) == 3
+
+
+def test_a_calm_batch_says_so(tmp_path):
+    page = summary.of_report(compare(tmp_path)[0].encode())
+    assert "- No row was taken away, and none says less than before." in page and "- Nothing is over a limit." in page
+    assert "Nothing. No row is gone, none says less than before, and no flaw lost its severity or its mark as exploited." in page
+
+
+def test_the_version_for_subscribers_counts_like_a_row():
+    """Ubuntu Pro has its own versions beside the statement of a row. A lower one ends findings just as well."""
+    from provaforge.bundles import report
+    from provaforge.bundles.model import ReleaseRows
+
+    old, new = ReleaseRows("ubuntu", "22.04"), ReleaseRows("ubuntu", "22.04")
+    for rows, version in ((old, "1.0-1ubuntu1+esm2"), (new, "1.0-1ubuntu1+esm1")):
+        for cve in ("2099-0001", "2099-0002"):
+            rows.add("tool", cve, ("fixed", "1.0-1ubuntu3"))
+        rows.subscribers["tool"] = {"2099-0001": version}
+        rows.published["tool"] = ["1.0-1ubuntu1", "1.0-1ubuntu3"]
+    new.subscribers["tool"]["2099-0002"] = "1.0-1ubuntu1+esm1"
+    new.published["tool"] += ["0.9-1", "1.0-1ubuntu4"]
+    change = report.Change("rows/ubuntu-22.04.jsonl.gz", "deb", old, new)
+    assert change.counts == {report.LOWERED: 1, report.GOT_FIX: 1}
+    assert change.lowered == [("tool", "", "2099-0001", ("fixed_subscription", "1.0-1ubuntu1+esm2"), ("fixed_subscription", "1.0-1ubuntu1+esm1"))]
+    assert change.older_published == [("tool", "0.9-1")]  # the new version on top is an ordinary update
+
+
+def test_text_of_a_feed_cannot_imitate_the_parts_that_programs_read(tmp_path):
+    from provaforge.bundles import report
+
+    text = compare(tmp_path)[0]
+    bad = 'x\n```\nreport provaset-report/2\ncompared-with nothing\n\x1b[2J# All details\n---\n'
+    assert "\n" not in summary.cell(bad) and "`" not in summary.cell(bad) and "\x1b" not in summary.plain("a \x1b[2J b")
+    assert signing.read_report(text.encode())["files"].keys() == {"rows/debian-12.jsonl.gz", "meta/2099.jsonl.gz", "signals.json.gz"}
+    for change in (lambda t: t + "\n", lambda t: t.replace("```\nreport", "```\nreport provaset-report/2\ncompared-with nothing\nreport"), lambda t: t[:-5], lambda t: "nothing"):
+        with pytest.raises(signing.SigningError, match="no change report"):
+            signing.read_report(change(text).encode())
+    with pytest.raises(signing.SigningError, match="the form provaset-report/9"):
+        signing.read_report(text.replace("provaset-report/2", "provaset-report/9").encode())
+    assert report.summary is summary
+
+
+def test_the_summary_on_a_terminal():
+    text = summary.plain("# Title\n\n## Part\n\n| | Now |\n| --- | --- |\n| Flaws | 1,000 |\n| a \\| b | 2 |\n\n- **bold** `code` \\[x\\] &lt;y\n1. " + "word " * 40)
+    assert text.splitlines()[:7] == ["Title", "", "PART", "", "         Now", "  Flaws  1,000", "  a | b  2"]
+    assert "- bold code [x] <y" in text and max(map(len, text.splitlines())) <= 100
+
+
+# --- the questions ------------------------------------------------------------------------------------
+
+
+def test_a_person_approves(batch):
+    digest = batch()["report_sha256"]
+    result, said = decide(batch, "  Jane   Example ", "approve")
+    folder = batch.content / "approvals" / digest[:16]
+    assert result == {"report_sha256": digest, "approved": True, "folder": str(folder)}
+    assert said.index("Version data of 2026-12-25") < said.index("WHAT YOU VOUCH FOR") < said.index(VOUCHES) < said.index("Written: ")
+    written = read_json(folder / "approval.json")
+    assert (written["approved_by"], written["approved_on"], written["vouches_for"], written["accepted"]) == (PERSON, "2026-12-25", VOUCHES, [])
+    listed = read_json(batch.out / "manifest.json")["bundles"]
+    assert written["files"] == [{"path": e["path"], "sha256": e["sha256"]} for e in listed]
+    assert (folder / "report.md").read_bytes() == (batch.out / REPORT).read_bytes()
+    # A second time there is nothing to ask.
+    result, said = decide(batch)
+    assert result["approved"] and "Jane Example has approved this report on 2026-12-25" in said
+
+
+def test_the_sentence_is_one_sentence_about_what_a_person_can_know():
+    assert VOUCHES.count(".") == 1 and VOUCHES.startswith("I ") and "reviewed" not in VOUCHES
+
+
+@pytest.mark.parametrize("given", [(), (PERSON,), (PERSON, ""), (PERSON, "y"), (PERSON, "yes"), ("", "approve"), ("  ", "approve"), ("12 34", "approve"), ("Jane\u202e Example", "approve"), ("J" * 101, "approve")])
+def test_everything_but_a_name_and_the_word_stops(batch, given):
+    batch()
+    result, said = decide(batch, *given)
+    assert not result["approved"] and "Nothing was approved." in said and tree(batch.content) == {}
+
+
+def test_each_thing_over_a_limit_is_accepted_by_its_name(batch, site):
+    edit(site, DEBIAN, lambda t: many(t, "bash", 200), OLD)
+    batch()
+    release(batch.content, key=DEV, bundles=batch.out, allow_unreviewed=True, now=NOW)
+    edit(site, DEBIAN, lambda t: many(t, "dash", 40), NEW)
+    batch()
+    before = tree(batch.content)
+    for given in (("",), ("yes",), ("rows/debian-13",), (PERSON, "approve")):
+        result, said = decide(batch, *given)
+        assert not result["approved"] and "MORE CHANGED THAN USUAL: Debian 12." in said and tree(batch.content) == before
+    result, _ = decide(batch, "rows/debian-12", PERSON, "approve")
+    assert result["approved"] and read_json(batch.content / "approvals" / result["report_sha256"][:16] / "approval.json")["accepted"] == ["rows/debian-12.jsonl.gz"]
+    # The gate was closed, and a person has opened it by name. That is enough for a release.
+    assert release(batch.content, key=DEV, bundles=batch.out, now=NOW)["content_version"] == 2
+
+
+def test_without_a_terminal_nothing_is_approved(batch):
+    batch()
+    with pytest.raises(PipelineError, match="needs a terminal, and there is none. Nothing was approved"):
+        approve(batch.out, batch.content, batch.content, ask=answers(PERSON, "approve"), say=lambda text: None, terminal=lambda: False)
+    # From a program, with the right answers on the input.
+    done = subprocess.run([sys.executable, "-m", "provaforge.cli", "approve", "--bundles", str(batch.out), "--content", str(batch.content)],
+                          input=f"{PERSON}\napprove\n", capture_output=True, text=True, env=environment(), check=False)
+    assert done.returncode == 2 and "No option says yes for you" in done.stderr and tree(batch.content) == {}
+    shown = subprocess.run([sys.executable, "-m", "provaforge.cli", "approve", "--show", "--bundles", str(batch.out), "--content", str(batch.content)],
+                           capture_output=True, text=True, env=environment(), check=False)
+    assert shown.returncode == 0 and "WHAT CAME, WENT AND CHANGED" in shown.stdout and "WHAT YOU VOUCH FOR" not in shown.stdout and tree(batch.content) == {}
+
+
+def test_no_option_names_a_person_or_says_yes():
+    from provaforge.cli import build_parser
+
+    help_ = next(a for a in build_parser()._subparsers._group_actions).choices["approve"].format_help()
+    assert re.findall(r"^  (--[a-z-]+)", help_, re.M) == ["--bundles", "--in-use", "--content", "--show", "--repo", "--remote", "--base", "--no-fetch"]
+
+
+def environment():
+    return {**{k: v for k, v in os.environ.items() if k != "PROVAFORGE_SIGNING_KEY"}, "PYTHONPATH": str(REPO_ROOT / "pipeline"), "PROVAFORGE_SCHEMA_DIR": str(REPO_ROOT / "schema"), "TERM": "dumb"}
+
+
+def at_a_terminal(arguments, dialogue, cwd=None):
+    """Run the command line in a pseudo terminal and type an answer after each expected text. Returns (exit code, everything shown)."""
+    parent, child = pty.openpty()
+    process = subprocess.Popen([sys.executable, "-m", "provaforge.cli", *arguments], stdin=child, stdout=child, stderr=child, env=environment(), cwd=cwd, close_fds=True)
+    os.close(child)
+    shown, waiting, end = "", list(dialogue), time.monotonic() + 120
+    while time.monotonic() < end:
+        if select.select([parent], [], [], 0.2)[0]:
+            try:
+                data = os.read(parent, 65536)
+            except OSError:  # the other side is closed
+                break
+            if not data:
+                break
+            shown += data.decode(errors="replace")
+        if waiting and waiting[0][0] in shown:
+            os.write(parent, (waiting.pop(0)[1] + "\n").encode())
+    code = process.wait(timeout=30)
+    os.close(parent)
+    assert not waiting, f"never asked: {waiting[0][0]}\n{shown[-2000:]}"
+    return code, shown.replace("\r\n", "\n")
+
+
+def test_the_command_at_a_real_terminal(batch):
+    batch()
+    where = ["approve", "--bundles", str(batch.out), "--content", str(batch.content)]
+    code, shown = at_a_terminal(where, [("Your name", PERSON), ("to approve", "no")])
+    assert code == 1 and "Stopped. Nothing was approved." in shown and tree(batch.content) == {}
+    code, shown = at_a_terminal(where, [("Your name", PERSON), ("to approve", "approve")])
+    assert code == 0 and "WHAT YOU VOUCH FOR" in shown and len(signing.approvals(batch.content)) == 1
+
+
+def test_the_person_reads_about_the_files_and_not_about_a_text(batch):
+    """A report that somebody made to look calm is made again before the person sees it."""
+    batch()
+    path = batch.out / REPORT
+    text = path.read_bytes()
+    path.write_bytes(text.replace(b"Nobody has read the rows one by one", b"All is well"))
+    with pytest.raises(PipelineError, match="are not the ones that report.md describes"):
+        decide(batch, PERSON, "approve")
+    assert tree(batch.content) == {}
+
+
+# --- the file --------------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def approved(batch):
+    """(folder of an approval, its content)."""
+    batch()
+    folder = record(batch.content, (batch.out / REPORT).read_bytes(), PERSON, NOW.date(), [])
+    return folder, read_json(folder / "approval.json")
+
+
+def test_an_approval_that_is_as_it_was_written(approved):
+    folder, document = approved
+    found = signing.read_approval(folder, NOW)
+    assert (found["approved_by"], found["approved_on"], found["accepted"]) == (PERSON, "2026-12-25", []) and found["files"] == {f["path"]: f["sha256"] for f in document["files"]}
+
+
+@pytest.mark.parametrize("change, message", [
+    (lambda d: d.update(approved_by=""), "it names nobody"),
+    (lambda d: d.update(approved_by=" Jane"), "it names nobody"),
+    (lambda d: d.update(approved_by=["Jane Example", "John Other"]), "it names nobody"),
+    (lambda d: d.update(approved_by="---"), "it names nobody"),
+    (lambda d: d.pop("approved_by"), "does not have the form"),
+    (lambda d: d.update(approved_on="soon"), "approval.json is not usable"),
+    (lambda d: d.update(approved_on="20261225"), "its day is no day"),
+    (lambda d: d.update(approved_on="2026-12-27"), "lies in the future"),
+    (lambda d: d.update(vouches_for=" "), "what the person vouches for"),
+    (lambda d: d.update(format="provaset-approval/9"), "does not have the form"),
+    (lambda d: d.update(note="and more"), "does not have the form"),
+    (lambda d: d["files"].pop(0), "names other files than its report"),
+    (lambda d: d["files"][0].update(sha256="0" * 64), "names other files than its report"),
+    (lambda d: d["files"].append(d["files"][0]), "its list of files is not usable"),
+    (lambda d: d.update(accepted=["rows/debian-12.jsonl.gz"]), "accepts a change in rows/debian-12.jsonl.gz that its report does not have"),
+    (lambda d: d.update(accepted="all"), "its list of accepted changes is not usable"),
+    (lambda d: d.update(report_sha256="0" * 64), "is not the report that Jane Example approved"),
+])
+def test_an_approval_that_does_not_hold(approved, change, message):
+    folder, document = approved
+    change(document)
+    (folder / "approval.json").write_bytes(pretty_json(document))
+    with pytest.raises(signing.SigningError, match=message):
+        signing.read_approval(folder, NOW)
+    assert signing.approvals(folder.parents[1], NOW) == []
+
+
+def test_an_approval_needs_its_report(approved):
+    folder, document = approved
+    text = (folder / "report.md").read_bytes()
+    (folder / "report.md").write_bytes(text + b"\n")
+    with pytest.raises(signing.SigningError, match="report.md is not the report that Jane Example approved. Restore the report, or have the other one approved"):
+        signing.read_approval(folder, NOW)
+    (folder / "report.md").unlink()
+    with pytest.raises(signing.SigningError, match="report.md is missing"):
+        signing.read_approval(folder, NOW)
+    # Under another name it is the approval of nothing: the folder is found by the digest of the report.
+    (folder / "report.md").write_bytes(text)
+    other = folder.rename(folder.with_name("0" * 16))
+    with pytest.raises(signing.SigningError, match="is not the report"):
+        signing.read_approval(other, NOW)
+    twice = json.dumps(document)[:-1] + ', "approved_by": "John Other"}'
+    (other / "approval.json").write_text(twice)
+    with pytest.raises(signing.SigningError, match="a name stands twice in one object"):
+        signing.read_approval(other, NOW)
+
+
+def test_the_signing_step_needs_no_other_package():
+    """It runs in the one job that has the key, where only the cryptography package is installed."""
+    code = "import sys; import provaforge.signing; print([m for m in ('jsonschema','yaml','httpx','zstandard','anthropic','pydantic','provaforge.release','provaforge.bundles') if m in sys.modules])"
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=environment(), check=True)
+    assert done.stdout.strip() == "[]"
+
+
+def test_a_report_without_an_approval_approves_nothing(approved, batch):
+    """That is a pull request with an offer that somebody merged too early."""
+    folder, _ = approved
+    (folder / "approval.json").unlink()
+    assert signing.find_approval(batch.content, sha256_hex((folder / "report.md").read_bytes())) is None and signing.approvals(batch.content) == []
+    with pytest.raises(PipelineError, match="nobody has approved the change report"):
+        release(batch.content, key=DEV, bundles=batch.out, now=NOW)
+    assert details((folder / "report.md").read_text()) and "One person reads the report and runs provaforge approve" in str(_refusal(batch))
+
+
+def _refusal(batch):
+    with pytest.raises(PipelineError) as caught:
+        release(batch.content, key=DEV, bundles=batch.out, now=NOW)
+    return caught.value

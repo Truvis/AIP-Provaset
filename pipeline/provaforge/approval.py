@@ -73,13 +73,14 @@ def record(content: Path, text: bytes, name: str, day: date, accepted: list[str]
 
 
 def approve(
-    bundles: Path, content: Path, in_use_dir: Path, *, show: bool = False, today: date | None = None,
+    bundles: Path, content: Path, in_use_dir: Path, *, show: bool = False, report_at: Path | None = None, today: date | None = None,
     ask: Callable[[str], str] = input, say: Callable[[str], None] = print, terminal: Callable[[], bool] | None = None,
 ) -> dict[str, Any]:
     """Show the summary of a batch and ask a person. Writes the approval only after a yes.
 
     The report is made again from the files first, so the person reads about
-    exactly these files, whoever made the report. show only shows it.
+    exactly these files, whoever made the report. show only shows it. report_at
+    is the folder of approvals of a checkout that has the report already.
     """
     manifest, text, _ = read_batch(bundles, in_use_dir, in_use(in_use_dir))
     digest = sha256_hex(text)
@@ -89,7 +90,7 @@ def approve(
             "Run provaforge approve yourself in a terminal. No option says yes for you. --show only shows the summary"
         )
     say(summary.plain(summary.of_report(text)))
-    say(f"The full report: {Path(bundles) / signing.REPORT_FILE}")
+    say(f"The full report: {(Path(report_at) / digest[:16] if report_at else Path(bundles)) / signing.REPORT_FILE}")
     result = {"report_sha256": digest, "approved": False, "folder": None}
     if show:
         return result
