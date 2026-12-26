@@ -243,7 +243,7 @@ fixtures:
         CVE-2024-6119: {openssl: "3.0.14-1~deb12u2"}
         CVE-2025-31115: {xz-utils: "5.4.1-1"}
       undetermined: [CVE-2025-8941]
-      not_affected: [CVE-2022-1271, CVE-2022-37434, CVE-2023-4911]
+      not_affected: [CVE-2021-23017, CVE-2022-1271, CVE-2022-37434, CVE-2022-41741, CVE-2023-4911]
 
   settings-off:
     verdicts:
