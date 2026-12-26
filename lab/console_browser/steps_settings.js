@@ -4,7 +4,7 @@
 const fs = require("fs");
 const { signedIn, signIn } = require("./steps_begin.js").help;
 const { password } = require("./steps_life.js").help;
-const { records, number } = require("./steps_work.js").help;
+const { records, shown } = require("./steps_work.js").help;
 const { until, run } = require("./lab.js");
 
 const steps = {
@@ -18,8 +18,9 @@ const steps = {
     await p.look();
     await p.shot("content", { full: true });
     ok((await p.text()).includes(lab.options.later), "the page names what is new", (await p.text()).slice(0, 900));
-    await p.go("/detections"); await p.shot("detections");
-    await p.go("/detections?origin=feed"); await p.view("detections-list");
+    await p.go("/detections"); await p.shot("coverage");
+    await p.go("/detections?q="); await p.view("detections-list");
+    await p.go("/detections/quality"); await p.view("detections-quality");
     await p.go("/detections/" + lab.options.later); await p.view("detection-new");
   },
 
@@ -30,8 +31,10 @@ const steps = {
     await p.shot("review", { full: true });
     await p.press("Approve");
     ok(/questions? ha(?:s|ve) no answer yet/.test(await p.text()), "nothing is approved without answers", (await p.text()).slice(0, 300));
-    const asks = await p.tab.$$eval(".ask", (l) => l.map((x) => x.id));
+    const asks = await p.tab.$$eval("main .qa", (l) => l.map((x) => x.id));
+    ok(asks.length > 3, "the reviewer is asked", asks);
     for (const id of asks) await p.tab.check(`#${id} input[value=yes]`);
+    ok((await p.text("[data-answers] h2")).startsWith(`${asks.length} of ${asks.length} `), "the page counts the answers at once", await p.text("[data-answers] h2"));
     // Tried on a machine that is really there.
     await p.tab.selectOption("main [name=machine]", { label: "db-01" });
     await p.press("Read it now and evaluate");
@@ -71,7 +74,7 @@ const steps = {
     const p = await signedIn(person, state, "m.okafor");
     await p.go("/settings/audit"); await p.shot("audit-log");
     await p.go("/settings/audit?when=any");
-    const n = number(await p.text(), /([\d,]+) entries/);
+    const n = await shown(p);
     await p.tab.locator("main summary:has-text('Export')").click();
     const file = await p.download("main .menu a:text-is('CSV')"), text = fs.readFileSync(file, "utf8");
     ok(Math.abs(records(text) - 1 - n) <= 2, "the file has the entries of the page", [records(text) - 1, n]);
