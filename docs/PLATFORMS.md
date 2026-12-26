@@ -25,7 +25,8 @@ Provaset knows a device in one of four rings. Each ring knows more than the one 
 | --- | --- | --- | --- | --- |
 | Linux: Debian, Ubuntu, Red Hat, Alpine | Ring 4 with settings | Server programs that were installed by hand | Libraries inside applications | |
 | Linux: AlmaLinux, Rocky, SUSE, openSUSE, Azure Linux | Ring 4 | | Settings | One virtual machine each for two of them |
-| Linux: Amazon, Oracle, Fedora | The answer of the machine's own package manager | | Own data | A letter to Amazon and Oracle |
+| Linux: Amazon Linux 2023 | Rows of our own | | Flaws without an update | |
+| Linux: Amazon Linux 2, Oracle, Fedora | The answer of the machine's own package manager | | Own data | Several lines of versions under one name (LIMITS 3) |
 | Windows servers and PCs | Nothing | Ring 4 for Windows itself, over SSH | Office, SQL Server, Exchange, browsers, settings, the small program (agent), WinRM | Your permission for Windows data, a test machine, five tests |
 | Firewalls and routers: Fortinet, NetScaler, Palo Alto, Cisco, OPNsense, VyOS | Open port only | Ring 4 for the version, first settings | Juniper, Arista, F5, Check Point, MikroTik, Aruba, Ivanti | Test images, most with an account at the maker |
 | Virtualisation: VMware, Proxmox | Open port only | Version from VMware without a login, Proxmox with a login | Hyper-V, Nutanix, Xen | One Proxmox machine |
@@ -391,7 +392,7 @@ The job queue is the seam (CONSOLE C4). An engine is the same container with the
 | Palo Alto | CVE List: green. Own site: **red**, "any commercial purpose" (N 6.1) | CVE List | |
 | Fortinet, Juniper, Arista, F5, NetScaler, VMware, Ivanti, Check Point, Aruba, MikroTik | CVE List: green. Own files: yellow (N 6.1) | CVE List. Check Point and SonicWall write sentences: a rule for one form, the rest unknown | |
 | Synology, QNAP, Dell iDRAC, Axis | CVE List: green. The newest 12 records of each have a clear end (O H) | CVE List | |
-| Amazon Linux | Yellow, tends to red: no "commercial use" of the site and no "derivative use" (O A) | The answer of the machine's own `dnf` | Own rows |
+| Amazon Linux | Yellow, tends to red: no "commercial use" of the site and no "derivative use" (O A) | Rows of our own for 2023. For Amazon Linux 2 the answer of the machine's own `yum` | Flaws without an update |
 | Oracle Linux, Fedora, Photon | Yellow, no grant found (O A) | Oracle, Fedora: the same way. Photon: nothing | Own rows |
 | IBM AIX | Yellow (O B) | nothing | One letter |
 | Xen | Yellow, no versions (N 6.1) | nothing | |
@@ -511,6 +512,7 @@ What stages 7 to 13 open up: 7,608 CVEs of Windows (W 1.1), 2,120 of the first n
 - Rocky Linux is read from the advisories in its repositories and not from OSV. The OSV records lack advisories: on three official images `dnf` offered updates for 43 flaws that no record had.
 - AlmaLinux is read from `errata.full.json`. Its OSV records are made from that file and leave out the source and the module of a package.
 - `dnf -C updateinfo` works for an ordinary account on Amazon Linux 2023 and Oracle Linux 9, and it makes a directory below `/var/tmp`. Provaset writes nothing to a machine, so it reads the files that `dnf` reads (`internal/advice`). The answer is the same.
+- Since 2026-12-26 Amazon Linux 2023 has rows of our own. They name the same 366 flaws on that image, and none after the update.
 - Amazon Linux 2023 holds its repositories at the installed release. `dnf` on the image of August 2024 names no flaw, and 366 after `echo latest > /etc/dnf/vars/releasever`. The report says at which release a machine is held.
 - No page of Microsoft was found that names the last day of Azure Linux 3. The table of releases has no entry for it.
 - The greeting: a server that calls itself a Cisco device, a Windows machine or one of some twenty others ends the scan before the login (`internal/collect/greeting.go`). FortiOS says random letters and is not recognised by them.
