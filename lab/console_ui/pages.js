@@ -35,6 +35,7 @@ const START = [
   { name: "start", path: "/" },
   { name: "start-by-tag", design: "500/start-security-tag.html", least: 80, open: "size=500&as=j.hale", path: "/?view=security&by=tag" },
   { name: "start-by-system", design: "500/start-security-system.html", least: 80, open: "size=500&as=j.hale", path: "/?view=security&by=system" },
+  { name: "start-audit-quarter", open: "size=41&as=j.hale", path: "/?view=audit&period=2026-Q4" },
   { name: "start-none", design: "500/start-none.html", open: "size=none&as=j.hale", path: "/" },
   { name: "start-stale", design: "500/start-stale.html", open: "size=41&as=j.hale&stale=1", path: "/?view=security" },
   { name: "start-all-read", open: "size=41&as=j.hale&allread=1", path: "/?view=security" },

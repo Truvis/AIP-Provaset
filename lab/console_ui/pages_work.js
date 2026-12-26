@@ -21,6 +21,7 @@ const FIXES = [
   { name: "fixes-500", design: "500/fixes.html", least: 75, open: "size=500&as=j.hale", path: "/fixes" },
   { name: "fixes-none", open: "size=none&as=j.hale", path: "/fixes" },
   { name: "fixes-empty", path: "/fixes?q=nothing-has-this-name" },
+  { name: "fixes-restart", open: "size=500&as=j.hale", path: "/fixes?update_restart=service&update_attacks=exploit_public" },
   { name: "fixes-viewer", open: "size=41&as=l.costa", path: "/fixes" },
   { name: "fixes-hostile", open: H, path: "/fixes" },
   { name: "fix", design: "41/fix-debian-12-openssh.html", least: 80, steps: row("/fixes?platform=debian+12&q=openssh", "openssh") },

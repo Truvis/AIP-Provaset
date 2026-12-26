@@ -178,6 +178,4 @@ cp design/fonts/* internal/console/web/static/fonts/
 
 | What | Why |
 | --- | --- |
-| An update says "Used in attacks" or nothing | A group of updates knows this mark alone, not the other three answers |
-| A log on `/logs` cannot be exported, and the list has no filter for one scan | No service gives either. The page of a scan leads to the log of each of its machines |
 | "Kinsing used it" is not at a flaw | The name of an attacker comes only after a person has read the source (`PAGES.md` section 12) |

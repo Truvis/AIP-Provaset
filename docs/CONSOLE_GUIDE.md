@@ -134,6 +134,10 @@ A finding is closed only when a scan has seen that the flaw is gone. A machine t
 
 **An update that waits for a restart.** The package has the fix as soon as it is installed. The program has it when it was started again. Where Provaset sees that something runs since before its update, the overview, the list of machines (`Update: Waits for a restart`), the machine and the reports say so. It looks at the programs that a detection is about and at the kernel, and not at every program.
 
+**Which service has to restart?** The page **Fixes** has the column "Restart". It names a service only when the last scan saw a program of this package run. "Machine" means a kernel. "Not known" means that no scan has seen one, and other programs can use the package too. The page of the update then says how you find them.
+
+**What listens and what runs.** The page of a machine has the layers "Listens" and "Runs", and **Access** of the machine has a table. A scan looks at the ports and at the programs that a detection asks for, not at every service. When nobody can say which package brought a program, the table says why.
+
 **A program without its package.** A package can be removed while its server goes on, for example in a container. The finding then stays open and says "Stop it". Look with `ps` whether the program still runs, stop it, and check again.
 
 **A web server that shows no version.** Many servers say "nginx" and no number. The machine then has the state **Not decided**: nothing is known, and it never counts as clean. Add the machine with SSH access to get an answer.
@@ -168,6 +172,12 @@ scripts/get-version-data.sh
 
 **The log.** Each scan writes down what it did on each machine, line by line. Open a machine and then **Log**, or **Scans, Logs** for all of them. A line has names, sizes and results, never a password, a key or what stands in a file. Yellow lines say what could not be read, which detection suffers, and mostly the one command that repairs it. A log keeps its details for 30 days and its steps as long as the results of the scan.
 
+**Scans, Logs** can group the runs by scan, each with the name of its schedule, and a filter leaves the runs of one scan. The list leaves the console as CSV or JSON.
+
+**What a scan changed.** The page of a scan marks the machines with something exposed that attackers use, and those that could not be checked and had something exposed before. The list of its machines has filters and an export. On **Detections**, the runs of a detection say on which machines the last scan had another answer than the one before, and how long it took. A scan from before this version did not measure that, and its page says so.
+
+**Evidence as a file.** The page of a finding has a text file with everything behind the answer: what was read, the rule, its sources with their digests, the day, and the version of the content. At its end it names what is not in it, for example what your account may not read.
+
 **"Why was this CVE not reported here?"** Type the number on the page of the log, or on **Detections** for all machines at once. One of ten answers comes. Three say that the machine does not have the flaw, each with its proof. Five say **not known**, for example because the machine was not read or because Provaset has no data about the flaw. Not known never counts as good.
 
 **When you need help with a machine**, an operator makes a **support bundle** on the page of the log. It holds the log and the answers, with the names and addresses replaced, and no values of settings. The page shows all of the text first. You send it yourself, the console sends nothing.
@@ -176,9 +186,11 @@ scripts/get-version-data.sh
 
 ## 6. Many machines at once
 
-**Machines, Import a list** takes a CSV file with the columns `name,address,port,user,credential,tags,owner`. Only `address` is needed. You see every line and its problems before anything is stored. Every machine needs the account and the key, too: **Machines, SSH keys**, your key, **Show the commands that put it on a machine**. They are the same for all machines. The host keys then wait under **Machines, Host keys**. Paste what your machines print, and the console finds the pairs.
+**Machines, Import a list** takes a CSV file with the columns `name,address,port,user,credential,tags,owner,importance,internet`. Only `address` is needed. `importance` is high, normal or low, and `internet` is yes, no or unknown. You see every line and its problems before anything is stored. Every machine needs the account and the key, too: **Machines, SSH keys**, your key, **Show the commands that put it on a machine**. They are the same for all machines. The host keys then wait under **Machines, Host keys**. Paste what your machines print, and the console finds the pairs.
 
-**Discovery** searches a network for machines. It is off until you name the networks: `scripts/start-console.sh --find-in "192.168.1.0/24"`. A search tries port 22 and the ports that you choose. Port 2222 belongs to many SSH servers and to machine controls as well: choose it only for networks without them.
+**Discovery** searches a network for machines. It is off until you name the networks: `scripts/start-console.sh --find-in "192.168.1.0/24"`. A search tries port 22 and the ports that you choose. Port 2222 belongs to many SSH servers and to machine controls as well: choose it only for networks without them. An address that does not belong into the list, such as a printer, can be **left out from now on**: no later search connects to it. The page lists these addresses, and one press takes an address back.
+
+The account and the port of a machine are fields of its **Settings**. The address is not: another address is another machine. When another server answers at a new port, its host key is another one too, and nothing is sent before you have compared it.
 
 Give machines **tags**, for example `web` or `berlin`. Schedules and reports use them.
 
@@ -215,7 +227,9 @@ Give everybody an account of their own. The audit log names who did what.
 
 | When | What |
 | --- | --- |
-| Every day | Look at the overview: what is new, which machines could not be checked |
+| Every day | Look at the overview: what is new, which machines could not be checked. **Programme** says how many exposed findings of each team are in no task, **Security** which scans start in the next three days |
+| For an audit | The start page **Audit** has the last 12 months, or one quarter: the machines, the scans and the findings that were open to attack, month by month |
+| Now and then | **Detections, Quality**: which detections failed on a machine, and which installed packages nothing can be compared with. A flaw in one of these packages is not found |
 | Every night | `scripts/get-version-data.sh` and `scripts/backup-console.sh --keep 14`, see below |
 | Every 14 days at the latest | `scripts/update-content.sh`. Signed content has an end date, and after it every page warns. `get-version-data.sh` does this as well |
 | Every month | Update the machine itself and Provaset (section 11). Copy a backup to another computer. Try a restore now and then |

@@ -12,6 +12,11 @@ This is version 2 of the console. Everything that stands under 0.4.0 below holds
 - **Logs:** what each scan did on each machine, and the page "Why does this machine not have it" with ten fixed answers. Five of them say that nobody knows.
 - **Attacks:** what public sources say about each flaw. Links to threat reports stand only where a report proves an attack through exactly this flaw. No page says "not exploited".
 - **Reports** that you put together yourself, as Word, slides and Markdown too, with a basket, and a short report about one flaw.
+- **Which service has to restart** after an update, when a scan saw it run, and what listens and runs on a machine with the findings of its packages.
+- **What a scan changed:** the machines that could not be read and had something exposed before, filters and an export of the machines of a scan, and for each detection the machines with another answer and how long it took.
+- **Evidence as a file** for a finding: what was read, the rule, the sources with their digests, the day and the content.
+- **For the audit** a choice of the quarter, with machines and findings month by month. All four figures of the management say what they were 30 days ago. The one about late findings begins with the first day after this update.
+- **Discovery** leaves addresses out from now on. **An import** reads the importance and the internet. **The account and the port** of a machine can be changed.
 - **Colours,** light and dark, for each person and for the organisation, and a screen for the wall.
 
 ### What changes for you after this update
@@ -33,6 +38,8 @@ This is version 2 of the console. Everything that stands under 0.4.0 below holds
 - `uncovered`, `old_code`, `read_less` and `content_files` of the answer on a start page say what was checked in part. 0 everywhere is what "clean" needs.
 - `clock` of the state and of a report says that the clock of the server does not fit what is stored. `later` of the activity counts the events that are still to come.
 - `subscription` in the answer of "why": only the customers of that subscription get the fix.
+- `attacks` and `restart` of an update, `attacks` of a task. `GET /api/v1/machines/{id}/services`, `/api/v1/detections/{id}/last-scan` and `/api/v1/findings/{id}/evidence` are new. The machines of a scan have filters, and `used_in_attacks` and `exposed_before` are missing where nobody has measured them.
+- `closed_before` ends a period of closed findings, `in_task` asks for findings in an open task, `scan` for the logs of one scan.
 - A change through the API carries no digests, so the last one wins there.
 
 ## Engine 0.4.0, 26 December 2026

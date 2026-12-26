@@ -36,6 +36,7 @@ const pages = [
   { name: "logs-detection", design: "41/logs-detection.html", least: 55, path: "/logs?group=detection" },
   { name: "logs-cause", design: "41/logs-cause.html", least: 55, path: "/logs?group=cause" },
   { name: "logs-machine", path: "/logs?group=machine&days=7" },
+  { name: "logs-scan", path: "/logs?group=scan&days=7" },
   { name: "logs-flat", open: MANY, path: "/logs?group=none&problems=true&days=7&kind=ssh" },
   { name: "logs-text", path: "/logs?q=sshd_config&days=30" },
   { name: "logs-empty", path: "/logs?q=nothing-has-this-name" },

@@ -197,6 +197,7 @@ const DISCOVERY = [
   { name: "discovery-result", design: "500/discovery-result.html", steps: row("/discovery", "10.20.1.0/24") },
   { name: "discovery-empty", design: "500/discovery-nothing.html", steps: row("/discovery", "10.20.2.0/24") },
   { name: "discovery-stopped", steps: row("/discovery", "Stopped") },
+  { name: "discovery-left-out", steps: async (tab, base) => { await row("/discovery", "10.20.1.0/24")(tab, base); await submit(tab, '.bulk button[formaction$="/leave-out"]'); } },
   { name: "discovery-add", design: "500/discovery-add.html", steps: async (tab, base) => { await row("/discovery", "10.20.1.0/24")(tab, base); await submit(tab, '.bulk button[value="add"]'); } },
 ];
 
@@ -221,6 +222,8 @@ const SCANS = [
   { name: "scan-checked", steps: async (tab, base) => { await row("/scans", "24 Dec, 05:00")(tab, base); await tab.goto(tab.url().split("?")[0] + "?show=checked"); } },
   { name: "scan-not-checked", steps: async (tab, base) => { await row("/scans", "24 Dec, 05:00")(tab, base); await tab.goto(tab.url().split("?")[0] + "?show=failed"); } },
   { name: "scan-in-part", steps: async (tab, base) => { await row("/scans", "24 Dec, 05:00")(tab, base); await tab.goto(tab.url().split("?")[0] + "?show=part"); } },
+  { name: "scan-machines-before", open: MANY, steps: async (tab, base) => { await row("/scans?state=completed_with_errors", "25 Dec, 05:00")(tab, base); await tab.goto(tab.url().split("?")[0] + "?show=failed&was_exposed=true"); } },
+  { name: "scan-machines-filtered", open: MANY, steps: async (tab, base) => { await row("/scans?state=completed_with_errors", "25 Dec, 05:00")(tab, base); await tab.goto(tab.url().split("?")[0] + "?show=checked&owner=Web&q=web"); } },
   { name: "scan-hostile", open: HOSTILE, steps: row("/scans", "25 Dec, 05:00") },
 ];
 

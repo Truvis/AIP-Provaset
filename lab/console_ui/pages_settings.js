@@ -49,6 +49,7 @@ const DETECTIONS = [
   { name: "detections-quality", design: "500/quality.html", least: 55, open: "size=500&as=j.hale", path: "/detections/quality" },
   { name: "detections-quality-few", open: "size=3&as=j.hale", path: "/detections/quality" },
   { name: "detections-quality-none", open: "size=none&as=j.hale", path: "/detections/quality" },
+  { name: "detections-quality-gaps", open: "size=41&as=j.hale&gaps=1", path: "/detections/quality" },
   { name: "detection-runs", design: "500/detection-cve-2024-6387-runs.html", least: 65, open: "size=500&as=j.hale", path: "/detections/CVE-2024-6387/runs" },
   { name: "detection-runs-unknown", open: "size=500&as=j.hale", path: "/detections/CVE-2025-26465/runs" },
   { name: "detection-runs-version", open: "size=500&as=j.hale", path: "/detections/CVE-2026-115506/runs" },

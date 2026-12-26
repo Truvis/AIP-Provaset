@@ -2225,10 +2225,31 @@ A task is one update (or one setting for one flaw) on chosen machines. `Task` ha
 - `StartPage.State.Clock` is `core.ClockDoubt`: the clock of the server does not fit what is stored. The template `clock-doubt` says it above every page, the wall screen in its head and a report on its first page. A stored time that is still to come proves nothing: ask `core.InFuture` before a page says how old something is.
 - `core.Word(view, term)` has the words of a view: "Reported as used in attacks" for managers, "Known exploited" for engineers.
 - `Figure.Known` is false when there is nothing to compare with. Leave the comparison out then, and do not write "no change".
+- `FiguresBlock.UsedThen` and `LateThen` compare machines with a flaw that attackers use, and exposed findings that are late. The first one comes from the history. The second one cannot: a date can move, and nobody can find out later what it was. `core.StartWriter.MeasureLate` writes the number down every hour, the last one of a day counts, and `BeforeDay` is the first measured day of the last 30. It is unknown before that.
+- `StartQuery.Period` is a quarter such as `2026-Q3` for the view `audit`. Then the coverage, the dates that were kept, the closed findings and the changes are those of the quarter. `CoverageMonth.Exposed` is nil for a month before the first scan. `Since` in it says that the first scan was in this month, and `Start` is then the number of that evening.
+- `TasksBlock.NoTask` and `TeamTasks.NoTask` count exposed findings in no open task, a team as its own page counts. `NoTaskNoTeam` belong to no team.
 - `TrendBlock.Apart` is true with a filter by owner: the trend counts by the owner of the machine, the numbers beside it by the owner of the finding. Say it below the chart.
 - Filters: a tag, an owner or a team, one of them, for the whole page. `StartPage.Teams` are the own teams, for the choice above "My work".
 - The block `ask` has no data: it is the box of "Are we affected by ...?", which another team builds.
 - `StartPage.State` is the header of every page, so no second call is needed.
+
+### 12.6a What scans measured beside their findings
+
+`core/measured.go` and `core/running.go`, migration `0006_measured.sql`. **Nothing of it is a guess, and an old row says "not measured".** `0006_measured.sql` changed on its branch after its first commit: a database that the branch has made in between has to be made again.
+
+| What | From | What to know |
+| --- | --- | --- |
+| `Machines.Services` | The listening ports and the programs that the detections asked for, at the last good scan | `MachineServices.Measured` is false for a scan of an older version. `PortsState` says whether the ports were read. A program has the package that brought it, or `Why` with one of `core.ProgramWhys`. The findings beside it are those of the package now |
+| `FixGroup.Restart`, `TaskDetail.Restart` | `core.RestartOf` | `machine` for a kernel, `service` with the programs that were seen, `not_known` for everything else. Never "nothing" |
+| `FixGroup.Attacks`, `Task.Attacks` | The most urgent of the four answers of what is open | `Attack.Weight` orders them |
+| `Scans.Machines`, `CountMachines` | `core.TargetFilter` with `ParseTargetFilter` and `EncodeTargetFilter` | `ScanTarget.Used` and `Was` are nil when nobody measured them. Owner and tag are those of today |
+| `Scans.OfDetection` | The last good scan of each machine beside the one before | `Took` is in microseconds. A machine that was not checked is not in it |
+| `Scans.FailedDetections`, `Machines.WithoutData` | The numbers of the page about quality | `PackageGaps.NotAsked` are machines that the list is not about |
+| `ConsoleAbout.Data` | `core.MeasureData`, every six hours by the keeper | It reads the whole database, so no page does |
+
+The scanner gives the times and the extra facts through `scan.Options.OnTimes` and `Options.Also`. Both are empty for `provaset scan`, and no report has them.
+
+`GET /findings/{id}/evidence` and the same in the API write one text (`web/finding_evidence.go`). It asks the services as the page does, so it cannot hold more than the role may read, and its last part names what was left out.
 
 ### 12.7 Activity
 
@@ -2436,7 +2457,7 @@ On the basket page the button "Make a report" is a link to `/reports/builder?bas
 
 | Page | Service | What to know |
 | --- | --- | --- |
-| `/logs?group=` | `Logs.List`, `Logs.Groups` | `LogPage` has the numbers for the filters at the side, each one counted without the filter of its own field. `Searched` is how many logs were opened for a text. When there is a `Next`, say that the search goes on. `LogFilter` and its address are `ParseLogFilter` and `EncodeLogFilter` |
+| `/logs?group=` | `Logs.List`, `Logs.Groups` | `LogPage` has the numbers for the filters at the side, each one counted without the filter of its own field. `Searched` is how many logs were opened for a text. When there is a `Next`, say that the search goes on. `LogFilter` and its address are `ParseLogFilter` and `EncodeLogFilter`. `LogsByScan` has one group for each scan with its name (`core.NameOfScan`), and `LogGroup.Scans` names the scans of a group by kind. `Logs.Runs` is the list for a file |
 | `/scans/{id}/machines/{n}/log` | `Logs.Of` with `web.LogQueryOf` | `MachineLog.Answer` is the first line. `Lines` are the steps and what went wrong. `?lines=all` is every line |
 | `/logs/{id}` | `Logs.Get` | A search or an update of the content. They have no machine, no facts and no bundle |
 | `.../facts` | `Logs.Facts` | One group at a time |

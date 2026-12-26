@@ -66,6 +66,7 @@ What two branches had both decided, and what counts now. A branch that comes lat
 | M24 | Numbers of the engine | Version 1 is engine 0.4.0, version 2 is 0.5.0. The number decides in one place, `min_engine` of the index: 1.3 needs 0.5.0, a rows file of version 1.2 needs 0.4.0. The report of a scan stays at version 1.2 | Version 1 had to change what an engine reads after version 2 had begun. With one number for both, a scanner of version 1 would have taken an index that it cannot read |
 | M25 | Two people on one page | `Form.Stored` and `Form.Rebase` of version 1, for each form that changes something others see. What has no fields of its own (a template, a planned report, the builder) asks as a whole | Version 1 lost changes without a word |
 | M26 | A clock that ran ahead | `core.InFuture`, `core.MayDelete` and `core.ClockDoubt` of version 1. The console remembers a clock that ran ahead for the three days in which nothing is deleted, and a machine whose last scan is still to come shows it until its next scan. In version 1 the next line of the audit log hid it, and that is the sign-in of the first person who comes to look | A stored time that is still to come proves nothing |
+| M27 | Migration 0006 | What a scan saw and measured beside its findings (`machines.services_json`, `machine_programs`, four columns of `scan_targets`, `detection_times`), how many findings were late on a day (`late_days`, `late_machines`), and the addresses that no search tries (`discovery_left_out`). The next free number is 0007 | `design/PAGES.md` section 16. A row of before is "not measured" |
 
 ## Version 1 in these pages
 
@@ -90,7 +91,7 @@ Where each change that a user of version 1 sees (`docs/CHANGELOG.md`, 0.4.0) sta
 
 ### What the branch `platforms` changes when it comes
 
-1. **Migration.** `0002_devices.sql` becomes `0006_devices.sql`, or the next number that is free then. Nothing of it goes into 0001.
+1. **Migration.** `0002_devices.sql` becomes `0007_devices.sql`, or the next number that is free then. Nothing of it goes into 0001.
 2. **Index and engine.** 1.3 and 0.5.0 are the numbers of version 2. As long as version 2 is not released, what `platforms` adds to the index joins them. After the release it needs 1.4 and 0.6.0. Files with rows for Windows, devices and libraries (`docs/PLATFORMS.md` 2.4) are version 1.3 of the *rows file*, which has numbers of its own: 1.1 and 1.2 are those of version 1. `platforms` had taken 1.2, which now means a file with fixes for subscribers.
 3. **`min_engine` in `pipeline/provaforge/release.py`.** it knows four generations: what 0.2.0 reads, 0.3.0, 0.4.0 for a rows file of version 1.2, and 0.5.0. A detection that asks for `winupdate`, `winreg`, `winsvc`, `winrole`, `secureboot` or `advisories`, and a rows file of version 1.3, needs `MIN_ENGINE_13`, or a scanner of version 1 takes the index, cannot read the check and leaves it out. The same holds for the value `windows` of an ecosystem.
 4. **Report.** The new groups of facts, the transport `facts` and the ecosystem `windows` belong to version 1.2 of the report.
