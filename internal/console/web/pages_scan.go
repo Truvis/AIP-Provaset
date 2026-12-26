@@ -1507,7 +1507,7 @@ func (s *Server) accessRun(w http.ResponseWriter, r *Request, x core.Scan) error
 				row.Now, row.Say = Mark{Text: "Less than before", Icon: "no-read", Kind: "attend"}, "Not readable: "+someNames(lost, 3)
 			case wrong:
 				again++
-				row.Now, row.Say = Mark{Text: "Read fully", Icon: "check"}, "The login works again"
+				row.Now, row.Say = Mark{Text: "Read fully", Icon: "check", Kind: "good"}, "The login works again"
 				if t.Before.Trouble == core.TroubleNone {
 					row.Say = "Everything can be read again"
 				} else if t.Before.Trouble == core.TroubleNotSetUp || t.Before.Trouble == core.TroubleNeverScanned || t.Before.Trouble == core.TroubleKeyWaits {
@@ -1518,10 +1518,10 @@ func (s *Server) accessRun(w http.ResponseWriter, r *Request, x core.Scan) error
 				}
 			default:
 				good++
-				row.Now, row.Say = Mark{Text: "Read fully", Icon: "check"}, "As before"
+				row.Now, row.Say = Mark{Text: "Read fully", Icon: "check", Kind: "good"}, "As before"
 			}
 			if n := len(t.Unknown); n > 0 && row.Now.Icon == "check" {
-				row.Now.Text = "Read, " + count(n, "value", "values") + " not"
+				row.Now.Text, row.Now.Kind = "Read, "+count(n, "value", "values")+" not", "" // not proven, so not green
 			}
 		case core.TargetFailed:
 			bad++
@@ -1572,19 +1572,19 @@ func (s *Server) accessRun(w http.ResponseWriter, r *Request, x core.Scan) error
 		page.Lead = "Nothing was scanned and no finding was changed."
 		switch {
 		case total == 0:
-			page.Title = "No machine was checked."
+			page.Title = "No machine was checked"
 		case bad == 0 && again == 0:
-			page.Title = plural(total, "The machine can be read, as before.", "All %s machines can be read, as before.")
+			page.Title = plural(total, "The machine can be read, as before", "All %s machines can be read, as before")
 		case bad == 0 && good == 0:
-			page.Title = plural(total, "The machine can be read again.", "All %s machines can be read again.")
+			page.Title = plural(total, "The machine can be read again", "All %s machines can be read again")
 		case bad == 0:
-			page.Title = "All " + num(total) + " machines can be read."
+			page.Title = "All " + num(total) + " machines can be read"
 		case again == 0 && good == 0:
-			page.Title = plural(total, "The machine still needs work.", "None of the %s machines can be read again.")
+			page.Title = plural(total, "The machine still needs work", "None of the %s machines can be read again")
 		case again == 0:
-			page.Title = num(good) + " of " + num(total) + " machines can be read."
+			page.Title = num(good) + " of " + num(total) + " machines can be read"
 		default:
-			page.Title = num(again) + " of " + num(total) + " machines can be read again."
+			page.Title = num(again) + " of " + num(total) + " machines can be read again"
 		}
 		if bad > 0 && total > 1 {
 			page.Lead = plural(bad, "1 still needs work. ", "%s still need work. ") + page.Lead
