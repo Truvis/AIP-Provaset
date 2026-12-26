@@ -260,6 +260,14 @@ func TestUpgradedMachinesInSingleDetections(t *testing.T) {
 	const newer, fixed = "a newer kernel is installed and waits for a restart", "a kernel with the fix is installed and waits for a restart: "
 	centos, red := model.KernelImage{Package: "kernel-core", Version: "4.18.0-348.7.1.el8_5", Vendor: "CentOS"}, model.KernelImage{Package: "kernel-core", Version: "4.18.0-553.40.1.el8_10", Vendor: "Red Hat, Inc."}
 	stream := model.KernelImage{Package: "kernel-core", Version: "4.18.0-553.50.1.el8", Vendor: "CentOS"}
+	rt := func(v, source string) model.KernelImage {
+		return model.KernelImage{Package: "kernel-rt-core", Version: v, Source: source, Vendor: red.Vendor}
+	}
+	rt2, rt4 := rt("5.14.0-284.30.1.rt14.315.el9_2", "kernel-rt"), rt("5.14.0-427.13.1.el9_4", "kernel")
+	of := func(source, fixed string, status model.RowStatus) model.Row {
+		return row("rhel-9-"+source, model.EcosystemRPM, "rhel", "9", source, model.PackageSource, "", fixed, status)
+	}
+	realtime := []model.Row{of("kernel", "0:5.14.0-427.26.1.el9_4", model.StatusFixed), of("kernel-rt", "", model.StatusNotAffected)}
 	kernel8 := []model.Row{row("rhel-8", model.EcosystemRPM, "rhel", "8", "kernel", model.PackageSource, "", "0:4.18.0-513.24.1.el8_9", model.StatusFixed)}
 	for _, c := range []struct {
 		name, distro, release string
@@ -280,6 +288,8 @@ func TestUpgradedMachinesInSingleDetections(t *testing.T) {
 		{"libxslt of RHEL 8.8 on 8.10", "rhel", "8.10", []model.Row{xslt("8.8", "0:1.1.32-8.el8_8.1"), xslt("8", "0:1.1.32-6.4.el8_10")}, map[string]model.PkgFact{"libxslt": {Version: "1.1.32-8.el8_8", Source: "libxslt", Manager: model.ManagerRPM, Vendor: "Red Hat, Inc."}}, nil,
 			model.VerdictExposed, "0:1.1.32-8.el8_8.1", "was built for Red Hat Enterprise Linux 8.8"},
 		{"the kernel of Red Hat runs, and the list of packages has the one of CentOS", "rhel", "8.10", kernel8, core(centos.Version, centos.Vendor), runs("kernel-core", red.Version, false, centos, red), model.VerdictNotAffected, "0:4.18.0-513.24.1.el8_9", ""},
+		{"the realtime kernel of 9.4 runs, and the list of packages has the one of 9.2, which had another source", "rhel", "9.4", realtime, map[string]model.PkgFact{"kernel-rt-core": {Version: rt2.Version, Source: "kernel-rt", Manager: model.ManagerRPM, Vendor: red.Vendor}},
+			runs("kernel-rt-core", rt4.Version, false, rt2, rt4), model.VerdictExposed, "0:5.14.0-427.26.1.el9_4", ""},
 		{"the kernel of CentOS runs, and the list has the one of Red Hat", "rhel", "8.10", kernel8, core(red.Version, red.Vendor), runs("kernel-core", stream.Version, false, stream, red), model.VerdictVersionUnknown, "", "was built by CentOS"},
 	} {
 		f := target(c.distro, c.release, c.pkgs)

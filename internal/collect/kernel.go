@@ -236,7 +236,7 @@ var rpmImageRE = regexp.MustCompile(`^kernel(?:[0-9]+\.[0-9]+)?(?:-(uek|rt|64k|d
 // such as "+rt" for a variant that is built from the same source.
 func rpmKernel(release string, out []byte) (*kernelID, error) {
 	base, variant, _ := strings.Cut(release, "+")
-	type image struct{ name, kind, version, vendor string }
+	type image struct{ name, kind, version, source, vendor string }
 	var images []image
 	var match *image
 	better := func(a, b *image) bool { // a is the better match
@@ -257,7 +257,10 @@ func rpmKernel(release string, out []byte) (*kernelID, error) {
 		if m == nil {
 			continue
 		}
-		img := image{name: f[0], kind: strings.ReplaceAll(m[1], "-", "+"), version: f[2] + "-" + f[3], vendor: cmp.Or(vendorText(f[7]), model.NoVendor)}
+		img := image{name: f[0], kind: strings.ReplaceAll(m[1], "-", "+"), version: f[2] + "-" + f[3], source: f[0], vendor: cmp.Or(vendorText(f[7]), model.NoVendor)}
+		if source, _, ok := splitSourceRPM(f[5]); ok {
+			img.source = source
+		}
 		images = append(images, img)
 		if img.version+"."+f[4] == base && (variant == "" || img.kind == variant) && (match == nil || better(&img, match)) {
 			match = &img
@@ -269,7 +272,7 @@ func rpmKernel(release string, out []byte) (*kernelID, error) {
 	id := &kernelID{name: match.name, version: match.version}
 	for _, img := range images {
 		if validPkgToken(img.version) {
-			id.installed = append(id.installed, model.KernelImage{Package: img.name, Version: img.version, Vendor: img.vendor})
+			id.installed = append(id.installed, model.KernelImage{Package: img.name, Version: img.version, Source: img.source, Vendor: img.vendor})
 		}
 		if img.name == match.name {
 			older, _ := lowerVersion(model.ManagerRPM, match.version, img.version)

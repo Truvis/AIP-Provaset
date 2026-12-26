@@ -245,6 +245,29 @@ func TestKernelOfAnOlderMinorRelease(t *testing.T) {
 	c.check(t, d)
 }
 
+// The realtime kernel of RHEL 9 had a source of its own until 9.2. Since then it is
+// built from kernel, and kernel-rt-core of both can be on one machine.
+func TestRealtimeKernelsOfTwoSources(t *testing.T) {
+	d := data(nil,
+		parseRows(t, "rhel", "9", `{"package":"kernel","fixed":{"0:5.14.0-427.26.1.el9_4":["2024-26858"]},"unfixed":["2099-0001"],"not_affected":["2099-0002"]}`, `{"package":"kernel-rt","fixed":{"0:5.14.0-284.11.1.rt14.296.el9_2":["2099-0002"]},"not_affected":["2024-26858"]}`))
+	image := func(v, source string) model.KernelImage {
+		return model.KernelImage{Package: "kernel-rt-core", Version: v, Source: source, Vendor: redHat}
+	}
+	old, first, fixed := image("5.14.0-284.30.1.rt14.315.el9_2", "kernel-rt"), image("5.14.0-427.13.1.el9_4", "kernel"), image("5.14.0-427.26.1.el9_4", "kernel")
+	lowest := map[string]model.PkgFact{"kernel-rt-core": by(redHat, pkg(old.Version, "kernel-rt", ""))}
+	for _, c := range []hostCase{
+		{name: "the new one runs beside the old one", kernel: runs("kernel-rt-core", first.Version, false, old, first), affected: "2024-26858 2099-0001", clean: "2099-0002"},
+		{name: "the same with the fix", kernel: runs("kernel-rt-core", fixed.Version, false, old, fixed), affected: "2099-0001", clean: "2024-26858 2099-0002"},
+		{name: "the old one runs", kernel: runs("kernel-rt-core", old.Version, true, old, fixed), clean: "2024-26858 2099-0002"},
+	} {
+		c.distro, c.release, c.pkgs = "rhel", "9.4", lowest
+		c.check(t, d)
+	}
+	before := image("5.14.0-284.8.1.rt14.293.el9_2", "kernel-rt")
+	(hostCase{name: "what a restart ends", distro: "rhel", release: "9.4", pkgs: map[string]model.PkgFact{"kernel-rt-core": by(redHat, pkg(before.Version, "kernel-rt", ""))}, kernel: runs("kernel-rt-core", before.Version, true, before, first),
+		affected: "2099-0002", clean: "2024-26858", notes: map[string]string{"2099-0002": fixWaits + first.Version}}).check(t, d)
+}
+
 // What an older release of Alpine left on a machine.
 func TestWhatAlpineLeavesBehind(t *testing.T) {
 	d := data(nil,

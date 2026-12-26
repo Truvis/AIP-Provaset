@@ -66,7 +66,10 @@ type KernelFact struct {
 type KernelImage struct {
 	Package string `json:"package"`
 	Version string `json:"version"`
-	Vendor  string `json:"vendor,omitempty"` // as PkgFact has it
+	// Source and Vendor are as PkgFact has them. Two builds under one name can have
+	// two sources: until 9.2 the realtime kernel of Red Hat had one of its own.
+	Source string `json:"source,omitempty"`
+	Vendor string `json:"vendor,omitempty"`
 }
 
 // KmodFact is the state of one kernel module. A nil field is unknown.

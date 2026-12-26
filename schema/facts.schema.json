@@ -498,6 +498,7 @@
             "properties": {
               "package": {"type": "string", "minLength": 1, "maxLength": 256},
               "version": {"type": "string", "minLength": 1, "maxLength": 256},
+              "source": {"description": "The package that it was built from.", "type": "string", "minLength": 1, "maxLength": 256},
               "vendor": {"type": "string", "minLength": 1, "maxLength": 256}
             }
           }

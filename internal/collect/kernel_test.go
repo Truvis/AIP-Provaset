@@ -149,16 +149,18 @@ func TestKernelPackageOnRPM(t *testing.T) {
 		tr.overlay["/proc/cmdline"] = "quiet\n"
 		checkKernel(t, c.name, collectOK(t, tr, kernelReq), c.release, c.pkg, c.version, c.newer)
 	}
-	// Every kernel, with who built it. The package list has one of them.
+	// Every kernel, with its source and who built it. The package list has one of them.
 	tr := liveFixture(t, "rocky9", map[string]fakeCmd{
 		strings.Join(rpmQueryArgv, " "):                {stdout: row("bash", "5.1.8", "9.el9")},
-		"rpm -qa --qf " + rpmVendorFormat + " kernel*": {stdout: el9 + by("CentOS", "kernel-core", "5.14.0", "763.el9") + by("(none)", "kernel-core", "6.1.0", "1")},
+		"rpm -qa --qf " + rpmVendorFormat + " kernel*": {stdout: el9 + by("CentOS", "kernel-core", "5.14.0", "763.el9") + by("(none)", "kernel-core", "6.1.0", "1") +
+			strings.Replace(row("kernel-rt-core", "5.14.0", "284.30.1.rt14.315.el9_2"), "\tkernel-5", "\tkernel-rt-5", 1)},
 	})
 	tr.overlay["/proc/sys/kernel/osrelease"], tr.overlay["/proc/cmdline"] = "5.14.0-763.el9.x86_64\n", "quiet\n"
 	tr.overlay["/sys/kernel/livepatch/kpatch_763/enabled"] = "1\n"
 	k := collectOK(t, tr, kernelReq).Kernel
-	want := []model.KernelImage{{Package: "kernel-core", Version: "5.14.0-741.38.1.el9_9", Vendor: "Red Hat, Inc."}, {Package: "kernel", Version: "5.14.0-741.38.1.el9_9", Vendor: "Red Hat, Inc."},
-		{Package: "kernel-core", Version: "5.14.0-763.el9", Vendor: "CentOS"}, {Package: "kernel-core", Version: "6.1.0-1", Vendor: model.NoVendor}}
+	want := []model.KernelImage{{Package: "kernel-core", Version: "5.14.0-741.38.1.el9_9", Source: "kernel", Vendor: "Red Hat, Inc."}, {Package: "kernel", Version: "5.14.0-741.38.1.el9_9", Source: "kernel", Vendor: "Red Hat, Inc."},
+		{Package: "kernel-core", Version: "5.14.0-763.el9", Source: "kernel", Vendor: "CentOS"}, {Package: "kernel-core", Version: "6.1.0-1", Source: "kernel", Vendor: model.NoVendor},
+		{Package: "kernel-rt-core", Version: "5.14.0-284.30.1.rt14.315.el9_2", Source: "kernel-rt", Vendor: "Red Hat, Inc."}}
 	if k == nil || !slices.Equal(k.Installed, want) || !slices.Equal(k.LivePatches, []string{"kpatch_763"}) {
 		t.Errorf("kernel %+v", k)
 	}

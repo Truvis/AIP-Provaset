@@ -30,7 +30,8 @@ type Build struct {
 //     is built from linux. See builtFrom.
 //   - rpm keeps several kernels under one name, and the package list has the lowest
 //     of them. A machine that was moved from CentOS to Red Hat has kernels of
-//     both.
+//     both, and one that came from RHEL 9.2 has kernel-rt-core of kernel-rt and of
+//     kernel.
 func Running(facts *model.Facts) (b Build, ok bool) {
 	c := Which(facts)
 	if c.State != Known && c.State != KnownPackage {
@@ -49,6 +50,9 @@ func Running(facts *model.Facts) (b Build, ok bool) {
 	for _, i := range facts.Kernel.Installed {
 		if i.Package == c.Package && i.Version == c.Version {
 			b.Fact.Vendor = i.Vendor
+			if i.Source != "" {
+				b.Source, b.Fact.Source = i.Source, i.Source
+			}
 			break
 		}
 	}
@@ -150,6 +154,9 @@ func AfterRestart(facts *model.Facts) (*model.Facts, *model.KernelImage) {
 	fact := facts.Pkg[next.Package]
 	if fact.Manager == model.ManagerRPM {
 		fact.Version, fact.SourceVersion, fact.Vendor = next.Version, "", next.Vendor
+		if next.Source != "" {
+			fact.Source = next.Source
+		}
 	}
 	after := &model.Facts{OS: facts.OS, Pkg: map[string]model.PkgFact{next.Package: fact},
 		Kernel: &model.KernelFact{Release: next.Version, Package: next.Package, PackageVersion: next.Version, NewerInstalled: model.Bool(false)}}
