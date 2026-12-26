@@ -116,10 +116,10 @@ const steps = {
     await p.go("/findings"); await p.view("findings-first");
     await p.go("/fixes"); await p.view("fixes-first");
     await p.go(`/findings?detection=${CVE}&group=none`);
-    await p.click("main tbody tr:has-text('web-01') a.main");
+    await p.click("main tbody tr:has-text('web-01') th.n a");
     state.finding = last(p.tab.url());
     const text = await p.text();
-    ok(/^Exposed/m.test(text) && text.includes("What was checked"), "the finding is exposed and says why", text.slice(0, 900));
+    ok(/^Exposed/m.test(text) && text.includes("How this verdict was reached"), "the finding is exposed and says why", text.slice(0, 900));
     ok(text.includes("1:9.2p1-2+deb12u2") && text.includes("1:9.2p1-2+deb12u3"), "it names the installed version and the one with the fix");
     ok(/LoginGraceTime/i.test(text), "it names the setting that was read");
     await p.shot("finding-exposed", { full: true });

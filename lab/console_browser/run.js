@@ -20,7 +20,11 @@ const fs = require("fs"), os = require("os"), path = require("path");
 const { Lab } = require("./lab.js");
 const { Web } = require("./web.js");
 const { playwright } = require("../console_ui/browser.js");
-const steps = Object.assign({}, ...["begin", "machine", "life", "many", "work", "reports", "settings", "ways"].map((f) => fs.existsSync(path.join(__dirname, `steps_${f}.js`)) ? require(`./steps_${f}.js`) : {}));
+// The steps in their order. The task is made before its update is installed.
+const order = ["start", "code", "people", "messages", "machine", "exposed", "task"];
+const all = Object.assign({}, ...["begin", "machine", "desk", "life", "many", "work", "reports", "settings", "ways"].map((f) => require(`./steps_${f}.js`)));
+if (process.env.PROVASET_LAB_TRY) Object.assign(all, require(process.env.PROVASET_LAB_TRY));
+const steps = Object.fromEntries([...order, ...Object.keys(all).filter((name) => !order.includes(name))].map((name) => [name, all[name]]));
 
 function options(args) {
   const o = { image: "provaset:dev", work: path.join(os.tmpdir(), "provaset-cbr"), python: process.env.PYTHON || "python3", bundles: "", shots: "", later: "CVE-2022-41741", steps: [] };

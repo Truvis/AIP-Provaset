@@ -211,6 +211,12 @@ const steps = {
     fs.writeFileSync(lab.file("test-mail.txt"), lab.mails.at(-1).text);
     await p.view("mail");
     await p.go("/settings/notifications"); await p.view("notifications");
+    // What concerns the team goes to the chat.
+    await p.go("/settings/teams");
+    await p.follow("Web team");
+    await p.tab.locator("main #tdest").selectOption({ label: "Operations chat" });
+    await p.press("Save the team");
+    ok(/Operations chat/.test(await p.text()), "the team has an address", (await p.text()).slice(0, 400));
   },
 };
 
