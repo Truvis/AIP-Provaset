@@ -10,7 +10,13 @@ type Client struct {
 	// Address is the client address after the proxy rules were applied.
 	Address   string
 	UserAgent string
+	// Browser is what SignIn.Browser said at an earlier login in this browser.
+	// It comes from outside and can say anything.
+	Browser string
 }
+
+// BrowserLife is how long a browser is known after a login in it.
+const BrowserLife = 180 * 24 * time.Hour
 
 // SignIn is a session that was just made or replaced. The web layer sets the
 // cookie from it. Value exists only here: the store has its hash.
@@ -18,6 +24,10 @@ type SignIn struct {
 	Value     string
 	ExpiresAt time.Time
 	Principal Principal
+	// Browser marks the browser as one in which this user has signed in, so that
+	// nobody can lock him out of it with failed logins. It opens nothing. "" while
+	// a one-time code is outstanding.
+	Browser string
 }
 
 // SetupRequest is the form of the first start.

@@ -801,7 +801,7 @@ func (s *Server) machineDone(w http.ResponseWriter, r *Request, m core.Machine) 
 	if err != nil {
 		return err
 	}
-	page.Open = open[m.ID].Findings
+	page.Open = openIn(open[m.ID])
 	if err := s.machineAnswer(ctx, r, page.machinePage, open[m.ID], false); err != nil {
 		return err
 	}

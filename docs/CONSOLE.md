@@ -96,7 +96,7 @@ Each has a test that fails when the control is removed.
 
 **One-time codes.** TOTP (RFC 6238, SHA-1, 6 digits, 30 seconds, one step of drift). A code is accepted once: the last used step is stored, as section 5.2 of the RFC requires. Ten recovery codes, hashed, single use. Optional per user. `require_totp: true` forces it for `admin` and `operator`.
 
-**Throttling.** Failed logins and failed codes slow down per account and per address with growing delays. No permanent lockout, so an attacker cannot lock an admin out: the delay that attempts from other addresses have caused does not hold for an address from which the user has signed in before.
+**Throttling.** Failed logins and failed codes slow down per account and per address with growing delays. No permanent lockout, so an attacker cannot lock an admin out. The delays of the account and of the address do not hold for an address from which the user has signed in before. A browser in which he has signed in keeps a mark for 180 days (cookie `__Host-browser`: a random number, a time and a keyed hash with the user) and waits for its own failures alone, also when the attacker has the same address, as behind an SSH tunnel. The mark opens nothing: a login with it takes the password and counts with the same delays. The same holds for a new proof of identity in a session. What is left: while somebody fails on an account at one address, the first login of its user in a new browser at that very address waits like the attacker.
 
 **Sessions.** 256 random bits, only the hash is stored. Cookie `__Host-session`: Secure, HttpOnly, SameSite=Strict, Path=/. Idle limit 30 minutes, absolute limit 8 hours, both configurable and both enforced on the server. A new id after login and after a role or password change. A password change, a disabled user and "sign out everywhere" end every session at once. Live progress requests do not extend the idle time, and neither does the page of the stop: noting it would wait for the database.
 
@@ -127,7 +127,7 @@ The last enabled admin cannot be disabled, deleted or lose the role.
 
 **Limits.** Request bodies 1 MiB (CSV import 5 MiB), header and read timeouts, page sizes at most 200, at most 10,000 machines per import.
 
-**Audit.** Every login, failed login, change, approval, export, scan start and denied request. Never a secret, and the value a user typed for a failed user name is not stored, only its hash.
+**Audit.** Every login, failed login, change, approval, export, scan start and denied request, and the first start with a restored backup, which brings back users and tokens that were taken away after it. Never a secret, and the value a user typed for a failed user name is not stored, only its hash.
 
 ## 6. Access to machines
 
@@ -204,7 +204,7 @@ Web and SSH access to the same host are two machines. The console says so and do
 
 `/setup`, `/login`, `/` (dashboard), `/search`, `/fixes`, `/fixes/{key}`, `/findings`, `/findings/closed`, `/findings/save-filter`, `/findings/{id}`, `/exceptions`, `/exceptions/{id}`, `/machines`, `/access`, `/machines/new`, `/machines/import`, `/machines/{id}`, `/scans`, `/scans/{id}`, `/schedules`, `/discovery`, `/reports`, `/reports/new`, `/reports/{id}`, `/reports/templates`, `/reports/brands`, `/reports/plans`, `/credentials`, `/credentials/{id}`, `/host-keys`, `/detections`, `/detections/{id}`, `/review`, `/review/{id}`, `/settings/users`, `/settings/tokens`, `/settings/content`, `/settings/due-dates`, `/settings/reports`, `/settings/notifications`, `/settings/audit`, `/account`.
 
-- **Dashboard** answers, in this order: what is exposed and needs work, which machines were not checked and why, how old the detection content is. Known exploited findings come first. Zero findings on machines that were never scanned successfully is not a green state, and neither is one with a machine that the version data does not cover.
+- **Dashboard** answers, in this order: what is exposed and needs work, which machines were not checked and why, how old the detection content is. Known exploited findings come first. Zero findings on machines that were never scanned successfully is not a green state, and neither is one with a machine that the version data does not cover. The numbers include the findings of paused machines, so the headline counts these machines too and says how many are paused.
 - Navigation has at most eight entries: Overview, Fixes, Findings, Machines, Scans, Reports, Detections, Settings. Exceptions belong to Findings, Access and Discovery to Machines, Schedules to Scans. Review appears only when section 10 is switched on. A search box in the header finds a machine, a CVE or a package.
 - **Fixes**: open findings grouped by the update that ends them: source package and the lowest version that fixes all of them on that distribution release, with the machines, the number of findings it closes, known exploited yes or no. Separate groups for "no fix available", "fix needs a subscription", "change a setting" and "this release gets no fixes any more". This is where the daily work starts.
 - **Access**: machines whose login failed or that are read less well than before, grouped by cause, with what is lost and how to repair it, and a repeat for many at once.

@@ -262,6 +262,43 @@ func TestBuildsOfTheRelease(t *testing.T) {
 	}
 }
 
+// TestHalfUpgradedMachine: Debian 13 on which a package of Debian 12 was kept. Its
+// own release says that it never had the flaw, or that it has the fix. Finding of
+// 26 December 2026, with the rows of that day.
+func TestHalfUpgradedMachine(t *testing.T) {
+	w := World{Distro: "debian"}
+	d12 := func(state State, bound string, versions ...string) Claim {
+		return fixed(latest("12", versions...), state, bound)
+	}
+	for _, c := range []struct {
+		name  string
+		build string
+		here  Claim
+		old   Claim
+		want  State
+		by    int
+	}{
+		{"coreutils, CVE-2024-0684", "9.1-1", fixed(latest("13", "9.7-3"), Affected, "9.5-1"), d12(Clean, "", "9.1-1"), Clean, 0},
+		{"no fix in Debian 13", "9.1-1", fixed(latest("13", "9.7-3"), Affected, ""), d12(Clean, "", "9.1-1"), Clean, 0},
+		{"the version before the updates of Debian 12", "10.42-1", fixed(latest("13", "10.46-1~deb13u3"), Affected, "10.46-1~deb13u1"), d12(Clean, "", "10.42-1+deb12u2"), Clean, 0},
+		{"with the fix of Debian 12", "10.42-1+deb12u2", fixed(latest("13", "10.46-1~deb13u3"), Affected, "10.46-1~deb13u2"), d12(Clean, "10.42-1+deb12u1", "10.42-1", "10.42-1+deb12u2"), Clean, 0},
+		{"without it", "10.42-1", fixed(latest("13", "10.46-1~deb13u3"), Affected, "10.46-1~deb13u2"), d12(Affected, "10.42-1+deb12u1", "10.42-1", "10.42-1+deb12u2"), Affected, -1},
+		{"a version that Debian 12 never had", "9.2-1", fixed(latest("13", "9.7-3"), Affected, "9.5-1"), d12(Clean, "", "9.1-1"), Affected, -1},
+		{"one that Debian 13 has too", "9.1-1", fixed(latest("13", "9.1-1"), Affected, ""), d12(Clean, "", "9.1-1"), Affected, -1},
+		{"nobody knows what Debian 13 has", "9.1-1", fixed(Release{Name: "13"}, Affected, "9.5-1"), d12(Clean, "", "9.1-1"), Affected, -1},
+		{"a build of somebody else", "9.1-1vendor1", fixed(latest("13", "9.7-3"), Affected, "9.5-1"), d12(Clean, "", "9.1-1"), Affected, -1},
+	} {
+		got := w.Judge(deb("coreutils", c.build), "13", c.here, []Claim{c.old})
+		if got.State != c.want || got.By != c.by {
+			t.Errorf("%s: %+v", c.name, got)
+		}
+	}
+	// The other way round it says nothing: Debian 12 with a package of Debian 13.
+	if got := w.Judge(deb("coreutils", "9.7-3"), "12", d12(Affected, "9.8-1", "9.1-1"), []Claim{{Release: latest("11", "8.32-4"), State: Clean}}); got.State != Affected {
+		t.Errorf("a build that is newer: %+v", got)
+	}
+}
+
 // TestRowsAboutOtherPackages: "affected" stands for a build of another vendor
 // unless something speaks against it, and the answer says whose build it is.
 func TestRowsAboutOtherPackages(t *testing.T) {

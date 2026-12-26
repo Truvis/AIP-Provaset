@@ -258,3 +258,181 @@ func TestPackagesThatCannotBeRead(t *testing.T) {
 		back()
 	}
 }
+
+// TestNobodyHoldsASignInUp: the attack of the review of 26 December 2026, with
+// requests. Everybody is behind one address, as with an SSH tunnel.
+func TestNobodyHoldsASignInUp(t *testing.T) {
+	e := newEstate(t)
+	c := signedIn(t, e)
+	login := func(cookies map[string]string, name, password string) (*client, int) {
+		x := &client{t: t, r: e.r, cookies: cookies, tracker: c.tracker}
+		body := url.Values{"name": {name}, "pw": {password}}.Encode()
+		return x, x.send("POST", "/login", "application/x-www-form-urlencoded", strings.NewReader(body)).status
+	}
+	for i := range 21 {
+		if _, status := login(map[string]string{}, fmt.Sprint("ghost", i), "wrongwrongwrong"); status != 401 {
+			t.Fatalf("try %d: %d", i, status)
+		}
+	}
+	if _, status := login(map[string]string{}, "anna", firstPassword); status != 303 {
+		t.Errorf("the right password after 21 failures of others: %d", status)
+	}
+	// With the name of the admin too. His browser knows him.
+	for range 4 {
+		login(map[string]string{}, "anna", "wrongwrongwrong")
+	}
+	if _, status := login(map[string]string{}, "anna", firstPassword); status != 429 {
+		t.Errorf("a stranger with the name waits no more: %d", status)
+	}
+	mark := c.cookies["__Host-browser"]
+	if x, status := login(map[string]string{"__Host-browser": mark}, "anna", firstPassword); mark == "" || status != 303 || x.cookies["__Host-session"] == "" {
+		t.Errorf("the admin in his browser: %d, mark %q", status, mark)
+	}
+}
+
+// TestPausedMachinesAreCounted: "1 finding is exposed on 1 of 1 machine", and the
+// exposed one was another machine, which is paused.
+func TestPausedMachinesAreCounted(t *testing.T) {
+	e := newEstate(t)
+	c := signedIn(t, e)
+	old, _ := mounted(c, e, "debian12")
+	other, _ := mounted(c, e, "rocky9")
+	scanned(t, c, old, other)
+	scanned(t, c, old, other) // after the first scan the page is another one
+	c.page("/", "exposed on 1 of 2 machines.", "All 2 machines were checked.").hasNot("paused")
+	c.call("PATCH", "/api/v1/machines/"+old, map[string]any{"enabled": false}, 200)
+	c.page("/", "exposed on 1 of 2 machines.", "1 machine is paused and was not checked. Every other machine was checked.").hasNot("1 of 1 machine").hasNot("All 1 machines")
+	if r := reportText(t, e, core.ReportExecutive); !strings.Contains(r, "on 1 of 2 machines") {
+		t.Errorf("the report has other numbers: %s", r)
+	}
+	c.call("PATCH", "/api/v1/machines/"+other, map[string]any{"enabled": false}, 200)
+	c.page("/", "exposed on 1 of 2 machines.", "2 machines are paused and were not checked.").hasNot("Nothing is known yet").hasNot("Add the first machine").hasNot("Every other machine").hasNot("All 0 machines")
+	c.page("/access", "All 2 machines are paused").hasNot("No machine is in the list yet")
+}
+
+// TestARestoredBackupIsInTheAuditLog: a backup brings back users and tokens that
+// were taken away after it. Its log cannot know that, so the console says when it
+// was started with one.
+func TestARestoredBackupIsInTheAuditLog(t *testing.T) {
+	e := newEstate(t)
+	c := signedIn(t, e)
+	ctx, cfg := context.Background(), e.r.cfg
+	c.page("/settings/tokens").submit("/settings/tokens", url.Values{"name": {"leaver"}, "role": {"viewer"}, "ends": {"30"}}, 200, "")
+	copied := filepath.Join(t.TempDir(), "backup.db")
+	if err := Backup(ctx, cfg, copied); err != nil {
+		t.Fatal(err)
+	}
+	made := time.Now().UTC().Format("2006-01-02 15:04 UTC")
+	c.page("/settings/audit").hasNot("backup") // the console it was made from has nothing to say
+
+	restart := func() *client {
+		t.Helper()
+		e.r = runWithin(t, cfg, nil, patient)
+		again := &client{t: t, r: e.r, cookies: map[string]string{}, tracker: newTracker(t, e.r)}
+		again.page("/login").submit("/login", url.Values{"name": {"anna"}, "pw": {firstPassword}}, 303, "/")
+		return again
+	}
+	halt := func() {
+		t.Helper()
+		e.r.stop()
+		if err := errors.Join(e.r.wait(t), e.r.Close()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	halt()
+	raw, err := os.ReadFile(copied)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, more := range []string{"-wal", "-shm"} {
+		os.Remove(cfg.DatabaseFile() + more)
+	}
+	if err := os.WriteFile(cfg.DatabaseFile(), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c = restart()
+	c.page("/settings/audit", "Started with a restored backup", "Backup made: "+made)
+	if !strings.Contains(e.r.log.String(), "the console was started with a backup") {
+		t.Errorf("the log does not say it: %s", e.r.log)
+	}
+	// Once, and not at every start.
+	halt()
+	c = restart()
+	if n := strings.Count(c.page("/settings/audit").text, "Started with a restored backup"); n != 1 {
+		t.Errorf("the log says it %d times", n)
+	}
+}
+
+// TestNumbersAndDaysOnThePages: a page names the day of its own source, counts as
+// open what is open, says how many machines a scan has checked, and says which tool
+// a command needs. Findings 9 to 11 and 13 of the review of 26 December 2026.
+func TestNumbersAndDaysOnThePages(t *testing.T) {
+	e := newEstate(t)
+	c := signedIn(t, e)
+	id, _ := mounted(c, e, "debian12")
+	_, gone := mounted(c, e, "rocky9")
+	all := func() {
+		t.Helper()
+		scan := text(c.call("POST", "/api/v1/scans", map[string]any{"all": true}, 201), "id")
+		eventually(t, "the end of the scan", func() bool {
+			s := text(c.want("/api/v1/scans/"+scan), "state")
+			return s != "queued" && s != "running"
+		})
+	}
+	all()
+	c.page("/scans", "The last scan of all machines ran today", "It checked all 2 machines that there were.")
+
+	// The data for Debian was read three days after that for Red Hat.
+	feed, detection := "", ""
+	for _, x := range at(c.want("/api/v1/findings?machine="+id+"&state=open&limit=200"), "items").([]any) {
+		if text(x, "origin") == "feed" {
+			feed = text(x, "id")
+		} else {
+			detection = text(x, "id")
+		}
+	}
+	c.page("/findings/"+feed, "read 23 December 2026, 18:00 UTC").hasNot("read 20 December 2026")
+
+	open := int(at(c.want("/api/v1/findings/counts?machine="+id+"&state=open"), "total").(float64))
+	c.page("/machines/"+id, fmt.Sprint(" of ", open, " open findings")).hasNot("under an exception")
+	c.call("POST", "/api/v1/exceptions", map[string]any{"kind": "accepted_risk", "scope": "finding", "ids": []string{detection}, "reason": "Only the lab can reach it", "expires_at": time.Now().AddDate(0, 0, 30).Format(time.DateOnly)}, 201)
+	if n := int(at(c.want("/api/v1/findings/counts?machine="+id+"&state=open"), "total").(float64)); n != open-1 {
+		t.Fatalf("%d are open, %d were", n, open)
+	}
+	c.page("/machines/"+id, fmt.Sprint(" of ", open-1, " open findings"), "1 more is under an exception.")
+
+	if err := os.RemoveAll(gone); err != nil {
+		t.Fatal(err)
+	}
+	all()
+	c.page("/scans", "It checked 1 of 2.").hasNot("All machines were")
+
+	for _, x := range at(c.want("/api/v1/fixes"), "items").([]any) {
+		if text(x, "package") == "openssl" && text(x, "kind") == "update" {
+			c.page("/fixes/"+text(x, "key"), "sudo needrestart -r l lists them. A plain system does not have that tool: sudo apt-get install needrestart brings it.")
+		}
+	}
+}
+
+// TestAFormGoesOnAfterTheProof: a form that waited for the password again goes on
+// with it. The proof is younger than the request that carries it, by the time that
+// the hash takes, and was refused as one from the future.
+func TestAFormGoesOnAfterTheProof(t *testing.T) {
+	e := newEstate(t)
+	c := signedIn(t, e)
+	db, err := sql.Open("sqlite", "file:"+e.r.cfg.DatabaseFile()+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec("UPDATE sessions SET proof_at = proof_at - ?", (core.ProofMaxAge + time.Minute).Milliseconds()); err != nil {
+		t.Fatal(err)
+	}
+	asked := c.page("/settings/tokens").submit("/settings/tokens", url.Values{"name": {"ci"}, "role": {"viewer"}, "ends": {"30"}}, 403, "").has("Enter your password again", "Make the API token ci")
+	asked.submit("/reauth", url.Values{"pw": {"wrong"}}, 400, "").has("This is not your password")
+	time.Sleep(1100 * time.Millisecond) // the delay after a wrong one
+	made := asked.submit("/reauth", url.Values{"pw": {firstPassword}}, 200, "")
+	if !strings.Contains(string(made.body), "provaset_") {
+		t.Errorf("no token was made: %s", made.text)
+	}
+}

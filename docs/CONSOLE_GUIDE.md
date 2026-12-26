@@ -224,6 +224,8 @@ On a **new machine** run `scripts/install.sh` first, copy the backup and your co
 
 What is there before the restore is moved to `~/provaset-data/before-restore-...` and not deleted. When the console from the backup does not start, the script puts everything back. After a restore start a scan: the console does not know what happened since the backup. That holds for a stop as well: look whether everything is stopped, or not, as it was when the backup was made.
 
+**A restore brings back access that was taken away.** Users, passwords, roles and API tokens are those of the day of the backup. Somebody who was deleted since can sign in again, and a revoked token works again. After every restore look at **Settings, Users** and **Settings, API tokens** and take away again what was taken away since. The audit log of the backup ends with the backup too: the console writes "Started with a restored backup" and the time of the backup into it, and what happened in between is only in the log of the console before, in `~/provaset-data/before-restore-...`.
+
 ## 11. Update
 
 Get the new version, then:

@@ -16,12 +16,18 @@ func TestFollows(t *testing.T) {
 	line := New("debian", []Release{{Name: "sid", Bounds: bounds("2.6.1-1", "2.8.1-1", "3.0.2-1", "1:9.9.9-1", "unknown")}})
 	trixie := New("debian", []Release{latest("13", "5.40.1-6+deb13u2")})
 	own := New("debian", []Release{latest("13", "5.40.1-0+deb13u2")})
+	xz := New("debian", []Release{{Name: "12", Versions: []string{"5.4.1-1+deb12u1"}, Bounds: bounds("5.2.5-2.1", "5.4.1-1")}, latest("13", "5.8.1-1+deb13u1")})
 	for _, c := range []struct {
 		name       string
 		w          World
 		build, fix string
 		want       bool
 	}{
+		{name: "an upload by somebody else than the maintainer, before 5.4.1-1", w: xz, build: "5.4.1-0.2", fix: "5.2.5-2.1", want: true},
+		{name: "built again", w: xz, build: "5.4.1-0.2+b1", fix: "5.2.5-2.1", want: true},
+		{name: "a version that the line never had", w: xz, build: "5.3.1-0.2", fix: "5.2.5-2.1"},
+		{name: "a number that others use too", w: xz, build: "5.4.1-0", fix: "5.2.5-2.1"},
+		{name: "one with a word behind it", w: xz, build: "5.4.1-0.2vendor1", fix: "5.2.5-2.1"},
 		{name: "the highest series between the two counts", w: line, build: "3.1.9-1", fix: "2.8.4-2", want: true},
 		{name: "one of another epoch does not", w: line, build: "9.9.9-1", fix: "3.0.4-2"},
 		{name: "a version that Debian 13 took from the line and has updated", w: trixie, build: "5.40.1-6", fix: "5.38.2-4", want: true},

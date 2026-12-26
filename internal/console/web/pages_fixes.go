@@ -432,28 +432,31 @@ type fixMachine struct {
 // fixPage is the data of pages/fix.html.
 type fixPage struct {
 	core.FixGroup
-	Bar      Bar
-	Title    string
-	Lede     string
-	Version  Version
-	System   string
-	Update   bool
-	Command  *Command
-	After    string // what happens on the machine after the update
-	Restart  string // the command that lists what still has the old version
-	Flaws    []fixFlaw
-	FlawsSay string
-	MoreFrom string // the address of all flaws
-	Rows     []fixMachine
-	RowsSay  string
-	Pager    Pager
-	Bulk     *Bulk
-	List     string // the query of the findings that it closes
-	From     string
-	CSV      string
-	Report   string
-	Gone     *Empty
-	Operator bool
+	Bar     Bar
+	Title   string
+	Lede    string
+	Version Version
+	System  string
+	Update  bool
+	Command *Command
+	// CommandNote is what a person has to know about the command, or why there is
+	// none.
+	CommandNote string
+	After       string // what happens on the machine after the update
+	Restart     string // the command that lists what still has the old version
+	Flaws       []fixFlaw
+	FlawsSay    string
+	MoreFrom    string // the address of all flaws
+	Rows        []fixMachine
+	RowsSay     string
+	Pager       Pager
+	Bulk        *Bulk
+	List        string // the query of the findings that it closes
+	From        string
+	CSV         string
+	Report      string
+	Gone        *Empty
+	Operator    bool
 }
 
 func (*fixPage) Place() string { return "/fixes" }
@@ -659,14 +662,15 @@ func (s *Server) fixMachines(ctx context.Context, r *Request, here core.FindingF
 
 // command is what installs the update, and what happens after it.
 func (p *fixPage) command() {
-	if c := core.UpdateCommand(p.Ecosystem, p.Distro, p.Release, p.Installed); c != "" {
+	c, note := core.UpdateOf(p.Fix, p.Installed)
+	if p.CommandNote = note; c != "" {
 		x := newCommand(c)
 		p.Command = &x
 	}
 	switch {
 	case p.Package == "openssh":
 		p.After = "The ssh server restarts with the update. Open sessions stay."
-	case p.Package == "linux" || strings.HasPrefix(p.Package, "linux-") || strings.HasPrefix(p.Package, "kernel"):
+	case p.Kernel():
 		p.After = "The new kernel runs after a restart of the machine."
 	default:
 		if p.After = "Programs that are running keep the old version until they restart."; p.Ecosystem == model.EcosystemDeb {
