@@ -70,9 +70,9 @@ Each check here was written by code from the known form of its flaw. Then every 
 | CVE-2026-42945 (nginx) | `related-directives` | 30 | 28 | 2 | |
 | CVE-2026-9256 (nginx) | `rule-text` | 29 | 27 | 2 | |
 | CVE-2020-1472 (Samba) | `server-role` | 28 | 27 | 1 | |
-| CVE-2025-10230 (Samba AD) | `server-role` | 28 | 18 | 2 | 8: the run was stopped for the machine's sake |
+| CVE-2025-10230 (Samba AD) | `server-role` | 29 | 17 | 2 | 10: the run was stopped for the machine's sake |
 
-**218 states, no wrong "not exposed" or "not affected", no wrong alarm.** Three are the known limit that an account without root cannot see an old process. "Cannot exist" means that the program refuses the text, or that the form knows no such thing.
+**217 states, no wrong "not exposed" or "not affected", no wrong alarm.** Three are the known limit that an account without root cannot see an old process. "Cannot exist" means that the program refuses the text, or that the form knows no such thing.
 
-The states of the two forms of `file-setting` were built too, for the OpenSSH client and for cups-browsed. One gives a wrong alarm: `ssh` takes the first of two values, and the shape looks at all of them. What `scan` says without an unsafe value is always "unknown" there, as the shape wants.
+The states of the two forms of `file-setting` were built too, for the OpenSSH client and for cups-browsed. One gives a wrong alarm: `ssh` takes the first of two values, and the shape looks at all of them. Without an unsafe value the scanner always says "unknown" there, as the shape wants.
 

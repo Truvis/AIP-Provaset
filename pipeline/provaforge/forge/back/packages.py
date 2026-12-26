@@ -161,7 +161,7 @@ def machines(kit: Kit, state: str, rows: list[dict[str, Any]], carriers: list[st
             out.append((still(kit, kit.image), "The entry of the other package is written by hand." if hand else "", Case(
                 "state", state, "The packages with the program are removed" + (", another one of the source stays" if alone else ""), make, look, f"! test -e {kit.binary}", holds=left, truth="absent",
                 truth_by="The package manager and the missing program file.")))
-    else:
+    elif kit.runs:
         swapped = f"cat {{0}} > {kit.binary}.forge && chmod 755 {kit.binary}.forge && mv {kit.binary}.forge {kit.binary}\n"
         started = kit.by_hand + "\nsleep 1\ntouch /tmp/forge-started\nsleep 1.1\n"
         # The start is older than the program file: so says the kernel, or for a script the time of the change.

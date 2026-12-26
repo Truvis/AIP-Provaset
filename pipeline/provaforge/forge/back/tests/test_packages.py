@@ -123,3 +123,12 @@ def test_a_finished_machine_is_not_built_again_and_a_slow_one_is(tmp_path, monke
     assert lab._kept(kit(), "base", case, [check]) is None
     lab._keep(kit(), "base", case, [check], {check.stem: container.Outcome(case, False, None, [], why_not=f"{container.BUSY} timeout")})
     assert lab._kept(kit(), "base", case, [check]) is None
+
+
+def test_a_program_that_cannot_run_has_no_old_process():
+    from dataclasses import replace
+
+    running = kit()
+    assert packages.machines(running, "old-process-of-a-listed-server", ROWS, ["openssh-server"])
+    assert packages.machines(replace(running, runs=False), "old-process-of-a-listed-server", ROWS, ["openssh-server"]) == []
+    assert packages.machines(replace(running, runs=False), "fixed-package", ROWS, ["openssh-server"])
