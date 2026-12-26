@@ -1,0 +1,103 @@
+{
+ "summary": "The back half (F6 to F10, F13, F14) is built and committed on branch `forge` at 7badbeb9. console-final is merged up to 102991e7 and nothing is pushed.\n\n**Read this next to every zero below.** \"0 wrong safe answers\" always means outside of the known limits. Those limits are wrong safe answers too: 38 cases on the released checks and 61 in the lab benchmark. They are:\n- a process from before an update\n- a program without a package\n- a package name that no row has\n- a file changed within two seconds after the start\n- a second build of a program that is not a listed server\n\n**1. Can the library find what agents found by hand?**\n- On the twelve checks as they were before their repair, the code finds 91 of 93 counterexamples alone (75 of 76 different ones).\n- The first complete try found 80 of 93. The library was made from these same counterexamples, so 91 shows that it covers them and is no forecast for new flaws.\n- Not found: B17 for both nginx flaws, a wrong alarm whose truth stands only in a change log.\n\n**2. The 19 released checks, attacked with a lab**\n- 32,802 cases, 1,079 of them on proven machines, for the 12 checks whose program has a recipe. The other seven were tried with versions and facts only.\n- 0 wrong safe answers, 50 wrong alarms, no secret in an answer.\n- By the letter there is one real wrong answer: a cups-browsed that somebody built himself is called \"not affected\" next to the fixed package (CVE-2024-47176, T1). It is now named as a limit in the contract and in LIMITS, and there is a work order for it.\n- The other ten \"wrong\" answers of the first run were mistakes of my library. They are repaired and were run again.\n\n**3. Benchmark, first full run with a lab (2 h 13 min)**\n- 0 wrong safe answers over 19 open and 6 held-back flaws, 28 wrong alarms, 580 unknown, 12 of 13 planted errors caught.\n- Nobody catches the thirteenth: a row that ends right below the real fix while no source contradicts it.\n- With the back half alone four conditions reach T1: CVE-2024-6387 (T1 today), CVE-2025-62168 and CVE-2026-123158 (T2 today), CVE-2020-1472 (T3 today). These are not released T1s: the forms are hand-written and nobody has read the result.\n- For five flaws the engine would allow less than the released check says today: CVE-2021-23017, CVE-2024-47176, CVE-2025-10230, CVE-2025-26465, CVE-2022-41741.\n\n**4. One check the whole way.** CVE-2025-62168 (Squid) went from vendor pages to \"accept for review, T1\" on the fourth try. The readings were written by hand and `reviewed_by` is empty.\n\n**5. Scanner faults found on the way.** Six wrong \"not affected\" or \"not exposed\" answers of the engine are repaired on `forge`. The same repairs stand alone on `forge-repairs-2` for version 1.\n\n**Faults of my own that changed results**\n- For about nine hours the lab counted every program as running. Everything about machines was measured again and two results changed.\n- Before today's full runs, single-container lab runs went on at loads of 15 to 75, above the agreed 12. The two full runs waited for a load below 12.\n\nOne command runs the benchmark: `python -m provaforge.forge bench run --lists DIR --lab --keep DIR --out new.json --earlier old.json`. All numbers are in docs/research/back-half.md.",
+ "files": [
+  "/home/user/provaset-forge/docs/DETECTION_ENGINE.md",
+  "/home/user/provaset-forge/docs/research/back-half.md",
+  "/home/user/provaset-forge/docs/LIMITS.md",
+  "/home/user/provaset-forge/pipeline/README.md",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/back/",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/back/recipes.yaml",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/back/container.py",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/back/library.py",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/back/attacks/",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/back/gate.py",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/back/lessons.yaml",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/back/orders.py",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/bench/",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/bench/replay.yaml",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/bench/scores/2026-12-26-with-a-lab.json",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/bench/scores/2026-12-26-without-a-lab.json",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/attacks.yaml",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/states.yaml",
+  "/home/user/provaset-forge/schema/forge/proof.schema.json",
+  "/home/user/provaset-forge/schema/forge/benchmark.schema.json",
+  "/home/user/provaset-forge/internal/origin/origin.go",
+  "/home/user/provaset-forge/internal/eval/applicability.go",
+  "/home/user/provaset-forge/internal/collect/instances.go",
+  "/home/user/provaset-forge/internal/collect/directives.go",
+  "/home/user/provaset-forge/internal/collect/servers.go",
+  "/home/user/provaset-forge/pipeline/tests/test_readme.py",
+  "/tmp/claude-0/s/972188543131/scratchpad/forge-back/attacked-lab.json",
+  "/tmp/claude-0/s/972188543131/scratchpad/forge-back/keep",
+  "/tmp/claude-0/s/972188543131/scratchpad/forge-back/lists",
+  "/tmp/claude-0/s/972188543131/scratchpad/forge-back/w4"
+ ],
+ "tests": [
+  {
+   "command": "python -m pytest -c pyproject.toml --rootdir . tests provaforge/forge (in /home/user/provaset-forge/pipeline, scanner built from the merged branch)",
+   "passed": true,
+   "detail": "Exit 0, 1,488 tests, none skipped. Run on the final commit 7badbeb9."
+  },
+  {
+   "command": "go build ./... && go vet ./internal/console/... && go test -timeout 25m -p 2 ./...",
+   "passed": true,
+   "detail": "All packages ok, also internal/console/report, which had run into Go's 10 minute limit earlier at high load. Run on a trial merge with console-final 102991e7. The final branch differs from it only in Python tests, one score file and documents."
+  },
+  {
+   "command": "provaset lint content/detections/*.json and provaset test content/detections/*.json",
+   "passed": true,
+   "detail": "19 of 19 pass the lint, 830 embedded tests, 0 failed."
+  },
+  {
+   "command": "python -m provaforge.forge bench run --lab --keep DIR --held-back FILE",
+   "passed": true,
+   "detail": "First full run with a lab, 7,978 s: 0 wrong safe outside of the known limits (61 cases of known limits), 28 wrong alarms, 580 unknown, 12 of 13 planted errors caught, 0 of 25 finished without help because no reader worked. Measured at commit 6152d309. After that only messages, tests, documents and the console merge changed."
+  },
+  {
+   "command": "python -m provaforge.forge bench run --held-back FILE --earlier scores/2026-12-26-without-a-lab.json (no lab)",
+   "passed": false,
+   "detail": "Exit 1 on purpose: the comparison reported 336 unknown against 335. Cause found: the library asks one build of Alpine more than in the morning, and version unknown is the right answer to it. 0 wrong safe, 27 wrong alarms, 10 of 11 planted. The committed score without a lab was replaced by this run."
+  },
+  {
+   "command": "python -m provaforge.forge attack --lab (all 19 released checks)",
+   "passed": true,
+   "detail": "32,802 cases, 1,079 on machines, 0 wrong safe outside of the known limits (38 known limits), 50 wrong alarms, no marker in an answer. The first run over five checks had 11 wrong safe answers: 10 were mistakes of the library, 1 is real and is now a named limit."
+  },
+  {
+   "command": "python -m provaforge.forge replay (twelve checks of commit 0dd90a2)",
+   "passed": true,
+   "detail": "91 of 93 counterexamples found by code, 21 of them with versions alone. The first complete try found 80. The mapping bench/replay.yaml was committed before the first run and has not changed. Not run again after today's last changes to the library."
+  },
+  {
+   "command": "python -m provaforge.forge images sshd-debian cups-browsed --build",
+   "passed": true,
+   "detail": "Four of the 27 lab images built from nothing with the documented command in 17 seconds and removed again. The other 23 were built during the work and were not rebuilt now."
+  }
+ ],
+ "for_others": [
+  "Owners of version 1 (console-final): please look at the local branch `forge-repairs-2` (22b54653, based on d917bf31, not pushed). It has six small engine repairs with tests, each for a wrong \"not affected\" or \"not exposed\": a raised epoch taken for a later version, a replaced script under its interpreter (Webmin), an epoch trusted from a foreign builder, one nginx branch that settled a package which another branch calls affected (CVE-2026-9256), squid.conf comments and copies of a large program, and a cut sshd title. console-final does not have them yet.",
+  "Whoever decides on released content: CVE-2025-62168 and CVE-2026-123158 (versions only today) and CVE-2020-1472 (T3 today) could become T1. A person has to read claims, quotes and the review page first. The work directory for Squid is /tmp/claude-0/s/972188543131/scratchpad/forge-back/w4 and is lost when the scratch folder is cleared.",
+  "Whoever decides on released content: CVE-2021-23017 and CVE-2024-47176 are released as T1, but by its own rules the engine would allow only T2 now. The attack found nothing wrong with them outside of the named limits. Missing are an nginx image with systemd and three attack classes for cups-browsed.",
+  "Engine team, work orders in order of effect: see old libraries and archives in running processes (asked by 19 flaws, 7 of them attacked in the wild), package names of other builders (7 flaws), and the fact `instances` for programs that are not one of the 16 listed servers (closes the cups-browsed case).",
+  "Front half: the shape `file-setting` needs \"the first value wins\". The OpenSSH client takes the first of two values, and the check gives a wrong alarm there.",
+  "Owners of publishing: `provaforge publish` does not take checks from `detection/accepted/` yet.",
+  "Coordinator of the blind trial: readers must not see bench/known.yaml, known_flaws.yaml, bench/replay.yaml or the held-back file.",
+  "Next person who runs the lab: all my images are removed to free disk. Run `python -m provaforge.forge images --build` first (about 5 GB). `--keep /tmp/claude-0/s/972188543131/scratchpad/forge-back/keep` holds the finished machines of the full run.",
+  "Coordinator: the disk is at about 86 percent with 11 GB free. In an earlier check today the largest parts were the Go and Docker build caches and the VM lab, not this work."
+ ],
+ "known_gaps": [
+  "Known limits are real wrong safe answers. An account without root does not see an old process after an update, a program without a package gives no finding, and a file changed within two seconds after the start counts as read. The gate lets them pass, because the contract names them and a person has to accept them.",
+  "The library knows only the kinds of mistakes that were made before, and it was tuned on the same counterexamples it is measured with. No model or person has looked for new kinds with it.",
+  "No reader and no model took part. Claims and forms were written by hand, so \"finished without help\" is 0 of 25 and nothing is known about the engine with real readings.",
+  "Only 8 programs have lab recipes: sshd, the OpenSSH client, nginx, smbd, samba, Squid, Webmin, cups-browsed. A condition about any other program falls back to versions. Nothing builds the shapes service-used, listening-service, program-module, kernel-module, kernel-setting and outside-answer.",
+  "Seven of the 19 released checks were never attacked on a machine, only with versions and facts.",
+  "The lab proves one or a few builds per flaw, on amd64, in containers. Some fixed packages and old processes are stand-ins, for example a changed version in the package database. The result names each one.",
+  "One planted error is caught by nobody: a fixed version right below the real one, when no page and no date contradicts it. The date rule covers only Debian and Ubuntu.",
+  "The held-back part has six flaws that are decided by version alone. No hidden flaw tests a condition.",
+  "Two of 33 attack classes were never measured (foreign-kernel, saved-and-live-differ), and nine only on versions or facts written by code.",
+  "A score can look worse only because the library asks more. That happened once today (335 to 336 unknown). The total does not separate more questions from worse answers, and library_version stayed at 2 through today's changes.",
+  "4 of 431 changes to released checks are noticed by no test, all in CVE-2024-47176.",
+  "The replay of the twelve old checks was not repeated after today's last library changes (cases that start the program first, fewer Alpine cases, a longer wait for old processes).",
+  "Twelve merge commits of 25 December on this branch lack the two agreed closing lines. I did not rewrite the history."
+ ]
+}

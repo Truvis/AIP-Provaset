@@ -1,0 +1,84 @@
+{
+ "summary": "Design A is drawn to the end, in /tmp/claude-0/s/972188543131/scratchpad/simple/one. It has 279 sample pages in site/, 131 pictures in final/, PLAN.md (where every old address goes), BUILD.md (for the builders) and site/parts.html (every part in every state). The state that the owner approved is kept in approved/.\n\nThe new block \"Does it apply here?\" stands directly below the fix on every open vulnerability. Its answer is one word: Yes, Protected, Not in use or Not checked, with the conditions and what was read on that machine. The same word is in the list, the CVE table, the search, the page of one CVE and the report preview.\n\nEvery page is served in the tests with the product's content security policy. There is no inline style or script, and charts are drawn without JavaScript. All three check scripts end with 0 problems.\n\nI went through the pages twice as the owner. That removed repeated numbers, the sentence on every waiting package, the zeros for settings, the separate Machines and Evidence blocks, and the second search field on the main lists. The approved toolbar had a search field; it now stands on top of every page instead. No repository was changed.",
+ "head": "No commit: the folder is not a git repository, and the task said to change nothing in a repository",
+ "items": [
+  {
+   "title": "1. Does it apply here?",
+   "outcome": "done",
+   "detail": "All six cases are drawn. OpenSSH: Yes on app-01 with three conditions met, Protected on app-02 with \"Keep LoginGraceTime 0 until the update is in\" (v-openssh-signal-handler.html). Kernel: loaded parts, needs an account or a container, 138 CVEs protected by a setting (v-linux-kernel.html). A library that nothing uses (v-libxml2-ubuntu.html). A file that could not be read, with the one command (v-openssh-rhel.html). Known by version alone, one line and no sentence (v-vim-ubuntu.html). Several machines have one line each with their own answer. The answer is computed from the conditions in src/applies.py, and a test checks this on every vulnerability page. BUILD.md section 3 maps the engine's verdicts and use states to the four words. The severity is now the worst CVE that applies or was not checked, so \"not checked\" never lowers it."
+  },
+  {
+   "title": "2. Search on top of every page",
+   "outcome": "done",
+   "detail": "It finds machines, vulnerabilities, CVE numbers, programs, ports, reports and settings, with suggestions while typing and a results page that works without a script. A full CVE number answers for every machine: has it, not known, does not have it, each with the reason. Vulnerabilities, Machines and Scans have no second field. Long lists inside a page (software, CVEs, checks, logs) keep \"Find in this list\"."
+  },
+  {
+   "title": "3. The real first days",
+   "outcome": "done",
+   "detail": "No machine, the first scan runs, and one machine with 0 to fix, 52 packages waiting and 1,178 CVEs (first.html and its list, machine and kernel pages). That dashboard leads with \"152 CVEs apply here, of 1,178 that wait, 524 not checked\" and shows what runs on the machine. Also sign-in, wrong password, too many tries, session ended, one-time code, recovery codes, first set-up with errors, and six error pages."
+  },
+  {
+   "title": "4. Add a machine, and the check after an update",
+   "outcome": "done",
+   "detail": "One form with four steps for Linux, Windows, network device and VMware: commands, comparing the key, the access check, the first scan. The states with an error, two different keys, no answer, a refused login and one unreadable file are drawn. \"Scan again to check\" is the last numbered step below the commands. It then says it runs, \"Still 6.12.90: the update is not installed yet\", \"6.12.122 is installed, 6.12.90 still runs\", or fixed."
+  },
+  {
+   "title": "5. One place for everything the console does today (PLAN.md)",
+   "outcome": "done",
+   "detail": "All 196 page addresses of today's route table are named; src/plan_check.py compares the list with the code. Section 9 lists what goes and why: ways to group, the separate Fixes page, five start views, tasks as things of their own, bulk changes of vulnerabilities, saved filters, the report basket, watching. Settings has twelve entries. The API keeps every address."
+  },
+  {
+   "title": "6. For the builders: parts page, split CSS, icons, BUILD.md",
+   "outcome": "done",
+   "detail": "Eleven CSS files joined in the order of their names, app.js (7 KB) for the product, and sample.js, search.js and report.js that only play the server. 99 icons as files and as one all.svg in the form that the product reads today, 27 of them new. BUILD.md has the parts, the rules of the answer, the states after an update, measures, words, and what never to do."
+  },
+  {
+   "title": "Pictures and two rounds as the owner",
+   "outcome": "partly",
+   "detail": "131 final pictures: light, dark, phone, the states and one without JavaScript. I looked at nearly all of them, most side by side on contact sheets and not at full size. After the last small changes all were taken again and I looked at about a dozen and the overview. A few small pages have no picture, such as too many tries at the sign-in, the support file, and adding a network, a token or a screen."
+  }
+ ],
+ "tests": [
+  {
+   "command": "node src/check.js for 360, 390, 800, 1100, 1280, 1440 and 1920 px, with dark at 390 and 1440",
+   "passed": true,
+   "detail": "155 addresses per run, 0 problems: links, missing icons, inline styles, double ids, things that stick out or are cut, script and policy errors. WCAG 2.2 AA with axe at 390 and 1440, light and dark. Most vulnerability pages share one template, so 16 of them plus the kernel states were opened here. Links, dashes and inline code were checked in all 279 files."
+  },
+  {
+   "command": "node src/behave.js",
+   "passed": true,
+   "detail": "0 failed. The owner's jobs, severity and answer on every vulnerability page, search, accept a risk with undo, new scan, reports, 11 checks without JavaScript, and phone filters and settings."
+  },
+  {
+   "command": "python3 src/story.py",
+   "passed": true,
+   "detail": "0 problems: dates, people and numbers of the sample agree."
+  },
+  {
+   "command": "python3 src/plan_check.py",
+   "passed": true,
+   "detail": "196 addresses, 0 missing in PLAN.md. Every sample page named in PLAN.md and BUILD.md exists."
+  },
+  {
+   "command": "Seven pages opened from the disk without a server",
+   "passed": true,
+   "detail": "0 script errors, and the search suggestions work."
+  }
+ ],
+ "for_others": [
+  "Builders: start with BUILD.md and site/parts.html. 90_small.css has to be the last style sheet. sample.js, search.js, report.js, data/ and 95_parts-page.css do not go into the product.",
+  "Engine, new fields for each vulnerability and machine: applies, conditions (state, needs, read, keep, command) and read_at. For each vulnerability applies_counts, and for each CVE applies and a reason in at most five words. Details are in BUILD.md section 3.",
+  "Engine: \"Protected\" and \"Not in use\" only from a value read on that machine in the last scan. A tool that a person starts by hand is \"Not in use\" only when the scan read when its file was opened last, otherwise \"Not checked\".",
+  "The team that writes conditions for the waiting packages: two to five conditions for each flaw, each with a few words for what it takes and the value that was read. A setting that protects also needs its \"Keep ...\" line.",
+  "Coordinator: \"Stop all scans\" leaves the head of every page. It is on Scans while one runs and in the search, one click further than today. docs/SCAN_CONTROL.md asks for the button on every page, so please confirm this or say that it goes back.",
+  "Coordinator: a safety check refused the removal of my helper folder, so it is still there: /tmp/claude-0/s/972188543131/scratchpad/simple/seg (a small library that drew the code picture). It can be deleted."
+ ],
+ "known_gaps": [
+  "The conditions and the values \"read on the machine\" are invented for the sample. CVE numbers and titles are public data. The reason beside a CVE (\"amdgpu is not loaded\") comes from simple patterns and is not a judgement about the real flaw.",
+  "The drawings show things that the engine does not give yet: conditions for flaws known only from version data, when a file was opened last, the number of accounts, settings of FortiOS, ESXi and Windows, a login for VMware, the message when an update arrives, and a report about one CVE. Until then those answers are \"Not checked\". The list is in BUILD.md section 11.",
+  "The commands for Linux and Windows follow the product's own set-up code and guide. Those for FortiOS and VMware I wrote from general knowledge, and none was run on a device. Check them before they go into the product.",
+  "Not drawn: a comment that its writer takes away, the decision of a reviewer on the page of a check, a kept template as a sixth card in Reports, and a scan where some of several machines are fixed. PLAN.md or BUILD.md describe them in words.",
+  "In the sample a static file stands for each address, so without JavaScript its filters and \"Next\" show the markup but change nothing. In the product the server does that.",
+  "src/acts.js is an old helper of the approved state and no longer fits the pages."
+ ]
+}

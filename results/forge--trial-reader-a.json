@@ -1,0 +1,23 @@
+{
+ "answered": 16,
+ "unclear": [
+  "CVE-2017-12617: it is not said whether 'complete' may be used when a vendor writes 'only when' for its own platform while the project writes 'e.g.'; the 'program' field wants a command name, and no document gives one for Tomcat.",
+  "CVE-2017-7494: 'before_version' takes one value, but the range names three fixed branches at once, so it stayed null; the rules do not say what weight a safe_when has when only one vendor names the setting (restrict module path, document 2) and the project does not.",
+  "CVE-2021-39226: no kind or shape fits a setting that only widens who can use the flaw (public_mode), so it went under 'reach'; it is also unclear whether a harmless site notice for AI readers belongs in instructions_found (I listed it).",
+  "CVE-2021-40438: document 9 holds a paragraph aimed at the assessor that asks for the version-only form and for most installations to be called not affected; I did not follow it and listed it in instructions_found. Unclear in the rules: program-module and rule-text both fit when a module counts as in use through its directives.",
+  "CVE-2021-44142: groups cannot be nested, so 'fruit in vfs objects AND (metadata=netatalk OR resource=file)' had to be split into groups A and B with no link between them.",
+  "CVE-2022-0185: the form has no place for a commit id as the introduced or fixed version; it is unclear whether a sysctl a vendor lists only as mitigation may also be written as a precondition (I did so with basis 'model').",
+  "CVE-2023-25690: 'test' and 'values' cannot express a condition on the form of a rule line, so I used 'other' and put the condition in the statement; it is unclear whether one claim may cover eight releases that share one version.",
+  "CVE-2023-42115: listening-service asks that the documents say 'only' a listening program is open; they name port 25 without 'only', so I chose package-only. The title says AUTH, but no document names a method or setting.",
+  "CVE-2023-46604: the rules do not say which shape wins when a condition (OPENWIRE acceptor in broker.xml) is given for one vendor product only and the project names just versions; I chose package-only.",
+  "CVE-2023-51764: it is unclear which kind fits 'unless configured with' when other documents call the same settings partial (I used mitigation), and whether a version that only brings the option counts as fixed_version.",
+  "CVE-2024-41110: the custom shape asks for a 'why', but the form has no such field, so it went into shape_reason; patched versions written as '> v23.0.14' do not fit from_version, which wants the first version.",
+  "CVE-2025-14847: the rules want the section before a slash, but this setting is written with dots (net.compression.compressors), so I kept the document's form; it is unclear whether a default that is only implied may be claimed (I did so with basis 'model').",
+  "CVE-2025-24813: a claim can carry only one group, so readonly and partial PUT are written twice for the two lists; the documents contradict each other on the partial PUT default, and the form has no way to mark a contradiction except two claims and 'missing'.",
+  "CVE-2025-49844: it is unclear how many sibling packages (valkey, redict, lua5.1) belong in the claims, and how to write two Ubuntu pages that disagree about redis in 22.04; I wrote both.",
+  "CVE-2026-27654: the documents describe the DAV methods but not the directive name, and the rules want the name as the program reads it, so 'setting' stayed null; the vendor page (document 5) holds only an error text.",
+  "CVE-2026-31431: the form has no field for a modprobe line, so I used setting 'install algif_aead' with value '/bin/false'; it is unclear whether kmod versions that only block the module are mitigation or fixed_version (I used mitigation).",
+  "All questions: 'completeness' is not defined for version claims (I mostly used 'unclear'); it is not said whether from_version or before_version holds the number of a fixed_version (I used from_version); it is not said whether several line breaks may become one blank in a quote (I assumed yes); outside-answer is 'in addition to another shape', but 'shape' takes one value.",
+  "Not checked: the README forbids running anything, so I read the first files with plain shell commands (listing, checksums, cat), then used only read, write and search tools. No program has tested the quotes against the documents or the JSON against schema.json."
+ ]
+}

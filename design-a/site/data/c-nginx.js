@@ -1,0 +1,2 @@
+/* Sample: public CVE numbers and titles. [number, title, severity, score, answer, closed, used in attacks, why] */
+window.CVES=[["2026-132779","NGINX ngx_http_write_filter_module module",2,6.9,0,1,0,""],["2026-137663","NGINX ngx_http_core_module",2,6.9,0,1,0,""],["2026-141128","NGINX ngx_http_core_module",2,6.9,0,1,0,""],["2026-141132","NGINX ngx_http_core_module",2,6.9,0,1,0,""],["2026-141133","NGINX ngx_http_core_module",2,6.9,0,1,0,""],["2026-141138","NGINX ngx_http_mp4_module",2,4.8,2,1,0,"No mp4 module"]];

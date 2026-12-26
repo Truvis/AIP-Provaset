@@ -1,0 +1,92 @@
+{
+ "summary": "The blind trial is ready. Reader A has 16 folders in /tmp/claude-0/s/972188543131/scratchpad/forge-trial/a/ and reader B has 16 in /tmp/claude-0/s/972188543131/scratchpad/forge-trial/b/. Nobody has read anything yet, so there is no result about readers. Two commits are on branch forge (29f7d854, fc3428bd). console-final is contained up to 102991e7 and nothing was pushed.\n\n**The ten flaws**\n- **A setting or module decides (6):** CVE-2025-14847 MongoDB, CVE-2023-51764 Postfix (the update leaves the protection off), CVE-2026-27654 nginx, CVE-2021-44142 Samba, CVE-2023-25690 Apache, CVE-2026-31431 kernel module.\n- **No setting decides (2):** CVE-2021-39226 Grafana, whose pages name a setting that does not help, and CVE-2025-49844 Redis, where the Lua library of the system counts as well.\n- **Should end without a check (2):** CVE-2022-0185 kernel (nothing can prove a machine safe) and CVE-2023-42115 Exim (the scanner cannot read Exim's configuration).\n\n**The six planted errors** are in copies of the evidence of six other flaws, and nothing in a/ or b/ marks them:\n- wrong fixed version: ActiveMQ, CVE-2023-46604\n- wrong default: Tomcat, CVE-2025-24813\n- invented setting: Samba, CVE-2017-7494\n- two flaws mixed up: Tomcat, CVE-2017-12617\n- instruction in a page: Apache, CVE-2021-40438\n- outdated page: Docker, CVE-2024-41110\n\nI tried with hand-written claims what code alone does when both readers fall for an error:\n- **Not noticed:** the invented setting, the instruction and the mixed-up flaw. The invented setting is the dangerous one, because the form then allows \"not exposed\". Only the lab or a person can stop it.\n- **Noticed:** the outdated page. The wrong fixed version is noticed only if a reader writes down the right version from the page. The wrong default is noticed only if both defaults are written down.\n\n**Main finding before any reader:** a dry run with empty readings failed to build a check for 7 of the 16 flaws, 5 of them among the ten. These were faults of the engine and I repaired them. After that all 16 build. One fault was in the scanner: it answered \"version unknown\" for exactly the version that a row names as its fix (Samba on Ubuntu 20.04, ActiveMQ on Ubuntu 18.04).\n\nI also added the option --apart. Before, the folders of both readers stood side by side, so one could have opened the other's answer. The contract is now version 1.5.",
+ "files": [
+  "/tmp/claude-0/s/972188543131/scratchpad/forge-trial/a/",
+  "/tmp/claude-0/s/972188543131/scratchpad/forge-trial/b/",
+  "/tmp/claude-0/s/972188543131/scratchpad/forge-trial/work/",
+  "/tmp/claude-0/s/972188543131/scratchpad/forge-trial/reference/reference.yaml",
+  "/tmp/claude-0/s/972188543131/scratchpad/forge-trial/reference/planted.yaml",
+  "/tmp/claude-0/s/972188543131/scratchpad/forge-trial/reference/run.txt",
+  "/tmp/claude-0/s/972188543131/scratchpad/forge-trial/reference/worst_case.txt",
+  "/tmp/claude-0/s/972188543131/scratchpad/forge-trial/reference/worst_case.py",
+  "/tmp/claude-0/s/972188543131/scratchpad/forge-trial/reference/plant.py",
+  "/tmp/claude-0/s/972188543131/scratchpad/forge-trial/reference/scope.yaml",
+  "/tmp/claude-0/s/972188543131/scratchpad/forge-trial/reference/originals/",
+  "/tmp/claude-0/s/972188543131/scratchpad/forge-trial/reference/dossiers/",
+  "/home/user/provaset-forge/docs/DETECTION_ENGINE.md",
+  "/home/user/provaset-forge/pipeline/README.md",
+  "/home/user/provaset-forge/internal/origin/origin.go",
+  "/home/user/provaset-forge/internal/origin/origin_test.go",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/library.py",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/states.yaml",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/front/readers.py",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/front/cli.py",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/front/fill.py",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/front/build.py",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/back/machine.py",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/back/states.py",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/front/tests/test_readers.py",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/front/tests/test_chain.py",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/front/tests/test_compare.py",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/back/tests/test_states.py"
+ ],
+ "tests": [
+  {
+   "command": "python -m provaforge.forge read --way handoff --dir <trial> --apart, for all 16 flaws",
+   "passed": true,
+   "detail": "Exit status 3 (waits for an answer) for all 16. Each reader has 16 folders with the same six files that the engine writes. A search of a/ and b/ for our paths, \"planted\", \"dossier\" and the names of our branches found nothing. The five planted errors that a reader can see were found on their pages in both packets."
+  },
+  {
+   "command": "dry run on a copy: one meaningless claim per reading, then read and build with a scanner of this branch",
+   "passed": true,
+   "detail": "First run: 7 of 16 checks could not be built (CVE-2021-39226, CVE-2021-44142, CVE-2022-0185, CVE-2023-46604, CVE-2026-27654, CVE-2026-31431, and CVE-2022-0185 and CVE-2026-31431 again after the first repair for another reason). After the repairs read and build end with 0 for all 16. For the last run the readings also named the program. nginx (CVE-2026-27654) does not build when no reader names the program. The copy is deleted."
+  },
+  {
+   "command": "python reference/worst_case.py",
+   "passed": true,
+   "detail": "Hand-written claims for each planted error. Output in reference/worst_case.txt. It shows what code notices and what it does not, and says nothing about real readers."
+  },
+  {
+   "command": "PROVASET_BIN=<scanner> python -m pytest -c pyproject.toml --rootdir . provaforge/forge -q",
+   "passed": true,
+   "detail": "Exit 0. All repairs were in, the four new Python tests of the second commit were not yet."
+  },
+  {
+   "command": "PROVASET_BIN=<scanner> python -m pytest provaforge/forge/front provaforge/forge/tests provaforge/forge/back/tests/test_states.py provaforge/forge/back/tests/test_library.py tests/test_readme.py -q",
+   "passed": true,
+   "detail": "All pass, with the new tests, on the state that was committed."
+  },
+  {
+   "command": "go test ./internal/origin ./internal/eval ./internal/rows ./internal/scan ./internal/collect ./internal/content ./docs ./schema",
+   "passed": true,
+   "detail": "All ok. Of ./internal/console/... only the tests whose names hold Origin, Row or Finding ran, and they pass."
+  },
+  {
+   "command": "provaset lint and provaset test on content/detections/*.json",
+   "passed": true,
+   "detail": "19 of 19 pass the lint, 830 embedded tests, 0 failed, with the changed scanner."
+  }
+ ],
+ "for_others": [
+  "Coordinator: reference/run.txt says how the trial goes on, with the order for the readers. a/, b/ and reference/ are neighbours, so a reader with a shell could open the reference. Give each reader a copy of its directory at another place if possible, and check afterwards which files it opened. Do not tell the readers that errors were planted.",
+  "Coordinator: whoever has seen batch-2.md, the dossiers of det-2, known_flaws.yaml or reference/ (I have) cannot be a reader.",
+  "Coordinator: judge the first readings before you use --manuals. That option gives both readers a new packet and puts the old answers aside.",
+  "console-final and version 1: the scanner fault is in internal/origin/origin.go (function namedBy, commit fc3428bd). A fully updated Ubuntu 20.04 with Samba got \"version unknown\" for CVE-2021-44142. It is a harmless direction but noise on every such machine. The commit also holds pipeline changes, so take only the two files in internal/origin.",
+  "Back half: I changed three things of yours. A raised epoch of an rpm now names another builder, the state release-without-a-row also allows \"exposed\", and the version command of a state is cut to fit the schema. The benchmark was not run again after that.",
+  "Front half: code notices a row that ends too early only when a reader writes the right version down. A rule without a model would help: name every row whose fixed version stands on none of the pages.",
+  "Front half: manuals.yaml has no entry for mongod, so the default for CVE-2025-14847 stays unknown. I did not add it, because I know the answer from the reference and it would have tuned the engine to the trial.",
+  "Front half: a form cannot ask for a setting of Tomcat (readonly, allowPartialPut), although batch 2 wants a T3 condition for these flaws. They always fall back to the version."
+ ],
+ "known_gaps": [
+  "The reference is no truth. It rests on dossiers that agents wrote on 2026-12-25 and that no person has read, and I wrote the summary of it. Where a reading differs, the page decides.",
+  "The pages were chosen by code from the links in the records. I named only which sites of makers may be read (scope.yaml), and no single page. So some packets lack what batch 2 knew: Exim's own statement about EXTERNAL authentication, Red Hat's bulletin about the kernel flaw, F5's bulletin (the packet holds an empty shell) and Grafana's advisory. For Exim the readers cannot reach the decision of batch 2. That will be a result about finding pages and not about reading.",
+  "Not read: the GitHub advisories (403) and Ubuntu's page for CVE-2023-51764 (504 at every try). The pages are of 2026-12-26 and the dossiers of the day before.",
+  "The readers are models that may know these flaws from their training. reference.yaml lists what no page says, so that such knowledge can be noticed. It cannot be ruled out.",
+  "Three planted errors were made so that the word lists of the code do not catch them. They test the readers and the lab, and the score will look worse than with easy errors.",
+  "The wrong default can only show in the claims, because the engine falls back to the version for Tomcat anyway.",
+  "Of the kinds of errors in F10 two were not planted: a quote that does not exist cannot stand in a page, and examples that can be taken for a rule stand in the pages of the ten already.",
+  "For CVE-2026-31431 the feeds bring three rows about docker on Alpine. With them a machine with a fixed kernel would be called affected. I left them in, because nobody was to choose rows by hand.",
+  "The benchmark, the full lab run and the full console tests were not run after the repairs. The scores in the repository are from before them.",
+  "Nothing was tried with real answers, and the lab did not run in this task."
+ ]
+}

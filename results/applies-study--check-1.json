@@ -1,0 +1,555 @@
+{
+ "summary": "I checked 107 entries: 90 hold, 15 hold only if one more fact is read, 2 are wrong. I tested in my own debian:13 container (358 packages, close to the twin, not the real server) and in small virtual machines with Debian's kernel 6.12.122-1.\n\nWRONG\n1. Sound (12): \"no sound card\" does not close CVE-2026-157452. With \"no soundcards\" shown, an ordinary account in group audio opened /dev/snd/seq, the kernel loaded snd_seq by itself, and the very call of this flaw answered. Debian's installer puts the first account into audio (user-setup: \"Default: audio cdrom dip ...\").\n2. Things only root can start (31): not true for all. An ordinary account made the kernel load nbd and got an answer from the function of CVE-2019-16089, which asks for no rights. That flaw is already repaired in this source, so \"not here\" stays, but for another reason. For the two workqueue flaws nobody showed that only root can reach them.\n\nONLY IF ONE MORE FACT IS READ\n- File systems (21): \"only root can mount\" fails for UDF. The installer writes \"/dev/sr0 /media/cdrom0 udf,iso9660 user,noauto\". With that line an ordinary account started the UDF code on a disc in the drive.\n- Drivers (85): on a KVM machine of type q35 the module watchdog is loaded. Three flaws have no module name to read.\n- Offload (12): the reading misses the flags for TLS sending and MACsec, and has no fact for two flaws.\n- Network disks (10): type smb3 is missing from the list. Huge pages (1): 1 GB pages are missing.\n- sshd (5): \"sshd -T\" does not show options given at the start (SSHD_OPTS in /etc/default/ssh).\n- busybox web server (2): the reading skips a server that systemd runs with PrivateTmp.\n- GRUB network (CVE-2026-113747): Secure Boot must be read, as the sister entry already says.\n- p11-kit (CVE-2026-13757): the faulty code is in the installed library, not only in the server program.\n- libxml2 (CVE-2026-76781): a document can name its own catalog, so looking for xmlCatalog in programs proves nothing.\n\nLIMITS: the list of packages, the machine type, the boot mode and the network card of the real server were not known to me. The raw output of my second machine run (UDF, macsec, watchdog) was not kept, only read. Nothing came from memory notes. Files: /tmp/claude-0/s/972188543131/scratchpad/applies/check-1 (first run: vm/out-pc.txt and vm/out-q35.txt, programs vm/p.c and vm/init2). My containers are removed.",
+ "verdicts": [
+  {
+   "cve": "CVE-2019-12067",
+   "holds": "holds",
+   "why": "Seen: the package has one program, qemu-ga. Its built-in file names are only qga, qapi, qom, qobject and util, no hw/. The word ahci in it is only a bus name. The flaw is in ide/ahci.c."
+  },
+  {
+   "cve": "CVE-2020-25742",
+   "holds": "holds",
+   "why": "Flaw is in hw/pci/pci.c. qemu-ga holds no hw/ code (seen in the program)."
+  },
+  {
+   "cve": "CVE-2020-35503",
+   "holds": "holds",
+   "why": "Flaw is in the megasas SCSI card. No trace of it in qemu-ga (seen)."
+  },
+  {
+   "cve": "CVE-2022-3872",
+   "holds": "holds",
+   "why": "Flaw is in the SD card controller. No trace of sdhci in qemu-ga (seen)."
+  },
+  {
+   "cve": "CVE-2024-8354",
+   "holds": "holds",
+   "why": "The fix touches only hw/usb/hcd-uhci.c, which is not in qemu-ga (patch and program seen)."
+  },
+  {
+   "cve": "CVE-2026-101291",
+   "holds": "holds",
+   "why": "The fix touches only io/channel-websock.c. qemu-ga has no qio_ or websock names (seen)."
+  },
+  {
+   "cve": "CVE-2026-118490",
+   "holds": "holds",
+   "why": "The fix touches net/net.c and net/eth.c, which are not in qemu-ga (seen)."
+  },
+  {
+   "cve": "CVE-2026-123069",
+   "holds": "holds",
+   "why": "The fix touches only target/i386/kvm, which is not in qemu-ga (seen)."
+  },
+  {
+   "cve": "CVE-2026-123071",
+   "holds": "holds",
+   "why": "The fix touches only hw/char/xen_console.c, which is not in qemu-ga (seen)."
+  },
+  {
+   "cve": "CVE-2026-125683",
+   "holds": "holds",
+   "why": "The fix touches only nbd/server.c. qemu-ga holds NBD words only as option names, no server (seen)."
+  },
+  {
+   "cve": "CVE-2026-127233",
+   "holds": "holds",
+   "why": "The fix touches only net/checksum.c. No checksum code in qemu-ga (seen)."
+  },
+  {
+   "cve": "CVE-2026-132127",
+   "holds": "holds",
+   "why": "The fix touches only hw/scsi/spapr_vscsi.c, which is not in qemu-ga (seen)."
+  },
+  {
+   "cve": "CVE-2026-135062",
+   "holds": "holds",
+   "why": "The fix touches only hw/virtio/vhost.c. The vhost words in qemu-ga are only option names (seen)."
+  },
+  {
+   "cve": "CVE-2026-137688",
+   "holds": "holds",
+   "why": "Debian's text: the vhost-net path of the QEMU process. That is not in qemu-ga. No patch was named, so this rests on the text and the package."
+  },
+  {
+   "cve": "CVE-2026-142016",
+   "holds": "holds",
+   "why": "The fix touches accel/kvm/kvm-all.c and hw/intc/ioapic.c, neither is in qemu-ga (seen)."
+  },
+  {
+   "cve": "CVE-2026-144214",
+   "holds": "holds",
+   "why": "Debian's text: the e1000 network card. No trace of e1000 in qemu-ga (seen)."
+  },
+  {
+   "cve": "CVE-2026-15251",
+   "holds": "holds",
+   "why": "The fix touches only hw/display/qxl files. No trace of qxl in qemu-ga (seen)."
+  },
+  {
+   "cve": "CVE-2026-16271",
+   "holds": "holds",
+   "why": "The fix touches only hw/display/qxl files. No trace of qxl in qemu-ga (seen)."
+  },
+  {
+   "cve": "CVE-2026-18204",
+   "holds": "holds",
+   "why": "The fix touches only hw/usb/dev-smartcard-reader.c. No trace of ccid in qemu-ga (seen)."
+  },
+  {
+   "cve": "CVE-2026-18410",
+   "holds": "holds",
+   "why": "The fix touches only hw/usb/dev-smartcard-reader.c. No trace of ccid in qemu-ga (seen)."
+  },
+  {
+   "cve": "CVE-2026-50625",
+   "holds": "holds",
+   "why": "The fix touches backends/cryptodev.c and hw/virtio/virtio-crypto.c. qemu-ga has only the option names of cryptodev (seen)."
+  },
+  {
+   "cve": "CVE-2026-6288",
+   "holds": "holds",
+   "why": "The lkcf back end is not in qemu-ga, only its name in the option list (seen)."
+  },
+  {
+   "cve": "CVE-2026-66020",
+   "holds": "holds",
+   "why": "The fix touches only hw/display/virtio-gpu.c, which is not in qemu-ga (seen)."
+  },
+  {
+   "cve": "CVE-2026-66900",
+   "holds": "holds",
+   "why": "The fix touches only hw/net/virtio-net.c, which is not in qemu-ga (seen)."
+  },
+  {
+   "cve": "CVE-2026-77913",
+   "holds": "holds",
+   "why": "The fix touches only hw/display/vga.c and vga_int.h, not in qemu-ga (seen)."
+  },
+  {
+   "cve": "CVE-2026-84788",
+   "holds": "holds",
+   "why": "I tried this one harder, because the fix is in general code (io/channel-socket.c). qemu-ga has no qio_ names and brings its own qga/channel-posix.c instead (seen)."
+  },
+  {
+   "cve": "CVE-2026-97889",
+   "holds": "holds",
+   "why": "The fix touches only hw/display/vga.c, not in qemu-ga (seen)."
+  },
+  {
+   "cve": "CVE-2025-4382",
+   "holds": "holds",
+   "why": "Module folders of grub-pc-bin and grub-efi-amd64-bin have only tpm.mod, no key protector. Debian's patches for 2.12-9+deb13u4 add none (source seen). Programs show only \"tpm2%s present\"."
+  },
+  {
+   "cve": "CVE-2026-112713",
+   "holds": "holds",
+   "why": "Source seen: \"name = xen_boot; arm64 = loader/arm64/xen_boot.c; enable = arm64\". No xen_boot module in the x86 packages."
+  },
+  {
+   "cve": "CVE-2026-113747",
+   "holds": "only if",
+   "why": "Only if Secure Boot is off or is read too. Debian's signed grubx64.efi for start from disk already holds the network commands (seen: net_add_addr, grub_efi_net_bootp). With Secure Boot on, root can switch them on in grub.cfg and use the flaw against the start chain (concluded). The entry CVE-2026-13017 has this rule, this one lacks it. The rest is right: Red Hat says \"Default local-disk boot that never enables GRUB networking does not reach this code\"."
+  },
+  {
+   "cve": "CVE-2026-13017",
+   "holds": "holds",
+   "why": "Red Hat: \"requires ... an unlock attempt through GRUB\". cryptomount is the only way in, and the reading looks for it. Keep the Secure Boot rule: the signed grubx64.efi holds cryptomount and luks2 (seen)."
+  },
+  {
+   "cve": "CVE-2026-15816",
+   "holds": "holds",
+   "why": "Seen: dracut-install holds one program and no scripts. initramfs-tools asks for an address with ipconfig, not with dracut (scripts/functions)."
+  },
+  {
+   "cve": "CVE-2026-6893",
+   "holds": "holds",
+   "why": "Seen: dhclient-script.sh is not in dracut-install, the only dracut package here."
+  },
+  {
+   "cve": "CVE-2026-76642",
+   "holds": "holds",
+   "why": "Red Hat names a \"root-controlled user-mountable fstab entry with those X-mount.* options\". The installer does write a line with user for the CD drive, but without X-mount options. The reading looks at the options together, so it stays right."
+  },
+  {
+   "cve": "CVE-2026-78410",
+   "holds": "holds",
+   "why": "Needs bind together with user, users, owner or group in /etc/fstab. The installer's user line for the CD drive has no bind (partman-target source seen)."
+  },
+  {
+   "cve": "CVE-2026-16742",
+   "holds": "holds",
+   "why": "Seen: no systemd-homed program in the twin. Red Hat: \"only possible where systemd-homed is actively used to manage user accounts\"."
+  },
+  {
+   "cve": "CVE-2026-91094",
+   "holds": "holds",
+   "why": "dpkg-source is not in the twin. Note: libdpkg-perl came in there with aptitude, so it can be on a server without dpkg-dev. The reading asks for both packages and stays on the safe side."
+  },
+  {
+   "cve": "CVE-2026-54370",
+   "holds": "holds",
+   "why": "getfacl, setfacl and chacl are not in the twin, nothing installed asks for the package acl. Debian: \"TOCTOU in recursive setfacl/chacl\", the fix is a \"rewrite of the walk_tree helper\", which is in the tools."
+  },
+  {
+   "cve": "CVE-2026-10536",
+   "holds": "holds",
+   "why": "Seen with objdump: neither curl nor git-remote-http imports curl_easy_reset, and no other git program names it. curl.se: \"This flaw does not affect the curl command line tool\". Other users of libcurl in the twin: none."
+  },
+  {
+   "cve": "CVE-2026-58469",
+   "holds": "holds",
+   "why": "Seen: wget --version of 1.25.0-2 answers -metalink, and the program links no metalink library."
+  },
+  {
+   "cve": "CVE-2026-121481",
+   "holds": "holds",
+   "why": "Advisory opened: \"OpenSSL 3.5, 3.0, 1.1.1 and 1.0.2 are not affected by this issue\". Installed is 3.5.10."
+  },
+  {
+   "cve": "CVE-2026-25645",
+   "holds": "holds",
+   "why": "Right, but one sentence is not true: requests itself calls the helper at every start (adapters.py line 82). It does no harm, because the path is the real file /etc/ssl/certs/ca-certificates.crt and the helper then returns at once (code seen). Say \"no program calls it with a path inside a zip file\". Add /home, /root and /var/www to the search."
+  },
+  {
+   "cve": "CVE-2026-141999",
+   "holds": "holds",
+   "why": "Seen: libtirpc is loaded only by ss, lsof and libnsl. None imports rpc_gss_set_callback. Red Hat: the flaw needs \"a service that relies on the affected optional callback interface\"."
+  },
+  {
+   "cve": "CVE-2026-136613",
+   "holds": "holds",
+   "why": "Seen: only inetutils-telnet is in the twin, and it holds one program, the telnet client."
+  },
+  {
+   "cve": "CVE-2026-19720",
+   "holds": "holds",
+   "why": "Seen: inetutils-talkd is not in the twin. The flaw is in talkd only."
+  },
+  {
+   "cve": "CVE-2026-107708",
+   "holds": "holds",
+   "why": "krb5-kdc is not in the twin, only the client libraries. Red Hat: the crash is in krb5kdc."
+  },
+  {
+   "cve": "CVE-2026-131917",
+   "holds": "holds",
+   "why": "krb5-admin-server is not in the twin. The flaw is in kadmind."
+  },
+  {
+   "cve": "CVE-2026-137717",
+   "holds": "holds",
+   "why": "Red Hat: \"Client installations and server deployments that do not run the KDC daemon are not exposed\". No KDC in the twin."
+  },
+  {
+   "cve": "CVE-2026-144713",
+   "holds": "holds",
+   "why": "krb5-config is not in the twin. Without a RULE line there is nothing to match wrongly. sshd -T: gssapiauthentication no, kerberosauthentication no."
+  },
+  {
+   "cve": "CVE-2026-144715",
+   "holds": "holds",
+   "why": "Debian's text also names kadmind, not only the KDC. The reading of krb5-kdc still covers it, because krb5-admin-server and krb5-kpropd both depend on krb5-kdc (control file seen)."
+  },
+  {
+   "cve": "CVE-2026-13757",
+   "holds": "only if",
+   "why": "The reason is not right. The faulty code sits in the installed library libp11-kit0 itself (seen: p11-kit/rpc-message.c and rpc-server.c in libp11-kit.so.0). It is used by the server side and by the client side (source rpc-client.c line 243), and the library offers p11_kit_remote_serve_module to any program. So a missing package p11-kit does not show it. It is closed only if no program imports p11_kit_remote_serve_* and no module file in /etc/pkcs11/modules, /usr/share/p11-kit/modules or ~/.config/pkcs11/modules has a remote: line. In the twin that is so: no such folders in /etc and /usr, and gnutls and systemd do not import it."
+  },
+  {
+   "cve": "CVE-2026-156327",
+   "holds": "holds",
+   "why": "Seen: no sha1 text in libsqlite3, in sqlite3 or in any program of sqlite3-tools, and the function list has no sha1. No sha1 option in Debian's build rules."
+  },
+  {
+   "cve": "CVE-2026-156332",
+   "holds": "holds",
+   "why": "Debian's text: \"SQLite 3.52.0 before 3.55.0\". Installed is 3.46.1, and its source has no ext/qrf. MAX_LENGTH is the normal 1000000000 (seen)."
+  },
+  {
+   "cve": "CVE-2026-159449",
+   "holds": "holds",
+   "why": "Seen: no kvvfs text in libsqlite3, sqlite3 or sqlite3-tools. No KV option in Debian's build rules."
+  },
+  {
+   "cve": "CVE-2026-159453",
+   "holds": "holds",
+   "why": "I read both sources. In 3.46.1 pager_delsuper() never uses pPager->zJournal. The fixed source has \"strcmp(zJournal, pPager->zJournal)\" and an assert before it. Debian's 15 patches do not touch this. The CVE record says 0 up to 3.55.0, so this rests on the source alone."
+  },
+  {
+   "cve": "CVE-2026-159457",
+   "holds": "holds",
+   "why": "Same as CVE-2026-159449: no kvvfs in the built files (seen)."
+  },
+  {
+   "cve": "CVE-2026-95619",
+   "holds": "holds",
+   "why": "Seen: libstdc++.so.6 imports posix_memalign and no aligned_alloc. In the gcc 14.2 source the rounding of the size is left out when posix_memalign is there. The named commit itself I could not open."
+  },
+  {
+   "cve": "CVE-2026-88829",
+   "holds": "holds",
+   "why": "Seen in Debian's source for both packages: \"# CONFIG_FEATURE_HTTPD_PROXY is not set\"."
+  },
+  {
+   "cve": "CVE-2026-136411",
+   "holds": "holds",
+   "why": "Seen: busybox --list has no tftpd, and the config says \"# CONFIG_TFTPD is not set\" in both packages."
+  },
+  {
+   "cve": "CVE-2026-88839",
+   "holds": "holds",
+   "why": "Seen: busybox imports getpwnam, getgrnam and getspnam_r from the C library, and \"# CONFIG_USE_BB_PWD_GRP is not set\". busybox-static has it on, the reading says so."
+  },
+  {
+   "cve": "CVE-2026-124738",
+   "holds": "only if",
+   "why": "Right while no busybox web server runs. But the reading only counts a process whose mount namespace is that of process 1. A systemd service with PrivateTmp has its own (systemd.exec: \"a new file system namespace will be set up\") and would be skipped. Started by a link named httpd, the port search for busybox misses it too. Compare the file behind /proc/PID/exe with /usr/bin/busybox of the host, and read units in /usr/lib/systemd/system too."
+  },
+  {
+   "cve": "CVE-2026-157324",
+   "holds": "only if",
+   "why": "Same hole in the reading as CVE-2026-124738: a web server started by systemd with its own mount namespace is skipped. No server runs by default: the package has no unit (seen)."
+  },
+  {
+   "cve": "CVE-2026-88834",
+   "holds": "holds",
+   "why": "There is a stronger fact than \"does not run\": the build has CONFIG_FEATURE_SHADOWPASSWDS=y (seen). Debian's text: \"default BusyBox builds with shadow password support are not affected\". Use this fact, then the hole in the process reading does not matter."
+  },
+  {
+   "cve": "CVE-2026-124741",
+   "holds": "holds",
+   "why": "The part is built in (busybox --list has udhcpc6), so it rests on nobody starting it. The twin has ifupdown with dhcpcd-base, no udhcpc package and no link. The start image uses ipconfig (seen)."
+  },
+  {
+   "cve": "CVE-2026-88833",
+   "holds": "holds",
+   "why": "ifup can start udhcpc by itself (seen in the program), but only if the command is there. It comes with the package udhcpc, which the reading asks for. Not in the twin."
+  },
+  {
+   "cve": "CVE-2026-155337",
+   "holds": "holds",
+   "why": "Seen: vim and vim.tiny answer \"without GUI\", and netrw.vim builds these menus only with has(\"gui_running\")."
+  },
+  {
+   "cve": "CVE-2026-73074",
+   "holds": "holds",
+   "why": "Seen in the Debian source 9.1.1230: textprop.c counts in int and has no uint16 at all. The full vim has +textprop, so the version is the fact that counts."
+  },
+  {
+   "cve": "CVE-2026-6390",
+   "holds": "holds",
+   "why": "Seen: CVE-2026-6843.patch begins with commit 0b7328bce452..., the same commit that Debian's page names for CVE-2026-6390, and it is in the series file of 8.4-1+deb13u1."
+  },
+  {
+   "cve": "CVE-2026-146838",
+   "holds": "holds",
+   "why": "Seen: locale -a gives only C, C.utf8 and POSIX. The list of languages has CP1255 only for yi_US. The file CP1255.so is installed, but it does nothing without the language setting. An ordinary account could build one only for its own programs (concluded)."
+  },
+  {
+   "cve": "CVE-2026-106553",
+   "holds": "only if",
+   "why": "The default is right (sshd -T: gssapiauthentication no). But sshd -T does not show options given at the start. Debian's unit starts \"sshd -D $SSHD_OPTS\" from /etc/default/ssh. Tested with PermitTunnel: sshd -T says no while the start option says yes. Also read SSHD_OPTS and the command line of the running sshd."
+  },
+  {
+   "cve": "CVE-2026-106586",
+   "holds": "only if",
+   "why": "Default is permittunnel no, and serverloop.c asks this first (seen). Tested: \"sshd -T\" still says no when the option is given at the start with -o PermitTunnel=yes. Also read SSHD_OPTS and the command line of the running sshd."
+  },
+  {
+   "cve": "CVE-2026-55654",
+   "holds": "holds",
+   "why": "Seen: no word indicator in sshd, sshd-session, sshd-auth or in Debian's patches. GSSAPIIndicators gives \"Bad configuration option\". Red Hat: \"doesn't affect the upstream OpenSSH versions\"."
+  },
+  {
+   "cve": "CVE-2026-59998",
+   "holds": "only if",
+   "why": "Default is gssapiauthentication no and gssapikeyexchange no (seen). Same hole: options in SSHD_OPTS are not in the answer of sshd -T. Read them too."
+  },
+  {
+   "cve": "CVE-2026-60000",
+   "holds": "only if",
+   "why": "Release notes: \"this feature is off by default\". Default seen as no. Same hole: options in SSHD_OPTS are not in the answer of sshd -T. Read them too."
+  },
+  {
+   "cve": "CVE-2026-73283",
+   "holds": "only if",
+   "why": "Release notes: \"administratively disabled by default\". Default seen as no. Same hole: options in SSHD_OPTS are not in the answer of sshd -T (tested with this very setting). Read them too."
+  },
+  {
+   "cve": "CVE-2026-137068",
+   "holds": "holds",
+   "why": "Seen: only libdns, libisc and update-mime-database load libxml2. The first two only write XML, the third uses xmlParseFile. No xmlTextReader anywhere."
+  },
+  {
+   "cve": "CVE-2026-137072",
+   "holds": "holds",
+   "why": "Same reading as CVE-2026-137068: no XML reader in any of the three users of the library (seen)."
+  },
+  {
+   "cve": "CVE-2026-137082",
+   "holds": "holds",
+   "why": "Seen: no xmlCtxtRead, xmlCtxtReset or XML reader in the three users of the library."
+  },
+  {
+   "cve": "CVE-2026-6653",
+   "holds": "holds",
+   "why": "Seen: update-mime-database is the only one that reads XML (xmlParseFile), and root owns the files it reads. For other machines add xmlSAX, xmlRecover and xmlReaderFor to the names searched."
+  },
+  {
+   "cve": "CVE-2026-76781",
+   "holds": "only if",
+   "why": "The stated need is not right. A document can name its own catalog with a line <?oasis-xml-catalog ...?>. Tested on Debian's libxml2: a program that only calls xmlReadFile, with no catalog name in it, read my catalog and printed \"nextCatalog entry lacks 'catalog'\" (it did not crash). So a search for xmlCatalog proves nothing. Here it is closed only because update-mime-database is the only reader and root owns its files, as in CVE-2026-6653. Write that fact."
+  },
+  {
+   "cve": "CVE-2026-86140",
+   "holds": "holds",
+   "why": "Seen: none of the three users of the library checks against a DTD. update-mime-database only parses files of root."
+  },
+  {
+   "cve": "CVE-2026-86142",
+   "holds": "holds",
+   "why": "Seen: no XPointer or XInclude use in the three users. For other machines add xmlTextReader and xmlReaderFor: the XML reader can do XInclude by itself (concluded)."
+  },
+  {
+   "cve": "CVE-2026-86144",
+   "holds": "holds",
+   "why": "Seen: no xmlXInclude in the three users of the library."
+  },
+  {
+   "cve": "CVE-2026-124317",
+   "holds": "holds",
+   "why": "Tested with Debian's Python: shift_jis and gb18030 give \"multi-byte encodings are not supported\", in pyexpat and in ElementTree. git and dbus do not import XML_SetUnknownEncodingHandler (seen)."
+  },
+  {
+   "cve": "CVE-2026-134703",
+   "holds": "holds",
+   "why": "Seen: only the second build has -DXML_UNICODE (debian/rules line 70), and no program in the twin names libexpatw.so.1."
+  },
+  {
+   "cve": "CVE-2026-139881",
+   "holds": "holds",
+   "why": "Seen in the source: with HAVE_ARC4RANDOM_BUF the way over /dev/urandom is not compiled into the choice. My small program printed \"Entropy: arc4random_buf\". Python and dbus also set their own salt."
+  },
+  {
+   "cve": "CVE-2026-88806",
+   "holds": "holds",
+   "why": "Seen: xauth, libXmuu and libXext import no keyboard function. The search for Xkb alone would not be enough on other machines: XLookupString and XKeycodeToKeysym load the map inside the library without that name (concluded). Search for those too."
+  },
+  {
+   "cve": "CVE-2026-94284",
+   "holds": "holds",
+   "why": "Seen: xauth, libXmuu and libXext import no XOpenIM or other input function."
+  },
+  {
+   "cve": "arch/arm, arm64, s390, powerpc, riscv, parisc, loongarch, um: 25",
+   "holds": "holds",
+   "why": "I read the file list of all 25. Each needs a file of another processor. One also names include/linux/arm_ffa.h, used only by Arm."
+  },
+  {
+   "cve": "Code of a later kernel version (fs/ntfs, io_uring/kbuf.c, amdxdna, iwlwifi mld and more): 13",
+   "holds": "holds",
+   "why": "I checked against the full file list of 6.12.122: fs/ntfs, amdxdna, iwlwifi/mld, irq-gic-v5.c and amdgpu_cper.c are not there. io_uring/kbuf.c already has the repaired \"min_t(u32, len, buf_len)\". UPIO_AU is for MIPS boards, lpc18xx for Arm."
+  },
+  {
+   "cve": "net/xfrm policy checks for IPsec: 2",
+   "holds": "holds",
+   "why": "Without a policy there is nothing to pass by. An ordinary account can set one in its own network space, but only for its own traffic (concluded). ip xfrm shows one network space only. The search for charon and pluto also sees containers, so keep both."
+  },
+  {
+   "cve": "Network, macsec, xfrm, proc and iommu code for hardware with offload: 12",
+   "holds": "only if",
+   "why": "With the driver virtio_net it is right: that driver has no TLS, IPsec or MACsec offload (source seen). But the flags read do not fit all 12. CVE-2026-146373 needs tls-hw-tx-offload, only rx is read. CVE-2026-98929 needs macsec-hw-offload, which is not read. An ordinary account can create a macsec link and load that module (tested, no warning without offload). CVE-2026-138833 has no fact at all: it needs a driver that maps special big pages. CVE-2025-71202 has a better fact: iommu_sva_bind_device() returns EOPNOTSUPP on x86 in this version."
+  },
+  {
+   "cve": "kernel/events 9, perf filters and branch records: 11",
+   "holds": "holds",
+   "why": "Tested: value 3, perf_event_open refused. I read all 11: each needs perf_event_open or root. The folder itself is not closed: an ordinary account reached kernel/events/core.c with a hardware breakpoint by ptrace. That way gives no groups, no inheritance and no cgroup events, so these 11 stay shut, but a new flaw there must be read one by one."
+  },
+  {
+   "cve": "Things only root can start (kernel/cgroup/cpuset, cpufreq, block queues, efivars, module unload, processor off): 31",
+   "holds": "wrong",
+   "why": "Broken by a test. As uid 1000 I asked for the netlink family nbd, the kernel loaded nbd by itself, and NBD_CMD_STATUS, the function of CVE-2019-16089, answered. nbd_genl_status() asks for no rights (source seen). That one is \"not here\" for another reason: 6.12.122 already checks the return value. CVE-2026-157359 and CVE-2026-157690 (workqueue) name no right at all, nobody showed that only root reaches them. The cpuset path /sys/fs/cgroup/*/ is one level deep and misses folders handed to users. Host network of a container is not read either. Give each of the 31 its own reason."
+  },
+  {
+   "cve": "security/selinux: 7",
+   "holds": "holds",
+   "why": "All 7 are in security/selinux. The earlier test boot of this kernel shows apparmor and no selinux in the list of active modules, and the reading looks at that list, not at the config, which has selinux built in."
+  },
+  {
+   "cve": "fs/nfsd: 2 (CVE-2026-89675, CVE-2026-99369)",
+   "holds": "holds",
+   "why": "Both need a client talking to a running server. An ordinary account can make the kernel try the module by asking to mount type nfsd, but the mount is refused (tested) and no server starts. Keep the reading of threads next to the module, so that a loaded module alone does not count as open."
+  },
+  {
+   "cve": "net/tipc 2 and net/rds 2: 4",
+   "holds": "holds",
+   "why": "I tried other ways in: sockets, the netlink families TIPC and TIPCv2, and the socket list (sock_diag, which has a name for tipc_diag). All refused, no module loaded. sock_load_diag_module() stops when the family is not registered (source seen)."
+  },
+  {
+   "cve": "fs/netfs 8 and fs/nfs 2: 10",
+   "holds": "only if",
+   "why": "Right when no network disk is mounted, but the list of types is not complete. The SMB client registers two names, cifs and smb3 (cifsfs.c lines 1143 and 1153), and a disk mounted as smb3 stands as smb3 in /proc/mounts. The list has only cifs. Add smb3, and read the mounts of all processes, not only one view."
+  },
+  {
+   "cve": "fs/btrfs 9, fs/f2fs 5, fs/xfs 2, ocfs2, zonefs, jfs, udf, hfs: 21",
+   "holds": "only if",
+   "why": "\"Only root can mount one\" is not true for UDF (CVE-2023-37454). The Debian installer writes \"/dev/sr0 /media/cdrom0 udf,iso9660 user,noauto\" (partman-target source, line 78). Tested: with this line uid 1000 ran mount /media/cdrom0, the module udf was loaded and read the disc. It still needs a prepared disc in the drive, which the host puts there. So read /etc/fstab for user, users, owner or group with these types, and whether /dev/sr0 exists. For the other types a mount by an ordinary account was refused (btrfs, xfs, hfs tested)."
+  },
+  {
+   "cve": "fs/ext4 inline data: 4",
+   "holds": "holds",
+   "why": "mke2fs.conf in the twin has no inline_data for ext4 (seen). All 4 flaws are in inline data. An attacker cannot switch it on without root."
+  },
+  {
+   "cve": "arch/x86/kvm 4, virt/kvm 1, iommu 2: 7",
+   "holds": "holds",
+   "why": "No /dev/kvm in my test machines. If the host allows nested machines, /dev/kvm appears with mode 0660 and group kvm (udev rule seen), and the reading catches it. The two IOMMU flaws need a guest or a passed-through device, and this kernel has no IOMMUFD."
+  },
+  {
+   "cve": "Driver modules: drivers/net/ethernet 27, drivers/infiniband/hw 11, drivers/nvme/host 8, media, mmc, ufs, scsi, input and more: 85",
+   "holds": "only if",
+   "why": "Only if every module is really read, not taken as \"none loaded\". On a KVM machine of type q35 the modules iTCO_wdt and watchdog are loaded, and uid 1000 could read timeleft, the way of CVE-2026-146005 (harmless with this chip). Three flaws have no module name in sorted.json, so nothing can be read: CVE-2020-14304, CVE-2023-6238, CVE-2024-24864. Part of the CXL code is in the kernel itself and never stands in /proc/modules. The claim that ordinary accounts cannot load any is false: ib_uverbs was loaded by uid 1000 through the name rdma-client-uverbs (tested), though without a device it does nothing."
+  },
+  {
+   "cve": "sound/: 12",
+   "holds": "wrong",
+   "why": "Broken by a test for CVE-2026-157452. No sound card, /proc/asound/cards says \"no soundcards\". An account in group audio opened /dev/snd/seq, snd_seq was loaded by itself, and the call SET_QUEUE_TIMER of this flaw answered. The module list names snd/seq as a device file that loads on use. The installer puts the first account into audio, and udev also gives the file to who sits at the console (rule 70-uaccess). An account outside audio was refused. The other 11 do need a card or a chip. Split it: for this flaw read the members of audio and /dev/snd/seq."
+  },
+  {
+   "cve": "drivers/usb/gadget: 17",
+   "holds": "holds",
+   "why": "No /sys/class/udc in my test machines. Mounting functionfs as an ordinary account failed. The test controller dummy_hcd is a module that only root can load."
+  },
+  {
+   "cve": "net/mac80211 10, net/wireless 8, drivers/net/wireless 6: 24",
+   "holds": "holds",
+   "why": "I read all 24, each needs a Wi-Fi card. An ordinary account can load cfg80211 (tested) but gets no card. Debian has no VIRT_WIFI, which would let an ordinary account make one, and mac80211_hwsim has no name that loads by itself. Check VIRT_WIFI on other systems before using this rule there."
+  },
+  {
+   "cve": "drivers/md: 1 (CVE-2026-90401)",
+   "holds": "holds",
+   "why": "Needs an array with writes under way. No /proc/mdstat and no md_mod in my test machines. LVM RAID does not show in mdstat, but it loads md_mod, which is read."
+  },
+  {
+   "cve": "mm/hugetlb.c: 1 (CVE-2026-146085)",
+   "holds": "only if",
+   "why": "HugePages_Total and vm.nr_hugepages count only the normal size. Pages of 1 GB set at the start are not in them. Kernel text: Hugetlb is the total \"consumed by huge pages of all sizes\". Read the line Hugetlb in /proc/meminfo (0 kB in my test) or /sys/kernel/mm/hugepages/*/nr_hugepages. With the defaults of this server the answer is right."
+  }
+ ],
+ "classes": [
+  "\"No device, so no way in\": some modules load on use of a device file or a netlink name, without any device (snd_seq, nbd, ib_uverbs, cfg80211). Check modules.devname and modules.alias for each module before saying an ordinary account cannot load it.",
+  "\"Only root can\" said for a whole group. Each flaw needs its own look at the check in the code: capable, ns_capable, or none at all.",
+  "What the Debian installer adds is forgotten: the first account is in audio, cdrom, video and plugdev, and /etc/fstab has a line that lets users mount the CD drive. A container of debian:13 does not show this.",
+  "The reading asks for one variant only: one file system type of two (cifs, not smb3), one page size, one offload flag, one folder level of cgroups, one direction of TLS offload.",
+  "The setting is read from the files, but the program was started with other options (SSHD_OPTS, unit overrides, -f, -o). Always read the command line of the running process too.",
+  "The mount namespace of process 1 is used to tell host from container. Services of systemd with PrivateTmp have their own. Compare the program file instead.",
+  "\"Only the library is installed\" taken as \"the flawed code is not here\". The flawed code can sit in the library and be used by the client side too (p11-kit).",
+  "Looking for a function name in a program does not show what the library does by itself: XML catalogs named by the document, XInclude in the XML reader, the keyboard map in libX11. Search for the calls that lead there, or show who writes the input.",
+  "\"None loaded\" or \"none present\" written down as a fact without reading it. It depends on the machine type (q35 loads a watchdog), the boot mode and the network card.",
+  "Flaws without a module name or with code built into the kernel cannot be judged from /proc/modules. They need their own fact.",
+  "Same kind of flaw, different rule: Secure Boot is named for one GRUB entry and left out for its neighbour.",
+  "The answer is right but for the wrong reason, because Debian's list is older than the code (CVE-2019-16089, CVE-2026-6390). Look at the source of the installed version first.",
+  "A folder of the kernel is treated as one door. The perf folder is also reached by ptrace breakpoints, so new flaws in a closed folder must not get the old answer by themselves."
+ ]
+}

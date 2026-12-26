@@ -1,0 +1,70 @@
+{
+ "summary": "The design is written as data, schemas and tested code, and committed on branch forge (39d7425, 7a4f4b3, c479f6f, 9759914). docs/DETECTION_ENGINE.md is now version 1.1 and has a table of what the code proved wrong in version 1. No model was called, no container was started, nothing was pushed.\n\n**1. Counterexamples**\n- All 76 counterexamples of batch 1 and the two samples fit into 25 classes. The research of batch 2 and the gate add 8 more, so 33.\n- 20 of the 33 can be tried without a container.\n- The largest class is \"start options from somewhere else\" (17 cases), then \"build of another release\" (8 cases in 8 checks).\n- Today's engine covers 21 classes, 11 partly, and one is open: no fact reads the files of sysctl.d.\n- For 17 classes the real scanner gave the wanted answer on facts written by code. None has been shown in a lab with the present engine.\n\n**2. Shapes**\n- There are 17: 14 usable, 2 planned (Windows, devices) and \"custom\". rule-text, related-directives and fix-by-setting are new against F4, and \"module loaded\" became two shapes.\n- Of the 67 known flaws, 38 are version-only today. 24 of these would profit from a richer shape, and 17 of the 24 wait for something the scanner cannot read.\n- \"Custom\" is needed by 1 flaw today and wanted by 3.\n- As a trial I wrote 31 of the 33 flaws whose condition uses existing facts as forms. The scanner's lint accepts the expressions of all 31, 2 of them only in a cheaper, less precise form. That shows the shapes can hold them, not that the conditions are right: several were written shorter than the research asks.\n\n**3. Schemas**\n- They cover claims, form, states, proof, attacks, score, work orders and benchmark, plus the two output schemas for the provider.\n- CVE-2025-62168 (Squid) is worked through with real quotes and real scanner answers on written facts. The work order example is for CVE-2025-4598.\n- The two example readings were written by hand by me, not by independent readers.\n- The example gate falls back to the version, because no lab ran.\n\n**4. Reading**\n- The rules are short and versioned (585 and 285 words). Pages stand between token lines and are marked as data. The third reading gets only the question.\n- The requests follow the claude-api reference: two fixed output schemas, one cache mark, batches as the normal way, and rules for each stop reason.\n\n**5. Interfaces**\n- Section 8 of the contract gives each half its own directory, files, entry function, start data and definition of done, so two agents can start now.\n\nThe main decisions I changed:\n- Claims fill the form, not a model.\n- \"Not exposed\" also needs a complete sentence of the vendor.\n- A value that is neither open nor known to be safe gives unknown.",
+ "files": [
+  "/home/user/provaset-forge/docs/DETECTION_ENGINE.md",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/__init__.py",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/__main__.py",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/library.py",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/contracts.py",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/templates.py",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/packets.py",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/attacks.yaml",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/states.yaml",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/programs.yaml",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/known_flaws.yaml",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/shapes/ (17 files, one per shape)",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/rules/reader.md",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/rules/question.md",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/tests/ (four test files, relink_example.py)",
+  "/home/user/provaset-forge/schema/forge/ (13 schemas: common, reading, answer, claims, form, states, proof, attacks, score, workorders, benchmark, shape)",
+  "/home/user/provaset-forge/schema/forge/examples/ (reading, answer, claims, form, states, detection, proof, attacks, score, workorders)"
+ ],
+ "tests": [
+  {
+   "command": "PROVASET_BIN=<scanner built from forge at the start> python -m pytest provaforge/forge/tests -q (in pipeline/)",
+   "passed": true,
+   "detail": "174 tests, none skipped. They cover the data files, schemas, worked example, broken copies of it, packets, and every template against the real scanner (lint and verdicts). Without PROVASET_BIN the scanner tests are skipped."
+  },
+  {
+   "command": "python -m provaforge.forge check schema/forge/examples/{claims,form,states,proof,attacks,score,workorders,reading,answer}.json",
+   "passed": true,
+   "detail": "ok: the data files do not contradict each other, the example fits its schemas and its hashes belong together."
+  },
+  {
+   "command": "python -m pytest -c pyproject.toml --rootdir . tests -q -x (in pipeline/, the existing tests)",
+   "passed": true,
+   "detail": "All existing pipeline tests pass with the new package in place."
+  },
+  {
+   "command": "go test ./schema && python schema/check.py",
+   "passed": true,
+   "detail": "Go test ok, 486 checks with 0 failures. The new subfolder schema/forge does not disturb them."
+  },
+  {
+   "command": "trial: forms for 31 known flaws, rendered and put through provaset lint (not in the repository)",
+   "passed": true,
+   "detail": "29 accepted as they are, 2 only in the flat form (CVE-2020-1938, CVE-2021-44142). Missing embedded tests were ignored in this trial. The conditions were simplified and are not proven."
+  }
+ ],
+ "for_others": [
+  "Engine team, first: the lint asks every condition for a test that expects \"not exposed\". A check that can only say exposed or unknown is therefore refused (tests_missing). At least 8 of the 29 flaws with a condition today have such a form, among them Docker and Tomcat. The lint should accept a condition of the form {true: true}[...], which can never be false.",
+  "Whoever finishes the known set: merge console-final into forge. I did not, because the working tree holds another agent's uncommitted changes, docs/LIMITS.md among them, which console-final changes too. A dry run with git merge-tree showed no conflict. console-final has 9 newer commits, among them the author rules for several ranges and old processes.",
+  "Owner of pipeline/pyproject.toml and the Makefile: pytest does not run pipeline/provaforge/forge/tests yet (testpaths and the pytest target name pipeline/tests only). package-data lists only data/*.yaml, so an installed wheel would miss the YAML and Markdown files of forge.",
+  "Agent of the front half: start with section 8 of docs/DETECTION_ENGINE.md and the example readings. Build the API backend with streaming, because a reading may take 32,000 tokens and the present backend does not stream.",
+  "Agent of the back half: start with examples/form.json and contracts.example_form(shape). Let every class that needs no container run first, and change \"measured\" in attacks.yaml only after a lab run.",
+  "Coordinator of the blind trial: pipeline/provaforge/forge/known_flaws.yaml and the dossiers of det-2 hold the answers. A reader may get only the folder that packets.write_handoff makes, never the repository.",
+  "Agent that repairs the samples: a version-only check of a server should ask for \"instances\" of its program. The scanner then answers version_unknown while an old process still runs after the update. As an account without root it still says \"not affected\".",
+  "Scanner facts by number of flaws they would open: sudoers (4), then ActiveMQ outside of packages, Python packages, Java archives and checks of a policy file (2 each). All Tomcat instances would allow \"not exposed\" for 3 more. The list is in section 9 of the contract."
+ ],
+ "known_gaps": [
+  "No reader, person or agent, has tried the rules or the packets. Effort levels, token limits and the price (about 0.10 dollars per reading, half in a batch) are starting points or estimates, not measurements.",
+  "The classes, the shapes and the sorting of the 67 flaws are the work of one agent and nobody has checked them. For batch 2 I read the summary of all 48 flaws and the condition sections of the dossiers, not every page. Of the two long SSH break reports I read the results, the attack lists and most, not all, of the single attempts.",
+  "17 classes were only tried on facts written by code. That proves the rule and the expression, not what a collector returns on a real machine. In the example 15 of 29 attack classes and all lab proofs are marked as not run.",
+  "The proof commands for named (named-checkconf) and some package names of other builders in programs.yaml were not tried.",
+  "related-directives cannot tell the order of two directives, nor whether a nearer block replaces an outer value. Such pairs are reported, which can be a wrong alarm.",
+  "Two settings of one section can be joined only while the first alone is tested with a pattern. Beyond that the cheaper form turns some \"exposed\" into unknown.",
+  "windows-build-and-setting and device-version-and-setting only keep a place. Their facts are on branch platforms or do not exist.",
+  "The benchmark has a schema and a list of planted errors, but no set, no planting code and no worked example.",
+  "The script that made the worked example is not in the repository, because it needs the fetched pages. A change of the shape server-setting that alters its expression means making the example again. relink_example.py repairs the hashes only."
+ ]
+}

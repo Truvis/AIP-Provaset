@@ -1,0 +1,144 @@
+{
+ "overall": "Not ready for a machine in use, and not for the first real run without repairs. The core holds: behind a real OpenSSH server the thief of the key got nothing but the one document with the settings that the script writes on a new machine, and no answer of a machine crashed the scanner or passed as fresh, as another question or as another machine. The way around it does not hold. Four findings are high: the set-up script lies in a folder that every account can change on Windows 11 and is started again as administrator; sshd_config of a server in use can be destroyed for good; after an interrupted run an ordinary user can own the facts while -Check is content; and he can put his own SSH settings in place during the download. All four have small repairs. Nothing here has run on a real Windows, neither by the builder nor by me. For the owner's new, empty virtual machine the first, third and fourth matter little as long as nobody else has an account there, but the folder and the page should be changed before he starts.",
+ "tried": "All in my clone and in containers with the prefix provaset-wt-. RUN AS THE THIEF against a real OpenSSH 9.7 with the exported settings: 4 kinds of global requests, 6 kinds of channels (forwarding in both directions, unix sockets, tunnel, X11, agent), 6 kinds of requests in a session (terminal, X11, agent, variables, signal, break), 13 starts (shell, two subsystems, empty, 30,000 and 200,000 signs, a zero byte, a line break, capital letters, other digits, %COMSPEC%, quotation marks). All refused or answered with REFUSED. The variables passed only with the odd AcceptEnv of the finding. READ in the source of Win32-OpenSSH (latestw_all): the name of the account is made lower case before Match, so PROVASET does not get past the block; and without the block the key is not in the usual list, so it fails closed. RUN AS A LYING MACHINE: every one of 4,480 documents with one answer missing, refused, failed or gone was read without a crash; six hostile answers up to 16 MB took at most about 2 seconds; the fuzzing reached only 22 runs because the machine was busy and says little. PLAYED AS AN ADMINISTRATOR with a bench nearer to Windows: power failure at 42 and 50 moments followed by -Undo, full disk, damaged notes, second run, foreign folders in between, settings for certain addresses. BY REASONING from Microsoft's pages: the rights below C:\\, icacls, ReplaceFile, PSModulePath, the profiler variables. READ as the owner: docs/WINDOWS_SSH.md and the texts of the console pages. The programs and result.json are in /tmp/claude-0/s/972188543131/scratchpad/win-ssh/attack. The tree /home/user/provaset-win-ssh is unchanged.",
+ "findings": [
+  {
+   "title": "On Windows 11 every account, also the scan account, can change the set-up script that an administrator starts again",
+   "severity": "high",
+   "reproduce": "By reasoning, not run on Windows. Follow docs/WINDOWS_SSH.md: make C:\\ProvasetSetup, set the machine up, keep the file. Then, as any ordinary account, append a line to C:\\ProvasetSetup\\Prepare-ProvasetTarget.ps1. Later the administrator pastes the line with -Undo or -Check.",
+   "expected": "Whoever has the scan account, or any ordinary account, cannot become administrator (docs/SECURITY.md 2.10).",
+   "actual": "A folder below C:\\ takes over 'Authenticated Users: Modify' on Windows 11. The scan account is one of them. The hash is compared once, before the first run. The lines for -Check, -Undo and a new key start the same file as administrator without a comparison, and the script says 'So keep the file'. Test W4 does the same.",
+   "evidence": "Rights of C:\\ on Windows 11: 'Authenticated Users:(OI)(CI)(IO)(M)', www.stigviewer.com V-253274. Microsoft says the same for its Azure images, and shows other rights for a Server 2022 from an ISO, where users may add files and not change this one (support.microsoft.com/help/5142933). docs/WINDOWS_TESTING.md itself expects that the account provaset may write into C:\\ProvasetTest. The folder is named in internal/console/core/windows_setup.go line 72, scripts/scan-ssh.sh lines 76 to 82, docs/WINDOWS_SSH.md.",
+   "suggested_repair": "Use a folder that only administrators can change, for example C:\\Program Files\\ProvasetSetup, in the page, the console and scan-ssh.sh. Let the script refuse to run when Test-PvtOthers says yes for its own file or folder. Put the hash line in front of -Check and -Undo too. The recorder in C:\\ProvasetTest has the same problem."
+  },
+  {
+   "title": "A full disk or a power failure can destroy sshd_config of a server in use, and -Undo then deletes the only copy and says Done",
+   "severity": "high",
+   "reproduce": "docker run --rm --name provaset-wt-x --network none -v /tmp/claude-0/s/972188543131/scratchpad/win-ssh/attack/bench:/bench:ro --tmpfs /out provaset-ws-windows:test pwsh -NoProfile -File /bench/e1.ps1 (cases 1a and 1b), and e2.ps1 for the power failure. e1r.ps1 runs the real function Set-PvtBytes on a real full disk.",
+   "expected": "The old settings are there after a failed step, and -Undo brings them back.",
+   "actual": "Played: sshd_config had 283 bytes and has 0 after 'There is not enough space on the disk'. The script tells the person to use -Undo. -Undo ends with 0 and 'Done', the file still has 0 bytes, and sshd_config.before is deleted. For another user then counts: port 22 and not 2222, passwords allowed and not forbidden. The same when the disk is full during -Undo, and when the power goes in the middle of the writing.",
+   "evidence": "scripts/windows/Prepare-ProvasetTarget.ps1 line 2065 writes outside of the try that puts the old settings back, line 2302 has no way back for this case. Set-PvtBytes (1491) empties the file first and then writes. -Undo compares with the copy only when it finds the block, and deletes the copy at line 2355. On a real full disk the real function left 8192 of 9500 new bytes. The played machine of the tests fails before a change and never in the middle of one, so the test 'failures' cannot see it.",
+   "suggested_repair": "Write the new text into a file beside it, flush it, then swap with File.Replace and a backup name. Put the writing inside the try. In -Undo: when there is a copy and the settings have no block and differ from it, put the copy back or keep it and say so. Never delete the copy before that."
+  },
+  {
+   "title": "After a run that was interrupted, an ordinary user can own the file with the facts, and -Check says that all is right",
+   "severity": "high",
+   "reproduce": "docker run --rm --name provaset-wt-x --network none -v /tmp/claude-0/s/972188543131/scratchpad/win-ssh/attack/bench:/bench:ro --tmpfs /out provaset-ws-windows:test pwsh -NoProfile -File /bench/e5.ps1 . Case 5b: the first run ends with 'Windows has to restart'. An ordinary user makes C:\\ProgramData\\Provaset with a file facts.new that has rights of his own. The administrator runs the script again, as it told him. Case 5 is the same while Windows fetches the SSH server.",
+   "expected": "A folder that the script did not make is refused, whenever it appears.",
+   "actual": "The second run ends with 'Done'. -Check says 'Only administrators may change the file with the facts' and 'Everything is right'. facts.json belongs to the ordinary user, who can write any document: another build, all updates, all guard answers 'false'. The scanner takes it. That is a wrong 'not affected' made by somebody without rights.",
+   "evidence": "Assert-PvtFree returns at line 1967 as soon as there are notes. Line 2185 checks a folder only when it makes it. Line 2192 deletes facts.json and facts.error and not facts.new. Save-ProvasetFacts.ps1 line 32 writes into a facts.new that is there. Run with the real Save-ProvasetFacts.ps1 on Linux: facts.json then belonged to the user, and he overwrote it. On Windows the rights stay for good, because ReplaceFile keeps the DACL of the old file (learn.microsoft.com, nf-winbase-replacefilew). -Check looks at the rights of the folder and not of the file. The played icacls gives every file below the new rights and drops foreign entries. Microsoft's icacls takes out inherited entries only. So the tests of the builder pass.",
+   "suggested_repair": "Look at both folders again right before each is used, in every run: refuse one that is not empty and was not made by this set-up, and refuse a link (reparse point). Delete facts.new too, and open it with CreateNew. Let -Check and the reader look at each file and not only at the folder. Make the played icacls like the real one."
+  },
+  {
+   "title": "While Windows fetches the SSH server, an ordinary user can put his own SSH settings in place, and the server then runs with them",
+   "severity": "high",
+   "reproduce": "docker run --rm --name provaset-wt-x --network none -v /tmp/claude-0/s/972188543131/scratchpad/win-ssh/attack/bench:/bench:ro --tmpfs /out provaset-ws-windows:test pwsh -NoProfile -File /bench/e3.ps1 , case 6. The folder C:\\ProgramData\\ssh with a sshd_config of an ordinary user appears during Add-WindowsCapability.",
+   "expected": "The rights of C:\\ProgramData\\ssh are looked at again before the server starts for the first time, and the script stops.",
+   "actual": "The script starts the server and sets it to start with Windows. Only the last list says BAD for the settings, with exit code 2, and the server keeps running. For an administrator from 127.0.0.1 counted 'allowusers *', 'strictmodes no' and a key file of the attacker. Our own AllowUsers line does not help, because his Match block replaces it. By these settings an ordinary user can log in as administrator. I looked at the settings and did not play the login.",
+   "evidence": "The only look is at line 2118, before the question. The download can take 20 minutes, and the script tells everybody on the screen. The SSH server takes over a folder that is there and only writes a line into the log: create_directory_withsddl and check_secure_folder_permission in Win32-OpenSSH (misc.c, w32-sshfileperm.c). Not known: whether the installation of the feature makes the folder itself.",
+   "suggested_repair": "After the installation and before the first start: look at the folder, sshd_config and the host keys again, and stop with a sentence when one of them can be changed by others. Better: make the folder with the right rights before the installation starts, when it is missing."
+  },
+  {
+   "title": "A second run locks out the people who use SSH since then, and -Undo removes the server under them",
+   "severity": "medium",
+   "reproduce": "docker run --rm --name provaset-wt-x --network none -v /tmp/claude-0/s/972188543131/scratchpad/win-ssh/attack/bench:/bench:ro --tmpfs /out provaset-ws-windows:test pwsh -NoProfile -File /bench/e3.ps1 , cases 3 and 4.",
+   "expected": "An SSH server that others use keeps its settings (docs/SECURITY.md 2.10, line D).",
+   "actual": "The block says 'Take the next line out when others are to use it'. An administrator does that and opens the firewall. A second run, for a new key, puts the line back and switches the rule for port 22 off. The list says 'which nobody else uses here'. -Undo removes the whole SSH server on such a machine. The list names it, but not that others use it. The same guess is wrong for a server that is started by hand: Manual and stopped at this moment counts as unused, also with settings and keys of its own. With 'AllowUsers bob' in the file the sentence 'let nobody but the scan account log in' is wrong the other way round: bob still may.",
+   "evidence": "Lines 1958 and 1959: in use is a guess from the start type, and later only the notes of the first run count.",
+   "suggested_repair": "Look again at each run and at -Undo: is our AllowUsers line gone, is the wide rule on, are there other changes in the file, is there an administrators_authorized_keys? Then treat the server as one that others use, and ask. Leave a stopped server alone when its settings differ from the default ones."
+  },
+  {
+   "title": "The settings are tried with the address 127.0.0.1 and not with the one of the scanner. Variables of a thief can reach our program",
+   "severity": "medium",
+   "reproduce": "docker run --rm --name provaset-wt-x --network none -v /tmp/claude-0/s/972188543131/scratchpad/win-ssh/attack/bench:/bench:ro -v /tmp/claude-0/s/972188543131/scratchpad/win-ssh/attack/bench/set2:/set2 --tmpfs /out provaset-ws-windows:test pwsh -NoProfile -File /bench/e7.ps1 . Then the exported settings ran behind a real OpenSSH 9.7 and were asked with ssh -o SetEnv.",
+   "expected": "What counts for the scan account from the address behind -From is what is tried and what -Check reports.",
+   "actual": "With 'Match Address 192.0.2.0/24' and 'AcceptEnv *' behind it, the set-up ends with 'Done' and -Check with 'Everything is right'. sshd -T for the address of the scanner says 'acceptenv *'. Behind the real server COR_ENABLE_PROFILING, COR_PROFILER_PATH and PSModulePath from the thief arrived in the program. Windows PowerShell can load a foreign library through them, so the thief could run his own code as provaset. ChrootDirectory, DenyUsers and AllowGroups in such a block are overlooked too, and then the scan fails and -Check still says that all is right.",
+   "evidence": "Line 1745: addr=127.0.0.1 is fixed. servconf.c of Win32-OpenSSH: AcceptEnv 'appends to list; doesn't respect first-match-wins'. The refusal of the script itself advises to put AcceptEnv into a Match block. Microsoft lists AcceptEnv as not available in Windows, and the source knows it, so this needs a real Windows.",
+   "suggested_repair": "Ask sshd -T once for each address behind -From (for a network: its first usable one, and say so), with the real port and the address of the machine, in the set-up and in -Check. Read the addresses for -Check from the key file. Put 'AcceptEnv PROVASET_NONE' into the block as a second lock against AcceptEnv for everybody. It does not stop a later block, because the words add up."
+  },
+  {
+   "title": "Damaged notes leave a machine that the script can neither take back nor set up again",
+   "severity": "medium",
+   "reproduce": "docker run --rm --name provaset-wt-x --network none -v /tmp/claude-0/s/972188543131/scratchpad/win-ssh/attack/bench:/bench:ro --tmpfs /out provaset-ws-windows:test pwsh -NoProfile -File /bench/e8.ps1 . before.json is cut in the middle, or full of zeros as after a power failure.",
+   "expected": "-Undo works, or says exactly what to do.",
+   "actual": "Cut in the middle: -Undo, -Check and a new run all stop with a sentence about JSON. Zeros: -Undo stops each time at 'The property config cannot be found on this object', and a new run says 'Start this script with -Undo first'. The account, the key and the rule of the firewall stay. When the notes are empty, -Undo forgets that it installed the SSH server, leaves it there and running, and says that the notes are gone.",
+   "evidence": "Get-PvtNotes at line 1616 has no check. The notes are written again in place at every run (line 2162). Of 42 and 50 moments for a power failure, 40 and 48 were taken back completely. The other four were the notes (3) and sshd_config (1).",
+   "suggested_repair": "Write the notes in one step (new file, then Replace) and keep the first version. Check them after reading: when they cannot be used, go on as if there were none and say it."
+  },
+  {
+   "title": "The scan account itself makes six programs unknown for good, with a wrong reason",
+   "severity": "medium",
+   "reproduce": "Played machine with one person who is signed in. Record the facts, then add what the first login leaves: an entry for the scan account below ProfileList. Record again and run provaset facts.",
+   "expected": "The set-up does not change what the scanner can know.",
+   "actual": "Before the first login: away 0, and no doubt. After it: away 1, and the scanner says of six programs that 'the lists of 1 people on this machine could not be read, because they are not signed in'. The one person is our own scan account. This stays for every later scan.",
+   "evidence": "Read-ProvasetFacts.ps1 line 808 counts every account without a loaded profile. sshd loads the profile at a login (load_user_profile in win32_usertoken_utils.c), and Windows then keeps the entry. -Undo knows this folder and removes it. The reader does not know it.",
+   "suggested_repair": "Leave the scan account out of the count: compare with the number of the account provaset when its description is ours. Add a played machine that has been scanned once."
+  },
+  {
+   "title": "A task that fails since yesterday is not told: the scanner still says that the machine writes new facts every four hours",
+   "severity": "medium",
+   "reproduce": "Behind the real SSH server: facts from 25 hours ago, and Save-ProvasetFacts.ps1 fails now and writes facts.error. Then scan.",
+   "expected": "The report says that the machine can no longer read itself, or the facts do not count.",
+   "actual": "The scan succeeds. Its only words are 'the machine wrote its facts on 2026-12-25T20:10:03Z, and writes new ones every four hours and after a restart'. That is not true for this machine. An update that was taken back, after which the reading fails, stays unseen for up to 26 hours. -Check also says ok in this state.",
+   "evidence": "Send-ProvasetFacts.ps1 never looks at facts.error. internal/document/machine.go: MaxAgeOverSSH is 26 hours, and the task runs every four. In Test-Pvt the file facts.error is only used when the facts are too old or missing.",
+   "suggested_repair": "Let the program say in its first line that the last reading failed, and show it in the report and in -Check. Say 'more than one reading is missing' when the facts are older than about nine hours. Think about a smaller limit for servers."
+  },
+  {
+   "title": "The page for the owner leaves out steps, and he would be stuck at four places",
+   "severity": "medium",
+   "reproduce": "Read docs/WINDOWS_SSH.md word by word as somebody with a new, empty Windows 11 and a Linux machine.",
+   "expected": "Each step can be done with what the page says.",
+   "actual": "1. Step 2 asks for the address of the Windows machine, and nothing says how to find it. 2. Step 3 says 'copy the file into it', and nothing says how the file and the long line with the key get from Linux to Windows. The simple way, to open the console in the browser of the Windows machine, stands nowhere. 3. hostname -I shows several addresses on a machine with Docker, and the page does not say which one, or that the last line can still hold ADDRESS-OF-THE-SCANNER. 4. The page does not say that the scan compares nothing yet: with the content of the repository the report says 'there is no version data for Windows Server 2022: its flaws were not checked'. Also: when Windows needs a restart, the script says 'start this script again', and the table of the page says for STOPPED to run -Undo. For a line with BAD nothing says what to do. How the network of a new virtual machine must be set stands only in WINDOWS_TESTING.md.",
+   "evidence": "docs/WINDOWS_SSH.md lines 10 to 20 and the table below. The scan ran in the test container with /content of the branch.",
+   "suggested_repair": "Add: ipconfig, 'IPv4 Address'. Open the console in the browser of the Windows machine and do step 4 there. Take the address that begins like the one of Windows. One line about the new virtual machine (bridged or host-only). One sentence that the first scan shows the Windows and its build and no flaws yet. A row for 'has to restart' and one for BAD."
+  },
+  {
+   "title": "The SYSTEM task looks for its commands along the module path of the machine",
+   "severity": "low",
+   "reproduce": "docker run --rm --name provaset-wt-x --network none -v /tmp/claude-0/s/972188543131/scratchpad/win-ssh/attack/bench:/bench:ro -e PSModulePath=/bench/evil provaset-ws-windows:test pwsh -NoProfile -File /bench/mod.ps1 . The real function Read-PvsListeners then ran the function of a planted module, as root.",
+   "expected": "What runs as SYSTEM takes its commands from Windows alone.",
+   "actual": "Get-NetTCPConnection, Get-CimInstance, Get-MpComputerStatus and others are called by name only, and PowerShell takes them from any folder in PSModulePath. When some program has put a folder there that ordinary users can change, for example one below C:\\, a user becomes SYSTEM within four hours. A Windows without such a folder is safe.",
+   "evidence": "No script sets PSModulePath. about_PSModulePath: a value for the whole machine is used as it is. The order against the folder of Windows was not tried on Windows.",
+   "suggested_repair": "First line of all three programs and of the set-up: $env:PSModulePath = \"$PSHOME\\Modules\". Add it to the closed list of the tests."
+  },
+  {
+   "title": "With an authority for user keys in sshd_config, other keys from other addresses get the document too, and -Check says 'One key may log in'",
+   "severity": "low",
+   "reproduce": "e7.ps1 as above, then a key with a certificate for provaset against the real server, from an address that is not behind -From.",
+   "expected": "Only the one key from the one address, or -Check says otherwise.",
+   "actual": "With TrustedUserCAKeys for the whole file the other key got the document from 127.0.0.1, while -From was 127.0.0.2. Controls: a key without a certificate and the right key from the wrong address were refused. The forced program still held.",
+   "evidence": "Find-PvtFault does not look at trustedusercakeys. The same must hold for authorizedkeyscommand, which was not tried.",
+   "suggested_repair": "Put 'TrustedUserCAKeys none' and 'AuthorizedKeysCommand none' into the block, and check both in Find-PvtFault."
+  },
+  {
+   "title": "A stolen key can fill the memory of the machine",
+   "severity": "low",
+   "reproduce": "Real SSH server, from the allowed address: open sessions, ask the right word, and never read the answer.",
+   "expected": "One question at a time.",
+   "actual": "20 sessions were taken over two connections, ten for each. Nine programs were counted after 12 seconds, about 255 MB each, with a document of 12 MB. A small document should need less, which I did not measure. There is no limit for the number of connections after the login.",
+   "evidence": "The block has no MaxSessions. The scanner needs one session.",
+   "suggested_repair": "MaxSessions 1, ClientAliveInterval 30 and ClientAliveCountMax 4 in the block. In Send-ProvasetFacts.ps1 close the file before the answer is written."
+  },
+  {
+   "title": "The list promises that port 22 is closed for others, without a look at whether the firewall is on",
+   "severity": "low",
+   "reproduce": "Read scripts/windows/Prepare-ProvasetTarget.ps1. Reasoning, not run.",
+   "expected": "The script says when the firewall is off or when another rule opens the port.",
+   "actual": "'Close port 22 for everybody but the scanner' switches one rule off by its name. On a machine whose firewall is off, or with a second rule for port 22, the port stays open for everybody. -Check says 'The firewall lets the scanner in'. The login itself stays limited to the scan account and its key.",
+   "evidence": "Get-NetFirewallProfile stands nowhere in the script.",
+   "suggested_repair": "Ask Get-NetFirewallProfile and add one line to the list and to -Check when a profile is off."
+  }
+ ],
+ "known_gaps": [
+  "Nothing ran on Windows. My played icacls and file rights follow Microsoft's pages and are not Windows either.",
+  "Not known: whether installing the SSH feature makes C:\\ProgramData\\ssh itself. That decides how large the window of the fourth finding is.",
+  "Not known: whether open SSH sessions survive the restart of the service. An administrator who runs the script over SSH could cut himself off. The script does not warn him about that case in particular.",
+  "Not tried: a link (junction) in the place of C:\\ProgramData\\Provaset. The script never asks whether a folder is one. By its page icacls works on the destination of a symbolic link, so a link could make the script change the rights of another folder.",
+  "Not tried: other languages of Windows in which SYSTEM has another name. Get-ScheduledTask may give the translated name, and -Check would then say BAD.",
+  "Not tried: AuthorizedKeysCommand, because the bench refuses a Windows path there.",
+  "Not tried: the console pages in a browser and scripts/scan-ssh.sh. I read their texts and the builder's test of the pages.",
+  "Test W3 in docs/WINDOWS_TESTING.md has no line for ssh -R and none for variables (ssh -o SetEnv). Both should be added before the real run.",
+  "A safety check of my tools refused one command because it held a removal. So the small test program stays in my clone at attack/repo/cmd/zz. It is not in the tree of the builder and nothing was committed.",
+  "The free disk space fell from 6.7 to 2.9 GB during the work, with other jobs running beside mine. My builds added to the Go build cache, and I cleared nothing."
+ ]
+}

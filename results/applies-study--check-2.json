@@ -1,0 +1,549 @@
+{
+ "summary": "I checked 106 entries: 95 hold, 2 are wrong, 7 hold only with one more fact, and 2 are not shown.\n\nWRONG\n- IPVS (CVE-2026-157561): an ordinary account can own a network namespace on Debian 13, and the kernel source checks the right only inside that namespace.\n- IEEE 802.15.4 (4 flaws): CVE-2026-156709 needs no radio card and no privilege. The kernel record says so. The other three hold.\n\nONLY IF\n- BPF: CVE-2026-157565 may not need BPF rights.\n- NVMe/TCP: CVE-2026-139120 also concerns local NVMe disks.\n- cifs: CVE-2026-64160 also concerns 9p, AFS and other network file systems.\n- USB: the xHCI flaws need the module to be absent. \"It is a virtual machine\" does not show that.\n- Bluetooth: no opened source says that CVE-2024-21803 needs an adapter.\n- 148 left out parts: one sits in the package linux-perf, which the kernel config cannot show.\n- shadow: user numbers of containers were not read.\n\nNOT SHOWN\n- CVE-2026-88830: the client half of busybox TLS shares the code and was only concluded to be safe.\n- CVE-2026-60001: the maker's release notes do not name the login kinds, and I could not open the commit.\n\nHOW I CHECKED\nI used my own debian:13 container with the main packages of the twin (401 packages, not the exact 363), the Debian sources, the 6.12.122 kernel source and config, and the kernel records. The kernel answers rest on source, config and records. I ran no kernel test and tried no attack, so the two \"wrong\" verdicts are read from source and record, not shown live. For entries marked \"not reopened\" I checked the fact on the machine, but not the quoted page again. My containers are removed. My small files are in /tmp/claude-0/s/972188543131/scratchpad/applies/check-2.\n\nONE FAULT IN THE EARLIER PROOF\n\"Checked against the function names in all 4,230 modules\" does not cover code built into the kernel itself. Debian's System.map is a one line stub that points to the dbg package. For built-in code only the config option counts. I checked every option named: each is off or absent, apart from the page size and encrypted keys, which are on as the entry says.",
+ "verdicts": [
+  {
+   "cve": "CVE-2020-25741",
+   "holds": "holds",
+   "why": "qemu-guest-agent holds only /usr/sbin/qemu-ga and helper files, with no floppy code in the program (searched). On a host the command line is not enough: the pc machine has the controller without naming it."
+  },
+  {
+   "cve": "CVE-2020-25743",
+   "holds": "holds",
+   "why": "The flaw is in hw/ide/pci.c, which is not part of the guest agent package. On a host the default pc machine brings IDE without a word in the command line."
+  },
+  {
+   "cve": "CVE-2021-3735",
+   "holds": "holds",
+   "why": "AHCI device code of the emulator. The package file list shows only the guest agent."
+  },
+  {
+   "cve": "CVE-2023-1386",
+   "holds": "holds",
+   "why": "9p server code of the emulator. The guest agent names 9p only as a file system word."
+  },
+  {
+   "cve": "CVE-2024-8612",
+   "holds": "holds",
+   "why": "The fix touches hw/pci, system/memory.c and system/physmem.c, all emulator only. On a host the shared memory code means any virtio device should be read, not only the three named."
+  },
+  {
+   "cve": "CVE-2026-111819",
+   "holds": "holds",
+   "why": "The fix touches only hw/usb/hcd-xhci.c, which is not in the guest agent."
+  },
+  {
+   "cve": "CVE-2026-118594",
+   "holds": "holds",
+   "why": "The fix touches only block/qed.h. The agent has the word Qed only as a generated type name, not the disk code."
+  },
+  {
+   "cve": "CVE-2026-123070",
+   "holds": "holds",
+   "why": "The fix touches only hw/i386/kvm/xen_evtchn.c, emulator only."
+  },
+  {
+   "cve": "CVE-2026-124559",
+   "holds": "holds",
+   "why": "The fix touches only nbd/server.c. The agent has Nbd only as generated type names and no server."
+  },
+  {
+   "cve": "CVE-2026-126657",
+   "holds": "holds",
+   "why": "The fix touches only block/nbd.c, which is not in the guest agent."
+  },
+  {
+   "cve": "CVE-2026-128868",
+   "holds": "holds",
+   "why": "The fix touches only hw/net/rtl8139.c. The word rtl8139 is not in qemu-ga."
+  },
+  {
+   "cve": "CVE-2026-132203",
+   "holds": "holds",
+   "why": "xHCI device of the emulator by Debian's description. Not in the guest agent package."
+  },
+  {
+   "cve": "CVE-2026-135813",
+   "holds": "holds",
+   "why": "The fix touches only hw/virtio/vhost.c, emulator only."
+  },
+  {
+   "cve": "CVE-2026-142015",
+   "holds": "holds",
+   "why": "The fix touches only system/runstate.c, which the guest agent does not hold. That is enough here. I did not reopen the 10.0.13 file for the TDX part."
+  },
+  {
+   "cve": "CVE-2026-142127",
+   "holds": "holds",
+   "why": "The fix touches only accel/kvm/kvm-all.c, emulator only."
+  },
+  {
+   "cve": "CVE-2026-148665",
+   "holds": "holds",
+   "why": "virtio-pci device of the emulator by Debian's description. Not in the guest agent package."
+  },
+  {
+   "cve": "CVE-2026-157256",
+   "holds": "holds",
+   "why": "virtio-gpu device of the emulator by Debian's description. Not in the guest agent package."
+  },
+  {
+   "cve": "CVE-2026-17588",
+   "holds": "holds",
+   "why": "The fix touches only hw/usb/hcd-xhci.c, emulator only."
+  },
+  {
+   "cve": "CVE-2026-18237",
+   "holds": "holds",
+   "why": "The fix touches only hw/net/virtio-net.c, emulator only."
+  },
+  {
+   "cve": "CVE-2026-18609",
+   "holds": "holds",
+   "why": "The fix touches only hw/usb/dev-smartcard-reader.c, emulator only."
+  },
+  {
+   "cve": "CVE-2026-61403",
+   "holds": "holds",
+   "why": "The fix touches only hw/i386/kvm/xen_xenstore.c, emulator only."
+  },
+  {
+   "cve": "CVE-2026-6426",
+   "holds": "holds",
+   "why": "The fix touches the migration folder and its headers, which the guest agent does not hold."
+  },
+  {
+   "cve": "CVE-2026-66899",
+   "holds": "holds",
+   "why": "The fix touches only the balloon device. The word balloon is not in qemu-ga."
+  },
+  {
+   "cve": "CVE-2026-7180",
+   "holds": "holds",
+   "why": "The fix touches only hw/usb/hcd-ohci.c. The word ohci is not in qemu-ga."
+  },
+  {
+   "cve": "CVE-2026-81627",
+   "holds": "holds",
+   "why": "The fix touches only hw/i386/vapic.c. The word vapic is not in qemu-ga."
+  },
+  {
+   "cve": "CVE-2026-93834",
+   "holds": "holds",
+   "why": "The fix touches only hw/9pfs/cofile.c, emulator only."
+  },
+  {
+   "cve": "CVE-2024-56738",
+   "holds": "holds",
+   "why": "The Debian source calls the slow compare only for passwords, old style config, hash check and ZFS keys. It holds while grub.cfg and custom.cfg set no password and use no encrypted ZFS."
+  },
+  {
+   "cve": "CVE-2026-103945",
+   "holds": "holds",
+   "why": "The source says local boot is not affected. Only http in grub.cfg or a network start would change it, and both are in the read. I did not reopen the page."
+  },
+  {
+   "cve": "CVE-2026-112817",
+   "holds": "holds",
+   "why": "It holds because no HFS+ disk is there. The sentence is not right: /usr/bin/grub-mount has the same code built in, and os-prober calls it. grub-mkconfig keeps os-prober off by default, so also read GRUB_DISABLE_OS_PROBER."
+  },
+  {
+   "cve": "CVE-2026-115872",
+   "holds": "holds",
+   "why": "It needs GRUB to unlock a LUKS1 disk. os-prober calls grub-mount without the option for encrypted disks. Holds with the read of cryptomount and of the /boot device."
+  },
+  {
+   "cve": "CVE-2026-92728",
+   "holds": "holds",
+   "why": "Name lookup in GRUB runs only with GRUB networking, by Red Hat's words in the entry. Holds with the read of grub.cfg and the boot path. I did not reopen the page."
+  },
+  {
+   "cve": "CVE-2026-16445",
+   "holds": "holds",
+   "why": "In my Debian 13 install only dracut-install came in. dracut-core and dracut-network are not installed."
+  },
+  {
+   "cve": "CVE-2026-3184",
+   "holds": "holds",
+   "why": "pam_access is commented out in /etc/pam.d/login as shipped, and login -h works only for root. agetty can also pass -h, so telnet and rlogin are not the only callers. Without pam_access this does not matter."
+  },
+  {
+   "cve": "CVE-2026-78409",
+   "holds": "holds",
+   "why": "I read hook_subdir.c of 2.41.5: it uses the older way with a private folder and refuses the option for users who are not root. The record names the quick path of Linux 6.15 and later."
+  },
+  {
+   "cve": "CVE-2026-15059",
+   "holds": "holds",
+   "why": "systemd-oomd is a separate package and did not come in with systemd in my install."
+  },
+  {
+   "cve": "CVE-2024-56433",
+   "holds": "only if",
+   "why": "Debian's text also names resources on the same host, not only network accounts. The read looks at getent passwd only. Docker is here, so also read the user numbers of container processes and volumes against /etc/subuid, or show that newuidmap is absent."
+  },
+  {
+   "cve": "CVE-2026-72693",
+   "holds": "holds",
+   "why": "I searched /etc, the systemd units and the udev rules of my install: nothing names openvt, and there is no /etc/inittab."
+  },
+  {
+   "cve": "CVE-2026-54371",
+   "holds": "holds",
+   "why": "The package attr is not installed, only libattr1. Busybox has its own getfattr, which is other code."
+  },
+  {
+   "cve": "CVE-2026-9545",
+   "holds": "holds",
+   "why": "curl -V shows nghttp3 and no ngtcp2. Only git depends on the GnuTLS build of libcurl in my install. The list of dependants must be read each time, and that git sets no early data is their finding."
+  },
+  {
+   "cve": "CVE-2026-127040",
+   "holds": "holds",
+   "why": "The flaw is in the server side of RSA-PSK. The programs with GnuTLS that belong on the twin are clients. A listener held by systemd for another program would not show up in the maps of the listening process."
+  },
+  {
+   "cve": "CVE-2026-95690",
+   "holds": "holds",
+   "why": "In the system folders only /usr/bin/openssl names the DTLS server and client functions. A DTLS client is affected too, so read clients as well as listeners. Containers need their own reading."
+  },
+  {
+   "cve": "CVE-2026-104357",
+   "holds": "holds",
+   "why": "Outside libc and libtirpc no program names the server functions. rpcbind and nfs-common are not installed. In my install libtirpc is used by iproute2, lsof and libnsl2."
+  },
+  {
+   "cve": "CVE-2026-85231",
+   "holds": "holds",
+   "why": "Same fact: no RPC server is installed and no program names the server functions of libtirpc."
+  },
+  {
+   "cve": "CVE-2026-136614",
+   "holds": "holds",
+   "why": "inetutils-talkd is not installed, only inetutils-telnet."
+  },
+  {
+   "cve": "CVE-2026-95510",
+   "holds": "holds",
+   "why": "In the source the flawed function is used only by rlogin, rlogind and telnetd, not by the telnet client. rlogin and rlogind are switched off in debian/rules."
+  },
+  {
+   "cve": "CVE-2026-107778",
+   "holds": "holds",
+   "why": "sshd -T of the package prints gssapiauthentication no and gssapikeyexchange no. The CVE text names services that accept such logins. sshd holds the code, so the setting must be read, Match blocks too."
+  },
+  {
+   "cve": "CVE-2026-131918",
+   "holds": "holds",
+   "why": "Debian's text puts the fault in the KDC. krb5-kdc is not installed."
+  },
+  {
+   "cve": "CVE-2026-138338",
+   "holds": "holds",
+   "why": "It concerns the lockout of a KDC. krb5-kdc is not installed."
+  },
+  {
+   "cve": "CVE-2026-144714",
+   "holds": "holds",
+   "why": "It concerns the memory of a KDC. krb5-kdc is not installed."
+  },
+  {
+   "cve": "CVE-2026-144716",
+   "holds": "holds",
+   "why": "It concerns kadmind. krb5-admin-server is not installed."
+  },
+  {
+   "cve": "CVE-2026-18938",
+   "holds": "holds",
+   "why": "The source in the entry limits it to 32 bit. My amd64 install has no second architecture. Read dpkg --print-foreign-architectures too."
+  },
+  {
+   "cve": "CVE-2026-156331",
+   "holds": "holds",
+   "why": "The library is 3.46.1 and does not hold the text 'too many RIGHT JOINs', so the later limit was not carried back."
+  },
+  {
+   "cve": "CVE-2026-156335",
+   "holds": "holds",
+   "why": "ctime.c of 3.46.1 would list ENABLE_HIDDEN_COLUMNS, and the library lists other options but not this one. So the empty answer means something."
+  },
+  {
+   "cve": "CVE-2026-159450",
+   "holds": "holds",
+   "why": "ctime.c would list ENABLE_SORTER_REFERENCES, and compile_options does not show it."
+  },
+  {
+   "cve": "CVE-2026-159456",
+   "holds": "holds",
+   "why": "ctime.c would list ENABLE_RBU, compile_options does not show it, and the function sqlite3rbu_open is not in the library."
+  },
+  {
+   "cve": "CVE-2026-159460",
+   "holds": "holds",
+   "why": "ext/misc/diskused.c is not in the source of 3.46.1 and the word is not in the library."
+  },
+  {
+   "cve": "CVE-2024-58251",
+   "holds": "holds",
+   "why": "FEATURE_NETSTAT_PRG is off in Debian's config and the help of busybox netstat shows no -p."
+  },
+  {
+   "cve": "CVE-2026-88830",
+   "holds": "not shown",
+   "why": "The server applet is indeed absent. But the entry says itself that the TLS client, ssl_client, is in Debian's busybox and uses the same sum. That the client is safe is only their conclusion. Red Hat speaks of the server only. I did not prove it either way."
+  },
+  {
+   "cve": "CVE-2026-136442",
+   "holds": "holds",
+   "why": "CONFIG_FTPD is not set and ftpd is not in busybox --list."
+  },
+  {
+   "cve": "CVE-2026-88838",
+   "holds": "holds",
+   "why": "/usr/bin/busybox is 755 root and has no dpkg-statoverride. Support for setuid is built in, so the mode must be read."
+  },
+  {
+   "cve": "CVE-2026-124739",
+   "holds": "holds",
+   "why": "httpd is in Debian's busybox but nothing starts it. A list of processes misses a start on demand, so read the starters as well."
+  },
+  {
+   "cve": "CVE-2026-88831",
+   "holds": "holds",
+   "why": "It needs a running busybox httpd with a faulty deny line. Nothing starts httpd by default. Read the starters as well as the processes."
+  },
+  {
+   "cve": "CVE-2026-88837",
+   "holds": "holds",
+   "why": "It needs a running busybox httpd with such a password. Nothing starts httpd by default. Read the starters as well as the processes."
+  },
+  {
+   "cve": "CVE-2026-29004",
+   "holds": "holds",
+   "why": "udhcpc6 is in busybox, but nothing in initramfs-tools or /etc calls it. cloud-init knows only a program named udhcpc, the one for IPv4."
+  },
+  {
+   "cve": "CVE-2026-155333",
+   "holds": "holds",
+   "why": "I read FTharedoc() in 9.1.1230: it does nothing unless g:filetype_haredoc exists."
+  },
+  {
+   "cve": "CVE-2026-73070",
+   "holds": "holds",
+   "why": "src/socketserver.c is not in the source of Debian's vim 9.1.1230."
+  },
+  {
+   "cve": "CVE-2026-24882",
+   "holds": "holds",
+   "why": "tpm2daemon is not installed, gpg-agent only suggests it."
+  },
+  {
+   "cve": "CVE-2026-54411",
+   "holds": "holds",
+   "why": "No file in /etc/pam.d, /usr/lib/pam.d or /usr/share/pam-configs names pam_userdb. The read must add /usr/lib/pam.d, because libpam also looks there."
+  },
+  {
+   "cve": "CVE-2026-148716",
+   "holds": "holds",
+   "why": "It needs the option no-aaaa by the maker's text in the entry, which I did not reopen. Holds with the read of resolv.conf and RES_OPTIONS on the machine itself."
+  },
+  {
+   "cve": "CVE-2026-106555",
+   "holds": "holds",
+   "why": "The release notes tie it to GSSAPIAuthentication, and sshd -T of the package prints no. Match blocks must be read too."
+  },
+  {
+   "cve": "CVE-2026-106587",
+   "holds": "holds",
+   "why": "The release notes say it happens when a Match block overrides the option. Debian's file has no active Match block, so it does not matter which options are concerned."
+  },
+  {
+   "cve": "CVE-2026-59997",
+   "holds": "holds",
+   "why": "The release notes say internal-sftp is not the default, and sshd -T prints the separate sftp-server. A command in authorized_keys can bring it back and is in the read."
+  },
+  {
+   "cve": "CVE-2026-59999",
+   "holds": "holds",
+   "why": "The release notes say PermitTunnel is not on by default, and sshd -T prints permittunnel no."
+  },
+  {
+   "cve": "CVE-2026-60001",
+   "holds": "not shown",
+   "why": "Both settings are no, as they say. But the release notes speak of a number of cases and the CVE text names no login kind. Only the commit limits it to two kinds, and I could not open it. Password login stays open on this server, so read the commit again before saying not here."
+  },
+  {
+   "cve": "CVE-2026-137067",
+   "holds": "holds",
+   "why": "No program outside the library itself names xmlTextReader or xmlReaderNew. Only bind9-libs and shared-mime-info depend on libxml2."
+  },
+  {
+   "cve": "CVE-2026-137069",
+   "holds": "holds",
+   "why": "Debian's text gives 2.13.0 to 2.15.4 and the code here is 2.9.14. I did not confirm that the old code resets the state, so the second fact matters more: no installed program uses the reader."
+  },
+  {
+   "cve": "CVE-2026-137075",
+   "holds": "holds",
+   "why": "No installed program names xmlBufferAddHead, only the library. The version ground is from Debian's text."
+  },
+  {
+   "cve": "CVE-2026-156182",
+   "holds": "holds",
+   "why": "No installed program names xmlRegexpCompile or xmlRegExecPushString2, only the library."
+  },
+  {
+   "cve": "CVE-2026-74860",
+   "holds": "holds",
+   "why": "python3-libxml2 is not installed."
+  },
+  {
+   "cve": "CVE-2026-86138",
+   "holds": "holds",
+   "why": "Only update-mime-database names xmlParse, and it reads files that packages put there."
+  },
+  {
+   "cve": "CVE-2026-86141",
+   "holds": "holds",
+   "why": "The Debian patches carry nothing for CVE-2026-86137, whose fix brought the fault. No installed program calls the pattern functions either."
+  },
+  {
+   "cve": "CVE-2026-86143",
+   "holds": "holds",
+   "why": "No installed program names xmlOutputBufferCreateIO, xmlSaveToIO or xmlRegisterOutputCallbacks."
+  },
+  {
+   "cve": "CVE-2026-113351",
+   "holds": "holds",
+   "why": "XML_ParserReset is named only in the two expat libraries. Users of libexpat1 are dbus, dbus-daemon, git and python3.13-minimal."
+  },
+  {
+   "cve": "CVE-2026-128241",
+   "holds": "holds",
+   "why": "The package expat with the tool xmlwf is not installed."
+  },
+  {
+   "cve": "CVE-2026-137951",
+   "holds": "holds",
+   "why": "debian/rules sets XML_UNICODE for the wide library but not XML_GE=0, and the feature list of the normal one has XML_GE. Read the feature in libexpatw too."
+  },
+  {
+   "cve": "CVE-2026-141596",
+   "holds": "holds",
+   "why": "XML_ResumeParser is named only in the expat libraries. python3.13 names XML_StopParser only."
+  },
+  {
+   "cve": "CVE-2026-94283",
+   "holds": "holds",
+   "why": "XOpenIM is named only in libX11 itself. Users of the library are xauth, libxmuu1 and libxext6."
+  },
+  {
+   "cve": "CVE-2026-94285",
+   "holds": "holds",
+   "why": "No program names XmbTextProperty, XmbLookupString or XCreateFontSet, only libX11 itself."
+  },
+  {
+   "cve": "Drivers and parts Debian left out (sched_ext, core scheduling, amt, smbdirect, x25, Arm graphics and more): 148",
+   "holds": "only if",
+   "why": "I checked every option named: off or absent. But CVE-2026-80670 is in the perf program: read dpkg for linux-perf, the kernel config does not tell. For CVE-2026-146180 and CVE-2026-146181 the code is built in (DEVICE_MIGRATION=y), only nothing here uses it. The check by function names is blind for built-in code."
+  },
+  {
+   "cve": "Code missing in the 6.12.122 source (iwlwifi/mld, intel-thc-hid, mt7925 testmode, fs/kernfs, kernel/nsproxy.c): 6",
+   "holds": "holds",
+   "why": "Checked in the source: the two folders and the mt7925 testmode file are absent, nsproxy.c has no active references, and kernfs has no per superblock cache. The records still say affected, so a later 6.12 update must be looked at again."
+  },
+  {
+   "cve": "net/netfilter/ipvs: 1 (CVE-2026-157561)",
+   "holds": "wrong",
+   "why": "This is not only for the administrator. ip_vs_ctl.c checks the right against the owner of the network namespace, and the module has an alias for automatic loading. Ordinary accounts can make such a namespace on Debian 13. /proc/net/ip_vs of the host does not show other namespaces. From source, not run. Sort it with the other user namespace flaws."
+  },
+  {
+   "cve": "kernel/bpf 24, net/core 10, net/ipv4 8 and three others (BPF): 45",
+   "holds": "only if",
+   "why": "I read about 18 of the 45 records, and the rest by title. CVE-2026-157565 is about freeing many programs at once. net/core/filter.c frees classic socket filters by the same function, and those need no BPF right. The record names no right. Take it out until shown. For the others the sysctl must read 1 or 2 and no container may hold CAP_BPF."
+  },
+  {
+   "cve": "kernel/trace and kprobes: 7",
+   "holds": "holds",
+   "why": "I read all seven records: each needs tracing files, probes or a trace reader, all for root. The read should add processes with CAP_PERFMON, CAP_BPF or CAP_SYS_ADMIN, since probes can be set without the tracing files."
+  },
+  {
+   "cve": "drivers/gpio/gpiolib: 6",
+   "holds": "holds",
+   "why": "I read all six records: each needs a GPIO chip, mostly one that goes away. Holds with no /dev/gpiochip*. Do not conclude it from 'virtual machine', a host can offer a virtio GPIO chip."
+  },
+  {
+   "cve": "fs/smb/server (ksmbd): 10",
+   "holds": "holds",
+   "why": "All ten touch only fs/smb/server. I found no alias in that folder that loads the module by itself. Holds while ksmbd is not in /proc/modules."
+  },
+  {
+   "cve": "drivers/target, drivers/nvme/target, infiniband rtrs: 10",
+   "holds": "holds",
+   "why": "All sit in target drivers that root sets up. CVE-2026-98355 also touches the client side of rtrs, so read rtrs_client as well as rtrs_server."
+  },
+  {
+   "cve": "fs/smb/client (cifs): 15",
+   "holds": "only if",
+   "why": "14 hold with no cifs mount. CVE-2026-64160 also touches 9p, AFS and the shared netfs code. The read looks for cifs or smb3 only. A 9p folder from the host is common under KVM, so read 9p, afs and ceph too."
+  },
+  {
+   "cve": "drivers/nvme/host/tcp.c and block/blk-mq.c: 3",
+   "holds": "only if",
+   "why": "Two are NVMe/TCP. CVE-2026-139120 is in the general block code: its record names an NVMe controller reset, and the same function is called by the PCI NVMe driver, nvme-fc, nbd and xen-blkfront. A server with a local NVMe disk would get a wrong answer. Read /sys/class/nvme empty, not only nvme_tcp."
+  },
+  {
+   "cve": "fs/ext4 7 and fs/jbd2 1, fast commit: 8",
+   "holds": "holds",
+   "why": "I read all eight records: each needs fast commit or its replay. mke2fs.conf of Debian 13 does not switch it on. The feature must be read on every ext4 disk."
+  },
+  {
+   "cve": "fs/ext4 3 and fs/jbd2 1 with rare options: 4",
+   "holds": "holds",
+   "why": "The records fit the four options, and none is in Debian's mke2fs.conf. For CVE-2026-157489 a single file can also be journalled (chattr +j together with nodelalloc), which needs root. Add nodelalloc to the read."
+  },
+  {
+   "cve": "xen-kbdfront 2 and Hyper-V 1: 3",
+   "holds": "holds",
+   "why": "The files are the Xen keyboard driver and the Hyper-V bus code. The Xen driver is built in, so its presence says nothing. The kind of hypervisor decides, and that is read."
+  },
+  {
+   "cve": "drivers/gpu/drm (amdgpu, i915, xe, nouveau, vmwgfx, scheduler): 35",
+   "holds": "holds",
+   "why": "I looked at the files of all 35: only card drivers and gpu_sched, no shared drm core code. Holds while these modules are not loaded."
+  },
+  {
+   "cve": "drivers/usb/host/xhci 4, usb serial 2, HID, CAN by USB, DVB by USB and others: 10",
+   "holds": "only if",
+   "why": "Five of the ten, not four, are in the xHCI controller driver. Many virtual machines have an emulated xHCI controller with a tablet already plugged in, so 'someone must plug in a device, and this is a virtual machine' does not show it. It holds only if xhci_hcd is not in /proc/modules."
+  },
+  {
+   "cve": "net/bluetooth 11 and drivers/bluetooth 9, one without a record: 21",
+   "holds": "only if",
+   "why": "I read 15 of the 21 records: each needs an adapter or root's /dev/vhci. The other five sit in drivers of single chips. For CVE-2024-21803 the text names only af_bluetooth.c and says nothing of an adapter, and any account can load and open these sockets. Take that one out, it is not shown."
+  },
+  {
+   "cve": "net/mac802154 3 and net/ieee802154 1: 4",
+   "holds": "wrong",
+   "why": "CVE-2026-156709 needs no radio card. Its record says the request needs no privilege and tells a process in another network namespace which interface numbers exist in the first one. The leak is small, but 'no radio card' does not close it. Debian's patch stops automatic loading by socket only. The three mac802154 flaws hold."
+  },
+  {
+   "cve": "mm with DAX: 2 (CVE-2026-146052, CVE-2026-99664)",
+   "holds": "holds",
+   "why": "Both records name DAX as the only way: a DAX mount for one, device DAX for the other. Holds with no /dev/pmem*, no /dev/dax* and no dax in /proc/mounts. The last also covers virtiofs with dax."
+  }
+ ],
+ "classes": [
+  "One answer for a whole folder: a group gets one door, but one flaw in it goes another way (BPF, Bluetooth, 802.15.4, cifs, NVMe). Every flaw in a group must be read by itself before 'not here'.",
+  "Root of the machine mixed up with root of a namespace: the kernel often checks the right only inside a user namespace, which any account can make on Debian 13. Look at which check the code uses.",
+  "A flaw in shared code tied to the one user named in the record: blk-mq to NVMe/TCP, netfs to cifs. List all drivers and file systems that call the code, then read for all of them.",
+  "'It is a virtual machine' or 'no such hardware' used as a fact: emulated xHCI, 9p, NVMe and GPIO are common in virtual machines. Read the device or module.",
+  "A list of loaded modules is only a picture of now: many modules load by themselves when an account asks. 'Not loaded' counts only where nobody but root or real hardware can load it.",
+  "The same code in a second program: grub-mount holds the Apple disk module that grub.cfg does not load, and the busybox TLS client shares code with the missing server. Search the package, not only the main program.",
+  "A proof that cannot see its target: Debian's System.map is a stub, so a search for function names finds nothing for built-in code. Every search needs a control that must give a hit.",
+  "A process list with ports misses services that systemd starts on demand: the listener is then process 1. Read socket units and starters as well.",
+  "The read covers fewer places than the program does: libpam also reads /usr/lib/pam.d, sshd also Match blocks and authorized_keys, and user numbers also live in containers.",
+  "A CVE that sits in another binary of the same source package (linux-perf of linux) cannot be answered by the kernel config. Ask dpkg for the binary package.",
+  "On a QEMU host the command line does not show default devices: the pc machine brings floppy and IDE without a word. Missing in the command line is not absent.",
+  "A narrow statement resting on one commit while the public notes say more (openssh login delay). When the commit cannot be opened again, the answer stays 'not shown'."
+ ]
+}

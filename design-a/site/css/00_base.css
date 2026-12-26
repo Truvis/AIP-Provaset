@@ -1,0 +1,59 @@
+/* Colours, type and what every element starts with. A theme, a colour and the height of the rows are attributes of <html>. */
+@font-face{font-family:"Instrument Sans";src:url(../fonts/instrument-sans-latin-wdth-normal.woff2) format("woff2");font-weight:400 700;font-stretch:75% 100%;font-display:swap}
+@font-face{font-family:"Instrument Sans";src:url(../fonts/instrument-sans-latin-ext-wdth-normal.woff2) format("woff2");font-weight:400 700;font-stretch:75% 100%;font-display:swap;unicode-range:U+0100-02AF,U+1E00-1EFF}
+@font-face{font-family:"Spline Sans Mono";src:url(../fonts/spline-sans-mono-latin.woff2) format("woff2");font-weight:300 700;font-display:swap}
+
+:root{
+  color-scheme:light;
+  --ground:#f1f4f8; --card:#fff; --well:#f6f8fb; --line:#e2e8ef; --line2:#cdd6e1;
+  --ink:#121b2a; --ink2:#526077; --ink3:#5d6b81;
+  --accent:#0f479f; --accent-h:#0b3a85; --accent-t:#0f479f; --tint:#eaf1fb; --tint2:#c9dbf4; --on:#fff;
+  --c0:#b3142b; --c1:#ec7424; --c2:#f2be3a; --c3:#27a0b5; --c4:#aeb9c6;
+  --o0:#fff; --o1:#1c1206; --o2:#1c1606; --o3:#04161a; --o4:#121b2a;
+  --mark:#16202f; --on-mark:#fff;
+  --u0:var(--accent); --u1:#6f9bdc; --u2:#c3d6f1; --u3:#dfe5ec; --edge:#8a99ae; --desk:#e4e9f0;
+  --shadow:0 1px 2px rgb(18 36 66/.05); --rise:0 0 0 1px rgb(18 36 66/.05),0 1px 2px rgb(18 36 66/.06),0 14px 34px -8px rgb(18 36 66/.12); --lift:0 18px 48px rgb(18 36 66/.2),0 2px 8px rgb(18 36 66/.08);
+  --sans:"Instrument Sans",system-ui,sans-serif; --mono:"Spline Sans Mono",ui-monospace,monospace;
+  --pad:32px; --gap:20px; --cell:13px;
+}
+:root[data-accent=petrol]{--accent:#0b5a66;--accent-h:#08464f;--accent-t:#0b5a66;--tint:#e5f2f4;--tint2:#bfdfe3;--u1:#5fa5ae;--u2:#bedde1}
+:root[data-accent=forest]{--accent:#1d5b3a;--accent-h:#15462c;--accent-t:#1d5b3a;--tint:#e8f3ec;--tint2:#c5e0cf;--u1:#6aa583;--u2:#c4decf}
+:root[data-accent=graphite]{--accent:#2b3646;--accent-h:#1b2431;--accent-t:#2b3646;--tint:#eceff3;--tint2:#d0d7e0;--u1:#7d8ba0;--u2:#c8d0da}
+:root[data-theme=dark]{
+  color-scheme:dark;
+  --ground:#0a0f17; --card:#121925; --well:#0e141e; --line:#212c3b; --line2:#354358;
+  --ink:#e9eef6; --ink2:#a0aec2; --ink3:#8f9eb3;
+  --accent:#2a66c8; --accent-h:#3a76da; --accent-t:#8fbafb; --tint:#16253d; --tint2:#27436f; --on:#fff;
+  --c0:#d6304a; --c1:#f08a3e; --c2:#e9be4b; --c3:#3ea9bd; --c4:#64748a;
+  --o4:#fff; --mark:#e9eef6; --on-mark:#101824;
+  --u0:#69a1f3; --u1:#3a6ab0; --u2:#1f3557; --u3:#2a3647; --edge:#63738a; --desk:#070b12;
+  --shadow:none; --rise:0 0 0 1px var(--line2); --lift:0 18px 48px rgb(0 0 0/.55),0 0 0 1px var(--line2);
+}
+:root[data-theme=dark][data-accent=petrol]{--accent:#157784;--accent-h:#1b8996;--accent-t:#7fd0db;--tint:#10282d;--tint2:#1d4a52;--u0:#46a9b6;--u1:#266c76;--u2:#1a444b}
+:root[data-theme=dark][data-accent=forest]{--accent:#277a4e;--accent-h:#308c5b;--accent-t:#8bd3a8;--tint:#12281c;--tint2:#214a34;--u0:#53b07b;--u1:#2c6b48;--u2:#1c4530}
+:root[data-theme=dark][data-accent=graphite]{--accent:#4c5d76;--accent-h:#5b6d88;--accent-t:#c0cbdb;--tint:#1c2635;--tint2:#35445a;--u0:#93a4bd;--u1:#52627a;--u2:#2f3c50}
+:root[data-density=compact]{--cell:8px;--gap:16px}
+
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+html{background:var(--ground);-webkit-text-size-adjust:100%;scroll-padding-top:24px}
+body{margin:0;font:400 14px/1.45 var(--sans);color:var(--ink);background:var(--ground)}
+h1,h2,h3,p,ul,ol,dl,dd,figure,fieldset,legend{margin:0;padding:0;border:0;min-width:0}
+ul,ol{list-style:none}
+h1,h2,h3{font-weight:600;line-height:1.2;text-wrap:balance}
+b,strong{font-weight:600}
+a{color:var(--accent-t);text-decoration:none}
+a:hover{text-decoration:underline;text-underline-offset:3px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent-t);outline-offset:2px;border-radius:6px}
+main:focus{outline:none}
+svg.i{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;overflow:visible}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.mono{font-family:var(--mono);font-size:.93em;letter-spacing:-.01em}
+.q{color:var(--ink2)} .nw{white-space:nowrap}
+.skip{position:absolute;left:12px;top:-60px;z-index:60;background:var(--card);padding:10px 16px;border-radius:8px} .skip:focus{top:12px}
+.defs{position:absolute;width:0;height:0} .h1{fill:var(--card)} .h2{fill:var(--edge)}
+code{font:450 .92em var(--mono);letter-spacing:-.01em;overflow-wrap:anywhere}
+/* What needs a script is hidden without one, and the other way round. app.js sets the class "on" before the page is drawn. */
+:root:not(.on) .js{display:none!important} :root.on .nojs{display:none!important}

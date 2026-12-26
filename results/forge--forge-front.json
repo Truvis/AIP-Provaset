@@ -1,0 +1,83 @@
+{
+ "summary": "The front half is finished and on branch forge (HEAD 36d69bc). forge contains console-final up to b17453c. Nothing was pushed.\n\nAn earlier run had built almost all of it. I landed its unfinished merge, checked the work with fresh eyes, and repaired what I found.\n\n**No model has read anything yet.** Every reading so far was written by hand, by an agent of this team. So nobody knows how well real readers do this work.\n\n**What works from end to end**\n- Tried on the command line with real Squid pages and the hand-off by files. It went from two readings through the comparison, one question and the form to the states with their hash, the check and the page for the reviewer. The scanner's lint takes the check, and its 64 embedded tests pass. The gate did not run in this trial.\n- The ways to a model are API, batch, hand-off and replay. API and batch were only tried in memory, never over a network.\n- The existing provaforge tests still pass.\n\n**Most important finding: wrong \"not exposed\" answers in the front half itself**\n\nThe 112 tests of the front half were green. Even so, two readers who agreed could open the way to \"not exposed\" without a source, in most cases without any warning. I found and closed these ways:\n- \"X on or module Y loaded\" became a check of X alone.\n- \"Domain controller or X off\" was joined as \"and\".\n- A module that only one reader named was dropped. A flaw that also sits in a second program was ignored.\n- \"Must be updated\" or \"an attacker only has to\" counted as proof that a setting is needed.\n- Hedged or limited sentences counted as complete: \"most\", \"should not be\", \"X off and Y strict\".\n- A later page that withdraws a workaround was ignored. Its sentence now stands on the reviewer's page with its address.\n- \"Not off by default\" or \"in the example configuration\" made every machine without the setting safe.\n\nThey are now 80 or more test cases in front/tests/test_never_safer.py. What the new word rules do not know costs a \"not exposed\" and should not create one. They know only English phrases, so there will be more gaps.\n\n**Second ranges, measured again on 16 detections**\n- With the feed rows alone, 663 published versions were wrongly called clean. With the pipeline's rule it is 2, both cups-browsed builds of Ubuntu 24.10, which has no row.\n- The truth in this comparison is a table that this team wrote by hand.\n\n**Opening a check again**\n- A form filled by older rules is now opened again and can be made again without a reader.\n- `reopen` and `queue` now notice another scanner. Before, they did not.\n\nThe contract is now version 1.3. It lists what the code proved wrong.",
+ "files": [
+  "/home/user/provaset-forge/docs/DETECTION_ENGINE.md",
+  "/home/user/provaset-forge/docs/LIMITS.md",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/front/pages.py",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/front/compare.py",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/front/fill.py",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/front/names.py",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/front/reopen.py",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/front/review.py",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/front/build.py",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/front/chain.py",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/front/cli.py",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/front/tests/test_never_safer.py",
+  "/home/user/provaset-forge/pipeline/provaforge/forge/front/tests/test_chain.py",
+  "/home/user/provaset-forge/schema/forge/claims.schema.json",
+  "/home/user/provaset-forge/schema/forge/inputs.schema.json",
+  "/home/user/provaset-forge/internal/collect/instances.go (merge conflict, both sides kept)",
+  "/home/user/provaset-forge/internal/eval/applicability.go (merge conflict, both sides kept)"
+ ],
+ "tests": [
+  {
+   "command": "PROVASET_BIN=<scanner of the merged state> python -m pytest provaforge/forge/front provaforge/forge/tests -q (in pipeline/)",
+   "passed": true,
+   "detail": "Exit 0 on the landed commit, with the scanner tests switched on."
+  },
+  {
+   "command": "PROVASET_BIN=<scanner> python -m pytest provaforge/forge/front provaforge/forge/bench provaforge/forge/tests provaforge/forge/back -q",
+   "passed": true,
+   "detail": "Exit 0, all four parts. This ran shortly before the last merge of console-final (b17453c) and two commits of the back half. The parts back and bench were not run again after that."
+  },
+  {
+   "command": "python -m pytest -c pyproject.toml --rootdir . tests -q (the existing provaforge tests)",
+   "passed": true,
+   "detail": "All pass. Run before the last merges, which did not touch these commands."
+  },
+  {
+   "command": "go test ./internal/console/... ./internal/eval ./internal/collect ./internal/scan ./internal/content ./internal/origin ./internal/rows ./schema ./docs",
+   "passed": true,
+   "detail": "All ok on the merged state, run in two groups. ./internal/probe and ./internal/model were last run one merge earlier."
+  },
+  {
+   "command": "bin/provaset lint and bin/provaset test on content/detections/*.json",
+   "passed": true,
+   "detail": "19 of 19 detections pass the lint, 830 embedded tests, 0 failed."
+  },
+  {
+   "command": "second ranges against the published versions of 16 detections (script in the scratchpad, not in the repository)",
+   "passed": false,
+   "detail": "Wrongly clean: 663 versions with the feed rows alone (4 flaws), 0 with the ranges written by hand, 2 with the rule. Measured before the last two merges of console-final and before the commits 8124a6b and 6855fef of the other half, which change the engine's judgement of versions."
+  },
+  {
+   "command": "command line trial on real Squid pages: read, answers, read, answer, read, build, queue, reopen, read --way replay",
+   "passed": true,
+   "detail": "Exit status 3 while an answer was missing, then a form of server-setting and a check with 64 embedded tests, 0 failed. The answers were the hand-written example readings."
+  },
+  {
+   "command": "false sentences tried one by one against the form (probes, now tests)",
+   "passed": true,
+   "detail": "Before the repairs almost all of them led to \"not exposed\" or to a safe default. Now none of the tried ones does. Of the quotes in the evidence of the known set, seven sentences that make a setting a needed one pass and one is missed."
+  }
+ ],
+ "for_others": [
+  "Whoever merges next: console-final has one newer commit, dd01d81. It merges into forge without a conflict in a dry run. I did not take it in, because it would have been untested.",
+  "Back half: claims.json can now hold \"doubts\", and inputs.json has \"filled_by\". Both are optional. Differences can now have the field \"flawed_part\". Forms say \"not exposed\" less often than before, so scores that were computed earlier have to be computed again.",
+  "Back half and benchmark: please add these planted errors: an \"or\" that one reader leaves out, a workaround that a later page withdraws, a hedged safe sentence, and a default from an example configuration.",
+  "Coordinator of the blind trial: a second person or agent should try to get a \"not exposed\" out of false pages. Reading the code and trying sentences found more here than the tests that existed.",
+  "Owner of the readers' rules: rules/reader.md does not ask for a claim when a page corrects older advice, and does not say how to mark a safe sentence that needs two things together. I left the rules at version 1, because a change makes every stored answer void. It is worth doing before the first real reading.",
+  "Whoever publishes: a check from this way cannot yet be handed to `provaforge publish`, which knows only the files of the older way."
+ ],
+ "known_gaps": [
+  "No model and no independent reader has used the front half. API and batch were tried with the provider's SDK in memory only.",
+  "Whether a sentence covers every machine is decided by lists of English words. An unknown sentence gives \"unknown\". One that the rules misread can still give a wrong \"not exposed\". Sentences in other languages were not tried.",
+  "I wrote both the new rules and their tests, and nobody else has checked them.",
+  "The stricter rules lose some true \"not exposed\" answers, for example \"UsePAM has to be enabled\" in a sentence that does not say who is affected. How many real flaws this costs was not measured.",
+  "Second ranges exist for Debian and Ubuntu only. They miss a build of Debian experimental that sorts above the fix, and every release without a row. For CVE-2023-4911 the notes also name builds that are not flawed (203 pairs), which is noise for the reviewer.",
+  "An old list of published versions is not noticed: `reopen` compares pages, feed rows, rules, shape and scanner, and not the age of these lists.",
+  "`reopen` fetches nothing itself. Somebody has to run `research` and `rows` again, and nothing here does that daily.",
+  "`related-directives` still takes two directives anywhere in a configuration, and versions in which a setting does not help are not asked for. Both are on the list in section 9 of the contract.",
+  "I ran tests while the load of the machine was between 20 and 65, because several teams were working. They ran with a raised nice value, most at 10. No lab run and no container was started."
+ ]
+}

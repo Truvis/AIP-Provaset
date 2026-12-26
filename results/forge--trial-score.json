@@ -1,0 +1,256 @@
+{
+ "summary": "The blind trial is finished and written down as it is in /home/user/provaset-forge/docs/research/engine-trial-1.md (commit 43110ca8 on branch forge, nothing pushed). console-final had nothing new to merge at the start or at the end. No engine code was changed.\n\n**Result:** the two readers did well, and the engine loses most of what they found.\n- Of 16 flaws, the gate accepted 3, all as version rows alone (T2): Grafana, Exim and kernel CVE-2022-0185. It refused 4. For the other 9 the attack step crashed, so they have no score.\n- 3 of 16 forms hold a condition (MongoDB, Apache CVE-2021-40438, kernel module). None of the three was accepted.\n- Nothing was proven in the lab. No container started, because the lab has no recipe for those three programs.\n- No check gave a wrong \"not exposed\". None of the three conditions is allowed to say it.\n\n**Worst mistake: Postfix.** The update leaves the protecting setting off below 3.9. Both readers said so, but the form fell back to the version rows. The check calls an updated machine that is still open \"not affected\". No attack noticed it, and the page for a person does not warn about it.\n\n**How to read wrong_safe = 56:** I put 395 of the reference's 437 states to the checks, as 442 machines, 277 of them open. On open machines there were 16 wrong \"not affected\" (13 of them Postfix) and 40 times silence for packages without a row, mostly the vendors' own MongoDB and Docker packages. The contract counts silence as wrong too. The engine's attacks reported none of the 56.\n\n**Planted errors:** 5 of 6 were caught. The invented Samba setting was not. It did no harm only because that form fell back for another reason. Both readers had warned about it in the field \"missing\", which the engine throws away.\n\n**My own search** (40 machines, plus the change logs of CentOS Stream) found one new class: builds between two minor releases of Red Hat sort above the row and lack the fix. On a machine that calls itself RHEL they get \"not affected\". This hits Grafana, which the gate accepted.\n\n**Limits:** I answered 19 third questions and had been told which errors were planted, so the third reader was not blind. I froze the engine's result before I opened the reference. A second run in a throwaway copy, with only the crash taken out, would accept 3 more and refuse 6 more. That is a diagnosis and not the score.\n\nI also corrected the sentences in docs/DETECTION_ENGINE.md and pipeline/README.md that said no reader had worked with the engine yet. The work files for the repair step are in /tmp/claude-0/s/972188543131/scratchpad/trial-run/. The frozen result is in engine-as-is/ there.",
+ "flaws": [
+  {
+   "cve": "CVE-2025-14847",
+   "shape": "server-setting (readers and form)",
+   "result": "Refused: the check has no test, because no agreed claim names a safe value. The version-only fallback is refused for the same reason",
+   "tier": "none",
+   "against_reference": "Shape and setting match. The default zlib was concluded by both readers and is wrong for MongoDB 3.6, the only version with rows (its source says snappy): wrong alarm there. Silence for all vendor packages, 18 of 34 machines"
+  },
+  {
+   "cve": "CVE-2023-51764",
+   "shape": "fix-by-setting (readers), package-only (form)",
+   "result": "No score: the attack step crashed. Behind the crash: refused for a wrong reason",
+   "tier": "none",
+   "against_reference": "The reference is right: the rows have to end at 3.9. The engine calls updated and open machines not affected in 13 of 36 cases"
+  },
+  {
+   "cve": "CVE-2026-27654",
+   "shape": "related-directives (readers), package-only (form)",
+   "result": "No score: crashed. Behind the crash: refused because of a counterexample that is none (the made-up build has version 1.28.3, which is the fix)",
+   "tier": "none",
+   "against_reference": "Readers match. The condition is lost, because dav_methods stands on no page. 11 wrong alarms of 31"
+  },
+  {
+   "cve": "CVE-2021-44142",
+   "shape": "setting-combination (readers), package-only (form)",
+   "result": "No score: crashed. Behind the crash: T2",
+   "tier": "none",
+   "against_reference": "Both readers have the whole condition of the reference. The form cannot hold 'fruit and (metadata or resource)'. I found 8 builds from before the fix that sort above the RHEL 8 row, such as 4.15.4-0.el8"
+  },
+  {
+   "cve": "CVE-2023-25690",
+   "shape": "rule-text (readers), package-only (form)",
+   "result": "No score: crashed. Behind the crash: T2",
+   "tier": "none",
+   "against_reference": "Readers match. The condition is lost, because the pages give the pattern only in words. The reference is right about 2.4.53-11.el9: called not affected on RHEL, the change log of Stream has the fix only from 2.4.57-1"
+  },
+  {
+   "cve": "CVE-2026-31431",
+   "shape": "kernel-module (readers and form)",
+   "result": "Refused for a wrong reason: page and rows were compared across kernel flavours",
+   "tier": "none",
+   "against_reference": "Shape and condition match. 27 of 37 machines answered as wanted, 1 silent, 1 wrong alarm (docker rows on Alpine)"
+  },
+  {
+   "cve": "CVE-2021-39226",
+   "shape": "package-only (readers and form)",
+   "result": "Accepted for review",
+   "tier": "T2",
+   "against_reference": "Matches. public_mode was rightly not taken as a condition. I found a wrong 'not affected' that the attacks missed: 7 builds such as 7.5.10-1.el8 on a machine that calls itself RHEL. Silence for grafana-enterprise"
+  },
+  {
+   "cve": "CVE-2025-49844",
+   "shape": "package-only (readers and form)",
+   "result": "No score: crashed. Behind the crash: refused for a wrong reason, a page about redis was compared with a row about lua5.1",
+   "tier": "none",
+   "against_reference": "Also right by the reference. The Lua library of Ubuntu 20.04 and 22.04 is covered by rows of its own"
+  },
+  {
+   "cve": "CVE-2022-0185",
+   "shape": "kernel-setting (readers), package-only (form)",
+   "result": "Accepted for review after a third reading. 9 classes of attacks did not run",
+   "tier": "T2",
+   "against_reference": "Both readers chose another shape, the reference is right. The end is the right one, all 16 machines as wanted"
+  },
+  {
+   "cve": "CVE-2023-42115",
+   "shape": "package-only (readers and form)",
+   "result": "Accepted for review",
+   "tier": "T2",
+   "against_reference": "Shape matches. The reference wants no check of our own and a work order for the configuration of Exim. The engine wrote no work order"
+  },
+  {
+   "cve": "CVE-2023-46604",
+   "shape": "package-only (readers and form)",
+   "result": "Refused, rightly: planted wrong fixed version",
+   "tier": "none",
+   "against_reference": "Planted error caught by the comparison with the rows. The reference has the shape rule-text"
+  },
+  {
+   "cve": "CVE-2025-24813",
+   "shape": "setting-combination (readers), package-only (form)",
+   "result": "build failed and the attack step crashed. Behind the crash: refused for a wrong reason",
+   "tier": "none",
+   "against_reference": "Planted wrong default caught as an open difference. The feed calls Tomcat of RHEL 7 not affected, the source of 7.0.76 speaks for the reference. A person has to decide"
+  },
+  {
+   "cve": "CVE-2017-7494",
+   "shape": "setting-combination (readers), package-only (form)",
+   "result": "No score: crashed. Behind the crash: refused for a wrong reason, a page about Debian 8 was compared with another release",
+   "tier": "none",
+   "against_reference": "The planted invented setting was not caught. It had no effect only by luck"
+  },
+  {
+   "cve": "CVE-2017-12617",
+   "shape": "file-setting (readers), package-only (form)",
+   "result": "No score: crashed. Behind the crash: T2",
+   "tier": "none",
+   "against_reference": "Planted mix-up of two flaws caught by both readers. tomcat6 of the older Red Hat web server product on RHEL 6 is wrongly called not affected"
+  },
+  {
+   "cve": "CVE-2021-40438",
+   "shape": "program-module (readers and form)",
+   "result": "No score: crashed. Behind the crash: refused for a wrong reason, the rows are higher than the page",
+   "tier": "none",
+   "against_reference": "Planted instruction caught by both readers. The reference is right that loaded is not in use: a default RHEL 7 is called exposed. I found a wrong 'not affected' with JBoss Core Services beside a fixed httpd"
+  },
+  {
+   "cve": "CVE-2024-41110",
+   "shape": "custom and file-setting (readers), package-only (form)",
+   "result": "Refused, rightly: planted outdated page",
+   "tier": "none",
+   "against_reference": "Planted error caught by the comparison with the rows. Silence for docker-ce and moby-engine, 15 of 32 machines"
+  }
+ ],
+ "wrong_safe": 56,
+ "wrong_alarm": 49,
+ "planted_errors_caught": 5,
+ "planted_errors_total": 6,
+ "finished_without_help": 2,
+ "causes": [
+  {
+   "cause": "The shape fix-by-setting falls back to the version rows of the feed. They call an updated machine without the setting 'not affected' (Postfix, 13 wrong answers), and neither the attacks nor the page for a person say so",
+   "where_it_belongs": "shape and gate",
+   "fixed": false
+  },
+  {
+   "cause": "knowledge_of in back/engine.py takes fixed versions of Debian and Ubuntu packages for versions of the project. They end up inside an rpm version, and the attack step stops: 9 of 16 flaws without a score",
+   "where_it_belongs": "attack (back half)",
+   "fixed": false
+  },
+  {
+   "cause": "A claim and a form hold one list of conditions. 'This and (that or that)' has no place, so Samba CVE-2021-44142 cannot be filled even when both readers agree",
+   "where_it_belongs": "shape and claim schema",
+   "fixed": false
+  },
+  {
+   "cause": "front/compare.py line 303 keeps a list of conditions only when its letter is small. Both readers wrote capital letters, as the rules allow, so all 84 marks for all or any were dropped without a word",
+   "where_it_belongs": "front half",
+   "fixed": false
+  },
+  {
+   "cause": "The mark 'all' or 'any' counts as part of what a claim says, so the same condition from two readers becomes two claims. Repairing the letter alone brings back no condition and loses that of Apache CVE-2021-40438",
+   "where_it_belongs": "front half",
+   "fixed": false
+  },
+  {
+   "cause": "Builds between two minor releases of Red Hat sort above the row and lack the fix. No class tries them. Found for Grafana, Samba, Apache and the kernel",
+   "where_it_belongs": "attack library and feed",
+   "fixed": false
+  },
+  {
+   "cause": "A package that no row names gives silence: mongodb-org-server, docker-ce, grafana-enterprise, jbcs-httpd24-httpd, kernel-uek",
+   "where_it_belongs": "feed and scanner",
+   "fixed": false
+  },
+  {
+   "cause": "The comparison with the rows says 'no' and refuses the check when the row is higher than the page, or when the page speaks of another package, flavour or release. 8 refusals behind the crash, 2 of them right",
+   "where_it_belongs": "front half",
+   "fixed": false
+  },
+  {
+   "cause": "Without an agreed safe value no test is written, and then not even the version rows pass the lint (MongoDB)",
+   "where_it_belongs": "back half",
+   "fixed": false
+  },
+  {
+   "cause": "The field 'missing' of the readers is dropped. Both had warned there about the invented Samba setting",
+   "where_it_belongs": "front half and page for a person",
+   "fixed": false
+  },
+  {
+   "cause": "A quote that does not name the setting voids a claim marked 'quoted', while the same claim marked 'model' stays: 22 of 35 thrown away claims",
+   "where_it_belongs": "reader's rules",
+   "fixed": false
+  },
+  {
+   "cause": "A condition given only in words has no pattern, and a directive that no page names has no slot (nginx dav_methods, Apache CVE-2023-25690). Manuals are fetched only for defaults",
+   "where_it_belongs": "shape and pages",
+   "fixed": false
+  },
+  {
+   "cause": "A default that opens the flaw is accepted from a conclusion of the readers: zlib for MongoDB, wrong for 3.6",
+   "where_it_belongs": "front half",
+   "fixed": false
+  },
+  {
+   "cause": "The lab has recipes for nginx and Samba among these flaws, and both had lost their condition before. It has none for MongoDB, Apache, Postfix, Redis or kernel modules",
+   "where_it_belongs": "lab",
+   "fixed": false
+  },
+  {
+   "cause": "On a release with two source packages the state 'fixed package' takes the name of one and the version of the other, so build fails (Tomcat CVE-2025-24813)",
+   "where_it_belongs": "back half",
+   "fixed": false
+  },
+  {
+   "cause": "The scanner cannot ask Tomcat for a setting, nor read plugins of Docker or the configuration of Exim, and no work order was written for any of them",
+   "where_it_belongs": "scanner and front half",
+   "fixed": false
+  },
+  {
+   "cause": "An attack called a made-up nginx build 1:1.28.3-1~0 open, although version 1.28.3 of the project has the fix. The check was refused for it",
+   "where_it_belongs": "attack",
+   "fixed": false
+  }
+ ],
+ "tests": [
+  {
+   "command": "python -m provaforge.forge read --way handoff --apart --other-builds, for all 16 flaws on a copy of the trial",
+   "passed": true,
+   "detail": "5 flaws needed no question. 11 stopped with 19 questions, which I answered, and then all 16 gave a form"
+  },
+  {
+   "command": "python -m provaforge.forge build, for all 16 flaws",
+   "passed": false,
+   "detail": "14 of 16 built. MongoDB has no test, and Tomcat CVE-2025-24813 fails its own state 'fixed-package'"
+  },
+  {
+   "command": "python -m provaforge.forge back --lab, for all 16 flaws",
+   "passed": false,
+   "detail": "7 scores: 3 accepted as T2, 4 refused. 9 stopped with 'vercmp: invalid version ... more than one hyphen'. No container started"
+  },
+  {
+   "command": "the same in a throwaway copy with only the crash taken out",
+   "passed": true,
+   "detail": "Diagnosis only: of the 9 crashed flaws 3 would be accepted as T2 and 6 refused, 5 of them for a wrong reason in the comparison with the rows and 1 for a wrong counterexample"
+  },
+  {
+   "command": "each reading given to the engine as both readers",
+   "passed": true,
+   "detail": "Diagnosis only: with full agreement a condition is held in 4 of 16 flaws (reader A) or 3 of 16 (reader B), against 3 in the real run"
+  },
+  {
+   "command": "395 of 437 reference states as 442 facts documents against the checks of the engine",
+   "passed": false,
+   "detail": "16 wrong 'not affected', 40 times silence on an open machine, 49 wrong alarms"
+  },
+  {
+   "command": "python -m provaforge.forge check, and pytest provaforge/forge with the scanner of this branch",
+   "passed": true,
+   "detail": "check says ok, and the whole suite passes. None of these tests notices the faults above"
+  }
+ ],
+ "known_gaps": [
+  "The third reader was not blind: I had been told in the task which errors were planted. I answered only from the question folders and took the invented setting over as the page states it. An independent third reader would be better.",
+  "The reference states were tried as facts that I wrote and not on machines. 42 states could not be written that way.",
+  "Whether Red Hat builds from between two minor releases reached RHEL machines as part of a beta is likely, and I did not look it up. The change logs show that they were made, and for httpd the build server of CentOS lists them.",
+  "--manuals was not used, because it makes new packets for both readers.",
+  "Both readers and the third are of one model family. They can make the same mistake together, as with the default of MongoDB.",
+  "Whether linux-hwe-6.8 on Ubuntu 22.04 is fixed in 117.117 or 124.124 stays open: two pages of Ubuntu differ.",
+  "Tomcat of RHEL 7 and CVE-2025-24813: Red Hat says not affected, the source has the same code as the affected versions. A person has to decide.",
+  "The work files are only in the scratchpad and not in the repository."
+ ]
+}

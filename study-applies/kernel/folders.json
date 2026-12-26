@@ -1,0 +1,653 @@
+{
+ "drivers/gpu/drm": {
+  "gpu": 35,
+  "absent": 24,
+  "version": 2
+ },
+ "drivers/net/ethernet": {
+  "hw": 27,
+  "absent": 18
+ },
+ "net/ipv4": {
+  "any": 4,
+  "userns": 6,
+  "hw-offload": 2,
+  "bpf": 8,
+  "boot-table": 1,
+  "role-net": 6,
+  "ipsec": 1
+ },
+ "kernel/bpf": {
+  "bpf": 24
+ },
+ "fs/ext4": {
+  "ext4-fc": 7,
+  "ext4-opt": 3,
+  "ext4-user": 3,
+  "ext4-inline": 4,
+  "ext4-image": 3,
+  "root": 1,
+  "disk-event": 3
+ },
+ "no kernel record": {
+  "screen": 1,
+  "mount": 5,
+  "usb": 1,
+  "root": 2,
+  "userns": 3,
+  "hw": 3,
+  "overlay": 1,
+  "any": 1,
+  "absent": 1,
+  "unsorted": 1,
+  "btradio": 1,
+  "cpu": 2,
+  "kvmhost": 1
+ },
+ "net/core": {
+  "userns": 7,
+  "bpf": 10,
+  "any": 2,
+  "root": 3
+ },
+ "drivers/usb/gadget": {
+  "gadget": 17,
+  "absent": 5
+ },
+ "fs/smb/client": {
+  "badserver": 14
+ },
+ "mm": {
+  "any": 7,
+  "dax": 2,
+  "hugetlb": 1,
+  "absent": 3
+ },
+ "drivers/infiniband/hw": {
+  "hw": 11,
+  "absent": 2
+ },
+ "fs/smb/server": {
+  "service": 10,
+  "absent": 2
+ },
+ "kernel/sched": {
+  "absent": 11,
+  "root": 1
+ },
+ "drivers/net": {
+  "hyper-kvm": 1,
+  "userns": 3,
+  "root": 2,
+  "absent": 5,
+  "hw-offload": 1
+ },
+ "net/ipv6": {
+  "net": 2,
+  "ipsec": 1,
+  "userns": 5,
+  "hw-offload": 2,
+  "any": 1,
+  "absent": 1
+ },
+ "drivers/gpio": {
+  "absent": 7,
+  "gpio": 5
+ },
+ "drivers/net/wireless": {
+  "absent": 1,
+  "wifi": 6,
+  "absent-src": 3,
+  "version": 1
+ },
+ "net/bluetooth": {
+  "btradio": 11
+ },
+ "kernel/events": {
+  "perf": 9,
+  "root": 2
+ },
+ "fs/btrfs": {
+  "mount": 9,
+  "absent": 1
+ },
+ "net/mac80211": {
+  "wifi": 10
+ },
+ "drivers/nvme/host": {
+  "hw": 8,
+  "badserver": 2
+ },
+ "arch/x86": {
+  "hyper-other": 1,
+  "absent": 1,
+  "cpu": 1,
+  "kvmhost": 4,
+  "trace": 1,
+  "perf": 1
+ },
+ "drivers/bluetooth": {
+  "btradio": 9
+ },
+ "net/can": {
+  "can": 8
+ },
+ "net/wireless": {
+  "wifi": 8
+ },
+ "fs/netfs": {
+  "badserver": 8
+ },
+ "arch/s390": {
+  "arch": 7
+ },
+ "arch/arm64": {
+  "arch": 6,
+  "bpf": 1
+ },
+ "security/selinux": {
+  "selinux": 7
+ },
+ "fs": {
+  "any": 2,
+  "userns": 2,
+  "badserver": 1,
+  "disk-event": 1
+ },
+ "kernel/cgroup": {
+  "root": 4,
+  "delegated": 2
+ },
+ "net/netfilter": {
+  "userns": 5,
+  "ipvs": 1
+ },
+ "net/mptcp": {
+  "mptcp": 6
+ },
+ "kernel/trace": {
+  "trace": 5,
+  "perf": 1
+ },
+ "drivers/usb/host": {
+  "usb": 5,
+  "usb-core": 1
+ },
+ "sound/core": {
+  "sound": 6
+ },
+ "fs/ntfs": {
+  "version": 5
+ },
+ "drivers/cxl/core": {
+  "hw-builtin": 3,
+  "hw": 2
+ },
+ "net/sctp": {
+  "sctp": 5
+ },
+ "kernel": {
+  "trace": 1,
+  "any": 1,
+  "root": 2,
+  "absent-src": 1
+ },
+ "fs/fuse": {
+  "root": 1,
+  "hyper-kvm": 3,
+  "userns": 1
+ },
+ "drivers/memstick/core": {
+  "absent": 3,
+  "hw": 2
+ },
+ "security/keys": {
+  "any": 2,
+  "absent": 2,
+  "root": 1
+ },
+ "drivers/tty/serial": {
+  "absent": 1,
+  "hw": 1,
+  "root": 1,
+  "version": 1
+ },
+ "net/xfrm": {
+  "userns": 2,
+  "hw-offload": 2
+ },
+ "drivers/nvme/target": {
+  "service": 4
+ },
+ "drivers/misc": {
+  "absent": 4
+ },
+ "drivers/video/fbdev": {
+  "screen": 4
+ },
+ "io_uring": {
+  "version": 1,
+  "iouring": 2
+ },
+ "fs/f2fs": {
+  "mount": 3
+ },
+ "block": {
+  "root": 2,
+  "badserver": 1
+ },
+ "drivers/media/pci": {
+  "hw": 3
+ },
+ "sound/hda": {
+  "sound": 3
+ },
+ "include/net": {
+  "hw-offload": 1,
+  "userns": 1,
+  "net": 1
+ },
+ "drivers/watchdog": {
+  "hw": 1,
+  "absent": 2
+ },
+ "fs/smb/smbdirect": {
+  "absent": 3
+ },
+ "arch/parisc": {
+  "arch": 3
+ },
+ "drivers/mmc/host": {
+  "absent": 3
+ },
+ "drivers/media/common": {
+  "hw": 3
+ },
+ "include/linux": {
+  "hw-offload": 1,
+  "gpio": 1,
+  "dma-fence": 1
+ },
+ "net/mac802154": {
+  "wpan": 3
+ },
+ "drivers/thermal/intel": {
+  "hw-builtin": 2,
+  "hw": 1
+ },
+ "net/vmw_vsock": {
+  "bpf": 1,
+  "vsock": 2
+ },
+ "drivers/target": {
+  "service": 3
+ },
+ "drivers/hwmon": {
+  "absent": 2,
+  "hw": 1
+ },
+ "arch/loongarch": {
+  "arch": 2
+ },
+ "arch/um": {
+  "arch": 1,
+  "userns": 1
+ },
+ "drivers/media/platform": {
+  "absent": 2
+ },
+ "arch/arm": {
+  "arch": 2
+ },
+ "drivers/vfio/pci": {
+  "absent": 2
+ },
+ "crypto": {
+  "any": 2
+ },
+ "drivers/cpufreq": {
+  "root": 1,
+  "absent": 1
+ },
+ "drivers/target/iscsi": {
+  "service": 2
+ },
+ "drivers/mmc/core": {
+  "hw": 2
+ },
+ "drivers/input/misc": {
+  "hyper-other": 2
+ },
+ "drivers/input/keyboard": {
+  "absent": 1,
+  "hw": 1
+ },
+ "drivers/i2c/busses": {
+  "absent": 2
+ },
+ "net/rds": {
+  "service": 2
+ },
+ "drivers/slimbus": {
+  "absent": 1,
+  "hw": 1
+ },
+ "drivers/power/supply": {
+  "hw-builtin": 2
+ },
+ "ipc": {
+  "any": 2
+ },
+ "drivers/spi": {
+  "absent": 2
+ },
+ "drivers/thunderbolt": {
+  "hw": 2
+ },
+ "drivers/usb/core": {
+  "usb-core": 2
+ },
+ "drivers/usb/serial": {
+  "usb": 2
+ },
+ "drivers/tee": {
+  "hw": 2
+ },
+ "drivers/firmware/efi": {
+  "root": 2
+ },
+ "drivers/scsi": {
+  "disk-event": 2
+ },
+ "drivers/ufs/core": {
+  "hw": 2
+ },
+ "sound/pci": {
+  "sound": 2
+ },
+ "fs/jbd2": {
+  "ext4-opt": 1,
+  "ext4-fc": 1
+ },
+ "drivers/pinctrl": {
+  "absent": 2
+ },
+ "drivers/net/bonding": {
+  "userns": 1,
+  "bpf": 1
+ },
+ "sound/soc": {
+  "absent": 1,
+  "sound": 1
+ },
+ "lib": {
+  "any": 1,
+  "absent": 1
+ },
+ "drivers/infiniband/core": {
+  "hw": 2
+ },
+ "net/tipc": {
+  "service": 2
+ },
+ "drivers/s390/char": {
+  "absent": 1,
+  "arch": 1
+ },
+ "arch/powerpc": {
+  "arch": 1,
+  "absent": 1
+ },
+ "fs/nfsd": {
+  "service": 2
+ },
+ "arch/riscv": {
+  "arch": 2
+ },
+ "drivers/edac": {
+  "absent": 2
+ },
+ "drivers/dma": {
+  "version": 1
+ },
+ "drivers/iommu": {
+  "hw-offload": 1
+ },
+ "drivers/block": {
+  "root": 1
+ },
+ "fs/proc": {
+  "hw-offload": 1
+ },
+ "drivers/crypto": {
+  "absent": 1
+ },
+ "fs/ocfs2": {
+  "mount": 1
+ },
+ "drivers/soundwire": {
+  "hw": 1
+ },
+ "drivers/vfio": {
+  "absent": 1
+ },
+ "drivers/hid/intel-thc-hid": {
+  "absent-src": 1
+ },
+ "drivers/virtio": {
+  "hyper-kvm": 1
+ },
+ "fs/nfs/flexfilelayout": {
+  "badserver": 1
+ },
+ "security": {
+  "lsm-unclear": 1
+ },
+ "drivers/thermal": {
+  "hw-builtin": 1
+ },
+ "fs/smb/common": {
+  "absent": 1
+ },
+ "drivers/pmdomain/imx": {
+  "absent": 1
+ },
+ "drivers/pmdomain": {
+  "hw-builtin": 1
+ },
+ "drivers/nvmem/layouts": {
+  "absent": 1
+ },
+ "drivers/nvmem": {
+  "absent": 1
+ },
+ "drivers/input/rmi4": {
+  "hw": 1
+ },
+ "drivers/input/joystick": {
+  "hw": 1
+ },
+ "drivers/input/touchscreen": {
+  "absent": 1
+ },
+ "drivers/input/mouse": {
+  "hw": 1
+ },
+ "net/x25": {
+  "absent": 1
+ },
+ "net/sched": {
+  "userns": 1
+ },
+ "drivers/phy/broadcom": {
+  "absent": 1
+ },
+ "net/ieee802154": {
+  "wpan": 1
+ },
+ "net/6lowpan": {
+  "userns": 1
+ },
+ "drivers/tty": {
+  "root": 1
+ },
+ "security/safesetid": {
+  "absent": 1
+ },
+ "drivers/phy/rockchip": {
+  "absent": 1
+ },
+ "drivers/usb/mtu3": {
+  "absent": 1
+ },
+ "drivers/usb/phy": {
+  "absent": 1
+ },
+ "drivers/dma-buf": {
+  "dma-fence": 1
+ },
+ "fs/efivarfs": {
+  "root": 1
+ },
+ "drivers/scsi/mpt3sas": {
+  "hw": 1
+ },
+ "drivers/ufs/host": {
+  "hw": 1
+ },
+ "drivers/scsi/libfc": {
+  "hw": 1
+ },
+ "drivers/net/can": {
+  "usb": 1
+ },
+ "net/l2tp": {
+  "l2tp": 1
+ },
+ "rust": {
+  "absent": 1
+ },
+ "fs/zonefs": {
+  "mount": 1
+ },
+ "drivers/regulator": {
+  "absent": 1
+ },
+ "drivers/net/team": {
+  "root": 1
+ },
+ "net/dcb": {
+  "root": 1
+ },
+ "drivers/accel/qaic": {
+  "absent": 1
+ },
+ "fs/iomap": {
+  "mount": 1
+ },
+ "drivers/iio/light": {
+  "usb": 1
+ },
+ "drivers/iio/adc": {
+  "absent": 1
+ },
+ "net/tls": {
+  "userns": 1
+ },
+ "net/packet": {
+  "userns": 1
+ },
+ "drivers/net/wwan": {
+  "hw": 1
+ },
+ "fs/overlayfs": {
+  "overlay": 1
+ },
+ "kernel/rcu": {
+  "absent": 1
+ },
+ "drivers/char/tpm": {
+  "hw-builtin": 1
+ },
+ "net/8021q": {
+  "userns": 1
+ },
+ "drivers/iommu/intel": {
+  "kvmhost": 1
+ },
+ "fs/9p": {
+  "badserver": 1
+ },
+ "drivers/firmware/arm_ffa": {
+  "absent": 1
+ },
+ "drivers/char/ipmi": {
+  "hw": 1
+ },
+ "drivers/i3c/master": {
+  "absent": 1
+ },
+ "fs/kernfs": {
+  "absent-src": 1
+ },
+ "net/xdp": {
+  "userns": 1
+ },
+ "tools/perf": {
+  "absent": 1
+ },
+ "fs/erofs": {
+  "absent": 1
+ },
+ "drivers/scsi/qla2xxx": {
+  "hw": 1
+ },
+ "drivers/pci": {
+  "absent": 1
+ },
+ "drivers/md": {
+  "raid": 1
+ },
+ "fs/resctrl": {
+  "root": 1
+ },
+ "drivers/phy/renesas": {
+  "absent": 1
+ },
+ "drivers/hwtracing/coresight": {
+  "absent": 1
+ },
+ "net/netlink": {
+  "any": 1
+ },
+ "net/bridge": {
+  "hw-offload": 1
+ },
+ "net/unix": {
+  "any": 1
+ },
+ "drivers/infiniband/ulp": {
+  "service": 1
+ },
+ "drivers/accel/amdxdna": {
+  "version": 1
+ },
+ "fs/xfs": {
+  "mount": 1
+ },
+ "drivers/tty/vt": {
+  "screen": 1
+ },
+ "drivers/irqchip": {
+  "version": 1
+ },
+ "virt/kvm": {
+  "kvmhost": 1
+ },
+ "drivers/s390/crypto": {
+  "absent": 1
+ },
+ "drivers/iommu/arm": {
+  "absent": 1
+ }
+}

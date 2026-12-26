@@ -1,0 +1,103 @@
+{
+ "summary": "All five parts are built on branch in-use in /home/user/provaset-in-use. Nothing was pushed.\n\nA finding now says whether the machine uses the thing that the flaw is in, how we know, and which part or program it is. A report starts with a short list of things to fix, not with CVE numbers. The console keeps what each machine runs and has installed, and what changed since the scan before. It gives the same list for one machine or for all.\n\nThe answer to the owner's question, on a machine made like his (Debian 13, kernel 6.12.90-2, 95 loaded parts): the 8,146 open flaws are real, and none was closed or lowered. They come down to 23 things to fix, 9 of them about something that is in use. One kernel update and a restart end 7,200 flaws. Of these:\n- 1,724 are in parts that are loaded or built in\n- 115 are not known, which counts like in use\n- 3,884 are in parts that lie on the disk and are not loaded\n- 1,477 are in parts that this build of the kernel does not have\n\nThe numbers of findings per verdict are the same before and after on every target I measured. The branch platforms was merged into this one at e3a97250. All 1,853 pipeline tests and the Go tests pass. One expected table had to be renewed after the merge, and I ran that test package again.\n\nThere are no web pages for this yet. The services, the API and the demo data are ready for them.",
+ "head": "f01959afdc84e1b45dfb2cfca3b5dd1fe57a6fb3",
+ "items": [
+  {
+   "title": "1. Kernel: which part a flaw is in, and whether the machine uses it",
+   "outcome": "done",
+   "detail": "python -m provaforge.kernelparts reads the source files from the records of the kernel's own CVE team and the build rules of 22 source trees: 19 series of kernel.org, and el8, el9, el10 from kernel-devel of Rocky Linux. The map is one signed file of 281,507 bytes (1.8 MB unpacked) with 21,901 CVEs. Because it is so small, the pipeline makes it and the scanner only looks things up. Each tree was held against real builds of Debian 11 to 13, Ubuntu 22.04 to 26.04 and Red Hat 8 to 10. All 13 checks passed: 99.1 to 100 in 100 of the real parts were named, and at most 2 parts of a build were wrongly denied.\n\nOn the machine the scan reads which parts are loaded, built in, on the disk or blocked, and whether loading is switched off. That is about 9 short commands and 0.65 MB, and only when the kernel has open flaws. The task asked for one or two commands. The settings and the lists of the build are needed as well to prove \"not in this build\", so I did not hold to that number.\n\n\"Not in this build\" is said only when the settings of exactly this build, a proven tree and the lists of the machine agree. A kernel that nobody knows uses the nearest tree and never gets that answer. In a container the report says that the kernel is that of the machine around it. Alpine has no kernel rows, so there is nothing to order there."
+  },
+  {
+   "title": "2. Programs: does something of the package run now, on which port, from where reachable",
+   "outcome": "done",
+   "detail": "The scan looks at processes and the files they have mapped, at services that start on their own, at sockets that systemd serves, at programs that every account can start with other rights, and at open ports with their addresses (all addresses, some, this machine only). A package is found by the files in use, not by its name.\n\nAn account that may not look into the processes of others gets \"not known\", and that counts like in use. Tried over real SSH as root and as an ordinary account against a container, and through docker with and without the right to look into processes. A look that takes too long leaves everything \"not known\" and the scan good. A connection that breaks fails the scan, as at any other moment."
+  },
+  {
+   "title": "3. What runs: the list for the machine page",
+   "outcome": "done",
+   "detail": "The report has \"inventory\": programs with package, version, account, number of processes, start, service and ports, then the open ports, the kernel, and every installed package with version, architecture, source, maker and how it is used. Debian, Ubuntu and Alpine packages do not say who made them, so the maker is empty there.\n\nThe console stores it with each good scan. It also keeps what changed for the last 50 scans that saw a change: packages, programs, ports, kernel, loaded parts. What one of two scans could not see is not called a change. The API can export the lists as CSV. Command lines, arguments and variables are never read for this list, and the directory of a person is written as ~. docs/SECURITY.md says so."
+  },
+  {
+   "title": "4. One entry for each thing to fix, for one machine and for all",
+   "outcome": "done",
+   "detail": "The engine makes the list for one target, and the console makes it for any filter of findings. An entry is an update, a restart, a setting, or a package without an update yet. It has the severity, how many flaws, how many in use, how many used in attacks and whether those are in use, and in the console since when.\n\nSeverity is the highest one among the flaws that count now: in use, not known, or attacked and lying on the disk. When none counts, it is the highest of all. The rule and the order stand in docs/SPEC.md sections 5.4 and 5.5. A test makes findings by chance and compares the SQL of the store with the rule in Go.\n\nIn the console it is core.FixGroup with one new field, so the branches of the pages can take it over."
+  },
+  {
+   "title": "5. Report, text output and API say the same",
+   "outcome": "done",
+   "detail": "Report version 1.4, index version 1.5, the schemas and docs/openapi.yaml are up to date. The text output begins with the things to fix, in two groups: in use now or not known, and not in use at the moment, with the sentence that these have the flaws all the same. Example line: \"critical  update linux 6.12.90-2 to 6.12.122-1  7200  1724  115  3, 2 in use  the kernel. Restart the machine after the update\"."
+  },
+  {
+   "title": "Fault found on the way: the stored scan report would have mixed up what is in use",
+   "outcome": "done",
+   "detail": "The console packs the report of a scan by putting flaws of one package together. With the new field, every flaw of a package would have come back with the answer of the first one. This was never released. It is repaired, and TestStoredReportKeepsUse holds it."
+  },
+  {
+   "title": "The kernel file gets into the content",
+   "outcome": "done",
+   "detail": "provaforge bundle takes the file, shows it in the change report with the builds it was checked against, and does not replace it by an older or much shorter one. The release step signs it. The file also comes with the pipeline (pipeline/provaforge/data/kernel), so a machine that makes its own version data does not read the kernel sources. scripts/get-version-data.sh, scripts/update-content.sh and make content-bundle use it. I checked the syntax of update-content.sh and did not run any of the three from start to end."
+  },
+  {
+   "title": "Web pages",
+   "outcome": "not done",
+   "detail": "Not part of this step. The services, the API and the demo data for them are there."
+  }
+ ],
+ "numbers": "Counts per verdict are the same before and after on every target below. Content load is a large part of each time, and other jobs ran beside it, so times differ by some seconds from run to run.\n\nMADE MACHINE (Debian 13, kernel 6.12.90-2, 95 loaded parts), before -> after:\n- open flaws 8,146 -> 8,146\n- lines about what to do: 1 update and 22 packages without one -> 23 things to fix, 9 in use now\n- commands 197 -> 217, answers of the machine 0.49 -> 1.16 MB\n- time 37.7 -> 41.3 s, scanner memory 455 -> 455 MB, JSON report 19.3 -> 20.4 MB\nKernel, 7,977 flaws: 2,006 in use, 164 not known, 4,188 on the disk, 1,619 not in this build. The one update ends 7,200 (1,724 / 115 / 3,884 / 1,477). No update yet for 777 (282 / 49 / 304 / 142). Attacked: 3, of which 2 are in use and 1 is on the disk.\n\nFIVE REAL IMAGES, started without extra rights, before -> after:\n- nginx:1.20.1: 687 findings, 82 things to fix; commands 121 -> 140, answers 187 -> 202 kB, 29.0 -> 28.6 s\n- redis:7.0.15: 204 findings, 41 things; 66 -> 84, 108 -> 116 kB, 18.0 -> 23.3 s\n- httpd:2.4.58: 412 findings, 59 things; 71 -> 90, 156 -> 170 kB, 19.1 -> 24.0 s\n- ubuntu:16.04: 2 findings, 1 thing; 70 -> 88, 123 -> 132 kB, 21.7 -> 20.8 s\n- rockylinux:9.3-minimal: 365 findings, 38 things; 15 -> 28, 13.7 -> 14.0 kB, 10.0 -> 13.8 s\nMemory 236 to 250 MB before and after. The JSON report grows by 10 to 15 in 100. In these five the account may not look into other processes, so all things count as in use or not known.\n\nTHE SAME THREE SERVICES with the right to look into processes, things to fix with something in use:\n- nginx 16 of 82\n- redis 8 of 41\n- httpd 13 of 59\n\nCONSOLE with 100 machines and 555,222 open findings:\n- things to fix with counts: all machines 109 ms, one machine 34 ms, one tag 97 ms (half of the calls are faster)\n- a repeated scan is stored in 184 ms (before 174), the first one in 1.18 s (before 0.99)\n- the database is 8 in 100 larger: 988 in place of 918 bytes for each finding",
+ "for_the_console": "SERVICE core.InUse (Services.InUse, built by core.NewInUseService, all methods need viewer):\n- ToFix(ctx, p, FindingFilter, Page) -> List[FixGroup]. Without states: open ones. Without verdicts: leaves out version_unknown.\n- CountToFix(ctx, p, FindingFilter) -> ToFixCounts\n- Contents(ctx, p, machineID) -> MachineContents\n- Changes(ctx, p, machineID, Page) -> List[ContentsChanges], newest first\n- ExportContents(ctx, p, machineID, \"package\"|\"program\"|\"port\", w) -> rows, CSV, recorded in the audit log as machine.export_contents\n\nAPI (viewer):\n- GET /api/v1/to-fix (filters of the findings, cursor, limit; machine=ID for one machine)\n- GET /api/v1/to-fix/counts\n- GET /api/v1/machines/{id}/contents\n- GET /api/v1/machines/{id}/contents/changes\n- GET /api/v1/machines/{id}/contents/export?list=package|program|port\n- New filter for every list of findings: use=in_use|not_known|on_disk|blocked|not_installed|not_built, repeatable (FindingFilter.Use)\n\nFixGroup has all fields as before (key, kind, package, fixed_version, machines, findings, detections, due_at, owners ...) and new in_use:\n{now, severity, highest, flaws:{in_use, not_known, on_disk, blocked, not_installed, not_built}, machines, attacked, attacked_use:{same six}, attacked_ids (at most 20), since, programs, reach, restart}\n- flaws counts different flaws, each in its most urgent state on any machine. For one machine it is the number of CVEs.\n- in_use.machines is on how many machines something counts now.\n- programs, reach (all_addresses, some_addresses, this_machine, no_port, not_known) and restart (machine, programs) are set only when the filter names exactly one machine.\n- kind \"no_fix\" is \"no update yet from the maker\". in_use is set only by ToFix, not by Fixes.\n\nToFixCounts: {things, now, no_update, findings:{six}, attacked:{six}, undecided}\n\nMachineContents: {measured, at, scan_id, inventory, users:[{package, programs, reach, restart}]}\ninventory: {complete, programs, ports, kernel, packages, not_known}\n- programs: {name, with, package, version, place, account, processes, since, unit, starts, ports:[{proto, address, port}], old}\n- packages: {name, version, source, arch, maker, in_use}\n- kernel: {release, of_host, loaded, built_in, on_disk, blocked, loading_off, tree, proven, not_known}\nmeasured false: show nothing. It is so before the first scan with this version and for web addresses.\n\nContentsChanges: {at, scan_id, before, n, changes:[{kind: kernel|port|program|package|kernel_part, step: added|removed|changed, name, from, to, account}]}\n\nFinding.in_use: {state, how, part}, left out until a scan has told. FindingDetail.Result has the same. Never write \"not affected\" for any state.\n\nSTORE: migration 0011_in_use.sql fits beside 0002 to 0006 and 0010. The engine calls SaveUse and SaveContents after SaveFindings.\n\nFOR THE MERGE:\n- 10 more files collide with console-services and 9 more with console-pages than platforms alone has. Mostly one added line in a list; core/result.go, store/findings.go and engine/engine.go need a look.\n- The fake database of the demo there (deskTx) needs 6 methods: FixesToDo, CountToDo, ContentsOfMachine, ContentsChanges, SaveUse, SaveContents.\n- FindingsByFix is split: the second half is now fixGroups.\n- Machines.Services on console-services (listens, runs) knows only what a detection asked for. Contents has all of it and can take its place.",
+ "tests": [
+  {
+   "command": "go test ./... (tree joined with platforms)",
+   "passed": true,
+   "detail": "48 packages passed. internal/report failed in one expected table (TestWriteTableGolden), because the joined branch adds a sentence to it. I renewed the table and ran the tests of that package about tables and fixes again: they passed. The whole run was not repeated after that."
+  },
+  {
+   "command": "python -m pytest pipeline/tests",
+   "passed": true,
+   "detail": "1,853 tests passed on the joined tree. New: pipeline/tests/test_kernelparts.py."
+  },
+  {
+   "command": "python schema/check.py",
+   "passed": true,
+   "detail": "881 checks, 0 failures"
+  },
+  {
+   "command": "go vet ./... ; gofmt -l internal cmd",
+   "passed": true,
+   "detail": "Nothing to say"
+  },
+  {
+   "command": "go test ./internal/console/store -run TestToFixAgainstTheRule",
+   "passed": true,
+   "detail": "Findings made by chance on 4 machines: the SQL of the store and the rule in Go give the same numbers for all machines, one machine, a tag, attacked flaws and flaws in use, also with exceptions and after they end"
+  },
+  {
+   "command": "go test ./internal/console/engine -run 'TestWhatIsInUse|TestConnectionThatBreaks'",
+   "passed": true,
+   "detail": "From a scan to the service, and a connection cut at every single command. Both ran as part of the whole package."
+  },
+  {
+   "command": "PROVASET_FEED_TIMING=... PROVASET_FEED_MACHINES=100 PROVASET_FEED_ALONE=1 go test ./internal/console/store -run TestFeedTimes",
+   "passed": true,
+   "detail": "Times and sizes in the numbers, compared with the state at 0bdea8b6. Not run with 500 machines."
+  },
+  {
+   "command": "Scans of 5 real images, 3 services with more rights, the made machine, and a container over SSH as root and as an ordinary account, with the engine of before and of now",
+   "passed": true,
+   "detail": "Counts per verdict the same on all of them. The last report of the made machine is valid by its schema."
+  }
+ ],
+ "known_gaps": [
+  "No web page shows any of this yet.",
+  "Without rights to look into other processes (an account without root, a container without that right) nearly everything is \"not known\" and counts like in use. The list then helps much less: on the five images without that right no thing to fix fell behind.",
+  "Programs that a person, cron or D-Bus starts a minute after the scan are not seen as in use. Programs written in Python, Perl, Node or Java read files that nobody sees, so their packages are \"not known\" while one runs.",
+  "SUSE, Amazon Linux, Azure Linux and kernels that somebody built use the nearest source tree without proof. Nothing is called \"not in this build\" there. The rules of Red Hat were checked with packages of Rocky Linux, not with Red Hat's own.",
+  "About 1 in 100 kernel flaws has files that belong to no part. They stay \"not known\".",
+  "A flaw in a loaded part need not be reachable. Hardware, settings and firewalls are not looked at.",
+  "The answer for a package is that of everything built from its source: a running sshd marks the flaws of the OpenSSH client as in use too.",
+  "The made machine is a container with invented lists of the kernel (loaded parts from the given 95). No real Debian 13 server with this kernel was scanned.",
+  "A new series of the kernel needs a line in the table of trees, and the kernel file has to be made again for each release. Nothing does that by itself yet.",
+  "The full run of scripts/get-version-data.sh with the new file was not tried. Its parts were tested one by one.",
+  "A machine with an older kernel file in the pipeline than in its content reports \"kept\" on every run, which gives exit code 1 until the pipeline is updated."
+ ]
+}

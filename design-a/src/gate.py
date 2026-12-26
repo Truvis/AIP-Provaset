@@ -1,0 +1,31 @@
+# Before the login: the first set-up, the login, the one-time code. And the error pages. Runs inside of build.py.
+def gate(file,title,body,foot_=''): doc(file,title,f'<main class="gate-m" id="main"><a class="logo" href="login.html">{LOGO}<span>Provaset</span></a><section class="card gbox">{body}</section>{f"<div class=gfoot>{foot_}</div>" if foot_ else ""}</main>',cls='gate')
+gf=lambda action,fields,b_:f'<form method="post" action="{action}" class="form" novalidate>{fields}{btn(b_,main=True)}</form>'
+pw=lambda id,l,x='current-password',**k:fld(id,l,inp(id,'','password',x=f'autocomplete="{x}"'),**k)
+LG=lambda err='',nv='':fld('ln','Name',inp('ln',nv,x='autocomplete="username"'))+pw('lp','Password',err=err)
+gate('login.html','Sign in','<h1>Sign in</h1>'+gf('login-code.html',LG(),'Sign in'),'<details class="more"><summary>'+i('fold')+'Forgotten the password?</summary><div><p>An administrator makes a new one. If you are the only one, run this on the server:</p>'+cmd('scripts/reset-admin.sh')+'</div></details>')
+gate('login-wrong.html','Sign in','<h1>Sign in</h1>'+gf('login-code.html',LG('Name or password is wrong','j.hale'),'Sign in'))
+gate('login-wait.html','Sign in','<h1>Sign in</h1>'+result('clock','Too many tries','Try again at 14:21')+gf('login-code.html',LG('','j.hale'),'Sign in').replace('<button class="btn main"','<button class="btn main" disabled'))
+gate('login-ended.html','Sign in','<h1>Sign in again</h1><p>You were signed out after 30 minutes without use. You come back to the same page.</p>'+gf('login-code.html',LG('','j.hale'),'Sign in'))
+six=lambda err='':fld('oc','Six digits from the app',inp('oc','',x='inputmode="numeric" autocomplete="one-time-code" maxlength="6" class="six"'),err=err)
+gate('login-code.html','Your code','<h1>Your code</h1>'+gf('index.html',six(),'Go on'),'<a href="login-recovery.html">Use a recovery code</a>')
+gate('login-code-wrong.html','Your code','<h1>Your code</h1>'+gf('index.html',six('This code does not fit. Take the next one'),'Go on'),'<a href="login-recovery.html">Use a recovery code</a>')
+gate('login-recovery.html','Recovery code','<h1>Recovery code</h1><p>One of the ten that you kept. Each one works once.</p>'+gf('index.html',fld('rc','Recovery code',inp('rc','',ph='xxxx-xxxx')),'Go on'),'<a href="login-code.html">Use the app</a>')
+gate('setup.html','Set up Provaset','<h1>Set up Provaset</h1><p>The start script has shown a token. This shows it again:</p>'+cmd('scripts/start-console.sh')+gf('setup-code.html',fld('tk','Token',inp('tk'))+fld('sn','Your name',inp('sn','',x='autocomplete="username"'))+pw('p1','Password','new-password',hint='12 characters or more, a sentence is fine')+pw('p2','Password again','new-password'),'Go on'))
+gate('setup-error.html','Set up Provaset','<h1>Set up Provaset</h1><p>The start script has shown a token. This shows it again:</p>'+cmd('scripts/start-console.sh')+gf('setup-code.html',fld('tk','Token',inp('tk','9F2K-77QA'),err='This is not the token')+fld('sn','Your name',inp('sn','j.hale'))+pw('p1','Password','new-password',hint='12 characters or more, a sentence is fine',err='11 characters, one more is needed')+pw('p2','Password again','new-password'),'Go on'))
+qn,qd=open(os.path.join(D.HERE,'qr.txt')).read().split(' ',1)
+QR=f'<svg class="qr" viewBox="-3 -3 {int(qn)+6} {int(qn)+6}" role="img" aria-label="Code for the app"><rect x="-3" y="-3" width="{int(qn)+6}" height="{int(qn)+6}" fill="#fff"/><path d="{qd}" fill="#121b2a"/></svg>'
+gate('setup-code.html','One-time code','<h1>One-time code</h1><p>Scan this with an app for codes on your phone.</p>'+QR+more('Type it instead','<p class="mono">JBSW Y3DP EHPK 3PXP</p>')+gf('setup-recovery.html',six(),'Go on'),'<a href="none.html">Later</a>')
+CODES='k7wm-2qpx 9dtf-h4vz x3cn-8yjb p6sr-1mka v2gh-5wte n8bq-7rdu j4yx-3fpc t9ke-6zsn h1vm-4gqw b5uj-9xta'.split()
+gate('setup-recovery.html','Recovery codes','<h1>Keep these codes</h1><p>Each one lets you in once, without the phone. They are shown only now.</p><ul class="codes mono">'+''.join(f'<li>{c}</li>' for c in CODES)+'</ul><div class="two-b">'+btn('Save as a file','download',say='Download starts')+'</div>'+gf('none.html','<label class="ck"><input type="checkbox" required>I have kept them</label>','Go on'))
+page('password-again.html','Your password','settings.html',panel_page('Your password again','<p>You are about to accept a new host key for app-02.</p>'+pw('pa','Password'),btn('Go on',main=True)+btn('Cancel',href='settings-logins.html'),'settings-logins.html','Logins and keys'))
+def err(file,t,p_,acts,num='',frame=True):
+    b_=f'<section class="oops"><h1>{t}</h1><p>{p_}</p><div class="acts">{acts}</div>{f"<p class=q>For support: <code>{num}</code></p>" if num else ""}</section>'
+    page(file,t,'',b_,live=False) if frame else gate(file,t,b_)
+DASH=btn('Dashboard','dash','index.html',main=True)
+err('error-404.html','This page is not there','The address is wrong, or it was deleted.',DASH+btn('Vulnerabilities',href='vulnerabilities.html')+btn('Machines',href='machines.html'))
+err('error-403.html','Your role does not allow this','An administrator can change it: J. Hale.',DASH)
+err('error-500.html','Something went wrong','Nothing was changed.',btn('Try again','again','error-500.html',main=True)+btn('Dashboard',href='index.html'),'7f3a-19c2')
+err('error-busy.html','This takes too long','A filter makes it shorter.',btn('Vulnerabilities with a filter','filter','vulnerabilities.html?sev=0',main=True)+btn('Try again','again','error-busy.html'))
+err('error-conflict.html','Somebody was faster','T. Nakamura has just set the due date to 4 January. You wanted 15 January.',btn('Use mine',main=True,say='Saved')+btn('Keep theirs',href='v-linux-kernel.html'))
+err('error-down.html','Provaset does not answer','The database is not there. Provaset tries again by itself.',btn('Try again','again','error-down.html',main=True),'',False)

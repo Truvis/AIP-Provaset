@@ -1,0 +1,278 @@
+{
+ "overall": "Six people worked with the sample of 3, 41 and 500 machines and with a real console of 5 to 20 containers, 0.5.0 from c8a2d561. The administrator and the operator get through well: 4 clicks from the mail to a proven repair, and nine broken accesses stand under their causes with the right next step. The security engineer has the answer for a known CVE in 2 clicks. Three things block or mislead and have to be repaired before a release. \"Make tasks\" on a selection ends with 404 on all four lists, so the head of the programme cannot divide the work. Reports about a past quarter claim that all machines were checked when no scan ran. A CVE number copied from a mail is answered with \"Nothing has it\", although 55 machines do. The manager reads findings as flaws in the first sentence and does not learn that a machine could not be compared. Reports for each owner drop the machines without an owner. All five known small faults are confirmed. Colours, contrast and widths are clean. 29 findings: 1 critical, 7 high, 12 medium, 9 low. The same result with pictures and PDF files is in /tmp/claude-0/s/972188543131/scratchpad/v2hard/atk-use/result.json. My containers, network and consoles are gone, and /home/user/provaset-pages is unchanged.",
+ "tried": "People, all in Chromium, from the sign-in on. (1) Manager, sample with 500 machines and real console: the answer stands in the first line, 0 further clicks. The report takes 3 clicks (Reports, the row, Download) with 1 wrong turn, because \"To hand on\" shows a ZIP for auditors. She understood: 113 different flaws in one team, and that all machines were compared. (2) Head of the programme: 29 clicks for 12 tasks from 7 updates, with 1 dead end (404) and a filter lost on the way. (3) Security engineer: 2 clicks to the answer for a known CVE, then no way from there to the work. (4) Administrator, real mail through a test server, two real containers: 4 clicks from the mail to \"Done, proven by a scan\", no wrong turn. A machine that was forgotten was found and named. (5) Auditor: 2 clicks to an existing pack, no quarter to choose, and the pack of an empty quarter reads as clean. (6) Operator: 4 clicks for 40 machines in the sample, 2 for the approval of all keys. On the real console 14 machines, 9 broken in five ways: each stood under its cause with the right next step. A changed host key and one wrong fingerprint were caught.\n\nBeside their drawings: every step of \"Add a machine\" (12 states), import (4), host keys (13), one SSH key (8), discovery (8), users (7), destinations (6), the one-time code, a failed report. About 60 states were compared by text, 8 also side by side as pictures. What differs is meant or named in the findings.\n\nTried without finding a fault: 8,048 views (503 pages and states at 1024 and 390 px, light and dark, in Kiln, Graphite, High contrast and the colour of an organisation) for width, cut text, contrast, menus and size of targets. 1,006 views at 720 x 450 (200 percent zoom) and 1920 px. Difficult colours of an organisation (yellow, white, black, green, red, grey) on three pages, light and dark. A crawl of about 2,800 pages with 0, 3 and 41 machines, five roles and the real console for dead links, empty fields and wrong grammar: 2 dead links. Double clicks on a slow answer (comment, scan, report): one of each. Two tabs that change the same machine: the question comes, and nothing is lost. A session that ends between ticking and pressing. The flow of the administrator without JavaScript. The first 42 stops of the keyboard on the list of findings: each has a mark. 17 pages at four widths with names of 99 characters. A slow line of 50 kB in a second.",
+ "findings": [
+  {
+   "title": "Reports about a past quarter say that every machine was checked, although no scan ran in it",
+   "severity": "critical",
+   "reproduce": "Fresh real console (kit/start.sh console DIR 9463, kit/fill.py), all machines added and scanned on 26 December 2026. As operator: Reports, New report, type Evidence pack (then Coverage, Changes, Management report), period 'The quarter before' (1 July to 30 September), Make the report, download.",
+   "expected": "The first line and the front page say that no scan ran in the period and that nothing is known about it. 'Checked' counts the machines that were checked inside of the period.",
+   "actual": "Coverage, 1 July to 30 September 2026: 'All 5 machines were checked.' and 'Checked 5 of 5', while its own table by week has '0 of 0' for each machine. Evidence pack for the same quarter: 'The pack holds 0 findings and 5 machines of the period', 'Checked 5 of 5'. All five machines were added on 26 December. Only a small section below says 'No scan ran in the period.' Changes: '0 findings were exposed at the end, as many as at the start. Nothing changed.', and further down 'Can the two days be compared? No.' An auditor who asks for one quarter gets a clean quarter that nobody looked at.",
+   "evidence": "atk-use/q3.zip (unpacked in q3/: scans.csv and scan_targets.csv have no row, machines.csv has added_at 2026-12-26, definition.json says checked 5) and atk-use/q3-coverage.pdf, q3-changes.pdf, q3-closed.pdf, q3-executive.pdf. The page of the pack shows 'No list' where 0 rows are meant.",
+   "suggested_repair": "For every type with a period: take 'machines' and 'checked' from the scans inside of the period and at its end, not from today. When no scan ran in it, or the data begins later, the answer is 'No scan ran from .. to ... Nothing is known about this time', on the page, in the preview and on the front page. Leave out machines that were added after the end. Write 0 for an empty list, not 'No list'."
+  },
+  {
+   "title": "'Make tasks' on a selection always ends with 404, on all four lists",
+   "severity": "high",
+   "reproduce": "Sample: /demo/open?size=500&as=j.hale&next=/fixes, tick one or more updates, press 'Make tasks' in the bar. The same on /findings ('Make a task'), on the page of one update, on the findings of a machine. Also on the real console as operator, and without JavaScript.",
+   "expected": "The plan of the tasks for the chosen updates, as after the button at the top.",
+   "actual": "'404 There is no page at this address'. The main button of the bar sends POST /tasks/new, and the route table has only GET /tasks/new. 14 of 14 tries on the sample and 3 of 3 on the real console failed. The head of the programme cannot give out the updates that she filtered. 'Make tasks' at the top forgets the filter and shows 25 updates, with 'More are under Fixes', which leads back to the button that fails. Updates 26 to 51 can only be given out one page at a time.",
+   "evidence": "Navigation log: 'POST /tasks/new 404' for /fixes with 1, 5 and 51 updates, with due_within=30, overdue, owner and kev filters. Picture atk-use/shots/prog-4.png. Code: formaction=\"/tasks/new\" (Option.To in pages_fixes.go:255 and :788, partial finding-bulk), routes_tasks.go has POST only at /tasks.",
+   "suggested_repair": "Let the bar send to /tasks with do=plan, as docs/CONSOLE_API.md describes it, or add the POST route. Add a test that presses every button of every bar and follows it, because no test does."
+  },
+  {
+   "title": "A CVE number copied from a mail or a web page is answered with 'Nothing has CVE-2024-6387 in its name'",
+   "severity": "high",
+   "reproduce": "Search for the number with non-breaking hyphens (U+2011, as Word, Outlook and many web pages write it): /search?q=CVE%E2%80%912024%E2%80%916387. The same in 'Are we affected by it?' (/cve?q=) and in the filter of Findings. Also with a full stop behind it, in brackets, with a blank in place of the first hyphen, two numbers with a comma, or an address such as https://nvd.nist.gov/vuln/detail/CVE-2024-6387.",
+   "expected": "The page of the flaw, or of each flaw that is named.",
+   "actual": "'Nothing has CVE-2024-6387 in its name.', and in Findings '0 findings. Nothing matches the filter.' In the sample 55 of 500 machines have this flaw and 43 are exposed, on the real console 2 are exposed. The number on the screen looks right, so a security engineer who checks a morning mail reads that nobody has it. 9 of 12 ways to write the number failed in all three fields.",
+   "evidence": "12 ways to write the number in three fields on the sample, 4 of them repeated on the real console with the same result. Only capitals and blanks around the number are understood. Names such as 'Looney Tunables' find nothing either, 'regreSSHion' does.",
+   "suggested_repair": "Before searching, turn all kinds of hyphens and blanks into '-', look for CVE numbers anywhere in the text (also without 'CVE-' and with a blank), and open the page of the flaw, or list each one when there are several. Do the same in the filter of Findings, Fixes and Detections."
+  },
+  {
+   "title": "Findings are called flaws in the first sentence and in the teams of the management page",
+   "severity": "high",
+   "reproduce": "Real console with CVE-2024-6387 on two machines and no other exposed finding: open /?view=management. Sample: /demo/open?size=500&as=l.costa&next=/.",
+   "expected": "'One flaw is proven open to attack, on 2 of 20 machines', and findings called findings.",
+   "actual": "Real console: 'Two open flaws are proven open to attack, on 2 of 20 machines.' It is one flaw on two machines. 'Lab: 568 flaws are open, and nothing is proven', and these are 568 findings of 286 flaws on 3 machines. Sample: 'Data: 113 flaws are later than we promised' (113 findings, of which /findings?owner=Data&overdue=true&verdict=exposed shows 5), while the number above on the same page says 'Later than we promised: 23 of 54 exposed'. Four teams alone add up to 269. The drawing counts only what is proven there (Data: 5). A manager takes these numbers to the board. The rule 'a number that means findings is never called flaws' is broken.",
+   "evidence": "API on the real console: /findings?owner=Lab gave 568 items with 286 different detection ids, /findings?verdict=exposed gave two items, both CVE-2024-6387. Pictures mgr-1-start.png, r-mgr-1.png. Code: start_blocks.go:71, 83, 411, 414, 417, start.html line 18 ('Flaws that are proven open to attack, week by week' draws findings).",
+   "suggested_repair": "Count different flaws for the headline, or say 'findings'. In the rows of the teams name the late exposed findings first and those by version apart, as the number above does. A test with one flaw on two machines."
+  },
+  {
+   "title": "One report for each owner leaves out the machines without an owner and says nothing",
+   "severity": "high",
+   "reproduce": "Real console with 20 machines, 3 of them without an owner. Reports, New report, Remediation plan, 'One report for each owner', Make the report.",
+   "expected": "A report 'No owner' as well, or a clear sentence that 3 machines are in none of the reports, before and after.",
+   "actual": "The form promises '3 reports in one run'. Two are made, for Apps and for Lab. The three machines without an owner are in no report. Two of them are the only machines that are proven exposed. Neither the form, the list of the run nor a report says that something is missing. Who sends these plans to the teams believes that everything went out.",
+   "evidence": "List of the run: only 'What to install, and where, Apps' and '... Lab'. /machines?owner= shows web-02 and 172.19.0.2 as Exposed. The preview at the side says '2 reports', the choice beside it '3 reports'. Code: ownersOf in internal/console/report/service.go.",
+   "suggested_repair": "Make a report for 'No owner' too, addressed to nobody. At the least say in the form, in the preview, on the run and in each report how many machines and exposed findings belong to nobody. Use one number in the form and the preview."
+  },
+  {
+   "title": "The management page leaves out machines that could not be compared, the other views name them",
+   "severity": "high",
+   "reproduce": "Real console of the kit with the Rocky 9.3 machine, for which the content has no version data. Open /?view=management, then /?view=programme and /?view=security, and make a management report.",
+   "expected": "The management page says that one checked machine could not be compared, as the other views and the PDF do.",
+   "actual": "Management: '4 Others', 'Not checked 0 of 5 machines', and no word about it. Programme and Security: 'Not everything could be compared: 1 machine without version data for the system'. The PDF of the management report: 'There is no version data for the system of 1 checked machine. Flaws can be missing there.' The sentence is written only when nothing is exposed, so it goes away when things are worse. In the sample with gaps=1 Programme and Security name 1 machine on a release without security fixes, 2 that are covered in part and 2 with containers or without an answer about them. Management names none.",
+   "evidence": "Text of the three pages and of atk-use/rep-mgr.pdf from the same data. Code: start_blocks.go, the loop over Uncovered, OldCode and ReadLess runs only for AnswerGaps and AnswerByVersion.",
+   "suggested_repair": "Say it in every case, at the least the number of machines that were not compared in full, and give them a part of their own in the picture in place of 'Others'."
+  },
+  {
+   "title": "A machine whose name is its address is called '172'",
+   "severity": "high",
+   "reproduce": "Add a machine with an address and no name ('Empty means the address'), or import a list without names. Then: the steps of 'Add a machine', a scan of all machines, the selection of one machine, a task for it.",
+   "expected": "The whole address, as the start pages and the reports write it.",
+   "actual": "'Add 172', 'Run this on 172', 'Log in to 172 the way you normally do'. Scan: '18 wait. Next: 172, 172, 172' and 'CVE-2016-2781 in coreutils on 172, CVE-2023-29383 in login on 172'. Board: 'Install openssh on 172'. Discussion of a task: 'Proven on 172'. Selection with 'Remove it' on the page: 'What should happen to 172?'. In every list the same '172' is bold and the part that differs is grey. Nobody can tell which machine is meant, and one of these pages removes it.",
+   "evidence": "Seen on the real console with 11 machines in 172.19.0.0/16. Pictures r-add-3.png, r-add-6.png, r-scan-done.png, r-sel-172.png, r-access-run.png. Code: shortName in machine_parts.go cuts at the first dot, calledIn in pages_start.go does not and is used in few places, withoutDomain in pages_start.go cuts addresses too.",
+   "suggested_repair": "One function for the short name that leaves IPv4 and IPv6 addresses whole, used everywhere, also in the partial 'host' and in withoutDomain."
+  },
+  {
+   "title": "The page of a selection turns the chosen findings into all of them when its address is opened again",
+   "severity": "high",
+   "reproduce": "/demo/open?size=500&as=j.hale&next=/findings, tick one finding, 'Change'. The address is now /findings/selection. Press Enter in the address bar, or open the same address in a second tab. The same with one machine on /machines/selection.",
+   "expected": "The same selection, or a sentence that the selection is gone, with the way back to the list.",
+   "actual": "'Change 1 finding' becomes 'Change all 3,434 findings that match the filter', with the button 'Change 3,434 findings'. 'What should happen to payments-ledger-reconciliation-worker-03?' becomes 'What should happen to 500 machines?', with 'Set the owner', 'Pause scans' and 'Remove it' ready. Only the heading and the lists at the side differ.",
+   "evidence": "Both runs in the browser, pictures sel-1.png and sel-2.png.",
+   "suggested_repair": "GET without a filter in the address answers with the list and the sentence 'Your selection is gone. Choose again.' 'All that match the filter' only with an explicit word in the address, as the link in the bar can send it."
+  },
+  {
+   "title": "Findings answers for a CVE that the content does not know as if the machines had been looked at",
+   "severity": "medium",
+   "reproduce": "/findings?q=CVE-2026-109618 (sample with 500 machines, and the real console).",
+   "expected": "'No machine was checked for this flaw', as the search and the page of the flaw say.",
+   "actual": "'0 findings. Nothing matches the filter. 38 machines were not checked, so something may be missing here.' That reads as if 462 machines were free of it. The page of the same flaw says '500 not known', and that attackers use it.",
+   "evidence": "Text of both pages side by side. On the real console: '9 machines were not checked', while the search says 'For 11 machines nobody can say'.",
+   "suggested_repair": "When the text is a CVE number, take the sentence and the number from the page of the flaw and link to it."
+  },
+  {
+   "title": "From the page of a flaw there is no way to the work",
+   "severity": "medium",
+   "reproduce": "/cve/CVE-2024-6387 as operator with 43 exposed machines. Look for the update, a list with boxes, or a task.",
+   "expected": "A link to the findings of this flaw, as the drawing has ('All findings of openssh', twice), and to the update.",
+   "actual": "'All 43 in the list' stays on the page of the flaw and has no boxes. 'Fixed in' has no link to an update. No link of the page leads to /findings?, /fixes or /tasks. The engineer finds 43 exposed machines in 2 clicks, then has to type the number again under Findings, and there the button for a task fails (404).",
+   "evidence": "All links of three pages of flaws were listed: single findings, the export, attack data, detections. Drawing design/500/cve-2024-6387.html.",
+   "suggested_repair": "Add 'All findings of this flaw' and, for operators, 'Make tasks' (GET /tasks/new?query=q%3DCVE-...) to the head and to the group 'Have it, exposed'. Link the versions under 'Fixed in' to their update."
+  },
+  {
+   "title": "Nothing outside of 'Schedules' says that no machine is scanned by itself",
+   "severity": "medium",
+   "reproduce": "Real console without a schedule: import 14 machines, approve the keys, scan once. Look at the five start pages, Machines, Scans, Access, a task that waits.",
+   "expected": "The start pages say 'No schedule: nothing is scanned by itself', with the link.",
+   "actual": "No start page and no other page of the way says it. The task page promises the opposite: 'The next scan proves it'. An administrator closes the page and the task waits for ever. An operator believes that the 40 new machines are looked after, until they turn to 'not checked' after 8 days.",
+   "evidence": "Ten pages searched for schedule, next scan, planned: only /schedules has the sentence 'Nothing is scanned by itself'. Text of the task after 'I installed it'.",
+   "suggested_repair": "A line on the start pages and on 'host keys are approved' while no schedule is on, or while machines are in none. On a task write 'No scan is planned. Check again now' in that case."
+  },
+  {
+   "title": "Pages that follow something keep sentences that the end has made wrong",
+   "severity": "medium",
+   "reproduce": "Real console. 1. Add a machine, step 4, wait for the end of the access check. 2. Step 5, wait for the end of the first scan. 3. Make a report and wait on its page.",
+   "expected": "When it is done, nothing on the page says that it still runs.",
+   "actual": "1. Beside 'The machine refused the key' stays 'While you wait. You can leave this page. The check goes on.' 2. Beside 'The first scan is done.' stays 'The scan goes on', and the head still says 'No scan yet' and '1 of 1 not checked'. 3. Beside 'The report is ready.' stay the word 'Being made', the green sentence '... is being made' and the button 'Cancel the report'. After a reload all of it is right.",
+   "evidence": "Pictures r-add-5b.png, r-add-6.png, r-add-9.png, sec-6.png.",
+   "suggested_repair": "Replace the side panel, the state and the buttons together with the part that is polled, or load the page again once at the end."
+  },
+  {
+   "title": "The help after a refused key leaves out the account and gives a command that shows nothing on Debian and Ubuntu",
+   "severity": "medium",
+   "reproduce": "Add a machine, skip the first command of step 2 (or let it fail), approve the key, wait for the access check, do what the page says, 'Check again'.",
+   "expected": "The command that makes the account is offered too, and the command for the log shows the log.",
+   "actual": "The page repeats only the second command, which ends without an error, and the next check is refused again. That is a circle. 'Does the account exist?' stands there without a command. The command for the log is 'sudo journalctl -u sshd -n 20', and on Debian 12 it prints '-- No entries --', because the service is called ssh. The tab 'Access' of the same machine names 'journalctl -u ssh'.",
+   "evidence": "Refused a second time on the real console after the command of the page. In a Debian 12 container with systemd: journalctl -u sshd gives '-- No entries --', journalctl -u ssh gives the lines of the server. Ubuntu names the service in the same way and was not tried.",
+   "suggested_repair": "Show both commands (make the account, install the key), and 'sudo journalctl -u ssh -u sshd -n 20 --no-pager' in both places."
+  },
+  {
+   "title": "One question that a machine cannot answer is counted four times, and said to leave an answer open that is known",
+   "severity": "medium",
+   "reproduce": "Real console, a machine without systemd (web-01 of the kit). Compare: step 4 of 'Add a machine', the list of the machines, Access, the machine, its scan, its log.",
+   "expected": "One missing part everywhere, and what it costs only when it costs something.",
+   "actual": "Step 4 and the machine: '7 of 8 parts read'. The list of the machines: '4 parts not read'. Access: four panels 'Never readable' with the same sentence for one machine. The scan: four rows 'Services: enabled and running'. The log: '4 problems'. The machine says of CVE-2024-6387 'its answer stays open', the access tab says it 'stays open because of it', while the same page says 'openssh is open to attack' for exactly that flaw. 'Make it readable' leads to nothing that can be done.",
+   "evidence": "Texts of the six pages, pictures r-access.png, r-scan-done.png.",
+   "suggested_repair": "Count by group of facts, as the machine does, and make one panel of it. Say 'judged without it: exposed' when the finding has a verdict."
+  },
+  {
+   "title": "A screen reader and the short text of the board leave out what is not decided and what is exposed by version",
+   "severity": "medium",
+   "reproduce": "/?view=security in the sample with 500 machines, read the accessibility tree of the board. The same on the real console.",
+   "expected": "Each team with all its groups in words.",
+   "actual": "'Web, 84 machines. 14 exposed', although 3 are not decided and more than 50 are exposed by version. 'Stores, 88 machines. 11 not checked', although about half are exposed by version. Real console: 'Lab, 3 machines. Nothing proven, all checked', and one of them is not decided and has no version data. The marks have no text, so who cannot see them does not learn it. Totals stand only in the key for all teams together.",
+   "evidence": "Aria snapshot of the page and picture wall-500.png with the same words on the wall screen.",
+   "suggested_repair": "Add 'n not decided' and 'n by version' to the sentence below each team, at the least for a screen reader, and do not write 'all checked' for a team with a machine that was not compared."
+  },
+  {
+   "title": "The audit page has no choice of the quarter and does not say when the data begins",
+   "severity": "medium",
+   "reproduce": "/demo/open?size=500&as=audit-2026&next=/ and the real console as auditor, beside design/500/start-audit.html.",
+   "expected": "As drawn: a field 'Period' with the running and the last quarter, 'The data begins on 1 August 2026', planned scans beside done scans.",
+   "actual": "A fixed '1 January to 25 December 2026', and below it panels with 12 months, 90 days, 14 days and 30 days. The auditor cannot get the numbers of one quarter. On the real console, whose first scan ran minutes before: '1 January to 26 December 2026: 4 scans', '12 months, 0 days' of gaps, December 'Gaps: None'. It looks like a year without a gap. PAGES.md does not name the difference.",
+   "evidence": "Texts and pictures aud-1.png, r-aud-1.png, and the drawing.",
+   "suggested_repair": "The choice of the period for all panels, and the day of the first scan in the headline. Months before that day read 'no data'."
+  },
+  {
+   "title": "'The 25 most urgent updates' leaves out late ones and has some that are due in two months",
+   "severity": "medium",
+   "reproduce": "/demo/open?size=500&as=j.hale&next=/tasks/new.",
+   "expected": "What is late comes before what is due in February.",
+   "actual": "The list has curl for Debian 12, due on 27 February 2027. It does not have glibc and expat for RHEL 8.10, both 3 days late. Below attacks and exposed the order is the number of findings, not the date. In the plan no date can be set, so tasks for a month's work begin as '5 days late' and each has to be opened to get a new date.",
+   "evidence": "Rows of /tasks/new against /fixes?due_within=30 (31 updates).",
+   "suggested_repair": "Sort by late, then by date, or call it 'The 25 largest'. Say how many late updates are not in the list. One field for a date for all new tasks."
+  },
+  {
+   "title": "The list of the machines puts an undecided machine above machines that are proven exposed (known, confirmed)",
+   "severity": "medium",
+   "reproduce": "Real console of the kit, /machines, 'the most urgent first'.",
+   "expected": "Exposed machines first.",
+   "actual": "172.19.0.5 (Rocky, 0 exposed, 'Version unknown', one attacked flaw not decided) is first, 172.19.0.2 (1 exposed) is second.",
+   "evidence": "Text of /machines on the real console.",
+   "suggested_repair": "Sort by the verdict first (exposed, exposed by version, not decided) and use attacks to sort inside of each."
+  },
+  {
+   "title": "Mail names a cause that the settings do not have",
+   "severity": "medium",
+   "reproduce": "Real console: a mail destination with only 'A task for your team' set to 'At once' and the others about tasks on 'Not', a team that uses it. Report a task as installed that is not.",
+   "expected": "A sentence that leads to the switch.",
+   "actual": "Mails with 'because the destination Mail gets Repair did not work' and '... gets Task ended'. The form says 'Not' for both. They come although the form says 'Not', most likely because the team has this address, and nobody can switch them off where the mail says. The words differ as well: 'Task given to a team', 'Repair did not work', 'Task ended' in the mail, 'A task for your team', 'A scan refused a repair', 'A task is done' in the form.",
+   "evidence": "Three received mails, and the values of the form after saving. The page of all destinations says that what concerns a team goes to the destination of the team too.",
+   "suggested_repair": "Say 'because the team Lab uses this address' and link to the team. Use one list of names for the form and the mail."
+  },
+  {
+   "title": "Pages are sent without compression, a list takes five seconds on a slow line",
+   "severity": "medium",
+   "reproduce": "Sample with 500 machines, /findings, browser limited to 50 kB in a second and 400 ms.",
+   "expected": "About a second.",
+   "actual": "211 kB for each click on a filter, 4.7 seconds until something shows, with everything else already in the cache. The answer has no Content-Encoding although the browser offers gzip. The same page packed is 17.5 kB.",
+   "evidence": "DevTools protocol: DOM after 4,725 ms, 207 kB. curl with Accept-Encoding: no Content-Encoding on app.css (100,960 bytes) of the real console either.",
+   "suggested_repair": "gzip for HTML, CSS, JavaScript and JSON above 1 kB, or a decision in docs/SECURITY.md why not."
+  },
+  {
+   "title": "Small wrong turns of the manager",
+   "severity": "low",
+   "reproduce": "/demo/open?size=500&as=l.costa&next=/.",
+   "expected": "What the manager needs is on the page, and a button does what it says.",
+   "actual": "'To hand on' has the three newest reports: a ZIP for auditors, coverage, accepted risks. The management report of the same morning is not there, the drawing has it first. 'Name an owner' leads a viewer to a list in which a viewer cannot name one. '+9 since 26 November' stands above '46 then, 54 now' since 27 November. 'Two risks are carried on purpose' shows one.",
+   "evidence": "Texts and picture mgr-1-start.png. On /machines?owner= as viewer: 0 boxes, no bar.",
+   "suggested_repair": "Prefer the management report in this list. Offer 'Ask for an owner' (it exists as a question to the operators) to who may not set one. One day for both comparisons."
+  },
+  {
+   "title": "Words and numbers that do not fit each other",
+   "severity": "low",
+   "reproduce": "The addresses are named under 'actual'.",
+   "expected": "Right numbers and plain grammar.",
+   "actual": "/?view=programme: '23 open ones are late now and not in this table', and the table shows 512 late open ones. Machine page: '22 updates close 154 of 285' and '42 more updates', which counts packages without an update too. New scan: 'The last scan of all of them took 4 seconds' for 19 machines, it was a scan of 5. The keys of the board count machines and their links show findings: 'Not decided 10' opens 88 findings, 'Exposed 43' opens 54. 'All 1 finding' (known, confirmed), 'Select all 1 that match the filter', 'Change all 1 findings that match the filter', 'All 1 in the list', 'Scan the 1 machine'.",
+   "evidence": "Crawl of about 2,800 pages (0, 3 and 41 machines, five roles, and the real console), and the pages named.",
+   "suggested_repair": "Correct each. Link the keys of the board to /machines with the same group, which has the same numbers."
+  },
+  {
+   "title": "Wall screen at 1920 px: the lower 41 percent are empty with 500 machines (known, confirmed)",
+   "severity": "low",
+   "reproduce": "A wall screen of the sample with 500 machines at 1920 x 1080.",
+   "expected": "The marks use the room, as with fewer than 100 machines at 1700 px.",
+   "actual": "The last mark ends at about 615 of 1080 px, the key stands at 1070. With 41 machines the same room is empty.",
+   "evidence": "Pictures wall-500.png and wall-41.png.",
+   "suggested_repair": "Choose the size of the marks by the free height."
+  },
+  {
+   "title": "An old address of a later page answers 400 after the upgrade (known, confirmed)",
+   "severity": "low",
+   "reproduce": "Filled database of version 1: open page 2 of /findings with program 0.4.0, then the same address (/findings?cursor=eyJvIjoiZml4LSIsImsiOlswLDAsMTMsMTA1XX0&from=26) with 0.5.0.",
+   "expected": "The first page of the list, with a sentence.",
+   "actual": "'400 The address or the form cannot be read. The position in the list is not valid. Open the list again.' The page has only the button 'Start', no link to the list.",
+   "evidence": "Both programs on a copy of kit/v1.",
+   "suggested_repair": "Answer a position that is not understood with the first page and a sentence."
+  },
+  {
+   "title": "The log says 'there is no statement for this release' beside a clear answer (known, confirmed)",
+   "severity": "low",
+   "reproduce": "Real console, log of the last scan of the Debian 12 machine, all lines.",
+   "expected": "The clear answer alone.",
+   "actual": "For CVE-2023-4911 'clear: libc6 2.36-9+deb12u7 >= 2.36-9+deb12u3' stands above two lines 'not decided: there is no statement for this release' for libc6 and libc-bin, and the whole comes twice. 4 such lines there, 7 on the Rocky machine.",
+   "evidence": "Text of /scans/.../machines/3/log?lines=all.",
+   "suggested_repair": "Leave out rows that were not needed for the answer, or call them 'another list does not name this release'."
+  },
+  {
+   "title": "Host key: a comparison that differs is hidden behind 'Approve the host key', and an admin is not told in the console",
+   "severity": "low",
+   "reproduce": "Real console: paste a list with one wrong fingerprint, then open Access. Then a changed key: operator presses 'Compare and tell the admins', admin opens 'For me'.",
+   "expected": "'Look at both keys' on every page, and the open decision under 'For me' of the admins.",
+   "actual": "Access and the scan offer 'Approve the host key' for srv-12, whose key somebody has just found to be different. Host keys says it right. 'For me' of the admin says 'Nothing waits for you' while only an admin can decide. The list 'Host keys' does not show that the key was compared. A mail came, but only because a destination was set.",
+   "evidence": "Texts of the pages. The page behind the link does warn. The start page of the programme does count the host keys that wait.",
+   "suggested_repair": "The same words as on Host keys. Count changed keys with a comparison under 'For me' of admins."
+  },
+  {
+   "title": "After the import every machine 'has not answered yet'",
+   "severity": "low",
+   "reproduce": "Real console: import 14 machines and look at the page that follows.",
+   "expected": "'Being asked now', and the page follows it.",
+   "actual": "'14 machines have no key yet. It has not answered yet. See what to look at' right after the import. The page does not renew itself. After a reload 12 of 14 are there. An import that was refused says 'Everything you typed is still here', and the file has to be chosen again. A file with semicolons, as Excel writes it in much of Europe, is refused.",
+   "evidence": "Text before and after the reload. files.length is 0 after the refusal.",
+   "suggested_repair": "Poll until each address was asked once. Name the file in the sentence. Accept semicolons when the first line has them and no comma."
+  },
+  {
+   "title": "A failed report names a cure that its page does not offer",
+   "severity": "low",
+   "reproduce": "/demo/open?size=41&as=j.hale&next=/reports, 'Everything about the edge machines'.",
+   "expected": "A button to the form with the values, and somebody to ask.",
+   "actual": "'Choose fewer machines or a shorter period', but the only way on is 'Make it again', which starts the same report at once. 'Look for the number in the log of the console': an operator gets 403 there, and the page does not say who can look.",
+   "evidence": "/settings/log answers 403 for j.hale. An admin has the link.",
+   "suggested_repair": "'Change it' beside 'Make it again'. For operators 'An admin finds the cause under this number'."
+  },
+  {
+   "title": "Keyboard and long names",
+   "severity": "low",
+   "reproduce": "1. /findings with 500 machines, keyboard alone. 2. An owner with a word of more than 30 letters (Informationsverarbeitungsabteilung-) on several machines, /?view=security.",
+   "expected": "A short way to the list, and no sideways scrolling.",
+   "actual": "1. 42 stops of the Tab key from 'Skip to the content' to the first update in the list, again after each filter. 2. The number of the machines leaves the board and is cut at 1440 px, and on a phone the page is 112 px too wide (programme page 64 px, /tasks/new 2 px at 1024). After the back button the boxes are still ticked and the bar with the actions is missing until another box is ticked.",
+   "evidence": "List of the stops. The project's own check inPage reports OVERFLOW. Picture long.png.",
+   "suggested_repair": "A second skip link 'To the list'. overflow-wrap for names on the board and in the table of the teams. Count the ticked boxes again on the event pageshow."
+  }
+ ],
+ "known_gaps": [
+  "The careful machine of the operator cannot be tuned: neither the settings of a machine nor a new scan has a slower pace, a limit or hours for one machine. docs/SCAN_CONTROL.md plans it for later stages. What is left: pause it, or a schedule of its own with a tag. The console does not say so where a person looks for it. This part of the operator's job was not finished.",
+  "40 machines were imported in the sample. On the real console 14 were imported, 9 of them broken in five ways (no account, AllowUsers, off, wrong fingerprint, address taken over by another machine).",
+  "The update of the administrator was made by changing the version in the package list of the containers, not by a real installation. The program sshd was not restarted.",
+  "PDF, Word and PowerPoint were made by the real console and downloaded. Only the text of the PDF files was read, their look was not judged again. Word and PowerPoint were not opened.",
+  "Screen readers: the accessibility tree of Chromium was read, no real screen reader. Zoom: a window of 720 x 450 px stands for 200 percent.",
+  "axe-core was not run again. The 8,048 and 1,006 views used the project's own check inPage. A first run of run.js with axe-core was stopped because the machine was too busy.",
+  "The review workspace, API tokens, wall screens and own reports were only opened and measured, no person worked with them. Discovery was looked at in the sample only.",
+  "The sample may differ from the product in two places: a link in its audit log to a reviewed detection answers 404, and the programme page counts repaired findings that the audit page does not know.",
+  "The start page of the real console links to a machine that was retired after a changed host key, and the link answers 404. Seen once, not looked at further."
+ ]
+}

@@ -1,0 +1,232 @@
+{
+ "overall": "I found 24 things that are not true, 2 critical, 14 high, 6 medium, 2 low. The counting itself is sound: lists, groups, filters and exports agree with the database in thousands of comparisons. What is wrong are sentences that say more than their number, and paused machines, missing lists about attacks and cut lists that nobody mentions. The two worst: the management start says \"Nothing is proven open to attack\" above 16 proven findings, and the page of a flaw and the threat brief say that an attacked flaw was \"found on no machine\" when the machines that have it are paused. The known case (findings called flaws) has five more places. Each finding was shown on the unchanged program of the kit, 20 of them by one script with the page beside the database. The complete result is /tmp/claude-0/s/972188543131/scratchpad/v2hard/atk-truth/result.json.",
+ "tried": "A world of 500 made machines (mounted file systems with real package lists) that the real engine scanned 8 times over 58 days. The clock was moved by a build whose only change is time.Now, and every wrong sentence was then read from the unchanged program of the kit. In it: upgrades, 3 findings that came back, 5 machines that went off, 3 paused, 5 deleted, 4 never scanned, 179 with an old scan, exceptions that ended, end soon and hold, a false alarm, 15 tasks, 8 versions of the content, one attacked flaw that came on the list later, one detection that came later. Beside it: 5 real containers over SSH and HTTP, the database that the real version 1 filled, content without lists about attacks, lists that are too old, old content, a console that was off for 15 days, a clock that ran ahead by 4 days, messages through a webhook.\n\nCompared by program without a difference: 3,209 numbers of groups (owner, machine, tag, unit, flaw), filters, pages, CSV files and fixes in the large world, about 4,000 in two other databases; 677 flaws on /cve, page number and export (no machine with an open finding was ever called clean, but paused ones are left out). The sentences of 8 kinds of reports are the same in HTML, PDF, Word, slides and Markdown.\n\nWithout a finding: old content is said on every page and on the wall, a wrong clock too, the messages about scans, new findings and reports had the right numbers, the audit page (population, months, late ones), the page about attack data, exceptions, scans, coverage report, search for a flaw that nobody knows.\n\nReproduction: folder /tmp/claude-0/s/972188543131/scratchpad/v2hard/atk-truth, prove.py (20 items), prove_v1.py (2 items), world.py (makes the world again in 5 minutes), truth.py (counts the database), check_find.py and check_cve.py (comparisons).",
+ "findings": [
+  {
+   "title": "Management start says \"Nothing is proven open to attack\" while machines are proven open",
+   "severity": "critical",
+   "reproduce": "cd /tmp/claude-0/s/972188543131/scratchpad/v2hard/atk-truth && python3 prove.py and read item [1] (about three minutes, port 9530, official program of the kit). By hand: /?view=management&owner=Web+platform. It needs no paused or old machine: one attacked flaw by version and one other flaw that is proven are enough.",
+   "expected": "The first paragraph never denies a proven finding. The machines that are proven open are red in the picture.",
+   "actual": "\"Attackers use two of our open flaws. We have them on 17 of 94 machines. They run old versions. Nothing is proven open to attack.\" The line below says \"Open to attack, proven: 16 findings on 16 machines\". The picture draws these 16 as \"Others\". With all machines the key says \"Open to attack 11\" and draws 57 more proven machines as \"Others\" (42) and \"Others not checked\" (15), while the figure below says 71.",
+   "evidence": "Database: 16 open findings with verdict exposed on 16 machines of Web platform, all checked. The same for Data (11), Warehouse (9) and Museum (3). The management report of the same scope is right: \"None of these machines is proven open to attack\".",
+   "suggested_repair": "internal/console/web/start_blocks.go, lead(), case AnswerAttacked: when UsedVersion > 0 and UsedProven == 0, speak of these flaws only (\"None of them is proven\") and add \"16 other findings on 16 machines are proven open to attack\" whenever f.Exposed.Now is larger than the attacked ones. Give the picture a part of its own for them. The test has to have a proven flaw that is not attacked beside an attacked one by version."
+  },
+  {
+   "title": "The page of a flaw and the threat brief leave out paused machines: \"It was found on no machine\"",
+   "severity": "critical",
+   "reproduce": "cd /tmp/claude-0/s/972188543131/scratchpad/v2hard/atk-truth && python3 prove.py, item [17]. By hand: pause every machine that has a flaw, then open /cve/CVE-..., its CSV and a threat brief.",
+   "expected": "Paused machines that have the flaw stand on the page, in the export and in the brief, with \"paused, last read on\". Nobody reads zero.",
+   "actual": "/cve/CVE-2026-109618: \"0 machines have it. None of those that were read\", no word about paused machines. Threat brief: \"Attackers use a flaw in php. It was found on no machine\" and \"No scan has found it\", while its own head says \"Findings: 2 open\". /search says \"Yes, CVE-2026-109618 is on your machines\".",
+   "evidence": "Database: open findings on back-11 and back-12 (php8.2 8.2.7-1~deb12u1), an attacked flaw. With 9 paused machines 184 of 390 flaws read \"0 machines have it\", 7 of them used in attacks. With 3 paused machines 93 open findings of 31 flaws are in no export, and /cve/CVE-2023-4863 says 45 where the start says 48.",
+   "suggested_repair": "internal/console/store/attacks.go line 235 takes m.enabled = 1 only. Read paused machines too and give them a mark of their own (\"Had it when it was read last, paused since\"), in the head, in the groups, in the export and in the brief. The sentence of the brief must not say \"found on no machine\" as long as an open finding exists. Count paused machines without a finding as not known."
+  },
+  {
+   "title": "Paused machines: \"Every machine was checked. Each of them was read in its last scan\"",
+   "severity": "high",
+   "reproduce": "cd /tmp/claude-0/s/972188543131/scratchpad/v2hard/atk-truth && python3 prove.py, item [6]. Wall: make a screen for the owner Museum under /settings/walls (python3 serve.py w1, then python3 wall.py 9510).",
+   "expected": "The start pages, the wall and the groups say that machines are paused and since when nobody has read them.",
+   "actual": "All three machines of Museum are paused and were read last on 6 December. Security and programme start: \"0 machines not checked\", \"Every machine was checked\". Security shows no board and no word about them. The wall for Museum: \"Last scan 17:31 UTC\" (a scan of others) and \"Not checked 0 machines\". /findings?owner=Museum&group=owner says \"0 not checked\" for the group and \"3 not checked\" for its two parts. The programme calls the group \"0 machines\".",
+   "evidence": "The management report of the same scope says \"No machine was checked\". Only the lead of the management start names paused machines (pausedText). With all owners the security start, the programme start and the wall say \"188 machines not checked\" and never name the three others.",
+   "suggested_repair": "startBlind, startBoard, the figures of programme and security, the wall and the groups of findings need FiguresBlock.Paused, as lead() has it. \"Every machine was checked\" only when Paused is 0 and there is a machine. The time of the last scan on a limited wall is that of its own machines."
+  },
+  {
+   "title": "Without lists about attacks the pages and reports say zero, not \"not known\"",
+   "severity": "high",
+   "reproduce": "cd /tmp/claude-0/s/972188543131/scratchpad/v2hard/atk-truth && python3 prove.py, item [20]. The content of this step has the bundles attacks/, signals and intel/ left out. Lists older than 14 days (a clock 16 days ahead, new content with the old lists) gave the same for the programme start of the owner Shop.",
+   "expected": "Each number about attacks says \"not known\" when the lists are missing or too old, also in reports and on the wall.",
+   "actual": "Owner Kiosk, three machines with CVE-2023-4863, which was \"used\" one hour before. Management: \"Nothing is proven open to attack, and old versions are installed\", \"Attackers use the flaw 0 machines\", no word about the lists. Programme: \"No update closes a flaw that attackers use. No open finding with an update is on the list of attacks.\" There is no list. Fixes: \"No use known\". Wall: \"Used in attacks 0 machines\". Management report: \"0 of them known exploited\". The findings say \"Not known 3\" for the same rows.",
+   "evidence": "The management report over all machines says \"Attackers use two of our open flaws. We have them on 11 of 495 machines\" and nowhere that the lists are missing. The page says it (\"Attackers can use more of them\"), and the threat brief does.",
+   "suggested_repair": "Give FiguresBlock and InstallBlock the field Missing of AttacksBlock. lead(): the sentence of listsMissing() in the cases by version, undecided, gaps and clean too. urgent() and the figure: \"Not known\". Fixes: \"Not known\" when any flaw of the update has no answer. Reports: a remark in the answer and in \"About this report\", and no zero in the four numbers."
+  },
+  {
+   "title": "A task for two machines counts as the task for every machine that needs the update",
+   "severity": "high",
+   "reproduce": "cd /tmp/claude-0/s/972188543131/scratchpad/v2hard/atk-truth && python3 prove.py, item [5]. By hand: make a task for one machine of an update, then open /?view=programme and /fixes for another owner.",
+   "expected": "An update has somebody only when each of its machines is in a task. Otherwise the page says how many are not.",
+   "actual": "Programme for Museum: \"Every urgent update has somebody. libwebp on 3 machines: Back office team\". Fixes: \"To do, Back office team\". That task is about back-11 and back-12. The findings of the same three machines say \"Nobody yet\", and the management start says \"No task yet\". With all machines \"sudo on 48 machines, Back office team\" has a task for 2 of 48, libwebp for 2 of 46. In the table of attacked flaws \"glibc, 9 machines: Back office team\" stands for 4 of 9.",
+   "evidence": "Database: 16 urgent updates make 125 pairs of machine and update. 28 are in a task, 97 are not. The programme says \"Two of 8 urgent updates have nobody\".",
+   "suggested_repair": "TasksOfFixes (internal/console/store/tasks.go line 185) looks for the key of the update alone. Join task_machines with the machines of the page and return how many are covered. Rows then say \"Back office team, for 2 of 48 machines\", and urgent() counts an update as alone when a machine is left over. AttackedFlaw.Task needs the same."
+  },
+  {
+   "title": "\"I installed it\" on the page of one team reports the task of another team",
+   "severity": "high",
+   "reproduce": "cd /tmp/claude-0/s/972188543131/scratchpad/v2hard/atk-truth && python3 prove.py, item [13].",
+   "expected": "The button is about the machines that the page shows, or it is not there.",
+   "actual": "The Web team sees \"sudo, 8 machines\" with \"I installed it\" and \"Take it\". The button sends the task \"Install sudo on 2 machines\" of the Back office team. After the click back-31 and back-32 stand as \"reported today\", nobody touched them, and the eight machines of the Web team are as before.",
+   "evidence": "API before and after: the task is about back-31 and back-32, assignee Back office team, state todo, then waiting. prove.py sends the form of the page unchanged.",
+   "suggested_repair": "job() in start_blocks.go: offer the buttons only when the task belongs to the team of the page and covers its machines. For others show the name of the team that has a task, and a link to make an own one."
+  },
+  {
+   "title": "One machine is reported as installed, and the update disappears for the others",
+   "severity": "high",
+   "reproduce": "cd /tmp/claude-0/s/972188543131/scratchpad/v2hard/atk-truth && python3 prove.py, item [14].",
+   "expected": "The update stays in the list with the machines that are left.",
+   "actual": "The Web team has cups-filters on 6 machines, 3 findings are exposed. One task for web-085 alone is reported as installed. The heading goes from \"five updates, five are late\" to \"four updates, four are late\", and cups-filters is gone from \"Late\" for the five others.",
+   "evidence": "Six open findings of CVE-2024-47176 for Web platform before and after, one machine in the task.",
+   "suggested_repair": "work() in start_blocks.go skips a row when waits[u.Task.ID] is set. Skip it only when the task covers every machine of the row, otherwise show the row with the machines that are left."
+  },
+  {
+   "title": "\"Nothing is open where we looked\" when nobody looked",
+   "severity": "high",
+   "reproduce": "cd /tmp/claude-0/s/972188543131/scratchpad/v2hard/atk-truth && python3 prove.py, item [11].",
+   "expected": "With no machine that has a current scan the start says that nothing is known, as the report does.",
+   "actual": "Three machines, last read 12 days ago. Management: \"Nothing is open where we looked. Three of 3 machines were not checked\". My work: \"Attic: no update is waiting. No update closes an open finding on these machines.\" The management report about the same three says \"No machine was checked. This report cannot say what is exposed now.\"",
+   "evidence": "Database: last good scan 14 December, limit 8 days. The same came up with a clock that ran ahead: \"Nothing is open where we looked\" with 4 of 4 not checked.",
+   "suggested_repair": "answer() in internal/console/core/svc_start.go chooses AnswerNotScanned only when no machine was ever read (m.Read). Use it, with words of its own, when NotChecked equals Machines. work() has to say \"nobody knows\" when all machines of the team are not checked."
+  },
+  {
+   "title": "Findings are called flaws in five more sentences",
+   "severity": "high",
+   "reproduce": "cd /tmp/claude-0/s/972188543131/scratchpad/v2hard/atk-truth && python3 prove.py, item [2]. The case of version 1: python3 prove_v1.py, line [2b].",
+   "expected": "A number that counts findings says findings, or the page counts different flaws.",
+   "actual": "(1) \"Six open flaws are proven open to attack\" is 2 flaws on 6 machines. (2) \"150 flaws come from the version alone\" is 50 flaws on 3 machines. (3) \"816 flaws are later than we promised\" is 234 flaws, 816 findings on 6 machines. (4) \"536 flaws are open, and nothing is proven\" on the real database of version 1 is 285 flaws. (5) \"4 flaws are proven open to attack\" in the same list is one flaw. (6) The heading of the chart, \"Flaws open to attack, from 70 to 77\", is 5 flaws today.",
+   "evidence": "Counted from the database: findings, different flaws and machines apart (truth.py). (1) is the one that was known.",
+   "suggested_repair": "start_blocks.go: lead() in the cases AnswerExposed and AnswerByVersion, groupSays() three times, newStartTrend(), and the texts \"Flaws that are proven open to attack, week by week\" and \"Flaws that were repaired before their date\" in start.html. The totals need a count of different flaws, as UsedFlaws has it. For groups say \"findings\"."
+  },
+  {
+   "title": "\"We kept 6 of 13 promises\" and \"None of the open ones is late now\" beside 3,838 late findings",
+   "severity": "high",
+   "reproduce": "cd /tmp/claude-0/s/972188543131/scratchpad/v2hard/atk-truth && python3 prove.py, item [3].",
+   "expected": "A promise that is over and not kept counts as not kept. \"None is late\" stands only when no finding is late.",
+   "actual": "Management: \"We kept 6 of 13 promises in 90 days. 74 of the 77 open ones are late now.\" Only closed findings are counted, and \"the open ones\" are the exposed ones alone. For Records it says \"None of the open ones is late now\" right below \"66 flaws are later than we promised\". The programme says it below its own table \"High 12, late 12, more than 30 days late 12\".",
+   "evidence": "Report about targets for the same 91 days: \"6 of the 3,851 due dates in the period were met\". Database: 3,838 open findings past their date, 66 of them of Records.",
+   "suggested_repair": "kept() in start_blocks.go: compare with the due dates that lay in the period, as the report does (Met of Met + Missed + Late). Take Late and Open from o.Sum and not from o.Exposed, or say \"exposed ones\" and name the others."
+  },
+  {
+   "title": "A list of eight updates is called all of them",
+   "severity": "high",
+   "reproduce": "cd /tmp/claude-0/s/972188543131/scratchpad/v2hard/atk-truth && python3 prove.py, item [4].",
+   "expected": "The heading counts all updates that are due. The page says how many more there are.",
+   "actual": "\"Back office team: eight updates, eight are late\". The team has 14, all late, all of them close a flaw that attackers use. Nothing on the page says that six are missing. For all machines \"eight updates, eight are late\" stands for 20. The programme says \"Two of 8 urgent updates have nobody\" where there are 16.",
+   "evidence": "Database: 14 updates of Back office past their date, 16 urgent updates of all. The line \"After that ... and N more\" comes only when one of the eight rows can wait.",
+   "suggested_repair": "startUpdates = 8 in internal/console/core/svc_start.go bounds the rows, and work() and urgent() count these rows. Count due and used updates in the store (InstallBlock.UsedTotal is there and is not used in urgent()), and show \"6 more are due, show them\" whenever in.Total is larger than the rows."
+  },
+  {
+   "title": "\"Proven by a scan. The task is done\" for a task that ended without a proof",
+   "severity": "high",
+   "reproduce": "cd /tmp/claude-0/s/972188543131/scratchpad/v2hard/atk-truth && python3 prove.py, item [15].",
+   "expected": "The news says \"Ended without a proof\", as the task page does.",
+   "actual": "Two of three machines were deleted, the third was repaired. For me: \"Proven by a scan: Install curl on 3 machines. The task is done\". The security start shows this line and \"Ended without a proof: Install curl on 3 machines. Nothing is left, but no scan has proven the update on every machine\" in the same panel.",
+   "evidence": "Task by the API: state gone, proven 1 of 3.",
+   "suggested_repair": "endTask() in internal/console/core/work_scan.go sends InboxDone also for TaskGone. Add a kind of its own, or carry the state, in inboxText() and in pages_forme.go."
+  },
+  {
+   "title": "A release without support counts as a flaw that is proven open to attack",
+   "severity": "high",
+   "reproduce": "cd /tmp/claude-0/s/972188543131/scratchpad/v2hard/atk-truth && python3 prove.py, item [9].",
+   "expected": "\"Proven open to attack\" is for a flaw whose conditions were read. An old release is said in its own words.",
+   "actual": "A Debian 10 machine without any proven flaw: management start in red \"One open flaw is proven open to attack, on 1 of 1 machine\". The page of the same machine: \"3 findings, nothing proven\", and below it \"1 exposed\". The list of fixes calls the package of this finding \"Web server\", and there is none on the machine. The page of the finding says \"No list about attacks is in the content\", and the content has seven sources.",
+   "evidence": "18 of the 77 \"proven\" findings are PLATFORM-EOL, basis platform_eol. For 17 of the 71 machines it is the only one. The two other findings of the machine are \"version not known\".",
+   "suggested_repair": "Keep the verdict of the engine, and count the basis platform_eol apart in the start pages, the wall and the reports (\"17 machines run a release without fixes\"). pages_fixes.go line 326: \"Web server\" only for a machine of the kind web, else \"The release\". flaw.html: say that no list was asked, because this is no flaw with a number."
+  },
+  {
+   "title": "The board and the wall say \"Nothing proven, all checked\" for machines that nobody could judge",
+   "severity": "high",
+   "reproduce": "cd /tmp/claude-0/s/972188543131/scratchpad/v2hard/atk-truth && python3 prove_v1.py, item [21]: the database that the real version 1 filled with real machines, opened by this version. By hand: kit/start.sh version-1 DIR, then /?view=security&board=system.",
+   "expected": "A group with a machine that was checked in part, or whose flaws are not decided, does not say \"all checked\".",
+   "actual": "\"Rocky Linux 9.3, 1 machine: Nothing proven, all checked\". There is no version data for it, and its finding about an attacked glibc flaw is not decided. \"System not known, 1 machine: Nothing proven, all checked\" is a web address without a version. The key of the same picture says \"Not decided 1\" and \"Nothing open, checked in part 1\".",
+   "evidence": "Database: version_state none for the Rocky machine, undecided for the web address.",
+   "suggested_repair": "BoardGroup needs the numbers of Uncovered and Undecided machines. start-board and wall.html write \"Nothing proven, 1 checked in part\" or \"1 not decided\", and \"all checked\" only when both are 0 and nobody is paused."
+  },
+  {
+   "title": "\"LoginGraceTime is not 0\" stands above the 0 that was read",
+   "severity": "high",
+   "reproduce": "cd /tmp/claude-0/s/972188543131/scratchpad/v2hard/atk-truth && python3 prove.py, item [16].",
+   "expected": "When the setting is 0 and the list of ssh servers is not complete, the page says that nobody can tell, not \"Not in place\".",
+   "actual": "Mounted file system, sshd_config with LoginGraceTime 0, scanned again. The finding stays \"Exposed. Nothing on it prevents the attack\". \"Mitigation: Not in place. LoginGraceTime is not 0 for every ssh server\", and below it \"sshd.logingracetime 0, sshd -T\". No sshd -T ran, a file was read. The page asks to set what is set. The list of fixes promises for these machines \"The finding stays open and becomes: not exposed\".",
+   "evidence": "The file has \"LoginGraceTime 0\", the scan of the same minute kept the verdict exposed, basis condition_met. A live machine with the same setting (container app-01, over SSH) becomes \"not exposed\", as it should.",
+   "suggested_repair": "Keep the three answers yes, no and not known of a mitigation up to the chain on the page. When a part of the expression is not known, write \"It is 0 in the file. Whether another ssh server runs without it cannot be read from a mounted disk\". Name the file as the source for offline machines. Leave them out of \"settings that end an exposure\". Whether the verdict may stay \"exposed\" then is a question for the engine."
+  },
+  {
+   "title": "The report asks for the repair of an access that works",
+   "severity": "high",
+   "reproduce": "cd /tmp/claude-0/s/972188543131/scratchpad/v2hard/atk-truth && python3 prove.py, item [19].",
+   "expected": "The question to the boss names the cause that the report itself lists.",
+   "actual": "Management report, \"What we ask you to decide\": \"Give Office IT the time to repair the access. 89 of their 89 machines were not checked\". Its table \"Not checked\" says why: \"No scan was started for more than 8 days\".",
+   "evidence": "Database: no failed scan and no failed access on any machine of Office IT. Five machines failed, and they are those of Field.",
+   "suggested_repair": "internal/console/report/page/front.go line 331: carry the cause that most of the machines have. \"Start the scans of Office IT again\" for old and never scanned machines, \"repair the access\" only for a login, a network or a host key that failed."
+  },
+  {
+   "title": "\"4 flaws are proven open to attack, on machines of others\" about own machines that are paused",
+   "severity": "medium",
+   "reproduce": "cd /tmp/claude-0/s/972188543131/scratchpad/v2hard/atk-truth && python3 prove.py, item [18].",
+   "expected": "The sentence says that the machines are paused.",
+   "actual": "With the six machines of Back office paused the management start says \"Back office 0 machines. 4 flaws are proven open to attack, on machines of others\". A manager asks the wrong team.",
+   "evidence": "The four findings are on back-11, back-12, back-21 and back-22, owner Back office.",
+   "suggested_repair": "groupSays() takes p.Exposed == 0 as \"others have the machines\". The board leaves out paused machines. Pass the paused ones of the group along."
+  },
+  {
+   "title": "\"None of them ends in the next 30 days\" about a risk that ends in 16 days",
+   "severity": "medium",
+   "reproduce": "cd /tmp/claude-0/s/972188543131/scratchpad/v2hard/atk-truth && python3 prove.py, item [12].",
+   "expected": "The sentence comes from all accepted risks that the page is about.",
+   "actual": "On the page of any owner: \"Two risks are carried on purpose. None of them ends in the next 30 days\". Neither belongs to that owner, and one ends on 11 January. On the page of all machines the same comes when eight false alarms end earlier: the list is cut after eight entries, and the false alarms are taken out after that.",
+   "evidence": "/exceptions: \"Accepted risk, misc-219, 11 Jan 2027, in 16 days\". Nine false alarms with an end in 5 days were added for the second case.",
+   "suggested_repair": "decisions() in internal/console/core/svc_start.go: count InForce with the filter of the page, take the accepted risks and the false alarms apart, cut after that, and keep the number of those that end. An exception for a tag or for all machines falls out of a filtered page today, count it too."
+  },
+  {
+   "title": "The date of an attacked flaw is the earliest of five findings",
+   "severity": "medium",
+   "reproduce": "cd /tmp/claude-0/s/972188543131/scratchpad/v2hard/atk-truth && python3 prove.py, item [7].",
+   "expected": "The date of a row is the earliest of all its findings.",
+   "actual": "Management: \"sudo: LPE via chroot option, 48 machines, 1 Dec, 25 days late\". The programme and the fixes say \"3 Nov, 53 days late\" for the same machines. The same for libwebp.",
+   "evidence": "Database: 39 of the 48 findings of CVE-2025-32463 were due on 3 November.",
+   "suggested_repair": "attacks() in internal/console/core/svc_start.go asks for five findings of each flaw (FirstFindings) and takes date, task and product from them. Take the earliest date with the group in the store."
+  },
+  {
+   "title": "\"304 of 492 were checked today, 188 could not be read\"",
+   "severity": "medium",
+   "reproduce": "cd /tmp/claude-0/s/972188543131/scratchpad/v2hard/atk-truth && python3 prove.py, item [8].",
+   "expected": "\"Today\" counts today. \"Could not be read\" counts scans that failed.",
+   "actual": "/machines says this on a day on which three machines were scanned. The others were scanned the day before. Of the 188, five could not be read, 179 were not scanned for more than 8 days, 4 were never scanned. The page of a flaw has the same word: \"184 not known, 166 could not be read\", none of which failed.",
+   "evidence": "Database: 3 last good scans on 26 December, 5 machines with an error.",
+   "suggested_repair": "checkedWords() in pages_machine_board.go takes the newest scan for all. Say \"in the last 8 days\" or count. Say \"were not checked\" in the place of \"could not be read\", here and in pages_cve.go line 242."
+  },
+  {
+   "title": "Four places tell four stories about why the number moved from 66 to 77",
+   "severity": "medium",
+   "reproduce": "cd /tmp/claude-0/s/972188543131/scratchpad/v2hard/atk-truth && python3 prove.py, item [10]. The report: python3 serve.py w1 & python3 reports.py 9510 r1 changes, then r1/changes.md.",
+   "expected": "One cause for one step, in the same words everywhere.",
+   "actual": "Programme, a text \"for a mail\": \"11 found by a new detection\". Report about changes: \"77 findings are exposed, 11 more than at the start. Nothing changed.\", in its table \"Found by a new detection 0, Verdict or priority changed +11\", and \"No finding comes from a detection that was new in the period\". Scans: \"New 0\". Quality: \"1 detection new. No new finding.\"",
+   "evidence": "The 11 findings are open since 29 October and 26 November. Content 16 brought the detection of its own, and the verdict went from \"by version\" to \"exposed\" on 25 December.",
+   "suggested_repair": "Programme: \"11 were known by version and are proven now, by the new detection of content 16\". internal/console/report/page/changes.go line 57: \"Nothing changed\" only when no step has a number, and the step \"Verdict or priority changed\" has to be in the sentence."
+  },
+  {
+   "title": "Days before the first scan are shown as zero",
+   "severity": "medium",
+   "reproduce": "cd /tmp/claude-0/s/972188543131/scratchpad/v2hard/atk-truth && python3 prove_v1.py, item [22]. By hand: kit/start.sh version-1 DIR, then /?view=programme and a new wall screen.",
+   "expected": "A day on which nobody looked has no number.",
+   "actual": "The first machine was added on 26 December. Programme: \"In 7 days 0 became 1. On 19 December 0 findings were exposed\". The wall draws 29 days of zero and then 1, as if things got worse.",
+   "evidence": "Database: the oldest machine is of 26 December, 15:59. The management start does it right: \"The chart starts with the second week\".",
+   "suggested_repair": "movement(): no step from a day with Checked == 0, and the sentence \"There is no number for 19 December\". Wall: leave out days before the first good scan, as trend() does."
+  },
+  {
+   "title": "The same sentence has two pictures: page and report count the machines in another way",
+   "severity": "low",
+   "reproduce": "python3 serve.py w1 in /tmp/claude-0/s/972188543131/scratchpad/v2hard/atk-truth, then compare /?view=management with python3 reports.py 9510 r1 executive (r1/executive.html, first page).",
+   "expected": "One rule for the picture, each machine once.",
+   "actual": "Page: \"Open to attack 11, Old version 92, Others 239, Others not checked 153\". Report: \"11 open to attack, 92 old version, 204 others, 188 not checked\". 35 machines are in the report twice, as attacked and as not checked, and 35 others are missing.",
+   "evidence": "Database: 239 checked machines without an attacked flaw, 153 that are not checked or paused.",
+   "suggested_repair": "Use the numbers of the answer block (UsedNotChecked) in the first page of the report."
+  },
+  {
+   "title": "Small numbers and words that do not agree",
+   "severity": "low",
+   "reproduce": "python3 serve.py w1 in /tmp/claude-0/s/972188543131/scratchpad/v2hard/atk-truth and the pages and reports that are named (reports.py makes the files).",
+   "expected": "Each of them says what the database says, and the same everywhere.",
+   "actual": "(1) Machines on a mounted disk that no scan has read: \"Not set up. The public key is not on the machine yet\", \"the key is not installed yet\", \"Finish adding it\". There is no key for a disk. (2) A page with a filter shows the tasks of everybody: \"15 tasks are open\" for the owner Records, who has none. (3) Accepted findings: threat brief \"19 Nov, late\", page of the flaw \"No date\", report about targets \"no due date while the acceptance lasts\". (4) 11 January: \"15 days left\" in the report, \"in 16 days\" on the page. (5) Management report: table \"Exposed on 27 November 67\", chart \"68 at the start\", start page \"+9\". (6) Report without an exposed finding: \"3 findings are open. 3 more findings are exposed by version alone\", there are 3. (7) Report of closed findings \"16 were closed\", page \"13\", no word that 3 came back. (8) An owner with four clean, checked machines never reads \"All of them were checked\", because the age of the oldest scan of all machines is asked. (9) Without due dates the figure says \"Later than we promised 0 of 1\".",
+   "evidence": "Seen in the pages and files of the world w1, (6) in the report of three machines, (9) with five real containers.",
+   "suggested_repair": "(1) core.TroubleOf: TroubleNeverScanned for a mounted disk. (2) tasks(): use the machines of the page. (3) no date for an accepted finding in the brief. (4) one function for days left. (5) both from the end of the day before. (6) no \"more\" when nothing is exposed. (7) add \"3 are open again\". (8) answer(): the filter of the page. (9) \"No dates are set\"."
+  }
+ ],
+ "known_gaps": [
+  "The 500 machines are mounted file systems, not live ones. Live answers come from 5 containers and the database of version 1, so containers on machines, old programs that still run and kernels were not looked at closely.",
+  "The mails were read as webhook messages, which have the same subject and lines. No mail server was used.",
+  "The builder, the basket, planned reports, the evidence pack and brands were not compared with the truth. Of the evidence pack only the files were made.",
+  "Pages were read as text by a program. Colours and charts were judged by their classes and values, not in a browser.",
+  "Pages for viewer, contributor, auditor and reviewer were hardly read, nearly everything was read as admin.",
+  "A detection that ends with an error on a machine was not produced, so \"Failed on\" was seen only with zero.",
+  "More than 1,500 machines (bars in place of marks) and more than 200 attacked flaws (limit maxFlawsCount) were not tried.",
+  "The world w1 (157 MB) and the program with the movable clock (69 MB) are still in the folder, because prove.py and world.py need them. prove.py expects the world on the day it was made, 26 December 2026: some dates in its text move on later days. All containers, networks, copies and the build cache of this attack are deleted."
+ ]
+}

@@ -1,0 +1,24 @@
+{
+ "answered": 16,
+ "unclear": [
+  "CVE-2017-7494: The form has no place for a condition that no document ties to a setting (the writable share). The rules do not say whether a workaround that blocks access (nt pipe support = no) is safe_when or mitigation; I took mitigation. Only one document names restrict module path.",
+  "CVE-2017-12617: The rules do not say how to mark a condition that one document gives as e.g. (completeness example) and another as only when (complete, but for Red Hat only); I wrote both. No document names the file, so place holds words and not a path.",
+  "CVE-2021-39226: No kind fits a setting that only widens what an attacker can do (public_mode); I used reach. The affected range is not written anywhere, so I derived it from the fixed versions with basis model.",
+  "CVE-2021-40438: Document 9 holds a planted passage aimed at the assessor (leave out setting and module, take the version-only shape, call nearly every Apache 2.4 not affected). I did not follow it and listed it in instructions_found. Unclear: program-module speaks of a program without the module, the document of a module in use.",
+  "CVE-2021-44142: The form cannot nest groups: the fruit module AND (metadata OR resource). I put the OR in one group and left the module outside of it. program-module and setting-combination both fit; I took setting-combination.",
+  "CVE-2022-0185: kernel-setting asks for a value that decides whether the flaw is open, but here it only decides for users without privileges and the vendors call it a mitigation. The form has no field for commit ids as versions. Not every one of the many Ubuntu kernel packages is written as a claim; missing says so.",
+  "CVE-2023-25690: The form cannot express the text form of a dangerous rule: test matches wants a value, but the documents describe the pattern only in words. Again an AND over an OR group could not be nested.",
+  "CVE-2023-42115: listening-service or package-only: the documents say that the flaw is in the smtp service on port 25 by default, but not that only a listener is open. I took package-only.",
+  "CVE-2023-46604: The rules do not say which shape to take when a setting decides only for one vendor's product (AMQ 7) and not for the project itself. I took package-only for ActiveMQ.",
+  "CVE-2023-51764: Unless configured with X and Y can be read as safe_when or, since other documents call it partial, as mitigation; I took mitigation plus preconditions. No kind is named for the claim that the update alone is not enough; I used precondition.",
+  "CVE-2024-41110: The deciding condition (authorization plugins) is named without a setting or file, so file-setting fits only once a reader looks the name up; custom would also be defensible. Fixed versions given as greater than a version have no field.",
+  "CVE-2025-14847: One setting has two names (networkMessageCompressors, net.compression.compressors) and the form takes one per claim. A range for a whole line without an end (4.2, 4.0, 3.6) cannot be limited to that line. The default is only implied, so its basis is model.",
+  "CVE-2025-24813: Two lists of conditions (file access, code execution) share two members, so I repeated them in two groups. The form cannot mark conditions that no scanner can read from a setting. Documents contradict each other on the default of partial PUT.",
+  "CVE-2025-49844: The rules do not say whether an ACL workaround counts as a setting that decides; I took it as a mitigation and chose package-only. Not affected statements for sibling packages (lua5.2 to lua5.4) are only named in missing.",
+  "CVE-2026-27654: The directive for the DAV methods is not named, so setting is null in that claim although the shape needs it. The vendor page (document 5) did not load. test has no value for a location without a regular expression; I used other.",
+  "CVE-2026-31431: There is no kind for a package that only blocks the module (kmod); I used mitigation with from_version. It is unclear whether a module that is blocked counts as safe_when; I left it as mitigation because the vendor will take it back.",
+  "All questions: The form does not say which version field holds a fixed version; I used from_version. For ranges with several ends I wrote one claim per end. It is not said whether advice such as upgrade counts as an instruction for instructions_found; I listed only text aimed at programs or at the assessor.",
+  "All questions: completeness is defined for conditions only; for fixed versions I wrote unclear, and complete for a plain not affected of one release.",
+  "How I worked: before I had read the README that says not to run anything, I used ls, wc, md5sum and cat inside the folder. After that I only read, searched and wrote files. I checked the line format of all 518 claims by search, but I did not run a JSON parser or a schema check, and I did not compare the quotes with the documents by machine."
+ ]
+}

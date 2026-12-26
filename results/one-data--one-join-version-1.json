@@ -1,0 +1,180 @@
+{
+ "summary": "Version 1 (engine 0.4.0, 34e2f59d, 173 commits) is merged into the branch \"platforms\" with a real merge commit (d5cb7f89), and 11 commits follow it. The count of attacked flaws is 1,058 before and the same 1,058 after the merge, with nothing lost and every one reported by the scanner. It is now 1,059: the new one is CVE-2021-20016 of SonicWall SMA 100, from the work on the 13 pairs. Of those 13 pairs, 11 are answered now and 2 stay unknown.\n\nGit saw 41 conflicted files. I found and repaired about 20 more conflicts that git could not see. The worst ones:\n- Two different formats of version rows had the same number 1.2.\n- The new readers of programs took a lost connection for \"nothing there\".\n- Rules of version 1 read a list that is empty on this branch.\n- Every page of a finding with a repair about a program, a device or Windows ended with an error. That was so before the merge, and no test had opened such a page.\n- One wrong \"not affected\" for Red Hat, which released version 1 has too.\n\nAll suites pass. Everything was tried on containers, invented machines, fake devices and recorded files. No real appliance, no real Windows and no really upgraded machine was asked.",
+ "head": "0bdea8b6d711359185cd4e96cde5960375a241c9",
+ "items": [
+  {
+   "title": "Real merge of v1-join (34e2f59d) into platforms (921b193b)",
+   "outcome": "done",
+   "detail": "Commit d5cb7f89 with both parents, 41 conflicted files resolved. 0001_initial.sql is that of v1-join. Nothing was pushed, and the tree is clean."
+  },
+  {
+   "title": "Two meanings of rows format 1.2",
+   "outcome": "done",
+   "detail": "Version 1 released 1.2 for fixes for subscribers. Files about Windows, devices, programs and libraries are 1.3 now, in the engine, the pipeline, the schema and the documents. An index with bundles for the console asks for engine 0.5.0, because released 0.4.0 cannot read it."
+  },
+  {
+   "title": "Kernels and kept packages against the packed version data",
+   "outcome": "done",
+   "detail": "Two rules of version 1 (programs that a release no longer has, and the second kernel of Debian 12) read a list that is always empty here and would have been silent. They read the packed list now. Kept packages and kernels of Debian 9 to 11 are answered by Extended LTS. On an invented Debian 12 with the kernel of Debian 11 that is 5,027 affected and 7,352 unknown, where version 1 alone says \"not checked\"."
+  },
+  {
+   "title": "\"Older minor release\" against the other families",
+   "outcome": "done",
+   "detail": "The rules for Red Hat minor releases hold for Red Hat only. SUSE keeps its own rule for service packs. A kernel of SUSE that still runs after an upgrade is judged by the rows of its own release. Before, it was judged by the new release and called \"not checked\" at the same time."
+  },
+  {
+   "title": "A wrong \"not affected\" of Red Hat, also in released version 1",
+   "outcome": "done",
+   "detail": "Red Hat says RHEL 8 never had CVE-2021-47293 and repaired it in the kernel of 8.6. A kernel of 8.1 was called not affected because of that. It is unknown now. The data has 157 such pairs of package, flaw and minor release, 6 of them about the kernel. Commit 22edf482, with a test."
+  },
+  {
+   "title": "Containers and programs on a machine that was cut off",
+   "outcome": "done",
+   "detail": "The new readers took a lost connection for \"nothing there\", so a flaw could have become \"not affected\". They return an error now and the scan fails (7786b038). A long status file of a container process is read a second time."
+  },
+  {
+   "title": "Limits of time and commands on a target",
+   "outcome": "done",
+   "detail": "Both rules are kept, for two different things: two questions in a row without any answer mean a lost machine, and three slow commands end the questions. An answer that can be long, such as the package list, has up to ten minutes on the target, so a slow line does not cut it off."
+  },
+  {
+   "title": "Two sentences for one thing",
+   "outcome": "done",
+   "detail": "The words of version 1 hold everywhere: \"version data\", \"no security fixes for everybody\", \"the data does not say\". A release and a device model without support each have one constant title, and the name stands in the first note."
+  },
+  {
+   "title": "The files that a page or a report names",
+   "outcome": "done",
+   "detail": "The content page would have named 105 files as a problem for ever, and \"fortios all\" as a system. It says one sentence for each source now (342cb5e2)."
+  },
+  {
+   "title": "The page of a finding about a program, a device or Windows",
+   "outcome": "done",
+   "detail": "It ended with an error, because it read the row of a package that such a finding does not have. This was so before the merge. Repaired with a test (9d05bb6a). Such a page no longer talks of a \"strange build\" or a \"release\". The page also says when a repair is only in the repository of Extended LTS (7bcdef87)."
+  },
+  {
+   "title": "Migrations of the console",
+   "outcome": "done",
+   "detail": "0002_devices.sql is 0010_devices.sql. The numbers 2 to 9 may be missing and are applied when they come later. An unknown number is refused. A test covers it."
+  },
+  {
+   "title": "The stop of everything and the search of addresses",
+   "outcome": "done",
+   "detail": "The new search obeys the stop now, and port 2222 is asked only when somebody names it."
+  },
+  {
+   "title": "Two pipeline tools",
+   "outcome": "done",
+   "detail": "The register of sources did not know the address of Ubuntu's records, so they were refused. The tool that lists programs that went stopped as soon as the content had rows of Debian 9 to 11 (3ee77f96)."
+  },
+  {
+   "title": "The 13 pairs, named one by one",
+   "outcome": "partly",
+   "detail": "11 are affected now (they were unknown): FortiOS 5.6.8 CVE-2020-12812; FortiOS 6.0.8 CVE-2019-5591; FortiOS 5.6.9 CVE-2019-5591; Ivanti Connect Secure 22.5R1 CVE-2024-21887; Ivanti Connect Secure 9.0R3.4 CVE-2021-22893; FTD 6.5.0.2 CVE-2020-3452; SMA 100 10.2.0.2-20sv CVE-2021-20016; SMA 100 10.2.0.3-24sv CVE-2021-20016; Ivanti EPMM 11.12.0.4 CVE-2025-4427; Ivanti EPMM 12.4.0.1 CVE-2025-4427; Tomcat 6.0.40 CVE-2016-8735.\n2 stay unknown. SMA 100 9.0.0.10-28sv CVE-2021-20038: the notice does not clearly speak of 9.x. Exchange 2013 15.0.1497.4 CVE-2020-0688: Microsoft's list has no build of February 2020, and the page of the update does not open.\nThe old bullet was wrong: FortiOS is three pairs about two flaws, and two of the SMA pairs are 10.2, not before it."
+  },
+  {
+   "title": "The other four sentences under \"what is left\" in docs/REVIEW.md",
+   "outcome": "done",
+   "detail": "\"Stands in no record\" is true and stays. \"54 flaws are typed by hand\" was right and is now 63 flaws in 74 lines; no person has compared them. \"One process reads all targets\" is true and stays. \"No real appliance and no real Windows machine\" is true and stays."
+  },
+  {
+   "title": "Linux images and recorded machines, before and after",
+   "outcome": "done",
+   "detail": "55 Linux images were started and scanned with both programs. Three verdicts differ, all from version 1: CVE-2024-6387 on two lab images where sshd starts from a unit with another name (\"not exposed\" became \"exposed\" and \"exposure unknown\"), and CVE-2024-2408 on one image with openssl of RHEL 8.6 (not affected became unknown). Beside that only words differ. Ten recorded Windows files: no verdict differs."
+  },
+  {
+   "title": "276 invented machines, asked before and after",
+   "outcome": "done",
+   "detail": "808,106 packages in random versions. I looked at samples of each kind of difference and wrote the reasons into docs/REVIEW.md. A second program in Python compared 1,945 kernels with the rows of their own release. Only kernels of SLES 12 SP5 on SLES 15 or 16 are answered wrongly. That was so before the merge and is written down as a limit."
+  },
+  {
+   "title": "Documents",
+   "outcome": "done",
+   "detail": "docs/REVIEW.md has a new section \"The join with version 1\" with each conflict, commit and test. LIMITS, SPEC, RUNBOOK, PLATFORMS and CHANGELOG are corrected. The changelog has a section for engine 0.5.0, marked as not released yet."
+  }
+ ],
+ "measured": "Attacked flaws (CISA list of 23 December 2026, 1,867 flaws, with --prove and --play): 1,058 before; 1,058 after the merge; 1,059 now. Ransomware 246, 246, 247. Added in 2026: 243 each time. Reported by the scanner on a machine or fake device that has them: 1,058, 1,058, 1,059. Lost: none. The only difference by name is CVE-2021-20016 (SonicWall SMA 100), from unknown to found.\n\nPairs of the first attacker (1,212): rightly affected 696 to 707; affected by the maker but unknown 13 to 2; wrongly affected 1 and 1; wrongly not affected 0 and 0. The merge alone changed none of the 1,216 answers.\n\nInvented machines (276, with 808,106 packages), number of pairs that changed: no answer to not affected 170,683; affected to no answer 25,704; affected to not affected 20,601; unknown to affected 4,865; not affected to affected 3,106; not affected to unknown 2,525; no answer to affected or unknown 2,995; unknown to not affected 1,520; any to no answer 523. Packages named as not checked: 6,786 more, 294 fewer.\n\nKernels checked by the second program: 1,945 kernels and 3,688,160 pairs that the rows call affected. The scanner calls 3,605,664 affected and 4 unknown, does not mention 82,384, and calls 108 (11 flaws) not affected. The last two groups are all kernels of SLES 12 SP5 on SLES 15 or 16.\n\nCost of a scan, middle of three runs on a busy machine. Small Debian container: 24 commands on this branch, 63 in version 1, 79 together; processor time 7.5 s before and 9.3 s after; memory 254 MB before and 238 MB after; elapsed time 10 s before and 19 s after. Recorded Windows Server with programs: 6.4 s and 6.8 s, 242 MB and 245 MB.\n\nContent: 179 rows files and 27 MB, before and after. Migrations: 0001 and 0010. Go tests took 11.5 minutes, the attacked run with proof 7 minutes, the Windows script tests 5 minutes.",
+ "tests": [
+  {
+   "command": "go vet ./...",
+   "passed": true,
+   "detail": "Clean, also at the final commit."
+  },
+  {
+   "command": "go test -p 2 -count=1 -timeout 60m ./...",
+   "passed": true,
+   "detail": "47 packages ok, none failed, 688 s, at 28c9d4e3. After that only one Python test file and documents changed. provaset/docs, internal/apicheck and internal/console/web ran again at the final commit and pass."
+  },
+  {
+   "command": "cd pipeline && python -m pytest -q",
+   "passed": true,
+   "detail": "Exit 0 at fd67a41a. The run before it failed, because the test site for the lists did not have the new page of Tomcat 6. Repaired in fd67a41a."
+  },
+  {
+   "command": "python3 scripts/tests/test_scripts.py",
+   "passed": true,
+   "detail": "30 tests."
+  },
+  {
+   "command": "python3 scripts/tests/test_console.py",
+   "passed": true,
+   "detail": "31 tests."
+  },
+  {
+   "command": "python3 scripts/tests/test_proxmox.py",
+   "passed": true,
+   "detail": "49 tests, with stand-ins for Proxmox."
+  },
+  {
+   "command": "python3 schema/check.py",
+   "passed": true,
+   "detail": "855 checks, 0 failures, at the final commit."
+  },
+  {
+   "command": "python3 .github/scripts/check_packaging.py",
+   "passed": true,
+   "detail": "2,842 checks, 0 failures, at the final commit. shellcheck is not installed here, so the shell scripts were not linted."
+  },
+  {
+   "command": "python3 .github/scripts/test_check_packaging.py",
+   "passed": true,
+   "detail": "5 tests, 1 skipped. It failed first on a left-over pytest cache folder; it leaves such folders out now (28c9d4e3)."
+  },
+  {
+   "command": "python3 -m pytest scripts/windows/tests",
+   "passed": true,
+   "detail": "3 passed, with PowerShell 7 in a Linux container and the static check for PowerShell 4.0 and 5.1. Not on a real Windows."
+  },
+  {
+   "command": "python3 scripts/windows/tests/same_reader.py",
+   "passed": true,
+   "detail": "Exit 0 and no change in the tree: both scripts hold the same reader."
+  },
+  {
+   "command": "python -m provaforge.attacked --prove --play",
+   "passed": true,
+   "detail": "1,059 found, 1,059 reported, none missing, none lost, with the final program."
+  }
+ ],
+ "for_others": [
+  "Released version 1 (v1-join) has the wrong \"not affected\" of commit 22edf482 too: \"never affected\" for all of RHEL 8 or 9, with a repair in a later minor release. Somebody should take that commit there.",
+  "console-pages and console-services: migrations 0002 to 0009 may be missing and are applied when they come. The list is givenOut in internal/console/store/migrate.go. A console database made from a development build of this branch before the merge has devices as number 2 and has to be made new.",
+  "console-services changed the same lines about the number of applied migrations (s.was, Brought()). They have to use the newest version and not the count, because there can be gaps now.",
+  "Rows files about Windows, devices, programs and libraries have format 1.3. Prepared files with 1.2 need only the header changed. Indexes 1.3 and 1.4 need engine 0.5.0.",
+  "Whoever has console code from this branch: the page of a finding about a program, a device or Windows needs 9d05bb6a, or it ends with an error.",
+  "The titles of findings about something without support are constant. Names and days stand in the first note, and the console reads them there.",
+  "Every address that a feed or a list reads has to stand in sources/register.yaml, or the download is refused. The lists read tomcat.apache.org/security-6.html now, so a test site needs that page.",
+  "device_typed.yaml has a new word \"record: fills\" and a key \"listed\": both add affected versions only and never call one good.",
+  "The final scanner, the fake devices and the signed test content are in /tmp/claude-0/s/972188543131/scratchpad/one-data/join/relf (content in cB beside it), for whoever tests next. My other working files are deleted."
+ ],
+ "known_gaps": [
+  "Two of the 13 pairs stay unknown: SMA 100 9.0.0.10-28sv with CVE-2021-20038, and Exchange 2013 15.0.1497.4 with CVE-2020-0688.",
+  "63 flaws in 74 lines are typed by hand from pages, records and the NVD. No person has compared them.",
+  "A kernel of SLES 12 on SLES 15 or 16 is judged by the rows of the host, and 11 flaws are wrongly called not affected there. An upgrade from 12 to 15 starts the new kernel, so I expect it only in a file that was recorded without the kernel that runs. It is in docs/LIMITS.md.",
+  "Where Red Hat says \"never affected\" and repaired a minor release, a build from a minor release after the repaired one is still believed to be fine.",
+  "For the 276 invented machines I looked up samples of each kind of difference and not every pair. Only the kernels were checked in full by a second program.",
+  "The image comparison ran before the last repair about Red Hat. The two Red Hat lab images and Rocky Linux were scanned again with the final program: the Red Hat answers did not change through it, and the output for Rocky Linux was not compared.",
+  "The time and memory of a big machine with many programs were not measured again. A small machine gets 79 commands instead of 24, because version 1 looks for containers and for servers in unusual places.",
+  "No real appliance, no real Windows machine and no really upgraded Linux machine was asked."
+ ]
+}

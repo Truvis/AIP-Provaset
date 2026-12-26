@@ -1,0 +1,1091 @@
+{
+ "made": "2026-12-26",
+ "kernel": "linux 6.12.122-1, Debian 13, amd64",
+ "total": 778,
+ "fixed_upstream_in_6.12.123_not_yet_in_Debian": 397,
+ "answers": {
+  "not here": 627,
+  "open here": 102,
+  "only if": 47,
+  "not known": 2
+ },
+ "settings": {
+  "columns": [
+   "setting",
+   "Debian 13",
+   "Ubuntu 24.04 (6.8.0-163)",
+   "RHEL 9 (AlmaLinux 5.14.0-741.38.1)",
+   "what hangs on it"
+  ],
+  "rows": [
+   [
+    "kernel.unprivileged_bpf_disabled",
+    "2",
+    "2",
+    "2",
+    "45 flaws, shut"
+   ],
+   [
+    "kernel.unprivileged_userns_clone",
+    "1",
+    "1",
+    "not there",
+    "43 flaws, open"
+   ],
+   [
+    "user.max_user_namespaces",
+    "above 0",
+    "above 0",
+    "above 0",
+    "43 flaws, open; 0 shuts it, but also containers without root"
+   ],
+   [
+    "kernel.apparmor_restrict_unprivileged_userns",
+    "not there",
+    "1",
+    "not there",
+    "43 flaws; not on Debian"
+   ],
+   [
+    "kernel.io_uring_disabled",
+    "0",
+    "0",
+    "2",
+    "2 flaws, open"
+   ],
+   [
+    "kernel.perf_event_paranoid",
+    "3",
+    "4",
+    "2",
+    "11 flaws, shut; open on RHEL 9"
+   ],
+   [
+    "dev.tty.ldisc_autoload",
+    "1",
+    "1",
+    "1",
+    "0 flaws of the 778 (the one left needs CAP_NET_ADMIN)"
+   ],
+   [
+    "net.mptcp.enabled",
+    "1",
+    "1",
+    "0",
+    "6 flaws, open"
+   ],
+   [
+    "vm.unprivileged_userfaultfd",
+    "0",
+    "0",
+    "0",
+    "1 flaw stays open, user mode only is allowed"
+   ],
+   [
+    "kernel.modules_disabled",
+    "0",
+    "0",
+    "0",
+    "14 flaws of parts that load by themselves (sctp, can, l2tp)"
+   ],
+   [
+    "blacklist sctp, l2tp_ip6 in modprobe.d",
+    "no",
+    "no",
+    "yes",
+    "6 flaws"
+   ],
+   [
+    "mode of /sys/kernel/tracing",
+    "0700 root",
+    "0700 root",
+    "0700 root",
+    "7 flaws, shut"
+   ],
+   [
+    "/sys/kernel/security/lockdown",
+    "none; integrity with Secure Boot",
+    "none; integrity with Secure Boot",
+    "none; integrity with Secure Boot",
+    "limits root only"
+   ],
+   [
+    "kernel.yama.ptrace_scope",
+    "0",
+    "1",
+    "1",
+    "no flaw of the 778"
+   ],
+   [
+    "net.core.bpf_jit_harden",
+    "0",
+    "0",
+    "1",
+    "no door by itself"
+   ]
+  ]
+ },
+ "entries": [
+  {
+   "cve": "other processors (arch/arm, arm64, s390, powerpc, riscv, parisc, loongarch, um), 25",
+   "package": "linux 6.12.122-1",
+   "needs": "The machine must have another processor type than x86-64.",
+   "kind": "other hardware or system",
+   "read": "uname -m (x86_64 here) against the first folder of every file in the kernel record (programFiles)",
+   "answer_here": "not here",
+   "sentence": "This code is for other processors and is not part of your kernel.",
+   "source": "https://git.kernel.org/pub/scm/linux/security/vulns.git : programFiles names only arch/<other> or drivers/s390",
+   "sure": "seen in the package",
+   "folders": "arch/s390 7, arch/arm64 6, arch/parisc 3, arch/loongarch 2, arch/arm 2, arch/riscv 2, 3 more folders",
+   "number": 25,
+   "doors": [
+    "arch"
+   ]
+  },
+  {
+   "cve": "drivers and parts left out of the Debian kernel (sched_ext, core scheduling, amt, smbdirect, x25, Arm graphics and others), 148",
+   "package": "linux 6.12.122-1",
+   "needs": "The kernel must have been built with an option that Debian leaves off.",
+   "kind": "part not built in",
+   "read": "/boot/config-$(uname -r): the option of each flaw is in sorted.json, for example \"# CONFIG_SCHED_CLASS_EXT is not set\", CONFIG_SCHED_CORE, CONFIG_AMT, CONFIG_X25, CONFIG_FBNIC, CONFIG_DRM_V3D. Ubuntu 24.04 and RHEL 9 differ: both have CONFIG_SCHED_CORE=y, Ubuntu has CONFIG_AMT=m and CONFIG_X25=m",
+   "answer_here": "not here",
+   "sentence": "The faulty part was left out when Debian built this kernel.",
+   "source": "https://deb.debian.org/debian-security/pool/updates/main/l/linux-signed-amd64/linux-image-6.12.122+deb13-amd64_6.12.122-1_amd64.deb : boot/config; checked against the function names in all 4,230 modules of the package",
+   "sure": "seen in the package",
+   "folders": "drivers/gpu/drm 24, drivers/net/ethernet 18, kernel/sched 11, drivers/gpio 7, drivers/usb/gadget 5, drivers/net 5, 56 more folders",
+   "number": 148,
+   "doors": [
+    "absent"
+   ]
+  },
+  {
+   "cve": "code of a later kernel version (fs/ntfs 7.1, io_uring kbuf, amdxdna, iwlwifi mld), 13",
+   "package": "linux 6.12.122-1",
+   "needs": "The kernel must be of a version in the range that the record of the kernel team names.",
+   "kind": "part not built in",
+   "read": "uname -r against containers.cna.affected of the record; 6.12.122 lies in an \"unaffected\" range and no 6.12.y version stands as affected",
+   "answer_here": "not here",
+   "sentence": "The kernel team says this version was never affected, although Debian still lists it.",
+   "source": "https://git.kernel.org/pub/scm/linux/security/vulns.git : for example CVE-2025-39822 affected 6.15, 6.12.122 below it; CVE-2025-71188 fixed in 6.12.67, Debian: \"Arm v7-M not a supported architecture\"",
+   "sure": "source says it",
+   "folders": "fs/ntfs 5, drivers/gpu/drm 2, io_uring 1, drivers/dma 1, drivers/accel/amdxdna 1, drivers/net/wireless 1, 2 more folders",
+   "number": 13,
+   "doors": [
+    "version"
+   ]
+  },
+  {
+   "cve": "code that the flaw needs is missing in 6.12.122 (iwlwifi/mld, intel-thc-hid, mt7925 testmode, kernfs, nsproxy), 6",
+   "package": "linux 6.12.122-1",
+   "needs": "The kernel source must hold the function that the record names.",
+   "kind": "part not built in",
+   "read": "uname -r; file list of the 6.12.122 source. Give this answer only after a person looked, the record itself says affected",
+   "answer_here": "not here",
+   "sentence": "The function with the flaw does not exist in this kernel version.",
+   "source": "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.12.122.tar.xz : no folder iwlwifi/mld, no active references in kernel/nsproxy.c",
+   "sure": "concluded",
+   "folders": "drivers/net/wireless 3, drivers/hid/intel-thc-hid 1, fs/kernfs 1, kernel 1",
+   "number": 6,
+   "doors": [
+    "absent-src"
+   ]
+  },
+  {
+   "cve": "net/ipv6, net/ipv4 and conntrack, reached by packets, 3",
+   "package": "linux 6.12.122-1",
+   "needs": "Packets from anyone must reach the machine: IPv6 in use (CVE-2026-146023, CVE-2026-157642) or forwarding on (CVE-2026-157638).",
+   "kind": "none, it is open",
+   "read": "/proc/sys/net/ipv6/conf/all/disable_ipv6 (0), /proc/sys/net/ipv4/ip_forward (Docker sets 1), /proc/sys/net/ipv4/route/min_pmtu (552; 68 stops CVE-2026-157638), /proc/sys/net/ipv6/route/gc_thresh (1024)",
+   "answer_here": "open here",
+   "sentence": "Packets from the network alone can reach this code, without any account.",
+   "source": "https://git.kernel.org/pub/scm/linux/security/vulns.git : CVE-2026-146023.cvss \"icmpv6_rcv has no credential or capability check\"; CVE-2026-157638 \"One ICMP fragmentation-needed message sent to a router\"",
+   "sure": "source says it",
+   "folders": "net/ipv6 2, include/net 1",
+   "number": 3,
+   "doors": [
+    "net"
+   ]
+  },
+  {
+   "cve": "net/ipv4 rules for routers (VRF, nexthop objects, TTL security, PMTU off), 6",
+   "package": "linux 6.12.122-1",
+   "needs": "A program or the administrator must use VRF, nexthop objects, IP_MINTTL or IP_PMTUDISC_INTERFACE, as routing daemons and DNS servers do.",
+   "kind": "feature off by a setting",
+   "read": "ip -d link show type vrf (empty), ip nexthop show (empty), processes bgpd, bird, named",
+   "answer_here": "only if",
+   "sentence": "Matters only for routers with VRF, BGP or nexthop objects, none seen here.",
+   "source": "https://git.kernel.org/pub/scm/linux/security/vulns.git : CVE-2026-157665 \"IP_MINTTL\"; CVE-2026-157661 \"VRF\"",
+   "sure": "source says it",
+   "folders": "net/ipv4 6",
+   "number": 6,
+   "doors": [
+    "role-net"
+   ]
+  },
+  {
+   "cve": "net/xfrm policy checks for IPsec, 2",
+   "package": "linux 6.12.122-1",
+   "needs": "IPsec must be in use on the machine.",
+   "kind": "feature off by a setting",
+   "read": "ip xfrm policy and ip xfrm state (both empty), processes charon, pluto, UDP 500 and 4500",
+   "answer_here": "not here",
+   "sentence": "Matters only where IPsec tunnels are in use, and none are set up.",
+   "source": "https://git.kernel.org/pub/scm/linux/security/vulns.git : CVE-2026-99860 \"This can affect IPsec tunnel traffic\"",
+   "sure": "source says it",
+   "folders": "net/ipv6 1, net/ipv4 1",
+   "number": 2,
+   "doors": [
+    "ipsec"
+   ]
+  },
+  {
+   "cve": "net/netfilter/ipvs load balancer, 1",
+   "package": "linux 6.12.122-1",
+   "needs": "A load balancer rule of IPVS must exist.",
+   "kind": "feature off by a setting",
+   "read": "/proc/net/ip_vs (missing or without a service line), module ip_vs",
+   "answer_here": "not here",
+   "sentence": "Matters only where the kernel works as a load balancer.",
+   "source": "https://git.kernel.org/pub/scm/linux/security/vulns.git : CVE-2026-157561 \"created from packets by the scheduler\"",
+   "sure": "source says it",
+   "folders": "net/netfilter 1",
+   "number": 1,
+   "doors": [
+    "ipvs"
+   ]
+  },
+  {
+   "cve": "network, macsec, xfrm, proc and iommu code that needs a card with offload, 12",
+   "package": "linux 6.12.122-1",
+   "needs": "A network card with TLS or IPsec offload, a hardware switch or an SVA device must be present.",
+   "kind": "other hardware or system",
+   "read": "ethtool -k <card>: tls-hw-rx-offload, esp-hw-offload (off here); driver in /sys/class/net/<card>/device/driver (virtio_net here)",
+   "answer_here": "not here",
+   "sentence": "Only network cards that encrypt by themselves use this code, yours does not.",
+   "source": "https://git.kernel.org/pub/scm/linux/security/vulns.git : CVE-2026-157463 \"If the device had decrypted the packet\"",
+   "sure": "concluded",
+   "folders": "net/xfrm 2, net/ipv4 2, net/ipv6 2, drivers/iommu 1, fs/proc 1, include/net 1, 3 more folders",
+   "number": 12,
+   "doors": [
+    "hw-offload"
+   ]
+  },
+  {
+   "cve": "mm, ipc, net/core, net/unix, net/ipv4, security/keys, crypto, 27",
+   "package": "linux 6.12.122-1",
+   "needs": "Any account on the machine can call this code, no further right is asked.",
+   "kind": "local account needed",
+   "read": "accounts with a shell in /etc/passwd; for processes in containers /proc/<pid>/status \"Seccomp: 2\" (Docker shuts keyctl, add_key and userfaultfd, five of these flaws)",
+   "answer_here": "open here",
+   "sentence": "Anyone with an account or a program running here can reach this code.",
+   "source": "https://docs.docker.com/engine/security/seccomp/ \"keyctl Prevent containers from using the kernel keyring\"; https://git.kernel.org/pub/scm/linux/security/vulns.git : CVE-2026-146253.cvss \"require no capability\"",
+   "sure": "source says it",
+   "folders": "mm 7, net/ipv4 4, fs 2, crypto 2, net/core 2, security/keys 2, 7 more folders",
+   "number": 27,
+   "doors": [
+    "any"
+   ]
+  },
+  {
+   "cve": "net/mptcp, 6",
+   "package": "linux 6.12.122-1",
+   "needs": "Any account may open an MPTCP socket; over the network only if a program listens with MPTCP.",
+   "kind": "feature on by default",
+   "read": "/proc/sys/net/mptcp/enabled : Debian 13 = 1, Ubuntu 24.04 = 1, RHEL 9 = 0; ss -M -l for a listener",
+   "answer_here": "open here",
+   "sentence": "Multipath TCP is on, so every account can reach this code. net.mptcp.enabled=0 shuts it.",
+   "source": "https://git.kernel.org/pub/scm/linux/security/vulns.git : CVE-2026-146163.cvss \"allows the socket when mptcp_is_enabled() is true (pernet default 1) and checks no capability\"",
+   "sure": "source says it",
+   "folders": "net/mptcp 6",
+   "number": 6,
+   "doors": [
+    "mptcp"
+   ]
+  },
+  {
+   "cve": "io_uring, 2",
+   "package": "linux 6.12.122-1",
+   "needs": "Any account outside a Docker container may use io_uring.",
+   "kind": "feature on by default",
+   "read": "/proc/sys/kernel/io_uring_disabled : Debian 13 = 0, Ubuntu 24.04 = 0, RHEL 9 = 2. In containers blocked by the seccomp profile of Docker",
+   "answer_here": "open here",
+   "sentence": "io_uring is on for every account. kernel.io_uring_disabled=2 shuts it.",
+   "source": "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.12.122.tar.xz : Documentation/admin-guide/sysctl/kernel.rst \"2 io_uring creation is disabled for all processes\"; https://raw.githubusercontent.com/moby/moby/v26.1.5/profiles/seccomp/default.json has no io_uring_setup",
+   "sure": "source says it",
+   "folders": "io_uring 2",
+   "number": 2,
+   "doors": [
+    "iouring"
+   ]
+  },
+  {
+   "cve": "net/sctp, 5",
+   "package": "linux 6.12.122-1",
+   "needs": "Any account can open an SCTP socket, the module then loads by itself; over the network only with an SCTP listener.",
+   "kind": "feature on by default",
+   "read": "modprobe --showconfig | grep -E \"(blacklist|install) sctp\" (none on Debian and Ubuntu; RHEL 9 has \"blacklist sctp\"), /proc/net/sctp/eps, /proc/sys/kernel/modules_disabled = 0",
+   "answer_here": "open here",
+   "sentence": "An ordinary account can switch SCTP on. Blocking the module shuts it.",
+   "source": "https://repo.almalinux.org/almalinux/9/BaseOS/x86_64/os/Packages/ kernel-modules-extra: sctp-blacklist.conf \"can be automatically loaded by non-root users\"; tried in a VM with the Debian kernel",
+   "sure": "seen in the package",
+   "folders": "net/sctp 5",
+   "number": 5,
+   "doors": [
+    "sctp"
+   ]
+  },
+  {
+   "cve": "net/can, 8",
+   "package": "linux 6.12.122-1",
+   "needs": "Any account can open a CAN socket, the module then loads by itself.",
+   "kind": "feature on by default",
+   "read": "modprobe --showconfig | grep -E \"(blacklist|install) can\" (none), /proc/modules; an \"install can /bin/false\" line shut it in the test",
+   "answer_here": "open here",
+   "sentence": "An ordinary account can load this car network code. Blocking the module shuts it.",
+   "source": "https://deb.debian.org/debian-security/pool/updates/main/l/linux-signed-amd64/linux-image-6.12.122+deb13-amd64_6.12.122-1_amd64.deb : modules.alias \"net-pf-29 can\", \"can-proto-2 can_bcm\"; tried in a VM with this kernel",
+   "sure": "seen in the package",
+   "folders": "net/can 8",
+   "number": 8,
+   "doors": [
+    "can"
+   ]
+  },
+  {
+   "cve": "net/l2tp, 1",
+   "package": "linux 6.12.122-1",
+   "needs": "Any account can open an L2TP socket over IPv6, the module then loads by itself.",
+   "kind": "feature on by default",
+   "read": "modprobe --showconfig | grep l2tp_ip6 (none on Debian; RHEL 9 has \"blacklist l2tp_ip6\")",
+   "answer_here": "open here",
+   "sentence": "An ordinary account can load this tunnel code. Blocking the module shuts it.",
+   "source": "https://deb.debian.org/debian-security/pool/updates/main/l/linux-signed-amd64/linux-image-6.12.122+deb13-amd64_6.12.122-1_amd64.deb : modules.alias \"net-pf-10-proto-115 l2tp_ip6\"; tried in a VM with this kernel",
+   "sure": "seen in the package",
+   "folders": "net/l2tp 1",
+   "number": 1,
+   "doors": [
+    "l2tp"
+   ]
+  },
+  {
+   "cve": "net/vmw_vsock, 2",
+   "package": "linux 6.12.122-1",
+   "needs": "Any account can open a VSOCK socket; not from a Docker container.",
+   "kind": "feature on by default",
+   "read": "/proc/modules: vsock (loaded here). Docker blocks socket family 40",
+   "answer_here": "open here",
+   "sentence": "Every account can open sockets towards the virtual machine host.",
+   "source": "https://raw.githubusercontent.com/moby/moby/v26.1.5/profiles/seccomp/default.json : socket is allowed for \"value\": 40, \"op\": \"SCMP_CMP_NE\" only",
+   "sure": "source says it",
+   "folders": "net/vmw_vsock 2",
+   "number": 2,
+   "doors": [
+    "vsock"
+   ]
+  },
+  {
+   "cve": "fs/ext4/migrate.c, 3",
+   "package": "linux 6.12.122-1",
+   "needs": "An account must own a file on an ext4 disk and turn it from the old block list to extents (chattr +e).",
+   "kind": "local account needed",
+   "read": "/proc/mounts: type ext4 and where accounts can write",
+   "answer_here": "open here",
+   "sentence": "An account can damage its own files with chattr +e. Others are not reached.",
+   "source": "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.12.122.tar.xz : fs/ext4/ioctl.c EXT4_IOC_MIGRATE asks inode_owner_or_capable",
+   "sure": "concluded",
+   "folders": "fs/ext4 3",
+   "number": 3,
+   "doors": [
+    "ext4-user"
+   ]
+  },
+  {
+   "cve": "fs/overlayfs, 2",
+   "package": "linux 6.12.122-1",
+   "needs": "A program must run on an overlay mount, as every Docker container does, or make one with a user namespace.",
+   "kind": "feature on by default",
+   "read": "/proc/mounts: type overlay",
+   "answer_here": "open here",
+   "sentence": "Programs in containers and accounts with user namespaces can reach this code.",
+   "source": "https://git.kernel.org/pub/scm/linux/security/vulns.git : CVE-2026-157697 \"A missing permission check for system.* xattrs\"",
+   "sure": "source says it",
+   "folders": "no kernel record 1, fs/overlayfs 1",
+   "number": 2,
+   "doors": [
+    "overlay"
+   ]
+  },
+  {
+   "cve": "net/netfilter, net/sched, xfrm, packet and xdp sockets, tun, gre, vlan, bonding, fuse, mounts, 43",
+   "package": "linux 6.12.122-1",
+   "needs": "An account must be allowed to make its own user and network namespace; there it is administrator.",
+   "kind": "feature on by default",
+   "read": "/proc/sys/kernel/unprivileged_userns_clone : Debian 13 = 1, Ubuntu 24.04 = 1, RHEL 9 has none. /proc/sys/user/max_user_namespaces : above 0 on all three. kernel.apparmor_restrict_unprivileged_userns : Ubuntu 24.04 = 1, not on Debian and RHEL. In containers also CAP_NET_RAW in /proc/<pid>/status CapEff (Docker gives it)",
+   "answer_here": "open here",
+   "sentence": "Every account can be administrator of its own network. kernel.unprivileged_userns_clone=0 shuts this.",
+   "source": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2023-32233.json \"local unprivileged users can exploit unprivileged user namespaces\"; https://deb.debian.org/debian-security/pool/updates/main/l/linux/linux_6.12.122-1.debian.tar.xz : \"int unprivileged_userns_clone = 1\"; tried in a VM: 0 shuts it",
+   "sure": "source says it",
+   "folders": "net/core 7, net/ipv4 6, net/netfilter 5, net/ipv6 5, no kernel record 3, drivers/net 3, fs 2, net/xfrm 2, 10 more folders",
+   "number": 43,
+   "doors": [
+    "userns"
+   ]
+  },
+  {
+   "cve": "kernel/bpf and the BPF sockets in net/core and net/ipv4, 45",
+   "package": "linux 6.12.122-1",
+   "needs": "A program needs CAP_BPF or CAP_SYS_ADMIN of the machine; user namespaces do not give it.",
+   "kind": "administrator rights needed",
+   "read": "/proc/sys/kernel/unprivileged_bpf_disabled : 2 on Debian 13, Ubuntu 24.04 and RHEL 9 (0 opens a part); CapEff and Seccomp in /proc/<pid>/status of container processes; bpftool prog for programs that use sockmap; /proc/mounts type bpf with delegate_",
+   "answer_here": "not here",
+   "sentence": "Only root can load BPF programs, because kernel.unprivileged_bpf_disabled is 2.",
+   "source": "https://deb.debian.org/debian-security/pool/updates/main/l/linux-signed-amd64/linux-image-6.12.122+deb13-amd64_6.12.122-1_amd64.deb : NEWS.Debian \"unprivileged calls to bpf() are disabled by default\"; https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.12.122.tar.xz : kernel/bpf/inode.c \"Setting delegation mount options requires privileges\"; tried in a VM",
+   "sure": "source says it",
+   "folders": "kernel/bpf 24, net/core 10, net/ipv4 8, net/vmw_vsock 1, arch/arm64 1, drivers/net/bonding 1",
+   "number": 45,
+   "doors": [
+    "bpf"
+   ]
+  },
+  {
+   "cve": "kernel/events and filters of perf, 11",
+   "package": "linux 6.12.122-1",
+   "needs": "An account must be allowed to call perf_event_open.",
+   "kind": "feature off by a setting",
+   "read": "/proc/sys/kernel/perf_event_paranoid : Debian 13 = 3, Ubuntu 24.04 = 4, RHEL 9 = 2 (there an account can measure its own programs, so it is open)",
+   "answer_here": "not here",
+   "sentence": "Ordinary accounts cannot use perf, because kernel.perf_event_paranoid is 3.",
+   "source": "https://deb.debian.org/debian-security/pool/updates/main/l/linux/linux_6.12.122-1.debian.tar.xz : \"When kernel.perf_event_open is set to 3 (or greater), disallow all access to performance events by users without CAP_SYS_ADMIN\"",
+   "sure": "source says it",
+   "folders": "kernel/events 9, kernel/trace 1, arch/x86 1",
+   "number": 11,
+   "doors": [
+    "perf"
+   ]
+  },
+  {
+   "cve": "kernel/trace and kprobes, 7",
+   "package": "linux 6.12.122-1",
+   "needs": "Root must use the tracing files.",
+   "kind": "administrator rights needed",
+   "read": "stat /sys/kernel/tracing (drwx------ root on all three), its group and mode in /proc/mounts (options gid=, mode=)",
+   "answer_here": "not here",
+   "sentence": "Only root can use the tracing files of the kernel.",
+   "source": "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.12.122.tar.xz : fs/tracefs/inode.c \"#define TRACEFS_DEFAULT_MODE 0700\"",
+   "sure": "source says it",
+   "folders": "kernel/trace 5, kernel 1, arch/x86 1",
+   "number": 7,
+   "doors": [
+    "trace"
+   ]
+  },
+  {
+   "cve": "things only root can start: cgroup/cpuset, cpufreq, block queues, efivars, module unload, processor off, 31",
+   "package": "linux 6.12.122-1",
+   "needs": "Only root of the machine, or a container with extra rights, can start this.",
+   "kind": "administrator rights needed",
+   "read": "docker inspect: HostConfig.Privileged and CapAdd; CapEff of container processes; /dev/ublk-control, /sys/fs/cgroup/*/cpuset.cpus.partition owned by root",
+   "answer_here": "not here",
+   "sentence": "Only the administrator of this machine can trigger this.",
+   "source": "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.12.122.tar.xz : net/netlink/genetlink.c GENL_ADMIN_PERM asks netlink_capable(CAP_NET_ADMIN); https://git.kernel.org/pub/scm/linux/security/vulns.git : CVE-2026-156718 \"require CAP_NET_ADMIN\"",
+   "sure": "concluded",
+   "folders": "kernel/cgroup 4, net/core 3, no kernel record 2, block 2, kernel/events 2, drivers/net 2, 14 more folders",
+   "number": 31,
+   "doors": [
+    "root"
+   ]
+  },
+  {
+   "cve": "drivers/gpio/gpiolib, 6",
+   "package": "linux 6.12.122-1",
+   "needs": "A GPIO chip must exist, its device file must be open to the attacker, and the chip must go away.",
+   "kind": "other hardware or system",
+   "read": "ls -l /dev/gpiochip* (none, or crw------- root)",
+   "answer_here": "not here",
+   "sentence": "There is no GPIO chip in this machine.",
+   "source": "https://git.kernel.org/pub/scm/linux/security/vulns.git : CVE-2026-157409 \"A line request ... kept open across the removal\"",
+   "sure": "concluded",
+   "folders": "drivers/gpio 5, include/linux 1",
+   "number": 6,
+   "doors": [
+    "gpio"
+   ]
+  },
+  {
+   "cve": "kernel/cgroup iterator and freezer, 2",
+   "package": "linux 6.12.122-1",
+   "needs": "An account must own a part of the cgroup tree, as every systemd login does. The effect is a wrong report, no break in.",
+   "kind": "local account needed",
+   "read": "owner of /sys/fs/cgroup/user.slice/user-*.slice/user@*.service",
+   "answer_here": "only if",
+   "sentence": "A program may read a wrong list of processes. Nobody gains rights by it.",
+   "source": "https://git.kernel.org/pub/scm/linux/security/vulns.git : CVE-2026-156715 \"A cgroup.procs reader can miss a process\"",
+   "sure": "concluded",
+   "folders": "kernel/cgroup 2",
+   "number": 2,
+   "doors": [
+    "delegated"
+   ]
+  },
+  {
+   "cve": "drivers/video/fbdev, tty/vt, drm memory, 6",
+   "package": "linux 6.12.122-1",
+   "needs": "A person must sit at the screen, or an account must be in the group video or tty.",
+   "kind": "local account needed",
+   "read": "members of group video in /etc/group (none), loginctl list-sessions with a seat, ls -l /dev/fb0 /dev/dri/card0 (root video)",
+   "answer_here": "only if",
+   "sentence": "Only accounts at the screen or in the group video reach this.",
+   "source": "package udev 257.13-1~deb13u1 from deb.debian.org : 50-udev-default.rules: SUBSYSTEM==\"drm\", GROUP=\"video\"; https://git.kernel.org/pub/scm/linux/security/vulns.git : CVE-2026-80579.cvss \"requires only local framebuffer device access (video group\"",
+   "sure": "source says it",
+   "folders": "drivers/video/fbdev 4, no kernel record 1, drivers/tty/vt 1",
+   "number": 6,
+   "doors": [
+    "screen"
+   ]
+  },
+  {
+   "cve": "security/selinux, 7",
+   "package": "linux 6.12.122-1",
+   "needs": "SELinux must be the active security module.",
+   "kind": "feature off by a setting",
+   "read": "/sys/kernel/security/lsm holds \"selinux\" (not on Debian and Ubuntu, there it is apparmor; RHEL 9 has it)",
+   "answer_here": "not here",
+   "sentence": "SELinux is not switched on, Debian uses AppArmor instead.",
+   "source": "https://deb.debian.org/debian-security/pool/updates/main/l/linux-signed-amd64/linux-image-6.12.122+deb13-amd64_6.12.122-1_amd64.deb : CONFIG_DEFAULT_SECURITY_APPARMOR=y; booted: \"lockdown,capability,landlock,yama,apparmor,tomoyo,bpf,ipe,ima,evm\"",
+   "sure": "seen in the package",
+   "folders": "security/selinux 7",
+   "number": 7,
+   "doors": [
+    "selinux"
+   ]
+  },
+  {
+   "cve": "fs/smb/server (ksmbd), 10",
+   "package": "linux 6.12.122-1",
+   "needs": "The administrator must install ksmbd-tools and start the kernel SMB server.",
+   "kind": "service has to run",
+   "read": "/proc/modules: ksmbd (not loaded), TCP port 445 held by the kernel, package ksmbd-tools. Not built on RHEL 9",
+   "answer_here": "not here",
+   "sentence": "The SMB server of the kernel is not running. Samba is another program.",
+   "source": "https://git.kernel.org/pub/scm/linux/security/vulns.git : CVE-2026-98115.cvss \"Both LOGOFF and a PreviousSessionId reconnect need a valid authenticated session\"",
+   "sure": "source says it",
+   "folders": "fs/smb/server 10",
+   "number": 10,
+   "doors": [
+    "service"
+   ]
+  },
+  {
+   "cve": "fs/nfsd, 2",
+   "package": "linux 6.12.122-1",
+   "needs": "The NFS server must run.",
+   "kind": "service has to run",
+   "read": "/proc/modules: nfsd (not loaded), /proc/fs/nfsd/threads, TCP port 2049, package nfs-kernel-server",
+   "answer_here": "not here",
+   "sentence": "No NFS server is running on this machine.",
+   "source": "https://git.kernel.org/pub/scm/linux/security/vulns.git : CVE-2026-89675.cvss \"a remote NFSv4.2 client needs no kernel-verified credentials\"",
+   "sure": "source says it",
+   "folders": "fs/nfsd 2",
+   "number": 2,
+   "doors": [
+    "service"
+   ]
+  },
+  {
+   "cve": "drivers/target, drivers/nvme/target, infiniband rtrs, 10",
+   "package": "linux 6.12.122-1",
+   "needs": "The machine must offer its disks to others by iSCSI or NVMe.",
+   "kind": "service has to run",
+   "read": "/proc/modules: target_core_mod, iscsi_target_mod, nvmet, rtrs_server; /sys/kernel/config/target, /sys/kernel/config/nvmet; TCP 3260 and 4420",
+   "answer_here": "not here",
+   "sentence": "This machine does not offer disks over the network.",
+   "source": "https://git.kernel.org/pub/scm/linux/security/vulns.git : CVE-2026-146212.cvss \"nvmet_host_allowed() accepts the host NQN\"",
+   "sure": "source says it",
+   "folders": "drivers/nvme/target 4, drivers/target 3, drivers/target/iscsi 2, drivers/infiniband/ulp 1",
+   "number": 10,
+   "doors": [
+    "service"
+   ]
+  },
+  {
+   "cve": "net/tipc and net/rds, 4",
+   "package": "linux 6.12.122-1",
+   "needs": "The administrator must load the module; an ordinary account cannot in this kernel.",
+   "kind": "service has to run",
+   "read": "/proc/modules: tipc, rds (not loaded). RHEL 9 has no rds",
+   "answer_here": "not here",
+   "sentence": "These cluster networks are not loaded, and ordinary accounts cannot load them.",
+   "source": "https://deb.debian.org/debian-security/pool/updates/main/l/linux/linux_6.12.122-1.debian.tar.xz : \"rds-Disable-auto-loading-as-mitigation-against-local.patch\"; modules.alias has no net-pf-30; tried in a VM: \"Address family not supported\"",
+   "sure": "seen in the package",
+   "folders": "net/rds 2, net/tipc 2",
+   "number": 4,
+   "doors": [
+    "service"
+   ]
+  },
+  {
+   "cve": "fs/smb/client (cifs), 15",
+   "package": "linux 6.12.122-1",
+   "needs": "The machine must have mounted a share of an SMB server that is bad or hijacked.",
+   "kind": "feature off by a setting",
+   "read": "/proc/mounts: type cifs or smb3 (none), /etc/fstab, /proc/modules: cifs",
+   "answer_here": "not here",
+   "sentence": "No Windows share is mounted, so no bad server can answer.",
+   "source": "https://git.kernel.org/pub/scm/linux/security/vulns.git : CVE-2026-89632.cvss \"The attacker is the remote SMB server\"",
+   "sure": "source says it",
+   "folders": "fs/smb/client 14, fs/9p 1",
+   "number": 15,
+   "doors": [
+    "badserver"
+   ]
+  },
+  {
+   "cve": "fs/netfs, fs/nfs, 10",
+   "package": "linux 6.12.122-1",
+   "needs": "The machine must have mounted a network disk (SMB, NFS, Ceph, AFS, 9p) of a bad server.",
+   "kind": "feature off by a setting",
+   "read": "/proc/mounts: types nfs, nfs4, ceph, afs, 9p, cifs (none)",
+   "answer_here": "not here",
+   "sentence": "No network disk is mounted.",
+   "source": "https://git.kernel.org/pub/scm/linux/security/vulns.git : CVE-2026-64067.cvss \"performing I/O against an already-mounted network filesystem share\"",
+   "sure": "source says it",
+   "folders": "fs/netfs 8, fs/nfs/flexfilelayout 1, fs 1",
+   "number": 10,
+   "doors": [
+    "badserver"
+   ]
+  },
+  {
+   "cve": "drivers/nvme/host/tcp.c and block/blk-mq.c, 3",
+   "package": "linux 6.12.122-1",
+   "needs": "The machine must use a disk over the network by NVMe/TCP.",
+   "kind": "feature off by a setting",
+   "read": "/proc/modules: nvme_tcp (not loaded), /sys/class/nvme/*/transport",
+   "answer_here": "not here",
+   "sentence": "No disk is attached over the network.",
+   "source": "https://git.kernel.org/pub/scm/linux/security/vulns.git : CVE-2026-139120.cvss \"The attacker is the NVMe/TCP target\"",
+   "sure": "source says it",
+   "folders": "drivers/nvme/host 2, block 1",
+   "number": 3,
+   "doors": [
+    "badserver"
+   ]
+  },
+  {
+   "cve": "fs/btrfs, f2fs, xfs, ocfs2, zonefs, jfs, udf, hfs, 21",
+   "package": "linux 6.12.122-1",
+   "needs": "A disk of this type must be mounted; only root of the machine may do that.",
+   "kind": "feature off by a setting",
+   "read": "/proc/mounts: these types (none); packages udisks2 and udiskie (they let a person at the screen mount a plugged in disk)",
+   "answer_here": "not here",
+   "sentence": "No disk of this type is mounted, and only root can mount one.",
+   "source": "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.12.122.tar.xz : fs/super.c mount_capable: without FS_USERNS_MOUNT \"return capable(CAP_SYS_ADMIN)\"; tried in a VM: \"permission denied\"",
+   "sure": "source says it",
+   "folders": "fs/btrfs 9, no kernel record 5, fs/f2fs 3, fs/ocfs2 1, fs/zonefs 1, fs/iomap 1, 1 more folders",
+   "number": 21,
+   "doors": [
+    "mount"
+   ]
+  },
+  {
+   "cve": "fs/ext4 and jbd2 fast commit, 8",
+   "package": "linux 6.12.122-1",
+   "needs": "The disk must have been made with the option fast_commit.",
+   "kind": "feature off by a setting",
+   "read": "dumpe2fs -h <disk>, line \"Filesystem features\": fast_commit (not there)",
+   "answer_here": "not here",
+   "sentence": "Your ext4 disks do not use the option fast_commit.",
+   "source": "package e2fsprogs 1.47.2-3 from deb.debian.org : mke2fs.conf: ext4 = has_journal,extent,huge_file,flex_bg,metadata_csum,metadata_csum_seed,64bit,dir_nlink,extra_isize,orphan_file",
+   "sure": "seen in the package",
+   "folders": "fs/ext4 7, fs/jbd2 1",
+   "number": 8,
+   "doors": [
+    "ext4-fc"
+   ]
+  },
+  {
+   "cve": "fs/ext4/inline.c, 4",
+   "package": "linux 6.12.122-1",
+   "needs": "The disk must have been made with the option inline_data.",
+   "kind": "feature off by a setting",
+   "read": "dumpe2fs -h <disk>, line \"Filesystem features\": inline_data (not there)",
+   "answer_here": "not here",
+   "sentence": "Your ext4 disks do not use the option inline_data.",
+   "source": "package e2fsprogs 1.47.2-3 from deb.debian.org : mke2fs.conf: ext4 features without inline_data",
+   "sure": "seen in the package",
+   "folders": "fs/ext4 4",
+   "number": 4,
+   "doors": [
+    "ext4-inline"
+   ]
+  },
+  {
+   "cve": "fs/ext4 and jbd2 with bigalloc, ea_inode, data=journal or a second journal disk, 4",
+   "package": "linux 6.12.122-1",
+   "needs": "The disk must use bigalloc (CVE-2026-157501), ea_inode (CVE-2026-157491), data=journal (CVE-2026-157489) or an external journal (CVE-2026-157487).",
+   "kind": "feature off by a setting",
+   "read": "dumpe2fs -h <disk>: features bigalloc, ea_inode, \"Journal device\"; /proc/fs/ext4/<disk>/options: data=ordered",
+   "answer_here": "not here",
+   "sentence": "Your ext4 disks do not use these special options.",
+   "source": "https://manpages.debian.org/trixie/e2fsprogs/ext4.5.en.html \"ordered This is the default mode\"",
+   "sure": "seen in the package",
+   "folders": "fs/ext4 3, fs/jbd2 1",
+   "number": 4,
+   "doors": [
+    "ext4-opt"
+   ]
+  },
+  {
+   "cve": "fs/ext4 with a prepared or broken disk, 3",
+   "package": "linux 6.12.122-1",
+   "needs": "Root must mount a disk that someone else prepared, or a mount must fail.",
+   "kind": "a person has to open or start something",
+   "read": "/proc/mounts, /etc/fstab, package udisks2, disks that are not the own ones",
+   "answer_here": "only if",
+   "sentence": "Happens only when a foreign or damaged disk is mounted.",
+   "source": "https://git.kernel.org/pub/scm/linux/security/vulns.git : CVE-2026-157495 \"If the internal journal inode contains a hole\"",
+   "sure": "source says it",
+   "folders": "fs/ext4 3",
+   "number": 3,
+   "doors": [
+    "ext4-image"
+   ]
+  },
+  {
+   "cve": "fs/ext4 write errors, fs/inode.c, scsi core, 6",
+   "package": "linux 6.12.122-1",
+   "needs": "A disk must fail or be taken away. It costs data, nobody breaks in by it.",
+   "kind": "other hardware or system",
+   "read": "dmesg and /sys/fs/ext4/<disk>/errors_count (0)",
+   "answer_here": "only if",
+   "sentence": "Matters only when a disk fails or is pulled out while in use.",
+   "source": "https://git.kernel.org/pub/scm/linux/security/vulns.git : CVE-2026-98924 \"after its disk had been removed while still in use\"",
+   "sure": "concluded",
+   "folders": "fs/ext4 3, drivers/scsi 2, fs 1",
+   "number": 6,
+   "doors": [
+    "disk-event"
+   ]
+  },
+  {
+   "cve": "arch/x86/kvm, virt/kvm, iommu, 7",
+   "package": "linux 6.12.122-1",
+   "needs": "The machine must run virtual machines itself, and the attacker must have /dev/kvm or be a guest.",
+   "kind": "feature off by a setting",
+   "read": "/dev/kvm (missing), /proc/modules: kvm_intel, kvm_amd; flags vmx or svm in /proc/cpuinfo; mode of /dev/kvm: Debian 0660 group kvm",
+   "answer_here": "not here",
+   "sentence": "This server runs no virtual machines, it is one itself.",
+   "source": "https://git.kernel.org/pub/scm/linux/security/vulns.git : CVE-2026-99472.cvss \"A local user who can open /dev/kvm\"",
+   "sure": "source says it",
+   "folders": "arch/x86 4, no kernel record 1, drivers/iommu/intel 1, virt/kvm 1",
+   "number": 7,
+   "doors": [
+    "kvmhost"
+   ]
+  },
+  {
+   "cve": "drivers/virtio, virtio_net, fs/fuse/virtio_fs.c, 5",
+   "package": "linux 6.12.122-1",
+   "needs": "The attacker must be the host that runs this virtual machine, or it must share a folder by virtiofs.",
+   "kind": "other hardware or system",
+   "read": "systemd-detect-virt (kvm); /proc/mounts: type virtiofs; /sys/firmware/... SEV or TDX: dmesg \"Memory Encryption Features active\"",
+   "answer_here": "only if",
+   "sentence": "Only the operator of the host could use this. He controls this machine anyway.",
+   "source": "https://git.kernel.org/pub/scm/linux/security/vulns.git : CVE-2026-143400 \"using the length the device wrote to the used ring\"",
+   "sure": "concluded",
+   "folders": "fs/fuse 3, drivers/virtio 1, drivers/net 1",
+   "number": 5,
+   "doors": [
+    "hyper-kvm"
+   ]
+  },
+  {
+   "cve": "xen-kbdfront, Hyper-V, 3",
+   "package": "linux 6.12.122-1",
+   "needs": "The machine must run under Xen or Hyper-V.",
+   "kind": "other hardware or system",
+   "read": "systemd-detect-virt (kvm, neither xen nor microsoft)",
+   "answer_here": "not here",
+   "sentence": "This code works only under Xen or Hyper-V, you run under KVM.",
+   "source": "https://git.kernel.org/pub/scm/linux/security/vulns.git : CVE-2026-146351 \"the shared ring the backend writes\"",
+   "sure": "source says it",
+   "folders": "drivers/input/misc 2, arch/x86 1",
+   "number": 3,
+   "doors": [
+    "hyper-other"
+   ]
+  },
+  {
+   "cve": "drivers for network, storage, RDMA, media and input devices as modules, 85",
+   "package": "linux 6.12.122-1",
+   "needs": "The device must be in the machine, only then its driver is loaded.",
+   "kind": "other hardware or system",
+   "read": "/proc/modules: the module named in sorted.json (bnxt_en, mlx5_core, ice, irdma, nvme and so on, none loaded); an ordinary account cannot load them, they have only pci: and usb: names",
+   "answer_here": "not here",
+   "sentence": "You do not have this device, its driver is not loaded.",
+   "source": "https://deb.debian.org/debian-security/pool/updates/main/l/linux-signed-amd64/linux-image-6.12.122+deb13-amd64_6.12.122-1_amd64.deb : modules.alias of these modules has only hardware names",
+   "sure": "seen in the package",
+   "folders": "drivers/net/ethernet 27, drivers/infiniband/hw 11, drivers/nvme/host 8, no kernel record 3, drivers/media/pci 3, drivers/media/common 3, 23 more folders",
+   "number": 85,
+   "doors": [
+    "hw"
+   ]
+  },
+  {
+   "cve": "drivers/cxl, thermal, power/supply, char/tpm, pmdomain built into the kernel, 10",
+   "package": "linux 6.12.122-1",
+   "needs": "The device must be in the machine; the code is always there.",
+   "kind": "other hardware or system",
+   "read": "empty folders: /sys/bus/cxl/devices, /sys/class/power_supply, /sys/class/tpm, /sys/class/thermal",
+   "answer_here": "only if",
+   "sentence": "Matters only with this hardware, which a small virtual machine does not have.",
+   "source": "https://deb.debian.org/debian-security/pool/updates/main/l/linux-signed-amd64/linux-image-6.12.122+deb13-amd64_6.12.122-1_amd64.deb : config has CONFIG_CXL_BUS=y, CONFIG_INTEL_HFI_THERMAL=y",
+   "sure": "concluded",
+   "folders": "drivers/cxl/core 3, drivers/power/supply 2, drivers/thermal/intel 2, drivers/thermal 1, drivers/pmdomain 1, drivers/char/tpm 1",
+   "number": 10,
+   "doors": [
+    "hw-builtin"
+   ]
+  },
+  {
+   "cve": "drivers/gpu (amdgpu, i915, xe, nouveau, vmwgfx), 35",
+   "package": "linux 6.12.122-1",
+   "needs": "A graphics card of this maker must be present, and the account needs the group render or video.",
+   "kind": "other hardware or system",
+   "read": "/proc/modules: amdgpu, i915, xe, nouveau, vmwgfx (none, only bochs); ls -l /dev/dri/renderD*",
+   "answer_here": "not here",
+   "sentence": "There is no AMD, Intel or Nvidia graphics card in this machine.",
+   "source": "package udev 257.13-1~deb13u1 from deb.debian.org : 50-udev-default.rules: KERNEL==\"renderD*\", GROUP=\"render\", MODE=\"0660\"",
+   "sure": "seen in the package",
+   "folders": "drivers/gpu/drm 35",
+   "number": 35,
+   "doors": [
+    "gpu"
+   ]
+  },
+  {
+   "cve": "drivers/dma-buf, 2",
+   "package": "linux 6.12.122-1",
+   "needs": "A graphics driver that uses fences must run.",
+   "kind": "other hardware or system",
+   "read": "/dev/dri/renderD* (none)",
+   "answer_here": "only if",
+   "sentence": "Matters only with a graphics card that does real work.",
+   "source": "https://git.kernel.org/pub/scm/linux/security/vulns.git : CVE-2026-157417 \"the state of jobs running on hardware\"",
+   "sure": "concluded",
+   "folders": "drivers/dma-buf 1, include/linux 1",
+   "number": 2,
+   "doors": [
+    "dma-fence"
+   ]
+  },
+  {
+   "cve": "sound/, 12",
+   "package": "linux 6.12.122-1",
+   "needs": "A sound card must be present and the account must be in the group audio.",
+   "kind": "other hardware or system",
+   "read": "/proc/asound/cards (missing or \"no soundcards\"), members of group audio, /proc/modules: snd_pcm, snd_seq",
+   "answer_here": "not here",
+   "sentence": "There is no sound card in this machine.",
+   "source": "package udev 257.13-1~deb13u1 from deb.debian.org : 50-udev-default.rules (group audio for snd); https://deb.debian.org/debian-security/pool/updates/main/l/linux-signed-amd64/linux-image-6.12.122+deb13-amd64_6.12.122-1_amd64.deb : modules.devname \"snd_seq snd/seq c116:1\"",
+   "sure": "concluded",
+   "folders": "sound/core 6, sound/hda 3, sound/pci 2, sound/soc 1",
+   "number": 12,
+   "doors": [
+    "sound"
+   ]
+  },
+  {
+   "cve": "drivers/usb/host/xhci, usb serial, HID, CAN by USB, 10",
+   "package": "linux 6.12.122-1",
+   "needs": "Someone must plug in a USB device.",
+   "kind": "other hardware or system",
+   "read": "/proc/modules: xhci_hcd, mct_u232, f81232, gs_usb (none loaded); lsusb; /sys/bus/usb/devices/*/authorized_default",
+   "answer_here": "not here",
+   "sentence": "Someone would have to plug in a device, and this is a virtual machine.",
+   "source": "https://git.kernel.org/pub/scm/linux/security/vulns.git : CVE-2019-15213 \"caused by a malicious USB device\"",
+   "sure": "source says it",
+   "folders": "drivers/usb/host 5, drivers/usb/serial 2, no kernel record 1, drivers/net/can 1, drivers/iio/light 1",
+   "number": 10,
+   "doors": [
+    "usb"
+   ]
+  },
+  {
+   "cve": "drivers/usb/core, 3",
+   "package": "linux 6.12.122-1",
+   "needs": "A USB controller must fail or be taken away.",
+   "kind": "other hardware or system",
+   "read": "/proc/modules: usbcore (loaded); /sys/bus/usb/devices",
+   "answer_here": "only if",
+   "sentence": "Happens only when a USB controller fails or is removed.",
+   "source": "https://git.kernel.org/pub/scm/linux/security/vulns.git : CVE-2026-156752 \"Cancel BH giveback works on removal\"",
+   "sure": "concluded",
+   "folders": "drivers/usb/core 2, drivers/usb/host 1",
+   "number": 3,
+   "doors": [
+    "usb-core"
+   ]
+  },
+  {
+   "cve": "drivers/usb/gadget, 17",
+   "package": "linux 6.12.122-1",
+   "needs": "The machine must itself work as a USB device, as phones do, and root must set it up.",
+   "kind": "other hardware or system",
+   "read": "/sys/class/udc (empty or missing), /proc/modules: libcomposite",
+   "answer_here": "not here",
+   "sentence": "Only machines that act as a USB device use this, servers do not.",
+   "source": "https://deb.debian.org/debian-security/pool/updates/main/l/linux-signed-amd64/linux-image-6.12.122+deb13-amd64_6.12.122-1_amd64.deb : usb_f_* modules load by \"usbfunc:\" names; the functions bind only to a controller in /sys/class/udc",
+   "sure": "concluded",
+   "folders": "drivers/usb/gadget 17",
+   "number": 17,
+   "doors": [
+    "gadget"
+   ]
+  },
+  {
+   "cve": "net/bluetooth and drivers/bluetooth, 21",
+   "package": "linux 6.12.122-1",
+   "needs": "A Bluetooth adapter must be present; the attacker is within radio range or has an account.",
+   "kind": "other hardware or system",
+   "read": "/sys/class/bluetooth (missing or empty). The module can be loaded by any account (net-pf-31), so \"not loaded\" is no proof; blacklist bluetooth shuts it",
+   "answer_here": "not here",
+   "sentence": "There is no Bluetooth adapter in this machine.",
+   "source": "https://git.kernel.org/pub/scm/linux/security/vulns.git : CVE-2026-80721.cvss \"an unauthenticated adjacent Bluetooth peer\"",
+   "sure": "source says it",
+   "folders": "net/bluetooth 11, drivers/bluetooth 9, no kernel record 1",
+   "number": 21,
+   "doors": [
+    "btradio"
+   ]
+  },
+  {
+   "cve": "net/mac80211, net/wireless, drivers/net/wireless, 24",
+   "package": "linux 6.12.122-1",
+   "needs": "A Wi-Fi card must be present.",
+   "kind": "other hardware or system",
+   "read": "/sys/class/ieee80211 (empty). cfg80211 may be loaded without a card, so the module is no proof",
+   "answer_here": "not here",
+   "sentence": "There is no Wi-Fi card in this machine.",
+   "source": "https://git.kernel.org/pub/scm/linux/security/vulns.git : CVE-2026-90379.cvss \"An adjacent attacker\"",
+   "sure": "source says it",
+   "folders": "net/mac80211 10, net/wireless 8, drivers/net/wireless 6",
+   "number": 24,
+   "doors": [
+    "wifi"
+   ]
+  },
+  {
+   "cve": "net/ieee802154, net/mac802154, 4",
+   "package": "linux 6.12.122-1",
+   "needs": "A radio card for IEEE 802.15.4 must be present.",
+   "kind": "other hardware or system",
+   "read": "/sys/class/ieee802154 (missing). Debian removed the automatic loading of the socket",
+   "answer_here": "not here",
+   "sentence": "There is no such radio card in this machine.",
+   "source": "https://deb.debian.org/debian-security/pool/updates/main/l/linux/linux_6.12.122-1.debian.tar.xz : \"af_802154-Disable-auto-loading-as-mitigation-against.patch\"",
+   "sure": "seen in the package",
+   "folders": "net/mac802154 3, net/ieee802154 1",
+   "number": 4,
+   "doors": [
+    "wpan"
+   ]
+  },
+  {
+   "cve": "drivers/md, 1",
+   "package": "linux 6.12.122-1",
+   "needs": "The machine must use Linux software RAID.",
+   "kind": "feature off by a setting",
+   "read": "/proc/mdstat (missing or no array), /proc/modules: md_mod",
+   "answer_here": "not here",
+   "sentence": "No software RAID is in use on this machine.",
+   "source": "https://git.kernel.org/pub/scm/linux/security/vulns.git : CVE-2026-90401.cvss \"Any process that can open the md node\"",
+   "sure": "source says it",
+   "folders": "drivers/md 1",
+   "number": 1,
+   "doors": [
+    "raid"
+   ]
+  },
+  {
+   "cve": "mm with DAX, 2",
+   "package": "linux 6.12.122-1",
+   "needs": "Memory that keeps its content (pmem, device DAX) must be in use.",
+   "kind": "other hardware or system",
+   "read": "ls /dev/pmem* /dev/dax* (none), /proc/mounts option dax",
+   "answer_here": "not here",
+   "sentence": "This machine has no persistent memory.",
+   "source": "https://git.kernel.org/pub/scm/linux/security/vulns.git : CVE-2026-146052 \"report all-zero cachestat for DAX mappings\"",
+   "sure": "source says it",
+   "folders": "mm 2",
+   "number": 2,
+   "doors": [
+    "dax"
+   ]
+  },
+  {
+   "cve": "mm/hugetlb.c, 1",
+   "package": "linux 6.12.122-1",
+   "needs": "The administrator must have set huge pages aside.",
+   "kind": "feature off by a setting",
+   "read": "/proc/meminfo HugePages_Total (0), /proc/sys/vm/nr_hugepages (0 on all three), /proc/sys/vm/nr_overcommit_hugepages (0)",
+   "answer_here": "not here",
+   "sentence": "No huge pages are set aside, vm.nr_hugepages is 0.",
+   "source": "https://git.kernel.org/pub/scm/linux/security/vulns.git : CVE-2026-146085 \"copying possibly pinned anon hugetlb folios\"",
+   "sure": "concluded",
+   "folders": "mm 1",
+   "number": 1,
+   "doors": [
+    "hugetlb"
+   ]
+  },
+  {
+   "cve": "net/ipv4/inet_hashtables.c, 1",
+   "package": "linux 6.12.122-1",
+   "needs": "A table at boot must have come out too small for lack of memory.",
+   "kind": "feature off by a setting",
+   "read": "dmesg or journalctl -k: \"Table-perturb hash table entries: 65536\" (a smaller number means open)",
+   "answer_here": "only if",
+   "sentence": "Open only if the boot log shows a smaller number than 65536 there.",
+   "source": "https://git.kernel.org/pub/scm/linux/security/vulns.git : CVE-2026-146390 \"The table was halved to 32768 entries and the kernel crashed\"",
+   "sure": "source says it",
+   "folders": "net/ipv4 1",
+   "number": 1,
+   "doors": [
+    "boot-table"
+   ]
+  },
+  {
+   "cve": "processor flaws (SafeRET, TSA, GhostRace), 3",
+   "package": "linux 6.12.122-1",
+   "needs": "The processor must be of a kind that has the flaw; then any account can use it.",
+   "kind": "other hardware or system",
+   "read": "/proc/cpuinfo vendor and family; /sys/devices/system/cpu/vulnerabilities/tsa and spec_rstack_overflow (\"Not affected\" or \"Mitigation\")",
+   "answer_here": "only if",
+   "sentence": "Depends on the processor. The machine says it in /sys/devices/system/cpu/vulnerabilities.",
+   "source": "https://security-tracker.debian.org/tracker/CVE-2026-0004 \"some AMD processors\"",
+   "sure": "source says it",
+   "folders": "no kernel record 2, arch/x86 1",
+   "number": 3,
+   "doors": [
+    "cpu"
+   ]
+  },
+  {
+   "cve": "CVE-2023-6240 (RSA timing) and CVE-2026-146243 (audit), 2",
+   "package": "linux 6.12.122-1",
+   "needs": "Could not be told from the records.",
+   "kind": "not known",
+   "read": "",
+   "answer_here": "not known",
+   "sentence": "We could not find out who can reach this.",
+   "source": "https://security-tracker.debian.org/tracker/CVE-2023-6240 \"may allow a network attacker to decrypt ciphertexts\"",
+   "sure": "concluded",
+   "folders": "no kernel record 1, security 1",
+   "number": 2,
+   "doors": [
+    "unsorted",
+    "lsm-unclear"
+   ]
+  }
+ ]
+}

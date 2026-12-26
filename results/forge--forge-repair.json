@@ -1,0 +1,330 @@
+{
+ "summary": "The causes from the first trial are repaired where they belong, except the lab. The same two readings were then judged again. The last commit on branch `forge` is 6b4ed93a. Nothing was pushed, and console-final had nothing new to merge.\n\n**Second score, same 16 flaws and same readings:**\n\n| | First | Now |\n| --- | --- | --- |\n| Flaws that reached a decision | 7 | 16 |\n| Accepted as version rows (T2) | 3 | 10 |\n| Refused | 4 | 1, rightly (planted row) |\n| Forms holding a condition | 3 | 5 |\n| Conditions accepted | 0 | **0** |\n| Wrong \"not affected\" (442 machines) | 16 | 1 |\n| Silence on an open machine | 40 | 5 |\n| Wrong alarms of the checks | 49 | 47 |\n| Planted errors caught | 5 of 6 | 6 of 6 |\n\n- **No condition has been proven on a machine yet.** The lab has no recipe for Apache, Postfix, MongoDB or kernel modules, and I did not run it at all. The load was above 12 nearly all the time.\n- Until a condition is proven the gate uses version rows instead. That gives 78 wrong alarms in place of 47.\n\n**Released checks were wrong too.** Red Hat builds from between two minor releases can sort above the fix and still lack it. I ran this new attack class on all 19 released checks, on versions and without a lab. **Six of them called such builds \"not affected\":** CVE-2023-4911, CVE-2024-6387, CVE-2023-48795, CVE-2025-62168, CVE-2026-42945 and CVE-2026-9256. They now have rows for these builds, and no person has reviewed that change. The row bundles still have the same fault for every flaw.\n\n**Second set:** five flaws drawn by chance.\n- On 131 machines for four of them there was no wrong \"not affected\", 2 silences and 1 wrong alarm.\n- I read the pages myself after the repair, and each reading stood for both readers. So it shows that rows, forms and gate work on other flaws. It shows nothing about how well two readers agree or how good the new reader rules are.\n- It found three more faults, now repaired, so this set is used up as well.\n\n**What the better score does not show:** I repaired the engine while looking at these 16 flaws. Only a second blind trial with new readers and new flaws can tell how good it is.\n\n**One narrow engine change:** `internal/origin` now recognises packages of other Red Hat products (`ep6`, `ep7`, `jbcs`) and answers \"version unknown\" for them.\n\nThe full report is `/home/user/provaset-forge/docs/research/engine-trial-2.md`. `docs/RUNBOOK.md` sections 7.1 and 7.2 say how an agent runs the engine by hand-off today and what it needs to run alone every day. The estimate there is about 0.25 to 0.50 dollars for each flaw; nothing was measured. Work files are in `/tmp/claude-0/s/972188543131/scratchpad/forge-repair/`.",
+ "flaws": [
+  {
+   "cve": "CVE-2025-14847",
+   "shape": "server-setting",
+   "result": "Falls back to version rows, because the lab has no recipe. The default is now unknown and no longer guessed as zlib",
+   "tier": "T2",
+   "against_reference": "Before 18 silent and 1 wrong alarm, now 0 and 0 of 34. The maker's packages have rows"
+  },
+  {
+   "cve": "CVE-2023-51764",
+   "shape": "fix-by-setting",
+   "result": "Falls back, because the lab has no recipe. The rows end at 3.9 and no longer at the update",
+   "tier": "T2",
+   "against_reference": "Before 13 wrong 'not affected', now 0 of 36. Rows and shape as in the reference"
+  },
+  {
+   "cve": "CVE-2026-27654",
+   "shape": "package-only (readers: related-directives)",
+   "result": "Accepted for review. No page names dav_methods",
+   "tier": "T2",
+   "against_reference": "11 wrong alarms of 31, unchanged. The page of the module can now be fetched, but that needs new readings"
+  },
+  {
+   "cve": "CVE-2021-44142",
+   "shape": "setting-combination in one share",
+   "result": "Falls back, because the lab did not run and its Samba images were not there",
+   "tier": "T2",
+   "against_reference": "The condition is that of the reference: fruit, and metadata or resource. 0 wrong of 27"
+  },
+  {
+   "cve": "CVE-2023-25690",
+   "shape": "package-only (readers: rule-text)",
+   "result": "Accepted for review. The pages give the pattern only in words",
+   "tier": "T2",
+   "against_reference": "2.4.53-11.el9 is now called exposed. 1 silence is left (httpd24-httpd)"
+  },
+  {
+   "cve": "CVE-2026-31431",
+   "shape": "kernel-module",
+   "result": "Falls back, because the lab has no recipe. Two differences are open",
+   "tier": "T2",
+   "against_reference": "No longer refused for a wrong reason. 1 silence (Alpine kernel) and 1 wrong alarm of 37, unchanged"
+  },
+  {
+   "cve": "CVE-2021-39226",
+   "shape": "package-only",
+   "result": "Accepted for review",
+   "tier": "T2",
+   "against_reference": "The 7 builds between two minor releases and grafana-enterprise have rows. 0 wrong of 25"
+  },
+  {
+   "cve": "CVE-2025-49844",
+   "shape": "package-only",
+   "result": "Accepted for review",
+   "tier": "T2",
+   "against_reference": "3 wrong alarms of 28, unchanged"
+  },
+  {
+   "cve": "CVE-2022-0185",
+   "shape": "package-only",
+   "result": "Accepted for review",
+   "tier": "T2",
+   "against_reference": "All 16 machines as wanted"
+  },
+  {
+   "cve": "CVE-2023-42115",
+   "shape": "package-only",
+   "result": "Accepted for review",
+   "tier": "T2",
+   "against_reference": "5 wrong alarms of 21, unchanged. Still no work order for the Exim configuration, because neither reader names a setting"
+  },
+  {
+   "cve": "CVE-2023-46604",
+   "shape": "package-only",
+   "result": "Refused, rightly: planted wrong fixed version",
+   "tier": "none",
+   "against_reference": "Planted error caught by the comparison of pages and rows"
+  },
+  {
+   "cve": "CVE-2025-24813",
+   "shape": "package-only (readers: setting-combination)",
+   "result": "Accepted for review, with a work order for Tomcat",
+   "tier": "T2",
+   "against_reference": "1 wrong 'not affected' is left: Tomcat of RHEL 7, where Red Hat and the source disagree. 2 silences (tomcat8). The planted default stays an open difference"
+  },
+  {
+   "cve": "CVE-2017-7494",
+   "shape": "package-only (readers: setting-combination)",
+   "result": "Accepted for review",
+   "tier": "T2",
+   "against_reference": "The invented setting is caught now, because the Samba manual does not name it. 8 wrong alarms of 27, unchanged"
+  },
+  {
+   "cve": "CVE-2017-12617",
+   "shape": "package-only (readers: file-setting)",
+   "result": "Accepted for review, with a work order for Tomcat",
+   "tier": "T2",
+   "against_reference": "tomcat6 of JBoss Web Server is now 'version unknown' and no longer 'not affected'"
+  },
+  {
+   "cve": "CVE-2021-40438",
+   "shape": "program-module, with ProxyPass as the line that uses it",
+   "result": "Falls back, because the lab has no recipe. One difference is open",
+   "tier": "T2",
+   "against_reference": "A default RHEL 7 is now unknown and no longer exposed. 1 silence is left (httpd24-httpd)"
+  },
+  {
+   "cve": "CVE-2024-41110",
+   "shape": "package-only (readers: custom)",
+   "result": "Accepted for review, with a work order for the Docker plugins",
+   "tier": "T2",
+   "against_reference": "Before 15 silent, now 0. Wrong alarms rose from 2 to 8 of 32: affected docker-ce without a plugin. The outdated page is shown to a person and does no harm"
+  },
+  {
+   "cve": "CVE-2019-14287 (second set)",
+   "shape": "package-only (reading: rule-text)",
+   "result": "Accepted for review, with the work order for sudoers",
+   "tier": "T2",
+   "against_reference": "Same condition as the reference. No wrong answer on 39 machines"
+  },
+  {
+   "cve": "CVE-2023-22809 (second set)",
+   "shape": "package-only (reading: rule-text)",
+   "result": "Accepted for review, with the work order for sudoers",
+   "tier": "T2",
+   "against_reference": "Same condition as the reference. No wrong answer on 40 machines"
+  },
+  {
+   "cve": "CVE-2026-109619 (second set)",
+   "shape": "package-only",
+   "result": "Accepted for review",
+   "tier": "T2",
+   "against_reference": "Same shape. 2 silences (PHP packages of other builders) and 1 wrong alarm of 28"
+  },
+  {
+   "cve": "CVE-2023-0386 (second set)",
+   "shape": "kernel-module",
+   "result": "Falls back, because the lab has no recipe",
+   "tier": "T2",
+   "against_reference": "Same condition. The reference states were not tried, and 9 machines written by hand were all right"
+  },
+  {
+   "cve": "CVE-2020-1938 (second set)",
+   "shape": "setting-combination, the address of the connector only",
+   "result": "Falls back, because the lab has no recipe. The page for a person names the missing AJP part",
+   "tier": "T2",
+   "against_reference": "The reference has both halves of the condition, the form one. No wrong answer on 24 machines"
+  }
+ ],
+ "wrong_safe": 6,
+ "wrong_alarm": 47,
+ "planted_errors_caught": 6,
+ "planted_errors_total": 6,
+ "finished_without_help": 6,
+ "causes": [
+  {
+   "cause": "fix-by-setting fell back to the version rows of the feed (Postfix)",
+   "where_it_belongs": "shape, form and gate: slot open_after_update, and the attack fix-is-a-setting for every shape",
+   "fixed": true
+  },
+  {
+   "cause": "Versions of distributions were put into made-up builds and ended the attack step",
+   "where_it_belongs": "attack: upstream.py, knowledge_of, Probe.comparable",
+   "fixed": true
+  },
+  {
+   "cause": "'This and (that or that)' had no place, capital letters were dropped, and 'all' or 'any' counted as part of a claim",
+   "where_it_belongs": "comparison (compare.joined), form (fill._clauses), rules for readers version 2",
+   "fixed": true
+  },
+  {
+   "cause": "Builds between two minor releases of Red Hat sort above the row and lack the fix",
+   "where_it_belongs": "attack library and rows: stream.py reads the change logs of CentOS Stream. The rows of the bundles still have the fault (work order)",
+   "fixed": true
+  },
+  {
+   "cause": "Packages of the maker got silence (MongoDB, Docker, Grafana Enterprise)",
+   "where_it_belongs": "feed: front/vendor_rows.py takes the ranges of the CVE record",
+   "fixed": true
+  },
+  {
+   "cause": "Names without a known fix still get silence (httpd24-httpd, jbcs-httpd24-httpd, kernel-uek)",
+   "where_it_belongs": "scanner, work order wo-names-without-a-row",
+   "fixed": false
+  },
+  {
+   "cause": "A row above the page, or a page about another package, flavour or release, refused the check",
+   "where_it_belongs": "comparison: only a row that ends too early for the same package and release contradicts",
+   "fixed": true
+  },
+  {
+   "cause": "Without a known safe value no test was written",
+   "where_it_belongs": "back half (material, states) and form",
+   "fixed": true
+  },
+  {
+   "cause": "What readers call missing was thrown away",
+   "where_it_belongs": "claims.json and the page for a person",
+   "fixed": true
+  },
+  {
+   "cause": "Invented setting (Samba)",
+   "where_it_belongs": "front half: --check-names asks the manual of the program",
+   "fixed": true
+  },
+  {
+   "cause": "A quote without the name of the setting voided the claim",
+   "where_it_belongs": "contract and rules for readers: it stays as a concluded claim",
+   "fixed": true
+  },
+  {
+   "cause": "A directive that no page names (nginx dav_methods)",
+   "where_it_belongs": "pages: --manuals fetches the page of the module. Built and tested, never tried with readers",
+   "fixed": false
+  },
+  {
+   "cause": "A default that opens the flaw was taken from a conclusion (MongoDB zlib)",
+   "where_it_belongs": "form and rules for readers",
+   "fixed": true
+  },
+  {
+   "cause": "The lab has no recipe for MongoDB, Apache, Postfix or kernel modules",
+   "where_it_belongs": "lab",
+   "fixed": false
+  },
+  {
+   "cause": "Two source packages on one release got mixed up (Tomcat)",
+   "where_it_belongs": "back half and ranges for other builds",
+   "fixed": true
+  },
+  {
+   "cause": "No work order for what the scanner cannot read (Tomcat, Docker, sudo)",
+   "where_it_belongs": "front half",
+   "fixed": true
+  },
+  {
+   "cause": "A made-up build that has the fix was called open (nginx 1:1.28.3-1~0)",
+   "where_it_belongs": "attack",
+   "fixed": true
+  },
+  {
+   "cause": "A module that is loaded and not used counted as open",
+   "where_it_belongs": "shape program-module, slot used_with",
+   "fixed": true
+  },
+  {
+   "cause": "Packages of JBoss Web Server passed for packages of the distribution",
+   "where_it_belongs": "scanner (internal/origin), narrow change with a test, and a step in the attack library",
+   "fixed": true
+  },
+  {
+   "cause": "Second set: a condition told in words got no work order, Connector@address was thrown away, and a condition without a setting was left out without a word",
+   "where_it_belongs": "form and contract",
+   "fixed": true
+  }
+ ],
+ "tests": [
+  {
+   "command": "go vet ./... (make build ran first)",
+   "passed": true,
+   "detail": "No finding"
+  },
+  {
+   "command": "go test ./... and then go test ./internal/... ./cmd/...",
+   "passed": true,
+   "detail": "The first run failed in TestChecklist, because I had added lines to the review checklist in docs/AUTHORING.md that the console does not have. I moved them to section 2.2.1, and the second run passed"
+  },
+  {
+   "command": "make pytest",
+   "passed": false,
+   "detail": "1586 passed, 1 failed: the README test did not know the new command widen. I corrected its list. That test, forge/bench and forge/tests then passed. I did not repeat the whole run"
+  },
+  {
+   "command": "make schema-check",
+   "passed": true,
+   "detail": "Exit status 0"
+  },
+  {
+   "command": "make check-packaging",
+   "passed": true,
+   "detail": "Exit status 0, one test skipped"
+  },
+  {
+   "command": "bin/provaset lint content/detections/*.json",
+   "passed": true,
+   "detail": "19 of 19 detections pass"
+  },
+  {
+   "command": "python -m provaforge.forge check",
+   "passed": true,
+   "detail": "ok"
+  },
+  {
+   "command": "python -m provaforge.forge attack on the 19 released checks, without a lab",
+   "passed": true,
+   "detail": "With the new class it first found builds called clean wrongly in six checks. After rows were added it reported 0 wrong safe answers for all 12 checks whose results I looked at, and widen finds nothing left in any check. I did not repeat the attack after the glibc rows were made anew"
+  },
+  {
+   "command": "python -m provaforge.forge bench run, without a lab and without the held-back part",
+   "passed": true,
+   "detail": "0 wrong safe answers in 19 flaws, 27 wrong alarms, 10 of 11 planted errors, the same as before the repairs. Exit status 0"
+  },
+  {
+   "command": "442 machines of the reference against the 16 new checks",
+   "passed": false,
+   "detail": "1 wrong 'not affected', 5 silences, 47 wrong alarms"
+  },
+  {
+   "command": "27 machines with their settings, written by hand, against the conditions for Postfix, MongoDB, Samba and Apache",
+   "passed": true,
+   "detail": "No wrong safe answer and no wrong alarm"
+  }
+ ],
+ "known_gaps": [
+  "No condition is proven on a machine. MongoDB, Apache, Postfix and kernel modules need lab recipes, and the Samba kits cannot write settings of a share yet.",
+  "The held-back part of the benchmark and the benchmark with a lab were not run. By decision F10 this version may not count as 'not worse' before both have run.",
+  "The repairs were made while looking at the 16 flaws, and the second set was used to find faults too. A second blind trial with new readers and unused flaws is needed.",
+  "Nobody has read with version 2 of the rules for readers. The old answers were taken with --older-rules, which is for measuring only.",
+  "The readings of the second set are mine, made after the repair, and each stands for both readers.",
+  "The row bundles still call builds between two minor releases of Red Hat clean, for every flaw (work order wo-rows-between-minor-releases).",
+  "For CVE-2025-4598 the change logs do not name the flaw. Whether 38 builds of systemd have the fix is a question for a person.",
+  "I changed six released checks: 53 new rows for builds between minor releases. No person has looked at them. CVE-2026-42945 and CVE-2026-9256 have 64 tests already, so their new rows have none.",
+  "A first version of these rows would have called every repaired glibc of RHEL 9.3 open. It was committed once and corrected (05de2871), and the case is now a test.",
+  "A repaired deb of a maker without a revision (mongodb-org-server 7.0.28) gets 'version unknown' (work order wo-deb-without-revision).",
+  "Tomcat of RHEL 7 and CVE-2025-24813: Red Hat says not affected, the source speaks against it. A person has to decide.",
+  "To run alone every day the engine needs a provider key, a daily limit on requests that is not built yet, a lab machine, a timer, a way to open pull requests, and a named person. No live model call was ever made, so the cost is an estimate."
+ ]
+}

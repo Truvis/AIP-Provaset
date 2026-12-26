@@ -1,0 +1,16 @@
+/* The sample alone: the answers of the search, which the server of the product gives. */
+(() => {
+  const { $, el, ico, num } = PV, PAGES = { '2024-6387': 'cve-2024-6387.html', '2021-44228': 'cve-2021-44228.html' };
+  let F = window.PV_FIND, G = window.PV_GROUPS, X = window.PV_CVES || {};
+  const get = src => new Promise(ok => { const s = el('script'); s.src = src; s.onload = ok; document.head.append(s); }), ready = async () => { if (F) return; await get('data/search.js'); if (!window.PV_CVES) await get('data/cves.js'); F = window.PV_FIND; G = window.PV_GROUPS; X = window.PV_CVES; };
+  const hits = q => { const w = q.toLowerCase().split(/\s+/).filter(Boolean); return F.filter(x => w.every(y => /^\d+$/.test(y) ? (' ' + x[5] + ' ').includes(' ' + y + ' ') : x[5].includes(y))); };
+  const cves = q => { const m = q.match(/^(?:cve[- ]?)?(\d{4}-\d{2,})$/i); if (!m) return null; const out = []; for (const [k, s] of Object.entries(X)) { let p = -1; const t = ' ' + s; while ((p = t.indexOf(' ' + m[1], p + 1)) >= 0 && out.length < 50) { const v = t.slice(p + 1).split(' ')[0]; out.push([v.slice(0, -1), 'abcd'.indexOf(v.at(-1)), k]); } } return { n: m[1], out }; };
+  const cveRow = ([n, a, k]) => { const f = F.find(x => x[3] === `v-${k}.html`); return [0, 'CVE-' + n, f?.[1] || '', PAGES[n] || `v-${k}.html?in=CVE-${n}&ans=${a}`, 'vuln', '', a, null]; };
+  PV.suggest = async q => { await ready(); const f = document.createDocumentFragment(), c = cves(q), L = c ? c.out.slice(0, 6).map(cveRow) : hits(q); if (c && !L.length) L.push([0, 'CVE-' + c.n, 'No machine is known to have it', 'cve-2021-44228.html', 'vuln', '', null, null]);
+    G.forEach((g, i) => { const l = L.filter(x => x[0] === i); if (!l.length) return; f.append(el('h3', '', c ? 'CVE' : g)); l.slice(0, i ? 3 : 5).forEach(x => { const a = el('a'); a.href = x[3]; a.append(ico(x[4]), el('b', '', x[1]), x[6] != null ? PV.ans(x[6]) : el('span', 'q', x[2])); f.append(a); }); });
+    const a = el('a', 'all'); a.href = 'search.html?q=' + encodeURIComponent(q); a.append(ico('search'), el('b', '', 'Everything about "' + q + '"')); f.append(a); return f; };
+  PV.results = () => { const box = $('[data-results]'), q = new URLSearchParams(location.search).get('q'); if (!box || q == null) return; const c = cves(q); if (c && /^\d{4}-\d{4,}$/.test(c.n) && c.out.length < 2) { location.replace(c.out.length ? cveRow(c.out[0])[3] : (PAGES[c.n] || 'cve-no-data.html')); return; }
+    const L = c ? c.out.map(cveRow) : hits(q); $('[data-q]').textContent = q; $('[data-n]').textContent = L.length === 1 ? '1 result' : num(L.length) + ' results'; $('.find input').value = q; box.replaceChildren();
+    G.forEach((g, i) => { const l = L.filter(x => x[0] === i); if (!l.length) return; const s = el('section', 'plain'), h = el('div', 'ph'), h2 = el('h2', '', (c ? 'CVEs' : g) + ' '), u = el('ul', 'hits'); h2.append(el('span', 'n', l.length)); h.append(h2); s.append(h, u); l.slice(0, 8).forEach(x => { const li = el('li'), a = el('a', 'row', x[1]); a.href = x[3]; li.append(x[7] != null ? el('span', 'sev s' + x[7], PV.SEV[x[7]]) : ico(x[4]), a, el('span', 'q', x[2])); if (x[6] != null) li.append(PV.ans(x[6])); u.append(li); }); box.append(s); });
+    if (!L.length) box.append(el('p', 'say', 'Nothing has this name.')); };
+})();

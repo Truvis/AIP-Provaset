@@ -1,0 +1,112 @@
+{
+ "summary": "Stage 9, Windows over OpenSSH, is built on the branch win-ssh in /home/user/provaset-win-ssh and committed there. Nothing was pushed. IT HAS NEVER RUN ON A REAL WINDOWS. It ran against a played Windows, and the SSH settings and the two small programs ran behind a real OpenSSH server with PowerShell 7 on Linux.\n\nWhat works in the tests:\n- Scanner: ssh+windows://provaset@HOST makes one login with the approved host key, sends one word with 128 new random bits, and takes one document of at most 16 MB. Prompt, error, nothing, cut off, two documents, stored, old, copied, endless: each has its own sentence and leaves the machine unread. For every recorded test file the verdicts over SSH are the same as from the file.\n- Windows side: one readable file, scripts/windows/Prepare-ProvasetTarget.ps1, with -Key, -From, -Check, -Undo, -WhatIf and -Yes. On three kinds of played machines each single change failed once, and -Undo brought the machine from before back every time.\n- Console: \"Windows, over SSH\" stands in the first step of \"Add a machine\", then the script for download with its hash and the lines to paste, the host key comparison, the access check and the scan. The machine is in the same lists as the Linux ones. A test walks through the real pages.\n- Without the console: scripts/scan-ssh.sh --windows.\n\nDecision: the SYSTEM task stays. sshd signs the account in as a network login. As far as the documentation shows, such a login may not read the System log, and there stands which kernel was started. The scan account cannot start the task, so facts can be up to four hours old. Reasons and sources: docs/research/platforms/windows-ssh.md.\n\nWhat a document cannot prove: a machine that somebody has taken over can write anything. Two machines that share host keys after a disk copy look like one. A machine set back to a snapshot shows old facts until its task has run.",
+ "head": "88e8a435ec2a6aaf3d4e43add8fa9e864bc9c005",
+ "items": [
+  {
+   "title": "1. The scanner",
+   "outcome": "done",
+   "detail": "internal/collect/windows.go (connection, one login, one session, limits), internal/document/machine.go (the two lines around the document, the binding to question and host key, age, rights of the set-up), internal/scan/windows.go. The greeting must be that of OpenSSH for Windows, or no key is offered. The document names the public host keys of the machine that wrote it, and the key of the session must be one of them. Older than 26 hours by the machine's own clock is not checked. If one of the four guard answers says that somebody who is no administrator may change a part of the set-up, nothing is taken. The document counts as \"through ssh\"."
+  },
+  {
+   "title": "2. The Windows script",
+   "outcome": "done",
+   "detail": "Prepare-ProvasetTarget.ps1 holds the three small programs as text and writes them (Read-, Save-, Send-ProvasetFacts.ps1). Tried only on played machines. Handled: no SSH server, one that others use, one that is switched off or never ran, names of a German Windows. Refused with a sentence: domain controller, name taken, foreign folder, foreign shell or service, AcceptEnv, DenyUsers, DenyGroups, AllowGroups without us, jail for everybody, host keys elsewhere, signed-scripts-only policy, limited language mode, Windows before 1809, PowerShell 7. The sshd block is tried in a file of its own first, and the old settings come back if the server does not start. Server Core has no case of its own: the script needs no window, and nobody has tried it there. Windows Home was not considered."
+  },
+  {
+   "title": "3. The console",
+   "outcome": "partly",
+   "detail": "Service, download, pages, import column \"system\", API field \"system\" and demo are there. Two things are not built and are described in docs/PLATFORMS.md section 5.7 for console-pages: a field that puts the scanner's address into the line when the console does not know it, and the time of the facts as a field of its own on the machine page. console-pages differs from this branch in hundreds of files, so the page parts have to be carried over by hand."
+  },
+  {
+   "title": "4. Without the console",
+   "outcome": "done",
+   "detail": "provaset scan, facts and run know the target. scripts/scan-ssh.sh has --windows, also with --show-key, which prints the hash and the lines for Windows. When --windows is forgotten, the script says so."
+  },
+  {
+   "title": "5. Tests",
+   "outcome": "done",
+   "detail": "A played Windows SSH server in Go for every refusal. scripts/windows/tests/target.ps1 and target_fakes.ps1 for the set-up. test_target.py puts the written sshd block, key file and programs behind a real sshd and tries another command, a terminal, sftp, scp, forwarding, a variable, a password, another key and another address: none got more than a refusal. The closed lists for the new scripts are in run.ps1."
+  },
+  {
+   "title": "5. Documents",
+   "outcome": "done",
+   "detail": "docs/WINDOWS_SSH.md (644 words, for the owner), WINDOWS_TESTING.md section 6 rewritten for W2 to W4 with the script, SECURITY.md 2.10, LIMITS.md, SPEC.md 8.4, PLATFORMS.md, CONSOLE_GUIDE.md, CHANGELOG.md, README.md, and docs/research/platforms/windows-ssh.md."
+  },
+  {
+   "title": "W2, W3 and W4 on a real Windows",
+   "outcome": "not done",
+   "detail": "There is no Windows machine here. The steps and what is good or bad stand in docs/WINDOWS_TESTING.md section 6. W3 was good behind OpenSSH on Linux only."
+  }
+ ],
+ "identifiers": "The full table with an address beside each word is docs/research/platforms/windows-ssh.md. Marks there: V read on 2026-12-26, L tried on Linux, A assumed.\n\nRead in the source of Win32-OpenSSH (github.com/PowerShell/openssh-portable, branch latestw_all): the login is of the type Network; ForceCommand replaces every command and subsystem; the forced program is started through cmd.exe /c or the DefaultShell; SSH_ORIGINAL_COMMAND is set; the rule for the rights of the key file; which words may stand in a Match block; sshd -T -C; what the first start makes. The words that the block uses were also looked up in OpenSSH 7.7.\n\nRead at Microsoft: the capability OpenSSH.Server~~~~0.0.1.0, the rule OpenSSH-Server-In-TCP, New-LocalUser, icacls, secedit, the two SeDeny rights, the fields of the task, ProductType 2, the class Win32_UserProfile, the order of execution policies, the task results 267009 and 267011.\n\nASSUMED, nobody has seen it:\n- that the log named System has the same rights as Microsoft's list for logs of the kind System\n- that S-1-5-18 without a LogonType means SYSTEM in a registered task\n- that deleting a Win32_UserProfile object deletes the folder\n- the number S-1-5-32-585 of the group OpenSSH Users, its name in other languages, and that the default settings of Server 2025 name it in AllowGroups\n- that Windows Home has secedit",
+ "owner_steps": [
+  "Before you start: this has never run on a real Windows. Use a Windows machine that nobody needs and take a snapshot. docs/WINDOWS_SSH.md has these steps in full, and about 30 minutes is our estimate.",
+  "Scanner: install or update Provaset from the branch win-ssh. An older console or scanner image does not know Windows. The network of the Windows machine must be among the allowed networks of the console.",
+  "Scanner: type hostname -I and note the address of the scanner in the common network.",
+  "Scanner, with the console: Machines, Add a machine, \"Windows, over SSH\", the address of the Windows machine, then choose or make a key. Download Prepare-ProvasetTarget.ps1 on that page. Without the console: scripts/scan-ssh.sh --windows --show-key prints the same lines, and the file is in scripts/windows.",
+  "Windows: make the folder C:\\ProvasetSetup and copy the file into it. Click Start, type powershell, choose \"Run as administrator\". Not PowerShell 7.",
+  "Windows, first line from the page: (Get-FileHash C:\\ProvasetSetup\\Prepare-ProvasetTarget.ps1).Hash -eq 'THE HASH'. It must say True.",
+  "Windows, second line: Unblock-File C:\\ProvasetSetup\\Prepare-ProvasetTarget.ps1",
+  "Windows, third line: powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File C:\\ProvasetSetup\\Prepare-ProvasetTarget.ps1 -Key 'ssh-ed25519 AAAA...' -From ADDRESS-OF-THE-SCANNER. Read the list, then type yes. With -WhatIf at the end it only shows the list. Windows may need 20 minutes to fetch its SSH server.",
+  "Windows: the end is \"Done. The scanner can read this machine now\" and a line ED25519 SHA256:... That is the host key. If it says STOPPED, send us that line and the line with Reason.",
+  "Scanner, console: \"I ran the commands, continue\", paste the line with the host key, approve it when both are the same, let the access check run, start the first scan. Without the console: scripts/scan-ssh.sh --windows ADDRESS-OF-WINDOWS",
+  "Windows, to look at the set-up at any time without a change: the same file with -Check. Each line should say ok.",
+  "Windows, to take everything back: powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File C:\\ProvasetSetup\\Prepare-ProvasetTarget.ps1 -Undo. At its end it says what stays. Then delete C:\\ProvasetSetup.",
+  "Scanner, to take back: remove the machine in the console, or type scripts/scan-ssh.sh --forget ADDRESS-OF-WINDOWS.",
+  "After the first good scan: the tests W2 to W4 in docs/WINDOWS_TESTING.md section 6. One \"bad\" in W3 means that this way is given up."
+ ],
+ "tests": [
+  {
+   "command": "go test ./... (in two parts: everything but internal/console, then internal/console/...)",
+   "passed": true,
+   "detail": "All packages ok. Both parts ran before the last commit. After it, or on the same files just before it, these ran again and were ok: cmd/provaset, internal/console/demo, internal/console/web, scan, document, collect, docs, and in internal/console the two tests TestAddAWindowsMachine and TestEveryRoute. go vet ./... was clean before the last commit, and the two packages with Go changes in it were vetted again."
+  },
+  {
+   "command": "python3 -m pytest scripts/windows/tests/test_target.py",
+   "passed": true,
+   "detail": "Every part passed, and never all in one go: one run of the whole folder hit my limit of 590 seconds after 13 of 14 tests, while the console suite ran beside it. With the final script the four parts of target.ps1 (round, refusals, trouble, failures) ran directly in the container with 0 failed, and the other 7 tests passed by pytest."
+  },
+  {
+   "command": "python3 -m pytest scripts/windows/tests/test_windows.py",
+   "passed": true,
+   "detail": "3 passed. This ran before the last change of Prepare-ProvasetTarget.ps1. run.ps1 itself ran again after it, see the next line."
+  },
+  {
+   "command": "pwsh scripts/windows/tests/run.ps1 with PSScriptAnalyzer",
+   "passed": true,
+   "detail": "570 checks ok, 0 failed. It has the closed lists of commands and methods for the new scripts, and nothing in them is unknown to the PowerShell 5.1 profiles of Windows 10 and Server 2019."
+  },
+  {
+   "command": "target.ps1 -Only failures",
+   "passed": true,
+   "detail": "A new Windows 11, a server that others use, and Server 2025 switched off: each change of the set-up and of -Undo failed once. The first runs found real mistakes in -Undo, which are repaired. Two more kinds of machines run only with -Long. They were part of the first run, and not of a run after the repairs."
+  },
+  {
+   "command": "make check-scripts",
+   "passed": true,
+   "detail": "31, 31 and 49 tests ok. shellcheck is not installed here, so the shell scripts were not linted."
+  },
+  {
+   "command": "make check-packaging",
+   "passed": true,
+   "detail": "2978 checks, 0 failures. The checker's own test: 5 tests, 1 skipped. The rule for .dockerignore had to learn about single files, because the image now contains the set-up script. The product image itself was not built: I built the program from exactly the files that the image build sees."
+  },
+  {
+   "command": "pytest of the pipeline",
+   "passed": false,
+   "detail": "Not run. Nothing below pipeline/ was changed."
+  }
+ ],
+ "known_gaps": [
+  "Nothing has run on a real Windows: not the set-up, not the task, not the forced program, not -Undo. A mistake in the first run is likely.",
+  "A protection program may stop the set-up. A new account, a firewall rule, a SYSTEM task and an SSH server within a minute look like an attack. The scripts are not signed.",
+  "A hardened machine can take the right to sign in over the network from local accounts. The set-up does not see that beforehand, and the login is then refused.",
+  "A domain policy can ignore local firewall rules or overwrite the ban on signing in at the screen. -Check shows the second one with a question mark, and not the first.",
+  "Facts can be up to four hours old. An update that was installed or removed in between is not seen. The report says when the machine wrote them.",
+  "On a machine where SSH was in use, its old firewall rule stays, so port 22 stays as open as it was. The restart of the service can end open sessions.",
+  "\"Not affected\" for Windows stays held back as before, until test W5 has run for a release.",
+  "Rows about Windows must be in the content. scripts/get-version-data.sh does not make them, so a first scan may name the Windows and its build and compare nothing.",
+  "Two agents work on overlapping documents: PLATFORMS.md, LIMITS.md, SECURITY.md and SPEC.md were changed here and can conflict with the branch platforms.",
+  "The test image provaset-ws-windows:test stays on this machine for the next run. All containers of these tests are gone."
+ ]
+}
