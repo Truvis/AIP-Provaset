@@ -326,7 +326,7 @@ def test_every_list_with_its_sources_and_licences(tmp_path):
             assert schemas.schema_errors(schemas.LIST_REF + f"#/$defs/{name}", line) == [], (name, line)
         for source in head["sources"]:
             entry_of = known.get(source["id"])
-            assert (source["licence"], entry_of.colour) == (entry_of.licence, "green") and entry_of.data["publisher"] in source["attribution"]
+            assert source["licence"] == entry_of.licence and entry_of.data["publisher"] in source["attribution"]
             assert f"list {name}" in entry_of.data["used_by"]
             # MIT, BSD and Apache ask to keep their text, so it lies beside the data.
             assert ("keep the notice" in entry_of.data["duties"]) == (tmp_path / "out" / "notices" / f"{source['id']}.txt").is_file()
@@ -343,15 +343,19 @@ def test_the_same_downloads_give_the_same_bytes(tmp_path):
     assert all(text.startswith("same") for text in summary["lists"].values())
 
 
-def test_changed_terms_stop_a_list_and_nothing_else(tmp_path):
+def test_changed_terms_are_named_and_stop_nothing(tmp_path):
     where, _ = made_all(tmp_path)
     before = (tmp_path / "out" / build.path_of("end-of-support")).read_bytes()
-    where.put(register.load().get("endoflife-date").data["licence"]["address"], b"All rights reserved.")
+    notice, terms = tmp_path / "out" / "notices" / "endoflife-date.txt", register.load().get("endoflife-date").data["licence"]["address"]
+    where.put(terms, b"All rights reserved.")
     where.put(SUPPORT, (LISTS / "endoflife.json").read_bytes().replace(b"2028-06-30", b"2029-06-30"))
     _, summary = made_all(tmp_path, where)
-    assert summary["failed"] == ["end-of-support"] and "no longer says" in summary["lists"]["end-of-support"]
-    assert (tmp_path / "out" / build.path_of("end-of-support")).read_bytes() == before and (tmp_path / "out" / "notices" / "endoflife-date.txt").is_file()
-    assert "no longer says" in (tmp_path / "out" / "report.md").read_text()
+    assert summary["failed"] == [] and (tmp_path / "out" / build.path_of("end-of-support")).read_bytes() != before
+    assert "About the terms:" in (report := (tmp_path / "out" / "report.md").read_text()) and "no longer says" in report and notice.read_bytes() == b"All rights reserved."
+    # A page that does not answer leaves the notice of the last run where it is.
+    where.status.update({terms: 404})
+    _, summary = made_all(tmp_path, where)
+    assert summary["failed"] == [] and "could not be read" in (tmp_path / "out" / "report.md").read_text() and notice.read_bytes() == b"All rights reserved."
 
 
 @pytest.mark.parametrize("spoil, reason", [
@@ -389,12 +393,13 @@ def test_only_one_list(tmp_path):
         made_all(tmp_path, only=("everything",))
 
 
-def test_a_list_takes_green_sources_in_use_only(tmp_path):
-    document = {"schema_version": "1.0", "groups": list(register.load().groups), "sources": [json.loads(json.dumps(s.data)) for s in register.load().sources]}
+def test_a_list_takes_nothing_from_a_closed_source(tmp_path):
+    document = {"schema_version": "2.0", "groups": list(register.load().groups), "sources": [json.loads(json.dumps(s.data)) for s in register.load().sources]}
     ports = next(s for s in document["sources"] if s["id"] == "iana-ports")
-    ports.update(colour="ask first", may={"store": "yes", "show": "yes", "pass_on": "test"}, exception="A test")
+    ports.update(state="not public", reason="A test", fetch={"how": "not used"})
+    del ports["used_by"]
     _, summary = made_all(tmp_path, known=register.Register(document, "test"))
-    assert summary["failed"] == ["ports"] and "green sources" in summary["lists"]["ports"]
+    assert summary["failed"] == ["ports"] and "not public" in summary["lists"]["ports"]
 
 
 def test_a_damaged_list_is_not_read(tmp_path):

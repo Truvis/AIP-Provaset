@@ -9,7 +9,7 @@
 
 A zip of the OSV bucket holds records of several publishers with several
 licences. Only records whose id begins with the prefix of the publisher are
-read, so nothing under other terms gets in.
+read, so that a file names the right one.
 """
 
 from __future__ import annotations

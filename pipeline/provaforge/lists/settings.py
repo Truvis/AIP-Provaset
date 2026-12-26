@@ -11,8 +11,8 @@ about one setting they stand in one line, and "differs" says when they do not
 ask for the same.
 Linux: the rules of ComplianceAsCode that fill one of its templates.
 
-Left out on purpose: everything about the CIS Benchmarks, whose terms forbid
-commercial use. Two columns, a kind of reference and some files name them. A
+Left out on purpose: everything about the CIS Benchmarks, which are not public:
+they come after a form or a payment. Two columns, a kind of reference and some files name them. A
 line that still has the word is dropped, and a test looks for it in the output.
 """
 

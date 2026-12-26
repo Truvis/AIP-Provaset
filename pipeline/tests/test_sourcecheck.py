@@ -7,7 +7,7 @@ import json
 
 import httpx
 import pytest
-from test_register import entry, made
+from test_register import entry, made, shut
 
 from provaforge import cli, sourcecheck
 from provaforge.sourcecheck import CHANGED, FAILED, GONE, OK, SHUT, SKIPPED, Visitor, check, choose, look_at, says, shape_problem
@@ -55,16 +55,12 @@ def test_a_source_that_did_not_change():
     assert web.asked[2][2] == "bytes=0-65535" and web.asked[1][2] == ""
 
 
-def test_robots_txt_is_obeyed():
+def test_robots_txt_says_how_long_to_wait_and_closes_nothing():
+    """These are single files that their publisher offers, and no crawl (decision of 2026-12-26)."""
     web = Web()
-    web.put(ROBOTS, b"User-agent: *\nDisallow: /list\nCrawl-delay: 7\n")
+    web.put(ROBOTS, b"User-agent: *\nDisallow: /\nCrawl-delay: 7\n")
     seen = web.look()
-    assert (seen.data, seen.terms) == (SHUT, OK) and "robots.txt" in seen.data_detail
-    assert LIST not in [a[1] for a in web.asked] and web.asked[1][0] == 7.0
-    # A rule for this program by name wins over the one for everybody.
-    web = Web()
-    web.put(ROBOTS, b"User-agent: *\nAllow: /\n\nUser-agent: provaforge\nDisallow: /\n")
-    assert web.look().terms == SHUT and len(web.asked) == 1
+    assert (seen.data, seen.terms) == (OK, OK) and [a[0] for a in web.asked] == [0.0, 7.0, 14.0]
 
 
 @pytest.mark.parametrize("status", [0, 500, 503, 429])
@@ -98,9 +94,9 @@ def test_changed_terms_and_changed_form():
 def test_redirects_are_judged_again():
     web = Web()
     web.put(LIST, status=302, location="https://files.example.net/list.json")
-    web.put("https://files.example.net/robots.txt", b"User-agent: *\nDisallow: /\n")
+    web.put("https://files.example.net/robots.txt", status=503)
     web.put("https://files.example.net/list.json", b"{}")
-    assert web.look().data == SHUT and "https://files.example.net/list.json" not in [a[1] for a in web.asked]
+    assert web.look().data == FAILED and "https://files.example.net/list.json" not in [a[1] for a in web.asked]
     web.put("https://files.example.net/robots.txt", b"")
     seen = web.look()
     assert seen.data == OK and "moved to https://files.example.net/list.json" in seen.data_detail
@@ -138,7 +134,7 @@ def test_finding_the_deciding_sentence(page, sentence, missing):
 
 @pytest.mark.parametrize("head, form, good", [
     (b"\xef\xbb\xbf {", "json", True), (b"[1]", "json lines", True), (b"no", "json", False), (b"PK\x03\x04..", "zip", True), (b"<html>", "zip", False),
-    (b"\x1f\x8b..", "gzip", True), (b"\xfd7zXZ\x00..", "xz", True), (b"\x28\xb5\x2f\xfd", "zstd", True), (b"a,b", "text", True), (b"<!-- x -->\n<!doctype html>", "text", False),
+    (b"\x1f\x8b..", "gzip", True), (b"BZh91AY", "bzip2", True), (b"\xfd7zXZ\x00..", "xz", True), (b"\x28\xb5\x2f\xfd", "zstd", True), (b"a,b", "text", True), (b"<!-- x -->\n<!doctype html>", "text", False),
     (b"<html lang='de'>", "html", True), (b"{}", "html", False),
 ])
 def test_forms(head, form, good):
@@ -146,14 +142,14 @@ def test_forms(head, form, good):
 
 
 def test_which_sources_and_the_report():
-    bare = {k: v for k, v in entry(id="free", feeds=["free"], state="candidate").items() if k not in ("used_by", "check")}
-    known = made(entry(), bare)
+    bare = {k: v for k, v in entry(id="free", feeds=["free"], state="open").items() if k not in ("used_by", "check")}
+    known = made(entry(), bare, shut())
     assert [s.id for s in choose(known)] == ["example"]
-    assert [s.id for s in choose(known, every_green=True)] == ["example", "free"]
+    assert [s.id for s in choose(known, every_open=True)] == ["example", "free"]
     assert [s.id for s in choose(known, ids=["free"])] == ["free"]
     web = Web()
     seen = []
-    report = check(choose(known, every_green=True), web.visitor(), each=seen.append)
+    report = check(choose(known, every_open=True), web.visitor(), each=seen.append)
     assert (report["looked_at"], report["fine"], report["to_look_at"]) == (2, 2, []) and [f.id for f in seen] == ["example", "free"]
     assert seen[1].data == SKIPPED
     web.put(TERMS, status=404)

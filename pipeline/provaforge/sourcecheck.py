@@ -3,12 +3,13 @@
 For each source at most three requests are made: robots.txt of a site once,
 the page with the terms, and the first 64 KB of the list. Between two requests
 to one site there are at least two seconds, or as many as its robots.txt asks
-for. Nothing is tried twice, no login is used, and an address that robots.txt
-closes for programs is not asked for. The answer is a report. Nothing in the
-register changes: a person reads what is new and changes the entry.
+for. Nothing is tried twice, no login is used, and a refusal is the end. The
+answer is a report. Nothing in the register changes: a person reads what is new
+and changes the entry.
 
-robots.txt is read as RFC 9309 says: a missing file (4xx) closes nothing, one
-that cannot be read (5xx, no answer) closes everything for now.
+These are single files and pages that their publisher offers, and no crawl. So
+robots.txt is asked for the pause between two requests and closes nothing. A
+site that cannot even send that file (5xx, 429, no answer) is left alone.
 """
 
 from __future__ import annotations
@@ -25,7 +26,7 @@ from urllib.robotparser import RobotFileParser
 import httpx
 
 from .config import HTTP_MAX_REDIRECTS, HTTP_TIMEOUT_SECONDS, USER_AGENT, host_is_denied
-from .register import GREEN, OPEN_STATES, Register, Source, words
+from .register import CLOSED, IN_USE, Register, Source, words
 
 PAUSE_SECONDS = 2.0
 LONGEST_PAUSE_SECONDS = 30.0
@@ -34,7 +35,7 @@ MAX_SAMPLE_BYTES = 64 * 1024
 MAX_ROBOTS_BYTES = 512 * 1024  # RFC 9309 asks for at least 500 KiB
 
 OK, CHANGED, GONE, SHUT, FAILED, SKIPPED = "ok", "changed", "gone", "shut", "failed", "not asked"
-_MAGIC = {"zip": b"PK\x03\x04", "gzip": b"\x1f\x8b", "xz": b"\xfd7zXZ\x00", "zstd": b"\x28\xb5\x2f\xfd"}
+_MAGIC = {"zip": b"PK\x03\x04", "gzip": b"\x1f\x8b", "bzip2": b"BZh", "xz": b"\xfd7zXZ\x00", "zstd": b"\x28\xb5\x2f\xfd"}
 
 
 @dataclass(frozen=True)
@@ -104,7 +105,7 @@ class Visitor:
         self._sleep, self._clock = sleep, clock
         self._last: dict[str, float] = {}
         self._pause: dict[str, float] = {}
-        self._robots: dict[str, RobotFileParser | Answer] = {}
+        self._sites: dict[str, Answer | None] = {}
         self._seen: dict[tuple[str, int], Answer] = {}
 
     def close(self) -> None:
@@ -134,11 +135,11 @@ class Visitor:
         finally:
             self._last[host] = self._clock()
 
-    def _closed(self, url: str) -> Answer | None:
-        """Why this address is not asked for, or None when robots.txt leaves it open."""
+    def _busy(self, url: str) -> Answer | None:
+        """Why this site is left alone for now, or None. Learns the pause that it asks for."""
         parts = urlsplit(url)
         host = (parts.hostname or "").lower()
-        if host not in self._robots:
+        if host not in self._sites:
             address, status, body = f"https://{host}/robots.txt", 0, b""
             try:
                 for _hop in range(HTTP_MAX_REDIRECTS + 1):
@@ -147,20 +148,17 @@ class Visitor:
                         break
                     address = target
             except (httpx.HTTPError, httpx.InvalidURL, zlib.error) as exc:
-                self._robots[host] = Answer(FAILED, f"robots.txt of {host} cannot be read ({type(exc).__name__}), so nothing was asked. Look again later")
-                return self._robots[host]  # type: ignore[return-value]
+                self._sites[host] = Answer(FAILED, f"robots.txt of {host} cannot be read ({type(exc).__name__}), so nothing was asked. Look again later")
+                return self._sites[host]
             if status >= 500 or status == 429:
-                self._robots[host] = Answer(FAILED, f"robots.txt of {host} answers HTTP {status}, so nothing was asked. Look again later")
+                self._sites[host] = Answer(FAILED, f"robots.txt of {host} answers HTTP {status}, so nothing was asked. Look again later")
             else:
                 rules = RobotFileParser()
                 rules.parse(body.decode("utf-8", "replace").splitlines() if status == 200 else [])
-                self._robots[host] = rules
+                self._sites[host] = None
                 asked = rules.crawl_delay(USER_AGENT)
                 self._pause[host] = min(max(PAUSE_SECONDS, float(asked or 0)), LONGEST_PAUSE_SECONDS)
-        rules = self._robots[host]
-        if isinstance(rules, Answer):
-            return rules
-        return None if rules.can_fetch(USER_AGENT, url) else Answer(SHUT, f"robots.txt of {host} closes this address for programs")
+        return self._sites[host]
 
     def get(self, url: str, limit: int) -> Answer:
         """The first limit bytes at url, and what happened."""
@@ -177,9 +175,9 @@ class Visitor:
                 return Answer(SKIPPED, f"{current} is not an https address")
             if host_is_denied(parts.hostname or ""):
                 return Answer(SHUT, "the clean-room rule excludes this site")
-            closed = self._closed(current)
-            if closed is not None:
-                return closed
+            busy = self._busy(current)
+            if busy is not None:
+                return busy
             try:
                 status, target, body = self._request(current, limit, headers)
             except (httpx.HTTPError, httpx.InvalidURL, zlib.error) as exc:
@@ -206,7 +204,7 @@ def look_at(source: Source, visitor: Visitor) -> Finding:
         missing = says(answer.body, licence["sentence"])
         if missing:
             terms, terms_detail = CHANGED, f"no longer on the page: {missing[0][:160]!r}"
-    if sample is None or "robots" in source.data["fetch"]:
+    if sample is None:
         return Finding(source.id, source.state, SKIPPED, "no program reads this list", terms, terms_detail)
     answer = visitor.get(sample["address"], MAX_SAMPLE_BYTES)
     data, data_detail = answer.status, answer.detail
@@ -217,11 +215,11 @@ def look_at(source: Source, visitor: Visitor) -> Finding:
     return Finding(source.id, source.state, data, data_detail, terms, terms_detail)
 
 
-def choose(known: Register, *, ids: Iterable[str] = (), every_green: bool = False) -> list[Source]:
-    """The sources to look at: the named ones, or those in use, and with every_green the free ones too."""
+def choose(known: Register, *, ids: Iterable[str] = (), every_open: bool = False) -> list[Source]:
+    """The sources to look at: the named ones, or those in use, and with every_open those that nobody has connected."""
     if ids:
         return [known.get(identifier) for identifier in ids]
-    return [s for s in known.sources if s.state in OPEN_STATES or (every_green and s.colour == GREEN)]
+    return [s for s in known.sources if s.state in IN_USE or (every_open and s.state not in CLOSED)]
 
 
 def check(sources: Iterable[Source], visitor: Visitor, *, each: Callable[[Finding], None] = lambda finding: None) -> dict[str, Any]:

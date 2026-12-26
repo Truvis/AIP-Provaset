@@ -209,10 +209,10 @@ It ends with status 1 when a source has to be looked at. The report names each o
 
 | It says | What to do |
 | --- | --- |
-| `terms changed` | Open the page. When the words only moved, correct `licence.sentence` or `licence.address` in `sources/register.yaml`. When the meaning changed, change the colour and the state. The pipeline stops using the source at once |
+| `terms changed` | Open the page and correct `licence` in `sources/register.yaml`. Tell the owner of the product when the meaning changed. Nothing stops |
 | `list changed` | The file has another form. The reader needs work, and the old bundle or list stays until then |
 | `gone` | The address answers 404. Look for the new one on the page of the publisher |
-| `shut` | The site or its robots.txt refuses programs. Do not look for a way around it. Write to the publisher |
+| `shut` | The site refuses programs or asks for a login. Do not look for a way around it. When it stays so, set the state to `not public` with a `reason` |
 | `failed` | No answer today. Run it again tomorrow |
 
 After a change of the register run `make sources-doc`. `make content-lists` makes the lists in `dist/lists`, and `report.md` there says what is new (`pipeline/README.md`, section "Lists").

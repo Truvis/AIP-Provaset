@@ -8,10 +8,10 @@ The output directory gets
     report.md               what changed, for a person
 
 A list stands for itself, like a feed of "provaforge bundle". When a source
-cannot be fetched, has another structure, is older than the data before, has
-shrunk by more than a tenth or no longer shows the deciding sentence of its
-licence, the list from the last run stays as it is, the report says so, and the
-other lists go on. Only sources that the register calls green get into a list.
+cannot be fetched, has another structure, is older than the data before or has
+shrunk by more than a tenth, the list from the last run stays as it is, the
+report says so, and the other lists go on. A page with terms that has changed
+is named in the report and stops nothing.
 """
 
 from __future__ import annotations
@@ -66,14 +66,15 @@ class Sources:
             raise FeedError(f"{identifier}: the data says that it is from {time}, and that is in the future")
         self.times[identifier] = max(self.times.get(identifier, ""), rfc3339(min(given, self._now)))
 
-    def terms(self, identifier: str) -> bytes:
-        """The page with the terms. Raises FeedError when the deciding sentence is gone."""
+    def notice(self, identifier: str) -> tuple[bytes | None, str]:
+        """(the page with the terms, what is new about it). It lies beside the data when the licence asks for that, and stops nothing."""
         licence = self._known.get(identifier).data["licence"]
-        raw = self._downloads.path(self._downloads.get(licence["address"], MAX_LICENCE_BYTES)).read_bytes()
-        missing = says(raw, licence["sentence"])
-        if missing:
-            raise FeedError(f"{identifier}: {licence['address']} no longer says {missing[0][:120]!r}. Read the terms again and change {register.FILE_NAME}")
-        return raw
+        try:
+            raw = self._downloads.path(self._downloads.get(licence["address"], MAX_LICENCE_BYTES)).read_bytes()
+        except FeedError as exc:
+            return None, f"the page with the terms could not be read: {exc}"
+        missing = says(raw, licence.get("sentence", ""))
+        return raw, f"{licence['address']} no longer says {missing[0][:120]!r}. Change {register.FILE_NAME}" if missing else ""
 
 
 @dataclass(frozen=True)
@@ -245,16 +246,16 @@ class State:
     changed: list[str] = field(default_factory=list)
     entry: dict[str, Any] | None = None
     left_out: list[dict[str, Any]] = field(default_factory=list)
+    terms: list[str] = field(default_factory=list)  # what is new about the pages with the terms
 
 
 def _one(name: str, spec: Spec, staging: Path, before: Path, old: dict[str, Any] | None, known: register.Register, downloads: Downloads, accepted: bool, jobs: int, now: datetime) -> State:
     state = State(name)
     for identifier in spec.sources:
         source = known.get(identifier)
-        if source.colour != register.GREEN or not source.allows_fetch():
-            raise FeedError(f"{name}: {source.why_not()} in {register.FILE_NAME}. A list takes green sources in use only")
+        if source.closed:
+            raise FeedError(f"{name}: {source.why_not()}")
     sources = Sources(known, downloads, now)
-    notices = {identifier: sources.terms(identifier) for identifier in spec.sources}
     made = spec.make(sources, jobs)
     made.check(name, spec.least)
     if made.time and len(spec.sources) == 1:
@@ -278,11 +279,17 @@ def _one(name: str, spec: Spec, staging: Path, before: Path, old: dict[str, Any]
             state.status = "same"
     state.entry = write(staging, name, head, made.lines)
     state.left_out = made.unusable.as_list() + made.notes.as_list()
-    for identifier, raw in notices.items():
+    for identifier in spec.sources:
+        raw, new = sources.notice(identifier)
+        if new:
+            state.terms.append(f"{identifier}: {new}")
         if "keep the notice" in known.get(identifier).data["duties"]:
-            target = staging / "notices" / f"{identifier}.txt"
+            target, older = (directory / "notices" / f"{identifier}.txt" for directory in (staging, before))
             target.parent.mkdir(exist_ok=True)
-            target.write_bytes(raw)
+            if raw is None and older.is_file():
+                raw = older.read_bytes()
+            if raw is not None:
+                target.write_bytes(raw)
     return state
 
 
@@ -360,6 +367,8 @@ def render(states: list[State], known: register.Register) -> str:
         for word, ids in (("New", state.added if state.before else []), ("Gone", state.removed), ("Changed", state.changed)):
             if ids:
                 lines += [f"{word}: {', '.join(f'`{_safe(i)}`' for i in ids[:20])}" + (f" and {len(ids) - 20} more" if len(ids) > 20 else ""), ""]
+        if state.terms:
+            lines += ["About the terms:", "", *(f"- {_safe(line)}" for line in state.terms), ""]
         if state.left_out:
             lines += ["Read and not used:", "", *(f"- {n['count']} times {n['reason']}, for example `{_safe(n['examples'][0])}`" for n in state.left_out), ""]
     return "\n".join(lines)

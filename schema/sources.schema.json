@@ -2,12 +2,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://provaset.example/schema/sources.schema.json",
   "title": "Register of the lists and feeds that Provaset knows",
-  "description": "sources/register.yaml. The pipeline fetches only what an entry here allows, and docs/SOURCES.md is made from it.",
+  "description": "sources/register.yaml: where each source is, who publishes it, under which licence and what we owe the publisher. docs/SOURCES.md is made from it. Only the two closed states stop a fetch or a release.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema_version", "groups", "sources"],
   "properties": {
-    "schema_version": {"const": "1.0"},
+    "schema_version": {"const": "2.0"},
     "groups": {
       "description": "The headings of docs/SOURCES.md in their order.",
       "type": "array",
@@ -27,7 +27,7 @@
     "source": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "name", "publisher", "group", "address", "format", "licence", "colour", "duties", "may", "brings", "update", "fetch", "state"],
+      "required": ["id", "name", "publisher", "group", "address", "format", "licence", "duties", "brings", "update", "fetch", "state"],
       "properties": {
         "id": {"$ref": "#/$defs/id"},
         "name": {"$ref": "#/$defs/line"},
@@ -49,23 +49,13 @@
             "read_again_on": {"$ref": "#/$defs/day"}
           }
         },
-        "colour": {"enum": ["green", "facts only", "ask first", "no"]},
         "duties": {
+          "description": "What the licence asks for when the data is passed on. Every file names its source in any case.",
           "type": "array",
           "uniqueItems": true,
           "items": {"enum": ["name the source", "link the licence", "say what was changed", "keep the notice", "share alike", "name the date", "name the author", "say that nobody endorses us", "read the licence of each record", "leave parts out"]}
         },
         "duty": {"description": "The duties in words, where the list above is not enough.", "$ref": "#/$defs/line"},
-        "may": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["store", "show", "pass_on"],
-          "properties": {
-            "store": {"enum": ["yes", "compare", "no"]},
-            "show": {"enum": ["yes", "facts", "link", "no"]},
-            "pass_on": {"enum": ["yes", "facts", "test", "no"]}
-          }
-        },
         "brings": {"description": "What the list adds.", "$ref": "#/$defs/line"},
         "trap": {"$ref": "#/$defs/line"},
         "update": {"$ref": "#/$defs/line"},
@@ -88,15 +78,16 @@
               "minItems": 1,
               "uniqueItems": true,
               "items": {"$ref": "#/$defs/pattern"}
-            },
-            "robots": {"description": "Present when the site asks programs to stay away.", "const": "refuses programs"}
+            }
           }
         },
-        "state": {"enum": ["used", "connected", "candidate", "waiting", "refused"]},
+        "state": {
+          "description": "used: its data is in the product. connected: a program reads it, and what it gives is not in the product yet. open: may be connected. The other two are closed: no program asks for the source and no release holds its data.",
+          "enum": ["used", "connected", "open", "not public", "written by another scanner maker"]
+        },
+        "reason": {"description": "Why a source is closed, in one short sentence.", "$ref": "#/$defs/line"},
         "used_by": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/line"}},
         "feeds": {"description": "The names that bundles, lists and rows carry for this source in the field feed.", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/id"}},
-        "exception": {"description": "Why a source is in use although its terms are open. Needed for may.pass_on test.", "$ref": "#/$defs/line"},
-        "letter": {"description": "The letter in docs/research/sources/letters.md that asks for this source.", "type": "string", "pattern": "^[A-Z][0-9]{1,2}$"},
         "check": {
           "description": "How \"provaforge sources check\" recognises the list.",
           "type": "object",
@@ -104,37 +95,21 @@
           "required": ["address", "form"],
           "properties": {
             "address": {"$ref": "#/$defs/secure"},
-            "form": {"enum": ["json", "json lines", "zip", "gzip", "xz", "zstd", "text", "html"]},
+            "form": {"enum": ["json", "json lines", "zip", "gzip", "bzip2", "xz", "zstd", "text", "html"]},
             "has": {"description": "Words that stand in the first 64 KB.", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/line"}}
           }
         }
       },
       "allOf": [
         {
-          "if": {"required": ["colour"], "properties": {"colour": {"const": "green"}}},
-          "then": {"properties": {"may": {"properties": {"store": {"const": "yes"}, "show": {"const": "yes"}, "pass_on": {"const": "yes"}}}, "licence": {"required": ["sentence"]}}}
-        },
-        {
-          "if": {"required": ["colour"], "properties": {"colour": {"const": "facts only"}}},
-          "then": {"properties": {"may": {"properties": {"store": {"const": "compare"}, "show": {"enum": ["link", "facts"]}, "pass_on": {"enum": ["no", "facts"]}}}}}
-        },
-        {
-          "if": {"required": ["colour"], "properties": {"colour": {"const": "ask first"}}},
-          "then": {"properties": {"may": {"properties": {"pass_on": {"enum": ["no", "test"]}}}}}
-        },
-        {
-          "if": {"required": ["colour"], "properties": {"colour": {"const": "no"}}},
-          "then": {"properties": {"may": {"properties": {"store": {"const": "no"}, "show": {"const": "no"}, "pass_on": {"const": "no"}}}, "state": {"const": "refused"}}},
-          "else": {"properties": {"state": {"enum": ["used", "connected", "candidate", "waiting"]}}}
-        },
-        {
-          "if": {"required": ["may"], "properties": {"may": {"required": ["pass_on"], "properties": {"pass_on": {"const": "test"}}}}},
-          "then": {"required": ["exception"]}
-        },
-        {
           "if": {"required": ["state"], "properties": {"state": {"enum": ["used", "connected"]}}},
-          "then": {"required": ["used_by", "check"], "properties": {"fetch": {"anyOf": [{"required": ["from"]}, {"required": ["pages"]}], "properties": {"robots": false}}}},
-          "else": {"properties": {"used_by": false, "exception": false}}
+          "then": {"required": ["used_by", "check"], "properties": {"fetch": {"anyOf": [{"required": ["from"]}, {"required": ["pages"]}]}}},
+          "else": {"properties": {"used_by": false}}
+        },
+        {
+          "if": {"required": ["state"], "properties": {"state": {"enum": ["not public", "written by another scanner maker"]}}},
+          "then": {"required": ["reason"], "properties": {"fetch": {"properties": {"from": false, "pages": false}}}},
+          "else": {"properties": {"reason": false}}
         }
       ]
     }

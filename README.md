@@ -31,7 +31,7 @@ Every affected finding is reported at vendor severity. Unknown is never reported
 - **Not for Windows, macOS or network devices.** Linux only: distributions that use dpkg, rpm or apk.
 - **Not an agent that researches at your site.** No model and no research runs in the scanner. It executes signed, declarative content and nothing else.
 - **Not an exploitation tool.** Collection is read-only. Remote checks are non-destructive HTTP fingerprints. There is no exploit code and nothing evasive.
-- **Not production ready.** One signing key, one content origin, unsigned binaries, seven sample detections that a model wrote and no person has reviewed, and data sources whose licence terms for commercial use are unresolved. See `docs/LIMITS.md` and `docs/SECURITY.md`.
+- **Not production ready.** One signing key, one content origin, unsigned binaries, and seven sample detections that a model wrote and no person has reviewed. See `docs/LIMITS.md` and `docs/SECURITY.md`.
 
 Scan only systems you are authorised to scan.
 
@@ -248,7 +248,7 @@ And one rule limits what reviewed content can do: only lab-validated content (ti
 - Amazon Linux, Oracle Linux and Fedora have no row data of ours. The scanner reads the advisories that their package manager keeps on the machine and says so. Software from other repositories, from source or from a language package manager has none at all.
 - With version rows nearly every host has findings without a fix, so `provaset scan` exits with 1. Gate automation on the counts.
 - Linux only, with a closed catalogue of facts. A new kind of fact needs an engine release.
-- Version data from the Debian tracker carries no stated licence. Ubuntu and Alpine data are CC BY-SA 4.0. Microsoft data is not used. These terms are unresolved for a commercial product.
+- Microsoft's own update data is not connected yet. `docs/SOURCES.md` names every source with its licence: Debian's tracker states none, and the rows of Ubuntu and Alpine are share-alike files of their own (CC BY-SA 4.0).
 - AI-authored content must be reviewed by a person before release. None of the seven samples has been.
 - A third-party package with the same name as a distribution's package can be judged by the wrong row. A detection drafted by the pipeline can call a vulnerable nginx.org build `not_affected` for that reason.
 - No finding is lowered without lab validation and a named approver.

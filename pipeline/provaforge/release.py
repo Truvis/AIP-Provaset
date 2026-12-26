@@ -376,28 +376,32 @@ def _outdated(
     return problems
 
 
-def _check_terms(content: Path, listed: list[dict[str, Any]], key_id: str, bundles: Path | None = None) -> None:
-    """Hold what this release passes on against the register of sources.
+def _sources(content: Path, listed: list[dict[str, Any]], bundles: Path | None = None) -> list[str]:
+    """One line for every source whose data this release passes on: who, where, under which licence, and what we owe.
 
-    A bundle is the data of its feed as a whole, so its feed needs an entry
-    that allows it, and so does a second source whose data is in the same file.
-    A row in a detection is a single fact that a person looked
-    at, and it may come from a page without an entry. A source that the
-    register shuts is refused there too, and one with open terms is named.
+    The terms stop nothing here. Refused is the data of a closed source, which
+    is not public or was written by another scanner maker, and a bundle whose
+    feed no entry names, because nobody could say where its data is from.
+    A row in a detection is a single fact that a person looked at. It may come
+    from a page without an entry.
     """
     known = register.load()
+    used: dict[str, register.Source] = {}
     problems = []
     for entry in listed:
-        feeds = [entry["feed"]]
+        feeds = [entry["feed"], *bundle_files.COMPLETED_FROM.get(entry["feed"], ())]
         second = bundle_files.PUBLISHED_FROM.get(entry["feed"])
         if second and bundle_files.format_of(bundles or content, entry) == bundle_files.ROWS_FORMAT:
             feeds.append(second)
         for feed in feeds:
             try:
-                known.check_pass_on(feed, key_id)
+                source = known.of_feed(feed)
             except register.NotAllowed as exc:
                 problems.append(f"{entry['path']}: {exc}")
-    open_terms: dict[str, set[str]] = {}
+                continue
+            used[source.id] = source
+            if source.closed:
+                problems.append(f"{entry['path']}: {source.why_not()}")
     directory = content / "detections"
     for path in sorted(directory.rglob("*.json")) if directory.is_dir() else []:
         for row in parse_json(path.read_bytes())["applicability"]["rows"]:
@@ -405,15 +409,12 @@ def _check_terms(content: Path, listed: list[dict[str, Any]], key_id: str, bundl
                 source = known.of_feed(row["source"]["name"])
             except register.NotAllowed:
                 continue
-            answer = source.data["may"]["pass_on"]
-            if answer == "no":
-                problems.append(f"{path.name}: a row names {source.id}, and {register.FILE_NAME} allows no use of it")
-            elif answer == "test" and not key_id.startswith(DEV_KEY_PREFIX):
-                open_terms.setdefault(source.id, set()).add(path.stem)
+            used[source.id] = source
+            if source.closed:
+                problems.append(f"{path.name}: {source.why_not()}")
     if problems:
-        raise PipelineError("release refused, the terms of a source do not allow it:\n  " + "\n  ".join(sorted(set(problems))))
-    for identifier, ids in sorted(open_terms.items()):
-        loud_warning(f"release: {len(ids)} detections have rows from {identifier}, whose terms are open ({register.FILE_NAME}): {', '.join(sorted(ids)[:10])}. Get an answer before customers receive them.")
+        raise PipelineError("release refused:\n  " + "\n  ".join(sorted(set(problems))))
+    return [f"{source.attribution()}. Owed: {source.owed()}" for _, source in sorted(used.items())]
 
 
 def _check_in_place(content: Path, entries: list[dict[str, Any]]) -> None:
@@ -630,7 +631,7 @@ def release(
             f"an index with row bundles is signed with a development key only: {named}. "
             "Whether a batch review is enough for a real release is an open decision of the product owner (docs/COVERAGE.md section 1)."
         )
-    _check_terms(content, listed, key.key_id if key else "", Path(bundles) if bundles is not None else None)
+    passed_on = _sources(content, listed, Path(bundles) if bundles is not None else None)
     if listed:
         approvers = sorted({e["batch"]["approved_by"] for e in listed if e.get("batch")})
         loud_warning(
@@ -706,6 +707,7 @@ def release(
         for path in sorted({e["path"] for e in in_use} - {e["path"] for e in listed}):
             (content / path).unlink(missing_ok=True)
 
+    info("release: the sources of this release and their terms:" + "".join(f"\n  {line}" for line in passed_on) if passed_on else "release: no data of a source of the register is in this release")
     return {
         "content_version": index["content_version"],
         "generated_at": index["generated_at"],

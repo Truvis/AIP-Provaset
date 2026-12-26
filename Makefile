@@ -55,7 +55,7 @@ PROVAFORGE ?= PYTHONPATH="$(ROOT)pipeline$(if $(PYTHONPATH),:$(PYTHONPATH),)" PR
 #   BUNDLE_ARGS   extra options for "provaforge bundle", for example --only debian or --offline
 #   LISTS         directory with the lists of public facts and their report
 #   LIST_ARGS     extra options for "provaforge lists build", for example --only ports
-#   CHECK_ARGS    extra options for "provaforge sources check", for example --every-green
+#   CHECK_ARGS    extra options for "provaforge sources check", for example --every-open
 #   APPROVED_BY   name of the person who read BUNDLES/report.md
 #   BATCH_REPORT  sha256 of that report. With both set, content-release-dev takes the bundles
 WORK   ?= work
@@ -268,7 +268,7 @@ content-bundle:
 
 ## content-lists: make the lists of public facts and their report in LISTS (needs the network)
 # End of support, attacked flaws, KB numbers, libraries, malware, names and
-# settings, from the green sources of sources/register.yaml. About 850 MB at the
+# settings, from sixteen sources of sources/register.yaml. About 850 MB at the
 # first run. Signs nothing, and no scanner reads these files yet.
 content-lists:
 	$(PROVAFORGE) lists build --out "$(LISTS)" --downloads "$(FEEDS_DIR)" $(LIST_ARGS)
@@ -278,7 +278,7 @@ sources-doc:
 	$(PROVAFORGE) sources doc
 
 ## sources-check: ask every source in use whether it still answers with the same terms and form (needs the network)
-# At most three requests for each source, two seconds apart, and robots.txt first.
+# At most three requests for each source, two seconds apart.
 sources-check:
 	$(PROVAFORGE) sources check $(CHECK_ARGS)
 

@@ -67,14 +67,26 @@ ROCKY_REPOS = {
     "10": ("10/BaseOS/x86_64", "10/AppStream/x86_64", "10/CRB/x86_64", "10/NFV/x86_64", "10/RT/x86_64", "10/BaseOS/aarch64", "10/AppStream/aarch64", "10/CRB/aarch64"),
 }
 AZURELINUX_OSV_URL = "https://osv-vulnerabilities.storage.googleapis.com/Azure%20Linux/all.zip"
-# The updates of SUSE. An archive holds every record that names one of its products, so each host needs one of them.
+# SUSE's OVAL files, the ones that also name flaws without an update. SUSE makes them anew once a day.
+# This table says which file has which releases. SLES for SAP and SLED stand in the file of the server.
+SUSE_OVAL_URL = "https://ftp.suse.com/pub/projects/security/oval/{file}-affected.xml.bz2"
+SUSE_OVAL_FILES: dict[str, tuple[tuple[str, str], ...]] = {
+    "suse.linux.enterprise.server.12": (("sles", "12"), ("sles_sap", "12")),
+    "suse.linux.enterprise.server.15": (("sles", "15"), ("sles_sap", "15"), ("sled", "15")),
+    "suse.linux.enterprise.server.16": (("sles", "16"), ("sles_sap", "16")),
+    "suse.linux.micro.6": (("sl-micro", "6"),),
+    "suse.linux.enterprise.micro.5": (("sle-micro", "5"),),
+    "opensuse.leap.15.6": (("opensuse-leap", "15.6"),),
+    "opensuse.leap.16.0": (("opensuse-leap", "16.0"),),
+    "opensuse.leap.16.1": (("opensuse-leap", "16.1"),),
+    "opensuse.tumbleweed": (("opensuse-tumbleweed", "all"),),
+}
+# The records of SUSE's updates, the second source. An archive holds every record that names one of its products.
 SUSE_OSV_URL = "https://osv-vulnerabilities.storage.googleapis.com/{archive}/all.zip"
 SUSE_OSV_ARCHIVES: dict[str, tuple[str, ...]] = {
     "SUSE": ("sles", "sles_sap", "sled", "sl-micro", "sle-micro"),
     "openSUSE": ("opensuse-leap", "opensuse-tumbleweed"),
 }
-# SUSE's OVAL files name open flaws too. They lie on a server whose robots.txt asks every program to stay away from
-# all of it (read on 2026-12-25). So there is no address of them here, and nothing in the pipeline fetches them.
 
 ALPINE_REPOS = ("main", "community")
 DEFAULT_ALPINE_RELEASES = ("3.22", "3.23", "3.24", "3.25")
@@ -139,7 +151,8 @@ MAX_UPDATEINFO_BYTES = 64 * 1024 * 1024
 MAX_UPDATEINFO_UNPACKED_BYTES = 1024 * 1024 * 1024
 MAX_OSV_ARCHIVE_BYTES = 256 * 1024 * 1024
 MAX_OSV_UNPACKED_BYTES = 4 * 1024 * 1024 * 1024
-# The OVAL files of SUSE: 1.2 GB unpacked for SLES 15.
+# The OVAL files of SUSE: 30 MB packed and 1.2 GB unpacked for SLES 15.
+MAX_SUSE_OVAL_BYTES = 256 * 1024 * 1024
 MAX_SUSE_OVAL_UNPACKED_BYTES = 8 * 1024 * 1024 * 1024
 MAX_ARCHIVE_MEMBER_BYTES = 512 * 1024 * 1024
 MAX_ARCHIVE_MEMBERS = 2_000_000
@@ -195,6 +208,7 @@ FEED_HOSTS = (
     "errata.almalinux.org",
     "dl.rockylinux.org",
     "osv-vulnerabilities.storage.googleapis.com",
+    "ftp.suse.com",
     "endoflife.date",
     "codeload.github.com",
     "www.iana.org",

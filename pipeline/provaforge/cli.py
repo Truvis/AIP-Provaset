@@ -106,7 +106,7 @@ def build_parser() -> argparse.ArgumentParser:
     what = p.add_subparsers(dest="what", required=True, metavar="ACTION")
     q = what.add_parser("check", help="ask whether the sources still answer, with the same terms and the same form. Opens connections")
     q.add_argument("--id", dest="ids", action="append", default=[], metavar="ID", help="look at this source only, repeatable (default: every source in use)")
-    q.add_argument("--every-green", action="store_true", help="look at the free sources that are not in use too")
+    q.add_argument("--every-open", action="store_true", help="look at the open sources that are not in use too")
     q.add_argument("--out", type=Path, default=None, metavar="FILE", help="write the report to this file as well")
     q = what.add_parser("doc", help="write the readable register")
     q.add_argument("--out", type=Path, default=None, metavar="FILE", help="default: docs/SOURCES.md of the repository")
@@ -321,7 +321,7 @@ def _sources(args: argparse.Namespace) -> int:
 
     visitor = Visitor()
     try:
-        report = check(choose(known, ids=args.ids, every_green=args.every_green), visitor, each=tell)
+        report = check(choose(known, ids=args.ids, every_open=args.every_open), visitor, each=tell)
     finally:
         visitor.close()
     if args.out is not None:

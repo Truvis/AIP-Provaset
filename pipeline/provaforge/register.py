@@ -1,10 +1,13 @@
-"""The register of sources (sources/register.yaml): what the pipeline may fetch, and what may be passed on.
+"""The register of sources (sources/register.yaml): where data is from, who publishes it, under which licence.
 
-Every list, feed and page that Provaset uses, could use or must not use has an
-entry there with its terms, a colour and a state. The pipeline asks here
-before it opens a connection to a feed, and the release step asks here before
-it signs a file with data of a source. An address that no entry names is
-refused, so a new source starts with a person who reads its terms.
+Every list, feed and page that Provaset uses or knows has an entry there. The
+entry is information: a file names its source from it, and a release prints the
+sources that it passes on with their terms. Questions of permission belong to
+the owner of the product and stop nothing here.
+
+Two states do stop a fetch and a release: "not public" (a login, a payment, a
+block) and "written by another scanner maker". A feed that no entry names is not
+fetched either, because nothing could then say where its data is from.
 
 This module only reads the register. "provaforge sources" checks the sources
 against the network (sourcecheck.py) and writes docs/SOURCES.md.
@@ -26,11 +29,12 @@ from . import schemas
 from .config import ENV_REGISTER, host_is_denied
 from .util import PipelineError
 
-GREEN, FACTS, ASK, NO = "green", "facts only", "ask first", "no"
-USED, CONNECTED, CANDIDATE, WAITING, REFUSED = "used", "connected", "candidate", "waiting", "refused"
-OPEN_STATES = (USED, CONNECTED)
+USED, CONNECTED, OPEN = "used", "connected", "open"
+NOT_PUBLIC, OTHER_SCANNER = "not public", "written by another scanner maker"
+IN_USE, CLOSED = (USED, CONNECTED), (NOT_PUBLIC, OTHER_SCANNER)
 FILE_NAME = "register.yaml"
-DEV_KEY_PREFIX = "dev-"
+# On these sites an address belongs to the account that its path begins with, not to the site.
+GITHUB = {"github.com", "raw.githubusercontent.com", "codeload.github.com", "api.github.com"}
 
 # The duties that the name of a licence brings with it. The test holds the register against this table.
 DUTIES: dict[str, tuple[str, ...]] = {
@@ -52,13 +56,20 @@ DUTIES: dict[str, tuple[str, ...]] = {
 
 
 class NotAllowed(PipelineError):
-    """The register does not allow this address or this use."""
+    """The source is closed, or no entry names it."""
 
 
 def _norm(url: str) -> str:
     """The address without its query and fragment, the host in lower case."""
     parts = urlsplit(url)
     return f"{parts.scheme.lower()}://{(parts.hostname or '').lower()}{parts.path or '/'}"
+
+
+def _place(url: str) -> str:
+    """Whose address it is: the site, or the account at GitHub."""
+    parts = urlsplit(url)
+    host = (parts.hostname or "").lower()
+    return "github.com/" + parts.path.lstrip("/").partition("/")[0].lower() if host in GITHUB else host
 
 
 def _covers(pattern: str, url: str) -> bool:
@@ -77,12 +88,12 @@ class Source:
         return self.data["id"]
 
     @property
-    def colour(self) -> str:
-        return self.data["colour"]
-
-    @property
     def state(self) -> str:
         return self.data["state"]
+
+    @property
+    def closed(self) -> bool:
+        return self.state in CLOSED
 
     @property
     def addresses(self) -> tuple[str, ...]:
@@ -103,14 +114,13 @@ class Source:
     def licence(self) -> str:
         return self.data["licence"]["name"]
 
-    def allows_fetch(self) -> bool:
-        return self.state in OPEN_STATES and "robots" not in self.data["fetch"]
-
     def why_not(self) -> str:
-        """Why the source is not fetched, for a person."""
-        if "robots" in self.data["fetch"]:
-            return f"robots.txt of {self.data['name']} refuses programs"
-        return f"{self.data['name']} has the state {self.state!r} and the colour {self.colour!r}"
+        """Why a closed source is not used, for a person."""
+        return f"{self.data['name']} is {self.state} ({FILE_NAME}, {self.id}): {self.data['reason']}"
+
+    def owed(self) -> str:
+        """What the licence asks for when the data is passed on, for a person."""
+        return self.data.get("duty") or ", ".join(self.data["duties"]) or "nothing stated"
 
     def attribution(self) -> str:
         """The line that a file with data of this source carries."""
@@ -140,13 +150,8 @@ class Register:
             for pattern in source.addresses + source.pages:
                 if host_is_denied(urlsplit(pattern).hostname or ""):
                     raise PipelineError(f"{origin}: {source.id} names an address that the clean-room rule excludes")
-        # A site whose terms forbid the use is refused as a whole, unless it also carries something that is allowed.
-        kept = {self._host(s.data["address"]) for s in self.sources if s.state != REFUSED}
-        self._refused_hosts = {self._host(s.data["address"]): s for s in self.sources if s.state == REFUSED and self._host(s.data["address"]) not in kept}
-
-    @staticmethod
-    def _host(url: str) -> str:
-        return (urlsplit(url).hostname or "").lower()
+        kept = {_place(s.data["address"]) for s in self.sources if not s.closed}
+        self._closed = {_place(s.data["address"]): s for s in self.sources if s.closed and _place(s.data["address"]) not in kept}
 
     def get(self, identifier: str) -> Source:
         if identifier not in self._by_id:
@@ -156,54 +161,27 @@ class Register:
     def of_url(self, url: str) -> list[Source]:
         """Every source with an address that covers url. Several can share one file, for example a zip of OSV.
 
-        The page with the terms belongs to a source too: a list is made only while its terms still stand there.
+        The page with the terms belongs to a source too.
         """
         plain = _norm(url)
         return [s for s in self.sources if any(_covers(p, plain) for p in s.addresses) or (s.addresses and plain == _norm(s.data["licence"]["address"]))]
 
+    def check_page(self, url: str) -> None:
+        """Raise NotAllowed when the address belongs to a closed source."""
+        closed = self._closed.get(_place(url))
+        if closed is not None:
+            raise NotAllowed(f"{url}: {closed.why_not()}")
+
     def check_fetch(self, url: str) -> None:
-        """Raise NotAllowed unless a source with an open state names this address."""
-        found = self.of_url(url)
-        if not found:
-            raise NotAllowed(f"{url}: no source in {FILE_NAME} names this address. Read the terms and add an entry first")
-        if not any(source.allows_fetch() for source in found):
-            raise NotAllowed(f"{url}: {found[0].why_not()} in {FILE_NAME}")
-
-    def check_page(self, url: str, *, named: bool = False) -> None:
-        """Raise NotAllowed unless an entry allows this page as evidence.
-
-        named means that a person put the site into the scope file. Then an
-        entry is not needed, but a site whose terms forbid the use stays shut,
-        and so does one whose robots.txt refuses programs.
-        """
-        refused = self._refused_hosts.get(self._host(url))
-        if refused is not None:
-            raise NotAllowed(f"{url}: {refused.why_not()} in {FILE_NAME}")
-        plain = _norm(url)
-        shut = next((s for s in self.sources if "robots" in s.data["fetch"] and any(_covers(p, plain) for p in s.addresses)), None)
-        if shut is not None:
-            raise NotAllowed(f"{url}: {shut.why_not()} in {FILE_NAME}")
-        if not named and not any(s.allows_fetch() and any(_covers(p, plain) for p in s.pages) for s in self.sources):
-            raise NotAllowed(f"{url}: no source in {FILE_NAME} allows this page as evidence")
+        """Raise NotAllowed for a feed of a closed source, and for one that no entry names."""
+        self.check_page(url)
+        if not self.of_url(url):
+            raise NotAllowed(f"{url}: no source in {FILE_NAME} names this address. Add an entry, so that every file can say where its data is from")
 
     def of_feed(self, feed: str) -> Source:
         if feed not in self._by_feed:
-            raise NotAllowed(f"no source in {FILE_NAME} has the feed name {feed!r}")
+            raise NotAllowed(f"no source in {FILE_NAME} has the feed name {feed!r}. Add it to an entry, so that the release can say where the data is from")
         return self._by_feed[feed]
-
-    def check_pass_on(self, feed: str, key_id: str = "") -> Source:
-        """Raise NotAllowed unless data of this feed may go to customers.
-
-        "test" allows it for a release that is signed with a development key,
-        whose id starts with "dev-", and for nothing else. "facts" is for
-        links and short quotes. Whoever calls this for such a feed ships no more.
-        """
-        source = self.of_feed(feed)
-        answer = source.data["may"]["pass_on"]
-        if answer == "no" or (answer == "test" and not key_id.startswith(DEV_KEY_PREFIX)):
-            what = "only in a release for tests, signed with a development key" if answer == "test" else "not at all"
-            raise NotAllowed(f"data of {source.data['name']} may be passed on {what} ({FILE_NAME}, {source.id})")
-        return source
 
 
 def find_register(start: Path | None = None) -> Path:

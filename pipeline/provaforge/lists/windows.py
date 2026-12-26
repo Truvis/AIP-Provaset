@@ -1,7 +1,7 @@
 """windows-updates: which KB number belongs to which build and month of Windows Server.
 
-Microsoft's own update data has no terms that allow a product to pass it on.
-Three other publications of Microsoft do, and together they say the same:
+Microsoft's own update data (entry msrc of the register) is not read yet. Three
+other publications of Microsoft say a part of the same:
 
 - the updates put into the Azure Guest OS: KB number, kind, system, day
 - the notes to the node images of AKS: the build of an image and its KB numbers

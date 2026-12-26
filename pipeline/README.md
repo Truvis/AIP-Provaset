@@ -229,25 +229,26 @@ Only a key whose id starts with `dev-` signs an index with bundles. That is a ru
 
 ## The register of sources
 
-`sources/register.yaml` in the root of the repository names every list, feed and page that Provaset uses, could use or must not use: publisher, address, licence with the deciding sentence, colour, duties, state, and what may be stored, shown and passed on. `docs/SOURCES.md` is the readable version.
+`sources/register.yaml` in the root of the repository names every list, feed and page that Provaset uses, could use or must not use: publisher, address, licence with the deciding sentence, what the licence asks for, and state. `docs/SOURCES.md` is the readable version.
 
-The pipeline obeys it:
+That is information. Questions of permission belong to the owner of the product and stop nothing. What does:
 
-- A feed is fetched only from an address under `fetch.from` of an entry with the state `used` or `connected`. Anything else ends with `not_registered`, whatever the list of hosts in `config.py` says.
-- A page is read as evidence only when an entry has it under `fetch.pages`, or when a person named its host in the scope file. A site whose terms forbid the use stays shut in both cases.
-- `release` refuses a bundle whose feed has no entry or whose `may.pass_on` is `no`. `test` (Debian today) works only with a key whose id starts with `dev-`. Rows in single detections whose source has open terms are named in a warning.
+- An entry with the state `not public` or `written by another scanner maker`. Its site is not asked, not as a feed and not as a page for evidence, and `release` refuses its data. The entry says why in one sentence.
+- A feed from an address that no entry has under `fetch.from`, and a bundle whose feed name no entry has: nobody could say where the data is from. The first ends with `not_registered`.
+
+`release` ends with one list: every source whose data is in it, its address, its licence, and what the licence asks for.
 
 ```sh
 provaforge sources check                 # the sources in use: do they answer, with the same terms and form?
-provaforge sources check --every-green   # the free ones that are not connected too, about ten minutes
+provaforge sources check --every-open    # those that are not connected too, about ten minutes
 provaforge sources doc                   # writes docs/SOURCES.md; --check only compares
 ```
 
-`check` makes at most three requests per source, waits two seconds between two requests to one site, reads robots.txt first and never tries twice. It changes nothing. To add a source, read its terms at the source, write the entry with the sentence letter by letter, and in doubt do not write `green`. The tests check that every feed of the code has an entry and that every licence brings its duties.
+`check` makes at most three requests per source, waits two seconds between two requests to one site, or as long as its robots.txt asks for, and never tries twice. It changes nothing. To add a source, read its terms at the source and write the entry with the deciding sentence letter by letter. The tests check that every feed of the code has an entry and that every licence brings its duties.
 
 ## Lists
 
-`provaforge lists build` (or `make content-lists`) makes twelve files from sixteen green sources. `schema/list.schema.json` describes every line.
+`provaforge lists build` (or `make content-lists`) makes twelve files from sixteen sources. `schema/list.schema.json` describes every line.
 
 | List | Lines in December 2026 | From | Good for |
 | --- | --- | --- | --- |
@@ -263,9 +264,8 @@ provaforge sources doc                   # writes docs/SOURCES.md; --check only 
 
 Rules that hold for all of them:
 
-- Only green sources. The licence, its address, the words to show and the duties stand in the first line of each file, and `notices/` holds the licence text of every source that asks to keep it.
-- Before a list is made, the page with the terms is read. When the deciding sentence is gone, the list from the last run stays.
-- The same holds when a source cannot be fetched, has another structure, is older than before or has shrunk by more than a tenth (`--accept-move LIST` accepts that). The other lists go on, and `report.md` says what changed.
+- The licence, its address, the words to show and what the licence asks for stand in the first line of each file, and `notices/` holds the licence text of every source that asks to keep it. When the page with the terms has changed, `report.md` says so.
+- When a source cannot be fetched, has another structure, is older than before or has shrunk by more than a tenth (`--accept-move LIST` accepts that), the list from the last run stays. The other lists go on, and `report.md` says what changed.
 - Names and addresses of people, and everything about the CIS Benchmarks, are left out. Tests look for both.
 - What is not understood is counted in the report and never guessed. A build is given to a KB number only when the sources agree.
 

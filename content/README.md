@@ -82,7 +82,7 @@ What a person does is approve a batch. `docs/RUNBOOK.md` section 3.4 has the ste
 
 | Bundles | Feed | Terms |
 | --- | --- | --- |
-| `rows/debian-*` | Debian security tracker | None stated. Unresolved, see `docs/LIMITS.md` section 3 |
+| `rows/debian-*` | Debian security tracker | None stated |
 | `rows/ubuntu-*` | Canonical's OSV archive | CC BY-SA 4.0, share-alike |
 | `rows/rhel-*` | Red Hat CSAF VEX | CC BY 4.0, attribution to Red Hat, Inc. and a link |
 | `rows/alpine-*` | Alpine secdb | CC BY-SA 4.0, share-alike ([license.txt](https://secdb.alpinelinux.org/license.txt)) |

@@ -371,11 +371,11 @@ The job queue is the seam (CONSOLE C4). An engine is the same container with the
 
 ## 4. Data and rights
 
-The colours are a reading of the published words by people and agents who are not lawyers. **Green**: the text allows use in a product for sale. **Yellow**: no text, or one that does not fit. **Red**: the text forbids it.
+**Since 2026-12-26 the colours are information and decide nothing** (the owner's decision in 1.4). They are a reading of the published words by people and agents who are not lawyers. **Green**: the text allows use in a product for sale. **Yellow**: no text, or one that does not fit. **Red**: the text forbids it.
 
 ### 4.1 Who says what is fixed
 
-| Vendor or system | Colour | Starts now with | Waits for an answer |
+| Vendor or system | Colour | Starts now with | Can be connected next |
 | --- | --- | --- | --- |
 | **CVE List, all vendors** | Green: "perpetual, worldwide, non-exclusive, no-charge, royalty-free ... sublicense, and distribute" [V https://raw.githubusercontent.com/CVEProject/cve-website/dev/src/views/Legal/TermsOfUse.vue]. Keep MITRE's notice | Windows, network systems, storage, controllers, cameras, browsers | |
 | CISA KEV | Green, CC0 [N] | as today | |
@@ -417,7 +417,7 @@ The colours are a reading of the published words by people and agents who are no
 
 ### 4.3 Letters
 
-Plain words, no name of a person in the drafts. Put your name and company in the place of `[...]`. Do not send customer data with them.
+The owner decides whether to send them. No stage waits for an answer. Plain words, no name of a person in the drafts. Put your name and company in the place of `[...]`. Do not send customer data with them.
 
 **To Microsoft** (Microsoft Security Response Center, the contact named in its CSAF files)
 

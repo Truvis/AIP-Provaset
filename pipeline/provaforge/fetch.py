@@ -114,7 +114,7 @@ def check_url(url: str, policy: HostPolicy, purpose: str, *, redirect: bool = Fa
                 raise FetchError("redirect_host", f"redirect to {url} is outside the advisory allowlist")
             raise FetchError("host_not_allowed", f"{url} is not on the advisory allowlist")
         try:
-            register.load().check_page(url, named=host in policy.extra_advisory_hosts)
+            register.load().check_page(url)
         except register.NotAllowed as exc:
             raise FetchError("not_registered", str(exc)) from None
     else:
