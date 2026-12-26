@@ -2403,17 +2403,17 @@ On the basket page the button "Make a report" is a link to `/reports/builder?bas
 PROVASET_LOG_TIMES=/path/to/logs.db go test ./internal/console/logs -run TestTimes -v -timeout 30m
 ```
 
-26 December 2026, with a load of about 50 from other programs on the 4 cores, so these are upper limits. Processor time in milliseconds:
+26 December 2026, with a load of about 40 from other programs on the 4 cores, so the time on the clock was two to three times as long. Processor time in milliseconds:
 
 | Answer | Processor | Answer | Processor |
 | --- | --- | --- | --- |
-| List with its numbers | 117 | One log, all of its lines | 2 |
-| List of the last problems | 77 | Compared with the last good one | 2 |
-| List of one detection, which every log has | 370 | Why, one machine | 3 |
-| A text that no line has (1,500 logs opened) | 361 | Why, all machines, the first time | 595 to 1,108 |
-| Groups by kind, machine, cause | 71, 121, 152 | Why, all machines, again | 124 |
-| Groups by detection | 386 | Support bundle with the facts | 34 |
+| List with its numbers | 76 | One log, all of its lines | 1 |
+| List of the last problems | 50 | Compared with the last good one | 2 |
+| List of one detection, which every log has | 326 | Why, one machine | 2 |
+| A text that no line has (1,500 logs opened) | 312 | Why, all machines, the first time | 531 to 930 |
+| Groups by kind, machine, cause | 80, 97, 134 | Why, all machines, again | 82 |
+| Groups by detection | 315 | Support bundle with the facts | 27 |
 
-**The limit of 300 ms (N16) does not hold there for the first question about all machines, for a list of one detection and for groups by detection.** The first question computes 500 answers and keeps them until the facts or the content change. Measure again without the load.
+**The limit of 300 ms (N16) does not hold there for the first question about all machines, for a list of one detection, for groups by detection and for a text or a name that is looked for.** The first question computes 500 answers and keeps them until the facts or the content change. Measure again without the load.
 
 What the tracer costs a scan: a line about 2 microseconds and 2 allocations. A mounted Debian took 1.23 ms without a log, 1.51 with the steps, 1.72 at "normal" and 2.49 at "everything", without the time of the decisions. Without a tracer nothing is allocated.
