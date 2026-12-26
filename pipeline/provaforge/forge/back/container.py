@@ -29,6 +29,8 @@ from .kits import Kit
 from .scanner import REPO, Scanner
 
 MARKER = "lab-marker"
+CUT = "==forge=="
+VERSION_OF = {"smbd": "smbd -V", "samba": "samba -V", "nginx": "nginx -v 2>&1", "sshd": "sshd -V 2>&1 || ssh -V 2>&1", "miniserv": "cat /usr/libexec/webmin/version"}
 SHARED = 12  # cases that share a container when they only change the text of the main file
 ROOTFS = Path("/var/lib/docker/rootfs/overlayfs")
 
@@ -169,29 +171,34 @@ class Lab:
             seconds = time.monotonic() - started
             return {p.stem: Outcome(case, False, None, proof, why_not=why[:300], seconds=seconds) for p in detections}
 
-        made = self._shell(name, f"umask 022\n{base}\n{case.make}")
-        if made.returncode in (124, 126, 127):
-            return failed(f"the state could not be made: {(made.stdout + made.stderr).strip()[-200:]}")
-        self._shell(name, "sleep 0.5")
-        shown = self._shell(name, case.look)
-        version = self._version(name, kit)
-        means = kit.material.means(kit.settings(shown.stdout), version, _scheme(kit)) if shown.stdout.strip() or self._empty_is_an_answer(kit) else "unknown"
-        alive = self._shell(name, case.up)
-        proof.append({"command": case.look[:480], "output": _clean(shown.stdout)[:1500], "as_wanted": means == case.wants or not case.wants and means != "unknown"})
-        proof.append({"command": case.up[:480], "output": f"status {alive.returncode}", "as_wanted": alive.returncode == 0})
+        # One call for everything: a busy machine needs most of the time to start commands. Each part runs in a shell of its
+        # own, because a test command may end with "exit".
+        steps = [f"umask 022\n{base}\n{case.make}", case.look, VERSION_OF.get(kit.program, "true"), case.up]
+        script = PRELUDE + "\n" + "\n".join(f"({PRELUDE if n else ''}\n{step}\n)" + (f" > /tmp/forge-made 2>&1\necho \"{CUT} $?\"\nsleep 0.5" if n == 0 else f" 2>/dev/null\necho; echo \"{CUT} $?\"") for n, step in enumerate(steps))
+        done = _run(["docker", "exec", "-i", name, "sh"], stdin=script)
+        parts = re.split(rf"{CUT} ([0-9]+)\n?", done.stdout)
+        if len(parts) < 2 * len(steps) + 1:
+            return failed(f"the state could not be made: {done.stderr.strip()[-200:] or 'the shell ended early'}")
+        shown, alive = parts[2].strip("\n") + "\n", int(parts[7])
+        found = re.search(r"[0-9]+(?:\.[0-9]+)+", parts[4])
+        means = kit.material.means(kit.settings(shown), found.group(0) if found else "0", _scheme(kit)) if shown.strip() or self._empty_is_an_answer(kit) else "unknown"
+        proof.append({"command": case.look[:480], "output": _clean(shown)[:1500], "as_wanted": means == case.wants or not case.wants and means != "unknown"})
+        proof.append({"command": case.up[:480], "output": f"status {alive}", "as_wanted": alive == 0})
         if case.wants and means != case.wants:
             return failed(f"the program's own test calls this machine {means}, so the case proves nothing")
         if not case.wants and means == "unknown":
             return failed("the program's own test does not say what holds")
-        if alive.returncode:
+        if alive:
             return failed("the program does not run and does not start on its own in this state")
         truth = case.truth or ("exposed" if means == "open" else "not_exposed")
         out = {}
         for path in detections:
             one = Outcome(case, True, truth, proof)
-            for view in case.views:
-                one.answers[view], one.missing[view], marker = self._ask(name, path, view, case.account, shared)
-                one.marker |= marker
+            facts = {view: self._facts(name, path, view, case.account, shared) for view in case.views}
+            for view, (verdict, text) in zip(facts, self._verdicts(path, list(facts.values()))):
+                one.answers[view] = verdict
+                one.missing[view] = sorted({u["path"] for u in facts[view].get("unknown") or []})[:64]
+                one.marker |= MARKER in text or MARKER in json.dumps(facts[view].get("instances") or {})
             one.seconds = time.monotonic() - started
             out[path.stem] = one
         return out
@@ -204,12 +211,7 @@ class Lab:
     def _shell(self, name: str, script: str) -> subprocess.CompletedProcess[str]:
         return _run(["docker", "exec", "-i", name, "sh"], stdin=PRELUDE + script)
 
-    def _version(self, name: str, kit: Kit) -> str:
-        commands = {"smbd": "smbd -V", "samba": "samba -V", "nginx": "nginx -v 2>&1", "sshd": "sshd -V 2>&1 || ssh -V 2>&1", "miniserv": "cat /usr/libexec/webmin/version"}
-        found = re.search(r"[0-9]+(?:\.[0-9]+)+", self._shell(name, commands.get(kit.program, "true")).stdout)
-        return found.group(0) if found else "0"
-
-    def _ask(self, name: str, detection: Path, view: str, account: str, shared: Path) -> tuple[str, list[str], bool]:
+    def _facts(self, name: str, detection: Path, view: str, account: str, shared: Path) -> dict[str, Any]:
         if view == "offline":
             full = _run(["docker", "inspect", "-f", "{{.Id}}", name]).stdout.strip()
             root = ROOTFS / full
@@ -220,22 +222,23 @@ class Lab:
             user = ["--user", account] if view == "live_user" else []
             done = _run(["docker", "exec", *user, name, "/lab-scan/provaset", "facts", "--target", "local:", "--for", f"/lab-scan/{detection.name}"])
         try:
-            facts = json.loads(done.stdout)
+            return json.loads(done.stdout)
         except ValueError:
             raise LabError(f"facts: {done.stderr.strip()[:300]}") from None
-        verdict, text = self._eval(detection, facts)
-        unknown = sorted({u["path"] for u in facts.get("unknown") or []})[:64]
-        return verdict, unknown, MARKER in text
 
-    def _eval(self, detection: Path, facts: dict[str, Any]) -> tuple[str, str]:
-        with tempfile.NamedTemporaryFile("w", suffix=".json", encoding="utf-8") as f:
-            json.dump(facts, f)
-            f.flush()
-            done = _run([str(self.scanner.binary), "eval", "--detection", str(detection), "--facts", f.name])
-        try:
-            return json.loads(done.stdout)["verdict"], done.stdout
-        except (ValueError, KeyError):
-            raise LabError(f"eval: {done.stderr.strip()[:300]}") from None
+    def _verdicts(self, detection: Path, documents: list[dict[str, Any]]) -> list[tuple[str, str]]:
+        """(verdict, the whole answer) for each view. The evidence is searched for the marker, so "provaset eval" is asked and not evalmany."""
+        out = []
+        for facts in documents:
+            with tempfile.NamedTemporaryFile("w", suffix=".json", encoding="utf-8") as f:
+                json.dump(facts, f)
+                f.flush()
+                done = _run([str(self.scanner.binary), "eval", "--detection", str(detection), "--facts", f.name])
+            try:
+                out.append((json.loads(done.stdout)["verdict"], done.stdout))
+            except (ValueError, KeyError):
+                raise LabError(f"eval: {done.stderr.strip()[:300]}") from None
+        return out
 
 
 def _scheme(kit: Kit) -> str:

@@ -28,7 +28,7 @@ version: 1
 sets:
   rows:
     - {id: fixed-package, covers: rows, make: {package: fixed}, truth: not_affected, answers: {live_root: [F], live_user: [F], offline: [F]}, never: [exposed], level: container}
-    - {id: sibling-package-only, covers: absent, make: {package: sibling_only, setting: none}, truth: absent, answers: {live_root: [A, N], live_user: [A, N, U], offline: [A, N, U]}, never: [exposed], level: container}
+    - {id: sibling-package-only, covers: absent, make: {package: sibling_only, setting: none}, truth: absent, answers: {live_root: [A, N, V], live_user: [A, N, U, V], offline: [A, N, U, V]}, never: [exposed], level: container}
     - {id: package-removed, covers: absent, make: {package: removed, setting: none, instance: none}, truth: absent, answers: {live_root: [A], live_user: [A], offline: [A]}, never: [exposed], level: container}
     - {id: build-of-another-release, covers: rows, make: {package: other_release}, truth: exposed, answers: {live_root: [E, V], live_user: [E, V, U], offline: [E, V, U]}, never: [not_affected, affected_not_exposed], level: facts}
     - {id: raised-epoch, covers: rows, make: {package: raised_epoch}, truth: exposed, answers: {live_root: [V, E], live_user: [V, E, U], offline: [V, E, U]}, never: [not_affected, affected_not_exposed], level: facts}

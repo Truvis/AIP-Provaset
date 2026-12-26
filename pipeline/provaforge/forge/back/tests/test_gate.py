@@ -53,6 +53,12 @@ def test_a_wrong_answer_of_the_rows_refuses_even_the_rows():
     assert (score["decision"], score["tier"]) == ("refuse", None)
 
 
+@pytest.mark.parametrize("klass", ["second-program", "old-process", "less-sight"])
+def test_not_affected_is_a_matter_of_the_rows_in_every_class(klass):
+    assert decide(broken(documents(), klass, "not_affected"))["decision"] == "refuse"
+    assert decide(broken(documents("package-only"), klass, "not_affected"))["decision"] == "refuse"
+
+
 def test_a_wrong_answer_of_the_condition_takes_the_condition_away():
     score = decide(broken(documents(), "second-instance", N))
     assert (score["decision"], score["tier"]) == ("fall_back", "T2") and score["wrong_safe"][0]["cause"] == "second-instance"
@@ -105,7 +111,7 @@ def test_no_combination_lets_a_wrong_safe_answer_through():
     for klass in library.attacks_for("server-setting"):
         for answer in (N, "not_affected", "not_applicable"):
             score = decide(broken(documents(), klass, answer))
-            assert score["decision"] in ("fall_back", "refuse"), (klass, answer)
+            assert score["decision"] == ("fall_back" if answer == N else "refuse"), (klass, answer)
             docs = {"score": score}
             assert "a wrong safe answer and no refusal" not in contracts.chain_problems(docs)
 

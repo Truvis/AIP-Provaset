@@ -29,15 +29,24 @@ def lab_of(args: argparse.Namespace, scanner: Scanner, *, always: bool = False) 
     return Lab(scanner, image_prefix=args.image_prefix, jobs=args.jobs)
 
 
+def _dress(check: dict[str, Any], evidence: Any, claims: dict[str, Any], form: dict[str, Any]) -> dict[str, Any]:
+    """What only the evidence knows, and a test for each bound of the rows, both made by the front half."""
+    from ..front import build
+
+    out = build.dress(check, evidence, claims, form)
+    out["tests"] = out["tests"] + [t | {"_allowed": [t["expect"]["verdict"]]} for t in build.row_tests(out, build.MAX_TESTS - len(out["tests"]))]
+    return out
+
+
 def _run(args: argparse.Namespace) -> int:
-    from ..front import build, review
+    from ..front import review
 
     scanner = scanner_of(args)
     for cve in args.cve:
         where = engine.forge_dir(Path(args.work), cve)
         form = read_json(where.form)
         options = engine.options_of(form, read_json(where.claims) if where.claims.is_file() else None, Published(Path(args.lists) if args.lists else None), lab_of(args, scanner))
-        options.dress, options.review = build.dress, review.write
+        options.dress, options.review = _dress, review.write
         path = engine.run(Path(args.work), cve, scanner, options=options)
         score = read_json(path)
         print(f"{cve}: {score['decision'].replace('_', ' ')}, {score['tier'] or 'no tier'}. {score['tier_why']}")

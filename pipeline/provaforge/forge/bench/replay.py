@@ -48,14 +48,19 @@ def run_rows(scanner: Scanner, detection: Path, cve: str, lists: rows_module.Pub
     return sorted(groups.values(), key=lambda g: (g["class"], g["step"], g["answer"]))
 
 
-def run_machines(lab: Lab, detection: Path, cve: str) -> list[dict[str, Any]]:
+def wanted_steps(cve: str) -> set[tuple[str, str]]:
+    return {(klass, step) for steps in mapping()[cve].values() for klass, names in steps.items() if klass != "all_of" for step in names}
+
+
+def run_machines(lab: Lab, detection: Path, cve: str, quick: bool = False) -> list[dict[str, Any]]:
+    """quick: only the steps that replay.yaml names, which is enough to count and takes a quarter of the time."""
     out = []
     versions = known.versions(cve)
     for kit in known.kits(cve):
         if not lab.has(kit):
             out.append({"kit": kit.name, "missing": lab.image(kit), "cases": [], "spots": []})
             continue
-        done = library.run_kit(lab, kit, detection, versions)
+        done = library.run_kit(lab, kit, detection, versions, steps=wanted_steps(cve) if quick else None)
         cases = []
         for start, result in done["results"]:
             entry: dict[str, Any] = {"class": result.case.klass, "step": result.case.step, "note": result.case.note, "from": " ".join(start), "build": result.case.build,
@@ -121,7 +126,7 @@ def summary(result: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def run(detections: Path, scanner: Scanner, lab: Lab | None, lists: rows_module.Published, out: Path, only: list[str]) -> dict[str, Any]:
+def run(detections: Path, scanner: Scanner, lab: Lab | None, lists: rows_module.Published, out: Path, only: list[str], quick: bool = False) -> dict[str, Any]:
     """Runs what is missing in the output file and writes it after every flaw, so an interruption loses little."""
     result: dict[str, Any] = json.loads(out.read_text(encoding="utf-8")) if out.is_file() else {"schema_version": "1.0", "engine": scanner.version(), "library_version": data.library_version(), "flaws": {}}
     for cve in only or list(mapping()):
@@ -129,7 +134,8 @@ def run(detections: Path, scanner: Scanner, lab: Lab | None, lists: rows_module.
         flaw = result["flaws"].setdefault(cve, {"rows": [], "machines": []})
         flaw["rows"] = run_rows(scanner, path, cve, lists)
         if lab is not None and known.kits(cve) and (not flaw["machines"] or cve in only):
-            flaw["machines"] = run_machines(lab, path, cve)
+            flaw["machines"] = run_machines(lab, path, cve, quick)
+            flaw["quick"] = quick
         result["summary"] = summary(result)
         write_json(out, result)
         info(f"{cve}: {result['summary']['by_flaw'][cve]}")
