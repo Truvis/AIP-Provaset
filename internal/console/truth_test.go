@@ -405,11 +405,13 @@ func TestNumbersAndDaysOnThePages(t *testing.T) {
 	}
 	c.page("/machines/"+id, fmt.Sprint(" of ", open-1, " findings"), "1 more is under an exception.")
 	c.page("/machines/"+id+"/findings", fmt.Sprint(open-1, " open findings and 1 under an exception in "))
-	var rest []string
+	rest := map[string][]string{} // one exception for each flaw
 	for _, x := range at(c.want("/api/v1/findings?machine="+id+"&state=open&limit=200"), "items").([]any) {
-		rest = append(rest, text(x, "id"))
+		rest[text(x, "detection_id")] = append(rest[text(x, "detection_id")], text(x, "id"))
 	}
-	c.call("POST", "/api/v1/exceptions", map[string]any{"kind": "accepted_risk", "scope": "finding", "ids": rest, "reason": "The machine is replaced this week", "expires_at": time.Now().AddDate(0, 0, 30).Format(time.DateOnly)}, 201)
+	for _, ids := range rest {
+		c.call("POST", "/api/v1/exceptions", map[string]any{"kind": "accepted_risk", "scope": "finding", "ids": ids, "reason": "The machine is replaced this week", "expires_at": time.Now().AddDate(0, 0, 30).Format(time.DateOnly)}, 201)
+	}
 	c.page("/machines/"+id, "Nothing open but what an exception covers", fmt.Sprint(open, " findings are open, and exceptions cover all of them.")).hasNot("found no flaw").hasNot("Nothing open in what was read")
 
 	if err := os.RemoveAll(gone); err != nil {

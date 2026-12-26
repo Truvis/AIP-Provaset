@@ -501,6 +501,7 @@ func (s *Server) machineDo(ctx context.Context, r *Request, page *machinePage, u
 			out.Head, out.Nothing = "Nothing could be compared", "An empty list says nothing about this machine."
 		}
 		if k := excepted(n); k > 0 {
+			out.Head = "Nothing open but what an exception covers"
 			out.Nothing = plural(k, "1 finding is open, and an exception covers it.", "%s findings are open, and exceptions cover all of them.")
 		}
 	case len(real) == 0:
