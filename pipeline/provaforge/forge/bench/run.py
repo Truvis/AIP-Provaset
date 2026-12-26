@@ -25,7 +25,7 @@ import yaml
 
 from ...util import PipelineError, canonical_json, info, read_json, rfc3339, sha256_hex, utc_now, write_json, write_text
 from .. import contracts, library, packets
-from ..back import engine, lessons, orders
+from ..back import engine, gate, lessons, orders
 from ..back.attacks.rows import Published
 from ..back.machine import slots_of
 from ..back.scanner import REPO, Scanner
@@ -60,6 +60,26 @@ def _plain(value: Any) -> Any:
     if isinstance(value, list):
         return sorted((_plain(v) for v in value), key=lambda v: json.dumps(v, sort_keys=True))
     return {k: _plain(v) for k, v in value.items()} if isinstance(value, dict) else value.lower() if isinstance(value, str) else value
+
+
+def code_sha256() -> str:
+    """Everything of the back half that can change a result, so that a kept result is never one of older code."""
+    folder = Path(library.__file__).parent
+    files = sorted(p for part in (folder / "back", folder / "shapes") for p in part.rglob("*") if p.suffix in (".py", ".yaml") and "tests" not in p.parts)
+    return sha256_hex(b"".join(p.read_bytes() for p in [*files, folder / "states.yaml", folder / "attacks.yaml", folder / "programs.yaml", folder / "templates.py"]))
+
+
+def kept(cve: str, form: dict[str, Any], rows: list[dict[str, Any]], scanner: Scanner, lab: Any, lists: Published, work: Path, run_it: Any) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The result of an earlier run with the same form, rows, scanner, lists and code, or a new one. An interruption then costs one flaw."""
+    where = contracts.ForgeDir(work / cve / "forge")
+    key = sha256_hex(canonical_json([form, rows, scanner.version(), lab is not None, sorted(p.name for p in lists.cache.iterdir()) if lists.cache else [], known.flaws()[cve], code_sha256()]))
+    note = where.root / "bench.json"
+    if note.is_file() and read_json(note)["key"] == key:
+        return read_json(note)["line"], {"form": form, "score": read_json(where.score), "attacks": read_json(where.attacks), "proof": read_json(where.proof)}
+    line, documents = run_it()
+    if "score" in documents:
+        write_json(note, {"key": key, "line": line})
+    return line, documents
 
 
 def one_flaw(cve: str, entry: dict[str, Any], rows: list[dict[str, Any]], scanner: Scanner, lab: Any, lists: Published, work: Path, front: Path | None, quiet: bool = False) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -98,15 +118,22 @@ def run(scanner: Scanner, *, lists: Published, lab: Any = None, front: Path | No
     names = [cve for cve in known.flaws() if not only or cve in only]
     for cve in names:
         document = json.loads((REPO / "content/detections" / f"{cve}.json").read_text(encoding="utf-8"))
-        line, documents = one_flaw(cve, known.flaws()[cve], document["applicability"]["rows"], scanner, lab, lists, folder, front)
+        entry, form, rows = known.flaws()[cve], known.form(cve), document["applicability"]["rows"]
+
+        def run_it(cve: str = cve, entry: dict[str, Any] = entry, rows: list[dict[str, Any]] = rows) -> tuple[dict[str, Any], dict[str, Any]]:
+            return one_flaw(cve, entry, rows, scanner, lab, lists, folder, front)
+
+        line, documents = run_it() if front else kept(cve, form, rows, scanner, lab, lists, folder, run_it)
         lines.append(line)
         if "score" in documents:
+            score = documents["score"]
             scored[cve] = documents
-            taught[cve] = lessons.learn(documents["score"], documents["attacks"], documents["proof"])
-            decisions[cve] = {"decision": documents["score"]["decision"], "tier": documents["score"]["tier"], "why": documents["score"]["tier_why"], "tier_today": known.flaws()[cve]["tier"],
-                              "states": documents["score"]["states"], "attacks": documents["score"]["attacks"]}
+            taught[cve] = lessons.learn(score, documents["attacks"], documents["proof"])
+            _, alone, why = gate.verdict(documents["form"], score["gate"], score["wrong_safe"], score["unproven"], condition=form["shape"]["id"] != library.FALLBACK, front=False)
+            decisions[cve] = {"decision": score["decision"], "tier": score["tier"], "why": why if score["tier"] else score["tier_why"], "back_half": alone, "tier_today": entry["tier"],
+                              "states": score["states"], "attacks": score["attacks"], "limits": sorted({p["text"].split(":")[0] for p in score["for_a_person"] if p["what"] == "accept_by_name"})}
         else:
-            decisions[cve] = {"decision": "failed", "tier": None, "why": documents["error"], "tier_today": known.flaws()[cve]["tier"]}
+            decisions[cve] = {"decision": "failed", "tier": None, "why": documents["error"], "back_half": None, "tier_today": entry["tier"], "limits": []}
     hidden = _held_back(held_back, scanner, lab, lists)
     work_dir = folder / "planted"
     work_dir.mkdir(parents=True, exist_ok=True)
@@ -188,10 +215,11 @@ def page(document: dict[str, Any], more: dict[str, Any]) -> str:
            f"- **Wrong safe answers: {t['wrong_safe']}** (must be 0)", f"- Wrong alarms: {t['wrong_alarm']}", f"- Unknown on machines whose truth is known: {t['unknown']}",
            f"- Planted errors caught: {t['planted_caught']} of {t['planted']}", f"- Finished without help: {t['finished_without_help']} of {len(document['flaws']) + document['set']['held_back']}", f"- Can ship: {'yes' if document['ships'] else 'no'}"]
     out += [f"- Worse than before: {text}" for text in more["worse"]]
-    out += ["", "| Flaw | Shape | Decision | Tier | Today | Wrong safe | Wrong alarms | Unknown | Why |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+    out += ["", "The forms of the known set have no claims behind them, so the gate accepts no condition of theirs. \"Back half alone\" is the tier that its own lines would give.", "",
+            "| Flaw | Shape | Decision | Back half alone | Today | Wrong safe | Wrong alarms | Unknown | Why |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
     for line in document["flaws"]:
         d = more["decisions"][line["cve"]]
-        out.append(f"| {line['cve']} | {line['shape_wanted']} | {d['decision'].replace('_', ' ')} | {d['tier'] or ''} | {d['tier_today']} | {line['wrong_safe']} | {line['wrong_alarm']} | {line['unknown']} | {d['why'].replace('|', '/')} |")
+        out.append(f"| {line['cve']} | {line['shape_wanted']} | {d['decision'].replace('_', ' ')} | {d['back_half'] or ''} | {d['tier_today']} | {line['wrong_safe']} | {line['wrong_alarm']} | {line['unknown']} | {d['why'].replace('|', '/')} |")
     out += ["", "| Planted | How | Caught by |", "| --- | --- | --- |"] + [f"| {p['error']} | {p['how']} | {(p['caught_by'] or '**nobody**').replace('_', ' ') if p['placed'] else 'not placed. ' + p['note']} |" for p in more["planted"]]
     out += ["", "| Cause | Kind | Repaired in | Flaws | Cases |", "| --- | --- | --- | --- | --- |"] + [f"| {e['cause']} | {e['kind'].replace('_', ' ')} | {e['place']}: {e['first']} | {len(e['flaws'])} | {e['count']} |" for e in more["lessons"]]
     out += ["", "| Work order | Asked by |", "| --- | --- |"] + [f"| {o['title']} | {len(o['asked_by'])} flaws, {o['opens']['known_exploited']} of them attacked |" for o in more["work_orders"]]

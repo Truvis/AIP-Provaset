@@ -15,7 +15,7 @@ def _run(args: argparse.Namespace) -> int:
     scanner = scanner_of(args)
     earlier = read_json(Path(args.earlier)) if args.earlier else None
     document, more = run.run(scanner, lists=Published(Path(args.lists) if args.lists else None), lab=lab_of(args, scanner), front=Path(args.work) if args.work else None, held_back=Path(args.held_back) if args.held_back else None,
-                             model=args.model, effort=args.effort, earlier=earlier, only=args.cve or None)
+                             model=args.model, effort=args.effort, earlier=earlier, only=args.cve or None, work=Path(args.keep) if args.keep else None)
     run.write(Path(args.out), document, more)
     print(run.page(document, more))
     return 0 if document["ships"] else 1
@@ -61,6 +61,7 @@ def register(commands: argparse._SubParsersAction) -> None:
     one.add_argument("--out", required=True, help="benchmark.json. The page and the details stand next to it")
     one.add_argument("--earlier", help="an earlier benchmark.json to compare with")
     one.add_argument("--work", help="work directory of a front half whose forms are measured")
+    one.add_argument("--keep", help="directory for the documents of each flaw. A flaw that is there with the same form, rows, code and scanner is not run again")
     one.add_argument("--held-back", help="the hidden part, a file outside of the repository")
     one.add_argument("--model", default="none", help="the model that made the readings of --work")
     one.add_argument("--effort", default="none")

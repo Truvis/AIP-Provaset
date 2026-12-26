@@ -180,10 +180,12 @@ flaws:
     complete: false
     slots:
       file: {fact: kv, format: space, paths: [/etc/cups/cups-browsed.conf]}
-      check: {key: browseremoteprotocols, op: contains, values: [cups], safe_values: [none, dnssd], default: [{from: null, before: null, value: "dnssd cups"}]}
+      # The lab showed on 2026-12-26 that 1.28.17-3 of Debian 12 does not open the port without the line. Other builds were not tried.
+      check: {key: browseremoteprotocols, op: contains, values: [cups], safe_values: [none, dnssd], default: [{from: null, before: null, value: null}]}
       units: [cups-browsed.service]
       carriers: [{package: cups-browsed, manager: dpkg, epoch: null}, {package: cups-filters, manager: rpm, epoch: null}]
     know: {source: cups-filters, disclosed: "2024-09-26", program: cups-browsed}
+    lab: [cups-browsed]
   CVE-2025-26465:
     tier: T3
     shape: file-setting
@@ -193,6 +195,7 @@ flaws:
       check: {key: verifyhostkeydns, op: is_on, values: [], safe_values: [], default: [{from: null, before: null, value: "no"}]}
       carriers: [{package: openssh-client, manager: dpkg, epoch: "1"}, {package: openssh-clients, manager: rpm, epoch: null}]
     know: {since: 6.8p1, fixed: [9.9p2], disclosed: "2025-02-18"}
+    lab: [ssh-client]
   CVE-2021-3156:
     tier: T2
     shape: package-only
