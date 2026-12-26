@@ -111,7 +111,7 @@ func (p *programs) read(found []*installation) {
 	p.resolve(found)
 	seen, others := map[string]bool{}, map[string]bool{}
 	for _, in := range found {
-		if !in.e.part {
+		if !in.e.part && in.e.inside == nil {
 			others[in.real] = true
 		}
 	}
@@ -381,6 +381,25 @@ func (in *installation) inside(t choice) bool {
 }
 
 // resolve follows the links of the directories and of the files with a version.
+// whereTheyLie follows the links in paths. A path that cannot be followed is missing.
+func (c *collector) whereTheyLie(ctx context.Context, paths []string) map[string]string {
+	paths = uniqueStrings(paths...)
+	real := map[string]string{}
+	if r, ok := c.t.(interface {
+		resolveMany(ctx context.Context, paths []string) map[string]string
+	}); ok {
+		real = r.resolveMany(ctx, paths)
+	}
+	for _, x := range paths {
+		if real[x] == "" {
+			if to, err := resolveVia(ctx, c.t, x); err == nil {
+				real[x] = to
+			}
+		}
+	}
+	return real
+}
+
 func (p *programs) resolve(found []*installation) {
 	var paths []string
 	for _, in := range found {
@@ -389,20 +408,7 @@ func (p *programs) resolve(found []*installation) {
 			paths = append(paths, t.path)
 		}
 	}
-	paths = uniqueStrings(paths...)
-	real := map[string]string{}
-	if r, ok := p.c.t.(interface {
-		resolveMany(ctx context.Context, paths []string) map[string]string
-	}); ok {
-		real = r.resolveMany(p.ctx, paths)
-	}
-	for _, x := range paths {
-		if real[x] == "" {
-			if to, err := resolveVia(p.ctx, p.c.t, x); err == nil {
-				real[x] = to
-			}
-		}
-	}
+	real := p.c.whereTheyLie(p.ctx, paths)
 	for _, in := range found {
 		in.real = real[in.dir]
 		for i := range in.try {

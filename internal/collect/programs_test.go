@@ -327,6 +327,13 @@ func TestMakerPackages(t *testing.T) {
 		{"jenkins", "2.440.3.1716387933-3.el8", ""}, {"jenkins", "2.440.1-1.1", "jenkins 2.440.1"}, {"jenkins", "2.541", "jenkins 2.541"},
 		{"elasticsearch", "1.6.2+dfsg-1~deb8u1", ""}, {"elasticsearch", "8.15.0-1", "elasticsearch 8.15.0"}, {"gitlab-ce", "17.0.1-ce.0.el9", "gitlab 17.0.1"}, {"gitlab", "16.0.8+ds1-2", ""},
 		{"zimbra-patch", "10.1.1.1724988106-2.r8", "zimbra 10.1.1"}, {"zimbra-core", "8.8.15.GA.3869.RHEL8.64-1", "zimbra 8.8.15"}, {"webmin", "2.105-1", "webmin 2.105"},
+		// Every one of these was read in the package list of its maker, or in the image couchdb:3.2.1.
+		{"google-chrome-stable", "159.0.8154.112-1", "google-chrome 159.0.8154.112"}, {"mongodb-org-server", "7.0.50", "mongodb 7.0.50"}, {"wazuh-manager", "4.14.12-1", "wazuh 4.14.12"},
+		{"couchdb", "3.5.4.2~bookworm", "couchdb 3.5.4.2"}, {"couchdb", "3.2.1-1~bullseye", "couchdb 3.2.1"}, {"couchdb", "1.4.0-3+deb8u1", ""}, {"onlyoffice-documentserver", "9.4.0-129", "onlyoffice-document-server 9.4.0"},
+		{"onlyoffice-communityserver", "12.9.1.1989", "onlyoffice-workspace 12.9.1"}, {"omi", "1.9.4.0", "omi 1.9.4.0"}, {"omi", "1.6.8-1", "omi 1.6.8.1"}, {"jfrog-artifactory-oss", "7.161.26", "artifactory 7.161.26"},
+		{"zammad", "7.0.2-1781669454.9dc15acf.bookworm", "zammad 7.0.2"}, {"zabbix-frontend-php", "1:5.4.12-1+ubuntu20.04", "zabbix 5.4.12"}, {"zabbix-frontend-php", "1:6.0.14+dfsg-1", ""}, {"zabbix-web", "6.0.40-1.el9", ""},
+		// A form that nobody has seen, of a package that only its maker has.
+		{"wazuh-manager", "5.0-beta", "wazuh "}, {"splunk", "x", "splunk "},
 	} {
 		p := &programs{c: &collector{facts: &model.Facts{Pkg: map[string]model.PkgFact{c.name: {Version: c.version, Manager: model.ManagerRPM}}}}}
 		for i := range programTable {

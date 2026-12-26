@@ -141,14 +141,14 @@ var programTable = []programEntry{
 		// only zimbra-core, whose form (8.8.15.GA.3869) was not checked.
 		name: "zimbra", title: "Zimbra Collaboration",
 		packages: []makerPackage{
-			{name: exactly("zimbra-patch"), version: regexp.MustCompile(`^([0-9]{1,2}\.[0-9]\.[0-9]{1,2})\.[0-9]{9,11}(?:\.(p[0-9]{1,3}))?-`), form: zimbraForm},
-			{name: exactly("zimbra-core"), version: regexp.MustCompile(`^([0-9]{1,2}\.[0-9]\.[0-9]{1,2})\.GA`)},
+			{name: exactly("zimbra-patch"), alone: true, version: regexp.MustCompile(`^([0-9]{1,2}\.[0-9]\.[0-9]{1,2})\.[0-9]{9,11}(?:\.(p[0-9]{1,3}))?-`), form: zimbraForm},
+			{name: exactly("zimbra-core"), alone: true, version: regexp.MustCompile(`^([0-9]{1,2}\.[0-9]\.[0-9]{1,2})\.GA`)},
 		},
 	},
 	{
 		// doc: https://docs.gitlab.com/update/package/ ("gitlab-ee=16.2.3-ee.0")
 		name: "gitlab", title: "GitLab",
-		packages: []makerPackage{{name: exactly("gitlab-ee", "gitlab-ce"), version: regexp.MustCompile(`^([0-9]+\.[0-9]+\.[0-9]+)-(?:ee|ce)\.[0-9]+`)}},
+		packages: []makerPackage{{name: exactly("gitlab-ee", "gitlab-ce"), alone: true, version: regexp.MustCompile(`^([0-9]+\.[0-9]+\.[0-9]+)-(?:ee|ce)\.[0-9]+`)}},
 	},
 	{
 		// real: jenkins/jenkins:2.440.1 has /usr/share/jenkins/jenkins.war with Jenkins-Version
@@ -164,7 +164,7 @@ var programTable = []programEntry{
 	{
 		// real: plexmediaserver 1.43.6.11212-fa660d0cd in plexinc/pms-docker
 		name: "plex-media-server", title: "Plex Media Server",
-		packages: []makerPackage{{name: exactly("plexmediaserver"), version: regexp.MustCompile(`^([0-9]+(?:\.[0-9]+){3})-[0-9a-f]{7,}`)}},
+		packages: []makerPackage{{name: exactly("plexmediaserver"), alone: true, version: regexp.MustCompile(`^([0-9]+(?:\.[0-9]+){3})-[0-9a-f]{7,}`)}},
 	},
 	{
 		// real: lib/elasticsearch-7.17.0.jar in the image 7.17.0 of docker.elastic.co. The name is enough.
@@ -201,7 +201,7 @@ var programTable = []programEntry{
 		// doc: https://www.ibm.com/docs/en/aspera-faspex/4.4?topic=installation-installing-faspex
 		// names the rpm. The form of its version was not seen.
 		name: "aspera-faspex", title: "IBM Aspera Faspex",
-		packages: []makerPackage{{name: exactly("ibm-aspera-faspex", "aspera-faspex"), version: regexp.MustCompile(`^([0-9]\.[0-9]\.[0-9]{1,2})(?:[.-]|$)`)}},
+		packages: []makerPackage{{name: exactly("ibm-aspera-faspex", "aspera-faspex"), alone: true, version: regexp.MustCompile(`^([0-9]\.[0-9]\.[0-9]{1,2})(?:[.-]|$)`)}},
 	},
 	{
 		// real: RELEASE-NOTES beside lib/catalina.jar in the image tomcat:9.0.80
@@ -422,7 +422,7 @@ var programTable = []programEntry{
 	maker("google-chrome", "Google Chrome", `google-chrome-(?:stable|beta|unstable)`, `^([0-9]+(?:\.[0-9]+){3})-[0-9]$`),                                                                                     // dl.google.com/linux/chrome/deb: 159.0.8154.112-1
 	maker("mongodb", "MongoDB Server", `mongodb-(?:org|enterprise)-server`, `^([0-9]+\.[0-9]+\.[0-9]+)(?:-[0-9]\.(?:el|amzn)[0-9]+(?:_[0-9]+)?)?$`),                                                          // repo.mongodb.org: 7.0.50
 	maker("wazuh", "Wazuh Server", `wazuh-manager`, `^([0-9]+\.[0-9]+\.[0-9]+)-[0-9]+`),                                                                                                                      // packages.wazuh.com: 4.14.12-1
-	maker("couchdb", "Apache CouchDB", `couchdb`, `^([0-9]+(?:\.[0-9]+){2,3})(?:~[a-z]+|-[0-9]\.el[0-9]+)?$`),                                                                                                // apache.jfrog.io: 3.5.4.2~bookworm
+	maker("couchdb", "Apache CouchDB", `couchdb`, `^([0-9]+(?:\.[0-9]+){2,3})(?:(?:-[0-9])?~[a-z]+|-[0-9]\.el[0-9]+)?$`),                                                                                     // apache.jfrog.io: 3.5.4.2~bookworm. couchdb:3.2.1 has 3.2.1-1~bullseye
 	maker("onlyoffice-document-server", "ONLYOFFICE Document Server", `onlyoffice-documentserver(?:-ee|-de)?`, `^([0-9]+\.[0-9]+\.[0-9]+)-[0-9]+`),                                                           // download.onlyoffice.com: 9.4.0-129
 	maker("onlyoffice-workspace", "ONLYOFFICE Workspace", `onlyoffice-communityserver`, `^([0-9]+\.[0-9]+\.[0-9]+)[.-][0-9]+`),                                                                               // download.onlyoffice.com: 12.9.1.1989
 	maker("omi", "Microsoft Open Management Infrastructure", `omi`, `^([0-9]+\.[0-9]+\.[0-9]+)[.-]([0-9]+)$`),                                                                                                // packages.microsoft.com: 1.9.4.0, as rpm 1.9.4-0
@@ -478,7 +478,7 @@ func wordpressPlugin(name, title, main string) programEntry {
 
 // maker is a program that comes as a package of its maker and in no other way that is known here.
 func maker(name, title, pkg, version string) programEntry {
-	return programEntry{name: name, title: title, packages: []makerPackage{{name: regexp.MustCompile("^(?:" + pkg + ")$"), version: regexp.MustCompile(version)}}}
+	return programEntry{name: name, title: title, packages: []makerPackage{{name: regexp.MustCompile("^(?:" + pkg + ")$"), version: regexp.MustCompile(version), alone: name != "couchdb" && name != "zabbix"}}}
 }
 
 // manageEngine is a program of ManageEngine with its build in conf/product.conf.

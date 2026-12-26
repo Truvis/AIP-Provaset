@@ -122,6 +122,9 @@ type makerPackage struct {
 	// not match was built by somebody else, and the rows of the distribution decide.
 	version *regexp.Regexp
 	form    func(string) string
+	// alone is true when no distribution has a package of this name. Then a version that
+	// does not match is one that the engine does not know, and that is said.
+	alone bool
 }
 
 // versionOf puts the groups of a match together: "16.7.2", or "22", "0" and "5".
@@ -242,6 +245,8 @@ func (p *programs) fromPackages() {
 				}
 				if v := versionOf(mp.version, mp.form, p.c.facts.Pkg[name].Version); v != "" {
 					p.out = append(p.out, model.Part{Kind: model.PartProgram, Name: e.name, Version: v, Place: "the package " + name, Found: "metadata"})
+				} else if mp.alone {
+					p.out = append(p.out, model.Part{Kind: model.PartProgram, Name: e.name, Why: "the version of the package is written in a form that the engine does not know", Place: "the package " + name, Found: "metadata"})
 				}
 			}
 			if len(p.out) > n {
@@ -630,7 +635,7 @@ var (
 	webDirs  = []string{"/etc/nginx/conf.d", "/etc/nginx/sites-enabled", "/etc/nginx/http.d", "/etc/apache2/sites-enabled", "/etc/apache2/conf-enabled", "/etc/apache2/conf.d", "/etc/apache2/vhosts.d",
 		"/etc/httpd/conf.d", "/etc/httpd/vhosts.d", "/usr/local/apache2/conf/extra", "/usr/local/nginx/conf/conf.d"}
 	// DocumentRoot and Alias of Apache, root and alias of nginx.
-	webRootRE = regexp.MustCompile(`(?im)^[ \t]*(?:DocumentRoot|(?:Script)?Alias[ \t]+\S+|root|alias)[ \t]+["']?(/[A-Za-z0-9_.@+/-]{1,300})["']?[ \t]*(?:;|$)`)
+	webRootRE = regexp.MustCompile(`(?im)(?:^|[{;])[ \t]*(?:DocumentRoot|(?:Script)?Alias[ \t]+\S+|root|alias)[ \t]+["']?(/[A-Za-z0-9_.@+/-]{1,300})["']?[ \t]*(?:;|$)`)
 )
 
 // fromWeb looks for web applications in every directory that a web server serves: in the

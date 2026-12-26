@@ -1,6 +1,7 @@
 package collect
 
 import (
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -47,7 +48,7 @@ func TestLibraries(t *testing.T) {
 		"node_modules/mongo-express/package.json":                                   "{\n  \"name\": \"mongo-express\",\n  \"version\": \"0.49.0\",\n",
 		"srv/web/node_modules/next/package.json":                                    "{\n  \"name\": \"next\",\n  \"version\": \"15.2.2\"\n}",
 		"srv/web/node_modules/@strapi/strapi/package.json":                          "{\n  \"version\": \"canary\"\n}",
-		"etc/nginx/nginx.conf":                                                      "server {\n  root /srv/craft/web;\n}\n",
+		"etc/nginx/nginx.conf":                                                      "http { server { listen 80; root /srv/craft/web; } }\n",
 		"srv/craft/web/index.php":                                                   "",
 		"srv/craft/vendor/composer/installed.json":                                  installed,
 	})
@@ -97,6 +98,30 @@ func TestLibrariesThatCannotBeSeen(t *testing.T) {
 	sameLines(t, "own processes only", unknown, "parts.npm: this account cannot see the processes of others, so the libraries of what they run can be missing")
 }
 
+// Links: pnpm keeps a package elsewhere, and somebody can put a link to a secret file.
+func TestLibrariesBehindLinks(t *testing.T) {
+	tr := newRooted(t, host(map[string]string{
+		"srv/web/node_modules/.pnpm/next@15.2.2/node_modules/next/package.json": "{\n  \"version\": \"15.2.2\"\n}", "srv/web/node_modules/vite/x": "", "srv/web/server.js": "",
+		"root/secret": "{\n  \"version\": \"5.0.0\"\n}", "etc/nginx/nginx.conf": "root /srv/shop/web;\nroot /srv/bad;\n", "srv/shop/web/x": "", "srv/bad/vendor/composer/x": "",
+		"srv/shared/vendor/composer/installed.json": "[{\n\"name\": \"october/system\",\n\"version\": \"v1.0.471\"\n}]",
+	}), ps("node /srv/web/server.js"))
+	for from, to := range map[string]string{"/srv/web/node_modules/next": ".pnpm/next@15.2.2/node_modules/next", "/srv/web/node_modules/vite/package.json": "../../../../root/secret",
+		"/srv/shop/vendor": "../shared/vendor", "/srv/bad/vendor/composer/installed.json": "../../../../root/secret"} {
+		if err := os.Symlink(to, tr.root+from); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.MkdirAll(tr.root+"/opt/tomcat/webapps", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../../../root/secret", tr.root+"/opt/tomcat/webapps/x.war"); err != nil {
+		t.Fatal(err)
+	}
+	parts, unknown := partsOf(t, tr, libraryKinds)
+	sameLines(t, "parts", parts, "next 15.2.2 /srv/web/node_modules/next", "october/system 1.0.471 /srv/shop/vendor/october/system")
+	sameLines(t, "unknown", unknown, "parts.maven: /opt/tomcat/webapps/x.war is a link to another file, and was not read", "parts.npm: /srv/web/node_modules/vite/package.json is a link to another file, and was not read", "parts.composer: /srv/bad/vendor/composer/installed.json is a link to another file, and was not read")
+}
+
 // A library of a package of the distribution is judged by the distribution.
 func TestLibraryOfAPackage(t *testing.T) {
 	canned := ps("/usr/bin/java -cp /usr/share/tomcat9/bin/bootstrap.jar:/usr/share/java/struts2-core-2.5.25.jar x")
@@ -131,4 +156,52 @@ func FuzzDirectoryNames(f *testing.F) {
 			}
 		}
 	})
+}
+
+// What a server with twenty programs costs. The numbers stand in docs/LIMITS.md.
+func TestCostOfTwentyPrograms(t *testing.T) {
+	files := host(map[string]string{
+		"srv/wiki/" + webappPom: fmt.Sprintf(confluencePom, "8.5.3"), "home/papercut/server/version.txt": papercutText,
+		"opt/TeamCity/bin/teamcity-server.sh": "x", "opt/TeamCity/webapps/ROOT/WEB-INF/lib/build-version.jar": archive(t, false, "serverVersion.properties.xml", teamcityXML),
+		"opt/tomcat/lib/catalina.jar": "x", "opt/tomcat/RELEASE-NOTES": "  Apache Tomcat Version 9.0.80\n" + strings.Repeat("x", 7000), "opt/java/openjdk/release": "JAVA_VERSION=\"17.0.18\"\n",
+		"opt/jdk8/release": "JAVA_VERSION=\"1.8.0_402\"\n", "opt/ManageEngine/ServiceDesk/conf/buildInfo.xml": "<SERVICEDESK_DATA>\n\t<BUILD number=\"14300\"/>\n", "usr/local/nagiosxi/var/xiversion": "full=5.7.5\n",
+		"opt/connect/extensions/http/destination.xml":                                            "<mirthVersion>4.4.0</mirthVersion>",
+		"opt/sonatype/nexus/system/org/sonatype/nexus/assemblies/nexus-base-feature/3.21.1-01/x": "", "opt/wso2am-4.0.0/repository/conf/carbon.xml": "x",
+		"opt/tomcat/webapps/roller/WEB-INF/classes/roller-version.properties": "ro.version=6.1.4\n", "opt/tomcat/webapps/geoserver/WEB-INF/lib/gs-main-2.25.1.jar": "x",
+		"var/www/a/administrator/manifests/files/joomla.xml": "<version>4.2.7</version>", "var/www/b/core/lib/Drupal.php": "  const VERSION = '10.2.5';\n", "var/www/c/inc/define.php": "define('GLPI_VERSION', '10.0.2');\n",
+		"var/www/d/vendor/composer/installed.json": "\"name\": \"craftcms/cms\",\n \"version\": \"4.4.14\"" + strings.Repeat(" ", 260<<10),
+		"etc/nginx/nginx.conf":                     "root /var/www;\n", "app/.venv/lib/python3.12/site-packages/langflow-1.2.0.dist-info/x": "", "usr/local/lib/node_modules/n8n/package.json": "{\n  \"version\": \"1.120.0\",\n",
+	})
+	for i := range 300 {
+		files[fmt.Sprintf("opt/tomcat/webapps/geoserver/WEB-INF/lib/library-with-a-usual-name-%d.0.jar", i)] = "x"
+		files[fmt.Sprintf("app/.venv/lib/python3.12/site-packages/package_%d-1.0.dist-info/x", i)] = ""
+	}
+	files["var/lib/dpkg/status"] += fmt.Sprintf(dpkgEntry, "gitlab-ee", "16.7.2-ee.0") + fmt.Sprintf(dpkgEntry, "mongodb-org-server", "7.0.50")
+	lines := []string{fmt.Sprintf(confluenceRun, "/srv/wiki"), "java -Dcatalina.base=/opt/tomcat -Dcatalina.home=/opt/tomcat org.apache.catalina.startup.Bootstrap start", "java -Dkaraf.home=/opt/sonatype/nexus org.sonatype.nexus.karaf.NexusMain",
+		"java -cp /opt/connect/mirth-server-launcher.jar com.mirth.connect.server.launcher.MirthLauncher", "java -Dcarbon.home=/opt/wso2am-4.0.0 -cp /opt/wso2am-4.0.0/bin/x.jar org.wso2.carbon.bootstrap.Bootstrap",
+		"/home/papercut/server/bin/linux-x64/pc-app", "/app/.venv/bin/python /app/.venv/bin/langflow run", "node /usr/local/bin/n8n"}
+	for i := range 200 {
+		lines = append(lines, fmt.Sprintf("/usr/sbin/some-daemon --with --some options --number %d", i))
+	}
+	tr := newRooted(t, files, ps(lines...))
+	facts, err := Collect(t.Context(), tr, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	commands, size := tr.count, tr.bytes
+	all := func(model.PartKind) bool { return true }
+	if err := Parts(t.Context(), tr, facts, all, func(model.PartKind, string) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, p := range facts.Parts {
+		if p.Version != "" && !strings.HasPrefix(p.Name, "package-") {
+			seen[p.Name] = true
+		}
+	}
+	t.Log(sortedKeys(seen))
+	t.Logf("%d programs and libraries. Before: %d commands and %d bytes. For the programs and libraries: %d more commands and %d more bytes", len(seen), commands, size, tr.count-commands, tr.bytes-size)
+	if len(seen) < 20 || tr.count-commands > 60 || tr.bytes-size > 1<<20 {
+		t.Errorf("%d programs, %d commands, %d bytes:\n%s", len(seen), tr.count-commands, tr.bytes-size, strings.Join(tr.lines[commands:], "\n"))
+	}
 }

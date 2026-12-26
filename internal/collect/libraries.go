@@ -266,8 +266,16 @@ func (l *libraries) maven() {
 		l.unsure("", "there are %d archives, and only the first %d were looked into", len(archives), maxArchives)
 		archives = archives[:maxArchives]
 	}
+	real := map[string]string{}
+	if len(archives) > 0 {
+		real = l.c.whereTheyLie(l.ctx, archives)
+	}
 	for _, a := range archives {
-		inner, err := l.c.archiveNames(l.ctx, a)
+		if path.Ext(real[a]) != path.Ext(a) {
+			l.unsure("", "%s is a link to another file, and was not read", hideHome(a))
+			continue
+		}
+		inner, err := l.c.archiveNames(l.ctx, real[a])
 		if err != nil {
 			l.unsure("", "%s cannot be looked into: %s", hideHome(a), why(err))
 		}
@@ -585,11 +593,13 @@ func (l *libraries) node() {
 	}
 	l.c.look(l.ctx, files)
 	files = slices.DeleteFunc(files, func(f string) bool { ok, isDir, _ := l.c.exists(l.ctx, f); return !ok || isDir })
-	texts := l.c.beginnings(l.ctx, files, func(string) int64 { return maxVersionBytes })
+	// pnpm keeps the packages elsewhere and puts links into node_modules.
+	files, real := l.ofTheirOwn(files, func(f string) string { return "/" + path.Base(path.Dir(f)) + "/package.json" })
+	texts := l.c.beginnings(l.ctx, sortedValues(real), func(string) int64 { return maxVersionBytes })
 	for _, f := range files {
-		_, name, _ := strings.Cut(strings.TrimSuffix(f, "/package.json"), "/node_modules/")
+		name := f[strings.LastIndex(f, "/node_modules/")+len("/node_modules/") : len(f)-len("/package.json")]
 		version := ""
-		if m := npmVersionRE.FindSubmatch(texts[f].value); m != nil {
+		if m := npmVersionRE.FindSubmatch(texts[real[f]].value); m != nil {
 			version = string(m[1])
 		}
 		dir := path.Dir(f)
@@ -599,8 +609,34 @@ func (l *libraries) node() {
 				open = model.Bool(true)
 			}
 		}
-		l.found(name, version, dir, f, "manifest", open)
+		l.found(name, version, dir, real[f], "manifest", open)
 	}
+}
+
+func sortedValues(m map[string]string) []string {
+	var out []string
+	for _, v := range m {
+		out = append(out, v)
+	}
+	return uniqueStrings(out...)
+}
+
+// ofTheirOwn follows links. It leaves out a file that another one of the list is too, and one
+// that is a link to something else than its name says.
+func (l *libraries) ofTheirOwn(files []string, tail func(string) string) (own []string, real map[string]string) {
+	real = l.c.whereTheyLie(l.ctx, files)
+	seen := map[string]bool{}
+	for _, f := range files {
+		to := real[f]
+		if !strings.HasSuffix(to, tail(f)) || model.DeniedPath(to) {
+			l.unsure("", "%s is a link to another file, and was not read", hideHome(f))
+			delete(real, f)
+		} else if !seen[to] {
+			seen[to] = true
+			own = append(own, f)
+		}
+	}
+	return own, real
 }
 
 // --- Composer ------------------------------------------------------------------------------
@@ -624,13 +660,9 @@ func (l *libraries) composer() {
 		}
 		return !ok || isDir
 	})
-	real := map[string]bool{}
+	files, real := l.ofTheirOwn(files, func(string) string { return "/composer/installed.json" })
 	for _, f := range files {
-		to, err := resolveVia(l.ctx, l.c.t, f)
-		if err != nil || real[to] {
-			continue
-		}
-		real[to] = true
+		to := real[f]
 		data, err := l.c.readFile(l.ctx, to, maxLockBytes)
 		if err != nil {
 			l.unsure("", "%s: %s", hideHome(f), cause(err))
