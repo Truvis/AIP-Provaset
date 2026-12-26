@@ -14,8 +14,8 @@ Every area has files of its own. Stay in those of your area, and nobody meets an
 | Findings, fixes, exceptions, one CVE | `findings/` | `findings`, `finding`, `selection`, `fixes`, `closed`, `exceptions`, `exception`, `filters` | `findings` | `findings_test.go`, `fixes_test.go` | `findings.html`, `chain.html` | `pages.js`, `pages_work.js` |
 | Machines, access, keys, discovery | `machines/` | `machines`, `machine*`, `access`, `hostkeys`, `credentials`, `import`, `discovery` | `machines`, `credentials`, `discovery` | `machines_test.go` | `access.html` | `pages_access.js` |
 | Scans, schedules, logs, stop | `scans/` | `scans`, `scan`, `schedules`, `stop` | `scans`, `schedules` | `scans_test.go`, `pages_stop_test.go` | `access.html` | `pages_access.js` |
-| Work, activity | `work/`, to come | to come | `tasks`, `activity` | to come | to come | to come |
-| Reports | `reports/` | `reports`, `report_form`, `report_library`, `report_custom` | `reports`, `own_reports` | `reports_test.go` | `reports.html` | `pages_office.js` |
+| Work, activity | `work/` | `tasks`, `tasks_new`, `comments`, `forme`, `activity` | `tasks`, `activity`, `work` | `work_test.go`, `routes_work_test.go` | `work.html` | `pages_desk.js` |
+| Reports | `reports/` | `reports`, `report_form`, `report_builder`, `report_library`, `report_custom` | `reports`, `own_reports` | `reports_test.go` | `reports.html` | `pages_office.js`, `pages_desk.js` |
 | Detections, review, content | `detections/` | `detections`, `review` | `detections`, `review` | `detections_test.go` | `detections.html` | `pages_work.js` |
 | Settings, account | `settings/` | `settings`, `users`, `notifications`, `audit`, `account` | `settings`, `account`, `look`, `wall` | `settings_test.go` | `settings.html`, `people.html` | `pages_office.js` |
 | Before the sign-in, search, errors | `gate/` | `gate`, `search` | `account`, `system` | `gate_test.go` | `people.html` | `pages_office.js` |

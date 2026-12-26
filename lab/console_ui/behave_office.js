@@ -73,7 +73,7 @@ const both = {
     ok((await tab.locator("h1").innerText()) === "Fixes for this week", "the report has its page", await tab.locator("h1").innerText());
     for (let i = 0; i < 20 && !(await main(tab)).includes("Download the report"); i++) { await tab.waitForTimeout(200); await tab.reload(); }
     const [file] = await Promise.all([tab.waitForEvent("download"), tab.click("a:has-text('Download the report')")]);
-    ok(file.suggestedFilename() === "provaset-remediation-2026-12-25.html" && !(await file.failure()), "its file arrives", file.suggestedFilename());
+    ok(file.suggestedFilename() === "provaset-remediation-2026-12-25.pdf" && !(await file.failure()), "its file arrives", file.suggestedFilename());
   },
   async "reports: several as one file"({ tab, go, ok }) {
     await go({ path: "/reports" });
@@ -107,6 +107,7 @@ const both = {
   },
 };
 
+Object.assign(both, require("./behave_desk.js").both);
 const tests = {
   ...both,
   async "report: the preview follows by itself"({ tab, go, ok }) {

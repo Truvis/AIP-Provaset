@@ -23,6 +23,7 @@ Both end with status 1 when something is wrong and 2 when they could not run.
 | `pages.js` | Every page and state that is opened, with its page of the design. **Add yours here** |
 | `pages_work.js`, `behave_work.js` | The same for the pages about the work on findings: fixes, exceptions, closed findings, saved filters, search, detections, review |
 | `pages_office.js`, `behave_office.js` | The same for reports, planned reports, templates and brands, the settings, the account, first start, sign-in and the error pages |
+| `pages_desk.js`, `behave_desk.js` | The same for the board, tasks, "For me", the activity, and the report builder with its basket |
 | `pages_access.js`, `behave_access.js` | The same for machines, "Add a machine", import, access, host keys, SSH keys, discovery, scans and schedules |
 | `behave_keys.js` | The console with the keyboard alone: from the sign-in to an accepted risk, menus, and whether every stop has a name, a mark and is in view. And hostile text in every field that a person fills |
 | `checks.js` | What is checked on each: width, cut text, menus that open outside of the window, contrast, size of targets, ids, banned words, links that change something, the mark for sample data, errors in the console (a violation of the Content Security Policy is one), requests to other hosts, axe-core |

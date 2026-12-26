@@ -108,31 +108,42 @@ A line is `ln()` in `src/logs.py`: time, result with sign and word, sentence, th
 
 ## 6. Work and activity
 
-All **new**. Sections 12.3 to 12.7 of `docs/CONSOLE_API.md` have the data.
+All built, new. Sections 12.3 to 12.7 of `docs/CONSOLE_API.md` have the data, `templates/pages/work/` the pages.
 
 | Sample | Address |
 | --- | --- |
-| `board.html`, `tasks.html`, `tasks-none.html` | `/tasks?as=board`, `/tasks` |
+| `board.html`, `tasks.html`, `tasks-none.html` | `/tasks` is the board, because the entry "Work" shall show who does what. `/tasks?as=list` is the list |
 | `task-*.html` | `/tasks/{id}`: to do, in progress, waiting (2 of 8 proven), done |
-| `task-new.html` | `/tasks/new`: `Tasks.Plan` before anything is made |
+| `task-new.html` | `/tasks/new`: `Tasks.Plan` before anything is made. Without a choice it offers the 25 most urgent updates. `?fix=`, `?finding=` and `?query=` (a filter of the findings) begin with something, and a list sends its selection with `POST /tasks` and `do=plan` |
 | `for-me.html`, `for-me-none.html` | `/for-me` |
-| `activity.html`, `activity-machine.html`, `activity-person.html`, `activity-problems.html`, `activity-none.html` | `/activity`, `?group=` for the others. The squares above the list are the numbers of `ActivityPage` by day and kind, which the service does not give by day yet |
+| `activity.html`, `activity-machine.html`, `activity-person.html`, `activity-problems.html`, `activity-none.html` | `/activity`, `?group=machine`, `person`, `scan` and `kind` for the others, `?problems=true` for the problems. `/activity/save-view` keeps a filter as a view. The squares above the list come from the numbers by day of `Activity.List`, a day with a problem has its mark |
+
+What the built pages do in another way: a task has no "Machines as a list", its link leads to the findings of the task (`/findings?task=`). A card does not say "exploit code is public", because nobody gives it. In the news of "For me" an answer shows the question that it belongs to. An event that is about one to three machines stands with each of them when the page is grouped by machine, one about more is counted below the groups.
 
 ## 7. Reports
 
 | Sample | Address | Template of today | |
 | --- | --- | --- | --- |
-| `reports.html`, `reports-none.html` | `/reports` | `reports.html` | Grows: Word, slides and Markdown, the basket |
-| `report-new.html`, `report-new-error.html` | `/reports/new` | `report-new.html` | Grows: threat brief, handling label, Word, PowerPoint, Markdown, three starting points for the builder |
-| `builder*.html` | `/reports/builder` | none | **New**. `docs/CONSOLE_API.md` section 12.12 has its form and its rules. The buttons `up`, `down`, `remove` and `add` send the form, so it works without a script |
-| `basket.html`, `basket-none.html` | `/reports/basket` | none | **New**, same section. `POST /reports/basket` is built and takes the selection of the lists |
-| `report.html`, `report-making.html`, `report-failed.html`, `report-evidence.html` | `/reports/{id}` | `report.html` | Grows: what the report says, stands above its files |
-| `plans.html`, `plans-none.html`, `plan.html` | `/reports/plans` | `report-plans.html`, `report-plan.html` | Stays |
-| `templates.html`, `template.html` | `/reports/templates` | `report-templates.html`, `report-template.html` | Stays. A template of the builder opens the builder |
-| `brand.html`, `brand-error.html` | `/reports/brands/{id}` | `report-brand.html` | Stays |
-| `paper-*.html` | the files themselves | package `report/htmlout`, `pdfout`, `docxout`, `pptxout` | **New** first page for every type: head in the colour of the brand with the answer as its title, then four facts about the data, then the type. `paper.css` is the style of the HTML report. "By version" is violet grey and half filled there too |
+| `reports.html`, `reports-none.html` | `/reports` | `reports.html` | Built. It has more than the drawing: a menu for the columns |
+| `report-new.html`, `report-new-error.html` | `/reports/new` | `report-new.html` | Built, without the threat brief, which is no type of the report package yet |
+| `builder*.html` | `/reports/builder` | `report-builder.html` | Built. `docs/CONSOLE_API.md` section 12.12 has its form and its rules. The buttons `up`, `down`, `remove` and `add` send the form, so it works without a script |
+| `basket.html`, `basket-none.html` | `/reports/basket` | `report-basket.html` | Built, same section |
+| `report.html`, `report-making.html`, `report-failed.html`, `report-evidence.html` | `/reports/{id}` | `report.html` | Built. What the report says stands above its files |
+| `plans.html`, `plans-none.html`, `plan.html` | `/reports/plans` | `report-plans.html`, `report-plan.html` | Built |
+| `templates.html`, `template.html` | `/reports/templates` | `report-templates.html`, `report-template.html` | Built. A template of the builder opens the builder |
+| `brand.html`, `brand-error.html` | `/reports/brands/{id}` | `report-brand.html` | Built |
+| `paper-*.html` | the files themselves | package `report/htmlout`, `pdfout`, `docxout`, `pptxout` | Built, for HTML, PDF, Word and slides: `page.Page.Front` puts the first page together, and each writer draws it. Head in the colour of the brand with the answer as its title, then four facts about the data, then the type. `paper.css` is the style of the HTML report. "By version" is violet grey and half filled there too |
 
-"What we ask you to decide" comes from fixed rules: `asks()` in `src/paper.py`. (1) Machines without an owner that are exposed. (2) The team with the most machines that are proven open through a flaw that attackers use, then the most late ones. (3) The team with the most machines that were not checked. A person can change the text, and the report then says so.
+"What we ask you to decide" comes from fixed rules: `asks()` in `src/paper.py`. (1) Machines without an owner that are exposed. (2) The team with the most machines that are proven open through a flaw that attackers use, then the most late ones. (3) The team with the most machines that were not checked. A person can change the text, and the report then says so. It is the section `decide` of the management report (`frozen.Ask`), and in the builder it has a field for the own text.
+
+What the files do in another way than `src/paper.py`:
+
+- The three small columns of the management report ("Is it getting better?", "Do we keep our promises?", "What can we not see?") are four numbers. Their drawings stand below in full size, as they did before.
+- Below the four facts stands one small paragraph with what else belongs to an honest report: findings that a filter left out, how many detections nobody reviewed, and how the report was made.
+- "Give Containers half a day" is "Give Containers the time to repair the access", because nobody knows how long it takes.
+- A logo stands on white, because the head can have any colour. The words of the head are white in one strength: a brand may have the lowest contrast that is allowed.
+- Above 640 machines the head has no dots.
+- The head of a Word document, and of an HTML report that somebody prints, ends at the margins of the page.
 
 ## 8. Detections, review
 
@@ -179,7 +190,7 @@ Each of the 82 templates of today is named above. None is left without a place. 
 
 What the drawings promise and the services do not give yet:
 
-1. The number of events by day and kind (activity).
+1. Which team works on a task on a card of the board, and whether attack code for its flaw is public.
 2. The layers of a machine: ports, services, settings and packages with the worst finding of each. The facts of the last scan have them, no service puts them together.
 3. The end of support of a release, on the overview of a machine and as a filter.
 4. The time that each machine took, on the page of a scan ("the slowest five").
@@ -187,6 +198,8 @@ What the drawings promise and the services do not give yet:
 6. "Tell me when it grows" for a saved view.
 7. The disk and the last backup on the page about the console.
 8. The four answers about attacks. The lists and findings of today know whether the CISA list has a flaw, and nothing else. So they say "Used" or "Not on the CISA list", and not "Attack code is public" or "No sign of use". The four signs are ready (`attacks`), and the service comes with N11 of `docs/CONSOLE_NEXT.md`.
+
+9. The threat brief as a type of report, with its rule for links to own reports: one with a stricter label than the report is left out.
 
 Leave a block out rather than showing it empty.
 
