@@ -43,24 +43,32 @@ CREATE TABLE run_logs (
     extra           BLOB,                              -- what "everything" adds, NULL after its time
     UNIQUE (scan_id, position)
 ) STRICT;
-CREATE INDEX run_logs_machine ON run_logs(machine_id, started_at) WHERE machine_id IS NOT NULL;
+CREATE INDEX run_logs_machine ON run_logs(machine_id, started_at, kind, result) WHERE machine_id IS NOT NULL;
 CREATE INDEX run_logs_started ON run_logs(started_at, id);
+-- Everything that the numbers beside a list need. Without it each of them reads the
+-- pages of the lines too.
+CREATE INDEX run_logs_numbers ON run_logs(kind, result, cause, started_at, machine_id, level, problems, unclear, took_ms);
 CREATE INDEX run_logs_facts ON run_logs(facts) WHERE facts IS NOT NULL;
 CREATE INDEX run_logs_detail ON run_logs(started_at) WHERE detail IS NOT NULL OR extra IS NOT NULL;
 
--- The lines that somebody should look at, one row for each detection that suffers
--- from one, '' for none. "The same line elsewhere" and the logs by detection read
--- it, so that no blob has to be opened for them.
+-- The lines that somebody should look at. "The same line elsewhere" reads them, so that
+-- no blob has to be opened for it.
 CREATE TABLE run_problems (
-    run       INTEGER NOT NULL REFERENCES run_logs(seq) ON DELETE CASCADE,
-    n         INTEGER NOT NULL,                        -- the number of the line
-    detection TEXT NOT NULL,
-    same      TEXT NOT NULL,                           -- core.SameLine: what it is about and why, without the machine
-    unclear   INTEGER NOT NULL,                        -- 1: nothing failed, and the detection has no clear answer
-    PRIMARY KEY (run, n, detection)
+    run  INTEGER NOT NULL REFERENCES run_logs(seq) ON DELETE CASCADE,
+    n    INTEGER NOT NULL,                             -- the number of the line
+    same TEXT NOT NULL,                                -- core.SameLine: what it is about and why, without the machine
+    PRIMARY KEY (run, n)
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX run_problems_same ON run_problems(same, run);
-CREATE INDEX run_problems_detection ON run_problems(detection, run) WHERE detection != '';
+
+-- The detections that suffer from them, once for each run.
+CREATE TABLE run_detections (
+    detection TEXT NOT NULL,
+    run       INTEGER NOT NULL REFERENCES run_logs(seq) ON DELETE CASCADE,
+    state     INTEGER NOT NULL,                        -- 0: something it wanted was not read, 1: no clear answer, 2: no result at all
+    PRIMARY KEY (detection, run)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX run_detections_run ON run_detections(run);
 
 -- Machines whose next scans write everything down, for a day at most.
 CREATE TABLE log_everything (

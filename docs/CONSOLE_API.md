@@ -729,6 +729,7 @@ type LogReader interface {
 	RunLogOf(ctx context.Context, scanID string, position int) (RunLog, error)
 	RunLogLines(ctx context.Context, id string, level LogLevel) ([]model.TraceEvent, error)
 	LogNumbers(ctx context.Context, f LogFilter, by string, most int) ([]LogNumber, error)
+	LogFacets(ctx context.Context, f LogFilter) ([]LogFacet, error)
 	GoodRunBefore(ctx context.Context, machineID string, kind LogKind, before time.Time) (r RunLog, ok bool, err error)
 	FactsOf(ctx context.Context, machineIDs []string) (map[string]MachineFacts, error)
 	FactsDocument(ctx context.Context, sha256 string) ([]byte, error)

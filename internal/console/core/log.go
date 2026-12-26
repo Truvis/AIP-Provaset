@@ -217,8 +217,9 @@ type LogProblem struct {
 	Detection string
 	// Same is SameLine of the event.
 	Same string
-	// Unclear is true when nothing failed and the detection has no clear answer.
-	Unclear bool
+	// Unclear is true when nothing failed and the detection has no clear answer, Failed
+	// when it has no result at all.
+	Unclear, Failed bool
 }
 
 // RunLogRecord is a log on its way into the store.
@@ -258,6 +259,9 @@ type LogFilter struct {
 	Tag       string
 	// Detection selects runs in which this detection failed or has no clear answer.
 	Detection string
+	// NoResult selects of these the runs in which the detection has no result at all.
+	// It is no part of an address.
+	NoResult bool
 	// Same selects runs with this line: see SameLine.
 	Same string
 	// SlowerThan is in seconds. Days is the period, 0 for all. On is one day.
@@ -384,9 +388,9 @@ type LogGroup struct {
 	Next string `json:"next,omitempty"`
 	Runs int    `json:"runs"`
 	// Problems is how many of them have something to look at. SlowestMS is the
-	// longest one.
+	// longest one, and left out for a group by detection.
 	Problems  int      `json:"problems"`
-	SlowestMS int64    `json:"slowest_ms"`
+	SlowestMS int64    `json:"slowest_ms,omitempty"`
 	First     []RunLog `json:"first"`
 	// Query is the filter of the list with this group.
 	Query string `json:"query"`
@@ -781,6 +785,9 @@ type LogReader interface {
 	// detection or machine, the ones with the most problems first. Without a value it
 	// counts all of them as one.
 	LogNumbers(ctx context.Context, f LogFilter, by string, most int) ([]LogNumber, error)
+	// LogFacets counts the logs of a filter by kind, result and cause at once, as if the
+	// filter had none of the three.
+	LogFacets(ctx context.Context, f LogFilter) ([]LogFacet, error)
 	// GoodRunBefore returns the last run of a machine before a time that read it, of
 	// the same kind. ok is false when there is none.
 	GoodRunBefore(ctx context.Context, machineID string, kind LogKind, before time.Time) (r RunLog, ok bool, err error)
@@ -803,6 +810,15 @@ type LogNumber struct {
 	Runs      int
 	Problems  int
 	SlowestMS int64
+}
+
+// LogFacet is one combination of kind, result and cause with its logs.
+type LogFacet struct {
+	Kind     LogKind
+	Result   LogResult
+	Cause    string
+	Runs     int
+	Problems int
 }
 
 // LogKeep says how long the parts of the logs are kept.

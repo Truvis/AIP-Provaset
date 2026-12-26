@@ -304,13 +304,13 @@ func Summarise(r *core.RunLogRecord) {
 			who = []string{""}
 		}
 		for _, id := range who {
-			r.Found = append(r.Found, core.LogProblem{N: e.N, Detection: id, Same: same})
+			r.Found = append(r.Found, core.LogProblem{N: e.N, Detection: id, Same: same, Failed: e.Event == model.TraceVerdict})
 		}
 	}
 	for i := range lines {
 		if e := &lines[i]; e.Event == model.TraceVerdict && Unclear(e.Result) {
 			r.Unclear++
-			r.Found = append(r.Found, core.LogProblem{N: e.N, Detection: e.Detection, Same: e.Event + " " + e.Detection + " " + e.Result, Unclear: true})
+			r.Found = append(r.Found, core.LogProblem{N: e.N, Detection: e.Detection, Unclear: true})
 		}
 	}
 	r.Found = r.Found[:min(len(r.Found), maxFound)]

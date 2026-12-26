@@ -88,9 +88,14 @@ type bench struct {
 
 func newBench(t testing.TB) *bench {
 	t.Helper()
+	return benchOn(t, filepath.Join(t.TempDir(), "console.db"))
+}
+
+func benchOn(t testing.TB, file string) *bench {
+	t.Helper()
 	b := &bench{t: t, sets: sets{}, engine: &live{}, at: start}
 	var err error
-	b.store, err = store.Open(bg, filepath.Join(t.TempDir(), "console.db"), store.Options{Now: b.time, Compare: vercmp.Compare})
+	b.store, err = store.Open(bg, file, store.Options{Now: b.time, Compare: vercmp.Compare})
 	no(t, err)
 	t.Cleanup(func() { b.store.Close() })
 	b.Service = New(Options{Store: b.store, Engine: b.engine, Sets: b.sets, Lines: NewRing(start), Steps: 400 * 24 * time.Hour, Now: b.time})

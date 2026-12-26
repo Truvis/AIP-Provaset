@@ -487,7 +487,7 @@ func (s *Service) everybody(ctx context.Context, id string, set *content.Set, ve
 		}
 		broken := map[string]string{}
 		for page := (core.Page{Limit: core.MaxPageSize}); ; {
-			list, err := r.RunLogs(ctx, core.LogFilter{Detection: id, Last: true}, page)
+			list, err := r.RunLogs(ctx, core.LogFilter{Detection: id, NoResult: true, Last: true}, page)
 			if err != nil {
 				return false, err
 			}

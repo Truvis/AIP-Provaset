@@ -1,6 +1,7 @@
 package logs
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -16,16 +17,20 @@ import (
 
 // TestTimes measures the service with 500 machines and the logs of 30 nights:
 //
-//	PROVASET_LOG_TIMES=1 go test ./internal/console/logs -run TestTimes -v -timeout 30m
+//	PROVASET_LOG_TIMES=/path/to/logs.db go test ./internal/console/logs -run TestTimes -v -timeout 30m
 //
+// The file is made when it is not there, and has about 110 MB.
 // Every machine has 400 packages and facts of its own, which is the worst case for the
 // answers about all machines: in an inventory many are alike.
 func TestTimes(t *testing.T) {
-	if os.Getenv("PROVASET_LOG_TIMES") == "" {
-		t.Skip("set PROVASET_LOG_TIMES to measure")
+	file := os.Getenv("PROVASET_LOG_TIMES")
+	if file == "" {
+		t.Skip("set PROVASET_LOG_TIMES to the file with the logs")
 	}
 	const machines, nights = 500, 30
-	b := newBench(t)
+	_, err := os.Stat(file)
+	there := err == nil
+	b := benchOn(t, file)
 	var lines []string
 	for i := range 400 {
 		lines = append(lines, fmt.Sprintf(`{"package":"package-%03d","unfixed":["2097-%04d"],"fixed":{"2.0-1":["2097-%04d"]}}`, i, 2000+i, 5000+i))
@@ -34,13 +39,16 @@ func TestTimes(t *testing.T) {
 
 	rec := runlog.New(core.RunLog{Kind: core.LogSSH})
 	var facts model.Facts
-	_, err := scan.Run(bg, b.sets[42], []string{"rootfs:" + debian(t, nil)}, scan.Options{Trace: func(string) *model.Tracer { return rec.Tracer() }, OnFacts: func(_ string, f *model.Facts) { facts = *f }})
+	_, err = scan.Run(bg, b.sets[42], []string{"rootfs:" + debian(t, nil)}, scan.Options{Trace: func(string) *model.Tracer { return rec.Tracer() }, OnFacts: func(_ string, f *model.Facts) { facts = *f }})
 	no(t, err)
 	made := rec.Record(runlog.End{Stored: &model.TraceEvent{Stage: model.StageStore, Event: model.TraceStored, Result: model.TraceOK}})
 	packages := facts.Pkg
 	var list []core.Machine
 	docs := map[string][]byte{}
 	for i := range machines {
+		if there {
+			break
+		}
 		m := b.machine(fmt.Sprintf("host-%03d", i), core.AccessSSH, fmt.Sprintf("ssh://scan@host-%03d:22", i), []string{"prod", "test"}[i%2])
 		list = append(list, m)
 		facts.Pkg = map[string]model.PkgFact{}
@@ -56,6 +64,9 @@ func TestTimes(t *testing.T) {
 	writing := time.Duration(0)
 	last := core.Scan{}
 	for night := range nights {
+		if there {
+			break
+		}
 		b.at = start.AddDate(0, 0, night-nights+1)
 		s := core.Scan{ID: core.NewID(), Kind: core.KindScan, Trigger: core.TriggerSchedule, RequestedBy: operator.Actor(), State: core.ScanCompleted, ContentVersion: 42, CreatedAt: b.at, StartedAt: b.at, FinishedAt: b.at}
 		var targets []core.ScanTarget
@@ -77,7 +88,17 @@ func TestTimes(t *testing.T) {
 		}
 		last = s
 	}
-	b.at = b.at.Add(time.Hour)
+	b.at = start.Add(time.Hour)
+	if there {
+		_, err = read(bg, b.Service, func(ctx context.Context, r core.Reader) (_ bool, err error) {
+			if list, err = r.SelectedMachines(ctx, core.MachineSelection{Filter: &core.MachineFilter{}}); err == nil {
+				runs, e := r.RunLogs(ctx, core.LogFilter{}, core.Page{Limit: 1})
+				last.ID, err = runs.Items[0].ScanID, e
+			}
+			return false, err
+		})
+		no(t, err)
+	}
 	t.Logf("%d logs of %d lines, writing one took %.2f ms", machines*nights, made.Lines, float64(writing.Microseconds())/1000/float64(machines*nights))
 
 	cpu := func() time.Duration {

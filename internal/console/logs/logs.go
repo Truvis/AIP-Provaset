@@ -157,39 +157,28 @@ func (s *Service) List(ctx context.Context, p core.Principal, f core.LogFilter, 
 		if may.commands {
 			plain.Query = ""
 		}
-		all, err := r.LogNumbers(ctx, plain, "", 1)
+		// Each number is counted without the filter of its own field, so that another
+		// value can be chosen.
+		facets, err := r.LogFacets(ctx, plain)
 		if err != nil {
 			return out, err
 		}
-		for _, n := range all {
-			out.Total, out.Problems = n.Runs, n.Problems
-		}
-		for by, put := range map[string]func(n core.LogNumber){
-			"kind":   func(n core.LogNumber) { out.Kinds[core.LogKind(n.Key)] = n.Runs },
-			"result": func(n core.LogNumber) { out.Results[core.LogResult(n.Key)] = n.Runs },
-			"cause": func(n core.LogNumber) {
-				if n.Key != "" {
-					out.Causes[n.Key] = n.Runs
-				}
-			},
-		} {
-			g := plain
-			switch by { // without its own field, so that another value can be chosen
-			case "kind":
-				if g.Kinds = nil; limit(&g, may) {
-					continue
-				}
-			case "result":
-				g.Results = nil
-			case "cause":
-				g.Causes = nil
+		for _, n := range facets {
+			kind := len(plain.Kinds) == 0 || slices.Contains(plain.Kinds, n.Kind)
+			result := len(plain.Results) == 0 || slices.Contains(plain.Results, n.Result)
+			cause := len(plain.Causes) == 0 || slices.Contains(plain.Causes, n.Cause)
+			if kind && result && cause {
+				out.Total += n.Runs
+				out.Problems += n.Problems
 			}
-			list, err := r.LogNumbers(ctx, g, by, 50)
-			if err != nil {
-				return out, err
+			if result && cause && (may.commands || n.Kind != core.LogDiscovery) {
+				out.Kinds[n.Kind] += n.Runs
 			}
-			for _, n := range list {
-				put(n)
+			if kind && cause {
+				out.Results[n.Result] += n.Runs
+			}
+			if kind && result && n.Cause != "" {
+				out.Causes[n.Cause] += n.Runs
 			}
 		}
 		g := plain

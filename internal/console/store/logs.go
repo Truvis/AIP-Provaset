@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -55,7 +56,7 @@ func scanLog(row scanner) (core.RunLog, error) {
 // logConds are the conditions of a filter, but for Query.
 func logConds(f core.LogFilter, now time.Time) conds {
 	var c conds
-	c.add("(r.machine_id IS NULL OR m.removed_at = 0)")
+	c.add("(r.machine_id IS NULL OR r.machine_id NOT IN (SELECT id FROM machines WHERE removed_at != 0))")
 	in(&c, "r.kind", f.Kinds)
 	in(&c, "r.result", f.Results)
 	in(&c, "r.cause", f.Causes)
@@ -70,7 +71,7 @@ func logConds(f core.LogFilter, now time.Time) conds {
 		c.add("m.seq IN (SELECT machine FROM machine_tags WHERE tag = ?)", f.Tag)
 	}
 	if f.Detection != "" {
-		c.add("r.seq IN (SELECT run FROM run_problems WHERE detection = ?)", f.Detection)
+		c.add("r.seq IN (SELECT run FROM run_detections WHERE detection = ? AND state >= ?)", f.Detection, detectionState(false, f.NoResult))
 	}
 	if f.Same != "" {
 		c.add("r.seq IN (SELECT run FROM run_problems WHERE same = ?)", f.Same)
@@ -214,7 +215,7 @@ func (t *tx) LogNumbers(ctx context.Context, f core.LogFilter, by string, most i
 		like := contains(f.Query)
 		c.add(`(r.object_name LIKE ? ESCAPE '\' OR m.name LIKE ? ESCAPE '\')`, like, like)
 	}
-	from, key, name, problems := logTables, "", "''", "sum(r.problems + r.unclear > 0)"
+	from, key, name, problems, slowest := logTables, "", "''", "sum(r.problems + r.unclear > 0)", "max(r.took_ms)"
 	switch by {
 	case "":
 		key = "''"
@@ -223,15 +224,40 @@ func (t *tx) LogNumbers(ctx context.Context, f core.LogFilter, by string, most i
 	case "machine":
 		key, name = "coalesce(r.machine_id, '')", "max(coalesce(m.name, r.object_name))"
 	case "detection":
-		from += " JOIN (SELECT DISTINCT run, detection FROM run_problems WHERE detection != '') p ON p.run = r.seq"
-		key = "p.detection"
+		// The other way round: the rows of the detections are read once, in their order,
+		// and each asks only whether its run is one of the filter.
+		c.parts = []string{"p.run IN (SELECT r.seq FROM " + from + c.where() + ")"}
+		from, key, problems, slowest = "run_detections p", "p.detection", "count(*)", "0"
 	default:
 		return nil, fmt.Errorf("logs have no value %q", by)
 	}
 	return all(ctx, t, func(row scanner) (n core.LogNumber, err error) {
 		return n, row.Scan(&n.Key, &n.Name, &n.Runs, &n.Problems, &n.SlowestMS)
 	},
-		"SELECT "+key+" AS k, "+name+", count(*) AS n, "+problems+" AS bad, max(r.took_ms) FROM "+from+c.where()+" GROUP BY k ORDER BY bad DESC, n DESC, k LIMIT ?", append(c.args, most)...)
+		"SELECT "+key+" AS k, "+name+", count(*) AS n, "+problems+" AS bad, "+slowest+" FROM "+from+c.where()+" GROUP BY k ORDER BY bad DESC, n DESC, k LIMIT ?", append(c.args, most)...)
+}
+
+func (t *tx) LogFacets(ctx context.Context, f core.LogFilter) ([]core.LogFacet, error) {
+	f.Kinds, f.Results, f.Causes = nil, nil, nil
+	c := logConds(f, t.now)
+	if f.Query != "" {
+		like := contains(f.Query)
+		c.add(`(r.object_name LIKE ? ESCAPE '\' OR m.name LIKE ? ESCAPE '\')`, like, like)
+	}
+	return all(ctx, t, func(row scanner) (n core.LogFacet, err error) {
+		return n, row.Scan(&n.Kind, &n.Result, &n.Cause, &n.Runs, &n.Problems)
+	}, "SELECT r.kind, r.result, r.cause, count(*), sum(r.problems + r.unclear > 0) FROM "+logTables+c.where()+" GROUP BY r.kind, r.result, r.cause", c.args...)
+}
+
+// detectionState is what a run says about a detection: see run_detections.
+func detectionState(unclear, failed bool) int {
+	switch {
+	case failed:
+		return 2
+	case unclear:
+		return 1
+	}
+	return 0
 }
 
 func (t *tx) GoodRunBefore(ctx context.Context, machineID string, kind core.LogKind, before time.Time) (core.RunLog, bool, error) {
@@ -359,11 +385,24 @@ func (t *tx) SaveRunLog(ctx context.Context, r core.RunLogRecord) error {
 	if err != nil {
 		return err
 	}
-	into := rows{insert: "INSERT INTO run_problems (run, n, detection, same, unclear)", then: " ON CONFLICT DO NOTHING", width: 5}
+	problems := rows{insert: "INSERT INTO run_problems (run, n, same)", then: " ON CONFLICT DO NOTHING", width: 3}
+	states := map[string]int{}
 	for _, p := range r.Found {
-		into.add(seq, p.N, p.Detection, p.Same, p.Unclear)
+		if p.Same != "" {
+			problems.add(seq, p.N, p.Same)
+		}
+		if p.Detection != "" {
+			states[p.Detection] = max(states[p.Detection], detectionState(p.Unclear, p.Failed))
+		}
 	}
-	return t.insertRows(ctx, &into)
+	detections := rows{insert: "INSERT INTO run_detections (detection, run, state)", width: 3}
+	for _, id := range slices.Sorted(maps.Keys(states)) {
+		detections.add(id, seq, states[id])
+	}
+	if err := t.insertRows(ctx, &problems); err != nil {
+		return err
+	}
+	return t.insertRows(ctx, &detections)
 }
 
 // saveFacts stores a facts document once.
