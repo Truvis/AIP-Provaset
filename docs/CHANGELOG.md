@@ -1,5 +1,15 @@
 # What changes from version to version
 
+## Engine 0.5.0, not released yet
+
+- **Update the scanner before the content.** The content names bundles for the console and has version rows about devices, Windows, programs and libraries. Engine 0.4.0 does not read such an index. It says so and keeps the content that it has.
+- **Everything of 0.4.0 is in it**, with the same words. A machine that was upgraded from Debian 9, 10 or 11 gets answers about the packages and the kernel that it kept, from the data of Extended LTS. Version 0.4.0 called them "not checked".
+- **openSUSE Leap and SLES after an upgrade:** the kernel that still runs is judged by the data of its own release. The number of findings can fall by thousands until the restart.
+- **RHEL on an older minor release:** a few more flaws are "version unknown", where Red Hat says "never affected" for the whole release and has a repair for a later minor one.
+- **The title of a finding about a device without support** is the same for every model, "This device gets no security fixes any more". The model stands in the finding.
+- **A scan sends more short commands** to a machine: 79 in place of 63 to a small one.
+- **The database** gets the migration 10. The numbers 2 to 9 are kept for work that is not in this version yet, and are taken when they come.
+
 ## Engine 0.4.0, 26 December 2026
 
 ### What changes for you after this update
