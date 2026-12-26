@@ -130,6 +130,10 @@ type FeedStatus struct {
 	Problems []string `json:"problems"`
 }
 
+// ContentTooNew begins ContentStatus.LastError when the source has content that asks for a
+// newer version of Provaset. No repair of the network or of the source helps then.
+const ContentTooNew = "This content is for a newer version of Provaset."
+
 // MaxFeedProblems bounds FeedStatus.Problems.
 const MaxFeedProblems = 20
 

@@ -34,7 +34,9 @@ type contentPage struct {
 	// Problem is what the last attempt said, Try a command that tells whether
 	// the server gets out. Both are nil when the last attempt worked.
 	Problem, Try *Command
-	MaxAge       string
+	// TooNew: the source has content for a newer version of Provaset.
+	TooNew bool
+	MaxAge string
 	// Files names the files that are not in use as they were signed, and why.
 	Files []contentFile
 }
@@ -155,7 +157,7 @@ func (s *Server) contentState(w http.ResponseWriter, r *Request) error {
 	page.Status.Source = source
 	if status.LastError != "" {
 		c := newCommand(core.Visible(status.LastError, 2000))
-		page.Problem = &c
+		page.Problem, page.TooNew = &c, strings.HasPrefix(status.LastError, core.ContentTooNew)
 		if link, ok := core.SafeLink(strings.TrimSuffix(source, "/") + "/index.json"); ok && !strings.ContainsAny(link, "'\"`$\\;|&<>()") {
 			c := newCommand("curl -I " + link)
 			page.Try = &c

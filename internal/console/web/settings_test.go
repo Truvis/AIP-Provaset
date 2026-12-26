@@ -558,3 +558,22 @@ func TestAbout(t *testing.T) {
 	visit(t, demo.Options{Stale: true}, "m.okafor").get("/settings/about").has(t, 200, "Could not be fetched")
 	visit(t, demo.Options{Stopped: true}, "m.okafor").get("/settings/about").has(t, 200, "Everything is stopped")
 }
+
+type newerContent struct{ core.Content }
+
+func (c newerContent) Status(ctx context.Context, p core.Principal) (core.ContentStatus, error) {
+	s, err := c.Content.Status(ctx, p)
+	s.LastError = core.ContentTooNew + " Update the console, and it takes the content by itself. What the source said: the index needs engine 0.6.0, this is 0.5.0"
+	return s, err
+}
+
+// A source with content for a newer version is no fault of the network, and nobody has to
+// look for one.
+func TestContentForANewerVersion(t *testing.T) {
+	v := visit(t, demo.Options{}, "m.okafor")
+	v.s.opts.Services.Content = newerContent{v.s.opts.Services.Content}
+	page := v.get("/settings/content").has(t, 200, "The content at the source is for a newer version of Provaset.", "Update the console first", "the index needs engine 0.6.0, this is 0.5.0")
+	page.hasNot(t, "firewall", "its signature was not right")
+	v.checkPage(page)
+	v.checkPage(v.get("/settings/about").has(t, 200, "Needs a newer version of Provaset", "Version 42 stays in use until the console is updated"))
+}

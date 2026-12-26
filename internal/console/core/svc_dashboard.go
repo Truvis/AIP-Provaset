@@ -79,7 +79,7 @@ func (s *DashboardService) State(ctx context.Context, p Principal) (DataState, e
 		if status.Active {
 			signed = status.Info.GeneratedAt
 		}
-		out.Clock, err = DoubtClock(ctx, r, signed, now)
+		out.Clock, err = DoubtClock(ctx, r, now, signed, h.NewestScanAt)
 		return out, err
 	})
 	if err != nil {

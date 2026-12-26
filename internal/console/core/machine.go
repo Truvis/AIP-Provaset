@@ -594,6 +594,9 @@ type MachineHealth struct {
 	// into, ContainersNotKnown those of which nobody knows whether any run.
 	WithContainers     int `json:"with_containers"`
 	ContainersNotKnown int `json:"containers_not_known"`
+	// NewestScanAt is the latest time of a last scan. One that is still to come was
+	// written by a clock that ran ahead.
+	NewestScanAt time.Time `json:"newest_scan_at,omitzero"`
 }
 
 // CheckMachineDetails checks what people say about a machine and fills the

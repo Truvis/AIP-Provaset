@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"provaset/internal/brand"
@@ -90,6 +91,8 @@ func (s *Server) about(w http.ResponseWriter, r *Request) error {
 	case !content.Active:
 		page.Version = append(page.Version, Pair{Name: "Content", Text: "None yet", None: true})
 		add("Content", "None yet", "Without it no flaw is found", "/settings/content", false)
+	case strings.HasPrefix(content.LastError, core.ContentTooNew):
+		add("Content", "Needs a newer version of Provaset", "Version "+strconv.FormatInt(i.ContentVersion, 10)+" stays in use until the console is updated", "/settings/content", false)
 	case content.LastError != "":
 		add("Content", "Could not be fetched", "Version "+strconv.FormatInt(i.ContentVersion, 10)+" stays in use", "/settings/content", false)
 	case i.Stale:

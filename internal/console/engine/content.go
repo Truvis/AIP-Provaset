@@ -411,6 +411,8 @@ func (a *activeSet) holds(set *content.Set) bool {
 func pullProblem(err error) string {
 	text := core.Visible(err.Error(), 500)
 	switch {
+	case errors.Is(err, content.ErrEngineTooOld):
+		return core.ContentTooNew + " Update the console, and it takes the content by itself. What the source said: " + text
 	case errors.Is(err, content.ErrVerification):
 		return "The content did not pass the checks of its signature or contents: " + text
 	case errors.Is(err, content.ErrActivation):

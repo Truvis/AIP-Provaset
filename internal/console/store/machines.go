@@ -375,9 +375,10 @@ func (t *tx) MachineHealth(ctx context.Context) (core.MachineHealth, error) {
 			count(*) FILTER (WHERE enabled = 1 AND end_of_support != ''),
 			count(*) FILTER (WHERE enabled = 1 AND old_programs_json != ''),
 			count(*) FILTER (WHERE enabled = 1 AND `+containersRun+`),
-			count(*) FILTER (WHERE enabled = 1 AND `+containersNotKnown+`)
+			count(*) FILTER (WHERE enabled = 1 AND `+containersNotKnown+`),
+			ifnull(max(last_scan_at) FILTER (WHERE enabled = 1), 0)
 		FROM machines m WHERE removed_at = 0`, string(core.HostKeyWaiting), string(core.HostKeyChanged)).
-		Scan(&h.Enabled, &h.Disabled, &h.NeverScanned, &h.LastFailed, &h.HostKeyPending, &h.HostKeyChanged, &h.ReadLess, &h.NotChecked, &h.NoVersionData, &h.PartVersionData, &h.UnreadPackages, &h.UndecidedWeb, &h.Unsupported, &h.WaitForRestart, &h.WithContainers, &h.ContainersNotKnown)
+		Scan(&h.Enabled, &h.Disabled, &h.NeverScanned, &h.LastFailed, &h.HostKeyPending, &h.HostKeyChanged, &h.ReadLess, &h.NotChecked, &h.NoVersionData, &h.PartVersionData, &h.UnreadPackages, &h.UndecidedWeb, &h.Unsupported, &h.WaitForRestart, &h.WithContainers, &h.ContainersNotKnown, at{&h.NewestScanAt})
 	return h, err
 }
 

@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -27,6 +28,7 @@ type source struct {
 	dir, trust, state  string
 	key                model.PrivateKey
 	generated, expires time.Time
+	engine             string // that the index asks for, 0.1.0 without one
 }
 
 func newSource(t *testing.T) *source {
@@ -49,7 +51,7 @@ func newSource(t *testing.T) *source {
 // gets one more line, so that its digest is another one.
 func (s *source) publish(version int64, ids ...string) {
 	s.t.Helper()
-	x := model.Index{SchemaVersion: model.SchemaVersion, ContentVersion: version, GeneratedAt: s.generated, ExpiresAt: s.expires, MinEngine: "0.1.0"}
+	x := model.Index{SchemaVersion: model.SchemaVersion, ContentVersion: version, GeneratedAt: s.generated, ExpiresAt: s.expires, MinEngine: cmp.Or(s.engine, "0.1.0")}
 	for _, id := range ids {
 		id, changed := strings.CutSuffix(id, "!")
 		raw, err := os.ReadFile(filepath.Join("../../../content/detections", id+".json"))
@@ -157,6 +159,11 @@ func TestPull(t *testing.T) {
 	keep("a changed index", "did not pass the checks")
 	src.publish(40, sample...)
 	keep("a rollback", "did not pass the checks")
+	src.engine = "99.0.0"
+	src.publish(44, sample...)
+	keep("content for a newer engine", core.ContentTooNew+" Update the console, and it takes the content by itself.")
+	keep("content for a newer engine", "the index needs engine 99.0.0, this is "+model.EngineVersion)
+	src.engine = ""
 	no(t, os.RemoveAll(index))
 	keep("no index", "")
 
@@ -173,7 +180,7 @@ func TestPull(t *testing.T) {
 	list := ask(b, func(r core.Reader) (core.List[core.AuditEntry], error) {
 		return r.AuditEntries(bg, core.AuditFilter{Action: core.ActionContentPull}, core.Page{})
 	}).Items
-	if len(list) != 6 || list[0].Outcome != core.OutcomeFailed || list[5].Outcome != core.OutcomeFailed || list[3].Outcome != core.OutcomeOK || list[3].Object.ID != "42" {
+	if len(list) != 8 || list[0].Outcome != core.OutcomeFailed || list[7].Outcome != core.OutcomeFailed || list[5].Outcome != core.OutcomeOK || list[5].Object.ID != "42" {
 		t.Errorf("audit: %+v", list)
 	}
 	_, err = c.Pull(bg, viewer)

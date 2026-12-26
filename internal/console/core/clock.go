@@ -100,16 +100,24 @@ type ClockDoubt struct {
 	Jump  bool      `json:"jump,omitempty"`
 }
 
-// DoubtClock says whether the clock fits what is stored. It looks at the last entry of the audit log, at the time when the content was
-// signed, and at what the console remembers.
-func DoubtClock(ctx context.Context, r Reader, signed, now time.Time) (ClockDoubt, error) {
+// DoubtClock says whether the clock fits what is stored. It looks at the last entry of the
+// audit log, at what the console remembers, and at times that the caller knows: when the
+// content was signed, and when a machine was scanned last. The next entry of the log hides
+// what a clock wrote that ran ahead. The console remembers it until the clock has gone
+// evenly for some days.
+func DoubtClock(ctx context.Context, r Reader, now time.Time, written ...time.Time) (ClockDoubt, error) {
 	last, err := r.AuditEntries(ctx, AuditFilter{}, Page{Limit: 1})
 	if err != nil {
 		return ClockDoubt{}, err
 	}
-	other := signed
-	if len(last.Items) > 0 && last.Items[0].At.After(other) {
-		other = last.Items[0].At
+	if len(last.Items) > 0 {
+		written = append(written, last.Items[0].At)
+	}
+	other := time.Time{}
+	for _, at := range written {
+		if at.After(other) {
+			other = at
+		}
 	}
 	if InFuture(other, now) {
 		return ClockDoubt{Now: now, Other: other}, nil
@@ -123,6 +131,9 @@ func DoubtClock(ctx context.Context, r Reader, signed, now time.Time) (ClockDoub
 		before = c.Seen // the keeper has not looked since
 	} else if now.Sub(c.Even) >= ClockSteady {
 		return ClockDoubt{}, nil
+	}
+	if InFuture(before, now) { // it ran ahead a moment ago, and what was written then is still there
+		return ClockDoubt{Now: now, Other: before}, nil
 	}
 	if before.IsZero() || now.Sub(before) <= FreshDays*24*time.Hour+ClockSteady {
 		return ClockDoubt{}, nil

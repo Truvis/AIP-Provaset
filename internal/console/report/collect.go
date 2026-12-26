@@ -179,7 +179,7 @@ func (c *collector) collect() (doc *frozen.Document, err error) {
 	if c.content.status.Active {
 		signed = c.content.status.Info.GeneratedAt
 	}
-	if c.doc.Clock, err = core.DoubtClock(c.ctx, c.r, signed, c.now); err != nil {
+	if c.doc.Clock, err = core.DoubtClock(c.ctx, c.r, c.now, signed); err != nil {
 		return nil, err
 	}
 	if err := c.period(); err != nil {

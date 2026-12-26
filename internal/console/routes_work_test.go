@@ -32,7 +32,7 @@ func workOnPages(t *testing.T, c *client) {
 	c.page(task+"?change=yes").submit(task, url.Values{"do": {"change"}, "tticket": {"ftp://tickets.example/1"}}, 400, "").has("The task was not changed", "A ticket link starts with https://")
 	c.page(task).submit(task, url.Values{"do": {"change"}, "tticket": {"https://tickets.example/OPS-7"}, "tdue": {later}}, 303, task).follow("The task is changed.", "OPS-7")
 	c.page(task).submit(task, url.Values{"state": {"waiting"}}, 303, task).follow("The task waits for a check.", "the rest waits for a scan")
-	scan := c.page(task).submit(task+"/check", nil, 303, task).follow("The machines that are left are checked now.").find(`href="/scans/([a-z2-7]{26})">Open the scan`)
+	scan := c.page(task).submit(task+"/check", nil, 303, task).follow("The task shows what it has read when it is done. This page does not follow it.").find(`href="/scans/([a-z2-7]{26})">Open the scan`)
 	eventually(t, "the check of a task", func() bool { return text(c.want("/api/v1/scans/"+scan), "finished_at") != "" })
 	c.page(task, "A scan still found it", "back in To do")
 
