@@ -45,6 +45,7 @@ func (k *Keeper) Name() string { return "retention" }
 
 const (
 	sweepEvery = 10 * time.Minute
+	peekEvery  = time.Minute
 	purgeEvery = 6 * time.Hour
 )
 
@@ -61,10 +62,45 @@ func (k *Keeper) Run(ctx context.Context) error {
 				k.log.Error("old data could not be deleted", "error", err)
 			}
 		}
-		if !sleep(ctx, sweepEvery) {
+		if !k.pause(ctx) {
 			return nil
 		}
 	}
+}
+
+// pause waits for the next sweep, or until the next exception ends. Every page
+// counts its findings as open from that second on, and the chart does when the end
+// is in the history. An exception that is made meanwhile is seen within a minute.
+func (k *Keeper) pause(ctx context.Context) bool {
+	for left := sweepEvery; left > 0; {
+		wait := min(left, peekEvery)
+		if end := k.nextEnd(ctx); !end.IsZero() {
+			if until := end.Sub(k.now()); until < wait {
+				return sleep(ctx, max(until, 0)+50*time.Millisecond)
+			}
+		}
+		if !sleep(ctx, wait) {
+			return false
+		}
+		left -= wait
+	}
+	return true
+}
+
+// nextEnd is when the next exception ends, zero without one.
+func (k *Keeper) nextEnd(ctx context.Context) (end time.Time) {
+	yes := true
+	err := k.opts.Store.View(ctx, func(r core.Reader) error {
+		list, err := r.Exceptions(ctx, core.ExceptionFilter{InForce: &yes}, core.Page{Limit: 1})
+		if len(list.Items) > 0 {
+			end = list.Items[0].ExpiresAt
+		}
+		return err
+	})
+	if err != nil && ctx.Err() == nil {
+		k.log.Error("the exceptions could not be looked at", "error", err)
+	}
+	return end
 }
 
 // purge deletes what is too old, each kind in a transaction of its own, and

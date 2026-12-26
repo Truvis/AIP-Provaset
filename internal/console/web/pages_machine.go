@@ -234,7 +234,7 @@ func (s *Server) machineHead(r *Request, part string) (*machinePage, error) {
 		return nil, err
 	}
 	g := open[id]
-	page.Open = g.Findings
+	page.Open = openIn(g)
 	running, err := services.Scans.List(ctx, p, core.ScanFilter{MachineID: id, States: []core.ScanState{core.ScanQueued, core.ScanRunning}}, core.Page{Limit: 1})
 	if err != nil {
 		return nil, err
@@ -347,8 +347,11 @@ func (s *Server) machineWorking(ctx context.Context, r *Request, m core.Machine,
 func (s *Server) machineAnswer(ctx context.Context, r *Request, page *machinePage, g core.MachineGroup, waiting bool) error {
 	m, now := page.Machine, r.Now
 	kept := "Nothing is known about its flaws."
-	if g.Findings > 0 {
-		kept = plural(g.Findings, "1 finding from that scan stays open.", "%s findings from that scan stay open.")
+	open := openIn(g)
+	if open > 0 {
+		kept = plural(open, "1 finding from that scan stays open.", "%s findings from that scan stay open.")
+	} else if g.Findings > 0 {
+		kept = plural(g.Findings, "1 finding from that scan is under an exception.", "%s findings from that scan are under exceptions.")
 	} else if !m.LastGoodScanAt.IsZero() {
 		kept = "That scan found nothing, and nothing is known since."
 	}
@@ -390,7 +393,7 @@ func (s *Server) machineAnswer(ctx context.Context, r *Request, page *machinePag
 		}
 	}()
 	page.Shown = string(worst)
-	fixes, err := s.opts.Services.Findings.Fixes(ctx, r.Principal, core.FindingFilter{States: listStates(), Machines: []string{m.ID}, FixKinds: []core.FixKind{core.FixUpdate}}, core.Page{Limit: core.MaxPageSize})
+	fixes, err := s.opts.Services.Findings.Fixes(ctx, r.Principal, core.FindingFilter{States: []core.FindingState{core.FindingOpen}, Machines: []string{m.ID}, FixKinds: []core.FixKind{core.FixUpdate}}, core.Page{Limit: core.MaxPageSize})
 	if err != nil {
 		return err
 	}
@@ -401,12 +404,15 @@ func (s *Server) machineAnswer(ctx context.Context, r *Request, page *machinePag
 	updates := ""
 	switch n := len(fixes.Items); {
 	case n == 0:
-	case closes == g.Findings && g.Findings == 1:
+	case closes == open && open == 1:
 		updates = " 1 update closes it."
-	case closes == g.Findings:
-		updates = " " + plural(n, "1 update closes", "%s updates close") + " all " + num(g.Findings) + "."
+	case closes == open:
+		updates = " " + plural(n, "1 update closes", "%s updates close") + " all " + num(open) + "."
 	default:
 		updates = " " + plural(n, "1 update closes", "%s updates close") + " " + num(closes) + " of them."
+	}
+	if k := g.Findings - open; k > 0 && open > 0 {
+		updates += " " + plural(k, "1 more is under an exception.", "%s more are under exceptions.")
 	}
 	exposed, version := g.Verdicts[model.VerdictExposed], g.Verdicts[core.ExposedByVersion]
 	switch worst {
@@ -429,13 +435,13 @@ func (s *Server) machineAnswer(ctx context.Context, r *Request, page *machinePag
 		if err != nil {
 			return err
 		}
-		if g.Findings == 1 {
+		if open == 1 {
 			page.Answer = "1 finding is open."
 			if known.N > 0 {
 				page.Answer = "1 finding is open, on a flaw that attackers are known to use."
 			}
 		} else {
-			page.Answer = num(exposed) + " of " + num(g.Findings) + " open findings " + map[bool]string{true: "is", false: "are"}[exposed == 1] + " exposed"
+			page.Answer = num(exposed) + " of " + num(open) + " open findings " + map[bool]string{true: "is", false: "are"}[exposed == 1] + " exposed"
 			if known.N > 0 {
 				page.Answer += ", " + num(known.N) + " on " + map[bool]string{true: "a flaw", false: "flaws"}[known.N == 1] + " that attackers are known to use"
 			}
@@ -449,7 +455,7 @@ func (s *Server) machineAnswer(ctx context.Context, r *Request, page *machinePag
 		page.Lead, page.Answer = "Potential.", "The web server names a version with a known flaw. Only a login can show whether it is fixed."
 	default:
 		page.Lead = core.VerdictLabel(worst) + "."
-		page.Answer = plural(g.Findings, "1 finding is open.", "%s findings are open.") + updates
+		page.Answer = plural(open, "1 finding is open.", "%s findings are open.") + updates
 	}
 	return nil
 }

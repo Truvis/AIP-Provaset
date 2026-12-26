@@ -290,3 +290,47 @@ Measured with the feeds of the attack:
 - **Packages of RHEL with a plain `el9`** that were kept from an older minor release (finding 4).
 - **Kernels of the realtime stream of Ubuntu Pro** count as affected by everything (item 6 of the research, not part of this work).
 - **No real machine was scanned.** Everything ran in containers and on facts made by hand.
+
+# Review of the console: security, and whether its answers are true
+
+Two model agents examined the console on 26 December 2026. One attacked it at commit `3070b17`, with every role, over HTTPS and from a hostile machine. The other compared what the pages and reports say with real machines, the Debian tracker and a clock that could be moved. 16 findings: 1 critical, 3 high, 5 medium, 7 low.
+
+All 16 were reproduced before the fix and none was refuted. All are fixed, one of them in part (T14). A model agent made the fixes and wrote the tests. No person has reviewed them.
+
+"Fails before" was checked by running the new tests against the program files from before the fix. They failed for every finding but T3 and T4, whose tests call functions that did not exist. For T3 an older scanner was run against a container without `openssh-server`: it listed nothing while `SSH-2.0-OpenSSH_9.2p1 Debian-2+deb12u2` answered on port 22. For T4 the package list of Ubuntu 24.04 has no newer version of `linux-image-6.8.0-31-generic`.
+
+| # | Severity | Finding | Decision | Commit | Test |
+| --- | --- | --- | --- | --- | --- |
+| T1 | critical | A web server that hides its version was shown as clean (`internal/scan/web.go`) | Fixed. A detection that read no version has decided nothing: it is among the failed ones, the target is incomplete, and the machine is "Not decided" on every page and in the reports. A report counts the detections that ran on the machine. | `948838a` | TestWebServerWithoutAVersion, TestWebServerThatHidesItsVersion |
+| T2 | high | "All 8 machines were checked", 65 days after the last scan (`store/machines.go`) | Fixed with one rule for all pages, filters, the chart and the reports: a good scan of the last 8 days. A schedule with a longer rhythm does not move the limit, because then the chart and the reports would disagree again. | `0361deb` | TestScansThatAreTooOld, TestTrouble, TestTroubleInTheStore |
+| T3 | high | Findings closed as "Gone" while the old sshd still answered (`internal/eval/running.go`) | Fixed for detections about a server: the finding stays open with "Stop it", also when the account is not told which file the process runs. Findings of the version data still close with their package, and the page names the program. | `b17453c` | TestProcessWithoutItsPackage, `lab/console_e2e` |
+| T4 | high | The command for a kernel of Ubuntu updated nothing (`core/fix.go`) | Fixed. The command names the installed package that brings new kernels, or the one to install. Real apt with the package lists of Debian 12 and 13 and Ubuntu 22.04 and 24.04 would install it in all 12 cases tried. | `dd01d81` | TestNamesOfRealPackages, TestToUpgrade, TestUpdateOfAKernel |
+| S1 | medium | 21 failed logins with invented names kept every admin out at the same address (`auth/login.go`) | Fixed in another way than proposed. To check the password first and slow down afterwards would let everybody guess at full speed. The counters of the address and the account do not hold where the user has signed in before, and a browser in which he has signed in has a counter of its own. Guessing is as slow as before. | `97007b1` | TestNobodyLocksAnAdminOutAtHisOwnAddress, TestMarksOfABrowser, TestNobodyHoldsASignInUp |
+| T5 | medium | A package list that could not be read was blamed on the content (`core/versiondata.go`) | Fixed. "Could not be read" is a state of the machine and a kind of finding of its own. | `948838a`, `b17453c` | TestPackagesThatCannotBeRead, TestWhyNoUpdateEndsIt |
+| T6 | medium | "Install linux" where only the restart was missing (`web/pages_finding.go`) | Fixed. The scanner says whether an installed kernel has the fix. | `dd01d81` | TestNoteOfAWaitingKernel, TestFixOfAWaitingKernel, TestSignedKernels |
+| T7 | medium | "Exposed on 1 of 1 machine", and it was a paused one (`overview.html`) | Fixed. The headline counts the paused machines and names their number. Found on the way: with every machine paused the overview asked for the first machine and showed nothing of the open findings. | `875144f` | TestPausedMachinesAreCounted |
+| T8 | medium | `liblzma5 5.4.1-0.2` of Debian 12 was "another build" (`internal/origin`) | Fixed as proposed. The images of Debian 11 to 13, Ubuntu 22.04 and 24.04, Alpine 3.19 to 3.23 and Rocky Linux 9 have no other build that is called foreign. | `232d4dd` | TestFollows |
+| S2 | low | A restored backup brought back deleted users and revoked tokens without a trace (`restore-console.sh`) | Fixed. A backup carries its time, and the first start with it writes "Started with a restored backup". The guide and the script say what to take away again. | `d917bf3` | TestARestoredBackupIsInTheAuditLog |
+| T9 | low | The day of the oldest file stood next to the name of another source (`web/pages_finding.go`) | Fixed. | `64d53f4` | TestNumbersAndDaysOnThePages |
+| T10 | low | "All machines were last scanned today" after a scan with a failure (`web/pages_scans.go`) | Fixed as proposed. | `64d53f4` | TestNumbersAndDaysOnThePages |
+| T11 | low | An accepted risk counted as open on the page of the machine (`web/pages_machine.go`) | Fixed, and in the list of machines and on the access page too. | `64d53f4` | TestNumbersAndDaysOnThePages |
+| T12 | low | After the end of an exception the chart lagged up to 10 minutes (`engine/keeper.go`) | Fixed. The keeper wakes up at that moment. | `64d53f4` | TestTheChartKnowsWhenAnExceptionEnds |
+| T13 | low | `needrestart` is missing on a plain Debian (`web/pages_fixes.go`) | Fixed. | `64d53f4` | TestNumbersAndDaysOnThePages |
+| T14 | low | A package of the older release was called flawed on a half-upgraded machine (`internal/rows/origin.go`) | Fixed where the older release has published this very version and names the flaw. Ubuntu's feed does not say which releases never had a flaw, so there the finding stays, and its page says that the flaw can be younger than the package. | `3406c4e`, `dde6902` | TestHalfUpgradedMachine, TestBuildsFromElsewhere |
+
+## Console: what changed besides
+
+- **The database has two more states of a machine** (`0001_initial.sql`), which is allowed until the first release. A console that was installed before this work refuses to start with its old database: the digest of the migration is another one. Such a test installation has to be set up anew.
+- **`detections_failed` of a report** also has the detections whose probe read no version. `detections_evaluated` no longer counts them.
+- **A second cookie**, `__Host-browser`, lives for 180 days. It opens nothing (`docs/CONSOLE.md` section 5).
+- **The scan asks for the processes** of a program whose package is not there. That uses the list of processes that a scan over SSH reads anyway.
+- **Words that changed:** "All machines were last scanned" is "The last scan of all machines ran", and "since before its update" is "since before its update or removal".
+
+## Console: what is left
+
+- **A new browser at an address under attack.** While somebody fails with the name of an admin at his own address, the first login in a browser that does not know him waits like the attacker, up to a minute each time.
+- **Web servers with several probes.** With content that asks a server for several programs, one unanswered question keeps the address from being clean. The content of today has one such detection.
+- **`hidepid`.** Where `/proc` is hidden from the account, nobody sees that a removed server goes on, and the finding closes.
+- **Kernels of smaller flavours** (`linux-ibm`, `linux-gke`, `linux-nvidia`) get a sentence and no command when no package brings new ones. `dnf upgrade` of a kernel was not run.
+- **xz-utils 5.4.1-0.2 on a machine that calls itself Debian 13** is still listed for CVE-2024-3094, because no list of versions has it.
+- **Not looked at:** the findings that the reviewers called clean were not checked again.

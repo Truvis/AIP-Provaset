@@ -244,8 +244,8 @@ func (s *Server) accessRows(ctx context.Context, r *Request, x *accessCause, tro
 		issue, _ := m.Issue(seen[m.ID])
 		g := open[m.ID]
 		row := accessRow{ID: m.ID, Name: core.Visible(m.Name, 0), Host: newHost(m.Name, machineHref(m.ID)), System: systemOf(m), LastGood: newLastGood(r.Now, m), Owner: m.Owner, Say: shortTrouble(r, m, issue)}
-		if g.Findings > 0 {
-			row.Kept = num(g.Findings)
+		if n := openIn(g); n > 0 {
+			row.Kept = num(n)
 			if e := newMachineRow(r.Now, m, g).Exposed; e > 0 {
 				row.Kept += ", " + num(e) + " exposed"
 			}
