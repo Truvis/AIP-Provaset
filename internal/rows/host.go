@@ -600,6 +600,9 @@ func (h *host) decidePart(x *looked) {
 				if x.note == "" && p.why != "" {
 					x.note = bin.name + " " + bin.installed() + " " + p.why
 				}
+				if x.note == "" && p.kept != "" && p.from[i] == p.kept {
+					x.note = bin.name + " " + bin.installed() + " was built for " + origin.Title(h.facts.OS.ID, p.kept) + " and was kept. The rows for " + origin.Title(h.facts.OS.ID, h.facts.OS.VersionID) + " do not name this flaw"
+				}
 				if x.note == "" {
 					x.note = h.vendorNote(p, i, *bin)
 				}

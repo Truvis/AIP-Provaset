@@ -23,6 +23,9 @@ type part struct {
 	// why says why the rows of another release than that of the host come
 	// first. Empty for builds of the release.
 	why string
+	// kept is the older minor release of Red Hat that the builds are from, when its
+	// lines stand behind those of the host.
+	kept string
 }
 
 // history is what a line tells about the versions of its release.
@@ -98,10 +101,20 @@ func (h *host) parts(p *installed) []part {
 	var rest []binary
 	for _, b := range p.binaries {
 		o := h.home(p, b, lines, files)
-		if o.Home == "" && len(lines) == 0 {
+		if o.Home == "" && len(lines) == 0 && h.eco != model.EcosystemRPM {
 			o = h.newcomer(p, b)
 		}
 		b.foreign = o.Kind == origin.Foreign
+		if kept := o.Kept(); o.Home == "" && kept != "" && h.eco == model.EcosystemRPM {
+			if i := slices.IndexFunc(out, func(x part) bool { return x.kept == kept }); i >= 0 {
+				out[i].binaries = append(out[i].binaries, b)
+				continue
+			}
+			if x := h.keptPart(p, b, here, kept); x != nil {
+				out = append(out, *x)
+				continue
+			}
+		}
 		if o.Home == "" {
 			if to := origin.PortedTo(b.version); to != "" && !model.ReleaseMatches(to, version) {
 				b = b.unported(h.eco) // the machine was upgraded, and the backport is a build like any other
@@ -155,6 +168,26 @@ func (h *host) parts(p *installed) []part {
 		out = append(out, here)
 	}
 	return out
+}
+
+// keptPart returns the part for a build that an older minor release of Red Hat left on
+// the machine. The rows of the host come first, and Judge asks those of the older
+// release about what they say. They can be silent about a flaw that the older release
+// has a fix for. nil when that release has no rows of its own about the package.
+func (h *host) keptPart(p *installed, b binary, here part, kept string) *part {
+	one := *p
+	one.binaries = []binary{b}
+	x := part{installed: &one, lines: slices.Clip(here.lines), files: slices.Clip(here.files), from: slices.Clip(here.from), kept: kept}
+	lines, files := h.linesFor(p, kept)
+	for i, t := range files {
+		if !slices.Contains(here.files, t) {
+			x.lines, x.files, x.from = append(x.lines, lines[i]), append(x.files, t), append(x.from, kept)
+		}
+	}
+	if len(x.lines) == len(here.lines) {
+		return nil
+	}
+	return &x
 }
 
 // unported returns a build from backports as the version it was made of, for
@@ -224,7 +257,7 @@ func (l *packageLine) clean(id ID, bound string) *group {
 // it. One that is older than what the newer releases have is from none of them:
 // the tracker says less about old releases than about new ones.
 func (h *host) newcomer(p *installed, b binary) origin.Origin {
-	if len(h.tables) == 0 || h.eco == model.EcosystemRPM {
+	if len(h.tables) == 0 {
 		return origin.Origin{}
 	}
 	w, build := h.world(p), h.build(p, b)

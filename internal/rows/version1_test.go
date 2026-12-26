@@ -223,6 +223,25 @@ func TestBuildsOfAnOlderMinorRelease(t *testing.T) {
 	}
 }
 
+// A flaw that only the rows of the minor release name that a kept build is from.
+func TestFlawsThatOnlyTheOlderMinorReleaseNames(t *testing.T) {
+	d := data(nil,
+		parseRows(t, "rhel", "9", `{"package":"skopeo","fixed":{"2:1.18.1-3.el9_6":["2099-0001"]},"not_affected":["2099-0002"]}`),
+		parseRows(t, "rhel", "9.6", `{"package":"other","fixed":{"0:3-2.el9_6":["2099-0004"]}}`, `{"package":"skopeo","fixed":{"2:1.22.2-7.el9_6.1":["2026-57231"]}}`))
+	old := by(redHat, pkg("2:1.18.1-9.el9_6", "skopeo", ""))
+	for _, c := range []hostCase{
+		{name: "kept from 9.6", pkgs: map[string]model.PkgFact{"skopeo": old}, affected: "2026-57231", clean: "2099-0001 2099-0002",
+			notes: map[string]string{"2026-57231": "skopeo 2:1.18.1-9.el9_6 was built for Red Hat Enterprise Linux 9.6 and was kept. The rows for Red Hat Enterprise Linux 9.8 do not name this flaw"}},
+		{name: "kept from 9.6 with the fix", pkgs: map[string]model.PkgFact{"skopeo": by(redHat, pkg("2:1.22.2-7.el9_6.1", "skopeo", ""))}, clean: "2026-57231 2099-0001 2099-0002"},
+		{name: "one of its packages was updated", pkgs: map[string]model.PkgFact{"skopeo": by(redHat, pkg("2:1.22.2-8.el9_8", "skopeo", "")), "skopeo-tests": old}, affected: "2026-57231", clean: "2099-0001 2099-0002"},
+		{name: "of a program that the rows of the host do not have", pkgs: map[string]model.PkgFact{"other": by(redHat, pkg("3-1.el9_6", "other", ""))}, affected: "2099-0004"},
+		{name: "the build of 9.8", pkgs: map[string]model.PkgFact{"skopeo": by(redHat, pkg("2:1.22.2-8.el9_8", "skopeo", ""))}, clean: "2099-0001 2099-0002"},
+	} {
+		c.distro, c.release = "rhel", "9.8"
+		c.check(t, d)
+	}
+}
+
 // After an update to the next minor release the old kernel runs until the restart. The
 // flaws are those of December 2026: the first has its fix in a build for 8.1 with a
 // lower number than that for 8.2, and only the data of 8.1 names the second.
