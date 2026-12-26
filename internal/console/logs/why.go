@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -415,7 +414,10 @@ func (s *Service) WhyAll(ctx context.Context, p core.Principal, text string, f c
 		case k.facts == nil:
 			x = notRead(id, k.machine)
 		default:
-			x = computed[factsKey(*k.facts)]
+			var ok bool
+			if x, ok = computed[factsKey(*k.facts)]; !ok {
+				k.facts, x = nil, notRead(id, k.machine)
+			}
 		}
 		w := s.combine(id, x, k, version, k.facts != nil && k.facts.ContentVersion == version)
 		w.Steps = nil // a page for each machine has them
@@ -474,13 +476,23 @@ func cutPage[T any](name string, items []T, p core.Page) (core.List[T], error) {
 	return out, nil
 }
 
+// explainStored computes one answer from a stored document.
+func (s *Service) explainStored(ctx context.Context, set *content.Set, version int64, f core.MachineFacts, id string) (model.Explanation, error) {
+	doc, err := read(ctx, s, func(ctx context.Context, r core.Reader) (*model.Facts, error) { return document(ctx, r, f.SHA256) })
+	if err != nil {
+		return model.Explanation{}, err
+	}
+	x, err := s.explainer(set, version, f.Strict).Explain(ctx, doc, id)
+	x.Steps = nil
+	return x, err
+}
+
 // everybody reads what the console knows about one CVE on all enabled machines, and
 // computes the answers that it does not have yet.
 func (s *Service) everybody(ctx context.Context, id string, set *content.Set, version int64) ([]known, map[string]model.Explanation, error) {
 	computed := s.kept(id, version)
 	var all []known
-	docs := map[string]*model.Facts{}
-	strict := map[string]bool{}
+	missing := map[string]core.MachineFacts{} // those without an answer yet
 	_, err := read(ctx, s, func(ctx context.Context, r core.Reader) (bool, error) {
 		yes := true
 		machines, err := r.SelectedMachines(ctx, core.MachineSelection{Filter: &core.MachineFilter{Enabled: &yes}})
@@ -534,11 +546,8 @@ func (s *Service) everybody(ctx context.Context, id string, set *content.Set, ve
 			} else if f, ok := facts[m.ID]; ok {
 				k.facts = &f
 				key := factsKey(f)
-				if _, have := computed[key]; !have && docs[key] == nil {
-					if docs[key], err = document(ctx, r, f.SHA256); err != nil {
-						return false, err
-					}
-					strict[key] = f.Strict
+				if _, have := computed[key]; !have {
+					missing[key] = f
 				}
 			}
 			all = append(all, k)
@@ -548,27 +557,32 @@ func (s *Service) everybody(ctx context.Context, id string, set *content.Set, ve
 	if err != nil {
 		return nil, nil, err
 	}
-	if len(docs) == 0 {
+	if len(missing) == 0 {
 		return all, computed, nil
 	}
-	// A few at a time: a scan shares the processors with this page.
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	var problems []error
-	places := make(chan struct{}, max(runtime.GOMAXPROCS(0)/2, 1))
-	for key, doc := range docs {
-		places <- struct{}{}
+	for key, f := range missing {
+		select {
+		case s.places <- struct{}{}:
+		case <-ctx.Done():
+			wg.Wait()
+			return nil, nil, ctx.Err()
+		}
 		wg.Go(func() {
-			defer func() { <-places }()
-			x, err := s.explainer(set, version, strict[key]).Explain(ctx, doc, id)
+			defer func() { <-s.places }()
+			x, err := s.explainStored(ctx, set, version, f, id)
 			mu.Lock()
 			defer mu.Unlock()
-			if err != nil {
+			switch {
+			case errors.Is(err, core.ErrNotFound):
+				// It was deleted just now. Nobody knows is then the answer.
+			case err != nil:
 				problems = append(problems, err)
-				return
+			default:
+				computed[key] = x
 			}
-			x.Steps = nil
-			computed[key] = x
 		})
 	}
 	wg.Wait()
@@ -579,7 +593,9 @@ func (s *Service) everybody(ctx context.Context, id string, set *content.Set, ve
 	left := map[string]model.Explanation{}
 	for _, k := range all {
 		if k.facts != nil {
-			left[factsKey(*k.facts)] = computed[factsKey(*k.facts)]
+			if x, ok := computed[factsKey(*k.facts)]; ok {
+				left[factsKey(*k.facts)] = x
+			}
 		}
 	}
 	s.keep(id, version, left)

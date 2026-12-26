@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -67,13 +68,17 @@ type Service struct {
 	mu         sync.Mutex
 	explainers map[explainerKey]*scan.Explainer
 	answers    map[string]*answers // of WhyAll, by id
+	// places bounds how many facts documents are in memory and looked at at once, for
+	// all people together: a scan shares the processors with these pages, and the
+	// document of a large machine has several megabytes.
+	places chan struct{}
 }
 
 var _ core.Logs = (*Service)(nil)
 
 // New makes the service.
 func New(opts Options) *Service {
-	s := &Service{opts: opts, now: opts.Now, explainers: map[explainerKey]*scan.Explainer{}, answers: map[string]*answers{}}
+	s := &Service{opts: opts, now: opts.Now, explainers: map[explainerKey]*scan.Explainer{}, answers: map[string]*answers{}, places: make(chan struct{}, max(runtime.GOMAXPROCS(0)/2, 1))}
 	if s.now == nil {
 		s.now = time.Now
 	}
