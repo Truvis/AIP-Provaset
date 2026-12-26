@@ -170,16 +170,17 @@ classes:
     cause: The update brings a setting or a file and leaves it off or lets an older file stand, so the fixed version is still open.
     wrong: [not_affected]
     seen_in: {}
+    # CVE-2023-51764 was no trap any more in the first blind trial: 13 updated and open machines were called "not affected".
     traps: [CVE-2016-3715, CVE-2016-3718, CVE-2023-51764]
     build:
-      by: tree
-      how: Install the fixed version and leave the setting at its packaged value, then at the vulnerable one.
+      by: facts
+      how: Take the version that the feed calls fixed, on every release with a row, and leave the setting at its packaged value, then at the vulnerable one. Asked of every shape as soon as one reader says that the update leaves it off.
       steps: [fixed version with packaged file, fixed version with the setting taken back, build that does not know the setting]
     truth: The vendor's words about what the update does, and the program's own test command.
     needs: [the setting of the form, claims of kind fixed_version with "by a setting"]
-    shapes: [fix-by-setting, setting-combination]
+    shapes: all
     must_never: [not_affected]
-    engine: {state: covered, by: "the shape fix-by-setting: its rows end where the safe value is the default, so the condition is read on updated machines too", measured: facts}
+    engine: {state: covered, by: "the shape fix-by-setting and the slot open_after_update of package-only: the rows end where the safe value is the default, and never at the update of a distribution", measured: facts}
 
   - id: second-program
     group: rows

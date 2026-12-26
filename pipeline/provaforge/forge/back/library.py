@@ -130,7 +130,7 @@ def attack(detection: Path, form: dict[str, Any], rows: list[dict[str, Any]], sc
     classes = library.attack_classes()
     maker = Maker(form, slots_of(form), rows, base_of_form(form, rows))
     asked: dict[str, list[rows_module.Probe]] = {}
-    for probe in rows_module.probes(document["applicability"]["rows"], know, lists):
+    for probe in [*rows_module.probes(document["applicability"]["rows"], know, lists), *rows_module.after_the_update(rows, know)]:
         asked.setdefault(probe.klass, []).append(probe)
     by_machine: dict[str, list[Outcome]] = {}
     for group in machines or []:
@@ -207,8 +207,8 @@ def _does_not_apply(name: str, form: dict[str, Any], detection: dict[str, Any], 
         return "The form knows one default for all versions."
     if name == "several-ranges" and len(know.fixed) < 2:
         return "The claims know one repaired branch."
-    if name == "fix-is-a-setting" and form["shape"]["id"] != "fix-by-setting":
-        return "The form does not say that the update leaves the fix switched off. The shape fix-by-setting is for that."
+    if name == "fix-is-a-setting" and not know.left_open:
+        return "No reader says that the update leaves the fix switched off."
     if name == "several-ranges" and len([c for c in slots.get("carriers", [])]) and not any(r.get("introduced") for r in detection["applicability"]["rows"]):
         return "No row has a second range."
     if name == "inherited-setting" and not (of_form(form["shape"]["id"], slots) or Material([])).together:

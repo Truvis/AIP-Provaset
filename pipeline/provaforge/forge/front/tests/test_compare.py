@@ -208,11 +208,29 @@ def test_a_reader_that_failed():
 # --- rows
 
 
+def test_the_row_of_another_package_flavour_or_release_contradicts_nothing():
+    """Cause 8 of the first blind trial: five checks were refused for a page that spoke of something else."""
+    def against(version, platform, rows, **about):
+        return compare._against(version, {"platform": platform, "package": None, "program": None} | about, rows)["agrees"]
+
+    lua = [ROWS[0] | {"id": "ubuntu-22.04", "distro": "ubuntu", "release": "22.04", "package": "lua5.1", "binaries": None, "fixed": "5.1.5-8.1ubuntu0.22.04.1~esm1"}]
+    assert against("5:6.0.16-1ubuntu1.1", "Ubuntu 22.04", lua) == against("5:6.0.16-1ubuntu1.1", "Ubuntu 22.04", lua, package="redis") == "cannot_tell"
+    aws = [ROWS[0] | {"id": "ubuntu-24.04", "distro": "ubuntu", "release": "24.04", "package": "linux-aws", "binaries": None, "fixed": "6.17.0-1013.15"}]
+    assert against("6.17.0-29.29", "Ubuntu 24.04", aws, package="linux") == against("6.17.0-29.29", "Ubuntu 24.04", aws) == "cannot_tell"
+    samba = [ROWS[0] | {"id": "debian-9", "release": "9", "package": "samba", "binaries": None, "fixed": "2:4.5.8+dfsg-2"}]
+    assert against("2:4.2.14+dfsg-0+deb8u6", "Debian", samba) == against("2:4.2.14+dfsg-0+deb8u6", "Debian jessie", samba) == "cannot_tell"
+    # The same package on the same release, and the row ends before the page: that is the one that hides a flaw.
+    mq = [ROWS[0] | {"id": "ubuntu-20.04", "distro": "ubuntu", "release": "20.04", "package": "activemq", "binaries": None, "fixed": "5.15.11-1"}]
+    assert against("5.15.11-1ubuntu0.1~esm1", "Ubuntu 20.04", mq) == against("5.15.11-1ubuntu0.1~esm1", "Ubuntu 20.04", mq, package="activemq") == "no"
+
+
 @pytest.mark.parametrize(("version", "platform", "rows", "agrees"), [
     ("7.2", None, ROWS, "yes"),
     ("6.0", None, ROWS, "cannot_tell"),
     ("5.7-2+deb12u4", "Debian 12", ROWS, "yes"),
-    ("5.7-2+deb12u3", "Debian bookworm", ROWS, "no"),
+    ("5.7-2+deb12u3", "Debian bookworm", ROWS, "cannot_tell"),  # the row ends later, which is the careful side
+    ("5.7-2+deb12u9", "Debian bookworm", ROWS, "no"),
+    ("5.7-2+deb12u9", "Debian", ROWS, "no"),  # the build names its release itself
     ("7.2", "Debian 11", ROWS, "cannot_tell"),
     ("1.20.1", None, [ROWS[0] | {"id": "nginx-upstream", "ecosystem": "product", "distro": None, "release": None, "fixed": "1.20.1"}], "yes"),
     ("1.20.2", None, [ROWS[0] | {"id": "nginx-upstream", "ecosystem": "product", "distro": None, "release": None, "fixed": "1.20.1"}], "no"),
@@ -224,6 +242,7 @@ def test_a_fixed_version_next_to_the_rows(version, platform, rows, agrees):
     assert [r["agrees"] for r in claims["rows_check"]] == [agrees]
     form = fill.fill(claims, rows, made_at=NOW)
     assert any("contradicts the rows" in line for line in form["needs_person"]) == (agrees == "no")
+    assert any("ends later" in line for line in form["needs_person"]) == ("+deb12u3" in version)
 
 
 def test_a_form_names_packages_that_a_machine_can_have():

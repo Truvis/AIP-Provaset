@@ -70,3 +70,44 @@ def test_a_form_without_a_known_safe_value_still_has_tests(tmp_path):
     wanted = {t["name"]: t["expect"]["verdict"] for t in check["tests"]}
     assert wanted["set-to-vulnerable"] == "exposed" and "not-set" in wanted and "set-to-safe" not in wanted
     assert detection.settle_tests(check, scanner(), tmp_path / "check.json") == []
+
+
+def test_the_update_of_a_distribution_ends_nothing_when_a_setting_has_to_be_made():
+    """Cause 1, the worst mistake of the trial: 13 updated and open machines with Postfix were called "not affected"."""
+    given = [row("12", "3.7.9-0+deb12u1", package="postfix"), row("22.04", "3.6.4-1ubuntu1.3", package="postfix", distro="ubuntu"),
+             row("12", "3.8.4-1", package="postfix", id="debian-12-other-build", introduced="3.8.0-1", package_kind="binary")]
+    form = form_of("package-only")
+    assert machine.rows_of_form(form, given) == given
+    form["slots"].append({"slot": "open_after_update", "value": [{"from": None, "before": "3.9"}], "claims": [], "by": "code"})
+    contracts.require("form", form)
+    assert [(r["id"], r["fixed"]) for r in machine.rows_of_form(form, given)] == [("debian-12", "3.9"), ("ubuntu-22.04", "3.9")]
+    form["slots"][-1]["value"][0]["before"] = None
+    assert {r["status"] for r in machine.rows_of_form(form, given)} == {"unfixed"}
+
+
+@needs_scanner
+def test_the_gate_refuses_the_rows_of_the_feeds_for_such_a_flaw(tmp_path):
+    """A check that ends its rows at the update is refused, whatever its form says, as soon as one reader says that the update is not enough."""
+    from provaforge.forge.back import library
+
+    form, given = form_of("package-only"), [row("12", "3.7.9-0+deb12u1", package="exampled"), row("13", "3.9.1-1", package="exampled")]
+    table = states.make_states(form, given, made_at=NOW)
+    check = detection.make_detection(form, table, given)
+    detection.settle_tests(check, scanner(), tmp_path / "check.json")
+    claims = {"readings": [{"reader": "a", "shape": "package-only"}, {"reader": "b", "shape": "fix-by-setting"}],
+              "claims": [_claim("default", "3.9")]}
+    know = engine.knowledge_of(claims, form)
+    assert know.left_open and [next(iter(p.packages.values()))["version"] for p in rows.after_the_update(given, know)] == ["3.7.9-0+deb12u1"]
+    found = library.attack(tmp_path / "check.json", form, given, scanner(), know=know, lists=NOTHING, made_at=NOW)
+    broken = next(c for c in found["classes"] if c["class"] == "fix-is-a-setting")
+    assert broken["status"] == "broken" and broken["cases"][0]["runs"][0]["answer"] == "not_affected"
+    assert not engine.knowledge_of({"readings": [{"reader": "a", "shape": "package-only"}], "claims": []}, form).left_open
+
+
+def test_a_module_that_is_loaded_and_not_used():
+    form = form_of("program-module")
+    form["slots"].append({"slot": "used_with", "value": [{"key": "proxypass", "match": []}], "claims": [], "by": "code"})
+    contracts.require("form", form)
+    maker = machine.Maker(form, machine.slots_of(form), rows_for(form), machine.pick_base(rows_for(form)))
+    assert maker.build({}, "live_root", state="module-loaded").means == "open"
+    assert maker.build({}, "live_root", state="module-loaded-and-not-used").means == "safe"

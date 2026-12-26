@@ -31,6 +31,10 @@ class MaterialError(PipelineError):
     """The form does not say enough to write a line of configuration."""
 
 
+class NoSafeValue(MaterialError):
+    """Nobody named a value that closes the flaw. No machine is known to be safe then, and the check never calls one so."""
+
+
 # --- a line for a pattern ----------------------------------------------------------
 
 
@@ -139,7 +143,7 @@ def safe_value(check: dict[str, Any], words: tuple[str, str] = ON_OFF) -> str | 
     for band in check["default"]:
         if band["value"] and templates.value_means(check, band["value"]) == "false":
             return band["value"]
-    raise MaterialError(f"nobody named a safe value of {check['key']}")
+    raise NoSafeValue(f"nobody named a safe value of {check['key']}")
 
 
 def default_means(check: dict[str, Any], version: str, scheme: str) -> str:
@@ -175,7 +179,7 @@ class Material:
     together: bool = False  # the parts have to stand in one block
     any_with: bool = False  # of the joined settings of a section one is enough
     always: list[dict[str, Any]] = field(default_factory=list)
-    known_from: list[dict[str, Any]] = field(default_factory=list)
+    known_from: list[dict[str, Any]] | None = None  # None: every version knows its settings
     examples: list[dict[str, Any]] = field(default_factory=list)
     prefer: dict[str, str] = field(default_factory=dict)  # which of several open values the lab takes, by key
     words: tuple[str, str] = ON_OFF
@@ -230,7 +234,7 @@ class Material:
             keys = {key for key, _, _ in closed}
             rest = [line for n, line in enumerate(lines) if n != number and line[0] not in keys]
             return rest + closed
-        raise MaterialError(str(last_error or "nothing in the form can be closed"))
+        raise type(last_error or MaterialError())(str(last_error or "nothing in the form can be closed"))
 
     def unset_lines(self) -> list[tuple[str, str | None, list[str] | None]]:
         """The open lines without those of the last clause: what a machine has when nobody touched that setting."""
@@ -265,7 +269,7 @@ class Material:
             return any((b["from"] is None or compare(scheme, plain, b["from"]) >= 0)
                        and (b["before"] is None or compare(scheme, plain, b["before"]) < 0) for b in bands)
 
-        if within(self.always) or (self.known_from and not within(self.known_from)):
+        if within(self.always):
             return "open"
         answers = []
         for clause in self.clauses:
@@ -276,7 +280,9 @@ class Material:
             filled = [b for b in blocks if b]
             if len(filled) > 1 and not set.intersection(*filled):
                 return "unknown"
-        return "safe" if "safe" in answers else "unknown" if "unknown" in answers else "open"
+        out = "safe" if "safe" in answers else "unknown" if "unknown" in answers else "open"
+        # A build from before the setting does not know it, unless a distribution added it.
+        return "unknown" if out == "safe" and self.known_from is not None and not within(self.known_from) else out
 
     def _part_means(self, part: dict[str, Any], settings: Settings, version: str, scheme: str) -> str:
         places = settings.get(part["key"], [])
@@ -300,10 +306,15 @@ def _rule_takes(rule: dict[str, Any], args: list[str]) -> bool:
                for m in rule["match"])
 
 
+def of_rules(rules: list[dict[str, Any]]) -> Material:
+    """Lines of which one is enough."""
+    return Material([rules])
+
+
 def of_form(shape_id: str, slots: dict[str, Any]) -> Material | None:
     """The clauses of a form, or None for a shape that reads no setting."""
     reader = slots.get("program") or (slots.get("file") or {}).get("fact")
-    more: dict[str, Any] = {"always": slots.get("always") or [], "known_from": slots.get("known_from") or [], "examples": slots.get("examples") or [],
+    more: dict[str, Any] = {"always": slots.get("always") or [], "known_from": slots.get("known_from") or [] if shape_id == "fix-by-setting" else None, "examples": slots.get("examples") or [],
                             "words": YES_NO if reader in SAYS_YES else ON_OFF}
     if "check" in slots:
         return Material([[slots["check"]]], **more)

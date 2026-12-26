@@ -139,6 +139,8 @@ def build(work: Path, cve: str, scanner: Any, *, scope: Scope | None = None, now
 
     path, plain = folder.detection_dir / f"{cve}.json", folder.detection_dir / f"{cve}.version-only.json"
     detection = dress(maker.make_detection(form, states, rows, claims=claims), evidence, claims, form, scope)
+    if maker.costs_too_much(detection, scanner, path):
+        detection = dress(maker.make_detection(form, states, rows, claims=claims, flat=True), evidence, claims, form, scope)
     detection["requires"] = with_products(detection["requires"], rows)
     detection["tests"] += [t | {"_allowed": [t["expect"]["verdict"]]} for t in row_tests(detection, MAX_TESTS - len(detection["tests"]))]
     bad = maker.settle_tests(detection, scanner, path) + scanner.lint(path) + schemas.schema_errors(schemas.DETECTION_REF, read_json(path))

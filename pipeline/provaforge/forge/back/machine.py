@@ -16,7 +16,7 @@ from ...versions import VersionError, below, compare
 from .. import library
 from ..upstream import of_source
 from . import material
-from .material import ECOSYSTEM, MaterialError, Settings
+from .material import ECOSYSTEM, MaterialError, NoSafeValue, Settings
 
 VIEWS = ("live_root", "live_user", "offline")
 FAMILY = {"dpkg": "debian", "rpm": "rhel", "apk": "alpine"}
@@ -86,11 +86,17 @@ def rows_of_form(form: dict[str, Any], rows: list[dict[str, Any]]) -> list[dict[
     version is still open. The rows then end where the safe value is the
     default, or nowhere, so that the condition is read on updated machines too.
     """
-    if form["shape"]["id"] != "fix-by-setting":
+    slots = slots_of(form)
+    if form["shape"]["id"] == "fix-by-setting":
+        end = slots.get("safe_from")
+    elif slots.get("open_after_update"):  # the version alone decides, and the update of a distribution ends nothing
+        end = slots["open_after_update"][-1]["before"]
+    else:
         return rows
-    end = slots_of(form).get("safe_from")
     out = []
     for row in rows:
+        if row.get("introduced") and "-other-build" in row["id"]:
+            continue  # a range for builds of other releases lies below the new end, where every build is affected
         if row["status"] == "fixed":
             epoch = row["fixed"].partition(":")[0] + ":" if ":" in row["fixed"] and ":" not in (end or "") else ""
             row = row | ({"fixed": epoch + end} if end else {"fixed": None, "status": "unfixed"})
@@ -307,6 +313,8 @@ class Maker:
                                    for n, (k, v, a) in enumerate(m.open_lines())]), "sure"
             if word == "refused":
                 return m.settings(m.open_lines()), "refused"
+        except NoSafeValue as exc:
+            raise CannotExist(str(exc)) from None
         except MaterialError as exc:
             raise NotPossible(str(exc)) from None
         return {}, "sure"
@@ -336,6 +344,8 @@ class Maker:
                 if "match" not in part and material.safe_value(part, m.words) is not None:
                     out.append((part["key"], material.safe_value(part, m.words), None))
             return m.settings(out)
+        except NoSafeValue as exc:
+            raise CannotExist(str(exc)) from None
         except MaterialError as exc:
             raise NotPossible(str(exc)) from None
 
@@ -369,7 +379,7 @@ class Maker:
         elif self.slots.get("file"):
             means = self._file(facts, make, view, main, sure, installed)
         elif self.shape == "program-module":
-            means = self._module(facts, make, view)
+            means = self._module(facts, make, view, state)
         elif self.shape == "kernel-setting":
             means = self._sysctl(facts, make, view)
         elif self.shape == "package-only":
@@ -468,6 +478,8 @@ class Maker:
         assert self.material is not None
         try:
             return self.material.settings(self.material.safe_lines())
+        except NoSafeValue as exc:
+            raise CannotExist(str(exc)) from None
         except MaterialError as exc:
             raise NotPossible(str(exc)) from None
 
@@ -504,8 +516,10 @@ class Maker:
             return settings
         return {key: places[-1]["value"].split() for key, places in settings.items() if places}
 
-    def _module(self, facts: dict[str, Any], make: dict[str, str], view: str) -> str:
-        host, setting = self.slots["module_of"], make.get("setting", "vulnerable")
+    def _module(self, facts: dict[str, Any], make: dict[str, str], view: str, state: str = "") -> str:
+        host, setting, uses = self.slots["module_of"], make.get("setting", "vulnerable"), self.slots.get("used_with") or []
+        if state == "module-loaded-and-not-used" and not uses:
+            raise CannotExist("the documents name no line that brings the module into use")
         loaded = setting in ("vulnerable", "odd_spelling", "vulnerable_then_safe")
         modules = [self.slots["modules"][0]] if loaded else []
         if make.get("file") in ("missing", "too_large") or (make.get("file") == "closed" and view == "live_user") \
@@ -513,10 +527,13 @@ class Maker:
             facts["unknown"].append({"path": f"{host}.modules", "reason": "written by code for this state"})
             return "open"
         facts[host] = {"version": "1.0", "modules": modules, "directives": {"loadmodule": []} if host == "httpd" else []}
+        if uses:
+            used = [material.of_rules(uses).open_part(uses[0])] if loaded and state != "module-loaded-and-not-used" else []
+            facts[host]["directives"] |= {rule["key"]: [{"value": value or "", "args": args or [], "block": 1, "blocks": [1]} for key, value, args in used if key == rule["key"]] for rule in uses}
         if make.get("instance") in ("second_is_vulnerable", "on_demand", "other_name"):
             facts[host]["modules"] = []
             return "open"
-        return "open" if loaded and make.get("instance") != "disabled_and_stopped" else "safe"
+        return "open" if loaded and state != "module-loaded-and-not-used" and make.get("instance") != "disabled_and_stopped" else "safe"
 
     def _kernel(self, make: dict[str, str], view: str, state: str, version: str | None, os_: tuple[str, str] | None) -> Built:
         """A machine whose flaw is in the kernel: one image package, the running release, and the module or setting."""

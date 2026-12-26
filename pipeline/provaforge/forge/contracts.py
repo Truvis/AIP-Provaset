@@ -137,14 +137,11 @@ def claim_problem(claim: dict[str, Any], documents: list[dict[str, Any]]) -> str
     if reason:
         return reason
     everything = normalize_ws(" ".join(d["text"] for d in documents)).lower()
-    quote = normalize_ws(claim["quote"]).lower()
     setting = claim["setting"]
     if setting:
         name = setting.rsplit("/", 1)[-1].strip().lower()
         if name not in everything:
             return f"the setting {setting!r} stands in no document"
-        if claim["basis"] == "quoted" and name not in quote:
-            return f"the quote does not name the setting {setting!r}, so it is not quoted"
     for field in ("from_version", "before_version", "through_version"):
         version = claim[field]
         if version and version.lower() not in everything:
@@ -152,8 +149,6 @@ def claim_problem(claim: dict[str, Any], documents: list[dict[str, Any]]) -> str
     if claim["kind"] in ("precondition", "default", "mitigation", "safe_when") and claim["test"] and not setting \
             and not (claim["module"] or claim["role"] or claim["service"] or claim["program"]):
         return "a test without the thing that is tested"
-    if (claim["group"] is None) != (claim["joined"] is None):
-        return "a group needs to say whether all or any of its claims count"
     return None
 
 

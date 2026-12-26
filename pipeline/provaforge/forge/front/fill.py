@@ -21,10 +21,10 @@ from functools import lru_cache
 from typing import Any
 
 from ... import schemas
-from .. import contracts, library, templates
+from .. import contracts, library, templates, upstream
 from . import compare, names, pages
 
-RULES = "1.3"  # raised when the same claims would fill another form. Every form of an older version is then opened again
+RULES = "1.4"  # raised when the same claims would fill another form. Every form of an older version is then opened again
 MANAGER = {"deb": "dpkg", "rpm": "rpm", "apk": "apk"}
 SWITCHES = ("is_on", "is_off", "is_set", "is_not_set", "is_not_empty")
 OPPOSITE = {"is_on": "is_off", "is_off": "is_on", "is_set": "is_not_set", "equals": "not_equals", "contains": "contains_not", "is_not_empty": "is_not_set"}
@@ -130,11 +130,20 @@ def _band(everything: list[dict[str, Any]], defaults: list[dict[str, Any]], plat
         return unknown
     sure, any_reader = _limits([c for c in everything if c["state"] in ("agreed", "settled")]), _limits(everything)
     general, limited = [], []
+
+    def value_of(claim: dict[str, Any]) -> str | None:
+        return " ".join(claim["values"]).strip() or {"is_on": "on", "is_off": "off"}.get(claim["test"] or "")
+
+    several = len({names.value(value_of(c) or "") for c in defaults}) > 1  # then the version that divides them counts, also when it is the one with the fix
     for claim in defaults:
         said = compare.as_said(claim)
-        value = " ".join(claim["values"]).strip() or None
+        value = value_of(claim)
         scope = any_reader if value and _opens(check, value) else sure
-        entry = (scope.limits(said), value, names.platform(claim["about"]["platform"]))
+        entry = (compare._versions(said) if several else scope.limits(said), value, names.platform(claim["about"]["platform"]))
+        if value and _opens(check, value) and claim["basis"] == "model" and not any(pages.names_a_default(source["quote"], value) for source in claim["sources"]):
+            # Advice to switch something off does not say that it is on. Two readers who conclude the same can be wrong together.
+            lines.append(f"{claim['id']} concludes that {key} is {value} when it is not set, and no sentence says so. Such a machine gets an unknown answer. The manual of each version would tell.")
+            entry = (entry[0], None, entry[2])
         if value and not _opens(check, value) and not any(pages.plain_default(s["quote"], value, versions=bool(claim["versions"]), platform=entry[2] is not None) for s in claim["sources"]):
             lines.append(f"{claim['id']} says that {key} is {value} when it is not set, in a sentence that does not say so for every machine. Such a machine gets an unknown answer.")
             entry = (entry[0], None, entry[2])
@@ -163,8 +172,11 @@ def _band(everything: list[dict[str, Any]], defaults: list[dict[str, Any]], plat
 
 def _request_problem(slot: str, program: str | None, file: dict[str, Any] | None, key: str) -> None:
     """Refuses a name that the scanner cannot ask for, before it gets anywhere near an expression."""
-    if file:
-        request: dict[str, Any] = {"fact": file["fact"], "path": file["paths"][0], "format": file["format"]} | ({} if file["fact"] == "kv" else {"keys": [key]})
+    request: dict[str, Any]
+    if file and file["fact"] == "httpd":
+        request, fine = {"fact": "httpd", "keys": [key]}, True
+    elif file:
+        request = {"fact": file["fact"], "path": file["paths"][0], "format": file["format"]} | ({} if file["fact"] == "kv" else {"keys": [key]})
         fine = file["fact"] != "kv" or re.fullmatch(r"[^\sA-Z\"\\]{1,200}", key)
     else:
         request, fine = {"fact": "instances", "name": program, "keys": [key]}, True
@@ -180,8 +192,10 @@ def _opens(check: dict[str, Any], value: str) -> bool:
 
 
 def check_of(claims: list[dict[str, Any]], conditions: list[dict[str, Any]], program: str | None, platforms: set[str], lines: list[str], *,
-             everything: list[dict[str, Any]] | None = None, file: dict[str, Any] | None = None, slot: str = "check", closing: bool = False) -> tuple[dict[str, Any], list[str]]:
-    """The slot type "check" from the conditions about one setting. closing: the claims say what closes the flaw, not what opens it."""
+             everything: list[dict[str, Any]] | None = None, file: dict[str, Any] | None = None, slot: str = "check", closing: bool = False,
+             beside: set[str] = frozenset()) -> tuple[dict[str, Any], list[str]]:  # type: ignore[assignment]
+    """The slot type "check" from the conditions about one setting. closing: the claims say what closes the flaw, not what opens it.
+    beside: the other settings of the same condition, which the check tests as well."""
     key = names.key_for(program, conditions[0]["setting"])
     if file and file["fact"] == "kv":
         key = key.lower()
@@ -189,6 +203,11 @@ def check_of(claims: list[dict[str, Any]], conditions: list[dict[str, Any]], pro
         _request_problem(slot, program, file, key)
     ops = {names.test({"test": c["test"], "values": c["values"]}) for c in conditions}
     used = [c["id"] for c in conditions]
+    if {op for op, _ in ops} == {"is_on", "equals"} or {op for op, _ in ops} == {"is_off", "equals"}:
+        # "yes" and "normalize" are two values of one setting, not a switch and a value.
+        if all(c["values"] for c in conditions):
+            ops = {("equals", tuple(v for _, values in ops for v in values))}
+            conditions = [c | {"test": "equals"} for c in conditions]
     if len({op for op, _ in ops}) != 1:
         raise _Open(slot, f"The claims test {key} in different ways: {', '.join(sorted(str(op) for op, _ in ops))}")
     op = next(iter(ops))[0]
@@ -197,6 +216,8 @@ def check_of(claims: list[dict[str, Any]], conditions: list[dict[str, Any]], pro
     if closing:
         if op not in OPPOSITE:
             raise _Open(slot, f"What closes the flaw by {key} cannot be turned round")
+        if op in ("is_on", "is_off") and any(c["test"] == "equals" for c in conditions):
+            op = "equals"
         op = OPPOSITE[op]
     if op in ("is_on", "is_off") and any(c["test"] == "equals" and all(v.strip().isdigit() for v in c["values"]) for c in conditions):
         op = "equals"  # "0" of a number is no word for off
@@ -220,6 +241,11 @@ def check_of(claims: list[dict[str, Any]], conditions: list[dict[str, Any]], pro
                 used += [claim["id"]]
         opened = {names.value(v) for v in values}
         safe = sorted({v for v in safe if names.value(v) not in opened})
+        opposite = [c for c in claims if c["kind"] in ("mitigation", "safe_when") and _key(c) == mine and c["test"] == OPPOSITE.get(op) and {names.value(v) for v in c["values"]} == opened
+                    and c["basis"] == "quoted" and {_key(o) for o in claims if o["kind"] == c["kind"] and o["setting"] and compare.joined(everything or claims, c, o)[0] == "all"} <= beside | {mine}]
+        if opposite and not safe:
+            # "Set a list that leaves out zlib": every value without the word closes it, by the words of the page.
+            safe, used = [templates.ANY_OTHER], [*used, *(c["id"] for c in opposite)]
     check: dict[str, Any] = {"key": key, "op": op, "values": values, "safe_values": safe, "default": []}
     if op not in ("is_set", "is_not_set", "is_not_empty"):
         defaults = [c for c in claims if c["kind"] == "default" and _key(c) == mine]
@@ -233,23 +259,74 @@ def check_of(claims: list[dict[str, Any]], conditions: list[dict[str, Any]], pro
     return check, list(dict.fromkeys(used))
 
 
-def _clauses(f: "_Filler", conditions: list[dict[str, Any]], program: str | None, slot: str) -> tuple[list, list[str]]:
-    """Clauses from conditions of one list. Without a word on how they belong together nothing is guessed."""
-    by_key: dict[str, list[dict[str, Any]]] = {}
+def _testable(claim: dict[str, Any]) -> bool:
+    """Whether a test of the form can hold a condition. One that is only told in words cannot be tested."""
+    return claim["test"] not in (None, "other") and (claim["test"] in SWITCHES or bool([v for v in claim["values"] if v]))
+
+
+def _held(f: "_Filler", conditions: list[dict[str, Any]], slot: str) -> list[dict[str, Any]]:
+    """The conditions that the check can test. What becomes of the others is written down for a person.
+
+    A part that has to hold as well and cannot be tested makes the check louder.
+    One that is enough alone, or about which nobody says how it belongs to the
+    rest, takes "not exposed" away.
+    """
+    held = [c for c in conditions if _testable(c)]
+    if not held:
+        raise _Open(slot, "The pages tell the condition in words only, and no test of the form can hold it. A person has to write it")
     for claim in conditions:
+        if claim in held:
+            continue
+        together = all(f.joined(claim, other) == ("all", True) for other in held if _key(other) != _key(claim))
+        f.lines.append(f"{claim['id']} is a condition that no test can hold ({claim['setting'] or claim['statement']}). The check does not look at it" + (", so it can call a machine exposed that is not." if together else "."))
+        if not together:
+            f.apart = f.apart or f"{claim['id']} cannot be tested, and no agreed claim says that it has to hold together with the others."
+    return held
+
+
+def _clauses(f: "_Filler", conditions: list[dict[str, Any]], program: str | None, slot: str) -> tuple[list, list[str]]:
+    """Clauses from conditions: those of which any one is enough stand in one clause, and every clause has to hold.
+
+    Where the readers do not both say how two settings belong together, the
+    check wants all of them before it says "exposed", and gives unknown for
+    every other machine (f.apart). That is true whatever the answer is.
+    """
+    by_key: dict[str, list[dict[str, Any]]] = {}
+    for claim in _held(f, conditions, slot):
         by_key.setdefault(_key(claim) or "", []).append(claim)
-    groups = {(c["group"] or {}).get("name") for c in conditions}
-    joined = {(c["group"] or {}).get("joined") for c in conditions}
-    checks, used = [], []
-    for entries in by_key.values():
-        check, behind = check_of(f.claims, entries, program, f.platforms, f.lines, everything=f.all, file=f.file, slot=slot)
-        checks.append(check)
+    checks, used = {}, []
+    for key, entries in by_key.items():
+        checks[key], behind = check_of(f.claims, entries, program, f.platforms, f.lines, everything=f.all, file=f.file, slot=slot, beside=set(by_key))
         used += behind
-    if len(checks) == 1:
-        return [{"any_of": checks}], used
-    if len(groups) != 1 or None in groups or len(joined) != 1:
-        raise _Open(slot, "Several settings are named and no agreed claim says whether all of them have to hold or any one is enough")
-    return ([{"any_of": checks}] if joined == {"any"} else [{"any_of": [c]} for c in checks]), used
+    clusters, unsure = _clusters(f, by_key)
+    if unsure:
+        f.apart = f.apart or (f"No claim of two readers says whether {' and '.join(unsure[0])} have to hold together or one is enough. "
+                              "The check wants both before it says exposed.")
+        f.lines.append(f.apart)
+    return [{"any_of": [checks[key] for key in keys]} for keys in clusters], used
+
+
+def _clusters(f: "_Filler", by_key: dict[str, list[dict[str, Any]]]) -> tuple[list[list[str]], list[tuple[str, str]]]:
+    """(settings of which one is enough stand together, pairs of settings about which nobody is sure)."""
+    keys, unsure = list(by_key), []
+    clusters: list[list[str]] = []
+    for key in keys:
+        words = {other: _pair_word(f, by_key[key], by_key[other]) for other in keys if other != key}
+        unsure += [(key, other) for other, word in words.items() if word is None and keys.index(other) > keys.index(key)]
+        home = next((c for c in clusters if all(words[other] == "any" for other in c)), None)
+        if home is not None:
+            home.append(key)
+        else:
+            unsure += [(key, other) for c in clusters for other in c if words[other] == "any"]  # enough beside one and not beside its partner
+            clusters.append([key])
+    return clusters, unsure
+
+
+def _pair_word(f: "_Filler", ones: list[dict[str, Any]], others: list[dict[str, Any]]) -> str | None:
+    """How two settings belong together, by all claims about them. None when two readers do not say the same."""
+    said = {f.joined(one, other) for one in ones for other in others}
+    sure = {word for word, agreed in said if agreed}
+    return sure.pop() if len(sure) == 1 and not {word for word, _ in said} - {None} - sure and sure else None
 
 
 # --- files ------------------------------------------------------------------------
@@ -360,18 +437,21 @@ def _for_all(claim: dict[str, Any], everything: list[dict[str, Any]], platforms:
 
 def _partners(claim: dict[str, Any], everything: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Other things that the same sentence, or the same group, asks for together with this one before a machine is safe."""
-    group = claim["group"] or {}
-    if group.get("joined") == "any":
-        return []
     out = []
     for other in everything:
         if other["kind"] != "safe_when" or other["id"] == claim["id"] or compare.subject(compare.as_said(other)) == compare.subject(compare.as_said(claim)):
             continue
-        together = bool(group) and (other["group"] or {}).get("name") == group["name"]
+        # "Both are needed" counts when one reader says it, "one is enough" only when two do.
+        word, sure = compare.joined(everything, claim, other)
         shared = any(a["page"] == b["page"] and (a["quote"] in b["quote"] or b["quote"] in a["quote"]) for a in claim["sources"] for b in other["sources"])
-        if together or shared and (other["group"] or {}).get("joined") != "any":
+        if word == "all" or (shared or word == "any") and not (word == "any" and sure):
             out.append(other)
     return out
+
+
+def _in_a_list(claim: dict[str, Any], word: str) -> bool:
+    """Whether any reader put a claim into a list of this kind, also when its partners were thrown away."""
+    return any(entry["joined"] == word for entry in claim.get("lists", []))
 
 
 def _fits(claim: dict[str, Any], check: dict[str, Any] | None) -> bool:
@@ -441,7 +521,7 @@ def _complete(claims: list[dict[str, Any]], needed: list[tuple[str, str]], every
                     return False
                 if wanted == "precondition":
                     return any(pages.necessary(source["quote"], words, claim["values"]) for source in claim["sources"])
-                if _partners(claim, everything) or (claim["group"] or {}).get("joined") == "all":
+                if _partners(claim, everything) or _in_a_list(claim, "all"):
                     return False
                 if kind == "setting" and not _fits(claim, checks.get(name)):
                     return False
@@ -460,7 +540,7 @@ class _Filler:
     def __init__(self, document: dict[str, Any], rows: list[dict[str, Any]], hints: dict[str, Any] | None) -> None:
         self.all = document["claims"]
         self.claims = [c for c in self.all if c["state"] in ("agreed", "settled")]
-        self.rows, self.hints, self.doubts = rows, hints, document.get("doubts", [])
+        self.rows, self.hints, self.doubts, self.unknown = rows, hints, document.get("doubts", []), document.get("unknown_settings", [])
         self.platforms = {f"{r['distro']}" for r in rows if r["distro"]}
         self.lines: list[str] = []
         self.slots: list[dict[str, Any]] = []
@@ -469,6 +549,9 @@ class _Filler:
         self.file: dict[str, Any] | None = None
         self.others: list[str] = []
         self.apart = ""  # why two parts of the condition may not belong together
+
+    def joined(self, one: dict[str, Any], other: dict[str, Any]) -> tuple[str | None, bool]:
+        return compare.joined(self.all, one, other)
 
     def put(self, slot: str, value: Any, used: list[str], by: str | None = None) -> None:
         self.slots.append({"slot": slot, "value": value, "claims": list(dict.fromkeys(used))[:32], "by": by or (_by(self.all, used) if used else "code")})
@@ -481,6 +564,9 @@ class _Filler:
         checks = {names.bare(names.setting(c["key"]) or ""): c for s in self.slots if s["slot"] in ("check", "clauses") for c in self._checks(s["value"])}
         out = _complete(self.claims, self.needed, self.all, self.platforms, checks)
         why = self.left_out(out["claims"]) if out["value"] else ""
+        unknown = sorted({u["setting"] for u in self.unknown if ("setting", names.bare(names.setting(u["setting"]) or "")) in self.needed})
+        if out["value"] and not why and unknown:
+            why = f"The manual of the program does not name {', '.join(unknown)}."
         doubted = sorted({d["about"] for d in self.doubts if ("setting", names.bare(names.setting(d["about"]) or "")) in self.needed})
         if out["value"] and not why and doubted:
             why = f"A page says something else about {', '.join(doubted)}."
@@ -512,16 +598,20 @@ class _Filler:
                 return compare._line(f"{claim['id']} puts the flaw into {other}, and this check looks at {', '.join(sorted(programs))} only.")
         by_safe = all(c["kind"] == "safe_when" for c in self.all if c["id"] in complete)
         conditions = [c for c in self.all if c["kind"] == "precondition" and c["state"] != "one_reader"]
+        held = [c for c in conditions if c["id"] in used]
         for claim in conditions:
-            about, joined = claim["about"], (claim["group"] or {}).get("joined")
+            about = claim["about"]
             program = names.program(about["program"])
             what = claim["setting"] or about["module"] or about["role"] or (about["service"] if names.program(about["service"]) not in programs else None) \
                 or (about["program"] if program not in programs | {None} else None)
+            others = [c for c in conditions if c is not claim]
             if claim["id"] in used:
-                members = [c for c in conditions if joined == "any" and (c["group"] or {}).get("name") == claim["group"]["name"]]
-                if joined == "any" and (len(members) < 2 or any(c["id"] not in used for c in members)):
+                enough = [c for c in others if self.joined(claim, c)[0] == "any"]
+                if _in_a_list(claim, "any") and (not enough or any(c["id"] not in used for c in enough)):
                     return f"{claim['id']} is one of several conditions of which any one is enough, and this check does not hold the others."
-            elif what and joined != "all" and not (by_safe and joined is None) and not (self.wanted in ("service-used", "listening-service") and program in programs):
+            elif what and not (held and all(self.joined(claim, c) == ("all", True) for c in held)) \
+                    and not (by_safe and not _in_a_list(claim, "any") and not _in_a_list(claim, "all")) \
+                    and not (self.wanted in ("service-used", "listening-service") and program in programs):
                 return compare._line(f"{claim['id']} names another condition ({what}) that this check does not look at, and no claim says that both have to hold.")
         return ""
 
@@ -572,7 +662,7 @@ def _one_setting(f: _Filler) -> list[dict[str, Any]]:
         raise _Open("check", "No agreed claim names a setting with the value that opens the flaw")
     if len({_key(c) for c in conditions}) > 1:
         raise _Open("check", "The claims name several settings, and this shape holds one")
-    return conditions
+    return _held(f, conditions, "check")
 
 
 def _server_setting(f: _Filler) -> None:
@@ -613,33 +703,118 @@ def _reader(f: _Filler) -> str | None:
         return program
 
 
+def _in_shares(f: _Filler, conditions: list[dict[str, Any]], program: str | None) -> bool:
+    """Fills the form for settings of Samba that a share can have for itself: the first one names the share, the others are looked for in it."""
+    if program not in names.SAMBA:
+        return False
+    keys = {names.key_for(program, c["setting"]) for c in conditions}
+    if not any(key.startswith("*/") for key in keys):
+        return False
+    clauses, used = _clauses(f, conditions, program, "clauses")
+    first = next((c["any_of"][0] for c in clauses if len(c["any_of"]) == 1 and c["any_of"][0]["op"] in ("equals", "contains", "matches", "is_on", "is_off", "is_not_empty")), None)
+    if not all(key.startswith("*/") for key in keys) or first is None:
+        raise _Open("clauses", "Some of the settings belong to a share and others to the whole server, and this form cannot say which share is meant")
+    rest = [c["any_of"] for c in clauses if c["any_of"] != [first]]
+    if not rest:
+        pattern = templates.value_pattern(*{"is_on": ("equals", list(templates.ON_WORDS)), "is_off": ("equals", list(templates.OFF_WORDS))}.get(first["op"], (first["op"], first["values"])))  # type: ignore[misc]
+        f.put("clauses", [{"any_of": [{"key": first["key"], "match": [{"argument": None, "pattern": pattern}]}]}], used)
+        return True
+    if len(rest) > 1 and any(len(parts) > 1 for parts in rest) or sum(len(parts) for parts in rest) > templates.MAX_JOINS:
+        raise _Open("section", "More settings of one share have to meet than an expression can join")
+    f.put("section", {"first": first, "with": [part for parts in rest for part in parts], "all": len(rest) > 1 or len(rest[0]) == 1}, used)
+    f.lines.append("The settings are looked for in one share. A value in [global] that protects every share is not seen there, so such a machine is called exposed.")
+    return True
+
+
 def _combination(f: _Filler) -> None:
     conditions = f.conditions()
     if not conditions:
         raise _Open("clauses", "No agreed claim names a setting with the value that opens the flaw")
     program = _reader(f)
-    clauses, used = _clauses(f, conditions, program, "clauses")
-    f.put("clauses", clauses, used)
+    if not _in_shares(f, conditions, program):
+        clauses, used = _clauses(f, conditions, program, "clauses")
+        f.put("clauses", clauses, used)
     f.needed = [("setting", k) for k in sorted({_key(c) or "" for c in conditions})]
     f.carriers(program)
 
 
+def _closers(claims: list[dict[str, Any]], everything: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    """The settings that close the flaw, by name, with the claims that say with which value. A setting that helps only
+    together with another one is not among them."""
+    out: dict[str, list[dict[str, Any]]] = {}
+    for claim in claims:
+        if claim["kind"] not in ("mitigation", "safe_when") or not claim["setting"] or not _testable(claim) or _in_a_list(claim, "all"):
+            continue
+        if any(c["kind"] == claim["kind"] and _key(c) != _key(claim) and compare.joined(everything, claim, c)[0] == "all" for c in everything):
+            continue
+        out.setdefault(_key(claim) or "", []).append(claim)
+    return out
+
+
+def _brought_by_the_update(key: str, closing: list[dict[str, Any]], claims: list[dict[str, Any]]) -> bool:
+    """Whether the documents say that this setting is left at a value that does not close the flaw: a default that a mitigation contradicts."""
+    closed = {names.value(v) for c in closing for v in c["values"]} | {"on" for c in closing if c["test"] == "is_on"} | {"off" for c in closing if c["test"] == "is_off"}
+    said = {names.value(v) for c in claims if c["kind"] == "default" and _key(c) == key for v in (c["values"] or [{"is_on": "on", "is_off": "off"}.get(c["test"] or "", "")]) if v}
+    return bool(said - closed)
+
+
+def _safe_from(check: dict[str, Any]) -> str | None:
+    """The version from which on the value that closes the flaw is the default, for good."""
+    band = check["default"][-1] if check["default"] else None
+    if band and band["from"] and band["before"] is None and band["value"] is not None and templates.value_means(check, band["value"]) == "false":
+        return band["from"]
+    return None
+
+
+def _known_from(claims: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[str]]:
+    """From which versions on the program knows the setting: one for each branch of the project, up to the next branch."""
+    found: dict[str, str] = {}
+    for claim in claims:
+        version = (claim["versions"] or {}).get("from")
+        if claim["kind"] == "fixed_version" and not claim["about"]["platform"] and upstream.is_project_version(version):
+            found.setdefault(version.lstrip("vV"), claim["id"])  # type: ignore[union-attr]
+    first: dict[tuple[int, ...], str] = {}
+    for version in found:
+        numbers = compare._numbers(version)
+        if numbers is None:
+            return [], []
+        branch = tuple(numbers[:2])
+        if branch not in first or compare._newer(version, first[branch]):  # the later one of a branch is the careful side
+            first[branch] = version
+    ordered = [first[branch] for branch in sorted(first)]
+    bands = []
+    for number, version in enumerate(ordered):
+        following = ".".join(str(n) for n in sorted(first)[number + 1]) if number + 1 < len(ordered) else None
+        bands.append({"from": version, "before": following})
+    return bands[:16], [found[v] for v in ordered]
+
+
 def _fix_by_setting(f: _Filler) -> None:
-    closing = [c for c in f.claims if c["kind"] in ("mitigation", "safe_when") and c["setting"] and c["test"]]
-    if not closing:
-        raise _Open("clauses", "No agreed claim names the setting that closes the flaw")
-    if len({_key(c) for c in closing}) > 1:
-        raise _Open("clauses", "The claims name several settings that close the flaw, and none says whether one of them is enough")
+    closers = _closers(f.claims, f.all)
+    if not closers:
+        raise _Open("clauses", "No agreed claim names a setting that closes the flaw alone")
+    if len(closers) > 1:
+        brought = {k: v for k, v in closers.items() if _brought_by_the_update(k, v, f.claims)}
+        closers = brought or closers
+    if len(closers) > 1:
+        raise _Open("clauses", f"The claims name several settings that close the flaw ({', '.join(sorted(closers))}), and none says whether one of them is enough")
+    key, closing = next(iter(closers.items()))
     program = _reader(f)
     check, used = check_of(f.claims, closing, program, f.platforms, f.lines, everything=f.all, file=f.file, slot="clauses", closing=True)
     f.put("clauses", [{"any_of": [check]}], used)
-    first = {(c["versions"] or {}).get("from"): c["id"] for c in f.claims if c["kind"] == "fixed_version" and not c["about"]["platform"]}
-    first.pop(None, None)
-    if len(first) != 1:
-        raise _Open("known_from", "The claims do not name one version from which on the program knows the setting")
-    version, claim = next(iter(first.items()))
-    f.put("known_from", [{"from": version, "before": None}], [claim])
-    f.needed = [("setting", _key(closing[0]) or "")]
+    bands, behind = _known_from(f.claims)
+    if bands:
+        f.put("known_from", bands, behind)
+    else:
+        f.lines.append(f"No claim names a version from which on the program knows {key}. So a machine that has it at a safe value gets an unknown answer.")
+    first = _safe_from(check)
+    if first:
+        f.put("safe_from", first, [c["id"] for c in f.claims if c["kind"] == "default" and _key(c) == key and (c["versions"] or {}).get("from") == first])
+    f.lines.append(f"The update alone does not end this flaw: {key} has to be set as well. The rows therefore end " + (f"at {first}, where the safe value is the default" if first else "nowhere") + ", and not at the update of a distribution.")
+    more = sorted({_key(c) or "" for c in f.all if c["kind"] in ("mitigation", "safe_when") and c["setting"]} - {key})
+    if more:
+        f.lines.append(f"Other settings are named against the flaw as well ({', '.join(more)}). The check does not look at them, so a machine that is safe by them alone is called exposed.")
+    f.needed = [("setting", key)]
     f.carriers(program)
 
 
@@ -699,11 +874,11 @@ def _role(f: _Filler) -> None:
     f.needed = [("role", chosen)]
     conditions = f.conditions()
     if conditions:
-        joined = {(c["group"] or {}).get("joined") for c in [*said, *conditions]}
-        if "any" in joined:
+        said_so = {f.joined(role_claim, condition) for role_claim in said for condition in conditions}
+        if any(word == "any" for word, _ in said_so) or any(_in_a_list(c, "any") for c in said):
             raise _Open("clauses", "The claims say that the role or a setting is enough, and this shape asks for both")
-        if joined != {"all"}:
-            f.apart = "No claim says that the role and the settings have to hold together."
+        if said_so != {("all", True)}:
+            f.apart = "No claim of two readers says that the role and the settings have to hold together."
         clauses, used = _clauses(f, conditions, program, "clauses")
         f.put("clauses", clauses, used)
         f.needed += [("setting", k) for k in sorted({_key(c) or "" for c in conditions})]
@@ -744,6 +919,14 @@ def _program_module(f: _Filler) -> None:
         modules = sorted({f"{m[4:]}_module" if m.startswith("mod_") else m for m in modules})
     f.put("module_of", program, used)
     f.put("modules", modules, [c["id"] for c in said])
+    uses = [c for c in f.conditions() if c["test"] in ("is_set", "is_on", "is_not_empty") and program == "httpd"]
+    if uses:
+        # "Only if it is in use, for example by ProxyPass": a module that is loaded and has no such line may or may not be used.
+        keys = sorted({names.key_for(program, c["setting"]) for c in uses})
+        for key in keys:
+            _request_problem("used_with", None, {"fact": "httpd", "paths": [""], "format": ""}, key)
+        f.put("used_with", [{"key": key, "match": []} for key in keys][:8], [c["id"] for c in uses])
+        f.lines.append(f"The documents ask for a module that is in use. Lines with {', '.join(keys)} count as use, and a module that is loaded without one gives an unknown answer.")
     f.carriers(program)
 
 
@@ -791,11 +974,38 @@ BUILDERS = {
 }
 
 
+def update_leaves_it_open(document: dict[str, Any]) -> tuple[str | None, list[str]]:
+    """Whether the version rows of a distribution must not call an updated machine clean: (the version from which on it is
+    safe, "" when nobody names one, and the claims) or (None, []).
+
+    One reader who says it is enough. The feeds call the build with the new
+    setting "fixed", and that is wrong until somebody switches the setting on.
+    """
+    shapes = {r["shape"] for r in document["readings"] if r["reader"] in ("a", "b") and r["status"] == "ok"}
+    if "fix-by-setting" not in shapes | {document["shape"]["chosen"]}:
+        return None, []
+    usable = [c for c in document["claims"] if c["state"] in ("agreed", "settled")]
+    for key, closing in _closers(usable, document["claims"]).items():
+        if not _brought_by_the_update(key, closing, usable):
+            continue
+        try:
+            check, _ = check_of(usable, closing, None, set(), [], everything=document["claims"], slot="clauses", closing=True)
+        except _Open:
+            continue
+        first = _safe_from(check)
+        if first:
+            return first, [c["id"] for c in usable if c["kind"] == "default" and _key(c) == key and (c["versions"] or {}).get("from") == first]
+    return "", []
+
+
 def shape_for(document: dict[str, Any]) -> str:
     """The shape to fill. A file of a server whose instances the scanner can read is the weaker choice, so it is raised."""
     chosen = document["shape"]["chosen"]
     usable = [c for c in document["claims"] if c["state"] in ("agreed", "settled")]
     program, _ = _program(usable, "precondition", "default", "flawed_part", "affected_range")
+    keys = {_key(c) for c in usable if c["kind"] == "precondition" and c["setting"] and _testable(c)}
+    if chosen in ("server-setting", "file-setting") and len(keys) > 1:
+        return "setting-combination"
     if chosen == "file-setting" and with_settings(program):
         return "server-setting"
     if chosen == "server-setting" and program and not with_settings(program) and (library.programs().get(program) or {}).get("reader"):
@@ -836,6 +1046,11 @@ def fill(document: dict[str, Any], rows: list[dict[str, Any]], *, made_at: str, 
     if program:
         filler.put("program", program, used)
         filler.slots.reverse()
+    late, behind = update_leaves_it_open(document)
+    if late is not None:
+        filler.put("open_after_update", [{"from": None, "before": late or None}], behind, "code")
+        filler.lines.insert(0, "The update alone does not end this flaw, and the check cannot read the setting that does. So no version of a distribution counts as fixed" + (f" below {late}, where the safe value is the default." if late else ".")
+                            + " An updated machine on which somebody made the setting is called exposed too.")
     form = _form(document, library.FALLBACK, filler, {"value": False, "claims": []}, opened, made_at)
     problems = contracts.form_problems(form, document)
     if problems:
@@ -868,6 +1083,12 @@ def _worries(document: dict[str, Any]) -> list[str]:
         out.append(f"{difference['id']}: nobody has settled the difference about {difference['field']} ({', '.join(difference['claims'])}).")
     for doubt in document.get("doubts", [])[:4]:
         out.append(f"Page {doubt['page']} speaks against {doubt['about']}: it is not enough, does not decide or has another default. The sentence stands in section 5. The check never says \"not exposed\" because of it.")
+    for item in document.get("unknown_settings", []):
+        out.append(f"The manual of the program does not name the setting {item['setting']}. It may be invented, or belong to another version. Look it up before anything rests on it.")
+    for item in [i for i in document["rows_check"] if i["agrees"] == "cannot_tell" and "ends later" in (i["note"] or "")][:2]:
+        out.append(f"{item['claim']}: {item['note']}")
+    for item in document.get("missing", []):
+        out.append(f"Reader {item['reader']} says that the pages leave open: {item['text']}")
     by_page: dict[int, set[str]] = {}
     for item in document["instructions_found"]:
         by_page.setdefault(item["page"], set()).add(item["reader"])

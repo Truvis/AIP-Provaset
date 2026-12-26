@@ -96,7 +96,10 @@ def knowledge_of(claims: dict[str, Any] | None, form: dict[str, Any]) -> Knowled
     mine = [c for c in kept if not (c.get("about") or {}).get("platform") and upstream.is_project_version(c["versions"]["from"])]
     fixed = tuple(dict.fromkeys(c["versions"]["from"].lstrip("vV") for c in mine if c["kind"] == "fixed_version"))
     since = next((c["versions"]["from"].lstrip("vV") for c in mine if c["kind"] == "affected_range"), None)
-    return Knowledge(since=since, fixed=fixed, program=slots.get("program"), carriers=tuple((m, tuple(n)) for m, n in carriers.items()))
+    # One reader is enough for the question whether the update ends the flaw. A wrong yes costs an alarm, a wrong no hides open machines.
+    left_open = "fix-by-setting" in {form["shape"]["id"], *(r["shape"] for r in (claims or {}).get("readings", []) if r["reader"] in ("a", "b"))}
+    closed_from = tuple(dict.fromkeys(c["versions"]["from"] for c in (claims or {}).get("claims", []) if c["kind"] == "default" and c["versions"] and upstream.is_project_version(c["versions"]["from"])))
+    return Knowledge(since=since, fixed=fixed, left_open=left_open, closed_from=closed_from if left_open else (), program=slots.get("program"), carriers=tuple((m, tuple(n)) for m, n in carriers.items()))
 
 
 def run_documents(form: dict[str, Any], rows: list[dict[str, Any]], claims: dict[str, Any] | None, scanner: Scanner, where: contracts.ForgeDir, options: Options) -> dict[str, Any]:
@@ -114,6 +117,8 @@ def run_documents(form: dict[str, Any], rows: list[dict[str, Any]], claims: dict
         check = detection_module.make_detection(form, table, rows, claims=claims, meta=options.meta, flat=flat)
         if options.dress:
             check = options.dress(check)
+        if not flat and detection_module.costs_too_much(check, scanner, path):
+            continue
         wrong = detection_module.settle_tests(check, scanner, path) if check["tests"] else []
         if check["tests"] and check["exposure"] is not None and not wrong:
             steps.strengthen(path, scanner, form, detection_module.pool(form, table, rows))

@@ -268,7 +268,10 @@ def test_fix_by_setting(tmp_path):
 
     assert say([], "2:4.7-1") == E  # updated, and nobody switched the setting on
     assert say([place("yes")], "2:4.7-1") == N
-    assert say([place("yes")], "2:4.6-1") == E  # a build that does not know the setting
+    assert say([place("yes")], "2:4.6-1") == U  # the project did not know the setting yet, and a distribution can have added it
+    assert say([], "2:4.6-1") == E and say([place("no")], "2:4.6-1") == E
+    without = {k: v for k, v in slots.items() if k != "known_from"}
+    assert verdict(tmp_path, "fix-by-setting", without, version="2:4.7-1", **running("postfix", {"k": [place("yes")]})) == U
 
 
 @needs_scanner

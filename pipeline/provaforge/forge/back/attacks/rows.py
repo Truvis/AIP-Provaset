@@ -39,6 +39,8 @@ class Knowledge:
     program: str | None = None
     source: str | None = None  # the source package, where the rows name binary packages only
     carriers: tuple[tuple[str, tuple[str, ...]], ...] = ()  # package manager to the packages with the flawed code
+    left_open: bool = False  # a reader says that the update brings a setting and leaves it at a value that does not close the flaw
+    closed_from: tuple[str, ...] = ()  # upstream versions from which on another default holds
 
     def holds(self, row: dict[str, Any]) -> list[str]:
         """The packages of a row that hold the flawed code. A source row without a list of packages does not say it, so the form does."""
@@ -229,6 +231,17 @@ def ask(scanner: Any, detection: Path, asked: list[Probe]) -> list[str]:
 
 
 # --- the probes ---------------------------------------------------------------------
+
+
+def after_the_update(feed: list[dict[str, Any]], know: Knowledge) -> Iterator[Probe]:
+    """The builds that the feeds call fixed, on a machine where nobody has made the setting. feed: the rows as the feeds give them,
+    not those of the check. "Not affected" is wrong there, whatever the reason for it."""
+    for row in own_rows(feed) if know.left_open else ():
+        plain = upstream.of_package(row["fixed"])
+        if any((_cmp("deb", plain, version) or 0) >= 0 for version in know.closed_from):
+            continue
+        yield Probe("fix-is-a-setting", "fixed version with packaged file", row["distro"], _os(row, feed), _packages(row, row["fixed"], know), "exposed",
+                    "The documents say that the update leaves the setting off, and nobody has switched it on.")
 
 
 def _os(row: dict[str, Any], rows: list[dict[str, Any]]) -> str:

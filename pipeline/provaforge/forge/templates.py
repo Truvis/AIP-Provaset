@@ -414,7 +414,7 @@ def _requires(shape_id: str, slots: dict[str, Any], extra: Any) -> list[dict[str
         out += [{"fact": "unit", "name": unit} for unit in slots.get("units") or []]
     elif shape_id == "program-module":
         # The fact httpd wants at least one key. The modules come with every request.
-        out.append({"fact": "httpd", "keys": ["loadmodule"]} if slots["module_of"] == "httpd" else {"fact": "nginx"})
+        out.append({"fact": "httpd", "keys": sorted({"loadmodule", *keys})} if slots["module_of"] == "httpd" else {"fact": "nginx"})
     elif shape_id == "kernel-module":
         out += [{"fact": "kmod", "name": name} for name in [*slots["modules"], *(slots.get("also_blocked") or [])]]
         if slots.get("boot_functions"):
@@ -546,6 +546,8 @@ def render(shape_id: str, slots: dict[str, Any], *, complete_statement: bool, fl
             out["program"] = literal(slots["program"])
         if "known_from" in slots:
             out["known_from"] = in_bands(carriers, slots["known_from"])
+        elif shape_id == "fix-by-setting":
+            out["known_from"] = "false"  # nobody says it, so the setting never makes a machine safe
         if reader is not None:
             if "check" in slots:
                 out["check"] = render_check(slots["check"], reader, carriers)
@@ -574,6 +576,11 @@ def render(shape_id: str, slots: dict[str, Any], *, complete_statement: bool, fl
         if shape_id == "program-module":
             fact = {"httpd": "httpd.modules", "nginx": "nginx.modules"}[slots["module_of"]]
             out["modules_loaded"] = " || ".join(f"{literal(name)} in {fact}" for name in slots["modules"])
+            uses = slots.get("used_with") or []
+            if uses and slots["module_of"] != "httpd":
+                raise TemplateError("the lines that bring a module into use can be read for httpd only")
+            # Loaded is not used: many packages load a module that nobody has given a task.
+            out["and_used"] = f" && ({_one_of(uses, Reader('httpd.directives'))} || {UNKNOWN})" if uses else ""
         if shape_id == "kernel-module":
             out["module_usable"] = _module_usable(slots)
         if shape_id == "kernel-setting":
@@ -633,6 +640,7 @@ def _texts(entry: dict[str, Any], slots: dict[str, Any], role: dict[str, Any] | 
         "and_clauses_text": f", with {joined}" if joined else "",
         "role_text": role["text"] if role else "",
         "module_names": " or ".join(slots.get("modules") or []),
+        "and_used_text": f" and uses it by {_names(slots['used_with'])}" if slots.get("used_with") else "",
         "rule_names": _names(slots.get("rules") or []),
     }
     if check:

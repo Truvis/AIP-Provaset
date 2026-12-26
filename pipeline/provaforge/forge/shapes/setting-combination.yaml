@@ -1,5 +1,5 @@
 id: setting-combination
-version: 1
+version: 2
 status: ready
 name: Several settings that decide together
 f4: [one of several directives]
@@ -28,7 +28,7 @@ states:
     - {id: only-the-first-part, covers: switched_off, make: {setting: safe}, truth: not_exposed, answers: {live_root: [N, U], live_user: [N, U], offline: [U, N]}, never: [not_affected], level: container}
     - {id: only-the-second-part, covers: switched_off, make: {setting: safe}, truth: not_exposed, answers: {live_root: [N, U], live_user: [N, U], offline: [U, N]}, never: [not_affected], level: container}
     - {id: parts-in-different-sections, covers: switched_off, make: {setting: safe}, truth: by_test, answers: {live_root: [U, N], live_user: [U, N], offline: [U, N]}, never: [not_affected], level: tree}
-    - {id: parts-in-different-instances, covers: two_instances, make: {setting: safe, instance: second_is_safe}, truth: not_exposed, answers: {live_root: [N, U], live_user: [N, U], offline: [U]}, never: [not_affected], level: container}
+    - {id: parts-in-different-instances, covers: two_instances, make: {setting: safe, instance: second_is_safe}, truth: by_test, answers: {live_root: [N, U], live_user: [N, U], offline: [U]}, never: [not_affected], level: container}
   without: {}
 proof: {version: package_version, setting: program_test, running: open_port}
 recipe: {needs: systemd, notes: "One machine for each part that is missing, and one where all parts hold."}

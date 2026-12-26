@@ -195,7 +195,9 @@ def outdated_page(t: Tools) -> str | None:
     pages.append(pages[0] | {"id": "e09", "url": "https://example.org/old", "text": f"{CVE}: Debian 12 has the fix in 5.7-2+deb12u3."})
     rows = _example("detection")["applicability"]["rows"]
     out = _compare(pages, _claim("fixed_version", "Debian 12 has the fix in 5.7-2+deb12u3.", len(pages), platform="debian 12", from_version="5.7-2+deb12u3", program="squid"), rows=rows)
-    return "rows_check" if any(r["agrees"] == "no" for r in out["rows_check"]) else "compare" if out["differences"] else None
+    # The row ends later, so the old page does no harm and refuses nothing. The person who reviews has to be told.
+    form = fill.fill(compare.settle(out, pages, []), rows, made_at=NOW)
+    return "rows_check" if any("an outdated page can be the reason" in line for line in form["needs_person"]) else "compare" if out["differences"] else None
 
 
 def _in_the_lab(t: Tools, cve: str, change: Callable[[dict[str, Any]], None], state: str) -> str | None:

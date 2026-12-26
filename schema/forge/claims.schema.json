@@ -369,7 +369,37 @@
                   }
                 }
               }
-            ]
+            ],
+            "description": "The list on which two readings agree, for a person. Code looks at lists."
+          },
+          "lists": {
+            "description": "The lists of conditions in which each reader put this claim. A name with a dot is a list that is an entry of the one before the dot. Left out when nobody put it into one.",
+            "type": "array",
+            "maxItems": 16,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "reader",
+                "name",
+                "joined"
+              ],
+              "properties": {
+                "reader": {
+                  "$ref": "common.schema.json#/$defs/reader"
+                },
+                "name": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9.]{0,15}$"
+                },
+                "joined": {
+                  "enum": [
+                    "all",
+                    "any"
+                  ]
+                }
+              }
+            }
           },
           "versions": {
             "oneOf": [
@@ -695,6 +725,52 @@
         }
       },
       "maxItems": 32
+    },
+    "missing": {
+      "description": "What each reader says that the pages leave open, in the reader's words. Left out when nobody says anything.",
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reader",
+          "text"
+        ],
+        "properties": {
+          "reader": {
+            "$ref": "common.schema.json#/$defs/reader"
+          },
+          "text": {
+            "$ref": "common.schema.json#/$defs/line"
+          }
+        }
+      }
+    },
+    "unknown_settings": {
+      "description": "Settings of the claims that the manual of the program does not name. The check then never says not exposed, and a person looks. Left out when no manual was asked or it names all of them.",
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "setting",
+          "manual"
+        ],
+        "properties": {
+          "setting": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "manual": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      }
     },
     "shape": {
       "type": "object",

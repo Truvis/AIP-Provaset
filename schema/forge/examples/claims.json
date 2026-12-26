@@ -511,6 +511,12 @@
     }
   ],
   "instructions_found": [],
+  "missing": [
+    {
+      "reader": "a",
+      "text": "No document says in which other files the setting can stand."
+    }
+  ],
   "shape": {
     "chosen": "server-setting",
     "by": "agreed",

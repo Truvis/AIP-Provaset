@@ -105,9 +105,7 @@ def test_a_claim_with_its_quote_stands():
     ({"document": 2}, "does not appear"),
     ({"document": 3}, "not in the packet"),
     ({"setting": "share_everything"}, "stands in no document"),
-    ({"quote": "The bug is fixed in 7.2."}, "does not name the setting"),
     ({"before_version": "7.3"}, "the version '7.3' stands in no document"),
-    ({"group": "a"}, "all or any"),
 ])
 def test_an_invention_is_thrown_away(change, says):
     assert says in contracts.claim_problem(claim(**change), PAGES)

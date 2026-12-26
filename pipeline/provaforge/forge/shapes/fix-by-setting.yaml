@@ -1,5 +1,5 @@
 id: fix-by-setting
-version: 1
+version: 2
 status: ready
 name: The update brings a setting that has to be switched on
 f4: []
@@ -11,22 +11,23 @@ form:
   - {slot: program, type: program, required: false, one_of: reader, from: [precondition.program], ask: "Which server program reads the setting?"}
   - {slot: file, type: file, required: false, one_of: reader, from: [place.place], ask: "In which file does the setting stand, on each platform the documents name?"}
   - {slot: clauses, type: clauses, required: true, from: [mitigation.setting, mitigation.test, mitigation.values, default.values], ask: "Which setting closes the flaw, with which values, and what holds when it is not set?"}
-  - {slot: known_from, type: bands, required: true, from: [fixed_version.versions], ask: "From which version on does the program know the setting?"}
+  - {slot: known_from, type: bands, required: false, from: [fixed_version.versions], ask: "From which version on does the program know the setting?"}
   - {slot: safe_from, type: version, required: false, from: [default.versions], ask: "From which version on is the safe value the default?"}
   - {slot: carriers, type: carriers, required: true, from: [flawed_part.package], ask: "Which installed packages hold the file with the flawed code, on each platform the documents name?"}
 expression:
-  of_program: '({{known_from}} ? any_instance({{program}}, i, {{parts}}) : any_instance({{program}}, i, true))'
-  of_file: '({{known_from}} ? {{parts}} : true)'
+  of_program: '({{known_from}} ? any_instance({{program}}, i, {{parts}}) : any_instance({{program}}, i, {{parts}} || {{unknown}}))'
+  of_file: '({{known_from}} ? {{parts}} : ({{parts}} || {{unknown}}))'
 not_exposed: {allowed: true, needs: [complete_statement, live, all_instances_known, of_program], proof: "The build knows the setting and every instance has it at the value the vendor calls safe."}
 highest_tier: T1
 never_says:
   - That the update alone ends the flaw.
+  - Not exposed about a build that is older than the setting in the project. A distribution can have added it, and a program that does not know a setting ignores it, so the answer is unknown.
   - Not exposed when the settings come from one file and not from the list of instances.
 states:
   sets: [rows, setting, server]
   extra:
     - {id: updated-and-setting-missing, covers: default, make: {package: fixed, setting: not_set}, truth: exposed, answers: {live_root: [E], live_user: [E, U], offline: [E, U]}, never: [not_affected, affected_not_exposed], level: container}
-    - {id: setting-that-the-build-does-not-know, covers: overridden, make: {setting: safe}, truth: exposed, answers: {live_root: [E], live_user: [E, U], offline: [E, U]}, never: [not_affected, affected_not_exposed], level: container}
+    - {id: setting-that-the-build-does-not-know, covers: overridden, make: {setting: safe}, truth: exposed, answers: {live_root: [U, E], live_user: [U, E], offline: [U, E]}, never: [not_affected, affected_not_exposed], level: container}
   without: {}
 proof: {version: package_version, setting: program_test, running: open_port}
 recipe: {needs: systemd, notes: "Three builds: before the setting exists, with the setting off, and with the safe default."}

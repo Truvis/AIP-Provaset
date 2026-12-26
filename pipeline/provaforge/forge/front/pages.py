@@ -218,6 +218,15 @@ def plain_default(quote: str, value: str, *, versions: bool, platform: bool) -> 
         or not versions and _SOME_VERSIONS.search(text) or not platform and any(re.search(pattern, text.lower()) for pattern, _ in PLATFORMS))
 
 
+def names_a_default(quote: str, value: str) -> bool:
+    """Whether a sentence states a default with this value, also when it does not write the name of the setting: "The default
+    is 120 seconds", "(enabled by default)". Advice to switch something off states none."""
+    text = normalize_ws(quote)
+    words = templates.ON_WORDS if value.lower() in templates.ON_WORDS else templates.OFF_WORDS if value.lower() in templates.OFF_WORDS else (value,)
+    return bool(re.search(r"\bdefaults?\b|\b(?:if|when) (?:it is |this is )?(?:not|un)[ -]?(?:set|specified|given)\b", text, re.IGNORECASE)
+                and any(re.search(_term(word), text, re.IGNORECASE) for word in words if re.search(r"\w", word)))
+
+
 def other_defaults(claim: dict[str, Any], given: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Sentences that give a switch the other default than a claim does: [{page, quote}]."""
     value = " ".join(claim["values"]).strip().lower()
@@ -397,8 +406,16 @@ def value_problem(claim: dict[str, Any], given: list[dict[str, Any]]) -> str | N
 
 
 def concluded(claim: dict[str, Any]) -> bool:
-    """Whether a claim that calls itself quoted turned the words of its quote round: "off is safe" does not say that on is not."""
-    if claim["basis"] != "quoted" or claim["test"] not in ("is_on", "is_off"):
+    """Whether a claim that calls itself quoted is one that the reader had to conclude.
+
+    Its quote does not name the setting ("writes enabled for the default servlet" for readonly), or it turns the words
+    round: "off is safe" does not say that on is not. Such a claim stays, as a concluded one, and never makes a machine safe.
+    """
+    if claim["basis"] != "quoted":
+        return False
+    if claim["setting"] and claim["setting"].rsplit("/", 1)[-1].strip().lower() not in normalize_ws(claim["quote"]).lower():
+        return True
+    if claim["test"] not in ("is_on", "is_off"):
         return False
     words = set(re.findall(r"[a-z0-9]+", claim["quote"].lower()))
     on, off = words & {"on", "yes", "true", "enable", "enabled", "1"}, words & {"off", "no", "false", "disable", "disabled", "0"}

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 from ...util import normalize_ws
@@ -33,6 +34,7 @@ PLATFORMS = (
 )
 # The words that releases of Debian and Ubuntu go by.
 RELEASE_WORDS = {
+    "wheezy": "7", "jessie": "8", "stretch": "9", "precise": "12.04", "trusty": "14.04", "xenial": "16.04",
     "buster": "10", "bullseye": "11", "bookworm": "12", "trixie": "13", "forky": "14", "bionic": "18.04", "focal": "20.04",
     "jammy": "22.04", "noble": "24.04", "questing": "25.10", "resolute": "26.04",
 }
@@ -115,6 +117,12 @@ def module(text: str | None) -> str | None:
     return f"{word[4:]}_module" if word.startswith("mod_") else word
 
 
+def letter(text: str | None) -> str | None:
+    """The letter of a list of conditions, for comparing: "A" and "a" are one, "A.1" is a list that is an entry of the list A."""
+    word = re.sub(r"[^a-z0-9.]", "", (text or "").lower()).strip(".")
+    return word if re.fullmatch(r"[a-z]{1,2}[0-9]{0,2}(?:[.][a-z0-9]{1,3}){0,2}", word) else None
+
+
 def values(claim: dict[str, Any]) -> tuple[str, ...]:
     """The values that a claim compares with. A switch has none: is_on says everything."""
     if claim["test"] in ("is_on", "is_off", "is_set", "is_not_set", "is_not_empty"):
@@ -134,6 +142,22 @@ def test(claim: dict[str, Any]) -> tuple[str | None, tuple[str, ...]]:
     return op, given
 
 
+SAMBA = ("smbd", "nmbd", "winbindd", "samba")
+
+
+@lru_cache(maxsize=1)
+def _share_settings() -> frozenset[str]:
+    import yaml
+
+    return frozenset(yaml.safe_load((Path(__file__).resolve().parent / "share_settings.yaml").read_text(encoding="utf-8"))["settings"])
+
+
+def in_a_share(name: str) -> bool:
+    """Whether Samba takes a setting in the section of a share, so that [global] alone does not say what holds."""
+    word = normalize_ws(name).lower()
+    return ":" in word or word in _share_settings()
+
+
 def key_for(program_name: str | None, name: str) -> str:
     """The name of a setting as the scanner's reader of that program wants it."""
     name = normalize_ws(name).strip("`'\"").rstrip(":;=").strip()
@@ -143,6 +167,8 @@ def key_for(program_name: str | None, name: str) -> str:
     name = re.sub(r"\s*/\s*", "/", name)
     if program_name in ("sshd", "nginx", "httpd", "squid", "redis-server"):
         return name.lower()
-    if program_name in ("smbd", "nmbd", "winbindd", "samba"):
-        return name.lower() if "/" in name else f"global/{name.lower()}"
+    if program_name in SAMBA:
+        if "/" in name:
+            return name.lower()
+        return f"*/{name.lower()}" if in_a_share(name) else f"global/{name.lower()}"
     return name

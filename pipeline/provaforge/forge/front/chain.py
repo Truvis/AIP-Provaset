@@ -37,7 +37,7 @@ class _Asked:
     folder: ForgeDir
     record: Path | None
 
-    def __call__(self, cve: str, asked: list[Packet]) -> list[Got]:
+    def __call__(self, cve: str, asked: list[Packet], optional: set[str] = frozenset()) -> list[Got]:  # type: ignore[assignment]
         answers = self.reader.ask(asked)
         for packet, answer in zip(asked, answers):
             if answer.status != "waiting":
@@ -46,9 +46,10 @@ class _Asked:
                     "seconds": answer.seconds, "output": answer.output})
                 if self.record is not None:
                     readers.record(self.record, packet, answer, self.reader.way)
-        if any(a.status == "waiting" for a in answers):
+        waiting = {p.label for p, a in zip(asked, answers) if a.status == "waiting"}
+        if waiting - optional:
             raise Waiting(cve, asked, answers)
-        return [Got(packet, answer, self.reader.way) for packet, answer in zip(asked, answers)]
+        return [Got(packet, answer, self.reader.way) for packet, answer in zip(asked, answers) if answer.status != "waiting"]
 
 
 def forge_dir(work: Path, cve: str) -> ForgeDir:
@@ -98,7 +99,7 @@ def run(work: Path, cve: str, reader: Reader, *, published: Any = None, scanner:
     claims, given = _read(cve, given, folder, ask, rows["rows"], pages.unread(evidence), manual, stamp)
     open_questions = compare.questions(claims, given)
     try:
-        answers = ask(cve, open_questions) if open_questions else []
+        answers = ask(cve, open_questions, compare.optional(claims)) if open_questions else []
     except Waiting:
         # What is known so far can be looked at while the questions wait.
         keep(folder.claims, compare.settle(claims, given, []))

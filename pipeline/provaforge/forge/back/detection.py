@@ -124,6 +124,14 @@ def make_detection(form: dict[str, Any], states: dict[str, Any], rows: list[dict
     return out
 
 
+def costs_too_much(detection: dict[str, Any], scanner: Scanner, path: Path) -> bool:
+    """Whether the scanner refuses the expression for its cost. Asked before any test, because a check that is refused answers none."""
+    if detection["exposure"] is None:
+        return False
+    write_json(path, detection | {"tests": [{k: v for k, v in test.items() if k != "_allowed"} for test in detection["tests"]]})
+    return any("cost" in line for line in scanner.lint(path))
+
+
 def embedded_tests(form: dict[str, Any], slots: dict[str, Any], states: dict[str, Any], rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """One test for each state, with the answer that the table wants for a live scan as root.
 
@@ -225,7 +233,7 @@ def _pool_of(maker: Maker, states: dict[str, Any]) -> list[dict[str, Any]]:
     for part in [p for clause in maker.material.clauses for p in clause]:
         for band in part.get("default", []):
             versions |= {f"{epoch}{edge}{end}" for edge in (band["from"], band["before"]) if edge for end in ("", "~0")}
-    for band in [*maker.material.always, *maker.material.known_from]:
+    for band in [*maker.material.always, *(maker.material.known_from or [])]:
         versions |= {f"{epoch}{edge}{end}" for edge in (band["from"], band["before"]) if edge for end in ("", "~0")}
     try:
         opened = maker.material.settings(maker.material.open_lines())

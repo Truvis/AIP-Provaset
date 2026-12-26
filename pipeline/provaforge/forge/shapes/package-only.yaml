@@ -1,5 +1,5 @@
 id: package-only
-version: 1
+version: 2
 status: ready
 name: The version decides
 f4: [package only]
@@ -10,6 +10,7 @@ facts: [pkg, product]
 form:
   - {slot: carriers, type: carriers, required: true, from: [flawed_part.package], ask: "Which installed packages hold the file with the flawed code, on each platform the documents name?"}
   - {slot: program, type: program, required: false, from: [flawed_part.program], ask: "Is the flawed code part of a server program that keeps running, and which one?"}
+  - {slot: open_after_update, type: bands, required: false, from: [default.versions], ask: "In which versions of the project does the flaw stay open after the update, because the update brings a setting and leaves it off?"}
 expression: null
 not_exposed: {allowed: false, needs: [], proof: "There is no condition, so the answer is exposed for every affected version."}
 highest_tier: T2

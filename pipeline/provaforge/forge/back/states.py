@@ -88,12 +88,13 @@ def make_states(form: dict[str, Any], rows: list[dict[str, Any]], *, made_at: st
     may = may_say_not_exposed(form)
     program = library.programs().get(slots.get("program", ""))
     file = program["files"][0] if program and program["files"] else (slots["file"]["paths"][0] if slots.get("file") else None)
-    out, absent = [], []
+    out, absent, missing = [], [], {}
     for template in templates_of(form):
         try:
             maker.build(template["make"], "live_root", state=template["id"])
         except CannotExist as exc:
             absent.append({"covers": template["id"][:32], "why": f"This state cannot exist: {exc}"[:300]})
+            missing.setdefault(template["covers"], f"No state of it can exist: {exc}"[:300])
             continue
         except NotPossible:
             pass
@@ -126,10 +127,12 @@ def make_states(form: dict[str, Any], rows: list[dict[str, Any]], *, made_at: st
         if base.invented:
             state["invented"] = True
         out.append(state)
+    covered = {state["covers"] for state in out} | set(entry["states"]["without"])
+    absent = [{"covers": question, "why": why} for question, why in missing.items() if question not in covered] + absent
     document = {
         "schema_version": "1.0", "cve": form["cve"], "made_at": made_at, "form_sha256": contracts.digest(form), "shape": entry["id"],
         "expression_exists": False, "may_say_not_exposed": may, "states": out,
-        "not_covered": [{"covers": question, "why": why} for question, why in entry["states"]["without"].items()] + absent[:8],
+        "not_covered": [{"covers": question, "why": why} for question, why in entry["states"]["without"].items()] + absent[:12],
     }
     problems = contracts.states_problems(document, form)
     if problems:
