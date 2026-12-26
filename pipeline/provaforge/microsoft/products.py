@@ -16,7 +16,10 @@ For a branch that a flaw does not name:
   say that every older version is affected, so it is "unfixed"
 * it still got updates then: nobody says anything about it, "undetermined"
 
-A branch that a flaw names without a usable version is "undetermined" as well.
+A branch that a flaw names without a usable version is repaired "since" its
+first build of a later month, because the updates of a branch are cumulative.
+Below that nobody knows. A branch without such a build is "undetermined", and so
+is a product that Microsoft calls affected without naming an update.
 """
 
 from __future__ import annotations
@@ -38,6 +41,7 @@ from .months import Flaw
 
 Version = tuple[int, ...]
 MARGIN_DAYS = 90
+SINCE = "since"  # repaired from this version on, unknown below it
 
 BUILDS_FEED, OFFICE_FEED, DOTNET_FEED = "microsoft-server-builds", "office-updates", "dotnet-releases"
 _LEARN = "https://learn.microsoft.com/en-us/"
@@ -129,7 +133,8 @@ class Product:
                 if branch.id in said.fixed and branch.id not in said.named:
                     out[branch.id][cve] = (FIXED, written(said.fixed[branch.id]))
                 elif branch.id in said.named or not said.fixed and not said.named:
-                    out[branch.id][cve] = (UNDETERMINED, "")
+                    later = branch.since(_later(said.day, 28)) if branch.id in said.named and said.day else None
+                    out[branch.id][cve] = (SINCE, written(later.version)) if later else (UNDETERMINED, "")
                 elif not self.alone and said.day:
                     days = [b.day for b in branch.builds if b.day]
                     if days and min(days) > _later(said.day, self.margin):
@@ -270,6 +275,13 @@ def _branch_by_name(product: Product, name: str) -> Branch | None:
 def take(products: dict[str, Product], flaws: Iterable[Flaw], notes: Notes) -> None:
     """Put the updates of the monthly documents into the products."""
     for flaw in flaws:
+        for name in flaw.without:
+            product = products.get(product_of(name) or "")
+            if product is not None:
+                said = product.said.setdefault(flaw.id, Said())
+                branch = _branch_by_name(product, name)
+                said.named.update([branch.id] if branch else [b.id for b in product.branches] if len(product.branches) == 1 else [])
+                notes.add("called affected, and no update is named", f"CVE-{flaw.id}: {name}")
         for update in flaw.updates:
             for name in update.products:
                 product = products.get(product_of(name) or "")
@@ -345,7 +357,7 @@ def _unplaced(said: Said, branch: Branch | None, kb: str, flaw: Flaw, notes: Not
     said.kbs.update(filter(None, (kb,)))
     if branch is not None:
         said.named.add(branch.id)
-        said.day = max(said.day, f"{flaw.month}-31")
+        said.day = max(said.day, f"{flaw.month}-28")
 
 
 # --- Office ------------------------------------------------------------------------------
@@ -487,6 +499,44 @@ def _documents(apps: Product, volumes: dict[str, Product], flaws: Iterable[Flaw]
         notes.add("the page of Office names a flaw that the documents do not give to Microsoft 365 Apps", f"CVE-{cve}")
 
 
+_APP_2016 = re.compile(r"(?:Microsoft )?(Excel|Word|Outlook|PowerPoint|Access|Project|Publisher|Visio|OneNote) 2016 \((?:32|64)-bit edition\)")
+
+
+def office_2016(flaws: Iterable[Flaw]) -> list[Product]:
+    """The programs of Office 2016 with an installer, by the version of the program.
+
+    One package repairs a program, and the next one replaces it. Until 2021 the documents name only its KB number, so an
+    old flaw is repaired since the first version that a later month names. "Microsoft Office 2016" stands for several
+    packages beside each other, which no single version shows: it has no rows.
+    """
+    builds: dict[str, dict[str, Release]] = defaultdict(dict)
+    named: dict[str, list[tuple[Flaw, str, str]]] = defaultdict(list)
+    for flaw in flaws:
+        for update in flaw.updates:
+            for app in {m.group(1) for name in update.products if (m := _APP_2016.fullmatch(name))}:
+                number = version(update.build)
+                named[app].append((flaw, update.kb, update.build))
+                if number and len(number) == 4 and number[:2] == (16, 0) and update.kb:
+                    known = builds[app].get(update.kb)
+                    builds[app][update.kb] = Release(number, min(f"{flaw.month}-01", known.day if known else "9"), (update.kb,))
+    out = []
+    for app, found in sorted(builds.items()):
+        branch = Branch("all", f"{app} 2016", [Release((16, 0, 4266, 1000), "2015-09-22"), *found.values()])
+        product = Product(f"office-2016-{app.lower()}", f"Microsoft {app} 2016", [branch], (), alone=True)
+        for flaw, kb, _ in named[app]:
+            said = product.said.setdefault(flaw.id, Said())
+            if kb in found:
+                said.fixed["all"] = max(said.fixed.get("all", ()), found[kb].version)
+            else:
+                said.named.add("all")
+                said.day = max(said.day, f"{flaw.month}-28")
+        for said in product.said.values():
+            if said.fixed:
+                said.named.clear()
+        out.append(product)
+    return out
+
+
 # --- .NET --------------------------------------------------------------------------------
 
 _DOTNET = re.compile(r"(?:microsoft )?(\.net|\.net core|asp\.net core) ([0-9]{1,2}\.[0-9])(?: runtime| sdk)?(?: installed on (windows|linux|mac ?os))?", re.IGNORECASE)
@@ -610,12 +660,12 @@ def lines(product: Product) -> Iterator[dict[str, Any]]:
             continue
         by_kb = product.scheme == "kb"
         line: dict[str, Any] = {"package": branch.id, "updates": [b.kbs[0] for b in branch.builds]} if by_kb else {"package": branch.id, "name": branch.name, "from": written(branch.builds[0].version)}
-        by_version: dict[Version, list[str]] = defaultdict(list)
+        by_version: dict[str, dict[Version, list[str]]] = defaultdict(lambda: defaultdict(list))
         for cve in sorted(said):
-            if said[cve][0] == FIXED:
-                by_version[tuple(map(int, said[cve][1].split(".")))].append(cve)
-        if by_version:
-            line[FIXED] = {line["updates"][v[0] - 1] if by_kb else written(v): by_version[v] for v in sorted(by_version)}
+            if said[cve][0] in (FIXED, SINCE):
+                by_version[said[cve][0]][tuple(map(int, said[cve][1].split(".")))].append(cve)
+        for status, found_versions in sorted(by_version.items()):
+            line[status] = {line["updates"][v[0] - 1] if by_kb else written(v): found_versions[v] for v in sorted(found_versions)}
         for status in (UNFIXED, UNDETERMINED):
             if found := [cve for cve in sorted(said) if said[cve][0] == status]:
                 line[status] = found
@@ -640,6 +690,6 @@ def write(directory: Path, products: list[Product], feed_time: str) -> dict[str,
             "feed": "msrc-cvrf", "feed_time": feed_time, "url": URL, "licence": "Microsoft, terms of learn.microsoft.com", "completed_from": sorted({"cve-list", *product.feeds}),
         }  # fmt: skip
         files.write(directory, f"rows/{product.id}-all.jsonl.gz", b"\n".join([files.dump(head), *map(files.dump, found)]) + b"\n", len(found), head)
-        count = {status: sum(len(line[status]) if status != FIXED else sum(map(len, line[status].values())) for line in found if status in line) for status in (FIXED, UNFIXED, UNDETERMINED)}
+        count = {status: sum(sum(map(len, line[status].values())) if isinstance(line[status], dict) else len(line[status]) for line in found if status in line) for status in (FIXED, SINCE, UNFIXED, UNDETERMINED)}
         summary[product.id] = {"cves": len(product.said), "branches": len(found), **count, "without a build": sum(1 for s in product.said.values() if not s.fixed)}
     return summary
