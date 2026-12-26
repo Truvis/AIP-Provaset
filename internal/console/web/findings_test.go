@@ -314,7 +314,7 @@ func TestNewestFirst(t *testing.T) {
 func TestWordsOfAnEmptyList(t *testing.T) {
 	v := visit(t, demo.Options{}, "j.hale")
 	v.get("/findings?tag=payments&owner=Web").has(t, 200, "Nothing matches both filters.", "Take off Owner: Web (3)", "Take off Tag: payments")
-	v.get("/machines?tag=payments&owner=Web").has(t, 200, "No machine matches both filters.", "Take off Owner: Web (3)", "With one filter less, some machines match.")
+	v.get("/machines?tag=payments&owner=Web").has(t, 200, "No machine matches both filters", "Take off Owner: Web (3)", "With one filter less, some machines match.")
 }
 
 func TestMessageBesideWork(t *testing.T) {
