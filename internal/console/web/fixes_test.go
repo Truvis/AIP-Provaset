@@ -112,7 +112,7 @@ func TestExceptionList(t *testing.T) {
 	v.post("/exceptions/extend", url.Values{"id": {risk}, "until": {"2030-01-01"}, "why2": {"The new machine comes later."}}).has(t, 400, "1 field needs a look")
 	v.post("/exceptions/extend", url.Values{"id": {"nonsense"}, "until": {"2027-03-01"}, "why2": {"Later."}}).has(t, 404)
 	v.post("/exceptions/extend", url.Values{"id": {risk}, "until": {"2027-03-01"}, "why2": {"The new machine <b>comes</b> later."}}).has(t, 200, "The exception goes on until 1 March 2027.")
-	v.get("/exceptions/"+risk).has(t, 200, "We carry this risk until 1 March 2027", "The new machine <b>comes</b> later.", "Extended, until 1 March 2027")
+	v.get("/exceptions/"+risk).has(t, 200, "We carry this risk until 1 March 2027", "The new machine <b>comes</b> later.", "J. Hale extended it until 1 March 2027")
 
 	v.post("/exceptions/revoke", url.Values{}).has(t, 400)
 	v.post("/exceptions/revoke", url.Values{"id": {unused}}).has(t, 200, "The exception for CVE-2022-41741 ended. It covered nothing, so no finding came back.", "3 in force")

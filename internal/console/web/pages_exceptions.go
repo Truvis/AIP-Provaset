@@ -203,7 +203,7 @@ func whyEnded(p core.Principal, x core.Exception) (why, then string) {
 	case core.EndExpired:
 		return why, cmp.Or(back, "It covered nothing any more")
 	case core.EndRevoked:
-		who := "By " + core.Visible(x.EndedBy.Name, 80)
+		who := "By " + core.Visible(x.EndedBy.Public(), 80)
 		if x.EndedBy.ID == p.UserID && p.UserID != "" {
 			who = "By you"
 		}
@@ -375,7 +375,7 @@ type oneException struct {
 	End    string // what happens when it ends now
 	// Talk has the history of the exception and what people say about it.
 	Talk *Talk
-	Past []historyRow
+	Past []activityLine
 	Flaw string // the page of the flaw
 	// Operator can extend and end it.
 	Operator bool
@@ -491,12 +491,12 @@ func (s *Server) coveredNow(ctx context.Context, r *Request, page *oneException)
 		return nil, err
 	}
 	var machines []string
-	left := []historyRow{}
+	left := []activityLine{}
 	for _, c := range list.Items {
 		if c.Until.IsZero() {
 			machines = append(machines, c.Machine.ID)
 		} else if x.EndedAt.IsZero() || c.Until.Before(x.EndedAt) {
-			left = append(left, historyRow{At: c.Until, What: "The finding on " + core.Visible(c.Machine.Name, 100) + " left it", Detail: core.EndReasonLabel(c.EndReason), Cause: causeOfEnd(c.EndReason), By: "Scan", Href: "/findings/" + c.FindingID})
+			left = append(left, activityLine{At: c.Until, Icon: "findings", Text: "The finding on " + core.Visible(c.Machine.Name, 100) + " left it", Sub: core.EndReasonLabel(c.EndReason), Href: "/findings/" + c.FindingID})
 		}
 	}
 	page.history(r.Now, left)
@@ -517,16 +517,6 @@ func (s *Server) coveredNow(ctx context.Context, r *Request, page *oneException)
 		page.All = coveredList(x)
 	}
 	return found.Items, nil
-}
-
-func causeOfEnd(e core.EndReason) string {
-	switch e {
-	case core.EndRevoked, core.EndExpired:
-		return "Person"
-	case core.EndDetectionChanged:
-		return "Content"
-	}
-	return "Machine"
 }
 
 // answer is the state of the exception in one sentence.
@@ -667,30 +657,35 @@ func endsWith(now time.Time, covered []core.Finding, n int) string {
 }
 
 // history is what happened to the exception, the newest first.
-func (page *oneException) history(now time.Time, left []historyRow) {
+func (page *oneException) history(now time.Time, left []activityLine) {
 	x := page.Exception
 	out := left
-	made := historyRow{At: x.CreatedAt, What: "Exception made, until " + longDay(firstEnd(x)), Detail: core.Visible(x.Reason, 300), Cause: "Person", By: core.Visible(x.CreatedBy.Public(), 80)}
-	if len(x.Extensions) == 0 {
-		made.Detail = ""
+	made := activityLine{At: x.CreatedAt, Icon: "v-accepted", Tone: "a", Text: core.Visible(x.CreatedBy.Public(), 80) + " accepted the risk until " + longDay(firstEnd(x))}
+	if page.Alarm {
+		made.Icon, made.Text = "v-alarm", core.Visible(x.CreatedBy.Public(), 80)+" marked it as a false alarm until "+longDay(firstEnd(x))
+	}
+	if len(x.Extensions) > 0 { // the newest reason stands at the top
+		made.Sub = core.Visible(x.Reason, 300)
 	}
 	out = append(out, made)
 	for i, e := range x.Extensions {
-		row := historyRow{At: e.At, What: "Extended, until " + longDay(e.To), Cause: "Person", By: core.Visible(e.By.Public(), 80)}
-		if i < len(x.Extensions)-1 { // the newest reason stands at the top
-			row.Detail = core.Visible(e.Reason, 300)
+		row := activityLine{At: e.At, Icon: "calendar", Tone: "a", Text: core.Visible(e.By.Public(), 80) + " extended it until " + longDay(e.To)}
+		if i < len(x.Extensions)-1 {
+			row.Sub = core.Visible(e.Reason, 300)
 		}
 		out = append(out, row)
 	}
 	if !x.InForce(now) {
-		reason := cmp.Or(x.EndReason, core.EndExpired)
-		row := historyRow{At: cmp.Or(x.EndedAt, x.ExpiresAt), What: "Ended", Detail: core.EndReasonLabel(reason), Cause: causeOfEnd(reason), By: "The console"}
+		row := activityLine{At: cmp.Or(x.EndedAt, x.ExpiresAt), Icon: "close", Text: "It ended", Sub: core.EndReasonLabel(cmp.Or(x.EndReason, core.EndExpired))}
 		if x.EndedBy.Kind == core.KindUser {
-			row.By = core.Visible(x.EndedBy.Name, 80)
+			row.Text = core.Visible(x.EndedBy.Public(), 80) + " ended it"
 		}
 		out = append(out, row)
 	}
-	slices.SortStableFunc(out, func(a, b historyRow) int { return b.At.Compare(a.At) })
+	slices.SortStableFunc(out, func(a, b activityLine) int { return b.At.Compare(a.At) })
+	for i := range out {
+		out[i].When = day(now, out[i].At) + ", " + out[i].At.UTC().Format("15:04")
+	}
 	page.Past = out
 }
 
