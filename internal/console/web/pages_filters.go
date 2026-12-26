@@ -29,6 +29,7 @@ type filterPage struct {
 	Pins []core.PinnedView
 	Pin  Choice
 	Full bool
+	Tell Choice
 }
 
 // savedRow is a saved filter that somebody can open or delete.
@@ -38,6 +39,7 @@ type savedRow struct {
 	N              string
 	Own            bool
 	Pinned         bool
+	Watched        bool
 }
 
 func (p filterPage) Place() string {
@@ -92,6 +94,8 @@ func (s *Server) filterForm(w http.ResponseWriter, r *Request, status int, form 
 	page.Full = len(page.Pins) >= core.MaxPins
 	page.Pin = form.Choice("pin", "yes", "Pin it", "Pinned views stand in the navigation with their number, at most "+word(core.MaxPins)+". You have "+cmp.Or(map[int]string{0: "none"}[len(page.Pins)], word(len(page.Pins))), false)
 	page.Pin.Many = true
+	page.Tell = form.Choice("tell", "yes", "Tell me when it grows", "After a scan you are told when the number is another one, under For me and by mail when you want that", false)
+	page.Tell.Many = true
 	if page.Saved, err = s.savedFilters(r, page.Pins); err != nil {
 		return err
 	}
@@ -163,6 +167,10 @@ func (p *filterPage) facts(tokens []Token, q url.Values, path, matches string) {
 // savedFilters are those that somebody made, with their numbers.
 func (s *Server) savedFilters(r *Request, pins []core.PinnedView) ([]savedRow, error) {
 	var out []savedRow
+	watches, err := s.opts.Services.Inbox.Watches(r.Context(), r.Principal)
+	if err != nil {
+		return nil, err
+	}
 	for _, list := range []core.FilterPage{core.FilterFindings, core.FilterFixes, core.FilterMachines} {
 		saved, err := s.opts.Services.SavedFilters.Counts(r.Context(), r.Principal, list)
 		if err != nil {
@@ -178,6 +186,7 @@ func (s *Server) savedFilters(r *Request, pins []core.PinnedView) ([]savedRow, e
 			if f.Total.More {
 				x.N += "+"
 			}
+			x.Watched = slices.ContainsFunc(watches, func(w core.Watch) bool { return w.On == core.On{Kind: core.OnView, ID: f.Filter.ID} })
 			if f.Filter.Shared {
 				x.Who = "Everybody, from " + core.Visible(f.Filter.CreatedBy.Public(), 60)
 			}
@@ -226,6 +235,12 @@ func (s *Server) filterSave(w http.ResponseWriter, r *Request) error {
 		default:
 			return err
 		}
+	}
+	if form.Is("tell", "yes") {
+		if err := s.opts.Services.Inbox.Watch(r.Context(), r.Principal, core.On{Kind: core.OnView, ID: f.ID}, true); err != nil {
+			return err
+		}
+		done.Text += " You are told when its number changes."
 	}
 	return s.Done(w, r, savedLinks([]core.FilterCount{{Filter: f}})[0].Href, done)
 }

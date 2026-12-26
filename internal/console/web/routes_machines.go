@@ -34,6 +34,7 @@ func (s *Server) machineRoutes() []Route {
 		{Method: get, Pattern: "/access", Access: viewer, Handler: s.accessShow},
 		{Method: post, Pattern: "/access/check", Access: operator, Handler: s.accessCheck}, // repeats the access check of many machines
 		{Method: post, Pattern: "/access/acknowledge", Access: operator, Handler: s.accessAcknowledge},
+		{Method: post, Pattern: "/access/ask", Access: operator, Handler: s.accessAsk}, // each owner gets the list of the own machines
 
 		// Host keys. Approving a first key and approving a changed one are
 		// two routes, because they need different roles.

@@ -6,7 +6,7 @@
 {{with .Owned}}<div class="way">{{template "choice" .}}<div class="inner">{{template "field" $.Data.Owner}}</div></div>{{end}}
 {{with .Failed}}<div class="way">{{template "choice" .}}<div class="inner"><p class="sm"><a href="/access">What each one needs</a></p></div></div>{{end}}
 <div class="way">{{template "choice" .Named}}<div class="inner">{{template "field" .Names}}</div></div></fieldset></div></section>
-<section class="fsec"><header><h2>How</h2><p>The usual settings fit nearly always.</p></header><div class="fields">{{template "way" .Strict}}</div></section>
+<section class="fsec"><header><h2>How</h2><p>The usual settings fit nearly always.</p></header><div class="fields"><fieldset class="ways"><legend class="sr">Special settings</legend>{{template "way" .Strict}}{{template "way" .Log}}</fieldset></div></section>
 <div class="go">{{with .Scan}}<input type="hidden" name="scan" value="{{.}}">{{end}}<button class="btn main" type="submit">{{template "i-scans"}}Start the scan</button><a class="btn" href="/scans">Cancel</a></div></form></section></div>
 <aside class="aside" aria-label="What a scan does"><section class="p"><header class="p-h">{{template "i-question"}}<h2>What happens</h2></header>{{template "dots" .Happens}}</section>
 <section class="p"><header class="p-h">{{template "i-calendar"}}<h2>To repeat it</h2></header><p><a href="/schedules/new">Make a schedule</a></p></section></aside></div>

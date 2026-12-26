@@ -175,11 +175,27 @@ func (s *Server) searchCVE(ctx context.Context, r *Request, id string) (*cveAnsw
 	out.N, out.Title = total.N, det.Row.Title
 	if len(list.Items) == 0 {
 		if out.Covered {
-			out.Shown, out.Lead = "", "No open finding of "+id+"."
-			checked := state.Machines - state.NotChecked
-			out.Text = core.Visible(strings.TrimSuffix(det.Row.Title, "."), 300) + ". " + num(checked) + " of " + count(state.Machines, "machine", "machines") + " were checked in the last scan."
-			if state.NotChecked > 0 {
-				out.Text += plural(state.NotChecked, " 1 was not, so this says nothing about it.", " %s were not, so this says nothing about them.")
+			x, err := services.Attacks.CVE(ctx, p, id)
+			if err != nil {
+				return nil, err
+			}
+			out.Lead, out.Text = "No machine that was read has "+id, core.Visible(strings.TrimSuffix(det.Row.Title, "."), 300)+"."
+			for _, g := range x.Groups { // the largest group that does not have it stands first among them
+				if g.Mark == model.MarkHasNot {
+					out.Text += " " + plural(x.Clear, "1 machine does not have it, for this reason: ", "%s machines do not have it, most for this reason: ") + lowerFirst(g.Title) + "."
+					break
+				}
+			}
+			switch {
+			case x.Machines == 0:
+				out.Lead, out.Text = "No machine is switched on for checks.", "So nothing can be said about "+id+"."
+			case x.Unknown == 0:
+				out.Tone = "d"
+			case x.Clear == 0:
+				out.Lead = "Nobody can say whether a machine has " + id
+			}
+			if x.Unknown > 0 {
+				out.Text += plural(x.Unknown, " For 1 machine nobody can say. That is not the same as “it does not have it”.", " For %s machines nobody can say. That is not the same as “they do not have it”.")
 			}
 			out.Text += more
 			out.Detection = howItChecks(det)

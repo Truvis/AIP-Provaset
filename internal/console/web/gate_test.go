@@ -45,7 +45,7 @@ func TestSearch(t *testing.T) {
 	// A CVE that has a detection and no finding.
 	small := visit(t, demo.Options{Size: demo.Small}, "l.costa")
 	a := small.get("/search?q=CVE-2024-47176")
-	a.has(t, 200, "No open finding of CVE-2024-47176.", "1 of 3 machines were checked in the last scan.")
+	a.has(t, 200, "No machine that was read has CVE-2024-47176", "1 machine does not have it, for this reason: ", "For 2 machines nobody can say.")
 }
 
 // An exception does not change a verdict, so "none is known to be exposed" is

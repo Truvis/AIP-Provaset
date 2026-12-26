@@ -24,6 +24,9 @@ type detectionRunsPage struct {
 	MoreOpen     string
 	Pager        Pager
 	Alarms       string
+	// Without leads to the machines without a finding of which nobody knows, Clear
+	// to those that do not have the flaw.
+	Without, Clear Segment
 }
 
 // Head is what both parts of a detection have.
@@ -104,13 +107,27 @@ func (s *Server) detectionRuns(w http.ResponseWriter, r *Request) error {
 		}
 	}
 	read := max(state.Machines-state.NotChecked, 0)
-	n["o"], n["n"] = max(read-all, 0), state.NotChecked
+	// Who has no finding does not have the flaw, or nobody knows. The answers say
+	// which, computed from what the last good scan has read.
+	why, err := services.Logs.WhyAll(ctx, p, id, core.WhyFilter{}, core.Page{Limit: 1})
+	if err != nil {
+		return err
+	}
+	n["n"] = state.NotChecked
+	n["r"] = min(why.Marks[model.MarkHasNot], max(read-all, 0))
+	n["o"] = max(read-all-n["r"], 0)
+	if n["o"] > 0 && core.IsCVE(id) {
+		page.Without = Segment{Text: plural(n["o"], "Why nobody knows it of one machine", "Why nobody knows it of %s machines"), Href: flawHref(id) + "?mark=" + string(model.MarkUnknown)}
+	}
+	if core.IsCVE(id) {
+		page.Clear = Segment{Text: "Each with its reason", Href: flawHref(id) + "?mark=" + string(model.MarkHasNot)}
+	}
 	page.Ran = "It ran on " + count(read, "machine", "machines") + " in the last scan"
 	if read == 0 {
 		page.Ran = "It has not run on any machine yet"
 	}
 	var parts []Slice
-	for _, k := range []TickKey{{Class: "x", Text: "Exposed"}, {Class: "v", Text: "Exposed by version"}, {Class: "u", Text: "Not known"}, {Class: "s", Text: "Not exposed"}, {Class: "o", Text: "No finding"}, {Class: "n", Text: "Did not run"}} {
+	for _, k := range []TickKey{{Class: "x", Text: "Exposed"}, {Class: "v", Text: "Exposed by version"}, {Class: "u", Text: "Not known"}, {Class: "s", Text: "Not exposed"}, {Class: "r", Text: "Does not have it"}, {Class: "o", Text: "No answer"}, {Class: "n", Text: "Did not run"}} {
 		k.N, k.Counted = n[k.Class], true
 		parts = append(parts, Slice{k.Class, k.N, k.Text})
 		if k.N > 0 {

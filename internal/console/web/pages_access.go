@@ -478,3 +478,25 @@ func (s *Server) accessAcknowledge(w http.ResponseWriter, r *Request) error {
 	}
 	return s.Done(w, r, to, Flash{Lead: "Noted. " + plural(n, "This machine no longer counts", "%s machines no longer count") + " as read less well.", Text: "What cannot be read stays unknown, and unknown is never shown as good."})
 }
+
+// accessAsk sends each owner the list of the machines that cannot be read in full.
+func (s *Server) accessAsk(w http.ResponseWriter, r *Request) error {
+	x, err := s.opts.Services.Requests.AskAboutAccess(r.Context(), r.Principal)
+	if err != nil {
+		return err
+	}
+	f := Flash{Lead: plural(x.Owners, "One owner has the list now", "%s owners have the list now") + ", about " + count(x.Machines, "machine", "machines") + ".", Text: "It stands under For me, with the question until when it is repaired."}
+	if x.Owners == 0 {
+		f = Flash{Lead: "Nobody was asked.", Text: "There is no owner who could be."}
+		if x.Before > 0 {
+			f.Text = "Everybody was asked in the last 24 hours already."
+		}
+	} else if x.Before > 0 {
+		f.Text += " " + plural(x.Before, "One other was", "%s others were") + " asked in the last 24 hours already."
+	}
+	if x.WithoutOwner > 0 {
+		f.Text += " " + plural(x.WithoutOwner, "One machine has", "%s machines have") + " no owner."
+		f.Href, f.Link = "/machines?owner=", "Name an owner"
+	}
+	return s.Done(w, r, "/access", f)
+}

@@ -24,6 +24,7 @@ POST   /machines/{id}/check                          operator
 GET    /access                                       viewer
 POST   /access/check                                 operator
 POST   /access/acknowledge                           operator
+POST   /access/ask                                   operator
 GET    /host-keys                                    viewer
 POST   /host-keys/approve                            operator
 POST   /host-keys/compare                            operator

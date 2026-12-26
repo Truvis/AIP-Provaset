@@ -132,6 +132,7 @@ type machineSettings struct {
 	Key        *Field
 	Enabled    Choice
 	Came       []Pair // how it came into the list
+	Everything string // until when its scans write everything down
 }
 
 func (s *Server) machineAccessShow(w http.ResponseWriter, r *Request) error {
@@ -792,6 +793,15 @@ func (s *Server) machineForm(w http.ResponseWriter, r *Request, status int, form
 		}
 	}
 	x := &machineSettings{Form: form, Enabled: Choice{Name: "enabled", Value: "yes", Many: true, On: form.Is("enabled", "yes"), Head: "Scan this machine", Text: "Without the tick no schedule takes it. Its findings stay open, and it counts as not checked"}}
+	level, err := s.opts.Services.Logs.Settings(ctx, r.Principal)
+	if err != nil {
+		return err
+	}
+	for _, y := range level.Machines {
+		if y.Machine.ID == m.ID && y.Until.After(r.Now) {
+			x.Everything = moment(r.Now, y.Until) + " UTC"
+		}
+	}
 	form.Name("mname", "name", "the name")
 	form.Name("mowner", "owner", "the owner")
 	form.Name("mtags", "tags", "the tags")

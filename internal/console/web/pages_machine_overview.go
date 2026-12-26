@@ -440,6 +440,16 @@ func machineLayers(page *machinePage, updates []core.Group, access core.AccessRe
 	case m.VersionState == "":
 		system.End = ""
 	}
+	if t, err := time.Parse(time.DateOnly, m.SupportEnds); err == nil && m.EndOfSupport == "" {
+		left := days(page.Now, t)
+		if left <= supportSoon {
+			system.Tone, system.End, system.Late = "u", "Support ends in "+plural(max(left/30, 1), "a month", "%s months"), true
+			if left < 45 {
+				system.End = "Support ends in " + count(max(left, 0), "day", "days")
+			}
+		}
+		system.Sub = strings.TrimPrefix(system.Sub+", supported until "+longDay(t), ", ")
+	}
 	out = append(out, system)
 
 	switch n := len(names); {
@@ -722,3 +732,7 @@ func nightsHead(n *nights) string {
 	}
 	return num(bad+less) + " of " + all + " could not read all of it"
 }
+
+// supportSoon is how many days before the end of its support a release is shown in
+// amber: half a year, to plan the way to the next one.
+const supportSoon = 183

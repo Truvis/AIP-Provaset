@@ -552,6 +552,7 @@ type newScanPage struct {
 	Named  Choice
 	Names  Field
 	Strict Choice
+	Log    Choice
 	// Happens says what a scan does and what not.
 	Happens []string
 }
@@ -607,6 +608,7 @@ func (s *Server) scanNewForm(w http.ResponseWriter, r *Request, status int, form
 	}
 	page := newScanPage{Form: form, Strict: Choice{Name: "strict", Value: "1", Many: true, On: form.Is("strict", "1"), Head: "Never lower a priority",
 		Text: "A finding that is not exposed can get a lower priority when a person approved that for the detection. With this set, every finding keeps the full priority. It is always set when the content is out of date"}}
+	page.Log = Choice{Name: "log", Value: string(core.LogEverything), Many: true, On: form.Is("log", string(core.LogEverything)), Head: "Write everything down", Text: "The log has more steps then, for example each file that was tried and each package that was compared. It has never more secrets. These lines stay for 7 days"}
 	page.Happens = []string{"The scan starts at once, also outside the hours of a schedule.", count(max(1, limits.AtOnce), "machine is", "machines are") + " checked at the same time. Results appear machine by machine.",
 		"A machine that is in another scan waits until that one is done with it.", "A machine that cannot be checked keeps its findings."}
 	took := "They were never scanned all together yet"
@@ -738,6 +740,9 @@ func (s *Server) scanCreate(w http.ResponseWriter, r *Request) error {
 		return err
 	}
 	in := core.NewScan{Strict: form.Is("strict", "1")}
+	if form.Is("log", string(core.LogEverything)) {
+		in.LogLevel = core.LogEverything
+	}
 	form.Lead = "The scan was not started."
 	switch form.Get("what") {
 	case "", "all":

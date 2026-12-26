@@ -717,7 +717,8 @@ func (s *Server) reportForm(w http.ResponseWriter, r *Request, status int, form 
 	for _, x := range core.ReportStarters() {
 		page.Starters = append(page.Starters, Line{Icon: starterIcons[x.Name], Text: x.Label, Sub: x.For, Href: "/reports/builder?starter=" + x.Name})
 	}
-	page.Starters = append(page.Starters, Line{Icon: "box", Text: "From your basket", Sub: "What you have collected in the lists, and nothing else", Href: "/reports/builder?basket=1"})
+	page.Starters = append(page.Starters, Line{Icon: "box", Text: "From your basket", Sub: "What you have collected in the lists, and nothing else", Href: "/reports/builder?basket=1"},
+		Line{Icon: "flag", Text: "Threat brief about one flaw", Sub: "Who has it, what is known about attacks, what to do. Look for the flaw first: the button is on its page", Href: "/search"})
 	page.Sections, page.Order = reportSections(form, t)
 	page.Formats = formatChoices(form, t)
 	if err := s.reportScope(r, form, &page); err != nil {

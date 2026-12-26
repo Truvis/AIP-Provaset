@@ -62,6 +62,26 @@ func (s *Server) about(w http.ResponseWriter, r *Request) error {
 		add("Database", "Answers in "+strconv.FormatInt(max(took, 1), 10)+" ms", "", "", true)
 	}
 
+	self, err := s.opts.Services.Dashboard.About(ctx, p)
+	if err != nil {
+		return err
+	}
+	if self.DiskKnown {
+		text, sub := fileSize(self.DiskFree)+" free of "+fileSize(self.DiskSize), "The database has "+fileSize(self.Database)
+		if self.Low {
+			sub += ". A backup or an upgrade needs room for a second copy, and can fail now"
+		}
+		add("Disk", text, sub, "", !self.Low)
+	} else {
+		add("Disk", "Not known", "The system does not say how full it is. The database has "+fileSize(self.Database), "", false)
+	}
+	switch at := self.BackupAt; {
+	case at.IsZero():
+		add("Backup", "None is known", "Only what “provaset console backup” makes is known here. A copy made in another way is not", "", false)
+	default:
+		add("Backup", sentence(moment(r.Now, at))+" UTC", fileSize(self.BackupSize)+". Only what “provaset console backup” makes is known here", "", days(at, r.Now) <= backupDays)
+	}
+
 	content, err := s.opts.Services.Content.Status(ctx, p)
 	if err != nil {
 		return err
@@ -158,3 +178,6 @@ func (s *Server) about(w http.ResponseWriter, r *Request) error {
 	}
 	return s.Render(w, r, http.StatusOK, "about", "About and health", page)
 }
+
+// backupDays is how old the last backup can be before the page asks for a look.
+const backupDays = 7
