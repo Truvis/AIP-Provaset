@@ -158,5 +158,8 @@ def from_csaf(advisory: Advisory, reader: devices.Reader) -> Iterator[tuple[devi
                         said.doubts.add(devices.NOT_READ)
             good = {re.sub(rf"^{re.escape(p.name)}[/ -]*", "", p.version, flags=re.IGNORECASE) for p in flaw.products("known_not_affected") if p.name.lower() in system.spoken and not p.is_range}
             said.repaired |= devices.good_after(system.scheme, {v for v in good if parse(system.scheme, v)})
+            # "FortiWeb/ 7.2 all versions": the page for people says "Not affected" beside this branch.
+            whole = (re.search(r"\b([0-9]+\.[0-9]+) all versions$", p.version, re.IGNORECASE) for p in flaw.products("known_not_affected") if p.name.lower() in system.spoken)
+            said.repaired |= {(f"{one.group(1)}.0", "") for one in whole if one}
             if flaw.cve and (said.ranges or said.listed):
                 yield system, flaw.cve.removeprefix("CVE-"), said

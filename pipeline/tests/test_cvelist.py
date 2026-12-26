@@ -429,7 +429,7 @@ def test_a_service_release_of_junos() -> None:
     assert said(item, "junos", "13.3R4-S10", "13.3R4-S11", "13.3R8", "13.3R9", "12.1X44-D54", "12.1X44-D55") == "ananan"
     # "0" means all versions before: the older branches are affected as a whole.
     item = line("junos", "Junos OS", [{"version": "0", "lessThan": "21.2R3-S9", "status": "affected"}, {"version": "21.4", "lessThan": "21.4R3-S8", "status": "affected"}], "juniper")
-    assert said(item, "junos", "20.4R3-S9.4", "21.2R3-S8.5", "21.2R3-S9.21", "21.3R3", "21.4R3-S7.6", "21.4R3-S8.9", "22.2R1") == "aannann"
+    assert said(item, "junos", "20.4R3-S9.4", "21.2R3-S8.5", "21.2R3-S9.21", "21.3R3", "21.4R3-S7.6", "21.4R3-S8.9", "22.2R1") == "aanuann", "nobody speaks about 21.3, and that is no answer"
     item = line("junos-evo", "Junos OS Evolved", [{"version": "23.4", "lessThan": "23.4R2-S5-EVO", "status": "affected"}], "juniper")
     assert said(item, "junos-evo", "23.4R2-S4.11-EVO", "23.4R2-S5.8-EVO") == "an"
 
@@ -441,7 +441,7 @@ def test_the_forms_of_big_ip() -> None:
     assert said(item, "bigip", "15.0.1.3", "15.0.1.4", "14.1.3.1", "14.1.4", "13.0.1", "13.1.1.4", "13.1.1.5") == "auauaau"
     # CVE-2026-94127: only an engineering hotfix repairs it, and the version does not show it.
     item = line("bigip", "BIG-IP", [{"version": "17.5.0", "lessThan": "Hotfix-BIGIP-17.5.1.9.0.160.12-ENG", "status": "affected"}], "f5")
-    assert said(item, "bigip", "17.5.1.8", "17.5.1.9", "17.5.1.10", "17.1.0") == "aaun"
+    assert said(item, "bigip", "17.5.1.8", "17.5.1.9", "17.5.1.10", "17.1.0") == "aauu"
     reader = devices.Reader()
     record = from_document(document("CVE-2099-0001", [{"product": "BIG-IP Edge Client", "versions": [{"version": "7.2.3", "status": "affected"}]}], cna="f5"))
     assert record
@@ -454,7 +454,7 @@ def test_eos_and_gaia() -> None:
     assert said(item, "eos", "4.30.0F", "4.30.1F", "4.30.9M", "4.30.9.1M", "4.30.10M", "4.23.9M", "4.23.10M", "4.31.0F") == "naannann"
     versions = [{"version": v, "status": "affected"} for v in ("R82 with Jumbo Hotfix Take 130 or below", "R81.10 (EOS)", "R80.30, R80.20, and R80.10")]
     item = line("gaia", "Quantum Security Gateway", versions, "checkpoint")
-    assert said(item, "gaia", "R82", "R82 Take 130", "R82 Take 131", "R82.10 Take 5", "R81.10 Take 200", "R80.20", "R81.20") == "aannaan"
+    assert said(item, "gaia", "R82", "R82 Take 130", "R82 Take 131", "R82.10 Take 5", "R81.10 Take 200", "R80.20", "R81.20") == "aannaau"
     item = line("gaia", "Quantum Security Management", [{"version": "All releases from R81.10 and below", "status": "affected"}], "checkpoint")
     assert said(item, "gaia", "R81.10 Take 9", "R77.30", "R81.20") == "aan"
 
@@ -487,7 +487,7 @@ def test_the_forms_of_palo_altos_own_site() -> None:
     good = [{"at": at, "status": "unaffected"} for at in ("11.2.12", "11.2.10-h7", "11.2.7-h14", "11.2.4-h17")]
     item = line("panos", "PAN-OS", [{"version": "11.2.0", "status": "affected", "changes": good}, {"version": "10.2.0", "status": "affected"}], "palo_alto")
     assert said(item, "panos", "11.2.4-h16", "11.2.4-h17", "11.2.5", "11.2.8", "11.2.10-h7", "11.2.11", "11.2.12", "11.2.13") == "anaanann"
-    assert said(item, "panos", "10.2.0", "10.2.8", "10.2.18-h9", "10.1.4") == "aaan", "no end: no repair for this branch is out"
+    assert said(item, "panos", "10.2.0", "10.2.8", "10.2.18-h9", "10.1.4") == "aaau", "no end: no repair for this branch is out"
     # "Up to and including 9.0.2" and "good from 9.0.2 on" in one entry (CVE-2019-1575).
     for last, at, versions, want in (("9.0.2", "9.0.2", ("9.0.1", "9.0.2", "9.0.3"), "aau"), ("8.1.8-h4", "8.1.8", ("8.1.7", "8.1.8", "8.1.8-h4", "8.1.8-h5"), "aaau"), ("10.1.13", "10.1.9-h3", ("10.1.9-h2", "10.1.9-h3", "10.1.10", "10.1.13", "10.1.14"), "anaan")):
         item = line("panos", "PAN-OS", [{"version": last.rpartition(".")[0], "lessThanOrEqual": last, "status": "affected", "changes": [{"at": at, "status": "unaffected"}]}], "palo_alto")
@@ -496,7 +496,7 @@ def test_the_forms_of_palo_altos_own_site() -> None:
 
 def test_the_last_affected_build_of_netscaler() -> None:
     item = line("netscaler", "ADC", [{"version": "14.1", "lessThanOrEqual": "73.32", "status": "affected"}, {"version": "0", "lessThan": "13.1.37.283 FIPS", "status": "affected"}], "netscaler")
-    assert said(item, "netscaler", "14.1-73.32", "14.1-73.33", "13.1-37.282 FIPS", "13.1-37.283 FIPS", "13.1-37.1") == "anann"
+    assert said(item, "netscaler", "14.1-73.32", "14.1-73.33", "13.1-37.282 FIPS", "13.1-37.283 FIPS", "13.1-37.1") == "ananu"
 
 
 def test_every_product_name_with_a_known_word_is_noticed() -> None:
@@ -611,3 +611,82 @@ def test_what_a_person_says_about_a_bound_needs_a_name_a_day_and_a_reason(tmp_pa
         path.write_text(json.dumps([{**entry, **change}]))
         with pytest.raises(PipelineError):
             write.read_reviewed(path)
+
+
+# --- silence about a branch ------------------------------------------------------------------
+
+
+def test_a_branch_that_the_maker_cares_for_no_more_is_unknown() -> None:
+    """CVE-2025-5777 (attacked). Citrix names 14.1 and 13.1 and calls the rest good. 13.0 and 12.1 had ended and were open, and the FIPS builds of 13.1 needed 37.235."""
+    item = line("netscaler", "ADC", [{"version": "14.1", "lessThan": "43.56", "status": "affected"}, {"version": "13.1", "lessThan": "58.32", "status": "affected"}], "citrix")
+    assert said(item, "netscaler", "14.1-43.55", "14.1-43.56", "13.1-58.32", "13.0-92.31", "12.1-65.35", "13.1-37.200 FIPS", "14.2-1.1") == "annuuun"
+
+
+def test_a_branch_between_two_affected_ones_is_unknown() -> None:
+    """CVE-2025-0108 (attacked). PAN-OS 11.0 had ended. The page: "These versions are presumed to be affected."."""
+    versions = [{"version": f"{b}.0", "lessThan": end, "status": "affected", "changes": [{"at": end, "status": "unaffected"}]} for b, end in (("10.1", "10.1.14-h9"), ("10.2", "10.2.13-h3"), ("11.1", "11.1.6-h1"), ("11.2", "11.2.4-h4"))]
+    item = line("panos", "PAN-OS", versions, "palo_alto")
+    assert said(item, "panos", "10.1.14-h8", "10.1.14-h9", "11.0.4", "10.0.12", "9.1.19", "11.2.5", "12.1.2") == "anuuunn"
+
+
+def test_a_branch_that_is_called_good_by_name_is_good() -> None:
+    # CVE-2024-5916: beside PAN-OS 11.1, 10.1 and 9.1 the page says "None" and "All".
+    versions = [{"version": "9.1", "status": "unaffected"}, {"version": "10.1.0", "status": "unaffected"}, {"version": "9.0", "lessThan": "All", "status": "unaffected"},
+                {"version": "10.2", "lessThan": "10.2.8", "status": "affected"}, {"version": "8.1.0", "lessThan": "8.1.9", "status": "unaffected"}]
+    item = line("panos", "PAN-OS", versions, "palo_alto")
+    assert said(item, "panos", "9.1.2", "10.1.14-h1", "9.0.17", "10.0.5", "10.2.7", "8.1.8", "8.1.9") == "nnnuanu"
+    # CVE-2023-28967: "unspecified up to 21.1R1" is every older branch.
+    item = line("junos", "Junos OS", [{"version": "unspecified", "lessThan": "21.1R1", "status": "unaffected"}, {"version": "21.4", "lessThan": "21.4R3", "status": "affected"}], "juniper")
+    assert said(item, "junos", "18.4R3", "20.4R3-S9", "21.1R2", "21.2R1", "21.4R2", "21.4R3") == "nnuuan"
+    # CVE-2022-29473: "12.1.x" and "16.1.0 up to 16.1.x*".
+    versions = [{"version": "12.1.x", "status": "unaffected"}, {"version": "16.1.0", "lessThan": "16.1.x*", "status": "unaffected"}, {"version": "15.1.x", "lessThan": "15.1.5.1", "status": "affected"}]
+    assert said(line("bigip", "BIG-IP", versions, "f5", None), "bigip", "12.1.6", "16.1.2", "15.1.5", "15.1.5.1", "14.1.4") == "nnanu"
+
+
+def test_eos_has_branches_in_one_line() -> None:
+    item = line("eos", "EOS", [{"version": "4.30.0", "lessThanOrEqual": "4.30.9M", "status": "affected"}, {"version": "4.32.0", "lessThanOrEqual": "4.32.2F", "status": "affected"}], "arista")
+    assert said(item, "eos", "4.30.9M", "4.30.10M", "4.31.2F", "4.29.9M", "4.32.3M", "4.33.0F") == "anuunn"
+
+
+def test_between_the_last_affected_and_the_first_repaired_version() -> None:
+    record = devices.Reader()
+    record.said["fortios"]["2099-0001"] = devices.Said(ranges={("7.2.0", "7.2.4"), ("7.4.2", "7.4.4")}, repaired={("7.2.5", ""), ("7.4.4", ""), ("7.0.9", "")})
+    item = record.line(devices.BY_ID["fortios"])
+    assert said(item, "fortios", "7.2.3", "7.2.4", "7.2.5", "7.4.1", "7.4.3", "7.4.4", "7.0.8", "7.0.9") == "aunnanun"
+
+
+def test_the_sentence_of_a_record_counts_where_the_fields_are_silent() -> None:
+    """CVE-2024-32123: the fields begin at 6.2, and the sentence names 6.0 and 5.6 too."""
+    words = ("Multiple improper neutralization in Fortinet FortiManager, FortiAnalyzer versions 7.4.0 through 7.4.2 7.2.0 through 7.2.5 and 6.2.0 through 6.2.12 and 6.0.0 through 6.0.12 and 5.6 all versions,"
+             " FortiAnalyzer-BigData 7.0.1 allows a user to execute commands")
+    entry = {"product": "FortiAnalyzer", "defaultStatus": "unaffected", "versions": [
+        {"version": "7.4.0", "lessThanOrEqual": "7.4.2", "status": "affected"}, {"version": "7.2.0", "lessThanOrEqual": "7.2.5", "status": "affected"}, {"version": "6.2.1", "lessThanOrEqual": "6.2.12", "status": "affected"}]}
+    reader = devices.Reader()
+    reader.take(from_document({"cveMetadata": {"cveId": "CVE-2099-0001", "state": "PUBLISHED", "assignerShortName": "fortinet", "datePublished": "2024-03-12T00:00:00Z"},
+                               "containers": {"cna": {"affected": [entry], "descriptions": [{"lang": "en", "value": words}]}}}))
+    item = reader.line(devices.BY_ID["fortianalyzer"])
+    assert said(item, "fortios", "7.4.2", "6.2.0", "6.0.12", "6.0.14", "5.6.11", "7.0.1", "7.6.0") == "aaauaun"
+    assert not reader.said["fortios"], "a sentence says nothing about a system that the fields do not name"
+
+
+def test_a_repair_of_the_maker_ends_what_an_older_sentence_says() -> None:
+    said_ = devices.Said(ranges={("7.2.0", "7.2.9")}, repaired={("7.2.9", "")}, words={("7.2.0", ""), ("7.0.0", ""), ("6.4.2", "6.4.9")})
+    reader = devices.Reader()
+    reader.said["fortios"]["2099-0001"] = said_
+    item = reader.line(devices.BY_ID["fortios"])
+    assert said(item, "fortios", "7.2.8", "7.2.9", "7.2.12", "7.0.17", "6.4.8", "6.4.9") == "annaau"
+
+
+def test_a_sentence_that_says_what_is_not_affected_is_left_alone() -> None:
+    # CVE-2012-6598: "This issue affects PAN-OS 4.0.7 and earlier; PAN-OS 3.0.x is not affected."
+    entry = {"product": "FortiOS", "defaultStatus": "unaffected", "versions": [{"version": "7.4.0", "lessThanOrEqual": "7.4.2", "status": "affected"}]}
+    reader = devices.Reader()
+    reader.take(from_document({"cveMetadata": {"cveId": "CVE-2099-0001", "state": "PUBLISHED", "assignerShortName": "fortinet"},
+                               "containers": {"cna": {"affected": [entry], "descriptions": [{"lang": "en", "value": "A flaw in FortiOS 7.4.0 through 7.4.2. FortiOS 7.2 all versions are not affected"}]}}}))
+    assert said(reader.line(devices.BY_ID["fortios"]), "fortios", "7.4.1", "7.2.5") == "au"
+
+
+def test_a_branch_whose_first_version_is_the_good_one() -> None:
+    """CVE-2026-18851: 12.10.0.0 and 12.9.0.2 are good, everything else is affected. "12.10.0" is the same version as 12.10.0.0."""
+    item = line("ivanti-epmm", "Endpoint Manager Mobile", [{"version": "12.10.0.0", "status": "unaffected"}, {"version": "12.9.0.2", "status": "unaffected"}], "ivanti", "affected")
+    assert said(item, "ivanti", "12.10.0", "12.10.0.0", "12.10.1.0", "12.9.0.1", "12.9.0.2", "12.8.0.9") == "nnnanu"

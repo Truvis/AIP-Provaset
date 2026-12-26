@@ -15,6 +15,7 @@ from ..bundles.model import FeedError, Notes, short_id
 # https://codeload.github.com/CVEProject/cvelistV5/tar.gz/refs/heads/main, one download (docs/PLATFORMS.md 4.2, rule 7).
 ARCHIVE_URL = "https://codeload.github.com/CVEProject/cvelistV5/tar.gz/refs/heads/main"
 MAX_UNPACKED_BYTES = 8 * 1024 * 1024 * 1024
+MAX_WORDS = 20_000
 _MEMBER = re.compile(r"(?:^|/)cves/[0-9]{4}/[0-9]+xxx/CVE-[0-9]{4}-[0-9]{4,}\.json")
 
 
@@ -24,6 +25,7 @@ class Record:
     cna: str  # short name of the organisation that wrote the record, lower case
     published: str  # "2026-12", "" when the record does not say
     affected: list[dict[str, Any]] = field(default_factory=list)
+    words: str = ""  # the English sentence that describes the flaw
 
 
 def from_document(document: Any) -> Record | None:
@@ -44,7 +46,9 @@ def from_document(document: Any) -> Record | None:
     affected = document["containers"]["cna"].get("affected") or []
     if not isinstance(affected, list) or not all(isinstance(entry, dict) for entry in affected):
         raise ValueError("affected is no list of products")
-    return Record(identifier, str(meta.get("assignerShortName") or "").lower(), month, affected)
+    said = document["containers"]["cna"].get("descriptions")
+    words = next((d["value"] for d in said if isinstance(d, dict) and str(d.get("lang")).lower().startswith("en") and isinstance(d.get("value"), str)), "") if isinstance(said, list) else ""
+    return Record(identifier, str(meta.get("assignerShortName") or "").lower(), month, affected, words[:MAX_WORDS])
 
 
 @dataclass

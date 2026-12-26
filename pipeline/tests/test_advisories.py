@@ -310,7 +310,7 @@ def test_the_maker_says_what_an_old_record_of_palo_alto_leaves_out() -> None:
     for system, cve, said in paloalto.read(listed(versions, "PAN-OS", "panw")):
         assert reader.merge(system, cve, said, paloalto.FEED) == "filled"
     line = reader.line(devices.BY_ID["panos"])
-    assert answers(line, "panos", "7.1.18", "7.1.19", "8.1.2", "8.1.3", "8.0.1") == [AFFECTED, GOOD, AFFECTED, GOOD, GOOD]
+    assert answers(line, "panos", "7.1.18", "7.1.19", "8.1.2", "8.1.3", "8.0.1") == [AFFECTED, GOOD, AFFECTED, GOOD, UNKNOWN], "the notice says nothing about 8.0"
     assert paloalto.address("https://security.paloaltonetworks.com/.well-known/csaf/2026/cve-2026-0257.json") == "https://security.paloaltonetworks.com/json/CVE-2026-0257"
     assert paloalto.address("https://security.paloaltonetworks.com/.well-known/csaf/2026/pan-sa-2026-0005.json") is None
 

@@ -13,6 +13,15 @@ judge() below says in which order they count:
   means. The schema of the records: "If not specified, defaultStatus defaults to
   'unknown'".
 
+A record that calls every unnamed version good does not mean the branches that its
+maker cares for no more. Broadcom about CVE-2025-22226, whose record names only ESXi
+7.0 and 8.0: "Does this impact VMware vSphere 6.5 or 6.7? Yes. [...] Products that
+are past their End of General Support dates are not evaluated as part of security
+advisories, and are not listed". Palo Alto Networks about CVE-2025-0108: "PAN-OS
+11.0, PAN-OS 10.0 [...] are no longer evaluated for vulnerabilities [...] These
+versions are presumed to be affected." So silence about a branch is only good for a
+branch that is newer than every affected one. For the others it is unknown.
+
 The CVE List comes first. What the notices of a maker add is put in by merge(),
 see advisories/network.py.
 """
@@ -28,7 +37,7 @@ from typing import Any, Callable
 from ..bundles.model import Notes
 from . import sentences, vmware
 from .record import Record, text
-from .schemes import PRINTABLE, SCHEMES, compare, first_of_line, parse
+from .schemes import PRINTABLE, SCHEMES, branch, compare, first_of_line, parse
 
 
 def _plain(version: str) -> str:
@@ -149,6 +158,7 @@ class Said:
     open: bool = False  # an unnamed version is unknown
     repaired: set[tuple[str, str]] = field(default_factory=set)  # (from, below) inside of one line, "" for its end
     unsure: set[str] = field(default_factory=set)  # from this version on to the end of its line nobody says anything
+    words: set[tuple[str, str]] = field(default_factory=set)  # what the sentence of the record calls affected, beside its fields
     by: set[str] = field(default_factory=set)  # the feeds that said so
 
     @property
@@ -210,7 +220,10 @@ class Reader:
             name = " ".join(text(entry.get("product")).lower().split())
             system = _BY_NAME.get((record.cna, name)) or next((BY_ID[i] for i, form in _PARTS.items() if record.cna in BY_ID[i].cnas and form.fullmatch(name)), None)
             if system is not None:
-                self._entry(system, self.said[system.id].setdefault(record.id, Said()), entry)
+                said = self.said[system.id].setdefault(record.id, Said())
+                self._entry(system, said, entry)
+                if system.end_is_open and (said.ranges or said.listed):
+                    self._words(system, said, record.words)
                 continue
             for other in SYSTEMS:
                 if record.cna in other.cnas and _WORDS[other.id].search(name):
@@ -255,6 +268,18 @@ class Reader:
             return False  # several products, and the text does not say which one it means
         return self.spoken(system, said, parts)
 
+    def _words(self, system: System, said: Said, words: str) -> None:
+        """What the sentence of a record says beside its fields. Fortinet names old branches only there: "6.0.0 through 6.0.12
+        and 5.6.0 through 5.6.11" (CVE-2024-32123, whose fields begin at 6.2). Only "affected" is taken from it, and nothing
+        from a text that also says what is not."""
+        if re.search(r"\b(?:not|un)[ -]?(?:affected|impacted|vulnerable)\b", words, re.IGNORECASE):
+            return
+        for part in sentences.segments(words, system.spoken, PRODUCTS[system.cnas[0]]) if PRODUCTS[system.cnas[0]].search(words) else []:
+            item = sentences.affected(part)
+            found = {(f"{one}.0", "") for one in item.branches} | {(f"{end.split('-')[0].rpartition('.')[0]}.0", end) for end in item.before}
+            found |= {(first, self.behind(system, last)) for first, last in item.ranges} | {(one, self.behind(system, one)) for one in item.listed}
+            said.words |= {(a, b) for a, b in found if not b or compare(system.scheme, a, b) == -1}
+
     def spoken(self, system: System, said: Said, parts: list[str]) -> bool:
         """Put the sentences about one system into said. False when they name no version of it."""
         any_ = False
@@ -263,8 +288,8 @@ class Reader:
             any_ |= not item.empty
             said.open |= item.unsure or item.empty
             said.listed |= {v for v in item.listed if parse(system.scheme, v)}
-            for branch in item.branches:
-                said.ranges.add((f"{branch}.0", ""))
+            for whole in item.branches:
+                said.ranges.add((f"{whole}.0", ""))
             for end in item.before:
                 first = f"{end.split('-')[0].rpartition('.')[0]}.0"
                 if compare(system.scheme, first, end) == -1:
@@ -373,9 +398,8 @@ class Reader:
             if not isinstance(version, dict):
                 version = {}
             if version.get("status") == "unaffected":
-                if default != "unaffected" and (good := _good_line(system.scheme, version)):
-                    said.repaired.add((good, ""))
-                continue  # what is not named as affected is covered by the default
+                said.repaired |= _good_lines(system.scheme, version)
+                continue
             self.versions[system.id] += 1
             try:
                 self._version(system, said, version)
@@ -399,8 +423,8 @@ class Reader:
             return True
         for version in sorted(good, key=lambda v: parse(system.scheme, v) or ()):
             first = first_of_line(system.scheme, version)
-            if not any(compare(system.scheme, first, a) == 0 for a, _ in said.ranges):
-                said.ranges.add((first, version))
+            if compare(system.scheme, first, version) == -1 and not any(compare(system.scheme, first, a) == 0 for a, _ in said.ranges):
+                said.ranges.add((first, version))  # with 12.10.0.0 as the first good one, the branch 12.10 never had the flaw
         said.repaired |= good_after(system.scheme, set(good))
         said.doubts.add(FIXED_ONLY)
         return True
@@ -605,6 +629,7 @@ class Reader:
     def _settle(self, system: System, cve: str, said: Said) -> tuple[set[tuple[str, str]], set[tuple[str, str]]]:
         """(ranges, repaired) of one CVE in their last form. A repair that another statement contradicts is dropped and noted."""
         ranges = _chain(said.ranges) if system.scheme == "vsphere" else _hotfixes(system.scheme, said.ranges) if SCHEMES[system.scheme].patch else set(said.ranges)
+        ranges |= _beside(system.scheme, said.words, ranges, said)
         repaired = set()
         for start, below in said.repaired:
             if not below:
@@ -640,9 +665,8 @@ class Reader:
             else:
                 for start in self._loose(system, spans, said, good):
                     unsure.setdefault(start, []).append(cve)
-            if said.doubts or said.open or said.unsure:
-                for limits in good:
-                    repaired.setdefault(limits, []).append(cve)
+            for limits in good:
+                repaired.setdefault(limits, []).append(cve)
         out: dict[str, Any] = {"package": system.id}
         if undetermined:
             out["undetermined"] = undetermined
@@ -662,7 +686,9 @@ class Reader:
     def _loose(system: System, spans: set[tuple[str, str]], said: Said, good: set[tuple[str, str]]) -> list[str]:
         """The open ends that nothing settles: the highest one of each line, unless a repair begins there or the whole line is affected."""
         highest: dict[object, str] = {}
-        for start in said.unsure:
+        fields = {branch(system.scheme, v) for v in (*(a for a, _ in said.ranges), *said.listed)}
+        only_told = {end for _, end in said.words if end and branch(system.scheme, end) not in fields}  # "through 6.0.12", and the fields do not speak about 6.0
+        for start in said.unsure | (only_told if system.end_is_open else set()):
             key = parse(system.scheme, start)
             if key is not None and (key[0] not in highest or compare(system.scheme, highest[key[0]], start) == -1):
                 highest[key[0]] = start
@@ -696,14 +722,46 @@ _OLDER = {
 }
 
 
-def _good_line(scheme: str, version: dict[str, Any]) -> str:
-    """From where on a line is good, when a record says so by name: "10.1 All", "10.1.*", "8.1.1 up to 8.1*" and "17.0.0 up to *". Else ""."""
+def _good_lines(scheme: str, version: dict[str, Any]) -> set[tuple[str, str]]:
+    """What a record calls good by name, as (from, below) with "" for the end of the line.
+
+    A whole branch is "10.1 All", "10.1.*", "12.1.x", "8.1.1 up to 8.1*" or "17.0.0 up to *", and "11.2.0" alone in PAN-OS,
+    where the page of the maker says "None" beside "All". Juniper writes "0 up to 21.1R1" for all older branches.
+    """
     start, below = text(version.get("version")), text(version.get("lessThan"))
-    if match := re.fullmatch(r"([0-9]{1,2}\.[0-9]{1,2})(?: All|\.\*)", start):
-        start = _BRANCHES[scheme].format(*match.group(1).split(".")) if scheme in _BRANCHES and not below else ""
-    elif below != "*" and not (below.endswith("*") and re.match(re.escape(below.rstrip(".*")) + r"(?![0-9])", start)):
-        return ""
-    return start if start and parse(scheme, start) is not None else ""
+    if version.get("lessThanOrEqual") or not SCHEMES[scheme].ordered:
+        return set()
+    if below == "All" and scheme == "panos":
+        below = ""
+    if (match := re.fullmatch(r"([0-9]{1,2}\.[0-9]{1,2})( All|\.\*|\.x)?", start)) and scheme in _BRANCHES and (match.group(2) or scheme in ("panos", "junos", "junos-evo")):
+        start = _BRANCHES[scheme].format(*match.group(1).split("."))
+    elif not below and not (scheme == "panos" and re.fullmatch(r"[0-9]+\.[0-9]+\.0", start)):
+        return set()
+    if below == "*" or (below.endswith("*") and re.match(re.escape(below.rstrip(".*x")) + r"(?![0-9])", start)):
+        below = ""
+    if start in ("0", "", "unspecified") and scheme in ("junos", "junos-evo"):
+        end = parse(scheme, below)
+        if end is None:
+            return set()
+        start = first_of_line(scheme, below)
+        older = {(one, "") for one in _JUNOS if (parse(scheme, one) or ((),))[0] < end[0]}
+        return older | ({(start, below)} if compare(scheme, start, below) == -1 else set())
+    if parse(scheme, start) is None or (below and compare(scheme, start, below) != -1):
+        return set()
+    return {(start, below)}
+
+
+def _beside(scheme: str, words: set[tuple[str, str]], ranges: set[tuple[str, str]], said: Said) -> set[tuple[str, str]]:
+    """The part of a sentence that the fields leave out. It ends where the maker names a repair, and "6.4 all versions" also
+    where the fields begin to speak about 6.4: a sentence is not always written again when a repair comes out."""
+    out = set()
+    for start, end in words:
+        good = [a for a, _ in said.repaired if compare(scheme, start, a) in (-1, 0)]
+        known = [] if end else [a for a in (*(a for a, _ in ranges), *said.listed) if compare(scheme, start, a) in (-1, 0)]
+        stop = min(filter(None, (end, *good, *known)), key=lambda v: parse(scheme, v) or (), default="")
+        if not stop or compare(scheme, start, stop) == -1:
+            out.add((start, stop))
+    return out
 
 
 def _inside(scheme: str, version: str, start: str, below: str) -> bool:
@@ -744,27 +802,66 @@ AFFECTED, GOOD, UNKNOWN = "affected", "not affected", "unknown"
 
 
 def judge(line: dict[str, Any], scheme: str, version: str) -> dict[str, str]:
-    """CVE -> answer for one version, by the line of a file. The order is the rule: a statement "affected" wins over "good",
-    and "good" over "a version that nobody names is unknown". A version that the scheme cannot read is unknown everywhere."""
+    """CVE -> answer for one version, by the line of a file. The order is the rule:
+
+    1. A range or a listed version that holds it: affected.
+    2. "repaired" that holds it: good.
+    3. "unknown", "else_unknown" and "undetermined": unknown.
+    4. A flaw that says nothing about the branch of the version: good when the branch is newer than every affected one, else unknown.
+    5. A version between the last affected one of its branch and the first repaired one, in front of the first repaired one
+       when nothing else is said about the branch, or behind the end of what is called good when nothing before it is
+       affected: unknown. Any other: good.
+
+    A version that the scheme cannot read is unknown everywhere.
+    """
+    parts = {name: line.get(name, []) for name in ("ranges", "repaired", "unknown")}
+    listed, silent, undetermined = line.get("listed", {}), line.get("else_unknown", []), line.get("undetermined", [])
+    named = {cve for items in parts.values() for item in items for cve in item["ids"]} | {cve for ids in listed.values() for cve in ids} | {*silent}
+    here = branch(scheme, version)
+    if here is None:
+        return dict.fromkeys(named | {*undetermined}, UNKNOWN)
+    affected: set[str] = set()
+    good: set[str] = set()
+    newest: dict[str, tuple[object, ...]] = {}  # the newest affected branch of a flaw
+    # What is said about this branch: anything, affected before the version, affected after it, good after it, good up to a version before it.
+    spoken, behind, ahead, later, ended = set(), set(), set(), set(), set()
+    points = [(item["introduced"], item.get("fixed", ""), item["ids"]) for item in parts["ranges"]] + [(one, None, ids) for one, ids in listed.items()]
+    for start, end, ids in points:
+        there = branch(scheme, start)
+        for cve in ids:
+            newest[cve] = max(newest.get(cve, there), there)  # type: ignore[type-var]
+        order = compare(scheme, start, version)
+        if _inside(scheme, version, start, end) if end is not None else order == 0:
+            affected.update(ids)
+        if there == here:
+            spoken.update(ids)
+            (ahead if order == 1 else behind).update(ids)
+    for item in parts["repaired"]:
+        if _inside(scheme, version, item["from"], item.get("below", "")):
+            good.update(item["ids"])
+        if branch(scheme, item["from"]) == here:
+            spoken.update(item["ids"])
+            if compare(scheme, item["from"], version) == 1:
+                later.update(item["ids"])
+            elif item.get("below") and compare(scheme, item["below"], version) in (-1, 0):
+                ended.update(item["ids"])
+    unknown = {*silent}
+    for item in parts["unknown"]:
+        if branch(scheme, item["from"]) == here:
+            spoken.update(item["ids"])
+        if _inside(scheme, version, item["from"], ""):
+            unknown.update(item["ids"])
     out: dict[str, str] = {}
-    named = {cve for part in ("ranges", "repaired", "unknown") for item in line.get(part, []) for cve in item["ids"]}
-    named |= {cve for ids in line.get("listed", {}).values() for cve in ids} | set(line.get("else_unknown", []))
-    readable = parse(scheme, version) is not None
     for cve in named:
-        out[cve] = GOOD if readable else UNKNOWN
-    if readable:
-        out.update(dict.fromkeys(line.get("else_unknown", []), UNKNOWN))
-        for item in line.get("unknown", []):
-            if _inside(scheme, version, item["from"], ""):
-                out.update(dict.fromkeys(item["ids"], UNKNOWN))
-        for item in line.get("repaired", []):
-            if _inside(scheme, version, item["from"], item.get("below", "")):
-                out.update(dict.fromkeys(item["ids"], GOOD))
-        for item in line.get("ranges", []):
-            if _inside(scheme, version, item["introduced"], item.get("fixed", "")):
-                out.update(dict.fromkeys(item["ids"], AFFECTED))
-        for listed, ids in line.get("listed", {}).items():
-            if compare(scheme, listed, version) == 0:
-                out.update(dict.fromkeys(ids, AFFECTED))
-    out.update(dict.fromkeys(line.get("undetermined", []), UNKNOWN))
+        if cve in affected:
+            out[cve] = AFFECTED
+        elif cve in good:
+            out[cve] = GOOD
+        elif cve in unknown or (cve in ended and cve not in behind) or (cve in later and (cve in behind or cve not in ahead)):
+            out[cve] = UNKNOWN
+        elif cve in spoken:
+            out[cve] = GOOD
+        else:
+            out[cve] = GOOD if SCHEMES[scheme].ordered and cve in newest and here > newest[cve] else UNKNOWN  # type: ignore[operator]
+    out.update(dict.fromkeys(undetermined, UNKNOWN))
     return out

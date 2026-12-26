@@ -218,6 +218,7 @@ class Scheme:
     first: Callable[[str], str] | None = None  # the first version of the line of a version
     after: Callable[[str], str] | None = None  # the version right behind one that is the last affected
     patch: str = ""  # the sign of a repair for one release only: 10.2.5 does not hold what 10.2.4-h16 repaired
+    train: int = 0  # so many numbers of the order name a branch too, where the versions of all branches are one line
 
 
 SCHEMES = {
@@ -231,7 +232,7 @@ SCHEMES = {
         Scheme("junos", _junos, first=_line(r"\1", r"([0-9.]+(?:X[0-9]+)?).*"), patch="-S"),
         Scheme("junos-evo", _junos_evo, first=_line(r"\1", r"([0-9.]+(?:X[0-9]+)?).*"), patch="-S"),
         Scheme("bigip", _bigip, first=_line(r"\1.\2.0"), after=lambda v: _count(_LAST)(".".join((v.split(".") + ["0", "0"])[:5]))),
-        Scheme("eos", _eos, first=lambda v: "0.0.0", after=lambda v: ".".join([*(re.sub("[FM]$", "", v).split(".") + ["0"])[:3], str(int((v.rstrip("FM").split(".") + ["0"])[3]) + 1)])),
+        Scheme("eos", _eos, train=2, first=lambda v: "0.0.0", after=lambda v: ".".join([*(re.sub("[FM]$", "", v).split(".") + ["0"])[:3], str(int((v.rstrip("FM").split(".") + ["0"])[3]) + 1)])),
         Scheme("gaia", _gaia, first=_line(r"\1", r"(R[0-9.]+).*"), after=lambda v: _count(_LAST)(v if "Take" in v else v + " Take 0")),
         Scheme("sonicos", _sonicos, first=lambda v: re.sub(r"[0-9]+", "0", v[3:]).join([v[:3], ""]), after=_count(_LAST)),
         Scheme("sma100", _sma100, first=_line(r"\1.0-0sv", r"([0-9]+\.[0-9]+\.[0-9]+)\..*"), after=_count(_LAST)),
@@ -248,6 +249,12 @@ SCHEMES = {
         Scheme("cisco", _exact, ordered=False),
     )
 }
+
+
+def branch(scheme: str, version: str) -> tuple[object, ...] | None:
+    """The branch that a maker cares for as one: 13.1 for NetScaler, 4.32 for EOS. A higher one is newer. None for text that is no version."""
+    key = parse(scheme, version)
+    return None if key is None else (*key[0], *key[1][: SCHEMES[scheme].train])
 
 
 def first_of_line(scheme: str, version: str) -> str:
