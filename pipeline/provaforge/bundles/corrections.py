@@ -62,7 +62,7 @@ def apply(rows: ReleaseRows, notes: Notes, *, vex: Lookup | None, before: Releas
             if status != SUBSCRIPTION:
                 continue
             what = f"{package} CVE-{cve} Ubuntu {rows.release}"
-            if (package, cve) in known:
+            if known.pop((package, cve), None):
                 cves[cve] = (NOT_AFFECTED, "")
                 notes.add("the record names a fix for subscribers only, and Ubuntu's tracker calls the build for everybody not affected (data/ubuntu_corrections.json)", what)
                 continue
@@ -81,3 +81,5 @@ def apply(rows: ReleaseRows, notes: Notes, *, vex: Lookup | None, before: Releas
             cves[cve] = (FIXED, version)
             rows.subscribers.setdefault(package, {})[cve] = bound
             notes.add("everybody has a newer version than the fix for subscribers, and Ubuntu's VEX document says that it does not have the flaw", f"{what} {version}")
+    for package, cve in sorted(known):
+        notes.add("the record says something else now, so the entry in data/ubuntu_corrections.json can go", f"{package} CVE-{cve} Ubuntu {rows.release}")

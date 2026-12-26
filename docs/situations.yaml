@@ -1149,11 +1149,11 @@ situations:
     does: less
     how: "\"Not known\" in the place of \"affected by the running kernel\""
     says: "This kernel is patched while running. The number does not show it"
-    today: "no"
-    note: "shown as old kernel"
+    today: "part"
+    note: "said by the scan, and by a package of Red Hat. The findings stay those of the version"
     stage: "7"
     fault: live-patch
-    test: {at: V, open: "7"}
+    test: {at: V, name: [internal/rows.TestLivePatchesOfRedHat], open: "7"}
     from: "care S11"
   - id: sys-12
     name: "Clock of the machine is wrong"

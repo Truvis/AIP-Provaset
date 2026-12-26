@@ -354,7 +354,7 @@ func TestChainOfAFixForSubscribers(t *testing.T) {
 // The page says why a version cannot be judged, in the words of the scanner.
 func TestWhyAVersionIsUnknown(t *testing.T) {
 	f := core.FindingDetail{Finding: core.Finding{Verdict: model.VerdictVersionUnknown}, Result: &model.Finding{Verdict: model.VerdictVersionUnknown,
-		Notes: []string{"openssl 3.5.0-1 was built for Debian 13 and not for Debian 12, so nobody can say whether it has the fix"}}}
+		Notes: []string{"openssl 3.5.0-1 was built for Debian 13 and not for Debian 12, so this data does not say whether it has the fix"}}}
 	if c := newChain(chainInput{detail: f}); c[0].Says != f.Result.Notes[0]+"." {
 		t.Errorf("%+v", c[0])
 	}

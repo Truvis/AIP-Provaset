@@ -291,9 +291,9 @@ func answerOf(f core.Finding) string {
 		case f.Fix.Kind == core.FixUnread && f.InstalledVersion == "":
 			return "It is not known whether this is installed, because the list of packages, the release or a version could not be read."
 		case f.Fix.Kind == core.FixUnread:
-			return "The package is installed, and the release of the system or a version could not be read. So nobody can say whether this build has the fix."
+			return "The package is installed, and the release of the system or a version could not be read. So nothing can be said about this build."
 		}
-		return "The package is installed, and nobody can say whether this build has the fix."
+		return "The package is installed, and the data that this program has does not say whether this build has the fix."
 	case model.VerdictPotential:
 		return "The version in the banner is affected. A banner is not proof."
 	}

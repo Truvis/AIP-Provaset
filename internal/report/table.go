@@ -429,7 +429,7 @@ func (t *table) undetermined(findings []model.Finding) {
 	if n == 0 {
 		return
 	}
-	t.line("  undetermined: %s, and nobody can say whether this target has the flaw", plural(n, "CVE"))
+	t.line("  undetermined: %s, and the data does not say whether this target has the flaw", plural(n, "CVE"))
 	packages := make([]string, 0, len(ids))
 	for p := range ids {
 		packages = append(packages, p)

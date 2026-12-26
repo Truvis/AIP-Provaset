@@ -790,7 +790,7 @@ func (w World) foreignDeb(p Package, v string) (Origin, bool) {
 		return o, true
 	}
 	if strings.Contains(strings.ToLower(v), "fips") && !w.has(func(k string) bool { return strings.Contains(strings.ToLower(k), "fips") }) {
-		return no("belongs to the fips stream (%s), which has versions and fixes of its own", wordIn(v, "fips"))
+		return no("belongs to the fips stream (%s), which has versions and fixes of its own, and the records of "+Title(w.Distro, "")+" about them are not in this data", wordIn(v, "fips"))
 	}
 	if w.known() && !w.knownEpoch(p) {
 		return no("has the epoch %s, and no version that is known of %s has it", epoch(v), Title(w.Distro, ""))

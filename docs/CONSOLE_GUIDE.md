@@ -138,12 +138,19 @@ A finding is closed only when a scan has seen that the flaw is gone. A machine t
 
 **The last scan is old.** After 8 days without a good scan a machine counts as not checked, on every page and in every report. A schedule keeps that from happening.
 
-**Containers.** Provaset checks the machine and not what is inside of its containers. A container has software of its own, so its flaws are in no list here. Where containers run, the page of the machine and the page of the scan say how many, for example "12 containers run here (Docker), and their software was not checked". The overview counts these machines, and **Machines, Containers** lists them. Such a machine never gets the mark of one where nothing is open.
+**Containers.** Provaset checks the machine and not what is inside of its containers. A container has software of its own, so its flaws are in no list here. Where containers run, the page of the machine and the page of the scan say how many, for example "12 containers run here (Docker). This scan did not look into them". The overview counts these machines, and **Machines, Containers** lists them. Such a machine never gets the mark of one where nothing is open.
 
-- **A container that is stopped cannot be seen.** Provaset sees what runs at the moment of the scan. No word about containers means that none ran then, and not that the machine has none.
+- **A container that is stopped cannot be seen.** Provaset sees what runs at the moment of the scan. No word about containers on the page of a machine that was checked means that none ran then, and not that the machine has none.
+- When you add a container to the console as a machine of its own, it is checked there. The page of the machine that it runs on does not know that.
 - "It is not known whether containers run" means that the account may not see the processes of others. Look at the machine.
 - In Kubernetes the number is higher than you expect, because every pod has a small container for its network.
 - **Do not add the account to the group `docker`.** That is the same as giving it root, and Provaset does not use it.
+
+**"The fix is only in Ubuntu Pro."** Ubuntu gives some fixes to subscribers of Ubuntu Pro and not to everybody. For personal use on a few machines Ubuntu Pro costs nothing, and Ubuntu says how many on its own page. The installed version can have a higher number than the one with the fix and still not have it, because each of the two archives counts for itself. You can attach the machine to Ubuntu Pro and update it, move to a newer release, remove the program, or accept the risk.
+
+**What an upgrade left behind.** After an upgrade to a newer release the old kernel runs until the machine is started again, and programs that the new release does not have stay installed. The page of the machine names them under "could not be compared". Remove what you do not use. On Debian and Ubuntu `apt autoremove` does most of it.
+
+**Snaps.** Firefox and Chromium come to Ubuntu as snaps. Provaset says that they are there and does not read their version. They update themselves.
 
 **Version data.** Without it the console knows only the few flaws that were studied one by one. This command adds public lists for Debian, Ubuntu, Red Hat Enterprise Linux and Alpine, with tens of thousands of flaws. It takes 5 to 30 minutes and about 700 MB:
 

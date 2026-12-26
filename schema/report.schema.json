@@ -224,7 +224,7 @@
         "files": {"description": "Paths of the bundles that were used, see content.bundles. Empty when there is no row data for the release.", "type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 256}},
         "packages": {"description": "Installed source packages that were looked up.", "$ref": "#/$defs/count"},
         "cves_affected": {"$ref": "#/$defs/count"},
-        "cves_undetermined": {"description": "CVEs for which the feed names an installed package and gives no answer, or for which nobody can say whether a build that is not from the release has the fix. Listed as version_unknown.", "$ref": "#/$defs/count"},
+        "cves_undetermined": {"description": "CVEs for which the feed names an installed package and gives no answer, or for which the data does not say whether a build that is not from the release has the fix. Listed as version_unknown.", "$ref": "#/$defs/count"},
         "cves_not_affected": {"$ref": "#/$defs/count"},
         "cves_without_row": {"description": "CVEs that a row of another release names for an installed package and about which the feed of this release makes no statement. Counted and not listed.", "$ref": "#/$defs/count"},
         "not_checked": {

@@ -369,7 +369,7 @@ func (h *host) elsewhereSays(p part, i int, g *group, id ID, b binary, a origin.
 			h.r.open[id] = true
 			return
 		}
-		x := &hit{file: p.files[i], pkg: p.installed, line: p.lines[i], g: g, bin: b, evidence: evidence, note: why + ", so nobody can say whether it has the fix", doubt: true}
+		x := &hit{file: p.files[i], pkg: p.installed, line: p.lines[i], g: g, bin: b, evidence: evidence, note: why + ", so this data does not say whether it has the fix", doubt: true}
 		h.r.undecided[id] = append(h.r.undecided[id], x)
 	}
 }

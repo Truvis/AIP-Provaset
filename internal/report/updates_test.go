@@ -282,13 +282,13 @@ func TestUndeterminedSaysWhy(t *testing.T) {
 		return model.Finding{ID: id, Kind: model.FindingRows, Title: id, Verdict: model.VerdictVersionUnknown, Basis: model.BasisUndetermined,
 			Package: pkg, InstalledVersion: "1.0-1", Notes: []string{note, "a note about another package"}}
 	}
-	const elsewhere = "demo 1.0-1 was built for Debian 13 and not for Debian 12, so nobody can say whether it has the fix"
+	const elsewhere = "demo 1.0-1 was built for Debian 13 and not for Debian 12, so this data does not say whether it has the fix"
 	const feed = "the feed has no answer about other"
 	r := &model.Report{Targets: []model.TargetReport{{Target: "local", Findings: []model.Finding{
 		open("CVE-2099-0001", "demo", elsewhere), open("CVE-2099-0002", "demo", elsewhere), open("CVE-2099-0003", "other", feed),
 	}}}}
 	out := render(t, r)
-	want := "  undetermined: 3 CVEs, and nobody can say whether this target has the flaw\n" +
+	want := "  undetermined: 3 CVEs, and the data does not say whether this target has the flaw\n" +
 		"    demo 1.0-1: CVE-2099-0001, CVE-2099-0002\n      " + elsewhere + "\n" +
 		"    other 1.0-1: CVE-2099-0003\n      " + feed + "\n"
 	if !strings.Contains(out, want) {

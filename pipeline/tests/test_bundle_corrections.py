@@ -84,7 +84,9 @@ def test_what_the_tracker_says_counts_while_the_record_names_subscribers_only():
     rows, notes = ubuntu(), Notes()
     corrections.apply(rows, notes, vex=None, by_hand=by_hand)
     assert rows.packages[("containerd-app", "")] == {"2024-25621": (NOT_AFFECTED, ""), "2024-40635": (FIXED, "1.7.27-0ubuntu1~22.04.1"), "2099-0001": (UNFIXED, "")}
-    assert len(notes) == 1 and rows.subscribers == {}
+    assert len(notes) == 3 and rows.subscribers == {}
+    # The report names the entries that the records have overtaken.
+    assert next(e for reason, e in notes.examples.items() if "can go" in reason) == ["containerd-app CVE-2024-40635 Ubuntu 22.04", "containerd-app CVE-2099-0001 Ubuntu 22.04"]
 
 
 def test_every_entry_of_the_table_says_what_shows_it():
