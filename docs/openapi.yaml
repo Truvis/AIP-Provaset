@@ -5677,7 +5677,7 @@ paths:
       parameters:
         - name: group
           in: query
-          description: machine, scan, person or kind
+          description: machine, scan, person or kind. machine when it is left out
           schema:
             type: string
         - name: kind

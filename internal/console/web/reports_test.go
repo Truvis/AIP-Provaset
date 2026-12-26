@@ -139,7 +139,7 @@ func TestReportProgress(t *testing.T) {
 
 // reportForm is the form of a new report as a browser sends it, with changes.
 func reportForm(change url.Values) url.Values {
-	v := url.Values{"type": {"executive"}, "shown": {"executive"}, "order": {"answer,first_actions,trend,period_flow,targets_short,by_group,not_checked_short"}, "section": {"answer", "trend"}, "scope": {"all"}, "period": {"30"}, "title": {"A summary"}, "zone": {"Europe/Berlin"}, "size": {"a4"},
+	v := url.Values{"type": {"executive"}, "shown": {"executive"}, "order": {"answer,decide,first_actions,trend,period_flow,targets_short,by_group,not_checked_short"}, "section": {"answer", "trend"}, "scope": {"all"}, "period": {"30"}, "title": {"A summary"}, "zone": {"Europe/Berlin"}, "size": {"a4"},
 		"format": {"html", "pdf"}, "when": {"now"}, "every": {"week"}, "day": {"1"}, "mday": {"1"}, "time": {"07:30"}, "dest": {nobody}, "send": {"link"}, "accepted": {"1"}}
 	for k, x := range change {
 		v[k] = x
@@ -162,7 +162,7 @@ func TestReportForm(t *testing.T) {
 	// Without a script: the arrows, another type, the preview.
 	a = v.post("/reports", reportForm(url.Values{"down": {"answer"}}))
 	a.has(t, 200, "New report")
-	if !strings.Contains(a.Body, `name="order" value="first_actions,answer,trend,period_flow,targets_short,by_group,not_checked_short"`) || strings.Count(a.Body, `name="section" value="trend" checked`) != 1 || strings.Contains(a.Body, `name="section" value="by_group" checked`) {
+	if !strings.Contains(a.Body, `name="order" value="decide,answer,first_actions,trend,period_flow,targets_short,by_group,not_checked_short"`) || strings.Count(a.Body, `name="section" value="trend" checked`) != 1 || strings.Contains(a.Body, `name="section" value="by_group" checked`) {
 		t.Error("the section did not move, or the choice of the sections is lost")
 	}
 	a = v.post("/reports", reportForm(url.Values{"type": {"remediation"}, "do": {"preview"}, "title": {reportTitles[core.ReportExecutive]}, "scope": {"each"}}))
@@ -507,6 +507,10 @@ func TestReportBuilder(t *testing.T) {
 	v.builder(again, "save", url.Values{"title": {"Another title"}}).has(t, 200, "The template What we look at is saved.")
 	v.builder(again, "create", url.Values{"from_basket": {"1"}}).has(t, 400, "Your basket is empty")
 	made.has(t, 200)
+
+	// What somebody should decide follows from rules, or a person writes it.
+	board := v.get("/reports/builder?starter=executive").has(t, 200, "What we ask you to decide", "Your own text")
+	v.builder(board, "save_new", url.Values{"title": {"For the board"}, "text-1": {"Buy two servers.\nHire somebody."}}).has(t, 200, "The template For the board is saved.", "Hire somebody.")
 
 	// To plan it takes two steps: the page asks when and to whom.
 	ask := v.builder(v.get("/reports/builder?starter=it_team"), "plan", nil).has(t, 200, "When and to whom", "Save the plan")

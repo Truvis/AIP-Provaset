@@ -1,2 +1,4 @@
 /* Reports. The colour of a brand is an attribute of a drawing, because the policy of the page forbids a style. */
 .brandhead { display: block; width: calc(100% + 26px); height: 14px; margin: -12px -13px 4px; } .brandtext { display: block; width: 100%; height: 18px; } .brandtext text { font: 600 .84rem var(--sans); }
+/* Paper stays paper in the dark. */
+.brandpaper { color-scheme: light; background: #fff; color: var(--ink); }

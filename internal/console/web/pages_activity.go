@@ -643,7 +643,7 @@ func (s *Server) apiActivityGroups(r *Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s.opts.Services.Activity.Groups(r.Context(), r.Principal, f, core.ActivityGrouping(q.Get("group")), r.Page())
+	return s.opts.Services.Activity.Groups(r.Context(), r.Principal, f, cmp.Or(core.ActivityGrouping(q.Get("group")), core.ActivityByMachine), r.Page())
 }
 
 // ---------- saved views ----------

@@ -395,7 +395,7 @@ func (s *Server) brandForm(w http.ResponseWriter, r *Request, status int, form *
 	if page.HasLogo && !page.NoLogo {
 		page.Look.Logo = "/reports/brands/logo/" + b.ID
 	}
-	hint := "At least " + contrastText(core.MinAccentContrast) + " to 1 is needed. It colours the line at the top and the names of the sections. Charts keep their own colours, so that red always means exposed."
+	hint := "At least " + contrastText(core.MinAccentContrast) + " to 1 is needed. It colours the head of the first page and the names of the sections. Charts keep their own colours, so that red always means exposed."
 	if c, err := core.ContrastToWhite(form.Get("colour")); err == nil {
 		hint = "Contrast on white " + contrastText(c) + " to 1. " + hint
 		if c < core.MinAccentContrast {

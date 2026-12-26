@@ -7,3 +7,6 @@
 
 /* A word below the state of a task. */
 .stack td small.late { display: block; }
+
+/* A name can be as long as somebody likes. It breaks before it pushes the date out of the window. */
+.stack td .who { min-width: 11ch; max-width: 28ch; white-space: normal; overflow-wrap: anywhere; }
