@@ -53,6 +53,7 @@ class Program:
     typed: dict[str, Said]
     left_out: dict[str, str]
     sources: set[str]
+    systems: re.Pattern[str] | None = None  # finds in the sentence of a record the systems that it speaks about. Without Linux among them the record is left out
     kind: str = ""  # of a library: the ecosystem that its name belongs to
 
 
@@ -77,7 +78,7 @@ def load(path: Path = TABLE) -> list[Program]:
     out: list[Program] = []
     for entry in document["programs"]:
         where, scheme = f"{Path(path).name}: {entry.get('id')}", entry.get("scheme", "")
-        if set(entry) - {"id", "kind", "name", "scheme", "records", "clean", "same", "flaws", "left_out"} or scheme not in SCHEMES or not entry.get("name") or entry.get("kind", "maven") not in KINDS:
+        if set(entry) - {"id", "kind", "name", "scheme", "records", "clean", "same", "systems", "flaws", "left_out"} or scheme not in SCHEMES or not entry.get("name") or entry.get("kind", "maven") not in KINDS:
             raise PipelineError(f"{where}: a key that is not known, or no name or scheme")
         typed, sources = {}, set()
         for cve, line in (entry.get("flaws") or {}).items():
@@ -97,7 +98,7 @@ def load(path: Path = TABLE) -> list[Program]:
             typed[str(cve)] = said
         out.append(Program(
             entry["id"], entry["name"], scheme, [(r["cna"].lower(), re.compile(r["product"], re.IGNORECASE), re.compile(r.get("vendor", ".*"), re.IGNORECASE)) for r in entry.get("records", [])],
-            [(re.compile(a), b) for a, b in entry.get("clean", [])], entry.get("same") == "repaired", typed, {str(k): v for k, v in (entry.get("left_out") or {}).items()}, sources, entry.get("kind", ""),
+            [(re.compile(a), b) for a, b in entry.get("clean", [])], entry.get("same") == "repaired", typed, {str(k): v for k, v in (entry.get("left_out") or {}).items()}, sources, re.compile(entry["systems"]) if "systems" in entry else None, entry.get("kind", ""),
         ))  # fmt: skip
     names = [f"{p.kind} {p.id}".strip() for p in out]
     if len(set(names)) != len(names):
@@ -124,6 +125,9 @@ class Reader:
                 continue
             if why := program.left_out.get(record.id):
                 self.notes[program.id].add(why, f"CVE-{record.id}")
+                continue
+            if program.systems and (named := program.systems.search(record.words)) and not re.search("Linux|Desktop|desktop", named.group(1)):
+                self.notes[program.id].add("only on other systems, by its own words", f"CVE-{record.id}")
                 continue
             for entry in record.affected:
                 name, vendor = (" ".join(text(entry.get(key)).split()) for key in ("product", "vendor"))
@@ -158,8 +162,11 @@ class Reader:
             if changes and below and changes == [{"at": below, "status": "unaffected"}]:
                 changes = None  # it says again where the range ends
             elif changes and last and len(changes) == 1 and isinstance(changes[0], dict) and changes[0].get("status") == "unaffected":
-                said.fixed.add(self._clean(program, text(changes[0].get("at"))))  # "up to 7.4.11", and 7.4.12 is good
-                changes = None
+                changes, good = None, self._clean(program, text(changes[0].get("at")))  # "up to 7.4.11", and 7.4.12 is good
+                if parse(program.scheme, good):
+                    said.fixed.add(good)
+                else:
+                    said.doubts.add(NOT_READ)
             if changes or status not in ("affected", "unaffected"):
                 if status != "unknown":
                     said.doubts.add(FORM)
@@ -387,7 +394,8 @@ def statements(program: Program, said: Said) -> Statements:
                 good.add((version, min(ends, key=_order(scheme))))
         # A version that nobody names stays unknown behind the last affected one when a higher version is affected.
         unknown = [u for u in unknown if not any(_in(scheme, u, a, b) for a, b in good)]
-    silent = bool(said.doubts) or bool(said.versions and said.good is None and not said.ranges)
+    # A typed "good" is complete: what it does not name is unknown.
+    silent = bool(said.doubts) or said.good is not None or bool(said.versions and not said.ranges)
     key = _order(scheme)
     assert affected
     return Statements(sorted(ranges, key=lambda r: (key(r[0]), key(r[1] or r[0]))), sorted(said.versions, key=key), sorted(good, key=lambda r: key(r[0])), sorted(set(unknown), key=key), silent)

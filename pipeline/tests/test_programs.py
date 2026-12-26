@@ -134,6 +134,20 @@ def test_the_real_table() -> None:
     assert ask("nagiosxi", "2021-25296", "5.7.5", "5.8.0", "2026R2.1.1") == "auu"
 
 
+def test_a_browser_on_another_system() -> None:
+    """Google writes flaws of Chrome on Android and of Chrome on Linux under one product."""
+    chrome = [p for p in reader.load() if p.id == "google-chrome"]
+    found = reader.Reader(chrome)
+    sentences = {
+        "2099-0001": "Use after free in Payments in Google Chrome on Android prior to 100.0.1.2 allowed a remote attacker", "2099-0002": "Use after free in Views in Google Chrome on Linux and ChromeOS prior to 100.0.1.2 allowed",
+        "2099-0003": "Type Confusion in V8 in Google Chrome prior to 100.0.1.2 allowed a remote attacker on Windows", "2099-0004": "Overflow in Google Chrome on on Mac prior to 100.0.1.2 allowed",
+    }  # fmt: skip
+    for cve, words in sentences.items():
+        found.take(Record(cve, "chrome", "2099-01", [{"product": "Chrome", "vendor": "Google", "versions": [one("100.0.1.2", lessThan="100.0.1.2")]}], words))
+    line = reader.line(chrome[0], {cve: said for cve, said in found.said["google-chrome"].items() if cve in sentences})
+    assert line["ranges"] == [{"introduced": "0", "fixed": "100.0.1.2", "ids": ["2099-0002", "2099-0003"]}]
+
+
 def test_the_scanner_and_the_table_have_the_same_names() -> None:
     text = (ROOT / "internal/collect/programtable.go").read_text(encoding="utf-8")
     engine = set(re.findall(r'^\t\tname: "([a-z0-9-]+)"', text, re.M)) | set(re.findall(r'^\t(?:manageEngine|joomlaExtension|wordpressPlugin|maker|wso2|jenkinsPlugin)\("([a-z0-9-]+)"', text, re.M))
@@ -166,6 +180,8 @@ def test_libraries() -> None:
     assert ask("org.apache.struts:struts2-core", "2017-5638", "2.3.31", "2.3.32", "2.5.10", "2.5.10.1", "2.5.33", "6.1.2", "2.1.8") == "agagggu"
     assert ask("org.apache.struts:struts2-core", "2020-17530", "2.5.25", "2.5.26", "6.0.3") == "agg"
     assert ask("next", "2025-29927", "12.3.4", "12.3.5", "13.5.8", "14.2.25", "15.2.2", "15.2.3", "16.0.0", "11.1.3") == "agagagga"
+    assert ask("next", "2025-55182", "13.5.6", "14.2.35", "15.0.4", "15.0.5", "15.2.5", "15.2.6", "15.5.6", "16.0.6", "16.0.7", "16.1.0", "15.6.0-canary.58") == "ugagagaaggu"
+    assert ask("apache-airflow", "2020-13927", "1.10.10", "1.10.11", "2.9.0") == "auu"
     assert ask("litellm", "2026-33634", "1.82.6", "1.82.7", "1.82.8", "1.83.0") == "uaau"
     assert ask("craftcms/cms", "2025-32432", "3.9.14", "3.9.15", "4.14.15", "5.6.16", "5.6.17", "2.9.2") == "aggagu"
 

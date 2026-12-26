@@ -15,7 +15,7 @@ What this prototype does not do, and what must be true before anyone relies on i
 | Area | Supported | Not supported |
 | --- | --- | --- |
 | Operating systems | Linux distributions that use dpkg, rpm or apk. A recorded file of a Windows machine is read, and with a content that has rows about Windows its flaws are reported. No other program on it is looked at. Only the recorder has run on Windows, on one machine and on no server (`docs/WINDOWS_TESTING.md`) | Windows as a scan target, macOS, BSD, network devices, hypervisors, mobile |
-| Version data | Distribution package rows (`deb`, `rpm`, `apk`) with native version comparison, and `product` rows for three products: `nginx`, `openssh`, `httpd` | Language ecosystems, container image layers as such, firmware. A release without support is found only when the content lists it |
+| Version data | Distribution package rows (`deb`, `rpm`, `apk`) with native version comparison, `product` rows for three products (`nginx`, `openssh`, `httpd`), rows about 65 programs that no distribution packages, and rows about 53 libraries of Java, Python, Node.js and PHP (section 7.4b) | Every other program and library, container image layers as such, firmware. A release without support is found only when the content lists it |
 | Local facts | The closed catalogue in `docs/AUTHORING.md`: units, listeners, sshd, nginx, key-value files, file metadata, sysctl, processes, product versions, the running kernel and its modules, and named settings of Samba, Grafana, Airflow, Redis, Postfix, Squid, the Apache HTTP Server, Tomcat, ActiveMQ, ImageMagick, PHP, Docker and MongoDB, and every place that runs or can start one of 16 servers | Anything else, among them MariaDB, ProFTPD, HAProxy, BIND, Exim, sudo and Java archives. A missing fact type needs an engine release, not a content release |
 | Remote checks | One kind: an HTTP response header matched by a regular expression | Other protocols, authenticated web checks, crawling, anything that sends a payload |
 | Transports | `local:`, `rootfs:`, `ssh://`, `docker:` (lab), `http(s)://` (probes only) | WinRM, SMB, SNMP, vendor CLIs, cloud APIs |
@@ -93,7 +93,7 @@ Limits of the register and the lists:
 - `known-keys` finds a key only when badkeys or House of Keys has it. A key that is not in it is unknown and not good. The 2.5 million weak keys of the Debian of 2008 are left out for their number, and 61 keys that the maker of another scanner collected by our own rule. A product name says where a key was found first. Other makers can sell the same software.
 - `oracle-patches` names the update and not the versions. Oracle names some flaws again later for the same product (CVE-2023-21839 in January 2023 and in August 2026), so only the latest update counts. An alert has no month. 17 attacked flaws from 2008 to 2015 are too old for the page.
 - `maker-atlassian` can name fewer versions than are affected. For CVE-2026-21589 Atlassian's interface lists the last flawed version of each line, and its CVE record says "all other versions". A version that the list does not name is unknown.
-- `malicious-packages` needs a reader of installed libraries, which the scanner does not have.
+- `malicious-packages` needs a reader of every installed library. The scanner looks only for the libraries that its rows name.
 - `end-of-support` is kept by volunteers. For nine Ubuntu releases its last day differs from `content/platforms.json` by up to four weeks, never with another answer today.
 
 ## 4. AI-authored content must be reviewed by a person before release
@@ -210,6 +210,38 @@ A version row holds for the builds of its release. `docs/SPEC.md` section 5.2 sa
 - **The rules know few products**, those of `content/fingerprints`. No rule was written for a switch, a camera, a phone, a storage box or a management board, because nobody has recorded one. A port alone gives them a probable kind or none. The printer rules were proven on a printer program and on no real printer.
 - **MySQL and MariaDB count connections that end without a login.** After 100 in a row from one address (`max_connect_errors`) the server refuses that address until somebody resets it. The profile `careful` never tries port 3306, `normal` does it once per search, on servers only.
 - **Not tried on real devices, in a real office network, through a real firewall, or with IPv6.** The proof ran in containers on one machine (`lab/outside/run.py`).
+
+### 7.4b Programs and libraries that no distribution packages
+
+The scanner looks for the programs of a closed table (`internal/collect/programtable.go`) and for the libraries that rows speak about (`internal/collect/libraries.go`). Everything else on a disk stays unseen, and the report does not name what it did not look for.
+
+**What it does not find**
+
+- **A program in a directory that nothing names.** It follows processes, units, init scripts, the usual directories and the web server. A program that is switched off and lies in `/data/tools/x` is not found, and nothing says so. In a file system without processes only the usual directories, the units and the web server are left.
+- **A process of a container.** Its files are inside of the container. The report says so and asks for a scan of the container.
+- **A renamed jar, and a jar in a jar in a jar.** A library of Java is known by the name of its file. The names inside of a war or of `java -jar app.jar` are read from the end of the archive. A war in an ear is named and not opened. Of a shaded jar (libraries copied into one file) nothing is known.
+- **Applications whose version stands only in the database or inside of a big archive**: playSMS, Metabase (the list of files in its jar is up to 35 MB), Kestra, Liferay. JBoss, GoAnywhere, PingAM, Pentaho, JasperReports, vBulletin, REDCap, SiteGuard, rConfig and ProjectSend are not in the table either: no free copy or document that names the file with the version was found.
+- **An app that lives in the database of another program**, as Questions for Confluence (CVE-2022-26138).
+
+**What it finds and cannot decide**
+
+- **A library that no running process has open is `potential`.** Tomcat closes the archives of an application after a while, so an application that runs can look unused. For Python and Node.js a process counts when its command line names the package. Composer never says what runs.
+- **A repair that leaves the version as it was** gives "affected, unless this patch is in place": Web Help Desk, TeamCity with the patch plugin, SimpleHelp, WSO2 (the update level). Only for SimpleHelp the scanner reads whether the patch is there.
+- **OFBiz** writes "18.12" into its file `VERSION`. The full number stands only in the name that the archive gives its directory. Renamed, its version is unknown. The same holds for WSO2.
+- **CVE-2022-47966 of ManageEngine** needs SAML to be on, or to have been on once. The scanner does not look, and calls the old version affected.
+- **CVE-2020-13927 of Airflow** can stay open after the update, because an old `airflow.cfg` keeps its setting. So a newer version is unknown and never good.
+- **Versions that somebody poisoned** (LiteLLM, telnyx, eslint-config-prettier, TanStack) are named as affected. The report does not say that an update is not enough and that every secret of the machine has to be changed.
+- **Pre-releases of libraries** (`15.6.0-canary.58`, `1.10.11rc1`) have a form that the scheme does not read. They are unknown.
+- **Flaws of Chrome on another system.** Google writes them into the same product. 1,523 records whose sentence names Android, iOS, macOS, ChromeOS or Windows and not Linux are left out. For nine other programs the records about Windows alone are left out by a typed list.
+- **For most of them only the attacked flaws are known.** Of 23 programs and Tomcat the rows hold everything that the maker wrote into the CVE List. Of the other 41 programs and all 53 libraries they hold only flaws that CISA calls attacked, and the report says that the machine can have others.
+
+**What was tried on the real thing.** Each was started in a container and scanned with rows from the CVE List and the typed lines: Confluence 8.5.3, TeamCity 2023.11.3, Tomcat 9.0.80, Jenkins 2.138.3 and 2.440.1, the plugins script-security 1.53 and workflow-cps 2.63 in Jenkins 2.440.1, Drupal 7.57 and 10.2.5, Joomla 4.2.7, Roundcube 1.4.3, CouchDB 3.2.1, Nexus 3.21.1, Mirth Connect 4.4.0, Solr 8.3.0, mongo-express 0.49.0, LiteLLM 1.83.6 (running), Langflow 1.2.0 (installed, not running), Craft CMS 4.4.14 with Yii 2.0.47 (installed by Composer below a web root that a configuration of nginx names. The web server did not run). A Confluence that this account may not read, and one in another container, were tried too.
+
+**Only the files were looked at**, in an image or an installer of the maker, and the program did not run: PaperCut 22.0.5, Nagios XI, CentOS Web Panel, ServiceDesk Plus, PAM360, Password Manager Pro, the LiteSpeed plugin, OFBiz, Webmin, Plex, Kibana, Elasticsearch, Java 6 and 7 of Azul, GLPI, ownCloud (`version.php`), FUEL CMS, Movable Type, CyberPanel and Pi-hole (the last four in their source), the three plugins of WordPress, SugarCRM (in SuiteCRM), dotCMS 22.01, Roller 6.1.4, WSO2 API Manager 4.0.0, Flink, Spark, RocketMQ, GeoServer 2.25.1, XWiki 15.10.10, n8n 1.120.0. For Chrome, MongoDB, Wazuh, ONLYOFFICE, OMI, Artifactory, Zammad and Zabbix the form of the version was read in the package list of the maker.
+
+**Only from documents or from knowledge of the format, never seen**: SimpleHelp, cPanel, ADSelfService Plus, Aspera Faspex, Zimbra's packages, the packages of Java by Oracle, the packages of Web Help Desk, Splunk, APISIX and Acronis, the rpm of Zabbix, the five extensions of Joomla, the Graph API app of ownCloud, WSO2 Identity Server, and the jars of Struts, Spring, Kylin, HugeGraph, ZK, PrimeFaces and RichFaces (the names follow Maven Central).
+
+**What it costs.** Measured with written files and 208 processes on a machine with 20 such programs and libraries: 40 more commands and 360 KB more output than the 8 commands of the basic facts. 260 KB of that are the list of Composer. No file is longer than 4 MB, no search goes deeper than eight directories, and nobody searches the whole disk. Without any such program it is ten commands and 7 KB. On the real Confluence container the programs took 10 commands and 13 KB.
 
 ### 7.5 What version rows from feeds cannot tell
 

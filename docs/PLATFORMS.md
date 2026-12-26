@@ -191,7 +191,10 @@ One reader for the CVE List makes the rows of Windows and of devices, one for OS
 | `ivanti` | `22.7R2.14`, `25.1.3.0`, `12.5.0.1` | Branch of two numbers | A repair of EPMM can be a file that leaves the version |
 | `routeros`, `aoscx`, `synology`, `qnap` | N 6.2, O H | own rule each, not built | `build 20260507` |
 | `freebsd` | `15.1-RELEASE-p8`, `1.2_3,1` | epoch, version, revision | Installed and running kernel differ |
-| `semver`, `pep440`, `maven`, `gem` | libraries | the specification of the ecosystem | |
+| `dotted`, `dotted1`, `early2` | programs, `8.5.16`, `3.0.0-rc1` | Numbers between dots. The number in the name says how many places name a branch. In `early2` an early release stands before the finished one | What has another word behind it (`canary`, `dev`, `1.0rc1`) is no version |
+| `zimbra`, `drupal`, `nagiosxi` | `9.0.0-P41`, `7.98` and `10.2.5`, `5.7.5` and `2026R2.1.1` | As the maker counts | Drupal 7 has two numbers and no branches |
+| `jenkins` | `2.440`, `2.440.1` | The weekly and the long term releases are two lines that are never compared | 2.46.2 is repaired, and the later 2.50 is not |
+| `semver`, `pep440`, `maven`, `gem` | libraries | the specification of the ecosystem | Not built. The rows about libraries use `early2`, and what it cannot read is unknown |
 
 **The order of the statements about one version** [D], the first one that fits counts:
 
@@ -789,7 +792,7 @@ The rows are there and the engine can judge them. What is missing is the part th
 
 | Line | Where it goes | What to know |
 | --- | --- | --- |
-| linux | An entry in `partReaders` (`internal/collect/parts.go`) with the `kind` and a function | It gets the facts with `os` and `pkg`, and `want(name)`: look only for names that rows speak about. A file of a package gets `package`, and the rows of the distribution decide. `open` is true only when a running process has the file open. `/home/demo/x` is a place and not a person: cut a home directory to `~`. Rows about programs come from `provaforge lists rows`, those about libraries (`maven`, `npm`, `pypi`, `composer`) are not made yet |
+| linux | An entry in `partReaders` (`internal/collect/parts.go`) with the `kind` and a function | It gets the facts with `os` and `pkg`, and `want(name)`: look only for names that rows speak about. A file of a package gets `package`, and the rows of the distribution decide. `open` is true only when a running process has the file open. `/home/demo/x` is a place and not a person: cut a home directory to `~`. Rows about programs come from `provaforge lists rows` and from `python -m provaforge.programs rows`, which also makes those about libraries (`maven`, `npm`, `pypi`, `composer`). A new program is one entry in `internal/collect/programtable.go` with the address or the image where its file was seen, one in `pipeline/provaforge/programs/table.yaml` and one in `machine.py` beside it. A test holds the three together |
 | devices | An entry in `ways` (`internal/device/device.go`): how the target begins, `Check`, `Read` | `Facts.SetDevice` fills `os` and `device`. `approved` is true only when a person approved the certificate, the host key or the SNMP engine. Without it nothing is cleared, and the engine sees to that. `Read` fails when it has no version and gives no reason. Models without support go into `content/retired.json`, ended releases into `content/platforms.json`, both with `attacked` |
 | windows | `content/platforms.json` for ended releases, an entry in `partReaders` or answers of the recorder for programs (`internal/document`) | `parts` of a recorded file work like those of a Linux host: kind `windows-program`, `instance` for the branch of .NET Framework. A part can name its KB numbers through `winupdate.kb`. "Not affected" stays held back for each release until W5 has run (`windows.Proven`). A release that is listed there needs the date of its test |
 

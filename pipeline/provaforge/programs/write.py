@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import register
-from ..bundles import files
+from ..bundles import files, makers
 from ..bundles.model import FeedError
 from ..cvelist.record import Read, records
 from ..cvelist.write import FEED, FORMAT, LICENCE, URL, check_directory
@@ -54,4 +54,6 @@ def _file(directory: Path, kind: str, programs: list[reader.Program], found: rea
         "kind": "rows", "schema_version": FORMAT, "distro": distro, "release": "all", "ecosystem": "lib" if kind else "program", "package_kind": "binary",
         "scheme": SCHEME, "feed": FEED, "feed_time": feed_time, "url": URL, "licence": LICENCE, **({"more": more} if more else {}),
     }  # fmt: skip
-    files.write(directory, f"rows/{distro}-all.jsonl.gz", b"\n".join([files.dump(header), *map(files.dump, lines)]) + b"\n", len(lines), header)
+    path, raw = f"rows/{distro}-all.jsonl.gz", b"\n".join([files.dump(header), *map(files.dump, lines)]) + b"\n"
+    makers.check(path, raw)
+    files.write(directory, path, raw, len(lines), header)

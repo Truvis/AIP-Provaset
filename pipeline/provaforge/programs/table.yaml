@@ -24,6 +24,10 @@ programs:
     # The list of the maker (maker-atlassian) begins in 2023. The older flaws stand here.
     records:
       - {cna: atlassian, product: "confluence(?: server| data center| server and data center)?"}
+    left_out:  # the scanner reads Linux
+      2019-20406: only on Windows or macOS, by the words of the record
+      2021-43940: only on Windows or macOS, by the words of the record
+      2024-21703: only on Windows or macOS, by the words of the record
     flaws:
       2019-3396: {affected: [["0", 6.6.12], [6.7.0, 6.12.3], [6.13.0, 6.13.3], [6.14.0, 6.14.2]], from: ["the record"]}
     left_out:
@@ -34,6 +38,11 @@ programs:
     scheme: early2
     records:
       - {cna: jetbrains, product: "teamcity"}
+    left_out:  # the scanner reads Linux
+      2025-54531: only on Windows or macOS, by the words of the record
+      2025-59457: only on Windows or macOS, by the words of the record
+      2026-100254: only on Windows or macOS, by the words of the record
+      2026-132986: only on Windows or macOS, by the words of the record
     flaws:
       2023-42793:
         affected: [["0", 2023.05.4]]
@@ -55,6 +64,11 @@ programs:
     scheme: dotted1
     records:
       - {cna: papercut, product: "papercut (?:mf/ng|ng/mf|ng|mf|ng, papercut mf|mf, papercut ng)"}
+    left_out:  # the scanner reads Linux
+      2024-3037: only on Windows or macOS, by the words of the record
+      2024-4712: only on Windows or macOS, by the words of the record
+      2024-8404: only on Windows or macOS, by the words of the record
+      2024-8405: only on Windows or macOS, by the words of the record
     flaws:
       # The field of the record says "22.0.10 below 2.1.1".
       2023-2533: {affected: [["0", 20.1.8], [21.0.0, 21.2.12], [22.0.0, 22.1.1]], from: ["the NVD", "https://www.papercut.com/kb/Main/SecurityBulletinJune2023"]}
@@ -149,6 +163,9 @@ programs:
     scheme: dotted1
     records:
       - {cna: elastic, product: "kibana"}
+    left_out:  # the scanner reads Linux
+      2021-37938: only on Windows or macOS, by the words of the record
+      2025-37735: only on Windows or macOS, by the words of the record
     flaws:
       2019-7609: {affected: [["0", 5.6.15], [6.0.0, 6.6.1]], from: ["the record"]}
 
@@ -335,7 +352,7 @@ programs:
     scheme: dotted
     flaws:
       # The field says "1.0-3.6.0", and the sentence "< 3.6.0".
-      2026-56290: {affected: [["0", 3.6.0]], good: [], from: ["the record", "the NVD"]}
+      2026-56290: {affected: [["0", 3.6.0]], good: [[3.6.1, null]], from: ["the record", "the NVD"]}
 
   - id: joomla-balbooa-forms
     name: Balbooa Forms for Joomla
@@ -512,6 +529,7 @@ programs:
       - {cna: chrome, product: "chrome", vendor: "google"}
       - {cna: chrome, product: "google chrome prior to .*"}
     same: repaired
+    systems: "Google Chrome (?:on|for) (?:on )?([A-Za-z, ]+?)(?: prior| before| allowed| to |,? [0-9]|\\.|$)"
     clean:
       - ["^Google Chrome prior to ([0-9.]+)(?: for [A-Za-z, ]*\\bLinux\\b.*)?$", "before \\1"]
     flaws:
@@ -523,18 +541,31 @@ programs:
     scheme: early2
     records:
       - {cna: mongodb, product: "mongodb server"}
+    left_out:  # the scanner reads Linux
+      2019-2390: only on Windows or macOS, by the words of the record
+      2023-1409: only on Windows or macOS, by the words of the record
+      2024-7553: only on Windows or macOS, by the words of the record
+      2025-10491: only on Windows or macOS, by the words of the record
+      2025-12893: only on Windows or macOS, by the words of the record
+      2026-120804: only on Windows or macOS, by the words of the record
+      2026-120808: only on Windows or macOS, by the words of the record
 
   - id: wazuh
     name: Wazuh Server
     scheme: early2
     records:
       - {cna: github_m, product: "wazuh", vendor: "wazuh"}
+    left_out:  # the scanner reads Linux
+      2024-35177: only on Windows or macOS, by the words of the record
+      2026-40106: only on Windows or macOS, by the words of the record
 
   - id: couchdb
     name: Apache CouchDB
     scheme: early2
     records:
       - {cna: apache, product: "apache couchdb"}
+    left_out:  # the scanner reads Linux
+      2016-8742: only on Windows or macOS, by the words of the record
     flaws:
       2022-24706: {affected: [["0", 3.2.2]], from: ["the record"]}
 
@@ -580,6 +611,11 @@ programs:
       - {cna: zabbix, product: "zabbix|frontend|server"}
     clean:
       - ["(?<=[0-9])(alpha|beta|rc)(?=[0-9])", "-\\1"]
+      - [" \\([^()]*is recommended\\)$", ""]
+    left_out:  # the scanner reads Linux
+      2025-27233: only on Windows or macOS, by the words of the record
+      2025-27237: only on Windows or macOS, by the words of the record
+      2026-59781: only on Windows or macOS, by the words of the record
     flaws:
       2022-23131: {affected: [[5.4.0, 5.4.9], [6.0.0-alpha1, 6.0.0-beta1]], from: ["the record", "https://support.zabbix.com/browse/ZBX-20350"]}
       2022-23134: {affected: [[5.4.0, 5.4.9], [6.0.0-alpha1, 6.0.0-beta2]], from: ["the record", "https://support.zabbix.com/browse/ZBX-20384"]}
@@ -590,6 +626,18 @@ programs:
     records:
       - {cna: cisco, product: "splunk enterprise", vendor: "splunk"}
       - {cna: splunk, product: "splunk enterprise", vendor: "splunk"}
+    left_out:  # the scanner reads Linux
+      2021-42743: only on Windows or macOS, by the words of the record
+      2023-40596: only on Windows or macOS, by the words of the record
+      2024-23678: only on Windows or macOS, by the words of the record
+      2024-36984: only on Windows or macOS, by the words of the record
+      2024-36991: only on Windows or macOS, by the words of the record
+      2024-45731: only on Windows or macOS, by the words of the record
+      2024-45733: only on Windows or macOS, by the words of the record
+      2025-20386: only on Windows or macOS, by the words of the record
+      2025-20387: only on Windows or macOS, by the words of the record
+      2026-76259: only on Windows or macOS, by the words of the record
+      2026-76534: only on Windows or macOS, by the words of the record
 
   - id: apisix
     name: Apache APISIX

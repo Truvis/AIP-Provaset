@@ -425,15 +425,17 @@ The bulk feeds are tested on excerpts of the real files in `tests/fixtures/feeds
 
 ## Rows about something else than packages
 
-Three commands write rows files of version 1.2 into a directory for work, and `provaforge bundle` takes them from there into the content:
+Four commands write rows files of version 1.2 into a directory for work, and `provaforge bundle` takes them from there into the content:
 
 ```sh
 python -m provaforge.cvelist rows cvelist.tar.gz /tmp/work/cve --feed-time 2026-12-25T00:00:00Z --shelf work/notices
 python -m provaforge.microsoft rows cvelist.tar.gz /tmp/work/ms --downloads work/feeds
 provaforge lists rows --lists dist/lists --out /tmp/work/makers
-python -m provaforge.cvelist texts cvelist.tar.gz /tmp/work/cve /tmp/work/ms /tmp/work/makers      # titles and severities
+python -m provaforge.programs rows cvelist.tar.gz /tmp/work/programs --feed-time 2026-12-25T00:00:00Z
+python -m provaforge.cvelist texts cvelist.tar.gz /tmp/work/cve /tmp/work/ms /tmp/work/makers /tmp/work/programs      # titles and severities
 provaforge bundle --out dist/bundles --content dist/content --downloads work/feeds \
-    --prepared /tmp/work/cve --prepared /tmp/work/ms --prepared /tmp/work/makers --accept-move new
+    --prepared /tmp/work/cve --prepared /tmp/work/ms --prepared /tmp/work/makers \
+    --prepared /tmp/work/programs --accept-move new
 ```
 
 - Each file is checked like the scanner does it: its form, the order of its lines, and every version by the scheme that the file names. One bad line ends the run, because these programs wrote the file themselves.
@@ -444,6 +446,18 @@ provaforge bundle --out dist/bundles --content dist/content --downloads work/fee
 - An index with such a file has version 1.4 and needs engine 0.5.0.
 
 `content/retired.json`, when it is there, names models and programs that get no security fixes any more. It goes into the index like `platforms.json` (`docs/SPEC.md` section 7.2).
+
+## Rows about programs and libraries that no distribution packages
+
+`python -m provaforge.programs rows ARCHIVE DIRECTORY --feed-time TIME` writes one file about 67 programs and one each for libraries of Maven, npm, PyPI and Composer. Two tables in `provaforge/programs` say what goes in:
+
+- `records` in `table.yaml` names a maker and a product: every flaw in his records of the CVE List is taken.
+- `flaws` holds lines that an agent typed, each with its source beside it: the sentence of the record, the page of the maker, the NVD, an advisory of GitHub. They go before the records. **No person has looked at them yet.**
+- `left_out` and `systems` leave out flaws of other operating systems.
+
+`programs.json` in the directory names what could not be read. A version that nobody speaks about is unknown and never good. Where a typed line has `good`, every version that it does not name is unknown.
+
+A new program needs three entries: here, in the scanner (`internal/collect/programtable.go`) and in `machine.py`, which writes the files for `provaforge.attacked --prove`. `tests/test_programs.py` fails while one is missing.
 
 ## Rows from the CVE List
 

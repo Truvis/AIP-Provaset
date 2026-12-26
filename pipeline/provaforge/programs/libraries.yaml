@@ -166,8 +166,8 @@ programs:
     name: Red Hat JBoss RichFaces Framework
     scheme: early2
     flaws:
-      # "3.X through 3.3.4", which is the last one. No repair came out.
-      2018-14667: {affected: [["3.0", null]], from: ["the record"]}
+      # "3.X through 3.3.4", which is the last one of this line. No repair came out.
+      2018-14667: {affected: [["3.0", "4.0"]], good: [], from: ["the record"]}
 
   # --- PyPI -----------------------------------------------------------------------------
 
@@ -215,9 +215,10 @@ programs:
     scheme: early2
     flaws:
       2020-11978: {affected: [["0", 1.10.11]], from: ["https://osv.dev/vulnerability/CVE-2020-11978", "the record"]}
-      # An airflow.cfg from before 1.10.11 keeps the open setting.
+      # An airflow.cfg from before 1.10.11 keeps the open setting, and an update does not change it. So no version is called good.
       2020-13927:
         affected: [["0", 1.10.11]]
+        good: []
         from: ["https://osv.dev/vulnerability/CVE-2020-13927", "the record"]
 
   - {id: apache-superset, kind: pypi, name: Apache Superset, scheme: early2, flaws: {2023-27524: {affected: [["0", 2.1.0]], from: ["https://osv.dev/vulnerability/CVE-2023-27524", "the record"]}}}
@@ -231,6 +232,12 @@ programs:
     flaws:
       # The field says 11.1.4, and the sentence "starting in version 1.11.4".
       2025-29927: {affected: [[1.11.4, 12.3.5], ["13.0", 13.5.9], ["14.0", 14.2.25], ["15.0", 15.2.3]], from: ["the record", "https://osv.dev/vulnerability/CVE-2025-29927"]}
+      # Next.js carries the code of React itself, and no react-server-dom-* lies beside it. "Downgrade to a 14.x stable release".
+      # The previews ("canary") have a form that the scheme does not read, so they are unknown.
+      2025-55182:
+        affected: [["15.0", 15.0.5], ["15.1", 15.1.9], ["15.2", 15.2.6], ["15.3", 15.3.6], ["15.4", 15.4.8], ["15.5", 15.5.7], ["16.0", 16.0.7]]
+        good: [["14.0", "15.0"], [15.0.5, "15.1"], [15.1.9, "15.2"], [15.2.6, "15.3"], [15.3.6, "15.4"], [15.4.8, "15.5"], [15.5.7, "16.0"], [16.0.7, null]]
+        from: ["https://osv.dev/vulnerability/GHSA-9qr9-h5gf-34mp"]
 
   - id: react-server-dom-webpack
     kind: npm
