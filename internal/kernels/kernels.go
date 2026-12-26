@@ -160,6 +160,17 @@ func Series(distro, release, source string) string {
 	return seriesOf[distro+" "+release]
 }
 
+var upstreamRE = regexp.MustCompile(`^(?:[0-9]+:)?([0-9]+\.[0-9]+)(?:[^0-9]|$)`)
+
+// UpstreamSeries returns the first two numbers of the version of the software in a
+// package, 6.1 for 6.1.119-1, or "".
+func UpstreamSeries(version string) string {
+	if m := upstreamRE.FindStringSubmatch(version); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
 // ReleaseOf returns the release of a distribution that keeps an upstream series for
 // its kernel, or "". It is the opposite of Series, and it says nothing about a
 // source with the series in its name, which several releases can have.
@@ -319,7 +330,9 @@ func Note(facts *model.Facts, name string, images int, fixed string, compare mod
 }
 
 // withFix returns the highest version among the installed kernels of the source of
-// one of them that is not below the fixed one, "" when there is none.
+// one of them that is not below the fixed one, "" when there is none. A kernel of
+// another upstream series does not count: 6.12.38 is above a fix in 6.1.119, and
+// its number does not say whether it has it.
 func withFix(facts *model.Facts, name, fixed string, compare model.CompareFunc) string {
 	of, ok := facts.Pkg[name]
 	if !ok || fixed == "" || compare == nil {
@@ -330,7 +343,7 @@ func withFix(facts *model.Facts, name, fixed string, compare model.CompareFunc) 
 	best := ""
 	for other, p := range facts.Pkg {
 		from, version := Alias(p.EffectiveSource(other), p.EffectiveSourceVersion())
-		if from != source || !IsImage(eco, other) || version == "" {
+		if from != source || !IsImage(eco, other) || version == "" || UpstreamSeries(version) != UpstreamSeries(fixed) {
 			continue
 		}
 		if c, err := compare(eco.Scheme(), version, cmp.Or(best, fixed)); err == nil && c >= 0 {

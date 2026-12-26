@@ -459,6 +459,7 @@ func (h *host) decidePart(x *looked) {
 	}
 	full := true
 	unsure := false // a fix is on disk, and nobody knows whether it runs
+	next := h.afterRestart(p)
 	for i, line := range lines {
 		state := map[ID]bool{} // ranges: affected in any of them
 		for j := range line.groups {
@@ -480,7 +481,7 @@ func (h *host) decidePart(x *looked) {
 				unsure = true
 				continue
 			}
-			var x *hit
+			var x, ends *hit // ends is x with the note that a restart ends the finding
 			if affected {
 				if evidence[bin.name] == nil {
 					evidence[bin.name] = h.packageEvidence(p.installed, *bin)
@@ -491,6 +492,11 @@ func (h *host) decidePart(x *looked) {
 				}
 				if x.note == "" {
 					x.note = h.vendorNote(p, i, *bin)
+				}
+				if next != nil {
+					y := *x
+					y.note = kernels.FixedAndWaits + ": " + next.installed()
+					ends = &y
 				}
 			} else {
 				h.doubt(p, i, g, said)
@@ -513,9 +519,12 @@ func (h *host) decidePart(x *looked) {
 					}
 					continue
 				}
-				if affected {
+				switch {
+				case affected && ends != nil && h.cleanHere(p, *next, id):
+					h.r.affected[id] = append(h.r.affected[id], ends)
+				case affected:
 					h.r.affected[id] = append(h.r.affected[id], x)
-				} else {
+				default:
 					h.r.clean[id] = true
 				}
 			}
@@ -537,6 +546,42 @@ func (h *host) decidePart(x *looked) {
 	if unsure {
 		h.notChecked(p.binaries[0].name, kernels.BuildNote(kernels.Which(h.facts)))
 	}
+}
+
+// afterRestart returns the kernel that a machine starts next when it was upgraded
+// and still runs the one of an older release, or nil.
+func (h *host) afterRestart(p part) *binary {
+	now := kernels.Which(h.facts)
+	if !p.kernel || p.why == "" || now.State != kernels.Known || h.facts.Kernel.NewerInstalled == nil || !*h.facts.Kernel.NewerInstalled {
+		return nil
+	}
+	var next *binary
+	want := kernels.Series(h.facts.OS.ID, h.facts.OS.VersionID, p.name)
+	for name, fact := range h.facts.Pkg {
+		source, version := kernels.Alias(fact.EffectiveSource(name), fact.EffectiveSourceVersion())
+		if source != p.name || !kernels.IsImage(h.eco, name) || want == "" || kernels.UpstreamSeries(version) != want {
+			continue
+		}
+		if next != nil {
+			if lower, err := less(h.eco.Scheme(), next.version, version); err != nil || !lower {
+				continue
+			}
+		}
+		next = &binary{name: name, version: version, fact: fact}
+	}
+	return next
+}
+
+// cleanHere reports whether the rows for the release of the host say that a build
+// does not have a CVE.
+func (h *host) cleanHere(p part, b binary, id ID) bool {
+	for i, t := range p.files {
+		if p.from[i] == h.facts.OS.VersionID && len(p.lines[i].groupsOf(id)) > 0 {
+			c, _ := claim(t, p.lines[i], id, single(t, b))
+			return c.State == origin.Clean
+		}
+	}
+	return false
 }
 
 // othersKernel reports whether the kernel of a part is one that another vendor has

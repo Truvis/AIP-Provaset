@@ -785,16 +785,7 @@ func sameSeries(p Package, a, b string) bool {
 }
 
 // series is the first two numbers of the upstream version.
-func series(v string) string {
-	_, v = cutEpoch(v)
-	parts := seriesRE.FindStringSubmatch(v)
-	if parts == nil {
-		return ""
-	}
-	return parts[1]
-}
-
-var seriesRE = regexp.MustCompile(`^([0-9]+\.[0-9]+)(?:[^0-9]|$)`)
+func series(v string) string { return kernels.UpstreamSeries(v) }
 
 // --- rpm ---------------------------------------------------------------------
 

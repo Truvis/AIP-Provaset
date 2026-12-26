@@ -800,6 +800,35 @@ func TestKernelsOfAnotherOrigin(t *testing.T) {
 	}
 }
 
+// After an upgrade the old kernel runs until the machine is started again. Its own
+// release says what flaws it has, and that of the machine whether a restart ends
+// them. The number of the new kernel is above every fix of the old one and says
+// nothing.
+func TestRestartAfterAnUpgrade(t *testing.T) {
+	d := data(nil,
+		published(t, "debian", "12", "latest", `{"package":"linux","published":["6.1.176-1","6.1.27-1"],"fixed":{"6.1.90-1":["2099-0001","2099-0002","2099-0003"]},"unfixed":["2099-0004"]}`),
+		published(t, "debian", "13", "latest", `{"package":"linux","published":["6.12.38-1","6.12.57-1"],"fixed":{"6.12.41-1":["2099-0001"],"6.12.90-1":["2099-0002"]},"not_affected":["2099-0004"]}`))
+	image := func(v string) model.PkgFact { return pkg(v, "linux-signed-amd64", strings.Replace(v, "-", "+", 1)) }
+	facts := hostFacts("debian", "13", map[string]model.PkgFact{"linux-image-6.1.0-9-amd64": image("6.1.27-1"), "linux-image-6.12.38+deb13-amd64": image("6.12.38-1"), "linux-image-6.12.57+deb13-amd64": image("6.12.57-1")})
+	const newer, fixed = "a newer kernel is installed and waits for a restart", "a kernel with the fix is installed and waits for a restart: 6.12.57-1"
+	for _, c := range []struct {
+		waits bool
+		want  map[string]string
+	}{
+		{true, map[string]string{"2099-0001": fixed, "2099-0002": newer, "2099-0003": newer, "2099-0004": fixed}},
+		{false, map[string]string{"2099-0001": "linux-image-6.1.0-9-amd64 6.1.27-1 is a kernel of the series 6.1, and Debian 13 has 6.12"}},
+	} {
+		facts.Kernel = &model.KernelFact{Release: "6.1.0-9-amd64", Package: "linux-image-6.1.0-9-amd64", PackageVersion: "6.1.27-1", NewerInstalled: boolean(c.waits)}
+		r := d.Host(facts)
+		for id, want := range c.want {
+			f := d.Finding(r, "CVE-"+id, nil)
+			if f == nil || f.Verdict != model.VerdictExposed || len(f.Notes) == 0 || f.Notes[0] != want {
+				t.Errorf("CVE-%s, waits %v: %+v", id, c.waits, f)
+			}
+		}
+	}
+}
+
 // shown returns the CVEs that have a state on a host.
 func shown(r *HostResult, s State) []string {
 	var out []string
