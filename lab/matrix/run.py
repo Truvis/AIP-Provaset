@@ -131,7 +131,7 @@ class Run:
     def _ask(self, machine: table.Machine, address: str, proof: list[dict[str, Any]]) -> dict[str, Any]:
         """Scans one machine in every view and looks whether it is unharmed."""
         own = name_of(machine)
-        entry: dict[str, Any] = {"state": "scanned", "address": address, "proof": proof, "memory_mb": round(self.incus.memory(own) / 1048576), "views": {}}
+        entry: dict[str, Any] = {"state": "scanned", "address": address, "proof": proof, "memory_mb": self.incus.memory(own), "views": {}}
         known = self.out / "known_hosts" / own
         known.parent.mkdir(exist_ok=True)
         known.write_text(host_keys(self.incus, own, address), encoding="utf-8")

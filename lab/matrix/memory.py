@@ -34,9 +34,10 @@ def measure(maker: Maker, base: str, counts: list[int]) -> list[dict[str, Any]]:
             maker._start(name)
             if len(names) in counts:
                 time.sleep(20 * PATIENCE)  # what was only needed for the start goes away
-                now, group = _meminfo(), [maker.incus.memory(n) / 1048576 for n in names]
+                now, group = _meminfo(), [maker.incus.memory(n) for n in names]
                 out.append({"machines": len(names), "available_mb": now["MemAvailable"], "each_mb": round((before["MemAvailable"] - now["MemAvailable"]) / len(names), 1),
-                            "control_group_mb": round(sum(group) / len(group), 1), "slab_mb": now["Slab"] - before["Slab"], "anonymous_mb": now["AnonPages"] - before["AnonPages"]})
+                            **{f"{k}_mb": round(sum(g[k] for g in group) / len(group), 1) for k in ("processes", "of_it_files", "counted")},
+                            "kernel_mb": round(sum(now[k] - before[k] for k in ("Slab", "KernelStack", "PageTables", "Percpu")) / len(names), 1)})
                 log(f"{len(names)} machines: {out[-1]}")
     finally:
         for name in names:

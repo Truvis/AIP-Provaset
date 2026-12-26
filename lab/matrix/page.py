@@ -34,7 +34,7 @@ p { max-width: 65ch; } .quiet, footer { color: var(--quiet); }
 th, td { text-align: left; vertical-align: top; padding: .4rem .7rem .4rem 0; border-bottom: 1px solid var(--line); } th { font-weight: 600; color: var(--quiet); }
 .n { font-variant-numeric: tabular-nums; } b { font-weight: 600; }
 .dangerous { color: var(--bad); font-weight: 600; } .alarm { color: var(--soft); } .unknown { color: var(--ask); } .right { color: var(--good); } .none { color: var(--none); }
-summary { cursor: pointer; } code { font: .88em ui-monospace, monospace; overflow-wrap: anywhere; }
+summary { cursor: pointer; } code, .id { white-space: nowrap; } code { font: .88em ui-monospace, monospace; }
 """
 
 
@@ -63,12 +63,21 @@ def page(expected: dict[str, Any], results: dict[str, Any]) -> str:
     harm = {n: e["harm"] for n, e in machines.items() if e.get("harm")}
     extra = Counter((cve, word) for e in machines.values() for v in (e.get("views") or {}).values() for cve, word in v["not_foreseen"].items())
     dangerous = total[judge.DANGEROUS]
+    asked = sorted({VIEWS.get(v, v) for e in machines.values() for v in (e.get("views") or {})}, reverse=True)
     first = (f"{dangerous} answers hide a flaw. Look at these first." if dangerous else "No answer hides a flaw." if every else "There is no answer yet.")
-    body = [f"<h1>Matrix lab</h1><p>{esc(len(machines))} machines with old and new versions, each scanned twice. <b>{esc(first)}</b></p>",
+    body = [f"<h1>Matrix lab</h1><p>{esc(len(machines))} machines with old and new versions, each asked {esc(" and ".join(asked) or "never")}. <b>{esc(first)}</b></p>",
             f'<p class="quiet">Started {esc(results["started_at"])}. Scanner {esc(results["scanner"])}. Content: {esc(results["content"])}. What is true was written down before the first machine started '
             f'({esc(results["expectations_sha256"][:12])}).</p>',
             '<div class="wide"><table><tr><th>Answer of the scanner</th><th>How often</th></tr>',
             *(f'<tr><td class="{_css(word)}">{esc(judge.WORDS[word])}</td><td class="n">{total[word]}</td></tr>' for word in ORDER), "</table></div>"]
+    if every:
+        services: dict[str, Counter[str]] = {}
+        for line in every:
+            services.setdefault(f"{line['service']}, {line['system']}", Counter())[line["verdict"]] += 1
+        head = "".join(f"<th>{esc(word)}</th>" for word in ("hides a flaw", "too careful", "does not know", "no check yet", "right"))
+        body += [f'<h2>By service</h2><div class="wide"><table><tr><th>Service</th>{head}</tr>',
+                 *(f"<tr><td>{esc(name)}</td>" + "".join(f'<td class="n {_css(word) if found[word] else "none"}">{found[word] or ""}</td>' for word in ORDER) + "</tr>" for name, found in services.items()),
+                 "</table></div>"]
     if harm:
         body += ["<h2>A machine was not the same after the scan</h2><ul>", *(f"<li><b>{esc(n)}</b>: {esc('; '.join(what))}</li>" for n, what in harm.items()), "</ul>"]
     for word in ORDER:
@@ -103,6 +112,6 @@ def _merged(rows: list[dict[str, Any]]) -> list[str]:
         seen.setdefault(key, []).append(VIEWS.get(line["view"], line["view"]))
     out = []
     for (_, system, service, version, setting, cve, truth, why, said), views in seen.items():
-        out.append(f"<tr><td><b>{esc(service)}</b><br><code>{esc(version)}</code><br>{esc(system)}</td><td>{esc(setting)}</td><td>{esc(cve)}</td><td><b>{esc(IS.get(truth, truth))}</b><br>{esc(why)}</td>"
+        out.append(f"<tr><td><b>{esc(service)}</b><br><code>{esc(version)}</code><br>{esc(system)}</td><td>{esc(setting)}</td><td class='id'>{esc(cve)}</td><td><b>{esc(IS.get(truth, truth))}</b><br>{esc(why)}</td>"
                    f"<td>{esc(SAID.get(said, said))}</td><td>{esc(', '.join(views))}</td></tr>")
     return out

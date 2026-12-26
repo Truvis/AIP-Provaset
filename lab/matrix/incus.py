@@ -56,11 +56,15 @@ class Incus:
         done = self.run("query", f"/1.0/instances/{name}/snapshots?project={self.project}")
         return any(path.split("?")[0].endswith(f"/{snapshot}") for path in json.loads(done.stdout) or [])
 
-    def memory(self, name: str) -> int:
-        """Bytes that the containers's control group counts, files in the cache included."""
+    def memory(self, name: str) -> dict[str, float]:
+        """MB of a running container. "processes" is what its programs hold: their own memory, and their share of what
+        several use. "counted" is what its control group counts, with the files in the cache and the kernel. It is 0
+        where control groups of version 1 are in use."""
         done = self.run("query", f"/1.0/instances/{name}/state?project={self.project}")
         state: dict[str, Any] = json.loads(done.stdout)
-        return int((state.get("memory") or {}).get("usage") or 0)
+        shares = self.shell(name, "cat /proc/[0-9]*/smaps_rollup 2>/dev/null | awk '/^Pss(_Anon|_File|_Shmem)?:/ {s[$1] += $2} END {print s[\"Pss:\"] + 0, s[\"Pss_File:\"] + 0}'").stdout.split()
+        total, files = (float(shares[0]), float(shares[1])) if len(shares) == 2 else (0.0, 0.0)
+        return {"processes": round(total / 1024, 1), "of_it_files": round(files / 1024, 1), "counted": round(int((state.get("memory") or {}).get("usage") or 0) / 1048576, 1)}
 
     # ---- make and remove -----------------------------------------------------
 

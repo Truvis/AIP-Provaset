@@ -128,9 +128,9 @@ def _memory(args: argparse.Namespace) -> int:
     whole = _load()
     with Archive(args.work / "archive", whole.data["hosts"], port=PORT) as archive:
         found = memory.measure(_maker(args, whole, archive), args.system, sorted(set(args.count)))
-    print("| Machines at rest | Memory still available, MB | Cost of each, MB |\n| --- | --- | --- |")
+    print("| Machines at rest | Memory still available, MB | Less for each, MB | Its programs, MB | The kernel for it, MB |\n| --- | --- | --- | --- | --- |")
     for line in found:
-        print(f"| {line['machines']} | {line['available_mb']} | {line['each_mb'] or ''} |")
+        print("| " + " | ".join(str(line.get(k) if line.get(k) is not None else "") for k in ("machines", "available_mb", "each_mb", "processes_mb", "kernel_mb")) + " |")
     return 0
 
 
