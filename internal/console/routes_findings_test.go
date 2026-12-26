@@ -104,7 +104,8 @@ func (w *tour) workOnFindings() {
 	both := url.Values{"finding": {id, alpine}, "do": {"owner"}}
 	c.page("/findings?group=machine").submit("/findings/selection", both, 200, "").has("Change 2 findings", "They are on 2 machines").
 		submit("/findings/change", url.Values{"owner": {"Platform"}}, 303, "/findings").follow("2 findings belong to Platform now")
-	c.page("/findings").submit("/findings/selection", both, 200, "").submit("/findings/change", url.Values{"do": {"due"}, "due": {"tomorrow"}}, 400, "").has("Give a date as year, month and day")
+	// The plain list has every finding. A group shows its first parts until somebody asks for all of them.
+	c.page("/findings?group=none").submit("/findings/selection", both, 200, "").submit("/findings/change", url.Values{"do": {"due"}, "due": {"tomorrow"}}, 400, "").has("Give a date as year, month and day")
 	c.page("/findings/selection?state=open", fmt.Sprintf("Change all %d findings that match the filter", all)).submit("/findings/change", url.Values{"do": {"note"}, "note": {"seen by the team"}}, 303, "/findings")
 	if n := c.want("/api/v1/findings?limit=200"); !strings.Contains(fmt.Sprint(n), "waits for the window") || strings.Count(fmt.Sprint(n), "seen by the team") != all {
 		t.Errorf("a note for all of them: %v", n)
@@ -131,7 +132,7 @@ func (w *tour) exceptions() {
 	c.page("/?view=security", "1 finding on 1 of 5 machines")
 	c.page("/findings?state=open&state=accepted").submit("/findings/selection", url.Values{"finding": {id, alpine}, "do": {"accept"}}, 200, "").has("1 is under an exception already")
 	exception := text(c.want("/api/v1/exceptions?state=in_force"), "items.0.id")
-	c.page("/exceptions", "1 is in force", "No way in from outside")
+	c.page("/exceptions", "One is in force", "No way in from outside")
 	x := c.page("/exceptions/"+exception, "It covers 1 finding, which stays exposed")
 	x.submit("/exceptions/extend", url.Values{"until": {later}}, 400, "").has("1 field needs a look: the reason")
 	x.submit("/exceptions/extend", url.Values{"until": {later}, "why2": {"The window has moved"}}, 303, "/exceptions/"+exception).follow("The window has moved")
