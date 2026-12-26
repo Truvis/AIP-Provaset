@@ -443,6 +443,12 @@ func LogText(e *model.TraceEvent) (text, code string) {
 		what := "The condition"
 		if m, ok := strings.CutPrefix(e.ID, model.MitigationPrefix); ok {
 			what = "The setting " + Visible(m, 60) + " that prevents it"
+			if n, numbered := strings.CutPrefix(m, "m"); numbered && strings.Trim(n, "0123456789") == "" {
+				// The detection has counted them only.
+				if what = "The setting that prevents it"; n != "1" {
+					what = "Setting " + n + " that prevents it"
+				}
+			}
 		}
 		code = Visible(strings.Join(e.Reads, ", "), 300)
 		switch e.Result {

@@ -117,3 +117,15 @@ func TestMachineNames(t *testing.T) {
 		}
 	}
 }
+
+func TestSettingInALog(t *testing.T) {
+	for id, want := range map[string]string{"m1": "The setting that prevents it holds", "m2": "Setting 2 that prevents it holds", "no-pager": "The setting no-pager that prevents it holds", "": "The condition holds"} {
+		e := model.TraceEvent{Event: model.TraceCondition, Result: model.TraceTrue}
+		if id != "" {
+			e.ID = model.MitigationPrefix + id
+		}
+		if got, _ := LogText(&e); got != want {
+			t.Errorf("%q: %q, want %q", id, got, want)
+		}
+	}
+}
