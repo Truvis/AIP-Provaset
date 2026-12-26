@@ -64,7 +64,10 @@ var closedShortForms = map[string]func(q url.Values, v string){
 	"is.owner": findingShortForms["is.owner"],
 	"is.closed": func(q url.Values, v string) {
 		if day, ok := strings.CutPrefix(v, "since-"); ok {
-			q.Set("closed_since", day)
+			day, end, ended := strings.Cut(day, "..")
+			if q.Set("closed_since", day); ended {
+				q.Set("closed_before", end)
+			}
 		} else {
 			q.Set("closed_within", v)
 		}
@@ -94,7 +97,7 @@ func readClosedQuery(q url.Values) (findingQuery, error) {
 	} else if slices.ContainsFunc(out.filter.States, func(s core.FindingState) bool { return !slices.Contains(closed, s) }) {
 		return out, core.Invalidf("state", "A closed finding is resolved or retired.")
 	}
-	if out.filter.ClosedWithin == 0 && out.filter.ClosedSince.IsZero() {
+	if out.filter.ClosedWithin == 0 && out.filter.ClosedSince.IsZero() && out.filter.ClosedBefore.IsZero() {
 		out.filter.ClosedWithin = closedPeriod
 	}
 	out.path = "/findings/closed"
@@ -228,6 +231,10 @@ func closedRowOf(now time.Time, f core.Finding, href string) closedRow {
 // closedWhen is the period of a list in words.
 func closedWhen(f core.FindingFilter) string {
 	switch {
+	case !f.ClosedSince.IsZero() && !f.ClosedBefore.IsZero():
+		return "closed from " + longSpan(f.ClosedSince, f.ClosedBefore.Add(-time.Second))
+	case !f.ClosedBefore.IsZero():
+		return "closed before " + longDay(f.ClosedBefore)
 	case !f.ClosedSince.IsZero():
 		return "closed since " + longDay(f.ClosedSince)
 	default:
@@ -263,7 +270,9 @@ func (s *Server) closedFilters(ctx context.Context, r *Request, q findingQuery, 
 	year := "since-" + strconv.Itoa(r.Now.UTC().Year()) + "-01-01"
 	period := []string{itoa(f.ClosedWithin)}
 	if !f.ClosedSince.IsZero() {
-		period = []string{"since-" + isoDate(f.ClosedSince)}
+		if period = []string{"since-" + isoDate(f.ClosedSince)}; !f.ClosedBefore.IsZero() {
+			period[0] += ".." + isoDate(f.ClosedBefore)
+		}
 	}
 	when := choose(&form, "closed", "is.closed", "Closed", "", []Option{{Value: "7", Text: "In the last 7 days"}, {Value: "30", Text: "In the last 30 days"}, {Value: "90", Text: "In the last 90 days"}, {Value: year, Text: "This year"}}, nil)
 	when.Options = when.Options[1:]
@@ -293,7 +302,7 @@ func (s *Server) closedFilters(ctx context.Context, r *Request, q findingQuery, 
 		choose(&form, "why", "is.why", "Why", "Any", []Option{{Value: string(core.ResolvedFixedVersion), Text: "Fixed version read"}, {Value: string(core.ResolvedPackageGone), Text: "Package gone"}, {Value: whyMachine, Text: "Machine removed"}, {Value: string(core.FindingRetired), Text: "Detection retired"}}, why),
 		ownerFilter(&form, owners, f), choose(&form, "due", "due_met", "Due date", "Any", []Option{{Value: "true", Text: "In time"}, {Value: "false", Text: "Late"}}, u["due_met"]),
 	}
-	form.keepRest(u, "q", "closed_within", "closed_since", "verdict", "resolution", "state", "why", "owner", "due_met")
+	form.keepRest(u, "q", "closed_within", "closed_since", "closed_before", "verdict", "resolution", "state", "why", "owner", "due_met")
 	form.Tokens = s.findingTokens(ctx, r, findingQuery{path: q.path, url: with(u, "why", ""), filter: closedAsked(f, u)})
 	if u.Get("why") != "" {
 		form.Tokens = append(form.Tokens, Token{Text: "Why: Machine removed", Href: address("/findings/closed", with(u, "why", ""))})

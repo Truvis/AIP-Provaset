@@ -2,12 +2,14 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"time"
 
 	"provaset/internal/console/core"
 )
 
-func (t *tx) OnTime(ctx context.Context, f core.FindingFilter, closedSince time.Time) (every, exposed []core.OnTimeCell, err error) {
+func (t *tx) OnTime(ctx context.Context, f core.FindingFilter, closedSince, closedBefore time.Time) (every, exposed []core.OnTimeCell, err error) {
 	type key struct {
 		importance core.Importance
 		rank       int
@@ -52,7 +54,7 @@ func (t *tx) OnTime(ctx context.Context, f core.FindingFilter, closedSince time.
 		return nil, nil, err
 	}
 	closed := f
-	closed.States, closed.ClosedSince = []core.FindingState{core.FindingResolved}, closedSince
+	closed.States, closed.ClosedSince, closed.ClosedBefore = []core.FindingState{core.FindingResolved}, closedSince, closedBefore
 	if from, args, err = t.findingRows(ctx, closed, "f.machine, f.facet, f.due_at, f.closed_at", " AND f.due_at > 0", ""); err != nil {
 		return nil, nil, err
 	}
@@ -67,6 +69,46 @@ func (t *tx) OnTime(ctx context.Context, f core.FindingFilter, closedSince time.
 		}
 	}
 	return out[0], out[1], nil
+}
+
+// UsedAtEnd reads the periods in which a finding stayed as it was. One that a feed
+// gave "exposed" counts too, as in core.FiguresBlock.
+func (t *tx) UsedAtEnd(ctx context.Context, scope core.Scope, day core.Day) (n int, err error) {
+	var c conds
+	c.add("p.kev = 1 AND p.verdict = 'exposed' AND p.accepted = 0 AND p.end_day > ? AND p.start_day <= ?", dayNumber(day), dayNumber(day))
+	scopeConds(&c, "p.machine", scope)
+	return n, t.db.QueryRowContext(ctx, "SELECT count(DISTINCT p.machine) FROM finding_spans p INDEXED BY finding_spans_used"+c.where(), c.args...).Scan(&n)
+}
+
+func (t *tx) LateSince(ctx context.Context, scope core.Scope, from core.Day) (day core.Day, n int, ok bool, err error) {
+	var first int64
+	err = t.db.QueryRowContext(ctx, "SELECT day FROM late_days WHERE day >= ? AND day < ? ORDER BY day LIMIT 1", dayNumber(from), dayOf(ms(t.now))).Scan(&first)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", 0, false, nil
+	}
+	if err != nil {
+		return "", 0, false, err
+	}
+	var c conds
+	c.add("p.day = ?", first)
+	scopeConds(&c, "p.machine", scope)
+	return dayOfNumber(first), n, true, t.db.QueryRowContext(ctx, "SELECT coalesce(sum(p.n), 0) FROM late_machines p"+c.where(), c.args...).Scan(&n)
+}
+
+// lateKept is for how many days late_days answers. A figure looks 30 days back.
+const lateKept = 100
+
+func (t *tx) MeasureLate(ctx context.Context) error {
+	today := dayOf(ms(t.now))
+	if _, err := t.exec(ctx, "DELETE FROM late_days WHERE day = ? OR day < ?", today, today-lateKept); err != nil {
+		return err
+	}
+	if _, err := t.exec(ctx, "INSERT INTO late_days (day, at) VALUES (?, ?)", today, ms(t.now)); err != nil {
+		return err
+	}
+	_, err := t.exec(ctx, "INSERT INTO late_machines (day, machine, n) SELECT ?, f.machine, count(*) FROM findings f INDEXED BY findings_open_due WHERE f.state = 'open' AND f.due_at > 0 AND f.due_at <= ? AND f.accepted_until <= ? AND "+exposedFacet+" GROUP BY f.machine",
+		today, ms(t.now), ms(t.now))
+	return err
 }
 
 func (t *tx) FailedIn(ctx context.Context, scanID string) (machines, detections int, err error) {

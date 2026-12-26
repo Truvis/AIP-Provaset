@@ -48,6 +48,8 @@ const (
 	sweepEvery = 10 * time.Minute
 	peekEvery  = time.Minute
 	purgeEvery = 6 * time.Hour
+	// measureEvery is how much of a day the number of its end can miss.
+	measureEvery = time.Hour
 )
 
 // Run implements core.Worker.
@@ -64,6 +66,11 @@ func (k *Keeper) Run(ctx context.Context) error {
 		if k.opts.Tasks != nil {
 			if _, err := k.opts.Tasks.Sweep(ctx, core.System("tasks")); err != nil && ctx.Err() == nil {
 				k.log.Error("the tasks could not be looked at", "error", err)
+			}
+		}
+		if round%int(measureEvery/sweepEvery) == 0 {
+			if err := k.opts.Store.Update(ctx, func(tx core.Tx) error { return tx.MeasureLate(ctx) }); err != nil && ctx.Err() == nil {
+				k.log.Error("how many findings are late could not be written down", "error", err)
 			}
 		}
 		if round%int(purgeEvery/sweepEvery) == 0 {

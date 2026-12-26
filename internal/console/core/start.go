@@ -2,7 +2,10 @@ package core
 
 import (
 	"context"
+	"fmt"
+	"regexp"
 	"slices"
+	"strconv"
 	"time"
 
 	"provaset/internal/model"
@@ -138,6 +141,9 @@ type StartQuery struct {
 	// Group is what the board and the block "groups" are grouped by: owner,
 	// unit, system or tag. "" means owner.
 	Group GroupBy
+	// Period is what the view "audit" is about: "" for the last 12 months, or a
+	// quarter such as "2026-Q3".
+	Period string
 	// Blocks asks for some blocks only, in this order. Empty means those of the
 	// view.
 	Blocks []BlockID
@@ -262,11 +268,16 @@ type FiguresBlock struct {
 	UsedProven   int    `json:"used_proven"`
 	// UsedUndecided are machines that UsedMachines does not have, because nobody
 	// can say whether they have the flaw.
-	UsedUndecided int    `json:"used_undecided"`
-	Late          int    `json:"late"`
-	LateExposed   int    `json:"late_exposed"`
-	NotChecked    Figure `json:"not_checked"`
-	Machines      int    `json:"machines"`
+	UsedUndecided int `json:"used_undecided"`
+	Late          int `json:"late"`
+	LateExposed   int `json:"late_exposed"`
+	// UsedThen compares UsedMachines, LateThen LateExposed. How many were late on a
+	// day is written down on that day, so LateThen is known from the first full day
+	// on, and BeforeDay can be later than that of the other figures.
+	UsedThen   Figure `json:"used_machines_then"`
+	LateThen   Figure `json:"late_exposed_then"`
+	NotChecked Figure `json:"not_checked"`
+	Machines   int    `json:"machines"`
 	// Paused are machines that nobody scans. ExposedMachines, UsedMachines and
 	// UsedProven count them, Machines and NotChecked do not.
 	Paused int `json:"paused"`
@@ -394,7 +405,9 @@ type OnTimeBlock struct {
 	// Policy is the version in force.
 	Policy int64 `json:"policy,omitempty"`
 	// Since is the first day of the period for Met and Missed.
-	Since Day          `json:"since"`
+	Since Day `json:"since"`
+	// Until is its last day, "" for today.
+	Until Day          `json:"until,omitempty"`
 	Cells []OnTimeCell `json:"cells"`
 	Sum   OnTimeCell   `json:"sum"`
 	// Exposed is the same for exposed findings alone.
@@ -428,6 +441,8 @@ type TeamTasks struct {
 	InProgress int      `json:"in_progress"`
 	Waiting    int      `json:"waiting"`
 	Late       int      `json:"late"`
+	// NoTask counts the exposed findings of the team that are in no open task.
+	NoTask int `json:"exposed_without_task"`
 }
 
 // TasksBlock are the tasks. Mine are those of the person and of the own teams,
@@ -440,6 +455,10 @@ type TasksBlock struct {
 	Waiting []Task      `json:"waiting"`
 	// Done is how many ended with a proof in TaskEndedDays.
 	Done int `json:"done"`
+	// NoTask counts the exposed findings that are in no open task, NoTaskNoTeam those
+	// of them that belong to no team.
+	NoTask       int `json:"exposed_without_task"`
+	NoTaskNoTeam int `json:"exposed_without_task_or_team"`
 	// NextScanAt is when the next schedule scans, zero for none.
 	NextScanAt time.Time `json:"next_scan_at,omitzero"`
 }
@@ -507,10 +526,33 @@ type CoverageMonth struct {
 	Gaps          int `json:"gaps"`
 	WorstDay      Day `json:"worst_day,omitempty"`
 	WorstMachines int `json:"worst_machines"`
+	// Population counts the machines of the month, Exposed the findings that are
+	// proven open to attack. Exposed is nil for a month before the first scan.
+	Population Population    `json:"population"`
+	Exposed    *ExposedMonth `json:"exposed"`
 }
 
-// CoverageBlock is the proof of coverage of the last 12 months.
+// ExposedMonth is how the number of exposed findings moved in a month: Start + New -
+// Repaired + Other = End.
+type ExposedMonth struct {
+	// Since is set when no machine was checked before this day of the month. Start is
+	// then the number of its evening.
+	Since    Day `json:"since,omitempty"`
+	Start    int `json:"start"`
+	New      int `json:"new"` // also those that came back
+	Repaired int `json:"repaired"`
+	// Other is the rest: another answer, a risk that was accepted or whose acceptance
+	// ended, a detection or a machine that is gone. It can be below zero.
+	Other int `json:"other"`
+	End   int `json:"end"`
+}
+
+// CoverageBlock is the proof of coverage of a period.
 type CoverageBlock struct {
+	// Period is that of the question, Periods those that can be asked for, the newest
+	// quarter first.
+	Period     string          `json:"period,omitempty"`
+	Periods    []string        `json:"periods"`
 	Population Population      `json:"population"`
 	Months     []CoverageMonth `json:"months"`
 }
@@ -526,7 +568,10 @@ type ReportsBlock struct {
 
 // ClosedBlock counts what is gone, each proven by a scan.
 type ClosedBlock struct {
-	Days   int `json:"days"`
+	Days int `json:"days"`
+	// From and To are the period of the view "audit" when a quarter was asked for.
+	From   Day `json:"from,omitempty"`
+	To     Day `json:"to,omitempty"`
 	Closed int `json:"closed"`
 	// First are some of them, with the scan that closed each.
 	First []Finding `json:"first"`
@@ -543,11 +588,48 @@ type Start interface {
 	Page(ctx context.Context, p Principal, q StartQuery) (StartPage, error)
 }
 
+// StartWriter writes down what no question about the past can find out later.
+type StartWriter interface {
+	// MeasureLate writes down for today how many exposed findings are late on each
+	// machine. The last call of a day counts. It forgets days that nothing shows.
+	MeasureLate(ctx context.Context) error
+}
+
+// quarterForm is the name of a quarter: "2026-Q3".
+var quarterForm = regexp.MustCompile(`^(20[0-9]{2})-Q([1-4])$`)
+
+// QuarterName is the quarter of a day.
+func QuarterName(t time.Time) string {
+	t = t.UTC()
+	return fmt.Sprintf("%d-Q%d", t.Year(), (int(t.Month())+2)/3)
+}
+
+// QuarterDays returns the first moment of a quarter and that of the next one. ok is
+// false for something else.
+func QuarterDays(name string) (from, end time.Time, ok bool) {
+	m := quarterForm.FindStringSubmatch(name)
+	if m == nil {
+		return from, end, false
+	}
+	year, _ := strconv.Atoi(m[1])
+	q, _ := strconv.Atoi(m[2])
+	from = time.Date(year, time.Month(3*q-2), 1, 0, 0, 0, 0, time.UTC)
+	return from, from.AddDate(0, 3, 0), true
+}
+
 // StartReader has the queries that only the start pages need.
 type StartReader interface {
 	// OnTime counts the findings with a date by importance and priority, and
-	// those closed since then: all of them, and the exposed ones among them.
-	OnTime(ctx context.Context, f FindingFilter, closedSince time.Time) (all, exposed []OnTimeCell, err error)
+	// those closed from then on and before the second time, zero for no end: all of
+	// them, and the exposed ones among them.
+	OnTime(ctx context.Context, f FindingFilter, closedSince, closedBefore time.Time) (all, exposed []OnTimeCell, err error)
+	// UsedAtEnd counts the machines that had something exposed that attackers used, as
+	// it was known at the end of a day. A risk that was accepted then is not in it.
+	UsedAtEnd(ctx context.Context, scope Scope, day Day) (int, error)
+	// LateSince returns the first day from then on, and before today, for which it was
+	// written down how many exposed findings were late, with their number. ok is false
+	// without one.
+	LateSince(ctx context.Context, scope Scope, from Day) (day Day, n int, ok bool, err error)
 	// FailedIn counts the machines of a scan on which a detection failed.
 	FailedIn(ctx context.Context, scanID string) (machines, detections int, err error)
 	// Population counts machines, ScanMonths scans by month.

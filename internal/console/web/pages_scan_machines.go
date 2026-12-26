@@ -248,7 +248,7 @@ func (s *Server) scanMachineExport(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
-	columns := []string{"machine", "machine_id", "os", "owner", "state", "cause", "exposed", "exposed_by_version", "other_open", "exposed_used_in_attacks", "exposed_by_version_used_in_attacks", "exposed_before", "exposed_by_version_before", "opened", "closed", "facts_not_read", "started_at", "seconds"}
+	columns := []string{"machine", "machine_id", "os", "owner", "state", "cause", "exposed", "exposed_by_version", "other_open", "exposed_used_in_attacks", "exposed_by_version_used_in_attacks", "exposed_before", "exposed_by_version_before", "opened", "closed", "facts_not_read", "started_at", "took_ms"}
 	return exportList(s, w, r, exportFile[core.ScanTarget]{name: "machines-of-scan", sheet: "Machines", format: format, action: core.ActionScanExportMachines, filter: "scan=" + x.ID + "&" + core.EncodeTargetFilter(f).Encode(), columns: columns,
 		list: func(ctx context.Context, p core.Page) (core.List[core.ScanTarget], error) {
 			return s.opts.Services.Scans.Machines(ctx, r.Principal, id, f, p)
@@ -270,11 +270,11 @@ func (s *Server) scanMachineExport(w http.ResponseWriter, r *Request) error {
 			good := t.State == core.TargetCompleted
 			used, usedByVersion := two(t.Used)
 			was, wasByVersion := two(t.Was)
-			var seconds any
+			var took any
 			if !t.StartedAt.IsZero() && !t.FinishedAt.Before(t.StartedAt) {
-				seconds = t.FinishedAt.Sub(t.StartedAt).Seconds()
+				took = int(t.FinishedAt.Sub(t.StartedAt).Milliseconds())
 			}
 			return []any{t.Machine.Name, t.Machine.ID, t.OS, t.Owner, string(t.State), string(t.ErrorKind), counted(good, t.Counts.Exposed-t.ByVersion), counted(good, t.ByVersion), counted(good, otherOpen(t)), used, usedByVersion, was, wasByVersion,
-				counted(good, t.Opened), counted(good, t.Closed), counted(good, t.UnknownFacts), t.StartedAt, seconds}
+				counted(good, t.Opened), counted(good, t.Closed), counted(good, t.UnknownFacts), t.StartedAt, took}
 		}})
 }

@@ -94,6 +94,8 @@ func TestScanResult(t *testing.T) {
 			t.Errorf("%v", x)
 		}
 	}
+	v.get(at+"/machines/export?format=csv&show=failed").has(t, 200, "took_ms", "db-shard-13")
+	v.get(at+"/machines/export?format=xlsx").has(t, 200)
 	v.get(at+"/machines/export?format=csv&nothing=1").has(t, 400)
 	// A scan of an older version did not measure that, and its page says so.
 	for _, x := range list.Items {

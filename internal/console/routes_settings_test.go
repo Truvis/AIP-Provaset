@@ -53,6 +53,7 @@ func settingsAndPeople(t *testing.T, c *client) {
 	c.page("/detections?origin=feed&platform=debian+12&group=security&product=openssl&type=version", "4 flaws", "Product group: Cryptography Product: OpenSSL")
 	c.page("/detections/CVE-2024-6387", "Exposed on none of your 4 machines. 1 is affected, and whether it is exposed is unknown")
 	c.page("/detections/CVE-2024-6387/runs", "It ran on", "Not known first", "Did not run")
+	c.want("/api/v1/detections/CVE-2024-6387/last-scan")
 	c.page("/detections/quality", "Of 7 detections that were studied one by one", "What the last versions did here")
 	c.page("/detections/CVE-2099-0002", "By version alone", "Whether an attacker can reach it was not checked")
 	if a := c.send("GET", "/api/v1/detections/CVE-2099-0077", "", nil); a.status != 404 || !strings.Contains(string(a.body), "The number was rejected") {

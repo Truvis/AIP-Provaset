@@ -33,3 +33,21 @@ CREATE TABLE detection_times (
     scan       INTEGER NOT NULL,                       -- scans.seq
     times_json TEXT NOT NULL
 ) STRICT;
+
+-- How many exposed findings were late at the end of a day, by machine. The date of a
+-- finding can move, so nothing can tell it later. A day without a row in late_days was
+-- not measured, and a machine without one in late_machines had none.
+CREATE TABLE late_days (
+    day INTEGER PRIMARY KEY,                           -- days since 1970
+    at  INTEGER NOT NULL
+) STRICT;
+CREATE TABLE late_machines (
+    day     INTEGER NOT NULL REFERENCES late_days(day) ON DELETE CASCADE,
+    machine INTEGER NOT NULL REFERENCES machines(seq) ON DELETE CASCADE,
+    n       INTEGER NOT NULL,
+    PRIMARY KEY (day, machine)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX late_machines_machine ON late_machines(machine);
+
+-- On how many machines was something open at the end of a day that attackers used?
+CREATE INDEX finding_spans_used ON finding_spans(end_day, start_day, machine) WHERE kev = 1 AND verdict = 'exposed' AND accepted = 0;

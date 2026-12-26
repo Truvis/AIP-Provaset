@@ -51,6 +51,8 @@ type startPage struct {
 	Content core.ContentStatus
 	// Query is the filter of the page for a list.
 	Query string
+	// Keep are the parameters of the address that a form in the head has to send too.
+	Keep []Hidden
 
 	Lead      *startLead
 	Figures   []startFigure
@@ -71,6 +73,7 @@ type startPage struct {
 	Install   *startInstall
 	Activity  []Line
 	Quality   []Pair
+	Planned   *startPlanned
 	Work      *startWork
 	Audit     *startAudit
 }
@@ -78,7 +81,7 @@ type startPage struct {
 func (s *Server) start(w http.ResponseWriter, r *Request) error {
 	ctx, p, services, now := r.Context(), r.Principal, s.opts.Services, r.Now
 	q := r.URL.Query()
-	in := core.StartQuery{View: core.StartView(q.Get("view")), Tag: q.Get("tag"), Owner: q.Get("owner"), TeamID: q.Get("team"),
+	in := core.StartQuery{View: core.StartView(q.Get("view")), Tag: q.Get("tag"), Owner: q.Get("owner"), TeamID: q.Get("team"), Period: q.Get("period"),
 		Group: core.GroupBy(cmp.Or(q.Get("board"), q.Get("by")))} // "by" is the name that version 1 had
 	if in.View == "" {
 		look, err := services.Appearances.State(ctx, p)
@@ -117,9 +120,13 @@ func (s *Server) start(w http.ResponseWriter, r *Request) error {
 		if v != core.StartWork {
 			delete(href, "team")
 		}
+		if v != core.StartAudit {
+			delete(href, "period")
+		}
 		page.Tabs.Items = append(page.Tabs.Items, Segment{Text: startNames[v], Href: address("/", href), Icon: startIcons[v], Current: v == data.View})
 	}
 	here := with(keep, "view", string(data.View))
+	page.Keep = hiddenOf(here, "period", "team", "board")
 	for _, name := range []string{"tag", "owner"} {
 		if v := q.Get(name); v != "" {
 			page.Scope = append(page.Scope, Token{Text: sentence(name) + ": " + core.Visible(v, 60), Href: address("/", with(here, name, ""))})
@@ -185,6 +192,10 @@ func (b *startBuilder) build() error {
 		page.Install, page.Quality = b.install(), b.quality()
 		for _, e := range b.blocks[core.BlockActivity].Activity.Entries {
 			page.Activity = append(page.Activity, b.event(e))
+		}
+		var err error
+		if page.Planned, err = b.planned(); err != nil {
+			return err
 		}
 		return b.blind()
 	case core.StartWork:

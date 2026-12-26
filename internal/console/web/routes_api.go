@@ -49,6 +49,7 @@ var (
 		"opened_within: opened in the last so many days",
 		"opened_before: open for more than so many days",
 		"closed_since: a day or a time",
+		"closed_before: a day or a time, the first one that is not in the period",
 		"closed_within: closed in the last so many days",
 		"resolution: why it was closed: " + strings.Join(strs(core.Resolutions()), ", ") + ". Repeat it for several",
 		"unit: a business unit, the part of a tag behind unit:. Repeat it for several. An empty value means machines without one",

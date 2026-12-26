@@ -107,7 +107,7 @@ func (w *tour) oneAndManyMachines() {
 	eventually(t, "a scan of a selection", w.idle)
 	edge := "/machines/" + mounts["alpine319"]
 	c.page("/access", "1 was read less well than before", "Read less well than before: 1 machine", "CVE-2024-6387")
-	if x := c.want("/api/v1/machines/" + mounts["debian12"] + "/services"); at(x, "services.state") == nil && at(x, "state") == nil {
+	if x := c.want("/api/v1/machines/" + mounts["debian12"] + "/services"); at(x, "ports_state") == nil || at(x, "measured") != true {
 		t.Errorf("what listens and runs: %.600v", x)
 	}
 	less := c.want("/api/v1/logs?last=true&result=part&machine=" + mounts["alpine319"])

@@ -1210,7 +1210,7 @@ func (s *Server) findingFilters(ctx context.Context, r *Request, q findingQuery)
 		}
 	}
 	// What the form does not offer stays as it is.
-	for _, name := range []string{"verdict", "kev", "attacks", "ransomware", "own_report", "update_attacks", "update_task", "update_restart", "due", "overdue", "due_within", "no_due", "task", "unit", "with_tag", "system", "product", "importance", "opened_in", "closed_in", "machine", "detection", "fix", "fix_kind", "exception", "not_checked", "due_before", "seen_since", "opened_since", "closed_since", "closed_within", "platform", "resolution", "due_met"} {
+	for _, name := range []string{"verdict", "kev", "attacks", "ransomware", "own_report", "update_attacks", "update_task", "update_restart", "due", "overdue", "due_within", "no_due", "task", "unit", "with_tag", "system", "product", "importance", "opened_in", "closed_in", "machine", "detection", "fix", "fix_kind", "exception", "not_checked", "due_before", "seen_since", "opened_since", "closed_since", "closed_before", "closed_within", "platform", "resolution", "due_met"} {
 		for _, v := range u[name] {
 			form.Keep = append(form.Keep, Hidden{name, v})
 		}
@@ -1382,9 +1382,9 @@ func (s *Server) findingTokens(ctx context.Context, r *Request, q findingQuery) 
 	if f.ClosedWithin > 0 {
 		add("Closed", []string{"In the last " + count(f.ClosedWithin, "day", "days")}, "closed_within")
 	}
-	for name, t := range map[string]time.Time{"seen_since": f.SeenSince, "opened_since": f.OpenedSince, "closed_since": f.ClosedSince} {
+	for name, t := range map[string]time.Time{"seen_since": f.SeenSince, "opened_since": f.OpenedSince, "closed_since": f.ClosedSince, "closed_before": f.ClosedBefore} {
 		if !t.IsZero() {
-			add(map[string]string{"seen_since": "Seen since", "opened_since": "Open since", "closed_since": "Closed since"}[name], []string{longDay(t)}, name)
+			add(map[string]string{"seen_since": "Seen since", "opened_since": "Open since", "closed_since": "Closed since", "closed_before": "Closed before"}[name], []string{longDay(t)}, name)
 		}
 	}
 	if f.Internet != "" {

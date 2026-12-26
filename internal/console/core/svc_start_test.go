@@ -116,6 +116,37 @@ func TestStartPages(t *testing.T) {
 			if a := blocks[core.BlockAttacks].Attacks; a.Findings != f.Used.Now || a.Total == 0 {
 				t.Errorf("%s %s: %d findings used by attackers, the figure says %d", name, v, a.Findings, f.Used.Now)
 			}
+			if f.UsedThen.Now != f.UsedMachines || f.LateThen.Now != f.LateExposed || f.LateThen.Known {
+				t.Errorf("%s %s: compared with before: %+v", name, v, f)
+			}
+			if v == core.StartProgramme {
+				x := blocks[core.BlockTasks].Tasks
+				if x.NoTask != total(with("&verdict=exposed&in_task=false")) || x.NoTask == 0 {
+					t.Errorf("%s: %d exposed findings have no task", name, x.NoTask)
+				}
+				// Each team has the number of its own page. The office has a team that is
+				// known by a tag, and machines of nobody.
+				sum := 0
+				for _, y := range x.Teams {
+					sum += y.NoTask
+					if y.Team == nil {
+						if y.NoTask != x.NoTaskNoTeam {
+							t.Errorf("%s: %d of no team, and %d in the row", name, x.NoTaskNoTeam, y.NoTask)
+						}
+						continue
+					}
+					if name != "all" {
+						continue
+					}
+					_, work := b.page(admin, core.StartQuery{View: core.StartWork, TeamID: y.Team.ID, Blocks: []core.BlockID{core.BlockFigures}})
+					if n := work[core.BlockFigures].Figures.Exposed.Now; n != y.NoTask {
+						t.Errorf("%s has %d exposed findings and no task, the table says %d", y.Team.Name, n, y.NoTask)
+					}
+				}
+				if sum < x.NoTask {
+					t.Errorf("%s: the teams have %d of %d", name, sum, x.NoTask)
+				}
+			}
 			if x := blocks[core.BlockBlind].Blind; x != nil && x.Total != f.NotChecked.Now {
 				t.Errorf("%s %s: %d machines without an answer, the figure says %d", name, v, x.Total, f.NotChecked.Now)
 			}
@@ -600,5 +631,64 @@ func TestNewsAfterAClockThatRanAhead(t *testing.T) {
 	_, blocks := b.page(viewer, core.StartQuery{Blocks: []core.BlockID{core.BlockNews}})
 	if n := blocks[core.BlockNews].News; n.First || n.Total != 1 {
 		t.Errorf("the visit after it: %+v", n)
+	}
+}
+
+// TestThePeriodOfTheAudit: the months of a period add up, a quarter cuts every panel,
+// and what nobody has looked at has no number.
+func TestThePeriodOfTheAudit(t *testing.T) {
+	b := newStart(t, groupBench(t))
+	cover := func(period string) *core.CoverageBlock {
+		t.Helper()
+		_, blocks := b.page(admin, core.StartQuery{View: core.StartAudit, Period: period})
+		return blocks[core.BlockCoverage].Coverage
+	}
+	quarter := core.QuarterName(b.now())
+	for _, period := range []string{"", quarter} {
+		x := cover(period)
+		if want := map[string]int{"": 12}[period]; want > 0 && len(x.Months) != want || len(x.Months) == 0 || len(x.Months) > 12 {
+			t.Errorf("%q has %d months", period, len(x.Months))
+		}
+		if !slices.Contains(x.Periods, quarter) || x.Periods[0] != quarter {
+			t.Errorf("the periods that can be chosen: %v", x.Periods)
+		}
+		sum, known := x.Population.Start, 0
+		for i, m := range slices.Backward(x.Months) {
+			if m.Population.Start != sum {
+				t.Errorf("%q %s starts with %d machines, and the month before ended with %d", period, m.Month, m.Population.Start, sum)
+			}
+			if sum += m.Population.Added - m.Population.Removed; sum != m.Population.End {
+				t.Errorf("%q %s: %+v", period, m.Month, m.Population)
+			}
+			if e := m.Exposed; e != nil {
+				if known++; e.Start+e.New-e.Repaired+e.Other != e.End {
+					t.Errorf("%q %s: %+v", period, m.Month, e)
+				}
+			} else if i == 0 {
+				t.Errorf("%q: nobody knows about the last month", period)
+			}
+		}
+		if sum != x.Population.End || known == 0 || period == "" && known == 12 {
+			t.Errorf("%q ends with %d machines, want %d. %d months are known", period, sum, x.Population.End, known)
+		}
+	}
+	_, blocks := b.page(admin, core.StartQuery{View: core.StartAudit, Period: quarter})
+	from, end, _ := core.QuarterDays(quarter)
+	if x := blocks[core.BlockOnTime].OnTime; x.Since != core.DayOf(from) || x.Until == "" {
+		t.Errorf("the dates that were kept: %s to %s", x.Since, x.Until)
+	}
+	n, err := b.findings.Total(bg, viewer, core.FindingFilter{States: []core.FindingState{core.FindingResolved}, ClosedSince: from, ClosedBefore: end})
+	no(t, err)
+	if x := blocks[core.BlockClosed].Closed; x.Closed != n.N || x.From != core.DayOf(from) {
+		t.Errorf("closed: %+v, the list has %d", x, n.N)
+	}
+	for _, bad := range []string{"2026-Q5", "2026", "-", "2026-Q1 "} {
+		_, err := b.start.Page(bg, admin, core.StartQuery{View: core.StartAudit, Period: bad})
+		wantError(t, err, core.CodeInvalid)
+	}
+	_, err = b.start.Page(bg, admin, core.StartQuery{View: core.StartAudit, Period: "2099-Q1"})
+	wantError(t, err, core.CodeInvalid)
+	if from, end, ok := core.QuarterDays("2026-Q4"); !ok || from.Format(time.DateOnly) != "2026-10-01" || end.Format(time.DateOnly) != "2027-01-01" || core.QuarterName(end) != "2027-Q1" {
+		t.Errorf("a quarter: %s to %s", from, end)
 	}
 }

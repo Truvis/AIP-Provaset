@@ -28,6 +28,7 @@ GET    /api/v1/findings/export                       viewer
 PATCH  /api/v1/findings                              operator
 POST   /api/v1/findings/check                        operator
 GET    /api/v1/findings/{id}                         viewer
+GET    /api/v1/findings/{id}/evidence                viewer
 PATCH  /api/v1/findings/{id}                         operator
 GET    /api/v1/findings/{id}/history                 viewer
 GET    /api/v1/exceptions                            viewer

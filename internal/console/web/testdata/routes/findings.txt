@@ -12,6 +12,7 @@ POST   /findings/selection                           operator
 POST   /findings/change                              operator
 POST   /findings/check                               operator
 GET    /findings/{id}                                viewer
+GET    /findings/{id}/evidence                       viewer
 POST   /findings/{id}                                operator
 POST   /findings/{id}/check                          operator
 GET    /cve                                          viewer

@@ -13,7 +13,7 @@ import (
 
 // startPages are the start pages with every filter and every board.
 func startPages() []string {
-	out := []string{"/", "/?by=tag", "/?view=programme&board=unit", "/?view=management&tag=web", "/?view=work&owner=Data", "/?view=work&tag=build", "/?view=security&owner=nobody-has-this-name", "/?view=audit&tag=web"}
+	out := []string{"/", "/?by=tag", "/?view=programme&board=unit", "/?view=management&tag=web", "/?view=work&owner=Data", "/?view=work&tag=build", "/?view=security&owner=nobody-has-this-name", "/?view=audit&tag=web", "/?view=audit&period=2026-Q3", "/?view=audit&period=2026-Q4&owner=Data"}
 	for _, v := range core.StartViews() {
 		out = append(out, "/?view="+string(v))
 	}
@@ -32,6 +32,11 @@ func TestStartManagement(t *testing.T) {
 	page := v.get("/?view=management").has(t, 200, "Friday, 25 December 2026", "Attackers use two of our open flaws. We have them on 4 of 41 machines.", "All of them are proven open to attack.", "On 3 more nobody can tell yet.",
 		"Six of 41 machines were not checked, so the numbers may be higher.", "It does not say that you were attacked.", "Open to attack 4", "Others not checked 5", "16 findings on 14 machines", "+3 since 26 November", "Who needs help first",
 		"No owner", "Nobody is responsible for them.", "Name an owner", "We kept 13 of 19 promises in 90 days", "More open than on 27 November: 13 then, 16 now", "Two risks are carried on purpose", "The next one comes on 28 December")
+	// All four figures say what they were.
+	page.has(t, 200, "All proven, 3 more not decided. +1 since 26 November")
+	if n := strings.Count(page.text(), " since 26 November"); n != 4 {
+		t.Errorf("%d figures say what they were", n)
+	}
 	// No number of a flaw, no score and no command stands there.
 	main := page.Body[strings.Index(page.Body, `<main`):]
 	if m := regexp.MustCompile(`>[^<]*(CVE-\d|CVSS|sudo apt)`).FindString(main); m != "" {
@@ -45,7 +50,7 @@ func TestStartManagement(t *testing.T) {
 
 func TestStartProgramme(t *testing.T) {
 	v := visit(t, demo.Options{Size: demo.Large}, "j.hale")
-	v.get("/?view=programme").has(t, 200, "23 exposed findings are late. Six of them for more than 30 days.", "489 more are late by version alone.", "8 tasks are open, 6 are late", "Two of 4 urgent updates have nobody", "git on 14 machines", "No task yet",
+	v.get("/?view=programme").has(t, 200, "23 exposed findings are late. Six of them for more than 30 days.", "489 more are late by version alone.", "8 tasks are open, 6 are late", "Exposed, no task", "exposed findings have no task yet. Show them", "Two of 4 urgent updates have nobody", "git on 14 machines", "No task yet",
 		"In 7 days 48 became 54", "On 18 December 48 findings were exposed, today 54.", "Where late work collects", "Waits for a decision", "18 machines without an owner", "38 of 500 machines were not checked", "The key is not accepted", "Install the key again")
 }
 
@@ -56,12 +61,13 @@ func TestStartSecurity(t *testing.T) {
 	if n := strings.Count(a.Body, `data-tip="`); n < 500 {
 		t.Errorf("the board has %d marks for 500 machines", n)
 	}
+	a.has(t, 200, "Scans of the next three days", "Web and edge, weekdaysToday, 11:00Tags edge, web", "Nightly scanTomorrow, 05:00All machines500")
 	v.get("/?view=security&board=system").has(t, 200, "RHEL 9.4")
 	v.get("/?view=security&board=nonsense").has(t, 400, "Machines are grouped by owner, unit, system or tag.")
 	v.get("/?view=nonsense").has(t, 400, "The start pages are")
 	v.get("/?view=security&owner=Data").has(t, 200, "Owner: Data", "58 machines")
-	v.as("l.costa") // a viewer reads everything and is offered no change
-	v.get("/?view=security").hasNot(t, "Scan all machines", "New report")
+	v.as("l.costa")                                                                                       // a viewer reads everything and is offered no change
+	v.get("/?view=security").hasNot(t, "Scan all machines", "New report", "Scans of the next three days") // nor may a viewer read the schedules
 	visit(t, demo.Options{Size: demo.Small}, "j.hale").get("/?view=security").has(t, 200, "No flaw that attackers are known to use is open here", "No source that was read says that attackers use one of them.", "One update closes open findings")
 }
 
@@ -76,8 +82,21 @@ func TestStartWork(t *testing.T) {
 }
 
 func TestStartAudit(t *testing.T) {
-	visit(t, demo.Options{}, "m.okafor").get("/?view=audit").has(t, 200, "1 January to 25 December 2026: 359 scans of 41 machines", "0 + 41 \u2212 0 = 41.", "December 2026", "On 9 days a machine had no good scan of the last 8 days.", "12 months", "The policy is version 1 of 14 September 2026, set by M. Okafor.",
-		"Who carries which risk?", "6 findings were closed in 14 days, each by a scan", "1:8.9p1-3ubuntu0.13", "41 changes in 30 days.")
+	v := visit(t, demo.Options{}, "m.okafor")
+	v.get("/?view=audit").has(t, 200, "1 January to 25 December 2026: 359 scans of 41 machines", "0 + 41 \u2212 0 = 41.", "December 2026", "On 9 days a machine had no good scan of the last 8 days.", "12 months", "The policy is version 1 of 14 September 2026, set by M. Okafor.",
+		"Who carries which risk?", "6 findings were closed in 14 days, each by a scan", "1:8.9p1-3ubuntu0.13", "41 changes in 30 days.", "How many were open to attack?", "December 2026122", "There is no older number")
+	a := v.get("/?view=audit&period=2026-Q4&tag=web").has(t, 200, "1 October to 25 December 2026: 86 scans of 41 machines", "Quarter", "October 2026", "Findings with a date, 1 October to 25 December 2026.", "closed in this period, each by a scan")
+	a.hasNot(t, "September 2026390")
+	if !strings.Contains(a.Body, `<option value="2026-Q4" selected>1 October to today`) || !strings.Contains(a.Body, `<input type="hidden" name="tag" value="web">`) || !strings.Contains(a.Body, `<option value="2026-Q3">1 July to 30 September 2026`) {
+		t.Error("the period is not chosen in the form")
+	}
+	// The list behind a number has the same period.
+	list := v.get(a.href(t, "/findings/closed?closed_before=2026-12-26&closed_since=2026-10-01")).has(t, 200, "from 1 October to 25 December 2026", "Closed since: 1 October 2026", "Closed before: 26 December 2026")
+	v.checkPage(list)
+	if a := v.get("/findings/closed?filter=form&is.closed=since-2026-10-01..2026-12-26&q=web"); a.Status != 303 || a.Header.Get("Location") != "/findings/closed?closed_before=2026-12-26&closed_since=2026-10-01&q=web" {
+		t.Errorf("the filter leads to %d %s", a.Status, a.Header.Get("Location"))
+	}
+	v.get("/?view=audit&period=2026-Q9").has(t, 400, "A period is a quarter such as 2026-Q4.")
 }
 
 // TestStartLead: the first sentence says what is known, and never more. Nobody

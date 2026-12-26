@@ -204,6 +204,13 @@ func (b *startBuilder) figures(first string) []startFigure {
 		}
 		return signed(x.Now-x.Before) + " since " + day
 	}
+	// both puts what a number is made of before how it changed.
+	both := func(sub, change string) string {
+		if sub == "" || change == "" {
+			return sub + change
+		}
+		return sub + ". " + sentence(change)
+	}
 	list := func(pairs ...string) string {
 		return b.list("/findings", append([]string{"state", "open"}, pairs...)...)
 	}
@@ -224,10 +231,12 @@ func (b *startBuilder) figures(first string) []startFigure {
 	if f.UsedMachines > 0 && f.UsedUndecided > 0 {
 		used.Sub += ", " + num(f.UsedUndecided) + " more not decided"
 	}
+	used.Sub = both(used.Sub, since(f.UsedThen))
 	late := startFigure{Icon: "clock", Text: "Exposed and late", N: num(f.LateExposed), Of: "of " + num(f.Exposed.Now) + " exposed", Href: list("overdue", "true", "verdict", string(model.VerdictExposed))}
 	if n := f.Late - f.LateExposed; n > 0 {
 		late.Sub = num(n) + " more late by version alone"
 	}
+	late.Sub = both(late.Sub, since(f.LateThen))
 	exposed := startFigure{Icon: "v-exposed", Text: "Exposed, proven", N: num(f.Exposed.Now), Of: plural(f.Exposed.Now, "finding", "findings") + " on " + count(f.ExposedMachines, "machine", "machines"), Sub: since(f.Exposed), Href: list("verdict", string(model.VerdictExposed))}
 	if plain {
 		exposed.Text, late.Text = "Open to attack, proven", "Later than we promised"
@@ -729,6 +738,9 @@ type startTasks struct {
 	Head string
 	Rows []core.TeamTasks
 	Done string
+	// NoTask says how many exposed findings nobody has planned, and NoTaskHref is
+	// their list.
+	NoTask, NoTaskHref string
 }
 
 func (b *startBuilder) teamTasks() *startTasks {
@@ -736,6 +748,11 @@ func (b *startBuilder) teamTasks() *startTasks {
 	x := &startTasks{Rows: t.Teams, Head: "No task is open"}
 	if t.Counts.Open > 0 {
 		x.Head = count(t.Counts.Open, "task is", "tasks are") + " open, " + map[bool]string{true: "none", false: num(t.Counts.Late)}[t.Counts.Late == 0] + " " + plural(max(t.Counts.Late, 1), "is", "are") + " late"
+	}
+	if x.NoTask = "Every exposed finding is in a task."; t.NoTask > 0 {
+		x.NoTask = count(t.NoTask, "exposed finding has", "exposed findings have") + " no task yet"
+		x.NoTask += "."
+		x.NoTaskHref = b.list("/findings", "state", "open", "verdict", string(model.VerdictExposed), "in_task", "false")
 	}
 	if t.Done > 0 {
 		x.Done = count(t.Done, "task was", "tasks were") + " done in the last " + count(core.TaskEndedDays, "day", "days") + ", proven by a scan."
@@ -1519,6 +1536,16 @@ func (b *startBuilder) job(u core.InstallRow, due time.Time, known map[string]co
 // startAudit is the page of somebody who counts everything again.
 type startAudit struct {
 	Population core.Population
+	// Periods are what can be chosen, Total is the name of the sum of the months.
+	Periods []Option
+	Total   string
+	// Known are the months from the first scan on, Before those of them that stand
+	// folded, and NotBefore says that nobody knows an older number.
+	Known, Before []auditMonth
+	NotBefore     string
+	// KeptWhen and ClosedWhen are the periods of the two panels, ChangesWhen that of
+	// the last one.
+	KeptWhen, ClosedWhen, ClosedHref, ChangesWhen string
 	// Months are the last three, Earlier those before them. The sums are of all.
 	Months     []auditMonth
 	Earlier    []auditMonth
@@ -1543,6 +1570,8 @@ type auditMonth struct {
 	Name string
 	core.CoverageMonth
 	Gap string
+	// Other is the rest of the findings of a month, with its sign.
+	Other string
 }
 
 type auditRule struct {
@@ -1556,16 +1585,41 @@ func (b *startBuilder) audit() error {
 	x := &startAudit{Population: cover.Population, Off: o.Off, Closed: b.blocks[core.BlockClosed].Closed, Blind: b.data.State.NotChecked, ChangesN: b.blocks[core.BlockActivity].Activity.Total}
 	changes := b.blocks[core.BlockActivity].Activity.Entries
 	x.Changes = changes[:min(len(changes), 6)] // the panel beside it has the last closed findings
+	x.Total = "12 months"
+	x.Periods = []Option{{Text: "The last 12 months", Selected: cover.Period == ""}}
+	for _, q := range cover.Periods {
+		x.Periods = append(x.Periods, Option{Value: q, Text: quarterText(b.now, q), Selected: q == cover.Period})
+	}
+	x.KeptWhen, x.ClosedWhen, x.ClosedHref, x.ChangesWhen = "last 90 days", "in "+count(x.Closed.Days, "day", "days"), "/findings/closed", "in 30 days"
+	if cover.Period != "" {
+		x.Total = "Quarter"
+		if !slices.Contains(cover.Periods, cover.Period) {
+			x.Periods = append(x.Periods, Option{Value: cover.Period, Text: quarterText(b.now, cover.Period), Selected: true})
+		}
+		when := longSpan(x.Closed.From.Time(), x.Closed.To.Time())
+		x.KeptWhen, x.ClosedWhen, x.ChangesWhen = when, "in this period", "in this period"
+		x.ClosedHref = address("/findings/closed", url.Values{"closed_since": {string(x.Closed.From)}, "closed_before": {string(core.DayOf(x.Closed.To.Time().AddDate(0, 0, 1)))}})
+	}
 	for _, m := range cover.Months {
-		if m.Scans == 0 && m.Gaps == 0 && m.Checked == 0 {
-			continue // before the first scan
+		if m.Scans == 0 && m.Gaps == 0 && m.Checked == 0 && m.Population.End == 0 && m.Population.Removed == 0 {
+			continue // before the first machine
 		}
 		row := auditMonth{Name: m.Month, CoverageMonth: m}
+		if m.Exposed != nil {
+			row.Other = signed(m.Exposed.Other)
+		}
 		if t, err := time.Parse("2006-01", m.Month); err == nil {
 			row.Name = t.Format("January 2006")
 		}
 		if m.Gaps > 0 {
 			row.Gap = "On " + count(m.Gaps, "day", "days") + " a machine had no good scan of the last " + count(core.FreshDays, "day", "days") + ". Worst on " + day(b.now, m.WorstDay.Time()) + ": " + count(m.WorstMachines, "machine", "machines")
+		}
+		if m.Exposed == nil {
+			x.NotBefore = "There is no older number: no machine was checked before."
+		} else if len(x.Known) < 3 {
+			x.Known = append(x.Known, row)
+		} else {
+			x.Before = append(x.Before, row)
 		}
 		if len(x.Months) < 3 {
 			x.Months = append(x.Months, row)
@@ -1618,6 +1672,101 @@ func (b *startBuilder) audit() error {
 	page.Sub = "Every number here can be counted again from the lists behind it."
 	page.Audit = x
 	return nil
+}
+
+// quarterText is a quarter in the words of its days.
+func quarterText(now time.Time, name string) string {
+	from, end, ok := core.QuarterDays(name)
+	if !ok {
+		return core.Visible(name, 20)
+	}
+	last := end.AddDate(0, 0, -1)
+	if last.After(now) {
+		return from.Format("2 January") + " to today"
+	}
+	return longSpan(from, last)
+}
+
+// startPlanned are the scans that schedules start in the next days.
+type startPlanned struct {
+	Rows []plannedRow
+	More int
+	// Text stands in place of the rows, or below them when nothing will start.
+	Text string
+}
+
+type plannedRow struct {
+	When, Name, Href, What string
+	Machines               int
+}
+
+const (
+	plannedDays = 3
+	plannedRows = 6
+)
+
+// planned works the next runs out of the schedules. Somebody who may not read them
+// has no such block.
+func (b *startBuilder) planned() (*startPlanned, error) {
+	if !b.s.mayOpen(b.r.Principal, "/schedules") {
+		return nil, nil
+	}
+	_, list, err := b.s.scheduleNames(b.ctx, b.r)
+	if err != nil {
+		return nil, err
+	}
+	x := &startPlanned{Text: "No scan is planned, so no machine is checked by itself."}
+	type run struct {
+		at time.Time
+		of core.Schedule
+	}
+	var runs []run
+	end := b.now.AddDate(0, 0, plannedDays)
+	for _, s := range list {
+		if !s.Enabled {
+			continue
+		}
+		x.Text = "No scan starts in the next " + count(plannedDays, "day", "days") + "."
+		// The first run is that of the store: a person can have moved it.
+		if at := s.NextRunAt; !at.IsZero() && at.Before(end) {
+			runs = append(runs, run{at, s})
+			for _, at := range runsOf(s.Cadence, at, 100, end) {
+				runs = append(runs, run{at, s})
+			}
+		}
+	}
+	slices.SortStableFunc(runs, func(a, c run) int { return a.at.Compare(c.at) })
+	x.More = max(0, len(runs)-plannedRows)
+	what := map[string]plannedRow{}
+	for _, y := range runs[:min(len(runs), plannedRows)] {
+		x.Text = ""
+		row, ok := what[y.of.ID]
+		if !ok {
+			row = plannedRow{Name: core.Visible(y.of.Name, 80), Href: "/schedules/" + y.of.ID}
+			if row.What, row.Machines, err = b.s.scheduleWhat(b.ctx, b.r, y.of); err != nil {
+				return nil, err
+			}
+			what[y.of.ID] = row
+		}
+		row.When = dayName(b.now, y.at) + ", " + y.at.UTC().Format("15:04")
+		x.Rows = append(x.Rows, row)
+	}
+	stop, err := b.s.opts.Services.Scans.Stopped(b.ctx, b.r.Principal)
+	if stop != nil {
+		x.Text = "Everything is stopped, so none of them starts until somebody lets the scans go on."
+	}
+	return x, err
+}
+
+// dayName is a day of the next days: "Today", "Tomorrow" or "Monday".
+func dayName(now, t time.Time) string {
+	switch days(now, t) {
+	case 0:
+		return "Today"
+	case 1:
+		return "Tomorrow"
+	}
+	return t.UTC().Format("Monday")
 }
 
 // longSpan is a period in a heading. The year is said once when both ends have

@@ -3,6 +3,7 @@ package core
 import (
 	"cmp"
 	"context"
+	"math"
 	"net/url"
 	"slices"
 	"strings"
@@ -38,6 +39,7 @@ const (
 	startDays     = 30  // of the trend and of "before"
 	startPeriod   = 90  // of the dates kept
 	startMonths   = 12  // of the coverage
+	startQuarters = 6   // that can be chosen in its place
 	startClosed   = 14  // days
 	startMovement = 7   // days
 	longTrendDays = 90  // for the management
@@ -85,6 +87,9 @@ func (s *StartService) Page(ctx context.Context, p Principal, q StartQuery) (Sta
 		if !slices.Contains(Catalogue(), b) {
 			problems.Addf("block", "There is no block %q.", Visible(string(b), 40))
 		}
+	}
+	if _, _, ok := QuarterDays(q.Period); q.Period != "" && !ok {
+		problems.Addf("period", "A period is a quarter such as %s.", QuarterName(s.now()))
 	}
 	if set := count([]string{q.Tag, q.Owner, q.TeamID}, func(s string) bool { return s != "" }); set > 1 {
 		problems.Addf("tag", "Choose a tag, an owner or a team, one of them.")
@@ -547,8 +552,14 @@ func (r *run) figures(ctx context.Context, rd Reader) (*FiguresBlock, error) {
 	if first := line[0]; first.Checked > 0 {
 		f.Exposed.Before, f.Exposed.BeforeDay, f.Exposed.Known = first.Total(), first.Day, true
 		f.NotChecked.Before, f.NotChecked.BeforeDay, f.NotChecked.Known = first.Machines-first.Checked, first.Day, true
+		if f.UsedThen.Before, err = rd.UsedAtEnd(ctx, r.spans().Scope, first.Day); err != nil {
+			return nil, err
+		}
+		f.UsedThen.BeforeDay, f.UsedThen.Known = first.Day, true
 	}
-	return f, nil
+	f.UsedThen.Now, f.LateThen.Now = f.UsedMachines, f.LateExposed
+	f.LateThen.BeforeDay, f.LateThen.Before, f.LateThen.Known, err = rd.LateSince(ctx, r.spans().Scope, line[0].Day)
+	return f, err
 }
 
 func (r *run) attacks(ctx context.Context, rd Reader) (*AttacksBlock, error) {
@@ -831,14 +842,18 @@ func (r *run) groups(ctx context.Context, rd Reader) (*GroupsBlock, error) {
 }
 
 func (r *run) onTime(ctx context.Context, rd Reader) (*OnTimeBlock, error) {
-	since := DayOf(r.now.AddDate(0, 0, -startPeriod))
+	since, before := DayOf(r.now.AddDate(0, 0, -startPeriod)), time.Time{}
 	out := &OnTimeBlock{Since: since, Cells: []OnTimeCell{}, Share: -1}
+	if from, end, ok := QuarterDays(r.q.Period); ok {
+		since, before = DayOf(from), end
+		out.Since, out.Until = since, r.lastDayOf(end)
+	}
 	policy, err := rd.TargetPolicy(ctx)
 	if err != nil && AsError(err).Code != CodeNotFound {
 		return nil, err
 	}
 	out.Off, out.Policy = err != nil || policy.Off, policy.Version
-	cells, exposed, err := rd.OnTime(ctx, r.base, since.Time())
+	cells, exposed, err := rd.OnTime(ctx, r.base, since.Time(), before)
 	if err != nil {
 		return nil, err
 	}
@@ -972,8 +987,13 @@ func (r *run) tasks(ctx context.Context, rd Reader) (*TasksBlock, error) {
 			}
 		}
 	}
+	if r.q.View == StartProgramme {
+		if err := r.withoutTask(ctx, rd, teams, place, out); err != nil {
+			return nil, err
+		}
+	}
 	slices.SortStableFunc(out.Teams, func(a, b TeamTasks) int {
-		return cmp.Or(b.Late-a.Late, b.ToDo+b.InProgress+b.Waiting-a.ToDo-a.InProgress-a.Waiting)
+		return cmp.Or(b.Late-a.Late, b.ToDo+b.InProgress+b.Waiting-a.ToDo-a.InProgress-a.Waiting, b.NoTask-a.NoTask)
 	})
 	ended, err := rd.EndedTasks(ctx, r.now.AddDate(0, 0, -TaskEndedDays), maxEndedListed)
 	if err != nil {
@@ -996,6 +1016,102 @@ func (r *run) tasks(ctx context.Context, rd Reader) (*TasksBlock, error) {
 	}
 }
 
+// withoutTask counts the exposed findings of which no open task takes care, by team as
+// its page counts them. A finding can belong to two teams and counts for both.
+func (r *run) withoutTask(ctx context.Context, rd Reader, teams []Team, place map[string]int, out *TasksBlock) error {
+	f, no := r.base, false
+	f.InTask, f.Verdicts = &no, []model.Verdict{model.VerdictExposed}
+	cells, err := rd.GroupCells(ctx, f, ByOwner, ByNothing)
+	if err != nil {
+		return err
+	}
+	byOwner := map[string]int{}
+	for _, c := range cells {
+		n := &GroupNumbers{Verdicts: map[model.Verdict]int{}}
+		n.add(c)
+		byOwner[FoldKey(ByOwner, c.Key)] += n.Exposed
+		out.NoTask += n.Exposed
+	}
+	if out.NoTask == 0 {
+		return nil
+	}
+	taken := map[string]bool{}
+	var tagged []string // machines that belong to a team by a tag, too
+	for _, t := range teams {
+		n := 0
+		for _, o := range t.Owners {
+			taken[FoldKey(ByOwner, o)] = true
+			n += byOwner[FoldKey(ByOwner, o)]
+		}
+		if len(t.Tags) > 0 {
+			ids, err := rd.MachinesOfTeam(ctx, t.ID)
+			if err != nil {
+				return err
+			}
+			tagged, n = append(tagged, ids...), 0
+			if ids = r.within(ids); len(ids) > 0 {
+				g := f
+				g.Machines = ids
+				total, err := rd.TotalFindings(ctx, g, MaxTotal)
+				if err != nil {
+					return err
+				}
+				n = total.N
+			}
+		}
+		i, known := place[t.ID]
+		if !known {
+			if n == 0 {
+				continue
+			}
+			ref := t.Ref()
+			i, out.Teams = len(out.Teams), append(out.Teams, TeamTasks{Team: &ref})
+		}
+		out.Teams[i].NoTask = n
+	}
+	var rest []string
+	nobody := false
+	for o, n := range byOwner {
+		if n > 0 && !taken[o] {
+			out.NoTaskNoTeam += n
+			if rest = append(rest, o); o == "" {
+				nobody = true
+			}
+		}
+	}
+	if tagged = r.within(tagged); len(tagged) > 0 && len(rest) > 0 {
+		g := f
+		g.Machines, g.Owners, g.NoOwner = tagged, slices.DeleteFunc(rest, func(o string) bool { return o == "" }), nobody
+		total, err := rd.TotalFindings(ctx, g, MaxTotal)
+		if err != nil {
+			return err
+		}
+		out.NoTaskNoTeam -= total.N
+	}
+	if i, known := place[""]; known {
+		out.Teams[i].NoTask = out.NoTaskNoTeam
+	} else if out.NoTaskNoTeam > 0 {
+		out.Teams = append(out.Teams, TeamTasks{NoTask: out.NoTaskNoTeam})
+	}
+	return nil
+}
+
+// within keeps the machines that the filter of the page leaves.
+func (r *run) within(ids []string) []string {
+	if len(r.base.Machines) == 0 {
+		return ids
+	}
+	return slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return !slices.Contains(r.base.Machines, id) })
+}
+
+// lastDayOf is the last day of a period that ends before a time, and at most today.
+func (r *run) lastDayOf(end time.Time) Day {
+	if end.After(r.now) {
+		return DayOf(r.now)
+	}
+	return DayOf(end.Add(-time.Second))
+}
+
 // activityFilter is the filter of the page for the time line.
 func (r *run) activityFilter() ActivityFilter {
 	f := ActivityFilter{}
@@ -1012,6 +1128,12 @@ func (r *run) lastDay(ctx context.Context, rd Reader) (*ActivityBlock, error) {
 	f.Days = 2
 	if r.q.View == StartAudit {
 		f.Days, f.Kinds, f.bare = startDays, []ActivityKind{ActivityPerson, ActivityAccess}, true
+		if from, end, ok := QuarterDays(r.q.Period); ok {
+			if end.After(r.now) {
+				end = r.now
+			}
+			f.To, f.Days = end, max(1, int(math.Ceil(end.Sub(from).Hours()/24)))
+		}
 	}
 	page, err := r.s.activity.list(ctx, rd, r.p, f, Page{Limit: MaxPageSize})
 	if err != nil {
@@ -1128,30 +1250,85 @@ func (r *run) content(ctx context.Context, rd Reader) (*ContentBlock, error) {
 
 func (r *run) coverage(ctx context.Context, rd Reader) (*CoverageBlock, error) {
 	y, m, _ := r.now.UTC().Date()
-	from := time.Date(y, m, 1, 0, 0, 0, 0, time.UTC).AddDate(0, 1-startMonths, 0)
-	out := &CoverageBlock{}
+	from, to := time.Date(y, m, 1, 0, 0, 0, 0, time.UTC).AddDate(0, 1-startMonths, 0), r.now
+	out := &CoverageBlock{Period: r.q.Period, Periods: []string{}}
+	if first, end, ok := QuarterDays(r.q.Period); ok {
+		if from = first; end.Before(to) {
+			to = end.Add(-time.Millisecond)
+		}
+		if from.After(r.now) {
+			return nil, Invalidf("period", "This quarter has not begun.")
+		}
+	}
+	// A quarter can be asked for from the one on in which the first machine came.
+	for t := time.Date(y, (m-1)/3*3+1, 1, 0, 0, 0, 0, time.UTC); len(out.Periods) < startQuarters; t = t.AddDate(0, -3, 0) {
+		p, err := rd.Population(ctx, t, t.AddDate(0, 3, 0).Add(-time.Millisecond))
+		if err != nil {
+			return nil, err
+		}
+		if p.Start+p.Added == 0 {
+			break
+		}
+		out.Periods = append(out.Periods, QuarterName(t))
+	}
 	var err error
-	if out.Population, err = rd.Population(ctx, from, r.now); err != nil {
+	if out.Population, err = rd.Population(ctx, from, to); err != nil {
 		return nil, err
 	}
 	if out.Months, err = rd.ScanMonths(ctx, from); err != nil {
 		return nil, err
 	}
+	last := to.UTC().Format("2006-01")
+	out.Months = slices.DeleteFunc(out.Months, func(x CoverageMonth) bool { return x.Month > last })
 	place := map[string]int{}
 	for i, x := range out.Months {
 		place[x.Month] = i
 	}
-	for t := from; !t.After(r.now); t = t.AddDate(0, 1, 0) {
-		if k := t.Format("2006-01"); !slices.ContainsFunc(out.Months, func(x CoverageMonth) bool { return x.Month == k }) {
+	for t := from; !t.After(to); t = t.AddDate(0, 1, 0) {
+		k := t.Format("2006-01")
+		if _, ok := place[k]; !ok {
 			place[k] = len(out.Months)
 			out.Months = append(out.Months, CoverageMonth{Month: k}) // a month without a scan is a gap, and stands there
 		}
+		end := t.AddDate(0, 1, 0).Add(-time.Millisecond)
+		if end.After(to) {
+			end = to
+		}
+		if out.Months[place[k]].Population, err = rd.Population(ctx, t, end); err != nil {
+			return nil, err
+		}
 	}
-	line, err := rd.Trend(ctx, SpanFilter{Verdicts: []model.Verdict{model.VerdictExposed}}, DayOf(from), DayOf(r.now), FreshDays)
+	// The day before is the number at the start.
+	line, err := rd.Trend(ctx, SpanFilter{Verdicts: []model.Verdict{model.VerdictExposed}}, DayOf(from.AddDate(0, 0, -1)), DayOf(to), FreshDays)
 	if err != nil {
 		return nil, err
 	}
-	for _, d := range line {
+	for i := 1; i < len(line); i++ {
+		at, ok := place[string(line[i].Day)[:7]]
+		if !ok {
+			continue
+		}
+		m := out.Months[at].Exposed
+		if m == nil {
+			m = &ExposedMonth{Start: line[i-1].Total(), End: line[i].Total()}
+			if line[i-1].Checked == 0 {
+				if line[i].Checked == 0 {
+					continue // nobody looked, so nobody knows
+				}
+				// What the first scan found was there before.
+				m.Start, m.Since = m.End, line[i].Day
+			}
+			if out.Months[at].Exposed = m; m.Since != "" {
+				continue
+			}
+		}
+		for _, n := range line[i].Opened {
+			m.New += n
+		}
+		m.Repaired, m.End = m.Repaired+line[i].Fixed, line[i].Total()
+		m.Other = m.End - m.Start - m.New + m.Repaired
+	}
+	for _, d := range line[1:] {
 		i, ok := place[string(d.Day)[:7]]
 		if !ok || d.Machines == d.Checked {
 			continue
@@ -1202,10 +1379,16 @@ func (r *run) closed(ctx context.Context, rd Reader) (*ClosedBlock, error) {
 	}
 	f := r.base
 	f.States, f.ClosedWithin = []FindingState{FindingResolved}, startClosed
+	out := &ClosedBlock{Days: startClosed, Open: n.Findings, ByVersion: n.ByVersion}
+	if from, end, ok := QuarterDays(r.q.Period); ok {
+		f.ClosedWithin, f.ClosedSince, f.ClosedBefore = 0, from, end
+		out.From, out.To = DayOf(from), r.lastDayOf(end)
+	}
 	total, err := rd.TotalFindings(ctx, f, MaxTotal)
 	if err != nil {
 		return nil, err
 	}
 	list, err := rd.Findings(ctx, f, SortFindingClosed, Descending, Page{Limit: startReports})
-	return &ClosedBlock{Days: startClosed, Closed: total.N, First: list.Items, Open: n.Findings, ByVersion: n.ByVersion}, err
+	out.Closed, out.First = total.N, list.Items
+	return out, err
 }

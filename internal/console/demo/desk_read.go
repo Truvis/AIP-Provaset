@@ -351,15 +351,15 @@ func (t *deskTx) ActivityRows(ctx context.Context, q core.ActivityQuery) (core.A
 
 // ---------- the start pages ----------
 
-func (t *deskTx) OnTime(ctx context.Context, q core.FindingFilter, since time.Time) (all, exposed []core.OnTimeCell, err error) {
-	if all, err = t.onTime(ctx, q, since); err == nil {
+func (t *deskTx) OnTime(ctx context.Context, q core.FindingFilter, since, before time.Time) (all, exposed []core.OnTimeCell, err error) {
+	if all, err = t.onTime(ctx, q, since, before); err == nil {
 		q.Verdicts = []model.Verdict{model.VerdictExposed}
-		exposed, err = t.onTime(ctx, q, since)
+		exposed, err = t.onTime(ctx, q, since, before)
 	}
 	return all, exposed, err
 }
 
-func (t *deskTx) onTime(ctx context.Context, q core.FindingFilter, since time.Time) ([]core.OnTimeCell, error) {
+func (t *deskTx) onTime(ctx context.Context, q core.FindingFilter, since, before time.Time) ([]core.OnTimeCell, error) {
 	w, done := t.open(ctx)
 	defer done()
 	type key struct {
@@ -389,7 +389,7 @@ func (t *deskTx) onTime(ctx context.Context, q core.FindingFilter, since time.Ti
 		c.Late += btoi(!f.DueAt.After(now))
 		c.MonthLate += btoi(!f.DueAt.After(now.AddDate(0, 0, -30)))
 	}
-	q.States, q.ClosedSince = []core.FindingState{core.FindingResolved}, since
+	q.States, q.ClosedSince, q.ClosedBefore = []core.FindingState{core.FindingResolved}, since, before
 	closed, err := w.matching(q)
 	for _, f := range closed {
 		if !f.DueAt.IsZero() {
@@ -407,6 +407,25 @@ func (t *deskTx) onTime(ctx context.Context, q core.FindingFilter, since time.Ti
 	}
 	return out, err
 }
+
+// UsedAtEnd and LateSince invent the past of two figures: a little less than now, as
+// the drawing has it.
+func (t *deskTx) UsedAtEnd(ctx context.Context, scope core.Scope, _ core.Day) (int, error) {
+	yes := true
+	list, err := t.store.all.Findings.List(ctx, boss, core.FindingFilter{States: []core.FindingState{core.FindingOpen}, KEV: &yes, Verdicts: []model.Verdict{model.VerdictExposed, core.ExposedByVersion}, Owners: scope.Owners, Tags: scope.Tags, Machines: scope.Machines}, core.SortFindingUrgency, core.Descending, core.Page{Limit: core.MaxPageSize})
+	names := map[string]bool{}
+	for _, f := range list.Items {
+		names[f.Machine.ID] = true
+	}
+	return len(names) - len(names)/4, err
+}
+
+func (t *deskTx) LateSince(ctx context.Context, scope core.Scope, from core.Day) (core.Day, int, bool, error) {
+	n, err := t.store.all.Findings.Total(ctx, boss, core.FindingFilter{Overdue: true, Verdicts: []model.Verdict{model.VerdictExposed}, Owners: scope.Owners, Tags: scope.Tags, Machines: scope.Machines})
+	return from, n.N - n.N/4, err == nil, err
+}
+
+func (t *deskTx) MeasureLate(context.Context) error { return nil }
 
 func (t *deskTx) FailedIn(context.Context, string) (int, int, error) { return 0, 0, nil }
 

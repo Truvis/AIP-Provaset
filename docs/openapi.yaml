@@ -1234,6 +1234,11 @@ paths:
           description: a day or a time
           schema:
             type: string
+        - name: closed_before
+          in: query
+          description: a day or a time, the first one that is not in the period
+          schema:
+            type: string
         - name: closed_within
           in: query
           description: closed in the last so many days
@@ -1592,6 +1597,11 @@ paths:
         - name: closed_since
           in: query
           description: a day or a time
+          schema:
+            type: string
+        - name: closed_before
+          in: query
+          description: a day or a time, the first one that is not in the period
           schema:
             type: string
         - name: closed_within
@@ -1965,6 +1975,11 @@ paths:
           description: a day or a time
           schema:
             type: string
+        - name: closed_before
+          in: query
+          description: a day or a time, the first one that is not in the period
+          schema:
+            type: string
         - name: closed_within
           in: query
           description: closed in the last so many days
@@ -2295,6 +2310,11 @@ paths:
           description: a day or a time
           schema:
             type: string
+        - name: closed_before
+          in: query
+          description: a day or a time, the first one that is not in the period
+          schema:
+            type: string
         - name: closed_within
           in: query
           description: closed in the last so many days
@@ -2483,6 +2503,37 @@ paths:
           $ref: '#/components/responses/NotFound'
         "409":
           $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/findings/{id}/evidence:
+    get:
+      operationId: getFindingsIdEvidence
+      summary: 'The evidence of a finding as one text for people: what was read, the rule, its sources with their digests, the day and the content. What the role may not read is left out and named'
+      tags:
+        - findings
+      x-role: viewer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            text/plain:
+              schema:
+                type: string
+                contentMediaType: text/plain
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
         "429":
           $ref: '#/components/responses/TooMany'
   /api/v1/findings/{id}/history:
@@ -4653,6 +4704,11 @@ paths:
         - name: closed_since
           in: query
           description: a day or a time
+          schema:
+            type: string
+        - name: closed_before
+          in: query
+          description: a day or a time, the first one that is not in the period
           schema:
             type: string
         - name: closed_within
@@ -10197,6 +10253,10 @@ components:
       properties:
         days:
           type: integer
+        from:
+          type: string
+        to:
+          type: string
         closed:
           type: integer
         first:
@@ -10732,9 +10792,16 @@ components:
     CoverageBlock:
       type: object
       required:
+        - periods
         - population
         - months
       properties:
+        period:
+          type: string
+        periods:
+          type: array
+          items:
+            type: string
         population:
           $ref: '#/components/schemas/Population'
         months:
@@ -10751,6 +10818,8 @@ components:
         - left_over
         - gaps
         - worst_machines
+        - population
+        - exposed
       properties:
         month:
           type: string
@@ -10768,6 +10837,12 @@ components:
           type: string
         worst_machines:
           type: integer
+        population:
+          $ref: '#/components/schemas/Population'
+        exposed:
+          anyOf:
+            - $ref: '#/components/schemas/ExposedMonth'
+            - type: "null"
     CoveredFinding:
       type: object
       required:
@@ -11758,6 +11833,27 @@ components:
           type: integer
         exposed_by_version:
           type: integer
+    ExposedMonth:
+      type: object
+      required:
+        - start
+        - new
+        - repaired
+        - other
+        - end
+      properties:
+        since:
+          type: string
+        start:
+          type: integer
+        new:
+          type: integer
+        repaired:
+          type: integer
+        other:
+          type: integer
+        end:
+          type: integer
     ExtendBody:
       type: object
       required:
@@ -12072,6 +12168,8 @@ components:
         - used_undecided
         - late
         - late_exposed
+        - used_machines_then
+        - late_exposed_then
         - not_checked
         - machines
         - paused
@@ -12094,6 +12192,10 @@ components:
           type: integer
         late_exposed:
           type: integer
+        used_machines_then:
+          $ref: '#/components/schemas/Figure'
+        late_exposed_then:
+          $ref: '#/components/schemas/Figure'
         not_checked:
           $ref: '#/components/schemas/Figure'
         machines:
@@ -14805,6 +14907,8 @@ components:
         policy:
           type: integer
         since:
+          type: string
+        until:
           type: string
         cells:
           type: array
@@ -18066,6 +18170,8 @@ components:
         - mine
         - waiting
         - done
+        - exposed_without_task
+        - exposed_without_task_or_team
       properties:
         counts:
           $ref: '#/components/schemas/TaskCounts'
@@ -18082,6 +18188,10 @@ components:
           items:
             $ref: '#/components/schemas/Task'
         done:
+          type: integer
+        exposed_without_task:
+          type: integer
+        exposed_without_task_or_team:
           type: integer
         next_scan_at:
           type: string
@@ -18203,6 +18313,7 @@ components:
         - in_progress
         - waiting
         - late
+        - exposed_without_task
       properties:
         team:
           anyOf:
@@ -18215,6 +18326,8 @@ components:
         waiting:
           type: integer
         late:
+          type: integer
+        exposed_without_task:
           type: integer
     TemplateBody:
       type: object

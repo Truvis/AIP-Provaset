@@ -1141,8 +1141,14 @@ type Start interface {
 	Page(ctx context.Context, p Principal, q StartQuery) (StartPage, error)
 }
 
+type StartWriter interface {
+	MeasureLate(ctx context.Context) error
+}
+
 type StartReader interface {
-	OnTime(ctx context.Context, f FindingFilter, closedSince time.Time) (all, exposed []OnTimeCell, err error)
+	OnTime(ctx context.Context, f FindingFilter, closedSince, closedBefore time.Time) (all, exposed []OnTimeCell, err error)
+	UsedAtEnd(ctx context.Context, scope Scope, day Day) (int, error)
+	LateSince(ctx context.Context, scope Scope, from Day) (day Day, n int, ok bool, err error)
 	FailedIn(ctx context.Context, scanID string) (machines, detections int, err error)
 	Population(ctx context.Context, from, to time.Time) (Population, error)
 	ScanMonths(ctx context.Context, from time.Time) ([]CoverageMonth, error)

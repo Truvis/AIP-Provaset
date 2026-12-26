@@ -96,4 +96,5 @@ type Tx interface {
 	AttackWriter
 	LogWriter
 	MeasuredWriter
+	StartWriter
 }
