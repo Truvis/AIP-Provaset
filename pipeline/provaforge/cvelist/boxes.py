@@ -102,6 +102,8 @@ def read(system: System, said: Said, entries: list[dict[str, Any]], count: Any, 
 
     scheme = system.scheme
     ends: list[tuple[str, str, bool]] = []  # (start as written, end, whether the maker names it as good)
+    if system.foreign:
+        said.open = True  # its "unaffected" is not the word of the maker
     for entry in entries:
         default = entry.get("defaultStatus")
         if default == "affected":

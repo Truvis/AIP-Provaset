@@ -37,6 +37,13 @@ const deviceTargets = `  api+vsphere://host[:port] a vCenter Server or an ESXi h
                             with a checksum and with encryption
   api+epmm://user@host[:port], api+fmc://user@host[:port]
                             Ivanti EPMM and Cisco Firewall Management Center, with a password
+  ssh+<kind>://user@host[:port]
+                            the command line of a device, with a key. <kind> is fortinet, panos,
+                            junos, cisco, ise, sdwan-manager, sdwan-controller, gaia, netscaler
+                            or vyos
+  upnp://host[:port], upnp://host:port/<page>
+                            the model that a router, a camera or a storage box announces: does
+                            its maker still care for it?
 `
 
 const sshUsage = `ssh targets:

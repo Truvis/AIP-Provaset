@@ -50,6 +50,14 @@ func TestTraps(t *testing.T) {
 		{"early2", "9.0.0-RC1", "8.5.100", above},
 		{"zimbra", "9.0.0-P41", "9.0.0", above},
 		{"zimbra", "9.0.0-P41", "10.0.0", below},
+		{"sfos", "18.5.3-408", "18.5.10", below},
+		{"sfos", "19.0.0", "18.5.10", above},
+		{"dsm", "7.2.1-69057", "7.2.1-69057-6", below},
+		{"dsm", "7.2-64570-4", "7.2.1-69057", below},
+		{"qts", "5.1.2.2533", "5.1.10.2533", below},
+		{"routeros", "7.25beta3", "7.25", below},
+		{"routeros", "7.24rc2", "7.24beta10", above},
+		{"routeros", "6.49", "6.49.21", below},
 		{"numbers", "15.02.1748.053", "15.2.1748.53", equal},
 	} {
 		s, ok := Get(c.scheme)
