@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"provaset/internal/console/core"
 	"provaset/internal/console/demo"
@@ -24,11 +25,14 @@ type holding struct {
 	core.Machines
 	containers *model.Containers
 	asked      *core.ContainerFilter
+	failed     bool // the last scan
 }
 
 func (m holding) Get(ctx context.Context, p core.Principal, id string) (core.Machine, error) {
 	x, err := m.Machines.Get(ctx, p, id)
-	x.Containers = m.containers
+	if x.Containers = m.containers; m.failed {
+		x.LastScanAt, x.LastError = x.LastGoodScanAt.Add(time.Hour), "ssh: connection refused"
+	}
 	return x, err
 }
 
@@ -82,15 +86,18 @@ func TestPagesSayContainers(t *testing.T) {
 	v.get("/").hasNot(t, "ontainer")
 
 	var asked core.ContainerFilter
-	v.s.opts.Services.Machines = holding{services.Machines, docker, &asked}
+	v.s.opts.Services.Machines = holding{Machines: services.Machines, containers: docker, asked: &asked}
 	v.checkPage(v.get(host[1]).has(t, 200, saysOne))
 	v.checkPage(v.get("/machines?containers=running").has(t, 200, "Containers: Some run", "12 containers not checked"))
 	if asked != core.ContainersRun {
 		t.Errorf("the list asked for %q", asked)
 	}
-	v.s.opts.Services.Machines = holding{services.Machines, noOne, &asked}
+	v.s.opts.Services.Machines = holding{Machines: services.Machines, containers: noOne, asked: &asked}
 	v.checkPage(v.get(host[1]).has(t, 200, saysNo))
 	v.checkPage(v.get("/machines?containers=unknown").has(t, 200, "Containers: Not known", "ontainers not known"))
+	// The list and the overview count it on after a failed scan, so its page says it too.
+	v.s.opts.Services.Machines = holding{Machines: services.Machines, containers: docker, asked: &asked, failed: true}
+	v.checkPage(v.get(host[1]).has(t, 200, "Not checked since", "That scan said about containers: "+saysOne))
 	if r := v.get("/machines?containers=many"); r.Status == 200 {
 		t.Error("a filter that does not exist is ignored")
 	}
