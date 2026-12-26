@@ -190,6 +190,9 @@ func TestTheAnswerIsNeverTooGood(t *testing.T) {
 	if a := answer(core.AnswerAttacked); a.UsedFlaws != 1 || a.UsedUndecided != 1 || a.UsedProven != 0 {
 		t.Errorf("a flaw that attackers use, and nobody can say whether it can be reached: %+v", a)
 	}
+	if _, blocks := b.page(viewer, core.StartQuery{View: core.StartSecurity}); blocks[core.BlockFigures].Figures.UsedMachines != 0 || blocks[core.BlockFigures].Figures.UsedUndecided != 1 {
+		t.Errorf("the figures say nothing of it: %+v", blocks[core.BlockFigures].Figures)
+	}
 	b.scanned(m, "x", benchFinding("CVE-1", model.VerdictExposed, model.LevelLow))
 	answer(core.AnswerExposed)
 	b.scanned(m, "x", flaw, benchFinding("CVE-2", model.VerdictExposed, model.LevelLow))
@@ -418,6 +421,19 @@ func TestWallScreens(t *testing.T) {
 	_, err = b.walls.Screen(bg, key, client)
 	wantError(t, err, core.CodeUnauthenticated)
 	wantError(t, b.walls.Revoke(bg, admin, w.ID), core.CodeConflict)
+	// A new key for the same room, but not a second one beside a key that works.
+	proven.ProofAt = b.now()
+	for range 2 {
+		again, _, err := b.walls.Create(bg, proven, core.WallInput{Name: "LOBBY", Days: 30})
+		no(t, err)
+		_, _, err = b.walls.Create(bg, proven, core.WallInput{Name: "Lobby", Days: 30})
+		wantError(t, err, core.CodeConflict)
+		b.wait(31 * 24 * time.Hour)
+		proven.ProofAt = b.now()
+		if list, err := b.walls.List(bg, admin); err != nil || !slices.ContainsFunc(list, func(x core.Wall) bool { return x.ID == again.ID }) {
+			t.Errorf("the screens: %+v, %v", list, err)
+		}
+	}
 }
 
 func TestOwnReports(t *testing.T) {

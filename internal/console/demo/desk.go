@@ -968,6 +968,7 @@ func (t *deskTx) WallByHash(ctx context.Context, hash [32]byte) (core.Wall, erro
 func (t *deskTx) InsertWall(ctx context.Context, x core.Wall, hash [32]byte) error {
 	w, done := t.open(ctx)
 	defer done()
+	w.desk.walls = slices.DeleteFunc(w.desk.walls, func(o core.Wall) bool { return strings.EqualFold(o.Name, x.Name) && !o.Works(x.CreatedAt) })
 	if slices.ContainsFunc(w.desk.walls, func(o core.Wall) bool { return strings.EqualFold(o.Name, x.Name) }) {
 		return &core.Error{Code: core.CodeConflict, Field: "name", Message: "There is a screen named " + x.Name + " already."}
 	}

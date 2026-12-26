@@ -409,6 +409,17 @@ func TestLookOfTheOrganisation(t *testing.T) {
 
 // TestWall: a key opens the screen and nothing else, and a screen without a key
 // that works has no number.
+// TestWallSaysWhatIsNotDecided: a zero beside "Used in attacks" would say that no
+// machine has such a flaw, also when nobody can tell.
+func TestWallSaysWhatIsNotDecided(t *testing.T) {
+	for want, f := range map[string]core.FiguresBlock{"1 not decided": {Machines: 18, UsedUndecided: 1}, "2 more not decided": {Machines: 18, UsedMachines: 3, UsedUndecided: 2}, "": {Machines: 18, UsedMachines: 3}} {
+		page := newWallPage(core.WallScreen{Figures: &f}, demo.Now)
+		if got := page.Rows[0]; got.Text != "Used in attacks" || got.N != f.UsedMachines || got.More != want {
+			t.Errorf("%+v, want %q", got, want)
+		}
+	}
+}
+
 func TestWall(t *testing.T) {
 	for _, names := range []bool{false, true} {
 		v := visit(t, demo.Options{Size: demo.Large}, "m.okafor")
@@ -444,6 +455,8 @@ func TestWall(t *testing.T) {
 		list.has(t, 200, "One screen", "Operations room", "Now")
 		v.post(list.href(t, "/settings/walls/"), nil).has(t, 200, "The key is revoked. The screen goes dark within a minute.", "Operations room, revoked on 25 December 2026.")
 		v.get("/wall").has(t, 401, "The key of this screen is over").hasNot(t, "Containers", "Exposed")
+		v.as("m.okafor")
+		v.post("/settings/walls", form).has(t, 200, "The key for Operations room")
 	}
 
 	v := visit(t, demo.Options{}, "m.okafor")

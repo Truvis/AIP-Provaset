@@ -189,6 +189,7 @@ type wallPage struct {
 type wallFigure struct {
 	Icon, Text, Unit string
 	N                int
+	More             string // what the number does not have
 }
 
 type wallGroup struct {
@@ -231,7 +232,10 @@ func newWallPage(x core.WallScreen, now time.Time) wallPage {
 	if f := x.Figures; f != nil {
 		page.Exposed, page.Unseen = f.Exposed.Now, f.Machines+f.Paused == 0 || f.NotChecked.Now == f.Machines && f.Exposed.Now == 0
 		page.On = "on " + num(f.ExposedMachines) + " of " + count(f.Machines+f.Paused, "machine", "machines")
-		page.Rows = []wallFigure{{"flag", "Used in attacks", plural2(f.UsedMachines, "machine"), f.UsedMachines}, {"clock", "Past the date", plural2(f.Late, "finding"), f.Late}, {"no-read", "Not checked", plural2(f.NotChecked.Now, "machine"), f.NotChecked.Now}}
+		page.Rows = []wallFigure{{Icon: "flag", Text: "Used in attacks", Unit: plural2(f.UsedMachines, "machine"), N: f.UsedMachines}, {Icon: "clock", Text: "Past the date", Unit: plural2(f.Late, "finding"), N: f.Late}, {Icon: "no-read", Text: "Not checked", Unit: plural2(f.NotChecked.Now, "machine"), N: f.NotChecked.Now}}
+		if f.UsedUndecided > 0 { // a zero would say that nobody has such a flaw
+			page.Rows[0].More = num(f.UsedUndecided) + map[bool]string{true: " more", false: ""}[f.UsedMachines > 0] + " not decided"
+		}
 		if page.Unseen { // two zeros that nobody has looked at
 			page.Rows = page.Rows[2:]
 		}

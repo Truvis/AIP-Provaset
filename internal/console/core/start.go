@@ -254,10 +254,13 @@ type FiguresBlock struct {
 	Used         Figure `json:"used"`
 	UsedMachines int    `json:"used_machines"`
 	UsedProven   int    `json:"used_proven"`
-	Late         int    `json:"late"`
-	LateExposed  int    `json:"late_exposed"`
-	NotChecked   Figure `json:"not_checked"`
-	Machines     int    `json:"machines"`
+	// UsedUndecided are machines that UsedMachines does not have, because nobody
+	// can say whether they have the flaw.
+	UsedUndecided int    `json:"used_undecided"`
+	Late          int    `json:"late"`
+	LateExposed   int    `json:"late_exposed"`
+	NotChecked    Figure `json:"not_checked"`
+	Machines      int    `json:"machines"`
 	// Paused are machines that nobody scans. ExposedMachines, UsedMachines and
 	// UsedProven count them, Machines and NotChecked do not.
 	Paused int `json:"paused"`

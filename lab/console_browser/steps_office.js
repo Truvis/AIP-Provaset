@@ -81,7 +81,7 @@ const steps = {
     const exposed = await total(operator, "verdict=exposed&state=open");
     ok((await screen.text(".huge")).trim() === String(exposed), "it shows the number of the list", [await screen.text(".huge"), exposed]);
     ok(!/db-01|db-replica-01|mail-gw-01/.test(words), "without the box it names no machine", words.slice(0, 900));
-    ok(/not checked/i.test(words), "it says what was not checked", words.slice(0, 900));
+    ok(/not checked/i.test(words) && /Used in attacks\s+1 not decided/.test(words), "it says what was not checked, and what nobody can decide", words.slice(0, 900));
     for (const at of ["/", "/findings", "/machines", "/api/v1/findings", "/api/v1/machines", "/account", "/settings/walls", "/reports", "/stop"]) {
       const res = await screen.tab.request.get(screen.base + at, { maxRedirects: 0, ignoreHTTPSErrors: true });
       ok([302, 303, 401].includes(res.status()) && !/web-01|db-01/.test(await res.text()), `the key opens nothing else: ${at}`, res.status());
@@ -139,7 +139,7 @@ const steps = {
     await p.go("/scans/" + scan);
     await p.click('main button:has-text("Scan the "), main button:has-text("Scan these"), main button:has-text("again")');
     const rest = last(p.tab.url());
-    await until("the end of the rest", 300, async () => { await p.go("/scans/" + rest, { look: false }); return !await p.tab.locator("main [data-poll]").count(); });
+    await until("the end of the rest", 300, async () => { await p.go("/scans/" + rest, { look: false }); return !await p.tab.locator("main button:has-text('Cancel the scan')").count(); });
     await p.go("/scans/" + rest); await p.view("stop-rest");
     await p.go("/machines?checked=false");
     ok(await shown(p) === 3, "one button has read the others", await shown(p));

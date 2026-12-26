@@ -212,6 +212,9 @@ func (b *startBuilder) figures(first string) []startFigure {
 	default:
 		used.Sub = num(f.UsedProven) + " proven, " + num(f.UsedMachines-f.UsedProven) + " by version"
 	}
+	if f.UsedMachines > 0 && f.UsedUndecided > 0 {
+		used.Sub += ", " + num(f.UsedUndecided) + " more not decided"
+	}
 	late := startFigure{Icon: "clock", Text: "Exposed and late", N: num(f.LateExposed), Of: "of " + num(f.Exposed.Now) + " exposed", Href: list("overdue", "true", "verdict", string(model.VerdictExposed))}
 	if n := f.Late - f.LateExposed; n > 0 {
 		late.Sub = num(n) + " more late by version alone"
@@ -967,6 +970,9 @@ func (b *startBuilder) board() *startBoard {
 	used.Text = plural(f.UsedMachines, "machine", "machines") + " with a flaw that attackers use"
 	if f.UsedMachines > 0 {
 		used.Text += ", " + map[bool]string{true: "all", false: num(f.UsedProven)}[f.UsedProven == f.UsedMachines] + " proven"
+		if f.UsedUndecided > 0 {
+			used.Text += ", and " + num(f.UsedUndecided) + " more not decided"
+		}
 	} else if f.Used.Now > 0 {
 		used.Text += ", and " + used.Sub
 	}
@@ -1554,7 +1560,7 @@ func (b *startBuilder) audit() error {
 	}
 	x.Sum.Name = "All"
 	for _, l := range model.Levels() {
-		row := auditRule{Name: ratingName(l), Days: days[l]}
+		row := auditRule{Name: ratingName(l), Days: cmp.Or(days[l], "No rule")} // a person has set the date
 		n := 0
 		for _, c := range o.Cells {
 			if c.Priority == l {

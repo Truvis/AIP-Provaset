@@ -104,7 +104,12 @@ func (t *tx) WallByHash(ctx context.Context, hash [32]byte) (core.Wall, error) {
 	return w, missing(err, "screen")
 }
 
+// InsertWall takes the place of a screen with the same name whose key is over: the
+// room is still there, and the audit log has the old key.
 func (t *tx) InsertWall(ctx context.Context, w core.Wall, hash [32]byte) error {
+	if _, err := t.exec(ctx, "DELETE FROM walls WHERE name = ? AND (revoked_at > 0 OR expires_at <= ?)", w.Name, ms(w.CreatedAt)); err != nil {
+		return err
+	}
 	_, err := t.exec(ctx, "INSERT INTO walls (hash, "+wallColumns+") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", hash[:], w.ID, w.Name, w.Prefix, asJSON{w.Settings}, actor(w.CreatedBy), ms(w.CreatedAt), ms(w.ExpiresAt), ms(w.RevokedAt), ms(w.LastUsedAt), w.LastUsedFrom)
 	return taken(err, "name", "There is a screen named %s already.", w.Name)
 }

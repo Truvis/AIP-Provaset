@@ -147,7 +147,7 @@ func TestEvidenceBesideTheZIP(t *testing.T) {
 		v.get(to)
 	}
 	a := v.get(to).has(t, 200, "Download the ZIP", "The summary is there too as Word")
-	if !regexp.MustCompile(`href="` + to + `/files/zip"[^>]*>(?:<svg.*?</svg>)?Download the ZIP`).MatchString(a.Body) || !strings.Contains(a.Body, to+"/files/docx") {
+	if !regexp.MustCompile(`href="`+to+`/files/zip"[^>]*>(?:<svg.*?</svg>)?Download the ZIP`).MatchString(a.Body) || !strings.Contains(a.Body, to+"/files/docx") {
 		t.Errorf("the button does not lead to the ZIP:\n%s", a.Body)
 	}
 	v.checkPage(a)

@@ -62,6 +62,8 @@ type run struct {
 	cells    map[GroupBy][]GroupCell
 	numbers  *GroupNumbers
 	line     []TrendPoint
+	names    map[string]bool // usedOn
+	worst    map[string]int
 }
 
 func (s *StartService) Page(ctx context.Context, p Principal, q StartQuery) (StartPage, error) {
@@ -400,24 +402,9 @@ func (r *run) answer(ctx context.Context, rd Reader) (*AnswerBlock, error) {
 			a.ExposedNotChecked++
 		}
 	}
-	flaws, err := rd.GroupCells(ctx, usedNow(r.base), ByDetection, ByMachine)
+	names, worst, err := r.usedOn(ctx, rd)
 	if err != nil {
 		return nil, err
-	}
-	names, worst := map[string]bool{}, map[string]int{}
-	for _, c := range flaws {
-		if c.N == 0 {
-			continue
-		}
-		names[c.Key] = true
-		rank := 1
-		switch c.Verdict {
-		case model.VerdictExposed:
-			rank = 3
-		case ExposedByVersion:
-			rank = 2
-		}
-		worst[c.Sub] = max(worst[c.Sub], rank)
 	}
 	a.UsedFlaws, a.UsedMachines = len(names), len(worst)
 	for _, m := range machines {
@@ -470,6 +457,35 @@ func (r *run) answer(ctx context.Context, rd Reader) (*AnswerBlock, error) {
 	return a, nil
 }
 
+// usedOn finds the open flaws that attackers use, and for each machine that has
+// one of them how sure that is: 3 when it is proven, 2 by version, 1 when nobody
+// can tell.
+func (r *run) usedOn(ctx context.Context, rd Reader) (names map[string]bool, worst map[string]int, err error) {
+	if r.worst != nil {
+		return r.names, r.worst, nil
+	}
+	cells, err := rd.GroupCells(ctx, usedNow(r.base), ByDetection, ByMachine)
+	if err != nil {
+		return nil, nil, err
+	}
+	r.names, r.worst = map[string]bool{}, map[string]int{}
+	for _, c := range cells {
+		if c.N == 0 {
+			continue
+		}
+		r.names[c.Key] = true
+		rank := 1
+		switch c.Verdict {
+		case model.VerdictExposed:
+			rank = 3
+		case ExposedByVersion:
+			rank = 2
+		}
+		r.worst[c.Sub] = max(r.worst[c.Sub], rank)
+	}
+	return r.names, r.worst, nil
+}
+
 func (r *run) figures(ctx context.Context, rd Reader) (*FiguresBlock, error) {
 	n, err := r.totals(ctx, rd)
 	if err != nil {
@@ -495,6 +511,15 @@ func (r *run) figures(ctx context.Context, rd Reader) (*FiguresBlock, error) {
 		}
 		if m.ExposedUsed+m.VersionUsed > 0 {
 			f.UsedMachines++
+		}
+	}
+	_, worst, err := r.usedOn(ctx, rd)
+	if err != nil {
+		return nil, err
+	}
+	for _, w := range worst {
+		if w == 1 {
+			f.UsedUndecided++
 		}
 	}
 	late := r.base
