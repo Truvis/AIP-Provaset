@@ -10,7 +10,20 @@ CISA, the cyber security agency of the United States, keeps a public list of fla
 
 **On 2026-12-25 Provaset could find 252 of them.** We said "about 280" before. That was too high: section 2.1 says why.
 
-**Since 2026-12-26 it can find <!-- attacked -->733 of 1,867 attacked flaws (143 of 366 that ransomware groups use), with the content of 2026-12-26 and CISA's list of 2026-12-23<!-- /attacked -->.** The scanner was given a machine with each of these flaws and named every one. Most of the step from 252 came with the version data of SUSE, AlmaLinux, Rocky Linux, Amazon Linux, Azure Linux and the paid support of old Debian releases. The last 213 are flaws of Windows itself: the scanner reads them from a file that the Windows machine writes about itself. The machines in this count are made by the test. **No real Windows Server was looked at yet**, so nothing is called "not affected" there. Business programs and libraries on Linux servers that no distribution packages came next: 212 flaws, 43 of them used by ransomware groups. For 301 more, 82 of them used by ransomware groups, the version data is in the scanner and nothing reads the version of these products yet: firewalls and network devices, other products of Microsoft.
+**Since 2026-12-26 it can find <!-- attacked -->1058 of 1,867 attacked flaws (246 of 366 that ransomware groups use), with the content of 2026-12-26 and CISA's list of 2026-12-23<!-- /attacked -->.** The scanner was given a machine with each of these flaws and named every one.
+
+| Where the flaws are | Found | With ransomware |
+| --- | --- | --- |
+| Packages of Linux distributions | 308 | 27 |
+| Windows itself | 213 | 73 |
+| Firewalls, gateways, switches, storage systems and VMware | 232 | 64 |
+| Programs and libraries on Linux servers that no distribution packages | 212 | 43 |
+| Programs on Windows, and one setting | 93 | 39 |
+| **Together** | **1,058** | **246** |
+
+**The machines and devices in this count are made by the test.** No real Windows Server, no real program on Windows and no real device was asked yet. So on Windows nothing is called "not affected". Of the programs on Linux 22 were tried as they come from their makers (`docs/LIMITS.md` 7.4b), of the devices only VyOS and simulators (`docs/DEVICES.md`).
+
+**140 more are seen and not judged.** An old Windows, an old Office, Flash, or a router whose maker has given it up gets one line that says so, and the line names no flaw. For 82 more, 22 of them used by ransomware groups, the version data is in the scanner and nothing reads the version yet, or nobody knows whether it is read right: 49 are about programs on Windows (test W6), 27 about macOS, four about devices, and two about a server that runs on Windows only.
 
 | After | What is built | Provaset can find | of these with ransomware | Seen, but not judged | Size so far |
 | --- | --- | --- | --- | --- | --- |
@@ -53,7 +66,7 @@ Beside them **106** wait without a date (14 with ransomware): SAP and Oracle bus
 
 | # | What | Why now |
 | --- | --- | --- |
-| 1 | **Run the Windows tests W1 and W5, and W6 on the same server** (`docs/WINDOWS_TESTING.md`, a guide for clicking along) | 446 flaws wait behind them, 154 with ransomware. No other single thing comes near. W6 takes an hour and shows whether programs are found at all. 47 more flaws count only when somebody has seen the names of their programs |
+| 1 | **Run the Windows tests W1 and W5, and W6 on the same server** (`docs/WINDOWS_TESTING.md`, a guide for clicking along) | 446 flaws wait behind them, 154 with ransomware. No other single thing comes near. W6 takes an hour and shows whether programs are found at all. 47 more flaws count only when somebody has seen the names of their programs, 19 of them used by ransomware groups |
 | 2 | Look at three Windows numbers and confirm them, 15 minutes with an agent beside you | One of them, CVE-2026-105519 in the web server of Windows, is attacked this month. Our own safety rule holds it back until a person has looked |
 | 3 | Decide: may Provaset keep a password for a few gateways that offer nothing else (Ivanti, QNAP and similar)? Rules in `docs/PLATFORMS.md` 3.1 | 46 flaws, 24 with ransomware. Recommendation: yes, only for these, one password per device **Decided by the product owner on 2026-12-25: yes,** only for gateways that offer no key, certificate or token, with a password of its own for each device |
 | 4 | Decide: may Provaset report "this device is retired and its model is attacked" without a flaw number? | 86 flaws, mostly of home routers and cameras. Recommendation: yes. It is the only true sentence there **Decided by the product owner on 2026-12-25: yes.** It is counted apart and never as a found flaw |
@@ -171,32 +184,7 @@ So for 1,081 of 1,585 the CVE List names a bound, but only for 635 a program can
 
 **Done: steps 0, 1 and 2** (2026-12-26). They opened 213 flaws of Windows, 73 with ransomware, where the table says 215 and 73. The two that are missing: for CVE-2017-0022 no file has a row about a release that still gets updates, and for CVE-2020-1040 Microsoft names no repair, so it stays unknown on purpose. The rule of the day turned out to be small: Microsoft's own list names the update for 86 of the 89 flaws of step 2, and the day decides for one of them, CVE-2017-0101, and for two that CISA does not list.
 
-**Done: the devices, scanner side** (2026-12-26): steps 5, 8, 10, 11, 12, 34 and 36, and the part of 38 that needs nothing new. The console side, steps 9 and 37, is open (`docs/PLATFORMS.md` 5.6). `docs/DEVICES.md` says for each system what was tried on what.
-
-| Step | The table says | It is | Why not the same |
-| --- | --- | --- | --- |
-| 5 `vmware` | 21 / 8 | 20 / 8 | CVE-2020-3952 depends on how the vCenter came to 6.7, and the version does not show that |
-| 10 `snmp-3` | 85 / 33 | 85 / 34 | Not found: CVE-2024-53704 and CVE-2026-19868 (SonicOS 7 tells no build), CVE-2014-2120 (no source has a version), CVE-2020-29574 (CyberoamOS is another system). CVE-2019-19781 came from a page of CISA |
-| 11 `snmp-4` | 34 / 0 | 52 / 0 | Cisco's own notices name more versions than the records. 11 flaws of IOS and IOS XR stay open or unknown |
-| 12 `https-1` | 46 / 24 | 39 / 18 | 7 flaws of QNAP are in apps of the App Center, six of them used by ransomware groups. The version of the system does not show an app |
-| 34 `model-1` | 71 lines | 25 lines, 6 found | The SMA 100 has versions, so its 6 flaws are found. For 39 flaws nobody has read a notice of the maker yet, or the notice names single hardware revisions. 2 more lines belong to step 35 |
-| 38 `ssh-3` | 43 / 4 | 29 / 1 | ISE, SD-WAN, Check Point, Secure Email, FortiWeb and others. Not built: Zyxel, WatchGuard, Call Manager |
-
-**Done: programs on Windows** (2026-12-26): steps 6, 14, 18, 29, 32 and the first setting of step 41 are built. Of steps 15, 16, 17, 25, 30 and 40 those programs whose name or place the maker describes. Nothing of it ran on a real machine. It opened 93 flaws, 39 with ransomware, and 113 flaws have a line. With the programs that wait for W6 it would be 140.
-
-| Step | Plan | Found now | What is missing, by name |
-| --- | --- | --- | --- |
-| 6 `ended-1` | line 61 | line 54 | Seven of Internet Explorer 6 to 9 and XML Core Services, on releases that PowerShell 4 does not run on |
-| 15 `win-2` | 26 | 21 | Backup Exec (3): the name of its service is a guess, W6. Two of Exchange stay unknown: CVE-2018-8581 needs a setting that nobody reads, and for CVE-2026-145693 Microsoft names no update. CVE-2020-17144 is Exchange 2010 |
-| 16 `win-3` | 26 | 2 | 17 wait for W6: ScreenConnect, SmarterMail, AnyConnect, SonicWall, the drivers of Intel and Dell, MiVoice Connect (1), Kaseya. The list of programs shows a wrong version of Kaseya, by its own words, so its two flaws stay unknown. Not built: the four drivers of GIGABYTE, whose records name the programs around them, ManagedITSync, and two parts of MiVoice Connect that are other machines |
-| 17 `win-4` | 26 | 14 | Nine wait for W6: MOVEit, FortiClient EMS, Session Recording, storage zones controller, Telerik Report Server. Qlik Sense (3): which number a patch has stands on no page that a program may read |
-| 18 `ended-2` | 24, line 72 | 38, line 56 | More were found and fewer have only a line: old Office is judged by its rows too |
-| 29 `win-7` | 17 | 17 | |
-| 32 `win-9` | 18 | 17 | CVE-2021-27059 names only Office 2010 and 2013: a line |
-| 40 `win-10` | 6 | 7 | Eight flaws of Apex One and Apex Central: the pages of Trend Micro that name the builds need a browser |
-| 41 `win-11` | 6 | 1 | CVE-2013-3900. Not built: Configuration Manager, Skype for Business Server, DELMIA Apriso |
-
-Beside the plan: CVE-2017-8563 and CVE-2023-24932 are decided by their settings, and Chrome, Edge, Firefox and Acrobat on Windows by the versions of their makers.
+**Done: twenty more steps** (2026-12-26): Linux programs and libraries, devices with VMware on the side of the scanner, and programs on Windows. Section 4.6 holds each step against this table and explains every difference by name.
 
 ## 4. The steps
 
@@ -270,22 +258,48 @@ Every step ends as in `docs/PLATFORMS.md` 5: its tests, a second agent that trie
 | 41 `win-11` | `winreg` `wintrust_padding_check` (planned), `parts` | Typed by a person | Evaluation of Windows | Nearly every Windows has this finding: one line for the fleet. Configuration Manager "below 5.00.9106" would clear three open releases | `fix-by-setting`. Stages 15, 16 |
 | 42 `commerce` | `composer.lock` and the changed line in a few named files | CVE List for old versions, patch files typed | Magento Open Source, a large set of containers | Since July 2026 a repaired shop has the same version as an open one: "affected unless the patch is in place" | New shape or `custom`. Stage 27 |
 
-### 4.6 What is done
+### 4.6 What is done, and every difference to the table of section 3
 
-The steps about Linux servers were built on 2026-12-26. Each found flaw was reported by the scanner on a machine that the test made. What ran on the real program and what did not stands in `docs/LIMITS.md` 7.4b.
+Counted on 2026-12-26 with the joined content. "1 / 2" is flaws and those that ransomware groups use. Each found flaw was reported by the scanner on a machine or a device that the test made. What was tried on the real thing stands in `docs/LIMITS.md` 7.4b to 7.4d and in `docs/DEVICES.md`.
 
-| Step | Flaws in the plan | Found | With ransomware | Added in 2026 | Not found, and why |
-| --- | --- | --- | --- | --- | --- |
-| 3 `files-1` | 36 | 35 | 22 | 9 | CVE-2022-26138: the app Questions lies in the database of Confluence |
-| 4 `pkg-1` | 41 | 40 | 9 | 14 | CVE-2015-5287: `abrt` is a package of Red Hat Enterprise Linux 7, which has no rows |
-| 7 `files-2` | 33 | 30 | 7 | 7 | CVE-2026-106931: SiteGuard names no file with its version. CVE-2020-10189 and CVE-2021-44515: the server of Desktop Central runs on Windows only. The rows are there |
-| 24 `files-3` | 31 | 23 | 1 | 12 | GoAnywhere (2), vBulletin (2), rConfig, ProjectSend, REDCap: no free copy and no document that names the file. playSMS: the version is in its database |
-| 28 `pkg-2` | 28 | 28 | 1 | 13 | |
-| 19 `libs-1` | 29 | 29 | 3 | 16 | |
-| 20 `libs-2` | 39 | 29 | 3 | 14 | Liferay (4): its files name no version. JBoss (4): behind a login. Nx Console: an extension of an editor. NoneCms: no document |
-| 21 `libs-3` | 30 | 21 | 4 | 2 | JasperReports (2), Pentaho (2), PingAM, ForgeRock: behind a login. Metabase (2): the version is deep inside of a jar of 270 MB. Kestra: no file names it |
+| Step | The table says | Found | Of 2026 | Not found, by name, and why |
+| --- | --- | --- | --- | --- |
+| 1 `load` | 126 / 30 | 126 / 30 | 16 | |
+| 2 `day` | 89 / 43 | 87 / 43 | 1 | CVE-2017-0022: no file has a row about a release that still gets updates. CVE-2020-1040: Microsoft names no repair. A release that ended gets a line for both |
+| 3 `files-1` | 36 / 22 | 35 / 22 | 9 | CVE-2022-26138: the app Questions lies in the database of Confluence |
+| 4 `pkg-1` | 41 / 9 | 40 / 9 | 14 | CVE-2015-5287: `abrt` is a package of Red Hat Enterprise Linux 7, which has no rows |
+| 5 `vmware` | 21 / 8 | 20 / 8 | 5 | CVE-2020-3952 is unknown: it depends on how the vCenter came to 6.7, and the version does not show that |
+| 6 `ended-1` | line 61 | line 54 | - | CVE-2010-0806, CVE-2010-3962, CVE-2012-1889, CVE-2012-4792, CVE-2012-4969, CVE-2013-1347, CVE-2015-2425: Internet Explorer 6 to 9 and XML Core Services, on releases that PowerShell 4 does not run on |
+| 7 `files-2` | 33 / 7 | 30 / 7 | 7 | CVE-2026-106931: SiteGuard names no file with its version. CVE-2020-10189 and CVE-2021-44515: the server of Desktop Central runs on Windows only, and the recorder does not look for it |
+| 10 `snmp-3` | 85 / 33 | 85 / 34 | 22 | The plan has 89 flaws there and took 85 for possible. Not found: CVE-2024-53704 and CVE-2026-19868 (SonicOS 7 tells no build), CVE-2014-2120 (no source has a version), CVE-2020-29574 (CyberoamOS is another system). One more than planned: CVE-2019-19781, from a page of CISA |
+| 11 `snmp-4` | 34 / 0 | 52 / 0 | 4 | More than planned, because Cisco's own notices name more versions than the records. Open: CVE-2004-1464, CVE-2008-4128, CVE-2009-2055, CVE-2010-3035, CVE-2017-6739. Unknown: CVE-2018-0179, CVE-2018-0180, CVE-2020-3118, CVE-2020-3566, CVE-2020-3569, CVE-2022-20821. All are of IOS and IOS XR |
+| 12 `https-1` | 46 / 24 | 39 / 18 | 13 | CVE-2019-7192 to CVE-2019-7195, CVE-2020-2506, CVE-2021-28799, CVE-2022-27593: apps of the App Center of QNAP, which the version of the system does not show |
+| 14 `win-1` | - | 1 / 0 | 0 | CVE-2025-2783, Chrome on Windows, came from section 7 |
+| 15 `win-2` | 26 / 21 | 21 / 17 | 2 | CVE-2021-27876, CVE-2021-27877, CVE-2021-27878: the name of the service of Backup Exec is a guess (W6). CVE-2018-8581 is unknown: a setting that nobody reads. CVE-2026-145693 is unknown: Microsoft names no update. CVE-2020-17144: Exchange 2010 |
+| 16 `win-3` | 26 / 23 | 2 / 2 | 0 | 17 wait for W6: ScreenConnect (5), SmarterMail (3), SonicWall Email Security (3), AnyConnect (2), Kaseya (2), MiVoice Connect (CVE-2022-41223), the drivers of Intel and Dell. By the words of Kaseya the list of programs shows a wrong version, so its two stay unknown after W6 too. Not built: CVE-2018-19320 to CVE-2018-19323 (drivers of GIGABYTE, whose records name the programs around them), CVE-2017-18362 (ManagedITSync), CVE-2022-29499 and CVE-2022-40765 (parts of MiVoice Connect on other machines) |
+| 17 `win-4` | 26 / 14 | 14 / 8 | 0 | Nine wait for W6: FortiClient EMS (3), storage zones controller (2), Session Recording (2), MOVEit, Telerik Report Server. CVE-2023-41265, CVE-2023-41266, CVE-2023-48365 are unknown: which number a patch of Qlik Sense has stands on no page that a program may read |
+| 18 `ended-2` | 24 / 2, line 72 | 38 / 3, line 56 | 2 | More found and fewer lines: old Office and Acrobat are judged by rows too. CVE-2016-3235 and CVE-2017-11774 are unknown |
+| 19 `libs-1` | 29 / 3 | 29 / 3 | 16 | |
+| 20 `libs-2` | 39 / 7 | 29 / 3 | 14 | CVE-2020-7961, CVE-2024-25608, CVE-2025-4388, CVE-2025-4576: the files of Liferay name no version. CVE-2010-0738, CVE-2010-1428, CVE-2010-1871, CVE-2017-12149: JBoss lies behind a login. CVE-2026-48027: Nx Console is an extension of an editor. CVE-2018-20062: no document about NoneCms |
+| 21 `libs-3` | 30 / 6 | 21 / 4 | 2 | CVE-2018-5430, CVE-2018-18809 (JasperReports), CVE-2022-43769, CVE-2022-43939 (Pentaho), CVE-2026-133146 (PingAM), CVE-2021-35464 (ForgeRock): behind a login. CVE-2021-41277, CVE-2026-72898: the version of Metabase is deep inside of a jar of 270 MB. CVE-2026-49869: no file names that of Kestra |
+| 24 `files-3` | 31 / 3 | 23 / 1 | 12 | CVE-2023-0669, CVE-2025-10035 (GoAnywhere), CVE-2019-16759, CVE-2020-17496 (vBulletin), CVE-2020-10221 (rConfig), CVE-2024-11680 (ProjectSend), CVE-2026-90817 (REDCap): no free copy and no document that names the file. CVE-2020-8644: the version of playSMS is in its database |
+| 25 `win-5` | 32 / 2 | 7 / 0 | 2 | Not built as a step. Seven came along: three of Firefox, and TeamViewer, Plex, Notepad++ and TrueConf. CVE-2024-11182, CVE-2024-7399 and CVE-2025-4632 wait for W6 |
+| 28 `pkg-2` | 28 / 1 | 28 / 1 | 13 | |
+| 29 `win-7` | 17 / 9 | 17 / 9 | 9 | |
+| 32 `win-9` | 18 / 2 | 17 / 2 | 6 | CVE-2021-27059 names only Office 2010 and 2013: a line |
+| 34 `model-1` | line 71 | line 25, found 6 / 3 | - | The SMA 100 has versions, so its flaws are found. For 39 nobody has read a notice of the maker yet, or the notice names single hardware revisions, and one is unknown. `docs/DEVICES.md` section 5 says which makers are left out. Two more lines belong to step 35 |
+| 38 `ssh-3` | 43 / 4 | 29 / 1 | 22 | Not built: Zyxel (CVE-2020-29583, CVE-2022-0342, CVE-2022-30525, CVE-2023-28771, CVE-2023-33009, CVE-2023-33010, CVE-2024-11667), WatchGuard (CVE-2022-23176, CVE-2022-26318, CVE-2025-9242, CVE-2025-14733), Call Manager (CVE-2026-20045, CVE-2026-20230). CVE-2024-24919 of Check Point is unknown |
+| 39 `ssh-4` | 6 / 0 | 1 / 0 | 1 | CVE-2026-7473 of Arista came with the table of SNMPv3. Not built: hotfixes and settings, DrayTek (CVE-2020-8515, CVE-2020-15415, CVE-2024-12987), Brocade (CVE-2025-1976), Zyxel switches (CVE-2026-7273) |
+| 40 `win-10` | 6 / 1 | 7 / 1 | 2 | The plan has 16 flaws there and took 6 for possible. Unknown: CVE-2020-8467, CVE-2020-8468, CVE-2020-8599, CVE-2020-24557, CVE-2021-36741, CVE-2021-36742, CVE-2022-40139 of Apex One: the pages of Trend Micro that name the builds need a browser. Not built: CVE-2019-18187 (OfficeScan), CVE-2022-26871 (Apex Central) |
+| 41 `win-11` | 6 / 0 | 1 / 0 | 0 | CVE-2013-3900 is decided by its setting. Not built: Configuration Manager, Skype for Business Server, DELMIA Apriso |
 
-That is 235 of 267. 23 of them were found before too, when a distribution has the program as a package, so the number of section 1.1 rose by 212. Two flaws are not counted although the lists of their makers name them: CVE-2017-12615 is about Tomcat on Windows and CVE-2020-16010 about Chrome on Android.
+Beside the plan CVE-2017-8563 and CVE-2023-24932 are decided by their settings.
+
+**Not begun:** steps 13 `https-2`, 23 `mac-2`, 26 `files-4`, 27 `win-6`, 30 `win-8`, 31 `files-5`, 33 `oracle`, 35 `model-2` and 42 `commerce`. The rows for 27 flaws of macOS, 13 of `win-8` and four of `win-6` are there. The console side of the devices, steps 9 and 37, is described in `docs/PLATFORMS.md` 5.6.
+
+**The three lines add up.** 521 flaws were found before. The line for Linux opened 212, the one for devices 232 and the one for Windows 93, and no flaw was opened by two of them. Nothing was lost in the join. Two flaws are left out on purpose although a list names them: CVE-2017-12615 is about Tomcat on Windows, and CVE-2020-16010 about Chrome on Android.
+
+**What the number hid.** A flaw counts as found when one distribution has a row about its own package. Until the join that held for Log4Shell, Spring4Shell, CVE-2024-23897 of Jenkins and ten flaws of Roundcube, and a `log4j-core` in an application or a Roundcube from an archive got no line. 28 such flaws have rows of their own since then: Jenkins, Roundcube, Solr, WordPress, Log4j, Spring, Shiro, XStream, ActiveMQ, Starlette, PHPUnit, PHPMailer and ADOdb. The number did not rise. Still only as packages: PHP, Apache, Grafana, Openfire, Gitea, Cacti, Salt, Ruby on Rails, Exim and others that somebody has built or unpacked on his own.
 
 ## 5. What changes in the other contracts
 
@@ -464,9 +478,9 @@ CVE-2026-33634 is an attack on the tools of developers: the scanner Trivy 0.69.4
 
 ## 8. Not verified
 
-- **No step was built and no lab was run.** Each place of a version that the three parts mark [A] or [S] must be seen once before a check relies on it. That holds for all of Windows but Apex One, and for all devices.
+- **Sections 1.3 to 4.5 are the plan of 2025-12-25** and were not written again. What was built since then, and tried on what, stands in section 4.6, `docs/LIMITS.md` 7.4b to 7.4d and `docs/DEVICES.md`. A step that 4.6 does not name was not begun, and its places marked [A] or [S] must be seen once before a check relies on them.
 - Hours are estimates. The order can change when one is off by half. After steps 0 to 4 they are corrected with what was measured.
-- "Finds" counts what the data and the way in allow. Nobody has run the scanner on these rows, apart from the 31 flaws of `server.md` section 4 and the Windows documents with invented answers.
+- "Finds" counts what the data and the way in allow. The machines of the proof are made by the test, so a found flaw shows that the scanner understands the documented form, and not that a real machine has that form.
 - The sorting of the 1,585 records into field, words and sentence was done by patterns. For 615 records the copy had no sentence. There the entries of the three parts were taken.
 - The 253 were checked by package name. Whether each row is right was not checked again.
 - Whether the version objects of SNMP exist on every model and release. They come from a library's source and not from a device.

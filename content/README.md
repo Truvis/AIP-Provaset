@@ -97,7 +97,7 @@ Each file holds one feed and names its terms, so a feed is taken out by taking i
 
 The lines about Windows come from the table of endoflife.date (MIT) of 2026-12-26. 57 of their 64 days were found on Microsoft's own page of the product on the same day. For seven versions of Windows Server that lived shorter, Microsoft's page names no day any more: they point to endoflife.date. A client has a line for Home and Pro (`11-23h2`), one for companies and schools (`11-23h2-enterprise`), and one for long-term servicing where there is such an edition (`10-21h2-ltsc`). `attacked` stands only at releases without rows, because rows judge each flaw and a number beside them would say it twice.
 
-`retired.json` has programs without support, 26 on Windows today: old Office, Acrobat, Flash, Silverlight, Exchange, SharePoint, SQL Server. `matches` are the names that `internal/document/programs.go` gives them. `python -m provaforge.microsoft ended` prints the flaws for `attacked`.
+`retired.json` has 55 models of devices and 26 programs on Windows without support: old Office, Acrobat, Flash, Silverlight, Exchange, SharePoint, SQL Server. `matches` are the names that `internal/document/programs.go` gives them. `python -m provaforge.microsoft ended` prints the flaws for `attacked`.
 
 - The date is the last day on which everybody gets security fixes without a contract. For Debian that is the end of LTS and not the end of the work of the security team. For Red Hat, which needs a subscription in any case, it is the end of the Maintenance Support phase.
 - Ubuntu names a month. The table has its last day, so that no host is called unsupported too early.
@@ -109,7 +109,7 @@ The lines about Windows come from the table of endoflife.date (MIT) of 2026-12-2
 
 - **Devices** (ESXi, vCenter, FortiOS, PAN-OS, BIG-IP, NetScaler, IOS XE, Gaia, SMA 100) came on 2026-12-26. `url` is the page where the date was read. Where that is endoflife.date, nobody has compared it with the maker. `docs/DEVICES.md` section 5 says which ones those are.
 
-An entry can have `attacked`: the flaws on CISA's list that name the release, without `CVE-`. The report of a machine with it gives their number and says that nobody has checked them. `retired.json` is the same for what has no release: models of devices and programs that nobody repairs any more (`docs/SPEC.md` section 7.2). It has 55 models. `url` is the notice of the maker. Where that is CISA's catalogue, CISA itself says "end-of-life" about this model. An agent typed them on 2026-12-26, and no person has compared them. A model comes in only when the notice names every hardware revision, or none.
+An entry can have `attacked`: the flaws on CISA's list that name the release, without `CVE-`. The report of a machine with it gives their number and says that nobody has checked them. `retired.json` is the same for what has no release: models of devices and programs that nobody repairs any more (`docs/SPEC.md` section 7.2). `url` is the notice of the maker. Where that is CISA's catalogue, CISA itself says "end-of-life" about this model. An agent typed them on 2026-12-26, and no person has compared them. A model comes in only when the notice names every hardware revision, or none.
 
 When a new release appears, add its line here and its name to `BUNDLE_RELEASES` in `pipeline/provaforge/config.py`. `provaforge bundle` warns when the two do not fit together or when a release with rows has ended.
 

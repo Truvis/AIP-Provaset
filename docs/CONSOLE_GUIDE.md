@@ -88,11 +88,17 @@ One SSH key for all machines is enough to begin with. The console makes it with 
 | **Affected, exposure unknown** | Something that decides it could not be read | Treat it as exposed. The page says what was missing |
 | **Affected, not exposed** | The version has the flaw, and a setting keeps it out of reach | Update when you can |
 | **Version unknown** | Nobody knows whether this version has the flaw. The page says why: no data for the system, a package that somebody else built or that is from another release, two sources that disagree, or an update that is installed while the old program still runs | Treat it as open. For an old program: restart it |
-| **Potential** | A web server says that it has an old version. That may be wrong | Look at the machine |
+| **Potential** | A web server says that it has an old version, or a library lies on the disk and nobody knows whether a program uses it. That may be wrong | Look at the machine |
 
 Begin on the page **Fixes**: it lists updates, and one update often ends many findings. Findings that are known to be exploited come first. After you have updated a machine, press **Check again**.
 
 A finding is closed only when a scan has seen that the flaw is gone. A machine that is off or refuses the login keeps its findings, and the page **Access** names it. When you live with a risk, use **Accept risk** and write down why. It comes back by itself when the time is over.
+
+**Programs that nobody packaged.** On a Linux machine a scan also looks for 66 programs that people install by hand, among them Confluence, Jenkins, TeamCity, Tomcat, WordPress, Drupal and GitLab, and for 63 libraries inside of applications, among them Log4j, Struts, Spring and Next.js. It looks where programs run, in the usual directories and below the web server, and not on the whole disk. Such a finding names the directory. The console has no command for the update: use the way of the maker. For many of them only the flaws are known that somebody attacks, and the machine page says which ones those are.
+
+**"Unless this patch is in place."** Some makers repair a flaw without a new version number. Then the page names the patch and the place where you see it. When it is there, press **Accept risk or false alarm** on the page of the finding and write that down.
+
+**"Gets no security fixes any more."** The release or the program has reached its end. The line names no flaw. New flaws stay open for good, so plan the replacement.
 
 **An update that waits for a restart.** The package has the fix as soon as it is installed. The program has it when it was started again. Where Provaset sees that something runs since before its update, the overview, the list of machines (`Update: Waits for a restart`), the machine and the reports say so. It looks at the programs that a detection is about and at the kernel, and not at every program.
 
@@ -309,7 +315,7 @@ More: `sudo docker logs --tail 50 provaset-console`. For the developers, `script
 
 ## 17. What is not there yet
 
-- Windows, macOS and network devices. Linux only.
+- Windows, VMware and network devices. The scanner can read them from the command line (`docs/WINDOWS_TESTING.md`, `docs/DEVICES.md`), and the console has no page for them yet. macOS is not read at all.
 - An agent, SSH passwords and sudo on the machines. What the account may not read is reported as unknown.
 - Sign-in with a company account (single sign-on), and connections to ticket systems. A link field, webhooks and the API are there.
 - A second console that takes over when the first one fails, and scanners in other networks.

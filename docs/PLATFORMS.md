@@ -23,16 +23,16 @@ Provaset knows a device in one of four rings. Each ring knows more than the one 
 
 | Device | Today | Next | Later | Needs you |
 | --- | --- | --- | --- | --- |
-| Linux: Debian, Ubuntu, Red Hat, Alpine | Ring 4 with settings | Server programs that were installed by hand | Libraries inside applications | |
+| Linux: Debian, Ubuntu, Red Hat, Alpine | Ring 4 with settings. 66 server programs that were installed by hand, and 63 libraries inside of applications, all from the list of attacked flaws | More programs | More libraries | |
 | Linux: AlmaLinux, Rocky, SUSE, openSUSE, Azure Linux | Ring 4 | | Settings | One virtual machine each for two of them |
 | Linux: Amazon Linux 2023 | Rows of our own | | Flaws without an update | |
 | Linux: Amazon Linux 2, Oracle, Fedora | The answer of the machine's own package manager | | Own data | Several lines of versions under one name (LIMITS 3) |
-| Windows servers and PCs | Nothing | Ring 4 for Windows itself, over SSH | Office, SQL Server, Exchange, browsers, settings, the small program (agent), WinRM | Your permission for Windows data, a test machine, five tests |
-| Firewalls and routers: Fortinet, NetScaler, Palo Alto, Cisco, OPNsense, VyOS | Open port only | Ring 4 for the version, first settings | Juniper, Arista, F5, Check Point, MikroTik, Aruba, Ivanti | Test images, most with an account at the maker |
-| Virtualisation: VMware, Proxmox | Open port only | Version from VMware without a login, Proxmox with a login | Hyper-V, Nutanix, Xen | One Proxmox machine |
+| Windows servers and PCs | Ring 4 for Windows itself and about 70 programs (Exchange, SQL Server, SharePoint, Office, Veeam, browsers), from a file that the machine records about itself. **Never tried on a server** | The same over SSH | Settings, the small program (agent), WinRM | Your permission for Windows data, a test machine, six tests |
+| Firewalls and routers: Fortinet, NetScaler, Palo Alto, Cisco, Juniper, Arista, F5, Check Point, MikroTik, Ivanti, SonicWall, Sophos, VyOS | Ring 4 for the version, from the command line of the scanner only. **Never tried on a real device but VyOS** | Pages in the console, first settings | OPNsense, Aruba, WatchGuard, Zyxel | Test images, most with an account at the maker |
+| Virtualisation: VMware, Proxmox | Version of VMware without a login, tried on VMware's simulator | Proxmox with a login | Hyper-V, Nutanix, Xen | One Proxmox machine |
 | Switches, printers, power supplies, small devices | Open port only | Ring 2, and maker, model and firmware where the device tells it (SNMPv3) | More makers | One real device of each kind for an hour |
-| Cameras, phones | Open port only | Ring 1 and 2 | Firmware | The same |
-| Storage (Synology, QNAP, TrueNAS), management boards of servers (iDRAC, iLO) | Open port only | Ring 2 | Ring 4 | One device, or somebody who records its answers |
+| Cameras, phones | Open port. A home router, camera or storage box that announces its model gets a line when its maker has given it up | Ring 1 and 2 | Firmware | The same |
+| Storage (Synology, QNAP, TrueNAS), management boards of servers (iDRAC, iLO) | Version of Synology and QNAP over SNMPv3, from written answers only | Ring 2 | Ring 4 for the others | One device, or somebody who records its answers |
 | Databases | Known when installed as a package | | Own login with a small right | |
 | Container images, Kubernetes, cloud accounts | Unpacked images only | | Registries, clusters, AWS, Azure, Google | Test accounts |
 | Mac, FreeBSD | Nothing | | Ring 4 | A Mac |
@@ -206,7 +206,7 @@ One reader for the CVE List makes the rows of Windows and of devices, one for OS
 
 Rule 4 is the one that matters most. A maker stops to look at a branch when its support ends, and a record then says nothing about it. "The unnamed versions are good" does not mean this branch. Broadcom writes that products past their end "are not evaluated", and ESXi 6.7 has CVE-2025-22226. Palo Alto writes of PAN-OS 11.0 and older for CVE-2025-0108 that they are "presumed to be affected". Until 2026-12-26 the rows called NetScaler 13.0 good for CVE-2025-5777, vCenter 6.7 for CVE-2024-38812 and Junos 21.3 for CVE-2025-21590. About 234,000 pairs of flaw and version went from "not affected" to "unknown".
 
-What a branch is stands in the scheme (`Scheme.train`, `branch()` in `provaforge/cvelist/schemes.py`). `judge()` in `provaforge/cvelist/devices.py` is the reference for the engine, and `tests/test_cvelist.py` holds it at every bound. The engine has the same rule in `internal/makers` and the same schemes in `internal/scheme`. `python -m provaforge.cvelist vectors` asks the reference about every bound of every file, one below, one above, a branch from before the first and one from behind the last, and texts that are no version. The engine gave the same answer to all 94,147 questions about the 78 files of 2026-12-26 (`internal/makers/testdata/judge.json` has some of them and of those about programs and libraries, 10,815 about 83 files, for every run of the tests).
+What a branch is stands in the scheme (`Scheme.train`, `branch()` in `provaforge/cvelist/schemes.py`). `judge()` in `provaforge/cvelist/devices.py` is the reference for the engine, and `tests/test_cvelist.py` holds it at every bound. The engine has the same rule in `internal/makers` and the same schemes in `internal/scheme`. `python -m provaforge.cvelist vectors` asks the reference about every bound of every file, one below, one above, a branch from before the first and one from behind the last, and texts that are no version. The engine gave the same answer to all 94,147 questions about the 78 files of 2026-12-26 (`internal/makers/testdata/judge.json` has some of them and of those about programs and libraries, 11,967 about 89 files, for every run of the tests).
 
 A comparator answers below, equal, above or **not comparable**. The last one gives `version_unknown`. Each scheme is tested for order (never both a<b and b<a, no circles) and against every record of the CVE List. The share that it can read is written down, and a new release may not lower it.
 
@@ -613,7 +613,7 @@ Each stage ends with its tests, the changed contract, the page in the manual and
 | --- | --- | --- | --- | --- | --- |
 | 0 | **Repairs and shared words** | 0.5 | Port 2222 out of the default list, named "EtherNet/IP or SSH" (IANA assigns it to EtherNet/IP I/O [V https://www.iana.org/assignments/service-names-port-numbers/service-names-port-numbers.csv]). Greeting is read before the first command. A host whose only kernel is of another kind says so. Words of 2.7 and `not_applicable` in the schemas | Tests for each. A fake switch gets no Unix command | |
 | 1 | **More Linux families** | 1.5 | AlmaLinux, Rocky, SUSE, openSUSE, Azure Linux: readers, vendor marks, SUSE products and modules, end of support. `kernel-default` as a kernel image: `internal/kernels` does not know it, so a SUSE host would have no kernel answer. Try of `dnf -C updateinfo` for Amazon, Oracle, Fedora | Official image of each release, old and updated: our list against the answer of the machine's own package manager. No wrong "not affected" | VMs 2 |
-| 2 | **Servers outside of packages** | 1 | Ranges of the Bitnami data for programs that `instances` finds. Model, BIOS version and processor flaws from `/sys` | Ten programs, old and new. Nothing reported for a package of the distribution | |
+| 2 | **Servers outside of packages** (built 2026-12-26 for 66 programs: `internal/collect/programs.go`. Open: BIOS and processor flaws) | 1 | Ranges of the CVE List and typed lines for programs of a closed table. Model, BIOS version and processor flaws from `/sys` | Ten programs, old and new. Nothing reported for a package of the distribution | |
 | 3 | **Finding devices** (built, without pages) | 3 | Ping, neighbour table, TCP, three profiles, stop rules, times, named networks, random order | A lab with an open host, a silent one, a free address, the glass device, a listener on 9100, an industrial port. Record of all packets equals the allowed list. A /24 in 2 minutes. Stop in 5 seconds | |
 | 4 | **One device, several views** | 3 | Asset, access, sighting, joining, migration, list import, page "found, not known" | 10,000 invented histories with known truth: no wrong join. A copy of an existing console keeps every machine and finding | |
 | 5 | **Recognising** (part one built: rules, recorder, table of kinds, 12 products) | 3 | Signed recognition rules, recorder, table of kinds, first 20 products | Each rule on versions its author did not see and on all other recordings: no wrong name | |
@@ -626,7 +626,7 @@ Each stage ends with its tests, the changed contract, the page in the manual and
 | 11 | **First systems in the lab** (vSphere and VyOS done with `vcsim` and the image of VyOS 1.3. Open: Proxmox, OPNsense) | 1.5 | vSphere version without a login, Proxmox, OPNsense, VyOS | `vcsim` container, VyOS container from its free image [A], two VMs | VMs 5, 6 |
 | 12 | **FortiOS and NetScaler** | 1.5 | Both with version, first settings, account recipe | Section 3.4 on both | VMs 7, 8 |
 | 13 | **PAN-OS, Cisco IOS, IOS XE, ASA** | 2 | Same | Same | VMs 9, 10 |
-| 14 | **SNMPv3** | 2.5 | Own user per device group, system and inventory, neighbour, switch and LLDP tables as a source for stage 3 | `snmpd` container with own tables, a responder that lies | |
+| 14 | **SNMPv3** (the version of 34 systems is built, `internal/snmp`. Open: tables for finding devices) | 2.5 | Own user per device group, system and inventory, neighbour, switch and LLDP tables as a source for stage 3 | `snmpd` container with own tables, a responder that lies | |
 | | **Second large test** | | | | VMs 1 to 10 |
 | | Sum | 34 | | | |
 
@@ -682,7 +682,7 @@ Not tried again with the new rows: Leap 16.0 with old servers and a kernel, scan
 
 | # | Stage | Size | Notes, proof |
 | --- | --- | --- | --- |
-| 15 | Windows products: SQL Server, Exchange, SharePoint, .NET, Office LTSC, browsers and 15 programs | 3 | W 5. The table of names is checked by a person. Microsoft 365 Apps stays unknown |
+| 15 | Windows products: SQL Server, Exchange, SharePoint, .NET, Office LTSC, browsers and other programs (built 2026-12-26 on written answers: `internal/document/programs.go`. Open: test W6) | 3 | W 5. The table of names is checked by a person |
 | 16 | Windows settings, first eight: CVE-2013-3900, CVE-2023-24932, CVE-2017-8563 (built in `internal/windows/settings.go`, not tried on a real machine), then WSUS, DNS, HTTP.sys, Spooler, SMBv1 | 2.5 | W 6. The first three stay open after the update until a setting is made, so a version check alone is wrong. Dossier and lab gate as in COVERAGE 4 |
 | 17 | Agent: joining, connection, Linux | 3 | 3.5. Copied disk, replayed document, wrong console, offline for a week |
 | 18 | Agent: Windows, laptops, controllers | 3 | Same document as the script of stage 8 |
@@ -694,7 +694,7 @@ Not tried again with the new rows: Leap 16.0 with old servers and a kernel, scan
 | 24 | Open services from outside: twelve checks | 2.5 | X 6.2. Each product once open and once safe |
 | 25 | SMB, RDP and SQL Server greetings, multicast questions | 3 | X 4.1. Shows the Windows build, never the monthly update |
 | 26 | Container images and registries | 1 | An unpacked image is read today |
-| 27 | Libraries: npm, PyPI, Maven, Go, NuGet | 3 | O I. `parts` and `library_on_disk`. Files of a distribution package are judged by the distribution only |
+| 27 | Libraries: npm, PyPI, Maven, Composer (built 2026-12-26 for 63 of them: `internal/collect/libraries.go`), Go, NuGet | 3 | O I. `parts` and `library_on_disk`. Files of a distribution package are judged by the distribution only |
 | 28 | Kubernetes and AWS | 2 | O E, F. A finding belongs to the image digest and lists its places |
 | 29 | Azure, Google, vCenter and NetBox lists | 2 | |
 | 30 | DHCP and DNS lists | 1.5 | X 3.2 |
@@ -774,9 +774,9 @@ Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Up
 
 ### 5.5 How to add a way in
 
-The rows are there and the engine can judge them. What is missing is the part that reads a version from a machine or a device. Three lines build that side by side, each in a tree of its own: **linux** (programs and libraries outside of packages), **devices** (SNMP, HTTPS, SSH, vSphere, models without support) and **windows** (releases without support, programs, ways to a machine).
+The rows are there and the engine can judge them. What a new way in adds is the part that reads a version from a machine or a device. Three lines built the first ones side by side and were joined on 2026-12-26: **linux** (programs and libraries outside of packages), **devices** (SNMP, HTTPS, SSH, vSphere, models without support) and **windows** (releases without support, programs, settings). A new way goes into one of them.
 
-**Frozen while the three run:** `schema/`, `internal/model`, and the forms of SPEC 7.1. A word that is missing there is asked for and not added.
+`schema/`, `internal/model` and the forms of SPEC 7.1 are shared. A word that is missing there is a change of its own, and never two at once.
 
 **For all three**
 
@@ -788,6 +788,14 @@ The rows are there and the engine can judge them. What is missing is the part th
 6. Add one line to `WAYS` in `pipeline/provaforge/attacked.py` with the Go test that shows the way, and a machine for `--prove` in `proof.py`. Then the flaws count as found, and not before.
 7. Say in `docs/LIMITS.md` what was tried on the real thing and what only on written answers.
 
+**What two lines can do to each other.** The join found these. None of them was a conflict for git:
+
+- **One name in two files.** Chrome and Plex stand in the rows about Linux (`programs`) and in those about Windows (`windows-programs`), and each file leaves out the flaws of the other system. The engine asks a file only about its own system (`onlyOn` in `internal/rows/makers.go`), and the count does the same (`ONLY_ON` in `attacked.py`). A flaw that both systems have is written into both.
+- **Two files about one program.** Confluence, Tomcat and Zimbra have a list of their maker and lines from the CVE List. The worse answer counts, so an entry that has no end by mistake accuses every new version. `python -m provaforge.cvelist vectors` does not see that. Ask both files about the newest version after a change.
+- **One place for a reason.** A reader names what it could not look into, and a report joins equal reasons. A reason without the name of the program becomes one line, and one with it a line for each program.
+- **A sentence for a whole file is wrong for a program in it.** Whether rows name flaws without a repair is asked for each program.
+- **A flaw that is found already** can still be missing where most people have it: section 4.6 of `docs/ATTACKED_FIRST.md` names 28.
+
 **A new scheme** goes into `pipeline/provaforge/cvelist/schemes.py` and into `internal/scheme/schemes.go`. Then make the questions again (`python -m provaforge.cvelist vectors ... --flaws 4`), and the test of `internal/makers` holds the two together.
 
 | Line | Where it goes | What to know |
@@ -796,7 +804,7 @@ The rows are there and the engine can judge them. What is missing is the part th
 | devices | An entry in `ways` (`internal/device/device.go`): how the target begins, `Check`, `Read` | `Facts.SetDevice` fills `os` and `device`. `approved` is true only when a person approved the certificate, the host key or the SNMP engine. Without it nothing is cleared, and the engine sees to that. `Read` fails when it has no version and gives no reason. Models without support go into `content/retired.json`, ended releases into `content/platforms.json`, both with `attacked` |
 | windows | `content/platforms.json` for ended releases, `$PvsPrograms` in the recorder with a line in `internal/document/programs.go` for a program (built on 2026-12-26, `docs/research/platforms/windows-programs.md`) | `parts` of a recorded file work like those of a Linux host: kind `windows-program`, `instance` for the branch of .NET Framework. A part can name its KB numbers through `winupdate.kb`. "Not affected" stays held back for each release until W5 has run (`windows.Proven`). A release that is listed there needs the date of its test |
 
-What a reader found is judged by one path, `internal/scan/judged.go`, and none of the three has to write a verdict.
+What a reader found is judged by one path, `internal/scan/judged.go`, and no way in has to write a verdict.
 
 ### 5.6 What the console pages need for devices
 

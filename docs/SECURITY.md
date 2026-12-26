@@ -43,8 +43,8 @@ The eight boundaries, in the order content and data cross them:
 4. **Content repository.** The git repository where detections are reviewed and merged.
 5. **Distribution.** The path from the repository to a scanner: an HTTPS base URL or a local directory.
 6. **Scanner.** The binary or container at the customer site, and its state directory.
-7. **Credentials.** SSH keys, `known_hosts` and the optional content token.
-8. **Targets.** The hosts and endpoints being scanned. A target may be compromised and may lie.
+7. **Credentials.** SSH keys, `known_hosts`, the optional content token, and for devices the secrets of SNMPv3 users and a few passwords.
+8. **Targets.** The hosts, devices and endpoints being scanned, and files that a Windows machine recorded about itself. A target may be compromised and may lie.
 
 Two rules keep the boundaries apart. No model, agent or research runs in the scanner: it executes only signed, declarative content. And the pipeline never signs and never writes to the default branch: a human merges, and a separate release step signs.
 
@@ -142,6 +142,21 @@ S spoofing, T tampering, R repudiation, I information disclosure, D denial of se
 | I | Content is used to read secrets from a target | Closed fact catalogue, path allowlist and deny list, enforced on the scanner and not only at lint time | See 2.6 I |
 | D | The scanner harms a target | Collection is read-only. No exploit code. Probes are GET, HEAD or OPTIONS without a body, at most three requests per detection | No global request rate limit per target |
 | E | A hostile target forces the scanner back to old content | Last known good is used only when activation of a new set fails. A failure during a scan never triggers it | |
+
+### 2.9 Devices, recorded files and what applications bring along
+
+New since 2026-12-26. `docs/PLATFORMS.md` section 3 has the reasoning, `docs/DEVICES.md` the ways. Proven with hostile fakes in the tests, and with no real appliance and no real Windows Server.
+
+| | Threat | Control | Gap |
+| --- | --- | --- | --- |
+| S | Somebody answers in the place of a device and gets its secret | No approval, no secret: the certificate, the SNMP engine or the host key has to be the one that a person approved, before anything is sent that needs a login. A changed identity stops every way. An answer that needs no login and has no approval is `potential` and clears nothing | A person can approve the wrong identity. The line about a retired model over UPnP can never be approved, so it is always `potential` |
+| S | A recorded file is made up, old, or from another machine | Closed schema, at most 16 MB. The report says when it was recorded, and a file older than seven days is not checked | The file is not signed. Whoever can write into the directory decides what the report says |
+| T | A device or a file sends text that is meant for the parser, the page or the terminal | Closed forms for every answer. A version that does not fit is unknown. Size, time and number of pages are limited. Control characters are escaped. SNMP answers and archives have fuzz tests | |
+| T | An archive or a directory of an application is built to exhaust the scanner | Of a jar or a war only the list of names at its end is read, at most 1 MB, and of a few named programs one manifest. At most 20 applications of a kind, eight directories deep. No link is followed out of a library | A machine with more has the rest named as not looked at |
+| I | A secret of a device ends in a report, a log or an error text | Each secret is a file of its own that only the scanner may read. The texts of a device pass through closed forms. Tests plant marked secrets in every field and look for them in every output. Serial numbers are not kept | A stored password of a gateway can do whatever its account can do. Two kinds of device need one: Ivanti EPMM and Cisco Firewall Management Center |
+| I | The file of a Windows machine names people and other programs | The recorder has a closed table of names and values. Every other entry of the list of programs is passed over and not counted | The directory of a program can hold the name of a person. Home directories are cut to `~` |
+| D | A device suffers from the scan, or locks the account | One connection, one login attempt per scan, constant questions, no code for SET of SNMP. After a refusal `provaset run` leaves the device alone until somebody starts it again | |
+| E | The account on a device can change something | The questions only read, whatever the account may do | The recipes for accounts that cannot do more are not built (step `ssh-2`). Use the read-only role of the maker |
 
 ## 3. The scanner's verification order
 

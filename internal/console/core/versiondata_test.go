@@ -217,6 +217,7 @@ func TestVersionCheckOf(t *testing.T) {
 		text  string
 	}{
 		{"everything", &model.TargetReport{FactsSummary: os, RowData: rows}, VersionFull, false, ""},
+		{"a program without support", &model.TargetReport{FactsSummary: os, RowData: rows, Findings: []model.Finding{{ID: model.ProgramEOLID + "-example", Kind: model.FindingPlatform, Title: "Example has had no security fixes since 2020-10-13"}}}, VersionFull, false, ""},
 		{"no data", &model.TargetReport{FactsSummary: os, RowData: &model.RowData{}, Incomplete: []string{"there is no row data for debian 12"}}, VersionNone, true, "no version data for debian 12"},
 		{"an old scanner result", &model.TargetReport{FactsSummary: os}, VersionNone, true, "no version data"},
 		{"two packages", &model.TargetReport{FactsSummary: os, RowData: open, Incomplete: []string{"2 packages"}}, VersionPartial, true, "2 installed packages could not be compared"},

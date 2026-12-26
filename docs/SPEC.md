@@ -470,6 +470,7 @@ A bundle is a file of facts from one public feed, made by code and without a mod
 | `program`, without `name` | the list that names many programs (`maker-tomcat`), `all` | One for each program, in ascending order |
 | `lib` | the kind of the parts (`maven`, `npm`, `pypi`, `composer`), `all` | One for each library |
 
+- **Two names of files bind the system.** The lines of `programs` hold on Linux only and those of `windows-programs` on Windows only, because each leaves out the flaws that a program has on the other system. Every other file about programs holds on both. A program can stand in several files, and the worse answer counts.
 - `rows/programs-all.jsonl.gz` and the four files of `lib` come from `python -m provaforge.programs rows` (pipeline/README.md). `more` in their headers names the NVD and the advisories of GitHub where a typed line used them.
 - Header: `scheme` names the comparison, one of the table in `internal/scheme`. A file with another one is a bad file. `completed_from` and `more` name every further source of the file.
 - Line about a system, a program or a library: `ranges`, `listed` (single affected versions), `repaired`, `unknown`, `else_unknown`, `undetermined` and `unless`. A program can have a `scheme` of its own.

@@ -450,11 +450,13 @@ provaforge bundle --out dist/bundles --content dist/content --downloads work/fee
 
 ## Rows about programs and libraries that no distribution packages
 
-`python -m provaforge.programs rows ARCHIVE DIRECTORY --feed-time TIME` writes one file about 67 programs and one each for libraries of Maven, npm, PyPI and Composer. Two tables in `provaforge/programs` say what goes in:
+`python -m provaforge.programs rows ARCHIVE DIRECTORY --feed-time TIME` writes one file about 68 programs and one each for libraries of Maven, npm, PyPI and Composer. Two tables in `provaforge/programs` say what goes in:
 
 - `records` in `table.yaml` names a maker and a product: every flaw in his records of the CVE List is taken.
 - `flaws` holds lines that an agent typed, each with its source beside it: the sentence of the record, the page of the maker, the NVD, an advisory of GitHub. They go before the records. **No person has looked at them yet.**
 - `left_out` and `systems` leave out flaws of other operating systems.
+
+**These rows hold on Linux only, and those of `cvelist programs` on Windows only.** Each leaves out the flaws that a program has on the other system, and the scanner keeps the two files apart by their names. A flaw of a program that stands in both, as Chrome and Plex, goes into both tables.
 
 `programs.json` in the directory names what could not be read. A version that nobody speaks about is unknown and never good. Where a typed line has `good`, every version that it does not name is unknown.
 
