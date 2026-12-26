@@ -138,6 +138,16 @@ scripts/get-version-data.sh
 
 **This data is for tests.** A program made it, no person has approved it, and whether it may be used for more is not decided. Every page and report says so.
 
+## 5a. What a scan did, and why a machine does not have a flaw
+
+**The log.** Each scan writes down what it did on each machine, line by line. Open a machine and then **Log**, or **Scans, Logs** for all of them. A line has names, sizes and results, never a password, a key or what stands in a file. Yellow lines say what could not be read, which detection suffers, and mostly the one command that repairs it. A log keeps its details for 30 days and its steps as long as the results of the scan.
+
+**"Why was this CVE not reported here?"** Type the number on the page of the log, or on **Detections** for all machines at once. One of ten answers comes. Three say that the machine does not have the flaw, each with its proof. Five say **not known**, for example because the machine was not read or because Provaset has no data about the flaw. Not known never counts as good.
+
+**When you need help with a machine**, an operator makes a **support bundle** on the page of the log. It holds the log and the answers, with the names and addresses replaced. The page shows all of the text first. You send it yourself, the console sends nothing.
+
+**Do attackers use it?** A flaw has one of four answers: used in attacks, exploit code public, no report found, not known. "No report found" says that the lists that were read have none, not that nobody uses the flaw. None of them says that you were attacked. **Settings, Attack data** names the lists with their age. An admin can switch off the links to the threat reports of TRUV.IS there.
+
 ## 6. Many machines at once
 
 **Machines, Import a list** takes a CSV file with the columns `name,address,port,user,credential,tags,owner`. Only `address` is needed. You see every line and its problems before anything is stored. Every machine needs the account and the key, too: **Machines, SSH keys**, your key, **Show the commands that put it on a machine**. They are the same for all machines. The host keys then wait under **Machines, Host keys**. Paste what your machines print, and the console finds the pairs.
@@ -332,6 +342,8 @@ The script checks the file first. When something is wrong it names the line, and
 | `Login failed` at a machine | The page of the machine says what to look at. Mostly the two commands of step 3 were not typed there, or the SSH server limits who may log in |
 | The host key of a machine changed | When you installed the machine again, an admin approves the new key. When nobody did, find out who answers there |
 | No finding at all | Look at the machine: was it scanned, and does the console have data for its system? Without version data it knows a few flaws only |
+| One CVE is missing at a machine | Ask on the page **Log** of the machine (section 5a). The answer names its reason |
+| Something fails and no page says why | An admin finds the last 2,000 lines of the console itself in **Settings, Log of the console** |
 | `Everything is stopped since ...` at the top of every page | A person has stopped everything (section 4a), and nothing is scanned. Ask who it was. An operator presses **Go on** there |
 | `It could not be stored: a restart would lift it` | The stop holds, but the database could not be written. Look at the disk, then press **Try again to store it** on the page **Stop**. Do not restart the console before |
 | Content is old | `scripts/update-content.sh`, then **Settings, Detection content, Get new content now** |
