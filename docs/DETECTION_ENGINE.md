@@ -1,10 +1,10 @@
 # The detection engine: how a flaw becomes a check
 
-Contract, version 1.3, 2026-12-26. The product owner calls this the most important part of Provaset. It extends `docs/SPEC.md`, `docs/AUTHORING.md` and `docs/COVERAGE.md` and is built in `pipeline/provaforge/forge`.
+Contract, version 1.4, 2026-12-26. The product owner calls this the most important part of Provaset. It extends `docs/SPEC.md`, `docs/AUTHORING.md` and `docs/COVERAGE.md` and is built in `pipeline/provaforge/forge`.
 
 **Its task:** turn public information about a flaw into a check that is true, proven and small, for as many flaws as possible, and know when it must not say anything.
 
-**State.** Built: the shared base (section 3) and the front half (section 8), from the pages of a flaw to a form, a check that the scanner has read, the page for a person and the queue. **No model has read anything yet.** Every reading so far was written by hand to try the code, so nobody knows how well a reader does this work. The state of the back half and of the benchmark is in section 9.
+**State.** Built: the shared base (section 3), the front half and the back half (section 8), and the benchmark. The way goes from the pages of a flaw to a form, a check, its proof on machines, its attacks and a tier. **No model has read anything yet.** Every reading so far was written by hand to try the code, so nobody knows how well a reader does this work. What the back half showed is in `docs/research/back-half.md`, what is missing in section 9.
 
 ## 1. What exists, and what the first checks taught
 
@@ -57,6 +57,11 @@ So most attacks do not need an idea each time. They can be written down once as 
 | A module or program that one reader names and the other does not was dropped | A module becomes a question. Either takes "not exposed" away until it is settled | The check looked at one of two modules |
 | A default that closes the flaw was taken from any sentence | It needs a plain one, such as "by default X is off". Else a machine without the setting is unknown. A default that opens the flaw needs none | "X is not off by default", "in the example configuration" and "on Debian" each made every machine without the setting safe |
 | A page that corrects older advice was one more page | Code looks on every page for sentences that say the setting is not enough or does not matter. The claim is then no complete one, and the sentence stands on the page for a person (`doubts` in `claims.json`) | Advice is often corrected later. Two readers who both quote the older page agree with each other |
+| **Version 1.4.** A wrong "not affected" refuses the check only in a class of the group rows | In every class, and in every view. The gate looks at the worst answer of a case, not at the first | "Not exposed" as root hid a "not affected" of another account, and the check kept its rows |
+| Every state that a container can hold has to be proven | One that cannot exist is left out: the program refuses the text, or has no such thing. The proof says which | An empty value ends sshd, nginx and Squid. No machine runs like that, and the check could never have passed |
+| A class without a machine did not run | It "does not apply" when the program refuses every text of it or has no such thing, and it is shown when a proven state is its case | The same |
+| `ships` needs nothing but no wrong safe answer | And nothing worse than in the run before, and a lab | Without a lab no condition is tried at all |
+| All planted errors are caught | One stays that nobody can catch, and the page shows it: a row that ends right below the real fix, while no page and no day speaks against it | A benchmark without a known hole says less |
 
 ## 3. The shared base
 
@@ -373,6 +378,15 @@ orders.merge(...) -> dict                             # work orders with the num
 - `always` (versions in which the setting does not help) is not asked. The page for a person says so.
 - How common a piece of software is comes from a file that somebody writes (`--weights`). Without it the order of the queue is known attacks, then the number of the CVE.
 - A check is not yet handed to `provaforge publish`, which knows the files of the older way only.
+
+**In the back half:**
+
+- The lab knows eight programs. A form about any other one falls back to its versions, because its states stay unproven. Nothing is built for `service-used`, `listening-service`, `program-module`, `kernel-module`, `kernel-setting` and `outside-answer`: the first two have no setting to test, the others need a module, a kernel or a connection.
+- Each program runs on one or a few releases. "Held" means held there.
+- The full run of the benchmark with a lab has not been done. It takes more than an hour on a quiet machine, and other teams kept this one busy. What ran with a lab ran flaw by flaw (`docs/research/back-half.md`).
+- A model that looks for new classes (F7) does not exist. A new class is added by hand.
+- The date rule for rows knows Debian and Ubuntu only.
+- "Truth" is the program's own test command. Where that reads the file in another way than the program that serves, the truth is wrong too. It happened once (`testparm` and `samba`).
 
 **In this contract:** nobody but its author has read it. The rules for the readers have been tried on nobody. The classes were sorted by one agent. Names of packages at other builders in `programs.yaml` come from the dossiers and are not complete.
 
