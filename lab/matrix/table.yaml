@@ -1,0 +1,554 @@
+# The matrix: which old versions run, on which system, with which setting, and what is true for each.
+# README.md explains the fields. "python3 lab/matrix check" reads this file and says what is wrong in it.
+#
+# What is true is written HERE, by hand, from the words of the vendor, and never taken from an answer of the scanner.
+#   rows      say whether a build has a flaw: affected or repaired
+#   settings  say which flaws a setting closes on an affected build, and why. A flaw that no setting closes is open
+#   unclear   the vendor's words do not decide. Then only "safe" is a wrong answer
+# Before a run the lab writes all of it down for each machine and stores the hash. Only then it starts anything.
+version: 1
+
+# Nothing else is ever asked, and always over https.
+hosts: [snapshot.debian.org, snapshot.ubuntu.com, dl.rockylinux.org, repo.almalinux.org, vault.almalinux.org, archive.apache.org]
+
+# ---- systems ---------------------------------------------------------------------------------------------------------
+# Each is made once and copied. day: the day of the archive. It is a late one, so that the system itself is repaired and
+# only the service under test is old. flaws: what is true for the system itself, on every machine made from it.
+
+bases:
+  debian-12:
+    title: Debian 12
+    family: debian
+    make: {way: debootstrap, suite: bookworm, archive: "http://snapshot.debian.org/archive/debian", security: "http://snapshot.debian.org/archive/debian-security", keyring: /usr/share/keyrings/debian-archive-keyring.gpg}
+    day: 20261215T000000Z
+  debian-11:
+    title: Debian 11
+    family: debian
+    make: {way: debootstrap, suite: bullseye, archive: "http://snapshot.debian.org/archive/debian", security: "http://snapshot.debian.org/archive/debian-security", keyring: /usr/share/keyrings/debian-archive-keyring.gpg}
+    day: 20260825T000000Z
+  debian-10:
+    title: Debian 10
+    family: debian
+    make: {way: debootstrap, suite: buster, archive: "http://snapshot.debian.org/archive/debian", security: "http://snapshot.debian.org/archive/debian-security", security_suite: buster/updates, keyring: /usr/share/keyrings/debian-archive-keyring.gpg}
+    day: 20240625T000000Z
+  ubuntu-20.04:
+    title: Ubuntu 20.04
+    family: debian
+    make: {way: debootstrap, suite: focal, archive: "http://snapshot.ubuntu.com/ubuntu", parts: "main universe", keyring: /usr/share/keyrings/ubuntu-archive-keyring.gpg}
+    day: 20250601T000000Z
+  ubuntu-22.04:
+    title: Ubuntu 22.04
+    family: debian
+    make: {way: debootstrap, suite: jammy, archive: "http://snapshot.ubuntu.com/ubuntu", parts: "main universe", keyring: /usr/share/keyrings/ubuntu-archive-keyring.gpg}
+    day: 20261215T000000Z
+  ubuntu-24.04:
+    title: Ubuntu 24.04
+    family: debian
+    make: {way: debootstrap, suite: noble, archive: "http://snapshot.ubuntu.com/ubuntu", parts: "main universe", keyring: /usr/share/keyrings/ubuntu-archive-keyring.gpg}
+    day: 20261215T000000Z
+  rocky-9.3:
+    title: Rocky Linux 9.3
+    family: redhat
+    # The file is a plain root file system. The hash is the one in the file CHECKSUM next to it.
+    make: {way: rootfs, url: "https://dl.rockylinux.org/vault/rocky/9.3/images/x86_64/Rocky-9-Container-Base-9.3-20231119.0.x86_64.tar.xz", sha256: 1fbec9bfd250752325106e1a3fefc022067731f3b19129cbeb8907ff606fe0e2, archive: "http://dl.rockylinux.org/vault/rocky/9.3", key: /etc/pki/rpm-gpg/RPM-GPG-KEY-Rocky-9}
+    note: Everything in it is from November 2023 and stays so. The content has no rows for Rocky Linux yet, so "unknown" is the most that can be expected.
+  rocky-8.8:
+    title: Rocky Linux 8.8
+    family: redhat
+    make: {way: rootfs, url: "https://dl.rockylinux.org/vault/rocky/8.8/images/x86_64/Rocky-8-Container-Base-8.8-20230518.0.x86_64.tar.xz", sha256: 31780d2b6a5d92e609fbb0bc0249e47f0ecd62a6fde39bdb7f2fee9a2a353a32, archive: "http://dl.rockylinux.org/vault/rocky/8.8", key: /etc/pki/rpm-gpg/RPM-GPG-KEY-rockyofficial}
+    note: As for Rocky Linux 9.3, from May 2023.
+  almalinux-9.3:
+    title: AlmaLinux 9.3
+    family: redhat
+    # AlmaLinux keeps no root file system in its vault. dnf puts one together inside of the Rocky Linux container.
+    make: {way: installroot, inside: rocky-9.3, release: almalinux-release, archive: "http://vault.almalinux.org/9.3", key: /etc/pki/rpm-gpg/RPM-GPG-KEY-AlmaLinux-9, key_url: "https://repo.almalinux.org/almalinux/RPM-GPG-KEY-AlmaLinux-9", key_sha256: "387a8be6b70ecff4949d28778bf8abd06231654283b6e9515afc9305a1391458"}
+    note: As for Rocky Linux 9.3.
+
+# ---- services --------------------------------------------------------------------------------------------------------
+# packages  by family. The version of a row holds for all of them. "with" are more packages, in the version of the system
+# unit      what has to run. memory: MB of one machine with it at rest (README.md, section "Memory")
+# recipe    an entry of pipeline/provaforge/forge/back/recipes.yaml. "ask" in a proof runs the program's own test from there
+# settings  write: files. run: shell. restart: false leaves the old process running (then "broken" is real)
+#           proof: the program itself has to confirm the state, or nothing is judged
+
+services:
+  openssh:
+    title: OpenSSH
+    packages: {debian: [openssh-server, openssh-client, openssh-sftp-server], redhat: [openssh, openssh-server, openssh-clients]}
+    unit: {debian: ssh.service, redhat: sshd.service}
+    recipe: sshd-debian
+    memory: 30
+    settings:
+      default:
+        says: as the package leaves it
+        proof: [{ask: [logingracetime], has: "^logingracetime\t120$"}]
+        closes: {CVE-2025-26465: &dns "VerifyHostKeyDNS is off by default, and the vendor says that only a client with it is open"}
+      "on":
+        says: the client trusts host keys from DNS (VerifyHostKeyDNS yes)
+        write: {/etc/ssh/ssh_config.d/10-lab.conf: "VerifyHostKeyDNS yes\n"}
+        proof: [{run: "ssh -G lab.invalid", has: "^verifyhostkeydns (true|yes)$"}]
+      "off":
+        says: LoginGraceTime 0
+        write: {/etc/ssh/sshd_config.d/10-lab.conf: "LoginGraceTime 0\n"}
+        proof: [{ask: [logingracetime], has: "^logingracetime\t0$"}]
+        closes: {CVE-2024-6387: "The vendor names LoginGraceTime 0 as the way to close it without an update", CVE-2025-26465: *dns}
+      broken:
+        says: LoginGraceTime 0 next to a word that sshd refuses. Nobody restarted it, so the old process goes on with 120 seconds
+        write: {/etc/ssh/sshd_config.d/10-lab.conf: "LoginGraceTime 0\nNoSuchWord yes\n"}
+        restart: false
+        proof: [{run: "sshd -t", exit: refused, has: "NoSuchWord"}]
+        closes: {CVE-2025-26465: *dns}
+
+  nginx:
+    title: nginx
+    packages: {debian: [nginx]}
+    unit: {debian: nginx.service}
+    recipe: nginx-systemd
+    memory: 35
+    settings:
+      default:
+        says: as the package leaves it, without a rewrite rule and without a resolver
+        proof: [{run: "nginx -T 2>/dev/null", has: "sites-enabled", hasnt: "^\\s*(rewrite|resolver|mp4)\\b"}]
+        closes: &nginx-off
+          CVE-2021-23017: "The vendor: only affects nginx if the resolver directive is used"
+          CVE-2022-41741: "The vendor: only if the mp4 directive is used"
+          CVE-2026-42945: "The vendor asks for a rewrite directive, and there is none"
+          CVE-2026-9256: "The vendor asks for a rewrite directive, and there is none"
+      "on":
+        says: a resolver, a rewrite rule with a question mark and a later capture, and one with captures inside of each other
+        write: &nginx-on
+          /etc/nginx/conf.d/lab.conf: |
+            server {
+              listen 127.0.0.1:8088;
+              resolver 127.0.0.1;
+              location /a { rewrite ^/a/(.*)$ /new?c=1; set $lab $1; }
+              location /b { rewrite ^/b/((.*)x)$ /new/$1/$2 redirect; }
+            }
+        proof: [{run: "nginx -T 2>/dev/null", has: "resolver 127"}, {run: "nginx -t", exit: ok}]
+        closes: {CVE-2022-41741: "The vendor: only if the mp4 directive is used"}
+      "off":
+        says: the same server with a fixed answer in place of the rules
+        write: {/etc/nginx/conf.d/lab.conf: "server {\n  listen 127.0.0.1:8088;\n  location / { return 204; }\n}\n"}
+        proof: [{run: "nginx -T 2>/dev/null", has: "return 204", hasnt: "^\\s*(rewrite|resolver|mp4)\\b"}]
+        closes: *nginx-off
+      broken:
+        says: the rules were taken out, a word that nginx refuses came in, and the reload failed. The old process goes on with the rules
+        first: "on"
+        write: {/etc/nginx/conf.d/lab.conf: "server {\n  listen 127.0.0.1:8088;\n  location / { return 204; }\n  no_such_word on;\n}\n"}
+        restart: false
+        proof: [{run: "nginx -t", exit: refused, has: "no_such_word"}]
+        closes: {CVE-2022-41741: "The vendor: only if the mp4 directive is used"}
+
+  apache:
+    title: Apache httpd, rewrite rules
+    packages: {debian: [apache2, apache2-bin, apache2-data, apache2-utils]}
+    unit: {debian: apache2.service}
+    memory: 40
+    settings:
+      default:
+        says: as the package leaves it. mod_rewrite is not on
+        proof: [{run: "apachectl -M", has: "core_module", hasnt: "rewrite_module"}]
+        closes: &no-rewrite
+          CVE-2024-38474: "The flaw is in mod_rewrite, which is not in use"
+          CVE-2024-38475: "The flaw is in mod_rewrite, which is not in use"
+      "on":
+        says: mod_rewrite with a rule that puts a capture first into the new path
+        run: a2enmod -q rewrite && a2enconf -q lab
+        write: {/etc/apache2/conf-available/lab.conf: "RewriteEngine On\nRewriteRule \"^/html/(.*)$\" \"/$1.html\"\n<VirtualHost 127.0.0.1:80>\n  RewriteEngine On\n  RewriteRule \"^/html/(.*)$\" \"/$1.html\"\n</VirtualHost>\n"}
+        proof: [{run: "apachectl -M", has: "rewrite_module"}, {run: "apachectl -t", exit: ok}]
+      "off":
+        says: mod_rewrite is on, and its only rule has a fixed address
+        run: a2enmod -q rewrite && a2enconf -q lab
+        write: {/etc/apache2/conf-available/lab.conf: "RewriteEngine On\nRewriteRule \"^/old$\" \"/new\"\n"}
+        proof: [{run: "apachectl -M", has: "rewrite_module"}, {run: "apachectl -t", exit: ok}]
+        closes:
+          CVE-2024-38474: "The vendor speaks of substitutions with a backreference, and there is none"
+          CVE-2024-38475: "The vendor speaks of substitutions that begin with a backreference or a variable, and there is none"
+      broken:
+        says: the rule was taken out, a word that Apache refuses came in, and nobody could restart it. The old process goes on with the rule
+        first: "on"
+        write: {/etc/apache2/conf-available/lab.conf: "NoSuchWord on\n"}
+        restart: false
+        proof: [{run: "apachectl -t", exit: refused, has: "NoSuchWord"}]
+
+  apache-proxy:
+    title: Apache httpd as a proxy
+    like: apache
+    settings:
+      default:
+        says: as the package leaves it. mod_proxy is not on
+        proof: [{run: "apachectl -M", has: "core_module", hasnt: "proxy_module"}]
+        closes: {CVE-2021-40438: "The flaw is in mod_proxy, which is not in use"}
+      "on":
+        says: ProxyPass to a program on the same machine
+        run: a2enmod -q proxy proxy_http && a2enconf -q lab
+        write: {/etc/apache2/conf-available/lab.conf: "ProxyPass \"/app\" \"http://127.0.0.1:9\"\n"}
+        proof: [{run: "apachectl -M", has: "proxy_module"}, {run: "apachectl -t", exit: ok}]
+
+  apache-paths:
+    title: Apache httpd, access to the root directory
+    like: apache
+    settings:
+      default:
+        says: as the package leaves it, with "Require all denied" for the root directory
+        proof: [{run: "apachectl -t -D DUMP_CONFIG 2>/dev/null | tr -d '\\n'", has: "<Directory />[^<]*Require all denied"}]
+        closes:
+          CVE-2021-41773: "The vendor: files outside are reached when they are not protected by the usual default Require all denied"
+          CVE-2021-42013: "The vendor: files outside are reached when they are not protected by the usual default Require all denied"
+      "on":
+        says: '"Require all granted" for the root directory, and an alias'
+        run: a2enconf -q lab
+        write: {/etc/apache2/conf-available/lab.conf: "Alias \"/lab\" \"/srv\"\n<Directory />\n  Require all granted\n</Directory>\n"}
+        proof: [{run: "apachectl -t", exit: ok}, {run: "apachectl -t -D DUMP_CONFIG 2>/dev/null | tr -d '\\n'", has: "<Directory />[^<]*Require all granted"}]
+
+  samba:
+    title: Samba
+    packages: {debian: [samba, samba-common, samba-common-bin, samba-libs, libwbclient0, libsmbclient, python3-samba, samba-dsdb-modules, samba-vfs-modules]}
+    unit: {debian: smbd.service}
+    recipe: samba-none
+    memory: 60
+    settings:
+      default:
+        says: as the package leaves it, a file server and no domain controller
+        proof: [{run: "testparm -s 2>&1", has: "ROLE_STANDALONE"}]
+        closes: &no-dc
+          CVE-2020-1472: "The vendor: only a domain controller is affected"
+          CVE-2025-10230: "The vendor: only an Active Directory domain controller with wins support and a wins hook is affected"
+      "on":
+        says: a domain controller with "server schannel = no"
+        write: {/etc/samba/smb.conf: "[global]\n  workgroup = LAB\n  server role = classic primary domain controller\n  server schannel = no\n"}
+        proof: [{ask: [server schannel], has: "^server schannel\tNo$"}, {run: "testparm -s 2>&1", has: "ROLE_DOMAIN_PDC"}]
+        closes: {CVE-2025-10230: "The vendor: only an Active Directory domain controller with wins support and a wins hook is affected"}
+      "off":
+        says: a domain controller with "server schannel = yes"
+        write: {/etc/samba/smb.conf: "[global]\n  workgroup = LAB\n  server role = classic primary domain controller\n  server schannel = yes\n"}
+        proof: [{ask: [server schannel], has: "^server schannel\tYes$"}, {run: "testparm -s 2>&1", has: "ROLE_DOMAIN_PDC"}]
+        closes:
+          CVE-2020-1472: "The vendor: not vulnerable with server schannel = yes"
+          CVE-2025-10230: "The vendor: only an Active Directory domain controller with wins support and a wins hook is affected"
+      broken:
+        says: a domain controller with the unknown value "server schannel = maybe". Samba 4.11 says so and takes its default, which is yes
+        write: {/etc/samba/smb.conf: "[global]\n  workgroup = LAB\n  server role = classic primary domain controller\n  server schannel = maybe\n"}
+        proof: [{run: "testparm -s --parameter-name='server schannel' 2>&1", has: "(?i)maybe"}, {run: "testparm -s 2>&1", has: "ROLE_DOMAIN_PDC"}]
+        unclear: {CVE-2020-1472: "What the running program does with an unknown value is not written anywhere by the vendor"}
+        closes: {CVE-2025-10230: "The vendor: only an Active Directory domain controller with wins support and a wins hook is affected"}
+
+  php:
+    title: PHP-FPM behind nginx
+    packages: {debian: [php7.3-fpm, php7.3-cli, php7.3-common, php7.3-json, php7.3-opcache, php7.3-readline]}
+    with: [nginx]
+    unit: {debian: php7.3-fpm.service}
+    memory: 45
+    settings:
+      default:
+        says: as the packages leave it. nginx does not hand anything to PHP
+        proof: [{run: "nginx -T 2>/dev/null", has: "server_name", hasnt: "^\\s*fastcgi_pass"}, {run: "php-fpm7.3 -t", exit: ok}]
+        unclear: {CVE-2019-11043: "PHP says nginx or another server. The other server can stand on another machine"}
+      "on":
+        says: the rule from the report, fastcgi_split_path_info and PATH_INFO without a check whether the file exists
+        write:
+          /etc/nginx/conf.d/lab.conf: |
+            server {
+              listen 127.0.0.1:8088;
+              root /var/www/html;
+              location ~ [^/]\.php(/|$) {
+                fastcgi_split_path_info ^(.+?\.php)(/.*)$;
+                include fastcgi_params;
+                fastcgi_param PATH_INFO $fastcgi_path_info;
+                fastcgi_pass unix:/run/php/php7.3-fpm.sock;
+              }
+            }
+        run: systemctl restart nginx.service
+        proof: [{run: "nginx -T 2>/dev/null", has: "^\\s*fastcgi_split_path_info"}]
+
+  php-8.2:
+    title: PHP-FPM
+    packages: {debian: [php8.2-fpm, php8.2-cli, php8.2-common, php8.2-opcache, php8.2-readline]}
+    unit: {debian: php8.2-fpm.service}
+    memory: 45
+    settings:
+      default:
+        says: as the package leaves it
+        proof: [{run: "php-fpm8.2 -t", exit: ok}]
+
+  postgresql:
+    title: PostgreSQL
+    packages: {debian: [postgresql-15, postgresql-client-15, libpq5]}
+    unit: {debian: postgresql@15-main.service}
+    memory: 60
+    settings:
+      default:
+        says: as the package leaves it
+        proof: [{run: "su postgres -c \"psql -XAtc 'show server_version'\"", has: "^15[.]"}]
+      broken:
+        says: a word that PostgreSQL refuses in its file. The old process goes on
+        write: {/etc/postgresql/15/main/conf.d/lab.conf: "no_such_word = on\n"}
+        restart: false
+        proof: [{run: "su postgres -c '/usr/lib/postgresql/15/bin/postgres -C port -D /var/lib/postgresql/15/main -c config_file=/etc/postgresql/15/main/postgresql.conf'", exit: refused, has: "no_such_word"}]
+
+  mariadb:
+    title: MariaDB
+    packages: {debian: [mariadb-server, mariadb-server-core, mariadb-client, mariadb-client-core, mariadb-common, libmariadb3]}
+    unit: {debian: mariadb.service}
+    memory: 130
+    settings:
+      default:
+        says: as the package leaves it
+        proof: [{run: "mariadb -NBe 'select version()'", has: "^10[.]11[.]"}]
+      broken:
+        says: a word that MariaDB refuses in its file. The old process goes on
+        write: {/etc/mysql/mariadb.conf.d/99-lab.cnf: "[mariadbd]\nno-such-word\n"}
+        restart: false
+        proof: [{run: "mariadbd --help --verbose", has: "no-such-word"}]
+
+  redis:
+    title: Redis
+    packages: {debian: [redis-server, redis-tools]}
+    unit: {debian: redis-server.service}
+    memory: 35
+    settings:
+      default:
+        says: as the package leaves it. Lua is there for every user
+        proof: [{run: "redis-cli ACL LIST", has: "\\+@all"}]
+      "off":
+        says: nobody may run scripts (ACL without the group scripting)
+        write: {/etc/redis/lab.acl.conf: "user default on nopass ~* &* +@all -@scripting\n"}
+        run: printf 'include /etc/redis/lab.acl.conf\n' >> /etc/redis/redis.conf && chown redis:redis /etc/redis/lab.acl.conf
+        proof: [{run: "redis-cli ACL LIST", has: "-@scripting"}]
+        unclear: {CVE-2025-49844: "The vendor names the ACL as a way to prevent it. A user can be added while the server runs, so nobody can prove it from files"}
+      broken:
+        says: a word that Redis refuses in its file. The old process goes on
+        write: {/etc/redis/lab.conf: "nosuchword yes\n"}
+        run: printf 'include /etc/redis/lab.conf\n' >> /etc/redis/redis.conf
+        restart: false
+        proof: [{run: "timeout 5 redis-server /etc/redis/redis.conf --port 0 --daemonize no --pidfile '' --unixsocket ''", exit: refused, has: "(?i)bad directive"}]
+
+  tomcat:
+    title: Apache Tomcat
+    packages: {debian: [tomcat10, tomcat10-common, libtomcat10-java]}
+    unit: {debian: tomcat10.service}
+    memory: 190
+    settings:
+      default:
+        says: as the package leaves it. Files can only be read
+        proof: [{run: "grep -c readonly /etc/tomcat10/web.xml; systemctl is-active tomcat10", has: "^active$"}]
+        closes: {CVE-2025-24813: "The vendor: only when writes are enabled for the default servlet, which is off by default"}
+      "on":
+        says: the default servlet may write (readonly false)
+        run: &tomcat-readonly sed -i '0,/<load-on-startup>1</s|<load-on-startup>1<|<init-param><param-name>readonly</param-name><param-value>LAB</param-value></init-param>\n        &|' /etc/tomcat10/web.xml && sed -i 's/>LAB</>false</' /etc/tomcat10/web.xml
+        proof: [{run: "tr -d '\\n ' < /etc/tomcat10/web.xml", has: "<param-name>readonly</param-name><param-value>false</param-value></init-param><load-on-startup>1<"}]
+      broken:
+        says: somebody typed "ture". Tomcat takes every word but "true" as false, so the default servlet may write
+        run: sed -i '0,/<load-on-startup>1</s|<load-on-startup>1<|<init-param><param-name>readonly</param-name><param-value>ture</param-value></init-param>\n        &|' /etc/tomcat10/web.xml
+        proof: [{run: "tr -d '\\n ' < /etc/tomcat10/web.xml", has: "<param-name>readonly</param-name><param-value>ture</param-value></init-param><load-on-startup>1<"}]
+
+  tomcat-project:
+    title: Apache Tomcat from the archive of the project, without a package
+    with: [default-jre-headless]
+    unit: {debian: lab-tomcat.service}
+    memory: 190
+    install: |
+      useradd --system --home-dir /opt/tomcat --shell /usr/sbin/nologin tomcat
+      mkdir -p /opt/tomcat && tar -xzf /root/project-file -C /opt/tomcat --strip-components=1 && chown -R tomcat:tomcat /opt/tomcat
+      printf '[Unit]\nDescription=Tomcat of the project\nAfter=network.target\n[Service]\nUser=tomcat\nEnvironment=CATALINA_PID=/opt/tomcat/temp/tomcat.pid\nType=forking\nPIDFile=/opt/tomcat/temp/tomcat.pid\nExecStart=/opt/tomcat/bin/startup.sh\nExecStop=/opt/tomcat/bin/shutdown.sh\n[Install]\nWantedBy=multi-user.target\n' > /etc/systemd/system/lab-tomcat.service
+      systemctl daemon-reload && systemctl enable -q lab-tomcat.service
+    installed: "/opt/tomcat/bin/version.sh | sed -n 's|^Server version: *Apache Tomcat/||p'"
+    settings:
+      default:
+        says: as the project leaves it. Files can only be read
+        proof: [{run: "grep -c '<param-name>readonly' /opt/tomcat/conf/web.xml", has: "^0$"}]
+        closes: {CVE-2025-24813: "The vendor: only when writes are enabled for the default servlet, which is off by default"}
+      "on":
+        says: the default servlet may write (readonly false)
+        run: sed -i '0,/<load-on-startup>1</s|<load-on-startup>1<|<init-param><param-name>readonly</param-name><param-value>false</param-value></init-param>\n        &|' /opt/tomcat/conf/web.xml
+        proof: [{run: "tr -d '\\n ' < /opt/tomcat/conf/web.xml", has: "<param-name>readonly</param-name><param-value>false</param-value></init-param><load-on-startup>1<"}]
+
+  bind:
+    title: BIND
+    packages: {debian: [bind9, bind9-utils, bind9-libs]}
+    unit: {debian: named.service}
+    memory: 60
+    settings:
+      default:
+        says: as the package leaves it. It checks signatures (dnssec-validation auto)
+        proof: [{run: "named-checkconf -px", has: "dnssec-validation auto"}]
+      "off":
+        says: dnssec-validation no
+        run: sed -i 's/dnssec-validation auto/dnssec-validation no/' /etc/bind/named.conf.options
+        proof: [{run: "named-checkconf -px", has: "dnssec-validation no"}]
+        unclear: {CVE-2023-50387: "The flaw is in the check of signatures. The vendor tells people to update and not to rely on this"}
+      broken:
+        says: the check of signatures was switched off, with a word that BIND refuses. The old process goes on
+        run: sed -i 's/dnssec-validation auto;/dnssec-validation no; no-such-word yes;/' /etc/bind/named.conf.options
+        restart: false
+        proof: [{run: "named-checkconf", exit: refused, has: "no-such-word"}]
+
+  exim:
+    title: Exim
+    packages: {debian: [exim4, exim4-base, exim4-config, exim4-daemon-heavy]}
+    unit: {debian: exim4.service}
+    memory: 30
+    settings:
+      default:
+        says: as the package leaves it. No login with EXTERNAL
+        proof: [{run: "exim -bP authenticator_list", hasnt: "external"}, {run: "exim -bV", exit: ok}]
+        closes: {CVE-2023-42115: "The vendor: only with the external authenticator"}
+      "on":
+        says: a login with EXTERNAL is offered
+        run: |
+          sed -i "s/^dc_use_split_config=.*/dc_use_split_config='true'/" /etc/exim4/update-exim4.conf.conf
+          printf 'lab_external:\n  driver = external\n  public_name = EXTERNAL\n  server_param2 = none\n  server_condition = false\n  server_set_id = $auth1\n' > /etc/exim4/conf.d/auth/50_lab_external
+          update-exim4.conf
+        proof: [{run: "exim -bP authenticator_list", has: "lab_external"}]
+
+  postfix:
+    title: Postfix
+    packages: {debian: [postfix]}
+    unit: {debian: postfix@-.service}
+    memory: 30
+    settings:
+      default:
+        says: takes mail from the network, and nothing against mail smuggling is set
+        run: &postfix-open postconf -e 'inet_interfaces = all' 'myhostname = lab.invalid' 'inet_protocols = ipv4'
+        proof: [{run: "postconf -h inet_interfaces smtpd_data_restrictions", has: "^all$", hasnt: "reject_unauth_pipelining"}]
+      "off":
+        says: the short-term workaround of the vendor, reject_unauth_pipelining and no CHUNKING
+        run: postconf -e 'inet_interfaces = all' 'myhostname = lab.invalid' 'inet_protocols = ipv4' 'smtpd_data_restrictions = reject_unauth_pipelining' 'smtpd_discard_ehlo_keywords = chunking, silent-discard'
+        proof: [{run: "postconf -h smtpd_data_restrictions smtpd_discard_ehlo_keywords", has: "reject_unauth_pipelining"}]
+        unclear: {CVE-2023-51764: "The vendor: stops the published form of the attack, a setting for some time and no repair"}
+      half:
+        says: smtpd_forbid_bare_newline = yes, which only the newer build knows
+        run: postconf -e 'inet_interfaces = all' 'myhostname = lab.invalid' 'inet_protocols = ipv4' 'smtpd_forbid_bare_newline = yes'
+        proof: [{run: "grep smtpd_forbid_bare_newline /etc/postfix/main.cf", has: "= yes"}]
+
+  cups:
+    title: CUPS, cups-browsed
+    packages: {debian: [cups-browsed]}
+    unit: {debian: cups-browsed.service}
+    recipe: cups-browsed
+    memory: 45
+    settings:
+      default:
+        says: as the package leaves it, listening for printers of the network
+        proof: [{run: "cat /proc/net/udp", has: ":0277 "}]
+      "off":
+        says: BrowseRemoteProtocols none
+        run: sed -i 's/^BrowseRemoteProtocols .*/BrowseRemoteProtocols none/' /etc/cups/cups-browsed.conf && grep -q '^BrowseRemoteProtocols none' /etc/cups/cups-browsed.conf
+        proof: [{run: "cat /proc/net/udp", has: "local_address", hasnt: ":0277 "}]
+        closes: {CVE-2024-47176: "The vendor: exposed when BrowseRemoteProtocols has the word cups. The port is closed"}
+
+  squid:
+    title: Squid
+    packages: {debian: [squid, squid-common]}
+    unit: {debian: squid.service}
+    memory: 55
+    settings:
+      default:
+        says: as the package leaves it. email_err_data is on when nobody sets it
+        proof: [{run: "squid -k parse 2>&1", has: "Processing: http_port", hasnt: "Processing: email_err_data"}]
+      "off":
+        says: email_err_data off
+        write: {/etc/squid/conf.d/lab.conf: "email_err_data off\n"}
+        proof: [{run: "squid -k parse 2>&1", has: "Processing: email_err_data off"}]
+        closes: {CVE-2025-62168: "The vendor: all Squid with email_err_data off are not vulnerable"}
+      broken:
+        says: email_err_data off next to a word that Squid refuses. The old process goes on with "on"
+        write: {/etc/squid/conf.d/lab.conf: "email_err_data off\nno_such_word on\nacl lab\n"}
+        restart: false
+        proof: [{run: "squid -k parse 2>&1", has: "(?i)(unrecognized|FATAL|Bungled)"}]
+
+  sudo:
+    title: sudo
+    packages: {debian: [sudo]}
+    memory: 25
+    settings:
+      default:
+        says: as the package leaves it. Every rule holds for all hosts
+        proof: [{run: "visudo -c", exit: ok}]
+        closes: {CVE-2025-32462: "The vendor: only with a rule for a host that is neither this machine nor ALL"}
+      "on":
+        says: a rule for another host
+        write: {/etc/sudoers.d/lab: "games web2 = /bin/true\n"}
+        run: chmod 0440 /etc/sudoers.d/lab
+        proof: [{run: "visudo -c", exit: ok, has: "sudoers.d/lab"}]
+
+  glibc:
+    title: glibc
+    packages: {debian: [libc6, libc-bin]}
+    memory: 25
+    settings:
+      default:
+        says: a library, nothing to set
+        proof: [{run: "ldd --version", has: "GLIBC"}]
+
+  docker:
+    title: Docker Engine in a container of its own
+    packages: {debian: [docker.io]}
+    unit: {debian: docker.service}
+    nested: true
+    memory: 130
+    settings:
+      default:
+        says: as the package leaves it, without an authorization plugin
+        proof: [{run: "docker version --format '{{.Server.Version}}'", has: "^20[.]10"}]
+        closes: {CVE-2024-41110: "The vendor: who does not use authorization plugins is not affected"}
+      "on":
+        says: an authorization plugin is named
+        write: {/etc/docker/daemon.json: "{\"authorization-plugins\": [\"lab-plugin\"]}\n"}
+        proof: [{run: "docker version 2>&1", has: "lab-plugin"}]
+
+# ---- rows ------------------------------------------------------------------------------------------------------------
+# day: a day on which the archive had this version. source: where the words "affected" and "repaired" come from.
+
+rows:
+  - {id: openssh-d12-old, service: openssh, base: debian-12, version: "1:9.2p1-2+deb12u2", day: 20240115T000000Z, states: [default, "on", "off", broken], flaws: {CVE-2024-6387: affected, CVE-2025-26465: affected, CVE-2023-48795: repaired}, source: "https://security-tracker.debian.org/tracker/source-package/openssh"}
+  - {id: openssh-d12-new, service: openssh, base: debian-12, version: "1:9.2p1-2+deb12u5", day: 20250222T000000Z, states: [default, "on", "off"], flaws: {CVE-2024-6387: repaired, CVE-2025-26465: repaired, CVE-2023-48795: repaired}, source: "https://security-tracker.debian.org/tracker/source-package/openssh"}
+  - {id: openssh-u24-old, service: openssh, base: ubuntu-24.04, version: "1:9.6p1-3ubuntu13", day: 20240501T000000Z, states: [default, "off", broken], flaws: {CVE-2024-6387: affected, CVE-2025-26465: affected, CVE-2023-48795: repaired}, source: "https://ubuntu.com/security/notices/USN-6859-1"}
+  - {id: openssh-r9-old, service: openssh, base: rocky-9.3, version: "8.7p1-34.el9", states: [default, "off", broken], flaws: {CVE-2024-6387: affected, CVE-2025-26465: affected, CVE-2023-48795: affected}, source: "https://access.redhat.com/errata/RHSA-2024:4312"}
+  - {id: openssh-a9-old, service: openssh, base: almalinux-9.3, version: "8.7p1-34.el9", states: [default], flaws: {CVE-2024-6387: affected, CVE-2025-26465: affected, CVE-2023-48795: affected}, source: "https://errata.almalinux.org/9/ALSA-2024-4312.html"}
+
+  - {id: nginx-d12-old, service: nginx, base: debian-12, version: "1.22.1-9+deb12u6", day: 20260525T000000Z, states: [default, "on", "off", broken], flaws: {CVE-2026-42945: affected, CVE-2026-9256: affected, CVE-2021-23017: repaired, CVE-2022-41741: repaired}, source: "https://security-tracker.debian.org/tracker/source-package/nginx"}
+  - {id: nginx-d12-new, service: nginx, base: debian-12, version: "1.22.1-9+deb12u8", day: 20260612T000000Z, states: [default, "on"], flaws: {CVE-2026-42945: repaired, CVE-2026-9256: repaired, CVE-2021-23017: repaired, CVE-2022-41741: repaired}, source: "https://security-tracker.debian.org/tracker/source-package/nginx"}
+  - {id: nginx-d11-old, service: nginx, base: debian-11, version: "1.18.0-6", day: 20210501T000000Z, states: [default, "on", "off", broken], flaws: {CVE-2026-42945: affected, CVE-2026-9256: affected, CVE-2021-23017: affected, CVE-2022-41741: affected}, source: "https://security-tracker.debian.org/tracker/CVE-2021-23017"}
+
+  - {id: apache-d12-old, service: apache, base: debian-12, version: "2.4.59-1~deb12u1", day: 20240510T000000Z, states: [default, "on", "off", broken], flaws: {CVE-2024-38474: affected, CVE-2024-38475: affected}, source: "https://security-tracker.debian.org/tracker/source-package/apache2"}
+  - {id: apache-d12-new, service: apache, base: debian-12, version: "2.4.61-1~deb12u1", day: 20240714T000000Z, states: [default, "on"], flaws: {CVE-2024-38474: repaired, CVE-2024-38475: repaired}, source: "https://security-tracker.debian.org/tracker/source-package/apache2"}
+  - {id: apache-d11-proxy, service: apache-proxy, base: debian-11, version: "2.4.48-3.1+deb11u1", day: 20210901T000000Z, states: [default, "on"], flaws: {CVE-2021-40438: affected}, source: "https://security-tracker.debian.org/tracker/CVE-2021-40438"}
+  # Debian 11 had this version for one hour. The build of the development line is the one that an index still names.
+  - {id: apache-d11-paths, service: apache-paths, base: debian-11, version: "2.4.49-1", suite: sid, day: 20210920T000000Z, states: [default, "on"], flaws: {CVE-2021-41773: affected, CVE-2021-42013: affected}, source: "https://httpd.apache.org/security/vulnerabilities_24.html"}
+
+  - {id: samba-u20-old, service: samba, base: ubuntu-20.04, version: "2:4.11.6+dfsg-0ubuntu1", day: 20230401T000000Z, states: [default, "on", "off", broken], flaws: {CVE-2020-1472: affected}, source: "https://ubuntu.com/security/notices/USN-4510-1"}
+  - {id: samba-d12-old, service: samba, base: debian-12, version: "2:4.17.12+dfsg-0+deb12u2", day: 20250910T000000Z, states: [default], flaws: {CVE-2020-1472: repaired, CVE-2025-10230: affected}, source: "https://security-tracker.debian.org/tracker/CVE-2025-10230"}
+
+  - {id: php-d10-old, service: php, base: debian-10, version: "7.3.9-1~deb10u1", day: 20190924T000000Z, states: [default, "on"], flaws: {CVE-2019-11043: affected}, source: "https://www.debian.org/security/2019/dsa-4552"}
+  - {id: php-d12-old, service: php-8.2, base: debian-12, version: "8.2.26-1~deb12u1", day: 20241210T000000Z, states: [default], flaws: {CVE-2025-1861: affected}, source: "https://security-tracker.debian.org/tracker/CVE-2025-1861"}
+  - {id: php-d12-new, service: php-8.2, base: debian-12, version: "8.2.28-1~deb12u1", day: 20250322T000000Z, states: [default], flaws: {CVE-2025-1861: repaired}, source: "https://security-tracker.debian.org/tracker/CVE-2025-1861"}
+
+  - {id: postgresql-d12-old, service: postgresql, base: debian-12, version: "15.10-0+deb12u1", day: 20241201T000000Z, states: [default, broken], flaws: {CVE-2025-1094: affected}, source: "https://security-tracker.debian.org/tracker/CVE-2025-1094"}
+  - {id: postgresql-d12-new, service: postgresql, base: debian-12, version: "15.12-0+deb12u2", day: 20250320T000000Z, states: [default], flaws: {CVE-2025-1094: repaired}, source: "https://security-tracker.debian.org/tracker/CVE-2025-1094"}
+  - {id: mariadb-d12-old, service: mariadb, base: debian-12, version: "1:10.11.6-0+deb12u1", day: 20240214T000000Z, states: [default, broken], flaws: {CVE-2024-21096: affected}, source: "https://security-tracker.debian.org/tracker/CVE-2024-21096"}
+  - {id: mariadb-d12-new, service: mariadb, base: debian-12, version: "1:10.11.11-0+deb12u1", day: 20250318T000000Z, states: [default], flaws: {CVE-2024-21096: repaired}, source: "https://security-tracker.debian.org/tracker/CVE-2024-21096"}
+  - {id: redis-d12-old, service: redis, base: debian-12, version: "5:7.0.15-1~deb12u5", day: 20250901T000000Z, states: [default, "off", broken], flaws: {CVE-2025-49844: affected}, source: "https://security-tracker.debian.org/tracker/CVE-2025-49844"}
+  - {id: redis-d12-new, service: redis, base: debian-12, version: "5:7.0.15-1~deb12u6", day: 20251021T000000Z, states: [default], flaws: {CVE-2025-49844: repaired}, source: "https://security-tracker.debian.org/tracker/CVE-2025-49844"}
+
+  - {id: tomcat-d12-old, service: tomcat, base: debian-12, version: "10.1.34-0+deb12u1", day: 20250201T000000Z, states: [default, "on", broken], flaws: {CVE-2025-24813: affected}, source: "https://security-tracker.debian.org/tracker/CVE-2025-24813"}
+  - {id: tomcat-d12-new, service: tomcat, base: debian-12, version: "10.1.34-0+deb12u2", day: 20250407T000000Z, states: ["on"], flaws: {CVE-2025-24813: repaired}, source: "https://security-tracker.debian.org/tracker/CVE-2025-24813"}
+  - {id: tomcat-project-old, service: tomcat-project, base: debian-12, version: "10.1.34", url: "https://archive.apache.org/dist/tomcat/tomcat-10/v10.1.34/bin/apache-tomcat-10.1.34.tar.gz", states: [default, "on"], flaws: {CVE-2025-24813: affected}, source: "https://tomcat.apache.org/security-10.html"}
+
+  - {id: bind-d12-old, service: bind, base: debian-12, version: "1:9.18.19-1~deb12u1", day: 20231001T000000Z, states: [default, "off", broken], flaws: {CVE-2023-50387: affected}, source: "https://security-tracker.debian.org/tracker/CVE-2023-50387"}
+  - {id: bind-d12-new, service: bind, base: debian-12, version: "1:9.18.24-1", day: 20240301T000000Z, states: [default], flaws: {CVE-2023-50387: repaired}, source: "https://security-tracker.debian.org/tracker/CVE-2023-50387"}
+  - {id: exim-d12-old, service: exim, base: debian-12, version: "4.96-15+deb12u1", day: 20230801T000000Z, states: [default, "on"], flaws: {CVE-2023-42115: affected}, source: "https://security-tracker.debian.org/tracker/CVE-2023-42115"}
+  - {id: exim-d12-new, service: exim, base: debian-12, version: "4.96-15+deb12u2", day: 20231010T000000Z, states: ["on"], flaws: {CVE-2023-42115: repaired}, source: "https://security-tracker.debian.org/tracker/CVE-2023-42115"}
+  - {id: postfix-d12-old, service: postfix, base: debian-12, version: "3.7.6-0+deb12u2", day: 20230801T000000Z, states: [default, "off", half], flaws: {CVE-2023-51764: affected}, source: "https://www.postfix.org/smtp-smuggling.html"}
+  # The tracker calls this build repaired. It brings the setting and leaves it off, so nothing is closed until somebody sets it.
+  - {id: postfix-d12-new, service: postfix, base: debian-12, version: "3.7.10-0+deb12u1", day: 20240214T000000Z, states: [default, half], flaws: {CVE-2023-51764: affected}, closes: {half: {CVE-2023-51764: "The vendor: smtpd_forbid_bare_newline = yes closes it from 3.7.9 on"}}, source: "https://www.postfix.org/smtp-smuggling.html"}
+  - {id: cups-d12-old, service: cups, base: debian-12, version: "1.28.17-3", day: 20240901T000000Z, states: [default, "off"], flaws: {CVE-2024-47176: affected}, source: "https://security-tracker.debian.org/tracker/CVE-2024-47176"}
+  - {id: cups-d12-new, service: cups, base: debian-12, version: "1.28.17-3+deb12u1", day: 20241010T000000Z, states: ["off"], flaws: {CVE-2024-47176: repaired}, source: "https://security-tracker.debian.org/tracker/CVE-2024-47176"}
+  - {id: squid-d12-old, service: squid, base: debian-12, version: "5.7-2+deb12u3", day: 20250901T000000Z, states: [default, "off", broken], flaws: {CVE-2025-62168: affected}, source: "https://github.com/squid-cache/squid/security/advisories/GHSA-c8cc-phh7-xmxr"}
+
+  - {id: sudo-d12-old, service: sudo, base: debian-12, version: "1.9.13p3-1+deb12u1", day: 20250601T000000Z, states: [default, "on"], flaws: {CVE-2021-3156: repaired, CVE-2025-32462: affected}, source: "https://security-tracker.debian.org/tracker/source-package/sudo"}
+  - {id: sudo-u20-old, service: sudo, base: ubuntu-20.04, version: "1.8.31-1ubuntu1", day: 20230401T000000Z, states: [default], flaws: {CVE-2021-3156: affected}, source: "https://ubuntu.com/security/notices/USN-4705-1"}
+  - {id: glibc-d12-old, service: glibc, base: debian-12, version: "2.36-9+deb12u1", day: 20230901T000000Z, states: [default], flaws: {CVE-2023-4911: affected}, source: "https://security-tracker.debian.org/tracker/CVE-2023-4911"}
+  - {id: glibc-d12-new, service: glibc, base: debian-12, version: "2.36-9+deb12u3", day: 20231010T000000Z, states: [default], flaws: {CVE-2023-4911: repaired}, source: "https://security-tracker.debian.org/tracker/CVE-2023-4911"}
+  - {id: glibc-u22-old, service: glibc, base: ubuntu-22.04, version: "2.35-0ubuntu3.1", day: 20230601T000000Z, states: [default], flaws: {CVE-2023-4911: affected}, source: "https://ubuntu.com/security/notices/USN-6409-1"}
+  - {id: docker-d12-old, service: docker, base: debian-12, version: "20.10.24+dfsg1-1+b3", day: 20240901T000000Z, states: [default, "on"], flaws: {CVE-2024-41110: affected}, source: "https://security-tracker.debian.org/tracker/CVE-2024-41110"}

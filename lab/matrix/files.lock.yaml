@@ -1,0 +1,169 @@
+# SHA-256 of the packages under test, by row. Written by "python3 lab/matrix lock", compared at each installation.
+# A new line belongs to a new row. A changed line means that an archive hands out another file than before: ask why.
+apache-d11-paths:
+  apache2-bin_2.4.49-1_amd64.deb: 6cabe8a24f7f696601b5a1398fcbb685b30f3b76ebfd9d63da1f1484d56da977
+  apache2-data_2.4.49-1_all.deb: a0c4cadb278fe3368a05e047789063cd58dbe2ecf525e2df362aeb3b61fc0779
+  apache2-utils_2.4.49-1_amd64.deb: acd1fb10600f120bd7e56c069b383434f2c9bd9be5d4e7821b1d1d218b0a66c5
+  apache2_2.4.49-1_amd64.deb: 8605f0469ac7eda3852b563c2dd2d6b0ea7a4ddd0073cdc0b7a6be0c80b8c014
+apache-d11-proxy:
+  apache2-bin_2.4.48-3.1+deb11u1_amd64.deb: c0003390a5ab7a9aff99ebe27390c9c824b4a95fbe7190ae50679a1eaacad383
+  apache2-data_2.4.48-3.1+deb11u1_all.deb: 4fc08c242b218910b1d0c6af35d44129a2e33719384a1a73ba903445d9a1c349
+  apache2-utils_2.4.48-3.1+deb11u1_amd64.deb: 3bce85dc8c0e7405f8de49e8e84c719af33d72e422a3e6af44fe8c832d4ba273
+  apache2_2.4.48-3.1+deb11u1_amd64.deb: bd2b863446e0338cd53ba9201021560d6a2126bcf80b17e3355ef1c12c14d5a0
+apache-d12-new:
+  apache2-bin_2.4.61-1~deb12u1_amd64.deb: b873ccca632cad9b1e062ccd04ee234023888caa0ac2c64a7fef910932c3f78c
+  apache2-data_2.4.61-1~deb12u1_all.deb: f58ca576f34e61ce72ce46a71eccd41c635b4099c1e83fb2863a682308b3d9b2
+  apache2-utils_2.4.61-1~deb12u1_amd64.deb: 02ab1f13f4822e3476c3af3733eed2cd20c19fc96ee62c27c1dad5c7b00cf4ae
+  apache2_2.4.61-1~deb12u1_amd64.deb: 531548edb3e768efc652f288e6e9f916e7f0f3188feb5dceb08bed3d086845bb
+apache-d12-old:
+  apache2-bin_2.4.59-1~deb12u1_amd64.deb: f1d72c8faa521ac1cbd166d5fa0deff7066949519150e3ba42d04941507d0bd7
+  apache2-data_2.4.59-1~deb12u1_all.deb: a54966f747c61bff59d1197dd72c582436dd38696d054f5ec38f4ff7d2ae41f9
+  apache2-utils_2.4.59-1~deb12u1_amd64.deb: 0dffe17529bb24a7ae79543ff741a4427e361ad6a24fad193794deede7256e21
+  apache2_2.4.59-1~deb12u1_amd64.deb: fb99b9b11325853eff78d17af0bf0bcbfcf8bd10ee53b5aed1c1f33f0a2a7cc0
+bind-d12-new:
+  bind9-libs_9.18.24-1_amd64.deb: 54fcc7b9d02c0cafdfe06917373357b552df587cb669b81c86db93991a8d603a
+  bind9-utils_9.18.24-1_amd64.deb: ca777712e1c0e3573d815882e8e585e073bc9a8a1cc4fdfd16775e1c81c3177d
+  bind9_9.18.24-1_amd64.deb: c1fc1251b89e11d4445b273d339a932f1f6412904de74eaf8fcc8cd06702cc44
+bind-d12-old:
+  bind9-libs_9.18.19-1~deb12u1_amd64.deb: 92216899ea95133d4e9cfd7664b21aea9f2c907dca25590ea9045e84cf1cd8cc
+  bind9-utils_9.18.19-1~deb12u1_amd64.deb: 62a9be52a2a3b78778ceca84a3e4acaf6b6853b6acc1383e2ed9d453113ff8a7
+  bind9_9.18.19-1~deb12u1_amd64.deb: 9347541211854f1d8daf194158d2f713af83e3a1370f406fbaf78bca1ab30e79
+cups-d12-new:
+  cups-browsed_1.28.17-3+deb12u1_amd64.deb: e4243f14f19d26a547f6bdbfc0c35a96bc39a8e210e5acbbcc321621b81f5bce
+cups-d12-old:
+  cups-browsed_1.28.17-3_amd64.deb: 3b7b25d1aa1b47e4e36ac44a24d11b30c73fc434c3d1a6217fbe6536071ff0f6
+docker-d12-old:
+  docker.io_20.10.24+dfsg1-1+b3_amd64.deb: 2dc08965d03aa299555d1005bc1df8e33dd76809570602386e960e3f7ef7a62f
+exim-d12-new:
+  exim4-base_4.96-15+deb12u2_amd64.deb: 93825451a0a095061d673d8270108dcd4c54868e1323b7ccc24460a185a5b27b
+  exim4-config_4.96-15+deb12u2_all.deb: 75bdeb1d16795275186a12e098842d6a6bf827d1d1569a4399f6d78b72476c48
+  exim4-daemon-heavy_4.96-15+deb12u2_amd64.deb: 9b71db5cb1ee1abd8e6fa854e6a7dd1dbba6eb0fd9513026f0e1b8580fa54cce
+  exim4_4.96-15+deb12u2_all.deb: 552d8a42142c812d88d2e0cb7d1c19216527d37800a470aa4b9f31ecff997b85
+exim-d12-old:
+  exim4-base_4.96-15+deb12u1_amd64.deb: 53996f204e72d4d066a31c4dcb0647ce2a34541133613beddd75b35b65fa65c0
+  exim4-config_4.96-15+deb12u1_all.deb: 861665823dea1a3cd0fc6e24658aa7bf4899c63cc8add0b749aba211badfbc4b
+  exim4-daemon-heavy_4.96-15+deb12u1_amd64.deb: de4c3e85be3c6b79e1d2224d237c14da5b521f0ac7d4a39343d9fb6f01c4b4c2
+  exim4_4.96-15+deb12u1_all.deb: 1d75923af5f30c8199c891b06d721644b435fd9378938fcfc34ba7cf0082d909
+glibc-d12-new:
+  libc-bin_2.36-9+deb12u3_amd64.deb: 9840ce93b42b66c784852df07ee9131b7acab886177794a5c9ba761da9463887
+  libc6_2.36-9+deb12u3_amd64.deb: 96c2d796a21fdc92b4d272a550841c208e89c91ab0d54514ac28ae92da64c2c7
+glibc-d12-old:
+  libc-bin_2.36-9+deb12u1_amd64.deb: 259b757afef838d394db8f153df1a7f233e39cb87b2abdaa6d89d7369381b537
+  libc6_2.36-9+deb12u1_amd64.deb: ee2ef7aa6b9c53a109b79ae5f80fe354ef99ce39915c18b461ef1cf4f9fe15f8
+glibc-u22-old:
+  libc-bin_2.35-0ubuntu3.1_amd64.deb: d2b198f2e01ea3c87eb8515332b7372ab6ce8bd5866f9b9fb18d2928aeb40f9f
+  libc6_2.35-0ubuntu3.1_amd64.deb: f84e4f7896002f01c8e36fc3aed6f9c450974164078a87d051c2582da8634bcb
+mariadb-d12-new:
+  libmariadb3_10.11.11-0+deb12u1_amd64.deb: 36f19a8672cb771ac6884ee4f1b7f5e06fb03aa7a0897c9bddcbaeed049a0522
+  mariadb-client-core_10.11.11-0+deb12u1_amd64.deb: 69f3cca7d50620c692042b84c9ce7ddd31933269551b12bbd9271750982212fe
+  mariadb-client_10.11.11-0+deb12u1_amd64.deb: 53d80a5a58fa448c2f6d8bf9808fb59f9baa15521765fafe14958cfa4da0cdca
+  mariadb-common_10.11.11-0+deb12u1_all.deb: 6dc91a55cf0703e3cbc1dbaff2000faf28dfed6ae6a135e135f23f94a2f55844
+  mariadb-server-core_10.11.11-0+deb12u1_amd64.deb: 0e7a1a61460840c4a0fd79e13f0d8bf218a433f8055f7ed9a902e1ace5c81e26
+  mariadb-server_10.11.11-0+deb12u1_amd64.deb: 9885e69fc80daf21c5e12350cfde615c559649886d63d71362ab0a7f58735e6f
+mariadb-d12-old:
+  libmariadb3_10.11.6-0+deb12u1_amd64.deb: 826052aaf63031910f9b7d27cba4c7c6f8d4cb28a82fbc54fbf63c45070ef1d9
+  mariadb-client-core_10.11.6-0+deb12u1_amd64.deb: 0869c6e9cb8740ca3df40efa2e43d6b2be89f74bad5af962950944cd8e906bfd
+  mariadb-client_10.11.6-0+deb12u1_amd64.deb: 49d8fc7f3e33a074a917f1bd34e421158a6612d2b45931d4f585ee7c34d39950
+  mariadb-common_10.11.6-0+deb12u1_all.deb: 16f84dca6fdf5d19da295fde10978bef7cce97ff434dae46010eaf9963c7e777
+  mariadb-server-core_10.11.6-0+deb12u1_amd64.deb: 82c7bd18f11908454a5b6c5076dbd92400b4e426cc483139572e9de16aa78e51
+  mariadb-server_10.11.6-0+deb12u1_amd64.deb: 0b189b8dcefe01a845d3cdcf82a03ee7c8c2508f05746b2d5d3e9cb428993056
+nginx-d11-old:
+  nginx_1.18.0-6_all.deb: 8067fa158d898bf1da4b90cba864c4aaea7e6412599057af7bec4abdbef9012a
+nginx-d12-new:
+  nginx_1.22.1-9+deb12u8_amd64.deb: b475b51b984b70d4c006f0631d5247fd4e814fbf73d3207139a07b107cad6ffe
+nginx-d12-old:
+  nginx_1.22.1-9+deb12u6_amd64.deb: 6094ecef3d428301fa3d1d1fd5c4fa1f2b259fb8100bfb649f07d7135df1f4f8
+openssh-a9-old:
+  openssh-8.7p1-34.el9.x86_64.rpm: 1b185a12c4156908b55f17f96f6df816f6361eceb467dcaccbd9aab3c57d49b0
+  openssh-clients-8.7p1-34.el9.x86_64.rpm: f1dc3a2e0fb79d89ed26a9ab1a0242bce3f9e12a4185d7df07b4711cb01a7566
+  openssh-server-8.7p1-34.el9.x86_64.rpm: 9722aa5feb8573d7741f22dd90bf77fb2c62e9f26d532e6996d410038878fd9a
+openssh-d12-new:
+  openssh-client_9.2p1-2+deb12u5_amd64.deb: 3be286e86edc4c40a5941671f8bf685664050bdecf41e6dff50cbb430b952953
+  openssh-server_9.2p1-2+deb12u5_amd64.deb: c01207db226f83b6a1c8041826a4934166ec87d92a0957a9560b37cbd953fb06
+  openssh-sftp-server_9.2p1-2+deb12u5_amd64.deb: 8d9b3e6be5d80be562a30bf6122771d6a02335c2e7e4be97e1571c6d4ecf2cf6
+openssh-d12-old:
+  openssh-client_9.2p1-2+deb12u2_amd64.deb: 17fc3fb0897b9d26f779d60d056d9a1ce68af50208118c4277cf18a0496f36a8
+  openssh-server_9.2p1-2+deb12u2_amd64.deb: b923ffe6b52077d12d4572dd1bebbd88307441411e8464e6baf556ea7bd95c0e
+  openssh-sftp-server_9.2p1-2+deb12u2_amd64.deb: 32c543d4cc265378b9701712d8e71f02a49875009cf0b96d0289a3987d4bf8c2
+openssh-r9-old:
+  openssh-8.7p1-34.el9.x86_64.rpm: 19837c91288ec748b17c6e9a9197f86944ca1568e3373f09b2b0e5b34f6c6f12
+  openssh-clients-8.7p1-34.el9.x86_64.rpm: 2cd9be30efad13d1b176107bb5060d223edf480b066af6c8611b17d3a305e45b
+  openssh-server-8.7p1-34.el9.x86_64.rpm: 938fc4235089851a0448b6cfff9fa250f7ca5d6274e5af56ea2d243171fa58c8
+openssh-u24-old:
+  openssh-client_9.6p1-3ubuntu13_amd64.deb: cb275222577a9b0ac65a9ea6e13096779aa56bf42e48478edb72e866547f7688
+  openssh-server_9.6p1-3ubuntu13_amd64.deb: 6fe2467aff7aa8ed1cbe91a3521df69a41b90122143392f94037d4225a7098cb
+  openssh-sftp-server_9.6p1-3ubuntu13_amd64.deb: 7283bf47a1966bd6fa3d1b6eb0ef5b06cf4306c3e7389b6b670f97c3079b7a62
+php-d10-old:
+  php7.3-cli_7.3.9-1~deb10u1_amd64.deb: cc6e44fcbe42dd721988ec6abbb34230ad0c048885e226da43e319fb1ee6f75c
+  php7.3-common_7.3.9-1~deb10u1_amd64.deb: 6591cddd4fd99de23501bd99395912fb011b212733149ed01e6c5163db0c2d03
+  php7.3-fpm_7.3.9-1~deb10u1_amd64.deb: 2c3c01c1b1f0c455044a0577b27a693c87f5dc1f3d9f40d64bb3f9b68b790831
+  php7.3-json_7.3.9-1~deb10u1_amd64.deb: ea5d0448ae2e4e833e1a733b5c970d71e5797859d13135dd08b049689d00f262
+  php7.3-opcache_7.3.9-1~deb10u1_amd64.deb: 4cffc58db0fd2b6e631658ac9d1c3806918b1f48d453fbb35c991f70160d26c7
+  php7.3-readline_7.3.9-1~deb10u1_amd64.deb: d0f03a34ebd2db9462c56d64e04cbc2890aabb152219f910d72cfd08c21940fc
+php-d12-new:
+  php8.2-cli_8.2.28-1~deb12u1_amd64.deb: 188d00e972682bdf431a72f216f43b8ab024c27d9aadac13ee9fcd4fbae8239a
+  php8.2-common_8.2.28-1~deb12u1_amd64.deb: f364aa5b96ee72064f442de6118e7005454e59e789644fc6ffca1862ae07fd47
+  php8.2-fpm_8.2.28-1~deb12u1_amd64.deb: 72d5b13e8d7f1d006ae63568e48273543df67e0f683d6faa9ee9377d7ed8fca7
+  php8.2-opcache_8.2.28-1~deb12u1_amd64.deb: 95185e5fde075c69dca9c35b70650ba74cb42af145a11af441efa684e24a489b
+  php8.2-readline_8.2.28-1~deb12u1_amd64.deb: 18e788abe3b5a6031ffa083650edb238a7d50ed9c8ee50d59178e2b28206ea01
+php-d12-old:
+  php8.2-cli_8.2.26-1~deb12u1_amd64.deb: 38ea6b1608b027fe6be3c7067fe1c69b68fe09e140c18d6c64a6b4a62ab7ddea
+  php8.2-common_8.2.26-1~deb12u1_amd64.deb: 89d9545af55d46dd75d8463b8ebda7f30ae36c53e72314084bb30b6b8c713e79
+  php8.2-fpm_8.2.26-1~deb12u1_amd64.deb: eb47c4fc0254c535d4800bd2bd18b5fa49cd3792ed37528a58b4c776afe03b6d
+  php8.2-opcache_8.2.26-1~deb12u1_amd64.deb: b141519ca35577fe9c683ba4d23872d5a6f013d1e582c9596e1f0c97a6a04e30
+  php8.2-readline_8.2.26-1~deb12u1_amd64.deb: 11ff12c8c0be8e242f3569572a62051d228fbca00331f6a9a5f4d11be17eecde
+postfix-d12-new:
+  postfix_3.7.10-0+deb12u1_amd64.deb: cec58c03cabf48cf9ba5de354fe4ed5e074cd002e4853c6c0b2fc9b7f2083684
+postfix-d12-old:
+  postfix_3.7.6-0+deb12u2_amd64.deb: 123590a9d08c47d9584eb83f2729f50eb90365804363b486fa91dc0870b39557
+postgresql-d12-new:
+  libpq5_15.12-0+deb12u2_amd64.deb: e347c0183d74d7589b112f10ccb6e9cf273f1951049218dea1a96959a05c35d0
+  postgresql-15_15.12-0+deb12u2_amd64.deb: 88cb326788a553e26ce52340c18e23925c7a355f6ea2b2f09001ff9dd1397e5e
+  postgresql-client-15_15.12-0+deb12u2_amd64.deb: 42e6621861d6340bfbe8d1f9e2aae77e0be7544d0c90812a7896c6deb4558da6
+postgresql-d12-old:
+  libpq5_15.10-0+deb12u1_amd64.deb: a3f7c3492df6c5250954c5342a4e0b89ffe4f1206107bbb2659eccce837d223c
+  postgresql-15_15.10-0+deb12u1_amd64.deb: 0e2bd4ae316208d012e0a58bef0ab9c51a44a5633327e698de899f74ce22c0ee
+  postgresql-client-15_15.10-0+deb12u1_amd64.deb: cb193447c404d85eed93cb0f61d2f189dd1c94c3f1af4d74afe861e06f8b34db
+redis-d12-new:
+  redis-server_7.0.15-1~deb12u6_amd64.deb: 7f5378aff1c52964aa5ad276a2bde6fd20d795b66a6eda020f0795486a268edc
+  redis-tools_7.0.15-1~deb12u6_amd64.deb: c03ed20468a8fd755f50896c7f57a5d1c8df95c404aa92c91b237574ad599b1f
+redis-d12-old:
+  redis-server_7.0.15-1~deb12u5_amd64.deb: 6e97c13c2af60a74e0e8bd636c04a6bc20645e2712b40ff9bf147fc43732b1e3
+  redis-tools_7.0.15-1~deb12u5_amd64.deb: 64999150bd1227846578f80af90a4a900eab024fb004162dd120b7b70fc5a893
+samba-d12-old:
+  libsmbclient_4.17.12+dfsg-0+deb12u2_amd64.deb: aceb366aa30f045f44af55c719f4496e14a1a890ba420d409eba7f635b0c8a78
+  libwbclient0_4.17.12+dfsg-0+deb12u2_amd64.deb: 911b27d62c13b770b346b649702b901a4b7c1ef2dfd895255f1b3e70ae170b33
+  python3-samba_4.17.12+dfsg-0+deb12u2_amd64.deb: 6b27320118ce4606a1802a85ac8b5ab4463cc3490f7e2bca5da280c8aabcb02e
+  samba-common-bin_4.17.12+dfsg-0+deb12u2_amd64.deb: 609857b1c21eb8a3ab49215a04a4ca2a6e100c4e6cfb324a3e5517683ced7cc9
+  samba-common_4.17.12+dfsg-0+deb12u2_all.deb: dd0bd8d84f976d68e8c658dab60b5f37756f4c514033f536d91c34e4362056d3
+  samba-dsdb-modules_4.17.12+dfsg-0+deb12u2_amd64.deb: 89122a6eeb04809ae39cb228eecc4a9126e5a74bcb539f80d1d135dd7f0842a5
+  samba-libs_4.17.12+dfsg-0+deb12u2_amd64.deb: 98d95b349986592a4de76998ce2131be998f1bdc647b9317d023bc4e07202f4c
+  samba-vfs-modules_4.17.12+dfsg-0+deb12u2_amd64.deb: 3d54de19608ab9da177977ea5f929f0aa581b5613b465c26f3db10503f44ca29
+  samba_4.17.12+dfsg-0+deb12u2_amd64.deb: 3265706bb15d86613cf11166beb258bd7f20c3101d3a6ee16adafc982b216049
+samba-u20-old:
+  libsmbclient_4.11.6+dfsg-0ubuntu1_amd64.deb: 3a51b188d83bf5ceeb4336e2387a8d1bea613379f58ed58e2acec870e1e1c5a9
+  libwbclient0_4.11.6+dfsg-0ubuntu1_amd64.deb: d057731bb2c1f9a50a81edaaa878a4820d534e6da7a3493189324f6f839839a1
+  python3-samba_4.11.6+dfsg-0ubuntu1_amd64.deb: dc83b9d55159b548866237faced6b06888d0534876a16da6bf02dd004b780e9f
+  samba-common-bin_4.11.6+dfsg-0ubuntu1_amd64.deb: d81a93a6f646853450905ffdbf1ebcf72624401a4d21259f4a7e8eb58ca568aa
+  samba-common_4.11.6+dfsg-0ubuntu1_all.deb: 09909207fd0389e423301a4167ab5670bb30f25654e8142c8f79ae64d259f924
+  samba-dsdb-modules_4.11.6+dfsg-0ubuntu1_amd64.deb: ce6e685bf062c245511cd2d23f849175c84d2112a01d00bf4db64ea6d30349f5
+  samba-libs_4.11.6+dfsg-0ubuntu1_amd64.deb: 49f7e72a484d7bbbb8fb66095c59bf1558279b410ed1a195ad39b7175c36aa23
+  samba-vfs-modules_4.11.6+dfsg-0ubuntu1_amd64.deb: 21e3713fad381e6d5b0e012b268f901425944ff188dab6f5a4941afc8cb96916
+  samba_4.11.6+dfsg-0ubuntu1_amd64.deb: f673d5512f6467634f5c4122f05d2fbc1d2300deee86ec86dbfd90b650278b64
+squid-d12-old:
+  squid-common_5.7-2+deb12u3_all.deb: 28d7feb57a4ea8daf469d2b29b8b0618350c133beba1f2380af58f7b747b6f09
+  squid_5.7-2+deb12u3_amd64.deb: f6b09581a6624fe271aa83fe1cbeb631cf29a3ec7f5ad50d72429c2423dd5dbd
+sudo-d12-old:
+  sudo_1.9.13p3-1+deb12u1_amd64.deb: d00256237009df78614e6a3ab2e9a9c3d207fad04ccf92514fa404af39de69ef
+sudo-u20-old:
+  sudo_1.8.31-1ubuntu1_amd64.deb: de4106cd19a5b9f8acac9e0ab5f40f218d3ac321cc58143e051baab064a5fb36
+tomcat-d12-new:
+  libtomcat10-java_10.1.34-0+deb12u2_all.deb: e648b2b1f343b3bd30eab16a6e8f2955d1badc2ccb73c8ab5a168e75a7efad01
+  tomcat10-common_10.1.34-0+deb12u2_all.deb: ed3d69bff5a1200c69de8de6ae154ff92e8711838b81242626e540140d17e6cf
+  tomcat10_10.1.34-0+deb12u2_all.deb: 946d4b899079747d6560927994a69a078e39f64fa041a9bf5d141fee758d6b38
+tomcat-d12-old:
+  libtomcat10-java_10.1.34-0+deb12u1_all.deb: fce02c77c43c574629b3c7535e9833a79b8b8053873dbaa15ea7195a4dc3901a
+  tomcat10-common_10.1.34-0+deb12u1_all.deb: b0a8be4eed335cd239b700fc33b6f3fdd8d0efcfab6b5bcff82e1e94fbba1f72
+  tomcat10_10.1.34-0+deb12u1_all.deb: 376bd6ef8c53fe69c8c1f312ef71ceeac8348ee4511201a82110d30363f56950
+tomcat-project-old:
+  apache-tomcat-10.1.34.tar.gz: f799541380bfff2b674cefd86c5376d2d7d566b3a2e7c4579d2b491de8ec6c36

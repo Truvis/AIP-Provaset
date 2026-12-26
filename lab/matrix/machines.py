@@ -1,0 +1,358 @@
+"""Makes the systems, the builds and the machines of the matrix.
+
+Three steps, each kept as a stopped container, so that only the last one costs
+memory:
+
+    base-<system>      the system with systemd, an SSH server and the account
+                       for the scanner. Snapshot "ready"
+    build-<row>        a copy with the service in one version. Snapshot "installed"
+    <row>--<setting>   a copy with one setting, started, proven. Snapshot "proven"
+
+A copy shares the disk with what it was made from (btrfs). Nothing in here
+sends a request that triggers a flaw. A state is proven by the program's own
+test command, the package database and systemd.
+"""
+
+from __future__ import annotations
+
+import io
+import os
+import re
+import shlex
+import subprocess
+import tarfile
+import tempfile
+import time
+import urllib.parse
+from pathlib import Path
+from typing import Any
+
+import table
+from archive import Archive
+from incus import PATIENCE, Incus
+
+REPO = Path(__file__).resolve().parents[2]
+ACCOUNT = REPO / "scripts/prepare-target.sh"
+NET = "10.77.1"
+COMMON = {
+    "debian": "systemd systemd-sysv dbus openssh-server iproute2 procps ca-certificates kmod",
+    "redhat": "systemd dbus-broker openssh-server openssh-clients iproute procps-ng passwd kmod tar",
+}
+ADDRESS_UNIT = """[Unit]
+Description=The address of this machine in the lab
+Before=network-pre.target ssh.service sshd.service
+Wants=network-pre.target
+DefaultDependencies=no
+After=local-fs.target
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'ip link set lo up; ip link set eth0 up; ip addr add $(cat /etc/lab-address)/24 dev eth0'
+[Install]
+WantedBy=multi-user.target
+"""
+# What a system in a container cannot use, or would do to the outside.
+QUIET = ("apt-daily.timer apt-daily-upgrade.timer dnf-makecache.timer systemd-resolved.service systemd-networkd.service systemd-networkd.socket "
+         "NetworkManager.service systemd-udevd.service systemd-timesyncd.service e2scrub_all.timer fstrim.timer")
+
+
+class NotReached(Exception):
+    """A machine is not in the state it should be in. Then nothing is judged."""
+
+
+def log(text: str) -> None:
+    print(f"[matrix {time.strftime('%H:%M:%S')}] {text}", flush=True)
+
+
+def as_root(argv: list[str], *, stdin: bytes | None = None, env: dict[str, str] | None = None, timeout: float = 1800) -> subprocess.CompletedProcess[bytes]:
+    """debootstrap needs administrator rights on the lab machine. Everything else goes through Incus."""
+    words = [f"{k}={v}" for k, v in (env or {}).items()]
+    argv = [*([] if os.geteuid() == 0 else ["sudo", "-n"]), "env", *words, *argv]
+    return subprocess.run(argv, input=stdin or b"", capture_output=True, timeout=timeout * PATIENCE, check=False)
+
+
+class Maker:
+    def __init__(self, incus: Incus, archive: Archive, data: dict[str, Any], key: str) -> None:
+        self.incus, self.archive, self.data, self.key = incus, archive, data, key
+        self.recipes = table.recipes()
+
+    # ---- systems -------------------------------------------------------------
+
+    def base(self, name: str) -> str:
+        own = f"base-{name.replace('.', '-')}"
+        if self.incus.has_snapshot(own, "ready"):
+            return own
+        base = self.data["bases"][name]
+        log(f"{base['title']}: making the system, once")
+        self.incus.delete(own)
+        image = f"{own}-image"
+        self.incus.delete_image(image)
+        with tempfile.TemporaryDirectory(prefix="provaset-matrix-") as tmp:
+            root = getattr(self, f"_{base['make']['way']}")(base, Path(tmp))
+            self.incus.import_image(_metadata(Path(tmp), base["title"]), root, image)
+        self.incus.create(image, own, {"user.provaset-matrix": "base", "boot.autostart": "false"})
+        self.incus.delete_image(image)
+        self._start(own)
+        self._with_archive(own, self._sources(base, base.get("day")) + self._install_common(base["family"]))
+        self.incus.push(own, "/etc/systemd/system/lab-address.service", ADDRESS_UNIT)
+        self.incus.push_file(own, ACCOUNT, "/root/prepare-target.sh", "0755")
+        unit = {"debian": "ssh", "redhat": "sshd"}[base["family"]]
+        self.incus.shell(own, f"""set -e
+umask 022
+ssh-keygen -A >/dev/null
+systemctl mask {QUIET} >/dev/null 2>&1 || true
+systemctl enable -q lab-address.service {unit}.service
+systemctl set-default -q multi-user.target
+sh /root/prepare-target.sh --key {shlex.quote(self.key)} --yes >/dev/null
+mkdir -p -m 0700 /root/.ssh
+printf 'restrict %s\\n' {shlex.quote(self.key)} > /root/.ssh/authorized_keys
+chmod 0600 /root/.ssh/authorized_keys
+rm -f /root/prepare-target.sh
+: > /etc/machine-id
+""", check=True)
+        self._keep(own, "ready")
+        return own
+
+    def _debootstrap(self, base: dict[str, Any], tmp: Path) -> Path:
+        make, root, out = base["make"], tmp / "root", tmp / "root.tar"
+        with_proxy = {"http_proxy": f"http://127.0.0.1:{self.archive.port}", "PATH": "/usr/sbin:/usr/bin:/sbin:/bin"}
+        done = as_root(["debootstrap", "--variant=minbase", "--include=" + COMMON["debian"].replace(" ", ","), "--components=" + make.get("parts", "main").replace(" ", ","),
+                        f"--keyring={make['keyring']}", "--force-check-gpg", make["suite"], str(root), f"{make['archive']}/{base['day']}/"], env=with_proxy)
+        try:
+            if done.returncode:
+                raise NotReached(f"debootstrap: {(done.stdout + done.stderr).decode(errors='replace').strip()[-400:]}")
+            packed = as_root(["tar", "--numeric-owner", "--exclude=./var/cache/apt/archives/*.deb", "--exclude=./dev/*", "-C", str(root), "-cf", str(out), "."])
+            if packed.returncode:
+                raise NotReached(f"tar: {packed.stderr.decode(errors='replace').strip()[-300:]}")
+        finally:
+            as_root(["rm", "-rf", "--one-file-system", str(root)])
+        as_root(["chown", str(os.getuid()), str(out)])
+        return out
+
+    def _rootfs(self, base: dict[str, Any], tmp: Path) -> Path:
+        file = self.archive.fetch(base["make"]["url"], base["make"]["sha256"])
+        link = tmp / Path(base["make"]["url"]).name
+        link.symlink_to(file.path)
+        return link
+
+    def _installroot(self, base: dict[str, Any], tmp: Path) -> Path:
+        """dnf of a sister system puts the root file system together in a directory of its container."""
+        make = base["make"]
+        inside, worker = self.base(make["inside"]), "base-worker"
+        key = self.archive.fetch(make["key_url"], make["key_sha256"])
+        self.incus.delete(worker)
+        self.incus.copy(f"{inside}/ready", worker, {"user.provaset-matrix": "worker"})
+        try:
+            self._start(worker)
+            self.incus.push_file(worker, key.path, make["key"])
+            repos = self._sources(base, None).replace("/etc/yum.repos.d/", "/tmp/repos/")
+            self._with_archive(worker, "mkdir -p /tmp/repos\n" + repos + f"""
+dnf -y -q --installroot=/build --releasever=9 --setopt=reposdir=/tmp/repos --setopt=install_weak_deps=0 --setopt=varsdir=/tmp install {make['release']} dnf coreutils-single {COMMON['redhat']}
+tar --numeric-owner --exclude=./dev/* -C /build -cf /root/build.tar .
+""", timeout=3600)
+            out = tmp / "root.tar"
+            self.incus.run(*self.incus._in("file", "pull"), f"{worker}/root/build.tar", str(out), timeout=600)
+        finally:
+            self.incus.delete(worker)
+        return out
+
+    def _sources(self, base: dict[str, Any], day: str | None, row: dict[str, Any] | None = None) -> str:
+        """Shell that writes where packages come from. Each address has the day of the archive in it."""
+        make = base["make"]
+        if base["family"] == "redhat":
+            text = "".join(f"[lab-{part.lower()}]\nname={part}\nbaseurl={make['archive']}/{part}/x86_64/os/\ngpgcheck=1\ngpgkey=file://{make['key']}\nproxy=http://127.0.0.1:{self.archive.port}\nenabled=1\n"
+                           for part in ("BaseOS", "AppStream"))
+            return f"rm -f /etc/yum.repos.d/*.repo\ncat > /etc/yum.repos.d/lab.repo <<'END'\n{text}END\n"
+        lines = []
+        for one in [d for d in ((row or {}).get("day"), day) if d]:
+            if row and one == row.get("day") and row.get("suite"):
+                lines.append(f"deb {make['archive']}/{one}/ {row['suite']} main")
+                continue
+            lines.append(f"deb {make['archive']}/{one}/ {make['suite']} {make.get('parts', 'main')}")
+            if "ubuntu" in make["archive"]:
+                lines += [f"deb {make['archive']}/{one}/ {make['suite']}-{pocket} {make['parts']}" for pocket in ("updates", "security")]
+            else:
+                lines.append(f"deb {make['security']}/{one}/ {make.get('security_suite', make['suite'] + '-security')} main")
+        text = "\n".join(lines)
+        return (f"rm -f /etc/apt/sources.list.d/*\ncat > /etc/apt/sources.list <<'END'\n{text}\nEND\n"
+                f"printf 'Acquire::http::Proxy \"http://127.0.0.1:{self.archive.port}\";\\nAcquire::Check-Valid-Until \"false\";\\nAcquire::Retries \"3\";\\nAcquire::Languages \"none\";\\nAPT::Install-Recommends \"false\";\\n' > /etc/apt/apt.conf.d/99lab\n"
+                "apt-get -q update >/tmp/lab-out 2>&1 || { tail -5 /tmp/lab-out; exit 1; }\n")
+
+    def _install_common(self, family: str) -> str:
+        if family == "redhat":
+            return f"dnf -y -q --setopt=install_weak_deps=0 install {COMMON['redhat']} >/tmp/lab-out 2>&1 || {{ tail -8 /tmp/lab-out; exit 1; }}\n"
+        return ("export DEBIAN_FRONTEND=noninteractive\n"
+                f"apt-get -q -y -o Dpkg::Options::=--force-confold dist-upgrade >/tmp/lab-out 2>&1 && apt-get -q -y install {COMMON['debian']} >>/tmp/lab-out 2>&1 || {{ tail -8 /tmp/lab-out; exit 1; }}\n")
+
+    # ---- one version of one service --------------------------------------------
+
+    def build(self, build: table.Build) -> str:
+        own = f"build-{build.id.replace('.', '-')}"
+        if self.incus.has_snapshot(own, "installed"):
+            return own
+        base = self.base(build.base_id)
+        log(f"{build.id}: installing {build.service['title']} {build.version}")
+        self.incus.delete(own)
+        self.incus.copy(f"{base}/ready", own, {"user.provaset-matrix": "build", **({"security.nesting": "true"} if build.service.get("nested") else {})})
+        self._start(own)
+        self.archive.forget()
+        more = " ".join(build.service.get("with") or [])
+        script = self._sources(build.base, build.base.get("day"), build.row)
+        if build.family == "redhat":
+            wanted = " ".join(f"{p}-{build.version}" for p in build.packages)
+            script += f"dnf -y -q --setopt=install_weak_deps=0 --allowerasing install {wanted} {more} >/tmp/lab-out 2>&1 || {{ tail -8 /tmp/lab-out; exit 1; }}\n"
+        elif build.packages:
+            # Every package that exists in this version is taken in it, whatever else depends on it.
+            other = f"Package: *\\nPin: release n={build.row['suite']}\\nPin-Priority: 100\\n\\n" if build.row.get("suite") else ""
+            script += (f"printf '{other}Package: *\\nPin: version {build.version}\\nPin-Priority: 1001\\n' > /etc/apt/preferences.d/lab\n"
+                       "export DEBIAN_FRONTEND=noninteractive\n"
+                       f"apt-get -q -y --allow-downgrades -o Dpkg::Options::=--force-confold install {' '.join(build.packages)} {more} >/tmp/lab-out 2>&1 || {{ tail -8 /tmp/lab-out; exit 1; }}\n")
+        elif more:
+            script += f"export DEBIAN_FRONTEND=noninteractive\napt-get -q -y install {more} >/tmp/lab-out 2>&1 || {{ tail -8 /tmp/lab-out; exit 1; }}\n"
+        self._with_archive(own, script, timeout=2400)
+        if build.row.get("url"):
+            self.incus.push_file(own, self.archive.fetch(build.row["url"], self.locked(build).get(Path(build.row["url"]).name)).path, "/root/project-file")
+        if build.service.get("install"):
+            self.incus.shell(own, "set -e\n" + build.service["install"], timeout=600, check=True)
+        self._same_files(build)
+        self.incus.shell(own, ": > /etc/machine-id\nrm -f /root/project-file /tmp/lab-out", check=True)
+        self._keep(own, "installed")
+        return own
+
+    def locked(self, build: table.Build) -> dict[str, str]:
+        """File name to SHA-256, from files.lock.yaml."""
+        return dict((self.data.get("lock") or {}).get(build.id) or {})
+
+    def _same_files(self, build: table.Build) -> None:
+        """apt and dnf have checked the signature. This asks whether the files are the ones somebody has looked at."""
+        came = {urllib.parse.unquote(f.url.rsplit("/", 1)[-1]): f.sha256 for f in self.archive.served.values()}
+        wanted = self.locked(build)
+        if not wanted:
+            raise NotReached(f"{build.id} has no entry in files.lock.yaml. Make one: python3 lab/matrix lock")
+        for name, sha in wanted.items():
+            if came.get(name) not in (None, sha):
+                raise NotReached(f"{name} has the SHA-256 {came[name]}, files.lock.yaml says {sha}")
+        if not any(name in came for name in wanted):
+            raise NotReached(f"none of the files of {build.id} came from the archive")
+
+    # ---- one machine -------------------------------------------------------------
+
+    def machine(self, machine: table.Machine, address: str) -> list[dict[str, Any]]:
+        """Starts the machine and proves its state. Returns the proof. Raises NotReached with the reason."""
+        build, own, setting = machine.build, name_of(machine), machine.setting
+        self.incus.delete(own)
+        self.incus.copy(f"{self.build(build)}/installed", own, {
+            "user.provaset-matrix": "machine", "limits.memory": f"{max(machine.memory * 3, 160)}MiB", "limits.processes": "600",
+            **({"security.nesting": "true"} if build.service.get("nested") else {})})
+        self.incus.push(own, "/etc/lab-address", address + "\n")
+        self._start(own)
+        # Its own host keys. The scanner is told them through Incus and not over the network.
+        ssh = {"debian": "ssh.service", "redhat": "sshd.service"}[build.family]
+        self.incus.shell(own, f"rm -f /etc/ssh/ssh_host_*\nssh-keygen -A >/dev/null\nsystemctl restart {ssh}", check=True)
+        if setting.get("first"):
+            self._apply(own, build, build.service["settings"][setting["first"]])
+        self._apply(own, build, setting)
+        proof = self._prove(own, machine)
+        self.incus.snapshot(own, "proven")
+        return proof
+
+    def _apply(self, own: str, build: table.Build, setting: dict[str, Any]) -> None:
+        for path, text in (setting.get("write") or {}).items():
+            self.incus.push(own, path, text)
+        if setting.get("run"):
+            done = self.incus.shell(own, "set -e\n" + setting["run"], timeout=180)
+            if done.returncode:
+                raise NotReached(f"the setting could not be made: {(done.stdout + done.stderr).strip()[-300:]}")
+        if build.unit and setting.get("restart", True) and (setting.get("write") or setting.get("run")):
+            done = self.incus.shell(own, f"systemctl daemon-reload\nsystemctl restart {shlex.quote(build.unit)} || {{ systemctl status --no-pager -n 12 {shlex.quote(build.unit)}; exit 1; }}", timeout=240)
+            if done.returncode:
+                raise NotReached(f"{build.unit} did not start with this setting: {done.stdout.strip()[-400:]}")
+
+    def _prove(self, own: str, machine: table.Machine) -> list[dict[str, Any]]:
+        build, out = machine.build, []
+
+        def record(what: str, command: str, shown: str, fine: bool) -> None:
+            out.append({"what": what, "command": command, "shown": shown.strip()[-400:], "as_wanted": fine})
+            if not fine:
+                raise NotReached(f"{what}: {shown.strip()[-300:] or 'no output'}")
+
+        if build.packages:
+            query = {"debian": "dpkg-query -W -f '${Version}\\n'", "redhat": "rpm -q --qf '%{VERSION}-%{RELEASE}\\n'"}[build.family]
+            for name in build.packages:
+                done = self.incus.shell(own, f"{query} {name}")
+                record("the version of the package", f"{query} {name}", done.stdout, done.stdout.strip() == build.version)
+        if build.service.get("installed"):
+            done = self.incus.shell(own, build.service["installed"])
+            record("the version of the program", build.service["installed"], done.stdout, done.stdout.strip() == build.version)
+        if build.unit:
+            command = f"systemctl is-active {build.unit}"
+            for _ in range(int(40 * PATIENCE)):
+                done = self.incus.shell(own, command)
+                if done.stdout.strip() not in ("activating", "reloading"):
+                    break
+                time.sleep(1)
+            record("the service runs", command, done.stdout, done.stdout.strip() == "active")
+        for proof in machine.setting["proof"]:
+            command = proof.get("run") or table.ask(self.recipes[build.service["recipe"]], proof["ask"])
+            for turn in range(8):  # a service that has just started may not answer yet
+                done = self.incus.shell(own, command)
+                shown = done.stdout + done.stderr
+                fine = (not proof.get("has") or bool(re.search(proof["has"], shown, re.MULTILINE))) and (not proof.get("hasnt") or not re.search(proof["hasnt"], shown, re.MULTILINE))
+                fine = fine and (proof.get("exit") is None or (done.returncode == 0) == (proof["exit"] == "ok"))
+                if fine or turn == 7:
+                    break
+                time.sleep(1.5 * PATIENCE)
+            matched = re.search(proof["has"], shown, re.MULTILINE) if proof.get("has") else None
+            record("the program's own test", command, matched.group(0) if fine and matched else shown, fine)
+        return out
+
+    # ---- helpers ---------------------------------------------------------------
+
+    def _start(self, name: str) -> None:
+        self.incus.start(name)
+        script = f"""for n in $(seq 1 {int(120 * PATIENCE)}); do
+  case $(systemctl is-system-running 2>/dev/null) in running|degraded) exit 0;; esac
+  sleep 1
+done
+systemctl list-jobs --no-pager | head; exit 1"""
+        done = self.incus.shell(name, script, timeout=150)
+        if done.returncode:
+            raise NotReached(f"{name} did not finish its start: {done.stdout.strip()[-300:]}")
+
+    def _with_archive(self, name: str, script: str, *, timeout: float = 1200) -> None:
+        self.incus.open_archive(name, self.archive.port)
+        try:
+            done = self.incus.shell(name, "set -e\numask 022\n" + script, timeout=timeout)
+        finally:
+            self.incus.close_archive(name)
+        if done.returncode:
+            raise NotReached(f"{name}: {(done.stdout + done.stderr).strip()[-600:]}")
+
+    def _keep(self, name: str, snapshot: str) -> None:
+        """Takes the traces of the archive away and stores the stopped container."""
+        self.incus.shell(name, """rm -f /etc/apt/apt.conf.d/99lab /etc/apt/preferences.d/lab
+rm -rf /var/lib/apt/lists/* /var/cache/apt/*.bin /var/cache/apt/archives/*.deb /var/cache/dnf /var/log/journal/*
+sync""")
+        self.incus.stop(name)
+        self.incus.snapshot(name, snapshot)
+
+
+def name_of(machine: table.Machine) -> str:
+    return machine.id.replace(".", "-")
+
+
+def host_keys(incus: Incus, name: str, address: str) -> str:
+    """Lines for known_hosts, read through Incus."""
+    done = incus.shell(name, "cat /etc/ssh/ssh_host_*_key.pub", check=True)
+    return "".join(f"{address} {' '.join(line.split()[:2])}\n" for line in done.stdout.splitlines() if line.strip())
+
+
+def _metadata(directory: Path, title: str) -> Path:
+    """The second file of an image: what Incus wants to know about a root file system."""
+    text = f"architecture: x86_64\ncreation_date: {int(time.time())}\nproperties:\n  description: Provaset matrix lab, {title}\n".encode()
+    path = directory / "metadata.tar"
+    with tarfile.open(path, "w") as out:
+        entry = tarfile.TarInfo("metadata.yaml")
+        entry.size = len(text)
+        out.addfile(entry, io.BytesIO(text))
+    return path
