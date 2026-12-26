@@ -75,7 +75,7 @@ var roleSays = []struct {
 	role core.Role
 	text string
 }{
-	{core.RoleViewer, "Reads everything but settings and commands. Pins, watches, asks a team for a date"},
+	{core.RoleViewer, "Reads everything but settings and the commands of a scan. Pins, watches, asks a team for a date"},
 	{core.RoleContributor, "Also works on tasks and comments of the own teams. No scans, no settings"},
 	{core.RoleOperator, "Also adds machines, scans, makes reports, accepts risks"},
 	{core.RoleAuditor, "Reads everything and the audit log. Changes nothing"},
