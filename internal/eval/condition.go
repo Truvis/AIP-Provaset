@@ -45,6 +45,8 @@ type outcome struct {
 	// reason is the run-time error that made the value unknown, for example
 	// a key that is not in a known map. Empty otherwise.
 	reason string
+	// cost is what CEL counted.
+	cost uint64
 }
 
 // unknownSpec is one unknown path, split into the CEL variable and the
@@ -323,7 +325,13 @@ func (s *session) eval(ctx context.Context, c *compiled) (outcome, error) {
 	if err != nil {
 		return outcome{}, fmt.Errorf("expression %q: %w", c.source, err)
 	}
-	val, _, err := program.ContextEval(ctx, vars)
+	val, details, err := program.ContextEval(ctx, vars)
+	var cost uint64
+	if details != nil {
+		if n := details.ActualCost(); n != nil {
+			cost = *n
+		}
+	}
 	if err != nil {
 		if ctx.Err() != nil {
 			return outcome{}, fmt.Errorf("expression %q was stopped: %w", c.source, context.Cause(ctx))
@@ -331,7 +339,7 @@ func (s *session) eval(ctx context.Context, c *compiled) (outcome, error) {
 		if isCostLimitError(err) {
 			return outcome{}, fmt.Errorf("expression %q exceeded the cost limit of %d", c.source, CostLimit)
 		}
-		return outcome{value: isUnknown, missing: c.failedReads(err), reason: err.Error()}, nil
+		return outcome{value: isUnknown, missing: c.failedReads(err), reason: err.Error(), cost: cost}, nil
 	}
 	if unk, ok := val.(*types.Unknown); ok {
 		missing := missingPaths(unk, unknowns)
@@ -343,16 +351,16 @@ func (s *session) eval(ctx context.Context, c *compiled) (outcome, error) {
 			}
 			missing = sortedUnique(missing)
 		}
-		return outcome{value: isUnknown, missing: missing}, nil
+		return outcome{value: isUnknown, missing: missing, cost: cost}, nil
 	}
 	switch val {
 	case types.True:
-		return outcome{value: isTrue}, nil
+		return outcome{value: isTrue, cost: cost}, nil
 	case types.False:
-		return outcome{value: isFalse}, nil
+		return outcome{value: isFalse, cost: cost}, nil
 	}
 	if cerr, ok := val.(*types.Err); ok {
-		return outcome{value: isUnknown, missing: c.failedReads(cerr), reason: cerr.String()}, nil
+		return outcome{value: isUnknown, missing: c.failedReads(cerr), reason: cerr.String(), cost: cost}, nil
 	}
 	return outcome{}, fmt.Errorf("expression %q returned %s, not a bool", c.source, val.Type().TypeName())
 }

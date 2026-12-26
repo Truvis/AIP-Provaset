@@ -1,0 +1,499 @@
+package model
+
+import (
+	"regexp"
+	"slices"
+	"strings"
+	"sync/atomic"
+	"time"
+	"unicode"
+	"unicode/utf8"
+)
+
+// This file has the log of a scan: what was asked, what came back, and why a
+// detection decided as it did (docs/research/audiences.md section 3).
+//
+// Store what was read, compute what was decided. An event has names, sizes,
+// times and results. It has no field for the output of a command, the content of
+// a file, the value of a variable or the value of a setting, so nobody can write
+// one by accident. A higher level shows more steps and never more secrets.
+
+// TraceLevel says how much of a scan is written down.
+type TraceLevel int
+
+const (
+	// TraceOff writes nothing.
+	TraceOff TraceLevel = iota
+	// TraceSteps has the stages, what could not be read and why, detections
+	// that failed and verdicts that changed. The console always has it.
+	TraceSteps
+	// TraceNormal adds every command and file, and the rows and conditions of
+	// each detection whose software is installed.
+	TraceNormal
+	// TraceEverything adds the full list of paths in a batch, repeated reads
+	// from memory, every comparison of a package, the cost of each expression
+	// and the details of the handshake.
+	TraceEverything
+)
+
+var traceLevels = []string{"off", "steps", "normal", "everything"}
+
+func (l TraceLevel) String() string {
+	if l < 0 || int(l) >= len(traceLevels) {
+		return "unknown"
+	}
+	return traceLevels[l]
+}
+
+// ParseTraceLevel reads the name of a level.
+func ParseTraceLevel(s string) (TraceLevel, bool) {
+	i := slices.Index(traceLevels, s)
+	return TraceLevel(max(i, 0)), i >= 0
+}
+
+// Stages of a run.
+const (
+	StageConnect = "connect"
+	StageLogin   = "login"
+	StageRead    = "read"
+	StageAsk     = "ask" // in the place of read for a web address
+	StageDecide  = "decide"
+	StageStore   = "store"
+)
+
+// TraceStages returns every stage in the order in which a run gets to them.
+func TraceStages() []string {
+	return []string{StageConnect, StageLogin, StageRead, StageAsk, StageDecide, StageStore}
+}
+
+// Kinds of an event.
+const (
+	TraceDial      = "dial"
+	TraceHostKey   = "host_key"
+	TraceHandshake = "handshake"
+	TraceLogin     = "login"
+	TraceCommand   = "command"
+	TraceFile      = "file"
+	TraceDir       = "dir"
+	TraceStat      = "stat"
+	TraceLink      = "link"
+	TraceRequest   = "request"
+	TraceFact      = "fact"
+	TraceRow       = "row"
+	TraceCondition = "condition"
+	TraceCompare   = "compare" // one comparison of two versions
+	TraceVerdict   = "verdict"
+	TraceChecks    = "checks" // how many detections were evaluated
+	TraceRows      = "rows"    // the version data for the whole machine
+	TracePackage   = "package" // one installed package next to the version data
+	TraceProbe     = "probe"
+	TraceContent   = "content" // a file of the detection content
+	TraceHost      = "host"    // an address of a search
+	TraceWarn      = "warn"
+	TraceDropped   = "dropped"
+	TraceStored    = "store"
+)
+
+// Results of an event. A verdict has the name of the verdict, a condition true,
+// false or unknown, and a row that of the applicability.
+const (
+	TraceOK        = "ok"
+	TraceRead      = "read"
+	TraceAbsent    = "absent" // it is not there, which is no problem
+	TraceUnknown   = "unknown"
+	TraceFailed    = "failed"
+	TraceRefused   = "refused"
+	TraceTimeout   = "timeout"
+	TraceCancelled = "cancelled"
+	TraceTrue      = "true"
+	TraceFalse     = "false"
+)
+
+// Causes: the closed list of TraceEvent.Why.
+const (
+	WhyPermission   = "permission"
+	WhyNotInstalled = "not_installed"
+	WhyNotThere     = "not_there"
+	WhyTooLarge     = "too_large"
+	WhyDenied       = "denied_by_rule"
+	WhyTimeout      = "timeout"
+	WhyLinkLeaves   = "link_leaves"
+	WhyLinkLoop     = "link_loop"
+	WhyNotRunning   = "not_running"
+	WhyOffline      = "offline"
+	WhySyntax       = "syntax"
+	WhyNoFile       = "no_regular_file"
+	WhyExit         = "exit_code"
+	WhySignal       = "signal"
+	WhyLost         = "connection_lost"
+	WhyCancelled    = "cancelled"
+	WhyRefused      = "refused"
+	WhyNoAnswer     = "no_answer"
+	WhyNoName       = "no_name"
+	WhyKeyChanged   = "key_changed"
+	WhyKeyWaits     = "key_waits"
+	WhyKeyRefused   = "key_refused"
+	WhyNoSSH        = "no_ssh"
+	WhyCertificate  = "certificate"
+	WhyNoRow        = "no_row"
+	WhyNoData       = "no_data"
+	WhyNoVersion    = "no_version"
+	WhyNoProbe      = "no_probe"
+	WhyNotCompared  = "not_compared"
+	WhyNotAsked     = "not_asked"
+	WhyInternal     = "internal"
+	WhyOther        = "other"
+)
+
+// TraceCauses returns the closed list.
+func TraceCauses() []string {
+	return []string{WhyPermission, WhyNotInstalled, WhyNotThere, WhyTooLarge, WhyDenied, WhyTimeout, WhyLinkLeaves, WhyLinkLoop, WhyNotRunning, WhyOffline,
+		WhySyntax, WhyNoFile, WhyExit, WhySignal, WhyLost, WhyCancelled, WhyRefused, WhyNoAnswer, WhyNoName, WhyKeyChanged, WhyKeyWaits, WhyKeyRefused,
+		WhyNoSSH, WhyCertificate, WhyNoRow, WhyNoData, WhyNoVersion, WhyNoProbe, WhyNotCompared, WhyNotAsked, WhyInternal, WhyOther}
+}
+
+// TraceEvent is one line of a log. A reader must accept fields that it does not
+// know. A field never changes its meaning.
+//
+// There is no field for the output of a command or for a value on purpose.
+type TraceEvent struct {
+	// N is the number of the line, from 1. A gap means that lines were left out.
+	N int `json:"n"`
+	// T is the start in milliseconds after the start of the run.
+	T      int64  `json:"t"`
+	Stage  string `json:"st,omitempty"`
+	Event  string `json:"ev"`
+	Result string `json:"res,omitempty"`
+	// Why is a word of the closed list TraceCauses.
+	Why string `json:"why,omitempty"`
+	// Msg is one line of text of the scanner itself, never of the machine.
+	Msg string `json:"msg,omitempty"`
+	// MS is how long it took, US the same in microseconds for a condition.
+	MS int64 `json:"ms,omitempty"`
+	US int64 `json:"us,omitempty"`
+
+	// Connect and login. Key is the name of a stored key and nothing else of it.
+	Addr        string `json:"addr,omitempty"`
+	KeyType     string `json:"type,omitempty"`
+	Fingerprint string `json:"fp,omitempty"`
+	State       string `json:"state,omitempty"`
+	Key         string `json:"key,omitempty"`
+	Server      string `json:"server,omitempty"`
+
+	// Reading. Fact is the request that a command belongs to, Argv the command
+	// without the fixed environment, More how many arguments were left out, Out
+	// and Err how many bytes came.
+	Fact string   `json:"fact,omitempty"`
+	Argv []string `json:"argv,omitempty"`
+	More int      `json:"more,omitempty"`
+	Path string   `json:"path,omitempty"`
+	Exit int      `json:"exit,omitempty"`
+	Out  int64    `json:"out,omitempty"`
+	Err  int64    `json:"err,omitempty"`
+	// Count is a number of settings, services or packages, never a value.
+	Count    int `json:"count,omitempty"`
+	Commands int `json:"cmds,omitempty"`
+	// Rest is how long the scan waited so that the machine could rest.
+	Rest int64 `json:"rest,omitempty"`
+	// Missing are the names of the facts that are not known because of it, and
+	// Asked the detections that wanted it, at most five of AskedN.
+	Missing []string `json:"missing,omitempty"`
+	Asked   []string `json:"asked,omitempty"`
+	AskedN  int      `json:"asked_n,omitempty"`
+	// Needed says for an access check that a scan of this machine needs the fact.
+	Needed bool `json:"needed,omitempty"`
+	// Was is what the last good scan had, Since when that was.
+	Was   string `json:"was,omitempty"`
+	Since string `json:"since,omitempty"`
+
+	// Decisions.
+	Detection string   `json:"det,omitempty"`
+	Row       string   `json:"row,omitempty"`
+	Package   string   `json:"pkg,omitempty"`
+	Have      string   `json:"have,omitempty"`
+	Op        string   `json:"op,omitempty"`
+	Fixed     string   `json:"fixed,omitempty"`
+	From      string   `json:"from,omitempty"` // the first version that has the flaw
+	ID        string   `json:"id,omitempty"`
+	Reads     []string `json:"reads,omitempty"`
+	Basis     string   `json:"basis,omitempty"`
+	Cost      uint64   `json:"cost,omitempty"`
+
+	// Numbers of the detections.
+	Failed  int `json:"failed,omitempty"`
+	NoProbe int `json:"no_probe,omitempty"`
+
+	// Numbers of the version data.
+	Packages     int      `json:"pkgs,omitempty"`
+	Compared     int      `json:"compared,omitempty"`
+	Affected     int      `json:"affected,omitempty"`
+	Undetermined int      `json:"undetermined,omitempty"`
+	NotAffected  int      `json:"not_affected,omitempty"`
+	NoRow        int      `json:"no_row,omitempty"`
+	NotCompared  []string `json:"not_compared,omitempty"`
+
+	// Web. Headers are the names of the headers and never a value.
+	Method  string   `json:"method,omitempty"`
+	Status  int      `json:"status,omitempty"`
+	TLS     string   `json:"tls,omitempty"`
+	Headers []string `json:"headers,omitempty"`
+
+	// Storing.
+	Opened  int `json:"opened,omitempty"`
+	Closed  int `json:"closed,omitempty"`
+	Changed int `json:"changed,omitempty"`
+	// Lines is how many lines were left out.
+	Lines int `json:"lines,omitempty"`
+}
+
+// Problem reports whether somebody should look at the event. What is not there
+// is no problem: a scanner has to look in many places.
+func (e *TraceEvent) Problem() bool {
+	switch e.Event {
+	case TraceCondition, TraceRow, TraceCompare, TraceCommand, TraceFile, TraceDir, TraceStat, TraceLink, TracePackage:
+		return false // the fact or the verdict that follows says whether it matters
+	}
+	switch e.Result {
+	case TraceUnknown, TraceFailed, TraceRefused, TraceTimeout:
+		return true
+	}
+	return e.Event == TraceWarn
+}
+
+// maxima of what one event can hold.
+const (
+	maxTraceText = 300
+	maxTraceName = 256
+	maxTraceList = 70 // a command has at most 64 words
+)
+
+// Tracer takes the events of one run. Nil writes nothing and costs one
+// comparison. Its methods can be called from several goroutines when the
+// function that it was made with can.
+type Tracer struct {
+	level TraceLevel
+	write func(level TraceLevel, begin time.Time, e TraceEvent)
+	fact  atomic.Pointer[string]
+	asked atomic.Pointer[map[string][]string]
+	done  atomic.Int64 // commands
+	rest  atomic.Int64 // nanoseconds
+}
+
+// NewTracer makes a tracer. write gets every event up to level, with the level
+// that it belongs to and the time at which it began.
+func NewTracer(level TraceLevel, write func(level TraceLevel, begin time.Time, e TraceEvent)) *Tracer {
+	if level <= TraceOff || write == nil {
+		return nil
+	}
+	return &Tracer{level: level, write: write}
+}
+
+// On reports whether events of a level are written. What costs time to put
+// together asks first.
+func (t *Tracer) On(level TraceLevel) bool { return t != nil && level <= t.level }
+
+// Add writes an event that began at begin. The duration is filled in unless the
+// event has one, and every text is made safe: see TraceText.
+func (t *Tracer) Add(level TraceLevel, begin time.Time, e TraceEvent) {
+	if !t.On(level) {
+		return
+	}
+	if e.MS == 0 && e.US == 0 {
+		if e.Event == TraceCondition || e.Event == TraceRow || e.Event == TraceVerdict {
+			e.US = time.Since(begin).Microseconds()
+		} else {
+			e.MS = time.Since(begin).Milliseconds()
+		}
+	}
+	switch e.Event {
+	case TraceCommand:
+		t.done.Add(1)
+		fallthrough
+	case TraceFile, TraceDir, TraceStat, TraceLink:
+		if e.Fact == "" {
+			if f := t.fact.Load(); f != nil {
+				e.Fact = *f
+			}
+		}
+	case TraceFact:
+		if m := t.asked.Load(); m != nil && len(e.Asked) == 0 {
+			who := (*m)[e.Fact]
+			e.AskedN = len(who)
+			e.Asked = slices.Clone(who[:min(len(who), 5)])
+		}
+	}
+	e.clean()
+	t.write(level, begin, e)
+}
+
+// Begin says which fact the next commands are for. The function that it returns
+// ends that and gives the number of commands and the time that the machine was
+// left to rest.
+func (t *Tracer) Begin(fact string) (end func() (commands int, rest time.Duration)) {
+	if t == nil {
+		return func() (int, time.Duration) { return 0, 0 }
+	}
+	before := t.fact.Swap(&fact)
+	n, rest := t.done.Load(), t.rest.Load()
+	return func() (int, time.Duration) {
+		t.fact.Store(before)
+		return int(t.done.Load() - n), time.Duration(t.rest.Load() - rest)
+	}
+}
+
+// Rested notes that a scan waited for the machine to rest.
+func (t *Tracer) Rested(d time.Duration) {
+	if t != nil {
+		t.rest.Add(int64(d))
+	}
+}
+
+// SetAsked says which detections want which fact. The events about the facts
+// then have them.
+func (t *Tracer) SetAsked(byFact map[string][]string) {
+	if t != nil {
+		t.asked.Store(&byFact)
+	}
+}
+
+// clean makes every text of an event safe.
+func (e *TraceEvent) clean() {
+	for _, s := range []*string{&e.Result, &e.Why, &e.Addr, &e.KeyType, &e.Fingerprint, &e.State, &e.Key, &e.Server, &e.Fact, &e.Path, &e.Was, &e.Since,
+		&e.Detection, &e.Row, &e.Package, &e.Have, &e.Op, &e.Fixed, &e.From, &e.ID, &e.Basis, &e.Method, &e.TLS} {
+		*s = TraceText(*s, maxTraceName)
+	}
+	e.Msg = TraceText(WithoutQuotes(e.Msg), maxTraceText)
+	if e.Why != "" && !slices.Contains(TraceCauses(), e.Why) {
+		e.Why = WhyOther
+	}
+	for _, list := range []*[]string{&e.Argv, &e.Missing, &e.Asked, &e.Reads, &e.NotCompared, &e.Headers} {
+		if len(*list) == 0 {
+			continue
+		}
+		out := make([]string, 0, min(len(*list), maxTraceList))
+		for _, s := range (*list)[:min(len(*list), maxTraceList)] {
+			out = append(out, TraceText(s, maxTraceName))
+		}
+		*list = out
+	}
+}
+
+// LeftOut stands in the place of something that may be a secret.
+const LeftOut = "<redacted>"
+
+// secrets are the forms by which a secret can be told from a name. What a
+// machine calls a file or a package is its own choice, so these are the second
+// line: the first one is that no event has a value.
+var secrets = []struct {
+	re *regexp.Regexp
+	by string
+}{
+	{regexp.MustCompile(`(://)[^/@\s]*@`), "${1}" + LeftOut + "@"},
+	{regexp.MustCompile(`(?i)-----BEGIN .*`), LeftOut},
+	{regexp.MustCompile(`(?i)\b(bearer|basic|digest|negotiate)\s+[a-z0-9+/_.=~-]{8,}`), "${1} " + LeftOut},
+	{regexp.MustCompile(`(?i)([a-z0-9_.-]*(?:passw|passphrase|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|credential|authorization|session[_-]?id|jsessionid|cookie|requirepass|masterauth)[a-z0-9_-]*["']?\s*[=:]\s*)("[^"]*"|'[^']*'|[^\s,;&]+)`), "${1}" + LeftOut},
+	{regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}(?:\.[A-Za-z0-9_-]*)?`), LeftOut},
+	{regexp.MustCompile(`\b(?:AKIA|ASIA)[0-9A-Z]{16}\b`), LeftOut},
+	{regexp.MustCompile(`\b(?:gh[pousr]_|github_pat_|glpat-|xox[abeoprs]-|sk-|sk_live_|rk_live_|AIza|npm_|hvs\.|dop_v1_)[A-Za-z0-9_-]{12,}`), LeftOut},
+	{regexp.MustCompile(`\$(?:1|2[aby]|5|6|y|argon2id?)\$[^\s:]+`), LeftOut},
+}
+
+// harmless are the words that nearly every line is made of: an option, a version,
+// a plain name. They are not looked at twice.
+var harmless = regexp.MustCompile(`^[a-z0-9 ./+~%-]*$`)
+
+// TraceText makes text safe for a log: one line without control characters or
+// marks that turn the direction of writing, what looks like a secret taken out,
+// and cut to max characters. Pages escape it on top of that.
+func TraceText(s string, max int) string {
+	if s == "" {
+		return s
+	}
+	// Longer than any name: the rest is cut before the patterns look at it.
+	if len(s) > 4*max+1024 {
+		s = s[:4*max+1024]
+	}
+	plain := true
+	for i := 0; i < len(s); i++ {
+		if s[i] < 0x20 || s[i] > 0x7e {
+			plain = false
+			break
+		}
+	}
+	if !plain {
+		var b strings.Builder
+		for i := 0; i < len(s); {
+			r, size := utf8.DecodeRuneInString(s[i:])
+			i += size
+			if r == utf8.RuneError && size <= 1 || !unicode.IsPrint(r) {
+				r = '?'
+			}
+			b.WriteRune(r)
+		}
+		s = b.String()
+	}
+	if len(s) >= 12 && !harmless.MatchString(s) {
+		for _, x := range secrets {
+			s = x.re.ReplaceAllString(s, x.by)
+		}
+	}
+	if utf8.RuneCountInString(s) > max {
+		s = string([]rune(s)[:max]) + "..."
+	}
+	return s
+}
+
+// quoted is what stands between double quotes, also when the end was cut off.
+var quoted = regexp.MustCompile(`"(?:[^"\\]|\\.)*("|\\?$)`)
+
+// WithoutQuotes takes what is in double quotes out of a reason. The collectors
+// put everything between them that a program has written: it can be a line of a
+// file with a password in it. The report of a scan has such a reason in full. A
+// log, a facts document and a support bundle do not.
+func WithoutQuotes(reason string) string {
+	if !strings.Contains(reason, `"`) {
+		return reason
+	}
+	return strings.TrimSpace(quoted.ReplaceAllString(reason, "(left out)"))
+}
+
+// CauseOf finds the word of the closed list for a reason of the scanner.
+func CauseOf(reason string) string {
+	if reason == "" {
+		return ""
+	}
+	text := strings.ToLower(reason)
+	for _, x := range causeWords {
+		for _, w := range x.words {
+			if strings.Contains(text, w) {
+				return x.why
+			}
+		}
+	}
+	return WhyOther
+}
+
+// causeWords are looked through in this order: a reason can name two things, and
+// the first of these is the one that a person can do something about.
+var causeWords = []struct {
+	why   string
+	words []string
+}{
+	{WhyPermission, []string{"permission denied", "operation not permitted", "cannot read the environment", "cannot be read by this account"}},
+	{WhyLost, []string{"connection to the machine was lost", "no longer answers"}},
+	{WhyTimeout, []string{"timed out", "not finished within", "no result after", "deadline exceeded", "not a byte for", "not at its end after"}},
+	{WhyCancelled, []string{"cancelled", "canceled"}},
+	{WhyDenied, []string{"on the deny list", "not allowed", "forbid"}},
+	{WhyLinkLeaves, []string{"leads outside"}},
+	{WhyLinkLoop, []string{"too many levels of symbolic links"}},
+	{WhyOffline, []string{"offline", "place of a file that is mounted"}},
+	{WhyTooLarge, []string{"size cap", "more than", "larger than", "longer than", "bytes of configuration"}},
+	{WhyNotRunning, []string{"is not running", "no systemd"}},
+	{WhyNotInstalled, []string{"not installed on the target", "command not found", "is not installed", "database found"}},
+	{WhyNotThere, []string{"does not exist", "no such file", "is not there", "no nginx configuration file found"}},
+	{WhyNoFile, []string{"not a regular file"}},
+	{WhySyntax, []string{"cannot be parsed", "syntax", "malformed", "does not read", "does not expand", "not understood", "unexpected", "not a setting", "different formats", "no version this engine", "own version numbers", "cannot be passed"}},
+	{WhySignal, []string{"ended by signal", "ended by a signal"}},
+	{WhyExit, []string{"exit code", "exited with"}},
+	{WhyNotAsked, []string{"not collected"}},
+}

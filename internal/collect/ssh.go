@@ -349,7 +349,11 @@ type sshTransport struct {
 	// no command is sent. See rest.go.
 	maxRest time.Duration
 	next    time.Time
+
+	log *model.Tracer
 }
+
+func (s *sshTransport) tracer() *model.Tracer { return s.log }
 
 func openSSH(target string, opts OpenOptions) (Transport, error) {
 	t, err := parseSSHTarget(target)
@@ -360,15 +364,29 @@ func openSSH(target string, opts OpenOptions) (Transport, error) {
 	if err != nil {
 		return nil, fmt.Errorf("ssh %s: %w", t.id(), err)
 	}
+	begin := time.Now()
 	conn, err := dialTCP(t.hostPort(), opts)
+	if opts.Trace != nil {
+		e := model.TraceEvent{Stage: model.StageConnect, Event: model.TraceDial, Result: model.TraceOK, Addr: t.hostPort()}
+		if err != nil {
+			if e.Result, e.Why = model.TraceFailed, whyDial(err); e.Why == model.WhyNoAnswer {
+				e.Result = model.TraceTimeout
+			}
+		} else if a := conn.RemoteAddr(); a != nil {
+			e.Addr = a.String() // the one that the name led to
+		}
+		opts.Trace.Add(model.TraceSteps, begin, e)
+	}
 	if err != nil {
 		if closer != nil {
 			closer.Close()
 		}
 		return nil, fmt.Errorf("ssh %s: %w", t.id(), err)
 	}
+	watch := watchLogin(opts.Trace, opts.SSHKeyName, cfg)
 	tr, err := connectSSH(conn, t, cfg)
 	if err != nil {
+		watch.ended(nil, err)
 		if closer != nil {
 			closer.Close()
 		}
@@ -376,6 +394,8 @@ func openSSH(target string, opts OpenOptions) (Transport, error) {
 	}
 	tr.closer = closer
 	tr.maxRest = opts.maxRest()
+	tr.log = opts.Trace
+	watch.ended(tr.client.Conn, nil)
 	return tr, nil
 }
 
@@ -457,7 +477,9 @@ func (s *sshTransport) run(ctx context.Context, argv []string, timeout time.Dura
 	begin := time.Now()
 	res, err := s.ask(ctx, argv, line, timeout, maxOut)
 	s.worked(time.Since(begin))
-	if err := s.settle(ctx, err); err != nil {
+	err = s.settle(ctx, err)
+	ran(s.log, begin, argv, res, err)
+	if err != nil {
 		return nil, err
 	}
 	return res, nil

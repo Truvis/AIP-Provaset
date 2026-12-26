@@ -44,7 +44,7 @@ func toolError(tool, p string, res *CommandResult) error {
 	case strings.Contains(msg, "too many levels of symbolic links"):
 		return &fs.PathError{Op: tool, Path: p, Err: errSymlinkLoop}
 	}
-	return &fs.PathError{Op: tool, Path: p, Err: fmt.Errorf("exit code %d: %s", res.ExitCode, firstLine(res.Stderr))}
+	return &fs.PathError{Op: tool, Path: p, Err: fmt.Errorf("exit code %d: %s", res.ExitCode, output(res.Stderr))}
 }
 
 // firstLine returns the first line of tool output, shortened and with

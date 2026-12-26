@@ -85,7 +85,7 @@ func (c *collector) collectRPM(ctx context.Context) (map[string]model.PkgFact, b
 			}
 			return pkgs, true, nil
 		case err == nil:
-			return nil, false, fmt.Errorf("rpm -qa exited with code %d: %s", res.ExitCode, firstLine(res.Stderr))
+			return nil, false, fmt.Errorf("rpm -qa exited with code %d: %s", res.ExitCode, output(res.Stderr))
 		case !errors.Is(err, ErrCommandNotFound):
 			return nil, false, err
 		}

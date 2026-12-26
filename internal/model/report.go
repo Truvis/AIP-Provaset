@@ -87,7 +87,27 @@ type Finding struct {
 	// Origin is set for a finding from version rows and for the one about the
 	// release. It is not part of the report, which has the same in words.
 	Origin *RowOrigin `json:"-"`
+	// Conditions has the result of the exposure condition and of each
+	// mitigation that was evaluated, in the order of the detection. It is not part
+	// of the report.
+	Conditions []ConditionResult `json:"-"`
 }
+
+// ConditionResult is how one condition of a detection came out on a target.
+type ConditionResult struct {
+	// ID is "exposure", or MitigationPrefix with the id of the mitigation.
+	ID string `json:"id"`
+	// Result is TraceTrue, TraceFalse or TraceUnknown.
+	Result string `json:"result"`
+	// Reads are the facts that the expression names, Missing those of them that
+	// kept it from having an answer. There are no values here.
+	Reads   []string `json:"reads,omitempty"`
+	Missing []string `json:"missing,omitempty"`
+}
+
+// MitigationPrefix stands in front of the id of a mitigation in the name of a
+// condition.
+const MitigationPrefix = "mitigation:"
 
 // RowOrigin says which statement of a feed a finding rests on, for a caller
 // that follows findings from scan to scan.

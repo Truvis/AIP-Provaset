@@ -76,7 +76,7 @@ func (c *collector) listenersFromSS(ctx context.Context) ([]model.Listener, erro
 			return nil, err
 		}
 		if res.ExitCode != 0 {
-			return nil, fmt.Errorf("ss exited with code %d: %s", res.ExitCode, firstLine(res.Stderr))
+			return nil, fmt.Errorf("ss exited with code %d: %s", res.ExitCode, output(res.Stderr))
 		}
 	}
 	return parseSS(res.Stdout)

@@ -164,6 +164,11 @@ type OpenOptions struct {
 	// works for the scan during at most 30 % of its time. Zero means one second
 	// at most. Below zero there is no pause, which is for tests.
 	Rest time.Duration
+	// SSHKeyName is the name under which the caller keeps the key of SSHSigner.
+	// The log has it. Nothing else of a key is ever written down.
+	SSHKeyName string
+	// Trace takes the log of this connection. Nil writes nothing.
+	Trace *model.Tracer
 	// DockerPath is the docker CLI to use for docker: targets. Empty means
 	// "docker" from PATH.
 	DockerPath string
@@ -194,9 +199,9 @@ const (
 func Open(target string, opts OpenOptions) (Transport, error) {
 	switch {
 	case target == targetLocal || target == "local":
-		return openLocal()
+		return openLocal(opts)
 	case strings.HasPrefix(target, targetRootfs):
-		return openRootfs(strings.TrimPrefix(target, targetRootfs))
+		return openRootfs(strings.TrimPrefix(target, targetRootfs), opts)
 	case strings.HasPrefix(target, targetSSH):
 		return openSSH(target, opts)
 	case strings.HasPrefix(target, targetDocker):
