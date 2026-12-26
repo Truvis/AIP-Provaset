@@ -32,7 +32,7 @@ func TestCVEPage(t *testing.T) {
 	v.get("/cve/CVE-2024-6387").has(t, 200, "machines have it").hasNot(t, "Check these", "Add a link")
 
 	// No finding, and two of three machines were not read.
-	visit(t, demo.Options{Size: demo.Small}, "j.hale").get("/cve/CVE-2024-47176").has(t, 200, "0machines have itNone of those that were read", "2not known", "1without a finding", "No machine that was read has it. For 2 machines nobody can say.")
+	visit(t, demo.Options{Size: demo.Small}, "j.hale").get("/cve/CVE-2024-47176").has(t, 200, "0machines have itNothing was found", "2not known", "1without a finding", "Nothing was found on the machines that were read. For 2 machines nobody can say.")
 	visit(t, demo.Options{Size: demo.Empty}, "j.hale").get("/cve/CVE-2024-6387").has(t, 200, "No machine is switched on for checks.")
 }
 

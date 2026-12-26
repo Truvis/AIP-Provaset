@@ -375,7 +375,7 @@ func (s *Server) cveAnswers(ctx context.Context, r *Request, page *cvePage, by [
 	add("o", page.Rest, "Without a finding")
 	page.Bar = newStack("t", "Machines", 0, bar...)
 	if page.Have == 0 && page.Machines > 0 {
-		text := "No machine that was read has it."
+		text := "Nothing was found on the machines that were read."
 		if !known {
 			text = "Provaset has no detection for " + core.Visible(page.ID, 60) + ". That says nothing about your machines."
 		}
