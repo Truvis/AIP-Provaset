@@ -116,7 +116,7 @@ flaws:
       clauses: [{any_of: [{key: global/server schannel, op: equals, values: ["no", auto], safe_values: ["yes"], default: [{from: null, before: "4.8", value: auto}, {from: "4.8", before: null, value: "yes"}]}]}]
       carriers: [{package: samba, manager: dpkg, epoch: "2"}, {package: samba, manager: rpm, epoch: "0"}]
     know: {fixed: [4.12.7], disclosed: "2020-08-17", companions: [samba-libs], program: smbd}
-    lab: [samba-none, samba-upstart, samba-systemd]
+    lab: [samba-none, samba-upstart, samba-systemd, smbd-systemd]
   CVE-2025-10230:
     tier: T3
     shape: server-role
