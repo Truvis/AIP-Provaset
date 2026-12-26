@@ -677,6 +677,16 @@ class Remove(Lab):
         code, text = self.start(self.remove)
         self.assertEqual((code, text), (0, "There is no Provaset lab on this server.\n"))
 
+    def test_network_changes_that_wait(self) -> None:
+        main = self.top / "etc/network/interfaces"
+        main.write_text(MAIN_FILE)
+        self.build()
+        (self.top / "etc/network/interfaces.new").write_text("something\n")
+        code, text = self.start(self.remove)
+        self.assertEqual(code, 0, text)
+        self.assertIn("network changes wait in the web page", text)
+        self.assertEqual(main.read_text(), MAIN_FILE + "source /etc/network/interfaces.d/provaset-lab\n")
+
     def test_a_network_that_somebody_uses_stays(self) -> None:
         self.build()
         self.machine(302, "name: theirs\nnet0: virtio=BC:24:11:00:00:09,bridge=vmbr77\n")

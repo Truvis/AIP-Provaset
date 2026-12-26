@@ -380,8 +380,7 @@ if [ ! -e "$top/sys/class/net/$bridge" ]; then
     ask "Make this network?" || fail "The network was not made."
     before=$(network_now)
     if [ "$dry" = no ]; then
-        mkdir -p "$(dirname "$network_file")"
-        (umask 022; printf '%s\n' "$network_text" >"$network_file")
+        (umask 022; mkdir -p "$(dirname "$network_file")"; printf '%s\n' "$network_text" >"$network_file")
         if [ -n "$source_line" ]; then
             cp -p "$main_file" "$dir/interfaces.before"
             [ -z "$(tail -c 1 "$main_file")" ] || echo >>"$main_file"
@@ -547,16 +546,21 @@ get_image() {
 # Small letters: cloud-init does not find a card whose address has large ones.
 new_mac() { printf '02:%02x:%02x:%02x:%02x:%02x' $((RANDOM % 256)) $((RANDOM % 256)) $((RANDOM % 256)) $((RANDOM % 256)) $((RANDOM % 256)); }
 
+# listen writes what a machine says on its serial line into the file $heard.
+listen() {
+    [ "$dry" = no ] || return 0
+    [ -z "$talker" ] || kill "$talker" 2>/dev/null || true
+    heard=$dir/serial-${ids[$1]}
+    : >"$heard"
+    socat -u "UNIX-CONNECT:$top/var/run/qemu-server/${ids[$1]}.serial0" "OPEN:$heard,append" 2>>"$dir/log" 9>&- &
+    talker=$!
+}
 start_machine() {
     local left
     left=$(left_mb "$1")
     [ "$left" -ge "$keep_mb" ] || return 1
     work "Starting ${names[$1]}" qm start "${ids[$1]}"
-    [ "$dry" = no ] || return 0
-    heard=$dir/serial-${ids[$1]}
-    : >"$heard"
-    socat -u "UNIX-CONNECT:$top/var/run/qemu-server/${ids[$1]}.serial0" "OPEN:$heard,append" 2>>"$dir/log" 9>&- &
-    talker=$!
+    listen "$1"
 }
 # hear waits until the machine has told its address and keys, and with a
 # second word until it has also switched itself off.
@@ -608,7 +612,7 @@ for i in "${missing[@]}"; do
     work "Giving it a disk of ${disk[i]} GB" qm disk resize "$id" scsi0 "${disk[i]}G"
     work "Adding its first settings" qm set "$id" --scsi1 "$storage:0,import-from=$seed,backup=0$format" --boot order=scsi0
     start_machine "$i" || fail "Not enough memory: less than $(gb "$keep_mb") GB would stay available for your other machines."
-    say "  The first start takes 1 to 5 minutes. The machine sets itself up and switches itself off."
+    say "  The first start takes some minutes. The machine sets itself up and switches itself off."
     if ! hear "$i" stopped; then
         fail "${names[i]} did not finish its first start." "Its last words:" "$(plain <"$heard" | grep -v '^ *$' | tail -n 8 | cut -c1-160)" "Send this text back, please."
     fi
@@ -636,11 +640,8 @@ fi
 for i in 0 1 2; do
     if [ "$(state_of "${ids[i]}")" = running ]; then
         say "  ${names[i]} runs already"
-        [ "$i" -eq 0 ] || continue
-        heard=$dir/serial-${ids[0]}
-        : >"$heard"
-        socat -u "UNIX-CONNECT:$top/var/run/qemu-server/${ids[0]}.serial0" "OPEN:$heard,append" 2>>"$dir/log" 9>&- &
-        talker=$!
+        [ "$i" -eq 0 ] || continue # only provaset-lab says its address again and again
+        listen 0
     elif [ "$wanted" = no ]; then
         off+=("${names[i]}")
         continue
@@ -666,13 +667,14 @@ if [ -z "$address" ] && [ "$wanted" = yes ]; then
 fi
 case $address in "$net".*) note "Your own network uses the addresses of the lab. Send this text back before anybody goes on." ;; esac
 
+addresses[0]=${address:-no address}
 {
-    say "provaset-lab         ${address:-no address}   ${names[0]} machine ${ids[0]}, like $like in $home_bridge${vlan:+ VLAN $vlan}"
-    for i in 0 1 2; do printf '%-20s %-15s host key %s\n' "${names[i]}" "$([ "$i" -eq 0 ] && echo "${address:-no address}" || echo "${addresses[i]}")" "$(cat "$dir/key-${ids[i]}" 2>/dev/null || echo unknown)"; done
+    for i in 0 1 2; do printf '%-20s %-15s host key %s\n' "${names[i]}" "${addresses[i]}" "$(cat "$dir/key-${ids[i]}" 2>/dev/null || echo unknown)"; done
+    say "machines ${ids[*]}, networks $home_bridge${vlan:+ VLAN $vlan} like $like, and $bridge"
     [ "${#off[@]}" -eq 0 ] || say "switched off: ${off[*]}"
 } >"$dir/result"
 step "Finished"
-say "  Memory available now: $(gb "$(available_mb)") GB. Storage $storage"
+say "  Memory available now: $(gb "$(available_mb)") GB."
 say "  To remove everything later, type: bash $dir/remove-lab.sh"
 say ""
 say "Send back these lines. Nothing in them is secret:"

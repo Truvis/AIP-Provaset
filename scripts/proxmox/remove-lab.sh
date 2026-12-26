@@ -77,6 +77,10 @@ say "This will be removed, with everything that is stored in it:"
 for number in "${machines[@]}"; do say "  machine $number, $(qm config "$number" | sed -n 's/^name: //p')"; done
 [ -z "$bridge" ] || say "  the network $bridge of the lab"
 [ ! -d "$dir" ] || say "  the directory $dir"
+if [ "$dry" = no ] && [ -d "$dir" ]; then
+    exec 9>"$dir/lock"
+    flock -n 9 || fail "create-lab.sh runs in another window. Wait for its end."
+fi
 ask "Remove this for good?" || fail "Nothing was removed."
 
 for number in "${machines[@]}"; do
@@ -92,7 +96,10 @@ if [ -n "$bridge" ]; then
     [ -z "$others" ] || fail "The network $bridge stays: these machines use it: $(tr '\n' ' ' <<<"$others")" "The machines of the lab are gone. Take these out of $bridge, then start this script again."
     [ ! -e "$top/sys/class/net/$bridge" ] || run ifdown "$bridge"
     run rm -f "$network_file"
-    if grep -qxF "$source_line" "$main_file" && [ ! -e "$main_file.new" ]; then
+    if ! grep -qxF "$source_line" "$main_file"; then :
+    elif [ -e "$main_file.new" ]; then
+        say "  NOTE: network changes wait in the web page. So this line stays in $main_file, and it does nothing: $source_line"
+    else
         say "  Taking the line \"$source_line\" out of $main_file again"
         [ "$dry" = yes ] || sed -i "\\#^$source_line\$#d" "$main_file"
     fi
