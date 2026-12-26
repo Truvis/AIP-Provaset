@@ -45,6 +45,7 @@ fake, top = pathlib.Path(os.environ["FAKE"]), pathlib.Path(os.environ["PROVASET_
 lock = open(fake / "lock", "w"); fcntl.flock(lock, fcntl.LOCK_EX)
 with open(fake / "calls", "a") as log: log.write(json.dumps([name, *args]) + "\n")
 state = json.loads((fake / "state.json").read_text())
+if name == "qm" and args[0] == "start" and os.path.exists("/proc/self/fd/9"): state.setdefault("got_lock", []).append(args[1])
 conf_dir = top / "etc/pve/qemu-server"
 
 def save():
@@ -436,7 +437,7 @@ class Create(Lab):
         self.assertIn("192.0.2.77", result)
         self.assertIn("10.77.0.11", result)
         self.assertNotIn("\x1b", result)
-        self.assertEqual(sorted(p.name for p in self.dir.iterdir()), ["key-7701", "key-7702", "key-7703", "lock", "log", "result"])
+        self.assertEqual(sorted(p.name for p in self.dir.iterdir()), ["key-7701", "key-7702", "key-7703", "like", "lock", "log", "result"])
 
     def test_the_first_settings_of_the_machines(self) -> None:
         self.build()
@@ -498,7 +499,7 @@ class Create(Lab):
         text = self.build()
         self.assertIn("provaset-rocky stays off", text)
         self.assertEqual(self.state()["running"], ["140", "141", "7701", "7702"])
-        self.assertIn("switched off, not enough memory: provaset-rocky", text.split("-" * 60)[1])
+        self.assertIn("switched off: provaset-rocky", text.split("-" * 60)[1])
 
     def test_a_large_server_gives_more_memory(self) -> None:
         self.memory(60, swap_free=8000000)
@@ -599,6 +600,22 @@ class Create(Lab):
         text = self.build(answers=())
         self.assertEqual(len(self.calls("qm", "create")), count)
         self.assertEqual(text.split("-" * 60)[1].count(HOST_KEY), 3)
+        # A pause: what is stopped starts only after a yes. The number of the machine is remembered.
+        self.change(running=["140", "141"])
+        started = len(self.calls("qm", "start"))
+        code, text = self.start(self.create, answers=("no",))
+        self.assertEqual((code, len(self.calls("qm", "start"))), (0, started), text)
+        self.assertIn("switched off: provaset-lab provaset-old-debian provaset-rocky", text)
+
+    def test_the_file_of_the_network_is_gone(self) -> None:
+        self.build()
+        (self.top / "etc/network/interfaces.d/provaset-lab").unlink()
+        self.assertStops("of the lab is gone")
+
+    def test_a_started_machine_does_not_keep_the_lock(self) -> None:
+        # The stand-in writes down whether it got the lock of the script.
+        self.build()
+        self.assertEqual(self.state().get("got_lock", []), [])
 
     def test_a_machine_that_says_nothing(self) -> None:
         self.change(silent=["7701"])

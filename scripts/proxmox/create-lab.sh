@@ -84,7 +84,8 @@ work() {
     say "  $text"
     if [ "$dry" = yes ]; then printf '    would run:'; printf ' %q' "$@"; printf '\n'; return 0; fi
     printf '\n$ %s\n' "$*" >>"$dir/log"
-    nice -n 10 "$@" >>"$dir/log" 2>&1 </dev/null ||
+    # 9 is the lock of this script. A virtual machine that is started here must not keep it.
+    "$@" >>"$dir/log" 2>&1 </dev/null 9>&- ||
         fail "This did not work: $text" "The last words of the command:" "$(tail -n 6 "$dir/log" | plain | cut -c1-200)"
 }
 
@@ -112,6 +113,7 @@ fingerprint=
 if [[ $key =~ ^ssh-ed25519\ [A-Za-z0-9+/]{68}$ ]]; then fingerprint=$(ssh-keygen -l -f - <<<"$key" 2>/dev/null | cut -d' ' -f2) || true; fi
 [ -n "$fingerprint" ] || fail "This copy of the script has no key in it." "Use the block that you were sent, or make one with scripts/proxmox/make-paste.sh."
 
+[ -n "$like" ] || like=$(cat "$dir/like" 2>/dev/null || true) # from an earlier start
 if [ -z "$like" ] && [ -t 0 ]; then
     qm list
     printf 'Which of these does the agent work from? Type its number (VMID): '
@@ -131,6 +133,7 @@ if [ "$dry" = no ]; then
     mkdir -p "$dir"
     exec 9>"$dir/lock"
     flock -n 9 || fail "The script already runs in another window."
+    echo "$like" >"$dir/like"
 fi
 
 # ---- what is there from an earlier start? ----------------------------------
@@ -170,6 +173,8 @@ if grep -qs "^# $mark" "$network_file"; then
     bridge=$(sed -n 's/^iface \(vmbr[0-9]*\) .*/\1/p' "$network_file")
     net=$(sed -n 's/^# network \([0-9.]*\)\.0\/24$/\1/p' "$network_file")
     [ -n "$bridge" ] && [ -n "$net" ] || fail "The file $network_file was changed by somebody." "Ask the person who sent you this script."
+elif [ -n "${ids[0]}${ids[1]}${ids[2]}" ]; then
+    fail "The file $network_file of the lab is gone." "Remove the lab and build it again: bash $dir/remove-lab.sh"
 fi
 
 # ---- the server: storage, memory, network ----------------------------------
@@ -210,21 +215,17 @@ while read -r name kind state total used free _; do
     if [ $((used * 100)) -gt $((total * 90)) ]; then
         note "The storage $name is $((used * 100 / total)) % full, only $((free / 1048576)) GB are left."
         [ "$kind" != lvmthin ] || say "      When it is full, every machine on it can be damaged. Please make room there soon."
-        say "      That is not from the lab, and the lab does not use this storage."
+        say "      The lab never takes a storage that is this full."
     fi
 done < <(pvesm status 2>/dev/null | tail -n +2)
 
-need=0 # GB: all disks full, and 4 GB for each snapshot
 missing=()
-for i in 0 1 2; do
-    [ "${ready[i]}" = no ] || continue
-    missing+=("$i")
-    need=$((need + disk[i] + 4))
-done
-# find_storage sets storage, format and full_now, full_then. It takes the one
-# that is least full when every disk of the lab is full.
+for i in 0 1 2; do [ "${ready[i]}" = yes ] || missing+=("$i"); done
+need=$((disk[0] + disk[1] + disk[2] + 12)) # GB: all disks full, and 4 GB for each snapshot
+# find_storage NAME GB: sets storage, format, full_now and full_then. Without a
+# name it takes the one that is least full when these GB are used as well.
 find_storage() {
-    local name kind state total used after meta best=101 wanted=$1
+    local name kind state total used after meta best=101 wanted=$1 need=$2
     storage=
     while read -r name kind state total used _; do
         case $kind in lvmthin | zfspool | dir) ;; *) continue ;; esac # these can take snapshots and hold thin disks
@@ -253,7 +254,7 @@ awk '/^SwapTotal:/ {t = $2} /^SwapFree:/ {f = $2} END {exit !(t > 0 && f * 10 < 
 if [ "${#missing[@]}" -gt 0 ]; then
     [ "$(left_mb 0)" -ge "$keep_mb" ] ||
         fail "This server has not enough memory for the lab." "$(gb "$memory_now") GB are available, and $(gb "$keep_mb") GB have to stay free for your other machines." "Shut down a machine that you do not need, and start again. Nothing was changed."
-    find_storage "$storage" ||
+    find_storage "$storage" "$need" ||
         fail "No storage has enough room. Nothing was changed." "The lab needs up to $need GB, and no storage may get fuller than $most %." "It takes storages of the types lvmthin, zfspool and dir that may hold disk images."
     room=$(df -Pk "$(dirname "$dir")" | awk 'NR == 2 {print int($4 / 1048576)}')
     [ "$room" -ge 5 ] || fail "The system disk of the server has $room GB left. 5 GB are needed for the downloads." "Nothing was changed."
@@ -306,16 +307,19 @@ show_machines() {
 
 if [ "${#missing[@]}" -gt 0 ]; then
     step "What will be built"
+    stopped=()
     for i in 0 1 2; do
+        [ "$(state_of "${ids[i]}")" = running ] || stopped+=("$i")
         where="$bridge only"
         [ "$i" -ne 0 ] || where="$home_bridge${vlan:+ VLAN $vlan} (your network, like machine $like) and $bridge"
-        printf '  %s  %-20s %s, %s cores, %s MB memory, %s GB disk\n' "${ids[i]}" "${names[i]}" "${systems[i]}" "${cores[i]}" "${memory[i]}" "${disk[i]}"
+        printf '  %s  %-20s %s\n' "${ids[i]}" "${names[i]}" "${systems[i]}"
+        printf '        cores: %s, memory: %s MB, disk: %s GB\n' "${cores[i]}" "${memory[i]}" "${disk[i]}"
         printf '        network: %s\n' "$where"
         if [ "${ready[i]}" = yes ]; then say "        is there already and stays as it is"
         elif [ -n "$(state_of "${ids[i]}")" ]; then say "        was not finished, is removed and built again"; fi
     done
     say "  Storage: $storage. $full_now % are used now, at most $full_then % when the lab is full."
-    say "  Memory: about $(gb "$(left_mb "${missing[@]}")") GB stay available when all of them run. Below $(gb "$keep_mb") GB none is started."
+    say "  Memory: about $(gb "$(left_mb "${stopped[@]}")") GB stay available when all of them run. Below $(gb "$keep_mb") GB none is started."
     say "  Download: up to 1.6 GB. Each file is compared with its checksum."
     say "  The machines do not start with the server and are not part of its backups."
     say "  One key can log in to them, no password: $fingerprint"
@@ -331,7 +335,7 @@ at_the_end() {
         printf '\nThe lab is not finished. This is there now:\n'
         show_machines
         say "Your other machines were not touched. You can"
-        say "  go on:              bash $dir/create-lab.sh --like $like"
+        say "  go on:              bash $dir/create-lab.sh"
         say "  or remove the lab:  bash $dir/remove-lab.sh"
     fi
     exit "$status"
@@ -557,9 +561,9 @@ start_machine() {
 # hear waits until the machine has told its address and keys, and with a
 # second word until it has also switched itself off.
 hear() {
-    local i=$1 until=${2:-} state end=$((SECONDS + minutes * 60)) next=$((SECONDS + 30))
+    local i=$1 until=${2:-} state begin=$SECONDS next=60
     [ "$dry" = no ] || return 0
-    while [ "$SECONDS" -le "$end" ]; do
+    while [ "$((SECONDS - begin))" -le "$((minutes * 60))" ]; do
         state=$(state_of "${ids[i]}")
         [ "$state" != stopped ] || sleep 1 # its last words may still be on their way
         if grep -q 'PVLAB end' "$heard"; then
@@ -569,7 +573,7 @@ hear() {
                 return 0
             fi
         elif [ "$state" = stopped ]; then return 1; fi
-        if [ "$SECONDS" -ge "$next" ]; then say "    still working ..."; next=$((SECONDS + 30)); fi
+        if [ "$((SECONDS - begin))" -ge "$next" ]; then say "    still working, $((next / 60)) min"; next=$((next + 60)); fi
         sleep 3
     done
     return 1
@@ -586,7 +590,7 @@ for i in "${missing[@]}"; do
         work "Removing what was not finished" qm destroy "$id" --purge 1 --destroy-unreferenced-disks 1
     fi
     get_image "$i"
-    find_storage "$storage" || fail "The storage got too full in the meantime."
+    find_storage "$storage" "$((disk[i] + 4))" || fail "The storage got too full in the meantime."
     mac0=$(new_mac)
     mac1=$(new_mac)
     seed=$dir/seed-${names[i]}.iso
@@ -600,13 +604,13 @@ for i in "${missing[@]}"; do
         --description "$mark $lab_id. ${systems[i]}. Made by create-lab.sh. bash $dir/remove-lab.sh removes the lab" \
         --ostype l26 --cpu x86-64-v2-AES --cores "${cores[i]}" --cpuunits 50 --memory "${memory[i]}" --balloon "${least[i]}" \
         --onboot 0 --scsihw virtio-scsi-pci --serial0 socket "${cards[@]}"
-    work "Copying the system to $storage" qm set "$id" --scsi0 "$storage:0,import-from=$image,discard=on,backup=0$format"
+    work "Copying the system to $storage" nice -n 10 qm set "$id" --scsi0 "$storage:0,import-from=$image,discard=on,backup=0$format"
     work "Giving it a disk of ${disk[i]} GB" qm disk resize "$id" scsi0 "${disk[i]}G"
     work "Adding its first settings" qm set "$id" --scsi1 "$storage:0,import-from=$seed,backup=0$format" --boot order=scsi0
     start_machine "$i" || fail "Not enough memory: less than $(gb "$keep_mb") GB would stay available for your other machines."
     say "  The first start takes 1 to 5 minutes. The machine sets itself up and switches itself off."
     if ! hear "$i" stopped; then
-        fail "${names[i]} did not finish its first start in $minutes minutes." "Its last words:" "$(plain <"$heard" | grep -v '^ *$' | tail -n 8 | cut -c1-160)" "Send this text back, please."
+        fail "${names[i]} did not finish its first start." "Its last words:" "$(plain <"$heard" | grep -v '^ *$' | tail -n 8 | cut -c1-160)" "Send this text back, please."
     fi
     if [ "$dry" = no ]; then
         value=$(heard_value 'key (ED25519)')
@@ -622,6 +626,13 @@ done
 step "Starting the lab"
 address=
 off=()
+wanted=yes
+if [ "${#missing[@]}" -eq 0 ]; then
+    show_machines
+    for i in 0 1 2; do
+        [ "$(state_of "${ids[i]}")" = running ] || { ask "Start the machines that are stopped?" || wanted=no; break; }
+    done
+fi
 for i in 0 1 2; do
     if [ "$(state_of "${ids[i]}")" = running ]; then
         say "  ${names[i]} runs already"
@@ -630,6 +641,9 @@ for i in 0 1 2; do
         : >"$heard"
         socat -u "UNIX-CONNECT:$top/var/run/qemu-server/${ids[0]}.serial0" "OPEN:$heard,append" 2>>"$dir/log" 9>&- &
         talker=$!
+    elif [ "$wanted" = no ]; then
+        off+=("${names[i]}")
+        continue
     elif ! start_machine "$i"; then
         off+=("${names[i]}")
         note "${names[i]} stays off: less than $(gb "$keep_mb") GB of memory would stay available."
@@ -646,7 +660,7 @@ if [ "$dry" = yes ]; then
 fi
 finished=yes
 
-if [ -z "$address" ]; then
+if [ -z "$address" ] && [ "$wanted" = yes ]; then
     note "provaset-lab got no address. Does a router give out addresses in $home_bridge${vlan:+, VLAN $vlan}?"
     say "      Wait a minute and start this script again: it only looks."
 fi
@@ -655,7 +669,7 @@ case $address in "$net".*) note "Your own network uses the addresses of the lab.
 {
     say "provaset-lab         ${address:-no address}   ${names[0]} machine ${ids[0]}, like $like in $home_bridge${vlan:+ VLAN $vlan}"
     for i in 0 1 2; do printf '%-20s %-15s host key %s\n' "${names[i]}" "$([ "$i" -eq 0 ] && echo "${address:-no address}" || echo "${addresses[i]}")" "$(cat "$dir/key-${ids[i]}" 2>/dev/null || echo unknown)"; done
-    [ "${#off[@]}" -eq 0 ] || say "switched off, not enough memory: ${off[*]}"
+    [ "${#off[@]}" -eq 0 ] || say "switched off: ${off[*]}"
 } >"$dir/result"
 step "Finished"
 say "  Memory available now: $(gb "$(available_mb)") GB. Storage $storage"

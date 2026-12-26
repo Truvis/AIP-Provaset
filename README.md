@@ -283,6 +283,7 @@ Makefile              build, test, lint, release and lab targets
 | `docs/SECURITY.md` | Threats per trust boundary, the verification order, what the prototype lacks |
 | `docs/RUNBOOK.md` | Keys, releases, rotation, revocation, verification failures |
 | `docs/VM_TESTING.md` | From an empty virtual machine to the first scan, and a test plan with expected results |
+| `docs/PROXMOX_LAB.md` | A lab of three virtual machines on a Proxmox VE server, from one block of text to paste |
 | `docs/DEMO.md` | Both loops, start to end, with real output |
 | `docs/LIMITS.md` | What this does not do, and the open licence questions |
 | `docs/API.md` | The Go API between packages |
