@@ -301,3 +301,244 @@ programs:
       2020-10189: {affected: [["0", 10.0.474]], from: ["the record", "the NVD"]}
       2021-44515: {affected: [["0", 10.1.2127.18], [10.1.2128.0, 10.1.2137.3]], from: ["the record", "the NVD"]}
       2022-47966: {affected: [["0", 10.1.2228.11]], from: ["https://www.manageengine.com/security/advisory/CVE/cve-2022-47966.html"]}
+
+  # --- step files-3 ---------------------------------------------------------------------
+
+  - id: joomla
+    name: Joomla! CMS
+    scheme: early2
+    records:
+      - {cna: joomla, product: "joomla! cms", vendor: "joomla! project"}
+    flaws:
+      2023-23752: {affected: [[4.0.0, 4.2.8]], from: ["the record", "the NVD"]}
+
+  - id: joomla-jce
+    name: Widget Factory Joomla Content Editor (JCE)
+    scheme: dotted
+    flaws:
+      2026-48907: {last: [["0", 2.9.99.4]], from: ["the record", "the NVD"]}
+
+  - id: joomla-sp-page-builder
+    name: JoomShaper SP Page Builder
+    scheme: dotted
+    flaws:
+      2026-48908: {last: [["0", 6.6.1]], from: ["the record", "the NVD"]}
+
+  - id: joomla-icagenda
+    name: iCagenda for Joomla
+    scheme: dotted1
+    flaws:
+      2026-48939: {affected: [[3.2.1, 3.9.15]], last: [[4.0.0, 4.0.7]], from: ["the record", "the NVD"]}
+
+  - id: joomla-page-builder-ck
+    name: JoomlaCK Page Builder CK
+    scheme: dotted
+    flaws:
+      # The field says "1.0-3.6.0", and the sentence "< 3.6.0".
+      2026-56290: {affected: [["0", 3.6.0]], good: [], from: ["the record", "the NVD"]}
+
+  - id: joomla-balbooa-forms
+    name: Balbooa Forms for Joomla
+    scheme: dotted
+    flaws:
+      2026-56291: {affected: [["0", 2.4.1]], from: ["the record", "the NVD"]}
+
+  - id: wordpress-social-warfare
+    name: WordPress Social Warfare Plugin
+    scheme: dotted
+    flaws:
+      2019-9978: {affected: [["0", 3.5.3]], from: ["the record", "the NVD"]}
+
+  - id: wordpress-duplicator
+    name: WordPress Snap Creek Duplicator Plugin
+    scheme: dotted
+    flaws:
+      2020-11738: {affected: [["0", 1.3.28]], from: ["the record", "the NVD"]}
+
+  - id: wordpress-file-manager
+    name: WordPress File Manager Plugin
+    scheme: dotted
+    flaws:
+      2020-25213: {affected: [["0", "6.9"]], from: ["the record", "the NVD"]}
+
+  - id: roundcube
+    name: Roundcube Webmail
+    scheme: early2
+    flaws:
+      # "Before 1.4.4". The repair of the lines 1.2 and 1.3 stands in the notes of the maker.
+      2020-12641: {affected: [["0", 1.2.10], ["1.3", 1.3.11], ["1.4", 1.4.4]], from: ["the record", "https://roundcube.net/news/2020/04/29/security-updates-1.4.4-1.3.11-and-1.2.10"]}
+
+  - id: glpi
+    name: Teclib GLPI
+    scheme: early2
+    records:
+      - {cna: github_m, product: "glpi", vendor: "glpi-project"}
+    flaws:
+      # The first release with a repaired htmlawed (1.2.9) in its composer.lock. 9.5.9 still has 1.2.5.
+      2022-35914: {affected: [["0", 10.0.3]], from: ["the record", "the NVD", "https://raw.githubusercontent.com/glpi-project/glpi/10.0.3/composer.lock"]}
+
+  - id: owncloud
+    name: ownCloud owncloud/core
+    scheme: dotted
+    flaws:
+      2023-49105: {affected: [[10.6.0, 10.13.1]], from: ["the record", "the NVD"]}
+
+  - id: owncloud-graphapi
+    name: ownCloud graphapi
+    scheme: early2
+    flaws:
+      2023-49103: {affected: [["0.2", 0.2.1], ["0.3", 0.3.1]], from: ["the record"]}
+
+  - id: collabora-code-server
+    name: Collabora Online Built-in CODE Server (richdocumentscode)
+    scheme: dotted
+    records:
+      - {cna: mitre, product: "collabora online - built-in code server"}
+    flaws:
+      2026-110447: {affected: [["0", 26.4.303]], from: ["the record"]}
+
+  - id: fuel-cms
+    name: FUEL CMS
+    scheme: dotted
+    flaws:
+      # The record names the one version that was tried.
+      2020-17463: {versions: [1.4.7], from: ["the record"]}
+
+  - id: movable-type
+    name: Six Apart Movable Type
+    scheme: early2
+    flaws:
+      2026-125615: {affected: [["0", 8.8.8], ["9.0", 9.0.12], ["9.3", 9.3.2]], from: ["the record", "the NVD"]}
+      2026-144980: {affected: [["0", 8.8.9], ["9.0", 9.0.13], ["9.3", 9.3.3]], from: ["the record", "the NVD"]}
+
+  - id: sugarcrm
+    name: SugarCRM
+    scheme: early2
+    flaws:
+      2023-22952: {affected: [["11.0", 11.0.5], ["12.0", 12.0.2]], from: ["the NVD"]}
+
+  - id: solarwinds-web-help-desk
+    name: SolarWinds Web Help Desk
+    scheme: early2
+    # Hotfixes replace single files, and the version keeps its number.
+    flaws:
+      2024-28986:
+        affected: [["0", 12.8.4]]
+        unless: [{patch: "12.8.3 Hotfix 1", where: "Setup, General, System Information in Web Help Desk", from: 12.8.3, below: 12.8.4}]
+        from: ["the record", "the NVD"]
+      2024-28987:
+        affected: [["0", 12.8.4]]
+        unless: [{patch: "12.8.3 Hotfix 2", where: "Setup, General, System Information in Web Help Desk", from: 12.8.3, below: 12.8.4}]
+        from: ["https://www.solarwinds.com/trust-center/security-advisories/cve-2024-28987", "the record"]
+      2025-26399:
+        affected: [["0", 12.8.8]]
+        unless: [{patch: "12.8.7 Hotfix 1", where: "Setup, General, System Information in Web Help Desk", from: 12.8.7, below: 12.8.8}]
+        from: ["https://www.solarwinds.com/trust-center/security-advisories/cve-2025-26399", "the record"]
+      2025-40536: &whd {affected: [["0", "2026.1"]], from: ["the record", "the NVD"]}
+      2025-40551: *whd
+
+  # --- step pkg-2 -----------------------------------------------------------------------
+
+  - id: google-chrome
+    name: Google Chrome
+    scheme: dotted
+    records:
+      - {cna: chrome, product: "chrome", vendor: "google"}
+      - {cna: chrome, product: "google chrome prior to .*"}
+    same: repaired
+    clean:
+      - ["^Google Chrome prior to ([0-9.]+)(?: for [A-Za-z, ]*\\bLinux\\b.*)?$", "before \\1"]
+    flaws:
+      2016-1646: {affected: [["0", 49.0.2623.108]], from: ["the record"]}
+      2016-5198: {affected: [["0", 54.0.2840.90]], from: ["the record"]}
+
+  - id: mongodb
+    name: MongoDB Server
+    scheme: early2
+    records:
+      - {cna: mongodb, product: "mongodb server"}
+
+  - id: wazuh
+    name: Wazuh Server
+    scheme: early2
+    records:
+      - {cna: github_m, product: "wazuh", vendor: "wazuh"}
+
+  - id: couchdb
+    name: Apache CouchDB
+    scheme: early2
+    records:
+      - {cna: apache, product: "apache couchdb"}
+    flaws:
+      2022-24706: {affected: [["0", 3.2.2]], from: ["the record"]}
+
+  - id: onlyoffice-document-server
+    name: ONLYOFFICE Document Server
+    scheme: dotted
+    flaws:
+      2021-3199: {affected: [["0", 5.6.3]], from: ["the record", "the NVD"]}
+
+  - id: onlyoffice-workspace
+    name: ONLYOFFICE Workspace
+    scheme: dotted
+    flaws:
+      2026-142119: {affected: [["0", 12.9.0]], from: ["the record"]}
+
+  - id: omi
+    name: Microsoft Open Management Infrastructure (OMI)
+    scheme: dotted
+    flaws:
+      2021-38645: &omi {affected: [["0", 1.6.8.1]], from: ["the record"]}
+      2021-38647: *omi
+      2021-38648: *omi
+      2021-38649: *omi
+
+  - id: artifactory
+    name: JFrog Artifactory
+    scheme: early2
+    records:
+      - {cna: jfrog, product: "artifactory", vendor: "jfrog"}
+
+  - id: zammad
+    name: Zammad GmbH Zammad
+    scheme: early2
+    flaws:
+      # 7.0.0 to 7.1.2 have the mistake, and nobody could use it there: the record calls them unknown.
+      2026-102489: {affected: [[6.3.0, 6.5.4]], good: [[7.1.3, null]], from: ["the record"]}
+      2026-102490: {affected: [[1.5.0, 7.2.2]], from: ["the record"]}
+
+  - id: zabbix
+    name: Zabbix
+    scheme: early2
+    records:
+      - {cna: zabbix, product: "zabbix|frontend|server"}
+    clean:
+      - ["(?<=[0-9])(alpha|beta|rc)(?=[0-9])", "-\\1"]
+    flaws:
+      2022-23131: {affected: [[5.4.0, 5.4.9], [6.0.0-alpha1, 6.0.0-beta1]], from: ["the record", "https://support.zabbix.com/browse/ZBX-20350"]}
+      2022-23134: {affected: [[5.4.0, 5.4.9], [6.0.0-alpha1, 6.0.0-beta2]], from: ["the record", "https://support.zabbix.com/browse/ZBX-20384"]}
+
+  - id: splunk
+    name: Splunk Enterprise
+    scheme: early2
+    records:
+      - {cna: cisco, product: "splunk enterprise", vendor: "splunk"}
+      - {cna: splunk, product: "splunk enterprise", vendor: "splunk"}
+
+  - id: apisix
+    name: Apache APISIX
+    scheme: early2
+    records:
+      - {cna: apache, product: "apache apisix"}
+    flaws:
+      2022-24112: {affected: [["1.3", 2.10.4], ["2.11", 2.12.1]], from: ["the record"]}
+
+  - id: acronis-backup-cpanel
+    name: Acronis Backup plugin for cPanel & WHM
+    scheme: dotted
+    flaws:
+      # Line 1.9.4 is open where 1.9.3 is repaired.
+      2026-87886: {affected: [["0", 1.9.3.1021]], from: ["the record"]}
+      2026-87887: {affected: [["0", 1.9.3.1031], [1.9.4, 1.9.4.1023]], from: ["the record"]}
+      2026-152070: {affected: [["0", 1.9.3.1039]], from: ["the record"]}
+      2026-152079: {affected: [["0", 1.9.3.1039]], from: ["the record"]}

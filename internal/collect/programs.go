@@ -72,6 +72,9 @@ type programEntry struct {
 	files []versionFile
 	// packages are those of the maker.
 	packages []makerPackage
+	// shipped matches further packages that a maker builds. A file of one of them is
+	// judged like one that no package has: no distribution has rows about it.
+	shipped *regexp.Regexp
 	// patches finds in the text of the file with the version the repairs that leave the
 	// version as it was. Nil: the file does not name them, and nobody looks.
 	patches func(text string) []string

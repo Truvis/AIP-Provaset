@@ -31,9 +31,11 @@ func (p *programs) owners(found []*installation) (owner map[string]string, reaso
 	var files []string
 	managed := false
 	for _, in := range found {
-		if in.from != "" {
-			files = append(files, in.from)
-			managed = managed || packaged(in.from) || len(in.e.packages) > 0
+		for _, t := range in.try {
+			if t.from != "" {
+				files = append(files, t.from)
+				managed = managed || packaged(t.from) || len(in.e.packages) > 0
+			}
 		}
 	}
 	files = uniqueStrings(files...)

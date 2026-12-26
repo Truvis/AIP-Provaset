@@ -21,8 +21,8 @@ var (
 	makerPlainRE = regexp.MustCompile(`^(?:1:)?([0-9]+(?:\.[0-9]+){1,4})(?:-[0-9](?:\.[0-9])?)?$`)
 )
 
-// java6RE is the version in the manifest of a jar of Java 5 and 6, with its update.
-var java6RE = regexp.MustCompile(`(?m)^Implementation-Version: (1\.[4-6]\.[0-9][_-][0-9]{1,3})\s*$`)
+// java6RE is the version in the manifest of a jar of Java up to 8, with its update.
+var java6RE = regexp.MustCompile(`(?m)^Implementation-Version: (1\.[4-8]\.[0-9][_-][0-9]{1,3})\s*$`)
 
 // manageBuildRE is the build in the file buildInfo.xml of ManageEngine.
 var manageBuildRE = regexp.MustCompile(`<BUILD number="([0-9]{4,6})"`)
@@ -38,7 +38,7 @@ func javaForm(v string) string {
 		return v
 	}
 	if m[3] == "" {
-		m[3] = "0"
+		return "" // Zulu 7 update 352 says "1.7.0" here: nobody knows which update it is
 	}
 	return m[1] + "." + m[2] + "." + strings.TrimLeft(m[3][:len(m[3])-1], "0") + m[3][len(m[3])-1:]
 }
@@ -114,13 +114,18 @@ var programTable = []programEntry{
 	},
 	{
 		// real: JAVA_VERSION in the file release of eclipse-temurin 17 and of the Java 11
-		// in PaperCut, and "1.7.0_352" in zulu7.56.0.11-ca-jdk7.0.352 of cdn.azul.com. Java 6 has
-		// no such file: there the manifest of jce.jar says it ("1.6.0-119" in
-		// zulu6.22.0.3-jdk6.0.119). Whether the jce.jar of Oracle names its update was not seen.
+		// in PaperCut. The one of azul/zulu-openjdk:7 (update 352) says only "1.7.0", and Java 6
+		// has no such file (zulu6.22.0.3-jdk6.0.119 of cdn.azul.com). There the manifest of
+		// jce.jar has the update: "1.7.0_352" and "1.6.0-119". Whether that of Oracle names it
+		// was not seen.
 		// doc: https://openjdk.org/jeps/223 for the forms "1.8.0_74" and "9.0.4"
 		name: "java", title: "Java",
 		runs: regexp.MustCompile(`^(?:/\S*/)?java(?:\s|$)`), file: true,
-		usual: []string{"/usr/java/*", "/usr/lib/jvm/*", "/opt/java/*", "/opt/jdk*", "/opt/jre*", "/usr/local/jdk*", "/usr/local/jre*", "/usr/local/java*"},
+		// Oracle, Azul, Adoptium and others give out packages. doc: the names of Oracle's stand in
+		// https://docs.oracle.com/en/java/javase/17/install/installation-jdk-linux-platforms.html,
+		// those of the others were not checked one by one.
+		shipped: regexp.MustCompile(`^(?:jdk|jre)(?:-?[0-9][0-9._]*)?(?:-headful|-headless)?$|^oracle-java|^zulu[0-9-]|^(?:temurin|adoptopenjdk|bellsoft-java|msopenjdk)-|^bellsoft-java|^semeru-|^sapmachine-`),
+		usual:   []string{"/usr/java/*", "/usr/lib/jvm/*", "/opt/java/*", "/opt/jdk*", "/opt/jre*", "/usr/local/jdk*", "/usr/local/jre*", "/usr/local/java*"},
 		files: []versionFile{
 			{file: "release", version: regexp.MustCompile(`(?m)^JAVA_VERSION="([0-9][0-9._]{0,20})"`), form: javaForm, found: "version-file"},
 			{file: "jre/lib/jce.jar", member: "META-INF/MANIFEST.MF", version: java6RE, form: javaForm, found: "manifest"},
@@ -227,7 +232,8 @@ var programTable = []programEntry{
 		name: "drupal", title: "Drupal", web: true,
 		mark: "", files: []versionFile{
 			{file: "core/lib/Drupal.php", version: regexp.MustCompile(`(?m)^\s*const VERSION = '([0-9]+\.[0-9]+\.[0-9]+(?:-(?:alpha|beta|rc)[0-9]+)?)';`), found: "version-file"},
-			{file: "includes/bootstrap.inc", version: regexp.MustCompile(`(?m)^define\('VERSION', '([0-9]+\.[0-9]+)'\);`), found: "version-file"},
+			// Drupal 8 and later have a core/includes/bootstrap.inc without this line.
+			{file: "includes/bootstrap.inc", of: regexp.MustCompile(`(?m)^define\('VERSION', '`), version: regexp.MustCompile(`(?m)^define\('VERSION', '([0-9]+\.[0-9]+)'\);`), found: "version-file"},
 		},
 	},
 	{
@@ -295,6 +301,121 @@ var programTable = []programEntry{
 	manageEngine("manageengine-pam360", "ManageEngine PAM360", `PAM ?360`, "PAM360"),
 	manageEngine("manageengine-password-manager-pro", "ManageEngine Password Manager Pro", `Pass ?[Ww]ord ?Manager ?Pro`, "PMP"),
 	manageEngine("manageengine-adselfservice-plus", "ManageEngine ADSelfService Plus", `ADSelfService ?Plus`, "ADSelfService Plus", "ADSelfServicePlus"),
+
+	// --- more web applications ---
+	{
+		// real: joomla:4.2.7
+		name: "joomla", title: "Joomla!", web: true,
+		files: []versionFile{{file: "administrator/manifests/files/joomla.xml", version: manifestVersionRE, found: "manifest"}},
+	},
+	// doc: https://docs.joomla.org/Manifest_files: the manifest of a component lies in
+	// administrator/components/com_<name>/<name>.xml. The packages of these five were not seen.
+	joomlaExtension("joomla-jce", "JCE editor for Joomla", "jce"),
+	joomlaExtension("joomla-sp-page-builder", "SP Page Builder for Joomla", "sppagebuilder"),
+	joomlaExtension("joomla-icagenda", "iCagenda for Joomla", "icagenda"),
+	joomlaExtension("joomla-page-builder-ck", "Page Builder CK for Joomla", "pagebuilderck"),
+	joomlaExtension("joomla-balbooa-forms", "Balbooa Forms for Joomla", "baforms"),
+	// real: the main files of social-warfare 3.5.2, duplicator 1.3.26 and wp-file-manager
+	// 8.0.7 on plugins.svn.wordpress.org. A plugin that is switched off counts: its files
+	// can still be called.
+	wordpressPlugin("wordpress-social-warfare", "Social Warfare for WordPress", "social-warfare/social-warfare.php"),
+	wordpressPlugin("wordpress-duplicator", "Duplicator for WordPress", "duplicator/duplicator.php"),
+	wordpressPlugin("wordpress-file-manager", "File Manager for WordPress", "wp-file-manager/file_folder_manager.php"),
+	{
+		// real: program/include/iniset.php of the releases 1.4.3 and 1.6.9
+		name: "roundcube", title: "Roundcube Webmail", web: true, usual: []string{"/opt/roundcube*", "/var/www/roundcube*"},
+		files: []versionFile{{file: "program/include/iniset.php", version: regexp.MustCompile(`(?m)^define\('RCMAIL_VERSION', '([0-9]+\.[0-9]+\.[0-9]+)'\);`), found: "version-file"}},
+	},
+	{
+		// real: inc/define.php of GLPI 9.5.7 and 10.0.2. Since 10.0.7 it is in src/autoload/constants.php
+		// or inc/define.php again: a release without the line is unknown.
+		name: "glpi", title: "GLPI", web: true, usual: []string{"/usr/share/glpi"},
+		files: []versionFile{
+			{file: "inc/define.php", version: glpiRE, found: "version-file"},
+			{file: "src/autoload/constants.php", version: glpiRE, found: "version-file"},
+		},
+	},
+	{
+		// real: version.php of ownCloud 10.13.0. Nextcloud 28 has the same file with another vendor.
+		name: "owncloud", title: "ownCloud", web: true,
+		files: []versionFile{{file: "version.php", of: regexp.MustCompile(`(?m)^\$vendor = 'owncloud';`), version: regexp.MustCompile(`(?m)^\$OC_VersionString = '([0-9]+\.[0-9]+\.[0-9]+)`), found: "version-file"}},
+	},
+	{
+		// doc: https://doc.owncloud.com/server/next/developer_manual/app/fundamentals/info.html for appinfo/info.xml.
+		// The app itself was not seen.
+		name: "owncloud-graphapi", title: "Graph API app of ownCloud", web: true,
+		files: []versionFile{
+			{file: "apps/graphapi/appinfo/info.xml", version: manifestVersionRE, found: "manifest"},
+			{file: "apps-external/graphapi/appinfo/info.xml", version: manifestVersionRE, found: "manifest"},
+		},
+	},
+	{
+		// real: appinfo/info.xml in the source of the app, https://github.com/CollaboraOnline/richdocumentscode
+		name: "collabora-code-server", title: "Collabora Online Built-in CODE Server for Nextcloud", web: true,
+		files: []versionFile{
+			{file: "apps/richdocumentscode/appinfo/info.xml", version: manifestVersionRE, found: "manifest"},
+			{file: "custom_apps/richdocumentscode/appinfo/info.xml", version: manifestVersionRE, found: "manifest"},
+		},
+	},
+	{
+		// real: the release 1.4.7 at https://github.com/daylightstudio/FUEL-CMS
+		name: "fuel-cms", title: "FUEL CMS", web: true,
+		files: []versionFile{{file: "fuel/modules/fuel/config/fuel_constants.php", version: regexp.MustCompile(`(?m)^define\('FUEL_VERSION', '([0-9]+(?:\.[0-9]+){1,2})'\);`), found: "version-file"}},
+	},
+	{
+		// real: lib/MT.pm of the source at https://github.com/movabletype/movabletype ('9.3.3', behind the
+		// name and the code of the product). A released copy was not seen.
+		name: "movable-type", title: "Movable Type", web: true, usual: []string{"/var/www/cgi-bin/mt", "/usr/local/www/cgi-bin/mt"},
+		files: []versionFile{{file: "lib/MT.pm", version: regexp.MustCompile(`(?s)\$RELEASE_VERSION_ID\s*\)\s*=\s*\(\s*'[^']*',\s*'[^']*',\s*'([0-9]+\.[0-9]+(?:\.[0-9]+)?)'`), found: "version-file"}},
+	},
+	{
+		// real: sugar_version.php of SuiteCRM, which keeps the file of the last free SugarCRM (6.5.25).
+		// SuiteCRM has suitecrm_version.php beside it and is another program.
+		name: "sugarcrm", title: "SugarCRM", web: true,
+		files: []versionFile{{file: "sugar_version.php", of: regexp.MustCompile(`(?m)^\$sugar_flavor\s*=\s*'(?:PRO|ENT|ULT|CORP)'`), version: regexp.MustCompile(`(?m)^\$sugar_version\s*=\s*'([0-9]+\.[0-9]+\.[0-9]+)`), found: "version-file"}},
+	},
+
+	// --- more packages of makers. real: the form of each version stands in the package list of
+	// the maker, read on 2026-12-26 ---
+	maker("solarwinds-web-help-desk", "SolarWinds Web Help Desk", `(?i:webhelpdesk)`, `^([0-9]{2,4}\.[0-9]+(?:\.[0-9]+)?)(?:[.-]|$)`),                                                                        // doc: thwack.solarwinds.com names webhelpdesk-12.7.10.172.x86_64.rpm. Not seen
+	maker("google-chrome", "Google Chrome", `google-chrome-(?:stable|beta|unstable)`, `^([0-9]+(?:\.[0-9]+){3})-[0-9]$`),                                                                                     // dl.google.com/linux/chrome/deb: 159.0.8154.112-1
+	maker("mongodb", "MongoDB Server", `mongodb-(?:org|enterprise)-server`, `^([0-9]+\.[0-9]+\.[0-9]+)(?:-[0-9]\.(?:el|amzn)[0-9]+(?:_[0-9]+)?)?$`),                                                          // repo.mongodb.org: 7.0.50
+	maker("wazuh", "Wazuh Server", `wazuh-manager`, `^([0-9]+\.[0-9]+\.[0-9]+)-[0-9]+`),                                                                                                                      // packages.wazuh.com: 4.14.12-1
+	maker("couchdb", "Apache CouchDB", `couchdb`, `^([0-9]+(?:\.[0-9]+){2,3})(?:~[a-z]+|-[0-9]\.el[0-9]+)?$`),                                                                                                // apache.jfrog.io: 3.5.4.2~bookworm
+	maker("onlyoffice-document-server", "ONLYOFFICE Document Server", `onlyoffice-documentserver(?:-ee|-de)?`, `^([0-9]+\.[0-9]+\.[0-9]+)-[0-9]+`),                                                           // download.onlyoffice.com: 9.4.0-129
+	maker("onlyoffice-workspace", "ONLYOFFICE Workspace", `onlyoffice-communityserver`, `^([0-9]+\.[0-9]+\.[0-9]+)[.-][0-9]+`),                                                                               // download.onlyoffice.com: 12.9.1.1989
+	maker("omi", "Microsoft Open Management Infrastructure", `omi`, `^([0-9]+\.[0-9]+\.[0-9]+)[.-]([0-9]+)$`),                                                                                                // packages.microsoft.com: 1.9.4.0, as rpm 1.9.4-0
+	maker("artifactory", "JFrog Artifactory", `jfrog-artifactory-(?:pro|oss|jcr|cpp-ce)`, `^([0-9]+\.[0-9]+\.[0-9]+)(?:-[0-9]+)?$`),                                                                          // releases.jfrog.io: 7.161.26
+	maker("zammad", "Zammad", `zammad`, `^([0-9]+\.[0-9]+\.[0-9]+)-[0-9]{10}\.[0-9a-f]{8}`),                                                                                                                  // dl.packager.io: 7.0.2-1781669454.9dc15acf.bookworm
+	maker("zabbix", "Zabbix Server and Frontend", `zabbix-(?:frontend-php|web|server-mysql|server-pgsql)`, `^(?:1:)?([0-9]+\.[0-9]+\.[0-9]+)-(?:[0-9]+\+(?:debian|ubuntu)|release[0-9]+\.(?:el|amzn|sles))`), // repo.zabbix.com: 1:5.4.12-1+ubuntu20.04. The rpm (release1.el9) was not seen
+	maker("splunk", "Splunk Enterprise", `splunk`, `^([0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?)(?:[-+][0-9a-f]+)?$`),                                                                                              // doc: https://docs.splunk.com/Documentation/Splunk/latest/Installation/InstallonLinux names splunk-<version>-<build>. Not seen
+	maker("apisix", "Apache APISIX", `apisix`, `^([0-9]+\.[0-9]+\.[0-9]+)(?:-[0-9]+)?(?:\.el[0-9]+|\.ubi[0-9.]+)?$`),                                                                                         // doc: https://apisix.apache.org/docs/apisix/installation-guide/. Not seen
+	maker("acronis-backup-cpanel", "Acronis Backup plugin for cPanel & WHM", `acronis-backup-cpanel`, `^([0-9]\.[0-9]+\.[0-9]+)[.-]([0-9]{2,4})`),                                                            // doc: https://www.acronis.com/en/support/documentation/WHMCPanel/uninstalling-plugin.html for the name. The form of 1.9.3 was not seen
+}
+
+// manifestVersionRE is the version in a manifest of Joomla, ownCloud or Nextcloud.
+var (
+	manifestVersionRE = regexp.MustCompile(`<version>([0-9]+(?:\.[0-9]+){1,4})</version>`)
+	glpiRE            = regexp.MustCompile(`(?m)^\s*define\(["']GLPI_VERSION["'], ["']([0-9]+\.[0-9]+\.[0-9]+)["']\);`)
+)
+
+func joomlaExtension(name, title, component string) programEntry {
+	return programEntry{name: name, title: title, web: true, files: []versionFile{{
+		file: "administrator/components/com_" + component + "/" + component + ".xml", version: manifestVersionRE, found: "manifest",
+	}}}
+}
+
+// wordpressPlugin is a plugin with its version in the head of its main file:
+// https://developer.wordpress.org/plugins/plugin-basics/header-requirements/
+func wordpressPlugin(name, title, main string) programEntry {
+	return programEntry{name: name, title: title, web: true, files: []versionFile{{
+		file: "wp-content/plugins/" + main, version: regexp.MustCompile(`(?mi)^[ \t/*#@]*Version:\s*([0-9]+(?:\.[0-9]+){1,4})\s*$`), found: "version-file",
+	}}}
+}
+
+// maker is a program that comes as a package of its maker and in no other way that is known here.
+func maker(name, title, pkg, version string) programEntry {
+	return programEntry{name: name, title: title, packages: []makerPackage{{name: regexp.MustCompile("^(?:" + pkg + ")$"), version: regexp.MustCompile(version)}}}
 }
 
 // manageEngine is a program of ManageEngine with its build in conf/product.conf.

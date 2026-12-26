@@ -45,9 +45,9 @@ class Program:
     id: str
     name: str
     scheme: str
-    records: list[tuple[str, re.Pattern[str]]]  # (CNA, product)
+    records: list[tuple[str, re.Pattern[str], re.Pattern[str]]]  # (CNA, product, vendor)
     clean: list[tuple[re.Pattern[str], str]]  # rewrites a version of a record into the form of the scheme
-    default_open: bool  # a version that the maker does not name is unknown, also in a branch that he names
+    ends_here: bool  # the maker writes the repaired version twice: "from 148.0.7778.216, below 148.0.7778.216" means every one before it
     typed: dict[str, Said]
     left_out: dict[str, str]
     sources: set[str]
@@ -74,7 +74,7 @@ def load(path: Path = TABLE) -> list[Program]:
     out: list[Program] = []
     for entry in document["programs"]:
         where, scheme = f"{Path(path).name}: {entry.get('id')}", entry.get("scheme", "")
-        if set(entry) - {"id", "name", "scheme", "records", "clean", "unnamed", "flaws", "left_out"} or scheme not in SCHEMES or not entry.get("name"):
+        if set(entry) - {"id", "name", "scheme", "records", "clean", "same", "flaws", "left_out"} or scheme not in SCHEMES or not entry.get("name"):
             raise PipelineError(f"{where}: a key that is not known, or no name or scheme")
         typed, sources = {}, set()
         for cve, line in (entry.get("flaws") or {}).items():
@@ -92,8 +92,8 @@ def load(path: Path = TABLE) -> list[Program]:
                 raise PipelineError(f"{at}: a version that the scheme {scheme} cannot read")
             typed[str(cve)] = said
         out.append(Program(
-            entry["id"], entry["name"], scheme, [(r["cna"].lower(), re.compile(r["product"], re.IGNORECASE)) for r in entry.get("records", [])],
-            [(re.compile(a), b) for a, b in entry.get("clean", [])], entry.get("unnamed") == "unknown", typed, {str(k): v for k, v in (entry.get("left_out") or {}).items()}, sources,
+            entry["id"], entry["name"], scheme, [(r["cna"].lower(), re.compile(r["product"], re.IGNORECASE), re.compile(r.get("vendor", ".*"), re.IGNORECASE)) for r in entry.get("records", [])],
+            [(re.compile(a), b) for a, b in entry.get("clean", [])], entry.get("same") == "repaired", typed, {str(k): v for k, v in (entry.get("left_out") or {}).items()}, sources,
         ))  # fmt: skip
     names = [p.id for p in out]
     if len(set(names)) != len(names):
@@ -116,14 +116,14 @@ class Reader:
 
     def take(self, record: Record) -> None:
         for program in self.programs:
-            if record.id in program.typed or not any(cna == record.cna for cna, _ in program.records):
+            if record.id in program.typed or not any(cna == record.cna for cna, _, _ in program.records):
                 continue
             if why := program.left_out.get(record.id):
                 self.notes[program.id].add(why, f"CVE-{record.id}")
                 continue
             for entry in record.affected:
-                name = " ".join(text(entry.get("product")).split())
-                if any(cna == record.cna and form.fullmatch(name) for cna, form in program.records):
+                name, vendor = (" ".join(text(entry.get(key)).split()) for key in ("product", "vendor"))
+                if any(cna == record.cna and form.fullmatch(name) and house.fullmatch(vendor) for cna, form, house in program.records):
                     said = self.said[program.id].setdefault(record.id, Said())
                     self.read[program.id] += 1
                     self._entry(program, said, entry)
@@ -153,6 +153,9 @@ class Reader:
             changes = item.get("changes")
             if changes and below and changes == [{"at": below, "status": "unaffected"}]:
                 changes = None  # it says again where the range ends
+            elif changes and last and len(changes) == 1 and isinstance(changes[0], dict) and changes[0].get("status") == "unaffected":
+                said.fixed.add(self._clean(program, text(changes[0].get("at"))))  # "up to 7.4.11", and 7.4.12 is good
+                changes = None
             if changes or status not in ("affected", "unaffected"):
                 if status != "unknown":
                     said.doubts.add(FORM)
@@ -196,6 +199,8 @@ class Reader:
             said.doubts.add(NOT_READ)
         elif not end or compare(program.scheme, first, end) == -1:
             said.ranges.add((first, end))
+        elif compare(program.scheme, first, end) == 0 and program.ends_here:
+            said.ranges.add((first_version(program.scheme), end))
         elif compare(program.scheme, first, end) == 0:
             said.versions.add(first)  # a range that ends where it begins names one version (ATTACKED_FIRST 2.3)
         else:
@@ -378,7 +383,7 @@ def statements(program: Program, said: Said) -> Statements:
                 good.add((version, min(ends, key=_order(scheme))))
         # A version that nobody names stays unknown behind the last affected one when a higher version is affected.
         unknown = [u for u in unknown if not any(_in(scheme, u, a, b) for a, b in good)]
-    silent = bool(said.doubts) or program.default_open or bool(said.versions and said.good is None and not said.ranges)
+    silent = bool(said.doubts) or bool(said.versions and said.good is None and not said.ranges)
     key = _order(scheme)
     assert affected
     return Statements(sorted(ranges, key=lambda r: (key(r[0]), key(r[1] or r[0]))), sorted(said.versions, key=key), sorted(good, key=lambda r: key(r[0])), sorted(set(unknown), key=key), silent)

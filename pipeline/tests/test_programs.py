@@ -136,7 +136,7 @@ def test_the_real_table() -> None:
 
 def test_the_scanner_and_the_table_have_the_same_names() -> None:
     text = (ROOT / "internal/collect/programtable.go").read_text(encoding="utf-8")
-    engine = set(re.findall(r'^\t\tname: "([a-z0-9-]+)"', text, re.M)) | set(re.findall(r'^\tmanageEngine\("([a-z0-9-]+)"', text, re.M))
+    engine = set(re.findall(r'^\t\tname: "([a-z0-9-]+)"', text, re.M)) | set(re.findall(r'^\t(?:manageEngine|joomlaExtension|wordpressPlugin|maker)\("([a-z0-9-]+)"', text, re.M))
     assert set(machine.names()) == engine
     assert engine - {p.id for p in reader.load()} <= {"tomcat"}  # its rows are the list of its maker
 

@@ -24,9 +24,15 @@ type installation struct {
 	e    *programEntry
 	dir  string
 	real string // where the directory lies
+	try  []choice
+}
+
+// choice is a file that can say the version of an installation. The first one that does
+// counts.
+type choice struct {
 	file *versionFile
-	path string // of the file with the version
-	from string // where that file lies
+	path string
+	from string // where it lies
 }
 
 func (e *programEntry) marks() string {
@@ -101,54 +107,7 @@ func (p *programs) read(found []*installation) {
 	if len(found) == 0 {
 		return
 	}
-	bad := map[*installation]string{}
-	var names []string // directories whose names have to be listed
-	for _, in := range found {
-		for i := range in.e.files {
-			f := &in.e.files[i]
-			switch {
-			case in.file != nil:
-			case f.ofDir:
-				if versionOf(f.version, f.form, path.Base(in.dir)) != "" {
-					in.file, in.path = f, in.dir
-				}
-			case f.inName:
-				names = append(names, path.Dir(in.dir+"/"+f.file))
-			default:
-				if ok, isDir, err := p.c.exists(p.ctx, in.dir+"/"+f.file); err != nil {
-					bad[in] = why(err)
-				} else if ok && !isDir {
-					in.file, in.path = f, in.dir+"/"+f.file
-				}
-			}
-		}
-	}
-	tree := map[string][]DirEntry{}
-	if len(names) > 0 {
-		if some, err := p.c.listDirs(p.ctx, uniqueStrings(names...)); err == nil {
-			tree = some
-		}
-	}
-	for _, in := range found {
-		for i := range in.e.files {
-			f := &in.e.files[i]
-			if !f.inName || in.file != nil {
-				continue
-			}
-			full := in.dir + "/" + f.file
-			var match []string
-			for _, e := range tree[path.Dir(full)] {
-				if ok, _ := path.Match(path.Base(full), e.Name); ok && !e.IsDir {
-					match = append(match, path.Dir(full)+"/"+e.Name)
-				}
-			}
-			if len(match) > 1 {
-				bad[in] = fmt.Sprintf("%d files name a version", len(match))
-			} else if len(match) == 1 {
-				in.file, in.path = f, match[0]
-			}
-		}
-	}
+	bad := p.choices(found)
 	p.resolve(found)
 	seen, others := map[string]bool{}, map[string]bool{}
 	for _, in := range found {
@@ -158,68 +117,156 @@ func (p *programs) read(found []*installation) {
 	}
 	var good []*installation
 	for _, in := range found {
-		if in.e.part && others[in.real] {
-			continue
-		}
 		key := in.e.name + "\x00" + in.real
-		if seen[key] {
+		if seen[key] || in.e.part && others[in.real] {
 			continue
 		}
 		seen[key] = true
 		good = append(good, in)
 	}
 	owners, ownWhy := p.owners(good)
+	parts := map[*installation]*model.Part{}
+	left := good
+	for n := 0; len(left) > 0; n++ {
+		texts := p.contents(left, n)
+		var again []*installation
+		for _, in := range left {
+			part, ours := in.answer(n, texts, bad[in])
+			if !ours {
+				continue // a sister product has the same file
+			}
+			if len(in.try) > n {
+				from := in.try[n].from
+				if part.Package = owners[from]; part.Package != "" && in.e.shipped != nil && in.e.shipped.MatchString(part.Package) {
+					part.Package = ""
+				}
+				if part.Version != "" && part.Package == "" && ownWhy != "" && packaged(from) {
+					part.Version, part.Why, part.Patches = "", "whether it belongs to a package of the distribution is not known: "+ownWhy, nil
+				}
+			}
+			if first := parts[in]; first == nil || part.Version != "" {
+				parts[in] = part // of several files without a version the first one is named
+			}
+			if part.Version == "" && len(in.try) > n+1 {
+				again = append(again, in)
+			}
+		}
+		left = again
+	}
+	for _, in := range good {
+		if part := parts[in]; part != nil && (part.Package == "" || !p.packageOf(in.e, part.Package)) {
+			p.out = append(p.out, *part)
+		} // else the package of the maker is in the list already
+	}
+}
+
+// choices finds out which files of the installations can say a version.
+func (p *programs) choices(found []*installation) (bad map[*installation]string) {
+	bad = map[*installation]string{}
+	var names []string // directories whose names have to be listed
+	for _, in := range found {
+		for i := range in.e.files {
+			f := &in.e.files[i]
+			switch {
+			case f.ofDir:
+				if versionOf(f.version, f.form, path.Base(in.dir)) != "" {
+					in.try = append(in.try, choice{file: f, path: in.dir})
+				}
+			case f.inName:
+				if len(in.try) == 0 { // a listing costs more than a look
+					names = append(names, path.Dir(in.dir+"/"+f.file))
+				}
+			default:
+				if ok, isDir, err := p.c.exists(p.ctx, in.dir+"/"+f.file); err != nil {
+					bad[in] = why(err)
+				} else if ok && !isDir {
+					in.try = append(in.try, choice{file: f, path: in.dir + "/" + f.file})
+				}
+			}
+		}
+	}
+	if len(names) == 0 {
+		return bad
+	}
+	tree, err := p.c.listDirs(p.ctx, uniqueStrings(names...))
+	if err != nil {
+		tree = map[string][]DirEntry{}
+	}
+	for _, in := range found {
+		if len(in.try) > 0 {
+			continue
+		}
+		for i := range in.e.files {
+			f := &in.e.files[i]
+			full := in.dir + "/" + f.file
+			var match []string
+			for _, e := range tree[path.Dir(full)] {
+				if ok, _ := path.Match(path.Base(full), e.Name); f.inName && ok && !e.IsDir {
+					match = append(match, path.Dir(full)+"/"+e.Name)
+				}
+			}
+			if len(match) > 1 {
+				bad[in] = fmt.Sprintf("%d files name a version", len(match))
+			} else if len(match) == 1 {
+				in.try = append(in.try, choice{file: f, path: match[0]})
+			}
+		}
+	}
+	return bad
+}
+
+// contents reads the files that are the choice number n of the installations.
+func (p *programs) contents(list []*installation, n int) map[string]answer[[]byte] {
+	size := map[string]int64{}
 	files := []string{}
-	for _, in := range good {
-		if in.file != nil && !in.file.inName && !in.file.ofDir && in.inside() {
-			files = append(files, in.from)
+	for _, in := range list {
+		if len(in.try) <= n || in.try[n].file.inName || in.try[n].file.ofDir || !in.inside(in.try[n]) {
+			continue
+		}
+		t := in.try[n]
+		files = append(files, t.from)
+		size[t.from] = maxVersionBytes
+		if t.file.last {
+			size[t.from] = maxLogBytes + 1
 		}
 	}
-	texts := p.c.beginnings(p.ctx, uniqueStrings(files...), func(f string) int64 {
-		if slices.ContainsFunc(good, func(in *installation) bool { return in.from == f && in.file.last }) {
-			return maxLogBytes + 1
-		}
-		return maxVersionBytes
-	})
-	for _, in := range good {
-		part := model.Part{Kind: model.PartProgram, Name: in.e.name, Place: hideHome(in.dir), Found: "version-file"}
-		if in.file != nil {
-			part.Found = in.file.found
-		}
-		switch {
-		case in.file == nil && bad[in] != "":
-			part.Why = bad[in]
-		case in.file == nil:
+	return p.c.beginnings(p.ctx, uniqueStrings(files...), func(f string) int64 { return size[f] })
+}
+
+// answer makes the part that the choice number n of an installation tells about. ours is
+// false when the file belongs to another program.
+func (in *installation) answer(n int, texts map[string]answer[[]byte], bad string) (part *model.Part, ours bool) {
+	part = &model.Part{Kind: model.PartProgram, Name: in.e.name, Place: hideHome(in.dir), Found: "version-file"}
+	if len(in.try) <= n {
+		if part.Why = bad; bad == "" {
 			part.Why = "no file in its directory says a version"
-		case !in.inside():
-			part.Why = path.Base(in.path) + " is a link that leads out of the directory of the program, and was not read"
-		case ownWhy != "" && packaged(in.from):
-			part.Why = "whether it belongs to a package of the distribution is not known: " + ownWhy
-		case in.file.inName, in.file.ofDir:
-			part.Version = versionOf(in.file.version, in.file.form, path.Base(in.path))
-		default:
-			text, err := texts[in.from].value, texts[in.from].err
-			if err != nil {
-				part.Why = path.Base(in.path) + ": " + cause(err)
-				break
-			}
-			if in.file.of != nil && !in.file.of.Match(text) {
-				continue // a sister product
-			}
-			part.Version, part.Why = in.file.read(text)
-			if part.Version != "" && in.e.patches != nil {
-				part.Patches = in.e.patches(string(text))
-			}
 		}
-		if part.Version == "" && part.Why == "" && part.Package == "" {
-			part.Why = path.Base(in.path) + " holds no version in the form that the engine knows"
-		}
-		part.Package = owners[in.from]
-		if part.Package != "" && p.packageOf(in.e, part.Package) {
-			continue // the package of the maker is in the list
-		}
-		p.out = append(p.out, part)
+		return part, true
 	}
+	t := in.try[n]
+	part.Found = t.file.found
+	switch {
+	case !in.inside(t):
+		part.Why = path.Base(t.path) + " is a link that leads out of the directory of the program, and was not read"
+	case t.file.inName, t.file.ofDir:
+		part.Version = versionOf(t.file.version, t.file.form, path.Base(t.path))
+	default:
+		got := texts[t.from]
+		if got.err != nil {
+			part.Why = path.Base(t.path) + ": " + cause(got.err)
+			break
+		}
+		if t.file.of != nil && !t.file.of.Match(got.value) {
+			return nil, false
+		}
+		if part.Version, part.Why = t.file.read(got.value); part.Version != "" && in.e.patches != nil {
+			part.Patches = in.e.patches(string(got.value))
+		}
+	}
+	if part.Version == "" && part.Why == "" {
+		part.Why = path.Base(t.path) + " holds no version in the form that the engine knows"
+	}
+	return part, true
 }
 
 // read finds the version in the content of a file, or says why there is none.
@@ -328,18 +375,18 @@ func (p *programs) packageOf(e *programEntry, name string) bool {
 	})
 }
 
-// inside reports whether the file with the version lies in the directory of the program.
-func (in *installation) inside() bool {
-	return in.real != "" && (strings.HasPrefix(in.from, in.real+"/") || in.file.ofDir) && !model.DeniedPath(in.from)
+// inside reports whether a file lies in the directory of the program.
+func (in *installation) inside(t choice) bool {
+	return in.real != "" && (strings.HasPrefix(t.from, in.real+"/") || t.file.ofDir) && !model.DeniedPath(t.from)
 }
 
-// resolve follows the links of the directories and of the files with the version.
+// resolve follows the links of the directories and of the files with a version.
 func (p *programs) resolve(found []*installation) {
 	var paths []string
 	for _, in := range found {
 		paths = append(paths, in.dir)
-		if in.path != "" {
-			paths = append(paths, in.path)
+		for _, t := range in.try {
+			paths = append(paths, t.path)
 		}
 	}
 	paths = uniqueStrings(paths...)
@@ -357,9 +404,9 @@ func (p *programs) resolve(found []*installation) {
 		}
 	}
 	for _, in := range found {
-		in.real, in.from = real[in.dir], real[in.path]
-		if in.path == "" {
-			in.from = ""
+		in.real = real[in.dir]
+		for i := range in.try {
+			in.try[i].from = real[in.try[i].path]
 		}
 	}
 }

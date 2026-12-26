@@ -186,12 +186,17 @@ func TestProgramsSideBySide(t *testing.T) {
 		"etc/systemd/system/ci.service":                           "[Service]\nEnvironment=PASSWORD=MARKER\nExecStart=/data/tc-old/bin/teamcity-server.sh run\n",
 		"home/papercut/server/version.txt":                        papercutText,
 		"opt/java/openjdk/release":                                "IMPLEMENTOR=\"Eclipse Adoptium\"\nJAVA_VERSION=\"17.0.18\"\n",
+		"opt/jdk7/release":                                        "JAVA_VERSION=\"1.7.0\"\nOS_NAME=\"Linux\"\n",
+		"opt/jdk7/jre/lib/jce.jar":                                archive(t, false, "META-INF/", "", "META-INF/MANIFEST.MF", "Manifest-Version: 1.0\r\nImplementation-Version: 1.7.0_352\r\n\r\n"),
+		"opt/jdk6/jre/lib/jce.jar":                                archive(t, false, "META-INF/", "", "META-INF/MANIFEST.MF", "Manifest-Version: 1.0\r\nImplementation-Version: 1.6.0-119\r\n\r\n"),
+		"opt/jdk-ga/release":                                      "JAVA_VERSION=\"1.7.0\"\n",
 		"usr/java/jdk1.7.0_21/release":                            "JAVA_VERSION=\"1.7.0_21\"\nOS_NAME=\"Linux\"\n",
 	})
 	tr := newRooted(t, files, ps(fmt.Sprintf(confluenceRun, "/srv/wiki")))
 	parts, unknown := programsOf(t, tr)
 	sameLines(t, "parts", parts, "confluence-data-center 8.5.3 /opt/atlassian/confluence", "confluence-data-center 7.19.16 /srv/wiki", "tomcat 9.0.80 /opt/tomcat",
-		"teamcity 2023.11.3 /opt/TeamCity", "teamcity 2019.2.4 /data/tc-old", "papercut 22.0.5 /home/papercut", "java 17.0.18 /opt/java/openjdk", "java 7.0.21 /usr/java/jdk1.7.0_21")
+		"teamcity 2023.11.3 /opt/TeamCity", "teamcity 2019.2.4 /data/tc-old", "papercut 22.0.5 /home/papercut", "java 17.0.18 /opt/java/openjdk", "java 7.0.21 /usr/java/jdk1.7.0_21",
+		"java 7.0.352 /opt/jdk7", "java 6.0.119 /opt/jdk6", "java  /opt/jdk-ga why: release holds no version in the form that the engine knows")
 	sameLines(t, "unknown", unknown)
 	if tr.count > 40 {
 		t.Errorf("%d commands:\n%s", tr.count, strings.Join(tr.lines, "\n"))
@@ -341,6 +346,7 @@ func TestWebApplications(t *testing.T) {
 		"var/www/html/":                                "",
 		"var/www/html/intranet/includes/bootstrap.inc": d7,
 		"home/jane/shop/web/core/lib/Drupal.php":       d10,
+		"var/www/html/core/includes/bootstrap.inc":     "<?php\n// that of Drupal 10\n",
 		"usr/share/drupal7/includes/bootstrap.inc":     strings.Replace(d7, "7.98", "7.32", 1),
 	})
 	canned := ps("/usr/sbin/apache2 -k start")
@@ -425,7 +431,7 @@ func TestProgramTable(t *testing.T) {
 			}
 		}
 	}
-	for in, want := range map[string]string{"1.8.0_202": "8.0.202", "1.7.0_05": "7.0.5", "1.7.0": "7.0.0", "11.0.15": "11.0.15", "21": "21", "1.8.0_10": "8.0.10"} {
+	for in, want := range map[string]string{"1.8.0_202": "8.0.202", "1.7.0_05": "7.0.5", "1.7.0": "", "11.0.15": "11.0.15", "21": "21", "1.8.0_10": "8.0.10"} {
 		if got := javaForm(in); got != want {
 			t.Errorf("%s: %s, want %s", in, got, want)
 		}

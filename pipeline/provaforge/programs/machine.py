@@ -57,6 +57,11 @@ def _text(path: str, form: str, **beside: str) -> Callable[[str], Files]:
     return lambda v: {path: form.replace("%", v).encode(), **{name: text.encode() for name, text in beside.items()}}
 
 
+def _site(path: str, form: str) -> Callable[[str], Files]:
+    """A file below the directory that the web server of the machine serves."""
+    return lambda v: {"etc/nginx/nginx.conf": b"http { }\n", "etc/nginx/conf.d/site.conf": b"server {\n  root /var/www/site;\n}\n", f"var/www/site/{path}": form.replace("%", v).encode()}
+
+
 def _manage(directory: str, product: str) -> Callable[[str], Files]:
     return _text(f"opt/ManageEngine/{directory}/conf/product.conf", f"product.name=ManageEngine {product}\nproduct.build_number=%\n")
 
@@ -79,6 +84,19 @@ FILES: dict[str, Callable[[str], Files]] = {
     "cyberpanel": _cyberpanel,
     "pi-hole-web": _text("etc/pihole/localversions", "v4.3.2 v% v4.3.1"),
     "litespeed-cpanel-plugin": _text("usr/local/cpanel/base/frontend/jupiter/ls_web_cache_manager/VERSION", "%"),
+    "joomla": _site("administrator/manifests/files/joomla.xml", "<extension type=\"file\">\n\t<version>%</version>\n"),
+    **{name: _site(f"administrator/components/com_{c}/{c}.xml", "<extension>\n\t<version>%</version>\n") for name, c in (
+        ("joomla-jce", "jce"), ("joomla-sp-page-builder", "sppagebuilder"), ("joomla-icagenda", "icagenda"), ("joomla-page-builder-ck", "pagebuilderck"), ("joomla-balbooa-forms", "baforms"))},
+    **{name: _site(f"wp-content/plugins/{f}", "<?php\n/*\n * Plugin Name: x\n * Version: %\n */\n") for name, f in (
+        ("wordpress-social-warfare", "social-warfare/social-warfare.php"), ("wordpress-duplicator", "duplicator/duplicator.php"), ("wordpress-file-manager", "wp-file-manager/file_folder_manager.php"))},
+    "roundcube": _site("program/include/iniset.php", "<?php\ndefine('RCMAIL_VERSION', '%');\n"),
+    "glpi": _site("inc/define.php", "<?php\ndefine('GLPI_VERSION', '%');\n"),
+    "owncloud": _site("version.php", "<?php\n$OC_VersionString = '%';\n$vendor = 'owncloud';\n"),
+    "owncloud-graphapi": _site("apps/graphapi/appinfo/info.xml", "<info>\n<version>%</version>\n"),
+    "collabora-code-server": _site("custom_apps/richdocumentscode/appinfo/info.xml", "<info>\n<version>%</version>\n"),
+    "fuel-cms": _site("fuel/modules/fuel/config/fuel_constants.php", "<?php\ndefine('FUEL_VERSION', '%');\n"),
+    "movable-type": _site("lib/MT.pm", "    (   $PRODUCT_NAME, $PRODUCT_CODE,   $PRODUCT_VERSION,\n        $RELEASE_VERSION_ID\n    )\n        = (\n        'Movable Type',   'MT',\n        '%',              '%',\n"),
+    "sugarcrm": _site("sugar_version.php", "<?php\n$sugar_version      = '%';\n$sugar_flavor       = 'ENT';\n"),
     "manageengine-servicedesk-plus": _text("opt/ManageEngine/ServiceDesk/conf/buildInfo.xml", '<SERVICEDESK_DATA>\n\t<BUILD number="%"/>\n</SERVICEDESK_DATA>\n'),
     "manageengine-pam360": _manage("PAM360", "PAM360"),
     "manageengine-password-manager-pro": _manage("PMP", "PasswordManager Pro"),
@@ -100,6 +118,20 @@ PACKAGES: dict[str, Callable[[str], Packages]] = {
     "kibana": lambda v: {"kibana": v},
     "webmin": lambda v: {"webmin": v},
     "aspera-faspex": lambda v: {"ibm-aspera-faspex": f"{v}-1"},
+    "solarwinds-web-help-desk": lambda v: {"webhelpdesk": f"{v}.172-1"},
+    "google-chrome": lambda v: {"google-chrome-stable": f"{v}-1"},
+    "mongodb": lambda v: {"mongodb-org-server": v},
+    "wazuh": lambda v: {"wazuh-manager": f"{v}-1"},
+    "couchdb": lambda v: {"couchdb": f"{v}~bookworm"},
+    "onlyoffice-document-server": lambda v: {"onlyoffice-documentserver": f"{v}-129"},
+    "onlyoffice-workspace": lambda v: {"onlyoffice-communityserver": f"{v}.1989"},
+    "omi": lambda v: {"omi": v},
+    "artifactory": lambda v: {"jfrog-artifactory-pro": v},
+    "zammad": lambda v: {"zammad": f"{v}-1781669454.9dc15acf.bookworm"},
+    "zabbix": lambda v: {"zabbix-frontend-php": f"1:{v}-1+debian12"},
+    "splunk": lambda v: {"splunk": v},
+    "apisix": lambda v: {"apisix": f"{v}-0"},
+    "acronis-backup-cpanel": lambda v: {"acronis-backup-cpanel": "{0}-{2}".format(*v.rpartition("."))},
 }
 
 
@@ -108,9 +140,38 @@ def names() -> tuple[str, ...]:
     return tuple(sorted(FILES.keys() | PACKAGES.keys()))
 
 
-def places(version: str, scheme: str) -> str:
-    """A version with as many numbers as the program writes: "8.0" is 8.0.0 for Confluence."""
-    return version + ".0" if scheme in ("early2", "drupal", "zimbra") and re.fullmatch(r"[0-9]+\.[0-9]+", version) and not (scheme == "drupal" and int(version.split(".")[0]) < 8) else version
+# How each program writes its version. Others have three numbers.
+_THREE = r"[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}"
+FORMS = {
+    "teamcity": r"(?:20[0-9]{2}|[1-9][0-9]?)\.[0-9]{1,2}(?:\.[1-9][0-9]?)?", "java": r"[5-8]\.0\.[1-9][0-9]{0,2}|(?:9|[1-9][0-9])\.0\.[0-9]{1,2}", "ofbiz": r"[0-9]{2}\.[0-9]{2}\.[0-9]{2}",
+    "drupal": r"[4-7]\.[0-9]{1,2}|(?:[89]|1[0-9])\.[0-9]{1,2}\.[0-9]{1,2}", "nagiosxi": rf"{_THREE}|20[0-9]{{2}}R[1-9](?:\.[0-9]{{1,2}}){{0,2}}", "cpanel": r"11\.[0-9]{2,3}\.[0-9]\.[0-9]{1,3}",
+    "centos-web-panel": r"[0-9]\.[0-9]\.[0-9]\.[0-9]{1,4}", "litespeed-cpanel-plugin": r"[0-9](?:\.[0-9]{1,2}){2,3}", "zimbra": r"[0-9]{1,2}\.[0-9]\.[0-9]{1,2}(?:-P[1-9][0-9]?)?",
+    "jenkins": r"[12]\.[0-9]{1,4}(?:\.[1-9])?", "plex-media-server": r"[0-9]+(?:\.[0-9]+){3}", "webmin": r"[0-9]\.[0-9]{3}", "simplehelp": r"[4-9]\.[0-9]\.[0-9]{1,2}|6\.0-RC[0-9]",
+    "google-chrome": r"[0-9]+(?:\.[0-9]+){3}", "omi": r"[0-9](?:\.[0-9]{1,2}){3}", "acronis-backup-cpanel": r"[0-9]\.[0-9]\.[0-9]\.[0-9]{2,4}", "joomla-jce": r"[0-9](?:\.[0-9]{1,2}){2,3}",
+    "wordpress-file-manager": r"[0-9]\.[0-9]{1,2}(?:\.[0-9]{1,2})?", "collabora-code-server": r"[0-9]{2}\.[0-9]{1,2}\.[0-9]{3}", "solarwinds-web-help-desk": r"[0-9]{2}\.[0-9]\.[0-9]{1,2}|20[0-9]{2}\.[0-9]",
+    "tomcat": rf"{_THREE}|[0-9]+\.0\.0[.-]M[0-9]{{1,2}}", **{name: r"[0-9]{4,5}" for name in FILES if name.startswith("manageengine-")},
+}  # fmt: skip
+
+
+def fits(name: str, version: str) -> bool:
+    """Whether the program could write a version like this."""
+    return re.fullmatch(FORMS.get(name, _THREE), version) is not None
+
+
+def before(version: str) -> list[str]:
+    """Versions in front of one that has a repair: 2023.05.3 for 2023.05.4, 8.7.9 for 8.8.0, 5.5.7 for 5.5.8. The bound
+    itself is tried with three numbers too, because some sources write 1.2 for 1.2.0."""
+    out = [version]
+    for text in dict.fromkeys((version, version + ".0" if re.fullmatch(r"[0-9]+\.[0-9]+", version) else version)):
+        parts = re.split(r"([0-9]+)", text)
+        for n in range(len(parts) - 2, 0, -2):
+            number = int(parts[n])
+            if number > 0:
+                below = [*parts[:n], str(number - 1).zfill(len(parts[n])), *(p if m % 2 else "9" for m, p in enumerate(parts[n + 1 :], 1))]
+                out.append("".join(below))
+                break
+        out.append(text)
+    return list(dict.fromkeys(out))
 
 
 def write(root: Path, programs: dict[str, str]) -> None:

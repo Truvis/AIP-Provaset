@@ -253,9 +253,9 @@ def _windows(scanner: Path, content: Path, found: dict[str, list[Statement]], re
 
 
 def _versions(line: dict[str, Any], scheme: str) -> dict[str, set[str]]:
-    """version -> the flaws that the line calls affected there: every version that it names, and the one below each."""
-    named = vectors.bounds(line)
-    tried = {programs_of.places(v, scheme) for bound in named for v in (bound, *vectors.beside(bound))}
+    """version -> the flaws that the line calls affected there: every version that it names and the one below each, as far
+    as the program writes versions like these."""
+    tried = {v for bound in vectors.bounds(line) for v in programs_of.before(bound) if programs_of.fits(line["package"], v)}
     out = {}
     for version in tried:
         flaws = {cve for cve, answer in devices.judge(line, scheme, version).items() if answer == devices.AFFECTED}
