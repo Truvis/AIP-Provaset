@@ -189,7 +189,7 @@ func (j *judged) system(facts *model.Facts) {
 			}
 		}
 		evidence = append(evidence, model.FactValue{Path: "device.read", Value: d.Read}, model.FactValue{Path: "device.approved", Value: d.Approved})
-		if approved = d.Approved || d.Read == model.ReadDocument; !approved {
+		if approved = d.Trusted(); !approved {
 			confidence = model.ConfidenceRemoteBuild
 		} else if d.Read == model.ReadSNMP || d.Read == model.ReadAPI {
 			confidence = model.ConfidenceVendorAPI
@@ -344,7 +344,7 @@ func (j *judged) retired(facts *model.Facts) {
 	if d := facts.Device; d != nil {
 		if r, over := j.s.data.Retired(model.RetiredModel, d.Model, j.s.started); over {
 			f := rows.RetiredFinding(r, []model.FactValue{{Path: "device.model", Value: d.Model}, {Path: "device.read", Value: d.Read}})
-			if !d.Approved && d.Read != model.ReadDocument {
+			if !d.Trusted() {
 				f.Verdict, f.Confidence = model.VerdictPotential, model.ConfidenceRemoteBuild
 			}
 			j.add(f)

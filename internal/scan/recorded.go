@@ -118,7 +118,7 @@ func (s *scanner) support(tr *model.TargetReport, facts *model.Facts) {
 	if f := s.data.PlatformFinding(&about, s.started); f != nil {
 		f.Title = strings.Replace(f.Title, about.OS.ID+" "+about.OS.VersionID, facts.OS.PrettyName, 1)
 		f.Evidence = []model.FactValue{{Path: "os.id", Value: facts.OS.ID}, {Path: "os.version_id", Value: facts.OS.VersionID}}
-		if d := facts.Device; d != nil && !d.Approved && d.Read != model.ReadDocument {
+		if d := facts.Device; d != nil && !d.Trusted() {
 			f.Verdict, f.Confidence = model.VerdictPotential, model.ConfidenceRemoteBuild
 		}
 		tr.Counts.Add(f.Verdict)

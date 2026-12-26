@@ -395,7 +395,8 @@ def _sources(content: Path, listed: list[dict[str, Any]], bundles: Path | None =
     for entry in listed:
         where = bundles or content
         feeds = [entry["feed"], *bundle_files.COMPLETED_FROM.get(entry["feed"], ())]
-        written = bundle_files.format_of(where, entry)
+        # The files were checked against their entries before.
+        written = bundle_files.format_of(where, entry) if (where / entry["path"]).is_file() else ""
         second = bundle_files.PUBLISHED_FROM.get(entry["feed"])
         if second and written == bundle_files.ROWS_FORMAT:
             feeds.append(second)

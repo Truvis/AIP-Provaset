@@ -80,6 +80,13 @@ func deviceHasNot() []string {
 	return []string{FactPkg, FactUnit, FactSSHD, FactSysctl, FactProc, FactKernel, FactKmod, FactParts}
 }
 
+// Trusted reports whether a version can clear a flaw: a person approved who answers, or
+// the facts come from a recorded file. What a device calls out to everybody is never
+// enough, because anybody can call that out.
+func (d *DeviceFact) Trusted() bool {
+	return d.Read == ReadDocument || d.Approved && d.Read != ReadAnnounce
+}
+
 // IsDevice reports whether the facts describe a device.
 func (f *Facts) IsDevice() bool { return f != nil && f.Device != nil }
 

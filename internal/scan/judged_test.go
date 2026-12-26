@@ -86,6 +86,7 @@ func TestADevice(t *testing.T) {
 		{"there is no patch", func(d *model.DeviceFact) { d.Hotfixes = []string{} }, "12.5.0.1", "1 exposed, 2 exposed, 3 version_unknown, 4 version_unknown", 0, model.ConfidenceVendorAPI, "", 0},
 		{"repaired", nil, "12.5.0.9", "3 version_unknown, 4 version_unknown", 2, model.ConfidenceVendorAPI, "", 0},
 		{"repaired, says somebody whom nobody has approved", func(d *model.DeviceFact) { d.Approved = false }, "12.5.0.9", "3 version_unknown, 4 version_unknown", 0, model.ConfidenceRemoteBuild, `They are not called "not affected"`, 0},
+		{"called out to everybody", func(d *model.DeviceFact) { d.Read = model.ReadAnnounce }, "12.5.0.9", "3 version_unknown, 4 version_unknown", 0, model.ConfidenceRemoteBuild, `They are not called "not affected"`, 0},
 		{"no version", nil, "", "", 0, "", "the version of Ivanti ivanti-epmm 12.5.0.1 is not known (the device did not answer", 0},
 		{"a version that cannot be read", nil, "12.5", "1 version_unknown, 2 version_unknown, 3 version_unknown, 4 version_unknown", 0, model.ConfidenceVendorAPI, "", 0},
 		{"another system", func(d *model.DeviceFact) { d.System = "fortios" }, "7.4.1", "", 0, "", "there is no row data for Ivanti fortios", 0},
