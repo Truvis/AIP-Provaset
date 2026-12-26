@@ -848,7 +848,7 @@ STRIDE_SECTIONS = ["Pipeline inputs", "Model provider", "Signing key", "Content 
 SECURITY_PHRASES = ["The Update Framework", "offline", "threshold", "rotation", "transparency log",
                     "two-person", "before parsing", "Roles"]
 LIMITS_PHRASES = ["Linux only", "Debian", "No licence is stated", "CC BY-SA 4.0", "Ubuntu", "Alpine",
-                  "Microsoft", "Not used yet", "reviewed by a person", "named approver", "lab validation",
+                  "until Microsoft has answered", "reviewed by a person", "named approver", "lab validation",
                   "not parity"]
 RUNBOOK_PHRASES = ["Key generation", "First release", "Rotating", "Revoking", "verification fails"]
 README_PHRASES = ["What this is", "What this is not", "Quick start", "make build", "make test", "make e2e",

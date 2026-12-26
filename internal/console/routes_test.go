@@ -372,7 +372,7 @@ func TestEveryRoute(t *testing.T) {
 	eventually(t, "a scan of a selection", idle)
 	edge := "/machines/" + mounts["alpine319"]
 	c.page("/access", "1 was read less well than before", "Settings of the ssh server CVE-2024-6387")
-	c.page(edge+"/access", "Lost since the last good scan", "could be read on 25 Dec and cannot be read since 25 Dec").
+	c.page(edge+"/access", "Lost since the last good scan", fmt.Sprintf("could be read on %[1]s and cannot be read since %[1]s", time.Now().UTC().Format("2 Jan"))).
 		submit("/access/acknowledge", nil, 303, edge+"/access").follow("What cannot be read stays unknown, and unknown is never shown as good")
 	c.page(edge).submit(edge+"/check", nil, 303, edge)
 	eventually(t, "one more scan", idle)
