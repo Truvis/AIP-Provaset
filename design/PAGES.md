@@ -40,17 +40,17 @@ A page that names a route in *italics* needs one that the route table does not h
 
 | Sample | Address | Template of today | |
 | --- | --- | --- | --- |
-| `start-*.html` | `/?view=` | `overview.html` | **New**: one template that draws the blocks of `core.StartPage`. One block is one partial |
-| `start-none.html` | `/` | `overview-none.html` | Stays |
-| `start-stale.html` | `/` | `overview.html`, block `above` | Stays: `.band-top` on every page while the content is old |
-| `findings*.html` | `/findings` | `findings.html` | **New**: two levels of groups, facets, drawer |
-| `finding-*.html` | `/findings/{id}` | `finding.html` | **New** layout. The form with owner, date and ticket stands behind "Change" in the work panel. The note is the first comment |
+| `start-*.html` | `/?view=` | `start.html` | **New**: one template that draws the blocks of `core.StartPage`. One block is one partial. Five views, and what is not counted yet is left out (section 10) |
+| `start-none.html` | `/` | `start-none.html` | Stays |
+| `start-stale.html` | `/` | `start.html`, block `above` | Stays: `.band-top` on every page while the content is old |
+| `findings*.html` | `/findings` | `findings.html` | **New**: two levels of groups, facets, drawer. The list has the open findings alone until somebody asks for others. A box in front of a row is there on a phone too |
+| `finding-*.html` | `/findings/{id}` | `finding.html` | **New** layout. The form with owner, date and ticket stands behind "Change" in the work panel. The note is the first comment. A narrow window has "Accept or false alarm" in the work panel, because the bar has no room for it |
 | `finding-checking.html` | `/findings/{id}` | `finding.html` | Stays: the bar above the verdict |
-| `cve-*.html` | *`/cve/{id}`* | none | **New** |
-| `fixes.html`, `fixes-platform.html` | `/fixes` | `fixes.html` | Grows: attacks, restart, task of each update, "Make tasks", the basket |
+| `cve-*.html` | `/cve/{id}`, `/cve?q=` | `cve.html` | **New**. Who has it, and for whom nobody knows. Why a machine that was read has no finding is not known yet, so the page says "without a finding" and never "do not have it". `cveAnswers` in `pages_cve.go` is the place for the service that knows it |
+| `fixes.html`, `fixes-platform.html` | `/fixes` | `fixes.html` | Grows: attacks, restart, task of each update, "Make tasks" |
 | `fix-*.html` | `/fixes/{key}` | `fix.html` | Grows: task, who needs it, own reports, calendar file |
-| `change.html`, `change-error.html` | `/findings/selection` | `findings-confirm.html`, `findings-confirm-all.html` | **Join**: one template. The number and what is in it stand beside the actions. "Add a note" is a comment |
-| `view-save.html` | `/findings/save-filter` | `filter-save.html` | Grows: pin, "tell me when it grows". The view keeps group and columns too |
+| `change.html`, `change-error.html` | `/findings/selection` | `findings-change.html` | **Join**: one template. The number and what is in it stand beside the actions. It adds a note, because no service writes one comment on many findings |
+| `view-save.html` | `/findings/save-filter` | `filter-save.html` | Grows: pin. The view keeps group and columns too |
 | `exceptions*.html` | `/exceptions` | `exceptions.html` | Stays |
 | `exception.html`, `exception-false-alarm.html` | `/exceptions/{id}` | `exception.html` | Grows: comments |
 | `exception-new*.html` | `/exceptions/new` | `exception-new.html` | Stays |
@@ -183,7 +183,7 @@ What the files do in another way than `src/paper.py`:
 | `console-log.html` | *`/settings/log`* | none | **New** (`audiences.md` 3.4, the kind "Console") |
 | `account.html`, `account-changed.html`, `account-error.html`, `account-code-off.html`, `account-first.html` | `/account` | `account.html` | Grows: teams. The look has its own page |
 | `account-code*.html`, `account-recovery.html` | `/account/totp` | `account-code.html`, `account-recovery.html` | Stays |
-| `search*.html` | `/search` | `search.html` | Grows: owners, tags, tasks, tickets, own reports, pages of the settings. A flaw without a finding says who has it and who nobody knows about |
+| `search*.html` | `/search` | `search.html` | Grows: owners, tags, tasks, own reports, pages of the settings. The answer about a flaw leads to its page |
 | `setup*.html`, `login*.html` | `/setup`, `/login` | `setup.html`, `login.html`, `login-code.html` | Stays. The recovery code has an address of its own, `/login/code?with=recovery`. A wrong password says how long to wait |
 | `reauth*.html` | `/reauth` | `reauth.html` | Stays |
 | `error-*.html` | any | `error.html` | Stays |
@@ -219,6 +219,14 @@ What the drawings promise and the services do not give yet:
 21. The quality of the detections: on how many machines each one failed. The number of the last scan is there for all of them together. Packages that no source has data for, and the support bundle for an author.
 22. The runs of a detection: the time for each machine, and what the last scan changed in its answers.
 23. The day on which a key that signs content was added.
+24. On the start: what a flaw gives an attacker and where to look for traces, the number of machines and of findings by month, the next planned scans, and which exposed findings of a team have no task.
+25. In a group of findings: the earliest due date. A group says how many are late.
+26. Filters of the fixes for "has a task" and "needs a restart". Both stand in the list. The selection of updates goes into the report basket from their findings.
+27. A calendar file for an update without a task. With a task the page of the task has it.
+28. "Evidence as a file" for a finding. "Show as data" is the answer of the API.
+29. On the page of a flaw: repaired, not affected, not installed, no statement for this system and a web address, each with its reason, the export of the machines, the threat brief, the technique, and where to look for traces. The service comes with N11 and N13 of `docs/CONSOLE_NEXT.md`.
+30. The search in tickets. A ticket is a link, and no service searches in it.
+31. One comment on many findings. "Change" adds a note to each.
 
 Leave a block out rather than showing it empty.
 
