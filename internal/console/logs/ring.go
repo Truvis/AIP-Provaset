@@ -65,6 +65,9 @@ func named(group string, attrs []slog.Attr) []slog.Attr {
 const maxValue = 4000
 
 func (h *ringHandler) Handle(ctx context.Context, rec slog.Record) error {
+	if rec.Message == "request" && rec.Level < slog.LevelWarn {
+		return h.next.Handle(ctx, rec) // one for each page. They would push everything else out
+	}
 	line := core.ConsoleLine{At: rec.Time.UTC(), Level: strings.ToLower(rec.Level.String()), Text: model.TraceText(rec.Message, 1000), Values: []core.FactRow{}}
 	add := func(a slog.Attr) {
 		line.Values = append(line.Values, core.FactRow{Name: core.Visible(a.Key, 100), Value: model.TraceText(a.Value.Resolve().String(), maxValue)})

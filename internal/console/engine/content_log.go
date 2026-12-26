@@ -53,7 +53,7 @@ func (c *Content) saveLog(ctx context.Context, log *runlog.Recorder, begin time.
 		default:
 			about.What = "Version " + version + " is in use, with " + core.Plural(len(set.Detections), "detection", "detections")
 		}
-		log.Step(begin, model.TraceEvent{Stage: model.StageStore, Event: model.TraceStored, Result: model.TraceOK, Changed: fresh})
+		log.Step(begin, model.TraceEvent{Stage: model.StageStore, Event: model.TraceContent, Result: model.TraceOK, Count: len(set.Detections), Changed: fresh})
 	}
 	rec := log.Record(end)
 	rec.ContentVersion, rec.ObjectID = about.ContentVersion, strconv.FormatInt(about.ContentVersion, 10)

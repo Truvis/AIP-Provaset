@@ -798,6 +798,7 @@ func TestRing(t *testing.T) {
 	var out bytes.Buffer
 	log := slog.New(b.opts.Lines.Handler(slog.NewTextHandler(&out, &slog.HandlerOptions{Level: slog.LevelInfo})))
 	log.Debug("nobody asks for this")
+	log.Info("request", "path", "/", "status", 200)
 	log.With("scan", "x").WithGroup("db").Error("the queue stands still", "error", errors.New("password=LEAK-MARK is wrong\nsecond line"), "n", 3)
 	l, err := b.Console(bg, admin, 0)
 	if err != nil || len(l.Lines) != 1 || l.Lines[0].Level != "error" || l.Last != 1 || !l.Since.Equal(start) {

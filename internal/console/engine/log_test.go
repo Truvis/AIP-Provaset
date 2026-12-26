@@ -339,6 +339,12 @@ func TestLogOfContent(t *testing.T) {
 	lines := ask(b, func(r core.Reader) ([]model.TraceEvent, error) { return r.RunLogLines(bg, second.ID, core.LogNormal) })
 	var ids []string
 	for _, e := range linesOf(lines, model.TraceContent) {
+		if e.Stage == model.StageStore {
+			if text, _ := core.LogText(&e); text != "Stored: 2 detections, 2 of them new or changed" {
+				t.Errorf("the end: %s", text)
+			}
+			continue
+		}
 		ids = append(ids, e.Detection)
 	}
 	if slices.Sort(ids); strings.Join(ids, " ") != "CVE-1 CVE-3" {

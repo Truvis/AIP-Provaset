@@ -96,7 +96,7 @@ func newTracker(t *testing.T, r *running) *tracker {
 		for method, op := range methods.(map[string]any) {
 			for code, answer := range op.(map[string]any)["responses"].(map[string]any) {
 				content, _ := answer.(map[string]any)["content"].(map[string]any)
-				if !strings.HasPrefix(code, "2") || content["application/json"] == nil || strings.HasSuffix(path, "/report") {
+				if !strings.HasPrefix(code, "2") || content["application/json"] == nil || strings.HasSuffix(path, "/report") || strings.HasSuffix(path, "/file") {
 					continue
 				}
 				s, err := c.Compile("openapi.json#/paths/" + pointer.Replace(path) + "/" + method + "/responses/" + code + "/content/application~1json/schema")

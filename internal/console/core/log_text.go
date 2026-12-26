@@ -509,6 +509,9 @@ func LogText(e *model.TraceEvent) (text, code string) {
 		name := Visible(e.Path, 200)
 		switch e.Result {
 		case model.TraceOK, model.TraceRead:
+			if e.Stage == model.StageStore {
+				return fmt.Sprintf("Stored: %s, %d of them new or changed", Plural(e.Count, "detection", "detections"), e.Changed), ""
+			}
 			if e.Detection != "" {
 				return id + " is new or has changed", name
 			}
