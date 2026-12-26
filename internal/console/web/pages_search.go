@@ -476,7 +476,7 @@ func (s *Server) nothingFound(ctx context.Context, r *Request, page *wordSearchP
 	if err != nil {
 		return err
 	}
-	page.Empty = &Empty{Head: "Nothing has " + core.Visible(page.Text, 100) + " in its name.", Text: "Machines with their addresses, owners and tags were searched, packages, CVE numbers and titles of flaws. An owner that was set for a finding is a filter of the findings."}
+	page.Empty = &Empty{Head: "Nothing has " + core.Visible(page.Text, 100) + " in its name.", Text: "Machines, their owners and tags, packages, CVE numbers and titles of flaws were searched."}
 	if state.Machines > 0 {
 		page.Empty.Actions = append(page.Empty.Actions, Button{Href: "/machines", Text: plural(state.Machines, "Your machine", "All %s machines")})
 	}

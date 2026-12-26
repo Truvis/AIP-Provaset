@@ -158,7 +158,7 @@ Give machines **tags**, for example `web` or `berlin`. Schedules and reports use
 scripts/start-console.sh --mail-networks "192.168.1.25"
 ```
 
-Then **Settings, Notifications, Add a mail server** (or a webhook), choose what it is told, and press **Send a test message**.
+Then **Settings, Notifications, Add a mail server** (or a webhook), choose what it is told, and press **Send a test message**. The certificate of the server has to come from a public authority. One of your own company is refused, and there is no setting for it yet.
 
 ## 8. Users and roles
 

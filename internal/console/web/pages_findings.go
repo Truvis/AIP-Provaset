@@ -148,8 +148,8 @@ func columnsOf(group string, panel bool) (names, low []string) {
 		return []string{"verdict", "priority", "fixed", "owner", "due"}, nil
 	case group == byNothing:
 		return []string{"machine", "verdict", "priority", "exploited", "owner", "due"}, []string{"owner"}
-	case group == byUpdate:
-		return []string{"machine", "verdict", "priority", "fixed", "owner", "due"}, []string{"owner"}
+	case group == byUpdate: // the head of the group has the version
+		return []string{"machine", "verdict", "priority", "owner", "due"}, []string{"owner"}
 	}
 	return []string{"verdict", "priority", "installed", "fixed", "owner", "due"}, []string{"installed"}
 }
