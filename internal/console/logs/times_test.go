@@ -143,6 +143,12 @@ func TestTimes(t *testing.T) {
 		_, err := b.WhyAll(bg, viewer, "CVE-2024-6387", core.WhyFilter{}, core.Page{})
 		return err
 	})
+	measure("the bound of one machine, for all of them", 5, func() error {
+		return b.store.Update(bg, func(tx core.Tx) error {
+			_, err := tx.PurgeLogs(bg, core.LogKeep{MachineBytes: core.MaxMachineLogs})
+			return err
+		})
+	})
 	measure("a support bundle with the facts", 10, func() error {
 		return b.WriteBundle(bg, operator, last.ID, 7, core.BundleQuery{CVEs: []string{"CVE-2024-6387"}, Facts: true}, io.Discard)
 	})

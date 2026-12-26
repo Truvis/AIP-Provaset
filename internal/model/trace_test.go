@@ -74,12 +74,60 @@ func TestTraceText(t *testing.T) {
 		strings.Repeat("\u00e4", 300):                          strings.Repeat("\u00e4", 256) + "...",
 		"session_id=LEAK; path=/":                              "session_id=<redacted>; path=/",
 		"\xff\xfe":                                             "??",
+		"SMTP_PASS=LEAK,LEAK":                                  "SMTP_PASS=<redacted>",
+		"mysqld --user x --password LEAK --port 3306":          "mysqld --user x --password <redacted> --port 3306",
+		`key-password: "LEAK LEAK` + strings.Repeat("x", 4000): "key-password: <redacted>",
 	} {
 		if got := TraceText(in, maxTraceName); got != want && want != "Authorization: <redacted> LEAKLEAKLEAK" {
 			t.Errorf("%q becomes %q, not %q", in, got, want)
 		} else if strings.Contains(got, "LEAK") {
 			t.Errorf("%q becomes %q", in, got)
 		}
+	}
+}
+
+// A machine can choose names that cost a scan as much time as possible, and as much
+// place. An event stays small, a line that nobody keeps costs nothing, and what was cut
+// away does not show the rest of a secret.
+func TestHostileNamesCostLittle(t *testing.T) {
+	var got TraceEvent
+	log := NewTracer(TraceEverything, func(_ TraceLevel, _ time.Time, e TraceEvent) { got = e })
+	size := func() int { data, _ := json.Marshal(got); return len(data) }
+	long := strings.Repeat("password=a:$ ", 400)
+	var argv []string
+	for range 64 {
+		argv = append(argv, long)
+	}
+	log.Add(TraceNormal, time.Now(), TraceEvent{Event: TraceCommand, Argv: argv, Missing: argv, Reads: argv, Msg: long, Path: long})
+	if len(got.Argv)+got.More != 64 || got.More == 0 || size() > maxTraceEvent+4000 || len(argv[0]) != len(long) {
+		t.Errorf("%d words, %d more, %d bytes", len(got.Argv), got.More, size())
+	}
+	log.Add(TraceNormal, time.Now(), TraceEvent{Event: TraceCommand, Argv: []string{"stat", "--", "/etc/x"}, Missing: []string{"kv./etc/x"}})
+	if len(got.Argv) != 3 || got.More != 0 || len(got.Missing) != 1 {
+		t.Errorf("a command as it is: %+v", got)
+	}
+	secret := strings.Repeat("s3cret-", 200)
+	log.Hide(secret)
+	log.Add(TraceNormal, time.Now(), TraceEvent{Event: TraceFile, Path: strings.Repeat("a", 1000) + secret, Fact: "kv./etc/" + secret, Argv: []string{"/x/" + secret + "/y"}})
+	if data, _ := json.Marshal(got); strings.Contains(string(data), "s3cret") {
+		t.Errorf("the beginning of a long secret is left: %s", data)
+	}
+	end := log.Begin("sshd")
+	log.Full()
+	for range 3 {
+		got = TraceEvent{Msg: "x"}
+		if log.Add(TraceNormal, time.Now(), TraceEvent{Event: TraceCommand, Argv: argv}); got.Msg != "" || got.Argv != nil {
+			t.Errorf("a line that nobody keeps: %+v", got)
+		}
+	}
+	if n := testing.AllocsPerRun(100, func() { log.Add(TraceNormal, time.Time{}, TraceEvent{Event: TraceFile, Path: long}) }); n > 1 {
+		t.Errorf("%v allocations for a line that nobody keeps", n)
+	}
+	if n, _ := end(); n != 3 {
+		t.Errorf("%d commands were counted", n)
+	}
+	if log.Add(TraceSteps, time.Now(), TraceEvent{Event: TraceFact, Fact: "sshd"}); got.Fact != "sshd" {
+		t.Errorf("a step is always kept: %+v", got)
 	}
 }
 

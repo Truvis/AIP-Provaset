@@ -28,16 +28,19 @@ func honest(t *testing.T, texts ...string) {
 func TestAttackWordsAreHonest(t *testing.T) {
 	read := []model.AttackSource{{Feed: model.FeedKEV, ReadOn: "2026-12-25"}, {Feed: model.FeedSSVC, ReadOn: "2026-12-24"}, {Feed: model.FeedTTI, ReadOn: "2026-12-01", Old: true}, {Feed: model.FeedATTACK, ReadOn: "2026-12-25"}}
 	records := map[string]*model.AttackRecord{
-		"Used in attacks since October 2023. Ransomware is known to use it. CISA asks to save the evidence before the update.":    {Answer: AttackUsed, ObservedSince: "2023-10-10", ListedSince: "2023-11-02", Ransomware: model.RansomwareKnown, TracesFirst: true},
-		"Used in attacks. On the CISA list since 6 April 2022. CISA knows of no use for ransomware.":                              {Answer: AttackUsed, ListedSince: "2022-04-06", Ransomware: model.RansomwareNotKnown},
-		"Used in attacks. Aqua Security saw it and reported it on 3 November 2023. On the CISA list since 21 November 2023.":      {Answer: AttackUsed, ListedSince: "2023-11-21", Statements: []model.AttackStatement{{Publisher: "Aqua Security", Hand: model.HandFirst, Published: "2023-11-03"}}},
-		"Used in attacks, says report TT-1 of TRUV.IS, as of 24 December 2026.":                                                   {Answer: AttackUsed, Statements: []model.AttackStatement{{Publisher: "TRUV.IS", Report: "TT-1", AsOf: "2026-12-24"}}},
-		"Exploit code is public. No report of attacks was found in 2 sources, last read on 25 December 2026.":                     {Answer: AttackCodePublic, Read: read},
-		"No report of attacks was found in 2 sources, last read on 25 December 2026. CISA saw none when it looked on 2 May 2024.": {Answer: AttackNoReport, Read: read, Assessment: &model.AttackAssessment{Exploitation: model.SSVCNone, On: "2024-05-02"}},
-		"No report of attacks was found in 2 sources, last read on 25 December 2026. Nobody has assessed it.":                     {Answer: AttackNoReport, Read: read},
-		"Not known. The lists about attacks were read too long ago to say anything today.":                                        {Answer: AttackNotKnown, Missing: model.AttackOldData},
-		"Not known. Nothing in the content names this flaw, so no list was asked for it.":                                         {Answer: AttackNotKnown, Missing: model.AttackNotNamed},
-		"Not known. The content has no lists about attacks.":                                                                      {Answer: AttackNotKnown, Missing: model.AttackNoData},
+		"Used in attacks since October 2023. Ransomware is known to use it. CISA asks to save the evidence before the update.":                         {Answer: AttackUsed, ObservedSince: "2023-10-10", ListedSince: "2023-11-02", Ransomware: model.RansomwareKnown, TracesFirst: true},
+		"Used in attacks. On the CISA list since 6 April 2022. CISA knows of no use for ransomware.":                                                   {Answer: AttackUsed, ListedSince: "2022-04-06", Ransomware: model.RansomwareNotKnown},
+		"Used in attacks. Aqua Security saw it and reported it on 3 November 2023. On the CISA list since 21 November 2023.":                           {Answer: AttackUsed, ListedSince: "2023-11-21", Statements: []model.AttackStatement{{Publisher: "Aqua Security", Hand: model.HandFirst, Published: "2023-11-03"}}},
+		"Used in attacks, says report TT-1 of TRUV.IS, as of 24 December 2026.":                                                                        {Answer: AttackUsed, Statements: []model.AttackStatement{{Publisher: "TRUV.IS", Report: "TT-1", AsOf: "2026-12-24"}}},
+		"Exploit code is public. No report of attacks was found in 2 sources, read between 24 December 2026 and 25 December 2026.":                     {Answer: AttackCodePublic, Read: read},
+		"No report of attacks was found in 2 sources, read between 24 December 2026 and 25 December 2026. CISA saw none when it looked on 2 May 2024.": {Answer: AttackNoReport, Read: read, Assessment: &model.AttackAssessment{Exploitation: model.SSVCNone, On: "2024-05-02"}},
+		"No report of attacks was found in 2 sources, read between 24 December 2026 and 25 December 2026. Nobody has assessed it.":                     {Answer: AttackNoReport, Read: read},
+		"Not known. The lists about attacks were read too long ago to say anything today.":                                                             {Answer: AttackNotKnown, Missing: model.AttackOldData},
+		"Not known. Nothing in the content names this flaw, so no list was asked for it.":                                                              {Answer: AttackNotKnown, Missing: model.AttackNotNamed},
+		"No report of attacks was found in 1 source, last read on 25 December 2026. Nobody has assessed it.":                                           {Answer: AttackNoReport, Read: read[:1]},
+		"Not known. A line of a list about attacks could not be read, and it can be about this flaw.":                                                  {Answer: AttackNotKnown, Missing: model.AttackUnread},
+		"Not known. The flaw became public on 24 December 2026, after the lists about attacks were read.":                                              {Answer: AttackNotKnown, Missing: model.AttackTooNew, Published: "2026-12-24"},
+		"Not known. The content has no lists about attacks.":                                                                                           {Answer: AttackNotKnown, Missing: model.AttackNoData},
 	}
 	for want, r := range records {
 		if got := AttackSentence(r); got != want {
@@ -111,6 +114,8 @@ func TestAttackSummary(t *testing.T) {
 		"2 flaws used in attacks may affect 4 machines. Their settings could not be read.":                                       {Flaws: 2, Machines: 4, All: 41},
 		"We cannot say which flaws are used in attacks: the lists are 19 days old. 1 of 1 machine was not checked.":              {Missing: model.AttackOldData, ReadOn: "2026-12-06", All: 1, NotChecked: 1},
 		"We cannot say which flaws are used in attacks: the content has no lists about it.":                                      {Missing: model.AttackNoData, All: 41},
+		"2 flaws on 1 machine are used in real attacks elsewhere. There can be more: the lists are 19 days old.":                 {Flaws: 2, Machines: 1, Exposed: 2, ExposedMachines: 1, All: 41, Missing: model.AttackOldData, ReadOn: "2026-12-06"},
+		"We cannot say which flaws are used in attacks: a line of a list could not be read.":                                     {Missing: model.AttackUnread, All: 41, ReadOn: "2026-12-24"},
 		"None of the flaws found is on a list of flaws that attackers use, as of 23 December 2026.":                              {ReadOn: "2026-12-23", All: 41},
 	} {
 		if got := s.Text(now); got != want {

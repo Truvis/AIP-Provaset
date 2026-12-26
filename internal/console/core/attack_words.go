@@ -64,6 +64,10 @@ func AttackSentence(r *model.AttackRecord) string {
 		return "Not known. The lists about attacks were read too long ago to say anything today."
 	case model.AttackNotNamed:
 		return "Not known. Nothing in the content names this flaw, so no list was asked for it."
+	case model.AttackUnread:
+		return "Not known. A line of a list about attacks could not be read, and it can be about this flaw."
+	case model.AttackTooNew:
+		return "Not known. The flaw became public on " + DayInWords(r.Published) + ", after the lists about attacks were read."
 	}
 	return "Not known. The content has no lists about attacks."
 }
@@ -103,16 +107,24 @@ func usedSentence(r *model.AttackRecord) string {
 
 // noReport counts the lists that would have named an attack.
 func noReport(r *model.AttackRecord) string {
-	n, last := 0, ""
+	n, first, last := 0, "", ""
 	for _, s := range r.Read {
 		switch s.Feed {
 		case model.FeedKEV, model.FeedSSVC, model.FeedTTI:
-			if !s.Old {
-				n, last = n+1, max(last, s.ReadOn)
+			if s.Old {
+				continue
 			}
+			if n++; first == "" || s.ReadOn < first {
+				first = s.ReadOn
+			}
+			last = max(last, s.ReadOn)
 		}
 	}
-	return fmt.Sprintf("No report of attacks was found in %s, last read on %s.", Plural(n, "source", "sources"), DayInWords(last))
+	text := "No report of attacks was found in " + Plural(n, "source", "sources") + ", last read on " + DayInWords(last)
+	if first != last { // the one that was read last says nothing for the others
+		text = "No report of attacks was found in " + Plural(n, "source", "sources") + ", read between " + DayInWords(first) + " and " + DayInWords(last)
+	}
+	return text + "."
 }
 
 // AttackerNeeds reads from a CVSS vector what an attacker has to have before the
@@ -291,19 +303,30 @@ func (s AttackSummary) Text(now time.Time) string {
 		text += "."
 	case s.Flaws > 0:
 		text = Plural(s.Flaws, "flaw", "flaws") + " used in attacks may affect " + Plural(s.Machines, "machine", "machines") + ". Their settings could not be read."
-	case s.Missing == model.AttackOldData:
-		text = "We cannot say which flaws are used in attacks"
-		if d, err := time.Parse(time.DateOnly, s.ReadOn); err == nil {
-			text += ": the lists are " + Plural(int(now.Sub(d).Hours()/24), "day", "days") + " old"
-		}
-		text += "."
 	case s.Missing != "":
-		text = "We cannot say which flaws are used in attacks: the content has no lists about it."
+		text = "We cannot say which flaws are used in attacks: " + s.lists(now) + "."
 	default:
 		text = "None of the flaws found is on a list of flaws that attackers use, as of " + DayInWords(s.ReadOn) + "."
+	}
+	if s.Missing != "" && s.Exposed+s.Flaws > 0 {
+		text += " There can be more: " + s.lists(now) + "."
 	}
 	if s.NotChecked > 0 {
 		text += fmt.Sprintf(" %d of %s not checked.", s.NotChecked, Plural(s.All, "machine was", "machines were"))
 	}
 	return text
+}
+
+// lists says what is wrong with the lists about attacks.
+func (s AttackSummary) lists(now time.Time) string {
+	switch s.Missing {
+	case model.AttackOldData:
+		if d, err := time.Parse(time.DateOnly, s.ReadOn); err == nil {
+			return "the lists are " + Plural(int(now.Sub(d).Hours()/24), "day", "days") + " old"
+		}
+		return "the lists are too old"
+	case model.AttackUnread:
+		return "a line of a list could not be read"
+	}
+	return "the content has no lists about it"
 }

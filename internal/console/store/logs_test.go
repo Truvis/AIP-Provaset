@@ -2,6 +2,7 @@ package store
 
 import (
 	"fmt"
+	"math/rand/v2"
 	"slices"
 	"strings"
 	"testing"
@@ -285,6 +286,84 @@ func TestPurgeLogs(t *testing.T) {
 	}
 	if n := b.numbers("SELECT count(*) FROM run_logs WHERE object_name = 'quiet'"); n != 0 {
 		t.Errorf("%d logs of a machine that is gone", n)
+	}
+}
+
+// TestOneMachineCannotFillTheDisk: a machine that has something new to say for every scan
+// keeps the newest logs, and the others keep all of theirs.
+func TestOneMachineCannotFillTheDisk(t *testing.T) {
+	s, c := newStore(t)
+	b := logBench{t, s, c}
+	loud, quiet := addMachine(t, s, "loud"), addMachine(t, s, "quiet")
+	noise := func(n int) string {
+		x := make([]byte, n)
+		for i := range x {
+			x[i] = byte('a' + rand.IntN(26))
+		}
+		return string(x)
+	}
+	same := []byte(`{"doc":"` + noise(8000) + `"}`)
+	var logs []core.RunLogRecord
+	for i := range 10 {
+		at := now.Add(time.Duration(i) * time.Minute)
+		logs = append(logs, b.run(loud, at, func(r *core.RunLogRecord) {
+			r.FactsJSON = []byte(`{"doc":"` + noise(8000) + `"}`)
+			r.More = []model.TraceEvent{{N: 1, Event: "file", Path: noise(8000)}}
+		}))
+		b.run(quiet, at, func(r *core.RunLogRecord) { r.FactsJSON = same })
+	}
+	failed := b.run(loud, now.Add(-time.Hour), func(r *core.RunLogRecord) {
+		r.Result, r.Cause, r.FactsJSON = core.LogFailed, string(core.ErrorLogin), nil
+		r.More = []model.TraceEvent{{N: 1, Event: "file", Path: noise(8000)}}
+	})
+	size := func(m core.Machine) int {
+		return b.numbers("SELECT sum(coalesce(length(detail), 0)) + (SELECT sum(length(contents)) FROM facts_documents WHERE seq IN (SELECT facts FROM run_logs WHERE machine_id = '" + m.ID + "')) FROM run_logs WHERE machine_id = '" + m.ID + "'")
+	}
+	before, calm := size(loud), size(quiet)
+	const most = 40_000
+	if before < 2*most {
+		t.Fatalf("only %d bytes were stored", before)
+	}
+	update(t, s, func(tx core.Tx) error {
+		_, err := tx.PurgeLogs(ctx, core.LogKeep{MachineBytes: most})
+		return err
+	})
+	if got := size(loud); got > most+10_000 || got < most/2 { // the last failed run stays on top
+		t.Errorf("%d bytes are left of %d", got, before)
+	}
+	if got := size(quiet); got != calm {
+		t.Errorf("the machine that says the same every time had %d bytes and has %d", calm, got)
+	}
+	for id, want := range map[string]bool{logs[0].ID: false, logs[9].ID: true, failed.ID: true} {
+		r := get(t, s, func(r core.Reader) (core.RunLog, error) { return r.RunLog(ctx, id) })
+		if r.Detail != want || r.Facts != (id == logs[9].ID) {
+			t.Errorf("%s: detail %v, facts %v", r.StartedAt, r.Detail, r.Facts)
+		}
+	}
+	// The steps of all of them are there.
+	if n := b.numbers("SELECT count(*) FROM run_logs WHERE machine_id = '" + loud.ID + "' AND length(steps) > 0"); n != 11 {
+		t.Errorf("%d logs are left", n)
+	}
+}
+
+// TestFactsOfTheLastScanOnly: when the last scan has kept no facts, because they were too
+// large, those of the scan before are no answer for today.
+func TestFactsOfTheLastScanOnly(t *testing.T) {
+	s, c := newStore(t)
+	b := logBench{t, s, c}
+	m := addMachine(t, s, "web-01")
+	have := func() int {
+		return len(get(t, s, func(r core.Reader) (map[string]core.MachineFacts, error) { return r.FactsOf(ctx, []string{m.ID}) }))
+	}
+	b.run(m, now)
+	b.run(m, now.Add(time.Minute), func(r *core.RunLogRecord) { r.Kind, r.FactsJSON = core.LogAccess, nil })
+	b.run(m, now.Add(2*time.Minute), func(r *core.RunLogRecord) { r.Result, r.FactsJSON = core.LogFailed, nil })
+	if n := have(); n != 1 {
+		t.Errorf("an access check and a scan that failed take the facts away: %d", n)
+	}
+	b.run(m, now.Add(3*time.Minute), func(r *core.RunLogRecord) { r.Result, r.FactsJSON = core.LogPart, nil })
+	if n := have(); n != 0 {
+		t.Error("facts of the scan before the last good one")
 	}
 }
 

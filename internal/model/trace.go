@@ -269,6 +269,9 @@ const (
 	maxTraceName = 256
 	maxTraceList = 70 // a command has at most 64 words
 	maxAsked     = 20 // detections that wanted a fact
+	// maxTraceEvent bounds the lists of an event together, in bytes. A machine gives its
+	// files the longest names there are, and each one is looked through for secrets.
+	maxTraceEvent = 8 << 10
 )
 
 // Tracer takes the events of one run. Nil writes nothing and costs one
@@ -282,6 +285,7 @@ type Tracer struct {
 	hide  atomic.Pointer[[]string]
 	done  atomic.Int64 // commands
 	rest  atomic.Int64 // nanoseconds
+	full  atomic.Bool
 }
 
 // NewTracer makes a tracer. write gets every event up to level, with the level
@@ -297,10 +301,26 @@ func NewTracer(level TraceLevel, write func(level TraceLevel, begin time.Time, e
 // together asks first.
 func (t *Tracer) On(level TraceLevel) bool { return t != nil && level <= t.level }
 
+// Full says that whoever keeps the events has no place for more of them but for the
+// steps. Each later one is then handed over empty, to be counted: to make a line safe
+// that nobody keeps would cost a scan the time that a machine wants it to cost.
+func (t *Tracer) Full() {
+	if t != nil {
+		t.full.Store(true)
+	}
+}
+
 // Add writes an event that began at begin. The duration is filled in unless the
 // event has one, and every text is made safe: see TraceText.
 func (t *Tracer) Add(level TraceLevel, begin time.Time, e TraceEvent) {
 	if !t.On(level) {
+		return
+	}
+	if level > TraceSteps && t.full.Load() {
+		if e.Event == TraceCommand {
+			t.done.Add(1)
+		}
+		t.write(level, begin, TraceEvent{})
 		return
 	}
 	if e.MS == 0 && e.US == 0 {
@@ -329,15 +349,31 @@ func (t *Tracer) Add(level TraceLevel, begin time.Time, e TraceEvent) {
 			e.Asked = slices.Clone(who[:min(len(who), maxAsked)])
 		}
 	}
+	e.trim()
 	if h := t.hide.Load(); h != nil {
 		e.each(func(s *string) {
 			for _, secret := range *h {
-				*s = strings.ReplaceAll(*s, secret, LeftOut)
+				*s = without(*s, secret)
 			}
 		})
 	}
 	e.clean()
 	t.write(level, begin, e)
+}
+
+// longHidden is where a value is too long to be looked for as a whole: the text that
+// has it can be cut in the middle of it.
+const longHidden = 200
+
+// without takes a value out of a text.
+func without(s, secret string) string {
+	if len(secret) <= longHidden {
+		return strings.ReplaceAll(s, secret, LeftOut)
+	}
+	if i := strings.Index(s, secret[:longHidden]); i >= 0 {
+		return s[:i] + LeftOut
+	}
+	return s
 }
 
 // maxHidden bounds the values that a tracer looks for in every line.
@@ -436,6 +472,45 @@ func (e *TraceEvent) EachName(f func(*string)) {
 	}
 }
 
+// rawText is how much of a text is looked at before it is cut to max characters.
+func rawText(max int) int { return 4*max + 1024 }
+
+// trim cuts an event down before anything looks through its texts. The names of a
+// command that go with it are counted in More.
+func (e *TraceEvent) trim() {
+	cut := func(s *string, max int) {
+		if n := rawText(max); len(*s) > n {
+			*s = (*s)[:n]
+		}
+	}
+	for _, s := range e.names() {
+		cut(s, maxTraceName)
+	}
+	cut(&e.Msg, maxTraceText)
+	left := maxTraceEvent
+	for _, list := range e.lists() {
+		keep := 0
+		for keep < min(len(*list), maxTraceList) {
+			n := min(len((*list)[keep]), rawText(maxTraceName))
+			if n > left {
+				break
+			}
+			left -= n
+			keep++
+		}
+		if keep == len(*list) && !slices.ContainsFunc(*list, func(s string) bool { return len(s) > rawText(maxTraceName) }) {
+			continue
+		}
+		if list == &e.Argv {
+			e.More += len(*list) - keep
+		}
+		*list = slices.Clone((*list)[:keep])
+		for i := range *list {
+			cut(&(*list)[i], maxTraceName)
+		}
+	}
+}
+
 // clean makes every text of an event safe.
 func (e *TraceEvent) clean() {
 	for _, s := range e.names() {
@@ -462,19 +537,34 @@ const LeftOut = "<redacted>"
 
 // secrets are the forms by which a secret can be told from a name. What a
 // machine calls a file or a package is its own choice, so these are the second
-// line: the first one is that no event has a value.
+// line: the first one is that no event has a value. needs are words in lower case of
+// which one is in every text that the form fits: to look for them is quick, and a
+// pattern is not.
 var secrets = []struct {
-	re *regexp.Regexp
-	by string
+	re    *regexp.Regexp
+	by    string
+	needs []string
 }{
-	{regexp.MustCompile(`(://)[^/@\s]*@`), "${1}" + LeftOut + "@"},
-	{regexp.MustCompile(`(?i)-----BEGIN .*`), LeftOut},
-	{regexp.MustCompile(`(?i)\b(bearer|basic|digest|negotiate)\s+[a-z0-9+/_.=~-]{8,}`), "${1} " + LeftOut},
-	{regexp.MustCompile(`(?i)([a-z0-9_.-]*(?:passw|passphrase|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|credential|authorization|session[_-]?id|jsessionid|cookie|requirepass|masterauth)[a-z0-9_-]*["']?\s*[=:]\s*)("[^"]*"|'[^']*'|[^\s,;&]+)`), "${1}" + LeftOut},
-	{regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}(?:\.[A-Za-z0-9_-]*)?`), LeftOut},
-	{regexp.MustCompile(`\b(?:AKIA|ASIA)[0-9A-Z]{16}\b`), LeftOut},
-	{regexp.MustCompile(`\b(?:gh[pousr]_|github_pat_|glpat-|xox[abeoprs]-|sk-|sk_live_|rk_live_|AIza|npm_|hvs\.|dop_v1_)[A-Za-z0-9_-]{12,}`), LeftOut},
-	{regexp.MustCompile(`\$(?:1|2[aby]|5|6|y|argon2id?)\$[^\s:]+`), LeftOut},
+	{regexp.MustCompile(`(://)[^/@\s]*@`), "${1}" + LeftOut + "@", []string{"://"}},
+	{regexp.MustCompile(`(?i)-----BEGIN .*`), LeftOut, []string{"-----begin "}},
+	{regexp.MustCompile(`(?i)\b(bearer|basic|digest|negotiate)\s+[a-z0-9+/_.=~-]{8,}`), "${1} " + LeftOut, []string{"bearer", "basic", "digest", "negotiate"}},
+	{regexp.MustCompile(`(?i)([a-z0-9_.-]*(?:` + strings.Join(secretNames, "|") + `)[a-z0-9_-]*["']?\s*[=:]\s*)("[^"]*(?:"|$)|'[^']*(?:'|$)|[^\s;&]+)`), "${1}" + LeftOut, secretNames},
+	{regexp.MustCompile(`(?i)(\s--?[a-z0-9-]*(?:` + strings.Join(secretNames, "|") + `)[a-z0-9-]*\s+)("[^"]*(?:"|$)|'[^']*(?:'|$)|[^\s-]\S*)`), "${1}" + LeftOut, secretNames},
+	{regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}(?:\.[A-Za-z0-9_-]*)?`), LeftOut, []string{"eyj"}},
+	{regexp.MustCompile(`\b(?:AKIA|ASIA)[0-9A-Z]{16}\b`), LeftOut, []string{"akia", "asia"}},
+	{regexp.MustCompile(`\b(?:gh[pousr]_|github_pat_|glpat-|xox[abeoprs]-|sk-|sk_live_|rk_live_|AIza|npm_|hvs\.|dop_v1_)[A-Za-z0-9_-]{12,}`), LeftOut, []string{"gh", "glpat-", "xox", "sk-", "sk_live_", "rk_live_", "aiza", "npm_", "hvs.", "dop_v1_"}},
+	{regexp.MustCompile(`\$(?:1|2[aby]|5|6|y|argon2id?)\$[^\s:]+`), LeftOut, []string{"$"}},
+}
+
+// secretNames are the words by which a name says that its value is a secret. They are in
+// lower case and have no sign of a pattern in them.
+var secretNames = []string{"pass", "pwd", "secret", "token", "apikey", "api_key", "api-key", "accesskey", "access_key", "access-key", "privatekey", "private_key", "private-key", "credential", "authorization",
+	"sessionid", "session_id", "session-id", "cookie", "masterauth"}
+
+// NamesSecret reports whether a name says that its value is a secret.
+func NamesSecret(name string) bool {
+	name = strings.ToLower(name)
+	return slices.ContainsFunc(secretNames, func(w string) bool { return strings.Contains(name, w) })
 }
 
 // tokens are how secrets of known services begin.
@@ -494,8 +584,8 @@ func TraceText(s string, max int) string {
 		return s
 	}
 	// Longer than any name: the rest is cut before the patterns look at it.
-	if len(s) > 4*max+1024 {
-		s = s[:4*max+1024]
+	if len(s) > rawText(max) {
+		s = s[:rawText(max)]
 	}
 	plain := true
 	for i := 0; i < len(s); i++ {
@@ -517,8 +607,11 @@ func TraceText(s string, max int) string {
 		s = b.String()
 	}
 	if maySecret(s) {
+		lower := strings.ToLower(s)
 		for _, x := range secrets {
-			s = x.re.ReplaceAllString(s, x.by)
+			if slices.ContainsFunc(x.needs, func(w string) bool { return strings.Contains(lower, w) }) {
+				s = x.re.ReplaceAllString(s, x.by)
+			}
 		}
 	}
 	if utf8.RuneCountInString(s) > max {

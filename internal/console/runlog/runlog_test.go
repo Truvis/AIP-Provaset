@@ -50,6 +50,43 @@ func TestLimits(t *testing.T) {
 	}
 }
 
+// TestStepsStaySmall: the steps are kept for more than a year, so a machine cannot make
+// them long. The later ones lose their names and keep what happened and why.
+func TestStepsStaySmall(t *testing.T) {
+	r := New(core.RunLog{Kind: core.LogSSH})
+	var names []string
+	for i := range 10 {
+		names = append(names, fmt.Sprint(strings.Repeat("\u00e4", 300), i))
+	}
+	for i := range core.MaxLogSteps {
+		r.Step(time.Now(), model.TraceEvent{Stage: model.StageRead, Event: model.TraceFact, Fact: fmt.Sprint("kv./etc/", i), Result: model.TraceUnknown, Why: model.WhyPermission, Missing: names, Msg: strings.Repeat("x", 900), Asked: []string{"CVE-1", "CVE-2", "CVE-3", "CVE-4"}, AskedN: 4})
+	}
+	rec := r.Record(End{})
+	data, err := json.Marshal(rec.Steps)
+	if err != nil || len(data) > 3*core.MaxLogStepBytes {
+		t.Errorf("%d kB of steps, %v", len(data)>>10, err)
+	}
+	first, last := rec.Steps[0], rec.Steps[len(rec.Steps)-1]
+	if len(first.Missing) != 10 || first.Msg == "" || last.Missing != nil || last.Msg != "" || last.Why != model.WhyPermission || last.Fact == "" || len(last.Asked) != 3 || last.AskedN != 4 || rec.Problems != core.MaxLogSteps {
+		t.Errorf("the first one %+v, the last one %+v, %d problems", first, last, rec.Problems)
+	}
+}
+
+// TestTooManyFacts: a document that a machine has made too large is not kept, and the log
+// says so.
+func TestTooManyFacts(t *testing.T) {
+	r := New(core.RunLog{Kind: core.LogSSH, Machine: core.MachineRef{Name: "x"}})
+	f := &model.Facts{OS: &model.OSFact{ID: "debian", VersionID: "12"}, Pkg: map[string]model.PkgFact{}}
+	for i := range 50_000 {
+		f.Pkg[fmt.Sprintf("%0200d", i)] = model.PkgFact{Version: "1"}
+	}
+	r.KeepFacts(f)
+	rec := r.Record(End{})
+	if rec.FactsJSON != nil || rec.Result != core.LogPart || len(rec.Steps) != 1 || !rec.Steps[0].Problem() || rec.Steps[0].Why != model.WhyTooLarge || !strings.Contains(rec.Steps[0].Msg, "larger than 8 MB") {
+		t.Errorf("%d bytes are kept, %s, %+v", len(rec.FactsJSON), rec.Result, rec.Steps)
+	}
+}
+
 // TestChanges: a verdict that is another one belongs to the steps, whatever level it was
 // written for, and one of the version data gets a line of its own.
 func TestChanges(t *testing.T) {

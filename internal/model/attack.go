@@ -68,6 +68,8 @@ const (
 	AttackNoData   = "no_data"   // the content has no data about attacks
 	AttackOldData  = "old"       // the data is older than MaxAttackAge
 	AttackNotNamed = "not_named" // the content knows nothing about this flaw, so nobody asked the sources for it
+	AttackUnread   = "not_read"  // a line of a list could not be read, and it can be about this flaw
+	AttackTooNew   = "too_new"   // the flaw became public after the lists were read
 )
 
 // MaxAttackAge is how many days after a source was read its silence still says
@@ -79,8 +81,8 @@ const MaxAttackAge = 14
 type AttackRecord struct {
 	ID     string `json:"id"`
 	Answer Attack `json:"answer"`
-	// Missing is set for AttackNotKnown: AttackNoData, AttackOldData or
-	// AttackNotNamed.
+	// Missing is set for AttackNotKnown: AttackNoData, AttackOldData,
+	// AttackNotNamed, AttackUnread or AttackTooNew.
 	Missing string `json:"missing,omitempty"`
 	// Published is the day of the CVE record. ObservedSince is the first use
 	// that a source has seen, ReportedSince the first day on which one wrote

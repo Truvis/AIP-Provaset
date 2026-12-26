@@ -32,6 +32,11 @@ type attackFile struct {
 	notice  string
 	version string
 
+	// unread are the flaws whose line could not be read, and nameless is true when
+	// such a line does not even say which flaw it is about.
+	unread   map[ID]bool
+	nameless bool
+
 	kev        map[ID]kevDetail
 	ssvc       map[ID]ssvc
 	records    map[ID]cveRecord
@@ -51,6 +56,21 @@ func (f *attackFile) forget(id ID) {
 	delete(f.ssvc, id)
 	delete(f.records, id)
 	delete(f.mapping, id)
+}
+
+// leaves notes the lines that could not be read: the silence of the list says
+// nothing about those flaws.
+func (f *attackFile) leaves(skipped []SkippedLine) {
+	for _, s := range skipped {
+		if id, err := parseID([]byte(s.Name)); err == nil {
+			if f.unread == nil {
+				f.unread = map[ID]bool{}
+			}
+			f.unread[id] = true
+		} else {
+			f.nameless = true
+		}
+	}
 }
 
 // kevDetail are the fields of the CISA catalogue that signals.json.gz does not
@@ -485,9 +505,33 @@ func (d *Data) silence(now time.Time) string {
 			return model.AttackNoData
 		case aged(f.readOn, now):
 			why = model.AttackOldData
+		case f.nameless && why == "":
+			why = model.AttackUnread
 		}
 	}
 	return why
+}
+
+// unheard says why the silence of the two lists means nothing for one flaw: its line
+// could not be read, or it is younger than a list. "" when it does mean something.
+func (d *Data) unheard(c ID) string {
+	var published day
+	if f := d.attacks[model.FeedRecords]; f != nil {
+		published = f.records[c].published
+	}
+	for _, feed := range []model.AttackFeed{model.FeedKEV, model.FeedSSVC} {
+		f := d.attacks[feed]
+		if f == nil {
+			continue // silence says it
+		}
+		if f.unread[c] {
+			return model.AttackUnread
+		}
+		if read, ok := dayOf(f.readOn); ok && published > read {
+			return model.AttackTooNew
+		}
+	}
+	return ""
 }
 
 // AttackMark is the short form of a record, for a list of flaws.
@@ -577,6 +621,8 @@ func (a Attacks) Mark(id string, named bool) AttackMark {
 		m.Answer, m.Missing = model.AttackNotKnown, a.silence
 	case !named:
 		m.Answer, m.Missing = model.AttackNotKnown, model.AttackNotNamed
+	case d.unheard(c) != "":
+		m.Answer, m.Missing = model.AttackNotKnown, d.unheard(c)
 	case code:
 		m.Answer = model.AttackCodePublic
 	default:

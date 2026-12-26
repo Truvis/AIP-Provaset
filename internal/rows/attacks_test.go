@@ -164,6 +164,42 @@ func TestOldDataIsNoAnswer(t *testing.T) {
 	}
 }
 
+// A line that could not be read is no silence, and neither is a list that was read
+// before the flaw became public.
+func TestWhatNobodyCouldRead(t *testing.T) {
+	const none = `{"id":"2024-1111","exploitation":"none","automatable":false,"impact":"partial","on":"2024-05-02"}`
+	kev := attackFileOf(t, model.FeedKEV, "2026-12-20", kevRansomLine, kevLine)
+	ask := func(files ...*File) func(id string) string {
+		at := data(nil, files...).AttacksAt(attackNow)
+		return func(id string) string { m := at.Mark(id, true); return string(m.Answer) + " " + m.Missing }
+	}
+	is := func(what, got, want string) {
+		t.Helper()
+		if got != want {
+			t.Errorf("%s: %q, want %q", what, got, want)
+		}
+	}
+	// ssvc is a file with a line that the parser leaves out.
+	ssvc := func(lines ...string) *File {
+		f, err := Parse(attackEntry(model.FeedSSVC, len(lines)), []byte(attackText(model.FeedSSVC, "2026-12-20", lines...)))
+		if err != nil || len(f.Skipped) != 1 {
+			t.Fatalf("%+v, %v", f, err)
+		}
+		return f
+	}
+	bad := ask(kev, ssvc(none, strings.Replace(strings.Replace(none, "2024-1111", "2024-2222", 1), "none", "unheard-of", 1)))
+	is("the line that was read", bad("CVE-2024-1111"), "none_stated ")
+	is("the line that was not", bad("CVE-2024-2222"), "not_looked not_read")
+	is("a flaw without a line", bad("CVE-2024-3333"), "none_stated ")
+	nameless := ask(kev, ssvc(none, `{"flaw":"2024-2222"}`))
+	is("a line that names nobody can be about everybody", nameless("CVE-2024-1111"), "not_looked not_read")
+	is("a statement stays true", nameless("CVE-2023-4911"), "exploited ")
+	young := ask(kev, attackFileOf(t, model.FeedSSVC, "2026-12-24", none), attackFileOf(t, model.FeedRecords, "2026-12-24", `{"id":"2024-1111","published":"2024-05-01"}`, `{"id":"2026-9000","published":"2026-12-20"}`, `{"id":"2026-9001","published":"2026-12-21","exploit":[{"at":"example.org","by":"issuer"}]}`))
+	is("public before", young("CVE-2024-1111"), "none_stated ")
+	is("public on the day of the list", young("CVE-2026-9000"), "none_stated ")
+	is("public after the list of CISA was read", young("CVE-2026-9001"), "not_looked too_new")
+}
+
 func TestAttackRecord(t *testing.T) {
 	d := attackData(t, "2026-12-25")
 	r := d.Attack("CVE-2023-4911", attackNow, true)

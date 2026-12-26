@@ -134,6 +134,14 @@ const (
 	MaxLogLines = 5000
 	MaxLogBytes = 2 << 20
 	MaxLogSteps = 2000
+	// MaxLogStepBytes is where the steps lose their lists of names, and MaxFactsBytes
+	// where a facts document is not kept, both before compression.
+	MaxLogStepBytes = 256 << 10
+	MaxFactsBytes   = 8 << 20
+	// MaxMachineLogs is what the lines and the facts of one machine take at most in the
+	// store. The oldest go first, and the steps and what the last run of each kind has
+	// left stay.
+	MaxMachineLogs = 64 << 20
 	// MaxEverything is how long a machine can have LogEverything.
 	MaxEverything = 24 * time.Hour
 	// MaxLogPage is how many lines one answer has.
@@ -827,6 +835,9 @@ type LogFacet struct {
 // LogKeep says how long the parts of the logs are kept.
 type LogKeep struct {
 	Steps, Detail, Extra, Facts time.Time // everything before is deleted
+	// MachineBytes is how much the lines and the facts of one machine take at most, 0
+	// for no bound: see MaxMachineLogs.
+	MachineBytes int64
 }
 
 // LogWriter stores them.

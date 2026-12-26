@@ -279,7 +279,8 @@ func (t *tx) FactsOf(ctx context.Context, machineIDs []string) (map[string]core.
 	if machineIDs != nil {
 		c.add("r.machine_id IN (SELECT value FROM json_each(?))", asJSON{machineIDs})
 	}
-	c.add("NOT EXISTS (SELECT 1 FROM run_logs n WHERE n.machine_id = r.machine_id AND n.started_at > r.started_at AND n.facts IS NOT NULL AND n.kind != 'access' AND n.result IN ('read', 'part'))")
+	// When the last good scan has none, those of an older one are no answer for today.
+	c.add("NOT EXISTS (SELECT 1 FROM run_logs n WHERE n.machine_id = r.machine_id AND n.started_at > r.started_at AND n.kind != 'access' AND n.result IN ('read', 'part'))")
 	list, err := all(ctx, t, func(row scanner) (f core.MachineFacts, err error) {
 		return f, row.Scan(&f.MachineID, &f.RunID, orEmpty{&f.ScanID}, &f.Position, at{&f.At}, &f.ContentVersion, &f.Strict, &f.SHA256)
 	}, `SELECT r.machine_id, r.id, r.scan_id, coalesce(r.position, 0), r.started_at, r.content_version, coalesce(s.strict, 0), d.sha256
@@ -425,6 +426,32 @@ func (t *tx) saveFacts(ctx context.Context, data []byte) (seq int64, err error) 
 	return seq, err
 }
 
+// bound takes the oldest lines and facts of each machine away that has more of them
+// than most, in bytes as they are stored. A machine can have other settings and packages
+// for every scan, and a scan can come every hour. A document that several runs share
+// counts once.
+func (t *tx) bound(ctx context.Context, most int64) error {
+	const size = `coalesce(length(r.detail), 0) + coalesce(length(r.extra), 0) + CASE WHEN r.facts IS NULL OR EXISTS (SELECT 1 FROM run_logs n WHERE n.machine_id = r.machine_id AND n.facts = r.facts AND n.started_at > r.started_at) THEN 0
+		ELSE (SELECT length(contents) FROM facts_documents WHERE seq = r.facts) END`
+	const some = "(r.detail IS NOT NULL OR r.extra IS NOT NULL OR r.facts IS NOT NULL)"
+	heavy, err := all(ctx, t, func(row scanner) (id string, err error) { return id, row.Scan(&id) },
+		"SELECT r.machine_id FROM run_logs r WHERE r.machine_id IS NOT NULL AND "+some+" GROUP BY r.machine_id HAVING sum("+size+") > ?", most)
+	if err != nil {
+		return err
+	}
+	for _, id := range heavy {
+		over := "seq IN (SELECT seq FROM (SELECT r.seq, sum(" + size + ") OVER (ORDER BY r.started_at DESC, r.seq DESC) AS total FROM run_logs r WHERE r.machine_id = ?1 AND " + some + ") WHERE total > ?2)"
+		if _, err := t.exec(ctx, "UPDATE run_logs SET detail = NULL, extra = NULL WHERE "+over+" AND seq NOT IN (SELECT r.seq FROM run_logs r WHERE r.machine_id = ?1 AND "+logStays+")", id, most); err != nil {
+			return err
+		}
+		if _, err := t.exec(ctx, "UPDATE run_logs SET facts = NULL WHERE facts IS NOT NULL AND "+over+` AND EXISTS (SELECT 1 FROM run_logs n
+				WHERE n.machine_id = run_logs.machine_id AND n.started_at > run_logs.started_at AND n.facts IS NOT NULL AND n.kind != 'access' AND n.result IN ('read', 'part'))`, id, most); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (t *tx) PurgeLogs(ctx context.Context, k core.LogKeep) (int, error) {
 	const stays = "seq IN (SELECT r.seq FROM run_logs r WHERE " + logStays + ")"
 	for _, x := range []struct {
@@ -442,6 +469,11 @@ func (t *tx) PurgeLogs(ctx context.Context, k core.LogKeep) (int, error) {
 		// Those of the last good scan stay: "why not" needs them.
 		if _, err := t.exec(ctx, `UPDATE run_logs SET facts = NULL WHERE facts IS NOT NULL AND started_at < ? AND EXISTS (SELECT 1 FROM run_logs n
 				WHERE n.machine_id = run_logs.machine_id AND n.started_at > run_logs.started_at AND n.facts IS NOT NULL AND n.kind != 'access' AND n.result IN ('read', 'part'))`, ms(k.Facts)); err != nil {
+			return 0, err
+		}
+	}
+	if k.MachineBytes > 0 {
+		if err := t.bound(ctx, k.MachineBytes); err != nil {
 			return 0, err
 		}
 	}

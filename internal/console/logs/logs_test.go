@@ -843,6 +843,11 @@ func TestRing(t *testing.T) {
 	if !strings.Contains(out.String(), "the queue stands still") {
 		t.Error("the line does not reach standard error")
 	}
+	// What the scanner quotes of a machine, and a value under a telling name.
+	log.Warn("the scanner says", "machine", "web-01", "text", `warning: nginx: exit code 1: "unknown directive \"LEAK-MARK\""`, "api_token", "LEAK-MARK")
+	if l, err = b.Console(bg, admin, 1); err != nil || strings.Contains(fmt.Sprint(l.Lines), "LEAK") || !strings.Contains(fmt.Sprint(l.Lines), "nginx: exit code 1: (left out)") {
+		t.Errorf("what the scanner says: %+v, %v", l.Lines, err)
+	}
 	var wg sync.WaitGroup
 	for range 4 {
 		wg.Go(func() {
@@ -852,7 +857,7 @@ func TestRing(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	if l, _ = b.Console(bg, admin, 3990); len(l.Lines) != 11 || l.Last != 4001 || l.Left != 2001 {
+	if l, _ = b.Console(bg, admin, 3991); len(l.Lines) != 11 || l.Last != 4002 || l.Left != 2002 {
 		t.Errorf("%d lines up to %d, %d are gone", len(l.Lines), l.Last, l.Left)
 	}
 	for _, p := range []core.Principal{viewer, operator, reviewer} {

@@ -5,6 +5,7 @@ package runlog
 
 import (
 	"encoding/json"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -29,8 +30,9 @@ type Recorder struct {
 
 	steps, more, extra []model.TraceEvent
 	n                  int // the number of the last line
-	bytes              int
-	lost               int // lines that did not fit
+	bytes, stepBytes   int
+	full               bool // a line did not fit, and only steps come in any more
+	lost               int  // lines that did not fit
 	closed             bool
 	facts              []byte
 	trace              *model.Tracer
@@ -75,12 +77,19 @@ func (r *Recorder) write(level model.TraceLevel, begin time.Time, e model.TraceE
 			r.lost++
 			return
 		}
+		// The steps are kept for more than a year. When a machine has made them long,
+		// the later ones say what happened and why, and not every name.
+		if r.stepBytes+sizeOf(&e) > core.MaxLogStepBytes {
+			e.Msg, e.Missing, e.NotCompared, e.Asked = "", nil, nil, e.Asked[:min(len(e.Asked), 3)]
+		}
+		r.stepBytes += sizeOf(&e)
 		r.steps = append(r.steps, e)
 		return
 	}
 	size := sizeOf(&e)
-	if len(r.more)+len(r.extra) >= core.MaxLogLines || r.bytes+size > core.MaxLogBytes {
-		r.lost++
+	if r.full || len(r.more)+len(r.extra) >= core.MaxLogLines || r.bytes+size > core.MaxLogBytes {
+		r.lost, r.full = r.lost+1, true
+		r.trace.Full()
 		return
 	}
 	r.bytes += size
@@ -120,6 +129,13 @@ func (r *Recorder) KeepFacts(f *model.Facts) {
 		return
 	}
 	data, err := FactsDocument(f)
+	if len(data) > core.MaxFactsBytes {
+		// A machine decides how many packages and settings it has. Without this document
+		// the question "why not" has no answer, and the log says why.
+		r.Step(time.Now(), model.TraceEvent{Stage: model.StageRead, Event: model.TraceWarn, Result: model.TraceFailed, Why: model.WhyTooLarge,
+			Msg: fmt.Sprintf("what was read is larger than %d MB and is not kept, so nobody can say later why this machine does not have a flaw", core.MaxFactsBytes>>20)})
+		return
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if err == nil && !r.closed {

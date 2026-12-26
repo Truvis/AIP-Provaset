@@ -104,6 +104,7 @@ func New(loaded []Loaded, idx *model.Index) *Data {
 			if d.attacks == nil {
 				d.attacks = map[model.AttackFeed]*attackFile{}
 			}
+			l.File.attacks.leaves(l.File.Skipped)
 			d.attacks[l.File.attacks.feed] = l.File.attacks
 		}
 	}
