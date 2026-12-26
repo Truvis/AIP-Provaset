@@ -83,7 +83,15 @@ type Options struct {
 }
 
 // ways is the table.
-var ways = []Way{vsphereWay, snmpWay, webWay("api+epmm"), webWay("api+fmc")}
+var ways = table()
+
+func table() []Way {
+	out := []Way{vsphereWay, snmpWay, webWay("api+epmm"), webWay("api+fmc")}
+	for _, name := range shellNames {
+		out = append(out, shellWay(name))
+	}
+	return out
+}
 
 const second = time.Second
 

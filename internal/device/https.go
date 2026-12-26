@@ -111,7 +111,10 @@ func readWeb(ctx context.Context, text, scheme string, s webSystem, o Options) (
 	return r.facts(to.id("443"), model.TransportAPI, model.ReadAPI, w.approved)
 }
 
-var errOtherJSON = errors.New("the answer has another form than the documentation says")
+var (
+	errOtherJSON   = errors.New("the answer has another form than the documentation says")
+	errOtherAnswer = errors.New("the answer to the command has another form than the documentation says. Perhaps the device is another one than the target says")
+)
 
 // "VSP 8.0.0.0 Build 1 " is the example of the documentation.
 var epmmVersion = regexp.MustCompile(`^(?:VSP )?([0-9]{1,2}(?:\.[0-9]{1,3}){2,3})(?: Build ([0-9]{1,6}))?$`)

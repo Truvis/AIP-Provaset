@@ -38,6 +38,8 @@ var systems = map[string]system{
 	"iosxr":                 {"Cisco", "IOS XR", "network", "iosxr"},
 	"nxos":                  {"Cisco", "NX-OS", "network", "nxos"},
 	"cisco-secure-email":    {"Cisco", "Secure Email", "firewall", "cisco"},
+	"sdwan-manager":         {"Cisco", "Catalyst SD-WAN Manager", "management", "cisco"},
+	"sdwan-controller":      {"Cisco", "Catalyst SD-WAN Controller", "management", "cisco"},
 	"ise":                   {"Cisco", "Identity Services Engine", "management", "ise"},
 	"junos":                 {"Juniper", "Junos OS", "network", "junos"},
 	"junos-evo":             {"Juniper", "Junos OS Evolved", "network", "junos-evo"},
@@ -85,6 +87,9 @@ func (r reading) facts(id, transport, read string, approved bool) (*model.Facts,
 	if r.version != "" && s.scheme != "" && !fits(s.scheme, r.version) {
 		r.why = fmt.Sprintf("the device calls its version %q, and the versions of %s %s have another form", clean(r.version, 60), s.vendor, s.name)
 		r.version, d.Version = "", ""
+	}
+	if r.version == "" {
+		d.Version = "" // half a version would look like a whole one. The reason has what the device said
 	}
 	f := &model.Facts{Target: &model.TargetInfo{ID: id, Transport: transport, CollectedAt: now().UTC().Truncate(second)}}
 	f.SetDevice(d, r.version)
