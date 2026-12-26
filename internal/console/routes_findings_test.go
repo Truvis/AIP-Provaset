@@ -109,7 +109,7 @@ func (w *tour) workOnFindings() {
 	}
 	filter := c.page("/findings/save-filter?kev=true", "Matches now 1 finding")
 	filter.submit("/filters", url.Values{"name": {""}}, 400, "")
-	filter.submit("/filters", url.Values{"name": {"Exploited"}, "overview": {"yes"}}, 303, "/findings").follow("The filter Exploited is saved", "1 Exploited")
+	filter.submit("/filters", url.Values{"name": {"Exploited"}}, 303, "/findings").follow("The view Exploited is saved")
 	filter = c.page("/findings/save-filter?kev=true")
 	filter.submit("/filters/"+filter.find(`action="/filters/([a-z2-7]{26})/delete"`)+"/delete", nil, 303, "/findings/save-filter")
 	c.page("/fixes/save-filter?kev=true")

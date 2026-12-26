@@ -826,7 +826,7 @@ func scanOfText(of *core.ScanOrigin) string {
 	case of.Trigger == core.TriggerSchedule:
 		return "Scan of a schedule"
 	case of.By.Name != "":
-		return "Scan by " + core.Visible(of.By.Name, 60)
+		return "Scan by " + core.Visible(of.By.Public(), 60)
 	}
 	return "Scan"
 }
@@ -878,7 +878,7 @@ func historyOf(now time.Time, page *findingPage, events []core.FindingEvent, fir
 				row.By = "A scan" // it is no longer stored
 			}
 		} else {
-			row.By = core.Visible(e.By.Name, 80)
+			row.By = core.Visible(e.By.Public(), 80)
 		}
 		row.What, row.Detail = describe(now, f, e)
 		row.Icon, row.Tone = eventMark(e)

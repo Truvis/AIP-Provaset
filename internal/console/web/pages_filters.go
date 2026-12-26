@@ -3,6 +3,8 @@ package web
 import (
 	"net/http"
 	"net/url"
+	"slices"
+	"strings"
 
 	"provaset/internal/console/core"
 )
@@ -16,20 +18,25 @@ type filterPage struct {
 	Name     Field
 	Mine     Choice
 	Shared   Choice
-	Show     bool
 	Query    string
 	Back     string
 	CanShow  bool // the filter can be shared
 	// Saved are the filters that the person sees and did not get by default.
 	Saved []savedRow
+	// Pins are the views in the navigation of this person, Pin the choice to put
+	// this one there, and Full is set when there is no room for one more.
+	Pins []core.PinnedView
+	Pin  Choice
+	Full bool
 }
 
 // savedRow is a saved filter that somebody can open or delete.
 type savedRow struct {
-	ID, Name, Href  string
-	List, Who       string
-	N               string
-	Own, OnOverview bool
+	ID, Name, Href string
+	List, Who      string
+	N              string
+	Own            bool
+	Pinned         bool
 }
 
 func (p filterPage) Place() string {
@@ -56,7 +63,7 @@ func (s *Server) filterNew(w http.ResponseWriter, r *Request) error {
 	case "/machines/save-filter":
 		list = core.FilterMachines
 	}
-	return s.filterForm(w, r, http.StatusOK, NewForm(url.Values{"page": {string(list)}, "query": {r.URL.Query().Encode()}, "overview": {"yes"}}))
+	return s.filterForm(w, r, http.StatusOK, NewForm(url.Values{"page": {string(list)}, "query": {r.URL.Query().Encode()}}))
 }
 
 func (s *Server) filterForm(w http.ResponseWriter, r *Request, status int, form *Form) error {
@@ -65,7 +72,7 @@ func (s *Server) filterForm(w http.ResponseWriter, r *Request, status int, form 
 	if err != nil {
 		return core.Invalidf("query", "The filter cannot be read.")
 	}
-	page := filterPage{Form: form, List: core.FilterPage(form.Get("page")), Show: form.Is("overview", "yes"), CanShow: r.Principal.Roles.Has(core.RoleOperator)}
+	page := filterPage{Form: form, List: core.FilterPage(form.Get("page")), CanShow: r.Principal.Roles.Has(core.RoleOperator)}
 	if page.List == core.FilterMachines {
 		err = s.machineFilterFacts(r, &page, values)
 	} else {
@@ -77,13 +84,19 @@ func (s *Server) filterForm(w http.ResponseWriter, r *Request, status int, form 
 	form.Name("name", "name", "the name")
 	page.Name = form.Field(Field{ID: "name", Label: "Name", MaxLength: 100, Required: true, Hint: "Short, because it stands in a row with others."})
 	page.Mine = form.Choice("who", "me", "Only you", "", true)
-	page.Shared = form.Choice("who", "all", "Everybody", "Only you and an admin can change or delete it.", false)
-	if page.Saved, err = s.savedFilters(r); err != nil {
+	page.Shared = form.Choice("who", "all", "Everybody", "Only you and an admin can change or delete it", false)
+	if page.Pins, err = s.opts.Services.SavedFilters.Pins(r.Context(), r.Principal); err != nil {
 		return err
 	}
-	title := "Save this filter"
+	page.Full = len(page.Pins) >= core.MaxPins
+	page.Pin = form.Choice("pin", "yes", "Pin it", "Pinned views stand in the navigation with their number, at most "+word(core.MaxPins)+". You have "+word(len(page.Pins)), false)
+	page.Pin.Many = true
+	if page.Saved, err = s.savedFilters(r, page.Pins); err != nil {
+		return err
+	}
+	title := "Save this view"
 	if len(values) == 0 {
-		title = "Saved filters"
+		title = "Saved views"
 	}
 	if status != http.StatusOK {
 		title = "Error: " + title
@@ -147,7 +160,7 @@ func (p *filterPage) facts(tokens []Token, q url.Values, path, matches string) {
 }
 
 // savedFilters are those that somebody made, with their numbers.
-func (s *Server) savedFilters(r *Request) ([]savedRow, error) {
+func (s *Server) savedFilters(r *Request, pins []core.PinnedView) ([]savedRow, error) {
 	var out []savedRow
 	for _, list := range []core.FilterPage{core.FilterFindings, core.FilterFixes, core.FilterMachines} {
 		saved, err := s.opts.Services.SavedFilters.Counts(r.Context(), r.Principal, list)
@@ -159,13 +172,13 @@ func (s *Server) savedFilters(r *Request) ([]savedRow, error) {
 			if f.Filter.ID == "" {
 				continue // everybody has it
 			}
-			x := savedRow{ID: f.Filter.ID, Name: core.Visible(f.Filter.Name, 60), Href: links[i].Href, List: filterLists[list], Who: "Only you", N: num(f.Total.N), OnOverview: f.Filter.Dashboard,
+			x := savedRow{ID: f.Filter.ID, Name: core.Visible(f.Filter.Name, 60), Href: links[i].Href, List: filterLists[list], Who: "Only you", N: num(f.Total.N), Pinned: slices.ContainsFunc(pins, func(p core.PinnedView) bool { return p.FilterID == f.Filter.ID }),
 				Own: f.Filter.UserID == r.Principal.UserID || r.Principal.Roles.Has(core.RoleAdmin)}
 			if f.Total.More {
 				x.N += "+"
 			}
 			if f.Filter.Shared {
-				x.Who = "Everybody, from " + core.Visible(f.Filter.CreatedBy.Name, 60)
+				x.Who = "Everybody, from " + core.Visible(f.Filter.CreatedBy.Public(), 60)
 			}
 			out = append(out, x)
 		}
@@ -193,7 +206,7 @@ func (s *Server) filterSave(w http.ResponseWriter, r *Request) error {
 		list = core.FilterFindings
 	}
 	f, err := s.opts.Services.SavedFilters.Save(r.Context(), r.Principal, core.SavedFilter{Name: form.Get("name"), Page: list, Query: form.Get("query"),
-		Shared: form.Is("who", "all"), Dashboard: form.Is("overview", "yes")})
+		Shared: form.Is("who", "all")})
 	form.Lead = "The filter was not saved."
 	if form.Refuse(err) {
 		return s.filterForm(w, r, http.StatusBadRequest, form)
@@ -201,7 +214,74 @@ func (s *Server) filterSave(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
-	return s.Done(w, r, savedLinks([]core.FilterCount{{Filter: f}})[0].Href, Flash{Lead: "The filter " + f.Name + " is saved.", Text: "It stands above the list with its number."})
+	done := Flash{Lead: "The view " + f.Name + " is saved.", Text: "It stands beside its list with its number."}
+	if form.Is("pin", "yes") {
+		err := s.changePins(r, func(pins []core.PinRef) []core.PinRef { return append(pins, core.PinRef{FilterID: f.ID}) })
+		switch e := core.AsError(err); {
+		case err == nil:
+			done.Text = "It is pinned to the navigation, with its number."
+		case e.Code == core.CodeInvalid || e.Code == core.CodeConflict:
+			done.Text = "It was not pinned: " + e.Message
+		default:
+			return err
+		}
+	}
+	return s.Done(w, r, savedLinks([]core.FilterCount{{Filter: f}})[0].Href, done)
+}
+
+// changePins changes the views in the navigation of a person.
+func (s *Server) changePins(r *Request, change func([]core.PinRef) []core.PinRef) error {
+	views, err := s.opts.Services.SavedFilters.Pins(r.Context(), r.Principal)
+	if err != nil {
+		return err
+	}
+	pins := []core.PinRef{}
+	for _, v := range views {
+		pins = append(pins, v.PinRef)
+	}
+	_, err = s.opts.Services.SavedFilters.SetPins(r.Context(), r.Principal, change(pins))
+	return err
+}
+
+// filterPins pins a view or takes one away: pin or unpin has the id of a saved
+// one, or the key of one that everybody has behind "standard:".
+func (s *Server) filterPins(w http.ResponseWriter, r *Request) error {
+	form, err := FormOf(r)
+	if err != nil {
+		return err
+	}
+	ref := func(v string) core.PinRef {
+		if key, ok := strings.CutPrefix(v, "standard:"); ok {
+			return core.PinRef{Standard: key}
+		}
+		return core.PinRef{FilterID: v}
+	}
+	add, gone := form.Get("pin"), form.Get("unpin")
+	if (add == "") == (gone == "") {
+		return core.Invalidf("pin", "Choose one view to pin or to take away.")
+	}
+	x := ref(add + gone)
+	err = s.changePins(r, func(pins []core.PinRef) []core.PinRef {
+		pins = slices.DeleteFunc(pins, func(p core.PinRef) bool { return p == x })
+		if add != "" {
+			pins = append(pins, x)
+		}
+		return pins
+	})
+	to := SafeNext(form.Get("next"))
+	if to == "/" {
+		to = "/findings/save-filter"
+	}
+	if e := core.AsError(err); err != nil && (e.Code == core.CodeInvalid || e.Code == core.CodeConflict) {
+		return s.Done(w, r, to, Flash{Stop: true, Lead: "The view was not pinned.", Text: e.Message})
+	}
+	if err != nil {
+		return err
+	}
+	if gone != "" {
+		return s.Done(w, r, to, Flash{Lead: "The view left the navigation.", Text: "What was saved stays."})
+	}
+	return s.Done(w, r, to, Flash{Lead: "The view is pinned."})
 }
 
 func (s *Server) filterDelete(w http.ResponseWriter, r *Request) error {
@@ -212,5 +292,5 @@ func (s *Server) filterDelete(w http.ResponseWriter, r *Request) error {
 	if err := s.opts.Services.SavedFilters.Delete(r.Context(), r.Principal, id); err != nil {
 		return err
 	}
-	return s.Done(w, r, "/findings/save-filter", Flash{Lead: "The filter is deleted."})
+	return s.Done(w, r, "/findings/save-filter", Flash{Lead: "The view is deleted."})
 }

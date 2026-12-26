@@ -96,7 +96,7 @@ func TestExceptionList(t *testing.T) {
 	visit(t, demo.Options{Size: demo.Small}, "j.hale").get("/exceptions").has(t, 200, "New exception")
 
 	risk, unused := exceptionID("CVE-2021-3156", findingID("CVE-2021-3156", "legacy-erp-01")), exceptionID("CVE-2022-41741", "build")
-	v.get("/exceptions/"+risk).has(t, 200, "Accepted until 31 January 2027, 37 more days.", "The vendor replaces this machine on 31 January.", "OPS-2174", "Why is it still acceptable?")
+	v.get("/exceptions/"+risk).has(t, 200, "We carry this risk until 31 January 2027", "37 more days. It covers 1 finding, which stays exposed.", "Nobody has written anything yet.", "The vendor replaces this machine on 31 January.", "OPS-2174", "Why is it still acceptable?")
 	v.get("/exceptions/"+exceptionID("CVE-2023-4911", "web")).has(t, 200, "Provaset false alarm", "web-01", "sha256")
 	v.get("/exceptions/aaaaaaaaaaaaaaaaaaaaaaaaaa").has(t, 404)
 	v.get("/exceptions/nonsense").has(t, 404)
@@ -112,7 +112,7 @@ func TestExceptionList(t *testing.T) {
 	v.post("/exceptions/extend", url.Values{"id": {risk}, "until": {"2030-01-01"}, "why2": {"The new machine comes later."}}).has(t, 400, "1 field needs a look")
 	v.post("/exceptions/extend", url.Values{"id": {"nonsense"}, "until": {"2027-03-01"}, "why2": {"Later."}}).has(t, 404)
 	v.post("/exceptions/extend", url.Values{"id": {risk}, "until": {"2027-03-01"}, "why2": {"The new machine <b>comes</b> later."}}).has(t, 200, "The exception goes on until 1 March 2027.")
-	v.get("/exceptions/"+risk).has(t, 200, "Accepted until 1 March 2027", "The new machine <b>comes</b> later.", "Extended, until 1 March 2027")
+	v.get("/exceptions/"+risk).has(t, 200, "We carry this risk until 1 March 2027", "The new machine <b>comes</b> later.", "Extended, until 1 March 2027")
 
 	v.post("/exceptions/revoke", url.Values{}).has(t, 400)
 	v.post("/exceptions/revoke", url.Values{"id": {unused}}).has(t, 200, "The exception for CVE-2022-41741 ended. It covered nothing, so no finding came back.", "3 in force")
@@ -128,11 +128,11 @@ func TestExceptionList(t *testing.T) {
 
 func TestSavedFilters(t *testing.T) {
 	v := visit(t, demo.Options{}, "j.hale")
-	v.get("/findings/save-filter").has(t, 200, "Nobody has saved a filter yet.")
-	v.post("/filters", url.Values{"name": {"Too late"}, "page": {"findings"}, "query": {"closed_within=30&due_met=false&state=resolved"}}).has(t, 200, "The filter Too late is saved.", "Closed findings")
+	v.get("/findings/save-filter").has(t, 200, "Nobody has saved a view yet.")
+	v.post("/filters", url.Values{"name": {"Too late"}, "page": {"findings"}, "query": {"closed_within=30&due_met=false&state=resolved"}}).has(t, 200, "The view Too late is saved.", "Closed findings")
 	v.get("/fixes/save-filter?owner=Platform").has(t, 200, "Back to the fixes", "OwnerPlatform")
-	v.post("/filters", url.Values{"name": {"Platform"}, "page": {"fixes"}, "query": {"owner=Platform"}, "who": {"all"}, "overview": {"yes"}}).has(t, 200, "The filter Platform is saved.", "Owner: Platform", "Change or delete")
-	a := v.get("/findings/save-filter").has(t, 200, "Saved filters", "Too late", "Platform", "Only you", "Everybody, from j.hale")
+	v.post("/filters", url.Values{"name": {"Platform"}, "page": {"fixes"}, "query": {"owner=Platform"}, "who": {"all"}}).has(t, 200, "The view Platform is saved.", "Owner: Platform", "Change or delete")
+	a := v.get("/findings/save-filter").has(t, 200, "Saved views", "Too late", "Platform", "Only you", "Everybody, from J. Hale")
 	del := regexp.MustCompile(`action="(/filters/[a-z2-7]+/delete)"`).FindAllStringSubmatch(a.Body, -1)
 	if len(del) != 2 {
 		t.Fatalf("%d filters can be deleted, want 2", len(del))
@@ -142,20 +142,20 @@ func TestSavedFilters(t *testing.T) {
 	}
 	// Somebody else sees what is shared, and cannot delete it.
 	v.as("s.iyer")
-	b := v.get("/findings/save-filter").has(t, 200, "Everybody, from j.hale")
-	b.hasNot(t, "Too late", "Delete the filter")
+	b := v.get("/findings/save-filter").has(t, 200, "Everybody, from J. Hale")
+	b.hasNot(t, "Too late", "Delete the view")
 	for _, x := range del {
 		if a := v.post(x[1], nil); a.Status != 403 && a.Status != 404 {
 			t.Errorf("s.iyer deletes a filter of j.hale: %d", a.Status)
 		}
 	}
 	v.as("t.brandt") // an admin can
-	v.get("/findings/save-filter").has(t, 200, "Delete the filter Platform")
+	v.get("/findings/save-filter").has(t, 200, "Delete the view Platform")
 	v.as("j.hale")
 	for _, x := range del {
-		v.post(x[1], nil).has(t, 200, "The filter is deleted.")
+		v.post(x[1], nil).has(t, 200, "The view is deleted.")
 	}
-	v.get("/findings/save-filter").has(t, 200, "Nobody has saved a filter yet.")
+	v.get("/findings/save-filter").has(t, 200, "Nobody has saved a view yet.")
 	v.get("/findings/save-filter?verdict=nonsense").has(t, 400)
 	v.post("/filters", url.Values{"name": {"x"}, "query": {"%zz"}}).has(t, 400)
 }

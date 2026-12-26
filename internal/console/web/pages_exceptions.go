@@ -373,7 +373,10 @@ type oneException struct {
 	Until  Field
 	Why    Field
 	End    string // what happens when it ends now
-	Past   []historyRow
+	// Talk has the history of the exception and what people say about it.
+	Talk *Talk
+	Past []historyRow
+	Flaw string // the page of the flaw
 	// Operator can extend and end it.
 	Operator bool
 }
@@ -406,7 +409,7 @@ func (s *Server) exceptionData(ctx context.Context, r *Request, id string, form 
 	if err != nil {
 		return nil, err
 	}
-	page := &oneException{Exception: x, Alarm: x.Kind == core.ExceptionFalseAlarm, Force: x.InForce(now), Form: form, Operator: p.Roles.Has(core.RoleOperator)}
+	page := &oneException{Exception: x, Flaw: flawHref(x.DetectionID), Alarm: x.Kind == core.ExceptionFalseAlarm, Force: x.InForce(now), Form: form, Operator: p.Roles.Has(core.RoleOperator)}
 	if x.Machine != nil {
 		h := newHost(x.Machine.Name, "/machines/"+x.Machine.ID)
 		page.Host = &h
@@ -418,10 +421,10 @@ func (s *Server) exceptionData(ctx context.Context, r *Request, id string, form 
 	if err != nil {
 		return nil, err
 	}
-	page.Reason, page.Said = x.Reason, core.Visible(x.CreatedBy.Name, 80)+", "+longDay(x.CreatedAt)
+	page.Reason, page.Said = x.Reason, core.Visible(x.CreatedBy.Public(), 80)+", "+longDay(x.CreatedAt)
 	if n := len(x.Extensions); n > 0 {
 		e := x.Extensions[n-1]
-		page.Reason, page.Said = e.Reason, core.Visible(e.By.Name, 80)+", "+longDay(e.At)+", when it was extended"
+		page.Reason, page.Said = e.Reason, core.Visible(e.By.Public(), 80)+", "+longDay(e.At)+", when it was extended"
 	}
 	page.answer(p, now)
 	if page.Facts, err = s.exceptionFacts(ctx, r, page); err != nil {
@@ -433,6 +436,10 @@ func (s *Server) exceptionData(ctx context.Context, r *Request, id string, form 
 		}
 	}
 	page.End = endsWith(now, covered, x.Findings)
+	may := (page.Operator || p.Roles.Has(core.RoleContributor)) && s.sends(p, "/comments")
+	if page.Talk, err = s.newTalk(ctx, r, core.On{Kind: core.OnException, ID: id}, "/exceptions/"+id+"#talk", may, nil); err != nil {
+		return nil, err
+	}
 	last := now.UTC().AddDate(0, 0, core.MaxExceptionDays)
 	form.Name("until", "expires_at", "the new end")
 	form.Name("why2", "reason", "the reason")
@@ -552,20 +559,20 @@ func (page *oneException) answer(p core.Principal, now time.Time) {
 		if at.IsZero() {
 			at = x.ExpiresAt
 		}
-		page.Answer, page.Text = "Ended on "+longDay(at)+".", why+"."
+		page.Answer, page.Text = "Ended on "+longDay(at), why+"."
 		if then != "" {
 			page.Text += " " + then + "."
 		}
 		return
 	}
 	if page.Alarm {
-		page.Answer, page.Text = "Marked as a false alarm until "+longDay(x.ExpiresAt)+".", covers
+		page.Answer, page.Text = "Marked as a false alarm until "+longDay(x.ExpiresAt), covers
 		return
 	}
 	left := days(now, x.ExpiresAt)
-	page.Answer, page.Text = "Accepted until "+longDay(x.ExpiresAt)+", "+plural(left, "1 more day", "%s more days")+".", covers
+	page.Answer, page.Text = "We carry this risk until "+longDay(x.ExpiresAt), plural(left, "1 more day", "%s more days")+". "+covers
 	if left == 0 {
-		page.Answer = "Accepted until today."
+		page.Answer, page.Text = "We carry this risk until today", covers
 	}
 }
 
@@ -585,7 +592,7 @@ func (s *Server) exceptionFacts(ctx context.Context, r *Request, page *oneExcept
 			}
 		}
 	}
-	made := Pair{Name: "Made by", Text: core.Visible(x.CreatedBy.Name, 80), Sub: longDay(x.CreatedAt)}
+	made := Pair{Name: "Made by", Text: core.Visible(x.CreatedBy.Public(), 80), Sub: longDay(x.CreatedAt)}
 	if x.Earlier > 0 {
 		made.Sub += ", accepted " + times(x.Earlier) + " before"
 	}
@@ -663,13 +670,13 @@ func endsWith(now time.Time, covered []core.Finding, n int) string {
 func (page *oneException) history(now time.Time, left []historyRow) {
 	x := page.Exception
 	out := left
-	made := historyRow{At: x.CreatedAt, What: "Exception made, until " + longDay(firstEnd(x)), Detail: core.Visible(x.Reason, 300), Cause: "Person", By: core.Visible(x.CreatedBy.Name, 80)}
+	made := historyRow{At: x.CreatedAt, What: "Exception made, until " + longDay(firstEnd(x)), Detail: core.Visible(x.Reason, 300), Cause: "Person", By: core.Visible(x.CreatedBy.Public(), 80)}
 	if len(x.Extensions) == 0 {
 		made.Detail = ""
 	}
 	out = append(out, made)
 	for i, e := range x.Extensions {
-		row := historyRow{At: e.At, What: "Extended, until " + longDay(e.To), Cause: "Person", By: core.Visible(e.By.Name, 80)}
+		row := historyRow{At: e.At, What: "Extended, until " + longDay(e.To), Cause: "Person", By: core.Visible(e.By.Public(), 80)}
 		if i < len(x.Extensions)-1 { // the newest reason stands at the top
 			row.Detail = core.Visible(e.Reason, 300)
 		}

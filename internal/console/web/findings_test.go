@@ -304,11 +304,19 @@ func TestExport(t *testing.T) {
 
 func TestFilters(t *testing.T) {
 	v := visit(t, demo.Options{}, "j.hale")
-	v.get("/findings/save-filter?owner=Data&kev=true").has(t, 200, "Save this filter", "Used in attacks", "Everybody")
+	v.get("/findings/save-filter?owner=Data&kev=true&group=owner&then=fix").has(t, 200, "Save this view", "Used in attacks", "Everybody", "Pinned views stand in the navigation with their number, at most eight. You have no", "None yet.")
 	v.post("/filters", url.Values{"name": {""}, "query": {"owner=Data&kev=true"}}).has(t, 400, "The filter was not saved. 1 field needs a look: the name.")
-	v.post("/filters", url.Values{"name": {"Data, exploited"}, "query": {"owner=Data&kev=true"}, "overview": {"yes"}}).has(t, 200, "The filter Data, exploited is saved.")
-	v.get("/findings").has(t, 200, "Data, exploited")
-	v.as("l.costa")
+	v.post("/filters", url.Values{"name": {"Data, exploited"}, "query": {"owner=Data&kev=true"}, "pin": {"yes"}}).has(t, 200, "The view Data, exploited is saved. It is pinned to the navigation, with its number.", "Pinned views")
+	a := v.get("/findings/save-filter").has(t, 200, "Saved views", "Data, exploited", "Your pinned views")
+	id := regexp.MustCompile(`name="unpin" value="([a-z2-7]{26})"`).FindStringSubmatch(a.Body)
+	if id == nil {
+		t.Fatal("the view is not among the pinned ones")
+	}
+	v.post("/filters/pins", url.Values{"unpin": {id[1]}}).has(t, 200, "The view left the navigation. What was saved stays.", "Data, exploited", "None yet.")
+	v.post("/filters/pins", url.Values{"pin": {id[1]}, "next": {"/findings"}}).has(t, 200, "The view is pinned.", "open findings")
+	v.post("/filters/pins", nil).has(t, 400, "Choose one view to pin or to take away.")
+	v.post("/filters/pins", url.Values{"pin": {"nonsense"}}).has(t, 404)
+	v.as("l.costa") // it is not shared
 	v.get("/findings").hasNot(t, "Data, exploited")
 }
 

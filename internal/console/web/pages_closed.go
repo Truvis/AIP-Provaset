@@ -41,6 +41,7 @@ type closedRow struct {
 
 // closedPage is the data of pages/closed.html.
 type closedPage struct {
+	Sum      *closedSum // of 90 days, whatever the filter says
 	Filters  FilterForm
 	Findings string // "18 findings"
 	What     string // "closed in the last 30 days, the newest first"
@@ -100,6 +101,43 @@ func readClosedQuery(q url.Values) (findingQuery, error) {
 	return out, nil
 }
 
+// closedSum is how many findings were closed in 90 days, by what proves it.
+type closedSum struct {
+	Rows []Pair
+	All  string
+}
+
+func (s *Server) closedSum(ctx context.Context, r *Request) (*closedSum, error) {
+	ask := func(of ...core.Resolution) (core.FindingTotal, error) {
+		return s.opts.Services.Findings.Total(ctx, r.Principal, core.FindingFilter{States: []core.FindingState{core.FindingResolved}, ClosedWithin: goneDays, Resolutions: of})
+	}
+	text := func(t core.FindingTotal) string { return map[bool]string{true: "More than "}[t.More] + num(t.N) }
+	out := &closedSum{}
+	all, err := ask()
+	if err != nil {
+		return nil, err
+	}
+	out.All = text(all)
+	for _, x := range []struct {
+		name string
+		of   []core.Resolution
+	}{{"By a fixed version", []core.Resolution{core.ResolvedFixedVersion}}, {"The package is gone", []core.Resolution{core.ResolvedPackageGone}}, {"Another version, older than the flaw", []core.Resolution{core.ResolvedBelowIntroduced}},
+		{"The machine runs a newer release", []core.Resolution{core.ResolvedRelease}}, {"The vendor or the detection says so", []core.Resolution{core.ResolvedNotAffected, core.ResolvedOther}}, {"The banner changed, which proves nothing", []core.Resolution{core.ResolvedBanner}}} {
+		t, err := ask(x.of...)
+		if err != nil {
+			return nil, err
+		}
+		if t.N > 0 {
+			q := url.Values{"closed_within": {itoa(goneDays)}}
+			for _, k := range x.of {
+				q.Add("resolution", string(k))
+			}
+			out.Rows = append(out.Rows, Pair{Name: x.name, Text: text(t), Href: address("/findings/closed", q)})
+		}
+	}
+	return out, nil
+}
+
 func (s *Server) closedList(w http.ResponseWriter, r *Request) error {
 	if to, ok := clean(r, closedShortForms); ok {
 		SeeOther(w, r, to)
@@ -137,6 +175,9 @@ func (s *Server) closedList(w http.ResponseWriter, r *Request) error {
 		}
 		return s.Render(w, r, http.StatusOK, "closed", "Closed findings", page)
 	}
+	if page.Sum, err = s.closedSum(ctx, r); err != nil {
+		return err
+	}
 	total, err := findings.Total(ctx, p, q.filter)
 	if err != nil {
 		return err
@@ -169,7 +210,7 @@ func (s *Server) closedList(w http.ResponseWriter, r *Request) error {
 }
 
 func closedRowOf(now time.Time, f core.Finding, href string) closedRow {
-	x := closedRow{Finding: f, Href: href, On: newHost(f.Machine.Name, "/machines/"+f.Machine.ID), When: day(now, f.ClosedAt), Open: max(days(f.OpenedAt, f.ClosedAt), 0)}
+	x := closedRow{Finding: f, Href: href, On: newHost(f.Machine.Name, "/machines/"+f.Machine.ID), When: day(now, f.ClosedAt) + ", " + f.ClosedAt.UTC().Format("15:04"), Open: max(days(f.OpenedAt, f.ClosedAt), 0)}
 	if days(now, f.ClosedAt) == 0 {
 		x.When = "Today, " + f.ClosedAt.UTC().Format("15:04")
 	}
@@ -247,9 +288,11 @@ func (s *Server) closedFilters(ctx context.Context, r *Request, q findingQuery, 
 	if u.Get("why") != "" {
 		why = []string{whyMachine}
 	}
-	form.Fields = []Field{when, choose(&form, "was", "verdict", "Verdict before", "Any", verdicts, u["verdict"]),
+	form.Fields = []Field{when, choose(&form, "was", "verdict", "Verdict before", "Any", verdicts, u["verdict"])}
+	form.Wider = []Field{
 		choose(&form, "why", "is.why", "Why", "Any", []Option{{Value: string(core.ResolvedFixedVersion), Text: "Fixed version read"}, {Value: string(core.ResolvedPackageGone), Text: "Package gone"}, {Value: whyMachine, Text: "Machine removed"}, {Value: string(core.FindingRetired), Text: "Detection retired"}}, why),
-		ownerFilter(&form, owners, f), choose(&form, "due", "due_met", "Due date", "Any", []Option{{Value: "true", Text: "In time"}, {Value: "false", Text: "Late"}}, u["due_met"])}
+		ownerFilter(&form, owners, f), choose(&form, "due", "due_met", "Due date", "Any", []Option{{Value: "true", Text: "In time"}, {Value: "false", Text: "Late"}}, u["due_met"]),
+	}
 	form.keepRest(u, "q", "closed_within", "closed_since", "verdict", "resolution", "state", "why", "owner", "due_met")
 	form.Tokens = s.findingTokens(ctx, r, findingQuery{path: q.path, url: with(u, "why", ""), filter: closedAsked(f, u)})
 	if u.Get("why") != "" {
