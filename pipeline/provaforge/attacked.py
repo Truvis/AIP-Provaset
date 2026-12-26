@@ -1,7 +1,7 @@
 """python -m provaforge.attacked: how many of the flaws that CISA calls attacked does Provaset find? (docs/ATTACKED_FIRST.md 6)
 
     python -m provaforge.attacked --content DIR [--kev FILE] [--rows DIR]... [--before old.json]
-                                  [--format text|json|md] [--list STATE] [--prove PATH-OF-PROVASET] [--fill DOCUMENT]...
+                                  [--format text|json|md] [--list STATE] [--prove PATH-OF-PROVASET] [--play PATH-OF-LAB-DEVICES] [--fill DOCUMENT]...
 
 "Finds" means that a machine with the flaw gets a line that names it. So a flaw
 counts only when a file of the content says from which version on the program is
@@ -68,11 +68,15 @@ class Way:
     distribution, the system, the program of a file about one program ("exchange-15.2"), or the kind of a library
     ("maven"). For a file about many programs it is the name of the program, the "package" of its line. A model
     without support has the ecosystem "model" and its id, or "*" for a way that reads every model.
+
+    reads is a pattern for the versions that the way can say, where it cannot say all of them. A flaw counts only when
+    the range of a row begins with one, or the listed version is one.
     """
 
     ecosystem: str
     distros: tuple[str, ...]
     test: str  # file and function
+    reads: str = ""
 
 
 WAYS = (
@@ -87,8 +91,18 @@ WAYS = (
     Way("apk", ("alpine",), "internal/rows/host_test.go TestVersionsDecide"),
     # From a file that the machine wrote about itself. No Windows Server was tried yet.
     Way("windows", ("windows-server", "windows-client"), "internal/scan/recorded_test.go TestRecordedWindowsMachines"),
-)
+    # Devices. docs/DEVICES.md says for each one whether a real device, a simulator or only written answers were tried.
+    Way("device", ("vcenter", "esxi"), "internal/device/web_test.go TestVSphere"),
+    Way("device", (
+        "fortios", "fortimanager", "fortianalyzer", "fortimail", "fortiweb", "fortiadc", "fortiauthenticator", "fortivoice", "fortisandbox",
+        "netscaler", "panos", "bigip", "asa", "ftd", "ios", "iosxe", "iosxr", "nxos", "cisco-secure-email", "junos", "junos-evo", "eos",
+        "sma100", "sma1000", "ivanti-connect-secure", "ivanti-policy-secure", "sfos", "dsm", "qts", "quts-hero", "routeros",
+    ), "internal/device/snmp_test.go TestSystemsOverSNMP"),
+    # SonicOS 7 told a revision and no build in the only recording of a real device: "SonicOS 7.0.1-R1456".
+    Way("device", ("sonicos",), "internal/device/snmp_test.go TestSystemsOverSNMP", reads=r"[56]\."),
+)  # fmt: skip
 READABLE = {(way.ecosystem, distro) for way in WAYS for distro in way.distros}
+_READS = {(way.ecosystem, distro): way.reads for way in WAYS for distro in way.distros if way.reads}
 # Lines that their distribution develops on. Their rows stand in the content, and no host has them.
 DEVELOPING = {("debian", "sid"), ("alpine", "edge")}
 
@@ -148,6 +162,13 @@ class Statement:
     file: str = ""
     module: str = ""
     ecosystem: str = ""
+    start: str = ""  # of a range
+
+
+def _says(ecosystem: str, name: str, version: str) -> bool:
+    """Whether the engine can read this version there."""
+    key = (ecosystem, name)
+    return key in READABLE and (key not in _READS or re.match(_READS[key], version) is not None)
 
 
 def _ids(value: Any) -> Iterator[tuple[str, str]]:
@@ -175,7 +196,7 @@ def rows_file(raw: bytes, path: str, taken_back: Callable[[str, str, str], bool]
     for text in rest:
         line = parse_json(text)
         name = str(line["package"])
-        readable = (ecosystem, name if many else distro) in READABLE
+        kind = name if many else distro
         if own is None:
             package = ("binary:" if line.get("package_kind") == "binary" else "") + name
         elif many or ecosystem == "lib":
@@ -187,11 +208,12 @@ def rows_file(raw: bytes, path: str, taken_back: Callable[[str, str, str], bool]
         for key, answer in _ANSWERS.items():
             for version, cve in _ids(line.get(key) or []):
                 if not taken_back(row, module, cve):
-                    yield cve, Statement(answer, package, where, readable, developing, own, key, version, path, module, ecosystem)
+                    yield cve, Statement(answer, package, where, _says(ecosystem, kind, version), developing, own, key, version, path, module, ecosystem)
         for item in line.get("ranges") or []:
             for cve in item["ids"]:
                 if not taken_back(row, module, cve):
-                    yield cve, Statement(POSITIVE, package, where, readable, developing, own, "ranges", str(item.get("fixed") or ""), path, module, ecosystem)
+                    start = str(item.get("introduced") or "")
+                    yield cve, Statement(POSITIVE, package, where, _says(ecosystem, kind, start), developing, own, "ranges", str(item.get("fixed") or ""), path, module, ecosystem, start)
 
 
 def without_support(index: dict[str, Any]) -> Iterator[tuple[str, Statement]]:
@@ -644,6 +666,7 @@ def main(argv: list[str] | None = None, *, downloads: Downloads | None = None, n
     parser.add_argument("--format", choices=("text", "json", "md"), default="text")
     parser.add_argument("--list", choices=STATES, metavar="STATE", help=f"print the ids in one state: {', '.join(STATES)}")
     parser.add_argument("--prove", type=Path, metavar="PATH-OF-PROVASET", help="let this scanner judge a machine with each found flaw, and count only what it reports")
+    parser.add_argument("--play", type=Path, metavar="PATH-OF-LAB-DEVICES", help="with --prove: the program of lab/devices, which plays the devices")
     parser.add_argument("--fill", type=Path, action="append", default=[], metavar="FILE", help="write the number between <!-- attacked --> and <!-- /attacked --> of a document. Repeatable")
     parser.add_argument("--downloads", type=Path, default=Path("work/feeds"), help="where the download of CISA's list is kept")
     args = parser.parse_args(argv)
@@ -663,7 +686,7 @@ def main(argv: list[str] | None = None, *, downloads: Downloads | None = None, n
             from . import proof  # here, because only this needs a scanner
 
             found = {cve: flaw.proof for cve, flaw in result.flaws.items() if flaw.state == FOUND}
-            proven = proof.prove(args.prove, args.content, found)
+            proven = proof.prove(args.prove, args.content, found, args.play)
         for path in args.fill:
             fill(path, result)
         if args.list:

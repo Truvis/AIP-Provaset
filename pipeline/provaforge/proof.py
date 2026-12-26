@@ -13,6 +13,11 @@ A machine with Windows is a file of the kind that a machine records about itself
 (internal/document), with a build from before the repair. One machine stands for all flaws
 that the next updates repair, so it is up to SPAN updates behind. That shows that the engine
 reads the file and names the flaw. It shows nothing about a real machine with Windows.
+
+A device is played by the program of lab/devices. It listens on this computer only and answers over the way that the
+real one has, with the version in the words of its maker. The version is the last one before the repair that a file
+names. That shows that the scanner asks, understands the documented form and names the flaw. It shows nothing about a
+real device.
 """
 
 from __future__ import annotations
@@ -26,11 +31,13 @@ import tempfile
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime
+from functools import cmp_to_key
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Iterable, Iterator
 
 from . import versions
 from .bundles import files
+from .cvelist import schemes
 from .util import PipelineError, parse_json, read_json, rfc3339, utc_now
 
 if TYPE_CHECKING:
@@ -48,6 +55,7 @@ WINDOWS = "windows"
 SPAN = 12  # updates
 ROUNDS = 6
 MACHINES = 20  # for one call of the scanner, which keeps the report of all of them in memory
+DEVICES = 40  # for one call: a device has some hundred findings
 RECORDED = 5  # the same for Windows: each one has thousands of findings
 SECONDS = 1200
 
@@ -247,11 +255,86 @@ def _windows(scanner: Path, content: Path, found: dict[str, list[Statement]], re
                 proven.update((cve, True) for cve in cves if f"CVE-{cve}" in reported)
 
 
-def _scan(scanner: Path, content: Path, names: list[str], report: Path, facts: Path | None = None) -> list[set[str]]:
+# --- devices ----------------------------------------------------------------------------------
+
+DEVICE = "device"
+# Versions of the rows that no device says: a point in front of a release, a repair without a number of its own, and
+# the small updates of Synology, which its way in does not tell.
+_NO_ANSWER = {"bigip": r"(?:[0-9]+\.){4}[0-9]+", "dsm": r".*-0", "qts": r".*\.[0-9]{1,3}", "routeros": r".*(?:beta|rc)0", "netscaler": r".*-0\.0.*"}
+
+
+@dataclass
+class System:
+    """What a rows file about a system says about its versions."""
+
+    scheme: str
+    versions: list[str]
+
+
+def _system(raw: bytes) -> System:
+    lines = raw.splitlines()
+    scheme, line = parse_json(lines[0])["scheme"], parse_json(lines[1])
+    found = {*(line.get("listed") or {})}
+    for key in ("ranges", "repaired", "unknown", "unless"):
+        for item in line.get(key) or []:
+            found.update(item[name] for name in ("introduced", "fixed", "from", "below") if item.get(name))
+    known = [v for v in found if not re.fullmatch(_NO_ANSWER.get(scheme, "-"), v)]
+    return System(scheme, sorted(known))
+
+
+def versions_with_the_flaw(system: System, statement: Statement) -> list[str]:
+    """Versions that have the flaw, the last one before the repair first."""
+    if statement.status == "listed":
+        return [statement.version]
+    inside = [
+        v for v in system.versions
+        if schemes.compare(system.scheme, statement.start, v) in (-1, 0) and (not statement.version or schemes.compare(system.scheme, v, statement.version) == -1)
+    ]  # fmt: skip
+    inside.sort(key=cmp_to_key(lambda a, b: schemes.compare(system.scheme, b, a) or 0))
+    return inside or [statement.start]
+
+
+def _devices(scanner: Path, play: Path, content: Path, found: dict[str, list[Statement]], systems: dict[str, System], proven: dict[str, bool]) -> None:
+    """Ask the scanner about the flaws of devices: one version after the other, until each flaw is named."""
+    queues = {}
+    for cve, statements in found.items():
+        own = [(s.where.partition(" ")[0], v) for s in statements if s.ecosystem == DEVICE and s.readable for v in versions_with_the_flaw(systems[s.file], s)[:2]]
+        if own:
+            queues[cve] = iter(dict.fromkeys(own))
+    for _ in range(ROUNDS):
+        machines: dict[tuple[str, str], set[str]] = defaultdict(set)
+        for cve, queue in queues.items():
+            if not proven[cve] and (one := next(queue, None)):
+                machines[one].add(cve)
+        every = sorted(machines.items())
+        for start in range(0, len(every), DEVICES):
+            some = every[start : start + DEVICES]
+            with tempfile.TemporaryDirectory(prefix="provaforge-proof-") as directory:
+                for (_, cves), names in zip(some, _played(scanner, play, content, [machine for machine, _ in some], Path(directory))):
+                    proven.update((cve, True) for cve in cves if f"CVE-{cve}" in names)
+
+
+def _played(scanner: Path, play: Path, content: Path, machines: list[tuple[str, str]], directory: Path) -> list[set[str]]:
+    """Start these devices, let the scanner ask them, and end them."""
+    with subprocess.Popen([str(play.resolve()), "--dir", str(directory)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as lab:
+        try:
+            assert lab.stdin and lab.stdout and lab.stderr
+            lab.stdin.write(json.dumps([{"system": system, "version": version} for system, version in machines]) + "\n")
+            lab.stdin.flush()
+            line = lab.stdout.readline()
+            if not line:
+                raise PipelineError(f"{play} did not start the devices: {lab.stderr.read().strip()[-500:]}")
+            return _scan(scanner, content, json.loads(line), directory / "report.json", devices=directory / "devices.yaml")
+        finally:
+            lab.kill()
+
+
+def _scan(scanner: Path, content: Path, names: list[str], report: Path, facts: Path | None = None, devices: Path | None = None) -> list[set[str]]:
     """For each machine the CVEs that the scanner calls affected."""
     report.parent.mkdir(exist_ok=True)
     command = [str(Path(scanner).resolve()), "scan", "--content", str(content), "--format", "json", "--output", str(report)]
     command += ["--facts-dir", str(facts)] if facts else []
+    command += ["--devices", str(devices)] if devices else []
     for name in names:
         command += ["--target", name]
     try:
@@ -270,7 +353,7 @@ def _scan(scanner: Path, content: Path, names: list[str], report: Path, facts: P
     return out
 
 
-def prove(scanner: Path, content: Path, found: dict[str, list[Statement]]) -> dict[str, bool]:
+def prove(scanner: Path, content: Path, found: dict[str, list[Statement]], play: Path | None = None) -> dict[str, bool]:
     """Flaw -> whether the scanner reports it on a machine that has it. Ids without "CVE-"."""
     index: dict[str, Any] = read_json(Path(content) / "index.json")
     if not (Path(content) / "index.json.sig").is_file():
@@ -278,9 +361,15 @@ def prove(scanner: Path, content: Path, found: dict[str, list[Statement]]) -> di
     wanted = {one.file for statements in found.values() for one in statements}
     bounds: dict[str, dict[tuple[str, str], set[str]]] = {}
     releases: dict[str, Release] = {}
+    systems: dict[str, System] = {}
+    asked = {one.file for statements in found.values() for one in statements if one.ecosystem == DEVICE and one.readable}
+    if asked and play is None:
+        raise PipelineError("flaws of devices are found. Name the program of lab/devices with --play, which plays them: go build -o devices ./lab/devices")
     for entry in index.get("bundles") or []:
         if entry["path"] in wanted and entry["distro"].startswith("windows-"):
             releases[entry["path"]] = _updates(files.raw_of(Path(content), entry))
+        elif entry["path"] in asked:
+            systems[entry["path"]] = _system(files.raw_of(Path(content), entry))
         elif entry["path"] in wanted:
             bounds[entry["path"]] = _bounds(files.raw_of(Path(content), entry))
     queues = {cve: _candidates(statements, bounds) for cve, statements in found.items()}
@@ -307,4 +396,6 @@ def prove(scanner: Path, content: Path, found: dict[str, list[Statement]]) -> di
                 for machine, names in zip(some, _scan(scanner, content, [f"rootfs:{root}" for root in roots], Path(directory) / "report.json")):
                     proven.update((cve, True) for cve in machine.flaws if f"CVE-{cve}" in names)
     _windows(scanner, content, found, releases, proven)
+    if play is not None:
+        _devices(scanner, play, content, found, systems, proven)
     return proven
