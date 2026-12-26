@@ -24,6 +24,7 @@ func TestFilterRoundTrip(t *testing.T) {
 		Units: []string{"Shops", ""}, WithTags: []string{"prod"}, Systems: []string{"Debian GNU/Linux 12"}, Products: []string{"openssh", "glibc"}, Importances: []Importance{ImportanceHigh}, Due: []DueSpan{DueLate, DueNever},
 		OpenedIn: []string{strings.Repeat("a", 26)}, ClosedIn: []string{strings.Repeat("b", 26)}, TaskID: strings.Repeat("c", 26),
 		Attacks: []Attack{AttackUsed, AttackNotKnown}, Ransomware: &yes, OwnReport: new(bool),
+		InTask: new(bool), UpdateAttacks: []Attack{AttackCodePublic}, UpdateTask: &yes, UpdateRestart: []RestartKind{RestartMachine, RestartUnknown},
 	}
 	m := MachineFilter{Query: "web", Kind: AccessSSH, Tag: "prod", CredentialID: "c", HostKey: HostKeyChanged, Enabled: new(bool), Problem: ProblemLastFailed,
 		Importance: ImportanceHigh, Internet: ReachYes, Owner: "o", Access: AccessReduced, ErrorKind: ErrorLogin, LostFact: "sshd", ReadLess: true, WaitsForRestart: true,

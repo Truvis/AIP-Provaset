@@ -275,6 +275,7 @@ type LogFilter struct {
 	Causes    []string
 	Levels    []LogLevel
 	MachineID string
+	ScanID    string
 	Owner     *string // "" means machines without one
 	Tag       string
 	// Detection selects runs in which this detection failed or has no clear answer.
@@ -303,7 +304,7 @@ type LogFilter struct {
 }
 
 // EncodeLogFilter and ParseLogFilter turn a filter into the query of a URL and
-// back. Names: kind, result, cause, level (repeated), machine, owner, tag,
+// back. Names: kind, result, cause, level (repeated), machine, scan, owner, tag,
 // detection, same, slower, days, on, problems, last and q.
 func EncodeLogFilter(f LogFilter) url.Values {
 	q := url.Values{}
@@ -311,7 +312,7 @@ func EncodeLogFilter(f LogFilter) url.Values {
 	addAll(q, "result", f.Results)
 	addAll(q, "cause", f.Causes)
 	addAll(q, "level", f.Levels)
-	for name, v := range map[string]string{"machine": f.MachineID, "tag": f.Tag, "detection": f.Detection, "same": f.Same, "on": string(f.On), "q": f.Query} {
+	for name, v := range map[string]string{"machine": f.MachineID, "scan": f.ScanID, "tag": f.Tag, "detection": f.Detection, "same": f.Same, "on": string(f.On), "q": f.Query} {
 		if v != "" {
 			q.Set(name, v)
 		}
@@ -341,6 +342,9 @@ func ParseLogFilter(q url.Values, ignore ...string) (LogFilter, error) {
 	list(&p, "cause", &f.Causes, LogCauses())
 	list(&p, "level", &f.Levels, LogLevels())
 	p.text("machine", &f.MachineID)
+	if p.text("scan", &f.ScanID); f.ScanID != "" && !ValidID(f.ScanID) {
+		p.problem("scan", f.ScanID)
+	}
 	p.text("tag", &f.Tag)
 	p.text("detection", &f.Detection)
 	if p.text("same", &f.Same); f.Same != "" {
@@ -402,11 +406,13 @@ const (
 	LogsByDetection LogGroupBy = "detection"
 	LogsByCause     LogGroupBy = "cause"
 	LogsByMachine   LogGroupBy = "machine"
+	// LogsByScan has one group for each scan, the newest first.
+	LogsByScan LogGroupBy = "scan"
 )
 
 // LogGroupBys returns every way.
 func LogGroupBys() []LogGroupBy {
-	return []LogGroupBy{LogsByKind, LogsByDetection, LogsByCause, LogsByMachine}
+	return []LogGroupBy{LogsByKind, LogsByScan, LogsByDetection, LogsByCause, LogsByMachine}
 }
 
 // LogGroup is one group with its first runs, those with a problem first.
@@ -418,11 +424,67 @@ type LogGroup struct {
 	Runs int    `json:"runs"`
 	// Problems is how many of them have something to look at. SlowestMS is the
 	// longest one, and left out for a group by detection.
-	Problems  int      `json:"problems"`
-	SlowestMS int64    `json:"slowest_ms,omitempty"`
-	First     []RunLog `json:"first"`
+	Problems  int   `json:"problems"`
+	SlowestMS int64 `json:"slowest_ms,omitempty"`
+	// Scans says which scans the runs of a group by kind belong to, those with the most
+	// runs first. Scan is the scan of a group by scan, and Title then its name.
+	Scans []LogScans `json:"scans,omitempty"`
+	Scan  *LogScan   `json:"scan,omitempty"`
+	First []RunLog   `json:"first"`
 	// Query is the filter of the list with this group.
 	Query string `json:"query"`
+}
+
+// LogScans are scans that belong together: those of one schedule, or those that
+// somebody has started.
+type LogScans struct {
+	Kind LogKind `json:"-"`
+	// Schedule is the name of the planned scan, "" for the others and for one that was
+	// deleted since. Trigger says what started them.
+	Schedule string      `json:"schedule,omitempty"`
+	Trigger  ScanTrigger `json:"trigger"`
+	Scans    int         `json:"scans"`
+	Runs     int         `json:"runs"`
+}
+
+// Name is what people call these scans.
+func (s LogScans) Name() string {
+	switch {
+	case s.Schedule != "":
+		return Visible(s.Schedule, 80)
+	case s.Trigger == TriggerSchedule:
+		return Plural(s.Scans, "scan", "scans") + " of a deleted schedule"
+	case s.Trigger == TriggerAPI:
+		return Plural(s.Scans, "scan", "scans") + " started by a program"
+	}
+	return Plural(s.Scans, "scan", "scans") + " started by hand"
+}
+
+// LogScan names one scan.
+type LogScan struct {
+	ID string    `json:"id"`
+	At time.Time `json:"at"`
+	By Actor     `json:"by"`
+}
+
+// NameOfScan is what people call a scan: the name of its schedule, or what somebody
+// asked for.
+func NameOfScan(s Scan, schedule string) string {
+	tags := make([]string, 0, len(s.Scope.Tags))
+	for _, t := range s.Scope.Tags {
+		tags = append(tags, Visible(t, 60))
+	}
+	switch {
+	case schedule != "":
+		return Visible(schedule, 80)
+	case s.Scope.All:
+		return "All machines"
+	case len(tags) > 0:
+		return "Machines with the tag " + strings.Join(tags, " or ")
+	case s.Machines == 1 && s.Scope.Machine != "":
+		return Visible(s.Scope.Machine, 100)
+	}
+	return Plural(s.Machines, "machine", "machines")
 }
 
 // LogGroups are the groups of a filter, the ones with the most to look at first.
@@ -741,7 +803,9 @@ type ConsoleLog struct {
 //console:service
 type Logs interface {
 	List(ctx context.Context, p Principal, f LogFilter, page Page) (LogPage, error)
-	// Groups counts the logs of a filter by kind, detection, cause or machine.
+	// Runs is List without the numbers beside it, for a file with all of them.
+	Runs(ctx context.Context, p Principal, f LogFilter, page Page) (List[RunLog], error)
+	// Groups counts the logs of a filter by kind, scan, detection, cause or machine.
 	Groups(ctx context.Context, p Principal, f LogFilter, by LogGroupBy) (LogGroups, error)
 	// Of returns the log of a machine in a scan, also while it runs. Get does so for
 	// a log by its own id, which a search and a look for content have too.
@@ -811,9 +875,11 @@ type LogReader interface {
 	// RunLogLines returns the lines of a log up to a level, by their number.
 	RunLogLines(ctx context.Context, id string, level LogLevel) ([]model.TraceEvent, error)
 	// LogNumbers counts the logs of a filter by the values of kind, result, cause,
-	// detection or machine, the ones with the most problems first. Without a value it
-	// counts all of them as one.
+	// detection or machine, the ones with the most problems first, or by scan, the
+	// newest first. Without a value it counts all of them as one.
 	LogNumbers(ctx context.Context, f LogFilter, by string, most int) ([]LogNumber, error)
+	// LogScans says for each kind which scans the logs of a filter belong to.
+	LogScans(ctx context.Context, f LogFilter) ([]LogScans, error)
 	// LogFacets counts the logs of a filter by kind, result and cause at once, as if the
 	// filter had none of the three.
 	LogFacets(ctx context.Context, f LogFilter) ([]LogFacet, error)

@@ -64,6 +64,9 @@ func logConds(f core.LogFilter, now time.Time) conds {
 	if f.MachineID != "" {
 		c.add("r.machine_id = ?", f.MachineID)
 	}
+	if f.ScanID != "" {
+		c.add("r.scan_id = ?", f.ScanID)
+	}
 	if f.Owner != nil {
 		c.add("m.owner = ?", *f.Owner)
 	}
@@ -239,6 +242,7 @@ func (t *tx) LogNumbers(ctx context.Context, f core.LogFilter, by string, most i
 		c.add(`(r.object_name LIKE ? ESCAPE '\' OR m.name LIKE ? ESCAPE '\')`, like, like)
 	}
 	from, key, name, problems, slowest := logTables, "", "''", "sum(r.problems + r.unclear > 0)", "max(r.took_ms)"
+	order := "bad DESC, n DESC, k"
 	switch by {
 	case "":
 		key = "r.kind" // the index of the numbers begins with it. They are added up below
@@ -246,6 +250,8 @@ func (t *tx) LogNumbers(ctx context.Context, f core.LogFilter, by string, most i
 		key = "r." + by
 	case "machine":
 		key, name = "coalesce(r.machine_id, '')", "max(coalesce(m.name, r.object_name))"
+	case "scan":
+		key, order = "coalesce(r.scan_id, '')", "max(r.started_at) DESC, k"
 	case "detection":
 		// The other way round: the rows of the detections are read once, in their order,
 		// and each asks only whether its run is one of the filter.
@@ -260,7 +266,7 @@ func (t *tx) LogNumbers(ctx context.Context, f core.LogFilter, by string, most i
 	list, err := all(ctx, t, func(row scanner) (n core.LogNumber, err error) {
 		return n, row.Scan(&n.Key, &n.Name, &n.Runs, &n.Problems, &n.SlowestMS)
 	},
-		"SELECT "+key+" AS k, "+name+", count(*) AS n, "+problems+" AS bad, "+slowest+" FROM "+from+c.where()+" GROUP BY k ORDER BY bad DESC, n DESC, k LIMIT ?", append(c.args, most)...)
+		"SELECT "+key+" AS k, "+name+", count(*) AS n, "+problems+" AS bad, "+slowest+" FROM "+from+c.where()+" GROUP BY k ORDER BY "+order+" LIMIT ?", append(c.args, most)...)
 	if by != "" || len(list) == 0 {
 		return list, err
 	}
@@ -269,6 +275,18 @@ func (t *tx) LogNumbers(ctx context.Context, f core.LogFilter, by string, most i
 		sum.Runs, sum.Problems, sum.SlowestMS = sum.Runs+n.Runs, sum.Problems+n.Problems, max(sum.SlowestMS, n.SlowestMS)
 	}
 	return []core.LogNumber{sum}, err
+}
+
+func (t *tx) LogScans(ctx context.Context, f core.LogFilter) ([]core.LogScans, error) {
+	c := logConds(f, t.now)
+	if f.Query != "" {
+		like := contains(f.Query)
+		c.add(`(r.object_name LIKE ? ESCAPE '\' OR m.name LIKE ? ESCAPE '\')`, like, like)
+	}
+	return all(ctx, t, func(row scanner) (s core.LogScans, err error) {
+		return s, row.Scan(&s.Kind, &s.Schedule, &s.Trigger, &s.Scans, &s.Runs)
+	}, "SELECT r.kind, coalesce(sch.name, ''), ls.trigger, count(DISTINCT ls.seq), count(*) AS n FROM "+logTables+" JOIN scans ls ON ls.id = r.scan_id LEFT JOIN schedules sch ON sch.id = ls.schedule_id"+
+		c.where()+" GROUP BY r.kind, sch.id, ls.trigger ORDER BY n DESC, sch.name", c.args...)
 }
 
 func (t *tx) LogFacets(ctx context.Context, f core.LogFilter) ([]core.LogFacet, error) {

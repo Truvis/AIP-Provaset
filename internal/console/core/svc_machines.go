@@ -580,6 +580,22 @@ func (s *MachineService) AccessResult(ctx context.Context, p Principal, id strin
 	return query(ctx, s.Store, func(ctx context.Context, r Reader) (AccessResult, error) { return r.AccessResult(ctx, id) })
 }
 
+func (s *MachineService) Services(ctx context.Context, p Principal, id string) (MachineServices, error) {
+	if _, err := s.Get(ctx, p, id); err != nil {
+		return MachineServices{}, err
+	}
+	return query(ctx, s.Store, func(ctx context.Context, r Reader) (MachineServices, error) { return servicesOf(ctx, r, id) })
+}
+
+func servicesOf(ctx context.Context, r Reader, id string) (MachineServices, error) {
+	seen, err := r.ServicesOf(ctx, id)
+	if err != nil || !seen.Measured {
+		return seen, err
+	}
+	cells, err := r.GroupNumbers(ctx, FindingFilter{Machines: []string{id}, States: []FindingState{FindingOpen}}, ByFix)
+	return seen.WithFindings(cells), err
+}
+
 func (s *MachineService) Access(ctx context.Context, p Principal) (AccessOverview, error) {
 	if err := p.Require(RoleViewer); err != nil {
 		return AccessOverview{}, err

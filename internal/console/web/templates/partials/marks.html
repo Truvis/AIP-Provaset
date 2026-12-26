@@ -32,8 +32,8 @@
 {{/* The same in a list, in one word: a core.Attack. */}}
 {{define "attack-word"}}{{if eq . "exploited"}}<span class="att att-used">{{template "i-flag-on"}}Used</span>{{else if eq . "exploit_public"}}<span class="att att-code">{{template "i-code"}}Code public</span>{{else if eq . "none_stated"}}<span class="att att-none">No report</span>{{else}}<span class="att att-unknown">Not known</span>{{end}}{{end}}
 
-{{/* An update or a task that ends several flaws: true when attackers use one of them. Nothing else is known about all of them together. */}}
-{{define "attack-any"}}{{if .}}<span class="att att-used">{{template "i-flag-on"}}Used</span>{{else}}<span class="att att-none">No use known</span>{{end}}{{end}}
+{{/* What has to start again before an update counts: a restartText. */}}
+{{define "restart"}}{{if .Quiet}}<span class="q">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{with .Sub}}<small>{{.}}</small>{{end}}{{end}}
 
 {{/* A state of a scan, a machine, a fact, a delivery: {{template "mark" (mark "6 not checked" "no-read" "attend")}}. Kind is attend (amber),
      good (green, for what is proven), off (quiet) or nothing. */}}

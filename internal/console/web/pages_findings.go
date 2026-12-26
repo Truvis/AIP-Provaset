@@ -1210,7 +1210,7 @@ func (s *Server) findingFilters(ctx context.Context, r *Request, q findingQuery)
 		}
 	}
 	// What the form does not offer stays as it is.
-	for _, name := range []string{"verdict", "kev", "attacks", "ransomware", "own_report", "due", "overdue", "due_within", "no_due", "task", "unit", "with_tag", "system", "product", "importance", "opened_in", "closed_in", "machine", "detection", "fix", "fix_kind", "exception", "not_checked", "due_before", "seen_since", "opened_since", "closed_since", "closed_within", "platform", "resolution", "due_met"} {
+	for _, name := range []string{"verdict", "kev", "attacks", "ransomware", "own_report", "update_attacks", "update_task", "update_restart", "due", "overdue", "due_within", "no_due", "task", "unit", "with_tag", "system", "product", "importance", "opened_in", "closed_in", "machine", "detection", "fix", "fix_kind", "exception", "not_checked", "due_before", "seen_since", "opened_since", "closed_since", "closed_within", "platform", "resolution", "due_met"} {
 		for _, v := range u[name] {
 			form.Keep = append(form.Keep, Hidden{name, v})
 		}
@@ -1268,6 +1268,7 @@ func (s *Server) findingFilters(ctx context.Context, r *Request, q findingQuery)
 	form.Wider = []Field{
 		choose(&form, "state", "is.state", "State", "Open", states, state),
 		choose(&form, "work", "work", "Work", "Any", works, u["work"]),
+		choose(&form, "in_task", "in_task", "Task", "Any", []Option{option("true", "In an open task"), option("false", "In no open task")}, u["in_task"]),
 		choose(&form, "reviewed", "is.reviewed", "Detection", "Any", []Option{option("yes", "Reviewed by a person"), option("no", "Not reviewed"), option("feed", "Version data, batch review")}, reviewed),
 		choose(&form, "checked", "checked", "Last scan", "Any", []Option{option("true", "Checked"), option("false", "Not checked")}, u["checked"]),
 		choose(&form, "since", "is.since", "First seen", "Any time", []Option{option("7", "In the last 7 days"), option("30", "In the last 30 days"), option("before-30", "Longer ago")}, since),
@@ -1314,6 +1315,9 @@ func (s *Server) findingTokens(ctx context.Context, r *Request, q findingQuery) 
 	add("Attacks", texts(f.Attacks, core.AttackLabel), "attacks")
 	flag("Used by ransomware", f.Ransomware, "Yes", "Not known", "ransomware")
 	flag("Own report", f.OwnReport, "Yes", "None", "own_report")
+	add("Attacks, of the whole update", texts(f.UpdateAttacks, core.AttackLabel), "update_attacks")
+	flag("Task for the update", f.UpdateTask, "Has one", "Has none", "update_task")
+	add("Has to restart", texts(f.UpdateRestart, func(k core.RestartKind) string { return restartNames[k] }), "update_restart")
 	owners := slices.Clone(f.Owners)
 	if f.NoOwner {
 		owners = append(owners, "No owner")
@@ -1355,6 +1359,7 @@ func (s *Server) findingTokens(ctx context.Context, r *Request, q findingQuery) 
 		}
 		add("Task", words, "task")
 	}
+	flag("Task", f.InTask, "In an open task", "In no open task", "in_task")
 	add("Work", texts(f.Work, core.WorkLabel), "work")
 	switch {
 	case f.Origin == core.OriginFeed:

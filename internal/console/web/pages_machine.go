@@ -68,6 +68,7 @@ type machineAccess struct {
 	Repair  *repair
 	Lost    []LostFact // could be read before
 	Closed  []LostFact // was never readable
+	Running *runningPanel
 	Cannot  []string
 	Nights  *nights
 	Key     *core.HostKey
@@ -455,6 +456,13 @@ func (s *Server) machineAccess(r *Request, page *machinePage) (*machineAccess, e
 	result, err := services.Machines.AccessResult(ctx, p, m.ID)
 	if err != nil && !errors.Is(err, core.ErrNotFound) {
 		return nil, err
+	}
+	if m.Kind == core.AccessSSH && !m.LastGoodScanAt.IsZero() {
+		seen, err := services.Machines.Services(ctx, p, m.ID)
+		if err != nil {
+			return nil, err
+		}
+		out.Running = newRunningPanel(m, seen)
 	}
 	unread := 0
 	for _, x := range result.Sources {

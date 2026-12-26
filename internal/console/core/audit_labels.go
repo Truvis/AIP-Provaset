@@ -113,6 +113,7 @@ var actionLabels = map[Action]string{
 	ActionMachineAcknowledge:   "Accepted that values are not read",
 
 	"log.download":             "Downloaded the log of a machine",
+	ActionLogExport:            "Exported a list of logs",
 	"log.download_facts":       "Downloaded what was read on a machine",
 	"log.support_bundle":       "Made a support bundle",
 	"log.set_level":            "Changed how much the logs have",
@@ -120,6 +121,7 @@ var actionLabels = map[Action]string{
 	ActionScanStart:            "Started a scan",
 	ActionScanCancel:           "Cancelled a scan",
 	ActionScanStopAll:          "Stopped everything",
+	ActionScanExportMachines:   "Exported the machines of a scan",
 	ActionScanGoOn:             "Lifted the stop of everything",
 	ActionScanExport:           "Exported scans",
 	ActionScheduleCreate:       "Added a schedule",
@@ -130,6 +132,7 @@ var actionLabels = map[Action]string{
 	ActionFindingChange:        "Changed work on findings",
 	ActionFindingExport:        "Exported findings",
 	ActionFindingExportUpdates: "Exported a list of updates",
+	ActionFindingEvidence:      "Took the evidence of a finding as a file",
 	ActionExceptionCreate:      "Made an exception",
 	ActionExceptionExport:      "Exported exceptions",
 	ActionExceptionExtend:      "Extended an exception",

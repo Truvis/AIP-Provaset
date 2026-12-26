@@ -27,6 +27,7 @@ func (s *Server) findingRoutes() []Route {
 		{Method: post, Pattern: "/findings/change", Access: operator, Handler: s.findingsChange}, // owner, target date, note, ticket link, work state
 		{Method: post, Pattern: "/findings/check", Access: operator, Handler: s.findingsCheck},   // check again: a scan of their machines
 		{Method: get, Pattern: "/findings/{id}", Access: viewer, Handler: s.findingShow},
+		{Method: get, Pattern: "/findings/{id}/evidence", Access: viewer, Handler: s.findingEvidence},
 		{Method: post, Pattern: "/findings/{id}", Access: operator, Handler: s.findingChange},
 		{Method: post, Pattern: "/findings/{id}/check", Access: operator, Handler: s.findingCheck},
 

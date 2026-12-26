@@ -7,6 +7,7 @@ GET    /api/v1/machines/{id}                         viewer
 PATCH  /api/v1/machines/{id}                         operator
 DELETE /api/v1/machines/{id}                         operator
 GET    /api/v1/machines/{id}/access                  viewer
+GET    /api/v1/machines/{id}/services                viewer
 GET    /api/v1/access                                viewer
 POST   /api/v1/access/check                          operator
 POST   /api/v1/access/acknowledge                    operator
@@ -58,6 +59,7 @@ GET    /api/v1/detections/counts                     viewer
 GET    /api/v1/detections/words                      viewer
 GET    /api/v1/detections/coverage                   viewer
 GET    /api/v1/detections/{id}                       viewer
+GET    /api/v1/detections/{id}/last-scan             viewer
 GET    /api/v1/content                               viewer
 GET    /api/v1/content/versions                      viewer
 POST   /api/v1/content/pull                          operator

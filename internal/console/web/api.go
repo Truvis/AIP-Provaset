@@ -317,6 +317,14 @@ func (s *Server) apiMachineAccess(r *Request) (any, error) {
 	return s.opts.Services.Machines.AccessResult(r.Context(), r.Principal, id)
 }
 
+func (s *Server) apiMachineServices(r *Request) (any, error) {
+	id, err := r.PathID()
+	if err != nil {
+		return nil, err
+	}
+	return s.opts.Services.Machines.Services(r.Context(), r.Principal, id)
+}
+
 func (s *Server) apiAccess(r *Request) (any, error) {
 	return s.opts.Services.Machines.Access(r.Context(), r.Principal)
 }
@@ -391,22 +399,20 @@ func (s *Server) apiScan(r *Request) (any, error) {
 	return s.opts.Services.Scans.Get(r.Context(), r.Principal, id)
 }
 
-var targetStates = []core.TargetState{core.TargetQueued, core.TargetRunning, core.TargetCompleted, core.TargetFailed, core.TargetCancelled, core.TargetInterrupted, core.TargetSkipped}
-
 func (s *Server) apiScanTargets(r *Request) (any, error) {
 	id, err := r.PathID()
 	if err != nil {
 		return nil, err
 	}
-	q, err := apiQuery(r, "state")
+	f, err := core.ParseTargetFilter(r.URL.Query(), core.PageParameters()...)
 	if err != nil {
 		return nil, err
 	}
-	states, err := valuesOf(q, "state", targetStates)
-	if err != nil {
-		return nil, err
-	}
-	return s.opts.Services.Scans.Targets(r.Context(), r.Principal, id, states, r.Page())
+	return s.opts.Services.Scans.Machines(r.Context(), r.Principal, id, f, r.Page())
+}
+
+func (s *Server) apiDetectionLast(r *Request) (any, error) {
+	return s.opts.Services.Scans.OfDetection(r.Context(), r.Principal, r.PathValue("id"))
 }
 
 // valuesOf reads a parameter that can stand there more than once.

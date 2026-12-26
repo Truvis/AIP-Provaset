@@ -60,10 +60,14 @@ type findingPage struct {
 	Now       string // the state in the bar that stays: "In progress, 2 Jan 2027"
 	Talk      *Talk
 	Log       string // the log of the scan that reached the verdict
-	Work      []Pair
-	Form      *Form
-	Edit      []Field
-	CVSS      string
+	// Checked is that scan, nil when it is not one of the last ten. Reasons say why a
+	// fact of the machine could not be read.
+	Checked *core.MachineScan
+	Reasons map[string]string
+	Work    []Pair
+	Form    *Form
+	Edit    []Field
+	CVSS    string
 	// CVSSVersion is the version of the standard that the score is of.
 	CVSSVersion string
 	Vector      []string
@@ -272,6 +276,7 @@ func (s *Server) findingData(ctx context.Context, r *Request, id string, q findi
 		return nil, err
 	}
 	page.Talk.Narrow = true
+	page.Reasons = reasons
 	if f.LastScanID != "" && s.mayOpen(p, logPattern) {
 		last, err := services.Scans.OfMachine(ctx, p, m.ID, core.Page{Limit: 10})
 		if err != nil {
@@ -279,6 +284,7 @@ func (s *Server) findingData(ctx context.Context, r *Request, id string, q findi
 		}
 		for _, x := range last.Items {
 			if x.Scan.ID == f.LastScanID {
+				page.Checked = &x
 				page.Log = logHref(x.Target) + "?" + url.Values{"lines": {"all"}, "detection": {f.DetectionID}}.Encode()
 			}
 		}

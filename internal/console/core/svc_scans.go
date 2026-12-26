@@ -67,6 +67,38 @@ func (s *ScanService) Targets(ctx context.Context, p Principal, id string, state
 	return list, s.phases(ctx, id, list.Items)
 }
 
+func (s *ScanService) Machines(ctx context.Context, p Principal, id string, f TargetFilter, page Page) (List[ScanTarget], error) {
+	if _, err := s.Get(ctx, p, id); err != nil {
+		return List[ScanTarget]{}, err
+	}
+	list, err := query(ctx, s.store, func(ctx context.Context, r Reader) (List[ScanTarget], error) { return r.TargetsOf(ctx, id, f, page) })
+	if err != nil {
+		return list, err
+	}
+	return list, s.phases(ctx, id, list.Items)
+}
+
+func (s *ScanService) CountMachines(ctx context.Context, p Principal, id string, f TargetFilter) (int, error) {
+	if _, err := s.Get(ctx, p, id); err != nil {
+		return 0, err
+	}
+	return query(ctx, s.store, func(ctx context.Context, r Reader) (int, error) { return r.CountTargets(ctx, id, f) })
+}
+
+func (s *ScanService) OfDetection(ctx context.Context, p Principal, detectionID string) (DetectionRuns, error) {
+	if err := p.Require(RoleViewer); err != nil {
+		return DetectionRuns{}, err
+	}
+	return query(ctx, s.store, func(ctx context.Context, r Reader) (DetectionRuns, error) { return r.RunsOf(ctx, detectionID) })
+}
+
+func (s *ScanService) FailedDetections(ctx context.Context, p Principal) (map[string]int, error) {
+	if err := p.Require(RoleViewer); err != nil {
+		return nil, err
+	}
+	return query(ctx, s.store, func(ctx context.Context, r Reader) (map[string]int, error) { return r.FailedDetections(ctx) })
+}
+
 func (s *ScanService) Times(ctx context.Context, p Principal, id string) (ScanTimes, error) {
 	if _, err := s.Get(ctx, p, id); err != nil {
 		return ScanTimes{}, err

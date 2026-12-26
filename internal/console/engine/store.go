@@ -117,12 +117,15 @@ func (e *Engine) apply(ctx context.Context, tx core.Tx, r *run, s core.Scan, t c
 		mark := core.ScanMark{At: now, ScanID: s.ID, Error: t.Error, OS: osOf(out.report), Access: state}
 		if t.State == core.TargetCompleted {
 			mark.Versions = core.VersionCheckOf(&out.report, r.content.bundles)
-			mark.OldPrograms = out.old
+			mark.OldPrograms, mark.Services = out.old, out.services
 			t.VersionState = mark.Versions.State
 			mark.Containers = core.ContainersOf(&out.report)
 			t.Containers = mark.Containers
 		}
 		if err := tx.MarkScanned(ctx, m.ID, mark); err != nil {
+			return false, err
+		}
+		if err := measure(ctx, tx, &t, out); err != nil {
 			return false, err
 		}
 		if t.State == core.TargetCompleted && out.read != nil {
@@ -160,6 +163,23 @@ func (e *Engine) apply(ctx context.Context, tx core.Tx, r *run, s core.Scan, t c
 	}
 	changed := len(end.Changes) - t.Opened - t.Closed
 	return false, saveLog(ctx, tx, out, end, &model.TraceEvent{Opened: t.Opened, Closed: t.Closed, Changed: max(changed, 0)})
+}
+
+// measure keeps what the page of the scan says about a machine beside its numbers:
+// what attackers use of it, or what was open when it could not be checked.
+func measure(ctx context.Context, tx core.Tx, t *core.ScanTarget, out outcome) error {
+	all, used, err := tx.ExposedOn(ctx, t.Machine.ID)
+	if err != nil {
+		return err
+	}
+	if t.State != core.TargetCompleted {
+		t.Was = &all
+		return nil
+	}
+	if t.Used = &used; out.took == nil {
+		return nil
+	}
+	return tx.SaveDetectionTimes(ctx, t.Machine.ID, t.ScanID, out.took)
 }
 
 // saveLog stores the log of a run in the transaction of its result, so that there is

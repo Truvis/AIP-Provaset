@@ -14,6 +14,7 @@ var (
 		"user: the id of a person",
 		"team: the id of a team",
 		"kev: true or false, whether attackers use a flaw that it ends",
+		"attacks: exploited, exploit_public, none_stated or not_looked, the most urgent answer for the flaws that it ends. Repeat it for several",
 		"overdue: true for tasks past their date",
 		"not_fixed: true for tasks that a scan has sent back",
 		"due_within: due in less than so many days, or late",

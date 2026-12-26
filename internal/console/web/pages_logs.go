@@ -24,6 +24,7 @@ type logsPage struct {
 	Runs      int
 	Said      string // "in the last 24 hours, 52 with a problem"
 	By        Segments
+	Export    *Export
 	Groups    []logsGroup
 	Rows      []logsRow
 	Pager     Pager
@@ -89,7 +90,7 @@ type logsQuery struct {
 func readLogsQuery(q url.Values) (logsQuery, error) {
 	out := logsQuery{by: cmp.Or(q.Get("group"), string(core.LogsByKind))}
 	if out.by != byNoLogGroup && !slices.Contains(core.LogGroupBys(), core.LogGroupBy(out.by)) {
-		return out, core.Invalidf("group", "The logs are grouped by kind, detection, cause or machine.")
+		return out, core.Invalidf("group", "The logs are grouped by kind, scan, detection, cause or machine.")
 	}
 	var err error
 	out.filter, err = core.ParseLogFilter(q, append(core.PageParameters(), "group", "from")...)
@@ -97,7 +98,7 @@ func readLogsQuery(q url.Values) (logsQuery, error) {
 	if f.On != "" {
 		f.Days = 0
 	}
-	if f.Days == 0 && f.On == "" && !f.Last && f.Same == "" {
+	if f.Days == 0 && f.On == "" && !f.Last && f.Same == "" && f.ScanID == "" {
 		f.Days = 1
 	}
 	if f.Query != "" { // a text is looked for in one log after the other
@@ -137,6 +138,8 @@ func (q logsQuery) period(now time.Time) string {
 		return "in the last " + count(f.Days, "day", "days")
 	case f.Last:
 		return "the last one of each machine"
+	case f.ScanID != "":
+		return "of one scan"
 	}
 	return "that are kept"
 }
@@ -185,7 +188,7 @@ func (s *Server) logsShow(w http.ResponseWriter, r *Request) error {
 	seg := func(text, icon string, by string) Segment {
 		return Segment{Text: text, Icon: icon, Href: q.address("group", by), Current: q.by == by}
 	}
-	page.By = Segments{Text: "Group by", Label: "Group by", Small: true, Items: []Segment{seg("Kind", "scans", "kind"), seg("Detection", "detections", "detection"), seg("Cause", "alert", "cause"), seg("Machine", "machines", "machine"), seg("Nothing", "list", byNoLogGroup)}}
+	page.By = Segments{Text: "Group by", Label: "Group by", Small: true, Items: []Segment{seg("Kind", "scans", "kind"), seg("Scan", "clock", "scan"), seg("Detection", "detections", "detection"), seg("Cause", "alert", "cause"), seg("Machine", "machines", "machine"), seg("Nothing", "list", byNoLogGroup)}}
 	if text {
 		page.By.Items = nil
 	}
@@ -201,6 +204,11 @@ func (s *Server) logsShow(w http.ResponseWriter, r *Request) error {
 			page.Empty.Actions = append(page.Empty.Actions, Button{Href: q.address("days", itoa(allLogDays), "on", ""), Text: "Look at all that is kept"})
 		}
 		return s.Render(w, r, http.StatusOK, "logs", page.Head, page)
+	}
+	file := func(format string) string { return address("/logs/export", with(q.url, "format", format)) }
+	page.Export = &Export{What: count(list.Total, "run", "runs"), Links: []Segment{{Text: "CSV", Href: file("csv")}, {Text: "JSON", Href: file("json")}}}
+	if text {
+		page.Export.What = "Every run with this text"
 	}
 	if q.by == byNoLogGroup {
 		for _, x := range list.Items {
@@ -254,6 +262,8 @@ func (s *Server) logsGroups(r *Request, q logsQuery, groups core.LogGroups, page
 		}
 	case core.LogsByMachine:
 		page.Head = "Logs by machine"
+	case core.LogsByScan:
+		page.Head = "Logs by scan"
 	}
 	for i, g := range groups.Groups {
 		x := logsGroup{Name: core.Visible(g.Title, 120), Runs: g.Runs, Problems: g.Problems, Say: say, Open: i < logsGroupsOpen && g.Problems > 0 || len(groups.Groups) == 1}
@@ -276,20 +286,27 @@ func (s *Server) logsGroups(r *Request, q logsQuery, groups core.LogGroups, page
 			if core.ValidID(g.Key) {
 				x.Href, x.HrefText = "/machines/"+g.Key, "The machine"
 			}
+		case core.LogsByScan:
+			if g.Scan != nil {
+				x.Sub = strings.TrimSuffix(sinceDay(r.Now, g.Scan.At)+", "+g.Scan.At.UTC().Format("15:04")+" UTC. "+slowest, ". ")
+				x.Href, x.HrefText = "/scans/"+g.Scan.ID, "The scan"
+			}
 		case core.LogsByKind:
+			x.Sub = scansOf(g.Scans)
 			switch core.LogKind(g.Key) {
+			case core.LogSSH:
 			case core.LogWeb:
-				x.Sub = "The version that a web server shows, and nothing of the machine"
+				x.Sub += ". The version that a web server shows, and nothing of the machine"
 			case core.LogRootfs:
-				x.Sub = "No services, ports and programs are known there"
+				x.Sub += ". No services, ports and programs are known there"
 			case core.LogContent:
 				x.Sub = "Looks for new detections and version data"
 			case core.LogDiscovery:
 				x.Sub = "Which addresses of a network answer"
 			case core.LogAccess:
-				x.Sub = "Logs in and asks what can be read. No finding changes"
+				x.Sub += ". Logs in and asks what can be read. No finding changes"
 			}
-			x.Sub = strings.TrimPrefix(x.Sub+". "+slowest, ". ")
+			x.Sub = strings.TrimPrefix(strings.TrimPrefix(x.Sub, ". ")+". "+slowest, ". ")
 		}
 		for _, y := range g.First {
 			row := newLogsRow(r.Now, y)
@@ -306,6 +323,40 @@ func (s *Server) logsGroups(r *Request, q logsQuery, groups core.LogGroups, page
 		}
 		page.Groups = append(page.Groups, x)
 	}
+}
+
+// scansOf names the scans that a group of runs belongs to: "Nightly scan, Web and edge
+// and 2 scans started by hand".
+func scansOf(list []core.LogScans) string {
+	var names []string
+	for _, x := range list {
+		names = append(names, x.Name())
+	}
+	return someOf(names, 3)
+}
+
+// logsExport writes the runs of a filter as a file, one line for each.
+func (s *Server) logsExport(w http.ResponseWriter, r *Request) error {
+	format, query, err := exportQuery(r)
+	if err != nil {
+		return err
+	}
+	q, err := readLogsQuery(query)
+	if err != nil {
+		return err
+	}
+	columns := []string{"started_at", "kind", "machine", "machine_id", "object", "system", "owner", "result", "cause", "what_happened", "to_look_at", "detections_without_answer", "lines", "level", "took_ms", "content_version", "scan_id", "log_id"}
+	return exportList(s, w, r, exportFile[core.RunLog]{name: "logs", sheet: "Logs", format: format, action: core.ActionLogExport, filter: q.url.Encode(), columns: columns,
+		list: func(ctx context.Context, p core.Page) (core.List[core.RunLog], error) {
+			return s.opts.Services.Logs.Runs(ctx, r.Principal, q.filter, p)
+		},
+		row: func(x core.RunLog) []any {
+			object := ""
+			if x.Machine.ID == "" {
+				object = x.Name
+			}
+			return []any{x.StartedAt, string(x.Kind), x.Machine.Name, x.Machine.ID, object, x.System, x.Owner, string(x.Result), x.Cause, x.What, x.Problems, x.Unclear, x.Lines, string(x.Level), int(x.TookMS), int(x.ContentVersion), x.ScanID, x.ID}
+		}})
 }
 
 func newLogsRow(now time.Time, x core.RunLog) logsRow {
@@ -496,6 +547,17 @@ func (s *Server) logsFilters(ctx context.Context, r *Request, q logsQuery) (Filt
 			name = core.Visible(m.Name, 60)
 		}
 		token("Machine: "+name, "machine", "")
+	}
+	if f.ScanID != "" {
+		name := "one that is gone"
+		if x, err := s.opts.Services.Scans.Get(ctx, p, f.ScanID); err == nil {
+			schedules, _, err := s.scheduleNames(ctx, r)
+			if err != nil {
+				return FilterForm{}, err
+			}
+			name = core.NameOfScan(x, schedules[x.ScheduleID]) + ", " + sinceDay(r.Now, scanStart(x)) + ", " + scanStart(x).UTC().Format("15:04") + " UTC"
+		}
+		token("Scan: "+name, "scan", "")
 	}
 	if f.Detection != "" {
 		token("Detection: "+core.Visible(f.Detection, 60), "detection", "")

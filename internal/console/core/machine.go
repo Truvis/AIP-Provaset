@@ -447,6 +447,10 @@ type Machines interface {
 	// makes no finding. AccessResult returns the last result.
 	CheckAccess(ctx context.Context, p Principal, id string) (AccessResult, error)
 	AccessResult(ctx context.Context, p Principal, id string) (AccessResult, error)
+	// Services is what the last good scan saw listen and run, with the open findings
+	// of the packages that it comes from. A port or a program without a known package
+	// says why.
+	Services(ctx context.Context, p Principal, id string) (MachineServices, error)
 	// Access is the page /access: machines that cannot be read, or are read
 	// less well than before, by cause. The machines of a cause come from List.
 	Access(ctx context.Context, p Principal) (AccessOverview, error)
@@ -490,11 +494,12 @@ type ScanMark struct {
 	// Access is the state that NextAccess returned.
 	Access AccessState
 	// Versions is what the version data covers, OldPrograms what runs since
-	// before an update, Containers what runs in containers. They are ignored
-	// after a failed scan.
+	// before an update, Containers what runs in containers, Services what listens and
+	// runs. They are ignored after a failed scan.
 	Versions    VersionCheck
 	OldPrograms []OldProgram
 	Containers  *model.Containers
+	Services    *MachineServices
 }
 
 // MachineReader reads the inventory.

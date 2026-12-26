@@ -146,6 +146,14 @@ type Options struct {
 	// OnFacts, when set, gets the facts of every target that could be read,
 	// before OnResult. The caller must not change them.
 	OnFacts func(target string, facts *model.Facts)
+	// OnTimes, when set, gets how long each detection of the content took to
+	// decide about a target, before OnResult and never for a web address. The
+	// time to read the facts is not in it: several detections share them.
+	OnTimes func(target string, took map[string]time.Duration)
+	// Also are facts that the caller wants of a target besides what the
+	// detections need. They change no answer. One that cannot be read is not
+	// known and stands nowhere: nobody has to repair an access for it.
+	Also []model.FactRequest
 	// OnStep, when set, is called when a target gets to a step, from its
 	// goroutine. It is for somebody who watches, and nothing depends on it.
 	OnStep func(target string, s Step)

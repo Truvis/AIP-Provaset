@@ -6,7 +6,8 @@ import "provaset/internal/console/core"
 // machine does not have a flaw. The files that they offer are in routes_logs.go.
 func (s *Server) logPageRoutes() []Route {
 	return []Route{
-		{Method: get, Pattern: "/logs", Access: viewer, Handler: s.logsShow},      // ?group=kind, detection, cause or machine
+		{Method: get, Pattern: "/logs", Access: viewer, Handler: s.logsShow}, // ?group=kind, scan, detection, cause or machine
+		{Method: get, Pattern: "/logs/export", Access: viewer, Handler: s.logsExport},
 		{Method: get, Pattern: "/logs/{id}", Access: viewer, Handler: s.logOfRun}, // a search or an update of the content
 		{Method: get, Pattern: logPattern, Access: viewer, Handler: s.logShow},
 		{Method: get, Pattern: factsPattern, Access: operator, Handler: s.factsShow},

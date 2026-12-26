@@ -1297,6 +1297,7 @@ type startJob struct {
 	Mine             bool
 	State            string
 	Restart          bool
+	Runs             string // the program that has to start again, when a scan saw it
 	// Sends is set when the task can be changed from here, Seen is what the page shows
 	// of it.
 	Sends bool
@@ -1470,6 +1471,10 @@ func taskID(t *core.TaskRef) string {
 
 func (b *startBuilder) job(u core.InstallRow, due time.Time, known map[string]core.Task) startJob {
 	j := startJob{Href: "/fixes/" + u.Key, Package: core.Visible(u.Package, 80), Version: Version{Same: core.Visible(u.FixedVersion, 120)}, KEV: u.KEV, Task: u.Task, Restart: u.Kernel}
+	if r := u.FixGroup.Restart; r != nil && r.Kind == core.RestartService {
+		names := r.Names()
+		j.Runs = core.Visible(someOf(names, 2), 80) + plural(len(names), " has the old code until it starts again", " have the old code until they start again")
+	}
 	if due.IsZero() {
 		j.Left = "No date"
 	} else {

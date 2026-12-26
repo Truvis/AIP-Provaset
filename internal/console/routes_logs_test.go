@@ -3,6 +3,7 @@ package console
 import (
 	"fmt"
 	"net/url"
+	"strings"
 )
 
 // logsOnPages does with the pages about logs, answers and attacks what logsAndWhy and
@@ -17,6 +18,13 @@ func (w *tour) logsOnPages() {
 	c.page("/logs?group=detection&days=30", "Logs by detection")
 	c.page("/logs?group=cause", "Logs by cause", "The login was refused")
 	c.page("/logs?group=none&machine="+debian+"&days=30", "Machine: ")
+	c.page("/logs?group=scan&days=30", "Logs by scan", "Machines with the tag web")
+	c.page("/logs?group=none&scan="+text(last, "items.0.scan_id"), "Scan: ", "of one scan")
+	for _, format := range []string{"csv", "json"} {
+		if a := c.send("GET", "/logs/export?days=30&format="+format, "", nil); a.status != 200 || !strings.Contains(string(a.body), text(last, "items.0.id")) || !strings.Contains(a.header.Get("Content-Disposition"), "."+format) {
+			c.t.Errorf("the runs as %s: %d", format, a.status)
+		}
+	}
 	update := text(c.want("/api/v1/logs?kind=content"), "items.0.id")
 	c.page("/logs/"+update, "Look for new content")
 

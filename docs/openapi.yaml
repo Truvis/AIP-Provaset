@@ -484,6 +484,36 @@ paths:
           $ref: '#/components/responses/NotFound'
         "429":
           $ref: '#/components/responses/TooMany'
+  /api/v1/machines/{id}/services:
+    get:
+      operationId: getMachinesIdServices
+      summary: What the last good scan saw listen and run, with the open findings of the packages that it comes from. measured is false when no scan has looked yet, and why says why no package is known
+      tags:
+        - machines
+      x-role: viewer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MachineServices'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
   /api/v1/access:
     get:
       operationId: getAccess
@@ -768,6 +798,41 @@ paths:
             items:
               type: string
           explode: true
+        - name: part
+          in: query
+          description: true for machines of which something could not be read
+          schema:
+            type: string
+        - name: used
+          in: query
+          description: true for machines with something exposed that attackers use. A scan that did not measure it has none
+          schema:
+            type: string
+        - name: was_exposed
+          in: query
+          description: true for machines that could not be checked and had something exposed before
+          schema:
+            type: string
+        - name: owner
+          in: query
+          description: the owner that the machine has now. An empty value means machines without one
+          schema:
+            type: string
+        - name: tag
+          in: query
+          description: a tag that the machine has now
+          schema:
+            type: string
+        - name: q
+          in: query
+          description: a part of the name
+          schema:
+            type: string
+        - name: slower
+          in: query
+          description: the scan of the machine took longer than so many seconds
+          schema:
+            type: string
         - name: cursor
           in: query
           description: the value of next of the page before. Empty for the first page
@@ -1071,6 +1136,32 @@ paths:
         - name: own_report
           in: query
           description: true or false, whether a link of the organisation belongs to the flaw
+          schema:
+            type: string
+        - name: update_attacks
+          in: query
+          description: as attacks, the most urgent answer for the whole update that ends the finding. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: update_task
+          in: query
+          description: true or false, whether the update has an open task on any machine
+          schema:
+            type: string
+        - name: update_restart
+          in: query
+          description: machine, service or not_known, what has to start again after the update. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: in_task
+          in: query
+          description: true or false, whether an open task takes care of the finding on its machine
           schema:
             type: string
         - name: reviewed
@@ -1405,6 +1496,32 @@ paths:
         - name: own_report
           in: query
           description: true or false, whether a link of the organisation belongs to the flaw
+          schema:
+            type: string
+        - name: update_attacks
+          in: query
+          description: as attacks, the most urgent answer for the whole update that ends the finding. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: update_task
+          in: query
+          description: true or false, whether the update has an open task on any machine
+          schema:
+            type: string
+        - name: update_restart
+          in: query
+          description: machine, service or not_known, what has to start again after the update. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: in_task
+          in: query
+          description: true or false, whether an open task takes care of the finding on its machine
           schema:
             type: string
         - name: reviewed
@@ -1752,6 +1869,32 @@ paths:
           description: true or false, whether a link of the organisation belongs to the flaw
           schema:
             type: string
+        - name: update_attacks
+          in: query
+          description: as attacks, the most urgent answer for the whole update that ends the finding. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: update_task
+          in: query
+          description: true or false, whether the update has an open task on any machine
+          schema:
+            type: string
+        - name: update_restart
+          in: query
+          description: machine, service or not_known, what has to start again after the update. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: in_task
+          in: query
+          description: true or false, whether an open task takes care of the finding on its machine
+          schema:
+            type: string
         - name: reviewed
           in: query
           description: true or false, whether a person has read the detection
@@ -2054,6 +2197,32 @@ paths:
         - name: own_report
           in: query
           description: true or false, whether a link of the organisation belongs to the flaw
+          schema:
+            type: string
+        - name: update_attacks
+          in: query
+          description: as attacks, the most urgent answer for the whole update that ends the finding. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: update_task
+          in: query
+          description: true or false, whether the update has an open task on any machine
+          schema:
+            type: string
+        - name: update_restart
+          in: query
+          description: machine, service or not_known, what has to start again after the update. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: in_task
+          in: query
+          description: true or false, whether an open task takes care of the finding on its machine
           schema:
             type: string
         - name: reviewed
@@ -3582,6 +3751,36 @@ paths:
           $ref: '#/components/responses/NotFound'
         "429":
           $ref: '#/components/responses/TooMany'
+  /api/v1/detections/{id}/last-scan:
+    get:
+      operationId: getDetectionsIdLastScan
+      summary: 'What the last scan of each machine did with a detection: the machines with another answer than before, where it failed, and how long it took. A machine that was not checked is not in it'
+      tags:
+        - detections
+      x-role: viewer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetectionRuns'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
   /api/v1/content:
     get:
       operationId: getContent
@@ -4360,6 +4559,32 @@ paths:
           description: true or false, whether a link of the organisation belongs to the flaw
           schema:
             type: string
+        - name: update_attacks
+          in: query
+          description: as attacks, the most urgent answer for the whole update that ends the finding. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: update_task
+          in: query
+          description: true or false, whether the update has an open task on any machine
+          schema:
+            type: string
+        - name: update_restart
+          in: query
+          description: machine, service or not_known, what has to start again after the update. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: in_task
+          in: query
+          description: true or false, whether an open task takes care of the finding on its machine
+          schema:
+            type: string
         - name: reviewed
           in: query
           description: true or false, whether a person has read the detection
@@ -4569,6 +4794,14 @@ paths:
           description: true or false, whether attackers use a flaw that it ends
           schema:
             type: string
+        - name: attacks
+          in: query
+          description: exploited, exploit_public, none_stated or not_looked, the most urgent answer for the flaws that it ends. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
         - name: overdue
           in: query
           description: true for tasks past their date
@@ -4738,6 +4971,14 @@ paths:
           description: true or false, whether attackers use a flaw that it ends
           schema:
             type: string
+        - name: attacks
+          in: query
+          description: exploited, exploit_public, none_stated or not_looked, the most urgent answer for the flaws that it ends. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
         - name: overdue
           in: query
           description: true for tasks past their date
@@ -4841,6 +5082,14 @@ paths:
           description: true or false, whether attackers use a flaw that it ends
           schema:
             type: string
+        - name: attacks
+          in: query
+          description: exploited, exploit_public, none_stated or not_looked, the most urgent answer for the flaws that it ends. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
         - name: overdue
           in: query
           description: true for tasks past their date
@@ -6530,6 +6779,11 @@ paths:
           description: the id of a machine
           schema:
             type: string
+        - name: scan
+          in: query
+          description: the id of a scan
+          schema:
+            type: string
         - name: owner
           in: query
           description: an owner of machines. An empty value means machines without one
@@ -6620,7 +6874,7 @@ paths:
       parameters:
         - name: group
           in: query
-          description: kind, detection, cause, machine
+          description: kind, scan, detection, cause, machine
           schema:
             type: string
         - name: kind
@@ -6658,6 +6912,11 @@ paths:
         - name: machine
           in: query
           description: the id of a machine
+          schema:
+            type: string
+        - name: scan
+          in: query
+          description: the id of a scan
           schema:
             type: string
         - name: owner
@@ -9892,6 +10151,30 @@ components:
       properties:
         changed:
           type: integer
+    ChangedAnswer:
+      type: object
+      required:
+        - machine
+        - change
+        - finding_id
+        - scan_id
+        - at
+      properties:
+        machine:
+          $ref: '#/components/schemas/MachineRef'
+        change:
+          type: string
+          enum:
+            - new
+            - gone
+            - another
+        finding_id:
+          type: string
+        scan_id:
+          type: string
+        at:
+          type: string
+          format: date-time
     ClockDoubt:
       type: object
       properties:
@@ -11019,6 +11302,47 @@ components:
             $ref: '#/components/schemas/DetectionRow'
         next:
           type: string
+    DetectionRuns:
+      type: object
+      required:
+        - machines
+        - failed
+        - changed
+        - new
+        - gone
+        - another
+        - measured
+        - median_us
+        - longest_us
+        - total_us
+        - took_us
+      properties:
+        machines:
+          type: integer
+        failed:
+          type: integer
+        changed:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChangedAnswer'
+        new:
+          type: integer
+        gone:
+          type: integer
+        another:
+          type: integer
+        measured:
+          type: integer
+        median_us:
+          type: integer
+        longest_us:
+          type: integer
+        total_us:
+          type: integer
+        took_us:
+          type: object
+          additionalProperties:
+            type: integer
     DetectionWord:
       type: object
       required:
@@ -11424,6 +11748,16 @@ components:
           type: string
         ransomware:
           type: boolean
+    ExposedCounts:
+      type: object
+      required:
+        - exposed
+        - exposed_by_version
+      properties:
+        exposed:
+          type: integer
+        exposed_by_version:
+          type: integer
     ExtendBody:
       type: object
       required:
@@ -12264,6 +12598,7 @@ components:
         - exposed
         - by_version
         - kev
+        - attacks
         - priority
       properties:
         key:
@@ -12310,6 +12645,13 @@ components:
           type: integer
         kev:
           type: boolean
+        attacks:
+          type: string
+          enum:
+            - exploited
+            - exploit_public
+            - not_looked
+            - none_stated
         priority:
           type: string
           enum:
@@ -12319,6 +12661,10 @@ components:
             - low
             - info
             - unknown
+        restart:
+          anyOf:
+            - $ref: '#/components/schemas/Restart'
+            - type: "null"
         due_at:
           type: string
           format: date-time
@@ -12727,6 +13073,7 @@ components:
         - exposed
         - by_version
         - kev
+        - attacks
         - priority
         - due
       properties:
@@ -12774,6 +13121,13 @@ components:
           type: integer
         kev:
           type: boolean
+        attacks:
+          type: string
+          enum:
+            - exploited
+            - exploit_public
+            - not_looked
+            - none_stated
         priority:
           type: string
           enum:
@@ -12783,6 +13137,10 @@ components:
             - low
             - info
             - unknown
+        restart:
+          anyOf:
+            - $ref: '#/components/schemas/Restart'
+            - type: "null"
         due_at:
           type: string
           format: date-time
@@ -13126,6 +13484,39 @@ components:
           type: integer
         process:
           type: string
+    ListeningPort:
+      type: object
+      required:
+        - proto
+        - port
+        - addresses
+      properties:
+        proto:
+          type: string
+        port:
+          type: integer
+        addresses:
+          type: array
+          items:
+            type: string
+        program:
+          type: string
+        package:
+          type: string
+        why:
+          type: string
+          enum:
+            - not_known
+            - file_not_read
+            - own_build
+            - not_installed
+            - several
+            - which_one
+            - program_not_read
+        findings:
+          anyOf:
+            - $ref: '#/components/schemas/PackageFindings'
+            - type: "null"
     LogChange:
       type: object
       required:
@@ -13250,6 +13641,14 @@ components:
           type: integer
         slowest_ms:
           type: integer
+        scans:
+          type: array
+          items:
+            $ref: '#/components/schemas/LogScans'
+        scan:
+          anyOf:
+            - $ref: '#/components/schemas/LogScan'
+            - type: "null"
         first:
           type: array
           items:
@@ -13268,6 +13667,7 @@ components:
           type: string
           enum:
             - kind
+            - scan
             - detection
             - cause
             - machine
@@ -13480,6 +13880,39 @@ components:
           items:
             $ref: '#/components/schemas/LogDetection'
         searched:
+          type: integer
+    LogScan:
+      type: object
+      required:
+        - id
+        - at
+        - by
+      properties:
+        id:
+          type: string
+        at:
+          type: string
+          format: date-time
+        by:
+          $ref: '#/components/schemas/Actor'
+    LogScans:
+      type: object
+      required:
+        - trigger
+        - scans
+        - runs
+      properties:
+        schedule:
+          type: string
+        trigger:
+          type: string
+          enum:
+            - manual
+            - schedule
+            - api
+        scans:
+          type: integer
+        runs:
           type: integer
     LogSettings:
       type: object
@@ -13797,6 +14230,45 @@ components:
         everything:
           type: string
           format: date-time
+    MachineProgram:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+        unit:
+          type: string
+        running:
+          anyOf:
+            - type: boolean
+            - type: "null"
+        starts:
+          anyOf:
+            - type: boolean
+            - type: "null"
+        old:
+          type: boolean
+        package:
+          type: string
+        names:
+          type: array
+          items:
+            type: string
+        why:
+          type: string
+          enum:
+            - not_known
+            - file_not_read
+            - own_build
+            - not_installed
+            - several
+            - which_one
+            - program_not_read
+        findings:
+          anyOf:
+            - $ref: '#/components/schemas/PackageFindings'
+            - type: "null"
     MachineRef:
       type: object
       required:
@@ -13807,6 +14279,31 @@ components:
           type: string
         name:
           type: string
+    MachineServices:
+      type: object
+      required:
+        - measured
+        - ports
+        - programs
+      properties:
+        measured:
+          type: boolean
+        ports_state:
+          type: string
+          enum:
+            - read
+            - not_asked
+            - not_read
+        ports:
+          type: array
+          items:
+            $ref: '#/components/schemas/ListeningPort'
+        programs:
+          type: array
+          items:
+            $ref: '#/components/schemas/MachineProgram'
+        gaps:
+          type: boolean
     MachineWhy:
       type: object
       required:
@@ -14650,6 +15147,30 @@ components:
             type: array
             items:
               $ref: '#/components/schemas/Setting'
+    PackageFindings:
+      type: object
+      required:
+        - "n"
+        - exposed
+        - used_in_attacks
+      properties:
+        "n":
+          type: integer
+        exposed:
+          type: integer
+        used_in_attacks:
+          type: integer
+        worst:
+          type: string
+          enum:
+            - exposed
+            - exposed_by_version
+            - potential
+            - affected_exposure_unknown
+            - affected_not_exposed
+            - version_unknown
+            - not_affected
+            - not_applicable
     PackageHit:
       type: object
       required:
@@ -15866,6 +16387,21 @@ components:
             $ref: '#/components/schemas/Request'
         next:
           type: string
+    Restart:
+      type: object
+      required:
+        - kind
+      properties:
+        kind:
+          type: string
+          enum:
+            - machine
+            - service
+            - not_known
+        programs:
+          type: array
+          items:
+            $ref: '#/components/schemas/RunningProgram'
     Row:
       type: object
       required:
@@ -16064,6 +16600,18 @@ components:
         started_at:
           type: string
           format: date-time
+    RunningProgram:
+      type: object
+      required:
+        - name
+        - machines
+      properties:
+        name:
+          type: string
+        unit:
+          type: string
+        machines:
+          type: integer
     SavedFilter:
       type: object
       required:
@@ -16413,6 +16961,16 @@ components:
           anyOf:
             - $ref: '#/components/schemas/AccessBefore'
             - type: "null"
+        used_in_attacks:
+          anyOf:
+            - $ref: '#/components/schemas/ExposedCounts'
+            - type: "null"
+        exposed_before:
+          anyOf:
+            - $ref: '#/components/schemas/ExposedCounts'
+            - type: "null"
+        owner:
+          type: string
         version_state:
           type: string
         containers:
@@ -17198,6 +17756,13 @@ components:
           type: integer
         kev:
           type: boolean
+        attacks:
+          type: string
+          enum:
+            - exploited
+            - exploit_public
+            - not_looked
+            - none_stated
         comments:
           type: integer
         created_by:
@@ -17334,6 +17899,10 @@ components:
           type: string
         kernel:
           type: boolean
+        restart:
+          anyOf:
+            - $ref: '#/components/schemas/Restart'
+            - type: "null"
         more:
           type: array
           items:

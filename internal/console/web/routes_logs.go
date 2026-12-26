@@ -15,6 +15,7 @@ var (
 		"cause: " + strings.Join(core.LogCauses(), ", ") + ". Repeat it for several",
 		"level: " + strings.Join(strs(core.LogLevels()), ", ") + ". Repeat it for several",
 		"machine: the id of a machine",
+		"scan: the id of a scan",
 		"owner: an owner of machines. An empty value means machines without one",
 		"tag: a tag of machines",
 		"detection: the id of a detection that failed or has no clear answer in the run",

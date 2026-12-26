@@ -50,9 +50,16 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answe
 	results := newResults(s.data, facts)
 	opts := s.eval
 	opts.Trace = log
+	var took map[string]time.Duration
+	if s.opts.OnTimes != nil {
+		took = make(map[string]time.Duration, len(s.dets))
+	}
 	for _, det := range s.dets {
-		began := clock(log)
+		began, from := clock(log), time.Now()
 		finding, err := evaluate(ctx, det, facts, opts)
+		if took != nil {
+			took[det.ID] = time.Since(from)
+		}
 		if err != nil {
 			log.Add(model.TraceSteps, began, notRun(det.ID, err))
 			tr.DetectionsFailed = append(tr.DetectionsFailed, failed(det, err.Error()))
@@ -66,6 +73,9 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answe
 	results.finish(tr, s.started)
 	beside(tr, containers)
 	traceResults(log, begin, tr, results)
+	if took != nil {
+		s.opts.OnTimes(tr.Target, took)
+	}
 	if s.opts.OnResult != nil {
 		var earlier []Earlier
 		if s.opts.Earlier != nil {
@@ -174,7 +184,8 @@ func (s *scanner) guard(ctx context.Context, t collect.Transport, collect func()
 //  4. the remaining requests of detections whose rows say "affected", and the
 //     programs of those whose package is not there. When one of these runs, its
 //     instances are read in another round;
-//  5. which containers run on the target, for the report alone.
+//  5. what the caller wants besides (Options.Also);
+//  6. which containers run on the target, for the report alone.
 //
 // The conditions of a detection are looked at only when the target is
 // affected by version, so the facts of all other detections would be read
@@ -241,6 +252,9 @@ func (s *scanner) collect(ctx context.Context, t collect.Transport, log *model.T
 		// nobody can say is no gap in what was read about the machine.
 		facts.Unknown = slices.DeleteFunc(facts.Unknown, func(u model.UnknownFact) bool { return aside[u.Path] && !wanted[u.Path] })
 	}
+	if err := s.also(ctx, t, facts, served); err != nil {
+		return nil, nil, err
+	}
 	// Only now is it known that nothing else is asked, so the processes are
 	// listed once more.
 	containers, err := collect.Last(ctx, t, facts, nil)
@@ -248,6 +262,24 @@ func (s *scanner) collect(ctx context.Context, t collect.Transport, log *model.T
 		return nil, nil, err
 	}
 	return facts, containers, nil
+}
+
+// also reads what the caller wants besides. A target that is no running system has
+// none of it.
+func (s *scanner) also(ctx context.Context, t collect.Transport, facts *model.Facts, served map[model.FactRequest]bool) error {
+	for _, r := range s.opts.Also {
+		if served[r] || !t.Live() {
+			continue
+		}
+		before := len(facts.Unknown)
+		if err := collect.Extend(ctx, t, facts, []model.FactRequest{r}); err != nil {
+			return err
+		}
+		if len(facts.Unknown) > before {
+			facts.Unknown = slices.DeleteFunc(facts.Unknown, func(u model.UnknownFact) bool { return slices.Contains(r.UnknownPaths(), u.Path) })
+		}
+	}
+	return nil
 }
 
 // union removes repeated requests and keeps the order of first use. Two kv

@@ -92,6 +92,11 @@ func (w *World) goOn() {
 }
 
 func (w *World) finishTarget(x *scan, t *core.ScanTarget) {
+	defer func() {
+		if m := w.machineAt[t.Machine.ID]; m != nil && x.Kind == core.KindScan {
+			w.measure(t, m)
+		}
+	}()
 	t.StartedAt = x.StartedAt.Add(time.Duration(t.Position/atOnce) * 30 * time.Second)
 	t.Phase, t.FinishedAt = core.PhaseNone, t.StartedAt.Add(38*time.Second+time.Duration(t.Position*7%40)*time.Second)
 	m := w.machineAt[t.Machine.ID]
@@ -224,11 +229,13 @@ func (w *World) pastScan(name string, started time.Time, took time.Duration, tri
 		t.StartedAt, t.FinishedAt = started, started.Add(min(took, 40*time.Second+time.Duration(i)*time.Second))
 		if slices.Contains(failed, m) {
 			t.State, t.Access, t.Error, t.ErrorKind = core.TargetFailed, core.AccessNone, cmp.Or(m.raw, notReady(m)), cmp.Or(m.Access.ErrorKind, core.ErrorHostKey)
+			w.measure(t, m)
 			continue
 		}
 		t.State, t.Access, t.Facts, t.Unknown, t.UnknownFacts, t.Lost = core.TargetCompleted, m.Access.Level, m.Access.Facts, m.Access.Unknown, len(m.Access.Unknown), m.Access.Lost
 		t.Evaluated = len(load().ids)
 		w.tallyTarget(t, m)
+		w.measure(t, m)
 		x.Counts.Merge(t.Counts)
 		x.ByVersion += t.ByVersion
 	}

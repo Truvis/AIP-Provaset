@@ -170,12 +170,12 @@ func (t *tx) findingParts(ctx context.Context, f core.FindingFilter) ([]part, er
 	if f.Overdue || !f.DueBefore.IsZero() || f.DueWithin > 0 || f.NoDue || len(f.Exceptions) > 0 || len(f.Due) > 0 {
 		resolved, retired = false, false
 	}
-	if len(f.ClosedIn) > 0 || !f.ClosedSince.IsZero() || f.ClosedWithin > 0 || len(f.Resolutions) > 0 || f.DueMet != nil {
+	if len(f.ClosedIn) > 0 || !f.ClosedSince.IsZero() || !f.ClosedBefore.IsZero() || f.ClosedWithin > 0 || len(f.Resolutions) > 0 || f.DueMet != nil {
 		open, accepted, alarm = false, false, false
 	}
 	plain := len(rest.parts) == 0
 	undated := f
-	undated.States, undated.ClosedSince, undated.ClosedWithin = nil, time.Time{}, 0
+	undated.States, undated.ClosedSince, undated.ClosedBefore, undated.ClosedWithin = nil, time.Time{}, time.Time{}, 0
 	dated := emptyFilter(undated)
 	var out []part
 	if open || accepted || alarm {
@@ -308,7 +308,7 @@ func (t *tx) findingConds(ctx context.Context, f core.FindingFilter) (c conds, n
 		t.ownerConds(&c, f)
 	}
 	in(&c, "f.work_state", f.Work)
-	if err := t.fixConds(&c, f); err != nil {
+	if err := t.fixConds(ctx, &c, f); err != nil {
 		return c, narrow, false, err
 	}
 	if f.FixKey != "" {
@@ -342,6 +342,9 @@ func (t *tx) findingConds(ctx context.Context, f core.FindingFilter) (c conds, n
 	}
 	if f.TaskID != "" {
 		c.add(`EXISTS (SELECT 1 FROM tasks k JOIN task_machines km ON km.task = k.seq WHERE k.id = ? AND km.machine = f.machine AND CASE k.kind WHEN 'update' THEN k.fix = f.fix ELSE k.detection = f.detection END)`, f.TaskID)
+	}
+	if f.InTask != nil {
+		c.add(map[bool]string{true: "", false: "NOT "}[*f.InTask] + `EXISTS (SELECT 1 FROM task_machines km JOIN tasks k ON k.seq = km.task WHERE km.machine = f.machine AND k.ended_at = 0 AND CASE k.kind WHEN 'update' THEN k.fix = f.fix ELSE k.detection = f.detection END)`)
 	}
 	in(&c, "f.resolution", f.Resolutions)
 	if f.DueMet != nil {
@@ -405,6 +408,9 @@ func (t *tx) findingConds(ctx context.Context, f core.FindingFilter) (c conds, n
 	}
 	if !f.ClosedSince.IsZero() {
 		c.add("f.closed_at >= ?", ms(f.ClosedSince))
+	}
+	if !f.ClosedBefore.IsZero() {
+		c.add("f.closed_at > 0 AND f.closed_at < ?", ms(f.ClosedBefore))
 	}
 	if f.Query != "" {
 		some, rows, err := t.textFilter(ctx, &c, f.Query)
@@ -1395,9 +1401,23 @@ func (t *tx) FindingsByFix(ctx context.Context, f core.FindingFilter, page core.
 	if err != nil {
 		return out, err
 	}
+	keys := make([]string, 0, len(known))
+	for _, g := range known {
+		if g.Kind == core.FixUpdate {
+			keys = append(keys, g.Key)
+		}
+	}
+	programs, err := t.ProgramsOf(ctx, keys, nil)
+	if err != nil {
+		return out, err
+	}
 	for _, seq := range groups.Items {
 		g := *known[seq]
 		g.Owners, g.Names = owners[seq], names[seq]
+		if g.Kind == core.FixUpdate {
+			restart := core.RestartOf(g.Fix, programs[g.Key])
+			g.Restart = &restart
+		}
 		out.Items = append(out.Items, g)
 	}
 	return out, nil
@@ -1527,7 +1547,6 @@ func (t *tx) fixReach(ctx context.Context, f core.FindingFilter, in string, quic
 		return err
 	}
 	machines := func(g *core.FixGroup, _ int64, v any) { g.Machines = int(number(v)) }
-	detections := func(g *core.FixGroup, _ int64, v any) { g.Detections = int(number(v)) }
 	version := func(_ *core.FixGroup, seq int64, v any) {
 		if s, _ := v.(string); s != "" {
 			versions[seq] = append(versions[seq], s)
@@ -1550,12 +1569,10 @@ func (t *tx) fixReach(ctx context.Context, f core.FindingFilter, in string, quic
 	if err != nil {
 		return err
 	}
-	if some {
-		d.from, v.from = d.from+" WHERE"+in, v.from+" WHERE"+in
-	} else {
+	if !some {
 		// The findings of some machines: the index has them by update and
 		// machine.
-		if d.from, d.args, err = t.findingRows(ctx, f, "f.fix, f.machine, f.detection, f.fixed_version", " AND"+in, "findings_open_fix"); err != nil {
+		if d.from, d.args, err = t.findingRows(ctx, f, "f.fix, f.machine, f.facet, f.detection, f.fixed_version", " AND"+in, "findings_open_fix"); err != nil {
 			return err
 		}
 		if !quick {
@@ -1564,29 +1581,33 @@ func (t *tx) fixReach(ctx context.Context, f core.FindingFilter, in string, quic
 			}
 		}
 	}
+	// One look at the flaws for their number and for what is known about attacks, and
+	// for the versions too where no table has them.
+	type both struct {
+		fix        int64
+		detections int
+		weight     int
+		versions   []string
+	}
+	ofThese, group := "'[]'", " WHERE"+in+" GROUP BY f.fix"
 	if some {
-		if err := take(detections, "SELECT f.fix, count(DISTINCT f.detection) FROM "+d.from+" GROUP BY f.fix", d.args); err != nil {
+		if err := take(version, "SELECT DISTINCT f.fix, f.fixed_version FROM "+v.from+" WHERE"+in, v.args); err != nil {
 			return err
 		}
-		if err := take(version, "SELECT DISTINCT f.fix, f.fixed_version FROM "+v.from, v.args); err != nil {
-			return err
-		}
-	} else { // one look at the findings for both
-		type both struct {
-			fix        int64
-			detections int
-			versions   []string
-		}
-		list, err := all(ctx, t, func(row scanner) (b both, err error) {
-			return b, row.Scan(&b.fix, &b.detections, fromJSON{&b.versions})
-		},
-			"SELECT f.fix, count(DISTINCT f.detection), json_group_array(DISTINCT f.fixed_version) FROM "+d.from+" GROUP BY f.fix", d.args...)
-		if err != nil {
-			return err
-		}
-		for _, b := range list {
-			if g := known[b.fix]; g != nil {
-				g.Detections, versions[b.fix] = b.detections, slices.DeleteFunc(b.versions, func(v string) bool { return v == "" })
+	} else {
+		ofThese, group = "json_group_array(DISTINCT f.fixed_version)", " GROUP BY f.fix"
+	}
+	list, err := all(ctx, t, func(row scanner) (b both, err error) {
+		return b, row.Scan(&b.fix, &b.detections, &b.weight, fromJSON{&b.versions})
+	}, "SELECT f.fix, count(DISTINCT f.detection), max("+weightOfAnswer+"), "+ofThese+" FROM "+d.from+" "+joinAttacks+group, d.args...)
+	if err != nil {
+		return err
+	}
+	for _, b := range list {
+		if g := known[b.fix]; g != nil {
+			g.Detections, g.Attacks = b.detections, answersByWeight[b.weight]
+			for _, v := range b.versions {
+				version(g, b.fix, v)
 			}
 		}
 	}
@@ -1601,7 +1622,7 @@ func (t *tx) fixReach(ctx context.Context, f core.FindingFilter, in string, quic
 		}
 	}
 	// The groups are those of the filter already, so the update is left out here.
-	f.FixKey, f.FixKinds = "", nil
+	f.FixKey, f.FixKinds, f.UpdateAttacks, f.UpdateTask, f.UpdateRestart = "", nil, nil, nil, nil
 	due := func(g *core.FixGroup, _ int64, v any) { g.DueAt = time.UnixMilli(number(v)).UTC() }
 	if !aboutPlaces(f) {
 		// Such a filter leaves few findings, and finding them is the work. They

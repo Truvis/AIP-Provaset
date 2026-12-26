@@ -350,6 +350,9 @@ func (w *World) tasksNow(which func(*deskTask) bool) []core.Task {
 			n.Exposed += btoi(f.Shown() == model.VerdictExposed)
 			n.ByVersion += btoi(f.Shown() == core.ExposedByVersion)
 			n.KEV = n.KEV || f.KEV
+			if n.Attacks == "" || f.Attacks.Answer.Weight() > n.Attacks.Weight() {
+				n.Attacks = f.Attacks.Answer
+			}
 			version[x] = n
 			if !f.DueAt.IsZero() && (due[x].IsZero() || f.DueAt.Before(due[x])) {
 				due[x] = f.DueAt
@@ -359,7 +362,7 @@ func (w *World) tasksNow(which func(*deskTask) bool) []core.Task {
 	var out []core.Task
 	for _, x := range chosen {
 		c, n := x.Task, version[x]
-		c.Findings, c.Exposed, c.ByVersion, c.KEV, c.Names = n.Findings, n.Exposed, n.ByVersion, n.KEV, nil
+		c.Findings, c.Exposed, c.ByVersion, c.KEV, c.Attacks, c.Names = n.Findings, n.Exposed, n.ByVersion, n.KEV, n.Attacks, nil
 		c.Machines, c.Left, c.Proven, c.Accepted, c.Gone, c.Unreached = 0, 0, 0, 0, 0, 0
 		if c.DueRule != core.DueByPerson {
 			c.DueAt = due[x]
@@ -570,6 +573,9 @@ func (t *deskTx) TaskPairs(ctx context.Context, sel core.FindingSelection, setti
 		r.Exposed += btoi(x.Shown() == model.VerdictExposed)
 		r.ByVersion += btoi(x.Shown() == core.ExposedByVersion)
 		r.KEV = r.KEV || x.KEV
+		if r.Attacks == "" || x.Attacks.Answer.Weight() > r.Attacks.Weight() {
+			r.Attacks = x.Attacks.Answer
+		}
 		if d := x.DueAt; !d.IsZero() {
 			if r.DueAt.IsZero() || d.Before(r.DueAt) {
 				r.DueAt = d

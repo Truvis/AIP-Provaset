@@ -29,7 +29,7 @@ func exceptionID(detection, rest string) string { return demo.ID("exception", de
 func fixPages() []string {
 	openssh := fixKey(model.EcosystemDeb, "debian", "12", "openssh")
 	return []string{
-		"/fixes", "/fixes?owner=Platform", "/fixes?owner=", "/fixes?q=nothing-has-this-name", "/fixes?platform=debian+12&kev=false&overdue=true", "/fixes?fix_kind=unknown", "/fixes/save-filter?owner=Platform",
+		"/fixes", "/fixes?owner=Platform", "/fixes?owner=", "/fixes?q=nothing-has-this-name", "/fixes?platform=debian+12&kev=false&overdue=true", "/fixes?fix_kind=unknown", "/fixes/save-filter?owner=Platform", "/fixes?update_attacks=exploit_public", "/fixes?update_task=false&update_restart=service", "/fixes?update_restart=not_known&update_attacks=none_stated&update_attacks=not_looked",
 		"/fixes/" + openssh, "/fixes/" + openssh + "?owner=Platform", "/fixes/" + fixKey(model.EcosystemDeb, "debian", "12", "not-there"), "/fixes/" + fixKey(model.EcosystemDeb, "debian", "12", "expat"),
 		"/fixes/" + core.Fix{Kind: core.FixUnknown}.Key(),
 		"/findings/closed", "/findings/closed?closed_within=90", "/findings/closed?closed_within=7&due_met=false", "/findings/closed?why=machine_removed", "/findings/closed?resolution=package_gone&closed_within=90", "/findings/closed?closed_since=2026-01-01&verdict=exposed&owner=Web",
@@ -40,6 +40,61 @@ func fixPages() []string {
 }
 
 func TestFixPages(t *testing.T) { openForAll(t, fixPages(), nil) }
+
+// TestUpdatesSayWhatIsKnown: an update shows the most urgent of the four answers about
+// attacks, what has to start again, and both can be filtered for.
+func TestUpdatesSayWhatIsKnown(t *testing.T) {
+	v := visit(t, demo.Options{Size: demo.Large}, "j.hale")
+	all := v.get("/fixes").has(t, 200, "51 updates close 3,419 of 3,434 open findings.", "Used", "Code public", "No report", "sshd", "ssh.service", "nginx.service", "Not known")
+	all.hasNot(t, "No use known")
+	inOrder(t, all.text(), "openssh to 1:9.2p1-2+deb12u5", "Code public", "sshd")
+	// The filter and the word in the row are the same.
+	marks := map[core.Attack]string{core.AttackUsed: `class="att att-used"`, core.AttackCodePublic: `class="att att-code"`, core.AttackNoReport: `class="att att-none"`}
+	for answer, mark := range marks {
+		a := v.get("/fixes?update_attacks="+string(answer)).has(t, 200, "Attacks, of the whole update: "+core.AttackLabel(answer))
+		rows := strings.Count(a.Body, `data-l="Earliest date"`)
+		if n := strings.Count(a.Body, mark); rows == 0 || n != rows {
+			t.Errorf("%s: %d rows, and %d of them say it", answer, rows, n)
+		}
+		for other, name := range marks {
+			if other != answer && strings.Contains(a.Body, name) {
+				t.Errorf("the filter %s leaves an update that says %s", answer, other)
+			}
+		}
+	}
+	v.get("/fixes?update_task=true").has(t, 200, "Task for the update: Has one", "In progress")
+	if a := v.get("/fixes?update_task=false").has(t, 200, "Has none"); strings.Contains(a.Body, `data-l="Task"><a `) {
+		t.Error("an update with a task has none")
+	}
+	v.get("/fixes?update_restart=service").has(t, 200, "Has to restart: A service that a scan saw", "sshd", "nginx").hasNot(t, "glibc")
+	v.get("/fixes?update_restart=perhaps").has(t, 400)
+	key := fixKey(model.EcosystemDeb, "debian", "11", "nginx")
+	v.get("/fixes/"+key).has(t, 200, "What runs keeps the old version until it restarts. The last scan saw nginx (nginx.service) on", "Other programs can use it too.", "sudo needrestart -r l")
+	file := v.get("/fixes/export?format=csv&update_restart=service")
+	table, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(file.Body, "\ufeff"))).ReadAll()
+	if err != nil || len(table) < 3 {
+		t.Fatalf("%v, %d rows", err, len(table))
+	}
+	place := func(name string) int {
+		for i, x := range table[0] {
+			if x == name {
+				return i
+			}
+		}
+		t.Fatalf("no column %s in %v", name, table[0])
+		return 0
+	}
+	for _, row := range table[1:] {
+		if row[place("restart")] != "service" || row[place("restart_programs")] == "" || row[place("attacks")] == "" {
+			t.Errorf("%v", row)
+		}
+	}
+	// Findings of which nobody takes care, as a filter of the findings.
+	in, out := v.get("/findings?in_task=true&state=open&group=none").has(t, 200, "Task: In an open task"), v.get("/findings?in_task=false&state=open&group=none").has(t, 200, "Task: In no open task")
+	if in.Body == out.Body {
+		t.Error("both lists are the same")
+	}
+}
 
 func TestFixes(t *testing.T) {
 	v := visit(t, demo.Options{}, "j.hale")

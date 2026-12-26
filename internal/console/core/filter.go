@@ -21,8 +21,8 @@ import (
 // work, detection, fix, fix_kind, exception, q, kev, reviewed, not_checked,
 // overdue, due_before, seen_since, opened_since, closed_since, origin,
 // internet, checked, no_due, platform, resolution, due_met, unit, with_tag,
-// system, product, importance, due, opened_in, closed_in, task, attacks,
-// ransomware, own_report, and in days due_within, opened_within, opened_before, closed_within. Lists repeat the
+// system, product, importance, due, opened_in, closed_in, task, in_task, attacks,
+// ransomware, own_report, update_attacks, update_task, update_restart, and in days due_within, opened_within, opened_before, closed_within. Lists repeat the
 // name. "owner=" selects findings without an owner. Times are days or
 // RFC 3339.
 
@@ -50,6 +50,8 @@ func EncodeFindingFilter(f FindingFilter) url.Values {
 	addAll(q, "importance", f.Importances)
 	addAll(q, "due", f.Due)
 	addAll(q, "attacks", f.Attacks)
+	addAll(q, "update_attacks", f.UpdateAttacks)
+	addAll(q, "update_restart", f.UpdateRestart)
 	addAll(q, "opened_in", f.OpenedIn)
 	addAll(q, "closed_in", f.ClosedIn)
 	for name, v := range map[string]string{"task": f.TaskID, "detection": f.DetectionID, "fix": f.FixKey, "q": f.Query, "origin": string(f.Origin), "internet": string(f.Internet)} {
@@ -57,7 +59,7 @@ func EncodeFindingFilter(f FindingFilter) url.Values {
 			q.Set(name, v)
 		}
 	}
-	for name, v := range map[string]*bool{"kev": f.KEV, "reviewed": f.Reviewed, "not_checked": f.NotChecked, "checked": f.Checked, "due_met": f.DueMet, "ransomware": f.Ransomware, "own_report": f.OwnReport} {
+	for name, v := range map[string]*bool{"kev": f.KEV, "reviewed": f.Reviewed, "not_checked": f.NotChecked, "checked": f.Checked, "due_met": f.DueMet, "ransomware": f.Ransomware, "own_report": f.OwnReport, "in_task": f.InTask, "update_task": f.UpdateTask} {
 		if v != nil {
 			q.Set(name, strconv.FormatBool(*v))
 		}
@@ -73,7 +75,7 @@ func EncodeFindingFilter(f FindingFilter) url.Values {
 			q.Set(name, strconv.Itoa(v))
 		}
 	}
-	for name, v := range map[string]time.Time{"due_before": f.DueBefore, "seen_since": f.SeenSince, "opened_since": f.OpenedSince, "closed_since": f.ClosedSince} {
+	for name, v := range map[string]time.Time{"due_before": f.DueBefore, "seen_since": f.SeenSince, "opened_since": f.OpenedSince, "closed_since": f.ClosedSince, "closed_before": f.ClosedBefore} {
 		if !v.IsZero() {
 			q.Set(name, formatFilterTime(v))
 		}
@@ -104,6 +106,8 @@ func ParseFindingFilter(q url.Values, ignore ...string) (FindingFilter, error) {
 	list(&p, "importance", &f.Importances, Importances())
 	list(&p, "due", &f.Due, DueSpans())
 	list(&p, "attacks", &f.Attacks, model.Attacks())
+	list(&p, "update_attacks", &f.UpdateAttacks, model.Attacks())
+	list(&p, "update_restart", &f.UpdateRestart, RestartKinds())
 	for name, dest := range map[string]*[]string{"opened_in": &f.OpenedIn, "closed_in": &f.ClosedIn} {
 		list(&p, name, dest, nil)
 		for _, id := range *dest {
@@ -132,6 +136,8 @@ func ParseFindingFilter(q url.Values, ignore ...string) (FindingFilter, error) {
 	p.flag("due_met", &f.DueMet)
 	p.flag("ransomware", &f.Ransomware)
 	p.flag("own_report", &f.OwnReport)
+	p.flag("in_task", &f.InTask)
+	p.flag("update_task", &f.UpdateTask)
 	one(&p, "origin", &f.Origin, []Origin{OriginDetection, OriginFeed})
 	one(&p, "internet", &f.Internet, Reaches())
 	var overdue, noDue *bool
@@ -147,6 +153,7 @@ func ParseFindingFilter(q url.Values, ignore ...string) (FindingFilter, error) {
 	p.time("seen_since", &f.SeenSince)
 	p.time("opened_since", &f.OpenedSince)
 	p.time("closed_since", &f.ClosedSince)
+	p.time("closed_before", &f.ClosedBefore)
 	if f.FixKey != "" {
 		if _, err := ParseFixKey(f.FixKey); err != nil {
 			p.problem("fix", f.FixKey)

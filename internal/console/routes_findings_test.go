@@ -46,6 +46,11 @@ func (w *tour) lists() {
 	c.page("/findings/" + alpine)
 	c.want("/api/v1/findings/" + id)
 	c.want("/api/v1/findings/" + id + "/history")
+	for _, path := range []string{"/findings/" + id + "/evidence", "/api/v1/findings/" + id + "/evidence"} {
+		if a := c.send("GET", path, "", nil); a.status != 200 || !strings.Contains(string(a.body), "Evidence for CVE-2024-6387 on ") || !strings.Contains(string(a.body), "What is not in this file") {
+			t.Errorf("GET %s: %d %.200s", path, a.status, a.body)
+		}
+	}
 	c.want("/api/v1/findings/counts?state=open")
 	c.want("/api/v1/findings?sort=due&order=asc&limit=2")
 	if a := c.send("GET", "/api/v1/findings?verdit=exposed", "", nil); a.status != 400 || text(a.data, "error.field") != "verdit" {

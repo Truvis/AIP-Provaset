@@ -75,7 +75,7 @@ type machineUpdateRow struct {
 	Name, Href, Sub string
 	Version         Version
 	Worst           string
-	KEV             bool
+	Attacks         core.Attack
 	N               int
 	Due             Due
 }
@@ -135,7 +135,11 @@ func (s *Server) machineOverview(r *Request, page *machinePage) (*machineOvervie
 	if m.Kind == core.AccessWeb {
 		out.Banner = webBanner(access)
 	} else {
-		out.Head, out.Layers = machineLayers(page, updates, access)
+		seen, err := s.opts.Services.Machines.Services(ctx, r.Principal, m.ID)
+		if err != nil {
+			return nil, err
+		}
+		out.Head, out.Layers = machineLayers(page, updates, access, seen)
 	}
 	out.Eye = newMachineEye(m, access)
 	if out.Do, err = s.machineDo(ctx, r, page, updates); err != nil {
@@ -321,10 +325,13 @@ func worstOfGroup(n core.GroupNumbers) string {
 }
 
 func newMachineUpdate(now time.Time, g core.Group, kind core.AccessKind) machineUpdateRow {
-	out := machineUpdateRow{N: g.Findings + g.Accepted, Worst: worstOfGroup(g.GroupNumbers), KEV: g.Used > 0}
+	out := machineUpdateRow{N: g.Findings + g.Accepted, Worst: worstOfGroup(g.GroupNumbers)}
 	if g.Fix != nil {
 		out.Name, out.Due = core.Visible(g.Fix.Package, 80), dueAt(now, g.Fix.DueAt, false)
-		out.KEV = out.KEV || g.Fix.KEV
+		out.Attacks = g.Fix.Attacks
+	}
+	if g.Used > 0 {
+		out.Attacks = core.AttackUsed
 	}
 	if out.Name == "" && len(g.First) > 0 {
 		out.Name = core.Visible(cmp.Or(g.First[0].Fix.Package, g.First[0].Package), 80)
@@ -349,11 +356,13 @@ func newMachineUpdate(now time.Time, g core.Group, kind core.AccessKind) machine
 	return out
 }
 
-// machineLayers are the parts of the machine that are known by name, and the
-// sentence above them. The ports and the services are not among them: no
-// service says yet which of them belong to a finding (design/PAGES.md 10).
-func machineLayers(page *machinePage, updates []core.Group, access core.AccessResult) (head string, out []machineLayer) {
+// machineLayers are the parts of the machine from the outside to the inside, and the
+// sentence above them.
+func machineLayers(page *machinePage, updates []core.Group, access core.AccessResult, seen core.MachineServices) (head string, out []machineLayer) {
 	m := page.Machine
+	if m.Kind == core.AccessSSH {
+		out = append(out, listenLayer(seen), runLayer(seen))
+	}
 	lost := 0
 	set := machineLayer{Icon: "settings", Name: "Is set"}
 	more := 0
@@ -386,40 +395,39 @@ func machineLayers(page *machinePage, updates []core.Group, access core.AccessRe
 		out = append(out, set)
 	}
 
-	tones := map[string]string{string(model.VerdictExposed): "x", string(core.ExposedByVersion): "v1", string(model.VerdictAffectedExposureUnknown): "u", string(model.VerdictVersionUnknown): "u", string(model.VerdictPotential): "u"}
 	has := machineLayer{Icon: "box", Name: "Has installed"}
 	for _, x := range access.Sources {
 		if x.Fact == "pkg" && x.Read {
 			has.Sub = count(x.N, "package", "packages")
 		}
 	}
-	seen, exposed := map[string]string{}, []string{}
+	worst, exposed := map[string]string{}, []string{}
 	var names []string
 	for _, g := range updates {
 		if g.Fix == nil || g.Fix.Package == "" || g.Findings == 0 {
 			continue
 		}
 		name := core.Visible(g.Fix.Package, 60)
-		tone, known := seen[name]
+		tone, known := worst[name]
 		if !known {
 			names = append(names, name)
 		}
-		if worse := tones[worstOfGroup(g.GroupNumbers)]; !known || rankOfTone(worse) < rankOfTone(tone) {
-			seen[name] = worse
+		if worse := verdictTones[worstOfGroup(g.GroupNumbers)]; !known || rankOfTone(worse) < rankOfTone(tone) {
+			worst[name] = worse
 		}
 		if g.Exposed > 0 && !slices.Contains(exposed, name) {
 			exposed = append(exposed, name)
 		}
 	}
-	slices.SortStableFunc(names, func(a, b string) int { return rankOfTone(seen[a]) - rankOfTone(seen[b]) })
+	slices.SortStableFunc(names, func(a, b string) int { return rankOfTone(worst[a]) - rankOfTone(worst[b]) })
 	for i, name := range names {
 		if i == overviewPackages {
 			has.Tags = append(has.Tags, Chip{Text: num(len(names)-i) + " more with findings"})
 			break
 		}
-		has.Tags = append(has.Tags, Chip{Text: name, Kind: seen[name]})
+		has.Tags = append(has.Tags, Chip{Text: name, Kind: worst[name]})
 		if i == 0 {
-			has.Tone = seen[name]
+			has.Tone = worst[name]
 		}
 	}
 	if has.End = "Nothing open"; page.Numbers.Findings > 0 {

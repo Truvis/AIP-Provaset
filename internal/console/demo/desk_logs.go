@@ -51,7 +51,7 @@ func (w *World) logsOf(f core.LogFilter) []*runRecord {
 		day := f.On.Time()
 		switch {
 		case len(f.Kinds) > 0 && !slices.Contains(f.Kinds, r.Kind), len(f.Results) > 0 && !slices.Contains(f.Results, r.Result), len(f.Causes) > 0 && !slices.Contains(f.Causes, r.Cause),
-			len(f.Levels) > 0 && !slices.Contains(f.Levels, r.Level), f.MachineID != "" && r.Machine.ID != f.MachineID, f.Owner != nil && (m == nil || m.Owner != *f.Owner), f.Tag != "" && (m == nil || !hasTag(m, f.Tag)),
+			len(f.Levels) > 0 && !slices.Contains(f.Levels, r.Level), f.MachineID != "" && r.Machine.ID != f.MachineID, f.ScanID != "" && r.ScanID != f.ScanID, f.Owner != nil && (m == nil || m.Owner != *f.Owner), f.Tag != "" && (m == nil || !hasTag(m, f.Tag)),
 			f.Detection != "" && !slices.ContainsFunc(r.Found, func(p core.LogProblem) bool { return p.Detection == f.Detection && (p.Failed || !f.NoResult) }),
 			f.SameDigest != "" && !slices.ContainsFunc(r.Found, func(p core.LogProblem) bool { return p.Same == f.SameDigest }),
 			f.SlowerThan > 0 && r.TookMS <= int64(f.SlowerThan)*1000, f.Days > 0 && r.StartedAt.Before(w.now().AddDate(0, 0, -f.Days)), f.On != "" && (r.StartedAt.Before(day) || !r.StartedAt.Before(day.AddDate(0, 0, 1))),
@@ -176,6 +176,8 @@ func (t *deskTx) LogNumbers(ctx context.Context, f core.LogFilter, by string, mo
 			keys = []string{r.Cause}
 		case "machine":
 			keys = []string{r.Machine.ID}
+		case "scan":
+			keys = []string{r.ScanID}
 		case "detection":
 			for _, p := range r.Found {
 				if p.Detection != "" && !slices.Contains(keys, p.Detection) {
@@ -198,10 +200,59 @@ func (t *deskTx) LogNumbers(ctx context.Context, f core.LogFilter, by string, mo
 	for _, n := range at {
 		out = append(out, *n)
 	}
+	newest := map[string]time.Time{}
+	if by == "scan" {
+		for _, x := range w.scans {
+			newest[x.ID] = x.CreatedAt
+		}
+	}
 	slices.SortFunc(out, func(a, b core.LogNumber) int {
-		return cmp.Or(b.Problems-a.Problems, b.Runs-a.Runs, strings.Compare(a.Key, b.Key))
+		return cmp.Or(newest[b.Key].Compare(newest[a.Key]), b.Problems-a.Problems, b.Runs-a.Runs, strings.Compare(a.Key, b.Key))
 	})
 	return out[:min(len(out), most)], nil
+}
+
+func (t *deskTx) LogScans(ctx context.Context, f core.LogFilter) ([]core.LogScans, error) {
+	w, done := t.open(ctx)
+	defer done()
+	var out []core.LogScans
+	seen := map[string]bool{}
+	for _, r := range w.logsOf(f) {
+		x, err := w.scan(r.ScanID)
+		if err != nil || !r.named(f.Query) {
+			continue
+		}
+		name := ""
+		if i := slices.IndexFunc(w.schedules, func(s core.Schedule) bool { return s.ID == x.ScheduleID }); i >= 0 {
+			name = w.schedules[i].Name
+		}
+		i := slices.IndexFunc(out, func(s core.LogScans) bool { return s.Kind == r.Kind && s.Schedule == name && s.Trigger == x.Trigger })
+		if i < 0 {
+			i, out = len(out), append(out, core.LogScans{Kind: r.Kind, Schedule: name, Trigger: x.Trigger})
+		}
+		out[i].Runs++
+		if key := string(r.Kind) + x.ID; !seen[key] {
+			seen[key] = true
+			out[i].Scans++
+		}
+	}
+	slices.SortStableFunc(out, func(a, b core.LogScans) int { return b.Runs - a.Runs })
+	return out, nil
+}
+
+// ScanOrigin is what started a scan.
+func (t *deskTx) ScanOrigin(ctx context.Context, id string) (core.ScanOrigin, error) {
+	w, done := t.open(ctx)
+	defer done()
+	x, err := w.scan(id)
+	if err != nil {
+		return core.ScanOrigin{}, err
+	}
+	out := core.ScanOrigin{Trigger: x.Trigger, By: x.RequestedBy}
+	if i := slices.IndexFunc(w.schedules, func(s core.Schedule) bool { return s.ID == x.ScheduleID }); i >= 0 {
+		out.Schedule = w.schedules[i].Name
+	}
+	return out, nil
 }
 
 func (t *deskTx) LogFacets(ctx context.Context, f core.LogFilter) ([]core.LogFacet, error) {

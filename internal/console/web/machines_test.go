@@ -247,7 +247,7 @@ func TestMachineParts(t *testing.T) {
 	v := visit(t, demo.Options{Size: demo.Usual}, "j.hale")
 	long := machineHref(machineOf(demo.LongName))
 	page := v.get(long).has(t, 200, "Debian 12", "High importance", "Checked today, 05:12 UTC", "are open to attack", "What was read", "exposed, ", "with a flaw that attackers use", "sudo apt-get update && sudo apt-get install --only-upgrade", "Make tasks", "Open findings by update", "of the last ", "for this machine", "Last events", "Checked, no change", "parts read")
-	page.hasNot(t, "Listens")
+	page.has(t, 200, "Listens1 port22 sshd", "Runs1 program that a detection asks forsshd")
 	v.checkPage(page)
 	v.get(long+"/findings").has(t, 200, "3 open findings in 2 packages", "All commands", "What nobody can say", "Programs built by hand, containers", "Closed here", "Select all 3 of this machine", "Is another flaw on it?")
 	v.get(long+"/activity").has(t, 200, "What happened here", "Discussion", "How it came here", "Checked ", " times, no change")

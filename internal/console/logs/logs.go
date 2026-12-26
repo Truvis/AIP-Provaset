@@ -196,6 +196,27 @@ func (s *Service) List(ctx context.Context, p core.Principal, f core.LogFilter, 
 	})
 }
 
+func (s *Service) Runs(ctx context.Context, p core.Principal, f core.LogFilter, page core.Page) (core.List[core.RunLog], error) {
+	if err := p.Require(core.RoleViewer); err != nil {
+		return core.List[core.RunLog]{}, err
+	}
+	may := rightsOf(p)
+	if limit(&f, may) {
+		return core.List[core.RunLog]{Items: []core.RunLog{}}, nil
+	}
+	return read(ctx, s, func(ctx context.Context, r core.Reader) (out core.List[core.RunLog], err error) {
+		if f.Query != "" && may.commands {
+			out, _, err = r.RunLogsWith(ctx, f, page, maxOpened)
+		} else {
+			out, err = r.RunLogs(ctx, f, page)
+		}
+		for i := range out.Items {
+			s.shown(&out.Items[i])
+		}
+		return out, err
+	})
+}
+
 // shown fills in what follows from the time.
 func (s *Service) shown(r *core.RunLog) {
 	if !r.Running && !r.Stays && s.opts.Steps > 0 {
@@ -229,7 +250,7 @@ func (s *Service) Groups(ctx context.Context, p core.Principal, f core.LogFilter
 		return out, err
 	}
 	if !slices.Contains(core.LogGroupBys(), out.By) {
-		return out, core.Invalidf("group", "Logs are grouped by kind, detection, cause or machine.")
+		return out, core.Invalidf("group", "Logs are grouped by kind, scan, detection, cause or machine.")
 	}
 	may := rightsOf(p)
 	if limit(&f, may) {
@@ -248,12 +269,37 @@ func (s *Service) Groups(ctx context.Context, p core.Principal, f core.LogFilter
 		if err != nil {
 			return out, err
 		}
+		var scans []core.LogScans
+		if out.By == core.LogsByKind {
+			if scans, err = r.LogScans(ctx, f); err != nil {
+				return out, err
+			}
+		}
 		for _, n := range list {
 			g := core.LogGroup{Key: n.Key, Runs: n.Runs, Problems: n.Problems, SlowestMS: n.SlowestMS, First: []core.RunLog{}}
 			one := f
 			switch out.By {
 			case core.LogsByKind:
 				one.Kinds, g.Title = []core.LogKind{core.LogKind(n.Key)}, core.LogKindTitle(core.LogKind(n.Key))
+				for _, x := range scans {
+					if string(x.Kind) == n.Key {
+						g.Scans = append(g.Scans, x)
+					}
+				}
+			case core.LogsByScan:
+				if n.Key == "" {
+					continue // searches and content
+				}
+				one.ScanID = n.Key
+				scan, err := r.Scan(ctx, n.Key)
+				if err != nil {
+					return out, err
+				}
+				origin, err := r.ScanOrigin(ctx, n.Key)
+				if err != nil {
+					return out, err
+				}
+				g.Title, g.Scan = core.NameOfScan(scan, origin.Schedule), &core.LogScan{ID: scan.ID, At: cmp.Or(scan.StartedAt, scan.CreatedAt), By: scan.RequestedBy}
 			case core.LogsByDetection:
 				one.Detection, g.Title = n.Key, cmp.Or(s.titleOf(ctx, n.Key), n.Key)
 			case core.LogsByCause:

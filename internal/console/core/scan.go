@@ -170,6 +170,14 @@ type ScanTarget struct {
 	// Before is how the machine could be read when an access check of many
 	// machines was asked for. It is nil in a scan.
 	Before *AccessBefore `json:"before,omitempty"`
+	// Used counts the exposed findings that attackers use, after a scan that checked
+	// the machine. Was counts what was exposed on a machine that this scan could not
+	// check, as the last good scan had left it. Both are nil when they were not
+	// measured, which is so for every scan of an older version.
+	Used *ExposedCounts `json:"used_in_attacks,omitempty"`
+	Was  *ExposedCounts `json:"exposed_before,omitempty"`
+	// Owner is the one that the machine has now. Only Scans.Machines fills it.
+	Owner string `json:"owner,omitempty"`
 	// VersionState says how far the version data covered the machine.
 	VersionState VersionState `json:"version_state,omitempty"`
 	// Containers are those that the scan noticed on the machine and did not look
@@ -420,6 +428,16 @@ type Scans interface {
 	Export(ctx context.Context, p Principal, f ScanFilter, opts ExportOptions, w io.Writer) (int, error)
 	// Targets lists the machines of a scan in scan order. No states means all.
 	Targets(ctx context.Context, p Principal, id string, states []TargetState, page Page) (List[ScanTarget], error)
+	// Machines lists those that a filter selects, each with the owner that it has now,
+	// and CountMachines is the length of that list.
+	Machines(ctx context.Context, p Principal, id string, f TargetFilter, page Page) (List[ScanTarget], error)
+	CountMachines(ctx context.Context, p Principal, id string, f TargetFilter) (int, error)
+	// OfDetection says what the last scan of each machine did with a detection: where
+	// its answer changed, where it failed, and how long it took.
+	OfDetection(ctx context.Context, p Principal, detectionID string) (DetectionRuns, error)
+	// FailedDetections says on how many machines each detection stopped with an error
+	// at the last scan.
+	FailedDetections(ctx context.Context, p Principal) (map[string]int, error)
 	Progress(ctx context.Context, p Principal, id string) (ScanProgress, error)
 	// Times says how long the machines of a scan took.
 	Times(ctx context.Context, p Principal, id string) (ScanTimes, error)

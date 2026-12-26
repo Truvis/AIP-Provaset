@@ -48,6 +48,7 @@ func (w *World) match(f *finding, q core.FindingFilter) bool {
 		(len(q.Tags) == 0 || slices.ContainsFunc(q.Tags, func(t string) bool { return hasTag(f.machine, t) })) &&
 		(q.DetectionID == "" || q.DetectionID == x.DetectionID) &&
 		(len(q.Attacks) == 0 || slices.Contains(q.Attacks, x.Attacks.Answer)) && flag(q.Ransomware, x.Attacks.Ransomware) && flag(q.OwnReport, w.linked(x)) &&
+		(q.InTask == nil || *q.InTask == w.inOpenTask(f)) &&
 		flag(q.KEV, x.KEV) && flag(q.Reviewed, x.Reviewed) && flag(q.NotChecked, x.NotChecked) &&
 		flag(q.Checked, !x.NotChecked && f.machine.LastError == "") &&
 		(q.Origin == "" || q.Origin == x.Origin) && (q.Internet == "" || q.Internet == f.machine.Internet) &&
@@ -63,6 +64,7 @@ func (w *World) match(f *finding, q core.FindingFilter) bool {
 		!x.LastSeenAt.Before(q.SeenSince) && !x.OpenedAt.Before(q.OpenedSince) &&
 		(q.OpenedWithin == 0 || !x.OpenedAt.Before(now.AddDate(0, 0, -q.OpenedWithin))) &&
 		(q.OpenedBefore == 0 || x.OpenedAt.Before(now.AddDate(0, 0, -q.OpenedBefore))) &&
+		(q.ClosedBefore.IsZero() || !x.ClosedAt.IsZero() && x.ClosedAt.Before(q.ClosedBefore)) &&
 		(q.ClosedSince.IsZero() || !x.ClosedAt.IsZero() && !x.ClosedAt.Before(q.ClosedSince)) &&
 		(len(q.Platforms) == 0 || slices.ContainsFunc(q.Platforms, func(p string) bool { return p == x.Fix.Platform() })) &&
 		(len(q.Resolutions) == 0 || x.State == core.FindingResolved && slices.Contains(q.Resolutions, x.Resolution)) &&
@@ -120,9 +122,13 @@ func (w *World) matching(q core.FindingFilter) ([]*finding, error) {
 			return nil, core.Invalidf("state", "A finding is open, accepted, a false alarm, resolved or retired.")
 		}
 	}
+	updates, err := w.updates(q)
+	if err != nil {
+		return nil, err
+	}
 	var out []*finding
 	for _, f := range w.findings {
-		if w.match(f, q) {
+		if w.match(f, q) && (updates == nil || updates[f.Fix]) {
 			out = append(out, f)
 		}
 	}
@@ -337,6 +343,9 @@ func (w *World) fixes(f core.FindingFilter) ([]core.FixGroup, error) {
 				x.ByVersion++
 			}
 			x.KEV, x.Priority = x.KEV || f.KEV, higher(x.Priority, f.Priority)
+			if x.Attacks == "" || f.Attacks.Answer.Weight() > x.Attacks.Weight() {
+				x.Attacks = f.Attacks.Answer
+			}
 			if !f.DueAt.IsZero() && (x.DueAt.IsZero() || f.DueAt.Before(x.DueAt)) {
 				x.DueAt = f.DueAt
 			}
@@ -355,6 +364,8 @@ func (w *World) fixes(f core.FindingFilter) ([]core.FixGroup, error) {
 			if x.FixedVersion = highest; !ok {
 				x.Versions = versions
 			}
+			restart := core.RestartOf(x.Fix, w.programsOf(x.Fix, nil))
+			x.Restart = &restart
 		}
 		out = append(out, x)
 	}

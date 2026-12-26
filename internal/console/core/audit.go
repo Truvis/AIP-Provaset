@@ -30,8 +30,11 @@ const (
 	ActionDenied Action = "request.denied"
 	// Written by the pages, for the lists that they export themselves.
 	ActionFindingExportUpdates Action = "finding.export_updates"
+	ActionFindingEvidence      Action = "finding.export_evidence"
 	ActionExceptionExport      Action = "exception.export"
 	ActionContentExport        Action = "content.export"
+	ActionScanExportMachines   Action = "scan.export_machines"
+	ActionLogExport            Action = "log.export"
 	ActionCVEExport            Action = "finding.export_cve"
 	// ActionRotateKey is written by the vault when the command line asks.
 	ActionRotateKey Action = "console.rotate_master_key"

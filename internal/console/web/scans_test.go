@@ -61,7 +61,7 @@ func TestScanResult(t *testing.T) {
 		return ""
 	}
 	at := of(core.ScanCompletedWithErrors)
-	page := v.get(at).has(t, 200, "Nightly scan, 25 December, 05:00 UTC", "462 of 500 machines were checked in 12 minutes. 38 were not, and their findings stay as they are.", "What it found, one mark for each machine", "Exposed 47", "Not checked 38",
+	page := v.get(at).has(t, 200, "Nightly scan, 25 December, 05:00 UTC", "462 of 500 machines were checked in 12 minutes. 38 were not, and their findings stay as they are.", "What it found, one mark for each machine", "Exposed, used in attacks 6", "Exposed 41", "Old version, attackers use the flaw 12", "By version 277", "Not checked, exposed before 3", "Not checked 35", "2 exposed before",
 		"What it changed", "38 machines were not checked", "38 in the scan before", "This scan", "The slowest five", "Half of the machines took ", "All 38 of them", "By cause: ", "The 462 machines that were checked", "17 machines were read in part", "Make it readable")
 	v.checkPage(page)
 	if n := strings.Count(page.Body, "data-target="); n != failedOnPage {
@@ -71,6 +71,37 @@ func TestScanResult(t *testing.T) {
 	v.checkPage(v.get(at+"?show=failed").has(t, 200, "38 machines were not checked", "Their findings stay as they were."))
 	v.checkPage(v.get(at+"?show=part").has(t, 200, "17 machines were read in part", "unknown never counts as good", "1 to 17 of 17 machines"))
 	v.get(at+"?show=nothing").has(t, 400)
+	// The filters, their numbers beside each list, and the same machines as a file.
+	used := v.get(at+"?show=checked&used=true").has(t, 200, "machines were checked", "Something open is used in attacks", "Owner and tag are those of today.")
+	v.checkPage(used)
+	v.checkPage(v.get(at+"?show=failed&was_exposed=true").has(t, 200, "3 machines were not checked", "Not checked 3", "db-shard-13", "2 exposed before", "19 Dec"))
+	v.get(at+"?show=checked&owner=Web&q=web-0").has(t, 200, "Owner: Web", "Text: web-0", "Export")
+	v.get(at+"?show=checked&owner=nobody-has-this").has(t, 200, "No machine of this list matches the filter.", "Clear the filter")
+	v.get(at+"?show=checked&slower=0").has(t, 400)
+	if a := v.get(at + "?filter=form&show=checked&is.owner=%3DWeb&tag=&q=&slower=5"); a.Status != 303 || a.Header.Get("Location") != at+"?owner=Web&show=checked&slower=5" {
+		t.Errorf("the filter leads to %d %s", a.Status, a.Header.Get("Location"))
+	}
+	var file struct {
+		Items []map[string]any
+		About struct{ Rows int }
+	}
+	if err := json.Unmarshal([]byte(v.get(at+"/machines/export?format=json&show=failed&was_exposed=true").Body), &file); err != nil || len(file.Items) != 3 || file.About.Rows != 3 {
+		t.Fatalf("%v, %+v", err, file)
+	}
+	for _, x := range file.Items {
+		// What was not measured, or cannot be, is empty and not zero.
+		if x["state"] != "failed" || x["exposed_before"] == 0.0 || x["exposed_before"] == nil || x["exposed"] != nil || x["exposed_used_in_attacks"] != nil {
+			t.Errorf("%v", x)
+		}
+	}
+	v.get(at+"/machines/export?format=csv&nothing=1").has(t, 400)
+	// A scan of an older version did not measure that, and its page says so.
+	for _, x := range list.Items {
+		if x.CreatedAt.Before(demo.Now.AddDate(0, 0, -8)) && x.State == core.ScanCompletedWithErrors {
+			v.get("/scans/"+x.ID).has(t, 200, "The marks of this scan do not say what attackers use").hasNot(t, "Exposed, used in attacks")
+			break
+		}
+	}
 	v.get(of(core.ScanCancelled)).has(t, 200, "cancelled by M. Okafor after 4 minutes.", "Nothing changed on the other 489, and none of their findings was closed.", "11 were checked, 489 were not", "Not checked by this scan 488", "Scan the other 489", "has checked them since, except for those that could not be reached.")
 	v.get(of(core.ScanInterrupted)).has(t, 200, "Interrupted", "The console stopped during the scan. 17 of 462 machines were checked before that", "A scan is never continued on its own after a restart", "Not checked by this scan")
 	v.get(of(core.ScanFailed)).has(t, 200, "Failed, no machine was checked", "Nothing was changed, and every finding stayed as it was.", "What to do", "Find out why no content came before. Detection content")

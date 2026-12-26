@@ -219,6 +219,12 @@ func taskDetail(ctx context.Context, r Reader, p Principal, id string) (d TaskDe
 			return d, err
 		}
 		d.Command, d.CommandNote = UpdateOf(t.Fix, installed)
+		programs, err := r.ProgramsOf(ctx, []string{t.FixKey}, ids)
+		if err != nil {
+			return d, err
+		}
+		restart := RestartOf(t.Fix, programs[t.FixKey])
+		d.Restart = &restart
 		if t.EndedAt.IsZero() {
 			pairs, _, err := r.TaskPairs(ctx, FindingSelection{Filter: &FindingFilter{FixKey: t.FixKey, States: []FindingState{FindingOpen}}}, false)
 			if err != nil {

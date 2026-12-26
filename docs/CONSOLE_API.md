@@ -711,6 +711,7 @@ type RequestWriter interface {
 ```go
 type Logs interface {
 	List(ctx context.Context, p Principal, f LogFilter, page Page) (LogPage, error)
+	Runs(ctx context.Context, p Principal, f LogFilter, page Page) (List[RunLog], error)
 	Groups(ctx context.Context, p Principal, f LogFilter, by LogGroupBy) (LogGroups, error)
 	Of(ctx context.Context, p Principal, scanID string, position int, q LogQuery) (MachineLog, error)
 	Get(ctx context.Context, p Principal, id string, q LogQuery) (MachineLog, error)
@@ -736,6 +737,7 @@ type LogReader interface {
 	RunLogOf(ctx context.Context, scanID string, position int) (RunLog, error)
 	RunLogLines(ctx context.Context, id string, level LogLevel) ([]model.TraceEvent, error)
 	LogNumbers(ctx context.Context, f LogFilter, by string, most int) ([]LogNumber, error)
+	LogScans(ctx context.Context, f LogFilter) ([]LogScans, error)
 	LogFacets(ctx context.Context, f LogFilter) ([]LogFacet, error)
 	GoodRunBefore(ctx context.Context, machineID string, kind LogKind, before time.Time) (r RunLog, ok bool, err error)
 	FactsOf(ctx context.Context, machineIDs []string) (map[string]MachineFacts, error)
@@ -780,6 +782,7 @@ type Machines interface {
 	CreateMany(ctx context.Context, p Principal, in []NewMachine) (int, error)
 	CheckAccess(ctx context.Context, p Principal, id string) (AccessResult, error)
 	AccessResult(ctx context.Context, p Principal, id string) (AccessResult, error)
+	Services(ctx context.Context, p Principal, id string) (MachineServices, error)
 	Access(ctx context.Context, p Principal) (AccessOverview, error)
 	CheckAccessMany(ctx context.Context, p Principal, sel MachineSelection) (Scan, error)
 	AcknowledgeAccess(ctx context.Context, p Principal, sel MachineSelection) (int, error)
@@ -810,6 +813,22 @@ type MachineWriter interface {
 	SetAccessResult(ctx context.Context, machineID string, r AccessResult) error
 	SaveInventory(ctx context.Context, machineID string, inv *Inventory) error
 	MarkScanned(ctx context.Context, machineID string, mark ScanMark) error
+}
+```
+
+`measured.go`:
+
+```go
+type MeasuredReader interface {
+	TargetsOf(ctx context.Context, scanID string, f TargetFilter, page Page) (List[ScanTarget], error)
+	CountTargets(ctx context.Context, scanID string, f TargetFilter) (int, error)
+	ExposedOn(ctx context.Context, machineID string) (all, used ExposedCounts, err error)
+	RunsOf(ctx context.Context, detectionID string) (DetectionRuns, error)
+	FailedDetections(ctx context.Context) (map[string]int, error)
+}
+
+type MeasuredWriter interface {
+	SaveDetectionTimes(ctx context.Context, machineID, scanID string, took map[string]time.Duration) error
 }
 ```
 
@@ -988,6 +1007,15 @@ type ReviewWriter interface {
 }
 ```
 
+`running.go`:
+
+```go
+type RunningReader interface {
+	ServicesOf(ctx context.Context, machineID string) (MachineServices, error)
+	ProgramsOf(ctx context.Context, fixKeys, machineIDs []string) (map[string][]RunningProgram, error)
+}
+```
+
 `scan.go`:
 
 ```go
@@ -999,6 +1027,10 @@ type Scans interface {
 	OfMachine(ctx context.Context, p Principal, machineID string, page Page) (List[MachineScan], error)
 	Export(ctx context.Context, p Principal, f ScanFilter, opts ExportOptions, w io.Writer) (int, error)
 	Targets(ctx context.Context, p Principal, id string, states []TargetState, page Page) (List[ScanTarget], error)
+	Machines(ctx context.Context, p Principal, id string, f TargetFilter, page Page) (List[ScanTarget], error)
+	CountMachines(ctx context.Context, p Principal, id string, f TargetFilter) (int, error)
+	OfDetection(ctx context.Context, p Principal, detectionID string) (DetectionRuns, error)
+	FailedDetections(ctx context.Context, p Principal) (map[string]int, error)
 	Progress(ctx context.Context, p Principal, id string) (ScanProgress, error)
 	Times(ctx context.Context, p Principal, id string) (ScanTimes, error)
 	Changes(ctx context.Context, p Principal, id string, kinds []EventKind, page Page) (ScanChanges, error)

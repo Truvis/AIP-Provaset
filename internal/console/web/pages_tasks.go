@@ -201,8 +201,8 @@ func taskMoves(now core.TaskState) []Option {
 
 func taskChips(now time.Time, t core.Task) []Chip {
 	var out []Chip
-	if t.KEV {
-		out = append(out, Chip{Text: "Used in attacks", Icon: "flag-on", Kind: "used"})
+	if t.Attacks == core.AttackUsed || t.Attacks == core.AttackCodePublic {
+		out = append(out, attackChip(t.Attacks))
 	}
 	if !t.State.Open() || t.DueAt.IsZero() {
 		return out
@@ -420,8 +420,8 @@ func (s *Server) taskFilters(ctx context.Context, r *Request, q taskQuery, n cor
 		page.Keep = append(page.Keep, Hidden{"as", "list"})
 	}
 	v := url.Values{"team": {f.TeamID}}
-	if f.KEV != nil {
-		v.Set("kev", map[bool]string{true: "true", false: "false"}[*f.KEV])
+	if len(f.Attacks) == 1 {
+		v.Set("attacks", string(f.Attacks[0]))
 	}
 	if f.Overdue {
 		v.Set("is.due", "late")
@@ -435,7 +435,7 @@ func (s *Server) taskFilters(ctx context.Context, r *Request, q taskQuery, n cor
 	}
 	page.Fields = []Field{
 		form.Field(Field{ID: "team", Label: "Team", Type: "select", InputClass: "auto", Options: names}),
-		form.Field(Field{ID: "kev", Label: "Attacks", Type: "select", InputClass: "auto", Options: []Option{{Text: "Any"}, {Value: "true", Text: "Used in attacks"}}}),
+		form.Field(Field{ID: "attacks", Label: "Attacks", Type: "select", InputClass: "auto", Options: append([]Option{{Text: "Any"}}, attackOptions()...)}),
 		form.Field(Field{ID: "due", Name: "is.due", Label: "Due", Type: "select", InputClass: "auto", Options: []Option{{Text: "Any time"}, {Value: "late", Text: "Late"}, {Value: "week", Text: "In 7 days"}}}),
 	}
 	// What the form has no field for stands below it.
@@ -482,8 +482,11 @@ func (s *Server) taskFilters(ctx context.Context, r *Request, q taskQuery, n cor
 	if f.NotFixed {
 		token("not_fixed", "Reported as installed, still there")
 	}
-	if f.KEV != nil && !*f.KEV {
-		token("kev", "No use in attacks known")
+	if f.KEV != nil {
+		token("kev", map[bool]string{true: "Used in attacks", false: "No use in attacks known"}[*f.KEV])
+	}
+	if len(f.Attacks) > 1 {
+		token("attacks", "Attacks: "+strings.Join(texts(f.Attacks, core.AttackLabel), " or "))
 	}
 	if f.DueWithin > 0 && f.DueWithin != 7 {
 		token("due_within", "Due in "+count(f.DueWithin, "day", "days"))
@@ -625,6 +628,9 @@ func (s *Server) taskRender(w http.ResponseWriter, r *Request, status int, id st
 			page.Restart = "The new kernel runs only after a restart of the machine, and a scan looks at the one that runs"
 		default:
 			page.Restart = "A program that runs since before the update has the old code until it is restarted"
+			if x := page.TaskDetail.Restart; x != nil && x.Kind == core.RestartService {
+				page.Restart = strings.TrimSuffix(restartSentence(*x, t.Machines), ".")
+			}
 		}
 	}
 	if err := s.taskMachines(ctx, r, page); err != nil {

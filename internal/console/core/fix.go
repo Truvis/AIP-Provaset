@@ -281,12 +281,19 @@ type FixGroup struct {
 	// Findings is how many the update closes, Detections how many different
 	// ones, Exposed how many of the findings are exposed and ByVersion how
 	// many of them by version alone. No finding is in both.
-	Findings   int         `json:"findings"`
-	Detections int         `json:"detections"`
-	Exposed    int         `json:"exposed"`
-	ByVersion  int         `json:"by_version"`
-	KEV        bool        `json:"kev"`
-	Priority   model.Level `json:"priority"`
+	Findings   int  `json:"findings"`
+	Detections int  `json:"detections"`
+	Exposed    int  `json:"exposed"`
+	ByVersion  int  `json:"by_version"`
+	KEV        bool `json:"kev"`
+	// Attacks is the most urgent of the four answers for the flaws of the group:
+	// used, exploit code public, not known, no report found. KEV is true when it is
+	// the first one.
+	Attacks  Attack      `json:"attacks"`
+	Priority model.Level `json:"priority"`
+	// Restart is what has to start again before the update counts. Only an update
+	// has one.
+	Restart *Restart `json:"restart,omitempty"`
 	// DueAt is the earliest target date in the group.
 	DueAt time.Time `json:"due_at,omitzero"`
 	// Owners are the owners of its machines, the one with the most first.

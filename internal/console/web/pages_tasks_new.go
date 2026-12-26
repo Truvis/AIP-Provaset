@@ -203,7 +203,8 @@ type taskNewRow struct {
 	Owner                 string
 	Closes                int
 	Due                   Due
-	KEV, On               bool
+	On                    bool
+	Attacks               core.Attack
 	Who                   Field
 }
 
@@ -299,7 +300,7 @@ func (s *Server) taskPlan(w http.ResponseWriter, r *Request, status int, form *F
 	more := max(0, len(list)-core.MaxNewTasks)
 	for i, p := range list[:len(list)-more] {
 		t := p.Task
-		row := taskNewRow{ID: "t" + itoa(i), Value: p.value(), Title: core.Visible(t.Title, 300), Sub: core.Visible(t.System, 60), Owner: p.Owner, Closes: t.Findings, Due: dueAt(r.Now, t.DueAt, false), KEV: t.KEV, On: !again || form.Is("task", p.value())}
+		row := taskNewRow{ID: "t" + itoa(i), Value: p.value(), Title: core.Visible(t.Title, 300), Sub: core.Visible(t.System, 60), Owner: p.Owner, Closes: t.Findings, Due: dueAt(r.Now, t.DueAt, false), Attacks: t.Attacks, On: !again || form.Is("task", p.value())}
 		who := "who " + p.value()
 		form.Set(who, assigneeValue(t.Assignee))
 		row.Who = form.Field(Field{ID: row.ID + "-who", Name: who, Type: "select", InputClass: "auto", Label: "Who works on it", Options: slices.Clone(people)})

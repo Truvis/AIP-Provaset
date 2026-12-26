@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"provaset/internal/model"
 )
 
 // A task is one update, or one change of a setting, for a chosen set of
@@ -126,7 +128,10 @@ type Task struct {
 	Exposed   int  `json:"exposed"`
 	ByVersion int  `json:"by_version"`
 	KEV       bool `json:"kev"`
-	Comments  int  `json:"comments"`
+	// Attacks is the most urgent of the four answers for these flaws, "" when
+	// nothing is open.
+	Attacks  Attack `json:"attacks,omitempty"`
+	Comments int    `json:"comments"`
 
 	CreatedBy  Actor     `json:"created_by"`
 	CreatedAt  time.Time `json:"created_at"`
@@ -227,6 +232,9 @@ type TaskDetail struct {
 	Command     string `json:"command,omitempty"`
 	CommandNote string `json:"command_note,omitempty"`
 	Kernel      bool   `json:"kernel"`
+	// Restart is what has to start again on these machines before the update
+	// counts. Nil for a setting.
+	Restart *Restart `json:"restart,omitempty"`
 	// More are machines that need the same update and are in no open task. They
 	// do not join on their own, or a task would grow over night.
 	More []MachineRef `json:"more,omitempty"`
@@ -290,6 +298,8 @@ type TaskFilter struct {
 	UserID string
 	TeamID string
 	KEV    *bool
+	// Attacks selects by the answer that the task shows.
+	Attacks []Attack
 	// Overdue and DueWithin are as in FindingFilter.
 	Overdue   bool
 	DueWithin int
@@ -318,11 +328,12 @@ const (
 )
 
 // EncodeTaskFilter and ParseTaskFilter turn it into the query of a URL and
-// back. Names: state (repeated), who (mine, team or nobody), user, team, kev,
+// back. Names: state (repeated), who (mine, team or nobody), user, team, kev, attacks (repeated),
 // overdue, not_fixed, due_within, machine, fix, q and ended_within.
 func EncodeTaskFilter(f TaskFilter) url.Values {
 	q := url.Values{}
 	addAll(q, "state", f.States)
+	addAll(q, "attacks", f.Attacks)
 	who := map[string]bool{"mine": f.Mine, "team": f.MyTeam, "nobody": f.Nobody}
 	for name, on := range who {
 		if on {
@@ -355,6 +366,7 @@ func ParseTaskFilter(q url.Values, ignore ...string) (TaskFilter, error) {
 	var f TaskFilter
 	p := filterParser{q: q}
 	list(&p, "state", &f.States, TaskStates())
+	list(&p, "attacks", &f.Attacks, model.Attacks())
 	var who string
 	one(&p, "who", &who, []string{"mine", "team", "nobody"})
 	f.Mine, f.MyTeam, f.Nobody = who == "mine", who == "team", who == "nobody"
@@ -415,6 +427,7 @@ func (f TaskFilter) matches(t Task, v viewer, now time.Time) bool {
 		f.UserID != "" && user != f.UserID,
 		f.TeamID != "" && team != f.TeamID,
 		f.KEV != nil && t.KEV != *f.KEV,
+		len(f.Attacks) > 0 && !slices.Contains(f.Attacks, t.Attacks),
 		f.Overdue && !t.Overdue(now),
 		f.DueWithin > 0 && (!t.State.Open() || t.DueAt.IsZero() || !t.DueAt.Before(now.AddDate(0, 0, f.DueWithin))),
 		f.NotFixed && (t.NotFixedAt.IsZero() || !t.State.Open()),
@@ -544,6 +557,7 @@ type TaskPair struct {
 	Exposed   int
 	ByVersion int
 	KEV       bool
+	Attacks   Attack    // the most urgent answer
 	DueAt     time.Time // the earliest
 	RuleDueAt time.Time // the earliest that no person set
 	InTask    bool      // an open task has the pair already
@@ -706,6 +720,9 @@ func (t *Task) add(p TaskPair) {
 	t.Exposed += p.Exposed
 	t.ByVersion += p.ByVersion
 	t.KEV = t.KEV || p.KEV
+	if t.Attacks == "" || p.Attacks.Weight() > t.Attacks.Weight() {
+		t.Attacks = p.Attacks
+	}
 	t.DueAt, t.RuleDueAt = earlier(t.DueAt, p.DueAt), earlier(t.RuleDueAt, p.RuleDueAt)
 }
 

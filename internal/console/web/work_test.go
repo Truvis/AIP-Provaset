@@ -30,7 +30,7 @@ func (v *visitor) taskID(title, state string) string {
 func workPages() []string {
 	openssh := fixKey(model.EcosystemDeb, "debian", "12", "openssh")
 	return []string{
-		"/tasks", "/tasks?as=board", "/tasks?as=list", "/tasks?who=mine", "/tasks?who=team&as=list", "/tasks?who=nobody", "/tasks?overdue=true", "/tasks?due_within=7&kev=true", "/tasks?not_fixed=true", "/tasks?kev=false&as=list",
+		"/tasks", "/tasks?as=board", "/tasks?as=list", "/tasks?who=mine", "/tasks?who=team&as=list", "/tasks?who=nobody", "/tasks?overdue=true", "/tasks?due_within=7&kev=true", "/tasks?not_fixed=true", "/tasks?kev=false&as=list", "/tasks?attacks=exploit_public", "/tasks?attacks=none_stated&attacks=not_looked&as=list",
 		"/tasks?state=cancelled&as=list", "/tasks?state=done", "/tasks?q=nothing-has-this-name", "/tasks?fix=" + openssh, "/tasks?ended_within=60&as=list", "/tasks?due_within=20",
 		"/for-me",
 	}
@@ -89,6 +89,11 @@ func TestBoard(t *testing.T) {
 	if a := v.get("/tasks?filter=form&who=&team=&kev=true&is.due=late&as=list"); a.Status != 303 || a.Header.Get("Location") != "/tasks?as=list&kev=true&overdue=true" {
 		t.Errorf("the filter leads to %d %s", a.Status, a.Header.Get("Location"))
 	}
+
+	code := v.get("/tasks?as=list&attacks=exploit_public").has(t, 200, "Install openssh on 3 machines", "Code public")
+	code.hasNot(t, "Install glibc", "No use known", "Nothing open")
+	v.get("/tasks").has(t, 200, "Used in attacks", "Exploit code public")
+	v.get("/tasks?attacks=maybe").has(t, 400)
 
 	// Who may not change a task is offered nothing.
 	v.as("l.costa")

@@ -1,0 +1,35 @@
+-- What a scan saw and measured beside its findings: design/PAGES.md sections 10 and
+-- 12. The conventions are those of 0001_initial.sql. A row of before has no value in
+-- the new columns, and that means "not measured" and never zero.
+
+-- What listens and what runs on a machine, as the last good scan saw it:
+-- core.MachineServices. '' until a scan of this version has read the machine.
+ALTER TABLE machines ADD COLUMN services_json TEXT NOT NULL DEFAULT '';
+
+-- The programs of services_json that run, by each name under which an update can name
+-- their package: the source, and what is installed of it. "What has to start again?"
+-- asks it for a whole list of updates.
+CREATE TABLE machine_programs (
+    package TEXT NOT NULL,
+    machine INTEGER NOT NULL REFERENCES machines(seq) ON DELETE CASCADE,
+    program TEXT NOT NULL,
+    unit    TEXT NOT NULL,                             -- '' when no service starts it
+    PRIMARY KEY (package, machine, program, unit)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX machine_programs_machine ON machine_programs(machine);
+
+-- What a scan found out about each of its machines beside the numbers of the report.
+-- NULL: it was not measured, because the scan is older than these columns, or because
+-- it did not get that far.
+ALTER TABLE scan_targets ADD COLUMN used_exposed INTEGER;      -- exposed findings that attackers use, proven
+ALTER TABLE scan_targets ADD COLUMN used_version INTEGER;      -- the same, exposed by version alone
+ALTER TABLE scan_targets ADD COLUMN before_exposed INTEGER;    -- what was open on a machine that this scan could not check, proven
+ALTER TABLE scan_targets ADD COLUMN before_version INTEGER;
+
+-- How long each detection took to decide at the last good scan of a machine, in
+-- microseconds: {"CVE-2024-6387": 312}. The next scan replaces it.
+CREATE TABLE detection_times (
+    machine    INTEGER PRIMARY KEY REFERENCES machines(seq) ON DELETE CASCADE,
+    scan       INTEGER NOT NULL,                       -- scans.seq
+    times_json TEXT NOT NULL
+) STRICT;

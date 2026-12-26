@@ -3,6 +3,7 @@ package web
 import (
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -27,6 +28,53 @@ type detectionRunsPage struct {
 	// Without leads to the machines without a finding of which nobody knows, Clear
 	// to those that do not have the flaw.
 	Without, Clear Segment
+	// Changes says what the last scan of each machine changed, and Took how long the
+	// detection took, "" when no scan has measured it.
+	Changes *runChanges
+	Took    string
+	Timed   bool // a column for the time
+}
+
+// runChanges is what the last scan of every machine did with the answer.
+type runChanges struct {
+	New, Same, Failed int
+	// Rows are the machines with another answer.
+	Rows []Line
+	More string
+}
+
+// tookText is a time that the detection needed. What takes less than a millisecond is
+// said in parts of one.
+func tookText(us int64) string {
+	switch {
+	case us <= 0:
+		return ""
+	case us < 100:
+		return "under 0.1 ms"
+	case us < 10_000:
+		return strconv.FormatFloat(float64(us)/1000, 'f', 1, 64) + " ms"
+	case us < 1_000_000:
+		return num(int(us/1000)) + " ms"
+	}
+	return strconv.FormatFloat(float64(us)/1_000_000, 'f', 1, 64) + " seconds"
+}
+
+// newRunChanges puts the changes of the last scans into words.
+func newRunChanges(now time.Time, d core.DetectionRuns) *runChanges {
+	if d.Machines+d.Failed == 0 {
+		return nil
+	}
+	out := &runChanges{New: d.New + d.Gone + d.Another, Same: d.Same(), Failed: d.Failed}
+	words := map[core.AnswerChange][3]string{core.AnswerNew: {"v-exposed", "x", "has it now"}, core.AnswerGone: {"check", "d", "does not have it any more"}, core.AnswerAnother: {"move", "", "has another answer"}}
+	const most = 5
+	for _, x := range d.Changed[:min(len(d.Changed), most)] {
+		w := words[x.Change]
+		out.Rows = append(out.Rows, Line{Icon: w[0], Tone: w[1], Text: core.Visible(shortName(x.Machine.Name), 80), Sub: sentence(w[2]), Href: "/findings/" + x.FindingID, End: day(now, x.At)})
+	}
+	if rest := out.New - len(out.Rows); rest > 0 {
+		out.More = plural(rest, "1 more machine", "%s more machines")
+	}
+	return out
 }
 
 // Head is what both parts of a detection have.
@@ -42,6 +90,7 @@ type runRow struct {
 	Versions Versions
 	Due      Due
 	Finding  core.Finding
+	Took     string
 }
 
 // openVerdicts are the answers that say that nobody knows.
@@ -122,6 +171,17 @@ func (s *Server) detectionRuns(w http.ResponseWriter, r *Request) error {
 	if core.IsCVE(id) {
 		page.Clear = Segment{Text: "Each with its reason", Href: flawHref(id) + "?mark=" + string(model.MarkHasNot)}
 	}
+	runs, err := services.Scans.OfDetection(ctx, p, id)
+	if err != nil {
+		return err
+	}
+	page.Changes, page.Timed = newRunChanges(r.Now, runs), runs.Measured > 0
+	if runs.Measured > 0 {
+		page.Took = "In " + tookText(runs.Median) + " for a machine, " + tookText(runs.Total) + " for all of them, without the time to read the machine."
+		if runs.Measured < runs.Machines {
+			page.Took = "In " + tookText(runs.Median) + " for a machine, without the time to read it. " + num(runs.Measured) + " of " + num(runs.Machines) + " machines were measured."
+		}
+	}
 	page.Ran = "It ran on " + count(read, "machine", "machines") + " in the last scan"
 	if read == 0 {
 		page.Ran = "It has not run on any machine yet"
@@ -145,7 +205,9 @@ func (s *Server) detectionRuns(w http.ResponseWriter, r *Request) error {
 		return err
 	}
 	for _, f := range open.Items {
-		page.Open = append(page.Open, newRunRow(r.Now, f))
+		row := newRunRow(r.Now, f)
+		row.Took = tookText(runs.Took[f.Machine.ID])
+		page.Open = append(page.Open, row)
 	}
 	if open.Next != "" {
 		q := url.Values{"detection": {id}}
@@ -161,7 +223,9 @@ func (s *Server) detectionRuns(w http.ResponseWriter, r *Request) error {
 		return err
 	}
 	for _, f := range list.Items {
-		page.Others = append(page.Others, newRunRow(r.Now, f))
+		row := newRunRow(r.Now, f)
+		row.Took = tookText(runs.Took[f.Machine.ID])
+		page.Others = append(page.Others, row)
 	}
 	page.Pager = newPager(r, len(list.Items), list.Next, "")
 	return s.Render(w, r, http.StatusOK, "detection-runs", core.Visible(id, 60)+", runs", page)

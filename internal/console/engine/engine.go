@@ -517,6 +517,8 @@ type outcome struct {
 	// inventory is nil when the list of packages could not be read.
 	inventory *core.Inventory
 	old       []core.OldProgram
+	services  *core.MachineServices // nil for a web address
+	took      map[string]time.Duration
 	strict    bool
 	stale     bool
 	// access is set for an access check, read for a scan that has read the
@@ -595,16 +597,27 @@ func (e *Engine) scan(ctx context.Context, set *activeSet, j *job, s core.Scan, 
 	var results []core.DetectionResult
 	var inventory *core.Inventory
 	var old []core.OldProgram
+	var services *core.MachineServices
+	var took map[string]time.Duration
 	read := newAccessResult(set)
 	web := core.AccessSource{Fact: "http", Detections: []string{}}
 	var mu sync.Mutex
 	opts.Earlier = func(string) []scan.Earlier { return earlier }
+	// Which ports are open belongs on the page of every machine. It is one command.
+	opts.Also = []model.FactRequest{{Fact: model.FactListeners}}
 	opts.OnFacts = func(_ string, f *model.Facts) {
 		mu.Lock()
 		defer mu.Unlock()
 		inventory, old = inventoryOf(f), oldPrograms(set.set.Detections, f)
+		seen := core.ServicesOfFacts(f)
+		services = &seen
 		j.log.KeepFacts(f)
 		e.whatWasRead(ctx, set.set.Detections, f, &read)
+	}
+	opts.OnTimes = func(_ string, times map[string]time.Duration) {
+		mu.Lock()
+		defer mu.Unlock()
+		took = times
 	}
 	opts.OnResult = func(_ string, r scan.Result) {
 		mu.Lock()
@@ -633,7 +646,7 @@ func (e *Engine) scan(ctx context.Context, set *activeSet, j *job, s core.Scan, 
 	if m.Kind == core.AccessWeb {
 		read.Sources = append(read.Sources, web)
 	}
-	out.results, out.inventory, out.old, out.read = results, inventory, old, &read
+	out.results, out.inventory, out.old, out.services, out.took, out.read = results, inventory, old, services, took, &read
 	return out
 }
 

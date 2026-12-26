@@ -634,6 +634,9 @@ func (t *tx) MarkScanned(ctx context.Context, machineID string, mark core.ScanMa
 		err = t.change(ctx, "machine", "UPDATE machines SET last_scan_at = ?1, last_good_scan_at = ?1, last_error = '', os = ?2, version_state = ?4, end_of_support = ?5, version_json = ?6, last_good_scan = ?7, old_programs_json = ?8, containers_json = ?9 WHERE id = ?3 AND removed_at = 0",
 			ms(mark.At), mark.OS, machineID, string(mark.Versions.State), mark.Versions.EndOfSupport, asJSON{mark.Versions}, scan, old, containers)
 	}
+	if err == nil && mark.Error == "" {
+		err = t.saveServices(ctx, machineID, mark.Services)
+	}
 	if err != nil {
 		return err
 	}

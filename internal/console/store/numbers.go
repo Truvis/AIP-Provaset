@@ -75,6 +75,7 @@ func (t *tx) openNumbers(ctx context.Context, f core.FindingFilter, by ...string
 	rest.States, rest.Verdicts, rest.Priorities, rest.KEV, rest.Reviewed, rest.Exceptions = nil, nil, nil, nil, nil, nil
 	rest.Machines, rest.Tags, rest.Owners, rest.NoOwner, rest.FixKey, rest.FixKinds = nil, nil, nil, false, "", nil
 	rest.Units, rest.WithTags, rest.Systems, rest.Importances, rest.Products, rest.Fixes = nil, nil, nil, nil, nil, nil
+	rest.UpdateAttacks, rest.UpdateTask, rest.UpdateRestart = nil, nil, nil
 	if !emptyFilter(rest) {
 		return n, false, nil
 	}
@@ -125,8 +126,8 @@ func (t *tx) openNumbers(ctx context.Context, f core.FindingFilter, by ...string
 		}
 		owned.add("f.machine IN ("+strings.Join(parts, " UNION ")+")", args...)
 	}
-	if f.FixKey != "" || len(f.FixKinds) > 0 || len(f.Products) > 0 || len(f.Fixes) > 0 {
-		if err := t.fixConds(&fix, f); err != nil {
+	if f.FixKey != "" || len(f.FixKinds) > 0 || len(f.Products) > 0 || len(f.Fixes) > 0 || len(f.UpdateAttacks) > 0 || f.UpdateTask != nil || len(f.UpdateRestart) > 0 {
+		if err := t.fixConds(ctx, &fix, f); err != nil {
 			return n, false, err
 		}
 		need[byFix] = true
@@ -257,7 +258,7 @@ func checkStates(states []core.FindingState) error {
 }
 
 // fixConds adds the conditions about the update.
-func (t *tx) fixConds(c *conds, f core.FindingFilter) error {
+func (t *tx) fixConds(ctx context.Context, c *conds, f core.FindingFilter) error {
 	if f.FixKey != "" {
 		fix, err := core.ParseFixKey(f.FixKey)
 		if err != nil {
@@ -295,7 +296,7 @@ func (t *tx) fixConds(c *conds, f core.FindingFilter) error {
 	if len(f.Products) > 0 {
 		c.add("f.fix IN (SELECT seq FROM fixes x WHERE "+packageOfFix+" IN (SELECT value FROM json_each(?)))", asJSON{f.Products})
 	}
-	return nil
+	return t.updateConds(ctx, c, f)
 }
 
 // packageOfFix is what stands behind the last "|" of fixes.fix.

@@ -2,6 +2,7 @@ package scan
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -12,6 +13,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"provaset/internal/model"
 	"provaset/internal/probe"
@@ -349,6 +351,59 @@ func TestEarlierFindingsOfAnAlias(t *testing.T) {
 		})
 		if strings.Join(got, ", ") != c.want {
 			t.Errorf("%s:\ngot  %s\nwant %s", c.name, strings.Join(got, ", "), c.want)
+		}
+	}
+}
+
+// TestTimesAndMore: the caller gets the time of each detection, and the facts that it
+// wants besides. Neither changes what the report says.
+func TestTimesAndMore(t *testing.T) {
+	set := contentSet(t, detection(t, "PROVASET-TEST-0001"), detection(t, "PROVASET-TEST-0002", forPackage("absent")))
+	files := map[string]string{"etc/os-release": debian12, statusFile: dpkg([3]string{"demo", "1.0-1", ""})}
+	open := map[string]string{"etc/os-release": debian12, statusFile: files[statusFile], "proc/net/tcp": "  sl  local_address rem_address   st\n   0: 00000000:0016 00000000:0000 0A 0 0 0 0 0 0 0 1\n", "proc/net/udp": "  sl\n"}
+	l := &lab{hosts: map[string]*fakeHost{
+		"ssh://u@ports": {files: open}, "ssh://u@none": {files: files}, "ssh://u@gone": {openErr: errors.New("connection refused")}, "rootfs:/x": {files: files, offline: true},
+	}}
+	targets := []string{"ssh://u@ports", "ssh://u@none", "ssh://u@gone", "rootfs:/x"}
+	var mu sync.Mutex
+	took, facts := map[string]map[string]time.Duration{}, map[string]*model.Facts{}
+	plain := run(t, set, l, targets, func(o *Options) { o.OnFacts = func(string, *model.Facts) {} })
+	rep := run(t, set, l, targets, func(o *Options) {
+		o.Also = []model.FactRequest{{Fact: model.FactListeners}}
+		o.OnTimes = func(target string, times map[string]time.Duration) {
+			mu.Lock()
+			defer mu.Unlock()
+			took[target] = times
+		}
+		o.OnFacts = func(target string, f *model.Facts) { mu.Lock(); defer mu.Unlock(); facts[target] = f }
+	})
+	for i := range plain.Targets {
+		if s := plain.Targets[i].FactsSummary; s != nil {
+			s.CollectedAt, rep.Targets[i].FactsSummary.CollectedAt = time.Time{}, time.Time{}
+		}
+		if sum := rep.Targets[i].FactsSummary; sum != nil { // what was read is said
+			sum.Facts = slices.DeleteFunc(sum.Facts, func(s string) bool { return s == model.FactListeners })
+		}
+		a, _ := json.Marshal(plain.Targets[i])
+		b, _ := json.Marshal(rep.Targets[i])
+		if string(a) != string(b) {
+			t.Errorf("the report is another one:\n%s\n%s", a, b)
+		}
+	}
+	for _, target := range []string{targets[0], targets[1], targets[3]} {
+		if len(took[target]) != 2 {
+			t.Errorf("%s: %d times, want one for each detection", target, len(took[target]))
+		}
+	}
+	if _, some := took[targets[2]]; some {
+		t.Error("a machine that was not read has times")
+	}
+	if f := facts[targets[0]]; len(f.Listeners) != 1 || f.Listeners[0].Port != 22 {
+		t.Errorf("the ports are %+v", f.Listeners)
+	}
+	for _, target := range []string{targets[1], targets[3]} {
+		if f := facts[target]; f.Listeners != nil || f.IsUnknown(model.UnknownListeners) {
+			t.Errorf("%s: what nobody needs is a gap now: %+v %+v", target, f.Listeners, f.Unknown)
 		}
 	}
 }

@@ -132,6 +132,10 @@ func (t *tx) tasks(ctx context.Context, where, order string, args ...any) ([]cor
 	if err != nil {
 		return nil, err
 	}
+	attacks, err := t.attacksOfTasks(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
 	rest := make([][]core.MachineRef, len(rows))
 	for _, n := range numbers {
 		i := place[n.task]
@@ -158,6 +162,13 @@ func (t *tx) tasks(ctx context.Context, where, order string, args ...any) ([]cor
 	out := make([]core.Task, len(rows))
 	for i := range rows {
 		out[i] = rows[i].Task
+		switch {
+		case out[i].Findings == 0:
+		case out[i].KEV: // the mark of the finding decides about "used", as in answerOf
+			out[i].Attacks = core.AttackUsed
+		default:
+			out[i].Attacks = attacks[rows[i].seq]
+		}
 		out[i].Names = append(out[i].Names, rest[i][:min(len(rest[i]), core.MaxTaskNames-len(out[i].Names))]...)
 		out[i].Place()
 	}
@@ -298,14 +309,16 @@ func (t *tx) TaskPairs(ctx context.Context, sel core.FindingSelection, setting b
 		p.where.add("f.state = 'open' AND f.accepted_until <= ?", ms(t.now))
 		list, err := all(ctx, t, func(row scanner) (x core.TaskPair, err error) {
 			var fix string
-			err = row.Scan(&fix, orEmpty{&x.Detection}, &x.Machine.ID, &x.Machine.Name, &x.Owner, &x.Findings, &x.Exposed, &x.ByVersion, &x.KEV, at{&x.DueAt}, at{&x.RuleDueAt}, &x.InTask)
+			var weight int
+			err = row.Scan(&fix, orEmpty{&x.Detection}, &x.Machine.ID, &x.Machine.Name, &x.Owner, &x.Findings, &x.Exposed, &x.ByVersion, &x.KEV, &weight, at{&x.DueAt}, at{&x.RuleDueAt}, &x.InTask)
 			x.Fix, _ = core.FixFromStored(fix)
+			x.Attacks = answersByWeight[weight]
 			return x, err
-		}, `SELECT x.fix, d.id, m.id, m.name, CASE WHEN p.owner != '' THEN p.owner ELSE m.owner END, p.n, p.exposed, p.version, p.kev, coalesce(p.due, 0), coalesce(p.rule_due, 0),
+		}, `SELECT x.fix, d.id, m.id, m.name, CASE WHEN p.owner != '' THEN p.owner ELSE m.owner END, p.n, p.exposed, p.version, p.kev, p.attacks, coalesce(p.due, 0), coalesce(p.rule_due, 0),
 				EXISTS (SELECT 1 FROM task_machines tm JOIN tasks t ON t.seq = tm.task WHERE tm.machine = p.machine AND t.ended_at = 0 AND CASE WHEN p.detection IS NULL THEN t.kind = 'update' AND t.fix = p.fix ELSE t.detection = p.detection END)
 			FROM (SELECT f.fix, `+detection+` AS detection, f.machine, max(f.owner) AS owner, count(*) AS n, count(*) FILTER (WHERE `+exposedFacet+`) AS exposed, count(*) FILTER (WHERE `+versionFacet+`) AS version,
-					max(`+kevOfFacet+`) AS kev, min(f.due_at) FILTER (WHERE f.due_at > 0) AS due, min(f.due_at) FILTER (WHERE f.due_at > 0 AND f.due_rule != 'person') AS rule_due
-				FROM findings f`+indexed(p.index)+p.where.where()+` GROUP BY f.fix, 2, f.machine) p
+					max(`+kevOfFacet+`) AS kev, max(`+weightOfAnswer+`) AS attacks, min(f.due_at) FILTER (WHERE f.due_at > 0) AS due, min(f.due_at) FILTER (WHERE f.due_at > 0 AND f.due_rule != 'person') AS rule_due
+				FROM findings f`+indexed(p.index)+" "+joinAttacks+p.where.where()+` GROUP BY f.fix, 2, f.machine) p
 			JOIN fixes x ON x.seq = p.fix JOIN machines m ON m.seq = p.machine LEFT JOIN detections d ON d.seq = p.detection
 			ORDER BY p.kev DESC, p.exposed > 0 DESC, coalesce(p.due, 253402300799999), x.fix, m.name`, p.where.args...)
 		if err != nil {

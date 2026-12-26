@@ -26,12 +26,39 @@ type fixRow struct {
 	Owners ownersText
 	// On are the machines, in the list of one owner.
 	On string
-	// Restart is set for a kernel, which counts only after a restart.
-	Restart bool
 	// Tasks are the open tasks of the update, Who has the first one.
 	Task  *core.Task
 	Who   string
 	Tasks int
+}
+
+// Restarts is what has to start again, in the words of the list.
+func (r fixRow) Restarts() restartText { return restartOf(r.FixGroup.Restart) }
+
+// restartText is what has to start again before an update counts. Quiet is for what
+// nobody has looked at.
+type restartText struct {
+	Text, Sub string
+	Quiet     bool
+}
+
+// restartOf puts it into a cell. "None" is not among the words: a scan sees the
+// programs that a detection asks for, and never that nothing uses a package.
+func restartOf(r *core.Restart) restartText {
+	switch {
+	case r == nil:
+		return restartText{}
+	case r.Kind == core.RestartMachine:
+		return restartText{Text: "Machine"}
+	case r.Kind == core.RestartService:
+		names := r.Names()
+		out := restartText{Text: core.Visible(someOf(names, 2), 80)}
+		if len(names) == 1 && len(r.Programs) == 1 {
+			out.Sub = core.Visible(r.Programs[0].Unit, 80)
+		}
+		return out
+	}
+	return restartText{Text: "Not known", Quiet: true}
 }
 
 // Sub is the line below the update: its system and who needs it.
@@ -182,7 +209,7 @@ func (s *Server) fixRows(ctx context.Context, r *Request, q findingQuery, all co
 	}
 	late, used := 0, 0
 	for _, g := range list.Items {
-		row := fixRow{FixGroup: g, Href: address("/fixes/"+g.Key, q.url), System: core.FixSystem(g.Fix), Due: dueAt(r.Now, g.DueAt, true), Owners: newOwners(g.Owners), Restart: g.Fix.Kernel()}
+		row := fixRow{FixGroup: g, Href: address("/fixes/"+g.Key, q.url), System: core.FixSystem(g.Fix), Due: dueAt(r.Now, g.DueAt, true), Owners: newOwners(g.Owners)}
 		if of := tasks[g.Key]; len(of) > 0 {
 			row.Task, row.Tasks, row.Who = &of[0], len(of), core.Visible(of[0].Assignee.Label(), 80)
 		}
@@ -405,9 +432,11 @@ func (s *Server) fixFilters(ctx context.Context, r *Request, q findingQuery) (Fi
 	if len(form.Tokens) > 0 {
 		form.Save = address("/fixes/save-filter", u)
 	}
-	form.Fields = []Field{ownerFilter(&form, owners, f), kevFilter(&form, u["kev"]), dueFilter(&form, f)}
-	form.Wider = []Field{choose(&form, "platform", "platform", "System", "Any", systems, u["platform"]), tagFilter(&form, tags, u["tag"])}
-	form.keepRest(u, "q", "platform", "owner", "tag", "kev", "overdue", "no_due", "due_within")
+	form.Fields = []Field{ownerFilter(&form, owners, f), choose(&form, "attacks", "update_attacks", "Attacks", "Any", attackOptions(), u["update_attacks"]), dueFilter(&form, f)}
+	form.Wider = []Field{choose(&form, "platform", "platform", "System", "Any", systems, u["platform"]), tagFilter(&form, tags, u["tag"]),
+		choose(&form, "task", "update_task", "Task", "Any", []Option{{Value: "true", Text: "Has one"}, {Value: "false", Text: "Has none"}}, u["update_task"]),
+		choose(&form, "restart", "update_restart", "Restart", "Any", restartOptions(), u["update_restart"])}
+	form.keepRest(u, "q", "platform", "owner", "tag", "update_attacks", "update_task", "update_restart", "overdue", "no_due", "due_within")
 	return form, nil
 }
 
@@ -446,8 +475,15 @@ func tagFilter(form *FilterForm, tags []core.TagCount, set []string) Field {
 	return choose(form, "tag", "tag", "Tag", "Any", options, set)
 }
 
-func kevFilter(form *FilterForm, set []string) Field {
-	return choose(form, "kev", "kev", "Used in attacks", "Any", []Option{{Value: "true", Text: "Yes"}, {Value: "false", Text: "No"}}, set)
+// restartNames are what an update can ask for, in the words of a filter.
+var restartNames = map[core.RestartKind]string{core.RestartMachine: "The machine", core.RestartService: "A service that a scan saw", core.RestartUnknown: "Not known which program"}
+
+func restartOptions() []Option {
+	var out []Option
+	for _, k := range core.RestartKinds() {
+		out = append(out, Option{Value: string(k), Text: restartNames[k]})
+	}
+	return out
 }
 
 func dueFilter(form *FilterForm, f core.FindingFilter) Field {
@@ -806,11 +842,40 @@ func (p *fixPage) command() {
 		p.After = "The ssh server restarts with the update. Open sessions stay."
 	case p.Kernel():
 		p.After = "The new kernel runs after a restart of the machine."
+	case p.FixGroup.Restart != nil && p.FixGroup.Restart.Kind == core.RestartService:
+		p.After = restartSentence(*p.FixGroup.Restart, p.Machines)
 	default:
-		if p.After = "Programs that are running keep the old version until they restart."; p.Ecosystem == model.EcosystemDeb {
-			p.Restart = "sudo needrestart -r l"
-		}
+		p.After = "Programs that are running keep the old version until they restart."
 	}
+	if p.Ecosystem == model.EcosystemDeb && !p.Kernel() && p.Package != "openssh" {
+		p.Restart = "sudo needrestart -r l"
+	}
+}
+
+// restartSentence names what runs from the package of an update. A scan sees the
+// programs that a detection asks for, so there can be more. machines is how many need
+// the update, 0 when the sentence is not about a number of machines.
+func restartSentence(r core.Restart, machines int) string {
+	var parts []string
+	for i, p := range r.Programs {
+		if i == 3 {
+			parts = append(parts, count(len(r.Programs)-i, "more program", "more programs"))
+			break
+		}
+		name := core.Visible(p.Name, 60)
+		if p.Unit != "" {
+			name += " (" + core.Visible(p.Unit, 80) + ")"
+		}
+		if machines > 1 {
+			name += " on " + count(p.Machines, "machine", "machines")
+		}
+		parts = append(parts, name)
+	}
+	list := strings.Join(parts, ", ")
+	if n := len(parts); n > 1 {
+		list = strings.Join(parts[:n-1], ", ") + " and " + parts[n-1]
+	}
+	return "What runs keeps the old version until it restarts. The last scan saw " + list + " run from this package. Other programs can use it too."
 }
 
 // ---------- files ----------
@@ -826,7 +891,7 @@ func (s *Server) fixExport(w http.ResponseWriter, r *Request) error {
 		return err
 	}
 	f := ofUpdates(q.filter)
-	columns := []string{"package", "ecosystem", "platform", "fixed_version", "known_exploited", "exposed", "exposed_by_version", "machines", "closes", "detections", "priority", "owners", "due_at", "key"}
+	columns := []string{"package", "ecosystem", "platform", "fixed_version", "known_exploited", "attacks", "restart", "restart_programs", "exposed", "exposed_by_version", "machines", "closes", "detections", "priority", "owners", "due_at", "key"}
 	return exportList(s, w, r, exportFile[core.FixGroup]{name: "fixes", sheet: "Updates", format: format, action: "finding.export_updates", filter: core.EncodeFindingFilter(q.filter).Encode(), columns: columns,
 		list: func(ctx context.Context, p core.Page) (core.List[core.FixGroup], error) {
 			return s.opts.Services.Findings.Fixes(ctx, r.Principal, f, p)
@@ -836,7 +901,8 @@ func (s *Server) fixExport(w http.ResponseWriter, r *Request) error {
 			for _, o := range g.Owners {
 				owners = append(owners, cmp.Or(o.Owner, "no owner")+" "+itoa(o.Machines))
 			}
-			return []any{g.Package, string(g.Ecosystem), g.Platform(), cmp.Or(g.FixedVersion, strings.Join(g.Versions, " ")), g.KEV, g.Exposed, g.ByVersion, g.Machines, g.Findings, g.Detections, string(g.Priority), strings.Join(owners, ", "), g.DueAt, g.Key}
+			restart := cmp.Or(g.Restart, &core.Restart{})
+			return []any{g.Package, string(g.Ecosystem), g.Platform(), cmp.Or(g.FixedVersion, strings.Join(g.Versions, " ")), g.KEV, string(g.Attacks), string(restart.Kind), strings.Join(restart.Names(), " "), g.Exposed, g.ByVersion, g.Machines, g.Findings, g.Detections, string(g.Priority), strings.Join(owners, ", "), g.DueAt, g.Key}
 		}})
 }
 

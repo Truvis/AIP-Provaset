@@ -234,6 +234,7 @@ func (w *World) factsOf(m *machine) *model.Facts {
 		}
 		delete(f.KV, strings.TrimPrefix(u.Path, "kv."))
 	}
+	runs(m, f)
 	return f
 }
 

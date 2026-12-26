@@ -31,6 +31,10 @@ var (
 		"attacks: exploited, exploit_public, none_stated or not_looked, what is known about attacks. Repeat it for several",
 		"ransomware: true or false, whether ransomware is known to use the flaw",
 		"own_report: true or false, whether a link of the organisation belongs to the flaw",
+		"update_attacks: as attacks, the most urgent answer for the whole update that ends the finding. Repeat it for several",
+		"update_task: true or false, whether the update has an open task on any machine",
+		"update_restart: machine, service or not_known, what has to start again after the update. Repeat it for several",
+		"in_task: true or false, whether an open task takes care of the finding on its machine",
 		"reviewed: true or false, whether a person has read the detection",
 		"internet: yes, no or unknown, whether the machine can be reached from the internet",
 		"checked: true or false, whether the last scan of the machine looked at it. A failed scan did not",
@@ -82,6 +86,16 @@ var (
 		"checked: true for enabled machines with a good last scan, false for enabled ones without",
 		"findings: the worst that is open: " + strings.Join(strs(core.MachineFindingsKinds()), ", "),
 		"added_within: added in the last so many days",
+	}
+	targetParameters = []string{
+		"state: queued, running, completed, failed, cancelled, interrupted or skipped. Repeat it for several",
+		"part: true for machines of which something could not be read",
+		"used: true for machines with something exposed that attackers use. A scan that did not measure it has none",
+		"was_exposed: true for machines that could not be checked and had something exposed before",
+		"owner: the owner that the machine has now. An empty value means machines without one",
+		"tag: a tag that the machine has now",
+		"q: a part of the name",
+		"slower: the scan of the machine took longer than so many seconds",
 	}
 	scanParameters = []string{
 		"kind: scan or access",
@@ -174,6 +188,8 @@ func (s *Server) apiRoutes() []Route {
 			Doc: Doc{Summary: "Remove a machine. Its findings end with the reason \"machine removed\"", Query: []string{"reason: goes into the audit log"}, Status: 204}},
 		{Method: get, Pattern: "/api/v1/machines/{id}/access", Access: viewer, Handler: s.answer(s.apiMachineAccess),
 			Doc: Doc{Summary: "What the last access check could read. 404 before the first one", Answer: core.AccessResult{}}},
+		{Method: get, Pattern: "/api/v1/machines/{id}/services", Access: viewer, Handler: s.answer(s.apiMachineServices),
+			Doc: Doc{Summary: "What the last good scan saw listen and run, with the open findings of the packages that it comes from. measured is false when no scan has looked yet, and why says why no package is known", Answer: core.MachineServices{}}},
 
 		{Method: get, Pattern: "/api/v1/access", Access: viewer, Handler: s.answer(s.apiAccess), Doc: Doc{Summary: "How well machines are read, by cause", Answer: core.AccessOverview{}}},
 		{Method: post, Pattern: "/api/v1/access/check", Access: operator, Handler: s.answer(s.apiCheckAccess),
@@ -189,7 +205,7 @@ func (s *Server) apiRoutes() []Route {
 		{Method: post, Pattern: "/api/v1/scans", Access: operator, Handler: s.answer(s.apiStartScan), Doc: Doc{Summary: "Start a scan", Body: ScanBody{}, Answer: core.Scan{}, Status: 201}},
 		{Method: get, Pattern: "/api/v1/scans/{id}", Access: viewer, Handler: s.answer(s.apiScan), Doc: Doc{Summary: "One scan", Answer: core.Scan{}}},
 		{Method: get, Pattern: "/api/v1/scans/{id}/targets", Access: viewer, Handler: s.answer(s.apiScanTargets),
-			Doc: Doc{Summary: "The machines of a scan", Query: parameters([]string{"state: queued, running, completed, failed, cancelled, interrupted or skipped. Repeat it for several"}, pageParameters), Answer: core.List[core.ScanTarget]{}}},
+			Doc: Doc{Summary: "The machines of a scan", Query: parameters(targetParameters, pageParameters), Answer: core.List[core.ScanTarget]{}}},
 		{Method: get, Pattern: "/api/v1/scans/{id}/progress", Access: viewer, Live: true, Handler: s.answer(s.apiScanProgress),
 			Doc: Doc{Summary: "The progress of a scan, for polling. marks has one letter for each machine in the order of the scan", Answer: core.ScanProgress{}}},
 		{Method: get, Pattern: "/api/v1/scans/{id}/changes", Access: viewer, Handler: s.answer(s.apiScanChanges),
@@ -214,6 +230,8 @@ func (s *Server) apiRoutes() []Route {
 			Doc: Doc{Summary: "Check the machines of findings again", Body: SelectionBody{}, Answer: core.Scan{}, Status: 201}},
 		{Method: get, Pattern: "/api/v1/findings/{id}", Access: viewer, Handler: s.answer(s.apiFinding),
 			Doc: Doc{Summary: "One finding with its evidence and the chain of checks behind the verdict", Answer: core.FindingDetail{}}},
+		{Method: get, Pattern: "/api/v1/findings/{id}/evidence", Access: viewer, Handler: s.findingEvidence,
+			Doc: Doc{Summary: "The evidence of a finding as one text for people: what was read, the rule, its sources with their digests, the day and the content. What the role may not read is left out and named", File: "text/plain"}},
 		{Method: patch, Pattern: "/api/v1/findings/{id}", Access: operator, Handler: s.answer(s.apiChangeFinding), Doc: Doc{Summary: "Set owner, due date, note, ticket link or work state", Body: WorkBody{}, Answer: core.FindingDetail{}}},
 		{Method: get, Pattern: "/api/v1/findings/{id}/history", Access: viewer, Handler: s.answer(s.apiFindingHistory), Doc: Doc{Summary: "What happened to a finding", Query: pageParameters, Answer: core.List[core.FindingEvent]{}}},
 
@@ -254,6 +272,8 @@ func (s *Server) apiRoutes() []Route {
 		{Method: get, Pattern: "/api/v1/detections/words", Access: viewer, Handler: s.answer(s.apiDetectionWords), Doc: Doc{Summary: "The words that detections can be filtered by", Answer: core.DetectionWords{}}},
 		{Method: get, Pattern: "/api/v1/detections/coverage", Access: viewer, Handler: s.answer(s.apiDetectionCoverage), Doc: Doc{Summary: "What the content covers, by system and product, and the systems without version data", Answer: core.Coverage{}}},
 		{Method: get, Pattern: "/api/v1/detections/{id}", Access: viewer, Handler: s.answer(s.apiDetection), Doc: Doc{Summary: "One detection with its conditions, sources and tests", Answer: core.DetectionDetail{}}},
+		{Method: get, Pattern: "/api/v1/detections/{id}/last-scan", Access: viewer, Handler: s.answer(s.apiDetectionLast),
+			Doc: Doc{Summary: "What the last scan of each machine did with a detection: the machines with another answer than before, where it failed, and how long it took. A machine that was not checked is not in it", Answer: core.DetectionRuns{}}},
 
 		{Method: get, Pattern: "/api/v1/content", Access: viewer, Handler: s.answer(s.apiContent), Doc: Doc{Summary: "The state of the detection content", Answer: core.ContentStatus{}}},
 		{Method: get, Pattern: "/api/v1/content/versions", Access: viewer, Handler: s.answer(s.apiContentVersions), Doc: Doc{Summary: "The versions that were in use, the last one first", Query: pageParameters, Answer: core.List[core.ContentVersion]{}}},

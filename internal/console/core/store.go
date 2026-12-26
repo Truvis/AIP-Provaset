@@ -54,6 +54,8 @@ type Reader interface {
 	OwnReportReader
 	AttackReader
 	LogReader
+	RunningReader
+	MeasuredReader
 }
 
 // Tx has every query and every change. Queries see the changes made before
@@ -93,4 +95,5 @@ type Tx interface {
 	OwnReportWriter
 	AttackWriter
 	LogWriter
+	MeasuredWriter
 }

@@ -181,6 +181,27 @@ func TestRunLogs(t *testing.T) {
 		}
 	}
 
+	// By scan the newest comes first, and what is no scan is one group without a key.
+	scans := get(t, s, func(r core.Reader) ([]core.LogNumber, error) { return r.LogNumbers(ctx, core.LogFilter{}, "scan", 10) })
+	if len(scans) != 5 || scans[0].Key != "" || scans[2].Key != last.ScanID || scans[4].Key != first.ScanID {
+		t.Errorf("by scan: %+v", scans)
+	}
+	if one := get(t, s, func(r core.Reader) (core.List[core.RunLog], error) {
+		return r.RunLogs(ctx, core.LogFilter{ScanID: last.ScanID}, core.Page{})
+	}); logNames(one.Items) != "print-gw-01" {
+		t.Errorf("the logs of one scan: %s", logNames(one.Items))
+	}
+	update(t, s, func(tx core.Tx) error {
+		return tx.InsertSchedule(ctx, core.Schedule{ID: "nightly", Name: "Nightly scan", Machines: []core.MachineRef{web.Ref()}, Cadence: core.Cadence{Kind: core.CadenceDaily, Zone: "UTC"}, CreatedBy: anna, CreatedAt: now})
+	})
+	if _, err := s.write.Exec("UPDATE scans SET schedule_id = 'nightly', trigger = 'schedule' WHERE id IN (?, ?)", first.ScanID, last.ScanID); err != nil {
+		t.Fatal(err)
+	}
+	if got := get(t, s, func(r core.Reader) ([]core.LogScans, error) { return r.LogScans(ctx, core.LogFilter{}) }); len(got) != 2 ||
+		!slices.Contains(got, core.LogScans{Kind: core.LogSSH, Schedule: "Nightly scan", Trigger: core.TriggerSchedule, Scans: 2, Runs: 2}) || !slices.Contains(got, core.LogScans{Kind: core.LogSSH, Trigger: core.TriggerManual, Scans: 2, Runs: 2}) {
+		t.Errorf("the scans of the groups: %+v", got)
+	}
+
 	// The facts of the last good scan: web-01 has failed since then.
 	facts := get(t, s, func(r core.Reader) (map[string]core.MachineFacts, error) { return r.FactsOf(ctx, nil) })
 	if len(facts) != 3 || facts[web.ID].RunID != first.ID || facts[web.ID].ContentVersion != 42 || !facts[web.ID].Strict {

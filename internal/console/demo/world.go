@@ -112,7 +112,9 @@ type World struct {
 	logs    map[string]*runRecord // by scan and place
 	logList []*runRecord          // the newest first
 	said    map[string]*drafted
-	watched []core.LogWatch
+	// services is what listens and runs, by machine: see running.go.
+	services map[string]watchedServices
+	watched  []core.LogWatch
 }
 
 type machine struct {

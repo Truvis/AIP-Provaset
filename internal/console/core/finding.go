@@ -456,6 +456,8 @@ type FindingFilter struct {
 	SeenSince   time.Time
 	OpenedSince time.Time
 	ClosedSince time.Time
+	// ClosedBefore is the end of a period of closed findings.
+	ClosedBefore time.Time
 	// OpenedWithin and ClosedWithin do the same in days before now, so that a
 	// saved filter still means what it says next month. OpenedBefore selects
 	// findings that are open for more than so many days.
@@ -488,6 +490,17 @@ type FindingFilter struct {
 	Attacks    []Attack
 	Ransomware *bool
 	OwnReport  *bool
+	// InTask selects findings that an open task takes care of on their machine, or
+	// those of which nobody does.
+	InTask *bool
+	// The next three select findings by what the list of the updates says about their
+	// update as a whole. UpdateAttacks is the most urgent answer for the findings that
+	// the rest of the filter leaves of it, so that the list never shows another one
+	// than the filter asked for. UpdateTask is whether it has an open task on any
+	// machine, UpdateRestart what has to start again.
+	UpdateAttacks []Attack
+	UpdateTask    *bool
+	UpdateRestart []RestartKind
 	// Fixes and Detections are lists of FixKey and DetectionID. They have no
 	// parameter in an address.
 	Fixes      []string

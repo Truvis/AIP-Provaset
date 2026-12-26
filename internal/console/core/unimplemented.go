@@ -833,6 +833,11 @@ func (UnimplementedLogs) List(context.Context, Principal, LogFilter, Page) (_ Lo
 	return
 }
 
+func (UnimplementedLogs) Runs(context.Context, Principal, LogFilter, Page) (_ List[RunLog], err error) {
+	err = NotImplemented("Logs.Runs")
+	return
+}
+
 func (UnimplementedLogs) Groups(context.Context, Principal, LogFilter, LogGroupBy) (_ LogGroups, err error) {
 	err = NotImplemented("Logs.Groups")
 	return
@@ -1016,6 +1021,11 @@ func (UnimplementedMachines) CheckAccess(context.Context, Principal, string) (_ 
 
 func (UnimplementedMachines) AccessResult(context.Context, Principal, string) (_ AccessResult, err error) {
 	err = NotImplemented("Machines.AccessResult")
+	return
+}
+
+func (UnimplementedMachines) Services(context.Context, Principal, string) (_ MachineServices, err error) {
+	err = NotImplemented("Machines.Services")
 	return
 }
 
@@ -1392,6 +1402,26 @@ func (UnimplementedScans) Export(context.Context, Principal, ScanFilter, ExportO
 
 func (UnimplementedScans) Targets(context.Context, Principal, string, []TargetState, Page) (_ List[ScanTarget], err error) {
 	err = NotImplemented("Scans.Targets")
+	return
+}
+
+func (UnimplementedScans) Machines(context.Context, Principal, string, TargetFilter, Page) (_ List[ScanTarget], err error) {
+	err = NotImplemented("Scans.Machines")
+	return
+}
+
+func (UnimplementedScans) CountMachines(context.Context, Principal, string, TargetFilter) (_ int, err error) {
+	err = NotImplemented("Scans.CountMachines")
+	return
+}
+
+func (UnimplementedScans) OfDetection(context.Context, Principal, string) (_ DetectionRuns, err error) {
+	err = NotImplemented("Scans.OfDetection")
+	return
+}
+
+func (UnimplementedScans) FailedDetections(context.Context, Principal) (_ map[string]int, err error) {
+	err = NotImplemented("Scans.FailedDetections")
 	return
 }
 

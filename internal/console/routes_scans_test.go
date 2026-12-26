@@ -33,6 +33,11 @@ func (w *tour) firstScan() {
 	c.page("/scans/"+scanID, "All 3 machines were checked", fmt.Sprint(all, " findings are new"), "read in part")
 	c.page("/scans?state=completed", "Tag web", fmt.Sprintf("3 of 3 %d 0", all))
 	c.want("/api/v1/scans/" + scanID + "/targets?state=completed")
+	c.want("/api/v1/scans/" + scanID + "/targets?used=true&slower=1")
+	c.page("/scans/"+scanID+"?show=checked&q=debian", "Text: debian")
+	if a := c.send("GET", "/scans/"+scanID+"/machines/export?format=csv", "", nil); a.status != 200 || strings.Count(string(a.body), "completed") < 3 || !strings.Contains(string(a.body), "exposed_used_in_attacks") {
+		t.Errorf("the machines of a scan as a file: %d %.300s", a.status, a.body)
+	}
 	c.want("/api/v1/scans/" + scanID + "/changes?kind=opened")
 	c.want("/api/v1/scans/" + scanID + "/progress")
 	c.want("/api/v1/scans?kind=scan")

@@ -555,7 +555,7 @@ func (w *World) sources(m *machine) []core.AccessSource {
 	}
 	n := len(m.packages)
 	out := []core.AccessSource{{Fact: "os", Read: true, Value: m.OS, All: true}, {Fact: "pkg", Read: true, N: 412 + n, All: true}, {Fact: "unit", Read: true, N: 3 + n, Detections: asking("unit[")},
-		{Fact: "proc", Read: true, Value: "sshd is running", N: 1, Detections: asking("proc[")}, {Fact: "listeners", Read: true, N: 1 + n%3, Detections: asking("listening(")},
+		{Fact: "proc", Read: true, Value: "sshd is running", N: 1, Detections: asking("proc[")}, {Fact: "listeners", Read: true, N: max(len(w.servicesOf(m).Ports), 1), Detections: asking("listening(")},
 		{Fact: "sshd", Read: true, N: 4, Detections: asking("sshd[")}, {Fact: "kv./etc/ssh/ssh_config", Read: true, N: 3, Detections: asking("/etc/ssh/ssh_config")}}
 	if _, ok := m.packages["cups-browsed"]; ok || strings.HasPrefix(m.Name, "print-gw") {
 		out = append(out, core.AccessSource{Fact: "kv./etc/cups/cups-browsed.conf", Read: true, N: 6, Detections: asking("cups-browsed.conf")})
@@ -625,6 +625,22 @@ func (s machines) AccessResult(ctx context.Context, p core.Principal, id string)
 		return core.AccessResult{}, core.NotFoundf("The access to this machine was not checked yet.")
 	}
 	return w.access(m), nil
+}
+
+func (s machines) Services(ctx context.Context, p core.Principal, id string) (core.MachineServices, error) {
+	w, done := s.open(ctx)
+	defer done()
+	m, err := w.machine(id)
+	if err = cmp.Or(p.Require(core.RoleViewer), err); err != nil {
+		return core.MachineServices{}, err
+	}
+	var cells []core.GroupCell
+	for _, f := range w.findings {
+		if f.machine == m && f.State == core.FindingOpen && !f.Accepted(w.now()) {
+			cells = append(cells, core.GroupCell{Key: f.Fix.Key(), Verdict: f.Shown(), KEV: f.KEV, N: 1})
+		}
+	}
+	return w.servicesOf(m).WithFindings(cells), nil
 }
 
 func (w *World) accessOverview() core.AccessOverview {
