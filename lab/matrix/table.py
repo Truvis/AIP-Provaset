@@ -25,7 +25,7 @@ CVE = re.compile(r"^CVE-\d{4}-\d{4,7}$")
 NAME = re.compile(r"^[a-z][a-z0-9.-]{1,30}$")
 DAY = re.compile(r"^20\d{6}T\d{6}Z$")
 HASH = re.compile(r"^[0-9a-f]{64}$")
-SETTING_FIELDS = {"says", "first", "write", "run", "restart", "proof", "closes", "unclear"}
+SETTING_FIELDS = {"says", "first", "write", "run", "restart", "ends", "proof", "closes", "unclear"}
 PROOF_FIELDS = {"run", "ask", "has", "hasnt", "exit"}
 SERVICE_FIELDS = {"title", "like", "packages", "with", "unit", "recipe", "memory", "nested", "install", "installed", "settings"}
 ROW_FIELDS = {"id", "service", "base", "version", "day", "suite", "url", "states", "flaws", "closes", "unclear", "source"}
@@ -196,6 +196,8 @@ def _problems(data: Any) -> list[str]:
                 bad(where, "without a proof nobody knows whether the state is there")
             if "first" in setting and (setting["first"] not in service["settings"] or setting.get("restart") is not False):
                 bad(where, "first names another setting of the service, and restart has to be false")
+            if "ends" in setting and (not service.get("unit") or setting.get("restart") is False):
+                bad(where, "ends says why the service stops by itself. It needs a unit and a restart")
             for proof in setting.get("proof") or []:
                 if set(proof) - PROOF_FIELDS or ("run" in proof) == ("ask" in proof) or not set(proof) & {"has", "hasnt", "exit"}:
                     bad(where, "a proof has run or ask, and has, hasnt or exit")

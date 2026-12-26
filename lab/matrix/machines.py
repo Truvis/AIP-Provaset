@@ -332,7 +332,10 @@ tar --numeric-owner --exclude=./dev/* -C /build -cf /root/build.tar .
                 if done.stdout.strip() not in ("activating", "reloading"):
                     break
                 time.sleep(1)
-            record("the service runs", command, done.stdout, done.stdout.strip() == "active")
+            if machine.setting.get("ends"):
+                record("the service has ended by itself", command, done.stdout, done.stdout.strip() == "inactive")
+            else:
+                record("the service runs", command, done.stdout, done.stdout.strip() == "active")
         for proof in machine.setting["proof"]:
             command = proof.get("run") or table.ask(self.recipes[build.service["recipe"]], proof["ask"])
             for turn in range(8):  # a service that has just started may not answer yet

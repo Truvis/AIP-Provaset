@@ -69,6 +69,7 @@ bases:
 # unit      what has to run. memory: MB of one machine with it at rest (README.md, section "Memory")
 # recipe    an entry of pipeline/provaforge/forge/back/recipes.yaml. "ask" in a proof runs the program's own test from there
 # settings  write: files. run: shell. restart: false leaves the old process running (then "broken" is real)
+#           ends: why the service stops by itself in this state. Then it must not run
 #           proof: the program itself has to confirm the state, or nothing is judged
 
 services:
@@ -435,6 +436,7 @@ services:
         proof: [{run: "cat /proc/net/udp", has: ":0277 "}]
       "off":
         says: BrowseRemoteProtocols none
+        ends: "cups-browsed.c: without a protocol there is nothing left to do, and the program ends"
         run: sed -i 's/^BrowseRemoteProtocols .*/BrowseRemoteProtocols none/' /etc/cups/cups-browsed.conf && grep -q '^BrowseRemoteProtocols none' /etc/cups/cups-browsed.conf
         proof: [{run: "cat /proc/net/udp", has: "local_address", hasnt: ":0277 "}]
         closes: {CVE-2024-47176: "The vendor: exposed when BrowseRemoteProtocols has the word cups. The port is closed"}
