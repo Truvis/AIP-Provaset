@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"net/url"
 	"strings"
 	"testing"
@@ -193,4 +194,25 @@ func TestBundlePage(t *testing.T) {
 	v.get(base+"facts").has(t, 200, "What was read on print-gw-01", "SHA-256", "As a file", "Parts")
 	v.as("j.hale")
 	v.get(base+"facts").has(t, 200, "What was read on print-gw-01").hasNot(t, "As a file")
+}
+
+type noLogs struct{ core.Logs }
+
+func (noLogs) Of(context.Context, core.Principal, string, int, core.LogQuery) (core.MachineLog, error) {
+	return core.MachineLog{}, core.NotFoundf("This log does not exist, or no longer.")
+}
+
+// TestScanWithoutALog: a scan of an older version has no log. Links to it stand on
+// many pages, and each of them leads to a page that says so.
+func TestScanWithoutALog(t *testing.T) {
+	v := visit(t, demo.Options{}, "j.hale")
+	v.s.opts.Services.Logs = noLogs{v.s.opts.Services.Logs}
+	at := "/scans/" + demo.ID("scan", "nightly 25") + "/machines/"
+	for _, who := range []string{"j.hale", "l.costa"} {
+		v.as(who)
+		a := v.get(at+"3/log").has(t, 200, "This scan has left no log here", "What it has found is still there.", "Show the scan")
+		v.checkPage(a)
+	}
+	v.get(at+"4000/log").has(t, 404)
+	v.get("/scans/"+strings.Repeat("a", 26)+"/machines/0/log").has(t, 404)
 }

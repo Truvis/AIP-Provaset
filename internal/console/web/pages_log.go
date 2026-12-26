@@ -24,6 +24,7 @@ type logPage struct {
 	// Machine is the head of the machine. It is nil for a run without one, and
 	// for a machine that is gone. Then Crumb, Head and Sub stand there.
 	Machine   *machinePage
+	None      *Empty // the scan has left no log
 	Crumb     []Segment
 	Head, Sub string
 	Here      string // the page without a filter
@@ -424,10 +425,52 @@ func (s *Server) logShow(w http.ResponseWriter, r *Request) error {
 		return err
 	}
 	log, err := s.opts.Services.Logs.Of(r.Context(), r.Principal, scan, n, q)
+	if errors.Is(err, core.ErrNotFound) {
+		return s.noLog(w, r, scan, n)
+	}
 	if err != nil {
 		return err
 	}
 	return s.logRender(w, r, log, q, here)
+}
+
+// noLog is the place of a log that is not there: an older version of the console has
+// made the scan, the time of its log is over, or it never came to this machine.
+// Links to it stand on the pages of the scan, of the machine and of its findings.
+func (s *Server) noLog(w http.ResponseWriter, r *Request, scanID string, n int) error {
+	ctx, p, scans := r.Context(), r.Principal, s.opts.Services.Scans
+	scan, err := scans.Get(ctx, p, scanID)
+	if err != nil {
+		return err
+	}
+	var target *core.ScanTarget
+	for at := (core.Page{Limit: core.MaxPageSize}); target == nil; {
+		list, err := scans.Targets(ctx, p, scanID, nil, at)
+		if err != nil {
+			return err
+		}
+		if i := slices.IndexFunc(list.Items, func(t core.ScanTarget) bool { return t.Position == n }); i >= 0 {
+			target = &list.Items[i]
+		} else if at.Cursor = list.Next; at.Cursor == "" {
+			return core.NotFoundf("This scan has no such machine.")
+		}
+	}
+	none := &Empty{Icon: "log", Head: "This scan has left no log here", Actions: []Button{{Href: "/scans/" + scanID, Text: "Show the scan"}}}
+	switch {
+	case !target.State.Ended():
+		none.Head, none.Text = "The scan has not come to this machine yet", "Its log begins with the first connection."
+	case target.State == core.TargetCompleted || target.State == core.TargetFailed:
+		none.Text = "An older version of the console has made it, or the days are over for which logs are kept. What it has found is still there. The next scan has a log again."
+	default:
+		none.Text = "It ended before it came to this machine."
+	}
+	page := logPage{None: none, Head: core.Visible(target.Machine.Name, 100), Sub: sentence(moment(r.Now, scan.CreatedAt)) + " UTC", Crumb: []Segment{{Text: "Scans", Href: "/scans"}, {Text: "The scan", Href: "/scans/" + scanID}, {Text: "Log"}}}
+	if id := target.Machine.ID; id != "" {
+		if page.Machine, err = s.machineHeadOf(r, id, nil, partLog); err != nil && !errors.Is(err, core.ErrNotFound) {
+			return err
+		}
+	}
+	return s.Render(w, r, http.StatusOK, "log", page.Head+", log", page)
 }
 
 // logOfRun is the log of a search or of an update of the content. That of a
