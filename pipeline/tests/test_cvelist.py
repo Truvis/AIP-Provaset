@@ -480,6 +480,18 @@ def test_a_record_that_names_good_versions_only() -> None:
     assert line("ivanti-connect-secure", "Connect Secure", [{"version": "9.1R18", "lessThanOrEqual": "9.1R18", "status": "affected"}], "hackerone") == {"package": "ivanti-connect-secure"}
 
 
+def test_the_forms_of_palo_altos_own_site() -> None:
+    """Each of these was once read as a single version, and 11.2.8 would have been called good."""
+    good = [{"at": at, "status": "unaffected"} for at in ("11.2.12", "11.2.10-h7", "11.2.7-h14", "11.2.4-h17")]
+    item = line("panos", "PAN-OS", [{"version": "11.2.0", "status": "affected", "changes": good}, {"version": "10.2.0", "status": "affected"}], "palo_alto")
+    assert said(item, "panos", "11.2.4-h16", "11.2.4-h17", "11.2.5", "11.2.8", "11.2.10-h7", "11.2.11", "11.2.12", "11.2.13") == "anaanann"
+    assert said(item, "panos", "10.2.0", "10.2.8", "10.2.18-h9", "10.1.4") == "aaan", "no end: no repair for this branch is out"
+    # "Up to and including 9.0.2" and "good from 9.0.2 on" in one entry (CVE-2019-1575).
+    for last, at, versions, want in (("9.0.2", "9.0.2", ("9.0.1", "9.0.2", "9.0.3"), "aau"), ("8.1.8-h4", "8.1.8", ("8.1.7", "8.1.8", "8.1.8-h4", "8.1.8-h5"), "aaau"), ("10.1.13", "10.1.9-h3", ("10.1.9-h2", "10.1.9-h3", "10.1.10", "10.1.13", "10.1.14"), "anaan")):
+        item = line("panos", "PAN-OS", [{"version": last.rpartition(".")[0], "lessThanOrEqual": last, "status": "affected", "changes": [{"at": at, "status": "unaffected"}]}], "palo_alto")
+        assert said(item, "panos", *versions) == want, last
+
+
 def test_the_last_affected_build_of_netscaler() -> None:
     item = line("netscaler", "ADC", [{"version": "14.1", "lessThanOrEqual": "73.32", "status": "affected"}, {"version": "0", "lessThan": "13.1.37.283 FIPS", "status": "affected"}], "netscaler")
     assert said(item, "netscaler", "14.1-73.32", "14.1-73.33", "13.1-37.282 FIPS", "13.1-37.283 FIPS", "13.1-37.1") == "anann"

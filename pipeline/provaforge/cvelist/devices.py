@@ -134,6 +134,7 @@ PRODUCTS = {
 NOT_READ = "a version that the scheme cannot read"
 SEVERAL = "a range over several branches: the versions between them are not known"
 FIXED_ONLY = "the record names good versions only: what stands in another branch is not known"
+AGAINST = "the last affected version is called good in the same entry"
 CHANGES = "a change of status inside a range that this reader does not know"
 DEFAULT = "the record says that every version it does not name is affected"
 CHARACTERS = "a character that is not printable stands in a version"
@@ -415,12 +416,22 @@ class Reader:
                 raise _Unreadable(NOT_READ)
             said.listed.add(start)
             return
+        if not below and not last and version.get("changes"):
+            # A start and the points where the status changes, without an end. Palo Alto's own site writes ranges like this.
+            changes = version["changes"]
+            said.ranges.update(self.spans(system, self._start(system, start, ""), "", changes))
+            said.repaired |= good_after(system.scheme, {at.strip() for change in changes if change["status"] == "unaffected" for at in text(change.get("at")).split(",")})
+            return
         if not below and not last:
             if system.scheme in _PHRASES and parse(system.scheme, start) is None:
                 if not self._phrases(system, said, start):
                     raise _Unreadable(NOT_READ)
                 return
             branch = re.fullmatch(r"([0-9]{1,2}\.[0-9]{1,2})(?:\.\*|\.x)", start)
+            if system.scheme == "panos" and re.fullmatch(r"[0-9]+\.[0-9]+\.0", start):
+                # "10.2.0" without an end is the whole branch: no repair is out yet (CVE-2026-0281, and the CSAF document says ">=10.2.0").
+                said.ranges.add((start, ""))
+                return
             if system.scheme in _OLDER:
                 if not self._older(system, said, start):
                     raise _Unreadable(NOT_READ)
@@ -461,6 +472,12 @@ class Reader:
             changes = [*(changes or []), *({"at": part, "status": "unaffected"} for part in several)]
             below = max(several, key=lambda part: parse(system.scheme, part) or ())
         end = below or self.behind(system, last)
+        if last and not below and SCHEMES[system.scheme].patch:
+            for at in (at.strip() for change in changes or [] if isinstance(change, dict) and change.get("status") == "unaffected" for at in text(change.get("at")).split(",")):
+                # "up to and including 9.0.2" and good from 9.0.2 on (CVE-2019-1575). A hotfix of an older release is no contradiction.
+                if compare(system.scheme, at, last) == 0 or (SCHEMES[system.scheme].patch not in at and compare(system.scheme, at, last) == -1):
+                    said.ranges.add((self._start(system, start, end), end))
+                    raise _Unreadable(AGAINST)
         if system.scheme == "netscaler" and re.fullmatch(r"[0-9]{1,3}\.[0-9]{1,4}", end) and re.match(r"[0-9]{1,2}\.[0-9]", start):
             branch_, _, fips = start.partition(" ")  # "13.1", below "48.47"
             end = f"{branch_}-{end}" + (" FIPS" if fips else "")
