@@ -497,6 +497,43 @@ func (r *run) attacks(ctx context.Context, rd Reader) (*AttacksBlock, error) {
 		return nil, err
 	}
 	out.Total = len(list.Items)
+	summary := AttackSummary{Flaws: out.Total}
+	if out.Total > 0 {
+		ransom, yes := used, true
+		ransom.Ransomware = &yes
+		some, err := rd.FindingsByDetection(ctx, ransom, Page{Limit: maxFlawsCount})
+		if err != nil {
+			return nil, err
+		}
+		out.Ransomware = len(some.Items)
+	}
+	if lists, ok := r.s.content.(AttackContent); ok {
+		var sources []model.AttackSource
+		sources, out.Missing = lists.AttackSources()
+		for _, s := range sources {
+			if s.Feed == model.FeedKEV {
+				summary.ReadOn = s.ReadOn
+			}
+		}
+	}
+	board, err := r.boardMachines(ctx, rd)
+	if err != nil {
+		return nil, err
+	}
+	for _, m := range board {
+		summary.All++
+		if !m.Checked {
+			summary.NotChecked++
+		}
+		if m.ExposedUsed+m.VersionUsed > 0 {
+			summary.ExposedMachines++
+		}
+	}
+	for _, g := range list.Items {
+		if g.Verdicts[model.VerdictExposed]+g.Verdicts[ExposedByVersion] > 0 {
+			summary.Exposed++
+		}
+	}
 	sizes, err := rd.GroupSizes(ctx, used, ByNothing, ByNothing)
 	if err != nil {
 		return nil, err
@@ -504,6 +541,8 @@ func (r *run) attacks(ctx context.Context, rd Reader) (*AttacksBlock, error) {
 	for _, s := range sizes {
 		out.Machines += s.Machines
 	}
+	summary.Machines, summary.Ransomware, summary.Missing = out.Machines, out.Ransomware, out.Missing
+	out.Sentence = summary.Text(r.now)
 	slices.SortStableFunc(list.Items, func(a, b DetectionGroup) int {
 		return cmp.Or(b.Verdicts[model.VerdictExposed]-a.Verdicts[model.VerdictExposed], b.Machines-a.Machines)
 	})
@@ -565,16 +604,7 @@ func (r *run) attacks(ctx context.Context, rd Reader) (*AttacksBlock, error) {
 		for k, x := range first[f.DetectionID] {
 			if k == 0 {
 				f.Package, f.FixKey = cmp.Or(x.Fix.Package, x.Package), x.Fix.Key()
-				result, err := rd.FindingResult(ctx, x.ID)
-				if err != nil {
-					return nil, err
-				}
-				if result != nil && result.Exploited != nil {
-					if d := Day(result.Exploited.Added); !d.Time().IsZero() {
-						f.Since = d
-					}
-					f.Ransomware = result.Exploited.Ransomware
-				}
+				f.Attacks, f.Since, f.Ransomware = x.Attacks, x.Attacks.Since, x.Attacks.Ransomware
 			}
 			f.DueAt = earlier(f.DueAt, x.DueAt)
 			if p := x.Fix.Package; p != "" && !slices.Contains(products, p) {

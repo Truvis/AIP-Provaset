@@ -158,13 +158,19 @@ func (e *Engine) findings(ctx context.Context, tx core.Tx, r *run, s *core.Scan,
 	} else if !errors.Is(err, core.ErrNotFound) {
 		return nil, err
 	}
+	marker := e.opts.Content.currentMarker(r.content)
 	result := core.MachineResult{State: core.TargetCompleted, Results: out.results, Report: &out.report, Files: r.content.filesOf(&out.report), Inventory: out.inventory}
 	changes := core.ApplyScan(m, current, result, core.ScanStamp{
 		ScanID: s.ID, At: now, ReadAt: t.StartedAt, ContentVersion: r.content.version, Strict: out.strict,
-		Content: r.content.entry, Compare: vercmp.Compare, Previous: previous, Policy: policy,
+		Content: r.content.entry, Compare: vercmp.Compare, Previous: previous, Policy: policy, Used: marker.used,
 	}, core.NewID)
 	if err := tx.SaveFindings(ctx, changes, self.Actor()); err != nil {
 		return nil, err
+	}
+	if states := marker.newStates(changes); len(states) > 0 {
+		if err := tx.AddAttackStates(ctx, states); err != nil {
+			return nil, err
+		}
 	}
 	if m.Kind != core.AccessWeb {
 		if err := tx.SaveInventory(ctx, m.ID, out.inventory); err != nil {

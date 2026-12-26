@@ -62,6 +62,11 @@ type Content struct {
 
 	open openCounts
 
+	// noThreatReports is set when an admin does not want the links of
+	// docs/INTEL.md. marking is held while the answers about attacks are written.
+	noThreatReports atomic.Bool
+	marking         sync.Mutex
+
 	mu   sync.Mutex
 	last pullRecord
 	next time.Time
@@ -283,6 +288,8 @@ func (c *Content) Run(ctx context.Context) error {
 			if err := c.tellStale(ctx); err != nil && ctx.Err() == nil {
 				c.log.Error("the notice about stale content could not be written", "error", err)
 			}
+			// What the lists do not say means nothing any more once they are old.
+			c.keepAttacks(ctx)
 		}
 	}
 }
@@ -315,6 +322,9 @@ func (c *Content) load(ctx context.Context) {
 	if err != nil && ctx.Err() == nil {
 		c.log.Warn("the time of the last content pull is not known", "error", err)
 	}
+	if err := c.readAttackSettings(ctx); err != nil && ctx.Err() == nil {
+		c.log.Error("the settings of the data about attacks could not be read", "error", err)
+	}
 	set, err := c.opts.load()
 	switch {
 	case err == nil:
@@ -323,6 +333,7 @@ func (c *Content) load(ctx context.Context) {
 		if err := c.record(ctx, nil, a, core.System("content")); err != nil && ctx.Err() == nil {
 			c.log.Error("the content version could not be recorded", "error", err)
 		}
+		c.keepAttacks(ctx)
 	case !errors.Is(err, content.ErrNoContent):
 		c.log.Error("the stored content cannot be used", "error", err)
 	}
@@ -422,7 +433,9 @@ func (c *Content) finish(ctx context.Context, p core.Principal, last pullRecord,
 		return tx.AddAudit(ctx, e)
 	})
 	if err == nil && after != nil && after != before {
-		err = c.record(ctx, before, after, p)
+		if err = c.record(ctx, before, after, p); err == nil {
+			c.keepAttacks(ctx)
+		}
 	}
 	if err == nil {
 		err = c.tellStale(ctx)

@@ -117,6 +117,14 @@ func (t *tx) AttackStates(ctx context.Context) ([]core.AttackKnown, error) {
 }
 
 func (t *tx) SaveAttackStates(ctx context.Context, states map[string]core.AttackState) error {
+	return t.attackStates(ctx, states, "DO UPDATE SET answer = excluded.answer, flags = excluded.flags, since = excluded.since")
+}
+
+func (t *tx) AddAttackStates(ctx context.Context, states map[string]core.AttackState) error {
+	return t.attackStates(ctx, states, "DO NOTHING")
+}
+
+func (t *tx) attackStates(ctx context.Context, states map[string]core.AttackState, known string) error {
 	type row struct {
 		ID     string `json:"id"`
 		Answer int    `json:"a"`
@@ -129,7 +137,7 @@ func (t *tx) SaveAttackStates(ctx context.Context, states map[string]core.Attack
 	}
 	_, err := t.exec(ctx, `INSERT INTO attack_states (detection, answer, flags, since)
 		SELECT d.seq, value ->> 'a', value ->> 'f', value ->> 's' FROM json_each(?) CROSS JOIN detections d ON d.id = value ->> 'id' WHERE 1
-		ON CONFLICT (detection) DO UPDATE SET answer = excluded.answer, flags = excluded.flags, since = excluded.since`, asJSON{rows})
+		ON CONFLICT (detection) `+known, asJSON{rows})
 	return err
 }
 

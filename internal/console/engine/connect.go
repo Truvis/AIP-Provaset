@@ -178,7 +178,7 @@ var rest time.Duration
 // console that somebody has to look at.
 func (e *Engine) connect(ctx context.Context, m core.Machine) (*connection, scan.Options, error) {
 	c := &connection{kind: m.Kind}
-	opts := scan.Options{Concurrency: 1, TargetTimeout: e.opts.MachineTimeout, Now: e.now, Warn: &logWriter{log: e.log, machine: m.Name},
+	opts := scan.Options{Concurrency: 1, NoThreatReports: e.opts.Content.noThreatReports.Load(), TargetTimeout: e.opts.MachineTimeout, Now: e.now, Warn: &logWriter{log: e.log, machine: m.Name},
 		OnStep: func(_ string, s scan.Step) {
 			c.set(func() { c.entered, c.collected = true, s >= scan.StepCheck })
 		}}

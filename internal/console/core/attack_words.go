@@ -208,3 +208,52 @@ func AttackChangeWords(c AttackChange, where string) (title, detail string) {
 	}
 	return title, detail
 }
+
+// AttackSummary are the numbers behind the sentence for somebody who reads
+// nothing else.
+type AttackSummary struct {
+	// Flaws are used by attackers and open on Machines, unless a setting keeps them
+	// off. Exposed of them are exposed, by version included, on ExposedMachines.
+	Flaws, Machines, Exposed, ExposedMachines, Ransomware int
+	All, NotChecked                                       int
+	// Missing and ReadOn say how good the lists are.
+	Missing, ReadOn string
+}
+
+// Text is the sentence (docs/research/intel.md 6.1). The first rule that holds
+// speaks, and how many machines were not checked is always said.
+func (s AttackSummary) Text(now time.Time) string {
+	text := ""
+	switch {
+	case s.Exposed > 0:
+		text = Plural(s.Exposed, "flaw", "flaws") + " on " + Plural(s.ExposedMachines, "machine is", "machines are") + " used in real attacks elsewhere"
+		if s.Exposed > 1 {
+			text = strings.Replace(text, " machine is ", " machine are ", 1)
+		} else {
+			text = strings.Replace(text, " machines are ", " machines is ", 1)
+		}
+		if s.Ransomware > 0 {
+			text += fmt.Sprintf(", %d of them by ransomware", s.Ransomware)
+			if s.Exposed == 1 {
+				text = strings.Replace(text, fmt.Sprintf(", %d of them by ransomware", s.Ransomware), ", also by ransomware", 1)
+			}
+		}
+		text += "."
+	case s.Flaws > 0:
+		text = Plural(s.Flaws, "flaw", "flaws") + " used in attacks may affect " + Plural(s.Machines, "machine", "machines") + ". Their settings could not be read."
+	case s.Missing == model.AttackOldData:
+		text = "We cannot say which flaws are used in attacks"
+		if d, err := time.Parse(time.DateOnly, s.ReadOn); err == nil {
+			text += ": the lists are " + Plural(int(now.Sub(d).Hours()/24), "day", "days") + " old"
+		}
+		text += "."
+	case s.Missing != "":
+		text = "We cannot say which flaws are used in attacks: the content has no lists about it."
+	default:
+		text = "None of the flaws found is on a list of flaws that attackers use, as of " + DayInWords(s.ReadOn) + "."
+	}
+	if s.NotChecked > 0 {
+		text += fmt.Sprintf(" %d of %s not checked.", s.NotChecked, Plural(s.All, "machine was", "machines were"))
+	}
+	return text
+}

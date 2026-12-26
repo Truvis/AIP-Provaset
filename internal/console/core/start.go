@@ -264,11 +264,13 @@ type AttackedFlaw struct {
 	// one.
 	Owners  []OwnerCount `json:"owners"`
 	NoOwner int          `json:"no_owner"`
-	// Since is the day on which it came on the list of known exploited flaws.
+	// Attacks says who states the use. Since is the first day of it that a source
+	// names, or else the one on which it came on a list: YYYY-MM-DD, or YYYY-MM.
 	// Ransomware is true when ransomware is known to use it.
-	Since      Day       `json:"since,omitempty"`
-	Ransomware bool      `json:"ransomware,omitempty"`
-	DueAt      time.Time `json:"due_at,omitzero"`
+	Attacks    AttackState `json:"attacks"`
+	Since      string      `json:"since,omitempty"`
+	Ransomware bool        `json:"ransomware,omitempty"`
+	DueAt      time.Time   `json:"due_at,omitzero"`
 	// FixKey is the update that ends it on the first machine. Task is an open
 	// task for one of its findings.
 	FixKey string   `json:"fix,omitempty"`
@@ -286,6 +288,12 @@ type AttacksBlock struct {
 	Machines int `json:"machines"`
 	// Unassigned counts flaws of Flaws without a task.
 	Unassigned int `json:"unassigned"`
+	// Sentence says it for somebody who reads nothing else, by the fixed rules of
+	// docs/research/intel.md 6.1. Ransomware counts the flaws that ransomware is
+	// known to use, and Missing is why the lists say nothing today, "" when they do.
+	Sentence   string `json:"sentence"`
+	Ransomware int    `json:"ransomware"`
+	Missing    string `json:"missing,omitempty"`
 }
 
 // InstallRow is an update with what a person types.

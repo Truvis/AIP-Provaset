@@ -132,6 +132,7 @@ var actionLabels = map[Action]string{
 	ActionTargetPolicy:         "Set the due dates",
 	ActionContentPull:          "Pulled detection content",
 	ActionContentExport:        "Exported detections",
+	ActionCVEExport:            "Exported the machines of one flaw",
 	ActionPurge:                "Deleted what is past its retention time",
 	ActionReviewApprove:        "Approved a detection",
 	ActionReviewReject:         "Rejected a detection",

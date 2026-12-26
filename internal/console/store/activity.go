@@ -104,6 +104,9 @@ func (t *tx) ActivityRows(ctx context.Context, q core.ActivityQuery) (core.Activ
 	if out.Requests, err = all(ctx, t, scanRequest, "SELECT "+requestColumns+" FROM "+requestFrom+" WHERE q.at >= ? AND q.at < ? ORDER BY q.at DESC LIMIT "+limit(maxActivityRows), within()...); err != nil {
 		return out, err
 	}
+	if out.Attacks, err = t.attackRows(ctx, within()); err != nil {
+		return out, err
+	}
 	if out.Audit, err = t.toldEntries(ctx, q); err != nil || q.Machines != nil {
 		return out, err // the rest is about no machine
 	}
@@ -117,6 +120,41 @@ func (t *tx) ActivityRows(ctx context.Context, q core.ActivityQuery) (core.Activ
 		out.Discoveries, err = all(ctx, t, scanDiscovery, "SELECT "+discoveryColumns+" FROM discoveries INDEXED BY discoveries_finished WHERE finished_at > 0 AND finished_at >= ? AND finished_at < ? ORDER BY finished_at DESC LIMIT "+limit(maxActivityRows), within()...)
 	}
 	return out, err
+}
+
+// attackRows are the changes of what is known about attacks, with the machines
+// that have the flaws now.
+func (t *tx) attackRows(ctx context.Context, period []any) ([]core.ActivityAttackRow, error) {
+	changes, err := all(ctx, t, scanAttackChange, "SELECT "+attackChangeColumns+" FROM attack_changes c INDEXED BY attack_changes_at JOIN detections d ON d.seq = c.detection WHERE c.at >= ? AND c.at < ? ORDER BY c.at DESC, c.seq DESC LIMIT "+limit(maxActivityRows), period...)
+	if err != nil || len(changes) == 0 {
+		return nil, err
+	}
+	var ids []string
+	for _, c := range changes {
+		ids = append(ids, c.DetectionID)
+	}
+	type place struct {
+		id, fix string
+		m       core.MachineRef
+	}
+	places, err := all(ctx, t, func(row scanner) (p place, err error) { return p, row.Scan(&p.id, &p.m.ID, &p.m.Name, &p.fix) }, `SELECT d.id, m.id, m.name, x.fix FROM detections d CROSS JOIN findings f INDEXED BY findings_open_detection ON f.detection = d.seq
+			JOIN machines m ON m.seq = f.machine JOIN fixes x ON x.seq = f.fix
+		WHERE f.state = 'open' AND d.id IN (SELECT value FROM json_each(?)) ORDER BY m.name LIMIT `+limit(maxActivityRows), asJSON{ids})
+	if err != nil {
+		return nil, err
+	}
+	where, packages := map[string][]core.MachineRef{}, map[string]string{}
+	for _, p := range places {
+		where[p.id] = append(where[p.id], p.m)
+		if fix, _ := core.FixFromStored(p.fix); packages[p.id] == "" {
+			packages[p.id] = fix.Package
+		}
+	}
+	out := make([]core.ActivityAttackRow, len(changes))
+	for i, c := range changes {
+		out[i] = core.ActivityAttackRow{AttackChange: c, Package: packages[c.DetectionID], Where: where[c.DetectionID]}
+	}
+	return out, nil
 }
 
 // toldEntries are the entries of the audit log that the time line shows.

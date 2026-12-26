@@ -250,6 +250,7 @@ type AttackReader interface {
 
 type AttackWriter interface {
 	SaveAttackStates(ctx context.Context, states map[string]AttackState) error
+	AddAttackStates(ctx context.Context, states map[string]AttackState) error
 	AddAttackChanges(ctx context.Context, changes []AttackChange) error
 }
 ```

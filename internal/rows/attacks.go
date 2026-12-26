@@ -509,6 +509,10 @@ type Attacks struct {
 	silence string
 }
 
+// Missing says why every answer but "used" is "not known" at that moment, "" when
+// the lists are there and young enough.
+func (a Attacks) Missing() string { return a.silence }
+
 // AttacksAt prepares the answers for one moment.
 func (d *Data) AttacksAt(now time.Time) Attacks { return Attacks{d, d.silence(now)} }
 

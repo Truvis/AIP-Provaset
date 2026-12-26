@@ -258,6 +258,8 @@ type AttackWriter interface {
 	// SaveAttackStates stores the states of detections that the store has. The
 	// others are left out.
 	SaveAttackStates(ctx context.Context, states map[string]AttackState) error
+	// AddAttackStates does the same for those that have no state yet.
+	AddAttackStates(ctx context.Context, states map[string]AttackState) error
 	AddAttackChanges(ctx context.Context, changes []AttackChange) error
 }
 
