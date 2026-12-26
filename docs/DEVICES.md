@@ -95,11 +95,11 @@ Fake devices that lie are part of the tests of `internal/snmp` and `internal/dev
 
 ## 5. Models and releases without repairs
 
-`content/retired.json` lists 57 models whose maker or CISA says that they get no security fixes any more. A device that names such a model gets one line, `MODEL-EOL`. The line has no flaw number and never says "affected". It says how many flaws on CISA's list name the model, and that nobody has checked them.
+`content/retired.json` lists 55 models whose maker or CISA says that they get no security fixes any more. A device that names such a model gets one line, `MODEL-EOL`. The line has no flaw number and never says "affected". It says how many flaws on CISA's list name the model, and that nobody has checked them.
 
 - The model comes from the UPnP description or from SNMP. It has to be the same text as in the list, without regard to capital letters. "DIR-820L rev B" is another device.
 - **What a real router writes as its model was not seen.** The names are those of the notices. A device that writes its name in another way gets no line, and the report says that its flaws were not checked.
-- Left out on purpose: TP-Link and the D-Link models of CVE-2019-16920 and CVE-2018-6530, because the notice names single hardware revisions. NUUO, because its name on the network is not known. Edimax and GeoVision, whose pages refuse programs. Cisco RV, ASUS, Tenda, Hikvision and Dahua: nobody has read their notices yet.
+- Left out on purpose: TP-Link and the D-Link models of CVE-2019-16920 and CVE-2018-6530, because the notice names single hardware revisions. NUUO, because its name on the network is not known. Edimax and GeoVision, whose pages refuse programs. "C1 Pro" and "C2 Pro" of Reolink, because other makers use such names too. Cisco RV, ASUS, Tenda, Hikvision and Dahua: nobody has read their notices yet.
 
 `content/platforms.json` has the releases of nine systems. A device after the last day gets `PLATFORM-EOL`, "has had no security fixes since", and flaws that no row decides stay unknown.
 

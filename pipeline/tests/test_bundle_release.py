@@ -393,12 +393,12 @@ def test_the_retired_models_of_this_repository():
     from provaforge import retired
 
     table = retired.load(REPO_ROOT / "content")
-    assert len(table) >= 57 and all(e["kind"] == "model" and e["url"].startswith("https://") for e in table)
+    assert len(table) >= 55 and all(e["kind"] == "model" and e["url"].startswith("https://") for e in table)
     by_name = {name: e for e in table for name in e["matches"]}
     assert by_name["DIR-859"]["end_of_support"] == "2020-12-10" and by_name["DIR-859"]["attacked"] == ["2019-17621", "2024-0769"]
     assert by_name["DNS-320L"]["attacked"] == ["2024-3272", "2024-3273"]
-    # Only one revision of the hardware is retired, or nobody knows how the device writes its name.
-    assert not {"TL-WR841N", "Archer C7", "DIR-825", "DIR-860L", "NVRmini 2"} & set(by_name)
+    # Only one revision of the hardware is retired, nobody knows how the device writes its name, or the name says too little.
+    assert not {"TL-WR841N", "Archer C7", "DIR-825", "DIR-860L", "NVRmini 2", "C1 Pro"} & set(by_name)
 
 
 def test_the_table_and_the_releases_with_rows_are_compared():

@@ -54,8 +54,6 @@
     {"id": "zyxel-p660hn-t1a", "kind": "model", "name": "Zyxel P660HN-T1A", "matches": ["P660HN-T1A"], "url": "https://www.zyxel.com/global/en/support/security-advisories/zyxel-security-advisory-for-a-new-variant-of-gafgyt-malware", "attacked": ["2017-18368"]},
     {"id": "reolink-rlc-410w", "kind": "model", "name": "Reolink RLC-410W", "matches": ["RLC-410W"], "end_of_support": "2026-03-31", "url": "https://reolink.com/product-eol/", "attacked": ["2019-11001", "2021-40407"]},
     {"id": "reolink-rlc-422w", "kind": "model", "name": "Reolink RLC-422W", "matches": ["RLC-422W"], "end_of_support": "2023-04-30", "url": "https://reolink.com/product-eol/", "attacked": ["2019-11001"]},
-    {"id": "reolink-rlc-511w", "kind": "model", "name": "Reolink RLC-511W", "matches": ["RLC-511W"], "end_of_support": "2025-12-31", "url": "https://reolink.com/product-eol/", "attacked": ["2019-11001"]},
-    {"id": "reolink-c1-pro", "kind": "model", "name": "Reolink C1 Pro", "matches": ["C1 Pro"], "end_of_support": "2023-04-30", "url": "https://reolink.com/product-eol/", "attacked": ["2019-11001"]},
-    {"id": "reolink-c2-pro", "kind": "model", "name": "Reolink C2 Pro", "matches": ["C2 Pro"], "end_of_support": "2023-04-30", "url": "https://reolink.com/product-eol/", "attacked": ["2019-11001"]}
+    {"id": "reolink-rlc-511w", "kind": "model", "name": "Reolink RLC-511W", "matches": ["RLC-511W"], "end_of_support": "2025-12-31", "url": "https://reolink.com/product-eol/", "attacked": ["2019-11001"]}
   ]
 }

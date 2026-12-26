@@ -10,7 +10,7 @@ CISA, the cyber security agency of the United States, keeps a public list of fla
 
 **On 2026-12-25 Provaset could find 252 of them.** We said "about 280" before. That was too high: section 2.1 says why.
 
-**Since 2026-12-26 it can find <!-- attacked -->521 of 1,867 attacked flaws (100 of 366 that ransomware groups use), with the content of 2026-12-26 and CISA's list of 2026-12-23<!-- /attacked -->.** The scanner was given a machine with each of these flaws and named every one. Most of the step from 252 came with the version data of SUSE, AlmaLinux, Rocky Linux, Amazon Linux, Azure Linux and the paid support of old Debian releases. The last 213 are flaws of Windows itself: the scanner reads them from a file that the Windows machine writes about itself. The machines in this count are made by the test. **No real Windows Server was looked at yet**, so nothing is called "not affected" there. For 320 more, 92 of them used by ransomware groups, the version data is in the scanner and nothing reads the version of these products yet: firewalls and network devices, other products of Microsoft, programs outside of packages.
+**Since 2026-12-26 it can find <!-- attacked -->753 of 1,867 attacked flaws (164 of 366 that ransomware groups use), with the content of 2026-12-26 and CISA's list of 2026-12-23<!-- /attacked -->.** The scanner was given a machine with each of these flaws and named every one. Most of the step from 252 came with the version data of SUSE, AlmaLinux, Rocky Linux, Amazon Linux, Azure Linux and the paid support of old Debian releases. The last 213 are flaws of Windows itself: the scanner reads them from a file that the Windows machine writes about itself. The machines in this count are made by the test. **No real Windows Server was looked at yet**, so nothing is called "not affected" there. Since the same day 232 flaws of firewalls, gateways, switches, storage systems and VMware are in this number. **No real device was asked yet**: the test plays the answers that their makers document (`docs/DEVICES.md`). For 109 more, 36 of them used by ransomware groups, the version data is in the scanner and nothing reads the version of these products yet: other products of Microsoft, macOS, programs outside of packages. And 27 flaws are "seen, but not judged": they name a router, a camera or a storage box whose maker has given it up.
 
 | After | What is built | Provaset can find | of these with ransomware | Seen, but not judged | Size so far |
 | --- | --- | --- | --- | --- | --- |
@@ -171,6 +171,17 @@ So for 1,081 of 1,585 the CVE List names a bound, but only for 635 a program can
 
 **Done: steps 0, 1 and 2** (2026-12-26). They opened 213 flaws of Windows, 73 with ransomware, where the table says 215 and 73. The two that are missing: for CVE-2017-0022 no file has a row about a release that still gets updates, and for CVE-2020-1040 Microsoft names no repair, so it stays unknown on purpose. The rule of the day turned out to be small: Microsoft's own list names the update for 86 of the 89 flaws of step 2, and the day decides for one of them, CVE-2017-0101, and for two that CISA does not list.
 
+**Done: the devices, scanner side** (2026-12-26): steps 5, 8, 10, 11, 12, 34 and 36, and the part of 38 that needs nothing new. The console side, steps 9 and 37, is open (`docs/PLATFORMS.md` 5.6). `docs/DEVICES.md` says for each system what was tried on what.
+
+| Step | The table says | It is | Why not the same |
+| --- | --- | --- | --- |
+| 5 `vmware` | 21 / 8 | 20 / 8 | CVE-2020-3952 depends on how the vCenter came to 6.7, and the version does not show that |
+| 10 `snmp-3` | 85 / 33 | 85 / 34 | Not found: CVE-2024-53704 and CVE-2026-19868 (SonicOS 7 tells no build), CVE-2014-2120 (no source has a version), CVE-2020-29574 (CyberoamOS is another system). CVE-2019-19781 came from a page of CISA |
+| 11 `snmp-4` | 34 / 0 | 52 / 0 | Cisco's own notices name more versions than the records. 11 flaws of IOS and IOS XR stay open or unknown |
+| 12 `https-1` | 46 / 24 | 39 / 18 | 7 flaws of QNAP are in apps of the App Center, six of them used by ransomware groups. The version of the system does not show an app |
+| 34 `model-1` | 71 lines | 25 lines, 6 found | The SMA 100 has versions, so its 6 flaws are found. For 39 flaws nobody has read a notice of the maker yet, or the notice names single hardware revisions. 2 more lines belong to step 35 |
+| 38 `ssh-3` | 43 / 4 | 29 / 1 | ISE, SD-WAN, Check Point, Secure Email, FortiWeb and others. Not built: Zyxel, WatchGuard, Call Manager |
+
 ## 4. The steps
 
 Every step ends as in `docs/PLATFORMS.md` 5: its tests, a second agent that tries to break it, the changed contract, the page in the manual, and one run of the command of section 6. **The number that the command prints must rise by the number in the table, or the difference is explained by name.** For each new row: the version just below the bound is called open and the bound is not. That is not repeated below.
@@ -192,7 +203,7 @@ Every step ends as in `docs/PLATFORMS.md` 5: its tests, a second agent that trie
 
 | Step | Fact | Rows | Lab | Test that decides | Shape, stage of PLATFORMS |
 | --- | --- | --- | --- | --- | --- |
-| 8 `snmp-1` | New: source `Table`. gosnmp (BSD style), `authPriv` only, one closed table of objects | none | `snmpd` in a container with own tables | There is no code for SET. A table without an end, a wrong engine id, a slow answer and control characters are survived. Neither secret stands in a log or a report | Stage 14, the version part |
+| 8 `snmp-1` | New: source `Table`. An own client that can only read (planned was gosnmp, which can also write), `authPriv` only, one closed table of objects | none | `snmpd` in a container with own tables | There is no code for SET. A table without an end, a wrong engine id, a slow answer and control characters are survived. Neither secret stands in a log or a report | Stage 14, the version part |
 | 9 `snmp-2` | Kind of credential, approval of the `snmpEngineID`, secrets made by the console, recipe per maker | none | A responder that lies | A changed engine id stops before the login. One attempt per scan | Stage 14 |
 | 10 `snmp-3` | Objects `fgSysVersion`, `sysBuildVersion`, `panSysSwVersion`, `sysProductVersion`, `snwlSysFirmwareVersion`, `sysDescr` for ASA (named in SNMP::Info, BSD [V]). Whether FTD answers the same way is open [A] | Rows of step `load`. New schemes for BIG-IP, SonicOS, Sophos, Synology. 17 sentences typed by a person, each kept as proof | FortiGate-VM trial, VPX Express, BIG-IP and VM-Series 30 days, ASAv in CML-Free (terms: letter 4) | SNMP and `show version` of the same device say the same. BIG-IP and Sophos: the repair can be a hotfix that SNMP does not show, so at or above the bound "not affected" is allowed, below it the finding says "unless a hotfix is in place" | `device-version-and-setting` without a setting. Stages 12, 13, 32, 33, by another way in |
 | 11 `snmp-4` | `sysDescr`, `mtxrLicVersion`, `fmSysVersion` | CVE List (Cisco: listed is affected, else unknown). For 29 flaws of Cisco no free source names a version | CML-Free, vJunos (needs a physical machine), Cloud Hosted Router (free) | A version that no record names is unknown. The row of the NVD "12.4 to 15.6" is refused | As above. Stages 13, 32, 33 |
@@ -233,7 +244,7 @@ Every step ends as in `docs/PLATFORMS.md` 5: its tests, a second agent that trie
 
 | Step | Fact | Rows | Lab | Test that decides | Shape, stage of PLATFORMS |
 | --- | --- | --- | --- | --- | --- |
-| 34 `model-1` | New question in `internal/outside/greet`: the UPnP description that the device itself announces | CISA's own words "end of life" (CC0), notices of D-Link typed one by one | One real device per family | One line per device, no CVE number in the title, never "affected". Another hardware revision is another device | `outside-answer` and a `weakness`. Stages 5, 31. Needs decision 4 of section 1.4 |
+| 34 `model-1` | A way of its own, `upnp://` in `internal/device`, and no question of the outside view: the UPnP description that the device itself announces | CISA's own words "end of life" (CC0), notices of D-Link typed one by one | One real device per family | One line per device, no CVE number in the title, never "affected". Another hardware revision is another device | `outside-answer` and a `weakness`. Stages 5, 31. Needs decision 4 of section 1.4 |
 | 35 `model-2` | as above, and single interfaces | as above | One real device per family | as above | as above |
 | 36 `ssh-1` | New: source `Device`, closed table of commands | none | A fake device that is hostile | Endless output, a pager, a changed prompt, secrets with markers in every field | Stage 10 |
 | 37 `ssh-2` | Recipe per platform to set up, check and remove the account | none | VyOS, FortiGate-VM | `configure`, a reboot and a new user are refused for our account | Stage 10 |
@@ -275,7 +286,7 @@ The number on every page comes from this command and is typed by nobody. Built o
 ```
 python -m provaforge.attacked --content DIR [--kev FILE] [--rows DIR]... [--plan docs/research/attacked]
                               [--names content/attacked.yaml] [--before old.json] [--max-age 3d]
-                              [--format text|json|md] [--list STATE] [--prove PATH-OF-PROVASET] [--fill DOCUMENT]...
+                              [--format text|json|md] [--list STATE] [--prove PATH-OF-PROVASET] [--play PATH-OF-LAB-DEVICES] [--fill DOCUMENT]...
 ```
 
 | Option | Meaning |
@@ -287,6 +298,7 @@ python -m provaforge.attacked --content DIR [--kev FILE] [--rows DIR]... [--plan
 | `--names` | The hand list of 6.3 |
 | `--before` | The result of the last run, to name what was lost |
 | `--prove` | The real scanner judges a machine with each found flaw: the package in the last version before the repair that a feed names, or one that sorts just below it. For Windows it is a recorded file with a build from before the repair, up to 12 updates behind. Only what it calls affected counts. It needs a signed index, a development key is enough |
+| `--play` | With `--prove`: the program of `lab/devices`, which plays each device with a version from before the repair on the own machine. The scanner asks it over the real protocol with an approved identity |
 | `--fill` | Writes the number between the marks of a document |
 
 ### 6.2 One state for each flaw, the first one that fits
@@ -295,7 +307,7 @@ python -m provaforge.attacked --content DIR [--kev FILE] [--rows DIR]... [--plan
 | --- | --- |
 | `found` | A single detection, or a row with `fixed`, `fixed_subscription`, `unfixed`, `ranges` or `listed`, for the product that CISA means, in a file whose release a host can have. And the engine has a way to read the version there |
 | `no way in` | The same, but the engine cannot read this platform |
-| `line` | Only `attacked` in one of the tables `platforms` and `retired` names it, and the engine reads the release or the model. No table names a flaw yet |
+| `line` | Only `attacked` in one of the tables `platforms` and `retired` names it, and the engine reads the release or the model. |
 | `unknown` | Only `undetermined`, `else_unknown` or `since` |
 | `look at this pair` | Rows only about a package whose name shares no word with CISA's product, and nobody has looked at the pair |
 | `other program` | Rows only about a pair that the hand list names |
@@ -303,7 +315,7 @@ python -m provaforge.attacked --content DIR [--kev FILE] [--rows DIR]... [--plan
 | `never` | In the hand list, with a reason |
 | `open` | Nothing |
 
-The ways in are a table in the code, one line per ecosystem and platform, with the Go test that proves it. A test looks whether each of these tests exists. Today: `deb`, `rpm`, `apk`, and `windows` from a recorded file. The key `day` of a row about Windows counts too: a machine without an update since that day has the flaw. A row for FortiOS does not become `found` by being loaded. A list of programs counts only for the flaws whose product it names.
+The ways in are a table in the code, one line per ecosystem and platform, with the Go test that proves it. A test looks whether each of these tests exists. Today: `deb`, `rpm`, `apk`, `windows` from a recorded file, `device` for 40 systems, and `model`. A way can say that it reads only some versions: SonicOS counts for 5 and 6. The key `day` of a row about Windows counts too: a machine without an update since that day has the flaw. A row for macOS does not become `found` by being loaded. A list of programs counts only for the flaws whose product it names.
 
 ### 6.3 The hand list, `content/attacked.yaml`
 
@@ -322,7 +334,7 @@ never:
 
 ### 6.4 Output, exit codes, tests
 
-Printed on 2026-12-26. First with the content of the day before, then with every row file about Linux (103 files, 10.4 million rows), then with the 94 files about Windows, systems and programs beside them:
+Printed on 2026-12-26. First with the content of the day before, then with every row file about Linux (103 files, 10.4 million rows), then with the 94 files about Windows, systems and programs beside them, and last with the ways into devices:
 
 ```
 CISA list of 2026-12-23: 1867 flaws, 366 with ransomware
@@ -369,6 +381,23 @@ reported by the scanner itself: 521 of 521 found flaws
 ```
 
 Of the 320 that wait for a way in, 242 are about firewalls, gateways and other devices, 57 about products of Microsoft beside Windows, and 21 about programs in the lists of makers. The column of prepared files in the second table had 558: 308 and the 213 of Windows are found now, and most of the others were in lists that the index does not take: Oracle's patches and industrial devices.
+
+With the ways into devices, on the same day:
+
+```
+content of 2026-12-26, signed
+
+                flaws  ransomware  added in 2026
+found             753         164            133
+no way in         109          36             31
+line               27           2              1
+unknown            20           4              1
+other program      10           2              3
+never affected     19           1              2
+open              929         157            212
+
+reported by the scanner itself: 753 of 753 found flaws
+```
 
 | Exit | When |
 | --- | --- |
