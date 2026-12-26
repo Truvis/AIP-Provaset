@@ -274,6 +274,12 @@ func (j *judged) parts(facts *model.Facts) {
 			unsure[ref.Key] = u.Reason
 		}
 	}
+	// So does another installation whose version nobody could read: it can have the flaw.
+	for _, p := range facts.Parts {
+		if p.Version == "" && p.Package == "" && unsure[p.Name] == "" {
+			unsure[p.Name] = "the version of " + placed(p) + " is not known: " + p.Why
+		}
+	}
 	heldFor := map[string]string{} // what the report has said already about a program that was found
 	unproven := map[string]int{}   // programs of Windows whose place nobody has seen on a real machine
 	var silent []string            // programs whose rows name no flaw without a repair
@@ -281,10 +287,7 @@ func (j *judged) parts(facts *model.Facts) {
 		if p.Package != "" {
 			continue // the rows of the distribution decide about its files
 		}
-		title := p.Name
-		if p.Place != "" {
-			title += " in " + p.Place
-		}
+		title := placed(p)
 		if r, over := j.s.data.Retired(model.RetiredProgram, p.Name, j.s.started); over {
 			f := rows.RetiredFinding(r, []model.FactValue{{Path: partPath(p, "name"), Value: p.Name}, {Path: partPath(p, "place"), Value: p.Place}})
 			j.add(f)
@@ -385,6 +388,14 @@ func (j *judged) parts(facts *model.Facts) {
 var kindWords = map[model.PartKind]string{
 	model.PartProgram: "programs outside of packages", model.PartWindowsProgram: "programs on Windows", model.PartMaven: "libraries of Java",
 	model.PartPyPI: "Python packages", model.PartNPM: "packages of Node.js", model.PartComposer: "packages of Composer",
+}
+
+// placed names a program or a library with its place.
+func placed(p model.Part) string {
+	if p.Place == "" {
+		return p.Name
+	}
+	return p.Name + " in " + p.Place
 }
 
 func partPath(p model.Part, field string) string {

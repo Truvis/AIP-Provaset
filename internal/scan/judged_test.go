@@ -249,6 +249,8 @@ func TestProgramsBesideThePackagesOfAHost(t *testing.T) {
 		{"a version that could not be read", []model.Part{{Kind: model.PartProgram, Name: "confluence", Why: "the file is empty", Place: "/opt/a", Found: "version-file"}}, nil, "3 exposed", 1, 0, "the version of confluence in /opt/a is not known: the file is empty"},
 		{"a directory that the account may not enter", nil, []model.UnknownFact{{Path: model.UnknownParts(model.PartProgram, "confluence"), Reason: "/opt/a: permission denied"}}, "3 exposed", 1, 0, "nobody could look for confluence: /opt/a: permission denied"},
 		// The second installation is not known, and the report says so whatever it knows about the first one.
+		{"a repaired one beside one whose version cannot be read", []model.Part{part("8.5.2", "/opt/a"), {Kind: model.PartProgram, Name: "confluence", Why: "the file is empty", Place: "/opt/b", Found: "version-file"}}, nil,
+			"3 exposed", 1, 0, "confluence in /opt/a: by its version it has the repairs of 2 CVEs. They are not called \"not affected\": the version of confluence in /opt/b is not known: the file is empty"},
 		{"an old one, and a directory that the account may not enter", []model.Part{part("8.5.1", "/opt/a")}, []model.UnknownFact{{Path: model.UnknownParts(model.PartProgram, "confluence"), Reason: "/opt/b: permission denied"}},
 			"1 exposed, 2 exposed, 3 exposed", 0, 1, "nobody could look for confluence: /opt/b: permission denied"},
 		{"a repaired one, and a directory that the account may not enter", []model.Part{part("8.5.2", "/opt/a")}, []model.UnknownFact{{Path: model.UnknownParts(model.PartProgram, "confluence"), Reason: "/opt/b: permission denied"}},
