@@ -508,6 +508,15 @@ func TestSkippedLineIsReported(t *testing.T) {
 		t.Error("the good line is gone")
 	}
 	validateContentInfo(t, set.Info(testNow))
+	// "content status" reads the state only. It names the line too, so that a release with such a file is not delivered.
+	state, err := Status(f.state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored := state.Active.Bundles[0]
+	if stored.Status != model.BundleCurrent || stored.Records != 1 || len(stored.Skipped) != 1 || stored.Skipped[0] != info.Skipped[0] {
+		t.Errorf("status: %+v", stored)
+	}
 }
 
 // Damage in the state directory is found, and the previous set takes over.
