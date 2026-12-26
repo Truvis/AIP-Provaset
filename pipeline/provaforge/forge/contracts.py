@@ -139,7 +139,8 @@ def claim_problem(claim: dict[str, Any], documents: list[dict[str, Any]]) -> str
     everything = normalize_ws(" ".join(d["text"] for d in documents)).lower()
     setting = claim["setting"]
     if setting:
-        name = setting.rsplit("/", 1)[-1].strip().lower()
+        # The scanner calls an attribute of server.xml Connector@address. A page writes address, and the connector somewhere else.
+        name = setting.rsplit("/", 1)[-1].rsplit("@", 1)[-1].strip().lower()
         if name not in everything:
             return f"the setting {setting!r} stands in no document"
     for field in ("from_version", "before_version", "through_version"):

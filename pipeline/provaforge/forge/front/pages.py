@@ -413,7 +413,7 @@ def concluded(claim: dict[str, Any]) -> bool:
     """
     if claim["basis"] != "quoted":
         return False
-    if claim["setting"] and claim["setting"].rsplit("/", 1)[-1].strip().lower() not in normalize_ws(claim["quote"]).lower():
+    if claim["setting"] and claim["setting"].rsplit("/", 1)[-1].rsplit("@", 1)[-1].strip().lower() not in normalize_ws(claim["quote"]).lower():
         return True
     if claim["test"] not in ("is_on", "is_off"):
         return False

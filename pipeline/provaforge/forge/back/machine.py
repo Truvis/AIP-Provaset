@@ -544,7 +544,9 @@ class Maker:
             other = newer_release(self.base, self.rows)[1] if word == "other_release" else ""
         except NotPossible:
             other = ""
-        if word in ("mixed", "sibling_only", "removed", "no_package") and state != "module-not-there" or word == "other_release" and not other:
+        if word == "other_release" and not other:
+            raise CannotExist("no other release has an affected kernel above this fix")
+        if word in ("mixed", "sibling_only", "removed", "no_package") and state != "module-not-there":
             raise NotPossible("this state of the packages is not written by code for a kernel")
         wait = state == "fixed-kernel-waits-for-restart" or word == "fixed" and make.get("process") == "older_than_program"
         installed = version or {"fixed": self.base.fixed, "raised_epoch": raise_epoch(self.base.affected), "other_release": other}.get(word, self.base.affected)

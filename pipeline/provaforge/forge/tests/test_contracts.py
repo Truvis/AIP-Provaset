@@ -175,3 +175,11 @@ def test_states_of_a_form_without_a_complete_statement(chain):
 def test_states_answer_all_questions(chain):
     chain["states"]["states"] = [s for s in chain["states"]["states"] if s["covers"] != "unreadable"]
     assert "no state and no reason for 'unreadable'" in contracts.states_problems(chain["states"])
+
+
+def test_an_attribute_of_xml_is_named_by_its_page_without_the_element():
+    """Of the second set after the first blind trial: Tomcat and Connector@address. The page writes address="127.0.0.1"."""
+    pages = [PAGES[0] | {"text": PAGES[0]["text"] + "\n\nBind the connector with address set to the machine itself."}]
+    said = claim(setting="Connector@address", quote="Bind the connector with address set to the machine itself.", values=[])
+    assert contracts.claim_problem(said, pages) is None
+    assert "stands in no document" in contracts.claim_problem(said | {"setting": "Connector@secretRequired"}, pages)
