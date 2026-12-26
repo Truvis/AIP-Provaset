@@ -1,6 +1,7 @@
-"""The commands of the front half: python -m provaforge.forge read | decide | review | queue | reopen | orders
+"""The commands of the front half: python -m provaforge.forge read | build | decide | review | queue | reopen | orders
 
     read     the two readings, the questions and the form of one flaw. Exit status 3: it waits for an answer
+    build    states, the check and its version-only fallback from the form, tried with the scanner
     decide   a person settles a difference that no reading could settle
     review   write the page for a person again
     queue    every flaw of a work directory with its state and a reason
@@ -58,6 +59,16 @@ def _read(args: argparse.Namespace) -> int:
     for line in document["needs_person"]:
         print(f"  for a person: {line}")
     print(f"  page: {folder.page}")
+    return 0
+
+
+def _build(args: argparse.Namespace) -> int:
+    from . import build
+
+    scanner = _scanner(args.provaset_bin)
+    if scanner is None:
+        raise PipelineError(f"a check is tried with the scanner: name it with --provaset-bin or {ENV_PROVASET_BIN}")
+    print(build.build(Path(args.work), require_cve_id(args.id), scanner))
     return 0
 
 
@@ -148,6 +159,8 @@ def register(commands: argparse._SubParsersAction) -> None:
     read.add_argument("--manuals", action="store_true", help="fetch the manual of the program when no page states a default, and read once more")
     read.add_argument("--offline", action="store_true", help="answer every address from the cache of the work directory")
     read.add_argument("--provaset-bin", help=f"the scanner that judges the rows ({ENV_PROVASET_BIN})")
+    make = add("build", _build, "make states, the check and its fallback from the form, and try them with the scanner", one=True)
+    make.add_argument("--provaset-bin", help=f"the scanner ({ENV_PROVASET_BIN})")
     decide = add("decide", _decide, "a person settles a difference", one=True)
     decide.add_argument("--difference", required=True, metavar="dNN")
     decide.add_argument("--result", required=True, metavar="cNN", help="the claim that holds, or none")

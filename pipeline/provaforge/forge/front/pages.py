@@ -161,22 +161,25 @@ def quote_is_bad(claim: dict[str, Any], given: list[dict[str, Any]], cve: str) -
     return None
 
 
-def _heading(text: str, at: tuple[int, int] | None, cve: str) -> str | None:
-    """Another CVE id under which a passage stands, on a list of flaws.
+_HEADING = re.compile(r"^[\s*\-#\[(]*(CVE-[0-9]{4}-[0-9]{4,19})[^\n]{0,200}$", re.IGNORECASE | re.MULTILINE)
+OWN_TEXT = 40  # characters under a heading that make it more than an entry of a list
 
-    The nearest id in front of the passage counts, and only when the page lists
-    ids in front of their text: ours has to be one of them, with text of its own.
+
+def _heading(text: str, at: tuple[int, int] | None, cve: str) -> str | None:
+    """Another CVE id under which a passage stands, on a page with a part for each flaw.
+
+    A line that begins with an id opens what follows it. That counts only when
+    our own id has such a line too, with text under it: a bulletin that names
+    all its flaws at the top and then speaks about all of them is no such page.
     """
     if at is None:
         return None
-    spans = _spans(text)
-    before = [(m.start(), m.group(0).upper()) for m in CVE.finditer(text, 0, at[0])]
-    if not before or before[-1][1] == cve or cve not in {name.upper() for name in CVE.findall(text)}:
+    lines = [(m.start(), m.end(), m.group(1).upper()) for m in _HEADING.finditer(text)]
+    ends = [start for start, _, _ in lines[1:]] + [len(text)]
+    if not any(name == cve and len(normalize_ws(text[end:following])) >= OWN_TEXT for (_, end, name), following in zip(lines, ends)):
         return None
-    position, name = before[-1]
-    part = next((text[start:end] for start, end in spans if start <= position < end), "")
-    # An id in the middle or at the end of a sentence closes what stands before it. A heading opens what follows.
-    return name if CVE.match(part.strip().lstrip("*-#[( ").strip()) and len(normalize_ws(part)) < 200 else None
+    above = [name for start, _, name in lines if start <= at[0]]
+    return above[-1] if above and above[-1] != cve else None
 
 
 def weakened(claim: dict[str, Any], given: list[dict[str, Any]]) -> str:

@@ -109,6 +109,12 @@ def test_a_heading_with_its_text_in_the_next_paragraph():
     assert "CVE-2098-1111" in (pages.quote_is_bad(lie, given, CVE) or "") and pages.quote_is_bad(right, given, CVE) is None
 
 
+def test_a_bulletin_that_names_all_its_flaws_at_the_top():
+    text = f"This bulletin is about:\n{CVE}\n\nCVE-2098-1111\n\nCVE-2098-2222\n\nWith email_err_data on the system is vulnerable to all of them."
+    given = [page("https://example.org/bulletin", text)]
+    assert pages.quote_is_bad(claim("reach", "With email_err_data on the system is vulnerable"), given, CVE) is None
+
+
 def test_ids_behind_their_sentence():
     text = f"Squid leaked credentials when email_err_data is on. ({CVE})\n\nA second flaw let anyone stop Squid. (CVE-2098-1111)\n\nUpdate to 7.2."
     given = [page("https://example.org/notice", text)]

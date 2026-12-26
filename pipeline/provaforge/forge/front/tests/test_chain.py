@@ -1,84 +1,17 @@
 """The whole way from the evidence of the captured feeds and pages to form, page, queue and reopening. No network, no model."""
 
-import copy
-import json
 import re
 
 import pytest
 
-from provaforge import research as research_stage
-from provaforge import rows as rows_stage
 from provaforge.config import HostPolicy
 from provaforge.forge import contracts, front, packets
-from provaforge.forge.front import chain, cli, compare, manuals, orders, queue, readers, reopen, review
+from provaforge.forge.front import chain, cli, manuals, orders, queue, readers, reopen, review
 from provaforge.forge.front.published import Files
-from provaforge.scope import load_scope
 from provaforge.util import read_json, sha256_hex, write_json, write_text
 
+from .captured import CVE, NGINX, REPO, answer, both_readings, find, handed, work  # noqa: F401 (work is a fixture)
 from .material import NOW, claim, reading
-
-REPO = contracts.find_schema_dir().parent
-FIXTURES = REPO / "pipeline" / "tests" / "fixtures"
-CVE = "CVE-2021-23017"
-
-NGINX = {"program": "nginx"}
-ONLY = "The issue only affects nginx if the \"resolver\" directive is used in the configuration file."
-
-
-@pytest.fixture
-def work(tmp_path, monkeypatch):
-    """What "provaforge research" and "provaforge rows" leave behind, from the fixtures of the pipeline."""
-    import importlib.util
-    import sys
-
-    spec = importlib.util.spec_from_file_location("pipeline_conftest", REPO / "pipeline" / "tests" / "conftest.py")
-    captured = importlib.util.module_from_spec(spec)
-    sys.modules["pipeline_conftest"] = captured
-    spec.loader.exec_module(captured)
-    scope = load_scope(FIXTURES / "scope.yaml")
-    out = tmp_path / "work"
-    fetcher = captured.FixtureFetcher(HostPolicy(extra_advisory_hosts=scope.advisory_hosts))
-    research_stage.research(out, CVE, fetcher=fetcher, scope=scope, now=captured.NOW)
-    rows_stage.rows(out, CVE, scope=scope)
-    return out
-
-
-def given(work):
-    return chain.pages.load(work, CVE)[1]
-
-
-def find(work, sentence):
-    """(page, the words as the page has them) of a sentence, found by its first words."""
-    for number, document in enumerate(given(work), start=1):
-        at = re.search(sentence, " ".join(document["text"].split()))
-        if at:
-            return number, at.group(0)
-    raise AssertionError(f"no page says {sentence!r}")
-
-
-def both_readings(work):
-    page, needed = find(work, r"[^.]*only affects nginx if the \W?resolver\W? directive is used[^.]*\.")
-    main = claim("precondition", needed, document=page, setting="resolver", test="is_set", completeness="complete", **NGINX)
-    page, words = find(work, r"[^.]*1-byte memory overwrite[^.]*\.")
-    reach = claim("reach", words, document=page, **NGINX)
-    return reading(main, reach), reading(copy.deepcopy(main))
-
-
-def answer(folder, output):
-    (folder / "answer.json").write_text(json.dumps(output), encoding="utf-8")
-    (folder / "model.txt").write_text("written by hand for a test\n", encoding="utf-8")
-
-
-def handed(work):
-    """Runs with files until the form is there."""
-    folder = chain.forge_dir(work, CVE)
-    way = readers.Handoff(folder.packets)
-    with pytest.raises(chain.Waiting, match="waiting for a .* b "):
-        chain.run(work, CVE, way)
-    for label, output in zip("ab", both_readings(work)):
-        answer(folder.packets / f"reading-{label}", output)
-    return way
-
 
 def test_from_the_pages_to_the_form(work):
     way = handed(work)
