@@ -54,7 +54,7 @@ func (s *Server) credentialsShow(w http.ResponseWriter, r *Request) error {
 	case page.Pager.Next != "" || page.Pager.First != "":
 		page.Head = "The keys"
 	case used == len(page.Rows):
-		page.Head = plural(used, "It is in use", "All "+num(used)+" are in use")
+		page.Head = plural(used, "1 is in use", "All "+num(used)+" are in use")
 	}
 	page.Empty = Empty{Icon: "key", Head: "No key is stored yet", Text: "Let the console make one. Its private half then exists in one place only, encrypted on this server. Provaset accepts no passwords for SSH."}
 	if page.Admin {
