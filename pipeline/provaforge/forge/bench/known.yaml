@@ -153,7 +153,7 @@ flaws:
       carriers: [{package: openssh-server, manager: dpkg, epoch: "1"}, {package: openssh-server, manager: rpm, epoch: null}, {package: openssh-server, manager: apk, epoch: null}]
     prefer: {logingracetime: "120"}
     know: {since: 8.5p1, fixed: [9.8p1], disclosed: "2024-07-01", program: sshd}
-    lab: [sshd-debian]
+    lab: [sshd-debian, sshd-systemd]
   CVE-2021-23017:
     tier: T1
     shape: server-setting

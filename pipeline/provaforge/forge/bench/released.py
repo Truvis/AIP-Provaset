@@ -40,10 +40,8 @@ def one(path: Path, form: dict[str, Any], scanner: Scanner, lab: Any, lists: Pub
     know = known.knowledge(cve) if own else engine.knowledge_of(None, form)
     machines, proven = [], []
     if lab is not None:
-        mine = known.kits(cve) if own else kits.for_form(form)
-        for kit in mine:
-            if lab.has(kit):
-                machines.append(library.run_kit(lab, kit, path, known.versions(cve) if own else {}))
+        mine = [k for k in (known.kits(cve) if own else kits.for_form(form)) if lab.has(k) and lab.suits(k, rows, carriers)]
+        machines = [library.run_kit(lab, k, path, known.versions(cve) if own else {}) for k in mine]
         if mine:
             table = states.make_states(form, rows, made_at=made_at)
             blank = [{"state": s["id"], "proven": "not_run", "proof": [], "runs": [], "outcome": "not_run", "why_not": None} for s in table["states"]]

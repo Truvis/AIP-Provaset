@@ -126,14 +126,15 @@ def run_documents(form: dict[str, Any], rows: list[dict[str, Any]], claims: dict
     machines, results = [], proof.prove_on_facts(form, table, rows, path, scanner) if check["tests"] else [_not_run(s["id"], "No check was made.") for s in table["states"]]
     lab_seconds = 0.0
     if options.lab is not None and check["exposure"] is not None:
-        for kit in options.kits:
-            if options.lab.has(kit):
-                begun = time.monotonic()
-                machines.append(attacks_module.run_kit(options.lab, kit, path, options.versions))
-                lab_seconds += time.monotonic() - begun
+        begun = time.monotonic()
+        usable = [kit for kit in options.kits if options.lab.has(kit) and options.lab.suits(kit, rows, _carriers(form))]
+        if len(usable) < len(options.kits) and not options.quiet:
+            info(f"{cve}: not used, because the image is missing or has no affected build: {', '.join(k.name for k in options.kits if k not in usable)}")
+        machines = [attacks_module.run_kit(options.lab, kit, path, options.versions) for kit in usable]
         from .prove_states import on_machines
 
-        results = on_machines(options.lab, options.kits, table, results, path, rows, _carriers(form))
+        results = on_machines(options.lab, usable, table, results, path, rows, _carriers(form))
+        lab_seconds = time.monotonic() - begun
     marker = any(r.marker for m in machines for _, r in m["results"])
     shown = proof.document(form, table, check, results, scanner.version(), made_at, marker_found=marker)
     write_json(where.proof, shown)

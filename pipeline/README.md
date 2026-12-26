@@ -320,6 +320,32 @@ python -m provaforge.forge queue                            # every flaw with it
 
 No model has read anything this way yet. The tests use readings that were written by hand.
 
+### Proof, attack and score
+
+The second half needs no model. It builds the states of a check on machines in containers, attacks it with every kind of mistake that is known, and computes a tier.
+
+```sh
+make build                                                        # the scanner
+python3 lab/tools/published_versions.py --cache work/lists        # once: every version that Debian and Ubuntu published (about 8 MB)
+cd pipeline
+python -m provaforge.forge dates ../content/detections/*.json --lists ../work/lists
+python -m provaforge.forge back CVE-2024-6387 --work ../work --lists ../work/lists --lab
+python -m provaforge.forge attack --lists ../work/lists --lab --out ../work/attacked.json
+python -m provaforge.forge bench run --lists ../work/lists --lab --keep ../work/bench --out ../work/new.json --earlier ../work/old.json
+```
+
+| Command | Answers | Exit status 1 |
+| --- | --- | --- |
+| `back` | Does this new check hold? States, proof, attacks and score stand in `work/<CVE>/forge/`, and `review.md` is the page for the person | never, the score says it |
+| `attack` | Do the released checks still hold? | a wrong "not exposed" or "not affected" |
+| `bench run` | Is this version of rules, shapes, library and scanner as good as the one before? | a wrong safe answer, or anything worse than in `--earlier` |
+
+**What the lab needs.** Docker, and the images of the fixtures that `recipes.yaml` names: `python3 lab/e2e.py --dry-run --modes docker --image-prefix provaset-forge-lab --fixtures NAME,NAME`. The containers have no network and are removed at once. The lab waits while the load of the machine is above 12, for an hour at most, and then goes on with one container at a time. An interrupted `bench run --keep` or `attack` goes on where it stopped.
+
+**Without `--lab`** only versions and facts are tried. A condition then never passes the gate, and the check falls back to its version rows. That is on purpose: what was not run did not pass.
+
+**The held-back part.** `bench hold-back --out FILE` draws flaws by chance into a file outside of the repository. `bench run --held-back FILE` runs them, and shows their number and sums and no name. Whoever works on readers, rules or shapes does not open that file.
+
 ## Costs and limits
 
 Each CVE costs two model requests, one per draft. `provaforge` sends a request a second time only when the API reports that the output never matched the schema, so four is the most. Rate limits and server errors are retried by the Anthropic SDK (two retries by default), and `provaforge` adds nothing on top.
