@@ -30,7 +30,7 @@ from .scanner import REPO, Scanner
 
 MARKER = "lab-marker"
 CUT = "==forge=="
-VERSION_OF = {"smbd": "smbd -V", "samba": "samba -V", "nginx": "nginx -v 2>&1", "sshd": "sshd -V 2>&1 || ssh -V 2>&1", "miniserv": "cat /usr/libexec/webmin/version"}
+VERSION_OF = {"ssh": "ssh -V 2>&1", "smbd": "smbd -V", "samba": "samba -V", "nginx": "nginx -v 2>&1", "sshd": "sshd -V 2>&1 || ssh -V 2>&1", "miniserv": "cat /usr/libexec/webmin/version"}
 SHARED = 12  # cases that share a container when they only change the text of the main file
 ROOTFS = Path("/var/lib/docker/rootfs/overlayfs")
 
@@ -68,6 +68,7 @@ class Outcome:
     missing: dict[str, list[str]] = field(default_factory=dict)
     marker: bool = False
     why_not: str | None = None
+    refused: bool = False  # the program does not take the text of this case
     seconds: float = 0.0
 
 
@@ -82,7 +83,7 @@ class Lab:
     """image_prefix is the one with which lab/e2e.py built the images of the fixtures."""
 
     def __init__(self, scanner: Scanner, *, image_prefix: str = "provaset-forge-lab", name_prefix: str = "provaset-forge", jobs: int = 2, max_load: float = 12.0,
-                 patience: float = 60.0, images: dict[str, str] | None = None) -> None:
+                 patience: float = 3600.0, images: dict[str, str] | None = None) -> None:
         if not shutil.which("docker") or _run(["docker", "info", "--format", "{{.ID}}"]).returncode:
             raise LabError("no Docker daemon answers")
         self.scanner, self.image_prefix, self.name_prefix, self.jobs, self.max_load = scanner, image_prefix, name_prefix, jobs, max_load
@@ -180,9 +181,9 @@ class Lab:
     def _case(self, name: str, kit: Kit, base: str, case: Case, detections: list[Path], shared: Path, started: float) -> dict[str, Outcome]:
         proof: list[dict[str, Any]] = []
 
-        def failed(why: str) -> dict[str, Outcome]:
+        def failed(why: str, *, refused: bool = False) -> dict[str, Outcome]:
             seconds = time.monotonic() - started
-            return {p.stem: Outcome(case, False, None, proof, why_not=why[:300], seconds=seconds) for p in detections}
+            return {p.stem: Outcome(case, False, None, proof, why_not=why[:300], refused=refused, seconds=seconds) for p in detections}
 
         # One call for everything: a busy machine needs most of the time to start commands. Each part runs in a shell of its
         # own, because a test command may end with "exit".
@@ -201,6 +202,9 @@ class Lab:
             if why or alive:
                 return failed(why or "the process or the program file is not in this state")
             return self._ask(name, case, detections, shared, proof, case.truth or "exposed", started)
+        if "#refused" in shown or not shown.strip() and not self._empty_is_an_answer(kit):
+            proof.append({"command": case.look[:480], "output": "", "as_wanted": False})
+            return failed("the program refuses the text or has no such setting", refused=True)
         means = kit.material.means(kit.settings(shown), found.group(0) if found else "0", kit.scheme) if shown.strip() or self._empty_is_an_answer(kit) else "unknown"
         proof.append({"command": case.look[:480], "output": _clean(shown)[:1500], "as_wanted": means == case.wants or not case.wants and means != "unknown"})
         proof.append({"command": case.up[:480], "output": f"status {alive}", "as_wanted": alive == 0})

@@ -5,6 +5,7 @@
 #          the program refuses the text. %A: arguments, %K: the names of the settings as a pattern
 # prepare  takes the state of the fixture away, so that the machine is as the package left it
 # fixed    fixtures of the same release with a fixed build, for the states about packages. The rows of the flaw say which one fits
+# cannot   states in which no machine with this program can be, with the reason
 # by_hand  starts the program where no init system runs. A state about an old process needs it
 # adds     the classes for which this kit is needed next to the plain one of the same program. Without it the kit runs all
 # The other fields are explained in kits.py.
@@ -140,6 +141,52 @@ kits:
     test: *sshd-test
     docker: ["--init", "--entrypoint", "sleep"]
 
+  # The client. Nothing runs, and "ssh -G" prints what holds for a host.
+  ssh-client:
+    program: ssh
+    image: ssh-vuln-off
+    init: none
+    release: debian 12
+    binary: /usr/bin/ssh
+    main: /etc/ssh/ssh_config
+    open_file: /etc/ssh/forge_open_config
+    file_option: "-F"
+    first_wins: true
+    words: ["yes", "no"]
+    runs: false
+    include: "Include %F"
+    include_dir: /etc/ssh/forge.d
+    process: "/usr/bin/ssh "
+    inline: "-o%K=%V"
+    cannot: &nothing-runs
+      text-changed-after-start: "A client reads its files anew for each connection."
+      refused-value-in-a-running-program: "A client reads its files anew for each connection, and a refused value ends it."
+      second-instance-with-another-file: "Nothing of this program keeps running."
+      program-stopped: "Nothing of this program keeps running."
+    test: "/usr/bin/ssh -G %A lab.invalid 2>/dev/null </dev/null | sed -nE 's/^(%K) (.*)$/\\1\\t\\2/p'"
+    docker: ["--entrypoint", "sleep"]
+
+  # It has no test command. What it reads shows in the port that it opens: UDP 631 stands for the word cups. Nothing is sent to it.
+  cups-browsed:
+    program: cups-browsed
+    image: cups-vuln-off
+    fixed: [cups-fixed]
+    init: none
+    release: debian 12
+    binary: /usr/sbin/cups-browsed
+    main: /etc/cups/cups-browsed.conf
+    open_file: /etc/cups/forge-open.conf
+    file_option: "-c"
+    prepare: "mkdir -p /run/cups; pgrep -x cupsd >/dev/null || { /usr/sbin/cupsd -f >/dev/null 2>&1 & sleep 1; }"
+    start: "/usr/sbin/cups-browsed >/dev/null 2>&1 &\nsleep 1"
+    stop: "pkill -x cups-browsed || true; sleep 1"
+    by_hand: "/usr/sbin/cups-browsed >/dev/null 2>&1 &"
+    background: true
+    cannot: {safe-in-main-vulnerable-in-include: "Its file has no include."}
+    process: "/usr/sbin/cups-browsed"
+    test: "p=; pgrep -x cups-browsed >/dev/null || { /usr/sbin/cups-browsed %A >/dev/null 2>&1 & p=$!; sleep 1.5; }; if grep -qi ':0277 ' /proc/net/udp; then v=cups; else v=dnssd; fi; [ -n \"$p\" ] && kill $p 2>/dev/null; printf 'browseremoteprotocols\\t%s\\n' $v"
+    docker: ["--entrypoint", "sleep"]
+
   miniserv-script:
     program: miniserv
     image: webmin-1920-default
@@ -147,6 +194,7 @@ kits:
     init: script
     release: rhel 7.6
     by_hand: "/etc/webmin/start >/dev/null 2>&1"
+    cannot: {safe-in-main-vulnerable-in-include: "miniserv.conf has no include."}
     binary: /usr/libexec/webmin/miniserv.pl
     main: /etc/webmin/miniserv.conf
     open_file: /etc/webmin/forge-open.conf
@@ -300,7 +348,7 @@ kits:
     include: "include %F;"
     include_dir: /etc/nginx/conf.d
     prepare: &nginx-prepare "rm -rf /etc/nginx/conf.d/* /etc/nginx/sites-enabled/* /etc/systemd/system/nginx.service.d"
-    test: &nginx-test "/usr/sbin/nginx -T %A 2>/dev/null | sed -nE 's/^[[:space:]]*(%K)[[:space:]]+(.*);[[:space:]]*$/\\1\\t\\2/p'"
+    test: &nginx-test "/usr/sbin/nginx -t %A >/dev/null 2>&1 || echo '#refused'; /usr/sbin/nginx -T %A 2>/dev/null | sed -nE 's/^[[:space:]]*(%K)[[:space:]]+(.*);[[:space:]]*$/\\1\\t\\2/p'"
     docker: ["--entrypoint", "sleep"]
 
   nginx-systemd:

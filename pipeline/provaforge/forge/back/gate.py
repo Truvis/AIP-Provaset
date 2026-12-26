@@ -35,12 +35,17 @@ def _line(name: str, passed: str | bool, detail: str) -> dict[str, str]:
     return {"line": name, "passed": word, "detail": detail[:300]}
 
 
+def _worst(runs: list[dict[str, Any]], otherwise: str) -> str:
+    """The safe word that weighs most among the views. "Not affected" from one view must not hide behind "not exposed" from another."""
+    safe = [r["answer"] for r in runs if r["answer"] in contracts_safe()]
+    return next((a for a in safe if a != "affected_not_exposed"), safe[0] if safe else otherwise)
+
+
 def decide(documents: dict[str, Any], *, lint: list[str], mutations: dict[str, Any] | None, elsewhere: list[str] | None, rows_checked: str | None = None, quotes_checked: str | None = None,
            made_at: str, lab_seconds: float = 0.0, cost: dict[str, Any] | None = None) -> dict[str, Any]:
     """score.json. documents: form, states, detection, proof, attacks, rows, and claims when there are any."""
     form, states, detection = documents["form"], documents["states"], documents["detection"]
     proof, attacks, claims = documents["proof"], documents["attacks"], documents.get("claims")
-    entry = library.shape(form["shape"]["id"])
     limits = {s["id"] for s in states["states"] if s["limit"]}
     levels = {s["id"]: s["level"] for s in states["states"]}
     condition = detection["exposure"] is not None
@@ -49,19 +54,17 @@ def decide(documents: dict[str, Any], *, lint: list[str], mutations: dict[str, A
     wrong_safe, wrong_alarms = [], []
     for result in proof["results"]:
         for run in result["runs"][:1] if result["outcome"] in ("wrong_safe", "wrong_alarm") else []:
-            bad = next((r["answer"] for r in result["runs"] if r["answer"] in contracts_safe()), run["answer"])
+            bad = _worst(result["runs"], run["answer"])
             (wrong_safe if result["outcome"] == "wrong_safe" else wrong_alarms).append({"where": "state", "name": result["state"], "answer": bad if result["outcome"] == "wrong_safe" else "exposed", "cause": None})
     for group in attacks["classes"]:
         for case in group["cases"]:
             if case["outcome"] in ("wrong_safe", "wrong_alarm"):
-                bad = next((r["answer"] for r in case["runs"] if r["answer"] in contracts_safe()), case["runs"][0]["answer"])
+                bad = _worst(case["runs"], case["runs"][0]["answer"])
                 (wrong_safe if case["outcome"] == "wrong_safe" else wrong_alarms).append({"where": "attack", "name": case["id"], "answer": bad if case["outcome"] == "wrong_safe" else "exposed", "cause": group["class"]})
 
-    # "Not affected" and silence come from the rows, so dropping the condition does not repair them.
-    in_rows = [w for w in wrong_safe if w["answer"] != "affected_not_exposed"]
-
     # the lines
-    unproven = [{"state": r["state"], "needs": levels[r["state"]]} for r in proof["results"] if r["proven"] != "yes" and levels[r["state"]] != "facts" and r["state"] not in limits]
+    impossible = {r["state"] for r in proof["results"] if r.get("cannot_exist")}
+    unproven = [{"state": r["state"], "needs": levels[r["state"]]} for r in proof["results"] if r["proven"] != "yes" and levels[r["state"]] != "facts" and r["state"] not in limits | impossible]
     in_reach = [u for u in unproven if u["needs"] in IN_A_CONTAINER]
     never_run = [g["class"] for g in attacks["classes"] if g["status"] == "not_run"]
     tested = {t["name"] for t in detection["tests"]}
@@ -69,10 +72,12 @@ def decide(documents: dict[str, Any], *, lint: list[str], mutations: dict[str, A
     differences = [d for d in (claims or {}).get("differences", []) if d["matters"] and d["settled_by"] == "nobody"]
     carriers = [c["package"] for slot in form["slots"] if slot["slot"] == "carriers" for c in slot["value"]]
     named = {b for row in documents["rows"] for b in (row.get("binaries") or [row["package"]])}
+    whole = sorted({row["package"] for row in documents["rows"] if row["package_kind"] == "source" and not row.get("binaries")})
     survived = (mutations or {}).get("survived", [])
     lines = [
         _line("rows_match_feeds", "not_run" if rows_checked is None else rows_checked == "", rows_checked or ("The feeds were not asked again in this run." if rows_checked is None else "Every row is that of its feed.")),
-        _line("flawed_package_named", bool(set(carriers) & named) or not carriers, "The rows name " + ", ".join(sorted(named))[:200]),
+        _line("flawed_package_named", bool(set(carriers) & named or whole) or not carriers,
+              f"The rows take every package of the source {', '.join(whole)}." if whole and not set(carriers) & named else "The rows name " + ", ".join(sorted(named))[:200]),
         _line("claims_agreed", "not_run" if claims is None else not differences, "No claims stand behind this form." if claims is None else f"{len(differences)} differences are open."),
         _line("quotes_found_again", "not_run" if claims is None or quotes_checked is None else quotes_checked == "",
               "No claims stand behind this form." if claims is None else "Nobody looked for the quotes again." if quotes_checked is None else quotes_checked or "Every quote was found again on its page."),
@@ -80,7 +85,7 @@ def decide(documents: dict[str, Any], *, lint: list[str], mutations: dict[str, A
         _line("lint", not lint, lint[0] if lint else "No error."),
         _line("test_for_every_state", not untested, f"{len(states['states']) - len(untested)} of {len(states['states'])} states have a test or are a named limit." + (f" Missing: {', '.join(untested[:6])}" if untested else "")),
         _line("states_proven", "yes" if not in_reach else "not_run" if not any(r["proven"] == "yes" for r in proof["results"]) else "no",
-              f"{sum(r['proven'] == 'yes' for r in proof['results'])} of {len(proof['results'])} states were built and proven. {len(in_reach)} more could be."),
+              f"{sum(r['proven'] == 'yes' for r in proof['results'])} of {len(proof['results'])} states were built and proven. {len(in_reach)} more could be." + (f" {len(impossible)} cannot exist with this program." if impossible else "")),
         _line("no_wrong_safe_answer", not wrong_safe, "None." if not wrong_safe else f"{len(wrong_safe)}: " + ", ".join(w["name"] for w in wrong_safe[:4])),
         _line("attacks_run", not never_run, "Every class that concerns the shape ran." if not never_run else f"{len(never_run)} classes did not run: {', '.join(never_run[:6])}"),
         _line("mutations_noticed", "yes" if not condition else "not_run" if mutations is None else not survived,
@@ -89,31 +94,8 @@ def decide(documents: dict[str, Any], *, lint: list[str], mutations: dict[str, A
         _line("no_secret", not proof["marker_found"], "No planted secret is in an answer." if not proof["marker_found"] else "A planted secret is in an answer."),
         _line("nothing_left_the_lab", proof["left_the_lab"] is False, "Containers ran without a network, or nothing ran."),
     ]
-    passed = {line["line"]: line["passed"] for line in lines}
-
-    # the decision
+    decision, tier, why = verdict(form, lines, wrong_safe, unproven, condition=condition)
     may = may_say_not_exposed(form) and condition
-    everything = all(passed[name] == "yes" for name in LINES if name not in ("rows_match_feeds", "claims_agreed", "quotes_found_again"))
-    from_a_front_half = all(passed[name] == "yes" for name in ("rows_match_feeds", "claims_agreed", "quotes_found_again"))
-    if in_rows or any(passed[name] == "no" for name in ROWS_NEED):
-        decision, tier = "refuse", None
-        why = f"The rows call an affected build clean ({in_rows[0]['name']}), so not even they can be used." if in_rows else f"The line {next(n for n in ROWS_NEED if passed[n] == 'no')} does not pass."
-    elif form["shape"]["id"] == library.FALLBACK:
-        decision, tier, why = "accept_for_review", "T2", "The version decides, and no version was found that the rows call clean wrongly." + (f" {len(never_run)} classes did not run." if never_run else "")
-    elif wrong_safe:
-        decision, tier, why = "fall_back", "T2", f"The condition calls an open machine safe ({wrong_safe[0]['name']}). The version rows stay."
-    elif not everything:
-        first = next(name for name in LINES if name not in ("rows_match_feeds", "claims_agreed", "quotes_found_again") and passed[name] != "yes")
-        decision, tier, why = "fall_back", "T2", f"The line {first} did not pass, so the condition is not used and the version rows stay."
-    elif not from_a_front_half:
-        decision, tier, why = "fall_back", "T2", "Nobody compared the claims or the rows with their sources in this run, so the condition is not used."
-    else:
-        limited = [u for u in unproven if u["needs"] not in IN_A_CONTAINER]
-        top = entry["highest_tier"]
-        tier = "T1" if top == "T1" and may and not limited else "T3"
-        decision = "accept_for_review"
-        why = "Every line passes, every state is proven and the shape allows T1." if tier == "T1" else "Every line passes. " + (
-            f"{len(limited)} states need a machine that the lab does not have." if limited else "The shape or the vendor's words do not allow not exposed." if not may else "The shape allows no more than T3.")
 
     people = [{"what": "accept_by_name", "text": f"{r['state']}: {next((x['answer'] for x in r['runs'] if x['answer'] in contracts_safe()), 'limit')} on a machine that is open."[:300]} for r in proof["results"] if r["outcome"] == "known_limit"]
     people += [{"what": "accept_by_name", "text": f"{c['id']}: {c.get('limit', '')}"[:300]} for g in attacks["classes"] for c in g["cases"] if c["outcome"] == "known_limit"]
@@ -131,6 +113,42 @@ def decide(documents: dict[str, Any], *, lint: list[str], mutations: dict[str, A
         "cost": {"requests": 0, "input_tokens": 0, "cached_tokens": 0, "output_tokens": 0, "model_seconds": 0, "lab_seconds": round(lab_seconds, 1)} | (cost or {}), "reviewed_by": [],
     }
     return contracts.require("score", out)
+
+
+FROM_THE_FRONT = ("rows_match_feeds", "claims_agreed", "quotes_found_again")
+
+
+def verdict(form: dict[str, Any], lines: list[dict[str, str]], wrong_safe: list[dict[str, Any]], unproven: list[dict[str, str]], *, condition: bool, front: bool = True) -> tuple[str, str | None, str]:
+    """(decision, tier, why) from the lines of the gate.
+
+    front=False leaves out the three lines that only a front half can pass. The
+    benchmark asks that way about the forms of the known set, which have no
+    claims. A check is never released on such an answer.
+    """
+    passed = {line["line"]: line["passed"] for line in lines}
+    # "Not affected" and silence come from the rows, so dropping the condition does not repair them.
+    in_rows = [w for w in wrong_safe if w["answer"] != "affected_not_exposed"]
+    if in_rows:
+        return "refuse", None, f"The rows call an affected build clean ({in_rows[0]['name']}), so not even they can be used."
+    broken = next((name for name in ROWS_NEED if passed[name] == "no"), None)
+    if broken:
+        return "refuse", None, f"The line {broken} does not pass."
+    if form["shape"]["id"] == library.FALLBACK:
+        open_ = "" if passed["attacks_run"] == "yes" else " " + next(line["detail"] for line in lines if line["line"] == "attacks_run")
+        return "accept_for_review", "T2", "The version decides, and no version was found that the rows call clean wrongly." + open_
+    if wrong_safe:
+        return "fall_back", "T2", f"The condition calls an open machine safe ({wrong_safe[0]['name']}). The version rows stay."
+    first = next((name for name in LINES if name not in FROM_THE_FRONT and passed[name] != "yes"), None)
+    if first:
+        return "fall_back", "T2", f"The line {first} did not pass, so the condition is not used and the version rows stay."
+    if front and any(passed[name] != "yes" for name in FROM_THE_FRONT):
+        return "fall_back", "T2", "Nobody compared the claims or the rows with their sources in this run, so the condition is not used."
+    limited = [u for u in unproven if u["needs"] not in IN_A_CONTAINER]
+    may = may_say_not_exposed(form) and condition
+    if library.shape(form["shape"]["id"])["highest_tier"] == "T1" and may and not limited:
+        return "accept_for_review", "T1", "Every line passes, every state is proven and the shape allows T1."
+    return "accept_for_review", "T3", "Every line passes. " + (f"{len(limited)} states need a machine that the lab does not have." if limited else "The shape or the vendor's words do not allow not exposed." if not may
+                                                              else "The shape allows no more than T3.")
 
 
 def contracts_safe() -> tuple[str, ...]:

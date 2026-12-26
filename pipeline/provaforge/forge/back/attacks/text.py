@@ -174,13 +174,13 @@ def file_of_the_process(kit: Kit) -> Iterator[Case]:
     folder, base = kit.open_file.rsplit("/", 1)
     if not kit.runs:
         return
-    more = {"sshd": "", "nginx": "", "smbd": "-D"}.get(kit.program)
+    more = {"sshd": "", "nginx": "", "smbd": "-D", "samba": "-D", "cups-browsed": ""}.get(kit.program)
     if more is None:
         return
     stop = kit.go("stopped") if kit.init != "none" else kit.stop + "\n"
 
     def start(path: str, prefix: str = "") -> str:
-        return f"install -d -m 755 /run/samba 2>/dev/null; {prefix}{kit.binary} {more} {kit.file_option} '{path}' >/dev/null 2>&1; sleep 1\n"
+        return f"install -d -m 755 /run/samba 2>/dev/null; {prefix}{kit.binary} {more} {kit.file_option} '{path}' >/dev/null 2>&1{' &' if kit.background else ';'} sleep 1\n"
 
     running = f"pgrep -f '{kit.process}' >/dev/null"
     for step, path in (("blank in the path", f"{folder}/forge open.conf"), ("letter outside ASCII", f"{folder}/forge-öffen.conf")):

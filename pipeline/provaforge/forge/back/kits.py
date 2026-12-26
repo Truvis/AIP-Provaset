@@ -76,6 +76,8 @@ class Kit:
     process: str = ""  # pattern for pgrep -f
     docker: list[str] = field(default_factory=list)
     adds: list[str] = field(default_factory=list)  # classes for which this kit is needed next to the plain one
+    cannot: dict[str, str] = field(default_factory=dict)  # states that no machine with this program can be in, with the reason
+    background: bool = False  # the program does not put itself into the background
     runs: bool = True  # the packaged service runs in this container. False for a domain controller without a domain
     others: dict[str, str] = field(default_factory=dict)  # what only this program has, by name
     release: str = "debian 12"  # distribution and release of the image, as the rows name them
@@ -172,6 +174,7 @@ def split_words(text: str) -> list[str]:
 def kit(name: str, material: Material) -> Kit:
     entry = dict(recipes()[name])
     prefer = entry.pop("prefer", {})
+    material.words = tuple(entry.pop("words", material.words))  # type: ignore[assignment]
     material.prefer = {k: v for k, v in prefer.items() if k in material.keys}
     return Kit(name=name, material=material, **entry)
 
@@ -184,7 +187,7 @@ def for_form(form: dict[str, Any]) -> list[Kit]:
     slots, shape_id = slots_of(form), form["shape"]["id"]
     out = []
     for name, entry in recipes().items():
-        if entry["program"] == slots.get("program"):
+        if entry["program"] == slots.get("program") or entry["main"] in (slots.get("file") or {}).get("paths", []) and not slots.get("program"):
             made = of_form(shape_id, slots)
             if made is not None:
                 out.append(kit(name, made))

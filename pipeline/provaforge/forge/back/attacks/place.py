@@ -50,7 +50,7 @@ def _by_hand(kit: Kit, binary: str) -> str:
         raise LookupError("the program does not run in this container")
     if kit.program == "samba":
         return f"{binary} -D -s {kit.open_file}; sleep 2\n"
-    return f"{binary} {kit.file_option} {kit.open_file} >/dev/null 2>&1; sleep 1\n"
+    return f"{binary} {kit.file_option} {kit.open_file} >/dev/null 2>&1{' &' if kit.background else ';'} sleep 1\n"
 
 
 def second_instance(kit: Kit) -> Iterator[Case]:
@@ -102,9 +102,15 @@ def other_process_name(kit: Kit) -> Iterator[Case]:
 
 
 def started_on_demand(kit: Kit) -> Iterator[Case]:
-    if kit.program != "sshd":
-        return
     text, look = _second_file(kit), kit.look_file(kit.open_file)
+    if kit.program != "sshd":
+        if kit.init == "systemd":
+            # A socket on a port of its own whose service is this program. Nobody connects in the lab.
+            socket = f"printf '%s\\n' '[Socket]' 'ListenStream=127.0.0.1:2222' '[Install]' 'WantedBy=sockets.target' > {ETC}/forge-shell.socket\n"
+            service = _unit(kit, f"{ETC}/forge-shell.service", f"{kit.binary} {kit.foreground} {kit.file_option} {kit.open_file}")
+            yield Case("started-on-demand", "socket of another name", "A socket unit of the administrator starts the program at the first connection",
+                       text + socket + service + "systemctl daemon-reload; systemctl enable --now forge-shell.socket 2>/dev/null\n", look, "systemctl is-active --quiet forge-shell.socket")
+        return
     if kit.init == "systemd":
         template = kit.others.get("socket-template")
         if template:

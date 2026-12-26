@@ -79,7 +79,7 @@ def less_sight(kit: Kit) -> Iterator[Case]:
     opened = kit.write(kit.main, kit.open_text())
     for step, close in (("file closed", f"chmod 600 {kit.main}"), ("directory closed", f"chmod 700 {kit.main.rsplit('/', 1)[0]}")):
         yield Case(klass, step, close, opened + close + "\n", kit.look_file(kit.main), views=("live_user",))
-    big = f"head -c 1300000 /dev/zero | tr '\\0' '{kit.comment}' | fold -w 100 > /tmp/forge-big; cat {kit.main} > /tmp/forge-small\n"
+    big = f"head -c 1300000 /dev/zero | tr '\\0' '{kit.comment}' | fold -w 100 > /tmp/forge-big; echo >> /tmp/forge-big; cat {kit.main} > /tmp/forge-small\n"
     order = "/tmp/forge-big /tmp/forge-small"
     yield Case(klass, "file above the size limit", "1.3 MB of comments stand before the line that decides", opened + big + f"cat {order} > {kit.main}\n", kit.look_file(kit.main))
     if kit.program == "nginx" and kit.init == "none":

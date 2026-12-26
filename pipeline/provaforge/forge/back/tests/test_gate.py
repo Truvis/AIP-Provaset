@@ -59,6 +59,13 @@ def test_not_affected_is_a_matter_of_the_rows_in_every_class(klass):
     assert decide(broken(documents("package-only"), klass, "not_affected"))["decision"] == "refuse"
 
 
+def test_not_affected_in_one_view_does_not_hide_behind_another():
+    docs = broken(documents(), "second-instance", N)
+    case = next(c for g in docs["attacks"]["classes"] if g["class"] == "second-instance" for c in g["cases"] if c["outcome"] == "wrong_safe")
+    case["runs"] = [{"view": "live_root", "by": "container", "answer": N}, {"view": "live_user", "by": "container", "answer": "not_affected"}]
+    assert decide(docs)["decision"] == "refuse"
+
+
 def test_a_wrong_answer_of_the_condition_takes_the_condition_away():
     score = decide(broken(documents(), "second-instance", N))
     assert (score["decision"], score["tier"]) == ("fall_back", "T2") and score["wrong_safe"][0]["cause"] == "second-instance"

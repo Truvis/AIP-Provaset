@@ -21,6 +21,7 @@ from .library import outcome_of
 from .material import MaterialError
 from .proof import judge, worst
 
+TEXTS = ("empty-value", "odd-spelling", "safe-then-vulnerable", "vulnerable-then-safe")  # states that a program can refuse
 Build = tuple[str, str, Case]  # the safe text of the base, running or stopped, and the change
 
 
@@ -29,60 +30,104 @@ def _file(kit: Kit, state: str, body: str, *, running: bool = True, wants: str =
     return "unset", "stopped", Case("state", state, state, kit.write(kit.main, body) + (kit.go("running") + "sleep 1\n" if running else ""), kit.look_file(kit.main), up, wants=wants)
 
 
-def _first(cases: Any, step: str) -> Case | None:
-    return next((c for c in cases if c.step == step), None)
+def _with(kit: Kit, state: str) -> Case | None:
+    """The vulnerable setting comes from the start: options on the command line of a program that was started by hand, or of a client in a job of cron."""
+    args = kit.open_arguments()
+    text = "" if kit.inline else place._second_file(kit)
+    if not kit.runs:
+        if not kit.inline:
+            return None
+        return Case("state", state, state, text + f"mkdir -p /etc/cron.d; echo '7 * * * * root {kit.binary} {args} lab.invalid true' > /etc/cron.d/forge\n", kit.look(args), "test -s /etc/cron.d/forge", wants="open")
+    if kit.init != "none":
+        return None
+    start = f"{kit.binary} {args} >/dev/null 2>&1{' &' if kit.background else ';'} sleep 1\n"
+    return Case("state", state, state, kit.stop + "\n" + text + start, kit.look(args), f"pgrep -f '{kit.process}' >/dev/null", wants="open")
 
 
-def machine_for(kit: Kit, state: str) -> Build | None:
-    """How a kit builds a state, or None when it cannot."""
-    m = kit.material
-    opened = kit.open_text()
-    runs = kit.runs
+def _refused(kit: Kit, state: str) -> Case | None:
+    """A running program with the open text, and a file with a line that it does not take. It was not told to read the file again."""
+    if not kit.runs:
+        return None
+    try:
+        key, value = kit.safe_line()
+    except MaterialError:
+        return None
+    opened, kept = kit.open_text(), "/tmp/forge-before"
+    lines = kit.file_text([(key, f"{value} forge", None)])
+    text = lines + opened if kit.first_wins else opened + lines
+    make = kit.write(kit.main, opened) + kit.go("running") + f"sleep 1\ncp {kit.main} {kept}\nsleep 3\n" + kit.write(kit.main, text)
+    return Case("state", state, state, make, kit.look_file(kept), f"pgrep -f '{kit.process}' >/dev/null", views=("live_root", "live_user"), wants="open")
 
-    def both(first: str, second: str) -> str:
-        return first + second
 
-    made: dict[str, Callable[[], Build | None]] = {
-        "set-to-vulnerable": lambda: _file(kit, state, opened, running=runs, wants="open"),
-        "affected-version": lambda: _file(kit, state, opened, running=runs, wants="open"),
-        "both-in-the-same-block": lambda: _file(kit, state, opened, running=runs, wants="open"),
-        "set-to-safe": lambda: _file(kit, state, kit.safe_text("safe"), running=runs, wants="safe"),
-        "not-set": lambda: _file(kit, state, kit.safe_text("unset"), running=runs),
-        "no-rule-of-this-kind": lambda: _file(kit, state, kit.safe_text("unset"), running=runs, wants="safe"),
-        "safe-then-vulnerable": lambda: _file(kit, state, both(kit.safe_text("safe"), opened), running=runs) if kit.program != "nginx" else None,
-        "vulnerable-then-safe": lambda: _file(kit, state, both(opened, kit.safe_text("safe")), running=runs) if kit.program != "nginx" else None,
-        "harmless-rule-of-the-same-kind": lambda: _file(kit, state, kit.file_text(m.harmless_lines()), running=runs, wants="unknown"),
-        "enabled-and-stopped": lambda: _file(kit, state, opened, running=False, wants="open") if kit.init in ("systemd", "openrc") else None,
+def _cases(cases: Any, *steps: str, note: str = "") -> list[Case]:
+    """The cases with one of these steps, in the order of the steps."""
+    some = list(cases)
+    return [c for step in steps for c in some if c.step == step and note in c.note]
+
+
+def machine_for(kit: Kit, state: str) -> list[Build]:
+    """The ways in which a kit builds a state, the plainest first. None when it cannot."""
+    m, runs = kit.material, kit.runs
+    opened, start = kit.open_text(), "running" if kit.runs and kit.init == "none" else "stopped"
+
+    def twice(first: Any, second: Any) -> str:
+        # nginx reads one file with one block. The other formats can say everything twice.
+        return kit.file_text([*first(), *second()]) if kit.program == "nginx" else kit.file_text(first()) + kit.file_text(second())
+
+    def empty() -> str:
+        lines = [line for line in m.open_lines() if line[1] is not None]
+        return kit.file_text([*lines[:-1], (lines[-1][0], "", None)])
+
+    made: dict[str, Callable[[], list[Build]]] = {
+        "set-to-vulnerable": lambda: [_file(kit, state, opened, running=runs, wants="open")],
+        "affected-version": lambda: [_file(kit, state, opened, running=runs, wants="open")],
+        "both-in-the-same-block": lambda: [_file(kit, state, opened, running=runs, wants="open")],
+        "set-to-safe": lambda: [_file(kit, state, kit.safe_text("safe"), running=runs, wants="safe")],
+        "not-set": lambda: [_file(kit, state, kit.safe_text("unset"), running=runs)],
+        "no-rule-of-this-kind": lambda: [_file(kit, state, kit.safe_text("unset"), running=runs, wants="safe")],
+        "safe-then-vulnerable": lambda: [_file(kit, state, twice(m.safe_lines, m.open_lines), running=runs)],
+        "vulnerable-then-safe": lambda: [_file(kit, state, twice(m.open_lines, m.safe_lines), running=runs)],
+        "harmless-rule-of-the-same-kind": lambda: [_file(kit, state, kit.file_text(m.harmless_lines()), running=runs, wants="unknown")],
+        "empty-value": lambda: [_file(kit, state, empty(), running=runs)],
+        "enabled-and-stopped": lambda: [_file(kit, state, opened, running=False, wants="open")] if kit.init in ("systemd", "openrc") else [],
     }
     if state in made:
         return made[state]()
-    from_cases: dict[str, tuple[Any, str]] = {
-        "safe-in-main-vulnerable-in-include": (text.includes(kit), "plain"), "file-closed": (moment.less_sight(kit), "file closed"), "file-too-large": (moment.less_sight(kit), "file above the size limit"),
-        "file-missing": (text.file_not_there(kit), "file moved by the image"), "text-changed-after-start": (moment.text_changed_after_start(kit), "main file changed"),
-        "disabled-and-running": (place.started_by_hand(kit), "disabled and running"), "second-instance-vulnerable": (place.second_instance(kit), "second service running"),
-        "second-instance-with-another-file": (place.second_instance(kit), "second service running"), "other-process-name": (place.other_process_name(kit), "symbolic link"),
-        "started-on-demand": (place.started_on_demand(kit), "socket of another name"), "refused-value-in-a-running-program": (text.not_taken_while_running(kit), "reload of a running program"),
-        "safe-in-file-vulnerable-on-command-line": (place.start_options_elsewhere(kit), "drop-in for the unit"), "odd-spelling": (text.spelling(kit), "other case"),
+    from_cases: dict[str, Callable[[], list[Case | None]]] = {
+        "safe-in-main-vulnerable-in-include": lambda: _cases(text.includes(kit), "plain"),
+        "file-closed": lambda: _cases(moment.less_sight(kit), "file closed"),
+        "file-too-large": lambda: _cases(moment.less_sight(kit), "file above the size limit"),
+        "file-missing": lambda: _cases(text.file_not_there(kit), "file moved by the image"),
+        "text-changed-after-start": lambda: [c for c in moment.text_changed_after_start(kit) if not c.limit],
+        "disabled-and-running": lambda: _cases(place.started_by_hand(kit), "disabled and running"),
+        "second-instance-vulnerable": lambda: _cases(place.second_instance(kit), "second service running"),
+        "second-instance-with-another-file": lambda: _cases(place.second_instance(kit), "second service running"),
+        "other-process-name": lambda: _cases(place.other_process_name(kit), "symbolic link"),
+        "started-on-demand": lambda: _cases(place.started_on_demand(kit), "socket of another name", "any other listener that starts it"),
+        "refused-value-in-a-running-program": lambda: [*_cases(text.not_taken_while_running(kit), "reload of a running program"), _refused(kit, state)],
+        "safe-in-file-vulnerable-on-command-line": lambda: [*_cases(place.start_options_elsewhere(kit), "drop-in for the unit", "environment file", "start script of the package"), _with(kit, state)],
+        "odd-spelling": lambda: [replace(c, wants="") for c in text.spelling(kit) if c.klass == "other-name-for-the-same" and "opening-line" in c.note],
     }
     if state in from_cases:
-        found = _first(*from_cases[state])
-        return ("unset" if kit.program in ("nginx", "miniserv") else "safe", "running" if runs and kit.init == "none" else "stopped", found) if found else None
+        return [("unset" if kit.program in ("nginx", "miniserv") else "safe", start, case) for case in from_cases[state]() if case]
     if state == "disabled-and-stopped" and kit.init == "systemd":
         off = kit.write(kit.main, opened) + f"systemctl disable --now {kit.unit} 2>/dev/null; sleep 1\n"
-        return "unset", "stopped", Case("state", state, state, off, kit.look_file(kit.main), f"! systemctl is-enabled --quiet {kit.unit} && ! pgrep -f '{kit.process}' >/dev/null", wants="open", truth="not_exposed")
+        return [("unset", "stopped", Case("state", state, state, off, kit.look_file(kit.main), f"! systemctl is-enabled --quiet {kit.unit} && ! pgrep -f '{kit.process}' >/dev/null", wants="open", truth="not_exposed"))]
+    if state == "disabled-and-stopped" and kit.init == "openrc":
+        off = kit.write(kit.main, opened) + f"rc-update del {kit.unit} default >/dev/null\n"
+        return [("unset", "stopped", Case("state", state, state, off, kit.look_file(kit.main), f"! rc-update show default | grep -qw {kit.unit} && ! pgrep -f '{kit.process}' >/dev/null", wants="open", truth="not_exposed"))]
     if state == "second-instance-safe" and kit.second:
         safe = kit.write(kit.open_file, kit.second + kit.safe_text("safe"))
-        start = f"{kit.binary} {kit.file_option} {kit.open_file} >/dev/null 2>&1; sleep 1\n"
-        return "unset", "stopped", Case("state", state, state, kit.write(kit.main, opened) + kit.go("running") + safe + start, kit.look_file(kit.main), place._runs(kit.open_file), wants="open")
-    return None
+        begin = f"{kit.binary} {kit.file_option} {kit.open_file} >/dev/null 2>&1; sleep 1\n"
+        return [("unset", "stopped", Case("state", state, state, kit.write(kit.main, opened) + kit.go("running") + safe + begin, kit.look_file(kit.main), place._runs(kit.open_file), wants="open"))]
+    return []
 
 
 def ways(kit: Kit, state: str, rows: list[dict[str, Any]], carriers: list[str]) -> list[tuple[Kit, str, Build]]:
     """Every way to build a state with this kit, the most real one first: (kit, what is not the real thing, build)."""
     if state in packages.STATES:
         return [(k, note, ("unset", "stopped", case)) for k, note, case in packages.machines(kit, state, rows, carriers)]
-    build = machine_for(kit, state)
-    return [(kit, "", build)] if build else []
+    return [(kit, "", build) for build in machine_for(kit, state)]
 
 
 def on_machines(lab: Lab, kits: list[Kit], table: dict[str, Any], results: list[dict[str, Any]], detection: Path, rows: list[dict[str, Any]] = [],  # noqa: B006 - only read
@@ -96,7 +141,13 @@ def on_machines(lab: Lab, kits: list[Kit], table: dict[str, Any], results: list[
         reasons: list[str] = []
         lab.wait()
         for kit in kits:
-            if entry["proven"] == "yes" or not lab.has(kit):
+            if entry["proven"] == "yes" or entry.get("cannot_exist"):
+                break
+            if not lab.has(kit):
+                reasons.append(f"no image {kit.image}")
+                continue
+            if state["id"] in kit.cannot:
+                entry |= {"cannot_exist": True, "why_not": kit.cannot[state["id"]][:300]}
                 break
             try:
                 options = ways(kit, state["id"], rows, carriers)
@@ -120,6 +171,10 @@ def on_machines(lab: Lab, kits: list[Kit], table: dict[str, Any], results: list[
                 entry["proof"] = result.proof[:8] or entry["proof"]
                 if not result.reached:
                     entry["proven"] = "no"
+                    if result.refused and state["id"] in TEXTS:
+                        entry["cannot_exist"] = True
+                        reasons = ["The program refuses this text, so it never runs with it."]
+                        break
                     reasons.append(f"{kit.name}: {result.why_not}")
                     continue
                 entry |= {"proven": "yes", "why_not": None, "fixture": (f"{kit.name} from {built.image}" + (f". {note}" if note else ""))[:200], "truth": result.truth}

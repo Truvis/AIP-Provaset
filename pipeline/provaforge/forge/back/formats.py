@@ -14,7 +14,7 @@ from .material import MaterialError
 Line = tuple[str, "str | None", "list[str] | None"]
 
 # program of the fact instances, or format of a file fact, to a writer
-STYLE = {"sshd": "space", "httpd": "space", "squid": "space", "redis-server": "space", "redis": "space", "space": "space",
+STYLE = {"sshd": "space", "ssh": "space", "cups-browsed": "space", "httpd": "space", "squid": "space", "redis-server": "space", "redis": "space", "space": "space",
          "postfix": "equals", "miniserv": "tight", "equals": "tight", "smbd": "ini", "nmbd": "ini", "winbindd": "ini", "samba": "ini",
          "grafana": "ini", "airflow": "ini", "nginx": "nginx", "mongod": "tree", "docker": "json"}
 
