@@ -251,7 +251,7 @@ func (s *Server) machineHead(r *Request, part string) (*machinePage, error) {
 	page.head(now)
 	page.CanLogin = page.Operator && m.Kind == core.AccessSSH && m.Enabled && len(running.Items) == 0 && m.HostKey == core.HostKeyApproved && m.CredentialID != ""
 	// Nothing is wrong with the way in: a scan is what comes next.
-	ready := page.Trouble == core.TroubleNone || page.Trouble == core.TroubleNeverScanned || page.Trouble == core.TroubleOutdated
+	ready := page.Trouble == core.TroubleNone || page.Trouble == core.TroubleNeverScanned || page.Trouble == core.TroubleOutdated || page.Trouble == core.TroubleRepaired
 	page.CanCheck = page.Operator && m.Enabled && len(running.Items) == 0 && ready
 	if issue, ok := issueOf(m); ok && page.Operator && !ready && len(running.Items) == 0 {
 		page.Next = Segment{Text: core.NextStepLabel(issue.Trouble), Href: nextStepHref(issue)}
@@ -306,7 +306,7 @@ func (p *machinePage) tabs(part string, q machineQuery) {
 	at := func(suffix string) string { return address(base+suffix, q.url) }
 	access := Tab{Text: "Access", Href: at("/access"), Current: part == partAccess}
 	switch {
-	case p.Trouble != core.TroubleNone:
+	case p.Trouble != core.TroubleNone && p.Trouble != core.TroubleRepaired:
 		access.Attend = "not read"
 	case len(p.Machine.Access.Lost) > 0:
 		access.Attend = "less than before"
@@ -637,7 +637,7 @@ func (s *Server) machineAccess(r *Request, page *machinePage) (*machineAccess, e
 		out.Cannot = points("close", "Files that only root may read. They are listed by name when a detection needs them", "Software inside containers that run on the machine",
 			"Libraries of programming languages, and programs that were built by hand outside the usual directories", "A server that was started with another settings file than the default one")
 	}
-	if page.Trouble != core.TroubleNone && page.Trouble != core.TroubleNeverScanned && page.Trouble != core.TroubleOutdated {
+	if page.Trouble != core.TroubleNone && page.Trouble != core.TroubleNeverScanned && page.Trouble != core.TroubleOutdated && page.Trouble != core.TroubleRepaired {
 		if out.Repair, err = s.repairOf(ctx, r, page); err != nil {
 			return nil, err
 		}

@@ -44,7 +44,7 @@ Then start the console:
 scripts/start-console.sh
 ```
 
-The script asks **which networks the console may scan** and suggests the one that the machine is in. The console never connects to an address outside of them. Name only networks that are yours. You can change the list later: `scripts/start-console.sh --networks "192.168.1.0/24 10.0.0.5"`.
+The script asks **which networks the console may scan** and suggests those that the machine is in. The console never connects to an address outside of them. Name only networks that are yours: when a suggested one is not, type the others and leave it out. You can change the list later: `scripts/start-console.sh --networks "192.168.1.0/24 10.0.0.5"`. Name all of them each time, because the new list takes the place of the old one.
 
 It then shows four things. Leave them on the screen.
 
@@ -55,15 +55,19 @@ It then shows four things. Leave them on the screen.
    ssh -L 8443:127.0.0.1:8443 YOUR-NAME@ADDRESS
    ```
 
-   Then open <https://localhost:8443>.
-3. **The fingerprint of the certificate.** The browser warns, because the console made its certificate itself. Open the details of the certificate in the browser and compare the SHA-256 fingerprint with the one on the screen. Only when both are the same, go on.
+   It asks for the password of your account on the machine. The address is the one that you used for SSH before. Then open <https://localhost:8443> in the browser of your own computer. The `s` in `https` is needed.
+3. **The fingerprint of the certificate.** The browser warns, because the console made its certificate itself. Open the certificate and compare its SHA-256 fingerprint with the one on the screen. Capital letters and colons make no difference.
+   - Chrome and Edge: click **Not secure** beside the address, then the line about the certificate. The fingerprint is at the bottom, in the line **Certificate** and not **Public key**.
+   - Firefox: **Advanced**, then **View Certificate**.
+
+   Only when both are the same, go on: **Advanced**, then **Proceed to localhost** (Chrome, Edge) or **Accept the Risk and Continue** (Firefox).
 4. **The setup token** for the first sign-in.
 
 After a restart of the machine the console starts by itself. `scripts/stop-console.sh` stops it, `scripts/start-console.sh` starts it again and shows how to open it.
 
 ## 2. The first sign-in
 
-The first page asks for the setup token. Type it and choose a user name and a password of at least 12 characters. You are now the first administrator. Reports call you "Administrator" until you change that under **Settings, Users**, your name, **Name in reports**. The token has no use any more.
+The first page asks for the setup token. Type it and choose a user name and a password of at least 12 characters. A sentence is easy to remember. Your name, the word Provaset and common passwords are refused. You are now the first administrator. Reports call you "Administrator" until you change that under **Settings, Users**, your name, **Name in reports**. The token has no use any more.
 
 When you closed the terminal too early, `scripts/start-console.sh` shows the token again, as long as there is no user.
 
@@ -79,13 +83,13 @@ One SSH key for all machines is enough to begin with. The console makes it with 
 
 **Machines, Add a machine.** Five steps, and you can stop after each one. The machine waits in the list.
 
-1. The address of the machine and a name.
+1. The address of the machine and a name. An address outside of the networks of section 1 is refused.
 2. The key.
-3. **Two commands to copy.** Type them on the machine that is to be scanned. They make the account `provaset`, which has no password and may not use sudo, and let the key in.
+3. **Two commands to copy.** Type them on the machine that is to be scanned, as a user who may use `sudo`. The third one is for Red Hat, Rocky and Alma only. They make the account `provaset`, which has no password and may not use sudo, and let the key in.
 4. **The host key.** The console shows the fingerprint that the machine answered with. Print it on the machine itself and compare: `for f in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -l -f "$f"; done`. This makes sure that nobody stands in between. The console does not log in before you have approved it.
 5. **Try it once.** The page says what could be read and what could not, and what that costs. Then start the first scan.
 
-**Nothing to try it on?** `scripts/start-test-targets.sh ssh-vuln` starts a small machine with an old SSH server, which only this machine reaches. Allow its network with `scripts/start-console.sh --networks "YOUR-NETWORK 172.30.77.0/24"`. Add a machine with the address `172.30.77.11`. In the place of step 3 copy the public key from Settings, SSH keys, and type here `scripts/start-test-targets.sh --console-key "ssh-ed25519 AAAA..."`. The script prints the fingerprints for step 4.
+**Nothing to try it on?** `scripts/start-test-targets.sh ssh-vuln` starts a small machine with an old SSH server, which only this machine reaches. Allow its network with `scripts/start-console.sh --networks "YOUR-NETWORK 172.30.77.0/24"`. Add a machine with the address `172.30.77.11`. In the place of step 3 open **Settings, SSH keys** in a second tab, click your key and copy the line of its public half. Then type on the machine with the console `scripts/start-test-targets.sh --console-key "restrict ssh-ed25519 AAAA..."`, with your line between the quotes. The script prints the fingerprints for step 4.
 
 ## 4a. The first days
 
@@ -124,9 +128,9 @@ It takes up to 10 seconds. The console then stays off, also after a restart of t
 | **Version unknown** | Nobody knows whether this version has the flaw. The page says why: no data for the system, a package that somebody else built or that is from another release, two sources that disagree, or an update that is installed while the old program still runs | Treat it as open. For an old program: restart it |
 | **Potential** | A web server says that it has an old version. That may be wrong | Look at the machine |
 
-Begin on the page **Fixes**: it lists updates, and one update often ends many findings. Findings that are known to be exploited come first. After you have updated a machine, press **Check again**.
+Begin on the page **Fixes**: it lists updates, and one update often ends many findings. Findings that are known to be exploited come first. After you have updated a machine, press **Check again** on its page. The scan takes some seconds. When a page still shows the state of before, load it again.
 
-A finding is closed only when a scan has seen that the flaw is gone. A machine that is off or refuses the login keeps its findings, and the page **Access** names it. When you live with a risk, use **Accept risk** and write down why. It comes back by itself when the time is over.
+A finding is closed only when a scan has seen that the flaw is gone. A machine that is off or refuses the login keeps its findings, and the page **Machines, Access** names it with the next step. Its page then has the button **Check access again**. When the login works again, **Check again** is back. When you live with a risk, use **Accept risk** and write down why. It comes back by itself when the time is over.
 
 **An update that waits for a restart.** The package has the fix as soon as it is installed. The program has it when it was started again. Where Provaset sees that something runs since before its update, the overview, the list of machines (`Update: Waits for a restart`), the machine and the reports say so. It looks at the programs that a detection is about and at the kernel, and not at every program.
 
@@ -162,7 +166,7 @@ scripts/get-version-data.sh
 
 ## 6. Many machines at once
 
-**Machines, Import a list** takes a CSV file with the columns `name,address,port,user,credential,tags,owner`. Only `address` is needed. You see every line and its problems before anything is stored. Every machine needs the account and the key, too: **Settings, SSH keys**, your key, **Show the commands that put it on a machine**. They are the same for all machines. The host keys then wait under **Access, Host keys**. Paste what your machines print, and the console finds the pairs.
+**Machines, Import a list** takes a CSV file with the columns `name,address,port,user,credential,tags,owner`. Only `address` is needed. You see every line and its problems before anything is stored. Every machine needs the account and the key, too: **Settings, SSH keys**, your key, **Show the commands that put it on a machine**. They are the same for all machines. The host keys then wait under **Machines, Access, Host keys**. Paste what your machines print, and the console finds the pairs.
 
 **Discovery** searches a network for machines. It is off until you name the networks: `scripts/start-console.sh --find-in "192.168.1.0/24"`. A search tries port 22 and the ports that you choose. Port 2222 belongs to many SSH servers and to machine controls as well: choose it only for networks without them.
 
@@ -170,7 +174,7 @@ Give machines **tags**, for example `web` or `berlin`. Schedules and reports use
 
 ## 7. Schedules, reports, mail
 
-**Scans, Schedules, Add.** Choose tags, days and time, and the latest time at which one more machine may be started. The page shows the next runs in your time. The machine whose last try is longest ago comes first, so a window that is too short leaves out others each time.
+**Scans, Schedules, New schedule.** Choose tags, days and time, and the latest time at which one more machine may be started. **Look at the field "Time zone":** it says `UTC` until you type a city, for example `Europe/Berlin`. Press **Work out the next runs again**, and the page shows the next runs in that zone. The machine whose last try is longest ago comes first, so a window that is too short leaves out others each time.
 
 **Reports, New report.** Nine types, from two pages for the management to a ZIP file with every list. A report keeps the numbers of the moment it was made. A report can be planned as well.
 
@@ -213,7 +217,12 @@ For the nights type `crontab -e` and add these two lines:
 20 2 * * * $HOME/provaset/scripts/backup-console.sh --keep 14 >/dev/null
 ```
 
-They need an account that may use Docker without typing a password. When `sudo` asks for one, start the scripts by hand.
+They need an account that may use Docker without typing a password, and on a fresh Ubuntu or Debian yours may not: `scripts/start-console.sh` then says `Docker needs administrator rights here`. You have two choices:
+
+- Start the two scripts by hand, the first one every 14 days at the latest.
+- Type `sudo usermod -aG docker $USER`, log out, and log in again. From then on whoever gets into your account is an administrator of this machine without a password. On a machine that only runs Provaset many people accept that.
+
+Look the next morning whether it worked: **Settings, Detection content** says when the content was made, and `ls -l ~/provaset-data/backups` shows the backup.
 
 ## 10. Backup and restore
 
@@ -242,14 +251,24 @@ What is there before the restore is moved to `~/provaset-data/before-restore-...
 
 ## 11. Update
 
-Get the new version, then:
+When you use git:
 
 ```sh
 git pull
 scripts/update-console.sh
 ```
 
-Without git, unpack the new file over the project directory. The script builds the new program, makes a backup, starts it and waits until it works. When it does not, the old program comes back with the data of before, and the script says why. The console is away for less than a minute.
+Without git, copy the new file to the machine as you did the first time, for example with `scp`. Put it in the place of the old project directory and not over it, because files that the new version does not have any more would stay:
+
+```sh
+cd ~ && rm -rf provaset-old && mv provaset provaset-old
+unzip -q FILE.zip && mv REPO-main provaset && cd provaset
+scripts/update-console.sh
+```
+
+Nothing of yours is in the project directory. Your data is in `~/provaset-data`. When the new version works, delete `provaset-old`.
+
+The script builds the new program, makes a backup, starts it and waits until it works. When it does not, the old program comes back with the data of before, and the script says why. The console is away for less than a minute.
 
 ## 12. When you are locked out
 
@@ -358,7 +377,7 @@ The script checks the file first. When something is wrong it names the line, and
 | No finding at all | Look at the machine: was it scanned, and does the console have data for its system? Without version data it knows a few flaws only |
 | `Everything is stopped since ...` at the top of every page | A person has stopped everything (section 4a), and nothing is scanned. Ask who it was. An operator presses **Go on** there |
 | `It could not be stored: a restart would lift it` | The stop holds, but the database could not be written. Look at the disk, then press **Try again to store it** on the page **Stop**. Do not restart the console before |
-| Content is old | `scripts/update-content.sh`, then **Settings, Content, Get new content now** |
+| Content is old | `scripts/update-content.sh`, then **Settings, Detection content, Get new content now** |
 
 More: `sudo docker logs --tail 50 provaset-console`. For the developers, `scripts/collect-results.sh --note "what happened"` packs reports and messages into one file, without keys.
 

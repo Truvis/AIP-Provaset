@@ -279,6 +279,8 @@ func TroubleLabel(t Trouble) string {
 		return "Never scanned"
 	case TroubleOutdated:
 		return "Not scanned lately"
+	case TroubleRepaired:
+		return "Works again"
 	case TroubleLogin:
 		return "Login failed"
 	case TroubleNoAnswer, TroubleRefused:
@@ -305,7 +307,7 @@ func NextStepLabel(t Trouble) string {
 		return "Finish adding it"
 	case TroubleNeverScanned:
 		return "Scan it"
-	case TroubleOutdated:
+	case TroubleOutdated, TroubleRepaired:
 		return "Scan it again"
 	case TroubleLogin:
 		return "Install the key again"

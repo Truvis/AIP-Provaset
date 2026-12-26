@@ -3,8 +3,9 @@
 #
 #   scripts/update-console.sh
 #
-# First get the new version: "git pull" in the project directory, or unpack the
-# new file over it. Then this script
+# First get the new version: "git pull" in the project directory, or put the new
+# file in its place. docs/CONSOLE_GUIDE.md section 11 has the commands. Then this
+# script
 #
 #   1. builds the new program and lets it check your configuration,
 #   2. makes a backup and keeps a copy of the data,
@@ -47,7 +48,7 @@ new_scanner=$(with_tag "$SCANNER_IMAGE" update)
 new_tools=$(with_tag "$TOOLS_IMAGE" update)
 old_scanner=$(with_tag "$SCANNER_IMAGE" last-console)
 old_tools=$(with_tag "$TOOLS_IMAGE" last-console)
-version_of() { dk image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}, {{printf "%.12s" (index .Config.Labels "org.opencontainers.image.revision")}}' "$1"; }
+version_of() { dk image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}, {{printf "%.12s" (index .Config.Labels "org.opencontainers.image.revision")}}, built {{printf "%.16s" .Created}} UTC' "$1" | sed 's/, unknown,/,/; s/T\([0-9:]*\) UTC$/ \1 UTC/'; }
 
 drop_new() { dk image rm "$new_scanner" "$new_tools" >/dev/null 2>&1 || true; }
 trap 'code=$?; trap - EXIT; drop_new; remove_temp "$code"' EXIT

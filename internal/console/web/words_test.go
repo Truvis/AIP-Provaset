@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"provaset/internal/console/core"
 	"provaset/internal/console/demo"
@@ -47,6 +48,26 @@ func TestOneMessageForOneScan(t *testing.T) {
 	a := v.post("/machines/"+machineOf("web-03")+"/check", nil).has(t, 200, "This machine is being checked now.")
 	if n := strings.Count(a.Body, "Open the scan"); n != 1 {
 		t.Errorf("%d buttons lead to the scan", n)
+	}
+}
+
+// TestButtonsFollowTheCheck: a page that waits for a check asks for its buttons
+// too. Else "Check again" is missing until somebody loads the page again.
+func TestButtonsFollowTheCheck(t *testing.T) {
+	const asks, button = `id="acts" data-poll>`, "Check again</button>"
+	for _, page := range []string{"/machines/" + machineOf("web-03"), "/findings/" + findingID("CVE-2024-6387", "web-03")} {
+		v := visit(t, demo.Options{Pace: 1 << 40}, "j.hale")
+		v.get(page).has(t, 200)
+		v.post(page+"/check", nil)
+		if a := v.get(page); !strings.Contains(a.Body, asks) || strings.Contains(a.Body, button) {
+			t.Errorf("%s: the buttons do not wait for the check", page)
+		}
+		v = visit(t, demo.Options{Pace: time.Millisecond}, "j.hale")
+		v.post(page+"/check", nil)
+		time.Sleep(20 * time.Millisecond)
+		if a := v.send("GET", page, nil, map[string]string{"Provaset-Live": "1"}); !strings.Contains(a.Body, `id="acts">`) || !strings.Contains(a.Body, button) {
+			t.Errorf("%s: no button after the check", page)
+		}
 	}
 }
 

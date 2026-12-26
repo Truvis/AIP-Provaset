@@ -91,7 +91,8 @@ say "This takes 5 to 30 minutes, most of it for Red Hat and Ubuntu. For Debian a
 # Somebody who watches should see that it goes on.
 ticker=
 if [ -t 1 ]; then
-    (minutes=0; while sleep 60; do minutes=$((minutes + 1)); say "  at work for $minutes min"; done) &
+    # sudo can hold the terminal in a mode where a new line does not begin at the left.
+    (minutes=0; while sleep 60; do minutes=$((minutes + 1)); printf '\r  at work for %s min\r\n' "$minutes"; done) &
     ticker=$!
 fi
 code=0

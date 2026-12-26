@@ -298,6 +298,7 @@ const troubleOf = `CASE
 	WHEN m.last_good_scan_at = 0 AND m.access_checked_at = 0 AND m.last_error = '' AND m.access_level != 'none' THEN 'not_set_up'
 	WHEN m.last_good_scan_at = 0 AND m.access_level != 'none' AND (m.last_error = '' OR m.access_level != '') THEN 'never_scanned'
 	WHEN m.last_error = '' AND m.access_level != 'none' THEN CASE WHEN m.last_good_scan_at < $fresh THEN 'outdated' ELSE '' END
+	WHEN m.error_kind = '' AND m.access_level IN ('full', 'reduced') THEN 'repaired'
 	WHEN m.error_kind = 'host_key' THEN 'host_key_waits'
 	WHEN m.error_kind = 'unreachable' THEN CASE WHEN instr(m.last_error, 'refused') > 0 THEN 'refused' ELSE 'no_answer' END
 	WHEN m.error_kind IN ('login', 'timeout', 'platform', 'no_facts') THEN m.error_kind
