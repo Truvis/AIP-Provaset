@@ -164,7 +164,7 @@ The 7 samples, the 12 of batch 1 and the 48 of batch 2, from `known_flaws.yaml`.
 
 One counterexample of CVE-2025-10230 (W8) is several in one and counts three times. The largest class is `start-options-elsewhere` with 17, then `build-of-another-release` with 8 in eight checks.
 
-**What answers them today:** 21 classes are covered by the engine, 11 partly, one is open (`saved-and-live-differ`, no fact reads the files of `sysctl.d`). For 17 classes the scanner gave the wanted answer on written facts. **None has been shown in a lab with the present engine.** The field `measured` in `attacks.yaml` says which is which. The back half has to raise it, class by class.
+**What answers them today:** 21 classes are covered by the engine, 11 partly, one is open (`saved-and-live-differ`, no fact reads the files of `sysctl.d`). **11 classes were shown in a lab with the present engine, on one program and one release each, 11 on facts or versions that code wrote, and 11 not at all.** The field `measured` in `attacks.yaml` says which is which.
 
 A class says who knows the truth. It is always the program's own test command, the vendor's version list or the process list, never the scanner.
 

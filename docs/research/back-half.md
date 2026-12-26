@@ -76,3 +76,25 @@ Each check here was written by code from the known form of its flaw. Then every 
 
 The states of the two forms of `file-setting` were built too, for the OpenSSH client and for cups-browsed. One gives a wrong alarm: `ssh` takes the first of two values, and the shape looks at all of them. Without an unsafe value the scanner always says "unknown" there, as the shape wants.
 
+## 4. The benchmark
+
+`bench run` takes the 19 flaws of the known set and the 6 of the held-back part from their form to a score, plants 13 errors, and writes one file. The first one is `pipeline/provaforge/forge/bench/scores/2026-12-26-without-a-lab.json`.
+
+| | Without a lab |
+| --- | --- |
+| Wrong safe answers | 0 |
+| Wrong alarms | 27, all of one kind: a build with the fix of an older branch, installed on a release whose row knows one branch only (PHP-FPM 6, systemd 21) |
+| "Unknown" on machines whose truth is known | 335 |
+| Planted errors caught | 10 of 11 |
+| Accepted for review | the 6 version-only checks of the open set, as T2 |
+| Conditions accepted | none, because without a lab nothing about a condition was proven |
+
+- The two planted errors that need a lab were tried on their own: a setting that the program does not have, and a wrong default that both readers believe. The program itself catches both. So 12 of 13.
+- **Nobody catches the thirteenth:** a row that ends right below the real fix, while no page names the right version and no day speaks against it. The check would call the last affected build clean. Only a second feed could show it.
+- The held-back part was drawn by chance from the version-only flaws of batch 2. Its file lies outside of the repository (sha256 `965aa9eaed9ffcb4111bec69e060cae79cffe42c9b2bbd516a36c0fc8b578978`), and no result, log or commit names a flaw of it. It holds no flaw with a condition: that needs a form from a person.
+- **The run with a lab was not done.** The load of the machine was between 20 and 75 for hours, and the agreed limit is 12. `bench run --lab --keep DIR` waits by itself and goes on where it was interrupted.
+
+## 5. The released checks
+
+`attack` ran the library against all 19 released checks without a lab: 31,964 cases, 0 wrong safe answers, 29 wrong alarms, and 4 of 431 mutations without a test that notices. The four are in CVE-2024-47176: three in a mitigation that changes no verdict, one in a second name of the setting. The machines were not tried against the released checks. They were tried against the checks that code wrote from the same forms.
+

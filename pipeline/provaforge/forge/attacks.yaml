@@ -25,7 +25,8 @@
 # limit_when   cases in which no check can pass today because of the engine. A wrong safe answer in one of them is a
 #              "known_limit" that a person accepts by name, and the result says which one it is. Only the contract adds one
 # engine       what answers it today: covered, partly, open. "by" names the rule. measured says how that is known:
-#                lab     a lab run of the present engine showed it. At the time of writing no class has that
+#                lab     a lab run of the present engine showed it: on 2026-12-26 with the check for Squid, one program on one
+#                        release. bench/scores and docs/research/back-half.md say more
 #                facts   the scanner of 2026-12-25 gave the wanted answer on a facts document written by code. It shows
 #                        the rule and the expression, and nothing about what a collector really returns
 #                no      taken from the documents
@@ -227,7 +228,7 @@ classes:
     needs: [instances]
     shapes: with_setting
     must_never: [affected_not_exposed]
-    engine: {state: covered, by: the fact instances, measured: facts}
+    engine: {state: covered, by: the fact instances, measured: lab}
 
   - id: other-process-name
     group: place
@@ -259,7 +260,7 @@ classes:
     needs: [instances, listeners]
     shapes: [service-used, listening-service, server-setting, setting-combination, fix-by-setting, rule-text, related-directives]
     must_never: [affected_not_exposed]
-    engine: {state: partly, by: "the fact instances knows sockets, inetd and xinetd. A listener of another kind is a limit", measured: facts}
+    engine: {state: partly, by: "the fact instances knows sockets, inetd and xinetd. A listener of another kind is a limit", measured: lab}
 
   - id: started-by-hand
     group: place
@@ -275,7 +276,7 @@ classes:
     needs: [instances]
     shapes: [service-used, listening-service, server-setting, setting-combination, fix-by-setting, server-role]
     must_never: [affected_not_exposed]
-    engine: {state: covered, by: the fact instances (in use means runs or starts on its own), measured: facts}
+    engine: {state: covered, by: the fact instances (in use means runs or starts on its own), measured: lab}
 
   - id: start-options-elsewhere
     group: place
@@ -291,7 +292,7 @@ classes:
     needs: [instances]
     shapes: with_setting
     must_never: [affected_not_exposed]
-    engine: {state: covered, by: the fact instances. For a file fact without instances it is open, measured: "no"}
+    engine: {state: covered, by: the fact instances. For a file fact without instances it is open, measured: lab}
 
   # ---- file ----------------------------------------------------------------------------------------------------------
   - id: file-of-the-process-not-read
@@ -324,7 +325,7 @@ classes:
     needs: [the file fact of the form]
     shapes: with_setting
     must_never: [affected_not_exposed]
-    engine: {state: covered, by: a main file that does not exist makes the fact unknown. daemon.json is the exception, measured: "no"}
+    engine: {state: covered, by: a main file that does not exist makes the fact unknown. daemon.json is the exception, measured: lab}
 
   # ---- text ----------------------------------------------------------------------------------------------------------
   - id: invisible-characters
@@ -341,7 +342,7 @@ classes:
     needs: [the file fact of the form]
     shapes: with_setting
     must_never: [affected_not_exposed]
-    engine: {state: covered, by: the reader of each format is compared with its program, measured: "no"}
+    engine: {state: covered, by: the reader of each format is compared with its program, measured: lab}
 
   - id: joined-lines
     group: text
@@ -389,7 +390,7 @@ classes:
     needs: [the file fact of the form]
     shapes: with_setting
     must_never: [affected_not_exposed]
-    engine: {state: partly, by: the reader of each format is compared with its program, measured: "no"}
+    engine: {state: partly, by: the reader of each format is compared with its program, measured: lab}
 
   - id: word-boundary
     group: text
@@ -490,7 +491,7 @@ classes:
       - The account has no root and cannot see which program file a process uses.
       - The program is not on the list of the fact instances, or the check does not ask for it.
       - The old code is a library or a Java archive and not the program itself.
-    engine: {state: partly, by: "internal/eval/running.go answers version_unknown when the check asks for the program", measured: facts}
+    engine: {state: partly, by: "internal/eval/running.go answers version_unknown when the check asks for the program", measured: lab}
 
   - id: text-changed-after-start
     group: time
@@ -506,7 +507,7 @@ classes:
     needs: [instances]
     shapes: with_setting
     must_never: [affected_not_exposed]
-    engine: {state: covered, by: instances makes the settings of such an instance unknown, measured: facts}
+    engine: {state: covered, by: instances makes the settings of such an instance unknown, measured: lab}
 
   - id: saved-and-live-differ
     group: time
@@ -539,7 +540,7 @@ classes:
     needs: [every fact of the form]
     shapes: all
     must_never: [affected_not_exposed, not_affected]
-    engine: {state: covered, by: what cannot be read is unknown, measured: facts}
+    engine: {state: covered, by: what cannot be read is unknown, measured: lab}
 
   # ---- wrong alarms ----------------------------------------------------------------------------------------------------
   - id: safe-by-another-way
@@ -589,4 +590,4 @@ classes:
     needs: [fields with secrets per program]
     shapes: all
     must_never: []
-    engine: {state: covered, by: facts return named settings and hide secrets, measured: "no"}
+    engine: {state: covered, by: facts return named settings and hide secrets, measured: lab}
