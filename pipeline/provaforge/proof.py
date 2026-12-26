@@ -1,0 +1,225 @@
+"""--prove of provaforge.attacked: the real scanner says whether it reports a flaw (docs/ATTACKED_FIRST.md 6).
+
+The count reads files. This asks the program: for each flaw it builds a machine that
+has the package in the version just below the repaired one, as a directory with the
+package list of the distribution, and the scanner judges it. A flaw is proven when the
+report of the machine has a line that names it and calls it affected. "Nobody can tell"
+is no such line.
+
+The machines are written in the formats of dpkg, apk and rpm by this file, in a
+directory that is removed at the end. Nothing is installed, and nothing leaves the computer.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import sqlite3
+import struct
+import subprocess
+import tempfile
+from collections import defaultdict
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Iterable, Iterator
+
+from . import versions
+from .bundles import files
+from .util import PipelineError, parse_json, read_json
+
+if TYPE_CHECKING:
+    from .attacked import Statement
+
+# Names of a release that the rows shorten, as /etc/os-release writes them.
+_VERSION_ID = {"rhel": "{}.10", "almalinux": "{}.10", "rocky": "{}.10", "alpine": "{}.1", "azurelinux": "{}.0", "mariner": "{}.0"}
+_VENDOR = {
+    "rhel": "Red Hat, Inc.", "almalinux": "AlmaLinux", "rocky": "Rocky Enterprise Software Foundation", "amzn": "Amazon Linux",
+    "azurelinux": "Microsoft Corporation", "mariner": "Microsoft Corporation", "opensuse-tumbleweed": "openSUSE",
+}  # fmt: skip
+_SUSE = "SUSE LLC <https://www.suse.com/>"
+REPORTED = {"exposed", "potential", "affected_exposure_unknown", "affected_not_exposed"}
+ROUNDS = 6
+MACHINES = 20  # for one call of the scanner, which keeps the report of all of them in memory
+SECONDS = 1200
+
+
+@dataclass
+class Package:
+    name: str
+    source: str
+    version: str
+    module: str = ""
+
+
+@dataclass
+class Machine:
+    distro: str
+    release: str
+    ecosystem: str
+    packages: dict[str, Package] = field(default_factory=dict)
+    flaws: set[str] = field(default_factory=set)
+
+    def takes(self, package: Package) -> bool:
+        """Whether the package fits: nothing else of this name or of this source is there."""
+        have = self.packages.get(package.name)
+        return have == package or (have is None and all(p.source != package.source for p in self.packages.values()))
+
+
+# --- versions ----------------------------------------------------------------------------------
+
+
+def _bounds(raw: bytes) -> dict[tuple[str, str], set[str]]:
+    """(package, module) -> every version that a rows file names for it. Somebody has seen each of them."""
+    out: dict[tuple[str, str], set[str]] = defaultdict(set)
+    for text in raw.splitlines()[1:]:
+        line = parse_json(text)
+        key = ("binary:" if line.get("package_kind") == "binary" else "") + str(line["package"]), str(line.get("module") or "")
+        out[key].update(line.get("fixed") or {}, line.get("fixed_subscription") or {}, line.get("published") or [])
+        out[key].update(str(item["fixed"]) for item in line.get("ranges") or [] if item.get("fixed"))
+    return out
+
+
+def just_below(ecosystem: str, version: str, known: Iterable[str]) -> list[str]:
+    """Versions that do not have the repair: the last one that somebody has seen, and one that is made up."""
+    lower = [v for v in known if versions.usable(ecosystem, v) and versions.compare(ecosystem, v, version) < 0]
+    return [*([versions.highest(ecosystem, lower)] if lower else []), versions.below(ecosystem, version)]
+
+
+def _any_version(ecosystem: str, distro: str, release: str, known: Iterable[str]) -> list[str]:
+    """For a package without a repair every version has the flaw."""
+    usable = [v for v in known if versions.usable(ecosystem, v)]
+    made = {"deb": "1.0-1", "apk": "1.0-r0"}.get(ecosystem, "1.0-1" + _mark(distro, release))
+    return [*([versions.highest(ecosystem, usable)] if usable else []), made]
+
+
+def _mark(distro: str, release: str) -> str:
+    """What the packages of a distribution have at the end of their release."""
+    major = release.partition(".")[0]
+    if distro in ("rhel", "almalinux", "rocky"):
+        return f".el{major}"
+    return {"amzn": f".amzn{major}", "azurelinux": f".azl{major}", "mariner": f".cm{major}"}.get(distro, "")
+
+
+# --- machines ----------------------------------------------------------------------------------
+
+
+def _candidates(statements: list[Statement], bounds: dict[str, dict[tuple[str, str], set[str]]]) -> Iterator[tuple[str, str, str, Package]]:
+    """(distribution, release, ecosystem, package) of machines that have a flaw, one machine for each release first."""
+    later: list[tuple[str, str, str, Package]] = []
+    seen = set()
+    for one in statements:
+        distro, _, release = one.where.partition(" ")
+        ecosystem = one.ecosystem
+        if ecosystem not in ("deb", "rpm", "apk") or one.where in seen:
+            continue
+        seen.add(one.where)
+        name = one.package.removeprefix("binary:")
+        known = bounds.get(one.file, {}).get((one.package, one.module), set())
+        found = just_below(ecosystem, one.version, known) if one.version else _any_version(ecosystem, distro, release, known)
+        kernel = ecosystem == "deb" and name in ("linux", "linux-meta")
+        packages = [Package(f"linux-image-{re.split(r'[-+~]', v)[0]}-1-amd64" if kernel else name, name, v, one.module) for v in found]
+        yield distro, release, ecosystem, packages[0]
+        later += [(distro, release, ecosystem, package) for package in packages[1:]]
+    yield from later
+
+
+def _rpm_header(package: Package, distro: str) -> bytes:
+    """One entry of an rpm database: the index of tags, and behind it their values."""
+    epoch, colon, rest = package.version.rpartition(":")
+    version, _, release = rest.rpartition("-")
+    source = f"{package.source}-{version}-{release}.src.rpm"
+    texts = {1000: package.name, 1001: version, 1002: release, 1011: _VENDOR.get(distro, _SUSE), 1022: "x86_64", 1044: source}
+    if package.module:
+        texts[5096] = f"{package.module}:8000020200101000000:00000000"
+    index, store = b"", b""
+    if colon:
+        index += struct.pack(">4I", 1003, 4, 0, 1)
+        store += struct.pack(">I", int(epoch))
+    for tag, text in texts.items():
+        index += struct.pack(">4I", tag, 6, len(store), 1)
+        store += text.encode() + b"\0"
+    return struct.pack(">2I", len(index) // 16, len(store)) + index + store
+
+
+def write(machine: Machine, root: Path) -> None:
+    """The files of a machine that the scanner reads: the release and the package list."""
+    identity = machine.distro
+    release = "20261224" if machine.release == "all" else machine.release
+    if "." not in release or machine.distro == "alpine":
+        release = _VERSION_ID.get(machine.distro, "{}").format(release)
+    (root / "etc").mkdir(parents=True)
+    (root / "etc" / "os-release").write_text(f'NAME="{identity}"\nID="{identity}"\nVERSION_ID="{release}"\nPRETTY_NAME="{identity} {release}"\n')
+    packages = sorted(machine.packages.values(), key=lambda p: p.name)
+    if machine.ecosystem == "deb":
+        (root / "var/lib/dpkg").mkdir(parents=True)
+        mail = f"packages@lists.{machine.distro}.org" if machine.distro == "debian" else "ubuntu-devel-discuss@lists.ubuntu.com"
+        (root / "var/lib/dpkg/status").write_text("\n".join(
+            f"Package: {p.name}\nStatus: install ok installed\nMaintainer: Developers <{mail}>\nArchitecture: amd64\nSource: {p.source}\nVersion: {p.version}\nDescription: made for a test\n" for p in packages
+        ))  # fmt: skip
+    elif machine.ecosystem == "apk":
+        (root / "lib/apk/db").mkdir(parents=True)
+        (root / "lib/apk/db/installed").write_text("\n".join(f"P:{p.name}\nV:{p.version}\nA:x86_64\no:{p.source}\nc:{'0' * 40}\n" for p in packages) + "\n")
+    else:
+        (root / "var/lib/rpm").mkdir(parents=True)
+        database = sqlite3.connect(root / "var/lib/rpm/rpmdb.sqlite")
+        with database:
+            database.execute("CREATE TABLE Packages (hnum INTEGER PRIMARY KEY AUTOINCREMENT, blob BLOB NOT NULL)")
+            database.executemany("INSERT INTO Packages (blob) VALUES (?)", [(_rpm_header(p, machine.distro),) for p in packages])
+        database.close()
+
+
+def _scan(scanner: Path, content: Path, roots: list[Path], report: Path) -> list[set[str]]:
+    """For each machine the CVEs that the scanner calls affected."""
+    command = [str(Path(scanner).resolve()), "scan", "--content", str(content), "--format", "json", "--output", str(report)]
+    for root in roots:
+        command += ["--target", f"rootfs:{root}"]
+    try:
+        done = subprocess.run(command, capture_output=True, text=True, timeout=SECONDS, check=False)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise PipelineError(f"{scanner} did not run: {exc}") from None
+    if done.returncode not in (0, 1) or not report.is_file():
+        raise PipelineError(f"{scanner} ended with {done.returncode}: {done.stderr.strip()[-500:]}")
+    targets = {t["target"]: t for t in json.loads(report.read_text(encoding="utf-8"))["targets"]}
+    out = []
+    for root in roots:
+        target = targets.get(f"rootfs:{root}")
+        if target is None or target.get("error"):
+            raise PipelineError(f"{scanner} could not read a machine that was made for it: {target and target['error']}")
+        out.append({name for f in target["findings"] if f["verdict"] in REPORTED for name in (f["id"], *(f.get("aliases") or []))})
+    return out
+
+
+def prove(scanner: Path, content: Path, found: dict[str, list[Statement]]) -> dict[str, bool]:
+    """Flaw -> whether the scanner reports it on a machine that has it. Ids without "CVE-"."""
+    index: dict[str, Any] = read_json(Path(content) / "index.json")
+    if not (Path(content) / "index.json.sig").is_file():
+        raise PipelineError(f"{content} is not signed, and a scanner loads no rows from it. --prove needs a signed index, a development key is enough")
+    wanted = {one.file for statements in found.values() for one in statements}
+    bounds: dict[str, dict[tuple[str, str], set[str]]] = {}
+    for entry in index.get("bundles") or []:
+        if entry["path"] in wanted:
+            bounds[entry["path"]] = _bounds(files._raw_of(Path(content), entry))
+    queues = {cve: _candidates(statements, bounds) for cve, statements in found.items()}
+    proven = dict.fromkeys(found, False)
+    for _ in range(ROUNDS):
+        machines: list[Machine] = []
+        for cve, queue in queues.items():
+            if proven[cve] or (candidate := next(queue, None)) is None:
+                continue
+            distro, release, ecosystem, package = candidate
+            machine = next((m for m in machines if (m.distro, m.release, m.ecosystem) == (distro, release, ecosystem) and m.takes(package)), None)
+            if machine is None:
+                machines.append(machine := Machine(distro, release, ecosystem))
+            machine.packages[package.name] = package
+            machine.flaws.add(cve)
+        if not machines:
+            break
+        for start in range(0, len(machines), MACHINES):
+            some = machines[start : start + MACHINES]
+            with tempfile.TemporaryDirectory(prefix="provaforge-proof-") as directory:
+                roots = [Path(directory) / f"m{n}" for n in range(len(some))]
+                for machine, root in zip(some, roots):
+                    write(machine, root)
+                for machine, names in zip(some, _scan(scanner, content, roots, Path(directory) / "report.json")):
+                    proven.update((cve, True) for cve in machine.flaws if f"CVE-{cve}" in names)
+    return proven

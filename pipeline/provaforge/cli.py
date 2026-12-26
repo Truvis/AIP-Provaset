@@ -167,6 +167,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--drop-bundle", action="append", default=[], metavar="PATH", help="take a bundle out of the index in use, for example rows/debian-12.jsonl.gz, repeatable")
     p.add_argument("--revoke-row", action="append", default=[], metavar="ROW", help="take one row of a bundle back: CVE/distro/release/package, and /module:stream for a module, repeatable")
     p.add_argument("--unrevoke-row", action="append", default=[], metavar="ROW", help="take a row off the list of revoked rows, repeatable")
+    p.add_argument("--kev", type=Path, default=None, metavar="FILE", help="CISA's known_exploited_vulnerabilities.json: count the attacked flaws that the content finds, before and after, and put the numbers into the result (python -m provaforge.attacked)")
     p.add_argument("--allow-unreviewed", action="store_true", help="development only: release detections that no person has reviewed; needs a key whose id starts with dev-")
     _add_provaset(p)
 
@@ -390,29 +391,36 @@ def _dispatch(args: argparse.Namespace) -> int:
     if args.command == "release":
         from .release import load_signing_key, release
 
+        if args.kev and args.index_out:
+            raise PipelineError("--kev counts what is in the content directory, and --index-out leaves that as it is. Run python -m provaforge.attacked after the signing")
         key = None if args.index_out else load_signing_key(args.key_file)
-        _print(
-            release(
-                args.content,
-                key=key,
-                expires_days=args.expires_days,
-                min_engine=args.min_engine,
-                revoke=args.revoke,
-                unrevoke=args.unrevoke,
-                allow_unreviewed=args.allow_unreviewed,
-                provaset_bin=args.provaset_bin,
-                require_provaset=args.require_provaset,
-                accept_unverified_previous=args.accept_unverified_previous,
-                pending=args.pending,
-                index_out=args.index_out,
-                bundles=args.bundles,
-                batch_approved_by=args.batch_approved_by,
-                batch_report=args.batch_report,
-                drop_bundles=args.drop_bundle,
-                revoke_rows=args.revoke_row,
-                unrevoke_rows=args.unrevoke_row,
-            )
+        if args.kev:
+            from . import attacked
+
+            before = attacked.count(args.kev, args.content) if (args.content / "index.json").is_file() else None
+        done = release(
+            args.content,
+            key=key,
+            expires_days=args.expires_days,
+            min_engine=args.min_engine,
+            revoke=args.revoke,
+            unrevoke=args.unrevoke,
+            allow_unreviewed=args.allow_unreviewed,
+            provaset_bin=args.provaset_bin,
+            require_provaset=args.require_provaset,
+            accept_unverified_previous=args.accept_unverified_previous,
+            pending=args.pending,
+            index_out=args.index_out,
+            bundles=args.bundles,
+            batch_approved_by=args.batch_approved_by,
+            batch_report=args.batch_report,
+            drop_bundles=args.drop_bundle,
+            revoke_rows=args.revoke_row,
+            unrevoke_rows=args.unrevoke_row,
         )
+        if args.kev:
+            done["attacked"] = attacked.change(before, attacked.count(args.kev, args.content))
+        _print(done)
         return 0
 
     if args.command == "catalogue":
