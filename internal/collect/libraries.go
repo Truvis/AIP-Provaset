@@ -413,15 +413,28 @@ func (c *collector) namesBelow(ctx context.Context, roots []string, depth int, p
 		}
 	}
 	// find goes on when it may not enter a directory, and says so at the end.
-	if m := findDeniedRE.FindStringSubmatch(string(res.Stderr)); m != nil {
-		err = &os.PathError{Op: "find", Path: m[1], Err: os.ErrPermission}
-	}
-	return out, err
+	return out, findError(string(res.Stderr))
 }
 
-// findDeniedRE matches what find of findutils and of BusyBox say about a directory that this
-// account may not enter.
-var findDeniedRE = regexp.MustCompile(`(?m)^find: ['‘]?(/[^'’\n]*)['’]?: Permission denied$`)
+// findErrorRE matches what find of findutils and of BusyBox say about a path. On the
+// machine of the scanner itself the program names itself with its directory.
+var findErrorRE = regexp.MustCompile(`^(?:/\S*/)?find: ['‘]?(/[^'’\n]*?)['’]?: (.+)$`)
+
+// findError says what find could not look into, nil when that is nothing. A directory that
+// is not there, as a command line can name one, holds no library.
+func findError(text string) error {
+	for _, line := range strings.Split(text, "\n") {
+		m := findErrorRE.FindStringSubmatch(strings.TrimSpace(line))
+		switch {
+		case strings.TrimSpace(line) == "" || m != nil && m[2] == "No such file or directory":
+		case m != nil && m[2] == "Permission denied":
+			return &os.PathError{Op: "find", Path: m[1], Err: os.ErrPermission}
+		default:
+			return errors.New(firstLine([]byte(line)))
+		}
+	}
+	return nil
+}
 
 // walkNames is namesBelow for a file system without commands.
 func (c *collector) walkNames(ctx context.Context, roots []string, depth int, patterns []string) ([]string, error) {

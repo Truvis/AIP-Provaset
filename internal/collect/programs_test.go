@@ -234,8 +234,8 @@ func TestProgramsThatCannotBeSeen(t *testing.T) {
 			t.Skip("the owner of a directory can always enter it here")
 		}
 		sameLines(t, "parts", parts)
-		sameLines(t, "unknown", unknown, "parts.program.confluence-data-center: Atlassian Confluence can be in /opt/atlassian/confluence, and nobody could look: permission denied",
-			"parts.program.manageengine-servicedesk-plus: ManageEngine ServiceDesk Plus can be in /opt/ManageEngine/ServiceDesk, and nobody could look: permission denied; ManageEngine ServiceDesk Plus can be in /opt/ManageEngine/ServiceDeskPlus, and nobody could look: permission denied")
+		sameLines(t, "unknown", unknown, "parts.program.confluence-data-center: /opt/atlassian/confluence: permission denied",
+			"parts.program.manageengine-servicedesk-plus: /opt/ManageEngine/ServiceDesk: permission denied; /opt/ManageEngine/ServiceDeskPlus: permission denied")
 	})
 	t.Run("container", func(t *testing.T) {
 		id := strings.Repeat("ab12", 16)

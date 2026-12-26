@@ -86,7 +86,7 @@ func TestTheTrapsOfProgramsOnWindows(t *testing.T) {
 		"sharepoint-2019 in SharePoint", "has not run since the last update", // its file is new
 		"office-2016-word, veeam-backup-replication", "nobody has tried on a real machine yet", // held back
 		"the version of kaseya-vsa in the list of installed programs, 32 bit is not known: the list of installed programs shows a wrong version",
-		"nobody could look for the kind windows-program: 1 entries of the list of installed programs, 64 bit could not be read",
+		"nobody could look for programs on Windows: 1 entries of the list of installed programs, 64 bit could not be read",
 	} {
 		if !strings.Contains(said, words) {
 			t.Errorf("the report does not say %q:\n%s", words, said)

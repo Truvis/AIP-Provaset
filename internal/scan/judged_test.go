@@ -527,3 +527,11 @@ func TestWhatBecameOfTheEndOfSupport(t *testing.T) {
 		}
 	}
 }
+
+func TestEveryKindHasWords(t *testing.T) {
+	for _, kind := range model.PartKinds() {
+		if kindWords[kind] == "" {
+			t.Errorf("%s has no words for a report", kind)
+		}
+	}
+}

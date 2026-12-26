@@ -120,6 +120,26 @@ func TestLibrariesThatCannotBeSeen(t *testing.T) {
 	sameLines(t, "own processes only", unknown, "parts.npm: this account cannot see the processes of others, so the libraries of what they run can be missing")
 }
 
+// What find says about directories that it could not enter. The scanner starts it with its
+// whole path on its own machine, and by its name over SSH.
+func TestWhatFindSays(t *testing.T) {
+	for text, want := range map[string]string{
+		"": "",
+		"find: '/opt/tomcat/webapps': Permission denied\n":                                                                              "/opt/tomcat/webapps",
+		"/usr/bin/find: '/opt/tomcat/lib': Permission denied\n/usr/bin/find: '/opt/tomcat/webapps': Permission denied\n":                "/opt/tomcat/lib",
+		"find: ‘/srv/a b’: Permission denied\n":                                                                                         "/srv/a b",
+		"find: /srv/x: Permission denied\n":                                                                                             "/srv/x", // BusyBox
+		"find: '/srv/none': No such file or directory\n":                                                                                "",
+		"/bin/find: '/srv/none': No such file or directory\nfind: '/srv/x': Input/output error\n":                                       "Input/output error",
+		"find: '/srv/none': No such file or directory\nfind: File system loop detected; '/srv/x' is part of the same loop as '/srv'.\n": "loop",
+	} {
+		err := findError(text)
+		if (err == nil) != (want == "") || err != nil && !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: %v", text, err)
+		}
+	}
+}
+
 // Links: pnpm keeps a package elsewhere, and somebody can put a link to a secret file.
 func TestLibrariesBehindLinks(t *testing.T) {
 	tr := newRooted(t, host(map[string]string{

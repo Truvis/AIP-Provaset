@@ -83,7 +83,7 @@ func (p *programs) look() {
 				p.unsure("", "web applications can be in %s, and nobody could look: %s", hideHome(dir), cause(denied[dir]))
 				continue
 			}
-			p.unsure(e.name, "%s can be in %s, and nobody could look: %s", e.title, hideHome(dir), cause(denied[dir]))
+			p.unsure(e.name, "%s: %s", hideHome(dir), cause(denied[dir])) // without the name, so that a report has one line for a directory
 		}
 		if here == 0 && p.runs[e] && !slices.ContainsFunc(p.out, func(x model.Part) bool { return x.Name == e.name }) {
 			p.unsure(e.name, "a process of %s runs, and the file that says its version is in none of the directories that its command line names", e.title)

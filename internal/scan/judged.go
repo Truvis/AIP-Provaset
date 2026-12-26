@@ -356,7 +356,7 @@ func (j *judged) parts(facts *model.Facts) {
 		if ref, ok := model.ParseUnknownPath(u.Path); ok && ref.Fact == model.FactParts {
 			what := "programs and libraries outside of packages"
 			if ref.Param != "" {
-				what = "the kind " + ref.Param
+				what = kindWords[model.PartKind(ref.Param)]
 			}
 			if ref.Key != "" {
 				what = ref.Key
@@ -379,6 +379,12 @@ func (j *judged) parts(facts *model.Facts) {
 			j.say("nobody could look for %s: %s", strings.Join(missing, ", "), reason)
 		}
 	}
+}
+
+// kindWords are the kinds in the words of a reader.
+var kindWords = map[model.PartKind]string{
+	model.PartProgram: "programs outside of packages", model.PartWindowsProgram: "programs on Windows", model.PartMaven: "libraries of Java",
+	model.PartPyPI: "Python packages", model.PartNPM: "packages of Node.js", model.PartComposer: "packages of Composer",
 }
 
 func partPath(p model.Part, field string) string {
