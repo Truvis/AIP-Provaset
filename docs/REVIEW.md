@@ -637,3 +637,52 @@ The first finding about BIG-IP and the one about PAN-OS were two in the list of 
 - **54 flaws are typed by hand** and nobody has compared them.
 - **One process reads all targets**, so an attack that nobody has found yet and that ends it costs the reports of the whole round.
 - **No real appliance and no real Windows machine.** `docs/WINDOWS_TESTING.md` has the tests for a person.
+
+# Review of Windows over SSH
+
+A model agent attacked commit `88e8a435` on 26 December 2026: as a thief of the key, as an ordinary user of the machine, as a machine that lies, as an administrator with bad luck, and as the owner who reads the page. It reported 14 findings: 4 high, 6 medium, 4 low. Another model agent reproduced them, made the repairs and their tests and wrote this record. No person has checked any of it.
+
+**None was refuted.** Twelve were reproduced with the attacker's own programs on the old script, or are plain in its text. Two rest on the pages of Microsoft, because no Windows was at hand: the rights below `C:\` (1) and what the firewall lets in (14).
+
+**What is not proven.** Nothing of this has run on a real Windows, neither the script that was attacked nor the repaired one. The played machine of the tests is nearer to Windows than before: each file has rights of its own and takes over those of its folder, a file has two states while it is swapped, the power can fail and the disk can be full at each change. It is still played.
+
+| # | Severity | Finding | Decision | Commit | Test |
+| --- | --- | --- | --- | --- | --- |
+| 1 | high | On Windows 11 every account can change the set-up script that an administrator starts again | Fixed. The console, `scan-ssh.sh` and the pages put it into `C:\Program Files\ProvasetSetup`. The script refuses to run where others can change it or its folder, and names the lines that put it right. The lines for `-Check` and `-Undo` compare the hash first. The recorder had the same hole in three pages: what runs as administrator lies in `C:\Program Files\ProvasetTest` now | `d73d4d2a`, `8502eb76` | `target.ps1` refusals, TestTheLinesForAWindowsMachine, test_a_windows_machine, test_the_guide_and_the_scripts_agree |
+| 2 | high | A full disk or a power failure can destroy `sshd_config`, and `-Undo` deletes the only copy | Fixed at the one function that writes: a whole new file beside the old one, then the swap, and the old one stays until the server runs. `-Undo` puts the copy back when the settings are damaged, and keeps both when nobody knows what became of them. `-Undo` works on a full disk, or stops and leaves the settings whole | `8502eb76`, `00314a3a` | `target.ps1` power, disk, files, others |
+| 3 | high | After an interrupted run an ordinary user can own the facts, and `-Check` is content | Fixed four times over: the folder is made before the download, one that somebody else could have touched is made new, the task always writes a new file, and the program that sends looks who may change the open file. `-Check` and the reader look at each file | `8502eb76` | `target.ps1` others, `run.ps1` part 4, test_a_file_that_lies_there_already_is_not_used, test_the_scanner_says_what_is_wrong |
+| 4 | high | An ordinary user can put his own SSH settings in place during the download | Fixed. The folder is made first with the rights that the server gives it itself, and everything in it is looked at again right before the first start | `8502eb76` | `target.ps1` others, refusals |
+| 5 | medium | A second run locks out the people who use SSH since then, and `-Undo` removes the server under them | Fixed. Each run looks for four signs that somebody has changed the server. A second run then changes nothing for others. `-Undo` leaves an opened server running, and switches a changed one off that nobody else could use. A server that is switched off and has settings or keys of its own is refused with a sentence | `8502eb76` | `target.ps1` others, refusals |
+| 6 | medium | The settings are tried with 127.0.0.1, and variables of a thief can reach the program | Fixed. The server is asked for each address behind `-From`, each address of the machine and the real port, in the set-up and in `-Check`. The block has a list of variables of its own. A later block can still add to it: then `-Check` says so | `8502eb76` | `target.ps1` refusals, trouble, test_no_variable_from_outside_reaches_the_program |
+| 7 | medium | Damaged notes leave a machine that can neither be taken back nor set up | Fixed. Notes are written in one step and checked when they are read. Damaged ones, and ones that others could have written, count as none. Without notes `-Undo` takes back what has our name, and switches a server off that was ready for the scanner alone | `8502eb76` | `target.ps1` others (six kinds of damage) |
+| 8 | medium | The scan account itself makes six programs unknown | Fixed. The reader knows it by its description. When Windows does not answer that question, the account counts as before | `8502eb76` | `run.ps1` part 4a |
+| 9 | medium | A task that fails since yesterday is not told | Fixed. The first line of the answer has the word of the last error, and the report and `-Check` say it. Facts of a server count for nine hours and no longer for 26. A computer that may sleep keeps the 26, with a sentence from nine hours on | `8502eb76` | TestWhatTheMachineSaysAboutItsLastReading, TestADocumentOfAnotherTimeOrMachine, test_a_machine_that_can_no_longer_read_itself_says_so |
+| 10 | medium | The page for the owner leaves out steps | Fixed: the two addresses, how the file gets there, the network of a new virtual machine, what the first scan does not show, a restart in the middle, a line with `BAD` | `d73d4d2a` | test_every_script_has_only_its_own_files |
+| 11 | low | The SYSTEM task looks for its commands along the module path of the machine | Fixed in the first line of all five scripts | `8502eb76` | `run.ps1` part 8b |
+| 12 | low | With an authority for user keys, other keys get the document too | Fixed in the block, and `-Check` looks for both ways | `8502eb76` | test_nobody_else_gets_in, `target.ps1` trouble |
+| 13 | low | A stolen key can fill the memory of the machine | Fixed in part. One session for each login, and the file is closed before the answer goes out. Nothing limits the number of logins: `docs/SECURITY.md` 2.10 says so | `8502eb76` | test_one_session_for_each_login |
+| 14 | low | The list promises a closed port without a look at the firewall | Fixed. The list and `-Check` say when the firewall is off, when it lets nobody in, and when a policy ignores the rules of the machine. Other rules for the port are not looked for: `docs/LIMITS.md` | `8502eb76` | `target.ps1` trouble |
+
+**From the attacker's list of gaps**, repaired as well: a window over SSH is refused, because the script restarts the server under it. A link in the place of a folder is refused and never followed. SYSTEM may have another name in another language. Test W3 has a line for `ssh -R` and one for variables.
+
+## Windows over SSH: found while the repairs were checked
+
+- **Newer Windows may bring the group "OpenSSH Users" with the server,** and settings that let only this group in. The script looked for the group before the download and would have stopped on a new Windows 11. It looks again after the download and after the first start (`00314a3a`).
+- The empty folder in the Task Scheduler stayed when the power failed right after the task was removed.
+- When the power fails in the middle of the swap, the server starts without its settings and makes new ones. The old ones come back then, and the server starts once more.
+- A set-up that the power ended while it wrote its notes for the first time could neither be taken back nor started again.
+- The advice of the old script for a folder with wrong rights repaired the folder and left the files in it to their owner. It says now to delete the folder when nobody needs it.
+- Files that an administrator makes belong to the administrators, as far as we know. Where they belong to him alone, the script gives them to the group. Before, it would have stopped at its first own file.
+- An error that nobody expected names the functions and the lines of the script now ("Where:"), without its folder.
+
+## Windows over SSH: do the tests see it
+
+Each repair was taken out of a copy, one at a time, and the tests were run: 16 changes of the set-up script and 10 of the programs that run on the machine. @MUT@
+
+## Windows over SSH: what is left
+
+- **Nothing has run on a real Windows.** What we expect to go wrong first: the download of the server, a field of the task, rights that look different from what we read, a login of an account without any group, a protection program.
+- Whether Windows itself makes `C:\ProgramData\ssh` when it installs the server, and with which rights.
+- Whether open sessions survive the restart of the service.
+- The owner of `sshd_config` is the group of the administrators after a set-up, whoever it was before.
+- The list of commands and methods that the scripts may use has new names (`Get-NetFirewallProfile`, `Get-NetIPAddress`, `GetAccessControl`, `GetAttributes`, `Move`, `Replace`, `Flush`, `Write`, `Translate`, `Parse`). The list asks for a person who looks at every new name. Nobody has yet.

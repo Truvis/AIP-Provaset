@@ -487,13 +487,13 @@ Set-PvtBytes -Path '/small/other' -Bytes ([byte[]]@(65)); [IO.File]::ReadAllText
 if (Test-Part 'others') {
     $data = 'C:\ProgramData\Provaset'; $ssh = 'C:\ProgramData\ssh'; $config = "$ssh\sshd_config"; $wide = 'OpenSSH-Server-In-TCP'
     # He may make a folder that is not there, and files in a folder where he may write. He may do nothing in the others.
-    $plantFacts = { if (-not $global:M.folders.ContainsKey($data)) { $global:M.folders[$data] = $true; $global:M.acl[$data] = New-Acl $false @(, @('Allow', $Mallory, 2032127)) $Mallory; Set-Played "$data\facts.new" ([byte[]]@()); $global:M.acl["$data\facts.new"] = New-Acl $true @(@('Allow', $Mallory, 2032127), @('Allow', 'S-1-5-18', 2032127)) $Mallory } }
-    $plantSsh = { if (-not $global:M.folders.ContainsKey($ssh)) { $global:M.folders[$ssh] = $true; $global:M.acl[$ssh] = New-Acl $false @(, @('Allow', $Mallory, 2032127)) $Mallory; Set-Played $config ([Text.Encoding]::ASCII.GetBytes("StrictModes no`r`nMatch all`r`n    AllowUsers *`r`n    AuthorizedKeysFile C:/Users/Public/k`r`n")); $global:M.acl[$config].owner = $Mallory } }
+    $plantFacts = { if (-not $global:M.folders.ContainsKey($data)) { $global:Planted = $true; $global:M.folders[$data] = $true; $global:M.acl[$data] = New-Acl $false @(, @('Allow', $Mallory, 2032127)) $Mallory; Set-Played "$data\facts.new" ([byte[]]@()); $global:M.acl["$data\facts.new"] = New-Acl $true @(@('Allow', $Mallory, 2032127), @('Allow', 'S-1-5-18', 2032127)) $Mallory } }
+    $plantSsh = { if (-not $global:M.folders.ContainsKey($ssh)) { $global:Planted = $true; $global:M.folders[$ssh] = $true; $global:M.acl[$ssh] = New-Acl $false @(, @('Allow', $Mallory, 2032127)) $Mallory; Set-Played $config ([Text.Encoding]::ASCII.GetBytes("StrictModes no`r`nMatch all`r`n    AllowUsers *`r`n    AuthorizedKeysFile C:/Users/Public/k`r`n")); $global:M.acl[$config].owner = $Mallory } }
     foreach ($try in @('the folder with the facts', $plantFacts), @('the folder of the SSH server', $plantSsh)) {
-        $m = New-Machine; $global:During = $try[1]
+        $m = New-Machine; $global:During = $try[1]; $global:Planted = $false
         $r = Invoke-Script $m $Fine
         $global:During = $null
-        Check ($r.Code -eq 0 -and (Test-Safe $m $data) -and (Test-Safe $m $ssh) -and (Get-Effective 'administrator') -notcontains 'strictmodes no') "while Windows fetches the server, somebody wants to make $($try[0]) first: he comes too late"
+        Check (-not $global:Planted -and $r.Code -eq 0 -and (Test-Safe $m $data) -and (Test-Safe $m $ssh) -and (Get-Effective 'administrator') -notcontains 'strictmodes no') "while Windows fetches the server, somebody wants to make $($try[0]) first: he comes too late"
         $m = New-Machine; $m.source = 'restart'; [void](Invoke-Script $m $Fine)
         $global:M = $m; & $try[1]
         $m.source = 'ok'; $r = Invoke-Script $m $Fine
