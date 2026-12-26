@@ -1,0 +1,645 @@
+"""Rows about Exchange, SQL Server, SharePoint, Office and .NET.
+
+Microsoft repairs several branches of a product side by side: each cumulative
+update of Exchange, the two lines of SQL Server, each version of Microsoft 365
+Apps. A version says something only inside its branch. The tables of Microsoft
+have every build with its day, and they decide what a branch is. The monthly
+documents and the page of Office say which build repairs a flaw.
+
+For a branch that a flaw does not name:
+
+* its first build came out much later than the repair: it was made from
+  repaired code, and every build of it is repaired. "Much" is needed: cumulative
+  update 1 of Exchange Subscription Edition is from 2026-12-10 and lacks what the
+  security update of 2026-11-10 repaired
+* it has had no build since the repair: it gets no updates any more. The records
+  say that every older version is affected, so it is "unfixed"
+* it still got updates then: nobody says anything about it, "undetermined"
+
+A branch that a flaw names without a usable version is "undetermined" as well.
+"""
+
+from __future__ import annotations
+
+import re
+from collections import defaultdict
+from dataclasses import dataclass, field
+from datetime import date, timedelta
+from pathlib import Path
+from typing import Any, Callable, Iterable, Iterator
+
+from ..bundles import files
+from ..bundles.model import FIXED, UNDETERMINED, UNFIXED, FeedError, Notes
+from ..cvelist.record import Record
+from ..cvelist.write import FORMAT, URL, check_directory
+from . import tables
+from .builds import place
+from .months import Flaw
+
+Version = tuple[int, ...]
+MARGIN_DAYS = 90
+
+BUILDS_FEED, OFFICE_FEED, DOTNET_FEED = "microsoft-server-builds", "office-updates", "dotnet-releases"
+_LEARN = "https://learn.microsoft.com/en-us/"
+EXCHANGE_URL = _LEARN + "exchange/new-features/build-numbers-and-release-dates?accept=text/markdown"
+SQL_URL = "https://support.microsoft.com/en-us/servicing/sql/kb321185-download-and-install-latest-updates"
+SHAREPOINT_URL = _LEARN + "officeupdates/sharepoint-updates?accept=text/markdown"
+OFFICE_FIXES_URL = _LEARN + "officeupdates/microsoft365-apps-security-updates?accept=text/markdown"
+OFFICE_BUILDS_URL = _LEARN + "officeupdates/update-history-microsoft365-apps-by-date?accept=text/markdown"
+DOTNET_URL = "https://raw.githubusercontent.com/dotnet/core/main/release-notes/{}/releases.json"
+CHANNELS = ("2.1", "3.1", "5.0", "6.0", "7.0", "8.0", "9.0", "10.0", "11.0")
+
+
+def version(text: str) -> Version | None:
+    """The numbers of "15.02.1748.053", None for anything else. Leading zeros mean nothing."""
+    text = text.replace("\u200b", "").strip().rstrip(".")
+    return tuple(int(part) for part in text.split(".")) if re.fullmatch(r"[0-9]{1,5}(?:\.[0-9]{1,6}){2,3}", text) else None
+
+
+def written(number: Version) -> str:
+    return ".".join(map(str, number))
+
+
+@dataclass(frozen=True)
+class Release:
+    version: Version
+    day: str  # "" when the table has none
+    kbs: tuple[str, ...] = ()
+
+
+@dataclass
+class Branch:
+    id: str
+    name: str
+    builds: list[Release] = field(default_factory=list)
+
+    def since(self, day: str) -> Release | None:
+        """The first build that came out on that day or later."""
+        return min((b for b in self.builds if b.day >= day), key=lambda b: b.version, default=None)
+
+
+@dataclass
+class Said:
+    """What the sources say about one flaw in one product."""
+
+    day: str = ""
+    fixed: dict[str, Version] = field(default_factory=dict)  # branch -> first repaired version
+    named: set[str] = field(default_factory=set)  # branches that are named without a usable version
+    kbs: set[str] = field(default_factory=set)  # updates without a version that can be used
+
+
+@dataclass
+class Product:
+    id: str
+    name: str
+    branches: list[Branch]
+    feeds: tuple[str, ...]
+    alone: bool = False  # a branch says nothing about another one, as for .NET
+    scheme: str = "numbers"
+    margin: int = MARGIN_DAYS
+    said: dict[str, Said] = field(default_factory=dict)
+    only: dict[str, tuple[str, ...]] = field(default_factory=dict)  # a flaw that not every operating system has
+
+    def __post_init__(self) -> None:
+        for branch in self.branches:
+            branch.builds.sort(key=lambda b: b.version)
+        self.branches.sort(key=lambda b: b.builds[0].version)
+        self._by_kb: dict[str, list[tuple[Branch, Release]]] = defaultdict(list)
+        for branch in self.branches:
+            for build in branch.builds:
+                for kb in build.kbs:
+                    self._by_kb[kb].append((branch, build))
+
+    def branch_of(self, number: Version) -> Branch | None:
+        """The last branch that begins at or below the version."""
+        found = None
+        for branch in self.branches:
+            if branch.builds[0].version <= number:
+                found = branch
+        return found
+
+    def by_kb(self, kb: str) -> list[tuple[Branch, Release]]:
+        return self._by_kb.get(kb, [])
+
+    def rows(self) -> dict[str, dict[str, tuple[str, str]]]:
+        """Branch -> CVE -> statement."""
+        out: dict[str, dict[str, tuple[str, str]]] = {b.id: {} for b in self.branches}
+        for cve, said in self.said.items():
+            for branch in self.branches:
+                if branch.id in said.fixed and branch.id not in said.named:
+                    out[branch.id][cve] = (FIXED, written(said.fixed[branch.id]))
+                elif branch.id in said.named or not said.fixed and not said.named:
+                    out[branch.id][cve] = (UNDETERMINED, "")
+                elif not self.alone and said.day:
+                    days = [b.day for b in branch.builds if b.day]
+                    if days and min(days) > _later(said.day, self.margin):
+                        out[branch.id][cve] = (FIXED, written(branch.builds[0].version))
+                    else:
+                        out[branch.id][cve] = (UNFIXED if days and max(days) < said.day else UNDETERMINED, "")
+        return out
+
+
+def _later(day: str, days: int) -> str:
+    year, month, number = map(int, day.split("-"))
+    return (date(year, month, min(number, 28)) + timedelta(days=days)).isoformat()
+
+
+# --- tables of builds --------------------------------------------------------------------
+
+
+def exchange(text: str) -> list[Product]:
+    """Exchange 2013, 2016, and 2019 with the Subscription Edition, which continues it. Every cumulative update is a branch."""
+    found: dict[Version, Branch] = {}
+    for _, rows in tables.markdown(text):
+        for row in rows:
+            number = version(row.get("build number(long format)", ""))
+            if number is None or number[0] != 15:
+                continue
+            name = re.sub(r" [A-Z][a-z]{2}[0-9]{2}(?:SU|HU)(?:v[0-9])?$| \([0-9]{4}H[12]\)$", "", row["product name"])
+            branch = found.setdefault(number[:3], Branch(written(number[:3]), name))
+            if len(name) < len(branch.name):
+                branch.name = name
+            kb = re.search(r"/help/([0-9]{6,7})\b", row.get("link:product name", ""))
+            branch.builds.append(Release(number, tables.day(row["release date"]), (kb.group(1),) if kb else ()))
+    tables.expect("Exchange builds", sum(len(b.builds) for b in found.values()), 180)
+    names = {0: "Exchange Server 2013", 1: "Exchange Server 2016", 2: "Exchange Server 2019 and Subscription Edition"}
+    return [Product(f"exchange-15.{minor}", names[minor], [b for key, b in found.items() if key[1] == minor], (BUILDS_FEED,)) for minor in sorted(names)]
+
+
+_SQL = {13: "2016", 14: "2017", 15: "2019", 16: "2022", 17: "2025", 12: "2014"}
+
+
+def sql_server(text: str) -> list[Product]:
+    """SQL Server 2014 to 2025. A branch is a service pack with one of its two lines: security updates only (GDR) or cumulative updates."""
+    lines: dict[int, list[tuple[Release, str]]] = defaultdict(list)
+    for _, rows in tables.html(text):
+        for row in rows:
+            number = version(row.get("build number or version", ""))
+            if number is None or number[0] not in _SQL:
+                continue
+            pack, update = row.get("service pack", ""), row.get("update", "")
+            kind = "azure" if "azure" in (pack + update).lower() else "cu" if re.search(r"\bCU ?[0-9]|\bQFE\b", update) else "gdr"
+            pack = (re.search(r"SP ?([0-9])", pack) or [None, "0"])[1]
+            kb = tables.kb(row.get("knowledge base number", ""))
+            lines[number[0]].append((Release(number, tables.day(row.get("release date", "")), (kb,) if kb else ()), f"sp{pack}-{kind}"))
+    tables.expect("SQL Server builds", sum(map(len, lines.values())), 380)
+    words = {"gdr": "security updates only", "cu": "cumulative updates", "azure": "Azure Connect pack"}
+    out = []
+    for major, builds in sorted(lines.items()):
+        branches: list[Branch] = []
+        builds.sort(key=lambda b: b[0].version)
+        for i in range(1, len(builds) - 1):
+            if builds[i - 1][1] == builds[i + 1][1]:  # one build between two of the other line: 13.0.1728.2 is called "CU3" among security updates
+                builds[i] = (builds[i][0], builds[i - 1][1])
+        for build, label in builds:
+            if not branches or branches[-1].id != label:
+                pack, _, kind = label.partition("-")
+                branches.append(Branch(label, ("" if pack == "sp0" else f"Service Pack {pack[2:]}, ") + words[kind]))
+            branches[-1].builds.append(build)
+        if len({b.id for b in branches}) != len(branches):
+            raise FeedError(f"SQL Server {_SQL[major]}: a branch stands in two places of the order: {[b.id for b in branches]}")
+        out.append(Product(f"mssql-{_SQL[major]}", f"SQL Server {_SQL[major]}", branches, (BUILDS_FEED,)))
+    return out
+
+
+def sharepoint(text: str) -> list[Product]:
+    """SharePoint 2016, 2019 and Subscription Edition. Each has one line of builds."""
+    chapters = {"subscription edition": ("sharepoint-se", "SharePoint Server Subscription Edition"), "2019": ("sharepoint-2019", "SharePoint Server 2019"), "2016": ("sharepoint-2016", "SharePoint Server 2016")}
+    out = []
+    for heading, rows in tables.markdown(text):
+        found = next((v for k, v in chapters.items() if k in heading.lower() and "history" in heading.lower()), None)
+        if found is None:
+            continue
+        branch = Branch("all", found[1])
+        for row in rows:
+            numbers = [n for part in row.get("version", "").split() if (n := version(part))]
+            day = tables.day(row.get("release date", "")) or _month(row.get("release date", ""))
+            kbs = re.findall(r"KB ?([0-9]{6,7})", row.get("kb number", ""))
+            if numbers:
+                branch.builds.append(Release(max(numbers), day, tuple(kbs)))
+        tables.expect(found[1], len(branch.builds), 50)
+        out.append(Product(*found, [branch], (OFFICE_FEED,)))
+    if len(out) != len(chapters):
+        raise FeedError("the list of SharePoint updates has other chapters than before")
+    return out
+
+
+def _month(words: str) -> str:
+    """"June 2025" as the second Tuesday of that month."""
+    first = tables.day(words.replace(" ", " 1, ", 1))
+    if not first:
+        return ""
+    start = date.fromisoformat(first)
+    return (start + timedelta(days=(1 - start.weekday()) % 7 + 7)).isoformat()
+
+
+# --- which product and which build a document means -----------------------------------------
+
+_NAMES: tuple[tuple[re.Pattern[str], Callable[[re.Match[str]], str]], ...] = (
+    (re.compile(r"microsoft exchange server (2013|2016|2019|subscription edition)\b.*"), lambda m: {"2013": "exchange-15.0", "2016": "exchange-15.1"}.get(m.group(1), "exchange-15.2")),
+    (re.compile(r"microsoft sql server (2014|2016|2017|2019|2022|2025)\b(?!.*(?:linux|reporting|big data)).*"), lambda m: f"mssql-{m.group(1)}"),
+    (re.compile(r"microsoft sharepoint (?:enterprise )?server (2016|2019)"), lambda m: f"sharepoint-{m.group(1)}"),
+    (re.compile(r"microsoft sharepoint server subscription edition"), lambda m: "sharepoint-se"),
+)
+_CU = re.compile(r"(?:cumulative update|cu) ?([0-9]{1,2})\b")
+
+
+def product_of(name: str) -> str | None:
+    lower = " ".join(name.lower().split())
+    for form, pick in _NAMES:
+        if match := form.fullmatch(lower):
+            return pick(match)
+    return None
+
+
+TYPED = "the build is in no table, the KB number leads to another one"
+NEW = "the build is in no table and is used as it is written"
+NOTHING = "neither the build nor the KB number leads to a build"
+
+
+def _branch_by_name(product: Product, name: str) -> Branch | None:
+    """The cumulative update of Exchange that a product name means."""
+    cu = _CU.search(name.lower())
+    if not product.id.startswith("exchange"):
+        return None
+    edition = "SE" if "subscription" in name.lower() else re.sub(r".*\b(20[0-9]{2})\b.*", r"\1", name)
+    want = f"Exchange Server {edition} " + (f"CU{int(cu.group(1))}" if cu else "RTM")
+    return next((b for b in product.branches if b.name == want), None)
+
+
+def take(products: dict[str, Product], flaws: Iterable[Flaw], notes: Notes) -> None:
+    """Put the updates of the monthly documents into the products."""
+    for flaw in flaws:
+        for update in flaw.updates:
+            for name in update.products:
+                product = products.get(product_of(name) or "")
+                if product is None:
+                    continue
+                said = product.said.setdefault(flaw.id, Said())
+                example = f"CVE-{flaw.id}: KB{update.kb or '?'} {update.build} for {name}"
+                number = version(update.build)
+                if number is not None and len(number) == 2:
+                    number = None
+                wanted = _branch_by_name(product, name)
+                places = [(b, r) for b, r in product.by_kb(update.kb) if wanted is None or b is wanted]
+                known = {r.version for b in product.branches for r in b.builds}
+                if number is not None and number not in known and places:
+                    notes.add(TYPED, f"{example}, {written(places[-1][1].version)} in the table")
+                    number = None
+                if number is None and places:
+                    branch, number = places[-1][0], places[-1][1].version
+                elif number is not None:
+                    found = product.branch_of(number)
+                    if found is None or wanted is not None and found is not wanted:
+                        _unplaced(said, wanted, update.kb, flaw, notes, example)
+                        continue
+                    branch = found
+                    if number not in known:
+                        notes.add(NEW, example)
+                else:
+                    _unplaced(said, wanted, update.kb, flaw, notes, example)
+                    continue
+                said.fixed[branch.id] = max(said.fixed.get(branch.id, ()), number)
+                day = next((r.day for r in branch.builds if r.version == number), "") or f"{flaw.month}-01"
+                said.day = max(said.day, day)
+
+
+_VOLUME_RECORD = {"microsoft office 2019": "office-2019", "microsoft office ltsc 2021": "office-ltsc-2021", "microsoft office ltsc 2024": "office-ltsc-2024"}
+
+
+def take_records(products: dict[str, Product], records: Iterable[Record], notes: Notes) -> None:
+    """The CVE List as the second source: the later one of two builds counts, and what only it names is taken when it is a build of the branch."""
+    known = {p.id: {b.id: {r.version for r in b.builds} for b in p.branches} for p in products.values()}
+    for record in records:
+        for entry in record.affected if record.cna == "microsoft" else ():
+            name = " ".join(str(entry.get("product") or "").split())
+            product = products.get(product_of(name) or _VOLUME_RECORD.get(name.lower(), ""))
+            if product is None or product.alone:
+                continue
+            for item in entry.get("versions") or []:
+                number = version(item.get("lessThan") or "") if isinstance(item, dict) and isinstance(item.get("lessThan") or "", str) else None
+                wanted = _branch_by_name(product, name)
+                branch = product.branch_of(number) if number else None
+                if number is None or branch is None:
+                    continue
+                example = f"CVE-{record.id}: {written(number)} for {name}"
+                if wanted is not None and branch is not wanted or number not in known[product.id][branch.id]:
+                    notes.add("the CVE List names a version that is no build of this branch", example)
+                    continue
+                said = product.said.setdefault(record.id, Said())
+                have = said.fixed.get(branch.id)
+                if have == number:
+                    notes.add("both sources name this version", example)
+                elif have is None or number > have:
+                    notes.add("only the CVE List has a version" if have is None else "two versions: the later one counts", example + (f", {written(have)} in the documents" if have else ""))
+                    said.fixed[branch.id] = number
+                    said.named.discard(branch.id)
+                    said.day = max(said.day, next(r.day for r in branch.builds if r.version == number))
+                else:
+                    notes.add("two versions: the later one counts", f"{example}, {written(have)} in the documents")
+
+
+def _unplaced(said: Said, branch: Branch | None, kb: str, flaw: Flaw, notes: Notes, example: str) -> None:
+    """Keep that a flaw concerns a branch although no version ends it. Cumulative updates made after that month have the repair."""
+    notes.add(NOTHING, example)
+    said.kbs.update(filter(None, (kb,)))
+    if branch is not None:
+        said.named.add(branch.id)
+        said.day = max(said.day, f"{flaw.month}-31")
+
+
+# --- Office ------------------------------------------------------------------------------
+
+_OFFICE_BUILD = re.compile(r"([A-Z][^:]*?): Version ([0-9]{4}) \(Build ([0-9]{5})\.([0-9]{5})\)")
+_OLD_LINES = {14332: "office-ltsc-2021", 14334: "office-ltsc-2021", 17932: "office-ltsc-2024"}
+_LINES = {"office-ltsc-2024": "Office LTSC 2024", "office-ltsc-2021": "Office LTSC 2021", "office-2019": "Office 2019, volume licence"}
+APPS = "microsoft-365-apps"
+
+
+@dataclass
+class OfficeDay:
+    day: str
+    builds: list[tuple[str, Version]]  # (channel, build)
+    cves: set[str]
+
+
+def office_days(text: str) -> list[OfficeDay]:
+    """The days with security updates of Office, each with the build of every channel and its flaws."""
+    out = []
+    for part in re.split(r"(?m)^## ", text)[1:]:
+        head, _, body = part.partition("\n")
+        day = tables.day(head.strip())
+        if not day:
+            continue
+        builds = [(re.sub(r"\s*\(receives[^)]*\)|\s*\(.*", "", m.group(1)).strip(), (16, 0, int(m.group(3)), int(m.group(4)))) for m in _OFFICE_BUILD.finditer(" ".join(body.replace("**", "").replace("*", "").split()))]
+        cves = {f"{y}-{n}" for y, n in re.findall(r"\bCVE-([0-9]{4})-([0-9]{4,7})\b", body)}
+        out.append(OfficeDay(day, builds, cves))
+    tables.expect("security updates of Office", len([d for d in out if d.builds and d.cves]), 90)
+    return out
+
+
+def _volume(channel: str) -> str | None:
+    """The product with a volume licence that a channel name means."""
+    match = re.search(r"Office(?: LTSC)? (2019|2021|2024) Volume Licensed", channel)
+    return None if match is None else "office-2019" if match.group(1) == "2019" else f"office-ltsc-{match.group(1)}"
+
+
+def office_builds(text: str) -> dict[int, dict[Version, str]]:
+    """Build line -> build -> day, of Microsoft 365 Apps in every channel."""
+    out: dict[int, dict[Version, str]] = defaultdict(dict)
+    for heading, rows in tables.markdown(text):
+        if "version history" not in heading.lower():
+            continue
+        for row in rows:
+            day = tables.day(f"{row.get('release date', '')}, {row.get('year', '').strip()}")
+            if not day:
+                continue
+            for column, cell in row.items():
+                for line, number in re.findall(r"\(Build ([0-9]{5})\.([0-9]{5})\)", cell) if "channel" in column and not column.startswith("link:") else ():
+                    build = (16, 0, int(line), int(number))
+                    out[int(line)][build] = min(day, out[int(line)].get(build, day))
+    tables.expect("builds of Microsoft 365 Apps", sum(map(len, out.values())), 500)
+    return out
+
+
+def office(fixes: str, builds: str, flaws: Iterable[Flaw], notes: Notes) -> list[Product]:
+    """Microsoft 365 Apps with a branch for each build line, and the three products with a volume licence.
+
+    The page of the fixes and the page of the builds are two lists of one maker, and both have gaps. The second one lacks
+    many builds of the slow channels. The first one repeats the number of July for one channel in August 2026: a build
+    that is older than its day is not believed. A line that gets no build of that day is repaired with its next one,
+    because a new build holds what came before it:
+    https://learn.microsoft.com/en-us/microsoft-365-apps/updates/overview-update-process-microsoft-365-apps
+    """
+    days, lines = office_days(fixes), office_builds(builds)
+    before: dict[str, dict[Version, str]] = {k: {} for k in _LINES}
+    for item in days:
+        for channel, build in item.builds:
+            volume = _volume(channel)
+            if volume:
+                before[volume].setdefault(build, item.day)
+                before[volume][build] = min(before[volume][build], item.day)
+    fixes_of: dict[str, dict[int, Version]] = {}  # day -> build line -> first repaired build
+    for item in days:
+        found = fixes_of.setdefault(item.day, {})
+        for channel, build in item.builds:
+            if _volume(channel) is not None or not re.search(r"Channel|Retail", channel):
+                continue
+            have = lines[build[2]].get(build, item.day)
+            if have < item.day:
+                notes.add("the page of the fixes names a build of an earlier day", f"{item.day}: {written(build)} is from {have}")
+                continue
+            lines[build[2]][build] = have
+            found[build[2]] = min(build, found.get(build[2], build))
+    for day, found in fixes_of.items():
+        for line, build in found.items():  # another channel can have a build of that day with a lower number
+            found[line] = max(build, min((b for b, d in lines[line].items() if d == day), default=build))
+    apps = Product(APPS, "Microsoft 365 Apps", [Branch(f"16.0.{line}", f"Version with build {line}", [Release(b, d) for b, d in found.items()]) for line, found in lines.items()], (OFFICE_FEED,))
+    volumes = {k: Product(k, name, [Branch("all", name, [Release(b, d) for b, d in before[k].items()])], (OFFICE_FEED,)) for k, name in _LINES.items()}
+    where: dict[str, str] = {}  # the last day that names a flaw
+    for item in days:
+        for cve in item.cves:
+            where[cve] = max(where.get(cve, ""), item.day)
+    for cve, day in where.items():
+        said = apps.said.setdefault(cve, Said(day))
+        for branch in apps.branches:
+            first = fixes_of[day].get(branch.builds[0].version[2]) or getattr(branch.since(day), "version", None)
+            if first is not None:
+                said.fixed[branch.id] = first
+    _documents(apps, volumes, flaws, where, before, notes)
+    return [apps, *volumes.values()]
+
+
+_VOLUME_NAME = re.compile(r"microsoft office (?:ltsc )?(2019|2021|2024) for (?:32|64)-bit editions")
+_APPS_NAME = re.compile(r"(?:microsoft 365 apps for enterprise|office 365 proplus) for (?:32|64)-bit systems")
+
+
+def _documents(apps: Product, volumes: dict[str, Product], flaws: Iterable[Flaw], where: dict[str, str], before: dict[str, dict[Version, str]], notes: Notes) -> None:
+    """What the monthly documents add: which flaws concern Office at all, and the build of the volume licences."""
+    listed: set[str] = set()
+    for flaw in flaws:
+        for update in flaw.updates:
+            for name in update.products:
+                lower = " ".join(name.lower().split())
+                if _APPS_NAME.fullmatch(lower):
+                    listed.add(flaw.id)
+                    if flaw.id not in where:
+                        apps.said.setdefault(flaw.id, Said())
+                match = _VOLUME_NAME.fullmatch(lower)
+                if match is None:
+                    continue
+                key = "office-2019" if match.group(1) == "2019" else f"office-ltsc-{match.group(1)}"
+                product = volumes[key]
+                said = product.said.setdefault(flaw.id, Said())
+                number = version(update.build)
+                day = where.get(flaw.id, "")
+                same = [b for b, d in before[key].items() if d >= day] if day else []
+                table = min(same, default=None)
+                if number is not None and table is not None and number != table:
+                    notes.add("the document and the page of Office give two builds: the later one counts", f"CVE-{flaw.id}, {product.name}: {written(number)} and {written(table)}")
+                best = max((n for n in (number, table) if n is not None), default=None)
+                if best is None:
+                    notes.add("a flaw of Office without a build", f"CVE-{flaw.id}, {product.name}")
+                    continue
+                said.fixed["all"] = max(said.fixed.get("all", ()), best)
+                said.day = max(said.day, day or f"{flaw.month}-01")
+    for cve in set(where) - listed:
+        notes.add("the page of Office names a flaw that the documents do not give to Microsoft 365 Apps", f"CVE-{cve}")
+
+
+# --- .NET --------------------------------------------------------------------------------
+
+_DOTNET = re.compile(r"(?:microsoft )?(\.net|\.net core|asp\.net core) ([0-9]{1,2}\.[0-9])(?: runtime| sdk)?(?: installed on (windows|linux|mac ?os))?", re.IGNORECASE)
+
+
+def dotnet(channels: dict[str, Any], flaws: Iterable[Flaw], notes: Notes) -> list[Product]:
+    """The runtime of .NET and of ASP.NET Core. A channel is a branch, and none speaks for another one.
+
+    The release files of the makers say which release repairs a flaw. The documents say for which system: a flaw that
+    they give to Windows only is no flaw of a Linux machine.
+    """
+    runtime = Product("dotnet-runtime", ".NET runtime", [], (DOTNET_FEED,), alone=True)
+    fixed: dict[tuple[str, str], tuple[Version, str]] = {}
+    branches = []
+    for channel, document in channels.items():
+        builds = []
+        for release in document["releases"]:
+            number = version((release.get("runtime") or {}).get("version") or "")
+            if number is None:  # a preview, or a release of the SDK alone
+                continue
+            builds.append(Release(number, release["release-date"]))
+            for item in release.get("cve-list") or []:
+                cve = item["cve-id"].removeprefix("CVE-").strip()
+                known = fixed.get((channel, cve))
+                if known is None or number < known[0]:
+                    fixed[(channel, cve)] = (number, release["release-date"])
+        if not builds:
+            raise FeedError(f".NET {channel}: no release with a version")
+        branches.append(Branch(channel, f".NET {channel}", builds))
+    runtime.branches = branches
+    runtime.__post_init__()
+    for (channel, cve), (number, day) in fixed.items():
+        said = runtime.said.setdefault(cve, Said())
+        said.fixed[channel] = number
+        said.day = max(said.day, day)
+    systems: dict[str, set[str]] = defaultdict(set)
+    for flaw in flaws:
+        for update in flaw.updates:
+            for name in update.products:
+                match = _DOTNET.fullmatch(" ".join(name.split()))
+                if not match or match.group(2) not in channels:
+                    continue
+                systems[flaw.id].add((match.group(3) or "all").lower().replace(" ", ""))
+                channel, number = match.group(2), version(update.build)
+                have = fixed.get((channel, flaw.id))
+                if have is None:
+                    said = runtime.said.setdefault(flaw.id, Said())
+                    known = {b.version for b in next(b for b in branches if b.id == channel).builds}
+                    if number in known:
+                        said.fixed[channel] = max(said.fixed.get(channel, ()), number)
+                        notes.add("the documents name a flaw that the release files do not have", f"CVE-{flaw.id}: {update.build} for {name}")
+                    else:
+                        said.kbs.update(filter(None, (update.kb,)))
+                        notes.add("no release of the runtime has this number", f"CVE-{flaw.id}: {update.build} for {name}")
+                elif number is not None and number != have[0]:
+                    later = number > have[0] and any(r.version == number for b in branches if b.id == channel for r in b.builds)
+                    notes.add("a later release than the one in the release files: it counts" if later else "a number that is no later release of the runtime, for example one of the SDK", f"CVE-{flaw.id}: {update.build} for {name}, {written(have[0])} in the file")
+                    if later:
+                        said = runtime.said[flaw.id]
+                        said.fixed[channel] = max(said.fixed[channel], number)
+    runtime.only = {cve: tuple(sorted(found)) for cve, found in systems.items() if "all" not in found and len(found) < 3}
+    return [runtime]
+
+
+_FRAMEWORK = re.compile(r"Microsoft \.NET Framework (.+?) on (Windows .+)")
+
+
+def framework(flaws: Iterable[Flaw], notes: Notes) -> Product:
+    """.NET Framework by KB number.
+
+    The documents give numbers of files, and which file it is differs from update to update. The KB number is enough:
+    the updates of one framework on one Windows are cumulative, and a machine lists the one that it has. So a branch is a
+    framework on a Windows, and its "versions" are its updates in the order of their months.
+    """
+    seen: dict[str, dict[str, str]] = defaultdict(dict)  # branch -> KB number -> first month
+    wanted: dict[str, dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))  # CVE -> branch -> KB numbers
+    later: dict[str, set[str]] = defaultdict(set)  # KB number -> those that it replaces
+    for flaw in flaws:
+        for update in flaw.updates:
+            for name in update.products:
+                match = _FRAMEWORK.fullmatch(name)
+                spot = place(match.group(2)) if match else None
+                if match is None or spot is None:
+                    continue
+                if not update.kb:
+                    notes.add("an update of .NET Framework without a KB number", f"CVE-{flaw.id}: {name}")
+                    continue
+                for package in spot.packages:
+                    key = f"{spot.release.key} {package} {match.group(1).replace(' AND ', '+')}"
+                    seen[key][update.kb] = min(flaw.month, seen[key].get(update.kb, "9"))
+                    wanted[flaw.id][key].add(update.kb)
+                    later[update.kb].update(update.replaces)
+    branches, order = [], {}
+    for key, found in seen.items():
+        ranked = sorted(found, key=lambda kb: (found[kb], int(kb)))
+        order[key] = {kb: (i + 1,) for i, kb in enumerate(ranked)}
+        for kb in ranked:
+            for old in later[kb] & found.keys():
+                if order[key][old] > order[key][kb]:
+                    notes.add("an update of .NET Framework replaces one that seems newer", f"{key}: KB{kb} and KB{old}")
+        branches.append(Branch(key, key, [Release(order[key][kb], f"{found[kb]}-01", (kb,)) for kb in ranked]))
+    out = Product("dotnet-framework", ".NET Framework", branches, (), alone=True, scheme="kb")
+    for cve, places in wanted.items():
+        out.said[cve] = Said(fixed={key: max(order[key][kb] for kb in kbs) for key, kbs in places.items()})
+    return out
+
+
+# --- files -------------------------------------------------------------------------------
+
+
+def lines(product: Product) -> Iterator[dict[str, Any]]:
+    """One line for each branch, with the version that it begins at.
+
+    With the scheme "kb" the line has the KB numbers of the branch in their order, and a flaw names the first one with the
+    repair. "only" names the operating systems of a flaw that not all of them have.
+    """
+    rows = product.rows()
+    for branch in product.branches:
+        said = rows[branch.id]
+        if not said:
+            continue
+        by_kb = product.scheme == "kb"
+        line: dict[str, Any] = {"package": branch.id, "updates": [b.kbs[0] for b in branch.builds]} if by_kb else {"package": branch.id, "name": branch.name, "from": written(branch.builds[0].version)}
+        by_version: dict[Version, list[str]] = defaultdict(list)
+        for cve in sorted(said):
+            if said[cve][0] == FIXED:
+                by_version[tuple(map(int, said[cve][1].split(".")))].append(cve)
+        if by_version:
+            line[FIXED] = {line["updates"][v[0] - 1] if by_kb else written(v): by_version[v] for v in sorted(by_version)}
+        for status in (UNFIXED, UNDETERMINED):
+            if found := [cve for cve in sorted(said) if said[cve][0] == status]:
+                line[status] = found
+        only: dict[str, list[str]] = defaultdict(list)
+        for cve in sorted(said):
+            if cve in product.only:
+                only[" ".join(product.only[cve])].append(cve)
+        if only:
+            line["only"] = dict(sorted(only.items()))
+        yield line
+
+
+def write(directory: Path, products: list[Product], feed_time: str) -> dict[str, Any]:
+    directory = check_directory(directory)
+    summary: dict[str, Any] = {}
+    for product in products:
+        found = list(lines(product))
+        if not found:
+            continue
+        head = {
+            "kind": "rows", "schema_version": FORMAT, "distro": product.id, "release": "all", "ecosystem": "program", "package_kind": "binary", "scheme": product.scheme, "name": product.name,
+            "feed": "msrc-cvrf", "feed_time": feed_time, "url": URL, "licence": "Microsoft, terms of learn.microsoft.com", "completed_from": sorted({"cve-list", *product.feeds}),
+        }  # fmt: skip
+        files.write(directory, f"rows/{product.id}-all.jsonl.gz", b"\n".join([files.dump(head), *map(files.dump, found)]) + b"\n", len(found), head)
+        count = {status: sum(len(line[status]) if status != FIXED else sum(map(len, line[status].values())) for line in found if status in line) for status in (FIXED, UNFIXED, UNDETERMINED)}
+        summary[product.id] = {"cves": len(product.said), "branches": len(found), **count, "without a build": sum(1 for s in product.said.values() if not s.fixed)}
+    return summary
