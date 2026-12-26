@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -42,7 +43,10 @@ const (
 type shellSystem struct {
 	prompt   *regexp.Regexp // the whole line that waits for a command, without the right to change something
 	commands []string       // constants, in their order
-	read     func(answers []string) (reading, error)
+	// direct sends each command by itself, without a terminal. It is for a system with a
+	// shell of Unix: a terminal would leave the typed line in its history file.
+	direct bool
+	read   func(answers []string) (reading, error)
 }
 
 // pagers are what a device writes when a page is full, at the end of the screen.
@@ -84,7 +88,11 @@ func readShell(ctx context.Context, text, scheme string, s shellSystem, o Option
 	defer client.Close()
 	stop := context.AfterFunc(ctx, func() { client.Close() })
 	defer stop()
-	answers, err := converse(ctx, client, s)
+	ask := converse
+	if s.direct {
+		ask = runEach
+	}
+	answers, err := ask(ctx, client, s)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, fmt.Errorf("the device did not finish in time: %w", ctx.Err())
@@ -203,6 +211,77 @@ func converse(ctx context.Context, client *ssh.Client, s shellSystem) ([]string,
 		answers = append(answers, text)
 	}
 	return answers, nil
+}
+
+// runEach runs each command in a session of its own and returns what it wrote.
+func runEach(ctx context.Context, client *ssh.Client, s shellSystem) ([]string, error) {
+	var answers []string
+	for _, command := range s.commands {
+		session, err := client.NewSession()
+		if err != nil {
+			return nil, errors.New("the device opens no session")
+		}
+		out := &limited{most: shellBytes, over: func() { client.Close() }}
+		session.Stdout = out // what it says about errors is not needed, and is dropped
+		if err := session.Start(command); err != nil {
+			session.Close()
+			return nil, errors.New("the device does not run the command")
+		}
+		done := make(chan error, 1)
+		go func() { done <- session.Wait() }()
+		select {
+		case err = <-done:
+		case <-time.After(commandTime):
+			err = errors.New("no answer came in time")
+			client.Close()
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+		session.Close()
+		var ended *ssh.ExitError
+		switch {
+		case out.full():
+			return nil, fmt.Errorf("after the command %q: the answer is longer than %d bytes", command, shellBytes)
+		case errors.As(err, &ended):
+			return nil, fmt.Errorf("the command %q ended with the status %d. The account may not be allowed to ask for the version", command, ended.ExitStatus())
+		case err != nil:
+			return nil, fmt.Errorf("after the command %q: the device broke off or did not answer in time", command)
+		}
+		answers = append(answers, out.String())
+	}
+	return answers, nil
+}
+
+// limited keeps the first bytes of an answer, and ends a longer one.
+type limited struct {
+	mu   sync.Mutex
+	b    []byte
+	most int
+	over func()
+}
+
+func (l *limited) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if len(l.b) <= l.most {
+		l.b = append(l.b, p...)
+		if len(l.b) > l.most {
+			go l.over()
+		}
+	}
+	return len(p), nil
+}
+
+func (l *limited) full() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return len(l.b) > l.most
+}
+
+func (l *limited) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return string(l.b)
 }
 
 // terminal is the screen of the session.

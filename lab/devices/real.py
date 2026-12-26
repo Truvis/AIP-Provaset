@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The ways into devices against real programs: vcsim, the simulator of VMware, and snmpd of Net-SNMP.
+"""The ways into devices against real programs: vcsim, the simulator of VMware, snmpd of Net-SNMP, and the shell of VyOS.
 
     lab/devices/real.py --provaset bin/provaset [--ca FILE]
 
@@ -7,6 +7,9 @@ Every container is started by this script with the prefix provaset-wd-, listens 
 the end. snmpd answers with the numbers and the texts of a maker (snmpd "override"), and with its own code for the login,
 the checksum, the encryption and the clock. So this shows that the client speaks SNMPv3 as a program that somebody else
 wrote. It shows nothing about a FortiGate.
+
+VyOS is the image that its makers published at Docker Hub. It runs without any extra right and without its services: only
+its own command line is asked, over an SSH server in the same container.
 """
 
 from __future__ import annotations
@@ -137,6 +140,43 @@ def snmp(lab: Lab, ca: Path | None) -> None:
             lab.say(f"snmpd {name} with a wrong secret: {said.strip()[-100:]}", not facts and "refused" in said)
 
 
+START = """#!/bin/bash
+useradd -m -s /bin/vbash -g users -G "$1" provaset
+mkdir -p /home/provaset/.ssh /run/sshd
+cp /key.pub /home/provaset/.ssh/authorized_keys
+chown -R provaset /home/provaset/.ssh
+usermod -p '*' provaset
+ssh-keygen -A > /dev/null
+sleep 1
+touch /before
+exec /usr/sbin/sshd -D -e -f /dev/null -o HostKey=/etc/ssh/ssh_host_ed25519_key -o StrictModes=no
+"""
+
+
+def vyos(lab: Lab) -> None:
+    key, start = lab.directory / "key", lab.directory / "start.sh"
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "", "-f", str(key)], check=True)
+    start.write_text(START)
+    start.chmod(0o755)
+    for name, groups in (("vyos", "adm,sudo,users,vyattacfg"), ("vyos-operator", "operator")):
+        container = lab.start(name, "-p", "127.0.0.1::22", "-v", f"{key}.pub:/key.pub:ro", "-v", f"{start}:/start.sh:ro", "--entrypoint", "/start.sh", "vyos/image:1.3", groups)
+        time.sleep(4)
+        target = f"ssh+vyos://provaset@127.0.0.1:{port(container, '22/tcp')}"
+        user = "    key_file: key\n"
+        facts, said = lab.facts(target, user)
+        shown = re.search(r"SHA256:[A-Za-z0-9+/]{43}", said)
+        lab.say(f"{name}, nobody has approved it", not facts and bool(shown))
+        facts, said = lab.facts(target, f"    host_key: {shown.group(0) if shown else ''}\n" + user)
+        if groups == "operator":
+            # This account needs a password for the command, and nobody gives one. So the version is unknown.
+            why = [u["reason"] for u in facts.get("unknown", []) if u["path"] == "device.version"]
+            lab.say(f"{name}: {why}", bool(why) and not facts["os"].get("version_id"))
+        else:
+            lab.say(f"{name}: {facts.get('os', {}).get('version_id')} {'' if facts else said.strip()[-200:]}", facts.get("os", {}).get("version_id") == "1.3.0-epa3")
+        changed = docker("exec", container, "find", "/home", "/etc", "/config", "/tmp", "/opt", "/var/lib", "-newer", "/before", "-type", "f", check=False)
+        lab.say(f"{name}, files that are newer than the start: {changed or 'none'}", not changed)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--provaset", type=Path, required=True)
@@ -148,6 +188,7 @@ def main() -> int:
         try:
             vmware(lab)
             snmp(lab, args.ca)
+            vyos(lab)
         finally:
             lab.end()
     print(f"{lab.bad} wrong")

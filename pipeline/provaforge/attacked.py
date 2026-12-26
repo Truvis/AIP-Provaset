@@ -98,6 +98,8 @@ WAYS = (
         "netscaler", "panos", "bigip", "asa", "ftd", "ios", "iosxe", "iosxr", "nxos", "cisco-secure-email", "junos", "junos-evo", "eos",
         "sma100", "sma1000", "ivanti-connect-secure", "ivanti-policy-secure", "sfos", "dsm", "qts", "quts-hero", "routeros",
     ), "internal/device/snmp_test.go TestSystemsOverSNMP"),
+    Way("device", ("ivanti-epmm", "fmc"), "internal/device/https_test.go TestDevicesWithAPassword"),
+    Way("device", ("ise", "gaia", "sdwan-manager", "sdwan-controller"), "internal/device/shell_test.go TestCommandLines"),
     # SonicOS 7 told a revision and no build in the only recording of a real device: "SonicOS 7.0.1-R1456".
     Way("device", ("sonicos",), "internal/device/snmp_test.go TestSystemsOverSNMP", reads=r"[56]\."),
 )  # fmt: skip

@@ -112,13 +112,44 @@ func (d *Device) serve(conn net.Conn) {
 		}
 		go func() {
 			for r := range asked {
-				r.Reply(r.Type == "pty-req" || r.Type == "shell", nil)
-				if r.Type == "shell" {
+				r.Reply(r.Type == "pty-req" || r.Type == "shell" || r.Type == "exec", nil)
+				switch r.Type {
+				case "shell":
 					go d.shell(channel)
+				case "exec":
+					go d.run(channel, r.Payload)
 				}
 			}
 		}()
 	}
+}
+
+// run answers one command without a terminal.
+func (d *Device) run(c ssh.Channel, payload []byte) {
+	defer c.Close()
+	var command struct{ Line string }
+	if ssh.Unmarshal(payload, &command) != nil {
+		return
+	}
+	d.mu.Lock()
+	d.typed = append(append(d.typed, command.Line...), '\n')
+	d.mu.Unlock()
+	if d.Silent {
+		io.Copy(io.Discard, c)
+		return
+	}
+	for d.Endless != "" {
+		if _, err := io.WriteString(c, d.Endless); err != nil {
+			return
+		}
+	}
+	answer, ok := d.Answers[command.Line]
+	status := struct{ N uint32 }{}
+	if !ok {
+		answer, status.N = "Unknown command.\n", 1
+	}
+	io.WriteString(c, answer)
+	c.SendRequest("exit-status", false, ssh.Marshal(&status))
 }
 
 func (d *Device) key(c ssh.Channel) (byte, error) {

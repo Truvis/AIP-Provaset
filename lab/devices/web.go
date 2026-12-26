@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/hex"
 	"fmt"
 	"io"
 	"log"
@@ -38,4 +39,42 @@ func playVSphere(m machine) (*played, error) {
 			`<RetrieveServiceContentResponse xmlns="urn:vim25"><returnval><about><name>%s</name><version>%s</version><build>%s</build><productLineId>%s</productLineId><apiType>%s</apiType></about></returnval></RetrieveServiceContentResponse>`+
 			`</soapenv:Body></soapenv:Envelope>`, name, version, build, line, kind)
 	}), nil
+}
+
+// playWeb plays the two devices that need a password, with the answers of their documentation.
+func playWeb(m machine) (*played, error) {
+	password := hex.EncodeToString(random(16))
+	in := func(r *http.Request) bool {
+		user, given, ok := r.BasicAuth()
+		return ok && user == "provaset" && given == password
+	}
+	var p *played
+	switch m.System {
+	case "ivanti-epmm":
+		p = serve("api+epmm", "provaset@", func(w http.ResponseWriter, r *http.Request) {
+			if !in(r) || r.URL.Path != "/api/v2/ping" {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			fmt.Fprintf(w, `{"results":{"apiVersion":2,"vspVersion":"VSP %s Build 1 "}}`, m.Version)
+		})
+	case "fmc":
+		token := hex.EncodeToString(random(16))
+		p = serve("api+fmc", "provaset@", func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case r.URL.Path == "/api/fmc_platform/v1/auth/generatetoken" && r.Method == "POST" && in(r):
+				w.Header().Set("X-auth-access-token", token)
+				w.WriteHeader(http.StatusNoContent)
+			case r.URL.Path == "/api/fmc_platform/v1/info/serverversion" && r.Header.Get("X-auth-access-token") == token:
+				fmt.Fprintf(w, `{"items":[{"serverVersion":"%s (build 1)","type":"ServerVersion"}]}`, m.Version)
+			default:
+				w.WriteHeader(http.StatusUnauthorized)
+			}
+		})
+	default:
+		return nil, nil
+	}
+	p.access = append(p.access, "password_file: password-{n}")
+	p.files = map[string]string{"password-{n}": password}
+	return p, nil
 }

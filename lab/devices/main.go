@@ -93,7 +93,7 @@ func run(dir string) error {
 
 // play starts one device.
 func play(m machine) (*played, error) {
-	for _, way := range []func(machine) (*played, error){playVSphere, playSNMP} {
+	for _, way := range []func(machine) (*played, error){playVSphere, playWeb, playShell, playSNMP} {
 		if p, err := way(m); p != nil || err != nil {
 			return p, err
 		}

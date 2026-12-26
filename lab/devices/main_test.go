@@ -23,6 +23,8 @@ func TestEveryDeviceIsUnderstood(t *testing.T) {
 		{"sonicos", "7.0.1-5035"}, {"sonicos", "6.5.4.14-109n"}, {"sma100", "10.2.1.13-72sv"}, {"sma1000", "12.4.3-03245"},
 		{"ivanti-connect-secure", "22.7R2.4"}, {"ivanti-connect-secure", "9.1R17"}, {"ivanti-policy-secure", "22.7R1.3"},
 		{"sfos", "18.5.3"}, {"sfos", "22.0.2-546"}, {"dsm", "7.2.1-69057"}, {"qts", "5.1.2.2533"}, {"quts-hero", "5.1.2.2534"}, {"routeros", "7.23.3"}, {"routeros", "7.25beta2"},
+		{"ivanti-epmm", "12.5.0.1"}, {"fmc", "7.4.1.1"}, {"ise", "3.3 Patch 6"}, {"ise", "3.4.0"}, {"ise", "2.7.0 p4"}, {"sdwan-manager", "20.9.4.1"}, {"sdwan-controller", "17.2.10"},
+		{"gaia", "R81.20 Take 98"}, {"gaia", "R80.40"},
 	} {
 		t.Run(m.System+" "+m.Version, func(t *testing.T) {
 			t.Parallel()
@@ -62,7 +64,7 @@ func TestEveryDeviceIsUnderstood(t *testing.T) {
 // Sophos does, makes no difference to a version without one.
 func same(t *testing.T, system, a, b string) bool {
 	t.Helper()
-	names := map[string]string{"vcenter": "vsphere", "esxi": "vsphere", "junos-evo": "junos-evo", "ivanti-connect-secure": "ivanti", "ivanti-policy-secure": "ivanti", "quts-hero": "qts", "cisco-secure-email": "cisco"}
+	names := map[string]string{"vcenter": "vsphere", "esxi": "vsphere", "junos-evo": "junos-evo", "ivanti-connect-secure": "ivanti", "ivanti-policy-secure": "ivanti", "ivanti-epmm": "ivanti", "sdwan-manager": "cisco", "sdwan-controller": "cisco", "quts-hero": "qts", "cisco-secure-email": "cisco"}
 	name := names[system]
 	if name == "" {
 		name = system

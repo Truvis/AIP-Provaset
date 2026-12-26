@@ -100,11 +100,13 @@ var shellSystems = map[string]shellSystem{
 			return r, nil
 		},
 	},
-	// Seen on the real program, VyOS 1.3.0-epa3: "Version:          VyOS 1.3.0-epa3". There are no
+	// Seen on the real program, VyOS 1.3.0-epa3 (lab/devices/real.py): "Version:          VyOS
+	// 1.3.0-epa3". The program that runs one command of the operational mode is the one that VyOS
+	// uses itself. Typed into its shell, the same command stays in ~/.bash_history. There are no
 	// rows about VyOS.
 	"vyos": {
-		prompt:   regexp.MustCompile(`^[\w.-]+@[\w.-]+:[~\w./-]*[$>] ?$`),
-		commands: []string{"show version"},
+		direct:   true,
+		commands: []string{"/opt/vyatta/bin/vyatta-op-cmd-wrapper show version"},
 		read: func(a []string) (reading, error) {
 			r := reading{system: "vyos", version: strings.TrimPrefix(after(a[0], "Version:"), "VyOS "), model: after(a[0], "Hardware model:")}
 			if !vyosRelease.MatchString(r.version) {

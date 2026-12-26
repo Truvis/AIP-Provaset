@@ -145,7 +145,7 @@ func TestCommandLines(t *testing.T) {
 		{"Gaia", "gaia", "MyGW> ", map[string]string{"show version all": gaiaVersionText, "cpstat os -f updates": gaiaUpdates}, "gaia", "R81.20 Take 89", "", ""},
 		{"Gaia that does not tell the Take", "gaia", "MyGW:0> ", map[string]string{"show version all": gaiaVersionText, "cpstat os -f updates": "CLINFR0329  Invalid command\n"}, "gaia", "", "Take", ""},
 		{"NetScaler", "netscaler", "> ", map[string]string{"show ns version": ns}, "netscaler", "13.1-37.106 FIPS", "", ""},
-		{"VyOS", "vyos", "vyos@vyos:~$ ", map[string]string{"show version": vyosText}, "vyos", "1.3.0-epa3", "", "Standard PC"},
+		{"VyOS", "vyos", "vyos@vyos:~$ ", map[string]string{"/opt/vyatta/bin/vyatta-op-cmd-wrapper show version": vyosText}, "vyos", "1.3.0-epa3", "", "Standard PC"},
 	} {
 		for _, form := range []string{"plain", "echo", "pager", "colours"} {
 			t.Run(c.name+", "+form, func(t *testing.T) {
@@ -255,6 +255,20 @@ func TestCommandLinesThatLie(t *testing.T) {
 			}
 		})
 	}
+	const wrapper = "/opt/vyatta/bin/vyatta-op-cmd-wrapper show version"
+	for name, d := range map[string]*sshtest.Device{
+		"without an end": {Endless: strings.Repeat(mark, 100)},
+		"longer than":    {Endless: "\x1b[2J\n"},
+		"status 1":       {},
+	} {
+		t.Run("a single command, "+name, func(t *testing.T) {
+			t.Parallel()
+			f, _, err := readShellOf(t, "vyos", d)
+			if err == nil || f != nil || strings.Contains(err.Error(), mark) || strings.Contains(err.Error(), "\x1b") || !strings.Contains(err.Error(), wrapper) {
+				t.Errorf("%v, %v", f, err)
+			}
+		})
+	}
 	t.Run("slow, and then right", func(t *testing.T) {
 		t.Parallel()
 		f, _, err := readShellOf(t, "gaia", &sshtest.Device{Prompt: "MyGW> ", Answers: answers, Wait: 300 * time.Millisecond})
@@ -281,17 +295,19 @@ func TestTheTableOfCommands(t *testing.T) {
 		t.Fatalf("%d names and %d systems", len(shellNames), len(shellSystems))
 	}
 	for name, s := range shellSystems {
-		if !slices.Contains(shellNames, name) || len(s.commands) == 0 || s.prompt == nil {
+		if !slices.Contains(shellNames, name) || len(s.commands) == 0 || s.prompt == nil != s.direct {
 			t.Errorf("%s is not complete", name)
+			continue
 		}
 		for _, c := range s.commands {
+			c = strings.TrimPrefix(c, "/opt/vyatta/bin/vyatta-op-cmd-wrapper ")
 			first := strings.Fields(c)[0]
 			if !slices.Contains([]string{"show", "get", "cpstat"}, first) || strings.ContainsAny(c, "\n\r;|&`$<>\\") || strings.Contains(c, "tech") {
 				t.Errorf("%s types %q", name, c)
 			}
 		}
 		for _, bad := range []string{"fw1(config)# ", "[edit]", "user@host# ", "Password: ", "", "root@linux:/# "} {
-			if s.prompt.MatchString(bad) && !configuring.MatchString(bad) {
+			if !s.direct && s.prompt.MatchString(bad) && !configuring.MatchString(bad) {
 				t.Errorf("%s would type at %q", name, bad)
 			}
 		}
