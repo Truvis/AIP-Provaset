@@ -219,6 +219,8 @@ A version row holds for the builds of its release. `docs/SPEC.md` section 5.2 sa
 
 The scanner looks for the programs of a closed table (`internal/collect/programtable.go`) and for the libraries that rows speak about (`internal/collect/libraries.go`). Everything else on a disk stays unseen, and the report does not name what it did not look for.
 
+**The rows have to be in the content.** `scripts/get-version-data.sh`, which the owner's console uses, makes only those about the packages of distributions. The rows about programs, libraries, Windows and devices are made by the commands in `pipeline/README.md`. Without them nobody looks for a program, and no report says that something is missing.
+
 **What it does not find**
 
 - **A program in a directory that nothing names.** It follows processes, units, init scripts, the usual directories and the web server. A program that is switched off and lies in `/data/tools/x` is not found, and nothing says so. In a file system without processes only the usual directories, the units and the web server are left.
@@ -276,6 +278,7 @@ Firewalls, gateways, switches, storage systems, VMware and other appliances. `do
 - **An old program of a maker who repairs only its newest branch** has many findings and one update. The report names the first repaired version of the newer branch and says that the installed one gets none.
 - **An old version on a branch that nobody speaks about has many unknown answers**: 230 for a Confluence 8.5.3, 69 for a Zimbra 9.0.0. The report has them as one group for each program, and the JSON file each one.
 - **What it costs, before and after the join** (2026-12-26, the middle of three scans on a busy computer, with the content of that day). A small Debian container with 88 packages: 10 commands and 78 KB before, 23 and 79 KB after, 6.2 and 6.9 seconds of processor time, 240 MB of memory both times, most of it for loading the content. A big one with 2,575 packages, 210 processes, Jenkins, Tomcat and Java: 266 commands and 2.1 MB before, 301 and 3.3 MB after, 15.9 and 17.0 seconds, 520 and 500 MB. 1 MB of that is the list of names at the end of `jenkins.war`. A recorded Windows Server 2022: 6 seconds and 240 MB both times, and with ten programs in the file the same.
+- **The console says less than the report.** The page of a machine has one sentence, "The version data covers this system only in part" or the number of what could not be compared. Which directory was closed and of which programs only some flaws are known stands in the report of `provaset scan` and in the API (`version_check.reasons` of a machine).
 - **The name of a program is a word for the scanner** (`mssql-2019`, `confluence-data-center`), and only some places of a report write the name that its maker uses.
 
 ### 7.5 What version rows from feeds cannot tell
