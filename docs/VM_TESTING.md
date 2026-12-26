@@ -12,6 +12,8 @@ Read `docs/LIMITS.md` as well. Provaset is a prototype: it knows few flaws, and 
 
 ## 1. Which machine to create
 
+You have a Proxmox VE server? `docs/PROXMOX_LAB.md` builds the three machines of this section with one block of text. Then go on with step 2.2.
+
 ### 1.1 How many
 
 One machine is enough to begin: the scanner runs on it, and its test targets are containers on the same machine. That covers sections 2 to 4.

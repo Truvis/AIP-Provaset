@@ -18,6 +18,8 @@ What it checks:
   scripts      every script in scripts/: mode, first line, "set -eu", help,
                syntax, the switches and habits that no script may have, and
                the helper image. Runs shellcheck when it is installed
+  lab on Proxmox  the same for the scripts in scripts/proxmox/, and no real
+               key in them
   workflows    triggers, least-privilege permissions, pinned actions, where
                each secret may appear, what may run next to the signing key
   locks        the pinned Python packages of the workflows with a secret
@@ -91,6 +93,7 @@ REQUIRED_FILES = [
     "docs/LIMITS.md",
     "docs/VM_TESTING.md",
     "docs/CONSOLE_GUIDE.md",
+    "docs/PROXMOX_LAB.md",
     "examples/README.md",
     "examples/console/docker-compose.yml",
     "examples/console/docker-compose.open.yml",
@@ -115,6 +118,7 @@ DOC_FILES = [
     "docs/LIMITS.md",
     "docs/VM_TESTING.md",
     "docs/CONSOLE_GUIDE.md",
+    "docs/PROXMOX_LAB.md",
     "examples/README.md",
 ]
 
@@ -495,10 +499,39 @@ SCRIPT_NEVER = [
     (re.compile(r"\beval\b"), "uses eval"),
     (re.compile(r"\brm\s+-[a-z]*r[a-z]*f?\s+(--\s+)?(/|~|\$HOME|\"\$HOME\"|\"?\$DATA_DIR\"?|\"?\$PROJECT_DIR\"?)(\s|$)"), "removes a whole home, data or project directory"),
 ]
+# The lab on a Proxmox VE server. Two of these are pasted into the shell of that
+# server, so each one works alone.
+LAB_DIR = f"{SCRIPT_DIR}/proxmox"
+LAB_SCRIPTS = {"create-lab.sh": "#!/bin/bash", "make-paste.sh": "#!/bin/sh", "remove-lab.sh": "#!/bin/bash"}
+LAB_KEY = re.compile(r"\bssh-(?:ed25519|rsa) AAAA[A-Za-z0-9+/]{8}")
+# The account of the lab has a key and no password, so its sudo cannot ask for one.
+LAB_ALLOWED = {"create-lab.sh": 'sudo: "ALL=(ALL) NOPASSWD:ALL"'}
 # None when it is not installed. The self-test sets it to None for most cases,
 # because one run takes seconds.
 SHELLCHECK = shutil.which("shellcheck")
 SHELLCHECK_ARGS = ["--external-sources", "--source-path=SCRIPTDIR"]
+
+
+def check_lab() -> None:
+    """The scripts that build and remove the lab on a Proxmox VE server."""
+    found = sorted(rel.rsplit("/", 1)[1] for rel in listed_files(LAB_DIR))
+    check(found == sorted(LAB_SCRIPTS), f"{LAB_DIR}: expected {sorted(LAB_SCRIPTS)}, found {found}")
+    page = read("docs/PROXMOX_LAB.md") if exists("docs/PROXMOX_LAB.md") else ""
+    for name in found:
+        rel, text = f"{LAB_DIR}/{name}", read(f"{LAB_DIR}/{name}")
+        check((ROOT / rel).stat().st_mode & 0o111 == 0o111, f"{rel}: is not executable")
+        check(text.startswith(LAB_SCRIPTS.get(name, "#!") + "\n# "), f"{rel}: must start with {LAB_SCRIPTS.get(name)} and a comment that says what it does")
+        check(re.search(r"^set -eu(o pipefail)?$", text, re.M) is not None, f"{rel}: set -eu is missing")
+        check("Exit code" in text and "--dry-run" in text, f"{rel}: the help text must name --dry-run and the exit codes")
+        check(name in page, f"docs/PROXMOX_LAB.md: does not mention {name}")
+        for pattern, what in SCRIPT_NEVER:
+            hits = [line.strip()[:80] for line in re.sub(r"\\\n", " ", text).splitlines() if pattern.search(line) and line.strip() != LAB_ALLOWED.get(name)]
+            check(not hits, f"{rel}: {what}: {hits[:1]}")
+        if SHELLCHECK is not None:
+            proc = subprocess.run([SHELLCHECK, "--format=gcc", str(ROOT / rel)], capture_output=True, text=True, timeout=120)
+            check(proc.returncode == 0, f"{rel}: shellcheck: {proc.stdout.strip()[:400]}")
+        # The key of a real lab stays out of the repository. make-paste.sh puts it into the block.
+        check(LAB_KEY.search(text) is None, f"{rel}: holds a public key")
 
 
 def check_scripts() -> None:
@@ -1052,6 +1085,7 @@ SECTIONS = [
     ("compose", check_compose),
     ("examples", check_configs),
     ("scripts", check_scripts),
+    ("lab on Proxmox", check_lab),
     ("workflows", check_workflows),
     ("makefile", check_makefile),
     ("worked example", check_worked_example),
