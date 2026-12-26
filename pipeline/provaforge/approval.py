@@ -20,6 +20,7 @@ says who did.
 from __future__ import annotations
 
 import sys
+import textwrap
 from datetime import date
 from pathlib import Path
 from typing import Any, Callable
@@ -113,7 +114,8 @@ def approve(
                 say("\nStopped. Nothing was approved.")
                 return result
             accepted.append(group)
-        say(f"\nWHAT YOU VOUCH FOR\nWith your name you say: \"{VOUCHES}\"\n")
+        say("\nWHAT YOU VOUCH FOR")
+        say(textwrap.fill(f'With your name you say: "{VOUCHES}"', 100, break_on_hyphens=False) + "\n")
         name = " ".join(ask("Your name, as it goes into every report: ").split())
         if not signing.is_name(name):
             say("\nThat is no name. Nothing was approved.")

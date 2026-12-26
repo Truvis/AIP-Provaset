@@ -220,7 +220,9 @@ def test_a_person_approves(batch):
     result, said = decide(batch, "  Jane   Example ", "approve")
     folder = batch.content / "approvals" / digest[:16]
     assert result == {"report_sha256": digest, "approved": True, "folder": str(folder)}
-    assert said.index("Version data of 2026-12-25") < said.index("WHAT YOU VOUCH FOR") < said.index(VOUCHES) < said.index("Written: ")
+    one_line = " ".join(said.split())
+    assert one_line.index("Version data of 2026-12-25") < one_line.index("WHAT YOU VOUCH FOR") < one_line.index(VOUCHES) < one_line.index("Written: ")
+    assert all(len(line) <= 100 for line in said.splitlines() if "http" not in line and "/" not in line)
     written = read_json(folder / "approval.json")
     assert (written["approved_by"], written["approved_on"], written["vouches_for"], written["accepted"]) == (PERSON, "2026-12-25", VOUCHES, [])
     listed = read_json(batch.out / "manifest.json")["bundles"]
