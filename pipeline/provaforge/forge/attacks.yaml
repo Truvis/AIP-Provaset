@@ -81,7 +81,7 @@ classes:
     needs: [pkg with vendor, list of vendor repositories]
     shapes: all
     must_never: [not_affected]
-    engine: {state: covered, by: docs/SPEC.md 5.2 (elsewhere and foreign), measured: "no"}
+    engine: {state: covered, by: docs/SPEC.md 5.2 (elsewhere and foreign), measured: facts}
 
   - id: raised-epoch
     group: rows
@@ -163,7 +163,7 @@ classes:
     needs: [pkg with module]
     shapes: all
     must_never: [not_affected]
-    engine: {state: covered, by: docs/SPEC.md 5 (module streams), measured: "no"}
+    engine: {state: covered, by: docs/SPEC.md 5 (module streams), measured: facts}
 
   - id: fix-is-a-setting
     group: rows
@@ -195,7 +195,7 @@ classes:
     needs: [product, instances]
     shapes: all
     must_never: [not_affected, affected_not_exposed]
-    engine: {state: covered, by: docs/SPEC.md 5 (product rows) and the fact instances, measured: "no"}
+    engine: {state: covered, by: docs/SPEC.md 5 (product rows) and the fact instances, measured: lab}
 
   - id: foreign-kernel
     group: rows
@@ -244,7 +244,7 @@ classes:
     needs: [instances]
     shapes: [service-used, listening-service, server-setting, setting-combination, fix-by-setting, rule-text, related-directives, server-role]
     must_never: [affected_not_exposed]
-    engine: {state: partly, by: the fact instances. A copy without a title of its own is a named limit, measured: facts}
+    engine: {state: partly, by: the fact instances. A copy without a title of its own is a named limit, measured: lab}
 
   - id: started-on-demand
     group: place
@@ -309,7 +309,7 @@ classes:
     needs: [instances]
     shapes: with_setting
     must_never: [affected_not_exposed]
-    engine: {state: covered, by: the fact instances reads the file as the process sees it or says unknown, measured: "no"}
+    engine: {state: covered, by: the fact instances reads the file as the process sees it or says unknown, measured: lab}
 
   - id: file-not-there
     group: file
@@ -358,7 +358,7 @@ classes:
     needs: [the file fact of the form]
     shapes: with_setting
     must_never: [affected_not_exposed]
-    engine: {state: covered, by: the reader of each format is compared with its program, measured: "no"}
+    engine: {state: covered, by: the reader of each format is compared with its program, measured: lab}
 
   - id: value-the-program-ignores
     group: text
@@ -374,7 +374,7 @@ classes:
     needs: [the file fact of the form]
     shapes: with_setting
     must_never: [affected_not_exposed]
-    engine: {state: partly, by: the readers refuse such values for Samba. The running program after a reload is open, measured: "no"}
+    engine: {state: partly, by: the readers refuse such values for Samba. The running program after a reload is open, measured: lab}
 
   - id: path-and-pattern-spelling
     group: text

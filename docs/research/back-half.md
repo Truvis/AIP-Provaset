@@ -76,7 +76,23 @@ Each check here was written by code from the known form of its flaw. Then every 
 
 The states of the two forms of `file-setting` were built too, for the OpenSSH client and for cups-browsed. One gives a wrong alarm: `ssh` takes the first of two values, and the shape looks at all of them. Without an unsafe value the scanner always says "unknown" there, as the shape wants.
 
-## 4. The benchmark
+## 4. One check the whole way
+
+CVE-2025-62168 (Squid) went from the pages of the vendor to a tier: claims, form, 30 states, a check with 64 tests, machines, attacks, gate. No model took part. The pages are real, and the two readings behind the claims were written by hand by the agent of the front half.
+
+| Try | Decision | Why |
+| --- | --- | --- |
+| 1 | Falls back to its versions, T2 | Two attacks fooled the check, and 9 classes had not run |
+| 2 | Ended by a scan that took more than two minutes on the busy machine | The lab now loses one case and keeps the rest |
+| 3 | **Accepted for review, T1** | 23 states proven and 2 impossible, 87 cases of 22 classes without a wrong answer, 7 classes do not apply, all 3 changes of the form noticed |
+
+- Both attacks of the first try were faults of the scanner and not of the check (section 2, the last two rows). They are repaired, and Squid itself says so in the recorded answers.
+- 37 texts were refused by Squid and count as "it never runs like that". Six more machines did not come into the state that was wanted and prove nothing.
+- Four things wait for a person: a Squid without a package gives no finding, a package `squid3` that no row names gives none either, an account without root does not see an old process, and a file that is changed within two seconds after the start counts as read.
+- **T1 here means one build of one release** (5.7-2+deb12u3 on Debian 12), in a container with systemd. The rows for Red Hat and Alpine were tried with versions only.
+- It took 75 minutes at a load of 30 to 60, one container at a time. A second run with the finished machines took half a minute.
+
+## 5. The benchmark
 
 `bench run` takes the 19 flaws of the known set and the 6 of the held-back part from their form to a score, plants 13 errors, and writes one file. The first one is `pipeline/provaforge/forge/bench/scores/2026-12-26-without-a-lab.json`.
 
@@ -94,7 +110,7 @@ The states of the two forms of `file-setting` were built too, for the OpenSSH cl
 - The held-back part was drawn by chance from the version-only flaws of batch 2. Its file lies outside of the repository (sha256 `965aa9eaed9ffcb4111bec69e060cae79cffe42c9b2bbd516a36c0fc8b578978`), and no result, log or commit names a flaw of it. It holds no flaw with a condition: that needs a form from a person.
 - **The run with a lab was not done.** The load of the machine was between 20 and 75 for hours, and the agreed limit is 12. `bench run --lab --keep DIR` waits by itself and goes on where it was interrupted.
 
-## 5. The released checks
+## 6. The released checks
 
 `attack` ran the library against all 19 released checks without a lab: 31,964 cases, 0 wrong safe answers, 29 wrong alarms, and 4 of 431 mutations without a test that notices. The four are in CVE-2024-47176: three in a mitigation that changes no verdict, one in a second name of the setting. The machines were not tried against the released checks. They were tried against the checks that code wrote from the same forms.
 

@@ -164,7 +164,7 @@ The 7 samples, the 12 of batch 1 and the 48 of batch 2, from `known_flaws.yaml`.
 
 One counterexample of CVE-2025-10230 (W8) is several in one and counts three times. The largest class is `start-options-elsewhere` with 17, then `build-of-another-release` with 8 in eight checks.
 
-**What answers them today:** 21 classes are covered by the engine, 11 partly, one is open (`saved-and-live-differ`, no fact reads the files of `sysctl.d`). **11 classes were shown in a lab with the present engine, on one program and one release each, 11 on facts or versions that code wrote, and 11 not at all.** The field `measured` in `attacks.yaml` says which is which.
+**What answers them today:** 21 classes are covered by the engine, 11 partly, one is open (`saved-and-live-differ`, no fact reads the files of `sysctl.d`). **16 classes were shown in a lab with the present engine, on one program and one release each, 12 on facts or versions that code wrote, and 5 not at all.** The field `measured` in `attacks.yaml` says which is which.
 
 A class says who knows the truth. It is always the program's own test command, the vendor's version list or the process list, never the scanner.
 
@@ -247,6 +247,7 @@ Designed after the documentation of 2026-12, checked against the SDK's own schem
 | Every line passes, some states need a virtual machine, or the shape or the vendor's words do not allow "not exposed" | `accept_for_review` | T3 |
 | Every line passes, all states are proven, and the shape allows T1 | `accept_for_review` | T1 |
 
+- **The check for the person** stands in `detection/accepted/` with the tier of the gate and the images on which it was proven, or in `detection/fallback/` as the version rows alone. The one in `detection/` stays as it was attacked, because proof, attacks and score name its hash.
 - **A known limit** is a wrong safe answer in a case that `attacks.yaml` names under `limit_when` or a state with `limit: true`. It does not refuse the check. It is counted apart and goes on the list that a person accepts by name. Only this contract adds one. The list is short: an old process that an account without root cannot see, a library or a Java archive that was replaced under a running program, a program without a package.
 - **A state that cannot exist** is not waited for: the program refuses the text, or has no such thing (`miniserv.conf` has no include). The proof says which, and the gate counts it apart.
 - Wrong alarms never refuse. They are listed with their cause and stand in the summary of the check.
@@ -383,7 +384,7 @@ orders.merge(...) -> dict                             # work orders with the num
 
 - The lab knows eight programs. A form about any other one falls back to its versions, because its states stay unproven. Nothing is built for `service-used`, `listening-service`, `program-module`, `kernel-module`, `kernel-setting` and `outside-answer`: the first two have no setting to test, the others need a module, a kernel or a connection.
 - Each program runs on one or a few releases. "Held" means held there.
-- The full run of the benchmark with a lab has not been done. It takes more than an hour on a quiet machine, and other teams kept this one busy. What ran with a lab ran flaw by flaw (`docs/research/back-half.md`).
+- The full run of the benchmark with a lab has not been done, because other teams kept the machine busy. What ran with a lab ran flaw by flaw (`docs/research/back-half.md`). One check went the whole way.
 - A model that looks for new classes (F7) does not exist. A new class is added by hand.
 - The date rule for rows knows Debian and Ubuntu only.
 - "Truth" is the program's own test command. Where that reads the file in another way than the program that serves, the truth is wrong too. It happened once (`testparm` and `samba`).

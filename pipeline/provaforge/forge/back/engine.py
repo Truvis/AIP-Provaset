@@ -154,9 +154,13 @@ def run_documents(form: dict[str, Any], rows: list[dict[str, Any]], claims: dict
     score = gate.decide(documents, lint=lint, mutations=changed, elsewhere=silent, rows_checked=options.rows_checked, quotes_checked=options.quotes_checked, made_at=made_at, lab_seconds=lab_seconds, questions=options.questions)
     documents["score"] = score
     write_json(where.score, score)
+    for old in ("fallback", "accepted"):  # of an earlier run with another decision
+        (where.detection_dir / old / f"{cve}.json").unlink(missing_ok=True)
     if score["decision"] == "fall_back":
         plain = detection_module.fall_back(check, form)
         write_json(where.detection_dir / "fallback" / f"{cve}.json", plain)
+    elif score["decision"] == "accept_for_review":
+        write_json(where.detection_dir / "accepted" / f"{cve}.json", detection_module.accepted(check, score, shown))
     write_text(where.page, page.page(documents))
     write_json(where.root / "lessons.json", lessons.learn(score, tried, shown))
     if not options.quiet:
