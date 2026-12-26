@@ -218,8 +218,14 @@ func (b *startBuilder) list(path string, pairs ...string) string {
 	return address(path, q)
 }
 
-// flawHref is the page of a flaw: who has it, and for whom nobody knows.
-func flawHref(id string) string { return "/cve/" + url.PathEscape(id) }
+// flawHref is the page of a flaw: who has it, and for whom nobody knows. An entry
+// of a feed without a number of the CVE list has the page of the data alone.
+func flawHref(id string) string {
+	if !core.IsCVE(id) {
+		return "/detections/" + url.PathEscape(id)
+	}
+	return "/cve/" + url.PathEscape(id)
+}
 
 // startAttacks are the flaws that attackers use and that are open here.
 type startAttacks struct {

@@ -40,17 +40,12 @@ func (s *Server) quality(w http.ResponseWriter, r *Request) error {
 		return err
 	}
 	unknown := map[string]int{}
-	for at := (core.Page{Limit: core.MaxPageSize}); ; {
-		groups, err := services.Groups.Findings(ctx, p, core.GroupQuery{By: core.ByDetection, Open: []string{}, Filter: core.FindingFilter{States: openStates()[:1], Verdicts: openVerdicts, Origin: core.OriginDetection}}, at)
-		if err != nil {
-			return err
-		}
-		for _, g := range groups.Items {
-			unknown[g.Key] = g.Findings
-		}
-		if at.Cursor = groups.Next; groups.Next == "" {
-			break
-		}
+	groups, err := services.Groups.Findings(ctx, p, core.GroupQuery{By: core.ByDetection, Open: []string{}, Numbers: true, Filter: core.FindingFilter{States: openStates()[:1], Verdicts: openVerdicts, Origin: core.OriginDetection}}, core.Page{Limit: core.MaxPageSize})
+	if err != nil {
+		return err
+	}
+	for _, g := range groups.Items {
+		unknown[g.Key] = g.Findings
 	}
 	start, err := services.Start.Page(ctx, p, core.StartQuery{View: core.StartSecurity, Blocks: []core.BlockID{core.BlockContent}})
 	if err != nil {

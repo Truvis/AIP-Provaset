@@ -49,6 +49,18 @@ func groupFindings(ctx context.Context, r Reader, q GroupQuery, page Page) (out 
 	if both {
 		first = q.Then
 	}
+	if q.Numbers { // who counts findings needs neither machines nor names nor dates
+		cells, err := r.GroupNumbers(ctx, q.Filter, q.By)
+		if err != nil {
+			return out, err
+		}
+		out.Items = groupsOf(q.By, q.Filter, cells, nil, func(c GroupCell) string { return c.Key }, func(s GroupSize) string { return s.Key })
+		out.Total = len(out.Items)
+		for _, c := range cells {
+			out.All.add(c)
+		}
+		return out, nil
+	}
 	cells, err := r.GroupCells(ctx, q.Filter, q.By, first)
 	if err != nil {
 		return out, err
@@ -104,7 +116,7 @@ func groupFindings(ctx context.Context, r Reader, q GroupQuery, page Page) (out 
 	var open []string
 	for i := range out.Items {
 		g := &out.Items[i]
-		g.Open = q.Open == nil && out.Total <= OpenGroups || slices.ContainsFunc(q.Open, func(k string) bool { return FoldKey(q.By, k) == FoldKey(q.By, g.Key) })
+		g.Open = q.Open == nil && (out.Total <= OpenGroups || page.Cursor == "" && i < q.OpenFirst) || slices.ContainsFunc(q.Open, func(k string) bool { return FoldKey(q.By, k) == FoldKey(q.By, g.Key) })
 		if g.Open = g.Open && len(open) < maxOpened && g.Findings+g.Accepted+g.FalseAlarms > 0; g.Open {
 			open = append(open, g.Key)
 		}

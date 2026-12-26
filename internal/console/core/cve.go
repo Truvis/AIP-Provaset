@@ -348,10 +348,6 @@ func (f *Flaw) Sources() []string {
 	return slices.Compact(out)
 }
 
-func platformOf(list []Release, platform string) bool {
-	return slices.ContainsFunc(list, func(r Release) bool { return r.covers(platform) })
-}
-
 // AnswerFor says whether a machine has the flaw, in one of the ten answers of the
 // page "why not". It rests on what the store has: the finding, the last scan, the
 // packages, and the version data of today. The page "why not" goes through the

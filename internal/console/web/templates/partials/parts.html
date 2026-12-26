@@ -9,8 +9,6 @@
 {{/* Numbered work on a machine: []Task. */}}
 {{define "todo"}}<ol class="nums">{{range .}}<li><div>{{.Text}}{{with .Command}}{{template "cmd" .}}{{end}}</div></li>{{end}}</ol>{{end}}
 
-{{/* Short facts under each other: []Point, from the function points. "dots" is the same without icons: []string. */}}
-{{define "points"}}<ul class="l">{{range .}}<li><span class="ic">{{template "icon" (mark "" .Icon "")}}</span><div>{{.Text}}</div></li>{{end}}</ul>{{end}}
 {{define "dots"}}<ul class="dots">{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
 
 {{/* Fingerprints under each other in blocks of four, so that a person can compare them: []Print. */}}
@@ -19,9 +17,6 @@
 {{/* The next seven days of a schedule: Week, from the function newWeek. The words stand beside it. "week-days" is the head of its column. */}}
 {{define "week"}}<div class="week7" role="img" aria-label="{{.Label}}">{{range .Days}}<i{{with .}} class="{{.}}"{{end}}></i>{{end}}</div>{{end}}
 {{define "week-days"}}<div class="week7" aria-hidden="true">{{range .}}<span>{{.}}</span>{{end}}</div>{{end}}
-
-{{/* The next runs in the time zone of the schedule and in UTC: []NextRun. */}}
-{{define "next-runs"}}<table class="keep"><thead><tr><th scope="col">Local time</th><th scope="col">UTC</th></tr></thead><tbody>{{range .}}<tr><td>{{.Local}}</td><td class="nw">{{.UTC}}</td></tr>{{end}}</tbody></table>{{end}}
 
 {{/* A question of the review: Question. Amber until it is answered. app.js counts the answers and leads to the next open one. */}}
 {{define "question"}}<fieldset class="qa{{if not .Answer}} open{{end}}" id="q-{{.ID}}"{{if .Error}} aria-describedby="q-{{.ID}}-err"{{else if .Hint}} aria-describedby="q-{{.ID}}-h"{{end}}><legend class="sr">{{.Text}}</legend><p>{{.Text}}</p>{{with .Error}}<span class="late" id="q-{{$.ID}}-err">{{template "i-alert"}} {{.}}</span>{{end}}{{with .Hint}}<p class="q sm" id="q-{{$.ID}}-h">{{.}}</p>{{end}}<div class="row"><div class="seg s"><label><input type="radio" name="q-{{.ID}}" value="yes"{{if eq .Answer "yes"}} checked{{end}}>Yes</label><label><input type="radio" name="q-{{.ID}}" value="no"{{if eq .Answer "no"}} checked{{end}}>No</label></div><details class="more"{{if .Note}} open{{end}}><summary>Note</summary><input class="in" id="q-{{.ID}}-n" name="q-{{.ID}}-note" aria-label="Note" value="{{.Note}}"></details></div></fieldset>{{end}}
@@ -38,9 +33,6 @@
 
 {{/* Recovery codes, shown once: []string. */}}
 {{define "codes"}}<ul class="codes">{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
-
-{{/* A time line of events, one entry for one event: []Event. */}}
-{{define "tline"}}<ol class="tline">{{range .}}<li><time datetime="{{machinetime .At}}">{{clock .At}}</time><span class="ic {{.Tone}}">{{template "icon" (mark "" .Icon "")}}</span><div><p class="t">{{if .Href}}<a href="{{.Href}}">{{.Text}}</a>{{else}}{{.Text}}{{end}}</p>{{with .Sub}}<small>{{.}}</small>{{end}}</div>{{with .End}}<div class="e">{{template "chip" .}}</div>{{end}}</li>{{end}}</ol>{{end}}
 
 {{/* A line of a log: LogLine. With commands behind it it opens without a script. A problem carries the command that repairs it. */}}
 {{define "log-line"}}<li{{with .ID}} id="{{.}}"{{end}} class="{{.Tone}}">{{if .Steps}}<details{{with .ID}} id="{{.}}-d"{{end}}><summary>{{template "log-row" .}}</summary><ul>{{range .Steps}}<li class="{{.Tone}}">{{template "log-row" .}}</li>{{end}}{{if .Flaw.Text}}<li class="log-all"><a href="{{.Flaw.Href}}">{{.Flaw.Text}} on all machines</a></li>{{end}}</ul></details>{{else}}{{template "log-row" .}}{{end}}{{if or .Harm .How .Cure .Next}}<div class="cure">{{if or .Harm (and .Next (not .How) (not .Cure))}}<p>{{range .Harm}}{{if .Href}}<a class="cve" href="{{.Href}}">{{.Text}}</a>{{else}}{{.Text}}{{end}}{{end}}{{if and .Next (not .How) (not .Cure)}} <a href="{{.Next.Href}}">{{.Next.Text}}</a>{{end}}</p>{{end}}{{if .How}}<p>{{.How}}{{with .Next}} <a href="{{.Href}}">{{.Text}}</a>{{end}}</p>{{end}}{{with .Cure}}{{template "cmd" .}}{{end}}</div>{{end}}</li>{{end}}

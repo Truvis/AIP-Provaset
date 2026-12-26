@@ -53,15 +53,19 @@ func TestTimesOfThePages(t *testing.T) {
 	pages = slices.DeleteFunc(pages, func(p string) bool { // a detection that the sample content does not have
 		return strings.HasPrefix(p, "/detections/") && c.send("GET", p, "", nil).status != 200
 	})
-	if work := workPages(t, c); os.Getenv(timingVariable+"_ONLY") == "work" { // the pages of CONSOLE_NEXT.md alone
+	work := workPages(t, c)
+	switch html := newPages(c, machine, finding, detection); os.Getenv(timingVariable + "_ONLY") {
+	case "work": // the answers behind the pages of CONSOLE_NEXT.md
 		pages = work
-	} else {
-		pages = append(pages, work...)
+	case "pages": // these pages themselves
+		pages = html
+	default:
+		pages = slices.Concat(pages, html, work)
 	}
 	if only := os.Getenv("PROVASET_PAGE_ONLY"); only != "" { // to look at one page, with -cpuprofile
 		pages = strings.Split(only, " ")
 	}
-	const rounds = 20
+	const rounds, fresh = 20, 5
 	open := func(path string) {
 		if a := c.send("GET", path, "", nil); a.status != 200 {
 			t.Fatalf("%s: %d %s\n%s", path, a.status, a.main(), c.r.log)
@@ -83,13 +87,23 @@ func TestTimesOfThePages(t *testing.T) {
 		}
 	}
 	var table strings.Builder
-	fmt.Fprintf(&table, "%-66s %8s %8s %8s\n", "page", "cpu", "50%", "95%")
+	fmt.Fprintf(&table, "%-66s %8s %8s %8s %8s\n", "page", "first", "cpu", "50%", "95%")
+	task := text(c.want("/api/v1/tasks"), "items.0.id")
 	for _, p := range pages {
 		open(p)
 		// The test compares an answer with its description once. That is no work
 		// of the console.
 		described := c.tracker.schemas
 		c.tracker.schemas = nil
+		// The numbers of groups are kept until something is written. The first
+		// column is the page right after that.
+		var first time.Duration
+		for range fresh {
+			c.call("POST", "/api/v1/comments", map[string]any{"on": "task", "id": task, "text": "x"}, 201)
+			before := used()
+			open(p)
+			first += used() - before
+		}
 		var took []time.Duration
 		cpu := used()
 		for range rounds {
@@ -101,7 +115,7 @@ func TestTimesOfThePages(t *testing.T) {
 		c.tracker.schemas = described
 		slices.Sort(took)
 		name := strings.NewReplacer("/api/v1", "API ", fix, "{key}", finding, "{id}", machine, "{id}").Replace(p)
-		fmt.Fprintf(&table, "%-66s %8s %8s %8s\n", name, each.Round(time.Millisecond), took[rounds/2].Round(time.Millisecond), took[rounds*95/100].Round(time.Millisecond))
+		fmt.Fprintf(&table, "%-66s %8s %8s %8s %8s\n", name, (first / fresh).Round(time.Millisecond), each.Round(time.Millisecond), took[rounds/2].Round(time.Millisecond), took[rounds*95/100].Round(time.Millisecond))
 		limit := 300 * time.Millisecond
 		if strings.HasPrefix(p, "/reports/new") {
 			// The form counts what the report would hold, for two seconds at most.
@@ -159,6 +173,28 @@ func workPages(t *testing.T, c *client) []string {
 		out[i] = strings.ReplaceAll(out[i], " ", "%20")
 	}
 	return out
+}
+
+// newPages are the pages of CONSOLE_NEXT.md, with every query and the HTML.
+func newPages(c *client, machine, finding, detection string) []string {
+	scan := text(c.want("/api/v1/scans?state=completed"), "items.0.id")
+	task := text(c.want("/api/v1/tasks"), "items.0.id")
+	fix := text(c.want("/api/v1/fixes"), "items.0.key")
+	owner := url.QueryEscape(text(c.want("/api/v1/machines"), "items.0.owner"))
+	for _, x := range at(c.want("/api/v1/findings?state=open&limit=200"), "items").([]any) { // one that the CVE list could have
+		if id := text(x, "detection_id"); core.IsCVE(id) {
+			detection = id
+			break
+		}
+	}
+	out := []string{"/?view=management", "/?view=programme", "/?view=security", "/?view=work", "/?view=audit", "/?view=security&by=system",
+		"/findings?group=owner", "/findings?group=attacks", "/findings?group=due", "/findings?group=product", "/findings?group=scan", "/findings?group=owner&owner=" + owner, "/findings?attacks=exploited", "/findings/" + finding, "/findings/save-filter?owner=" + owner, "/findings/selection?verdict=exposed",
+		"/fixes", "/fixes/" + fix, "/cve/" + detection, "/cve/" + detection + "?mark=not_known", "/exceptions", "/findings/closed",
+		"/machines", "/machines?group=owner", "/machines/" + machine, "/machines/" + machine + "/findings", "/machines/" + machine + "/access", "/machines/" + machine + "/scans", "/machines/" + machine + "/activity", "/machines/" + machine + "/edit", "/machines/" + machine + "/why?cve=" + detection,
+		"/access", "/scans", "/scans/" + scan, "/scans/" + scan + "?show=checked", "/scans/new", "/schedules", "/discovery", "/logs", "/logs?group=detection", "/logs?group=none&days=30",
+		"/tasks", "/tasks?as=list", "/tasks/" + task, "/tasks/new", "/for-me", "/activity", "/activity?group=machine", "/activity?days=92",
+		"/reports", "/reports/builder", "/reports/basket", "/detections", "/detections?q=openssl", "/detections/quality", "/settings", "/settings/content", "/settings/attacks", "/attacks/changes", "/settings/log", "/settings/about", "/settings/audit", "/settings/users", "/settings/teams", "/settings/notifications", "/own-reports", "/search?q=openssl", "/search?q=" + detection, "/account"}
+	return slices.DeleteFunc(out, func(p string) bool { return c.send("GET", p, "", nil).status != 200 })
 }
 
 // onCopyOf starts a console without content on a copy of a database, "" for a

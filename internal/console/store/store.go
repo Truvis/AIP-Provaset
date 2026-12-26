@@ -65,6 +65,7 @@ type Store struct {
 	read    *sql.DB
 	write   *sql.DB
 	writes  atomic.Uint64
+	groups  keptAnswers
 }
 
 // Writes counts the transactions that changed something. Who keeps the answer
@@ -154,18 +155,23 @@ type tx struct {
 	// lapsed remembers whether an exception has run out that no event has
 	// ended yet: 1 yes, -1 no, 0 not asked.
 	lapsed int
+	// kept has the answers about groups, and writes says how much was written
+	// before this transaction began. nil in one that writes.
+	kept   *keptAnswers
+	writes uint64
 }
 
 var _ core.Tx = (*tx)(nil)
 
 // View runs f on one snapshot of the database.
 func (s *Store) View(ctx context.Context, f func(core.Reader) error) error {
+	writes := s.writes.Load() // before the snapshot: an answer is never older than it says
 	t, err := s.read.BeginTx(ctx, nil)
 	if err != nil {
 		return translate(err)
 	}
 	defer t.Rollback()
-	return translate(f(&tx{db: t, now: s.now(), compare: s.compare}))
+	return translate(f(&tx{db: t, now: s.now(), compare: s.compare, kept: &s.groups, writes: writes}))
 }
 
 // Update runs f in a write transaction and commits when it returns nil.

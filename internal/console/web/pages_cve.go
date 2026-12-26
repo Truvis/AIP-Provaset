@@ -112,7 +112,7 @@ func (s *Server) cveAsk(w http.ResponseWriter, r *Request) error {
 func (s *Server) cveShow(w http.ResponseWriter, r *Request) error {
 	id := r.PathValue("id")
 	m := cveNumber.FindStringSubmatch(id)
-	if m == nil { // an entry of a feed that has no number: its page is that of the data
+	if m == nil || !core.IsCVE(strings.ToUpper(m[1])) { // an entry of a feed that has no number: its page is that of the data
 		if len(id) > 200 {
 			return core.NotFoundf("There is no such flaw.")
 		}

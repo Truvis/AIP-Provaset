@@ -54,13 +54,6 @@ type Note struct {
 // be pressed.
 type Line struct{ Icon, Tone, Text, Sub, Href, End string }
 
-// Event is an entry of a time line.
-type Event struct {
-	At                          time.Time
-	Icon, Tone, Text, Sub, Href string
-	End                         *Chip
-}
-
 // Group is the head of a group of a list, Update that of the second level.
 // Numbers are the four of design/README.md section 5, from groupNumbers.
 type Group struct {
@@ -245,16 +238,6 @@ func newWeek(from time.Time, runs []time.Time) Week {
 		w.Label = "Runs on " + strings.Join(names, ", ")
 	}
 	return w
-}
-
-// weekDays are the short names of the seven days that begin with a day, for the
-// head of the column with the weeks.
-func weekDays(from time.Time) []string {
-	out := make([]string, 7)
-	for i := range out {
-		out[i] = from.AddDate(0, 0, i).Weekday().String()[:2]
-	}
-	return out
 }
 
 // NextRun is a run of a schedule in its own time zone and in UTC.

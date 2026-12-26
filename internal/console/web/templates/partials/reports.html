@@ -1,6 +1,3 @@
-{{/* A report that somebody did not get: *undelivered. */}}
-{{define "undelivered"}}<div class="flash stop" role="note">{{template "i-alert"}}<p><b>The report {{.Title}} did not reach {{.Who}} on {{.At.UTC.Format "2 January"}}.</b> {{with .Error}}{{.}}. {{end}}The report itself is ready.</p><a class="btn s" href="{{.Href}}">Look at the delivery</a></div>{{end}}
-
 {{/* The state of a message about a report: core.ReportDelivery. */}}
 {{define "sent-mark"}}{{if eq .State "failed"}}{{template "mark" (mark (print "Given up after " .Attempts " tries") "alert" "attend")}}{{else if .LastError}}{{template "mark" (mark "Not to everybody" "alert" "attend")}}{{else if eq .State "pending"}}{{template "mark" (mark "On its way" "clock" "off")}}{{else}}{{template "mark" (mark "Delivered" "check" "good")}}{{end}}{{end}}
 

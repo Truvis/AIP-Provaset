@@ -663,22 +663,14 @@ func (v *findingView) groups(ctx context.Context) error {
 	} else {
 		in.Then = core.GroupBy(v.q.then)
 	}
+	// With many groups the first one shows what is in a group. A machine has few
+	// findings, so three of them do.
+	if in.OpenFirst = 1; in.By == core.ByMachine {
+		in.OpenFirst = 3
+	}
 	list, err := services.Groups.Findings(ctx, p, in, at)
 	if err != nil {
 		return err
-	}
-	if in.Open == nil && list.Total > core.OpenGroups && at.Cursor == "" && len(list.Items) > 0 { // many: the first one shows what is in a group
-		n := 1
-		if in.By == core.ByMachine {
-			n = 3 // a machine has few of them
-		}
-		in.Open = []string{}
-		for _, g := range list.Items[:min(n, len(list.Items))] {
-			in.Open = append(in.Open, g.Key)
-		}
-		if list, err = services.Groups.Findings(ctx, p, in, at); err != nil {
-			return err
-		}
 	}
 	var all []core.Finding
 	for _, g := range list.Items {
@@ -956,7 +948,7 @@ func (s *Server) findingFacets(ctx context.Context, r *Request, q findingQuery) 
 		if err != nil {
 			return core.GroupedFindings{}, err
 		}
-		x, err := s.opts.Services.Groups.Findings(ctx, r.Principal, core.GroupQuery{Filter: f, By: by, Open: []string{}}, core.Page{Limit: core.MaxPageSize})
+		x, err := s.opts.Services.Groups.Findings(ctx, r.Principal, core.GroupQuery{Filter: f, By: by, Open: []string{}, Numbers: true}, core.Page{Limit: core.MaxPageSize})
 		known[key] = x
 		return x, err
 	}

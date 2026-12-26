@@ -764,6 +764,23 @@ func TestGroupsAnswerTheSame(t *testing.T) {
 					}
 					t.Errorf("tags %v, owners %v, by %s and %s: the tables and the findings have %d and %d cells, and %d differ: %+v", f.Tags, f.Owners, by, then, len(got[0]), len(got[1]), len(differ), differ[:min(1, len(differ))])
 				}
+				if then == core.ByNothing { // the numbers alone, without what is late
+					alone := map[core.GroupCell]int{}
+					for _, c := range get(t, s, func(r core.Reader) ([]core.GroupCell, error) { return r.GroupNumbers(ctx, f, by) }) {
+						n := c.N
+						c.N, c.Late, c.Priority = 0, 0, ""
+						alone[c] += n
+					}
+					for c, n := range got[1] {
+						if c.Verdict != "late" && alone[c] != n {
+							t.Errorf("tags %v, by %s: %+v has %d findings, and %d in the numbers alone", f.Tags, by, c, n, alone[c])
+						}
+						delete(alone, c)
+					}
+					if len(alone) > 0 {
+						t.Errorf("tags %v, by %s: the numbers alone have more: %+v", f.Tags, by, alone)
+					}
+				}
 				if !slices.Equal(sizes[0], sizes[1]) {
 					t.Errorf("tags %v, owners %v, by %s and %s: %d and %d sizes", f.Tags, f.Owners, by, then, len(sizes[0]), len(sizes[1]))
 				}

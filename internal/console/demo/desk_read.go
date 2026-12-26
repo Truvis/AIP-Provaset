@@ -79,6 +79,10 @@ func openedIn(f *finding) string {
 	return ""
 }
 
+func (t *deskTx) GroupNumbers(ctx context.Context, q core.FindingFilter, by core.GroupBy) ([]core.GroupCell, error) {
+	return t.GroupCells(ctx, q, by, core.ByNothing)
+}
+
 func (t *deskTx) GroupCells(ctx context.Context, q core.FindingFilter, by, then core.GroupBy) ([]core.GroupCell, error) {
 	w, done := t.open(ctx)
 	defer done()

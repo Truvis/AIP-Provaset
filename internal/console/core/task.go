@@ -10,8 +10,6 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
-
-	"provaset/internal/model"
 )
 
 // A task is one update, or one change of a setting, for a chosen set of
@@ -716,6 +714,3 @@ func earlier(a, b time.Time) time.Time {
 	}
 	return a
 }
-
-// openVerdicts are those that a setting still has to end.
-var openVerdicts = []model.Verdict{model.VerdictExposed, model.VerdictAffectedExposureUnknown, model.VerdictPotential, model.VerdictVersionUnknown}

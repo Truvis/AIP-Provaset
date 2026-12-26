@@ -79,9 +79,6 @@
 {{range .Checked}}<tr><th scope="row" class="n">{{template "host" .Host}}<small>{{.OS}}</small></th><td class="r" data-l="Exposed">{{template "strong" .Exposed}}</td><td class="r" data-l="Other open">{{template "zero" .Other}}</td>{{if $versions}}<td class="r" data-l="By version">{{template "zero" .ByVersion}}</td>{{end}}{{if $changed}}<td data-l="Changed">{{if .Changed}}{{.Changed}}{{else}}<span class="q">No change</span>{{end}}</td>{{end}}<td data-l="Not read">{{if .NotRead}}<span class="late">{{.NotRead}}</span>{{else}}{{template "none"}}{{end}}</td><td class="r nw" data-l="Took">{{if .Took}}{{.Took}}{{else}}{{template "not-known"}}{{end}}</td>{{if $logs}}<td data-l="Log"><a href="{{.Log}}">Log</a></td>{{end}}</tr>
 {{end}}</tbody></table>{{end}}
 
-{{/* The line of facts below the name of a machine or a scan: []Pair. */}}
-{{define "on-host"}}{{range .}}<span>{{if .Href}}<a href="{{.Href}}">{{.Text}}</a>{{else if .Mono}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}</span>{{end}}{{end}}
-
 {{/* Tags as boxes: []tagBox. */}}
 {{define "tag-boxes"}}<div class="colpick">{{range .}}<label><input class="box" type="checkbox" name="tag" value="{{.Tag}}"{{if .On}} checked{{end}}>{{.Name}} <span class="q">{{num .N}}</span></label>{{else}}<span class="q">No machine has a tag yet.</span>{{end}}</div>{{end}}
 

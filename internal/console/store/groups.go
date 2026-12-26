@@ -126,6 +126,8 @@ type source struct {
 	// owned is true when f has the owner of a finding, whole when it has every
 	// finding with all columns that a level needs.
 	owned, whole bool
+	// late leaves only the findings whose date has passed. The source is a whole one.
+	late bool
 }
 
 // rawColumns are the columns of findings that every level can use. An
@@ -137,7 +139,7 @@ func (t *tx) rawColumns() string {
 
 func (t *tx) raw(ctx context.Context, f core.FindingFilter) (source, error) {
 	from, args, err := t.findingRows(ctx, f, t.rawColumns(), "", "")
-	return source{from, args, true, true}, err
+	return source{from: from, args: args, owned: true, whole: true}, err
 }
 
 // sources are where the numbers of a filter come from. The second one, when
@@ -233,11 +235,116 @@ func fixKeyOf(by core.GroupBy, key string) string {
 }
 
 func (t *tx) GroupCells(ctx context.Context, f core.FindingFilter, by, then core.GroupBy) ([]core.GroupCell, error) {
+	return keep(t, "cells", f, by, then, func() ([]core.GroupCell, error) { return t.groupCells(ctx, f, by, then, true) })
+}
+
+// GroupNumbers is GroupCells for one level without what is late: to find that takes a
+// look at every finding, while the rest mostly stands in the tables of numbers.
+func (t *tx) GroupNumbers(ctx context.Context, f core.FindingFilter, by core.GroupBy) ([]core.GroupCell, error) {
+	return keep(t, "numbers", f, by, core.ByNothing, func() ([]core.GroupCell, error) { return t.groupNumbers(ctx, f, by) })
+}
+
+func (t *tx) groupNumbers(ctx context.Context, f core.FindingFilter, by core.GroupBy) ([]core.GroupCell, error) {
+	if by == core.ByDue && slices.Equal(f.States, []core.FindingState{core.FindingOpen}) {
+		if rest := f; len(core.EncodeFindingFilter(withoutStates(rest))) == 0 && f.TaskID == "" && len(f.Fixes)+len(f.Detections) == 0 {
+			return t.dueNumbers(ctx)
+		}
+	}
+	return t.groupCells(ctx, f, by, core.ByNothing, false)
+}
+
+func withoutStates(f core.FindingFilter) core.FindingFilter {
+	f.States = nil
+	return f
+}
+
+// dueNumbers counts all open findings by their dates, in the index of the dates.
+// What is not in it has none.
+func (t *tx) dueNumbers(ctx context.Context) ([]core.GroupCell, error) {
+	const seen = "f.facet / 72 * 72 + f.facet / 6 % 2 * 6"
+	now := ms(t.now)
+	due, err := t.packed(ctx, core.ByDue, "", true)
+	if err != nil {
+		return nil, err
+	}
+	spans, _ := due.names(ctx, nil)
+	numbers := map[[2]int]int{} // by the span and the facet
+	ask := func(sign int, query string, args ...any) error {
+		return each(ctx, t, func(r scanner) error {
+			var k, n int
+			err := r.Scan(&k, &n)
+			numbers[[2]int{k / facets, k % facets}] += n
+			if sign < 0 {
+				numbers[[2]int{0, k % facets}] -= n
+			}
+			return err
+		}, query, args...)
+	}
+	// All of them, first as if none had a date.
+	if err := ask(1, "SELECT "+seen+", sum(f.n) FROM open_by_fix f WHERE f.facet % 3 = 0 GROUP BY 1"); err != nil {
+		return nil, err
+	}
+	// An exception whose end has passed and is not recorded yet counts as open.
+	if err := ask(1, "SELECT "+seen+", count(*) FROM findings f INDEXED BY findings_open_covered WHERE f.state = 'open' AND f.accepted_until > 0 AND f.accepted_until <= ? AND f.facet % 3 != 0 GROUP BY 1", now); err != nil {
+		return nil, err
+	}
+	if err := ask(-1, "SELECT "+due.number+" * "+strconv.Itoa(facets)+" + "+seen+", count(*) FROM findings f INDEXED BY findings_open_due WHERE f.state = 'open' AND f.due_at > 0 AND f.accepted_until <= ? GROUP BY 1", now); err != nil {
+		return nil, err
+	}
+	var out []core.GroupCell
+	for k, n := range numbers {
+		if f := facet(k[1]); n > 0 {
+			out = append(out, core.GroupCell{Key: spans[k[0]], Verdict: f.shown(), KEV: f.kev(), N: n})
+		}
+	}
+	return out, nil
+}
+
+func (t *tx) groupCells(ctx context.Context, f core.FindingFilter, by, then core.GroupBy, withLate bool) ([]core.GroupCell, error) {
+	main, owned, err := t.sources(ctx, f, by, then)
+	if err != nil {
+		return nil, err
+	}
+	var out []core.GroupCell
+	if owned == nil {
+		out, err = t.packedCells(ctx, main, by, then)
+	} else {
+		out, err = t.correctedCells(ctx, main, *owned, by, then)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !withLate || main.whole || len(f.States) > 0 && !slices.Contains(f.States, core.FindingOpen) {
+		return out, nil // counted already. What an exception covers is not late
+	}
+	// With few findings one look over all of them is quicker than the index of the
+	// dates, which does not have every column.
+	late := f
+	few, err := t.few(ctx)
+	if err != nil {
+		return nil, err
+	}
+	late.Overdue = !few
+	s, err := t.raw(ctx, late)
+	if err != nil {
+		return nil, err
+	}
+	s.late = true
+	list, err := t.packedCells(ctx, s, by, then)
+	for _, c := range list {
+		out = append(out, core.GroupCell{Key: c.Key, Sub: c.Sub, Late: c.Late})
+	}
+	return out, err
+}
+
+// correctedCells counts with the numbers of the machines, and moves the findings
+// with an owner of their own from the owner of the machine to this one.
+func (t *tx) correctedCells(ctx context.Context, main, owned source, by, then core.GroupBy) ([]core.GroupCell, error) {
 	type cell struct {
 		key, sub string
 		facet    facet
 	}
-	numbers := map[cell][3]int{} // findings, how many of them are late, and the highest priority
+	numbers := map[cell][2]int{} // findings, and the highest priority
 	var order []cell
 	// One of the spellings of an owner, a unit or a tag stands for all.
 	spelled := map[string]string{}
@@ -248,88 +355,46 @@ func (t *tx) GroupCells(ctx context.Context, f core.FindingFilter, by, then core
 		}
 		return k
 	}
-	add := func(c cell, n, late, rank int) {
-		c.key, c.sub = fold(by, c.key), fold(then, c.sub)
-		if _, known := numbers[c]; !known {
-			order = append(order, c)
-		}
-		numbers[c] = [3]int{numbers[c][0] + n, numbers[c][1] + late, max(numbers[c][2], rank)}
-	}
-	// Of a facet the groups need the verdict, the attacks and the exception.
-	seen := "f.facet / 72 * 72 + f.facet / 6 % 2 * 6 + f.facet % 3"
+	// Of a facet the groups need the verdict, the attacks and the exception. The
+	// rank stays in it: what is taken away must not leave its priority behind.
+	const seen = "f.facet - f.facet / 3 % 2 * 3"
 	count := func(s source, owned bool, sign int) error {
 		a, b := t.levels(by, then, owned)
-		late := "0"
-		if s.whole {
-			late = "sum(f.late)"
-		}
-		rows, err := t.db.QueryContext(ctx, show(a, b, "SELECT "+a.key+" AS k, "+b.key+" AS s, "+seen+" AS facet, sum(f.n) AS n, "+late+" AS late, max("+rankOfFacet+") AS rank FROM "+s.from+joinsOf(a, b)+" GROUP BY 1, 2, 3", "q.facet, q.n, q.late, q.rank", false), s.args...)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
+		return each(ctx, t, func(r scanner) error {
 			var c cell
-			var n, late, rank int
-			if err := rows.Scan(&c.key, &c.sub, &c.facet, &n, &late, &rank); err != nil {
-				return err
+			var n, rank int
+			err := r.Scan(&c.key, &c.sub, &c.facet, &n, &rank)
+			c.key, c.sub = fold(by, c.key), fold(then, c.sub)
+			if _, known := numbers[c]; !known {
+				order = append(order, c)
 			}
-			add(c, sign*n, late, rank)
-		}
-		return rows.Err()
-	}
-	main, owned, err := t.sources(ctx, f, by, then)
-	if err != nil {
-		return nil, err
-	}
-	if owned != nil { // what is taken away must not leave its priority behind
-		seen = "f.facet - f.facet / 3 % 2 * 3"
+			numbers[c] = [2]int{numbers[c][0] + sign*n, max(numbers[c][1], rank)}
+			return err
+		}, show(a, b, "SELECT "+a.key+" AS k, "+b.key+" AS s, "+seen+" AS facet, sum(f.n) AS n, max("+rankOfFacet+") AS rank FROM "+s.from+joinsOf(a, b)+" GROUP BY 1, 2, 3", "q.facet, q.n, q.rank", false), s.args...)
 	}
 	if err := count(main, main.owned, 1); err != nil {
 		return nil, err
 	}
-	if owned != nil { // from the owner of the machine to their own
-		if err := count(*owned, false, -1); err != nil {
-			return nil, err
-		}
-		if err := count(*owned, true, 1); err != nil {
-			return nil, err
-		}
+	if err := count(owned, false, -1); err != nil {
+		return nil, err
+	}
+	if err := count(owned, true, 1); err != nil {
+		return nil, err
 	}
 	out := make([]core.GroupCell, 0, len(order))
 	for _, c := range order {
 		if n := numbers[c]; n[0] > 0 {
-			out = append(out, core.GroupCell{Key: fixKeyOf(by, spelled[c.key]), Sub: fixKeyOf(then, spelled[c.sub]), Verdict: c.facet.shown(), Priority: levelOfRank(n[2]), KEV: c.facet.kev(),
-				Exception: []core.ExceptionKind{"", core.ExceptionAcceptedRisk, core.ExceptionFalseAlarm}[c.facet.exception()], N: n[0], Late: n[1]})
+			x := c.facet.cell(n[0], 0, n[1])
+			x.Key, x.Sub = fixKeyOf(by, spelled[c.key]), fixKeyOf(then, spelled[c.sub])
+			out = append(out, x)
 		}
 	}
-	if main.whole || len(f.States) > 0 && !slices.Contains(f.States, core.FindingOpen) {
-		return out, nil // counted already. What an exception covers is not late
-	}
-	// With few findings one look over all of them is quicker than the index of the
-	// dates, which does not have every column.
-	late, only := f, ""
-	few, err := t.few(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if few {
-		only = " WHERE f.late = 1"
-	} else {
-		late.Overdue = true
-	}
-	s, err := t.raw(ctx, late)
-	if err != nil {
-		return nil, err
-	}
-	a, b := t.levels(by, then, true)
-	list, err := all(ctx, t, func(row scanner) (c core.GroupCell, err error) { return c, row.Scan(&c.Key, &c.Sub, &c.Late) },
-		show(a, b, "SELECT "+a.key+" AS k, "+b.key+" AS s, count(*) AS n FROM "+s.from+joinsOf(a, b)+only+" GROUP BY 1, 2", "q.n", false), s.args...)
-	for _, c := range list {
-		c.Key, c.Sub = fixKeyOf(by, c.Key), fixKeyOf(then, c.Sub)
-		out = append(out, c)
-	}
-	return out, err
+	return out, nil
+}
+
+// cell is a cell of groups with the facet and the highest rank of its findings.
+func (f facet) cell(n, late, rank int) core.GroupCell {
+	return core.GroupCell{Verdict: f.shown(), Priority: levelOfRank(rank), KEV: f.kev(), Exception: []core.ExceptionKind{"", core.ExceptionAcceptedRisk, core.ExceptionFalseAlarm}[f.exception()], N: n, Late: late}
 }
 
 // machineScope are the enabled machines that a filter of findings names.
@@ -355,6 +420,10 @@ func (t *tx) machineScope(f core.FindingFilter) conds {
 const notChecked = "(" + troubleOf + ") != ''"
 
 func (t *tx) GroupSizes(ctx context.Context, f core.FindingFilter, by, then core.GroupBy) ([]core.GroupSize, error) {
+	return keep(t, "sizes", f, by, then, func() ([]core.GroupSize, error) { return t.groupSizes(ctx, f, by, then) })
+}
+
+func (t *tx) groupSizes(ctx context.Context, f core.FindingFilter, by, then core.GroupBy) ([]core.GroupSize, error) {
 	scan := func(row scanner) (s core.GroupSize, err error) {
 		err = row.Scan(&s.Key, &s.Sub, &s.Name, &s.Machines, &s.NotChecked)
 		s.Key, s.Sub = fixKeyOf(by, s.Key), fixKeyOf(then, s.Sub)
@@ -387,15 +456,17 @@ func (t *tx) GroupSizes(ctx context.Context, f core.FindingFilter, by, then core
 		}
 		return []core.GroupSize{s}, t.db.QueryRowContext(ctx, "SELECT count(*) FILTER (WHERE "+notChecked+") FROM machines m"+scope.where(), scope.args...).Scan(&s.NotChecked)
 	}
-	a, b := t.levels(by, then, main.owned)
 	// The number of a machine is in every row that the numbers tables give for a
 	// group of machines only when it was asked for.
 	if !main.owned {
 		if main, err = t.byMachineToo(ctx, f, by, then); err != nil {
 			return nil, err
 		}
-		a, b = t.levels(by, then, main.owned)
 	}
+	if list, ok, err := t.packedSizes(ctx, main, by, then); err != nil || ok {
+		return list, err
+	}
+	a, b := t.levels(by, then, main.owned)
 	return all(ctx, t, scan, show(a, b, "SELECT k, s, count(*) AS machines, count(*) FILTER (WHERE machine IN (SELECT m.seq FROM machines m WHERE "+notChecked+")) AS bad FROM (SELECT "+a.key+" AS k, "+b.key+" AS s, f.machine AS machine FROM "+
 		main.from+joinsOf(a, b)+" GROUP BY 1, 2, 3) GROUP BY 1, 2", "q.machines, q.bad", true), main.args...)
 }

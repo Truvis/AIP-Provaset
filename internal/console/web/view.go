@@ -1,7 +1,6 @@
 package web
 
 import (
-	"cmp"
 	"fmt"
 	"html/template"
 	"regexp"
@@ -32,13 +31,12 @@ func (s *Server) functions() template.FuncMap {
 		// hostof is the host of a link, for its text.
 		"hostof": hostOf,
 
-		"num":    num,   // 3,258
-		"count":  count, // {{count 3 "finding" "findings"}} is "3 findings"
-		"add":    func(a, b int) int { return a + b },
-		"sub":    func(a, b int) int { return a - b },
-		"points": points,
-		"list":   func(v ...any) []any { return v },
-		"lower":  strings.ToLower,
+		"num":   num,   // 3,258
+		"count": count, // {{count 3 "finding" "findings"}} is "3 findings"
+		"add":   func(a, b int) int { return a + b },
+		"sub":   func(a, b int) int { return a - b },
+		"list":  func(v ...any) []any { return v },
+		"lower": strings.ToLower,
 		"lowerfirst": func(s string) string { // in the middle of a sentence
 			if s == "" {
 				return s
@@ -50,34 +48,26 @@ func (s *Server) functions() template.FuncMap {
 			return core.Visible(short, 60)
 		},
 
-		"day":         day,                                                         // 8 Nov, or 2 Jan 2027
-		"longday":     longDay,                                                     // 2 December 2026
-		"clock":       func(t time.Time) string { return t.UTC().Format("15:04") }, // 05:12
-		"moment":      moment,                                                      // today, 05:12 or 24 Dec, 16:20
-		"ago":         ago,                                                         // 9 days ago
-		"age":         age,                                                         // 18 hours
-		"isodate":     isoDate,                                                     // 2026-12-25, for a date field
-		"datetime":    func(t time.Time) string { return formatTime(t, "2006-01-02 15:04 UTC") },
+		"day":         day,                                                             // 8 Nov, or 2 Jan 2027
+		"longday":     longDay,                                                         // 2 December 2026
+		"clock":       func(t time.Time) string { return t.UTC().Format("15:04") },     // 05:12
+		"moment":      moment,                                                          // today, 05:12 or 24 Dec, 16:20
+		"ago":         ago,                                                             // 9 days ago
+		"age":         age,                                                             // 18 hours
+		"isodate":     isoDate,                                                         // 2026-12-25, for a date field
 		"machinetime": func(t time.Time) string { return formatTime(t, time.RFC3339) }, // for <time datetime>
 
 		"verdict":    func(v any) string { return core.VerdictLabel(model.Verdict(fmt.Sprint(v))) },
 		"sentence":   sentence,
-		"status":     core.StatusLabel,
 		"resolution": core.ResolutionLabel,
 		"cause":      core.CauseLabel,
 		"work":       core.WorkLabel,
-		"fixkind":    core.FixKindLabel,
 		"system":     core.FixSystem,
 		"exception":  core.ExceptionKindLabel,
 		"fault":      core.FaultLabel,
-		"endreason":  core.EndReasonLabel,
 		"importance": importanceLabel,
 		"internet":   internetLabel,
 		"access":     core.AccessLabel,
-		"errorkind":  core.ErrorKindLabel,
-		"trouble":    core.TroubleLabel,
-		"nextstep":   core.NextStepLabel,
-		"scanstate":  core.ScanStateLabel,
 
 		// What the partials take. See components.go.
 		"shown":       shown,
@@ -89,7 +79,6 @@ func (s *Server) functions() template.FuncMap {
 		"person":      func(name string) Person { p := newPerson(name, false); p.Large = true; return p },
 		"team":        func(name string) Person { return newPerson(name, true) },
 		"worker":      func(name string) Person { return newPerson(name, false) },
-		"weekdays":    weekDays,
 		"mark":        func(text, icon, kind string) Mark { return Mark{Text: text, Icon: icon, Kind: kind} },
 		"chip":        func(text, icon, kind string) Chip { return Chip{Text: text, Icon: icon, Kind: kind} },
 		"point":       func(icon, text string) Point { return Point{icon, text} }, // for "what", with the title as icon
@@ -102,8 +91,6 @@ func (s *Server) functions() template.FuncMap {
 		"swatch":     func(c string) Swatch { return swatch(c) },
 		"filesize":   fileSize,
 		"marked":     marked,
-		"platform":   platformName,
-		"scope":      core.ExceptionScopeLabel,
 		"whyunfixed": core.WhyUnfixedLabel,
 		"noversion": func(f any) string {
 			switch f := f.(type) {
@@ -507,30 +494,4 @@ func newOwners(list []core.OwnerCount) ownersText {
 		return ownersText{First: list[0].Owner, Two: list[1].Owner, Both: true}
 	}
 	return ownersText{First: list[0].Owner, More: len(list) - 1}
-}
-
-// parts says how many findings of a group have which verdict, the most urgent
-// first: "2 exposed, 1 accepted".
-type part struct {
-	N      int
-	Text   string
-	Strong bool
-}
-
-func parts(verdicts map[model.Verdict]int, accepted, alarms int) []part {
-	names := map[model.Verdict]string{model.VerdictExposed: "exposed", core.ExposedByVersion: "by version", model.VerdictPotential: "banner only",
-		model.VerdictAffectedExposureUnknown: "exposure unknown", model.VerdictVersionUnknown: "version unknown", model.VerdictAffectedNotExposed: "not exposed"}
-	var out []part
-	for _, v := range core.ShownVerdicts() {
-		if n := verdicts[v]; n > 0 {
-			out = append(out, part{n, cmp.Or(names[v], strings.ToLower(core.VerdictLabel(v))), v == model.VerdictExposed})
-		}
-	}
-	if accepted > 0 {
-		out = append(out, part{accepted, "accepted", false})
-	}
-	if alarms > 0 {
-		out = append(out, part{alarms, "false alarm", false})
-	}
-	return out
 }

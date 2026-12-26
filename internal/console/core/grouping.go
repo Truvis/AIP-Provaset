@@ -146,9 +146,16 @@ type GroupQuery struct {
 	// Open are the keys of the groups that are open. nil means the usual: all
 	// of them when there are at most OpenGroups, and none otherwise.
 	Open []string
+	// OpenFirst is how many of the first groups are open in place of none, when
+	// there are more than OpenGroups and Open is nil.
+	OpenFirst int
 	// First is how many findings each innermost open group brings along, 0 to
 	// MaxFirst.
 	First int
+	// Numbers asks for the numbers of findings alone: every group of the first
+	// level at once, without its machines, its name and what is in it. The filters
+	// beside a list count that way.
+	Numbers bool
 }
 
 // Limits of groups.
@@ -215,6 +222,8 @@ type GroupReader interface {
 	// key of a product is the package, of an update the key of the fix, of a
 	// scan and a machine the id.
 	GroupCells(ctx context.Context, f FindingFilter, by, then GroupBy) ([]GroupCell, error)
+	// GroupNumbers is GroupCells for one level without what is late.
+	GroupNumbers(ctx context.Context, f FindingFilter, by GroupBy) ([]GroupCell, error)
 	// GroupSizes counts the machines. For one level that is a set of machines
 	// these are the enabled machines that the filter leaves, whatever is open
 	// there. Without a level it is one row: the machines with a finding of the
