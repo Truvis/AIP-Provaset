@@ -378,7 +378,7 @@ The colours are a reading of the published words by people and agents who are no
 | **CVE List, all vendors** | Green: "perpetual, worldwide, non-exclusive, no-charge, royalty-free ... sublicense, and distribute" [V https://raw.githubusercontent.com/CVEProject/cve-website/dev/src/views/Legal/TermsOfUse.vue]. Keep MITRE's notice | Windows, network systems, storage, controllers, cameras, browsers | |
 | CISA KEV | Green, CC0 [N] | as today | |
 | AlmaLinux, Rocky | Green, MIT and BSD (O A) | OSV files | Rocky: the sentence is about the distribution, ask for one about the data |
-| SUSE, openSUSE | Green, CC-BY-4.0 with attribution (O A) | OVAL files `-affected`, daily, with open flaws | |
+| SUSE, openSUSE | Green, CC-BY-4.0 with attribution (O A) | The records of updates at OSV, daily. They name no open flaw | The OVAL files name open flaws too. `robots.txt` of their server refuses programs, and Provaset respects that [D 2026-12-25]. Letter A8 in `docs/research/sources/letters.md` |
 | Azure Linux | Green, MIT (O A) | OSV files | |
 | Software outside of packages | Green, Apache 2.0 (Bitnami data, O I) | 251 programs, 8,742 CVEs | |
 | Libraries | Green, CC-BY 4.0 (GitHub, PyPI, Go databases, O I) | npm, PyPI, Maven, Go, NuGet | |
@@ -522,19 +522,29 @@ What stages 7 to 13 open up: 7,608 CVEs of Windows (W 1.1), 2,120 of the first n
 | AlmaLinux 8.6, 9.2, 9 of November, 10.0 | 363, 455, 89, 335 | all | 0 | |
 | AlmaLinux 9.2 with old modules, servers and a kernel, scanned as a disk | 800 | all | 0 | |
 | Rocky Linux 8.6, 9.2, 10 | 445, 439, 76 | all | 0 | |
-| openSUSE Leap 15.6, 16.0 | 131, 281 | all | 0 | |
-| openSUSE Leap 16.0 with old servers and a kernel, scanned as a disk | 6,389 | 6,386 | 3 | Writing mistakes of SUSE: two of the numbers belong to other programs and one does not exist |
-| Tumbleweed of 1 December (change logs) | 32 | all | 0 | |
-| SLES 12 SP5, 16.0, 16.1 (change logs) | 13, 265, 222 | all | 0 | |
-| SLES 15 SP6 (change logs) | 77 | all | 0 | |
-| SLES 15 SP7 (change logs) | 325 | 318 | 7 | The update goes from OpenSSL 3.2.3 to 3.5.0 and repairs what only later versions than 3.2.3 had, by the CVE records of OpenSSL. SUSE says "not affected", and so do we |
 | Azure Linux 3 of July 2024 (change logs) | 257 | 253 | 4 | One is "version unknown". CVE-2024-20696 in libarchive is missing in Microsoft's data. One is about later versions, one has no CVE record |
 | Azure Linux 2 of March 2024 (change logs) | 61 | 55 | 6 | Five are missing in Microsoft's data, one is a writing mistake |
 | Amazon Linux 2023 of August 2024, 2 | 366, 1 | all | 0 | |
 | Oracle Linux 8.6, 9, 10 | 450, 7, 4 | all | 0 | |
 | Fedora 44, 45 | 57, 53 | all | 0 | |
 
-"Change logs": the images of SLES, Tumbleweed and Azure Linux have no advisories in their repositories. There a CVE counts that the change log of a package names after the update and did not name before. **What is missing in Microsoft's data gives no answer at all here, and no "not affected".** Not compared: SL Micro, SLE Micro, SLED, SLES for SAP and Leap 16.1, whose data is in the same form, and any running kernel, which needs a machine.
+"Change logs": the images of SLES, Tumbleweed and Azure Linux have no advisories in their repositories. There a CVE counts that the change log of a package names after the update and did not name before. **What is missing in Microsoft's data gives no answer at all here, and no "not affected".** Not compared: any running kernel, which needs a machine.
+
+**SUSE and openSUSE, 2026-12-26, with the records of updates at OSV.** On 2026-12-25 the rows came from SUSE's OVAL files, which name open flaws too. No program may read that server (LIMITS 3), so the same comparison was made again. The images of SLES 15 SP7, 16.0 and 16.1 and of Leap are old ones of the same releases. Tumbleweed of 1 December is no longer offered for this processor. "No record" means that the change log of a package names a CVE, and no record at OSV names it for this system: the report is silent about it and does not call it "not affected".
+
+| Image | Named by SUSE | Also ours | Not ours | Why not |
+| --- | --- | --- | --- | --- |
+| openSUSE Leap 15.6, 16.0, 16.1 | 131, 281, 106 | all | 0 | |
+| openSUSE Leap 16.0 with old servers and a kernel, scanned as a disk | 7,980 | 7,977 | 3 | Writing mistakes of SUSE: two of the numbers belong to other programs and one does not exist |
+| Tumbleweed of 20 December (change logs) | 20 | all | 0 | |
+| SLES 15 SP6, 16.0, 16.1 (change logs) | 77, 265, 88 | all | 0 | Before the rows of Leap 16 were added, 51 of the 265 were missing |
+| SLES 15 SP7 (change logs) | 365 | 358 | 7 | OpenSSL goes from 3.2.3 to 3.5.0, whose log names flaws that only later versions than 3.2.3 had. With the OVAL files the answer was "not affected". Now there is none |
+| SLES 12 SP5 of December 2019 against the newest image (change logs) | 261 | 239 | 22 | All in curl, which goes from 7.60 to 8. For at least five the CVE record names a first version after 7.60. The others were not looked at one by one |
+| SL Micro 6.0, 6.1, 6.2 against the newest images, with a kernel, scanned as a disk (change logs) | 8,690, 6,855, 6,440 | 8,597, 6,721, 6,406 | 93, 134, 34 | No record. Most are in the kernel, curl, grub, glibc, expat, SQLite and Kerberos |
+| SLES 16.1, a test version of January 2026 (change logs) | 243 | 126 | 117 | Repaired before the release came out, so no update names them |
+| SL Micro 6.1, a test version of 2024 (change logs) | 7,511 | 6,962 | 549 | 295 have no record. **254 are wrongly "not affected"**: the builds of that test version have higher numbers than those of the release |
+
+After all updates the scanner had no finding from a row left, with two exceptions: 253 on SLES 15 SP6 whose updates the free repository of the image does not have (39 of the first 40 are for subscribers only), and the old kernel that stays on the disk of Leap. SLES 12 SP5 was not tried with all updates. Not compared: SLED and SLES for SAP, whose rows come from the same records, and SLE Micro 5.5. Its public image calls itself `sle-micro-rancher`, and the scanner says that it has no data for that.
 
 ### 5.2 Second block
 
