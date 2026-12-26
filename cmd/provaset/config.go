@@ -26,7 +26,10 @@ type config struct {
 	Scan    scanConfig    `yaml:"scan"`
 	SSH     sshConfig     `yaml:"ssh"`
 	Report  reportConfig  `yaml:"report"`
-	Targets targetList    `yaml:"targets"`
+	// DevicesFile says which identity of each device a person has approved, and where its
+	// secrets lie (device.ReadAccess).
+	DevicesFile string     `yaml:"devices_file"`
+	Targets     targetList `yaml:"targets"`
 }
 
 type contentConfig struct {

@@ -2,6 +2,7 @@ package scan
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -47,7 +48,7 @@ func (s *scanner) recorded(ctx context.Context, tr *model.TargetReport, found *a
 // device asks a network system or another appliance and decides what its version means.
 func (s *scanner) device(ctx context.Context, tr *model.TargetReport, found *answers) {
 	s.step(tr.Target, StepRead)
-	facts, err := device.Read(ctx, tr.Target, device.Options{Warn: s.opts.Warn})
+	facts, err := s.readDevice(ctx, tr.Target)
 	if err != nil {
 		tr.Error = err.Error()
 		return
@@ -58,6 +59,14 @@ func (s *scanner) device(ctx context.Context, tr *model.TargetReport, found *ans
 		s.opts.OnFacts(tr.Target, facts)
 	}
 	s.others(tr, facts, found)
+}
+
+func (s *scanner) readDevice(ctx context.Context, target string) (*model.Facts, error) {
+	facts, err := device.Read(ctx, target, device.Options{Warn: s.opts.Warn, Access: s.opts.Devices, Dial: s.opts.Open.Dial})
+	if errors.Is(err, device.ErrRefused) && s.opts.DeviceRefused != nil {
+		s.opts.DeviceRefused(target)
+	}
+	return facts, err
 }
 
 func (s *scanner) readRecorded(target string) (*document.Document, *model.Facts, error) {

@@ -1,0 +1,33 @@
+# Which devices the scanner may ask, and how it knows them.
+#
+#   provaset scan --devices devices.yaml --target api+vsphere://vcenter.example.internal ...
+#   provaset run, with "devices_file: /secrets/devices/devices.yaml"
+#
+# Two rules:
+#
+#   1. A person approves the identity of each device. Start without one: the scanner looks
+#      at the device, sends no secret, and says which identity it shows. Compare that on the
+#      device itself, and only then write it here.
+#   2. No secret stands in this file. Each one is a file of its own that only the scanner
+#      can read (chmod 600). A path without a slash at the front begins at this directory.
+#
+# Unknown keys are an error.
+
+version: 1
+
+devices:
+  # VMware vCenter Server and ESXi: no login. The certificate alone decides whether the
+  # answer counts in full.
+  #
+  # certificate is "sha256/" and the base64 text of the digest of the public key. To see it
+  # on the machine that runs the scanner, through a way that you trust:
+  #   openssl x509 -in cert.pem -noout -pubkey | openssl pkey -pubin -outform der \
+  #     | openssl dgst -sha256 -binary | base64
+  # Two keys may be listed while a certificate is being renewed.
+  - target: api+vsphere://vcenter.example.internal
+    certificate: sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+
+  # The other form: the certificate is issued by your own authority for the name in the
+  # target. A renewed certificate then needs no new approval.
+  - target: api+vsphere://esx1.example.internal
+    certificate_authority: company-ca.pem

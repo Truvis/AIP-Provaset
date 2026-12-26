@@ -21,7 +21,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"strings"
+	"time"
 
 	"provaset/internal/model"
 )
@@ -35,20 +37,58 @@ type Way struct {
 	// Check looks at the form of a target without a connection. The error repeats no
 	// secret that somebody typed into the target.
 	Check func(target string) error
+	// Uses says what of an Access the way needs. Anything else in the list of a person is
+	// a mistake, and an entry with it is refused: a password that is not needed is a risk.
+	Uses Uses
 	// Read asks the device. It fills the facts with Facts.SetDevice, and names with
 	// AddUnknown what it could not find out. An error is for a device that gave no usable
 	// answer at all: the target has failed then.
 	Read func(ctx context.Context, target string, o Options) (*model.Facts, error)
 }
 
+// Uses is what a way takes from an Access.
+type Uses struct {
+	Certificate, HostKey, SNMP, Password bool
+}
+
+// takes checks that an access has nothing that the way does not use.
+func (w *Way) takes(a *Access) error {
+	for _, c := range []struct {
+		there, used bool
+		what        string
+	}{
+		{a.certified(), w.Uses.Certificate, "a certificate"},
+		{len(a.HostKeys) > 0 || a.Key != nil, w.Uses.HostKey, "a host key or a key file"},
+		{len(a.Engine) > 0 || a.Auth != "" || a.Privacy != "" || !a.AuthSecret.Empty() || !a.PrivacySecret.Empty(), w.Uses.SNMP, "an engine id or a secret of SNMP"},
+		{!a.Password.Empty(), w.Uses.Password, "a password"},
+	} {
+		if c.there && !c.used {
+			return fmt.Errorf("%s:// needs no such thing as %s", strings.TrimSuffix(w.Prefix, "://"), c.what)
+		}
+	}
+	return nil
+}
+
 // Options is what a way may need besides the target.
 type Options struct {
 	// Warn receives warnings, one line each. It is never nil in Read.
 	Warn io.Writer
+	// Access tells what a person has allowed for a target: the approved identity and the
+	// secrets. Nil means that nobody has approved anything. An error ends the scan of the
+	// target. It never holds a secret.
+	Access func(target string) (Access, error)
+	// Dial opens a connection, "tcp" or "udp". Nil means the one of the system. The console
+	// limits here where a scan may go.
+	Dial func(ctx context.Context, network, address string) (net.Conn, error)
 }
 
 // ways is the table.
-var ways []Way
+var ways = []Way{vsphereWay, snmpWay}
+
+const second = time.Second
+
+// now is the clock, for the tests.
+var now = time.Now
 
 // ReplaceWays puts other ways in the place of the table and returns the function that
 // puts them back. It is for tests of the packages that scan.

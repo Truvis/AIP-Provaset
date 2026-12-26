@@ -10,6 +10,7 @@ import (
 
 	"provaset/internal/collect"
 	"provaset/internal/content"
+	"provaset/internal/device"
 	"provaset/internal/document"
 	"provaset/internal/model"
 	"provaset/internal/report"
@@ -22,6 +23,16 @@ const targetUsage = `targets:
   ssh://user@host[:port]    a live host
   docker:<container>        a local container, needs the docker CLI (lab use)
   facts:<name>              the file <name>.json in --facts-dir, recorded on the machine itself
+` + deviceTargets + `
+devices:
+  --devices <file>          which identity a person has approved for each device, and where its
+                            secrets lie. examples/devices.yaml explains it. Without an approval
+                            nothing that needs a login is asked
+`
+
+// deviceTargets are the forms of package device. Each one is a way of asking a system for
+// its version, and nothing else.
+const deviceTargets = `  api+vsphere://host[:port] a vCenter Server or an ESXi host, without a login
 `
 
 const sshUsage = `ssh targets:
@@ -112,6 +123,7 @@ func (a *app) facts(ctx context.Context, args []string) (int, error) {
 	fs.Var(&targets, "target", "")
 	fs.StringVar(&opts.FactsDir, "facts-dir", "", "")
 	fs.Var(&dets, "for", "")
+	devices := fs.String("devices", "", "")
 	sshFlags(fs, &opts.Open)
 	rest, err := fs.parse(args)
 	if err != nil {
@@ -129,7 +141,7 @@ func (a *app) facts(ctx context.Context, args []string) (int, error) {
 		return 0, usagef("no facts can be collected from an http or https target, it is for probes only")
 	}
 	check := collect.CheckTarget
-	if document.Understands(targets[0]) {
+	if document.Understands(targets[0]) || device.Understands(targets[0]) {
 		check = scan.CheckTarget
 	}
 	if _, err := a.checkTargets(targets, check, opts.Open); err != nil {
@@ -144,6 +156,9 @@ func (a *app) facts(ctx context.Context, args []string) (int, error) {
 		loaded = append(loaded, det)
 	}
 	opts.Warn, opts.Now = a.stderr, a.now
+	if opts.Devices, err = a.devices(*devices); err != nil {
+		return 0, err
+	}
 	facts, err := scan.Facts(ctx, targets[0], loaded, opts)
 	if err != nil {
 		return 0, err
@@ -159,6 +174,7 @@ func (a *app) scan(ctx context.Context, args []string) (int, error) {
 	fs.Var(&targets, "target", "")
 	fs.StringVar(&opts.FactsDir, "facts-dir", "", "")
 	fs.Var(&factsAge, "facts-max-age", "")
+	devices := fs.String("devices", "", "")
 	contentDir := fs.String("content", "", "")
 	stateDir := fs.String("state", "", "")
 	trustDir := fs.String("trust", "", "")
@@ -205,6 +221,9 @@ func (a *app) scan(ctx context.Context, args []string) (int, error) {
 		}
 	}
 
+	if opts.Devices, err = a.devices(*devices); err != nil {
+		return 0, err
+	}
 	set, err := a.loadSet(*contentDir, *stateDir, *trustDir, *allowUnsigned)
 	if err != nil {
 		return 0, err
@@ -241,6 +260,14 @@ func (a *app) scan(ctx context.Context, args []string) (int, error) {
 		return 0, errors.New("the content has no usable detection and no version rows, so nothing was checked")
 	}
 	return report.ExitCode(rep), nil
+}
+
+// devices reads the file of --devices. Without one nobody has approved any device.
+func (a *app) devices(file string) (func(target string) (device.Access, error), error) {
+	if file == "" {
+		return nil, nil
+	}
+	return device.ReadAccess(file, a.stderr)
 }
 
 // loadSet loads the detections of a scan and lints them. A state directory
