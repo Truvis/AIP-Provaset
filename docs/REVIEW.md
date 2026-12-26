@@ -262,6 +262,8 @@ None of the 32 was refuted. In one the cause was another one than reported (14),
 
 **What was real and what was not.** Real programs in containers: OpenSSH 9.2 on Debian 12 as the way in, WordPress files of three versions, Tomcat 9.0.80 and 9.0.100, Java 17 with H2 and Log4j 2.14.1, PowerShell 7.4 on Linux. Everything else was asked on answers that were written after the documents of the makers: all firewalls, gateways, switches, hypervisors and storage systems, all Windows machines and all programs on them, and most programs on Linux. **No real appliance, no real Windows machine and no Windows PowerShell 5.1 has run any of this.**
 
+"Fails before" was checked by running the new tests on the code of `986c9f1d`. 36 tests of the pipeline fail there, and five of Go (`internal/makers`, `internal/vercmp`). The new tests of `internal/collect`, `internal/scan`, `internal/device`, `internal/report` and `cmd/provaset` name limits and members that the old code does not have, so they do not even build on it. Their old behaviour was seen in the reproduction with the old program.
+
 ## Ways in: the pairs of the first attacker, asked again
 
 207 flaws, 643 of the pairs about flaws that ransomware uses, 639 with a version that no row names.
@@ -276,7 +278,7 @@ None of the 32 was refuted. In one the cause was another one than reported (14),
 | affected, and the maker calls it repaired | 15 | 1 |
 | **not affected or silent, and the maker calls it affected** | **23** | **0** |
 
-The repairs were made with these pairs in view, so the second column is no measure for other flaws. As a check beside it, the statements about 26 attacked flaws of devices that are in no pair were drawn by lot and read against their records. None was wrong. The one pair that is left is Struts 2.3.4.1, where two pages of the same maker differ (`docs/LIMITS.md` 7.4b).
+The repairs were made with these pairs in view, so the second column is no measure for other flaws. As a check beside it, the statements about 26 attacked flaws of devices that are in no pair were drawn by lot and held against the sentence of their record. No contradiction was found. For the ten of Cisco the record names no version, so there only the number of listed releases could be looked at. The one pair that is left is Struts 2.3.4.1, where two pages of the same maker differ (`docs/LIMITS.md` 7.4b).
 
 The count of `python -m provaforge.attacked` did not move. Of the 1,867 flaws on the list of CISA from 23 December 2026 it finds 1,058, before and after, and 246 of the 366 that ransomware uses. With `--prove` and `--play` the scanner was given a machine with each of them and reported all 1,058. The count asks whether a machine with the flaw gets a line, and most wrong answers here were about one version of a flaw that had a line. A flaw also counts when one of the programs that hold it has a row. The new command `python -m provaforge.advisories silent` lists the others that a notice names.
 
