@@ -96,7 +96,7 @@ func (s *Server) contentState(w http.ResponseWriter, r *Request) error {
 			until, {Name: "In use since", Text: day(r.Now, status.PulledAt) + ", " + status.PulledAt.UTC().Format("15:04") + " UTC"},
 			{Name: "Detections", Text: num(i.DetectionsLoaded) + " loaded, " + skipped, Href: "/detections"}, {Name: "Read by a person", Text: num(status.Reviewed) + " of " + num(i.DetectionsLoaded)}}
 		if v := status.Rows; v != nil {
-			page.Facts = append(page.Facts, Pair{Name: "Version data", Text: count(v.Platforms, "release", "releases"), Sub: "Batch review by " + core.Visible(cmp.Or(v.ApprovedBy, "nobody"), 60)})
+			page.Facts = append(page.Facts, Pair{Name: "Version data", Text: count(v.Platforms, "platform", "platforms"), Sub: "Batch review by " + core.Visible(cmp.Or(v.ApprovedBy, "nobody"), 60)})
 		}
 	}
 	for _, f := range status.Feeds {
