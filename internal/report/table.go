@@ -214,22 +214,30 @@ func (t *table) header(r *model.Report) {
 	}
 }
 
-// feeds sums the bundles up in two lines: what there is and how old it is.
+// feeds sums the bundles up: what there is, how old it is, and which kinds of version data are
+// missing.
 func (t *table) feeds(bundles []model.BundleInfo) {
 	releases, rows := 0, 0
 	var oldest time.Time
+	kinds := map[model.DataKind]bool{}
 	for _, b := range bundles {
 		if b.Kind != model.BundleRows || b.Status == model.BundleMissing {
 			continue
 		}
 		releases++
 		rows += b.Rows
+		kinds[model.DataKindOf(b.Distro, b.Feed)] = true
 		if oldest.IsZero() || b.FeedTime.Before(oldest) {
 			oldest = b.FeedTime
 		}
 	}
 	if releases > 0 {
 		t.line("  feed data  %s for %s, the oldest from %s", plural(rows, "version row"), plural(releases, "release"), stamp(oldest))
+	}
+	for _, kind := range model.DataKinds() {
+		if releases > 0 && !kinds[kind] {
+			t.line("  no data    about %s", kind.Words())
+		}
 	}
 }
 

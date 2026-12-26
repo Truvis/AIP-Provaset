@@ -4672,6 +4672,8 @@ components:
         - revoked
         - reviewed
         - feeds
+        - kinds
+        - listed
         - catalogue
         - refused
         - loading
@@ -4707,6 +4709,12 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/FeedStatus'
+        kinds:
+          type: array
+          items:
+            $ref: '#/components/schemas/DataKindState'
+        listed:
+          type: integer
         catalogue:
           type: boolean
         refused:
@@ -5013,6 +5021,36 @@ components:
             $ref: '#/components/schemas/Credential'
         next:
           type: string
+    DataKindState:
+      type: object
+      required:
+        - kind
+        - words
+        - files
+        - statements
+        - attacked
+      properties:
+        kind:
+          type: string
+          enum:
+            - linux
+            - programs
+            - windows
+            - network
+        words:
+          type: string
+        files:
+          type: integer
+        statements:
+          type: integer
+        oldest:
+          type: string
+          format: date-time
+        newest:
+          type: string
+          format: date-time
+        attacked:
+          type: integer
     Detection:
       type: object
       required:

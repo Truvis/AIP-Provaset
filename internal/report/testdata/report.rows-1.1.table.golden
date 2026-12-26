@@ -7,6 +7,9 @@ provaset scan report
   source     https://content.example/content
   loaded     1 detection, 0 skipped
   feed data  15 version rows for 3 releases, the oldest from 2026-12-20T00:00:00Z
+  no data    about programs and libraries that no distribution packages
+  no data    about Windows and the products of Microsoft
+  no data    about network devices and virtualisation
 
 WARNING: the version checks of 2 of 3 targets are incomplete. The INCOMPLETE lines say why.
 WARNING: rows/rhel-9.jsonl.gz could not be used: size mismatch: the file is 18 bytes, the index says 311

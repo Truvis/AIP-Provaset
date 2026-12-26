@@ -102,6 +102,21 @@ func (f *File) Statements() (n int) {
 	return n
 }
 
+// Affected returns the flaws for which the file calls some machine affected: those with a
+// repaired build, and those that a machine without an update since their day has. One can
+// stand there more than once.
+func (f *File) Affected() (out []cve.ID) {
+	for _, s := range f.lines {
+		for _, ids := range s.fixed {
+			out = append(out, ids...)
+		}
+		for id := range s.more.day {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
 // Parse reads the unpacked text of a rows file about Windows. One bad line
 // makes the whole file unusable: it has at most three lines, and a file without
 // one of them would make a machine look better than it is.

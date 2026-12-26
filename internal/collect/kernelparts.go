@@ -17,7 +17,7 @@ import (
 
 // Which parts the kernel that runs has, which of them are loaded, and with which settings
 // it was built. Every file is one that each account may read. On a kernel of Debian that
-// is half a megabyte in some eight commands, so it is asked only when the kernel has open
+// is 0.7 MB in some nine commands, so it is asked only when the kernel has open
 // flaws.
 
 const (

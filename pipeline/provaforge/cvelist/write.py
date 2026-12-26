@@ -19,7 +19,7 @@ from .. import register
 from ..bundles import files
 from ..bundles.model import FIXED, UNDETERMINED, FeedError
 from ..util import PipelineError, write_json
-from . import devices
+from . import boxes, devices
 from .schemes import compare
 
 FORMAT = "1.3"
@@ -81,9 +81,10 @@ def write_windows(directory: Path, result: Any, feed_time: str) -> dict[str, Any
 
 
 def write_devices(directory: Path, reader: devices.Reader, feed_time: str, summary: dict[str, Any], times: dict[str, str] | None = None) -> dict[str, Any]:
-    """Write one file per system and add the numbers to the summary. times: when each further source was last asked."""
+    """Write one file per system and add the numbers to the summary. times: when each further source was last asked. A source
+    that was not, or never, has the day on which its pages were read for the typed lines."""
     directory = check_directory(directory)
-    summary["systems"] = {}
+    summary["systems"], typed = {}, boxes.typed_on(boxes.typed())
     for system in devices.SYSTEMS:
         line = reader.line(system)
         if len(line) == 1:
@@ -92,7 +93,7 @@ def write_devices(directory: Path, reader: devices.Reader, feed_time: str, summa
         more = []
         for feed in sorted({feed for one in said for feed in one.by}):
             source = register.load().of_feed(feed)
-            more.append({"feed": feed, "feed_time": (times or {}).get(feed, feed_time), "url": source.data["address"], "licence": source.licence, "attribution": source.attribution()})
+            more.append({"feed": feed, "feed_time": (times or {}).get(feed) or typed.get(feed) or feed_time, "url": source.data["address"], "licence": source.licence, "attribution": source.attribution()})
         header = {
             "kind": "rows", "schema_version": FORMAT, "distro": system.id, "release": "all", "ecosystem": "device", "package_kind": "binary",
             "scheme": system.scheme, "feed": FEED, "feed_time": feed_time, "url": URL, "licence": LICENCE,

@@ -148,7 +148,14 @@ class Reader:
         self.others = Notes()  # records of somebody else about Windows
         self.other_lines: dict[str, Counter[str]] = defaultdict(Counter)
 
+    @staticmethod
+    def wants(record: Record) -> bool:
+        """Whether the record names a Windows. A record that this refuses says nothing here, so nobody has to keep it."""
+        return any(_normal(text(entry.get("product"))).startswith("windows") and (record.cna == CNA or "microsoft" in text(entry.get("vendor")).lower()) for entry in record.affected)
+
     def take(self, record: Record) -> None:
+        if not self.wants(record):
+            return
         for entry in record.affected:
             product = _normal(text(entry.get("product")))
             if not product.startswith("windows"):

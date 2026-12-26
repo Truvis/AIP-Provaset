@@ -39,6 +39,7 @@ MAX_MOVE = 0.10
 MAX_SUSPICIOUS = 0.01
 FEW_SUSPICIOUS = 20
 DRAWN = 50
+FEW_MOVED = 200  # so many rows of a file about something else than packages may come or change, however small the file is
 NEW = "new"  # --accept-move new: every file that the release in use does not have
 
 ADDED, REMOVED, LOWERED, RAISED, GOT_FIX, REOPENED, DECIDED, SAME_ANSWER = (
@@ -206,18 +207,28 @@ def group_of(path: str) -> str:
     return re.sub(r"^(rows/rhel-[0-9]+)\.[0-9]+\.jsonl\.gz$", r"\1.jsonl.gz", path)
 
 
-def _gate(old: Counter[str], new: Counter[str], churn: Counter[str], accepted: list[str], first: bool) -> list[tuple[str, str, bool]]:
-    """(group, what moved, accepted?) for every group that moved more than MAX_MOVE."""
+def _gate(old: Counter[str], new: Counter[str], churn: Counter[str], accepted: list[str], first: bool, others: set[str], weaker: Counter[str]) -> list[tuple[str, str, bool]]:
+    """(group, what moved, accepted?) for every group that moved more than MAX_MOVE.
+
+    others are the files about Windows, systems, programs and libraries. Many have a few dozen rows, and one new flaw is a
+    tenth of them, so what is new or worse than before does not count there until it is many. weaker is what could take a
+    finding away, and counts from a tenth on. A new file takes none away: a version is affected when one file says so,
+    whatever another one says.
+    """
     out = []
     for group in sorted(old.keys() | new.keys()):
         if not old[group]:
-            if not first:
+            if not first and group not in others:
                 out.append((group, f"new, {new[group]} entries, nothing to compare with", group in accepted or NEW in accepted))
             continue
         if not new[group]:
             out.append((group, f"gone, it had {old[group]} entries", group in accepted))
             continue
         moved, changed = abs(new[group] - old[group]) / old[group], churn[group] / old[group]
+        if group == "meta" and new[group] > old[group]:
+            moved = 0.0  # more titles hide nothing. They come with every new kind of rows
+        if group in others and new[group] >= old[group] * (1 - MAX_MOVE) and weaker[group] <= old[group] * MAX_MOVE and max(new[group] - old[group], churn[group]) <= FEW_MOVED:
+            continue
         if moved > MAX_MOVE:
             out.append((group, f"from {old[group]} to {new[group]} entries, {moved:.1%}", group in accepted))
         elif changed > MAX_MOVE:
@@ -383,7 +394,7 @@ def make(manifest: dict[str, Any], directory: Path, previous: Path | None) -> tu
                 size[group_of(entry["path"])] += entry["records"]
     suspicious += _suspicious("meta", len(titles.faded), old_size["meta"], "less severe than before", accept)
     suspicious += _suspicious(files.SIGNALS_PATH, churn[files.SIGNALS_PATH], old_size[files.SIGNALS_PATH], "no longer listed as exploited, or no longer as used by ransomware", accept)
-    moves = _gate(old_size, new_size, churn, accept, first=not in_use) + suspicious
+    moves = _gate(old_size, new_size, churn, accept, first=not in_use, others=of_makers, weaker=weaker) + suspicious
     stops = [f"{group}: {what}" for group, what, accepted in moves if not accepted]
 
     total = Counter()
@@ -409,7 +420,12 @@ def make(manifest: dict[str, Any], directory: Path, previous: Path | None) -> tu
     lines.append("")
     for group, what, accepted in moves:
         lines.append(f"- `{group}`: {what}." + (" Accepted by option --accept-move." if accepted else ""))
-    if not moves:
+    for held in manifest.get("held_back", []):
+        lines.append(f"- {_cell(held)}. **Held back:** the older file stays in this batch, or none when there is no older one.")
+    fresh = sorted(path for path in of_makers if new_size[path] and not old_size[path])
+    if fresh and in_use:
+        lines.append(f"- {len(fresh)} files about something else than packages are new. Nothing can be compared, and a new file takes no finding away: " + ", ".join(f"`{path}`" for path in fresh) + ".")
+    if not moves and not manifest.get("held_back"):
         lines += [
             f"- In no release, nor in the titles or the KEV data, more than {MAX_MOVE:.0%} of the entries came, went or changed.",
             f"- Fixes in older versions, lower severities and entries that left the KEV data are below {MAX_SUSPICIOUS:.0%} of their group or not more than {FEW_SUSPICIOUS}. They are listed below.",

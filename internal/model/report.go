@@ -446,6 +446,9 @@ type TargetReport struct {
 	// containers that were not looked into, a web server that does not say which
 	// version it runs. A target with an entry here is never a clean one.
 	Incomplete []string `json:"incomplete,omitempty"`
+	// NotCompared lists the kinds of version data that say something about such a
+	// machine and that the content does not have. Incomplete says it in a sentence.
+	NotCompared []DataKind `json:"not_compared,omitempty"`
 	// DetectionsEvaluated is the number of detections that produced a
 	// result on this target.
 	DetectionsEvaluated int `json:"detections_evaluated"`
@@ -469,8 +472,8 @@ type Summary struct {
 // writes. Version 1.1 added kind, review, exploited and affected to findings,
 // bundles to the content block, and row_data, containers and incomplete to targets.
 // Version 1.2 adds links to threat reports, on the branch of the console. Version 1.3 adds
-// unless to findings, place to affected packages, and device and parts to the summary of
-// the facts. A report of an earlier version has none of what a later one adds and is
+// unless to findings, place to affected packages, not_compared to targets, and device and
+// parts to the summary of the facts. A report of an earlier version has none of what a later one adds and is
 // still valid. Version 1.4 adds in_use to findings, and to_fix and inventory to targets.
 const ReportSchemaVersion = "1.4"
 

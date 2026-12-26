@@ -7,6 +7,7 @@ provaset scan report
   source     https://content.example/content
   loaded     1 detection, 0 skipped
   feed data  21 version rows for 6 releases, the oldest from 2026-12-23T18:00:00Z
+  no data    about packages of Linux distributions
 
 WARNING: the version checks of 3 of 3 targets are incomplete. The INCOMPLETE lines say why.
 NOTE: 5 findings: feed data, no one approved the batch. Nobody has reviewed the single rows.

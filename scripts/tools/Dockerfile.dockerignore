@@ -5,6 +5,7 @@
 !pipeline/requirements.lock
 !pipeline/provaforge/
 !schema/
+!sources/register.yaml
 !scripts/tools/show_report.py
 !scripts/tools/show_batch.py
 

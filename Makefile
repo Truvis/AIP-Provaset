@@ -51,6 +51,8 @@ PROVAFORGE ?= PYTHONPATH="$(ROOT)pipeline$(if $(PYTHONPATH),:$(PYTHONPATH),)" PR
 #   PENDING   directory with the signed index of a release that is not merged yet
 #   RELEASE_ARGS  extra options for "provaforge release", for example --expires-days 30
 #   FEEDS_DIR     directory of the downloaded bulk feeds (git-ignored, about 700 MB)
+#   GATHER        directory with what the makers of programs, Windows and devices said (git-ignored, about 150 MB)
+#   GATHER_ARGS   extra options for "provaforge gather", for example --only windows
 #   BUNDLES       directory with row bundles and their change report
 #   BUNDLE_ARGS   extra options for "provaforge bundle", for example --only debian or --offline
 #   LISTS         directory with the lists of public facts and their report
@@ -69,6 +71,8 @@ INDEX_OUT ?= work/index.json
 PENDING ?=
 RELEASE_ARGS ?=
 FEEDS_DIR ?= work/feeds
+GATHER ?= work/gather
+GATHER_ARGS ?=
 BUNDLES ?= dist/bundles
 BUNDLE_ARGS ?=
 LISTS ?= dist/lists
@@ -264,9 +268,19 @@ content-release: build
 # Compares with the release in DEV_CONTENT when there is one. Signs nothing and
 # changes no content. Exit status 1 of provaforge means: the output is complete,
 # and the report has something to look at first, for example a feed that failed.
+# Takes what "make content-gather" has made as well: run that first.
 content-bundle:
 	@mkdir -p $(DEV_CONTENT); if [ ! -f $(DEV_CONTENT)/platforms.json ]; then cp content/platforms.json $(DEV_CONTENT)/platforms.json; fi
-	$(PROVAFORGE) bundle --out "$(BUNDLES)" --content $(DEV_CONTENT) --downloads "$(FEEDS_DIR)" --with-kernel-parts $(BUNDLE_ARGS)
+	$(PROVAFORGE) bundle --out "$(BUNDLES)" --content $(DEV_CONTENT) --downloads "$(FEEDS_DIR)" $(if $(wildcard $(GATHER)/rows),--gathered "$(GATHER)",) --with-kernel-parts $(BUNDLE_ARGS)
+
+.PHONY: content-gather
+
+## content-gather: ask the makers for what is new about programs, Windows and network devices, for content-bundle (needs the network)
+# The first run takes one to two hours, because single documents are asked for
+# with a pause between them. It can be stopped, and the next one goes on there.
+# A maker that does not answer is named, and what it said before stays in use.
+content-gather:
+	$(PROVAFORGE) gather --work "$(GATHER)" $(GATHER_ARGS) || [ $$? -eq 1 ]
 
 ## content-lists: make the lists of public facts and their report in LISTS (needs the network)
 # End of support, attacked flaws, public code, updates of Windows, libraries,

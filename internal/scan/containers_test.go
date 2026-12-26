@@ -48,7 +48,7 @@ func TestContainersAreARemark(t *testing.T) {
 		for _, n := range tr.RowData.NotChecked {
 			said = append(said, n.Package+": "+n.Reason)
 		}
-		gaps = tr.Incomplete
+		gaps = others(tr)
 		want, wantGaps := []string(nil), []string(nil)
 		if c.reason != "" {
 			want, wantGaps = []string{model.RunningContainers + ": " + c.reason}, []string{c.summary}
@@ -101,7 +101,7 @@ func TestContainersOfAnImage(t *testing.T) {
 	set := withRows(t, contentSet(t), nil, map[string][]string{"debian 12": {`{"package":"demo","unfixed":["2099-0001"]}`}})
 	h := hostWith(debian12, [3]string{"demo", "1.0-1", ""})
 	h.offline = true
-	if tr := scanOne(t, set, h); tr.Containers != nil || len(tr.Incomplete)+len(tr.RowData.NotChecked) != 0 {
+	if tr := scanOne(t, set, h); tr.Containers != nil || len(others(tr))+len(tr.RowData.NotChecked) != 0 {
 		t.Errorf("%+v, %q, %+v", tr.Containers, tr.Incomplete, tr.RowData.NotChecked)
 	}
 }

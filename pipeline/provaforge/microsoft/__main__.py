@@ -17,12 +17,12 @@ import json
 import sys
 from collections import Counter
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable, Iterable
 
 from .. import config, register
 from ..bundles import readers
 from ..bundles.download import Downloads
-from ..bundles.model import FeedError, Notes
+from ..bundles.model import STRANGE, FeedError, Notes, strange
 from ..cvelist import windows as cve_list
 from ..cvelist.record import Read, records
 from ..cvelist.write import check_directory
@@ -34,8 +34,11 @@ from .steps import step
 SUMMARY = "summary.json"
 
 
-def make(sources: Sources, archive: Path, out: Path) -> dict[str, Any]:
-    """Write every file and return the summary."""
+WINDOWS, PRODUCTS = "windows", "products"
+
+
+def make(sources: Sources, archive: Path, out: Path, parts: tuple[str, ...] = (WINDOWS, PRODUCTS)) -> dict[str, Any]:
+    """Write every file and return the summary. A product whose page cannot be read is named under "failed" and has no file."""
     out = check_directory(out)
     flaws = sources.microsoft()
     notes, reader, seen = Notes(), cve_list.Reader(), Read()
@@ -47,26 +50,45 @@ def make(sources: Sources, archive: Path, out: Path) -> dict[str, Any]:
     if not kept:
         raise FeedError(f"{archive} holds no record of Microsoft")
 
-    hotpatches = health.read_notes(sources.text(HOTPATCHES, health.NOTES_URL))
-    pages = health.read_all({page: sources.text(HEALTH, health.BASE + page + health.QUERY) for page in health.PAGES}, hotpatches)
-    windows = rows.join(reader, flaws, builds.histories(pages, hotpatches.beside), notes)
-
-    channels = {c: parse_json(sources.get("dotnet-core", products.DOTNET_URL.format(c), config.MAX_NUMBERS_BYTES).read_bytes()) for c in products.CHANNELS}
-    servers = [
-        *products.exchange(sources.text("exch", products.EXCHANGE_URL)), *products.sql_server(sources.text("exch", products.SQL_URL)),
-        *products.sharepoint(sources.text("m365", products.SHAREPOINT_URL)),
-    ]  # fmt: skip
-    products.take({p.id: p for p in servers}, flaws, notes)
-    found = [
-        *servers, *products.office(sources.text("m365", products.OFFICE_FIXES_URL), sources.text("m365", products.OFFICE_BUILDS_URL), flaws, notes),
-        *products.office_2016(flaws), *products.by_version(flaws, notes), *products.dotnet(channels, flaws, notes), products.framework(flaws, notes),
-    ]  # fmt: skip
-    products.take_records({p.id: p for p in found}, kept, notes)
-
-    time = sources.times[MSRC]
-    summary = {"feed_times": sources.times, "windows": rows.write(out, windows, time), "products": products.write(out, found, time, {f.id for f in flaws if step(f)}), "notes": notes.as_list()}
+    time, summary, failed = sources.times[MSRC], {}, {}
+    if WINDOWS in parts:
+        hotpatches = health.read_notes(sources.text(HOTPATCHES, health.NOTES_URL))
+        pages = health.read_all({page: sources.text(HEALTH, health.BASE + page + health.QUERY) for page in health.PAGES}, hotpatches)
+        summary["windows"] = rows.write(out, rows.join(reader, flaws, builds.histories(pages, hotpatches.beside), notes), time)
+    if PRODUCTS in parts:
+        servers = _several(failed, {
+            "Exchange Server": lambda: products.exchange(sources.text("exch", products.EXCHANGE_URL)),
+            "SQL Server": lambda: products.sql_server(sources.text("exch", products.SQL_URL)),
+            "SharePoint": lambda: products.sharepoint(sources.text("m365", products.SHAREPOINT_URL)),
+        })  # fmt: skip
+        products.take({p.id: p for p in servers}, flaws, notes)
+        found = [*servers, *_several(failed, {
+            "Office": lambda: products.office(sources.text("m365", products.OFFICE_FIXES_URL), sources.text("m365", products.OFFICE_BUILDS_URL), flaws, notes),
+            "Office 2016": lambda: products.office_2016(flaws),
+            "Defender and Visual Studio": lambda: products.by_version(flaws, notes),
+            ".NET": lambda: products.dotnet({c: parse_json(sources.get("dotnet-core", products.DOTNET_URL.format(c), config.MAX_NUMBERS_BYTES).read_bytes()) for c in products.CHANNELS}, flaws, notes),
+            ".NET Framework": lambda: [products.framework(flaws, notes)],
+        })]  # fmt: skip
+        if not found:
+            raise FeedError("; ".join(f"{name}: {why}" for name, why in failed.items()))
+        products.take_records({p.id: p for p in found}, kept, notes)
+        summary["products"] = products.write(out, found, time, {f.id for f in flaws if step(f)})
+    summary = {"feed_times": sources.times, **summary, "failed": failed, "notes": notes.as_list()}
     write_json(out / SUMMARY, summary)
     return summary
+
+
+def _several(failed: dict[str, str], ways: dict[str, Callable[[], Iterable[products.Product]]]) -> list[products.Product]:
+    """What each way gives. One that cannot be read is put into failed, and the others go on."""
+    out: list[products.Product] = []
+    for name, way in ways.items():
+        try:
+            out += way()
+        except FeedError as exc:
+            failed[name] = str(exc)
+        except STRANGE as exc:
+            failed[name] = f"the page has another structure than the one that is known: {strange(exc)}"
+    return out
 
 
 def speaks(directory: Path) -> dict[str, set[str]]:
@@ -117,7 +139,7 @@ def main(argv: list[str] | None = None, *, downloads: Downloads | None = None) -
         if args.command == "rows":
             summary = make(sources, args.archive, args.directory)
             print(json.dumps({**summary, "windows": {k: {**v, "contradictions": len(v["contradictions"])} for k, v in summary["windows"].items()}}, indent=1))
-            return 0
+            return 1 if summary["failed"] else 0
         listed = {str(e["id"]) for e in readers.read_kev(sources.get("kev", config.KEV_URL, config.MAX_SMALL_FEED_BYTES))[0]}
         print(json.dumps({**attacked(args.directory, listed), "asked": rfc3339(utc_now())}, indent=1))
         return 0

@@ -89,7 +89,7 @@ func TestRowsAlone(t *testing.T) {
 	if got := *tr.RowData; got.Packages != want.Packages || got.CVEsAffected != 2 || got.CVEsNotAffected != 1 || got.CVEsWithoutRow != 1 || !slices.Equal(got.Files, want.Files) {
 		t.Errorf("row data %+v", got)
 	}
-	if len(tr.Incomplete) != 0 {
+	if len(others(tr)) != 0 {
 		t.Errorf("incomplete %q", tr.Incomplete)
 	}
 }
@@ -219,12 +219,12 @@ func TestFailedDetectionKeepsRows(t *testing.T) {
 func TestIncompleteIsSaid(t *testing.T) {
 	plain := contentSet(t, detection(t, "PROVASET-TEST-0001"))
 	tr := scanOne(t, plain, debianHost("2.0-1", nil))
-	if len(tr.Incomplete) != 1 || !strings.Contains(tr.Incomplete[0], "no version data for debian 12") || len(tr.RowData.Files) != 0 {
+	if len(others(tr)) != 1 || !strings.Contains(tr.Incomplete[0], "no version data for debian 12") || len(tr.RowData.Files) != 0 {
 		t.Errorf("content without bundles: %q, %+v", tr.Incomplete, tr.RowData)
 	}
 	rocky := hostWith("ID=\"rocky\"\nVERSION_ID=\"9.4\"\n", [3]string{"demo", "1.0-1", ""})
 	tr = scanOne(t, withRows(t, plain, nil, map[string][]string{"debian 12": {`{"package":"demo","unfixed":["2099-0001"]}`}}), rocky)
-	if len(tr.Incomplete) != 1 || !strings.Contains(tr.Incomplete[0], "no version data for rocky 9.4") {
+	if len(others(tr)) != 1 || !strings.Contains(tr.Incomplete[0], "no version data for rocky 9.4") {
 		t.Errorf("a release without rows: %q", tr.Incomplete)
 	}
 }
@@ -235,7 +235,7 @@ func TestPlatformEOL(t *testing.T) {
 	at := func(year int) func(*Options) {
 		return func(o *Options) { o.Now = func() time.Time { return time.Date(year, 7, 1, 0, 0, 0, 0, time.UTC) } }
 	}
-	if tr := scanOne(t, set, debianHost("1.0-1", nil), at(2027)); findingOf(tr, "PLATFORM-EOL") != nil || len(tr.Incomplete) != 0 {
+	if tr := scanOne(t, set, debianHost("1.0-1", nil), at(2027)); findingOf(tr, "PLATFORM-EOL") != nil || len(others(tr)) != 0 {
 		t.Errorf("a supported release: %+v %q", tr.Findings, tr.Incomplete)
 	}
 	tr := scanOne(t, set, debianHost("1.0-1", nil), at(2028))
@@ -243,13 +243,13 @@ func TestPlatformEOL(t *testing.T) {
 	if f == nil || f.Kind != model.FindingPlatform || f.Basis != model.BasisPlatformEOL || tr.Counts.Exposed != 2 {
 		t.Fatalf("finding %+v, counts %+v", f, tr.Counts)
 	}
-	if len(tr.Incomplete) != 1 || !strings.Contains(tr.Incomplete[0], "debian 12 has had no security fixes for everybody since 2028-06-30") {
+	if len(others(tr)) != 1 || !strings.Contains(tr.Incomplete[0], "debian 12 has had no security fixes for everybody since 2028-06-30") {
 		t.Errorf("incomplete %q", tr.Incomplete)
 	}
 	// The table is enough: no rows, no detections.
 	set = contentSet(t)
 	set.Rows = rows.New(nil, idx)
-	if tr := scanOne(t, set, debianHost("1.0-1", nil), at(2030)); findingOf(tr, "PLATFORM-EOL") == nil || len(tr.Incomplete) != 2 {
+	if tr := scanOne(t, set, debianHost("1.0-1", nil), at(2030)); findingOf(tr, "PLATFORM-EOL") == nil || len(others(tr)) != 2 {
 		t.Errorf("without rows: %+v %q", tr.Findings, tr.Incomplete)
 	}
 }

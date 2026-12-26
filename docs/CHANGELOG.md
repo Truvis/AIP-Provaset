@@ -3,6 +3,10 @@
 ## Engine 0.5.0, not released yet
 
 - **Update the scanner before the content.** The content names bundles for the console and has version rows about devices, Windows, programs and libraries. Engine 0.4.0 does not read such an index. It says so and keeps the content that it has.
+- **`scripts/get-version-data.sh` gets every kind of version data**: programs and libraries, Windows and the products of Microsoft, network devices and virtualisation, beside the packages of Linux distributions. The first run takes one to two hours, so start it in the evening. `--for "linux"` gets what it got before. Machines will show findings about programs that no distribution has packaged, such as Tomcat or Jenkins from an archive.
+- **What is missing says so.** When the content has no data of a kind, the report and the page of each machine that needs it say so, and the machine does not count as fully checked. After the update, and before the next run of the script, that is every Linux machine: nobody has looked for programs outside of packages there.
+- **A list that changed too much is held back alone.** Before, the whole run was.
+- **`scripts/scan-recorded.sh`** judges a Windows machine from a recorded file (`docs/WINDOWS_TESTING.md` section 0).
 - **Everything of 0.4.0 is in it**, with the same words. A machine that was upgraded from Debian 9, 10 or 11 gets answers about the packages and the kernel that it kept, from the data of Extended LTS. Version 0.4.0 called them "not checked".
 - **openSUSE Leap and SLES after an upgrade:** the kernel that still runs is judged by the data of its own release. The number of findings can fall by thousands until the restart.
 - **RHEL on an older minor release:** a few more flaws are "version unknown", where Red Hat says "never affected" for the whole release and has a repair for a later minor one.

@@ -425,7 +425,16 @@ The bulk feeds are tested on excerpts of the real files in `tests/fixtures/feeds
 
 ## Rows about something else than packages
 
-Five commands write rows files of version 1.3 into a directory for work, and `provaforge bundle` takes them from there into the content:
+One command makes all of them:
+
+```sh
+provaforge gather --work work/gather                       # --only programs, windows or network for one kind
+provaforge bundle --out dist/bundles --content dist/content --downloads work/feeds --gathered work/gather
+```
+
+The first run takes one to two hours and can be stopped at any time. What it asks, and what each message means, stands in `docs/RUNBOOK.md` section 3.4a. The code is `provaforge/gather`: `cvelist.py` keeps the CVE List, `steps.py` has one function for each source or group of files, and `run.py` starts them as processes. A new source is one more step there. A reader that takes other records of the CVE List than before has to say so in its `wants()`, or they are not on the disk.
+
+The commands behind it, for work on one of them. They write rows files of version 1.3 into a directory, and `provaforge bundle --prepared` takes them from there:
 
 ```sh
 python -m provaforge.cvelist rows cvelist.tar.gz /tmp/work/cve --feed-time 2026-12-25T00:00:00Z --shelf work/notices
