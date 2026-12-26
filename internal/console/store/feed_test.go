@@ -27,6 +27,7 @@ func TestResultsOfVersionData(t *testing.T) {
 	}
 	exploited := func(f *model.Finding) {
 		f.KEV, f.Exploited = true, &model.Exploited{Added: "2099-01-02", Due: "2099-01-23", Ransomware: true}
+		f.ThreatReports = []model.ThreatReport{{Publisher: "TRUV.IS", Report: "TT-20990101-1", Title: "A report", URL: "https://tti.truv.is/reports/a.html", Activity: model.ActivityExploited, AsOf: "2099-01-03", Proofs: []string{"https://example.org/"}, LinkedBy: model.LinkedByRule, ReadAt: now}}
 	}
 	plainOne := func(f *model.Finding) { f.KEV = false }
 	results := map[string]*model.Finding{

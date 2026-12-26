@@ -95,3 +95,19 @@ The pipeline records its own dependencies in `pipeline/pyproject.toml`. `zstanda
 ## Data sources
 
 Licences and terms of the vulnerability data feeds are not software licences and are not covered here. Each applicability row records its feed and a licence note in `source`, and each bundle file in its header. `content/README.md` lists the terms per bundle.
+
+### TRUV.IS Threat Tracking Intel
+
+`content/intel/tti.json` links CVEs to reports on https://tti.truv.is. The site belongs to the product owner. Its terms were read on 2026-12-25 in `llms.txt`, `robots.txt` and `ai-usage-policy.json`:
+
+- Copyright 2026 TRUV.IS. Free to read and to cite, on two conditions: name TRUV.IS and give the address of the page, and link instead of reproducing. No report in full, no mirror, no redistribution of the detection content as a dataset.
+- Text and data mining is reserved (`tdm-reservation` 1). `robots.txt` opens everything to crawlers but `/handoffs/`, and says `search=yes, ai-input=yes, ai-train=no`.
+
+How Provaset keeps to them:
+
+- Every place that shows a link names TRUV.IS and the id of the report, and leads to its page.
+- Stored are the title, the words about the activity, dates, the address and the addresses given as proof. Not the summary, not a detection query, not an indicator. `schema/intel.schema.json` has no field for text.
+- `provaforge intel` reads the reports with code. No model gets them, and nothing is trained on them. Its cache keeps the head lines and no report, on the machine that runs it. The change report quotes the one line that a person has to judge and is not shipped.
+- The tests hold the title and three head lines of 30 reports (`pipeline/tests/fixtures/intel/heads.json`), because the contract asks for tests with real lines. They are not shipped either.
+
+The owner of both can change the terms of one for the other at any time. If the site or the product ever changes hands, these links need a written permission or have to go: remove the file and release.

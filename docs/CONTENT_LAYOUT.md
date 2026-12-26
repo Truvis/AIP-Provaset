@@ -14,6 +14,7 @@ Marks: **[R1]** (`docs/research/content-layout-others.md`) and **[R2]** (`docs/r
 | Labels | `content/taxonomy.yaml`, and the `taxonomy` field of each check | product groups in lists and pages | yes |
 | What was taken back | `content/withdrawn.yaml` | `revoked` in the index, a note in the catalogue | yes |
 | Version rows, titles, "known exploited" | the public feeds | packed files per feed and release (`docs/COVERAGE.md` section 1) | **never** |
+| Links to threat reports | the reports of the publisher, and `content/intel/tti-review.yaml` for what a person decided | `content/intel/tti.json`, by `provaforge intel` | both yes: the file is small, and a person reviews its change (`docs/INTEL.md`) |
 | End of support of each release | `content/platforms.json` (branch `coverage`) | copied into the index | yes |
 | The big searchable list | none, it is an output | built by the console on the customer's machine | never |
 | The list of our checks for customers | none, it is an output | `catalogue.json` and `coverage.md`, by `provaforge catalogue` | never |
@@ -31,6 +32,7 @@ content/
   taxonomy.yaml                         the closed lists
   withdrawn.yaml                        what was taken back, and why
   platforms.json                        end of support per release
+  intel/                                links to threat reports, and decisions about them
   detections/<year>/<ID>/
       <ID>.json                         the check. Only this file is shipped
       research.md  states.yaml  break.md    its dossier
@@ -132,7 +134,7 @@ A breaker must not see the research before writing its own attacks (`docs/COVERA
 
 | File | For whom | Content |
 | --- | --- | --- |
-| `catalogue.json` | console, customers | every own check with id, all CVEs, title, summary, labels, platforms, severity, "tested in a lab", "reviewed by a person". The closed lists. What was taken back and why. The number of CVEs per feed, platform and product |
+| `catalogue.json` | console, customers | every own check with id, all CVEs, title, summary, labels, platforms, severity, "tested in a lab", "reviewed by a person". The closed lists. What was taken back and why. The number of CVEs per feed, platform and product. The CVEs that a threat report proves to be exploited, with the checks that answer for them |
 | `catalogue.json.sig` | console, customers | signature over the exact bytes, in the form of `index.json.sig`, with the same key |
 | `coverage.md` | people | the same by product group, made from `catalogue.json` alone |
 

@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from . import config, schemas, taxonomy
+from .intel import links as intel_links
 from .release import DEV_KEY_PREFIX, check_index, is_reviewed
 from .signing import INDEX_FILE, SIGNATURE_FILE, SigningKey, signature_document, verify_signature
 from .taxonomy import CATALOGUE_REF, Checked, Detection
@@ -116,8 +117,8 @@ def _can_become_a_finding(line: dict[str, Any]) -> set[str]:
     return ids
 
 
-def count_feeds(directory: Path, words: taxonomy.Taxonomy) -> dict[str, Any]:
-    """The numbers for a directory that "provaforge bundle" wrote."""
+def count_feeds(directory: Path, words: taxonomy.Taxonomy, seen: set[str] | None = None) -> dict[str, Any]:
+    """The numbers for a directory that "provaforge bundle" wrote. The CVEs themselves go into seen, when it is given."""
     manifest = Path(directory) / "manifest.json"
     try:
         listed = [entry for entry in parse_json(manifest.read_bytes())["bundles"] if entry["kind"] == "rows"]
@@ -140,6 +141,8 @@ def count_feeds(directory: Path, words: taxonomy.Taxonomy) -> dict[str, Any]:
                 by_product.setdefault(product, set()).update(ids)
                 sorted_in |= ids
         everything |= here
+        if seen is not None:
+            seen |= here
         files.append(
             {"platform": f"{entry['distro']}-{entry['release']}", "cves": len(here), **{key: entry[key] for key in ("feed", "feed_time", "url", "licence", "sha256")}}
         )
@@ -149,6 +152,41 @@ def count_feeds(directory: Path, words: taxonomy.Taxonomy) -> dict[str, Any]:
         "in_no_product": len(everything - sorted_in),
         "files": files,
     }
+
+
+# --- threat reports -------------------------------------------------------------------------------
+
+
+def threat_reports(found: dict[str, Any], entries: list[dict[str, Any]], in_feeds: set[str] | None) -> dict[str, Any]:
+    """The CVEs that a threat report proves to be exploited, and who here answers for them.
+
+    in_feeds holds the CVEs of the row bundles, None when no bundles were read.
+    """
+    checks: dict[str, list[str]] = {}
+    for entry in entries:
+        if entry["state"] != WITHDRAWN:
+            for cve in entry["cves"]:
+                checks.setdefault(cve, []).append(entry["id"])
+    cves: dict[str, dict[str, Any]] = {}
+    for link in found["links"]:
+        cve = link["id"]
+        item = cves.setdefault(cve, {"id": cve, "checks": sorted(checks.get(cve, [])), "in_feeds": None if in_feeds is None else cve.removeprefix("CVE-") in in_feeds, "reports": []})
+        item["reports"].append({key: link[key] for key in ("report", "url", "activity", "last_reported", "as_of") if key in link})
+    return {**{key: found[key] for key in ("publisher", "feed", "feed_time", "url", "licence")}, "cves": [cves[cve] for cve in sorted(cves, key=_natural)]}
+
+
+def _links_of(content: Path, index_dir: Path | None, index: dict[str, Any]) -> dict[str, Any] | None:
+    """The links in the source, or the ones of a signed index."""
+    if index_dir is None:
+        return intel_links.load(Path(content) / intel_links.DIRECTORY)
+    for entry in index.get("bundles", []):
+        if entry["kind"] == intel_links.KIND:
+            path = Path(index_dir) / entry["path"]
+            raw = path.read_bytes() if path.is_file() else b""
+            if sha256_hex(raw) != entry["sha256"]:
+                raise PipelineError(f"{path} is not the file that the index lists")
+            return intel_links.check(raw, str(path))
+    return None
 
 
 # --- the catalogue ----------------------------------------------------------------------------
@@ -210,13 +248,20 @@ def _dump(document: dict[str, Any]) -> bytes:
     for key, value in document.items():
         if key in ("entries", "taken_back") and value:
             parts.append(f'"{key}":[\n' + ",\n".join(map(compact, value)) + "\n]")
+        elif key == "threat_reports":
+            head = compact({name: part for name, part in value.items() if name != "cves"})
+            parts.append(f'"{key}":{head[:-1]},"cves":[\n' + ",\n".join(map(compact, value["cves"])) + "\n]}")
         else:
             parts.append(f'"{key}":{compact(value)}')
     return ("{" + ",\n".join(parts) + "}\n").encode("utf-8")
 
 
-def make(checked: Checked, *, index_dir: Path | None = None, bundles: Path | None = None) -> bytes:
-    """The bytes of catalogue.json for a content directory without errors."""
+def make(checked: Checked, *, index_dir: Path | None = None, bundles: Path | None = None, content: Path | None = None) -> bytes:
+    """The bytes of catalogue.json for a content directory without errors.
+
+    content is that directory. The links to threat reports are read from it, or from
+    the directory of the index when there is one.
+    """
     if checked.errors:
         raise PipelineError("the content has errors, nothing was written:\n  " + "\n  ".join(checked.errors))
     index: dict[str, Any] = {}
@@ -228,6 +273,8 @@ def make(checked: Checked, *, index_dir: Path | None = None, bundles: Path | Non
     else:
         entries = [entry_of(detection, PROPOSED) for detection in checked.detections if detection.id not in checked.withdrawn_ids]
     entries += [entry_of(detection, WITHDRAWN) for detection in checked.detections if detection.id in checked.withdrawn_ids]
+    links = _links_of(content, index_dir, index) if content is not None or index_dir is not None else None
+    in_feeds: set[str] | None = set() if bundles is not None else None
     document = {
         "format": FORMAT,
         "content_version": index.get("content_version"),
@@ -236,8 +283,10 @@ def make(checked: Checked, *, index_dir: Path | None = None, bundles: Path | Non
         "words": checked.taxonomy.words,
         "entries": sorted(entries, key=lambda entry: entry["id"]),
         "taken_back": checked.withdrawn,
-        "feeds": count_feeds(bundles, checked.taxonomy) if bundles is not None else None,
+        "feeds": count_feeds(bundles, checked.taxonomy, in_feeds) if bundles is not None else None,
     }
+    if links and links["links"]:
+        document["threat_reports"] = threat_reports(links, document["entries"], in_feeds)
     errors = schemas.schema_errors(CATALOGUE_REF, document)
     if errors:
         raise PipelineError("the catalogue fails its schema: " + "; ".join(errors[:3]))
@@ -293,7 +342,7 @@ def build(
         if bundles is not None:
             raise PipelineError("the numbers of feed data are signed with a development key only until the batch review is decided (docs/COVERAGE.md section 1)")
     checked = taxonomy.check(content)
-    raw = make(checked, index_dir=index_dir, bundles=bundles)
+    raw = make(checked, index_dir=index_dir, bundles=bundles, content=content)
     signature = pretty_json(signature_document(key, raw)) if key is not None else None
     if signature is None:
         loud_warning(f"catalogue: {out / CATALOGUE_FILE} is NOT signed. A console or a customer must not get it")
@@ -311,6 +360,7 @@ def build(
         **{state: states.count(state) for state in (RELEASED, PROPOSED, WITHDRAWN)},
         "without_taxonomy": sum(entry["type"] is None for entry in catalogue["entries"]),
         "feed_cves": catalogue["feeds"]["cves"] if catalogue["feeds"] else None,
+        "exploited_cves": len(catalogue["threat_reports"]["cves"]) if "threat_reports" in catalogue else 0,
         "size": len(raw),
         "sha256": sha256_hex(raw),
         "key_id": key.key_id if key else None,
@@ -360,6 +410,10 @@ def coverage_list(raw: bytes) -> str:
         out += [f"- **{feeds['cves']:,} CVEs from the data of the distributions.** They are decided by the installed version alone."]
     else:
         out += ["- The CVEs that come from the data of the distributions are not counted here."]
+    threats = catalogue.get("threat_reports")
+    if threats:
+        own = sum(bool(item["checks"]) for item in threats["cves"])
+        out += [f"- **{len(threats['cves'])} CVEs that a report of {_text(threats['publisher'])} proves to be exploited** are linked to that report. {own} of them have an own check."]
     out += ["- A flaw that is not covered does not appear in a scan report. That does not mean that a machine is free of it.", ""]
 
     groups: dict[str, list[dict[str, Any]]] = {}
@@ -415,6 +469,20 @@ def coverage_list(raw: bytes) -> str:
                 name = _releases([f["platform"]], words) + (f" (and {beside} of its minor releases)" if beside else "")
                 lines.append([name, f"{f['cves']:,}", _text(f["feed"]), f["feed_time"][:10], _text(f["licence"])])
         out += ["## Data of the distributions", "", *_table(["Platform", "CVEs", "Feed", "Feed of", "Licence"], lines)]
+    if threats:
+        out += [
+            "## Exploited, with a threat report", "",
+            f"A scan shows the report at its finding when a machine has the flaw. A CVE without a check and without data of the distributions is never found, so it stands here as work to do. Links of {_text(threats['publisher'])} as of {threats['feed_time'][:10]}.", "",
+        ]
+        in_feeds = {True: "yes", False: "no", None: "not counted here"}
+        out += _table(
+            ["CVE", "Report", "What it says", "Own check", "Data of the distributions"],
+            (
+                [item["id"], f"[{_text(r['report'])}]({r['url']})", f"{r['activity']}, {'latest activity in the report ' + r['last_reported'] if 'last_reported' in r else 'date of the last activity not given'}, as of {r['as_of']}", ", ".join(item["checks"]) or "no", in_feeds[item["in_feeds"]]]
+                for item in threats["cves"]
+                for r in item["reports"]
+            ),
+        )
     if catalogue["taken_back"]:
         out += ["## Taken back", ""]
         out += _table(

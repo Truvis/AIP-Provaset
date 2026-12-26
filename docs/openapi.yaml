@@ -12894,6 +12894,10 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Exploited'
             - type: "null"
+        threat_reports:
+          type: array
+          items:
+            $ref: '#/components/schemas/ThreatReport'
         matched_row:
           anyOf:
             - $ref: '#/components/schemas/Row'
@@ -14012,6 +14016,46 @@ components:
       properties:
         text:
           type: string
+    ThreatReport:
+      type: object
+      required:
+        - publisher
+        - report
+        - title
+        - url
+        - activity
+        - as_of
+        - proofs
+        - linked_by
+        - read_at
+      properties:
+        publisher:
+          type: string
+        report:
+          type: string
+        title:
+          type: string
+        url:
+          type: string
+        activity:
+          type: string
+        last_reported:
+          type: string
+        as_of:
+          type: string
+        proofs:
+          type: array
+          items:
+            type: string
+        linked_by:
+          type: string
+        confirmed_by:
+          type: string
+        confirmed_on:
+          type: string
+        read_at:
+          type: string
+          format: date-time
     TimeOfDay:
       type: object
       required:

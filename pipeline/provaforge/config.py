@@ -74,6 +74,15 @@ BUNDLE_RELEASES: dict[str, tuple[str, ...]] = {
 # later build of the distribution. Ubuntu's feed has no such line.
 DEVELOPMENT = {"debian": "sid", "alpine": "edge"}
 
+# TRUV.IS Threat Tracking Intel, read by "provaforge intel" (docs/INTEL.md). The site
+# belongs to the product owner. Its terms ask to cite and link and not to reproduce.
+TTI_HOST = "tti.truv.is"
+TTI_URL = f"https://{TTI_HOST}/"
+TTI_FEED = "tti"
+TTI_PUBLISHER = "TRUV.IS"
+TTI_LICENCE = "Copyright 2026 TRUV.IS. Cite and link, do not reproduce (https://tti.truv.is/llms.txt)"
+TTI_PAUSE_SECONDS = 1.0  # between two requests, also when the answer is "not changed"
+
 # --- size caps (bytes unless stated) --------------------------------------
 
 MAX_CVE_RECORD_BYTES = 2 * 1024 * 1024
@@ -103,6 +112,14 @@ MAX_BUNDLE_BYTES = 32 * 1024 * 1024
 MAX_BUNDLE_RAW_BYTES = 64 * 1024 * 1024
 MAX_BUNDLES_RAW_BYTES = 512 * 1024 * 1024
 MAX_BUNDLE_LINE_BYTES = 4 * 1024 * 1024
+
+# Pages of Threat Tracking Intel. In December 2026 the largest report had 0.8 MB, the
+# index 0.2 MB and all 351 reports together 69 MB.
+MAX_TTI_REPORT_BYTES = 8 * 1024 * 1024
+MAX_TTI_PAGE_BYTES = 16 * 1024 * 1024
+MAX_TTI_RUN_BYTES = 1024 * 1024 * 1024
+MAX_TTI_REPORTS = 20_000
+MAX_INTEL_BYTES = 4 * 1024 * 1024
 
 MIN_QUOTE_CHARS = 12
 MAX_QUOTE_CHARS = 2000

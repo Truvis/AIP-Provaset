@@ -307,3 +307,49 @@ def test_the_command_signs_with_a_key_file(content, tmp_path, capsys):  # noqa: 
     assert cli.main(arguments) == 2
     assert "no signing key" in capsys.readouterr().err
     assert cli.main([*arguments, "--unsigned"]) == 0
+
+
+# --- threat reports ------------------------------------------------------------------------------------------------------------
+
+
+def put_links(root, *cves):  # noqa: F811
+    from provaforge import config
+    from provaforge.intel import links
+
+    listed = [
+        {
+            "id": cve, "report": "TT-20261201-1", "title": "A | report", "url": f"{config.TTI_URL}reports/TT-20261201-1-first.html", "activity": "exploited in the wild",
+            "as_of": "2026-12-24", "proofs": ["https://example.org/proof"], "made_by": "rule", "read_at": "2026-12-25T10:00:00Z",
+        }
+        for cve in cves
+    ]
+    (root / "intel").mkdir(exist_ok=True)
+    (root / "intel" / "tti-review.yaml").write_text("format: provaset-intel-review/1\nconfirmed: []\nrefused: []\n")
+    (root / "intel" / "tti.json").write_bytes(pretty_json(links.document("2026-12-25T00:00:00Z", 3, listed)))
+
+
+def test_the_catalogue_says_who_answers_for_an_exploited_cve(content, bundles):  # noqa: F811
+    assert "threat_reports" not in catalogue_of(content, content=content)
+    put_links(content, SSH, "CVE-2099-0001", "CVE-2099-0007")
+    raw = make(check(content), bundles=bundles, content=content)
+    threats = json.loads(raw)["threat_reports"]
+    assert {c["id"]: (c["checks"], c["in_feeds"]) for c in threats["cves"]} == {SSH: ([SSH], False), "CVE-2099-0001": ([], True), "CVE-2099-0007": ([], False)}
+    assert threats["publisher"] == "TRUV.IS" and "kev" not in raw.decode().lower() and "A | report" not in raw.decode()
+    assert schemas.schema_errors(schemas.BASE_URL + "catalogue.schema.json", json.loads(raw)) == []
+    page = coverage_list(raw)
+    assert "**3 CVEs that a report of TRUV.IS proves to be exploited**" in page and "1 of them have an own check" in page
+    assert "| CVE-2099-0001 | [TT-20261201-1](https://tti.truv.is/reports/TT-20261201-1-first.html) | exploited in the wild, date of the last activity not given, as of 2026-12-24 | no | yes |" in page
+    assert make(check(content), bundles=bundles, content=content) == raw
+    assert catalogue_of(content, content=content)["threat_reports"]["cves"][0]["in_feeds"] is None
+
+
+def test_the_catalogue_of_a_release_has_the_links_of_its_index(released, tmp_path):
+    put_links(released, "CVE-2099-0001")
+    release(released, key=PROD, now=NOW)
+    copy = shutil.copytree(released, tmp_path / "copy")
+    put_links(released, "CVE-2099-0001", "CVE-2099-0002")  # work in progress
+    assert [c["id"] for c in catalogue_of(released, content=released, index_dir=copy)["threat_reports"]["cves"]] == ["CVE-2099-0001"]
+    assert build(released, tmp_path / "out", key=PROD, index_dir=copy)["exploited_cves"] == 1
+    put_links(copy, "CVE-2099-0003")
+    with pytest.raises(PipelineError, match="is not the file that the index lists"):
+        make(check(released), content=released, index_dir=copy)

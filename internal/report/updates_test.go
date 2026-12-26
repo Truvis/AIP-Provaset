@@ -261,3 +261,51 @@ func TestUndeterminedSaysWhy(t *testing.T) {
 		t.Errorf("got\n%s\nwant\n%s", out, want)
 	}
 }
+
+// The table names the report and the CISA catalogue side by side, and leaves
+// the KEV column to the catalogue. Text from outside stays on its line.
+func TestTableThreatReports(t *testing.T) {
+	threat := model.ThreatReport{
+		Publisher: "TRUV.IS", Report: "TT-20261021-129", Title: "A report", URL: "https://tti.truv.is/reports/TT-20261021-129-a.html",
+		Activity: model.ActivityExploited, LastReported: "2026-11-02", AsOf: "2026-12-24", Proofs: []string{"https://example.org/"}, LinkedBy: model.LinkedByRule,
+	}
+	finding := func(id string, kind model.FindingKind) model.Finding {
+		return model.Finding{ID: id, Title: "Title", Kind: kind, Verdict: model.VerdictExposed, Basis: model.BasisUnconditional, Priority: model.LevelHigh, Tier: model.TierT2,
+			Affected: []model.AffectedPackage{{Source: "demo", Package: "demo", Ecosystem: model.EcosystemDeb, InstalledVersion: "1", FixedVersion: "2"}}}
+	}
+	a, b, c, d := finding("CVE-2099-0001", model.FindingRows), finding("CVE-2099-0002", model.FindingRows), finding("CVE-2099-0003", model.FindingRows), finding("CVE-2099-0004", model.FindingDetection)
+	b.ThreatReports = []model.ThreatReport{threat}
+	c.ThreatReports, c.KEV, c.Exploited = b.ThreatReports, true, &model.Exploited{Added: "2026-10-26"}
+	own := finding("CVE-2099-0005", model.FindingDetection)
+	own.ThreatReports = b.ThreatReports
+	r := &model.Report{ScannerVersion: "0.3.0", GeneratedAt: time.Unix(0, 0).UTC(), Content: model.ContentInfo{Verified: true},
+		Targets: []model.TargetReport{{Target: "local:", Transport: "local", Findings: []model.Finding{a, b, c, d, own}}}}
+	r.Normalize()
+	var out strings.Builder
+	if err := WriteTableWith(&out, r, TableOptions{All: true}); err != nil {
+		t.Fatal(err)
+	}
+	text := out.String()
+	for _, want := range []string{
+		"  exploitation: threat reports prove it for 3 findings\n",
+		"    CVE-2099-0002  Exploited in the wild, latest activity in the report 2 November 2026, as of 24 December 2026. TRUV.IS TT-20261021-129\n      https://tti.truv.is/reports/TT-20261021-129-a.html\n",
+		"      CISA list of known exploited vulnerabilities: added 2026-10-26\n",
+		"CVE-2099-0002  2  TT-20261021-129  Title", "CVE-2099-0003  2  KEV  TT-20261021-129  Title", "CVE-2099-0001  2  Title",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the table lacks %q:\n%s", want, text)
+		}
+	}
+	// 5 findings in one update, one of them in the CISA catalogue.
+	if u := Updates(r.Targets[0].Findings); len(u) != 1 || u[0].Exploited != 3 || u[0].KEV != 1 || u[0].Findings[0].ID != "CVE-2099-0002" || u[0].Findings[3].ID != "CVE-2099-0001" {
+		t.Errorf("%+v", u[0])
+	}
+	if i, j := strings.Index(text, "CVE-2099-0005  exposed"), strings.Index(text, "CVE-2099-0004  exposed"); i < 0 || j < i {
+		t.Errorf("the exploited detection does not go first (%d, %d)", i, j)
+	}
+	r.Targets[0].Findings = []model.Finding{a, d}
+	out.Reset()
+	if err := WriteTable(&out, r); err != nil || strings.Contains(out.String(), "exploitation:") {
+		t.Errorf("%v: a section without a report", err)
+	}
+}

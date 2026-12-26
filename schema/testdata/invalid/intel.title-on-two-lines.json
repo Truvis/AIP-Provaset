@@ -1,0 +1,42 @@
+{
+  "kind": "intel",
+  "schema_version": "1.0",
+  "feed": "tti",
+  "feed_time": "2099-01-04T00:00:00Z",
+  "url": "https://tti.truv.is/",
+  "licence": "Cite and link, do not reproduce",
+  "publisher": "TRUV.IS",
+  "reports": 3,
+  "links": [
+    {
+      "id": "CVE-2099-0001",
+      "report": "TT-20990101-1",
+      "title": "A\nB",
+      "url": "https://tti.truv.is/reports/TT-20990101-1-example.html",
+      "activity": "exploited in the wild",
+      "last_reported": "2099-01-02",
+      "as_of": "2099-01-03",
+      "proofs": [
+        "https://example.org/proof"
+      ],
+      "made_by": "rule",
+      "read_at": "2099-01-04T10:00:00Z"
+    },
+    {
+      "id": "CVE-2099-0002",
+      "report": "TT-20990101-2",
+      "title": "Example of a threat report",
+      "url": "https://tti.truv.is/reports/TT-20990101-2-example.html",
+      "activity": "observed in the wild",
+      "last_reported": "2099-01",
+      "as_of": "2099-01-03",
+      "proofs": [
+        "https://example.org/proof"
+      ],
+      "made_by": "person",
+      "confirmed_by": "Jane Example",
+      "confirmed_on": "2099-01-04",
+      "read_at": "2099-01-04T10:00:00Z"
+    }
+  ]
+}

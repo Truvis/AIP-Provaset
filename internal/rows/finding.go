@@ -198,9 +198,7 @@ func (d *Data) finding(c ID, id string, first *hit, hits, open []*hit) *model.Fi
 		}
 	}
 	f.Priority = f.Severity.Label
-	if k, ok := d.kev[c]; ok {
-		f.KEV, f.Exploited = true, k.report()
-	}
+	d.Mark(f, id)
 	for i, h := range hits {
 		// A feed that names binary packages names several of one source. They
 		// are one update.
@@ -287,12 +285,20 @@ func (k KEV) report() *model.Exploited {
 	return &model.Exploited{Added: k.Added, Due: k.Due, Ransomware: k.Ransomware}
 }
 
-// Mark writes the known exploited entry that the content has for a CVE into a
-// finding that a single detection made for it. The catalogue is newer than the
-// detection. The first entry counts when the detection answers for several CVEs.
+// Mark writes what the content says about the exploitation of a CVE into a
+// finding that answers for it: the entry of the CISA catalogue, and the threat
+// reports that prove it. The two stand side by side, and neither is turned into
+// the other. Both are newer than a detection. When a detection answers for
+// several CVEs, the first entry of the catalogue counts, and the reports of all
+// of them stand once each. A CVE without a finding is never asked for.
 func (d *Data) Mark(f *model.Finding, id string) {
 	if k, ok := d.KEV(id); ok && f.Exploited == nil {
 		f.KEV, f.Exploited = true, k.report()
+	}
+	for _, t := range d.ThreatReports(id) {
+		if !slices.ContainsFunc(f.ThreatReports, func(x model.ThreatReport) bool { return x.Publisher == t.Publisher && x.Report == t.Report }) {
+			f.ThreatReports = append(f.ThreatReports, t)
+		}
 	}
 }
 

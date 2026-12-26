@@ -76,7 +76,8 @@ class Previous:
 
     @property
     def bundles(self) -> list[dict[str, Any]]:
-        return self.index.get("bundles") or []
+        """The bundles that this stage makes. Links to threat reports come from "provaforge intel"."""
+        return [e for e in self.index.get("bundles") or [] if e["kind"] != "intel"]
 
     def of_feed(self, feed: str) -> list[dict[str, Any]]:
         """The rows or signals of a feed. The titles name a feed as well, and they are kept on their own."""

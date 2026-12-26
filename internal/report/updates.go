@@ -38,8 +38,11 @@ type Update struct {
 	Subscription string
 	// Priority is the highest priority in the group.
 	Priority model.Level
-	// Exploited counts the findings that are known to be exploited.
+	// Exploited counts the findings that anybody says are exploited: the CISA
+	// catalogue, a detection or a threat report. It decides the order.
 	Exploited int
+	// KEV counts those that the CISA catalogue or the detection says it of.
+	KEV int
 	// Findings holds the findings, highest priority first. One finding is in
 	// several groups when several packages carry the flaw.
 	Findings []*model.Finding
@@ -105,8 +108,11 @@ func Updates(findings []model.Finding) []*Update {
 			if f.Priority.Rank() > u.Priority.Rank() {
 				u.Priority = f.Priority
 			}
-			if f.KEV {
+			if f.KnownExploited() {
 				u.Exploited++
+			}
+			if f.KEV {
+				u.KEV++
 			}
 		}
 	}
@@ -125,7 +131,7 @@ func Updates(findings []model.Finding) []*Update {
 	for _, u := range out {
 		u.FixedVersion = strings.Join(u.fixed, " and ")
 		slices.SortStableFunc(u.Findings, func(a, b *model.Finding) int {
-			return cmp.Or(-cmp.Compare(a.Priority.Rank(), b.Priority.Rank()), compareBool(b.KEV, a.KEV), strings.Compare(a.ID, b.ID))
+			return cmp.Or(-cmp.Compare(a.Priority.Rank(), b.Priority.Rank()), compareBool(b.KnownExploited(), a.KnownExploited()), strings.Compare(a.ID, b.ID))
 		})
 	}
 	return out

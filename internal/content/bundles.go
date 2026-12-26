@@ -88,6 +88,13 @@ func openBundle(b model.Bundle, packed []byte) (f *rows.File, err error) {
 	if err := checkPacked(b, packed); err != nil {
 		return nil, err
 	}
+	if b.Kind == model.BundleIntel {
+		// Shipped as it is, so that the bytes a person reads are the signed ones.
+		if b.RawSize != b.Size {
+			return nil, fmt.Errorf("the file is not packed, and raw_size %d is not its size %d", b.RawSize, b.Size)
+		}
+		return rows.Parse(b, packed)
+	}
 	raw, err := rows.Unpack(packed, b.RawSize)
 	if err != nil {
 		return nil, err

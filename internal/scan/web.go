@@ -43,6 +43,11 @@ func (s *scanner) web(ctx context.Context, tr *model.TargetReport, found *answer
 			s.step(tr.Target, StepCheck)
 		}
 		answer, err := s.probe(ctx, tr.Target, det, opts)
+		for i := range answer.Findings {
+			for _, id := range det.CVEs() {
+				s.data.Mark(&answer.Findings[i], id)
+			}
+		}
 		found.probed(det, answer, err)
 		// Findings of probes that completed come back next to an error.
 		for _, f := range answer.Findings {

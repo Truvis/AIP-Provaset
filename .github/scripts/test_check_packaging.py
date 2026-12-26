@@ -70,6 +70,7 @@ def append(root: pathlib.Path, rel: str, text: str) -> None:
 EXCLUDED_HOST = "ten" + "able.com"
 
 RELEASE = ".github/workflows/content-release.yml"
+INTEL = ".github/workflows/content-intel.yml"
 
 # (name, mutation, text that must appear in a failure)
 CASES = [
@@ -408,6 +409,30 @@ CASES = [
     ("required file removed",
      lambda r: (r / "docs" / "RUNBOOK.md").rename(r / "docs" / "RUNBOOK.txt"),
      "missing file: docs/RUNBOOK.md"),
+    ("threat reports read without the switch",
+     lambda r: edit(r, INTEL, "vars.PROVAFORGE_INTEL_ENABLED == 'true'", "true"),
+     "content-intel.yml: the repository variable switch is missing"),
+    ("threat reports read every hour",
+     lambda r: edit(r, INTEL, '"23 4 * * *"', '"23 * * * *"'),
+     "at most once a day"),
+    ("threat reports read by the job that can write",
+     lambda r: edit(r, INTEL, "          make lint-intel\n", "          make lint-intel content-intel\n"),
+     "must not read the site"),
+    ("links pushed without a check",
+     lambda r: edit(r, INTEL, "          make lint-intel\n", ""),
+     "checked again before they are pushed"),
+    ("links pushed to the default branch",
+     lambda r: edit(r, INTEL, 'git push --force origin "$INTEL_BRANCH"', 'git push origin "$DEFAULT_BRANCH"'),
+     "content-intel.yml: must never push to the default branch"),
+    ("the job that reads the site can write",
+     lambda r: edit(r, INTEL, "    permissions:\n      contents: read\n", "    permissions:\n      contents: write\n"),
+     "content-intel.yml: the read job must be read-only"),
+    ("a secret in the workflow for threat reports",
+     lambda r: edit(r, INTEL, "          PYTHONPATH: pipeline\n", "          PYTHONPATH: pipeline\n          KEY: ${{ secrets.PROVAFORGE_SIGNING_KEY }}\n"),
+     "content-intel.yml: uses secrets it should not"),
+    ("a cache by tag",
+     lambda r: edit(r, INTEL, "actions/cache@caa296126883cff596d87d8935842f9db880ef25", "actions/cache@v5.1.0"),
+     "must be pinned by commit"),
 ]
 
 

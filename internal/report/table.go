@@ -66,6 +66,11 @@ type TableOptions struct {
 // and the header counts such targets. A bundle of feed data that is not the
 // one the index lists gets a WARNING line.
 //
+// The column KEV is the CISA catalogue of known exploited vulnerabilities, or
+// what a detection says about it. Findings whose exploitation a threat report
+// proves are listed under "exploitation" with that report, and they go before
+// others of the same priority and verdict like those of the catalogue.
+//
 // Counts include not_affected and not_applicable, which are never listed as
 // rows. Totals are computed from the targets, so the table is consistent
 // even when Report.Tally was not called.
@@ -321,9 +326,31 @@ func (t *table) target(tr *model.TargetReport, widths []int) {
 			t.line("  The table shows one line per update. Use --all, or the JSON report, for every CVE.")
 		}
 	}
+	t.threats(tr.Findings)
 	if tr.Error == "" || tr.Counts.Total() > 0 {
 		t.line("  counts: %s", counts(tr.Counts))
 	}
+}
+
+// threats writes, for every finding whose CVE a threat report proves to be
+// exploited, what the report says and where it is. The CISA catalogue is named
+// beside it when it has the CVE, because each of the two speaks for itself.
+func (t *table) threats(findings []model.Finding) {
+	list := slices.DeleteFunc(sortedFindings(findings), func(f *model.Finding) bool { return len(f.ThreatReports) == 0 })
+	if len(list) == 0 {
+		return
+	}
+	t.line("  exploitation: threat reports prove it for %s", plural(len(list), "finding"))
+	for _, f := range list {
+		for _, r := range f.ThreatReports {
+			t.line("    %s  %s", clean(f.ID, 64), clean(r.Statement(), 2*tableTextMax))
+			t.line("      %s", clean(r.URL, 2048))
+		}
+		if f.Exploited != nil {
+			t.line("      CISA list of known exploited vulnerabilities: added %s", clean(f.Exploited.Added, 32))
+		}
+	}
+	t.blank()
 }
 
 // updates writes the findings grouped by what ends them.
@@ -366,7 +393,7 @@ func (t *table) updates(groups []*Update) {
 			if u.Module != "" {
 				name += " (" + clean(u.Module, 129) + ")"
 			}
-			cells := []string{dash(clean(string(u.Priority), 32)), name, dash(clean(u.InstalledVersion, 64)), dash(clean(u.FixedVersion, 64)), fmt.Sprint(len(u.Findings)), fmt.Sprint(u.Exploited)}
+			cells := []string{dash(clean(string(u.Priority), 32)), name, dash(clean(u.InstalledVersion, 64)), dash(clean(u.FixedVersion, 64)), fmt.Sprint(len(u.Findings)), fmt.Sprint(u.KEV)}
 			if class == FixNone {
 				cells = append(cells[:3], cells[4:]...)
 			}
@@ -444,6 +471,9 @@ func (t *table) members(u *Update) {
 		}
 		if f.KEV {
 			text += "  KEV"
+		}
+		for _, r := range f.ThreatReports {
+			text += "  " + clean(r.Report, 64)
 		}
 		if f.Verdict != model.VerdictExposed {
 			text += "  " + clean(string(f.Verdict), 32)
@@ -593,7 +623,8 @@ func columnWidths(r *model.Report) []int {
 }
 
 // sortedFindings orders findings for display without touching the report:
-// highest priority first, then the more urgent verdict, then the id.
+// highest priority first, then the more urgent verdict, then what is known to
+// be exploited, whoever says so, then the id.
 func sortedFindings(findings []model.Finding) []*model.Finding {
 	out := make([]*model.Finding, len(findings))
 	for i := range findings {
@@ -616,6 +647,9 @@ func sortedFindings(findings []model.Finding) []*model.Finding {
 		}
 		if va, vb := rank(a.Verdict), rank(b.Verdict); va != vb {
 			return va < vb
+		}
+		if ea, eb := a.KnownExploited(), b.KnownExploited(); ea != eb {
+			return ea
 		}
 		return a.ID < b.ID
 	})

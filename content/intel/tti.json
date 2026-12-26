@@ -1,0 +1,187 @@
+{
+  "kind": "intel",
+  "schema_version": "1.0",
+  "feed": "tti",
+  "feed_time": "2026-12-25T00:00:00Z",
+  "url": "https://tti.truv.is/",
+  "licence": "Copyright 2026 TRUV.IS. Cite and link, do not reproduce (https://tti.truv.is/llms.txt)",
+  "publisher": "TRUV.IS",
+  "reports": 351,
+  "links": [
+    {
+      "id": "CVE-2025-45737",
+      "report": "TT-20261126-267",
+      "title": "Fake Korean Ollama installer - an MSI hides a DLL in an NTFS stream and uses the NeacSafe64 driver to map WinWyvern, which patches Korean security products",
+      "url": "https://tti.truv.is/reports/TT-20261126-267-fake-korean-ollama-installer-msi-ads-neacsafe64-byovd.html",
+      "activity": "exploited in the wild",
+      "as_of": "2026-11-25",
+      "proofs": [
+        "https://asec.ahnlab.com/en/96708/"
+      ],
+      "made_by": "rule",
+      "read_at": "2026-12-25T17:59:23Z"
+    },
+    {
+      "id": "CVE-2026-109618",
+      "report": "TT-20261021-129",
+      "title": "PHP2Shell - two PHP interpreter flaws give unauthenticated code execution inside the web worker, then a shell, a dropped payload or a reverse connection",
+      "url": "https://tti.truv.is/reports/TT-20261021-129-php2shell-php-interpreter-rce-web-worker-foothold.html",
+      "activity": "exploited in the wild",
+      "last_reported": "2026-11-02",
+      "as_of": "2026-12-24",
+      "proofs": [
+        "https://research.checkpoint.com/2026/php2shell-exploitation-on-check-point-gateway/",
+        "https://raw.githubusercontent.com/cisagov/kev-data/main/known_exploited_vulnerabilities.json"
+      ],
+      "made_by": "rule",
+      "read_at": "2026-12-25T17:59:06Z"
+    },
+    {
+      "id": "CVE-2026-109619",
+      "report": "TT-20261021-129",
+      "title": "PHP2Shell - two PHP interpreter flaws give unauthenticated code execution inside the web worker, then a shell, a dropped payload or a reverse connection",
+      "url": "https://tti.truv.is/reports/TT-20261021-129-php2shell-php-interpreter-rce-web-worker-foothold.html",
+      "activity": "exploited in the wild",
+      "last_reported": "2026-11-02",
+      "as_of": "2026-12-24",
+      "proofs": [
+        "https://research.checkpoint.com/2026/php2shell-exploitation-on-check-point-gateway/",
+        "https://raw.githubusercontent.com/cisagov/kev-data/main/known_exploited_vulnerabilities.json"
+      ],
+      "made_by": "rule",
+      "read_at": "2026-12-25T17:59:06Z"
+    },
+    {
+      "id": "CVE-2026-111497",
+      "report": "TT-20261026-146",
+      "title": "HTTP2Shell - a crafted Brotli stream overflows the shared decoder, with code execution shown in Node.js",
+      "url": "https://tti.truv.is/reports/TT-20261026-146-http2shell-brotli-decoder-overflow-rce.html",
+      "activity": "exploited in the wild",
+      "last_reported": "2026-10-26",
+      "as_of": "2026-12-24",
+      "proofs": [
+        "https://ellio.tech/en/blog/node2shell-cve-2026-111497-rce-on-stock-nodejs-builds/"
+      ],
+      "made_by": "rule",
+      "read_at": "2026-12-25T17:59:09Z"
+    },
+    {
+      "id": "CVE-2026-123039",
+      "report": "TT-20261021-129",
+      "title": "PHP2Shell - two PHP interpreter flaws give unauthenticated code execution inside the web worker, then a shell, a dropped payload or a reverse connection",
+      "url": "https://tti.truv.is/reports/TT-20261021-129-php2shell-php-interpreter-rce-web-worker-foothold.html",
+      "activity": "exploited in the wild",
+      "last_reported": "2026-11-02",
+      "as_of": "2026-12-24",
+      "proofs": [
+        "https://research.checkpoint.com/2026/php2shell-exploitation-on-check-point-gateway/",
+        "https://raw.githubusercontent.com/cisagov/kev-data/main/known_exploited_vulnerabilities.json"
+      ],
+      "made_by": "rule",
+      "read_at": "2026-12-25T17:59:06Z"
+    },
+    {
+      "id": "CVE-2026-142748",
+      "report": "TT-20261210-359",
+      "title": "NemesIIS - one unauthenticated request compiles attacker VB.NET inside the IIS worker, then machine-key theft, web shells and implants",
+      "url": "https://tti.truv.is/reports/TT-20261210-359-nemesiis-aspnet-request-path-vb-injection-iis.html",
+      "activity": "exploited in the wild",
+      "last_reported": "2026-12-21",
+      "as_of": "2026-12-23",
+      "proofs": [
+        "https://fieldeffect.com/blog/nemesiis-how-the-campaign-evolved",
+        "https://blogs.jpcert.or.jp/en/2026/12/ai_using_nemesiis.html",
+        "https://hexastrike.com/resources/blog/threat-intelligence/nemesiis-in-the-wild-a-crowded-server-and-a-self-installed-patch/",
+        "https://eset.com/blog/en/research/iis-servers-siege-week-nemesiis-exploitation/",
+        "https://raw.githubusercontent.com/cisagov/kev-data/main/known_exploited_vulnerabilities.json"
+      ],
+      "made_by": "rule",
+      "read_at": "2026-12-25T17:59:36Z"
+    },
+    {
+      "id": "CVE-2026-46300",
+      "report": "TT-20261021-129",
+      "title": "PHP2Shell - two PHP interpreter flaws give unauthenticated code execution inside the web worker, then a shell, a dropped payload or a reverse connection",
+      "url": "https://tti.truv.is/reports/TT-20261021-129-php2shell-php-interpreter-rce-web-worker-foothold.html",
+      "activity": "exploited in the wild",
+      "last_reported": "2026-11-02",
+      "as_of": "2026-12-24",
+      "proofs": [
+        "https://research.checkpoint.com/2026/php2shell-exploitation-on-check-point-gateway/",
+        "https://raw.githubusercontent.com/cisagov/kev-data/main/known_exploited_vulnerabilities.json"
+      ],
+      "made_by": "rule",
+      "read_at": "2026-12-25T17:59:06Z"
+    },
+    {
+      "id": "CVE-2026-84869",
+      "report": "TT-20260913-12",
+      "title": "Rogue ScreenConnect clients - worm-like guest-to-host VBScript chain to UAC bypass, BYOVD tunnel and miner",
+      "url": "https://tti.truv.is/reports/TT-20260913-12-rogue-screenconnect-worm-vbscript-chain.html",
+      "activity": "exploited in the wild",
+      "last_reported": "2026-08-24",
+      "as_of": "2026-10-03",
+      "proofs": [
+        "https://www.huntress.com/blog/rogue-screenconnect-installations"
+      ],
+      "made_by": "rule",
+      "read_at": "2026-12-25T17:58:46Z"
+    },
+    {
+      "id": "CVE-2026-96652",
+      "report": "TT-20261020-120",
+      "title": "Plex2Shell - unauthenticated Plex Media Server RCE through a codec dlopen, dropping a cryptominer and proxyware",
+      "url": "https://tti.truv.is/reports/TT-20261020-120-plex2shell-codecs-dlopen-rce-miner-proxy.html",
+      "activity": "exploited in the wild",
+      "last_reported": "2026-10-17",
+      "as_of": "2026-10-20",
+      "proofs": [
+        "http://www.boredhackerblog.info/2026/10/plex-vulnerabilities-being-exploited-in.html"
+      ],
+      "made_by": "rule",
+      "read_at": "2026-12-25T17:59:05Z"
+    },
+    {
+      "id": "CVE-2026-96654",
+      "report": "TT-20261020-120",
+      "title": "Plex2Shell - unauthenticated Plex Media Server RCE through a codec dlopen, dropping a cryptominer and proxyware",
+      "url": "https://tti.truv.is/reports/TT-20261020-120-plex2shell-codecs-dlopen-rce-miner-proxy.html",
+      "activity": "exploited in the wild",
+      "last_reported": "2026-10-17",
+      "as_of": "2026-10-20",
+      "proofs": [
+        "http://www.boredhackerblog.info/2026/10/plex-vulnerabilities-being-exploited-in.html"
+      ],
+      "made_by": "rule",
+      "read_at": "2026-12-25T17:59:05Z"
+    },
+    {
+      "id": "CVE-2026-96655",
+      "report": "TT-20261020-120",
+      "title": "Plex2Shell - unauthenticated Plex Media Server RCE through a codec dlopen, dropping a cryptominer and proxyware",
+      "url": "https://tti.truv.is/reports/TT-20261020-120-plex2shell-codecs-dlopen-rce-miner-proxy.html",
+      "activity": "exploited in the wild",
+      "last_reported": "2026-10-17",
+      "as_of": "2026-10-20",
+      "proofs": [
+        "http://www.boredhackerblog.info/2026/10/plex-vulnerabilities-being-exploited-in.html"
+      ],
+      "made_by": "rule",
+      "read_at": "2026-12-25T17:59:05Z"
+    },
+    {
+      "id": "CVE-2026-96656",
+      "report": "TT-20261020-120",
+      "title": "Plex2Shell - unauthenticated Plex Media Server RCE through a codec dlopen, dropping a cryptominer and proxyware",
+      "url": "https://tti.truv.is/reports/TT-20261020-120-plex2shell-codecs-dlopen-rce-miner-proxy.html",
+      "activity": "exploited in the wild",
+      "last_reported": "2026-10-17",
+      "as_of": "2026-10-20",
+      "proofs": [
+        "http://www.boredhackerblog.info/2026/10/plex-vulnerabilities-being-exploited-in.html"
+      ],
+      "made_by": "rule",
+      "read_at": "2026-12-25T17:59:05Z"
+    }
+  ]
+}

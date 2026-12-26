@@ -1,0 +1,212 @@
+[
+ {
+  "file": "TT-20260913-12-rogue-screenconnect-worm-vbscript-chain",
+  "title": "Rogue ScreenConnect clients - worm-like guest-to-host VBScript chain to UAC bypass, BYOVD tunnel and miner",
+  "CVEs": "CVE-2026-84869",
+  "Status": "Active",
+  "Activity": "exploited in the wild; latest reported activity 2026-08-24; as of 2026-10-03 [VERIFIED: https://www.huntress.com/blog/rogue-screenconnect-installations]"
+ },
+ {
+  "file": "TT-20260916-16-toy-ghouls-mqtt-matrix-backdoors",
+  "title": "Toy Ghouls - MQTT and Matrix/Element C2 backdoors atop a GenieLocker ransomware operation",
+  "CVEs": "none in the initial access of the intrusion this page models, which remains `T1199`/`T1078` - a stolen-credential VPN login from a partner network. **Three CVEs are recorded as context, and none of them is this page's way in.** `CVE-2021-4034` (polkit `pkexec`, PwnKit) and `CVE-2026-31431` (Linux kernel, Copy Fail) appear as **local** privilege-escalation steps inside a container, which the contract explicitly allows: a CVE on its own is not disqualifying, and one may appear later in a chain as a privilege-escalation step or as context on a page whose initial access was behavioural. `CVE-2023-22515` (Atlassian Confluence) is different - BI.ZONE documents it as the **way in** for one of the three incident sets it describes, and exploitation of a public-facing product as initial access is out of this tracker's scope. That incident's *entry* is therefore deliberately **not** modelled as a chain step here and no detection is written for it; what is merged from that incident set is the post-access tradecraft (GSocket persistence, kernel-thread process masquerading, `fscan`, the credential-reuse container escape, `revsocks`), which is actor behaviour rather than exploitation. Scored on its own, a candidate built from BI.ZONE's incident set returns OUT OF SCOPE from `dedup.py`; that verdict is correct for that incident set and does not retroactively disqualify this page, whose modelled intrusion has no CVE in its initial access at all. The 1C:Enterprise route **is** in scope and is modelled in full: BI.ZONE files it under `T1190` with **no CVE attached**, because it is exposed-service and misconfiguration abuse, which this tracker explicitly follows [VERIFIED: https://bi.zone/eng/expertise/blog/idem-po-sledam-feral-wolf-novye-instrumenty-i-tekhniki-atak/]",
+  "Status": "Active",
+  "Activity": "observed in the wild; latest reported activity 2026-08; as of 2026-10-03 [VERIFIED: https://bi.zone/eng/expertise/blog/idem-po-sledam-feral-wolf-novye-instrumenty-i-tekhniki-atak/]"
+ },
+ {
+  "file": "TT-20260918-18-settra-ransomware-meshagent-byovd",
+  "title": "Settra ransomware - compromised-credential access to MeshAgent RMM persistence, BYOVD and double extortion",
+  "CVEs": "none in the way in. Context only, late-chain BYOVD: CVE-2025-70795 (the Safetica `ProcessMonitorDriver.sys` / `STProcessMonitor_v114.sys` flaw) and CVE-2018-19320, CVE-2018-19321, CVE-2018-19322, CVE-2018-19323 (`gdrv.sys`) - the vulnerabilities the two loaded drivers carry, not an initial-access exploit",
+  "Status": "Active",
+  "Activity": "observed in the wild; latest reported activity 2026-11; as of 2026-12-24 [VERIFIED: https://socradar.io/free-tools/ransomware-intelligence/groups/settra], on the leak site; the latest reported intrusion is from 2026-09 [VERIFIED: https://www.huntress.com/blog/new-settra-ransomware-variant]"
+ },
+ {
+  "file": "TT-20260923-29-arrayref-crate-build-script-stealer",
+  "title": "arrayref crate compromise - a maintainer account publishes a dependency on a typosquatted proc-macro crate whose build script fetches a DPRK-overlapping stealer",
+  "CVEs": "none exploited. GHSA-jvc2-9prg-ffvc and CVE-2026-77651 appear in search results as the malicious-package advisory for `arrayref`; this page did not read them, and no product flaw is exploited anywhere in the chain.",
+  "Status": "Active",
+  "Activity": "observed in the wild; latest reported activity 2026-08-20; as of 2026-12-10 [VERIFIED: https://blog.rust-lang.org/2026/08/20/supply-chain-attack-on-arrayref/] [VERIFIED: https://rustsec.org/advisories/RUSTSEC-2026-0260.html]"
+ },
+ {
+  "file": "TT-20260923-31-teampcp-unc6780-open-source-supply-chain-waves",
+  "title": "TeamPCP (UNC6780) - 2026 open-source supply-chain waves through Trivy, Checkmarx KICS, LiteLLM, CanisterWorm, Telnyx and TanStack",
+  "CVEs": "none exploited. CVE-2026-33634 (Trivy) and CVE-2026-45321 are CWE-506 records for the malicious releases, not flaws used to get in. The FBI FLASH also lists CVE-2026-48027 and CVE-2025-55182 beside them without describing either [VERIFIED: https://www.ic3.gov/CSA/2026/260702.pdf]; this page makes no claim about CVE-2026-48027. ATT&CK G1056 maps T1190 on CVE-2026-33634 (see Source conflicts). TeamPCP's December 2025 cloud campaign exploited React2Shell (CVE-2025-55182) [VERIFIED: https://unit42.paloaltonetworks.com/teampcp-supply-chain-attacks/]; it is out of scope for this tracker and deliberately excluded from this page and its fingerprint.",
+  "Status": "Active",
+  "Activity": "observed in the wild; latest reported activity 2026-10-08; as of 2026-10-10 [VERIFIED: https://safedep.io/tensorlake-npm-compromise-mini-shai-hulud/]"
+ },
+ {
+  "file": "TT-20260923-32-errtraffic-clickfix-maas-polygon-etherhiding",
+  "title": "ErrTraffic - a ClickFix malware-distribution service injected through hijacked WordPress admin sessions, resolving its C2 from Polygon contracts",
+  "CVEs": "none on the way in. Sekoia records one CVE-2020-25213 probe against the victim website's file-manager plugin, which failed with HTTP 403 because the plugin was absent. The site was entered with valid administrator credentials, and the visitor is reached by a paste, not an exploit.",
+  "Status": "Monitoring",
+  "Activity": "observed in the wild; latest reported activity 2026-10-19; as of 2026-12-24 [VERIFIED: https://newtonpaul.com/files/clickfix-iocs-2026-10-19.csv]"
+ },
+ {
+  "file": "TT-20260927-38-kongtuke-clickfix-tds-teams-helpdesk-modelorat",
+  "title": "KongTuke - compromised-site and Teams help-desk ClickFix delivering ModeloRAT, MLTBackdoor and a Firefox-sideload implant",
+  "CVEs": "CVE-2023-36036, used in one Rapid7 case as local privilege escalation after the user had already pasted the stager [VERIFIED: https://not-cited.example/]. It is not the way in. Every 2026 source describes the visitor's entry as a paste, and no source knows how the web servers were first compromised, though PacketWatch notes that many of the sites expose `xmlrpc.php` and run outdated plugins [VERIFIED: https://packetwatch.com/resources/threat-profile/threat-profile-kongtuke-clickfix-havoc-campaign] and Symantec says Woodgnat is \"believed to gain control of these sites\" through vulnerable or misconfigured plugins, stolen or purchased credentials and phishing [VERIFIED: https://www.security.com/threat-intelligence/new-mistic-backdoor-modelorat].",
+  "Status": "Active",
+  "Activity": "observed in the wild; latest reported activity 2026-10-01; as of 2026-12-24 [VERIFIED: https://infosec.exchange/@malware_traffic/117367948469196880]"
+ },
+ {
+  "file": "TT-20260928-40-azure-serverless-managed-identity-token-theft",
+  "title": "Azure serverless managed-identity token theft - Logic App, Function App and Automation workflows repurposed to mint and abuse their attached identity",
+  "CVEs": "none in scope. CVE-2026-42823 (Azure Logic Apps elevation of privilege, published 2026-05-12) and CVE-2025-29827 (Azure Automation elevation of privilege, published 2025-05-08) are product flaws over the same surface, noted as attack-surface context; neither is the way in for either tracked incident. Neither is \"AutoWarp\": that was Orca Security's 2022 Azure Automation finding, which carries no CVE.",
+  "Status": "Active",
+  "Activity": "observed in the wild; latest reported activity 2026-06; as of 2026-10-03 [VERIFIED: https://www.microsoft.com/en-us/security/blog/2026/09/25/storm-3168-agentic-driven-cloud-attacks-using-compromised-service-principals/]"
+ },
+ {
+  "file": "TT-20260929-45-void-blizzard-aitm-azurehound-graph-enumeration",
+  "title": "Void Blizzard (Laundry Bear) - AiTM spear-phishing and stolen cookies to AzureHound Entra enumeration over Microsoft Graph and bulk M365 collection",
+  "CVEs": "none for this chain. The way in is phishing, stolen cookies and password spray. AIVD says the actor \"exploits known vulnerabilities\" inside SharePoint after access, and names no CVE [VERIFIED: https://www.aivd.nl/site/binaries/site-content/collections/documents/2025/05/27/aivd-en-mivd-onderkennen-nieuwe-russische-cyberactor/Advisory+AIVD+en+MIVD+Public+report+on+new+cyber+actor.pdf]. The actor's later webmail exploitation (Zimbra CVE-2025-66376 [VERIFIED: https://www.ic3.gov/csa/2026/260723.pdf], Outlook Web Access CVE-2026-42897 [VERIFIED: https://www.proofpoint.com/us/blog/threat-insight/cleaning-out-inboxes-ta488-comes-outlook-another-half-click-exploit]) is a different way in and is out of this page's scope; see Related tracking.",
+  "Status": "Active",
+  "Activity": "observed in the wild; latest reported activity 2025-10; as of 2026-10-03 [VERIFIED: https://storage.courtlistener.com/recap/gov.uscourts.mad.303202/gov.uscourts.mad.303202.19.0.pdf]"
+ },
+ {
+  "file": "TT-20260929-46-payroll-pirate-aitm-graph-user-recon-payroll-diversion",
+  "title": "Payroll Pirate (Storm-2755) - AiTM session hijacking, Microsoft Graph search for payroll and HR staff, mailbox collection and salary diversion",
+  "CVEs": "none as the way in. Microsoft's Storm-2755 post names CVE-2025-27152, a server-side request forgery in Axios, as a known weakness of the attacker's own HTTP client. It is not how the victim is reached, and no exploitation technique is on this page.",
+  "Status": "Active",
+  "Activity": "observed in the wild; latest reported activity 2026-07; as of 2026-10-03 [VERIFIED: https://github.com/rtkwlf/wolf-tools/tree/main/threat-intelligence/strange-new-tides-in-bec]"
+ },
+ {
+  "file": "TT-20261001-55-msiexec-remote-package-clickfix-paste",
+  "title": "msiexec remote-package paste - ClickFix lures that hand Windows Installer a web URL so it downloads and installs the attacker's MSI with no browser download",
+  "CVEs": "none in the way in. Ontinue reports CVE-2023-20598 in AMD's `PDFWKRNL.sys`, which the Lunex loader abuses after the install to blind security products [VERIFIED: https://www.ontinue.com/resource/lunex-unmasked-a-new-information-stealer-deployed-through-byovd/]. The way in is a pasted command in every case.",
+  "Status": "Active",
+  "Activity": "observed in the wild; latest reported activity 2026-12-09; as of 2026-12-23 [VERIFIED: https://raw.githubusercontent.com/PaloAltoNetworks/Unit42-timely-threat-intel/main/2026-12-18-ClickFix-pushes-malicious-MSI-for-Node_js-backdoor.txt]"
+ },
+ {
+  "file": "TT-20261001-64-aws-resource-hijack-mining-gpu-bedrock-llmjacking",
+  "title": "AWS resource hijack - stolen IAM credentials probe quotas and permissions, then stand up ECS and EC2 mining fleets, GPU instances and Bedrock model access the victim pays for",
+  "CVEs": "none. Every reference incident entered with valid credentials. Sysdig's 2024 LLMjacking case, which began with CVE-2021-3129, is not used as a reference incident.",
+  "Status": "Active",
+  "Activity": "observed in the wild; latest reported activity 2025-11-28; as of 2026-10-03 [VERIFIED: https://www.sysdig.com/blog/ai-assisted-cloud-intrusion-achieves-admin-access-in-8-minutes]"
+ },
+ {
+  "file": "TT-20261007-71-fortibleed-fortigate-credential-stuffing-cracking-backdoor-admins",
+  "title": "FortiBleed - credential stuffing, spraying and offline cracking of FortiGate SSL VPN and administrator passwords, then backdoor administrators, owner lockout and Active Directory spraying",
+  "CVEs": "none. Every source puts the way in as reused, leaked or cracked credentials; Fortinet calls it \"not a new Fortinet vulnerability\" [VERIFIED: https://www.fortinet.com/blog/psirt-blogs/analysis-of-reported-credential-compromise-of-fortigate-devices]. SOCRadar's discussion of CVE-2026-24858 is under Source conflicts.",
+  "Status": "Active",
+  "Activity": "observed in the wild; latest reported activity 2026-07-23; as of 2026-10-07 [VERIFIED: https://www.ic3.gov/CSA/2026/261006.pdf]"
+ },
+ {
+  "file": "TT-20261011-81-deadlock-ransomware-anydesk-byovd-polygon-session-recovery",
+  "title": "DeadLock ransomware - valid-account access, RDP and AnyDesk, a BYOVD EDR kill, then an encryptor with Session and Polygon smart-contract recovery infrastructure",
+  "CVEs": "CVE-2024-51324, late in the chain and not the way in. It is the Baidu Antivirus driver flaw the loader uses to terminate EDR processes after the operator already holds the host [VERIFIED: https://blog.talosintelligence.com/byovd-loader-deadlock-ransomware/]. CISA's catalog version 2026.10.08 does not list it [VERIFIED: https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json].",
+  "Status": "Active",
+  "Activity": "observed in the wild; latest reported activity 2026-07; as of 2026-11-05 [VERIFIED: https://www.microsoft.com/en-us/security/blog/2026/08/10/deadlock-ransomware-breaking-down-a-rust-based-encryptor-with-decentralized-recovery-infrastructure/]"
+ },
+ {
+  "file": "TT-20261020-120-plex2shell-codecs-dlopen-rce-miner-proxy",
+  "title": "Plex2Shell - unauthenticated Plex Media Server RCE through a codec dlopen, dropping a cryptominer and proxyware",
+  "CVEs": "CVE-2026-96652, CVE-2026-96654, CVE-2026-96655, CVE-2026-96656, chained for unauthenticated remote code execution; Plex Media Server 1.43.3.10861 and later are not affected [VERIFIED: https://forums.plex.tv/t/important-security-update-for-plex-media-server-v1-43-2-and-earlier/942319]. The initial access is CVE exploitation, so this page is an operator-directed exception to the tracker's scope rule (Changelog).",
+  "Status": "Active",
+  "Activity": "exploited in the wild; latest reported activity 2026-10-17; as of 2026-10-20 [VERIFIED: http://www.boredhackerblog.info/2026/10/plex-vulnerabilities-being-exploited-in.html]"
+ },
+ {
+  "file": "TT-20261021-129-php2shell-php-interpreter-rce-web-worker-foothold",
+  "title": "PHP2Shell - two PHP interpreter flaws give unauthenticated code execution inside the web worker, then a shell, a dropped payload or a reverse connection",
+  "CVEs": "CVE-2026-109618, CVE-2026-109619, CVE-2026-46300, CVE-2026-123039",
+  "Status": "Active",
+  "Activity": "exploited in the wild; latest reported activity 2026-11-02; as of 2026-12-24 [VERIFIED: https://research.checkpoint.com/2026/php2shell-exploitation-on-check-point-gateway/] [VERIFIED: https://raw.githubusercontent.com/cisagov/kev-data/main/known_exploited_vulnerabilities.json], a second wave against Check Point Mobile Access portals"
+ },
+ {
+  "file": "TT-20261024-143-updraftcentral-stolen-connection-keys-backdoor-plugins",
+  "title": "UpdraftCentral connection-key compromise - commands signed with keys stolen from TeamUpdraft install backdoor plugins on connected WordPress sites",
+  "CVEs": "none as of 2026-10-28 [INFERENCE: not found: an NVD keyword search for \"UpdraftCentral\" on 2026-10-28 returned no record]. The way in was a stolen signing key, not a flaw in a product. CVE-2026-10795, an earlier UpdraftPlus flaw on the same channel, belongs to a separate operation (see Summary and Indicators).",
+  "Status": "Active",
+  "Activity": "observed in the wild; latest reported activity 2026-10-21; as of 2026-10-28 [VERIFIED: https://nethemba.com/updraftcentral-backdoor-analysis/]"
+ },
+ {
+  "file": "TT-20261026-145-tailworm-tailscale-ssh-root-socket-forwarding-mesh-worm",
+  "title": "Tailworm - Tailscale SSH root socket forwarding and conn25 metadata pivot, demonstrated in a lab",
+  "CVEs": "none assigned as of 2026-12-24; Tailscale bulletins TS-2026-014 to TS-2026-017 cover the fixed findings; the dial-side analogue is Dropbear CVE-2025-14282.",
+  "Status": "Active",
+  "Activity": "no in-the-wild use reported; as of 2026-12-24 [INFERENCE: not found: searches on 2026-12-24 returned advisories and no incident; tailworm.com, The Hacker News article with its 2026-10-27 update, and Tailscale's bulletins TS-2026-014 to TS-2026-017, all read 2026-10-28, describe lab reproduction only]"
+ },
+ {
+  "file": "TT-20261026-146-http2shell-brotli-decoder-overflow-rce",
+  "title": "HTTP2Shell - a crafted Brotli stream overflows the shared decoder, with code execution shown in Node.js",
+  "CVEs": "CVE-2026-111497, a heap buffer overflow in the Brotli decoder, fixed in Brotli commit `0ed4268` and in the October 2026 Node.js security releases [VERIFIED: https://nodejs.org/en/blog/vulnerability/october-2026-security-releases], and added to the CISA KEV catalog on 2026-10-27 [VERIFIED: https://raw.githubusercontent.com/cisagov/kev-data/main/known_exploited_vulnerabilities.json]. The initial access is exploitation of a public-facing application and a client fetch, so this page is an operator-directed exception to the tracker's scope rule (Changelog).",
+  "Status": "Active",
+  "Activity": "exploited in the wild; latest reported activity 2026-10-26; as of 2026-12-24 [VERIFIED: https://ellio.tech/en/blog/node2shell-cve-2026-111497-rce-on-stock-nodejs-builds/]"
+ },
+ {
+  "file": "TT-20261105-160-lindnor-backdoor-sql-servers-byovd-security-killers-anubis",
+  "title": "Anubis ransomware attackers - Lindnor backdoor on SQL Servers, a glut of BYOVD security killers and AnyDesk set to run in Safe Mode",
+  "CVEs": "none. Symantec names no CVE, and the way in is unknown. LOLDrivers lists this attack's `xhunter1.sys` hash under an entry it calls \"affected by CVE-2026-3609\", a driver flaw abused after access rather than the way in [VERIFIED: https://www.loldrivers.io/drivers/96ba5e53-6a40-4813-b6f1-ccce31a883cf/].",
+  "Status": "Active",
+  "Activity": "observed in the wild; latest reported activity 2026-10; as of 2026-11-05 [VERIFIED: https://www.security.com/threat-intelligence/lindnor-new-backdoor-anubis-ransomware]"
+ },
+ {
+  "file": "TT-20261113-199-sckit-rogue-screenconnect-run-command-msp-technician-pivot",
+  "title": "SCKit - Run Command on legitimate cloud ScreenConnect instances installs rogue Access clients and a fake Guest aimed at MSP technicians",
+  "CVEs": "CVE-2026-84869, only for the fake Guest's attempt to push a file to a connecting technician's Host client (step 15). Blackpoint's test showed a patched Host refuse it, and no source saw the attempt succeed [VERIFIED: https://blackpointcyber.com/blog/screenconnect-attack-sckit/].",
+  "Status": "Active",
+  "Activity": "observed in the wild; latest reported activity 2026-11-13; as of 2026-12-24 [VERIFIED: https://blackpointcyber.com/blog/screenconnect-attack-sckit/]"
+ },
+ {
+  "file": "TT-20261121-239-citrus-ransomware-contractor-access-certighost-gpo-encryptor",
+  "title": "Citrus ransomware - stolen contractor logins over VPN and RDP, Certighost machine-account attempts, and a Kaspersky-named GPO that pushes the Sn00py encryptor",
+  "CVEs": "CVE-2026-54121 (Certighost) and CVE-2020-1337, both used for privilege escalation after the group was already inside with a contractor's domain account; neither is the way in [VERIFIED: https://securelist.com/citrus-ransomware/121879/].",
+  "Status": "Active",
+  "Activity": "observed in the wild; latest reported activity undated; as of 2026-11-20 [VERIFIED: https://securelist.com/citrus-ransomware/121879/]. Kaspersky says it will \"continue to track the group’s activity\" [VERIFIED: https://securelist.com/citrus-ransomware/121879/]. No other register publisher has reported Citrus as of 2026-11-20 [INFERENCE: not found: searches on 2026-11-20 for Citrus and Sn00py, and the BI.ZONE, Solar 4RAYS, PT ESC and F6 indexes, returned only restatements of Kaspersky's article]."
+ },
+ {
+  "file": "TT-20261126-264-10fxrat-poisonx-nwpk-dropper-byovd-japanese-organisations",
+  "title": "10FXRAT - an NWPK-package dropper brings kernel drivers to blind security tools, registers a MicrosoftDeviceSetup logon task and has fontcache.exe load 10FXRAT against Japanese organisations",
+  "CVEs": "CVE-2026-36425, the OPSWAT AppRemover driver `ardrv.sys` that the October dropper carries as a kill driver [VERIFIED: https://www.lac.co.jp/lacwatch/report/20261020_004997.html] [VERIFIED: https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2026-36425]. It is a later step, not the way in: the spring wave started from spear-phishing, and LAC does not say how the September disk images reach victims.",
+  "Status": "Active",
+  "Activity": "observed in the wild; latest reported activity 2026-10; as of 2026-11-25 [VERIFIED: https://www.lac.co.jp/lacwatch/report/20261020_004997.html]"
+ },
+ {
+  "file": "TT-20261126-267-fake-korean-ollama-installer-msi-ads-neacsafe64-byovd",
+  "title": "Fake Korean Ollama installer - an MSI hides a DLL in an NTFS stream and uses the NeacSafe64 driver to map WinWyvern, which patches Korean security products",
+  "CVEs": "CVE-2025-45737, a privilege escalation flaw in the NeacSafe64 driver that the actor uses after its installer has run, to reach the kernel. The way in is a user who runs a fake installer [VERIFIED: https://asec.ahnlab.com/en/96708/].",
+  "Status": "Active",
+  "Activity": "exploited in the wild; latest reported activity undated; as of 2026-11-25 [VERIFIED: https://asec.ahnlab.com/en/96708/]"
+ },
+ {
+  "file": "TT-20261206-334-pyparserdecode-fake-telegram-cve-poc-pypi-epsilon-stealer",
+  "title": "minisolar Epsilon Stealer operator - a fake Telegram Desktop exploit pins the pyparserdecode PyPI package, whose PowerShell launcher hides in a JPEG",
+  "CVEs": "none. The lure names CVE-2026-148392, which \"does not exist\", and the way in is a victim running the fake exploit's own setup [VERIFIED: https://safedep.io/blog/pyparserdecode-fake-telegram-cve-epsilon-stealer].",
+  "Status": "Active",
+  "Activity": "observed in the wild; latest reported activity 2026-12-05; as of 2026-12-06 [VERIFIED: https://safedep.io/blog/pyparserdecode-fake-telegram-cve-epsilon-stealer]"
+ },
+ {
+  "file": "TT-20261210-345-caspian-raven-owa-vpn-spray-word-template-plink-cloudflared-ews",
+  "title": "Caspian Raven - password spraying of OWA and FortiGate VPN logins, a Word template that persists, Plink and cloudflared tunnels, and EWS mailbox theft",
+  "CVEs": "none for the way in. Check Point says the actor \"relies primarily on password spraying, spear-phishing, and legitimate tunneling tools\" [VERIFIED: https://research.checkpoint.com/2026/caspian-raven-targets-energy-and-defense-across-the-caucasus/]. CVE-2017-7921 appears only in Check Point's IPS protection names for a probe of a Kyiv IP camera, which is reconnaissance outside the confirmed victims (image-read: Figure 5) [VERIFIED: https://research.checkpoint.com/2026/caspian-raven-targets-energy-and-defense-across-the-caucasus/].",
+  "Status": "Active",
+  "Activity": "observed in the wild; latest reported activity 2026-11; as of 2026-12-10 [VERIFIED: https://blog.checkpoint.com/security/caspian-raven-cyber-espionage-targets-central-asias-energy-and-defense-sectors]. Check Point dates the last activity to early November 2026, after which it \"observed no further activity\" [VERIFIED: https://blog.checkpoint.com/security/caspian-raven-cyber-espionage-targets-central-asias-energy-and-defense-sectors]. It adds that this \"does not establish that the actor has permanently ceased operations\" [VERIFIED: https://blog.checkpoint.com/security/caspian-raven-cyber-espionage-targets-central-asias-energy-and-defense-sectors]."
+ },
+ {
+  "file": "TT-20261210-359-nemesiis-aspnet-request-path-vb-injection-iis",
+  "title": "NemesIIS - one unauthenticated request compiles attacker VB.NET inside the IIS worker, then machine-key theft, web shells and implants",
+  "CVEs": "CVE-2026-142748, a code-injection flaw (CWE-94) in the ASP.NET runtime compilation pipeline of .NET Framework, CVSS 3.1 base score 9.8, fixed on 2026-12-08 [VERIFIED: https://api.msrc.microsoft.com/sug/v2.0/en-US/vulnerability?%24filter=cveNumber%20eq%20%27CVE-2026-142748%27] [VERIFIED: https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2026-142748], and added to the CISA KEV catalog on 2026-12-09 with a due date of 2026-12-12 and ransomware campaign use marked `Known` [VERIFIED: https://raw.githubusercontent.com/cisagov/kev-data/main/known_exploited_vulnerabilities.json]. The way in is exploitation of a public-facing application, so this page is an operator-directed exception to the tracker's scope rule (Changelog).",
+  "Status": "Active",
+  "Activity": "exploited in the wild; latest reported activity 2026-12-21; as of 2026-12-23 [VERIFIED: https://fieldeffect.com/blog/nemesiis-how-the-campaign-evolved] [VERIFIED: https://blogs.jpcert.or.jp/en/2026/12/ai_using_nemesiis.html] [VERIFIED: https://hexastrike.com/resources/blog/threat-intelligence/nemesiis-in-the-wild-a-crowded-server-and-a-self-installed-patch/] [VERIFIED: https://eset.com/blog/en/research/iis-servers-siege-week-nemesiis-exploitation/] [VERIFIED: https://raw.githubusercontent.com/cisagov/kev-data/main/known_exploited_vulnerabilities.json]"
+ },
+ {
+  "file": "TT-20261219-382-violetrat-colombian-judicial-lure-rar-secur32-side-load-regasm-byovd",
+  "title": "VioletRAT Colombian judicial-lure campaign - a password-protected RAR side-loads secur32.dll, which injects VioletRAT into RegAsm.exe and carries two vulnerable drivers",
+  "CVEs": "CVE-2023-20598, the AMD advisory for `pdfwkrnl.sys`, the driver family Arctic Wolf identifies the carried `PdFwKrnl.sys` as; Arctic Wolf does not say the carried build is the one the advisory covers [VERIFIED: https://www.amd.com/en/resources/product-security/bulletin/amd-sb-6009.html]. It sits late in the chain: the way in is an email the user acts on, not an exploited product [VERIFIED: https://github.com/rtkwlf/wolf-tools/blob/main/pack_alerts/202612-colombia-judicial-phishing-campaign-delivers-violetrat/README.md].",
+  "Status": "Active",
+  "Activity": "observed in the wild; latest reported activity undated; as of 2026-12-19 [VERIFIED: https://github.com/rtkwlf/wolf-tools/blob/main/pack_alerts/202612-colombia-judicial-phishing-campaign-delivers-violetrat/README.md]. Arctic Wolf reports the emails from its own observations and gives them no date."
+ },
+ {
+  "file": "TT-20261220-388-whitearmor-ransomware-panel-rust-encryptor-shadow-copy-log-wipe-pxscan-byovd",
+  "title": "WhiteArmor ransomware panel - per-victim Rust encryptors that wipe recovery, clear logs, blind Bitdefender through pxscan.sys and sabotage GRUB",
+  "CVEs": "CVE-2025-60349, the `pxscan.sys` flaw the Windows build uses to end Bitdefender processes after it is running [VERIFIED: https://www.cloudsek.com/blog/whitearmor-ransomware-affiliate-panel-inside-extortion-operations]. It is not the way in: public reporting points to stolen or weak credentials [VERIFIED: https://www.cloudsek.com/blog/whitearmor-ransomware-affiliate-panel-inside-extortion-operations].",
+  "Status": "Active",
+  "Activity": "observed in the wild; latest reported activity 2026-11-29; as of 2026-12-20 [VERIFIED: https://www.cloudsek.com/blog/whitearmor-ransomware-affiliate-panel-inside-extortion-operations]. The latest dated activity is the Foxconn listing CloudSEK dates [VERIFIED: https://www.cloudsek.com/blog/whitearmor-ransomware-affiliate-panel-inside-extortion-operations]. The in-the-wild evidence is the leak site, the panel and ZenoX's November case; no source documents the encryptor on a victim network as of 2026-12-20 [INFERENCE: not found: CloudSEK's post and ZenoX's report were read in full for an encryptor recovered from a victim]."
+ },
+ {
+  "file": "TT-20261224-412-storm-3429-ivanti-itsm-stored-client-secrets-app-only-graph-mailbox-search",
+  "title": "Storm-3429 - client secrets customers stored in Ivanti ITSM drive app-only Entra sign-ins, Graph reconnaissance, credential planting, Azure key retrieval and mailbox searches",
+  "CVEs": "none. Microsoft describes valid client secrets used against each tenant, and Expel relays that Ivanti \"doesn't believe a zero-day was used\" [VERIFIED: https://expel.com/blog/ivanti-itsm-incident-entra-app-access/]. Ivanti patched an ITSM flaw, CVE-2026-126124, on 2026-12-08, but \"No evidence so far links that flaw, or any other, to this incident, and cloud ITSM instances have carried the fix since November 8\", The Hacker News reports [VERIFIED: https://thehackernews.com/2026/12/ivanti-takes-cloud-itsm-offline-after.html].",
+  "Status": "Active",
+  "Activity": "observed in the wild; latest reported activity 2026-12-21; as of 2026-12-24 [VERIFIED: https://www.microsoft.com/en-us/security/blog/2026/12/22/storm-3429-aofs-targets-ivanti-integration-credentials-microsoft-graph-reconnaissance-mailbox-access/]. Microsoft dates the credential additions from 2026-12-18 to 2026-12-21."
+ }
+]

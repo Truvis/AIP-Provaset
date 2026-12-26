@@ -10,6 +10,7 @@ Provaset is the product, `provaset` its scanner and console, `provaforge` the pi
 - **`provaforge`**, a content pipeline written in Python. It finds CVEs, gathers evidence, builds version rows from structured feeds, uses Claude to draft configuration conditions, validates the result and proposes it as a pull request. A separate release step builds and signs the content index.
 - **`content/`**, the detections: one JSON file each, a signed index and the public keys. For now it lives in this repository, and scanners read it from a GitHub raw URL or from a directory.
 - **Version rows**, made by `provaforge bundle` from the feeds of Debian, Ubuntu, Red Hat and Alpine, with titles, severities and the CISA catalogue of known exploited flaws. They cover about 60,000 CVEs with a fix. So far they are signed with development keys only: whether the review of a whole batch is enough for a release is an open decision.
+- **Links to threat reports**, made by `provaforge intel` from the reports of TRUV.IS Threat Tracking Intel. When a report proves that a CVE is exploited, a finding names it, beside the CISA catalogue and never in its place. `docs/INTEL.md` says when.
 - **`lab/`**, Docker targets in vulnerable, fixed, backported and feature-off states, a harness that compares every verdict with one written down beforehand, and a demo of both loops: content signing and the pipeline.
 
 What a finding can say:
@@ -266,7 +267,7 @@ lab/                  Docker fixtures and the end-to-end harness
 scripts/              install, scan and test targets for a person who tries the scanner
 examples/             configurations, compose files, the worked example detection
 docs/                 contract, architecture, authoring guide, security notes, runbook, limits
-.github/workflows/    ci, content-release, content-propose
+.github/workflows/    ci, content-release, content-propose, content-intel
 Dockerfile            scanner image: static binary on an empty base, non-root
 docker-compose.yml    the scanner as a service
 Makefile              build, test, lint, release and lab targets
@@ -282,6 +283,7 @@ Makefile              build, test, lint, release and lab targets
 | `docs/CONTENT_LAYOUT.md` | Where detections lie, how they are sorted, and what is built from them |
 | `docs/SECURITY.md` | Threats per trust boundary, the verification order, what the prototype lacks |
 | `docs/RUNBOOK.md` | Keys, releases, rotation, revocation, verification failures |
+| `docs/INTEL.md` | When a threat report is linked to a CVE, and what is shown of it |
 | `docs/VM_TESTING.md` | From an empty virtual machine to the first scan, and a test plan with expected results |
 | `docs/DEMO.md` | Both loops, start to end, with real output |
 | `docs/LIMITS.md` | What this does not do, and the open licence questions |

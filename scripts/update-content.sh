@@ -117,6 +117,11 @@ find "$PROJECT_DIR/content/detections" -type f -name '*.json' -exec cp -- {} "$T
 for file in platforms.json taxonomy.yaml withdrawn.yaml; do
     [ ! -f "$PROJECT_DIR/content/$file" ] || cp -- "$PROJECT_DIR/content/$file" "$TEMP_DIR/content/$file"
 done
+# Links to published threat reports that prove the exploitation of a CVE.
+if [ -d "$PROJECT_DIR/content/intel" ]; then
+    mkdir -p "$TEMP_DIR/content/intel"
+    cp -- "$PROJECT_DIR"/content/intel/* "$TEMP_DIR/content/intel/"
+fi
 set --
 if [ "$drop" = yes ]; then
     for file in "$TEMP_DIR"/content/rows/*.gz "$TEMP_DIR"/content/meta/*.gz "$TEMP_DIR/content/signals.json.gz"; do
@@ -152,7 +157,7 @@ load "$TEMP_DIR/content" "$DATA_DIR/state" || explain "$?"
 # files first, then the list that names them, and the signature last. Whoever
 # reads in between sees files that do not fit the list, and keeps what it has.
 mkdir -p "$DATA_DIR/content/detections" "$DATA_DIR/content/keys"
-publish() { # publish <directory>: rows and titles, only what changed
+publish() { # publish <directory>: rows, titles and links, only what changed
     for part in rows meta; do
         [ ! -d "$TEMP_DIR/content/$part" ] || mkdir -p "$1/$part"
         for file in "$TEMP_DIR/content/$part"/*.gz; do
@@ -160,9 +165,13 @@ publish() { # publish <directory>: rows and titles, only what changed
         done
     done
     [ ! -f "$TEMP_DIR/content/signals.json.gz" ] || cp -- "$TEMP_DIR/content/signals.json.gz" "$1/"
+    if [ -f "$TEMP_DIR/content/intel/tti.json" ]; then
+        mkdir -p "$1/intel"
+        cp -- "$TEMP_DIR/content/intel/tti.json" "$1/intel/"
+    fi
 }
 withdraw() { # withdraw <directory>: files that no list names any more
-    for file in "$1"/rows/*.gz "$1"/meta/*.gz "$1/signals.json.gz" "$1"/detections/*.json; do
+    for file in "$1"/rows/*.gz "$1"/meta/*.gz "$1/signals.json.gz" "$1/intel/tti.json" "$1"/detections/*.json; do
         [ ! -f "$file" ] || [ -e "$TEMP_DIR/content/${file#"$1/"}" ] || rm -f -- "$file"
     done
 }

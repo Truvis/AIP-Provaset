@@ -24,6 +24,10 @@ from the files, and nothing is signed unless it is the same to the byte and its
 gate is open. Whether that is enough for a real release is not decided
 (docs/COVERAGE.md section 1), so an index with bundles is signed with a
 development key only.
+
+Links to threat reports (SPEC section 7.3) are a small file that a person reads in a
+pull request, like a detection. They come from content/intel, are checked again here
+and go into an index with any key.
 """
 
 from __future__ import annotations
@@ -43,6 +47,7 @@ from .bundles import report as bundle_report
 from .bundles.build import MANIFEST, MANIFEST_FORMAT, REPORT
 from .bundles.model import FIXED, SUBSCRIPTION, UNFIXED, FeedError
 from .feeds import BINARY
+from .intel import links as intel_links
 from .signing import (
     DEV_KEY_PREFIX,
     INDEX_FILE,
@@ -78,6 +83,8 @@ MIN_ENGINE_12 = "0.3.0"
 # What a detection can ask for that engine 0.2.0 knows. Any other word needs 0.3.0.
 _OLD_FACTS = frozenset("unit listeners sshd nginx kv file sysctl proc product kernel kmod ini directives httpd xmlconf php jsonconf yamlconf".split())
 _OLD_FORMATS = frozenset("space equals samba grafana airflow redis postfix squid tomcat-server tomcat-web imagemagick activemq docker mongod".split())
+# The first engine that reads links to threat reports, schema version 1.3.
+MIN_ENGINE_13 = "0.4.0"
 MAX_SIGNATURE_BYTES = 16 * 1024
 # One release an hour for a hundred years stays below this. A higher number in
 # an earlier index is a mistake or an attack: scanners never accept a lower
@@ -169,7 +176,14 @@ def bundle_path(entry: dict[str, Any]) -> str:
     """The only path an index may list for a bundle."""
     if entry["kind"] == "rows":
         return f"rows/{entry['distro']}-{entry['release']}.jsonl.gz"
+    if entry["kind"] == intel_links.KIND:
+        return f"{intel_links.DIRECTORY}/{entry['feed']}.json"
     return f"meta/{entry['year']}.jsonl.gz" if entry["kind"] == "meta" else bundle_files.SIGNALS_PATH
+
+
+def feed_bundles(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The entries that "provaforge bundle" makes. The links to threat reports have a source file of their own."""
+    return [entry for entry in entries if entry["kind"] != intel_links.KIND]
 
 
 # --- the index ------------------------------------------------------------------
@@ -312,7 +326,7 @@ def _take_bundles(
         )
     if (compared_with or {}).get("index_sha256") != previous["sha256"]:
         raise PipelineError(f"the change report compares with another index than the one in {content}. Run provaforge bundle again and read the new report")
-    if (compared_with or {"bundles": []})["bundles"] != previous["bundles"]:
+    if (compared_with or {"bundles": []})["bundles"] != feed_bundles(previous["bundles"]):
         raise PipelineError(f"{directory / MANIFEST} lists other bundles in use than the index in {content}")
     for entry in entries:
         errors = schemas.schema_errors(schemas.INDEX_REF + "#/$defs/bundle", entry)
@@ -408,6 +422,16 @@ def _taken_back(content: Path) -> list[dict[str, Any]]:
         raise PipelineError(str(exc)) from None
     if plain != entries:
         raise PipelineError(f"{Path(content) / taxonomy.WITHDRAWN_FILE}: the signing step reads other entries than a YAML reader. Write them in the plain form that the head of the file shows")
+    return entries
+
+
+def _take_links(content: Path, previous: dict[str, Any], now: datetime) -> list[dict[str, Any]]:
+    """The entry for the links to threat reports, after every check of links.py. They never go back in time."""
+    entries = intel_links.index_entries(content, now)
+    for entry in entries:
+        for old in previous["bundles"]:
+            if old["path"] == entry["path"] and old["feed"] == entry["feed"] and parse_rfc3339(entry["feed_time"]) < parse_rfc3339(old["feed_time"]):
+                raise PipelineError(f"{content / entry['path']} is from {entry['feed_time']}, and the one in use is from {old['feed_time']}. Scanners refuse data that goes back")
     return entries
 
 
@@ -571,7 +595,13 @@ def release(
             row = parse_row(f"{entry['id']}/{entry['row']}")
             taken_back[_row_key(row)] = row
 
-    in_use = previous["bundles"]
+    moment = now or utc_now()
+    in_use = feed_bundles(previous["bundles"])
+    links = _take_links(content, previous, moment)
+    for entry in links:
+        info(f"release: {entry['records']} links to threat reports in {entry['path']}, as of {entry['feed_time']}")
+    if any(path.startswith(f"{intel_links.DIRECTORY}/") for path in drop_bundles or []):
+        raise PipelineError(f"--drop-bundle: the links to threat reports come from {content / intel_links.PATH}. Without that file they leave the index")
     unknown = [path for path in drop_bundles or [] if path not in {e["path"] for e in in_use}]
     if unknown:
         raise PipelineError(f"--drop-bundle: {', '.join(unknown)} is not in the index in use")
@@ -597,8 +627,7 @@ def release(
             f"The index is signed with development key {key.key_id if key else ''!r}. Never serve it to a scanner outside your own lab."
         )
 
-    moment = now or utc_now()
-    ahead = [f"{e['path']} ({e['feed_time']})" for e in listed if parse_rfc3339(e["feed_time"]) > moment]
+    ahead = [f"{e['path']} ({e['feed_time']})" for e in listed + links if parse_rfc3339(e["feed_time"]) > moment]
     if ahead:
         raise PipelineError(f"the data of {', '.join(ahead)} is from the future. Scanners refuse such a bundle, and one that did not would refuse every correct file after it. Look at the clock of this machine and at the feed")
 
@@ -610,23 +639,23 @@ def release(
         )
 
     supported = platforms.load(content)
-    extended = bool(listed or taken_back or supported)
+    extended = bool(listed or links or taken_back or supported)
     where = Path(bundles) if bundles is not None else content
     newest = (
         bool(withdrawn) or any(_needs_new_engine(parse_json((content / e["path"]).read_bytes())) for e in entries)
         or any(bundle_files.format_of(where, e) != bundle_files.FORMAT for e in listed)
     )
-    least = MIN_ENGINE_12 if newest else MIN_ENGINE_11 if extended else min_engine
+    least = MIN_ENGINE_13 if links else MIN_ENGINE_12 if newest else MIN_ENGINE_11 if extended else min_engine
     if _engine(min_engine) < _engine(least):
         min_engine = least
     index = {
-        "schema_version": "1.2" if withdrawn else "1.1" if extended else "1.0",
+        "schema_version": "1.3" if links else "1.2" if withdrawn else "1.1" if extended else "1.0",
         "content_version": previous_version + 1,
         "generated_at": rfc3339(moment),
         "expires_at": rfc3339(moment + timedelta(days=expires_days)),
         "min_engine": min_engine,
         "entries": entries,
-        **({"bundles": listed} if listed else {}),
+        **({"bundles": listed + links} if listed or links else {}),
         "revoked": sorted(revoked),
         **({"withdrawn": sorted(withdrawn, key=lambda e: e["id"])} if withdrawn else {}),
         **({"revoked_rows": [taken_back[key_] for key_ in sorted(taken_back)]} if taken_back else {}),
@@ -671,6 +700,7 @@ def release(
         "expires_at": index["expires_at"],
         "entries": len(entries),
         "bundles": len(listed),
+        "threat_report_links": sum(e["records"] for e in links),
         "revoked": index["revoked"],
         "withdrawn": [e["id"] for e in withdrawn],
         "unrevoked": unrevoke,

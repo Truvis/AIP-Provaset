@@ -38,12 +38,12 @@ Every package below is written and tested on its own. Status of the whole, on 25
 
 ```go
 const BaseURL = "https://provaset.example/schema/"
-const DetectionID, IndexID, FactsID, ReportID, BundleID, CatalogueID   // schema $ids
+const DetectionID, IndexID, FactsID, ReportID, BundleID, CatalogueID, IntelID   // schema $ids
 const SignatureRef, PublicKeyRef, PrivateKeyRef                // IndexID + "#/$defs/..."
 const FactRequestRef, ProbeRef, FindingRef
 const RowsHeaderRef, RowsLineRef, MetaHeaderRef, MetaLineRef, SignalsRef   // BundleID + "#/$defs/..."
 
-var Detection, Index, Facts, Report, Bundle, Catalogue []byte   // embedded schema files
+var Detection, Index, Facts, Report, Bundle, Catalogue, Intel []byte   // embedded schema files
 func All() map[string][]byte                                    // by $id
 
 func Validate(ref string, doc []byte) error                     // nil, *schema.Error, or a parse/compile error
@@ -97,13 +97,15 @@ Fixtures for your own tests: `schema/testdata/valid/*.json`, `schema/testdata/in
 
 ```go
 const SchemaVersion = "1.0"              // of detections
-const IndexSchema10, IndexSchema11, IndexSchema12 = "1.0", "1.1", "1.2"
-const ReportSchemaVersion = "1.1"
-const EngineVersion = "0.3.0"
+const IndexSchema10, IndexSchema11, IndexSchema12, IndexSchema13 = "1.0", "1.1", "1.2", "1.3"
+const ReportSchemaVersion = "1.2"
+const EngineVersion = "0.4.0"
 const IndexMinEngine11 = "0.2.0"         // lowest min_engine of an index of version 1.1
 const IndexMinEngine12 = "0.3.0"         // and of version 1.2
+const IndexMinEngine13 = "0.4.0"         // and of version 1.3
 const MaxIndexBytes, MaxSignatureBytes, MaxDetectionBytes      // 5 MB, 16 KB, 256 KB
 const MaxBundleBytes, MaxBundleRawBytes, MaxBundlesRawBytes    // 32 MB packed, 64 MB unpacked, 512 MB all together
+const MaxIntelBytes                                            // 4 MB, links to threat reports
 const ExitOK, ExitFindings, ExitError, ExitContent = 0, 1, 2, 3
 var   ErrNotImplemented
 
@@ -298,7 +300,7 @@ type Index struct {
     Withdrawn []Withdrawn                                                     // schema version 1.2
 }
 type Withdrawn struct { ID, Reason string }                      // nothing is reported under the id. Revoked takes back our own detection only
-type BundleKind string                                           // BundleRows, BundleMeta, BundleSignals
+type BundleKind string                                           // BundleRows, BundleMeta, BundleSignals, BundleIntel (schema version 1.3)
 type Bundle struct {
     Path string; Kind BundleKind; SHA256 string; Size, RawSize int64; Records int
     Distro, Release string; Complete *bool; Year string
@@ -335,6 +337,7 @@ type Finding struct {
     Severity Severity; Priority Level; Lowering string; Tier Tier; KEV, Reviewed bool
     Review string                    // feed data: who approved the batch, or that nobody did
     Exploited *Exploited             // the entry in the CISA catalogue
+    ThreatReports []ThreatReport     // published reports that prove the exploitation. They do not set KEV
     MatchedRow *Row; Package, InstalledVersion, FixedVersion string
     Affected []AffectedPackage       // every affected package, to group findings by update
     NoStatement bool                 // not in the JSON: version_unknown only because no row is for the release
@@ -346,6 +349,16 @@ type FindingKind string              // FindingDetection, FindingRows, FindingPl
 const PlatformEOLID = "PLATFORM-EOL"
 type AffectedPackage struct { Source string; Ecosystem Ecosystem; Module, Package, InstalledVersion, FixedVersion, Subscription string }
 type Exploited struct { Added, Due string; Ransomware bool }
+type ThreatReport struct {
+    Publisher, Report, Title, URL string
+    Activity string                  // ActivityExploited or ActivityObserved
+    LastReported, AsOf string        // LastReported is a day, a month or ""
+    Proofs []string
+    LinkedBy string                  // LinkedByRule or LinkedByPerson
+    ConfirmedBy, ConfirmedOn string; ReadAt time.Time
+}
+func (ThreatReport) Statement() string   // "Exploited in the wild, latest activity in the report 2 November 2026, as of 24 December 2026. TRUV.IS TT-20261021-129"
+func (*Finding) KnownExploited() bool    // anybody says so. For the order of work
 type FactValue struct { Path string; Value any }
 type Counts struct { Exposed, Potential, AffectedExposureUnknown, AffectedNotExposed, VersionUnknown, NotAffected, NotApplicable int }
 type SkippedDetection struct { ID, Path, Reason string }
@@ -617,7 +630,9 @@ func (*Data) HasRows() bool
 func (*Data) Covers(os *model.OSFact) bool                       // there are rows for the release
 func (*Data) Complete(os *model.OSFact) bool                     // and its feed was read in full
 func (*Data) KEV(id string) (KEV, bool)
-func (*Data) Mark(f *model.Finding, id string)                   // writes the KEV entry of a CVE into a finding
+func (*Data) ThreatReports(id string) []model.ThreatReport
+func (*Data) WithoutThreatReports() *Data                        // the same data, for who does not want them
+func (*Data) Mark(f *model.Finding, id string)                   // writes the KEV entry and the threat reports of a CVE into a finding
 func (*Data) Known(distro, source string) []origin.Release       // for eval.Options.Feeds
 func (*Data) Claims(id, distro string, p origin.Package, module string) []origin.Claim
 func (*Data) Support(os *model.OSFact) (model.PlatformSupport, bool)
@@ -712,7 +727,7 @@ type FixClass string                                  // FixUpdate, FixSubscript
 type Update struct {
     Class FixClass; Source, Module, Package, InstalledVersion string
     FixedVersion, Subscription string                 // FixedVersion ends every finding of the group
-    Priority model.Level; Exploited int; Findings []*model.Finding
+    Priority model.Level; Exploited, KEV int; Findings []*model.Finding   // Exploited: whoever says so
 }
 func (*Update) Fixed(f *model.Finding) string         // the version that fixes one of them
 func Updates(findings []model.Finding) []*Update      // findings of one target, grouped by what ends them
@@ -739,6 +754,7 @@ type Options struct {
     Earlier          func(target string) []Earlier   // the findings that the caller has of a target from earlier scans
     OnFacts          func(target string, f *model.Facts)   // the facts of a target that could be read. Read only
     OnStep           func(target string, s Step)     // StepRead, StepCheck: for somebody who watches
+    NoThreatReports  bool                 // leave the links to threat reports out
     Warn             io.Writer            // one line per warning, safe for concurrent targets
     Now              func() time.Time
 }

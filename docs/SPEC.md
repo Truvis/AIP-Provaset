@@ -35,9 +35,11 @@ internal/content/          content source, signature and hash verification, roll
 internal/probe/            declarative HTTP fingerprint probes and their safe-check lint
 internal/report/           report model renderers (json, table)
 internal/scan/             orchestration: plan facts, collect, evaluate, report
-schema/                    JSON Schemas: detection, index, bundle, facts, report (draft 2020-12)
+schema/                    JSON Schemas: detection, index, bundle, intel, facts, report (draft 2020-12)
 content/detections/        one JSON file per detection, named <ID>.json
 content/rows/, meta/, signals.json.gz   bundles of feed data (section 7.1)
+content/intel/tti.json     links to threat reports that prove an exploitation (section 7.3)
+content/intel/tti-review.yaml   what people decided about such links
 content/index.json         signed index; content/index.json.sig detached signature
 content/keys/              public keys only
 content/taxonomy.yaml      closed lists of types, products, product groups, platforms and tags
@@ -263,6 +265,7 @@ The rows of the bundles (section 7.1) are decided for the packages a host has, a
 - **Incomplete.** `incomplete` of the target says in sentences what the version checks do not cover: no row data for the release, an older copy of it, a feed that was not read in full, lines or packages that were not used, a kernel that was not checked or of which nobody knows whether it runs, a release without support. A host without row data therefore never looks like a clean one.
 - **A release without support** gives the finding `PLATFORM-EOL`, `kind` `platform`, basis `platform_eol`, verdict `exposed`, severity `high`, from the table of section 7.2. It says that no fixes are published any more. The day in the table still counts as supported, in UTC.
 - **Known exploited.** The `signals` file marks findings of both kinds: `kev`, and `exploited` with the day it was added, the due day and the ransomware flag.
+- **Threat reports.** The links of section 7.3 stand beside that, in `threat_reports` of a finding. Neither is turned into the other: a CVE that only a threat report calls exploited keeps `kev` false. Either of them raises the finding in the order of work. No verdict, priority or count depends on it. A CVE without a finding on the target is not mentioned.
 
 ### 5.2 Where a build comes from
 
@@ -348,7 +351,7 @@ TLS certificates are verified. `provaset scan --probe-insecure-tls` switches tha
 
 `content/withdrawn.yaml` is the reviewed list behind them. An id stands in `withdrawn` only when an entry there has `takes_back: id`, and the step that signs reads that file itself (section 9). Until engine 0.2.0 `revoked` also silenced the rows.
 
-`min_engine` is at least 0.3.0 for an index with a detection that uses a field, a fact or a format that 0.2.0 does not know, and for one with rows files of version 1.1. Section 7.1 describes the bundle files, section 7.2 the tables.
+`min_engine` is at least 0.3.0 for an index with a detection that uses a field, a fact or a format that 0.2.0 does not know, and for one with rows files of version 1.1. Schema version 1.3 adds bundles of kind `intel` and needs `min_engine` 0.4.0. An engine looks at `min_engine` before anything else, so an older one keeps its content and says that it is too old. Section 7.1 describes the bundle files, section 7.2 the tables, section 7.3 the links to threat reports.
 
 `content/index.json.sig` is JSON: `{"key_id": "<id>", "algorithm": "ed25519", "signature": "<base64 over the exact bytes of index.json>"}`. Public keys are JSON files: `{"key_id": "...", "algorithm": "ed25519", "public_key": "<base64 of the 32 raw bytes>"}`.
 
@@ -378,6 +381,7 @@ A bundle is a file of facts from one public feed, made by code and without a mod
 | `rows` | `rows/<distro>-<release>.jsonl.gz` | which versions of which packages of one release have which CVE. One file per release, from one feed |
 | `meta` | `meta/<year>.jsonl.gz` | title, severity and references per CVE of one CVE year |
 | `signals` | `signals.json.gz` | the CISA KEV catalogue: date added, due date, ransomware flag |
+| `intel` | `intel/<feed>.json` | links to threat reports, not packed. Section 7.3 |
 
 **Index entry** (`$defs/bundle` in `schema/index.schema.json`):
 
@@ -450,6 +454,35 @@ A bundle is a file of facts from one public feed, made by code and without a mod
 
 `platforms` says when a release stops getting fixes: `distro` and `release` as in a rows bundle, `end_of_support` as the last day on which the distribution publishes security fixes for everybody without a contract, and the `url` that says so. Releases that are still supported are listed with their future date. After that day a host of the release gets the finding `PLATFORM-EOL` (section 5.1).
 
+### 7.3 Links to threat reports
+
+`content/intel/tti.json` says which published report proves that a CVE is exploited. `docs/INTEL.md` is the contract for when a report is linked. `provaforge intel` writes the file, a person reads its change in a pull request, and the index lists it as a bundle of kind `intel`:
+
+```jsonl
+{"path": "intel/tti.json", "kind": "intel", "sha256": "<hex>", "size": 9120, "raw_size": 9120, "records": 12, "feed": "tti", "feed_time": "2026-12-25T00:00:00Z", "url": "https://tti.truv.is/", "licence": "..."}
+```
+
+The path follows from `feed`. The file is **not packed**, so that the bytes a person read are the bytes that are signed: `raw_size` equals `size`, at most 4 MB. `records` is the number of links. There is no `batch`. `schema/intel.schema.json` describes the file:
+
+```jsonl
+{"kind": "intel", "schema_version": "1.0", "feed": "tti", "feed_time": "2026-12-25T00:00:00Z", "url": "https://tti.truv.is/", "licence": "...", "publisher": "TRUV.IS", "reports": 351, "links": [
+  {"id": "CVE-2099-0001", "report": "TT-20990101-1", "title": "Example", "url": "https://tti.truv.is/reports/TT-20990101-1-example.html", "activity": "exploited in the wild", "last_reported": "2099-01-02", "as_of": "2099-01-03", "proofs": ["https://example.org/proof"], "made_by": "rule", "read_at": "2099-01-04T10:00:00Z"}]}
+```
+
+- `feed_time` is when the publisher built the site. `reports` is the number of reports its index listed.
+- `last_reported` is the latest activity that the report knows, a day or a month, and is absent when the report calls it undated. `last_reported` and `proofs` belong to the report: when it names several CVEs, they are the same for all of them. `as_of` is the day the report speaks of. `read_at` is when this state of the report was read.
+- `made_by` is `rule` or `person`. A person is named in `confirmed_by` and `confirmed_on`. Only a person can make a link with the words "observed in the wild".
+- There is no text of the report but its title.
+
+**Loader rules.** Those of section 7.1 hold, with these differences and additions:
+
+1. Nothing is unpacked. `size`, `raw_size` and the digest are checked on the file as it is.
+2. One bad link makes the file a bad file. The last good copy stays in use, and the report says so in `content.bundles`.
+3. The address of a report has to begin with `url` of the entry, which is https and a host name alone. Its path has letters, digits, `/`, `.`, `_` and `-` only, and no `..`.
+4. A proof is an http or https address without a user name. It can be on any site: the report decides what it cites. Nothing in Provaset opens a proof or a report by itself.
+5. The links are in ascending order of id and report, and none stands twice.
+6. An id in `withdrawn` has no link either. `revoked` takes back our own check alone, and the link stays, as the rows of the feeds do.
+
 ## 8. Scanner CLI
 
 ```
@@ -461,7 +494,7 @@ provaset test  <detection.json>...                 # run embedded tests only
 provaset eval  --detection <file> --facts <file>   # one detection against one facts file, prints the finding as JSON
 provaset facts --target <target> [--for <detection.json>...] [ssh options]   # dump collected facts as JSON
 provaset scan  --target <target>... (--content <dir> [--trust <dir> | --allow-unsigned] | --state <dir>)
-            [--strict] [--max-content-age <duration>] [--format json|table] [--all] [--output <file>]
+            [--strict] [--no-threat-reports] [--max-content-age <duration>] [--format json|table] [--all] [--output <file>]
             [ssh options] [--probe-insecure-tls]
 provaset run   --config <file>                     # loop: pull on an interval with jitter, scan targets on a schedule, write reports
 
@@ -483,7 +516,7 @@ From one target the scanner reads `os` and `pkg` first, then the products that a
 | 2 | Usage or runtime error. `scan`: no exposed or potential finding, and at least one target could not be scanned. `content status`: no active set |
 | 3 | Content verification failure |
 
-`--format table` shows findings from version rows grouped by the update that ends them, one line per source package with the lowest version that ends them all (both versions when they cannot be compared), and separate groups for fixes that need a subscription and for packages without a fix. CVEs that nobody can decide stand below them by package, with the reason. `--all` lists every CVE under its update. The JSON report always has every finding.
+`--format table` shows findings from version rows grouped by the update that ends them, one line per source package with the lowest version that ends them all (both versions when they cannot be compared), and separate groups for fixes that need a subscription and for packages without a fix. CVEs that nobody can decide stand below them by package, with the reason. `--all` lists every CVE under its update. The JSON report always has every finding. The table puts findings with a higher priority first, then those with a more urgent verdict, then those that anybody says are exploited. Updates are in the order of their highest priority, then of the number of their findings that are known to be exploited. The column KEV is the CISA catalogue. Below the updates the table lists each finding with a threat report: what the report says, who says it and the address. `--no-threat-reports` leaves the links out, and what they say about the order.
 
 `provaset content status` prints the active set and the last known good set as JSON and exits 0 when a set is active. `provaset run` exits 0 when it is stopped by SIGINT or SIGTERM and 2 when it cannot start.
 
@@ -497,11 +530,11 @@ Validated by `schema/report.schema.json`: scanner version, content version and a
 
 `reviewed` is true when the detection's `provenance.reviewed_by` names somebody. The table marks every other finding with `NO` in its REVIEWED column and says at the top how many there are. Findings from version rows are counted apart, with who approved the batch.
 
-Schema version 1.1 of the report added: `kind`, `review`, `exploited` and `affected` (each with the `ecosystem` that says how its versions compare) to findings, `content.bundles` (every bundle with feed, age, licence, status and skipped lines), and `row_data` and `incomplete` to targets. `counts` covers the detections, the CVEs that version rows decided and the finding about the release, and one CVE counts once. Reports of version 1.0 stay valid and readable. `aliases` of a finding lists the other CVEs that its detection answers for.
+Schema version 1.1 of the report added: `kind`, `review`, `exploited` and `affected` (each with the `ecosystem` that says how its versions compare) to findings, `content.bundles` (every bundle with feed, age, licence, status and skipped lines), and `row_data` and `incomplete` to targets. `counts` covers the detections, the CVEs that version rows decided and the finding about the release, and one CVE counts once. Reports of version 1.0 stay valid and readable. `aliases` of a finding lists the other CVEs that its detection answers for. Schema version 1.2 added `threat_reports` (publisher, report, title, address, activity, `last_reported`, `as_of`, proofs, `linked_by`, `read_at`) to findings.
 
 ### 8.3 `provaset run`
 
-The configuration is one YAML file. `examples/provaset.yaml` is the reference and `examples/README.md` lists the keys. Unknown keys, repeated keys and a second YAML document are errors. `version` (always 1), `content.source`, `content.trust_dir`, `content.state_dir`, `content.pull_interval`, `scan.interval`, `report.dir` and `targets` are required. `ssh.known_hosts_file` is required when there is an `ssh://` target. Defaults: `content.pull_jitter` 0, `content.max_content_age` 0 (never refuse), `scan.jitter` 0, `scan.on_start` true, `scan.strict` false, `report.format` json. Durations use Go syntax and need a unit. No key holds a secret, and none switches a host key, certificate or signature check off.
+The configuration is one YAML file. `examples/provaset.yaml` is the reference and `examples/README.md` lists the keys. Unknown keys, repeated keys and a second YAML document are errors. `version` (always 1), `content.source`, `content.trust_dir`, `content.state_dir`, `content.pull_interval`, `scan.interval`, `report.dir` and `targets` are required. `ssh.known_hosts_file` is required when there is an `ssh://` target. Defaults: `content.pull_jitter` 0, `content.max_content_age` 0 (never refuse), `scan.jitter` 0, `scan.on_start` true, `scan.strict` false, `scan.threat_reports` true, `report.format` json. Durations use Go syntax and need a unit. No key holds a secret, and none switches a host key, certificate or signature check off.
 
 - The first pull happens at the start. Every later pull starts `pull_interval` plus a random 0 to `pull_jitter` after the end of the one before. Scan rounds follow the same rule with `scan.interval` and `scan.jitter`. When both are due, the pull goes first.
 - `provaset run` exits with code 2 at the start when the configuration is wrong, when `report.dir` cannot be written, or when `content.trust_dir` is missing or holds no usable public key.
@@ -523,6 +556,8 @@ Python package in `pipeline/`. Stages, each a subcommand and a pure function ove
 7. `release`: rebuilds `index.json` (increments `content_version`, sets expiry), signs with an Ed25519 key from a file or the `PROVAFORGE_SIGNING_KEY` environment variable. Intended to run in CI on the default branch after human review. Review gate: it refuses the whole release when any detection has tier `draft` or an empty `provenance.reviewed_by`. `--allow-unreviewed` is for development only. It lifts the second rule and not the first, prints a loud warning and is refused for a key whose `key_id` does not start with `dev-`. `--revoke ID` adds an id to the revoked list and `--unrevoke ID` takes one off it. `content/withdrawn.yaml` is read too: every entry there is revoked without being named again, `takes_back: id` also puts the id into `withdrawn` with its reason, and `takes_back: row` into `revoked_rows`. An option cannot bring back what the file still takes back, and an id that was withdrawn and is no longer in the file needs `--unrevoke`. `min_engine` is raised to what the content needs. The list and the version carry over from the previous index, whose signature has to verify against a key in `content/keys` (`--accept-unverified-previous` after its key was removed). `--pending DIR` names an index that is signed and not merged yet: the new version is above it and its revocations are kept. A key whose id does not start with `dev-` needs the scanner binary. The previous index has to have the form of an index in any case, and every path in it the one that follows from its entry, because the release deletes the bundles that the new index no longer lists. In CI, `--index-out` writes the finished index without a key, and `python -m provaforge.signing` signs it in a job of its own after comparing it with the reviewed files. That step refuses an index with a name that stands twice in one object, one that newly revokes an id or a row which `--revoke` or `--revoke-row` does not name (what a pending index with a good signature revokes needs no name), one made in the future and one that is valid for more than 90 days. `--bundles DIR` puts the output of stage 8 into the index.
 8. `bundle`: makes the files of section 7.1 for all supported releases from the bulk feeds (Debian security tracker, Canonical's OSV archive, Red Hat's archive of VEX documents, Alpine secdb and the package indexes of Alpine, CISA KEV). Not part of `run`, and no model is involved. Downloads are conditional, can be resumed and have size caps, and archives are read as a stream. The same feeds and the same release in use give the same bytes. It writes `manifest.json` with the index entries and `report.md`, the change report: rows added, removed and changed per release, every removed or lowered row, every fix in a version older than one the package already had, every CVE that got less severe, every entry that left the KEV data, 50 rows drawn by lot with the address of their source page, and what the feeds said that has no row. A feed that cannot be read, has another structure, is older than the data in use, says that it is from the future or has shrunk by more than 10% keeps its bundles in use, and the others go on.
 
+`intel` stands beside these stages. It reads the reports of TRUV.IS Threat Tracking Intel and writes `content/intel/tti.json` (section 7.3) and a change report. It asks for `robots.txt` first, sends one request at a time with a pause of a second, asks again only for reports whose day in the site map is new, with the validators of the last answer, follows no redirect and stops when the site answers 429 or 503 or fails five times in a row. The cache holds the head lines of a report and the CVE ids below them, and no report. Nothing is written when the index, the feed or the site map cannot be read, when the site was built earlier than the data in use, or when more than a tenth of the reports left the index (`--accept-missing`). A report that cannot be read keeps its links. A report that is gone loses them. Exit status 1 means that the file is written and the change report has something to look at first. `--check` checks the files of the content directory only. `release` makes the same checks again, wants every link of a person to stand in `content/intel/tti-review.yaml` with the same name and day, and puts the file into the index with any key. `python -m provaforge.signing` compares the entry with the committed file and misses one that was left out.
+
 Gate for bundles, enforced by `release`. `python -m provaforge.signing` checks the key, the files and the names of the approval once more. It also reads `content/withdrawn.yaml` itself, with a reader of its own that accepts the plain form of the file only: `withdrawn` of the index has to be the entries with `takes_back: id` and their reasons, everything the file names has to be taken back, and a new revocation has to be named there or by `--revoke`.
 
 - `--batch-approved-by NAME` and `--batch-report SHA256` are needed. The digest is the one of the `report.md` that the named person read. Both are recorded in `batch` of every entry whose file changed. In a lab, with `--allow-unreviewed` and a development key, both can be left out together: the entries then have no `batch`, and reports say that no one approved it. The gate counts all the same.
@@ -537,7 +572,7 @@ Gate for bundles, enforced by `release`. `python -m provaforge.signing` checks t
 
 Model calls go through one interface with three backends: `anthropic` (the official Python SDK), `replay` (recorded responses, used by tests) and `record`. No API key is needed to run the test suite.
 
-`catalogue` stands beside these stages. It checks ids, places and labels of all detections against `content/taxonomy.yaml` and `content/withdrawn.yaml` (`--check`), and builds `catalogue.json` with a detached signature like that of the index, and a readable `coverage.md`. The same content gives the same bytes. With `--index` the catalogue holds exactly the detections of one signed index and names its sha256. `schema/catalogue.schema.json` and `docs/CONTENT_LAYOUT.md` section 6 are the contract. No scanner reads it.
+`catalogue` stands beside these stages. It checks ids, places and labels of all detections against `content/taxonomy.yaml` and `content/withdrawn.yaml` (`--check`), and builds `catalogue.json` with a detached signature like that of the index, and a readable `coverage.md`. The same content gives the same bytes. With `--index` the catalogue holds exactly the detections of one signed index and names its sha256. `threat_reports` lists the CVEs that a threat report proves to be exploited, with the checks that answer for them, and whether the feeds know them. `schema/catalogue.schema.json` and `docs/CONTENT_LAYOUT.md` section 6 are the contract. No scanner reads it.
 
 ## 10. Quality bar
 

@@ -104,6 +104,7 @@ REQUIRED_FILES = [
     ".github/workflows/ci.yml",
     ".github/workflows/content-release.yml",
     ".github/workflows/content-propose.yml",
+    ".github/workflows/content-intel.yml",
 ]
 
 DOC_FILES = [
@@ -405,7 +406,7 @@ def check_compose() -> None:
 CONFIG_KEYS = {
     "version": None,
     "content": {"source", "trust_dir", "state_dir", "pull_interval", "pull_jitter", "max_content_age"},
-    "scan": {"interval", "jitter", "on_start", "strict"},
+    "scan": {"interval", "jitter", "on_start", "strict", "threat_reports"},
     "ssh": {"key_file", "known_hosts_file"},
     "report": {"dir", "format"},
     "targets": None,
@@ -580,11 +581,13 @@ WRITE_SCOPES_ALLOWED = {
     "ci.yml": set(),
     "content-release.yml": {"contents", "pull-requests"},
     "content-propose.yml": {"contents", "pull-requests"},
+    "content-intel.yml": {"contents", "pull-requests"},
 }
 SECRETS_ALLOWED = {
     "ci.yml": set(),
     "content-release.yml": {"PROVAFORGE_SIGNING_KEY"},
     "content-propose.yml": {"ANTHROPIC_API_KEY"},
+    "content-intel.yml": set(),
 }
 
 
@@ -682,7 +685,7 @@ def check_workflows() -> None:
 
     # What runs next to a secret or a token that can write is fixed: actions
     # by commit, Python packages by hash, no cache that another run filled.
-    for name in ("content-release.yml", "content-propose.yml"):
+    for name in ("content-release.yml", "content-propose.yml", "content-intel.yml"):
         if name not in docs:
             continue
         for job_name, _job, step in walk_steps(docs[name][0]):
@@ -701,8 +704,8 @@ def check_workflows() -> None:
         on = triggers(doc)
         check(set(on) == {"push", "workflow_dispatch"}, f"content-release.yml: triggers must be push and workflow_dispatch, found {sorted(map(str, on))}")
         push = on.get("push") or {}
-        check(push.get("paths") == ["content/detections/**", "content/platforms.json"],
-              f"content-release.yml: push must be limited to content/detections/** and content/platforms.json, found {push.get('paths')}")
+        check(push.get("paths") == ["content/detections/**", "content/platforms.json", "content/intel/tti.json"],
+              f"content-release.yml: push must be limited to content/detections/**, content/platforms.json and content/intel/tti.json, found {push.get('paths')}")
         check(push.get("branches") == ["main"], f"content-release.yml: push must be limited to the default branch, found {push.get('branches')}")
         check((doc.get("concurrency") or {}).get("cancel-in-progress") is False, "content-release.yml: runs must be serialised")
         jobs = doc.get("jobs") or {}
@@ -771,6 +774,27 @@ def check_workflows() -> None:
         inputs = (on.get("workflow_dispatch") or {}).get("inputs") or {}
         check(inputs.get("confirm_spend", {}).get("default") is False, "content-propose.yml: confirm_spend must default to false")
 
+    if "content-intel.yml" in docs:
+        doc, text = docs["content-intel.yml"]
+        on = triggers(doc)
+        check(set(on) == {"schedule", "workflow_dispatch"}, f"content-intel.yml: triggers must be schedule and workflow_dispatch, found {sorted(map(str, on))}")
+        check(len(on.get("schedule") or []) == 1 and re.fullmatch(r"[0-9]+ [0-9]+ \* \* \*", str(on["schedule"][0].get("cron", ""))) is not None,
+              "content-intel.yml: the site is read at most once a day")
+        check(doc.get("permissions") == {}, "content-intel.yml: top-level permissions must be empty")
+        jobs = doc.get("jobs") or {}
+        if check(set(jobs) == {"read", "propose"}, f"content-intel.yml: jobs must be read and propose, found {sorted(jobs)}"):
+            read, propose = jobs["read"], jobs["propose"]
+            cond = " ".join(str(read.get("if", "")).split())
+            check("vars.PROVAFORGE_INTEL_ENABLED == 'true'" in cond, "content-intel.yml: the repository variable switch is missing")
+            check("default_branch" in cond, "content-intel.yml: the job must be limited to the default branch")
+            check(read.get("permissions") == {"contents": "read"}, "content-intel.yml: the read job must be read-only")
+            check(propose.get("needs") == "read" and "always()" not in str(propose.get("if", "")), "content-intel.yml: propose must depend on read")
+            runs = "\n".join(str(s.get("run", "")) for s in propose["steps"])
+            check("actions/cache@" not in json.dumps(propose), "content-intel.yml: the job with a token that can write must not use a cache")
+            check(re.search(r"provaforge\.cli|content-intel\b(?!/)|\bcurl\b", runs) is None, "content-intel.yml: the job with a token that can write must not read the site")
+            check(0 <= runs.find("make lint-intel") < runs.find("git push"), "content-intel.yml: the links must be checked again before they are pushed")
+        check(re.search(r"git push[^\n]*\$DEFAULT_BRANCH", text) is None and "origin main" not in text, "content-intel.yml: must never push to the default branch")
+
 
 # --------------------------------------------------------------------------
 # Makefile
@@ -779,7 +803,7 @@ def check_workflows() -> None:
 MAKE_TARGETS = [
     "all", "build", "test", "vet", "fmt-check", "schema-check", "lint-content", "pytest",
     "dev-keys", "content-release-dev", "docker", "e2e", "e2e-detections", "e2e-coverage", "demo", "clean",
-    "lint-examples", "check-packaging", "check-scripts", "content-release", "content-release-index", "content-bundle", "lock", "content-draft", "content-publish", "help",
+    "lint-examples", "check-packaging", "check-scripts", "content-release", "content-release-index", "content-bundle", "content-intel", "lint-intel", "lock", "content-draft", "content-publish", "help",
 ]
 
 

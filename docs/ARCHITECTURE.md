@@ -65,6 +65,8 @@ Each stage is a subcommand and a pure function over files in a work directory, s
 
 CVEs for which only the version counts take another way. `bundle` reads the bulk files of all feeds at once and writes the rows of every supported release, titles and the KEV data, without a model and without a file per CVE. It compares the result with the release in use and writes a change report. A person approves the batch on that report, `release` checks that the files are the ones of the report, and the index names the person and the digest. Until the product owner has decided whether this review is enough, only development keys sign such an index.
 
+Links from CVEs to published threat reports are a third kind of content. `intel` reads the heads of the reports of TRUV.IS, and a rule in code decides whether a report proves the exploitation of a CVE or a person has to look (`docs/INTEL.md`). The small file it writes is reviewed in a pull request and signed with the rest.
+
 Model calls go through one interface with three backends: `anthropic` (the official SDK), `replay` (recorded responses, used by the tests) and `record`. The test suite needs no API key and no network.
 
 ### 2.2 From repository to scanner (content)
@@ -77,6 +79,7 @@ index.json.sig        detached Ed25519 signature over the exact bytes of index.j
 detections/<id>.json  one detection per file
 rows/<distro>-<release>.jsonl.gz, meta/<year>.jsonl.gz, signals.json.gz
                       bundles of feed data, listed in the index like the detections
+intel/tti.json        links to threat reports, listed in the index as well
 keys/                 public keys (for the repository's own checks, not for trust)
 ```
 

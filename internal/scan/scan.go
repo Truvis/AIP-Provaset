@@ -149,6 +149,9 @@ type Options struct {
 	// OnStep, when set, is called when a target gets to a step, from its
 	// goroutine. It is for somebody who watches, and nothing depends on it.
 	OnStep func(target string, s Step)
+	// NoThreatReports leaves links to threat reports out of every finding,
+	// and what they say out of the order of the findings.
+	NoThreatReports bool
 	// Warn receives warnings, one line each. Nil drops them.
 	Warn io.Writer
 	// Started is called when the work on a target begins, from several
@@ -298,6 +301,9 @@ func Run(ctx context.Context, set *content.Set, targets []string, opts Options) 
 		if !takenBack(set.Index, x.ID) {
 			s.skipped[x.ID] = x.Reason
 		}
+	}
+	if opts.NoThreatReports {
+		s.data = s.data.WithoutThreatReports()
 	}
 	stale := set.Stale || set.Index != nil && started.After(set.Index.ExpiresAt)
 	strict := opts.Strict || stale

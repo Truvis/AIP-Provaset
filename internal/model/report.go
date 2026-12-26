@@ -1,6 +1,7 @@
 package model
 
 import (
+	"strings"
 	"time"
 )
 
@@ -41,6 +42,10 @@ type Finding struct {
 	// vulnerabilities. Nil when the content has none, also when KEV is true
 	// because the detection says so.
 	Exploited *Exploited `json:"exploited,omitempty"`
+	// ThreatReports are published reports that prove the exploitation of the
+	// CVE. They say nothing about the CISA catalogue, and KEV stays false when
+	// only they speak of it.
+	ThreatReports []ThreatReport `json:"threat_reports,omitempty"`
 	// MatchedRow is the applicability row that decided. Nil when no row
 	// matched (version_unknown, not_applicable) and for probe findings.
 	MatchedRow *Row `json:"matched_row,omitempty"`
@@ -141,6 +146,74 @@ type Exploited struct {
 	Due        string `json:"due,omitempty"` // for United States federal agencies
 	Ransomware bool   `json:"ransomware"`
 }
+
+// ThreatReport is a link to a published report that proves the exploitation of a
+// CVE (docs/INTEL.md). Provaset stores where the proof is and not what it says.
+type ThreatReport struct {
+	// Publisher is named wherever the link is shown.
+	Publisher string `json:"publisher"`
+	Report    string `json:"report"` // id of the publisher, for example "TT-20261021-129"
+	Title     string `json:"title"`
+	URL       string `json:"url"` // https, on the site of the publisher
+	// Activity is ActivityExploited or, for a link that a person confirmed,
+	// ActivityObserved.
+	Activity string `json:"activity"`
+	// LastReported is the latest activity that the report knows, for all CVEs
+	// it names together: YYYY-MM-DD, or YYYY-MM when the report names no day.
+	// Empty when the report calls the latest activity undated.
+	LastReported string `json:"last_reported,omitempty"`
+	AsOf         string `json:"as_of"` // YYYY-MM-DD, the day the report speaks of
+	// Proofs are the addresses that the report gives. They can be on any site.
+	Proofs []string `json:"proofs"`
+	// LinkedBy is LinkedByRule or LinkedByPerson. ConfirmedBy and ConfirmedOn
+	// are set for a person.
+	LinkedBy    string    `json:"linked_by"`
+	ConfirmedBy string    `json:"confirmed_by,omitempty"`
+	ConfirmedOn string    `json:"confirmed_on,omitempty"`
+	ReadAt      time.Time `json:"read_at"` // when this state of the report was read
+}
+
+// The words of a report about activity, and who made a link.
+const (
+	ActivityExploited = "exploited in the wild"
+	ActivityObserved  = "observed in the wild"
+	LinkedByRule      = "rule"
+	LinkedByPerson    = "person"
+)
+
+// Statement says in one sentence what the report says, when, and who says so:
+// "Exploited in the wild, latest activity in the report 2 November 2026, as of
+// 24 December 2026. TRUV.IS TT-20261021-129". The date belongs to the report. A
+// report that names several CVEs has one date for all of them, so it must not
+// read as if this CVE was used on that day.
+func (t ThreatReport) Statement() string {
+	activity := t.Activity
+	if activity != "" {
+		activity = strings.ToUpper(activity[:1]) + activity[1:]
+	}
+	last := "date of the last activity not given"
+	if t.LastReported != "" {
+		last = "latest activity in the report " + longDate(t.LastReported)
+	}
+	return activity + ", " + last + ", as of " + longDate(t.AsOf) + ". " + t.Publisher + " " + t.Report
+}
+
+// longDate writes 2026-11-02 as "2 November 2026" and 2026-11 as "November
+// 2026". Anything else stays as it is.
+func longDate(s string) string {
+	if d, err := time.Parse(time.DateOnly, s); err == nil {
+		return d.Format("2 January 2006")
+	}
+	if d, err := time.Parse("2006-01", s); err == nil {
+		return d.Format("January 2006")
+	}
+	return s
+}
+
+// KnownExploited reports whether anybody says that the CVE is exploited: the
+// CISA catalogue, the detection or a threat report. It decides the order of
+// work. Who says so stands in KEV and ThreatReports, and a page names it.
+func (f *Finding) KnownExploited() bool { return f.KEV || len(f.ThreatReports) > 0 }
 
 // FactValue is one observed fact in a finding's evidence.
 type FactValue struct {
@@ -409,11 +482,12 @@ type Summary struct {
 
 // ReportSchemaVersion is the schema_version of the reports this engine
 // writes. Version 1.1 added kind, review, exploited and affected to findings,
-// bundles to the content block, and row_data and incomplete to targets. A
-// report of version 1.0 has none of them and is still valid.
-const ReportSchemaVersion = "1.1"
+// bundles to the content block, and row_data and incomplete to targets. Version
+// 1.2 added threat_reports to findings. A report of a lower version has none of
+// what a higher one added and is still valid.
+const ReportSchemaVersion = "1.2"
 
-// reportSchema10 is the version before that.
+// reportSchema10 is the first version, without kinds.
 const reportSchema10 = "1.0"
 
 // Report is the output of a scan (SPEC section 8), validated by

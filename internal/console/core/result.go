@@ -31,6 +31,9 @@ type ResultText struct {
 	Severity   model.Severity    `json:"severity"`
 	References []model.Reference `json:"references"`
 	Exploited  *model.Exploited  `json:"exploited,omitempty"`
+	// ThreatReports are the links of docs/INTEL.md. A database of version 1 has
+	// none.
+	ThreatReports []model.ThreatReport `json:"threat_reports,omitempty"`
 }
 
 // flawID stands for the id of the flaw in a shape.
@@ -44,14 +47,14 @@ func Splits(f *model.Finding) bool {
 
 // TextOf is what a result says about its flaw. The title goes with it.
 func TextOf(f *model.Finding) ResultText {
-	return ResultText{Severity: f.Severity, References: append([]model.Reference{}, f.References[1:]...), Exploited: f.Exploited}
+	return ResultText{Severity: f.Severity, References: append([]model.Reference{}, f.References[1:]...), Exploited: f.Exploited, ThreatReports: f.ThreatReports}
 }
 
 // ShapeOf is what a result says about the package and the machine.
 func ShapeOf(f *model.Finding) model.Finding {
 	s := *f
 	s.Normalize()
-	s.ID, s.Title, s.Severity, s.Priority, s.KEV, s.Exploited = "", "", model.Severity{}, "", false, nil
+	s.ID, s.Title, s.Severity, s.Priority, s.KEV, s.Exploited, s.ThreatReports = "", "", model.Severity{}, "", false, nil, nil
 	first := f.References[0]
 	first.URL = strings.ReplaceAll(first.URL, f.ID, flawID)
 	s.References = []model.Reference{first}
@@ -66,7 +69,7 @@ func ShapeOf(f *model.Finding) model.Finding {
 // JoinResult puts the parts together again.
 func JoinResult(id, title string, kev bool, shape model.Finding, text ResultText) *model.Finding {
 	f := shape
-	f.ID, f.Title, f.Severity, f.Priority, f.Exploited, f.KEV = id, title, text.Severity, text.Severity.Label, text.Exploited, kev
+	f.ID, f.Title, f.Severity, f.Priority, f.Exploited, f.ThreatReports, f.KEV = id, title, text.Severity, text.Severity.Label, text.Exploited, text.ThreatReports, kev
 	f.References = nil
 	for _, r := range shape.References {
 		r.URL = strings.ReplaceAll(r.URL, flawID, id)
@@ -221,7 +224,10 @@ func (p *ReportPacker) Add(position int, tr model.TargetReport) error {
 
 func sameText(t ResultText, f *model.Finding) bool {
 	a, b := t.Severity, f.Severity
-	return a.Label == b.Label && a.Vector == b.Vector && (a.CVSSv3 == nil) == (b.CVSSv3 == nil) && (a.CVSSv3 == nil || *a.CVSSv3 == *b.CVSSv3) && slices.Equal(t.References, f.References[1:])
+	return a.Label == b.Label && a.Vector == b.Vector && (a.CVSSv3 == nil) == (b.CVSSv3 == nil) && (a.CVSSv3 == nil || *a.CVSSv3 == *b.CVSSv3) && slices.Equal(t.References, f.References[1:]) &&
+		slices.EqualFunc(t.ThreatReports, f.ThreatReports, func(a, b model.ThreatReport) bool {
+			return a.Publisher == b.Publisher && a.Report == b.Report && a.ReadAt.Equal(b.ReadAt)
+		})
 }
 
 // Remove takes a machine out again.

@@ -141,7 +141,21 @@ else
 	$(BIN) lint $(EXAMPLES)
 endif
 
-.PHONY: lint-taxonomy catalogue
+.PHONY: lint-taxonomy catalogue content-intel lint-intel
+
+## content-intel: read the threat reports of tti.truv.is, write content/intel/tti.json and work/intel/report.md (needs the network)
+# The first run asks for every report, about 6 minutes with one request a second.
+# Later ones ask for what changed. INTEL_ARGS passes options through, for example
+# INTEL_ARGS=--offline. Exit status 1 of provaforge means: the links are written, and
+# the report has something to look at first.
+INTEL_ARGS ?=
+INTEL_WORK ?= work/intel
+content-intel:
+	$(PROVAFORGE) intel --content content --work "$(INTEL_WORK)" $(INTEL_ARGS)
+
+## lint-intel: check the links to threat reports and the decisions about them (no network)
+lint-intel:
+	$(PROVAFORGE) intel --check --content content
 
 ## lint-taxonomy: check ids, places and words of the detections against content/taxonomy.yaml
 lint-taxonomy:
@@ -208,6 +222,10 @@ content-release-dev: build dev-keys
 	done; \
 	cp content/detections/*.json $(DEV_CONTENT)/detections/; \
 	cp content/platforms.json $(DEV_CONTENT)/platforms.json; \
+	if [ -f $(DEV_CONTENT)/intel/tti.json ] && [ ! -f content/intel/tti.json ]; then \
+		echo "content-release-dev: $(DEV_CONTENT)/intel/tti.json is no longer in content/intel. Run 'make clean' first."; exit 2; \
+	fi; \
+	mkdir -p $(DEV_CONTENT)/intel; cp content/intel/* $(DEV_CONTENT)/intel/; \
 	$(PROVAFORGE) release --content $(DEV_CONTENT) --key-file .dev-keys/$(KEY_ID).private.json --require-provaset \
 		$(if $(BATCH_REPORT),--bundles "$(BUNDLES)" --batch-approved-by "$(APPROVED_BY)" --batch-report "$(BATCH_REPORT)",) \
 		--allow-unreviewed $(foreach id,$(REVOKE),--revoke $(id)) $(foreach id,$(UNREVOKE),--unrevoke $(id)) $(RELEASE_ARGS); \
