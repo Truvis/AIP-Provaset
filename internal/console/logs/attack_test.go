@@ -207,3 +207,36 @@ func TestBundleHidesWhatNamesAMachine(t *testing.T) {
 		t.Errorf("an admin gets the real names: %v", err)
 	}
 }
+
+// TestExplainedForThePageOfACVE: what the page of a CVE asks for machines whose last scan
+// had older data. The answers are those of the content of today, a machine without facts
+// has none, and what was computed once is kept.
+func TestExplainedForThePageOfACVE(t *testing.T) {
+	b := newBench(t)
+	b.set(41, map[string][]string{"debian 12": {`{"package":"zlib","unfixed":["2098-0009"]}`}})
+	m, fresh := b.machine("web-01", core.AccessSSH, "ssh://provaset@web-01:22"), b.machine("new-01", core.AccessSSH, "ssh://provaset@new-01:22")
+	b.scan(m, debian(t, nil), 41)
+	b.set(42, sample)
+	ask := func(id string) (out map[string]model.Explanation) {
+		t.Helper()
+		no(t, b.store.View(bg, func(r core.Reader) (err error) {
+			out, err = b.Explained(bg, r, id, []string{m.ID, fresh.ID})
+			return err
+		}))
+		return out
+	}
+	for id, want := range map[string]model.WhyAnswer{"CVE-2098-0001": model.AnswerHasIt, "CVE-2098-0002": model.AnswerRepaired, "CVE-2098-0003": model.AnswerNotInstalled, "CVE-2098-0004": model.AnswerNoStatement} {
+		for range 2 {
+			if got := ask(id); len(got) != 1 || got[m.ID].Answer != want || got[m.ID].Steps != nil {
+				t.Errorf("%s: %+v", id, got)
+			}
+		}
+	}
+	if n := len(b.kept("CVE-2098-0001", 42)); n != 1 {
+		t.Errorf("%d answers are kept", n)
+	}
+	all, err := b.WhyAll(bg, viewer, "CVE-2098-0001", core.WhyFilter{}, core.Page{})
+	if err != nil || all.Machines != 2 || all.Marks[model.MarkHas] != 1 {
+		t.Errorf("the page for all machines after it: %+v, %v", all, err)
+	}
+}

@@ -1,6 +1,8 @@
 package core
 
 import (
+	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -162,6 +164,64 @@ func TestGroupsOfOneFlaw(t *testing.T) {
 	}
 	if groups[0].Late != 1 || groups[4].Parts[0] != (CVEPart{"debian 12", 1}) {
 		t.Errorf("%+v", groups)
+	}
+}
+
+// sureContent knows the answers of the facts by CVE and machine.
+type sureContent struct {
+	AttackContent
+	answers map[string]map[string]model.Explanation
+	asked   []string
+}
+
+func (c *sureContent) Explained(_ context.Context, _ Reader, cve string, ids []string) (map[string]model.Explanation, error) {
+	c.asked = append(c.asked, cve+" "+strings.Join(ids, " "))
+	out := map[string]model.Explanation{}
+	for _, id := range ids {
+		if x, ok := c.answers[cve][id]; ok {
+			out[id] = x
+		}
+	}
+	return out, nil
+}
+
+// TestFactsSettleWhatIsUnsure: only the machines that nobody is sure about are asked, and
+// where another entry stands for the flaw, the answer is that of the entry.
+func TestFactsSettleWhatIsUnsure(t *testing.T) {
+	list := func() []CVEMachine {
+		clear := func(id, unsure string) CVEMachine {
+			return CVEMachine{Machine: MachineRef{ID: id}, Mark: model.MarkHasNot, Answer: model.AnswerRepaired, Reason: "The installed version has the fix", unsure: unsure}
+		}
+		return []CVEMachine{clear("a", ""), clear("b", newerData), clear("c", newerData), clear("d", newerData), {Machine: MachineRef{ID: "e"}, Mark: model.MarkHas, Answer: model.AnswerHasIt}}
+	}
+	got := func(content AttackContent) string {
+		t.Helper()
+		l := list()
+		if err := settle(t.Context(), nil, content, "CVE-2022-41742", l); err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, m := range l {
+			out = append(out, string(m.Answer))
+			if m.Mark != m.Answer.Mark() || m.unsure != "" {
+				t.Errorf("%+v", m)
+			}
+		}
+		return strings.Join(out, " ")
+	}
+	other := model.Explanation{Answer: model.AnswerOtherEntry, Through: "CVE-2022-41741"}
+	c := &sureContent{answers: map[string]map[string]model.Explanation{
+		"CVE-2022-41742": {"b": other, "c": {Answer: model.AnswerNotCompared, Reason: "built by somebody else"}},
+		"CVE-2022-41741": {"b": {Answer: model.AnswerRepaired}},
+	}}
+	if s := got(c); s != "repaired repaired not_compared not_run has_it" {
+		t.Errorf("with facts: %s", s)
+	}
+	if want := []string{"CVE-2022-41742 b c d", "CVE-2022-41741 b"}; !slices.Equal(c.asked, want) {
+		t.Errorf("asked %q", c.asked)
+	}
+	if s := got(nil); s != "repaired not_run not_run not_run has_it" {
+		t.Errorf("without anybody who reads facts: %s", s)
 	}
 }
 

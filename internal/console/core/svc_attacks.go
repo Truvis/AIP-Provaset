@@ -97,11 +97,29 @@ func settle(ctx context.Context, r Reader, content AttackContent, cve string, li
 	if len(ids) == 0 {
 		return nil
 	}
-	var sure map[string]model.Explanation
+	sure := map[string]model.Explanation{}
 	if e, ok := content.(AttackExplainer); ok {
-		var err error
-		if sure, err = e.Explained(ctx, r, cve, ids); err != nil {
+		some, err := e.Explained(ctx, r, cve, ids)
+		if err != nil {
 			return err
+		}
+		// Where another entry stands for the flaw, its answer is the one.
+		through := map[string][]string{}
+		for id, x := range some {
+			if x.Answer == model.AnswerOtherEntry && x.Through != "" && x.Through != cve {
+				through[x.Through] = append(through[x.Through], id)
+			}
+			sure[id] = x
+		}
+		for entry, ids := range through {
+			if some, err = e.Explained(ctx, r, entry, ids); err != nil {
+				return err
+			}
+			for id, x := range some {
+				if x.Answer != model.AnswerOtherEntry {
+					sure[id] = x
+				}
+			}
 		}
 	}
 	for i := range list {
