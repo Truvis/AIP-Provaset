@@ -519,6 +519,7 @@ Two model agents attacked the repaired version (`e80faab7`) on 26 December 2026.
 - **A clock that moves:** 25 and 500 days ahead and back again, in a console that runs. No scan report and no line of the audit log went. The schedule ran again on the next day.
 - **A file that fails once:** version 3 of a content without its file for Debian 12, and then with it. The next pull took it, and the scan after it found the 252 findings.
 - **The pages:** 690 views in a real browser at two widths, no problem, and 269 checks of what they do.
+- **The lab:** all 21 fixtures of the first part and all 11 of the second, 1,402 checks, all passed. The run in a real browser with real machines, 302 checks on 120 pages without a problem, and the run from the outside, 25 steps.
 
 ## Second attack: what is left
 
