@@ -490,7 +490,14 @@ func scanEntry(r ActivityScanRow) ActivityEntry {
 			parts = append(parts, Plural(int(d.Round(time.Minute)/time.Minute), "minute", "minutes"))
 		}
 		if s.Kind == KindScan {
-			parts = append(parts, fmt.Sprintf("%s opened, %d closed", Plural(s.Opened, "finding", "findings"), s.Closed))
+			switch {
+			case s.Opened > 0 && s.Closed > 0:
+				parts = append(parts, fmt.Sprintf("%s opened, %d closed", Plural(s.Opened, "finding", "findings"), s.Closed))
+			case s.Opened > 0:
+				parts = append(parts, Plural(s.Opened, "finding", "findings")+" opened")
+			case s.Closed > 0:
+				parts = append(parts, Plural(s.Closed, "finding", "findings")+" closed")
+			}
 		}
 		if s.ContentVersion > 0 {
 			parts = append(parts, fmt.Sprintf("content %d", s.ContentVersion))

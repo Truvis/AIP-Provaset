@@ -265,6 +265,21 @@ func calledIn(name string) string {
 	return shortName(name)
 }
 
+// withoutDomain shortens the name of a machine at the end of a sentence, "Install
+// glibc on web-01.prod.example.com", as every list does it. The page behind the
+// sentence has the whole name.
+func withoutDomain(s string) string {
+	at := strings.LastIndex(s, " on ")
+	if at < 0 {
+		return s
+	}
+	head, name := s[:at+len(" on ")], s[at+len(" on "):]
+	if strings.ContainsAny(name, " /:,") || strings.Count(name, ".") < 2 || strings.HasSuffix(name, ".") || len(name) > core.MaxMachineName {
+		return s
+	}
+	return head + calledIn(name)
+}
+
 func ownersOf(list []core.OwnerCount) []string {
 	var out []string
 	for _, o := range list {

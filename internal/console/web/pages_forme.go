@@ -293,7 +293,7 @@ func (s *Server) pathOf(p core.Principal, on core.On) string {
 // newsOf writes one thing that is new. mine says whose a task is by now.
 func (s *Server) newsOf(r *Request, x core.InboxItem, mine map[string]string) newsRow {
 	by := core.Visible(cmp.Or(x.By.Public(), "The console"), 100)
-	name := core.Visible(cmp.Or(x.Name, "something that is gone"), 200)
+	name := withoutDomain(core.Visible(cmp.Or(x.Name, "something that is gone"), 200))
 	row := newsRow{Link: name, Href: s.pathOf(r.Principal, x.On), Text: core.Visible(x.Text, 300), At: sentence(moment(r.Now, x.At)), New: !x.Read}
 	if x.Name == "" {
 		row.Href = ""
@@ -349,11 +349,11 @@ func (s *Server) watchRows(r *Request, page *forMePage) error {
 		row.Name = core.Visible(cmp.Or(x.Name, x.On.ID), 200)
 		switch x.On.Kind {
 		case core.OnFinding:
-			row.Icon, row.Kind = "findings", "Finding"
+			row.Icon, row.Kind, row.Name = "findings", "Finding", withoutDomain(row.Name)
 		case core.OnTask:
-			row.Icon, row.Kind = "work", "Task"
+			row.Icon, row.Kind, row.Name = "work", "Task", withoutDomain(row.Name)
 		case core.OnMachine:
-			row.Icon, row.Kind = "machines", "Machine"
+			row.Icon, row.Kind, row.Name = "machines", "Machine", calledIn(row.Name)
 		case core.OnCVE:
 			row.Icon, row.Kind = "findings", "Flaw"
 		case core.OnView:

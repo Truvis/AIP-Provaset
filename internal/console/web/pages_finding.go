@@ -563,7 +563,7 @@ func (s *Server) openWork(ctx context.Context, r *Request, page *findingPage) er
 		}
 		if err == nil {
 			page.Task = &t.Task
-			page.TaskTitle = title(t.Task.Title, 200)
+			page.TaskTitle = taskTitle(t.Task)
 			if t.Task.Kind == core.TaskUpdate && t.Task.Package != "" { // without the long names of machines
 				page.TaskTitle = "Install " + core.Visible(t.Task.Package, 80) + " on " + count(t.Task.Machines, "machine", "machines")
 			}

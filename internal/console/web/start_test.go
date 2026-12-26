@@ -50,7 +50,7 @@ func TestStartProgramme(t *testing.T) {
 
 func TestStartSecurity(t *testing.T) {
 	v := visit(t, demo.Options{Size: demo.Large}, "j.hale")
-	a := v.get("/?view=security").has(t, 200, "Exposed now, proven", "findings on 50 of 500 machines, 9 more than on 26 November", "One mark is one machine", "Not checked, 3 exposed before 38", "Three flaws that attackers use are open here", "14 by version",
+	a := v.get("/?view=security").has(t, 200, "Exposed now, proven", "findings on 50 of 500 machines, 9 more than on 26 November", "One mark is one machine", "Not checked, 3 exposed before 38", "Three flaws that attackers use are open here", "14by version",
 		"Four updates close what attackers use", "All 51 updates", "The last 24 hours", "Detection content 42", "Scan all machines")
 	if n := strings.Count(a.Body, `data-tip="`); n < 500 {
 		t.Errorf("the board has %d marks for 500 machines", n)
@@ -69,7 +69,7 @@ func TestStartWork(t *testing.T) {
 	v.get("/?view=work").has(t, 200, "Payments: two updates until 2 January, none is late", "First, attackers use these", "glibc", "to 2.36-9+deb12u3", "sudo apt-get update && sudo apt-get install --only-upgrade libc6", "payments-ledger-reconciliation-worker-03",
 		"This week", "One window for all of it", "None of them is the kernel.", "Nothing. What you report as installed waits here until a scan has proven it.", "All your machines were checked in the last scan.")
 	v.as("j.hale")
-	v.get("/?view=work").has(t, 200, "Platform: one update, one is late", "0 of 3 proven", "S. Iyer reported it today, 06:05 UTC.", "After that: openssh for Debian 12", "edge-lb-03 and build-runner-07: no answer.", "4 findings, each proven by a scan")
+	v.get("/?view=work").has(t, 200, "Platform: one update, and it is late", "0 of 3 proven", "S. Iyer reported it today, 06:05 UTC.", "After that: openssh for Debian 12", "edge-lb-03 and build-runner-07: no answer.", "4 findings, each proven by a scan")
 	v.as("m.okafor") // in no team: no command is made for machines that nobody chose
 	v.get("/?view=work").has(t, 200, "You are in no team yet.", "Choose one").hasNot(t, "--only-upgrade")
 }
@@ -166,4 +166,20 @@ func TestAnUpdateThatWaitsForARestart(t *testing.T) {
 	v.checkPage(v.get(host[1]).has(t, 200, "An update waits for a restart: sshd (ssh.service"))
 	v.checkPage(v.get("/?view=security").has(t, 200, "On 2 machines a program runs since before its update or removal. See what waits for a restart"))
 	v.get("/machines?restart=true").has(t, 200, "Update: Waits for a restart")
+}
+
+// The domain of a machine is left out of a sentence in a list, and nothing else is.
+func TestWithoutDomain(t *testing.T) {
+	for in, want := range map[string]string{
+		"Install glibc on web-01.prod.example.com": "Install glibc on web-01",
+		"Install glibc on web-01":                  "Install glibc on web-01",
+		"Install glibc on 2 machines":              "Install glibc on 2 machines",
+		"The scan ended on 10.40.12.183":           "The scan ended on 10.40.12.183",
+		"S. Iyer works on: a.b.c, d.e.f":           "S. Iyer works on: a.b.c, d.e.f",
+		"Nothing here":                             "Nothing here",
+	} {
+		if got := withoutDomain(in); got != want {
+			t.Errorf("withoutDomain(%q) = %q, want %q", in, got, want)
+		}
+	}
 }

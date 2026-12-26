@@ -88,7 +88,7 @@ func TestClosedFindings(t *testing.T) {
 
 func TestExceptionList(t *testing.T) {
 	v := visit(t, demo.Options{}, "j.hale")
-	v.get("/exceptions").has(t, 200, "4 are in force. They take 4 findings off the open list: 1 accepted risk and 3 false alarms.", "4 in force the next to end comes first", "Ended", "The date was reached", "20 findings came back to the open list")
+	v.get("/exceptions").has(t, 200, "Four are in force. They take 4 findings off the open list: 1 accepted risk and 3 false alarms.", "4 in force the next to end comes first", "Ended", "The date was reached", "20 findings came back to the open list")
 	v.get("/exceptions?kind=false_alarm").has(t, 200, "Kind: False alarm", "mail-relay-01").hasNot(t, "legacy-erp-01")
 	v.get("/exceptions?state=ended").has(t, 200, "5 ended the last one first")
 	v.get("/exceptions?covers=nothing").has(t, 400)

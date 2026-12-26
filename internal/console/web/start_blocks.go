@@ -289,6 +289,8 @@ func (b *startBuilder) attacks() *startAttacks {
 			proof = []string{"nobody can tell yet"}
 		case f.ByVersion == 0 && f.Undecided == 0:
 			proof = []string{"all proven"}
+		case f.Exposed == 0 && f.Undecided == 0:
+			proof = []string{"by version"}
 		default:
 			for _, p := range []struct {
 				n    int
@@ -782,11 +784,11 @@ func (b *startBuilder) moves() *startMoves {
 	x.Rows = append(x.Rows, moveRow{Text: from, N: num(m.Start)})
 	high, now := max(m.Start, m.End), m.Start
 	for _, l := range m.Lines {
-		about := moveAbout(l)
-		x.Rows = append(x.Rows, moveRow{Text: core.MovementLabel(l.Kind), Sub: about, N: signed(l.N)})
 		if l.N == 0 {
 			continue
 		}
+		about := moveAbout(l)
+		x.Rows = append(x.Rows, moveRow{Text: core.MovementLabel(l.Kind), Sub: about, N: signed(l.N)})
 		now += l.N
 		high = max(high, now)
 		steps = append(steps, BridgeStep{Text: moveNames[l.Kind], N: l.N})
@@ -1088,7 +1090,7 @@ func inboxText(i core.InboxItem) string {
 // event is an entry of the time line in a list.
 func (b *startBuilder) event(e core.ActivityEntry) Line {
 	icons := map[core.ActivityKind]string{core.ActivityScan: "scans", core.ActivityFinding: "findings", core.ActivityAccess: "key", core.ActivityPerson: "user", core.ActivityAttackers: "flag", core.ActivityContent: "detections", core.ActivityReport: "reports", core.ActivityDiscovery: "search", core.ActivitySignIn: "lock"}
-	x := Line{Icon: icons[e.Kind], Text: core.Visible(e.Title, 240), Sub: core.Visible(e.Detail, 240), End: strings.TrimPrefix(moment(b.now, e.At), "today, ")}
+	x := Line{Icon: icons[e.Kind], Text: withoutDomain(core.Visible(e.Title, 240)), Sub: core.Visible(e.Detail, 240), End: strings.TrimPrefix(moment(b.now, e.At), "today, ")}
 	if e.Problem {
 		x.Tone = "u"
 	}
@@ -1303,7 +1305,7 @@ func (b *startBuilder) work() error {
 	waits := map[string]bool{}
 	for _, t := range tasks.Waiting {
 		waits[t.ID] = true
-		w := waitingTask{Task: t, Bar: newStack("", "Machines", 0, Slice{"d", t.Proven, "Proven by a scan"}, Slice{"t", t.Machines - t.Proven, "Not proven yet"}), Text: title(t.Title, 200) + "."}
+		w := waitingTask{Task: t, Bar: newStack("", "Machines", 0, Slice{"d", t.Proven, "Proven by a scan"}, Slice{"t", t.Machines - t.Proven, "Not proven yet"}), Text: taskTitle(t) + "."}
 		if !t.ReportedAt.IsZero() {
 			w.Text += " " + cmp.Or(core.Visible(t.ReportedBy.Public(), 80), "Somebody") + " reported it " + moment(b.now, t.ReportedAt) + " UTC."
 		}
@@ -1377,9 +1379,14 @@ func (b *startBuilder) work() error {
 		if !until.IsZero() && until.After(b.now) {
 			page.Head += " until " + until.UTC().Format("2 January")
 		}
-		if overdue > 0 {
+		switch {
+		case overdue > 0 && now == 1:
+			page.Head += ", and it is late"
+		case overdue > 0:
 			page.Head += ", " + word(overdue) + " " + isAre(overdue) + " late"
-		} else {
+		case now == 1:
+			page.Head += ", not late"
+		default:
 			page.Head += ", none is late"
 		}
 	}
@@ -1494,7 +1501,9 @@ type auditRule struct {
 func (b *startBuilder) audit() error {
 	page, services, p := b.page, b.s.opts.Services, b.r.Principal
 	cover, o := b.blocks[core.BlockCoverage].Coverage, b.blocks[core.BlockOnTime].OnTime
-	x := &startAudit{Population: cover.Population, Off: o.Off, Closed: b.blocks[core.BlockClosed].Closed, Blind: b.data.State.NotChecked, Changes: b.blocks[core.BlockActivity].Activity.Entries, ChangesN: b.blocks[core.BlockActivity].Activity.Total}
+	x := &startAudit{Population: cover.Population, Off: o.Off, Closed: b.blocks[core.BlockClosed].Closed, Blind: b.data.State.NotChecked, ChangesN: b.blocks[core.BlockActivity].Activity.Total}
+	changes := b.blocks[core.BlockActivity].Activity.Entries
+	x.Changes = changes[:min(len(changes), 6)] // the panel beside it has the last closed findings
 	for _, m := range cover.Months {
 		if m.Scans == 0 && m.Gaps == 0 && m.Checked == 0 {
 			continue // before the first scan

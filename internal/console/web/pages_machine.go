@@ -338,7 +338,7 @@ func (p *machinePage) notes(waiting bool) {
 	case trouble && issue.Trouble == core.TroubleOutdated:
 		add("no-read", "Not checked since "+longDay(m.LastGoodScanAt)+".", say+" "+kept, p.Next)
 	case trouble:
-		add("no-read", "Not checked since "+longDay(m.LastGoodScanAt)+".", say+" "+kept+" A failed scan closes nothing.", p.Next)
+		add("no-read", say, "What stands here is from "+longDay(m.LastGoodScanAt)+". "+kept+" A failed scan closes nothing.", p.Next)
 	}
 	gap := m.VersionText()
 	if m.Versions != nil {

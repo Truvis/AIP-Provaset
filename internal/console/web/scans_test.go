@@ -76,7 +76,7 @@ func TestScanResult(t *testing.T) {
 
 func TestSchedules(t *testing.T) {
 	v := visit(t, demo.Options{Size: demo.Usual}, "j.hale")
-	v.get("/schedules").has(t, 200, "4 of 5 are on.", "Every day at 06:00", "Monday to Friday at 12:00", "On day 1 at 23:00", "Every 8 hours from 00:00", "Switched off", "not started in time", "Give the schedule more time", "A run that was missed", "Two at the same time")
+	v.get("/schedules").has(t, 200, "Four of 5 are on.", "Every day at 06:00", "Monday to Friday at 12:00", "On day 1 at 23:00", "Every 8 hours from 00:00", "Switched off", "not started in time", "Give the schedule more time", "A run that was missed", "Two at the same time")
 	bad := url.Values{"name": {"Web"}, "what": {"tag"}, "tag": {"web"}, "cadence": {"weekly"}, "time": {"12:00"}, "until": {"11:30"}, "zone": {"Europe/Berln"}, "on": {"1"}}
 	a := v.post("/schedules", bad).has(t, 400, "The schedule was not created.", "3 fields need a look", "Choose at least one day.", "This is 30 minutes before the start.", "Did you mean Europe/Berlin?", "They cannot be worked out until the 3 marked fields are right.")
 	v.checkPage(a)
@@ -103,7 +103,7 @@ func TestSchedules(t *testing.T) {
 	}
 	v.post("/schedules", good("name", "", "time", "25:00", "cadence", "hours", "hours", "99")).has(t, 400, "Give the schedule a name.", "for example 06:30", "Write a number from 1 to 23.")
 	v.post("/schedules", good("name", "Nightly scan")).has(t, 400, "The schedule was not created.")
-	v.get("/schedules").has(t, 200, "4 of 5 are on.")
+	v.get("/schedules").has(t, 200, "Four of 5 are on.")
 	v.post("/schedules", good("name", `<i>Test</i>`)).has(t, 200, "The schedule <i>Test</i> is saved.", "Its first run is tomorrow at 05:00 UTC.")
 	id := demo.ID("schedule", "Nightly scan")
 	v.get("/schedules/"+id).has(t, 200, "The next run is tomorrow at 06:00 in Berlin, which is 05:00 UTC. It scans all 41 machines.", "Its last runs", "Delete it")

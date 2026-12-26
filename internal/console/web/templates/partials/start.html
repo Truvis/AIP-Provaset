@@ -16,7 +16,7 @@
 {{end}}</tbody></table>{{end}}
 
 {{/* The same for the people who look after it. */}}
-{{define "start-used"}}<table class="stack"><thead><tr><th scope="col">Flaw</th><th scope="col" class="r">Machines</th><th scope="col">How they get in</th><th scope="col">Where to look for traces</th><th scope="col">Our report</th></tr></thead><tbody>
+{{define "start-used"}}<table class="stack"><thead><tr><th scope="col">Flaw</th><th scope="col" class="r">Machines</th><th scope="col" class="nw">How they get in</th><th scope="col">Where to look for traces</th><th scope="col">Our report</th></tr></thead><tbody>
 {{range .Rows}}<tr><th scope="row" class="n"><a class="cve" href="{{.Href}}">{{.ID}}</a><small>{{.Title}}{{if .Ransomware}}. Used for ransomware{{end}}</small></th><td class="r" data-l="Machines"><b>{{num .Machines}}</b><small>{{.Proof}}</small></td><td data-l="How they get in">{{range .How}}{{$id := .ID}}{{with link .Href}}<a class="chip id" href="{{.}}" rel="noreferrer">{{$id}}</a>{{else}}<span class="chip id">{{.ID}}</span>{{end}}<small>{{.Name}}</small>{{else}}<span class="q">No technique known</span>{{end}}</td><td data-l="Where to look for traces">{{if .Look}}{{.Look}}{{$by := .LookBy}}{{with link .LookHref}}<small>From <a href="{{.}}" rel="noreferrer">{{$by}}</a></small>{{end}}{{else}}<span class="q">No hint with a source yet</span>{{end}}</td><td data-l="Our report">{{if .Report}}{{template "start-report" .Report}}{{else if .Add}}<a href="{{.Add}}">Add a report</a>{{else}}{{template "none"}}{{end}}</td></tr>
 {{end}}</tbody></table>{{end}}
 

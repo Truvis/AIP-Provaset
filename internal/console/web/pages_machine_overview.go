@@ -452,7 +452,7 @@ func machineLayers(page *machinePage, updates []core.Group, access core.AccessRe
 				system.End = "Support ends in " + count(max(left, 0), "day", "days")
 			}
 		}
-		system.Sub = strings.TrimPrefix(system.Sub+", supported until "+longDay(t), ", ")
+		system.Sub = strings.TrimPrefix(system.Sub+", supported until "+t.Format("January 2006"), ", ")
 	}
 	out = append(out, system)
 
@@ -609,8 +609,8 @@ func (s *Server) eventsHere(r *Request, m core.Machine, list []core.ActivityEntr
 	}
 	same, newest := 0, time.Time{} // scans that are in the last line, and the time of the first of them
 	for _, e := range list {
+		e.Title = strings.ReplaceAll(e.Title, " on "+core.Visible(m.Name, core.MaxMachineName), "")
 		x := s.activityLineOf(r.Principal, e, sentence(moment(r.Now, e.At)))
-		x.Text = strings.ReplaceAll(x.Text, " on "+core.Visible(m.Name, core.MaxMachineName), "")
 		i := slices.IndexFunc(scans, func(y core.MachineScan) bool { return y.Scan.ID == e.ScanID })
 		if e.Kind == core.ActivityAccess && e.ScanID != "" { // what several machines have in common
 			if i >= 0 && told[e.ScanID] && (scans[i].Target.State == core.TargetFailed || len(scans[i].Target.Lost) > 0) {

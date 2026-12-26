@@ -134,7 +134,7 @@ func (s *Server) exceptionLede(ctx context.Context, r *Request) (string, error) 
 	for _, c := range counts {
 		by[c.Status] += c.N
 	}
-	text := plural(n, "1 is in force. ", "%s are in force. ")
+	text := sentence(word(n)) + plural(n, " is in force. ", " are in force. ")
 	all := by[core.FindingAccepted] + by[core.FindingFalseAlarm]
 	if all == 0 {
 		return text + plural(n, "It covers nothing now.", "They cover nothing now."), nil

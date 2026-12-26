@@ -10,3 +10,6 @@
 
 /* A name can be as long as somebody likes. It breaks before it pushes the date out of the window. */
 .stack td .who { min-width: 11ch; max-width: 28ch; white-space: normal; overflow-wrap: anywhere; }
+
+/* The line below the cards of a column begins where the cards begin. */
+.lane > .rest { padding: 8px 4px 2px; }

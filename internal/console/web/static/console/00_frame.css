@@ -3,7 +3,7 @@
    names: an area has a file of its own. No colour is written here, only the tokens of themes.css. */
 
 /* The mark of a console that shows invented data. */
-.sample { background: var(--ink); color: var(--paper); font-size: var(--t-xs); line-height: 18px; text-align: center; padding: 3px 12px; }
+.sample { background: var(--rail2); color: var(--railink); font-size: var(--t-xs); line-height: 18px; text-align: center; padding: 3px 12px; }
 
 /* The number of what waits, beside an entry of the navigation. */
 .subs .n, .seg .n { position: static; font-size: var(--t-xs); font-weight: 500; font-variant-numeric: tabular-nums; } .subs .n { min-width: 0; padding: 0; background: none; color: inherit; } .seg .n.u { color: var(--unk-t); }
@@ -33,3 +33,10 @@ mark { background: var(--unk-w); color: inherit; border-radius: 3px; padding: 0 
 :is(.sheet, .fcol) > :is(.fpage, .p, form, .fmain) + :is(.fpage, .note, .fmain), :is(.sheet, .fcol) > :is(.fpage, .note) + :is(.p, form, .fmain) { margin-top: var(--gap); } .p p + form > table, .p-h + form > table, .p > .q + :is(p:not(.q), ol, ul, dl, .cmd, .prints) { margin-top: 8px; }
 /* Two warnings in the head of a phone stand below each other: machines that were not checked, and content that is old. */
 @media (max-width: 767px) { .data:has(.warn + .warn) { flex-direction: column; align-items: flex-start; gap: 0; } .data:has(.warn + .warn) > * { padding: 0 5px; min-height: 24px; } .data:has(.warn + .warn) .nr { display: none; } }
+
+/* Buttons in the head of a page have one height, also when one of them opens a menu. */
+.ph .acts > .menu > .btn.s { min-height: 34px; padding: 5px 13px; }
+/* The column of a page makes the distance between its parts. */
+.fmain > :is(.gbar, .work-on) { margin-bottom: 0; }
+/* The foot of a panel with a sentence and one button at its end. */
+.p-f.row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }

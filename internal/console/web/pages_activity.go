@@ -359,7 +359,7 @@ func (s *Server) opens(p core.Principal, to string) bool {
 
 // activityLineOf writes an event with its icon and its numbers.
 func (s *Server) activityLineOf(p core.Principal, e core.ActivityEntry, when string) activityLine {
-	out := activityLine{At: e.At, When: when, Icon: activityKinds[e.Kind][1], Text: e.Title, Sub: e.Detail, Href: e.Path}
+	out := activityLine{At: e.At, When: when, Icon: activityKinds[e.Kind][1], Text: withoutDomain(e.Title), Sub: e.Detail, Href: e.Path}
 	if id, ok := strings.CutPrefix(e.Path, "/cve/"); ok && !s.mayOpen(p, "/cve/{id}") {
 		if name, err := url.PathUnescape(id); err == nil {
 			out.Href = "/findings?" + url.Values{"detection": {name}}.Encode()

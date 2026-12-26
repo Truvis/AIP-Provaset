@@ -260,7 +260,7 @@ func TestMachineParts(t *testing.T) {
 	if strings.Contains(waits.Body, `<span class="n">0</span>`) {
 		t.Error("a machine that was never read has a number of findings")
 	}
-	v.get(machineHref(machineOf("legacy-billing-02"))).has(t, 200, "Not checked since 16 December 2026.", "2 findings from that scan stay open. A failed scan closes nothing.", "Compare the two keys", "Not checked: the host key is not approved")
+	v.get(machineHref(machineOf("legacy-billing-02"))).has(t, 200, "Not checked since 16 December 2026", "What stands here is from 16 December 2026.", "2 findings from that scan stay open. A failed scan closes nothing.", "Compare the two keys", "Not checked: the host key is not approved")
 	v.get(machineHref(machineOf("legacy-billing-02"))+"/scans").has(t, 200, "Not checked, the host key is not approved")
 	v.get(machineHref(machineOf("print-gw-01"))+"/access").has(t, 200, "One part is no longer readable", "could be read until 23 Dec", "It is meant to be closed", "7 of 8 parts were read", "Not read, permission denied")
 	v.get(machineHref(machineOf("print-gw-02"))+"/access").has(t, 200, "The key is not accepted", "It has failed since 21 December.", "Use another key", "8 of 8 parts were read, on 20 December 2026", "From the scan of 20 December 2026.")

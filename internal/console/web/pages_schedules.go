@@ -198,7 +198,7 @@ func (s *Server) scheduleList(w http.ResponseWriter, r *Request) error {
 		page.Notes = page.Notes[:scheduleNotes]
 		page.More = plural(n, "1 more schedule", "%s more schedules") + " did not come to all of its machines. The table marks each one."
 	}
-	page.Lead = num(on) + " of " + num(len(list)) + plural(on, " is on.", " are on.")
+	page.Lead = sentence(word(on)) + " of " + num(len(list)) + plural(on, " is on.", " are on.")
 	if on == len(list) {
 		page.Lead = plural(on, "It is on.", "All "+num(on)+" are on.")
 	}
