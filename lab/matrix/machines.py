@@ -36,7 +36,7 @@ ACCOUNT = REPO / "scripts/prepare-target.sh"
 NET = "10.77.1"
 COMMON = {
     "debian": "systemd systemd-sysv dbus openssh-server iproute2 procps ca-certificates kmod",
-    "redhat": "systemd dbus-broker openssh-server openssh-clients iproute procps-ng passwd kmod tar",
+    "redhat": "systemd dbus openssh-server openssh-clients iproute procps-ng passwd kmod tar",
 }
 ADDRESS_UNIT = """[Unit]
 Description=The address of this machine in the lab

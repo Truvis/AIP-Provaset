@@ -153,7 +153,7 @@ Four machines are enough, one at a time, with 0.8 to 1.5 GB of memory: Debian 12
 
 ## What was tried and what was not
 
-**The first complete run**, on 2026-12-26, with Incus 6.0.0 from the archive of Ubuntu 24.04, the scanner 0.3.0, its 19 checks and version rows from the public lists: all 85 machines came into their state, and each was asked as the scan account and as the administrator. 49 minutes, on a machine that did much else at the same time. The systems were there already. Making all eight took one to ten minutes each.
+**The first complete run**, on 2026-12-26, with Incus 6.0.0 from the archive of Ubuntu 24.04, the scanner 0.3.0, its 19 checks and version rows from the public lists: all 85 machines came into their state, and each was asked as the scan account and as the administrator. 49 minutes, on a machine that did much else at the same time. The systems were there already. Making one took between 40 seconds and 13 minutes, depending on what else the machine did.
 
 | Answers | 316 |
 | --- | --- |
@@ -179,5 +179,5 @@ And it corrected its own table three times: Samba 4.11 does not start with an un
 - AppArmor, which Ubuntu puts around each container. It can forbid something that a service does at its start. Docker Engine inside of a container is the first candidate
 - the account in the group `incus-admin` and `sudo` for debootstrap. Here everything ran as root
 - the time of a run on four processors of its own, and the memory of the whole machine under 4 GB
-- Rocky Linux 8.8 as a system. It is in the table, and no row uses it yet
+- version 8 of the Red Hat family. A first try with Rocky Linux 8.8 did not finish its start here, so it is not in the table
 - the four machines of `machines.yaml`: nothing was built or scanned

@@ -52,11 +52,6 @@ bases:
     # The file is a plain root file system. The hash is the one in the file CHECKSUM next to it.
     make: {way: rootfs, url: "https://dl.rockylinux.org/vault/rocky/9.3/images/x86_64/Rocky-9-Container-Base-9.3-20231119.0.x86_64.tar.xz", sha256: 1fbec9bfd250752325106e1a3fefc022067731f3b19129cbeb8907ff606fe0e2, archive: "http://dl.rockylinux.org/vault/rocky/9.3", key: /etc/pki/rpm-gpg/RPM-GPG-KEY-Rocky-9}
     note: Everything in it is from November 2023 and stays so. The content has no rows for Rocky Linux yet, so "unknown" is the most that can be expected.
-  rocky-8.8:
-    title: Rocky Linux 8.8
-    family: redhat
-    make: {way: rootfs, url: "https://dl.rockylinux.org/vault/rocky/8.8/images/x86_64/Rocky-8-Container-Base-8.8-20230518.0.x86_64.tar.xz", sha256: 31780d2b6a5d92e609fbb0bc0249e47f0ecd62a6fde39bdb7f2fee9a2a353a32, archive: "http://dl.rockylinux.org/vault/rocky/8.8", key: /etc/pki/rpm-gpg/RPM-GPG-KEY-rockyofficial}
-    note: As for Rocky Linux 9.3, from May 2023.
   almalinux-9.3:
     title: AlmaLinux 9.3
     family: redhat
