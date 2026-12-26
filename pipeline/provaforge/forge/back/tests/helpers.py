@@ -1,5 +1,6 @@
 """Rows and a scanner for the tests of the back half."""
 
+import functools
 import os
 
 import pytest
@@ -34,7 +35,12 @@ def form_of(shape, *, complete=True):
     return form
 
 
+@functools.cache
 def scanner():
+    """PROVASET_BIN is a scanner of this tree. With a Go tool the evaluator is built next to it: without one each
+    question starts the scanner, and the tests that ask thousands take a quarter of an hour in place of a minute."""
     from provaforge.forge.back.scanner import Scanner
 
-    return Scanner(BINARY)
+    built = Scanner(BINARY)
+    built.build_evaluator()
+    return built
