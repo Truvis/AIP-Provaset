@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"provaset/internal/kernels"
 	"provaset/internal/model"
 )
 
@@ -220,6 +221,28 @@ func TestBuildsOfAnOlderMinorRelease(t *testing.T) {
 		c.distro, c.release = "rhel", "8.10"
 		c.check(t, d)
 	}
+}
+
+// After an update to the next minor release the old kernel runs until the restart. The
+// flaws are those of December 2026: the first has its fix in a build for 8.1 with a
+// lower number than that for 8.2, and only the data of 8.1 names the second.
+func TestKernelOfAnOlderMinorRelease(t *testing.T) {
+	d := data(nil,
+		parseRows(t, "rhel", "8", `{"package":"kernel","fixed":{"0:4.18.0-193.6.3.el8_2":["2020-12657"],"0:4.18.0-553.40.1.el8_10":["2099-0001"]}}`),
+		parseRows(t, "rhel", "8.1", `{"package":"kernel","fixed":{"0:4.18.0-147.20.1.el8_1":["2020-12657"],"0:4.18.0-147.57.1.el8_1":["2019-0136"]}}`))
+	const next = "4.18.0-553.40.1.el8_10"
+	host := func(runs string) hostCase {
+		return hostCase{distro: "rhel", release: "8.10", pkgs: map[string]model.PkgFact{"kernel-core": by(redHat, pkg(runs, "kernel", ""))},
+			kernel: &model.KernelFact{Release: runs + ".x86_64", Package: "kernel-core", PackageVersion: runs, NewerInstalled: model.Bool(true),
+				Installed: []model.KernelImage{{Package: "kernel-core", Version: runs, Vendor: redHat}, {Package: "kernel-core", Version: next, Vendor: redHat}}}}
+	}
+	waits := kernels.Waiting(next)
+	c := host("4.18.0-147.20.1.el8_1")
+	c.name, c.affected, c.clean, c.notes = "with the first fix", "2019-0136 2099-0001", "2020-12657", map[string]string{"2019-0136": "a newer kernel is installed and waits for a restart", "2099-0001": waits}
+	c.check(t, d)
+	c = host("4.18.0-147.0.2.el8_1")
+	c.name, c.affected, c.notes = "without it", "2019-0136 2020-12657 2099-0001", map[string]string{"2020-12657": waits}
+	c.check(t, d)
 }
 
 // What an older release of Alpine left on a machine.

@@ -175,9 +175,15 @@ func (h *host) home(p *installed, b binary, lines []*packageLine, files []*table
 		}
 	}
 	o := h.world(p).Origin(h.build(p, b), h.facts.OS.VersionID, here)
-	if from := o.Kept(); from != "" && o.Home == "" && h.eco == model.EcosystemAPK {
+	switch from := o.Kept(); {
+	case from == "" || o.Home != "":
+	case h.eco == model.EcosystemAPK:
 		// Alpine names a flaw in a release only when an update fixes it there, so the
 		// rows of the host can be silent about a build that was kept.
+		o.Home, o.Why = from, "was built for "+origin.Title(h.facts.OS.ID, from)+" and was kept"
+	case p.kernel && h.eco == model.EcosystemRPM:
+		// After an update to the next minor release the kernel of the last one runs
+		// until the restart. Its fixes have numbers of their own.
 		o.Home, o.Why = from, "was built for "+origin.Title(h.facts.OS.ID, from)+" and was kept"
 	}
 	return o

@@ -372,3 +372,84 @@ Three lines of work were joined on 26 December 2026: the console after its revie
 - `cves_without_row` is lower by 5 on Ubuntu, because the rows that were compared had those of Ubuntu 20.04 too, and by 1 on Debian 13, because the feed is a day younger.
 
 **What is left:** the version that is judged here ran in containers only. The number of containers was compared with containers that share the processes of another one, and not with a real host of this version.
+
+# The attack on version 1
+
+On 26 December 2026 three model agents attacked version 1 as it stood after the join (`399f4f1`), each on one part and on real systems: containers, the kernels and packages that an upgrade leaves on a machine, and the two archives of Ubuntu. They reported 39 findings. A fourth agent reproduced every one before it changed anything. All 39 were real. No person has reviewed this part.
+
+What an answer costs decided the order: "not affected" that is wrong, then "not known" on machines that are normal, then a sentence that the program cannot know.
+
+## Attack: kernels, and what an upgrade leaves behind
+
+| Finding | Now | Test |
+| --- | --- | --- |
+| **`linux-6.12` of Debian 12 looked clean.** Debian names that kernel only for the CVEs of advisories, and 777 open flaws of the newest build were counted as "without a row" and not listed | The rows of `linux` of Debian 13, of which it is a new build, answer for the rest: 777 affected, 1 undetermined, 23,714 not affected, as on Debian 13 | TestSecondKernelOfDebian |
+| **Kernels of Alpine were silently clean.** Alpine names nine flaws, the newest from 2023 | Always in `not_checked`, and no row says "not affected" about them | TestKernelOfAlpine |
+| **RHEL: a package kept from an older minor release was not affected,** because the fix of the newer release has a lower number (libxslt, 53 of 249 pairs tried) | The row of the minor release that the build is from decides. When there is none, `version_unknown`. 0 of 249 wrong | TestBuildsOfAnOlderMinorRelease |
+| **rpm: the running kernel got the vendor of the lowest installed one.** A kernel of CentOS beside one of Red Hat was judged as Red Hat's: 237 fixes that it does not have were called present | `kernel.installed` has every kernel with its vendor | TestKernelPackageOnRPM, TestWhatARestartEnds |
+| **"A kernel with the fix is installed and waits for a restart" was wrong** when the kernel that starts next is another one, or lacks the fix: 6,227 of 6,986 and 6,235 of 6,645 such notes on two upgraded machines | The scan is done a second time with the kernel that starts next, and only what is gone then gets the sentence. 0 wrong | TestWhatARestartEnds |
+| **Programs of a release without data were not mentioned** (python2.7 and php7.4 of Debian 11, packages of Ubuntu 18.04) | `not_checked`, by the mark of the version or by a list of 1,618 programs that went | TestProgramsOfAReleaseWithoutData |
+| Ubuntu 22.04 with the HWE kernel, upgraded to 24.04: nothing was said about the running kernel until the restart | Judged by the rows of 22.04: 1,710 findings | TestWhatARestartEnds |
+| A kernel of the older release got the flaws of the kernel of the new one: 3,509, 3,490 and 2,353 too many | A kernel is judged by the rows of its own release alone | TestWhatARestartEnds |
+| A single detection with rows for both releases said "no row covers debian 13" | The release that the build is from decides there too | TestUpgradedMachinesInSingleDetections |
+| Alpine: a package that the new release does not have was not judged, and "never affected" of the new release was believed for a build that its own release calls flawed | The last release that has it decides. Of 141 silent pairs on a machine that moved from 3.22 to 3.23, 5 are left, and all are counted | TestWhatAlpineLeavesBehind |
+| On Red Hat no note ever said that the waiting kernel has the fix | It does | TestWhatARestartEnds |
+| A kernel of Debian 11 was "not checked" and had thousands of findings at the same time: 157,998 wrong pairs over all its versions | One entry in `not_checked`, no finding | TestWhatARestartEnds |
+| Kernels of Ubuntu's releases between two that are kept for long, and of 26.04, were missing in the table of series | They are there | TestSeriesOfKernels, TestWhatARestartEnds |
+| A live patch: the kernel stayed `exposed` without a word, and an old patch made a fixed kernel look flawed | `version_unknown` with the reason, and nothing for a patch of another kernel. A loaded patch is named | TestLivePatchesOfRedHat |
+| A backport kernel of Debian 12 that still runs on 13 got flaws that its version has fixed | It is read as the version that it was made of | TestWhatARestartEnds |
+| Debug symbols counted as a kernel, and an unsigned kernel did not | The other way round. 7,086 findings gone | TestImagesAndSymbols |
+| RHEL 8 to 9: the old kernel was judged in full, and the report said that it could not be compared | The entry is gone | TestWhatARestartEnds |
+
+## Attack: the two archives of Ubuntu
+
+| Finding | Now | Test |
+| --- | --- | --- |
+| **The console said "Older than the fix" about a build with a higher number,** and named neither Ubuntu Pro nor the reason | "Without the fix. The fix is only in Ubuntu Pro", what the number says, and the ways out | TestChainOfAFixForSubscribers, TestFixNeedsSubscription |
+| **18 flaws were `version_unknown` where everybody has a later version of the software.** The limits said that nobody can say. Ubuntu's VEX documents do | All 18 are decided. The rows have both versions | test_a_later_version_for_everybody |
+| The console told the owner of such a machine to install "the package of this release", which is what is installed | "Not in the data yet", and that there is nothing to install | TestWhyNoUpdateEndsIt |
+| The table said UPDATE TO a version below the installed one | "newest build of Ubuntu Pro", with one line that explains it. `installed_is_higher` in the report | TestFixesBelowTheInstalledVersion |
+| The rule took FIPS builds, a PPA and a company's own builds for builds of the public archive | They are foreign builds: `version_unknown` with the reason. 68 answers on the PPA of the attack | TestTheTwoArchivesOfUbuntu |
+| A subscriber on 20.04 was told that no fixes are published any more | "for everybody", and on a machine with builds of Ubuntu Pro the question whether it is still attached | TestPlatformFinding |
+| `python3-pip` on every Ubuntu 22.04 and `xrdp` on 24.04 were called affected by three flaws that they do not have | Corrected in a list, each after a look at the source or the changelog | test_what_the_tracker_says_counts_while_the_record_names_subscribers_only |
+| Two builds for subscribers only were taken for public ones: one has its mark in another form, one has none | The first form is known. The second is a limit | TestTheTwoArchivesOfUbuntu |
+| A subscriber's build with the fix was called affected when everybody got the fix later | Rows with both versions, 80 pairs on three releases. Single detections still say it, which is a limit | TestTheTwoArchivesOfUbuntu, test_the_version_of_subscribers |
+| FIPS builds of openssl, openssh, gnutls, strongswan and libgcrypt are unknown for nearly every flaw (171 on 22.04, 62 on 24.04) | A limit. The words say now that Ubuntu has records about them and that this data does not | the lists in TestTheTwoArchivesOfUbuntu |
+| Snaps were not read, and nothing said so | Named in `incomplete`, and their packages are in `not_checked` | TestSnapsAreNotRead, TestSnaps |
+
+## Attack: containers
+
+| Finding | Now | Test |
+| --- | --- | --- |
+| **"0 containers" where the group has no name of an engine:** Podman of a system unit with `User=` or after `sudo -iu`, `ctr`, `systemd-nspawn --keep-unit` | The program that watches the first process says it. Any other process with numbers of its own is a reason in `unknown` | TestContainersOfEachEngine |
+| **On a host with both versions of control groups,** containers inside of a container were not seen | Each line of the group file is read | TestContainersOfEachEngine |
+| "Their software was not checked" was also said about a container that the same report has as a target | "This scan did not look into them" | TestContainersAreARemark |
+| The table of the coverage report and the export of the machines left the containers out | Columns for them and for what the version data leaves open. A test compares every row with the columns | TestSummedReports, TestExportsOfLists |
+| The technical report said nothing about containers as soon as one finding was open | At the top, at the machine, and in "What this report cannot tell" | TestTechnicalReportNamesContainers |
+| The scan of a Docker host through its mounted disk did not mention them | `unknown` with the place where they are stored | TestContainersOfATargetThatDoesNotRun |
+| After a failed scan the page of the machine dropped them, and the list and the overview counted them | The page says what the last good scan said | TestPagesSayContainers |
+| A step of `podman build` was not counted, against the specification | Counted | TestContainersOfEachEngine |
+| Docker without root was "engine not known" | Docker, where it runs as the service of its user | TestContainersOfEachEngine |
+| The API did not tell a machine without containers from one that nobody asked | A count of 0, and no value | TestContainersOnAMachine, TestContainersAreNoVersionData |
+
+## Attack: found while the repairs were checked
+
+- **A repair made a new mistake.** The rule for programs of an older release asked whether any distribution has a flaw of the package. With the rows of all distributions, about 520 packages of Debian's own, `ca-certificates` among them, were "not checked". The measurement with Debian's rows alone had shown 0. Now only the data of Debian counts, and only when it was read in full.
+- **`ctr` inside of a target that is a container itself** was not seen on a real machine, because the group of the target counted as an answer for every process in it.
+- **RHEL after an update to the next minor release:** until the restart the kernel of the last one runs, and it was judged by the rows of the new one. Of 397 such kernels each was called affected by about 200 flaws that it has fixed, and about 60 that it has were not listed. It is judged by the rows of its own minor release now, and all 397 get the answers that they get there (TestKernelOfAnOlderMinorRelease).
+- Ubuntu 22.04 has `mime-support` and no record about it. After an upgrade to 24.04 it was "not checked". It is not mentioned now, as on 22.04.
+
+## Attack: measured again
+
+- **The version rows** were made again from the same feeds and 18 small VEX documents: 2,592,921 rows about 75,639 CVEs in 69 files, 9.9 MB packed and 52 MB unpacked. The three files of Ubuntu that name a version for subscribers have the format 1.2, which needs engine 0.4.0. Engine 0.3.0 refuses the content with that sentence.
+- **Doubt about own builds.** Every version that Debian 12 and 13 (76,987) and Ubuntu 22.04, 24.04 and 26.04 (139,571) have published, and all packages of Alpine and RHEL on 19 days, on a host of their release: `version_unknown` because of the origin is left for six backports of `tor` on Debian 12 and for one package of RHEL 9.5 on 9.6. The 34 of Ubuntu before are gone.
+- **Not checked on a machine of today:** nothing on Debian. On Ubuntu the packages that only bring a snap (`firefox`, `chromium-browser`, `thunderbird`) and three to six kernels for special devices that Ubuntu's records do not name. On Alpine the kernel.
+- **The archive for everybody against Ubuntu's own tracker:** 12,486 packages of three releases. None is wrongly not affected. Two flaws are perhaps wrongly affected (`scipy` on 22.04, `mina2` on 24.04). Before, 3 more were, and 18 were unknown.
+- **The official images** of Debian 12 and 13, Ubuntu 22.04, 24.04 and 26.04, Alpine 3.22 and 3.23 and Rocky Linux 9, and two older ones of Debian: no finding changed but the words about the end of support.
+- **Kernels of RHEL:** 847 pairs of a kernel and a later release of the host. Every one gets the same answers as on a machine of its own release. Before, 16 were called fixed for a flaw that they have, and 9 were not checked for a false reason.
+- **Real containers** on a machine with systemd and one with both versions of control groups: Podman of a system unit and with `--cgroups=disabled`, `systemd-nspawn --keep-unit`, Docker with and without root, one with `--pid host`, `ctr`, and a build. The version before counted 0, or 1 when Docker without root ran. This one counts each, and on the second machine it names the build as a reason why there can be more.
+- **Cost:** a scan of a disk with 545 packages needs 1.1 seconds of processor time and 280 MB, as before. A machine of RHEL with a second kernel needs 40 ms more.
+
+## Attack: what is left
+
+`docs/LIMITS.md` 7.1 and 7.2 have the limits: FIPS and realtime builds of Ubuntu Pro, single detections and a subscriber's earlier fix, builds for subscribers without a mark, what Debian 11 left behind in packages that both releases have, live patches, and what starts next when somebody changed the boot menu.
