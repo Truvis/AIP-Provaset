@@ -53,7 +53,7 @@ What was wrong in the rows of the CVE List, most dangerous first:
 2. **Numbers that no machine has.** `14393.4401` stands for 4402, `20348.770` for 768, `22621.993` for 963. A machine with exactly the right update was called affected.
 3. **83 flaws need more than the update.** Microsoft writes "the protections are not enabled by default" (24 flaws of Secure Boot) or answers "Are there additional steps?" with yes. The engine knew three of them. The rows mark all, and a build never makes them "repaired". Three more need the servicing stack on Server 2016.
 
-**Hotpatches lack less than we wrote.** `docs/PLATFORMS.md` 2.5 and `windows.md` 4.3 say 63 of 690 repairs of a month. That was counted before Microsoft completed its documents. Today it is 3 of 637 in November and 4 of 749 in December, and 0 in most months since 2024. For four more in December there is a package for PowerShell.
+**Hotpatches lack less than we wrote.** `docs/PLATFORMS.md` 2.5 and `windows.md` 4.3 say that 63 of 690 repairs of November came only with the full update of Server 2025. The count is right, and the conclusion is not: 59 of the 63 were flaws that the restart months September and October had repaired, and a machine with hotpatches installs those in full. Three were really missing, and one needs a package for PowerShell. In December it was 24 of 774, and 8 really missing, 4 of them with such a package. In most months since 2024 it was none.
 
 **CVE-2026-50507** stays open for Server 2025. Both sources name the June update of Windows 11 with its KB number. The June update of the server is 32995, and nobody says that it holds the repair.
 
