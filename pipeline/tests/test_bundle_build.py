@@ -381,7 +381,7 @@ def test_what_a_change_is_called(old, new, kind):
 
 
 def _entry(directory, distro, rows, at):
-    head = {"kind": "rows", "schema_version": "1.0", "distro": distro, "release": rows.release, "ecosystem": "deb", "package_kind": "source",
+    head = {"kind": "rows", "schema_version": "1.0", "distro": distro, "release": rows.release, "ecosystem": {"rhel": "rpm"}.get(distro, "deb"), "package_kind": "source",
             "feed": "debian-security-tracker", "feed_time": at, "url": "https://example.org/{id}", "licence": "unstated"}
     raw, records = files.rows_raw(rows, head)
     return files.write(directory, rows.path, raw, records, head, complete=True)
@@ -582,6 +582,19 @@ def test_a_minor_release_that_takes_back_what_the_major_one_says():
     assert change.counts == {report.ADDED: 3, report.LOWERED: 2} and change.flaws == {_cve(1), _cve(2)}
     (move,) = report._kinds("rows/rhel-9.jsonl.gz", [change], report._suspects(change, "https://example.org/{id}"), 1000, [])
     assert move.what == "2 rows of a minor release say less than the ones of its major release" and "never said" in move.why
+
+
+def test_the_report_looks_at_the_major_release_of_before(tmp_path):
+    """The two files stand for themselves in a batch. The report has to bring them together."""
+    old, new = tmp_path / "old", tmp_path / "new"
+    major, had = rows_of("9", "rhel", openssl={n: UNFIXED_ for n in range(300)}), {299: ("fixed", "1:3.0.7-18.el9_6")}
+    first, second = "2026-12-20T00:00:00Z", "2026-12-21T00:00:00Z"
+    in_use = [_entry(old, "rhel", major, first), _entry(old, "rhel", rows_of("9.6", "rhel", openssl=had), first)]
+    entries = [_entry(new, "rhel", major, second), _entry(new, "rhel", rows_of("9.6", "rhel", openssl={**had, 1: CLEAN}), second)]
+    manifest = {"format": 3, "made_on": "2026-12-22", "previous": {"content_version": 1, "index_sha256": "0" * 64, "bundles": in_use}, "accepted_moves": [], "feeds": [], "bundles": entries}
+    text, stops = report.make(manifest, new, old)
+    assert stops == ["rows/rhel-9.jsonl.gz: 1 rows of a minor release say less than the ones of its major release"]
+    assert b'`rows/rhel-9.6.jsonl.gz` openssl, was, by the rows of the major release, "no fix", now "not affected": CVE-2099-0002' in text and b"| Rows that now say \"not affected\" | 1 |" in text
 
 
 def test_a_fix_for_a_minor_release_is_compared_with_what_this_release_had():

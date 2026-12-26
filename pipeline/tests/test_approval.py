@@ -203,19 +203,22 @@ def test_the_expected_sizes_name_every_list_that_is_made():
     assert wanted <= table.keys() and all(numbers["entries"] > 1000 for numbers in table.values())
 
 
-def test_one_row_of_each_kind_of_change_is_opened(tmp_path):
-    """Severity decides about the rest only. Rows with a lower fix of a low severity would never be seen beside two hundred ordinary ones of a high one."""
-    def rows(n, was):
-        if n % 2 == 0 and 100 <= n < 160:
-            return ("not_affected", "")
-        return ("fixed", "2.0-1") if n == 8 else ("fixed", "3.0-9") if n == 200 else was
+def test_one_row_of_each_kind_of_change_is_opened():
+    """Severity decides about the rest only. Sixty rows with a lower fix of a low severity would never be seen beside two hundred ordinary ones of a high one."""
+    def suspect(kind, n, package):
+        return summary.Suspect(kind, "rows/debian-12.jsonl.gz", f"https://example.org/{kind}/{n}", package, "", f"2099-{n:04d}", "before", "now")
 
-    text, _ = compare(tmp_path, rows=rows, meta=lambda n, line: line if 100 <= n < 160 else {**line, "severity": "low", "cvss_v3": 1.0})
-    page = summary.of_report(text.encode())
-    opened = page.partition("## Open these rows")[2]
-    assert 'CVE-2099-0009 in openssl, Debian 12' in opened and 'now "fixed in 2.0-1"' in opened
-    assert 'CVE-2099-0201 in openssl, Debian 12' in opened and '"fixed in 3.0-9", and the package already had 3.0-9' in opened
-    assert opened.count('now "not affected"') >= 1 and opened.count("By lot: ") >= 3
+    counted = summary.Counted("2026-12-26", first=False, version=1, feeds=[])
+    counted.suspects = [suspect(summary.SAYS_CLEAN, n, f"tool{n}") for n in range(1000, 1200)]
+    counted.severity = {s.cve: "critical" for s in counted.suspects}
+    counted.suspects += [suspect(summary.LOWER, n, f"other{n}") for n in range(2000, 2060)] + [suspect(summary.KNOWN_FIX, 3000, "linux")]
+    counted.drawn = [("rows/debian-12.jsonl.gz", f"https://example.org/lot/{n}", f"lot{n}", "", f"2099-{n:04d}", "no fix") for n in range(4000, 4010)]
+    opened = summary._to_open(counted)
+    assert len(opened) == 10 and sum("other" in line for line in opened) == 1 and sum(" in linux, " in line for line in opened) == 1
+    assert sum(" in tool" in line for line in opened) == 5 and sum("By lot: " in line for line in opened) == 3
+    # With every kind there is, one row by lot is left.
+    counted.suspects = [suspect(kind, 5000 + n, f"tool{n}") for n, kind in enumerate(summary.KINDS) if summary.KINDS[kind].rows]
+    assert len(summary._to_open(counted)) == 10 and sum("By lot: " in line for line in summary._to_open(counted)) == 2
 
 
 def test_what_is_usual_depends_on_the_days_between_two_batches():
@@ -274,6 +277,12 @@ def test_the_version_for_subscribers_counts_like_a_row():
     assert change.counts == {report.LOWERED: 1, report.GOT_FIX: 1}
     assert change.lowered == [("tool", "", "2099-0001", ("fixed_subscription", "1.0-1ubuntu1+esm2"), ("fixed_subscription", "1.0-1ubuntu1+esm1"))]
     assert change.older_published == [("tool", "0.9-1")]  # the new version on top is an ordinary update
+    # The second flaw got its fix for subscribers in a version that they had before.
+    assert change.known_fix == [("tool", "", "2099-0002", "1.0-1ubuntu1+esm1", "1.0-1ubuntu1+esm2")] and change.first_fix == [] and change.new_fixes == 0
+    new.subscribers["tool"]["2099-0002"] = "1.0-1ubuntu1+esm3"
+    assert report.Change("rows/ubuntu-22.04.jsonl.gz", "deb", old, new).new_fixes == 1
+    old.subscribers.clear()
+    assert [f[2] for f in report.Change("rows/ubuntu-22.04.jsonl.gz", "deb", old, new).first_fix] == ["2099-0001", "2099-0002"]
 
 
 def test_text_of_a_feed_cannot_imitate_the_parts_that_programs_read(tmp_path):
