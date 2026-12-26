@@ -618,6 +618,7 @@ type Groups interface {
 
 type GroupReader interface {
 	GroupCells(ctx context.Context, f FindingFilter, by, then GroupBy) ([]GroupCell, error)
+	GroupNumbers(ctx context.Context, f FindingFilter, by GroupBy) ([]GroupCell, error)
 	GroupSizes(ctx context.Context, f FindingFilter, by, then GroupBy) ([]GroupSize, error)
 	FirstOf(ctx context.Context, filters []FindingFilter, each int) ([][]Finding, error)
 	BoardMachines(ctx context.Context, tag, owner string) ([]BoardMachine, error)

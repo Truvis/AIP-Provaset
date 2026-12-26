@@ -16,7 +16,9 @@ func TestKeptGroupsFollowEveryWrite(t *testing.T) {
 	fill(t, s, size{12, 40, 20, 30})
 	f := core.FindingFilter{States: []core.FindingState{core.FindingOpen}}
 	count := func() (total, late int) {
-		for _, x := range get(t, s, func(r core.Reader) ([]core.GroupCell, error) { return r.GroupCells(ctx, f, core.ByMachine, core.ByNothing) }) {
+		for _, x := range get(t, s, func(r core.Reader) ([]core.GroupCell, error) {
+			return r.GroupCells(ctx, f, core.ByMachine, core.ByNothing)
+		}) {
 			total, late = total+x.N, late+x.Late
 		}
 		return total, late
@@ -25,7 +27,9 @@ func TestKeptGroupsFollowEveryWrite(t *testing.T) {
 	if again, _ := count(); again != before || before == 0 {
 		t.Fatalf("%d and then %d findings", before, again)
 	}
-	first := get(t, s, func(r core.Reader) ([]core.GroupCell, error) { return r.GroupCells(ctx, f, core.ByMachine, core.ByNothing) })
+	first := get(t, s, func(r core.Reader) ([]core.GroupCell, error) {
+		return r.GroupCells(ctx, f, core.ByMachine, core.ByNothing)
+	})
 	first[0].N += 1000 // what somebody does with an answer stays with them
 	if again, _ := count(); again != before {
 		t.Errorf("%d findings after a caller changed their copy, want %d", again, before)

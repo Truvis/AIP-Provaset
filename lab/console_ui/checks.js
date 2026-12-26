@@ -76,12 +76,12 @@ function listen(tab, base, expected = 200, before = 200) {
 
 /* axe-core, sent through the protocol of the browser, because the policy of the
    page allows no foreign script. */
-async function axe(tab, source) {
+async function axe(tab, source, colours) {
   const cdp = await tab.context().newCDPSession(tab);
   try {
     await cdp.send("Runtime.evaluate", { expression: source });
     const r = await cdp.send("Runtime.evaluate", {
-      expression: "axe.run(document,{runOnly:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa','best-practice']}).then(r=>JSON.stringify(r.violations.map(v=>[v.id,v.impact,v.nodes.length,v.nodes[0].target.join(' '),v.nodes[0].failureSummary.slice(0,200)])))",
+      expression: `axe.run(document,{runOnly:${colours ? "['color-contrast','link-in-text-block']" : "['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa','best-practice']"}}).then(r=>JSON.stringify(r.violations.map(v=>[v.id,v.impact,v.nodes.length,v.nodes[0].target.join(' '),v.nodes[0].failureSummary.slice(0,200)])))`,
       awaitPromise: true, returnByValue: true });
     if (!r.result.value) return ["AXE did not run: " + JSON.stringify(r).slice(0, 300)];
     return JSON.parse(r.result.value).map((v) => "AXE " + v.join(" ; "));

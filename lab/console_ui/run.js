@@ -7,14 +7,15 @@ const { inPage, listen, axe } = require("./checks.js");
 const { outline, compare } = require("./compare.js");
 
 function options(argv) {
-  const o = { pages: "", widths: "1440,1024,390", themes: "light,dark", shots: "", beside: "", js: "on", axe: true, diff: false, form: false, jobs: 3 };
+  const o = { pages: "", widths: "1440,1024,390", themes: "light,dark", shots: "", beside: "", js: "on", axe: true, palettes: "", colours: false, diff: false, form: false, jobs: 3 };
   for (let i = 0; i < argv.length; i++) {
     const [key, value] = argv[i].replace(/^--/, "").split(/=(.*)/s);
     const next = () => value ?? argv[++i];
     switch (key) {
-      case "pages": case "widths": case "themes": case "shots": case "beside": case "js": o[key] = next(); break;
+      case "pages": case "widths": case "themes": case "shots": case "beside": case "js": case "palettes": o[key] = next(); break;
       case "jobs": o.jobs = Number(next()); break;
       case "no-axe": o.axe = false; break;
+      case "colours": o.colours = true; break;
       case "diff": o.diff = true; break;
       case "form": o.form = true; break;
       default: console.error(fs.readFileSync(path.join(__dirname, "README.md"), "utf8").split("```")[1]); process.exit(2);
@@ -51,13 +52,13 @@ async function beside(context, address, picture, file) {
   const problems = new Map(); let views = 0, lowest = 99;
   const report = (text, where) => { const k = text.slice(0, 90); if (!problems.has(k)) problems.set(k, { text, at: [] }); problems.get(k).at.push(where); };
   const jobs = [];
-  for (const width of o.widths.split(",").map(Number)) for (const theme of o.themes.split(",")) for (const page of list) jobs.push({ width, theme, page, first: width === Number(o.widths.split(",")[0]) && theme === o.themes.split(",")[0] });
+  for (const width of o.widths.split(",").map(Number)) for (const theme of o.themes.split(",")) for (const palette of o.palettes.split(",")) for (const page of list) jobs.push({ width, theme, palette, page, first: width === Number(o.widths.split(",")[0]) && theme === o.themes.split(",")[0] });
 
   const total = jobs.length;
 
   const work = async () => {
     while (jobs.length) {
-      const { width, theme, page, first } = jobs.shift(), where = `${page.name}@${width}${theme[0]}`;
+      const { width, theme, palette, page, first } = jobs.shift(), where = `${page.name}@${width}${theme[0]}${palette && " " + palette}`;
       const context = await browser.newContext({ viewport: DEVICE(width), colorScheme: theme, javaScriptEnabled: o.js !== "off", reducedMotion: "reduce" });
       const tab = await context.newPage(), log = listen(tab, server.base, page.status, page.refused);
       try {
@@ -65,6 +66,7 @@ async function beside(context, address, picture, file) {
         tab.on("response", (r) => { if (r.request().isNavigationRequest() && r.request().frame() === tab.mainFrame() && r.status() !== 303) status = r.status(); });
         await open(tab, server.base, page);
         if (status !== (page.status || 200)) report(`STATUS ${status}, expected ${page.status || 200}`, where);
+        if (palette) await tab.evaluate((p) => { document.documentElement.dataset.palette = p; }, palette); // the server writes the same attribute
         await tab.evaluate(() => document.fonts.ready);
         if (o.shots) await tab.screenshot({ path: path.join(o.shots, `${page.name}-${width}-${theme}.png`), fullPage: !page.fold });
         if (o.beside && page.design) await beside(context, `${design.base}/${page.design}?theme=${theme}`, await tab.screenshot({ fullPage: !page.fold }), path.join(o.beside, `${page.name}-${width}-${theme}.png`));
@@ -80,7 +82,7 @@ async function beside(context, address, picture, file) {
         const r = await tab.evaluate(inPage);
         lowest = Math.min(lowest, r.lowest);
         r.out.forEach((p) => report(p, where));
-        if (source) (await axe(tab, source)).forEach((p) => report(p, where));
+        if (source) (await axe(tab, source, o.colours)).forEach((p) => report(p, where));
       } catch (e) { report(`FAILED ${page.name}: ${e.message.split("\n")[0]}`, where); }
       log.forEach((l) => report(l, where));
       if (++views % 50 === 0) console.error(`... ${views} of ${total}`);

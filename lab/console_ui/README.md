@@ -6,6 +6,8 @@ They open the pages of a running console that shows sample data (`internal/tools
 node lab/console_ui/run.js                              every page, 1440, 1024 and 390 px, light and dark
     --pages findings,overview-*                         only these
     --widths 1440 --themes light                        only this window
+    --palettes harbour,cobalt                           in these colours, not in those of each person
+    --colours                                           axe-core looks at colours alone, which is quick
     --shots DIR                                         keep a picture of each view
     --beside DIR                                        a picture of each page beside its drawing
     --diff                                              print where a page differs from its page of the design
