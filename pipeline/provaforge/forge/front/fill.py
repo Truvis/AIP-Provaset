@@ -977,6 +977,13 @@ BUILDERS = {
 }
 
 
+def _unreadable(claims: list[dict[str, Any]]) -> str | None:
+    """The work order for a program whose configuration no fact reads. Without it the condition would stay open whatever the readers write."""
+    program, _ = _program(claims, "precondition", "flawed_part", "affected_range", "fixed_version")
+    known = library.programs().get(program or "") or {}
+    return None if program is None or with_settings(program) or known.get("reader") else order_for(program)
+
+
 def _named_and_not_readable(document: dict[str, Any]) -> list[dict[str, Any]]:
     """Conditions that a page names although both readers choose the version alone, as far as the scanner could not read them.
     The work order counts such a flaw: with the fact, the condition would be worth a second look."""
@@ -1043,7 +1050,7 @@ def fill(document: dict[str, Any], rows: list[dict[str, Any]], *, made_at: str, 
                 return form
             opened.append({"slot": "check" if any(s["slot"] == "check" for s in filler.slots) else filler.slots[0]["slot"], "why": compare._line(f"The form of {wanted} cannot be used: {problems[0]}"), "work_order": None})
         except _Open as missing:
-            opened.append({"slot": missing.slot, "why": missing.why, "work_order": missing.order})
+            opened.append({"slot": missing.slot, "why": missing.why, "work_order": missing.order or _unreadable(filler.claims)})
         lines = [f"The readers chose {wanted}. The check falls back to the version."]
     if not opened:
         opened += _named_and_not_readable(document)

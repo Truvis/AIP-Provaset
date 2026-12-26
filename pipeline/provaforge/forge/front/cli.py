@@ -142,7 +142,7 @@ def _widen(args: argparse.Namespace) -> int:
         new, notes = other_builds.widen(old, published.Files(Path(args.lists)))
         for note in notes:
             print(f"{path.stem}: {note}")
-        if new == old:
+        if new["applicability"] == old["applicability"]:
             continue
         missing += 1
         if args.write:

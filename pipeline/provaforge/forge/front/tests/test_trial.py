@@ -238,11 +238,12 @@ def test_the_page_of_a_module_for_a_directive_that_no_page_names(tmp_path):
 @pytest.mark.parametrize("said,shape,order", [
     ({"program": "tomcat", "setting": "readonly", "test": "is_off"}, "file-setting", "wo-tomcat-instances"),
     ({"program": "dockerd", "setting": "authorization-plugins", "test": "is_set"}, "custom", "wo-dockerd-instances"),
+    ({"program": "sudo", "place": "/etc/sudoers", "test": "other"}, "rule-text", "wo-sudoers"),  # of the second set: the condition is told in words
     ({"program": "exim", "setting": "auth_advertise_hosts", "test": "is_set"}, "package-only", "wo-exim-config"),
 ])
 def test_what_the_scanner_cannot_read_becomes_a_work_order(said, shape, order):
     """Cause 16: the list of what the scanner lacks stayed empty."""
-    text = f"It is open with {said['setting']} there."
+    text = f"It is open with {said.get('setting', 'an entry')} there."
     _, form, _ = run(text, reading(claim("precondition", text, **said), shape=shape))
     assert form["shape"]["id"] == "package-only" and [o["work_order"] for o in form["open"]] == [order]
 

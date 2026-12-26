@@ -166,9 +166,12 @@ def widen(detection: dict[str, Any], published: Any) -> tuple[dict[str, Any], li
     out["applicability"]["rows"] = _placed(kept, found.rows)
     pattern = next(t["facts"] for t in out["tests"] if t["expect"]["verdict"] == "exposed")
     out["tests"] = [t for t in out["tests"] if not t["name"].startswith("between two minor releases")]
+    ends: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for row in found.rows:
+        ends.setdefault((row["package"], row["release"]), []).append(row)
+    for row in [r for some in ends.values() for r in {some[0]["id"]: some[0], some[-1]["id"]: some[-1]}.values()]:
         name = (row.get("binaries") or [row["package"]])[0]
-        for version in dict.fromkeys((row["introduced"], row["fixed"].removesuffix("_0"))):
+        for version in (row["introduced"],):
             facts = copy.deepcopy(pattern) | {"os": {"id": "rhel", "version_id": row["release"], "family": "rhel"}, "product": {}}
             facts["pkg"] = {name: {"version": version if ":" in version else f"0:{version}", "manager": "rpm", "arch": "x86_64", "source": row["package"], "vendor": "Red Hat, Inc."}}
             if len(out["tests"]) >= 64:
@@ -205,15 +208,16 @@ def inserted(raw: str, old: dict[str, Any], new: dict[str, Any]) -> str:
 
 
 STREAM = "centos-stream"
-MAX_BUILDS = 12  # rows for single builds of one package on one release. More of them become one range
+MAX_BUILDS = 150  # rows for single builds of one package on one release. For more of them a person has to choose
 
 
 def _between_minor_releases(rows: list[dict[str, Any]], published: Any, cve: str, out: Found) -> None:
     """Rows for the builds of CentOS Stream that sort above the repaired build of a release of Red Hat and lack the fix.
 
-    Each build gets a row of its own, from itself to right behind it. The build
-    of the next minor release that Red Hat repaired later is made from one of
-    them (2.4.53-11.el9_2.4 from 2.4.53-11.el9) and lies between two of these rows.
+    Each build gets a row of its own, from itself to right behind it, and never
+    one range over all of them: the repaired builds of the next minor release are
+    made from one of them (2.34-83.el9_3.7 from 2.34-83.el9) and sort below the
+    last one (2.34-83.5.el9). One range called every repaired RHEL 9.3 open.
     """
     for row in [r for r in rows if stream.has_one(r)]:
         major, package = row["release"], row["package"]
@@ -230,12 +234,13 @@ def _between_minor_releases(rows: list[dict[str, Any]], published: Any, cve: str
             continue
         if not found.lacking:
             continue
+        if len(found.lacking) > MAX_BUILDS:
+            out.notes.append(f"rhel {major}: {len(found.lacking)} builds of {package} sort above {row['fixed']} and lack the fix, from {found.lacking[0]} to {found.lacking[-1]}. That is more than a check can name one by one, so it has no row for them.")
+            continue
         spans = [(v, stream.behind(v)) for v in found.lacking]
-        if len(spans) > MAX_BUILDS:
-            spans = [(found.lacking[0], stream.behind(found.lacking[-1]))]
         taken = {r["id"] for r in [*rows, *out.rows]}
         for start, end in spans:
-            free = next(name for n in range(1, 99) if (name := f"{row['id']}"[:49] + "-other-build" + (f"-{n}" if n > 1 else "")) not in taken)
+            free = next(name for n in range(1, 999) if (name := f"{row['id']}"[:49] + "-other-build" + (f"-{n}" if n > 1 else "")) not in taken)
             taken.add(free)
             out.rows.append(row | {"id": free, "introduced": start, "fixed": end,
                                    "source": {"name": STREAM, "url": stream.address(package, major), "licence": "unstated"}})

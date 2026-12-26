@@ -67,6 +67,28 @@ def test_each_such_build_gets_a_row():
 
 
 @needs_scanner
+def test_a_repaired_build_that_sorts_between_them_stays_clean(tmp_path):
+    """glibc of RHEL 9.3 has the fix in 2.34-83.el9_3.7, made from 2.34-83.el9. CentOS Stream went on with 2.34-83.1 to 2.34-83.5 without it."""
+    log = "%changelog\n" + "\n".join(f"* Tue Sep 19 2023 A Person <a@example.org> - 2.34-{n}\n- {'CVE-2023-4911' if n == '83.6' else 'work'}" for n in ("83.6", "83.5", "83.1", "83", "61", "60"))
+    main = row("9", "2.34-60.el9_2.7", package="glibc", distro="rhel", ecosystem="rpm")
+
+    class Glibc(Lists):
+        def stream(self, package, major):
+            return stream.parse(log)
+
+    found = other_builds.second_ranges([main], Glibc(), cve="CVE-2023-4911")
+    assert len(found.rows) == 4
+    write_json(tmp_path / "CVE-2023-4911.json", other_builds._version_only(other_builds.add([main], found)) | {"id": "CVE-2023-4911"})
+    answers = {}
+    for version in ("2.34-60.el9_2.7", "2.34-61.el9", "2.34-83.el9", "2.34-83.el9_3.7", "2.34-83.5.el9", "2.34-83.6.el9", "2.34-100.el9_4.2"):
+        facts = {"os": {"id": "rhel", "version_id": "9.4", "family": "rhel"}, "product": {}, "unknown": [],
+                 "pkg": {"glibc": {"version": f"0:{version}", "source": "glibc", "manager": "rpm", "arch": "x86_64", "vendor": "Red Hat, Inc."}}}
+        answers[version] = scanner().ask_one(tmp_path / "CVE-2023-4911.json", facts)
+    assert [v for v, a in answers.items() if a == "exposed"] == ["2.34-61.el9", "2.34-83.el9", "2.34-83.5.el9"]
+    assert {a for a in answers.values()} == {"exposed", "not_affected"}
+
+
+@needs_scanner
 def test_the_attack_breaks_the_rows_of_the_feed_and_not_the_repaired_ones(tmp_path):
     """Cause 6: found by hand in the first blind trial, for a check that the gate had accepted."""
     (tmp_path / "lists").mkdir()
