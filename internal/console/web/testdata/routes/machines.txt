@@ -10,8 +10,10 @@ POST   /machines/selection                           operator
 GET    /machines/selection                           operator
 POST   /machines/change                              operator
 GET    /machines/{id}                                viewer
+GET    /machines/{id}/findings                       viewer
 GET    /machines/{id}/access                         viewer
 GET    /machines/{id}/scans                          viewer
+GET    /machines/{id}/activity                       viewer
 GET    /machines/{id}/host-key                       viewer
 GET    /machines/{id}/edit                           operator
 POST   /machines/{id}                                operator
