@@ -158,7 +158,8 @@ func TestEveryRoute(t *testing.T) {
 	if a = c.send("GET", "/machines/import/template", "", nil); a.status != 200 || !strings.HasPrefix(string(a.body), "name,address,") {
 		t.Errorf("the template: %d %s", a.status, a.body)
 	}
-	list := "name,address,port,user,credential,tags,owner\nmail-01,127.91.0.77,22,provaset,fleet,mail,Platform\nmail-02,,22,,fleet,,\n"
+	// Port 1: a computer that runs the tests can have an ssh server of its own on 22.
+	list := "name,address,port,user,credential,tags,owner\nmail-01,127.91.0.77,1,provaset,fleet,mail,Platform\nmail-02,,22,,fleet,,\n"
 	a = c.page("/machines/import").submit("/machines/import", nil, 200, "", upload{"csv", "machines.csv", []byte(list)}).has("2 lines, 1 needs a correction", "Enter a name or an IP address")
 	if bad := a.submit("/machines/import", url.Values{"do": {"problems"}}, 200, ""); !strings.Contains(string(bad.body), "mail-02") || strings.Contains(string(bad.body), "mail-01") {
 		t.Errorf("the lines with a problem: %s", bad.body)
