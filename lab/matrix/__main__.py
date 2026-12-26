@@ -16,10 +16,13 @@ machine was tested, 1 an answer hides a flaw or a scan changed a machine,
 from __future__ import annotations
 
 import argparse
+import contextlib
+import fcntl
 import fnmatch
 import json
 import os
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 
 import judge
@@ -86,6 +89,18 @@ def _lock(args: argparse.Namespace) -> int:
     return 1 if bad else 0
 
 
+@contextlib.contextmanager
+def _alone(work: Path) -> Iterator[None]:
+    """Two runs would take each other's containers away."""
+    work.mkdir(parents=True, exist_ok=True)
+    with (work / "lock").open("w") as guard:
+        try:
+            fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise NotReached("the lab works already, in another window") from None
+        yield
+
+
 def _maker(args: argparse.Namespace, whole: table.Table, archive: Archive) -> Maker:
     key = scan_key(args.work)
     return Maker(Incus(os.environ.get("PROVASET_MATRIX_INCUS", "incus")), archive, whole.data, " ".join(key.with_suffix(".pub").read_text(encoding="utf-8").split()[:2]))
@@ -99,7 +114,7 @@ def _run(args: argparse.Namespace) -> int:
     if not (args.content / "detections").is_dir():
         raise NotReached(f"{args.content} has no detections")
     out = args.out or args.work / "last"
-    with Archive(args.work / "archive", whole.data["hosts"], port=PORT) as archive:
+    with _alone(args.work), Archive(args.work / "archive", whole.data["hosts"], port=PORT) as archive:
         run = Run(_maker(args, whole, archive), args.scanner.resolve(), args.content.resolve(), scan_key(args.work), out, jobs=args.jobs, most=args.at_once,
                   budget=args.memory, keep_wrong=args.keep_wrong, keep_builds=args.keep_builds, views=args.views)
         results = run.go(machines)
@@ -126,7 +141,7 @@ def _page(args: argparse.Namespace) -> int:
 
 def _memory(args: argparse.Namespace) -> int:
     whole = _load()
-    with Archive(args.work / "archive", whole.data["hosts"], port=PORT) as archive:
+    with _alone(args.work), Archive(args.work / "archive", whole.data["hosts"], port=PORT) as archive:
         found = memory.measure(_maker(args, whole, archive), args.system, sorted(set(args.count)))
     print("| Machines at rest | Memory still available, MB | Less for each, MB | Its programs, MB | The kernel for it, MB |\n| --- | --- | --- | --- | --- |")
     for line in found:
@@ -136,10 +151,11 @@ def _memory(args: argparse.Namespace) -> int:
 
 def _remove(args: argparse.Namespace) -> int:
     incus = Incus(os.environ.get("PROVASET_MATRIX_INCUS", "incus"))
-    for name in sorted(incus.names()):
-        if args.systems or not name.startswith("base-"):
-            log(f"removing {name}")
-            incus.delete(name)
+    with _alone(args.work):
+        for name in sorted(incus.names()):
+            if args.systems or not name.startswith("base-"):
+                log(f"removing {name}")
+                incus.delete(name)
     return 0
 
 

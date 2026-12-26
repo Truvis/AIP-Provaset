@@ -26,7 +26,7 @@ rules=/etc/provaset-matrix.nft
 unit=/etc/systemd/system/provaset-matrix-firewall.service
 mark='# Made by lab/matrix/setup-host.sh of Provaset. "--undo" removes it.'
 
-size= dry=no undo=no yes=no
+size='' dry=no undo=no yes=no
 say() { printf '%s\n' "$*"; }
 fail() { printf '\nSTOPPED: %s\n' "$1" >&2; shift; for line in "$@"; do printf '  %s\n' "$line" >&2; done; exit 2; }
 work() {
@@ -64,6 +64,7 @@ done
 [ "$(id -u)" -eq 0 ] || fail "This changes the machine and needs administrator rights." "Start it with: sudo bash $0"
 command -v pveversion >/dev/null && fail "This is the Proxmox server itself." "The lab belongs into a virtual machine on it."
 command -v apt-get >/dev/null || fail "This was made for Ubuntu 24.04 and needs apt."
+has_device() { grep -q "^$1:" <<<"$(incus profile device show --project "$project" default)"; }
 there() { command -v incus >/dev/null && incus "$@" >/dev/null 2>&1; }
 
 if [ "$undo" = yes ]; then
@@ -90,6 +91,7 @@ fi
 
 # ---- what is here ------------------------------------------------------------
 
+# shellcheck source=/dev/null
 . /etc/os-release
 [ "${ID:-}-${VERSION_ID:-}" = ubuntu-24.04 ] || say "NOTE: this was tried on Ubuntu 24.04. Here is: ${PRETTY_NAME:-something else}"
 memory=$(awk '/^MemTotal:/ {print int($2 / 1024)}' /proc/meminfo)
@@ -105,7 +107,7 @@ if ! there storage show "$project"; then
     [ "$size" -lt "$free_gb" ] || [ "${PROVASET_MATRIX_ANY_DISK:-}" = yes ] || fail "A pool of $size GB does not fit: $free_gb GB of disk are free." "Give a smaller one with --size."
 fi
 net=${address%.*}
-if [ ! -e "/sys/class/net/$bridge" ] && ip -4 route | grep -qF "$net."; then
+if [ ! -e "/sys/class/net/$bridge" ] && grep -qF "$net." <<<"$(ip -4 route)"; then
     fail "The addresses $net.0/24 are in use on this machine already." "$(ip -4 route | grep -F "$net.")"
 fi
 
@@ -124,7 +126,7 @@ ask "Do this?" || fail "Nothing was changed."
 # ---- do it ---------------------------------------------------------------------
 
 missing=()
-for name in "${packages[@]}"; do dpkg-query -W -f '${Status}' "$name" 2>/dev/null | grep -q '^install ok' || missing+=("$name"); done
+for name in "${packages[@]}"; do [[ $(dpkg-query -W -f '${Status}' "$name" 2>/dev/null) == "install ok"* ]] || missing+=("$name"); done
 if [ "${#missing[@]}" -gt 0 ]; then
     work apt-get update -q
     work env DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends "${missing[@]}"
@@ -168,14 +170,14 @@ work incus admin waitready --timeout 120
 there storage show "$project" || work incus storage create "$project" btrfs "size=${size}GiB" "btrfs.mount_options=user_subvol_rm_allowed,compress=zstd:1"
 there network show "$bridge" || work incus network create "$bridge" "ipv4.address=$address" ipv4.nat=false ipv4.routing=false ipv4.dhcp=false ipv6.address=none dns.mode=none
 there project show "$project" || work incus project create "$project" -c features.images=true -c features.profiles=true
-if [ "$dry" = yes ] || ! incus profile device show --project "$project" default | grep -q '^root:'; then
+if [ "$dry" = yes ] || ! has_device root; then
     work incus profile device add --project "$project" default root disk path=/ "pool=$project"
 fi
-if [ "$dry" = yes ] || ! incus profile device show --project "$project" default | grep -q '^eth0:'; then
+if [ "$dry" = yes ] || ! has_device eth0; then
     # A container reaches this machine and no other container.
     work incus profile device add --project "$project" default eth0 nic name=eth0 "network=$bridge" security.port_isolation=true
 fi
-if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ] && ! id -nG "$SUDO_USER" | grep -qw incus-admin; then
+if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ] && ! grep -qw incus-admin <<<"$(id -nG "$SUDO_USER")"; then
     work usermod -aG incus-admin "$SUDO_USER"
     say "NOTE: log out and in again, so that $SUDO_USER may use Incus."
 fi

@@ -422,6 +422,13 @@ class ARun(unittest.TestCase):
         self.assertEqual(sum(w[0] == "copy" and w[4] == "build-openssh-d12-old" for w in self.incus()["log"]), 1)
         self.assertEqual(set(self.incus()["machines"]), {"base-debian-12"})
 
+    def test_two_runs_do_not_go_at_the_same_time(self) -> None:
+        with main._alone(self.tmp / "work"):
+            for words in (("run", "--only", "openssh-d12-old", "--scanner", str(HERE / "fake-scanner")), ("remove",)):
+                code, text = self.lab(*words)
+                self.assertEqual(code, 2)
+                self.assertIn("another window", text)
+
     def test_remove(self) -> None:
         self.go("--keep-builds")
         self.assertIn("build-openssh-d12-old", self.incus()["machines"])
