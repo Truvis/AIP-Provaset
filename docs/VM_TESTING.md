@@ -340,6 +340,8 @@ Then delete the directories `provaset` and `provaset-data` in your home director
 
 The scripts were run on 25 December 2026 in fresh Debian 12 and Ubuntu 24.04 containers with systemd, sudo, a real SSH server and Docker Engine 29.10.2 inside, on x86-64. A container is close to a machine and is none: see section 5.3.
 
+On 26 December 2026 the program of version 0.4.0 was tried again. Three containers were made from the files of the cloud images of Ubuntu 24.04, of Debian 12.5 from February 2024 and of Rocky Linux 9.9. Provaset ran on the first one. The other two were in a network of their own without a way out.
+
 | Tested there | Not tested |
 | --- | --- |
 | The installation with a second run, `--dry-run`, and refusals | A real virtual machine, hardware, or an ARM processor |
@@ -348,6 +350,9 @@ The scripts were run on 25 December 2026 in fresh Debian 12 and Ubuntu 24.04 con
 | Another machine on the network cannot reach the test targets | A desktop system, other versions of Debian and Ubuntu, Docker without root |
 | An account with sudo with and without a password, an account in the group `docker`, and root | `--directory` with the disk of a virtual machine. Only plain directories were tried |
 | An installation through a proxy that inspects TLS | The direct way to the internet, without a proxy |
-| The console with its scripts, as `lab/console_kit` plays it: installation, first sign-in, a machine with a finding, version data for Debian, backup, loss and restore, an update that works and one that does not, another master key, the port opened and closed, a wrong key, a port in use, a full disk, a lost password, a restart. With `curl` in the place of a browser | Lines 4.21 to 4.41 by a person with a browser. The way through SSH from another computer. More than one machine at a time in the kit |
+| Lines 4.1 to 4.20 again on 26 December 2026, on Ubuntu 24.04 | The same on Debian 12 with this version |
+| Three machines together, on 26 December 2026: installation, all version data, and the console over the line with `ssh -L` in a real browser on another computer. Both targets added as the pages say, scanned, CVE-2024-6387 repaired and closed. The whole Debian updated and started again. Three reports, a backup, loss and restore, `update-console.sh` with the same version. The same way to the first report a second time without a browser and without a terminal | The three as virtual machines. The containers ran on the kernel of their host, and the two targets were made to name the kernel of their own system. A person at the browser: a program pressed the buttons. An update from an older version |
+| The installation with 3 GB of memory and no swap space. The programs that build took 1.4 GB, and 1.9 GB while the console ran. `get-version-data.sh` took 1.5 GB. With 1.7 GB, no swap space and the console running, building did not end within 7 minutes | Swap space. The machine had none |
+| The console with its scripts, as `lab/console_kit` plays it: installation, first sign-in, a machine with a finding, version data for Debian, backup, loss and restore, an update that works and one that does not, another master key, the port opened and closed, a wrong key, a port in use, a full disk, a lost password, a restart. With `curl` in the place of a browser. On 26 December 2026 again with this version, on both systems, each in one go and with version data | Lines 4.21 to 4.41 by a person with a browser. The way through SSH from another computer. More than one machine at a time in the kit |
 
 `make console-kit` plays the scripts of the console on both systems. `make check-scripts` repeats a part of this without Docker, and `make check-packaging` reads the scripts for things that they must never do.
