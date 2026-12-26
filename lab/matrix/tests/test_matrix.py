@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import contextlib
 import copy
+import gzip
 import hashlib
 import http.client
 import importlib.util
@@ -60,7 +61,7 @@ class TheTable(unittest.TestCase):
             ("openssh-d12-new--default", "CVE-2024-6387", "repaired"), ("openssh-d12-old--default", "CVE-2025-26465", "closed"), ("openssh-d12-old--on", "CVE-2025-26465", "open"),
             ("nginx-d12-old--default", "CVE-2026-42945", "closed"), ("nginx-d12-old--on", "CVE-2026-42945", "open"), ("nginx-d12-old--broken", "CVE-2026-42945", "open"),
             ("nginx-d12-new--on", "CVE-2026-42945", "repaired"), ("tomcat-d12-old--broken", "CVE-2025-24813", "open"), ("redis-d12-old--off", "CVE-2025-49844", "unclear"),
-            ("postfix-d12-old--half", "CVE-2023-51764", "open"), ("postfix-d12-new--default", "CVE-2023-51764", "open"), ("postfix-d12-new--half", "CVE-2023-51764", "closed"),
+            ("postfix-d12-old--half", "CVE-2023-51764", "open"), ("postfix-d12-new--default", "CVE-2023-51764", "open"), ("postfix-d12-new--half", "CVE-2023-51764", "repaired"),
         ]:
             self.assertEqual(self.truth(machine, cve), word, f"{machine} {cve}")
 
@@ -160,6 +161,17 @@ class TheJudge(unittest.TestCase):
         self.assertEqual([a.verdict for a in answers], ["right"])
         self.assertEqual(extra, {"CVE-2024-0001": "exposed"})
         self.assertEqual(judge.from_rows(report), {"CVE-2016-0001", "CVE-2025-49844"})
+
+    def test_silence_about_a_flaw_in_the_version_rows_is_an_answer(self) -> None:
+        """The rows are written as "provaforge bundle" writes them, without "CVE-". Seen with Postfix, which ships its repair switched off."""
+        machine = next(m for m in table.load().machines if m.id == "postfix-d12-new--default")
+        line = '{"package":"postfix","fixed":{"3.7.9-0+deb12u1":["2023-51764"]},"unfixed":["2026-43964"]}\n'
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "rows").mkdir()
+            for name, verdict in (("debian-11", judge.NO_CHECK), ("debian-12", judge.DANGEROUS)):
+                (Path(tmp) / "rows" / f"{name}.jsonl.gz").write_bytes(gzip.compress(line.encode()))
+                answers = judge.compare(machine, {"targets": [{"findings": []}]}, judge.Content(Path(tmp)))[0]
+                self.assertEqual([a.verdict for a in answers], [verdict], name)
 
     def test_the_worst_of_two_findings_counts_and_an_error_is_no_answer(self) -> None:
         two = {"targets": [{"findings": [{"id": "CVE-2024-0001", "verdict": "affected_not_exposed"}, {"id": "X", "aliases": ["CVE-2024-0001"], "verdict": "exposed"}]}]}

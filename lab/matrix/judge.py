@@ -84,15 +84,15 @@ class Content:
         for path in sorted((directory / "detections").glob("*.json")):
             entry = json.loads(path.read_text(encoding="utf-8"))
             self.detections |= {entry["id"], *(entry.get("aliases") or [])}
-        self.rows: dict[str, bool] = {}
+        self.rows: dict[str, bytes] = {}
 
-    def covers(self, cve: str) -> bool:
+    def covers(self, cve: str, system: str) -> bool:
+        """system is the id of a base. The version rows of a release stand in a file with the same name, and an id in them has no "CVE-"."""
         if cve in self.detections:
             return True
-        if cve not in self.rows:
-            needle = f'"{cve}"'.encode()
-            self.rows[cve] = any(needle in _unpacked(path) for path in sorted((self.directory / "rows").glob("*.jsonl.gz")))
-        return self.rows[cve]
+        if system not in self.rows:
+            self.rows[system] = _unpacked(self.directory / "rows" / f"{system}.jsonl.gz")
+        return f'"{cve.removeprefix("CVE-")}"'.encode() in self.rows[system]
 
 
 def _unpacked(path: Path) -> bytes:
@@ -121,7 +121,7 @@ def compare(machine: table.Machine, report: dict[str, Any], content: Content) ->
             word, verdict = said[cve], judge(truth.word, said[cve])
         elif cve in lost:
             word, verdict = "the check failed", UNKNOWN
-        elif not content.covers(cve):
+        elif not content.covers(cve, machine.build.base_id):
             word, verdict = SILENT, NO_CHECK
         else:
             word, verdict = SILENT, judge(truth.word, SILENT)

@@ -28,7 +28,7 @@ HASH = re.compile(r"^[0-9a-f]{64}$")
 SETTING_FIELDS = {"says", "first", "write", "run", "restart", "ends", "proof", "closes", "unclear"}
 PROOF_FIELDS = {"run", "ask", "has", "hasnt", "exit"}
 SERVICE_FIELDS = {"title", "like", "packages", "with", "unit", "recipe", "memory", "nested", "install", "installed", "settings"}
-ROW_FIELDS = {"id", "service", "base", "version", "day", "suite", "url", "states", "flaws", "closes", "unclear", "source"}
+ROW_FIELDS = {"id", "service", "base", "version", "day", "suite", "url", "states", "flaws", "repairs", "source"}
 
 
 class TableError(Exception):
@@ -136,12 +136,12 @@ def service_of(data: dict[str, Any], name: str) -> dict[str, Any]:
 def _truth(cve: str, word: str, name: str, setting: dict[str, Any], row: dict[str, Any]) -> Truth:
     if word == "repaired":
         return Truth(REPAIRED, f"{row['version']} has the repair")
-    for source in ((row.get("closes") or {}).get(name) or {}, setting.get("closes") or {}):
-        if cve in source:
-            return Truth(CLOSED, source[cve])
-    for source in ((row.get("unclear") or {}).get(name) or {}, setting.get("unclear") or {}):
-        if cve in source:
-            return Truth(UNCLEAR, source[cve])
+    if cve in ((row.get("repairs") or {}).get(name) or {}):
+        return Truth(REPAIRED, row["repairs"][name][cve])
+    if cve in (setting.get("closes") or {}):
+        return Truth(CLOSED, setting["closes"][cve])
+    if cve in (setting.get("unclear") or {}):
+        return Truth(UNCLEAR, setting["unclear"][cve])
     return Truth(OPEN, f"{row['version']} has the flaw, and nothing in this setting closes it")
 
 
@@ -237,6 +237,9 @@ def _problems(data: Any) -> list[str]:
                 bad(where, f"the service has no setting {name!r}")
         if not row.get("flaws"):
             bad(where, "no flaw: nothing would be expected of this machine")
+        for name, repairs in (row.get("repairs") or {}).items():
+            if name not in (row.get("states") or []) or set(repairs) - set(row.get("flaws") or {}):
+                bad(where, "repairs names a setting and a flaw of this row, with the reason")
         for cve, word in (row.get("flaws") or {}).items():
             if not CVE.match(cve) or word not in ("affected", "repaired"):
                 bad(where, f"{cve}: {word} (affected or repaired)")

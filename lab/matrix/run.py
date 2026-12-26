@@ -25,7 +25,7 @@ from incus import PATIENCE, IncusError
 from machines import NET, Maker, NotReached, host_keys, log, name_of
 
 KEEP_FREE = 900  # MB that stay free for the lab machine itself, its scanner and the disk cache
-SCANNER = 150  # MB of one scan
+SCANNER = 320  # MB of one scan with version rows, measured. Without rows it is less
 AROUND = 20  # MB that a machine costs outside of itself: the supervisor of Incus (13 measured) and the kernel (about 5)
 FIRST, LAST = 11, 250  # last number of an address
 VIEWS = {"user": "provaset", "root": "root"}

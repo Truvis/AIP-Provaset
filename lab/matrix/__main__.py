@@ -33,7 +33,7 @@ import table
 from archive import PORT, Archive, ArchiveError
 from incus import Incus, IncusError
 from machines import REPO, Maker, NotReached, log
-from run import AROUND, KEEP_FREE, Run, available_mb, groups, scan_key
+from run import AROUND, KEEP_FREE, SCANNER, Run, available_mb, groups, scan_key
 
 WORK = Path(os.environ.get("PROVASET_MATRIX_DIR") or REPO / "lab/.out/matrix")
 
@@ -64,7 +64,7 @@ def _check(_: argparse.Namespace) -> int:
 
 
 def _plan(args: argparse.Namespace) -> int:
-    machines, budget = _chosen(_load(), args.only), args.memory or available_mb() - KEEP_FREE - 300
+    machines, budget = _chosen(_load(), args.only), args.memory or available_mb() - KEEP_FREE - 2 * SCANNER
     planned = groups(machines, budget, args.at_once)
     print(f"{budget} MB for machines at the same time. {len(planned)} groups:")
     for number, group in enumerate(planned, 1):

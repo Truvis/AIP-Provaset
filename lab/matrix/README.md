@@ -93,7 +93,7 @@ Alpine is not in here. It has no systemd, and its cases stay in the Docker lab (
 
 ## Add a row
 
-1. Write the row into `table.yaml`: the version, a day on which the archive had it, `affected` or `repaired` for each flaw, and the page that says so. For another setting write what it closes and why, in the words of the vendor. **Never take it from an answer of the scanner.**
+1. Write the row into `table.yaml`: the version, a day on which the archive had it, `affected` or `repaired` for each flaw, and the page that says so. For another setting write what it closes and why, in the words of the vendor. When an update brings a repair and leaves it switched off, the build is `affected`, and `repairs` names the setting that completes it (see Postfix). **Never take it from an answer of the scanner.**
 2. `python3 lab/matrix lock` asks the archive of that day and writes the checksums. It says so when the archive does not have this version.
 3. `python3 lab/matrix check`, then `run --only` the new row.
 
@@ -127,7 +127,7 @@ Measured on 2026-12-26 with Incus 6.0.0 of Ubuntu 24.04: copies of Debian 12 wit
 
 - **About 24 MB for each machine.** Half of it is not the machine: Incus runs a supervisor of 13 MB for each container. The system itself holds about 7 MB of its own and shares its libraries with nobody, because each copy has its own files on btrfs. Those pages can be thrown away, so on a full machine it gets slower before it gets short.
 - **The service decides.** A machine with PostgreSQL holds 31 MB, one with Tomcat or MariaDB more than 100. The number `memory` of a service in `table.yaml` is what the lab plans with, plus 20 MB for Incus and the kernel.
-- **A scan needs memory too**, on the lab machine: 150 MB are kept for each, and 900 MB for the lab machine itself.
+- **A scan needs memory too**, on the lab machine: a scan with version rows holds 310 MB (measured), two run at a time, and 900 MB are kept for the lab machine itself.
 - So with **3 to 4 GB: ten machines at a time**, which is what the lab does. Forty small ones fit into 4 GB at rest and leave nothing for scans or for Tomcat. More machines at a time make the run hardly faster, because scans and installations wait for the processors.
 - Each container has a limit of three times its number, so one that goes wild stops itself and not the lab machine. That needs control groups of version 2, which Ubuntu 24.04 has.
 - On disk a system takes 100 to 200 MB, compressed. Copies cost only what differs. The packages that were fetched stay in `lab/.out/matrix/archive`.
