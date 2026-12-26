@@ -38,6 +38,10 @@ type Flaw struct {
 	Partly  []Release
 	// TakenBack is true when the content has withdrawn what it said.
 	TakenBack bool
+	// Programs are what it is about beside packages: programs and libraries that no
+	// package manager installs, and systems of devices. No list of packages has them, so
+	// only the facts of a machine can tell.
+	Programs []string
 }
 
 // Release names a release of a distribution.
@@ -117,6 +121,9 @@ type CVEMachineRow struct {
 	Platform string
 	Owner    string
 	Trouble  Trouble
+	// Paused is true for a machine that nobody scans now. What was found on it is open
+	// until somebody looks again.
+	Paused bool
 	// LastGoodScanAt is zero for a machine that was never read. ContentVersion is
 	// the content of that scan, Failed how many detections failed in it.
 	LastGoodScanAt time.Time
@@ -169,8 +176,10 @@ type CVEMachine struct {
 	Mark   model.WhyMark   `json:"mark"`
 	Answer model.WhyAnswer `json:"answer"`
 	State  CVEState        `json:"state,omitempty"`
-	// Trouble is why the machine was not read, for AnswerNotRead.
+	// Trouble is why the machine was not read, for AnswerNotRead. Paused is true for a
+	// machine that nobody scans now, whatever its answer is.
 	Trouble Trouble `json:"trouble,omitempty"`
+	Paused  bool    `json:"paused,omitempty"`
 	// Reason says it in one sentence. It holds names from the machine and is
 	// plain text.
 	Reason string `json:"reason"`
@@ -240,15 +249,19 @@ type CVEPage struct {
 	// Attacks is the whole record.
 	Attacks AttackRecord `json:"attacks"`
 
-	// The numbers count enabled machines, each once. Have is divided by States,
-	// and Have, Unknown and Clear add up to Machines.
+	// The numbers count machines, each once, also those that are paused. Have is
+	// divided by States, and Have, Unknown and Clear add up to Machines.
 	Machines int              `json:"machines"`
 	Have     int              `json:"have"`
 	Unknown  int              `json:"unknown"`
 	Clear    int              `json:"clear"`
 	States   map[CVEState]int `json:"states"`
-	// NotRead are those of Unknown that could not be read or never were.
-	NotRead int        `json:"not_read"`
+	// NotRead are those of Unknown that nobody has read for today: never, not for
+	// more than FreshDays, paused, or because the last scan did not get in. Paused are
+	// those of Machines that nobody scans now, HavePaused those of them that have it.
+	NotRead    int `json:"not_read"`
+	Paused     int `json:"paused"`
+	HavePaused int `json:"have_paused"`
 	Late    int        `json:"late"`
 	Groups  []CVEGroup `json:"groups"`
 
@@ -286,13 +299,13 @@ type CVEMachineFilter struct {
 	// Query is a part of the name of a machine.
 	Query string
 	// Read is false for machines that no scan has ever read, true for the others,
-	// nil for both.
-	Read *bool
+	// nil for both. Paused does the same for machines that nobody scans now.
+	Read, Paused *bool
 }
 
 func (f CVEMachineFilter) keep(m CVEMachine) bool {
 	return (len(f.Marks) == 0 || slices.Contains(f.Marks, m.Mark)) && (len(f.Answers) == 0 || slices.Contains(f.Answers, m.Answer)) && (len(f.States) == 0 || slices.Contains(f.States, m.State)) &&
-		(f.Read == nil || *f.Read != m.CheckedAt.IsZero()) && (f.Owner == "" || strings.EqualFold(f.Owner, m.Owner)) && (f.Query == "" || strings.Contains(strings.ToLower(m.Machine.Name), strings.ToLower(f.Query)))
+		(f.Read == nil || *f.Read != m.CheckedAt.IsZero()) && (f.Paused == nil || *f.Paused == m.Paused) && (f.Owner == "" || strings.EqualFold(f.Owner, m.Owner)) && (f.Query == "" || strings.Contains(strings.ToLower(m.Machine.Name), strings.ToLower(f.Query)))
 }
 
 // statementsFor returns what is said about the release of a machine, the most
@@ -361,9 +374,28 @@ func (f *Flaw) AnswerFor(m CVEMachineRow, active int64, compare model.CompareFun
 		// The last scan was made before the console kept the release of a machine.
 		x.Platform = m.Finding.Fix.Platform()
 	}
-	f.answer(&x, m, active, compare, now)
+	if f.answer(&x, m, active, compare, now); m.Paused {
+		x.pause(m)
+	}
 	x.Mark = x.Answer.Mark()
 	return x
+}
+
+// pause says that nobody scans the machine now. What was found there is still open.
+// Everything else is of the day of its last scan, and no answer for today.
+func (x *CVEMachine) pause(m CVEMachineRow) {
+	read := ", and no scan has ever read it"
+	if !m.LastGoodScanAt.IsZero() {
+		read = ", and was read last on " + m.LastGoodScanAt.UTC().Format("2 January 2006")
+	}
+	if x.Paused = true; x.Answer == model.AnswerHasIt {
+		x.Reason += ". The machine is paused" + read
+		return
+	}
+	x.Answer, x.Reason, x.Trouble, x.unsure = model.AnswerNotRead, "The machine is paused"+read, TroubleNone, ""
+	if x.FindingID == "" {
+		x.Package, x.Installed, x.Fixed = "", "", ""
+	}
 }
 
 // Unsure is the reason why only the facts of the machine can tell whether the answer
@@ -401,11 +433,17 @@ func answerInShort(x *model.Explanation) string {
 	case model.AnswerNotInstalled:
 		return "The package is not on the machine"
 	case model.AnswerNotAffected:
-		if x.Op == "<" {
+		switch {
+		case x.Op == "<":
 			return "The installed version is older than the flaw"
+		case x.Reason != "" && x.Package != "":
+			return Visible(WithoutPaths(x.Reason), 300)
 		}
 		return "The vendor says that this system does not have it"
 	case model.AnswerNoStatement:
+		if x.Reason != "" && len(x.Packages) > 0 && x.Package == "" {
+			return Visible(WithoutPaths(x.Reason), 300)
+		}
 		return "The content says nothing about this CVE for " + Visible(cmp.Or(x.System, "this system"), 60)
 	case model.AnswerNoData:
 		return "Nothing in the content names this CVE"
@@ -471,9 +509,9 @@ func (f *Flaw) answer(x *CVEMachine, m CVEMachineRow, active int64, compare mode
 		default:
 			x.State, x.Reason = CVEUndecided, "The version has the flaw, and a setting that decides could not be read"
 		}
-		switch m.Trouble {
-		case TroubleNone:
-		case TroubleOutdated:
+		switch {
+		case m.Trouble == TroubleNone, m.Paused: // pause says when it was read
+		case m.Trouble == TroubleOutdated:
 			x.Reason += ". The last scan was more than " + strconv.Itoa(FreshDays) + " days ago"
 		default:
 			x.Reason += ". The last scan did not get in"
@@ -525,6 +563,14 @@ func (f *Flaw) fromPackages(x *CVEMachine, m CVEMachineRow, active int64, compar
 	if m.Unread || m.Versions == VersionUnread {
 		say(model.AnswerNotRead, "The list of the installed packages or the release could not be read")
 		return
+	}
+	if len(f.Programs) > 0 {
+		// The list of the packages can say "has it not", and the program lies beside them.
+		defer func() {
+			if x.Answer.Mark() != model.MarkHas {
+				x.unsure = "It is about " + Visible(strings.Join(f.Programs[:min(len(f.Programs), 3)], ", "), 200) + " too, and there are no facts of a scan that has looked for it"
+			}
+		}()
 	}
 	if len(f.Statements) == 0 {
 		reason := "Nothing in the content names this CVE"
@@ -694,15 +740,19 @@ func compareDue(a, b time.Time) int {
 }
 
 // GroupCVEMachines makes the groups of the page from a sorted list. "Not read"
-// has two: never read, and not read today.
+// has three: paused, never read, and not read today.
 func GroupCVEMachines(list []CVEMachine) []CVEGroup {
 	groups := []CVEGroup{}
 	place := map[string]int{}
 	parts := map[string]map[string]int{}
 	for _, m := range list {
-		never := m.Answer == model.AnswerNotRead && m.CheckedAt.IsZero()
+		paused := m.Answer == model.AnswerNotRead && m.Paused
+		never := m.Answer == model.AnswerNotRead && m.CheckedAt.IsZero() && !paused
 		key := string(m.Answer) + "/" + string(m.State)
-		if never {
+		switch {
+		case paused:
+			key += "/paused"
+		case never:
 			key += "/never"
 		}
 		i, ok := place[key]
@@ -714,8 +764,11 @@ func GroupCVEMachines(list []CVEMachine) []CVEGroup {
 			if m.State != "" {
 				q += "&state=" + string(m.State)
 			}
-			if m.Answer == model.AnswerNotRead {
-				q += "&read=" + strconv.FormatBool(!never)
+			switch {
+			case paused:
+				q += "&paused=true"
+			case m.Answer == model.AnswerNotRead:
+				q += "&paused=false&read=" + strconv.FormatBool(!never)
 			}
 			groups = append(groups, CVEGroup{Mark: m.Mark, Answer: m.Answer, State: m.State, Title: title, About: about, First: []CVEMachine{}, Parts: []CVEPart{}, Query: q})
 		}
@@ -730,7 +783,9 @@ func GroupCVEMachines(list []CVEMachine) []CVEGroup {
 		label := cmp.Or(m.Platform, m.OS)
 		if m.Mark == model.MarkUnknown {
 			label = m.Reason
-			if m.Trouble != TroubleNone {
+			if paused {
+				label = "The machine is paused"
+			} else if m.Trouble != TroubleNone {
 				label = TroubleWords(m.Trouble)
 			}
 		}
@@ -784,6 +839,9 @@ func cveGroupWords(m CVEMachine, never bool) (title, about string) {
 	}
 	switch m.Answer {
 	case model.AnswerNotRead:
+		if m.Paused {
+			return "Not known: paused", "Nobody scans these machines now, and what was read before does not count for today"
+		}
 		if never {
 			return "Not known: never read", "No scan has read these machines yet"
 		}

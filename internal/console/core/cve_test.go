@@ -176,7 +176,7 @@ func TestGroupsOfOneFlaw(t *testing.T) {
 	for _, g := range groups {
 		titles = append(titles, g.Title+" "+g.Query)
 	}
-	want := []string{"Have it, exposed answer=has_it&state=exposed", "Have it, by version answer=has_it&state=by_version", "Not known: never read answer=not_read&read=false", "Not known: not read by the last scan answer=not_read&read=true", "Repaired answer=repaired"}
+	want := []string{"Have it, exposed answer=has_it&state=exposed", "Have it, by version answer=has_it&state=by_version", "Not known: never read answer=not_read&paused=false&read=false", "Not known: not read by the last scan answer=not_read&paused=false&read=true", "Repaired answer=repaired"}
 	if strings.Join(titles, "\n") != strings.Join(want, "\n") {
 		t.Errorf("got\n%s\nwant\n%s", strings.Join(titles, "\n"), strings.Join(want, "\n"))
 	}

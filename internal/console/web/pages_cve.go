@@ -239,7 +239,7 @@ func (s *Server) cveData(ctx context.Context, r *Request, id string) (*cvePage, 
 		page.Proof += ". " + num(x.Late) + " late"
 	}
 	if x.NotRead > 0 {
-		page.NotRead = num(x.NotRead) + " could not be read"
+		page.NotRead = num(x.NotRead) + " not checked"
 	}
 
 	// The machines.
@@ -433,7 +433,7 @@ func cveFilterOf(q url.Values) (f core.CVEMachineFilter, on bool, err error) {
 	if f, err = CVEMachineFilterOf(q); err != nil {
 		return f, false, err
 	}
-	return f, len(f.Marks)+len(f.Answers)+len(f.States) > 0 || f.Read != nil || f.Owner != "" || f.Query != "" || q.Get("cursor") != "" || q.Get("all") != "", nil
+	return f, len(f.Marks)+len(f.Answers)+len(f.States) > 0 || f.Read != nil || f.Paused != nil || f.Owner != "" || f.Query != "" || q.Get("cursor") != "" || q.Get("all") != "", nil
 }
 
 // cveMachines is the list of the machines with some of the answers, each with its
@@ -449,6 +449,8 @@ func (s *Server) cveMachines(ctx context.Context, r *Request, page *cvePage, x c
 	switch {
 	case len(f.States) == 1:
 		chosen = string(f.States[0])
+	case len(f.Answers) == 1 && f.Paused != nil && *f.Paused:
+		chosen = "paused"
 	case len(f.Answers) == 1 && f.Read != nil && !*f.Read:
 		chosen = "never"
 	case len(f.Answers) == 1:
@@ -466,6 +468,8 @@ func (s *Server) cveMachines(ctx context.Context, r *Request, page *cvePage, x c
 		v := string(cmp.Or(string(g.State), string(g.Answer)))
 		if g.Answer == model.AnswerNotRead && strings.Contains(g.Query, "read=false") {
 			v = "never"
+		} else if strings.Contains(g.Query, "paused=true") {
+			v = "paused"
 		}
 		if v == chosen {
 			out.Head = g.Title

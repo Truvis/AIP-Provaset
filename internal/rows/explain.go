@@ -85,6 +85,19 @@ func (d *Data) Named(id string, os *model.OSFact) Naming {
 	return n
 }
 
+// Beside returns the programs, the libraries, and the systems other than Linux
+// distributions that the content has a statement about for one CVE. No list of packages
+// has them. It goes through every file, so a caller keeps the answer.
+func (d *Data) Beside(id string) []string {
+	c, ok := ParseCVE(id)
+	if d == nil || !ok || d.revoked[c] {
+		return nil
+	}
+	var n Naming
+	d.others.naming(&n, c, &model.OSFact{})
+	return slices.Concat(n.Programs, n.Systems)
+}
+
 // naming adds what the files of format 1.3 say. What the index takes back is left out.
 func (o *others) naming(n *Naming, id ID, os *model.OSFact) {
 	seen := map[*Maker]bool{}

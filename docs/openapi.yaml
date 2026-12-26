@@ -8005,7 +8005,7 @@ paths:
   /api/v1/cves/{id}/machines:
     get:
       operationId: getCvesIdMachines
-      summary: Every enabled machine with its answer about a CVE and the reason, those that have it first
+      summary: Every machine with its answer about a CVE and the reason, those that have it first
       tags:
         - cves
       x-role: viewer
@@ -8042,6 +8042,11 @@ paths:
         - name: read
           in: query
           description: true or false, whether a scan has ever read the machine
+          schema:
+            type: string
+        - name: paused
+          in: query
+          description: true or false, whether the machine is paused
           schema:
             type: string
         - name: owner
@@ -8129,6 +8134,11 @@ paths:
         - name: read
           in: query
           description: true or false, whether a scan has ever read the machine
+          schema:
+            type: string
+        - name: paused
+          in: query
+          description: true or false, whether the machine is paused
           schema:
             type: string
         - name: owner
@@ -10186,6 +10196,8 @@ components:
             - false_alarm
         trouble:
           type: string
+        paused:
+          type: boolean
         reason:
           type: string
         package:
@@ -10241,6 +10253,8 @@ components:
         - clear
         - states
         - not_read
+        - paused
+        - have_paused
         - late
         - groups
         - fixed
@@ -10287,6 +10301,10 @@ components:
           additionalProperties:
             type: integer
         not_read:
+          type: integer
+        paused:
+          type: integer
+        have_paused:
           type: integer
         late:
           type: integer

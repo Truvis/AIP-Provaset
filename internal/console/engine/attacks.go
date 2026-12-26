@@ -124,7 +124,11 @@ func (c *Content) Flaw(cve string) (core.Flaw, bool) {
 			f.Partly = append(f.Partly, r)
 		}
 	}
-	f.Package = core.UsualPackage(f.Statements)
+	f.Programs = a.set.Rows.Beside(cve)
+	if f.Package = core.UsualPackage(f.Statements); f.Package == "" && len(f.Programs) > 0 {
+		f.Package = f.Programs[0]
+	}
+	known = known || len(f.Programs) > 0
 	if x := a.set.Index; x != nil && !known && f.Through == "" {
 		f.TakenBack = slices.ContainsFunc(x.Withdrawn, func(w model.Withdrawn) bool { return w.ID == cve })
 	}

@@ -60,7 +60,8 @@ func (s *AttackService) Record(_ context.Context, p Principal, cve string) (Atta
 	return NewAttackRecord(s.content.AttackRecord(id), f.Severity.Vector), nil
 }
 
-// machinesOf answers for every enabled machine, in the order of the page.
+// machinesOf answers for every machine, in the order of the page. One that is paused is
+// there too: what was found on it is open.
 func machinesOf(ctx context.Context, r Reader, content AttackContent, f Flaw, compare model.CompareFunc, now time.Time) (list []CVEMachine, active int64, first *Finding, err error) {
 	if v, err := r.ContentVersions(ctx, Page{Limit: 1}); err != nil {
 		return nil, 0, nil, err
@@ -230,6 +231,11 @@ const maxMadeReports = 3
 func (c *CVEPage) count(list []CVEMachine) {
 	c.Machines = len(list)
 	for _, m := range list {
+		if m.Paused {
+			if c.Paused++; m.Mark == model.MarkHas {
+				c.HavePaused++
+			}
+		}
 		switch m.Mark {
 		case model.MarkHas:
 			c.Have++

@@ -217,3 +217,33 @@ func TestBriefExample(t *testing.T) {
 	}
 	t.Log(r.Outline.Pages, "pages")
 }
+
+// An attacked flaw whose machines are all paused was "found on no machine", next to a
+// head that counted its findings as open.
+func TestThreatBriefWithPausedMachines(t *testing.T) {
+	b := briefBench(t, estate{30, 60, 7})
+	def := core.ReportDefinition{Type: core.ReportBrief, CVE: "CVE-2023-4911"}
+	before := b.document(t, b.make(t, def)).Brief
+	if before.Have == 0 {
+		t.Fatal("nobody has it")
+	}
+	if err := b.store.Update(ctx, func(tx core.Tx) error {
+		return each(ctx, func(p core.Page) (core.List[core.Machine], error) {
+			return tx.Machines(ctx, core.MachineFilter{}, core.SortMachineName, core.Ascending, p)
+		}, func(m core.Machine) error {
+			m.Enabled = false
+			return tx.UpdateMachine(ctx, m, operator.Actor(), b.clock)
+		})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	r := b.make(t, def)
+	x := b.document(t, r).Brief
+	if x.Have != before.Have || x.Clear != 0 || x.Have+x.Unknown != 30 {
+		t.Errorf("%d have it, %d not known, %d clear. Before the pause %d had it", x.Have, x.Unknown, x.Clear, before.Have)
+	}
+	all := strings.Join(texts(b.checkWords(t, r)), "\n")
+	if strings.Contains(all, "found on no machine") || strings.Contains(all, "No scan has found it") || !strings.Contains(all, "The machine is paused") {
+		t.Errorf("%s", all)
+	}
+}

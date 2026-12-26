@@ -311,10 +311,7 @@ func (w *World) cveRows(ids, sources []string) []core.CVEMachineRow {
 	out := []core.CVEMachineRow{}
 	place := map[*machine]int{}
 	for _, m := range w.machines {
-		if !m.Enabled {
-			continue
-		}
-		r := core.CVEMachineRow{Machine: m.Ref(), Kind: m.Kind, OS: m.OS, Owner: m.Owner, Trouble: core.TroubleOf(m.Machine), LastGoodScanAt: m.LastGoodScanAt, ContentVersion: 42}
+		r := core.CVEMachineRow{Paused: !m.Enabled, Machine: m.Ref(), Kind: m.Kind, OS: m.OS, Owner: m.Owner, Trouble: core.TroubleOf(m.Machine), LastGoodScanAt: m.LastGoodScanAt, ContentVersion: 42}
 		if m.Kind != core.AccessWeb && !m.LastGoodScanAt.IsZero() {
 			r.Platform, r.Versions = major(m.OS), core.VersionFull
 		}

@@ -7,6 +7,7 @@ import (
 
 	"provaset/internal/brand"
 	"provaset/internal/console/core"
+	"provaset/internal/console/report/frozen"
 	"provaset/internal/model"
 )
 
@@ -39,7 +40,7 @@ func (b *builder) briefAnswer() []Block {
 	all := x.Have + x.Unknown + x.Clear
 	switch {
 	case all == 0:
-		return answer(one, "No machine that is switched on is in the scope of this report, so nothing can be said about any.", x.Attacks.Sentence)
+		return answer(one, "No machine is in the scope of this report, so nothing can be said about any.", x.Attacks.Sentence)
 	case x.Have > 0:
 		one += " " + num(x.Have) + " of " + count(all, "machine") + " " + is(x.Have, "has", "have") + " it."
 	case x.Unknown == all:
@@ -125,7 +126,11 @@ func (b *builder) briefMachines() Section {
 			if m.Fixed == "" {
 				to = text(quiet("No update yet"))
 			}
-			t.Rows = append(t.Rows, Row{Cells: []Cell{cell(b.machineOS(m.Machine)...), cell(stateWords(m.State)), cell(from...), cell(to...), cell(owner(b.doc.MachineList[m.Machine].Owner)), cell(b.due(m.DueAt, false)...)}})
+			name := cell(b.machineOS(m.Machine)...)
+			if on := b.doc.MachineList[m.Machine]; on.State == frozen.Off {
+				name = name.and(quiet("The machine is paused. It was read last on " + b.day(on.LastGood)))
+			}
+			t.Rows = append(t.Rows, Row{Cells: []Cell{name, cell(stateWords(m.State)), cell(from...), cell(to...), cell(owner(b.doc.MachineList[m.Machine].Owner)), cell(b.due(m.DueAt, false)...)}})
 		}
 		s.Blocks = append(append(s.Blocks, t), b.cut(shown, len(have))...)
 	}

@@ -251,7 +251,7 @@ type AttackReader interface {
 	// OpenOfDetections returns the open findings of some detections with what a
 	// change that is written back needs.
 	OpenOfDetections(ctx context.Context, detectionIDs []string) ([]Finding, error)
-	// CVEMachines returns every enabled machine with what an answer about a flaw
+	// CVEMachines returns every machine with what an answer about a flaw
 	// needs, the findings of the detections and the packages that were built from
 	// one of the sources.
 	CVEMachines(ctx context.Context, detectionIDs, sources []string) ([]CVEMachineRow, error)

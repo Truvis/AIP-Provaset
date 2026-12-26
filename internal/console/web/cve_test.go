@@ -11,7 +11,7 @@ import (
 
 func TestCVEPage(t *testing.T) {
 	v := visit(t, demo.Options{}, "j.hale")
-	v.get("/cve/CVE-2024-6387").has(t, 200, "OpenSSH sshd signal handler race condition", "8machines have it7 exposed, 1 not exposed. 2 late", "9not known6 could not be read", "24do not have itEach with its reason",
+	v.get("/cve/CVE-2024-6387").has(t, 200, "OpenSSH sshd signal handler race condition", "8machines have it7 exposed, 1 not exposed. 2 late", "9not known6 not checked", "24do not have itEach with its reason",
 		"Have it, exposed", "Not known: never read", "Repaired", "Not affected", "Make a threat brief", "CSV",
 		"Exploit code is public. No report of attacks was found in 3 sources", "It works over the network, and no account is needed.", "Trend Micro", "we did not notice any trend change", "a proof of concept is public", "T1190", "Whether a machine keeps such logs is not read", "This says what attackers do elsewhere. It does not say that you were attacked.",
 		"Fixed in", "Debian 12", "First seen here on monitor-01", "By A. Moreau").hasNot(t, "not exploited")
