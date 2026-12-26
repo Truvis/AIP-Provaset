@@ -355,7 +355,7 @@ func (r *run) keys() {
 	}
 	to := "/settings/notifications/" + idIn(r.admin.page("/settings/notifications/new?kind=webhook").submit("/settings/notifications", fields, 303).next())
 	r.admin.page(to).submit(to+"/test", nil, 303)
-	r.admin.page(to, "1 message in the last 7 days", "Delivered")
+	r.admin.page(to, "Delivered")
 	check(r.hook.count("destination.test") == 1, "the webhook has got no test message")
 }
 
@@ -377,7 +377,7 @@ func (r *run) machines() {
 // SELinux.
 func (r *run) install(m *machine) {
 	page := r.admin.page("/machines/new?machine="+m.id+"&step=key", "Run this on "+m.name)
-	commands := regexp.MustCompile(`(?s)<div class="cmd"><pre[^>]*><code>(.*?)</code>`).FindAllStringSubmatch(string(page.body), -1)
+	commands := regexp.MustCompile(`(?s)<div class="cmd[^"]*"><code[^>]*>(.*?)</code>`).FindAllStringSubmatch(string(page.body), -1)
 	check(len(commands) >= 2, "the page has no commands: %s", page.main())
 	for _, c := range commands[:2] {
 		command := html.UnescapeString(regexp.MustCompile(`<[^>]*>`).ReplaceAllString(c[1], ""))
@@ -464,8 +464,9 @@ func (r *run) scan() {
 		}
 	}
 	check(found, "no update for openssh: %v", fixes)
-	r.admin.page("/", "web-01 Exposed", "db-01 Exposed", "openssh to 1:9.2p1-2+deb12u")
-	r.admin.page("/findings/"+text(d, "finding.id"), "Exposed. This machine has the flaw", "How this verdict was reached", "Installed "+oldBuild[:len(oldBuild)-1])
+	r.admin.page("/?view=security", "findings on 2 of 2 machines", "openssh to 1:9.2p1-2+deb12u")
+	r.admin.page("/findings?group=none&verdict=exposed", "web-01", "db-01")
+	r.admin.page("/findings/"+text(d, "finding.id"), "Exposed This machine has the flaw", "How this verdict was reached", "Installed "+oldBuild[:len(oldBuild)-1])
 	a := r.api.do("GET", "/api/v1/findings/export?state=open&columns=machine,detection_id,verdict", "", nil)
 	rows, _ := strconv.Atoi(a.header.Get("Provaset-Rows"))
 	check(rows > 0 && strings.Count(string(a.body), "\n") == rows+1, "the export says %d rows: %s", rows, a.body)
@@ -494,7 +495,7 @@ func (r *run) repair() {
 	check(text(f, "state") == "open" && text(f, "verdict") == "version_unknown" && text(f, "fix.kind") == "restart", "an update without a restart: %v", f)
 	r.admin.page("/findings/"+text(f, "id"), "The update is installed. Restart what runs since before it.", "it has to be restarted")
 	r.admin.page("/machines/"+r.repaired.id, "An update waits for a restart: sshd")
-	r.admin.page("/", "On 1 machine a program runs since before its update")
+	r.admin.page("/?view=security", "On 1 machine a program runs since before its update")
 	check(len(list(r.api.get("/api/v1/machines?restart=true"), "items")) == 1, "the machines that wait for a restart")
 	docker("restart", "-t", "2", r.repaired.container)
 	r.repaired.up()
@@ -519,8 +520,9 @@ func (r *run) stopped() {
 	check(text(f, "state") == "open" && text(f, "last_seen_at") == text(before, "last_seen_at"), "the finding of a machine that is off: %v", f)
 	m := r.api.get("/api/v1/machines/" + r.stays.id)
 	check(text(m, "last_error") != "" && text(m, "access.error_kind") == "unreachable" && text(m, "last_good_scan_at") != "", "the machine: %v", m)
-	r.admin.page("/access", "1 was not. Their findings stay open until a good scan", "db-01", "No answer")
-	r.admin.page("/", "Not checked No answer on port 22. From ", "1 machine was not checked, so the real number may be higher")
+	r.admin.page("/access", "1 machine was not checked", "db-01", "No answer")
+	r.admin.page("/?view=management", "not checked, so the numbers may be higher")
+	r.admin.page("/?view=security", "1 of 2 machines was not checked", "No answer")
 	r.admin.page("/machines/"+r.stays.id, "Not checked since", "stay")
 	r.hook.expect("machine.unreachable")
 }
@@ -540,7 +542,7 @@ func (r *run) replaced() {
 	r.hook.expect("host_key.changed")
 
 	r.admin.page("/host-keys", "1 changed key waits for a decision", "db-01")
-	page := r.admin.page("/machines/"+r.stays.id+"/host-key", "db-01 shows another host key", "Trusted key approved on", "Key shown now")
+	page := r.admin.page("/machines/"+r.stays.id+"/host-key", "db-01 shows another host key", "Trusted key", "approved on", "Key shown now")
 	fingerprint, approve := page.find(`name="fingerprint" value="([^"]+)"`), page.find(`action="(/host-keys/[a-z2-7]{26}/approve-changed)"`)
 	check(r.admin.raw(strings.TrimSuffix(approve, "-changed"), url.Values{"fingerprint": {fingerprint}, "by": {"hand"}}).status == 409, "a changed key is approved like a first one")
 	page.submit(approve, url.Values{"what": {"keep"}}, 400) // nobody compared, no reason
