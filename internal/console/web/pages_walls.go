@@ -173,7 +173,8 @@ type wallPage struct {
 	Exposed int
 	On      string
 	// Unseen is set before the first scan: a zero would look like good news.
-	Unseen bool
+	// None is set without a machine.
+	Unseen, None bool
 	Rows   []wallFigure
 	Groups []wallGroup
 	Few    bool
@@ -231,6 +232,12 @@ func newWallPage(x core.WallScreen, now time.Time) wallPage {
 		page.Exposed, page.Unseen = f.Exposed.Now, f.Machines == 0 || f.NotChecked.Now == f.Machines && f.Exposed.Now == 0
 		page.On = "on " + num(f.ExposedMachines) + " of " + count(f.Machines, "machine", "machines")
 		page.Rows = []wallFigure{{"flag", "Used in attacks", plural2(f.UsedMachines, "machine"), f.UsedMachines}, {"clock", "Past the date", plural2(f.Late, "finding"), f.Late}, {"no-read", "Not checked", plural2(f.NotChecked.Now, "machine"), f.NotChecked.Now}}
+		if page.Unseen { // two zeros that nobody has looked at
+			page.Rows = page.Rows[2:]
+		}
+		if page.None = f.Machines == 0; page.None {
+			page.Rows = nil
+		}
 	}
 	if b := x.Board; b != nil {
 		before := 0

@@ -72,6 +72,7 @@ func settingsAndPeople(t *testing.T, c *client) {
 
 	teams(c)
 	looks(c)
+	ownReports(c)
 
 	// Another person, who signs in with a one-time password.
 	fresh := c.page("/settings/users/new")
@@ -251,11 +252,29 @@ func looks(c *client) {
 	made := walls.submit("/settings/walls", url.Values{"name": {"Hall"}, "wnames": {"1"}}, 200, "").has("The key for Hall")
 	screen := &client{t: c.t, r: c.r, cookies: map[string]string{}, tracker: c.tracker}
 	screen.send("GET", made.find(`(/wall/open[?]key=wall_[A-Za-z0-9_-]{43})`), "", nil)
-	if a := screen.send("GET", "/wall", "", nil); a.status != 200 || !strings.Contains(a.text, "Open to attack now, proven") {
+	if a := screen.send("GET", "/wall", "", nil); a.status != 200 || !strings.Contains(a.text, "Last events") {
 		c.t.Errorf("the screen: %d %.300s", a.status, a.text)
 	}
 	c.page("/settings/walls", "Hall").submit(c.page("/settings/walls").find(`action="(/settings/walls/[a-z2-7]{26}/revoke)"`), nil, 303, "/settings/walls").follow("The key is revoked")
 	if a := screen.send("GET", "/wall", "", nil); a.status != 401 || !strings.Contains(a.text, "The key of this screen is over") {
 		c.t.Errorf("the screen after its key was revoked: %d %.300s", a.status, a.text)
 	}
+}
+
+// ownReports: links are added, changed, imported and deleted.
+func ownReports(c *client) {
+	c.page("/own-reports", "There is no link yet")
+	fresh := c.page("/own-reports/new", "Add a link")
+	link := url.Values{"title": {"Loader review"}, "url": {"http://wiki.example/1"}, "kind": {"report"}, "for": {"cve"}, "cves": {"CVE-2023-4911"}, "handling": {"TLP:AMBER"}}
+	fresh.submit("/own-reports", link, 400, "").has("The link was not added", "the address")
+	link.Set("url", "https://wiki.example/1")
+	list := fresh.submit("/own-reports", link, 303, "/own-reports").follow("The link is stored", "Loader review", "TLP:AMBER")
+	id := list.find(`name="link" value="([a-z2-7]{26})"`)
+	list.submit("/own-reports/selection", url.Values{"link": {id}, "do": {"change"}}, 303, "/own-reports/"+id)
+	link.Set("title", "Loader review, part 2")
+	c.page("/own-reports/"+id, "Change a link").submit("/own-reports/"+id, link, 303, "/own-reports").follow("Loader review, part 2")
+	csv := "title,url,target\nBuild rules,https://wiki.example/3,tag:build\n"
+	c.page("/own-reports/import", "Import links").submit("/own-reports/import", url.Values{"lines": {csv}}, 200, "").has("1 line: 1 new, 0 changed, 0 refused").
+		submit("/own-reports/import", url.Values{"lines": {csv}, "do": {"store"}}, 303, "/own-reports").follow("1 link is stored", "Build rules")
+	c.page("/own-reports/"+id).submit("/own-reports/"+id+"/delete", nil, 303, "/own-reports").follow("The link is deleted")
 }

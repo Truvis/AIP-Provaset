@@ -22,3 +22,6 @@
 
 {{/* A small console in the colour of the organisation: "Light" or "Dark". It is a picture, nothing in it can be pressed. */}}
 {{define "mini-ui"}}<div class="mini-ui" data-palette="org" data-theme="{{lower .}}"><div class="mu-r" aria-hidden="true">{{template "logo"}}{{template "i-start"}}<span class="on">{{template "i-findings"}}</span>{{template "i-fixes"}}</div><div class="mu-s"><p class="mu-h">{{.}}</p><div class="names">{{template "verdict" "exposed"}}{{template "verdict" "exposed_by_version"}}</div><div class="names"><span class="btn main s">Check again</span><a href="#main">A link</a></div></div></div>{{end}}
+
+{{/* A label that says who may read a report: core.Handling. A word of the organisation is a plain chip. */}}
+{{define "handling"}}{{if eq . "TLP:CLEAR"}}<span class="tlp clear">{{.}}</span>{{else if eq . "TLP:GREEN"}}<span class="tlp green">{{.}}</span>{{else if or (eq . "TLP:AMBER") (eq . "TLP:AMBER+STRICT")}}<span class="tlp amber">{{.}}</span>{{else}}<span class="chip">{{visible . 40}}</span>{{end}}{{end}}

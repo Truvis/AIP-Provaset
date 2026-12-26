@@ -16,7 +16,8 @@ import (
 func settingPages() map[string][]string {
 	at := func(area, kind, name string) string { return area + demo.ID(kind, name) }
 	return map[string][]string{
-		"l.costa": {"/settings", "/settings/content", "/account", "/account/appearance", "/reauth", "/reauth?next=/findings"},
+		"l.costa": {"/settings", "/settings/content", "/account", "/account/appearance", "/own-reports", "/own-reports?for=tag&old=true", "/own-reports?q=nothing-like-this", "/reauth", "/reauth?next=/findings"},
+		"j.hale":   {"/own-reports/new", "/own-reports/new?product=openssh", "/own-reports/import", "/own-reports/" + demo.ID("link", "Loader review, payments cluster")},
 		"m.okafor": {"/settings/users", "/settings/users?limit=3", "/settings/users/new", at("/settings/users/", "user", "j.hale"), at("/settings/users/", "user", "m.okafor"), at("/settings/users/", "user", "d.park"), at("/settings/users/", "user", "k.novak"), "/settings/tokens", "/settings/teams", "/settings/teams/new", "/settings/appearance", "/settings/walls", "/settings/due-dates", "/settings/reports", "/settings/notifications", "/settings/notifications/new?kind=smtp", "/settings/notifications/new?kind=webhook",
 			at("/settings/notifications/", "destination", "Operations chat"), at("/settings/notifications/", "destination", "Mail to operations"), at("/settings/notifications/", "destination", "Mail to operations") + "?when=all&dstate=failed",
 			"/settings/audit", "/settings/audit?when=any&limit=10", "/settings/audit?who=token", "/settings/audit?who=t.brandt&q=vault-01&when=two&since=2026-12-24&until=2026-12-25", "/settings/audit?area=sign_in&out=failed&ip=10.10.4.9&when=30"},
@@ -421,4 +422,68 @@ func TestWall(t *testing.T) {
 	if a = hostile.get("/wall"); a.Status != 200 || rawHostile(a.Body) != "" {
 		t.Errorf("hostile text on the screen: %d %q", a.Status, rawHostile(a.Body))
 	}
+}
+
+func TestOwnReports(t *testing.T) {
+	v := visit(t, demo.Options{}, "l.costa")
+	a := v.get("/own-reports")
+	a.has(t, 200, "Loader review, payments cluster", "CVE-2023-4911", "Tag payments", "TLP:AMBER", "to be read again").hasNot(t, "Add a link", "Delete")
+	if !strings.Contains(a.Body, `href="https://intel.example/reports/2026-118" rel="noreferrer"`) {
+		t.Error("the link says where it is opened from")
+	}
+	v.get("/own-reports?for=product").has(t, 200, "How we restart sshd").hasNot(t, "Loader review")
+	v.get("/own-reports?for=nonsense").has(t, 400)
+	v.post("/own-reports", url.Values{}).has(t, 403)
+
+	v.as("j.hale")
+	form := url.Values{"title": {"Loader flaws, incident of October"}, "url": {"http://wiki.example/ti/2026-020"}, "kind": {"report"}, "day": {"2026-12-25"}, "review": {"soon"}, "for": {"cve"}, "cves": {"CVE-2023-4911, nonsense"}, "handling": {"other"}, "word": {"tlp:red"}}
+	a = v.post("/own-reports", form)
+	a.has(t, 400, "The link was not added.", "the day to read it again", "Everything you typed is still here.")
+	v.checkPage(a)
+	form.Set("review", "2027-06-25")
+	v.post("/own-reports", form).has(t, 400, "The link was not added.", "the address")
+	form.Set("cves", "nonsense, CVE-2023-4911")
+	form.Set("url", "https://wiki.example/ti/2026-020")
+	form.Set("word", "Internal")
+	v.post("/own-reports", form).has(t, 400, "nonsense: Name a flaw such as CVE-2023-46604.")
+	form.Set("word", "TLP:RED")
+	form.Set("cves", "CVE-2023-4911")
+	v.post("/own-reports", form).has(t, 400, "TLP:RED is meant for named people only.")
+	form.Set("handling", "TLP:GREEN")
+	form.Set("cves", "CVE-2023-4911, CVE-2021-3156")
+	v.post("/own-reports", form).has(t, 200, "2 links are stored. One for each flaw.", "Loader flaws, incident of October")
+
+	list := v.get("/own-reports?q=Loader+flaws")
+	ids := regexp.MustCompile(`name="link" value="([a-z2-7]{26})"`).FindAllStringSubmatch(list.Body, -1)
+	if len(ids) != 2 {
+		t.Fatalf("%d links", len(ids))
+	}
+	v.post("/own-reports/selection", url.Values{"do": {"change"}}).has(t, 200, "Nothing was changed. Select a link first.")
+	v.post("/own-reports/selection", url.Values{"do": {"change"}, "link": {ids[0][1], ids[1][1]}}).has(t, 200, "One link can be changed at a time.")
+	a = v.post("/own-reports/selection", url.Values{"do": {"change"}, "link": {ids[0][1]}})
+	a.has(t, 200, "Change a link")
+	path := "/own-reports/" + ids[0][1]
+	change := formOn(a, path)
+	if change.Get("handling") != "TLP:GREEN" || change.Get("review") != "2027-06-25" {
+		t.Errorf("the form of a link has %v", change)
+	}
+	change.Set("title", "Loader flaws, incident of November")
+	change.Set("review", "")
+	v.post(path, change).has(t, 200, "The link is stored. It stands wherever CVE-", "incident of November")
+	change.Set("title", "")
+	v.post(path, change).has(t, 400, "The link was not changed.", "the title")
+	v.post(path+"/delete", nil).has(t, 200, "The link is deleted.").hasNot(t, "incident of November")
+	v.post("/own-reports/selection", url.Values{"do": {"delete"}, "link": {ids[1][1]}}).has(t, 200, "1 link is deleted.").hasNot(t, "incident of October")
+	v.get(path).has(t, 404)
+
+	csv := "title,url,target,handling,colour\nBrowser flaws,https://wiki.example/1,CVE-2026-119373,green,red\nBoard paper,https://wiki.example/2,CVE-2023-4911,TLP:RED,\nBuild rules,https://wiki.example/3,tag:build,,\n"
+	v.post("/own-reports/import", url.Values{"lines": {" "}}).has(t, 400, "Nothing was stored.", "Choose a file with these columns")
+	v.post("/own-reports/import", url.Values{"lines": {"a,b\n1,2"}}).has(t, 400, "Nothing was stored.", "a column target has to be there")
+	a = v.post("/own-reports/import", url.Values{"lines": {csv}})
+	a.has(t, 200, "3 lines: 2 new, 0 changed, 1 refused", "Refused: TLP:RED is meant for named people only.", "Columns that nobody knows are left out: colour.", "Store 2 links, leave 1 out")
+	v.checkPage(a)
+	i := strings.LastIndex(a.Body, `action="/own-reports/import"`)
+	kept := formOn(answer{Body: a.Body[i:]}, "/own-reports/import")
+	kept.Set("do", "store")
+	v.post("/own-reports/import", kept).has(t, 200, "2 links are stored.", "Browser flaws", "Tag build").hasNot(t, "Board paper")
 }
