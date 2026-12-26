@@ -41,8 +41,6 @@ type Route struct {
 	// Handler is nil while the page is not built. The route then answers with
 	// not_implemented, after the same checks.
 	Handler Handler
-	// Coming says that the page is not built yet, and that this is no mistake.
-	Coming bool
 	// Doc describes a route of the API. docs/openapi.yaml is made from it.
 	Doc Doc
 }

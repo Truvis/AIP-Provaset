@@ -446,28 +446,12 @@ func TestBadTables(t *testing.T) {
 	}
 }
 
-// TestEveryRouteIsBuilt: a route without a handler says that it is coming. That
-// is a page, never a part of the API. There are less of them with every page.
 func TestEveryRouteIsBuilt(t *testing.T) {
 	for _, r := range newServer(t, func(o *Options) { o.override = nil }).Routes() {
-		if r.Handler == nil && (!r.Coming || r.API()) {
+		if r.Handler == nil {
 			t.Errorf("%s has no handler", r.name())
 		}
-		if r.Handler != nil && r.Coming {
-			t.Errorf("%s has a handler, so it is not coming any more", r.name())
-		}
 	}
-}
-
-// coming counts the routes that are not built yet.
-func (f *fixture) coming() int {
-	n := 0
-	for _, r := range f.Routes() {
-		if r.Coming {
-			n++
-		}
-	}
-	return n
 }
 
 func TestNotBuiltAnswersClearly(t *testing.T) {
@@ -481,7 +465,7 @@ func TestNotBuiltAnswersClearly(t *testing.T) {
 			return list
 		}
 	})
-	if got := f.NotBuilt(); len(got) != 1+f.coming() {
+	if got := f.NotBuilt(); len(got) != 1 {
 		t.Fatalf("not built: %v", got)
 	}
 	if resp := f.do(req{path: "/api/v1/machines", session: "none"}); resp.StatusCode != 403 {

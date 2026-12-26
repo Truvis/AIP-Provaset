@@ -2,7 +2,7 @@
 
 For the people who turn the drawings of this directory into pages of `internal/console/web`. `README.md` says how things look and which words are used, `PAGES.md` which drawing belongs to which address, and `docs/CONSOLE_API.md` section 6 how a handler, a form and a filter work. This file says which part of the code is there for what, how a page is added, and how it is tested and looked at.
 
-The frame, the styles, the themes, the fonts, the icons, the script and the shared parts are those of this directory already. All pages of version 1 stand on them in a first, plain way: the parts are right, the layout of many pages is still the old one. What is left is one page after the other: give it the layout of its drawing, add the blocks that are missing, and build the pages that do not exist.
+The frame, the styles, the themes, the fonts, the icons, the script and the shared parts are those of this directory. Every page of the console stands on them, and each drawing of a page has its page (`PAGES.md`). The first design and its templates are gone. What a page does not show yet, because no service gives it, is in sections 10 and 12 of `PAGES.md`.
 
 ## 1. Who writes where
 
@@ -13,7 +13,9 @@ Every area has files of its own. Stay in those of your area, and nobody meets an
 | Start | `start/` | `start`, `start_blocks.go` | `dashboard` | `start_test.go` | `start.html` | `pages.js` |
 | Findings, fixes, exceptions, one CVE | `findings/` | `findings`, `finding`, `selection`, `fixes`, `closed`, `exceptions`, `exception`, `filters`, `cve`, `flaw_parts.go` | `findings` | `findings_test.go`, `fixes_test.go`, `cve_test.go` | `findings.html`, `flaw.html`, `chain.html` | `pages.js`, `pages_work.js` |
 | Machines, access, keys, discovery | `machines/` | `machines`, `machine*`, `access`, `hostkeys`, `credentials`, `import`, `discovery` | `machines`, `credentials`, `discovery` | `machines_test.go` | `access.html` | `pages_access.js` |
-| Scans, schedules, logs, stop | `scans/` | `scans`, `scan`, `schedules`, `stop` | `scans`, `schedules`, `log_pages` | `scans_test.go`, `pages_stop_test.go` | `access.html` | `pages_access.js` |
+| Scans, schedules, stop | `scans/` | `scans`, `scan`, `schedules`, `stop` | `scans`, `schedules` | `scans_test.go`, `pages_stop_test.go` | `access.html` | `pages_access.js` |
+| Logs, "why not", support bundle, facts | `scans/` | `log`, `logs`, `why`, `bundle`, `console_log` | `log_pages`, `logs` | `logs_test.go` | `logs.html` | `pages_logs.js` |
+| What attackers do: data, switch, changes | `settings/` | `attacks`, `cve`, `flaw_parts.go` | `attacks` | `attacks_test.go`, `cve_test.go` | `flaw.html`, `marks.html` | `pages_logs.js` |
 | Work, activity | `work/` | `tasks`, `tasks_new`, `comments`, `forme`, `activity` | `tasks`, `activity`, `work` | `work_test.go`, `routes_work_test.go` | `work.html` | `pages_desk.js` |
 | Reports | `reports/` | `reports`, `report_form`, `report_builder`, `report_library`, `report_custom` | `reports` | `reports_test.go` | `reports.html` | `pages_office.js`, `pages_desk.js` |
 | Detections, review, content | `detections/` | `detections`, `detection_runs`, `quality`, `review`, content in `settings` | `detections`, `review` | `detections_test.go` | `detections.html` | `pages_work.js`, `pages_settings.js` |
@@ -78,7 +80,7 @@ A partial names the Go type that it takes in the comment above it. The markup is
 
 **Messages** (`messages.html`): `flash`, `note` (`Note`), `empty` and `nothing` (`Empty`, on a page and inside of a panel), `cmd` (`command`), `kv`, `facts` (`[]Pair`), `rows` (`[]Line`), `working` (short work in one line), `work` (`Work`, longer work with a bar), `what` (the small question mark), `button`.
 
-**Things of a page** (`parts.html`): `tabs`, `steps`, `todo`, `points`, `dots`, `prints`, `week` with `week-days`, `next-runs`, `question`, `leaf`, `toc`, `order`, `swatch`, `codes`, `tline` (`[]Event`), `log-line` (`LogLine`), `stages` (`[]Stage`), `why` (`Why`). `log-line`, `log-row`, `stages`, `why`, `tline`, `chip`, `attacks`, `pills` and `leaf` are ready and few pages use them yet.
+**Things of a page** (`parts.html`): `tabs`, `steps`, `todo`, `dots`, `prints`, `week` with `week-days`, `question`, `leaf`, `toc`, `order`, `swatch`, `codes`, `log-line` (`LogLine`), `stages` (`[]Stage`), `why` (`Why`).
 
 **Pictures** (`charts.html`): `bar` (`newStack`), `chart` (`newLine`, `newColumns`, `newBridge`), `cells` and `marks` (`[]Tick`), `key` (`[]TickKey`), `nights` (`Strip`), `numbers` (`Numbers`). Every number of a picture stands in a table or a list on the page too: `numbers` makes that table.
 
@@ -90,7 +92,7 @@ A partial names the Go type that it takes in the comment above it. The markup is
 
 ## 3. Adding a page
 
-1. **Route.** The line is in `routes_<area>.go` already when it says `Coming: true`. Replace that with `Handler: s.taskList`. For the thirteen addresses in italics in `PAGES.md` add a line. Then `go test ./internal/console/web -run TestRouteTable -update` writes the file of your area in `testdata/routes`, and `TestRolesOfSection5` wants to know who may open it.
+1. **Route.** Add a line to `routes_<area>.go` with its method, address, role and `Handler`. Then `go test ./internal/console/web -run TestRouteTable -update` writes the file of your area in `testdata/routes`, and `TestRolesOfSection5` wants to know who may open it.
 2. **Handler** in `pages_<area>.go` with a type for the data of the page. It calls services and puts what they say into the types of the parts. No number comes from anywhere else. Where no service gives a number, leave the block out and write that into `PAGES.md` section 10.
 3. **Template** `templates/pages/<area>/<name>.html`. The name is unique over all areas. It defines `content` and begins with `{{template "flash" .Flash}}`.
 4. **End** with `s.Render(w, r, http.StatusOK, "<name>", "Title", data)`, or after a change with `s.Done(w, r, "/tasks/"+id, Flash{Lead: "The task is stored."})`.
@@ -176,6 +178,6 @@ cp design/fonts/* internal/console/web/static/fonts/
 
 | What | Why |
 | --- | --- |
-| Entries for Logs, "Attack data" and "Log of the console" are not there | They appear with their pages. The addresses of the logs and of "why not" are in `routes_log_pages.go` with `Coming`: give one a handler, and the tab, the links and the buttons that lead to it are there |
-| Lists say "Used" and "Not on the CISA list" about attacks | The four answers of `attacks` need the services of `docs/CONSOLE_NEXT.md` N11 |
-| The page of a flaw calls no machine clear | Why a machine has no finding is known when the services of N13 are there. Then `cveAnswers` in `pages_cve.go` takes them |
+| An update says "Used in attacks" or nothing | A group of updates knows this mark alone, not the other three answers |
+| A log on `/logs` cannot be exported, and the list has no filter for one scan | No service gives either. The page of a scan leads to the log of each of its machines |
+| "Kinsing used it" is not at a flaw | The name of an attacker comes only after a person has read the source (`PAGES.md` section 12) |

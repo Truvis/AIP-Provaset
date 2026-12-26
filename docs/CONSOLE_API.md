@@ -18,7 +18,7 @@ Also built and tested: every page of `web` with its templates, styles, script an
 
 **Every method of version 1 is there.** Section 3.2 says what each one does for the pages. The configuration can switch three parts off, which then answer `not_implemented`: discovery, notifications and the review workspace.
 
-Also built and tested on the branch `console-next`: teams, tasks, comments, questions, "For me", activity, groups in two levels, the board, the five start pages, appearance, wall screens and links to own reports, as services, tables, JSON API and stand-ins. **Their pages are not built.** Section 12 is for the ones who build them. `TestNoMethodIsLeftUnimplemented` in `internal/console` holds the list of methods that a service still answers with "not implemented": it fails when a method is missing that is not on it, and when one on it is there.
+Also built and tested on the branch `console-next`: teams, tasks, comments, questions, "For me", activity, groups in two levels, the board, the five start pages, appearance, wall screens and links to own reports, the logs, "why not", what is known about attacks and one CVE, as services, tables, JSON API, stand-ins and pages. Section 12 describes them, and `design/PAGES.md` has the drawing of each page. `TestNoMethodIsLeftUnimplemented` in `internal/console` holds the list of methods that a service still answers with "not implemented": it fails when a method is missing that is not on it, and when one on it is there.
 
 `TestWalk` in `internal/console` opens every page that a link leads to, with the real services and the real scanner, on an estate of 0 and of 3 machines. It fails for an error, an empty field, a sentence with a hole and a word that nobody has turned into one. `PROVASET_WALK=500` adds an estate of 500 machines, and `PROVASET_WALK_DIR` keeps the pages.
 
@@ -2104,7 +2104,7 @@ For the ones who build the pages of `docs/CONSOLE_NEXT.md`. The comments in `int
 
 ### 12.1 Building one of these pages
 
-The JSON API is done: `workRoutes` in `web/routes_work.go`. The pages and forms that are missing stand in the files of their areas (`routes_tasks.go`, `routes_activity.go`, `routes_settings.go`, `routes_look.go`, `routes_wall.go`, `routes_own_reports.go`, `routes_reports.go`, `routes_findings.go`), each with its role and with `Coming: true`. They answer "not built yet" after the checks of every other page.
+The JSON API is done: `workRoutes` in `web/routes_work.go`. The pages and forms stand in the files of their areas (`routes_tasks.go`, `routes_activity.go`, `routes_settings.go`, `routes_look.go`, `routes_wall.go`, `routes_own_reports.go`, `routes_reports.go`, `routes_findings.go`), each with its role.
 
 Write the handler in the place of `Coming`. `TestEveryRouteIsBuilt` fails for a line with both and for one with neither. `TestEveryRoute` in `internal/console` then asks for a call of the route with real services. A path that the design needs and the table lacks is a new line with its role. The file of the area in `testdata/routes` shows the change to the reviewer.
 
@@ -2328,7 +2328,7 @@ On the basket page the button "Make a report" is a link to `/reports/builder?bas
 
 ### 12.13 Attacks, one CVE and the threat brief
 
-`docs/research/intel.md` 2 to 4 and `docs/SPEC.md` 7.4 have the rules. The routes stand in `web/routes_attacks.go`: the API is built, the pages are in `comingAttackPages`.
+`docs/research/intel.md` 2 to 4 and `docs/SPEC.md` 7.4 have the rules. The routes stand in `web/routes_attacks.go`: the API and the pages (`pages_attacks.go`, `pages_cve.go`, `flaw_parts.go`).
 
 | Address | What it answers |
 | --- | --- |
@@ -2358,7 +2358,7 @@ On the basket page the button "Make a report" is a link to `/reports/builder?bas
 
 ### 12.14 Logs and "why not"
 
-`docs/research/audiences.md` section 3 has the rules. The API is built (`web/routes_logs.go`), and so are the downloads of the pages. The pages are to come: `/logs`, `/logs/{id}`, `/scans/{id}/machines/{n}/log`, `.../facts`, `.../bundle`, `/machines/{id}/why`, `/detections/{id}/runs`, `/settings/log` and the form `POST /machines/{id}/log-level` stand in `comingRoutes`. Everything runs on the sample estates, also a log that grows: start a scan with `/demo/open?size=41&as=j.hale&pace=20s`.
+`docs/research/audiences.md` section 3 has the rules. The API is in `web/routes_logs.go` with the downloads, the pages are in `routes_log_pages.go`: `/logs`, `/logs/{id}`, `/scans/{id}/machines/{n}/log`, `.../facts`, `.../bundle`, `/machines/{id}/why` and the form `POST /machines/{id}/log-level`. `/detections/{id}/runs` and `/settings/log` stand with the detections and the settings. Everything runs on the sample estates, also a log that grows: start a scan with `/demo/open?size=41&as=j.hale&pace=20s`.
 
 **One package, `internal/console/logs`, answers for the page and for the API.** It cuts a line down to what the role may see before it makes a sentence of it. So a page can show everything that it gets, and never asks for a role itself.
 
@@ -2412,12 +2412,12 @@ PROVASET_LOG_TIMES=/path/to/logs.db go test ./internal/console/logs -run TestTim
 | --- | --- | --- | --- |
 | List with its numbers | 76 | One log, all of its lines | 1 |
 | List of the last problems | 50 | Compared with the last good one | 2 |
-| List of one detection, which every log has | 326 | Why, one machine | 2 |
-| A text that no line has (1,500 logs opened) | 312 | Why, all machines, the first time | 531 to 930 |
-| Groups by kind, machine, cause | 80, 97, 134 | Why, all machines, again | 82 |
-| Groups by detection | 315 | Support bundle with the facts | 27 |
+| List of one detection, which every log has | 126 | Why, one machine | 3 |
+| A text that no line has (800 logs opened) | 214 | Why, all machines, the first time | 425 to 800 |
+| Groups by kind, machine, cause | 27, 142, 156 | Why, all machines, again | 82 to 135 |
+| Groups by detection, 30 nights | 345 | Support bundle with the facts | 25 |
 
-**The limit of 300 ms (N16) does not hold there for the first question about all machines, for a list of one detection, for groups by detection and for a text or a name that is looked for.** The first question computes 500 answers and keeps them until the facts or the content change. Measure again without the load.
+**The limit of 300 ms (N16) does not hold there for the first question about all machines, and for the groups by detection of the whole month.** The usual page has one day. `PROVASET_LOG_TIMES=/path/to/logs.db go test ./internal/console -run TestTimesOfTheLogs -v` opens the pages themselves with all 30 nights: 114 to 254 ms, and 325 for a text that no line has (with 1,000 logs opened, it is 800 now). The first question computes 500 answers and keeps them until the facts or the content change. Measure again without the load.
 
 The same page of a CVE asks for the answers of the machines that it is not sure about, so its first look after new content has the time of "why, all machines, the first time". The bound for each machine (`LogKeep.MachineBytes`) takes 86 ms every six hours.
 

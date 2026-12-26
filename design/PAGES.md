@@ -46,7 +46,7 @@ A page that names a route in *italics* needs one that the route table does not h
 | `findings*.html` | `/findings` | `findings.html` | **New**: two levels of groups, facets, drawer. The list has the open findings alone until somebody asks for others. A box in front of a row is there on a phone too |
 | `finding-*.html` | `/findings/{id}` | `finding.html` | **New** layout. The form with owner, date and ticket stands behind "Change" in the work panel. The note is the first comment. A narrow window has "Accept or false alarm" in the work panel, because the bar has no room for it |
 | `finding-checking.html` | `/findings/{id}` | `finding.html` | Stays: the bar above the verdict |
-| `cve-*.html` | `/cve/{id}`, `/cve?q=` | `cve.html` | **New**. Who has it, and for whom nobody knows. Why a machine that was read has no finding is not known yet, so the page says "without a finding" and never "do not have it". `cveAnswers` in `pages_cve.go` is the place for the service that knows it |
+| `cve-*.html` | `/cve/{id}`, `/cve?q=` | `cve.html` | **New**. Each machine in one of three parts: has it, not known, does not have it, and each part by its reason (`Attacks.CVE`). When the content says nothing about the flaw, every machine is "not known". The export asks for the machines of the group that is open |
 | `fixes.html`, `fixes-platform.html` | `/fixes` | `fixes.html` | Grows: attacks, restart, task of each update, "Make tasks" |
 | `fix-*.html` | `/fixes/{key}` | `fix.html` | Grows: task, who needs it, own reports, calendar file |
 | `change.html`, `change-error.html` | `/findings/selection` | `findings-change.html` | **Join**: one template. The number and what is in it stand beside the actions. It adds a note, because no service writes one comment on many findings |
@@ -67,15 +67,15 @@ Built. The templates are in `templates/pages/machines/`.
 | `change-machines.html` | `/machines/selection` | `machines-change.html` | One template for one, some and all. Each row says what the change does to it |
 | `machine-*.html` | `/machines/{id}` | `machine.html` | The layers "Listens" and "Runs" have no findings of their own, see section 10 |
 | `machine-*-findings.html` | `/machines/{id}/findings` | `machine-findings.html` | The first 10 updates, each with its first findings. The rest is in the list of findings with the filter of this machine |
-| `machine-*-access.html` | `/machines/{id}/access` | `machine-access.html` | No list of packages, see section 10 |
+| `machine-*-access.html` | `/machines/{id}/access` | `machine-access.html` | The list of packages is on the page "What was read" of its last scan (section 5) |
 | `machine-*-scans.html` | `/machines/{id}/scans` | `machine-scans.html` | |
-| `machine-*-log.html`, `log-all.html`, `log-live.html` | `/scans/{id}/machines/{n}/log` | none | The place is there (`routes_log_pages.go`). The tab and each link to a log come with the page, see section 5 |
+| `machine-*-log.html`, `log-all.html`, `log-live.html` | `/scans/{id}/machines/{n}/log` | `log.html` | See section 5. The tab leads to the newest log of the machine |
 | `machine-*-activity.html` | `/machines/{id}/activity` | `machine-activity.html` | One kind of event at a time. The other filters are in the time line of all machines, one link away |
-| `machine-*-settings.html` | `/machines/{id}/edit` | `machine-settings.html` | No level of the log yet, see section 10 |
+| `machine-*-settings.html` | `/machines/{id}/edit` | `machine-settings.html` | "Write everything down for a day" stands beside the form, because it is a decision of its own |
 | `machine-remove.html` | `/machines/{id}/remove` | `machine-remove.html` | |
 | `machine-new*.html` | `/machines/new` and its steps | `machine-new.html`, `machine-new-done.html` | The commands are the longer ones that `docs/CONSOLE.md` asks for. "The account exists already" is a third way |
 | `import*.html` | `/machines/import` | `machines-import.html`, `machines-import-preview.html` | The columns are `user` and `credential`, and there is none for importance and internet, see section 10 |
-| `access*.html` | `/access` | `access.html`, `access-run.html` | No button that sends each owner the list, see section 10. A machine without a key is a cause of its own, "Not set up" |
+| `access*.html` | `/access` | `access.html`, `access-run.html` | A machine without a key is a cause of its own, "Not set up". "Ask the owners" sends each team its own machines, and says which owners have no team |
 | `host-keys*.html` | `/host-keys` | `host-keys.html`, `host-keys-compared.html`, `host-keys-confirm.html`, `host-keys-approved.html` | Machines that have not shown a key yet have a table of their own |
 | `host-key-changed*.html` | `/machines/{id}/host-key` | `host-key-changed.html` | An admin without a comparison sees the way to compare and the decision, which then needs a reason |
 | `discovery*.html` | `/discovery` | `discovery.html`, `discovery-run.html`, `discovery-add.html`, `discovery-off.html` | "Leave out from now on" is not there, see section 10 |
@@ -90,21 +90,22 @@ Built. The templates are in `templates/pages/scans/`.
 | `scans.html`, `scans-none.html` | `/scans` | `scans.html` | The filters "Schedule" and "Kind" are under "More filters" |
 | `scan-running.html`, `scan-done.html`, `scan-one.html`, `scan-failed.html`, `scan-cancelled.html`, `scan-interrupted.html` | `/scans/{id}` | `scan.html` | The marks do not know attacks, see section 10. A row of what runs keeps its place until its machine is done |
 | `scan-machines.html` | `/scans/{id}?show=` | `scan-machines.html` | `checked`, `failed`, `part`, `missed` or `waiting`. No filters and no export, see section 10 |
-| `scan-new.html` | `/scans/new` | `scan-new.html` | Several tags at once. No level of the log yet, see section 10 |
+| `scan-new.html` | `/scans/new` | `scan-new.html` | Several tags at once. "Write everything down" is a choice of an operator |
 | `schedules*.html` | `/schedules` | `schedules.html` | At most three notes above the table |
 | `schedule.html`, `schedule-new.html`, `schedule-error.html` | `/schedules/{id}` | `schedule.html` | A fifth way of "How often", on a weekday of the month, and several tags at once |
 
 ## 5. Logs and "why not"
 
-All **new**. The data are those of `docs/research/audiences.md` section 3.
+Built. The templates are in `templates/pages/scans/`, the parts they share in `templates/partials/logs.html`, the words of the lines in `core/log_text.go`. The data are those of `docs/research/audiences.md` section 3, the services `docs/CONSOLE_API.md` 12.13.
 
-| Sample | Address | |
-| --- | --- | --- |
-| `logs.html`, `logs-detection.html`, `logs-cause.html` | *`/logs?group=kind`*, `detection`, `cause`, `machine` | One template. Filters: kind of scan, result, cause, detection, owner, tag, level, slower than |
-| `machine-*-log.html` | *`/scans/{id}/machines/{n}/log`* | Left the runs of this machine, in the middle five stages and the lines, at the side the question. Problems and steps first, `?lines=all` for the rest (`log-all.html`) |
-| `log-live.html` | the same | While it runs. `data-live` names the address to ask, "Stop following" ends it. The list has `role="log"` and `aria-live="off"` |
-| `why.html`, `why-unknown.html`, `why-has.html` | *`/machines/{id}/why?cve=`* | One template with `.verdict` in one of four tones. `why-all.html` has the ten answers with their words |
-| `bundle.html` | *`/scans/{id}/machines/{n}/bundle`* | Operator. The whole text is shown before the download |
+| Sample | Address | Template | What is different from the drawing |
+| --- | --- | --- | --- |
+| `logs.html`, `logs-detection.html`, `logs-cause.html` | `/logs?group=kind`, `detection`, `cause`, `machine`, `none` | `logs.html` | A fifth way, "Nothing", is the plain list with its pages. A text is looked for in the newest 800 logs, and "Look in the next ones" goes on. No export, see section 12 |
+| `machine-*-log.html` | `/scans/{id}/machines/{n}/log` | `log.html` | Left the runs of this machine, in the middle five stages and the lines, at the side the question. Problems and steps first, `?lines=all` for the rest (`log-all.html`). A search and a content update have the same page at `/logs/{id}` |
+| `log-live.html` | the same | `log.html` | While it runs the page asks for itself again (`static/script/40_logs.js`). "Stop following" ends it. The list has `role="log"` and `aria-live="off"`. Without JavaScript there is a link to load it again |
+| `why.html`, `why-unknown.html`, `why-has.html` | `/machines/{id}/why?cve=` | `why.html` | One template with `.verdict` in one of four tones. `why-all.html` has the ten answers with their words and stands at the same address without a question |
+| `bundle.html` | `/scans/{id}/machines/{n}/bundle` | `bundle.html` | Operator. The whole text is shown before the download, with a sign for each invisible character |
+| none | `/scans/{id}/machines/{n}/facts` | `facts.html` | Operator. What a scan has read, in parts: packages, services, ports, settings |
 
 A viewer gets the stages, the problems in words and "why not", without a command or a path. An operator and an admin get all of it, a reviewer the lines about detections. "Everything next time", the download and the bundle need an operator.
 
@@ -156,7 +157,7 @@ What the files do in another way than `src/paper.py`:
 | `detections.html` | `/detections` | `detections.html` | Stays. The table by product stays below, the drawing has none |
 | `detections-list.html`, `detections-none.html` | `/detections?q=` | `detections-list.html` | Stays. Severity, the CISA list and the words of the catalogue are behind "More filters" |
 | `detection-cve-*.html`, `detection-version.html` | `/detections/{id}` | `detection.html` | **Splits**: the machines stand on the tab "Runs" |
-| `detection-cve-*-runs.html` | *`/detections/{id}/runs`* | `detection-runs.html` | **New**: each machine with an answer, those that nobody knows first, and what was not read. A machine without a finding is counted as "No finding", never as "Does not have it" |
+| `detection-cve-*-runs.html` | *`/detections/{id}/runs`* | `detection-runs.html` | **New**: each machine with an answer (`Logs.WhyAll`), those that nobody knows first, and what was not read. "Does not have it" stands only beside a reason |
 | `quality.html` | *`/detections/quality`* | `quality.html` | **New** (`audiences.md` 1.7): open answers, false alarms, who has read it |
 | `content.html`, `content-stale.html` | `/settings/content` | `content.html` | Grows: age of the lists about attacks |
 | `review*.html`, `review-item*.html` | `/review` | `review.html`, `review-item.html` | Stays. The decision and the open questions stay in view at the side |
@@ -172,7 +173,7 @@ What the files do in another way than `src/paper.py`:
 | `due-dates*.html` | `/settings/due-dates` | `due-dates.html` | Stays |
 | `notifications*.html`, `destination*.html` | `/settings/notifications` | `notifications.html`, `destination.html` | Grows: five kinds of messages about tasks, comments and questions |
 | `report-settings.html` | `/settings/reports` | `report-settings.html` | Grows: usual handling label |
-| `attack-data.html` | *`/settings/attacks`* | none | **New**: sources, their age, what they say about the open findings |
+| `attack-data.html` | *`/settings/attacks`* | `attack-data.html` | **New**: sources, their age, what they say about the open findings, what became known last, and the switch for links to threat reports. Everybody may read it, an admin turns the switch. `/attacks/changes` has all changes |
 | `own-reports.html`, `own-report-new.html`, `own-report-error.html`, `own-reports-import.html` | `/own-reports` | `own-reports.html`, `own-report.html`, `own-reports-import.html` | **New**. A link has one row for each thing it is for, also a short text and three more labels: AMBER+STRICT, none, a word of your own |
 | `look-org.html` | `/settings/appearance` | `look-org.html` | **New**. The name of the organisation names its theme |
 | `appearance.html` | `/account/appearance` | `appearance.html` | **New** |
@@ -180,7 +181,7 @@ What the files do in another way than `src/paper.py`:
 | `wall.html`, `wall-ended.html` | `/wall` | `wall.html` | **New**. No link in it, no name of a machine unless an admin allowed it. When the key is over it shows no old numbers |
 | `audit.html`, `audit-none.html` | `/settings/audit` | `audit.html` | Stays |
 | `about.html` | *`/settings/about`* | `about.html` | **New**: versions, health, what is kept and how long, licences |
-| `console-log.html` | *`/settings/log`* | none | **New** (`audiences.md` 3.4, the kind "Console") |
+| `console-log.html` | *`/settings/log`* | `console-log.html` | **New** (`audiences.md` 3.4, the kind "Console"). The newest 2,000 lines since the last start, with a filter for problems and for a text |
 | `account.html`, `account-changed.html`, `account-error.html`, `account-code-off.html`, `account-first.html` | `/account` | `account.html` | Grows: teams. The look has its own page |
 | `account-code*.html`, `account-recovery.html` | `/account/totp` | `account-code.html`, `account-recovery.html` | Stays |
 | `search*.html` | `/search` | `search.html` | Grows: owners, tags, tasks, own reports, pages of the settings. The answer about a flaw leads to its page |
@@ -190,41 +191,39 @@ What the files do in another way than `src/paper.py`:
 
 ## 10. Numbers
 
-Each of the 82 templates of today is named above. None is left without a place. The addresses in italics are new. Four of them have no page yet: the logs, the log of one machine, its bundle and "why not". Their places are in `routes_log_pages.go`.
+Each of the 82 templates of today is named above. None is left without a place. The addresses in italics are new. Each of them has a page.
 
 What the drawings promise, and where it is now:
 
 1. Which team works on a task on a card of the board, and whether attack code for its flaw is public.
-2. The findings of a port and of a service, for the layers "Listens" and "Runs" of a machine. The page takes its layers from the findings, the access and the last scan. The facts of a scan have the ports and services, no service puts them together.
-3. The date until which a release is supported, and "Ends in 6 months". That support has ended is known, on the overview of a machine and as a filter.
+2. The findings of a port and of a service, for the layers "Listens" and "Runs" of a machine. The page takes its layers from the findings, the access and the last scan. The page "What was read" shows the ports and services, no service puts them together with the findings.
+3. Done: the overview of a machine says until when its release is supported.
 4. On the page of a scan: which marks attackers use, and which machine had something exposed before it could not be read. How many machines were checked at once is known while a scan runs, not of a past one. "What followed" after an interruption.
-5. "Send each owner the list" on the page of the access, and "Leave out from now on" for an address that a discovery has found.
-6. "Tell me when it grows" for a saved view.
-7. The disk and the last backup on the page about the console.
-8. The four answers about attacks. The lists and findings of today know whether the CISA list has a flaw, and nothing else. So they say "Used" or "Not on the CISA list", and not "Attack code is public" or "No sign of use". The four signs are ready (`attacks`), and the service comes with N11 of `docs/CONSOLE_NEXT.md`.
-
-9. The threat brief as a type of report, with its rule for links to own reports: one with a stricter label than the report is left out.
-
+5. "Leave out from now on" for an address that a discovery has found. ("Send each owner the list" is there.)
+6. Done: "Tell me when it grows" for a saved view.
+7. Done: the disk and the last backup on the page about the console.
+8. Done: the four answers about attacks, in every list, filter and group of findings. **An update knows "used" alone**, so the list of fixes shows this mark and no other.
+9. Done: the threat brief as a type of report, with its rule for links to own reports. The page of a flaw leads to it.
 10. The filters (owner, tag, slower than) and the export of the machines of a scan.
-11. The list of the installed packages on the access page of a machine, and the account and the port of a machine as fields of its settings. The address has both.
-12. The level of the log, for the next scans of a machine and for a new scan. It comes with the logs (section 5).
+11. The account and the port of a machine as fields of its settings. The address has both.
+12. Done: the level of the log, for the next scans of a machine and for a new scan.
 13. Who else watches a machine ("Who is told"). A person sees whether they watch it themselves.
 14. The columns `importance` and `internet` of an import.
-15. The attack data (`/settings/attacks`) and the log of the console (`/settings/log`). Both pages wait for services of N10 and N11, and no list leads to them. The content page names the lists about attacks as soon as the content has them.
-16. About and health: the clock, the size of what is kept, the size and the schema of the database. The database, the content, the scans and the messages are there.
+15. Done: the attack data (`/settings/attacks`) and the log of the console (`/settings/log`).
+16. About and health: the clock, the size of each kind of data, the schema of the database. The database, the content, the scans and the messages are there.
 17. Rows (roomy or compact) for the whole organisation. Each person has the choice.
 18. Reports and mail: the days of a report are in the configuration of the server. No brand and no page size as the usual look.
 19. Notifications: "nothing on a quiet day" as a choice.
 20. The account: since when the one-time code is on, and when a recovery code was used last.
-21. The quality of the detections: on how many machines each one failed. The number of the last scan is there for all of them together. Packages that no source has data for, and the support bundle for an author.
+21. The quality of the detections: on how many machines each one failed. The number of the last scan is there for all of them together. Packages that no source has data for.
 22. The runs of a detection: the time for each machine, and what the last scan changed in its answers.
 23. The day on which a key that signs content was added.
-24. On the start: what a flaw gives an attacker and where to look for traces, the number of machines and of findings by month, the next planned scans, and which exposed findings of a team have no task.
+24. On the start: on how many further machines nobody can say whether they have one of the used flaws ("On 7 more machines ..."), the CVEs that somebody asked about before, the number of machines and of findings by month, the next planned scans, and which exposed findings of a team have no task.
 25. In a group of findings: the earliest due date. A group says how many are late.
 26. Filters of the fixes for "has a task" and "needs a restart". Both stand in the list. The selection of updates goes into the report basket from their findings.
 27. A calendar file for an update without a task. With a task the page of the task has it.
 28. "Evidence as a file" for a finding. "Show as data" is the answer of the API.
-29. On the page of a flaw: repaired, not affected, not installed, no statement for this system and a web address, each with its reason, the export of the machines, the threat brief, the technique, and where to look for traces. The service comes with N11 and N13 of `docs/CONSOLE_NEXT.md`.
+29. Done: the page of a flaw has every machine with its reason, the export, the threat brief, the technique and where to look for traces.
 30. The search in tickets. A ticket is a link, and no service searches in it.
 31. One comment on many findings. "Change" adds a note to each.
 
