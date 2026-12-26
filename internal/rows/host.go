@@ -675,6 +675,11 @@ func (h *host) note(p *installed, b binary, c *comparison, g *group) string {
 	if p.kernel {
 		return kernels.Note(h.facts, b.name, p.images, g.fixed, vercmp.Compare)
 	}
+	if withheld, _ := origin.Withheld(b.version, g.fixed); withheld && g.kind == groupSubscription {
+		if below, err := less(c.scheme, b.version, g.fixed); err == nil && !below {
+			return b.name + " " + b.version + " is from the archive for everybody, for which the feed knows no fix. That its number is above " + g.fixed + " says nothing"
+		}
+	}
 	if g.fixed == "" || c.high == nil || c.high.name == b.name {
 		return ""
 	}
@@ -741,6 +746,14 @@ func (c *comparison) affected(g *group) (*binary, bool, error) {
 		return c.any(), true, nil
 	case groupNotAffected:
 		return c.any(), false, nil
+	case groupSubscription:
+		// The feed lists the versions below the one for subscribers. A build that
+		// everybody gets does not have the fix either when its number is higher.
+		for i := range c.list {
+			if withheld, same := origin.Withheld(c.list[i].version, g.fixed); withheld && same {
+				return &c.list[i], true, nil
+			}
+		}
 	}
 	if g.introduced != "" {
 		return c.within(g)

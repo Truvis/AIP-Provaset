@@ -223,6 +223,40 @@ func TestFirstVersionsOfARelease(t *testing.T) {
 	}
 }
 
+// Ubuntu has one archive for everybody and one for the subscribers of Pro. An update
+// for everybody can come after a fix for subscribers. It has the higher number and
+// not the fix. The versions are those of December 2026. On an Ubuntu 22.04 with all
+// updates and without a subscription 129 flaws in 20 packages were called not
+// affected for this reason.
+func TestFixesForSubscribers(t *testing.T) {
+	d := data(nil, published(t, "ubuntu", "22.04", "all",
+		`{"package":"containerd-app","published":["1.7.28-0ubuntu1~22.04.1","1.7.28-0ubuntu1~22.04.1+esm1","2.2.1-0ubuntu1~22.04.2"],"fixed_subscription":{"1.7.28-0ubuntu1~22.04.1+esm1":["2024-25621"]}}`,
+		`{"package":"redis","published":["5:6.0.16-1ubuntu1","5:6.0.16-1ubuntu1+esm1","5:6.0.16-1ubuntu1+esm2","5:6.0.16-1ubuntu1.2"],"fixed":{"5:6.0.16-1ubuntu1.2":["2026-81934"]},"fixed_subscription":{"5:6.0.16-1ubuntu1+esm1":["2022-24834"],"5:6.0.16-1ubuntu1+esm2":["2024-46981"]}}`))
+	for _, c := range []struct{ name, build, source, affected, clean, unknown, note string }{
+		{"for everybody, with a higher number", "5:6.0.16-1ubuntu1.2", "redis", "2022-24834 2024-46981", "2026-81934", "", "redis-server 5:6.0.16-1ubuntu1.2 is from the archive for everybody, for which the feed knows no fix"},
+		{"with a lower one", "5:6.0.16-1ubuntu1", "redis", "2022-24834 2024-46981 2026-81934", "", "", "the fixed version of redis is published only for Example Pro"},
+		{"for subscribers", "5:6.0.16-1ubuntu1.2+esm1", "redis", "", "2022-24834 2024-46981 2026-81934", "", ""},
+		{"for subscribers, without the last fix", "5:6.0.16-1ubuntu1+esm1", "redis", "2024-46981 2026-81934", "2022-24834", "", ""},
+		{"a newer version of the software for everybody", "2.2.1-0ubuntu1~22.04.2", "containerd-app", "", "", "2024-25621", "redis-server 2.2.1-0ubuntu1~22.04.2 is from the public archive, and the fixed version of Ubuntu 22.04, 1.7.28-0ubuntu1~22.04.1+esm1, is for subscribers of Ubuntu Pro only"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := d.Host(hostFacts("ubuntu", "22.04", map[string]model.PkgFact{"redis-server": pkg(c.build, c.source, "")}))
+			agree(t, d, r)
+			expect(t, r, c.affected, c.clean, "")
+			if got := undecided(r); got != c.unknown {
+				t.Errorf("undetermined: %q, want %q", got, c.unknown)
+			}
+			if c.note != "" {
+				f := d.Finding(r, "CVE-"+strings.Fields(c.affected + " " + c.unknown)[0], nil)
+				contains(t, "notes", strings.Join(f.Notes, "\n"), c.note)
+				if c.affected != "" && (f.Affected[0].Subscription != "Example Pro" || f.FixedVersion != "5:6.0.16-1ubuntu1+esm1") {
+					t.Errorf("affected %+v", f.Affected)
+				}
+			}
+		})
+	}
+}
+
 // What the rows of a release have to say about its versions.
 func TestPublishedVersionsAreChecked(t *testing.T) {
 	good := `{"package":"a","published":["1-1","1-2"],"fixed":{"1-2":["2099-0001"]}}`

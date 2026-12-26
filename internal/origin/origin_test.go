@@ -187,6 +187,13 @@ func TestCounterexamples(t *testing.T) {
 			Claim{Release: latest("12", "0.8.0-2", "0.12.0-1~deb12u1"), State: Clean}, []Claim{fixed(latest("13", "0.11.0-2+deb13u1"), Affected, "0.11.0-2+deb13u1")}, Affected, "was published for Debian 13"},
 		{"an update of Ubuntu that no record names, in another form than those it names", "ubuntu", "24.04", deb("netplan.io", "1.1.2-2~ubuntu24.04.1"),
 			fixed(all("24.04", "1.0-2ubuntu1", "1.0.1-1ubuntu2~24.04.1"), Clean, "1.0-2ubuntu1.2"), nil, Undetermined, "names Ubuntu 24.04"},
+		// Ubuntu has one archive for everybody and one for subscribers.
+		{"redis for everybody, above a fix for subscribers (CVE-2024-46981)", "ubuntu", "22.04", deb("redis", "5:6.0.16-1ubuntu1.2"),
+			fixed(all("22.04", "5:6.0.16-1ubuntu1", "5:6.0.16-1ubuntu1+esm2", "5:6.0.16-1ubuntu1.2"), Clean, "5:6.0.16-1ubuntu1+esm2"), nil, Undetermined, "is from the public archive"},
+		{"the same without feed data, and another release with this fix", "ubuntu", "22.04", deb("redis", "5:6.0.16-1ubuntu1.2"),
+			fixed(Release{Name: "22.04"}, Clean, "5:6.0.16-1ubuntu1+esm2"), []Claim{fixed(Release{Name: "24.04"}, Clean, "5:6.0.16-1ubuntu1+esm2")}, Undetermined, "is from the public archive"},
+		{"a newer version of the software for everybody, and a fix with a higher number in another release", "ubuntu", "24.04", deb("valkey", "7.2.14+dfsg1-0ubuntu0.1"),
+			fixed(all("24.04", "7.2.13+dfsg1-0ubuntu0.1", "7.2.13+dfsg1-0ubuntu0.1+esm1", "7.2.14+dfsg1-0ubuntu0.1"), Clean, "7.2.13+dfsg1-0ubuntu0.1+esm1"), []Claim{fixed(all("26.04", "9.0.3-1"), Affected, "9.0.4-1")}, Undetermined, "is from the public archive"},
 		// Builds for a product on top of Enterprise Linux.
 		{"libreswan of Fast Datapath, and a fix of Enterprise Linux itself", "rhel", "9.8", rpm("libreswan", "5.3.2-1.el9fdp", redhat),
 			fixed(Release{Name: "9", Bounds: bounds("4.12-1.el9", "5.3.2-1.el9fdp")}, Clean, "4.12-1.el9"), nil, Undetermined, "el9fdp"},
@@ -257,6 +264,7 @@ func TestBuildsOfTheRelease(t *testing.T) {
 		{"an update of Ubuntu that is newer than the feed", "ubuntu", "22.04", deb("openssl", "3.0.2-0ubuntu1.35"), fixed(all("22.04", "3.0.2-0ubuntu1", "3.0.2-0ubuntu1.31"), Clean, "3.0.2-0ubuntu1.8"), nil},
 		{"the same without feed data", "ubuntu", "22.04", deb("openssl", "3.0.2-0ubuntu1.20"), fixed(Release{Name: "22.04"}, Clean, "3.0.2-0ubuntu1.8"), nil},
 		{"an update for subscribers", "ubuntu", "18.04", deb("nginx", "1.14.0-0ubuntu1.11+esm3"), fixed(Release{Name: "18.04"}, Clean, "1.14.0-0ubuntu1.11+esm2"), nil},
+		{"an update for subscribers, above one for everybody", "ubuntu", "22.04", deb("redis", "5:6.0.16-1ubuntu1.1+esm1"), fixed(all("22.04", "5:6.0.16-1ubuntu1", "5:6.0.16-1ubuntu1+esm2", "5:6.0.16-1ubuntu1.1+esm1"), Clean, "5:6.0.16-1ubuntu1+esm2"), nil},
 		{"a new upstream version in Ubuntu", "ubuntu", "22.04", deb("containerd", "1.7.28-0ubuntu1~22.04.1"), fixed(all("22.04", "1.5.9-0ubuntu3", "1.7.2-0ubuntu1~22.04.1"), Clean, "1.6.12-0ubuntu1~22.04.1"), nil},
 		{"the kernel of Ubuntu, newer than the feed", "ubuntu", "22.04", deb("linux", "5.15.0-219.229"), fixed(all("22.04", "5.15.0-25.25", "5.15.0-217.227"), Clean, "5.15.0-100.110"), nil},
 		{"the second kernel of Debian 12", "debian", "12", deb("linux-6.12", "6.12.122-1~deb12u1"), fixed(latest("12", "6.12.122-1~deb12u1"), Clean, "6.12.90-2~deb12u1"), nil},

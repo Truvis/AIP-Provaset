@@ -212,8 +212,14 @@ func (w World) Judge(p Package, release string, here Claim, others []Claim) Answ
 		}
 	}
 	a := Answer{State: Undetermined, By: -1}
+	withheld, _ := Withheld(p.compared(), here.Bound)
 	if o.Kind != Foreign {
 		a = w.elsewhere(p, o, release, others)
+		if withheld && here.State == Clean && o.Kind != Elsewhere && a.State != Clean {
+			// A newer version of the software for everybody, after a fix for
+			// subscribers. That another release has a higher number says nothing.
+			a = Answer{State: Undetermined, By: -1}
+		}
 	} else if i := slices.IndexFunc(others, func(c Claim) bool { return w.fromUpstream(p, c, all) }); i >= 0 {
 		return Answer{State: Clean, By: i}
 	}
@@ -241,7 +247,7 @@ func (w World) Judge(p Package, release string, here Claim, others []Claim) Answ
 		(w.mainLine(p, here.Release, here.Bound) || slices.ContainsFunc(others, func(c Claim) bool {
 			// Two releases with one fixed version took it from the same line, before
 			// they began. A build that nothing speaks against is from after that.
-			return here.Bound != "" && c.Bound == here.Bound && (o.Kind == Open || w.follows(p, c.Bound)) || c.State == Clean && w.mainLine(p, c.Release, c.Bound)
+			return here.Bound != "" && !esm.MatchString(here.Bound) && c.Bound == here.Bound && (o.Kind == Open || w.follows(p, c.Bound)) || c.State == Clean && w.mainLine(p, c.Release, c.Bound)
 		})) {
 		return Answer{State: Clean, By: -1}
 	}
@@ -380,7 +386,7 @@ func (w World) Holds(p Package, c Claim, o Origin) bool {
 	if upstreamOnly(p, c.Bound) {
 		return true
 	}
-	if !w.sameEpoch(p, c.Bound) {
+	if withheld, _ := Withheld(p.compared(), c.Bound); withheld || !w.sameEpoch(p, c.Bound) {
 		return false
 	}
 	if Backport(p.Version) && Backport(c.Bound) && o.backport {
@@ -397,9 +403,12 @@ func (w World) Holds(p Package, c Claim, o Origin) bool {
 
 // why says why a claim does not hold.
 func (w World) why(p Package, c Claim, o Origin) string {
+	withheld, _ := Withheld(p.compared(), c.Bound)
 	switch {
 	case o.Why != "":
 		return o.Why
+	case withheld:
+		return fmt.Sprintf("is from the public archive, and the fixed version of %s, %s, is for subscribers of Ubuntu Pro only", Title(w.Distro, c.Release.Name), c.Bound)
 	case c.Bound != "" && !w.sameEpoch(p, c.Bound):
 		return fmt.Sprintf("has another epoch than %s, the fixed version of %s", c.Bound, Title(w.Distro, c.Release.Name))
 	}
@@ -412,6 +421,22 @@ func (w World) why(p Package, c Claim, o Origin) string {
 func upstreamOnly(p Package, bound string) bool {
 	return revision(p.Ecosystem, bound) == "" && revision(p.Ecosystem, p.compared()) != "" &&
 		(p.Ecosystem == model.EcosystemRPM || epoch(bound) == epoch(p.compared()))
+}
+
+// esm matches what Ubuntu adds to the versions that only subscribers of Ubuntu Pro
+// get.
+var esm = regexp.MustCompile(`[+~]esm[0-9]`)
+
+// Withheld reports whether a fixed version is one for subscribers of Ubuntu Pro and
+// a build is one that everybody gets. The two archives have lines of their own.
+// redis 5:6.0.16-1ubuntu1.2 came out after 5:6.0.16-1ubuntu1+esm2, sorts above it and
+// has nothing of it. same tells that both are of one version of the software. A
+// later one can have the fix from its makers.
+func Withheld(build, bound string) (withheld, same bool) {
+	if !strings.Contains(bound, "esm") || !esm.MatchString(bound) || esm.MatchString(build) {
+		return false, false
+	}
+	return true, software(model.EcosystemDeb, build) == software(model.EcosystemDeb, bound)
 }
 
 // taken matches the fixed version of an update that brought a new version of the
