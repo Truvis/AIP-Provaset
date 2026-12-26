@@ -95,7 +95,7 @@ func (f *Form) Rebase(stored url.Values, fields []Shared) bool {
 		case !before.Has(x.Key) || was == now || !sent && !x.Box && !x.Only:
 		case x.Only:
 			good = false
-			f.errors = append(f.errors, core.FieldError{Field: x.Key, Message: "Somebody else has changed " + x.Words + " since this page was opened. Look at what is stored now, and save again when you mean it. What you have typed is still here."})
+			f.errors = append(f.errors, core.FieldError{Field: x.Key, Message: "Somebody else has changed " + x.Words + " since this page was opened. Open this page once more beside this one to see what is stored now, and save again here when you mean it."})
 		case digestOf(mine) == was:
 			f.Values[x.Key] = stored[x.Key]
 		case digestOf(mine) != now:

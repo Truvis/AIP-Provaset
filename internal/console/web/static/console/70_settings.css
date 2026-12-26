@@ -16,3 +16,5 @@
 /* A few machines on a large screen are drawn larger, and a screen with twice the points is read from the same chair. */
 @media (min-width: 1701px) and (min-height: 941px) { .wall .estate.few { gap: 40px 36px; } .wall .estate.few .cells { gap: 7px; } .wall .estate.few .cells i { width: 42px; height: 42px; } .wall .estate.few .cells i:not(.k-u, .k-s) { border-radius: 6px; } .wall .estate.few h2 .nm1 { font-size: 1.55rem; } .wall .estate.few h2 span:last-child, .wall .estate.few .why { font-size: 1.15rem; } }
 @media (min-width: 2500px) { .wallb { zoom: 1.75; } .wallb .wall { min-height: calc(100vh / 1.75); } }
+/* The mark of the product keeps its size beside a long sentence. */
+.wall header > .mark { flex: none; }

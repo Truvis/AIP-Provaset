@@ -40,3 +40,5 @@ mark { background: var(--unk-w); color: inherit; border-radius: 3px; padding: 0 
 .fmain > :is(.gbar, .work-on) { margin-bottom: 0; }
 /* The foot of a panel with a sentence and one button at its end. */
 .p-f.row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+/* A table of names with one sentence each: on a phone the sentence has the whole width. */
+@media (max-width: 767px) { .stack td.sentence { grid-column: 1 / -1; } }

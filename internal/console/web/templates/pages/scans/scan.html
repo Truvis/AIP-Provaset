@@ -49,5 +49,5 @@
 
 {{/* The machines on which containers run, or on which nobody can say that. The page of one machine has it in its first sentences. */}}
 {{define "scan-containers"}}<section class="p c12" id="containers"><header class="p-h">{{template "i-box"}}<h2>Containers on {{count .NHolders "machine" "machines"}}, not checked</h2></header><table class="stack"><thead><tr><th scope="col">Machine</th><th scope="col">What was noticed</th></tr></thead><tbody>
-{{range .Holders}}<tr><th scope="row" class="n">{{if .Machine.Href}}<a href="{{.Machine.Href}}">{{.Machine.Text}}</a>{{else}}{{.Machine.Text}}{{end}}</th><td data-l="What was noticed">{{.Say}}</td></tr>
+{{range .Holders}}<tr><th scope="row" class="n">{{if .Machine.Href}}<a href="{{.Machine.Href}}">{{.Machine.Text}}</a>{{else}}{{.Machine.Text}}{{end}}</th><td class="sentence" data-l="What was noticed">{{.Say}}</td></tr>
 {{end}}</tbody></table><div class="p-f">They run there, or nobody knows whether any do. This scan did not look into them, and one that is stopped is not seen at all.{{if gt .NHolders (len .Holders)}} These have the most. <a href="/machines?containers=running">All machines with containers</a>{{end}}</div></section>{{end}}

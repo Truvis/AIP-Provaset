@@ -524,3 +524,36 @@ Two model agents attacked the repaired version (`e80faab7`) on 26 December 2026.
 ## Second attack: what is left
 
 `docs/LIMITS.md` 6, 7.1 and 7.5 have the limits: a clock that stays wrong for three days or longer, secrets with ordinary names, builds of Alpine 3.20 and 3.21, `w3m` of Alpine, and a build that was kept from an older minor release of RHEL with the fix of that release, which counts as affected.
+
+# Version 1 joined into version 2
+
+On 26 December 2026 the branch of version 1 with its last repairs (`81e857e5`, engine 0.4.0) was merged into the new pages, which are engine 0.5.0. `docs/CONSOLE_NEXT.md` lists where each change that a user of version 1 sees stands now.
+
+## Joined: tried with the real programs
+
+- **The upgrade.** The program of version 1 was built from its commit and worked through `lab/console_e2e` with five real machines: 1,044 findings, 27 scans, 9 reports, an exception. Then people's things were added in its pages: a brand, a template, a saved filter, other due dates, a schedule. This version opened the database, brought it from schema 1 to 5, and every table had as many rows as before. 260 pages opened without an error, and a scan of the same machines closed and opened nothing.
+- **Back again.** Version 1 refuses the upgraded database: "It has schema 2 (work) and Provaset 0.4.0 knows up to 1. Start the newer version, or restore a backup from before the upgrade". A database that a build of this branch had made with the older 0001 is refused as one of a different build.
+- **Content.** The content that version 1 was released with, 2,592,921 version rows for engine 0.4.0, loads here. Content with links and lists about attacks was refused by the real 0.4.0, as a program and as a console: "the index needs engine 0.5.0, this is 0.4.0". Its old content stayed in use.
+- **This version** went through `lab/console_e2e` with the content for 0.5.0.
+
+## Joined: found on the way
+
+| Found | Repair | Test |
+| --- | --- | --- |
+| **"Take it" on the start page emptied the person, the date and the ticket of a task.** The button sent a word that the page did not know, and an unknown word was taken as "save the form" | The button sends the right word, and an unknown one is refused | TestTwoPeopleOnOneTask |
+| **The band about a wrong clock was gone as soon as somebody signed in.** It looked at the last line of the audit log, and a sign-in writes one | The console remembers a clock that ran ahead for the three days in which nothing is deleted, and a machine whose last scan is still to come shows it until its next scan | TestADoubtfulClock, and a real console with times from the future |
+| **Reports said nothing about a wrong clock** | Every type says it on its first page, in every format | TestEveryReportSaysThatTheClockIsWrong |
+| **A message and a log that writes everything down could wait for a day that a wrong clock had chosen** | A message goes at once, and the log has its usual detail again | TestDestinations, TestLogWatches |
+| **An export of the audit log left out what a clock had written that ran ahead** | It is in an export without an end | TestAudit |
+| **A support bundle had the values of all settings** | It names the settings and leaves the values out, as the file for support does since 0.4.0 | TestFilesAndBundle, TestLeaveOutValues |
+| **A machine with containers had the mark "Nothing open" on the page of a scan** | "Nothing open, checked in part", as on the board | TestPagesSayContainers |
+| **Content for a newer version was called a fault of the network or of the signature** | The page says that the console has to be updated | TestContentForANewerVersion, TestPull |
+| **`make content-release-dev` stopped** at our own claims about attacks | It takes the files along that they are made from | |
+
+## Joined: what is left
+
+- The API carries no digests. Who changes the same object through the API and in a page: the last one wins there.
+- A template, a planned report, the builder and the end of an exception ask as a whole. The question does not say which part has changed.
+- A machine that was scanned while the clock ran ahead counts as not checked until its next scan. That is meant.
+- The run of the image in a browser with 18 machines (`lab/console_browser`) was not made again after this merge.
+

@@ -324,3 +324,21 @@ On 26 December 2026 the pages were worked through in a browser with the image, 1
 | The page of an evidence pack | Files beside the ZIP stand below its table | A pack can be asked for as Word too |
 | `setup*.html` | The command for the token has `sudo` and the name of the script beside it, and a sentence says what a password may not be | They are the words that version 1 was tried with on a fresh server |
 | `login-ended.html` | "That happens after 30 minutes without use, after 8 hours in any case, and when you or an admin end it" | Nobody can say here which of them it was |
+
+## 15. The last repairs of version 1
+
+On 26 December 2026 version 1 was joined once more. What it says stands in these pages now, and the drawings do not have it. `docs/CONSOLE_NEXT.md` lists each change of version 1 with its place here. `demo/open?size=41&gaps=1` opens the sample with most of it.
+
+| Page | What is different | Why |
+| --- | --- | --- |
+| Every page | A band below the head says that the clock of the server is wrong, or was. The wall screen says it in its head, a report on its first page | Each age and each date rests on the clock |
+| Every form that others can change too | Status 409 with a question at the field: "Somebody else has changed the owner since this page was opened, to "Data"" | The change of the first person was lost without a word |
+| `content.html` | The panel "Files with a problem", and another text when the source has content for a newer version | A file that cannot be used hides flaws. A newer version is no fault of the network |
+| `about.html` | The row "Clock", and "2 files have a problem" beside the content | As above |
+| `machine-*.html` | A line about containers. The row "Containers" under what nobody knows. "Nobody knows how old the last scan is" after a clock that ran ahead | No scan looks into a container |
+| `machines.html` | The filter "Containers". The group of the releases is called "Ended for everybody" | Several distributions go on with fixes for customers |
+| `scan-done.html` | The panel "Containers on 2 machines, not checked". The mark and the words "Nothing open, checked in part" | A machine that could not be checked in full is no clean one, as on the board |
+| `start-security.html` | Containers, programs with the old code and files of the content stand below "What was not checked" | As above |
+| `finding-*.html`, `fixes*.html` | "Ubuntu has the fix in Ubuntu Pro only", a restart, a live patch and a newer version are ways of their own to a fix | An update alone does not help there |
+| `activity.html` | A sentence counts the events whose time is still to come | They are in no period that ends today |
+| `bundle.html` | The facts have no values of settings | Any of them can hold a password |

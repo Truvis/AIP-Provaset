@@ -48,9 +48,10 @@ type MachineMark struct {
 	Packages  []PackageMark `json:"packages,omitempty"`
 	ByVersion int           `json:"by_version"`
 	// Uncovered is true when the version data does not cover all of the
-	// machine, when its release gets no fixes any more, or when a web server
-	// shows no version. An empty list of findings then says little. Versions
-	// says which of it.
+	// machine, when its release gets no fixes for everybody any more, when a web
+	// server shows no version, or when containers run there, or may run, into
+	// which no scan looks. An empty list of findings then says little. Versions
+	// says which of the first three it is.
 	Uncovered bool         `json:"uncovered,omitempty"`
 	Versions  VersionState `json:"version_state,omitempty"`
 }
