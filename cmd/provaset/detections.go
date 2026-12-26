@@ -166,18 +166,11 @@ func (a *app) eval(_ context.Context, args []string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	raw, err := readCapped(*factsFile, maxFactsBytes)
+	facts, err := readFacts(*factsFile)
 	if err != nil {
 		return 0, err
 	}
-	if err := schema.Validate(schema.FactsID, raw); err != nil {
-		return 0, fmt.Errorf("%s is not a facts document: %w", *factsFile, err)
-	}
-	var facts model.Facts
-	if err := model.DecodeStrict(raw, &facts); err != nil {
-		return 0, fmt.Errorf("%s is not a facts document: %w", *factsFile, err)
-	}
-	finding, err := eval.Evaluate(det, &facts, eval.Options{})
+	finding, err := eval.Evaluate(det, facts, eval.Options{})
 	if err != nil {
 		return 0, err
 	}

@@ -31,6 +31,10 @@ func TestLogsAgreeWithTheFindings(t *testing.T) {
 				t.Fatal(err)
 			}
 			seen[x.Answer]++
+			plain, err := s.Logs.Why(ctx, core.Principal{Kind: core.KindUser, ID: "v", UserID: "v", Name: "v", Roles: core.Roles{core.RoleViewer}}, f.machine.ID, f.DetectionID)
+			if data, _ := json.Marshal(plain); err != nil || strings.Contains(string(data), "/etc/") || len(plain.Steps) > 0 {
+				t.Errorf("%+v: what a viewer reads: %s, %v", opts, data, err)
+			}
 			if x.Fault {
 				t.Errorf("%+v: %s on %s (%s) is %s on the list and %s for the scanner: %s", opts, f.DetectionID, f.machine.Name, f.machine.OS, f.Verdict, x.Answer, x.Sentence)
 			}

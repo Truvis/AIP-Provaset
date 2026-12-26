@@ -2375,6 +2375,8 @@ On the basket page the button "Make a report" is a link to `/reports/builder?bas
 
 **The ten answers** are `model.WhyAnswers`, the four marks `model.WhyMarks`. Never write "nothing found". `Fault` is true when the list of findings and the computation disagree with the same content and the same facts: that is a mistake of Provaset, the list counts, and the page should ask for a support bundle. `ContentVersion` is the content that the answer was computed with. When it is not `ScanContent`, say both.
 
+`provaset why --facts facts.json --state <dir> CVE-2024-3094` gives the same answer on the command line, for example for `facts.json` of a support bundle.
+
 `/cve/{id}` has a quick answer of its own from what is stored (12.13). `TestQuickAnswersKnowNoMore` and `TestEveryRoute` hold the two against each other: the quick one may know less, and never more.
 
 **Decisions where the contract is silent**

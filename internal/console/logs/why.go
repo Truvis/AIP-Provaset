@@ -150,12 +150,31 @@ func (s *Service) Why(ctx context.Context, p core.Principal, machineID, text str
 	return s.cut(p, s.combine(id, x, k, usedVersion, exact)), nil
 }
 
-// cut takes the steps away from a role that sees no rows and conditions.
+// cut takes away what a role may not see: the steps, and the paths in them.
 func (s *Service) cut(p core.Principal, w core.MachineWhy) core.MachineWhy {
-	if !rightsOf(p).decided {
-		w.Steps = nil
+	may := rightsOf(p)
+	steps := w.Steps
+	w.Steps = nil
+	if !may.decided {
+		w.Missing = withoutPaths(w.Missing) // the name of a fact can be a path
+		return w
+	}
+	for _, e := range steps {
+		if e, ok := may.allowed(e); ok {
+			w.Steps = append(w.Steps, e)
+		}
 	}
 	return w
+}
+
+func withoutPaths(facts []string) []string {
+	var out []string
+	for _, f := range facts {
+		if f = hidden(f); !slices.Contains(out, f) {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 func document(ctx context.Context, r core.Reader, digest string) (*model.Facts, error) {
@@ -287,7 +306,7 @@ func (s *Service) combine(id string, x model.Explanation, k known, version int64
 			if x.Answer != model.AnswerHasIt || x.Verdict != f.Verdict {
 				x = model.Explanation{ID: id, System: x.System, Packages: x.Packages, Steps: x.Steps, Source: x.Source, FeedTime: x.FeedTime, Detection: x.Detection}
 			}
-			x.Answer, x.Verdict, x.Basis, x.Package, x.Installed, x.Fixed, x.Reason = model.AnswerHasIt, f.Verdict, f.Basis, f.Package, f.InstalledVersion, f.FixedVersion, listReason(*f)
+			x.Answer, x.Verdict, x.Basis, x.Package, x.Installed, x.Fixed, x.Reason = model.AnswerHasIt, f.Verdict, f.Basis, core.Visible(f.Package, 200), core.Visible(f.InstalledVersion, 200), core.Visible(f.FixedVersion, 200), listReason(*f)
 			if x.Op = ""; x.Fixed != "" {
 				x.Op = "<"
 			}
@@ -400,7 +419,7 @@ func (s *Service) WhyAll(ctx context.Context, p core.Principal, text string, f c
 		}
 		w := s.combine(id, x, k, version, k.facts != nil && k.facts.ContentVersion == version)
 		w.Steps = nil // a page for each machine has them
-		rows = append(rows, w)
+		rows = append(rows, s.cut(p, w))
 	}
 	counts := map[model.WhyAnswer]int{}
 	for _, w := range rows {
