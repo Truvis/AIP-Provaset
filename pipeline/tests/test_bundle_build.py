@@ -14,7 +14,8 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from feedsite import DEBIAN, FEEDS, KEV, LATEST, NEW, OLD, REDHAT, RELEASES, UBUNTU, Site, load, pages, redhat_files, tar, ubuntu_files
 
 from provaforge import cli, config, schemas
-from provaforge.bundles import files, report
+from provaforge.approval import record
+from provaforge.bundles import files, report, summary
 from provaforge.bundles.build import MANIFEST, REPORT, build
 from provaforge.bundles.model import FeedError, ReleaseRows
 from provaforge.feeds import alpine
@@ -53,11 +54,10 @@ def run(tmp_path, site):
     return go
 
 
-def sign(run, tmp_path, name="jane"):
-    """Release what lies in out, as a person who read the report would."""
-    text = (run.out / REPORT).read_bytes()
-    return release(run.content, key=DEV, bundles=run.out, batch_approved_by=name, batch_report=sha256_hex(text),
-                   provaset_bin=str(fake_provaset(tmp_path / "scanner")), now=NOW)
+def sign(run, tmp_path, name="Jane Example", accepted=()):
+    """Release what lies in out, after a person has read the report."""
+    record(run.content, (run.out / REPORT).read_bytes(), name, NOW.date(), list(accepted))
+    return release(run.content, key=DEV, bundles=run.out, provaset_bin=str(fake_provaset(tmp_path / "scanner")), now=NOW)
 
 
 def lines(directory, path):
@@ -245,7 +245,7 @@ def test_the_report_of_a_first_batch(run):
     drawn = re.findall(r"^\| `rows/[^|]+\| [^|]+ \| (CVE-[0-9-]+) \| [^|]+ \| (https://\S+) \|$", text, re.M)
     assert len(drawn) == report.DRAWN and all(cve in url for cve, url in drawn)
     for item in read_json(run.out / MANIFEST)["bundles"]:
-        assert f"{item['sha256']}  {item['path']}  " in text
+        assert f"\nfile {item['sha256']} {item['path']} {item['size']} {item['raw_size']} {item['records']}\n" in text
     assert "golang-golang-x-net CVE-2023-45288" in text and "one CVE under two versions" in text
 
 
@@ -313,11 +313,16 @@ def test_a_move_of_more_than_a_tenth_closes_the_gate(run, site, tmp_path):
     assert summary["gate"] == "stopped" and [s.split(":")[0] for s in summary["stops"]] == ["rows/debian-12.jsonl.gz", "rows/debian-13.jsonl.gz"][:1]
     assert "**STOPPED.**" in (run.out / REPORT).read_text()
     before = tree(run.content)
-    with pytest.raises(PipelineError, match="the gate of the change report is closed: rows/debian-12.jsonl.gz: from"):
+    with pytest.raises(PipelineError, match="has not accepted that by name"):
         sign(run, tmp_path)
-    assert tree(run.content) == before
+    assert {name: data for name, data in tree(run.content).items() if name in before} == before
+    with pytest.raises(PipelineError, match="the gate of the change report is closed: rows/debian-12.jsonl.gz: from"):
+        release(run.content, key=DEV, bundles=run.out, provaset_bin=str(fake_provaset(tmp_path / "scanner")), now=NOW, allow_unreviewed=True)
+    # Whoever makes the batch can say that the change is right. The person who approves has to say it as well.
     assert run(accept_moves=["rows/debian-12"])["gate"] == "passed"
-    assert sign(run, tmp_path)["content_version"] == 2
+    with pytest.raises(PipelineError, match="more changed than usual in rows/debian-12.jsonl.gz, and Jane Example has not accepted that by name"):
+        sign(run, tmp_path)
+    assert sign(run, tmp_path, accepted=["rows/debian-12.jsonl.gz"])["content_version"] == 2
 
 
 def test_the_gate_sees_rows_that_change_in_place(run, site, tmp_path):
@@ -342,7 +347,7 @@ def test_a_new_or_dropped_release_is_a_move(run, tmp_path, site):
     summary = build(run.out, downloads=site.downloads(tmp_path / "downloads"), content=run.content, releases=fewer, now=NOW)
     assert summary["stops"] and summary["stops"][0].startswith("rows/alpine-3.24.jsonl.gz: gone")
     build(run.out, downloads=site.downloads(tmp_path / "downloads"), content=run.content, releases=fewer, now=NOW, accept_moves=["rows/alpine-3.24"])
-    sign(run, tmp_path)
+    sign(run, tmp_path, accepted=["rows/alpine-3.24.jsonl.gz"])
     assert not (run.content / "rows/alpine-3.24.jsonl.gz").exists()
     summary = run()
     assert summary["stops"] == [next(s for s in summary["stops"] if s.startswith("rows/alpine-3.24.jsonl.gz: new"))]
@@ -412,9 +417,14 @@ def compare(tmp_path, *, rows=None, meta=None, kev=None, accept=(), size=3000):
     in_use = [_entry(old, "debian", before, first), _meta(old, titles, first), _kev(old, listed, first)]
     entries = [_entry(new, "debian", after, second), _meta(new, [meta(n, t) if meta else t for n, t in enumerate(titles)], second),
                _kev(new, [i for i in (kev(n, i) if kev else i for n, i in enumerate(listed)) if i], second)]
-    manifest = {"format": 1, "previous": {"content_version": 1, "index_sha256": "0" * 64, "bundles": in_use}, "accepted_moves": list(accept), "feeds": [], "bundles": entries}
+    manifest = {"format": 2, "made_on": "2026-12-22", "previous": {"content_version": 1, "index_sha256": "0" * 64, "bundles": in_use}, "accepted_moves": list(accept), "feeds": [], "bundles": entries}
     text, stops = report.make(manifest, new, old)
     return text.decode(), stops
+
+
+def details(text):
+    """The report without the first part, which a person reads."""
+    return text.partition(f"\n{summary.DETAILS}\n")[2]
 
 
 def test_the_gate_closes_when_every_open_row_gets_a_fix(tmp_path):
@@ -427,7 +437,7 @@ def test_the_gate_closes_when_every_open_row_gets_a_fix(tmp_path):
 def test_a_hundredth_of_fixes_in_older_versions_closes_the_gate(tmp_path):
     text, stops = compare(tmp_path, rows=lambda n, was: ("fixed", "2.0-1") if 100 <= n < 131 else was)
     assert stops == ["rows/debian-12.jsonl.gz: 31 of 3000 entries: got a fix in a version older than one the package already had"]
-    assert "CVE-2099-0101" in text and text.count("had 3.0-9") == 2
+    assert "CVE-2099-0101" in text and details(text).count("had 3.0-9") == 2
     text, stops = compare(tmp_path / "accepted", rows=lambda n, was: ("fixed", "2.0-1") if 100 <= n < 131 else was, accept=["rows/debian-12.jsonl.gz"])
     assert stops == [] and "Accepted" in text
     for name, version, count in (("few", "2.0-1", 30), ("same", "3.0-9", 200), ("new", "3.0-10", 200)):  # listed, and no reason to stop
@@ -510,7 +520,7 @@ def test_a_feed_that_fails_keeps_its_old_bundles_and_stops_nothing_else(run, sit
     assert summary["feeds"]["debian"].startswith("kept: ") and reason in summary["feeds"]["debian"]
     new = tree(run.out)
     assert {name: new[name] for name in old} == old
-    assert entry(run.out, "rows/debian-12.jsonl.gz")["batch"]["approved_by"] == "jane"
+    assert entry(run.out, "rows/debian-12.jsonl.gz")["batch"]["approved_by"] == "Jane Example"
     assert entry(run.out, "signals.json.gz")["feed_time"] == "2026-12-24T00:00:00Z"  # the other feeds went on
     error = capsys.readouterr().err
     assert reason in error and "The old bundles stay in use" in error and "!!!!" in error
@@ -660,7 +670,7 @@ def test_lines_about_binary_packages_are_written_and_read(tmp_path):
         ("a", None, "binary"), ("a", "m:1", None), ("b", None, None), ("b", None, "binary"), ("c", None, None)]
     assert all(schemas.schema_errors(schemas.BUNDLE_REF + "#/$defs/rows_line", i) == [] for i in written)
     assert files.read_rows(tmp_path, files.write(tmp_path, rows.path, raw, records, head)).packages == rows.packages
-    assert report._package("binary:b", "m:1") == "binary package b (m:1)"
+    assert report.package_name("binary:b", "m:1") == "binary package b (m:1)"
 
 
 @pytest.mark.parametrize("which", ["debian", "kev"])

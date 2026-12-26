@@ -23,7 +23,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable
 
-from .. import config, platforms, schemas, versions
+from .. import config, platforms, schemas, signing, versions
 from ..feeds import alpine, debian, redhat_vex
 from ..util import PipelineError, info, loud_warning, parse_json, parse_rfc3339, pretty_json, rfc3339, sha256_hex, utc_now, warn
 from . import files, meta, published, readers, report
@@ -32,7 +32,7 @@ from .model import NOT_AFFECTED, FeedData, FeedError, Notes, ReleaseRows
 
 MANIFEST = "manifest.json"
 REPORT = "report.md"
-MANIFEST_FORMAT = 1
+MANIFEST_FORMAT = 2
 
 # A server whose clock is a little ahead is no reason to leave its feed out.
 CLOCK_SKEW = timedelta(hours=1)
@@ -182,9 +182,7 @@ class Builder:
                 header["subscription"] = SUBSCRIPTIONS[state.name]
             prepared.append((rows, header, *files.rows_raw(rows, header)))
         for rows, header, raw, records in prepared:
-            # A minor release holds only what differs from its major release.
-            complete = not (rows.distro == "rhel" and "." in rows.release)
-            self._write(rows.path, raw, records, header, complete=complete)
+            self._write(rows.path, raw, records, header, complete=signing.is_complete(rows.distro, rows.release))
             self._count(rows)
 
     def _count(self, rows: ReleaseRows) -> None:
@@ -398,14 +396,15 @@ def build(
     previous = load_previous(content)
     releases = releases or config.BUNDLE_RELEASES
     accepted = sorted({a if a.endswith(".gz") or a == "meta" else f"{a}.jsonl.gz" for a in accept_moves or []})
-    for line in platforms.out_of_step(platforms.load(content), releases, (now or utc_now()).date()):
+    now = now or utc_now()
+    for line in platforms.out_of_step(platforms.load(content), releases, now.date()):
         warn(line)
 
     out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".provaforge-bundle-", dir=out.parent) as name:
         staging = Path(name) / "new"
         staging.mkdir()
-        builder = Builder(staging, downloads, previous, releases=releases, accepted=accepted, meta_from=tuple(meta_from), jobs=jobs, now=now or utc_now())
+        builder = Builder(staging, downloads, previous, releases=releases, accepted=accepted, meta_from=tuple(meta_from), jobs=jobs, now=now)
         for feed in FEEDS:
             if feed in only:
                 getattr(builder, feed)()
@@ -422,6 +421,7 @@ def build(
         entries = sorted(builder.entries, key=lambda e: (kinds[e["kind"]], e["path"]))
         manifest = {
             "format": MANIFEST_FORMAT,
+            "made_on": now.date().isoformat(),
             "previous": {"content_version": previous.index["content_version"], "index_sha256": previous.sha256, "bundles": previous.bundles} if previous else None,
             "accepted_moves": accepted,
             "feeds": [vars(state) for state in builder.states],
