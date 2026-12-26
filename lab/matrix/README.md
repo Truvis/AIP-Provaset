@@ -128,7 +128,7 @@ Measured on 2026-12-26 with Incus 6.0.0 of Ubuntu 24.04: copies of Debian 12 wit
 | 40 | 1.2 GB |
 
 - **About 24 MB for each machine.** Half of it is not the machine: Incus runs a supervisor of 13 MB for each container. The system itself holds about 7 MB of its own and shares its libraries with nobody, because each copy has its own files on btrfs. Those pages can be thrown away, so on a full machine it gets slower before it gets short.
-- **The service decides.** A machine with PostgreSQL holds 31 MB, one with Tomcat or MariaDB more than 100. The number `memory` of a service in `table.yaml` is what the lab plans with, plus 20 MB for Incus and the kernel.
+- **The service decides.** Its programs together: nginx 28 MB, Samba 46, PostgreSQL 50, MariaDB 122, Docker Engine 148, Tomcat 200. The number `memory` of a service in `table.yaml` is what the lab plans with, plus 20 MB for Incus and the kernel.
 - **A scan needs memory too**, on the lab machine: a scan with version rows holds 310 MB (measured), two run at a time, and 900 MB are kept for the lab machine itself.
 - So with **3 to 4 GB: ten machines at a time**, which is what the lab does. Forty small ones fit into 4 GB at rest and leave nothing for scans or for Tomcat. More machines at a time make the run hardly faster, because scans and installations wait for the processors.
 - Each container has a limit of three times its number, so one that goes wild stops itself and not the lab machine. That needs control groups of version 2, which Ubuntu 24.04 has.
@@ -151,4 +151,33 @@ Measured on 2026-12-26 with Incus 6.0.0 of Ubuntu 24.04: copies of Debian 12 wit
 
 Four machines are enough, one at a time, with 0.8 to 1.5 GB of memory: Debian 12 with three kernels, Ubuntu 20.04 with two, Rocky Linux 9 with SELinux, Ubuntu 24.04 with Secure Boot. The first and the third are made by `docs/PROXMOX_LAB.md` already. No code builds the other two yet.
 
-TRIED
+## What was tried and what was not
+
+**The first complete run**, on 2026-12-26, with Incus 6.0.0 from the archive of Ubuntu 24.04, the scanner 0.3.0, its 19 checks and version rows from the public lists: all 85 machines came into their state, and each was asked as the scan account and as the administrator. 49 minutes, on a machine that did much else at the same time. The systems were there already. Making all eight took one to ten minutes each.
+
+| Answers | 316 |
+| --- | --- |
+| right | 213 |
+| does not know | 67. 24 of them because the content has no rows for Rocky Linux and AlmaLinux |
+| wrong, but on the careful side | 18, checks that look at the version only |
+| no check yet | 12, Apache on Debian 11 |
+| **hides a flaw** | **6, on three machines, with two causes** |
+
+What it found:
+
+1. **Postfix 3.7.10 on Debian 12, CVE-2023-51764.** The update brings the repair switched off. The version rows call the build repaired, so the scanner says nothing about a server that is open. The research of batch 2 knew this case, and no check covers it yet.
+2. **Tomcat 10.1.34 from the archive of the project.** No package, so no version row fits, and no check reads the version of such a Tomcat. Nothing is reported, whatever the setting is. `docs/LIMITS.md` names the same for other programs outside of the package manager.
+3. A build of the development line on Debian 11 brought glibc 2.32-3 along. The scanner calls it exposed to CVE-2023-4911. The Debian page does not say whether that build has the flaw, so this is still open.
+4. A file that changes within two seconds after the start of a service counts as read. That is the known limit S37 in `docs/LIMITS.md`. The first run hit it with OpenSSH, and since then the lab waits six seconds.
+
+And it corrected its own table three times: Samba 4.11 does not start with an unknown value, cups-browsed ends by itself without a protocol, and Docker does not start with a plugin that does not answer.
+
+**Where it ran.** Not on the Proxmox server. Incus and its containers were real, inside of a Docker container with Ubuntu 24.04 and systemd. That machine has control groups of version 1, no AppArmor and no IPv6, and this stays untried until the real one exists:
+
+- `setup-host.sh` on a whole virtual machine, its firewall unit across a restart, and Docker with its own rules next to Incus
+- the memory limit of each container, which needs control groups of version 2
+- AppArmor, which Ubuntu puts around each container. It can forbid something that a service does at its start. Docker Engine inside of a container is the first candidate
+- the account in the group `incus-admin` and `sudo` for debootstrap. Here everything ran as root
+- the time of a run on four processors of its own, and the memory of the whole machine under 4 GB
+- Rocky Linux 8.8 as a system. It is in the table, and no row uses it yet
+- the four machines of `machines.yaml`: nothing was built or scanned

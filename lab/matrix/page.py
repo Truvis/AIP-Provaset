@@ -70,6 +70,10 @@ def page(expected: dict[str, Any], results: dict[str, Any]) -> str:
             f'({esc(results["expectations_sha256"][:12])}).</p>',
             '<div class="wide"><table><tr><th>Answer of the scanner</th><th>How often</th></tr>',
             *(f'<tr><td class="{_css(word)}">{esc(judge.WORDS[word])}</td><td class="n">{total[word]}</td></tr>' for word in ORDER), "</table></div>"]
+    sections = {word: _section(word, [line for line in every if line["verdict"] == word]) for word in ORDER}
+    body += sections.pop(judge.DANGEROUS)  # the worst first, above every overview
+    if harm:
+        body += ["<h2>A machine was not the same after the scan</h2><ul>", *(f"<li><b>{esc(n)}</b>: {esc('; '.join(what))}</li>" for n, what in harm.items()), "</ul>"]
     if every:
         services: dict[str, Counter[str]] = {}
         for line in every:
@@ -78,15 +82,8 @@ def page(expected: dict[str, Any], results: dict[str, Any]) -> str:
         body += [f'<h2>By service</h2><div class="wide"><table><tr><th>Service</th>{head}</tr>',
                  *(f"<tr><td>{esc(name)}</td>" + "".join(f'<td class="n {_css(word) if found[word] else "none"}">{found[word] or ""}</td>' for word in ORDER) + "</tr>" for name, found in services.items()),
                  "</table></div>"]
-    if harm:
-        body += ["<h2>A machine was not the same after the scan</h2><ul>", *(f"<li><b>{esc(n)}</b>: {esc('; '.join(what))}</li>" for n, what in harm.items()), "</ul>"]
-    for word in ORDER:
-        rows = [line for line in every if line["verdict"] == word]
-        if not rows:
-            continue
-        table = ['<div class="wide"><table><tr><th>Machine</th><th>Setting</th><th>Flaw</th><th>What is true</th><th>What the scanner said</th><th>Asked</th></tr>', *_merged(rows), "</table></div>"]
-        title = f"{judge.WORDS[word][0].upper()}{judge.WORDS[word][1:]} ({len(rows)})"
-        body += [f"<h2>{esc(title)}</h2>", *table] if word != judge.RIGHT else [f"<h2>Right ({len(rows)})</h2><details><summary>Show them</summary>", *table, "</details>"]
+    for section in sections.values():
+        body += section
     if lost or broken:
         body += ["<h2>Not tested</h2><p>These machines did not come into their state, or the scan gave no report. Nothing is known about them.</p><ul>",
                  *(f"<li><b>{esc(n)}</b>: {esc(e['why'])}</li>" for n, e in lost.items()), *(f"<li><b>{esc(n)}</b>: {esc(why)}</li>" for n, why in broken.items()), "</ul>"]
@@ -101,6 +98,16 @@ def page(expected: dict[str, Any], results: dict[str, Any]) -> str:
              "lab/matrix/machines.yaml has the list.</p>"]
     return (f'<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Matrix lab</title><style>{STYLE}</style></head>'
             f"<body>{''.join(body)}<footer><p>All of it as data: results.json. The proof of each state is in there as well.</p></footer></body></html>\n")
+
+
+def _section(word: str, rows: list[dict[str, Any]]) -> list[str]:
+    if not rows:
+        return []
+    table = ['<div class="wide"><table><tr><th>Machine</th><th>Setting</th><th>Flaw</th><th>What is true</th><th>What the scanner said</th><th>Asked</th></tr>', *_merged(rows), "</table></div>"]
+    title = f"{judge.WORDS[word][0].upper()}{judge.WORDS[word][1:]} ({len(rows)})"
+    if word == judge.RIGHT:
+        return [f"<h2>{esc(title)}</h2><details><summary>Show them</summary>", *table, "</details>"]
+    return [f"<h2>{esc(title)}</h2>", *table]
 
 
 def _css(word: str) -> str:

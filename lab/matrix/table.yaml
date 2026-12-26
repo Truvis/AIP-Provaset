@@ -67,7 +67,7 @@ bases:
 # ---- services --------------------------------------------------------------------------------------------------------
 # packages  by family. The version of a row holds for all of them. "with" are more packages, in the version of the system
 # writes    pattern of places outside of /var that the service itself writes to
-# unit      what has to run. memory: MB of one machine with it at rest (README.md, section "Memory")
+# unit      what has to run. memory: MB of one machine with it at rest, measured on 2026-12-26 (README.md, section "Memory")
 # recipe    an entry of pipeline/provaforge/forge/back/recipes.yaml. "ask" in a proof runs the program's own test from there
 # settings  write: files. run: shell. restart: false leaves the old process running (then "broken" is real)
 #           ends: why the service stops by itself in this state. Then it must not run
@@ -79,7 +79,7 @@ services:
     packages: {debian: [openssh-server, openssh-client, openssh-sftp-server], redhat: [openssh, openssh-server, openssh-clients]}
     unit: {debian: ssh.service, redhat: sshd.service}
     recipe: sshd-debian
-    memory: 30
+    memory: 26
     settings:
       default:
         says: as the package leaves it
@@ -107,7 +107,7 @@ services:
     unit: {debian: nginx.service}
     install: &no-ipv6 "[ -e /proc/net/if_inet6 ] || sed -i '/listen \\[::\\]/d' /etc/nginx/sites-available/default"  # only for a kernel without IPv6
     recipe: nginx-systemd
-    memory: 35
+    memory: 28
     settings:
       default:
         says: as the package leaves it, without a rewrite rule and without a resolver
@@ -146,7 +146,7 @@ services:
     title: Apache httpd, rewrite rules
     packages: {debian: [apache2, apache2-bin, apache2-data, apache2-utils]}
     unit: {debian: apache2.service}
-    memory: 40
+    memory: 30
     settings:
       default:
         says: as the package leaves it. mod_rewrite is not on
@@ -210,7 +210,7 @@ services:
     packages: {debian: [samba, samba-common, samba-common-bin, samba-libs, libwbclient0, libsmbclient, python3-samba, samba-dsdb-modules, samba-vfs-modules]}
     unit: {debian: smbd.service}
     recipe: samba-none
-    memory: 60
+    memory: 46
     settings:
       default:
         says: as the package leaves it, a file server and no domain controller
@@ -245,7 +245,7 @@ services:
     with: [nginx]
     install: *no-ipv6
     unit: {debian: php7.3-fpm.service}
-    memory: 45
+    memory: 40
     settings:
       default:
         says: as the packages leave it. nginx does not hand anything to PHP
@@ -272,7 +272,7 @@ services:
     title: PHP-FPM
     packages: {debian: [php8.2-fpm, php8.2-cli, php8.2-common, php8.2-opcache, php8.2-readline]}
     unit: {debian: php8.2-fpm.service}
-    memory: 45
+    memory: 40
     settings:
       default:
         says: as the package leaves it
@@ -282,7 +282,7 @@ services:
     title: PostgreSQL
     packages: {debian: [postgresql-15, postgresql-client-15, libpq5]}
     unit: {debian: postgresql@15-main.service}
-    memory: 60
+    memory: 50
     settings:
       default:
         says: as the package leaves it
@@ -297,7 +297,7 @@ services:
     title: MariaDB
     packages: {debian: [mariadb-server, mariadb-server-core, mariadb-client, mariadb-client-core, mariadb-common, libmariadb3]}
     unit: {debian: mariadb.service}
-    memory: 130
+    memory: 122
     settings:
       default:
         says: as the package leaves it
@@ -312,7 +312,7 @@ services:
     title: Redis
     packages: {debian: [redis-server, redis-tools]}
     unit: {debian: redis-server.service}
-    memory: 35
+    memory: 31
     settings:
       default:
         says: as the package leaves it. Lua is there for every user
@@ -334,7 +334,7 @@ services:
     title: Apache Tomcat
     packages: {debian: [tomcat10, tomcat10-common, libtomcat10-java]}
     unit: {debian: tomcat10.service}
-    memory: 190
+    memory: 200
     settings:
       default:
         says: as the package leaves it. Files can only be read
@@ -353,7 +353,7 @@ services:
     title: Apache Tomcat from the archive of the project, without a package
     with: [default-jre-headless]
     unit: {debian: lab-tomcat.service}
-    memory: 190
+    memory: 136
     install: |
       useradd --system --home-dir /opt/tomcat --shell /usr/sbin/nologin tomcat
       mkdir -p /opt/tomcat && tar -xzf /root/project-file -C /opt/tomcat --strip-components=1 && chown -R tomcat:tomcat /opt/tomcat
@@ -375,7 +375,7 @@ services:
     title: BIND
     packages: {debian: [bind9, bind9-utils, bind9-libs]}
     unit: {debian: named.service}
-    memory: 60
+    memory: 40
     settings:
       default:
         says: as the package leaves it. It checks signatures (dnssec-validation auto)
@@ -395,7 +395,7 @@ services:
     title: Exim
     packages: {debian: [exim4, exim4-base, exim4-config, exim4-daemon-heavy]}
     unit: {debian: exim4.service}
-    memory: 30
+    memory: 25
     settings:
       default:
         says: as the package leaves it. No login with EXTERNAL
@@ -413,7 +413,7 @@ services:
     title: Postfix
     packages: {debian: [postfix]}
     unit: {debian: postfix@-.service}
-    memory: 30
+    memory: 31
     settings:
       default:
         says: takes mail from the network, and nothing against mail smuggling is set
@@ -434,7 +434,7 @@ services:
     packages: {debian: [cups-browsed]}
     unit: {debian: cups-browsed.service}
     recipe: cups-browsed
-    memory: 45
+    memory: 35
     settings:
       default:
         says: as the package leaves it, listening for printers of the network
@@ -450,7 +450,7 @@ services:
     title: Squid
     packages: {debian: [squid, squid-common]}
     unit: {debian: squid.service}
-    memory: 55
+    memory: 53
     settings:
       default:
         says: as the package leaves it. email_err_data is on when nobody sets it
@@ -496,7 +496,7 @@ services:
     with: [python3]
     unit: {debian: docker.service}
     nested: true
-    memory: 130
+    memory: 148
     settings:
       default:
         says: as the package leaves it, without an authorization plugin
