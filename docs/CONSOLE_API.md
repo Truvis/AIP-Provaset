@@ -1512,7 +1512,7 @@ Configuration and operation:
 42. **Keys that the contract did not name:** `server.listen`, `server.aliases`, `server.tls.*`, `scan.machines_at_once`, `scan.machine_timeout`, `mounts`, `retention.report_days` and `retention.audit_days` (default 400). The keys under `content` are those of `provaset run`.
 43. **The self-signed certificate** is made again when it has less than 30 days left or does not cover a configured name. The fingerprint is printed at every start.
 44. **`console health` compares the certificate byte by byte** with the file and trusts no name and no authority. When a renewed certificate waits for a restart it says so and reports the console as unhealthy. Exit code 1, because Docker reserves 2.
-45. **A backup changes no data**, not even the schema, so it can be made with the new program before an upgrade. It therefore leaves no entry in the audit log.
+45. **A backup changes no data**, not even the schema, so it can be made with the new program before an upgrade. It therefore leaves no entry in the audit log. The copy itself has one setting more, `console.backup_made`. The first start with it writes `console.restore` into the audit log, with the time of the backup, and takes the setting away.
 46. **The master key file must lie outside `data_dir` after links are followed**, and so must the trust directory by its path: the console can write into its data directory and must not be able to add a key that it trusts.
 
 ### 10.1 Identity, keys and machines

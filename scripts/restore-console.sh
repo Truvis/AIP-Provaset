@@ -164,3 +164,4 @@ how_to_open
 show_token
 say ""
 say "Start a scan now: what happened after the backup was made is not known to this console."
+say "Users, passwords, roles and API tokens are those of the backup too. Take away again what was taken away since: Settings, Users and Settings, API tokens."

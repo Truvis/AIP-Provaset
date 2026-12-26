@@ -309,3 +309,56 @@ func TestPausedMachinesAreCounted(t *testing.T) {
 	c.page("/", "exposed on 1 of 2 machines.", "2 machines are paused and were not checked.").hasNot("Nothing is known yet").hasNot("Add the first machine").hasNot("Every other machine").hasNot("All 0 machines")
 	c.page("/access", "All 2 machines are paused").hasNot("No machine is in the list yet")
 }
+
+// TestARestoredBackupIsInTheAuditLog: a backup brings back users and tokens that
+// were taken away after it. Its log cannot know that, so the console says when it
+// was started with one.
+func TestARestoredBackupIsInTheAuditLog(t *testing.T) {
+	e := newEstate(t)
+	c := signedIn(t, e)
+	ctx, cfg := context.Background(), e.r.cfg
+	c.page("/settings/tokens").submit("/settings/tokens", url.Values{"name": {"leaver"}, "role": {"viewer"}, "ends": {"30"}}, 200, "")
+	copied := filepath.Join(t.TempDir(), "backup.db")
+	if err := Backup(ctx, cfg, copied); err != nil {
+		t.Fatal(err)
+	}
+	made := time.Now().UTC().Format("2006-01-02 15:04 UTC")
+	c.page("/settings/audit").hasNot("backup") // the console it was made from has nothing to say
+
+	restart := func() *client {
+		t.Helper()
+		e.r = runWithin(t, cfg, nil, patient)
+		again := &client{t: t, r: e.r, cookies: map[string]string{}, tracker: newTracker(t, e.r)}
+		again.page("/login").submit("/login", url.Values{"name": {"anna"}, "pw": {firstPassword}}, 303, "/")
+		return again
+	}
+	halt := func() {
+		t.Helper()
+		e.r.stop()
+		if err := errors.Join(e.r.wait(t), e.r.Close()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	halt()
+	raw, err := os.ReadFile(copied)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, more := range []string{"-wal", "-shm"} {
+		os.Remove(cfg.DatabaseFile() + more)
+	}
+	if err := os.WriteFile(cfg.DatabaseFile(), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c = restart()
+	c.page("/settings/audit", "Started with a restored backup", "Backup made: "+made)
+	if !strings.Contains(e.r.log.String(), "the console was started with a backup") {
+		t.Errorf("the log does not say it: %s", e.r.log)
+	}
+	// Once, and not at every start.
+	halt()
+	c = restart()
+	if n := strings.Count(c.page("/settings/audit").text, "Started with a restored backup"); n != 1 {
+		t.Errorf("the log says it %d times", n)
+	}
+}
