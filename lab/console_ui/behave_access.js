@@ -13,7 +13,7 @@ const both = {
   async "machine: add one, all five steps"({ tab, go, ok, base }) {
     await go({ open: FAST, path: "/machines" });
     await adding("done")(tab, base);
-    ok((await text(tab)).includes("db-replica-03 is in the list and checked."), "the machine is there", (await text(tab)).slice(0, 300));
+    ok((await text(tab)).includes("db-replica-03 is in the list and checked"), "the machine is there", (await text(tab)).slice(0, 300));
     await submit(tab, "main a:has-text('Add one like it')");
     ok(await tab.inputValue("#mtags") === "database" && await tab.inputValue("#addr") === "", "the next one keeps the tags and not the address");
   },
@@ -27,7 +27,7 @@ const both = {
   },
   async "machines: import and compare a list"({ tab, go, ok, base }) {
     await go({ path: "/machines" });
-    await importing(HEAD + GOOD + BAD, (t) => submit(t, main("Add 10 machines and leave 5 lines out")))(tab, base);
+    await importing(HEAD + GOOD + BAD, (t) => submit(t, main("Add 10 machines, leave 5 lines out")))(tab, base);
     ok((await text(tab)).includes("10 machines were added."), "the good lines are stored", (await text(tab)).slice(0, 200));
     const lines = await tab.$$eval("#new tbody tr", (rows) => rows.map((r) => `256 ${r.textContent.match(/SHA256:[A-Za-z0-9+/]{43}/)[0]} ${r.querySelector("th .host").textContent.trim()} (ED25519)`));
     await tab.fill("#list", lines.join("\n"));
@@ -50,7 +50,7 @@ const both = {
     await startAll(tab, base);
     ok((await text(tab)).includes("of 41 machines are done"), "it runs", (await text(tab)).slice(0, 200));
     await submit(tab, main("Cancel the scan"));
-    ok((await text(tab)).includes("Cancelled by j.hale"), "it is cancelled", (await text(tab)).slice(0, 200));
+    ok((await text(tab)).includes("cancelled by J. Hale"), "it is cancelled", (await text(tab)).slice(0, 200));
   },
   async "stop: everything ends, everybody sees it, and the rest is scanned"({ tab, go, ok, base }) {
     await go({ open: "size=41&as=j.hale&pace=10m", path: "/scans" });
@@ -107,14 +107,14 @@ const tests = {
     await machine("web-01", "/edit")(tab, base);
     await tab.fill("#mtags", "web, blue");
     await submit(tab, main("Save the changes"));
-    await tab.goto(`${base}/machines?group=tag`);
+    await tab.goto(`${base}/machines?group=tag&q=web-0`);
     const both = tab.locator('tbody tr:has(a:has-text("web-01")) input[name=machine]');
     ok(await both.count() === 2, "it stands in two groups", await both.count());
     await both.first().check();
     ok(await both.nth(1).isChecked(), "its other row is ticked too");
     ok((await count(tab)).startsWith("1 machine selected"), "it counts once", await count(tab));
-    await tab.locator("input[data-all]").nth(1).check();
-    ok(/^\d+ machines selected/.test(await count(tab)), "a group is selected", await count(tab));
+    for (const all of await tab.locator("input[data-all]").all()) await all.check();
+    ok(/^\d+ machines selected/.test(await count(tab)), "the groups are selected", await count(tab));
   },
   async "scan: the page moves on its own"({ tab, go, ok, base }) {
     await go({ open: "size=41&as=j.hale&pace=700ms", path: "/scans" });
@@ -127,7 +127,7 @@ const tests = {
     ok((await text(tab)).includes("The scan has ended."), "it says when it is over");
     ok(!(await text(tab)).includes("Cancel the scan"), "nothing can be cancelled any more");
     await submit(tab, '.flash[data-notice="ended"] a');
-    ok(/Completed, \d+ of 41 machines were not checked\./.test(await text(tab)), "the result is there", (await text(tab)).slice(0, 200));
+    ok(/\d+ of 41 machines were checked in /.test(await text(tab)), "the result is there", (await text(tab)).slice(0, 200));
   },
   async "access: the check ends on its own"({ tab, go, ok }) {
     await go({ open: "size=41&as=j.hale&pace=900ms", path: "/access" });
@@ -141,6 +141,8 @@ const tests = {
     await go({ open: "size=41&as=j.hale&pace=900ms", path: "/machines" });
     await machine("payments-ledger-reconciliation-worker-03")(tab, base);
     await submit(tab, main("Check again"));
+    await tab.goto(tab.url().split("?")[0] + "/findings");
+    ok(await tab.locator("#part[data-poll]").count() === 1, "the list waits for the check");
     await tab.evaluate(() => { window.stays = true; });
     await tab.waitForFunction(() => !document.querySelector("[data-poll]"), null, { timeout: 25000 });
     ok(await tab.evaluate(() => window.stays === true) && !(await tab.locator(".bulk").isVisible()), "the bar stays hidden while nothing is selected");
