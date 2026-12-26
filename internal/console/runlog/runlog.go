@@ -334,7 +334,10 @@ func Summarise(r *core.RunLogRecord) {
 	}
 	switch {
 	case worst != nil:
-		if r.What, _ = core.LogText(worst); r.Problems > 1 {
+		// Every role reads this sentence, and the name of a stored key is for operators.
+		plain := *worst
+		plain.Key = ""
+		if r.What, _ = core.LogText(&plain); r.Problems > 1 {
 			r.What += ". " + core.Plural(r.Problems-1, "more line needs", "more lines need") + " a look"
 		}
 	case r.Result == core.LogCancelled:

@@ -22,6 +22,7 @@ import (
 	"provaset/internal/brand"
 	"provaset/internal/console/core"
 	"provaset/internal/model"
+	"provaset/internal/origin"
 )
 
 // A support bundle is a file that a person makes, looks at and sends. The console
@@ -103,7 +104,7 @@ func (s *Service) bundle(ctx context.Context, p core.Principal, scanID string, p
 
 	var names *renamer
 	if !q.RealNames {
-		if names, err = s.renamer(ctx, w); err != nil {
+		if names, err = s.renamer(ctx, w, vendorsIn(data)); err != nil {
 			return out, nil, err
 		}
 	}
@@ -127,6 +128,15 @@ func (s *Service) bundle(ctx context.Context, p core.Principal, scanID string, p
 	change(&head.Machine)
 	for i := range lines {
 		lines[i].EachName(change)
+		if names != nil {
+			// Whoever knows the key of a host finds its address: there are lists of the
+			// keys of the whole internet. The name of our own key is a name too.
+			for kind, text := range map[string]*string{"host-key": &lines[i].Fingerprint, "key": &lines[i].Key} {
+				if *text != "" {
+					*text = names.name(kind, *text)
+				}
+			}
+		}
 	}
 	var log bytes.Buffer
 	if err := writeLines(&log, head, lines); err != nil {
@@ -146,7 +156,7 @@ func (s *Service) bundle(ctx context.Context, p core.Principal, scanID string, p
 			}
 			m.Question = append(m.Question, x.ID)
 			x.Owner = "" // nobody needs it to understand the answer
-			for _, text := range []*string{&x.Machine.Name, &x.Reason, &x.Sentence, &x.LastError} {
+			for _, text := range []*string{&x.Machine.Name, &x.OS, &x.Reason, &x.Sentence, &x.LastError} {
 				change(text)
 			}
 			x.Steps, x.Missing = slices.Clone(x.Steps), slices.Clone(x.Missing)
@@ -236,8 +246,9 @@ type renamer struct {
 }
 
 // renamer knows the names of all machines, and the hosts and accounts in their
-// addresses. What else looks like an address or a host is found by its form.
-func (s *Service) renamer(ctx context.Context, w whole) (*renamer, error) {
+// addresses. vendors are those of packages that somebody has built for himself. What
+// else looks like an address or a host is found by its form.
+func (s *Service) renamer(ctx context.Context, w whole, vendors []string) (*renamer, error) {
 	machines, err := read(ctx, s, func(ctx context.Context, rd core.Reader) ([]core.Machine, error) {
 		return rd.SelectedMachines(ctx, core.MachineSelection{Filter: &core.MachineFilter{}})
 	})
@@ -273,6 +284,9 @@ func (s *Service) renamer(ctx context.Context, w whole) (*renamer, error) {
 			add("account", account)
 		}
 	}
+	for _, v := range vendors {
+		add("vendor", v)
+	}
 	names := slices.Collect(maps.Keys(r.kinds))
 	slices.SortFunc(names, func(a, b string) int { return cmp.Or(len(b)-len(a), strings.Compare(a, b)) })
 	for i, n := range names {
@@ -306,8 +320,8 @@ func (r *renamer) name(kind, real string) string {
 		shown = fmt.Sprintf("2001:db8::%x", n)
 	case "domain":
 		shown = fmt.Sprintf("d%d.example", n)
-	case "host":
-		shown = fmt.Sprintf("host-%02d", n)
+	case "mac": // the range for documentation, RFC 7042
+		shown = fmt.Sprintf("00:00:5e:00:53:%02x", n%256)
 	}
 	r.by[key] = shown
 	r.table = append(r.table, core.BundleName{Shown: shown, Real: real})
@@ -315,13 +329,21 @@ func (r *renamer) name(kind, real string) string {
 }
 
 var (
-	address4 = regexp.MustCompile(`\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}\b`)
+	address4 = regexp.MustCompile(`(?:[0-9]{1,3}\.){3}[0-9]{1,3}`)
 	address6 = regexp.MustCompile(`(?i)[0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,7}`)
 	mapped   = regexp.MustCompile(`(?i)::ffff:((?:[0-9]{1,3}\.){3}[0-9]{1,3})\b`)
-	homeDir  = regexp.MustCompile(`(/home/|/Users/|/export/home/)([^/\s"'\\]+)`)
-	mail     = regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`)
-	hostLike = regexp.MustCompile(`(?i)\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:com|net|org|io|de|at|ch|eu|uk|fr|nl|it|es|pl|se|no|dk|fi|be|cz|us|ca|au|jp|cn|in|br|info|biz|gov|edu|mil|int|cloud|app|dev|tech|online|local|localdomain|internal|intranet|intra|lan|corp|home|private|test|example)\b`)
+	hardware = regexp.MustCompile(`(?i)\b[0-9a-f]{2}(?:(?::[0-9a-f]{2}){5}|(?:-[0-9a-f]{2}){5})\b`)
+	// A machine has numbers of its own: /etc/machine-id, and those of its disks.
+	number  = regexp.MustCompile(`(?i)\b(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b`)
+	homeDir = regexp.MustCompile(`(/home[0-9]*/|/Users/|(?i:[a-z]:\\Users\\)|(?:^|[\s"'=:,])~)([^/\\\s"',;:]+)(?:([/\\])([^/\\\s"'.,;:][^/\\\s"',;:]*))?`)
+	mail    = regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`)
+	// hostLike finds a host by the end of its name. The ends of the second list stand in
+	// names of files and settings too, so there a host has three parts.
+	hostLike = regexp.MustCompile(`(?i)\b(?:` + label + `\.)+(?:com|net|org|io|de|at|ch|eu|uk|fr|nl|it|es|pl|se|no|dk|fi|be|cz|us|ca|au|jp|cn|in|br|info|biz|gov|edu|mil|int|cloud|app|dev|tech|online|local|localdomain|internal|intranet|intra|lan|corp|home|private|test|example)\b` +
+		`|\b(?:` + label + `\.){2,}(?:bank|systems|zone|network|group|company|digital|solutions|services|software|shop|store|site|space|xyz|global|world|health|care|energy|insurance|finance|agency|consulting|engineering|media|news|live|pro|top|vip|club|team|works?|studio|design|house|ie|pt|gr|hu|ro|sk|si|hr|bg|lt|lv|ee|lu|li|ru|ua|tr|il|ae|sa|za|kr|tw|hk|sg|nz|mx|ar|cl|co|ai|me|tv|ad|dc|dom|domain|office|prod|production|stage|staging|qa|dmz|mgmt|cluster)\b`)
 )
+
+const label = `[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?`
 
 // wordAt reports whether what a pattern has found is a word of its own.
 func wordAt(text string, from, to int) bool {
@@ -352,11 +374,18 @@ func (r *renamer) replace(text string) string {
 	text = mail.ReplaceAllStringFunc(text, func(s string) string { return r.name("mail", s) })
 	text = homeDir.ReplaceAllStringFunc(text, func(s string) string {
 		m := homeDir.FindStringSubmatch(s)
-		if strings.HasPrefix(m[2], "account-") {
-			return s
+		if !given.MatchString(m[2]) {
+			m[2] = r.name("account", m[2])
 		}
-		return m[1] + r.name("account", m[2])
+		// In a directory service the first folder is the domain and the second one the
+		// person. What does not begin with a dot was named by somebody.
+		if m[4] != "" && !given.MatchString(m[4]) {
+			m[4] = r.name("folder", m[4])
+		}
+		return m[1] + m[2] + m[3] + m[4]
 	})
+	text = hardware.ReplaceAllStringFunc(text, func(s string) string { return r.name("mac", strings.ReplaceAll(s, "-", ":")) })
+	text = number.ReplaceAllStringFunc(text, func(s string) string { return r.name("id", s) })
 	text = hostLike.ReplaceAllStringFunc(text, func(s string) string {
 		if public(s) || strings.HasSuffix(s, ".example") {
 			return s
@@ -364,44 +393,60 @@ func (r *renamer) replace(text string) string {
 		return r.name("host", s)
 	})
 	text = mapped.ReplaceAllString(text, "$1") // an IPv4 address that is written as IPv6
-	text = replaceAt(address4, text, func(s string, before, after byte) string {
+	text = replaceAt(address4, text, func(s, before, after string) string {
 		a, err := netip.ParseAddr(s)
-		if err != nil || plainAddress(a) || plainVersion(before, after) {
+		if err != nil || plainAddress(a) || versionAround(before, after) {
 			return s
 		}
 		return r.name("address4", s)
 	})
-	return replaceAt(address6, text, func(s string, before, after byte) string {
+	return replaceAt(address6, text, func(s, before, after string) string {
 		a, err := netip.ParseAddr(s)
-		if err != nil || !a.Is6() || plainAddress(a) || before == ':' || letter(before) || letter(after) {
+		if err != nil || !a.Is6() || plainAddress(a) || before != "" && (before[len(before)-1] == ':' || letter(before[len(before)-1])) || after != "" && letter(after[0]) {
 			return s
 		}
-		return r.name("address6", s)
+		return r.name("address6", a.String()) // one address, however it is written
 	})
 }
 
-func replaceAt(re *regexp.Regexp, text string, f func(s string, before, after byte) string) string {
+// given is a name that this file has given out.
+var given = regexp.MustCompile(`^(?:account|folder|m|host|mail|name|key)-[0-9]{2,}$`)
+
+func replaceAt(re *regexp.Regexp, text string, f func(s, before, after string) string) string {
 	var b strings.Builder
 	at := 0
 	for _, m := range re.FindAllStringIndex(text, -1) {
-		var before, after byte
-		if m[0] > 0 {
-			before = text[m[0]-1]
-		}
-		if m[1] < len(text) {
-			after = text[m[1]]
-		}
 		b.WriteString(text[at:m[0]])
-		b.WriteString(f(text[m[0]:m[1]], before, after))
+		b.WriteString(f(text[m[0]:m[1]], text[:m[0]], text[m[1]:]))
 		at = m[1]
 	}
 	return b.String() + text[at:]
 }
 
-// plainVersion reports whether the characters around four numbers say that they are
-// a version: "1.2.3.4-1", "1:10.2.0.1", "v1.2.3.4", "linux-6.1.0.13".
-func plainVersion(before, after byte) bool {
-	return after == '-' || after == '+' || after == '~' || before == '-' || before == ':' || before == '~' || before == '+' || before == '.' || after == '.'
+var (
+	epochBefore   = regexp.MustCompile(`(?:^|[^0-9A-Za-z.:\]])[0-9]{1,2}:$`)
+	addressBefore = regexp.MustCompile(`(?:^|[^0-9.])(?:[0-9]{1,3}\.){3}[0-9]{1,3} ?-$`)
+	addressAfter  = regexp.MustCompile(`^- ?(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?:$|[^0-9.])`)
+)
+
+// versionAround reports whether the text around four numbers says that they are a
+// version: "1.2.3.4-1", "1:10.2.0.1", "v1.2.3.4", "linux-6.1.0.13", "1.2.3.4.5". A
+// range of addresses and the end of a sentence do not.
+func versionAround(before, after string) bool {
+	if after != "" {
+		switch c := after[0]; {
+		case c == '+' || c == '~' || letter(c) && c != '_', c == '-' && !addressAfter.MatchString(after), c == '.' && len(after) > 1 && letter(after[1]):
+			return true
+		}
+	}
+	if before == "" {
+		return false
+	}
+	switch c := before[len(before)-1]; {
+	case c == '+' || c == '~' || c == '.' || letter(c) && c != '_', c == '-' && !addressBefore.MatchString(before), c == ':' && epochBefore.MatchString(before):
+		return true
+	}
+	return false
 }
 
 // plainAddress reports whether an address says nothing about whose it is. That
@@ -430,6 +475,13 @@ func (r *renamer) facts(data []byte) (string, error) {
 	if err := json.Unmarshal(data, &doc); err != nil {
 		return "", err
 	}
+	if pkgs, ok := doc["pkg"].(map[string]any); ok {
+		for _, p := range pkgs {
+			if p, ok := p.(map[string]any); ok && p["vendor"] != nil {
+				p["vendor"] = r.value("vendor", p["vendor"])
+			}
+		}
+	}
 	for key, v := range doc {
 		if key != "pkg" && key != "os" && key != "kernel" && key != "kmod" && key != "product" {
 			doc[key] = r.value("", v)
@@ -447,6 +499,25 @@ func (r *renamer) facts(data []byte) (string, error) {
 	}
 	text, err = json.MarshalIndent(&f, "", " ")
 	return string(text), err
+}
+
+// vendorsIn are the builders of packages that are neither a distribution nor known to
+// everybody. A company that builds packages for itself stands there with its name.
+func vendorsIn(data []byte) []string {
+	var doc struct {
+		Pkg map[string]model.PkgFact `json:"pkg"`
+	}
+	if json.Unmarshal(data, &doc) != nil {
+		return nil
+	}
+	var out []string
+	for _, p := range doc.Pkg {
+		if p.Vendor != "" && !origin.KnownVendor(p.Vendor) && !slices.Contains(out, p.Vendor) {
+			out = append(out, p.Vendor)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 func (r *renamer) value(key string, v any) any {

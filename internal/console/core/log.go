@@ -272,6 +272,9 @@ type LogFilter struct {
 	// machine.
 	Problems bool
 	Last     bool
+	// LastGood selects the last run of each machine that has read it. It is no part of an
+	// address.
+	LastGood bool
 	// Query is a part of the name. For a person who may see commands it is also a
 	// part of a path, a command, a package or a detection in the lines.
 	Query string

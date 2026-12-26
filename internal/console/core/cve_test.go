@@ -59,15 +59,22 @@ func TestAnswerForOneMachine(t *testing.T) {
 		"repaired, and not reached now":  {row("debian 12", "3.0.12-1", func(m *CVEMachineRow) { m.Trouble = TroubleLogin }), model.AnswerNotRead, "", "did not get in"},
 		"closed by a scan":               {row("debian 12", "3.0.12-1", finding(FindingResolved, model.VerdictExposed, resolved(ResolvedFixedVersion))), model.AnswerRepaired, "", "Repaired on"},
 		"package gone":                   {row("debian 12", "", finding(FindingResolved, model.VerdictExposed, resolved(ResolvedPackageGone))), model.AnswerNotInstalled, "", "gone since"},
-		"installed with the fix":         {row("debian 12", "3.0.12-1"), model.AnswerRepaired, "", ""},
-		"not installed":                  {row("debian 12", ""), model.AnswerNotInstalled, "", ""},
-		"the vendor says no":             {row("debian 13", "3.0.11-1"), model.AnswerNotAffected, "", ""},
-		"no statement for the system":    {row("alpine 3.22", ""), model.AnswerNoStatement, "", ""},
-		"a scan has compared it":         {row("debian 12", "3.0.11-1"), model.AnswerNotAffected, "", "The last scan has compared it"},
-		"data newer than the scan":       {row("debian 12", "3.0.11-1", func(m *CVEMachineRow) { m.ContentVersion = 6 }), model.AnswerNotRun, "", "newer than the last scan"},
-		"the packages were not read":     {row("debian 12", "", func(m *CVEMachineRow) { m.Unread = true }), model.AnswerNotRead, "", "could not be read"},
-		"too many were not compared":     {row("debian 12", "3.0.12-1", func(m *CVEMachineRow) { m.Versions, m.NotComparedN = VersionPartial, 212 }), model.AnswerNotCompared, "", "could not compare 212 packages"},
-		"a web address":                  {row("", "", func(m *CVEMachineRow) { m.Kind = AccessWeb }), model.AnswerNotRun, "", "web address"},
+		// What was closed once is no answer for a machine that is not read as it was then.
+		"closed, and the packages were not read now": {row("debian 12", "", finding(FindingResolved, model.VerdictExposed, resolved(ResolvedFixedVersion)), func(m *CVEMachineRow) { m.Unread = true }), model.AnswerNotRead, "", "could not be read"},
+		"closed, and now it is a build of somebody else": {row("debian 12", "3.0.12-1", finding(FindingResolved, model.VerdictExposed, resolved(ResolvedFixedVersion)), func(m *CVEMachineRow) {
+			m.NotCompared = []model.NotChecked{{Package: "libssl3", Reason: "built by somebody else"}}
+		}), model.AnswerNotCompared, "", "somebody else"},
+		"closed, and the machine has another release now": {row("alpine 3.22", "", finding(FindingResolved, model.VerdictExposed, resolved(ResolvedPackageGone))), model.AnswerNoStatement, "", "nothing about this CVE"},
+		"a web address that shows another version now":    {row("", "", finding(FindingResolved, model.VerdictPotential, resolved(ResolvedBanner)), func(m *CVEMachineRow) { m.Kind = AccessWeb }), model.AnswerNotRun, "", "That proves no fix"},
+		"installed with the fix":                          {row("debian 12", "3.0.12-1"), model.AnswerRepaired, "", ""},
+		"not installed":                                   {row("debian 12", ""), model.AnswerNotInstalled, "", ""},
+		"the vendor says no":                              {row("debian 13", "3.0.11-1"), model.AnswerNotAffected, "", ""},
+		"no statement for the system":                     {row("alpine 3.22", ""), model.AnswerNoStatement, "", ""},
+		"a scan has compared it":                          {row("debian 12", "3.0.11-1"), model.AnswerNotAffected, "", "The last scan has compared it"},
+		"data newer than the scan":                        {row("debian 12", "3.0.11-1", func(m *CVEMachineRow) { m.ContentVersion = 6 }), model.AnswerNotRun, "", "newer than the last scan"},
+		"the packages were not read":                      {row("debian 12", "", func(m *CVEMachineRow) { m.Unread = true }), model.AnswerNotRead, "", "could not be read"},
+		"too many were not compared":                      {row("debian 12", "3.0.12-1", func(m *CVEMachineRow) { m.Versions, m.NotComparedN = VersionPartial, 212 }), model.AnswerNotCompared, "", "could not compare 212 packages"},
+		"a web address":                                   {row("", "", func(m *CVEMachineRow) { m.Kind = AccessWeb }), model.AnswerNotRun, "", "web address"},
 		"the package was not compared": {row("debian 12", "3.0.12-1", func(m *CVEMachineRow) {
 			m.NotCompared = []model.NotChecked{{Package: "openssl", Reason: "built by somebody else"}}
 		}), model.AnswerNotCompared, "", "somebody else"},
@@ -75,6 +82,55 @@ func TestAnswerForOneMachine(t *testing.T) {
 		x := flaw.AnswerFor(c.row, 7, vercmp.Compare, now)
 		if x.Answer != c.answer || x.State != c.state || !strings.Contains(x.Reason, c.says) || x.Reason == "" || x.Mark != x.Answer.Mark() {
 			t.Errorf("%s: %s %q %q, want %s %q %q", name, x.Answer, x.State, x.Reason, c.answer, c.state, c.says)
+		}
+	}
+	// A list of packages has no word about whose build one is, of which stream, or which
+	// kernel runs. Then the facts decide, and without them nobody knows.
+	kernel := Flaw{ID: "CVE-2099-0002", Statements: []FlawStatement{{Release: debian, Package: "linux", Status: model.StatusFixed, Fixed: "6.1.90-1", Ecosystem: model.EcosystemDeb}}}
+	stream := Flaw{ID: "CVE-2099-0003", Statements: []FlawStatement{{Release: Release{"rhel", "9"}, Package: "nodejs", Module: "nodejs:18", Status: model.StatusFixed, Fixed: "1:18.2-1.el9", Ecosystem: model.EcosystemRPM}}}
+	program := Flaw{ID: "CVE-2099-0004", Studied: "CVE-2099-0004", Statements: []FlawStatement{{Package: "tomcat", Status: model.StatusFixed, Fixed: "10.1.1", Ecosystem: model.EcosystemProduct}, {Release: debian, Package: "tomcat10", Status: model.StatusFixed, Fixed: "10.1.1-1", Ecosystem: model.EcosystemDeb}}}
+	old := func(m *CVEMachineRow) { m.ContentVersion = 6 }
+	node := func(m *CVEMachineRow) { m.Installed = []InstalledPackage{{Name: "nodejs", Version: "1:18.3-1.el9"}} }
+	for name, c := range map[string]struct {
+		flaw   Flaw
+		row    CVEMachineRow
+		unsure bool
+		answer model.WhyAnswer // without facts
+	}{
+		"the same data":                                {flaw, row("debian 12", "3.0.12-1"), false, model.AnswerRepaired},
+		"newer data, and a version with the fix":       {flaw, row("debian 12", "3.0.12-1", old), true, model.AnswerNotRun},
+		"newer data, and no package":                   {flaw, row("debian 12", "", old), false, model.AnswerNotInstalled},
+		"newer data about a kernel, and no package":    {kernel, row("debian 12", "", old), true, model.AnswerNotRun},
+		"a kernel, and no package":                     {kernel, row("debian 12", ""), false, model.AnswerNotInstalled},
+		"a package with streams":                       {stream, row("rhel 9.4", "", node), true, model.AnswerNotRun},
+		"newer data about a program without a package": {program, row("debian 12", "", old), true, model.AnswerNotRun},
+		"a program without a package":                  {program, row("debian 12", ""), false, model.AnswerNotInstalled},
+		"a program, and the detection has failed":      {program, row("debian 12", "", func(m *CVEMachineRow) { m.Failed = 1 }), false, model.AnswerNotRun},
+		"a kernel that belongs to no package": {kernel, row("debian 12", "", func(m *CVEMachineRow) {
+			m.NotCompared = []model.NotChecked{{Package: model.RunningKernel, Reason: "the kernel that runs is another one"}}
+		}), false, model.AnswerNotCompared},
+	} {
+		x := c.flaw.AnswerFor(c.row, 7, vercmp.Compare, now)
+		if (x.Unsure() != "") != c.unsure || c.unsure && x.Mark != model.MarkHasNot {
+			t.Errorf("%s: %s, unsure %q", name, x.Answer, x.Unsure())
+		}
+		for _, sure := range []model.Explanation{{Answer: model.AnswerRepaired}, {Answer: model.AnswerHasIt, Package: "p"}, {Answer: model.AnswerNoStatement}, {Answer: model.AnswerNotCompared, Reason: "/etc/x: built by somebody else"}} {
+			y := x
+			if y.settle(&sure); !c.unsure {
+				if y.Answer != x.Answer || y.Reason != x.Reason {
+					t.Errorf("%s: an answer that stands was replaced: %+v", name, y)
+				}
+				continue
+			}
+			if sure.Answer == model.AnswerHasIt {
+				sure.Answer = model.AnswerNotRun // the list of findings does not have it yet
+			}
+			if y.Answer != sure.Answer || y.Mark != y.Answer.Mark() || y.Reason == "" || strings.Contains(y.Reason, "/etc") || y.Unsure() != "" {
+				t.Errorf("%s: %s becomes %+v", name, sure.Answer, y)
+			}
+		}
+		if x.settle(nil); x.Answer != c.answer || x.Mark != c.answer.Mark() || x.Reason == "" {
+			t.Errorf("%s: without facts %s, %q", name, x.Answer, x.Reason)
 		}
 	}
 	// Without a word about the flaw nothing is clear, whatever is installed.
@@ -106,5 +162,26 @@ func TestGroupsOfOneFlaw(t *testing.T) {
 	}
 	if groups[0].Late != 1 || groups[4].Parts[0] != (CVEPart{"debian 12", 1}) {
 		t.Errorf("%+v", groups)
+	}
+}
+
+func TestWithoutPaths(t *testing.T) {
+	for in, want := range map[string]string{
+		"/etc/x.conf: permission denied":                                    "a file: permission denied",
+		"kv./etc/x.conf: /etc/y/z.conf: permission denied; listeners: none": "a file: permission denied; listeners: none",
+		`the program C:\Users\anna\x, and /srv/a b/c.`:                      "the program a file, and a file.",
+		"openssl 3.0.12-1 was built by Acme":                                "openssl 3.0.12-1 was built by Acme",
+		"":                                                                  "",
+	} {
+		if got := WithoutPaths(in); got != want {
+			t.Errorf("%q becomes %q", in, got)
+		}
+	}
+	for in, want := range map[string]string{
+		"file./etc/acme/payroll.key": "Files: owner and rights, payroll.key", "kv./etc/acme/payroll.key": "Settings in payroll.key", "instances.nginx./srv/acme": "Places that start a server, acme", "unit.ssh.service": "Services: enabled and running, ssh.service",
+	} {
+		if got := FactPlain(in); got != want {
+			t.Errorf("%q is %q", in, got)
+		}
 	}
 }

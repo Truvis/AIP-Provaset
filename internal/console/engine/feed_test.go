@@ -58,8 +58,12 @@ func feedSet(t testing.TB, version int64, files map[string][]string, edit ...fun
 			s.Index.Bundles = append(s.Index.Bundles, e)
 			continue
 		}
+		eco := "deb"
+		if distro == "rhel" {
+			eco = "rpm"
+		}
 		load(model.Bundle{Kind: model.BundleRows, Distro: distro, Release: release, Complete: &complete},
-			`{"kind":"rows","schema_version":"1.0","distro":"`+distro+`","release":"`+release+`","ecosystem":"deb","package_kind":"source","feed":"test-feed","feed_time":"%s","url":"https://feed.example/{id}","licence":"CC0-1.0","subscription":"Example Pro"}`, lines)
+			`{"kind":"rows","schema_version":"1.0","distro":"`+distro+`","release":"`+release+`","ecosystem":"`+eco+`","package_kind":"source","feed":"test-feed","feed_time":"%s","url":"https://feed.example/{id}","licence":"CC0-1.0","subscription":"Example Pro"}`, lines)
 	}
 	s.Rows = rows.New(loaded, s.Index)
 	return s

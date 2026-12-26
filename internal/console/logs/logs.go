@@ -430,7 +430,7 @@ func (may rights) allowed(e model.TraceEvent) (_ model.TraceEvent, ok bool) {
 
 // hidden takes a path out of the name of a fact once its words were made.
 func hidden(fact string) string {
-	if head, _, found := strings.Cut(fact, "."); found && strings.Contains(fact, "/") {
+	if head, _, found := strings.Cut(fact, "."); found && strings.ContainsAny(fact, `/\`) {
 		return head
 	}
 	return fact
@@ -498,7 +498,9 @@ func (s *Service) view(w whole, q core.LogQuery, may rights) core.MachineLog {
 		if q.Stage != "" && e.Stage != q.Stage || q.Detection != "" && e.Detection != q.Detection && !slices.Contains(e.Asked, q.Detection) && !w.belongs(under[e.N], q.Detection) {
 			continue
 		}
-		if q.Part != "" && e.Fact != q.Part && !strings.HasPrefix(e.Fact, q.Part+".") {
+		// By the name that the role sees: whoever may not see a path does not learn
+		// here whether it is there.
+		if name := hiddenUnless(may, e.Fact); q.Part != "" && name != q.Part && !strings.HasPrefix(name, q.Part+".") {
 			continue
 		}
 		if e.N <= q.After {
@@ -720,7 +722,8 @@ func compare(old, now whole, may rights) []core.LogChange {
 		e := said[id]
 		before, known := saidBefore[id]
 		c := core.LogChange{Name: core.Visible(id, 60), Was: before.Result, Now: e.Result, N: e.N}
-		c.Text, _ = core.LogText(&e)
+		cut, _ := may.allowed(e)
+		c.Text, _ = core.LogText(&cut)
 		switch {
 		case e.Result == model.TraceFailed && before.Result != model.TraceFailed:
 			c.Kind = core.LogBroken

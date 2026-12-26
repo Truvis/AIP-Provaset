@@ -92,6 +92,10 @@ func logConds(f core.LogFilter, now time.Time) conds {
 		// An access check is a run of its own: it finds nothing.
 		c.add(`(r.machine_id IS NULL OR NOT EXISTS (SELECT 1 FROM run_logs n WHERE n.machine_id = r.machine_id AND n.started_at > r.started_at AND (n.kind = 'access') = (r.kind = 'access')))`)
 	}
+	if f.LastGood {
+		const good = "result IN ('read', 'part')"
+		c.add("r." + good + " AND NOT EXISTS (SELECT 1 FROM run_logs n WHERE n.machine_id = r.machine_id AND n.started_at > r.started_at AND n." + good + " AND (n.kind = 'access') = (r.kind = 'access'))")
+	}
 	return c
 }
 

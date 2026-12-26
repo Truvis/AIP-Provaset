@@ -84,6 +84,10 @@ func FactPlain(name string) string {
 	if file, ok := FactFile(name); ok {
 		return strings.Replace(FactTitle(name), "Settings in "+Visible(file, 120), "Settings in "+Visible(path.Base(file), 60), 1)
 	}
+	// A fact about a file, or about a program in a place of its own.
+	if head, place, ok := strings.Cut(name, "."); ok && strings.ContainsAny(place, `/\`) {
+		return FactTitle(head) + ", " + Visible(place[strings.LastIndexAny(place, `/\`)+1:], 60)
+	}
 	return FactTitle(name)
 }
 

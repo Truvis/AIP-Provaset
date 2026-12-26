@@ -190,7 +190,7 @@ func TestTenAnswers(t *testing.T) {
 	}{
 		{"not installed, by a row", nil, row(`{"package":"demo","unfixed":["2099-0001"]}`), host(debian12, nil, [3]string{"vim", "1", ""}), id, model.AnswerNotInstalled, "about the package demo. That package is not on this machine"},
 		{"not installed, by a detection", [][]byte{detection(t, id)}, nothing, host(debian12, nil, [3]string{"vim", "1", ""}), id, model.AnswerNotInstalled, "That package is not on this machine"},
-		{"not installed, and another release names the package", nil, map[string][]string{"debian 12": nothing["debian 12"], "debian 11": {`{"package":"demo","unfixed":["2099-0001"]}`}}, host(debian12, nil, [3]string{"vim", "1", ""}), id, model.AnswerNotInstalled, "demo"},
+		{"only another release names a package, which can have another name here", nil, map[string][]string{"debian 12": nothing["debian 12"], "debian 11": {`{"package":"demo3.9","unfixed":["2099-0001"]}`}}, host(debian12, nil, [3]string{"demo3.11", "1", ""}), id, model.AnswerNoStatement, "Other releases of the distribution name demo3.9, which is not on this machine"},
 		{"repaired, by a row", nil, row(`{"package":"demo","fixed":{"2.0-1":["2099-0001"]}}`), host(debian12, nil, demo("2.0-2")), id, model.AnswerRepaired, "Installed is demo 2.0-2, and the flaw is fixed since 2.0-1"},
 		{"repaired, by a detection", [][]byte{detection(t, id)}, nothing, host(debian12, nil, demo("2.0-1")), id, model.AnswerRepaired, "fixed since 2.0-1"},
 		{"the vendor says no", nil, row(`{"package":"demo","not_affected":["2099-0001"]}`), host(debian12, nil, demo("2.0-2")), id, model.AnswerNotAffected, "the vendor says that debian 12 is not affected"},

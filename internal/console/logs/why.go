@@ -154,6 +154,12 @@ func (s *Service) cut(p core.Principal, w core.MachineWhy) core.MachineWhy {
 	may := rightsOf(p)
 	steps := w.Steps
 	w.Steps = nil
+	if !may.commands { // a reason can begin with the place of a file
+		if plain := core.WithoutPaths(w.Reason); plain != w.Reason {
+			w.Reason = plain
+			w.Finish()
+		}
+	}
 	if !may.decided {
 		w.Missing = withoutPaths(w.Missing) // the name of a fact can be a path
 		return w
@@ -181,6 +187,10 @@ func document(ctx context.Context, r core.Reader, digest string) (*model.Facts, 
 	if err != nil {
 		return nil, err
 	}
+	return parseFacts(digest, data)
+}
+
+func parseFacts(digest string, data []byte) (*model.Facts, error) {
 	var f model.Facts
 	if err := json.Unmarshal(data, &f); err != nil {
 		return nil, fmt.Errorf("the stored facts %s are damaged: %w", digest, err)
@@ -321,17 +331,37 @@ func (s *Service) combine(id string, x model.Explanation, k known, version int64
 	if k.broken != "" && x.Answer.Mark() == model.MarkHasNot {
 		x.Answer, x.Detection, x.Reason = model.AnswerNotRun, cmp.Or(x.Detection, id), "It failed on this machine: "+k.broken
 	}
-	if m.LastError != "" && !m.LastScanAt.IsZero() && k.facts != nil {
-		out.Since, out.LastError, out.ErrorKind = k.facts.At, core.Visible(m.LastError, 500), m.Access.ErrorKind
+	if why, since := lately(m); why != "" && k.facts != nil {
+		out.Since = k.facts.At
+		if m.LastError != "" {
+			out.LastError, out.ErrorKind = core.Visible(m.LastError, 500), m.Access.ErrorKind
+		}
 		if x.Answer.Mark() == model.MarkHasNot {
 			before := strings.ToLower(x.Answer.Title())
 			x.Answer = model.AnswerNotRead
-			x.Reason = fmt.Sprintf("The last scan failed: %s. On %s the answer was: %s", strings.ToLower(core.ErrorKindLabel(m.Access.ErrorKind)), k.facts.At.UTC().Format("2 January 2006"), before)
+			x.Reason = fmt.Sprintf("%s%s. On %s the answer was: %s", why, since, k.facts.At.UTC().Format("2 January 2006"), before)
 		}
 	}
 	x.Finish()
 	out.Explanation = x
 	return out
+}
+
+// lately says why what the last good scan has read is no answer for today, "" when it
+// is one. It is the rule of every other page: core.TroubleOf.
+func lately(m core.Machine) (why, since string) {
+	trouble := core.TroubleOf(m)
+	switch {
+	case !m.Enabled:
+		if why = "The machine is switched off"; !m.DisabledAt.IsZero() {
+			since = " since " + m.DisabledAt.UTC().Format("2 January 2006")
+		}
+	case m.LastError != "":
+		why = "The last scan failed: " + strings.ToLower(core.ErrorKindLabel(m.Access.ErrorKind))
+	case trouble != core.TroubleNone:
+		why = "The machine is not read now: " + strings.ToLower(core.TroubleWords(trouble))
+	}
+	return why, since
 }
 
 // listReason says why a list may not show an open finding.
@@ -478,13 +508,95 @@ func cutPage[T any](name string, items []T, p core.Page) (core.List[T], error) {
 
 // explainStored computes one answer from a stored document.
 func (s *Service) explainStored(ctx context.Context, set *content.Set, version int64, f core.MachineFacts, id string) (model.Explanation, error) {
-	doc, err := read(ctx, s, func(ctx context.Context, r core.Reader) (*model.Facts, error) { return document(ctx, r, f.SHA256) })
+	data, err := read(ctx, s, func(ctx context.Context, r core.Reader) ([]byte, error) { return r.FactsDocument(ctx, f.SHA256) })
+	if err != nil {
+		return model.Explanation{}, err
+	}
+	return s.explainData(ctx, set, version, f, data, id)
+}
+
+func (s *Service) explainData(ctx context.Context, set *content.Set, version int64, f core.MachineFacts, data []byte, id string) (model.Explanation, error) {
+	doc, err := parseFacts(f.SHA256, data)
 	if err != nil {
 		return model.Explanation{}, err
 	}
 	x, err := s.explainer(set, version, f.Strict).Explain(ctx, doc, id)
 	x.Steps = nil
 	return x, err
+}
+
+// compute fills in the answers that are missing, some at a time.
+func (s *Service) compute(ctx context.Context, missing map[string]core.MachineFacts, computed map[string]model.Explanation, answer func(core.MachineFacts) (model.Explanation, error)) error {
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	var problems []error
+	for key, f := range missing {
+		select {
+		case s.places <- struct{}{}:
+		case <-ctx.Done():
+			wg.Wait()
+			return ctx.Err()
+		}
+		wg.Go(func() {
+			defer func() { <-s.places }()
+			x, err := answer(f)
+			mu.Lock()
+			defer mu.Unlock()
+			switch {
+			case errors.Is(err, core.ErrNotFound):
+				// It was deleted just now. Nobody knows is then the answer.
+			case err != nil:
+				problems = append(problems, err)
+			default:
+				computed[key] = x
+			}
+		})
+	}
+	wg.Wait()
+	return errors.Join(problems...)
+}
+
+// Explained implements core.AttackExplainer for the page of a CVE: the answers of the
+// content in use about some machines. They are kept as those of WhyAll.
+func (s *Service) Explained(ctx context.Context, r core.Reader, cve string, machineIDs []string) (map[string]model.Explanation, error) {
+	set, version, err := s.opts.Sets.SetOf(ctx, 0)
+	if err != nil || set == nil {
+		return nil, err
+	}
+	facts, err := r.FactsOf(ctx, machineIDs)
+	if err != nil {
+		return nil, err
+	}
+	computed := s.kept(cve, version)
+	missing := map[string]core.MachineFacts{}
+	for _, f := range facts {
+		if _, have := computed[factsKey(f)]; !have {
+			missing[factsKey(f)] = f
+		}
+	}
+	if len(missing) > 0 {
+		// The caller reads from one state of the store, and so does this.
+		var one sync.Mutex
+		if err := s.compute(ctx, missing, computed, func(f core.MachineFacts) (model.Explanation, error) {
+			one.Lock()
+			data, err := r.FactsDocument(ctx, f.SHA256)
+			one.Unlock()
+			if err != nil {
+				return model.Explanation{}, err
+			}
+			return s.explainData(ctx, set, version, f, data, cve)
+		}); err != nil {
+			return nil, err
+		}
+		s.keep(cve, version, computed)
+	}
+	out := make(map[string]model.Explanation, len(facts))
+	for id, f := range facts {
+		if x, ok := computed[factsKey(f)]; ok {
+			out[id] = x
+		}
+	}
+	return out, nil
 }
 
 // everybody reads what the console knows about one CVE on all enabled machines, and
@@ -518,7 +630,7 @@ func (s *Service) everybody(ctx context.Context, id string, set *content.Set, ve
 		}
 		broken := map[string]string{}
 		for page := (core.Page{Limit: core.MaxPageSize}); ; {
-			list, err := r.RunLogs(ctx, core.LogFilter{Detection: id, NoResult: true, Last: true}, page)
+			list, err := r.RunLogs(ctx, core.LogFilter{Detection: id, NoResult: true, LastGood: true}, page)
 			if err != nil {
 				return false, err
 			}
@@ -560,33 +672,7 @@ func (s *Service) everybody(ctx context.Context, id string, set *content.Set, ve
 	if len(missing) == 0 {
 		return all, computed, nil
 	}
-	var mu sync.Mutex
-	var wg sync.WaitGroup
-	var problems []error
-	for key, f := range missing {
-		select {
-		case s.places <- struct{}{}:
-		case <-ctx.Done():
-			wg.Wait()
-			return nil, nil, ctx.Err()
-		}
-		wg.Go(func() {
-			defer func() { <-s.places }()
-			x, err := s.explainStored(ctx, set, version, f, id)
-			mu.Lock()
-			defer mu.Unlock()
-			switch {
-			case errors.Is(err, core.ErrNotFound):
-				// It was deleted just now. Nobody knows is then the answer.
-			case err != nil:
-				problems = append(problems, err)
-			default:
-				computed[key] = x
-			}
-		})
-	}
-	wg.Wait()
-	if err := errors.Join(problems...); err != nil {
+	if err := s.compute(ctx, missing, computed, func(f core.MachineFacts) (model.Explanation, error) { return s.explainStored(ctx, set, version, f, id) }); err != nil {
 		return nil, nil, err
 	}
 	// Facts that no machine has any more are let go.

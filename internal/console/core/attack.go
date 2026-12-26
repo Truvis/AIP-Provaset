@@ -233,6 +233,13 @@ type AttackContent interface {
 	SettingsChanged(ctx context.Context) error
 }
 
+// AttackExplainer is a second thing that an AttackContent can be. It answers from the
+// facts of the last good scans, with the code of a scan, for machines of which the list
+// of the packages does not tell enough. A machine without facts is not in the answer.
+type AttackExplainer interface {
+	Explained(ctx context.Context, r Reader, cve string, machineIDs []string) (map[string]model.Explanation, error)
+}
+
 // AttackReader reads what the store keeps.
 type AttackReader interface {
 	// AttackStates returns every flaw that has or had a finding.

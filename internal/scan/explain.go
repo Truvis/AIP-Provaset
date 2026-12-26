@@ -390,12 +390,17 @@ func (e *Explainer) silent(x *model.Explanation, facts *model.Facts, r *results,
 			x.Installed = versionOf(facts, there[0])
 			x.Reason = strings.TrimSpace(x.Package+" "+x.Installed) + " is installed"
 		}
-	case covered, len(named.Here) > 0, len(named.Distro) > 0 && named.Complete:
+	case covered, len(named.Here) > 0:
 		x.Answer = model.AnswerNotInstalled
 	case len(named.Others) > 0 || len(named.Distro) > 0 || len(about) > 0:
+		// What other releases of the distribution call the package does not say what it
+		// is called here: python3.11 is not there, and python3.12 can have the flaw.
 		x.Answer = model.AnswerNoStatement
-		if !named.Covered {
+		switch {
+		case !named.Covered:
 			x.Reason = "The content has no version data for " + x.System
+		case len(named.Distro) > 0:
+			x.Reason = "Other releases of the distribution name " + someOf(named.Distro) + ", which is not on this machine"
 		}
 	default:
 		x.Answer = model.AnswerNoData
@@ -411,6 +416,14 @@ func installed(facts *model.Facts, names []string) []string {
 		have[bin], have[source] = true, true
 	}
 	return slices.DeleteFunc(slices.Clone(names), func(name string) bool { return !have[name] })
+}
+
+// someOf names at most three packages.
+func someOf(names []string) string {
+	if n := len(names); n > 3 {
+		return strings.Join(names[:3], ", ") + fmt.Sprintf(" and %d more", n-3)
+	}
+	return strings.Join(names, ", ")
 }
 
 func capitalOf(s string) string {

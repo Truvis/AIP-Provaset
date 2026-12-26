@@ -94,7 +94,7 @@ func (b *binary) installed() string {
 
 // theRunningKernel stands in NotChecked for a kernel that runs and belongs to no
 // installed package.
-const theRunningKernel = "running kernel"
+const theRunningKernel = model.RunningKernel
 
 // installed is a source package, or a binary one for files that name binary
 // packages, with everything installed from it.

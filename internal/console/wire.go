@@ -23,6 +23,19 @@ import (
 	"provaset/internal/vercmp"
 )
 
+// explainedContent is the content together with the answers from the facts of the
+// machines: core.AttackContent and core.AttackExplainer.
+type explainedContent struct {
+	*engine.Content
+	core.AttackExplainer
+}
+
+var _ interface {
+	core.Content
+	core.AttackContent
+	core.AttackExplainer
+} = explainedContent{}
+
 // parts is everything that is built between the store and the web server.
 type parts struct {
 	services core.Services
@@ -168,15 +181,19 @@ func (c *Console) wire(ctx context.Context) (parts, error) {
 	p.services.Start = core.NewStartService(c.store, set, p.services.Dashboard, activity, p.services.Appearances, c.opts.Now)
 	p.services.Walls = core.NewWallService(c.store, p.services.Start, p.services.Appearances, c.opts.Now)
 	p.services.OwnReports = core.NewOwnReportService(c.store, c.opts.Now)
-	p.services.Attacks = core.NewAttackService(c.store, set, vercmp.Compare, c.opts.Now)
 	p.workers = append(p.workers, engine.NewKeeper(engine.KeeperOptions{Store: c.store, Exceptions: p.services.Exceptions, Tasks: tasks, Log: c.log, Now: c.opts.Now,
 		ScanReports: c.cfg.Retention.ScanReports, Audit: c.cfg.Retention.Audit}))
 
-	p.services.Logs = logs.New(logs.Options{Store: c.store, Engine: p.engine, Sets: set, Lines: c.lines, Steps: c.cfg.Retention.ScanReports, Now: c.opts.Now})
+	runs := logs.New(logs.Options{Store: c.store, Engine: p.engine, Sets: set, Lines: c.lines, Steps: c.cfg.Retention.ScanReports, Now: c.opts.Now})
+	p.services.Logs = runs
+	// The page of a CVE and the threat brief ask the facts where the store knows too
+	// little.
+	explained := explainedContent{set, runs}
+	p.services.Attacks = core.NewAttackService(c.store, explained, vercmp.Compare, c.opts.Now)
 
 	// 8. report: Reports and its worker, from the store, Content and the
 	// notifier.
-	reports := report.New(report.Options{Store: c.store, Content: set, Notifier: p.notifier, Retention: c.cfg.Retention.Reports, Now: c.opts.Now, Log: c.log})
+	reports := report.New(report.Options{Store: c.store, Content: explained, Notifier: p.notifier, Retention: c.cfg.Retention.Reports, Now: c.opts.Now, Log: c.log})
 	p.services.Reports = reports
 	p.workers = append(p.workers, reports.Worker())
 

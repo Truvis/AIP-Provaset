@@ -61,7 +61,7 @@ func (s *AttackService) Record(_ context.Context, p Principal, cve string) (Atta
 }
 
 // machinesOf answers for every enabled machine, in the order of the page.
-func machinesOf(ctx context.Context, r Reader, f Flaw, compare model.CompareFunc, now time.Time) (list []CVEMachine, active int64, first *Finding, err error) {
+func machinesOf(ctx context.Context, r Reader, content AttackContent, f Flaw, compare model.CompareFunc, now time.Time) (list []CVEMachine, active int64, first *Finding, err error) {
 	if v, err := r.ContentVersions(ctx, Page{Limit: 1}); err != nil {
 		return nil, 0, nil, err
 	} else if len(v.Items) > 0 {
@@ -78,8 +78,40 @@ func machinesOf(ctx context.Context, r Reader, f Flaw, compare model.CompareFunc
 		}
 		list = append(list, f.AnswerFor(m, active, compare, now))
 	}
+	if err := settle(ctx, r, content, f.ID, list); err != nil {
+		return nil, 0, nil, err
+	}
 	SortCVEMachines(list)
 	return list, active, first, nil
+}
+
+// settle asks the facts of the machines about which the list of the packages is not
+// enough.
+func settle(ctx context.Context, r Reader, content AttackContent, cve string, list []CVEMachine) error {
+	var ids []string
+	for i := range list {
+		if list[i].unsure != "" {
+			ids = append(ids, list[i].Machine.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	var sure map[string]model.Explanation
+	if e, ok := content.(AttackExplainer); ok {
+		var err error
+		if sure, err = e.Explained(ctx, r, cve, ids); err != nil {
+			return err
+		}
+	}
+	for i := range list {
+		if x, ok := sure[list[i].Machine.ID]; ok {
+			list[i].settle(&x)
+		} else {
+			list[i].settle(nil)
+		}
+	}
+	return nil
 }
 
 // withTasks puts the open tasks beside the machines of a page.
@@ -130,7 +162,7 @@ func ReadCVE(ctx context.Context, r Reader, content AttackContent, compare model
 	record := content.AttackRecord(id)
 	out := CVEPage{ID: id, Title: f.Title, Severity: f.Severity, Package: f.Package, Known: known || record.Answer != AttackNotKnown, Detection: f.Studied, Through: f.Through, ReviewedBy: notNil(f.Reviewed), References: notNil(f.References),
 		Attacks: NewAttackRecord(record, f.Severity.Vector), States: map[CVEState]int{}, Made: []CVEReport{}, Changes: []AttackChange{}}
-	list, active, first, err := machinesOf(ctx, r, f, compare, now)
+	list, active, first, err := machinesOf(ctx, r, content, f, compare, now)
 	if err != nil {
 		return out, nil, err
 	}
@@ -231,7 +263,7 @@ func (s *AttackService) Machines(ctx context.Context, p Principal, cve string, f
 	}
 	f, _ := s.content.Flaw(id)
 	return out, s.store.View(ctx, func(r Reader) error {
-		list, _, _, err := machinesOf(ctx, r, f, s.compare, s.now())
+		list, _, _, err := machinesOf(ctx, r, s.content, f, s.compare, s.now())
 		if err != nil {
 			return err
 		}

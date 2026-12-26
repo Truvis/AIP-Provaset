@@ -193,6 +193,14 @@ func (b *bench) scan(m core.Machine, root string, version int64, edit ...func(*r
 	return s
 }
 
+// facts reads a directory as a scan with the content of a version does.
+func (b *bench) facts(root string, version int64) *model.Facts {
+	b.t.Helper()
+	f, err := scan.Facts(bg, "rootfs:"+root, b.sets[version].Detections, scan.Options{})
+	no(b.t, err)
+	return f
+}
+
 func debian(t testing.TB, edit map[string]string) string {
 	t.Helper()
 	root := filepath.Join(t.TempDir(), "root")
@@ -707,7 +715,7 @@ func TestNames(t *testing.T) {
 	b := newBench(t)
 	m := b.machine("db", core.AccessSSH, "ssh://scan@db.corp.meridian.zone:22")
 	b.machine("web", core.AccessSSH, "ssh://root@[2a02:898:52::7]:22")
-	r, err := b.renamer(bg, whole{run: core.RunLog{Name: m.Name, Machine: m.Ref()}})
+	r, err := b.renamer(bg, whole{run: core.RunLog{Name: m.Name, Machine: m.Ref()}}, []string{"Meridian Ltd."})
 	no(t, err)
 	for _, x := range [][2]string{ // in this order, because the numbers go up
 		{"db", "m-01"},
@@ -724,6 +732,26 @@ func TestNames(t *testing.T) {
 		{"anna@firma.example.de", "mail-01"},
 		{"https://security-tracker.debian.org/x", "https://security-tracker.debian.org/x"},
 		{"12:30:45", "12:30:45"},
+		// An address at the end of a sentence, in a range, behind the name of a service
+		// or between underscores is one, and a version is none.
+		{"Nothing answered at 10.40.12.7.", "Nothing answered at 192.0.2.2."},
+		{"10.40.12.7-10.40.12.20", "192.0.2.2-192.0.2.3"},
+		{"10.40.12.7 - 10.40.12.20", "192.0.2.2 - 192.0.2.3"},
+		{"smtp:10.40.12.7 inet:10.40.12.7:25 proxy:[10.40.12.7]", "smtp:192.0.2.2 inet:192.0.2.2:25 proxy:[192.0.2.2]"},
+		{"/run/dump_10.40.12.7_24", "/run/dump_192.0.2.2_24"},
+		{"linux-6.1.0.13 v1.2.3.4 1.2.3.4.5 0:1.2.3.4 1.2.3.4+x 1.2.3.4rc1", "linux-6.1.0.13 v1.2.3.4 1.2.3.4.5 0:1.2.3.4 1.2.3.4+x 1.2.3.4rc1"},
+		{"2a02:0898:0052:0000:0000:0000:0000:0007", "2001:db8::1"}, // the one from above in full
+		// What tells a machine from all others.
+		{"52:54:00:ab:cd:ef 52-54-00-AB-CD-EF", "00:00:5e:00:53:01 00:00:5e:00:53:01"},
+		{"/var/log/journal/4c4c4544004a4b108056b7c04f4d3532/x", "/var/log/journal/id-01/x"},
+		{"root=UUID=0b7a2a52-9d0c-4b1e-8f33-0a1b2c3d4e5f", "root=UUID=id-02"},
+		// A person behind a domain, below another root, on another system.
+		{"/home/CORP/jane.doe/.ssh/config", "/home/account-02/folder-01/.ssh/config"},
+		{"/home2/anna /data/home/anna/.x", "/home2/account-01 /data/home/account-01/.x"},
+		{`C:\Users\anna\x include ~anna/.my.cnf`, `C:\Users\account-01\folder-02 include ~account-01/.my.cnf`},
+		{"web01.prod.meridian.bank", "host-03"},
+		{"server.xml log4j2.properties org.apache.catalina.Valve nginx.service a.socket.d", "server.xml log4j2.properties org.apache.catalina.Valve nginx.service a.socket.d"},
+		{"was built by Meridian Ltd. and not by Debian", "was built by vendor-01 and not by Debian"},
 	} {
 		if got := r.replace(x[0]); got != x[1] {
 			t.Errorf("%q becomes %q, not %q", x[0], got, x[1])

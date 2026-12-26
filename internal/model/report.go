@@ -392,6 +392,10 @@ type SkippedLine struct {
 	Reason string `json:"reason"`
 }
 
+// RunningKernel stands in the place of a package in NotChecked for a kernel that
+// runs and belongs to no installed package.
+const RunningKernel = "running kernel"
+
 // NotChecked is an installed package that could not be compared with the row
 // data.
 type NotChecked struct {

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"provaset/internal/kernels"
 	"provaset/internal/model"
 )
 
@@ -188,6 +189,10 @@ type CVEMachine struct {
 	Task      *TaskRef  `json:"task,omitempty"`
 
 	urgency int
+	// unsure is set for a machine that the list of its packages calls clear, and of
+	// which only its facts can tell. It is the reason why, for the case that nobody
+	// has them: see settle.
+	unsure string
 }
 
 // CVEGroup is a part of the machines with the same answer.
@@ -365,6 +370,57 @@ func (f *Flaw) AnswerFor(m CVEMachineRow, active int64, compare model.CompareFun
 	return x
 }
 
+// Unsure is the reason why only the facts of the machine can tell whether the answer
+// "does not have it" is right, "" for an answer that stands.
+func (x *CVEMachine) Unsure() string { return x.unsure }
+
+// settle replaces an unsure answer by the one that the code of a scan gives from the
+// facts of the machine. sure is nil when there are no facts any more, or nobody who
+// can read them: then nobody knows until the next scan.
+func (x *CVEMachine) settle(sure *model.Explanation) {
+	why := x.unsure
+	if x.unsure = ""; why == "" {
+		return
+	}
+	switch {
+	case sure == nil:
+		x.Answer, x.Reason, x.Fixed = model.AnswerNotRun, why, ""
+	case sure.Answer == x.Answer:
+	case sure.Answer == model.AnswerHasIt:
+		// No scan has said so, and what is counted as open is on the list of findings.
+		x.Answer, x.Package, x.Installed, x.Fixed = model.AnswerNotRun, Visible(sure.Package, 200), Visible(sure.Installed, 200), Visible(sure.Fixed, 200)
+		x.Reason = "By data that is newer than the last scan it has the flaw. The next scan decides"
+	default:
+		x.Answer, x.Package, x.Installed, x.Fixed = sure.Answer, Visible(sure.Package, 200), Visible(sure.Installed, 200), Visible(sure.Fixed, 200)
+		x.Reason = answerInShort(sure)
+	}
+	x.Mark = x.Answer.Mark()
+}
+
+// answerInShort is the reason of an answer in the words of this page.
+func answerInShort(x *model.Explanation) string {
+	switch x.Answer {
+	case model.AnswerRepaired:
+		return "The installed version has the fix"
+	case model.AnswerNotInstalled:
+		return "The package is not on the machine"
+	case model.AnswerNotAffected:
+		if x.Op == "<" {
+			return "The installed version is older than the flaw"
+		}
+		return "The vendor says that this system does not have it"
+	case model.AnswerNoStatement:
+		return "The content says nothing about this CVE for " + Visible(cmp.Or(x.System, "this system"), 60)
+	case model.AnswerNoData:
+		return "Nothing in the content names this CVE"
+	case model.AnswerOtherEntry:
+		return "The entry " + Visible(x.Through, 60) + " stands for it here"
+	case model.AnswerNotRead:
+		return "A part of the machine that decides could not be read"
+	}
+	return Visible(cmp.Or(WithoutPaths(x.Reason), x.Title), 300)
+}
+
 func (f *Flaw) answer(x *CVEMachine, m CVEMachineRow, active int64, compare model.CompareFunc, now time.Time) {
 	say := func(a model.WhyAnswer, reason string) { x.Answer, x.Reason = a, reason }
 	if n := m.Finding; n != nil && n.State == FindingOpen {
@@ -413,29 +469,34 @@ func (f *Flaw) answer(x *CVEMachine, m CVEMachineRow, active int64, compare mode
 		say(model.AnswerNotRead, "The last scan did not get in. The last good one is of "+m.LastGoodScanAt.UTC().Format("2 January 2006"))
 		return
 	}
-	if n := m.Finding; n != nil && n.State == FindingResolved {
-		x.Package, x.Installed, x.Fixed = Visible(n.Package, 200), Visible(cmp.Or(n.ClosedVersion, n.InstalledVersion), 200), n.FixedVersion
-		switch n.Resolution {
-		case ResolvedPackageGone:
-			x.Installed = ""
-			say(model.AnswerNotInstalled, "The package is gone since "+n.ClosedAt.UTC().Format("2 January 2006"))
-		case ResolvedFixedVersion, ResolvedBanner:
-			say(model.AnswerRepaired, "Repaired on "+n.ClosedAt.UTC().Format("2 January 2006"))
-		case ResolvedBelowIntroduced:
-			say(model.AnswerNotAffected, "The installed version is older than the flaw")
-		default:
-			say(model.AnswerNotAffected, "The vendor says that this system does not have it")
-		}
-		return
-	}
 	if m.Kind == AccessWeb {
+		reason := "A look at a web address cannot see this package"
 		if f.Probe {
-			say(model.AnswerNotRun, "The web address does not show whether it has the flaw")
-			return
+			reason = "The web address does not show whether it has the flaw"
 		}
-		say(model.AnswerNotRun, "A look at a web address cannot see this package")
+		if n := m.Finding; n != nil && n.State == FindingResolved {
+			reason = "Since " + n.ClosedAt.UTC().Format("2 January 2006") + " the server shows another version. That proves no fix"
+		}
+		say(model.AnswerNotRun, reason)
 		return
 	}
+	// What an earlier scan has closed is no answer for today: the list of packages,
+	// what can be compared and the data can all be others since. It gives the day.
+	f.fromPackages(x, m, active, compare)
+	if n := m.Finding; n != nil && n.State == FindingResolved && x.Answer.Mark() == model.MarkHasNot {
+		day := n.ClosedAt.UTC().Format("2 January 2006")
+		switch {
+		case x.Answer == model.AnswerNotInstalled && n.Resolution == ResolvedPackageGone:
+			x.Package, x.Reason = Visible(n.Package, 200), "The package is gone since "+day
+		case x.Answer == model.AnswerRepaired && n.Resolution == ResolvedFixedVersion:
+			x.Reason = "Repaired on " + day
+		}
+	}
+}
+
+// fromPackages answers from the list of the installed packages.
+func (f *Flaw) fromPackages(x *CVEMachine, m CVEMachineRow, active int64, compare model.CompareFunc) {
+	say := func(a model.WhyAnswer, reason string) { x.Answer, x.Reason = a, reason }
 	if m.Unread {
 		say(model.AnswerNotRead, "The list of the installed packages could not be read")
 		return
@@ -448,60 +509,86 @@ func (f *Flaw) answer(x *CVEMachine, m CVEMachineRow, active int64, compare mode
 		say(model.AnswerNoData, reason)
 		return
 	}
+	if m.Platform == "" {
+		say(model.AnswerNoStatement, "The system of this machine is not known")
+		return
+	}
 	here, distro := f.packagesFor(m.Platform)
-	names := here
-	if len(names) == 0 {
-		names = distro
+	kernel, program := false, false
+	for _, s := range f.Statements {
+		kernel = kernel || slices.Contains(distro, s.Package) && kernels.IsSource(s.Ecosystem, s.Package)
+		program = program || s.Distro == "" // a program wherever it comes from. No list of packages has it
 	}
 	for _, c := range m.NotCompared {
-		if slices.Contains(names, c.Package) || slices.ContainsFunc(m.Installed, func(p InstalledPackage) bool { return p.Name == c.Package }) {
+		if slices.Contains(distro, c.Package) || slices.ContainsFunc(m.Installed, func(p InstalledPackage) bool { return p.Name == c.Package }) || kernel && c.Package == model.RunningKernel {
 			x.Package = Visible(c.Package, 200)
 			say(model.AnswerNotCompared, Visible(c.Reason, 300))
 			return
 		}
 	}
-	var there []InstalledPackage
+	var there, elsewhere []InstalledPackage
 	for _, p := range m.Installed {
-		if slices.Contains(names, cmp.Or(p.Source, p.Name)) || slices.Contains(names, p.Name) {
+		switch source := cmp.Or(p.Source, p.Name); {
+		case slices.Contains(here, source) || slices.Contains(here, p.Name):
 			there = append(there, p)
+		case slices.Contains(distro, source) || slices.Contains(distro, p.Name):
+			elsewhere = append(elsewhere, p)
 		}
 	}
+	newer := m.ContentVersion != active
 	switch {
-	case m.Platform == "":
-		say(model.AnswerNoStatement, "The system of this machine is not known")
-		return
-	case m.Failed > 0 && f.Studied != "" && len(there) > 0:
-		// Only this detection looks at the settings, and one of them has failed on
-		// the machine. Which one is in the log.
+	case m.Failed > 0 && f.Studied != "" && (len(there) > 0 || program):
+		// Only this detection looks at the settings, and at programs that no package
+		// brought. One has failed on the machine. Which one is in the log.
 		say(model.AnswerNotRun, "A detection failed on this machine in the last scan")
-		return
-	case len(there) == 0 && len(here) > 0:
+	case m.NotComparedN > len(m.NotCompared) && (len(there) > 0 || kernel):
+		// The list was cut, so nobody can say that this package is not on it.
+		if len(there) > 0 {
+			x.Package, x.Installed = Visible(there[0].Name, 200), Visible(there[0].Version, 200)
+		}
+		say(model.AnswerNotCompared, "The last scan could not compare "+strconv.Itoa(m.NotComparedN)+" packages, and this one can be among them")
+	case len(elsewhere) > 0:
+		// Another release of the distribution names it, and this one says nothing.
+		x.Package, x.Installed = Visible(elsewhere[0].Name, 200), Visible(elsewhere[0].Version, 200)
+		say(model.AnswerNoStatement, "The content says nothing about this CVE in "+Visible(elsewhere[0].Name, 100)+" for "+Visible(m.Platform, 60))
+	case len(here) == 0 && !program:
 		// Somebody has to speak for this release. What other releases of the distribution
 		// call the package does not say what it is called here: python3.11 is not there,
 		// and python3.12 may have the flaw.
-		x.Package = strings.Join(names[:min(len(names), 3)], ", ")
-		say(model.AnswerNotInstalled, "The package is not on the machine")
-		return
-	case len(here) == 0:
 		say(model.AnswerNoStatement, "The content says nothing about this CVE for "+Visible(m.Platform, 60))
-		return
+	case len(there) == 0:
+		x.Package = Visible(strings.Join(here[:min(len(here), 3)], ", "), 200)
+		say(model.AnswerNotInstalled, "The package is not on the machine")
+		// A kernel can run without a package, and a scan with older data had no reason
+		// to look for the program.
+		if newer && (kernel || program) {
+			x.unsure = newerData
+		}
+	default:
+		f.compared(x, m, there, active, compare)
+		// The scan knows whose build a package is, of which release and of which stream,
+		// and which kernel runs. The list of the packages has none of it, so without the
+		// word of a scan with the same data nobody is called clear.
+		switch {
+		case x.Answer.Mark() != model.MarkHasNot:
+		case newer:
+			x.unsure = newerData
+		case slices.ContainsFunc(f.statementsFor(m.Platform), func(s FlawStatement) bool { return s.Module != "" }), slices.ContainsFunc(there, func(p InstalledPackage) bool { return strings.Contains(p.Version, ".module") }):
+			x.unsure = "The package comes in several streams, and it is not known which one is installed"
+		}
 	}
-	f.compared(x, m, there, active, compare)
 }
+
+// newerData is why the last scan of a machine is no answer.
+const newerData = "The data is newer than the last scan of this machine. The next scan decides"
 
 // compared holds the installed packages against the statements for the release.
 // The last scan has done the same and found nothing. When the content is the one
 // of that scan, its word counts: it knows which kernel runs and where a build comes
 // from. When the content is newer, a version below the fix is a flaw that the next
-// scan will find.
+// scan will find, and any other answer is unsure.
 func (f *Flaw) compared(x *CVEMachine, m CVEMachineRow, there []InstalledPackage, active int64, compare model.CompareFunc) {
 	say := func(a model.WhyAnswer, reason string) { x.Answer, x.Reason = a, reason }
-	if m.NotComparedN > len(m.NotCompared) {
-		// The list was cut, so nobody can say that this package is not on it.
-		x.Package, x.Installed = Visible(there[0].Name, 200), Visible(there[0].Version, 200)
-		say(model.AnswerNotCompared, "The last scan could not compare "+strconv.Itoa(m.NotComparedN)+" packages, and this one can be among them")
-		return
-	}
 	open, older, clear := false, false, FlawStatement{}
 	for _, s := range f.statementsFor(m.Platform) {
 		for _, p := range there {
@@ -540,7 +627,7 @@ func (f *Flaw) compared(x *CVEMachine, m CVEMachineRow, there []InstalledPackage
 	switch {
 	case open && m.ContentVersion != active:
 		x.Package, x.Installed, x.Fixed = Visible(there[0].Name, 200), Visible(there[0].Version, 200), ""
-		say(model.AnswerNotRun, "The data is newer than the last scan of this machine. The next scan decides")
+		say(model.AnswerNotRun, newerData)
 	case open:
 		say(model.AnswerNotAffected, "The last scan has compared it and found that this machine does not have it")
 	case clear.Status == model.StatusFixed && !older:
@@ -616,7 +703,7 @@ func GroupCVEMachines(list []CVEMachine) []CVEGroup {
 		if m.Mark == model.MarkUnknown {
 			label = m.Reason
 			if m.Trouble != TroubleNone {
-				label = troubleWords(m.Trouble)
+				label = TroubleWords(m.Trouble)
 			}
 		}
 		if m.Mark != model.MarkHas && label != "" {
@@ -632,9 +719,9 @@ func GroupCVEMachines(list []CVEMachine) []CVEGroup {
 	return groups
 }
 
-// troubleWords says why a machine was not read, finer than TroubleLabel: on this
+// TroubleWords says why a machine was not read, finer than TroubleLabel: on this
 // page it is the reason why nobody knows.
-func troubleWords(t Trouble) string {
+func TroubleWords(t Trouble) string {
 	switch t {
 	case TroubleKeyWaits:
 		return "The host key waits for approval"
