@@ -311,6 +311,11 @@ func (x *deskTask) has(f *finding) bool {
 	return f.Fix.Key() == x.FixKey
 }
 
+// inTask reports whether a finding is one of a task, for the filter "task".
+func (w *World) inTask(id string, f *finding) bool {
+	return slices.ContainsFunc(w.desk.tasks, func(x *deskTask) bool { return x.ID == id && x.has(f) && slices.Contains(x.machines, f.machine.ID) })
+}
+
 // tasksNow computes the numbers of some tasks, and ends those of which a scan
 // has proven everything.
 func (w *World) tasksNow(which func(*deskTask) bool) []core.Task {

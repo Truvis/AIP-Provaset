@@ -5632,6 +5632,11 @@ paths:
           description: the end of the period, a day or a time. Without it now
           schema:
             type: string
+        - name: q
+          in: query
+          description: a part of what stands in the entry, or of the name of a machine
+          schema:
+            type: string
         - name: cursor
           in: query
           description: the value of next of the page before. Empty for the first page
@@ -5652,6 +5657,110 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ActivityPage'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/activity/groups:
+    get:
+      operationId: getActivityGroups
+      summary: The same entries by machine, scan, person or kind, each group with its last five. loose are those that belong to no group
+      tags:
+        - activity
+      x-role: viewer
+      parameters:
+        - name: group
+          in: query
+          description: machine, scan, person or kind
+          schema:
+            type: string
+        - name: kind
+          in: query
+          description: scan, finding, access, person, attackers, content, report, discovery, sign_in. Repeat it for several. sign_in is for admin and auditor, discovery for operator
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: scan_kind
+          in: query
+          description: ssh, web, offline or access. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: problems
+          in: query
+          description: true for what somebody should look at
+          schema:
+            type: string
+        - name: mine
+          in: query
+          description: 'true for what concerns the user: done by them, about what they watch, or on a machine of their teams'
+          schema:
+            type: string
+        - name: who
+          in: query
+          description: the id of a person
+          schema:
+            type: string
+        - name: machine
+          in: query
+          description: the id of a machine
+          schema:
+            type: string
+        - name: tag
+          in: query
+          description: a tag of machines
+          schema:
+            type: string
+        - name: owner
+          in: query
+          description: an owner of machines
+          schema:
+            type: string
+        - name: days
+          in: query
+          description: the length of the period, 1 to 92. The usual one is 14
+          schema:
+            type: string
+        - name: to
+          in: query
+          description: the end of the period, a day or a time. Without it now
+          schema:
+            type: string
+        - name: q
+          in: query
+          description: a part of what stands in the entry, or of the name of a machine
+          schema:
+            type: string
+        - name: cursor
+          in: query
+          description: the value of next of the page before. Empty for the first page
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: rows of a page, 1 to 200. The usual number is 50
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityGroups'
         "400":
           $ref: '#/components/responses/Invalid'
         "401":
@@ -5729,6 +5838,11 @@ paths:
         - name: to
           in: query
           description: the end of the period, a day or a time. Without it now
+          schema:
+            type: string
+        - name: q
+          in: query
+          description: a part of what stands in the entry, or of the name of a machine
           schema:
             type: string
       responses:
@@ -6514,6 +6628,10 @@ components:
           type: object
           additionalProperties:
             type: integer
+        problems:
+          type: object
+          additionalProperties:
+            type: integer
     ActivityEntry:
       type: object
       required:
@@ -6573,6 +6691,47 @@ components:
         not_checked:
           type: integer
         "n":
+          type: integer
+    ActivityGroup:
+      type: object
+      required:
+        - key
+        - name
+        - "n"
+        - problems
+        - first
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+        "n":
+          type: integer
+        problems:
+          type: integer
+        first:
+          type: array
+          items:
+            $ref: '#/components/schemas/ActivityEntry'
+    ActivityGroups:
+      type: object
+      required:
+        - items
+        - total
+        - entries
+        - loose
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ActivityGroup'
+        next:
+          type: string
+        total:
+          type: integer
+        entries:
+          type: integer
+        loose:
           type: integer
     ActivityPage:
       type: object

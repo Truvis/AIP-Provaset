@@ -23,6 +23,11 @@ func (UnimplementedActivity) List(context.Context, Principal, ActivityFilter, Pa
 	return
 }
 
+func (UnimplementedActivity) Groups(context.Context, Principal, ActivityFilter, ActivityGrouping, Page) (_ ActivityGroups, err error) {
+	err = NotImplemented("Activity.Groups")
+	return
+}
+
 func (UnimplementedActivity) Export(context.Context, Principal, ActivityFilter, ExportOptions, io.Writer) (_ int, err error) {
 	err = NotImplemented("Activity.Export")
 	return

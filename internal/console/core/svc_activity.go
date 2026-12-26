@@ -113,11 +113,18 @@ func (s *ActivityService) entries(ctx context.Context, r Reader, p Principal, f 
 	if mine, err = concernOf(ctx, r, p); err != nil {
 		return from, to, nil, nil, mine, err
 	}
+	text := strings.ToLower(strings.TrimSpace(f.Query))
 	keep = func(e ActivityEntry) bool {
-		return (len(f.Kinds) == 0 || slices.Contains(f.Kinds, e.Kind)) && (len(f.ScanKinds) == 0 || slices.Contains(f.ScanKinds, e.ScanKind)) &&
+		return e.says(text) && (len(f.Kinds) == 0 || slices.Contains(f.Kinds, e.Kind)) && (len(f.ScanKinds) == 0 || slices.Contains(f.ScanKinds, e.ScanKind)) &&
 			(!f.Problems || e.Problem) && (!f.Mine || mine.with(e)) && (f.ActorID == "" || e.By.ID == f.ActorID)
 	}
 	return from, to, all, keep, mine, nil
+}
+
+// says reports whether a text in small letters stands in the entry.
+func (e ActivityEntry) says(text string) bool {
+	return text == "" || strings.Contains(strings.ToLower(e.Title), text) || strings.Contains(strings.ToLower(e.Detail), text) ||
+		slices.ContainsFunc(e.Machines, func(m MachineRef) bool { return strings.Contains(strings.ToLower(m.Name), text) })
 }
 
 func (s *ActivityService) List(ctx context.Context, p Principal, f ActivityFilter, page Page) (ActivityPage, error) {
@@ -139,7 +146,7 @@ func (s *ActivityService) list(ctx context.Context, r Reader, p Principal, f Act
 	days := map[Day]int{}
 	for d := from; d.Before(to); d = d.AddDate(0, 0, 1) {
 		days[DayOf(d)] = len(out.Days)
-		out.Days = append(out.Days, ActivityDay{Day: DayOf(d), Kinds: map[ActivityKind]int{}})
+		out.Days = append(out.Days, ActivityDay{Day: DayOf(d), Kinds: map[ActivityKind]int{}, Problems: map[ActivityKind]int{}})
 	}
 	people := map[string]int{}
 	for _, e := range all {
@@ -154,7 +161,9 @@ func (s *ActivityService) list(ctx context.Context, r Reader, p Principal, f Act
 			out.Mine++
 		}
 		if i, ok := days[DayOf(e.At)]; ok {
-			out.Days[i].Kinds[e.Kind]++
+			if out.Days[i].Kinds[e.Kind]++; e.Problem {
+				out.Days[i].Problems[e.Kind]++
+			}
 		}
 		if e.By.Kind == KindUser && e.Kind != ActivityScan && e.Kind != ActivityReport {
 			i, known := people[e.By.ID]

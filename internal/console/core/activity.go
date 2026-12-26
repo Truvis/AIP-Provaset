@@ -111,11 +111,13 @@ type ActivityFilter struct {
 	// and a zero To now.
 	Days int
 	To   time.Time
+	// Query matches a part of the title, the detail or a name of a machine.
+	Query string
 }
 
 // EncodeActivityFilter and ParseActivityFilter turn it into the query of a URL
 // and back. Names: kind and scan_kind (repeated), problems, mine, who, machine,
-// tag, owner, days and to.
+// tag, owner, days, to and q.
 func EncodeActivityFilter(f ActivityFilter) url.Values {
 	q := url.Values{}
 	addAll(q, "kind", f.Kinds)
@@ -125,7 +127,7 @@ func EncodeActivityFilter(f ActivityFilter) url.Values {
 			q.Set(name, "true")
 		}
 	}
-	for name, v := range map[string]string{"who": f.ActorID, "machine": f.MachineID, "tag": f.Tag, "owner": f.Owner} {
+	for name, v := range map[string]string{"who": f.ActorID, "machine": f.MachineID, "tag": f.Tag, "owner": f.Owner, "q": f.Query} {
 		if v != "" {
 			q.Set(name, v)
 		}
@@ -153,6 +155,7 @@ func ParseActivityFilter(q url.Values, ignore ...string) (ActivityFilter, error)
 	p.text("machine", &f.MachineID)
 	p.text("tag", &f.Tag)
 	p.text("owner", &f.Owner)
+	p.text("q", &f.Query)
 	if p.days("days", &f.Days); f.Days > MaxActivityDays {
 		p.problem("days", strconv.Itoa(f.Days))
 	}
@@ -170,6 +173,8 @@ type ActivityActor struct {
 type ActivityDay struct {
 	Day   Day                  `json:"day"`
 	Kinds map[ActivityKind]int `json:"kinds"`
+	// Problems are those of them that somebody should look at.
+	Problems map[ActivityKind]int `json:"problems,omitempty"`
 }
 
 // ActivityPage is one page of the time line with the numbers beside it.
@@ -197,6 +202,9 @@ type ActivityPage struct {
 //console:service
 type Activity interface {
 	List(ctx context.Context, p Principal, f ActivityFilter, page Page) (ActivityPage, error)
+	// Groups puts the same entries together by machine, scan, person or kind,
+	// those with the most to look at first.
+	Groups(ctx context.Context, p Principal, f ActivityFilter, by ActivityGrouping, page Page) (ActivityGroups, error)
 	// Export writes every entry of the filter as CSV, XLSX or JSON and is
 	// recorded in the audit log.
 	Export(ctx context.Context, p Principal, f ActivityFilter, opts ExportOptions, w io.Writer) (int, error)
@@ -713,7 +721,7 @@ func taskEntries(rows []ActivityTaskRow) []ActivityEntry {
 				e.Title = name + " took the assignee away: " + title
 			}
 		case TaskDated:
-			if e.Title = name + " set the date " + first.To + ": " + title; first.To == "" {
+			if e.Title = name + " set the date " + Day(first.To).Time().Format("2 January 2006") + ": " + title; first.To == "" {
 				e.Title = name + " went back to the date of the policy: " + title
 			}
 		case TaskGrew:

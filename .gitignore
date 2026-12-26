@@ -4,6 +4,7 @@
 # Build and pipeline output
 bin/
 work/
+!/internal/console/web/templates/pages/work/
 dist/
 lab/.out/
 

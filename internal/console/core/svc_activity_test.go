@@ -126,6 +126,32 @@ func TestActivity(t *testing.T) {
 		}
 	}
 
+	// Groups have the entries of the list, and say how many belong to none.
+	for _, by := range core.ActivityGroupings() {
+		groups, err := activity.Groups(bg, viewer, core.ActivityFilter{}, by, core.Page{})
+		no(t, err)
+		all, n := list(viewer, core.ActivityFilter{}), 0
+		for _, g := range groups.Items {
+			if n += g.N; g.Key == "" || g.Name == "" && by != core.ActivityByScan && by != core.ActivityByKind || len(g.First) != min(g.N, core.ActivityFirst) || g.Problems > g.N {
+				t.Errorf("by %s: %+v", by, g)
+			}
+		}
+		if groups.Entries != all.Total || groups.Total != len(groups.Items) || by != core.ActivityByMachine && n+groups.Loose != all.Total || by == core.ActivityByKind && groups.Loose != 0 {
+			t.Errorf("by %s: %d in groups and %d in none, the list has %d", by, n, groups.Loose, all.Total)
+		}
+	}
+	by, err := activity.Groups(bg, viewer, core.ActivityFilter{Kinds: []core.ActivityKind{core.ActivityAccess}}, core.ActivityByMachine, core.Page{})
+	no(t, err)
+	if len(by.Items) != 1 || by.Items[0].Name != "db-01" || by.Items[0].Problems != 1 {
+		t.Errorf("what happened to db-01: %+v", by.Items)
+	}
+	if _, err := activity.Groups(bg, viewer, core.ActivityFilter{}, "day", core.Page{}); err == nil {
+		t.Error("a group that there is not")
+	}
+	if found := list(viewer, core.ActivityFilter{Query: "NODE by"}); found.Total != 1 || found.Kinds[core.ActivityPerson] < 2 {
+		t.Errorf("a search finds %d entries", found.Total)
+	}
+
 	// The numbers beside the list are those of the list behind each of them.
 	whole := list(admin, core.ActivityFilter{})
 	sum := 0
@@ -137,7 +163,11 @@ func TestActivity(t *testing.T) {
 		sum += part.Total
 	}
 	days := 0
+	looks := 0
 	for _, d := range whole.Days {
+		for _, n := range d.Problems {
+			looks += n
+		}
 		for _, n := range d.Kinds {
 			days += n
 		}
@@ -145,7 +175,7 @@ func TestActivity(t *testing.T) {
 	if sum != whole.Total || days != whole.Total || len(whole.Days) != core.ActivityDays || whole.Days[core.ActivityDays-1].Day != core.DayOf(o.now()) {
 		t.Errorf("%d entries, %d by kind, %d by day, %d days", whole.Total, sum, days, len(whole.Days))
 	}
-	if p := list(admin, core.ActivityFilter{Problems: true}); p.Total != whole.Problems || p.Total == 0 {
+	if p := list(admin, core.ActivityFilter{Problems: true}); p.Total != whole.Problems || p.Total == 0 || looks != p.Total {
 		t.Errorf("%d problems, the number says %d", p.Total, whole.Problems)
 	}
 	for _, x := range whole.People {

@@ -188,6 +188,7 @@ type AccessWriter interface {
 ```go
 type Activity interface {
 	List(ctx context.Context, p Principal, f ActivityFilter, page Page) (ActivityPage, error)
+	Groups(ctx context.Context, p Principal, f ActivityFilter, by ActivityGrouping, page Page) (ActivityGroups, error)
 	Export(ctx context.Context, p Principal, f ActivityFilter, opts ExportOptions, w io.Writer) (int, error)
 }
 
