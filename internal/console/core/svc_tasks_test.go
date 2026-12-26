@@ -225,6 +225,15 @@ func TestATaskFromStartToProof(t *testing.T) {
 		}
 		o.scanned(m, "x")
 	}
+	// The page says what the scan has read on a machine that has the update.
+	o.update(func(tx core.Tx) error {
+		return tx.SaveInventory(bg, a.ID, &core.Inventory{Packages: []core.InstalledPackage{{Name: "openssh-server", Version: "1.7", Source: "openssh"}, {Name: "openssh-client", Version: "1.7", Source: "openssh"}, {Name: "bash", Version: "5"}}})
+	})
+	for _, m := range o.task(task.ID).Rows {
+		if want := map[string]string{a.ID: "1.7"}[m.Machine.ID]; m.Installed != want {
+			t.Errorf("%s has %q installed, want %q", m.Machine.Name, m.Installed, want)
+		}
+	}
 	d = o.task(task.ID)
 	if d.Task.State != core.TaskDone || d.Task.EndScanID == "" || d.Task.Proven != 3 || d.Task.EndedAt.IsZero() || d.MayChange {
 		t.Errorf("at the end: %+v", d.Task)

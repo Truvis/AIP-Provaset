@@ -219,8 +219,29 @@ func (t *tx) TaskMachines(ctx context.Context, id string) ([]core.TaskMachine, e
 		`SELECT m.id, max(f.installed_version) FROM tasks t JOIN task_machines tm ON tm.task = t.seq JOIN machines m ON m.seq = tm.machine JOIN findings f INDEXED BY findings_open_fix ON f.fix = t.fix AND f.machine = tm.machine AND f.state = 'open'
 			WHERE t.seq = ? AND t.kind = 'update' GROUP BY m.seq
 		UNION ALL SELECT m.id, f.installed_version FROM tasks t JOIN task_machines tm ON tm.task = t.seq JOIN machines m ON m.seq = tm.machine JOIN findings f ON f.machine = tm.machine AND f.detection = t.detection WHERE t.seq = ? AND t.kind = 'setting'`, seq, seq)
+	if err != nil {
+		return nil, err
+	}
 	for _, v := range list {
 		versions[v.machine] = v.version
+	}
+	if slices.ContainsFunc(numbers, func(n taskNumbers) bool { return n.proven > 0 && versions[n.machine.ID] == "" }) {
+		// Nothing is open there any more. The packages of the last scan say what is
+		// installed, when all of the source have one version.
+		var key string
+		if err := t.db.QueryRowContext(ctx, "SELECT coalesce((SELECT x.fix FROM fixes x WHERE x.seq = t.fix AND t.kind = 'update'), '') FROM tasks t WHERE t.seq = ?", seq).Scan(&key); err != nil {
+			return nil, err
+		}
+		if fix, ok := core.FixFromStored(key); ok && fix.Package != "" {
+			list, err = all(ctx, t, func(row scanner) (v version, err error) { return v, row.Scan(&v.machine, &v.version) },
+				`SELECT m.id, max(i.version) FROM task_machines tm JOIN machines m ON m.seq = tm.machine JOIN installed i ON i.machine = m.seq
+					WHERE tm.task = ? AND i.source = (SELECT seq FROM installed_names WHERE name = ?) GROUP BY m.seq HAVING min(i.version) = max(i.version)`, seq, fix.Package)
+			for _, v := range list {
+				if versions[v.machine] == "" {
+					versions[v.machine] = v.version
+				}
+			}
+		}
 	}
 	out := make([]core.TaskMachine, len(numbers))
 	for i, n := range numbers {
