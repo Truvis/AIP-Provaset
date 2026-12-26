@@ -385,3 +385,45 @@ func (t *deskTx) ReportsNaming(ctx context.Context, flaws []string, most int) ([
 	}
 	return out, n, nil
 }
+
+// attacks is the real service for the estate of a request. What the content says has
+// no context, and each estate has a switch of its own for the threat reports.
+type attacks struct {
+	services
+	of func(*World) core.Attacks
+}
+
+func (s attacks) here(ctx context.Context) core.Attacks {
+	if w, _ := ctx.Value(worldKey{}).(*World); w != nil {
+		return s.of(w)
+	}
+	return s.of(s.usual)
+}
+
+func (s attacks) Record(ctx context.Context, p core.Principal, cve string) (core.AttackRecord, error) {
+	return s.here(ctx).Record(ctx, p, cve)
+}
+
+func (s attacks) CVE(ctx context.Context, p core.Principal, cve string) (core.CVEPage, error) {
+	return s.here(ctx).CVE(ctx, p, cve)
+}
+
+func (s attacks) Machines(ctx context.Context, p core.Principal, cve string, f core.CVEMachineFilter, page core.Page) (core.List[core.CVEMachine], error) {
+	return s.here(ctx).Machines(ctx, p, cve, f, page)
+}
+
+func (s attacks) Overview(ctx context.Context, p core.Principal) (core.AttackOverview, error) {
+	return s.here(ctx).Overview(ctx, p)
+}
+
+func (s attacks) Changes(ctx context.Context, p core.Principal, cve string, page core.Page) (core.List[core.AttackChange], error) {
+	return s.here(ctx).Changes(ctx, p, cve, page)
+}
+
+func (s attacks) Settings(ctx context.Context, p core.Principal) (core.AttackSettings, error) {
+	return s.here(ctx).Settings(ctx, p)
+}
+
+func (s attacks) SaveSettings(ctx context.Context, p core.Principal, in core.AttackSettings) (core.AttackSettings, error) {
+	return s.here(ctx).SaveSettings(ctx, p, in)
+}

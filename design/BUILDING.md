@@ -14,7 +14,7 @@ Every area has files of its own. Stay in those of your area, and nobody meets an
 | Findings, fixes, exceptions, one CVE | `findings/` | `findings`, `finding`, `selection`, `fixes`, `closed`, `exceptions`, `exception`, `filters`, `cve`, `flaw_parts.go` | `findings` | `findings_test.go`, `fixes_test.go`, `cve_test.go` | `findings.html`, `flaw.html`, `chain.html` | `pages.js`, `pages_work.js` |
 | Machines, access, keys, discovery | `machines/` | `machines`, `machine*`, `access`, `hostkeys`, `credentials`, `import`, `discovery` | `machines`, `credentials`, `discovery` | `machines_test.go` | `access.html` | `pages_access.js` |
 | Scans, schedules, stop | `scans/` | `scans`, `scan`, `schedules`, `stop` | `scans`, `schedules` | `scans_test.go`, `pages_stop_test.go` | `access.html` | `pages_access.js` |
-| Logs, "why not", support bundle, facts | `scans/` | `log`, `logs`, `why`, `bundle`, `console_log` | `log_pages`, `logs` | `logs_test.go` | `logs.html` | `pages_logs.js` |
+| Logs, "why not", support bundle, facts | `scans/` | `log`, `logs`, `why`, `bundle`, `console_log` | `log_pages`, `logs` | `logs_test.go` | `logs.html` | `pages_logs.js`, `behave_logs.js` |
 | What attackers do: data, switch, changes | `settings/` | `attacks`, `cve`, `flaw_parts.go` | `attacks` | `attacks_test.go`, `cve_test.go` | `flaw.html`, `marks.html` | `pages_logs.js` |
 | Work, activity | `work/` | `tasks`, `tasks_new`, `comments`, `forme`, `activity` | `tasks`, `activity`, `work` | `work_test.go`, `routes_work_test.go` | `work.html` | `pages_desk.js` |
 | Reports | `reports/` | `reports`, `report_form`, `report_builder`, `report_library`, `report_custom` | `reports` | `reports_test.go` | `reports.html` | `pages_office.js`, `pages_desk.js` |
