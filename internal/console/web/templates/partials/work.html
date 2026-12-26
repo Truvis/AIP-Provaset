@@ -20,8 +20,9 @@
 {{/* The discussion of a thing: *Talk. Comments and changes in one stream, the newest first. Every page about a finding, a task, an exception
      or a machine can show it. */}}
 {{define "talk"}}<section class="p{{if .Narrow}} stream-p{{end}}" id="talk"><header class="p-h">{{template "i-comment"}}<h2>Discussion</h2>{{if .Narrow}}<span class="end"><fieldset class="seg s"><legend class="sr">Show</legend><label><input type="radio" name="talk-show" value="all" checked>All</label><label><input type="radio" name="talk-show" value="comments">Comments</label><label><input type="radio" name="talk-show" value="changes">Changes</label></fieldset></span>{{end}}</header>
+{{- if .Narrow}}<div class="stream-box" tabindex="0" role="region" aria-label="Comments and changes">{{end}}
 {{- if .Entries}}<ul class="stream">{{range .Entries}}{{template "talk-entry" (list . $)}}{{end}}</ul>{{else}}<p class="q sm">Nobody has written anything yet.</p>{{end}}
-{{- with .Older}}<details class="more"><summary>{{num (len .)}} older</summary><ul class="stream gap3">{{range .}}{{template "talk-entry" (list . $)}}{{end}}</ul></details>{{end}}
+{{- with .Older}}<details class="more"><summary>{{num (len .)}} older</summary><ul class="stream gap3">{{range .}}{{template "talk-entry" (list . $)}}{{end}}</ul></details>{{end}}{{if .Narrow}}</div>{{end}}
 {{- if .May}}<form class="write" action="/comments" method="post" data-keep="say-{{.On.Kind}}-{{.On.ID}}"><input type="hidden" name="on" value="{{.On.Kind}}"><input type="hidden" name="id" value="{{.On.ID}}"><input type="hidden" name="next" value="{{.Next}}"><label class="sr" for="say">Write a comment</label><textarea id="say" name="text" maxlength="4000" placeholder="Write a comment. @ calls a person or a team"></textarea><div class="row"><span>Everybody here can read it. In no report</span><button class="btn s" type="submit">Comment</button></div></form>{{end}}</section>{{end}}
 
 {{/* One entry: a TalkEntry and its Talk. */}}
