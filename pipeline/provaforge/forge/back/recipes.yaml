@@ -169,7 +169,7 @@ kits:
     include_dir: /etc/squid/forge.d
     by_hand: "/usr/sbin/squid -sYC"
     # Squid prints every line that it takes, in the order in which it takes them. The last one holds.
-    test: "/usr/sbin/squid -k parse %A >/dev/null 2>&1 || echo '#refused'; /usr/sbin/squid -k parse %A 2>&1 | sed -nE 's/^[^|]*[|] Processing: (%K)[[:space:]]+(.*)$/\\1\\t\\2/p'"
+    test: "/usr/sbin/squid -k parse %A >/dev/null 2>&1 || echo '#refused'; /usr/sbin/squid -k parse %A 2>&1 | sed -nE 's/^[^|]*[|] Processing: (%K)[[:space:]]+([^[:space:]]+).*$/\\1\\t\\2/p'"
     docker: ["--entrypoint", "/sbin/init"]
 
   # The client. Nothing runs, and "ssh -G" prints what holds for a host.

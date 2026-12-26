@@ -12,7 +12,7 @@ from ...util import PipelineError, info, read_json, rfc3339, utc_now, write_json
 from ...workdir import WorkDir
 from .. import contracts, library
 from . import detection as detection_module
-from . import gate, kits, lessons, page, proof, states, steps
+from . import gate, kits, lessons, packages, page, proof, states, steps
 from . import library as attacks_module
 from .attacks import rows as rows_module
 from .attacks.rows import Knowledge, Published
@@ -130,7 +130,7 @@ def run_documents(form: dict[str, Any], rows: list[dict[str, Any]], claims: dict
         usable = [kit for kit in options.kits if options.lab.has(kit) and options.lab.suits(kit, rows, _carriers(form))]
         if len(usable) < len(options.kits) and not options.quiet:
             info(f"{cve}: not used, because the image is missing or has no affected build: {', '.join(k.name for k in options.kits if k not in usable)}")
-        machines = [attacks_module.run_kit(options.lab, kit, path, options.versions) for kit in usable]
+        machines = [attacks_module.run_kit(options.lab, kit, path, packages.versions(kit, rows, _carriers(form)) | options.versions) for kit in usable]
         from .prove_states import on_machines
 
         results = on_machines(options.lab, usable, table, results, path, rows, _carriers(form))
@@ -140,7 +140,7 @@ def run_documents(form: dict[str, Any], rows: list[dict[str, Any]], claims: dict
     write_json(where.proof, shown)
 
     # 4. attacks, mutations, other machines
-    tried = attacks_module.attack(path, form, rows, scanner, know=options.know, lists=options.lists, made_at=made_at, machines=machines)
+    tried = attacks_module.attack(path, form, rows, scanner, know=options.know, lists=options.lists, made_at=made_at, machines=machines, states=results)
     write_json(where.attacks, tried)
     changed = steps.mutations(path, scanner, None if entry_is_free(form) else form) if check["exposure"] is not None and check["tests"] and not lint else None
     own = {n for row in rows for n in [row["package"], *(row.get("binaries") or [])]}

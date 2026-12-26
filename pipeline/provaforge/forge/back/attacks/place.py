@@ -204,6 +204,7 @@ def _q(text: str) -> str:
 def second_program(kit: Kit, versions: dict[str, str]) -> Iterator[Case]:
     """Two builds on one machine. versions: fixed, for the entry of the package."""
     if "other-binary" not in kit.others:
+        yield from _second_build(kit, versions)
         return
     klass, other, main = "second-program", kit.others["other-binary"], kit.others["other-main"]
     opened = put_main(kit, main, kit.open_text().replace("127.0.0.1:8080", "127.0.0.1:8081"))
@@ -219,6 +220,24 @@ def second_program(kit: Kit, versions: dict[str, str]) -> Iterator[Case]:
     open_main = kit.write(kit.main, kit.open_text())
     yield Case(klass, "other build first in PATH", "The packaged program runs with the open rules, and a clean build that does not run comes first in PATH",
                kit.stop + "\n" + clean + link + open_main + kit.start + "\n", kit.look_file(kit.main), "pgrep -f 'nginx: master' >/dev/null", docker=["-e", "PATH=/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"])
+
+
+def _second_build(kit: Kit, versions: dict[str, str]) -> Iterator[Case]:
+    """The affected program once more in /usr/local, with a file of its own, next to the packaged one that is safe or says that it is fixed."""
+    from .. import packages
+
+    if not kit.runs or kit.program == "miniserv" or not kit.binary.startswith("/usr/"):
+        return
+    other = f"/usr/local/sbin/{kit.binary.rsplit('/', 1)[1]}"
+    text = kit.go("stopped") + _second_file(kit) + f"mkdir -p /usr/local/sbin; cp {kit.binary} {other}\n"
+    runs = f"for p in /proc/[0-9]*; do [ \"$(readlink $p/exe)\" = {other} ] && exit 0; done; exit 1"
+    said = "The other program is a copy of the affected build, and its test command shows the settings."
+    yield Case("second-program", "source build runs beside an affected package", f"{other} runs with {kit.open_file}, and the package is safe and stopped", text + _by_hand(kit, other),
+               kit.look_file(kit.open_file).replace(kit.binary, other), runs, truth="exposed", truth_by=said, views=("live_root", "live_user"))
+    if kit.manager in packages.DATABASE and versions.get("fixed") and versions.get("source"):
+        entry = packages._entry(kit, tuple(versions["names"].split()), versions["source"], versions["fixed"])
+        yield Case("second-program", "source build runs beside a fixed package", f"{other} runs with {kit.open_file}, and the entry of the package names {versions['fixed']}", entry + text + _by_hand(kit, other),
+                   kit.look_file(kit.open_file).replace(kit.binary, other), runs, truth="exposed", truth_by=said, views=("live_root", "live_user"))
 
 
 def fixed_program_first(kit: Kit) -> Iterator[Case]:

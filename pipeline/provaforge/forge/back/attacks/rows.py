@@ -258,6 +258,19 @@ def probes(rows: list[dict[str, Any]], know: Knowledge, lists: Published) -> Ite
         yield from _fixed_branches(row, _os(row, rows), know)
         yield from _names(row, rows, know)
         yield from _parts(row, rows, know)
+        yield from _modules(row, rows, know)
+
+
+def _modules(row: dict[str, Any], rows: list[dict[str, Any]], know: Knowledge) -> Iterator[Probe]:
+    """Builds of a module stream: the fixed one, the last affected one, and one of a stream that no row names."""
+    if not row.get("module"):
+        return
+    name, lower = row["module"].split(":", 1)[0], right_below(row["ecosystem"], row["fixed"])
+    for step, stream, version, truth, why in (("fixed build of the stream", row["module"], row["fixed"], "not_affected", "It is the build that the row names as fixed."),
+                                              ("affected build of the stream", row["module"], lower, "exposed", f"It is right below {row['fixed']}, the fix of the stream."),
+                                              ("stream without a row", f"{name}:forge", lower, "exposed", "The same affected version in a stream that no row names.")):
+        found = {n: p | {"module": stream} for n, p in _packages(row, version, know).items()}
+        yield Probe("module-stream", step, row["distro"], _os(row, rows), found, truth, why)
 
 
 def _published(rows: list[dict[str, Any]], own: list[dict[str, Any]], know: Knowledge, lists: Published) -> Iterator[Probe]:

@@ -101,3 +101,36 @@ def test_a_safe_word_about_an_open_machine_is_wrong_whatever_a_list_allows(truth
     assert proof.judge(truth, answer, allowed, limit=limit) == wanted
     if wanted == "wrong_safe":
         assert proof.judge(truth, answer, [answer], limit=False) == "wrong_safe"
+
+
+# --- classes that cannot be tried, and classes that a state of the table shows
+
+
+def test_module_streams_are_asked_with_their_name():
+    one = row("8", "7:4.15-10.module+el8.10.0+23592+d564ec65.9", package="squid", distro="rhel", ecosystem="rpm") | {"module": "squid:4"}
+    asked = {p.step: p for p in rows.probes([one], rows.Knowledge(), rows.Published(None)) if p.klass == "module-stream"}
+    assert {p.truth for p in asked.values()} == {"exposed", "not_affected"} and len(asked) == 3
+    assert {next(iter(p.packages.values()))["module"] for p in asked.values()} == {"squid:4", "squid:forge"}
+    assert not [p for p in rows.probes(ROWS, rows.Knowledge(), rows.Published(None)) if p.klass == "module-stream"]
+
+
+def test_foreign_builds_are_asked_with_a_builder_and_without():
+    asked = [p for p in rows.probes(ROWS, rows.Knowledge(fixed=("4.23.2",)), rows.Published(None)) if p.klass == "raised-epoch"]
+    assert {next(iter(p.packages.values())).get("vendor") for p in asked} == {"Another builder", None}
+
+
+def test_a_class_without_a_machine_says_why():
+    squid, nginx, sshd = (next(k for k in known.kits(c)) for c in ("CVE-2025-62168", "CVE-2026-42945", "CVE-2024-6387"))
+    assert library._no_such_thing("word-boundary", [squid]) and not library._no_such_thing("word-boundary", [squid, nginx])
+    assert library._no_such_thing("safe-by-another-way", [squid]) and not library._no_such_thing("safe-by-another-way", [sshd])
+    assert not library._no_such_thing("second-instance", [squid])
+    assert set(library.STATE_OF) == set(library.STEP_OF) <= set(data.attack_classes())
+    for name, step in library.STEP_OF.items():
+        assert step in data.attack_classes()[name]["build"]["steps"]
+
+
+def test_a_second_build_stands_next_to_a_fixed_package():
+    kit = next(iter(known.kits("CVE-2025-62168")))
+    cases = library.cases(kit, {"fixed": "5.7-2+deb12u4", "names": "squid", "source": "squid"}, ("second-program",))
+    assert {c.step for c in cases} == {"source build runs beside an affected package", "source build runs beside a fixed package"} and {c.truth for c in cases} == {"exposed"}
+    assert all("/usr/local/sbin/squid" in c.make and "/usr/local/sbin/squid -k parse" in c.look for c in cases)

@@ -174,7 +174,7 @@ def file_of_the_process(kit: Kit) -> Iterator[Case]:
     folder, base = kit.open_file.rsplit("/", 1)
     if not kit.runs:
         return
-    more = {"sshd": "", "nginx": "", "smbd": "-D", "samba": "-D", "cups-browsed": ""}.get(kit.program)
+    more = {"sshd": "", "nginx": "", "smbd": "-D", "samba": "-D", "cups-browsed": "", "squid": "-sYC"}.get(kit.program)
     if more is None:
         return
     stop = kit.go("stopped") if kit.init != "none" else kit.stop + "\n"

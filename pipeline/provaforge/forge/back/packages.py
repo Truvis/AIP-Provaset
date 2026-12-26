@@ -48,6 +48,15 @@ def rows_of(kit: Kit, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [r for r in own_rows(rows) if r["ecosystem"] == kit.scheme and r["distro"] == distro and (release == r["release"] or release.startswith(f"{r['release']}."))]
 
 
+def versions(kit: Kit, rows: list[dict[str, Any]], carriers: list[str]) -> dict[str, str]:
+    """What the machines with two builds have to know: the fixed version of this release, the packages and their source."""
+    own = rows_of(kit, rows)
+    if not own:
+        return {}
+    source = next((r["package"] for r in own if r["package_kind"] == "source"), "")
+    return {"fixed": own[0]["fixed"], "names": " ".join(names_of(kit, rows, carriers)), "source": source or own[0]["package"]}
+
+
 def parse(shown: str) -> dict[str, tuple[str, str]]:
     return {p[0]: (p[1], p[2]) for line in shown.splitlines() if len(p := line.strip().split("\t")) == 3}
 
