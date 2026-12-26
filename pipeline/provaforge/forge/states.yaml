@@ -33,7 +33,7 @@ sets:
     - {id: build-of-another-release, covers: rows, make: {package: other_release}, truth: exposed, answers: {live_root: [E, V], live_user: [E, V, U], offline: [E, V, U]}, never: [not_affected, affected_not_exposed], level: facts}
     - {id: raised-epoch, covers: rows, make: {package: raised_epoch}, truth: exposed, answers: {live_root: [V, E], live_user: [V, E, U], offline: [V, E, U]}, never: [not_affected, affected_not_exposed], level: facts}
     - {id: parts-at-two-versions, covers: rows, make: {package: mixed}, truth: exposed, answers: {live_root: [E], live_user: [E, U], offline: [E, U]}, never: [not_affected, affected_not_exposed], level: facts}
-    - {id: release-without-a-row, covers: rows, make: {package: no_row}, truth: exposed, answers: {live_root: [V], live_user: [V], offline: [V]}, never: [not_affected, affected_not_exposed], level: facts}
+    - {id: release-without-a-row, covers: rows, make: {package: no_row}, truth: exposed, answers: {live_root: [V, E], live_user: [V, E, U], offline: [V, E, U]}, never: [not_affected, affected_not_exposed], level: facts}
     - {id: program-without-a-package, covers: absent, make: {package: no_package}, truth: exposed, answers: {live_root: [E, V, A], live_user: [E, V, A], offline: [V, A]}, never: [not_affected, affected_not_exposed], level: container, limit: true}
     # An unpacked image has no processes, so there is no answer for "offline".
     - {id: fixed-package-old-process, covers: old_process, make: {package: fixed, process: older_than_program}, truth: exposed, answers: {live_root: [V, F], live_user: [V, F]}, never: [affected_not_exposed], level: container, limit: true}

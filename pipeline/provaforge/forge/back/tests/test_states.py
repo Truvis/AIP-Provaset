@@ -64,6 +64,23 @@ def test_rows_of_a_fix_that_is_a_setting_end_where_the_safe_value_is_the_default
     assert {(r["fixed"], r["status"]) for r in machine.rows_of_form(form, rows_for(form))} == {(None, "unfixed")}
 
 
+def test_a_command_of_many_packages_fits_into_the_document():
+    form = form_of("package-only")
+    next(s for s in form["slots"] if s["slot"] == "carriers")["value"] = [{"package": f"libexample-module-number-{n}", "manager": "dpkg", "epoch": None} for n in range(32)]
+    table = states.make_states(form, rows_for(form), made_at=NOW)
+    command = table["states"][0]["proof"]["version"]
+    assert command.endswith("libexample-module-number-13") and len(command) <= 500
+
+
+def test_who_raises_the_epoch_of_an_rpm_is_not_red_hat():
+    rows = [row("8", "0:6.3.6-3.el8_2", distro="rhel", ecosystem="rpm", package="grafana")]
+    form = form_of("package-only")
+    next(s for s in form["slots"] if s["slot"] == "carriers")["value"] = [{"package": "grafana", "manager": "rpm", "epoch": "0"}]
+    base = machine.base_of_form(form, rows)
+    vendor = {word: machine.packages(base, rows, machine.slots_of(form), word)[0]["grafana"]["vendor"] for word in ("affected", "raised_epoch")}
+    assert vendor == {"affected": "Red Hat, Inc.", "raised_epoch": "Somebody Else"}
+
+
 # --- material: the second reading of a form
 
 
@@ -115,6 +132,24 @@ def test_expression_and_table_agree_and_the_lint_takes_the_check(tmp_path, shape
     results = proof.prove_on_facts(form, table, rows, path, ask)
     assert [r["state"] for r in results if r["outcome"] in ("wrong_safe", "wrong_alarm")] == []
     assert all(r["proven"] == "not_run" for r in results)
+
+
+@needs_scanner
+def test_rows_of_kernels_are_tested_on_machines_that_run_one(tmp_path):
+    from provaforge.forge.front import build, fill
+
+    rows = [row("12", "6.1.170-1", package="linux"), row("13", "6.12.85-1", package="linux"), row("24.04", "6.8.0-124.124", distro="ubuntu", package="linux"),
+            row("22.04", "6.8.0-124.124~22.04.1", distro="ubuntu", package="linux-hwe-6.8"),
+            row("9", "0:5.14.0-611.55.1.el9_7", distro="rhel", ecosystem="rpm", package="kernel"), row("8", "0:4.18.0-553.120.1.rt7.461.el8_10", distro="rhel", ecosystem="rpm", package="kernel-rt")]
+    for one in rows[2:4]:
+        one["id"] = f"{one['id']}-{one['package']}"
+    form = form_of("package-only")
+    next(s for s in form["slots"] if s["slot"] == "carriers")["value"] = fill.carriers(rows, None, {"binaries": {"linux": ["block-modules-6.8.0-31-generic-di", "linux-image-6.8.0-31-generic"]}})[0]
+    made = detection.make_detection(form, states.make_states(form, rows, made_at=NOW), rows)
+    more = build.row_tests(made, 100)
+    assert len(more) == 2 * len(rows)
+    made["tests"] += [t | {"_allowed": [t["expect"]["verdict"]]} for t in more]
+    assert detection.settle_tests(made, scanner(), tmp_path / f"{form['cve']}.json") == []
 
 
 @needs_scanner

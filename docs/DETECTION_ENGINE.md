@@ -1,6 +1,6 @@
 # The detection engine: how a flaw becomes a check
 
-Contract, version 1.4, 2026-12-26. The product owner calls this the most important part of Provaset. It extends `docs/SPEC.md`, `docs/AUTHORING.md` and `docs/COVERAGE.md` and is built in `pipeline/provaforge/forge`.
+Contract, version 1.5, 2026-12-26. The product owner calls this the most important part of Provaset. It extends `docs/SPEC.md`, `docs/AUTHORING.md` and `docs/COVERAGE.md` and is built in `pipeline/provaforge/forge`.
 
 **Its task:** turn public information about a flaw into a check that is true, proven and small, for as many flaws as possible, and know when it must not say anything.
 
@@ -62,6 +62,9 @@ So most attacks do not need an idea each time. They can be written down once as 
 | A class without a machine did not run | It "does not apply" when the program refuses every text of it or has no such thing, and it is shown when a proven state is its case | The same |
 | `ships` needs nothing but no wrong safe answer | And nothing worse than in the run before, and a lab | Without a lab no condition is tried at all |
 | All planted errors are caught | One stays that nobody can catch, and the page shows it: a row that ends right below the real fix, while no page and no day speaks against it | A benchmark without a known hole says less |
+| **Version 1.5.** The answer for an affected build on a release without a row was "version unknown" only | "Exposed" is right too, when the build names the release it was made for and the rows of that one call it affected | A package of RHEL 8.1 on RHEL 7. The scanner says more than the table allowed |
+| A build that names another release than the one it runs on is none of its own | The version that a row itself gives as the fix is, whatever it names | The fix of Samba for Ubuntu 20.04 is `2:4.13.17~dfsg-0ubuntu0.21.04.1`. Every updated machine got "version unknown", and no check with that row could be built |
+| The packages of a form came from the feed as they stood there | Not those of a kernel, which have the number of one build in their names, and not the parts of the installer (`-di`, `-udeb`) | A form named `block-modules-4.15.0-250-generic-di` as the package with the flaw |
 
 ## 3. The shared base
 

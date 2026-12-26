@@ -22,7 +22,7 @@ from ... import assemble, schemas
 from ...research import Evidence, load_evidence
 from ...scope import Scope
 from ...util import PipelineError, normalize_ws, read_json, rfc3339, truncate, utc_now, write_json
-from .. import contracts
+from .. import contracts, library
 from . import fill, review
 from .chain import forge_dir, keep
 from .other_builds import is_second
@@ -81,7 +81,7 @@ def row_tests(detection: dict[str, Any], room: int) -> list[dict[str, Any]]:
     no room for all of them, the lower side of every bound goes first: a bound
     that is too low hides a flaw.
     """
-    from ..back.machine import package, right_below, source_of
+    from ..back.machine import kernel_package, package, right_below, source_of
 
     pattern = next((t["facts"] for t in detection["tests"] if t["expect"]["verdict"] == "exposed"), None)
     if pattern is None:
@@ -99,6 +99,9 @@ def row_tests(detection: dict[str, Any], room: int) -> list[dict[str, Any]]:
         if row["package_kind"] == "binary":
             entry["source"] = next((r["package"] for r in detection["applicability"]["rows"] if r["distro"] == row["distro"] and r["package_kind"] == "source" and r["ecosystem"] == row["ecosystem"]), entry["source"])
         facts["pkg"] = {names[0]: entry}
+        facts.pop("kernel", None)
+        if row["package_kind"] == "source" and library.is_kernel(row["ecosystem"], row["package"]):
+            facts["pkg"], facts["kernel"] = kernel_package(row, version)
         facts["product"] = {}
         to.append({"name": truncate(f"{row['id']}: {name} {version}", 120), "facts": facts, "expect": {"verdict": verdict}})
 

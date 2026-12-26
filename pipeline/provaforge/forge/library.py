@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -98,6 +99,22 @@ def programs() -> dict[str, dict[str, Any]]:
 def known_flaws() -> dict[str, Any]:
     """For counting and the benchmark. Never call this on the way to a packet."""
     return _read("known_flaws.yaml")
+
+
+# The names of kernel sources as internal/kernels of the scanner knows them. A row for one is compared with the packages that
+# hold a kernel image, whose names have the number of one build in them.
+_KERNEL_FAMILIES = (r"[0-9]+\.[0-9]+|allwinner|aws|azure|bluefield|fips|gcp|gke|gkeop|hwe|ibm|intel|iot|kvm|laptop|lowlatency|nvidia|oem|oracle|raspi[0-9]?"
+                    r"|realtime|riscv|snapdragon|starfive|ti|unstable|vmware|xilinx")
+_KERNEL_SOURCE = {
+    "deb": re.compile(rf"(linux(-({_KERNEL_FAMILIES})(-[a-z0-9.+-]+)?)?|(proxmox|pve)-kernel(-signed)?(-[0-9]+\.[0-9]+)?)"),
+    "rpm": re.compile(r"kernel(-rt|-64k|-uek|-automotive|-lt|-ml)?"),
+    "apk": re.compile(r"linux-(lts|virt|edge|stable|rpi[0-9]*|openpax|asahi)"),
+}
+
+
+def is_kernel(ecosystem: str, source: str) -> bool:
+    """Whether a source package is a kernel."""
+    return ecosystem in _KERNEL_SOURCE and _KERNEL_SOURCE[ecosystem].fullmatch(source) is not None
 
 
 def state_templates(shape_id: str) -> list[dict[str, Any]]:

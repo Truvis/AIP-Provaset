@@ -224,3 +224,12 @@ def test_a_fixed_version_next_to_the_rows(version, platform, rows, agrees):
     assert [r["agrees"] for r in claims["rows_check"]] == [agrees]
     form = fill.fill(claims, rows, made_at=NOW)
     assert any("contradicts the rows" in line for line in form["needs_person"]) == (agrees == "no")
+
+
+def test_a_form_names_packages_that_a_machine_can_have():
+    def deb(package):
+        return {"ecosystem": "deb", "package": package, "package_kind": "source", "binaries": None, "fixed": "1.0-1", "introduced": None}
+
+    hints = {"binaries": {"linux-aws": ["block-modules-5.4.0-96-generic-di", "linux-image-5.4.0-96-generic"], "samba": ["samba-vfs-modules", "samba", "samba-udeb"]}}
+    found, lines = fill.carriers([deb("linux-aws"), deb("samba"), deb("linux-firmware")], None, hints)
+    assert [c["package"] for c in found] == ["linux-aws", "samba", "samba-vfs-modules", "linux-firmware"] and lines == []

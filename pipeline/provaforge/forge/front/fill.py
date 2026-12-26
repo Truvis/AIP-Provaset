@@ -69,7 +69,7 @@ def carriers(rows: list[dict[str, Any]], program: str | None, hints: dict[str, A
         elif row["package_kind"] == "binary":
             packages = [row["package"]]
         else:
-            packages = known.get(row["ecosystem"]) or (sorted(binaries.get(row["package"], [])) if row["ecosystem"] == "deb" else []) or [row["package"]]
+            packages = known.get(row["ecosystem"]) or (_installed(row["package"], binaries.get(row["package"], [])) if row["ecosystem"] == "deb" else []) or [row["package"]]
         version = row["fixed"] or row["introduced"]
         epoch = version.split(":", 1)[0] if version and ":" in version else None
         for package in packages:
@@ -83,6 +83,14 @@ def carriers(rows: list[dict[str, Any]], program: str | None, hints: dict[str, A
             lines.append(f"The rows name {package} ({manager}) with different epochs. Bounds of upstream versions are not tested on it.")
         result.append({"package": package, "manager": manager, "epoch": next(iter(epochs)) if len(epochs) == 1 else None})
     return result[:32], lines
+
+
+def _installed(source: str, names_: list[str]) -> list[str]:
+    """The packages of a source that a machine can have for good. Those of a kernel have the number of one build in their
+    names, so the source stands for them, and a name that ends in -di or -udeb is a part of the installer."""
+    if library.is_kernel("deb", source):
+        return [source]
+    return sorted(name for name in names_ if not name.endswith(("-di", "-udeb")))
 
 
 # --- one setting ------------------------------------------------------------------

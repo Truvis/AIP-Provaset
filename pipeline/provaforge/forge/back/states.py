@@ -11,6 +11,8 @@ from .material import MaterialError
 
 VERSION_COMMAND = {"dpkg": "dpkg-query -W -f '${Package} ${Version}\\n' %s", "rpm": "rpm -q %s", "apk": "apk info -v | grep -E '^(%s)-[0-9]'"}
 
+MAX_NAMES = 400  # characters. A command of proof.json has at most 500
+
 WHY = {
     "exposed": "The form calls this machine open: an affected build and the settings that open the flaw.",
     "not_exposed": "The form calls this machine safe: a needed part of the condition is missing.",
@@ -27,6 +29,8 @@ LESS_SURE = {("listening-service", "enabled-and-stopped")}
 def commands(slots: dict[str, Any], base: Base, file: str | None) -> dict[str, str | None]:
     """How the lab shows the state: version, setting and process. No command of these triggers a flaw."""
     names = [c["package"] for c in slots.get("carriers") or [] if c["manager"] == base.manager] or [base.row["package"]]
+    while len(" ".join(names)) > MAX_NAMES:  # the first ones are those of the row that the state is made for
+        names.pop()
     program = library.programs().get(slots.get("program", ""))
     test = program["test"]["command"] if program else None
     return {

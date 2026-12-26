@@ -193,6 +193,9 @@ func (w World) Judge(p Package, release string, here Claim, others []Claim) Answ
 	for _, c := range others {
 		w.Releases = append(w.Releases, c.Release)
 	}
+	if here.State == Clean && namedBy(p, here, w.Distro) {
+		return Answer{State: Clean, By: -1}
+	}
 	o := w.Origin(p, release, here.Release)
 	all := append(slices.Clip(others), here)
 	if here.State == Clean && (w.Holds(p, here, o) || o.Kind == Open && closest(p, here, others) || w.fromUpstream(p, here, all)) {
@@ -246,6 +249,13 @@ func (w World) Judge(p Package, release string, here Claim, others []Claim) Answ
 	}
 	a.Why, a.Vendor = p.Name+" "+p.compared()+" "+w.why(p, here, o), o.Vendor
 	return a
+}
+
+// namedBy reports whether a deb is the very version that the row of the release
+// gives as its fix. Then its marks need no reading, whatever other versions of the
+// package look like: 2:4.13.17~dfsg-0ubuntu0.21.04.1 is the fix of Ubuntu 20.04.
+func namedBy(p Package, here Claim, distro string) bool {
+	return p.Ecosystem == model.EcosystemDeb && here.Bound != "" && p.compared() == here.Bound && (p.Vendor == "" || strings.EqualFold(p.Vendor, distro))
 }
 
 // othersBuild judges a build of another vendor that the row of the release calls

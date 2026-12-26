@@ -63,6 +63,10 @@ func TestCounterexamples(t *testing.T) {
 			fixed(latest("12", "1:9.2p1-2+deb12u7"), Clean, "1:9.2p1-2+deb12u2"), []Claim{fixed(latest("13", "1:10.0p1-7+deb13u1"), Affected, "1:9.6p1-1")}, Affected, "newer than"},
 		{"a deb12 build on Debian 11", "debian", "11", deb("openssh", "1:9.2p1-2+deb12u1"),
 			fixed(Release{Name: "11"}, Clean, "1:8.4p1-5+deb11u3"), []Claim{fixed(latest("12", "1:9.2p1-2+deb12u7"), Affected, "1:9.2p1-2+deb12u2")}, Affected, "Debian 12"},
+		{"a later build that names another release than the fix is for", "ubuntu", "20.04", deb("samba", "2:4.13.17~dfsg-0ubuntu0.21.04.2"),
+			fixed(Release{Name: "20.04"}, Clean, "2:4.13.17~dfsg-0ubuntu0.21.04.1"), nil, Undetermined, "21.04"},
+		{"the version of the fix, built by somebody else", "ubuntu", "20.04", Package{Ecosystem: model.EcosystemDeb, Name: "samba", Source: "samba", Version: "2:4.13.17~dfsg-0ubuntu0.21.04.1", Vendor: "Somebody"},
+			fixed(Release{Name: "20.04"}, Clean, "2:4.13.17~dfsg-0ubuntu0.21.04.1"), nil, Undetermined, "Somebody"},
 		{"Ubuntu's FIPS build of openssh", "ubuntu", "20.04", deb("openssh", "1:8.2p1-4ubuntu0.fips.0.2.1"),
 			fixed(Release{Name: "20.04"}, Clean, "1:8.2p1-4ubuntu0.10"), nil, Undetermined, "fips"},
 		{"the same with the versions that Ubuntu published", "ubuntu", "20.04", deb("openssh", "1:8.2p1-4ubuntu0.fips.0.2.1"),
@@ -253,6 +257,10 @@ func TestBuildsOfTheRelease(t *testing.T) {
 		{"a fix from before a series that the distribution had since", "debian", "12", deb("nginx", "1.27.0-1"), fixed(latest("12", "1.22.1-9+deb12u12"), Clean, "1.18.0-6"), []Claim{fixed(latest("13", "1.26.3-3+deb13u12"), Clean, "1.18.0-6")}},
 		{"a fix that the version of Debian 13 has, in its package without the updates", "debian", "12", deb("perl", "5.40.1-6"), fixed(latest("12", "5.36.0-7+deb12u3"), Clean, "5.36.0-7+deb12u1"), []Claim{fixed(latest("13", "5.40.1-6+deb13u2"), Clean, "5.38.2-4")}},
 		{"a microcode, whose versions are days", "debian", "12", deb("intel-microcode", "3.20251111.1"), fixed(latest("12", "3.20250812.1~deb12u1"), Clean, "3.20250812.1~deb12u1"), []Claim{fixed(latest("sid", "3.20260512.1"), Clean, "3.20250812.1")}},
+		{"the fix of samba for Ubuntu 20.04, which names 21.04 (CVE-2021-44142)", "ubuntu", "20.04", deb("samba", "2:4.13.17~dfsg-0ubuntu0.21.04.1"), fixed(Release{Name: "20.04"}, Clean, "2:4.13.17~dfsg-0ubuntu0.21.04.1"),
+			[]Claim{fixed(Release{Name: "18.04"}, Clean, "2:4.7.6+dfsg~ubuntu-0ubuntu2.28")}},
+		{"a fix whose mark no other version has (CVE-2023-46604)", "ubuntu", "18.04", deb("activemq", "5.15.8-2~18.04.1~esm1"), fixed(all("18.04", "5.15.2-2", "5.15.8-2~18.04"), Clean, "5.15.8-2~18.04.1~esm1"),
+			[]Claim{fixed(all("20.04", "5.15.11-1"), Clean, "5.15.11-1ubuntu0.1~esm1")}},
 		{"a build of trixie on Debian 12 with the fix of trixie", "debian", "12", deb("openssh", "1:10.0p1-7+deb13u1"), fixed(latest("12", "1:9.2p1-2+deb12u7"), Clean, "1:9.2p1-2+deb12u6"), []Claim{fixed(latest("13", "1:10.0p1-7+deb13u1"), Clean, "1:10.0p1-7+deb13u1")}},
 	} {
 		w := World{Distro: c.distro}

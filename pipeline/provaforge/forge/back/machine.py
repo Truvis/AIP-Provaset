@@ -173,6 +173,20 @@ def package(version: str, manager: str, source: str, *, vendor: str | None = Non
     return out | {"vendor": vendor} if vendor else out
 
 
+def kernel_package(row: dict[str, Any], version: str) -> tuple[dict[str, Any], dict[str, Any]]:
+    """A machine that runs a kernel of this row and version: (the package with the image, the fact "kernel")."""
+    plain = version.split(":")[-1]
+    if row["ecosystem"] == "rpm":
+        name, release = f"{row['package']}-core", f"{plain}.x86_64"
+    elif row["ecosystem"] == "apk":
+        name, release = row["package"], f"{plain.replace('-r', '-')}-{row['package'].removeprefix('linux-')}"
+    else:
+        release = ".".join((plain.split("-")[0].split("~")[0].split(".") + ["0", "0"])[:2]) + ".0-1-amd64"
+        name = f"linux-image-{release}"
+    entry = package(version, MANAGER[row["ecosystem"]], row["package"])
+    return {name: entry}, {"release": release, "package": name, "package_version": version, "newer_installed": False, "args": {}}
+
+
 def carriers_of(base: Base, form: dict[str, Any] | None) -> list[str]:
     """The packages that the row names and the form knows as carriers. The first one gets the version."""
     names = binaries(base.row)
@@ -203,6 +217,8 @@ def packages(base: Base, rows: list[dict[str, Any]], form: dict[str, Any] | None
         if base.manager == "apk":
             raise CannotExist("a version of Alpine has no epoch")
         put(names[0], raise_epoch(base.affected))
+        if base.manager == "rpm":  # who raises it is another builder. An rpm names him, and Red Hat's own name would stand for a later build
+            out[names[0]]["vendor"] = "Somebody Else"
     elif word == "mixed":
         if len(names) < 2:
             raise CannotExist("the row names one package, so its parts cannot be at two versions")
