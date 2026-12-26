@@ -11,7 +11,7 @@
 {{- with .Unread}}<p class="q">{{.}}</p>{{end}}
 {{- with .Remedy}}<div class="do gap3" id="readable"><p><b>{{.Lead}}</b> {{.Text}}</p>{{template "cmd" .Command}}</div>{{end}}</div><div class="c3">
 {{- with .Quote}}{{template "said" .}}{{end}}
-{{- with .Feed}}{{if .Fixed.Same}}<p>{{.Source}} names {{template "ver" .Fixed}} as the first fixed version of {{.Package}} for {{.System}}.</p>{{else}}<p>{{.Source}} lists {{.Package}} for {{.System}} as affected, without a fixed version.</p>{{end}}{{with link .URL}}<p class="also"><a href="{{.}}" rel="noreferrer">{{hostof .}}</a></p>{{end}}{{end}}
+{{- with .Feed}}{{if .Fixed.Same}}<p>{{.Source}} names {{template "ver" .Fixed}} as the first fixed version of {{.Package}} for {{.System}}.</p>{{else}}<p>{{.Source}} lists {{.Package}} for {{.System}} as affected, without a fixed version.</p>{{end}}{{with link .URL}}<p class="also"><a href="{{.}}" rel="noreferrer">{{siteof .}}</a></p>{{end}}{{end}}
 {{- with .Says}}<p>{{.}}</p>{{end}}</div></li>{{end}}
 
 {{define "chain-end"}}<li class="end{{with .Tone}} {{.}}{{end}}"><div class="c1"><h3>Verdict</h3></div><div class="w">{{template "tone" .Tone}}</div><div class="c2"><p class="res">{{template "verdict-word" .Verdict}}</p><p>{{.Text}}</p>{{if or .Weight .Low}}<p class="also">{{range $i, $w := .Weight}}{{if $i}}, {{end}}{{.Name}} <b>{{.Text}}</b>{{if and $.Low $i}}, {{$.Low}}{{end}}{{else}}{{.Low}}{{end}}</p>{{end}}</div></li>{{end}}
@@ -20,7 +20,7 @@
 {{define "reads"}}<dl class="reads">{{range .}}<div><dt>{{.Path}}</dt>{{if .Missing}}<dd class="miss">not read</dd>{{else}}<dd>{{.Value}}</dd>{{end}}{{with .From}}<dd class="src">{{.}}</dd>{{end}}</div>{{end}}</dl>{{end}}
 
 {{/* A sentence of a source, word for word: Said. */}}
-{{define "said"}}<blockquote class="said"><p>{{visible .Text 600}}</p><footer>{{with link .URL}}<a href="{{.}}" rel="noreferrer">{{hostof .}}</a>{{else}}{{hostof .URL}}{{end}}{{with .Extra}}. {{.}}{{end}}</footer></blockquote>{{end}}
+{{define "said"}}<blockquote class="said"><p>{{visible .Text 600}}</p><footer>{{with link .URL}}<a href="{{.}}" rel="noreferrer">{{siteof .}}</a>{{else}}{{siteof .URL}}{{end}}{{with .Extra}}. {{.}}{{end}}</footer></blockquote>{{end}}
 
 {{/* The icon of a tone: live, half, gap1, stop1, ok1, off or nothing. */}}
 {{define "tone"}}{{if eq . "live"}}{{template "i-v-exposed"}}{{else if eq . "half"}}{{template "i-v-byver"}}{{else if eq . "gap1"}}{{template "i-v-unknown"}}{{else if eq . "stop1"}}{{template "i-v-stopped"}}{{else if eq . "ok1"}}{{template "i-v-resolved"}}{{else if eq . "off"}}{{template "i-v-noversion"}}{{else}}{{template "i-v-banner"}}{{end}}{{end}}

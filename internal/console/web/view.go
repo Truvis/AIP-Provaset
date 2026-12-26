@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"fmt"
 	"html/template"
 	"regexp"
@@ -30,6 +31,8 @@ func (s *Server) functions() template.FuncMap {
 		"link": func(url string) string { link, _ := core.SafeLink(url); return link },
 		// hostof is the host of a link, for its text.
 		"hostof": hostOf,
+		// siteof is the name of a known publisher, or the host.
+		"siteof": siteOf,
 
 		"num":   num,   // 3,258
 		"count": count, // {{count 3 "finding" "findings"}} is "3 findings"
@@ -57,17 +60,19 @@ func (s *Server) functions() template.FuncMap {
 		"isodate":     isoDate,                                                         // 2026-12-25, for a date field
 		"machinetime": func(t time.Time) string { return formatTime(t, time.RFC3339) }, // for <time datetime>
 
-		"verdict":    func(v any) string { return core.VerdictLabel(model.Verdict(fmt.Sprint(v))) },
-		"sentence":   sentence,
-		"resolution": core.ResolutionLabel,
-		"cause":      core.CauseLabel,
-		"work":       core.WorkLabel,
-		"system":     core.FixSystem,
-		"exception":  core.ExceptionKindLabel,
-		"fault":      core.FaultLabel,
-		"importance": importanceLabel,
-		"internet":   internetLabel,
-		"access":     core.AccessLabel,
+		"verdict":       func(v any) string { return core.VerdictLabel(model.Verdict(fmt.Sprint(v))) },
+		"sentence":      sentence,
+		"word":          word,
+		"withoutdomain": withoutDomain,
+		"resolution":    core.ResolutionLabel,
+		"cause":         core.CauseLabel,
+		"work":          core.WorkLabel,
+		"system":        core.FixSystem,
+		"exception":     core.ExceptionKindLabel,
+		"fault":         core.FaultLabel,
+		"importance":    importanceLabel,
+		"internet":      internetLabel,
+		"access":        core.AccessLabel,
 
 		// What the partials take. See components.go.
 		"shown":       shown,
@@ -224,6 +229,22 @@ func sentence(s string) string {
 		return s
 	}
 	return strings.ToUpper(s[:1]) + s[1:]
+}
+
+// publishers are the names of the places that detections and version data link to.
+// Another place has the name of its host.
+var publishers = map[string]string{
+	"openssh.com": "OpenSSH", "cve.org": "CVE record", "nvd.nist.gov": "NVD", "cisa.gov": "CISA",
+	"security-tracker.debian.org": "Debian tracker", "debian.org": "Debian", "ubuntu.com": "Ubuntu",
+	"access.redhat.com": "Red Hat", "redhat.com": "Red Hat", "security.alpinelinux.org": "Alpine", "alpinelinux.org": "Alpine",
+	"suse.com": "SUSE", "nginx.org": "nginx", "sudo.ws": "sudo", "openssl.org": "OpenSSL", "kernel.org": "Linux kernel",
+	"qualys.com": "Qualys", "blog.qualys.com": "Qualys", "github.com": "GitHub", "openwall.com": "Openwall",
+}
+
+// siteOf is the text of a link to a source: the name of who wrote it, or the host.
+func siteOf(url string) string {
+	host := strings.TrimPrefix(hostOf(url), "www.")
+	return cmp.Or(publishers[host], host)
 }
 
 func hostOf(url string) string {
