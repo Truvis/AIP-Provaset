@@ -11665,6 +11665,7 @@ components:
         - used
         - used_machines
         - used_proven
+        - used_undecided
         - late
         - late_exposed
         - not_checked
@@ -11682,6 +11683,8 @@ components:
         used_machines:
           type: integer
         used_proven:
+          type: integer
+        used_undecided:
           type: integer
         late:
           type: integer
