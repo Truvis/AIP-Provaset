@@ -316,8 +316,15 @@ type ActivityReader interface {
 // the task and not its findings.
 const ReasonTask = "task"
 
-// names writes machines for people: "db-shard-12, db-shard-13 and 2 more".
+// machineNames writes machines for people: "db-shard-12, db-shard-13 and 2 more". One
+// that took the place of another has the same name, and the name stands there once.
 func machineNames(list []MachineRef) string {
+	known := map[string]bool{}
+	list = slices.DeleteFunc(slices.Clone(list), func(m MachineRef) bool {
+		again := known[m.Name]
+		known[m.Name] = true
+		return again
+	})
 	var names []string
 	for _, m := range list[:min(len(list), maxEntryNames)] {
 		names = append(names, Visible(m.Name, MaxMachineName))

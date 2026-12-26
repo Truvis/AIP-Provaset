@@ -1,6 +1,7 @@
 package core
 
 import (
+	"fmt"
 	"reflect"
 	"slices"
 	"testing"
@@ -100,5 +101,19 @@ func TestReadOf(t *testing.T) {
 	state, _ := NextAccess(AccessState{}, ReadOf(long, ""), time.Now())
 	if len(state.Unknown) != MaxFactNames {
 		t.Errorf("%d names are kept", len(state.Unknown))
+	}
+}
+
+func TestMachineNames(t *testing.T) {
+	list := func(names ...string) (out []MachineRef) {
+		for i, n := range names {
+			out = append(out, MachineRef{ID: fmt.Sprint(i), Name: n})
+		}
+		return out
+	}
+	for want, names := range map[string][]MachineRef{"": nil, "a": list("a"), "a and b": list("a", "b"), "pay-01": list("pay-01", "pay-01"), "a, b and c": list("a", "b", "a", "c")} {
+		if got := machineNames(names); got != want {
+			t.Errorf("%v: %q, want %q", names, got, want)
+		}
 	}
 }

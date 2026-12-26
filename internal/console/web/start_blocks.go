@@ -1526,7 +1526,7 @@ func (b *startBuilder) audit() error {
 			row.Name = t.Format("January 2006")
 		}
 		if m.Gaps > 0 {
-			row.Gap = "On " + count(m.Gaps, "day", "days") + " a machine had no scan for more than " + count(core.FreshDays, "day", "days") + ". Worst on " + day(b.now, m.WorstDay.Time()) + ": " + count(m.WorstMachines, "machine", "machines")
+			row.Gap = "On " + count(m.Gaps, "day", "days") + " a machine had no good scan of the last " + count(core.FreshDays, "day", "days") + ". Worst on " + day(b.now, m.WorstDay.Time()) + ": " + count(m.WorstMachines, "machine", "machines")
 		}
 		if len(x.Months) < 3 {
 			x.Months = append(x.Months, row)

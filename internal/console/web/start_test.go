@@ -76,7 +76,7 @@ func TestStartWork(t *testing.T) {
 }
 
 func TestStartAudit(t *testing.T) {
-	visit(t, demo.Options{}, "m.okafor").get("/?view=audit").has(t, 200, "1 January to 25 December 2026: 359 scans of 41 machines", "0 + 41 \u2212 0 = 41.", "December 2026", "On 9 days a machine had no scan for more than 8 days.", "12 months", "The policy is version 1 of 14 September 2026, set by M. Okafor.",
+	visit(t, demo.Options{}, "m.okafor").get("/?view=audit").has(t, 200, "1 January to 25 December 2026: 359 scans of 41 machines", "0 + 41 \u2212 0 = 41.", "December 2026", "On 9 days a machine had no good scan of the last 8 days.", "12 months", "The policy is version 1 of 14 September 2026, set by M. Okafor.",
 		"Who carries which risk?", "6 findings were closed in 14 days, each by a scan", "1:8.9p1-3ubuntu0.13", "41 changes in 30 days.")
 }
 
