@@ -43,7 +43,7 @@ func TestFixPages(t *testing.T) { openForAll(t, fixPages(), nil) }
 
 func TestFixes(t *testing.T) {
 	v := visit(t, demo.Options{}, "j.hale")
-	v.get("/fixes").has(t, 200, "16 updates close 39 of 50 open findings.", "No fixed version known 11 findings that no update closes today", "A changed setting ends the exposure", "LoginGraceTime 0", "1 to 16 of 16End of the list")
+	v.get("/fixes").has(t, 200, "16 updates close 39 of 50 open findings. Three of them close what attackers use.", "11 findings that no update closes today", "settings end an exposure until the update is there", "glibc to 2.36-9+deb12u3Debian 12, Payments", "In progressT. Nakamura", "To doNobody yet", "LoginGraceTime 0", "1 to 16 of 16End of the list")
 	v.get("/fixes?owner=Platform").has(t, 200, "Owner: Platform", "bastion-01")
 	v.get("/fixes?q=nothing-has-this-name").has(t, 200, "0 updates match")
 	v.get("/fixes?kev=perhaps").has(t, 400)
@@ -52,7 +52,8 @@ func TestFixes(t *testing.T) {
 		t.Errorf("the filter leads to %d %s", a.Status, a.Header.Get("Location"))
 	}
 	key := fixKey(model.EcosystemDeb, "debian", "12", "openssh")
-	v.get("/fixes/"+key).has(t, 200, "Install openssh 1:9.2p1-2+deb12u5 or later on Debian 12", "Closes 9 findings on 6 machines. 3 are exposed, on 3 machines.", "sudo apt-get update && sudo apt-get install --only-upgrade openssh-client openssh-server", "CVE-2025-26465", "Check all 6 again")
+	v.get("/fixes/"+key).has(t, 200, "Install openssh 1:9.2p1-2+deb12u5 on Debian 12", "Closes 9 findings on 6 machines. 3 are exposed, on 3 machines.", "sudo apt-get update && sudo apt-get install --only-upgrade openssh-client openssh-server", "CVE-2025-26465", "Check all 6 again", "6 machines need it", "Install openssh on 3 machines", "0 of 3", "1 more machine needs it and is in no task. Make a task for it", "Who needs it", "Calendar file")
+	v.get("/fixes/"+fixKey(model.EcosystemDeb, "debian", "12", "glibc")).has(t, 200, "Why it is urgent", "Attackers use a flaw that it closes: CVE-2023-4911.", "Loader review, payments cluster")
 	v.get("/fixes/"+fixKey(model.EcosystemDeb, "debian", "12", "expat")).has(t, 200, "expat on Debian 12", "Nothing waits for this any more.")
 	v.get("/fixes/nonsense").has(t, 404)
 
@@ -67,7 +68,7 @@ func TestFixes(t *testing.T) {
 	// A viewer reads it and is offered no change.
 	v.as("l.costa")
 	v.get("/fixes").has(t, 200, "16 updates").hasNot(t, "Make a remediation plan")
-	v.get("/fixes/"+key).has(t, 200, "Install openssh").hasNot(t, "Check all 6 again", "Report as fixed")
+	v.get("/fixes/"+key).has(t, 200, "Install openssh").hasNot(t, "Check all 6 again", "Report as installed", "Make a task")
 	v.as("")
 	if a := v.get("/fixes"); a.Status != 303 || !strings.HasPrefix(a.Header.Get("Location"), "/login") {
 		t.Errorf("without a session: %d %s", a.Status, a.Header.Get("Location"))
@@ -300,7 +301,7 @@ func TestFixNeedsSubscription(t *testing.T) {
 	services := v.s.opts.Services
 	v.s.opts.Services.Findings = vendorFindings{services.Findings}
 	a := v.get("/fixes")
-	a.has(t, 200, "The fix needs a subscription 4 findings. The vendor has a fixed version for customers with a subscription", "expat on Ubuntu 20.04", "No fixed version known 2 findings that no update closes today", "xz-utils on Debian 12")
+	a.has(t, 200, "4 findings need a subscription", "The vendor has a fixed version for customers with a subscription", "expatUbuntu 20.04", "2 findings that no update closes today", "xz-utilsDebian 12")
 	v.checkPage(a)
 	one := v.get("/fixes/" + core.Fix{Kind: core.FixSubscription, Ecosystem: model.EcosystemDeb, Distro: "ubuntu", Release: "20.04", Package: "expat"}.Key())
 	one.has(t, 200, "The fix of expat on Ubuntu 20.04 needs a subscription").hasNot(t, "apt-get")
@@ -313,7 +314,7 @@ func TestReasonsWithoutAnUpdate(t *testing.T) {
 	v := visit(t, demo.Options{}, "j.hale")
 	v.s.opts.Services.Findings = unfixedFindings{v.s.opts.Services.Findings}
 	a := v.get("/fixes")
-	a.has(t, 200, "nginx on Debian 12Another build than the vendor data is for", "openssl on Debian 12The vendor has not decided yet", "sudo on CentOS 7This release gets no fixes any more", "vim on Rocky 9No vendor data for this release")
+	a.has(t, 200, "nginxDebian 12Another build than the vendor data is for", "opensslDebian 12The vendor has not decided yet", "sudoCentOS 7This release gets no fixes any more", "vimRocky 9No vendor data for this release")
 	v.checkPage(a)
 	for _, kind := range []core.FixKind{core.FixBuild, core.FixRelease} {
 		if !strings.Contains(a.Body, "fix_kind="+string(kind)) {

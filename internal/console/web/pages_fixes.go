@@ -26,6 +26,20 @@ type fixRow struct {
 	Owners ownersText
 	// On are the machines, in the list of one owner.
 	On string
+	// Restart is set for a kernel, which counts only after a restart.
+	Restart bool
+	// Tasks are the open tasks of the update, Who has the first one.
+	Task  *core.Task
+	Who   string
+	Tasks int
+}
+
+// Sub is the line below the update: its system and who needs it.
+func (r fixRow) Sub() string {
+	if r.On != "" {
+		return r.System + ", on " + r.On
+	}
+	return strings.TrimPrefix(r.System+", "+someOf(ownersOf(r.FixGroup.Owners), 2), ", ")
 }
 
 // unfixedRow is one group of findings that no update ends.
@@ -70,6 +84,8 @@ type fixesPage struct {
 	Empty              *Empty
 	Nothing            bool
 	Operator           bool
+	// Tasks is set when tasks can be made from here.
+	Tasks bool
 }
 
 func (fixesPage) Place() string { return "/fixes" }
@@ -104,7 +120,7 @@ func (s *Server) fixList(w http.ResponseWriter, r *Request) error {
 		return err
 	}
 	ctx, p, services := r.Context(), r.Principal, s.opts.Services
-	page := fixesPage{Title: "Fixes", Report: "/reports/new?type=remediation", Operator: p.Roles.Has(core.RoleOperator), List: q.encoded().Encode(), From: address("/fixes", q.url)}
+	page := fixesPage{Title: "Fixes", Report: "/reports/new?type=remediation", Operator: p.Roles.Has(core.RoleOperator), List: q.encoded().Encode(), From: address("/fixes", q.url), Tasks: s.mayOpen(p, "/tasks/new")}
 	saved, err := services.SavedFilters.Counts(ctx, p, core.FilterFixes)
 	if err != nil {
 		return err
@@ -160,9 +176,17 @@ func (s *Server) fixRows(ctx context.Context, r *Request, q findingQuery, all co
 	if err != nil {
 		return err
 	}
-	late := 0
+	tasks, err := s.tasksOfFixes(ctx, p)
+	if err != nil {
+		return err
+	}
+	late, used := 0, 0
 	for _, g := range list.Items {
-		row := fixRow{FixGroup: g, Href: address("/fixes/"+g.Key, q.url), System: core.FixSystem(g.Fix), Due: dueAt(r.Now, g.DueAt, true), Owners: newOwners(g.Owners)}
+		row := fixRow{FixGroup: g, Href: address("/fixes/"+g.Key, q.url), System: core.FixSystem(g.Fix), Due: dueAt(r.Now, g.DueAt, true), Owners: newOwners(g.Owners), Restart: g.Fix.Kernel()}
+		if of := tasks[g.Key]; len(of) > 0 {
+			row.Task, row.Tasks, row.Who = &of[0], len(of), core.Visible(of[0].Assignee.Label(), 80)
+		}
+		used += btoi(g.KEV)
 		if page.OneOwner {
 			row.On = machineNames(g.Names, g.Machines)
 		}
@@ -213,6 +237,9 @@ func (s *Server) fixRows(ctx context.Context, r *Request, q findingQuery, all co
 			if len(page.Filters.Tokens) > 0 {
 				page.Lede = strings.TrimSuffix(page.Lede, ".") + " that match the filter."
 			}
+			if used > 0 && first {
+				page.Lede += " " + sentence(word(used)) + " of them " + plural(used, "closes", "close") + " what attackers use."
+			}
 		}
 	} else {
 		page.Lede = "No update closes any of the " + number(all, "open finding", "open findings") + "."
@@ -223,9 +250,31 @@ func (s *Server) fixRows(ctx context.Context, r *Request, q findingQuery, all co
 	export := func(format string) string { return address("/fixes/export", with(q.url, "format", format)) }
 	page.Export = Export{What: page.Updates, Links: []Segment{{Text: "CSV", Href: export("csv")}, {Text: "XLSX", Href: export("xlsx")}, {Text: "JSON", Href: export("json")}}}
 	if page.Operator {
-		page.Bulk = &Bulk{Many: "updates", Actions: []Option{{Value: "again", Text: "Check these machines again"}, {Value: "owner", Text: "Set owner"}, {Value: "due", Text: "Set due date"}, {Value: "work", Text: "Report as fixed"}}}
+		page.Bulk = &Bulk{Many: "updates", Actions: []Option{{Value: "work", Text: "Report as installed", Icon: "check"}, {Value: "again", Text: "Check these machines again", Icon: "again"}}, More: []Option{{Value: "owner", Text: "Set owner"}, {Value: "due", Text: "Set due date"}}}
+		if page.Tasks {
+			page.Bulk.Actions = append([]Option{{Value: "task", Text: "Make tasks", Icon: "plus", To: "/tasks/new"}}, page.Bulk.Actions...)
+		}
 	}
 	return nil
+}
+
+// tasksOfFixes are the open tasks by the key of their update, the most urgent
+// first.
+func (s *Server) tasksOfFixes(ctx context.Context, p core.Principal) (map[string][]core.Task, error) {
+	open := core.TaskFilter{States: []core.TaskState{core.TaskToDo, core.TaskInProgress, core.TaskWaiting}}
+	list, err := everything(ctx, func(ctx context.Context, page core.Page) (core.List[core.Task], error) {
+		return s.opts.Services.Tasks.List(ctx, p, open, core.SortTaskUrgency, page)
+	}, core.MaxOpenTasks)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string][]core.Task{}
+	for _, t := range list {
+		if t.FixKey != "" {
+			out[t.FixKey] = append(out[t.FixKey], t)
+		}
+	}
+	return out, nil
 }
 
 func btoi(b bool) int {
@@ -256,7 +305,7 @@ func (s *Server) withoutUpdate(ctx context.Context, r *Request, q findingQuery, 
 		return err
 	}
 	base := core.EncodeFindingFilter(q.filter)
-	groups := map[bool]*unfixedTable{false: {Head: "No fixed version known"}, true: {Head: "The fix needs a subscription"}}
+	groups := map[bool]*unfixedTable{false: {}, true: {}}
 	sums := map[bool]int{}
 	for _, u := range rest.Groups {
 		needs := u.Why == core.UnfixedSubscription
@@ -303,9 +352,9 @@ func (s *Server) withoutUpdate(ctx context.Context, r *Request, q findingQuery, 
 		sums[needs] += u.Findings
 		groups[needs].Rows = append(groups[needs].Rows, row)
 	}
-	groups[true].Text = count(sums[true], "finding", "findings") + ". The vendor has a fixed version for customers with a subscription"
+	groups[true].Head, groups[true].Text = plural(sums[true], "1 finding needs a subscription", "%s findings need a subscription"), "The vendor has a fixed version for customers with a subscription"
 	n := rest.Findings - sums[true]
-	groups[false].Text, groups[false].More = plural(n, "1 finding that no update closes today", "%s findings that no update closes today"), rest.More
+	groups[false].Head, groups[false].More = plural(n, "1 finding that no update closes today", "%s findings that no update closes today"), rest.More
 	for _, needs := range []bool{true, false} {
 		if len(groups[needs].Rows) > 0 {
 			page.Unfixed = append(page.Unfixed, *groups[needs])
@@ -344,7 +393,8 @@ func (s *Server) fixFilters(ctx context.Context, r *Request, q findingQuery) (Fi
 	if len(form.Tokens) > 0 {
 		form.Save = address("/fixes/save-filter", u)
 	}
-	form.Fields = []Field{choose(&form, "platform", "platform", "System", "Any", systems, u["platform"]), ownerFilter(&form, owners, f), tagFilter(&form, tags, u["tag"]), kevFilter(&form, u["kev"]), dueFilter(&form, f)}
+	form.Fields = []Field{ownerFilter(&form, owners, f), kevFilter(&form, u["kev"]), dueFilter(&form, f)}
+	form.Wider = []Field{choose(&form, "platform", "platform", "System", "Any", systems, u["platform"]), tagFilter(&form, tags, u["tag"])}
 	form.keepRest(u, "q", "platform", "owner", "tag", "kev", "overdue", "no_due", "due_within")
 	return form, nil
 }
@@ -406,7 +456,8 @@ func dueFilter(form *FilterForm, f core.FindingFilter) Field {
 // flawRowOf is one flaw that an update closes.
 type fixFlaw struct {
 	core.DetectionGroup
-	Href  string
+	Href  string // the flaw
+	List  string // its findings that this update closes
 	Fixed string
 	// Exposed says how many of the findings are exposed, "by version" when that
 	// is all that is known.
@@ -422,7 +473,9 @@ type fixMachine struct {
 	Shown     string
 	Installed Version
 	Owner     string
+	Finding   string // the worst one
 	Due       Due
+	Checked   string
 }
 
 // fixPage is the data of pages/fix.html.
@@ -441,7 +494,13 @@ type fixPage struct {
 	FlawsSay string
 	MoreFrom string // the address of all flaws
 	Rows     []fixMachine
-	RowsSay  string
+	// The side: the tasks of the update, who needs it, why it is urgent.
+	Tasks    []fixTask
+	Lone     int    // machines that no task has
+	Make     string // the page that makes a task
+	Needs    []fixOwner
+	Urgent   string
+	Reports  []flawLink
 	Pager    Pager
 	Bulk     *Bulk
 	List     string // the query of the findings that it closes
@@ -450,6 +509,20 @@ type fixPage struct {
 	Report   string
 	Gone     *Empty
 	Operator bool
+}
+
+// fixTask is an open task of an update.
+type fixTask struct {
+	core.Task
+	Title string
+	Who   Person
+	Due   Due
+}
+
+// fixOwner is an owner with the machines that need the update.
+type fixOwner struct {
+	Name, Href string
+	N          int
 }
 
 func (*fixPage) Place() string { return "/fixes" }
@@ -495,8 +568,53 @@ func (s *Server) fixShow(w http.ResponseWriter, r *Request) error {
 	}
 	if page.Update {
 		page.command()
+		if err := s.fixSide(ctx, r, here, page); err != nil {
+			return err
+		}
 	}
 	return s.Render(w, r, http.StatusOK, "fix", page.Title, page)
+}
+
+// fixSide fills the column beside an update: who works on it and who needs it.
+func (s *Server) fixSide(ctx context.Context, r *Request, here core.FindingFilter, page *fixPage) error {
+	p := r.Principal
+	tasks, err := s.tasksOfFixes(ctx, p)
+	if err != nil {
+		return err
+	}
+	in := 0
+	for _, t := range tasks[page.Key] {
+		x := fixTask{Task: t, Title: "Install " + core.Visible(t.Package, 80) + " on " + count(t.Machines, "machine", "machines"), Who: newPerson(t.Assignee.Label(), t.Assignee.Team != nil), Due: dueAt(r.Now, t.DueAt, false)}
+		page.Tasks = append(page.Tasks, x)
+		in += t.Left
+	}
+	page.Lone = max(0, page.Machines-in)
+	if s.mayOpen(p, "/tasks/new") {
+		page.Make = address("/tasks/new", url.Values{"fix": {page.Key}})
+	}
+	for i, o := range page.Owners {
+		if i == 12 {
+			page.Needs = append(page.Needs, fixOwner{Name: count(len(page.Owners)-i, "more owner", "more owners"), Href: address("/findings", with(core.EncodeFindingFilter(here), "group", string(core.ByOwner)))})
+			break
+		}
+		page.Needs = append(page.Needs, fixOwner{Name: cmp.Or(core.Visible(o.Owner, 60), "No owner"), N: o.Machines, Href: "/findings?" + narrowed(core.EncodeFindingFilter(here), url.Values{"owner": {o.Owner}}).Encode()})
+	}
+	if !page.KEV {
+		return nil
+	}
+	var used []string
+	for _, f := range page.Flaws {
+		if f.KEV {
+			used = append(used, f.DetectionID)
+		}
+	}
+	page.Urgent = plural(len(used), "Attackers use a flaw that it closes: ", "Attackers use %s flaws that it closes: ") + someOf(used, 2) + "."
+	links, err := s.flawReports(ctx, r, core.LinkedTo{CVEs: used, Products: []string{page.Package}}, "")
+	if err != nil {
+		return err
+	}
+	page.Reports = links.Rows[:min(len(links.Rows), 3)]
+	return nil
 }
 
 // fixTitle says what to do in the words of the kind.
@@ -572,7 +690,7 @@ func (s *Server) fixFlaws(ctx context.Context, r *Request, here core.FindingFilt
 	exposedOn := 0
 	feeds := ""
 	for _, g := range list.Items {
-		x := fixFlaw{DetectionGroup: g, Href: address("/findings", with(core.EncodeFindingFilter(here), "detection", g.DetectionID, "group", byNothing)), Of: g.Machines, Exposed: g.Verdicts[model.VerdictExposed]}
+		x := fixFlaw{DetectionGroup: g, Href: flawHref(g.DetectionID), List: address("/findings", with(core.EncodeFindingFilter(here), "detection", g.DetectionID, "group", byNothing)), Of: g.Machines, Exposed: g.Verdicts[model.VerdictExposed]}
 		if n := g.Verdicts[core.ExposedByVersion]; n > 0 {
 			x.ByVersion, x.Exposed = true, n
 		}
@@ -586,11 +704,10 @@ func (s *Server) fixFlaws(ctx context.Context, r *Request, here core.FindingFilt
 		}
 		page.Flaws = append(page.Flaws, x)
 	}
-	page.FlawsSay = count(page.Detections, "flaw", "flaws") + "."
 	if page.Update && page.FixedVersion != "" {
-		page.FlawsSay += " The version above has the fix for all of them."
+		page.FlawsSay = plural(page.Detections, "The version above has the fix.", "The version above has the fix for all of them.")
 	}
-	page.FlawsSay += feeds
+	page.FlawsSay = strings.TrimSpace(page.FlawsSay + feeds)
 	if page.Detections > len(page.Flaws) {
 		page.MoreFrom = address("/findings", with(core.EncodeFindingFilter(here), "group", byDetection))
 	}
@@ -625,27 +742,26 @@ func (s *Server) fixMachines(ctx context.Context, r *Request, here core.FindingF
 	for _, g := range list.Items {
 		x := fixMachine{MachineGroup: g, Now: r.Now, Name: newHost(g.Machine.Name, "/machines/"+g.Machine.ID), Due: dueAt(r.Now, g.DueAt, false)}
 		if w := g.Worst; w != nil {
-			x.Name.Href = address("/findings/"+w.ID, with(core.EncodeFindingFilter(here), "group", byMachine))
+			x.Finding = address("/findings/"+w.ID, core.EncodeFindingFilter(here))
 			x.Shown, x.Owner, x.Installed = shown(*w), w.Owner, newVersions(w.InstalledVersion, cmp.Or(page.FixedVersion, w.FixedVersion)).Installed
 			if w.Work.State == core.WorkReportedFixed {
 				x.Due = Due{Text: "Reported fixed"}
 			}
 		}
+		if x.Checked = "Never"; !g.CheckedAt.IsZero() {
+			if x.Checked = day(r.Now, g.CheckedAt); days(r.Now, g.CheckedAt) == 0 {
+				x.Checked = "Today"
+			}
+		}
 		page.Rows = append(page.Rows, x)
 	}
 	page.Pager = newPager(r, len(list.Items), list.Next, count(page.Machines, "machine", "machines"))
-	var owners []string
-	for i, o := range page.Owners {
-		if i == 6 && len(page.Owners) > 7 {
-			owners = append(owners, num(len(page.Owners)-6)+" more")
-			break
-		}
-		owners = append(owners, cmp.Or(core.Visible(o.Owner, 60), "No owner")+" "+num(o.Machines))
-	}
-	page.RowsSay = num(page.Machines) + " in all. " + strings.Join(owners, ", ") + "."
 	page.CSV = "/fixes/" + page.Key + "/export?format=csv"
 	if page.Operator {
-		page.Bulk = &Bulk{Many: "machines", Actions: []Option{{Value: "again", Text: "Check again"}, {Value: "owner", Text: "Set owner"}, {Value: "due", Text: "Set due date"}, {Value: "work", Text: "Report as fixed"}, {Value: "note", Text: "Add note"}}}
+		page.Bulk = &Bulk{Many: "machines", Actions: []Option{{Value: "work", Text: "Report as installed", Icon: "check"}, {Value: "again", Text: "Check again", Icon: "again"}, {Value: "accept", Text: "Accept the risk", Icon: "v-accepted"}}, More: []Option{{Value: "owner", Text: "Set owner"}, {Value: "due", Text: "Set due date"}, {Value: "note", Text: "Write a note"}}}
+		if s.mayOpen(r.Principal, "/tasks/new") {
+			page.Bulk.Actions = append([]Option{{Value: "task", Text: "Make a task", Icon: "plus", To: "/tasks/new"}}, page.Bulk.Actions...)
+		}
 		if list.Next != "" || r.URL.Query().Get("cursor") != "" {
 			page.Bulk.All, page.Bulk.AllText = "/findings/selection?"+page.List, "Select all "+num(page.Machines)+" that match the filter"
 		}
