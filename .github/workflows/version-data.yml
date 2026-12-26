@@ -1,0 +1,145 @@
+# Make version data from the public lists and offer it as a pull request.
+#
+# It is off by default: it does nothing unless the repository variable
+# PROVAFORGE_VERSION_DATA_ENABLED is "true" (docs/RUNBOOK.md section 1).
+#
+# The pull request has the summary of the changes as its text and adds one file,
+# the change report. NOTHING HERE APPROVES ANYTHING. A person reads the summary
+# and runs "make approve-version-data" in a terminal (docs/RUNBOOK.md section
+# 3.5). Merged without that, the pull request releases nothing.
+#
+# The work is split so that no job holds more than it needs:
+#   read    reads the public lists, about 700 MB. No secret, no login, and a token
+#           that can only read. It parses what others wrote.
+#   offer   has a token that can write and never sees the lists. It makes the
+#           report again from the files, so the text of the pull request is what
+#           the program in this checkout says about them.
+#
+# The files of the batch, about 10 MB, go on the branch version-data/next. It has
+# no history, and the next offer replaces it. The pull request comes from
+# version-data/offer. A batch that a person has approved is never replaced before
+# it is released.
+#
+# Pull requests opened with the workflow token do not start other workflows.
+name: version-data
+
+on:
+  schedule:
+    - cron: "41 3 * * *"   # each day. A newer batch replaces one that nobody has approved
+  workflow_dispatch:
+    inputs:
+      accept_move:
+        description: "Lists that may shrink by more than a tenth, separated by spaces, for example rows/debian-12 (docs/RUNBOOK.md section 3.4). Whoever approves accepts it once more"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: version-data
+  cancel-in-progress: false
+
+jobs:
+  read:
+    name: Read the public lists
+    if: >-
+      vars.PROVAFORGE_VERSION_DATA_ENABLED == 'true'
+      && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    outputs:
+      made: ${{ steps.make.outputs.made }}
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0   # every branch: the steps below read content-live and the offer
+      - uses: actions/setup-python@83679a892e2d95755f2dac6acb0bfd1e9ac5d548 # v6.1.0
+        with:
+          python-version: "3.12"
+      # The pipeline runs from the checkout. Only its packages are installed.
+      - name: Install the pinned packages
+        run: |
+          python -m pip install --require-hashes --only-binary :all: --no-deps -r pipeline/requirements.lock
+      - name: See whether a new batch may be offered
+        id: may
+        env:
+          PYTHONPATH: pipeline
+        run: |
+          python -m provaforge.cli offer --check --no-fetch > "$RUNNER_TEMP/may.json"
+          echo "offer=$(jq -r .may_offer "$RUNNER_TEMP/may.json")" >> "$GITHUB_OUTPUT"
+          jq -r 'if .may_offer then "a new batch may be offered" else .why end' "$RUNNER_TEMP/may.json"
+      - name: Get the version data in use, to compare with
+        if: steps.may.outputs.offer == 'true'
+        env:
+          PYTHONPATH: pipeline
+        run: python -m provaforge.cli collect --no-fetch
+      # Exit status 1 means that the batch is complete and that a person has to
+      # look at something first: a list that could not be read, or a change that
+      # is over a limit. Both stand on the first page of the report.
+      - name: Read the lists and make the batch
+        id: make
+        if: steps.may.outputs.offer == 'true'
+        env:
+          PYTHONPATH: pipeline
+          IN_ACCEPT: ${{ inputs.accept_move }}
+        run: |
+          set -f
+          set --
+          for group in $IN_ACCEPT; do
+            if ! printf '%s' "$group" | grep -Eq '^(rows/[a-z0-9-]{1,32}-[A-Za-z0-9.]{1,32}(\.jsonl\.gz)?|meta|signals\.json\.gz)$'; then
+              echo "::error::not the name of a list: rejected"; exit 1
+            fi
+            set -- "$@" --accept-move "$group"
+          done
+          code=0
+          python -m provaforge.cli bundle --content content --out "$RUNNER_TEMP/batch" --downloads "$RUNNER_TEMP/lists" "$@" || code=$?
+          if [ "$code" -gt 1 ]; then exit "$code"; fi
+          echo "made=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: steps.make.outputs.made == 'true'
+        with:
+          name: batch
+          path: ${{ runner.temp }}/batch
+          if-no-files-found: error
+          retention-days: 7
+
+  offer:
+    name: Offer the batch as a pull request
+    needs: read
+    if: needs.read.outputs.made == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write        # push version-data/next and version-data/offer
+      pull-requests: write   # open the pull request, or renew its text
+    env:
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+        with:
+          # The token stays in the checkout because the last step pushes.
+          persist-credentials: true
+      - uses: actions/setup-python@83679a892e2d95755f2dac6acb0bfd1e9ac5d548 # v6.1.0
+        with:
+          python-version: "3.12"
+      # The pipeline runs from the checkout. Only its packages are installed.
+      - name: Install the pinned packages
+        run: |
+          python -m pip install --require-hashes --only-binary :all: --no-deps -r pipeline/requirements.lock
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: batch
+          path: ${{ runner.temp }}/batch
+      # Never on the default branch, never signed, never approved.
+      - name: Make the report again and open the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PYTHONPATH: pipeline
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python -m provaforge.cli offer --bundles "$RUNNER_TEMP/batch" --base "$DEFAULT_BRANCH"
