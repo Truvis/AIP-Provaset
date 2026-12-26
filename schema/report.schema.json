@@ -37,7 +37,7 @@
       "then": {
         "properties": {"targets": {"items": {"properties": {
           "facts_summary": {"properties": {"device": false, "parts": false}},
-          "findings": {"items": {"properties": {"unless": false, "affected": {"items": {"properties": {"place": false}}}}}}
+          "findings": {"items": {"properties": {"unless": false, "affected": {"items": {"properties": {"place": false, "newer_branch": false}}}}}}
         }}}}
       }
     }
@@ -237,7 +237,8 @@
         "installed_version": {"type": "string", "minLength": 1, "maxLength": 256},
         "fixed_version": {"description": "Absent when no fixed version exists.", "type": "string", "minLength": 1, "maxLength": 256},
         "subscription": {"description": "The paid service that publishes the fixed version. Absent when everybody gets it.", "type": "string", "maxLength": 64},
-        "place": {"description": "Where a program or a library lies that no package manager installed.", "type": "string", "minLength": 1, "maxLength": 1024}
+        "place": {"description": "Where a program or a library lies that no package manager installed.", "type": "string", "minLength": 1, "maxLength": 1024},
+        "newer_branch": {"description": "True when nobody names a repaired version for the branch of the installed one: fixed_version is then the first one of a newer branch.", "type": "boolean"}
       }
     },
     "row_data": {

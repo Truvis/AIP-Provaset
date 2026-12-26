@@ -144,6 +144,10 @@ type AffectedPackage struct {
 	Subscription string `json:"subscription,omitempty"`
 	// Place is where a program or a library lies that no package manager installed.
 	Place string `json:"place,omitempty"`
+	// NewerBranch is true when nobody names a repaired version for the branch of the
+	// installed one. FixedVersion is then the first one of a newer branch, and what that
+	// branch repaired later is not in it.
+	NewerBranch bool `json:"newer_branch,omitempty"`
 }
 
 // Exploited is an entry of the CISA catalogue of known exploited

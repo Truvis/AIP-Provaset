@@ -268,7 +268,7 @@ func (d *Data) MakerFinding(m *Maker, name, title, version string, s makers.Said
 	// note says so: "no fix" would be wrong.
 	fixed := cmp.Or(s.Fixed, s.Later)
 	f.Verdict, f.Basis, f.FixedVersion = model.VerdictExposed, model.BasisUnconditional, fixed
-	f.Affected = []model.AffectedPackage{{Source: name, Ecosystem: m.file.Ecosystem, Package: name, InstalledVersion: version, FixedVersion: fixed}}
+	f.Affected = []model.AffectedPackage{{Source: name, Ecosystem: m.file.Ecosystem, Package: name, InstalledVersion: version, FixedVersion: fixed, NewerBranch: s.Fixed == "" && fixed != ""}}
 	f.Unless = s.Unless
 	switch {
 	case s.Fixed != "":
