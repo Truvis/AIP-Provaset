@@ -146,7 +146,9 @@ def make(directories: Iterable[Path], flaws: int | None = None) -> list[dict[str
         if head.get("ecosystem") not in ("device", "program", "lib"):
             continue
         if flaws is not None:
-            lines = some(lines[:: max(1, len(lines) // 4)], flaws)
+            # Every fourth part of a long file, and the first line of each scheme that a line names for itself.
+            schemes = {line["scheme"]: n for n, line in reversed(list(enumerate(lines))) if "scheme" in line}
+            lines = some([lines[n] for n in sorted({*range(0, len(lines), max(1, len(lines) // 4)), *schemes.values()})], flaws)
         questions = list(ask(head, lines))
         if flaws is not None:  # evenly from all, and every text that is no version
             step = max(1, len(questions) // MOST)

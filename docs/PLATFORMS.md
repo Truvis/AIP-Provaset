@@ -192,7 +192,7 @@ One reader for the CVE List makes the rows of Windows and of devices, one for OS
 | `routeros`, `aoscx`, `synology`, `qnap` | N 6.2, O H | own rule each, not built | `build 20260507` |
 | `freebsd` | `15.1-RELEASE-p8`, `1.2_3,1` | epoch, version, revision | Installed and running kernel differ |
 | `dotted`, `dotted1`, `early2` | programs, `8.5.16`, `3.0.0-rc1` | Numbers between dots. The number in the name says how many places name a branch. In `early2` an early release stands before the finished one | What has another word behind it (`canary`, `dev`, `1.0rc1`) is no version |
-| `zimbra`, `drupal`, `nagiosxi` | `9.0.0-P41`, `7.98` and `10.2.5`, `5.7.5` and `2026R2.1.1` | As the maker counts | Drupal 7 has two numbers and no branches |
+| `zimbra`, `drupal`, `nagiosxi` | `9.0.0-P41`, `7.98` and `10.2.5`, `5.7.5` and `2026R2.1.1` | As the maker counts | Drupal 7 has two numbers and no branches. Nagios XI counted years up to 2014R2.7, then came 5R1.0 to 5.11.3, and since 2024 it counts years again |
 | `jenkins` | `2.440`, `2.440.1` | The weekly and the long term releases are two lines that are never compared | 2.46.2 is repaired, and the later 2.50 is not |
 | `semver`, `pep440`, `maven`, `gem` | libraries | the specification of the ecosystem | Not built. The rows about libraries use `early2`, and what it cannot read is unknown |
 

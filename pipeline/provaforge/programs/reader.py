@@ -315,7 +315,7 @@ def _order(scheme: str) -> Any:
 
 
 def first_version(scheme: str) -> str:
-    return {"drupal": "0.0", "nagiosxi": "0.0", "jenkins": "0.0"}.get(scheme, "0")
+    return {"drupal": "0.0", "nagiosxi": "2009R0", "jenkins": "0.0"}.get(scheme, "0")
 
 
 def _numbers(version: str) -> list[int]:

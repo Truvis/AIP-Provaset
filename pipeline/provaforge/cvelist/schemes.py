@@ -242,11 +242,14 @@ def _jenkins(text: str) -> Key | None:
 
 
 def _nagiosxi(text: str) -> Key | None:
-    """5.7.5, and since 2024 the year, the release and what came after it: 2024R1, 2024R1.1.2, 2026R2.1.1."""
+    """Three ways of counting, one after the other: 2009R1 to 2014R2.7, then 5R1.0 and 5.2.0 to 5.11.3 since September
+    2015, then 2024R1 to 2026R2.1.1 (https://assets.nagios.com/downloads/nagiosxi/CHANGES-5.TXT)."""
     match = re.fullmatch(r"(20[0-9]{2})R([0-9]{1,2})((?:\.[0-9]{1,3}){0,3})", text, re.ASCII)
     if match:
-        return (), _places(f"{match.group(1)}.{match.group(2)}{match.group(3)}")
-    return ((), _places(text)) if re.fullmatch(r"[0-9]{1,2}(?:\.[0-9]{1,3}){1,3}", text, re.ASCII) else None
+        return (), (0 if int(match.group(1)) < 2015 else 2, *_places(f"{match.group(1)}.{match.group(2)}{match.group(3)}"))
+    if match := re.fullmatch(r"5R([12])(?:\.([0-9]{1,2}))?", text, re.ASCII):  # before 5.2.0
+        return (), (1, *_places(f"5.0.{match.group(1)}.{match.group(2) or 0}"))
+    return ((), (1, *_places(text))) if re.fullmatch(r"[0-9]{1,2}(?:\.[0-9]{1,3}){1,3}", text, re.ASCII) else None
 
 
 def _drupal(text: str) -> Key | None:

@@ -219,8 +219,8 @@ programs:
     records:
       - {cna: vulncheck, product: "(?:nagios )?xi"}
     flaws:
-      2019-15949: {affected: [["0.0", 5.6.6]], from: ["the record", "the NVD"]}
-      2021-25296: &xi {last: [["0.0", 5.7.5]], from: ["the record", "the NVD"]}
+      2019-15949: {affected: [["2009R0", 5.6.6]], from: ["the record", "the NVD"]}
+      2021-25296: &xi {last: [["2009R0", 5.7.5]], from: ["the record", "the NVD"]}
       2021-25297: *xi
       2021-25298: *xi
 

@@ -131,7 +131,7 @@ def test_the_real_table() -> None:
     assert ask("simplehelp", "2024-57727", "5.3.9", "5.4.10", "5.5.7", "5.5.8") == "aaag"
     assert ask("cpanel", "2026-41940", "11.110.0.96", "11.110.0.97", "11.38.0.1") == "agu"
     assert ask("zimbra", "2022-24682", "8.8.15-P29", "8.8.15-P30", "8.8.15-P31") == "aag"
-    assert ask("nagiosxi", "2021-25296", "5.7.5", "5.8.0", "2026R2.1.1") == "auu"
+    assert ask("nagiosxi", "2021-25296", "2014R2.7", "5.7.5", "5.8.0", "2026R2.1.1") == "aauu"
 
 
 def test_a_browser_on_another_system() -> None:

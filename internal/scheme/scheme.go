@@ -257,11 +257,24 @@ var jenkins = form(`([0-9]{1,2})\.([0-9]{1,4})(?:\.([0-9]{1,3}))?`, func(m []str
 	return Key{[]Part{{Num: 3}}, numbers(m[1:]...)}
 })
 
-// nagiosxi: 5.7.5, and since 2024 the year, the release and what came after it: 2024R1.1.2.
+// nagiosxi: three ways of counting, one after the other. 2009R1 to 2014R2.7, then 5R1.0 and
+// 5.2.0 to 5.11.3 since September 2015, then 2024R1 to 2026R2.1.1
+// (https://assets.nagios.com/downloads/nagiosxi/CHANGES-5.TXT).
 var nagiosxi = either(
-	form(`(20[0-9]{2})R([0-9]{1,2})((?:\.[0-9]{1,3}){0,3})`, func(m []string) Key { return places(m[1] + "." + m[2] + m[3]) }),
-	form(`[0-9]{1,2}(?:\.[0-9]{1,3}){1,3}`, func(m []string) Key { return places(m[0]) }),
+	form(`(20[0-9]{2})R([0-9]{1,2})((?:\.[0-9]{1,3}){0,3})`, func(m []string) Key {
+		if m[1] < "2015" {
+			return era("0", m[1]+"."+m[2]+m[3])
+		}
+		return era("2", m[1]+"."+m[2]+m[3])
+	}),
+	form(`5R([12])(?:\.([0-9]{1,2}))?`, func(m []string) Key { return era("1", "5.0."+m[1]+"."+cmp.Or(m[2], "0")) }),
+	form(`[0-9]{1,2}(?:\.[0-9]{1,3}){1,3}`, func(m []string) Key { return era("1", m[0]) }),
 )
+
+// era puts a number in front of the places.
+func era(n, s string) Key {
+	return Key{Order: append(numbers(n), places(s).Order...)}
+}
 
 // places fills numbers between dots up with zeros.
 func places(s string) Key {
