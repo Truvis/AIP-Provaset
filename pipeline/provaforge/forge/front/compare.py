@@ -262,9 +262,10 @@ def _doubts(claims: list[dict[str, Any]], given: list[dict[str, Any]]) -> list[d
     """What the pages say against the settings, modules and roles of the claims, each sentence once."""
     out: list[dict[str, Any]] = []
     for claim in claims:
-        if claim["kind"] in ("precondition", "safe_when", "mitigation"):
+        if claim["kind"] in ("precondition", "safe_when", "mitigation", "default"):
             about = _short(claim["setting"] or claim["module"] or claim["role"])
-            out += [entry for doubt in pages.doubts(claim, given) if (entry := {"about": about, **doubt}) not in out]
+            found = pages.other_defaults(claim, given) if claim["kind"] == "default" else pages.doubts(claim, given)
+            out += [entry for doubt in found if (entry := {"about": about, **doubt}) not in out]
     return out[:32]
 
 

@@ -193,6 +193,49 @@ def doubts(claim: dict[str, Any], given: list[dict[str, Any]]) -> list[dict[str,
     return out
 
 
+# --- what holds without the setting -----------------------------------------------
+
+_DEFAULT = re.compile(r"\bdefaults?\b|\b(?:not|isn't|un)[ -]?(?:set|specified|given|configured|present|defined)\b|\b(?:absent|omitted|missing|without)\b", re.IGNORECASE)
+_UNSET = re.compile(r"\b(?:if|when|where|unless)\b(?:\W+\w+){0,6}?\W+(?:(?:not|un)[ -]?(?:set|specified|given|configured|present|defined)|absent|omitted|missing)\b", re.IGNORECASE)
+_ONLY_SOMETIMES = re.compile(
+    r"\b(?:if|when|where|unless|except|recommend\w*|suggest\w*|advis\w*|distributions?|distros?|packages?|packaged|vendors?|installations?|platforms?|builds?|images?|configurations?|sample|templates?)\b", re.IGNORECASE)
+_SOME_VERSIONS = re.compile(r"\b(?:since|before|until|prior|after|as of|starting|earlier|older|newer|later|through|up to|was|were|used to|formerly|now|new)\b|\b[0-9]+\.[0-9]", re.IGNORECASE)
+
+
+def plain_default(quote: str, value: str, *, versions: bool, platform: bool) -> bool:
+    """Whether a sentence says for every machine what holds without the setting.
+
+    Asked only for a default that closes the flaw. versions, platform: the
+    claim says itself that it is about a part, so the words may say it too.
+    """
+    from .names import PLATFORMS
+
+    text = normalize_ws(quote)
+    rest = _UNSET.sub(" ~ ", text)
+    word = _term(value) if re.search(r"\w", value) else "(?!)"
+    return bool(_DEFAULT.search(text)) and not (
+        HEDGED.search(text) or EXAMPLE.search(text) or _ONLY_SOMETIMES.search(rest) or re.search(rf"\b(?:not|never|no longer|isn't)\W+(?:\w+\W+)?{word}", text, re.IGNORECASE)
+        or not versions and _SOME_VERSIONS.search(text) or not platform and any(re.search(pattern, text.lower()) for pattern, _ in PLATFORMS))
+
+
+def other_defaults(claim: dict[str, Any], given: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Sentences that give a switch the other default than a claim does: [{page, quote}]."""
+    value = " ".join(claim["values"]).strip().lower()
+    other = templates.ON_WORDS if value in templates.OFF_WORDS else templates.OFF_WORDS if value in templates.ON_WORDS else ()
+    thing = (claim["setting"] or "").rsplit("/", 1)[-1].strip("`'\" []")
+    if not other or not re.search(r"\w", thing) or any(claim[f] for f in ("from_version", "before_version", "through_version", "platform")):
+        return []
+    words = {True: "|".join(_term(v) for v in other), False: "|".join(_term(v) for v in (templates.ON_WORDS if other is templates.OFF_WORDS else templates.OFF_WORDS))}
+    out = []
+    for number, document in enumerate(given, start=1):
+        for start, end in _spans(document["text"]):
+            for sentence in re.split(r"(?<=[.!?])\s+", document["text"][start:end]):
+                flat = normalize_ws(sentence)
+                if re.search(_term(thing), flat, re.IGNORECASE) and re.search(r"\bdefaults?\b", flat, re.IGNORECASE) and re.search(words[True], flat, re.IGNORECASE) and not re.search(words[False], flat, re.IGNORECASE):
+                    out.append({"page": number, "quote": flat[:600]})
+    return out
+
+
 # --- documents --------------------------------------------------------------------
 
 

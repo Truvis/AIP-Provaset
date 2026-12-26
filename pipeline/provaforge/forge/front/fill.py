@@ -127,6 +127,9 @@ def _band(everything: list[dict[str, Any]], defaults: list[dict[str, Any]], plat
         value = " ".join(claim["values"]).strip() or None
         scope = any_reader if value and _opens(check, value) else sure
         entry = (scope.limits(said), value, names.platform(claim["about"]["platform"]))
+        if value and not _opens(check, value) and not any(pages.plain_default(s["quote"], value, versions=bool(claim["versions"]), platform=entry[2] is not None) for s in claim["sources"]):
+            lines.append(f"{claim['id']} says that {key} is {value} when it is not set, in a sentence that does not say so for every machine. Such a machine gets an unknown answer.")
+            entry = (entry[0], None, entry[2])
         (limited if entry[2] and platforms != {entry[2]} else general).append(entry)
     if not general:
         lines.append(f"The default of {key} is stated for one platform only ({', '.join(sorted({str(e[2]) for e in limited}))}). For the others it is not known.")
@@ -449,7 +452,7 @@ class _Filler:
     def __init__(self, document: dict[str, Any], rows: list[dict[str, Any]], hints: dict[str, Any] | None) -> None:
         self.all = document["claims"]
         self.claims = [c for c in self.all if c["state"] in ("agreed", "settled")]
-        self.rows, self.hints = rows, hints
+        self.rows, self.hints, self.doubts = rows, hints, document.get("doubts", [])
         self.platforms = {f"{r['distro']}" for r in rows if r["distro"]}
         self.lines: list[str] = []
         self.slots: list[dict[str, Any]] = []
@@ -470,6 +473,9 @@ class _Filler:
         checks = {names.bare(names.setting(c["key"]) or ""): c for s in self.slots if s["slot"] in ("check", "clauses") for c in self._checks(s["value"])}
         out = _complete(self.claims, self.needed, self.all, self.platforms, checks)
         why = self.left_out(out["claims"]) if out["value"] else ""
+        doubted = sorted({d["about"] for d in self.doubts if ("setting", names.bare(names.setting(d["about"]) or "")) in self.needed})
+        if out["value"] and not why and doubted:
+            why = f"A page says something else about {', '.join(doubted)}."
         if why:
             self.lines.append(f"{why} So the check never says \"not exposed\".")
             return {"value": False, "claims": []}
@@ -853,7 +859,7 @@ def _worries(document: dict[str, Any]) -> list[str]:
     for difference in compare.open_differences(document):
         out.append(f"{difference['id']}: nobody has settled the difference about {difference['field']} ({', '.join(difference['claims'])}).")
     for doubt in document.get("doubts", [])[:4]:
-        out.append(f"Page {doubt['page']} says that {doubt['about']} is not enough or does not decide. The sentence stands in section 5. The check never says \"not exposed\" because of it.")
+        out.append(f"Page {doubt['page']} speaks against {doubt['about']}: it is not enough, does not decide or has another default. The sentence stands in section 5. The check never says \"not exposed\" because of it.")
     by_page: dict[int, set[str]] = {}
     for item in document["instructions_found"]:
         by_page.setdefault(item["page"], set()).add(item["reader"])

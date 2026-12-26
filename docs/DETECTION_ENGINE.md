@@ -55,6 +55,7 @@ So most attacks do not need an idea each time. They can be written down once as 
 | A condition for which the chosen shape has no slot was left out without a word | "Not exposed" is gone, unless a claim says that both have to hold, and the person is told | "Only with X on or with module Y loaded" became a check of X alone, which called a machine with Y safe |
 | A role and settings were always joined by "and" | Joined by "or" they fall back to the version. Without a word on it the check never says "not exposed" | "Only a domain controller, or a server with X off" |
 | A module or program that one reader names and the other does not was dropped | A module becomes a question. Either takes "not exposed" away until it is settled | The check looked at one of two modules |
+| A default that closes the flaw was taken from any sentence | It needs a plain one, such as "by default X is off". Else a machine without the setting is unknown. A default that opens the flaw needs none | "X is not off by default", "in the example configuration" and "on Debian" each made every machine without the setting safe |
 | A page that corrects older advice was one more page | Code looks on every page for sentences that say the setting is not enough or does not matter. The claim is then no complete one, and the sentence stands on the page for a person (`doubts` in `claims.json`) | Advice is often corrected later. Two readers who both quote the older page agree with each other |
 
 ## 3. The shared base
@@ -185,7 +186,8 @@ These lists of words are no wall. A page can speak to a reader in words that no 
 | a condition | that this thing has to be there: "only if X", "unless X", "requires X", "X must be set", "not exploitable without X" | "must be updated", "an attacker only has to", "no login is required", "not only", "regardless of X", "only with X or Y" |
 | safe machines, by a setting | a state that the check itself calls safe, because of this setting alone | "X off and Y strict", "X off on servers that", a value when the question is whether X is there at all |
 | safe machines, by a role, module or program | that it is missing: "without", "does not run", "cannot load" | "Squid 8 is not vulnerable" for a Squid that is stopped |
-| either | | "most", "usually", "should not be", "we believe", "not vulnerable to remote attackers", and any page that takes it back |
+| a default that closes the flaw | what holds without the setting, on every machine: "by default X is off", "if X is not set, it is off" | "usually off", "off since 7.0" when the claim names no version, "the packages of", a page that states the other default |
+| any of them | | "most", "usually", "should not be", "we believe", "not vulnerable to remote attackers", and any page that takes it back |
 
 Then nothing else may be open: no condition without a slot, no second program, package or module with the flaw. These rules know English sentences of vendors and not every one of them. What they do not know costs a "not exposed" and never makes one. Tried on the quotes in the evidence of the known set: seven sentences make a setting a needed one and pass, one is missed ("The following applies to Samba used as domain controller only", which does not say who is affected). The wrong ones above are tests (`front/tests/test_never_safer.py`).
 
@@ -337,7 +339,7 @@ decide(documents) -> dict                    # score.json
 
 **In the front half:**
 
-- The five ways to a wrong "not exposed" of version 1.3, and most of the limits on sentences next to them, were found by reading the code and trying one sentence after the other, after the 112 tests of the front half had passed. There will be more of them. A second person who tries to get a "not exposed" out of false pages is worth more here than more tests by the author.
+- The six ways to a wrong "not exposed" of version 1.3, and most of the limits on sentences next to them, were found by reading the code and trying one sentence after the other, after the 112 tests of the front half had passed. There will be more of them. A second person who tries to get a "not exposed" out of false pages is worth more here than more tests by the author.
 - No reader has worked with it. The API and the batch were tried with the provider's SDK over a transport in memory, never over a network.
 - `related-directives` takes two directives anywhere in one configuration, because no claim can say how they have to stand to each other. `section` is never filled, for the same reason. A pattern comes from a reader and is tried only on lines that the pages show.
 - `always` (versions in which the setting does not help) is not asked. The page for a person says so.

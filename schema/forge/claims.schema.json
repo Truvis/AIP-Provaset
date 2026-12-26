@@ -667,7 +667,7 @@
       "maxItems": 64
     },
     "doubts": {
-      "description": "Sentences of any page that say a setting, module or role of the claims is not enough or does not decide. A claim about it is then never complete. Left out when there is none.",
+      "description": "Sentences of any page that say a setting, module or role of the claims is not enough or does not decide, or that give a setting another default. The check then never says not exposed. Left out when there is none.",
       "type": "array",
       "items": {
         "type": "object",
