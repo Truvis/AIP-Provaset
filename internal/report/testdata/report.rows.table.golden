@@ -62,7 +62,7 @@ target ssh://scan@old (ssh, id old)
   system: Debian GNU/Linux 11 (bullseye) (debian 11), 1 package
   facts: os pkg (collected 2026-12-24T01:00:00Z)
   detections: 1 evaluated, 0 failed
-  INCOMPLETE: there is no row data for debian 11: only single detections were checked
+  INCOMPLETE: there is no version data for debian 11: only single detections were checked
   INCOMPLETE: debian 11 has had no security fixes for everybody since 2026-08-31: later flaws are not in the feeds
 
   PRIORITY  ID            VERDICT  BASIS         PACKAGE  INSTALLED  FIXED  TIER  KEV  REVIEWED

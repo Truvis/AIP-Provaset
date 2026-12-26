@@ -89,7 +89,7 @@ fixtures:
     rest: {live: not_applicable, rootfs: not_applicable, http: none, why: "nothing that a detection of this content names is installed, and none of them has a probe"}
     other: {PLATFORM-EOL: exposed}
     feed:
-      incomplete: ["there is no row data for debian 10", "debian 10 has had no security fixes for everybody since 2024-06-30"]
+      incomplete: ["there is no version data for debian 10", "debian 10 has had no security fixes for everybody since 2024-06-30"]
 
   nginx-backport:
     verdicts: {}
@@ -131,7 +131,7 @@ fixtures:
     rest: {live: not_applicable, rootfs: not_applicable, why: "nothing that the other detections name is installed"}
     feed:
       # openssl, glibc and zlib have rows for RHEL 8 here, and Rocky Linux is not RHEL
-      incomplete: ["there is no row data for rocky 9.3"]
+      incomplete: ["there is no version data for rocky 9.3"]
 
   # ---- version rows of Red Hat ---------------------------------------------------
 

@@ -11,7 +11,7 @@ make demo
 
 The text blocks below are the real output of a run on 25 December 2026, in order. They were shortened where a line says `...`. The script itself shortens long output and says how many lines it left out. In the output, `provaset` is `bin/provaset`, `provaforge` is the command line of `pipeline/`, `$WORK` is a temporary directory and `<lab>` is the prefix of the containers that belong to the run. A line that starts with `#` explains the next command, and `[ok]` marks a check that passed. The script stops with exit code 1 at the first result that is not the expected one.
 
-The run was recorded with engine 0.1.0. A run with 0.2.0 passes the same 29 checks and differs in three things: every scan also warns `there is no row data for debian 12: only single detections were checked`, because the content of the demo has no version rows, the summary of a release has a line `"bundles": 0`, and the first command of part 3 has `--network none`.
+The run was recorded with engine 0.1.0. A run with 0.2.0 passes the same 29 checks and differs in three things: every scan also warns `there is no version data for debian 12: only single detections were checked`, because the content of the demo has no version rows, the summary of a release has a line `"bundles": 0`, and the first command of part 3 has `--network none`.
 
 What the demo does not show: nothing here ran on GitHub, no live model was called, and no person reviewed anything. The reviewer in part 6 is a string that the script writes into a scratch clone.
 

@@ -16,7 +16,7 @@ import (
 // HostResult is what the feed data says about one host.
 type HostResult struct {
 	// Files names the rows files that were used, the most specific release
-	// first. Empty when there is no row data for the release.
+	// first. Empty when there is no version data for the release.
 	Files []string
 	// NotChecked lists installed packages that could not be compared with
 	// rows, and why. Their CVEs are neither affected nor clean.
@@ -153,19 +153,19 @@ func (d *Data) Host(facts *model.Facts) *HostResult {
 		if os != nil {
 			what = "the list of installed packages"
 		}
-		r.Incomplete = append(r.Incomplete, "rows were not checked: "+what+" is unknown")
+		r.Incomplete = append(r.Incomplete, "nothing was compared with the version data: "+what+" is unknown")
 		return r
 	}
 	tables := d.tablesFor(os)
 	for _, l := range d.missingFor(os) {
-		r.Incomplete = append(r.Incomplete, fmt.Sprintf("the row data file %s is not usable: %s", l.Entry.Path, l.Reason))
+		r.Incomplete = append(r.Incomplete, fmt.Sprintf("the version data file %s is not usable: %s", l.Entry.Path, l.Reason))
 	}
 	if caveat := kernels.Caveat(facts); caveat != "" {
 		r.Incomplete = append(r.Incomplete, caveat)
 	}
 	others := d.tablesOf(os.ID)
 	if len(tables) == 0 {
-		r.Incomplete = append(r.Incomplete, "there is no row data for "+platform(os)+": only single detections were checked")
+		r.Incomplete = append(r.Incomplete, "there is no version data for "+platform(os)+": only single detections were checked")
 		if len(others) == 0 {
 			return r
 		}
@@ -174,14 +174,14 @@ func (d *Data) Host(facts *model.Facts) *HostResult {
 		e := t.File.Entry
 		r.Files = append(r.Files, e.Path)
 		if t.Status != model.BundleCurrent {
-			r.Incomplete = append(r.Incomplete, fmt.Sprintf("the row data of %s %s is from %s, because the newer file was refused: %s", e.Distro, e.Release, since(e.FeedTime), t.Reason))
+			r.Incomplete = append(r.Incomplete, fmt.Sprintf("the version data of %s %s is from %s, because the newer file was refused: %s", e.Distro, e.Release, since(e.FeedTime), t.Reason))
 		}
 		if t.nameless > 0 {
 			r.Incomplete = append(r.Incomplete, fmt.Sprintf("%d line(s) of %s could not be read and do not name their package", t.nameless, e.Path))
 		}
 	}
 	if len(tables) > 0 && !d.Complete(os) {
-		r.Incomplete = append(r.Incomplete, "the feed was not read in full for "+platform(os)+": a CVE without a row may still affect the host")
+		r.Incomplete = append(r.Incomplete, "the feed was not read in full for "+platform(os)+": a CVE that it does not name may still affect the host")
 	}
 
 	for name, fact := range facts.Pkg {
@@ -224,7 +224,7 @@ func (d *Data) Host(facts *model.Facts) *HostResult {
 		}
 	}
 	if n > 0 {
-		r.Incomplete = append(r.Incomplete, fmt.Sprintf("%d installed package(s) could not be compared with the row data", n))
+		r.Incomplete = append(r.Incomplete, fmt.Sprintf("%d installed package(s) could not be compared with the version data", n))
 	}
 	return r
 }

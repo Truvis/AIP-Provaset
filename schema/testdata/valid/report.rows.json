@@ -983,7 +983,7 @@
         "not_checked": []
       },
       "incomplete": [
-        "there is no row data for debian 11: only single detections were checked",
+        "there is no version data for debian 11: only single detections were checked",
         "debian 11 has had no security fixes for everybody since 2026-08-31: later flaws are not in the feeds"
       ],
       "detections_evaluated": 1,

@@ -547,7 +547,13 @@ func (s *Server) scanSelection(w http.ResponseWriter, r *Request, form *Form, se
 	if form.Get("then") == "scan" {
 		to = "/scans/" + scan.ID
 	}
-	return s.Done(w, r, to, Flash{Lead: count(scan.Machines, "machine is", "machines are") + " being checked now.", Text: "Their findings change machine by machine.", Href: "/scans/" + scan.ID, Link: "Open the scan"})
+	return s.Done(w, r, to, Flash{Lead: scanBegun(scan), Text: "Their findings change machine by machine. This page does not follow it.", Href: "/scans/" + scan.ID, Link: "Open the scan"})
+}
+
+// scanBegun is said on a page that does not ask again: it has to be true for as long as
+// somebody leaves that page open.
+func scanBegun(x core.Scan) string {
+	return "A scan of " + count(x.Machines, "machine", "machines") + " has begun."
 }
 
 // machineCheck is the button "Check again" of one machine.

@@ -517,7 +517,7 @@ class ShowReport(unittest.TestCase):
         def row(number: int, source: str, fixed: str, **more: object) -> dict:
             return self.finding(id=f"CVE-2099-{number:04}", kind="rows", reviewed=False, affected=[{"source": source, "installed_version": "1.0", "fixed_version": fixed}], **more)
         rows = [row(n, "glibc", "1.1") for n in range(200)] + [row(300, "zlib", "", priority="low"), row(301, "zlib", "1.2", kev=True), row(302, "tar\x1b[2J", "1.2", verdict="version_unknown")]
-        text = show_report.render(self.report(findings=[self.finding(), *rows], row_data={"files": ["rows/debian-12.jsonl.gz"], "packages": 88}, incomplete=["1 installed package(s) could not be compared with the row data"]))
+        text = show_report.render(self.report(findings=[self.finding(), *rows], row_data={"files": ["rows/debian-12.jsonl.gz"], "packages": 88}, incomplete=["1 installed package(s) could not be compared with the version data"]))
         self.assertLess(text.index("1 needs work"), text.index("202 from version data, in 2 packages"))
         self.assertIn("* glibc 1.0: 200 known flaws, highest priority high, update", text)
         self.assertLess(text.index("KNOWN TO BE EXPLOITED: CVE-2099-0301"), text.index("glibc 1.0"))

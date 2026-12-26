@@ -390,3 +390,15 @@ func TestWhyAVersionIsUnknown(t *testing.T) {
 		t.Errorf("%+v", row)
 	}
 }
+
+// A page that does not ask again says something that stays true while it is open.
+func TestAScanFromAPageThatDoesNotFollowIt(t *testing.T) {
+	v := visit(t, demo.Options{Pace: time.Millisecond}, "j.hale")
+	fix := v.get("/fixes/" + fixKey(model.EcosystemDeb, "debian", "12", "openssh")).has(t, 200, "Check all")
+	for _, a := range []answer{
+		v.post("/findings/check", url.Values{"query": {fix.value(t, "query")}, "from": {fix.value(t, "from")}}),
+		v.post("/machines/change", url.Values{"machine": {machineOf("web-03")}, "do": {"again"}}),
+	} {
+		a.has(t, 200, "has begun.", "This page does not follow it.", "Open the scan").hasNot(t, "being checked now")
+	}
+}

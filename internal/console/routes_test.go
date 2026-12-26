@@ -347,7 +347,7 @@ func TestEveryRoute(t *testing.T) {
 	c.page("/findings/closed", "2 findings closed in the last 30 days")
 	c.call("PATCH", "/api/v1/findings/"+id, map[string]any{"note": "too late"}, 409)
 	both = url.Values{"finding": {alpine}, "do": {"again"}}
-	c.page("/findings").submit("/findings/selection", both, 200, "").has("Check 1 machine again?").submit("/findings/check", nil, 303, "/findings").follow("1 machine is being checked now")
+	c.page("/findings").submit("/findings/selection", both, 200, "").has("Check 1 machine again?").submit("/findings/check", nil, 303, "/findings").follow("A scan of 1 machine has begun")
 	eventually(t, "a third scan", ended(text(c.call("POST", "/api/v1/findings/check", map[string]any{"ids": []string{alpine}}, 201), "id")))
 	c.page("/fixes/"+key).submit("/findings/check", nil, 303, ".*")
 

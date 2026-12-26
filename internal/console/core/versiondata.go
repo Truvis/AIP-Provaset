@@ -3,6 +3,7 @@ package core
 import (
 	"cmp"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -126,8 +127,9 @@ func (v VersionCheck) Text() string {
 	return ""
 }
 
-// notCompared is the sentence of the scanner that only counts what NotChecked names.
-const notCompared = " installed package(s) could not be compared with the row data"
+// notCompared is the sentence of the scanner that only counts what NotChecked names. A
+// report that an older one has written says "row data".
+var notCompared = regexp.MustCompile(` installed package\(s\) could not be compared with the (version|row) data$`)
 
 // gap says what the version data leaves open on a system that it covers. A list of
 // machines has the state alone, and the page of one has the names and the reasons.
@@ -153,7 +155,7 @@ func (v VersionCheck) gap() string {
 		}
 	}
 	for _, r := range v.Reasons {
-		if !strings.HasSuffix(r, notCompared) && len(r) > 0 && len(say) < 1200 {
+		if !notCompared.MatchString(r) && len(r) > 0 && len(say) < 1200 {
 			say += " " + strings.ToUpper(r[:1]) + strings.TrimSuffix(r[1:], ".") + "."
 		}
 	}

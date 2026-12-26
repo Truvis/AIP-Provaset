@@ -420,11 +420,11 @@ func TestIncomplete(t *testing.T) {
 	check("good", hostFacts("debian", "12", openssl))
 	check("a skipped line about an installed package", hostFacts("debian", "13", openssl), "1 line(s) of rows/debian-13.jsonl.gz", "1 installed package(s)")
 	check("a skipped line about something else", hostFacts("debian", "13", map[string]model.PkgFact{"bash": pkg("5", "bash", "")}), "1 line(s)")
-	check("no copy of the file", hostFacts("alpine", "3.22.1", openssl), "rows/alpine-3.22.jsonl.gz is not usable: sha256 mismatch", "no row data for alpine 3.22.1")
+	check("no copy of the file", hostFacts("alpine", "3.22.1", openssl), "rows/alpine-3.22.jsonl.gz is not usable: sha256 mismatch", "no version data for alpine 3.22.1")
 	check("last good copy", hostFacts("ubuntu", "24.04", openssl), "is from 2026-12-23T18:00:00Z, because the newer file was refused: size mismatch")
-	check("a rebuild of RHEL", hostFacts("rocky", "9.4", openssl), "no row data for rocky 9.4: only single detections were checked")
-	check("other release", hostFacts("debian", "11", openssl), "no row data for debian 11")
-	check("rolling release", hostFacts("arch", "", openssl), "no row data for arch:")
+	check("a rebuild of RHEL", hostFacts("rocky", "9.4", openssl), "no version data for rocky 9.4: only single detections were checked")
+	check("other release", hostFacts("debian", "11", openssl), "no version data for debian 11")
+	check("rolling release", hostFacts("arch", "", openssl), "no version data for arch:")
 	noOS := hostFacts("debian", "12", openssl)
 	noOS.OS = nil
 	check("no distribution", noOS, "the distribution is unknown")
@@ -435,7 +435,7 @@ func TestIncomplete(t *testing.T) {
 		t.Errorf("a skipped package: %+v", r.NotChecked)
 	}
 	// Content without any bundle.
-	contains(t, "no bundles", strings.Join(New(nil, nil).Host(hostFacts("debian", "12", openssl)).Incomplete, "\n"), "no row data for debian 12")
+	contains(t, "no bundles", strings.Join(New(nil, nil).Host(hostFacts("debian", "12", openssl)).Incomplete, "\n"), "no version data for debian 12")
 }
 
 // A version that cannot be compared is never "not affected".

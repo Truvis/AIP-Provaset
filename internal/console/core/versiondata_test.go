@@ -30,7 +30,7 @@ func TestVersionGapNamesPackages(t *testing.T) {
 		{VersionCheck{State: VersionPartial}, "The version data covers this system only in part."},
 		{VersionCheck{State: VersionPartial, Reasons: []string{"the version of a snap is not read, so nothing is known about firefox"}},
 			"The version data covers this system only in part. The version of a snap is not read, so nothing is known about firefox."},
-		{VersionCheck{State: VersionPartial, NotCheckedN: 1, NotChecked: not("php7.4"), Reasons: []string{"1 installed package(s) could not be compared with the row data"}},
+		{VersionCheck{State: VersionPartial, NotCheckedN: 1, NotChecked: not("php7.4"), Reasons: []string{"1 installed package(s) could not be compared with the version data"}},
 			"1 installed package could not be compared with the version data: php7.4. About php7.4: php7.4 is a program that Debian 12 does not have."},
 		{VersionCheck{State: VersionPartial, NotCheckedN: 2, NotChecked: not("php7.4", "python2.7")}, "2 installed packages could not be compared with the version data: php7.4 and python2.7. About php7.4: php7.4 is a program that Debian 12 does not have."},
 		{VersionCheck{State: VersionPartial, NotCheckedN: 9, NotChecked: not("a", "b", "c", "d", "e", "f", "g", "h", "i")}, "9 installed packages could not be compared with the version data: a, b, c, d, e and 4 more. About a: a is a program that Debian 12 does not have."},
