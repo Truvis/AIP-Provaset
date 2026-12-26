@@ -382,6 +382,7 @@ func (s *Server) duePage(w http.ResponseWriter, r *Request, status int, form *Fo
 	if page.Other = other; form == nil {
 		form = NewForm(values)
 	}
+	form.Stored(versionOf(current), dueShared)
 	if page.Form, page.Rows = form, dueRows(form); page.Off && preview == nil && !form.Refused {
 		x, err := targets.Preview(ctx, p, rules, false)
 		if err != nil {
@@ -463,6 +464,12 @@ func policyRows(now time.Time, list []core.TargetPolicy, whole bool) []policyRow
 	return out
 }
 
+func versionOf(p core.TargetPolicy) url.Values {
+	return url.Values{"version": {strconv.FormatInt(p.Version, 10)}}
+}
+
+var dueShared = []Shared{{Key: "version", Words: "the days", Only: true}}
+
 func (s *Server) dueDatesSet(w http.ResponseWriter, r *Request) error {
 	form, err := FormOf(r)
 	if err != nil {
@@ -480,6 +487,13 @@ func (s *Server) dueDatesSet(w http.ResponseWriter, r *Request) error {
 		return s.Done(w, r, "/settings/due-dates", Flash{Lead: "The due dates are switched off.", Text: "Findings have no due date now, so none can be late. The versions stay."})
 	}
 	form.Lead = "Nothing was saved."
+	current, err := targets.Current(ctx, p)
+	if err != nil && !errors.Is(err, core.ErrNotFound) {
+		return err
+	}
+	if !form.Rebase(versionOf(current), dueShared) {
+		return s.duePage(w, r, http.StatusConflict, form, nil)
+	}
 	rules, err := dueForm(form)
 	if err == nil && form.Is("do", "preview") {
 		var x core.TargetPreview

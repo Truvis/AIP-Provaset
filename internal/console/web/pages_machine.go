@@ -977,6 +977,18 @@ func (s *Server) machineEdit(w http.ResponseWriter, r *Request) error {
 	return s.machineForm(w, r, http.StatusOK, nil)
 }
 
+// machineValues are the settings of a machine as the form has them.
+func machineValues(m core.Machine) url.Values {
+	v := url.Values{"mname": {m.Name}, "mowner": {m.Owner}, "mtags": {strings.Join(m.Tags, ", ")}, "importance": {string(m.Importance)}, "internet": {string(m.Internet)}, "mnote": {m.Notes}, "mkey": {m.CredentialID}}
+	if m.Enabled {
+		v.Set("enabled", "yes")
+	}
+	return v
+}
+
+var machineShared = []Shared{{Key: "mname", Words: "the name"}, {Key: "mowner", Words: "the owner"}, {Key: "mtags", Words: "the tags"}, {Key: "importance", Words: "the importance"},
+	{Key: "internet", Words: "whether the internet reaches it"}, {Key: "mnote", Words: "the note"}, {Key: "mkey", Words: "the key"}, {Key: "enabled", Words: "whether it is scanned", Box: true}}
+
 func (s *Server) machineForm(w http.ResponseWriter, r *Request, status int, form *Form) error {
 	page, err := s.machineHead(r, partSettings)
 	if err != nil {
@@ -984,10 +996,7 @@ func (s *Server) machineForm(w http.ResponseWriter, r *Request, status int, form
 	}
 	ctx, m := r.Context(), page.Machine
 	if form == nil {
-		form = NewForm(url.Values{"mname": {m.Name}, "mowner": {m.Owner}, "mtags": {strings.Join(m.Tags, ", ")}, "importance": {string(m.Importance)}, "internet": {string(m.Internet)}, "mnote": {m.Notes}, "mkey": {m.CredentialID}})
-		if m.Enabled {
-			form.Values.Set("enabled", "yes")
-		}
+		form = NewForm(machineValues(m)).Stored(machineValues(m), machineShared)
 	}
 	x := &machineSettings{Form: form, Enabled: form.Is("enabled", "yes")}
 	form.Name("mname", "name", "the name")
@@ -1042,6 +1051,10 @@ func (s *Server) machineUpdate(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
+	form.Lead = "The changes were not saved."
+	if !form.Rebase(machineValues(m), machineShared) {
+		return s.machineForm(w, r, http.StatusConflict, form)
+	}
 	name, owner, notes, tags, enabled := form.Get("mname"), form.Get("mowner"), strings.TrimSpace(form.Values.Get("mnote")), splitTags(form.Get("mtags")), form.Is("enabled", "yes")
 	in := core.MachineChange{Name: &name, Owner: &owner, Notes: &notes, Tags: &tags, Enabled: &enabled}
 	if v := core.Importance(form.Get("importance")); v != "" {
@@ -1059,7 +1072,6 @@ func (s *Server) machineUpdate(w http.ResponseWriter, r *Request) error {
 			return err
 		}
 	}
-	form.Lead = "The changes were not saved."
 	next, err := services.Machines.Update(ctx, p, id, in)
 	if form.Refuse(err) {
 		return s.machineForm(w, r, http.StatusBadRequest, form)

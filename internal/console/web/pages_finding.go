@@ -185,7 +185,7 @@ func (s *Server) findingData(ctx context.Context, r *Request, id string, q findi
 		}
 		page.Work = openWork(now, f, d.Exception)
 	}
-	page.Form = NewForm(url.Values{"work": {string(cmp.Or(f.Work.State, core.WorkNone))}, "owner": {f.Work.Owner}, "due": {isoDate(f.DueAt)}, "ticket": {f.Work.TicketURL}, "note": {f.Work.Note}})
+	page.Form = NewForm(workValues(f)).Stored(workValues(f), workShared)
 	page.fields()
 	page.CanCheck = page.Operator && d.Running == nil && m.Enabled
 	page.CanExcept = page.Operator && f.Status == core.FindingOpen
@@ -477,6 +477,13 @@ func noteOf(note string) Pair {
 }
 
 // fields are those of the form beside the finding.
+// workValues is the work on a finding as the form has it.
+func workValues(f core.Finding) url.Values {
+	return url.Values{"work": {string(cmp.Or(f.Work.State, core.WorkNone))}, "owner": {f.Work.Owner}, "due": {isoDate(f.DueAt)}, "ticket": {f.Work.TicketURL}, "note": {f.Work.Note}}
+}
+
+var workShared = []Shared{{Key: "work", ID: "ws", Words: "the work"}, {Key: "owner", ID: "wo", Words: "the owner"}, {Key: "due", ID: "wd", Words: "the due date"}, {Key: "ticket", ID: "wt", Words: "the ticket"}, {Key: "note", ID: "wn", Words: "the note"}}
+
 func (p *findingPage) fields() {
 	f := p.Form
 	f.Name("ws", "work", "the work")
@@ -890,6 +897,20 @@ func (s *Server) findingChange(w http.ResponseWriter, r *Request) error {
 		return err
 	}
 	f := detail.Finding
+	again := func(status int, err error) error {
+		page, err2 := s.findingData(r.Context(), r, id, q)
+		if err2 != nil {
+			return err2
+		}
+		page.Form = form
+		page.fields()
+		form.Refuse(err)
+		page.fields()
+		return s.renderFinding(w, r, status, page)
+	}
+	if !form.Rebase(workValues(f), workShared) {
+		return again(http.StatusConflict, nil)
+	}
 	var problems core.Problems
 	due := form.DateEnd("due", &problems, "due_at")
 	// Only what differs is a change: a date of the rule that the form shows
@@ -921,15 +942,7 @@ func (s *Server) findingChange(w http.ResponseWriter, r *Request) error {
 		err = problems.Err()
 	}
 	if core.AsError(err) != nil && core.AsError(err).Code == core.CodeInvalid {
-		page, err2 := s.findingData(r.Context(), r, id, q)
-		if err2 != nil {
-			return err2
-		}
-		page.Form = form
-		page.fields()
-		form.Refuse(err)
-		page.fields()
-		return s.renderFinding(w, r, http.StatusBadRequest, page)
+		return again(http.StatusBadRequest, err)
 	}
 	if err != nil {
 		return err

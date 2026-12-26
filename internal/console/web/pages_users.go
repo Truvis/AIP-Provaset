@@ -304,8 +304,10 @@ func userFormOf(u core.User) *Form {
 	for _, role := range u.Roles {
 		v.Add("role", string(role))
 	}
-	return NewForm(v)
+	return NewForm(v).Stored(v, userShared)
 }
+
+var userShared = []Shared{{Key: "dn", Words: "the name in reports"}, {Key: "role", ID: "roles", Words: "the roles", Box: true}}
 
 // userForm shows one user. refusal is why the last action was not possible.
 func (s *Server) userForm(w http.ResponseWriter, r *Request, status int, form *Form, u core.User, refusal *core.Error) error {
@@ -366,6 +368,17 @@ func (s *Server) userChange(w http.ResponseWriter, r *Request) error {
 		in.Disabled = &off
 		say = map[bool]string{true: "The account is disabled. All of its sessions have ended.", false: "The account works again."}[off]
 	default:
+		id, err := r.PathID()
+		if err != nil {
+			return err
+		}
+		u, err := s.opts.Services.Users.Get(r.Context(), r.Principal, id)
+		if err != nil {
+			return err
+		}
+		if !form.Rebase(userFormOf(u).Values, userShared) {
+			return s.userForm(w, r, http.StatusConflict, form, u, nil)
+		}
 		name := form.Get("dn")
 		roles, err := core.ParseRoles(form.Values["role"])
 		if err != nil {
