@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"provaset/internal/cve"
 	"provaset/internal/model"
-	"provaset/internal/rows"
 )
 
 // full is one full update of an invented Windows, and hot one hotpatch.
@@ -33,7 +33,7 @@ type world struct {
 	f       *File
 	fulls   []full
 	hots    []hot
-	repairs map[rows.ID]repair
+	repairs map[cve.ID]repair
 	os      model.OSFact
 	rnd     *rand.Rand
 }
@@ -56,11 +56,11 @@ func (w *world) add(number, month int) {
 // newWorld takes the months of f and invents the rest. The rows of the world have
 // three repairs for every month. One of them does not come with a hotpatch.
 func newWorld(rnd *rand.Rand, f *File, edition string) *world {
-	w := &world{rnd: rnd, repairs: map[rows.ID]repair{}, os: model.OSFact{ID: f.Distro, VersionID: f.Release, PrettyName: f.Release, Installation: InstallServer, Edition: edition, Arch: "x64"}}
+	w := &world{rnd: rnd, repairs: map[cve.ID]repair{}, os: model.OSFact{ID: f.Distro, VersionID: f.Release, PrettyName: f.Release, Installation: InstallServer, Edition: edition, Arch: "x64"}}
 	if f.Distro == model.WindowsClient {
 		w.os.Installation = InstallClient
 	}
-	s := &statement{fixed: map[int][]rows.ID{}}
+	s := &statement{fixed: map[int][]cve.ID{}}
 	w.f = &File{Distro: f.Distro, Release: f.Release, line: f.line, months: f.months, lines: map[string]*statement{"windows-x64": s}}
 	w.add(max(1, f.months[0].update-100), -1)
 	base := 0 // the baseline can be from before the first month of the rows
@@ -90,7 +90,7 @@ func newWorld(rnd *rand.Rand, f *File, edition string) *world {
 			base = len(w.fulls) - 1
 		}
 		for k := range 3 {
-			id, _ := rows.ParseCVE(fmt.Sprintf("CVE-2099-%d", 1000+i*3+k))
+			id, _ := cve.ParseCVE(fmt.Sprintf("CVE-2099-%d", 1000+i*3+k))
 			w.repairs[id] = repair{i, k == 0}
 			s.fixed[m.update] = append(s.fixed[m.update], id)
 		}
@@ -107,7 +107,7 @@ func newWorld(rnd *rand.Rand, f *File, edition string) *world {
 	for _, x := range w.fulls {
 		w.f.history.full = append(w.f.history.full, x.number)
 	}
-	s.more.hotpatch = map[rows.ID]int{}
+	s.more.hotpatch = map[cve.ID]int{}
 	for _, h := range w.hots {
 		w.f.history.hotpatches[h.number] = w.fulls[h.base].number
 		for id, r := range w.repairs {

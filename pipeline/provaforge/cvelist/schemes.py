@@ -1,10 +1,14 @@
-"""How the versions of Windows and of network systems are written and compared.
+"""How the versions of Windows, of network systems and of programs are written and compared.
 
 A comparison has four answers: below (-1), equal (0), above (1) and None for
 "not comparable". None is never read as "not affected". Every scheme parses
 first: text that does not fit gives None from parse, and a person or an
 "undetermined" row deals with it. Nothing is guessed from a text that only
 looks similar.
+
+internal/scheme/scheme.go is the same table for the scanner. A new scheme goes into
+both, and into the vectors that hold the two against each other
+(tests/test_judge_vectors.py).
 """
 
 from __future__ import annotations
@@ -197,6 +201,43 @@ def _exact(text: str) -> Key | None:
     return ((text,), ()) if match else None
 
 
+# Programs. All versions of one are a single line, and "train" says how many places of it name a branch.
+_PLACES = 6
+_RELEASED = (9, 0)  # behind the numbers: a release stands above every version before it and below its patches
+_EARLY = ("eap", "alpha", "beta", "m", "rc")
+
+
+def _places(numbers: str) -> tuple[int, ...]:
+    """9.0.1 with zeros behind it: 15 and 15.0 are the same version."""
+    found = _numbers(numbers)
+    return found + (0,) * (_PLACES - len(found))
+
+
+def _dotted(text: str) -> Key | None:
+    """8.5.16. Numbers between dots."""
+    return ((), (*_places(text), *_RELEASED)) if re.fullmatch(r"[0-9]{1,9}(?:\.[0-9]{1,9}){0,5}", text, re.ASCII) else None
+
+
+def _early(text: str) -> Key | None:
+    """As dotted. 9.0.0.M1, 9.0.0-RC2, 2.4.0-alpha and 9.3.0-eap01 come before the release."""
+    match = re.fullmatch(r"([0-9]{1,9}(?:\.[0-9]{1,9}){0,5})(?:[.-](eap|alpha|beta|M|RC|rc)([0-9]{0,4}))?", text, re.ASCII)
+    if not match:
+        return None
+    return (), (*_places(match.group(1)), *((_EARLY.index(match.group(2).lower()), int(match.group(3) or 0)) if match.group(2) else _RELEASED))
+
+
+def _zimbra(text: str) -> Key | None:
+    """As dotted. 9.0.0-P41 is patch 41 of 9.0.0 and comes after it."""
+    match = re.fullmatch(r"([0-9]{1,9}(?:\.[0-9]{1,9}){0,5})(?:-P([0-9]{1,3}))?", text, re.ASCII)
+    return ((), (*_places(match.group(1)), _RELEASED[0], int(match.group(2) or 0))) if match else None
+
+
+def _product(text: str) -> Key | None:
+    """15.2.1748.53, a version of a product of Microsoft. What a branch is stands in its file (microsoft/products.py)."""
+    match = re.fullmatch(r"[0-9]{1,5}(?:\.[0-9]{1,6}){2,3}", text, re.ASCII)
+    return ((), _numbers(text)) if match else None
+
+
 def _count(pattern: str) -> Callable[[str], str]:
     """The version right behind the given one: its last number and one more. pattern finds that number."""
 
@@ -251,6 +292,14 @@ SCHEMES = {
         Scheme("fmc", _ftd, ordered=False),
         Scheme("ise", _ise, ordered=False),
         Scheme("cisco", _exact, ordered=False),
+        # The number behind the name is the train: Confluence cares for 8.5 and 8.9 side by side, Firefox ESR for 115 and
+        # 128, and Firefox for one version.
+        Scheme("dotted", _dotted),
+        Scheme("dotted1", _dotted, train=1),
+        Scheme("dotted2", _dotted, train=2),
+        Scheme("early2", _early, train=2),
+        Scheme("zimbra", _zimbra, train=2),
+        Scheme("numbers", _product),
     )
 }
 

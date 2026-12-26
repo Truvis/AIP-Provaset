@@ -71,7 +71,7 @@ type File struct {
 	subscription string
 	published    string                    // publishedAll, publishedLatest or ""
 	packages     map[string][]*packageLine // by lineKey, the line without a module first. Nil when the lines are in shelf
-	shelf        *blocks                   // the lines of a file that was put on a shelf (need.go). Read both with table.at, File.each and File.about
+	shelf        *shelved                  // the lines of a file that was put on a shelf (need.go). Read both with table.at, File.each and File.about
 	meta         map[ID]Meta
 	kev          map[ID]KEV
 }

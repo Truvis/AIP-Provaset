@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"provaset/internal/rows"
+	"provaset/internal/cve"
 )
 
 // The builds and KB numbers are those of Server 2025 at the end of 2026: the
@@ -47,7 +47,7 @@ func TestExactly(t *testing.T) {
 	} {
 		got := ""
 		for i := 1; i <= 6; i++ {
-			id, _ := rows.ParseCVE(fmt.Sprintf("CVE-2099-%04d", i))
+			id, _ := cve.ParseCVE(fmt.Sprintf("CVE-2099-%04d", i))
 			bound := 0
 			for update, ids := range s.fixed {
 				if slices.Contains(ids, id) {
@@ -70,8 +70,8 @@ func TestExactly(t *testing.T) {
 			t.Errorf("%s: %s, want %s", c.name, got, c.want)
 		}
 	}
-	step, _ := rows.ParseCVE("CVE-2099-0001")
-	alone, _ := rows.ParseCVE("CVE-2099-0007")
+	step, _ := cve.ParseCVE("CVE-2099-0001")
+	alone, _ := cve.ParseCVE("CVE-2099-0007")
 	if !s.more.step[step] || !slices.Equal(s.more.packages[alone], []string{"5012170"}) {
 		t.Error("the flaw that needs more than the update, or the package of its own, is lost")
 	}
@@ -80,7 +80,7 @@ func TestExactly(t *testing.T) {
 // A file from the CVE List alone has no list of updates, and nothing is placed.
 func TestAnOldFileIsNotPlaced(t *testing.T) {
 	f := parse(t, head+body)
-	if _, ok := f.exactly(f.lines["windows-x64"], rows.ID(0), 32370, 32370, true, nil); ok {
+	if _, ok := f.exactly(f.lines["windows-x64"], cve.ID(0), 32370, 32370, true, nil); ok {
 		t.Error("a number was placed without a list")
 	}
 }
@@ -113,7 +113,7 @@ func TestParseRefusesAnUnusableHistory(t *testing.T) {
 // apply docs/research/platforms/tools/started-build-and-microsofts-list.patch.
 func TestAFlawThatNeedsAStepIsNeverNotAffected(t *testing.T) {
 	r := Decide(parse(t, fullHead+fullBody), server("34029"), Proven)
-	step, _ := rows.ParseCVE("CVE-2099-0001")
+	step, _ := cve.ParseCVE("CVE-2099-0001")
 	if slices.Contains(r.NotAffected, step) {
 		t.Error("a flaw that the update alone does not end is called not affected")
 	}

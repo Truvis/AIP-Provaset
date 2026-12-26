@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"provaset/internal/cve"
 	"provaset/internal/model"
-	"provaset/internal/rows"
 )
 
 // Rules holds what tests on real machines have shown.
@@ -31,14 +31,14 @@ func (r Rules) proven(os *model.OSFact) bool {
 
 // Open is a CVE that cannot be decided, with the reason.
 type Open struct {
-	ID    rows.ID
+	ID    cve.ID
 	Fixed string // the build that repairs it, "" when there is none that can be used
 	Why   string
 }
 
 // Hit is a CVE that the machine has.
 type Hit struct {
-	ID    rows.ID
+	ID    cve.ID
 	Fixed Build  // the zero Build when only the day of the flaw decided
 	Month string // of the update that repairs it, "" when it is no monthly one
 	Why   string // how the day decided, "" when a build did
@@ -50,7 +50,7 @@ type Result struct {
 	Kind        string
 	Affected    []Hit
 	Unknown     []Open
-	NotAffected []rows.ID
+	NotAffected []cve.ID
 	// Held is the number of CVEs that the build speaks for and that are not
 	// called "not affected", and HeldWhy says why.
 	Held    int
@@ -97,7 +97,7 @@ func (f *File) decide(m machine, bound int) answer {
 
 // settle asks Microsoft's list where the rule by months and by the started kernel
 // has no answer, and only when no witness contradicts the registry.
-func (f *File) settle(m machine, s *statement, id rows.ID, bound int, facts *model.Facts) answer {
+func (f *File) settle(m machine, s *statement, id cve.ID, bound int, facts *model.Facts) answer {
 	a := f.decide(m, bound)
 	if a == unknown && m.sure == m.host && !m.notStarted {
 		var kbs []string

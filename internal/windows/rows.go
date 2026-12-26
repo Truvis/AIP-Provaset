@@ -10,8 +10,8 @@ import (
 	"slices"
 	"time"
 
+	"provaset/internal/cve"
 	"provaset/internal/model"
-	"provaset/internal/rows"
 )
 
 const (
@@ -48,9 +48,9 @@ func (m monthly) quarter() bool {
 }
 
 type statement struct {
-	fixed map[int][]rows.ID // number of the first repaired update
-	open  []rows.ID         // the record names the release and no usable build
-	more  extra             // empty in a file made from the CVE List alone
+	fixed map[int][]cve.ID // number of the first repaired update
+	open  []cve.ID         // the record names the release and no usable build
+	more  extra            // empty in a file made from the CVE List alone
 }
 
 type header struct {
@@ -178,12 +178,12 @@ func (f *File) read(text []byte, last *string) error {
 		return fmt.Errorf("%.40q is no kind of installation, or the lines are not in order", p.Package)
 	}
 	*last = p.Package
-	s := &statement{fixed: map[int][]rows.ID{}}
-	seen := map[rows.ID]bool{}
-	add := func(ids []string) ([]rows.ID, error) {
-		out := make([]rows.ID, 0, len(ids))
+	s := &statement{fixed: map[int][]cve.ID{}}
+	seen := map[cve.ID]bool{}
+	add := func(ids []string) ([]cve.ID, error) {
+		out := make([]cve.ID, 0, len(ids))
 		for _, id := range ids {
-			c, ok := rows.ParseCVE("CVE-" + id)
+			c, ok := cve.ParseCVE("CVE-" + id)
 			if !ok || seen[c] {
 				return nil, fmt.Errorf("the id %.40q is not usable or stands twice", id)
 			}

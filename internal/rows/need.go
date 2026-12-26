@@ -3,13 +3,12 @@ package rows
 import (
 	"bytes"
 	"cmp"
-	"compress/flate"
-	"io"
 	"maps"
 	"slices"
 	"strings"
 	"sync"
 
+	"provaset/internal/blocks"
 	"provaset/internal/model"
 	"provaset/internal/origin"
 )
@@ -25,9 +24,6 @@ import (
 // Nothing changes in what a file says or in which files are refused. There is no
 // way to see a file on the shelf as an empty one: every reader goes through
 // table.at, File.each or File.about, and these open the blocks.
-
-// blockBytes is the text in one block. A line that is longer has a block of its own.
-const blockBytes = 64 << 10
 
 // Shelf collects the rows files of one content set while they are loaded. It is
 // safe for concurrent use.
@@ -46,13 +42,10 @@ func NewShelf(idx *model.Index) *Shelf {
 	return &Shelf{back: backOf(idx), known: map[string][]ID{}, named: map[ID]struct{}{}, binaries: map[string]map[string]struct{}{}}
 }
 
-// blocks are the lines of a file on the shelf. A line stands behind its package
-// name and a zero byte, and all lines about one name are in one block.
-type blocks struct {
-	first  []string // the first name of each block
-	packed [][]byte
-	size   []int // of the text
-	back   takenBack
+// shelved are the lines of a file on the shelf, by package name.
+type shelved struct {
+	blocks.Blocks
+	back takenBack
 }
 
 // Put takes a rows file whose lines were read, with the text of the bundle that it was
@@ -103,7 +96,7 @@ func (s *Shelf) binary(distro string, names []string) {
 }
 
 // pack writes the usable lines of a file into blocks.
-func (f *File) pack(raw []byte, back takenBack) *blocks {
+func (f *File) pack(raw []byte, back takenBack) *shelved {
 	bad := map[int]bool{}
 	for _, s := range f.Skipped {
 		bad[s.Line] = true
@@ -116,74 +109,26 @@ func (f *File) pack(raw []byte, back takenBack) *blocks {
 		}
 	}
 	slices.Sort(names)
-	out := &blocks{back: back}
-	var text, packed bytes.Buffer
-	first := ""
-	w, _ := flate.NewWriter(nil, flate.BestSpeed) // the level is a valid one
-	shut := func() {
-		if text.Len() == 0 {
-			return
-		}
-		packed.Reset()
-		w.Reset(&packed)
-		w.Write(text.Bytes()) // a buffer takes everything
-		w.Close()
-		out.first, out.packed, out.size = append(out.first, first), append(out.packed, bytes.Clone(packed.Bytes())), append(out.size, text.Len())
-		text.Reset()
-	}
+	w := blocks.NewWriter()
 	_, rest, _ := bytes.Cut(raw, []byte{'\n'})
-	last, at := "", 0
+	at := 0
 	_ = eachLine(rest, func(number int, line []byte) error { // the function never returns an error
-		if bad[number] {
-			return nil
+		if !bad[number] {
+			w.Add(names[at], line)
+			at++
 		}
-		name := names[at]
-		at++
-		if name != last && text.Len() > 0 && text.Len()+len(line) > blockBytes {
-			shut()
-		}
-		if text.Len() == 0 {
-			first = name
-		}
-		last = name
-		text.WriteString(name)
-		text.WriteByte(0)
-		text.Write(line)
-		text.WriteByte('\n')
 		return nil
 	})
-	shut()
-	return out
-}
-
-var inflaters = sync.Pool{New: func() any { return flate.NewReader(nil) }}
-
-// open returns the text of a block. The blocks were made in this process from a
-// file that was checked, so a mistake here means that the memory was changed, and
-// no answer is better than a wrong one: the scan of the target fails.
-func (b *blocks) open(i int) []byte {
-	r := inflaters.Get().(io.ReadCloser)
-	defer inflaters.Put(r)
-	text := make([]byte, b.size[i])
-	if err := r.(flate.Resetter).Reset(bytes.NewReader(b.packed[i]), nil); err != nil {
-		panic("rows: a block cannot be opened: " + err.Error())
-	}
-	if _, err := io.ReadFull(r, text); err != nil {
-		panic("rows: a block cannot be opened: " + err.Error())
-	}
-	return text
+	return &shelved{w.Close(), back}
 }
 
 // read parses the lines of a text for which want is true.
-func (b *blocks) read(f *File, text []byte, want func(name, line []byte) bool) []*packageLine {
+func (b *shelved) read(f *File, text []byte, want func(name, line []byte) bool) []*packageLine {
 	p := lineParser{scheme: f.ecosystem.Scheme(), checked: map[string]error{}, trusted: true}
 	var out []*packageLine
-	for len(text) > 0 {
-		var line []byte
-		line, text, _ = bytes.Cut(text, []byte{'\n'})
-		name, line, _ := bytes.Cut(line, []byte{0})
+	blocks.Each(text, func(name, line []byte) {
 		if !want(name, line) {
-			continue
+			return
 		}
 		pl, err := p.parse(line)
 		if err != nil {
@@ -191,18 +136,15 @@ func (b *blocks) read(f *File, text []byte, want func(name, line []byte) bool) [
 		}
 		b.back.line(f.Entry, pl)
 		out = append(out, pl)
-	}
+	})
 	return out
 }
 
 // about returns the lines about a package name, source and binary. open gives the
 // text of a block.
-func (b *blocks) about(f *File, name string, open func(i int) []byte) []*packageLine {
-	i, exact := slices.BinarySearch(b.first, name)
-	if !exact {
-		i--
-	}
-	if i < 0 {
+func (b *shelved) about(f *File, name string, open func(i int) []byte) []*packageLine {
+	i, ok := b.Find(name)
+	if !ok {
 		return nil
 	}
 	return b.read(f, open(i), func(n, _ []byte) bool { return string(n) == name })
@@ -227,8 +169,8 @@ func (f *File) some(line func(name, line []byte) bool, block func([]byte) bool, 
 		}
 		return
 	}
-	for i := range f.shelf.packed {
-		text := f.shelf.open(i)
+	for i := range f.shelf.Len() {
+		text := f.shelf.Open(i)
 		if !block(text) {
 			continue
 		}
@@ -278,7 +220,7 @@ func (t *table) at(key string) []*packageLine {
 	if t.asked != nil {
 		have = t.asked.lines(name, f.shelf, read)
 	} else {
-		have = read(f.shelf.open)
+		have = read(f.shelf.Open)
 	}
 	if binary {
 		return have[1]
@@ -296,14 +238,14 @@ type asked struct {
 	text []byte
 }
 
-func (a *asked) lines(name string, shelf *blocks, read func(open func(i int) []byte) [2][]*packageLine) [2][]*packageLine {
+func (a *asked) lines(name string, shelf *shelved, read func(open func(i int) []byte) [2][]*packageLine) [2][]*packageLine {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	lines, ok := a.have[name]
 	if !ok {
 		lines = read(func(i int) []byte {
 			if a.last != i+1 {
-				a.text, a.last = shelf.open(i), i+1
+				a.text, a.last = shelf.Open(i), i+1
 			}
 			return a.text
 		})

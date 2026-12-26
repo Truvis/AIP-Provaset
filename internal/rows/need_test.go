@@ -102,8 +102,8 @@ func TestAShelfChangesNoAnswer(t *testing.T) {
 				t.Fatalf("skipped %+v", f.Skipped[0])
 			}
 			if shelve {
-				if shelf.Put(f, []byte(text)); f.packages != nil || len(f.shelf.packed) < 3 {
-					t.Fatalf("%s is in %d blocks", release, len(f.shelf.packed))
+				if shelf.Put(f, []byte(text)); f.packages != nil || f.shelf.Len() < 3 {
+					t.Fatalf("%s is in %d blocks", release, f.shelf.Len())
 				}
 			}
 			loaded = append(loaded, Loaded{Entry: f.Entry, File: f, Status: model.BundleCurrent})
@@ -236,7 +236,7 @@ func TestABlockThatWasChangedGivesNoAnswer(t *testing.T) {
 	shelf := NewShelf(nil)
 	shelf.Put(f, []byte(text))
 	d := NewFrom(shelf, []Loaded{{Entry: f.Entry, File: f, Status: model.BundleCurrent}}, nil)
-	f.shelf.packed[0] = f.shelf.packed[0][:len(f.shelf.packed[0])/2]
+	clear(f.shelf.Packed(0))
 	ends := func(what string, f func()) {
 		t.Helper()
 		defer func() {

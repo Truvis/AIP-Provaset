@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"time"
 
-	"provaset/internal/rows"
+	"provaset/internal/cve"
 )
 
 // Files that Microsoft's own documents and pages were read for know every
@@ -35,11 +35,11 @@ type history struct {
 
 // extra is what a line says beyond the first repaired cumulative update.
 type extra struct {
-	hotpatch map[rows.ID]int      // the first hotpatch with the repair
-	beside   map[rows.ID][]string // KB numbers: a machine with hotpatches needs one of these packages
-	packages map[rows.ID][]string // KB numbers: every machine needs one of these, and no build shows it
-	step     map[rows.ID]bool     // the update alone does not end it, by Microsoft's words
-	day      map[rows.ID]string   // when Microsoft published a flaw of which no source names a build
+	hotpatch map[cve.ID]int      // the first hotpatch with the repair
+	beside   map[cve.ID][]string // KB numbers: a machine with hotpatches needs one of these packages
+	packages map[cve.ID][]string // KB numbers: every machine needs one of these, and no build shows it
+	step     map[cve.ID]bool     // the update alone does not end it, by Microsoft's words
+	day      map[cve.ID]string   // when Microsoft published a flaw of which no source names a build
 }
 
 var kbRE = regexp.MustCompile(`^[0-9]{6,7}$`)
@@ -70,8 +70,8 @@ func newHistory(full []int, hotpatches map[string]int) (history, error) {
 // extra reads the members of a line that a file from the CVE List alone lacks.
 // They speak only about flaws that the line names anyway.
 func (f *File) extra(p *packageLine, s *statement) (extra, error) {
-	x := extra{hotpatch: map[rows.ID]int{}, beside: map[rows.ID][]string{}, packages: map[rows.ID][]string{}, step: map[rows.ID]bool{}, day: map[rows.ID]string{}}
-	fixed, open := map[rows.ID]bool{}, map[rows.ID]bool{}
+	x := extra{hotpatch: map[cve.ID]int{}, beside: map[cve.ID][]string{}, packages: map[cve.ID][]string{}, step: map[cve.ID]bool{}, day: map[cve.ID]string{}}
+	fixed, open := map[cve.ID]bool{}, map[cve.ID]bool{}
 	for _, ids := range s.fixed {
 		for _, id := range ids {
 			fixed[id] = true
@@ -80,9 +80,9 @@ func (f *File) extra(p *packageLine, s *statement) (extra, error) {
 	for _, id := range s.open {
 		open[id] = true
 	}
-	each := func(ids []string, known map[rows.ID]bool, use func(rows.ID) error) error {
+	each := func(ids []string, known map[cve.ID]bool, use func(cve.ID) error) error {
 		for _, text := range ids {
-			id, ok := rows.ParseCVE("CVE-" + text)
+			id, ok := cve.ParseCVE("CVE-" + text)
 			if !ok || !known[id] {
 				return fmt.Errorf("the id %.40q does not belong to a flaw of this kind", text)
 			}
@@ -97,7 +97,7 @@ func (f *File) extra(p *packageLine, s *statement) (extra, error) {
 		if err != nil || b.Line != f.line {
 			return x, fmt.Errorf("the hotpatch %.40q is not of the line of the file", build)
 		}
-		if err := each(ids, fixed, func(id rows.ID) error {
+		if err := each(ids, fixed, func(id cve.ID) error {
 			if _, twice := x.hotpatch[id]; twice {
 				return errors.New("a flaw has two hotpatches")
 			}
@@ -109,14 +109,14 @@ func (f *File) extra(p *packageLine, s *statement) (extra, error) {
 	}
 	for _, part := range []struct {
 		said  map[string][]string
-		known map[rows.ID]bool
-		into  map[rows.ID][]string
+		known map[cve.ID]bool
+		into  map[cve.ID][]string
 	}{{p.HotpatchKB, fixed, x.beside}, {p.PackageKB, open, x.packages}} {
 		for kb, ids := range part.said {
 			if !kbRE.MatchString(kb) {
 				return x, fmt.Errorf("%.20q is no KB number", kb)
 			}
-			if err := each(ids, part.known, func(id rows.ID) error {
+			if err := each(ids, part.known, func(id cve.ID) error {
 				part.into[id] = append(part.into[id], kb)
 				return nil
 			}); err != nil {
@@ -128,7 +128,7 @@ func (f *File) extra(p *packageLine, s *statement) (extra, error) {
 		if _, err := time.Parse(time.DateOnly, day); err != nil || len(f.days) == 0 {
 			return x, fmt.Errorf("%.20q is no day, or the file does not know the days of its updates", day)
 		}
-		if err := each(ids, open, func(id rows.ID) error {
+		if err := each(ids, open, func(id cve.ID) error {
 			if x.day[id] != "" || x.packages[id] != nil {
 				return errors.New("a flaw has two days, or a package of its own repairs it")
 			}
@@ -138,7 +138,7 @@ func (f *File) extra(p *packageLine, s *statement) (extra, error) {
 			return x, err
 		}
 	}
-	return x, each(p.Step, fixed, func(id rows.ID) error { x.step[id] = true; return nil })
+	return x, each(p.Step, fixed, func(id cve.ID) error { x.step[id] = true; return nil })
 }
 
 // exactly answers for one flaw what Microsoft's list says about a machine whose
@@ -149,7 +149,7 @@ func (f *File) extra(p *packageLine, s *statement) (extra, error) {
 //
 // "Repaired" is meant as in decide: the update brought the repair. A flaw in step
 // needs more than that.
-func (f *File) exactly(s *statement, id rows.ID, bound, host int, hot bool, kbs []string) (a answer, ok bool) {
+func (f *File) exactly(s *statement, id cve.ID, bound, host int, hot bool, kbs []string) (a answer, ok bool) {
 	base, hotpatched := f.history.hotpatches[host]
 	n, named := s.more.hotpatch[id]
 	if !hot || !hotpatched {
