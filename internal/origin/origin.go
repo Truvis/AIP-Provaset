@@ -132,6 +132,10 @@ type Origin struct {
 	backport bool
 }
 
+// Kept reports whether an older release has published the build, and the one that it
+// is seen from has not. The machine was upgraded and kept it.
+func (o Origin) Kept() bool { return o.leftover }
+
 // State is what rows say about a build.
 type State uint8
 
@@ -178,7 +182,9 @@ type Answer struct {
 // and for one that nobody can place. A build that is known to be from a newer
 // release, or that is newer than the whole release, can have a fix that the
 // release has under a higher number or not at all. Then the rows of the release
-// that it is from decide.
+// that it is from decide. So do those of an older release that has published this
+// very version, on a machine that was upgraded half-way: a flaw can be younger
+// than the build.
 func (w World) Judge(p Package, release string, here Claim, others []Claim) Answer {
 	if here.State == Undetermined {
 		return Answer{State: Undetermined, By: -1}
@@ -198,6 +204,11 @@ func (w World) Judge(p Package, release string, here Claim, others []Claim) Answ
 			return Answer{State: Clean, By: -1}
 		}
 		return Answer{State: others[i].State, By: i, Why: fmt.Sprintf("%s %s was built for %s. That %s never had the flaw holds for its own builds", p.Name, p.compared(), Title(w.Distro, others[i].Release.Name), Title(w.Distro, here.Release.Name))}
+	}
+	if here.State == Affected && o.Kind != Foreign {
+		if i := w.kept(p, here, others); i >= 0 {
+			return Answer{State: Clean, By: i, Why: fmt.Sprintf("%s %s was published for %s, whose rows answer for it", p.Name, p.compared(), Title(w.Distro, others[i].Release.Name))}
+		}
 	}
 	a := Answer{State: Undetermined, By: -1}
 	if o.Kind != Foreign {
@@ -649,8 +660,8 @@ func (w World) deb(p Package, release string, r Release) Origin {
 	case last == "":
 		return Origin{Kind: Open}
 	case r.All && less(model.SchemeDeb, v, last):
-		if less(model.SchemeDeb, v, oldest(model.SchemeDeb, r.Versions)) {
-			return Origin{Kind: Open} // from before the list
+		if less(model.SchemeDeb, v, oldest(model.SchemeDeb, r.Versions)) { // from before the list
+			return Origin{Kind: Open, leftover: slices.ContainsFunc(w.Releases, func(o Release) bool { return olderHas(p, r, o) })}
 		}
 		return Origin{Kind: Elsewhere, Why: "is none of the versions that were published for " + Title(w.Distro, release)}
 	case !r.All && atMost(model.SchemeDeb, v, plain(last)):

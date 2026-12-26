@@ -333,6 +333,18 @@ func leftOver(p Package, here Claim, others []Claim) int {
 	return slices.IndexFunc(others, func(c Claim) bool { return olderHas(p, here.Release, c.Release) })
 }
 
+// kept returns the claim of an older release that a deb is from and that says "not
+// affected", -1 without one. The release of the host has another version, and the
+// older one has published exactly this build, so its rows are the ones about it.
+func (w World) kept(p Package, here Claim, others []Claim) int {
+	if p.Ecosystem != model.EcosystemDeb {
+		return -1
+	}
+	return slices.IndexFunc(others, func(c Claim) bool {
+		return c.State == Clean && olderHas(p, here.Release, c.Release) && (c.Bound == "" || w.Holds(p, c, w.Origin(p, c.Release.Name, c.Release)))
+	})
+}
+
 // olderHas reports whether a build is from an older release: that one has it, and
 // the release itself, whose versions are known, has a later one. Debian shows it
 // by the version, with or without the mark of an update. Alpine names the last

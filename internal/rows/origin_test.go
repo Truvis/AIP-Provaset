@@ -70,6 +70,12 @@ func TestBuildsFromElsewhere(t *testing.T) {
 		parseRows(t, "rhel", "9.5", `{"package":"openssh","fixed":{"0:8.7p1-43.el9_5.2":["2099-0001"]}}`))
 	old := data(nil, parseRows(t, "debian", "11", `{"package":"gzip","unfixed":["2099-0030"]}`), published(t, "debian", "12", "latest", `{"package":"coreutils","published":["9.1-1"],"unfixed":["2016-2781"]}`),
 		published(t, "debian", "13", "latest", `{"package":"coreutils","published":["9.7-3"],"unfixed":["2016-2781"]}`))
+	// A Debian 13 that was upgraded half-way. The rows are those of 26 December 2026.
+	half := data(nil,
+		published(t, "debian", "12", "latest", `{"package":"coreutils","published":["9.1-1"],"unfixed":["2016-2781"],"not_affected":["2024-0684"]}`,
+			`{"package":"pcre2","published":["10.42-1+deb12u2"],"fixed":{"10.42-1+deb12u1":["2026-86145"]},"not_affected":["2025-58050"]}`),
+		published(t, "debian", "13", "latest", `{"package":"coreutils","published":["9.7-3"],"fixed":{"9.4-1":["2016-2781"],"9.5-1":["2024-0684"],"9.6-1":["2099-0040"]}}`,
+			`{"package":"pcre2","published":["10.46-1~deb13u3"],"fixed":{"10.46-1~deb13u1":["2025-58050"],"10.46-1~deb13u2":["2026-86145"]}}`))
 	from := func(vendor string, p model.PkgFact) model.PkgFact { p.Vendor = vendor; return p }
 	for _, c := range []struct {
 		name                     string
@@ -118,6 +124,12 @@ func TestBuildsFromElsewhere(t *testing.T) {
 		{"of another vendor, older than the flaw", debian, "debian", "12", map[string]model.PkgFact{"ranged": pkg("1.4-1~bookworm", "ranged", "")}, "", "2099-0022", "", "", ""},
 		{"of another vendor, above the fix", debian, "debian", "12", map[string]model.PkgFact{"ranged": pkg("1.9-1~bookworm", "ranged", "")}, "", "", "2099-0022", "", `has "bookworm" in its version`},
 		{"of another vendor, with the flaw", debian, "debian", "12", map[string]model.PkgFact{"ranged": pkg("1.6-1~bookworm", "ranged", "")}, "2099-0022", "", "", "1.8-1", ""},
+		{"coreutils of Debian 12 kept on 13: one flaw is younger, one its release does not name", half, "debian", "13", map[string]model.PkgFact{"coreutils": pkg("9.1-1", "coreutils", "")},
+			"2016-2781 2099-0040", "2024-0684", "", "9.4-1", ""},
+		{"pcre2 of Debian 12 with its fixes", half, "debian", "13", map[string]model.PkgFact{"libpcre2-8-0": pkg("10.42-1+deb12u2", "pcre2", "")}, "", "2025-58050 2026-86145", "", "", ""},
+		{"pcre2 of Debian 12 without them", half, "debian", "13", map[string]model.PkgFact{"libpcre2-8-0": pkg("10.42-1", "pcre2", "")}, "2026-86145", "2025-58050", "", "10.46-1~deb13u2", ""},
+		{"a version that Debian 12 never had", half, "debian", "13", map[string]model.PkgFact{"coreutils": pkg("9.3-1", "coreutils", "")}, "2016-2781 2024-0684 2099-0040", "", "", "9.4-1", ""},
+		{"coreutils of Debian 13", half, "debian", "13", map[string]model.PkgFact{"coreutils": pkg("9.7-3", "coreutils", "")}, "", "2016-2781 2024-0684 2099-0040", "", "", ""},
 		{"needrestart of 24.04 on 22.04", ubuntu, "ubuntu", "22.04", map[string]model.PkgFact{"needrestart": pkg("3.6-7ubuntu4", "needrestart", "")},
 			"2024-48990 2099-0002", "", "", "3.6-7ubuntu4.3", "was published for Ubuntu 24.04 and not for Ubuntu 22.04"},
 		{"a package of 24.04 that 22.04 does not have", ubuntu, "ubuntu", "22.04", map[string]model.PkgFact{"jruby": pkg("9.4.6.0+ds-1ubuntu3", "jruby", "")},

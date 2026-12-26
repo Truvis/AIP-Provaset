@@ -292,6 +292,8 @@ A row of one release says "fixed from version X". A build of a newer release, of
 
 "Affected" stands as before, with one exception: a build that is known to be from a later release is judged by the rows of that release, because a fix can have a lower number there. When those have no answer, a deb or apk stays affected, and an rpm is `version_unknown`: the numbers of Red Hat do not go up from one minor release to the next. "No fix" is weaker than a bound: when the line that the distribution develops on has the fix in an older version than the build, the answer is `version_unknown`, for a build of another vendor and for one of a newer series alike. Any other "affected" about the build of another vendor stands, with a note that the row is about the packages of the distribution.
 
+A machine can be upgraded half-way. When an older release has published a deb and the release of the host has not, "not affected" in the rows of the older release goes before "affected" in those of the host: the flaw came later, or the older release has fixed this very build. A flaw that both know has the fixed version of the host. So `coreutils 9.1-1` of Debian 12 on a Debian 13 has no flaw that came with 9.2.
+
 A package that the file of the release does not name at all is judged by another release that has published this very version, and on Debian by the first newer release that can have it.
 
 A single detection decides only about packages that it could place. The rows of the bundles answer for the others.

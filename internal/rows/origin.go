@@ -359,13 +359,14 @@ func (h *host) elsewhere(p part, i int, id ID, c *comparison) (others []origin.C
 }
 
 // fromElsewhere reports whether a build was made for another release than the
-// one a line is about, or by another vendor.
+// one a line is about, or by another vendor. A build of an older release that was
+// kept is one of these: a flaw can be younger than it is.
 func (h *host) fromElsewhere(p part, i int, b binary) bool {
 	if b.noEpoch {
 		return false
 	}
-	kind := h.seenFrom(p, i, b, h.world(p.installed), h.build(p.installed, b)).Kind
-	return kind == origin.Elsewhere || kind == origin.Foreign
+	o := h.seenFrom(p, i, b, h.world(p.installed), h.build(p.installed, b))
+	return o.Kind == origin.Elsewhere || o.Kind == origin.Foreign || o.Kept()
 }
 
 // vendorNote says about an affected build that another vendor made it. The rows
