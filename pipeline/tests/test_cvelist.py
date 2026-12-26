@@ -17,7 +17,7 @@ from typing import Any
 import pytest
 
 from provaforge.bundles.model import FIXED, UNDETERMINED, FeedError
-from provaforge.cvelist import devices, vmware, windows, write
+from provaforge.cvelist import devices, sentences, vmware, windows, write
 from provaforge.cvelist.__main__ import main
 from provaforge.cvelist.record import Read, from_document, records
 from provaforge.cvelist.schemes import SCHEMES, compare, parse
@@ -690,3 +690,11 @@ def test_a_branch_whose_first_version_is_the_good_one() -> None:
     """CVE-2026-18851: 12.10.0.0 and 12.9.0.2 are good, everything else is affected. "12.10.0" is the same version as 12.10.0.0."""
     item = line("ivanti-epmm", "Endpoint Manager Mobile", [{"version": "12.10.0.0", "status": "unaffected"}, {"version": "12.9.0.2", "status": "unaffected"}], "ivanti", "affected")
     assert said(item, "ivanti", "12.10.0", "12.10.0.0", "12.10.1.0", "12.9.0.1", "12.9.0.2", "12.8.0.9") == "nnnanu"
+
+
+def test_words_of_fortinet_that_turn_a_sentence_around() -> None:
+    found = sentences.affected(" 7.2 all versions are not affected")
+    assert not found.branches
+    found = sentences.affected(" 5.2.0 -> 5.2.9")  # FG-IR-17-099
+    assert found.ranges == {("5.2.0", "5.2.9")}
+    assert sentences.affected(" 6.4 all versions").branches == {"6.4"}

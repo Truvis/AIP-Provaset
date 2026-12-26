@@ -519,3 +519,25 @@ def test_the_makers_are_put_beside_the_list(tmp_path: Path) -> None:
     assert done["cisco-csaf"].did == {"new": 1} and done["fortinet-psirt"].did == {"kept": 1}
     # The record calls 7.0.2 good, the notice affected. It is in the report.
     assert done["fortinet-psirt"].differ.as_list()[0]["reason"] == "fortios: not affected by the CVE List, affected by the maker"
+
+
+def test_the_repairs_of_a_notice_that_lists_versions() -> None:
+    """Between 2022 and 2023 the list of versions stands in the tree, and what repairs them only in the text (FG-IR-23-204)."""
+    versions = ("FortiOS-7.4.0", "FortiOS-7.2.3", "FortiOS-7.2.4", "FortiOS-7.0.6")
+    line = from_fortinet(notice("", "Please upgrade to FortiOS version 7.4.1 or above Please upgrade to FortiOS version 7.2.5 or above Please upgrade to FortiOS version 7.0.8 or above", versions))
+    assert answers(line, "fortios", "7.4.0", "7.4.1", "7.2.4", "7.2.5", "7.0.6", "7.0.7", "7.0.8", "7.6.0", "6.4.9") == [AFFECTED, GOOD, AFFECTED, GOOD, AFFECTED, UNKNOWN, GOOD, GOOD, UNKNOWN]
+    # The list calls 7.4.2 affected and the text calls it the repair: affected.
+    line = from_fortinet(notice("", "Upgrade to FortiOS 7.4.2 or above", ("FortiOS-7.4.1", "FortiOS-7.4.2")))
+    assert answers(line, "fortios", "7.4.2", "7.4.3") == [AFFECTED, UNKNOWN]
+    line = from_fortinet(notice("", "Upgrade to FortiOS 7.4.3 or above AND Set the admin-host", ("FortiOS-7.4.2",)))
+    assert answers(line, "fortios", "7.4.2", "7.4.3") == [AFFECTED, UNKNOWN], "the version alone repairs nothing"
+
+
+def test_a_branch_that_fortinet_calls_not_affected() -> None:
+    names = [("product_version_range", "FortiOS/>=7.0.0|<=7.0.5"), ("product_version_range", "FortiOS/ 6.4 all versions"), ("product_version_range", "FortiOS/ 7.2 all versions")]
+    tree = [branch("vendor", "Fortinet PSIRT", branch("product_family", "FortiOS", *(branch(kind, name, id=str(n)) for n, (kind, name) in enumerate(names))))]
+    reader = devices.Reader()
+    for system, cve, said in fortinet.from_csaf(document.read(csaf(tree, flaw(known_affected=["0"], known_not_affected=["1", "2"]))), reader):
+        reader.merge(system, cve, said, fortinet.FEED)
+    line = reader.line(devices.BY_ID["fortios"])
+    assert answers(line, "fortios", "7.0.5", "7.0.6", "6.4.9", "7.2.1", "6.2.4") == [AFFECTED, UNKNOWN, GOOD, GOOD, UNKNOWN]

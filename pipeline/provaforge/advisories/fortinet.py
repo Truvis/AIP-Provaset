@@ -76,6 +76,7 @@ def from_notice(advisory: Advisory, reader: devices.Reader) -> Iterator[tuple[de
     """What the CVRF document says about the systems that we have."""
     affected, solution = (next((" ".join(text.split()) for title, text in advisory.notes if title == name), "") for name in _NOTES)
     several = len({flaw.cve for flaw in advisory.flaws}) > 1
+    alike = len({frozenset((p.name, p.version) for p in flaw.products(*AFFECTED)) for flaw in advisory.flaws}) == 1
     for flaw in advisory.flaws:
         if not flaw.cve:
             continue
@@ -93,8 +94,11 @@ def from_notice(advisory: Advisory, reader: devices.Reader) -> Iterator[tuple[de
             text = _about(affected, flaw.cve)
             if not listed and text and not (several and text == affected):
                 reader.spoken(system, said, _parts(text, system))
-                repair = _about(solution, flaw.cve)
-                if not _MORE.search(repair):
+            repair = _about(solution, flaw.cve)
+            # Beside a list of versions the text counts too: of 222 repairs that it names 207 stand right behind the last
+            # affected version. Five are called affected in the same notice, and then the version is affected.
+            if said.listed or said.ranges:
+                if not _MORE.search(repair) and (not several or repair != solution or alike):
                     good = sentences.good(repair, system.spoken, devices.PRODUCTS["fortinet"])
                     good = {v for v in good if parse(system.scheme, v)}
                     said.repaired |= devices.good_after(system.scheme, good)

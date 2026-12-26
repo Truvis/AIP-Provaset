@@ -21,7 +21,7 @@ _B = r"[0-9]{1,2}\.[0-9]{1,2}(?![0-9]|\.[0-9])"
 _DOWN = r"(?:,\s*)?(?:and|or)\s+(?:all\s+)?(?:below|before|earlier|prior|lower|older)(?:\s+(?:versions?|releases?))?"
 _ITEMS = re.compile(
     rf"""(?P<heading>{_B}\s*[-:]\s*(?={_V}))
-    |(?P<first>{_V})\s*(?:to|through|thru|until|up\s+to|-)\s*(?P<last>{_V})
+    |(?P<first>{_V})\s*(?:to|through|thru|until|up\s+to|->?)\s*(?P<last>{_V})
     |(?P<until>{_V})\s*{_DOWN}(?!\s+until)
     |(?:before|below|prior\s+to|<)\s*(?P<before>{_V})
     |(?P<one>{_V})
@@ -30,6 +30,7 @@ _ITEMS = re.compile(
     """,
     re.VERBOSE | re.IGNORECASE,
 )
+_NOT = re.compile(r"(?:\s+versions?)?\s+(?:(?:are|is)\s+)?not\b", re.IGNORECASE)
 _ANY = re.compile(r"[0-9]{1,2}\.[0-9]{1,2}")
 _UPGRADE = re.compile(r"upgrade\s+to\s+", re.IGNORECASE)
 _GOOD = re.compile(rf"(?:{_V}|[\s,;:.&/]+|(?:the|following|versions?|releases?|or|and|above|later|newer|higher|upcoming|firmware|branch|patch)(?![a-z0-9])|{_B}(?=\s+branch))", re.IGNORECASE)
@@ -83,7 +84,7 @@ def affected(part: str) -> Sentence:
             out.unsure = True
         elif match["one"]:
             out.listed.add(match["one"])
-        elif match["branch"]:
+        elif match["branch"] and not _NOT.match(part, at):  # "FortiProxy 7.2 all versions are not affected" (FG-IR-21-248)
             out.branches.add(match["branch"])
     if _ANY.search(part, at):
         out.unsure = True
