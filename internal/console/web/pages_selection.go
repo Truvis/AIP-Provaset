@@ -420,6 +420,13 @@ func (s *Server) ownerField(ctx context.Context, r *Request, form *Form) (Field,
 	return form.Field(Field{ID: "own", Name: "owner", Label: "Owner", MaxLength: core.MaxOwner, Autocomplete: "off", Suggest: owners, Hint: "A team or a person. Empty means the owner of the machine."}), nil
 }
 
+// notPassed refuses a due date that somebody sets into the past.
+func notPassed(problems *core.Problems, due, now time.Time) {
+	if !due.IsZero() && due.Before(now) {
+		problems.Addf("due_at", "The date has passed already. Take today or a later day.")
+	}
+}
+
 func dueField(form *Form, now time.Time) Field {
 	return form.Field(Field{ID: "dd", Name: "due", Label: "Due date", Type: "date", Min: isoDate(now), Hint: "Empty means the date of the rule."})
 }
@@ -459,6 +466,7 @@ func (s *Server) findingsChange(w http.ResponseWriter, r *Request) error {
 		}
 	case "due":
 		v := form.DateEnd("due", &problems, "due_at")
+		notPassed(&problems, v, r.Now)
 		change.DueAt = &v
 		said = func(n string) string {
 			if v.IsZero() {

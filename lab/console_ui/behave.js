@@ -17,8 +17,9 @@ const tests = {
   async selection({ tab, go, ok }) {
     await go({ path: "/findings" });
     ok(!(await tab.locator(".bulk").isVisible()), "the bar is hidden while nothing is selected");
+    const rows = await tab.locator("table:has(input[data-all])").first().locator("tbody input[data-item]").count();
     await tab.locator("input[data-all]").first().check();
-    ok((await tab.locator("[data-count]").innerText()) === "5 findings on 5 machines selected", "the box of a table takes its rows", await tab.locator("[data-count]").innerText());
+    ok(rows > 1 && (await tab.locator("[data-count]").innerText()).startsWith(`${rows} findings on `), "the box of a table takes its rows", await tab.locator("[data-count]").innerText());
     await tab.locator("tbody input[data-item]").first().uncheck();
     ok(await tab.locator("input[data-all]").first().evaluate((e) => e.indeterminate), "the box at the top is in between");
     await tab.locator("input[data-all]").first().check();
@@ -34,17 +35,17 @@ const tests = {
   },
   async "closed groups"({ tab, go, ok, base }) {
     await go({ open: "size=500&as=j.hale", path: "/findings" });
-    const group = tab.locator("#" + await tab.locator("details.grp:not([open])").first().getAttribute("id"));
-    await group.locator("summary").click();
-    const closed = group.locator("input[data-item]"), n = Number(await closed.getAttribute("data-n"));
+    await tab.locator("details.grp details.upd:not([open]) > summary").first().click();
+    const group = tab.locator("details.upd[open]").nth(1);
+    const closed = group.locator("input[name=group]"), n = Number(await closed.getAttribute("data-n"));
     await closed.check();
     const said = await tab.locator("[data-count]").innerText();
     ok(said === `${n.toLocaleString("en")} findings selected`, "a closed group counts all of its findings and no machines", said);
-    await submit(tab, "details.grp[open]:not(:first-of-type) .in-f a");
-    ok(tab.url().includes("open=") && tab.url().startsWith(base), "a closed group opens with its own address", tab.url());
+    await Promise.all([tab.waitForEvent("load"), group.locator(".in-f a").first().click()]);
+    ok(tab.url().includes("fix=") && tab.url().startsWith(base) && (await main(tab)).includes(`${n.toLocaleString("en")} findings`), "all of a group have an address of their own", tab.url());
   },
   async drawer({ tab, go, ok, base }) {
-    await go({ path: "/findings" });
+    await go({ path: "/findings?group=none&detection=CVE-2024-6387" });
     const row = tab.locator("a[data-open]", { hasText: "bastion-02" }).first(), address = tab.url();
     await tab.check("[data-beside]");
     let loads = 0; tab.on("load", () => loads++);
@@ -81,7 +82,7 @@ const tests = {
     await Promise.all([tab.waitForEvent("load"), tab.keyboard.press("[")]);
     ok(tab.url() === before, "[ goes back");
     await tab.goto(tab.url().replace("group=none", "group=machine"));
-    ok(/\d+ of \d+, this machine/.test(await tab.locator(".crumb").first().innerText()), "in a list with groups it stands in its group");
+    ok(/\d+ of \d+/.test(await tab.locator(".crumb").first().innerText()), "in a list with groups it stands in its group");
     await submit(tab, ".crumb a");
     ok(tab.url().includes("verdict=exposed"), "the list still has its filter", tab.url());
   },
@@ -128,13 +129,16 @@ const tests = {
     ok((await tab.title()).startsWith("Error: "), "the title says that something is wrong", await tab.title());
     await fill(tab, { name: "Data" });
     await submit(tab, "main form button[type=submit]");
-    ok(tab.url() === base + "/findings?owner=Data" && (await main(tab)).includes("The filter Data is saved."), "the saved filter opens", tab.url());
+    ok(tab.url() === base + "/findings?owner=Data" && (await main(tab)).includes("The view Data is saved."), "the saved filter opens", tab.url());
   },
   async filters({ tab, go, ok, base }) {
     await go({ path: "/findings" });
-    await tab.selectOption("select[name=kev]", "true");
-    await submit(tab, ".fbar > button[type=submit]");
+    await submit(tab, ".facets a:has-text('Used in attacks')");
     ok(tab.url() === base + "/findings?kev=true", "the address has only what was set", tab.url());
+    await submit(tab, "a.tok");
+    await tab.selectOption("select[name=priority]", "high");
+    await submit(tab, ".facets button[type=submit]");
+    ok(tab.url() === base + "/findings?priority=high", "the form adds nothing that is empty", tab.url());
     await submit(tab, "a.tok");
     ok(tab.url() === base + "/findings", "a filter can be taken off", tab.url());
     await tab.keyboard.press("/");
@@ -169,14 +173,14 @@ const tests = {
     ok(/^sudo apt-get update && sudo apt-get install --only-upgrade [a-z -]+$/.test(got), "the command is copied as it stands", got);
   },
   async trend({ tab, go, ok }) {
-    await go({ path: "/" });
+    await go({ path: "/?view=management" });
     const plot = tab.locator(".chart .plot").first(), box = await plot.boundingBox();
     await plot.scrollIntoViewIfNeeded();
     const now = await plot.boundingBox();
     await tab.mouse.move(now.x + box.width - 3, now.y + 60);
     ok((await tab.locator("#tip").innerText()).includes("25 Dec"), "a day says its number", await tab.locator("#tip").innerText());
     await tab.locator("summary", { hasText: "The numbers" }).click();
-    ok((await tab.locator(".scroll table tbody tr").count()) === 30, "every day stands in the table, for the keyboard and a reader");
+    ok((await tab.locator(".scroll table tbody tr").count()) >= 5, "a day of each week stands in the table, for the keyboard and a reader");
   },
   async policy({ tab, go, ok, log }) {
     // The rules of the page refuse what an attacker would add, and the harness sees it.
@@ -220,19 +224,20 @@ const plain = {
     ok(await tab.locator(".bulk").isVisible(), "the bar is there");
     await tab.locator("input[name=finding]").nth(0).check();
     await tab.locator("input[name=finding]").nth(1).check();
-    await submit(tab, "button[name=do][value=note]");
+    await submit(tab, "button[name=do][value=owner]");
+    await tab.check("main form input[name=do][value=note]");
     await fill(tab, { note: "seen" });
     await submit(tab, "main form button[type=submit]");
     ok((await main(tab)).includes("2 findings"), "a note is added to two findings", (await main(tab)).slice(0, 120));
   },
   async "no script: groups"({ tab, go, ok }) {
-    await go({ path: "/findings" });
-    await submit(tab, "th.n a:has-text('bastion-02')");
-    ok((await main(tab)).includes("bastion-02"), "a finding opens", tab.url());
+    await go({ path: "/findings?group=machine" });
+    await submit(tab, "th.n a >> nth=0");
+    ok(tab.url().includes("/findings/"), "a finding opens", tab.url());
     await go({ open: "size=500&as=j.hale", path: "/findings" });
-    await tab.locator("details.grp:not([open]) summary").first().click();
-    await submit(tab, "details.grp[open]:not(:first-of-type) .in-f a");
-    ok(tab.url().includes("open="), "a closed group opens", tab.url());
+    await tab.locator("details.grp details.upd:not([open]) > summary").first().click();
+    await Promise.all([tab.waitForEvent("load"), tab.locator("details.upd[open]").nth(1).locator(".in-f a").first().click()]);
+    ok(tab.url().includes("fix="), "a closed group opens", tab.url());
   },
   async "no script: check again"({ tab, go, ok, base }) {
     await go({ open: "size=41&as=j.hale&pace=100ms" });

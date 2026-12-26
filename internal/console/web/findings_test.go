@@ -302,6 +302,15 @@ func TestExport(t *testing.T) {
 	v.get("/findings/export?verdict=nonsense").has(t, 400)
 }
 
+// A date that somebody sets lies ahead. The date of the rule can have passed.
+func TestDueDateAhead(t *testing.T) {
+	v := visit(t, demo.Options{}, "j.hale")
+	id := findingID("CVE-2024-6387", "db-replica-01")
+	v.post("/findings/change", url.Values{"finding": {id}, "do": {"due"}, "due": {"2020-01-01"}}).has(t, 400, "The date has passed already. Take today or a later day.")
+	v.post("/findings/change", url.Values{"finding": {id}, "do": {"due"}, "due": {"2026-12-25"}}).has(t, 200, "is due on 25 December 2026 now")
+	v.post("/findings/"+id, url.Values{"work": {"none"}, "owner": {""}, "due": {"2020-01-01"}}).has(t, 400, "The date has passed already.")
+}
+
 func TestFilters(t *testing.T) {
 	v := visit(t, demo.Options{}, "j.hale")
 	v.get("/findings/save-filter?owner=Data&kev=true&group=owner&then=fix").has(t, 200, "Save this view", "Used in attacks", "Everybody", "Pinned views stand in the navigation with their number, at most eight. You have no", "None yet.")

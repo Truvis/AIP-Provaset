@@ -1,0 +1,10 @@
+/* The start, the findings, fixes, exceptions, one flaw, the search. */
+
+/* A phone selects rows too. The table of findings hides the boxes there, because no drawing shows them. */
+@media (max-width: 767px) { .ft tr:has(> .pk) { position: relative; padding-left: 36px; } .ft .pk { display: block; position: absolute; left: 0; top: 10px; width: 32px; padding: 0 0 0 5px; } }
+
+/* A long name of an owner stays inside of its line. */
+.l > li > .e .who { max-width: 15rem; white-space: normal; overflow-wrap: anywhere; } @media (max-width: 767px) { .l > li > .e .who { max-width: 44vw; } }
+
+/* A long version breaks inside of a line on a phone. */
+@media (max-width: 767px) { .stack th .ver { white-space: normal; overflow-wrap: anywhere; } }

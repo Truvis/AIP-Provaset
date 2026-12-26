@@ -1101,6 +1101,7 @@ func (s *Server) findingChange(w http.ResponseWriter, r *Request) error {
 	}
 	if form.Get("due") != isoDate(f.DueAt) {
 		change.DueAt = &due
+		notPassed(&problems, due, r.Now)
 	}
 	to := q.one(id)
 	if change.Empty() && problems.Err() == nil {

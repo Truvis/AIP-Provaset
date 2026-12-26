@@ -30,11 +30,11 @@ const both = {
     ok(tab.url() === `${base}/fixes?owner=Platform`, "the filter is in the address", tab.url());
     await tab.goto(`${base}/fixes/save-filter?owner=Platform`);
     await tab.fill("[name=name]", "Platform updates");
-    await submit(tab, "main form.form button[type=submit]");
+    await submit(tab, "main form[action='/filters'] button[type=submit]");
     ok(tab.url() === `${base}/fixes?owner=Platform`, "saving leads back to the list", tab.url());
     await submit(tab, "a:has-text('Change or delete')");
     await submit(tab, "button:has-text('Delete')");
-    ok((await main(tab)).includes("The filter is deleted."), "it is deleted");
+    ok((await main(tab)).includes("The view is deleted."), "it is deleted");
   },
   async "updates become a scan"({ tab, go, ok }) {
     await go({ path: "/fixes" });
