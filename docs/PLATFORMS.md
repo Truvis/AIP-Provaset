@@ -156,6 +156,9 @@ One reader for the CVE List makes the rows of Windows and of devices, one for OS
 | `ranges` as today | PAN-OS needs one range per maintenance release: `10.2.4-h16` is fixed and `10.2.5` is not |
 | `listed`: version to ids | Cisco names affected versions one by one |
 | `else_unknown`: ids | A version that no entry names is unknown for these ids, not "not affected" |
+| `repaired`: from, below, ids | The maker says that a version is good, from here to the end of its line or up to `below`. Only so a version gets "not affected" when the id stands in `else_unknown` |
+| `unknown`: from, ids | From here to the end of the line nobody says anything. Fortinet writes the newest version of the day into its records also when it repairs nothing: "6.2 all versions" became "6.2.0 up to 6.2.12", and 6.2.13 is affected too |
+| `more` in the header | Every further source of the file with feed name, address, licence and time |
 | `months`: build to month, header of Windows files | Rule 2.5 for hotpatched machines |
 | Versions may hold `(` and `)` | `15.2(7)E3` |
 
@@ -166,16 +169,27 @@ One reader for the CVE List makes the rows of Windows and of devices, one for OS
 | `winbuild` | `10.0.26100.34029` | Four numbers. **Not comparable** when the first three differ | Windows 11 24H2 and Server 2025 are both 26100 |
 | `mssql`, `exchange`, `sharepoint` | `15.0.4510.2`, `15.02.1748.053` | Row with the highest start that is not above the host | Leading zeros. One row per branch or cumulative update |
 | `dotnetfx` | several numbers in one text | Each file against its own number | `AND` between the numbers |
-| `ios`, `iosxe`, `asa`, `nxos`, `ftd` | `17.9.4a`, `9.16.4.55` | Equality with a listed version. Order only for display | No fixed version exists in the record |
+| `ios`, `iosxr`, `nxos` | `15.2(7)E3` | Equality with a listed version. Order only for display | No repaired version is named anywhere in public |
+| `iosxe` | `17.9.4a`, `3.16.10S` | Train, number, letter `a` to `v` | `w` to `z` and double letters are builds for one platform: only equal to themselves |
+| `asa`, `ftd`, `fmc` | `9.16.4.104` = `9.16(4)104` | Train of two numbers, then two numbers | ASA builds from 120 on are hot fixes of an older build. 9.20.4.235 is affected where 9.20.4.54 is repaired |
+| `ise` | `3.3 Patch 6` = `3.3.0 p6` | Release, patch | |
+| `cisco` | `20.9.9.1`, `14SU1` | Equality: SD-WAN, Secure Email, Unified Communications Manager | |
 | `panos` | `11.1.10-h25` | Per maintenance release | Several fixed versions in one branch |
-| `fortios` | `7.6.7` | Branch, then three numbers | Special builds: same version, other build |
-| `junos`, `junos-evo` | `23.4R2-S8.13` | Branch, `R`, `S` | Lists with commas |
+| `fortios` | `7.6.7` | Branch, then one number. The same for twelve more products of Fortinet | Special builds: same version, other build |
+| `junos`, `junos-evo` | `23.4R2-S8.13`, `15.1X49-D100` | Branch, `R`, `S`, build | With several ends in one entry a service release repairs its own `R` only |
 | `netscaler` | `14.1-73.64` | Branch first | FIPS and NDcPP builds have a second line |
-| `bigip` | `17.5.1.11` plus hotfix list | Numbers, then the list | 296 open ends: only an engineering hotfix fixes it |
-| `vsphere` | `8.0.3-24674464` | Build inside a release | |
-| `eos`, `routeros`, `aoscx`, `gaia`, `synology`, `qnap` | N 6.2, O H | own rule each | `build 20260507`, `Take 99` |
+| `bigip` | `17.5.1.11` plus hotfix list | Branch of two numbers | 296 open ends: only an engineering hotfix fixes it, and the version does not show it |
+| `vsphere` | `8.0.3-24674464` | Build inside a release | The records say `8.0 U3b`. Up to 6.7 the machine tells no update: 6.7 U3 is `6.7.0` |
+| `eos` | `4.32.2F`, `4.30.9M` | Four numbers over all trains | |
+| `gaia` | `R81.20 Take 99` | Release, take | The take is the repair, the release stays |
+| `sonicos` | `7.0.1-5035`, `6.5.4.14-109n`, `6.5.4.4-44v-21-1452` | Per generation and per kind of machine | Hardware and virtual machines have numbers of their own |
+| `sma100`, `sma1000` | `10.2.1.13-72sv`, `12.4.3-03245` | Three numbers are the line | The short version says nothing |
+| `ivanti` | `22.7R2.14`, `25.1.3.0`, `12.5.0.1` | Branch of two numbers | A repair of EPMM can be a file that leaves the version |
+| `routeros`, `aoscx`, `synology`, `qnap` | N 6.2, O H | own rule each, not built | `build 20260507` |
 | `freebsd` | `15.1-RELEASE-p8`, `1.2_3,1` | epoch, version, revision | Installed and running kernel differ |
 | `semver`, `pep440`, `maven`, `gem` | libraries | the specification of the ecosystem | |
+
+**The order of the statements about one version** [D]: a range or a listed version means affected, whatever else is said. Then `repaired` means good. Then `unknown` and `else_unknown` mean unknown. What is left is good. `judge()` in `provaforge/cvelist/devices.py` is the reference for the engine, and `tests/test_cvelist.py` holds it at every bound.
 
 A comparator answers below, equal, above or **not comparable**. The last one gives `version_unknown`. Each scheme is tested for order (never both a<b and b<a, no circles) and against every record of the CVE List. The share that it can read is written down, and a new release may not lower it.
 
@@ -387,9 +401,9 @@ The job queue is the seam (CONSOLE C4). An engine is the same container with the
 | FreeBSD | Green, notice kept (O B) | VuXML | |
 | .NET | Green, MIT (W 1.3) | `releases.json` of `dotnet/core` | |
 | **Microsoft** | CVE List: green. CVRF, CSAF, release health, Microsoft 365 table: **yellow**, some words tend to red (W 1.2) | Build numbers and months from the CVE List. KB numbers that the machine itself reports. A link to Microsoft's page | KB per flaw, hotpatch builds, supersedence, Microsoft 365 Apps |
-| **Cisco** | CVE List: green, without fixed versions. CSAF: yellow. openVuln: yellow, only for software that may "work, communicate, or interact with Cisco products or services" (N 6.1) | "Listed is affected, not listed is unknown" | The fixed version |
-| Palo Alto | CVE List: green. Own site: **red**, "any commercial purpose" (N 6.1) | CVE List | |
-| Fortinet, Juniper, Arista, F5, NetScaler, VMware, Ivanti, Check Point, Aruba, MikroTik | CVE List: green. Own files: yellow (N 6.1) | CVE List. Check Point and SonicWall write sentences: a rule for one form, the rest unknown | |
+| **Cisco** | CVE List: green, without fixed versions. CSAF: yellow. openVuln: yellow, only for software that may "work, communicate, or interact with Cisco products or services" (N 6.1) | CVE List and CSAF (4.1a). "Listed is affected, not listed is unknown" | openVuln, with a key |
+| Palo Alto | CVE List: green. Own site: **red**, "any commercial purpose" (N 6.1) | CVE List and the records on its own site (4.1a) | |
+| Fortinet, Juniper, Arista, F5, NetScaler, VMware, Ivanti, Check Point, Aruba, MikroTik | CVE List: green. Own files: yellow (N 6.1) | CVE List, and Fortinet's notices (4.1a). Check Point and SonicWall write sentences: a rule for each form | Aruba |
 | Synology, QNAP, Dell iDRAC, Axis | CVE List: green. The newest 12 records of each have a clear end (O H) | CVE List | |
 | Amazon Linux | Yellow, tends to red: no "commercial use" of the site and no "derivative use" (O A) | The answer of the machine's own `dnf` | Own rows |
 | Oracle Linux, Fedora, Photon | Yellow, no grant found (O A) | Oracle, Fedora: the same way. Photon: nothing | Own rows |
@@ -401,6 +415,31 @@ The job queue is the seam (CONSOLE C4). An engine is the same container with the
 | endoflife.date, IANA, Wikidata | Green, MIT and CC0 (X 5.1) | End of support, port and maker names | |
 | IEEE list of card makers | Yellow (X 5.1) | Own small table from our lab | The list |
 | Collections of other scanners | **No**, also where their licence would allow it. Clean room | Own recordings | |
+
+### 4.1a What the makers say themselves (2026-12-26)
+
+Each address was asked by a program without a login. "Beyond" means: what the CVE List does not say. Numbers are measured on every document that was read. Code: `provaforge/advisories`, commands in `pipeline/README.md`.
+
+| Maker | Form for a program | Beyond the CVE List | How far it can be believed | Connected |
+| --- | --- | --- | --- | --- |
+| **Cisco** | CSAF, 2,902 documents, `changes.csv`. CVRF for older ones. openVuln answers 403 without a key | The affected releases of the flaws of 2016 to 2018, whose records say only "Cisco IOS". For ASA, FTD, FMC and ISE a table with the first fixed release | Neither list is complete: of 103,241 pairs of flaw and release, 14,662 stand only at Cisco and 7,902 only in the CVE List. So both count, and a release that nobody names is unknown. 770 repairs from tables are believed, 36 are not, because a list calls the same release affected | yes |
+| **Fortinet** | CVRF per notice, CSAF since about 2022. No list of them: the numbers come from the CVE records | First good version per branch. "All versions" of a branch. Ranges of the notices from before 2021 | More than the CVE List: in 477 of 24,282 pairs of flaw and version the record says good and Fortinet says affected. In 16 it is the other way round | yes |
+| **Palo Alto** | The CVE record of each notice on its own site. CSAF too | Repairs for more maintenance releases, versions of old notices | Its own records are newer: they call 249 versions good that the CVE List still calls affected. **Its CSAF is broken** in 463 of 570 documents and is not used | records yes, CSAF no |
+| **SonicWall** | One answer with all 229 notices, no key | A pattern of the affected versions per platform, in 70 notices | The most exact of all. The rows were held against the patterns on 11,546 pairs without one contradiction. A notice about several flaws has one pattern for all: not used | yes |
+| **VMware, Broadcom** | None (403, and a table that needs a browser). virten.net keeps two lists of releases | Name of an update to build: `8.0 U3b` is 24262322 | All 11 lines that were typed from the maker's release notes and that the list has are the same there. U3m was missing and is typed | the lists |
+| Juniper, F5, Citrix, Ivanti, Check Point | None without a login or a browser | | For Citrix, Ivanti and F5 the NVD names versions of 20 attacked flaws. It is believed for "affected" and never for "good" | CVE List, NVD |
+| HPE Aruba | CSAF, 119 documents, first good versions in the tree | Workarounds | Not measured against the CVE List | no, no attacked flaw |
+| NVIDIA | CSAF, CVE records and text in one archive at GitHub | Drivers and boards | Not measured | no, no attacked flaw |
+| Synology | RSS, and a page per notice with a table: "DSM 7.2.2, 7.2.2-72806-1 or above" | First good build per line | One page read | no |
+| Zyxel, D-Link, MikroTik, QNAP, Sophos | Pages for people. Sophos has an RSS feed with CVE numbers | Models and firmware. D-Link says per model that no repair will come | Text and tables of many forms | no |
+| Printers: HP, Canon, Xerox, Konica Minolta, Lexmark, Ricoh, Brother | None found. HP's page needs a browser, Brother refuses a program (403), the addresses tried at Lexmark and Ricoh do not exist | | | CVE List |
+| Cameras: Axis, Dahua, Hikvision | None found. Hikvision asks a puzzle first, so it is left alone | | | CVE List |
+| **CISA, industrial and medical** | CSAF, 4,066 documents in one archive | Makers without documents of their own | Of 44,361 statements that a maker makes too, 41,650 name the same versions. In 624 CISA still says "every version" where the maker has a repair, and a few of its ranges have lost the last affected version. The maker stands | yes |
+| **Siemens, Schneider, ABB, SICK, 31 makers at CERT@VDE** | CSAF, 898, 300, 105, 78 and 523 documents | Order numbers, "no repair planned", ranges | 95 to 99% of the versions are read, 83% at ABB. The rest are conditions such as a serial number and give "unknown" | yes |
+
+**What it changed.** Of the 131 attacked flaws of the first nine systems the prepared rows answered 59, now 123. Of all 495 attacked flaws of devices it was 59 and is 216, because 31 more systems have rows. No scanner reads these rows yet: that is the open part of stage 7.
+
+The eight that stay open: CVE-2004-1464, CVE-2008-4128 and CVE-2014-2120 (nobody names a version), CVE-2017-6739, CVE-2018-0179 and CVE-2018-0180 (Cisco's document names none), CVE-2019-19781 (the NVD names whole branches, the repaired builds included), CVE-2020-3952 (holds only for machines that were upgraded from 6.5 or older).
 
 ### 4.2 Rules for rows from the CVE List
 
@@ -491,7 +530,7 @@ Each stage ends with its tests, the changed contract, the page in the manual and
 | 5 | **Recognising** (part one built: rules, recorder, table of kinds, 12 products) | 3 | Signed recognition rules, recorder, table of kinds, first 20 products | Each rule on versions its author did not see and on all other recordings: no wrong name | |
 | 6 | **True statements from outside** | 3 | Exact packages from SSH, BIND and MariaDB banners. TLS and SSH parameters, certificates, CVE-2023-48795. `weakness` | One container per setting, the weak and the good one. The banner answer against the login answer of the same machine | |
 | | **First large test** (5.3) | | | | VMs 1 to 3 |
-| 7 | **One reader for the CVE List** (built: `pipeline/provaforge/cvelist`, for work only. Open: files in an index, the loader, comparators of the systems in the engine) | 3 | Rows, schemes, `listed`, rules 4.2, release gate for Windows and nine device systems | Every record of the list. The fixed cases: Server 2025 against client rows, CVE-2026-50507, `publication`, invisible characters, `changes` out of order | The reader and its tests: nothing. Question 1 of 1.4 before any Windows file goes into `content/` or an index, also a test index |
+| 7 | **One reader for the CVE List** (built: `pipeline/provaforge/cvelist`, 40 systems and the makers' own notices, for work only. Open: files in an index, the loader, comparators of the systems in the engine) | 3 | Rows, schemes, `listed`, rules 4.2, release gate for Windows and nine device systems | Every record of the list. The fixed cases: Server 2025 against client rows, CVE-2026-50507, `publication`, invisible characters, `changes` out of order | The reader and its tests: nothing. Question 1 of 1.4 before any Windows file goes into `content/` or an index, also a test index |
 | 8 | **Windows: facts and verdicts** (built without a Windows machine: `internal/document`, `internal/windows`, `scripts/windows`. Open: W1 and W5) | 3 | Document source, `facts:` targets, recorder and reader for PowerShell 5.1, rules for hotpatch, restart, end of support | Replay of recorded and altered answers on Linux. Static check against the profiles of Server 2012 R2, 2016, 2019 and Windows 10. Planted passwords never come out | Question 1, VM 4, W1 |
 | 9 | **Windows over OpenSSH** | 2.5 | Forced program, SYSTEM task, script to set up, check and remove, console page | W2 to W6 on the owner's machine | VM 4 |
 | 10 | **Base for network systems** | 3 | Device source, API source, new credential kinds with approval of certificates, `device`, `devconf`, proof of completeness | A hostile fake device: endless output, pager, changed prompt, secrets with markers in every field, slow bytes, control characters | |

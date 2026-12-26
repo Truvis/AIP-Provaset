@@ -3512,8 +3512,8 @@ sources:
     publisher: Fortinet
     group: Network, storage and hardware makers
     address: https://fortiguard.fortinet.com/psirt
-    format: CVRF 1.2 per notice at /psirt/cvrf/<number>, CSAF 2.1 for the notices of the RSS feed
-    size: about 1,000 notices, no list of all of them
+    format: CVRF 1.2 per notice at /psirt/cvrf/<number>, CSAF 2.0 and 2.1 since about 2022
+    size: 1,085 notices that CVE records name, 444 of them with a CSAF file
     licence:
       name: none found
       address: https://fortiguard.fortinet.com/psirt/cvrf/FG-IR-18-384
@@ -3522,11 +3522,12 @@ sources:
     duties: []
     brings: "Every affected version one by one since about 2022, and the affected ranges and first good versions of older notices, whose
       CVE records hold only a sentence"
-    trap: "Older notices have no tree of products: the ranges stand in a note, without a line break between two of them. The address of
-      a CSAF file holds the title, so only the newest 50 can be found"
+    trap: "Older notices have no tree of products: the ranges stand in a note, without a line break between two of them. No list names
+      the CSAF files, but their address is made of the title and the number. 440 of 445 of them name first good versions that their
+      tree does not have"
     update: monthly and as needed
     fetch:
-      how: the notices that our CVE records name, once each and again after a month
+      how: the notices that CVE records name, once each. The CSAF file again when the notice has changed
       from:
       - https://fortiguard.fortinet.com/psirt/cvrf/*
       - https://filestore.fortinet.com/fortiguard/psirt/*
@@ -3836,7 +3837,8 @@ sources:
     duties: []
     brings: Affected and fixed firmware per advisory, field "is_workaround_available", remarks on attacks. Closes the gap
       named in PLATFORMS 4.1
-    trap: Versions stand in an HTML table inside the JSON
+    trap: "The field \"patterns\" holds a regular expression of the affected versions per platform, in 70 notices since 2022. A notice
+      about several flaws has one for all of them. Older notices have an HTML table"
     update: as needed
     fetch:
       how: one answer a day, no key
@@ -3887,8 +3889,8 @@ sources:
     duties: []
     brings: "Every notice as a CVE record at /json/<CVE id>, with the versions that older records in the CVE List hold as a sentence
       or not at all, and with the part that has to be switched on"
-    trap: "Its CSAF documents cannot be believed: 498 statements in 322 documents give one number to the versions below a bound and
-      to those from it on, and 247 documents name products that their tree does not have (2026-12-26)"
+    trap: "Its CSAF documents cannot be believed: 498 statements in 215 documents give one number to the versions below a bound and
+      to those from it on, and 248 other documents name products that their tree does not have (2026-12-26)"
     update: monthly
     fetch:
       how: changes.csv of the CSAF directory once a day, then the CVE record of each notice that is new in it
@@ -4127,7 +4129,8 @@ sources:
     duties: []
     brings: "940 makers of controllers, building and medical devices in one format: affected ranges, fix, workaround, sector,\
       \ countries. The best single list for devices"
-    trap: Work of a US agency, but many texts come from the makers. Older files only repeat the first notice
+    trap: "Work of a US agency, but many texts come from the makers. Older files only repeat the first notice. Of 44,361 statements
+      that a maker makes too, 2,711 name other versions, and in 624 CISA still says every version is affected"
     update: twice a week
     fetch:
       how: one archive of the repository, read as a stream, once a day at most

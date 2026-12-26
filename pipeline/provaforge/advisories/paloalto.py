@@ -6,7 +6,7 @@ name of a part ("GlobalProtect Portal"), and stand here with their versions.
 
 The CSAF documents of the same site are not used. A program makes them, and on
 2026-12-26 it gave one number to "below 12.1.8" and to "from 12.1.8 on" in 498
-statements of 322 documents, and left the product tree empty in 247 others.
+statements of 215 documents, and named products that the tree lacks in 248 others.
 """
 
 from __future__ import annotations

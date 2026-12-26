@@ -54,7 +54,15 @@ Two things stay out: what is not public (a login, a payment, a block), and what 
 | Windows | The builds that Microsoft wrote into its records in the CVE List (`docs/PLATFORMS.md` 4.2) | CVE Terms of Use |
 | Evidence of single detections | Pages of the makers: a short quote, letter by letter, with a link | Rights stay with the makers |
 
-Not connected yet, so the answer is "unknown" there: Microsoft's own update data (which KB repairs a flaw, hotpatches, Microsoft 365 Apps), Cisco's fixed versions, and rows of our own for Amazon Linux, Oracle Linux and Fedora, whose machines answer from the copy of their package manager.
+Not connected yet, so the answer is "unknown" there: Microsoft's own update data (which KB repairs a flaw, hotpatches, Microsoft 365 Apps), Cisco's fixed versions for IOS, IOS XE, IOS XR and NX-OS (its interface needs a key), and rows of our own for Amazon Linux, Oracle Linux and Fedora, whose machines answer from the copy of their package manager.
+
+Limits of the rows about network systems (`docs/PLATFORMS.md` 4.1a), which no scanner reads yet:
+
+- Nothing was compared with a real device. The bounds come from what the makers write, and the tests hold the reading of it.
+- A repair that leaves the version as it was does not show: an engineering hotfix of F5, a hot fix of Cisco FTD, a file for Ivanti EPMM. Such a device is called affected, or unknown.
+- For IOS, IOS XE, IOS XR, NX-OS and SD-WAN no public source names repaired releases. A device that is up to date gets "unknown" for most flaws.
+- Records before 2023 seldom say what an unnamed version means. For a new release of PAN-OS or Junos about half of the old flaws are "unknown", though most are long repaired.
+- The names of VMware's releases come from a private site. A release that it lacks has to be typed from the maker's page.
 
 Limits of the register and the lists:
 
@@ -63,6 +71,7 @@ Limits of the register and the lists:
 - A fixed version in `libraries` or `server-software` is what the publisher says. None was checked against a real installation. Two lists that agree can have the same origin.
 - `windows-updates` names a build for 53 of 84 cumulative updates of Server 2019, 42 of 54 of Server 2022, all 12 of 2026 for Server 2025 and none for Server 2016. Compared with the CVE records of Microsoft, 96 of the 107 builds stand there too, and the other 11 have no record to compare with. The page behind most KB numbers may end with its service on 2027-03-31.
 - `settings-windows` and `settings-linux` are material for policy checks and no checks. PowerSTIG's last edition is of June 2026, older than the STIGs of October. For PowerShell transcripts Microsoft's baseline and the STIG ask for the opposite, and the list says so.
+- `industrial` holds what six publishers wrote about controllers, building and medical devices. A product that is not in it is unknown and not safe. The same device can stand there under two names ("Modicon Controller M241", "Modicon Controllers M241"), so look through every line that comes back. About 4% of the statements have a condition in place of a version, for example a serial number, and answer "unknown". Where CISA and the maker differ, only the maker is shown.
 - `malicious-packages` needs a reader of installed libraries, which the scanner does not have.
 - `end-of-support` is kept by volunteers. For nine Ubuntu releases its last day differs from `content/platforms.json` by up to four weeks, never with another answer today.
 
