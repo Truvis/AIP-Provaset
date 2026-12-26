@@ -123,8 +123,8 @@ New in every document: a list `not_applicable`. A FortiGate has no package list,
 | --- | --- | --- |
 | `os` for Windows, more fields | `build` (`10.0.20348.6016`), `installation` (`Server`, `Server Core`, `Client`), `edition` | From `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion`. Never `ProductId`, `DigitalProductId`, `RegisteredOwner` |
 | `winupdate` | `kb` (list), `restart_due`, `last_boot`, and four builds beside the one of the registry: `started_build`, `kernel_file`, `lcu_version`, `newest_rollup` | `InstalledBy` is dropped. Restart: W 4.4. What the builds decide: 2.5 |
-| `device` | `vendor`, `model`, `train`, `hotfixes`, `role`, `serial_set` | The serial number is an identifier of the asset, not a fact in a report |
-| `parts` | List: `eco`, `name`, `version`, `instance`, `path`, `package`, `running` | Everything that can be there several times: SQL Server instances, .NET runtimes, browsers, npm and Maven libraries. `pkg` stays for package managers [D] |
+| `device` | `kind`, `vendor`, `system`, `version`, `build`, `model`, `hotfixes`, `read`, `approved` | In the schemas since 2026-12-26 (SPEC 4). The serial number is an identifier of the asset, not a fact in a report |
+| `parts` | List: `kind`, `name`, `version` or `why`, `place`, `instance`, `found`, `open`, `package`, `patches` | In the schemas since 2026-12-26. Everything that can be there several times: SQL Server instances, .NET runtimes, browsers, npm and Maven libraries. `pkg` stays for package managers [D] |
 
 **New facts on request:**
 
@@ -148,7 +148,7 @@ First keys of `devconf`, with one meaning on every platform: `mgmt.https.enabled
 
 ### 2.4 Rows and version schemes
 
-One reader for the CVE List makes the rows of Windows and of devices, one for OSV those of the new Linux families, of libraries and of programs outside of packages. The files keep the format of SPEC 7.1, version 1.2, with these additions [D]:
+One reader for the CVE List makes the rows of Windows and of devices, one for OSV those of the new Linux families, of libraries and of programs outside of packages. The files keep the format of SPEC 7.1, version 1.2, with these additions [D]. Since 2026-12-26 the signed index takes them and the scanner loads them (SPEC 7.1 has the forms, `schema/testdata/makers` one file of each):
 
 | Addition | Why |
 | --- | --- |
@@ -161,6 +161,9 @@ One reader for the CVE List makes the rows of Windows and of devices, one for OS
 | `unknown`: from, ids | From here to the end of the line nobody says anything. Fortinet writes the newest version of the day into its records also when it repairs nothing: "6.2 all versions" became "6.2.0 up to 6.2.12", and 6.2.13 is affected too |
 | `more` in the header | Every further source of the file with feed name, address, licence and time |
 | `months`: build to month, header of Windows files | Rule 2.5 for hotpatched machines |
+| `day`: day to ids in a line, `days` in the header, Windows files | Only the CVE List names the release, and Microsoft's own list names the repair for other ones. A machine whose last cumulative update came out before the flaw has it. Three flaws: CVE-2017-0101, CVE-2019-1469, CVE-2020-0874. A later update proves nothing: the flaw stays unknown |
+| `unless`: patch, where, from, below, ids | A repair that leaves the version as it was. The finding says "affected, unless this patch is in place" |
+| `name` in the header, `line` or `from` in a line | One program with branches that do not speak for each other: Exchange, SQL Server |
 | Versions may hold `(` and `)` | `15.2(7)E3` |
 
 `defaultStatus` is turned into positive statements when the file is made. `affected` with a fixed range becomes "affected below". Absent means `unknown`: the schema of the CVE records says "If not specified, defaultStatus defaults to 'unknown'" [V https://raw.githubusercontent.com/CVEProject/cve-schema/main/schema/CVE_Record_Format.json]. `changes` has to be sorted by the reader, the schema warns that it may not be.
@@ -200,7 +203,7 @@ One reader for the CVE List makes the rows of Windows and of devices, one for OS
 
 Rule 4 is the one that matters most. A maker stops to look at a branch when its support ends, and a record then says nothing about it. "The unnamed versions are good" does not mean this branch. Broadcom writes that products past their end "are not evaluated", and ESXi 6.7 has CVE-2025-22226. Palo Alto writes of PAN-OS 11.0 and older for CVE-2025-0108 that they are "presumed to be affected". Until 2026-12-26 the rows called NetScaler 13.0 good for CVE-2025-5777, vCenter 6.7 for CVE-2024-38812 and Junos 21.3 for CVE-2025-21590. About 234,000 pairs of flaw and version went from "not affected" to "unknown".
 
-What a branch is stands in the scheme (`Scheme.train`, `branch()` in `provaforge/cvelist/schemes.py`). `judge()` in `provaforge/cvelist/devices.py` is the reference for the engine, and `tests/test_cvelist.py` holds it at every bound.
+What a branch is stands in the scheme (`Scheme.train`, `branch()` in `provaforge/cvelist/schemes.py`). `judge()` in `provaforge/cvelist/devices.py` is the reference for the engine, and `tests/test_cvelist.py` holds it at every bound. The engine has the same rule in `internal/makers` and the same schemes in `internal/scheme`. `python -m provaforge.cvelist vectors` asks the reference about every bound of every file, one below, one above, a branch from before the first and one from behind the last, and texts that are no version. The engine gave the same answer to all 94,147 questions about the 78 files of 2026-12-26 (`internal/makers/testdata/judge.json` has 9,854 of them, for every run of the tests).
 
 A comparator answers below, equal, above or **not comparable**. The last one gives `version_unknown`. Each scheme is tested for order (never both a<b and b<a, no circles) and against every record of the CVE List. The share that it can read is written down, and a new release may not lower it.
 
@@ -503,7 +506,7 @@ Each address was asked by a program without a login. "Beyond" means: what the CV
 | **CISA, industrial and medical** | CSAF, 4,066 documents in one archive | Makers without documents of their own | Of 44,361 statements that a maker makes too, 41,650 name the same versions. In 624 CISA still says "every version" where the maker has a repair, and a few of its ranges have lost the last affected version. The maker stands | yes |
 | **Siemens, Schneider, ABB, SICK, 31 makers at CERT@VDE** | CSAF, 898, 300, 105, 78 and 523 documents | Order numbers, "no repair planned", ranges | 95 to 99% of the versions are read, 83% at ABB. The rest are conditions such as a serial number and give "unknown" | yes |
 
-**What it changed.** Of the 131 attacked flaws of the first nine systems the prepared rows answered 59, now 123. Of all 495 attacked flaws of devices it was 59 and is 216, because 31 more systems have rows. No scanner reads these rows yet: that is the open part of stage 7.
+**What it changed.** Of the 131 attacked flaws of the first nine systems the prepared rows answered 59, now 123. Of all 495 attacked flaws of devices it was 59 and is 216, because 31 more systems have rows. The scanner loads these rows since 2026-12-26. No way in asks a device yet: section 5.5.
 
 The eight that stay open: CVE-2004-1464, CVE-2008-4128 and CVE-2014-2120 (nobody names a version), CVE-2017-6739, CVE-2018-0179 and CVE-2018-0180 (Cisco's document names none), CVE-2019-19781 (the NVD names whole branches, the repaired builds included), CVE-2020-3952 (holds only for machines that were upgraded from 6.5 or older).
 
@@ -613,8 +616,8 @@ Each stage ends with its tests, the changed contract, the page in the manual and
 | 5 | **Recognising** (part one built: rules, recorder, table of kinds, 12 products) | 3 | Signed recognition rules, recorder, table of kinds, first 20 products | Each rule on versions its author did not see and on all other recordings: no wrong name | |
 | 6 | **True statements from outside** | 3 | Exact packages from SSH, BIND and MariaDB banners. TLS and SSH parameters, certificates, CVE-2023-48795. `weakness` | One container per setting, the weak and the good one. The banner answer against the login answer of the same machine | |
 | | **First large test** (5.3) | | | | VMs 1 to 3 |
-| 7 | **One reader for the CVE List** (built: `pipeline/provaforge/cvelist`, 40 systems and the makers' own notices, for work only. Open: files in an index, the loader, comparators of the systems in the engine) | 3 | Rows, schemes, `listed`, rules 4.2, release gate for Windows and nine device systems | Every record of the list. The fixed cases: Server 2025 against client rows, CVE-2026-50507, `publication`, invisible characters, `changes` out of order | The reader and its tests: nothing. Question 1 of 1.4 before any Windows file goes into `content/` or an index, also a test index |
-| 8 | **Windows: facts and verdicts** (built without a Windows machine: `internal/document`, `internal/windows`, `scripts/windows`. Open: W1 and W5) | 3 | Document source, `facts:` targets, recorder and reader for PowerShell 5.1, rules for hotpatch, restart, end of support | Replay of recorded and altered answers on Linux. Static check against the profiles of Server 2012 R2, 2016, 2019 and Windows 10. Planted passwords never come out | Question 1, VM 4, W1 |
+| 7 | **One reader for the CVE List** (built: `pipeline/provaforge/cvelist`, 40 systems and the makers' own notices, with the loader and the comparators in the engine: `internal/makers`, `internal/scheme`. Open: rows about storage systems, and the ways in of section 5.5) | 3 | Rows, schemes, `listed`, rules 4.2, release gate for Windows and nine device systems | Every record of the list. The fixed cases: Server 2025 against client rows, CVE-2026-50507, `publication`, invisible characters, `changes` out of order | The reader and its tests: nothing. Question 1 of 1.4 before any Windows file goes into `content/` or an index, also a test index |
+| 8 | **Windows: facts and verdicts** (built without a Windows machine: `internal/document`, `internal/windows`, `scripts/windows`. Since 2026-12-26 with rows from the index. Open: W1 and W5) | 3 | Document source, `facts:` targets, recorder and reader for PowerShell 5.1, rules for hotpatch, restart, end of support | Replay of recorded and altered answers on Linux. Static check against the profiles of Server 2012 R2, 2016, 2019 and Windows 10. Planted passwords never come out | Question 1, VM 4, W1 |
 | 9 | **Windows over OpenSSH** | 2.5 | Forced program, SYSTEM task, script to set up, check and remove, console page | W2 to W6 on the owner's machine | VM 4 |
 | 10 | **Base for network systems** | 3 | Device source, API source, new credential kinds with approval of certificates, `device`, `devconf`, proof of completeness | A hostile fake device: endless output, pager, changed prompt, secrets with markers in every field, slow bytes, control characters | |
 | 11 | **First systems in the lab** | 1.5 | vSphere version without a login, Proxmox, OPNsense, VyOS | `vcsim` container, VyOS container from its free image [A], two VMs | VMs 5, 6 |
@@ -766,6 +769,32 @@ Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Up
 | W4 | As `provaset`, try to change the script, the task and the file | Whether the SYSTEM task is safe |
 | W5 | Install a monthly update, record, restart, record. One round with W1 | Whether "not affected" may ever be said, and when, for the release of that machine |
 
+### 5.5 How to add a way in
+
+The rows are there and the engine can judge them. What is missing is the part that reads a version from a machine or a device. Three lines build that side by side, each in a tree of its own: **linux** (programs and libraries outside of packages), **devices** (SNMP, HTTPS, SSH, vSphere, models without support) and **windows** (releases without support, programs, ways to a machine).
+
+**Frozen while the three run:** `schema/`, `internal/model`, and the forms of SPEC 7.1. A word that is missing there is asked for and not added.
+
+**For all three**
+
+1. Write the reader against the maker's own documentation or the real program. Put the address beside every path, object, field and value. Mark what nobody could check.
+2. Give what you read the name that the rows have. `provaforge` writes them: the `distro` of a system, the `package` of a program.
+3. Bring the version into the form of its scheme (`internal/scheme`, section 2.4). ESXi is `8.0.3-24674464`, NetScaler `13.1-59.19`. What does not fit is unknown with a reason. Never the nearest version that fits.
+4. Say what you could not see with `Facts.AddUnknown`: a refused directory, a question without an answer. An empty list means that somebody looked and there is nothing.
+5. `nil` and empty are two answers in `hotfixes` and `patches`: nobody looked, and none is there. Only the second one lets the engine drop the word "unless".
+6. Add one line to `WAYS` in `pipeline/provaforge/attacked.py` with the Go test that shows the way, and a machine for `--prove` in `proof.py`. Then the flaws count as found, and not before.
+7. Say in `docs/LIMITS.md` what was tried on the real thing and what only on written answers.
+
+**A new scheme** goes into `pipeline/provaforge/cvelist/schemes.py` and into `internal/scheme/schemes.go`. Then make the questions again (`python -m provaforge.cvelist vectors ... --flaws 4`), and the test of `internal/makers` holds the two together.
+
+| Line | Where it goes | What to know |
+| --- | --- | --- |
+| linux | An entry in `partReaders` (`internal/collect/parts.go`) with the `kind` and a function | It gets the facts with `os` and `pkg`, and `want(name)`: look only for names that rows speak about. A file of a package gets `package`, and the rows of the distribution decide. `open` is true only when a running process has the file open. `/home/demo/x` is a place and not a person: cut a home directory to `~`. Rows about programs come from `provaforge lists rows`, those about libraries (`maven`, `npm`, `pypi`, `composer`) are not made yet |
+| devices | An entry in `ways` (`internal/device/device.go`): how the target begins, `Check`, `Read` | `Facts.SetDevice` fills `os` and `device`. `approved` is true only when a person approved the certificate, the host key or the SNMP engine. Without it nothing is cleared, and the engine sees to that. `Read` fails when it has no version and gives no reason. Models without support go into `content/retired.json`, ended releases into `content/platforms.json`, both with `attacked` |
+| windows | `content/platforms.json` for ended releases, an entry in `partReaders` or answers of the recorder for programs (`internal/document`) | `parts` of a recorded file work like those of a Linux host: kind `windows-program`, `instance` for the branch of .NET Framework. A part can name its KB numbers through `winupdate.kb`. "Not affected" stays held back for each release until W5 has run (`windows.Proven`). A release that is listed there needs the date of its test |
+
+What a reader found is judged by one path, `internal/scan/judged.go`, and none of the three has to write a verdict.
+
 ## 6. What stays impossible, or would be untrue
 
 | Do not say | Because |
@@ -818,7 +847,7 @@ Not testable by us at all today: AIX (needs POWER hardware), Ivanti, SonicWall a
 | --- | --- | --- |
 | `docs/SPEC.md` 3, 4 | Ecosystems, `not_applicable`, new facts, target forms | 0, 7, 8, 10 |
 | `docs/SPEC.md` 5, 6 | `confidence`, `weakness`, Windows rule, certificates for recognition | 0, 6, 8 |
-| `docs/SPEC.md` 7.1 | Bundles 1.2: `all`, `listed`, `else_unknown`, `months` | 7 |
+| `docs/SPEC.md` 7.1 | Bundles 1.2: `all`, `listed`, `else_unknown`, `months` (done) | 7 |
 | `docs/CONSOLE.md` 4, 6, 13 | Asset, access, sighting. Steps per platform. Discovery with ping, profiles and recognition, which today says "no operating system fingerprinting": Provaset reads what a device says and still guesses nothing from packet details | 3 to 6, 9 |
 | `docs/CONSOLE.md` 5 | Credential kinds, approval of certificates, listener for agents, networks marked "lists only" | 10, 17 |
 | `docs/SECURITY.md` 2.7, 2.8, 6 | Tables 3.1 and 3.2, agent, engines | 9, 10, 17, 20 |

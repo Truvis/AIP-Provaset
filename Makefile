@@ -230,6 +230,7 @@ content-release-dev: build dev-keys
 	done; \
 	cp content/detections/*.json $(DEV_CONTENT)/detections/; \
 	cp content/platforms.json $(DEV_CONTENT)/platforms.json; \
+	if [ -f content/retired.json ]; then cp content/retired.json $(DEV_CONTENT)/retired.json; fi; \
 	$(PROVAFORGE) release --content $(DEV_CONTENT) --key-file .dev-keys/$(KEY_ID).private.json --require-provaset \
 		$(if $(BATCH_REPORT),--bundles "$(BUNDLES)" --batch-approved-by "$(APPROVED_BY)" --batch-report "$(BATCH_REPORT)",) \
 		--allow-unreviewed $(foreach id,$(REVOKE),--revoke $(id)) $(foreach id,$(UNREVOKE),--unrevoke $(id)) $(RELEASE_ARGS); \

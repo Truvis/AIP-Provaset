@@ -103,6 +103,8 @@ Each file holds one feed and names its terms, so a feed is taken out by taking i
 - The dates of Ubuntu releases that have ended come from the list of releases in Ubuntu's own documentation, which gives the day for most of them. It names a month for 25.10.
 - RHEL 6 has no `/etc/os-release` of its own. Its line holds for hosts where one was added. Without the file the scanner does not know the distribution, and its report says that.
 
+An entry can have `attacked`: the flaws on CISA's list that name the release, without `CVE-`. The report of a machine with it gives their number and says that nobody has checked them. `retired.json`, when it exists, is the same for what has no release: models of devices and programs that nobody repairs any more (`docs/SPEC.md` section 7.2).
+
 When a new release appears, add its line here and its name to `BUNDLE_RELEASES` in `pipeline/provaforge/config.py`. `provaforge bundle` warns when the two do not fit together or when a release with rows has ended.
 
 ## Tests

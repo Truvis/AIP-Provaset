@@ -204,6 +204,7 @@ provaforge bundle --out dist/bundles --content dist/content --downloads work/fee
 | SUSE and openSUSE | nine OVAL files, `<product>-affected.xml.bz2`, 6 to 30 MB, up to 1.2 GB unpacked. Then `SUSE/all.zip` and `openSUSE/all.zip` of OSV, 54 and 25 MB. Each once a day at most | stream, then one record at a time |
 | Amazon Linux 2023 | `updateinfo.xml.gz` of its repository, 2.7 MB, in the directory that `mirror.list` names, checked against its sha256 | stream |
 | CISA KEV | `known_exploited_vulnerabilities.json` | JSON, whole |
+| `--prepared DIRECTORY` | The files about Windows, systems, programs and libraries that the commands of the next sections wrote | see "Rows about something else than packages" |
 
 Sizes are of December 2026. What the readers decide, and where that needed care:
 
@@ -422,7 +423,29 @@ The bulk feeds are tested on excerpts of the real files in `tests/fixtures/feeds
 
 `tests/test_vectors.py` checks the signature code against the vectors of the Go scanner in both directions.
 
-## Rows from the CVE List (work only)
+## Rows about something else than packages
+
+Three commands write rows files of version 1.2 into a directory for work, and `provaforge bundle` takes them from there into the content:
+
+```sh
+python -m provaforge.cvelist rows cvelist.tar.gz /tmp/work/cve --feed-time 2026-12-25T00:00:00Z --shelf work/notices
+python -m provaforge.microsoft rows cvelist.tar.gz /tmp/work/ms --downloads work/feeds
+provaforge lists rows --lists dist/lists --out /tmp/work/makers
+python -m provaforge.cvelist texts cvelist.tar.gz /tmp/work/cve /tmp/work/ms /tmp/work/makers      # titles and severities
+provaforge bundle --out dist/bundles --content dist/content --downloads work/feeds \
+    --prepared /tmp/work/cve --prepared /tmp/work/ms --prepared /tmp/work/makers --accept-move new
+```
+
+- Each file is checked like the scanner does it: its form, the order of its lines, and every version by the scheme that the file names. One bad line ends the run, because these programs wrote the file themselves.
+- Two directories can have a file about one release of Windows. The one with Microsoft's own list is taken. Two files about anything else are an error.
+- A file that is older than the one in use, or that lost more than a tenth of its rows, does not replace it. A path that no directory has stays. Without `--prepared` all of them stay as they are.
+- The change report names every version that had a finding by the old file and has none by the new one, found with the rule of the scanner. The release step reads the files again.
+- `--accept-move new` takes files that the release in use does not have. `--only prepared` asks no feed.
+- An index with such a file has version 1.4 and needs engine 0.5.0.
+
+`content/retired.json`, when it is there, names models and programs that get no security fixes any more. It goes into the index like `platforms.json` (`docs/SPEC.md` section 7.2).
+
+## Rows from the CVE List
 
 `python -m provaforge.cvelist rows ARCHIVE DIRECTORY --feed-time TIME` reads one archive of the whole CVE List and writes rows files for 16 releases of Windows and 40 network, storage and virtualisation systems, with a summary that names everything it could not read. `python -m provaforge.cvelist gate OLD NEW` says why new files must not replace older ones without a person.
 
@@ -441,9 +464,9 @@ python -m provaforge.advisories fetch ../work/notices nvd --first cves.txt      
 - Which statement wins, and what was found out about each maker, stands in `docs/PLATFORMS.md` 2.4 and 4.1a.
 - One damaged document ends its own reading and nothing else: it is named in the summary, and the others go on. Tested with 29,000 documents that a program had damaged at random.
 
-This is not a part of `provaforge bundle`, and no release takes these files yet. The command refuses a content directory and every directory with an index. The rules are those of `docs/PLATFORMS.md` 4.2.
+The files get into the content through `provaforge bundle --prepared` alone. The command refuses a content directory and every directory with an index. The rules are those of `docs/PLATFORMS.md` 4.2.
 
-## Rows from Microsoft's own data (work only)
+## Rows from Microsoft's own data
 
 ```sh
 python -m provaforge.microsoft rows cvelist.tar.gz /tmp/work/rows --downloads /tmp/work/feeds

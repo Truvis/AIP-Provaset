@@ -24,6 +24,10 @@ Every package below is written and tested on its own. Status of the whole, on 25
 | `internal/collect` | Transports and fact collectors. All four transports are run by the lab, `local:` by its unit tests and by hand only |
 | `internal/content` | Content sources, verification, state |
 | `internal/rows` | Bundles of feed data: reading, lookup, decision for one host (section 8.1) |
+| `internal/makers` | Rows about systems, programs and libraries: reading and the decision for one version (section 8.2) |
+| `internal/scheme` | Comparison of their versions (section 8.2) |
+| `internal/windows`, `internal/document` | Windows: rows, the rule for a build, and the file that a machine records about itself |
+| `internal/device` | The ways of asking a device for its version. A table without an entry yet (section 8.2) |
 | `internal/kernels` | Which packages hold a kernel, under which name the feeds know it, which one runs (section 8.1) |
 | `internal/probe` | HTTP fingerprints and their safe-check |
 | `internal/report` | JSON and table output, exit code of a report |
@@ -97,11 +101,12 @@ Fixtures for your own tests: `schema/testdata/valid/*.json`, `schema/testdata/in
 
 ```go
 const SchemaVersion = "1.0"              // of detections
-const IndexSchema10, IndexSchema11, IndexSchema12 = "1.0", "1.1", "1.2"
-const ReportSchemaVersion = "1.1"
-const EngineVersion = "0.3.0"
+const IndexSchema10, IndexSchema11, IndexSchema12, IndexSchema13, IndexSchema14 = "1.0", "1.1", "1.2", "1.3", "1.4"
+const ReportSchemaVersion = "1.3"        // 1.2 belongs to the pages of the console
+const EngineVersion = "0.5.0"
 const IndexMinEngine11 = "0.2.0"         // lowest min_engine of an index of version 1.1
 const IndexMinEngine12 = "0.3.0"         // and of version 1.2
+const IndexMinEngine13, IndexMinEngine14 = "0.4.0", "0.5.0"
 const MaxIndexBytes, MaxSignatureBytes, MaxDetectionBytes      // 5 MB, 16 KB, 256 KB
 const MaxBundleBytes, MaxBundleRawBytes, MaxBundlesRawBytes    // 32 MB packed, 64 MB unpacked, 512 MB all together
 const ExitOK, ExitFindings, ExitError, ExitContent = 0, 1, 2, 3
@@ -669,6 +674,38 @@ func Note(facts *model.Facts, name string, images int) string
 - `except` holds the source packages that single detections decide about (`eval.Decides`). Rows for those are left out.
 - `Host` looks up what is installed. Its cost does not depend on the number of CVEs that are loaded. `Data` is read-only once it is built, so all targets of a scan share it.
 - `go test ./internal/rows -run xxx -bench .` measures loading and one host on invented data of the size of the real feeds. `PROVASET_BENCH_BUNDLES` and `PROVASET_BENCH_FACTS` name a content directory and a facts document to use instead.
+
+### 8.2 Rows about something else than packages
+
+```go
+// scheme: one way of writing versions for each maker
+func Get(name string) (*Scheme, bool)
+func Names() []string
+func (*Scheme) Parse(version string) (Key, bool)                 // false: no version of this scheme
+func Compare(a, b Key) (order int, ok bool)                      // ok is false for versions that are not comparable
+func (*Scheme) Branch(k Key) []Part
+func CompareBranches(a, b []Part) int
+
+// makers: a file about a system, a program or libraries
+func Parse(raw []byte) (*File, error)
+func (*File) Judge(name string, q Question) (said []Said, known bool, err error)
+type Question struct { Version string; Patches []string; System, Branch string; KBs []string }   // nil Patches: nobody looked
+type Said struct { ID cve.ID; Answer Answer; Fixed, Later string; Unless []model.Unless; Why string }
+const Affected, Unknown, Good
+
+// rows: what the scanner asks for
+func (*Data) Windows(os *model.OSFact) (*windows.File, *Loaded)
+func (*Data) System(id string) *Maker                            // "fortios"
+func (*Data) About(kind model.PartKind, name string) []*Maker    // every file that speaks about a program or a library
+func (*Data) HasParts(kind model.PartKind) bool
+func (*Data) Retired(kind model.RetiredKind, value string, now time.Time) (model.Retired, bool)
+
+// device and collect: the tables of the ways in
+type Way struct { Prefix, Transport string; Check func(string) error; Read func(context.Context, string, Options) (*model.Facts, error) }
+type PartReader struct { Kind model.PartKind; Read func(ctx context.Context, t Transport, facts *model.Facts, want func(string) bool) ([]model.Part, []model.UnknownFact, error) }
+```
+
+`internal/scan/judged.go` joins them into the findings of a target. `docs/PLATFORMS.md` section 5.5 says how to add a way in.
 
 ## 9. `internal/probe`
 

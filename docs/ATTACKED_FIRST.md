@@ -10,7 +10,7 @@ CISA, the cyber security agency of the United States, keeps a public list of fla
 
 **On 2026-12-25 Provaset could find 252 of them.** We said "about 280" before. That was too high: section 2.1 says why.
 
-**Since 2026-12-26 it can find <!-- attacked -->308 of 1,867 attacked flaws (27 of 366 that ransomware groups use), with the content of 2026-12-26 and CISA's list of 2026-12-23<!-- /attacked -->.** The scanner was given a machine with each of these flaws and named every one. Most of the step from 252 came with the version data of SUSE, AlmaLinux, Rocky Linux, Amazon Linux, Azure Linux and the paid support of old Debian releases. For 558 more, 167 of them used by ransomware groups, the version data is ready and tested, and the scanner cannot read the version of these products yet: Windows and other products of Microsoft, firewalls and network devices, programs outside of packages.
+**Since 2026-12-26 it can find <!-- attacked -->521 of 1,867 attacked flaws (100 of 366 that ransomware groups use), with the content of 2026-12-26 and CISA's list of 2026-12-23<!-- /attacked -->.** The scanner was given a machine with each of these flaws and named every one. Most of the step from 252 came with the version data of SUSE, AlmaLinux, Rocky Linux, Amazon Linux, Azure Linux and the paid support of old Debian releases. The last 213 are flaws of Windows itself: the scanner reads them from a file that the Windows machine writes about itself. The machines in this count are made by the test. **No real Windows Server was looked at yet**, so nothing is called "not affected" there. For 320 more, 92 of them used by ransomware groups, the version data is in the scanner and nothing reads the version of these products yet: firewalls and network devices, other products of Microsoft, programs outside of packages.
 
 | After | What is built | Provaset can find | of these with ransomware | Seen, but not judged | Size so far |
 | --- | --- | --- | --- | --- | --- |
@@ -169,6 +169,8 @@ So for 1,081 of 1,585 the CVE List names a bound, but only for 635 a program can
 
 **Not in the order:** 106 flaws `later`. 55 of them could be judged and are too rare to come first: Ivanti CSA, ServiceNow, Citrix SD-WAN, Array, Experience Manager and others. When a customer has one, it is an hour or two.
 
+**Done: steps 0, 1 and 2** (2026-12-26). They opened 213 flaws of Windows, 73 with ransomware, where the table says 215 and 73. The two that are missing: for CVE-2017-0022 no file has a row about a release that still gets updates, and for CVE-2020-1040 Microsoft names no repair, so it stays unknown on purpose. The rule of the day turned out to be small: Microsoft's own list names the update for 86 of the 89 flaws of step 2, and the day decides for one of them, CVE-2017-0101, and for two that CISA does not list.
+
 ## 4. The steps
 
 Every step ends as in `docs/PLATFORMS.md` 5: its tests, a second agent that tries to break it, the changed contract, the page in the manual, and one run of the command of section 6. **The number that the command prints must rise by the number in the table, or the difference is explained by name.** For each new row: the version just below the bound is called open and the bound is not. That is not repeated below.
@@ -259,7 +261,7 @@ Every step ends as in `docs/PLATFORMS.md` 5: its tests, a second agent that trie
 **`docs/DETECTION_ENGINE.md`** (branch `forge`)
 
 1. Most of these checks are `package-only`. That is enough: these flaws are attacked, and an old version is reason enough to act. Conditions come where the fact exists already: Tomcat, Craft, Airflow, MongoDB, Webmin.
-2. **The most common trap has no place in the rows yet:** a repair that leaves the version as it was (BeyondTrust, SimpleHelp, TeamCity, Veeam, Telerik, SolarWinds, EPMM, Check Point, Sophos, BIG-IP, Adobe Commerce). Proposal: a field `unless` in a row, with the name of the patch and the place where it can be seen. The finding then says "affected, unless patch ... is in place", and a fact that reads this place can settle it.
+2. **The most common trap:** a repair that leaves the version as it was (BeyondTrust, SimpleHelp, TeamCity, Veeam, Telerik, SolarWinds, EPMM, Check Point, Sophos, BIG-IP, Adobe Commerce). Since 2026-12-26 a row has the field `unless` for it, with the name of the patch and the place where it can be seen. The finding says "affected, unless this patch is in place", and `hotfixes` of a device or `patches` of a program settle it. No row names a patch yet: that is work of the steps that need it.
 3. One more slot for `device-version-and-setting`: a setting that only raises the risk. Four texts of Palo Alto say "the risk is greatest if". It must never turn into "not exposed".
 4. The lint that refuses a condition which can never be false (section 9 there) stands in the way of `file-setting` and `program-module`, so of OMI, Webmin, FreePBX and WS_FTP.
 5. A version that one source calls repaired and another calls open makes no row. `server.md` section 6 has 12 such flaws, section 2.3 here nine more.
@@ -284,7 +286,7 @@ python -m provaforge.attacked --content DIR [--kev FILE] [--rows DIR]... [--plan
 | `--plan` | The `.json` files with a step for each flaw |
 | `--names` | The hand list of 6.3 |
 | `--before` | The result of the last run, to name what was lost |
-| `--prove` | The real scanner judges a machine with each found flaw: the package in the last version before the repair that a feed names, or one that sorts just below it. Only what it calls affected counts. It needs a signed index, a development key is enough |
+| `--prove` | The real scanner judges a machine with each found flaw: the package in the last version before the repair that a feed names, or one that sorts just below it. For Windows it is a recorded file with a build from before the repair, up to 12 updates behind. Only what it calls affected counts. It needs a signed index, a development key is enough |
 | `--fill` | Writes the number between the marks of a document |
 
 ### 6.2 One state for each flaw, the first one that fits
@@ -293,15 +295,15 @@ python -m provaforge.attacked --content DIR [--kev FILE] [--rows DIR]... [--plan
 | --- | --- |
 | `found` | A single detection, or a row with `fixed`, `fixed_subscription`, `unfixed`, `ranges` or `listed`, for the product that CISA means, in a file whose release a host can have. And the engine has a way to read the version there |
 | `no way in` | The same, but the engine cannot read this platform |
-| `line` | Only an end of support or a retired model names it. No file says that yet |
-| `unknown` | Only `undetermined` or `else_unknown` |
+| `line` | Only `attacked` in one of the tables `platforms` and `retired` names it, and the engine reads the release or the model. No table names a flaw yet |
+| `unknown` | Only `undetermined`, `else_unknown` or `since` |
 | `look at this pair` | Rows only about a package whose name shares no word with CISA's product, and nobody has looked at the pair |
 | `other program` | Rows only about a pair that the hand list names |
 | `never affected` | Only `not_affected`, or only a development line (`sid`, `edge`) |
 | `never` | In the hand list, with a reason |
 | `open` | Nothing |
 
-The ways in are a table in the code, one line per ecosystem and platform, with the Go test that proves it. A test looks whether each of these tests exists. Today: `deb`, `rpm`, `apk`. A row for FortiOS does not become `found` by being loaded.
+The ways in are a table in the code, one line per ecosystem and platform, with the Go test that proves it. A test looks whether each of these tests exists. Today: `deb`, `rpm`, `apk`, and `windows` from a recorded file. The key `day` of a row about Windows counts too: a machine without an update since that day has the flaw. A row for FortiOS does not become `found` by being loaded. A list of programs counts only for the flaws whose product it names.
 
 ### 6.3 The hand list, `content/attacked.yaml`
 
@@ -320,7 +322,7 @@ never:
 
 ### 6.4 Output, exit codes, tests
 
-Printed on 2026-12-26, before with the content of the day before, after with every row file that is built (103 files, 10.4 million rows):
+Printed on 2026-12-26. First with the content of the day before, then with every row file about Linux (103 files, 10.4 million rows), then with the 94 files about Windows, systems and programs beside them:
 
 ```
 CISA list of 2026-12-23: 1867 flaws, 366 with ransomware
@@ -352,7 +354,21 @@ new on CISA's list without a line in the plan: 0
 lost since the last run: 0
 ```
 
-Of the 558 that wait for a way in, 215 are about firewalls, gateways and other devices, 269 about Windows and other products of Microsoft, and the rest about programs in the lists of makers.
+```
+content of 2026-12-26, signed
+
+                flaws  ransomware  added in 2026
+found             521         100             66
+no way in         320          92             91
+unknown            23           5              3
+other program      11           2              4
+never affected     19           1              2
+open              973         166            217
+
+reported by the scanner itself: 521 of 521 found flaws
+```
+
+Of the 320 that wait for a way in, 242 are about firewalls, gateways and other devices, 57 about products of Microsoft beside Windows, and 21 about programs in the lists of makers. The column of prepared files in the second table had 558: 308 and the 213 of Windows are found now, and most of the others were in lists that the index does not take: Oracle's patches and industrial devices.
 
 | Exit | When |
 | --- | --- |

@@ -197,7 +197,7 @@ On a test machine without a developer, `scripts/get-version-data.sh` does all of
 
 ### 3.5 End of support of a release
 
-`content/platforms.json` is maintained by hand from the pages of the distributions (`content/README.md`). Look at those pages twice a year, after the Alpine and Ubuntu releases in spring and autumn, and when `provaforge bundle` warns about the table. Change it by pull request and give the address of the page. The next release takes it over, with any key.
+`content/platforms.json` is maintained by hand from the pages of the distributions (`content/README.md`). Look at those pages twice a year, after the Alpine and Ubuntu releases in spring and autumn, and when `provaforge bundle` warns about the table. Change it by pull request and give the address of the page. The next release takes it over, with any key. The same holds for `content/retired.json`, the table of models and programs without support.
 
 ### 3.6 Sources and lists
 

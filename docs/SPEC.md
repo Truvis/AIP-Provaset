@@ -29,6 +29,9 @@ internal/vercmp/           version comparators: deb, rpm, apk, semver-like "gene
 internal/eval/             CEL environment, three-valued evaluation, verdict function, lint rules
 internal/collect/          transports (local, rootfs, ssh, docker) and fact collectors
 internal/rows/             bundles: reading, lookup by release and package, decision for one host
+internal/makers/           rows about systems, programs and libraries: reading and the decision for one version
+internal/scheme/           comparison of their versions, one for each maker's way of writing them
+internal/device/           ways of asking network systems, hypervisors and appliances for their version
 internal/origin/           whether an installed build can come from the release a row is about
 internal/kernels/          how distributions package the kernel: signed images, which one runs
 internal/content/          content source, signature and hash verification, rollback and freshness, state
@@ -43,6 +46,7 @@ content/index.json         signed index; content/index.json.sig detached signatu
 content/keys/              public keys only
 content/taxonomy.yaml      closed lists of types, products, product groups, platforms and tags
 content/withdrawn.yaml     what was taken back, and why
+content/platforms.json, retired.json   until when releases, models and programs get security fixes
 pipeline/                  Python package provaforge, pyproject.toml, tests
 lab/                       Docker fixtures and the end-to-end harness
 docs/                      this file, architecture, authoring guide, security notes, runbook
@@ -209,6 +213,8 @@ Rules:
 - `not_applicable` lists the groups that this kind of target cannot have, as a Windows machine has no `pkg`. Only the engine puts a name there. Such a group is neither unknown nor empty.
 - **`advisories` is the machine's own list of fixed flaws** (Amazon Linux 2, Oracle Linux and Fedora, `internal/advice`), of which the content has no rows. The engine reads the copy that `dnf` or `yum` keeps on the machine below `/var/cache` and holds what is about installed packages. The program is not run: for an account without rights `dnf` makes a directory below `/var/tmp`, also with `--cacheonly`. The rows made of it live for one scan (section 5.1), name their source as `advisories of the machine`, and never count as a feed that was read in full. No detection can ask for the fact. Without a copy it is `unknown`, and the report says that nothing was compared.
 - **Windows** (docs/PLATFORMS.md 2.3) has more fields in `os` (`build`, `installation`, `edition`, `arch`) and five groups of its own: `winupdate` (`kb`, `restart_due`, `last_boot`, and the builds `started_build`, `kernel_file`, `lcu_version` and `newest_rollup`, which can carry the build line of an older release), `winreg`, `winsvc`, `winrole` and `secureboot`. The names in `winreg`, `winsvc` and `winrole` are closed lists in `internal/model/windows.go`, never a path. They come from a recorded document. No detection can ask for them yet: they are not in the catalogue above and have no CEL variable.
+- **`device`** is what a firewall, a hypervisor or another appliance says about itself: `kind`, `vendor`, `system`, `version`, `build`, `model`, `hotfixes`, `read` (`snmp`, `api`, `ssh`, `announce`, `document`) and `approved`. `system` is the `distro` of its rows file, and `os` says the same with `family` `device`, `id` the system and `version_id` the version in the form that the scheme of the file reads. `hotfixes` is left out when nobody looked, and empty when somebody did and there is none. `approved` says that a person approved the identity of the device: its certificate, its SSH host key, its SNMP engine. A serial number stands nowhere. The ways in are the table of package `internal/device`.
+- **`parts`** lists programs and libraries that no package manager installed. Each has a `kind` (`program`, `windows-program`, `maven`, `pypi`, `npm`, `composer`), the `name` that rows use, a `version` or in `why` the reason that there is none, the `place`, how it was `found`, and where it is known `instance` (the branch or the installation, as the rows name it), `open` (a running process has the file open), `package` (the package that the file belongs to: then the rows of the distribution decide, and the part is not looked at) and `patches`. A kind that nobody looked for is not named in the list, and what could not be looked at is `parts.<kind>` or `parts.<kind>.<name>` in `unknown`. The readers are the table in `internal/collect/parts.go`. They are asked only about kinds and names that the loaded rows speak about.
 - Expressions are type-checked against this catalogue at lint time. The CEL environment has no I/O and an enforced cost limit, and the conditions of one detection get at most 10 seconds on one target. Extra helpers: `listening(proto, port)`, `nginx_has(name)`, `kmod_usable(name)`, `setting(list, default)`, `setting_on(list, default)`, `vercmp(scheme, a, b)` returning -1, 0 or 1, and the three helpers of `instances`.
 
 ## 5. Verdicts
@@ -273,6 +279,7 @@ The rows of the bundles (section 7.1) are decided for the packages a host has, a
 - **What could not be compared** is in `row_data.not_checked`, per package: a kernel that runs and is none of the installed ones (`running kernel`), one whose running build is not known, one whose source the feed does not know (`linux-fips` for Ubuntu Pro, kernels of other vendors), modules of a kernel without a known image, a line that was skipped, a version that does not parse, a module build whose stream is not known, a kernel that is not from the release and about which nobody can say anything (one entry instead of thousands of CVEs), an rpm whose source version is known only without its epoch and does not sort below the fixed version.
 - **Incomplete.** `incomplete` of the target says in sentences what the version checks do not cover: no row data for the release, an older copy of it, a feed that was not read in full, lines or packages that were not used, a kernel that was not checked or of which nobody knows whether it runs, a release without support. A host without row data therefore never looks like a clean one.
 - **A release without support** gives the finding `PLATFORM-EOL`, `kind` `platform`, basis `platform_eol`, verdict `exposed`, severity `high`, from the table of section 7.2. It says that no fixes are published any more. The day in the table still counts as supported, in UTC.
+- **A source that names only repaired flaws.** The feeds `almalinux-errata`, `rocky-updateinfo`, `alpine-secdb`, `amazon-alas`, `suse-osv` and `suse-oval-updates` know a flaw from the day of its update on. `incomplete` says on every host of such a release that it can have flaws without an update and that the report does not list them. The silence of such a feed is never an answer, whatever `complete` says. For Windows, and for a system or a program whose file has no range without an end, the sentence is that the data does not say which flaws have no repair yet.
 - **Known exploited.** The `signals` file marks findings of both kinds: `kev`, and `exploited` with the day it was added, the due day and the ransomware flag.
 
 ### 5.2 Where a build comes from
@@ -304,6 +311,17 @@ A row of one release says "fixed from version X". A build of a newer release, of
 A package that the file of the release does not name at all is judged by another release that has published this very version, and on Debian by the first newer release that can have it.
 
 A single detection decides only about packages that it could place. The rows of the bundles answer for the others.
+
+### 5.3 Systems, programs and libraries
+
+A rows file of version 1.2 (section 7.1) is about Windows, a system, programs or libraries. Package `windows` decides about the first one (section 8.4), package `makers` about all others, with the comparison of the scheme that the file names (package `scheme`). `docs/PLATFORMS.md` section 2.4 has the statements and their order. Affected comes first, then what the maker calls repaired, then what nobody knows, and silence about an old branch is no answer.
+
+- The findings are of `kind` `rows`. Several places with one flaw are one finding, and `affected` names each `place`. When the package of a distribution and a program beside it have the same flaw, the finding names both, and the more urgent verdict counts.
+- **What a person has not approved clears nothing.** An answer of a device without an approved identity gives `potential` with confidence `remote_build`. What its version would clear is counted in `incomplete` and not called "not affected". An approved one gives `vendor_api` when an interface answered, and `local` for SSH and a recorded file.
+- **A library that no running process is known to use** gives `potential` with confidence `library_on_disk`.
+- **`unless`** in a finding names repairs that leave the version as it was: `patch`, and in `where` how to look for it. The verdict stays, and a note says "affected, unless". When `hotfixes` of the device or `patches` of the part are known, they decide: with the patch the flaw is gone, and without it the word `unless` is.
+- A program whose version is not known, or that belongs to no branch in the file, stands in `row_data.not_checked`, and so does a kind that could not be looked at.
+- **Without support.** A release whose last day is over gives `PLATFORM-EOL`. A model gives `MODEL-EOL` and a program `PROGRAM-EOL-<id>`, both with basis `retired`, from the table `retired` (section 7.2). These findings name no flaw. When the entry has attacked flaws, a note says how many times CISA's list names the thing and that nobody checked which of them are open here.
 
 ## 6. Probes (remote, unauthenticated)
 
@@ -349,6 +367,15 @@ TLS certificates are verified. `provaset scan --probe-insecure-tls` switches tha
 
 `bundles`, `revoked_rows` and `platforms` belong to schema version 1.1. Each may be left out there and then counts as empty. An index of version 1.0 has none of them and stays valid. An index of version 1.1 needs `min_engine` 0.2.0 or later.
 
+| Version | Adds | Least engine |
+| --- | --- | --- |
+| 1.1 | `bundles`, `revoked_rows`, `platforms` | 0.2.0 |
+| 1.2 | `withdrawn` | 0.3.0 |
+| 1.3 | bundles of kind `intel` and `attacks`, for the console | 0.4.0 |
+| 1.4 | rows files of version 1.2, the table `retired`, and `attacked` in `platforms` | 0.5.0 |
+
+Every older index still loads. This engine passes over the kinds of version 1.3: the report names such a file as one that this engine does not read, and everything beside it counts.
+
 **Taking something back** has three forms, and each does one thing:
 
 | In the index | Effect |
@@ -359,7 +386,7 @@ TLS certificates are verified. `provaset scan --probe-insecure-tls` switches tha
 
 `content/withdrawn.yaml` is the reviewed list behind them. An id stands in `withdrawn` only when an entry there has `takes_back: id`, and the step that signs reads that file itself (section 9). Until engine 0.2.0 `revoked` also silenced the rows.
 
-`min_engine` is at least 0.3.0 for an index with a detection that uses a field, a fact or a format that 0.2.0 does not know, and for one with rows files of version 1.1. Section 7.1 describes the bundle files, section 7.2 the tables.
+`min_engine` is at least 0.3.0 for an index with a detection that uses a field, a fact or a format that 0.2.0 does not know, and for one with rows files of version 1.1. It is at least 0.5.0 for one with rows files of version 1.2. Section 7.1 describes the bundle files, section 7.2 the tables.
 
 `content/index.json.sig` is JSON: `{"key_id": "<id>", "algorithm": "ed25519", "signature": "<base64 over the exact bytes of index.json>"}`. Public keys are JSON files: `{"key_id": "...", "algorithm": "ed25519", "public_key": "<base64 of the 32 raw bytes>"}`.
 
@@ -399,7 +426,7 @@ A bundle is a file of facts from one public feed, made by code and without a mod
 | `raw_size` | Exact number of bytes after unpacking, at most 64 MB |
 | `records` | `rows` and `meta`: number of lines after the header line. `signals`: number of `kev` entries |
 | `distro`, `release` | `rows` only. The os-release `ID`, and a release as in section 3: `12`, `22.04`, `3.22`, `9`, for rows of one minor release `9.4`, `all` for every release (openSUSE Tumbleweed), or `sid` and `edge` for the line that Debian and Alpine develop on |
-| `complete` | `rows` only. `true` means that the feed was read in full for this release: a CVE without a row is one the feed makes no statement about. Always `false` for a feed that names only updates (`suse-osv` alone, `suse-oval-updates`, `amazon-alas`) |
+| `complete` | `rows` only. `true` means that the feed was read in full for this release: a CVE without a row is one the feed makes no statement about. Always `false` for a feed that names only updates (`suse-osv` alone, `suse-oval-updates`, `amazon-alas`, `almalinux-errata`, `rocky-updateinfo`, `alpine-secdb`) and for a file of version 1.2 |
 | `year` | `meta` only |
 | `feed`, `feed_time`, `url`, `licence` | Where the data comes from, how old it is, where it can be checked and under which terms. In `url` the text `{id}` stands for the CVE id |
 | `batch` | Who approved the batch, on the change report with this sha256. Absent when nobody did |
@@ -432,6 +459,23 @@ A bundle is a file of facts from one public feed, made by code and without a mod
 - Debian 9, 10 and 11: the tracker of Extended LTS (`debian-elts`, Freexian), because Debian's own has dropped them. A flaw of a package that nobody supports any more is written as undetermined and never as open: nobody has looked. `incomplete` says on every such host that repairs from after Debian's support are in the repository of Freexian.
 - Kernels are written under the name of the feed (`linux`). The engine maps the packages that hold a signed kernel to it (section 5.1).
 
+**Files of version 1.2** are about something else than packages of a distribution. `schema/testdata/makers/` holds one file of each form with invented CVE ids, and `schema/bundle.schema.json` describes every key. `ecosystem` says which form it is, `package_kind` is always `binary`, and a file is read and kept packed until a machine of its kind is scanned.
+
+| `ecosystem` | `distro`, `release` | Lines |
+| --- | --- | --- |
+| `windows` | `windows-server` or `windows-client`, and the release (`2025`, `11-24h2`) | One for each kind of installation and architecture. Members in section 8.4 |
+| `device` | the system (`fortios`, `esxi`, `macos`), `all` | One, with the name of the system |
+| `program`, with `name` in the header | one program with branches that do not speak for each other (`exchange-15.2`, `mssql-2022`), `all` | One for each branch: `line` or `from` say which versions belong to it, with the scheme `kb` the numbers in `updates` |
+| `program`, without `name` | the list that names many programs (`maker-tomcat`), `all` | One for each program, in ascending order |
+| `lib` | the kind of the parts (`maven`, `npm`, `pypi`, `composer`), `all` | One for each library |
+
+- Header: `scheme` names the comparison, one of the table in `internal/scheme`. A file with another one is a bad file. `completed_from` and `more` name every further source of the file.
+- Line about a system, a program or a library: `ranges`, `listed` (single affected versions), `repaired`, `unknown`, `else_unknown`, `undetermined` and `unless`. A program can have a `scheme` of its own.
+- Line about a branch: `fixed`, `since` (repaired from this version on, and unknown below it), `unfixed` (the branch gets no updates any more), `undetermined`, `step` (the update alone does not end the flaw), `only` (operating systems to flaws) and `unless`.
+- `unless`: `[{"patch": "RPM 2026-01", "where": "in the list of packages", "from": "12.5.0.0", "below": "12.5.0.5", "ids": ["2099-0202"]}]`, a repair that leaves the version as it was. `from` and `below` may be absent.
+- The rules for bad lines hold for files about many programs or libraries. In a file about Windows, one system or one program every bad line makes the file a bad one: without it a machine would look better than it is.
+- `revoked_rows` names in `package` the installation (`windows-x64`), the system, the program or the library. For a program with branches it is the `distro` of the file.
+
 `meta/2099.jsonl.gz`:
 
 ```jsonl
@@ -461,6 +505,14 @@ A bundle is a file of facts from one public feed, made by code and without a mod
 8. `provaset scan --content <dir>` has no state directory and so no last good copy. Everything else is the same.
 
 ### 7.2 Tables in the index
+
+`retired` holds what has no release in a rows file and gets no security fixes any more, from `content/retired.json`:
+
+```jsonl
+{"id": "example-router-1", "kind": "model", "name": "Example Router 1", "matches": ["ER-1", "ER-1 rev B"], "end_of_support": "2020-12-31", "url": "https://example.org/end", "attacked": ["2099-0701"]}
+```
+
+`kind` is `model` or `program`. `matches` are the names exactly as the machine gives them, without regard to capital letters: a hardware revision is another device. `end_of_support` is left out when the maker names no day. `attacked`, here and in `platforms`, lists the flaws on CISA's list that name the thing. The report gives their number and never the flaws.
 
 `platforms` says when a release stops getting fixes: `distro` and `release` as in a rows bundle, `end_of_support` as the last day on which the distribution publishes security fixes for everybody without a contract, and the `url` that says so. Releases that are still supported are listed with their future date. After that day a host of the release gets the finding `PLATFORM-EOL` (section 5.1).
 
@@ -536,7 +588,7 @@ The configuration is one YAML file. `examples/provaset.yaml` is the reference an
 
 `internal/windows` decides the flaws of Windows itself, by docs/PLATFORMS.md 2.5. The release follows from the build line, the kind of installation and the display version together, because Windows 11 24H2 and Server 2025 have one build line. A bound below a monthly update that is missing as a whole: `exposed`. A build between two monthly updates on a release with hotpatch: `version_unknown` for everything behind the last full update that the started kernel proves, or behind the last quarter update when nothing proves a later one. **No CVE of Windows is `not_affected` today**: test W5 of `docs/WINDOWS_TESTING.md` has to show first when Windows changes its number, for each release on its own (`Proven` lists releases). The report says in `incomplete` and in `row_data.not_checked` how many CVEs that concerns and why. The three flaws that an update alone does not end (CVE-2013-3900, CVE-2017-8563, CVE-2023-24932) stay `version_unknown`.
 
-Rows about Windows have the form of section 7.1 with `schema_version` `1.2`, `ecosystem` `windows`, and in the header `line` (the first three numbers of the builds) and `months` (monthly build to month). A line is one kind of installation on one architecture: `windows-x64`, `windows-core-x64`, `windows-arm64`, `windows-x86`. `python -m provaforge.cvelist` writes them, and `python -m provaforge.microsoft` with more members: `completed_from`, `updates` and `hotpatches` in the header, `hotpatch`, `hotpatch_kb`, `package_kb` and `step` in a line (`docs/research/platforms/microsoft.md` section 4). `internal/windows` reads both forms. **No index can list them yet, and the loader of section 7.1 does not read them.**
+Rows about Windows have the form of section 7.1 with `schema_version` `1.2`, `ecosystem` `windows`, and in the header `line` (the first three numbers of the builds) and `months` (monthly build to month). A line is one kind of installation on one architecture: `windows-x64`, `windows-core-x64`, `windows-arm64`, `windows-x86`. `python -m provaforge.cvelist` writes them, and `python -m provaforge.microsoft` with more members: `completed_from`, `updates` and `hotpatches` in the header, `hotpatch`, `hotpatch_kb`, `package_kb` and `step` in a line (`docs/research/platforms/microsoft.md` section 4). `internal/windows` reads both forms. An index of version 1.4 lists them. A flaw for which only the CVE List names a release, and Microsoft's own list a repair for other releases, has the key `day`: a machine whose last cumulative update came out before that day has the flaw, and any other one is `version_unknown` (`internal/windows/day.go`).
 
 ## 9. Pipeline (provaforge)
 
@@ -549,7 +601,7 @@ Python package in `pipeline/`. Stages, each a subcommand and a pure function ove
 5. `assemble`: detection JSON with tier `T3` (or `T2` when there is no exposure logic), provenance filled, then schema validation and `provaset lint` and `provaset test`. The draft is checked again and has to belong to the evidence in the work directory. A structured feed that could not be read stops the CVE unless `--allow-missing-feeds` is given.
 6. `publish`: writes `content/detections/<id>.json` on a new branch in a git working copy, commits, pushes and opens a pull request when a GitHub remote and `gh` are available. It never writes to the default branch and never signs. It publishes only the bytes that `assemble` checked, refuses a detection that no scanner has linted unless `--allow-unlinted` is given, and lists every gap in the pull request.
 7. `release`: rebuilds `index.json` (increments `content_version`, sets expiry), signs with an Ed25519 key from a file or the `PROVAFORGE_SIGNING_KEY` environment variable. Intended to run in CI on the default branch after human review. Review gate: it refuses the whole release when any detection has tier `draft` or an empty `provenance.reviewed_by`. `--allow-unreviewed` is for development only. It lifts the second rule and not the first, prints a loud warning and is refused for a key whose `key_id` does not start with `dev-`. `--revoke ID` adds an id to the revoked list and `--unrevoke ID` takes one off it. `content/withdrawn.yaml` is read too: every entry there is revoked without being named again, `takes_back: id` also puts the id into `withdrawn` with its reason, and `takes_back: row` into `revoked_rows`. An option cannot bring back what the file still takes back, and an id that was withdrawn and is no longer in the file needs `--unrevoke`. `min_engine` is raised to what the content needs. The list and the version carry over from the previous index, whose signature has to verify against a key in `content/keys` (`--accept-unverified-previous` after its key was removed). `--pending DIR` names an index that is signed and not merged yet: the new version is above it and its revocations are kept. A key whose id does not start with `dev-` needs the scanner binary. The previous index has to have the form of an index in any case, and every path in it the one that follows from its entry, because the release deletes the bundles that the new index no longer lists. In CI, `--index-out` writes the finished index without a key, and `python -m provaforge.signing` signs it in a job of its own after comparing it with the reviewed files. That step refuses an index with a name that stands twice in one object, one that newly revokes an id or a row which `--revoke` or `--revoke-row` does not name (what a pending index with a good signature revokes needs no name), one made in the future and one that is valid for more than 90 days. `--bundles DIR` puts the output of stage 8 into the index.
-8. `bundle`: makes the files of section 7.1 for all supported releases from the bulk feeds (Debian security tracker, Canonical's OSV archive, Red Hat's archive of VEX documents, Alpine secdb and the package indexes of Alpine, the errata of AlmaLinux and Rocky Linux, the OVAL files of SUSE and its records at OSV, those of Azure Linux, CISA KEV). Not part of `run`, and no model is involved. Downloads are conditional, can be resumed and have size caps, wait a second between two requests to one site, and ask for the files of SUSE once a day at most, and archives are read as a stream. The same feeds and the same release in use give the same bytes. It writes `manifest.json` with the index entries and `report.md`, the change report: rows added, removed and changed per release, every removed or lowered row, every fix in a version older than one the package already had, every CVE that got less severe, every entry that left the KEV data, 50 rows drawn by lot with the address of their source page, and what the feeds said that has no row. A feed that cannot be read, has another structure, is older than the data in use, says that it is from the future or has shrunk by more than 10% keeps its bundles in use, and the others go on.
+8. `bundle`: makes the files of section 7.1 for all supported releases from the bulk feeds (Debian security tracker, Canonical's OSV archive, Red Hat's archive of VEX documents, Alpine secdb and the package indexes of Alpine, the errata of AlmaLinux and Rocky Linux, the OVAL files of SUSE and its records at OSV, those of Azure Linux, CISA KEV). Not part of `run`, and no model is involved. Downloads are conditional, can be resumed and have size caps, wait a second between two requests to one site, and ask for the files of SUSE once a day at most, and archives are read as a stream. The same feeds and the same release in use give the same bytes. It writes `manifest.json` with the index entries and `report.md`, the change report: rows added, removed and changed per release, every removed or lowered row, every fix in a version older than one the package already had, every CVE that got less severe, every entry that left the KEV data, 50 rows drawn by lot with the address of their source page, and what the feeds said that has no row. A feed that cannot be read, has another structure, is older than the data in use, says that it is from the future or has shrunk by more than 10% keeps its bundles in use, and the others go on. `--prepared DIR` takes the files of version 1.2 that `python -m provaforge.cvelist rows`, `python -m provaforge.microsoft rows` and `provaforge lists rows` wrote into a directory for work. Each one is checked like the scanner does it, a file that goes back in time or shrinks by more than 10% does not replace the one in use, and the change report names every version that had a finding by the old file and has none by the new one.
 9. `lists`: 30 files of public facts, one line per fact (`schema/list.schema.json`): end of support, attacked flaws, signs that exploit code is public, CISA's decisions, what makers say about their own versions and patches, keys that everybody has, the updates of Windows and what Microsoft says about its flaws, flaws of industrial and medical devices, flaws of server programs and libraries, packages that are malware, names of ports, makers and algorithms, prepared settings. Not part of `run`, no model, not in the index, and no scanner reads them yet.
 10. `sources`: `check` asks politely whether the sources in use still answer with the same terms and form, `doc` writes `docs/SOURCES.md`.
 
