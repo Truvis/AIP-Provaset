@@ -226,7 +226,8 @@ func (s *Service) webRun(ctx context.Context, r core.Reader, k *known) error {
 func notRead(id string, m core.Machine) model.Explanation {
 	x := model.Explanation{ID: id, Answer: model.AnswerNotRead, Reason: "No scan has read it yet"}
 	if !m.LastGoodScanAt.IsZero() {
-		x.Reason = "What was read by the last good scan is no longer kept"
+		// An older version kept nothing to answer from, and later ones not for ever.
+		x.Reason = "What its last good scan has read is not kept. The next scan answers it"
 	}
 	x.Finish()
 	return x
@@ -296,6 +297,13 @@ func (s *Service) combine(id string, x model.Explanation, k known, version int64
 		out.ScanID, out.Position, out.ReadAt, out.ScanContent = k.run.ScanID, k.run.Position, k.run.StartedAt, k.run.ContentVersion
 	}
 	computed := x
+	if f := k.finding; f != nil && k.facts == nil && k.run == nil && f.State == core.FindingOpen && !f.NotChecked {
+		// Nothing was kept to compute from, but the scan that saw the finding is known.
+		out.ReadAt = f.LastSeenAt
+		if f.Origin != core.OriginFeed {
+			x.Detection = f.DetectionID
+		}
+	}
 	switch f := k.finding; {
 	case f == nil:
 		// The same content and the same facts had to give a finding.

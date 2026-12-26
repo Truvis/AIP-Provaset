@@ -651,6 +651,9 @@ func TestUpgradeFromVersionOne(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
+	if from, to, ok := s.Brought(); from != 1 || to != len(known) || !ok {
+		t.Errorf("brought from %d to %d, %v", from, to, ok)
+	}
 	var name, query string
 	if err := s.write.QueryRow("SELECT name, query FROM saved_filters WHERE id = 'f1'").Scan(&name, &query); err != nil || name != "Exposed" || query != "verdict=exposed" {
 		t.Errorf("the saved filter is %q %q (%v)", name, query, err)

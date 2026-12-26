@@ -61,6 +61,7 @@ type Options struct {
 // Store is an open database. It is safe for concurrent use.
 type Store struct {
 	path    string
+	was     int // the schema that Open has found
 	now     func() time.Time
 	compare model.CompareFunc
 	read    *sql.DB

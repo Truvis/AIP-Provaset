@@ -903,3 +903,28 @@ func TestSearchesAreForOperators(t *testing.T) {
 		t.Error("limit has changed the list of the kinds")
 	}
 }
+
+// TestWhyWithoutFacts: after an upgrade the console knows the findings of a machine,
+// and nothing that the scan before it had read.
+func TestWhyWithoutFacts(t *testing.T) {
+	seen := time.Date(2026, 12, 26, 13, 20, 0, 0, time.UTC)
+	m := core.Machine{ID: "m", Name: "web-01", Enabled: true, LastGoodScanAt: seen}
+	flaw := core.Finding{ID: "f", DetectionID: "CVE-2024-6387", State: core.FindingOpen, Status: core.FindingOpen, Verdict: model.VerdictExposed, Origin: core.OriginDetection, Package: "openssh-server", InstalledVersion: "1", FixedVersion: "2", LastSeenAt: seen}
+	s := &Service{}
+	for name, c := range map[string]struct {
+		finding           *core.Finding
+		answer            model.WhyAnswer
+		detection, reason string
+		at                time.Time
+	}{
+		"with a finding":         {&flaw, model.AnswerHasIt, "CVE-2024-6387", "openssh-server 1, fixed in 2", seen},
+		"by version":             {func() *core.Finding { f := flaw; f.Origin = core.OriginFeed; return &f }(), model.AnswerHasIt, "", "fixed in 2", seen},
+		"not checked since then": {func() *core.Finding { f := flaw; f.NotChecked = true; return &f }(), model.AnswerHasIt, "", "fixed in 2", time.Time{}},
+		"without one":            {nil, model.AnswerNotRead, "", "What its last good scan has read is not kept. The next scan answers it.", time.Time{}},
+	} {
+		w := s.combine(flaw.DetectionID, notRead(flaw.DetectionID, m), known{machine: m, finding: c.finding}, 2, false)
+		if w.Answer != c.answer || w.Detection != c.detection || !w.ReadAt.Equal(c.at) || w.ScanID != "" || !strings.Contains(w.Sentence, c.reason) {
+			t.Errorf("%s: %+v", name, w)
+		}
+	}
+}

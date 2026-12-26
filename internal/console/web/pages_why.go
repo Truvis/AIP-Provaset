@@ -239,6 +239,8 @@ func (page *whyPage) whyAnswer(now time.Time, x core.MachineWhy, name string, m 
 	}
 	if !x.ReadAt.IsZero() {
 		add(Pair{Name: "Scan", Text: sentence(moment(now, x.ReadAt)) + " UTC"})
+	} else if !m.LastGoodScanAt.IsZero() && m.Kind != core.AccessWeb {
+		add(Pair{Name: "Scan", Text: sentence(moment(now, m.LastGoodScanAt)) + " UTC", Sub: "What it has read is not kept"})
 	} else {
 		add(Pair{Name: "Scan", Text: "None that has read it", None: true})
 	}

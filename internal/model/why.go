@@ -202,7 +202,7 @@ func (x *Explanation) sentence() string {
 		if len(x.Missing) > 0 {
 			return because("A part of this machine that decides was not read.")
 		}
-		return because("Nothing is known about this machine now.")
+		return because("Nobody can say it about this machine now.")
 	case AnswerHasIt:
 		text := "This machine has it"
 		if x.Package != "" {

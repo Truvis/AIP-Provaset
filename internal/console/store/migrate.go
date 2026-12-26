@@ -159,7 +159,7 @@ func (s *Store) migrate(ctx context.Context, known []migration) error {
 				ErrChanged, a.version, a.name)
 		}
 	}
-	if len(applied) == len(known) {
+	if s.was = len(applied); len(applied) == len(known) {
 		return nil
 	}
 	for _, m := range known[len(applied):] {
@@ -195,6 +195,13 @@ func appliedMigrations(ctx context.Context, t *sql.Tx) ([]migration, error) {
 		out = append(out, m)
 	}
 	return out, rows.Err()
+}
+
+// Brought says from which schema Open has brought the file to the one of this
+// program. ok is false for a new file, and for one that had it already.
+func (s *Store) Brought() (from, to int, ok bool) {
+	to = SchemaVersion()
+	return s.was, to, s.was > 0 && s.was < to
 }
 
 // SchemaVersion is the newest schema this program knows.

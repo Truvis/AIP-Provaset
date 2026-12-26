@@ -163,6 +163,9 @@ func open(ctx context.Context, cfg *Config, opts Options, alone bool) (_ *Consol
 	if c.store, err = store.Open(ctx, cfg.DatabaseFile(), store.Options{Now: opts.Now, Compare: vercmp.Compare}); err != nil {
 		return nil, err
 	}
+	if from, to, ok := c.store.Brought(); ok {
+		c.log.Info("the database was brought to this version. An older one cannot open it any more, only a backup from before", "schema_before", from, "schema", to)
+	}
 	if c.parts, err = c.wire(ctx); err != nil {
 		return nil, err
 	}
