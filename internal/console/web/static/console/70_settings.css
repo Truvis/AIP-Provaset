@@ -8,3 +8,7 @@
   .audit-t th:nth-child(6) { width: 74px; }
   .audit-t :is(td, th) { overflow-wrap: anywhere; }
 }
+
+/* A screen without the names of machines has two columns: the numbers with their days, and the board. */
+.wall.slim { grid-template-columns: 300px minmax(0, 1fr); } .wall.slim > header { grid-column: 1 / -1; } .wall.slim .wl > section { margin-top: 26px; } .wall.slim .wl > section h2 { font-size: 1.1rem; margin-bottom: 8px; }
+@media (max-width: 1300px) { .wall.slim { grid-template-columns: 260px minmax(0, 1fr); } }

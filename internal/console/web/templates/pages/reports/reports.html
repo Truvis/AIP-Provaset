@@ -4,7 +4,7 @@
 {{- if .Empty}}{{template "empty" .Empty}}
 {{- else}}<div class="gbar"><p class="cnt">{{count .Total "report" "reports"}} <span>the newest first</span></p>{{with .Columns}}{{template "columns" .}}{{end}}</div>
 {{- if .Operator}}<form class="p" data-select action="/reports/selection" method="post"><input type="hidden" name="list" value="{{.List}}">{{else}}<div class="p">{{end}}
-<table class="stack{{if .Operator}} sel{{end}}">{{template "columns-head" .Head}}<tbody>
+<table class="stack rlist{{if .Operator}} sel{{end}}">{{template "columns-head" .Head}}<tbody>
 {{- $operator := .Operator}}{{range .Rows}}<tr>{{if $operator}}<td class="pk"><label class="pick"><input class="box" type="checkbox" name="report" value="{{.Pick}}" data-item="{{.Label}}"{{if gt .RunN 1}} data-n="{{.RunN}}"{{end}} aria-label="{{.Label}}"></label></td>{{end}}<th scope="row" class="n"><a class="host" href="{{.Href}}">{{.Title}}</a><small>{{.Kind}}</small></th>{{range .Cells}}<td{{with .Class}} class="{{.}}"{{end}} data-l="{{.Label}}">{{if .Href}}<a href="{{.Href}}">{{.Text}}</a>{{else if .Text}}{{.Text}}{{else}}{{template "none"}}{{end}}</td>{{end}}<td data-l="Files">
 {{- if .Run}}<a href="{{.Run}}">Open the {{.RunN}} reports</a>{{with .Missed}}<small class="late">{{.}}</small>{{end}}
 {{- else if .FileMark}}<span class="late">{{.FileMark.Text}}</span>
