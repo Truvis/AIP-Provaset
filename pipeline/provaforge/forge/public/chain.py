@@ -32,10 +32,12 @@ def collect(work: Path, cve: str, get: Any, *, urls: list[str] = (), lists: bool
     forget(work, cve)
     leads = [find.named(u) for u in urls]
     had: set[str] = set()
+    maker_says: list[str] = []
     try:
         evidence = load_evidence(work, cve)
         leads += find.from_records(evidence.summary.get("references") or [])
         had = {item["url"] for item in evidence.items() if item.get("text_file")}
+        maker_says = [evidence.text(item) for item in evidence.items() if item.get("text_file") and take.rank_of(item["url"]) == "vendor"]
     except PipelineError:
         pass  # without the stage research there are only the lists and what somebody names
     count = 0
@@ -63,8 +65,13 @@ def collect(work: Path, cve: str, get: Any, *, urls: list[str] = (), lists: bool
             continue
         seen.add(source.sha256)
         counted[lead.what] += 1
+        maker_says += [source.text] if source.rank == "vendor" else []
         source.text, _ = select_text(source.text, lead.word or cve, config.MAX_ITEM_TEXT_CHARS)
         sources.append(source)
+    for source in sources:  # a change that nobody could ask about is the project's when a page of the maker names it
+        change = take.change_of(source.url)
+        if source.rank == "unknown" and change and take.named_by_the_maker(change, maker_says):
+            source.rank, source.signs = "repair", [s for s in source.signs if s != take.BY_NUMBER]
     folder.public_texts.mkdir(parents=True, exist_ok=True)
     (folder.public_texts / "README").write_text(NOTE, encoding="utf-8")
     kept = {"cve": cve, "found": count, "more": more, "refused": refused, "sources": [vars(s) for s in sources]}
@@ -99,6 +106,10 @@ def run(work: Path, cve: str, reader: Any, *, now: datetime | None = None) -> Pa
             readings += _ask(folder.readings, cve, reader, documents, ("third",))
     keep(folder.public, claims.document(cve, sources, kept["refused"], readings, made_at=rfc3339(now or utc_now()), found=kept["found"], more=kept["more"]))
     forget(work, cve)
+    for got in readings:  # folders of the hand-off that stand somewhere else hold the same texts
+        given = reader.folder(got.packet) if hasattr(reader, "folder") else None
+        if given is not None and given.is_dir() and not given.is_symlink():
+            shutil.rmtree(given)
     return folder.public
 
 

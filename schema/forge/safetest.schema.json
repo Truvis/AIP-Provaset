@@ -71,7 +71,8 @@
             "only_crossing",
             "only_feature",
             "no_question",
-            "readers_differ"
+            "readers_differ",
+            "only_strangers"
           ]
         },
         {

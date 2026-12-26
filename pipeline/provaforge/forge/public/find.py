@@ -49,9 +49,10 @@ def from_records(urls: Iterable[str]) -> list[Lead]:
     out = []
     for raw in urls:
         url = normalise_url(raw).split("#", 1)[0]
-        rank = take.rank_of(url)
+        what = what_of(url)
         # The change of another project that has the same flaw is no repair of this one.
-        out.append(Lead(patch_of(url), "write-up" if rank != "repair" and what_of(url) == "repair" else what_of(url), "record"))
+        ours = take.rank_of(url) == "repair" or take.change_of(url) is not None
+        out.append(Lead(patch_of(url), "write-up" if what == "repair" and not ours else what, "record"))
     return out
 
 
@@ -89,7 +90,7 @@ ORDER = {"repair": 0, "advisory": 1, "write-up": 2, "checker": 3}
 
 def what_of(url: str) -> str:
     """What stands at an address, as far as the address tells."""
-    if take.rank_of(url) == "repair" or re.search(r"/(?:commit|pull)/", url) or url.endswith((".patch", ".diff")):
+    if take.rank_of(url) == "repair" or take.change_of(url) or re.search(r"/(?:commit|pull)/", url) or url.endswith((".patch", ".diff")):
         return "repair"
     return "advisory" if take.rank_of(url) == "vendor" else "checker" if take.repository(url) else "write-up"
 

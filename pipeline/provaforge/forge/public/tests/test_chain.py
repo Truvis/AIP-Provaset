@@ -42,6 +42,30 @@ def test_the_whole_way(tmp_path):
         chain.run(tmp_path, CVE, hand)
 
 
+def test_texts_in_a_folder_of_somebody_are_deleted_too(tmp_path):
+    chain.collect(tmp_path, CVE, Web(dict(TEXTS)), urls=[VENDOR], lists=False)
+    place = tmp_path / "readers"
+    (place / "of-somebody").mkdir(parents=True)
+    hand = readers.Handoff(place)
+    with pytest.raises(Waiting):
+        chain.run(tmp_path, CVE, hand)
+    for label in "ab":
+        write_json(place / f"public-{label}/answer.json", reading())
+        (place / f"public-{label}/model.txt").write_text("test")
+    chain.run(tmp_path, CVE, hand)
+    assert [p.name for p in place.iterdir()] == ["of-somebody"] and "Release 99" not in everything(tmp_path)
+
+
+def test_the_maker_can_name_a_change_that_nobody_can_ask_about(tmp_path):
+    sha = "0123456789abcdef0123456789abcdef01234567"
+    change = f"https://github.com/openssh/openssh-portable/commit/{sha}.patch"
+    pages = {change: "Subject: strict\n\nThe change.", VENDOR: f"Repaired with commit {sha[:12]}.", UNKNOWN: f"Repaired with commit {sha}."}
+    for urls, rank in (([change, VENDOR], "repair"), ([change, UNKNOWN], "unknown"), ([change], "unknown")):
+        kept = chain.collect(tmp_path, CVE, Web(pages), urls=urls, lists=False)
+        source = next(s for s in kept["sources"] if s["url"] == change)
+        assert source["rank"] == rank and (take.BY_NUMBER in source["signs"]) == (rank == "unknown"), urls
+
+
 def test_nothing_found_is_an_answer(tmp_path):
     chain.collect(tmp_path, CVE, Web({}), urls=[VENDOR], lists=False)
     path = chain.run(tmp_path, CVE, readers.Handoff(tmp_path / "x"))

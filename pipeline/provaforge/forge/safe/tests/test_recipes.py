@@ -1,5 +1,6 @@
 """The machines of the lab: complete, pinned, without a way out, and compared with themselves."""
 
+import io
 import re
 
 import pytest
@@ -44,6 +45,14 @@ def test_a_wrong_file_is_not_used(tmp_path, monkeypatch):
         lab.program("x", tmp_path)
 
 
+def test_a_program_with_another_hash_is_not_even_stored(tmp_path, monkeypatch):
+    monkeypatch.setitem(RECIPES["programs"], "x", {"url": "https://archive.apache.org/x.tar.gz", "sha256": "0" * 64})
+    monkeypatch.setattr(lab.urllib.request, "urlopen", lambda *_, **__: io.BytesIO(b"something else"))
+    with pytest.raises(lab.LabError, match="does not give the file"):
+        lab.program("x", tmp_path)
+    assert list(tmp_path.iterdir()) == []
+
+
 def look(**more):
     return {"started": "t0 0", "processes": ["1 sshd"], "files": ["C /var"], "connections": []} | more
 
@@ -66,6 +75,21 @@ def test_a_worker_that_changes_by_itself_is_no_trace_and_the_server_is():
     assert len(lab.changes(before, after, [])) == 2 and lab.changes(before, after, [], {"pickup -l"}) == []
     crashed = look(processes=["7 Sat Dec 26 04:19:00 2026 master -i", "2 Sat Dec 26 04:17:30 2026 pickup -l"])
     assert len(lab.changes(before, crashed, [], {"pickup -l"})) == 2
+
+
+def test_the_process_that_serves_is_never_excused(monkeypatch):
+    """A worker with the command of the server came and went while nobody asked. A server that falls over at the question still counts."""
+    at = "Sat Dec 26 04:17:11 2026"
+    phases = [[f"1 {at} nginx: worker", f"2 {at} pickup -l"], [f"1 {at} nginx: worker", f"3 {at} nginx: worker", f"4 {at} pickup -l"], [f"1 {at} nginx: worker", f"4 {at} pickup -l"]]
+    machine = lab.Machine("CVE-2099-0001", {"name": "x", "port": 80, "idle_s": 3 * lab.SETTLE_S - 1}, None)
+    clock = [0.0]
+    monkeypatch.setattr(lab.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))
+    monkeypatch.setattr(lab.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(machine, "look", lambda: look(processes=phases[min(int(clock[0] / lab.SETTLE_S), 2)]))
+    quiet = machine.quiet()
+    assert machine.restless == {"pickup -l"}
+    fallen = look(processes=[f"9 {at} nginx: worker", f"4 {at} pickup -l"])
+    assert len(lab.changes(quiet, fallen, [], machine.restless)) == 2
 
 
 def test_the_network_has_no_route(monkeypatch):

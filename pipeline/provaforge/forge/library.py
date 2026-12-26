@@ -161,7 +161,7 @@ def question_catalogue() -> str:
         name = f"{entry['kind']} {entry['name']}".strip() if entry.get("name") else entry["kind"]
         fields = ", ".join(f"{field} ({'what the service does' if kind == 'behaviour' else 'what it says of itself'})" for field, kind in sorted(entry["fields"].items()))
         lines.append(f"- {name}: sends: {entry['sends']} Fields: {fields}.")
-    lines.append("In http-request, allow is the list of methods in the header Allow. In tls-offer, accepted is yes or no.")
+    lines.append(f"In http-request the only pages are {', '.join(p['path'] for p in questions()['pages'])}, and allow is the list of methods in the header Allow. In tls-offer, accepted is yes or no.")
     return "\n".join(lines) + "\n"
 
 

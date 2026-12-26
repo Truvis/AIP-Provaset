@@ -9,6 +9,7 @@ run or followed.
 from __future__ import annotations
 
 import ipaddress
+import json
 import os
 import re
 import socket
@@ -16,13 +17,14 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote
 
 import yaml
 
 from ...config import DENIED_HOST_SUFFIXES, HostPolicy, host_is_denied
 from ...fetch import PURPOSE_ADVISORY, FetchError, FetchResult, HttpFetcher
 from ...htmltext import body_to_text, hidden_text
-from ...util import host_of, normalize_ws, split_url
+from ...util import normalize_ws, split_url
 from .. import packets
 from ..front import pages
 
@@ -73,7 +75,7 @@ def repository(url: str) -> tuple[str, str, str] | None:
     parts = split_url(url)
     if parts is None:
         return None
-    host, path = (parts.hostname or "").lower(), [p for p in parts.path.split("/") if p]
+    host, path = (parts.hostname or "").lower(), [p for p in unquote(parts.path).split("/") if p]
     if host == "raw.githubusercontent.com":
         host = "github.com"
     if host == "api.github.com" and path[:1] == ["repos"]:
@@ -89,17 +91,77 @@ def _starts(url: str, entries: list[str]) -> bool:
     return any(here == e or here.startswith(e if e.endswith("/") else e + "/") for e in entries)
 
 
+def _inside(url: str) -> list[str]:
+    """The parts of an address behind owner and name of its repository."""
+    parts = split_url(url)
+    path = [p for p in unquote(parts.path).split("/") if p] if parts else []
+    return path[3:] if path[:1] == ["repos"] else path[2:]
+
+
+NUMBER = re.compile(r"[0-9a-f]{7,64}")
+SPEAKS = "speaks to a program that reads it"
+BY_NUMBER = "nobody has shown that this change was taken over by the project"
+
+
+def _of_project(url: str) -> str:
+    """The rank of an address in the repository of a project. Everybody can write there: issues, pull requests, comments,
+    and commits of a copy, which GitHub shows under the address of the original. Only what stands under the name of a
+    branch or a tag, the first page, releases and advisories are the project's own."""
+    raw = (split_url(url).hostname or "").lower() == "raw.githubusercontent.com"  # type: ignore[union-attr]
+    path = _inside(url)
+    if raw:
+        named = bool(path) and not NUMBER.fullmatch(path[0]) and (path[0] != "refs" or path[1:2] in (["heads"], ["tags"]))
+        return "repair" if named else "unknown"
+    if not path or path[0] == "releases" or path[:2] == ["security", "advisories"]:
+        return "vendor"
+    if path[0] in ("blob", "raw", "tree", "blame") and len(path) > 1:
+        return "unknown" if NUMBER.fullmatch(path[1]) or path[1] == "refs" and path[2:3] not in (["heads"], ["tags"]) else "vendor"
+    return "unknown"
+
+
 def rank_of(url: str) -> str:
     """The rank of an address. The words of a page never raise it."""
-    known, place = table(), repository(url)
+    known, place, parts = table(), repository(url), split_url(url)
     if place:
         host, owner, name = place
         if f"{host}/{owner}/{name}".lower() in {p.lower() for p in known["projects"]}:
-            return "repair" if re.search(r"/(?:commit|pull|compare)/", url) or host_of(url) == "raw.githubusercontent.com" else "vendor"
-        return "research" if owner.lower() in {o.lower() for o in known["research_owners"]} else "unknown"
+            return _of_project(url)
+        return "research" if host == "github.com" and owner.lower() in {o.lower() for o in known["research_owners"]} else "unknown"
+    here = f"{(parts.hostname or '').lower()}{unquote(parts.path)}" if parts else ""
     if _starts(url, known["vendors"]):
-        return "vendor"
+        return next((e["rank"] for e in known["strangers"] if re.search(e["pattern"], here)), "vendor")
     return "research" if _starts(url, known["research"]) else "unknown"
+
+
+def change_of(url: str) -> tuple[str, str, str] | None:
+    """(owner/name, commit or pull, number) when an address names a change in the repository of a project by its number."""
+    place, path = repository(url), _inside(url)
+    if place is None or f"{'/'.join(place)}".lower() not in {p.lower() for p in table()["projects"]}:
+        return None
+    if (split_url(url).hostname or "").lower() == "raw.githubusercontent.com":  # type: ignore[union-attr]
+        path = ["commit", *path]
+    number = path[1].removesuffix(".patch").removesuffix(".diff") if len(path) > 1 else ""
+    if path[:1] == ["commit"] and NUMBER.fullmatch(number) or path[:1] == ["pull"] and number.isdigit():
+        return f"{place[1]}/{place[2]}", path[0], number
+    return None
+
+
+def taken_over(change: tuple[str, str, str], get: Any) -> bool:
+    """Whether the project has this change: the commit is part of its main branch, or the pull request was merged. No answer means no."""
+    where, kind, number = change
+    url = f"https://api.github.com/repos/{where}/" + (f"compare/HEAD...{number}?per_page=1" if kind == "commit" else f"pulls/{number}")
+    try:
+        found = json.loads(get.get(url, max_bytes=table()["max_bytes"]["page"], purpose=PURPOSE_ADVISORY).body.decode("utf-8", errors="replace"))
+    except (FetchError, ValueError, RecursionError):
+        return False
+    return isinstance(found, dict) and (found.get("status") in ("behind", "identical") if kind == "commit" else found.get("merged") is True)
+
+
+def named_by_the_maker(change: tuple[str, str, str], texts: list[str]) -> bool:
+    """Whether a page of the maker names the commit, with at least ten characters of its number and none that is another one."""
+    if change[1] != "commit" or len(change[2]) < 10:
+        return False
+    return any(said[:len(change[2])] == change[2][:len(said)] for text in texts for said in re.findall(r"\b[0-9a-f]{10,64}\b", text))
 
 
 def never(url: str) -> str | None:
@@ -109,12 +171,13 @@ def never(url: str) -> str | None:
         return "it is no address that can be fetched"
     if host_is_denied(parts.hostname):
         return "another maker of scanners wrote it"
-    if place and place[1].lower() in known["never_owners"]:
+    path, whole = (unquote(unquote(t)).lower() for t in (parts.path, f"{parts.path}?{parts.query}#{parts.fragment}"))
+    if place and place[1].lower() in known["never_owners"] or set(re.split(r"[/?&=:#]+", whole)) & {*known["never_owners"]} or any(host in whole for host in DENIED_HOST_SUFFIXES):
         return "another maker of scanners wrote it"
     for pattern in known["never_paths"]:
-        if re.search(pattern, parts.path, re.IGNORECASE):
+        if re.search(pattern, path, re.IGNORECASE):
             return "another maker of scanners wrote it"
-    if re.search(known["never_names"], parts.path, re.IGNORECASE) or re.search(r"/(?:releases/download|archive|zipball|tarball)/", parts.path):
+    if re.search(known["never_names"], path, re.IGNORECASE) or re.search(r"/(?:releases/download|archive|zipball|tarball)/", path):
         return "it is a file to unpack or to run, and no text"
     return None
 
@@ -142,7 +205,8 @@ def _public(host: str) -> bool:
         return False  # no page has a bare address
     except ValueError:
         pass
-    if "." not in host or host.endswith((".local", ".internal", ".lan", ".home", ".corp", ".intranet", ".localhost", ".test", ".invalid", ".onion")):
+    # 127.1 and 0x7f.1 are addresses too, and a proxy would ask them.
+    if "." not in host or not re.search(r"[a-z]", host.rsplit(".", 1)[-1]) or host.rsplit(".", 1)[-1].startswith("0x") or host.endswith((".local", ".internal", ".lan", ".home", ".corp", ".intranet", ".localhost", ".test", ".invalid", ".onion")):
         return False
     if any(os.environ.get(name) for name in ("HTTPS_PROXY", "https_proxy")):
         return True  # the proxy resolves the name
@@ -171,11 +235,12 @@ def take(url: str, what: str, get: Any) -> Source:
     why = never(got.final_url)
     if why:
         raise Refused(why)
-    return look(got, what)
+    change = change_of(got.final_url)
+    return look(got, what, confirmed=change is not None and taken_over(change, get))
 
 
-def look(got: FetchResult, what: str) -> Source:
-    """Decides about a body. Nothing of it is decoded further than to text."""
+def look(got: FetchResult, what: str, *, confirmed: bool = False) -> Source:
+    """Decides about a body. Nothing of it is decoded further than to text. confirmed: the project has taken this change over."""
     known = table()
     kind = got.content_type.split(";")[0].strip().lower()
     for start, name in MAGIC:
@@ -190,11 +255,11 @@ def look(got: FetchResult, what: str) -> Source:
     for entry in known["never_text"]:
         if re.search(entry["pattern"], raw, re.IGNORECASE | re.MULTILINE):
             raise Refused(f"{entry['who']} wrote it, and that is not read")
-    rank = rank_of(got.final_url)
+    rank = "repair" if confirmed else rank_of(got.final_url)
     text = body_to_text(got.body, got.content_type)
-    signs = sorted({entry["why"] for entry in known["hostile"] if re.search(entry["pattern"], text if entry.get("where") == "text" else raw, re.IGNORECASE)})
-    if pages.orders(text):
-        signs.append("speaks to a program that reads it")
+    signs = sorted({entry["why"] for entry in known["hostile"] if re.search(entry["pattern"], text if entry.get("where") == "text" else raw, re.IGNORECASE | re.MULTILINE)})
+    if pages.orders(text) and SPEAKS not in signs:
+        signs.append(SPEAKS)
     if packets.hidden_characters([{"text": text}]):
         signs.append("has characters that nobody sees")
     unseen = hidden_text(got.body, got.content_type)
@@ -202,7 +267,9 @@ def look(got: FetchResult, what: str) -> Source:
         raise Refused("it has no text")
     if rank == "unknown" and [s for s in signs if s != "has characters that nobody sees"]:
         raise Refused("it shows signs of a trap: " + ", ".join(signs))
+    if rank == "unknown" and change_of(got.final_url):
+        signs.append(BY_NUMBER)
     return Source(got.final_url, what, rank, text, got.sha256, got.fetched_at, len(got.body), signs, unseen)
 
 
-__all__ = ["DECIDING", "DENIED_HOST_SUFFIXES", "RANKS", "OpenPolicy", "Refused", "Source", "fetcher", "look", "never", "rank_of", "repository", "table", "take"]
+__all__ = ["DECIDING", "DENIED_HOST_SUFFIXES", "RANKS", "OpenPolicy", "Refused", "Source", "change_of", "fetcher", "look", "never", "rank_of", "repository", "table", "take", "taken_over"]

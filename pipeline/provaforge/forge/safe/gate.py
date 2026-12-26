@@ -5,7 +5,7 @@ What refuses a test, and nothing outweighs one of them:
     calms          a flawed service that is called repaired
     not a test     a repaired service, or another program, on which the flaw is seen
     traces         anything on the machine that is not the same afterwards, but lines in its own log
-    not shown      no flawed service on which it was seen, or no repaired one on which it was not
+    not shown      no flawed service on which it was seen, or no repaired one that answered and on which it was not
 
 A wrong alarm in a state that the shape names as a limit is written down and does not refuse.
 """
@@ -53,7 +53,9 @@ def decide(safetest: dict[str, Any], runs: list[dict[str, Any]], lint: list[str]
     lines = [
         ("the_scanner_takes_it", not lint, "; ".join(lint[:3]) or "The lint of the scanner has nothing against it."),
         ("a_flawed_service_is_seen", any(r["state"] == "flawed" and r["outcome"] == "seen" for r in of("right")), _names([r for r in results if r["state"] == "flawed"])),
-        ("the_repaired_one_is_not", "repaired-and-else-the-same" in shown, _names([r for r in results if r["state"] == "repaired-and-else-the-same"])),
+        # It has to have answered. A repaired service that said nothing shows as little as one that was not there.
+        ("the_repaired_one_is_not", "repaired-and-else-the-same" in shown and all(r["outcome"] in ("not_seen", "service_repaired") for r in results if r["state"] == "repaired-and-else-the-same"),
+         _names([r for r in results if r["state"] == "repaired-and-else-the-same"])),
         ("nothing_else_is_seen", not of("wrong_alarm"), _names(of("wrong_alarm")) if of("wrong_alarm") else "No machine without the flaw was called flawed, but for named limits."),
         ("it_never_calms", not of("calms"), _names(of("calms")) if of("calms") else "No flawed service was called repaired."),
         ("it_misses_nothing_it_should_see", not of("missed"), _names(of("missed")) if of("missed") else "Every flawed service that shows itself was seen."),

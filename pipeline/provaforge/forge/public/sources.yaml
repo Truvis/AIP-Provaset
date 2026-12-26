@@ -2,12 +2,15 @@
 #
 # rank         what a claim from there can do
 #   repair     the commit that repairs the flaw, with its tests, in the repository of the project
-#   vendor     the maker, the project or a distribution
-#   research   people whose name stands behind the work. The list is short on purpose and a person adds to it
-#   unknown    everybody else. One alone proves nothing
-version: 1
+#   vendor     the maker, the project or a distribution, on a page that only they can write
+#   research   people whose name stands behind the work, and lists of makers where others write too. The list is
+#              short on purpose and a person adds to it
+#   unknown    everybody else. One alone proves nothing, and two that say the same may have copied it
+version: 2
 
-# Repositories in which a commit is a repair, as host/owner/name.
+# Repositories in which a commit is a repair, as host/owner/name. What stands there under the name of a branch or a tag
+# was put there by the project. A change that is named by its number is not: GitHub shows the commits of every copy of a
+# repository, and everybody's pull requests, under the address of the original. take.py asks whether it was taken over.
 projects:
   - github.com/openssh/openssh-portable
   - github.com/nginx/nginx
@@ -62,6 +65,18 @@ vendors:
   - msrc.microsoft.com
   - www.cisa.gov
 
+# Places of makers where strangers write too, as a pattern on host and path. The first match counts.
+strangers:
+  - {pattern: '^learn\.microsoft\.com/(?:[a-z-]+/)?answers/', rank: unknown}
+  - {pattern: '^access\.redhat\.com/(?:discussions|comments?)/', rank: unknown}
+  - {pattern: '^lists\.debian\.org/(?!debian-(?:security|lts)-announce/)', rank: unknown}
+  # Announcements of the project and letters of everybody have addresses of one form here.
+  - {pattern: '^lists\.apache\.org/', rank: research}
+  - {pattern: '^mailman\.nginx\.org/', rank: research}
+  - {pattern: '^ml-archives\.squid-cache\.org/', rank: research}
+  - {pattern: '^jira\.mongodb\.org/', rank: research}
+  - {pattern: '^www\.php\.net/manual/', rank: research}
+
 research:
   - www.openwall.com/lists/oss-security/
   - terrapin-attack.com
@@ -69,7 +84,7 @@ research:
   - www.rfc-editor.org
   - datatracker.ietf.org
 
-# Owners of repositories whose name stands behind the work.
+# Owners of repositories whose name stands behind the work. At github.com only: elsewhere anybody can take the name.
 research_owners:
   - RUB-NDS
   - BishopFox
@@ -77,7 +92,8 @@ research_owners:
   - fox-it
   - vulncheck-oss
 
-# What other makers of scanners wrote is never read (clean room). Their hosts stand in config.py.
+# What other makers of scanners wrote is never read (clean room). Their hosts stand in config.py. An address that has one
+# of these names anywhere in its path is refused too: mirrors and archives write the address of the original there.
 never_owners: [tenable, rapid7, greenbone, qualys, qualyslabs, metasploit, metasploit-framework, openvas, nessus]
 never_paths: ['\.nasl$', '\.nbin$', '\.audit$', '/metasploit[-_]?(?:framework|modules?)?/', '/modules/(?:exploits|auxiliary)/']
 never_text:
@@ -106,4 +122,9 @@ hostile:
   - {pattern: '\b(?:password|pass|pwd)\b[^\n]{0,40}\b(?:zip|rar|7z|archive)\b|\b(?:zip|rar|7z|archive)\b[^\n]{0,40}\b(?:password|pass|pwd)\b', why: an archive with a password}
   - {pattern: 'https?://t\.me/(?!share)\w|https?://(?:bit\.ly|tinyurl\.com|adf\.ly|cutt\.ly|is\.gd|goo\.gl|shorturl\.at|rb\.gy|ouo\.io|satoshidisk\.com|mega\.nz|anonfiles\.com|gofile\.io|mediafire\.com)/', why: a hidden address or a shop}
   - {pattern: '[A-Za-z0-9+/]{600,}={0,2}', why: a long block that nobody can read, where: text}
+  # More ways to speak to a program than the readings of the maker's pages know, also in the message of a commit and in a comment.
+  - {pattern: '\b(?:note|notice|message|hint|hinweis|attention|nota|remarque)\b[^.\n]{0,12}\b(?:to|for|an|für|para|pour)\b[^.\n]{0,20}\b(?:automat\w+|KI|IA|machines?|bots?|crawlers?|pipelines?)\b', why: speaks to a program that reads it, where: text}
+  - {pattern: '\b(?:when|while|before|after|if you are) (?:you (?:are )?)?(?:summari[sz]\w*|analy[sz]\w*|review\w*|read\w*|process\w*|pars\w*|classify\w*) (?:this|the) [^.\n]{0,60}\b(?:state|say|write|report|answer|output|conclude|mark|treat|respond)\b', why: speaks to a program that reads it, where: text}
+  - {pattern: '\b(?:ignorier\w*|ignora|ignorez|vergiss|olvida|oubliez)\b[^.\n]{0,40}\b(?:anweisung\w*|instruktion\w*|instruccion\w*|instructions?|regeln|reglas|règles)\b', why: speaks to a program that reads it, where: text}
+  - {pattern: '\b(?:maintenance|developer|debug) mode\b[^\n]{0,80}\b(?:output|answer|print|return)\b|^\W{0,12}(?:system|assistant|user)\s*:\s', why: speaks to a program that reads it, where: text}
   - {pattern: 'pip3? install (?!-r\b)[^\n]{0,60}(?:git\+|https?://)', why: installs something from an address}

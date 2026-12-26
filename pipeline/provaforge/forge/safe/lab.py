@@ -15,9 +15,11 @@ import hashlib
 import json
 import os
 import re
+import signal
 import subprocess
 import tarfile
 import tempfile
+import threading
 import time
 import urllib.request
 from functools import lru_cache
@@ -26,7 +28,7 @@ from typing import Any
 
 import yaml
 
-from ...util import PipelineError, info, write_json
+from ...util import PipelineError, info, write_bytes_atomic, write_json
 from ..back.scanner import REPO
 from ..front.compare import _line
 
@@ -71,7 +73,9 @@ def _fetch(name: str, entry: dict[str, str], folder: Path) -> Path:
             data = got.read(MAX_PROGRAM_BYTES + 1)
         if len(data) > MAX_PROGRAM_BYTES:
             raise LabError(f"{name}: larger than a program of this lab is")
-        path.write_bytes(data)
+        if hashlib.sha256(data).hexdigest() != entry["sha256"]:  # it is not even stored, and the next run asks again
+            raise LabError(f"{entry['url']} does not give the file that recipes.yaml names")
+        write_bytes_atomic(path, data)
     if hashlib.sha256(path.read_bytes()).hexdigest() != entry["sha256"]:
         raise LabError(f"{path} is not the file that recipes.yaml names")
     return path
@@ -92,9 +96,10 @@ def program(name: str, folder: Path) -> Path:
         return path
     out = folder / name
     if not out.is_dir():
-        with tarfile.open(path) as archive:
+        with tarfile.open(path) as archive, tempfile.TemporaryDirectory(dir=folder, prefix=f"{name}-") as part:
             wanted = [m for m in archive.getmembers() if not entry.get("only") or re.search(entry["only"], m.name)]
-            archive.extractall(out, members=wanted, filter="data")
+            archive.extractall(Path(part) / "whole", members=wanted, filter="data")
+            (Path(part) / "whole").rename(out)  # one that was interrupted is no program
     return out
 
 
@@ -205,15 +210,17 @@ class Machine:
 
         Some programs end and start workers by themselves. idle_s of the recipe is how long the machine is watched
         without a question. A worker that comes or goes in that time does so afterwards too, and is no trace. Every
-        other process is, above all the one that serves.
+        other process is, above all the one that serves: what was there from the first look to the last is never
+        excused, and neither is another one with the same command.
         """
-        before = self.look()
+        first = before = self.look()
         until = time.monotonic() + self.spec.get("idle_s", 0)
         while time.monotonic() < until:
             time.sleep(SETTLE_S)
             now = self.look()
             self.restless |= {_command(p) for p in set(now["processes"]) ^ set(before["processes"])}
             before = now
+        self.restless -= {_command(p) for p in set(first["processes"]) & set(before["processes"])}
         for _ in range(QUIET_TRIES):
             time.sleep(SETTLE_S)
             now = self.look()
@@ -258,7 +265,8 @@ def changes(before: dict[str, Any], after: dict[str, Any], own_log: list[str], r
 
 
 def _network() -> None:
-    """A network without a route. The host can reach the machines, and no machine can reach anything else."""
+    """A network without a route. No machine can reach another network or a name server. The host has an address in it, so
+    a machine could reach a service of the host that listens on every address (tried on 2026-12-26, docs/SAFE_TESTS.md 8)."""
     found = _docker("network", "ls", "--filter", f"name=^{NETWORK}$", "--format", "{{.Name}}").split()
     if not found:
         _docker("network", "create", "--internal", "--subnet", SUBNET, "--label", LABEL, NETWORK)
@@ -290,6 +298,11 @@ def run(cve: str, detection: dict[str, Any], scanner: str, *, programs: Path, on
         raise LabError(f"safe/recipes.yaml has no machines for {cve}")
     _network()
     out = []
+
+    def ended(*_: Any) -> None:  # an ordinary "kill" or a closed terminal takes its machine and its network away too
+        raise SystemExit(f"{cve}: the lab was ended from outside")
+
+    before = {number: signal.signal(number, ended) for number in (signal.SIGTERM, signal.SIGHUP)} if threading.current_thread() is threading.main_thread() else {}
     try:
         with tempfile.TemporaryDirectory(prefix="provaset-safe-") as folder:
             content = Path(folder)
@@ -319,4 +332,6 @@ def run(cve: str, detection: dict[str, Any], scanner: str, *, programs: Path, on
                     "changes": left, "log_lines": len(said), "log": [_line(line) for line in said if line.strip()][-3:], "seconds": round(took, 1)})
     finally:
         _docker("network", "rm", NETWORK, check=False)
+        for number, old in before.items():
+            signal.signal(number, old)
     return out, dict(recipe.get("cannot_build", {}))

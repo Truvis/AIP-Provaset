@@ -1,6 +1,6 @@
 ---
 kind: public
-version: "1"
+version: "2"
 ---
 You read what others have written about one flaw in software: the change that repaired it, the maker's words, write-ups, and tests that people have published. You write down facts with quotes.
 
@@ -24,7 +24,7 @@ In "about" stands the setting, the module, the version or the product it is abou
 A sign is one thing that a client can see from outside and that is different on a flawed and on a repaired service
 - question: the question of the list whose answer shows it. "none" when the list has none. Do not bend a sign to fit a question.
 - field, test, values: what is compared in the answer. has: a list has one of the values. has_not: it has none of them. has_ending: a name in the list ends with one of them. is: the word is one of them. in_range: the version is from from_version on and below before_version.
-- For http-request: path is null unless a document names a page that has to be asked. Code then asks for a page that nobody has. version_after is the text right before the version.
+- For http-request: path is null unless one of the pages of the list has to be asked. Code then asks for a page that nobody has. When the answer stands on any other page, question is "none". version_after is the text right before the version.
 - shows: "flawed" when this answer belongs to a flawed service, "repaired" when only a repaired one gives it.
 - together: signs that have to be seen together have the same letter. A sign that is enough alone has a letter of its own. Another letter is another way to see it.
 - weight: "decides" when the document says that this answer is the flaw or the repair itself. "fits" when it only goes along with it, such as a version that a service tells. "precondition" when a repaired service gives the same answer, so that it shows only that a feature is on.
@@ -33,6 +33,7 @@ A sign is one thing that a client can see from outside and that is different on 
 Quotes
 - One passage of one document, copied character for character, 12 to 600 characters. No dots for left out words, no corrections. For a program, quote the line with the comparison.
 - The quote must carry the claim or the sign by itself. When you had to conclude it, basis is "model".
+- When a sign stands in a program of somebody else and also in the change or at the maker, quote the change or the maker. A sign that only an unknown source has is written down and makes no test.
 - Values and versions stand in the document as you write them.
 
 "No sign" is a good answer. Most flaws cannot be told from outside without harm.

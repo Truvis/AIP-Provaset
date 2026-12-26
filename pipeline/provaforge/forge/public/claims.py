@@ -6,8 +6,11 @@ What is left has a rank, the one of the best source behind it, and a rank decide
 what it can do:
 
     called safe           a question to a person, whoever says it. Never an answer
-    other claims          a warning, or only a question when nobody but an unknown source says so
-    a way to see it       a harmless test, when two readers have it and nothing in it crosses the line
+    other claims          a warning, or a question when nobody but an unknown source says so. Both can take
+                          "not exposed" away, because that is the careful side
+    a way to see it       a harmless test, when two readers have it, nothing in it crosses the line, and not
+                          only an unknown source describes it. How many of those say it does not count:
+                          they copy each other
 
 "Repaired" from outside needs the maker or the change itself.
 """
@@ -28,6 +31,7 @@ from .take import DECIDING, RANKS, Source
 MAX_QUOTE = 600
 CROSSES = ("no", "holds_connection", "reads_data", "uses_the_flaw", "guesses_password", "writes", "reads_memory", "crashes", "runs_command")  # the mildest first
 WEIGHTS = ("precondition", "fits", "decides")  # the weakest first
+NOT_KEPT = "(The words are not kept: they are of somebody whom nobody knows, or of the test of somebody else. They stand at the address.)"
 NO_PAGE = "/provaset-no-such-page"  # asks for a page that nobody has, to see what the server says about itself
 CROSS_WORDS = {
     "writes": "it writes to the service", "crashes": "it can crash the service", "reads_memory": "it reads memory that belongs to others", "runs_command": "it runs a command",
@@ -98,7 +102,7 @@ def sign_problem(sign: dict[str, Any], given: list[dict[str, Any]], cve: str) ->
     if sign["question"] == "http-request":
         if not sign["method"] or announced and not (sign["version_from"] and sign["version_after"]):
             return "a request needs a method, and a version needs the place where it stands and the text before it"
-        if sign["path"] and not _stands(sign["path"], everything):
+        if sign["path"] and sign["path"] != NO_PAGE and not _stands(sign["path"], everything):
             return f"the path {sign['path'][:60]!r} stands in no document"
         if announced and not (re.fullmatch(r"[A-Za-z0-9 /_.-]{4,60}", sign["version_after"]) and _stands(sign["version_after"], everything)):
             return "the text before the version stands in no document"
@@ -148,6 +152,9 @@ def _ways_of(got: Got, given: list[dict[str, Any]], sources: list[str], rejected
             rejected.append({"reader": got.packet.label, "statement": _line(sign["statement"]), "why": _line(why)})
             broken.add(at)  # a way that lost one of its parts says something else than the reader meant
             continue
+        if sign["question"] == "http-request" and sign["path"] and sign["path"] not in {p["path"] for p in library.questions()["pages"]}:
+            # Work for the scanner, if at all: no path of a page of somebody else is ever sent.
+            sign = sign | {"question": "none", "statement": f"{sign['statement']} (at the page {sign['path'][:80]}, which the scanner does not ask for)"}
         way = ways.setdefault(at, _Way(sign["shows"], {}, [got.packet.label]))
         way.signs[_key(sign)] = sign
         way.crosses = max(way.crosses, sign["crosses"], key=CROSSES.index)
@@ -249,6 +256,8 @@ def _out(number: int, way: _Way, rank_of_source: dict[str, str]) -> dict[str, An
         why = "a repaired service gives the same answer, so it shows a feature and not the flaw"
     elif way.shows == "repaired" and (rank not in DECIDING or weight != "decides"):
         why = "only the maker or the change itself can say that an answer means repaired"
+    elif rank == RANKS[-1]:
+        why = "only sources that nobody knows describe it, and they prove nothing. Name the change of the project or the page of the maker that shows the same"
     elif len(questions) > 3 or len(clauses) > 6:
         why = "it needs more questions than one test may ask"
     if weight == "decides" and rank not in DECIDING:
@@ -286,6 +295,9 @@ def document(cve: str, given: list[Source], refused: list[dict[str, str]], readi
         "rejected": rejected[:200], "instructions_found": instructions[:64],
         "missing": [_line(got.answer.output["missing"]) for got in good if got.answer.output and got.answer.output["missing"].strip()][:3],
     }
+    foreign = {s["id"] for s in out["sources"] if s["rank"] == "unknown" or s["what"] == "checker"}
+    for entry in [*out["claims"], *out["ways"]]:
+        entry["sources"] = [s | {"quote": NOT_KEPT} if s["source"] in foreign else s for s in entry["sources"]]
     return contracts.require("public", out)
 
 

@@ -6,6 +6,7 @@ import pytest
 
 from provaforge.forge import contracts
 from provaforge.forge.back.scanner import REPO
+from provaforge.forge.public import claims
 from provaforge.forge.safe import gate, make
 
 FOLDER = REPO / "examples/safe-tests"
@@ -49,6 +50,9 @@ def test_only_short_quotes_of_others_are_kept(cve):
     quotes = [s["quote"] for part in (public["claims"], public["ways"]) for entry in part for s in entry["sources"]]
     assert quotes and max(map(len, quotes)) <= 600
     assert all(len(source["sha256"]) == 64 and source["url"].startswith("https://") for source in public["sources"])
+    # Nothing of the program of somebody else, or of a source that nobody knows, stands in the repository.
+    known = {s["id"]: s["rank"] != "unknown" and s["what"] != "checker" for s in public["sources"]}
+    assert all(known[s["source"]] or s["quote"] == claims.NOT_KEPT for part in (public["claims"], public["ways"]) for entry in part for s in entry["sources"])
 
 
 def test_a_check_gets_a_test_only_after_its_gate(tmp_path):

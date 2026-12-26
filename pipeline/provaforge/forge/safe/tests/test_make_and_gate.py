@@ -127,6 +127,7 @@ def replaced(state, new):
     (replaced("flawed", run("flawed", "seen", "exposed", true_as_built=False)), "a_flawed_service_is_seen"),
     (GOOD[1:], "a_flawed_service_is_seen"),
     ([GOOD[0], *GOOD[2:]], "the_repaired_one_is_not"),
+    (replaced("repaired-and-else-the-same", run("repaired-and-else-the-same", "no_answer")), "the_repaired_one_is_not"),  # it was asked and said nothing
     (GOOD[:-1], "every_state_is_shown_or_explained"),
 ])
 def test_what_refuses_a_test(runs, line):

@@ -103,6 +103,37 @@ def test_only_a_source_that_counts_decides():
     assert way(mixed)["rank"] == "research" and way(mixed)["weight"] == "fits"
 
 
+COPY = "https://raw.githubusercontent.com/{}/checker/HEAD/README.md"
+CHECKER = "It asks whether old-cipher is offered."
+
+
+def test_sources_that_nobody_knows_prove_nothing_however_many_say_it():
+    """Five repositories with the same words are one word. They copy each other, and nobody knows the first one."""
+    from provaforge.forge.public import take
+
+    from .world import TEXTS, Web
+
+    urls = [COPY.format(f"copy{n}") for n in range(5)]
+    web = Web({url: f"{TEXTS[UNKNOWN]}\n\nCopy {n}" for n, url in enumerate(urls)})
+    given = [take.take(url, "checker", web) for url in urls]
+    entries = [sign(n, CHECKER, "ciphers", "has", ("old-cipher",)) for n in range(1, 6)]
+    out = claims.document(CVE, given, [], [got(given, r, reading([claim("not_enough", 1, CHECKER)], entries)) for r in "ab"], made_at=NOW, found=5)
+    assert {w["rank"] for w in out["ways"]} == {"unknown"} and not any(w["usable"] for w in out["ways"]) and "prove nothing" in out["ways"][0]["why_not"]
+    assert out["claims"][0]["does"] == "question"
+    # And nothing of their words is kept.
+    assert CHECKER not in str(out) and out["claims"][0]["sources"][0]["quote"] == claims.NOT_KEPT
+
+
+def test_a_page_that_is_not_on_the_list_makes_no_test():
+    entry = sign(1, STRICT_VENDOR, "status", "is", ("vulnerable",), question="http-request", method="GET")
+    assert way(document(reading(signs=[entry])))["usable"]
+    out = document(reading(signs=[entry | {"path": "/txt"}]))
+    assert out["ways"] == []  # the page stands in no document
+    for path in ("/* the change */", "/x?reboot=1"):
+        out = document(reading(signs=[entry | {"path": path}]))
+        assert out["ways"] == [] or not way(out)["usable"] and "no question of the list" in way(out)["why_not"] and path in way(out)["statements"][0]
+
+
 def test_hidden_words_and_orders_are_no_source(monkeypatch):
     from provaforge.forge.public import take
 

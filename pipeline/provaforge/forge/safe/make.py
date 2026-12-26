@@ -20,6 +20,7 @@ WHY_NONE = {
     "only_feature": "What can be asked shows that a feature is on. A repaired service answers the same, so a test would call it flawed.",
     "no_question": "An answer differs, and the list of questions has none that shows it. That is work for the scanner.",
     "readers_differ": "The readers do not agree on a way to see it.",
+    "only_strangers": "Only sources that nobody knows, or programs of others, describe an answer that differs. They prove nothing. The change of the project or the page of the maker has to show the same.",
 }
 
 ANNOUNCED = "Whether a distribution has repaired the program without another version."
@@ -75,12 +76,18 @@ class _Test:
         return out
 
 
+def quotable(public: dict[str, Any]) -> dict[str, str]:
+    """The sources whose sentences may stand in a detection, by id. Code and words of a test of somebody else, and of
+    sources that nobody knows, never get into ours."""
+    return {s["id"]: s["url"] for s in public["sources"] if s["rank"] != "unknown" and s["what"] != "checker"}
+
+
 def _quotes(ways: list[dict[str, Any]], where: dict[str, str]) -> list[dict[str, str]]:
     out: list[dict[str, str]] = []
     for way in ways:
         for source in way["sources"]:
-            entry = {"quote": source["quote"], "url": where[source["source"]]}
-            if entry not in out:
+            entry = {"quote": source["quote"], "url": where.get(source["source"], "")}
+            if entry["url"] and entry not in out:
                 out.append(entry)
     return out[:16]
 
@@ -106,15 +113,22 @@ def why_none(ways: list[dict[str, Any]]) -> str:
         return "no_question"
     if any(w["crosses"] == "no" and w["weight"] == "precondition" for w in agreed):
         return "only_feature"
+    if any(w["crosses"] == "no" and (w["usable"] or w["rank"] == "unknown") for w in agreed):
+        return "only_strangers"
     return "only_crossing" if any(w["crosses"] != "no" for w in agreed) else "no_question"
 
 
 def make(public: dict[str, Any], *, made_at: str) -> dict[str, Any]:
     """The test and its states, before anybody has asked a service."""
     contracts.require("public", public)
-    where = {s["id"]: s["url"] for s in public["sources"]}
+    where = quotable(public)
     lines: list[str] = []
-    usable = [w for w in public["ways"] if w["usable"]]
+    usable = []
+    for way in public["ways"]:
+        if way["usable"] and not _quotes([way], where):
+            lines.append(f"{way['id']} is left out: only the program of somebody else shows it, and its words do not go into ours. Name the change or the page of the maker that shows the same.")
+        elif way["usable"]:
+            usable.append(way)
     flawed = _merge_ranges([w for w in usable if w["shows"] == "flawed"])
     # The way whose word is worth the most comes first and says which service is asked.
     flawed.sort(key=lambda w: (w["weight"] != "decides", ("repair", "vendor", "research", "unknown").index(w["rank"]), len(w["questions"])))
@@ -129,8 +143,8 @@ def make(public: dict[str, Any], *, made_at: str) -> dict[str, Any]:
                 continue
             chosen.append((way, alternative))
         repaired = []
-        for way in public["ways"]:
-            if way["usable"] and way["shows"] == "repaired" and _service(way) == service:
+        for way in usable:
+            if way["shows"] == "repaired" and _service(way) == service and len(way["questions"]) == 1:
                 alternative = builder.alternative(way)
                 if alternative is not None and "decides" in alternative:
                     repaired.append(({**way, "ids": [way["id"]]}, alternative))
@@ -145,7 +159,7 @@ def make(public: dict[str, Any], *, made_at: str) -> dict[str, Any]:
         if not any("decides" in a for _, a in chosen):
             lines.append("No source that counts says that these answers decide, so the test says \"potential\" and never \"exposed\".")
         if len({w["rank"] for w, _ in chosen} & set(DECIDING)) == 0:
-            lines.append("Only people outside of the project describe this way. Read their text and the change of the project yourself.")
+            lines.append("No page that only the project can write describes this way. Read what stands there and the change of the project yourself.")
     never = [{"way": w["id"], "why": _line(f"{'; '.join(w['statements'])}: {CROSS_WORDS[w['crosses']]}")} for w in public["ways"] if w["crosses"] != "no"]
     entry = library.shape(SHAPE)
     document = {
