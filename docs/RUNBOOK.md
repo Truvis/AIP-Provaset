@@ -118,7 +118,7 @@ Options: `make content-release-dev RELEASE_ARGS="--expires-days 30"` changes the
 
 1. Finish section 1, with the variable `PROVAFORGE_RELEASE_ENABLED` as its last step, and section 2.2. The public key must be merged as `content/keys/<key id>.json` before the first signing run. The run stops when the key in the secret has no reviewed public key in the repository.
 2. Every detection in `content/detections/` must name its reviewer in `provenance.reviewed_by`. The release stage refuses the whole release when one does not. The seven samples name nobody today, so the first real release needs their review first.
-3. Start the release: merge a change under `content/detections/` or of `content/intel/tti.json`, or start `content-release` by hand (Actions, content-release, Run workflow, on the default branch).
+3. Start the release: merge a change under `content/detections/`, of `content/intel/tti.json` or of `content/intel/provaset.json`, or start `content-release` by hand (Actions, content-release, Run workflow, on the default branch).
 4. If the environment has required reviewers, approve the run.
 5. The run has three jobs. `index` lints every detection and builds the index, without any secret. `sign` compares it with the reviewed files and signs it, and is the job that waits for the approval. `publish` checks that nothing but the index and its signature changed, verifies the result with the scanner against the committed keys, and opens a pull request from `content-release/next` that changes `content/index.json` and `content/index.json.sig` only.
 6. Review that pull request: the entries are the detections you expect, nothing disappeared, nothing is revoked by accident, `content_version` went up. Run `ci` on the branch (section 1).

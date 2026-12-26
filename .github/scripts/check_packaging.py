@@ -704,8 +704,8 @@ def check_workflows() -> None:
         on = triggers(doc)
         check(set(on) == {"push", "workflow_dispatch"}, f"content-release.yml: triggers must be push and workflow_dispatch, found {sorted(map(str, on))}")
         push = on.get("push") or {}
-        check(push.get("paths") == ["content/detections/**", "content/platforms.json", "content/intel/tti.json"],
-              f"content-release.yml: push must be limited to content/detections/**, content/platforms.json and content/intel/tti.json, found {push.get('paths')}")
+        check(push.get("paths") == ["content/detections/**", "content/platforms.json", "content/intel/tti.json", "content/intel/provaset.json"],
+              f"content-release.yml: push must be limited to content/detections/**, content/platforms.json, content/intel/tti.json and content/intel/provaset.json, found {push.get('paths')}")
         check(push.get("branches") == ["main"], f"content-release.yml: push must be limited to the default branch, found {push.get('branches')}")
         check((doc.get("concurrency") or {}).get("cancel-in-progress") is False, "content-release.yml: runs must be serialised")
         jobs = doc.get("jobs") or {}
