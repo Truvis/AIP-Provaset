@@ -271,11 +271,11 @@ Firewalls, gateways, switches, storage systems, VMware and other appliances. `do
 
 ### 7.4d Several of these on one machine
 
-- **One flaw is one finding**, also when three programs on the machine have it. The finding names each place. It takes the worst of their answers and the highest repaired version in its first line.
+- **One flaw is one finding**, also when three programs on the machine have it. The finding names each place with its version and the repaired one, and takes the worst of the answers. Its first line has the version of one of them.
 - **Two sources about one program can disagree.** Confluence, Tomcat and Zimbra have a list of their maker and lines from the CVE List. The worse answer counts. On a Confluence 10.2.2 four flaws are "unknown" for that reason, although the maker's own list calls the version good.
 - **An old program of a maker who repairs only its newest branch** has many findings and one update. The report names the first repaired version of the newer branch and says that the installed one gets none.
 - **An old version on a branch that nobody speaks about has many unknown answers**: 230 for a Confluence 8.5.3, 69 for a Zimbra 9.0.0. The report has them as one group for each program, and the JSON file each one.
-- **A machine that many programs share is as slow as the sum.** MEASURED-COST
+- **What it costs, before and after the join** (2026-12-26, the middle of three scans on a busy computer, with the content of that day). A small Debian container with 88 packages: 10 commands and 78 KB before, 23 and 79 KB after, 6.2 and 6.9 seconds of processor time, 240 MB of memory both times, most of it for loading the content. A big one with 2,575 packages, 210 processes, Jenkins, Tomcat and Java: 266 commands and 2.1 MB before, 301 and 3.3 MB after, 15.9 and 17.0 seconds, 520 and 500 MB. 1 MB of that is the list of names at the end of `jenkins.war`. A recorded Windows Server 2022: 6 seconds and 240 MB both times, and with ten programs in the file the same.
 - **The name of a program is a word for the scanner** (`mssql-2019`, `confluence-data-center`), and only some places of a report write the name that its maker uses.
 
 ### 7.5 What version rows from feeds cannot tell

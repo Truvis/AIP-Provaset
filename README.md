@@ -247,7 +247,7 @@ And one rule limits what reviewed content can do: only lab-validated content (ti
 - Version checks say that an update is missing and not that the flaw can be reached. Only a handful of detections in `content/detections/` look at the configuration. This is not parity with Nessus or any commercial scanner.
 - Amazon Linux 2, Oracle Linux and Fedora have no row data of ours. The scanner reads the advisories that their package manager keeps on the machine and says so. The rows of Amazon Linux 2023 know only flaws that have an update. Software from other repositories, from source or from a language package manager has none at all.
 - With version rows nearly every host has findings without a fix, so `provaset scan` exits with 1. Gate automation on the counts.
-- Linux only, with a closed catalogue of facts. A new kind of fact needs an engine release.
+- Linux first, with a closed catalogue of facts. Windows and devices by their version only, and never tried on a real server or appliance. A new kind of fact needs an engine release.
 - Microsoft's own update data is not connected yet. `docs/SOURCES.md` names every source with its licence: Debian's tracker states none, and the rows of Ubuntu and Alpine are share-alike files of their own (CC BY-SA 4.0).
 - AI-authored content must be reviewed by a person before release. None of the seven samples has been.
 - A third-party package with the same name as a distribution's package can be judged by the wrong row. A detection drafted by the pipeline can call a vulnerable nginx.org build `not_affected` for that reason.

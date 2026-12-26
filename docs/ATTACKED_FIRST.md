@@ -427,7 +427,27 @@ open              973         166            217
 reported by the scanner itself: 521 of 521 found flaws
 ```
 
-JOINED-OUTPUT
+With the ways of Linux, devices and Windows of the same day, joined:
+
+```
+content of 2026-12-26, signed
+
+                flaws  ransomware  added in 2026
+found            1058         246            243
+no way in          82          22             23
+line              140          22              6
+unknown            25           6              2
+other program       4           1              1
+never affected     10           1              0
+open              548          68            108
+
+reported by the scanner itself: 1058 of 1058 found flaws
+
+new on CISA's list without a line in the plan: 0
+lost since the last run: 0
+```
+
+In the count before, of the 320 that waited for a way in, 242 were about firewalls, gateways and other devices, 57 about products of Microsoft beside Windows, and 21 about programs in the lists of makers. The column of prepared files in the second table had 558: 308 and the 213 of Windows were found then, and most of the others were in lists that the index does not take: Oracle's patches and industrial devices.
 
 | Exit | When |
 | --- | --- |
