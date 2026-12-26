@@ -15,9 +15,9 @@ Every area has files of its own. Stay in those of your area, and nobody meets an
 | Machines, access, keys, discovery | `machines/` | `machines`, `machine*`, `access`, `hostkeys`, `credentials`, `import`, `discovery` | `machines`, `credentials`, `discovery` | `machines_test.go` | `access.html` | `pages_access.js` |
 | Scans, schedules, logs, stop | `scans/` | `scans`, `scan`, `schedules`, `stop` | `scans`, `schedules`, `log_pages` | `scans_test.go`, `pages_stop_test.go` | `access.html` | `pages_access.js` |
 | Work, activity | `work/` | `tasks`, `tasks_new`, `comments`, `forme`, `activity` | `tasks`, `activity`, `work` | `work_test.go`, `routes_work_test.go` | `work.html` | `pages_desk.js` |
-| Reports | `reports/` | `reports`, `report_form`, `report_builder`, `report_library`, `report_custom` | `reports`, `own_reports` | `reports_test.go` | `reports.html` | `pages_office.js`, `pages_desk.js` |
-| Detections, review, content | `detections/` | `detections`, `review` | `detections`, `review` | `detections_test.go` | `detections.html` | `pages_work.js` |
-| Settings, account | `settings/` | `settings`, `users`, `notifications`, `audit`, `account` | `settings`, `account`, `look`, `wall` | `settings_test.go` | `settings.html`, `people.html` | `pages_office.js` |
+| Reports | `reports/` | `reports`, `report_form`, `report_builder`, `report_library`, `report_custom` | `reports` | `reports_test.go` | `reports.html` | `pages_office.js`, `pages_desk.js` |
+| Detections, review, content | `detections/` | `detections`, `detection_runs`, `quality`, `review`, content in `settings` | `detections`, `review` | `detections_test.go` | `detections.html` | `pages_work.js`, `pages_settings.js` |
+| Settings, account, own reports, walls | `settings/` | `settings_start`, `settings`, `users`, `teams`, `notifications`, `report_settings`, `look`, `walls`, `own_reports`, `audit`, `about`, `account` | `settings`, `account`, `look`, `wall`, `own_reports` | `settings_test.go` | `settings.html`, `people.html` | `pages_office.js`, `pages_settings.js` |
 | Before the sign-in, search, errors | `gate/` | `gate`, `search` | `account`, `system` | `gate_test.go` | `people.html` | `pages_office.js` |
 
 Also by area:
@@ -176,7 +176,6 @@ cp design/fonts/* internal/console/web/static/fonts/
 
 | What | Why |
 | --- | --- |
-| Entries for Work, Activity, Logs, Quality and some pages of the settings are not there | They appear with their pages. The addresses of the logs and of "why not" are in `routes_log_pages.go` with `Coming`: give one a handler, and the tab, the links and the buttons that lead to it are there |
-| "Appearance" has only the menu in the head | `/account/appearance` is to come. The menu sends its form without a script |
+| Entries for Logs, "Attack data" and "Log of the console" are not there | They appear with their pages. The addresses of the logs and of "why not" are in `routes_log_pages.go` with `Coming`: give one a handler, and the tab, the links and the buttons that lead to it are there |
 | Lists say "Used" and "Not on the CISA list" about attacks | The four answers of `attacks` need the services of `docs/CONSOLE_NEXT.md` N11 |
 | The page of a flaw calls no machine clear | Why a machine has no finding is known when the services of N13 are there. Then `cveAnswers` in `pages_cve.go` takes them |
