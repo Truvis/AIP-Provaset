@@ -32,7 +32,7 @@ import re
 from collections import Counter
 from dataclasses import dataclass, field
 from functools import cmp_to_key
-from typing import Any, Callable
+from typing import Any, Callable, Collection
 
 from ..bundles.model import STRANGE, Notes
 from . import sentences, vmware
@@ -812,7 +812,18 @@ def good_after(scheme: str, versions: set[str]) -> set[tuple[str, str]]:
 AFFECTED, GOOD, UNKNOWN = "affected", "not affected", "unknown"
 
 
-def judge(line: dict[str, Any], scheme: str, version: str) -> dict[str, str]:
+def unless(line: dict[str, Any], scheme: str, version: str) -> dict[str, list[str]]:
+    """CVE -> the repairs that leave the version as it was and that can be in place on this version."""
+    out: dict[str, list[str]] = {}
+    for item in line.get("unless", []):
+        start, below = item.get("from", ""), item.get("below", "")
+        if (not start or compare(scheme, start, version) in (-1, 0)) and (not below or compare(scheme, version, below) == -1):
+            for cve in item["ids"]:
+                out.setdefault(cve, []).append(item["patch"])
+    return out
+
+
+def judge(line: dict[str, Any], scheme: str, version: str, patches: Collection[str] | None = None) -> dict[str, str]:
     """CVE -> answer for one version, by the line of a file. The order is the rule:
 
     1. A range or a listed version that holds it: affected.
@@ -824,7 +835,17 @@ def judge(line: dict[str, Any], scheme: str, version: str) -> dict[str, str]:
        affected: unknown. Any other: good.
 
     A version that the scheme cannot read is unknown everywhere.
+
+    patches are the repairs that somebody has seen in place, None when nobody looked. One that "unless" names for a
+    flaw ends it: good. The scanner has the same rule in internal/makers/judge.go, and vectors.py holds the two together.
     """
+    out = _judge(line, scheme, version)
+    seen = {patch.lower() for patch in patches or ()}
+    out.update({cve: GOOD for cve, names in unless(line, scheme, version).items() if seen & {name.lower() for name in names}})
+    return out
+
+
+def _judge(line: dict[str, Any], scheme: str, version: str) -> dict[str, str]:
     parts = {name: line.get(name, []) for name in ("ranges", "repaired", "unknown")}
     listed, silent, undetermined = line.get("listed", {}), line.get("else_unknown", []), line.get("undetermined", [])
     named = {cve for items in parts.values() for item in items for cve in item["ids"]} | {cve for ids in listed.values() for cve in ids} | {*silent}
@@ -839,8 +860,9 @@ def judge(line: dict[str, Any], scheme: str, version: str) -> dict[str, str]:
     points = [(item["introduced"], item.get("fixed", ""), item["ids"]) for item in parts["ranges"]] + [(one, None, ids) for one, ids in listed.items()]
     for start, end, ids in points:
         there = branch(scheme, start)
-        for cve in ids:
-            newest[cve] = max(newest.get(cve, there), there)  # type: ignore[type-var]
+        if SCHEMES[scheme].ordered:  # the trains of IOS XE are numbers or names, and nothing follows from their order
+            for cve in ids:
+                newest[cve] = max(newest.get(cve, there), there)  # type: ignore[type-var]
         order = compare(scheme, start, version)
         if _inside(scheme, version, start, end) if end is not None else order == 0:
             affected.update(ids)
@@ -873,6 +895,6 @@ def judge(line: dict[str, Any], scheme: str, version: str) -> dict[str, str]:
         elif cve in spoken:
             out[cve] = GOOD
         else:
-            out[cve] = GOOD if SCHEMES[scheme].ordered and cve in newest and here > newest[cve] else UNKNOWN  # type: ignore[operator]
+            out[cve] = GOOD if cve in newest and here > newest[cve] else UNKNOWN  # type: ignore[operator]
     out.update(dict.fromkeys(undetermined, UNKNOWN))
     return out

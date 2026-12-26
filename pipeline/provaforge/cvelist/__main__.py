@@ -2,10 +2,12 @@
 
     python -m provaforge.cvelist rows cvelist.tar.gz /tmp/work/new --feed-time 2026-12-25T00:00:00Z
     python -m provaforge.cvelist gate /tmp/work/old /tmp/work/new
+    python -m provaforge.cvelist vectors /tmp/work/new [/tmp/work/more]... --out questions.json
 
 The archive is one download: https://codeload.github.com/CVEProject/cvelistV5/tar.gz/refs/heads/main
 "rows" refuses a content directory and a directory with an index. "gate" says
 why new files must not replace older ones without a person, and ends with 1.
+"vectors" writes the answers of the reference for the test of the scanner (vectors.py).
 """
 
 from __future__ import annotations
@@ -33,8 +35,17 @@ def main(argv: list[str] | None = None) -> int:
     gate = commands.add_parser("gate", help="compare two directories")
     gate.add_argument("before", type=Path)
     gate.add_argument("after", type=Path)
+    asked = commands.add_parser("vectors", help="write questions about the files with the answers of the reference")
+    asked.add_argument("directories", type=Path, nargs="+")
+    asked.add_argument("--out", type=Path, required=True)
+    asked.add_argument("--flaws", type=int, help="only so many flaws of each kind from each file, as in internal/makers/testdata (there it is 4)")
     args = parser.parse_args(argv)
     try:
+        if args.command == "vectors":
+            from . import vectors  # here, because it reads the products of Microsoft too
+
+            args.out.write_text(vectors.dump(vectors.make(args.directories, args.flaws)), encoding="utf-8")
+            return 0
         if args.command == "gate":
             reasons = write.gate(args.before, args.after)
             print("\n".join(reasons) or "nothing stops the new files")

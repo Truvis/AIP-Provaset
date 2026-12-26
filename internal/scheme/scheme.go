@@ -288,7 +288,6 @@ func init() {
 	// cares for 8.5 and 8.9 side by side, Firefox ESR for 115 and 128, and Firefox for one.
 	add("dotted", true, 0, plain)
 	add("dotted1", true, 1, plain)
-	add("dotted2", true, 2, plain)
 	add("early2", true, 2, early)
 	add("zimbra", true, 2, patched)
 	// The products of Microsoft. Their branches stand in the file (makers.Branches).

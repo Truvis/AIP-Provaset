@@ -230,6 +230,11 @@ SAMPLES = {
     "nxos": ["7.0(3)I7(10)", "9.3(10)", "10.2(5)M"],
     "asa": ["9.16.4.55", "9.16.4", "9.18.1", "9.16.4.235", "9.16.3.90"],
     "ftd": ["7.4.1.1", "7.4.1", "6.4.0.17"],
+    "dotted": ["131.0.2", "131", "128.3.1", "8.9", "8.10", "1.5.0.1"],
+    "dotted1": ["115.16.1", "115.9", "128", "128.3.1"],
+    "early2": ["9.0.0.M9", "9.0.0.M26", "9.0.0-RC1", "9.0.0", "9.0.98", "10.1.0-M1", "9.3.0-eap01", "9.3.0-alpha", "9.3.0-beta2"],
+    "zimbra": ["8.8.15", "8.8.15-P9", "8.8.15-P46", "9.0.0", "10.0.9"],
+    "numbers": ["15.2.1748.53", "15.2.986", "15.2.986.5", "16.0.20625.20001"],
 }
 
 
@@ -244,6 +249,13 @@ def test_every_scheme_has_an_order(scheme: str) -> None:
     for a, b, c in itertools.product(versions, repeat=3):
         if compare(scheme, a, b) == -1 and compare(scheme, b, c) == -1:
             assert compare(scheme, a, c) == -1
+
+
+def test_how_a_program_is_ordered() -> None:
+    assert compare("dotted", "15", "15.0") == 0 and compare("dotted", "3.10", "3.9") == 1
+    assert compare("early2", "9.0.0.M27", "9.0.0") == -1 and compare("early2", "9.0.0-RC1", "9.0.0-M27") == 1
+    assert compare("zimbra", "9.0.0-P41", "9.0.0") == 1 and compare("zimbra", "9.0.0-P41", "10.0.0") == -1
+    assert parse("early2", "9.0.0-SNAPSHOT") is None and parse("dotted", "v1.2") is None and parse("dotted", "1.2.") is None
 
 
 # --- network systems -------------------------------------------------------------------
@@ -699,3 +711,20 @@ def test_words_of_fortinet_that_turn_a_sentence_around() -> None:
     found = sentences.affected(" 5.2.0 -> 5.2.9")  # FG-IR-17-099
     assert found.ranges == {("5.2.0", "5.2.9")}
     assert sentences.affected(" 6.4 all versions").branches == {"6.4"}
+
+
+def test_versions_that_are_names_do_not_stop_the_judge() -> None:
+    """IOS XE has trains by number and builds for one platform. A flaw that names both once ended the judge with an error."""
+    said = {"package": "iosxe", "listed": {"17.9.4": ["2099-0001"], "16.12.1z1": ["2099-0001"]}}
+    assert [devices.judge(said, "iosxe", v)["2099-0001"] for v in ("17.9.4", "16.12.1z1", "17.9.5", "18.1.1")] == ["affected", "affected", "not affected", "unknown"]
+
+
+def test_a_repair_that_leaves_the_version() -> None:
+    said = {
+        "package": "ivanti-epmm", "ranges": [{"introduced": "12.5.0.0", "fixed": "12.5.0.9", "ids": ["2099-0001", "2099-0002"]}],
+        "unless": [{"patch": "RPM 2026-01", "from": "12.5.0.0", "below": "12.5.0.5", "ids": ["2099-0001"]}],
+    }  # fmt: skip
+    for patches, version, want in ((None, "12.5.0.1", "affected"), ([], "12.5.0.1", "affected"), (["rpm 2026-01"], "12.5.0.1", "not affected"), (["RPM 2026-01"], "12.5.0.5", "affected")):
+        answers = devices.judge(said, "ivanti", version, patches)
+        assert (answers["2099-0001"], answers["2099-0002"]) == (want, "affected")
+    assert devices.unless(said, "ivanti", "12.5.0.1") == {"2099-0001": ["RPM 2026-01"]} and devices.unless(said, "ivanti", "12.5.0.5") == {}

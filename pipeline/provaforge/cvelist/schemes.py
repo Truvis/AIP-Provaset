@@ -296,7 +296,6 @@ SCHEMES = {
         # 128, and Firefox for one version.
         Scheme("dotted", _dotted),
         Scheme("dotted1", _dotted, train=1),
-        Scheme("dotted2", _dotted, train=2),
         Scheme("early2", _early, train=2),
         Scheme("zimbra", _zimbra, train=2),
         Scheme("numbers", _product),

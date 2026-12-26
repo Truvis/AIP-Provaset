@@ -34,6 +34,7 @@ from typing import Any, Callable, Collection, Iterable, Iterator
 from ..bundles import files
 from ..bundles.model import FIXED, UNDETERMINED, UNFIXED, FeedError, Notes
 from ..cvelist.record import Record
+from ..cvelist.schemes import parse
 from ..cvelist.write import FORMAT, URL, check_directory
 from . import tables
 from .builds import place
@@ -729,6 +730,55 @@ def lines(product: Product, steps: Collection[str] = ()) -> Iterator[dict[str, A
         if only:
             line["only"] = dict(sorted(only.items()))
         yield line
+
+
+def judge(
+    head: dict[str, Any], branches: list[dict[str, Any]], installed: str = "", *, system: str = "", patches: Collection[str] | None = None, branch: str = "", kbs: Collection[str] = (),
+) -> dict[str, str] | None:
+    """CVE -> answer for one installation, by the lines of a file. None when it belongs to no branch: then nobody knows anything.
+
+    The reference for internal/makers/judge.go. A flaw that needs a further step is never "not affected". system is
+    windows, linux or macos. A branch of .NET Framework is told by its name, and by the KB numbers that the machine lists.
+    """
+    if head["scheme"] == "kb":
+        line = next((x for x in branches if x["package"] == branch), None)
+        have = max((n for n, kb in enumerate(line["updates"]) if kb in kbs), default=-1) if line else -1
+        if line is None or have < 0:
+            return None
+
+        def lacks(bound: str) -> bool:
+            return have < line["updates"].index(bound)
+    else:
+        def order(text: str) -> Version:
+            key = parse(head["scheme"], text)
+            return key[1] if key else ()  # type: ignore[return-value]
+
+        found = order(installed)
+        if not found:
+            return None
+        line = None
+        for x in branches:
+            if ("line" in x and found[: x["line"].count(".") + 1] == tuple(map(int, x["line"].split(".")))) or ("from" in x and order(x["from"]) <= found):
+                line = x
+        if line is None:
+            return None
+
+        def lacks(bound: str) -> bool:
+            return found < order(bound)
+    out = {}
+    for status, below in ((FIXED, "affected"), (SINCE, "unknown")):
+        for bound, cves in line.get(status, {}).items():
+            out.update(dict.fromkeys(cves, below if lacks(bound) else "not affected"))
+    out.update(dict.fromkeys(line.get(UNFIXED, []), "affected"))
+    out.update(dict.fromkeys(line.get(UNDETERMINED, []), "unknown"))
+    out.update({cve: "unknown" for cve in line.get("step", []) if out[cve] == "not affected"})
+    if system:
+        out.update({cve: "not affected" for systems, cves in line.get("only", {}).items() if system not in systems.split() for cve in cves})
+    seen = {patch.lower() for patch in patches or ()}
+    for item in line.get("unless", []):
+        if item["patch"].lower() in seen and not ("from" in item and lacks(item["from"])) and not ("below" in item and not lacks(item["below"])):
+            out.update(dict.fromkeys(item["ids"], "not affected"))
+    return out
 
 
 def write(directory: Path, products: list[Product], feed_time: str, steps: Collection[str]) -> dict[str, Any]:

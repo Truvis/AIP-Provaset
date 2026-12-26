@@ -142,7 +142,7 @@
     "basis": {
       "enum": [
         "version", "no_row_for_platform", "unconditional", "condition_met", "precondition_false",
-        "mitigation_applied", "exposure_unknown", "not_installed", "remote_banner", "platform_eol", "undetermined"
+        "mitigation_applied", "exposure_unknown", "not_installed", "remote_banner", "platform_eol", "undetermined", "retired"
       ]
     },
     "version": {

@@ -7,7 +7,7 @@
   "additionalProperties": false,
   "required": ["schema_version", "scanner_version", "generated_at", "strict", "content", "targets", "summary"],
   "properties": {
-    "schema_version": {"description": "1.1 added kind, review, exploited and affected to findings, bundles to content, and row_data and incomplete to targets. A report of version 1.0 has none of them.", "enum": ["1.0", "1.1"]},
+    "schema_version": {"description": "1.1 added kind, review, exploited and affected to findings, bundles to content, and row_data and incomplete to targets. 1.2 is the one with links to threat reports. 1.3 added unless to findings, place to affected packages, and device and parts to the summary of the facts. A report of a lower version has none of what a higher one added.", "enum": ["1.0", "1.1", "1.2", "1.3"]},
     "scanner_version": {"type": "string", "minLength": 1, "maxLength": 64},
     "generated_at": {"$ref": "facts.schema.json#/$defs/timestamp"},
     "strict": {"description": "True when --strict was given or when stale content forced it.", "type": "boolean"},
@@ -30,6 +30,15 @@
       },
       "else": {
         "properties": {"targets": {"items": {"properties": {"findings": {"items": {"required": ["kind"]}}}}}}
+      }
+    },
+    {
+      "if": {"required": ["schema_version"], "properties": {"schema_version": {"enum": ["1.0", "1.1", "1.2"]}}},
+      "then": {
+        "properties": {"targets": {"items": {"properties": {
+          "facts_summary": {"properties": {"device": false, "parts": false}},
+          "findings": {"items": {"properties": {"unless": false, "affected": {"items": {"properties": {"place": false}}}}}}
+        }}}}
       }
     }
   ],
@@ -71,7 +80,7 @@
       "required": ["path", "kind", "status", "feed", "feed_time", "url", "licence", "records"],
       "properties": {
         "path": {"type": "string", "minLength": 1, "maxLength": 256},
-        "kind": {"enum": ["rows", "meta", "signals"]},
+        "kind": {"enum": ["rows", "meta", "signals", "intel", "attacks"]},
         "status": {"enum": ["current", "last_good", "missing"]},
         "reason": {"type": "string", "maxLength": 2000},
         "distro": {"$ref": "index.schema.json#/$defs/distro"},
@@ -125,12 +134,14 @@
       "required": ["packages", "facts", "unknown"],
       "properties": {
         "os": {"$ref": "facts.schema.json#/$defs/os"},
+        "device": {"$ref": "facts.schema.json#/$defs/device"},
         "packages": {"$ref": "#/$defs/count"},
+        "parts": {"description": "Programs and libraries outside of packages.", "$ref": "#/$defs/count"},
         "facts": {
           "description": "Fact groups present in the collected document.",
           "type": "array",
           "uniqueItems": true,
-          "items": {"enum": ["os", "pkg", "unit", "listeners", "sshd", "nginx", "kv", "file", "sysctl", "proc", "product", "kernel", "kmod", "ini", "directives", "httpd", "xmlconf", "php", "jsonconf", "yamlconf", "instances", "winupdate", "winreg", "winsvc", "winrole", "secureboot", "advisories"]}
+          "items": {"enum": ["os", "pkg", "unit", "listeners", "sshd", "nginx", "kv", "file", "sysctl", "proc", "product", "kernel", "kmod", "ini", "directives", "httpd", "xmlconf", "php", "jsonconf", "yamlconf", "instances", "winupdate", "winreg", "winsvc", "winrole", "secureboot", "advisories", "device", "parts"]}
         },
         "unknown": {"$ref": "#/$defs/count"},
         "collected_at": {"$ref": "facts.schema.json#/$defs/timestamp"}
@@ -156,11 +167,11 @@
       "properties": {
         "id": {"$ref": "detection.schema.json#/$defs/id"},
         "aliases": {"description": "The other CVEs that the detection answers for. They have no finding of their own unless a feed names another package for them.", "type": "array", "minItems": 1, "maxItems": 32, "items": {"$ref": "index.schema.json#/$defs/cve_id"}},
-        "kind": {"description": "detection: a single detection. rows: version rows of a feed. platform: the table of releases without support.", "enum": ["detection", "rows", "platform"]},
+        "kind": {"description": "detection: a single detection. rows: version rows of a feed. platform: the tables of releases, models and programs without support.", "enum": ["detection", "rows", "platform"]},
         "title": {"type": "string", "minLength": 1, "maxLength": 200},
         "verdict": {"$ref": "detection.schema.json#/$defs/verdict"},
         "basis": {"$ref": "detection.schema.json#/$defs/basis"},
-        "confidence": {"enum": ["local", "remote_banner"]},
+        "confidence": {"description": "local: read on the target. remote_banner: a greeting. vendor_api: the exact version from an interface of the maker, and a person has approved who answers. remote_build: the same without the approval. library_on_disk: a library that no process is known to use.", "enum": ["local", "remote_banner", "vendor_api", "remote_build", "library_on_disk"]},
         "severity": {"$ref": "detection.schema.json#/$defs/severity"},
         "priority": {"$ref": "detection.schema.json#/$defs/level"},
         "lowering": {"description": "Why the priority was lowered, or why lowering was not applied.", "type": "string", "maxLength": 500},
@@ -184,6 +195,21 @@
           "type": "array",
           "items": {"$ref": "#/$defs/affected_package"}
         },
+        "unless": {
+          "description": "Repairs that leave the version as it was, when nobody could look whether one is in place.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["patch"],
+            "properties": {
+              "patch": {"description": "The name that the maker gives it.", "$ref": "facts.schema.json#/$defs/text"},
+              "where": {"description": "Where a person can see it.", "$ref": "facts.schema.json#/$defs/text"}
+            }
+          }
+        },
         "matched_row": {"$ref": "detection.schema.json#/$defs/row"},
         "package": {"description": "Installed binary package or product the row matched.", "type": "string", "maxLength": 256},
         "installed_version": {"type": "string", "maxLength": 256},
@@ -205,12 +231,13 @@
       "required": ["source", "package", "installed_version"],
       "properties": {
         "source": {"description": "Source package, which is what an update replaces.", "type": "string", "minLength": 1, "maxLength": 256},
-        "ecosystem": {"description": "Package manager of the package. It says how its versions are compared. windows for the system itself.", "enum": ["deb", "rpm", "apk", "windows"]},
+        "ecosystem": {"description": "Package manager of the package. It says how its versions are compared. windows and device for the system itself, program and lib for what no package manager installed.", "enum": ["deb", "rpm", "apk", "windows", "device", "program", "lib"]},
         "module": {"description": "Red Hat module stream, name:stream.", "type": "string", "maxLength": 129},
         "package": {"description": "The installed binary package with the lowest version.", "type": "string", "minLength": 1, "maxLength": 256},
         "installed_version": {"type": "string", "minLength": 1, "maxLength": 256},
         "fixed_version": {"description": "Absent when no fixed version exists.", "type": "string", "minLength": 1, "maxLength": 256},
-        "subscription": {"description": "The paid service that publishes the fixed version. Absent when everybody gets it.", "type": "string", "maxLength": 64}
+        "subscription": {"description": "The paid service that publishes the fixed version. Absent when everybody gets it.", "type": "string", "maxLength": 64},
+        "place": {"description": "Where a program or a library lies that no package manager installed.", "type": "string", "minLength": 1, "maxLength": 1024}
       }
     },
     "row_data": {
@@ -247,7 +274,7 @@
       "properties": {
         "target": {"description": "The target as given on the command line. Never contains a secret.", "type": "string", "minLength": 1, "maxLength": 2048},
         "id": {"type": "string", "maxLength": 256},
-        "transport": {"enum": ["local", "rootfs", "ssh", "docker", "facts", "http"]},
+        "transport": {"enum": ["local", "rootfs", "ssh", "docker", "facts", "snmp", "api", "http"]},
         "error": {"description": "Set when the target could not be scanned at all.", "type": "string", "maxLength": 2000},
         "facts_summary": {"$ref": "#/$defs/facts_summary"},
         "unknown": {"type": "array", "items": {"$ref": "facts.schema.json#/$defs/unknown_item"}},

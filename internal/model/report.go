@@ -55,6 +55,9 @@ type Finding struct {
 	// above. Empty for verdicts that are not Affected and for products that
 	// were not installed from a package.
 	Affected []AffectedPackage `json:"affected,omitempty"`
+	// Unless names repairs that leave the version as it was, when nobody could look
+	// whether one of them is in place: "affected, unless patch X is in place".
+	Unless []Unless `json:"unless,omitempty"`
 	// Evidence lists the facts the verdict rests on: canonical-style paths
 	// and parsed values. Never raw file content.
 	Evidence []FactValue `json:"evidence"`
@@ -105,12 +108,19 @@ type FindingKind string
 const (
 	FindingDetection FindingKind = "detection" // a single detection file
 	FindingRows      FindingKind = "rows"      // version rows from a feed
-	FindingPlatform  FindingKind = "platform"  // the table of releases without support
+	FindingPlatform  FindingKind = "platform"  // the tables of what gets no security fixes any more
 )
 
 // PlatformEOLID is the id of the finding for a release that gets no security
 // fixes any more.
 const PlatformEOLID = "PLATFORM-EOL"
+
+// ModelEOLID is the id of the finding for a device whose model gets none, and
+// ProgramEOLID the beginning of the id for a program: "PROGRAM-EOL-flash-player".
+const (
+	ModelEOLID   = "MODEL-EOL"
+	ProgramEOLID = "PROGRAM-EOL"
+)
 
 // AffectedPackage is one package that has to be updated for a finding to go
 // away.
@@ -132,6 +142,8 @@ type AffectedPackage struct {
 	// Subscription names the paid service that publishes the fixed version.
 	// Empty when everybody gets it.
 	Subscription string `json:"subscription,omitempty"`
+	// Place is where a program or a library lies that no package manager installed.
+	Place string `json:"place,omitempty"`
 }
 
 // Exploited is an entry of the CISA catalogue of known exploited
@@ -331,8 +343,11 @@ type RowData struct {
 // FactsSummary is the short view of a target's facts that a report carries
 // instead of the whole facts document.
 type FactsSummary struct {
-	OS       *OSFact `json:"os,omitempty"`
-	Packages int     `json:"packages"`
+	OS       *OSFact     `json:"os,omitempty"`
+	Device   *DeviceFact `json:"device,omitempty"`
+	Packages int         `json:"packages"`
+	// Parts is the number of programs and libraries outside of packages.
+	Parts int `json:"parts,omitempty"`
 	// Facts lists the fact groups that were collected.
 	Facts []string `json:"facts"`
 	// Unknown is the number of facts that could not be collected.
@@ -347,7 +362,9 @@ func Summarize(f *Facts) *FactsSummary {
 	}
 	s := &FactsSummary{
 		OS:       f.OS,
+		Device:   f.Device,
 		Packages: len(f.Pkg),
+		Parts:    len(f.Parts),
 		Facts:    f.Groups(),
 		Unknown:  len(f.UnknownPaths()),
 	}
@@ -409,9 +426,11 @@ type Summary struct {
 
 // ReportSchemaVersion is the schema_version of the reports this engine
 // writes. Version 1.1 added kind, review, exploited and affected to findings,
-// bundles to the content block, and row_data and incomplete to targets. A
-// report of version 1.0 has none of them and is still valid.
-const ReportSchemaVersion = "1.1"
+// bundles to the content block, and row_data and incomplete to targets. Version 1.2
+// adds links to threat reports, on the branch of the console. Version 1.3 adds unless to
+// findings, place to affected packages, and device and parts to the summary of the facts.
+// A report of an earlier version has none of what a later one adds and is still valid.
+const ReportSchemaVersion = "1.3"
 
 // reportSchema10 is the version before that.
 const reportSchema10 = "1.0"

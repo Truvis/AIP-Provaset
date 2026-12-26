@@ -78,6 +78,10 @@ type Facts struct {
 	SecureBoot *SecureBootFact        `json:"secureboot,omitempty"`
 	// Advisories is what the package manager of the target says. See advisories.go.
 	Advisories *AdvisoriesFact `json:"advisories,omitempty"`
+	// Device is what a network system or another appliance says about itself, and Parts
+	// are the programs and libraries outside of packages. See device.go.
+	Device *DeviceFact `json:"device,omitempty"`
+	Parts  []Part      `json:"parts,omitzero"`
 	// NotApplicable lists groups that this kind of target cannot have, as a
 	// Windows machine has no pkg. Only the engine puts a name on it.
 	NotApplicable []string `json:"not_applicable,omitzero"`
@@ -93,7 +97,7 @@ const KVAmbiguous = "<set in more than one section>"
 // TargetInfo identifies where a facts document came from.
 type TargetInfo struct {
 	ID          string    `json:"id"`
-	Transport   string    `json:"transport"` // TransportLocal, TransportRootfs, TransportSSH or TransportDocker
+	Transport   string    `json:"transport"` // one of the Transport constants, without TransportHTTP
 	CollectedAt time.Time `json:"collected_at,omitzero"`
 }
 
@@ -101,9 +105,10 @@ type TargetInfo struct {
 type OSFact struct {
 	ID         string `json:"id"`                    // os-release ID, lower case: "debian", "ubuntu", "rhel", "alpine"
 	VersionID  string `json:"version_id,omitempty"`  // os-release VERSION_ID: "12", "22.04", "9.4", "3.19.1"
-	Family     string `json:"family,omitempty"`      // "debian", "rhel", "alpine", "suse" or ""
+	Family     string `json:"family,omitempty"`      // "debian", "rhel", "alpine", "suse", "windows", "device" or ""
 	PrettyName string `json:"pretty_name,omitempty"` // os-release PRETTY_NAME
-	// The rest is for Windows only.
+	// The rest is for Windows only. For a device ID is its system and VersionID its
+	// version in the form that its rows have (Facts.SetDevice).
 	Build        string `json:"build,omitempty"`        // "10.0.20348.6016"
 	Installation string `json:"installation,omitempty"` // "Server", "Server Core" or "Client"
 	Edition      string `json:"edition,omitempty"`      // "ServerStandard"
@@ -263,7 +268,7 @@ func UnknownProduct(name string) string { return "product." + name }
 var unknownPathRE = regexp.MustCompile(`^(os|pkg|listeners|sshd|nginx|nginx\.version|nginx\.modules|unit\.[A-Za-z0-9_][A-Za-z0-9_.@:+-]*\.(enabled|active)|(kv|file)\./[A-Za-z0-9_.@:+/-]+|(sysctl|proc|product)\.[A-Za-z0-9_][A-Za-z0-9_.@:+-]*|` +
 	`kernel(\.(release|package|package_version|newer_installed|args))?|kmod\.[A-Za-z0-9_]{1,64}\.(loaded|builtin|available|blocked|blacklisted)|` +
 	`(ini|directives|xmlconf|jsonconf|yamlconf)\./[A-Za-z0-9_.@:+/-]+(#[A-Za-z0-9_*][A-Za-z0-9_.@:+/* -]{0,99})?|` +
-	`httpd(\.(version|modules|directives\.[a-z0-9_]{1,64}))?|php|advisories|instances\.[a-z-]{1,32}(\.complete)?|` + windowsUnknown + `)$`)
+	`httpd(\.(version|modules|directives\.[a-z0-9_]{1,64}))?|php|advisories|instances\.[a-z-]{1,32}(\.complete)?|` + windowsUnknown + `|` + deviceUnknown + `)$`)
 
 // MaxUnknownPathLen bounds a canonical unknown path: a fact name, a path of at
 // most MaxParamLen and a key of at most MaxKeyLen.
@@ -295,7 +300,7 @@ func ParseUnknownPath(p string) (ref UnknownRef, ok bool) {
 	switch fact {
 	case FactNginx:
 		return UnknownRef{Fact: fact, Field: rest}, true
-	case FactKernel, FactOS, FactWinUpdate, FactSecureBoot:
+	case FactKernel, FactOS, FactWinUpdate, FactSecureBoot, FactDevice:
 		return UnknownRef{Fact: fact, Field: rest}, true
 	case FactHTTPD:
 		field, name, _ := strings.Cut(rest, ".")
@@ -305,6 +310,9 @@ func ParseUnknownPath(p string) (ref UnknownRef, ok bool) {
 		return UnknownRef{Fact: fact, Param: file, Key: key}, true
 	case FactInstances:
 		return parseInstancesPath(rest), true
+	case FactParts:
+		kind, name, _ := strings.Cut(rest, ".")
+		return UnknownRef{Fact: fact, Param: kind, Key: name}, true
 	case FactWinSvc:
 		name, field, _ := strings.Cut(rest, ".")
 		return UnknownRef{Fact: fact, Param: name, Field: field}, true
@@ -363,7 +371,8 @@ func UnknownCovers(listed, want string) bool {
 	if l, ok := ParseUnknownPath(listed); ok && l.Field == "" && l.Key == "" && keyedByFile(l.Fact) {
 		return strings.HasPrefix(want, listed+"#")
 	}
-	if slices.Contains([]string{FactKernel, FactHTTPD, FactOS, FactWinUpdate, FactSecureBoot}, listed) || strings.HasPrefix(listed, FactWinSvc+".") {
+	if slices.Contains([]string{FactKernel, FactHTTPD, FactOS, FactWinUpdate, FactSecureBoot, FactDevice, FactParts}, listed) || strings.HasPrefix(listed, FactWinSvc+".") ||
+		strings.HasPrefix(listed, FactParts+".") {
 		return strings.HasPrefix(want, listed+".")
 	}
 	if l, ok := ParseUnknownPath(listed); ok && l.Fact == FactInstances && l.Field == "" {
@@ -404,6 +413,8 @@ func (f *Facts) Groups() []string {
 	add(f.Instances != nil, FactInstances)
 	add(f.Advisories != nil, FactAdvisories)
 	f.windowsGroups(add)
+	add(f.Device != nil, FactDevice)
+	add(f.Parts != nil, FactParts)
 	return out
 }
 

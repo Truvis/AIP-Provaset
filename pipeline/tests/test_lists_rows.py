@@ -1,0 +1,93 @@
+"""The lists of makers as rows: what a list says, and what that means for one version."""
+
+from __future__ import annotations
+
+import gzip
+import json
+from typing import Any
+
+import pytest
+
+from provaforge.bundles.model import Notes
+from provaforge.cvelist.devices import judge
+from provaforge.lists import rows
+
+
+def answers(name: str, flaw: dict[str, Any], *versions: str, program: str = "x") -> str:
+    """One letter for each version: affected, unknown or good."""
+    found = rows.programs(name, {program: {"id": program, "name": "X", "scheme": "", "flaws": [{"id": "CVE-2099-0001", "cve": ["2099-0001"], **flaw}]}}, Notes())
+    (_, (title, scheme, flaws)), = found.items()
+    line = rows.line(program, title, flaws, scheme, rows.TRAIN[name][0])
+    return "".join({"affected": "a", "unknown": "u", "not affected": "g"}[judge(line, scheme, v)["2099-0001"]] for v in versions)
+
+
+def test_atlassian_names_every_version() -> None:
+    flaw = {"versions": ["8.4.0", "8.4.2", "8.5.0", "8.5.1"], "fixed": ["8.4.3", "8.5.2", "8.6.0"]}
+    # What the interface does not name in between is unknown: it can name only the last flawed version of a line.
+    assert answers("maker-atlassian", flaw, "7.19.1", "8.3.9", "8.4.1", "8.4.2", "8.4.3", "8.4.9", "8.5.1", "8.5.2", "8.6.0", "9.2.1") == "uuuaggaggg"
+
+
+def test_a_repair_of_an_old_line_says_nothing_about_newer_ones() -> None:
+    """9.2 is cared for longer than the others. Its repair is the highest number, and 9.5 has the flaw."""
+    flaw = {"versions": ["9.2.7", "9.4.0", "9.5.0"], "fixed": ["9.2.8"]}
+    assert answers("maker-atlassian", flaw, "9.2.7", "9.2.8", "9.3.0", "9.4.0", "9.5.0", "9.5.1", "9.6.0") == "aguaauu"
+
+
+def test_tomcat_names_ranges_and_the_release_with_the_repair() -> None:
+    flaw = {"ranges": [{"introduced": "9.0.0.M1", "last_affected": "9.0.97"}, {"introduced": "11.0.0-M1", "last_affected": "11.0.2"}], "fixed": ["9.0.99", "11.0.3"]}
+    # 9.0.98 was never released: nobody says what it holds. 8.5 and 10.1 are older than the newest affected line, and silent.
+    assert answers("maker-tomcat", flaw, "8.5.100", "9.0.0.M1", "9.0.0", "9.0.97", "9.0.98", "9.0.99", "10.1.30", "11.0.2", "11.0.3", "12.0.0") == "uaaauguagg"
+
+
+def test_mozilla_names_only_the_repair() -> None:
+    assert answers("maker-mozilla", {"fixed": ["131.0.2"]}, "3.6", "131.0.1", "131.0.2", "132") == "aagg"
+    # Two lines were repaired side by side, and nobody says anything about the versions between them.
+    assert answers("maker-mozilla", {"fixed": ["1.0.8", "1.5.0.1"]}, "0.9", "1.0.7", "1.0.8", "1.0.9", "1.1", "1.4.9", "1.5.0.0", "1.5.0.1", "2.0") == "aagguuagg"
+    assert answers("maker-mozilla", {"fixed": ["115.16.1", "128.3.1"]}, "102.9", "115.16.0", "115.16.1", "120.0", "128.3.0", "128.3.1", "140.1", program="firefox-esr") == "uaguagg"
+
+
+def test_zimbra_has_patches() -> None:
+    assert answers("maker-zimbra", {"fixed": ["8.8.15-P46", "9.0.0-P41", "10.0.9"]}, "8.7.11", "8.8.15", "8.8.15-P45", "8.8.15-P46", "9.0.0-P40", "9.0.0-P41", "10.0.8", "10.0.9", "10.1.0") == "uaagagagg"
+
+
+def test_curl_looks_at_every_version() -> None:
+    assert answers("maker-curl", {"ranges": [{"introduced": "7.69.0", "fixed": "8.4.0"}], "complete": True}, "7.68.0", "7.69.0", "8.3.0", "8.4.0", "8.15.0") == "gaagg"
+
+
+def test_postgresql_names_the_supported_lines() -> None:
+    flaw = {"ranges": [{"introduced": "16", "fixed": "16.5"}, {"introduced": "17", "fixed": "17.1"}]}
+    assert answers("maker-postgresql", flaw, "15.9", "16.4", "16.5", "16.9", "17.0", "17.1", "18.0") == "uaggagg"
+
+
+def test_the_releases_of_macos_are_one_system() -> None:
+    lines = {f"macos-{n}": {"id": f"macos-{n}", "name": f"macOS {n}", "scheme": "dotted", "flaws": [{"id": "x", "cve": ["2099-0001"], "fixed": [v]}]} for n, v in ((14, "14.7.5"), (15, "15.4"))}
+    (program, (title, scheme, flaws)), = rows.programs("maker-apple", lines, Notes()).items()
+    line = rows.line(program, title, flaws, scheme, scheme)
+    assert (line["package"], line["name"], "scheme" in line) == ("macos", "macOS", False)
+    assert [judge(line, scheme, v)["2099-0001"] for v in ("13.7", "14.7.4", "14.7.5", "15.3", "15.4", "26.0")] == ["unknown", "affected", "not affected", "affected", "not affected", "not affected"]
+
+
+def test_what_has_no_number_or_no_version_is_told() -> None:
+    notes = Notes()
+    lines = {"jenkins": {"id": "jenkins", "name": "Jenkins", "scheme": "jenkins", "flaws": [{"id": "core-2_107", "ranges": [{"introduced": "0", "last_affected": "2.106"}]}]}}
+    assert rows.programs("maker-tomcat", lines, notes) == {} and notes.counts == {rows.NO_NUMBER: 1}
+    assert answers("maker-tomcat", {"fixed": ["9.x"]}, "9.0.1") == "u"
+
+
+def test_the_files(tmp_path) -> None:
+    from provaforge import register
+    from provaforge.lists import build
+
+    lists = tmp_path / "lists"
+    spec, times = build.LISTS["maker-curl"], {"curl": "2026-12-09T07:45:06Z"}
+    head = build.header("maker-curl", spec, register.load(), times)
+    flaw = {"id": "CVE-2023-38545", "cve": ["2023-38545"], "ranges": [{"introduced": "7.69.0", "fixed": "8.4.0"}], "complete": True}
+    entry = build.write(lists, "maker-curl", head, {"curl": {"id": "curl", "name": "curl, the program", "scheme": "dotted", "flaws": [flaw]}})
+    (lists / "manifest.json").write_text(json.dumps({"format": build.MANIFEST_FORMAT, "lists": [entry]}))
+    summary = rows.write(lists, tmp_path / "out")
+    first, line = map(json.loads, gzip.decompress((tmp_path / "out/rows/maker-curl-all.jsonl.gz").read_bytes()).splitlines())
+    assert summary["lists"] == {"maker-curl": {"programs": 1, "flaws": 1}}
+    assert (first["ecosystem"], first["scheme"], first["feed"], first["feed_time"]) == ("program", "dotted", "maker-curl", "2026-12-09T07:45:06Z")
+    assert line == {"package": "curl", "name": "curl, the program", "ranges": [{"introduced": "7.69.0", "fixed": "8.4.0", "ids": ["2023-38545"]}]}
+    with pytest.raises(Exception, match="content directory"):
+        rows.write(lists, tmp_path / "content")

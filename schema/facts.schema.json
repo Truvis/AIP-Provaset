@@ -112,6 +112,13 @@
       "properties": {"enabled": {"type": "boolean"}, "ca2011_revoked": {"type": "boolean"}}
     },
     "advisories": {"$ref": "#/$defs/advisories"},
+    "device": {"$ref": "#/$defs/device"},
+    "parts": {
+      "description": "Programs and libraries that no package manager of the system installed, or that lie inside of an application. A program that nobody could look for is in unknown and is not missing here without a word.",
+      "type": "array",
+      "maxItems": 100000,
+      "items": {"$ref": "#/$defs/part"}
+    },
     "not_applicable": {
       "description": "Groups that this kind of target cannot have. They are neither unknown nor empty.",
       "type": "array",
@@ -360,7 +367,51 @@
       "description": "Canonical path of a fact that could not be collected.",
       "type": "string",
       "maxLength": 320,
-      "pattern": "^(os|pkg|listeners|sshd|nginx|nginx\\.version|nginx\\.modules|unit\\.[A-Za-z0-9_][A-Za-z0-9_.@:+-]*\\.(enabled|active)|(kv|file)\\./[A-Za-z0-9_.@:+/-]+|(sysctl|proc|product)\\.[A-Za-z0-9_][A-Za-z0-9_.@:+-]*|kernel(\\.(release|package|package_version|newer_installed|args))?|kmod\\.[A-Za-z0-9_]{1,64}\\.(loaded|builtin|available|blocked|blacklisted)|(ini|directives|xmlconf|jsonconf|yamlconf)\\./[A-Za-z0-9_.@:+/-]+(#[A-Za-z0-9_*][A-Za-z0-9_.@:+/* -]{0,99})?|httpd(\\.(version|modules|directives\\.[a-z0-9_]{1,64}))?|php|advisories|instances\\.[a-z-]{1,32}(\\.complete)?|winupdate(\\.(kb|restart_due|last_boot|started_build|kernel_file|lcu_version|newest_rollup))?|(winreg|winrole)\\.[a-z0-9_-]{1,64}|winsvc\\.[a-z0-9_-]{1,64}(\\.(start|running))?|secureboot(\\.(enabled|ca2011_revoked))?|os\\.(build|installation|edition|arch))$"
+      "pattern": "^(os|pkg|listeners|sshd|nginx|nginx\\.version|nginx\\.modules|unit\\.[A-Za-z0-9_][A-Za-z0-9_.@:+-]*\\.(enabled|active)|(kv|file)\\./[A-Za-z0-9_.@:+/-]+|(sysctl|proc|product)\\.[A-Za-z0-9_][A-Za-z0-9_.@:+-]*|kernel(\\.(release|package|package_version|newer_installed|args))?|kmod\\.[A-Za-z0-9_]{1,64}\\.(loaded|builtin|available|blocked|blacklisted)|(ini|directives|xmlconf|jsonconf|yamlconf)\\./[A-Za-z0-9_.@:+/-]+(#[A-Za-z0-9_*][A-Za-z0-9_.@:+/* -]{0,99})?|httpd(\\.(version|modules|directives\\.[a-z0-9_]{1,64}))?|php|advisories|instances\\.[a-z-]{1,32}(\\.complete)?|winupdate(\\.(kb|restart_due|last_boot|started_build|kernel_file|lcu_version|newest_rollup))?|(winreg|winrole)\\.[a-z0-9_-]{1,64}|winsvc\\.[a-z0-9_-]{1,64}(\\.(start|running))?|secureboot(\\.(enabled|ca2011_revoked))?|os\\.(build|installation|edition|arch)|device(\\.(kind|version|build|model|hotfixes))?|parts(\\.(program|windows-program|maven|pypi|npm|composer)(\\.[A-Za-z0-9@][A-Za-z0-9._@:/+-]{0,199})?)?)$"
+    },
+    "text": {
+      "description": "One line that a device or a file says about itself: no control and no format character.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "pattern": "^[^\u0000-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]+$"
+    },
+    "device": {
+      "description": "What a network system, a hypervisor or another appliance is. A field that is absent is not known.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["system", "read", "approved"],
+      "properties": {
+        "kind": {"enum": ["server", "computer", "virtualisation", "management", "printer", "camera", "phone", "network", "firewall", "storage", "power", "industrial"]},
+        "vendor": {"$ref": "#/$defs/text"},
+        "system": {"description": "The name under which rows speak about it.", "$ref": "index.schema.json#/$defs/distro"},
+        "version": {"description": "As the maker writes it, for example 8.0.3.", "$ref": "#/$defs/text"},
+        "build": {"description": "The number of the build where the maker gives one beside the version.", "$ref": "#/$defs/text"},
+        "model": {"$ref": "#/$defs/text"},
+        "hotfixes": {"description": "Repairs that leave the version as it was. Empty: there are none. Absent: nobody knows.", "type": "array", "maxItems": 2000, "items": {"$ref": "#/$defs/text"}},
+        "read": {"description": "How the version was asked for.", "enum": ["snmp", "api", "ssh", "announce", "document"]},
+        "approved": {"description": "A person has approved the identity of what answered.", "type": "boolean"}
+      }
+    },
+    "part": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "name", "found"],
+      "properties": {
+        "kind": {"enum": ["program", "windows-program", "maven", "pypi", "npm", "composer"]},
+        "name": {"description": "The name under which rows speak about it. For a library the one of its ecosystem.", "type": "string", "pattern": "^[A-Za-z0-9@][A-Za-z0-9._@:/+-]{0,199}$"},
+        "version": {"$ref": "#/$defs/text"},
+        "why": {"description": "Why the version is not known.", "$ref": "#/$defs/text"},
+        "place": {"description": "Where it lies. Without the name of a person: the reader writes %USERPROFILE% or ~ in its place.", "type": "string", "minLength": 1, "maxLength": 1024, "pattern": "^[^\u0000-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]+$"},
+        "instance": {"$ref": "#/$defs/text"},
+        "found": {"description": "How the version was found.", "enum": ["version-file", "file-name", "manifest", "metadata", "lock-file", "registry", "file-version", "log", "configuration"]},
+        "open": {"description": "Whether a running process has it open. Absent: nobody knows.", "type": "boolean"},
+        "package": {"description": "The package of the distribution that the file belongs to. The rows of the distribution decide about it.", "type": "string", "minLength": 1, "maxLength": 256},
+        "patches": {"description": "Repairs that leave the version as it was. Empty: there are none. Absent: nobody looked.", "type": "array", "maxItems": 2000, "items": {"$ref": "#/$defs/text"}}
+      },
+      "if": {"required": ["version"]},
+      "then": {"properties": {"why": false}},
+      "else": {"required": ["why"]}
     },
     "advisories": {
       "description": "What the package manager of the target knows about fixed flaws, from the copy of the advisories of its own repositories that it keeps on disk. Only for distributions whose advisories are not shipped, and only about installed packages.",
@@ -418,7 +469,7 @@
       "required": ["id", "transport"],
       "properties": {
         "id": {"type": "string", "minLength": 1, "maxLength": 256},
-        "transport": {"enum": ["local", "rootfs", "ssh", "docker", "facts"]},
+        "transport": {"enum": ["local", "rootfs", "ssh", "docker", "facts", "snmp", "api"]},
         "collected_at": {"$ref": "#/$defs/timestamp"}
       }
     },
@@ -427,9 +478,9 @@
       "additionalProperties": false,
       "required": ["id"],
       "properties": {
-        "id": {"description": "os-release ID, lower case.", "type": "string", "minLength": 1, "maxLength": 64},
-        "version_id": {"description": "os-release VERSION_ID. Absent on rolling releases.", "type": "string", "maxLength": 64},
-        "family": {"description": "debian, rhel, alpine, suse or empty when not recognised.", "type": "string", "maxLength": 64},
+        "id": {"description": "os-release ID, lower case. For a device its system, as rows name it: fortios, esxi.", "type": "string", "minLength": 1, "maxLength": 64},
+        "version_id": {"description": "os-release VERSION_ID. Absent on rolling releases. For a device its version in the form that its rows have.", "type": "string", "maxLength": 64},
+        "family": {"description": "debian, rhel, alpine, suse, windows, device or empty when not recognised.", "type": "string", "maxLength": 64},
         "pretty_name": {"type": "string", "maxLength": 256},
         "build": {"description": "Windows only: build and update number.", "type": "string", "pattern": "^[0-9]{1,5}(\\.[0-9]{1,5}){3}$"},
         "installation": {"description": "Windows only.", "enum": ["Server", "Server Core", "Client"]},

@@ -1421,6 +1421,7 @@ sources:
       - https://sofafeed.macadmins.io/v2/macos_data_feed.json
     state: connected
     used_by: [list maker-apple]
+    feeds: [maker-apple]
     check:
       address: https://sofafeed.macadmins.io/v2/macos_data_feed.json
       form: json
@@ -2587,6 +2588,7 @@ sources:
       - https://codeload.github.com/mozilla/foundation-security-advisories/tar.gz/HEAD
     state: connected
     used_by: [list maker-mozilla]
+    feeds: [maker-mozilla]
     check:
       address: https://codeload.github.com/mozilla/foundation-security-advisories/tar.gz/HEAD
       form: gzip
@@ -2876,6 +2878,7 @@ sources:
       - https://wiki.zimbra.com/wiki/Zimbra_Security_Advisories
     state: connected
     used_by: [list maker-zimbra]
+    feeds: [maker-zimbra]
     check:
       address: https://wiki.zimbra.com/wiki/Zimbra_Security_Advisories
       form: html
@@ -2945,6 +2948,7 @@ sources:
       - https://httpd.apache.org/security/vulnerabilities_22.html
     state: connected
     used_by: [list maker-httpd]
+    feeds: [maker-httpd]
     check:
       address: https://httpd.apache.org/security/vulnerabilities_24.html
       form: html
@@ -2974,6 +2978,7 @@ sources:
       - https://api.atlassian.com/vuln-transparency/v1/products
     state: connected
     used_by: [list maker-atlassian]
+    feeds: [maker-atlassian]
     check:
       address: https://api.atlassian.com/vuln-transparency/v1/products
       form: json
@@ -3022,6 +3027,7 @@ sources:
       - https://curl.se/docs/vuln.json
     state: connected
     used_by: [list maker-curl]
+    feeds: [maker-curl]
     check:
       address: https://curl.se/docs/vuln.json
       form: json
@@ -3092,6 +3098,7 @@ sources:
       - https://www.postgresql.org/support/security/*
     state: connected
     used_by: [list maker-postgresql]
+    feeds: [maker-postgresql]
     check:
       address: https://www.postgresql.org/support/security/
       form: html
@@ -3119,6 +3126,7 @@ sources:
       - "https://tomcat.apache.org/security-*"
     state: connected
     used_by: [list maker-tomcat]
+    feeds: [maker-tomcat]
     check:
       address: https://tomcat.apache.org/security-9.html
       form: html
