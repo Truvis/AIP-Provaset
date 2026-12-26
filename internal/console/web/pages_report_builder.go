@@ -639,7 +639,12 @@ func (s *Server) builderParts(form *Form, items []core.ReportItem, page *builder
 		}
 		row.Heading.Placeholder = part.Title
 		row.Kind, row.About, row.Summary = core.ReportTypeLabel(part.Type), part.About, "Heading"
-		hide("part_text", "")
+		if part.Text {
+			row.Summary = "Your own text"
+			row.Text = field(Field{ID: name("text", "the text"), Name: "part_text", Label: "Your own text", Type: "area", Rows: 4, Hint: "Leave it empty, and fixed rules write it from the numbers. Each line is one request, and the report says that a person wrote it"}, x.Text)
+		} else {
+			hide("part_text", "")
+		}
 		if part.List() {
 			row.Summary = "Columns, order, groups"
 			groups := []Option{{Text: "No groups"}}

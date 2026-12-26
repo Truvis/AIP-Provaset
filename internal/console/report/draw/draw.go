@@ -11,6 +11,7 @@ import (
 	"image"
 	"image/color"
 	imagedraw "image/draw"
+	_ "image/jpeg" // a logo
 	"image/png"
 	"math"
 	"strconv"
@@ -318,6 +319,9 @@ func (p *Picture) square(f page.Fill, x, y, w, h float64) {
 		p.rect(x, y+h/2-hair/2, w, hair, page.ColourControl)
 	case page.FillHollow:
 		p.frame(x, y, w, h, min(.8, w/2), page.ColourQuiet)
+	case page.FillVersion:
+		p.rect(x, y, w, h, page.ColourVersionLight)
+		p.rect(x, y+h/2, w, h/2, page.ColourVersion)
 	default:
 		p.rect(x, y, w, h, page.FillColour(f))
 	}
@@ -346,6 +350,92 @@ func Bar(b page.Bar, width, height float64) *Picture {
 		p.square(x.Fill, at, y, w, high)
 	}
 	return p
+}
+
+// Dots draws one dot for each machine on the colour of the head of a report.
+func Dots(d *page.Dots, width float64, ground string) *Picture {
+	const row = page.DotRow
+	step := width / row
+	n := 0
+	for _, x := range d.Parts {
+		n += x.N
+	}
+	p := &Picture{W: width, H: float64((n+row-1)/row) * step}
+	p.rect(0, 0, p.W, p.H, ground)
+	k := 0
+	for _, x := range d.Parts {
+		p.dots(x.Fill, k, x.N, func(k int) (float64, float64) {
+			return (float64(k%row) + .5) * step, (float64(k/row) + .5) * step
+		}, step*.36, ground)
+		k += x.N
+	}
+	return p
+}
+
+// DotKey draws the dot of one entry of the key below them.
+func DotKey(f page.Fill, ground string) *Picture {
+	p := &Picture{W: 8, H: 8}
+	p.rect(0, 0, p.W, p.H, ground)
+	p.dots(f, 0, 1, func(int) (float64, float64) { return 4, 4 }, 3.4, ground)
+	return p
+}
+
+// Colours of the dots on the head, which can have any dark colour.
+const (
+	DotExposed = "#fe7065"
+	DotVersion = "#cbbfd2"
+	DotLost    = "#f5c83e"
+)
+
+// dots draws machines of one kind. Their form says the same as their colour:
+// full, half, quiet, and a ring for machines that nobody checked.
+func (p *Picture) dots(f page.Fill, from, n int, place func(int) (float64, float64), r float64, ground string) {
+	all := func(r float64, colour string) {
+		for k := range n {
+			x, y := place(from + k)
+			p.disc(x, y, r, colour)
+		}
+	}
+	switch f {
+	case page.FillExposed:
+		all(r, DotExposed)
+	case page.FillVersion:
+		all(r, DotVersion)
+		all(r*.78, ground)
+		for k := range n {
+			x, y := place(from + k)
+			var low [][2]float64
+			for i := 0; i <= 12; i++ {
+				a := math.Pi * float64(i) / 12
+				low = append(low, [2]float64{x + r*.9*math.Cos(a), y + r*.9*math.Sin(a)})
+			}
+			p.fill(DotVersion, poly(low...))
+		}
+	case page.FillAttend:
+		all(r, DotLost)
+		all(r*.5, ground)
+	default:
+		all(r, page.Mix(ground, page.DotQuiet))
+	}
+}
+
+// Plate puts a picture on white paper with a small edge. A logo can have any
+// colour, and the head of a report too.
+func Plate(data []byte) (out []byte, wide, high int, err error) {
+	img, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, 0, 0, err
+	}
+	b := img.Bounds()
+	edge := max(b.Dy()/8, 4)
+	on := image.NewNRGBA(image.Rect(0, 0, b.Dx()+2*edge, b.Dy()+2*edge))
+	imagedraw.Draw(on, on.Bounds(), image.White, image.Point{}, imagedraw.Src)
+	imagedraw.Draw(on, image.Rect(edge, edge, edge+b.Dx(), edge+b.Dy()), img, b.Min, imagedraw.Over)
+	var file bytes.Buffer
+	if err := png.Encode(&file, on); err != nil {
+		return nil, 0, 0, err
+	}
+	return file.Bytes(), on.Bounds().Dx(), on.Bounds().Dy(), nil
 }
 
 // Key draws the fill of one entry of a key.

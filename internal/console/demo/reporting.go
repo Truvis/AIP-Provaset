@@ -159,7 +159,7 @@ func (w *World) outline(d core.ReportDefinition, owner string, one bool) *core.R
 		is = " finding is"
 	}
 	out.Answer = fmt.Sprintf("%d%s exposed on %d of %s.", out.Exposed, is, len(exposedOn), many(out.Machines, "machine"))
-	holds := map[string]string{"answer": "1 sentence", "first_actions": many(min(out.Updates, 5), "update"), "trend": "2 charts", "period_flow": many(changed, "change"), "targets_short": "2 numbers", "by_group": many(len(owners), "owner"),
+	holds := map[string]string{"answer": "1 sentence", "decide": "Up to 3 requests", "first_actions": many(min(out.Updates, 5), "update"), "trend": "2 charts", "period_flow": many(changed, "change"), "targets_short": "2 numbers", "by_group": many(len(owners), "owner"),
 		"not_checked_short": many(out.Machines-out.Checked, "machine"), "summary_table": many(out.Open-out.LeftOut, "finding"), "machines": many(out.Machines, "machine"), "findings": many(out.Open-out.LeftOut, "finding"),
 		"plan_summary": fmt.Sprintf("%s close %d of %s", many(out.Updates, "update"), out.Closes, many(out.Open, "open finding")), "updates": many(out.Updates, "update"), "config_changes": many(settings, "setting"), "no_fix": many(none, "finding"),
 		"check_again": "Check again after the update", "machines_summary": many(out.Machines, "machine"), "in_force": many(accepted, "accepted risk"), "closed_list": many(changed, "finding"), "files": "10 files"}

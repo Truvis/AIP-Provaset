@@ -2,10 +2,10 @@
 // tables and drawings. It knows the words and nothing about HTML or PDF: both
 // writers draw the same Page, so they cannot show different numbers.
 //
-// The look is that of the first approved design. design/500/paper-*.html has the
-// one that comes after it. Red means exposed and
-// ochre means not checked or late. The colour of a brand is for the names of
-// the sections and for one line, never for data (decision U11).
+// The look is that of design/500/paper-*.html and design/paper.css. Red means
+// exposed, a violet grey an old version, and ochre means not checked or late.
+// The colour of a brand is for the head of the first page and for the names of
+// the sections, never for data (decision U11).
 package page
 
 import "strings"
@@ -31,6 +31,17 @@ type Page struct {
 	// Outline are the sections as they were asked for. Sections has those that
 	// found nothing in one.
 	Outline []Outlined
+	// Says and More are the answer in the head of a type whose sections have
+	// none. Front says what stands there. Own is set for a report whose parts
+	// somebody chose: its title is in the head, and every part stays whole.
+	Says string
+	More []Span
+	Own  bool
+	// Dots are the machines in the head of the management report, one dot for
+	// each, nil for other types and for many machines.
+	Dots *Dots
+	// Short are four facts about the data below the head.
+	Short []Short
 }
 
 // Lead is the name of a section in front of its only sentence.
@@ -179,6 +190,16 @@ type Figure struct{ Number, Label string }
 // Figures are up to four of them side by side.
 type Figures []Figure
 
+// Asks are requests for a decision, numbered, in a box of their own. Foot says
+// where they come from.
+type Asks struct {
+	Items []AskItem
+	Foot  string
+}
+
+// AskItem is one request: what to do, and why.
+type AskItem struct{ Do, Why string }
+
 // Heading is a small heading inside of a section.
 type Heading struct{ Text string }
 
@@ -194,8 +215,10 @@ type Fill string
 // The fills.
 const (
 	FillExposed Fill = "exposed" // red
+	FillVersion Fill = "version" // violet grey, half filled
 	FillOther   Fill = "other"   // grey
 	FillAttend  Fill = "attend"  // ochre
+	FillDone    Fill = "done"    // green: in time
 	FillInk     Fill = "ink"
 	FillHollow  Fill = "hollow" // a frame
 	FillNothing Fill = "nothing"
@@ -416,6 +439,7 @@ func (Facts) block()       {}
 func (Answer) block()      {}
 func (Para) block()        {}
 func (Figures) block()     {}
+func (Asks) block()        {}
 func (Heading) block()     {}
 func (Columns) block()     {}
 func (Note) block()        {}

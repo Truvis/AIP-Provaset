@@ -152,6 +152,8 @@ func (w *writer) block(b page.Block) error {
 		w.para(map[page.Look]string{page.Normal: "Normal", page.Lead: "Lead", page.Small: "Remark", page.Limit: "Limits"}[x.Look], x.Spans)
 	case page.Figures:
 		w.figures(x)
+	case page.Asks:
+		w.asks(x)
 	case page.Heading:
 		w.heading(2, text(x.Text))
 	case page.Columns:
@@ -214,7 +216,7 @@ func (w *writer) key(k page.Key) {
 
 // barText says in words what a bar shows. The exact numbers stand beside it.
 func barText(b page.Bar) string {
-	names := map[page.Fill]string{page.FillExposed: "red", page.FillOther: "grey", page.FillAttend: "ochre", page.FillInk: "black", page.FillHollow: "a frame", page.FillNothing: "a line below", page.FillLine: "a thin line"}
+	names := map[page.Fill]string{page.FillExposed: "red", page.FillOther: "grey", page.FillAttend: "ochre", page.FillInk: "black", page.FillVersion: "violet grey, half filled", page.FillDone: "green", page.FillHollow: "a frame", page.FillNothing: "a line below", page.FillLine: "a thin line"}
 	var parts []string
 	for _, p := range b.Parts {
 		parts = append(parts, fmt.Sprintf("%s %.0f%%", names[p.Fill], 100*(p.To-p.From)))
@@ -325,8 +327,8 @@ func node(l page.Link) (string, string) {
 	case page.NodeStop:
 		return "\u2296", c
 	}
-	if l.VerdictMark.Colour() == page.ColourAct {
-		c = page.ColourAct
+	if v := l.VerdictMark.Colour(); v == page.ColourAct || v == page.ColourVersion {
+		c = v
 	}
 	return l.VerdictMark.Sign(), c
 }
@@ -385,7 +387,7 @@ func (w *writer) finding(f page.Finding) error {
 		if l.Verdict != "" {
 			w.raw(fmt.Sprintf(`</w:tc><w:tc><w:tcPr><w:tcW w:w="%d" w:type="dxa"/><w:gridSpan w:val="2"/></w:tcPr>`, widths[2]+widths[3]))
 			style := page.Strong
-			if l.Wire == page.WireLive || l.VerdictMark == page.MarkByVersion {
+			if l.Wire == page.WireLive {
 				style |= page.Act
 			}
 			w.para("TableText", []page.Span{{Text: l.Verdict, Style: style}})

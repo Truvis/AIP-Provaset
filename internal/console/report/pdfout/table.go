@@ -11,8 +11,8 @@ import (
 
 const (
 	cellGap  = .9 * rem
-	cellTop  = .38 * rem
-	cellEnd  = .34 * rem
+	cellTop  = .3 * rem
+	cellEnd  = .27 * rem
 	barHigh  = .62 * rem
 	squareW  = .95 * rem
 	tightTop = .16 * rem
@@ -359,8 +359,11 @@ func (w *writer) headRow(t *page.Table, widths, at []float64, width float64) pie
 
 func (w *writer) row(t *page.Table, r page.Row, widths, at []float64, width float64) piece {
 	top, end := cellTop, cellEnd
-	if t.Tight {
+	switch {
+	case t.Tight:
 		top, end = tightTop, tightEnd
+	case t.Narrow: // a short sum
+		top, end = .22*rem, .2*rem
 	}
 	if r.Kind == page.Group {
 		top = .75 * rem

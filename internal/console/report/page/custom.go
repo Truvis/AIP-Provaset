@@ -102,6 +102,8 @@ func (b *builder) item(x core.ReportItem) []Section {
 	b.kind, b.chainless, b.noSheet = part.Type, true, !part.List()
 	defer func() { b.kind, b.chainless, b.noSheet = kind, false, false }()
 	b.own.rows, b.own.total = 0, 0
+	b.ownWords = x.Text
+	defer func() { b.ownWords = "" }()
 	left := b.left
 	most := x.Rows
 	if x.Detail == core.DetailFull && (most == 0 || most > core.MaxFullRows) {

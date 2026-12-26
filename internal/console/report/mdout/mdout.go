@@ -45,6 +45,9 @@ func Write(out io.Writer, p *page.Page) error {
 	for _, s := range p.Cover {
 		w.line(first(Escape(s)), "\n")
 	}
+	if p.Says != "" {
+		w.line("**", Escape(p.Says), "** ", spans(p.More), "\n")
+	}
 	for _, s := range p.Sections {
 		w.line("## ", Escape(s.Name), "\n")
 		if s.Note != "" {
@@ -88,6 +91,16 @@ func (w writer) block(b page.Block, next []page.Block) error {
 			w.line("- **", Escape(f.Number), "** ", Escape(f.Label))
 		}
 		w.line()
+	case page.Asks:
+		for i, a := range x.Items {
+			do := ""
+			if a.Do != "" {
+				do = "**" + Escape(a.Do) + "** "
+			}
+			w.line(fmt.Sprintf("%d. ", i+1), do, Escape(a.Why))
+		}
+		w.line()
+		w.line(first(Escape(x.Foot)), "\n")
 	case page.Heading:
 		w.line("### ", Escape(x.Text), "\n")
 	case page.Columns:

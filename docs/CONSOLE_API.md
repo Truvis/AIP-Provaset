@@ -1911,6 +1911,8 @@ Reports:
 - **PDF/A-2b, not tagged.** The files of all types were checked with veraPDF on 2026-12-25. folio leaves out a flag on links that the standard asks for, and `pdfout` adds it. The accessible form of a report is the HTML file.
 - **Letters that no font has** are printed as their code, `[U+0E40]`. Thai and the scripts of India are such a case in PDF.
 - **"Since the last run"** begins at the end of the last report of the plan that was made. The days of one that failed are in the next one.
+- **The first page** is put together in one place, `page.Page.Front`, and HTML, PDF, Word and slides draw it: the head in the colour of the brand with the answer as its title, four facts about the data, and one paragraph with the rest of "About this report". A report of own parts keeps its title there. When attackers use one of the open flaws, the management report begins with that (`FindingNumbers.UsedFlaws`, `UsedOn`, `UsedProven`, `UsedMaybe`), otherwise with the number of exposed findings.
+- **"What we ask you to decide"** (`Document.Asks`) follows from three rules: exposed machines without an owner; the owner with the most machines that are exposed through a flaw attackers use, then with the most late findings; the owner with the most machines that were not checked. A rule without a case asks for nothing. In a report of own parts a person can write another text for it, and the report says so.
 - **A machine that the version data does not cover** (`frozen.Machine.VersionGap`) counts as checked, and every answer of a report says that flaws can be missing there. The coverage report lists the systems and the reasons.
 - **A plan after a schedule** runs when the last scan of the schedule has ended after the plan ran last. A failed scan counts too: the report says which machines were not checked.
 - **`NoticeReportFailed`** is new: a monthly report that is missing must not go unnoticed. `Notice.Destinations` names the destinations of a plan. They get the message whatever they subscribed to, and only they get files.
@@ -2154,7 +2156,7 @@ What was done for it, and has to stay:
 
 ### 12.12 The report builder and the basket
 
-Two pages are to come: `/reports/builder` and `/reports/basket`. `design/PAGES.md` names their drawings. Their services, their API, the stand-ins and the rules of the form are built and tested. The branch `report-word` had handlers for a form code that version 1 has replaced since: `git show report-word:internal/console/web/pages_report_builder.go` shows the order of the steps, the code itself no longer fits.
+`/reports/builder` (`pages_report_builder.go`) and `/reports/basket` are the two pages. `design/PAGES.md` names their drawings.
 
 **Ways into the builder**
 
@@ -2167,7 +2169,7 @@ Two pages are to come: `/reports/builder` and `/reports/basket`. `design/PAGES.m
 | `?plan=<id>` | A planned report of its own parts. Saving changes the plan |
 | `&basket=1` | Together with each of them: the picks are those of the basket |
 
-The pages for the nine types do not know the parts of a custom report and would drop them. So `/reports/new?template=`, `?report=` and `?plan=`, `/reports/templates/{id}` and the forms behind them send the browser here when the definition is a custom one (`builderPath`). Until the builder is built, that ends at "not built yet", and the API is the way to change such a report. To plan one, the builder needs the part "when and to whom" of `/reports/new`.
+The pages for the nine types do not know the parts of a custom report and would drop them. So `/reports/new?template=`, `?report=` and `?plan=`, `/reports/templates/{id}` and the forms behind them send the browser here when the definition is a custom one (`builderPath`).
 
 **The form** goes to `POST /reports/builder` as `multipart/form-data`, because it can have a logo. Send every field of every part, empty or not: the lists `part`, `part_heading`, `part_text`, `part_sort`, `part_group`, `part_rows`, `part_detail` and `part_charts` have one entry for each part, in the same order.
 
@@ -2175,13 +2177,13 @@ The pages for the nine types do not know the parts of a custom report and would 
 | --- | --- |
 | `part` | The key of a section, `technical.findings`, or `text` |
 | `part_heading` | Own heading, at most 120 characters. Empty: the one of the section |
-| `part_text` | For a text: at most 4,000 characters. A line break makes a paragraph. Empty for the others |
+| `part_text` | For a text: at most 4,000 characters. A line break makes a paragraph. For a part with `CustomPart.Text` ("What we ask you to decide") it stands in place of what the rules say, one request in a line, and the report says that a person wrote it. Empty for the others |
 | `part_columns` | One box for each column: the place of the part from 0, a space, the name: `2 due_at`. No box at all means the usual columns |
 | `part_sort` | A column, with `-` in front for the highest or latest first. Empty: the most urgent first |
 | `part_group` | One of `CustomPart.Groups`: `machine`, `owner`, `product`, `attacks`, `scan`, or empty. The words are those of the groups of findings (12.5). `scan` is the scan that saw the finding last |
 | `part_rows` | 1 to 5,000, or empty for as many as a report can show |
-| `part_detail` | `summary`, `full`, or empty for a table. With `summary` a list has the numbers of its groups and a chart of them |
-| `part_charts` | `on` or `off`. A list, not a box: a box that is not ticked sends nothing, and then the entries do not belong to their parts any more |
+| `detail-0` | `summary`, `full`, or empty for a table. The number is the place of the part, because radio buttons with one name would answer for all parts. The API of a form has the list `part_detail`, and `partLists` makes it from these. With `summary` a list has the numbers of its groups and a chart of them |
+| `charts-0` | `on` or `off`, for `part_charts` in the same way. Not a box: a box that is not ticked sends nothing |
 | `cover_note` | The text below the title, at most 1,000 characters |
 | `logo`, `logo_id`, `no_logo` | A new picture, the stored one in a hidden field, and a box that takes it away. `GET /reports/logos/{id}` shows the stored one |
 | `pick_findings`, `pick_machines`, `pick_detections`, `pick_updates` | Hidden fields with the picks, one for each |
@@ -2208,7 +2210,7 @@ The names of the fields for parts and picks, and what the buttons do to them, ar
 <button formaction="/reports/basket" name="do" value="add finding">Add to report basket</button>
 ```
 
-`POST /reports/basket` is built. It reads the selection of the lists as `/findings/change` and `/machines/change` do: `finding`, `machine`, `group` with `list`, or `query` for everything that matches, up to 1,000. For `add detection` the CVEs are in `detection`, for `add update` the keys of the updates in `fix`. `next` is the page to come back to, which then says "12 entries are new in the report basket". `remove finding` takes entries out, `clear` all of them. From the page of one finding or machine the same form with one hidden field does it. Hide all of it from people without the role `operator`.
+`POST /reports/basket` reads the selection of the lists as `/findings/change` and `/machines/change` do: `finding`, `machine`, `group` with `list`, or `query` for everything that matches, up to 1,000. For `add detection` the CVEs are in `detection`, for `add update` the keys of the updates in `fix`. `next` is the page to come back to, which then says "12 entries are new in the report basket". `remove finding` takes entries out, `clear` all of them. From the page of one finding or machine the same form with one hidden field does it. Hide all of it from people without the role `operator`.
 
 On the basket page the button "Make a report" is a link to `/reports/builder?basket=1`. A report takes a copy: emptying the basket changes nothing that was made or saved. `BasketItem.Gone` marks an entry that does not exist any more.
 

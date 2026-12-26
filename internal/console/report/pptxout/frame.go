@@ -63,10 +63,11 @@ func (d *deck) frame() {
 			ooxml.Text("Logo of "+d.page.Brand.Name), frame(slideWidth-edge-d.logo.wide*k, 18+(20-d.logo.high*k)/2, d.logo.wide*k, d.logo.high*k))
 		layoutRels = append(layoutRels, ooxml.Rel{ID: "rId2", Type: "image", Target: "../media/" + d.logo.name})
 	}
-	panel := fmt.Sprintf(`<p:sp><p:nvSpPr><p:cNvPr id="21" name="Panel"/><p:cNvSpPr/><p:nvPr userDrawn="1"/></p:nvSpPr><p:spPr><a:xfrm>%s</a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:schemeClr val="bg2"/></a:solidFill><a:ln><a:noFill/></a:ln></p:spPr><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang="en-GB"/></a:p></p:txBody></p:sp>`, frame(520, 0, slideWidth-520, slideHeight))
+	panel := fmt.Sprintf(`<p:sp><p:nvSpPr><p:cNvPr id="21" name="Panel"/><p:cNvSpPr/><p:nvPr userDrawn="1"/></p:nvSpPr><p:spPr><a:xfrm>%s</a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:schemeClr val="bg2"/></a:solidFill><a:ln><a:noFill/></a:ln></p:spPr><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang="en-GB"/></a:p></p:txBody></p:sp>`, frame(coverWide, 0, slideWidth-coverWide, slideHeight))
+	cover := strings.NewReplacer(`id="21" name="Panel"`, `id="22" name="Colour of the sender"`, frame(coverWide, 0, slideWidth-coverWide, slideHeight), frame(0, 0, coverWide, slideHeight), `val="bg2"`, `val="accent1"`).Replace(panel)
 	for i, x := range []struct{ kind, name, shapes string }{
-		{"title", "Title and about", panel + holder(2, "Title", `<p:ph type="ctrTitle"/>`, frame(edge, 150, 440, 176), low, level(38, "tx1", true, "l"), says("Title")) +
-			holder(3, "Subtitle", `<p:ph type="subTitle" idx="1"/>`, frame(edge, 340, 440, 140), bare, level(15, "tx2", false, "l"), says("What it is"))},
+		{"title", "Title and about", panel + cover + holder(2, "Title", `<p:ph type="ctrTitle"/>`, frame(edge, 150, 440, 176), low, level(38, "bg1", true, "l"), says("Title")) +
+			holder(3, "Subtitle", `<p:ph type="subTitle" idx="1"/>`, frame(edge, 340, 440, 140), bare, level(15, "bg1", false, "l"), says("What it is"))},
 		{"obj", "Title and content", sender + holder(2, "Title", `<p:ph type="title"/>`, frame(edge, 40, content, 42), low, level(30, "accent1", true, "l"), says("Title")) +
 			holder(3, "Remark", `<p:ph type="body" sz="quarter" idx="13"/>`, frame(edge, 88, content, 34), bare, level(14, "tx2", false, "l"), says("Remark"))},
 		{"titleOnly", "One statement", sender + holder(2, "Title", `<p:ph type="title"/>`, frame(edge, 96, content, 116), low, level(36, "tx1", true, "l"), says("The answer"))},
@@ -75,8 +76,12 @@ func (d *deck) frame() {
 		if x.kind == "obj" {
 			kind = ` userDrawn="1"`
 		}
+		feet := foot(4)
+		if i == 0 {
+			feet = strings.Replace(strings.Replace(feet, frame(edge, 504, 700, 16), frame(edge, 504, coverWide-edge-20, 16), 1), `val="tx2"`, `val="bg1"`, 1)
+		}
 		name := fmt.Sprintf("ppt/slideLayouts/slideLayout%d.xml", i+1)
-		d.pack.Add(name, "presentationml.slideLayout+xml", []byte(ooxml.Header+`<p:sldLayout `+namespaces+kind+` preserve="1"><p:cSld name="`+x.name+`"><p:spTree>`+emptyGroup+x.shapes+foot(4)+`</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>`))
+		d.pack.Add(name, "presentationml.slideLayout+xml", []byte(ooxml.Header+`<p:sldLayout `+namespaces+kind+` preserve="1"><p:cSld name="`+x.name+`"><p:spTree>`+emptyGroup+x.shapes+feet+`</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>`))
 		if i == 0 {
 			d.pack.Rels(name, layoutRels[:1])
 		} else {

@@ -45,12 +45,15 @@ func styles(accent string) string {
 	}
 	size := func(half int) string { return fmt.Sprintf(`<w:sz w:val="%d"/><w:szCs w:val="%d"/>`, half, half) }
 	colour := func(c string) string { return `<w:color w:val="` + c + `"/>` }
-	const bold, own = `<w:b/><w:bCs/>`, ` w:customStyle="1"`
+	const bold, own, white = `<w:b/><w:bCs/>`, ` w:customStyle="1"`, "FFFFFF"
 
 	para("Normal", "Normal", "", "", "", "", ` w:default="1"`)
-	para("Title", "Title", "Normal", "Subtitle", `<w:keepNext/><w:spacing w:before="160" w:after="60" w:line="240" w:lineRule="auto"/>`, bold+`<w:spacing w:val="-8"/>`+size(44))
-	para("Subtitle", "Subtitle", "Normal", "Normal", `<w:spacing w:after="200"/>`, colour(ink2)+size(21))
-	para("Heading1", "heading 1", "Normal", "Normal", `<w:keepNext/><w:keepLines/><w:pBdr><w:top w:val="single" w:sz="8" w:space="7" w:color="`+ink+`"/></w:pBdr><w:spacing w:before="360" w:after="80" w:line="252" w:lineRule="auto"/><w:outlineLvl w:val="0"/>`, bold+colour(accent)+size(25))
+	para("Title", "Title", "Normal", "CoverLead", `<w:keepNext/><w:spacing w:before="160" w:after="60" w:line="240" w:lineRule="auto"/>`, bold+colour(white)+`<w:spacing w:val="-10"/>`+size(46))
+	para("Kick", "What the report is", "Normal", "Title", `<w:keepNext/><w:spacing w:after="0"/>`, colour(white)+size(20), own)
+	para("CoverLead", "Cover lead", "Normal", "Normal", `<w:spacing w:after="80"/>`, colour(white)+size(21), own)
+	para("CoverKey", "Cover key", "Normal", "Normal", `<w:spacing w:after="0"/>`, colour(white)+size(17), own)
+	para("ShortValue", "Short fact", "Normal", "FigureLabel", `<w:spacing w:after="0" w:line="252" w:lineRule="auto"/>`, bold+size(20), own)
+	para("Heading1", "heading 1", "Normal", "Normal", `<w:keepNext/><w:keepLines/><w:spacing w:before="340" w:after="80" w:line="252" w:lineRule="auto"/><w:outlineLvl w:val="0"/>`, bold+colour(accent)+size(25))
 	para("Heading2", "heading 2", "Normal", "Normal", `<w:keepNext/><w:keepLines/><w:spacing w:before="260" w:after="40" w:line="252" w:lineRule="auto"/><w:outlineLvl w:val="1"/>`, bold+size(23))
 	para("Heading3", "heading 3", "Normal", "Normal", `<w:keepNext/><w:keepLines/><w:spacing w:before="220" w:after="30" w:line="252" w:lineRule="auto"/><w:outlineLvl w:val="2"/>`, bold+size(20))
 	para("Header", "header", "Normal", "", `<w:pBdr><w:bottom w:val="single" w:sz="4" w:space="5" w:color="`+rule+`"/></w:pBdr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/>`, colour(ink2)+size(16))
@@ -60,10 +63,9 @@ func styles(accent string) string {
 	para("TOC1", "toc 1", "Normal", "Normal", `<w:spacing w:after="30" w:line="252" w:lineRule="auto"/>`, size(19))
 	para("TOC2", "toc 2", "Normal", "Normal", `<w:spacing w:after="10" w:line="252" w:lineRule="auto"/><w:ind w:left="280"/>`, colour(ink2)+size(18))
 
-	para("Sender", "Sender", "Normal", "", `<w:spacing w:after="0"/>`, bold+size(23), own)
-	para("SenderLines", "Sender lines", "Normal", "", `<w:spacing w:after="0" w:line="252" w:lineRule="auto"/><w:jc w:val="right"/>`, colour(ink2)+size(17), own)
-	para("SenderLine", "Line in the colour of the sender", "Normal", "Title", `<w:pBdr><w:bottom w:val="single" w:sz="18" w:space="1" w:color="`+accent+`"/></w:pBdr><w:spacing w:after="160" w:line="60" w:lineRule="exact"/>`, size(4), own)
-	para("CoverNote", "Cover note", "Normal", "CoverNote", `<w:spacing w:after="100"/>`, size(21), own)
+	para("Sender", "Sender", "Normal", "", `<w:spacing w:after="0"/>`, bold+colour(white)+size(23), own)
+	para("SenderLines", "Sender lines", "Normal", "", `<w:spacing w:after="0" w:line="252" w:lineRule="auto"/><w:jc w:val="right"/>`, colour(white)+size(17), own)
+	para("CoverNote", "Cover note", "Normal", "CoverNote", `<w:pBdr><w:left w:val="single" w:sz="12" w:space="8" w:color="FFFFFF"/></w:pBdr><w:spacing w:after="80"/><w:ind w:left="200"/>`, colour(white)+size(21), own)
 	para("SectionNote", "Section note", "Normal", "Normal", `<w:keepNext/><w:spacing w:after="120" w:line="264" w:lineRule="auto"/>`, colour(ink2)+size(18), own)
 	para("Answer", "Answer", "Normal", "Lead", `<w:keepNext/><w:spacing w:after="60" w:line="252" w:lineRule="auto"/>`, bold+`<w:spacing w:val="-4"/>`+size(32), own)
 	para("Lead", "Lead", "Normal", "Normal", `<w:spacing w:after="140"/>`, colour(ink2)+size(22), own)

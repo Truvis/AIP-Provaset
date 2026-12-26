@@ -12,9 +12,6 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"image"
-	_ "image/jpeg" // the size of a logo
-	_ "image/png"
 	"io"
 	"regexp"
 	"slices"
@@ -88,13 +85,14 @@ func Write(ctx context.Context, out io.Writer, p *page.Page, opts Options) error
 	if accentForm.MatchString(p.Brand.Accent) {
 		w.accent = strings.ToLower(p.Brand.Accent[1:])
 	}
-	if err := w.masthead(p); err != nil {
+	front := p.Front()
+	if err := w.cover(p, front); err != nil {
 		return err
 	}
 	// The table of contents stands before the sections and is known after them.
 	head := bytes.Clone(w.b.Bytes())
 	w.b.Reset()
-	for _, s := range p.Sections {
+	for _, s := range front.Sections {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -197,46 +195,127 @@ func fit(s string, f draw.Face, size, width float64) string {
 	return strings.TrimSpace(string(r)) + " [...]"
 }
 
-// masthead writes the sender, a line in their colour, the title and what it is
-// about.
-func (w *writer) masthead(p *page.Page) error {
+// cover writes the head of the first page: a table in the colour of the sender
+// with the answer as its title, and below it four facts about the data.
+func (w *writer) cover(p *page.Page, f page.Front) error {
+	const edge = 300
 	left := w.width * 6 / 10
-	w.raw(`<w:tbl><w:tblPr><w:tblStyle w:val="PlainTable"/>`, fmt.Sprintf(`<w:tblW w:w="%d" w:type="dxa"/>`, w.width), `<w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar><w:tblLook w:val="0000" w:firstRow="0" w:lastRow="0" w:firstColumn="0" w:lastColumn="0" w:noHBand="1" w:noVBand="1"/><w:tblCaption w:val="Sender"/></w:tblPr>`,
-		fmt.Sprintf(`<w:tblGrid><w:gridCol w:w="%d"/><w:gridCol w:w="%d"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="%d" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr><w:p><w:pPr><w:pStyle w:val="Sender"/></w:pPr>`, left, w.width-left, left))
+	cell := func(wide, span int, top, bottom int) {
+		w.raw(fmt.Sprintf(`<w:tc><w:tcPr><w:tcW w:w="%d" w:type="dxa"/>`, wide))
+		if span > 1 {
+			w.raw(fmt.Sprintf(`<w:gridSpan w:val="%d"/>`, span))
+		}
+		w.raw(`<w:shd w:val="clear" w:color="auto" w:fill="`, w.accent, `"/>`, fmt.Sprintf(`<w:tcMar><w:top w:w="%d" w:type="dxa"/><w:bottom w:w="%d" w:type="dxa"/></w:tcMar><w:vAlign w:val="center"/></w:tcPr>`, top, bottom))
+	}
+	w.raw(`<w:tbl><w:tblPr><w:tblStyle w:val="PlainTable"/>`, fmt.Sprintf(`<w:tblW w:w="%d" w:type="dxa"/>`, w.width), `<w:tblLayout w:type="fixed"/>`, fmt.Sprintf(`<w:tblCellMar><w:left w:w="%d" w:type="dxa"/><w:right w:w="%d" w:type="dxa"/></w:tblCellMar>`, edge, edge),
+		`<w:tblLook w:val="0000" w:firstRow="0" w:lastRow="0" w:firstColumn="0" w:lastColumn="0" w:noHBand="1" w:noVBand="1"/><w:tblCaption w:val="Sender and answer"/></w:tblPr>`, fmt.Sprintf(`<w:tblGrid><w:gridCol w:w="%d"/><w:gridCol w:w="%d"/></w:tblGrid><w:tr>`, left, w.width-left))
+	cell(left, 1, 240, 120)
+	w.raw(`<w:p><w:pPr><w:pStyle w:val="Sender"/></w:pPr>`)
 	if len(p.Brand.Logo) > 0 {
-		c, kind, err := image.DecodeConfig(bytes.NewReader(p.Brand.Logo))
+		plate, x, y, err := draw.Plate(p.Brand.Logo)
 		if err != nil {
 			return fmt.Errorf("the logo cannot be read: %w", err)
 		}
-		ext, media := "png", pngExt
-		if kind == "jpeg" {
-			ext, media = "jpeg", "image/jpeg"
-		}
-		high := 21.0
-		wide := high * float64(c.Width) / float64(c.Height)
-		if most := float64(left) / 20 * .6; wide > most {
+		high := 25.0
+		wide := high * float64(x) / float64(y)
+		if most := float64(left) / 20 * .5; wide > most {
 			high, wide = high*most/wide, most
 		}
-		id := w.media(ext, media, p.Brand.Logo)
-		w.picture(id, "", wide, high, "Logo of "+p.Brand.Name, "Logo")
+		w.picture(w.media("png", pngExt, plate), "", wide, high, "Logo of "+p.Brand.Name, "Logo")
 		w.raw(`<w:r><w:t xml:space="preserve">  </w:t></w:r>`)
 	}
 	w.spans([]page.Span{{Text: p.Brand.Name}})
-	w.raw(`</w:p></w:tc>`, fmt.Sprintf(`<w:tc><w:tcPr><w:tcW w:w="%d" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>`, w.width-left))
-	if len(p.Brand.By) == 0 {
+	w.raw(`</w:p></w:tc>`)
+	cell(w.width-left, 1, 240, 120)
+	label, colour := p.Label()
+	if len(p.Brand.By) == 0 && label == "" {
 		w.para("SenderLines", nil)
 	}
 	for _, s := range p.Brand.By {
 		w.para("SenderLines", []page.Span{{Text: s}})
 	}
-	w.raw(`</w:tc></w:tr></w:tbl>`)
-	w.para("SenderLine", nil)
-	w.para("Title", []page.Span{{Text: p.Title}})
-	w.para("Subtitle", []page.Span{{Text: p.Subtitle}})
+	if label != "" {
+		w.raw(`<w:p><w:pPr><w:pStyle w:val="SenderLines"/></w:pPr><w:r><w:rPr><w:b/><w:bCs/><w:color w:val="`, hex(colour), `"/><w:shd w:val="clear" w:color="auto" w:fill="000000"/></w:rPr><w:t xml:space="preserve"> `, ooxml.Text(label), ` </w:t></w:r></w:p>`)
+	}
+	w.raw(`</w:tc></w:tr><w:tr>`)
+	cell(w.width, 2, 60, 260)
+	w.para("Kick", []page.Span{{Text: f.Kick}})
+	w.para("Title", []page.Span{{Text: f.Says}})
+	if len(f.More) > 0 {
+		w.para("CoverLead", f.More)
+	}
 	for _, s := range p.Cover {
 		w.para("CoverNote", []page.Span{{Text: s}})
 	}
+	if f.Dots != nil {
+		ground := "#" + w.accent
+		w.raw(`<w:p><w:pPr><w:pStyle w:val="Picture"/></w:pPr>`)
+		if err := w.drawing(draw.Dots(f.Dots, float64(w.width-2*edge)/20, ground), 3, f.Dots.Says(), "Machines"); err != nil {
+			return err
+		}
+		w.raw(`</w:p><w:p><w:pPr><w:pStyle w:val="CoverKey"/></w:pPr>`)
+		for i, x := range f.Dots.Parts {
+			if i > 0 {
+				w.spans([]page.Span{{Text: "\u2003"}})
+			}
+			if err := w.drawing(draw.DotKey(x.Fill, ground), 6, x.Text, "Key"); err != nil {
+				return err
+			}
+			w.spans([]page.Span{{Text: " " + fmt.Sprint(x.N) + " " + x.Text, Style: page.Whole}})
+		}
+		w.raw(`</w:p>`)
+	}
+	w.raw(`</w:tc></w:tr></w:tbl>`)
+	w.para("TableEnd", nil)
+	if len(f.Short) > 0 {
+		w.short(f.Short)
+		if len(f.Left) > 0 {
+			w.para("Remark", f.Also())
+		}
+	}
 	return nil
+}
+
+// short writes the four facts about the data side by side.
+func (w *writer) short(list []page.Short) {
+	widths := make([]int, len(list))
+	for i := range widths {
+		widths[i] = w.width / len(list)
+	}
+	w.startTable("PlainTable", "The data of this report", widths, false)
+	w.raw(`<w:tr><w:trPr><w:cantSplit/></w:trPr>`)
+	line := func(where, colour string) string {
+		return `<w:` + where + ` w:val="single" w:sz="4" w:space="0" w:color="` + hex(colour) + `"/>`
+	}
+	for i, x := range list {
+		side, from := "", 0
+		if i > 0 {
+			side, from = line("left", page.ColourRule), 140
+		}
+		w.raw(fmt.Sprintf(`<w:tc><w:tcPr><w:tcW w:w="%d" w:type="dxa"/><w:tcBorders>%s%s%s</w:tcBorders><w:tcMar><w:top w:w="100" w:type="dxa"/><w:left w:w="%d" w:type="dxa"/><w:bottom w:w="100" w:type="dxa"/><w:right w:w="140" w:type="dxa"/></w:tcMar></w:tcPr>`, widths[i], line("top", page.ColourControl), side, line("bottom", page.ColourControl), from))
+		w.para("FigureLabel", []page.Span{{Text: x.Name}})
+		w.para("ShortValue", []page.Span{{Text: x.Value}})
+		w.para("FigureLabel", x.Text)
+		w.raw(`</w:tc>`)
+	}
+	w.raw(`</w:tr>`)
+	w.endTable()
+}
+
+// asks writes the requests for a decision into a box: a table of one cell.
+func (w *writer) asks(a page.Asks) {
+	w.startTable("PlainTable", w.what, []int{w.width}, false)
+	w.raw(fmt.Sprintf(`<w:tr><w:trPr><w:cantSplit/></w:trPr><w:tc><w:tcPr><w:tcW w:w="%d" w:type="dxa"/><w:tcBorders><w:left w:val="single" w:sz="36" w:space="0" w:color="%s"/></w:tcBorders><w:shd w:val="clear" w:color="auto" w:fill="%s"/><w:tcMar><w:top w:w="140" w:type="dxa"/><w:left w:w="240" w:type="dxa"/><w:bottom w:w="80" w:type="dxa"/><w:right w:w="240" w:type="dxa"/></w:tcMar></w:tcPr>`, w.width, w.accent, hex(page.ColourBand)))
+	for i, x := range a.Items {
+		spans := []page.Span{{Text: fmt.Sprintf("%d. ", i+1), Style: page.Strong}}
+		if x.Do != "" {
+			spans = append(spans, page.Span{Text: x.Do + " ", Style: page.Strong})
+		}
+		w.para("Normal", append(spans, page.Span{Text: x.Why}))
+	}
+	w.para("Remark", []page.Span{{Text: a.Foot}})
+	w.raw(`</w:tc></w:tr>`)
+	w.endTable()
 }
 
 // contents writes the table of contents: a field that Word can make again, with

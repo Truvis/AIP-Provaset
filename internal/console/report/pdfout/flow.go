@@ -4,8 +4,6 @@ import (
 	"context"
 
 	"github.com/carlos7ags/folio/layout"
-
-	"provaset/internal/console/report/page"
 )
 
 // piece is something that is never cut: a line of a table, a paragraph, a
@@ -36,7 +34,6 @@ type tableHead struct {
 // section is a part of the report as pieces.
 type section struct {
 	name string
-	wide bool
 	// head is the name with its remark, short the name on a later page.
 	head, short piece
 	pieces      []piece
@@ -80,12 +77,9 @@ type paper struct {
 func (p paper) content() float64 { return p.width - p.left - p.right }
 
 const (
-	marginColumn = 10 * rem
-	marginGap    = 1.6 * rem
-	runningHead  = 2.8 * rem
-	sectionTop   = .7 * rem
-	sectionEnd   = 1.5 * rem
-	blockGap     = .85 * rem
+	runningHead = 2.5 * rem
+	sectionEnd  = 1.35 * rem
+	blockGap    = .85 * rem
 )
 
 func (c *composer) add(x, y float64, p piece) {
@@ -126,29 +120,16 @@ func chainHeight(ps []piece, i int) (h float64, end int) {
 // place puts a section on the pages.
 func (c *composer) place(s section) error {
 	x := c.paper.left
-	if !s.wide {
-		x += marginColumn + marginGap
-	}
 	// The name of a section stays with its first pieces.
 	need, _ := chainHeight(s.pieces, 0)
 	if len(s.pieces) > 0 && s.pieces[0].table != nil {
 		need += s.pieces[0].table.head.height
 	}
-	if s.wide {
-		need += s.head.height + .5*rem
-	} else {
-		need = max(need, s.head.height)
-	}
-	need += sectionTop
+	need += s.head.height
 	if c.cur.used && c.y+min(need, c.whole()) > c.bottom {
 		c.newSheet()
 	}
-	begin := func(continued bool) (marginEnd float64) {
-		top := !c.cur.used && len(c.sheets) > 1
-		if !top {
-			c.add(c.paper.left, c.y, piece{draw: rule(c.paper.content(), page.ColourInk, .6)})
-			c.y += sectionTop
-		}
+	begin := func(continued bool) {
 		h := s.head
 		if continued {
 			h = s.short
@@ -157,17 +138,13 @@ func (c *composer) place(s section) error {
 		}
 		c.add(c.paper.left, c.y, h)
 		c.cur.used = true
-		if s.wide {
-			c.y += h.height + .5*rem
-			return 0
-		}
-		return c.y + h.height
+		c.y += h.height
 	}
-	marginEnd := begin(false)
+	begin(false)
 	atTop := true // nothing of this section is on the page yet
 	turn := func(p piece) {
 		c.newSheet()
-		marginEnd = begin(true)
+		begin(true)
 		atTop = true
 		if p.again != nil {
 			c.add(x, c.y, *p.again)
@@ -224,7 +201,7 @@ func (c *composer) place(s section) error {
 		c.y += p.height
 		atTop = false
 	}
-	c.y = max(c.y, marginEnd) + sectionEnd
+	c.y += sectionEnd
 	return nil
 }
 

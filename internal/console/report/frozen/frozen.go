@@ -64,6 +64,7 @@ type Document struct {
 	Trend      []Day        `json:"trend,omitempty"`
 	Flow       *Flow        `json:"flow,omitempty"`
 	Groups     *Groups      `json:"groups,omitempty"`
+	Asks       []Ask        `json:"asks,omitempty"`
 	NotChecked []NotChecked `json:"not_checked,omitempty"`
 	Updates    []Update     `json:"updates,omitempty"`
 	Settings   []Setting    `json:"settings,omitempty"`
@@ -229,18 +230,26 @@ type FindingNumbers struct {
 	NotPicked        int `json:"not_picked,omitempty"`
 	NotPickedExposed int `json:"not_picked_exposed,omitempty"`
 	// The numbers below are about Open.
-	ByVerdict   []VerdictNumbers `json:"by_verdict"`
-	Exposed     int              `json:"exposed"`
-	ByVersion   int              `json:"exposed_by_version"`
-	KEV         int              `json:"known_exploited"`
-	ExposedKEV  int              `json:"exposed_known_exploited"`
-	ExposedOn   int              `json:"exposed_on_machines"`
-	OpenOn      int              `json:"open_on_machines"`
-	Overdue     int              `json:"overdue"`
-	OverdueExp  int              `json:"overdue_exposed"`
-	OldChecks   int              `json:"on_machines_not_checked"`
-	NotReviewed int              `json:"not_reviewed"`
-	FromFeed    int              `json:"from_version_data"`
+	ByVerdict  []VerdictNumbers `json:"by_verdict"`
+	Exposed    int              `json:"exposed"`
+	ByVersion  int              `json:"exposed_by_version"`
+	KEV        int              `json:"known_exploited"`
+	ExposedKEV int              `json:"exposed_known_exploited"`
+	ExposedOn  int              `json:"exposed_on_machines"`
+	OpenOn     int              `json:"open_on_machines"`
+	// UsedFlaws are the flaws of KEV, each counted once. UsedOn are the machines
+	// that have one of them: UsedProven where it is exposed, the others by their
+	// version. On UsedMaybe more machines nobody can tell. All are 0 in a report
+	// that was made before these numbers were kept.
+	UsedFlaws   int `json:"used_flaws,omitempty"`
+	UsedOn      int `json:"used_on_machines,omitempty"`
+	UsedProven  int `json:"used_exposed_on_machines,omitempty"`
+	UsedMaybe   int `json:"used_unknown_on_machines,omitempty"`
+	Overdue     int `json:"overdue"`
+	OverdueExp  int `json:"overdue_exposed"`
+	OldChecks   int `json:"on_machines_not_checked"`
+	NotReviewed int `json:"not_reviewed"`
+	FromFeed    int `json:"from_version_data"`
 	// Summed are open findings that are exposed by version alone and that are
 	// too many to list. Every number about the present has them. No list of
 	// findings, and nothing about the past, has them.
@@ -442,16 +451,46 @@ type Groups struct {
 
 // Group is one owner or tag. Its machines are in one of four numbers.
 type Group struct {
-	Name       string `json:"name"` // "" for machines without one
-	Machines   int    `json:"machines"`
-	Exposed    int    `json:"machines_exposed"`
-	Open       int    `json:"machines_with_other_findings"`
-	Nothing    int    `json:"machines_nothing_open"`
-	NotChecked int    `json:"machines_not_checked"`
-	Off        int    `json:"machines_off,omitempty"`
+	Name     string `json:"name"` // "" for machines without one
+	Machines int    `json:"machines"`
+	Exposed  int    `json:"machines_exposed"`
+	// ByVersion are those with an old version and no exposed finding, and Open
+	// all others with an open finding. A report from before this number was kept
+	// has them all in Open.
+	ByVersion  int `json:"machines_exposed_by_version,omitempty"`
+	Open       int `json:"machines_with_other_findings"`
+	Nothing    int `json:"machines_nothing_open"`
+	NotChecked int `json:"machines_not_checked"`
+	Off        int `json:"machines_off,omitempty"`
 	// ExposedFindings and Late count findings.
 	ExposedFindings int `json:"findings_exposed"`
 	Late            int `json:"findings_late"`
+}
+
+// AskKind is a rule by which a report asks for a decision.
+type AskKind string
+
+const (
+	// AskOwner is about exposed machines that have no owner.
+	AskOwner AskKind = "owner"
+	// AskDate is about the owner with the most machines that are exposed through a
+	// flaw that attackers use, and then with the most findings that are late.
+	AskDate AskKind = "date"
+	// AskAccess is about the owner with the most machines that were not checked.
+	AskAccess AskKind = "access"
+)
+
+// Ask is a decision that the report asks for.
+type Ask struct {
+	Kind  AskKind `json:"kind"`
+	Owner string  `json:"owner,omitempty"`
+	// Machines are those that the rule is about, Of all machines of the owner.
+	Machines int `json:"machines"`
+	Of       int `json:"of_machines,omitempty"`
+	// Late are exposed findings past their due date.
+	Late int `json:"late,omitempty"`
+	// Since is when the oldest of the findings was first seen.
+	Since time.Time `json:"since,omitzero"`
 }
 
 // NotChecked are the machines that were not checked for one reason.

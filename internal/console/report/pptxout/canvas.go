@@ -23,7 +23,9 @@ var (
 )
 
 const (
-	tint = "F1F4F3" // of a panel
+	tint = "E9EFF2" // of a panel
+	// paper is white: the text on the colour of the sender.
+	paper = "FFFFFF"
 	// face is on every computer that has an office program, and other systems
 	// have one of the same widths.
 	face      = "Arial"
@@ -90,8 +92,15 @@ const emptyGroup = `<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr
 
 // end stores the slide with its foot and its number.
 func (c *canvas) end() error {
-	foot := c.d.page.Handling + ". Report " + c.d.page.Number
-	fmt.Fprintf(&c.b, `<p:sp><p:nvSpPr><p:cNvPr id="%d" name="Footer"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="ftr" sz="quarter" idx="11"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr algn="l"/><a:r><a:rPr lang="en-GB" sz="1000"><a:solidFill><a:schemeClr val="tx2"/></a:solidFill><a:latin typeface="+mn-lt"/></a:rPr><a:t>%s</a:t></a:r></a:p></p:txBody></p:sp>`, c.next(), ooxml.Text(foot))
+	foot, colour := c.d.page.Handling+". Report "+c.d.page.Number, "tx2"
+	if c.layout == "titleLayout" { // it stands on the colour of the sender
+		colour = "bg1"
+		for r := []rune(foot); widthOf(foot, 10, false) > coverWide-edge-20 && len(r) > 1; {
+			r = r[:len(r)-1]
+			foot = strings.TrimSpace(string(r)) + " [...]"
+		}
+	}
+	fmt.Fprintf(&c.b, `<p:sp><p:nvSpPr><p:cNvPr id="%d" name="Footer"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="ftr" sz="quarter" idx="11"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr algn="l"/><a:r><a:rPr lang="en-GB" sz="1000"><a:solidFill><a:schemeClr val="%s"/></a:solidFill><a:latin typeface="+mn-lt"/></a:rPr><a:t>%s</a:t></a:r></a:p></p:txBody></p:sp>`, c.next(), colour, ooxml.Text(foot))
 	fmt.Fprintf(&c.b, `<p:sp><p:nvSpPr><p:cNvPr id="%d" name="Slide number"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="sldNum" sz="quarter" idx="12"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr algn="r"/><a:fld id="{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}" type="slidenum"><a:rPr lang="en-GB" sz="1000"><a:solidFill><a:schemeClr val="tx2"/></a:solidFill><a:latin typeface="+mn-lt"/></a:rPr><a:t>%d</a:t></a:fld><a:endParaRPr lang="en-GB"/></a:p></p:txBody></p:sp>`, c.next(), c.d.slides)
 	c.d.pack.Add("ppt/slides/"+c.name+".xml", "presentationml.slide+xml", []byte(ooxml.Header+`<p:sld `+namespaces+`><p:cSld><p:spTree>`+emptyGroup+c.b.String()+`</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`))
 	c.d.pack.Rels("ppt/slides/"+c.name+".xml", c.rels)
@@ -163,6 +172,8 @@ func (c *canvas) colour(hex string) string {
 		return `<a:schemeClr val="tx1"/>`
 	case ink2:
 		return `<a:schemeClr val="tx2"/>`
+	case paper:
+		return `<a:schemeClr val="bg1"/>`
 	case c.d.accent:
 		return `<a:schemeClr val="accent1"/>`
 	}

@@ -233,11 +233,11 @@ func (t *typesetter) runs(spans []page.Span, l look) []layout.TextRun {
 			one.Style |= page.Whole
 			p := t.para([]page.Span{one}, l, 1e5)
 			_, w := t.widths([]page.Span{one}, l)
-			out = append(out, layout.RunInline(&signedText{sign: &sign{shapes: page.MarkShapes(s.Mark), box: page.MarkBox, size: size * 1.05, colour: signColour(s.Mark)}, text: p, width: w + size*1.4, hang: size * 1.4}))
+			out = append(out, layout.RunInline(&signedText{sign: &sign{shapes: page.MarkShapes(s.Mark), box: page.MarkBox, size: size * 1.05, colour: s.Mark.Colour()}, text: p, width: w + size*1.4, hang: size * 1.4}))
 			continue
 		}
 		if s.Mark != "" {
-			out = append(out, layout.RunInline(&sign{shapes: page.MarkShapes(s.Mark), box: page.MarkBox, size: size * 1.05, gap: size * .12, colour: signColour(s.Mark)}))
+			out = append(out, layout.RunInline(&sign{shapes: page.MarkShapes(s.Mark), box: page.MarkBox, size: size * 1.05, gap: size * .12, colour: s.Mark.Colour()}))
 		}
 		text := s.Text
 		if style.Has(page.Whole) {
@@ -274,14 +274,6 @@ func (t *typesetter) runs(spans []page.Span, l look) []layout.TextRun {
 	return out
 }
 
-func signColour(m page.Mark) string {
-	switch m {
-	case page.MarkExposed, page.MarkByVersion, page.MarkFlag:
-		return page.ColourAct
-	}
-	return page.ColourInk2
-}
-
 // paragraph is a text that was broken into lines for one width.
 type paragraph struct {
 	plan   layout.LayoutPlan
@@ -295,7 +287,7 @@ func (t *typesetter) para(spans []page.Span, l look, width float64) *paragraph {
 	// A sign in front of the whole text hangs in the margin of it.
 	if len(spans) > 0 && spans[0].Mark != "" {
 		size := l.size * rem
-		p.sign = &sign{shapes: page.MarkShapes(spans[0].Mark), box: page.MarkBox, size: size * 1.05, colour: signColour(spans[0].Mark)}
+		p.sign = &sign{shapes: page.MarkShapes(spans[0].Mark), box: page.MarkBox, size: size * 1.05, colour: spans[0].Mark.Colour()}
 		p.hang = size * 1.5
 		first := spans[0]
 		first.Mark = ""
@@ -417,6 +409,14 @@ func (s *sign) draw(ctx layout.DrawContext, x, y float64) {
 			c.SetDashPattern(nil, 0)
 		}
 		switch {
+		case f.Low: // the lower half of a disc
+			r := f.R * k
+			const q = .5522847498
+			c.MoveTo(px-r, py)
+			c.CurveTo(px-r, py-q*r, px-q*r, py-r, px, py-r)
+			c.CurveTo(px+q*r, py-r, px+r, py-q*r, px+r, py)
+			c.ClosePath()
+			c.Fill()
 		case f.Half:
 			// The right half of a disc, from two curves.
 			r := f.R * k

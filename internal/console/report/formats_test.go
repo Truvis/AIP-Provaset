@@ -231,6 +231,11 @@ func words(p *page.Page, format core.ReportFormat) []string {
 				for _, f := range x {
 					add(f.Number, f.Label)
 				}
+			case page.Asks:
+				for _, a := range x.Items {
+					add(a.Do, a.Why)
+				}
+				add(x.Foot)
 			case page.Heading:
 				add(x.Text)
 			case page.Columns:
@@ -279,7 +284,22 @@ func words(p *page.Page, format core.ReportFormat) []string {
 	add(p.Title, strings.TrimSuffix(p.Subtitle, "."), p.State[max(strings.LastIndex(p.State, "State of "), 0):], p.Brand.Name, p.Number) // the head of a page can cut the name in front of the date
 	add(p.Cover...)
 	add(p.Brand.By...)
-	for _, s := range p.Sections {
+	sections := p.Sections
+	if format != core.FormatMarkdown { // which has the sections one after the other
+		f := p.Front()
+		add(f.Says)
+		spans(f.More)
+		for _, x := range f.Short {
+			add(x.Name, x.Value)
+			spans(x.Text)
+		}
+		for _, x := range f.Left {
+			add(x.Name)
+			spans(x.Text)
+		}
+		sections = f.Sections
+	}
+	for _, s := range sections {
 		add(s.Name, s.Note)
 		walk(s.Blocks)
 	}
@@ -373,6 +393,18 @@ func (b *bench) checkSlides(t *testing.T, r core.Report, p *page.Page) {
 		data(s.Blocks)
 		if x, ok := s.Blocks[0].(page.Para); ok { // a slide has the sections with one sentence together
 			all += squeeze(s.Name+"."+page.PlainText(x.Spans)) + "\n"
+		}
+	}
+	f := p.Front()
+	all += squeeze("About this report") + "\n" + squeeze(f.Kick) + "\n"
+	for _, x := range f.Short {
+		all += squeeze(x.Value+". "+page.PlainText(x.Text)) + "\n"
+	}
+	for _, s := range f.Sections {
+		if x, ok := s.Blocks[0].(page.Asks); ok {
+			for i, a := range x.Items {
+				all += squeeze(fmt.Sprintf("%d. %s %s", i+1, a.Do, a.Why)) + "\n"
+			}
 		}
 	}
 	o := readOffice(t, b.download(t, r, core.FormatPPTX))
@@ -592,8 +624,8 @@ func TestWordDocumentHasStructure(t *testing.T) {
 		o := readOffice(t, b.download(t, r, core.FormatDOCX))
 		doc, styles := string(o.parts["word/document.xml"]), string(o.parts["word/styles.xml"])
 		p, _ := page.Build(b.document(t, r), core.MaxReportRows)
-		if n := strings.Count(doc, `<w:pStyle w:val="Heading1"/>`); n != len(p.Sections) {
-			t.Errorf("%d headings for %d sections", n, len(p.Sections))
+		if n := strings.Count(doc, `<w:pStyle w:val="Heading1"/>`); n != len(p.Front().Sections) {
+			t.Errorf("%d headings for %d sections", n, len(p.Front().Sections))
 		}
 		for _, need := range []string{`w:styleId="Heading1"`, `<w:name w:val="heading 1"/>`, `<w:outlineLvl w:val="0"/>`, `<w:name w:val="toc 1"/>`} {
 			if !strings.Contains(styles, need) {

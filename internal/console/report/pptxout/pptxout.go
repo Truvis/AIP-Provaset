@@ -10,12 +10,8 @@
 package pptxout
 
 import (
-	"bytes"
 	"context"
 	"fmt"
-	"image"
-	_ "image/jpeg" // the size of a logo
-	_ "image/png"
 	"io"
 	"regexp"
 	"slices"
@@ -25,6 +21,7 @@ import (
 
 	"provaset/internal/brand"
 	"provaset/internal/console/core"
+	"provaset/internal/console/report/draw"
 	"provaset/internal/console/report/ooxml"
 	"provaset/internal/console/report/page"
 )
@@ -43,6 +40,7 @@ const (
 	slideWidth, slideHeight = 960.0, 540.0
 	edge                    = 44.0
 	content                 = slideWidth - 2*edge
+	coverWide               = 520.0 // of the head on the first slide
 	emu                     = 12700
 )
 
@@ -57,6 +55,7 @@ type deck struct {
 	ctx    context.Context
 	pack   *ooxml.Package
 	page   *page.Page
+	front  page.Front
 	opts   Options
 	accent string
 	slides int
@@ -90,17 +89,19 @@ func Write(ctx context.Context, out io.Writer, p *page.Page, opts Options) (rows
 		d.accent = strings.ToLower(p.Brand.Accent[1:])
 	}
 	if len(p.Brand.Logo) > 0 {
-		c, kind, err := image.DecodeConfig(bytes.NewReader(p.Brand.Logo))
+		plate, x, y, err := draw.Plate(p.Brand.Logo)
 		if err != nil {
 			return 0, fmt.Errorf("the logo cannot be read: %w", err)
 		}
-		d.logo = &logo{name: "logo." + kind, wide: 40 * float64(c.Width) / float64(c.Height), high: 40}
+		d.logo = &logo{name: "logo.png", wide: 40 * float64(x) / float64(y), high: 40}
 		if d.logo.wide > 200 {
 			d.logo.high, d.logo.wide = d.logo.high*200/d.logo.wide, 200
 		}
-		d.pack.Add("ppt/media/"+d.logo.name, "image/"+kind, p.Brand.Logo)
+		d.pack.Add("ppt/media/"+d.logo.name, "image/png", plate)
 	}
-	for _, s := range p.Sections {
+	d.front = p.Front()
+	d.opening()
+	for _, s := range d.front.Sections {
 		if err := ctx.Err(); err != nil {
 			return 0, err
 		}
@@ -114,9 +115,6 @@ func Write(ctx context.Context, out io.Writer, p *page.Page, opts Options) (rows
 
 func (d *deck) section(s page.Section) error {
 	switch {
-	case s.Key == core.SectionAbout:
-		d.opening(s)
-		return nil
 	case s.Key == core.SectionLimits:
 		d.quiet()
 		d.closing(s)
@@ -126,15 +124,30 @@ func (d *deck) section(s page.Section) error {
 		return nil
 	}
 	if len(s.Blocks) > 0 {
-		if a, ok := s.Blocks[0].(page.Answer); ok {
-			return d.statement(s, a)
+		switch x := s.Blocks[0].(type) {
+		case page.Answer:
+			return d.statement(s, x)
+		case page.Figures:
+			return d.numbers(s, x)
+		case page.Asks:
+			var list []paragraph
+			for i, a := range x.Items {
+				spans := []page.Span{{Text: fmt.Sprintf("%d. ", i+1), Style: page.Strong}}
+				if a.Do != "" {
+					spans = append(spans, page.Span{Text: a.Do + " ", Style: page.Strong})
+				}
+				list = append(list, paragraph{spans: append(spans, page.Span{Text: a.Why}), after: 14})
+			}
+			d.flow(s.Name, x.Foot, list, 20)
+			return nil
 		}
 	}
 	return d.plain(s)
 }
 
 // opening is the first slide: what the report is, and the section about it.
-func (d *deck) opening(s page.Section) {
+func (d *deck) opening() {
+	const name = "About this report"
 	c := d.slide("titleLayout")
 	p := d.page
 	const wide = 440.0
@@ -144,13 +157,18 @@ func (d *deck) opening(s page.Section) {
 		left, room = left+d.logo.wide+12, room-d.logo.wide-12
 	}
 	size, _ := fitting([]paragraph{{spans: []page.Span{{Text: p.Brand.Name, Style: page.Strong}}}}, room, 96, 18, 9)
-	c.box("Sender", left, 32, room, 96, style{size: size, bold: true, middle: true}, text(p.Brand.Name))
+	c.box("Sender", left, 32, room, 96, style{size: size, bold: true, middle: true, colour: paper}, text(p.Brand.Name))
 	size = 38.0
-	for size > 16 && float64(linesOf(p.Title, size, wide, true))*lineHigh(text(p.Title), size)*.95 > 172 {
+	says := d.front.Says
+	for size > 16 && float64(linesOf(says, size, wide, true))*lineHigh(text(says), size)*.95 > 172 {
 		size -= 2
 	}
-	c.placeholder("ctrTitle", style{size: size}, text(p.Title))
-	sub := []paragraph{{spans: text(p.Subtitle)}, {spans: text(p.State)}}
+	c.placeholder("ctrTitle", style{size: size}, text(says))
+	var sub []paragraph
+	if len(d.front.More) > 0 {
+		sub = append(sub, paragraph{spans: d.front.More, after: 6})
+	}
+	sub = append(sub, paragraph{spans: text(d.front.Kick)}, paragraph{spans: text(p.State)})
 	for _, l := range p.Brand.By {
 		sub = append(sub, paragraph{spans: text(l)})
 	}
@@ -167,13 +185,12 @@ func (d *deck) opening(s page.Section) {
 	}
 	c.placeholder("subTitle", style{size: size}, nil, sub...)
 
-	c.box("About this report", 548, 60, 368, 24, style{size: 15, bold: true, colour: d.accent}, text(s.Name))
+	c.box("About this report", 548, 60, 368, 24, style{size: 15, bold: true, colour: d.accent}, text(name))
 	var facts []page.Fact
-	for _, b := range s.Blocks {
-		if f, ok := b.(page.Facts); ok {
-			facts = append(facts, f.Items...)
-		}
+	for _, x := range d.front.Short {
+		facts = append(facts, page.Fact{Name: x.Name, Text: append([]page.Span{{Text: x.Value + ". ", Style: page.Strong}}, x.Text...)})
 	}
+	facts = append(facts, d.front.Left...)
 	size, ok = factSize(facts, 92, 276, 400)
 	if ok {
 		c.table("What the report is about", 548, 92, []float64{92, 276}, nil, factRows(facts), size, true)
@@ -183,7 +200,7 @@ func (d *deck) opening(s page.Section) {
 	c.end()
 	if !ok {
 		c := d.slide("contentLayout")
-		c.placeholder("title", style{}, text(s.Name))
+		c.placeholder("title", style{}, text(name))
 		c.placeholder("body", style{}, nil)
 		size, _ := factSize(facts, 150, content-150, 380)
 		c.table("What the report is about", edge, 100, []float64{150, content - 150}, nil, factRows(facts), size, true)
@@ -213,6 +230,33 @@ func factSize(list []page.Fact, names, texts, room float64) (size float64, ok bo
 		}
 	}
 	return 9, false
+}
+
+// numbers is a slide with a few large numbers. Their sentence stands on the
+// first slide.
+func (d *deck) numbers(s page.Section, x page.Figures) error {
+	c := d.slide("contentLayout")
+	c.placeholder("title", style{size: titleSize(s.Name)}, text(s.Name))
+	c.placeholder("body", style{}, text(s.Note))
+	c.blocks(s.Blocks[1:], edge, c.figures(x, 140)+10, content, s)
+	return d.done(c, s)
+}
+
+// figures draws the numbers side by side and returns where they end.
+func (c *canvas) figures(x page.Figures, y float64) float64 {
+	const gap = 16.0
+	wide := (content - gap*float64(len(x)-1)) / float64(max(len(x), 1))
+	for i, f := range x {
+		at := edge + float64(i)*(wide+gap)
+		c.panel(at, y, wide, 122)
+		size := 44.0
+		for size > 16 && widthOf(f.Number, size, true) > wide-32 {
+			size -= 2
+		}
+		c.box("Figure", at+16, y+10, wide-32, 56, style{size: size, bold: true, middle: true}, text(f.Number))
+		c.box("What it counts", at+16, y+68, wide-32, 46, style{size: 14, colour: ink2}, text(f.Label))
+	}
+	return y + 132
 }
 
 // statement is a slide that says one thing: the sentence is its title.
@@ -254,20 +298,7 @@ func (d *deck) statement(s page.Section, a page.Answer) error {
 			}
 			y += c.para(edge, y, content, style{size: size, colour: ink2}, x.Spans) + 10
 		case page.Figures:
-			y = max(y+8, 330)
-			const gap = 16.0
-			wide := (content - gap*float64(len(x)-1)) / float64(max(len(x), 1))
-			for i, f := range x {
-				at := edge + float64(i)*(wide+gap)
-				c.panel(at, y, wide, 122)
-				size := 44.0
-				for size > 16 && widthOf(f.Number, size, true) > wide-32 {
-					size -= 2
-				}
-				c.box("Figure", at+16, y+10, wide-32, 56, style{size: size, bold: true, middle: true}, text(f.Number))
-				c.box("What it counts", at+16, y+68, wide-32, 46, style{size: 14, colour: ink2}, text(f.Label))
-			}
-			y += 132
+			y = c.figures(x, max(y+8, 330))
 		case *page.Table:
 			if x.Data != nil && len(x.Data.Names) > 0 {
 				if y >= 380 {

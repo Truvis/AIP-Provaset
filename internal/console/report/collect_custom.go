@@ -240,6 +240,9 @@ func (c *collector) custom() (err error) {
 	if needs("executive.by_group") {
 		c.groups()
 	}
+	if needs("executive.decide") {
+		c.asks()
+	}
 	if past && needs("executive.answer", "executive.targets_short", "targets.") {
 		if err := c.targets(); err != nil {
 			return err

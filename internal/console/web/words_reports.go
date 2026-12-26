@@ -48,7 +48,7 @@ const (
 // sectionTexts says what is in a section. A section can be in several types,
 // and then says the same in all of them.
 var sectionTexts = map[string]string{
-	"answer": "One sentence and four numbers", "first_actions": "Five updates at most, the most urgent first", "trend": "Exposed findings per day, and below it the machines not checked",
+	"answer": "One sentence and four numbers", "decide": "Up to three requests by fixed rules: an owner, a date, the access", "first_actions": "Five updates at most, the most urgent first", "trend": "Exposed findings per day, and below it the machines not checked",
 	"period_flow": "What was opened, closed and accepted, and the due dates met", "targets_short": "The share that was closed in time, and what is late now", "by_group": "Machines, exposed, late, not checked",
 	"not_checked_short": "Machines without a good scan, and why",
 	"summary_table":     "How many findings have which verdict and priority", "machines": "Each machine with its system, its last good scan and what could not be read", "findings": "Every finding with its values, its reason and its source",

@@ -211,7 +211,7 @@ var openTag = regexp.MustCompile(`<(/?)([a-zA-Z][a-zA-Z0-9]*)`)
 var ownTags = map[string]bool{}
 
 func init() {
-	for _, x := range strings.Fields("html head meta title style body main div p br img h1 h2 h3 h4 section header dl dt dd ul ol li span b a bdi wbr svg circle path rect line text tspan polyline table thead tbody tr th td figure article") {
+	for _, x := range strings.Fields("html head meta title style body main div p br img h1 h2 h3 h4 section header dl dt dd ul ol li span b a bdi wbr svg circle path rect line text tspan polyline table thead tbody tr th td figure article small") {
 		ownTags[x] = true
 	}
 }

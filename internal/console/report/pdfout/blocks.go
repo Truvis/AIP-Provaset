@@ -1,6 +1,7 @@
 package pdfout
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/carlos7ags/folio/layout"
@@ -82,6 +83,14 @@ func (w *writer) block(b page.Block, width float64) []piece {
 		return []piece{w.textPiece(x.Spans, l, width)}
 	case page.Figures:
 		return []piece{w.figures(x, width)}
+	case page.Asks: // one that is too long for a box
+		var out []piece
+		for i, a := range x.Items {
+			p := w.textPiece(append(plainText(fmt.Sprintf("%d. ", i+1)), askText(a)...), body, width)
+			p.gap = .35 * rem
+			out = append(out, p)
+		}
+		return append(out, w.textPiece(plainText(x.Foot), small, width))
 	case page.Heading:
 		p := w.textPiece(plainText(x.Text), h3, width)
 		p.keep = true
@@ -270,6 +279,9 @@ func drawSquare(ctx layout.DrawContext, f page.Fill, x, y, wide, high float64) {
 		line(ctx, x, y-high/2, x+wide, y-high/2, page.ColourControl, hair)
 	case page.FillHollow:
 		frame(ctx, x, y, wide, high, page.ColourQuiet, .75)
+	case page.FillVersion:
+		rect(ctx, x, y, wide, high, page.ColourVersionLight)
+		rect(ctx, x, y-high/2, wide, high/2, page.ColourVersion)
 	default:
 		rect(ctx, x, y, wide, high, page.FillColour(f))
 	}
@@ -387,8 +399,10 @@ func (w *writer) link(l page.Link, width float64, first, last bool) piece {
 	var big *paragraph
 	if l.Verdict != "" {
 		v := look{size: 1.05, leading: 1.2, colour: page.ColourInk, weight: semibold}
-		if l.Wire == page.WireLive || l.VerdictMark == page.MarkByVersion {
+		if l.Wire == page.WireLive {
 			v.colour = page.ColourAct
+		} else if l.VerdictMark == page.MarkByVersion {
+			v.colour = page.ColourVersion
 		}
 		big = w.set.para(plainText(l.Verdict), v, c2+gap+c3)
 		var hm float64
@@ -421,7 +435,7 @@ func (w *writer) link(l page.Link, width float64, first, last bool) piece {
 		wire, thick = page.ColourQuiet, hair
 	}
 	if l.Node == page.NodeVerdict && l.VerdictMark == page.MarkByVersion {
-		node.colour = page.ColourAct
+		node.colour = page.ColourVersion
 	}
 	return piece{height: h, draw: func(ctx layout.DrawContext, x, y float64) {
 		at := x + .6*rem
@@ -499,6 +513,9 @@ func (w *writer) chart(c *page.Chart, width float64) piece {
 		add(0, y, cap.draw)
 		y += cap.height + .55*rem
 		height := 8.4 * rem
+		if width < w.paper.content()*.6 { // beside something else
+			height = 6.2 * rem
+		}
 		if p.Low {
 			height = 3.1 * rem
 		}

@@ -126,6 +126,11 @@ func texts(p *page.Page, writer ...core.ReportFormat) []string {
 				for _, f := range x {
 					out = append(out, f.Number, f.Label)
 				}
+			case page.Asks:
+				for _, a := range x.Items {
+					out = append(out, a.Do, a.Why)
+				}
+				out = append(out, x.Foot)
 			case page.Heading:
 				out = append(out, x.Text)
 			case page.Columns:
@@ -181,7 +186,18 @@ func texts(p *page.Page, writer ...core.ReportFormat) []string {
 	}
 	out = append(out, p.Title, p.Subtitle, p.Handling, p.Footer, p.Number, p.Brand.Name)
 	out = append(out, p.Brand.By...)
-	for _, s := range p.Sections {
+	f := p.Front()
+	out = append(out, f.Says)
+	spans(f.More)
+	for _, x := range f.Short {
+		out = append(out, x.Name, x.Value)
+		spans(x.Text)
+	}
+	for _, x := range f.Left {
+		out = append(out, x.Name)
+		spans(x.Text)
+	}
+	for _, s := range f.Sections {
 		out = append(out, s.Name, s.Note)
 		walk(s.Blocks)
 	}

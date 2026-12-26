@@ -25,7 +25,8 @@ const ReportText = "text"
 type ReportItem struct {
 	// Section is CustomPart.Key, for example "technical.findings", or "text".
 	Section string `json:"section"`
-	// Heading replaces the heading of the section. Text is for a text only.
+	// Heading replaces the heading of the section. Text is for a text, and for a
+	// part with CustomPart.Text, where it stands in place of what the rules say.
 	Heading string `json:"heading,omitempty"`
 	Text    string `json:"text,omitempty"`
 	// Columns, Sort and Group are for parts with a list. Sort is a column, ""
@@ -106,6 +107,8 @@ type CustomPart struct {
 	Period bool `json:"period"`
 	// Findings is true when the filters and the picks change its numbers.
 	Findings bool `json:"findings"`
+	// Text is true when somebody can write their own text in its place.
+	Text bool `json:"text"`
 }
 
 // List reports whether the part has a list with rows.
@@ -131,6 +134,7 @@ const (
 // here belongs to its type alone: the evidence pack describes its own files.
 var reportParts = map[string]CustomPart{
 	"executive.answer":            {About: "One sentence about what is exposed, with four numbers", Period: true, Findings: true},
+	"executive.decide":            {About: "Up to three requests by fixed rules: who has no owner, who is late, who was not checked. Or your own text", Findings: true, Text: true},
 	"executive.first_actions":     {About: "The five updates that end the most urgent findings", Findings: true},
 	"executive.trend":             {About: "Exposed findings for each day of the period, with the machines that were not checked", Charts: true, Period: true, Findings: true},
 	"executive.period_flow":       {About: "What was added and what went away in the period, as a sum", Period: true, Findings: true},
@@ -380,8 +384,11 @@ func (d ReportDefinition) checkCustom(p *Problems) {
 			continue
 		}
 		data = true
-		if x.Text != "" {
-			p.Addf(field("text"), "Only a part of the kind %q has a text.", ReportText)
+		switch {
+		case x.Text != "" && !part.Text:
+			p.Addf(field("text"), "%s has no text of its own.", part.Title)
+		case utf8.RuneCountInString(x.Text) > MaxReportText:
+			p.Addf(field("text"), "A text has at most %d characters.", MaxReportText)
 		}
 		for k, c := range x.Columns {
 			if !slices.Contains(part.Columns, c) || slices.Contains(x.Columns[:k], c) {
@@ -453,7 +460,7 @@ func ReportStarters() []ReportStarter {
 	return []ReportStarter{
 		{Name: "executive", Label: "For management", For: "People who decide: what is exposed, whether it gets better, who has to act. No list of findings",
 			Definition: ReportDefinition{Type: ReportCustom, Title: "Security of our machines", Period: ReportPeriod{Kind: PeriodDays, Days: 30}, Formats: []ReportFormat{FormatPDF, FormatPPTX, FormatDOCX}, Items: []ReportItem{
-				{Section: "executive.answer"}, {Section: "executive.trend"}, {Section: "executive.by_group"}, {Section: "executive.first_actions"}, {Section: "executive.targets_short"}, {Section: "accepted.ending_soon", Rows: 10},
+				{Section: "executive.answer"}, {Section: "executive.decide"}, {Section: "executive.trend"}, {Section: "executive.by_group"}, {Section: "executive.first_actions"}, {Section: "executive.targets_short"}, {Section: "accepted.ending_soon", Rows: 10},
 				{Section: "executive.not_checked_short", Detail: DetailSummary, Group: ByOwner},
 			}}},
 		{Name: "engineer", Label: "For security engineers", For: "People who judge findings: every exposed finding with its chain of checks and the evidence, what changed, and what the scans could not see",

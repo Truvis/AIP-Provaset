@@ -8094,6 +8094,7 @@ components:
         - charts
         - period
         - findings
+        - text
       properties:
         key:
           type: string
@@ -8153,6 +8154,8 @@ components:
         period:
           type: boolean
         findings:
+          type: boolean
+        text:
           type: boolean
     DataState:
       type: object

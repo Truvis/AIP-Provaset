@@ -28,7 +28,7 @@ type ReportSection struct {
 
 var reportSections = map[ReportType][]ReportSection{
 	ReportExecutive: {
-		{"answer", "The answer"}, {"first_actions", "Do this first"}, {"trend", "Is it getting better?"}, {"period_flow", "In the period"},
+		{"answer", "The answer"}, {"decide", "What we ask you to decide"}, {"first_actions", "Do this first"}, {"trend", "Is it getting better?"}, {"period_flow", "In the period"},
 		{"targets_short", "In time"}, {"by_group", "By owner"}, {"not_checked_short", "Not checked"},
 	},
 	ReportTechnical: {

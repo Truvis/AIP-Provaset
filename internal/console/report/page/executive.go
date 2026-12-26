@@ -254,12 +254,12 @@ func share(met, all int, yes, no string) []Block {
 	bar := Bar{Now: -1}
 	at := float64(met) / float64(max(all, 1))
 	if met > 0 {
-		bar.Parts = append(bar.Parts, Part{0, at, FillInk})
+		bar.Parts = append(bar.Parts, Part{0, at, FillDone})
 	}
 	if met < all {
 		bar.Parts = append(bar.Parts, Part{at, 1, FillAttend})
 	}
-	return []Block{bar, Key{Items: []KeyItem{{FillInk, num(met) + " " + yes}, {FillAttend, num(all-met) + " " + no}}}}
+	return []Block{bar, Key{Items: []KeyItem{{FillDone, num(met) + " " + yes}, {FillAttend, num(all-met) + " " + no}}}}
 }
 
 func (b *builder) inTime() []Block {
@@ -316,14 +316,14 @@ func (b *builder) flowAndTargets() Section {
 }
 
 // mostGroups keeps the summary at two pages.
-const mostGroups = 10
+const mostGroups = 8
 
 func (b *builder) byGroup() Section {
 	g := b.doc.Groups
-	s := Section{Note: "In the order of the alphabet. An owner with more machines has more findings."}
+	s := Section{Note: "By name. An owner with more machines has more findings."}
 	if g != nil && g.By == "tag" {
 		s.Name = "By tag"
-		s.Note = "In the order of the alphabet. A machine with two tags is in both lines."
+		s.Note = "By name. A machine with two tags is in both lines."
 	}
 	if g == nil || len(g.Rows) == 0 || len(g.Rows) == 1 && g.Rows[0].Name == "" {
 		s.Blocks = []Block{say("No machine has an owner or a tag, so there is nothing to compare.")}
@@ -363,21 +363,21 @@ func (b *builder) byGroup() Section {
 		head = "Tag"
 	}
 	t := &Table{Cols: []Col{{Head: head, Share: .36}, {Head: "Machines", Share: 1}, {Head: "All", Right: true, Fit: true}, {Head: "Exposed", Right: true, Fit: true}, {Head: "Late findings", Right: true, Fit: true}, {Head: "Not checked", Right: true, Fit: true}}}
-	t.Data = &Data{Unit: "Machines", Series: []Series{{Name: "Exposed", Fill: FillExposed}, {Name: "Other open findings", Fill: FillOther}, {Name: "Nothing open", Fill: FillNothing}, {Name: "Not checked", Fill: FillAttend}, {Name: "Switched off", Fill: FillHollow}}}
+	t.Data = &Data{Unit: "Machines", Series: []Series{{Name: "Exposed", Fill: FillExposed}, {Name: "Old version, not proven", Fill: FillVersion}, {Name: "Other open findings", Fill: FillOther}, {Name: "Nothing open", Fill: FillNothing}, {Name: "Not checked", Fill: FillAttend}, {Name: "Switched off", Fill: FillHollow}}}
 	line := func(name Cell, r frozen.Group, whole int) {
 		at := 0.0
 		bar := &Bar{Now: -1}
 		for _, p := range []struct {
 			n    int
 			fill Fill
-		}{{r.Exposed, FillExposed}, {r.Open, FillOther}, {r.Nothing, FillNothing}, {r.NotChecked, FillAttend}, {r.Off, FillHollow}} {
+		}{{r.Exposed, FillExposed}, {r.ByVersion, FillVersion}, {r.Open, FillOther}, {r.Nothing, FillNothing}, {r.NotChecked, FillAttend}, {r.Off, FillHollow}} {
 			if p.n > 0 {
 				w := float64(p.n) / float64(whole)
 				bar.Parts = append(bar.Parts, Part{at, at + w, p.fill})
 				at += w
 			}
 		}
-		t.Data.add(PlainText(name.Lines[0].Spans), r.Exposed, r.Open, r.Nothing, r.NotChecked, r.Off)
+		t.Data.add(PlainText(name.Lines[0].Spans), r.Exposed, r.ByVersion, r.Open, r.Nothing, r.NotChecked, r.Off)
 		t.Rows = append(t.Rows, Row{Cells: []Cell{name, {Bar: bar}, number(r.Machines), number(r.Exposed), number(r.Late), number(r.NotChecked)}})
 	}
 	for _, r := range rows {
@@ -390,12 +390,12 @@ func (b *builder) byGroup() Section {
 	if len(rest) > 0 {
 		var all frozen.Group
 		for _, r := range rest {
-			all.Machines, all.Exposed, all.Open, all.Nothing, all.NotChecked, all.Off, all.Late = all.Machines+r.Machines, all.Exposed+r.Exposed, all.Open+r.Open, all.Nothing+r.Nothing, all.NotChecked+r.NotChecked, all.Off+r.Off, all.Late+r.Late
+			all.Machines, all.Exposed, all.ByVersion, all.Open, all.Nothing, all.NotChecked, all.Off, all.Late = all.Machines+r.Machines, all.Exposed+r.Exposed, all.ByVersion+r.ByVersion, all.Open+r.Open, all.Nothing+r.Nothing, all.NotChecked+r.NotChecked, all.Off+r.Off, all.Late+r.Late
 		}
 		line(cell(quiet(count(len(rest), "other"))), all, max(most, all.Machines))
 		s.Note += " Those that need the most work have a line, the others are together."
 	}
-	key := Key{Items: []KeyItem{{FillExposed, "Exposed"}, {FillOther, "Other open findings"}, {FillNothing, "Nothing open"}, {FillAttend, "Not checked"}}}
+	key := Key{Items: []KeyItem{{FillExposed, "Exposed"}, {FillVersion, "Old version, not proven"}, {FillOther, "Other open findings"}, {FillNothing, "Nothing open"}, {FillAttend, "Not checked"}}}
 	if off {
 		key.Items = append(key.Items, KeyItem{FillHollow, "Switched off"})
 	}
@@ -440,7 +440,7 @@ func (b *builder) notChecked() Section {
 	s.Note += " All names are in the report Coverage."
 	t := &Table{Cols: []Col{{Head: "Why", Share: 1.2}, {Head: "Machines", Right: true, Fit: true}, {Head: "For example", Share: 1}, {Head: "Oldest good scan", Right: true, Fit: true}}}
 	for i, r := range d.NotChecked {
-		if i == 6 {
+		if i == 5 {
 			break
 		}
 		var names []Span

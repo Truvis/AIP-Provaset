@@ -68,7 +68,7 @@ func (b *builder) machinesSummary() Section {
 		name string
 		n    int
 	}{
-		{FillInk, "Checked, everything could be read", m.Checked - m.Reduced}, {FillOther, "Checked, some facts could not be read", m.Reduced},
+		{FillDone, "Checked, everything could be read", m.Checked - m.Reduced}, {FillOther, "Checked, some facts could not be read", m.Reduced},
 		{FillAttend, "Checked earlier. The last scan failed, or is more than " + strconv.Itoa(frozen.CheckedDays) + " days old", m.Failed + m.Late}, {FillHollow, "Never checked", m.Never},
 	}
 	bar := Bar{Now: -1}
@@ -147,7 +147,7 @@ func (b *builder) calendar() Section {
 			sq := Cell{}
 			switch mark {
 			case frozen.MarkGood:
-				sq.Square, sq.Says = FillInk, "checked"
+				sq.Square, sq.Says = FillDone, "checked"
 				good++
 				there++
 			case frozen.MarkFailed:
@@ -164,7 +164,7 @@ func (b *builder) calendar() Section {
 		r.Cells = append(r.Cells, words(num(good)+" of "+num(there)))
 		t.Rows = append(t.Rows, r)
 	}
-	s.Blocks = []Block{Key{Items: []KeyItem{{FillInk, "Checked at least once in the " + unit}, {FillAttend, "Every scan failed"}, {FillHollow, "No scan was started"}}}, t}
+	s.Blocks = []Block{Key{Items: []KeyItem{{FillDone, "Checked at least once in the " + unit}, {FillAttend, "Every scan failed"}, {FillHollow, "No scan was started"}}}, t}
 	s.Blocks = append(s.Blocks, b.cut(n, len(order))...)
 	return s
 }
@@ -413,7 +413,7 @@ func (b *builder) scans() Section {
 		half := min(.19/n*2, .02)
 		good, all := float64(w.Good)/float64(top), float64(w.Good+w.Errors)/float64(top)
 		if w.Good > 0 {
-			p.Columns = append(p.Columns, Column{Left: x - half, Right: x + half, To: good, Fill: FillInk})
+			p.Columns = append(p.Columns, Column{Left: x - half, Right: x + half, To: good, Fill: FillDone})
 		}
 		if w.Errors > 0 {
 			p.Columns = append(p.Columns, Column{Left: x - half, Right: x + half, From: good, To: all, Fill: FillAttend})
@@ -424,6 +424,6 @@ func (b *builder) scans() Section {
 	}
 	c.Plots = []Plot{p}
 	c.Label = fmt.Sprintf("Scans per week. %s in %s, %s of them with a machine that failed.", num(e.Scans), count(len(e.Weeks), "week"), num(e.ScansWithError))
-	s.Blocks = []Block{Key{Items: []KeyItem{{FillInk, "Completed"}, {FillAttend, "Completed, at least one machine failed"}}}, c}
+	s.Blocks = []Block{Key{Items: []KeyItem{{FillDone, "Completed"}, {FillAttend, "Completed, at least one machine failed"}}}, c}
 	return s
 }

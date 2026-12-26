@@ -31,6 +31,8 @@ type builder struct {
 	// noSheet is set for a part of a custom report that has no sheet in its
 	// workbook. The JSON file has everything.
 	noSheet bool
+	// ownWords is what a person wrote in place of the text of a part.
+	ownWords string
 }
 
 // Build makes the page of a document. most is the largest number of rows of
@@ -91,6 +93,9 @@ func Build(doc *frozen.Document, most int) (*Page, error) {
 	}
 	p.Sections = append(together(p.Sections), last)
 	p.Rows, p.TotalRows = b.rows, b.total
+	p.Own = doc.Type == core.ReportCustom
+	p.Says, p.More = b.head()
+	p.Short, p.Dots = b.short(), b.dots()
 	return p, nil
 }
 
@@ -104,7 +109,7 @@ func (b *builder) nobodyLooked() bool {
 // restOnScans are the sections about findings, which are empty for a machine
 // that nobody checked as they are for one without a flaw.
 var restOnScans = map[core.ReportType][]string{
-	core.ReportExecutive:   {"first_actions"},
+	core.ReportExecutive:   {"decide", "first_actions"},
 	core.ReportRemediation: {"updates", "config_changes", "no_fix"},
 	core.ReportChanges:     {"new_on_machine", "new_by_content", "reopened", "resolved", "worse_better", "accepted_changes", "retired", "not_comparable", "unchanged"},
 	core.ReportClosed:      {"closed_summary", "closed_list", "closed_not_fixed", "reopened_later"},
@@ -220,6 +225,8 @@ func (b *builder) section(name string) []Section {
 	switch name {
 	case "answer":
 		return one(b.answer())
+	case "decide":
+		return one(b.decide(b.ownWords))
 	case "first_actions":
 		return one(b.firstActions())
 	case "trend":
@@ -744,6 +751,12 @@ func (b *builder) executiveAnswer() []Block {
 	m, f := b.doc.Machines, b.doc.Findings
 	exposedOn := "on " + num(f.ExposedOn) + " of " + count(m.InScope, "machine")
 	exposed := count(f.Exposed, "finding") + " " + is(f.Exposed, "is", "are") + " exposed " + exposedOn + "."
+	// What attackers use comes first, when the report knows how many flaws and
+	// machines that is.
+	used := ""
+	if b.doc.Type == core.ReportExecutive && f.UsedOn > 0 {
+		used = "Attackers use " + lowerFirst(fewWords(f.UsedFlaws)) + " of our open flaws. We have " + is(f.UsedFlaws, "it", "them") + " on " + num(f.UsedOn) + " of " + count(m.InScope, "machine") + "."
+	}
 	kev := ""
 	switch {
 	case f.Exposed == 0:
@@ -767,6 +780,7 @@ func (b *builder) executiveAnswer() []Block {
 		version = strings.TrimSpace(version + " Of the open findings that are not known to be exposed, " + num(n) + " " + is(n, "has a flaw", "have a flaw") + " that attackers use.")
 	}
 	filter := b.onlyWhat()
+	remark := ""
 	var out []Block
 	switch {
 	case m.InScope == 0:
@@ -779,6 +793,9 @@ func (b *builder) executiveAnswer() []Block {
 		out = answer("No machine was checked.", "This report cannot say what is exposed now.", earlier)
 	case b.doc.Content.Stale || !b.doc.Content.Known:
 		out = answer("The detections are out of date, so this answer is not complete.", "By what they know, "+lowerFirst(exposed), kev, version, b.notCheckedTail(), filter)
+	case used != "":
+		out = answer(used, b.usedLead(), b.notCheckedTail(), filter)
+		remark = version // the numbers below say the rest
 	case f.Exposed > 0:
 		out = answer(exposed, kev, version, b.notCheckedTail(), filter)
 	case f.Open > 0:
@@ -809,12 +826,34 @@ func (b *builder) executiveAnswer() []Block {
 		}
 		return append(out, Figures{{unknown, "exposed findings"}, {unknown, "known exploited findings"}, {lateN, late}, {num(m.NotChecked()), "of " + count(m.Enabled(), "machine") + " not checked"}})
 	}
-	return append(out, Figures{
+	out = append(out, Figures{
 		{num(f.Exposed), "exposed " + is(f.Exposed, "finding", "findings") + " on " + count(f.ExposedOn, "machine")},
 		{num(f.ExposedKEV), "of them known exploited"},
 		{lateN, late},
 		{num(m.NotChecked()), "of " + count(m.Enabled(), "machine") + " not checked"},
 	})
+	if remark != "" {
+		out = append(out, Para{Look: Small, Spans: text(plain(remark))})
+	}
+	return out
+}
+
+// usedLead says how much is known about the machines with a flaw that attackers
+// use.
+func (b *builder) usedLead() string {
+	f := b.doc.Findings
+	out := fewWords(f.UsedProven) + " of these machines " + is(f.UsedProven, "is", "are") + " proven open to attack"
+	if f.UsedProven == 0 {
+		out = "None of these machines is proven open to attack"
+	}
+	if n := f.UsedOn - f.UsedProven; n > 0 {
+		out += ", " + num(n) + " " + is(n, "runs", "run") + " an old version"
+	}
+	out += "."
+	if f.UsedMaybe > 0 {
+		out += " On " + num(f.UsedMaybe) + " more nobody can tell yet."
+	}
+	return out + " This says what attackers use elsewhere. It does not say that we were attacked."
 }
 
 func upperFirst(s string) string {

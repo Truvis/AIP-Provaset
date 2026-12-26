@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"iter"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -203,6 +204,7 @@ func (c *collector) collect() (doc *frozen.Document, err error) {
 		c.trend()
 		c.doc.Flow = c.flow()
 		c.groups()
+		c.asks()
 		err = c.targets()
 		c.doc.Updates = c.doc.Updates[:min(len(c.doc.Updates), 5)]
 	case core.ReportTechnical:
@@ -618,10 +620,14 @@ type counter struct {
 	byVerdict         map[model.Verdict]*frozen.VerdictNumbers
 	exposedOn, openOn map[int]bool
 	approved          map[string]bool
+	// used are the flaws that attackers use, usedOn what is known about each
+	// machine that has one: 3 is exposed, 2 by version, 1 not known.
+	used   map[string]bool
+	usedOn map[int]int
 }
 
 func newCounter(c *collector) *counter {
-	n := &counter{c: c, f: &c.doc.Findings, byVerdict: map[model.Verdict]*frozen.VerdictNumbers{}, exposedOn: map[int]bool{}, openOn: map[int]bool{}, approved: map[string]bool{}}
+	n := &counter{c: c, f: &c.doc.Findings, byVerdict: map[model.Verdict]*frozen.VerdictNumbers{}, exposedOn: map[int]bool{}, openOn: map[int]bool{}, approved: map[string]bool{}, used: map[string]bool{}, usedOn: map[int]int{}}
 	for _, v := range core.ShownVerdicts() {
 		n.f.ByVerdict = append(n.f.ByVerdict, frozen.VerdictNumbers{Verdict: v, Levels: make([]int, len(model.Levels()))})
 	}
@@ -660,6 +666,8 @@ func (n *counter) add(x *info) {
 	late := !x.dueAt.IsZero() && !x.dueAt.After(c.now)
 	if s.kev {
 		f.KEV += w
+		n.used[x.detection] = true
+		n.usedOn[x.machine] = max(n.usedOn[x.machine], map[model.Verdict]int{model.VerdictExposed: 3, core.ExposedByVersion: 2}[s.verdict], 1)
 	}
 	if late {
 		f.Overdue += w
@@ -696,6 +704,12 @@ func (n *counter) add(x *info) {
 
 func (n *counter) end() {
 	n.f.ExposedOn, n.f.OpenOn = len(n.exposedOn), len(n.openOn)
+	n.f.UsedFlaws = len(n.used)
+	for _, known := range n.usedOn {
+		n.f.UsedProven += btoi(known == 3)
+		n.f.UsedOn += btoi(known >= 2)
+		n.f.UsedMaybe += btoi(known == 1)
+	}
 	for name := range n.approved {
 		n.f.BatchReviews = append(n.f.BatchReviews, name)
 	}
@@ -802,14 +816,17 @@ func (c *collector) groups() {
 	if !slices.ContainsFunc(list, func(m frozen.Machine) bool { return m.Owner != "" }) {
 		g.By = "tag"
 	}
-	type machineNumbers struct{ exposed, late int }
+	type machineNumbers struct{ exposed, byVersion, late int }
 	numbers := make([]machineNumbers, len(c.doc.MachineList))
 	for x := range c.allOpen() {
 		if !c.selected(x.now) {
 			continue
 		}
-		if x.now.verdict == model.VerdictExposed {
+		switch x.now.verdict {
+		case model.VerdictExposed:
 			numbers[x.machine].exposed++
+		case core.ExposedByVersion:
+			numbers[x.machine].byVersion++
 		}
 		if !x.dueAt.IsZero() && !x.dueAt.After(c.now) {
 			numbers[x.machine].late += x.weight()
@@ -838,6 +855,8 @@ func (c *collector) groups() {
 				r.NotChecked++
 			case numbers[i].exposed > 0:
 				r.Exposed++
+			case numbers[i].byVersion > 0:
+				r.ByVersion++
 			case m.Open > 0:
 				r.Open++
 			default:
@@ -857,6 +876,75 @@ func (c *collector) groups() {
 		return cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
 	})
 	c.doc.Groups = g
+}
+
+// asks finds what the report asks somebody to decide, by three fixed rules. A
+// rule without a case asks for nothing.
+func (c *collector) asks() {
+	type numbers struct {
+		name                       string
+		machines, notChecked, late int
+		used, exposed              map[int]bool
+		since                      time.Time
+	}
+	owners := map[string]*numbers{}
+	of := func(name string) *numbers {
+		key := strings.ToLower(name)
+		if owners[key] == nil {
+			owners[key] = &numbers{name: name, used: map[int]bool{}, exposed: map[int]bool{}}
+		}
+		return owners[key]
+	}
+	list := c.doc.MachineList[:c.inScope]
+	for _, m := range list {
+		o := of(m.Owner)
+		o.machines++
+		if m.State != frozen.Checked && m.State != frozen.Off {
+			o.notChecked++
+		}
+	}
+	for x := range c.allOpen() {
+		if !c.selected(x.now) || x.now.verdict != model.VerdictExposed {
+			continue
+		}
+		o := of(c.doc.MachineList[x.machine].Owner)
+		o.exposed[x.machine] = true
+		if x.now.kev {
+			o.used[x.machine] = true
+		}
+		if !x.dueAt.IsZero() && !x.dueAt.After(c.now) {
+			o.late += x.weight()
+		}
+		if o.since.IsZero() || x.firstSeen.Before(o.since) {
+			o.since = x.firstSeen
+		}
+	}
+	names := slices.Sorted(maps.Keys(owners)) // the first one wins when two are equal
+	most := func(than func(a, b *numbers) int) *numbers {
+		var best *numbers
+		for _, k := range names {
+			if o := owners[k]; k != "" && (best == nil || than(o, best) > 0) {
+				best = o
+			}
+		}
+		return best
+	}
+	if o := owners[""]; o != nil && len(o.exposed) > 0 {
+		c.doc.Asks = append(c.doc.Asks, frozen.Ask{Kind: frozen.AskOwner, Machines: len(o.exposed), Of: o.machines, Since: o.since})
+	}
+	if o := most(func(a, b *numbers) int { return cmp.Or(len(a.used)-len(b.used), a.late-b.late) }); o != nil && len(o.used)+o.late > 0 {
+		c.doc.Asks = append(c.doc.Asks, frozen.Ask{Kind: frozen.AskDate, Owner: o.name, Machines: len(o.used), Of: o.machines, Late: o.late})
+	}
+	if o := most(func(a, b *numbers) int { return a.notChecked - b.notChecked }); o != nil && o.notChecked > 0 {
+		c.doc.Asks = append(c.doc.Asks, frozen.Ask{Kind: frozen.AskAccess, Owner: o.name, Machines: o.notChecked, Of: o.machines})
+	}
+}
+
+func btoi(x bool) int {
+	if x {
+		return 1
+	}
+	return 0
 }
 
 // findingList puts the open findings into the document.

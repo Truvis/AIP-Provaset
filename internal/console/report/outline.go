@@ -122,7 +122,7 @@ func outlineOf(doc *frozen.Document) (*core.ReportOutline, error) {
 			}
 		}
 	}
-	if out.Answer == "" {
+	if out.Answer = cmp.Or(out.Answer, drawn.Says); out.Answer == "" {
 		out.Answer = answerFor(doc)
 	}
 	if n.ExposedKEV > 0 {
@@ -220,6 +220,7 @@ func heldBy(doc *frozen.Document) map[string]string {
 	n, m := doc.Findings, doc.Machines
 	out := map[string]string{
 		"answer":            "1 sentence",
+		"decide":            core.Plural(len(doc.Asks), "request", "requests"),
 		"not_checked_short": core.Plural(m.NotChecked(), "machine", "machines"),
 		"machines":          core.Plural(m.InScope, "machine", "machines"),
 		"machines_summary":  core.Plural(m.InScope, "machine", "machines"),
