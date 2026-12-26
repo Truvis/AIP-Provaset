@@ -621,13 +621,6 @@ func ticketOf(link string) Pair {
 	return Pair{Name: "Ticket", Text: core.Visible(text, 60), Href: href, Away: true}
 }
 
-func noteOf(note string) Pair {
-	if strings.TrimSpace(note) == "" {
-		return Pair{Name: "Note", Text: "None", None: true}
-	}
-	return Pair{Name: "Note", Text: core.Visible(note, 1000)}
-}
-
 // fields are those of the form beside the finding.
 func (p *findingPage) fields() {
 	f := p.Form

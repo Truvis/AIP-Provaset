@@ -20,8 +20,6 @@
 {{range .Rows}}<tr><th scope="row" class="n"><a class="cve" href="{{.Href}}">{{.ID}}</a><small>{{.Title}}{{if .Ransomware}}. Used for ransomware{{end}}</small></th><td class="r" data-l="Machines"><b>{{num .Machines}}</b><small>{{.Proof}}</small></td><td data-l="Whose machines">{{.Owners}}</td><td data-l="Works on it">{{template "start-task" .}}</td><td class="nw" data-l="Date">{{template "due" .Due}}</td><td data-l="Our report">{{template "start-report" .Report}}</td></tr>
 {{end}}</tbody></table>{{end}}
 
-{{define "start-key"}}<div class="key">{{range .}}<span><i class="k-{{.Class}}" aria-hidden="true"></i>{{.Text}}</span>{{end}}</div>{{end}}
-
 {{/* Who needs help first: []startGroup. The machines stand in the bar, the findings in the sentence. */}}
 {{define "start-help"}}<ul class="help">{{range .}}<li><div class="nm"><a class="host" href="{{.Href}}">{{.Name}}</a><small>{{count .Machines "machine" "machines"}}</small></div><p>{{.Say}}</p>{{with .Bar}}{{template "bar" .}}{{end}}{{if .Nobody}}<a class="btn" href="{{.Owned}}">Name an owner</a>{{else if .Asks}}<form class="act" action="/requests" method="post"><input type="hidden" name="kind" value="date"><input type="hidden" name="owner" value="{{.Ask}}"><input type="hidden" name="next" value="/?view=management"><button class="btn" type="submit">Ask for a date</button></form>{{else}}<a class="btn" href="{{.Href}}">See the findings</a>{{end}}</li>{{end}}</ul>{{end}}
 
