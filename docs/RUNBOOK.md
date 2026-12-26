@@ -191,6 +191,8 @@ On a test machine without a developer, `scripts/get-version-data.sh` does all of
 | "rows/debian-sid" or "rows/alpine-edge" is new and stops the gate | The first run with these files. They hold the development lines and are used to judge packages from newer releases | `--accept-move rows/debian-sid --accept-move rows/alpine-edge`, once |
 | One feed has to go, for example for its licence | | `RELEASE_ARGS="--drop-bundle rows/debian-12.jsonl.gz --drop-bundle rows/debian-13.jsonl.gz"`. For good, take the releases out of `BUNDLE_RELEASES`. The titles need `--meta-from redhat` |
 | Only the KEV data should be new | | `make content-bundle BUNDLE_ARGS="--only kev"` |
+| A release is added to `BUNDLE_RELEASES` | A test of the pipeline fails and the report names the release: the versions it came out with are not known, so machines without updates would get `version_unknown` | For Debian write the name and the day of the release into `lab/tools/release_versions.py`, for Ubuntu the name. Make bundles, run `lab/tools/release_versions.py --bundles dist/bundles --cache work/releases --release debian-14`, commit the table and make the bundles again |
+| A package of Ubuntu's own is `version_unknown`, because it "is newer than" or "names Ubuntu 24.04 as" no known version does | An update for another reason than security, which no record of Ubuntu names. Three to five packages of a release have had one that the scanner could not place by itself | The same tool with `--release ubuntu-24.04` and an empty `--cache`. It takes some minutes |
 
 ### 3.5 End of support of a release
 

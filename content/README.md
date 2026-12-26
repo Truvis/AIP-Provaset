@@ -89,6 +89,8 @@ What a person does is approve a batch. `docs/RUNBOOK.md` section 3.4 has the ste
 | `meta/*` | Red Hat VEX, then CVE descriptions from Debian's tracker | CC BY 4.0, CVE Terms of Use |
 | `signals.json.gz` | CISA KEV | CC0 1.0 ([license.txt](https://www.cisa.gov/sites/default/files/licenses/kev/license.txt)) |
 
+The `published` lists of Debian and Ubuntu hold a few hundred version numbers that no feed names (`docs/SPEC.md` section 7.1). They were read from Debian's archive and package tracker, the archive of Ubuntu and Launchpad. These state no terms for the names and version numbers of their packages.
+
 Each file holds one feed and names its terms, so a feed is taken out by taking its files out of the index (`provaforge release --drop-bundle`). The titles are the exception: they draw on two feeds. `provaforge bundle --meta-from redhat` makes them without Debian.
 
 ## The platform table

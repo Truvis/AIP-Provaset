@@ -26,7 +26,7 @@ from typing import Any, Callable
 from .. import config, platforms, schemas, versions
 from ..feeds import alpine, debian, redhat_vex
 from ..util import PipelineError, info, loud_warning, parse_json, parse_rfc3339, pretty_json, rfc3339, sha256_hex, utc_now, warn
-from . import files, meta, readers, report
+from . import files, meta, published, readers, report
 from .download import Downloads, Stored
 from .model import NOT_AFFECTED, FeedData, FeedError, Notes, ReleaseRows
 
@@ -235,14 +235,14 @@ class Builder:
     def debian(self) -> None:
         def read(state: FeedState) -> FeedData:
             stored = self._get(state, config.DEBIAN_TRACKER_DATA_URL, config.MAX_DEBIAN_TRACKER_BYTES)
-            return readers.read_debian(self.downloads.path(stored), (*self.releases[DEBIAN], config.DEVELOPMENT[DEBIAN]))
+            return readers.read_debian(self.downloads.path(stored), (*self.releases[DEBIAN], config.DEVELOPMENT[DEBIAN]), known=published.load(DEBIAN))
 
         self._rows_feed(DEBIAN, read)
 
     def ubuntu(self) -> None:
         def read(state: FeedState) -> FeedData:
             stored = self._get(state, config.UBUNTU_OSV_ARCHIVE_URL, config.MAX_UBUNTU_ARCHIVE_BYTES)
-            return readers.read_ubuntu(self.downloads.path(stored), self.releases[UBUNTU], jobs=self.jobs, with_meta=meta.UBUNTU in self.meta_from)
+            return readers.read_ubuntu(self.downloads.path(stored), self.releases[UBUNTU], known=published.load(UBUNTU), jobs=self.jobs, with_meta=meta.UBUNTU in self.meta_from)
 
         self._rows_feed(UBUNTU, read)
 

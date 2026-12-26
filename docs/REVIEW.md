@@ -219,6 +219,22 @@ All 17 were reproduced again before the fix, those of the rows with the same fee
 
 The names and versions of these kernels come from the research and from knowledge of the projects. No Raspberry Pi and no Proxmox was looked at. The text of `uname -v` on Proxmox is from memory.
 
+## Engine: the distribution's own builds called unknown
+
+The stricter rule of findings 1 to 5 had a price that the images of the day did not show. Every version that a release has published was tried on a host of that release on 26 December 2026 (`docs/LIMITS.md` 7.1 has the numbers).
+
+| What was wrong | Now | Test |
+| --- | --- | --- |
+| `liblzma5` 5.4.1-0.2, a part of Debian 12 until May 2025, was `version_unknown` for CVE-2022-1271, with the advice to ask who built it. Debian's tracker names the versions of today. When an update has brought a new version of the software, nothing shows that the first one was Debian's own | The bundles name the version that a release came out with. The rule is the same: a revision that Debian 12 never had stays unknown | TestFirstVersionsOfARelease, TestCounterexamples, TestBuildsOfTheRelease, test_bundle_published.py |
+| `netplan.io` 1.1.2-2~ubuntu24.04.1 and other updates of Ubuntu that no security record names were taken for packages of somebody else | The bundles name them | the same |
+| A package of Debian 12 as it came out, kept on Debian 13, was judged by the rows of 13. With all packages of Debian 12 in June 2023, June 2024 and August 2025, 65 flaws were wrongly `not_affected` and 1,628 not mentioned | Its own release decides. 4 and 303 are left | TestCounterexamples |
+| The tracker says that two flaws in mariadb of Debian 13 are fixed in `11.8.6-0+deb13u1`. Every version of it has the epoch `1:`, so every flawed build sorted above the fix and was `not_affected` | The reader writes the epoch that all versions of the release have, for an update that names the release, and says so in the change report | test_an_epoch_that_the_tracker_forgot |
+| Module builds with `el9.2.0.z` and builds for a product that the rows are about (`el9fdp`) were packages of nobody | They are of the release | TestBuildsOfTheRelease |
+| RHEL 8 and 10: every report said that the feed has no rows for the kernel `kernel-core` | The binary package needs no line of its own | TestKernelsOfAnotherOrigin |
+| A deb that names another builder counted as the release's own when its version was one of the release | The name goes first | TestCounterexamples, TestFirstVersionsOfARelease |
+
+8,850 versions that Debian unstable had of 200 packages, tried on Debian 12 and 13 before and after, show that the longer lists let nothing through: no answer changed to a wrong `not_affected`. 109 went from `version_unknown` to the right one, 3 from a wrong `not_affected` to `affected`, and 4 builds of mariadb that have the fix became `affected` for two CVEs each, because Debian 13 names a later version for it.
+
 ## Engine: what the fixes cost
 
 Measured with the feeds of the attack:

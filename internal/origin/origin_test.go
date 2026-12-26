@@ -186,6 +186,8 @@ func TestCounterexamples(t *testing.T) {
 			fixed(Release{Name: "8", Bounds: bounds("3.3.0-10.el8fdp")}, Clean, "3.3.0-10.el8fdp"), nil, Undetermined, "el9fdp"},
 		{"one that somebody else built", "rhel", "9.8", rpm("openvswitch3.3", "3.3.0-92.el9fdp", "Example Corp"),
 			fixed(Release{Name: "9", Bounds: bounds("3.3.0-92.el9fdp")}, Clean, "3.3.0-92.el9fdp"), nil, Undetermined, "was built by Example Corp"},
+		{"one of a package whose rows name no build at all", "rhel", "9.8", rpm("ovn", "25.03.1-1.el9fdp", redhat),
+			Claim{Release: Release{Name: "9", Bounds: bounds()}, State: Clean}, nil, Undetermined, "el9fdp"},
 		// Kernels of another origin (research of batch 2, item 2).
 		{"Raspberry Pi OS", "debian", "12", deb("linux", "1:6.12.25-1+rpt1"), fixed(latest("12", "6.1.176-1"), Clean, "6.1.90-1"), nil, Undetermined, "epoch"},
 		{"a kernel of Debian 13 on 12, and nobody has told the versions", "debian", "12", deb("linux", "6.12.38-1"), Claim{Release: Release{Name: "12"}, State: Clean}, nil, Undetermined, "is a kernel of the series 6.12, and Debian 12 has 6.1"},

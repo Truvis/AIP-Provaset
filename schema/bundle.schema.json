@@ -23,7 +23,7 @@
       "properties": {
         "kind": {"const": "rows"},
         "schema_version": {"description": "1.1 for a file whose lines say which versions the release has published.", "enum": ["1.0", "1.1"]},
-        "published": {"description": "What the lists published hold: all versions from the first one in the list to the last, or the latest ones, which are in the archive now.", "enum": ["all", "latest"]},
+        "published": {"description": "What the lists published hold: all versions from the first one in the list to the last, or the latest ones, which are in the archive now, for Debian with the one that the release came out with.", "enum": ["all", "latest"]},
         "distro": {"$ref": "index.schema.json#/$defs/distro"},
         "release": {"$ref": "index.schema.json#/$defs/release"},
         "ecosystem": {"enum": ["deb", "rpm", "apk"]},
