@@ -244,6 +244,18 @@ func ContainerFilters() []ContainerFilter {
 	return []ContainerFilter{ContainersRun, ContainersNotKnown}
 }
 
+// Match reports whether a machine with these containers is selected. The store
+// asks the same in SQL.
+func (f ContainerFilter) Match(c *model.Containers) bool {
+	switch f {
+	case ContainersRun:
+		return c.Open() && c.Count > 0
+	case ContainersNotKnown:
+		return c.Open() && c.Count == 0
+	}
+	return true
+}
+
 // MachineFindings is the worst that is open on a machine.
 type MachineFindings string
 

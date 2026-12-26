@@ -21,7 +21,7 @@ import (
 // each, which every account may read. Docker is never asked, because access to its
 // socket or its group is the same as root.
 //
-// How each engine names the group, with sources: docs/research/containers-v1.md.
+// How each engine names the group, with sources: testdata/containers.
 
 const (
 	// containerTime bounds the search. Everything that a verdict needs was read

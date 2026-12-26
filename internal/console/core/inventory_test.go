@@ -40,7 +40,7 @@ func TestStandardMachineFilters(t *testing.T) {
 			t.Errorf("%s: %v", f.Name, err)
 		}
 	}
-	if len(list) != 5 {
+	if len(list) != 7 {
 		t.Errorf("%d standard filters", len(list))
 	}
 }

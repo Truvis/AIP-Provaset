@@ -12,7 +12,7 @@ Section 0 is for the owner and needs no technical knowledge. Everything after it
 | --- | --- |
 | Hundreds of thousands of checks | We have them in sight. 74,342 flaws are checked today by comparing versions, and that already runs fast. Checks that also look at a setting do not scale yet: 100,000 of them would need about a minute of work for each device. The way out is designed and was tried in a sketch: 500,000 such checks then take 0.2 seconds for a large server. It is built in stages 5 and 12 to 14 below |
 | No load peaks, no trouble | A normal scan is small: one login, about 55 short questions, 0.3 seconds of work for the machine. We found eight faults around it and repair the harmful ones before you install. After that the scanner rests after each question, looks first whether a machine is busy, and never touches two halves of a pair at once |
-| An answer for every situation | 267 situations are written down, each with what the scanner does, what the page says and what you can do. 92 work today, 61 in part, 95 are not built, and 19 belong to devices that we can not read yet or can not be noticed by anybody. A test reads the list, so nothing can be forgotten in silence |
+| An answer for every situation | 267 situations are written down, each with what the scanner does, what the page says and what you can do. 93 work today, 60 in part, 95 are not built, and 19 belong to devices that we can not read yet or can not be noticed by anybody. A test reads the list, so nothing can be forgotten in silence |
 | Control over everything | 127 functions, each with a safe value, can be set for the whole organisation, a network, a kind of device, a tag or one device. Every page can answer "what applies here, and why". You see the effect of a change before you save it |
 | Control over how devices are found and tagged | Each network has an owner, a level of care and its own allowed ways to search. New devices wait for you on one page. Each tag says who or what set it, and a rule for tags can be tried before it counts |
 | As much detail as possible | Each scan can tell which commands it sent, what they cost the machine, what a rule switched off, and why something was not done. "Not needed", "not allowed", "not possible" and "not known" are four different answers |
@@ -435,7 +435,7 @@ The dialer is the one gate. No function opens a connection to a device without i
 
 ### 6.1 The table
 
-`docs/situations.yaml` has 267 situations: 92 built, 61 in part, 95 open, 18 for platforms that are not built, 1 that nobody can notice. `docs/situations_test.go` fails when a row has no answer, no text for a person (or the reason why there is none), no test and no open mark, names a test that does not exist, or a stage that this file does not have.
+`docs/situations.yaml` has 267 situations: 93 built, 60 in part, 95 open, 18 for platforms that are not built, 1 that nobody can notice. `docs/situations_test.go` fails when a row has no answer, no text for a person (or the reason why there is none), no test and no open mark, names a test that does not exist, or a stage that this file does not have.
 
 | Area | Ids | Examples |
 | --- | --- | --- |
@@ -715,7 +715,7 @@ Sizes are agent days as in PLATFORMS 5: one building agent for 8 hours, tests in
 | 15 | **Proof at the release** | 1 | Result list signed for each program version, "prove it again here", lots and samples | A check that fails its tests can not get into a root. A sample with one planted fault stops the lot | 14, questions 1 and 2 | 1 |
 | 16 | **Findings by build** | 3 | Tables of 11, life cycle on both ways to store, reports as recipes | T11 to T13. The same estate gives the same pages in both | 7 | 1 |
 | 17 | **Patches and search file** | 2 | Patches, search file built after activation | T7. Lists of 800,000 entries under 300 ms | 12 | 2 |
-| 18 | **Why not, contacts, alerts** | 1.5 | "Why was it not scanned", contacts by address, texts for forgotten things, messages of rules | Every row of the table that ends without a scan has a page that names it | 3, 6 | 11 |
+| 18 | **Why not, contacts, alerts** | 1.5 | "Why was it not scanned", contacts by address, texts for forgotten things, messages of rules | Every row of the table that ends without a scan has a page that names it | 3, 6 | 10 |
 | 19 | **API, drafts, second person** | 1 | CO 2.9 | A token can not open anything | 8 | |
 
 Sum 41 with V1. The other rows belong to stages of PLATFORMS. After stage 1 two lines can run side by side:

@@ -193,6 +193,9 @@ func TestAMachineWithoutVersionData(t *testing.T) {
 		"an old release":          {core.Machine{LastGoodScanAt: read, VersionState: core.VersionFull, EndOfSupport: "2024-06-30"}, nil, "Release without support"},
 		"an old program":          {core.Machine{LastGoodScanAt: read, VersionState: core.VersionFull, OldPrograms: []core.OldProgram{{Name: "sshd"}}}, nil, "Waits for a restart"},
 		"both":                    {core.Machine{LastGoodScanAt: read, VersionState: core.VersionNone, OldPrograms: []core.OldProgram{{Name: "sshd"}}}, nil, "No version data, waits for a restart"},
+		"containers":              {core.Machine{LastGoodScanAt: read, VersionState: core.VersionFull, Containers: &model.Containers{Count: 1}}, nil, "1 container not checked"},
+		"at least two":            {core.Machine{LastGoodScanAt: read, VersionState: core.VersionPartial, Containers: &model.Containers{Count: 2, Unknown: "x"}}, nil, "Compared in part, at least 2 containers not checked"},
+		"containers not known":    {core.Machine{LastGoodScanAt: read, VersionState: core.VersionFull, Containers: &model.Containers{Unknown: "x"}, OldPrograms: []core.OldProgram{{Name: "sshd"}}}, nil, "Containers not known, waits for a restart"},
 		"never read":              {core.Machine{VersionState: core.VersionNone}, nil, ""},
 	} {
 		if got := newMachineRow(demo.Now, tt.m, core.MachineGroup{Verdicts: tt.open, Findings: len(tt.open)}).Gap; got != tt.want {

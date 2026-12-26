@@ -82,6 +82,11 @@ func TestContainersOnAMachine(t *testing.T) {
 			notKnown = []string{"with"}
 		}
 		health := ask(b, func(r core.Reader) (core.MachineHealth, error) { return r.MachineHealth(bg) })
+		for _, f := range core.ContainerFilters() {
+			if m := b.read(with); slices.Contains(list(f), m.Name) != f.Match(m.Containers) {
+				t.Errorf("%s: the store and Match differ about %q", step.name, f)
+			}
+		}
 		if !slices.Equal(list(core.ContainersRun), running) || !slices.Equal(list(core.ContainersNotKnown), notKnown) || health.WithContainers != len(running) || health.ContainersNotKnown != len(notKnown) {
 			t.Errorf("%s: %q, %q, %+v", step.name, list(core.ContainersRun), list(core.ContainersNotKnown), health)
 		}

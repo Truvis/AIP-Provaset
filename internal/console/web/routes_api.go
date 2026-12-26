@@ -64,6 +64,7 @@ var (
 		"problem: never_scanned or last_failed",
 		"versions: full, partial or none, how far the version data covers the machine",
 		"unsupported: true for machines whose release gets no security fixes any more",
+		"containers: running for machines on which containers run whose software was not checked, or unknown where nobody knows whether any run",
 		"trouble: why there is no current answer: " + strings.Join(strs(core.Troubles()), ", "),
 		"checked: true for enabled machines with a good last scan, false for enabled ones without",
 		"findings: the worst that is open: " + strings.Join(strs(core.MachineFindingsKinds()), ", "),
