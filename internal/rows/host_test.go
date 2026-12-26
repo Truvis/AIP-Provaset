@@ -813,17 +813,24 @@ func TestRestartAfterAnUpgrade(t *testing.T) {
 	const newer, fixed = "a newer kernel is installed and waits for a restart", "a kernel with the fix is installed and waits for a restart: 6.12.57-1"
 	for _, c := range []struct {
 		waits bool
+		more  string // another kernel that is installed
 		want  map[string]string
 	}{
-		{true, map[string]string{"2099-0001": fixed, "2099-0002": newer, "2099-0003": newer, "2099-0004": fixed}},
-		{false, map[string]string{"2099-0001": "linux-image-6.1.0-9-amd64 6.1.27-1 is a kernel of the series 6.1, and Debian 13 has 6.12"}},
+		{true, "", map[string]string{"2099-0001": fixed, "2099-0002": newer, "2099-0003": newer, "2099-0004": fixed}},
+		// The machine starts this one, and the rows for Debian 13 are about 6.12.
+		{true, "6.16.3-1~bpo13+1", map[string]string{"2099-0001": newer, "2099-0002": newer, "2099-0004": newer}},
+		{false, "", map[string]string{"2099-0001": "linux-image-6.1.0-9-amd64 6.1.27-1 is a kernel of the series 6.1, and Debian 13 has 6.12"}},
 	} {
 		facts.Kernel = &model.KernelFact{Release: "6.1.0-9-amd64", Package: "linux-image-6.1.0-9-amd64", PackageVersion: "6.1.27-1", NewerInstalled: boolean(c.waits)}
+		delete(facts.Pkg, "linux-image-6.16.3+deb13-amd64")
+		if c.more != "" {
+			facts.Pkg["linux-image-6.16.3+deb13-amd64"] = hostFacts("debian", "13", map[string]model.PkgFact{"a": image(c.more)}).Pkg["a"]
+		}
 		r := d.Host(facts)
 		for id, want := range c.want {
 			f := d.Finding(r, "CVE-"+id, nil)
 			if f == nil || f.Verdict != model.VerdictExposed || len(f.Notes) == 0 || f.Notes[0] != want {
-				t.Errorf("CVE-%s, waits %v: %+v", id, c.waits, f)
+				t.Errorf("CVE-%s, waits %v %s: %+v", id, c.waits, c.more, f)
 			}
 		}
 	}

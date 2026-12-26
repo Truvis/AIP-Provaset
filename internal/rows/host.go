@@ -549,17 +549,17 @@ func (h *host) decidePart(x *looked) {
 }
 
 // afterRestart returns the kernel that a machine starts next when it was upgraded
-// and still runs the one of an older release, or nil.
+// and still runs the one of an older release. That is the newest one, and nil when
+// it is not of the release: its rows then say nothing about it.
 func (h *host) afterRestart(p part) *binary {
 	now := kernels.Which(h.facts)
 	if !p.kernel || p.why == "" || now.State != kernels.Known || h.facts.Kernel.NewerInstalled == nil || !*h.facts.Kernel.NewerInstalled {
 		return nil
 	}
 	var next *binary
-	want := kernels.Series(h.facts.OS.ID, h.facts.OS.VersionID, p.name)
 	for name, fact := range h.facts.Pkg {
 		source, version := kernels.Alias(fact.EffectiveSource(name), fact.EffectiveSourceVersion())
-		if source != p.name || !kernels.IsImage(h.eco, name) || want == "" || kernels.UpstreamSeries(version) != want {
+		if source != p.name || !kernels.IsImage(h.eco, name) {
 			continue
 		}
 		if next != nil {
@@ -568,6 +568,9 @@ func (h *host) afterRestart(p part) *binary {
 			}
 		}
 		next = &binary{name: name, version: version, fact: fact}
+	}
+	if want := kernels.Series(h.facts.OS.ID, h.facts.OS.VersionID, p.name); next == nil || want == "" || kernels.UpstreamSeries(next.version) != want {
+		return nil
 	}
 	return next
 }
