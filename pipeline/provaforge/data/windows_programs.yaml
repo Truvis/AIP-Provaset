@@ -1,0 +1,376 @@
+# Programs on Windows whose versions the scanner reads from a recorded file (docs/PLATFORMS.md 5.6).
+#
+# "python -m provaforge.cvelist programs" makes rows from the CVE List with it. For each program:
+#   id       its name in the rows. internal/document/programs.go and the reader in scripts/windows have the same names
+#   products names in the field "product" of the records, lower case. Nothing else is taken for the program
+#   spoken   how a sentence begins that is about it, for records whose fields say "n/a": "WinRAR before 6.23"
+#   years    2008: the records write 2023.0 for the version that calls itself 15.0. Taken from each year
+#   scheme   how its versions are compared (internal/scheme)
+#   flaws    statements typed by hand. They take the place of the record. Each has the address that says so, and
+#            no person has confirmed them yet
+#
+#   ranges   [first affected, first good one after it]. No second value: no end is known
+#   repaired [first good one, end]. Without the second value: every later version too
+#   unknown  true: whatever the other members do not name is unknown
+#   unless   a repair that leaves the version as it was
+#
+# The words of the makers were read on 2026-12-26. Versions are written as the program has them on the machine: a
+# Backup Exec 21.2 calls itself 21.0.1200.1899.
+
+- id: 7-zip
+  name: 7-Zip
+  products: ["7-zip", "7zip"]
+  spoken: ["7-Zip"]
+  flaws:
+    2025-0411: {ranges: [["0", "24.09"]], repaired: [["24.09"]], source: "https://www.zerodayinitiative.com/advisories/ZDI-25-045/"}
+    2018-10115: {ranges: [["0", "18.05"]], repaired: [["18.05"]], source: "https://www.7-zip.org/history.txt"}
+    2024-11477: {ranges: [["0", "24.07"]], repaired: [["24.07"]], source: "https://www.7-zip.org/history.txt"}
+    2024-11612: {ranges: [["0", "24.08"]], repaired: [["24.08"]], source: "https://www.7-zip.org/history.txt"}
+    2025-11001: {ranges: [["0", "25.00"]], repaired: [["25.00"]], source: "https://www.7-zip.org/history.txt"}
+    2025-11002: {ranges: [["0", "25.00"]], repaired: [["25.00"]], source: "https://www.7-zip.org/history.txt"}
+    2025-53816: {ranges: [["0", "25.00"]], repaired: [["25.00"]], source: "https://www.7-zip.org/history.txt"}
+    2025-53817: {ranges: [["0", "25.00"]], repaired: [["25.00"]], source: "https://www.7-zip.org/history.txt"}
+    2025-55188: {ranges: [["0", "25.01"]], repaired: [["25.01"]], source: "https://www.7-zip.org/history.txt"}
+    2026-14266: {ranges: [["0", "26.02"]], repaired: [["26.02"]], source: "https://www.7-zip.org/history.txt"}
+    2026-48092: {ranges: [["0", "26.01"]], repaired: [["26.01"]], source: "https://www.7-zip.org/history.txt"}
+    2026-48095: {ranges: [["0", "26.01"]], repaired: [["26.01"]], source: "https://www.7-zip.org/history.txt"}
+    2026-48101: {ranges: [["0", "26.01"]], repaired: [["26.01"]], source: "https://www.7-zip.org/history.txt"}
+    2026-48102: {ranges: [["0", "26.01"]], repaired: [["26.01"]], source: "https://www.7-zip.org/history.txt"}
+    2026-48103: {ranges: [["0", "26.01"]], repaired: [["26.01"]], source: "https://www.7-zip.org/history.txt"}
+    2026-48104: {ranges: [["0", "26.01"]], repaired: [["26.01"]], source: "https://www.7-zip.org/history.txt"}
+    2026-48111: {ranges: [["0", "26.01"]], repaired: [["26.01"]], source: "https://www.7-zip.org/history.txt"}
+    2026-48112: {ranges: [["0", "26.01"]], repaired: [["26.01"]], source: "https://www.7-zip.org/history.txt"}
+    2026-58052: {ranges: [["0", "26.03"]], repaired: [["26.03"]], source: "https://www.7-zip.org/history.txt"}
+
+- id: apex-one
+  name: Trend Micro Apex One, server
+  products: ["trend micro apex one", "trendai apex one"]
+  flaws:
+    # The record says "below 14039". Trend Micro: "14039 and below", repaired with SP1 CP B14081, or by a tool that leaves the build as it was
+    2025-54948:
+      ranges: [["0", "14.0.0.14040"]]
+      repaired: [["14.0.0.14081"]]
+      unknown: true
+      unless: [{patch: "FixTool_Aug2025", where: "The administrator who ran the tool of Trend Micro in August 2025 knows it. It leaves the build as it was", below: "14.0.0.14040"}]
+      source: https://success.trendmicro.com/en-US/solution/KA-0020652
+    2023-41179: {ranges: [["0", "14.0.0.12380"]], repaired: [["14.0.0.12380"]], source: "https://www.cve.org/CVERecord?id=CVE-2023-41179"}
+    2026-34926: {ranges: [["0", "14.0.0.17079"]], repaired: [["14.0.0.17079"]], source: "https://www.cve.org/CVERecord?id=CVE-2026-34926"}
+
+- id: app-installer
+  name: App Installer of Microsoft
+  products: ["app installer"]
+  flaws:
+    # The record has the word "publication" in the place of the version. Microsoft: "1.21.3421.0 or higher" has the way over the web switched off
+    2021-43890: {ranges: [["0", "1.16"]], repaired: [["1.21.3421.0"]], unknown: true, source: "https://msrc.microsoft.com/update-guide/vulnerability/CVE-2021-43890"}
+
+- id: backup-exec
+  name: Backup Exec
+  products: ["backup exec"]
+  # 21.1 is 21.0.1200.1204, with its hotfix 21.0.1200.1217. 21.2 is 21.0.1200.1899. What lies between is unknown
+  flaws: &backup_exec
+    2021-27876: {ranges: [["0", "21.0.1200.1218"]], repaired: [["21.0.1200.1899"]], unknown: true, source: "https://nvd.nist.gov/vuln/detail/CVE-2021-27876 and https://www.veritas.com/support/en_US/downloads/update.UPD775377"}
+    2021-27877: {ranges: [["0", "21.0.1200.1218"]], repaired: [["21.0.1200.1899"]], unknown: true, source: "https://nvd.nist.gov/vuln/detail/CVE-2021-27877 and https://www.veritas.com/support/en_US/downloads/update.UPD775377"}
+    2021-27878: {ranges: [["0", "21.0.1200.1218"]], repaired: [["21.0.1200.1899"]], unknown: true, source: "https://nvd.nist.gov/vuln/detail/CVE-2021-27878 and https://www.veritas.com/support/en_US/downloads/update.UPD775377"}
+
+- id: backup-exec-agent
+  name: Backup Exec Remote Agent for Windows
+  flaws: *backup_exec
+
+- id: centrestack
+  name: Gladinet CentreStack
+  products: ["centrestack", "centrestack and triofox"]
+
+- id: cisco-anyconnect
+  name: Cisco AnyConnect and Secure Client for Windows
+  flaws:
+    2020-3153: {ranges: [["0", "4.8.02042"]], repaired: [["4.8.02042"]], source: "https://nvd.nist.gov/vuln/detail/CVE-2020-3153"}
+    2020-3433: {ranges: [["0", "4.9.00086"]], repaired: [["4.9.00086"]], source: "https://nvd.nist.gov/vuln/detail/CVE-2020-3433"}
+
+- id: citrix-session-recording
+  name: Citrix Session Recording
+  scheme: early2
+  flaws:
+    # Three releases with long support and the current one: everything between them has no repair of its own
+    2024-8068: &session_recording
+      ranges: [["0", "19.12.9100.6"], ["20.0", "22.3.5100.11"], ["22.4", "24.2.1200.16"], ["24.3", "24.5.200.8"]]
+      repaired: [["19.12.9100.6", "20.0"], ["22.3.5100.11", "22.4"], ["24.2.1200.16", "24.3"], ["24.5.200.8"]]
+      source: https://www.cve.org/CVERecord?id=CVE-2024-8068
+    2024-8069: *session_recording
+
+- id: citrix-storage-zones
+  name: ShareFile storage zones controller
+  products: ["citrix sharefile storage zones controller"]
+  flaws:
+    2021-22941: {ranges: [["0", "5.11.20"]], repaired: [["5.11.20"]], source: "https://www.cve.org/CVERecord?id=CVE-2021-22941"}
+
+- id: citrix-storefront
+  name: Citrix StoreFront
+  flaws:
+    # 7.6 has 3.0, 7.15 has 3.12, and 1903 is the first repaired one of the others
+    2019-13608:
+      ranges: [["0", "3.0.8000"], ["3.1", "3.12.4000"], ["3.13", "1903.0"]]
+      repaired: [["3.0.8000", "3.1"], ["3.12.4000", "3.13"], ["1903.0"]]
+      source: https://www.cve.org/CVERecord?id=CVE-2019-13608
+
+- id: citrix-workspace-app
+  name: Citrix Workspace app and Receiver for Windows
+  flaws:
+    # 1904 calls itself 19.4. Receiver 4.9 (14.9) has long support and a repair of its own, whose number nobody checked
+    2019-11634: {ranges: [["0", "14.9"], ["14.10", "19.4"]], repaired: [["19.4"]], unknown: true, source: "https://www.cve.org/CVERecord?id=CVE-2019-11634"}
+
+- id: dell-dbutil
+  name: Driver dbutil_2_3.sys of Dell
+  flaws:
+    # The file itself is the flaw. Dell: "remove the vulnerable driver"
+    2021-21551: {listed: ["2.3"], source: "https://www.dell.com/support/kbdoc/en-us/000186019/dsa-2021-088-dell-client-platform-security-update-for-dell-driver-insufficient-access-control-vulnerability"}
+
+- id: forticlient-ems
+  name: FortiClient EMS
+  scheme: early2
+  products: ["forticlientems", "fortinet forticlientems"]
+  flaws:
+    2023-48788: {ranges: [["7.0.1", "7.0.11"], ["7.2.0", "7.2.3"]], repaired: [["7.0.11", "7.1"], ["7.2.3"]], unknown: true, source: "https://www.cve.org/CVERecord?id=CVE-2023-48788 and https://fortiguard.fortinet.com/psirt/FG-IR-24-007"}
+
+- id: google-chrome
+  name: Google Chrome
+  products: ["chrome"]
+  maker: chrome
+  spoken: ["Google Chrome"]
+
+- id: intel-iqvw64
+  name: Network driver iqvw64e.sys of Intel
+  flaws:
+    2015-2291: {ranges: [["0", "1.3.1.0"]], repaired: [["1.3.1.0"]], source: "https://www.cve.org/CVERecord?id=CVE-2015-2291"}
+
+- id: kaseya-vsa
+  name: Kaseya VSA, server
+  flaws:
+    2018-20753: {ranges: [["9.3", "9.3.0.35"], ["9.4", "9.4.0.36"], ["9.5", "9.5.0.5"]], unknown: true, source: "https://nvd.nist.gov/vuln/detail/CVE-2018-20753"}
+    2021-30116: {ranges: [["0", "9.5.7"]], unknown: true, source: "https://nvd.nist.gov/vuln/detail/CVE-2021-30116"}
+
+- id: magicinfo-server
+  name: Samsung MagicINFO 9 Server
+  products: ["magicinfo 9 server"]
+
+- id: mdaemon
+  name: MDaemon Email Server
+  products: ["email server"]
+
+- id: microsoft-edge
+  name: Microsoft Edge
+  products: ["microsoft edge (chromium-based)"]
+  maker: microsoft
+
+- id: mivoice-connect
+  name: Mitel MiVoice Connect, server
+  flaws:
+    2022-41223: {ranges: [["0", "22.22.6100.1"]], unknown: true, source: "https://www.mitel.com/support/security-advisories/mitel-product-security-advisory-22-0008"}
+
+- id: moveit-transfer
+  name: MOVEit Transfer
+  years: 2008
+  scheme: early2
+  products: ["moveit transfer"]
+  flaws:
+    # A repair of 2023-05-31 could also be put in as single files. They leave the number in the list of programs
+    2023-34362:
+      ranges: [["0", "13.0.6"], ["13.1.0", "13.1.4"], ["14.0.0", "14.0.4"], ["14.1.0", "14.1.5"], ["15.0.0", "15.0.1"]]
+      repaired: [["13.0.6", "13.1"], ["13.1.4", "14.0"], ["14.0.4", "14.1"], ["14.1.5", "15.0"], ["15.0.1"]]
+      unless: [{patch: "DLL drop-in of Progress", where: "Progress gave out single files in 2023. The administrator who put them in knows it. The number in the list of programs stays as it was"}]
+      source: https://www.cve.org/CVERecord?id=CVE-2023-34362
+
+- id: notepad-plus-plus
+  name: Notepad++
+  products: ["notepad-plus-plus", "notepad++"]
+  spoken: ["Notepad++"]
+
+- id: output-messenger
+  name: Output Messenger
+  products: ["output messenger"]
+
+- id: plex-media-server
+  name: Plex Media Server
+  products: ["plex media server (windows)", "plex media server"]
+
+- id: prtg
+  name: PRTG Network Monitor
+  products: ["prtg network monitor"]
+  spoken: ["PRTG Network Monitor"]
+  flaws:
+    2018-9276: {ranges: [["0", "18.2.39"]], repaired: [["18.2.39"]], source: "https://www.cve.org/CVERecord?id=CVE-2018-9276"}
+
+- id: qlik-sense
+  name: Qlik Sense Enterprise on Windows
+  flaws:
+    # The records name releases and patches ("May 2023 Patch 3"). Which number a patch has stands on no page that a program may read
+    2023-41265: {undetermined: true, source: "https://www.cve.org/CVERecord?id=CVE-2023-41265"}
+    2023-41266: {undetermined: true, source: "https://www.cve.org/CVERecord?id=CVE-2023-41266"}
+    2023-48365: {undetermined: true, source: "https://www.cve.org/CVERecord?id=CVE-2023-48365"}
+
+- id: screenconnect
+  name: ScreenConnect, server
+  products: ["screenconnect"]
+  maker: connectwise
+  flaws:
+    2024-1708: {ranges: [["0", "23.9.8"]], repaired: [["23.9.8"]], source: "https://nvd.nist.gov/vuln/detail/CVE-2024-1708"}
+    2024-1709: {ranges: [["0", "23.9.8"]], repaired: [["23.9.8"]], source: "https://www.cve.org/CVERecord?id=CVE-2024-1709"}
+    # The field says "below 25.2.3", the sentence "25.2.3 and earlier"
+    2025-3935: {ranges: [["0", "25.2.4"]], repaired: [["25.2.4"]], source: "https://nvd.nist.gov/vuln/detail/CVE-2025-3935"}
+    2026-84869: {other: "screenconnect-client", source: "https://www.cve.org/CVERecord?id=CVE-2026-84869"}
+
+- id: screenconnect-client
+  name: ScreenConnect, client
+  flaws:
+    # "ScreenConnect servers are not impacted"
+    2026-84869: {ranges: [["0", "26.6.5"]], repaired: [["26.6.5"]], source: "https://www.cve.org/CVERecord?id=CVE-2026-84869"}
+
+- id: serv-u
+  name: SolarWinds Serv-U
+  products: ["serv-u", "solarwinds serv-u", "serv-u managed file transfer server and serv-u secured ftp"]
+  flaws:
+    # The hotfixes leave the number in the list of programs, so the number alone cannot say that one is missing
+    2021-35211:
+      ranges: [["0", "15.2.4"]]
+      repaired: [["15.2.4"]]
+      unless: [{patch: "15.2.3 HF2", where: "In the console of Serv-U under Help, About", from: "15.2.3", below: "15.2.4"}]
+      source: https://www.cve.org/CVERecord?id=CVE-2021-35211
+    2021-35247: {ranges: [["0", "15.3"]], repaired: [["15.3"]], source: "https://www.cve.org/CVERecord?id=CVE-2021-35247"}
+    2024-28995:
+      ranges: [["0", "15.4.3"]]
+      repaired: [["15.4.3"]]
+      unless: [{patch: "15.4.2 HF2", where: "In the console of Serv-U under Help, About", from: "15.4.2", below: "15.4.3"}]
+      source: https://www.cve.org/CVERecord?id=CVE-2024-28995
+    2026-28318:
+      ranges: [["0", "15.5.5"]]
+      unknown: true
+      unless: [{patch: "15.5.4 Hotfix 1", where: "In the console of Serv-U under Help, About", from: "15.5.4", below: "15.5.5"}]
+      source: https://www.cve.org/CVERecord?id=CVE-2026-28318
+
+- id: smartermail
+  name: SmarterMail
+  products: ["smartermail"]
+  flaws:
+    # "Build 9406 and earlier", and the NVD has 9413 as the first good one
+    2025-52691: {ranges: [["0", "100.0.9407"]], repaired: [["100.0.9413"]], unknown: true, source: "https://nvd.nist.gov/vuln/detail/CVE-2025-52691"}
+
+- id: sonicwall-email-security
+  name: SonicWall Email Security for Windows
+  flaws:
+    2021-20021: &email_security {ranges: [["0", "10.0.9.6103"]], repaired: [["10.0.9.6103"]], source: "https://nvd.nist.gov/vuln/detail/CVE-2021-20021"}
+    2021-20022: *email_security
+    2021-20023: {ranges: [["0", "10.0.9.6103"]], unknown: true, source: "https://www.cve.org/CVERecord?id=CVE-2021-20023"}
+
+- id: teamviewer
+  name: TeamViewer
+  products: ["teamviewer", "remote", "full client", "remote full client", "remote client"]
+  maker: tv
+  spoken: ["TeamViewer Desktop", "TeamViewer"]
+  flaws:
+    2019-18988: {ranges: [["0", "14.7.1966"]], unknown: true, source: "https://www.cve.org/CVERecord?id=CVE-2019-18988"}
+
+- id: telerik-report-server
+  name: Telerik Report Server
+  products: ["telerik report server"]
+
+- id: telerik-ui
+  name: Telerik UI for ASP.NET AJAX
+  flaws:
+    # Patched files of old versions keep the number and say "Telerik.Web.UI.Patch" in their description. The description
+    # does not say which of the two patches it is
+    2017-9248:
+      ranges: [["0", "2017.2.621"]]
+      repaired: [["2017.2.621"]]
+      unless: [{patch: "patch of June 2017", where: "The description of Telerik.Web.UI.dll says Telerik.Web.UI.Patch"}]
+      source: https://www.telerik.com/products/aspnet-ajax/documentation/knowledge-base/common-cryptographic-weakness
+    2017-11317: &async_upload
+      ranges: [["0", "2017.2.711"]]
+      repaired: [["2017.2.711"]]
+      unless: [{patch: "patch of August 2017", where: "The description of Telerik.Web.UI.dll says Telerik.Web.UI.Patch"}]
+      source: https://www.telerik.com/products/aspnet-ajax/documentation/knowledge-base/asyncupload-unrestricted-file-upload
+    2017-11357: *async_upload
+    2019-18935: {ranges: [["0", "2020.1.114"]], repaired: [["2020.1.114"]], source: "https://www.telerik.com/products/aspnet-ajax/documentation/knowledge-base/common-cryptographic-weakness"}
+
+- id: triofox
+  name: Gladinet Triofox
+  products: ["triofox", "centrestack and triofox"]
+
+- id: trueconf-client
+  name: TrueConf, client
+  products: ["trueconf client"]
+  flaws:
+    2026-3502: {ranges: [["8.1.0", "8.5.3"]], unknown: true, source: "https://www.cve.org/CVERecord?id=CVE-2026-3502"}
+
+- id: trueconf-server
+  name: TrueConf Server
+  scheme: early2
+  products: ["trueconf server"]
+
+- id: veeam-backup-replication
+  name: Veeam Backup & Replication
+  products: ["veeam backup & replication", "backup & replication", "backup and replication"]
+  # Its patches do not change the number in the list of programs
+  patches_hide: In the console of Veeam under Help, About
+  flaws:
+    2022-26500: &distribution_service
+      ranges: [["0", "10.0.1.4855"], ["11.0", "11.0.1.1262"]]
+      repaired: [["11.0.1.1262"]]
+      unknown: true
+      unless:
+        - {patch: "10a P20220304", where: "In the console of Veeam under Help, About", from: "10.0.1.4854", below: "10.0.1.4855"}
+        - {patch: "11a P20220302", where: "In the console of Veeam under Help, About", from: "11.0.1.1261", below: "11.0.1.1262"}
+      source: https://www.veeam.com/kb4288
+    2022-26501: *distribution_service
+    2023-27532:
+      ranges: [["0", "11.0.1.1262"], ["12.0", "12.0.0.1421"]]
+      repaired: [["12.0.0.1421"]]
+      unknown: true
+      unless:
+        - {patch: "11a P20230227", where: "In the console of Veeam under Help, About", from: "11.0.1.1261", below: "11.0.1.1262"}
+        - {patch: "12 P20230223", where: "In the console of Veeam under Help, About", from: "12.0.0.1420", below: "12.0.0.1421"}
+      source: https://www.veeam.com/kb4424
+    # The record says "12.1.2" and calls everything else good. Veeam: "12.1.2.172 and all earlier version 12 builds", and older ones "should be considered vulnerable"
+    2024-40711: {ranges: [["0", "12.2.0.334"]], repaired: [["12.2.0.334"]], source: "https://www.veeam.com/kb4649"}
+
+- id: veeam-spc
+  name: Veeam Service Provider Console
+  products: ["service provider console"]
+
+- id: vmware-workstation
+  name: VMware Workstation
+  products: ["workstation", "vmware workstation", "vmware workstation pro / player (workstation)", "workstation pro"]
+  spoken: ["VMware Workstation"]
+
+- id: whatsup-gold
+  name: WhatsUp Gold
+  years: 2000
+  products: ["whatsup gold"]
+
+- id: wing-ftp-server
+  name: Wing FTP Server
+  products: ["wing ftp server"]
+  spoken: ["Wing FTP Server"]
+
+- id: winrar
+  name: WinRAR
+  products: ["winrar"]
+  spoken: ["RARLAB WinRAR", "WinRAR"]
+  flaws:
+    2018-20250: {ranges: [["0", "5.62"]], repaired: [["5.70"]], unknown: true, source: "https://www.cve.org/CVERecord?id=CVE-2018-20250"}
+    2023-38831: {ranges: [["0", "6.23"]], repaired: [["6.23"]], source: "https://www.cve.org/CVERecord?id=CVE-2023-38831"}
+    # The record names only the version that was tried
+    2025-6218: {ranges: [["0", "7.12"]], repaired: [["7.12"]], source: "https://www.win-rar.com/singlenewsview.html?&tx_ttnews%5Btt_news%5D=283&cHash=a64b4a8f662d3639dec8d65f47bc93c5"}
+    2025-8088: {ranges: [["0", "7.13"]], repaired: [["7.13"]], source: "https://www.win-rar.com/singlenewsview.html?&tx_ttnews%5Btt_news%5D=283&cHash=a64b4a8f662d3639dec8d65f47bc93c5"}
+
+- id: wps-office
+  name: WPS Office
+  products: ["wps office"]
+  flaws:
+    2024-7262: {ranges: [["12.2.0.13110", "12.2.0.16412"]], repaired: [["12.2.0.16412"]], unknown: true, source: "https://www.cve.org/CVERecord?id=CVE-2024-7262"}
+
+- id: ws-ftp-server
+  name: WS_FTP Server
+  scheme: early2
+  products: ["ws_ftp server"]
+  flaws:
+    # Only where the module "Ad Hoc Transfer" is installed. Nobody looks for it yet
+    2023-40044: {ranges: [["0", "8.7.4"], ["8.8.0", "8.8.2"]], repaired: [["8.7.4", "8.8"], ["8.8.2"]], source: "https://www.cve.org/CVERecord?id=CVE-2023-40044"}
