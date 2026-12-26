@@ -1,0 +1,4 @@
+GET    /logs                                         viewer
+GET    /scans/{id}/machines/{n}/log                  viewer
+GET    /scans/{id}/machines/{n}/bundle               operator
+GET    /machines/{id}/why                            viewer

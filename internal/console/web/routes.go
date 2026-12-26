@@ -250,6 +250,7 @@ func (s *Server) areas() []area {
 		{"credentials", s.credentialRoutes()},
 		{"scans", s.scanRoutes()},
 		{"schedules", s.scheduleRoutes()},
+		{"log_pages", s.logPageRoutes()},
 		{"discovery", s.discoveryRoutes()},
 		{"tasks", s.taskRoutes()},
 		{"activity", s.activityRoutes()},

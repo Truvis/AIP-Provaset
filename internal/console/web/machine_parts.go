@@ -298,6 +298,8 @@ func newSourceRow(x core.AccessSource, eco model.Ecosystem) SourceRow {
 // never did: what depends on it and how to change that.
 type LostFact struct {
 	Fact, Name string
+	// From is the file or the command that it is read from, when it has one.
+	From string
 	// Until is the day of the last scan that could read it.
 	Until      string
 	Since      string

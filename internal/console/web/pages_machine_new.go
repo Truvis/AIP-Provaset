@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"provaset/internal/console/core"
+	"provaset/internal/model"
 )
 
 // "Add a machine" leads through five steps (CONSOLE.md section 6). The first
@@ -112,12 +113,18 @@ type scanStep struct {
 
 // machineDonePage is the data of pages/machine-new-done.html.
 type machineDonePage struct {
-	*machinePage
+	core.Machine
+	Host     Host
+	Open     int
+	Shown    string // the mark of the answer, "" when it is not known
+	Lead     string
+	Answer   string
 	Took     string
 	Checked  string
-	Tag      string
 	Schedule Segment
 }
+
+func (machineDonePage) Place() string { return "/machines" }
 
 func (s *Server) machineNew(w http.ResponseWriter, r *Request) error {
 	q := r.URL.Query()
@@ -796,13 +803,13 @@ func (s *Server) stepScan(r *Request, m core.Machine) (*scanStep, error) {
 // machineDone is the page after the first scan.
 func (s *Server) machineDone(w http.ResponseWriter, r *Request, m core.Machine) error {
 	ctx, p, services := r.Context(), r.Principal, s.opts.Services
-	page := &machineDonePage{machinePage: &machinePage{Machine: m, Host: newHost(m.Name, machineHref(m.ID)), Trouble: core.TroubleOf(m)}}
+	page := &machineDonePage{Machine: m, Host: newHost(m.Name, machineHref(m.ID))}
 	open, err := s.openOn(ctx, r, []core.Machine{m})
 	if err != nil {
 		return err
 	}
 	page.Open = open[m.ID].Findings
-	if err := s.machineAnswer(ctx, r, page.machinePage, open[m.ID], false); err != nil {
+	if err := s.firstAnswer(ctx, r, page, open[m.ID]); err != nil {
 		return err
 	}
 	scans, err := services.Scans.OfMachine(ctx, p, m.ID, core.Page{Limit: 1})
@@ -828,4 +835,81 @@ func (s *Server) machineDone(w http.ResponseWriter, r *Request, m core.Machine) 
 		page.Schedule = Segment{Text: core.Visible(next[0].Name, 80) + " takes it from now on" + why, Href: "/schedules/" + next[0].ScheduleID}
 	}
 	return s.Render(w, r, http.StatusOK, "machine-new-done", shortName(m.Name)+" is checked", page)
+}
+
+// answer says in one or two sentences what the first scan has found.
+func (s *Server) firstAnswer(ctx context.Context, r *Request, page *machineDonePage, g core.MachineGroup) error {
+	m := page.Machine
+	worst, gap := worstOf(g), m.VersionText()
+	if m.Versions != nil {
+		gap = m.Versions.Text()
+	}
+	defer func() {
+		if gap != "" {
+			page.Answer = strings.TrimSpace(page.Answer + " " + gap)
+		}
+		if old := core.OldProgramsText(m.OldPrograms); old != "" {
+			page.Answer = strings.TrimSpace(page.Answer + " " + old)
+		}
+	}()
+	page.Shown = string(worst)
+	fixes, err := s.opts.Services.Findings.Fixes(ctx, r.Principal, core.FindingFilter{States: listStates(), Machines: []string{m.ID}, FixKinds: []core.FixKind{core.FixUpdate}}, core.Page{Limit: core.MaxPageSize})
+	if err != nil {
+		return err
+	}
+	closes := 0
+	for _, f := range fixes.Items {
+		closes += f.Findings
+	}
+	updates := ""
+	switch n := len(fixes.Items); {
+	case n == 0:
+	case closes == g.Findings && g.Findings == 1:
+		updates = " 1 update closes it."
+	case closes == g.Findings:
+		updates = " " + plural(n, "1 update closes", "%s updates close") + " all " + num(g.Findings) + "."
+	default:
+		updates = " " + plural(n, "1 update closes", "%s updates close") + " " + num(closes) + " of them."
+	}
+	exposed, version := g.Verdicts[model.VerdictExposed], g.Verdicts[core.ExposedByVersion]
+	switch worst {
+	case "":
+		page.Shown, page.Lead = "nothing", "Nothing open."
+		page.Answer = "The last scan found no flaw that the detection content knows."
+		if gap != "" { // no green mark for a machine that was compared in part
+			page.Shown, page.Lead = "", "Nothing open in what could be compared."
+			page.Answer = ""
+		}
+		if g.Findings > 0 {
+			page.Answer = plural(g.Findings, "1 finding is open, and an exception covers it.", "%s findings are open, and exceptions cover all of them.")
+		}
+	case model.VerdictExposed:
+		page.Lead = "Exposed."
+		known, err := s.opts.Services.Findings.Total(ctx, r.Principal, core.FindingFilter{States: []core.FindingState{core.FindingOpen}, Machines: []string{m.ID}, KEV: new(true), Verdicts: []model.Verdict{model.VerdictExposed}})
+		if err != nil {
+			return err
+		}
+		if g.Findings == 1 {
+			page.Answer = "1 finding is open."
+			if known.N > 0 {
+				page.Answer = "1 finding is open, on a flaw that attackers are known to use."
+			}
+		} else {
+			page.Answer = num(exposed) + " of " + num(g.Findings) + " open findings " + map[bool]string{true: "is", false: "are"}[exposed == 1] + " exposed"
+			if known.N > 0 {
+				page.Answer += ", " + num(known.N) + " on " + map[bool]string{true: "a flaw", false: "flaws"}[known.N == 1] + " that attackers are known to use"
+			}
+			if version > 0 {
+				page.Answer += ", " + plural(version, "1 more is", "%s more are") + " exposed by version alone"
+			}
+			page.Answer += "."
+		}
+		page.Answer += updates
+	case model.VerdictPotential:
+		page.Lead, page.Answer = "Potential.", "The web server names a version with a known flaw. Only a login can show whether it is fixed."
+	default:
+		page.Lead = core.VerdictLabel(worst) + "."
+		page.Answer = plural(g.Findings, "1 finding is open.", "%s findings are open.") + updates
+	}
+	return nil
 }

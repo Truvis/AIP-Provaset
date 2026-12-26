@@ -29,6 +29,7 @@ func accessPages() []string {
 	return []string{
 		"/machines", "/machines?group=owner", "/machines?group=tag", "/machines?group=unit", "/machines?group=owner&open=g.Web", "/machines?group=os&sort=name", "/machines?group=owner&q=web", "/machines?unsupported=true", "/machines?group=unit&unit=", "/machines?q=web&access=full", "/machines?sort=access", "/machines?q=nothing-has-this-name", "/machines?tag=payments&owner=Web",
 		"/machines?columns=address&columns=key&columns=importance&columns=internet&columns=added&columns=next&columns=tag",
+		machineHref(long) + "/findings", machineHref(long) + "/activity?kind=access",
 		"/machines/new", "/machines/new?like=" + long, "/machines/new?machine=" + long + "&step=key", "/machines/new?machine=" + long + "&step=identity", "/machines/new?machine=" + long + "&step=access", "/machines/new?machine=" + long + "&step=scan", "/machines/new?machine=" + long,
 		"/machines/new?machine=" + waits, "/machines/import", "/machines/selection", "/machines/save-filter?tag=web",
 		"/access", "/host-keys", "/credentials", "/discovery", "/scans", "/scans?state=completed", "/scans?trigger=api", "/scans?q=web", "/scans?q=nothing-has-this-name", "/scans/new", "/scans/new?tag=web", "/stop", "/schedules", "/schedules/new", "/schedules/new?tag=web",
@@ -186,7 +187,7 @@ func TestNameOfAWebServer(t *testing.T) {
 	if id == nil {
 		t.Fatalf("%s: %.300s", made.Path, made.text())
 	}
-	if a := v.get("/machines/"+id[1]).has(t, 200, "http://10.30.0.40"); !strings.Contains(a.Body, "<h1>Shop</h1>") {
+	if a := v.get("/machines/"+id[1]).has(t, 200, "http://10.30.0.40"); !strings.Contains(a.Body, `<h1><span class="host">Shop</span></h1>`) {
 		t.Errorf("the page has no title with the name: %.300s", a.text())
 	}
 }
@@ -237,6 +238,62 @@ func TestMachineList(t *testing.T) {
 	v.post("/machines/selection", url.Values{"group": {"g.Shop"}, "list": {"group=unit"}, "do": {"owner"}}).has(t, 200, "web-01").hasNot(t, "web-02")
 	v.as("l.costa")
 	v.get("/machines").has(t, 200, "500 machines").hasNot(t, "Add a machine", "Select web-01")
+}
+
+// TestMachineParts: each part of a machine has its page, and none of them says
+// more than what was read.
+func TestMachineParts(t *testing.T) {
+	v := visit(t, demo.Options{Size: demo.Usual}, "j.hale")
+	long := machineHref(machineOf(demo.LongName))
+	page := v.get(long).has(t, 200, "Debian 12", "High importance", "Checked today, 05:12 UTC", "are open to attack", "What was read", "exposed, ", "with a flaw that attackers use", "sudo apt-get update && sudo apt-get install --only-upgrade", "Make tasks", "Open findings by update", "of the last ", "for this machine", "Last events", "Checked, no change", "parts read")
+	page.hasNot(t, "Listens")
+	v.checkPage(page)
+	v.get(long+"/findings").has(t, 200, "3 open findings in 2 packages", "All commands", "What nobody can say", "Programs built by hand, containers", "Closed here", "Select all 3 of this machine").hasNot(t, "Is another flaw on it?")
+	v.get(long+"/activity").has(t, 200, "What happened here", "Discussion", "How it came here", "Checked ", " times, no change")
+	v.get(long+"/activity?kind=person").has(t, 200, "reported as fixed CVE-2024-6387").hasNot(t, "no change")
+	v.get(long+"/activity?kind=nothing").has(t, 400)
+	v.get(long+"/scans").has(t, 200, "Scan by scan", "Took", "Nothing is closed", "Check again now", "It takes all machines")
+	// A machine that nobody has looked into yet, and one that cannot be read.
+	waits := v.get(machineHref(machineOf("kiosk-lobby-01"))).has(t, 200, "Never read", "Never checked", "An empty list says nothing about it.", "What is missing", "It has no SSH key yet")
+	waits.hasNot(t, "Nothing open", "parts read")
+	if strings.Contains(waits.Body, `<span class="n">0</span>`) {
+		t.Error("a machine that was never read has a number of findings")
+	}
+	v.get(machineHref(machineOf("legacy-billing-02"))).has(t, 200, "Not checked since 16 December 2026.", "2 findings from that scan stay open. A failed scan closes nothing.", "Compare the two keys", "Not checked: the host key is not approved")
+	v.get(machineHref(machineOf("legacy-billing-02"))+"/scans").has(t, 200, "Not checked, the host key is not approved")
+	v.get(machineHref(machineOf("print-gw-01"))+"/access").has(t, 200, "One part is no longer readable", "could be read until 23 Dec", "It is meant to be closed", "7 of 8 parts were read", "Not read, permission denied")
+	v.get(machineHref(machineOf("print-gw-02"))+"/access").has(t, 200, "The key is not accepted", "It has failed since 21 December.", "Use another key", "8 of 8 parts were read, on 20 December 2026", "From the scan of 20 December 2026.")
+	v.get(machineHref(machineOf("db-replica-01"))+"/access").has(t, 200, "One part cannot be read", "was never readable for this account")
+	v.get(machineHref(machineOf("web-03"))+"/findings").has(t, 200, "Nothing is open on this machine", "A flaw that has no detection is not found.")
+	v.post("/machines/"+machineOf("web-03"), url.Values{"mname": {"web-03"}, "importance": {"high"}, "internet": {"yes"}}).has(t, 200, "Its scans are paused.", "Not checked since")
+	v.as("l.costa")
+	if a := v.get(long).has(t, 200, "Watch", "Last events"); strings.Contains(a.Body, long+"/edit") || strings.Contains(a.Body, "/tasks/new") || strings.Contains(a.Body, "/check\"") {
+		t.Error("a viewer is offered what only an operator may do")
+	}
+	v.get(long+"/activity").has(t, 200, "Discussion").hasNot(t, "Write a comment")
+	v.get(long+"/edit").has(t, 403)
+}
+
+// TestMachineWithManyFindings: the page shows the first groups and leads to the
+// rest.
+func TestMachineWithManyFindings(t *testing.T) {
+	v := visit(t, demo.Options{Size: demo.Large}, "j.hale")
+	groups, err := v.s.opts.Services.Findings.ByMachine(t.Context(), v.who, core.FindingFilter{States: listStates()}, core.Page{Limit: core.MaxPageSize})
+	if err != nil {
+		t.Fatal(err)
+	}
+	most := slices.MaxFunc(groups.Items, func(a, b core.MachineGroup) int { return a.Findings - b.Findings })
+	usual := machineGroups
+	defer func() { machineGroups = usual }()
+	machineGroups = 2
+	at := machineHref(most.Machine.ID)
+	list := v.get(at+"/findings").has(t, 200, count(most.Findings, "open finding", "open findings"), "in the list of all findings")
+	if n := strings.Count(list.Body, `<details class="upd"`); n != machineGroups || strings.Count(list.Body, `name="finding"`) > machineGroups*rowsOfGroup {
+		t.Errorf("%d updates and %d findings on one page", n, strings.Count(list.Body, `name="finding"`))
+	}
+	v.checkPage(list)
+	rest := list.href(t, "/findings?group=fix&machine="+most.Machine.ID)
+	v.get(rest).has(t, 200, num(most.Findings))
 }
 
 func TestChangeAndRemoveMachine(t *testing.T) {

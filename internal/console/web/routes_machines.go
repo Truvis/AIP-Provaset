@@ -19,8 +19,10 @@ func (s *Server) machineRoutes() []Route {
 		{Method: get, Pattern: "/machines/{id}", Access: viewer, Handler: s.machineShow},
 		// The parts of a machine. Each has its own address, and /edit are the
 		// settings.
+		{Method: get, Pattern: "/machines/{id}/findings", Access: viewer, Handler: s.machineFindingsShow},
 		{Method: get, Pattern: "/machines/{id}/access", Access: viewer, Handler: s.machineAccessShow},
 		{Method: get, Pattern: "/machines/{id}/scans", Access: viewer, Handler: s.machineScansShow},
+		{Method: get, Pattern: "/machines/{id}/activity", Access: viewer, Handler: s.machineActivityShow},
 		{Method: get, Pattern: "/machines/{id}/host-key", Access: viewer, Handler: s.hostKeyShow}, // a key that waits or has changed
 		{Method: get, Pattern: "/machines/{id}/edit", Access: operator, Handler: s.machineEdit},
 		{Method: post, Pattern: "/machines/{id}", Access: operator, Handler: s.machineUpdate},
