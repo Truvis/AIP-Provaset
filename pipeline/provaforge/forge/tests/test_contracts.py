@@ -79,7 +79,7 @@ def test_provider_check_finds_what_would_be_refused():
 
 def test_both_output_schemas_have_the_same_claim():
     assert contracts.schema("reading")["$defs"] == contracts.schema("answer")["$defs"]
-    ready = [name for name, shape in library.shapes().items() if shape["status"] != "planned"]
+    ready = [name for name, shape in library.shapes().items() if shape["status"] != "planned" and shape["reader_view"]]  # a harmless test comes from public research
     assert contracts.schema("reading")["properties"]["shape"]["enum"] == ready
 
 

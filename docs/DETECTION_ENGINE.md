@@ -1,6 +1,6 @@
 # The detection engine: how a flaw becomes a check
 
-Contract, version 1.3, 2026-12-26. The product owner calls this the most important part of Provaset. It extends `docs/SPEC.md`, `docs/AUTHORING.md` and `docs/COVERAGE.md` and is built in `pipeline/provaforge/forge`.
+Contract, version 1.4, 2026-12-26. The product owner calls this the most important part of Provaset. It extends `docs/SPEC.md`, `docs/AUTHORING.md` and `docs/COVERAGE.md` and is built in `pipeline/provaforge/forge`.
 
 **Its task:** turn public information about a flaw into a check that is true, proven and small, for as many flaws as possible, and know when it must not say anything.
 
@@ -36,6 +36,8 @@ So most attacks do not need an idea each time. They can be written down once as 
 | F14 | Proof travels along | Claims, states, lab results, attacks and score are kept with the check, so that the console can show how it was proven |
 | F15 | People | The engine never signs and never sets `reviewed_by`. What a person has to look at is one page: what the check says, the quotes, what stays unknown, what was attacked |
 | F16 | Clean room | No check, text or data of another scanner is read or compared at any step |
+| F17 | Public research | The repair with its tests, write-ups and public checkers are read as text, after the maker. What stays is claims with quote, address, day, hash and rank. They open questions and warnings and take "not exposed" away. They never give it (`docs/SAFE_TESTS.md` 2) |
+| F18 | Harmless test | A question of a closed list whose answer differs on a flawed and on a repaired service, shown on real programs. Code of others is never run. When only a harmful one tells them apart there is none, and the engine says so (`docs/SAFE_TESTS.md` 3 to 7) |
 
 ### What version 1.1 changed, and why
 
@@ -64,13 +66,15 @@ Everything here belongs to the contract and not to one half. `python -m provafor
 
 | File in `pipeline/provaforge/forge` | Holds |
 | --- | --- |
-| `shapes/*.yaml` | 17 shapes, each with form, expression, states, proof, recipe, highest tier and what it can never say |
+| `shapes/*.yaml` | 18 shapes, each with form, expression, states, proof, recipe, highest tier and what it can never say |
 | `states.yaml` | States that most shapes share, in words that every recipe knows |
-| `attacks.yaml` | 33 classes of counterexamples: cause, where it was seen, how code builds the case, needed facts, shapes, what answers it today |
+| `attacks.yaml` | 38 classes of counterexamples, five of them for the harmless test alone: cause, where it was seen, how code builds the case, needed facts, shapes, what answers it today |
 | `programs.yaml` | 16 programs: packages, names at other builders, main files, test command, fields with secrets |
 | `known_flaws.yaml` | The 67 known flaws by shape. **For counting and the benchmark only. It holds the answers of the blind trial and never goes near a reader** |
 | `rules/reader.md`, `rules/question.md` | What a reader and a third reading are told |
 | `library.py`, `contracts.py`, `templates.py`, `packets.py` | Loading and checking the data, schemas and hashes, form to expression, what a model gets |
+| `questions.json` | The closed list of harmless questions, written by a test of the scanner |
+| `public/`, `safe/` | Public research and the harmless test (`docs/SAFE_TESTS.md`) |
 | `front/` | The front half. `gaps.yaml` holds the work orders, `manuals.yaml` the addresses of manuals |
 
 | Schema in `schema/forge` | Document |
@@ -84,6 +88,8 @@ Everything here belongs to the contract and not to one half. `python -m provafor
 | `workorders` | What the scanner lacks, and what each would open |
 | `inputs` | The pages, feeds, rules and programs that a form rests on, for opening it again |
 | `queue` | Every flaw with its state, and a reason for each one without a check |
+| `public-reading`, `public` | What a reader returns about the research of others, and the claims and signs that stay |
+| `safetest`, `safeproof` | The harmless test with its states, and what the lab and its gate say |
 | `benchmark` | One run of the benchmark |
 | `shape` | An entry of the catalogue |
 
@@ -107,6 +113,7 @@ Everything here belongs to the contract and not to one half. `python -m provafor
 | `kernel-module` | modules, whether loadable is enough, modules and functions that are blocked with them | not loaded, not built in, and blocked by an `install` line or not there | T3, T1 with a virtual machine |
 | `kernel-setting` | name, open values | never. No fact reads what holds after the next start | T3 |
 | `outside-answer` | header, pattern, versions | never. It says "potential" and comes on top of another shape | T3 |
+| `safe-test` | the harmless test. No reader of the maker's pages chooses it, it comes from F17 | never. It says "seen", or nothing | T3 |
 | `windows-build-and-setting`, `device-version-and-setting` | planned, waits for the facts of branch `platforms` | | |
 | `custom` | an expression that a person writes | only by a person | T3 |
 
@@ -136,6 +143,7 @@ The 7 samples, the 12 of batch 1 and the 48 of batch 2, from `known_flaws.yaml`.
 | `kernel-module` | 0 | 0 | 3 | 3 | 5 | 0 |
 | `kernel-setting` | 0 | 0 | 0 | 0 | 1 | 1 |
 | `outside-answer` | 0 | 0 | 0 | 0 | 0 | 0 |
+| `safe-test` | 0 | 0 | 0 | 0 | 0 | 0 |
 | `windows-build-and-setting` | 0 | 0 | 0 | 0 | 0 | 0 |
 | `device-version-and-setting` | 0 | 0 | 0 | 0 | 0 | 0 |
 | `custom` | 0 | 0 | 1 | 1 | 3 | 3 |
@@ -156,10 +164,11 @@ The 7 samples, the 12 of batch 1 and the 48 of batch 2, from `known_flaws.yaml`.
 | text | 9 | 12 | The program reads the text in another way than the scanner |
 | time | 3 | 2 | The program, its text or the kernel is older than what is on disk |
 | sight | 2 | 1 | The account does not see everything |
+| outside | 5 | 0 | A question from outside is answered in a way that means something else. For `safe-test` only, from the study and not from batch 1 |
 
 One counterexample of CVE-2025-10230 (W8) is several in one and counts three times. The largest class is `start-options-elsewhere` with 17, then `build-of-another-release` with 8 in eight checks.
 
-**What answers them today:** 21 classes are covered by the engine, 11 partly, one is open (`saved-and-live-differ`, no fact reads the files of `sysctl.d`). For 17 classes the scanner gave the wanted answer on written facts. **None has been shown in a lab with the present engine.** The field `measured` in `attacks.yaml` says which is which. The back half has to raise it, class by class.
+**What answers them today,** without the group `outside`, which the lab of `docs/SAFE_TESTS.md` has shown: 21 classes are covered by the engine, 11 partly, one is open (`saved-and-live-differ`, no fact reads the files of `sysctl.d`). For 17 classes the scanner gave the wanted answer on written facts. **None has been shown in a lab with the present engine.** The field `measured` in `attacks.yaml` says which is which. The back half has to raise it, class by class.
 
 A class says who knows the truth. It is always the program's own test command, the vendor's version list or the process list, never the scanner.
 
@@ -289,6 +298,8 @@ reopen.look(work, cve) -> list                          # what changed behind a 
 | `read --id CVE --way api, batch, handoff or replay` | Both readings, the questions, the form. Exit status 3 means that an answer is missing: give it and start the same command again |
 | `decide --id CVE --difference d02 --result c05` | A person settles what no reading could. `none` leaves the slot open |
 | `build --id CVE` | States and the check, tried with the scanner. It also writes `detection/<CVE>.version-only.json`, the same rows without the condition |
+| `public --find`, `public` | What others have written about the flaw, then two readings of it (F17) |
+| `safe-test make`, `safe-test prove` | The harmless test, and real programs in containers for it (F18) |
 | `review`, `queue`, `reopen`, `orders` | The page for a person, every flaw with its state, what changed, what the scanner lacks |
 
 **One answer, one question.** An answer belongs to the hash of its packet: rules, pages, order, task, schema, model and effort. When one of them changes, the folder of a hand-off keeps the old answer under another name and waits for a new one, a batch is sent again, and replay stops. A decision of a person belongs to the claims it was made on and is void when a new reading gives others.
@@ -338,7 +349,7 @@ orders.merge(...) -> dict                             # work orders with the num
 2. The back half never changes a form. A form that cannot be rendered, or a state that contradicts a claim, comes back as a decision with a reason, and the front half opens the flaw again.
 3. The back half never sees the texts of web pages, only quotes in claims. The front half never sees proof, attacks or scores of the same flaw before its form is final.
 4. Versions, epochs and package names in a form come from rows and `programs.yaml` and have `by: code`.
-5. Commands: `front/cli.py` and `back/cli.py` each have `register(subparsers)`. `python -m provaforge.forge` finds them. `pipeline/provaforge/cli.py` is not touched.
+5. Commands: `front/cli.py`, `back/cli.py`, `public/cli.py` and `safe/cli.py` each have `register(subparsers)`. `python -m provaforge.forge` finds them. `pipeline/provaforge/cli.py` is not touched.
 6. The benchmark is a third part, `forge/bench/`. It calls the two entries, plants the errors into evidence, and is built when both exist.
 7. New parts of the lab go into `forge/back/` and use `lab/e2e.py` as it is.
 
@@ -375,6 +386,8 @@ orders.merge(...) -> dict                             # work orders with the num
 - A check is not yet handed to `provaforge publish`, which knows the files of the older way only.
 
 **In this contract:** nobody but its author has read it. The rules for the readers have been tried on nobody. The classes were sorted by one agent. Names of packages at other builders in `programs.yaml` come from the dossiers and are not complete.
+
+**With an agent in a session** the skill `.claude/skills/build-detection` runs all of this step by step.
 
 ## 10. Order
 

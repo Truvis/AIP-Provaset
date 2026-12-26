@@ -43,6 +43,11 @@ classes:
   safe-by-another-way: {place: fact, first: "instances, options of the command line"}
   leftover-of-a-package: {place: rows, first: "binaries of the row"}
   secret-in-the-report: {place: fact, first: "fields with secrets in programs.yaml"}
+  repair-without-a-new-version: {place: reader, first: "a sign of what the service does in place of its version"}
+  feature-taken-for-the-flaw: {place: reader, first: "the weight of the sign: precondition"}
+  another-program-answers-alike: {place: shape, first: "one more sign that has to be seen together with the others"}
+  silence-taken-for-safety: {place: engine, first: "internal/safetest, what an unknown field decides"}
+  test-leaves-a-trace: {place: engine, first: "the question itself, in internal/safetest"}
 # A state of the table that got a wrong answer, by the question that it answers.
 questions:
   rows: rows

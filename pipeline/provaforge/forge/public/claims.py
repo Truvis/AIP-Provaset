@@ -304,7 +304,7 @@ def effect(form: dict[str, Any], claims: dict[str, Any], public: dict[str, Any] 
     where = {s["id"]: s["url"] for s in public["sources"]}
     lines, takes = [], False
     for claim in public["claims"]:
-        if claim["state"] == "void" or claim["does"] == "nothing":
+        if claim["state"] == "void" or claim["does"] == "nothing" or claim["kind"] == "cause":
             continue
         about = normalize_ws(claim["about"] or "").lower().rsplit("/", 1)[-1]
         if claim["kind"] == "condition" and about and about in known:
@@ -312,7 +312,7 @@ def effect(form: dict[str, Any], claims: dict[str, Any], public: dict[str, Any] 
         if claim["kind"] in ("not_enough", "affected_more", "condition"):
             takes = True
         word = {"called_safe": "calls something safe. That is not used. Ask the maker", "not_enough": "says that advice is not enough", "affected_more": "names more that is affected",
-                "condition": "names a condition that the maker does not", "trap": "warns of a trap"}[claim["kind"]]
+                "condition": "names a condition that no reading of the evidence has", "trap": "warns of a trap"}[claim["kind"]]
         address = where[claim["sources"][0]["source"]]
         lines.append(_line(f"{claim['id']}, public research ({claim['rank']}, {', '.join(claim['readers'])}) {word}: {claim['statement']} ({address[:120]})"))
     if not lines:

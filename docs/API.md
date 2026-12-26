@@ -26,6 +26,7 @@ Every package below is written and tested on its own. Status of the whole, on 25
 | `internal/rows` | Bundles of feed data: reading, lookup, decision for one host (section 8.1) |
 | `internal/kernels` | Which packages hold a kernel, under which name the feeds know it, which one runs (section 8.1) |
 | `internal/probe` | HTTP fingerprints and their safe-check |
+| `internal/safetest` | Harmless questions from outside, the rules that allow them, limits for a device (section 9.1) |
 | `internal/report` | JSON and table output, exit code of a report |
 | `internal/scan` | Orchestration of a scan (section 11) |
 | `cmd/provaset` | Command line, the `run` loop and its configuration |
@@ -118,8 +119,8 @@ func (Verdict) Actionable() bool  // exposed or potential: exit code 1
 type Applicability string  // ApplicabilityAffected, ApplicabilityNotAffected, ApplicabilityVersionUnknown, ApplicabilityNotApplicable
 type Basis string          // BasisVersion, BasisNoRow, BasisUnconditional, BasisConditionMet, BasisPreconditionFalse,
                            // BasisMitigationApplied, BasisExposureUnknown, BasisNotInstalled, BasisRemoteBanner, BasisPlatformEOL,
-                           // BasisUndetermined
-type Confidence string     // ConfidenceLocal, ConfidenceRemoteBanner
+                           // BasisUndetermined, BasisHarmlessTest. b.SeenBy() is the word for people
+type Confidence string     // ConfidenceLocal, ConfidenceRemoteBanner, ConfidenceHarmlessTest
 type Tier string           // TierT1, TierT2, TierT3, TierDraft; Valid(), Released()
 type Ecosystem string      // EcosystemDeb, EcosystemRPM, EcosystemAPK, EcosystemProduct; Valid(), Scheme(), Manager()
 const SchemeDeb, SchemeRPM, SchemeAPK, SchemeGeneric
@@ -132,7 +133,7 @@ func Levels() []Level
 func (Level) Valid() bool
 func (Level) Rank() int    // critical 5 ... info 1, unknown 0, invalid -1
 func (Level) Lower() Level // one step down; info and unknown stay
-const TransportLocal, TransportRootfs, TransportSSH, TransportDocker, TransportHTTP
+const TransportLocal, TransportRootfs, TransportSSH, TransportDocker, TransportHTTP, TransportOutside
 const AlgorithmEd25519 = "ed25519"
 
 type CompareFunc func(scheme, a, b string) (int, error)   // vercmp.Compare has this type
@@ -250,7 +251,7 @@ type Detection struct {
     Applicability ApplicabilityRows      // .Rows []Row
     Requires []FactRequest
     Exposure *Condition                  // nil = no exposure condition
-    Mitigations []Mitigation; Probes []Probe
+    Mitigations []Mitigation; Probes []Probe; SafeTest *SafeTest   // nil = no harmless test
     Validation Validation; Provenance Provenance; Tests []Test
 }
 type Severity  struct { Label Level; CVSSv3 *float64; Vector string }
@@ -702,6 +703,22 @@ const MaxProbesPerDetection, MaxPathLen, MaxQueryLen = 3, 200, 100
 - `Ask` says why there is no finding. `Outside` is nil when a header is missing, does not match or cannot be compared, so a server that hides its banner is not taken for a fixed one.
 - `Run` refuses a detection whose probes fail `Lint`, before sending anything.
 
+### 9.1 `internal/safetest`
+
+```go
+func ParseRules(data []byte) (*Rules, error)                      // a file provaset-control/1
+func (r *Rules) Decide(address netip.Addr) Decision               // nil Rules allow nobody
+func ParseTarget(text string) (Target, error)                     // outside:host:port/service, form only
+func Open(ctx context.Context, target Target, opts Options) (*Session, error)
+func (s *Session) Test(ctx context.Context, det *model.Detection) (model.SafeTestResult, *model.Finding, error)
+func Lint(det *model.Detection) []model.Issue                     // code model.IssueSafeTest
+func Catalogue() []Question                                       // the closed list, and nothing else can be asked
+```
+
+- A finding comes only with the outcome `seen`. Its verdict is `exposed` when every clause of the way is about behaviour and `decides` is set, else `potential`.
+- No outcome gives `not_affected` or `affected_not_exposed`. `scan` hands the caller a reason and no finding, so nothing that follows findings can close one.
+- `Test` refuses a test that fails `Lint` with `ErrUnsafe` before a connection is opened. Limits: `docs/SAFE_TESTS.md` section 3.
+
 ## 10. `internal/report`
 
 ```go
@@ -735,6 +752,8 @@ type Options struct {
     Open             collect.OpenOptions  // Open.Warn is ignored, Warn is used
     ProbeInsecureTLS bool
     HTTPClient       *http.Client         // sends the probes. nil: the client of package probe
+    Rules            *safetest.Rules      // who may be asked harmless questions. nil: nobody
+    DialOutside      func(ctx context.Context, network, address string) (net.Conn, error)   // connections of outside: targets
     OnResult         func(target string, r Result)   // every loaded detection of every target that could be scanned, then every
                                                      // finding of the version rows and the platform table, then the rest of Earlier
     Earlier          func(target string) []Earlier   // the findings that the caller has of a target from earlier scans

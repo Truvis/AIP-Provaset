@@ -678,6 +678,10 @@ Safe-check rules, enforced by the schema and the probe lint: method `GET`, `HEAD
 
 A match gives a `potential` finding with confidence `remote_banner`. A version outside the range gives nothing. A probe never clears or lowers a finding. Do not write a probe that sends anything a server could treat as an attack, and do not put exploit strings in a path.
 
+### 6.1 The harmless test
+
+`safe_test` is a question from outside whose answer differs on a flawed and on a repaired service. Its questions come from a closed list by name, and it is made by the engine from public research and shown in the lab before it stands in a detection. Do not write one by hand. `docs/SAFE_TESTS.md` has the list, the limits, and what an answer means. A probe reads a header that a server shows to everybody and runs on every web target. A harmless test runs only where an admin has switched it on.
+
 ## 7. Lint
 
 `provaset lint` reports errors and warnings. A detection with an error is not loaded.

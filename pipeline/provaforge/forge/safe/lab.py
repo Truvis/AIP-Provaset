@@ -38,6 +38,8 @@ LABEL = "provaset.safe-test=1"
 READY_S = 240
 SETTLE_S = 3
 QUIET_TRIES = 40
+REST_TRIES = 50  # 150 seconds. Postfix keeps a worker for 100 after any client
+ESTABLISHED, LISTENS = "01", "0A"  # as /proc/net/tcp writes them
 MAX_PROGRAM_BYTES = 400 * 1024 * 1024
 
 
@@ -60,9 +62,7 @@ def _docker(*args: str, check: bool = True, timeout: int = 300) -> str:
 # --- programs ---------------------------------------------------------------------
 
 
-def program(name: str, folder: Path) -> Path:
-    """The archive of a program, fetched once from its project and held against its hash. Returns the unpacked directory."""
-    entry = recipes()["programs"][name]
+def _fetch(name: str, entry: dict[str, str], folder: Path) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / entry["url"].rsplit("/", 1)[-1]
     if not path.is_file():
@@ -74,6 +74,17 @@ def program(name: str, folder: Path) -> Path:
         path.write_bytes(data)
     if hashlib.sha256(path.read_bytes()).hexdigest() != entry["sha256"]:
         raise LabError(f"{path} is not the file that recipes.yaml names")
+    return path
+
+
+def program(name: str, folder: Path) -> Path:
+    """The archive of a program, fetched once from its project and held against its hash. Returns the unpacked directory."""
+    entry = recipes()["programs"][name]
+    if "files" in entry:  # several packages that are installed together
+        for part in entry["files"]:
+            _fetch(name, part, folder / name)
+        return folder / name
+    path = _fetch(name, entry, folder)
     if path.suffix == ".deb":
         return path
     if entry.get("file"):
@@ -92,7 +103,7 @@ def image(name: str) -> None:
     if _docker("images", "-q", name).strip():
         return
     entry = recipes()["images"].get(name)
-    if entry is None:
+    if not entry:
         _docker("pull", "-q", name, timeout=1800)
         return
     info(f"building {name}")
@@ -114,6 +125,7 @@ class Machine:
     def __init__(self, cve: str, spec: dict[str, Any], programs: Path) -> None:
         self.spec, self.name = spec, f"{PREFIX}-{cve[4:].lower()}-{spec['name']}"
         self.programs = programs
+        self.restless: set[str] = set()
 
     def __enter__(self) -> "Machine":
         _docker("rm", "-f", self.name, check=False)
@@ -145,13 +157,22 @@ class Machine:
     def shell(self, command: str) -> str:
         return _docker("exec", self.name, "sh", "-c", command, check=False)
 
+    def sockets(self, state: str, port: int) -> list[str]:
+        """The other ends of the connections of a port, from the table of the kernel. Old and small systems have no other tool."""
+        out = []
+        for line in self.shell("cat /proc/net/tcp /proc/net/tcp6 2>/dev/null").splitlines():
+            row = line.split()
+            if len(row) > 3 and row[3] == state and row[1].endswith(f":{port:04X}"):
+                out.append(row[2])
+        return sorted(out)
+
     def _wait(self) -> None:
         port = self.spec["port"]
         for _ in range(READY_S):
             state = _docker("inspect", "-f", "{{.State.Running}}", self.name).strip()
             if state != "true":
                 raise LabError(f"{self.name} has ended: {_docker('logs', '--tail', '5', self.name, check=False)[-300:]}")
-            if re.search(rf":{port}\b", self.shell("ss -ltnH 2>/dev/null || netstat -ltn 2>/dev/null")):
+            if self.sockets(LISTENS, port):
                 time.sleep(self.spec.get("settle_s", SETTLE_S))
                 return
             time.sleep(1)
@@ -176,32 +197,58 @@ class Machine:
             "started": _docker("inspect", "-f", "{{.State.StartedAt}} {{.RestartCount}}", self.name).strip(),
             "processes": sorted(" ".join(row.split())[:200] for row in rows),
             "files": sorted(_docker("diff", self.name).splitlines()),
-            "connections": sorted(line for line in self.shell("ss -tnH state established 2>/dev/null").splitlines() if re.search(rf":{self.spec['port']}\b", line)),
+            "connections": self.sockets(ESTABLISHED, self.spec["port"]),
         }
 
     def quiet(self) -> dict[str, Any]:
-        """The first look after which nothing moves any more. A program that is still starting writes files of its own."""
+        """The first look after which nothing moves any more. A program that is still starting writes files of its own.
+
+        Some programs end and start workers by themselves. idle_s of the recipe is how long the machine is watched
+        without a question. A worker that comes or goes in that time does so afterwards too, and is no trace. Every
+        other process is, above all the one that serves.
+        """
         before = self.look()
+        until = time.monotonic() + self.spec.get("idle_s", 0)
+        while time.monotonic() < until:
+            time.sleep(SETTLE_S)
+            now = self.look()
+            self.restless |= {_command(p) for p in set(now["processes"]) ^ set(before["processes"])}
+            before = now
         for _ in range(QUIET_TRIES):
             time.sleep(SETTLE_S)
             now = self.look()
-            if now == before:
+            if not changes(before, now, [], self.restless) and before["connections"] == now["connections"]:
                 return now
             before = now
         raise LabError(f"{self.name} does not come to rest, so nobody can say what a question changes")
+
+    def rests(self, before: dict[str, Any], own_log: list[str]) -> list[str]:
+        """What stays another way after the question. A program may start a worker for any client. It has to end by itself, or it is a trace."""
+        left: list[str] = []
+        for _ in range(REST_TRIES):
+            time.sleep(SETTLE_S)
+            left = changes(before, self.look(), own_log, self.restless)
+            if not left:
+                break
+        return left
 
     def log(self) -> list[str]:
         done = subprocess.run(["docker", "logs", self.name], capture_output=True, text=True, errors="replace", timeout=60)
         return (done.stdout + done.stderr).splitlines()
 
 
-def changes(before: dict[str, Any], after: dict[str, Any], own_log: list[str]) -> list[str]:
-    """What is another way afterwards. A line in the log of the service is what every client leaves."""
+def _command(process: str) -> str:
+    """A process without its number and the time of its start: "1234 Sat Dec 26 04:17:30 2026 pickup -l" is "pickup -l"."""
+    return " ".join(process.split()[6:])
+
+
+def changes(before: dict[str, Any], after: dict[str, Any], own_log: list[str], restless: set[str] = frozenset()) -> list[str]:  # type: ignore[assignment]
+    """What is another way afterwards. A line in the log of the service is what every client leaves, and restless holds the workers that the program replaces by itself."""
     out = []
     if before["started"] != after["started"]:
         out.append("the machine was started again")
-    out += [f"a process ended: {p}" for p in before["processes"] if p not in after["processes"]]
-    out += [f"a process is new: {p}" for p in after["processes"] if p not in before["processes"]]
+    out += [f"a process ended: {p}" for p in before["processes"] if p not in after["processes"] and _command(p) not in restless]
+    out += [f"a process is new: {p}" for p in after["processes"] if p not in before["processes"] and _command(p) not in restless]
     out += [f"a file changed: {f}" for f in after["files"] if f not in before["files"] and not any(re.search(p, f.split(" ", 1)[-1]) for p in own_log)]
     out += [f"a connection is still open: {c}" for c in after["connections"]]
     return [_line(c) for c in out][:12]
@@ -261,15 +308,15 @@ def run(cve: str, detection: dict[str, Any], scanner: str, *, programs: Path, on
                     began = time.monotonic()
                     target = ask(scanner, content, f"outside:{machine.address()}:{spec['port']}/{spec['service']}")
                     took = time.monotonic() - began
-                    time.sleep(SETTLE_S)
-                    after, said = machine.look(), machine.log()[lines:]
+                    left = machine.rests(before, recipe.get("own_log", []))
+                    said = machine.log()[lines:]
                 tests = target.get("safe_tests") or [{"outcome": "no_answer", "reason": target.get("error") or "the scanner says nothing", "answers": []}]
                 finding = next((f for f in target["findings"] if f["id"] == cve), None)
                 out.append({
                     "state": spec["state"], "machine": spec["name"], "what": spec["what"], "truth": truth, "true_as_built": good,
                     "outcome": tests[0]["outcome"], "reason": _line(tests[0]["reason"] or "none"), "verdict": finding["verdict"] if finding else None,
                     "answers": [{"path": a["path"][:200], "value": _line(json.dumps(a["value"]))} for a in tests[0]["answers"]][:12],
-                    "changes": changes(before, after, recipe.get("own_log", [])), "log_lines": len(said), "log": [_line(line) for line in said if line.strip()][-3:], "seconds": round(took, 1)})
+                    "changes": left, "log_lines": len(said), "log": [_line(line) for line in said if line.strip()][-3:], "seconds": round(took, 1)})
     finally:
         _docker("network", "rm", NETWORK, check=False)
     return out, dict(recipe.get("cannot_build", {}))

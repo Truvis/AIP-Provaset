@@ -104,6 +104,6 @@ hostile:
   - {pattern: '(?:curl|wget|iwr|invoke-webrequest)\b[^\n|]{0,300}\|\s*(?:sudo\s+)?(?:ba|z|da)?sh\b', why: loads something and runs it}
   - {pattern: '(?:FromBase64String|base64\s+(?:-d|--decode))[^\n]{0,200}(?:\|\s*(?:ba)?sh|iex\b)', why: runs something that it hides}
   - {pattern: '\b(?:password|pass|pwd)\b[^\n]{0,40}\b(?:zip|rar|7z|archive)\b|\b(?:zip|rar|7z|archive)\b[^\n]{0,40}\b(?:password|pass|pwd)\b', why: an archive with a password}
-  - {pattern: 'https?://(?:bit\.ly|tinyurl\.com|t\.me/(?!share)\w+|adf\.ly|cutt\.ly|is\.gd|goo\.gl|shorturl\.at|rb\.gy|ouo\.io|satoshidisk\.com|mega\.nz|anonfiles\.com|gofile\.io|mediafire\.com)/', why: a hidden address or a shop}
+  - {pattern: 'https?://t\.me/(?!share)\w|https?://(?:bit\.ly|tinyurl\.com|adf\.ly|cutt\.ly|is\.gd|goo\.gl|shorturl\.at|rb\.gy|ouo\.io|satoshidisk\.com|mega\.nz|anonfiles\.com|gofile\.io|mediafire\.com)/', why: a hidden address or a shop}
   - {pattern: '[A-Za-z0-9+/]{600,}={0,2}', why: a long block that nobody can read, where: text}
   - {pattern: 'pip3? install (?!-r\b)[^\n]{0,60}(?:git\+|https?://)', why: installs something from an address}

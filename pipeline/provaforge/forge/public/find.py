@@ -29,12 +29,20 @@ class Lead:
     url: str
     what: str  # repair, advisory, write-up, checker
     by: str  # who named it: record, list, search, person
+    word: str = ""  # a long text is read around this word, and around the id of the flaw without one
 
 
 def patch_of(url: str) -> str:
     """The text form of a commit or a pull request: the change with its tests, without the page around it."""
     found = re.match(r"^(https://github\.com/[\w.-]+/[\w.-]+/(?:commit/[0-9a-f]{7,64}|pull/[0-9]+))(?:[/?#].*)?$", url)
     return f"{found.group(1)}.patch" if found else url
+
+
+def named(address: str) -> Lead:
+    """An address from a person or an agent. "#find=smtp_banner" behind it says around which word a long file is read."""
+    url, _, word = address.partition("#find=")
+    url = patch_of(normalise_url(url).split("#", 1)[0])
+    return Lead(url, what_of(url), "person", word.strip()[:80])
 
 
 def from_records(urls: Iterable[str]) -> list[Lead]:

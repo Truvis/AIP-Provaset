@@ -10,11 +10,14 @@
 #     state    a state of shapes/safe-test.yaml
 #     image    safe/machines/*.Dockerfile, a fixture of lab/fixtures, or an official image
 #     run      what starts the service. /programs holds the programs, read only
+#     idle_s   how long the machine is watched before the question, for a program that replaces workers by itself
 #     truth    the program's own commands and what they have to say, or the machine proves nothing
 version: 1
 
-# Built when they are missing, from the root of the repository, in the way of lab/README.md.
+# Built when they are missing, from the root of the repository, in the way of lab/README.md. Without a file the image
+# comes from its publisher.
 images:
+  "debian:stretch-slim@sha256:abaa313c7e1dfe16069a1a42fa254014780f165d4fd084844602edbe29915e70": {}
   provaset-fr-st-debian-12:lab: {dockerfile: pipeline/provaforge/forge/safe/machines/debian-12.Dockerfile}
   provaset-fr-st-ssh-flawed:lab: {dockerfile: lab/fixtures/ssh-vuln/Dockerfile, args: {SNAPSHOT: 20231201T000000Z, OPENSSH_VERSION: "1:9.2p1-2+deb12u1"}}
   provaset-fr-st-ssh-repaired:lab: {dockerfile: lab/fixtures/ssh-fixed/Dockerfile}
@@ -32,6 +35,47 @@ programs:
   mongodb-8.0.16: {url: "https://fastdl.mongodb.org/linux/mongodb-linux-x86_64-debian12-8.0.16.tgz", sha256: dc0c0fcaabea2902e67cd408e58497d5ce5d3d22890b37003c2e23a841e5a1d4, only: '/bin/mongod$'}
   mongodb-8.0.17: {url: "https://fastdl.mongodb.org/linux/mongodb-linux-x86_64-debian12-8.0.17.tgz", sha256: b774ed64ec13732d25cd8c937bcd221ceadd0c746371f2279aa63aa492c1d0d0, only: '/bin/mongod$'}
   ferretdb-1.24.0: {url: "https://github.com/FerretDB/FerretDB/releases/download/v1.24.0/ferretdb-linux-amd64", sha256: f54cabf3609326657a1291f54b72d7700433033383c0e45176e2329335cf810e, file: true}
+  # Packages of Debian from the day on which they were the newest ones, installed without a network.
+  debian-9-libraries:
+    files:
+      - {url: "https://snapshot.debian.org/archive/debian-security/20190501T000000Z/pool/updates/main/g/gnutls28/libgnutls30_3.5.8-5+deb9u1_amd64.deb", sha256: b902358ba258048ad19040a605ed592cba97a1fb60a2d1d7e64cbff4221b8481}
+      - {url: "https://snapshot.debian.org/archive/debian/20190501T000000Z/pool/main/p/p11-kit/libp11-kit0_0.23.3-2_amd64.deb", sha256: 866d778eb205f8eacb6940afb7c763819ce2c0e27146d4b9710de918843e3c25}
+      - {url: "https://snapshot.debian.org/archive/debian/20190501T000000Z/pool/main/libi/libidn/libidn11_1.33-1_amd64.deb", sha256: 8afbd073845d2db0921f05f6c926d1ec3f498cdd0c83ddc73e2c3d151497d205}
+      - {url: "https://snapshot.debian.org/archive/debian-security/20190501T000000Z/pool/updates/main/libt/libtasn1-6/libtasn1-6_4.10-1.1+deb9u1_amd64.deb", sha256: 48514239ecf51afe060445db92b69cee31e00af3d4485af160a23264d9a4119a}
+      - {url: "https://snapshot.debian.org/archive/debian/20190501T000000Z/pool/main/n/nettle/libnettle6_3.3-1+b2_amd64.deb", sha256: f6c93d83f21bad6bfd7fcc2b110cffb6c30297c40eaf2a6c2e1029c61dd99922}
+      - {url: "https://snapshot.debian.org/archive/debian/20190501T000000Z/pool/main/n/nettle/libhogweed4_3.3-1+b2_amd64.deb", sha256: 71658a201b566540bccefcbd06470cad77db47f5a11ce9754b5df58eb9ce57ff}
+      - {url: "https://snapshot.debian.org/archive/debian/20190501T000000Z/pool/main/g/gmp/libgmp10_6.1.2+dfsg-1_amd64.deb", sha256: 4a5ef027aae7d20060899e396113c55906d883d39675d9e9990bcace1acba0d1}
+      - {url: "https://snapshot.debian.org/archive/debian/20190501T000000Z/pool/main/libf/libffi/libffi6_3.2.1-6_amd64.deb", sha256: a385cd7ce2cc6c73e271c4692d4c152d96d6c9ad756c3a36bf503f9c2a462de4}
+  exim-debian-9-flawed:
+    files:
+      - {url: "https://snapshot.debian.org/archive/debian-security/20190501T000000Z/pool/updates/main/e/exim4/exim4-base_4.89-2+deb9u3_amd64.deb", sha256: 7ace8fa4ef7dfba3fc8c55df32d301037086413c1d7989164ad689a0e6b51d2a}
+      - {url: "https://snapshot.debian.org/archive/debian-security/20190501T000000Z/pool/updates/main/e/exim4/exim4-config_4.89-2+deb9u3_all.deb", sha256: 502767f1c3e40411d1ca53289035300a43d8812c4b9ebc969e1f63bea63ad48e}
+      - {url: "https://snapshot.debian.org/archive/debian-security/20190501T000000Z/pool/updates/main/e/exim4/exim4-daemon-light_4.89-2+deb9u3_amd64.deb", sha256: 480df18070fc3bc9f26223a1917d904f525e777acaf76f31c55bd07afc68af0e}
+  exim-debian-9-repaired:
+    files:
+      - {url: "https://snapshot.debian.org/archive/debian-security/20190610T000000Z/pool/updates/main/e/exim4/exim4-base_4.89-2+deb9u4_amd64.deb", sha256: 12a48ea4a89e17b3d60a3c4d264d638dc16e1fd7517d30faaa6e45d964288057}
+      - {url: "https://snapshot.debian.org/archive/debian-security/20190610T000000Z/pool/updates/main/e/exim4/exim4-config_4.89-2+deb9u4_all.deb", sha256: a96d2affb7b3ff75a1ce375b818b58f4b1e188a66132323b192793df1afe16fb}
+      - {url: "https://snapshot.debian.org/archive/debian-security/20190610T000000Z/pool/updates/main/e/exim4/exim4-daemon-light_4.89-2+deb9u4_amd64.deb", sha256: 2bc8a2f8973015e3e6f678525179e61a00e455a247c291a86f8a1801cc60d8bc}
+  exim-debian-12:
+    files:
+      - {url: "https://snapshot.debian.org/archive/debian-security/20261201T000000Z/pool/updates/main/e/exim4/exim4-base_4.96-15+deb12u11_amd64.deb", sha256: 3c4fcd4318cc2a019263791464a02cbc46995ed64162b4d6846374d7bd2cdaf2}
+      - {url: "https://snapshot.debian.org/archive/debian-security/20261201T000000Z/pool/updates/main/e/exim4/exim4-config_4.96-15+deb12u11_all.deb", sha256: 975a5a73a532418dcdc2e032db219bbf88eb959a1cd157495e84b734b567e9f0}
+      - {url: "https://snapshot.debian.org/archive/debian-security/20261201T000000Z/pool/updates/main/e/exim4/exim4-daemon-light_4.96-15+deb12u11_amd64.deb", sha256: 9c341869421c097ae7115bc2928412e8775d4f07330ba52a1a510706d9fe54b1}
+      - {url: "https://snapshot.debian.org/archive/debian/20261201T000000Z/pool/main/libi/libidn/libidn12_1.41-1_amd64.deb", sha256: 42b89a25fadc6ba31cbb70d6e60fbda0adf1494025f8a434209fe9929e2d7df8}
+      - {url: "https://snapshot.debian.org/archive/debian-security/20261201T000000Z/pool/updates/main/g/gnutls28/libgnutls-dane0_3.7.9-2+deb12u7_amd64.deb", sha256: 7191f983ebb9ff847a599e76a2edc0bd2bd404e5a086d04d1c09b271a422c08b}
+      - {url: "https://snapshot.debian.org/archive/debian-security/20261201T000000Z/pool/updates/main/u/unbound/libunbound8_1.17.1-2+deb12u3_amd64.deb", sha256: a32741907946a75865a25821074240d297b0b25122acab6bdcf1b87bc7cfa918}
+      - {url: "https://snapshot.debian.org/archive/debian-security/20261201T000000Z/pool/updates/main/libe/libevent/libevent-2.1-7_2.1.12-stable-8+deb12u1_amd64.deb", sha256: 95a025ae2548aed9dbb0f0a0215b0483b7fa43db1d4f1f318f013f2ea84987c3}
+      - {url: "https://snapshot.debian.org/archive/debian/20261201T000000Z/pool/main/d/db5.3/libdb5.3_5.3.28+dfsg2-1_amd64.deb", sha256: 7dc5127b8dd0da80e992ba594954c005ae4359d839a24eb65d0d8129b5235c84}
+      - {url: "https://snapshot.debian.org/archive/debian/20261201T000000Z/pool/main/libn/libnsl/libnsl2_1.3.0-2_amd64.deb", sha256: c0d83437fdb016cb289436f49f28a36be44b3e8f1f2498c7e3a095f709c0d6f8}
+      - {url: "https://snapshot.debian.org/archive/debian/20261201T000000Z/pool/main/libt/libtirpc/libtirpc3_1.3.3+ds-1_amd64.deb", sha256: 2a46d5a5e9486da11ffeff5740931740d6deae4f92cd6098df060dc5dff1e1c7}
+  postfix-debian-12:
+    files:
+      - {url: "https://snapshot.debian.org/archive/debian/20261201T000000Z/pool/main/p/postfix/postfix_3.7.11-0+deb12u1_amd64.deb", sha256: a097fa379fb22c5dcb2b95446ec355fbea8aa338c185eb37685f8db87d68b305}
+      - {url: "https://snapshot.debian.org/archive/debian-security/20261201T000000Z/pool/updates/main/i/icu/libicu72_72.1-3+deb12u1_amd64.deb", sha256: f7f6f99c6d7b025914df2447fc93e11d22c44c0c8bdd8b6f36691c9e7ddcef88}
+      - {url: "https://snapshot.debian.org/archive/debian/20261201T000000Z/pool/main/d/db5.3/libdb5.3_5.3.28+dfsg2-1_amd64.deb", sha256: 7dc5127b8dd0da80e992ba594954c005ae4359d839a24eb65d0d8129b5235c84}
+      - {url: "https://snapshot.debian.org/archive/debian-security/20261201T000000Z/pool/updates/main/c/cyrus-sasl2/libsasl2-2_2.1.28+dfsg-10+deb12u1_amd64.deb", sha256: d6f20408e2be92ebd9f5e3b1c1935b075efb3f03abb5f48f7b991a0ad3e2d6a5}
+      - {url: "https://snapshot.debian.org/archive/debian/20261201T000000Z/pool/main/libn/libnsl/libnsl2_1.3.0-2_amd64.deb", sha256: c0d83437fdb016cb289436f49f28a36be44b3e8f1f2498c7e3a095f709c0d6f8}
+      - {url: "https://snapshot.debian.org/archive/debian/20261201T000000Z/pool/main/libt/libtirpc/libtirpc3_1.3.3+ds-1_amd64.deb", sha256: 2a46d5a5e9486da11ffeff5740931740d6deae4f92cd6098df060dc5dff1e1c7}
 
 flaws:
   CVE-2023-48795:
@@ -234,3 +278,53 @@ flaws:
         programs: [ferretdb-1.24.0]
         run: "mkdir -p /data && exec /programs/ferretdb-linux-amd64 --handler=sqlite --sqlite-url=file:/data/ --listen-addr=:27017 --state-dir=/data --telemetry=disable"
         truth: [{command: "/programs/ferretdb-linux-amd64 --version | head -1", says: '1\.24\.0'}]
+
+  CVE-2019-10149:
+    service: smtp
+    port: 25
+    own_log: ['^/var/log\b', '^/var/spool\b', '^/run\b']
+    cannot_build:
+      flawed-build-switched-off: The maker says that the danger depends on the configuration and names no setting that closes the flaw.
+    machines:
+      - name: debian-9-flawed
+        state: flawed
+        what: Exim 4.89 of Debian 9 before the repair
+        image: "debian:stretch-slim@sha256:abaa313c7e1dfe16069a1a42fa254014780f165d4fd084844602edbe29915e70"
+        programs: [debian-9-libraries, exim-debian-9-flawed]
+        files: &exim-conf {/tmp/exim4.conf: "primary_hostname = machine\ndaemon_smtp_ports = 25\nlocal_interfaces = 0.0.0.0\nhost_lookup =\nlog_file_path = /var/log/exim4/%slog\n"}
+        run: &exim-run "export DEBIAN_FRONTEND=noninteractive; dpkg -i --force-depends /programs/*/*.deb >/tmp/dpkg.log 2>&1; mkdir -p /var/log/exim4 /etc/exim4 && chown Debian-exim /var/log/exim4 && cp /tmp/exim4.conf /etc/exim4/exim4.conf && exec /usr/sbin/exim4 -bdf"
+        truth: [{command: "dpkg-query -W -f '${Version}' exim4-daemon-light", says: '^4\.89-2\+deb9u3$'}]
+      - name: debian-12-repaired
+        state: repaired-and-else-the-same
+        what: Exim 4.96 of Debian 12 with the same configuration
+        image: provaset-fr-st-debian-12:lab
+        programs: [exim-debian-12]
+        files: *exim-conf
+        run: *exim-run
+        truth: [{command: "/usr/sbin/exim4 -bV 2>/dev/null | head -1", says: '^Exim version 4\.96 '}]
+      - name: debian-9-repaired
+        state: repaired-without-a-new-version
+        what: Exim 4.89 of Debian 9 with Debian's repair. It still greets as 4.89
+        image: "debian:stretch-slim@sha256:abaa313c7e1dfe16069a1a42fa254014780f165d4fd084844602edbe29915e70"
+        programs: [debian-9-libraries, exim-debian-9-repaired]
+        files: *exim-conf
+        run: *exim-run
+        truth: [{command: "dpkg-query -W -f '${Version}' exim4-daemon-light", says: '^4\.89-2\+deb9u4$'}]
+      - name: debian-9-other-greeting
+        state: tells-less
+        what: The flawed Exim with a greeting that names no program
+        image: "debian:stretch-slim@sha256:abaa313c7e1dfe16069a1a42fa254014780f165d4fd084844602edbe29915e70"
+        programs: [debian-9-libraries, exim-debian-9-flawed]
+        files: {/tmp/exim4.conf: "primary_hostname = machine\ndaemon_smtp_ports = 25\nlocal_interfaces = 0.0.0.0\nhost_lookup =\nlog_file_path = /var/log/exim4/%slog\nsmtp_banner = machine ESMTP\n"}
+        run: *exim-run
+        truth:
+          - {command: "dpkg-query -W -f '${Version}' exim4-daemon-light", says: '^4\.89-2\+deb9u3$'}
+          - {command: "/usr/sbin/exim4 -bP smtp_banner", says: '^smtp_banner = machine ESMTP$'}
+      - name: postfix-debian-12
+        state: another-program
+        what: Postfix of Debian 12, another mail server
+        idle_s: 210  # Postfix replaces its own workers about every 100 seconds
+        image: provaset-fr-st-debian-12:lab
+        programs: [postfix-debian-12]
+        run: "export DEBIAN_FRONTEND=noninteractive; echo machine.example > /etc/mailname; dpkg -i --force-depends /programs/*/*.deb >/tmp/dpkg.log 2>&1; postconf -e inet_interfaces=all compatibility_level=3.6 maillog_file=/dev/stdout; exec postfix start-fg"
+        truth: [{command: "postconf mail_version", says: '^mail_version = 3\.7\.'}]

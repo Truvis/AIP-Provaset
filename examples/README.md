@@ -7,6 +7,7 @@
 | `console/` | The web console in one container: `docker-compose.yml`, and `docker-compose.open.yml` for an address that others reach. `scripts/start-console.sh` makes what they need, `docs/CONSOLE_GUIDE.md` explains the use |
 | `host-rootfs/` | Scan the Docker host by mounting its root filesystem read-only at `/host` and using the `rootfs:` target |
 | `ssh/` | Scan live hosts over SSH with a key file and a `known_hosts` file mounted read-only |
+| `safe-tests/` | Harmless tests for real flaws, shown on real programs, and `rules.yaml`, which says whom they may ask. `proof/` holds what each rests on. Nobody has reviewed them and they are not released. `docs/SAFE_TESTS.md` explains them |
 | `detections/PROVASET-EXAMPLE-0001.json` | The worked example from `docs/AUTHORING.md`. Synthetic, and linted in CI |
 
 All commands below are run from the repository root. Build the image first with `make docker`.

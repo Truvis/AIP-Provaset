@@ -55,7 +55,7 @@ def register(commands: argparse._SubParsersAction) -> None:
     parser.add_argument("--work", default="work", help="the work directory (default: work)")
     parser.add_argument("--id", required=True, metavar="CVE")
     parser.add_argument("--find", action="store_true", help="find and fetch the texts")
-    parser.add_argument("--url", action="append", metavar="ADDRESS", help="with --find: one more address, such as the commit of the repair or a write-up. Can be repeated")
+    parser.add_argument("--url", action="append", metavar="ADDRESS", help="with --find: one more address, such as the commit of the repair or a write-up. #find=WORD behind it reads a long file around that word. Can be repeated")
     parser.add_argument("--no-lists", action="store_true", help="with --find: do not look for public repositories")
     parser.add_argument("--way", choices=readers.WAYS, default="handoff", help="who reads (default: handoff)")
     parser.add_argument("--dir", help="directory of the folders or of the stored answers")

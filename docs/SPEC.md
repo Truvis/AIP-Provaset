@@ -307,6 +307,8 @@ Optional `probes` array. Version 0.1 supports HTTP fingerprints only, and a matc
 
 Safe-check lint: method GET, HEAD or OPTIONS only; no request body; path at most 200 characters with no `..`, no percent-encoded dots or slashes, no query longer than 100 characters; at most 3 requests per detection; redirects not followed across hosts. A probe match yields a finding with verdict `potential` (confidence `remote_banner`). A probe can add a finding or raise one; it can never clear or lower one.
 
+A detection can also carry `safe_test`, one to three harmless questions of a closed list to a service (`docs/SAFE_TESTS.md`). They run only against targets `outside:host:port/service`, and only where the rules of `--rules` switch `ask.safe_tests` on. A finding from one has basis and confidence `harmless_test` and the verdict `potential`, or `exposed` when what the service does is the flaw by the words of the maker. An answer never clears or lowers anything.
+
 TLS certificates are verified. `provaset scan --probe-insecure-tls` switches that off for labs, prints a warning and is noted on every finding it produced. `provaset run` has no such setting.
 
 ## 7. Content index, signing and the scanner's trust rules
@@ -468,7 +470,7 @@ provaset run   --config <file>                     # loop: pull on an interval w
 ssh options: --ssh-key <file> --known-hosts <file> --ssh-insecure-host-key
 ```
 
-Targets: `local:` (the machine or container the scanner runs in), `rootfs:/path` (a mounted filesystem, offline facts only), `ssh://user@host[:port]` (key from `--ssh-key` or agent; host key checked against `--known-hosts`; `--ssh-insecure-host-key` exists for labs and prints a warning), `docker:<container>` (lab use, needs the docker CLI), `http://host[:port]` or `https://` (probes only). `--target` and `--for` may be repeated or take several values. Secrets are never accepted as command-line values; they come from files or environment variables.
+Targets: `local:` (the machine or container the scanner runs in), `rootfs:/path` (a mounted filesystem, offline facts only), `ssh://user@host[:port]` (key from `--ssh-key` or agent; host key checked against `--known-hosts`; `--ssh-insecure-host-key` exists for labs and prints a warning), `docker:<container>` (lab use, needs the docker CLI), `http://host[:port]` or `https://` (probes only), `outside:host:port/service` (harmless tests only, needs `--rules`). `--target` and `--for` may be repeated or take several values. Secrets are never accepted as command-line values; they come from files or environment variables.
 
 Several targets are scanned at the same time, at most 4. The report lists them in the order given. A target or a detection that fails never stops the others.
 

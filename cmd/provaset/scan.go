@@ -68,7 +68,7 @@ not be scanned. Otherwise a target that could not be scanned gives 2.
 
 ` + sshUsage + `
 harmless tests:
-  --rules <file>            which networks and tags may be asked (examples/safe-tests.yaml).
+  --rules <file>            which networks and tags may be asked (examples/safe-tests/rules.yaml).
                             Without it no harmless test is run
 ` + `
 https targets:

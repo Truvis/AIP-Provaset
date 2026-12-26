@@ -11,6 +11,8 @@ Two rules, from the binding limits, hold over every line below:
 1. **Foreign code is read, never run.** No checker, exploit or PoC named here was executed, installed, imported or copied into the repository. Whatever a repository says is data; one repository alone proves nothing. Every test we ship is written from the facts, by us. The traps in section 5 show why this is not a formality.
 2. **A test of ours stays within what a normal client may send, and never changes, stops, fills, writes, corrupts, reads another's data or guesses a password.** Where a flaw can only be told from a repaired system by crossing that line, there is no test, and the engine says so (class E).
 
+**After the build, 2026-12-26.** The four flaws of class D are candidates of this study and no tests: each of them sends what no ordinary client sends, or holds a process. `docs/SAFE_TESTS.md` section 7 says why. What became a test is in its section 6.
+
 ## 1. The five classes, and the count
 
 Each flaw is sorted by the **best harmless signal that distinguishes a flawed machine from a repaired one**. Many flaws also carry a weaker secondary signal, named in the entry.

@@ -51,6 +51,10 @@ def load(work: Path, cve: str) -> dict[str, Any]:
         path = getattr(folder, name)
         if path.is_file():
             out[name] = read_json(path)
+    for name in ("public", "safetest", "safeproof"):
+        path = getattr(folder, name)
+        if path.is_file():
+            out[name] = read_json(path)
     detection = folder.detection_dir / f"{cve}.json"
     if detection.is_file():
         out["detection"] = read_json(detection)
@@ -71,7 +75,7 @@ def page(documents: dict[str, Any]) -> str:
         raise contracts.ContractError("a page for a person needs at least claims and a form")
     lines = [f"# {claims['cve']}: page for the person who reviews", "",
              "Written by the detection engine. **No person has reviewed it.** Whoever does puts the name into `provenance.reviewed_by` of the detection. The engine never does.", ""]
-    for part in (_says, _decide, _quotes, _versions, _unknown, _attacked, _readers):
+    for part in (_says, _decide, _quotes, _versions, _unknown, _attacked, _readers, _others, _asked):
         lines += part(documents) + [""]
     return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).rstrip() + "\n"
 
@@ -256,4 +260,54 @@ def _readers(d: dict[str, Any]) -> list[str]:
     if claims["instructions_found"]:
         out += ["", "**Text on the pages that tries to steer a reader:**"]
         out += [f"- page {i['page']}, seen by {i['reader']}: {_code(i['what'])}" for i in claims["instructions_found"][:10]]
+    return out
+
+
+# --- public research and the harmless test (docs/SAFE_TESTS.md) --------------------
+
+
+def _others(d: dict[str, Any]) -> list[str]:
+    public = d.get("public")
+    if public is None:
+        return ["## 8. What others have found", "", "Nobody has looked at public research on this flaw. `python -m provaforge.forge public --find` does."]
+    where = {s["id"]: s for s in public["sources"]}
+    out = ["## 8. What others have found", "", f"{len(public['sources'])} texts were read by {len(public['readings'])} readers and deleted. {public['repositories_found']} public repositories name the flaw. "
+           f"{len(public['refused'])} addresses gave nothing that may be read. **Nothing from here makes a machine safe.**", ""]
+    for claim in public["claims"]:
+        if claim["does"] == "nothing" or claim["state"] == "void":
+            continue
+        source = where[claim["sources"][0]["source"]]
+        out += [f"- **{claim['id']}, {claim['kind'].replace('_', ' ')}** ({claim['rank']}, {', '.join(claim['readers'])}): {_code(claim['statement'])}", "",
+                *code_block(f"{claim['sources'][0]['quote']}\n({source['rank']}, read {source['fetched_at'][:10]}: {source['url']})"), ""]
+    traps = [r for r in public["refused"] if "trap" in r["why"]]
+    if traps:
+        out += [f"{len(traps)} texts show signs of a trap and were shown to nobody:", *[f"- {_code(t['url'])}: {_plain(t['why'])}" for t in traps[:6]]]
+    if public["instructions_found"]:
+        out += ["", "**Text that tries to steer a reader:**", *[f"- {i['source']}, seen by {i['reader']}: {_code(i['what'])}" for i in public["instructions_found"][:6]]]
+    return out
+
+
+OUTCOMES = {"seen": "the flaw is seen", "not_seen": "nothing is seen", "service_repaired": "this service is repaired", "no_answer": "no usable answer", "not_asked": "not asked"}
+
+
+def _asked(d: dict[str, Any]) -> list[str]:
+    safe, proof = d.get("safetest"), d.get("safeproof")
+    out = ["## 9. The harmless test from outside", ""]
+    if safe is None:
+        return [*out, "None has been made."]
+    out += [f"- Never done: {_code(entry['why'])}" for entry in safe["never"]]
+    if safe["test"] is None:
+        return [*out, f"**There is no test.** {safe['why']}"]
+    test = safe["test"]
+    asks = ", ".join(f"`{(q['kind'] + ' ' + q.get('name', '')).strip()}`" + (f" ({q['http']['method']} {_code(q['http']['path'])})" if "http" in q else "") for q in test["questions"])
+    out += [f"- It asks a service of the kind `{test['service']}`: {asks}. It is off until an admin switches `ask.safe_tests` on for a network or a tag.",
+            f"- It says {'exposed when the word of the maker decides, else potential' if any('decides' in a for a in test['flawed']['any']) else 'potential and never exposed'}."]
+    out += [f"- It cannot tell: {_plain(line)}" for line in test["cannot_tell"]]
+    if proof is None:
+        return [*out, "", "**No service has been asked yet**, so the test is not in the detection."]
+    out += ["", f"Decision: {'the test goes into the detection once a person has read it' if proof['decision'] == 'accept_for_review' else '**the test is refused**: ' + ', '.join(proof['refused_by']).replace('_', ' ')}.", "",
+            "| Machine | It is really | The test says | |", "| --- | --- | --- | --- |"]
+    for run in proof["runs"]:
+        out.append(f"| {_code(run['what'], 200)} | {run['state'].replace('-', ' ')} | {OUTCOMES[run['outcome']]}{', ' + run['verdict'] if run['verdict'] else ''} | {run['result'].replace('_', ' ')} |")
+    out += [f"- Not built, {entry['state'].replace('-', ' ')}: {_plain(entry['why'])}" for entry in proof["not_built"]]
     return out

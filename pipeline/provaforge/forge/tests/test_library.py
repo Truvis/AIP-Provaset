@@ -9,7 +9,7 @@ from provaforge.forge import contracts, library, templates
 from provaforge.schemas import find_schema_dir
 
 F4 = ("package only", "package and running program", "one directive in a file", "one of several directives", "module loaded",
-      "kernel setting", "role of a server", "listening service", "several instances", "answer from outside",
+      "kernel setting", "role of a server", "listening service", "several instances", "answer from outside", "harmless test",
       "Windows build and setting", "device version and setting")
 
 

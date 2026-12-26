@@ -11,12 +11,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"provaset/internal/model"
+	"provaset/schema"
 )
 
 // offer is the first message of an SSH server.
@@ -512,5 +514,33 @@ func TestListeningEnds(t *testing.T) {
 	result, _, err := s.Test(t.Context(), greetingTest("openwire", "openwire", model.SafeRange{Fixed: "5.18.3"}))
 	if took := time.Since(began); err != nil || result.Outcome != model.SafeNoAnswer || took > Listening+2*time.Second || took < Listening-time.Second {
 		t.Errorf("%+v after %s, %v", result, took, err)
+	}
+}
+
+// The examples that are shown on real programs pass the rules, and none of them can say
+// that something is repaired because of a version.
+func TestExamples(t *testing.T) {
+	files, _ := filepath.Glob("../../examples/safe-tests/detections/*.json")
+	if len(files) < 4 {
+		t.Fatalf("%d examples", len(files))
+	}
+	for _, file := range files {
+		raw, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := schema.Validate(schema.DetectionID, raw); err != nil {
+			t.Errorf("%s: %v", file, err)
+		}
+		det, err := model.ParseDetection(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if det.SafeTest == nil {
+			t.Errorf("%s has no harmless test", file)
+		}
+		if issues := Lint(det); len(issues) > 0 {
+			t.Errorf("%s: %v", file, issues)
+		}
 	}
 }

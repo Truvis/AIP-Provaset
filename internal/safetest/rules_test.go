@@ -68,7 +68,7 @@ func TestWhoMayBeAsked(t *testing.T) {
 	if (*Rules)(nil).Decide(netip.MustParseAddr("10.2.0.7")).Allowed {
 		t.Error("allowed without rules")
 	}
-	raw, err := os.ReadFile("../../examples/safe-tests.yaml")
+	raw, err := os.ReadFile("../../examples/safe-tests/rules.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}

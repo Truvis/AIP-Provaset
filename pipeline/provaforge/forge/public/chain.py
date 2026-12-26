@@ -30,7 +30,7 @@ def collect(work: Path, cve: str, get: Any, *, urls: list[str] = (), lists: bool
     """Finds and fetches. Returns what the temporary folder holds: the sources, what was refused, and how many repositories there are."""
     folder = forge_dir(work, cve)
     forget(work, cve)
-    leads = [find.Lead(find.patch_of(u), find.what_of(u), "person") for u in urls]
+    leads = [find.named(u) for u in urls]
     had: set[str] = set()
     try:
         evidence = load_evidence(work, cve)
@@ -63,7 +63,7 @@ def collect(work: Path, cve: str, get: Any, *, urls: list[str] = (), lists: bool
             continue
         seen.add(source.sha256)
         counted[lead.what] += 1
-        source.text, _ = select_text(source.text, cve, config.MAX_ITEM_TEXT_CHARS)
+        source.text, _ = select_text(source.text, lead.word or cve, config.MAX_ITEM_TEXT_CHARS)
         sources.append(source)
     folder.public_texts.mkdir(parents=True, exist_ok=True)
     (folder.public_texts / "README").write_text(NOTE, encoding="utf-8")
