@@ -262,6 +262,8 @@ func TestReasons(t *testing.T) {
 		"upstream bound: a deb":                          {upstreamOnly(deb("x", "1.30.9-1~bookworm"), "1.30.1"), true},
 		"upstream bound: a deb with an epoch":            {upstreamOnly(deb("x", "1:1.30.9-1~bookworm"), "1.30.1"), false},
 		"upstream bound: an rpm with an epoch":           {upstreamOnly(rpm("x", "1:1.30.9-1.el9", ""), "1.30.1"), true},
+		"upstream bound: an epoch is no later version":   {upstreamOnly(rpm("x", "8:5.5-22.el9", ""), "7:7.2"), false},
+		"upstream bound: the epoch is left out":          {upstreamOnly(rpm("x", "1:1.29.9-1.el9", ""), "1.30.1"), false},
 		"upstream bound: a revision":                     {upstreamOnly(deb("x", "1.30.9-1~bookworm"), "1.30.1-1"), false},
 		"upstream bound: a build without a revision":     {upstreamOnly(deb("x", "1.30.9"), "1.30.1"), false},
 		"taken from upstream: the same version":          {upstreamHas(deb("x", "17.11-1.pgdg13+1"), "17.11-0+deb13u1"), true},

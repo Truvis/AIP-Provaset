@@ -390,10 +390,19 @@ func (w World) why(p Package, c Claim, o Origin) string {
 
 // upstreamOnly reports whether a bound is the version of the software and not
 // the one of a package: 1.30.1 against 1.30.9-1~bookworm. A build of a later
-// version has the fix, whoever built it.
+// version has the fix, whoever built it. Rows for rpm packages often leave the
+// epoch out. A build with another epoch then has to be that later version by
+// itself: a higher epoch alone is no fix.
 func upstreamOnly(p Package, bound string) bool {
-	return revision(p.Ecosystem, bound) == "" && revision(p.Ecosystem, p.compared()) != "" &&
-		(p.Ecosystem == model.EcosystemRPM || epoch(bound) == epoch(p.compared()))
+	if revision(p.Ecosystem, bound) != "" || revision(p.Ecosystem, p.compared()) == "" {
+		return false
+	}
+	if epoch(bound) == epoch(p.compared()) {
+		return true
+	}
+	_, have := cutEpoch(software(p.Ecosystem, p.compared()))
+	_, want := cutEpoch(bound)
+	return p.Ecosystem == model.EcosystemRPM && !less(p.Ecosystem.Scheme(), have, want)
 }
 
 // taken matches the fixed version of an update that brought a new version of the
