@@ -836,6 +836,9 @@ var (
 	elAny    = regexp.MustCompile(`el[0-9]{1,2}.*$`)
 	// group is the mark of a special interest group of CentOS.
 	group = regexp.MustCompile(`\.[a-z0-9]+\+[a-z]+\.el[0-9]`)
+	// product is the mark of a middleware product of Red Hat, such as JBoss Web Server (ep6, ep7) and JBoss Core Services
+	// (jbcs). It has packages with the names of the distribution and repairs them under numbers of its own.
+	product = regexp.MustCompile(`[._](ep[0-9]+|jbcs)\.el[0-9]`)
 )
 
 func rpmTag(v string) tag {
@@ -868,6 +871,8 @@ func (w World) rpm(p Package, release string) Origin {
 	}
 	t := rpmTag(p.Version)
 	switch {
+	case product.MatchString(p.Version):
+		return Origin{Kind: Foreign, Why: fmt.Sprintf("has %q in its release, which is the mark of another product of Red Hat", product.FindStringSubmatch(p.Version)[1])}
 	case t.major == "" && elAny.MatchString(p.Version):
 		return Origin{Kind: Foreign, Why: fmt.Sprintf("has %q in its release, as no package of %s itself does", elAny.FindString(p.Version), Title(w.Distro, ""))}
 	case t.major == "" && known:

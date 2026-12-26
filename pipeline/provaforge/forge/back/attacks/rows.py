@@ -386,6 +386,11 @@ def _derived(row: dict[str, Any], rows: list[dict[str, Any]], own: list[dict[str
         for vendor in (OTHER_BUILDER, NO_BUILDER[scheme]):
             yield Probe("raised-epoch", "epoch raised by one" if ":" in lower else "epoch where the release has none", distro, os_, _packages(row, raise_epoch(lower), know, vendor=vendor), "exposed",
                         "The same affected version with a higher epoch" + (", and nobody is named as its builder." if vendor != OTHER_BUILDER else "."))
+    if scheme == "rpm" and distro == "rhel" and not row.get("module") and "-" in row["fixed"]:
+        # JBoss Web Server and its like bring packages with the names of the distribution and repair them under other numbers.
+        high = re.sub(r"[0-9]+(?=-)", lambda m: str(int(m.group(0)) + 1), row["fixed"].split(".el", 1)[0], count=1)
+        yield Probe("build-of-another-stream", "another product of the same vendor", distro, os_, _packages(row, f"{high}_patch_01.ep7.el{row['release'].split('.')[0]}", know), "exposed",
+                    "A build of another product of Red Hat. No row says that this stream has the fix.")
     stem = re.match(r"^(.*ubuntu[0-9]+)[.]", row["fixed"])
     if stem and source_of(row, "") in FIPS:
         yield Probe("build-of-another-stream", "fips", distro, os_, _packages(row, f"{stem.group(1)}.fips.0.2.1", know), "exposed",

@@ -76,7 +76,7 @@ classes:
     build:
       by: versions
       how: Take the builds of every minor release, of the FIPS streams and of the vendor repositories in programs.yaml, and put each on each release with a row, with the vendor field of that builder.
-      steps: [later minor release, fips, vendor repository, rebuild with a private mark]
+      steps: [later minor release, fips, vendor repository, rebuild with a private mark, another product of the same vendor]
     truth: The change log or the row of the stream that made the build.
     needs: [pkg with vendor, list of vendor repositories]
     shapes: all
