@@ -26,6 +26,7 @@ from typing import Any, Callable
 from .. import config, platforms, schemas, versions
 from ..cvelist import texts
 from ..feeds import alpine, debian, redhat_vex, suse_oval, updateinfo
+from ..gather.kinds import KINDS, kind_of
 from ..util import PipelineError, info, loud_warning, parse_json, parse_rfc3339, pretty_json, rfc3339, sha256_hex, utc_now, warn
 from . import amazon, elts, files, makers, meta, published, readers, rebuilds, report, suse, suse_osv
 from .download import Downloads, Stored
@@ -744,5 +745,18 @@ def build(
         "bytes": sum(e["size"] for e in entries),
         "raw_bytes": sum(e["raw_size"] for e in entries),
         "cves": len(builder.cves),
+        "kinds": _kinds(entries),
     }
+
+
+def _kinds(entries: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """What the batch holds of each kind: its files, and from when the oldest and the newest one is."""
+    out: dict[str, dict[str, Any]] = {kind: {"files": [], "oldest": None, "newest": None} for kind in KINDS}
+    for entry in entries:
+        if entry["kind"] == "rows":
+            one = out[kind_of(entry)]
+            one["files"].append(entry["path"])
+            one["oldest"] = min(one["oldest"] or entry["feed_time"], entry["feed_time"])
+            one["newest"] = max(one["newest"] or "", entry["feed_time"])
+    return out
 

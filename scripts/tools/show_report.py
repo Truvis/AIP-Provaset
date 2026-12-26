@@ -126,7 +126,11 @@ def show_target(out: list[str], target: dict) -> None:
     system = facts.get("os") or {}
     if system:
         name = system.get("pretty_name") or f"{system.get('id', '')} {system.get('version_id', '')}"
-        out.append(f"  System: {clean(name)}, {clean(facts.get('packages', 0))} packages")
+        windows = str(system.get("id") or "").startswith("windows")
+        inside = [] if windows else [f"{clean(facts.get('packages', 0))} packages"]
+        if facts.get("parts"):
+            inside.append(f"{clean(facts['parts'])} programs and libraries outside of packages")
+        out.append(paragraph(f"System: {clean(name)}" + "".join(f", {text}" for text in inside)))
     if target.get("transport") == "rootfs":
         out.append(paragraph("Files only: running programs, open ports and active services were not looked at."))
 
