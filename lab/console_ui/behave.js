@@ -138,6 +138,7 @@ const tests = {
     await submit(tab, ".facets a:has-text('Used in attacks')");
     ok(tab.url() === base + "/findings?attacks=exploited", "the address has only what was set", tab.url());
     await submit(tab, "a.tok");
+    await tab.click(".facets summary:has-text('Priority, owner, tag')");
     await tab.selectOption("select[name=priority]", "high");
     await submit(tab, ".facets button[type=submit]");
     ok(tab.url() === base + "/findings?priority=high", "the form adds nothing that is empty", tab.url());
