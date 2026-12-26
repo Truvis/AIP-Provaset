@@ -503,8 +503,8 @@ func StandardFilters(page FilterPage) []SavedFilter {
 			{Name: "exposed", Page: page, Query: "findings=exposed"},
 			{Name: "not checked", Page: page, Query: "checked=false"},
 			{Name: "read less well", Page: page, Query: "read_less=true"},
-			{Name: "with containers, not checked", Page: page, Query: "containers=" + string(ContainersRun)},
-			{Name: "containers not known", Page: page, Query: "containers=" + string(ContainersNotKnown)},
+			{Name: "with unchecked containers", Page: page, Query: "containers=" + string(ContainersRun)},
+			{Name: "where containers may run", Page: page, Query: "containers=" + string(ContainersNotKnown)},
 			{Name: "to be restarted", Page: page, Query: "restart=true"},
 			{Name: "without an owner", Page: page, Query: "owner="},
 		}

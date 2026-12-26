@@ -83,7 +83,7 @@ func TestPagesSayContainers(t *testing.T) {
 	var asked core.ContainerFilter
 	v.s.opts.Services.Machines = holding{services.Machines, docker, &asked}
 	v.checkPage(v.get(host[1]).has(t, 200, saysOne))
-	v.checkPage(v.get("/machines?containers=running").has(t, 200, "Containers: Some run, not checked", "12 containers not checked"))
+	v.checkPage(v.get("/machines?containers=running").has(t, 200, "Containers: Some run", "12 containers not checked"))
 	if asked != core.ContainersRun {
 		t.Errorf("the list asked for %q", asked)
 	}
@@ -113,9 +113,9 @@ func TestPagesSayContainers(t *testing.T) {
 	if scan == "" {
 		t.Fatal("the sample has no scan with a list of checked machines")
 	}
-	v.get(scan).hasNot(t, "inside of containers")
+	v.get(scan).hasNot(t, "Containers run")
 	v.s.opts.Services.Scans = holdingScans{services.Scans, []*model.Containers{noOne, docker}}
-	page = v.get(scan).has(t, 200, "2 machines were checked without what is inside of containers.", saysOne, saysNo)
+	page = v.get(scan).has(t, 200, "Containers run, or may run, on 2 machines.", saysOne, saysNo)
 	v.checkPage(page)
 	if strings.Index(page.Body, "12 containers run here") > strings.Index(page.Body, "It is not known whether containers") {
 		t.Error("the machine with the most containers does not stand first")

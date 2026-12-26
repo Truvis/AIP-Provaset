@@ -627,7 +627,7 @@ func (s *Server) machineFilters(ctx context.Context, r *Request, q machineQuery)
 var versionWords = []Option{{Value: string(core.VersionFull), Text: "Covers it"}, {Value: string(core.VersionPartial), Text: "Covers it in part"}, {Value: string(core.VersionNone), Text: "None for its system"}}
 
 // containerWords say what a scan noticed of the containers on a machine.
-var containerWords = []Option{{Value: string(core.ContainersRun), Text: "Some run, not checked"}, {Value: string(core.ContainersNotKnown), Text: "Not known"}}
+var containerWords = []Option{{Value: string(core.ContainersRun), Text: "Some run"}, {Value: string(core.ContainersNotKnown), Text: "Not known"}}
 
 // machineTokens are the filters that are set, in the words of the form.
 func machineTokens(q machineQuery, keys []core.Credential) []Token {
