@@ -70,6 +70,8 @@ func settingsAndPeople(t *testing.T, c *client) {
 		t.Errorf("an admin opens the review workspace: %d", a.status)
 	}
 
+	teams(c)
+
 	// Another person, who signs in with a one-time password.
 	fresh := c.page("/settings/users/new")
 	fresh.submit("/settings/users", url.Values{"name": {"a b"}}, 400, "").has("2 fields need a look")
@@ -217,4 +219,16 @@ func settingsAndPeople(t *testing.T, c *client) {
 		t.Errorf("an ended session: %d", a.status)
 	}
 	c.page("/account")
+}
+
+// teams: one is made, changed and deleted.
+func teams(c *client) {
+	c.page("/settings", "1 person, 1 admin", "1 team with members", "Nobody gets a message", "Content 1")
+	c.page("/settings/teams", "Platform")
+	fresh := c.page("/settings/teams/new", "Name and members")
+	fresh.submit("/settings/teams", url.Values{"tname": {" "}}, 400, "").has("No team was added")
+	made := fresh.submit("/settings/teams", url.Values{"tname": {"Edge"}, "towner": {"edge team"}}, 303, "/settings/teams").follow("Edge was added")
+	team := made.find(`href="(/settings/teams/[a-z2-7]{26})"`)
+	c.page(team, "@edge").submit(team, url.Values{"tname": {"Edge and gates"}}, 303, team).follow("Edge and gates is stored", "@edge-and-gates")
+	c.page(team).submit(team+"/delete", nil, 303, "/settings/teams").follow("was deleted")
 }

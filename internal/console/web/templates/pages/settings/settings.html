@@ -1,0 +1,5 @@
+{{define "content"}}{{template "flash" .Flash}}{{with .Data}}
+<header class="ph"><div><h1>Settings</h1><p class="sub">{{if .Less}}What you see here depends on your role. The other pages are for admins.{{else}}What stands here depends on the role. An operator has the first group, content and own reports.{{end}}</p></div></header>
+{{with .Failing}}{{template "note" .}}<div class="gap2"></div>{{end}}
+<div class="grid">{{range .Groups}}<section class="p c4 w-c6 t-c6"><header class="p-h"><h2>{{.Text}}</h2></header><ul class="tiles one">{{range .Rows}}<li><span class="ic {{.Tone}}">{{template "icon" (mark "" .Icon "")}}</span><div><span class="t"><a href="{{.Href}}">{{.Text}}</a></span><small>{{.Sub}}</small></div></li>{{end}}</ul></section>{{end}}</div>
+{{end}}{{end}}

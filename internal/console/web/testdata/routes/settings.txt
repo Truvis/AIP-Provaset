@@ -1,3 +1,4 @@
+GET    /settings                                     viewer
 GET    /settings/users                               admin
 POST   /settings/users                               admin proof
 GET    /settings/users/new                           admin
@@ -29,6 +30,7 @@ GET    /settings/audit/export                        admin or auditor
 GET    /settings/appearance                          admin
 POST   /settings/appearance                          admin
 GET    /settings/teams                               admin
+GET    /settings/teams/new                           admin
 POST   /settings/teams                               admin
 GET    /settings/teams/{id}                          admin
 POST   /settings/teams/{id}                          admin

@@ -16,8 +16,8 @@ import (
 func settingPages() map[string][]string {
 	at := func(area, kind, name string) string { return area + demo.ID(kind, name) }
 	return map[string][]string{
-		"l.costa": {"/settings/content", "/account", "/reauth", "/reauth?next=/findings"},
-		"m.okafor": {"/settings/users", "/settings/users?limit=3", "/settings/users/new", at("/settings/users/", "user", "j.hale"), at("/settings/users/", "user", "m.okafor"), at("/settings/users/", "user", "d.park"), at("/settings/users/", "user", "k.novak"), "/settings/tokens", "/settings/due-dates", "/settings/reports", "/settings/notifications", "/settings/notifications/new?kind=smtp", "/settings/notifications/new?kind=webhook",
+		"l.costa": {"/settings", "/settings/content", "/account", "/reauth", "/reauth?next=/findings"},
+		"m.okafor": {"/settings/users", "/settings/users?limit=3", "/settings/users/new", at("/settings/users/", "user", "j.hale"), at("/settings/users/", "user", "m.okafor"), at("/settings/users/", "user", "d.park"), at("/settings/users/", "user", "k.novak"), "/settings/tokens", "/settings/teams", "/settings/teams/new", "/settings/due-dates", "/settings/reports", "/settings/notifications", "/settings/notifications/new?kind=smtp", "/settings/notifications/new?kind=webhook",
 			at("/settings/notifications/", "destination", "Operations chat"), at("/settings/notifications/", "destination", "Mail to operations"), at("/settings/notifications/", "destination", "Mail to operations") + "?when=all&dstate=failed",
 			"/settings/audit", "/settings/audit?when=any&limit=10", "/settings/audit?who=token", "/settings/audit?who=t.brandt&q=vault-01&when=two&since=2026-12-24&until=2026-12-25", "/settings/audit?area=sign_in&out=failed&ip=10.10.4.9&when=30"},
 	}
@@ -252,4 +252,63 @@ func TestOneMessageForOneScan(t *testing.T) {
 	if n := strings.Count(a.Body, "Open the scan"); n != 1 {
 		t.Errorf("%d buttons lead to the scan", n)
 	}
+}
+
+// TestSettingsStart: one line for each page, with what it says today, and only
+// for who may open it.
+func TestSettingsStart(t *testing.T) {
+	v := visit(t, demo.Options{Size: demo.Large}, "m.okafor")
+	v.get("/settings").has(t, 200, "Operations chat does not accept messages since today, 05:13 UTC. Three messages wait. Look at it", "11 people, 2 admins", "7 teams with members, machines and a destination",
+		"14 days when attackers use a flaw, 15 to 180 by priority", "3 destinations, one does not accept messages", "Content 42, 18 hours old")
+	v.as("j.hale")
+	v.get("/settings").has(t, 200, "What you see here depends on your role", "Detection content").hasNot(t, "Operations chat", "API tokens", "Audit log", "Notifications")
+	v.as("audit-2026")
+	v.get("/settings").has(t, 200, "Audit log").hasNot(t, "API tokens")
+	visit(t, demo.Options{Size: demo.Empty}, "m.okafor").get("/settings").has(t, 200, "No team yet", "No program uses the API", "Nobody gets a message")
+}
+
+func TestTeams(t *testing.T) {
+	for _, opts := range []demo.Options{{Size: demo.Usual}, {Size: demo.Large, Hostile: true}} {
+		v := visit(t, opts, "m.okafor")
+		for _, m := range regexp.MustCompile(`href="(/settings/teams/[a-z2-7]{26})"`).FindAllStringSubmatch(v.get("/settings/teams").Body, -1) {
+			a := v.get(m[1])
+			a.has(t, 200, "Name and members", "Texts of the owner that mean this team", "Save the team")
+			v.checkPage(a)
+			if raw := rawHostile(a.Body); raw != "" {
+				t.Errorf("%s has the raw text %q", m[1], raw)
+			}
+		}
+	}
+
+	v := visit(t, demo.Options{}, "m.okafor")
+	team := v.get("/settings/teams").href(t, "/settings/teams/new")
+	form := url.Values{"tname": {""}, "towner": {"Night, night"}, "member": {demo.ID("user", "j.hale")}}
+	a := v.post("/settings/teams", form)
+	a.has(t, 400, "No team was added.", "1 field needs a look: the name", "Everything you typed is still here.")
+	if !strings.Contains(a.Body, `value="`+demo.ID("user", "j.hale")+`" checked`) || !strings.Contains(a.Body, `value="Night, night"`) {
+		t.Error("the refused form has lost what was typed")
+	}
+	v.checkPage(a)
+	form.Set("tname", "Night shift")
+	form.Set("ttags", "nowhere")
+	v.post("/settings/teams", form).has(t, 200, "Night shift was added. No machine belongs to it.", "Owners Night shift and Night, tag nowhere")
+	v.post("/settings/teams", form).has(t, 409, "No team was added.", "the name")
+	for _, m := range regexp.MustCompile(`href="(/settings/teams/[a-z2-7]{26})">([^<]*)<`).FindAllStringSubmatch(v.get("/settings/teams").Body, -1) {
+		if m[2] == "Night shift" {
+			team = m[1]
+		}
+	}
+	v.get(team).has(t, 200, "No machine belongs to it. One member.", "@night-shift")
+	form.Del("member")
+	v.post(team, form).has(t, 200, "Night shift is stored. Nobody is in it yet, so a task for it would tell no one.")
+	v.get("/settings/teams").has(t, 200, "Night shift has nobody. A task for it would tell no one.")
+	form.Set("tname", strings.Repeat("x", 61))
+	v.post(team, form).has(t, 400, "The team was not changed.")
+	v.as("j.hale")
+	v.get(team).has(t, 403)
+	v.post(team+"/delete", nil).has(t, 403)
+	v.as("m.okafor")
+	v.post(team+"/delete", nil).has(t, 200, "Night shift was deleted. Its tasks have nobody now.")
+	v.get(team).has(t, 404)
+	visit(t, demo.Options{Size: demo.Empty}, "m.okafor").get("/settings/teams").has(t, 200, "There is no team yet")
 }

@@ -231,7 +231,7 @@ func (s *Server) frame(r *Request, place string) *Frame {
 		}
 	}
 	if len(groups) > 0 {
-		f.Settings = &NavEntry{Text: "Settings", Href: "/settings", Icon: "settings", Current: inSettings}
+		f.Settings = &NavEntry{Text: "Settings", Href: "/settings", Icon: "settings", Current: inSettings || place == "/settings"}
 		if !s.mayOpen(r.Principal, "/settings") {
 			f.Settings.Href = groups[len(groups)-1].Pages[0].Href
 			if len(groups) > 1 {

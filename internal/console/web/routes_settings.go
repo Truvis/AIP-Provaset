@@ -4,6 +4,9 @@ package web
 // Content, Targets, Reports, Destinations, Audit.
 func (s *Server) settingRoutes() []Route {
 	return []Route{
+		// All pages of the settings. Each entry is there for who may open it.
+		{Method: get, Pattern: "/settings", Access: viewer, Handler: s.settingsStart},
+
 		{Method: get, Pattern: "/settings/users", Access: admin, Handler: s.userList},
 		{Method: post, Pattern: "/settings/users", Access: admin, Proof: true, Handler: s.userCreate},
 		{Method: get, Pattern: "/settings/users/new", Access: admin, Handler: s.userNew},
@@ -47,11 +50,12 @@ func (s *Server) settingRoutes() []Route {
 		{Method: get, Pattern: "/settings/appearance", Access: admin, Coming: true},
 		{Method: post, Pattern: "/settings/appearance", Access: admin, Coming: true},
 
-		{Method: get, Pattern: "/settings/teams", Access: admin, Coming: true},
-		{Method: post, Pattern: "/settings/teams", Access: admin, Coming: true},
-		{Method: get, Pattern: "/settings/teams/{id}", Access: admin, Coming: true},
-		{Method: post, Pattern: "/settings/teams/{id}", Access: admin, Coming: true},
-		{Method: post, Pattern: "/settings/teams/{id}/delete", Access: admin, Coming: true},
+		{Method: get, Pattern: "/settings/teams", Access: admin, Handler: s.teamList},
+		{Method: get, Pattern: "/settings/teams/new", Access: admin, Handler: s.teamNew},
+		{Method: post, Pattern: "/settings/teams", Access: admin, Handler: s.teamCreate},
+		{Method: get, Pattern: "/settings/teams/{id}", Access: admin, Handler: s.teamPage},
+		{Method: post, Pattern: "/settings/teams/{id}", Access: admin, Handler: s.teamChange},
+		{Method: post, Pattern: "/settings/teams/{id}/delete", Access: admin, Handler: s.teamDelete},
 
 		{Method: get, Pattern: "/settings/walls", Access: admin, Coming: true},
 		{Method: post, Pattern: "/settings/walls", Access: admin, Proof: true, Coming: true},
