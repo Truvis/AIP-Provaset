@@ -112,7 +112,7 @@ func TestFactsOfAnExpression(t *testing.T) {
 
 func TestFixes(t *testing.T) {
 	v := visit(t, demo.Options{}, "j.hale")
-	v.get("/fixes").has(t, 200, "16 updates close 39 of 50 open findings.", "No fixed version known 11 findings that no update closes today", "A changed setting ends the exposure", "LoginGraceTime 0", "1 to 16 of 16. End of the list.")
+	v.get("/fixes").has(t, 200, "16 updates close 39 of 50 open findings.", "No fixed version known 11 findings that no update closes today", "A changed setting ends the exposure", "LoginGraceTime 0", "1 to 16 of 16End of the list")
 	v.get("/fixes?owner=Platform").has(t, 200, "Owner: Platform", "bastion-01")
 	v.get("/fixes?q=nothing-has-this-name").has(t, 200, "0 updates match")
 	v.get("/fixes?kev=perhaps").has(t, 400)
@@ -264,7 +264,7 @@ func TestDetections(t *testing.T) {
 
 	// Pages of a long list: each row once.
 	seen, path := map[string]bool{}, "/detections?q=expat&limit=10"
-	row, next := regexp.MustCompile(`<a class="main row-t" href="/detections/([^"]+)"`), regexp.MustCompile(`rel="next"[^>]*href="([^"]*)"|href="([^"]*)"[^>]*rel="next"`)
+	row, next := regexp.MustCompile(`<th scope="row" class="n"><a href="/detections/([^"]+)"`), regexp.MustCompile(`rel="next"[^>]*href="([^"]*)"|href="([^"]*)"[^>]*rel="next"`)
 	for range 10 {
 		a := v.get(path).has(t, 200)
 		for _, m := range row.FindAllStringSubmatch(a.Body, -1) {

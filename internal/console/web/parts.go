@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 
 	"provaset/internal/console/core"
 )
@@ -116,9 +117,9 @@ type Person struct {
 // newPerson takes the display name. The short form has the first letters of the
 // first and of the last word, that of a team its first two letters.
 func newPerson(name string, team bool) Person {
-	name = core.Visible(name, 60)
+	name = core.Visible(name, core.MaxDisplayName)
 	p := Person{Name: name, Team: team}
-	words := strings.FieldsFunc(name, func(r rune) bool { return r == ' ' || r == '.' || r == '-' || r == '_' })
+	words := strings.FieldsFunc(name, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
 	first := func(s string, n int) string { r := []rune(s); return strings.ToUpper(string(r[:min(n, len(r))])) }
 	switch {
 	case len(words) == 0:

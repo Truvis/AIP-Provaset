@@ -306,10 +306,10 @@ func TestHostileText(t *testing.T) {
 func TestOverview(t *testing.T) {
 	v := visit(t, demo.Options{}, "j.hale")
 	v.get("/").has(t, 200, "16 findings are exposed on 14 of 41 machines.", "Start with the 4 that attackers are known to use. 6 machines were not checked, so the real number may be higher.",
-		"4 known exploited", "All 16 updates", "legacy-billing-02", "Compare the two keys", "2 more machines were read less well than before.", "13 with an exposed finding", "Why the number moved in 7 days", "Scan all machines")
+		"4 known exploited", "All 16 updates", "legacy-billing-02", "Compare the two keys", "2 more machines were read less well than before.", "Exposed 13", "Why the number moved in 7 days", "Scan all machines")
 	v.as("l.costa") // a viewer reads everything and is offered no change
 	v.get("/").hasNot(t, "Scan all machines", "New report")
-	visit(t, demo.Options{Size: demo.Large}, "j.hale").get("/").has(t, 200, "54 findings are exposed on 50 of 500 machines.", "3,258 findings by version", "One mark is one machine", "38 of 500 machines not checked")
+	visit(t, demo.Options{Size: demo.Large}, "j.hale").get("/").has(t, 200, "54 findings are exposed on 50 of 500 machines.", "3,258 findings by version", "One mark is one machine", "38 of 500 not checked")
 	visit(t, demo.Options{Size: demo.Small}, "j.hale").get("/").has(t, 200, "1 of 3 machines is checked", "Your machines", "The chart starts tomorrow.")
 	visit(t, demo.Options{Size: demo.Empty}, "j.hale").get("/").has(t, 200, "Nothing is known yet. Add the first machine.")
 	visit(t, demo.Options{Stale: true}, "j.hale").get("/").has(t, 200, "The detection content is 9 days old.")
@@ -317,11 +317,11 @@ func TestOverview(t *testing.T) {
 
 func TestFindingList(t *testing.T) {
 	v := visit(t, demo.Options{}, "j.hale")
-	v.get("/findings").has(t, 200, "51 findings in 7 detections", "End of the list.")
+	v.get("/findings").has(t, 200, "51 findings in 7 detections", "End of the list")
 	v.get("/findings?group=machine").has(t, 200, "51 findings on")
 	v.get("/findings?tag=payments&owner=Web").has(t, 200, "0 findings match", "The tag payments has 3 machines")
 	// An update closes several flaws, so each row names its flaw and its machine.
-	if a := v.get("/findings?group=update").has(t, 200, "51 findings in"); !regexp.MustCompile(`(?s)<td class="name"><a class="main" href="[^"]+"><span class="clip"[^>]*><span class="mono">CVE-2024-6387</span>.{0,300}?<td data-l="Machine">`).MatchString(a.Body) {
+	if a := v.get("/findings?group=update").has(t, 200, "51 findings in"); !regexp.MustCompile(`(?s)<th scope="row" class="n"><a href="[^"]+" data-open><span class="cve">CVE-2024-6387</span>.{0,300}?<td data-l="Machine">`).MatchString(a.Body) {
 		t.Error("a row in the list by update does not name its flaw")
 	}
 	v.get("/findings?verdict=nonsense").has(t, 400)
@@ -330,7 +330,7 @@ func TestFindingList(t *testing.T) {
 	// What stands under an exception is not counted as exposed in its group.
 	id := regexp.MustCompile(`href="/findings/([a-z2-7]{26})`).FindStringSubmatch(v.get("/findings?group=none&detection=CVE-2024-6387&verdict=exposed&state=open&platform=debian+12").Body)[1]
 	exposed := func() (n string) {
-		m := regexp.MustCompile(`openssh</a>.*?Debian 12<.*?<b>(\d+) exposed</b>`).FindStringSubmatch(strings.ReplaceAll(v.get("/findings?group=update").Body, "\n", ""))
+		m := regexp.MustCompile(`openssh <span class="q">to</span>.{0,90}Debian 12,.*?<b>(\d+) exposed</b>`).FindStringSubmatch(strings.ReplaceAll(v.get("/findings?group=update").Body, "\n", ""))
 		if m == nil {
 			t.Fatal("there is no group for the update of openssh")
 		}
@@ -407,7 +407,7 @@ func TestFindingWork(t *testing.T) {
 	v.post(path, url.Values{"work": {"reported_fixed"}}).has(t, 200, "Reported fixed")
 	v.post(path+"/check", nil).has(t, 200)
 	time.Sleep(20 * time.Millisecond)
-	v.get(path).has(t, 200, "Resolved. A scan read the fixed version", "Before,", "Open for", "A fixed version is installed")
+	v.get(path).has(t, 200, "ResolvedA scan read the fixed version", "Before,", "Open for", "A fixed version is installed")
 }
 
 func TestSelection(t *testing.T) {
@@ -461,7 +461,7 @@ func TestNavigationFollowsTheRoutes(t *testing.T) {
 		t.Error("the page is not marked in the navigation")
 	}
 	// A page that does not exist has the navigation too, and the search.
-	v.get("/nothing/here").has(t, 404, "There is no page at this address.", "Look for it", "Overview")
+	v.get("/nothing/here").has(t, 404, "There is no page at this address.", "Look for it", "Start")
 	v.as("")
 	v.get("/nothing/here").has(t, 404, "There is no page at this address.").hasNot(t, "Detections")
 }

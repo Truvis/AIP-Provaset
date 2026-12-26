@@ -76,7 +76,7 @@ func (v View) Role() string {
 
 // Who is the name of the person for the menu of the account.
 func (v View) Who() string {
-	return core.Visible(cmp.Or(v.Principal.DisplayName, v.Principal.Name), 60)
+	return core.Visible(cmp.Or(v.Principal.DisplayName, v.Principal.Name), core.MaxDisplayName)
 }
 
 // Opens reports whether the page at an address is built and may be opened, for a

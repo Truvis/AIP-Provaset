@@ -17,6 +17,7 @@ POST   /account/totp/confirm                         signed in
 POST   /account/totp/disable                         signed in proof
 POST   /account/totp/recovery-codes                  signed in proof
 POST   /account/totp/codes-file                      signed in
+POST   /account/appearance                           viewer
 GET    /{$}                                          viewer
 GET    /search                                       viewer
 GET    /fixes                                        viewer
@@ -323,7 +324,6 @@ POST   /requests/{id}                                contributor
 POST   /owners                                       operator
 POST   /filters/pins                                 viewer
 GET    /account/appearance                           viewer
-POST   /account/appearance                           viewer
 GET    /settings/appearance                          admin
 POST   /settings/appearance                          admin
 GET    /settings/teams                               admin

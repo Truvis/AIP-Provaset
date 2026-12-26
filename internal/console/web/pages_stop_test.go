@@ -30,7 +30,7 @@ func TestStopPages(t *testing.T) {
 	}
 
 	v.as("j.hale")
-	v.get("/stop").has(t, 200, "Stop everything", "No scan runs or waits now.", "What was not read closes nothing.", "A scan that runs outside of this console").hasNot(t, "Go on")
+	v.get("/stop").has(t, 200, "Stop everything", "No scan runs or waits now.", "What was not read closes nothing", "A scan outside of this console").hasNot(t, "Go on")
 	run := v.post("/scans", url.Values{"what": {"all"}}).has(t, 200, "Being checked now")
 	find := url.Values{"net": {"192.168.8.0/24"}, "port": {"22"}}
 	v.post("/discovery", find).has(t, 200, "Looking for machines")
@@ -131,7 +131,7 @@ func TestStopWithoutNumbers(t *testing.T) {
 	f = newServer(t, func(o *Options) { o.override, o.Services.Scans = nil, &unstoredScans{Scans: core.UnimplementedScans{}} })
 	resp = f.do(req{path: "/stop", session: "operator"})
 	text := body(t, resp)
-	if resp.StatusCode != 200 || !strings.Contains(text, "What runs now could not be read. All of it ends.") || !strings.Contains(text, `<form action="/stop" method="post"`) {
+	if resp.StatusCode != 200 || !strings.Contains(text, "What runs now could not be read. All of it ends.") || !strings.Contains(text, `action="/stop" method="post"`) {
 		t.Errorf("%d %.300s", resp.StatusCode, text)
 	}
 }

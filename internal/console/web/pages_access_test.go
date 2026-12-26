@@ -285,7 +285,7 @@ func TestHostKeysAtOnce(t *testing.T) {
 	v.post("/machines/import", url.Values{"do": {"store"}, "expect": {"3"}, "lines": {"name,address,credential\nweb-05,10.20.1.15,fleet\nweb-06,10.20.1.16,fleet\nweb-07,10.20.1.17,fleet\n"}}).has(t, 200, "3 machines were added.")
 	page := v.get("/host-keys").has(t, 200, "web-05", "web-06", "web-07", "Compare many at once")
 	var values, lines []string
-	for _, m := range regexp.MustCompile(`name="key" value="([^"]+)" data-item><span class="vh">Select web-0[567]<`).FindAllStringSubmatch(page.Body, -1) {
+	for _, m := range regexp.MustCompile(`name="key" value="([^"]+)" data-item="web-0[567]"`).FindAllStringSubmatch(page.Body, -1) {
 		value := strings.ReplaceAll(m[1], "&#43;", "+")
 		values = append(values, value)
 		_, print, _ := strings.Cut(value, "/")
@@ -654,7 +654,7 @@ func TestFirstScanOfAnOldMachine(t *testing.T) {
 	a := v.get(run.Path).has(t, 200, "351 findings are new.", "These are the most urgent ones.", "All open findings of this machine")
 	v.checkPage(a)
 	_, table, _ := strings.Cut(a.Body, "Before and now")
-	rows := regexp.MustCompile(`<span class="sub mono">(CVE-[0-9-]+)</span>`).FindAllStringSubmatch(table, -1)
+	rows := regexp.MustCompile(`<small class="mono">(CVE-[0-9-]+)</small>`).FindAllStringSubmatch(table, -1)
 	if len(rows) < comparedRows || len(rows) > 2*comparedRows || rows[0][1] != "CVE-2024-6387" {
 		t.Errorf("the table has %d rows and begins with %v", len(rows), rows[:min(3, len(rows))])
 	}

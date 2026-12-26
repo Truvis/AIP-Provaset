@@ -161,7 +161,7 @@ func TestLogin(t *testing.T) {
 	}
 	v.checkPage(a)
 	v.post("/login/code", code("otp", demo.UsedCode)).has(t, 400, "This code was used already. Wait for the next one.")
-	if a := v.post("/login/code", code("rec", "wrong")); !strings.Contains(a.Body, "<details open>") {
+	if a := v.post("/login/code", code("rec", "wrong")); !strings.Contains(a.Body, "<details class=\"more\" open>") {
 		t.Error("the form for the recovery code is closed after a mistake in it")
 	}
 	v.post("/login/code", code("otp", demo.Code)).has(t, 200, "Findings", "Known exploited")
@@ -197,7 +197,7 @@ func TestOneTimePassword(t *testing.T) {
 
 func TestAccount(t *testing.T) {
 	v := visit(t, demo.Options{}, "j.hale")
-	v.get("/account").has(t, 200, "Signed in as j.hale with the role operator", "10 of 10 recovery codes are left", "Safari on iPhone", "this one", "Sign out everywhere, here too")
+	v.get("/account").has(t, 200, "Signed in as j.hale with the role operator", "10 of 10 recovery codes are left", "Safari on iPhone", "This one", "Sign out everywhere, here too")
 	v.post("/account/password", url.Values{"old": {"wrong"}, "new": {"a better sentence"}, "rep": {"a better sentence"}}).has(t, 400, "This is not your password. Nothing was changed.")
 	v.post("/account/password", url.Values{"old": {demo.Password}, "new": {"a better sentence"}, "rep": {"another one"}}).has(t, 400, "This is not the same password as above.")
 	other := regexp.MustCompile(`name="session" value="([a-z2-7]+)"`)
@@ -216,7 +216,7 @@ func TestAccount(t *testing.T) {
 
 func TestOneTimeCodes(t *testing.T) {
 	v := visit(t, demo.Options{}, "s.iyer")
-	v.get("/account").has(t, 200, "Off. Whoever knows your password can sign in as you, start scans and accept risks.")
+	v.get("/account").has(t, 200, "One-time code is offWhoever knows your password can sign in as you, start scans and accept risks.")
 	a := v.post("/account/totp", nil)
 	a.has(t, 200, "Set up the one-time code", "QZ7M 4KXN")
 	v.checkPage(a)
@@ -471,7 +471,7 @@ func TestAuditLog(t *testing.T) {
 func TestReportList(t *testing.T) {
 	v := visit(t, demo.Options{}, "j.hale")
 	a := v.get("/reports")
-	a.has(t, 200, "15 reports the newest first", "Being made, step 2 of 4", "Failed. See why", "6 owners, 6 reports", "Open the 6 reports", "The report Fixes by owner did not reach Workplace on 21 December.", "28 Dec Fixes by owner", "4 planned")
+	a.has(t, 200, "15 reports the newest first", "Being made, step 2 of 4", "Failed See why", "6 owners, 6 reports", "Open the 6 reports", "The report Fixes by owner did not reach Workplace on 21 December.", "28 Dec, Fixes by owner", "4 planned")
 	run := regexp.MustCompile(`value="(run-\d+)"`).FindStringSubmatch(a.Body)
 	if run == nil {
 		t.Fatal("the run cannot be selected")
@@ -767,12 +767,12 @@ func TestBrands(t *testing.T) {
 	send(id, map[string]string{"name": "Another", "colour": "#123456", "do": "preview"}, []byte("x")).has(t, 200, "The new logo is not in the picture above.", "Another")
 	v.get(id).has(t, 200, "Fennmark")
 	send(id, map[string]string{"name": "Fennmark", "colour": "#0a6b80"}, []byte("<svg onload=alert(1)>")).has(t, 400, "The logo must be a PNG or a JPEG picture.")
-	png, err := os.ReadFile("../../../design/first/sample/logo-oriel.png")
+	png, err := os.ReadFile("testdata/logo-oriel.png")
 	if err != nil {
 		t.Fatal(err)
 	}
 	send("/reports/brands", map[string]string{"name": "New one", "colour": "#0a6b80", "default": "1"}, png).has(t, 200, "The brand New one is saved.", "The default brand")
-	if n := strings.Count(v.get("/reports/templates").text(), "the default"); n != 1 {
+	if n := strings.Count(v.get("/reports/templates").text(), "The default"); n != 1 {
 		t.Errorf("%d brands are the default", n)
 	}
 	send("/reports/brands", map[string]string{"name": "new one", "colour": "#0a6b80"}, nil).has(t, 400, "Another brand has the name")

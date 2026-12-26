@@ -891,15 +891,16 @@ func TestTemplates(t *testing.T) {
 	}
 	frame := `<title>{{.Title}}</title>{{template "content" .}}`
 	page := `{{define "content"}}x{{end}}`
-	if _, err := load(map[string]string{"base.html": frame, "pages/error.html": page, "partials/p.html": `{{define "p"}}{{end}}`}); err != nil {
+	if _, err := load(map[string]string{"base.html": frame, "pages/gate/error.html": page, "partials/p.html": `{{define "p"}}{{end}}`}); err != nil {
 		t.Error(err)
 	}
 	for name, files := range map[string]map[string]string{
-		"no frame":                 {"pages/error.html": page},
-		"no error page":            {"base.html": frame, "pages/x.html": page},
-		"page without its content": {"base.html": frame, "pages/error.html": "x"},
-		"broken page":              {"base.html": frame, "pages/error.html": "{{define \"content\"}}{{end"},
-		"unknown function":         {"base.html": frame, "pages/error.html": `{{define "content"}}{{raw .}}{{end}}`},
+		"no frame":                 {"pages/gate/error.html": page},
+		"no error page":            {"base.html": frame, "pages/gate/x.html": page},
+		"page without its content": {"base.html": frame, "pages/gate/error.html": "x"},
+		"the same name twice":      {"base.html": frame, "pages/gate/error.html": page, "pages/x/error.html": page},
+		"broken page":              {"base.html": frame, "pages/gate/error.html": "{{define \"content\"}}{{end"},
+		"unknown function":         {"base.html": frame, "pages/gate/error.html": `{{define "content"}}{{raw .}}{{end}}`},
 	} {
 		if _, err := load(files); err == nil {
 			t.Errorf("%s: accepted", name)
@@ -920,7 +921,7 @@ func TestTemplateFunctions(t *testing.T) {
 	f := newServer(t, nil)
 	templates, err := f.loadTemplates(fstest.MapFS{
 		"templates/base.html": &fstest.MapFile{Data: []byte(`{{template "content" .}}`)},
-		"templates/pages/error.html": &fstest.MapFile{Data: []byte(`{{define "content"}}[{{visible .Data.Text 12}}] [{{with link .Data.Bad}}<a href="{{.}}">{{end}}] ` +
+		"templates/pages/gate/error.html": &fstest.MapFile{Data: []byte(`{{define "content"}}[{{visible .Data.Text 12}}] [{{with link .Data.Bad}}<a href="{{.}}">{{end}}] ` +
 			`[{{with link .Data.Good}}<a href="{{.}}">{{end}}] [{{verdict .Data.Verdict}}] [{{datetime .Now}}] [{{machinetime .Data.Zero}}] [{{if .Can "admin"}}admin{{end}}]{{end}}`)},
 	})
 	if err != nil {
@@ -971,7 +972,7 @@ func TestSourcesKeepTheRules(t *testing.T) {
 		}
 	}
 	for group, globs := range map[string][]string{
-		"templates": {"templates/*.html", "templates/*/*.html"},
+		"templates": {"templates/*.html", "templates/*/*.html", "templates/*/*/*.html"},
 		"static":    {"static/*.js", "static/*.css", "static/*/*.js", "static/*/*.css"},
 		"code":      {"*.go"},
 	} {
@@ -984,7 +985,7 @@ func TestSourcesKeepTheRules(t *testing.T) {
 			}
 		}
 	}
-	if seen["templates"] < 2 || seen["static"] < 2 || seen["code"] < 5 {
+	if seen["templates"] < 80 || seen["static"] < 2 || seen["code"] < 5 {
 		t.Errorf("read %v", seen)
 	}
 }

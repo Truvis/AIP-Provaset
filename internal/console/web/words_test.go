@@ -244,7 +244,7 @@ func TestAScanHasAName(t *testing.T) {
 	}
 	v := visit(t, demo.Options{}, "j.hale")
 	m := regexp.MustCompile(`href="(/findings/[a-z2-7]{26})[?"]`).FindStringSubmatch(v.get("/findings?group=none").Body)
-	v.get(m[1]).has(t, 200, "Checked, no changeNightly scan")
+	v.get(m[1]).has(t, 200, "Checked, no changeNoneNightly scan")
 }
 
 // An exception does not change a verdict, so "none is known to be exposed" is

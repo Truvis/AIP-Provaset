@@ -2,7 +2,6 @@ package web
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"errors"
 	"net/url"
 	"os"
@@ -19,8 +18,8 @@ import (
 )
 
 // TestStaticIsTheDesign makes sure that the console looks like the approved
-// pages: its style sheet is the one of design/ with an addition at the end,
-// and the fonts are the same files.
+// pages: its style sheets, fonts and icons are the files of design/, byte for
+// byte. What only the running console needs stands in static/console.
 func TestStaticIsTheDesign(t *testing.T) {
 	read := func(name string) []byte {
 		data, err := os.ReadFile(name)
@@ -29,29 +28,71 @@ func TestStaticIsTheDesign(t *testing.T) {
 		}
 		return data
 	}
-	design := filepath.Join("..", "..", "..", "design", "first")
-	if !bytes.HasPrefix(read("static/app.css"), read(filepath.Join(design, "app.css"))) {
-		t.Error("static/app.css does not begin with design/app.css. Change the design first, and put what only the running console needs below it")
-	}
-	fonts, err := filepath.Glob(filepath.Join(design, "fonts", "*.woff2"))
-	if err != nil || len(fonts) == 0 {
-		t.Fatal("no fonts in the design", err)
+	design := filepath.Join("..", "..", "..", "design")
+	files := []string{"app.css", "themes.css", "icons/all.svg", "icons/logo.svg"}
+	fonts, err := filepath.Glob(filepath.Join(design, "fonts", "*"))
+	if err != nil || len(fonts) < 6 {
+		t.Fatal("too few fonts and licences in the design", len(fonts), err)
 	}
 	for _, f := range fonts {
-		if sha256.Sum256(read(f)) != sha256.Sum256(read(filepath.Join("static", "fonts", filepath.Base(f)))) {
-			t.Errorf("%s is another file than in static/fonts", f)
+		files = append(files, "fonts/"+filepath.Base(f))
+	}
+	for _, f := range files {
+		if !bytes.Equal(read(filepath.Join(design, f)), read(filepath.Join("static", f))) {
+			t.Errorf("static/%s is another file than design/%s. Change the design first, build it, and copy the file", f, f)
 		}
+	}
+	here, _ := filepath.Glob("static/fonts/*")
+	if len(here) != len(fonts) {
+		t.Errorf("static/fonts has %d files, the design %d", len(here), len(fonts))
 	}
 	// Every font of the style sheet is there, at an address that can be kept.
 	served := visit(t, demo.Options{Size: demo.Empty}, "")
 	for _, m := range regexp.MustCompile(`url\("?([^")]+)"?\)`).FindAllStringSubmatch(served.get("/static/app.css").Body, -1) {
+		if strings.HasPrefix(m[1], "#") {
+			continue // a pattern of the page itself
+		}
 		if a := served.get("/static/" + m[1]); a.Status != 200 || !strings.Contains(a.Header.Get("Cache-Control"), "immutable") {
 			t.Errorf("%s: status %d, %q", m[1], a.Status, a.Header.Get("Cache-Control"))
 		}
 	}
-	licences, err := filepath.Glob("static/fonts/*.txt")
-	if err != nil || len(licences) < 2 {
-		t.Errorf("the fonts have %d licences beside them", len(licences))
+	// The pieces of the console are served as one file and not one by one.
+	if a := served.get("/static/app.js"); a.Status != 200 || !strings.HasPrefix(a.Body, "/* Provaset console.") || !strings.Contains(a.Body, "data-keep") {
+		t.Errorf("app.js: %d %.60s", a.Status, a.Body)
+	}
+	served.get("/static/script/00_base.js").has(t, 404)
+	// No colour is written outside of the themes.
+	if m := regexp.MustCompile(`#[0-9a-fA-F]{3,8}\b|rgba?\(|hsl`).FindString(served.get("/static/console.css").Body); m != "" {
+		t.Errorf("the style sheet of the console has a colour of its own: %s", m)
+	}
+}
+
+// Every class that a template names is one of the style sheets. A class that is
+// left over from the first design would do nothing, and nobody would see it.
+func TestTemplatesUseTheDesign(t *testing.T) {
+	served := visit(t, demo.Options{Size: demo.Empty}, "")
+	known := map[string]bool{}
+	for _, m := range regexp.MustCompile(`\.([a-zA-Z][\w-]*)`).FindAllStringSubmatch(served.get("/static/app.css").Body+served.get("/static/console.css").Body, -1) {
+		known[m[1]] = true
+	}
+	for _, name := range []string{"src", "att-none", "me", "k"} { // words that the design has without a rule of their own
+		known[name] = true
+	}
+	files, _ := filepath.Glob("templates/*/*.html")
+	pages, _ := filepath.Glob("templates/*/*/*.html")
+	action := regexp.MustCompile(`(?s)\{\{.*?\}\}`)
+	for _, f := range append(files, pages...) {
+		data, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range regexp.MustCompile(`\sclass="((?:\{\{.*?\}\}|[^"])*)"`).FindAllStringSubmatch(string(data), -1) {
+			for _, c := range strings.Fields(action.ReplaceAllString(m[1], " ")) {
+				if !known[c] && !strings.HasSuffix(c, "-") {
+					t.Errorf("%s: no style sheet has the class %q", f, c)
+				}
+			}
+		}
 	}
 }
 
@@ -135,23 +176,105 @@ func TestTrendScale(t *testing.T) {
 	}
 }
 
-func TestEstateMarks(t *testing.T) {
-	m := func(name string, checked bool, verdicts ...model.Verdict) core.MachineMark {
-		x := core.MachineMark{Machine: core.MachineRef{ID: name, Name: name}, Checked: checked}
+func TestFleet(t *testing.T) {
+	m := func(name, owner string, checked bool, verdicts ...model.Verdict) core.MachineMark {
+		x := core.MachineMark{Machine: core.MachineRef{ID: name, Name: name}, Owner: owner, Checked: checked}
 		for i, v := range verdicts {
 			x.Packages = append(x.Packages, core.PackageMark{Package: string(rune('a' + i)), Verdict: v})
 		}
 		return x
 	}
-	groups := estate([]core.MachineMark{m("b", true, model.VerdictAffectedNotExposed), m("a", true, model.VerdictExposed), m("c", true), m("d", false, model.VerdictExposed)})
+	f := newFleet([]core.MachineMark{m("b", "Web", true, model.VerdictAffectedNotExposed), m("a", "Web", true, model.VerdictExposed), m("c", "", true), m("d", "Web", false, model.VerdictExposed)}, "")
 	var got []string
-	for _, g := range groups {
-		for _, x := range g.Machines {
-			got = append(got, g.Text+": "+x.Name+" "+strings.Join(x.Blocks, "|"))
+	for _, r := range f.Rows {
+		for _, x := range r.Ticks {
+			name, _, _ := strings.Cut(x.Title, "|")
+			got = append(got, r.Name+": "+name+" "+x.Class)
 		}
 	}
-	want := []string{"with an exposed finding: a x", "with other open findings: b ", "checked, nothing open: c ", "not checked, 1 was exposed before: d xo"}
+	for _, k := range f.Key {
+		got = append(got, k.Text+" "+itoa(k.N))
+	}
+	want := []string{"Web: a x", "Web: b u", "Web: d n", "No owner: c o", "Exposed 1", "Other open findings 1", "Nothing open 1", "Not checked, 1 exposed before 1"}
 	if !slices.Equal(got, want) {
 		t.Errorf("got  %q\nwant %q", got, want)
+	}
+}
+
+func TestLook(t *testing.T) {
+	html := regexp.MustCompile(`<html [^>]*>`)
+	v := visit(t, demo.Options{}, "j.hale")
+	own := html.FindString(v.get("/machines").Body)
+	if !strings.Contains(own, `data-palette="`) {
+		t.Fatalf("the page does not say how it looks: %s", own)
+	}
+	// The choice of the menu is kept with the account and comes back to the page.
+	a := v.send("POST", "/account/appearance", strings.NewReader("palette=kiln&mode=dark&density=compact&next=/machines?tag=web"), map[string]string{"Content-Type": "application/x-www-form-urlencoded", "Sec-Fetch-Site": "same-origin"})
+	if a.Status != 303 || a.Header.Get("Location") != "/machines?tag=web" {
+		t.Errorf("the menu leads to %d %q", a.Status, a.Header.Get("Location"))
+	}
+	if got := html.FindString(v.get("/findings").Body); got != `<html lang="en" data-palette="kiln" data-theme="dark" data-density="compact">` {
+		t.Errorf("after the choice: %s", got)
+	}
+	// The script asks for no page.
+	if a := v.send("POST", "/account/appearance", strings.NewReader("mode=system"), map[string]string{"Content-Type": "application/x-www-form-urlencoded", "Sec-Fetch-Site": "same-origin", "Provaset-Live": "1"}); a.Status != 204 {
+		t.Errorf("the script gets %d", a.Status)
+	}
+	if got := html.FindString(v.get("/findings").Body); got != `<html lang="en" data-palette="kiln" data-density="compact">` {
+		t.Errorf("as the system: %s", got)
+	}
+	v.post("/account/appearance", url.Values{"palette": {"pink"}}).has(t, 400)
+	v.post("/account/appearance", url.Values{"palette": {"kiln"}, "next": {"https://evil.example/"}}).has(t, 200, "Saved.")
+	// Somebody else has a look of their own, and before the sign-in a cookie has it.
+	v.as("l.costa")
+	if got := html.FindString(v.get("/findings").Body); strings.Contains(got, "kiln") {
+		t.Errorf("another person sees %s", got)
+	}
+	v.as("")
+	v.cookies[LookCookie] = "spruce.dark.compact"
+	if got := html.FindString(v.get("/login").Body); got != `<html lang="en" data-palette="spruce" data-theme="dark" data-density="compact">` {
+		t.Errorf("before the sign-in: %s", got)
+	}
+	v.cookies[LookCookie] = `"><script>.x.y`
+	if got := html.FindString(v.get("/login").Body); strings.Contains(got, "script") || !strings.Contains(got, `data-palette="`) {
+		t.Errorf("a cookie that nobody wrote gives %s", got)
+	}
+}
+
+// The script asks for a finding to show it beside its list. It gets the content
+// alone, with the parts that it puts into the drawer.
+func TestPartOfAPage(t *testing.T) {
+	v := visit(t, demo.Options{}, "j.hale")
+	path := "/findings/" + findingID("CVE-2024-6387", demo.LongName)
+	a := v.send("GET", path, nil, map[string]string{"X-Part": "drawer"})
+	a.has(t, 200, "Every link holds.")
+	if strings.Contains(a.Body, "<nav class=\"rail\"") || strings.Count(a.Body, "data-part") != 3 || !strings.Contains(a.Body, `<symbol id="i-v-exposed"`) {
+		t.Errorf("the part has the frame, or lacks its parts or icons:\n%.600s", a.Body)
+	}
+	if whole := v.get(path); len(whole.Body) < len(a.Body)+2000 {
+		t.Error("the page is not longer than its part")
+	}
+}
+
+func TestIcons(t *testing.T) {
+	v := visit(t, demo.Options{}, "j.hale")
+	body := v.get("/findings").Body
+	have := map[string]bool{}
+	for _, m := range regexp.MustCompile(`<symbol id="i-([\w-]+)"`).FindAllStringSubmatch(body, -1) {
+		if have[m[1]] {
+			t.Errorf("the icon %s is on the page twice", m[1])
+		}
+		have[m[1]] = true
+	}
+	for _, m := range regexp.MustCompile(`href="#i-([\w-]+)"`).FindAllStringSubmatch(body, -1) {
+		if !have[m[1]] {
+			t.Errorf("the page points to the icon %s and does not carry it", m[1])
+		}
+	}
+	if have["stop"] && have["globe"] || len(have) < 10 {
+		t.Errorf("the page carries %d icons, it should carry those that it uses", len(have))
+	}
+	if _, err := v.s.icons.name("nonsense"); err == nil {
+		t.Error("a name without an icon is no mistake")
 	}
 }

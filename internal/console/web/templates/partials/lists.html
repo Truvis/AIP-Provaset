@@ -5,7 +5,7 @@
 
 {{define "filter"}}<label for="{{.ID}}">{{.Label}}{{template "field-error" .}}{{template "input" .}}</label>{{end}}
 
-{{define "tokens"}}{{if .Tokens}}<div class="toks">{{range .Tokens}}<a class="tok" href="{{.Href}}">{{.Text}}{{template "i-close"}}<span class="sr">Remove</span></a>{{end}}<a class="sm" href="{{.Clear}}">Clear all</a>{{with .Save}}<a class="sm" href="{{.}}">Save this view</a>{{end}}</div>{{end}}{{end}}
+{{define "tokens"}}{{if .Tokens}}<div class="toks">{{range .Tokens}}<a class="tok" href="{{.Href}}">{{.Text}}<svg class="i" role="img" aria-label="Remove"><use href="#i-close"/></svg></a>{{end}}<a class="sm" href="{{.Clear}}">Clear all</a>{{with .Save}}<a class="sm" href="{{.}}">Save this view</a>{{end}}</div>{{end}}{{end}}
 
 {{/* Saved views with their numbers: []SavedLink. */}}
 {{define "saved"}}{{with .}}<nav class="names gap3" aria-label="Saved filters">{{$made := false}}{{range .}}<a class="chip" href="{{.Href}}">{{template "i-pin"}}<b>{{num .N}}{{if .More}}+{{end}}</b> {{visible .Name 60}}</a>{{if .Made}}{{$made = true}}{{end}}{{end}}{{if $made}}<a class="sm" href="/findings/save-filter">Change or delete</a>{{end}}</nav>{{end}}{{end}}
@@ -17,7 +17,8 @@
 {{define "columns"}}<details class="menu"><summary class="btn s">{{template "i-list"}}Columns</summary><form class="pop wide" action="{{.Action}}" method="get">{{template "hidden" .Keep}}<fieldset><legend>Show</legend><div class="colpick">{{range .Choices}}<label><input class="box" type="checkbox" name="columns" value="{{.Value}}"{{if .Selected}} checked{{end}}>{{.Text}}</label>{{end}}</div></fieldset><button class="btn s main" type="submit">Show these</button></form></details>{{end}}
 
 {{/* Where the page is in the list: Pager. Lists are read with a cursor: there is a next page and a way back to the first, and no numbers. */}}
-{{define "pager"}}<nav class="pager" aria-label="Pages of the list"><span class="q">{{if .To}}{{num .From}} to {{num .To}}{{with .Of}} of {{.}}{{end}}{{end}}</span><span class="acts">{{with .First}}<a class="btn s" href="{{.}}">First page</a>{{end}}{{if .Next}}<a class="btn s" href="{{.Next}}" rel="next">Next{{template "i-next"}}</a>{{else}}<span class="q">End of the list</span>{{end}}</span></nav>{{end}}
+{{define "pager"}}<nav class="pager" aria-label="Pages of the list"><span class="q">{{if .To}}{{num .From}} to {{num .To}}{{with .Of}} of {{.}}{{end}}{{end}}</span>{{if .First}}<span class="acts"><a class="btn s" href="{{.First}}">First page</a>{{template "pager-next" .}}</span>{{else}}{{template "pager-next" .}}{{end}}</nav>{{end}}
+{{define "pager-next"}}{{if .Next}}<a class="btn s" href="{{.Next}}" rel="next">Next{{template "i-next"}}</a>{{else}}<span class="q">End of the list</span>{{end}}{{end}}
 
 {{/* The actions for a selection: Bulk, inside of <form class="p" data-select>. Without a script the bar is always there. One main button, the
      rare ones behind "More". */}}
@@ -29,7 +30,7 @@
 {{define "pick-all"}}<label class="pick js-only"><input class="box" type="checkbox" data-all aria-label="{{.}}"></label><span class="sr no-script">Select</span>{{end}}
 
 {{/* The bar of a detail page: Bar. rel="prev" and rel="next" feed the keys [ and ]. */}}
-{{define "crumb"}}<nav class="crumb" aria-label="Position"><a href="{{.Back}}">{{.BackText}}</a>{{with .Here}}{{template "i-next"}}<span>{{.}}</span>{{end}}{{with .Position}}<span>{{.}}</span>{{end}}{{if or .Previous .Next}}<span class="pn">{{if .Previous}}<a href="{{.Previous}}" rel="prev" aria-label="Previous {{.What}}">{{template "i-prev"}}</a>{{else}}<span>{{template "i-prev"}}</span>{{end}}{{if .Next}}<a href="{{.Next}}" rel="next" aria-label="Next {{.What}}">{{template "i-next"}}</a>{{else}}<span>{{template "i-next"}}</span>{{end}}</span>{{end}}</nav>{{end}}
+{{define "crumb"}}<nav class="crumb" aria-label="Position"><a href="{{.Back}}">{{.BackText}}</a>{{with .Here}}{{template "i-next"}}<span>{{.}}</span>{{end}}{{with .Position}}<span>{{.}}</span>{{end}}{{if or .Previous .Next}}<span class="pn">{{if .Previous}}<a href="{{.Previous}}" rel="prev" aria-label="The one before">{{template "i-prev"}}</a>{{else}}<span>{{template "i-prev"}}</span>{{end}}{{if .Next}}<a href="{{.Next}}" rel="next" aria-label="The next one">{{template "i-next"}}</a>{{else}}<span>{{template "i-next"}}</span>{{end}}</span>{{end}}</nav>{{end}}
 
 {{/* The head of a table whose columns can be chosen or sorted: []Column. */}}
 {{define "columns-head"}}<thead><tr>{{range .}}{{if .Pick}}<th scope="col" class="pk">{{template "pick-all" "Select all on this page"}}</th>{{else}}<th scope="col"{{with .Cell}} class="{{.}}"{{end}}{{with .Sorted}} aria-sort="{{.}}"{{end}}>{{if .Sort}}<a class="sort" href="{{.Sort}}">{{.Text}}{{if eq .Sorted "ascending"}}{{template "i-up"}}{{else if eq .Sorted "descending"}}{{template "i-down"}}{{end}}</a>{{else}}{{.Text}}{{end}}</th>{{end}}{{end}}</tr></thead>{{end}}
