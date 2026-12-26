@@ -725,3 +725,65 @@ func TestBundlesAndOutage(t *testing.T) {
 		t.Errorf("%d requests for debian 13, want %d", n, httpAttempts+1)
 	}
 }
+
+// Raw addresses of a repository are cached file by file for some minutes. So a
+// scanner can see the new index together with files of the release before.
+// None of these mixtures may make a host look clean, and the next pull repairs
+// what is missing.
+func TestHalfNewState(t *testing.T) {
+	f := newFixture(t)
+	f.publishBundles(1, rowsBundle(t, "12", feedTime, opensslLine), rowsBundle(t, "13", feedTime, opensslLine))
+	cs := newContentServer(t, f.source)
+	f.mustPull(viaHTTPS(cs))
+	old := map[string][]byte{}
+	for _, name := range []string{IndexFile, SignatureFile, deb12} {
+		data, err := os.ReadFile(filepath.Join(f.source, filepath.FromSlash(name)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		old["/content/"+name] = data
+	}
+	// The next release has a fix, and the installed version has it.
+	f.publishBundles(2, rowsBundle(t, "12", feedTime.Add(time.Hour), opensslFixed("2.0-1")), rowsBundle(t, "13", feedTime.Add(time.Hour), opensslFixed("2.0-1")))
+	var stale string
+	cs.override = func(w http.ResponseWriter, r *http.Request) bool {
+		if data := old[r.URL.Path]; data != nil && strings.HasSuffix(r.URL.Path, stale) {
+			_, _ = w.Write(data)
+			return true
+		}
+		return false
+	}
+	before := f.snapshot()
+	for _, name := range []string{IndexFile, SignatureFile} {
+		// One of the two is old: the signature does not fit, and nothing is taken.
+		stale = "/" + name
+		if set, err := f.pull(viaHTTPS(cs)); !errors.Is(err, ErrVerification) || set != nil {
+			t.Fatalf("old %s: set %v, error %v", name, set, err)
+		}
+		if f.snapshot() != before {
+			t.Errorf("old %s changed the state directory", name)
+		}
+	}
+	stale = "/" + deb12
+	set := f.mustPull(viaHTTPS(cs))
+	if info := bundleInfo(t, set, deb12); info.Status != model.BundleLastGood || !info.FeedTime.Equal(feedTime) || !strings.Contains(info.Reason, "mismatch") {
+		t.Errorf("%+v", info)
+	}
+	if got := affected(set, "12"); set.Index.ContentVersion != 2 || got != "CVE-2099-0001" {
+		t.Errorf("version %d, debian 12 affected by %q, want the older data", set.Index.ContentVersion, got)
+	}
+	if info := bundleInfo(t, set, "rows/debian-13.jsonl.gz"); info.Status != model.BundleCurrent {
+		t.Errorf("%+v", info)
+	}
+	// A scanner that has never pulled has no older copy. It says that it knows
+	// nothing about the release.
+	fresh := f.mustPull(viaHTTPS(cs), func(o *PullOptions) { o.StateDir = filepath.Join(t.TempDir(), "state") })
+	if info := bundleInfo(t, fresh, deb12); info.Status != model.BundleMissing || info.Reason == "" {
+		t.Errorf("%+v", info)
+	}
+	stale = "nothing"
+	set = f.mustPull(viaHTTPS(cs))
+	if info := bundleInfo(t, set, deb12); info.Status != model.BundleCurrent || affected(set, "12") != "" {
+		t.Errorf("after the next pull: %+v", info)
+	}
+}
