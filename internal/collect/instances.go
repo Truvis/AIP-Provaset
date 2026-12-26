@@ -1186,6 +1186,7 @@ func (d *discovery) processEnvironment(s *server, sp *startPoint, p *procEntry) 
 			sp.env[name] = value
 		}
 	}
+	d.c.hideVars(sp.env)
 }
 
 // stale returns why files say something else than a running process has read,

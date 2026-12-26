@@ -288,6 +288,19 @@ func (c *collector) endFact(b begun, name string, r model.FactRequest) {
 	c.log.Add(model.TraceSteps, b.at, e)
 }
 
+// hideVars keeps the values of variables with a telling name out of the log. The
+// values of no variable are written down anywhere, but a path can be made of them.
+func (c *collector) hideVars(env map[string]string) {
+	if c.log == nil {
+		return
+	}
+	for name, value := range env {
+		if namesSecret(name) {
+			c.log.Hide(value)
+		}
+	}
+}
+
 // fromMemory writes down that a file was not read a second time.
 func (c *collector) fromMemory(p string, size int) {
 	if c.log.On(model.TraceEverything) {

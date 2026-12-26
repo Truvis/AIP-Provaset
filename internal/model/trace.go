@@ -275,6 +275,7 @@ type Tracer struct {
 	write func(level TraceLevel, begin time.Time, e TraceEvent)
 	fact  atomic.Pointer[string]
 	asked atomic.Pointer[map[string][]string]
+	hide  atomic.Pointer[[]string]
 	done  atomic.Int64 // commands
 	rest  atomic.Int64 // nanoseconds
 }
@@ -324,8 +325,42 @@ func (t *Tracer) Add(level TraceLevel, begin time.Time, e TraceEvent) {
 			e.Asked = slices.Clone(who[:min(len(who), 5)])
 		}
 	}
+	if h := t.hide.Load(); h != nil {
+		e.each(func(s *string) {
+			for _, secret := range *h {
+				*s = strings.ReplaceAll(*s, secret, LeftOut)
+			}
+		})
+	}
 	e.clean()
 	t.write(level, begin, e)
+}
+
+// maxHidden bounds the values that a tracer looks for in every line.
+const maxHidden = 50
+
+// Hide takes a value out of every later line. It is for a secret that a collector
+// has met by its name, such as a variable of a program, and that can turn up in the
+// name of a file. The value stays in memory for the time of the scan and is
+// written nowhere.
+func (t *Tracer) Hide(value string) {
+	if t == nil || len(value) < 4 {
+		return
+	}
+	for {
+		old := t.hide.Load()
+		var list []string
+		if old != nil {
+			list = *old
+		}
+		if len(list) >= maxHidden || slices.Contains(list, value) {
+			return
+		}
+		next := append(slices.Clone(list), value)
+		if t.hide.CompareAndSwap(old, &next) {
+			return
+		}
+	}
 }
 
 // Begin says which fact the next commands are for. The function that it returns
@@ -358,17 +393,40 @@ func (t *Tracer) SetAsked(byFact map[string][]string) {
 	}
 }
 
+// names are the texts of an event but for the message, lists the lists of them. A
+// new field with text has to be here: TestEveryTextOfAnEventIsCleaned looks.
+func (e *TraceEvent) names() []*string {
+	return []*string{&e.Stage, &e.Event, &e.Result, &e.Why, &e.Addr, &e.KeyType, &e.Fingerprint, &e.State, &e.Key, &e.Server, &e.Fact, &e.Path, &e.Was, &e.Since,
+		&e.Detection, &e.Row, &e.Package, &e.Have, &e.Op, &e.Fixed, &e.From, &e.ID, &e.Basis, &e.Method, &e.TLS}
+}
+
+func (e *TraceEvent) lists() []*[]string {
+	return []*[]string{&e.Argv, &e.Missing, &e.Asked, &e.Reads, &e.NotCompared, &e.Headers}
+}
+
+// each calls f for every text. The lists are copied before.
+func (e *TraceEvent) each(f func(*string)) {
+	for _, s := range append(e.names(), &e.Msg) {
+		f(s)
+	}
+	for _, list := range e.lists() {
+		*list = slices.Clone(*list)
+		for i := range *list {
+			f(&(*list)[i])
+		}
+	}
+}
+
 // clean makes every text of an event safe.
 func (e *TraceEvent) clean() {
-	for _, s := range []*string{&e.Result, &e.Why, &e.Addr, &e.KeyType, &e.Fingerprint, &e.State, &e.Key, &e.Server, &e.Fact, &e.Path, &e.Was, &e.Since,
-		&e.Detection, &e.Row, &e.Package, &e.Have, &e.Op, &e.Fixed, &e.From, &e.ID, &e.Basis, &e.Method, &e.TLS} {
+	for _, s := range e.names() {
 		*s = TraceText(*s, maxTraceName)
 	}
 	e.Msg = TraceText(WithoutQuotes(e.Msg), maxTraceText)
 	if e.Why != "" && !slices.Contains(TraceCauses(), e.Why) {
 		e.Why = WhyOther
 	}
-	for _, list := range []*[]string{&e.Argv, &e.Missing, &e.Asked, &e.Reads, &e.NotCompared, &e.Headers} {
+	for _, list := range e.lists() {
 		if len(*list) == 0 {
 			continue
 		}
@@ -400,9 +458,14 @@ var secrets = []struct {
 	{regexp.MustCompile(`\$(?:1|2[aby]|5|6|y|argon2id?)\$[^\s:]+`), LeftOut},
 }
 
-// harmless are the words that nearly every line is made of: an option, a version,
-// a plain name. They are not looked at twice.
-var harmless = regexp.MustCompile(`^[a-z0-9 ./+~%-]*$`)
+// tokens are how secrets of known services begin.
+var tokens = []string{"eyJ", "AKIA", "ASIA", "ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_", "glpat-", "xox", "sk-", "sk_live_", "rk_live_", "AIza", "npm_", "hvs.", "dop_v1_"}
+
+// maySecret reports whether the patterns have to look at a text. Nearly every
+// text of a log is a plain name, a path or a version, for which this is all.
+func maySecret(s string) bool {
+	return len(s) >= 6 && strings.ContainsAny(s, "=:$ ") || slices.ContainsFunc(tokens, func(t string) bool { return strings.Contains(s, t) })
+}
 
 // TraceText makes text safe for a log: one line without control characters or
 // marks that turn the direction of writing, what looks like a secret taken out,
@@ -434,7 +497,7 @@ func TraceText(s string, max int) string {
 		}
 		s = b.String()
 	}
-	if len(s) >= 12 && !harmless.MatchString(s) {
+	if maySecret(s) {
 		for _, x := range secrets {
 			s = x.re.ReplaceAllString(s, x.by)
 		}
