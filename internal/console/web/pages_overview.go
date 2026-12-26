@@ -30,9 +30,10 @@ const (
 // overviewPage is the data of pages/overview.html.
 type overviewPage struct {
 	// Gap says which machines the version data does not cover in full, "" when
-	// it covers all of them.
-	Gap     string
-	Restart int // machines on which something runs since before its update
+	// it covers all of them. Undecided is the same for web addresses that show
+	// no version.
+	Gap, Undecided string
+	Restart        int // machines on which something runs since before its update
 	core.Overview
 	State core.DataState
 	// None is a console without a machine, First one whose first scan was the
@@ -71,8 +72,10 @@ type namedMachine struct {
 	Shown  string // the verdict, "" without an open finding
 	Found  string
 	// Unchecked is true for a machine without a current answer, Uncovered for
-	// one with nothing open that the version data does not cover in full.
+	// one with nothing open of which not everything could be compared: Gap says
+	// how much.
 	Unchecked, Uncovered bool
+	Gap                  string
 	Step                 string // "Step 3 of 5"
 	Next                 Segment
 }
@@ -167,7 +170,8 @@ func (s *Server) overview(w http.ResponseWriter, r *Request) error {
 	}
 	page.issues(r.Principal, now, o)
 	page.Restart = o.Machines.WaitForRestart
-	page.Gap = core.VersionDataText(o.Machines.NoVersionData, o.Machines.PartVersionData, o.Machines.Unsupported)
+	page.Gap = core.VersionDataText(o.Machines)
+	page.Undecided = core.UndecidedText(o.Machines.UndecidedWeb)
 	by := r.URL.Query().Get("by")
 	switch {
 	case len(marks) <= namedMachines:
@@ -326,7 +330,7 @@ func saysOf(m core.MachineMark) string {
 	say := strings.Join(words, ", ")
 	if say == "" {
 		if say = "nothing open"; m.Uncovered {
-			say = "nothing open in what could be compared"
+			say = nothingFor(m.Versions)
 		}
 	}
 	switch {
@@ -367,10 +371,38 @@ func foundIn(m core.MachineMark) string {
 	if len(say) > 0 {
 		return strings.Join(say, " ")
 	}
-	if m.Uncovered {
+	switch {
+	case m.Versions == core.VersionUndecided:
+		return core.VersionCheck{State: m.Versions}.Text()
+	case m.Versions == core.VersionUnread:
+		return "The packages or the release could not be read, so nothing was compared."
+	case m.Uncovered:
 		return "Nothing is open in what could be compared. The version data does not cover all of it."
 	}
 	return "Every check ran, and nothing is open."
+}
+
+// nothingFor says in a few words that nothing is open on a machine that was not
+// compared in full.
+func nothingFor(s core.VersionState) string {
+	switch s {
+	case core.VersionUndecided:
+		return "nothing decided, the server shows no version"
+	case core.VersionUnread:
+		return "nothing compared, the packages could not be read"
+	}
+	return "nothing open in what could be compared"
+}
+
+// gapWord is the same in a mark.
+func gapWord(s core.VersionState) string {
+	switch s {
+	case core.VersionUndecided:
+		return "Not decided"
+	case core.VersionUnread:
+		return "Not compared"
+	}
+	return "Compared in part"
 }
 
 func named(who core.Principal, now time.Time, o core.Overview, marks []core.MachineMark) []namedMachine {
@@ -380,7 +412,7 @@ func named(who core.Principal, now time.Time, o core.Overview, marks []core.Mach
 	}
 	var out []namedMachine
 	for _, m := range marks {
-		x := namedMachine{Host: newHost(m.Machine.Name, "/machines/"+m.Machine.ID), Unchecked: !m.Checked, Uncovered: m.Uncovered}
+		x := namedMachine{Host: newHost(m.Machine.Name, "/machines/"+m.Machine.ID), Unchecked: !m.Checked, Uncovered: m.Uncovered, Gap: gapWord(m.Versions)}
 		findings := "/findings?machine=" + m.Machine.ID
 		if issue, ok := issues[m.Machine.ID]; ok {
 			x.System, x.Found = core.Visible(issue.OS, 60), whatHappened(now, issue)
@@ -449,7 +481,7 @@ func estate(marks []core.MachineMark) []estateGroup {
 		text, href string
 	}{
 		{core.MachineExposed, "with an exposed finding", "/findings?group=machine&verdict=exposed"}, {core.MachineOther, "with other open findings", "/findings?group=machine"},
-		{core.MachineUncovered, "nothing open, and not covered by the version data in full", "/machines?findings=none"}, {core.MachineNothing, "checked, nothing open", "/machines"}, {core.MachineNotChecked, notChecked, "/access"},
+		{core.MachineUncovered, "nothing open, and not everything could be compared", "/machines?findings=none"}, {core.MachineNothing, "checked, nothing open", "/machines"}, {core.MachineNotChecked, notChecked, "/access"},
 	} {
 		list := groups[g.kind]
 		if len(list) == 0 {

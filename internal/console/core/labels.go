@@ -76,6 +76,10 @@ func VersionStateLabel(s VersionState) string {
 		return "Some packages could not be compared"
 	case VersionNone:
 		return "No version data for this system"
+	case VersionUnread:
+		return "The packages could not be read"
+	case VersionUndecided:
+		return "The server shows no version"
 	}
 	return "Not compared"
 }

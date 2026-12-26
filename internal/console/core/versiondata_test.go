@@ -216,7 +216,11 @@ func TestVersionCheckOf(t *testing.T) {
 		{"an old copy of the file", &model.TargetReport{FactsSummary: os, RowData: rows, Incomplete: []string{"the row data is from last week"}}, VersionPartial, true, "only in part"},
 		{"no support", &model.TargetReport{FactsSummary: os, RowData: rows, Findings: eol, Incomplete: []string{"later flaws are not in the feeds"}}, VersionFull, true, "since 2024-06-30"},
 		{"no support and more", &model.TargetReport{FactsSummary: os, RowData: rows, Findings: eol, Incomplete: []string{"x", "later flaws are not in the feeds"}}, VersionPartial, true, "since 2024-06-30"},
-		{"a web address", &model.TargetReport{Transport: model.TransportHTTP}, VersionUnused, false, ""},
+		{"a web address", &model.TargetReport{Transport: model.TransportHTTP, DetectionsEvaluated: 2}, VersionUnused, false, ""},
+		{"a web server without a version", &model.TargetReport{Transport: model.TransportHTTP, Incomplete: []string{"1 of 1"}}, VersionUndecided, true, "shows no version"},
+		{"one that answered one of two", &model.TargetReport{Transport: model.TransportHTTP, DetectionsEvaluated: 1, Incomplete: []string{"1 of 2"}}, VersionPartial, true, "not every detection an answer"},
+		{"packages not read", &model.TargetReport{FactsSummary: os, Unknown: []model.UnknownFact{{Path: "pkg", Reason: "permission denied"}}, Incomplete: []string{"rows were not checked"}}, VersionUnread, true, "list of installed packages could not be read"},
+		{"release not read", &model.TargetReport{FactsSummary: &model.FactsSummary{}, Unknown: []model.UnknownFact{{Path: "os", Reason: "no file"}}, Incomplete: []string{"rows were not checked"}}, VersionUnread, true, "release of the system could not be read"},
 		{"a failed scan", &model.TargetReport{Error: "x"}, VersionUnused, false, ""},
 	} {
 		v := VersionCheckOf(c.tr, bundles)

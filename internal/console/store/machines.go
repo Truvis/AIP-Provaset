@@ -336,11 +336,13 @@ func (t *tx) MachineHealth(ctx context.Context) (core.MachineHealth, error) {
 			count(*) FILTER (WHERE enabled = 1 AND access_level = 'reduced' AND lost_json != '[]'),
 			count(*) FILTER (WHERE enabled = 1 AND `+troubleOf+` != ''),
 			count(*) FILTER (WHERE enabled = 1 AND version_state = 'none'),
-			count(*) FILTER (WHERE enabled = 1 AND version_state = 'partial'),
+			count(*) FILTER (WHERE enabled = 1 AND version_state = 'partial' AND kind != 'web'),
+			count(*) FILTER (WHERE enabled = 1 AND version_state = 'unread'),
+			count(*) FILTER (WHERE enabled = 1 AND version_state != '' AND kind = 'web'),
 			count(*) FILTER (WHERE enabled = 1 AND end_of_support != ''),
 			count(*) FILTER (WHERE enabled = 1 AND old_programs_json != '')
 		FROM machines m WHERE removed_at = 0`, string(core.HostKeyWaiting), string(core.HostKeyChanged)).
-		Scan(&h.Enabled, &h.Disabled, &h.NeverScanned, &h.LastFailed, &h.HostKeyPending, &h.HostKeyChanged, &h.ReadLess, &h.NotChecked, &h.NoVersionData, &h.PartVersionData, &h.Unsupported, &h.WaitForRestart)
+		Scan(&h.Enabled, &h.Disabled, &h.NeverScanned, &h.LastFailed, &h.HostKeyPending, &h.HostKeyChanged, &h.ReadLess, &h.NotChecked, &h.NoVersionData, &h.PartVersionData, &h.UnreadPackages, &h.UndecidedWeb, &h.Unsupported, &h.WaitForRestart)
 	return h, err
 }
 
@@ -698,8 +700,8 @@ func (t *tx) sumHostKeys(ctx context.Context, machineID string) error {
 func (t *tx) MachineMarks(ctx context.Context) ([]core.MachineMark, error) {
 	open := core.FindingFilter{States: []core.FindingState{core.FindingOpen}}
 	out, err := all(ctx, t, func(row scanner) (m core.MachineMark, err error) {
-		return m, row.Scan(&m.Machine.ID, &m.Machine.Name, &m.Owner, fromJSON{&m.Tags}, &m.Checked, at{&m.LastGoodScanAt}, &m.Uncovered)
-	}, `SELECT m.id, m.name, m.owner, (SELECT json_group_array(tag) FROM (SELECT tag FROM machine_tags WHERE machine = m.seq ORDER BY tag)), `+troubleOf+` = '', m.last_good_scan_at, m.version_state IN ('partial', 'none') OR m.end_of_support != ''
+		return m, row.Scan(&m.Machine.ID, &m.Machine.Name, &m.Owner, fromJSON{&m.Tags}, &m.Checked, at{&m.LastGoodScanAt}, &m.Versions, &m.Uncovered)
+	}, `SELECT m.id, m.name, m.owner, (SELECT json_group_array(tag) FROM (SELECT tag FROM machine_tags WHERE machine = m.seq ORDER BY tag)), `+troubleOf+` = '', m.last_good_scan_at, m.version_state, m.version_state NOT IN ('', 'full') OR m.end_of_support != ''
 		FROM machines m WHERE m.enabled = 1 AND m.removed_at = 0 ORDER BY m.name, m.id`)
 	if err != nil || len(out) == 0 {
 		return out, err
