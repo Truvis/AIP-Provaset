@@ -346,6 +346,9 @@ func (s *Server) fixOf(ctx context.Context, r *Request, page *findingPage) error
 	if note != "" {
 		page.FixText = append(page.FixText, FixSentence{Before: note})
 	}
+	if row := d.Result.MatchedRow; row != nil && row.Source.Name == "debian-elts" {
+		page.FixText = append(page.FixText, FixSentence{Before: "This is a version of Extended LTS (Freexian). When it came out after the support of " + core.FixSystem(f.Fix) + " had ended, only the repository of Freexian has it, and an update from Debian does not bring it."})
+	}
 	group, err := s.opts.Services.Findings.Fix(ctx, r.Principal, f.Fix.Key())
 	if errors.Is(err, core.ErrNotFound) {
 		return nil

@@ -629,6 +629,11 @@ func TestPageOfAFindingAboutAProgram(t *testing.T) {
 		not    []string
 	}{
 		"with a repair": {program, []string{"Install confluence", "8.5.2"}, []string{"apt-get"}},
+		"a repair of Extended LTS": {func(d *core.FindingDetail) {
+			row := &model.Row{Ecosystem: model.EcosystemDeb, Distro: "debian", Release: "11", Package: "php7.4", PackageKind: model.PackageSource, Fixed: "7.4.33-1+deb11u13", Source: model.RowSource{Name: "debian-elts"}}
+			*d.Result = model.Finding{ID: "CVE-2099-0003", Kind: model.FindingRows, Title: "A flaw in php7.4", Verdict: model.VerdictExposed, Basis: model.BasisVersion, Package: "php7.4-cli", InstalledVersion: "7.4.33-1+deb11u5", FixedVersion: row.Fixed, MatchedRow: row,
+				Affected: []model.AffectedPackage{{Source: "php7.4", Package: "php7.4-cli", InstalledVersion: "7.4.33-1+deb11u5", FixedVersion: row.Fixed}}, Origin: &model.RowOrigin{Row: row}}
+		}, []string{"Install php7.4", "only the repository of Freexian has it", "Debian 11 had ended"}, nil},
 		"an unknown version": {func(d *core.FindingDetail) {
 			program(d)
 			d.Result.Verdict, d.Result.Basis, d.Result.FixedVersion, d.Result.Affected = model.VerdictVersionUnknown, model.BasisUndetermined, "", nil
