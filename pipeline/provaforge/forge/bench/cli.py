@@ -52,7 +52,10 @@ def _attack(args: argparse.Namespace) -> int:
     scanner = scanner_of(args)
     folder = Path(args.detections)
     paths = [folder / f"{cve}.json" for cve in args.cve] if args.cve else sorted(folder.glob("*.json"))
-    result = released.run(paths, scanner, lab_of(args, scanner), Published(Path(args.lists) if args.lists else None), Path(args.out), Path(args.work) if args.work else None)
+    lab = lab_of(args, scanner)
+    if lab is not None:
+        lab.kept = Path(args.out).with_suffix(".lab")
+    result = released.run(paths, scanner, lab, Published(Path(args.lists) if args.lists else None), Path(args.out), Path(args.work) if args.work else None)
     print(released.page(result))
     for cve, entry in result["checks"].items():
         for bad in entry["wrong_safe"]:

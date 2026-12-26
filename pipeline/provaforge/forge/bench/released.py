@@ -48,7 +48,7 @@ def one(path: Path, form: dict[str, Any], scanner: Scanner, lab: Any, lists: Pub
             proven = on_machines(lab, mine, table, blank, path, rows, carriers)
     tried = library.attack(path, form, rows, scanner, know=know, lists=lists, made_at=made_at, machines=machines, states=proven)
     condition = document["exposure"] is not None
-    packages = {n for row in rows for n in [row["package"], *(row.get("binaries") or [])]}
+    named = {n for row in rows for n in [row["package"], *(row.get("binaries") or [])]}
     cases = [(g["class"], c) for g in tried["classes"] for c in g["cases"]] + [("state", {"id": r["state"], "build": r["state"], "runs": r["runs"], "outcome": r["outcome"]}) for r in proven if r["proven"] == "yes"]
 
     def those(outcome: str) -> list[dict[str, Any]]:
@@ -58,7 +58,7 @@ def one(path: Path, form: dict[str, Any], scanner: Scanner, lab: Any, lists: Pub
         "tier": document["validation"]["tier"], "machines": sum(r.reached for m in machines for _, r in m["results"]) + sum(r["proven"] == "yes" for r in proven), "tried": sum(g["tried"] for g in tried["classes"]),
         "outcomes": dict(Counter(c["outcome"] for _, c in cases)), "not_run": [g["class"] for g in tried["classes"] if g["status"] == "not_run"],
         "wrong_safe": those("wrong_safe"), "wrong_alarms": those("wrong_alarm"), "known_limits": those("known_limit"),
-        "marker": any(r.marker for m in machines for _, r in m["results"]), "mutations": steps.mutations(path, scanner) if condition else None, "elsewhere": steps.elsewhere(path, scanner, steps.strangers(packages))}
+        "marker": any(r.marker for m in machines for _, r in m["results"]), "mutations": steps.mutations(path, scanner) if condition else None, "elsewhere": steps.elsewhere(path, scanner, steps.strangers(named))}
 
 
 def run(paths: list[Path], scanner: Scanner, lab: Any, lists: Published, out: Path, work: Path | None = None) -> dict[str, Any]:

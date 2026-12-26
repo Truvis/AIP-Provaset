@@ -159,3 +159,29 @@ def test_a_kept_score_fits_its_schema_and_names_no_hidden_flaw():
         score = contracts.require("benchmark", json.loads(path.read_text()))
         assert {line["cve"] for line in score["flaws"]} == set(score["set"]["open"]) <= set(known.flaws())
         assert score["totals"]["wrong_safe"] == 0
+
+
+@needs_scanner
+def test_released_checks_meet_the_machines(monkeypatch):
+    """The part with a lab, on machines that are only pretended: one that holds and one that fools the check."""
+    from provaforge.forge.back.attacks import Case
+    from provaforge.forge.back.attacks.rows import Published
+    from provaforge.forge.back.container import Outcome
+    from provaforge.forge.bench import released
+
+    class Pretended:
+        has = suits = lambda self, *a: True
+
+    seen = []
+
+    def run_kit(lab, kit, path, versions):
+        seen.append(versions)
+        one = lambda step, answer: Outcome(Case("second-instance", step, "b", "m", "l"), True, "exposed", [], {"live_root": answer})  # noqa: E731
+        return {"kit": kit, "spots": [], "results": [(("safe", "stopped"), one("second service running", "exposed")), (("safe", "stopped"), one("second service enabled", "affected_not_exposed"))]}
+
+    monkeypatch.setattr(released.library, "run_kit", run_kit)
+    monkeypatch.setattr(released, "on_machines", lambda lab, kits, table, results, *a: results)
+    cve = "CVE-2024-6387"
+    entry = released.one(REPO / "content/detections" / f"{cve}.json", known.form(cve), scanner(), Pretended(), Published(None), True)
+    assert entry["machines"] == 2 * len(known.kits(cve)) and [w["id"] for w in entry["wrong_safe"]] == ["second-instance/second-service-enabled"] * len(known.kits(cve))
+    assert seen[0]["fixed"] and "openssh-server" in seen[0]["names"]
