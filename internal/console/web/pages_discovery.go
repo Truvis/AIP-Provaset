@@ -45,7 +45,7 @@ type earlierSearch struct {
 	Started string
 	Where   string
 	Tried   string
-	How     string
+	How     string // when it did not end well
 }
 
 func portList(ports []int, and bool) string {
@@ -103,7 +103,7 @@ func (s *Server) discoveryForm(w http.ResponseWriter, r *Request, status int, fo
 	if err != nil {
 		return err
 	}
-	page := discoveryPage{Form: form, Takes: "A /24 with one port takes " + roughly(core.DiscoveryTime(254, 1)) + ", a /20 " + roughly(core.DiscoveryTime(4094, 1)) + ". Each port more adds as much."}
+	page := discoveryPage{Form: form, Takes: "A /24 with one port takes " + roughly(core.DiscoveryTime(254, 1)) + ", a /20 " + roughly(core.DiscoveryTime(4094, 1)) + ". Each port more adds as much. The rate is limited."}
 	chosen := form.Get("net")
 	if !contains(networks, chosen) {
 		chosen = networks[0]
@@ -125,7 +125,7 @@ func (s *Server) discoveryForm(w http.ResponseWriter, r *Request, status int, fo
 			x.Error = form.Error(id)
 		}
 		if id != x.ID {
-			f := form.Field(Field{ID: id, Label: "Part to search", InputClass: "mono", Plain: true, MaxLength: 60, Hint: "This network is larger than a /20, the most that one search covers. Name a part of it."})
+			f := form.Field(Field{ID: id, Label: "Part to search", InputClass: "mono mid2", Plain: true, MaxLength: 60, Hint: "This network is larger than a /20, the most that one search covers. Name a part of it"})
 			x.Part, x.Error = &f, ""
 		}
 		page.Networks = append(page.Networks, x)
@@ -135,9 +135,9 @@ func (s *Server) discoveryForm(w http.ResponseWriter, r *Request, status int, fo
 		page.Ports = append(page.Ports, portBox{x, form.Is("port", itoa(x.Port)) || !sent && x.Default})
 	}
 	form.Name("other", "ports", "the ports")
-	page.Other = form.Field(Field{ID: "other", Label: "Other ports", InputClass: "mono", Plain: true, InputMode: "numeric", MaxLength: 100, Hint: "Numbers, separated by commas. At most " + itoa(core.MaxDiscoveryPorts) + " ports in all."})
+	page.Other = form.Field(Field{ID: "other", Label: "Other ports", InputClass: "mono mid2", Plain: true, InputMode: "numeric", MaxLength: 100, Hint: "Numbers, separated by commas. At most " + itoa(core.MaxDiscoveryPorts) + " ports in all"})
 	for _, d := range earlier.Items {
-		row := earlierSearch{Discovery: d, Started: day(r.Now, d.CreatedAt) + ", " + d.CreatedAt.UTC().Format("15:04"), Where: core.Visible(d.Network, 60), Tried: portList(d.Ports, false), How: "Completed"}
+		row := earlierSearch{Discovery: d, Started: day(r.Now, d.CreatedAt) + ", " + d.CreatedAt.UTC().Format("15:04"), Where: core.Visible(d.Network, 60), Tried: portList(d.Ports, false)}
 		switch d.State {
 		case core.DiscoveryQueued:
 			row.How = "Waiting"
@@ -281,8 +281,8 @@ func (s *Server) discoveryRun(w http.ResponseWriter, r *Request) error {
 	ports := plural(len(d.Ports), "port ", "ports ") + portList(d.Ports, true)
 	if page.Running {
 		page.Title = "Looking for machines on " + network
-		page.Lead = sentence(ports) + ", started " + clock(r.Now, d.CreatedAt) + " by " + core.Visible(d.RequestedBy.Name, 60) + "."
-		page.Work = &Work{ID: "state", Running: true, Lead: num(d.Done) + " of " + count(d.Total, "address is done.", "addresses are done."), Done: d.Done, Total: d.Total, Label: "Addresses done", Reload: "/discovery/" + id, Stop: "/discovery/" + id + "/cancel", StopText: "Stop"}
+		page.Lead = sentence(ports) + ", started " + clock(r.Now, d.CreatedAt) + " by " + core.Visible(d.RequestedBy.Public(), 60) + "."
+		page.Work = &Work{ID: "state", Running: true, Lead: num(d.Done) + " of " + count(d.Total, "address is done", "addresses are done"), Done: d.Done, Total: d.Total, Label: "Addresses done", Reload: "/discovery/" + id, Stop: "/discovery/" + id + "/cancel", StopText: "Stop"}
 		page.Work.Text = num(fresh+known) + " answered, " + plural(fresh, "1 of them is new to you.", "%s of them are new to you.")
 		if d.State == core.DiscoveryQueued {
 			page.Work.Text = "It waits for its turn."
@@ -328,13 +328,13 @@ func (s *Server) discoveryRun(w http.ResponseWriter, r *Request) error {
 		page.Lead = count(d.Total, "address", "addresses") + ", " + ports + ", " + strings.ToLower(finished[:1]) + finished[1:] + "."
 		switch {
 		case known == 0:
-			page.Answered = "No address answered."
+			page.Answered = "No address answered"
 		case known == 1:
-			page.Answered = "1 address answered, and it is in your list."
+			page.Answered = "1 address answered, and it is in your list"
 		case known == 2:
-			page.Answered = "2 addresses answered, and both are in your list."
+			page.Answered = "2 addresses answered, and both are in your list"
 		default:
-			page.Answered = num(known) + " addresses answered, and all are in your list."
+			page.Answered = num(known) + " addresses answered, and all are in your list"
 		}
 		if known <= 3 {
 			page.Few, page.Known = page.Known, nil
@@ -481,8 +481,8 @@ func (s *Server) foundFields(r *Request, form *Form, page *foundPage) error {
 		f := form.Field(Field{ID: "cred", Label: "SSH key", Type: "select", Options: append(keyOptions(keys), Option{Text: "None, choose it later"})})
 		page.Key = &f
 	}
-	page.User = form.Field(Field{ID: "user", Label: "Account on the machines", Plain: true, MaxLength: 32})
-	page.Tags = form.Field(Field{ID: "tags", Label: "Tags", Hint: "Separated by commas."})
+	page.User = form.Field(Field{ID: "user", Label: "Account on the machines", InputClass: "mono", Plain: true, MaxLength: 32})
+	page.Tags = form.Field(Field{ID: "tags", Label: "Tags", Hint: "Separated by commas"})
 	page.Owner, err = s.ownerInput(ctx, r, form, "owner", "")
 	return err
 }

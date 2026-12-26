@@ -120,7 +120,8 @@ type machineDonePage struct {
 	Lead     string
 	Answer   string
 	Took     string
-	Checked  string
+	Tone     string // the colour of the answer
+	Compared []Pair
 	Schedule Segment
 }
 
@@ -184,23 +185,23 @@ func (s *Server) newMachineForm(w http.ResponseWriter, r *Request, status int, f
 	form.Set("port", "22")
 	form.Set("user", core.DefaultSSHUser)
 	x := &addressStep{Like: form.Get("like"), Refused: form.Refused,
-		SSH:   form.Choice("how", "ssh", "SSH", "The full answer: installed packages, services and settings.", true),
-		Web:   form.Choice("how", "web", "Web address", "Only what the web server says about itself. No login.", false),
-		Mount: form.Choice("how", "rootfs", "Mounted file system", "A disk or an image that is mounted on the console. Nothing runs, so services and ports stay unknown.", false),
-		Addr:  form.Field(Field{ID: "addr", Label: "Address", Autocomplete: "off", Plain: true, MaxLength: 253, Hint: "A name or an IP address."}),
-		Port:  form.Field(Field{ID: "port", Label: "Port", InputMode: "numeric", InputClass: "short", MaxLength: 5}),
-		User:  form.Field(Field{ID: "user", Label: "Account on the machine", Plain: true, MaxLength: 32, Hint: "An ordinary account of its own. The next step gives you the commands that make it."}),
-		URL:   form.Field(Field{ID: "url", Label: "Web address", Plain: true, Placeholder: "https://shop.example.com", MaxLength: 300, Hint: "Starts with https:// or http://. Provaset sends one request and reads the answer header."}),
-		Name:  form.Field(Field{ID: "mname", Label: "Name", MaxLength: core.MaxMachineName, Hint: "Shown in lists and reports. Empty means the address."}),
-		Tags:  form.Field(Field{ID: "mtags", Label: "Tags", Hint: "Separated by commas. Schedules use them."}),
+		SSH:   form.Choice("how", "ssh", "SSH", "The full answer: installed packages, services and settings", true),
+		Web:   form.Choice("how", "web", "Web address", "Only what the web server says about itself. No login, one request", false),
+		Mount: form.Choice("how", "rootfs", "Mounted file system", "A disk or an image that is mounted on the console. Nothing runs there, so services and ports stay unknown", false),
+		Addr:  form.Field(Field{ID: "addr", Label: "Address", InputClass: "mono", Autocomplete: "off", Plain: true, MaxLength: 253, Hint: "A name or an IP address"}),
+		Port:  form.Field(Field{ID: "port", Label: "Port", InputMode: "numeric", InputClass: "mono short", MaxLength: 5}),
+		User:  form.Field(Field{ID: "user", Label: "Account on the machine", InputClass: "mono mid2", Plain: true, MaxLength: 32, Hint: "An ordinary account of its own. The next step gives you the commands that make it"}),
+		URL:   form.Field(Field{ID: "url", Label: "Web address", Plain: true, Placeholder: "https://shop.example.com", MaxLength: 300, Hint: "Starts with https:// or http://. Provaset sends one request and reads the answer header"}),
+		Name:  form.Field(Field{ID: "mname", Label: "Name", MaxLength: core.MaxMachineName, Hint: "Empty means the address"}),
+		Tags:  form.Field(Field{ID: "mtags", Label: "Tags", Hint: "Separated by commas. Schedules use them. A name in front makes a group, such as unit:finance"}),
 		Note:  form.Field(Field{ID: "mnote", Label: "Note", Type: "area", Rows: 2, MaxLength: core.MaxNotes}),
 	}
 	var options []Option
 	for _, m := range mounts {
 		options = append(options, Option{Value: m, Text: core.Visible(m, 60)})
 	}
-	x.MountField = form.Field(Field{ID: "mount", Label: "File system", Type: "select", Options: options, Hint: "From the list in the configuration. An admin can add one there."})
-	if x.Owner, err = s.ownerInput(ctx, r, form, "mowner", "Who installs updates on it."); err != nil {
+	x.MountField = form.Field(Field{ID: "mount", Label: "File system", Type: "select", Options: options, Hint: "From the list in the configuration. An admin can add one there"})
+	if x.Owner, err = s.ownerInput(ctx, r, form, "mowner", "Who installs updates on it"); err != nil {
 		return err
 	}
 	x.Importance, x.Internet = importanceChoices(form, "normal"), internetChoices(form, "unknown")
@@ -386,7 +387,7 @@ func (s *Server) wizard(w http.ResponseWriter, r *Request, status int, id, want 
 		case x.Text == "Access check" && unread: // it was tried, and it did not get in
 			x.Done, x.Href, x.Sub = false, "", "See what can be read"
 		case x.Text == "Access check" && x.Done && len(result.Sources) > 0:
-			x.Sub = num(read) + " of " + count(len(result.Sources), "source", "sources") + " read"
+			x.Sub = num(read) + " of " + count(len(result.Sources), "part", "parts") + " read"
 		case x.Text == "Identity" && x.Done:
 			if x.Sub, err = s.approvedOn(r, id); err != nil {
 				return err
@@ -437,7 +438,7 @@ func (s *Server) stepKey(r *Request, form *Form, m core.Machine) (*keyStep, erro
 		name = "fleet"
 	}
 	form.Set("name", name)
-	x.Name = form.Field(Field{ID: "kname", Name: "name", Label: "Name of the key", MaxLength: core.MaxMachineName, Hint: "Asks for your password again when you gave it more than 10 minutes ago."})
+	x.Name = form.Field(Field{ID: "kname", Name: "name", Label: "Name of the key", MaxLength: core.MaxMachineName, Hint: "Asks for your password again when you gave it more than 10 minutes ago"})
 	i := slices.IndexFunc(keys, func(k core.Credential) bool { return k.ID == m.CredentialID })
 	if x.Why = "Chosen for this machine."; i < 0 && len(keys) > 0 {
 		if i, x.Why, err = s.suggestKey(ctx, r, m, keys); err != nil {
@@ -576,7 +577,7 @@ func (s *Server) stepIdentity(r *Request, form *Form, m core.Machine, problem *c
 		x.Port = issue.Port
 	}
 	form.Name("line", "text", "the line")
-	x.Line = form.Field(Field{ID: "line", Label: "The line that the machine printed", Type: "area", Rows: 2, InputClass: "mono", Plain: true, Hint: "The whole line or only the part after SHA256. Provaset compares it for you."})
+	x.Line = form.Field(Field{ID: "line", Label: "The line that the machine printed", Type: "area", Rows: 2, InputClass: "mono", Plain: true, Hint: "The whole line or only the part after SHA256. Provaset compares it for you"})
 	if problem != nil {
 		limits, err := services.Machines.Limits(ctx, p)
 		if err != nil {
@@ -612,10 +613,13 @@ func (s *Server) stepIdentity(r *Request, form *Form, m core.Machine, problem *c
 		}
 		by := "pasted by you"
 		if c.By.ID != p.UserID {
-			by = "pasted by " + core.Visible(c.By.Name, 60) + ", " + moment(r.Now, c.At) + " UTC"
+			by = "pasted by " + core.Visible(c.By.Public(), 60) + ", " + moment(r.Now, c.At) + " UTC"
+		}
+		if x.Shown[0].Tone = "u"; c.Match {
+			x.Shown[0].Tone = "d"
 		}
 		if c.Fingerprint != "" {
-			x.Shown = append(x.Shown, Print{Name: "Printed by the machine", Sub: by, Key: fingerprintBlocks(c.Fingerprint)})
+			x.Shown = append(x.Shown, Print{Name: "Printed by the machine", Sub: by, Key: fingerprintBlocks(c.Fingerprint), Tone: x.Shown[0].Tone})
 		}
 	}
 	return x, nil
@@ -651,6 +655,9 @@ func (s *Server) stepAccess(r *Request, m core.Machine) (*accessStep, error) {
 	if scan != nil {
 		x := runningAccess(m, name, *scan, phase)
 		x.ScanID = scan.ID
+		if p.Roles.Has(core.RoleOperator) {
+			x.Work.Stop, x.Work.StopText = "/scans/"+scan.ID+"/cancel?machine="+m.ID, "Stop"
+		}
 		return x, nil
 	}
 	x := &accessStep{State: "ready", System: core.Visible(m.OS, 80)}
@@ -682,20 +689,22 @@ func (s *Server) stepAccess(r *Request, m core.Machine) (*accessStep, error) {
 	}
 	x.System += "read " + moment(r.Now, result.CheckedAt) + " UTC."
 	total := len(result.Sources)
-	x.Flash = &Flash{Lead: "The login works.", Text: "Provaset read " + num(total-unread) + " of " + count(total, "source", "sources") + " on " + name + "."}
+	x.Flash = &Flash{Lead: "The login works", Text: "Provaset read " + num(total-unread) + " of " + count(total, "part", "parts") + " on " + name + "."}
 	if m.Kind == core.AccessWeb {
-		x.Flash.Lead = "The web server answers."
+		x.Flash.Lead = "The web server answers"
 	}
 	if unread == 1 {
-		x.Flash.Text += " One is closed to the account."
+		x.Flash.Lead += ", and one part is closed"
+		x.Flash.Text += " You can go on without the last one."
 	} else if unread > 1 {
-		x.Flash.Text += " " + num(unread) + " are closed to the account."
+		x.Flash.Lead += ", and " + num(unread) + " parts are closed"
+		x.Flash.Text += " You can go on without the others."
 	}
 	return x, nil
 }
 
 func runningAccess(m core.Machine, name string, scan core.Scan, phase core.ScanPhase) *accessStep {
-	x := &accessStep{State: "running", Work: &Work{ID: "state", Running: true, Lead: "Provaset is reading " + name + ".", Text: "Started " + scan.CreatedAt.UTC().Format("15:04") + " UTC. Usually done in a few seconds.",
+	x := &accessStep{State: "running", Work: &Work{ID: "state", Running: true, Lead: "Reading " + name, Text: "Started " + scan.CreatedAt.UTC().Format("15:04") + " UTC. Usually done in a few seconds",
 		Total: 5, Label: "Access check", Reload: wizardHref(m.ID, stepAccess)}}
 	first := []string{"Connect", "Compare the host key with the approved one", "Log in as " + core.Visible(m.Account(), 60)}
 	past := []string{"Connected", "The host key is the approved one", "Logged in as " + core.Visible(m.Account(), 60) + " with the key " + core.Visible(m.CredentialName, 60)}
@@ -731,8 +740,8 @@ func (s *Server) failedAccess(r *Request, m core.Machine, result core.AccessResu
 	issue.LastGoodScanAt = cmp.Or(issue.LastGoodScanAt, result.CheckedAt)
 	switch t := core.TroubleOf(issue); t {
 	case core.TroubleLogin:
-		x.Flash = &Flash{Stop: true, Lead: "The machine refused the key.", Text: "It answered and showed the approved host key, then it did not let " + core.Visible(m.CredentialName, 60) + " in. Nothing was read."}
-		x.Trouble = &repair{Head: "Most often, the key is not in the right place", Text: "Run this again on " + name + ". It puts the public key and the rights of the files in place.", Journal: true}
+		x.Flash = &Flash{Stop: true, Lead: "The machine refused the key", Text: "It answered and showed the approved host key, then it did not let the key " + core.Visible(m.CredentialName, 60) + " in. Nothing was read."}
+		x.Trouble = &repair{Head: "Most often the key is not in the right place", Text: "Run this again on " + name + ". It puts the public key and the rights of the files in place.", Journal: true}
 		c, err := services.Credentials.Get(ctx, p, m.CredentialID)
 		if err != nil && !errors.Is(err, core.ErrNotFound) {
 			return nil, err
@@ -741,10 +750,10 @@ func (s *Server) failedAccess(r *Request, m core.Machine, result core.AccessResu
 			x.Again = setup
 		}
 	case core.TroubleNoAnswer, core.TroubleRefused:
-		x.Flash = &Flash{Stop: true, Lead: name + " did not answer.", Text: core.Visible(sentence(result.Error), 200)}
+		x.Flash = &Flash{Stop: true, Lead: name + " did not answer", Text: core.Visible(sentence(result.Error), 200)}
 		x.Trouble = &repair{Head: "What to look at", Port: 22, Sources: limits.Sources}
 	default:
-		x.Flash = &Flash{Stop: true, Lead: "The access check did not succeed.", Text: core.ErrorKindLabel(cmp.Or(result.ErrorKind, core.ErrorOther)) + "."}
+		x.Flash = &Flash{Stop: true, Lead: "The access check did not succeed", Text: core.ErrorKindLabel(cmp.Or(result.ErrorKind, core.ErrorOther)) + "."}
 		x.Trouble = &repair{Head: "What to do", Text: "The error stands below. Repair what it names and check again."}
 	}
 	return x, nil
@@ -782,14 +791,14 @@ func (s *Server) stepScan(r *Request, m core.Machine) (*scanStep, error) {
 	if err != nil {
 		return nil, err
 	}
-	plan := []Pair{{Name: "Schedule", Text: "None takes it", None: true, Sub: "somebody has to start its scans"}}
+	plan := []Pair{{Name: "Schedule", Text: "None takes it", None: true, Sub: "Somebody has to start its scans"}}
 	if len(next) > 0 {
 		why := ""
 		switch {
 		case next[0].All:
-			why = "it takes all machines"
+			why = "It takes all machines"
 		case next[0].Tag != "":
-			why = "because of the tag " + core.Visible(next[0].Tag, 60)
+			why = "Because of the tag " + core.Visible(next[0].Tag, 60)
 		}
 		plan = []Pair{{Name: "Schedule", Text: core.Visible(next[0].Name, 80), Href: "/schedules/" + next[0].ScheduleID, Sub: why}}
 		if !next[0].NextRunAt.IsZero() {
@@ -821,16 +830,19 @@ func (s *Server) machineDone(w http.ResponseWriter, r *Request, m core.Machine) 
 		if t := x.Target; !t.FinishedAt.IsZero() && !t.StartedAt.IsZero() {
 			page.Took = "The first scan took " + longDuration(t.FinishedAt.Sub(t.StartedAt)) + "."
 		}
-		page.Checked = count(x.Target.Evaluated, "detection was", "detections were") + " checked with content " + num(x.Scan.ContentVersion) + "."
+		if m.Versions != nil && m.Versions.Packages > 0 {
+			page.Compared = append(page.Compared, Pair{Name: "Packages", Text: num(m.Versions.Packages)})
+		}
+		page.Compared = append(page.Compared, Pair{Name: "Detections", Text: num(x.Target.Evaluated)}, Pair{Name: "Content", Text: num(x.Scan.ContentVersion)})
 	}
 	next, err := services.Machines.NextScans(ctx, p, m.ID)
 	if err != nil {
 		return err
 	}
-	if page.Schedule = (Segment{Text: "No schedule takes it. Without one its findings get older until somebody scans it.", Href: "/schedules/new"}); len(next) > 0 {
-		why := "."
+	if page.Schedule = (Segment{Text: "No schedule takes it. Without one its findings get older until somebody scans it", Href: "/schedules/new"}); len(next) > 0 {
+		why := ""
 		if next[0].Tag != "" {
-			why = ", because it has the tag " + core.Visible(next[0].Tag, 60) + "."
+			why = ", because it has the tag " + core.Visible(next[0].Tag, 60)
 		}
 		page.Schedule = Segment{Text: core.Visible(next[0].Name, 80) + " takes it from now on" + why, Href: "/schedules/" + next[0].ScheduleID}
 	}
@@ -852,7 +864,10 @@ func (s *Server) firstAnswer(ctx context.Context, r *Request, page *machineDoneP
 			page.Answer = strings.TrimSpace(page.Answer + " " + old)
 		}
 	}()
-	page.Shown = string(worst)
+	page.Shown, page.Tone = string(worst), map[model.Verdict]string{"": "d", model.VerdictExposed: "x", core.ExposedByVersion: ""}[worst]
+	if worst != "" && worst != model.VerdictExposed && worst != core.ExposedByVersion {
+		page.Tone = "u"
+	}
 	fixes, err := s.opts.Services.Findings.Fixes(ctx, r.Principal, core.FindingFilter{States: listStates(), Machines: []string{m.ID}, FixKinds: []core.FixKind{core.FixUpdate}}, core.Page{Limit: core.MaxPageSize})
 	if err != nil {
 		return err
@@ -874,17 +889,17 @@ func (s *Server) firstAnswer(ctx context.Context, r *Request, page *machineDoneP
 	exposed, version := g.Verdicts[model.VerdictExposed], g.Verdicts[core.ExposedByVersion]
 	switch worst {
 	case "":
-		page.Shown, page.Lead = "nothing", "Nothing open."
+		page.Shown, page.Lead = "nothing", "Nothing is open"
 		page.Answer = "The last scan found no flaw that the detection content knows."
 		if gap != "" { // no green mark for a machine that was compared in part
-			page.Shown, page.Lead = "", "Nothing open in what could be compared."
+			page.Shown, page.Tone, page.Lead = "", "u", "Nothing is open in what could be compared"
 			page.Answer = ""
 		}
 		if g.Findings > 0 {
 			page.Answer = plural(g.Findings, "1 finding is open, and an exception covers it.", "%s findings are open, and exceptions cover all of them.")
 		}
 	case model.VerdictExposed:
-		page.Lead = "Exposed."
+		page.Lead = "Exposed"
 		known, err := s.opts.Services.Findings.Total(ctx, r.Principal, core.FindingFilter{States: []core.FindingState{core.FindingOpen}, Machines: []string{m.ID}, KEV: new(true), Verdicts: []model.Verdict{model.VerdictExposed}})
 		if err != nil {
 			return err
@@ -906,9 +921,9 @@ func (s *Server) firstAnswer(ctx context.Context, r *Request, page *machineDoneP
 		}
 		page.Answer += updates
 	case model.VerdictPotential:
-		page.Lead, page.Answer = "Potential.", "The web server names a version with a known flaw. Only a login can show whether it is fixed."
+		page.Lead, page.Answer = "Potential", "The web server names a version with a known flaw. Only a login can show whether it is fixed."
 	default:
-		page.Lead = core.VerdictLabel(worst) + "."
+		page.Lead = core.VerdictLabel(worst)
 		page.Answer = plural(g.Findings, "1 finding is open.", "%s findings are open.") + updates
 	}
 	return nil

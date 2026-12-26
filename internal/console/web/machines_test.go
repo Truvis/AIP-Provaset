@@ -117,14 +117,14 @@ func TestAddMachine(t *testing.T) {
 	compare := seen.href(t, "/host-keys/")
 	shown := seen.value(t, "fingerprint")
 	v.post(compare, url.Values{"from": {"new"}, "line": {""}}).has(t, 400, "Nothing was compared.", "Paste the line that the machine printed.")
-	v.post(compare, url.Values{"from": {"new"}, "line": {"256 SHA256:" + strings.Repeat("A", 43) + " x"}}).has(t, 200, "These are two different keys.", "Refuse this key")
+	v.post(compare, url.Values{"from": {"new"}, "line": {"256 SHA256:" + strings.Repeat("A", 43) + " x"}}).has(t, 200, "These are two different keys", "Refuse this key")
 	// An approval of another key than the one that was shown is refused.
 	approve := strings.TrimSuffix(compare, "/compare") + "/approve"
 	if a := v.post(approve, url.Values{"from": {"new"}, "fingerprint": {"SHA256:" + strings.Repeat("B", 43)}, "by": {"hand"}}); a.Status < 400 {
 		t.Errorf("a key that nobody saw was approved: %d", a.Status)
 	}
-	v.post(compare, url.Values{"from": {"new"}, "line": {"256 " + shown + " root@web-05 (ED25519)"}}).has(t, 200, "Both are the same.", "Approve this host key")
-	v.post(approve, url.Values{"from": {"new"}, "fingerprint": {shown}}).has(t, 200, "step 4 of 5", "Access check", "Provaset is reading web-05", "Log in as provaset")
+	v.post(compare, url.Values{"from": {"new"}, "line": {"256 " + shown + " root@web-05 (ED25519)"}}).has(t, 200, "Both are the same", "Approve this host key")
+	v.post(approve, url.Values{"from": {"new"}, "fingerprint": {shown}}).has(t, 200, "step 4 of 5", "Access check", "Reading web-05", "Log in as provaset")
 }
 
 // TestAddMachineRefused: everything that is wrong is said at once, nothing is
@@ -146,7 +146,7 @@ func TestAddMachineRefused(t *testing.T) {
 
 	silent := v.post("/machines", url.Values{"how": {"ssh"}, "addr": {demo.Silent}, "mname": {"edge-lb-09"}}).has(t, 200, "step 2 of 5")
 	id := regexp.MustCompile(`machine=(\w{26})`).FindStringSubmatch(silent.Path)[1]
-	v.post("/machines/"+id+"/host-key/fetch", url.Values{"from": {"new"}, "key": {silent.value(t, "key")}}).has(t, 200, "edge-lb-09 did not answer.", "Nothing accepted a connection", "It connects from 10.5.0.8 to port 22.", "Try again")
+	v.post("/machines/"+id+"/host-key/fetch", url.Values{"from": {"new"}, "key": {silent.value(t, "key")}}).has(t, 200, "edge-lb-09 did not answer", "Nothing accepted a connection", "It connects from 10.5.0.8 to port 22", "Try again")
 	v.get("/machines/new?machine="+strings.Repeat("a", 26)).has(t, 404)
 	v.get("/machines/new?machine=../../etc").has(t, 404)
 }
@@ -156,7 +156,7 @@ func TestImportMachines(t *testing.T) {
 	const head = "name,address,port,user,credential,tags,owner,rack\n"
 	file := head + "web-05,10.20.1.15,22,provaset,fleet,web,Web,3\n=cmd|' /C calc'!A0,10.20.1.16,22,provaset,fleet,<img src=x>,,\nold,10.20.1.11,22,provaset,flet,,,\n,not an address,99999,,,,,\n"
 	a := v.post("/machines/import", url.Values{"lines": {file}, "dkey": {"none"}}).
-		has(t, 200, "4 lines, 2 need a correction", "Nothing is stored yet.", "One column was left out: rack", "web-05", "Add 2 machines and leave 2 lines out", "This address is in the list already, as web-01.")
+		has(t, 200, "4 lines, 2 need a correction", "Nothing is stored yet.", "One column was left out: rack", "web-05", "Add 2 machines, leave 2 lines out", "2 with a problem", "2 are ready", "This address is in the list already, as web-01.")
 	v.checkPage(a)
 	if strings.Contains(a.Body, "<img src=x>") {
 		t.Error("a tag of the file is a tag of the page")
@@ -434,7 +434,7 @@ func TestCredentials(t *testing.T) {
 	v.post("/credentials/import", url.Values{"name": {"backup-2026"}, "private_key": {secret}, "passphrase": {"right"}}).has(t, 200, "The key backup-2026 is ready", "authorized_keys")
 	v.post("/credentials/generate", url.Values{"name": {""}}).has(t, 400, "No key was made.")
 	v.post("/credentials/generate", url.Values{"name": {"fleet"}}).has(t, 400, "No key was made.")
-	made := v.post("/credentials/generate", url.Values{"name": {"fleet-2027"}}).has(t, 200, "The key fleet-2027 is ready", "restrict ssh-ed25519", "Ed25519, made today")
+	made := v.post("/credentials/generate", url.Values{"name": {"fleet-2027"}}).has(t, 200, "The key fleet-2027 is ready", "restrict ssh-ed25519", "It may be seen by anybody.", "Ed25519")
 	id := regexp.MustCompile(`/credentials/(\w{26})`).FindStringSubmatch(made.Path)[1]
 	v.post("/credentials/"+id+"/delete", nil).has(t, 200, "The key fleet-2027 is deleted.")
 	fleet := regexp.MustCompile(`href="(/credentials/\w{26})">fleet</a>`).FindStringSubmatch(v.get("/credentials").Body)[1]
@@ -457,7 +457,7 @@ func TestDiscovery(t *testing.T) {
 	v.post("/discovery", url.Values{"net": {"10.20.0.0/16"}, "part0": {""}}).has(t, 400, "Choose at least one port.", "Name a part of this network")
 	many := url.Values{"net": {"192.168.8.0/24"}, "other": {"1,2,3,4,5,6,7,8,9,10,11"}}
 	v.post("/discovery", many).has(t, 400, "at most 10 ports")
-	run := v.post("/discovery", url.Values{"net": {"192.168.8.0/24"}, "port": {"22", "2222"}}).has(t, 200, "Looking for machines on 192.168.8.0/24", "addresses are done.", "Found so far")
+	run := v.post("/discovery", url.Values{"net": {"192.168.8.0/24"}, "port": {"22", "2222"}}).has(t, 200, "Looking for machines on 192.168.8.0/24", "addresses are done", "Found so far")
 	for range 5 {
 		v.get(run.Path)
 	}
@@ -473,7 +473,7 @@ func TestDiscovery(t *testing.T) {
 	v.post(run.Path+"/cancel", nil).has(t, 200)
 	v.as("l.costa")
 	v.get("/discovery").has(t, 403)
-	visit(t, demo.Options{Size: demo.Small}, "j.hale").get("/discovery").has(t, 200, "Discovery is switched off.")
+	visit(t, demo.Options{Size: demo.Small}, "j.hale").get("/discovery").has(t, 200, "Discovery is switched off")
 }
 
 // TestAccessAPI calls every address of the area once, and some with a mistake.
@@ -560,19 +560,19 @@ func TestAddMachineToTheEnd(t *testing.T) {
 		return v, id
 	}
 	v, id := add("10.30.0.13")
-	v.checkPage(v.get("/machines/new?machine="+id+"&step=access").has(t, 200, "The login works.", "sources on db-replica-03", "What is missing, and what it costs", "Unknown is never shown as good news.", "Continue to the first scan", "Approved today"))
-	v.get("/machines/new?machine="+id).has(t, 200, "step 5 of 5", "Start the first scan", "Nightly scan", "sources read")
+	v.checkPage(v.get("/machines/new?machine="+id+"&step=access").has(t, 200, "The login works, and one part is closed", "Provaset read 6 of 7 parts on db-replica-03.", "What is missing, and what it costs", "Unknown is never good news", "Continue to the first scan", "Approved today"))
+	v.get("/machines/new?machine="+id).has(t, 200, "step 5 of 5", "Start the first scan", "Nightly scan", "parts read")
 	v.post("/machines/"+id+"/check", url.Values{"from": {"new"}})
 	time.Sleep(20 * time.Millisecond)
 	// The page that waited for the scan asks with the address of its step.
 	v.send("GET", "/machines/new?machine="+id+"&step=scan", nil, map[string]string{"Provaset-Live": "1"}).has(t, 200, "The first scan is done.", "Show the result").hasNot(t, "could not read")
-	v.get("/machines/new?machine="+id+"&step=scan").has(t, 200, "db-replica-03 is in the list and checked.")
-	v.checkPage(v.get("/machines/new?machine="+id).has(t, 200, "db-replica-03 is in the list and checked.", "Add one like it", "Nightly scan takes it from now on"))
+	v.get("/machines/new?machine="+id+"&step=scan").has(t, 200, "db-replica-03 is in the list and checked")
+	v.checkPage(v.get("/machines/new?machine="+id).has(t, 200, "db-replica-03 is in the list and checked", "Add one like it", "Nightly scan takes it from now on"))
 	v.get("/machines/new?like="+id).has(t, 200, "How is it reached?").hasNot(t, "10.30.0.13")
 	v.post("/machines", url.Values{"how": {"ssh"}, "addr": {"10.30.0.14"}, "mname": {"db-replica-04"}, "like": {id}}).has(t, 200, "step 2 of 5", "Run this on db-replica-04", "sudo useradd")
 
 	v, id = add(demo.Refusing)
-	v.checkPage(v.get("/machines/new?machine="+id).has(t, 200, "step 4 of 5", "The machine refused the key.", "Nothing was read.", "It puts the public key", "journalctl", "Use another key").has(t, 200, "authorized_keys"))
+	v.checkPage(v.get("/machines/new?machine="+id).has(t, 200, "step 4 of 5", "The machine refused the key", "Nothing was read.", "It puts the public key", "journalctl", "Use another key").has(t, 200, "authorized_keys"))
 }
 
 // TestProofOfKeysAndHostKeys: what needs a fresh proof of identity asks for the

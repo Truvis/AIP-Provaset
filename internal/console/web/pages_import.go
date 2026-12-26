@@ -19,6 +19,7 @@ type importPage struct {
 	Key     *Field
 	Tag     Field
 	Pasted  bool
+	Most    string // machines in one file
 	Example Command
 }
 
@@ -52,10 +53,11 @@ type badLine struct {
 }
 
 type goodLine struct {
-	Line                     int
-	Name                     Host
-	Address, User, Key, Tags string
-	Owner                    string
+	Line               int
+	Name               Host
+	Address, User, Key string
+	Tags               []string
+	Owner              string
 }
 
 // importRows is how many lines of each kind the preview shows.
@@ -73,12 +75,12 @@ func (s *Server) importForm(w http.ResponseWriter, r *Request, status int, form 
 	form.Name("csv", "csv", "the file")
 	form.Name("dkey", "credential", "the key")
 	form.Name("dtag", "tag", "the tag")
-	page := importPage{Form: form, Pasted: form.Has("lines"), Example: newCommand("name,address,port,user,credential,tags,owner\nweb-05,10.20.1.15,22,provaset,fleet,web,Web\nweb-06,web-06.example.internal,,,,web;frankfurt,Web"),
-		File:  form.Field(Field{ID: "csv", Label: "CSV file", Type: "file", Accept: ".csv,text/csv", Hint: "At most 5 MB and " + num(core.MaxImportMachines) + " machines, in UTF-8."}),
-		Lines: form.Field(Field{ID: "lines", Label: "Lines", Type: "area", Rows: 5, InputClass: "mono", Plain: true, Hint: "The first line names the columns."}),
-		Tag:   form.Field(Field{ID: "dtag", Label: "Tag for all lines", MaxLength: core.MaxTagLength, Hint: "Optional. It is added to the tags in the file."})}
+	page := importPage{Form: form, Pasted: form.Has("lines"), Most: num(core.MaxImportMachines), Example: newCommand("name,address,port,user,credential,tags,owner\nweb-05,10.20.1.15,22,provaset,fleet,web,Web\nweb-06,web-06.example.internal,,,,web;frankfurt,Web"),
+		File:  form.Field(Field{ID: "csv", Label: "CSV file", Type: "file", InputClass: "file", Accept: ".csv,text/csv"}),
+		Lines: form.Field(Field{ID: "lines", Label: "Lines", Type: "area", Rows: 5, InputClass: "mono", Plain: true, Hint: "The first line names the columns"}),
+		Tag:   form.Field(Field{ID: "dtag", Label: "Tag for all lines", MaxLength: core.MaxTagLength, Hint: "Optional. It is added to the tags in the file"})}
 	if len(keys) > 0 {
-		f := form.Field(Field{ID: "dkey", Label: "Key for lines without one", Type: "select", Options: append(keyOptions(keys), Option{Value: "none", Text: "None, choose it later"})})
+		f := form.Field(Field{ID: "dkey", Label: "SSH key", Type: "select", Options: append(keyOptions(keys), Option{Value: "none", Text: "None, choose it later"})})
 		page.Key = &f
 	}
 	title := "Import a list of machines"
@@ -135,7 +137,7 @@ func (s *Server) machineImportPost(w http.ResponseWriter, r *Request) error {
 	ctx, p, machines := r.Context(), r.Principal, s.opts.Services.Machines
 	form.Lead = "Nothing was stored."
 	if len(bytes.TrimSpace(data)) == 0 {
-		form.Refuse(core.Invalidf("csv", "Choose a file with the columns described below, or paste the lines."))
+		form.Refuse(core.Invalidf("csv", "Choose a file with the columns described beside, or paste the lines."))
 		return s.importForm(w, r, http.StatusBadRequest, form)
 	}
 	if form.Get("do") == "store" {
@@ -176,7 +178,7 @@ func (s *Server) machineImportPost(w http.ResponseWriter, r *Request) error {
 		}
 		if len(page.Good) < importRows {
 			page.Good = append(page.Good, goodLine{Line: l.Line, Name: newHost(name, ""), Address: core.Visible(l.Input.Address, 100), User: core.Visible(cmp.Or(l.Input.User, core.DefaultSSHUser), 40),
-				Key: core.Visible(l.CredentialName, 60), Tags: core.Visible(strings.Join(l.Input.Tags, ", "), 100), Owner: core.Visible(l.Input.Owner, 60)})
+				Key: core.Visible(l.CredentialName, 60), Tags: l.Input.Tags, Owner: core.Visible(l.Input.Owner, 60)})
 		}
 	}
 	page.MoreBad, page.MoreGood = preview.Bad-len(page.Bad), preview.Good-len(page.Good)
@@ -188,7 +190,7 @@ func (s *Server) machineImportPost(w http.ResponseWriter, r *Request) error {
 	default:
 		page.Title = count(n, "line", "lines") + ", " + plural(preview.Bad, "1 needs a correction", "%s need a correction")
 		page.Lead = "Nothing is stored yet. Correct the file and choose it again, or leave the lines with a problem out."
-		page.Button = "Add " + count(preview.Good, "machine", "machines") + " and leave " + count(preview.Bad, "line", "lines") + " out"
+		page.Button = "Add " + count(preview.Good, "machine", "machines") + ", leave " + count(preview.Bad, "line", "lines") + " out"
 	}
 	var notes []string
 	if filled {

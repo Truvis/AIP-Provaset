@@ -1,3 +1,6 @@
 /* Machines, access, keys, discovery. */
 .ml thead th { vertical-align: middle; } .ml .r a { display: inline-block; min-width: 24px; line-height: 24px; }
 @media (min-width: 1200px) { .flagged { white-space: nowrap; } }
+
+/* The names of the columns of an import stay whole. */
+.columns code { overflow-wrap: normal; }

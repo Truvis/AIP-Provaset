@@ -791,7 +791,7 @@ func (s *Server) scanCancel(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
-	if machine := form.Get("machine"); core.ValidID(machine) { // from "Add a machine"
+	if machine := cmp.Or(form.Get("machine"), r.URL.Query().Get("machine")); core.ValidID(machine) { // from "Add a machine"
 		SeeOther(w, r, wizardHref(machine, stepAccess))
 		return nil
 	}

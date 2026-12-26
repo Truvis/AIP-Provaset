@@ -1,13 +1,13 @@
 {{define "content"}}{{template "flash" .Flash}}{{with .Data}}
 <header class="ph"><div><nav class="crumb" aria-label="Position"><a href="/scans">Scans</a>{{template "i-next"}}<span>New</span></nav><h1>New scan</h1><p class="sub">Provaset logs in to each machine, reads packages and settings, and changes nothing.</p></div></header>{{template "refused" .Form}}
-<div class="with-side right"><div class="fmain"><section class="p"><form class="form" action="/scans" method="post" novalidate data-keep="scan-new">{{with .Scan}}<input type="hidden" name="scan" value="{{.}}">{{end}}
+<div class="with-side right"><div class="fmain"><section class="p"><form class="form" action="/scans" method="post" novalidate data-keep="scan-new">
 <section class="fsec"><header><h2>Which machines</h2></header><div class="fields"><fieldset class="ways"><legend class="sr">Which machines</legend>{{template "way" .All}}
 <div class="way">{{template "choice" .Tagged}}<div class="inner">{{template "tag-boxes" .Tags}}</div></div>
 {{with .Owned}}<div class="way">{{template "choice" .}}<div class="inner">{{template "field" $.Data.Owner}}</div></div>{{end}}
 {{with .Failed}}<div class="way">{{template "choice" .}}<div class="inner"><p class="sm"><a href="/access">What each one needs</a></p></div></div>{{end}}
 <div class="way">{{template "choice" .Named}}<div class="inner">{{template "field" .Names}}</div></div></fieldset></div></section>
 <section class="fsec"><header><h2>How</h2><p>The usual settings fit nearly always.</p></header><div class="fields">{{template "way" .Strict}}</div></section>
-<div class="go"><button class="btn main" type="submit">{{template "i-scans"}}Start the scan</button><a class="btn" href="/scans">Cancel</a></div></form></section></div>
+<div class="go">{{with .Scan}}<input type="hidden" name="scan" value="{{.}}">{{end}}<button class="btn main" type="submit">{{template "i-scans"}}Start the scan</button><a class="btn" href="/scans">Cancel</a></div></form></section></div>
 <aside class="aside" aria-label="What a scan does"><section class="p"><header class="p-h">{{template "i-question"}}<h2>What happens</h2></header>{{template "dots" .Happens}}</section>
 <section class="p"><header class="p-h">{{template "i-calendar"}}<h2>To repeat it</h2></header><p><a href="/schedules/new">Make a schedule</a></p></section></aside></div>
 {{end}}{{end}}

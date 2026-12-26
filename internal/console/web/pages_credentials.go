@@ -4,12 +4,15 @@ import (
 	"cmp"
 	"errors"
 	"net/http"
+	"strings"
 
 	"provaset/internal/console/core"
 )
 
 // credentialsPage is the data of pages/credentials.html.
 type credentialsPage struct {
+	Head  string
+	Empty Empty
 	Admin bool
 	Rows  []credentialRow
 	Pager Pager
@@ -41,6 +44,24 @@ func (s *Server) credentialsShow(w http.ResponseWriter, r *Request) error {
 		page.Rows = append(page.Rows, row)
 	}
 	page.Pager = newPager(r, len(page.Rows), list.Next, "")
+	used := 0
+	for _, c := range page.Rows {
+		if c.Machines > 0 {
+			used++
+		}
+	}
+	switch page.Head = num(used) + " of " + num(len(page.Rows)) + plural(used, " is in use", " are in use"); {
+	case page.Pager.Next != "" || page.Pager.First != "":
+		page.Head = "The keys"
+	case used == len(page.Rows):
+		page.Head = plural(used, "It is in use", "All "+num(used)+" are in use")
+	}
+	page.Empty = Empty{Icon: "key", Head: "No key is stored yet", Text: "Let the console make one. Its private half then exists in one place only, encrypted on this server. Provaset accepts no passwords for SSH."}
+	if page.Admin {
+		page.Empty.Actions = []Button{{Text: "Make a key", Href: "/credentials/new", Icon: "plus", Main: true}, {Text: "Import a key", Href: "/credentials/import"}}
+	} else {
+		page.Empty.Text = "An admin has to make one first. Provaset accepts no passwords for SSH."
+	}
 	return s.Render(w, r, http.StatusOK, "credentials", "SSH keys", page)
 }
 
@@ -49,6 +70,7 @@ type credentialPage struct {
 	core.Credential
 	Admin    bool
 	Lead     string
+	Prints   []Print
 	Line     Command
 	File     string
 	Setup    *KeySetup // nil for a key that no command can install
@@ -75,12 +97,22 @@ type credentialMachine struct {
 // credentialReadyPage is the data of pages/credential-made.html.
 type credentialReadyPage struct {
 	core.Credential
-	How   string
-	Line  Command
-	Setup *KeySetup
+	Facts  []Pair
+	Prints []Print
+	Line   Command
+	File   string
+	Setup  *KeySetup
 }
 
 func (credentialReadyPage) Place() string { return "/credentials" }
+
+// keyFile is where the public half belongs.
+const keyFile = "/home/" + core.DefaultSSHUser + "/.ssh/authorized_keys"
+
+// printOf shows the fingerprint of a key block by block.
+func printOf(c core.Credential) []Print {
+	return []Print{{Name: "Fingerprint", Key: fingerprintBlocks(c.Fingerprint)}}
+}
 
 // publicLine is what belongs into the file of the account, with the word that
 // switches terminals and forwarding off.
@@ -98,19 +130,35 @@ func (s *Server) credentialShow(w http.ResponseWriter, r *Request) error {
 	if r.URL.Query().Get("made") == "" {
 		return s.credentialPage(w, r, http.StatusOK, c, nil)
 	}
-	page := credentialReadyPage{Credential: c, Line: publicLine(c)}
-	page.How = map[bool]string{true: "made", false: "imported"}[c.Generated] + " " + clock(r.Now, c.CreatedAt) + " by " + core.Visible(c.CreatedBy.Public(), 60) + "."
+	page := credentialReadyPage{Credential: c, Prints: printOf(c), Line: publicLine(c), File: keyFile}
+	page.Facts = []Pair{{Name: "When", Text: sentence(moment(r.Now, c.CreatedAt)) + " UTC"}, {Name: "By", Text: core.Visible(c.CreatedBy.Public(), 60)}}
+	if kind, _, ok := strings.Cut(c.PublicKey, " "); ok {
+		page.Facts = append(page.Facts, Pair{Name: "Kind", Text: keyKind(kind)})
+	}
 	if page.Setup, err = newKeySetup(core.DefaultSSHUser, c); err != nil {
 		return err
 	}
 	return s.Render(w, r, http.StatusOK, "credential-made", "The key is ready", page)
 }
 
+// keyKind is the name of a type of key for people.
+func keyKind(kind string) string {
+	switch {
+	case kind == "ssh-ed25519":
+		return "Ed25519"
+	case kind == "ssh-rsa":
+		return "RSA"
+	case strings.HasPrefix(kind, "ecdsa-"):
+		return "ECDSA"
+	}
+	return core.Visible(kind, 40)
+}
+
 // machinesOfKey is how many machines the page of a key shows.
-const machinesOfKey = 10
+const machinesOfKey = 8
 
 func (s *Server) credentialPage(w http.ResponseWriter, r *Request, status int, c core.Credential, refused *core.Error) error {
-	page := credentialPage{Credential: c, Admin: r.Principal.Roles.Has(core.RoleAdmin), Line: publicLine(c), File: "/home/" + core.DefaultSSHUser + "/.ssh/authorized_keys"}
+	page := credentialPage{Credential: c, Admin: r.Principal.Roles.Has(core.RoleAdmin), Prints: printOf(c), Line: publicLine(c), File: keyFile}
 	page.Lead = map[bool]string{true: "Made on this server", false: "Imported"}[c.Generated] + " on " + longDay(c.CreatedAt) + " by " + core.Visible(c.CreatedBy.Public(), 60) + ". " + plural(c.Machines, "1 machine uses it.", "%s machines use it.")
 	if setup, err := newKeySetup(core.DefaultSSHUser, c); err == nil {
 		page.Setup = setup
@@ -156,7 +204,7 @@ func (s *Server) credentialNew(w http.ResponseWriter, r *Request) error {
 
 func (s *Server) credentialNewForm(w http.ResponseWriter, r *Request, status int, form *Form) error {
 	form.Name("kname", "name", "the name")
-	page := credentialFormPage{Form: form, Name: form.Field(Field{ID: "kname", Name: "name", Label: "Name", Required: true, Plain: true, MaxLength: core.MaxMachineName, Hint: "Say who or what it is for, like payments or fleet-" + r.Now.UTC().AddDate(1, 0, 0).Format("2006") + ". The name also stands at the end of the public line."})}
+	page := credentialFormPage{Form: form, Name: form.Field(Field{ID: "kname", Name: "name", Label: "Name", Required: true, Plain: true, InputClass: "mid2", MaxLength: core.MaxMachineName, Hint: "Say who or what it is for, like payments or fleet-" + r.Now.UTC().AddDate(1, 0, 0).Format("2006") + ". The name also stands at the end of the public line"})}
 	return s.Render(w, r, status, "credential-new", titleOf(form, "Make an SSH key"), page)
 }
 
@@ -208,9 +256,9 @@ func (s *Server) credentialImportForm(w http.ResponseWriter, r *Request, status 
 	// The names on the wire are those that no page may send back: see
 	// secretField. An old proof of identity must not carry a key along.
 	page := credentialFormPage{Form: form,
-		Name:    form.Field(Field{ID: "kname", Name: "name", Label: "Name", Required: true, Plain: true, MaxLength: core.MaxMachineName, Hint: "How it is called in lists. At most 100 characters."}),
-		Private: form.Field(Field{ID: "priv", Name: "private_key", Label: "Private key", Type: "area", Rows: 7, InputClass: "mono", Plain: true, Required: true, Autocomplete: "off", Hint: "In the OpenSSH or PEM format, from the line BEGIN to the line END. Ed25519, ECDSA, or RSA with at least 2048 bits."}),
-		Phrase:  form.Field(Field{ID: "pp", Name: "passphrase", Label: "Passphrase", Type: "password", Autocomplete: "off", Hint: "Empty if it has none. It is stored encrypted next to the key."}),
+		Name:    form.Field(Field{ID: "kname", Name: "name", Label: "Name", Required: true, Plain: true, InputClass: "mid2", MaxLength: core.MaxMachineName, Hint: "How it is called in lists. At most 100 characters"}),
+		Private: form.Field(Field{ID: "priv", Name: "private_key", Label: "Private key", Type: "area", Rows: 7, InputClass: "mono", Plain: true, Required: true, Autocomplete: "off", Hint: "In the OpenSSH or PEM format, from the line BEGIN to the line END. Ed25519, ECDSA, or RSA with at least 2048 bits"}),
+		Phrase:  form.Field(Field{ID: "pp", Name: "passphrase", Label: "Passphrase", Type: "password", InputClass: "mid2", Autocomplete: "off", Hint: "Empty if it has none. It is stored encrypted next to the key"}),
 	}
 	if form.Refused { // the page never sends the key back
 		page.Private.Error = cmp.Or(page.Private.Error, "Paste the key again. This page never shows it.")
