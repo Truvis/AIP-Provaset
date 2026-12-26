@@ -132,10 +132,6 @@ func (t *tx) tasks(ctx context.Context, where, order string, args ...any) ([]cor
 	if err != nil {
 		return nil, err
 	}
-	attacks, err := t.attacksOfTasks(ctx, ids)
-	if err != nil {
-		return nil, err
-	}
 	rest := make([][]core.MachineRef, len(rows))
 	for _, n := range numbers {
 		i := place[n.task]
@@ -158,6 +154,16 @@ func (t *tx) tasks(ctx context.Context, where, order string, args ...any) ([]cor
 		} else if len(rest[i]) < core.MaxTaskNames {
 			rest[i] = append(rest[i], n.machine)
 		}
+	}
+	var asked []int64 // the others have nothing left, or something that attackers use
+	for i := range rows {
+		if rows[i].Findings > 0 && !rows[i].KEV {
+			asked = append(asked, rows[i].seq)
+		}
+	}
+	attacks, err := t.attacksOfTasks(ctx, asked)
+	if err != nil {
+		return nil, err
 	}
 	out := make([]core.Task, len(rows))
 	for i := range rows {

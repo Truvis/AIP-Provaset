@@ -204,10 +204,17 @@ func (t *tx) restarts(ctx context.Context) (map[int64]core.RestartKind, error) {
 // can close thousands of flaws on hundreds of machines, so the few flaws with an
 // answer that matters are looked for on the machines of the task, and not the other
 // way round.
+//
+// SQLite looks at a condition as soon as it knows everything in it. The machines are
+// asked for coalesce(a.detection, o.detection), which it knows only when it has the
+// answer about the flaw, so they are asked about few flaws and not about all.
 func (t *tx) attacksOfTasks(ctx context.Context, tasks []int64) (map[int64]core.Attack, error) {
+	if len(tasks) == 0 {
+		return nil, nil
+	}
 	some := func(state string) string {
 		return `EXISTS (SELECT 1 FROM open_fix_detections o LEFT JOIN attack_states a ON a.detection = o.detection WHERE o.fix = t.fix AND ` + state + `
-			AND EXISTS (SELECT 1 FROM task_machines tm JOIN findings f INDEXED BY findings_machine ON f.machine = tm.machine AND f.detection = o.detection
+			AND EXISTS (SELECT 1 FROM task_machines tm CROSS JOIN findings f INDEXED BY findings_machine ON f.machine = tm.machine AND f.detection = coalesce(a.detection, o.detection)
 				WHERE tm.task = t.seq AND f.state = 'open' AND f.fix = t.fix AND ` + kindOfFacet + ` = 0))`
 	}
 	number := func(a core.Attack) string { return strconv.Itoa(attackNumber(a)) }
