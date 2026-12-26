@@ -792,6 +792,30 @@ func TestFindings(t *testing.T) {
 		all = append(all, f)
 	}
 	save(t, s, all...)
+	// What is known about attacks: four answers, ransomware, and flaws without a
+	// row, which are "not known". The mark of a finding decides about "used".
+	states := map[string]core.AttackState{}
+	for i := range 30 {
+		if i%5 != 4 {
+			states[fmt.Sprintf("CVE-2024-%04d", i)] = core.AttackState{Answer: []core.Attack{core.AttackNoReport, core.AttackCodePublic, core.AttackNotKnown, core.AttackUsed}[i%5%4], Listed: i%5 == 3, Ransomware: i%6 == 3, Assessed: i%2 == 0}
+		}
+	}
+	update(t, s, func(tx core.Tx) error {
+		return errors.Join(tx.SaveAttackStates(ctx, states), tx.SaveOwnReport(ctx, core.OwnReport{ID: core.NewID(), TargetKind: core.LinkCVE, Target: "cve-2024-0003", Kind: core.LinkReport, Title: "Ours", URL: "https://wiki.example.com/3", CreatedAt: now}),
+			tx.SaveOwnReport(ctx, core.OwnReport{ID: core.NewID(), TargetKind: core.LinkProduct, Target: "Odd", Kind: core.LinkReport, Title: "Ours", URL: "https://wiki.example.com/odd", CreatedAt: now}))
+	})
+	for i := range all {
+		f := &all[i]
+		f.Attacks = states[f.DetectionID]
+		if f.OnList = f.Attacks.Listed; f.Attacks.Answer == "" {
+			f.Attacks.Answer = core.AttackNotKnown
+		}
+		if f.KEV {
+			f.Attacks.Answer = core.AttackUsed
+		} else if f.Attacks.Used() {
+			f.Attacks.Answer = core.AttackCodePublic
+		}
+	}
 	same(t, "one finding", get(t, s, func(r core.Reader) (core.Finding, error) { return r.Finding(ctx, all[7].ID) }), all[7])
 
 	// Accept two open findings, one for a day and one for a week, and call two
@@ -817,6 +841,9 @@ func TestFindings(t *testing.T) {
 	}
 	status := func(want ...core.FindingState) func(core.Finding) bool {
 		return func(f core.Finding) bool { return slices.Contains(want, f.StatusAt(c.t)) }
+	}
+	attacks := func(want ...core.Attack) func(core.Finding) bool {
+		return func(f core.Finding) bool { return slices.Contains(want, f.Attacks.Answer) }
 	}
 	filters := map[string]struct {
 		f    core.FindingFilter
@@ -844,13 +871,26 @@ func TestFindings(t *testing.T) {
 		"all states": {core.FindingFilter{States: core.FindingStates()}, func(core.Finding) bool { return true }},
 		"verdicts": {core.FindingFilter{Verdicts: []model.Verdict{model.VerdictExposed, model.VerdictPotential}},
 			func(f core.Finding) bool { return f.Verdict.Actionable() && f.Shown() != core.ExposedByVersion }},
-		"priority":     {core.FindingFilter{Priorities: []model.Level{model.LevelCritical}}, func(f core.Finding) bool { return f.Priority == model.LevelCritical }},
-		"kev":          {core.FindingFilter{KEV: &yes}, func(f core.Finding) bool { return f.KEV }},
-		"not kev":      {core.FindingFilter{KEV: &no}, func(f core.Finding) bool { return !f.KEV }},
-		"reviewed":     {core.FindingFilter{Reviewed: &no}, func(f core.Finding) bool { return !f.Reviewed }},
-		"not checked":  {core.FindingFilter{NotChecked: &yes}, func(f core.Finding) bool { return f.NotChecked }},
-		"machine":      {core.FindingFilter{Machines: []string{db.ID}}, func(f core.Finding) bool { return f.Machine.ID == db.ID }},
-		"two machines": {core.FindingFilter{Machines: []string{db.ID, web.ID}}, func(core.Finding) bool { return true }},
+		"priority":    {core.FindingFilter{Priorities: []model.Level{model.LevelCritical}}, func(f core.Finding) bool { return f.Priority == model.LevelCritical }},
+		"kev":         {core.FindingFilter{KEV: &yes}, func(f core.Finding) bool { return f.KEV }},
+		"not kev":     {core.FindingFilter{KEV: &no}, func(f core.Finding) bool { return !f.KEV }},
+		"used":        {core.FindingFilter{Attacks: []core.Attack{core.AttackUsed}}, attacks(core.AttackUsed)},
+		"code public": {core.FindingFilter{Attacks: []core.Attack{core.AttackCodePublic}}, attacks(core.AttackCodePublic)},
+		"no report":   {core.FindingFilter{Attacks: []core.Attack{core.AttackNoReport}}, attacks(core.AttackNoReport)},
+		"not known":   {core.FindingFilter{Attacks: []core.Attack{core.AttackNotKnown}}, attacks(core.AttackNotKnown)},
+		"open, not known or used": {core.FindingFilter{States: []core.FindingState{core.FindingOpen}, Attacks: []core.Attack{core.AttackNotKnown, core.AttackUsed}},
+			func(f core.Finding) bool {
+				return f.StatusAt(c.t) == core.FindingOpen && attacks(core.AttackNotKnown, core.AttackUsed)(f)
+			}},
+		"every answer":        {core.FindingFilter{Attacks: model.Attacks()}, func(core.Finding) bool { return true }},
+		"ransomware":          {core.FindingFilter{Ransomware: &yes}, func(f core.Finding) bool { return f.Attacks.Ransomware }},
+		"no ransomware":       {core.FindingFilter{Ransomware: &no}, func(f core.Finding) bool { return !f.Attacks.Ransomware }},
+		"own report":          {core.FindingFilter{OwnReport: &yes}, func(f core.Finding) bool { return f.DetectionID == "CVE-2024-0003" || f.Fix.Package == "odd" }},
+		"no own report, prod": {core.FindingFilter{OwnReport: &no, Tags: []string{"prod"}}, func(f core.Finding) bool { return f.DetectionID != "CVE-2024-0003" && f.Fix.Package != "odd" }},
+		"reviewed":            {core.FindingFilter{Reviewed: &no}, func(f core.Finding) bool { return !f.Reviewed }},
+		"not checked":         {core.FindingFilter{NotChecked: &yes}, func(f core.Finding) bool { return f.NotChecked }},
+		"machine":             {core.FindingFilter{Machines: []string{db.ID}}, func(f core.Finding) bool { return f.Machine.ID == db.ID }},
+		"two machines":        {core.FindingFilter{Machines: []string{db.ID, web.ID}}, func(core.Finding) bool { return true }},
 		// The same urgency on one and on two machines.
 		"two machines, not kev": {core.FindingFilter{Machines: []string{db.ID, web.ID}, Tags: []string{"prod"}, KEV: &no}, func(f core.Finding) bool { return !f.KEV }},
 		"tag":                   {core.FindingFilter{Tags: []string{"web"}}, func(f core.Finding) bool { return f.Machine.ID == web.ID }},

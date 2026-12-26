@@ -38,6 +38,15 @@ type level struct {
 
 const joinMachines = "JOIN machines m ON m.seq = f.machine"
 
+// attackShown is the word for the number that answerOf gives.
+var attackShown = func() string {
+	text := "CASE #"
+	for i, a := range attackNumbers {
+		text += " WHEN " + strconv.Itoa(i) + " THEN '" + string(a) + "'"
+	}
+	return text + " END"
+}()
+
 func (t *tx) level(by core.GroupBy, ownedFindings bool) level {
 	switch by {
 	case core.ByOwner:
@@ -60,7 +69,7 @@ func (t *tx) level(by core.GroupBy, ownedFindings bool) level {
 	case core.ByFix:
 		return level{key: "f.fix", shown: "lx.fix", outer: "JOIN fixes lx ON lx.seq = #"}
 	case core.ByAttacks:
-		return level{key: "CASE " + kevOfFacet + " WHEN 1 THEN '" + string(core.AttackUsed) + "' ELSE '" + string(core.AttackNotKnown) + "' END"}
+		return level{key: answerOf, joins: []string{joinAttacks}, shown: attackShown}
 	case core.ByDue:
 		return level{key: t.dueSpan()}
 	case core.ByScan:
@@ -79,7 +88,7 @@ func show(a, b level, inner, columns string, named bool) string {
 		if l.shown == "" {
 			return "q." + column, ""
 		}
-		return l.shown, " " + strings.Replace(l.outer, "#", "q."+column, 1)
+		return strings.Replace(l.shown, "#", "q."+column, 1), " " + strings.Replace(l.outer, "#", "q."+column, 1)
 	}
 	first, join := place(a, "k")
 	second, more := place(b, "s")
@@ -129,6 +138,8 @@ func (t *tx) sources(ctx context.Context, f core.FindingFilter, by, then core.Gr
 		case core.ByDue, core.ByScan, core.ByDetection:
 			main, err = t.raw(ctx, f)
 			return main, nil, err
+		case core.ByAttacks:
+			need(byDetection)
 		case core.ByProduct, core.ByFix:
 			need(byFix)
 		case core.ByOwner, core.ByUnit, core.ByTag, core.ByMachine, core.BySystem:
@@ -371,6 +382,9 @@ func (t *tx) withFindings(ctx context.Context, f core.FindingFilter) (string, []
 
 // byMachineToo is a source in which every row has its machine.
 func (t *tx) byMachineToo(ctx context.Context, f core.FindingFilter, by, then core.GroupBy) (source, error) {
+	if by == core.ByAttacks || then == core.ByAttacks {
+		return t.raw(ctx, f) // the answer belongs to the flaw, and no table has flaw and machine
+	}
 	columns := []string{byMachine}
 	if slices.ContainsFunc([]core.GroupBy{by, then}, func(g core.GroupBy) bool { return g == core.ByFix || g == core.ByProduct }) {
 		columns = append(columns, byFix)

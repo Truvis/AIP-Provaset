@@ -136,7 +136,13 @@ type Finding struct {
 	Priority model.Level   `json:"priority"`
 	Tier     model.Tier    `json:"tier"`
 	Reviewed bool          `json:"reviewed"`
-	KEV      bool          `json:"kev"`
+	// KEV is true when at least one source says that attackers use the flaw. The
+	// name is from the time when the list of CISA was the only source. Attacks
+	// names who says so, and a page never writes "KEV" for a threat report.
+	// OnList is true when CISA lists it.
+	KEV     bool        `json:"used_in_attacks"`
+	OnList  bool        `json:"kev"`
+	Attacks AttackState `json:"attacks"`
 	// Origin says whether a detection of its own or a row of version data made
 	// the finding. ApprovedBy is who approved the batch of rows, for
 	// OriginFeed. That is not a review.
@@ -476,6 +482,12 @@ type FindingFilter struct {
 	ClosedIn []string
 	// TaskID selects the findings of a task.
 	TaskID string
+	// Attacks selects by the answer to "do attackers use the flaw?", Ransomware
+	// by whether ransomware is known to use it, and OwnReport by whether the
+	// organisation has a link to a report of its own for the flaw or the product.
+	Attacks    []Attack
+	Ransomware *bool
+	OwnReport  *bool
 	// Fixes and Detections are lists of FixKey and DetectionID. They have no
 	// parameter in an address.
 	Fixes      []string

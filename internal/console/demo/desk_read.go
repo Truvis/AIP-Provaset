@@ -55,7 +55,7 @@ func (w *World) keysOf(f *finding, by core.GroupBy) ([]string, string) {
 	case core.ByProduct:
 		return one(f.Fix.Package)
 	case core.ByAttacks:
-		return one(string(core.AttackOf(f.KEV)))
+		return one(string(f.Attacks.Answer))
 	case core.ByDue:
 		return one(string(core.DueSpanOf(f.DueAt, w.now())))
 	case core.ByScan:

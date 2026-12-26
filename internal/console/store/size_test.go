@@ -142,6 +142,22 @@ func fill(t testing.TB, s *Store, z size) []core.Machine {
 			return tx.SaveFindings(ctx, changes, anna)
 		})
 	}
+	// What is known about attacks. Most flaws have no report, one in eight has
+	// public code, and one in fifty was never looked up.
+	states := map[string]core.AttackState{}
+	for n := range 8000 {
+		a := core.AttackState{Answer: core.AttackNoReport, Assessed: n%2 == 0}
+		switch {
+		case n%20 == 0:
+			a = core.AttackState{Answer: core.AttackUsed, Listed: true, Assessed: true, Ransomware: n%100 == 0, Since: "2025-03-01"}
+		case n%50 == 1:
+			continue
+		case n%8 == 3:
+			a.Answer = core.AttackCodePublic
+		}
+		states[detectionID(n)] = a
+	}
+	update(t, s, func(tx core.Tx) error { return tx.SaveAttackStates(ctx, states) })
 	// Risks that were accepted: one detection everywhere, one on a tag, and
 	// single findings.
 	update(t, s, func(tx core.Tx) error {
@@ -712,7 +728,7 @@ func TestGroupsAnswerTheSame(t *testing.T) {
 	fill(t, s, size{12, 40, 20, 30})
 	defer func(n int) { fewFindings = n }(fewFindings)
 	yes := true
-	for i, f := range []core.FindingFilter{{}, {}, {Tags: []string{"prod"}}, {Owners: []string{"DB TEAM", "owner 3"}}, {NoOwner: true}, {KEV: &yes}} {
+	for i, f := range []core.FindingFilter{{}, {}, {Tags: []string{"prod"}}, {Owners: []string{"DB TEAM", "owner 3"}}, {NoOwner: true}, {KEV: &yes}, {Attacks: []core.Attack{core.AttackCodePublic, core.AttackNotKnown}}} {
 		if f.States = []core.FindingState{core.FindingOpen}; i > 0 { // groups have open findings only
 			f.States = append(f.States, core.FindingAccepted, core.FindingFalseAlarm)
 		}

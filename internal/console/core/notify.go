@@ -9,8 +9,11 @@ import (
 type NoticeKind string
 
 const (
-	NoticeNewExposed     NoticeKind = "finding.exposed"
-	NoticeNewKEV         NoticeKind = "finding.known_exploited"
+	NoticeNewExposed NoticeKind = "finding.exposed"
+	NoticeNewKEV     NoticeKind = "finding.known_exploited"
+	// NoticeRansomware: ransomware use of a flaw became known. The list of CISA
+	// changes that mark without a word about it.
+	NoticeRansomware     NoticeKind = "finding.ransomware"
 	NoticeScanFailed     NoticeKind = "scan.failed"
 	NoticeMachineUnheard NoticeKind = "machine.unreachable"
 	NoticeLoginFailed    NoticeKind = "machine.login_failed"
@@ -35,7 +38,7 @@ const (
 
 // NoticeKinds returns the events a user can pick.
 func NoticeKinds() []NoticeKind {
-	return []NoticeKind{NoticeNewExposed, NoticeNewKEV, NoticeScanFailed, NoticeMachineUnheard, NoticeLoginFailed, NoticeAccessReduced,
+	return []NoticeKind{NoticeNewExposed, NoticeNewKEV, NoticeRansomware, NoticeScanFailed, NoticeMachineUnheard, NoticeLoginFailed, NoticeAccessReduced,
 		NoticeHostKeyChanged, NoticeExceptionEnds, NoticeScheduleCut, NoticeContentStale, NoticeReportReady, NoticeReportFailed,
 		NoticeTask, NoticeTaskBack, NoticeTaskDone, NoticeMention, NoticeAsked}
 }
@@ -47,6 +50,8 @@ func NoticeKindLabel(k NoticeKind) string {
 		return "New exposed finding"
 	case NoticeNewKEV:
 		return "New known exploited finding"
+	case NoticeRansomware:
+		return "Ransomware use became known"
 	case NoticeScanFailed:
 		return "Scan failed"
 	case NoticeMachineUnheard:

@@ -64,6 +64,47 @@ func (UnimplementedAppearances) Stylesheet(context.Context, string) (_ string, e
 	return
 }
 
+// UnimplementedAttacks answers every method of Attacks with an error of code
+// not_implemented. Embed it in an implementation.
+type UnimplementedAttacks struct{}
+
+var _ Attacks = UnimplementedAttacks{}
+
+func (UnimplementedAttacks) Record(context.Context, Principal, string) (_ AttackRecord, err error) {
+	err = NotImplemented("Attacks.Record")
+	return
+}
+
+func (UnimplementedAttacks) CVE(context.Context, Principal, string) (_ CVEPage, err error) {
+	err = NotImplemented("Attacks.CVE")
+	return
+}
+
+func (UnimplementedAttacks) Machines(context.Context, Principal, string, CVEMachineFilter, Page) (_ List[CVEMachine], err error) {
+	err = NotImplemented("Attacks.Machines")
+	return
+}
+
+func (UnimplementedAttacks) Overview(context.Context, Principal) (_ AttackOverview, err error) {
+	err = NotImplemented("Attacks.Overview")
+	return
+}
+
+func (UnimplementedAttacks) Changes(context.Context, Principal, string, Page) (_ List[AttackChange], err error) {
+	err = NotImplemented("Attacks.Changes")
+	return
+}
+
+func (UnimplementedAttacks) Settings(context.Context, Principal) (_ AttackSettings, err error) {
+	err = NotImplemented("Attacks.Settings")
+	return
+}
+
+func (UnimplementedAttacks) SaveSettings(context.Context, Principal, AttackSettings) (_ AttackSettings, err error) {
+	err = NotImplemented("Attacks.SaveSettings")
+	return
+}
+
 // UnimplementedAudit answers every method of Audit with an error of code
 // not_implemented. Embed it in an implementation.
 type UnimplementedAudit struct{}

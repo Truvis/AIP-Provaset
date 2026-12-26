@@ -18,11 +18,12 @@ const (
 	InboxAsked     InboxKind = "asked"     // somebody asks for a date or an owner
 	InboxAnswered  InboxKind = "answered"  // somebody answered you
 	InboxCancelled InboxKind = "cancelled" // a task that you watch was cancelled
+	InboxAttacks   InboxKind = "attacks"   // what is known about attacks on a flaw that you watch is different
 )
 
 // InboxKinds returns every kind.
 func InboxKinds() []InboxKind {
-	return []InboxKind{InboxAssigned, InboxMentioned, InboxComment, InboxNotFixed, InboxDone, InboxChanged, InboxAsked, InboxAnswered, InboxCancelled}
+	return []InboxKind{InboxAssigned, InboxMentioned, InboxComment, InboxNotFixed, InboxDone, InboxChanged, InboxAsked, InboxAnswered, InboxCancelled, InboxAttacks}
 }
 
 // InboxItem is one thing that a person should know.

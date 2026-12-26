@@ -27,12 +27,12 @@ import (
 // Findings of deleted machines have the state "removed", which no filter can
 // name.
 
-const findingFrom = `findings f JOIN machines m ON m.seq = f.machine JOIN detections d ON d.seq = f.detection JOIN packages pk ON pk.seq = f.package JOIN fixes fx ON fx.seq = f.fix
+const findingFrom = `findings f JOIN machines m ON m.seq = f.machine JOIN detections d ON d.seq = f.detection JOIN packages pk ON pk.seq = f.package JOIN fixes fx ON fx.seq = f.fix LEFT JOIN attack_states ak ON ak.detection = f.detection
 	LEFT JOIN scans s ON s.seq = CASE WHEN f.last_seen_at = 0 THEN m.last_good_scan ELSE f.last_scan END LEFT JOIN exceptions x ON x.id = f.exception_id`
 const findingColumns = `f.id, m.id, m.name, m.os, m.kind, ` + uncheckedSince + `, d.id, d.title, f.state, f.verdict, f.basis, f.severity, f.priority, f.tier, f.reviewed, f.kev, f.origin, f.approved_by,
 	pk.name, f.installed_version, f.fixed_version, fx.fix, f.missing_json, f.detection_sha256, f.first_seen_at, f.opened_at, CASE WHEN f.last_seen_at = 0 THEN m.last_good_scan_at ELSE f.last_seen_at END, s.id,
 	f.not_checked, f.not_checked_reason, f.closed_at, f.resolution, f.reopened, f.accepted_until, f.accepted_since, f.exception_id, x.kind,
-	f.work_state, f.work_at, f.owner, f.note, f.ticket_url, f.due_at, f.due_rule, f.due_days, m.owner`
+	f.work_state, f.work_at, f.owner, f.note, f.ticket_url, f.due_at, f.due_rule, f.due_days, m.owner, coalesce(ak.answer, 0), coalesce(ak.flags, 0), coalesce(ak.since, '')`
 
 // uncheckedSince is the last good scan of a machine m whose last scan failed.
 const uncheckedSince = "CASE WHEN m.last_error != '' THEN m.last_good_scan_at ELSE 0 END"
@@ -40,12 +40,21 @@ const uncheckedSince = "CASE WHEN m.last_error != '' THEN m.last_good_scan_at EL
 // scanFinding also fills Status for the time of the transaction.
 func (t *tx) scanFinding(row scanner) (core.Finding, error) {
 	var f core.Finding
-	var fix, kind, machineOwner string
+	var fix, kind, machineOwner, since string
+	var answer, flags int
 	err := row.Scan(&f.ID, &f.Machine.ID, &f.Machine.Name, &f.OS, &f.Kind, at{&f.UncheckedSince}, &f.DetectionID, &f.Title, &f.State, &f.Verdict, &f.Basis, &f.Severity, &f.Priority,
 		&f.Tier, &f.Reviewed, &f.KEV, &f.Origin, &f.ApprovedBy, &f.Package, &f.InstalledVersion, &f.FixedVersion, &fix, fromJSON{&f.MissingFacts}, &f.DetectionSHA256,
 		at{&f.FirstSeenAt}, at{&f.OpenedAt}, at{&f.LastSeenAt}, orEmpty{&f.LastScanID}, &f.NotChecked, &f.NotCheckedReason, at{&f.ClosedAt}, &f.Resolution,
 		&f.Reopened, at{&f.AcceptedUntil}, at{&f.AcceptedSince}, orEmpty{&f.ExceptionID}, orEmpty{&kind},
-		&f.Work.State, at{&f.Work.StateAt}, &f.Work.Owner, &f.Work.Note, &f.Work.TicketURL, at{&f.DueAt}, &f.DueRule, &f.DueDays, &machineOwner)
+		&f.Work.State, at{&f.Work.StateAt}, &f.Work.Owner, &f.Work.Note, &f.Work.TicketURL, at{&f.DueAt}, &f.DueRule, &f.DueDays, &machineOwner, &answer, &flags, &since)
+	f.Attacks = attackState(answer, flags, since)
+	f.OnList = f.Attacks.Listed
+	switch { // the mark of the finding decides, see answerOf
+	case f.KEV:
+		f.Attacks.Answer = core.AttackUsed
+	case f.Attacks.Used():
+		f.Attacks.Answer = core.AttackCodePublic
+	}
 	f.Fix, _ = core.FixFromStored(fix)
 	f.ExceptionKind = core.ExceptionKind(kind)
 	f.Owner = f.Work.Owner
@@ -318,6 +327,7 @@ func (t *tx) findingConds(ctx context.Context, f core.FindingFilter) (c conds, n
 		c.add("f.fix IN (SELECT seq FROM fixes WHERE "+strings.Join(parts, " OR ")+")", args...)
 	}
 	placeConds(&c, "f.machine", f)
+	attackConds(&c, f)
 	if len(f.Detections) > 0 {
 		c.add("f.detection IN (SELECT seq FROM detections WHERE id IN (SELECT value FROM json_each(?)))", asJSON{f.Detections})
 	}

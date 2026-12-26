@@ -35,6 +35,7 @@ type Services struct {
 	Start        Start
 	Walls        Walls
 	OwnReports   OwnReports
+	Attacks      Attacks
 	Logs         Logs
 }
 
@@ -74,6 +75,7 @@ func NewUnimplementedServices() Services {
 		Start:        UnimplementedStart{},
 		Walls:        UnimplementedWalls{},
 		OwnReports:   UnimplementedOwnReports{},
+		Attacks:      UnimplementedAttacks{},
 		Logs:         UnimplementedLogs{},
 	}
 }

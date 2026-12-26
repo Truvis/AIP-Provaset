@@ -142,6 +142,10 @@ type ScanStamp struct {
 	Previous *GoodScan
 	// Policy gives the target dates. Nil gives none.
 	Policy *TargetPolicy
+	// Used says whether the content has a source that says that attackers use a
+	// flaw. The result of the scanner knows the list of CISA and the threat
+	// reports. A statement that a person has read is in the content alone.
+	Used func(detectionID string) bool
 }
 
 // FindingChange is what one finding becomes.
@@ -501,7 +505,7 @@ func (s scanned) take(n *Finding, r DetectionResult) {
 	n.Title = f.Title
 	n.Verdict, n.Basis = f.Verdict, f.Basis
 	n.Severity, n.Priority = f.Severity.Label, f.Priority
-	n.Tier, n.Reviewed, n.KEV = f.Tier, f.Reviewed, f.KEV
+	n.Tier, n.Reviewed, n.KEV = f.Tier, f.Reviewed, f.KnownExploited() || s.Used != nil && s.Used(n.DetectionID)
 	n.Fix, n.Package, n.InstalledVersion, n.FixedVersion = EndOf(f, entry.Setting && n.Origin != OriginFeed)
 	n.MissingFacts = nil
 	if len(f.MissingFacts) > 0 {

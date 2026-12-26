@@ -52,6 +52,7 @@ type Reader interface {
 	StartReader
 	WallReader
 	OwnReportReader
+	AttackReader
 	LogReader
 }
 
@@ -90,5 +91,6 @@ type Tx interface {
 	RequestWriter
 	WallWriter
 	OwnReportWriter
+	AttackWriter
 	LogWriter
 }

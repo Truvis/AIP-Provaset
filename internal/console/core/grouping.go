@@ -79,26 +79,12 @@ func DueSpanOf(due, now time.Time) DueSpan {
 	return DueLater
 }
 
-// Attack is one of the four answers to "do attackers use it?"
-// (docs/research/intel.md 2.1). There is no fifth: nothing says "not used".
-type Attack string
-
 const (
-	AttackUsed       Attack = "exploited"
-	AttackCodePublic Attack = "exploit_public"
-	AttackNoReport   Attack = "none_stated"
-	AttackNotKnown   Attack = "not_looked"
+	AttackUsed       = model.AttackUsed
+	AttackCodePublic = model.AttackCodePublic
+	AttackNoReport   = model.AttackNoReport
+	AttackNotKnown   = model.AttackNotKnown
 )
-
-// AttackOf is the answer that a finding alone gives. Without the records about
-// attacks nothing but the list of known exploited flaws is known, so everything
-// else is "not known" and never "no".
-func AttackOf(kev bool) Attack {
-	if kev {
-		return AttackUsed
-	}
-	return AttackNotKnown
-}
 
 // GroupNumbers are the numbers of a group, the same for every kind of group.
 type GroupNumbers struct {
@@ -263,9 +249,9 @@ func (f FindingFilter) within(by GroupBy, keys ...string) FindingFilter {
 	case ByProduct:
 		f.Products = keys
 	case ByAttacks:
-		if len(keys) == 1 {
-			used := Attack(keys[0]) == AttackUsed
-			f.KEV = &used
+		f.Attacks = nil
+		for _, k := range keys {
+			f.Attacks = append(f.Attacks, Attack(k))
 		}
 	case ByDue:
 		f.Due = nil
@@ -373,7 +359,7 @@ func groupsOf(by GroupBy, base FindingFilter, cells []GroupCell, sizes []GroupSi
 		case ByDue:
 			return slices.Index(DueSpans(), DueSpan(g.Key))
 		case ByAttacks:
-			return slices.Index([]Attack{AttackUsed, AttackCodePublic, AttackNotKnown, AttackNoReport}, Attack(g.Key))
+			return -Attack(g.Key).Weight()
 		}
 		return 0
 	}

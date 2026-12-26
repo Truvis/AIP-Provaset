@@ -219,6 +219,41 @@ type PersonWriter interface {
 }
 ```
 
+`attack.go`:
+
+```go
+type Attacks interface {
+	Record(ctx context.Context, p Principal, cve string) (AttackRecord, error)
+	CVE(ctx context.Context, p Principal, cve string) (CVEPage, error)
+	Machines(ctx context.Context, p Principal, cve string, f CVEMachineFilter, page Page) (List[CVEMachine], error)
+	Overview(ctx context.Context, p Principal) (AttackOverview, error)
+	Changes(ctx context.Context, p Principal, cve string, page Page) (List[AttackChange], error)
+	Settings(ctx context.Context, p Principal) (AttackSettings, error)
+	SaveSettings(ctx context.Context, p Principal, in AttackSettings) (AttackSettings, error)
+}
+
+type AttackContent interface {
+	AttackRecord(cve string) *model.AttackRecord
+	AttackSources() (sources []model.AttackSource, missing string)
+	Flaw(cve string) (f Flaw, ok bool)
+	SettingsChanged(ctx context.Context) error
+}
+
+type AttackReader interface {
+	AttackStates(ctx context.Context) ([]AttackKnown, error)
+	AttackNumbers(ctx context.Context) ([]AttackCounts, error)
+	AttackChanges(ctx context.Context, detectionID string, page Page) (List[AttackChange], error)
+	OpenOfDetections(ctx context.Context, detectionIDs []string) ([]Finding, error)
+	CVEMachines(ctx context.Context, detectionIDs, sources []string) ([]CVEMachineRow, error)
+	ReportsNaming(ctx context.Context, flaw string, most int) ([]Report, int, error)
+}
+
+type AttackWriter interface {
+	SaveAttackStates(ctx context.Context, states map[string]AttackState) error
+	AddAttackChanges(ctx context.Context, changes []AttackChange) error
+}
+```
+
 `audit.go`:
 
 ```go
@@ -697,7 +732,6 @@ type LogReader interface {
 	FactsOfRun(ctx context.Context, runID string) (sha256 string, err error)
 	ContentOfFacts(ctx context.Context) ([]int64, error)
 	LogWatches(ctx context.Context, at time.Time) ([]LogWatch, error)
-	FindingsOfDetection(ctx context.Context, detectionID string) (map[string]FindingMark, error)
 }
 
 type LogWriter interface {

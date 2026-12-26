@@ -266,6 +266,8 @@ type ReportData struct {
 	From, To, AsOf time.Time
 	Files          []RenderedFile
 	Outline        *ReportOutline
+	// Flaws are the CVEs that the report names, for the page of each of them.
+	Flaws []string
 }
 
 // ReportSteps are the steps of the work on a report.
