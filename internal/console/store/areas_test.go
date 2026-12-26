@@ -284,7 +284,7 @@ func TestCredentialsAndMachines(t *testing.T) {
 	}
 	same(t, "state of the access", got.Access, refused)
 	health := get(t, s, func(r core.Reader) (core.MachineHealth, error) { return r.MachineHealth(ctx) })
-	same(t, "health", health, core.MachineHealth{Enabled: 2, NeverScanned: 1, LastFailed: 1, NotChecked: 2})
+	same(t, "health", health, core.MachineHealth{Enabled: 2, NeverScanned: 1, LastFailed: 1, NotChecked: 2, NewestScanAt: now.Add(2 * time.Hour)})
 
 	// Switching a machine off is remembered with its time, and only once.
 	for i, enabled := range []bool{false, false, true} {
