@@ -101,3 +101,41 @@ def test_planted_errors_are_noticed(tmp_path):
     # Nobody can see from inside that a feed ends too early. It stands here so that an improvement is noticed.
     assert missed == ["a row ends too early, and no page names the right version"]
     assert {c["error"] for c in counts} == set(contracts.schema("benchmark")["properties"]["planted"]["items"]["properties"]["error"]["enum"])
+
+
+@needs_scanner
+def test_the_library_runs_against_a_check_that_exists_and_keeps_its_result(tmp_path, monkeypatch):
+    from provaforge.forge.back.attacks.rows import Published
+    from provaforge.forge.bench import released
+
+    out = tmp_path / "attacked.json"
+    paths = [REPO / "content/detections" / f"{cve}.json" for cve in ("CVE-2024-6387", "CVE-2023-4911")]
+    first = released.run(paths, scanner(), None, Published(None), out)
+    assert all(e["tried"] > 10 and e["wrong_safe"] == [] and e["elsewhere"] == [] for e in first["checks"].values())
+    assert first["checks"]["CVE-2023-4911"]["mutations"] is None and "| CVE-2024-6387 | T1 | 0 |" in released.page(first)
+    monkeypatch.setattr(released, "one", lambda *a, **k: pytest.fail("it ran again"))
+    assert released.run(paths, scanner(), None, Published(None), out)["checks"] == first["checks"]
+    stranger = tmp_path / "CVE-2099-0001.json"
+    stranger.write_text("{}")
+    assert released.run([stranger], scanner(), None, Published(None), tmp_path / "x.json")["without_a_form"] == ["CVE-2099-0001"]
+
+
+@needs_scanner
+def test_a_finished_flaw_is_not_run_again_unless_something_changed(tmp_path, monkeypatch):
+    from provaforge.forge.back.attacks.rows import Published
+
+    cve = "CVE-2023-4911"
+    rows = __import__("json").loads((REPO / "content/detections" / f"{cve}.json").read_text())["applicability"]["rows"]
+    calls = []
+
+    def run_it():
+        calls.append(1)
+        return run.one_flaw(cve, known.flaws()[cve], rows, scanner(), None, Published(None), tmp_path, None)
+
+    def ask(some=rows):
+        return run.kept(cve, known.form(cve), some, scanner(), None, Published(None), tmp_path, run_it)
+
+    first = ask()
+    assert ask()[0] == first[0] and ask()[1]["score"] == first[1]["score"] and len(calls) == 1
+    ask(rows[:1])
+    assert len(calls) == 2
