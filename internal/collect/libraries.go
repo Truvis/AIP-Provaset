@@ -195,6 +195,7 @@ func libraryVersion(v string) string {
 var mavenGroups = map[string]string{
 	"struts": "struts", "struts-core": "org.apache.struts", "struts2-core": "org.apache.struts", "struts2-rest-plugin": "org.apache.struts", "struts2-struts1-plugin": "org.apache.struts",
 	"spring-data-commons": "org.springframework.data", "spring-cloud-config-server": "org.springframework.cloud", "spring-cloud-gateway-server": "org.springframework.cloud",
+	"spring-cloud-gateway-core":     "org.springframework.cloud", // its name before 3.0
 	"spring-cloud-function-context": "org.springframework.cloud", "gs-main": "org.geoserver", "gs-wfs": "org.geoserver", "gs-wms": "org.geoserver", "gs-ows": "org.geoserver", "jt-jiffle-language": "it.geosolutions.jaiext.jiffle",
 	"solr-core": "org.apache.solr", "flink-runtime": "org.apache.flink", "flink-dist": "org.apache.flink", "kylin-server-base": "org.apache.kylin", "spark-core": "org.apache.spark",
 	"rocketmq-broker": "org.apache.rocketmq", "rocketmq-namesrv": "org.apache.rocketmq", "hugegraph-core": "org.apache.hugegraph", "primefaces": "org.primefaces", "zk": "org.zkoss.zk",
@@ -698,7 +699,7 @@ func (l *libraries) python() {
 
 // npmNames are the packages that rows speak about. Each one is looked for by its name,
 // because a node_modules holds hundreds of others.
-var npmNames = []string{"next", "vite", "vite-plus", "n8n", "mongo-express", "systeminformation", "@strapi/strapi", "@strapi/plugin-users-permissions", "@react-native-community/cli-server-api", "@react-native-community/cli",
+var npmNames = []string{"next", "vite", "vite-plus", "n8n", "mongo-express", "systeminformation", "strapi", "@strapi/strapi", "@strapi/plugin-users-permissions", "@react-native-community/cli-server-api", "@react-native-community/cli",
 	"react-server-dom-webpack", "react-server-dom-turbopack", "react-server-dom-parcel", "eslint-config-prettier", "@tanstack/react-router", "@tanstack/router-core", "@tanstack/history"}
 
 var npmVersionRE = regexp.MustCompile(`(?m)^\s*"version":\s*"([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)"`)

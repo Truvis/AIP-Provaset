@@ -39,7 +39,7 @@ func TestLibraries(t *testing.T) {
 		"usr/local/tomcat/webapps/geoserver/WEB-INF/lib/spring-core-5.3.20.jar":     "x", // no row speaks about it
 		"usr/local/tomcat/webapps/geoserver.war":                                    archive(t, false, "WEB-INF/lib/gs-main-2.25.1.jar", "x"),
 		"usr/local/tomcat/webapps/shop.war":                                         archive(t, false, "WEB-INF/lib/struts2-core-2.5.25.jar", "x", "WEB-INF/web.xml", "x"),
-		"srv/app/app.jar":                                                           archive(t, true, "BOOT-INF/lib/log4j-core-2.14.1.jar", "x", "BOOT-INF/lib/log4j-api-2.14.1.jar", "x", "BOOT-INF/lib/spring-beans-5.2.8.RELEASE.jar", "x", "BOOT-INF/lib/spring-cloud-gateway-server-3.1.0.jar", "x", "BOOT-INF/lib/spring-data-commons-2.0.5.RELEASE.jar", "x"),
+		"srv/app/app.jar":                                                           archive(t, true, "BOOT-INF/lib/log4j-core-2.14.1.jar", "x", "BOOT-INF/lib/log4j-api-2.14.1.jar", "x", "BOOT-INF/lib/spring-beans-5.2.8.RELEASE.jar", "x", "BOOT-INF/lib/spring-cloud-gateway-server-3.1.0.jar", "x", "BOOT-INF/lib/spring-cloud-gateway-core-2.2.6.RELEASE.jar", "x", "BOOT-INF/lib/spring-data-commons-2.0.5.RELEASE.jar", "x"),
 		"app/.venv/lib/python3.12/site-packages/langflow-1.2.0.dist-info/METADATA":  "Name: langflow\nVersion: 1.2.0\n",
 		"app/.venv/lib/python3.12/site-packages/requests-2.31.0.dist-info/x":        "",
 		"usr/local/lib/python3.11/site-packages/Apache_Airflow-1.10.10.dist-info/x": "",
@@ -71,6 +71,7 @@ func TestLibraries(t *testing.T) {
 		"org.apache.struts:struts2-core 2.5.25 /usr/local/tomcat/webapps/shop.war!/WEB-INF/lib/struts2-core-2.5.25.jar not open",
 		"org.apache.logging.log4j:log4j-core 2.14.1 /srv/app/app.jar!/BOOT-INF/lib/log4j-core-2.14.1.jar open", "org.springframework:spring-beans 5.2.8 /srv/app/app.jar!/BOOT-INF/lib/spring-beans-5.2.8.RELEASE.jar open",
 		"org.springframework.cloud:spring-cloud-gateway-server 3.1.0 /srv/app/app.jar!/BOOT-INF/lib/spring-cloud-gateway-server-3.1.0.jar open",
+		"org.springframework.cloud:spring-cloud-gateway-core 2.2.6 /srv/app/app.jar!/BOOT-INF/lib/spring-cloud-gateway-core-2.2.6.RELEASE.jar open",
 		"org.springframework.data:spring-data-commons 2.0.5 /srv/app/app.jar!/BOOT-INF/lib/spring-data-commons-2.0.5.RELEASE.jar open",
 		"langflow 1.2.0 /app/.venv/lib/python3.12/site-packages/langflow open", "requests 2.31.0 /app/.venv/lib/python3.12/site-packages/requests", "apache-airflow 1.10.10 /usr/local/lib/python3.11/site-packages/apache-airflow",
 		"n8n 1.120.0 /usr/local/lib/node_modules/n8n open", "mongo-express 0.49.0 /node_modules/mongo-express", "next 15.2.2 /srv/web/node_modules/next open", "next 15.0.4 /srv/site/node_modules/next open", "@strapi/strapi  /srv/web/node_modules/@strapi/strapi why: the file says no version",
