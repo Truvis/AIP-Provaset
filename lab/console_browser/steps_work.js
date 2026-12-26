@@ -9,7 +9,10 @@ const { NET } = require("./lab.js");
 const day = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
 const number = (text, pattern) => { const m = pattern.exec(text); return m ? Number(m[1].replace(/,/g, "")) : null; };
 /* How many findings a filter has, as the list says it. */
-const total = async (p, query) => { await p.go(`/findings?group=none&${query}`, { look: false }); return number(await p.text(), /(?:^|\n)(?:More than )?([\d,]+) findings?\b/); };
+const shown = async (p) => number(await p.text("main .cnt"), /([\d,]+)/);
+const total = async (p, query) => { await p.go(`/findings?group=none&${query}`, { look: false }); return shown(p); };
+/* The button at the end of a form. */
+const send = (p) => p.click("main form .go button.main[type=submit], main form button.main[type=submit]");
 
 const steps = {
   async exception({ person, state, ok }) {
@@ -18,14 +21,15 @@ const steps = {
     await p.go(`/findings?group=none&detection=${CVE}&q=bastion-02&state=open`);
     await p.click("main tbody th.n a");
     state.accepted = last(p.tab.url());
-    await p.follow("Accept risk or false alarm");
-    await p.press("Make the exception");
+    await p.follow("Accept or false alarm");
+    await p.view("exception-new");
+    await send(p);
     ok(p.answer.status() === 400, "an exception needs a reason and an end", p.answer.status());
     await p.view("exception-refused");
     await p.fill({ why: "The machine is only reached over the jump host until the move in January.", until: day(26), ticket: "https://tickets.example.com/browse/OPS-1204" });
-    await p.press("Make the exception");
+    await send(p);
     await p.shot("exception-made", { full: true });
-    ok(/Accepted until/.test(await p.text()), "the risk is accepted", (await p.text()).slice(0, 500));
+    ok(/accepted until/i.test(await p.text()), "the risk is accepted", (await p.text()).slice(0, 500));
     ok(await total(p, "verdict=exposed&state=open") === exposed - 1, "one finding less is open");
     await p.go("/exceptions"); await p.view("exceptions");
     await p.click("main tbody th.n a"); await p.view("exception");
@@ -33,11 +37,11 @@ const steps = {
     ok(/is back in the open list|came back/.test(await p.text()), "its end brings the finding back", (await p.text()).slice(0, 400));
     ok(await total(p, "verdict=exposed&state=open") === exposed, "the number is the one from before");
     await p.go(`/findings/${state.accepted}`); await p.view("finding-after-exception");
-    ok(/ended|Ended/.test(await p.text("#history")), "its history tells it", await p.text("#history"));
+    ok(/ended|Ended|over/.test(await p.text("#talk")), "its history tells it", await p.text("#talk"));
     // One that stays, for the report about accepted risks.
     await p.go(`/exceptions/new?finding=${state.accepted}`);
     await p.fill({ why: "Replaced in the first week of January. Reached over the jump host only.", until: day(20) });
-    await p.press("Make the exception");
+    await send(p);
   },
 
   async bulk({ person, state, ok }) {
@@ -47,17 +51,17 @@ const steps = {
     for (const i of [0, 1, 2]) await boxes.nth(i).check();
     ok(/^3 findings on 3 machines selected/.test(await p.tab.locator("[data-count]").innerText()), "the bar counts the selection", await p.tab.locator("[data-count]").innerText());
     await p.shot("selection");
-    await p.press("Set owner");
-    await p.fill({ owner: "Night shift" });
+    await p.click("main .bulk button[value=owner]");
     await p.view("bulk-owner");
-    await p.click("main form button[type=submit]");
+    await p.fill({ owner: "Night shift" });
+    await send(p);
     ok(/3 findings belong to Night shift now/.test(await p.text()), "they have an owner", (await p.text()).slice(0, 300));
     ok(await total(p, "owner=Night+shift&state=open") === 3, "the filter finds them");
     // Everything that matches a filter, more than one page of it.
     await p.go("/findings?q=openssl&state=open&verdict=exposed_by_version");
-    const n = number(await p.text(), /(?:^|\n)([\d,]+) findings?\b/);
+    const n = await shown(p);
     await p.tab.locator("main input[data-item]").first().check();
-    await p.click("main .bulk a:has-text('that match the filter')");
+    await p.click("main .bulk a[href*='/findings/selection']");
     await p.view("bulk-all");
     ok((await p.text()).includes(n.toLocaleString("en")), `the page names all ${n}`, (await p.text()).slice(0, 500));
   },
@@ -68,13 +72,19 @@ const steps = {
     await p.go(`/findings/save-filter?${query}`);
     await p.view("filter-save");
     await p.fill({ name: "Berlin, exposed" });
-    for (const box of await p.tab.locator("main form.confirm input[type=radio], main form.confirm input[type=checkbox]").all()) if (/all|shared|overview/i.test((await box.getAttribute("value") || "") + (await box.getAttribute("name")))) await box.check();
-    await p.press("Save the filter");
+    for (const box of await p.tab.locator("main form input[type=radio], main form input[type=checkbox]").all()) if (/^(?:all|shared|everybody)$|pin/i.test((await box.getAttribute("value") || "") + " " + (await box.getAttribute("name"))) || /everybody|navigation/i.test(await box.evaluate((e) => e.closest("label")?.innerText || ""))) await box.check();
+    await p.press("Save the view");
+    await p.view("filter-saved");
     await p.go("/findings");
-    const link = p.tab.locator("main a:has-text('Berlin, exposed')").first();
-    ok(number(await link.innerText(), /([\d,]+)/) === n, "it stands above the list with its number", [await link.innerText(), n]);
-    await p.click("main a:has-text('Berlin, exposed')");
-    ok(number(await p.text(), /(?:^|\n)([\d,]+) findings?\b/) === n, "and leads to these findings");
+    const link = p.tab.locator(".facets a:has-text('Berlin, exposed')").first();
+    ok(number(await link.locator(".num").innerText(), /([\d,]+)/) === n, "it stands beside the list with its number", [await link.innerText(), n]);
+    await p.click(".facets a:has-text('Berlin, exposed')");
+    ok(await shown(p) === n, "and leads to these findings");
+    // On a large screen it is in the navigation too.
+    await p.tab.setViewportSize({ width: 1760, height: 1000 });
+    await p.go("/machines"); await p.view("wide-pinned", { full: false });
+    ok(await p.tab.locator("nav a:visible:has-text('Berlin, exposed')").count() > 0, "a pinned view is in the navigation of a large screen");
+    await p.tab.setViewportSize({ width: 1440, height: 900 });
     const viewer = await signedIn(person, state, "l.costa");
     await viewer.go("/findings");
     ok((await viewer.text()).includes("Berlin, exposed"), "everybody sees a shared filter", (await viewer.text()).slice(0, 300));
@@ -91,7 +101,7 @@ const steps = {
     await p.look();
     await p.shot("search-cve", { full: true });
     ok(/Yes, CVE-2024-6387 is on your machines/.test(await p.text()), "a CVE has a plain answer", (await p.text()).slice(0, 300));
-    for (const [q, want] of [["web-0", /web-01/], [`${NET}.23`, /db-replica-01/], ["openssl", /openssl/], ["CVE-2026-999999", /has no detection for/], ["Night shift", /./], ["nothing-has-this-name", /[Nn]othing|No /]]) {
+    for (const [q, want] of [["web-0", /web-01/], [`${NET}.23`, /db-replica-01/], ["openssl", /openssl/], ["CVE-2026-999999", /has no detection for/], ["Web team", /web-01/], ["attack data", /Attack data/], ["Install openssh", /./], ["nothing-has-this-name", /[Nn]othing|No /]]) {
       await p.go(`/search?q=${encodeURIComponent(q)}`);
       await p.view("search-" + q.replace(/\W+/g, "-"));
       ok(want.test(await p.text()), `the search for ${q}`, (await p.text()).slice(0, 300));
@@ -108,8 +118,8 @@ const steps = {
     ok(/Version 1 is in force|in force/.test(await p.text()), "the due dates are on", (await p.text()).slice(0, 400));
     await p.view("due-dates-on");
     await p.go("/findings?verdict=exposed&group=none"); await p.view("findings-with-due-dates");
-    ok(/24 Jan|Jan/.test(await p.text("main table")), "an exposed finding has a date", (await p.text("main table")).slice(0, 400));
-    await p.go("/"); await p.view("overview-with-due-dates");
+    ok(/\d+ (?:Dec|Jan)/.test(await p.text("main table")), "an exposed finding has a date", (await p.text("main table")).slice(0, 400));
+    for (const view of ["management", "programme", "work"]) { await p.go("/?view=" + view); await p.view("start-with-due-dates-" + view); }
   },
 
   async exports({ lab, person, state, ok }) {
@@ -117,7 +127,7 @@ const steps = {
     const rows = {};
     for (const [at, name] of [["/findings?state=open&group=none", "findings"], ["/fixes", "fixes"], ["/machines", "machines"], ["/findings/closed", "closed"]]) {
       await p.go(at);
-      const shown = number(await p.text(), /(?:^|\n)([\d,]+) (?:findings?|updates?|machines?)\b/);
+      const counted = await shown(p);
       for (const format of ["CSV", "XLSX", "JSON"]) {
         await p.go(at, { look: false });
         await p.tab.locator("main summary:has-text('Export')").click();
@@ -127,20 +137,27 @@ const steps = {
         if (format === "JSON") JSON.parse(fs.readFileSync(file, "utf8"));
         ok(size > 100, `${name} as ${format}`, size);
       }
-      ok(rows[name] === shown, `the file of ${name} has what the page counts`, [rows[name], shown]);
+      ok(rows[name] === counted, `the file of ${name} has what the page counts`, [rows[name], counted]);
     }
     void lab;
   },
 
-  async panel({ person, state, ok }) {
+  async drawer({ person, state, ok }) {
     const p = await signedIn(person, state, "j.hale");
-    await p.go("/findings?verdict=exposed&group=detection&panel=1");
+    await p.go("/findings?verdict=exposed&group=none");
+    await p.tab.check("[data-beside]");
     const rows = p.tab.locator("main a[data-open]");
-    ok(await rows.count() > 2, "the list stands beside the finding", await rows.count());
+    ok(await rows.count() > 2, "the list has its findings", await rows.count());
     await rows.nth(2).click();
-    const name = (await rows.nth(2).innerText()).trim();
-    await p.tab.locator("[data-panel-body]", { hasText: name }).waitFor();
-    await p.shot("findings-panel");
+    await p.tab.locator(".drawer h2").first().waitFor();
+    const row = await rows.nth(2).evaluate((e) => e.closest("tr").innerText), first = await p.text(".drawer");
+    ok(row.split(/\s+/).some((w) => w.length > 4 && first.includes(w)), "the finding opens beside its list", [row, first.slice(0, 300)]);
+    await p.shot("drawer");
+    await p.tab.click("[data-down]");
+    await p.tab.waitForFunction((was) => document.querySelector(".drawer")?.innerText !== was, first);
+    await p.tab.keyboard.press("Escape");
+    ok(await p.tab.locator(".drawer").count() === 0, "and closes with the keyboard");
+    await p.tab.uncheck("[data-beside]");
   },
 };
 
@@ -148,4 +165,4 @@ const steps = {
 const records = (text) => { let n = 0, quoted = false; for (const c of text) { if (c === '"') quoted = !quoted; else if (c === "\n" && !quoted) n++; } return n; };
 
 module.exports = steps;
-Object.defineProperty(module.exports, "help", { enumerable: false, value: { day, number, total, records } });
+Object.defineProperty(module.exports, "help", { enumerable: false, value: { day, number, shown, total, records, send } });
