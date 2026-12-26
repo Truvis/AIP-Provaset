@@ -201,6 +201,10 @@ def _unknown(d: dict[str, Any]) -> list[str]:
     unasked = [slot["ask"] for slot in shape["form"] if slot["slot"] not in filled and not slot.get("one_of")]
     if unasked:
         out += ["", "Nobody answered, and the check goes on without it:", *[f"- {ask}" for ask in unasked]]
+    if claims.get("doubts"):
+        out += ["", "**Sentences that speak against the condition.** Advice is often corrected later:", ""]
+        for doubt in claims["doubts"][:8]:
+            out += [*_quoted(claims, [doubt]), ""]
     evidence = claims["evidence"]
     unread = [f"- {_code(p['url'])}: {_code(p['why'])}" for p in evidence["not_read"][:10]]
     parts = [f"- {_code(p['url'])}: only the passages around the flaw" for p in evidence["pages"] if p["excerpt"]]

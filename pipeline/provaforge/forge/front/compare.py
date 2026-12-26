@@ -248,11 +248,24 @@ def compare(cve: str, given: list[dict[str, Any]], readings: list[Got], *, made_
         "claims": [], "differences": [], "rejected": rejected[:400], "rows_check": [], "instructions_found": instructions[:64],
         "shape": _shape(choices, both),
     }
+    doubts = _doubts([s.claim for s in both], given)
+    if doubts:
+        document["doubts"] = doubts
     _differences(document, both, choices)
     document["claims"] = [_claim_out(s) for s in both]
     if rows is not None:
         document["rows_check"] = check_rows(document["claims"], rows)
     return contracts.require("claims", document)
+
+
+def _doubts(claims: list[dict[str, Any]], given: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """What the pages say against the settings, modules and roles of the claims, each sentence once."""
+    out: list[dict[str, Any]] = []
+    for claim in claims:
+        if claim["kind"] in ("precondition", "safe_when", "mitigation"):
+            about = _short(claim["setting"] or claim["module"] or claim["role"])
+            out += [entry for doubt in pages.doubts(claim, given) if (entry := {"about": about, **doubt}) not in out]
+    return out[:32]
 
 
 def _pair(said: list[list[_Said]]) -> list[_Said]:

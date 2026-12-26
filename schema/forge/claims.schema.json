@@ -666,6 +666,36 @@
       },
       "maxItems": 64
     },
+    "doubts": {
+      "description": "Sentences of any page that say a setting, module or role of the claims is not enough or does not decide. A claim about it is then never complete. Left out when there is none.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "about",
+          "page",
+          "quote"
+        ],
+        "properties": {
+          "about": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "quote": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600
+          }
+        }
+      },
+      "maxItems": 32
+    },
     "shape": {
       "type": "object",
       "additionalProperties": false,

@@ -203,7 +203,7 @@ def check_of(claims: list[dict[str, Any]], conditions: list[dict[str, Any]], pro
         for claim in claims:
             # A value that only an example calls safe stays unknown: another sentence may be the one that allows "not exposed".
             if claim["kind"] == "safe_when" and _key(claim) == mine and claim["test"] in ("equals", "contains", "is_on", "is_off") and claim["completeness"] == "complete" \
-                    and claim["basis"] == "quoted" and _for_all(claim, everything or claims, platforms):
+                    and claim["basis"] == "quoted" and pages.alone(claim["sources"][0]["quote"], _words(claim, "setting", mine)) and _partners(claim, claims) == [] and _for_all(claim, everything or claims, platforms):
                 safe += claim["values"]
                 used += [claim["id"]]
         opened = {names.value(v) for v in values}
@@ -346,6 +346,22 @@ def _for_all(claim: dict[str, Any], everything: list[dict[str, Any]], platforms:
     return sure.limits(compare.as_said(claim)) == (None, None, None) and (platform is None or platforms == {platform})
 
 
+def _partners(claim: dict[str, Any], everything: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Other things that the same sentence, or the same group, asks for together with this one before a machine is safe."""
+    group = claim["group"] or {}
+    if group.get("joined") == "any":
+        return []
+    out = []
+    for other in everything:
+        if other["kind"] != "safe_when" or other["id"] == claim["id"] or compare.subject(compare.as_said(other)) == compare.subject(compare.as_said(claim)):
+            continue
+        together = bool(group) and (other["group"] or {}).get("name") == group["name"]
+        shared = any(a["page"] == b["page"] and (a["quote"] in b["quote"] or b["quote"] in a["quote"]) for a in claim["sources"] for b in other["sources"])
+        if together or shared and (other["group"] or {}).get("joined") != "any":
+            out.append(other)
+    return out
+
+
 def _fits(claim: dict[str, Any], check: dict[str, Any] | None) -> bool:
     """Whether a sentence about safe machines names a state that the check calls safe.
 
@@ -363,6 +379,13 @@ def _fits(claim: dict[str, Any], check: dict[str, Any] | None) -> bool:
         return bool(said) and all(templates.value_means(check, value) == "false" for value in said)
     except templates.TemplateError:
         return False
+
+
+def _for_every_server(claim: dict[str, Any], needed: list[tuple[str, str]], everything: list[dict[str, Any]]) -> bool:
+    """Whether a sentence about a setting is not one about servers with a certain role or module only. The module with the flaw is no such part."""
+    about = claim["about"]
+    flawed = {names.module(c["about"]["module"]) for c in everything if c["kind"] == "flawed_part"}
+    return (about["role"] is None or any(kind == "role" for kind, _ in needed)) and (about["module"] is None or names.module(about["module"]) in flawed)
 
 
 def _words(claim: dict[str, Any], kind: str, name: str) -> list[str]:
@@ -401,10 +424,16 @@ def _complete(claims: list[dict[str, Any]], needed: list[tuple[str, str]], every
 
         for wanted in ("safe_when", "precondition"):
             def says(claim: dict[str, Any], kind: str = kind, name: str = name, wanted: str = wanted) -> bool:
-                if wanted == "safe_when" and kind == "setting":
-                    return _fits(claim, checks.get(name))
-                holds = pages.missing if wanted == "safe_when" else pages.necessary
-                return any(holds(source["quote"], _words(claim, kind, name)) for source in claim["sources"])
+                words = _words(claim, kind, name)
+                if kind == "setting" and not _for_every_server(claim, needed, everything):
+                    return False
+                if wanted == "precondition":
+                    return any(pages.necessary(source["quote"], words, claim["values"]) for source in claim["sources"])
+                if _partners(claim, everything) or (claim["group"] or {}).get("joined") == "all":
+                    return False
+                if kind == "setting" and not _fits(claim, checks.get(name)):
+                    return False
+                return any(pages.alone(source["quote"], words) and (kind == "setting" or pages.missing(source["quote"], words)) for source in claim["sources"])
 
             behind = [c["id"] for c in claims if c["kind"] == wanted and c["completeness"] == "complete" and c["basis"] == "quoted" and about(c) and _for_all(c, everything, platforms) and says(c)]
             if behind:
@@ -461,6 +490,11 @@ class _Filler:
         # A claim can name the program and nothing else that this check looks at.
         used = {name for slot in self.slots if slot["slot"] not in ("program", "module_of", "file", "units", "carriers") for name in slot["claims"]}
         programs = {slot["value"] for slot in self.slots if slot["slot"] in ("program", "module_of")}
+        for claim in self.all:
+            # One reader is enough here too: the name can only take "not exposed" away.
+            other = names.program(claim["about"]["program"]) if claim["kind"] == "flawed_part" else None
+            if programs and other and other not in programs:
+                return compare._line(f"{claim['id']} puts the flaw into {other}, and this check looks at {', '.join(sorted(programs))} only.")
         by_safe = all(c["kind"] == "safe_when" for c in self.all if c["id"] in complete)
         conditions = [c for c in self.all if c["kind"] == "precondition" and c["state"] != "one_reader"]
         for claim in conditions:
@@ -817,6 +851,8 @@ def _worries(document: dict[str, Any]) -> list[str]:
             out.append(f"{item['claim']} contradicts the rows. {item['note']}")
     for difference in compare.open_differences(document):
         out.append(f"{difference['id']}: nobody has settled the difference about {difference['field']} ({', '.join(difference['claims'])}).")
+    for doubt in document.get("doubts", [])[:4]:
+        out.append(f"Page {doubt['page']} says that {doubt['about']} is not enough or does not decide. The sentence stands in section 5. The check never says \"not exposed\" because of it.")
     by_page: dict[int, set[str]] = {}
     for item in document["instructions_found"]:
         by_page.setdefault(item["page"], set()).add(item["reader"])

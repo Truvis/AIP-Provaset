@@ -43,6 +43,14 @@ WHOLE = re.compile(
     r"|\b(?:is|are) (?:not|un)[ -]?(?:affected|vulnerable|exposed|exploitable)\b|\bnot (?:be )?(?:affected|vulnerable|exposed|exploitable)\b", re.IGNORECASE)
 
 
+# A sentence with one of these speaks for a part of the machines or of the attacks, or is no more than an opinion.
+_THIS = r"(?:(?:this|the|these|that|such an?) (?:\w+ )?(?:issues?|flaws?|vulnerabilit(?:y|ies)|attacks?|problems?|bugs?|weakness(?:es)?|exploits?|cves?)|cve-|it\b|them\b|this\b|any\b)"
+HEDGED = re.compile(
+    r"\b(?:some|most|many|several|usually|generally|typically|normally|mostly|often|sometimes|probably|likely|unlikely|believed?|think|assumed?|appears?|seems?|partly|partially|largely|practically"
+    r"|remotely|directly|easily|(?:may|might|should|could|would)(?: not| also)? be)\b"
+    rf"|\b(?:affected|vulnerable|exposed|exploitable) (?:to|by|in|from|on|under) (?!{_THIS})", re.IGNORECASE)
+
+
 # --- words that make a condition a needed one ---------------------------------------
 
 # "All servers with it on are vulnerable" says nothing about the others. "Only if", "unless" and "must be on" do, when they
@@ -70,7 +78,18 @@ def _term(words: str) -> str:
     return r"(?<![\w-])" + r"[\s_-]+".join(re.escape(part) for part in re.split(r"[\s_-]+", words.strip()) if part) + r"(?![\w-])"
 
 
-def necessary(quote: str, things: list[str]) -> bool:
+_AFTER_OR = r"(?:later|higher|above|newer|earlier|older|below|lower|more|less|greater|before|after|on|off|yes|no|true|false|enabled|disabled|enable|disable)"
+
+
+def _or_something_else(text: str, it: str, values: list[str]) -> bool:
+    """Whether the clause names an alternative: "only with the mp4 or the hls directive". An alternative value of the same thing is none."""
+    known = "|".join([_AFTER_OR, *(_term(v) for v in values if re.search(r"\w", v))])
+    after = rf"{it}[^;:,.]*?\bor\b(?!\W+(?:{known}))"
+    before = rf"\b(?:only|unless|except|requires?|needs?|must|without|when|if)\b[^;:,.]*\bor\b[^;:,.]*{it}"
+    return bool(re.search(after, text, re.IGNORECASE) or re.search(before, text, re.IGNORECASE))
+
+
+def necessary(quote: str, things: list[str], values: list[str] = ()) -> bool:  # type: ignore[assignment]
     """Whether the words say that one of these things has to be there for the flaw to be open.
 
     Only a sentence that also says who is affected counts, and the word that
@@ -86,6 +105,8 @@ def necessary(quote: str, things: list[str]) -> bool:
         if not re.search(r"\w", thing):
             continue
         it = _term(thing)
+        if _or_something_else(text, it, list(values)):
+            return False
         if any(re.search(pattern, text, re.IGNORECASE) for pattern in (
             rf"(?<![\w-])(?:only|unless|except)(?![\w-]){_GAP}{it}",
             rf"(?<![\w-])(?:requires?|needs?|depends? on|(?:must|has to|have to) (?:have|use|contain|include|run|be)|prerequisite|precondition|necessary (?:that|condition)){_NEAR}{it}",
@@ -107,6 +128,69 @@ def missing(quote: str, things: list[str]) -> bool:
     """Whether a sentence about safe machines speaks of machines without this thing. "Squid 8 is not vulnerable" says nothing about a stopped Squid."""
     text = _SAFE_WORDS.sub(" ~ ", normalize_ws(quote))
     return bool(_MISSING.search(text)) and any(re.search(_term(thing), text, re.IGNORECASE) for thing in things if re.search(r"\w", thing))
+
+
+_AND_ABOVE = re.compile(r"\b(?:and|or) (?:above|below|later|earlier|older|newer|before|after|higher|lower|up)\b", re.IGNORECASE)
+_MORE = r"\b(?:and|that|which|who|whose|while|when|where|if|with|provided|unless|plus|as long as|as well as)\b"
+
+
+def alone(quote: str, things: list[str]) -> bool:
+    """Whether a sentence calls machines safe because of this thing and nothing besides it.
+
+    "With X off and Y strict no server is vulnerable" says nothing about a
+    server with X off alone, and neither does "with X off that run as a proxy".
+    """
+    text = _AND_ABOVE.sub(" ", normalize_ws(quote))
+    for thing in things:
+        for found in re.finditer(_term(thing), text, re.IGNORECASE) if re.search(r"\w", thing) else ():
+            safe = [m for m in _SAFE_WORDS.finditer(text)]
+            behind = next((m for m in safe if m.start() >= found.end()), None)
+            before = next((m for m in reversed(safe) if m.end() <= found.start()), None)
+            if re.search(r"\b(?:and|plus|as well as|nor)\W+(?:the\W+)?(?:(?:setting|option|directive|parameter|module)\W+)?$", text[: found.start()], re.IGNORECASE):
+                return False
+            rest = text[found.end(): behind.start()] if behind else re.split(r"\.\s", text[found.end():])[0] if before else ""
+            if re.search(_MORE, rest, re.IGNORECASE):
+                return False
+    return True
+
+
+# --- a page that takes it back ----------------------------------------------------
+
+_NOT_ENOUGH = re.compile(
+    r"\b(?:is|are|was|were|be|been|proved|proven|turned out)(?: \w+){0,3}? (?:insufficient|ineffective|inadequate|incomplete)\b|\b(?:not|never|no longer)(?: \w+){0,2}? (?:sufficient|enough|effective|adequate|reliable)\b"
+    r"|\b(?:does|do|did|will|would|may|might|can|could) ?not (?:\w+ ){0,3}?(?:prevent|protect|mitigate|fix|address|resolve|help|stop|close|matter|depend)\b|\b(?:doesn't|don't|won't|cannot|can't) (?:\w+ ){0,3}?(?:prevent|protect|mitigate|fix|address|resolve|help|stop|close|matter|depend)\b"
+    r"|\b(?:withdrawn|retracted|superseded|discredited)\b", re.IGNORECASE)
+_GOES_ON = re.compile(r"^\W*(?:this|that|these|it|they|however|but|note|unfortunately|update|correction)\b", re.IGNORECASE)
+
+
+def doubts(claim: dict[str, Any], given: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Sentences of any page that say this setting, module or role is not enough or does not matter: [{page, quote}].
+
+    Advice is often corrected later, on another page than the one that gave it.
+    """
+    thing = (claim["setting"] or "").rsplit("/", 1)[-1] or claim["module"] or claim["role"] or ""
+    if not re.search(r"\w", thing):
+        return []
+    it = _term(thing.strip("`'\" []"))
+    near = re.compile(rf"\b(?:regardless|irrespective|no matter|whether or not|with or without|with and without|independent(?:ly)? of|even (?:if|when|with|without))\b[^,;.]{{0,80}}{it}"
+                      rf"|{it}[^,;.]{{0,60}}\b(?:(?:can|could|may|might|to) be (?:\w+ )?(?:bypassed|circumvented)|regardless|makes no difference|has no effect)\b", re.IGNORECASE)
+    opens = claim["values"] if claim["kind"] == "precondition" else []
+    opens = {"is_on": list(templates.ON_WORDS), "is_off": list(templates.OFF_WORDS)}.get(claim["test"] or "", opens) if claim["kind"] == "precondition" else \
+        {"is_on": list(templates.OFF_WORDS), "is_off": list(templates.ON_WORDS)}.get(claim["test"] or "", [])
+    open_again = re.compile(rf"{it}\W+(?:\w+\W+){{0,3}}?(?:{'|'.join(_term(v) for v in opens if re.search(chr(92) + 'w', v)) or '(?!)'})", re.IGNORECASE)
+    out = []
+    for number, document in enumerate(given, start=1):
+        for start, end in _spans(document["text"]):
+            sentences = re.split(r"(?<=[.!?])\s+", document["text"][start:end])
+            for index, sentence in enumerate(sentences):
+                flat = normalize_ws(sentence)
+                if not re.search(it, flat, re.IGNORECASE):
+                    continue
+                more = normalize_ws(sentences[index + 1]) if index + 1 < len(sentences) and _GOES_ON.search(sentences[index + 1]) else ""
+                again = re.search(r"\b(?:still|remains?) (?:be )?(?:vulnerable|affected|exposed|exploitable|open)\b", flat, re.IGNORECASE) and not open_again.search(flat)
+                if near.search(flat) or again or _NOT_ENOUGH.search(flat) or _NOT_ENOUGH.search(more):
+                    out.append({"page": number, "quote": f"{flat} {more if not near.search(flat) else ''}".strip()[:600]})
+    return out
 
 
 # --- documents --------------------------------------------------------------------
@@ -289,6 +373,8 @@ def weakened(claim: dict[str, Any], given: list[dict[str, Any]]) -> str:
         return said
     if EXAMPLE.search(words):
         return "example"
+    if HEDGED.search(words) or doubts(claim, given):
+        return "unclear"
     if claim["kind"] in ("precondition", "safe_when") and not WHOLE.search(words):
         return "unclear"
     return said

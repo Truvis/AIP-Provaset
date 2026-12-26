@@ -3,7 +3,7 @@
 import pytest
 
 from provaforge.forge import contracts
-from provaforge.forge.front import compare, fill, pages
+from provaforge.forge.front import compare, fill, pages, review
 
 from .material import NOW, both, claim, got, page, reading
 
@@ -33,31 +33,50 @@ def is_on(quote, **change):
     return claim("precondition", quote, setting="email_err_data", test="is_on", values=["on"], program="squid", completeness="complete", **change)
 
 
+SAFE = "All Squid with email_err_data off are not vulnerable."
+
+
+def safe_when(quote, **change):
+    return claim("safe_when", quote, **({"setting": "email_err_data", "test": "is_off", "values": ["off"], "program": "squid", "completeness": "complete"} | change))
+
+
 # --- one of several conditions
 
 
-EITHER = "Only servers with email_err_data on or with the module basic_ldap_auth loaded are vulnerable."
+ONLY = "Only servers with email_err_data on are vulnerable."
+MODULE = "Servers with the module basic_ldap_auth are vulnerable."
 
 
 @pytest.mark.parametrize(("joined", "allowed"), [("any", False), (None, False), ("all", True)])
 def test_a_condition_that_no_slot_holds(joined, allowed):
     group = {"group": "a", "joined": joined} if joined else {}
-    said = [is_on(EITHER, **group), claim("precondition", EITHER, module="basic_ldap_auth", program="squid", completeness="complete", **group)]
-    _, form = filled(EITHER, said)
+    said = [is_on(ONLY, **group), claim("precondition", MODULE, module="basic_ldap_auth", program="squid", completeness="complete", **group)]
+    _, form = filled(f"{ONLY}\n\n{MODULE}", said)
     assert form["shape"]["id"] == "server-setting" and form["complete_statement"]["value"] == allowed
     assert any("never says \"not exposed\"" in line for line in form["needs_person"]) != allowed
 
 
 def test_one_of_several_whose_partner_was_thrown_away():
-    assert not may_say_not_exposed(EITHER, [is_on(EITHER, group="a", joined="any")])
+    assert may_say_not_exposed(ONLY, [is_on(ONLY)]) and not may_say_not_exposed(ONLY, [is_on(ONLY, group="a", joined="any")])
+
+
+@pytest.mark.parametrize("quote", [
+    "Only servers with email_err_data on or with the module basic_ldap_auth loaded are vulnerable.",
+    "Only servers with basic_ldap_auth or with email_err_data on are vulnerable.",
+])
+def test_an_alternative_that_neither_reader_wrote_down(quote):
+    assert not may_say_not_exposed(quote, [is_on(quote)])
+
+
+def test_another_value_is_no_alternative():
+    quote = "Squid is vulnerable only if mode is open or loose."
+    said = claim("precondition", quote, setting="mode", test="equals", values=["open", "loose"], program="squid", completeness="complete")
+    assert may_say_not_exposed(quote, [said])
 
 
 def test_the_vendor_calls_every_machine_without_it_safe():
-    safe = "All Squid with email_err_data off are not vulnerable."
-    other = "The flaw needs the module basic_ldap_auth."
-    said = [is_on(EITHER), claim("safe_when", safe, setting="email_err_data", test="is_off", values=["off"], program="squid", completeness="complete"),
-            claim("precondition", other, module="basic_ldap_auth", program="squid")]
-    assert may_say_not_exposed("\n\n".join((EITHER, safe, other)), said)
+    said = [is_on(ONLY), safe_when(SAFE), claim("precondition", MODULE, module="basic_ldap_auth", program="squid")]
+    assert may_say_not_exposed("\n\n".join((ONLY, SAFE, MODULE)), said)
 
 
 ROLE = "Only servers that are a domain controller {} have client schannel off are vulnerable."
@@ -133,6 +152,93 @@ def test_a_safe_version_is_no_stopped_program():
     assert not may_say_not_exposed(f"{needs}\n\n{version}", said, shape="service-used")
     stopped = "Machines on which Squid does not run are not vulnerable."
     assert may_say_not_exposed(f"{needs}\n\n{stopped}", [condition, claim("safe_when", stopped, program="squid", completeness="complete")], shape="service-used")
+
+
+# --- a sentence about a part
+
+
+@pytest.mark.parametrize("quote", [
+    "Most Squid with email_err_data off are not vulnerable.",
+    "Squid with email_err_data off is usually not vulnerable.",
+    "Squid with email_err_data off should not be vulnerable.",
+    "We believe that Squid with email_err_data off is not vulnerable.",
+    "Squid with email_err_data off is not vulnerable to remote attackers.",
+    "Squid with email_err_data off is not exploitable in the default configuration.",
+    "Squid with email_err_data off is not affected by the first variant.",
+    "All Squid with email_err_data off that run as a reverse proxy are not vulnerable.",
+    "All Squid with email_err_data off and mode strict are not vulnerable.",
+    "All Squid with mode strict and email_err_data off are not vulnerable.",
+    "Squid is not vulnerable with email_err_data off if mode is strict.",
+])
+def test_a_safe_sentence_with_a_limit(quote):
+    assert not may_say_not_exposed(f"{ONLY.replace('Only', 'All')}\n\n{quote}", [is_on(ONLY.replace("Only", "All")), safe_when(quote)])
+
+
+@pytest.mark.parametrize("quote", [
+    SAFE,
+    "Squid with email_err_data off is not affected by this vulnerability.",
+    "Versions 5 and above with email_err_data off are not vulnerable to CVE-2099-0001.",
+    "If email_err_data is off, Squid is not vulnerable.",
+])
+def test_a_safe_sentence_without_one(quote):
+    assert may_say_not_exposed(f"{ONLY.replace('Only', 'All')}\n\n{quote}", [is_on(ONLY.replace("Only", "All")), safe_when(quote)])
+
+
+@pytest.mark.parametrize("group", [{}, {"group": "a", "joined": "all"}])
+def test_two_settings_that_are_safe_together_only(group):
+    quote = "With these values Squid is not vulnerable: email_err_data off, mode strict."
+    said = [is_on(ONLY.replace("Only", "All")), safe_when(quote, **group), safe_when(quote, setting="mode", test="equals", values=["strict"], **group)]
+    assert not may_say_not_exposed(f"{ONLY.replace('Only', 'All')}\n\n{quote}", said)
+    # One reader may have left the second setting out.
+    assert not may_say_not_exposed(f"{ONLY.replace('Only', 'All')}\n\n{quote}", said, said[:2])
+
+
+def test_a_role_that_a_reader_noted_next_to_the_setting():
+    assert not may_say_not_exposed(f"{ONLY}\n\n{SAFE}", [is_on(ONLY.replace("Only s", "S").replace("only", ""), role="reverse proxy") | {"quote": "servers with email_err_data on are vulnerable."}, safe_when(SAFE, role="reverse proxy")])
+
+
+def test_the_flaw_is_in_another_program_too():
+    part = "The flaw is in squid and in cups-browsed."
+    here, there = claim("flawed_part", part, program="squid"), claim("flawed_part", part, program="cups-browsed")
+    said = [is_on(ONLY), here]
+    assert may_say_not_exposed(f"{ONLY}\n\n{part}", said)
+    _, form = filled(f"{ONLY}\n\n{part}", said, [*said, there])
+    assert not form["complete_statement"]["value"] and any("cups-browsed" in line for line in form["needs_person"])
+
+
+# --- advice that was taken back
+
+
+@pytest.mark.parametrize("later", [
+    "Update: setting email_err_data to off is not sufficient to prevent this flaw.",
+    "Correction: Squid is vulnerable regardless of email_err_data.",
+    "The workaround with email_err_data off is incomplete.",
+    "The protection by email_err_data off can be bypassed.",
+    "Setting email_err_data to off does not fully mitigate the flaw.",
+    "Earlier we advised to set email_err_data to off. This is no longer sufficient.",
+    "Squid is vulnerable even with email_err_data off.",
+    "Servers with email_err_data off are still vulnerable.",
+])
+def test_a_page_that_takes_the_advice_back(later):
+    given = [page("https://example.org/a", f"{CVE}: a flaw in squid.\n\n{ONLY}\n\n{SAFE}"), page("https://example.org/b", f"{CVE}, one week later.\n\n{later}")]
+    pair = reading(is_on(ONLY), safe_when(SAFE))
+    claims = compare.compare(CVE, given, both(CVE, given, pair, pair), made_at=NOW, rows=rows("squid"))
+    form = fill.fill(claims, rows("squid"), made_at=NOW)
+    assert [(d["page"], d["about"]) for d in claims["doubts"]] == [(2, "email_err_data")] and not form["complete_statement"]["value"]
+    # The person sees the sentence with its address.
+    shown = review.page({"claims": claims, "form": form})
+    assert later.split(". ")[0] in shown and "speak against the condition" in shown and "https://example.org/b" in shown
+
+
+@pytest.mark.parametrize("harmless", [
+    "Servers with email_err_data on are still vulnerable.",
+    "Set email_err_data to off until you can update.",
+    "The default of email_err_data is on.",
+    "The first patch was not sufficient. Use version 7.2.",
+])
+def test_a_page_that_takes_nothing_back(harmless):
+    claims, form = filled(f"{ONLY}\n\n{SAFE}\n\n{harmless}", [is_on(ONLY), safe_when(SAFE)])
+    assert "doubts" not in claims and form["complete_statement"]["value"]
 
 
 # --- modules
