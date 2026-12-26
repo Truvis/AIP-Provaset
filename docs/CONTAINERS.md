@@ -702,3 +702,133 @@ CREATE TABLE clusters ( asset INTEGER PRIMARY KEY REFERENCES assets(seq) ON DELE
 | 1,000 builds that run or ran in the last 90 days | 2 MB of facts, 44 MB of names | [X] |
 | Findings, when each container were a machine: 10,000 containers with 100 flaws each | 1,000,000 rows, and that many new ones after each nightly build | [X] |
 | The same as lines: 400 lines | 40,000 rows, and none by a nightly build alone. 2,500 places | [X] |
+
+## 10. Console
+
+The approved design (`design/` on `console-next`, direction B with the finding page of A) stays. No new colour, no new sign for a verdict, no new entry in the navigation. What follows is an addition to `design/PAGES.md`, and **the pages have to be drawn there before a template is written** (part of stage 40).
+
+### 10.1 Words on the pages
+
+| In the code | A person reads |
+| --- | --- |
+| place | "Runs in", "used by" |
+| line | "Image" |
+| image, digest | "Build of 19 December", with the first 12 characters of the digest when it matters |
+| base | "Stands on" |
+| guest | "Container on pve-3" beside the name of the machine |
+| reader | "Look inside of containers" |
+| unowned program | "Program without a package" |
+| no fix anywhere | "Nobody can repair it today" |
+
+### 10.2 Rules
+
+1. **Never one sum.** "On machines 41, in images 12". A figure without its split fails the test of 9.1.
+2. One mark on the board is one machine or one guest. Images have a board of their own, one mark for each image, all of one size: size means nothing in the form language of the design. The number of places stands at the mark and orders them [D, differs from CI 10.5].
+3. A machine on which containers run has a small sign for a box at its mark, amber while they were not read. It never has the mark "Nothing open" then [R, built on `v1-containers`].
+4. "Not checked" in the header counts machines, images and clusters, each with its word.
+5. The page of a flaw in an image shows lines for a build file or a manifest, with a digest. **It never shows a command for a running container.**
+6. What nobody can repair stands in one closed group with its number, below what somebody can.
+7. No list shows copies. It shows places with a number of copies.
+
+### 10.3 New pages
+
+| Address | What it answers | Holds | Stage |
+| --- | --- | --- | --- |
+| `/images` | Which of our images are bad, and what do we do? | Board and list. Groups: what to do, base, registry, team, attacks, "nobody builds it any more". Tabs: In use, Would start, Stored, Not read | 40 |
+| `/images/{id}` | What do I do with this one? | CI 10.2: sentences first, then what it stands on, places, settings, builds by day, signature. Tabs: To do, Flaws, Runs in, Builds, What is inside | 40 |
+| `/images/{id}/compare?a=&b=` | What did this build repair, and what did it bring? | Two builds: gone, new, still there, packages that changed | 40 |
+| `/machines/{id}/containers` | What runs on this machine? | Table below | 37, grows in 40 and 41 |
+| `/machines/{id}/reader` | How do I allow a look inside? | The four lines of 4.5, the script, its sum, "check now" | 41 |
+| `/registries`, `/registries/new`, `/registries/{id}` | Who may we ask, and does it work? | Host, key, where the password may go, limit used, last error. Entering it is four steps: address, key, test with one image, how much is read and how long it takes | 26, page in 40 |
+| `/clusters`, `/clusters/new`, `/clusters/{id}` | Is this cluster fine, and did we see all of it? | Version and its end, nodes, namespaces, wide roles, age of the last whole list. New: role to copy, address, certificate, key, answer to "what may this key do" | 28 |
+
+```
+nas-1  >  Containers                                   Docker 29.10.2, containerd 2.4.3, runc 1.5.3
+31 containers from 3 images. 30 read today at 14:00, 1 not read.           Stopped ones cannot be seen.
+
+  Full rights over this machine                                                             1
+    backup          privileged, the disk of the machine mounted      debian 12      since 3 March     [ What to do ]
+
+  Runs in      Image                          Ports      Flaws          Start                   Read
+  web   x10    shop/web, 19 December          8080       4, 2 to do     as usual                inside
+  cache x10    Debian 12 with redis           -          6, 0 to do     as usual                inside
+  jobs  x10    not known                      -          not known      runs as root outside    not read: on a volume
+```
+
+### 10.4 Pages that change
+
+| Page | Change | Stage |
+| --- | --- | --- |
+| Start, all five views | Figures split. "Not checked" names images and clusters. Block "Install first" becomes "Do first" and mixes updates and "build again", each with its number of machines or places | 40 |
+| `/findings` | Column "Machine or image". Facet "On": machines, images, clusters. Groups: image, base, cluster, namespace | 40 |
+| `/findings/{id}` | Chain with a first link "Layer 3 of 7, from `debian:trixie-slim`" or "Start setting of `backup`". Verdict line for K13. List of places in the place of the machine. Side panel: who repairs it, as in 3.3 | 40 |
+| `/fixes`, `/fixes/{key}` | Tab "Images": key is image, sentence, candidate. "By base" is the strongest group: one new base ends flaws in thirty images | 40 |
+| `/cve/{id}` | Part "Images" with the same ten answers and the eleventh of 8.4 | 40 |
+| `/machines` | Filter `containers=` exists. New: `rights=wide`, `reader=yes, old, no`, column "Runs on" for guests, group "by host" | 37, 43 |
+| `/machines/{id}` | Layer "Containers" in the picture from outside to inside, with the three numbers of K1. A node names its cluster. A guest names its host and says that the kernel comes from there | 37, 43 |
+| `/access` | Causes: reader missing, old, fenced. Registry refuses. Cluster list incomplete. Our account in the group `docker` | 37, 26, 28 |
+| `/scans`, `/scans/new`, log | Kinds "images" and "cluster". Scope: a registry, a line, a cluster. The page before the start says number, bytes, time and pulls | 40 |
+| `/schedules` | Scope "images that run", "cluster" | 40 |
+| Work: tasks, "For me" | Task "Build `payments/api` again on `debian:trixie-slim` of 18 December". Progress is "4 of 6 places proven". Done is set by a scan: whole list and new build read | 40, 28 |
+| `/exceptions/new` | Scope: this place, this image, this base, this namespace, publisher's word. Number of images on the form | 40 |
+| `/settings/due-dates` | Two clocks (K15) | 40 |
+| `/activity` | Events: new build, tag moved, base moved, place came, place went, registry refused, cluster list incomplete, reader installed or gone | 40 |
+| `/detections` | "Looks at: machines, images, clusters". Type `policy` gets its first large group | 37 |
+| Rules | "Where from" and "This one" in the place of network and device, when an image is open | 40 |
+| Search | Images, places, digests from 8 characters on. A place opens its machine or cluster | 40 |
+| Discovery | Ranges of pods are drawn hatched with "belongs to cluster prod-eu" | 28 |
+| Wall screen | The same split | 40 |
+| Roles | No new one. Registries and clusters are entered by `admin`, as keys are. `contributor` sees the images of the own team | 26 |
+
+Limits of CONSOLE 14 hold: `/images` with 5,000 lines and 25,000 places under 300 ms.
+
+## 11. Reports and command line
+
+### 11.1 Reports
+
+| What | Change |
+| --- | --- |
+| `about` (fixed) | "Machines: 500 selected, 488 checked. Containers on them: 2,310 counted, 1,900 read. Images: 412 in use, 395 read, 9 in part, 8 not read. Clusters: 2, both seen whole" |
+| New sections for the catalogue | `images` (each line: to do, nobody can, not known, places), `image_remedies` (by sentence, by base), `image_places`, `unfixable` (one table for all), `container_starts` (who can take over a machine), `clusters`, `coverage_images` (registries that are missing, programs without a package, by name) |
+| Executive summary | One sentence and at most five lines. The first figure is "containers with full rights over their machine", because it needs no flaw |
+| Remediation plan | One file for each team. Images and machines apart, because other people do the work |
+| Closed findings, evidence | Proof of an image: old build, new build with digest, each place with the time when it was seen |
+| Changes | "New because of a new build" is a cause of its own, beside machine, content, access and person |
+| Lists as CSV and XLSX | Columns `class`, `place`, `copies`, `base`, `build`, `who_repairs`. One line for each finding, so an image that runs 200 times is one line |
+| `limits` (fixed) | "A container that was stopped, or lived between two looks, is not in here. A program without a package was named and not checked. An image without a finding is not a safe image" |
+| Threat brief | "In 3 images, 9 places, 1 image that could not be read" |
+| Mail, webhooks | One message for an image and a flaw, with the number of places. A new build with old flaws sends nothing |
+| Words | The test that bans "compliant", "passed" and the like also bans "clean image" and "secure image" |
+
+### 11.2 Command line
+
+| Target | Reads | Stage |
+| --- | --- | --- |
+| `image:registry.example/shop/web@sha256:...` or `:tag` | A tag is turned into a digest first, and the report names both | 26 |
+| `image-file:/path/web.tar` | `docker save`, OCI layout. `#name` when several are inside | 26 |
+| `rootfs:/path` | As today, and now names programs without a package | 36 |
+| `api+kubernetes://host` | Form of PLATFORMS 2.2. In a file for `provaset run`, never with the token on the line | 28 |
+
+**Exit code for a pipeline** [D]: an image whose own program could not be judged ends with **2** when nothing was found, never with 0. The report says why. Today it is 0 (CI 5). For machines nothing changes. `provaset scan --target image:` in the build of a customer is the cheapest way to stop a bad image, so its answer has to be honest.
+
+Report of the scanner, next free version after 1.2: per target `image` (names, digest, base, layers), `containers` with the list of 5.3, `unowned`, and `part` of a finding. It adds and renames nothing.
+
+## 12. Shapes of detections
+
+For DETECTION_ENGINE 4. A flaw in a package of an image needs **no new shape**: the version rows and every check that reads a package work as they do on `rootfs:`. What reads a setting cannot say "not exposed" for an image (3.2).
+
+| Shape | The form asks for | "Not exposed" | Highest tier | States that a container can hold |
+| --- | --- | --- | --- | --- |
+| `container-start` | One or more fields of `start` (5.3) with open and safe values, joined by "and", "or" | Every container has a safe value and the list is complete. For a check without a CVE that means "no finding" | T1 | One weak and one good container for each value, one with a second process that has more rights, one in a container |
+| `engine-version-and-state` | Engine, ranges for each line of versions, a condition over `engine`, `containers`, `jsonconf` or `file` | As its condition allows. A version of a line that no range names is unknown (cont-24) | T1 for conditions over `containers`, else T3 | Good, open, updated and not restarted, engine of another maker |
+| `container-opens-machine` | A flaw of the kernel or an engine, and which containers open it | Never, unless the maker says that it is reachable only from a container | T2, T1 with a virtual machine | cgroup v1 and v2 need two machines |
+| `image-program` | Kind `go` (later `npm`, ...), module, ranges, symbols if the source names them | Never. "The function is not in the program" is evidence for a person and no answer | T2 | Three programs, old and new, `(devel)` |
+| `product-file` | Path, form, ranges: the step `files` of ATTACKED_FIRST, now also for `image:` | As there | as there | The images of the maker, old and new, by digest: the cheapest laboratory (CI 11) |
+| `cluster-object` | Fields of an object of the cluster | The list was whole | T3, T1 with a cluster | Recorded lists, then k3s |
+
+| Rule for the engine that makes checks | |
+| --- | --- |
+| A new class of counterexamples, `not-this-process`: the program that was read is not the one that runs, because it is in a container, below a mount, or in another build of the same line. Every check with a condition is tried against it (it is how CVE-2026-42945 was nearly wrong, CH 11) | |
+| **`proc` may not be used for "not exposed"** until stage 35 is merged. The lint refuses it | |
+| States for `container-start` are built with the prefix and limits of the lab, `--privileged` only on the machine of the lab and never on a shared one | |
+| A dossier for a check of the group `policy` quotes the maker's sentence and says for whom the setting is needed on purpose (backup, monitoring, network) | |
