@@ -49,12 +49,12 @@ target facts:server-2025-hotpatch (facts, id server-2025-hotpatch)
   feed data: rows/windows-server-2025.jsonl.gz, 2 systems and programs compared, CVEs: 1 affected, 0 undetermined, 0 not affected, 0 without a row for this release
   INCOMPLETE: Windows itself and the programs that Provaset looks for were compared with version data. Any other program was not looked at, and of the settings only those of three flaws: CVE-2013-3900, CVE-2017-8563 and CVE-2023-24932
   INCOMPLETE: the version data for Windows Server 2025 does not say which flaws have no repair yet. The machine can have flaws that this report does not list
-  INCOMPLETE: dotnet-framework in branch 3.5+4.8 was not compared: the version windows-server-2025 windows-core-x64 3.5+4.8 of .NET Framework belongs to no branch that the data knows
+  INCOMPLETE: dotnet-framework in branch 3.5+4.8.1 was not compared: the version windows-server-2025 windows-core-x64 3.5+4.8.1 of .NET Framework belongs to no branch that the data knows
   INCOMPLETE: the version data for dotnet-framework does not say which flaws have no repair yet. The machine can have flaws that this report does not list
   INCOMPLETE: the content does not say how long Windows Server 2025 gets updates
   INCOMPLETE: the facts were recorded on 2026-12-25T10:00:00Z. What changed since then is not in this report
   not compared: 1 package
-    dotnet-framework  dotnet-framework in branch 3.5+4.8: the version windows-server-2025 windows-core-x64 3.5+4.8 of .NET Framework belongs to no branch that the data knows
+    dotnet-framework  dotnet-framework in branch 3.5+4.8.1: the version windows-server-2025 windows-core-x64 3.5+4.8.1 of .NET Framework belongs to no branch that the data knows
   not collected: 2 facts
     winsvc.http.running        the question failed on the machine: NotListed
     secureboot.ca2011_revoked  the machine does not have this value

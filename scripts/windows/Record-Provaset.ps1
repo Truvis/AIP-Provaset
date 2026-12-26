@@ -799,9 +799,8 @@ function Get-PvsFolder {
     # computer is never opened.
     param($Answer)
     if ($Answer.state -ne 'ok') { return '' }
-    $folder = $Answer.value.TrimEnd('\')
-    if (-not (Test-PvsLocalDisk -Root $folder.Substring(0, 3))) { return '' }
-    return $folder
+    if (-not (Test-PvsLocalDisk -Root $Answer.value.Substring(0, 3))) { return '' }
+    return $Answer.value.TrimEnd('\')
 }
 
 $PvsFolderForm = '^[A-Za-z]:\\[^"<>|*?]{0,200}$'

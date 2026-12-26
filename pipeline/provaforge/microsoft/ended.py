@@ -32,7 +32,7 @@ ENDED: dict[str, re.Pattern[str]] = {
 }
 _READER = re.compile(r"\b(?:Adobe )?(?:Reader|Acrobat)\b")
 # "Adobe Reader and Acrobat 9.x before 9.3.4", "Reader and Acrobat 10.x through 10.1.1"
-_READER_LINE = re.compile(r"\b(9|10|11)\.(?:x|[0-9])")
+_READER_LINE = re.compile(r"\b([5-9]|10|11)\.(?:x|[0-9])")
 
 _FIELD = re.compile(
     r"Windows (?:(Server (?:2003|2008|2012)(?: R2)?)|(Vista|XP|2000|7|8\.1|8)\b|(10)(?: Version ([0-9]{4}|[0-9]{2}H[12]))?|(Server),? (?:version|Version) ([0-9]{4}|[0-9]{2}H[12]))", re.IGNORECASE
@@ -64,7 +64,7 @@ def releases(words: str) -> set[tuple[str, str]]:
 def programs(record: Record, words: str) -> set[str]:
     out = {name for name, form in ENDED.items() if form.search(words)}
     if record.cna in ("adobe", "mitre") and _READER.search(words):
-        out |= {"acrobat-9" if n == "9" else f"acrobat-{n}" for n in _READER_LINE.findall(words)}
+        out |= {f"acrobat-{n}" if n in ("10", "11") else "acrobat-9" for n in _READER_LINE.findall(words)}
     return out
 
 

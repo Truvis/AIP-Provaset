@@ -291,6 +291,8 @@ foreach ($folder in '\\server\share', 'Z:\far', 'C:\a|b', 'relative') {
     $Machine.registry['SOFTWARE\X'] = @{ Path = $folder }; $a = Read-PvsProgramFile -Path 'SOFTWARE\X' -Name 'Path' -File 'x.exe'
     Check ($a.state -eq 'failed' -and -not $a.Contains('value')) "no file in the folder '$folder' is opened: $($a.why)"
 }
+$Machine.registry['SOFTWARE\X'] = @{ Path = 'C:\' }; $a = Read-PvsProgramFile -Path 'SOFTWARE\X' -Name 'Path' -File 'x.exe'
+Check ($a.why -eq 'NoFile') 'a program in the root of a disk stops nothing'
 $Machine['registry'] = $old
 $wrong = 0
 foreach ($id in $PvsProgramValues.Keys) {

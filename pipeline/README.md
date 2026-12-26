@@ -425,15 +425,16 @@ The bulk feeds are tested on excerpts of the real files in `tests/fixtures/feeds
 
 ## Rows about something else than packages
 
-Three commands write rows files of version 1.2 into a directory for work, and `provaforge bundle` takes them from there into the content:
+Four commands write rows files of version 1.2 into a directory for work, and `provaforge bundle` takes them from there into the content:
 
 ```sh
 python -m provaforge.cvelist rows cvelist.tar.gz /tmp/work/cve --feed-time 2026-12-25T00:00:00Z --shelf work/notices
 python -m provaforge.microsoft rows cvelist.tar.gz /tmp/work/ms --downloads work/feeds
+python -m provaforge.cvelist programs cvelist.tar.gz /tmp/work/programs --feed-time 2026-12-25T00:00:00Z      # programs on Windows
 provaforge lists rows --lists dist/lists --out /tmp/work/makers
-python -m provaforge.cvelist texts cvelist.tar.gz /tmp/work/cve /tmp/work/ms /tmp/work/makers      # titles and severities
+python -m provaforge.cvelist texts cvelist.tar.gz /tmp/work/cve /tmp/work/ms /tmp/work/programs /tmp/work/makers      # titles and severities
 provaforge bundle --out dist/bundles --content dist/content --downloads work/feeds \
-    --prepared /tmp/work/cve --prepared /tmp/work/ms --prepared /tmp/work/makers --accept-move new
+    --prepared /tmp/work/cve --prepared /tmp/work/ms --prepared /tmp/work/programs --prepared /tmp/work/makers --accept-move new
 ```
 
 - Each file is checked like the scanner does it: its form, the order of its lines, and every version by the scheme that the file names. One bad line ends the run, because these programs wrote the file themselves.
@@ -465,6 +466,10 @@ python -m provaforge.advisories fetch ../work/notices nvd --first cves.txt      
 - One damaged document ends its own reading and nothing else: it is named in the summary, and the others go on. Tested with 29,000 documents that a program had damaged at random.
 
 The files get into the content through `provaforge bundle --prepared` alone. The command refuses a content directory and every directory with an index. The rules are those of `docs/PLATFORMS.md` 4.2.
+
+`python -m provaforge.cvelist programs` makes one file about the programs on Windows that the scanner reads: 7-Zip, WinRAR, Veeam, Chrome, Acrobat and others, 50 today. `provaforge/data/windows_programs.yaml` names them. A record with a version that can be read becomes a statement by the rules in the head of `cvelist/programs.py`. A record that says nothing or the wrong thing is replaced by a statement typed by hand, with the address that says so. A mistake in the table stops the command. A new program needs a line in that table, one in `$PvsPrograms` of the reader in `scripts/windows`, and one in `internal/document/programs.go`. Tests hold the three together.
+
+`python -m provaforge.microsoft ended KEV ARCHIVE` prints which attacked flaws name a release of Windows or a program without repairs, for `attacked` in `content/platforms.json` and `content/retired.json`.
 
 ## Rows from Microsoft's own data
 
