@@ -46,6 +46,8 @@ const (
 	// maxAppDirs bounds the applications of one kind, maxAppDepth how deep their jars lie.
 	maxAppDirs  = 20
 	maxAppDepth = 8
+	// maxModules bounds the places of node_modules, which cost only a look.
+	maxModules = 200
 	// maxNames is the longest list of names from one search.
 	maxNames = 4 << 20
 	// maxArchives bounds the archives whose names are read, and maxDirectory the end of one.
@@ -67,9 +69,11 @@ type libraries struct {
 
 // libraryRunsRE matches the processes that load libraries of a kind.
 var libraryRunsRE = map[model.PartKind]*regexp.Regexp{
-	model.PartMaven: regexp.MustCompile(`^(?:/\S*/)?java(?:\s|$)`),
+	model.PartMaven: regexp.MustCompile(`^(?:/\S*/)?(?:java|jsvc(?:\.exec)?)(?:\s|$)`),
 	model.PartPyPI:  regexp.MustCompile(`^(?:/\S*/)?(?:python[0-9.]*|gunicorn|uvicorn|celery)(?:\s|:|$)|^/\S+/bin/\S+`),
-	model.PartNPM:   regexp.MustCompile(`^(?:/\S*/)?(?:node|nodejs|bun)(?:\s|$)|node_modules/`),
+	// Next.js calls its process "next-server (v15.2.2)":
+	// https://github.com/vercel/next.js/blob/v15.2.2/packages/next/src/server/lib/start-server.ts
+	model.PartNPM: regexp.MustCompile(`^(?:/\S*/)?(?:node|nodejs|bun)(?:\s|$)|node_modules/|^next-server`),
 }
 
 // processesOf reads the processes of a kind that run on the target itself.
@@ -494,7 +498,7 @@ func (l *libraries) python() {
 	l.processesOf(model.PartPyPI)
 	var libs []string
 	see := func(env string) {
-		if dir := cleanAbs(env) + "/lib"; !slices.Contains(libs, dir) && len(libs) < maxAppDirs && checkTargetPath(dir) == nil {
+		if dir := cleanAbs(env) + "/lib"; !slices.Contains(libs, dir) && checkTargetPath(dir) == nil {
 			libs = append(libs, dir)
 		}
 	}
@@ -505,12 +509,23 @@ func (l *libraries) python() {
 				see(env)
 			}
 		}
+		// "python app.py" in an environment that was switched on names only the program of the system.
+		if dir := l.links[pid+"/cwd"]; dir != "" && dir != "/" {
+			for _, name := range []string{"/.venv", "/venv", "/env"} {
+				see(dir + name)
+			}
+		}
 	}
 	see("/usr/local")
+	libs = append(libs, "/usr/local/lib64") // Red Hat, for packages with compiled parts
 	l.c.look(l.ctx, libs)
 	libs = slices.DeleteFunc(libs, func(dir string) bool { ok, isDir, _ := l.c.exists(l.ctx, dir); return !ok || !isDir })
 	if len(libs) == 0 {
 		return
+	}
+	if len(libs) > maxAppDirs {
+		l.unsure("", "there are %d environments of Python, and only the first %d were looked at", len(libs), maxAppDirs)
+		libs = libs[:maxAppDirs]
 	}
 	// lib/python3.12/site-packages/<name>-<version>.dist-info
 	names, err := l.c.namesBelow(l.ctx, libs, 3, "*.dist-info")
@@ -552,7 +567,11 @@ func (l *libraries) node() {
 	var modules []string
 	see := func(dir string) {
 		for range maxAncestors {
-			if dir == "/" || len(modules) >= 4*maxAppDirs {
+			if dir == "/" {
+				return
+			}
+			if len(modules) >= maxModules {
+				l.unsure("", "there are more than %d directories where packages of Node.js can be, and only these were looked at", maxModules)
 				return
 			}
 			m := dir + "/node_modules"
@@ -604,8 +623,8 @@ func (l *libraries) node() {
 		}
 		dir := path.Dir(f)
 		var open *bool
-		for _, line := range l.lines {
-			if strings.Contains(line, dir+"/") || strings.Contains(line+" ", "/.bin/"+name+" ") || strings.Contains(line+" ", "/bin/"+name+" ") {
+		for pid, line := range l.lines {
+			if strings.Contains(line, dir+"/") || strings.Contains(line+" ", "/.bin/"+name+" ") || strings.Contains(line+" ", "/bin/"+name+" ") || name == "next" && l.links[pid+"/cwd"]+"/node_modules/next" == dir && strings.HasPrefix(line, "next-server") {
 				open = model.Bool(true)
 			}
 		}

@@ -47,6 +47,7 @@ func TestLibraries(t *testing.T) {
 		"usr/local/lib/node_modules/n8n/node_modules/vite/package.json":             "{\n  \"version\": \"5.0.0\"\n", // the libraries of a program are its own business
 		"node_modules/mongo-express/package.json":                                   "{\n  \"name\": \"mongo-express\",\n  \"version\": \"0.49.0\",\n",
 		"srv/web/node_modules/next/package.json":                                    "{\n  \"name\": \"next\",\n  \"version\": \"15.2.2\"\n}",
+		"srv/site/node_modules/next/package.json":                                   "{\n  \"name\": \"next\",\n  \"version\": \"15.0.4\"\n}",
 		"srv/web/node_modules/@strapi/strapi/package.json":                          "{\n  \"version\": \"canary\"\n}",
 		"etc/nginx/nginx.conf":                                                      "http { server { listen 80; root /srv/craft/web; } }\n",
 		"srv/craft/web/index.php":                                                   "",
@@ -54,7 +55,8 @@ func TestLibraries(t *testing.T) {
 	})
 	canned := ps("/usr/bin/java -server -Dsolr.solr.home=/var/solr/data -jar start.jar --module=http", "java -Dspring.password=MARKER -jar /srv/app/app.jar", "/app/.venv/bin/python /app/.venv/bin/langflow run",
 		"node /usr/local/bin/n8n", "node app", "node /srv/web/node_modules/next/dist/bin/next start")
-	canned["stat -c %n %N -- /proc/"] = "/proc/100/cwd '/proc/100/cwd' -> '/opt/solr-8.3.0/server'\n/proc/104/cwd '/proc/104/cwd' -> '/node_modules/mongo-express'\n"
+	canned["ps -e -ww"] += "  120 next-server (v15.2.2)\n"
+	canned["stat -c %n %N -- /proc/"] = "/proc/120/cwd '/proc/120/cwd' -> '/srv/site'\n/proc/100/cwd '/proc/100/cwd' -> '/opt/solr-8.3.0/server'\n/proc/104/cwd '/proc/104/cwd' -> '/node_modules/mongo-express'\n"
 	for pid, target := range map[string]string{"100": "/opt/solr-8.3.0/server/solr-webapp/webapp/WEB-INF/lib/solr-core-8.3.0.jar", "101": "/srv/app/app.jar"} {
 		canned["find -H /proc/"+pid+"/fd "] = "'/proc/" + pid + "/fd/3' -> '" + target + "'\n"
 	}
@@ -70,7 +72,7 @@ func TestLibraries(t *testing.T) {
 		"org.springframework.cloud:spring-cloud-gateway-server 3.1.0 /srv/app/app.jar!/BOOT-INF/lib/spring-cloud-gateway-server-3.1.0.jar open",
 		"org.springframework.data:spring-data-commons 2.0.5 /srv/app/app.jar!/BOOT-INF/lib/spring-data-commons-2.0.5.RELEASE.jar open",
 		"langflow 1.2.0 /app/.venv/lib/python3.12/site-packages/langflow open", "requests 2.31.0 /app/.venv/lib/python3.12/site-packages/requests", "apache-airflow 1.10.10 /usr/local/lib/python3.11/site-packages/apache-airflow",
-		"n8n 1.120.0 /usr/local/lib/node_modules/n8n open", "mongo-express 0.49.0 /node_modules/mongo-express", "next 15.2.2 /srv/web/node_modules/next open", "@strapi/strapi  /srv/web/node_modules/@strapi/strapi why: the file says no version",
+		"n8n 1.120.0 /usr/local/lib/node_modules/n8n open", "mongo-express 0.49.0 /node_modules/mongo-express", "next 15.2.2 /srv/web/node_modules/next open", "next 15.0.4 /srv/site/node_modules/next open", "@strapi/strapi  /srv/web/node_modules/@strapi/strapi why: the file says no version",
 		"craftcms/cms 4.4.14 /srv/craft/vendor/craftcms/cms", "facade/ignition 2.5.1 /srv/craft/vendor/facade/ignition", "yiisoft/yii2  /srv/craft/vendor/yiisoft/yii2 why: its version is written in a form that the engine does not know")
 	sameLines(t, "unknown", unknown)
 	if n := strings.Count(strings.Join(tr.lines, "\n"), "ps -e -ww"); n != 1 {
